@@ -1,37 +1,28 @@
 /** Modem Lab: on-device test bench for the acoustic modem. */
-import { AudioIO, AudioSettings, DEFAULT_AUDIO, encodeWav } from '../audio/audio-io';
+import { AUDIO_PRESETS, AudioSettings, encodeWav } from '../audio/audio-io';
 import { Demodulator, FrameResult } from '../modem/demodulator';
 import { modulate } from '../modem/modulator';
-import { DEFAULT_PARAMS, frameDurationSec, ModemParams } from '../modem/params';
+import { frameDurationSec } from '../modem/params';
+import { radio } from '../net/radio';
+import { RadioSettings } from '../settings';
 
-interface LabSettings {
-  modem: ModemParams;
-  audio: AudioSettings;
-  eqHalfTaps: number;
-  threshold: number;
+interface LabPrefs {
   testSize: number;
   autoInterval: number;
 }
-
-const KEY = 'modemLab.settings.v1';
-function loadSettings(): LabSettings {
-  const d: LabSettings = {
-    modem: { ...DEFAULT_PARAMS },
-    audio: { ...DEFAULT_AUDIO },
-    eqHalfTaps: 6,
-    threshold: 0.3,
-    testSize: 40,
-    autoInterval: 5,
-  };
+const PREFS_KEY = 'modemLab.prefs.v1';
+function loadPrefs(): LabPrefs {
   try {
-    const s = JSON.parse(localStorage.getItem(KEY) || '{}');
-    return { ...d, ...s, modem: { ...d.modem, ...(s.modem || {}) }, audio: { ...d.audio, ...(s.audio || {}) } };
+    return { testSize: 40, autoInterval: 5, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') };
   } catch {
-    return d;
+    return { testSize: 40, autoInterval: 5 };
   }
 }
+type LabSettings = RadioSettings & LabPrefs;
 function saveSettings(s: LabSettings) {
-  localStorage.setItem(KEY, JSON.stringify(s));
+  localStorage.setItem(PREFS_KEY, JSON.stringify({ testSize: s.testSize, autoInterval: s.autoInterval }));
+  radio.settings = { modem: s.modem, audio: s.audio, eqHalfTaps: s.eqHalfTaps, threshold: s.threshold };
+  radio.applySettings();
 }
 
 function prng(seed: number) {
@@ -72,8 +63,10 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEle
   return el;
 };
 
-export function mountLab(root: HTMLElement, version: string) {
-  const settings = loadSettings();
+export function mountLab(root: HTMLElement): () => void {
+  const settings: LabSettings = { ...radio.settings, ...loadPrefs() };
+  let alive = true;
+  const cleanups: (() => void)[] = [];
   const senderId = (() => {
     const k = 'modemLab.sender';
     let v = Number(localStorage.getItem(k));
@@ -84,17 +77,14 @@ export function mountLab(root: HTMLElement, version: string) {
     return v;
   })();
 
-  let io: AudioIO | null = null;
-  let demod: Demodulator | null = null;
-  let level = 0;
+  const carrier = () => settings.modem.carrierHz;
+  const demodNow = () => radio.demodFor(carrier());
   let seq = 0;
   let autoTimer = 0;
   const stats = { sent: 0, ok: 0, crc: 0, header: 0 };
   const peers = new Map<number, { got: Set<number>; min: number; max: number }>();
 
   root.innerHTML = '';
-  const verEl = h('span', { className: 'ver' }, `v${version}`);
-  const header = h('header', {}, h('h1', {}, '🔊 Sonar Link · Modem Lab'), verEl);
   const startBtn = h('button', { className: 'big primary' }, 'Tap to start (allows microphone)');
   const info = h('div', { className: 'info' }, `Device ID ${senderId.toString(16).padStart(2, '0').toUpperCase()}`);
 
@@ -129,7 +119,7 @@ export function mountLab(root: HTMLElement, version: string) {
   };
   const rebuild = () => {
     saveSettings(settings);
-    if (io) demod = makeDemod(io.sampleRate);
+    radio.setCarriers([carrier()]);
     updateDuration();
   };
   const settingsBox = h(
@@ -146,22 +136,29 @@ export function mountLab(root: HTMLElement, version: string) {
     }),
     sel('Volume', settings.audio.volume, [[0.3, '30%'], [0.5, '50%'], [0.7, '70%'], [1, '100%']], (v) => {
       settings.audio.volume = Number(v);
-      if (io) io.settings.volume = Number(v);
       rebuild();
+    }),
+    sel('Preset', '', [['', 'Choose a preset…'], ...Object.keys(AUDIO_PRESETS).map((k) => [k, k] as [string, string])], (v) => {
+      if (!v) return;
+      Object.assign(settings.audio, AUDIO_PRESETS[v]);
+      rebuild();
+      addLog(`Preset "${v}" applied. Restart the app (close and reopen) so the mic picks it up.`, 'tx');
+    }),
+    sel('Mic processing (echo cancel)', String(settings.audio.micProcessing), [['false', 'Off (best for Android)'], ['true', 'On (iPhone loudspeaker)']], (v) => {
+      settings.audio.micProcessing = v === 'true';
+      rebuild();
+      addLog('Mic processing changes take effect after reopening the app.', 'tx');
     }),
     sel('Mic while sending', settings.audio.micMode, [['keep', 'Keep on'], ['mute', 'Mute track'], ['stop', 'Stop & restart (iPhone fix?)']], (v) => {
       settings.audio.micMode = v as AudioSettings['micMode'];
-      if (io) io.settings.micMode = settings.audio.micMode;
       rebuild();
     }),
     sel('Sound output', settings.audio.txOutput, [['webaudio', 'Web Audio'], ['element', 'Audio element (plays even on iPhone silent mode)']], (v) => {
       settings.audio.txOutput = v as AudioSettings['txOutput'];
-      if (io) io.settings.txOutput = settings.audio.txOutput;
       rebuild();
     }),
     sel('iOS audio session', settings.audio.sessionMode, [['auto', 'Auto'], ['pr', 'Play-and-record'], ['switch', 'Playback while sending']], (v) => {
       settings.audio.sessionMode = v as AudioSettings['sessionMode'];
-      if (io) io.settings.sessionMode = settings.audio.sessionMode;
       rebuild();
     }),
     sel('Equaliser', settings.eqHalfTaps, [[2, 'Short (5 taps)'], [6, 'Normal (13 taps)'], [10, 'Long (21 taps, echoey rooms)']], (v) => {
@@ -188,19 +185,14 @@ export function mountLab(root: HTMLElement, version: string) {
   const tools = h('div', { className: 'row wrap' }, wavBtn, selfBtn, resetBtn);
   const diag = h('pre', { className: 'diag' });
 
-  const main = h('main', {}, startBtn, info, statusRow, wf, vis, sendRow, testRow, statsEl, settingsBox, tools, diag, h('h3', {}, 'Received'), log);
-  root.append(header, main);
+  const main = h('main', {}, h('h2', {}, '🔊 Modem Lab'), startBtn, info, statusRow, wf, vis, sendRow, testRow, statsEl, settingsBox, tools, diag, h('h3', {}, 'Received'), log);
+  root.append(main);
 
   function updateDuration() {
     durTxt.textContent = `${settings.testSize} B ≈ ${frameDurationSec(settings.testSize, settings.modem).toFixed(1)} s on air`;
   }
   updateDuration();
 
-  function makeDemod(fs: number) {
-    const d = new Demodulator(fs, settings.modem, { eqHalfTaps: settings.eqHalfTaps, threshold: settings.threshold });
-    d.onFrame = onFrame;
-    return d;
-  }
 
   function renderStats() {
     let s = `Sent ${stats.sent} · Received OK ${stats.ok} · CRC fail ${stats.crc} · Header fail ${stats.header}`;
@@ -272,22 +264,19 @@ export function mountLab(root: HTMLElement, version: string) {
   }
 
   async function send(payload: Uint8Array) {
-    if (!io) return;
-    if (io.transmitting) return;
-    const wave = modulate(payload, io.sampleRate, settings.modem);
+    if (!radio.started || radio.transmitting) return;
     stats.sent++;
     renderStats();
     try {
-      await io.transmit(wave);
+      await radio.send(payload, carrier());
     } catch (e) {
       addLog(`TX error: ${e}`, 'bad');
     }
-    demod?.resetFrame();
   }
 
   async function waitClear(maxMs: number) {
     const t0 = performance.now();
-    while (demod?.busy && performance.now() - t0 < maxMs) await new Promise((r) => setTimeout(r, 100));
+    while (demodNow()?.busy && performance.now() - t0 < maxMs) await new Promise((r) => setTimeout(r, 100));
     await new Promise((r) => setTimeout(r, 50 + Math.random() * 400));
   }
 
@@ -318,7 +307,7 @@ export function mountLab(root: HTMLElement, version: string) {
     autoBtn.textContent = '⏸ Stop auto';
     const tick = async () => {
       await waitClear(8000);
-      if (!autoTimer) return;
+      if (!autoTimer || !alive) return;
       seq = (seq + 1) & 0xffff;
       await send(makeTestPayload(senderId, seq, settings.testSize));
       if (autoTimer) autoTimer = window.setTimeout(tick, settings.autoInterval * 1000 * (0.8 + Math.random() * 0.4));
@@ -331,6 +320,7 @@ export function mountLab(root: HTMLElement, version: string) {
     renderStats();
   };
   wavBtn.onclick = async () => {
+    const io = radio.io;
     if (!io) return;
     const blob = encodeWav(io.recentAudio(20), io.sampleRate);
     const name = `modem-${settings.modem.carrierHz}Hz-${settings.modem.baud}bd-${Math.round(io.sampleRate)}-${Date.now()}.wav`;
@@ -350,7 +340,7 @@ export function mountLab(root: HTMLElement, version: string) {
     a.remove();
   };
   selfBtn.onclick = () => {
-    const fs = io?.sampleRate ?? 48000;
+    const fs = radio.sampleRate;
     const pay = makeTestPayload(senderId, 9999, settings.testSize);
     const t0 = performance.now();
     const wave = modulate(pay, fs, settings.modem);
@@ -375,7 +365,9 @@ export function mountLab(root: HTMLElement, version: string) {
   const wfCtx = wf.getContext('2d')!;
   let freqData: Float32Array<ArrayBuffer> | null = null;
   function frame() {
+    if (!alive) return;
     requestAnimationFrame(frame);
+    const io = radio.io;
     if (!io?.analyser) return;
     const an = io.analyser;
     if (!freqData || freqData.length !== an.frequencyBinCount) freqData = new Float32Array(an.frequencyBinCount);
@@ -400,49 +392,59 @@ export function mountLab(root: HTMLElement, version: string) {
     const cx = (settings.modem.carrierHz / maxHz) * W;
     wfCtx.fillStyle = 'rgba(255,220,0,0.8)';
     wfCtx.fillRect(cx - 1, 0, 2, 4);
-    const db = 20 * Math.log10(level + 1e-9);
+    const db = 20 * Math.log10(radio.level + 1e-9);
     (meter.firstChild as HTMLElement).style.width = `${Math.max(0, Math.min(100, ((db + 80) / 80) * 100))}%`;
     levelTxt.textContent = `${db.toFixed(0)} dBFS`;
+    const demod = demodNow();
     if (demod) {
       corrTxt.textContent = `corr ${demod.corrPeak.toFixed(2)}${demod.busy ? ' · busy' : ''}`;
       demod.corrPeak *= 0.9;
     }
   }
 
+  const showDiag = () => {
+    const io = radio.io!;
+    const track = (io as unknown as { stream: MediaStream | null }).stream?.getAudioTracks()[0];
+    const ts = track?.getSettings?.() ?? {};
+    diag.textContent =
+      `sample rate ${io.sampleRate} Hz · ${io.ctx?.audioWorklet ? 'AudioWorklet' : 'ScriptProcessor'}\n` +
+      `mic: echoCancel=${ts.echoCancellation} noiseSupp=${ts.noiseSuppression} AGC=${ts.autoGainControl} rate=${ts.sampleRate ?? '?'}\n` +
+      `audioSession API: ${'audioSession' in navigator ? 'yes' : 'no'} · standalone: ${matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone ? 'yes' : 'no'}\n` +
+      (io.lastError ? `note: ${io.lastError}\n` : '') +
+      navigator.userAgent;
+  };
+  const onStarted = () => {
+    startBtn.remove();
+    txPill.textContent = 'listening';
+    txPill.className = 'pill rx';
+    radio.setCarriers([carrier()]);
+    showDiag();
+    requestAnimationFrame(frame);
+  };
+  cleanups.push(radio.onFrame((f, hz) => hz === carrier() && onFrame(f)));
+  cleanups.push(
+    radio.onTx((tx) => {
+      txPill.textContent = tx ? 'SENDING' : 'listening';
+      txPill.className = tx ? 'pill tx' : 'pill rx';
+    }),
+  );
+  if (radio.started) onStarted();
   startBtn.onclick = async () => {
     startBtn.disabled = true;
     startBtn.textContent = 'Starting…';
     try {
-      io = new AudioIO(settings.audio);
-      io.onTxState = (tx) => {
-        txPill.textContent = tx ? 'SENDING' : 'listening';
-        txPill.className = tx ? 'pill tx' : 'pill rx';
-      };
-      io.onSamples = (x) => {
-        let s = 0;
-        for (let i = 0; i < x.length; i++) s += x[i] * x[i];
-        const r = Math.sqrt(s / x.length);
-        level = Math.max(r, level * 0.95);
-        demod?.push(x);
-      };
-      await io.start();
-      demod = makeDemod(io.sampleRate);
-      startBtn.remove();
-      txPill.textContent = 'listening';
-      txPill.className = 'pill rx';
-      const track = (io as unknown as { stream: MediaStream | null }).stream?.getAudioTracks()[0];
-      const ts = track?.getSettings?.() ?? {};
-      diag.textContent =
-        `sample rate ${io.sampleRate} Hz · ${io.ctx?.audioWorklet ? 'AudioWorklet' : 'ScriptProcessor'}\n` +
-        `mic: echoCancel=${ts.echoCancellation} noiseSupp=${ts.noiseSuppression} AGC=${ts.autoGainControl} rate=${ts.sampleRate ?? '?'}\n` +
-        `audioSession API: ${'audioSession' in navigator ? 'yes' : 'no'} · standalone: ${matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone ? 'yes' : 'no'}\n` +
-        (io.lastError ? `note: ${io.lastError}\n` : '') +
-        navigator.userAgent;
-      requestAnimationFrame(frame);
+      await radio.start();
+      onStarted();
     } catch (e) {
       startBtn.disabled = false;
       startBtn.textContent = 'Tap to start (allows microphone)';
       addLog(`Start failed: ${e}`, 'bad');
     }
+  };
+  return () => {
+    alive = false;
+    if (autoTimer) clearTimeout(autoTimer);
+    autoTimer = 0;
+    cleanups.forEach((f) => f());
   };
 }

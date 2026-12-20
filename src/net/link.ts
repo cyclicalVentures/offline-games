@@ -1,0 +1,60 @@
+/**
+ * Link layer abstraction: moves opaque byte frames between devices on one of
+ * several frequency channels. Half-duplex: a device cannot hear anything while
+ * it is transmitting. Implementations: AcousticLink (real modem), SimLink (tests).
+ */
+export interface Link {
+  /** Number of frequency channels (channel 0 is reserved for the host). */
+  readonly numChannels: number;
+  /** Max bytes per frame. */
+  readonly mtu: number;
+  /** Transmit a frame; resolves when it has finished playing. */
+  send(frame: Uint8Array, channel: number): Promise<void>;
+  /** Choose which channels this device demodulates. */
+  listen(channels: number[]): void;
+  /** Called for every frame received intact (CRC ok). */
+  onFrame: ((frame: Uint8Array, channel: number) => void) | null;
+  /** Carrier sense: is someone currently transmitting on this channel? */
+  isBusy(channel: number): boolean;
+  /** Estimated on-air time for a frame of this many bytes (ms). */
+  airtimeMs(bytes: number): number;
+}
+
+export interface Clock {
+  now(): number;
+  sleep(ms: number): Promise<void>;
+}
+
+export const realClock: Clock = {
+  now: () => Date.now(),
+  sleep: (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms))),
+};
+
+/** Wake-up helper: wait(ms) resolves at the next notify() or after ms. */
+export class Notifier {
+  private waiters: (() => void)[] = [];
+  constructor(private readonly clock: Clock) {}
+  notify() {
+    const w = this.waiters;
+    this.waiters = [];
+    for (const f of w) f();
+  }
+  wait(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      let done = false;
+      const fin = () => {
+        if (done) return;
+        done = true;
+        resolve();
+      };
+      this.waiters.push(fin);
+      void this.clock.sleep(ms).then(fin);
+    });
+  }
+}
+
+/** Channel → carrier frequency plan (2:3:4:5 harmonic ratios sound like a chord). */
+export function channelFrequencies(numChannels: number, baud: number): number[] {
+  const spacing = Math.max(600, Math.ceil((baud * 1.5 * 1.3) / 100) * 100);
+  return Array.from({ length: numChannels }, (_, i) => 1200 + i * spacing);
+}

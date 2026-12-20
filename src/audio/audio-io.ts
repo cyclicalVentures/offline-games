@@ -12,17 +12,31 @@ export type TxOutput = 'webaudio' | 'element';
 export type SessionMode = 'auto' | 'pr' | 'switch';
 
 export interface AudioSettings {
+  /** Browser mic processing (echo cancel / noise suppression / AGC). iOS routes output to the
+   *  loudspeaker only when this is on; Android works best with it off. */
+  micProcessing: boolean;
   micMode: MicMode;
   txOutput: TxOutput;
   sessionMode: SessionMode;
   volume: number; // 0..1
 }
 
+export const isIOS = typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+
 export const DEFAULT_AUDIO: AudioSettings = {
+  micProcessing: isIOS,
   micMode: 'keep',
   txOutput: 'webaudio',
-  sessionMode: 'auto',
+  sessionMode: 'pr',
   volume: 1,
+};
+
+/** Named presets for the Modem Lab (iOS needs experimentation). */
+export const AUDIO_PRESETS: Record<string, Partial<AudioSettings>> = {
+  'Android / default': { micProcessing: false, micMode: 'keep', sessionMode: 'pr', txOutput: 'webaudio' },
+  'iPhone A: echo-cancel on (speaker)': { micProcessing: true, micMode: 'keep', sessionMode: 'pr', txOutput: 'webaudio' },
+  'iPhone B: stop mic while sending': { micProcessing: false, micMode: 'stop', sessionMode: 'switch', txOutput: 'webaudio' },
+  'iPhone C: B + audio element': { micProcessing: false, micMode: 'stop', sessionMode: 'switch', txOutput: 'element' },
 };
 
 const WORKLET_SRC = `
@@ -178,7 +192,7 @@ export class AudioIO {
     const ctx = this.ctx!;
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: {
-        echoCancellation: false,
+        echoCancellation: this.settings.micProcessing,
         noiseSuppression: false,
         autoGainControl: false,
         channelCount: 1,

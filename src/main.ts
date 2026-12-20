@@ -1,10 +1,10 @@
 import './style.css';
-import { mountLab } from './app/lab';
+import { mountShell } from './app/shell';
 
 declare const __APP_VERSION__: string;
 const version = __APP_VERSION__;
 
-mountLab(document.getElementById('app')!, version);
+mountShell(document.getElementById('app')!, version);
 
 // ---- service worker + update banner ----
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
