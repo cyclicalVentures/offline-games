@@ -45,6 +45,9 @@ describe('packets', () => {
       { type: T.Ack, session: 77, src: 2, have: 6 },
       { type: T.SyncReq, session: 77, src: 2, have: 0xffff },
       { type: T.Reject, session: 77, src: 0, pseq: 9, code: 2 },
+      { type: T.Reject, session: 77, src: 0, pseq: 9, code: 2, target: 3 },
+      { type: T.Join, session: 0, src: 15, nonce: 124, gameId: 9, name: 'Sailor', adaptive: true },
+      { type: T.Welcome, session: 77, src: 0, nonce: 124, slot: 1, gameId: 9, logLen: 2, adaptive: true },
     ] as const;
     for (const p of pk) expect(decodePacket(encodePacket(p as never))).toEqual(p);
     expect(decodePacket(Uint8Array.of(0x54, 1, 2, 3))).toBeNull(); // Modem Lab test frame
@@ -144,6 +147,10 @@ describe('session over simulated air', () => {
     host.submit(Uint8Array.of(50));
     await settle(60000);
     expect(g1.items).toEqual(hostGame.items);
+    const firstInput = c1.submit(Uint8Array.of(71));
+    await settle(30000);
+    expect((await firstInput).ok).toBe(true);
+    c1.close();
     // "reload": brand new session object + empty game, same nonce
     const g2 = new ListGame();
     const c2 = new ClientSession(link, g2, { gameId: 9, name: 'C' });
@@ -152,6 +159,12 @@ describe('session over simulated air', () => {
     expect(await j2).toBe(true);
     expect(c2.slot).toBe(c1.slot);
     expect(g2.items).toEqual(hostGame.items);
+    const nextInput = c2.submit(Uint8Array.of(72));
+    await settle(30000);
+    expect((await nextInput).ok).toBe(true);
+    expect(g2.items.slice(-2)).toEqual([1071, 1072]);
+    expect(hostGame.items).toEqual(g2.items);
+    c2.close(); host.close();
   });
 });
 

@@ -1,22 +1,9 @@
 /** Run against the production preview. Bridge real speaker PCM to a virtual microphone in the other browser. */
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
+import { connectAudio, type Burst } from './virtual-phones';
 import { chromium, webkit, type Page } from 'playwright-core';
 import { modulate } from '../src/modem/modulator';
 import { DEFAULT_PARAMS } from '../src/modem/params';
-
-interface Burst { rate: number; pcm: string }
-declare global {
-  interface Window {
-    sendToOtherPhone(burst: Burst): Promise<void>;
-    playIntoMic(burst: Burst): void;
-  }
-}
-
-async function connectAudio(page: Page, other: Page) {
-  await page.exposeFunction('sendToOtherPhone', (burst: Burst) => other.evaluate(b => window.playIntoMic(b), burst));
-  await page.addScriptTag({ path: fileURLToPath(new URL('./virtual-mic.js', import.meta.url)) });
-}
 
 // A clean preamble and header followed by a splice between two different valid codewords.
 // The receiver should display the measured symbols even though the payload CRC fails.
@@ -82,12 +69,13 @@ try {
     await sender.getByRole('button', { name: 'Send', exact: true }).click();
     await receiver.locator('[data-ui="entries"] [data-kind="received"]').filter({ hasText: message }).first().waitFor();
     await sender.locator('[data-ui="tx-stage"][data-stage="sent"]').waitFor();
+    await sender.locator('[data-ui="text-delivery"][data-stage="confirmed"]').waitFor({ timeout: 30000 });
     assert.match(await sender.locator('[data-ui="tx-times"]').innerText(), /to playback · .+ airtime/);
   }
   for (const [sender, peer] of [[host, 'Wren'], [crew, 'Bridge']] as const) {
     await sender.getByLabel('Receiving phone').selectOption({ label: peer });
     await sender.getByRole('button', { name: 'Run speed test' }).click();
-    await sender.locator('[data-ui="speed-output"][data-stage="complete"]').waitFor({ timeout: 45000 });
+    await sender.locator('[data-ui="speed-output"][data-stage="complete"]').waitFor({ timeout: 90000 });
     const detail = await sender.locator('[data-ui="speed-detail"]').innerText();
     assert.match(detail, new RegExp(`${peer} confirmed [1-3]/3 blocks`));
     const rate = await sender.locator('[data-ui="speed-rate"]').innerText();

@@ -1,5 +1,5 @@
 /** Link implementation over the acoustic modem (FDMA channel plan). */
-import { frameDurationSec, MAX_PAYLOAD } from '../modem/params';
+import { frameDurationSec, MAX_PAYLOAD, type WireMode } from '../modem/params';
 import { channelFrequencies, Link } from './link';
 import { Radio } from './radio';
 
@@ -7,7 +7,7 @@ export class AcousticLink implements Link {
   readonly mtu = MAX_PAYLOAD;
   readonly numChannels: number;
   readonly freqs: number[];
-  onFrame: ((frame: Uint8Array, channel: number) => void) | null = null;
+  onFrame: Link['onFrame'] = null;
   private unsub: () => void;
 
   constructor(
@@ -19,12 +19,12 @@ export class AcousticLink implements Link {
     this.unsub = radio.onFrame((f, hz) => {
       if (!f.ok || !f.payload) return;
       const ch = this.freqs.indexOf(hz);
-      if (ch >= 0) this.onFrame?.(f.payload, ch);
+      if (ch >= 0) this.onFrame?.(f.payload, ch, f.mode);
     });
   }
 
-  send(frame: Uint8Array, channel: number, onStart?: (durationMs: number) => void): Promise<void> {
-    return this.radio.send(frame, this.freqs[channel], onStart);
+  send(frame: Uint8Array, channel: number, onStart?: (durationMs: number) => void, mode: WireMode = 'legacy'): Promise<void> {
+    return this.radio.send(frame, this.freqs[channel], onStart, mode);
   }
 
   listen(channels: number[]) {
@@ -35,8 +35,8 @@ export class AcousticLink implements Link {
     return this.radio.isBusy(this.freqs[channel]);
   }
 
-  airtimeMs(bytes: number): number {
-    return frameDurationSec(bytes, this.radio.settings.modem) * 1000;
+  airtimeMs(bytes: number, mode?: WireMode): number {
+    return frameDurationSec(bytes, this.radio.settings.modem, mode) * 1000;
   }
 
   close() {

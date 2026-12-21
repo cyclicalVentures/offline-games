@@ -18,6 +18,9 @@ try {
   await page.getByRole('button', { name: 'Host a table' }).click();
   await page.locator('[data-ui="roster"]').getByText('WAV Mate', { exact: true }).waitFor({ timeout: 40000 });
   await page.locator('[data-ui="entries"] [data-kind="received"]').filter({ hasText: 'Hello from the microphone' }).waitFor();
+  for (const message of ['Adaptive capture at 8-PSK', 'Robust capture at BPSK']) {
+    await page.locator('[data-ui="entries"] [data-kind="received"]').filter({ hasText: message }).waitFor();
+  }
   assert.deepEqual(errors, []);
-  console.log('File-backed microphone decoded a crew call, a matching receipt and a test message.');
+  console.log('File-backed microphone decoded a crew call, a matching receipt, and fixed-QPSK, 8-PSK and BPSK messages.');
 } finally { await browser.close(); }

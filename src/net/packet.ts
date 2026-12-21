@@ -36,28 +36,34 @@ export interface LogEntry {
 }
 
 export type Packet =
-  | (Header & { type: T.Join; nonce: number; gameId: number; name: string })
-  | (Header & { type: T.Welcome; nonce: number; slot: number; gameId: number; logLen: number })
+  | (Header & { type: T.Join; nonce: number; gameId: number; name: string; adaptive?: true })
+  | (Header & { type: T.Welcome; nonce: number; slot: number; gameId: number; logLen: number; adaptive?: true })
   | (Header & { type: T.Propose; pseq: number; have: number; data: Uint8Array })
   | (Header & { type: T.Log; hash: number; entries: LogEntry[] })
   | (Header & { type: T.Ack; have: number })
   | (Header & { type: T.SyncReq; have: number })
-  | (Header & { type: T.Reject; pseq: number; code: number });
+  | (Header & { type: T.Reject; pseq: number; code: number; target?: number });
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
+
+/** Trim a call sign at a complete UTF-8 character. */
+export function encodeName(name: string): Uint8Array {
+  const buffer = new Uint8Array(16);
+  return buffer.subarray(0, enc.encodeInto(name, buffer).written);
+}
 
 export function encodePacket(p: Packet): Uint8Array {
   const w = new BitWriter();
   w.write(MAGIC, 3).write(p.type, 5).write(p.session & 0xfff, 12).write(p.src & 0xf, 4);
   switch (p.type) {
     case T.Join: {
-      const name = enc.encode(p.name).subarray(0, 16);
-      w.write(p.nonce, 16).write(p.gameId, 8).write(name.length, 5).writeBytes(name);
+      const name = encodeName(p.name);
+      w.write(p.nonce, 16).write(p.gameId, 8).write(name.length, 5).writeBytes(name).write(p.adaptive ? 1 : 0, 1);
       break;
     }
     case T.Welcome:
-      w.write(p.nonce, 16).write(p.slot, 4).write(p.gameId, 8).write(p.logLen, 16);
+      w.write(p.nonce, 16).write(p.slot, 4).write(p.gameId, 8).write(p.logLen, 16).write(p.adaptive ? 1 : 0, 1);
       break;
     case T.Propose:
       w.write(p.pseq, 8).write(p.have, 16).write(p.data.length, 8).writeBytes(p.data);
@@ -74,9 +80,15 @@ export function encodePacket(p: Packet): Uint8Array {
       break;
     case T.Reject:
       w.write(p.pseq, 8).write(p.code, 8);
+      if (p.target !== undefined) w.write(p.target, 4);
       break;
   }
   return w.finish();
+}
+
+// Discovery frames already had padding here. Old readers see the same fields and size.
+function capability(r: BitReader): { adaptive?: true } {
+  return r.remainingBits && r.read(1) ? { adaptive: true } : {};
 }
 
 /** Returns null for anything that isn't one of our packets (e.g. Modem Lab test frames). */
@@ -94,10 +106,10 @@ export function decodePacket(b: Uint8Array): Packet | null {
         const nonce = r.read(16);
         const gameId = r.read(8);
         const n = r.read(5);
-        return { ...h, type, nonce, gameId, name: dec.decode(r.readBytes(n)) };
+        return { ...h, type, nonce, gameId, name: dec.decode(r.readBytes(n)), ...capability(r) };
       }
       case T.Welcome:
-        return { ...h, type, nonce: r.read(16), slot: r.read(4), gameId: r.read(8), logLen: r.read(16) };
+        return { ...h, type, nonce: r.read(16), slot: r.read(4), gameId: r.read(8), logLen: r.read(16), ...capability(r) };
       case T.Propose: {
         const pseq = r.read(8);
         const have = r.read(16);
@@ -123,7 +135,7 @@ export function decodePacket(b: Uint8Array): Packet | null {
       case T.SyncReq:
         return { ...h, type, have: r.read(16) };
       case T.Reject:
-        return { ...h, type, pseq: r.read(8), code: r.read(8) };
+        return { ...h, type, pseq: r.read(8), code: r.read(8), ...(r.remainingBits >= 4 ? { target: r.read(4) } : {}) };
       default:
         return null;
     }

@@ -1,4 +1,4 @@
-import { DEFAULT_PARAMS } from '../modem/params';
+import { DEFAULT_PARAMS, type WireMode } from '../modem/params';
 
 /**
  * Link layer abstraction: moves opaque byte frames between devices on one of
@@ -11,15 +11,15 @@ export interface Link {
   /** Max bytes per frame. */
   readonly mtu: number;
   /** The optional callback reports the waveform duration when playback starts. Resolves at the end. */
-  send(frame: Uint8Array, channel: number, onStart?: (durationMs: number) => void): Promise<void>;
+  send(frame: Uint8Array, channel: number, onStart?: (durationMs: number) => void, mode?: WireMode): Promise<void>;
   /** Choose which channels this device demodulates. */
   listen(channels: number[]): void;
   /** Called for every frame received intact (CRC ok). */
-  onFrame: ((frame: Uint8Array, channel: number) => void) | null;
+  onFrame: ((frame: Uint8Array, channel: number, mode?: WireMode) => void) | null;
   /** Carrier sense: is someone currently transmitting on this channel? */
   isBusy(channel: number): boolean;
   /** Estimated on-air time for a frame of this many bytes (ms). */
-  airtimeMs(bytes: number): number;
+  airtimeMs(bytes: number, mode?: WireMode): number;
 }
 
 export interface Clock {
@@ -47,6 +47,8 @@ export class Notifier {
       const fin = () => {
         if (done) return;
         done = true;
+        const index = this.waiters.indexOf(fin);
+        if (index >= 0) this.waiters.splice(index, 1);
         resolve();
       };
       this.waiters.push(fin);
