@@ -130,21 +130,23 @@ export abstract class SessionBase {
   }
 
   /** Serialised transmit with carrier sense. */
-  protected send(p: Packet, channel: number, sense: number[], mode: WireMode = 'legacy', earliest = 0): Promise<void> {
+  protected send(p: Packet, channel: number, sense: number[], mode: WireMode = 'legacy', earliest = 0, permitted = () => true): Promise<boolean> {
     const job = this.txChain.then(async () => {
-      if (this.closed) return;
+      if (this.closed) return false;
       const delay = earliest - this.clock.now();
       if (delay > 0) await this.clock.sleep(delay);
       await this.carrierSense(sense);
-      if (this.closed) return;
+      if (this.closed || !permitted()) return false;
       const bytes = encodePacket(p);
       this.transmitting = true;
       this.changed();
       this.debug(`TX ch${channel} ${T[p.type]} ${bytes.length}B ${mode}`);
       try {
         await this.link.send(bytes, channel, undefined, mode);
+        return true;
       } catch (error) {
         if (!this.closed) throw error;
+        return false;
       } finally {
         this.transmitting = false;
         this.changed();

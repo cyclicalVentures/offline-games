@@ -47,6 +47,8 @@ export class Notifier {
       const fin = () => {
         if (done) return;
         done = true;
+        const index = this.waiters.indexOf(fin);
+        if (index >= 0) this.waiters.splice(index, 1);
         resolve();
       };
       this.waiters.push(fin);
