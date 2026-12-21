@@ -5,7 +5,7 @@ import type { GameController } from '../controller';
 import { MODULE_IDS, ROOMS, SLOTS, type DeckSlot, type Order } from '../model';
 import { buildName, MODULES, ROOM_NAMES, SLOT_ROOMS } from '../systems';
 import { CHARTS, productionPerBot } from '../chart';
-import { chart, courseSummary, type ChartMode } from './chart';
+import { chart, courseSummary, regionProgress, type ChartMode } from './chart';
 import { button, destination, flag, iconButton, safe, shipFor, shipName, siteName, stat, statusLine } from './kit';
 import { icon } from './symbols';
 import { crewDoor, flagshipStations } from './flagship';
@@ -20,15 +20,15 @@ function objectives(game:NavalGame): string {
   ${next ? `<span class="ll-next-card"><b>Next</b> ${safe(next.name)} <span>· ${next.vp} VP</span> ${icon('arrow',13)}</span>` : ''}
   </span></button>`;
 }
-export function objectiveCards(game:NavalGame): string {
+export function objectiveCards(game:NavalGame, seat:number|null): string {
   return `<div class="ll-card-stack">${[0,1].map(offset=>{
     const card=game.objective(offset);
     if(!card && offset) return '';
     return `<section><div class="ll-card-round">Round ${game.round+offset} · ${offset?'Up next':'In play'}</div>
     <h3>${safe(card?.name ?? 'Opening waters')}</h3>
     ${card ? `<p class="ll-card-kind">${card.kind} · ${card.vp} VP</p><p>${safe(card.text)}</p>` :
-      '<p>Round 1 has no objective. Sail to your Tidal Station and Lift to capture it.</p>'}</section>`;
-  }).join('')}</div>`;
+      '<p>Round 1 has no objective. Lift at a sheltered Station to put its waiting bots to work.</p>'}</section>`;
+  }).join('')}</div>${game.chartId === 'reaches' && seat !== null && [0,1].some(i=>game.objective(i)?.id==='region') ? regionProgress(game,seat) : ''}`;
 }
 function actionChoices(game:NavalGame, seat:number, order:Order):string {
   const broken=game.ships[seat].broken;

@@ -92,6 +92,9 @@
 .ll-key-list > div { display: flex; gap: 13px; align-items: center; padding: 7px 0; border-bottom: 1px solid #c5ac7e; }
 .ll-key-list > div > .ll-site-mark, .ll-site-summary > .ll-site-mark { width: 47px; height: 41px; }
 .ll-key-list p b, .ll-key-list p span { display: block; }
+.ll-region-list { margin: 10px 0; }
+.ll-region-list > div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid #c3a775; }
+.ll-region-list dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ll-key-list + p { margin-top: 13px; }
 .ll-intel-list > section { border-top: 1px solid #bda77b; padding: 9px 0; }
 .ll-intel-name { gap: 8px; }

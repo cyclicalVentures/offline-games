@@ -1,47 +1,54 @@
 import seaArt from '../src/games/naval/art/sea.webp';
 import siteArt from '../src/games/naval/art/sites.webp';
-import { CHARTS, makeChart, productionPerBot } from '../src/games/naval/chart';
+import { CHARTS, chartRounds, isStrait, makeChart, productionPerBot } from '../src/games/naval/chart';
+import { regionName, isInnerArc, innerArcControl } from '../src/games/naval/reaches';
 import { CAPTAINS } from '../src/games/naval/model';
 import { chartPosition } from '../src/games/naval/ui/chart';
 import { flagColors as colors } from '../src/games/naval/ui/kit';
 const flagNames = CAPTAINS;
-const captains = CAPTAINS.map((name, slot) => ({ name, slot }));
-const maps = ['tern', 'open'].map(id => {
-  const board = makeChart(captains, 1, {}, id);
+function makeStudy(id, count) {
+  const captains = CAPTAINS.slice(0, count).map((name, slot) => ({ name, slot }));
+  const { sites, edges, bots } = makeChart(captains, 1, {}, id);
   return {
     name: CHARTS[id].name,
-    description: id === 'tern'
-      ? 'Each home bay has three working outposts. Two routes reach a shared frontier, four reach the Lighthouse. Frontier berths earn double and start empty.'
+    rounds: chartRounds(id),
+    description: id === 'reaches'
+      ? 'Four routes lead from every Home to the Lighthouse. Start a tender in your bay, capture a port and ferry bots to its berths.'
       : CHARTS[id].twist,
-    nodes: board.sites.map(site => ({
-      ...chartPosition(site, captains.length, 0, true),
+    nodes: sites.map(site => ({
+      ...chartPosition(site, count, 0, true),
       name: site.name,
       short: site.shortName ?? site.name,
       flag: site.owner,
       region: site.region,
+      regionName: site.regionId ? regionName(site.regionId) : '',
       rate: productionPerBot(site),
-      bots: board.bots.filter(b => b.shore === site.id).length,
+      bots: bots.filter(bot => bot.shore === site.id).length,
       kind: site.kind === 'passage' ? 'water' : site.kind === 'lighthouse' ? 'light'
         : site.region === 'frontier' ? 'frontier-' + site.kind : site.kind,
     })),
-    edges: board.edges,
+    routes: edges.map(([a,b]) => ({
+      a, b, strait: isStrait(sites,a,b),
+      control: isInnerArc(count,sites[a],sites[b]) ? innerArcControl(sites[a].position,sites[b].position) : null,
+    })),
   };
-});
+}
 const art = new Image(),
   sea = new Image(),
   cv = document.getElementById('chart'),
   ctx = cv.getContext('2d'),
   $ = (id) => document.getElementById(id);
-let chart = 0,
+const chartButtons = { reaches: 'reaches', wide: 'tern', open: 'open' };
+let count = 4, chart = 'reaches', map = makeStudy(chart, count),
   origin = 0,
   flag = 0,
   steps = 1,
   points = [];
 function neighbors(id) {
-  return maps[chart].edges.flatMap(([a, b]) => (a === id ? [b] : b === id ? [a] : []));
+  return map.routes.flatMap(({a, b}) => (a === id ? [b] : b === id ? [a] : []));
 }
 function paths() {
-  const m = maps[chart],
+  const m = map,
     distance = new Map([[origin, 0]]),
     queue = [origin];
   for (let i = 0; i < queue.length; i++) {
@@ -58,17 +65,17 @@ function labels(n) {
   if (n.kind === 'home') return flagNames[n.flag] + ' Home';
   if (n.kind === 'light') return 'Shared Lighthouse';
   if (n.kind === 'water') return 'Open water · no production';
-  const area = n.region === 'frontier' ? 'Frontier' : n.region === 'sheltered' ? 'Sheltered bay' : 'Outpost';
+  const area = n.regionName || (n.region === 'frontier' ? 'Frontier' : n.region === 'sheltered' ? 'Sheltered bay' : 'Outpost');
   return area + ' · ' + (n.flag === null ? 'neutral' : flagNames[n.flag]) + ' · ' + n.bots + ' bots at berth · '
     + n.rate + (n.kind.endsWith('yard') ? ' titanium' : ' energy') + ' per bot each round';
 }
 function refresh() {
-  const m = maps[chart],
+  const m = map,
     n = m.nodes[origin],
     dist = paths();
   $('title').textContent = m.name;
   $('desc').textContent = m.description;
-  $('counts').textContent = m.nodes.length + ' locations · ' + m.edges.length + ' routes';
+  $('counts').textContent = m.nodes.length + ' locations · ' + m.routes.length + ' routes · ' + m.rounds + ' rounds';
   $('loc').textContent = n.name;
   $('kind').textContent = labels(n) + ' · ' + flagNames[flag] + ' sailing range';
   const names = [...dist].filter(([i, d]) => d > 0 && d <= steps).map(([i]) => m.nodes[i].name);
@@ -80,12 +87,13 @@ function refresh() {
     names.join(', ') +
     '.';
   for (const [id, val] of [
-    ['wide', chart === 0],
-    ['open', chart === 1],
+    ...Object.entries(chartButtons).map(([id, key]) => [id, chart === key]),
+    ...[2,3,4].map(n => ['count' + n, count === n]),
     ['one', steps === 1],
     ['two', steps === 2],
   ])
     $(id).setAttribute('aria-pressed', String(val));
+  $('wide').hidden = count !== 4;
   const list = $('list');
   list.replaceChildren();
   m.nodes.forEach((n, i) => {
@@ -99,7 +107,7 @@ function refresh() {
 }
 function select(i) {
   origin = i;
-  const n = maps[chart].nodes[i];
+  const n = map.nodes[i];
   if (n.kind === 'home') flag = n.flag;
   refresh();
 }
@@ -116,26 +124,36 @@ function draw() {
   if (sea.complete && sea.naturalWidth) ctx.drawImage(sea, 0, 0, width, height);
   ctx.fillStyle = 'rgba(3,46,49,.23)';
   ctx.fillRect(0, 0, width, height);
-  const m = maps[chart],
+  const m = map,
     distance = paths(),
     pad = width < 560 ? 14 : 22,
     small = width < 560;
-  points = m.nodes.map((n) => ({
+  const pixel = n => ({
     x: pad + ((width - 2 * pad) * n.x) / 100,
     y: pad + ((height - 2 * pad) * n.y) / 100,
-  }));
-  for (const [a, b] of m.edges) {
+  });
+  points = m.nodes.map(pixel);
+  for (const {a, b, strait, control} of m.routes) {
     const u = points[a],
       v = points[b],
       d = distance.get(a),
       e = distance.get(b),
       active = d !== undefined && e !== undefined && Math.max(d, e) <= steps && Math.abs(d - e) === 1;
-    ctx.strokeStyle = active ? '#ffe09a' : 'rgba(186,223,200,.70)';
-    ctx.lineWidth = active ? 3 : 1.3;
-    ctx.setLineDash(active ? [] : [2, 4]);
     ctx.beginPath();
     ctx.moveTo(u.x, u.y);
-    ctx.lineTo(v.x, v.y);
+    if (control) {
+      const bend = pixel(control);
+      ctx.quadraticCurveTo(bend.x, bend.y, v.x, v.y);
+    } else ctx.lineTo(v.x, v.y);
+    ctx.setLineDash([]);
+    if (strait) {
+      ctx.strokeStyle = '#f5bf69';
+      ctx.lineWidth = 6;
+      ctx.stroke();
+    }
+    ctx.strokeStyle = active ? '#c2fff0' : strait ? '#2b5c54' : 'rgba(186,223,200,.70)';
+    ctx.lineWidth = active || strait ? 2.5 : 1.3;
+    if (!active && !strait) ctx.setLineDash([2,4]);
     ctx.stroke();
   }
   ctx.setLineDash([]);
@@ -185,7 +203,7 @@ function draw() {
         ctx.fillText(n.flag + 1, p.x + r * 0.5 + (small ? 4.5 : 6.5), p.y - r + (small ? 9 : 11));
       }
     }
-    if (water && !chosen && small) return;
+    if (small && !chosen && (water || (m.nodes.length > 28 && !inRange && n.kind !== 'home' && n.kind !== 'light'))) return;
     const label = water ? n.name : n.short;
     ctx.font = 'bold ' + (small ? 11 : 15) + 'px Condensed, sans-serif';
     ctx.textAlign = 'center';
@@ -216,18 +234,18 @@ cv.onclick = (e) => {
   });
   if (best >= 0) select(best);
 };
-$('wide').onclick = () => {
-  chart = 0;
+function chooseChart(id, seats) {
+  count = seats;
+  chart = id === 'tern' && count !== 4 ? 'reaches' : id;
+  map = makeStudy(chart, count);
   origin = 0;
   flag = 0;
   refresh();
-};
-$('open').onclick = () => {
-  chart = 1;
-  origin = 0;
-  flag = 0;
-  refresh();
-};
+}
+for (const [button, id] of Object.entries(chartButtons)) {
+  $(button).onclick = () => chooseChart(id, count);
+}
+for (const n of [2,3,4]) $('count' + n).onclick = () => chooseChart(chart, n);
 $('one').onclick = () => {
   steps = 1;
   refresh();

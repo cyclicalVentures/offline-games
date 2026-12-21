@@ -108,8 +108,8 @@ export function mountGame(root:HTMLElement,controller:GameController): () => voi
         ${button('close-sheet','Keep playing',{style:'ll-primary ll-full'})}${button('new-game','Leave voyage',{style:'ll-secondary ll-full'})}`);
       case 'standings': return sheet('Fleet standings',standings(game));
       case 'last-report': return latest ? sheet('Round log',publicReport(game,latest),true) : '';
-      case 'chart-key': return sheet('Chart key',chartKey(game));
-      case 'objectives': return sheet('Objective cards',objectiveCards(game));
+      case 'chart-key': return sheet('Chart key',chartKey(game,seat));
+      case 'objectives': return sheet('Objective cards',objectiveCards(game,seat));
       case 'away': return sheet('An absent captain',awayCaptains(controller));
       case 'intel': return seat!==null ? sheet('Ship intel',fleetIntel(game,seat)) : '';
       case 'site': return seat!==null ? sheet(siteName(game,inspectedSite),siteIntel(game,seat,inspectedSite)) : '';

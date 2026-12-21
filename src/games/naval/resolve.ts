@@ -1,6 +1,7 @@
 import { addBot, isPort, isStrait, productionPerBot } from './chart';
 import { fight, gunAndWinchBeats, type Board, type Completion } from './combat';
 import { planFleet,tenderRoutes,tenderOrder,tenderName } from './tenders';
+import { regionStandings } from './reaches';
 import { captainName, ROOMS, SLOTS, type Build, type Order, type RoundReport } from './model';
 import { activationCost, buildCost, buildName, fitted, ROOM_NAMES } from './systems';
 
@@ -167,10 +168,8 @@ export function resolveRound(board: Board, orders: readonly Order[], report: Rou
           ),
         )
         .map((s) => s.slot);
-    else if (card.id === 'region') {
-      const keys=[...new Set(sites.filter(isPort).map(site=>site.regionId))];
-      winners=ships.filter(ship=>keys.some(key=>key && key!==sites.find(s=>s.kind==='home' && s.owner===ship.slot)?.regionId && sites.filter(s=>isPort(s)&&s.regionId===key).every(s=>s.owner===ship.slot))).map(s=>s.slot);
-    }
+    else if (card.id === 'region')
+      winners = ships.filter(ship => regionStandings(sites, ship.slot).some(r => r.owned === r.total)).map(s => s.slot);
     else if (card.id === 'shipyard') winners = builders;
     else
       winners = earliest(

@@ -18,6 +18,20 @@ export function regionName(key: string) {
   const sector = Number(key.at(-1));
   return key.startsWith('bay') ? bays[sector] + ' Bay' : reaches[sector] + ' Reach';
 }
+export function regionStandings(sites: readonly Site[], slot: number) {
+  const homeBay = sites.find(site => site.kind === 'home' && site.owner === slot)?.regionId;
+  const regions = new Map<string, { id: string; owned: number; total: number }>();
+  for (const site of sites) {
+    const id = site.regionId;
+    if (!id || id === homeBay || (site.kind !== 'yard' && site.kind !== 'station')) continue;
+    const region = regions.get(id) ?? { id, owned: 0, total: 0 };
+    region.total++;
+    if (site.owner === slot) region.owned++;
+    regions.set(id, region);
+  }
+  return [...regions.values()];
+}
+
 export function reachesSites(n: number, chart: number): Site[] {
   const sites: Site[] = [];
   for (let sector = 0; sector < n; sector++) {

@@ -146,7 +146,7 @@ Brass gold picks out navigation marks. The paler course gold draws the plotted w
 
 ### Tertiary
 
-Four flags follow seat order. Blue is 1, Gold is 2, Coral is 3 and Jade is 4. These swatches travel with the seat even when a captain has a custom name.
+Two to four numbered flags follow seat order. Blue is 1, Gold is 2, Coral is 3 and Jade is 4. These swatches travel with the seat even when a captain has a custom name.
 
 **The Numbered Flag Rule.** Keep the same number and swatch on a captain’s badge, ownership marks, and public reveal flag. Pair the number with the captain’s name in the reveal key.
 
@@ -164,7 +164,7 @@ Bundled Barlow Condensed Bold, registered as Last Light Condensed, fits ship nam
 
 In portrait, the captain and resources share the top bar. The objective and its next-card preview sit directly above the map. Ship intel and standings sit just below it. Course, action, and crew controls follow in reading order. The bottom rail has safe-area padding and reserved space in the scrolling page.
 
-Each chart fits the phone width. The four Homes sit in the corners around the Lighthouse. Gold routes mark scoring straits. On Tern Sound, tinted shallows enclose each home economy and a 2× label marks each frontier port. **Available routes** lists the same choices as the map. Short phones (up to 680px tall and under 740px wide) condense the objective to a tappable summary. The opening summary includes the chart’s twist. The sheet shows both full cards. In short landscape (up to 430px tall and under 740px wide), the order rail returns to the page flow.
+Each chart fits the phone width. The Reaches fits 19, 28 or 37 sites around a shared Lighthouse. Each bay gives its captain four sheltered outposts to develop. Gold routes join the two ends of a scoring strait. Double-yield ports carry a 2× label. The two-captain chart bends the Inner Isle link around the Lighthouse so the two destinations can be distinguished. Tern Sound also uses tinted shallows for its home economies. **Available routes** lists the same choices as the map. Short phones (up to 680px tall and under 740px wide) condense the objective to a tappable summary. The opening summary includes the chart’s twist. The sheet shows both full cards. In short landscape (up to 430px tall and under 740px wide), the order rail returns to the page flow.
 
 From 740px wide, a shared header spans the chart and an orders column. The chart takes the larger share (1.75fr to 0.95fr) of a frame up to 1200px wide. The rail sits at the foot of the orders column. With at least 650px of height, the crew control shows the illustrated flagship above its label. Parchment dialogs become centered from 620px wide.
 
@@ -180,10 +180,11 @@ A captain’s shield tapers to a point. On the replay boat it becomes a flag on 
 
 ## Components
 
-- **Objective card.** Keep the current title, value when scored, and next objective on the same parchment strip. Tapping anywhere on the strip opens the full cards.
-- **Sea chart.** Tern Sound stays north-up for the whole table. Zoom in centers on the planning captain’s ship and allows panning. Compact charts rotate the current captain’s Home into the lower-left corner. Available destinations have light oval bases. Regional chart sites have a 44px phone hit area. Compact chart sites use 46px. Sail changes the course. Inspect opens the island’s ownership, berths, and ships.
-- **Orders.** Stay and Boost sit next to the course in words. Lift and Fire are independent room choices. A pressed key changes fill, ink, and border. Fire opens a list of rivals and a choice of Engine, Winch or Guns. An outlined button handles secondary actions. The name field uses a pale fill and an external label. Keyboard focus uses a light ring on teal and a dark teal ring on paper.
+- **Objective card.** Keep the current title, VP value and next objective on the same parchment strip. Show the chart’s actual round count. Last light pays 12 in round ten on the Reaches and 10 in round eight on other charts. Tapping anywhere on the strip opens the full cards.
+- **Sea chart.** The Reaches and Tern Sound stay north-up for the whole table. Zoom in centers on the planning captain’s ship and allows panning. Compact charts rotate the current captain’s Home into the lower-left corner. Available destinations have light oval bases. Regional chart sites have a 44px phone hit area. Compact chart sites use 46px. Sail changes the course. Inspect opens the region name, ownership, berths, flagships and tender crews.
+- **Orders.** Stay and Boost sit next to the course in words. Lift and Fire are independent room choices. A pressed key changes fill, ink, and border. Fire opens a list of rival flagships and their rooms, plus named tender targets on the Reaches. A tender has no room selector. Each tender opens its own order sheet for a one-route course, a free Lift and a bot transfer. An outlined button handles secondary actions. The name field uses a pale fill and an external label. Keyboard focus uses a light ring on teal and a dark teal ring on paper.
 - **Flagship stations.** Engine, Hold, Winch and Guns run from left to right on the cutaway. The three deck slots sit between adjacent rooms. A solid bot marker and the name below it identify a staffed room. A dashed marker and the word Empty identify a vacancy. Reserve names have their own row.
+- **Setup and field guide.** Show the installed build on the cover. Give one-phone tables a 2, 3 or 4 captain choice. An acoustic host can start as soon as a second captain has joined. Offer Tern Sound only at four. The guide explains the opening flagship and tender captures together and links to the offline chart explorer.
 - **Handoff.** The next captain’s large numbered flag sits on a compass rose. The captain opens their own orders from this screen. Sealed and waiting screens show delivery or table status.
 - **Round reveal.** Reuse the island illustrations and place each boat on its reported route. Group shared arrivals in rows of up to three. Highlight the actor and site for the selected beat, with the fleet key beneath the chart. Four numbered stops and a result flag allow direct review. Reduced motion opens at the result.
 

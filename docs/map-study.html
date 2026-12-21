@@ -174,12 +174,17 @@
     <main>
       <h1>Last Light map study</h1>
       <p>
-        Explore Tern Sound and the compact Open Sea chart. Tap an island or passage to see
-        where a ship there could sail.
+        Choose your table size and tap a site to see its starting crew, income and sailing range.
       </p>
       <p><a href="../index.html">Play Last Light</a></p>
+      <div class="switch" role="group" aria-label="Table size">
+        <button id="count2" aria-pressed="false">2 captains</button>
+        <button id="count3" aria-pressed="false">3 captains</button>
+        <button id="count4" aria-pressed="true">4 captains</button>
+      </div>
       <div class="switch" role="group" aria-label="Chart">
-        <button id="wide" aria-pressed="true">Tern Sound · regional</button
+        <button id="reaches" aria-pressed="true">The Reaches</button>
+        <button id="wide" aria-pressed="false">Tern Sound · regional</button
         ><button id="open" aria-pressed="false">Open Sea · compact</button>
       </div>
       <div class="layout">
@@ -195,15 +200,14 @@
           <p class="counts" id="counts"></p>
           <p id="desc"></p>
           <div class="reach" role="group" aria-label="Sailing range">
-            <button id="one" aria-pressed="true">One sail</button
+            <button id="one" aria-pressed="true">One route</button
             ><button id="two" aria-pressed="false">Boost</button>
           </div>
           <h2 id="loc"></h2>
           <p id="kind"></p>
           <p id="reach" aria-live="polite"></p>
           <p class="legend">
-            <b>Gold routes</b> show your sailing range. A flag marks Home or a starting Yard. A gold ring
-            marks a double-yield frontier outpost, and a small dot marks open water.
+            <b>Double gold routes</b> mark straits. A mint line shows your sailing range. A flag marks Home or a starting Yard. A gold ring marks a double-yield outpost. Tap an island for its region and workers.
           </p>
         </section>
       </div>

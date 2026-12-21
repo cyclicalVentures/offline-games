@@ -221,17 +221,33 @@ async function localVoyage() {
   for (const index of [1,2,3]) await phone.getByText('Chart '+index+' result',{exact:true}).waitFor();
   console.log('Offline pass-and-play completed a single chart and a 26-round campaign with four captains, rotated Homes, selected charts and saved results.');
   await phone.goto(new URL('docs/map-study.html',url).href);
-  await phone.getByRole('heading',{name:'Tern Sound',exact:true}).waitFor();
+  await phone.getByRole('heading',{name:'The Reaches',exact:true}).waitFor();
+  assert.equal(await phone.locator('#list button').count(),37);
+  await phone.getByRole('button',{name:'2 captains',exact:true}).click();
+  assert.equal(await phone.locator('#list button').count(),19);
+  assert.equal(await phone.locator('#wide').isVisible(),false);
+  await phone.getByText('Choose a location by name').click();
+  await phone.getByRole('button',{name:'Cutwater Inner Isle',exact:true}).click();
+  await phone.getByText('Inner Sea', {exact:false}).first().waitFor();
+  assert.match(await phone.locator('#reach').innerText(), /Kelp Inner Isle/);
+  assert.match(await phone.locator('#reach').innerText(), /Lighthouse/);
+  await phone.getByRole('button',{name:'3 captains',exact:true}).click();
+  assert.equal(await phone.locator('#list button').count(),28);
+  await phone.getByRole('button',{name:'4 captains',exact:true}).click();
+  await phone.getByRole('button',{name:'Tern Sound · regional'}).click();
   assert.equal(await phone.locator('#list button').count(),27);
   await phone.getByRole('button',{name:'Boost',exact:true}).click();
-  await phone.getByText('Choose a location by name').click();
   await phone.getByRole('button',{name:'Cutwater Yard',exact:true}).click();
   await phone.getByRole('heading',{name:'Cutwater Yard',exact:true}).waitFor();
   await phone.getByRole('button',{name:'Open Sea · compact'}).click();
   assert.equal(await phone.locator('#list button').count(),13);
   await phone.reload();
-  await phone.getByRole('heading',{name:'Tern Sound',exact:true}).waitFor();
-  console.log('The larger map study, sailing ranges and current Open Sea chart also reopened offline.');
+  await phone.getByRole('heading',{name:'The Reaches',exact:true}).waitFor();
+  for (const file of ['naval-game-rules','naval-ship-modules','naval-charts']) {
+    const rules = await phone.evaluate(async path => (await fetch(path)).text(),file+'.md');
+    assert.match(rules, /^# /);
+  }
+  console.log('The chart explorer, all three Reaches sizes, Tern Sound, Open Sea and all three rule documents reopened offline.');
   await phone.close();
 }
 
@@ -302,8 +318,10 @@ async function nearbyVoyage() {
         await Promise.all(fleet.map(async page=>{
           await page.getByTestId('tender-0').click();
           await page.locator('[data-act="tender-route"][data-value="3"]').click();
-          await page.getByTestId('tender-lift').click();
-          await page.locator('[data-act="tender-transfer"][data-value="flagship,1"]').click();
+          const lift=page.getByTestId('tender-lift');
+          if(await lift.getAttribute('aria-pressed')!=='true') await lift.click();
+          const load=page.locator('[data-act="tender-transfer"][data-value="flagship,1"]');
+          if(await load.getAttribute('aria-pressed')!=='true') await load.click();
           await page.getByRole('button',{name:'Back to orders'}).click();
         }));
         recordOrders = true;

@@ -8,11 +8,11 @@ Offline-first mobile web PWA for iOS and Android.
 
 ## Users
 
-Four friends around a cruise dining table. Each captains a flagship and controls named bots on board and at outposts. The app can be passed around or played on separate phones over an acoustic link.
+Two to four friends around a cruise dining table. Each commands a flagship and a shared roster of named bots. On the Reaches a captain also orders up to two tenders. The app can be passed around or played on separate phones over an acoustic link.
 
 ## Product purpose
 
-Build an economy inside a sheltered bay or put bots on a shared frontier outpost for double production. Read the next objective and decide when to leave the bay to contest it. Each captain secretly plots a course and activates rooms. A shot that hits a rival’s Winch before its Lift completes can decide a Lighthouse delivery. Tied objective winners each earn the full points. The highest score after eight rounds wins. A three-chart campaign rotates homes and adds scores across fresh starts. [Complete playtest rules](docs/naval-game-rules.md)
+Build an economy inside a sheltered bay or put bots on a shared frontier outpost for double production. Read the next objective and decide when to leave the bay to contest it. Each captain secretly plots a course and activates rooms. A shot that hits a rival’s Winch before its Lift completes can decide a Lighthouse delivery. Tied objective winners each earn the full points. The default Reaches chart adds nine sites per captain around a common Lighthouse. It plays ten rounds. An empty tender can capture the Expansion Yard while its flagship captures the Station. Tenders ferry up to two bots to staff exposed 2× ports and a single shot tows them Home. Captains may buy a second tender with their one build for the round. A region card rewards holding an entire reach, the Inner Sea or a rival bay. Last light pays 12 VP on the Reaches. Tern Sound for four and the four scalable compact charts play eight rounds without tenders. A three-chart campaign opens on the Reaches, rotates Homes and adds VP across three fresh starts. [Complete playtest rules](docs/naval-game-rules.md)
 
 ## Game surface
 
@@ -24,4 +24,4 @@ All assets must be cached for offline use. Orders are compact and deterministic.
 
 ## Table radio
 
-The separate lab measures two-way delivery on the actual phones. The host hears three guest uplinks. All three guests tune to the host for reveals. Smooth packet boundaries and a high operating band target low audibility for older adults. Local self-test and an acknowledgment from a different phone have separate results.
+The separate lab measures two-way delivery on the actual phones. The host hears one to three guest uplinks. Each guest listens to the host for receipts and reveals. Seven-byte Reaches orders carry both tender plans. The live build number is visible on the title screen so friends can compare installations before going offline. Smooth packet boundaries and a high operating band target low audibility for older adults. Local self-test and an acknowledgment from a different phone have separate results.

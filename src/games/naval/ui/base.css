@@ -277,6 +277,7 @@ body:has(.ll-game) { padding: 0; }
 .ll-choice .ll-icon:last-child:not(:first-child), .ll-build-option > .ll-icon:last-child, .ll-rival-choice > .ll-icon:last-child { margin-left: auto; }
 .ll-details { border-top: 1px solid #c3a775; margin-top: 11px; }
 .ll-details summary { min-height: 44px; align-content: center; cursor: pointer; padding-block: 11px; font-size: 18px; }
+.ll-details a { color: #144b45; text-underline-offset: 0.14em; }
 .ll-details > p { padding-bottom: 9px; }
 .ll-guide-list section { display: flex; gap: 13px; padding: 11px 0; border-top: 1px solid #c6aa78; }
 .ll-guide-list section > .ll-icon { margin-top: 1px; color: #2c6257; }

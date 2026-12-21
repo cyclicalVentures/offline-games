@@ -1,5 +1,5 @@
 import {tenderName,tenderCargo} from '../tenders';
-import { regionName,isInnerArc,innerArcControl } from '../reaches';
+import { regionName,regionStandings,isInnerArc,innerArcControl } from '../reaches';
 import { CHARTS, chartEdges, chartSites, isStrait, productionPerBot } from '../chart';
 import { TYPES, MODULES, ROOM_NAMES } from '../systems';
 import type { NavalGame } from '../game';
@@ -142,12 +142,18 @@ export function routeList(game:NavalGame, seat:number, order:Order, boosting:boo
     <div class="ll-choices">${targets.map(id=>button('route-choice',siteName(game,id),{value:id,glyph:'route',end:'arrow',style:'ll-choice'})).join('')}
     ${button('stay','Stay at '+siteName(game,shipFor(game,seat).site),{glyph:'anchor',style:'ll-choice'})}</div>`;
 }
-export function chartKey(game:NavalGame): string {
+export function regionProgress(game: NavalGame, seat: number): string {
+  const regions = regionStandings(game.sites, seat);
+  return `<dl class="ll-region-list" aria-label="Your outposts by eligible region">${regions.map(r =>
+    `<div><dt>${safe(regionName(r.id))}</dt><dd>${r.owned} / ${r.total}${r.owned === r.total ? ' · Held' : ''}</dd></div>`).join('')}</dl>`;
+}
+export function chartKey(game:NavalGame, seat:number|null): string {
   const marks=[['home','Home','Only its captain may enter. Guns here can fire out with a Rangefinder.'],['yard','Yard','Bots in its berths produce titanium.'],
     ['station','Tidal Station','Bots in its berths produce energy.'],['lighthouse','Lighthouse','Lift here for beacon races.']];
   if (game.chartId==='tern') marks.push(['passage','Sea passage','Sail through or wait here. No berths, flag or income.']);
   return `<p class="ll-intro"><b>${CHARTS[game.chartId].name}</b> · ${CHARTS[game.chartId].twist} Gold routes mark straits.${game.chartId==='tern'?' Shaded bays shelter your starting economy. Ports marked 2× sit between two bays and start empty.':''}</p><div class="ll-key-list">${marks.map(([kind,title,text])=>`<div>${siteMark(kind)}<p><b>${title}</b><span>${text}</span></p></div>`).join('')}</div>
-  <p class="ll-quiet">Each numbered flag shows ownership. Berth lights count bots ashore. Small ships show the fleet’s public positions. Lit routes can be sailed now. A gold dashed wake marks your planned course.</p>`;
+  <p class="ll-quiet">Each numbered flag shows ownership. Berth lights count bots ashore. Small ships show the fleet’s public positions. Lit routes can be sailed now. A gold dashed wake marks your planned course.</p>
+  ${game.chartId==='reaches' && seat!==null ? `<details class="ll-details"><summary>Claim a region · your flags</summary><p>Own all the outposts in one region outside your starting bay when this card scores. Your flagship and tender captures both count.</p>${regionProgress(game,seat)}</details>` : ''}`;
 }
 function readingLine(game:NavalGame,viewer:number,target:number): string {
   const reading=game.reading(viewer,target);
