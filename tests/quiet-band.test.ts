@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { Demodulator } from '../src/modem/demodulator';
 import { modulate } from '../src/modem/modulator';
-import { CARRIER_OPTIONS, DEFAULT_PARAMS } from '../src/modem/params';
+import { CARRIER_OPTIONS, DATA_MODES, DEFAULT_PARAMS } from '../src/modem/params';
 import { lowpassTap } from '../src/modem/pulse';
 import { channelFrequencies } from '../src/net/link';
 import { loadRadioSettings, saveRadioSettings } from '../src/settings';
@@ -13,8 +13,8 @@ it.each([44100, 48000])('frames have quiet edges and very little low-frequency e
   // A Blackman low-pass isolates audible splatter, including short start/stop clicks.
   const half = 96;
   const fir = Array.from({ length: half * 2 + 1 }, (_, i) => lowpassTap(i - half, 14000 / rate, half));
-  for (const carrierHz of CARRIER_OPTIONS) {
-    const wave = modulate(Uint8Array.of(0, 255, 0x5a, 13, 97, 188), rate, { ...DEFAULT_PARAMS, carrierHz });
+  for (const carrierHz of CARRIER_OPTIONS) for (const mode of ['legacy', ...DATA_MODES] as const) {
+    const wave = modulate(Uint8Array.of(0, 255, 0x5a, 13, 97, 188), rate, { ...DEFAULT_PARAMS, carrierHz }, mode);
     expect(Math.abs(wave[0]) + Math.abs(wave[wave.length - 1])).toBe(0);
     const padded = new Float32Array(wave.length + 2 * fir.length);
     padded.set(wave, fir.length);

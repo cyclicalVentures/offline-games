@@ -1,3 +1,4 @@
+import { BITS_PER_SYMBOL, MODE_LABEL } from '../modem/params'
 import { CARRIER_OPTIONS, MAX_NAME_BYTES, MAX_TEXT_BYTES, SPEED_BLOCK_BYTES, SPEED_BLOCKS, station, type StationState } from '../station'
 import { drawConstellation, duration, signalLabels, txLabels, waitBreakdown } from './diagnostics'
 import './station.css'
@@ -157,6 +158,7 @@ export function mountStation(root: HTMLElement): () => void {
               <strong data-ui="tx-stage" role="status"></strong>
               <p data-ui="tx-times"></p>
               <small data-ui="tx-breakdown"></small>
+              <p data-ui="text-delivery" role="status"></p>
             </div>
           </section>
           <section class="sheet-section diagnostics-section" aria-labelledby="station-diagnostics-title">
@@ -164,7 +166,7 @@ export function mountStation(root: HTMLElement): () => void {
             <p class="frame-report" data-ui="frame-report"><strong>Last frame</strong> <span data-ui="frame-summary">Waiting for a microphone frame or a silent self-test.</span></p>
             <div class="scope-layout">
               <figure class="iq-scope">
-                <figcaption>QPSK constellation</figcaption>
+                <figcaption data-ui="scope-caption">PSK constellation</figcaption>
                 <canvas data-ui="constellation" width="400" height="400" role="img" aria-label="I and Q symbol plot awaiting a frame"></canvas>
               </figure>
               <dl class="frame-stats">
@@ -180,7 +182,7 @@ export function mountStation(root: HTMLElement): () => void {
           </section>
           <section class="sheet-section speed-section" aria-labelledby="station-speed-title">
             <div class="sheet-heading">${icon('send')}<h2 id="station-speed-title">Link speed test</h2></div>
-            <p class="speed-explainer">Send ${SPEED_BLOCKS} × ${SPEED_BLOCK_BYTES} bytes. The receiving phone reports which blocks arrived.</p>
+            <p class="speed-explainer">Send ${SPEED_BLOCKS} × ${SPEED_BLOCK_BYTES} bytes. Each receipt tunes the next send.</p>
             <label for="station-speed-peer">Receiving phone</label>
             <div class="speed-actions">
               <select id="station-speed-peer" data-ui="speed-peer"></select>
@@ -297,6 +299,9 @@ export function mountStation(root: HTMLElement): () => void {
     drawnFrame = frame
     const result = frame?.result
     drawConstellation(canvas, result)
+    const format = result ? MODE_LABEL[result.mode] : 'PSK'
+    setText(ui('scope-caption'), `${format} constellation`)
+    canvas.dataset.mode = result?.mode ?? ''
     const status = result?.ok ? 'CRC passed' : result?.error === 'header' ? 'Header failed' : 'CRC failed'
     const symbols = result ? result.constellation.length / 2 : 0
     const bytes = result?.payloadLen === undefined ? '' : ` · ${result.payloadLen} B`
@@ -306,7 +311,7 @@ export function mountStation(root: HTMLElement): () => void {
     report.dataset.outcome = result ? (result.ok ? 'passed' : 'failed') : ''
     setText(ui('frame-summary'), frame ? `${source} · ${status}${bytes} · ${symbols} symbols · ${(frame.carrierHz / 1000).toFixed(1)} kHz · ${timeFormat.format(frame.time)}`
       : 'Waiting for a microphone frame or a silent self-test.')
-    canvas.setAttribute('aria-label', frame ? `${source} QPSK constellation, ${symbols} equalized symbols, ${status}` : 'I and Q symbol plot awaiting a frame')
+    canvas.setAttribute('aria-label', frame ? `${source} ${format} constellation, ${symbols} equalized symbols, ${status}` : 'I and Q symbol plot awaiting a frame')
     setText(ui('frame-snr'), result ? `${result.snrDb.toFixed(1)} dB` : '—')
     setText(ui('frame-corr'), result ? result.corr.toFixed(2) : '—')
     setText(ui('frame-offset'), result ? `${result.freqOffsetHz.toFixed(1)} Hz` : '—')
@@ -333,6 +338,14 @@ export function mountStation(root: HTMLElement): () => void {
       : `${wait} to playback · ${duration(tx.airtimeMs)} airtime`
     setText(txTimes, times)
     setText(txBreakdown, tx.startedAt !== null || stopped ? waitBreakdown(tx) : '')
+    const delivery = state.delivery
+    const peer = state.peers.find(p => Number.parseInt(p.id, 16) === delivery?.peer)?.name ?? 'peer'
+    const receipt = !delivery ? 'Compatibility mode' : delivery.stage === 'confirmed' ? `Confirmed by ${peer}`
+      : delivery.stage === 'waiting' ? `Awaiting ${peer}’s receipt` : delivery.stage === 'unconfirmed' ? 'Delivery unknown'
+      : delivery.stage === 'failed' ? 'Transmission stopped' : `Sending to ${peer}`
+    setText(ui('text-delivery'), `${MODE_LABEL[tx.mode]} · ${receipt}${delivery && delivery.attempt > 1 ? ` · Try ${delivery.attempt}` : ''}`)
+    ui('text-delivery').dataset.stage = delivery?.stage ?? 'legacy'
+
   }
 
   function updateMeter(): void {
@@ -389,7 +402,7 @@ export function mountStation(root: HTMLElement): () => void {
   }
 
   function speedRunning(s: StationState): boolean {
-    return s.speed?.stage === 'sending' || s.speed?.stage === 'report'
+    return !!s.speed && s.speed.endedAt === null
   }
 
   function updateSpeed(s: StationState): void {
@@ -397,7 +410,12 @@ export function mountStation(root: HTMLElement): () => void {
     const active = speedRunning(s)
     speedStart.disabled = s.phase !== 'listening' || !s.peers.length || s.volume === 0 || active || transmittingDraft || s.check === 'waiting'
     speedPeer.disabled = !s.peers.length || active
-    setText(ui('speed-limit'), `QPSK · ${s.baud} baud · ${s.baud * 2} raw bit/s`)
+    const selected = s.peers.find(p => p.id === speedPeer.value)
+    const mode = active && run ? run.mode : selected?.mode
+    setText(ui('speed-limit'), mode
+      ? `${mode === 'legacy' ? 'Compatibility' : 'Auto'} · ${MODE_LABEL[mode]} ${active ? 'in test' : 'next'} · ${s.baud * BITS_PER_SYMBOL[mode]} raw bit/s`
+      : 'Automatic rate · 300–900 raw bit/s')
+    ui('speed-limit').dataset.mode = mode ?? ''
     speedOutput.hidden = !run
     speedOutput.dataset.stage = run?.stage ?? ''
     if (!run) return
@@ -409,10 +427,13 @@ export function mountStation(root: HTMLElement): () => void {
       const elapsed = run.endedAt! - run.startedAt
       const bytesPerSecond = bytes * 1000 / Math.max(1, elapsed)
       headline = `${Math.round(bytesPerSecond * 8)} bit/s · ${bytesPerSecond.toFixed(1)} B/s`
-      detail = `${peer} confirmed ${run.confirmed}/${SPEED_BLOCKS} blocks (${bytes} B) in ${duration(elapsed)}, including the receipt.`
+      detail = `${peer} confirmed ${run.confirmed}/${SPEED_BLOCKS} blocks (${bytes} B) in ${duration(elapsed)}, including receipts. Payload modes ${run.transmissions.map(tx => MODE_LABEL[tx.mode]).join(' → ')}.`
     } else if (run.stage === 'sending') {
       headline = 'Sending test blocks'
       detail = `${run.sent}/${SPEED_BLOCKS} sent to ${peer}.`
+    } else if (run.stage === 'block-ack') {
+      headline = 'Waiting for block receipt'
+      detail = `${MODE_LABEL[run.mode]} · Block ${run.sent}/${SPEED_BLOCKS} · Try ${run.attempt}`
     } else if (run.stage === 'report') {
       headline = 'Waiting for receipt'
       detail = `Request ${run.attempt} of 2 · ${peer}`
@@ -504,7 +525,7 @@ export function mountStation(root: HTMLElement): () => void {
     setText(ui('volume-value'), `${volume.value}%`)
     ui('muted').hidden = s.volume !== 0
     setText(ui('volume-hint'), s.volume === 0 ? 'Transmitter muted. Raise the volume to send sound.' : 'Adjust gradually with the phones on the table.')
-    const messageHint = !active ? 'Host or join a table to send.' : s.peers.length === 0 ? 'Confirm a phone before sending.' : 'Check the receiving phone’s log for delivery.'
+    const messageHint = !active ? 'Host or join a table to send.' : s.peers.length === 0 ? 'Confirm a phone before sending.' : 'The delivery receipt identifies the phone that heard your message.'
     setText(ui('message-hint'), messageHint)
     setText(ui('device'), s.deviceId)
     setText(ui('sample-rate'), s.sampleRate ? `${s.sampleRate / 1000} kHz` : 'Mic off')
@@ -541,6 +562,7 @@ export function mountStation(root: HTMLElement): () => void {
   host.onclick = () => { void start('host') }
   join.onclick = () => { void start('crew') }
   check.onclick = () => { void station.checkLink() }
+  speedPeer.onchange = () => updateSpeed(state)
   speedStart.onclick = () => { if (speedPeer.value) void station.testSpeed(speedPeer.value) }
   stop.onclick = async () => {
     await station.stop()

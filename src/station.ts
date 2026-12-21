@@ -1,7 +1,8 @@
 import { Demodulator, type FrameResult } from './modem/demodulator';
 import { modulate } from './modem/modulator';
-import { CARRIER_OPTIONS } from './modem/params';
+import { CARRIER_OPTIONS, type WireMode } from './modem/params';
 import { AcousticLink } from './net/acoustic-link';
+import type { TextDelivery } from './net/text-receipt';
 import type { SpeedResult } from './net/speed-test';
 import { radio } from './net/radio';
 import { Check, displayId, EntryKind, MAX_NAME_BYTES, randomId, Role, Table, type TransmissionTiming } from './net/table';
@@ -30,7 +31,7 @@ export interface StationState {
   deviceId: string;
   hostId: string | null;
   peer: string | null;
-  peers: readonly { id: string; name: string }[];
+  peers: readonly { id: string; name: string; mode: WireMode }[];
   sent: number;
   received: number;
   failed: number;
@@ -41,6 +42,7 @@ export interface StationState {
   messageTiming: TransmissionTiming | null;
   controlTiming: TransmissionTiming | null;
   speed: SpeedResult | null;
+  delivery: TextDelivery | null;
 }
 
 const encoder = new TextEncoder();
@@ -102,11 +104,11 @@ class Station {
       carrierHz: radio.settings.modem.carrierHz, baud: radio.settings.modem.baud, volume: radio.settings.audio.volume,
       sampleRate: t ? radio.sampleRate : null,
       hostId: t?.hostId ? displayId(t.hostId) : null, peer: t?.lastPeer ? displayId(t.lastPeer) : null,
-      peers: Array.from(t?.peers ?? [], ([id, name]) => ({ id: displayId(id), name })),
+      peers: Array.from(t?.peers ?? [], ([id, name]) => ({ id: displayId(id), name, mode: t!.modeFor(id) })),
       sent: t?.sent ?? 0, received: t?.received ?? 0, failed: this.failed,
       check: t?.check ?? 'idle', error: this.error, entries: this.entries,
       frame: this.frame, messageTiming: t?.messageTiming ?? null, controlTiming: t?.controlTiming ?? null,
-      speed: t?.speed.result ?? null,
+      speed: t?.speed.result ?? null, delivery: t?.receipts.last ?? null,
     };
   }
 

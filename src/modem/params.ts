@@ -1,3 +1,10 @@
+/** Legacy is the original all-QPSK frame. Adaptive frames always describe their payload in BPSK. */
+export type DataMode = 'bpsk' | 'qpsk' | '8psk';
+export type WireMode = DataMode | 'legacy';
+export const DATA_MODES: readonly DataMode[] = ['bpsk', 'qpsk', '8psk'];
+export const BITS_PER_SYMBOL: Record<WireMode, number> = { legacy: 2, bpsk: 1, qpsk: 2, '8psk': 3 };
+export const MODE_LABEL: Record<WireMode, string> = { legacy: 'QPSK', bpsk: 'BPSK', qpsk: 'QPSK', '8psk': '8-PSK' };
+
 /** Shared modem parameters. TX and RX phones MUST agree on carrierHz and baud. */
 export interface ModemParams {
   /** Audio carrier frequency in Hz (centre of the warble). */
@@ -55,9 +62,15 @@ export const HEADER_SYMBOLS = (HEADER_INFO_BITS + CONV_TAIL) * 2 / 2;
 /** Maximum payload bytes in a single frame. */
 export const MAX_PAYLOAD = 255;
 
-export function payloadSymbols(payloadLen: number): number {
-  // payload + CRC16, conv-coded at rate 1/2 with tail, 2 bits per symbol
-  return ((payloadLen + 2) * 8 + CONV_TAIL);
+export const ADAPTIVE_HEADER_BITS = 24;
+export const ADAPTIVE_HEADER_SYMBOLS = 2 * (ADAPTIVE_HEADER_BITS + CONV_TAIL);
+
+export function payloadCodedBits(payloadLen: number): number {
+  return 2 * ((payloadLen + 2) * 8 + CONV_TAIL);
+}
+
+export function payloadSymbols(payloadLen: number, mode: WireMode = 'legacy'): number {
+  return Math.ceil(payloadCodedBits(payloadLen) / BITS_PER_SYMBOL[mode]);
 }
 
 export function leadInSymbols(p: ModemParams): number {
@@ -65,7 +78,8 @@ export function leadInSymbols(p: ModemParams): number {
 }
 
 /** Total on-air duration in seconds for a payload of the given size. */
-export function frameDurationSec(payloadLen: number, p: ModemParams): number {
-  const syms = leadInSymbols(p) + PREAMBLE_LEN + HEADER_SYMBOLS + payloadSymbols(payloadLen) + p.tailSymbols + RRC_SPAN;
+export function frameDurationSec(payloadLen: number, p: ModemParams, mode: WireMode = 'legacy'): number {
+  const header = mode === 'legacy' ? HEADER_SYMBOLS : ADAPTIVE_HEADER_SYMBOLS;
+  const syms = leadInSymbols(p) + PREAMBLE_LEN + header + payloadSymbols(payloadLen, mode) + p.tailSymbols + RRC_SPAN;
   return syms / p.baud;
 }

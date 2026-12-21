@@ -6,7 +6,7 @@
 import { AudioIO } from '../audio/audio-io';
 import { Demodulator, FrameResult } from '../modem/demodulator';
 import { modulate } from '../modem/modulator';
-import { assertCarrierFits, ModemParams } from '../modem/params';
+import { assertCarrierFits, ModemParams, type WireMode } from '../modem/params';
 import { loadRadioSettings, RadioSettings, saveRadioSettings } from '../settings';
 
 export type FrameListener = (f: FrameResult, carrierHz: number) => void;
@@ -142,11 +142,11 @@ export class Radio {
     }
   }
 
-  async send(payload: Uint8Array, carrierHz: number, onStart?: (durationMs: number) => void): Promise<void> {
+  async send(payload: Uint8Array, carrierHz: number, onStart?: (durationMs: number) => void, mode: WireMode = 'legacy'): Promise<void> {
     if (!this.io) throw new Error('radio not started');
     if (this.settings.audio.volume === 0) throw new Error('Transmit volume is muted. Raise it to send sound.');
     this.validateCarrier(carrierHz);
-    const wave = modulate(payload, this.io.sampleRate, this.paramsFor(carrierHz));
+    const wave = modulate(payload, this.io.sampleRate, this.paramsFor(carrierHz), mode);
     await this.io.transmit(wave, onStart);
   }
 }
