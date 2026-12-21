@@ -1,6 +1,6 @@
 # Charts
 
-A chart is the map for one game. Every chart is built the same way, so nobody relearns the game. Each captain gets a sector in a ring around one shared **Lighthouse**, and each sector has a **Home**, a **Yard** and a **Tidal Station**. Charts only change where the routes run. Before round 1, the phone shows the chart's name and its one-line twist.
+A chart is the map for one game. Every chart is built the same way, so nobody relearns the game. The four captains get one sector each, at the four corners of the screen, around one shared **Lighthouse** in the middle. Each sector has a **Home**, a **Yard** and a **Tidal Station**. You have two neighbors and one captain across from you. Charts only change where the routes run. Before round 1, the phone shows the chart's name and its one-line twist.
 
 ## What makes a chart fun
 
@@ -9,7 +9,7 @@ A good chart gives captains who want a fight somewhere to find one, and gives a 
 1. **Every seat is equally good.** A chart is made of identical sectors turned around the ring, so every Home sees the same distances. Variety comes from the chart, never from the seat you were dealt. Nobody should lose the game at the setup.
 2. **The fight is never far from Home.** From Home, one Boost reaches the Lighthouse, and two Boosts reach any site. A captain who was towed home, or stopped at Home for free repairs, is back in the action next round.
 3. **Safe at the back, contested at the front.** Home is safe, your outposts are one route from a rival, and the straits and the Lighthouse are where everyone meets. Each round, every captain chooses how much risk to take.
-4. **Places where ships meet.** You can only shoot a ship at your site, so a chart needs a few places everyone wants: the Lighthouse in the middle and a strait to each neighbor. With only a few sites per captain, ships meet often and you can guess where a rival will be.
+4. **Places where ships meet.** You can only shoot a ship at your site, so a chart needs a few places everyone wants. You meet your two neighbors at the straits, and the captain across from you at the Lighthouse. With only a few sites per captain, ships meet often and you can guess where a rival will be.
 5. **Two ways in.** Every outpost has at least three routes. A defender can't block the only approach, and a raided captain always has a way back. Only Homes are dead ends, and they're safe by rule.
 6. **Readable at a glance.** A chart fits on one phone screen with no crossing routes, and every route counts as one. Beats depend on routes, so captains should be able to count distances by eye.
 7. **One twist, no new rules.** A chart changes routes, never rules. Its twist moves the fights somewhere new, and you can explain it in one sentence.
@@ -53,5 +53,5 @@ A new chart should pass every check below. The phone can test the first five aut
 - Every outpost has at least three routes.
 - Each captain has a strait to both neighbors.
 - One Yard and one Station per captain, and no other outposts.
-- It draws on one phone screen with no crossing routes, for 3 to 6 captains.
+- It draws on one phone screen with no crossing routes.
 - Its twist fits in one sentence and needs no new rule.
