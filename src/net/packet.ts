@@ -42,7 +42,7 @@ export type Packet =
   | (Header & { type: T.Log; hash: number; entries: LogEntry[] })
   | (Header & { type: T.Ack; have: number })
   | (Header & { type: T.SyncReq; have: number })
-  | (Header & { type: T.Reject; pseq: number; code: number });
+  | (Header & { type: T.Reject; pseq: number; code: number; target?: number });
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -80,6 +80,7 @@ export function encodePacket(p: Packet): Uint8Array {
       break;
     case T.Reject:
       w.write(p.pseq, 8).write(p.code, 8);
+      if (p.target !== undefined) w.write(p.target, 4);
       break;
   }
   return w.finish();
@@ -134,7 +135,7 @@ export function decodePacket(b: Uint8Array): Packet | null {
       case T.SyncReq:
         return { ...h, type, have: r.read(16) };
       case T.Reject:
-        return { ...h, type, pseq: r.read(8), code: r.read(8) };
+        return { ...h, type, pseq: r.read(8), code: r.read(8), ...(r.remainingBits >= 4 ? { target: r.read(4) } : {}) };
       default:
         return null;
     }

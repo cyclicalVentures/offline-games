@@ -425,12 +425,13 @@ export function mountStation(root: HTMLElement): () => void {
     const peer = s.peers.find(p => Number.parseInt(p.id, 16) === run.peer)?.name ?? 'the receiving phone'
     let headline: string
     let detail: string
-    if (run.stage === 'complete') {
+    if (run.stage === 'complete' || run.stage === 'partial') {
       const bytes = run.confirmed! * SPEED_BLOCK_BYTES
       const elapsed = run.endedAt! - run.startedAt
       const bytesPerSecond = bytes * 1000 / Math.max(1, elapsed)
-      headline = `${Math.round(bytesPerSecond * 8)} bit/s · ${bytesPerSecond.toFixed(1)} B/s`
+      headline = `${run.stage === 'partial' ? '≥ ' : ''}${Math.round(bytesPerSecond * 8)} bit/s · ${bytesPerSecond.toFixed(1)} B/s`
       detail = `${peer} confirmed ${run.confirmed}/${SPEED_BLOCKS} blocks (${bytes} B) in ${duration(elapsed)}, including receipts. Payload modes ${run.transmissions.map(tx => MODE_LABEL[tx.mode]).join(' → ')}.`
+      if (run.stage === 'partial') detail += ' The final receipt was missed. Other blocks may have arrived.'
     } else if (run.stage === 'sending') {
       headline = 'Sending test blocks'
       detail = `${run.sent}/${SPEED_BLOCKS} sent to ${peer}.`

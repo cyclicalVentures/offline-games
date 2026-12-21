@@ -125,7 +125,7 @@ export class HostSession extends SessionBase {
         } else {
           const code = this.started && logPacketSize([p]) <= this.link.mtu ? this.game.validate(c.slot, p.data) : 255;
           if (code) {
-            this.control.push({ p: { type: T.Reject, session: this.sessionId, src: SRC_HOST, pseq: p.pseq, code }, channel: 0, mode: c.rate ? 'bpsk' : 'legacy' });
+            this.control.push({ p: { type: T.Reject, session: this.sessionId, src: SRC_HOST, pseq: p.pseq, code, target: c.slot }, channel: 0, mode: c.rate ? 'bpsk' : 'legacy' });
           } else {
             c.lastPseq = p.pseq;
             this.append(c.slot, p.pseq, p.data);

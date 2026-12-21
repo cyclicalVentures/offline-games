@@ -116,3 +116,26 @@ it('steps down during the speed test and counts a retried block only once', asyn
   expect(host.speed.result!.transmissions.map(tx => tx.block)).toEqual([0, 1, 2, 2]);
   host.close(); crew.close();
 });
+
+it('keeps the individually confirmed bytes when all later receipts go missing', async () => {
+  const air = new SimAir();
+  const a = air.createLink(), b = air.createLink();
+  const host = new Table(a, 'host', 10, 'Host', () => {});
+  const crew = new Table(b, 'crew', 20, 'Crew', () => {});
+  void crew.checkLink();
+  await vi.advanceTimersByTimeAsync(18000);
+  const receive = a.onFrame!;
+  let gotOne = false;
+  a.onFrame = (frame, channel, mode) => {
+    if (frame[1] === Signal.SpeedReport) {
+      if (gotOne) return;
+      gotOne = true;
+    }
+    receive(frame, channel, mode);
+  };
+  const job = host.testSpeed(20);
+  await vi.advanceTimersByTimeAsync(120000);
+  expect(await job).toBe(true);
+  expect(host.speed.result).toMatchObject({ stage: 'partial', confirmed: 1, sent: 3 });
+  host.close(); crew.close();
+});
