@@ -6,7 +6,7 @@ import { resolveRound } from './resolve';
 import { finishBeat, gunAndWinchBeats, hasCargo, inGunRange, lightCard } from './combat';
 import { activationCost, MODULES } from './systems';
 import { suggestOrder } from './suggest';
-import { CAPTAINS, ROOMS, SLOTS } from './model';
+import { CAPTAINS, DEFAULT_CHART, ROOMS, SLOTS } from './model';
 import type {
   Bot,
   CardId,
@@ -37,7 +37,7 @@ export class NavalGame {
   private roster: Player[] = [];
   private options: MatchOptions = {};
   private deck: CardId[] = [];
-  chartId: ChartId = 'open';
+  chartId: ChartId = DEFAULT_CHART;
   private connections: number[][] = [];
   private sightings: (Reading | null)[][] = [];
 
@@ -51,7 +51,7 @@ export class NavalGame {
     this.round = this.chart = this.charts = 1;
     this.seed = 0;
     this.done = false;
-    this.chartId = 'open';
+    this.chartId = DEFAULT_CHART;
     this.connections = [];
     this.sites = [];
     this.ships = [];
@@ -73,7 +73,7 @@ export class NavalGame {
     this.charts = options.campaign ? 3 : 1;
     this.options = {
       hulls: players.map((p) => options.hulls?.[p.slot] ?? 'gunboat'),
-      chartId: options.campaign ? 'open' : (options.chartId ?? 'open'),
+      chartId: options.campaign ? DEFAULT_CHART : (options.chartId ?? DEFAULT_CHART),
       course: options.campaign ? campaignCourse(this.seed, options.course) : undefined,
       bonusSeats: players.filter((p) => options.bonusSeats?.includes(p.slot)).map((p) => p.slot),
     };
@@ -88,9 +88,9 @@ export class NavalGame {
     this.chartId =
       this.charts === 3
         ? this.chart === 1
-          ? 'open'
+          ? DEFAULT_CHART
           : this.options.course![this.chart - 2]
-        : (this.options.chartId ?? 'open');
+        : (this.options.chartId ?? DEFAULT_CHART);
     Object.assign(this, makeChart(this.roster, this.chart, this.options, this.chartId));
     this.connections = this.sites.map((s) => adjacent(this.edges, s.id));
     this.deck = cardOrder(this.seed, this.chart);
@@ -117,6 +117,22 @@ export class NavalGame {
     return (this.connections[site] ?? []).filter(
       (i) => this.sites[i].kind !== 'home' || this.sites[i].owner === slot,
     );
+  }
+  distancesTo(slot: number, destination: number): number[] {
+    const distances = this.sites.map(() => Infinity);
+    const goal = this.sites[destination];
+    if (!goal || (goal.kind === 'home' && goal.owner !== slot)) return distances;
+    const queue = [destination];
+    distances[destination] = 0;
+    for (let i = 0; i < queue.length; i++) {
+      const here = queue[i];
+      for (const next of this.neighbors(slot, here)) {
+        if (distances[next] !== Infinity) continue;
+        distances[next] = distances[here] + 1;
+        queue.push(next);
+      }
+    }
+    return distances;
   }
   routes(slot: number): number[][] {
     const routes: number[][] = [[]];
@@ -320,7 +336,7 @@ export class NavalGame {
       this.options,
       this.chartId,
       this.done,
-      this.sites,
+      this.sites.map(site => [site.id, site.kind, site.sector, site.owner, site.region ?? null]),
       this.ships,
       this.bots,
       this.deck,

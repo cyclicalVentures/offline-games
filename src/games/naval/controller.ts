@@ -5,7 +5,7 @@ import { CAPTAINS, HULLS, type Hull, type MatchOptions, type Order } from './mod
 import { NavalGame } from './game';
 import { encodeConfig, encodeOrder, NAVAL_GAME_ID, NavalAdapter } from './orders';
 
-const SAVE = 'last-light.local.4';
+const SAVE = 'last-light.local.5';
 type Kind = 'setup' | 'local' | 'host' | 'crew';
 export interface GameState {
   kind: Kind; seat: number | null; handoff: boolean; busy: boolean;
@@ -42,7 +42,7 @@ export class GameController {
   }
 
   private savedHost(): boolean {
-    try { return this.store?.getItem('last-light.hosted.4') === '1'; } catch { return false; }
+    try { return this.store?.getItem('last-light.hosted.5') === '1'; } catch { return false; }
   }
   local(options: MatchOptions = {}, names: readonly string[] = []) {
     if (this.kind !== 'setup') return;
@@ -81,7 +81,7 @@ export class GameController {
     if (this.kind !== 'host' || !this.room || this.room.started || this.room.players.length !== CAPTAINS.length) return;
     const hulls=this.room.players.slice().sort((a,b)=>a.slot-b.slot).map(p=>HULLS[p.lobbyChoice??0]);
     this.room.start(encodeConfig({...options,hulls}));
-    try { this.store?.setItem('last-light.hosted.4', '1'); } catch { /* Play without a save. */ }
+    try { this.store?.setItem('last-light.hosted.5', '1'); } catch { /* Play without a save. */ }
   }
   standIn(slot: number) {
     if (this.kind !== 'host' || !this.room?.standIn || this.game.done || this.room.locked.includes(slot) || !this.game.ships[slot]) return;
@@ -132,7 +132,7 @@ export class GameController {
   async restart() {
     if (this.kind === 'host') {
       this.room?.discard?.();
-      try { this.store?.removeItem('last-light.hosted.4'); } catch { /* Storage can be unavailable. */ }
+      try { this.store?.removeItem('last-light.hosted.5'); } catch { /* Storage can be unavailable. */ }
     }
     await this.close();
     try { this.store?.removeItem(SAVE); } catch { /* Storage can be unavailable. */ }

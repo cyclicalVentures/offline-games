@@ -9,7 +9,13 @@ for (let seed = 0; decks.size < 720; seed++) {
   const key = cardOrder(seed, 1).join('/');
   if (!decks.has(key)) decks.set(key, seed);
 }
-function run(seed: number, chartId: ChartId, camper: number, hulls?: Hull[]) {
+function run(
+  seed: number,
+  chartId: ChartId,
+  camper: number,
+  hulls?: Hull[],
+  onRound?: (g: NavalGame) => void,
+) {
   const g = new NavalGame();
   g.start(
     CAPTAINS.map((name, slot) => ({ slot, name })),
@@ -21,17 +27,23 @@ function run(seed: number, chartId: ChartId, camper: number, hulls?: Hull[]) {
       const o = g.idle(camper),
         center = g.sites.length - 1;
       if (ship.site !== center) {
+        const distances = g.distancesTo(camper, center);
         const paths = g
           .routes(camper)
-          .filter((p) => p.at(-1) === center)
-          .sort((a, b) => a.length - b.length);
+          .filter(
+            (p) =>
+              p.length &&
+              distances[p.at(-1)!] < distances[ship.site] &&
+              g.preview(camper, { ...o, path: p }).legal,
+          )
+          .sort((a, b) => distances[a.at(-1)!] - distances[b.at(-1)!] || a.length - b.length);
         if (paths[0]) o.path = paths[0];
-        if (!g.preview(camper, o).legal) o.path = [];
       }
       if (lightCard(g.objective()) && g.preview(camper, { ...o, lift: true }).legal) o.lift = true;
       return o;
     });
     assert.ok(g.reveal(orders));
+    onRound?.(g);
   }
   return g;
 }
@@ -42,7 +54,9 @@ function seatings(available: readonly Hull[]): Hull[][] {
     seatings(available.filter((h) => h !== hull)).map((rest) => [hull, ...rest]),
   );
 }
-for (const chart of CHART_IDS) {
+const onlyChart = process.argv.find((arg) => arg.startsWith('--chart='))?.slice(8);
+if (onlyChart && !CHART_IDS.some((id) => id === onlyChart)) throw new Error('Unknown chart ' + onlyChart);
+for (const chart of CHART_IDS.filter((id) => !onlyChart || id === onlyChart)) {
   if (process.argv.includes('--hulls')) {
     // Twelfths are exact even for a three-way draw. Each game awards one total win.
     const hullCredit = Object.fromEntries(HULLS.map((h) => [h, 0])) as Record<Hull, number>;
@@ -70,11 +84,30 @@ for (const chart of CHART_IDS) {
   const sole = Array<number>(n).fill(0),
     credit = Array<number>(n).fill(0),
     camperWins = Array<number>(n).fill(0);
+  let frontierWorked = 0,
+    fought = 0;
   let ties = 0,
     campShared = 0,
     threeLights = 0;
   for (const seed of decks.values()) {
-    const all = run(seed, chart, -1).winners();
+    let worked = false;
+    const control = run(
+      seed,
+      chart,
+      -1,
+      undefined,
+      chart === 'tern'
+        ? (g) => {
+            if (!worked)
+              worked = g.sites.some(
+                (s) => s.region === 'frontier' && s.owner !== null && g.berths(s.id).length > 0,
+              );
+          }
+        : undefined,
+    );
+    if (worked) frontierWorked++;
+    if (control.reports.some((r) => r.events.some((e) => e.kind === 'damage'))) fought++;
+    const all = control.winners();
     for (const s of all) credit[s]++;
     if (all.length === 1) sole[all[0]]++;
     else ties++;
@@ -96,6 +129,7 @@ for (const chart of CHART_IDS) {
       sole,
       credit,
       ties,
+      ...(chart === 'tern' ? { frontierWorked, fought } : {}),
       camperTrials: n * decks.size,
       camperWins,
       campShared,

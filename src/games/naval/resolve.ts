@@ -1,4 +1,4 @@
-import { addBot, isPort, isStrait } from './chart';
+import { addBot, isPort, isStrait, productionPerBot } from './chart';
 import { fight, gunAndWinchBeats, type Board, type Completion } from './combat';
 import { crewTransfers } from './crew';
 import { captainName, ROOMS, SLOTS, type Order, type RoundReport } from './model';
@@ -96,7 +96,8 @@ export function resolveRound(board: Board, orders: readonly Order[], report: Rou
     const income = { titanium: 0, energy: 0 };
     for (const bot of bots) {
       if (bot.shore === null || sites[bot.shore].owner !== s.slot) continue;
-      income[sites[bot.shore].kind === 'yard' ? 'titanium' : 'energy']++;
+      const port = sites[bot.shore];
+      income[port.kind === 'yard' ? 'titanium' : 'energy'] += productionPerBot(port);
     }
     s.titanium += income.titanium;
     s.energy += income.energy;

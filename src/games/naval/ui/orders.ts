@@ -2,7 +2,7 @@ import type { NavalGame } from '../game';
 import type { GameController } from '../controller';
 import { MODULE_IDS, ROOMS, SLOTS, type DeckSlot, type Order } from '../model';
 import { buildName, MODULES, ROOM_NAMES, SLOT_ROOMS } from '../systems';
-import { CHARTS } from '../chart';
+import { CHARTS, productionPerBot } from '../chart';
 import { chart, courseSummary, type ChartMode } from './chart';
 import { button, destination, flag, iconButton, safe, shipFor, shipName, siteName, stat, statusLine } from './kit';
 import { icon } from './symbols';
@@ -36,14 +36,14 @@ function actionChoices(game:NavalGame, seat:number, order:Order):string {
   </div>${order.fire?button('fire-target',shipName(game,order.fire.target)+' · '+ROOM_NAMES[order.fire.room],{style:'ll-target',glyph:'fire',end:'arrow'}):''}`;
 }
 
-export function plan(controller:GameController,seat:number,order:Order,boosting:boolean,chartMode:ChartMode,suggested:boolean): string {
+export function plan(controller:GameController,seat:number,order:Order,boosting:boolean,chartMode:ChartMode,suggested:boolean,zoomed:boolean): string {
   const {game,state}=controller;
   const ship=shipFor(game,seat), stats=game.preview(seat,order);
   return `<div class="ll-bridge"><header class="ll-bridge-bar"><div class="ll-captain-id">${flag(seat)}
     <div><h1 tabindex="-1">${safe(ship.name)}</h1><p>Round <b>${game.round}</b> / 8 · ${CHARTS[game.chartId].name}${game.charts===3?` · Chart ${game.chart} / 3`:''}</p></div></div>
     <div class="ll-bridge-right"><div class="ll-hud">${stat('energy',ship.energy,'energy')}${stat('titanium',ship.titanium,'titanium')}${stat('trophy',ship.vp,'VP')}</div>
     ${iconButton('menu','Voyage menu','menu')}</div></header>
-    <div class="ll-bridge-layout"><div class="ll-chart-column">${objectives(game)}${chart(game,seat,order,boosting,chartMode)}
+    <div class="ll-bridge-layout"><div class="ll-chart-column">${objectives(game)}${chart(game,seat,order,boosting,chartMode,zoomed)}
     <div class="ll-chart-subnav">${button('intel','Ship intel',{glyph:'eye',style:'ll-chart-link',test:'ship-intel'})}
     ${button('standings','Fleet standings',{glyph:'trophy',style:'ll-chart-link'})}
     ${game.reports.length ? button('last-report','Round log',{glyph:'log',style:'ll-chart-link'}) : ''}</div></div>
@@ -86,7 +86,7 @@ export function crewAndBuild(game:NavalGame,seat:number,order:Order,slot:DeckSlo
       <div class="ll-crew-stepper"><div><strong>${count}</strong><span> / 3 ashore</span></div><div>
       ${button('shore','Reduce',{title:'Move one bot aboard',glyph:'minus',value:-1,disabled:count<=0,style:'ll-step',test:'board-bot'})}
       ${button('shore','Add',{title:'Move one bot ashore',glyph:'plus',value:1,disabled:count>=max,style:'ll-step',test:'land-bot'})}</div></div>
-      <p class="ll-quiet">${aboard+shore-count} aboard after crew moves.</p>` :
+      <p class="ll-quiet">${aboard+shore-count} aboard after crew moves. This port earns ${count*productionPerBot(site)} ${site.kind==='yard'?'titanium':'energy'} per round while you hold it.</p>` :
       '<p>Move bots when your flagship starts a round at a Yard or Tidal Station you own.</p>'}
     <details class="ll-details"><summary>Bot roster · ${aboard} aboard</summary><p><b>Flagship</b><br>${fleet.map(bot=>safe(bot.name)).join(' · ')}</p>
     ${berths.length ? `<p><b>Berths here</b><br>${berths.map(bot=>safe(bot.name)).join(' · ')}</p>` : ''}</details></section>

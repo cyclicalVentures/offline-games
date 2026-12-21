@@ -101,7 +101,7 @@ async function localVoyage() {
   await phone.getByTestId('set-sail').click();
   await phone.getByTestId('mode-local').click();
   await phone.getByTestId('choose-charts').click();
-  assert.equal(await phone.getByTestId('chart-reef').isDisabled(), true);
+  assert.equal(await phone.getByTestId('chart-reef').isDisabled(), false);
   await phone.getByRole('button',{ name:'Done' }).click();
   await phone.getByTestId('pick-hull-1').click();
   await phone.getByTestId('hull-tug').click();
@@ -119,10 +119,24 @@ async function localVoyage() {
       await phone.getByTestId('open-orders').click();
       if (round === 1 && seat === 0) {
         await fitsPhone(phone);
+        const clipped=await phone.locator('.ll-chart-viewport').evaluate(viewport=>{
+          const bounds=viewport.getBoundingClientRect();
+          return [...viewport.querySelectorAll('.ll-node-label')].filter(label=>{
+            const r=label.getBoundingClientRect();
+            return r.left<bounds.left || r.top<bounds.top || r.right>bounds.right || r.bottom>bounds.bottom;
+          }).map(label=>label.textContent);
+        });
+        assert.deepEqual(clipped,[], 'All regional site labels must fit the 320px chart');
         await phone.getByRole('button', { name: 'Inspect', exact: true }).click();
-        await phone.getByTestId('site-2').click();
-        await phone.getByRole('dialog').getByRole('heading', { name: 'Station 1' }).waitFor();
+        await phone.getByTestId('site-16').click();
+        await phone.getByText(/Exposed frontier · 2 titanium per bot/).waitFor();
         await phone.keyboard.press('Escape');
+        await phone.getByTestId('chart-zoom').click();
+        assert.ok(await phone.locator('.ll-zoomed').evaluate(el=>el.scrollWidth>el.clientWidth && el.scrollHeight>el.clientHeight));
+        await phone.getByTestId('site-2').click();
+        await phone.getByRole('dialog').getByRole('heading', { name: 'Eelgrass Station' }).waitFor();
+        await phone.keyboard.press('Escape');
+        await phone.getByTestId('chart-zoom').click();
         await phone.getByRole('button', { name: 'Sail', exact: true }).click();
         await phone.getByTestId('site-2').click();
         await phone.getByTestId('action-lift').click();
@@ -144,7 +158,7 @@ async function localVoyage() {
         await phone.getByRole('button', { name: 'Back to orders' }).click();
         await phone.getByTestId('boost').click();
         await phone.getByTestId('site-12').click();
-        await phone.getByTestId('site-5').click();
+        await phone.getByTestId('site-20').click();
         await phone.getByTestId('action-lift').click();
         await phone.getByTestId('action-fire').click();
         await phone.getByTestId('fire-target-1').click();
@@ -159,7 +173,7 @@ async function localVoyage() {
     await phone.getByRole('heading', { name: 'Round ' + round + ' reveal' }).waitFor();
     if (round === 1) {
       await phone.getByRole('button', { name: 'Show beat 2' }).click();
-      await phone.getByText(/Mako captured Station 1/i).first().waitFor();
+      await phone.getByText(/Mako captured Eelgrass Station/i).first().waitFor();
       await phone.getByTestId('skip-reveal').click();
     }
     await phone.getByTestId('next-round').click();
@@ -176,15 +190,15 @@ async function localVoyage() {
   await phone.getByTestId('chart-reef').click();
   await phone.getByTestId('chart-lanes').click();
   await phone.getByRole('button',{ name:'Done' }).click();
-  assert.match(await phone.getByTestId('choose-charts').innerText(),/Open Sea.*Reef.*Sea Lanes/);
+  assert.match(await phone.getByTestId('choose-charts').innerText(),/Tern Sound.*Reef.*Sea Lanes/);
   await phone.getByTestId('start-local').click();
   await phone.getByTestId('open-orders').click();
-  assert.equal(await phone.locator('[data-site]').count(), 13);
+  assert.equal(await phone.locator('[data-site]').count(), 27);
   await fitsPhone(phone);
   await phone.getByTestId('ship-intel').click();
   await phone.getByRole('dialog').getByText('Jade', { exact: true }).waitFor();
   await phone.keyboard.press('Escape');
-  const course=['Open Sea','Reef','Sea Lanes'];
+  const course=['Tern Sound','Reef','Sea Lanes'];
   for (let turn=0; turn<24; turn++) {
     for (let seat=0; seat<4; seat++) {
       if (turn||seat) await phone.getByTestId('open-orders').click();
@@ -206,12 +220,12 @@ async function localVoyage() {
   console.log('Offline pass-and-play completed a single chart and a 24-round campaign with four captains, rotated Homes, selected charts and saved results.');
   await phone.goto(new URL('docs/map-study.html',url).href);
   await phone.getByRole('heading',{name:'Tern Sound',exact:true}).waitFor();
-  assert.equal(await phone.locator('#list button').count(),23);
+  assert.equal(await phone.locator('#list button').count(),27);
   await phone.getByRole('button',{name:'Boost',exact:true}).click();
   await phone.getByText('Choose a location by name').click();
   await phone.getByRole('button',{name:'Cutwater Yard',exact:true}).click();
   await phone.getByRole('heading',{name:'Cutwater Yard',exact:true}).waitFor();
-  await phone.getByRole('button',{name:'Open Sea · playable layout'}).click();
+  await phone.getByRole('button',{name:'Open Sea · compact'}).click();
   assert.equal(await phone.locator('#list button').count(),13);
   await phone.reload();
   await phone.getByRole('heading',{name:'Tern Sound',exact:true}).waitFor();

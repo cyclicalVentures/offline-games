@@ -25,7 +25,7 @@ function match(options: MatchOptions = {}) {
   const game = new NavalGame();
   game.start(
     CAPTAINS.map((name, slot) => ({ slot, name })),
-    { seed: 72, ...options },
+    { chartId: 'open', seed: 72, ...options },
   );
   return game;
 }
@@ -68,7 +68,7 @@ it('opens with four aboard, gives the handicap to the Yard, and produces into a 
   expect(g.neighbors(1, 1)).not.toContain(0);
 });
 
-it.each(CHART_IDS)(
+it.each(CHART_IDS.filter(id=>id!=='tern'))(
   '%s has rotationally equivalent sectors, a reachable center and the specified straits',
   (chartId) => {
     const n = CAPTAINS.length;
@@ -314,7 +314,7 @@ it('keeps snapshots of modules, crew and damage in dated sightings and preserves
   play(g, [{ path: [0] }, { path: [3], build: { slot: 'aft', module: 'workshop' } }]);
   expect(g.reading(0, 1)).toEqual({ ...reading, current: false });
   const h = match({ campaign: true, course: ['lanes', 'reef'] });
-  for (const [index, id] of ['open', 'lanes', 'reef'].entries()) {
+  for (const [index, id] of ['tern', 'lanes', 'reef'].entries()) {
     expect(h.chartId).toBe(id);
     expect(h.ships[0].site).toBe(3 * index);
     expect(h.edges).toEqual(chartEdges(4, h.chartId));
@@ -345,7 +345,7 @@ it('packs all combinations of fitted modules, rooms and captains in four bytes a
         for (const slot of SLOTS) {
           const o: Order = {
             turn: 24,
-            path: [11, 12],
+            path: [25, 26],
             lift: true,
             fire: { target, room },
             shore: 3,
@@ -366,8 +366,8 @@ it('draws only the missing campaign charts and starts identical local and wire g
   for (const seed of [0, 5, 72, 2345]) {
     const course = campaignCourse(seed, ['lanes']);
     expect(course[0]).toBe('lanes');
-    expect(['reef', 'wide']).toContain(course[1]);
-    for (const config of [{ seed }, { seed, campaign: true, course: ['lanes'] as MatchOptions['course'] }]) {
+    expect(['open', 'reef', 'wide']).toContain(course[1]);
+    for (const config of [{ seed, chartId:'tern' as const }, { seed, campaign: true, course: ['lanes'] as MatchOptions['course'] }]) {
       expect(match(config).hash()).toBe(match(decodeConfig(encodeConfig(config))).hash());
     }
   }

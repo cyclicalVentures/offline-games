@@ -20,7 +20,7 @@ export function mountGame(root:HTMLElement,controller:GameController): () => voi
   const {game}=controller;
   const setup=initialSetup();
   let panel: Panel|null=null, inspectedSite=0;
-  let draft: Order|null=null, draftKey='', chartMode:ChartMode='sail', boosting=false, suggested=false;
+  let draft: Order|null=null, draftKey='', chartMode:ChartMode='sail', boosting=false, zoomed=false, suggested=false;
   let reportTurn=0, step=0, timer=0, playing=false;
   let surface='', lastMarkup='', returnFocus:FocusRef|null=null, disposed=false;
   let hullSeat=0, moduleSlot:DeckSlot='fore', fireTarget:number|null=null;
@@ -28,7 +28,7 @@ export function mountGame(root:HTMLElement,controller:GameController): () => voi
   root.innerHTML=`<div class="ll-game">${symbolBank()}<div class="ll-stage"></div></div>`;
   const stage=root.querySelector<HTMLElement>('.ll-stage')!;
 
-  function seenKey(seat:number) { return 'last-light.seen.4.'+game.seed+'.'+controller.state.kind+'.'+seat; }
+  function seenKey(seat:number) { return 'last-light.seen.5.'+game.seed+'.'+controller.state.kind+'.'+seat; }
   function seenTurn(seat:number) {
     const key=seenKey(seat);
     if(!seen.has(key)) {
@@ -64,7 +64,7 @@ export function mountGame(root:HTMLElement,controller:GameController): () => voi
   function ensureDraft(seat:number) {
     const key=[game.seed,game.turn,seat].join('/');
     if(draftKey!==key || !draft) {
-      draftKey=key; draft=game.idle(seat); chartMode='sail'; boosting=false; suggested=false;
+      draftKey=key; draft=game.idle(seat); chartMode='sail'; boosting=false; zoomed=false; suggested=false;
     }
     return draft;
   }
@@ -117,7 +117,6 @@ export function mountGame(root:HTMLElement,controller:GameController): () => voi
   }
   function render() {
     if(disposed) return;
-    if (game.results.length && !setup.chartUnlocked) { setup.chartUnlocked=true; saveString('last-light.chart-played.4','1'); }
     const state=controller.state, seat=state.seat, latest=game.reports.at(-1);
     const receiptSeat=seat ?? 0;
     let scene:string, html:string;
@@ -136,7 +135,7 @@ export function mountGame(root:HTMLElement,controller:GameController): () => voi
     } else if(seat===null || state.locked.includes(seat)) {
       scene='wait'; html=sealedWait(controller);
     } else {
-      scene='plan'; html=plan(controller,seat,ensureDraft(seat),boosting,chartMode,suggested);
+      scene='plan'; html=plan(controller,seat,ensureDraft(seat),boosting,chartMode,suggested,zoomed);
     }
     const id=[scene,game.seed,game.turn,seat].join('/');
     const changed=surface!==id;
@@ -150,7 +149,16 @@ export function mountGame(root:HTMLElement,controller:GameController): () => voi
     const previousName=document.activeElement instanceof HTMLInputElement && document.activeElement.hasAttribute('data-name-input');
     const selection=previousName ? (document.activeElement as HTMLInputElement).selectionStart : null;
     const initial=!surface; surface=id; lastMarkup=markup;
+    const oldMap=stage.querySelector<HTMLElement>('.ll-zoomed');
+    const oldPan=oldMap ? {x:oldMap.scrollLeft,y:oldMap.scrollTop} : null;
     stage.innerHTML=markup;
+    const newMap=stage.querySelector<HTMLElement>('.ll-zoomed');
+    if(newMap && seat!==null) {
+      const origin=newMap.querySelector<HTMLElement>('.ll-node-origin')!;
+      const plane=origin.offsetParent as HTMLElement;
+      newMap.scrollLeft=oldPan && !changed ? oldPan.x : plane.offsetLeft+origin.offsetLeft-newMap.clientWidth/2;
+      newMap.scrollTop=oldPan && !changed ? oldPan.y : plane.offsetTop+origin.offsetTop-newMap.clientHeight/2;
+    }
     const dialog=stage.querySelector<HTMLDialogElement>('dialog');
     if(dialog) {
       dialog.showModal();
@@ -189,7 +197,7 @@ export function mountGame(root:HTMLElement,controller:GameController): () => voi
     const trigger=element.closest<HTMLElement>('button[data-act]');
     if(!trigger || !stage.contains(trigger) || trigger instanceof HTMLButtonElement && trigger.disabled) return;
     const action=trigger.dataset.act, value=trigger.dataset.value ?? '', n=Number(value), state=controller.state, seat=state.seat;
-    const options=()=>({campaign:setup.campaign,bonusSeats:[...setup.bonus],hulls:setup.hulls,chartId:setup.chartUnlocked?setup.chartId:'open' as const,course:setup.course});
+    const options=()=>({campaign:setup.campaign,bonusSeats:[...setup.bonus],hulls:setup.hulls,chartId:setup.chartId,course:setup.course});
     switch(action) {
       case 'setup': setup.page='setup'; break;
       case 'title': setup.page='title'; break;
@@ -244,6 +252,7 @@ export function mountGame(root:HTMLElement,controller:GameController): () => voi
       case 'menu': case 'guide': case 'leave': case 'standings': case 'intel': case 'last-report':
       case 'chart-key': case 'objectives': case 'routes': case 'crew-build': case 'away':
         toggleSheet(action,trigger); break;
+      case 'chart-zoom': zoomed=!zoomed; break;
       case 'chart-mode': chartMode=value==='inspect'?'inspect':'sail'; break;
       case 'site':
         if(chartMode==='inspect') { inspectedSite=n; toggleSheet('site',trigger); }

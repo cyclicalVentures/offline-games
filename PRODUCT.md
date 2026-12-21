@@ -12,7 +12,7 @@ Four friends around a cruise dining table. Each captains a flagship and controls
 
 ## Product purpose
 
-Read the next objective, build an economic position, and decide when to contest it. Each captain secretly plots a course and activates rooms. A shot that hits a rival’s Winch before its Lift completes can decide a Lighthouse delivery. Tied objective winners each earn the full points. The highest score after eight rounds wins. A three-chart campaign rotates homes and adds scores across fresh starts. [Complete playtest rules](docs/naval-game-rules.md)
+Build an economy inside a sheltered bay or put bots on a shared frontier outpost for double production. Read the next objective and decide when to leave the bay to contest it. Each captain secretly plots a course and activates rooms. A shot that hits a rival’s Winch before its Lift completes can decide a Lighthouse delivery. Tied objective winners each earn the full points. The highest score after eight rounds wins. A three-chart campaign rotates homes and adds scores across fresh starts. [Complete playtest rules](docs/naval-game-rules.md)
 
 ## Game surface
 

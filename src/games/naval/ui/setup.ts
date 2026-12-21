@@ -1,5 +1,5 @@
 import type { GameController } from '../controller';
-import { CAPTAINS, CHART_IDS, HULLS, type ChartId, type Hull } from '../model';
+import { CAPTAINS, DEFAULT_CHART, CHART_IDS, HULLS, type ChartId, type Hull } from '../model';
 import { CHARTS } from '../chart';
 import { MODULES, TYPES } from '../systems';
 import { loadPlayerName, loadRadioSettings, loadString } from '../../../settings';
@@ -16,12 +16,11 @@ export interface SetupState {
   localNames: string[];
   hulls: Hull[];
   chartId: ChartId;
-  chartUnlocked: boolean;
   course: ChartId[];
 
 }
 export const initialSetup = (): SetupState => ({
-  hulls:CAPTAINS.map(()=>'gunboat'), chartId:'open', chartUnlocked:loadString('last-light.chart-played.4')==='1', course:[],
+  hulls:CAPTAINS.map(()=>'gunboat'), chartId:DEFAULT_CHART, course:[],
   page: 'title', mode: 'local', role: 'host', campaign: false, bonus: new Set(), name: loadPlayerName(),
   localNames: CAPTAINS.map((_, slot) => loadString('last-light.local-name.' + slot, slot === 0 ? loadPlayerName() : '')),
 });
@@ -66,10 +65,10 @@ function hullButton(state:SetupState,slot:number,label:string) {
 }
 export function chartPicker(state:SetupState) {
   const ids=state.campaign?CHART_IDS.slice(1):CHART_IDS;
-  return `<p class="ll-intro">${state.campaign?'Open Sea opens the campaign. Choose the next charts in sailing order. The seed draws any you leave open.':state.chartUnlocked?'Choose the waters for this voyage.':'Your first voyage sails on Open Sea.'}</p><div class="ll-choices">${ids.map(id=>{
+  return `<p class="ll-intro">${state.campaign?'Tern Sound opens the campaign. Choose the next charts in sailing order. The seed draws any you leave open.':'Choose the waters for this voyage.'}</p><div class="ll-choices">${ids.map(id=>{
     const chosen=state.campaign?state.course.includes(id):state.chartId===id;
     const label=CHARTS[id].name+(chosen&&state.campaign?' · Chart '+(state.course.indexOf(id)+2):'');
-    return `<button type="button" class="ll-build-option" data-act="choose-chart" data-value="${id}" data-testid="chart-${id}" aria-pressed="${chosen}" ${!state.campaign&&!state.chartUnlocked&&id!=='open'?'disabled':''}>${icon('route',23)}<span><b>${label}</b><small>${CHARTS[id].twist}</small></span>${icon(chosen?'check':'plus',16)}</button>`;
+    return `<button type="button" class="ll-build-option" data-act="choose-chart" data-value="${id}" data-testid="chart-${id}" aria-pressed="${chosen}">${icon('route',23)}<span><b>${label}</b><small>${CHARTS[id].twist}</small></span>${icon(chosen?'check':'plus',16)}</button>`;
   }).join('')}</div>${state.campaign?button('draw-charts','Draw both charts from seed',{style:'ll-secondary ll-full',selected:!state.course.length}):''}${button('close-sheet','Done',{style:'ll-primary ll-full'})}`;
 }
 function duration(state: SetupState): string {
@@ -77,8 +76,8 @@ function duration(state: SetupState): string {
     ${button('duration','Single chart',{value:'match', selected:!state.campaign, test:'single-chart'})}
     ${button('duration','Three-chart campaign',{value:'campaign', selected:state.campaign, test:'three-chart-campaign'})}
   </div><p>${state.campaign ? 'Three eight-round charts. Rotate Homes and add each captain’s VP.' : 'One eight-round match. Most VP wins.'}</p>
-    ${button('charts',state.campaign?'Charts · Open Sea + '+[...state.course.map(id=>CHARTS[id].name),...(state.course.length<2?['seeded draw']:[])].join(' / '):'Chart · '+CHARTS[state.chartId].name,{style:'ll-choice',glyph:'route',end:'arrow',test:'choose-charts'})}
-    <p>${CHARTS[state.campaign?'open':state.chartId].twist}</p></fieldset>`;
+    ${button('charts',state.campaign?'Charts · Tern Sound + '+[...state.course.map(id=>CHARTS[id].name),...(state.course.length<2?['seeded draw']:[])].join(' / '):'Chart · '+CHARTS[state.chartId].name,{style:'ll-choice',glyph:'route',end:'arrow',test:'choose-charts'})}
+    <p>${CHARTS[state.campaign?DEFAULT_CHART:state.chartId].twist}</p></fieldset>`;
 }
 function bonusSwitches(state: SetupState, roster: {slot:number;name:string}[]): string {
   return `<fieldset class="ll-field ll-bonus-field"><legend>New captains</legend>

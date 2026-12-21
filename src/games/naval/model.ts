@@ -13,14 +13,15 @@ export const MODULE_IDS = [
   'rangefinder',
 ] as const;
 export const HULLS = ['gunboat', 'cutter', 'tug', 'trader'] as const;
-export const CHART_IDS = ['open', 'reef', 'wide', 'lanes'] as const;
+export const DEFAULT_CHART = 'tern';
+export const CHART_IDS = [DEFAULT_CHART, 'open', 'reef', 'wide', 'lanes'] as const;
 export type Room = (typeof ROOMS)[number];
 export type DeckSlot = (typeof SLOTS)[number];
 export type ModuleId = (typeof MODULE_IDS)[number];
 export type Hull = (typeof HULLS)[number];
 export type ChartId = (typeof CHART_IDS)[number];
 export type Deck = [ModuleId | null, ModuleId | null, ModuleId | null];
-export type SiteKind = 'home' | 'yard' | 'station' | 'lighthouse';
+export type SiteKind = 'home' | 'yard' | 'station' | 'passage' | 'lighthouse';
 export type Build = 'none' | 'bot' | { module: ModuleId; slot: DeckSlot };
 export interface Site {
   id: number;
@@ -28,6 +29,10 @@ export interface Site {
   sector: number | null;
   name: string;
   owner: number | null;
+  region?: 'sheltered' | 'frontier';
+  position?: { x: number; y: number };
+  shortName?: string;
+  startingBots?: number;
 }
 export interface Ship extends Player {
   site: number;

@@ -10,17 +10,17 @@ An offline mobile naval strategy game for exactly four captains. Play one eight-
 
 ## Your first round
 
-Pick a flagship. The Gunboat starts with armor, the Cutter with a turbine, the Tug with a crane and the Trader with a smelter. Tap **Use suggested move** to sail from Home and Lift at your sector’s neutral Station on beat 2. If you take it uncontested, its two bots immediately produce energy while the bots at your Yard produce titanium. A captain who starts with the standard crew finishes this opening with four titanium and three energy.
+Pick a flagship. The Gunboat starts with armor, the Cutter with a turbine, the Tug with a crane and the Trader with a smelter. The default chart, **Tern Sound**, has 27 locations. For a steady opening, sail to your sheltered Station and Lift. Its two bots start producing immediately. A Gunboat finishes with 4 titanium and 4 energy. Next round you can sail straight to the neutral expansion Yard and put its waiting bot to work. For an early fight, Boost through the mouth of your bay to a frontier Yard or Station. Two neighboring Homes can reach it in the first round, and each bot you land there produces twice as much. **Use suggested move** reads the visible round-two card and can plot an early Lighthouse run.
 
 From round two, read the current and upcoming objective. Tap the chart to sail. You can **Boost**, **Lift** and **Fire** in one order for one energy per room. When firing, choose a rival and the room you think it needs. Working Guns can return fire once, using any prepaid shot. Open **Crew & build** to move bots at an owned starting outpost or schedule a module or bot after repairs. The order preview shows the energy cost and when the Guns and Winch will act.
 
-Cards in rounds 2–7 award their round number in VP. Last light awards 10. A chart goes to the captain with the most VP, then the most outposts. Equal campaign VP totals share victory. Start on Open Sea, then try Reef, Wide Approaches or Sea Lanes. [Ship modules](docs/naval-ship-modules.md) · [Chart layouts and balance results](docs/naval-charts.md)
+Cards in rounds 2–7 award their round number in VP. Last light awards 10. A chart goes to the captain with the most VP, then the most outposts. Equal campaign VP totals share victory. The three-chart campaign opens on Tern Sound. Open Sea, Reef, Wide Approaches and Sea Lanes are available immediately as compact single charts or campaign follow-ups. [Ship modules](docs/naval-ship-modules.md) · [Chart layouts and balance results](docs/naval-charts.md)
 
 ## How the code fits together
 
 | Responsibility | Source |
 | --- | --- |
-| Chart, card deck, individual bots, legal moves, beat previews, standings and dated sightings | `src/games/naval/chart.ts`, `game.ts`, `model.ts` |
+| Chart, card deck, individual bots, legal moves, beat previews, standings and dated sightings | `src/games/naval/chart.ts`, `tern.ts`, `game.ts`, `model.ts` |
 | Resolve aimed shots, return fire, damage and lifts by beat | `src/games/naval/combat.ts`, `systems.ts` |
 | Resolve towing, flags, income, repairs, builds and VP | `src/games/naval/resolve.ts` |
 | Encode a complete order in four bytes, plus a nine-byte match configuration sent once | `src/games/naval/orders.ts` |
@@ -31,7 +31,7 @@ Cards in rounds 2–7 award their round number in VP. Last light awards 10. A ch
 | Choose modulation and baud from matched receipts and acquire the signal | `src/net/rate-control.ts`, `src/modem/rate-receiver.ts` |
 | Exchange abstract frames using simulated air or the acoustic modem | `src/net/link.ts`, `sim.ts`, `acoustic-link.ts`, `src/modem/` |
 
-A proposal carries the turn, up to two legs, Lift, the Fire target and room, the shore allocation, and a bot or a module and deck slot. A BPSK receipt identifies the sealed seat, turn and received modulation and baud. Only the host collects the pending choices. Once every seat is sealed, it publishes one numbered reveal in seat order. The game payload takes 18 bytes for four captains, including the reveal type and turn. Every phone resolves it locally. Duplicate packets never repeat a payout. All phones hold the full game state, and the interface enforces fog of war on the honor system. Update every phone before starting a v4 table. The new rules start a fresh match.
+A proposal carries the turn, up to two legs, Lift, the Fire target and room, the shore allocation, and a bot or a module and deck slot. A BPSK receipt identifies the sealed seat, turn and received modulation and baud. Only the host collects the pending choices. Once every seat is sealed, it publishes one numbered reveal in seat order. The game payload takes 18 bytes for four captains, including the reveal type and turn. Every phone resolves it locally. Duplicate packets never repeat a payout. All phones hold the full game state, and the interface enforces fog of war on the honor system. Update every phone before starting a v5 table. The new rules start a fresh match.
 
 The local save includes the seed, revealed rounds and still-sealed inputs. **Name** is shared between Audio check and Nearby phones. Each installation has a persistent 32-bit player ID. Joining maps that ID to a seat, and orders thereafter carry the compact seat number. Two players can use the same name. Their flags distinguish them in the game. Editing a name and rejoining updates the table’s roster and preserves that player’s sealed orders. The host can also resume under a new name. In pass-and-play, **Player names** lets friends name each flag on the shared phone.
 

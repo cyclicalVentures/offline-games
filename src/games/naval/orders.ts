@@ -4,6 +4,7 @@ import { campaignCourse } from './chart';
 import {
   CAPTAINS,
   CHART_IDS,
+  DEFAULT_CHART,
   HULLS,
   MODULE_IDS,
   ROOMS,
@@ -14,8 +15,8 @@ import {
 } from './model';
 import { MODULES } from './systems';
 
-export const NAVAL_GAME_ID = 36;
-const RULES = 4;
+export const NAVAL_GAME_ID = 37;
+const RULES = 5;
 /** Turn plus 24 bits. Put the first leg and Lift together so unused rooms and berths are zero runs. */
 export function encodeOrder(o: Order): Uint8Array {
   const fire = o.fire ? 1 + 3 * o.fire.target + ROOMS.indexOf(o.fire.room) : 0;
@@ -39,7 +40,8 @@ export function decodeOrder(bytes: Uint8Array): Order | null {
     f = (x >>> 11) & 31,
     shore = (x >>> 16) & 7,
     code = x >>> 19;
-  if ((!a && b) || a > 13 || b > 13 || f > 12 || shore > 4 || code > 25) return null;
+  // Leg fields hold 1–31. The selected chart validates the decoded route.
+  if ((!a && b) || f > 12 || shore > 4 || code > 25) return null;
   const build: Build =
     code === 0
       ? 'none'
@@ -62,8 +64,8 @@ export function encodeConfig(opts: MatchOptions): Uint8Array {
   const hulls = (opts.hulls ?? []).reduce((m, h, i) => m | (HULLS.indexOf(h) << (2 * i)), 0);
   const course = campaignCourse(seed, opts.course);
   const charts = opts.campaign
-    ? (CHART_IDS.indexOf(course[0]) << 2) | (CHART_IDS.indexOf(course[1]) << 4)
-    : CHART_IDS.indexOf(opts.chartId ?? 'open');
+    ? CHART_IDS.indexOf(course[0]) | (CHART_IDS.indexOf(course[1]) << 3)
+    : CHART_IDS.indexOf(opts.chartId ?? DEFAULT_CHART);
   return Uint8Array.of(
     RULES,
     opts.campaign ? 3 : 1,
@@ -82,9 +84,9 @@ export function decodeConfig(b: Uint8Array): MatchOptions {
   const seed = (b[3] | (b[4] << 8) | (b[5] << 16) | (b[6] << 24)) >>> 0,
     bits = b[7],
     campaign = b[1] === 3;
-  const chartId = CHART_IDS[b[8] & 3],
-    course = [CHART_IDS[(b[8] >> 2) & 3], CHART_IDS[(b[8] >> 4) & 3]];
-  if (campaign ? chartId !== 'open' || course.includes('open') || course[0] === course[1] : b[8] > 3)
+  const chartId = campaign ? DEFAULT_CHART : CHART_IDS[b[8]];
+  const course = [CHART_IDS[b[8] & 7], CHART_IDS[b[8] >> 3]];
+  if (!chartId || (campaign && (course.some((id) => !id || id === DEFAULT_CHART) || course[0] === course[1])))
     throw new Error('Invalid chart selection.');
   return {
     seed,

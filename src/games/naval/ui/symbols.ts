@@ -55,7 +55,7 @@ export function symbolBank(): string {
     `<symbol id="ll-i-${key}" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${shape}</g></symbol>`).join('');
   const sites = Object.entries(quadrants).map(([key,corner]) =>
     `<symbol id="ll-site-${key}" viewBox="${corner} 320 320" overflow="hidden"><image href="${siteAtlas}" width="640" height="640"/></symbol>`).join('');
-  return `<svg class="ll-symbols" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><defs>${line}${sites}</defs></svg>`;
+  return `<svg class="ll-symbols" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><defs>${line}${sites}<symbol id="ll-site-passage" viewBox="0 0 24 24"><path d="M12 3v5m-3 6 2-7h2l2 7 4 2-2 3H7l-2-3Z" fill="#e4c981" stroke="#203f3d" stroke-width="1.4"/><path d="M3 21q3-2 6 0t6 0 6 0" fill="none" stroke="#abdaca" stroke-width="1.5"/></symbol></defs></svg>`;
 }
 
 export function icon(key: string, size = 20): string {
@@ -63,6 +63,7 @@ export function icon(key: string, size = 20): string {
 }
 
 export function siteMark(kind: string): string {
+  if(kind==='passage') return '<svg class="ll-site-mark ll-islet-passage" aria-hidden="true"><use href="#ll-site-passage"/></svg>';
   return `<span class="ll-site-mark ll-islet-${kind}" aria-hidden="true"></span>`;
 }
 

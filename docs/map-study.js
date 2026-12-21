@@ -1,99 +1,32 @@
 import seaArt from '../src/games/naval/art/sea.webp';
 import siteArt from '../src/games/naval/art/sites.webp';
-import { makeChart } from '../src/games/naval/chart';
+import { CHARTS, makeChart, productionPerBot } from '../src/games/naval/chart';
 import { CAPTAINS } from '../src/games/naval/model';
 import { chartPosition } from '../src/games/naval/ui/chart';
 import { flagColors as colors } from '../src/games/naval/ui/kit';
 const flagNames = CAPTAINS;
-function node(x, y, name, kind, flag = null, short = name) {
-  return { x, y, name, kind, flag, short };
-}
-
-const coast = [
-  node(12, 75, 'Lantern Bay', 'home', 0),
-  node(11, 58, 'Timber Yard', 'yard', 0, 'Timber'),
-  node(27, 83, 'Eelgrass Station', 'station', null, 'Eelgrass'),
-  node(12, 21, 'Quarry Haven', 'home', 1),
-  node(26, 13, 'Slate Yard', 'yard', 1, 'Slate'),
-  node(19, 38, 'Salt Station', 'station', null, 'Salt'),
-  node(79, 12, 'Plover Cove', 'home', 2),
-  node(61, 14, 'Dune Yard', 'yard', 2, 'Dune'),
-  node(85, 29, 'Windward Station', 'station', null, 'Windward'),
-  node(89, 82, 'South Hook', 'home', 3),
-  node(91, 63, 'Keel Yard', 'yard', 3, 'Keel'),
-  node(75, 87, 'Cattail Station', 'station', null, 'Cattail'),
-  node(27, 49, 'Cutwater Yard', 'frontier-yard', null, 'Cutwater'),
-  node(43, 18, 'Kelp Station', 'frontier-station', null, 'Kelp'),
-  node(79, 48, 'Cinder Yard', 'frontier-yard', null, 'Cinder'),
-  node(53, 82, 'Tern Station', 'frontier-station', null, 'Tern'),
-  node(32, 67, 'Bay Mouth', 'water'),
-  node(34, 34, 'North Sound', 'water'),
-  node(61, 31, 'East Narrows', 'water'),
-  node(69, 70, 'Silt Channel', 'water'),
-  node(43, 53, 'Needle Pass', 'water'),
-  node(62, 55, 'Lee Passage', 'water'),
-  node(49, 40, 'Lighthouse', 'light'),
-];
-const homeRoutes = [0, 3, 6, 9].flatMap((home) => [
-  [home, home + 1],
-  [home, home + 2],
-  [home + 1, home + 2],
-]);
-const coastRoutes = [
-  ...homeRoutes,
-  [1, 12],
-  [5, 12],
-  [4, 13],
-  [7, 13],
-  [8, 14],
-  [10, 14],
-  [2, 15],
-  [11, 15],
-  [1, 16],
-  [2, 16],
-  [12, 16],
-  [5, 17],
-  [12, 17],
-  [13, 17],
-  [7, 18],
-  [8, 18],
-  [13, 18],
-  [10, 19],
-  [11, 19],
-  [15, 19],
-  [16, 20],
-  [17, 20],
-  [14, 21],
-  [18, 21],
-  [19, 21],
-  [20, 22],
-  [21, 22],
-];
-const open = makeChart(
-  CAPTAINS.map((name, slot) => ({ name, slot })),
-  1,
-  {},
-  'open',
-);
-const maps = [
-  {
-    name: 'Tern Sound',
-    nodes: coast,
-    edges: coastRoutes,
-    description:
-      'Four regional economies share four frontier outposts and six sea passages. Two channels lead to the Lighthouse, four routes from any Home. Frontier berths start empty.',
-  },
-  {
-    name: 'Open Sea',
-    nodes: open.sites.map((site) => {
-      const p = chartPosition(site, CAPTAINS.length, 0, true);
-      return node(p.x, p.y, site.name, site.kind === 'lighthouse' ? 'light' : site.kind, site.owner);
-    }),
-    edges: open.edges,
-    description:
-      'The playable chart. The Lighthouse is two routes from every Home, and each sector has one Yard and one Station.',
-  },
-];
+const captains = CAPTAINS.map((name, slot) => ({ name, slot }));
+const maps = ['tern', 'open'].map(id => {
+  const board = makeChart(captains, 1, {}, id);
+  return {
+    name: CHARTS[id].name,
+    description: id === 'tern'
+      ? 'Each home bay has three working outposts. Two routes reach a shared frontier, four reach the Lighthouse. Frontier berths earn double and start empty.'
+      : CHARTS[id].twist,
+    nodes: board.sites.map(site => ({
+      ...chartPosition(site, captains.length, 0, true),
+      name: site.name,
+      short: site.shortName ?? site.name,
+      flag: site.owner,
+      region: site.region,
+      rate: productionPerBot(site),
+      bots: board.bots.filter(b => b.shore === site.id).length,
+      kind: site.kind === 'passage' ? 'water' : site.kind === 'lighthouse' ? 'light'
+        : site.region === 'frontier' ? 'frontier-' + site.kind : site.kind,
+    })),
+    edges: board.edges,
+  };
+});
 const art = new Image(),
   sea = new Image(),
   cv = document.getElementById('chart'),
@@ -125,15 +58,9 @@ function labels(n) {
   if (n.kind === 'home') return flagNames[n.flag] + ' Home';
   if (n.kind === 'light') return 'Shared Lighthouse';
   if (n.kind === 'water') return 'Open water · no production';
-  return (
-    (n.kind.startsWith('frontier')
-      ? 'Frontier · empty berths'
-      : n.flag === null
-        ? 'Neutral outpost'
-        : flagNames[n.flag] + ' outpost') +
-    ' · ' +
-    (n.kind.endsWith('yard') ? 'titanium' : 'energy')
-  );
+  const area = n.region === 'frontier' ? 'Frontier' : n.region === 'sheltered' ? 'Sheltered bay' : 'Outpost';
+  return area + ' · ' + (n.flag === null ? 'neutral' : flagNames[n.flag]) + ' · ' + n.bots + ' bots at berth · '
+    + n.rate + (n.kind.endsWith('yard') ? ' titanium' : ' energy') + ' per bot each round';
 }
 function refresh() {
   const m = maps[chart],

@@ -1,6 +1,7 @@
 import type { Player } from '../contract';
 import {
   CHART_IDS,
+  DEFAULT_CHART,
   type ChartId,
   type Bot,
   type CardId,
@@ -10,9 +11,14 @@ import {
   type Site,
 } from './model';
 
+import { ternEdges, ternSites } from './tern';
 import { startingDeck } from './systems';
 
 export const CHARTS: Record<ChartId, { name: string; twist: string }> = {
+  tern: {
+    name: 'Tern Sound',
+    twist: 'Build up in your home bay or race to a frontier outpost. Each bot on the frontier earns double.',
+  },
   open: { name: 'Open Sea', twist: 'Every Station has a direct approach to the Lighthouse.' },
   reef: { name: 'Reef', twist: 'Only Yards have direct approaches to the Lighthouse.' },
   wide: { name: 'Wide Approaches', twist: 'Every Yard and Station has a direct approach to the Lighthouse.' },
@@ -25,7 +31,7 @@ export function campaignCourse(seed: number, selected: readonly ChartId[] = []):
     new Set(selected).size !== selected.length ||
     selected.some((id) => !charts.includes(id))
   ) {
-    throw new Error('Choose up to two different charts after Open Sea.');
+    throw new Error('Choose up to two different charts after Tern Sound.');
   }
   const first = selected[0] ?? charts[(seed >>> 0) % charts.length];
   const remaining = charts.filter((id) => id !== first);
@@ -123,6 +129,7 @@ export function addBot(bots: Bot[], ship: number | null, shore: number | null) {
 }
 
 export function chartEdges(n: number, chartId: ChartId): [number, number][] {
+  if (chartId === 'tern') return ternEdges();
   const edges: [number, number][] = [],
     center = 3 * n;
   for (let sector = 0; sector < n; sector++) {
@@ -140,17 +147,10 @@ export function chartEdges(n: number, chartId: ChartId): [number, number][] {
   return edges;
 }
 
-export function makeChart(
-  players: Player[],
-  chart: number,
-  options: MatchOptions,
-  chartId: ChartId = 'open',
-) {
-  const sites: Site[] = [],
-    ships: Ship[] = [],
-    bots: Bot[] = [];
-  const n = players.length,
-    center = n * 3;
+export function chartSites(n: number, chart: number, chartId: ChartId): Site[] {
+  if (chartId === 'tern') return ternSites(chart);
+  const sites: Site[] = [];
+  const center = n * 3;
   for (let sector = 0; sector < n; sector++) {
     const slot = (sector - chart + 1 + n) % n;
     const home = sector * 3;
@@ -161,6 +161,19 @@ export function makeChart(
     );
   }
   sites.push({ id: center, kind: 'lighthouse', sector: null, name: 'Lighthouse', owner: null });
+  return sites;
+}
+
+export function makeChart(
+  players: Player[],
+  chart: number,
+  options: MatchOptions,
+  chartId: ChartId = DEFAULT_CHART,
+) {
+  const n = players.length;
+  const sites = chartSites(n, chart, chartId);
+  const ships: Ship[] = [],
+    bots: Bot[] = [];
   for (const { slot, name } of players) {
     const hull = options.hulls?.[slot] ?? 'gunboat';
     ships.push({
@@ -172,13 +185,12 @@ export function makeChart(
       site: 3 * ((slot + chart - 1) % n),
       vp: 0,
       titanium: 2,
-      energy: 2,
+      energy: chartId === 'tern' ? 3 : 2,
     });
     for (let b = 0; b < 4; b++) addBot(bots, slot, null);
   }
   for (const site of sites.filter(isPort)) {
-    addBot(bots, null, site.id);
-    addBot(bots, null, site.id);
+    for (let b = 0; b < (site.startingBots ?? 2); b++) addBot(bots, null, site.id);
     if (site.owner !== null && options.bonusSeats?.includes(site.owner)) addBot(bots, null, site.id);
   }
   return { sites, ships, bots, edges: chartEdges(n, chartId) };
@@ -187,6 +199,9 @@ export function makeChart(
 export function isPort(site: Site | undefined): boolean {
   return site?.kind === 'yard' || site?.kind === 'station';
 }
+export function productionPerBot(site: Site): number {
+  return isPort(site) ? (site.region === 'frontier' ? 2 : 1) : 0;
+}
 export function adjacent(edges: [number, number][], site: number): number[] {
   return edges.flatMap(([a, b]) => (a === site ? [b] : b === site ? [a] : []));
 }
@@ -194,6 +209,9 @@ export function beatFor(aboard: number, distance: number) {
   return 1 + distance + Math.max(0, 4 - aboard);
 }
 
+/** Whether a chart edge is highlighted for Strait watch. */
 export function isStrait(sites: Site[], a: number, b: number) {
+  if (sites[a].region || sites[b].region)
+    return sites[a].region === 'frontier' && sites[b].region === 'frontier';
   return isPort(sites[a]) && isPort(sites[b]) && sites[a].sector !== sites[b].sector;
 }

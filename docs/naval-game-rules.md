@@ -17,28 +17,28 @@ Everything you need to start is in the eight rules below. Every other detail is 
 5. **Lift** at the Lighthouse to win its card, or at an outpost to capture it. Each bot defending an outpost delays the capture by one beat.
 6. **Fire** at a ship at your site and pick its Engine, Winch or Guns. That room breaks. If their Guns still work, they fire straight back at yours.
 7. **Repair** each broken room at the end of the round for 1 titanium, or for free at your Home. A ship with all three rooms broken is towed home.
-8. **Bots ashore produce** 1 titanium at a Yard or 1 energy at a Station every round. Spend titanium on modules and new bots. You never lose a bot, a module or a point.
+8. **Bots ashore produce** titanium at a Yard and energy at a Station. Each berth pays 1 per round in sheltered water and 2 at a frontier port marked **2×**. Spend titanium on modules and new bots. You never lose a bot, a module or a point.
 
 ## Set the table
 
-The map is a **chart**: four sectors, one per captain, numbered 1 to 4 clockwise around one shared **Lighthouse**. You have two neighbors and one captain across from you. Each sector has a **Home**, a **Yard** (titanium) and a **Tidal Station** (energy). The first game is always on **Open Sea**:
+**Tern Sound** is the default chart for four captains. Its 27 locations share a north-up map. Each captain has a sheltered bay, a neighbor on either side and one flagship to decide which direction to push.
 
-| Route | Connects |
+| Region | What you can do there |
 | --- | --- |
-| Home ↔ Yard and Home ↔ Station | A Home and the two outposts in its sector. Only that sector's captain may sail into or through a Home. |
-| Yard ↔ Station | The two outposts in one sector. |
-| Station ↔ next Yard clockwise | A **strait** between neighboring sectors. Station 4 connects to Yard 1. |
-| Every Station ↔ Lighthouse | The approaches to the center. |
+| Home bay | You own the inner Yard and its two workers. A neutral Station with two bots and a second Yard with one bot are each one sail from Home and from each other. Only its captain can enter or sail through Home. A raider entering through the bay mouth must pass the expansion Yard to reach the inner outposts. |
+| Shared frontier | Two routes from each Home are a titanium Yard in one direction and an energy Station in the other. Each is equally close to a neighboring Home. All four ports start neutral and empty. Capture one, then land your own bots at the beginning of a later round. Each bot produces 2 per round and delays enemy captures by one beat. |
+| Straits | The four gold routes around the frontier join the rich ports. For **Strait watch**, hold both ends of any one of those routes when the round ends. |
+| Open water and Lighthouse | Six passages offer places to sail or wait. They have no berths or owner. Needle Pass and Lee Passage lead to the Lighthouse, four routes from every Home. |
 
-Any route between outposts in different sectors is a strait, and the phone highlights them. Other charts move a few routes to change where the fights happen, without changing any rule. See [charts](naval-charts.md).
+The chart picker also offers four 13-location charts. Each sector has one Yard and one Station. On these charts, highlighted routes between outposts in different sectors are the straits. [Chart layouts and sailing distances](naval-charts.md)
 
 Every Yard and Station has **three berths**. Each captain:
 
 - Picks a **ship type**, which comes with one module already fitted. See [ship modules](naval-ship-modules.md). New captains should take the Gunboat.
-- Starts at Home with **four bots** aboard, a full crew, and **2 energy and 2 titanium** in the Hold.
+- Starts at Home with **four bots** aboard, a full crew, and **2 titanium and 3 energy on Tern Sound** (2 energy on compact charts) in the Hold.
 - Owns **their own Yard**, with **two bots** working its berths.
 
-Every Station starts neutral, with two unowned bots at its berths. Give every bot a name, since it keeps its identity all game. Shuffle the six objective cards for rounds 2 to 7, turn up the first one, and put **Last light** face up as round 8.
+Each sheltered Station starts neutral with two unowned bots. The expansion Yards and frontier outposts on Tern Sound use the crews listed above. Every bot keeps its name and identity throughout the game. Shuffle the six objective cards for rounds 2 to 7, turn up the first one, and put **Last light** face up as round 8.
 
 ## Play a round
 
@@ -49,7 +49,7 @@ Every Station starts neutral, with two unowned bots at its berths. Give every bo
 | **3. Four beats** | Rooms act in beat order. On each beat, shots land first, then return fire, then lifts. |
 | **4. End of round** | Towing, captures and production. Then repairs and builds. Then the card is scored and the next one turned up. |
 
-Round 1 has no card. Most captains sail to their Station and Lift to capture it. A ship that starts a round with no energy receives 1, so nobody is ever stuck.
+Round 1 has no card. Sailing to the sheltered Station and lifting brings its two working bots into your economy. On Tern Sound you can instead Boost toward the visible round-two objective. A ship that starts a round with no energy receives 1, so nobody is ever stuck.
 
 ## Give orders
 
@@ -114,7 +114,7 @@ If several ships break the last rooms simultaneously, they share each salvaged r
 
 At the end of the round, the earliest completed capture takes each outpost. The previous owner's bots there go back aboard their own captain's ship, so nobody ever loses a bot. Neutral bots stay and work for their captor. Two captures of one outpost that complete on the same beat both fail. To staff an outpost you captured, use Crew moves on a later round.
 
-Then each bot at a berth produces 1 unit straight into its captain's ship: titanium at a Yard, or energy at a Station. Ships carry any amount.
+Then every occupied berth sends its output straight into its captain's Hold. Each bot produces 1 titanium at a Yard or 1 energy at a Station. A **2×** frontier port on Tern Sound produces 2 per bot, up to 6 with all three berths filled. A tied neutral flag or an empty berth pays nothing. Ships carry any amount.
 
 ## Build
 
@@ -151,7 +151,7 @@ Everyone always sees ship positions, flags, the bots at each berth, scores and t
 
 ## Teaching the game
 
-Read the eight rules aloud, then say: *"Round 1, sail to your Station and Lift. That captures it and gives you two more bots."* Everyone can play from there. The phone helps:
+For a first game, try this opening together. *“Sail to your Station and Lift. Its two bots start earning energy. Next round you can leave them working or bring one aboard.”* Everyone can play from there. The phone helps:
 
 - It shows your beat as you plan, and what each rival you can see could do.
 - It warns about a Lift that can't win anything, a shot at a ship that won't be there, or a room that would be too slow.
@@ -161,11 +161,11 @@ Read the eight rules aloud, then say: *"Round 1, sail to your Station and Lift. 
 
 ## Three examples
 
-**An opening move.** Blue sails from Home to its Station and Lifts. With four bots aboard and one route sailed, Blue acts on beat 2. The Station is neutral, so the capture completes on beat 2. Its bots, Moss and Nori, now work for Blue. At the end of the round, the Yard produces 2 titanium and the Station produces 2 energy. Blue finishes with 3 energy and 4 titanium, enough for a module next round.
+**An opening move.** Blue sails from Home to its Station and Lifts. With four bots aboard and one route sailed, Blue acts on beat 2. The Station is neutral, so the capture completes on beat 2. Its two waiting bots now work for Blue. At the end of the round, the Yard produces 2 titanium and the Station produces 2 energy. A Gunboat on Tern Sound finishes with 4 energy and 4 titanium. If Blue crosses to its expansion Yard and Lifts next, Blue finishes round 2 with 5 energy and 7 titanium before any spending.
 
 **A shootout at the Lighthouse.** Both flagships have empty Fore slots and no Mid armor. In round 6 the card is Light the beacon, worth 6. Blue leads Gold 14–10, and both ships have waited at the Lighthouse with four bots, so both act on beat 1. Gold orders Lift and Fire at Blue's Winch. Blue orders Lift only. On beat 1, Gold's shot lands first and breaks Blue's Winch. Blue's Guns haven't fired, so they answer straight away and break Gold's Guns. Then the lifts: only Gold's Winch works, and Gold scores 6 to lead 16–14. Each captain pays 1 titanium for repairs. If Gold had aimed at Blue's Guns instead, nothing would have come back, but Blue would have lifted too and both would have scored.
 
-**A raid and a defense.** Neither captain has fitted armor or a timing module. Red's Yard has two bots at work, and Red's ship is at the Lighthouse. Gold sits at its Station, across the strait from Red's Yard. Gold sails over with four bots and Lifts on beat 2. Red's two bots hold the platform for two more beats, so the capture would complete on beat 4. Red expects the raid. It Boosts from the Lighthouse through its Station to its Yard, arriving on beat 3, and fires at Gold's Winch. Beat 3 comes before beat 4, so the capture fails. Gold's Guns return fire and break Red's Guns. Both captains repair for 1 titanium. Next time, Gold might bring a Heavy crane or a friend.
+**A compact-chart raid and defense.** Neither captain has fitted armor or a timing module. Red's Yard has two bots at work, and Red's ship is at the Lighthouse. Gold sits at its Station, across the strait from Red's Yard. Gold sails over with four bots and Lifts on beat 2. Red's two bots hold the platform for two more beats, so the capture would complete on beat 4. Red expects the raid. It Boosts from the Lighthouse through its Station to its Yard, arriving on beat 3, and fires at Gold's Winch. Beat 3 comes before beat 4, so the capture fails. Gold's Guns return fire and break Red's Guns. Both captains repair for 1 titanium. Next time, Gold might bring a Heavy crane or a friend.
 
 ## Playing over the acoustic link
 
@@ -181,7 +181,7 @@ A receipt identifies the latest consecutive reveal that phone applied. A repeate
 
 Resume planning from the same round. A missing packet pauses the reveal. If a captain has actually stepped away, the table can agree aloud to record Stay with no actions for that seat. If the host disconnects, pause until the group can resume from the last agreed round.
 
-For a **longer campaign**, play three eight-round games, first on Open Sea and then on two other charts, and add each captain's VP across the three. Rotate the Home seats and reshuffle the cards each game. Start each chart fresh, so a captain who finished behind gets a clean start. Equal highest campaign totals share the win.
+For a **longer campaign**, play three eight-round games, first on Tern Sound and then on two different compact charts, and add each captain's VP across the three. Rotate the Home seats and reshuffle the cards each game. Start each chart fresh, so a captain who finished behind gets a clean start. Equal highest campaign totals share the win.
 
 ## Playtest knobs
 
@@ -190,6 +190,6 @@ For a **longer campaign**, play three eight-round games, first on Open Sea and t
 | Repair cost | 1 titanium per room | Fights feel free, so raise it to 2. Or a damaged captain can't afford to fight back, so make the first repair each round free. |
 | Return fire | Always, if the Guns work | Nobody fires except at Guns, so limit it to ships that didn't move. |
 | Card values | Round number, Last light 10 | The winner is known before round 8, so raise the late cards. Or round 8 erases everything, so lower Last light. |
-| Starting cargo | 2 energy, 2 titanium | Round 1 feels forced, or energy never runs short. |
+| Starting cargo | 2 titanium, 3 energy on Tern Sound or 2 energy on a compact chart | Round 1 feels forced, or energy never runs short. |
 | Defense | 1 beat per bot ashore | Raids never happen, or no outpost survives an absent owner. |
 | Rounds | 8 | Games run past 45 minutes, so try 7 rounds. |

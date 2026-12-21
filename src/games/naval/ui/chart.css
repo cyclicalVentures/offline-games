@@ -156,3 +156,34 @@
   .ll-chart-tools { min-height: 44px; }
   .ll-chart-note > span { background: transparent; }
 }
+
+.ll-chart-actions { display: flex; align-items: center; gap: 6px; color: #f1d39c; }
+.ll-chart-actions .ll-icon-button { width: 44px; height: 44px; }
+.ll-regional { --water-height: clamp(375px, 110vw, 545px); }
+.ll-regional .ll-chart-tools, .ll-regional .ll-chart-note {
+  position: relative; inset: auto; min-height: 44px; align-items: center; padding: 0 8px; background: #123b3d;
+}
+.ll-regional .ll-chart-viewport { height: var(--water-height); }
+.ll-regional .ll-chart-field { height: 100%; }
+.ll-regional .ll-zoomed { overflow: auto; overscroll-behavior: contain; }
+.ll-regional .ll-zoomed .ll-chart-field { width: 165%; height: 165%; }
+.ll-bay-waters { fill-opacity: .10; stroke: #bed4ab; stroke-opacity: .54; stroke-width: 1.2; }
+.ll-regional .ll-node { width: 44px; height: 44px; }
+.ll-regional .ll-token { width: 31px; height: 27px; margin-top: -4px; }
+.ll-regional .ll-token > .ll-site-mark { width: 31px; height: 28px; }
+.ll-regional .ll-token::before { width: 29px; height: 13px; }
+.ll-regional .ll-node-reachable .ll-token::before, .ll-regional .ll-node-selected .ll-token::before { width: 33px; height: 16px; }
+.ll-regional .ll-node-label { top: calc(50% + 12px); padding-inline: 2px; font-size: 12px; }
+.ll-regional .ll-owner-mark { top: -3px; right: -4px; }
+.ll-regional .ll-ships-at { left: -5px; top: 0; }
+.ll-regional .ll-frontier .ll-token::before { border: 2px solid #f6c371; }
+.ll-region-key { display: flex; gap: 4px; margin-left: auto; align-items: center; color: #f1d39c; }
+.ll-yield, .ll-region-key b { margin-left: 2px; padding-inline: 2px; border-radius: 2px; background: #f5cd80; color: #183c39; font: 700 12px var(--condensed); }
+.ll-site-mark.ll-islet-passage { background: none; }
+.ll-regional .ll-node-passage .ll-token { width: 23px; height: 22px; }
+.ll-regional .ll-node-passage .ll-site-mark { width: 19px; height: 19px; }
+.ll-regional .ll-node-passage .ll-token::before { width: 16px; height: 6px; }
+.ll-regional .ll-node-passage .ll-node-label { top: calc(50% + 8px); background: #1a5049; color: #e0e6c6; }
+.ll-chart-plane { position: absolute; inset: 7px 9px 13px; }
+.ll-node-west .ll-node-label { left: 8px; transform: none; }
+.ll-node-east .ll-node-label { left: auto; right: 8px; transform: none; }
