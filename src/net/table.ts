@@ -1,9 +1,10 @@
 /** Small diagnostic frames on one shared carrier. Game sessions can use the same Link with FDMA. */
 import { controlFor, profileFromId, profileId, type WireMode } from '../modem/params';
+import { defaultPlayerName } from '../player';
 import { commonMode, PeerRate } from './rate-control';
 import { TextReceipts } from './text-receipt';
 import { LinkSpeedTest } from './speed-test';
-import { encodeTableFrame, MAX_TEXT_BYTES, parseTableFrame, Signal, type TableFrame } from './table-frame';
+import { encodeTableFrame, MAX_TEXT_BYTES, parseTableFrame, Signal, TABLE_HEADER_BYTES, type TableFrame } from './table-frame';
 export { encodeTableFrame, MAX_NAME_BYTES, MAX_TEXT_BYTES, Signal, type TableFrame } from './table-frame';
 import type { Link } from './link';
 
@@ -11,8 +12,6 @@ export type Role = 'host' | 'crew';
 export type Check = 'idle' | 'waiting' | 'confirmed' | 'timeout';
 export type EntryKind = 'system' | 'sent' | 'received' | 'error';
 const encoder = new TextEncoder();
-export const displayId = (id: number) => id.toString(16).padStart(4, '0').toUpperCase();
-export const randomId = () => 1 + Math.floor(Math.random() * 65535);
 
 type Changed = (kind?: EntryKind, text?: string) => void;
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
@@ -45,6 +44,7 @@ function dataGuardMs(type: Signal): number {
  */
 export class Table {
   readonly peers = new Map<number, string>();
+  private names = new Map<number, string>();
   hostId: number | null;
   lastPeer: number | null = null;
   check: Check = 'idle';
@@ -57,7 +57,7 @@ export class Table {
   messageTiming: TransmissionTiming | null = null;
   controlTiming: TransmissionTiming | null = null;
   private closed = false;
-  private sequence = randomId();
+  private sequence = 1 + Math.floor(Math.random() * 65535);
   private checkToken = 0;
   private calledHost = 0;
   private controlQueue = Promise.resolve();
@@ -71,7 +71,7 @@ export class Table {
   private offers = new Map<number, { token: number; name: string; mode: WireMode; timer?: ReturnType<typeof setTimeout> }>();
 
   constructor(private link: Link, readonly role: Role, readonly id: number, readonly name: string, private changed: Changed) {
-    const timeout = 1800 + link.airtimeMs(9, 'bpsk-150');
+    const timeout = 1800 + link.airtimeMs(TABLE_HEADER_BYTES + 1, 'bpsk-150');
     this.receipts = new TextReceipts(() => this.changed(), timeout);
     this.speed = new LinkSpeedTest((type, to, token, body, current, mode) =>
       this.send(type, to, token, body, current, 1, mode ?? this.controlMode(to)),
@@ -82,6 +82,7 @@ export class Table {
     link.onFrame = (bytes, _channel, mode = 'legacy') => {
       const frame = parseTableFrame(bytes);
       if (frame && frame.from !== id && !this.closed) {
+        if (frame.type === Signal.Join || frame.type === Signal.Welcome) this.names.set(frame.from, frame.body);
         this.reserveReplyWindow(frame.type);
         this.receive(frame, mode);
       }
@@ -189,7 +190,7 @@ export class Table {
       if (!usesDataQueue) this.reserveReplyWindow(type);
       // A different crew may already be queued. Keep the half-duplex host in
       // receive mode long enough for this crew's receipt before welcoming it.
-      if (type === Signal.Welcome) this.listenUntil = Date.now() + 750 + this.link.airtimeMs(8, mode);
+      if (type === Signal.Welcome) this.listenUntil = Date.now() + 750 + this.link.airtimeMs(TABLE_HEADER_BYTES, mode);
       this.sent++;
       this.mark(timing, 'sent');
       this.changed();
@@ -320,7 +321,7 @@ export class Table {
       const fresh = this.receipts.firstReception(from, token);
       if (fresh) {
         this.received++;
-        this.changed('received', `${this.peers.get(from) ?? displayId(from)} · ${body}`);
+        this.changed('received', `${this.peers.get(from) ?? this.names.get(from) ?? defaultPlayerName(from)} · ${body}`);
       }
       if (mode !== 'legacy' && to === this.id) {
         void this.send(Signal.TextReceipt, from, token, Uint8Array.of(profileId(mode)), undefined, 1, controlFor(mode));

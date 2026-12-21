@@ -383,7 +383,7 @@ summary {
   color: #dae5d9;
 }
 
-.callsign-input,
+.player-name-input,
 .message-line input {
   inline-size: 100%;
   min-inline-size: 0;
@@ -396,7 +396,7 @@ summary {
   caret-color: #963b21;
 }
 
-:is(.callsign-input, .message-line input)::placeholder {
+:is(.player-name-input, .message-line input)::placeholder {
   opacity: 1;
   color: #5c6761;
 }
@@ -747,15 +747,9 @@ summary {
   overflow-wrap: anywhere;
 }
 
-.peer-id,
 .peer-kind {
   color: var(--muted-ink);
   font-size: .85rem;
-}
-
-.peer-id {
-  margin-inline-start: auto;
-  font-family: ui-monospace, monospace;
 }
 
 .message-line {

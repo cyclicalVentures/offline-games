@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SimAir } from '../src/net/sim';
 import { encodeTableFrame, Signal, Table } from '../src/net/table';
-import { parseTableFrame, SPEED_BLOCK_BYTES, SPEED_BLOCKS } from '../src/net/table-frame';
+import { parseTableFrame, SPEED_BLOCK_BYTES, SPEED_BLOCKS, TABLE_HEADER_BYTES } from '../src/net/table-frame';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -22,7 +22,7 @@ it.each([0, 1, 3])('reports exactly the %i delivered blocks, counting duplicates
   const receive = crewLink.onFrame!;
   crewLink.onFrame = (bytes, channel) => {
     if (bytes[1] === Signal.SpeedBlock) {
-      if (bytes[8] >= delivered) return;
+      if (bytes[TABLE_HEADER_BYTES] >= delivered) return;
       receive(bytes, channel);
     }
     receive(bytes, channel);
@@ -32,7 +32,7 @@ it.each([0, 1, 3])('reports exactly the %i delivered blocks, counting duplicates
   expect(await run).toBe(true);
   expect(host.speed.result).toMatchObject({ confirmed: delivered, sent: 3, attempt: 1, stage: 'complete' });
   const result = host.speed.result!;
-  expect(result.endedAt! - result.startedAt).toBeGreaterThan(3 * air.airtime(8 + 1 + SPEED_BLOCK_BYTES) + air.airtime(8) + air.airtime(9));
+  expect(result.endedAt! - result.startedAt).toBeGreaterThan(3 * air.airtime(TABLE_HEADER_BYTES + 1 + SPEED_BLOCK_BYTES) + air.airtime(TABLE_HEADER_BYTES) + air.airtime(TABLE_HEADER_BYTES + 1));
   expect(air.sent).toBe(5);
   expect(crew.messageTiming).toBeNull();
   host.close(); crew.close();

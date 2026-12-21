@@ -13,6 +13,7 @@ export interface SessionOptions {
 }
 
 export const SYS_REVEAL = 2;
+export const SYS_NAME = 3;
 const SYS_START = 1;
 const dec = new TextDecoder();
 
@@ -113,6 +114,11 @@ export abstract class SessionBase {
       this.game.start(s.players, s.config);
     } else if (e.slot === SLOT_SYSTEM && e.data[0] === SYS_REVEAL) {
       applyBatch(this.game, e.data.subarray(1), this.players.length);
+    } else if (e.slot === SLOT_SYSTEM && e.data[0] === SYS_NAME) {
+      const slot = e.data[1], name = dec.decode(e.data.subarray(2));
+      if (!this.players[slot] || !name) throw new Error('Invalid player name update.');
+      this.players[slot].name = name;
+      this.game.renamePlayer?.(slot, name);
     } else if (this.game.apply) {
       this.game.apply(e.slot, e.data);
     } else {

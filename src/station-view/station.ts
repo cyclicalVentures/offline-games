@@ -1,5 +1,7 @@
 import { BITS_PER_SYMBOL, MODE_LABEL, profileBaud, profileLabel } from '../modem/params'
-import { CARRIER_OPTIONS, MAX_NAME_BYTES, MAX_TEXT_BYTES, SPEED_BLOCK_BYTES, SPEED_BLOCKS, station, type StationState } from '../station'
+import { CARRIER_OPTIONS, MAX_TEXT_BYTES, SPEED_BLOCK_BYTES, SPEED_BLOCKS, station, type StationState } from '../station'
+import { playerNameError } from '../player'
+import { savePlayerName } from '../settings'
 import { drawConstellation, duration, signalLabels, txLabels, waitBreakdown } from './diagnostics'
 import './station.css'
 
@@ -38,6 +40,13 @@ function textNode(tag: string, className: string, value: string): HTMLElement {
   return element
 }
 
+function peerName(s: StationState, id: number | null | undefined): string {
+  const peer = s.peers.find(p => p.id === id)
+  if (!peer) return 'the other phone'
+  const matches = s.peers.filter(p => p.name === peer.name)
+  return matches.length > 1 ? `${peer.name} (${matches.indexOf(peer) + 1})` : peer.name
+}
+
 function linkReport(s: StationState): string {
   if (s.phase === 'off') return 'Host or join a table to start checking nearby phones.'
   if (s.phase === 'starting') return 'Allow microphone access on this phone.'
@@ -46,8 +55,7 @@ function linkReport(s: StationState): string {
   }
   if (s.check === 'timeout') return 'No reply to this check. Match carriers, move the phones closer and try again.'
   if (s.check === 'confirmed') {
-    const peer = s.peers.find((p) => p.id === s.peer)
-    return peer ? `Two-way check confirmed with ${peer.name || peer.id}.` : 'Two-way check confirmed.'
+    return `Two-way check confirmed with ${peerName(s, s.peer)}.`
   }
   return s.role === 'host' ? 'Ready for crew. Join this table from the other phones.' : 'Check the link to find the host.'
 }
@@ -74,7 +82,7 @@ export function mountStation(root: HTMLElement): () => void {
           <img src="${new URL('./signal-cutter.jpg', import.meta.url).href}" class="cutter-print" width="1440" height="480" alt="">
           <div class="radio-face">
             <div class="radio-title-line">
-              <h2 id="radio-title">Table radio</h2>
+              <h2 id="radio-title">Audio check</h2>
               <span class="radio-phase" data-ui="phase" role="status">
                 <i class="phase-lamp" aria-hidden="true"></i><span data-ui="phase-text">Mic off</span>
               </span>
@@ -94,12 +102,12 @@ export function mountStation(root: HTMLElement): () => void {
                 </div>
               </div>
             </div>
-            <p id="carrier-hint" class="carrier-hint">Use the same carrier on every phone.</p>
+            <p id="carrier-hint" class="carrier-hint">Match the carrier on every phone. Last Light remembers this phone’s carrier and transmit volume.</p>
             <p class="radio-form-error muted-warning" data-ui="muted" hidden>Transmit volume is muted. Raise it in Radio settings to send sound.</p>
 
             <div data-ui="setup">
-              <label class="radio-label" for="station-callsign">Your call sign <span>(optional)</span></label>
-              <input class="callsign-input" id="station-callsign" data-ui="name" type="text" autocomplete="off" spellcheck="false" placeholder="Use an automatic name" aria-describedby="station-name-error">
+              <label class="radio-label" for="station-name">Name</label>
+              <input class="player-name-input" id="station-name" data-ui="name" type="text" autocomplete="nickname" spellcheck="false" placeholder="Use an automatic name" aria-describedby="station-name-error">
               <p id="station-name-error" data-ui="name-error" class="radio-form-error" hidden></p>
               <p class="radio-instruction">One person hosts. Everyone else joins. Allow microphone access when prompted.</p>
               <div class="radio-actions">
@@ -122,7 +130,6 @@ export function mountStation(root: HTMLElement): () => void {
                 <input data-ui="volume" id="station-volume" type="range" min="0" max="100" step="1" aria-describedby="station-volume-hint">
                 <p id="station-volume-hint" data-ui="volume-hint" class="setting-note"></p>
                 <dl class="station-specs">
-                  <div><dt>Device ID</dt><dd data-ui="device"></dd></div>
                   <div><dt>Sample rate</dt><dd data-ui="sample-rate"></dd></div>
                   <div><dt>Symbol rate</dt><dd data-ui="baud"></dd></div>
                   <div><dt>Sent</dt><dd data-ui="sent"></dd></div>
@@ -342,7 +349,7 @@ export function mountStation(root: HTMLElement): () => void {
     setText(txTimes, times)
     setText(txBreakdown, tx.startedAt !== null || stopped ? waitBreakdown(tx) : '')
     const delivery = state.delivery
-    const peer = state.peers.find(p => Number.parseInt(p.id, 16) === delivery?.peer)?.name ?? 'peer'
+    const peer = peerName(state, delivery?.peer)
     const receipt = !delivery ? 'Compatibility mode' : delivery.stage === 'confirmed' ? `Confirmed by ${peer}`
       : delivery.stage === 'waiting' ? `Awaiting ${peer}’s receipt` : delivery.stage === 'unconfirmed' ? 'Delivery unknown'
       : delivery.stage === 'failed' ? 'Transmission stopped' : `Sending to ${peer}`
@@ -383,11 +390,12 @@ export function mountStation(root: HTMLElement): () => void {
   }
 
   function validateName(): boolean {
-    const valid = encoded.encode(name.value.trim()).length <= MAX_NAME_BYTES
+    const message = playerNameError(name.value)
+    const valid = !message
     name.setAttribute('aria-invalid', String(!valid))
     const error = ui('name-error')
     error.hidden = valid
-    setText(error, valid ? '' : `Shorten your call sign to ${MAX_NAME_BYTES} bytes. Some characters use more than one.`)
+    setText(error, message)
     return valid
   }
 
@@ -413,7 +421,7 @@ export function mountStation(root: HTMLElement): () => void {
     const active = speedRunning(s)
     speedStart.disabled = s.phase !== 'listening' || !s.peers.length || s.volume === 0 || active || transmittingDraft || s.check === 'waiting'
     speedPeer.disabled = !s.peers.length || active
-    const selected = s.peers.find(p => p.id === speedPeer.value)
+    const selected = s.peers.find(p => p.id === Number(speedPeer.value))
     const mode = active && run ? run.mode : selected?.mode
     setText(ui('speed-limit'), mode
       ? `${mode === 'legacy' ? 'Compatibility' : 'Auto'} · ${profileLabel(mode)} ${active ? 'in test' : 'next'} · ${profileBaud(mode) * BITS_PER_SYMBOL[mode]} raw bit/s`
@@ -422,7 +430,7 @@ export function mountStation(root: HTMLElement): () => void {
     speedOutput.hidden = !run
     speedOutput.dataset.stage = run?.stage ?? ''
     if (!run) return
-    const peer = s.peers.find(p => Number.parseInt(p.id, 16) === run.peer)?.name ?? 'the receiving phone'
+    const peer = peerName(s, run.peer)
     let headline: string
     let detail: string
     if (run.stage === 'complete' || run.stage === 'partial') {
@@ -457,17 +465,17 @@ export function mountStation(root: HTMLElement): () => void {
     oldPeers = key
     const selected = speedPeer.value
     speedPeer.replaceChildren(...(s.peers.length
-      ? s.peers.map(peer => new Option(peer.name || peer.id, peer.id))
+      ? s.peers.map(peer => new Option(peerName(s, peer.id), String(peer.id)))
       : [new Option('Confirm a phone first', '')]))
-    if (s.peers.some(peer => peer.id === selected)) speedPeer.value = selected
+    if (s.peers.some(peer => peer.id === Number(selected))) speedPeer.value = selected
     const count = ui('roster-count')
     count.dataset.confirmed = String(s.peers.length > 0)
     setText(count, `${s.peers.length} confirmed`)
     roster.replaceChildren(...s.peers.map((peer) => {
       const row = document.createElement('li')
-      const label = textNode('span', 'peer-name', peer.name || peer.id)
+      const label = textNode('span', 'peer-name', peerName(s, peer.id))
       label.dir = 'auto'
-      row.append(label, textNode('span', 'peer-kind', s.role === 'crew' ? 'Host' : 'Crew'), textNode('span', 'peer-id', peer.id))
+      row.append(label, textNode('span', 'peer-kind', s.role === 'crew' ? 'Host' : 'Crew'))
       return row
     }))
     roster.hidden = s.peers.length === 0
@@ -507,7 +515,7 @@ export function mountStation(root: HTMLElement): () => void {
   }
 
   function render(s: StationState): void {
-    if (!state) name.value = s.name
+    if (!state || (s.phase === 'off' && s.name !== state.name && document.activeElement !== name)) name.value = s.name
     state = s
     const active = s.phase === 'listening' || s.phase === 'sending'
     const busy = s.phase === 'starting' || s.phase === 'sending'
@@ -515,7 +523,7 @@ export function mountStation(root: HTMLElement): () => void {
     ui('active').hidden = s.phase === 'off'
     ui('phase').dataset.phase = s.phase
     setText(ui('phase-text'), phaseLabel[s.phase])
-    const operator = s.role === 'host' ? `Hosting as ${s.name || s.deviceId}` : `Crew call sign · ${s.name || s.deviceId}`
+    const operator = s.role === 'host' ? `Hosting as ${s.name}` : `Joined as ${s.name}`
     setText(ui('operator'), s.phase === 'starting' ? 'Waiting for microphone permission…' : operator)
     host.disabled = join.disabled = name.disabled = s.phase === 'starting'
     check.hidden = s.phase === 'starting'
@@ -531,7 +539,6 @@ export function mountStation(root: HTMLElement): () => void {
     setText(ui('volume-hint'), s.volume === 0 ? 'Transmitter muted. Raise the volume to send sound.' : 'Adjust gradually with the phones on the table.')
     const messageHint = !active ? 'Host or join a table to send.' : s.peers.length === 0 ? 'Confirm a phone before sending.' : 'The delivery receipt identifies the phone that heard your message.'
     setText(ui('message-hint'), messageHint)
-    setText(ui('device'), s.deviceId)
     setText(ui('sample-rate'), s.sampleRate ? `${s.sampleRate / 1000} kHz` : 'Mic off')
     setText(ui('baud'), s.frame ? s.frame.result.baud + ' baud received' : 'Auto · 150 / 300 / 600 baud')
     setText(ui('sent'), String(s.sent))
@@ -547,8 +554,12 @@ export function mountStation(root: HTMLElement): () => void {
   }
 
   const unsubscribe = station.subscribe(render)
+  const refreshPreferences = () => station.refreshPreferences()
+  window.addEventListener('storage', refreshPreferences)
   document.addEventListener('visibilitychange', syncMeter)
-  name.addEventListener('input', validateName)
+  name.addEventListener('input', () => {
+    if (validateName()) savePlayerName(name.value)
+  })
   draft.addEventListener('input', updateDraft)
   carrier.addEventListener('change', () => station.configure({ carrierHz: Number(carrier.value) }))
   volume.addEventListener('input', () => station.configure({ volume: Number(volume.value) / 100 }))
@@ -567,7 +578,7 @@ export function mountStation(root: HTMLElement): () => void {
   join.onclick = () => { void start('crew') }
   check.onclick = () => { void station.checkLink() }
   speedPeer.onchange = () => updateSpeed(state)
-  speedStart.onclick = () => { if (speedPeer.value) void station.testSpeed(speedPeer.value) }
+  speedStart.onclick = () => { if (speedPeer.value) void station.testSpeed(Number(speedPeer.value)) }
   stop.onclick = async () => {
     await station.stop()
     host.focus({ preventScroll: true })
@@ -603,6 +614,7 @@ export function mountStation(root: HTMLElement): () => void {
 
   return () => {
     unsubscribe()
+    window.removeEventListener('storage', refreshPreferences)
     window.clearInterval(meterTimer)
     document.removeEventListener('visibilitychange', syncMeter)
     serviceWorker?.removeEventListener('controllerchange', updateOfflineStatus)

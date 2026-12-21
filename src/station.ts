@@ -1,3 +1,4 @@
+import { defaultPlayerName, playerNameError } from './player';
 import { Demodulator, type FrameResult } from './modem/demodulator';
 import { modulate } from './modem/modulator';
 import { CARRIER_OPTIONS, type WireMode } from './modem/params';
@@ -5,8 +6,8 @@ import { AcousticLink } from './net/acoustic-link';
 import type { TextDelivery } from './net/text-receipt';
 import type { SpeedResult } from './net/speed-test';
 import { radio } from './net/radio';
-import { Check, displayId, EntryKind, MAX_NAME_BYTES, randomId, Role, Table, type TransmissionTiming } from './net/table';
-import { loadString, saveString } from './settings';
+import { Check, EntryKind, Role, Table, type TransmissionTiming } from './net/table';
+import { loadPlayerId, loadPlayerName, loadRadioSettings, savePlayerName } from './settings';
 
 export { CARRIER_OPTIONS };
 export { MAX_NAME_BYTES, MAX_TEXT_BYTES } from './net/table';
@@ -28,10 +29,8 @@ export interface StationState {
   baud: number;
   volume: number;
   sampleRate: number | null;
-  deviceId: string;
-  hostId: string | null;
-  peer: string | null;
-  peers: readonly { id: string; name: string; mode: WireMode }[];
+  peer: number | null;
+  peers: readonly { id: number; name: string; mode: WireMode }[];
   sent: number;
   received: number;
   failed: number;
@@ -46,13 +45,6 @@ export interface StationState {
 }
 
 const encoder = new TextEncoder();
-function stationId() {
-  const saved = loadString('sonar.station.id');
-  if (/^[\dA-F]{4}$/.test(saved) && saved !== '0000') return Number.parseInt(saved, 16);
-  const id = randomId();
-  saveString('sonar.station.id', displayId(id));
-  return id;
-}
 
 function micError(error: unknown): string {
   if (error instanceof DOMException) {
@@ -64,13 +56,13 @@ function micError(error: unknown): string {
 }
 
 class Station {
-  private readonly id = stationId();
+  private readonly id = loadPlayerId();
   private readonly listeners = new Set<(state: StationState) => void>();
   private table: Table | null = null;
   private link: AcousticLink | null = null;
   private phase: Phase = 'off';
   private role: Role | null = null;
-  private callSign = loadString('sonar.callSign', loadString('player.name'));
+  private name = loadPlayerName();
   private error: string | null = null;
   private failed = 0;
   private entries: Entry[] = [];
@@ -100,11 +92,11 @@ class Station {
   private get state(): StationState {
     const t = this.table;
     return {
-      phase: this.phase, role: this.role, name: this.callSign, deviceId: displayId(this.id),
+      phase: this.phase, role: this.role, name: this.name,
       carrierHz: radio.settings.modem.carrierHz, baud: radio.settings.modem.baud, volume: radio.settings.audio.volume,
       sampleRate: t ? radio.sampleRate : null,
-      hostId: t?.hostId ? displayId(t.hostId) : null, peer: t?.lastPeer ? displayId(t.lastPeer) : null,
-      peers: Array.from(t?.peers ?? [], ([id, name]) => ({ id: displayId(id), name, mode: t!.modeFor(id) })),
+      peer: t?.lastPeer ?? null,
+      peers: Array.from(t?.peers ?? [], ([id, name]) => ({ id, name, mode: t!.modeFor(id) })),
       sent: t?.sent ?? 0, received: t?.received ?? 0, failed: this.failed,
       check: t?.check ?? 'idle', error: this.error, entries: this.entries,
       frame: this.frame, messageTiming: t?.messageTiming ?? null, controlTiming: t?.controlTiming ?? null,
@@ -134,7 +126,7 @@ class Station {
   private openTable(role: Role) {
     const link = new AcousticLink(radio, 1);
     try {
-      this.table = new Table(link, role, this.id, this.callSign, (kind, text) => this.report(kind, text));
+      this.table = new Table(link, role, this.id, this.name, (kind, text) => this.report(kind, text));
       this.link = link;
     } catch (e) {
       link.close();
@@ -151,14 +143,15 @@ class Station {
 
   async start(role: Role, name = ''): Promise<boolean> {
     if (this.phase !== 'off' || this.stopping) return false;
-    const chosen = name.trim() || `Station ${displayId(this.id)}`;
-    if (encoder.encode(chosen).length > MAX_NAME_BYTES) {
-      this.report('error', `Use a call sign of up to ${MAX_NAME_BYTES} UTF-8 bytes.`);
+    const chosen = name.trim() || defaultPlayerName(this.id);
+    const error = playerNameError(chosen);
+    if (error) {
+      this.report('error', error);
       return false;
     }
     const generation = ++this.generation;
-    this.callSign = chosen;
-    saveString('sonar.callSign', chosen);
+    this.name = chosen;
+    savePlayerName(name);
     this.role = role;
     this.phase = 'starting';
     this.frame = null;
@@ -205,9 +198,16 @@ class Station {
     return this.table?.sendText(text) ?? false;
   }
 
-  async testSpeed(peerId: string): Promise<boolean> {
+  async testSpeed(peerId: number): Promise<boolean> {
     this.error = null;
-    return this.table?.testSpeed(Number.parseInt(peerId, 16)) ?? false;
+    return this.table?.testSpeed(peerId) ?? false;
+  }
+
+  refreshPreferences() {
+    if (this.phase !== 'off') return;
+    radio.settings = loadRadioSettings();
+    this.name = loadPlayerName();
+    this.notify();
   }
 
   configure(update: { carrierHz?: number; volume?: number }) {

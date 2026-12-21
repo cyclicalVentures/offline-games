@@ -1,6 +1,6 @@
 import { addBot, beatFor, isPort } from './chart';
 import { crewTransfers } from './crew';
-import type { Bot, Objective, Order, RoundReport, Ship, Site } from './model';
+import { captainName, type Bot, type Objective, type Order, type RoundReport, type Ship, type Site } from './model';
 
 interface Board { sites: Site[]; ships: Ship[]; bots: Bot[] }
 interface Lift { slot: number; site: number; beat: number; rival: boolean }
@@ -44,7 +44,7 @@ function runBeats(board: Board, orders: readonly Order[], beats: number[], repor
       if (inRange && !completed.has(target.slot)) jammed.add(target.slot);
       const effect = !inRange ? 'was at a different site' : completed.has(target.slot) ? 'had already acted' :
         jammers.includes(target) ? 'also fired this beat' : 'lost their action';
-      report.events.push({ beat, site:ship.site, actor:ship.slot, kind:'jam', text: `${ship.name} jammed ${target.name}. ${target.name} ${effect}.` });
+      report.events.push({ beat, site:ship.site, actor:ship.slot, kind:'jam', text: `${captainName(board.ships, ship.slot)} jammed ${captainName(ships, target.slot)}. ${captainName(ships, target.slot)} ${effect}.` });
     }
     for (const ship of jammers) completed.add(ship.slot);
     for (const ship of ships) {
@@ -53,16 +53,16 @@ function runBeats(board: Board, orders: readonly Order[], beats: number[], repor
       if (site.kind === 'lighthouse') {
         const qualifies = !!report.card && ['beacon', 'lens', 'last'].includes(report.card.id) && hasCargo(ship, report.card);
         if (qualifies) races.push({ slot: ship.slot, site: site.id, beat, rival: false });
-        report.events.push({ beat, site:ship.site, actor:ship.slot, kind:'lift', text: `${ship.name} lifted at the Lighthouse${qualifies ? '.' : ' without a qualifying delivery.'}` });
+        report.events.push({ beat, site:ship.site, actor:ship.slot, kind:'lift', text: `${captainName(board.ships, ship.slot)} lifted at the Lighthouse${qualifies ? '.' : ' without a qualifying delivery.'}` });
       } else if (isPort(site) && site.owner !== ship.slot) {
         lifts.push({ slot: ship.slot, site: site.id, beat, rival: site.owner !== null });
-      } else report.events.push({ beat, text: `${ship.name} found nothing to lift at ${site.name}.` });
+      } else report.events.push({ beat, text: `${captainName(board.ships, ship.slot)} found nothing to lift at ${site.name}.` });
       completed.add(ship.slot);
     }
   }
   for (const ship of ships) {
     if (orders[ship.slot].action !== 'none' && !jammed.has(ship.slot) && finish[ship.slot] > 4)
-      report.events.push({ beat: null, text: `${ship.name} arrived at ${sites[ship.site].name}, but needed beat ${finish[ship.slot]}. The round ended at four.` });
+      report.events.push({ beat: null, text: `${captainName(board.ships, ship.slot)} arrived at ${sites[ship.site].name}, but needed beat ${finish[ship.slot]}. The round ended at four.` });
   }
   return { lifts, races };
 }
@@ -82,7 +82,7 @@ function captureAndProduce(board: Board, lifts: Lift[], report: RoundReport) {
       }
       port.owner = winner.slot;
       captured.push(winner);
-      report.events.push({ beat:earliest, site:port.id, actor:winner.slot, kind:'capture', text: `${board.ships[winner.slot].name} captured ${port.name}.` });
+      report.events.push({ beat:earliest, site:port.id, actor:winner.slot, kind:'capture', text: `${captainName(board.ships, winner.slot)} captured ${port.name}.` });
     }
   }
   for (const ship of board.ships) {
@@ -92,7 +92,7 @@ function captureAndProduce(board: Board, lifts: Lift[], report: RoundReport) {
       if (port.kind === 'yard') titanium += units; else energy += units;
     }
     ship.titanium += titanium; ship.energy += energy;
-    if (titanium || energy) report.events.push({ beat: null, text: `${ship.name} produced ${titanium} titanium and ${energy} energy.` });
+    if (titanium || energy) report.events.push({ beat: null, text: `${captainName(board.ships, ship.slot)} produced ${titanium} titanium and ${energy} energy.` });
   }
   return captured;
 }
@@ -120,7 +120,7 @@ function score(board: Board, races: Lift[], captured: Lift[], report: RoundRepor
     if (card.id === 'last') { ship.titanium--; ship.energy--; }
     ship.vp += card.vp;
   }
-  const names = winners.map(s => ships[s].name).join(' and ');
+  const names = winners.map(slot => captainName(ships, slot)).join(' and ');
   report.events.push({ beat: null, text: winners.length ? `${names} scored ${card.vp} VP${winners.length > 1 ? ' each' : ''} for ${card.name}.` : `No captain scored ${card.name}.` });
 }
 
@@ -135,12 +135,12 @@ export function resolveRound(board: Board, orders: readonly Order[], report: Rou
     const site = board.sites[ship.site];
     const cost = build === 'bot' ? 3 : 4;
     if (site.owner !== ship.slot || ship.titanium < cost || (build === 'gate' && (site.kind !== 'yard' || site.gate))) {
-      report.events.push({ beat: null, text: `${ship.name} could not finish the ${build === 'bot' ? 'new bot' : 'tide gate'} build.` }); continue;
+      report.events.push({ beat: null, text: `${captainName(board.ships, ship.slot)} could not finish the ${build === 'bot' ? 'new bot' : 'tide gate'} build.` }); continue;
     }
     ship.titanium -= cost;
     if (build === 'gate') site.gate = true;
     else addBot(board.bots, ship.slot, null);
-    report.events.push({ beat:null, site:ship.site, actor:ship.slot, kind:'build', text: build === 'gate' ? `${ship.name} opened a tide gate at ${site.name}.` : `${ship.name} welcomed ${board.bots.at(-1)!.name} aboard.` });
+    report.events.push({ beat:null, site:ship.site, actor:ship.slot, kind:'build', text: build === 'gate' ? `${captainName(board.ships, ship.slot)} opened a tide gate at ${site.name}.` : `${captainName(board.ships, ship.slot)} welcomed ${board.bots.at(-1)!.name} aboard.` });
   }
   // Keep a beat-by-beat timeline even though flags transfer at settlement.
   report.events.sort((a,b) => (a.beat ?? 5) - (b.beat ?? 5));

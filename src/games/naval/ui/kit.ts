@@ -1,5 +1,6 @@
 import type { NavalGame } from '../game';
 import type { Order, Ship } from '../model';
+import { captainName } from '../model';
 import { icon } from './symbols';
 
 export const flagColors = ['#65b4ee', '#f4bc55', '#fa8467', '#67c8a6', '#bb98df', '#73d8de'];
@@ -19,6 +20,9 @@ export function button(action: string, label: string, opts: ButtonOptions = {}):
     ${disabled ? 'disabled' : ''} ${title ? `aria-label="${safe(title)}" title="${safe(title)}"` : ''}>
     ${glyph ? icon(glyph) : ''}<span>${safe(label)}</span>${end ? icon(end) : ''}</button>`;
 }
+export function audioCheck(style: string, end = false): string {
+  return `<a class="ll-button ${style}" href="?radio=1">${icon('link', 18)}<span>Audio check</span>${end ? icon('arrow') : ''}</a>`;
+}
 export function iconButton(action: string, label: string, glyph: string, value?: number): string {
   return `<button type="button" class="ll-icon-button" data-act="${action}" ${value !== undefined ? `data-value="${value}"` : ''}
     title="${safe(label)}" aria-label="${safe(label)}">${icon(glyph)}</button>`;
@@ -31,7 +35,7 @@ export function flag(slot: number, big = false): string {
     <text x="19.5" y="21.5" text-anchor="middle">${slot + 1}</text></svg></span>`;
 }
 export function shipName(game: NavalGame, slot: number): string {
-  return game.ships.find(ship => ship.slot === slot)?.name ?? `Captain ${slot + 1}`;
+  return captainName(game.ships, slot);
 }
 export function shipFor(game: NavalGame, slot: number): Ship {
   return game.ships.find(ship => ship.slot === slot)!;

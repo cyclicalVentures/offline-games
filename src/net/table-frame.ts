@@ -1,7 +1,8 @@
 import { profileFromId } from '../modem/params';
+import { MAX_NAME_BYTES } from '../player';
 import { BitReader, BitWriter } from './bits';
 
-export const MAX_NAME_BYTES = 16;
+export { MAX_NAME_BYTES };
 export const MAX_TEXT_BYTES = 120;
 export const SPEED_BLOCKS = 3;
 export const SPEED_BLOCK_BYTES = 64;
@@ -15,23 +16,25 @@ export type TableFrame = Address & (
 );
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
-const SIGNATURE = 0x73;
+const SIGNATURE = 0x74;
+// Signature, type, two 32-bit player IDs and a 16-bit transaction token.
+export const TABLE_HEADER_BYTES = 12;
 
 export function encodeTableFrame(frame: Address & { type: Signal; body: string | Uint8Array }): Uint8Array {
   const body = typeof frame.body === 'string' ? encoder.encode(frame.body) : frame.body;
-  return new BitWriter().write(SIGNATURE, 8).write(frame.type, 8).write(frame.from, 16)
-    .write(frame.to, 16).write(frame.token, 16).writeBytes(body).finish();
+  return new BitWriter().write(SIGNATURE, 8).write(frame.type, 8).write(frame.from, 32)
+    .write(frame.to, 32).write(frame.token, 16).writeBytes(body).finish();
 }
 
 export function parseTableFrame(bytes: Uint8Array): TableFrame | null {
-  if (bytes.length < 8 || bytes[0] !== SIGNATURE) return null;
+  if (bytes.length < TABLE_HEADER_BYTES || bytes[0] !== SIGNATURE) return null;
   const reader = new BitReader(bytes.subarray(1));
   const type = reader.read(8) as Signal;
-  const from = reader.read(16);
-  const to = reader.read(16);
+  const from = reader.read(32);
+  const to = reader.read(32);
   const token = reader.read(16);
   if (!from || !token || type < Signal.Join || type > Signal.TextReceipt) return null;
-  const body = bytes.subarray(8);
+  const body = bytes.subarray(TABLE_HEADER_BYTES);
   if (type === Signal.SpeedBlock || type === Signal.SpeedRequest || type === Signal.SpeedReport || type === Signal.TextReceipt) {
     if (!to) return null;
     if (type === Signal.TextReceipt && (body.length !== 1 || !profileFromId(body[0]))) return null;

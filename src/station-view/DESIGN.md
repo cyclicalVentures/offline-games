@@ -102,7 +102,7 @@ Fugaz One sets the uppercase wordmark. Barlow Condensed Bold sets equipment head
 
 On phones, show the radio first and the paper sheet below. At 45rem, place them side by side in a 1.12-to-1 grid with aligned top edges. The station shell grows to 78rem. At 65rem, widen the gap between the radio and sheet to 1.7rem and increase the carrier reading to 2.05rem. The cutter print spans the radio in a 3:1 frame with a clear lower edge.
 
-Keep Host and Join within reach beneath the optional call sign. They share a row down to 19rem, where they stack. Preserve their labels when space is tight. The message field can shrink alongside Send, which keeps its full width.
+Keep Host and Join within reach beneath the optional name. They share a row down to 19rem, where they stack. Preserve their labels when space is tight. The message field can shrink alongside Send, which keeps its full width.
 
 ## Elevation & Depth
 
@@ -115,6 +115,6 @@ The radio case has a heavy navy outline (3px) and softer corners than the paper 
 ## Components
 
 - **Radio.** Pair the carrier selector with the twelve-bar microphone meter. The meter responds to room sound. The phase lamp carries a short label such as “Listening” or “Transmitting.” Radio settings open beneath the main controls.
-- **Keys and fields.** Radio action keys are at least 3rem high. The call sign fills its row. Text fields and the Send key are at least 2.87rem high. Give keyboard focus a visible 3px outline. Use pale gold on the hull, rust on paper and dark teal inside the readout.
+- **Keys and fields.** Radio action keys are at least 3rem high. The name fills its row. Text fields and the Send key are at least 2.87rem high. Give keyboard focus a visible 3px outline. Use pale gold on the hull, rust on paper and dark teal inside the readout.
 - **Crew sheet.** Give the roster count and the name of the replying phone prominence. A roster entry requires a confirmed two-way exchange. Keep the local self-test result in its own section. The radio log lists newest entries first and labels each event in words.
 - **Field guide.** Open instructions in a paper dialog with a sticky hull-colored heading and a close control. Keep the main station available when the reader closes the guide.

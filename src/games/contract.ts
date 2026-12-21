@@ -10,6 +10,8 @@ export interface SessionGame {
   reset(): void;
   /** First committed entry: roster and game config. */
   start(players: Player[], config: Uint8Array): void;
+  /** Update a display name on the existing seat. Orders and ownership stay keyed by slot. */
+  renamePlayer?(slot: number, name: string): void;
   /** Host only: 0 if the event is legal for this player right now, else a reject code. */
   validate(slot: number, data: Uint8Array): number;
   /** Apply a committed event. */

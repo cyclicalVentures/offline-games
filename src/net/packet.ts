@@ -4,6 +4,7 @@
  * src: 0 = host, 1..14 = player slots, 15 = not yet assigned.
  */
 import { BitReader, BitWriter } from './bits';
+import { MAX_NAME_BYTES } from '../player';
 
 export const MAGIC = 0b101;
 export const SRC_HOST = 0;
@@ -38,8 +39,8 @@ export interface LogEntry {
 }
 
 export type Packet =
-  | (Header & { type: T.Join; nonce: number; gameId: number; name: string; adaptive?: true })
-  | (Header & { type: T.Welcome; nonce: number; slot: number; gameId: number; logLen: number; adaptive?: true; seals?: { turn: number; mask: number } })
+  | (Header & { type: T.Join; playerId: number; gameId: number; name: string; adaptive?: true })
+  | (Header & { type: T.Welcome; playerId: number; slot: number; gameId: number; logLen: number; adaptive?: true; seals?: { turn: number; mask: number } })
   | (Header & { type: T.Propose; pseq: number; have: number; data: Uint8Array })
   | (Header & { type: T.Log; hash: number; entries: LogEntry[] })
   | (Header & { type: T.Ack; have: number; profile: number })
@@ -48,11 +49,11 @@ export type Packet =
   | (Header & { type: T.Reject; pseq: number; code: number; target?: number });
 
 const enc = new TextEncoder();
-const dec = new TextDecoder();
+const dec = new TextDecoder('utf-8', { fatal: true });
 
-/** Trim a call sign at a complete UTF-8 character. */
+/** Trim a name at a complete UTF-8 character. */
 export function encodeName(name: string): Uint8Array {
-  const buffer = new Uint8Array(16);
+  const buffer = new Uint8Array(MAX_NAME_BYTES);
   return buffer.subarray(0, enc.encodeInto(name, buffer).written);
 }
 
@@ -62,11 +63,11 @@ export function encodePacket(p: Packet): Uint8Array {
   switch (p.type) {
     case T.Join: {
       const name = encodeName(p.name);
-      w.write(p.nonce, 16).write(p.gameId, 8).write(name.length, 5).writeBytes(name).write(p.adaptive ? 1 : 0, 1);
+      w.write(p.playerId, 32).write(p.gameId, 8).write(name.length, 5).writeBytes(name).write(p.adaptive ? 1 : 0, 1);
       break;
     }
     case T.Welcome:
-      w.write(p.nonce, 16).write(p.slot, 4).write(p.gameId, 8).write(p.logLen, 16).write(p.adaptive ? 1 : 0, 1);
+      w.write(p.playerId, 32).write(p.slot, 4).write(p.gameId, 8).write(p.logLen, 16).write(p.adaptive ? 1 : 0, 1);
       if (p.seals) w.write(p.seals.turn, 8).write(p.seals.mask, 6);
       break;
     case T.Propose:
@@ -113,13 +114,17 @@ export function decodePacket(b: Uint8Array): Packet | null {
     const h = { session, src };
     switch (type) {
       case T.Join: {
-        const nonce = r.read(16);
+        const playerId = r.read(32);
+        if (!playerId) return null;
         const gameId = r.read(8);
         const n = r.read(5);
-        return { ...h, type, nonce, gameId, name: dec.decode(r.readBytes(n)), ...capability(r) };
+        if (n > MAX_NAME_BYTES) return null;
+        return { ...h, type, playerId, gameId, name: dec.decode(r.readBytes(n)), ...capability(r) };
       }
       case T.Welcome: {
-        const welcome = { ...h, type, nonce:r.read(16), slot:r.read(4), gameId:r.read(8), logLen:r.read(16), ...capability(r) } as const;
+        const playerId = r.read(32);
+        if (!playerId) return null;
+        const welcome = { ...h, type, playerId, slot:r.read(4), gameId:r.read(8), logLen:r.read(16), ...capability(r) } as const;
         return r.remainingBits >= 14 ? { ...welcome, seals:{ turn:r.read(8), mask:r.read(6) } } : welcome;
       }
       case T.Propose: {

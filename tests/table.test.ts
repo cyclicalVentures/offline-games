@@ -2,12 +2,32 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SimAir } from '../src/net/sim';
 import { encodeTableFrame, Signal, Table } from '../src/net/table';
 import { rng } from './channel';
+import { TABLE_HEADER_BYTES } from '../src/net/table-frame';
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.spyOn(Math, 'random').mockImplementation(rng(14));
 });
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
+
+it('keeps two equally named phones distinct and refreshes a name on the same radio ID', async () => {
+  const air = new SimAir({ numChannels: 1 });
+  const host = new Table(air.createLink(), 'host', 0xb0001234, 'Host', () => {});
+  const firstLink = air.createLink(), firstId = 0xc0001234, secondId = 0xd0001234;
+  let first = new Table(firstLink, 'crew', firstId, 'Alex', () => {});
+  const second = new Table(air.createLink(), 'crew', secondId, 'Alex', () => {});
+  for (const crew of [first, second]) {
+    void crew.checkLink();
+    await vi.advanceTimersByTimeAsync(35_000);
+  }
+  expect([...host.peers]).toEqual([[firstId, 'Alex'], [secondId, 'Alex']]);
+  first.close();
+  first = new Table(firstLink, 'crew', firstId, 'Ren', () => {});
+  void first.checkLink();
+  await vi.advanceTimersByTimeAsync(35_000);
+  expect([...host.peers]).toEqual([[firstId, 'Ren'], [secondId, 'Alex']]);
+  first.close(); second.close(); host.close();
+});
 
 it('starts a paired text promptly on quiet air and measures the waveform separately', async () => {
   const air = new SimAir({ numChannels: 1 });
@@ -21,7 +41,7 @@ it('starts a paired text promptly on quiet air and measures the waveform separat
   const tx = host.messageTiming!;
   expect(tx.stage).toBe('playing');
   expect(tx.startedAt! - tx.requestedAt).toBeLessThanOrEqual(300);
-  expect(tx.airtimeMs).toBe(air.airtime(12));
+  expect(tx.airtimeMs).toBe(air.airtime(TABLE_HEADER_BYTES + 4));
   expect(tx.waits.backoff).toBeGreaterThanOrEqual(80);
   await vi.advanceTimersByTimeAsync(1000);
   expect(await sent).toBe(true);

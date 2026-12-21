@@ -2,16 +2,22 @@ import { fileURLToPath } from 'node:url';
 import type { Page } from 'playwright-core';
 
 export interface Burst { rate: number; pcm: string }
+export interface SpeakerBurst extends Burst { volume: number }
 declare global {
   interface Window {
-    sendToOtherPhone(burst: Burst): Promise<void>;
+    sendToOtherPhone(burst: SpeakerBurst): Promise<void>;
     playIntoMic(burst: Burst): void;
   }
 }
 
 export async function connectAudio(page: Page, ...others: Page[]) {
-  await page.exposeFunction('sendToOtherPhone', (burst: Burst) => Promise.all(others.map(other => other.evaluate(b => window.playIntoMic(b), burst))));
+  let last: SpeakerBurst | undefined;
+  await page.exposeFunction('sendToOtherPhone', (burst: SpeakerBurst) => {
+    last = burst;
+    return Promise.all(others.map(other => other.evaluate(b => window.playIntoMic(b), burst)));
+  });
   await installMicrophone(page);
+  return () => last;
 }
 
 export async function installMicrophone(page: Page) {

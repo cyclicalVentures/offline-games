@@ -16,3 +16,11 @@ export interface MatchEvent { beat: number | null; text: string; site?: number; 
 export interface ChartResult { chart: number; scores: number[]; outposts: number[]; winners: number[] }
 export interface RoundReport { turn: number; round: number; chart: number; card: Objective | null; events: MatchEvent[]; scored: number[]; startSites: number[]; orders: Order[]; chartResult: ChartResult | null }
 export const CAPTAINS = ['Blue', 'Gold', 'Coral', 'Jade', 'Violet', 'Azure'];
+
+/** Flags distinguish captains with the same display name in text-only reports. */
+export function captainName(roster: readonly { slot: number; name: string }[], slot: number): string {
+  const player = roster[slot];
+  if (!player) return 'Captain';
+  const shared = roster.some(other => other.slot !== slot && other.name === player.name);
+  return shared ? `${player.name} (flag ${slot + 1})` : player.name;
+}

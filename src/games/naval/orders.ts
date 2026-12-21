@@ -47,6 +47,7 @@ export class NavalAdapter implements SessionGame {
     };
   }
   start(players: Player[], config: Uint8Array) { this.game.start(players, decodeConfig(config)); }
+  renamePlayer(slot: number, name: string) { this.game.renamePlayer(slot, name); }
   reset() { this.game.reset(); }
   hash() { return this.game.hash(); }
   validate(slot: number, data: Uint8Array) {

@@ -9,7 +9,7 @@ const SAVE = 'last-light.local.2';
 type Kind = 'setup' | 'local' | 'host' | 'crew';
 export interface GameState {
   kind: Kind; seat: number | null; handoff: boolean; busy: boolean;
-  restored: boolean; status: string; players: Player[]; locked: number[]; resumeHost: string | null;
+  restored: boolean; status: string; players: Player[]; locked: number[]; resumeHost: boolean;
 }
 
 export class GameController {
@@ -41,12 +41,12 @@ export class GameController {
       status: this.message || this.room?.status || '', players: this.room?.players ?? [] };
   }
 
-  private savedHost(): string | null {
-    try { return this.store?.getItem('last-light.host-name') ?? null; } catch { return null; }
+  private savedHost(): boolean {
+    try { return this.store?.getItem('last-light.hosted') === '1'; } catch { return false; }
   }
-  local(count: number, options: MatchOptions = {}) {
+  local(count: number, options: MatchOptions = {}, names: readonly string[] = []) {
     if (this.kind !== 'setup' || !Number.isInteger(count) || count < 3 || count > 6) return;
-    const players = CAPTAINS.slice(0, count).map((name, slot) => ({ slot, name }));
+    const players = CAPTAINS.slice(0, count).map((fallback, slot) => ({ slot, name: names[slot]?.trim() || fallback }));
     this.room = new LocalRoom(players, this.adapter, this.store, SAVE);
     this.kind = 'local'; this.handoff = true; this.message = '';
     this.room.start(encodeConfig(options));
@@ -54,7 +54,7 @@ export class GameController {
   }
 
   host(name: string) { return this.connect('host', name); }
-  resumeHost() { return this.connect('host', this.savedHost() || 'Bridge', true); }
+  resumeHost(name: string) { return this.connect('host', name, true); }
   join(name: string) { return this.connect('crew', name); }
 
   private async connect(role: 'host' | 'crew', name: string, resume = false) {
@@ -63,7 +63,7 @@ export class GameController {
     this.kind = role; this.busy = true; this.message = 'Opening microphone…';
     this.onChange?.();
     try {
-      const room = await this.open(role, name.trim() || (role === 'host' ? 'Bridge' : 'Crew'),
+      const room = await this.open(role, name.trim(),
         this.adapter, { gameId:NAVAL_GAME_ID, maxPlayers:6, resume, store:this.store }, () => this.onChange?.());
       if (generation !== this.generation) { await room.close(); return; }
       this.room = room;
@@ -80,7 +80,7 @@ export class GameController {
   start(options: MatchOptions = {}) {
     if (this.kind !== 'host' || !this.room || this.room.started || this.room.players.length < 3) return;
     this.room.start(encodeConfig(options));
-    try { this.store?.setItem('last-light.host-name', this.room.players[0].name); } catch { /* Play without a save. */ }
+    try { this.store?.setItem('last-light.hosted', '1'); } catch { /* Play without a save. */ }
   }
   standIn(slot: number) {
     if (this.kind !== 'host' || !this.room?.standIn || this.game.done || this.room.locked.includes(slot) || !this.game.ships[slot]) return;
@@ -131,7 +131,7 @@ export class GameController {
   async restart() {
     if (this.kind === 'host') {
       this.room?.discard?.();
-      try { this.store?.removeItem('last-light.host-name'); } catch { /* Storage can be unavailable. */ }
+      try { this.store?.removeItem('last-light.hosted'); } catch { /* Storage can be unavailable. */ }
     }
     await this.close();
     try { this.store?.removeItem(SAVE); } catch { /* Storage can be unavailable. */ }

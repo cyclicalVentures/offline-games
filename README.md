@@ -1,12 +1,12 @@
 # Last Light
 
-An offline mobile naval strategy game for three to six captains. Four is the default. Play one eight-round chart in about 40 minutes, or rotate Homes across three charts for a campaign. One phone can host the whole group in pass-and-play, or each captain can use a phone and exchange orders through its speaker and microphone. [Play Last Light](https://cyclicalventures.github.io/offline-games/) · [Open the radio lab](https://cyclicalventures.github.io/offline-games/?radio=1) · [Read the full rules](docs/naval-game-rules.md)
+An offline mobile naval strategy game for three to six captains. Four is the default. Play one eight-round chart in about 40 minutes, or rotate Homes across three charts for a campaign. One phone can host the whole group in pass-and-play, or each captain can use a phone and exchange orders through its speaker and microphone. [Play Last Light](https://cyclicalventures.github.io/offline-games/) · [Open Audio check](https://cyclicalventures.github.io/offline-games/?radio=1) · [Read the full rules](docs/naval-game-rules.md)
 
 ## Before boarding
 
 1. Open the deployment on each phone while online. In Safari on iPhone, use **Share → Add to Home Screen**. In Chrome on Android, use **Install app**. Launch the installed app once while online to cache its assets.
 2. Turn on airplane mode, switch Wi-Fi off, and reopen the PWA. **Set sail → One phone** starts pass-and-play without microphone permission.
-3. For separate phones, use the radio lab to check reception in both directions. Use the same carrier on every phone. Return to the game and choose **Nearby phones**. One captain hosts. The others join. Start when all captains appear.
+3. For separate phones, open **Audio check** beside **How to play** on the title screen. Choose the same carrier on every phone and check reception in both directions. Each installation saves its carrier, transmit volume and name as you edit them. **Set sail → Nearby phones** shows the saved tuning and uses it to host, join or resume a game. Baud and modulation adapt to each connection throughout play.
 
 ## Your first round
 
@@ -30,12 +30,14 @@ From round two, read the current and upcoming objective. Tap the chart to sail, 
 
 A proposal carries the turn, two route slots, action, rival, shore allocation and build. A BPSK receipt identifies the sealed seat, turn and received modulation and baud. Only the host collects the pending choices. Once every seat is sealed, it publishes one numbered reveal in seat order. The game payload of the reveal takes two bytes plus four per captain. Every phone resolves it locally. Duplicate packets never repeat a payout. All phones hold the full game state, and the interface enforces fog of war on the honor system.
 
-The local save includes the seed, revealed rounds and still-sealed inputs. A returning crew device can rejoin its seat from the same installed app or browser profile. The host has a resume option after an interruption. A missing captain can take an agreed Stay order, recorded on the host. The radio stays quiet while players consider their decisions.
+The local save includes the seed, revealed rounds and still-sealed inputs. **Name** is shared between Audio check and Nearby phones. Each installation has a persistent 32-bit player ID. Joining maps that ID to a seat, and orders thereafter carry the compact seat number. Two players can use the same name. Their flags distinguish them in the game. Editing a name and rejoining updates the table’s roster and preserves that player’s sealed orders. The host can also resume under a new name. In pass-and-play, **Player names** lets friends name each flag on the shared phone.
+
+A missing captain can take an agreed Stay order, recorded on the host. The radio stays quiet while players consider their decisions.
 
 ## Check a table
 
 1. Disconnect headsets, uncover the speakers and microphones, and start with two phones about a handspan apart. Set both to **18.5 kHz**. Keep the app in the foreground and use a moderate media volume.
-2. Choose **Host a table** on one phone and **Join a table** on the other. Allow microphone access. Joining makes a call, the host replies, and the crew sends a receipt. The host adds a call sign to its roster when that receipt arrives.
+2. Choose **Host a table** on one phone and **Join a table** on the other. Allow microphone access. Joining makes a call, the host replies, and the crew sends a receipt. The host adds a name to its roster when that receipt arrives.
 3. Send a short message in each direction. Move the phones to their intended seats and add the rest of the crew. The host can check the crew again after moving seats. A roster entry records a successful check during this session.
 4. If a phone misses a reply, bring the phones closer and retry. Try **17.5 kHz**, then **16.5 kHz** on every phone if needed. **19.0 kHz** is available for comparison. Retuning starts a fresh roster. If the app reports a low sample rate, switch back to built-in audio.
 

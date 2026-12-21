@@ -4,9 +4,25 @@ import { modulate } from '../src/modem/modulator';
 import { CARRIER_OPTIONS, RATE_LADDER, DEFAULT_PARAMS } from '../src/modem/params';
 import { lowpassTap } from '../src/modem/pulse';
 import { channelFrequencies } from '../src/net/link';
-import { loadRadioSettings, saveRadioSettings } from '../src/settings';
+import { loadPlayerId, loadPlayerName, loadRadioSettings, savePlayerName, saveRadioSettings } from '../src/settings';
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('keeps the installation ID across name edits and preserves an existing player name', () => {
+  const data = new Map([['sonar.callSign', 'Wren']]);
+  vi.stubGlobal('localStorage', { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => data.set(k, v) });
+  const id = loadPlayerId();
+  expect(id).toBeGreaterThan(0);
+  expect(Number(data.get('player.id'))).toBe(id);
+  expect(loadPlayerName()).toBe('Wren');
+  savePlayerName('  Zoë 🐙  ');
+  expect(loadPlayerName()).toBe('Zoë 🐙');
+  savePlayerName('🐙'.repeat(5));
+  expect(loadPlayerName()).toBe('Zoë 🐙');
+  savePlayerName('');
+  expect(loadPlayerName()).toBe('');
+  expect(loadPlayerId()).toBe(id);
+});
 
 it.each([44100, 48000])('frames have quiet edges and very little low-frequency energy at %i Hz', rate => {
   // Measure the complete, unwindowed burst, including its transition to/from silence.

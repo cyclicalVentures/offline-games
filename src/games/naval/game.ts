@@ -30,6 +30,10 @@ export class NavalGame {
     this.options = { bonusSeats: players.filter(p => options.bonusSeats?.includes(p.slot)).map(p => p.slot) };
     this.startChart();
   }
+  renamePlayer(slot: number, name: string) {
+    this.roster[slot].name = name;
+    this.ships[slot].name = name;
+  }
   private startChart() {
     this.round = 1;
     Object.assign(this, makeChart(this.roster, this.chart, this.options));

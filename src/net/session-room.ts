@@ -6,8 +6,8 @@ import { ClientSession, HostSession } from './session';
 
 export function openSessionRoom(link: Link, role: 'host' | 'crew', name: string, game: SessionGame,
   options: { gameId: number; maxPlayers: number; resume?: boolean; store?: SaveStore }, changed: () => void, closeLink: () => Promise<void>,
-  nonce?: number, linkStatus: () => string = () => ''): GameRoom {
-  const session = role === 'host' ? new HostSession(link, game, { ...options, name })
+  playerId: number, linkStatus: () => string = () => ''): GameRoom {
+  const session = role === 'host' ? new HostSession(link, game, { ...options, name, playerId })
     : new ClientSession(link, game, { ...options, name });
   let failure = '';
   const save = new HostSave(options.store, options.gameId);
@@ -20,7 +20,7 @@ export function openSessionRoom(link: Link, role: 'host' | 'crew', name: string,
       try { session.restore(save.read()); }
       catch (error) { session.close(); game.reset(); throw error; }
     } else session.openLobby();
-  } else void session.join(nonce).catch((error: Error) => { failure = error.message; changed(); });
+  } else void session.join(playerId).catch((error: Error) => { failure = error.message; changed(); });
 
   return {
     get players(): Player[] {

@@ -1,6 +1,7 @@
 import type { GameController } from '../controller';
 import { CAPTAINS } from '../model';
-import { button, flag, iconButton, safe, sectionTitle, shipName, statusLine } from './kit';
+import { loadPlayerName, loadRadioSettings, loadString } from '../../../settings';
+import { audioCheck, button, flag, iconButton, safe, sectionTitle, shipName, statusLine } from './kit';
 import { compassRose, icon } from './symbols';
 
 export interface SetupState {
@@ -11,9 +12,11 @@ export interface SetupState {
   campaign: boolean;
   bonus: Set<number>;
   name: string;
+  localNames: string[];
 }
 export const initialSetup = (): SetupState => ({
-  page: 'title', mode: 'local', role: 'host', count: 4, campaign: false, bonus: new Set(), name: '',
+  page: 'title', mode: 'local', role: 'host', count: 4, campaign: false, bonus: new Set(), name: loadPlayerName(),
+  localNames: CAPTAINS.map((_, slot) => loadString('last-light.local-name.' + slot, slot === 0 ? loadPlayerName() : '')),
 });
 
 export function titleScreen(): string {
@@ -25,7 +28,10 @@ export function titleScreen(): string {
       <p>Secret orders at sea</p></div>
       <div class="ll-cover-launch"><div class="ll-game-facts"><span>${icon('fleet', 17)}3–6 captains</span><i></i><span>${icon('flag', 16)}8 rounds</span></div>
         ${button('setup', 'Set sail', {style:'ll-primary ll-cover-cta', end:'arrow', test:'set-sail'})}
-        ${button('guide', 'How to play', {style:'ll-cover-guide', glyph:'book'})}
+        <nav class="ll-cover-tools" aria-label="Game tools">
+          ${button('guide', 'How to play', {style:'ll-cover-guide', glyph:'book'})}
+          ${audioCheck('ll-cover-guide')}
+        </nav>
       </div>
     </div></div>`;
 }
@@ -35,6 +41,12 @@ function modeButtons(state: SetupState): string {
     ${button('mode', 'One phone', { value:'local', glyph:'phone', style:'ll-mode', selected:state.mode === 'local', test:'mode-local' })}
     ${button('mode', 'Nearby phones', { value:'acoustic', glyph:'link', style:'ll-mode', selected:state.mode === 'acoustic', test:'mode-acoustic' })}
   </div>`;
+}
+function radioPreferences(): string {
+  const { modem, audio } = loadRadioSettings();
+  const volume = audio.volume === 0 ? 'Transmit muted' : `${Math.round(audio.volume * 100)}% transmit`;
+  return `<div class="ll-table-radio"><span data-testid="table-radio-settings">${(modem.carrierHz / 1000).toFixed(1)} kHz · ${volume}</span>
+    ${audioCheck('ll-radio-link')}</div>`;
 }
 function duration(state: SetupState): string {
   return `<fieldset class="ll-field"><legend>Voyage</legend><div class="ll-segments">
@@ -50,26 +62,33 @@ function bonusSwitches(state: SetupState, roster: {slot:number;name:string}[]): 
        ${flag(slot)}<span>${safe(name)}</span><i aria-hidden="true">${icon(state.bonus.has(slot) ? 'check':'plus', 13)}</i></button>`).join('')}</div></fieldset>`;
 }
 
+export function localNameFields(state: SetupState): string {
+  return `<div class="ll-local-names">${CAPTAINS.slice(0, state.count).map((color, slot) =>
+    `<label>${flag(slot)}<span class="ll-visually-hidden">Name for flag ${slot + 1}</span>
+      <input data-seat-name="${slot}" autocomplete="off" placeholder="${color}" value="${safe(state.localNames[slot])}"></label>`).join('')}
+    ${button('save-names','Done',{style:'ll-primary ll-full'})}</div>`;
+}
+
 export function setupScreen(state: SetupState, controller: GameController): string {
   const {busy,status} = controller.state;
-  const roster = [...Array(state.count)].map((_,i) => ({slot:i,name:CAPTAINS[i]}));
+  const roster = CAPTAINS.slice(0,state.count).map((color,slot) => ({slot,name:state.localNames[slot].trim() || color}));
   const local = state.mode === 'local';
   const host = state.role === 'host';
   return `<div class="ll-overland"><div class="ll-framed-screen">${sectionTitle('Gather your fleet', 'title')}
     <div class="ll-setup-sheet"><fieldset class="ll-field"><legend>Play together</legend>${modeButtons(state)}</fieldset>
     ${local ? `<fieldset class="ll-field"><legend>Captains at the table</legend><div class="ll-counts">
       ${[3,4,5,6].map(n => button('count',String(n),{value:n, selected:n===state.count,test:`captain-count-${n}`})).join('')}
-      </div></fieldset>${duration(state)}${bonusSwitches(state, roster)}` :
+      </div>${button('local-names','Player names',{style:'ll-radio-link',glyph:'crew',end:'arrow'})}</fieldset>${duration(state)}${bonusSwitches(state, roster)}` :
       `<fieldset class="ll-field"><legend>Acoustic table</legend><div class="ll-segments">
       ${button('role','Host a table',{value:'host',selected:host})}${button('role','Join a table',{value:'crew',selected:!host})}</div>
-      <p>${host ? 'Keep the phones close. Nearby captains join through their microphones.' : 'Place your phone near the host. Allow microphone access to exchange orders by sound.'}</p></fieldset>
-      <label class="ll-name-label" for="ll-name">Captain’s name</label><input id="ll-name" data-name-input maxlength="24" autocomplete="nickname" autocapitalize="words" placeholder="Your name" value="${safe(state.name)}" />
+      <p>${host ? 'Keep the phones close. Nearby captains join through their microphones.' : 'Place your phone near the host. Allow microphone access to exchange orders by sound.'}</p>
+      ${radioPreferences()}</fieldset>
+      <label class="ll-name-label" for="ll-name">Name</label><input id="ll-name" data-name-input maxlength="24" autocomplete="nickname" autocapitalize="words" placeholder="Your name" value="${safe(state.name)}" />
       ${host ? duration(state) : ''}` }
     ${!local && controller.state.resumeHost ? button('resume-host','Resume hosted match',{style:'ll-secondary ll-full',glyph:'reset',disabled:busy,test:'resume-host'}) : ''}
     ${!local && status ? statusLine(status) : ''}
     ${button(local ? 'start-local' : host ? 'host-table' : 'join-table', local ? (state.campaign ? 'Start campaign' : 'Start match') : (host ? 'Open table' : 'Join table'),
       {glyph:local ? 'helm':'link', style:'ll-primary ll-full', end:'arrow', disabled:busy, test:local?'start-local':host?'open-table':'join-table'})}
-    ${!local ? '<a class="ll-inline-link" href="?radio=1">Acoustic radio tools</a>' : ''}
     </div></div></div>`;
 }
 
@@ -82,7 +101,7 @@ export function lobby(state: SetupState, controller: GameController): string {
       ${statusLine(status)}<h3 class="ll-row-head">Captains aboard <span>${players.length} / 6</span></h3>
       <ul class="ll-roster">${players.map(player => `<li>${flag(player.slot)}<b>${safe(player.name)}</b>${player.slot === 0 ? '<span>Host</span>' : '' }${player.slot === seat ? '<span>You</span>' : ''}</li>`).join('')}</ul>
       ${host ? `${duration(state)}${bonusSwitches(state,players)}${button('start-host',state.campaign ? 'Start campaign' : 'Start match',{style:'ll-primary ll-full',end:'arrow',disabled:busy || players.length < 3 || players.length > 6,test:'start-host'})}` : button('sync','Request update',{glyph:'link',style:'ll-secondary ll-full', disabled:busy})}
-      <a class="ll-inline-link" href="?radio=1">Acoustic radio tools</a>
+      ${audioCheck('ll-lobby-radio')}
     </div></div></div>`;
 }
 

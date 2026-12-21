@@ -53,10 +53,10 @@ try {
   await host.locator('[data-ui="frame-report"][data-source="self-test"][data-outcome="passed"]').waitFor();
   assert.notEqual(await plot.evaluate((c: HTMLCanvasElement) => c.toDataURL()), emptyPlot);
   assert.equal(await host.locator('[data-ui="roster-count"]').textContent(), '0 confirmed');
-  await host.getByLabel('Your call sign').fill('Bridge');
+  await host.getByLabel('Name').fill('Bridge');
   await host.getByRole('button', { name: 'Host a table' }).click();
   await host.getByText('Hosting as Bridge', { exact: true }).waitFor();
-  await crew.getByLabel('Your call sign').fill('Wren');
+  await crew.getByLabel('Name').fill('Wren');
   await crew.getByRole('button', { name: 'Join a table' }).click();
   await Promise.all([
     host.locator('[data-ui="roster"]').getByText('Wren', { exact: true }).waitFor({ timeout: 90000 }),

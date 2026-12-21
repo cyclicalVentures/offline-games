@@ -2,8 +2,8 @@ import type { LogEntry } from './packet';
 import type { SaveStore } from '../play/room';
 
 export interface HostCheckpoint {
-  session: number; name: string; gameId: number;
-  clients: { slot: number; name: string; nonce: number }[];
+  session: number; hostId: number; gameId: number;
+  clients: { slot: number; name: string; playerId: number }[];
   log: (Omit<LogEntry, 'data'> & { data: number[] })[];
   sealed: [number, number[]][];
   receipts: { slot: number; turn: number; pseq: number; data: number[] }[];

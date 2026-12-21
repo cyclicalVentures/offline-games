@@ -3,6 +3,7 @@ import type { WireMode } from '../src/modem/params';
 import { PeerRate } from '../src/net/rate-control';
 import { SimAir } from '../src/net/sim';
 import { Signal, Table } from '../src/net/table';
+import { TABLE_HEADER_BYTES } from '../src/net/table-frame';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -97,7 +98,7 @@ it('steps down during the speed test and counts a retried block only once', asyn
   crewLink.onFrame = (frame, channel, mode) => {
     if (frame[1] === Signal.SpeedBlock) {
       attempted.push(mode!);
-      if (frame[8] === 2 && mode === 'qpsk-600') return;
+      if (frame[TABLE_HEADER_BYTES] === 2 && mode === 'qpsk-600') return;
     }
     crewReceive(frame, channel, mode);
   };

@@ -1,17 +1,18 @@
 import type { Player, SessionGame } from '../games/contract';
+import { defaultPlayerName, newPlayerId } from '../player';
 import { controlFor, profileId, profileFromId, type WireMode } from '../modem/params';
 import { TurnInbox, sameBytes } from '../play/turn-batch';
 import type { Link } from './link';
 import type { HostCheckpoint } from './host-checkpoint';
-import { type LogEntry, logPacketSize, NO_INDEX, type Packet, SLOT_SYSTEM, SRC_HOST, SRC_NONE, T } from './packet';
+import { encodeName, type LogEntry, logPacketSize, NO_INDEX, type Packet, SLOT_SYSTEM, SRC_HOST, SRC_NONE, T } from './packet';
 import { commonMode, PeerRate } from './rate-control';
-import { channelForSlot, encodeStart, SessionBase, SYS_REVEAL, type SessionOptions } from './session-base';
+import { channelForSlot, encodeStart, SessionBase, SYS_NAME, SYS_REVEAL, type SessionOptions } from './session-base';
 
 interface ClientInfo {
   rate: PeerRate | null;
   slot: number;
   name: string;
-  nonce: number;
+  playerId: number;
   /** Highest contiguous log index this client has confirmed (-1 = none). */
   acked: number;
   /** Highest index we assume they have (>= acked; includes their own just-committed proposal). */
@@ -24,6 +25,7 @@ interface ClientInfo {
 
 export class HostSession extends SessionBase {
   readonly maxPlayers: number;
+  readonly hostId: number;
   clients = new Map<number, ClientInfo>();
   lobbyOpen = false;
   private hashes: number[] = [];
@@ -65,20 +67,21 @@ export class HostSession extends SessionBase {
     return this.stage(slot, data, 0, 0);
   }
 
-  constructor(link: Link, game: SessionGame, o: SessionOptions & { maxPlayers: number }) {
+  constructor(link: Link, game: SessionGame, o: SessionOptions & { maxPlayers: number; playerId?: number }) {
     super(link, game, o);
     this.maxPlayers = o.maxPlayers;
+    this.hostId = o.playerId ?? newPlayerId();
   }
 
   checkpoint(): HostCheckpoint {
-    return { session:this.sessionId, name:this.name, gameId:this.gameId,
-      clients:[...this.clients.values()].map(({ slot, name, nonce }) => ({ slot, name, nonce })),
+    return { session:this.sessionId, hostId:this.hostId, gameId:this.gameId,
+      clients:[...this.clients.values()].map(({ slot, name, playerId }) => ({ slot, name, playerId })),
       log:this.log.map(e => ({ ...e, data:[...e.data] })), sealed:this.inbox.snapshot(),
       receipts:[...this.receipts].map(([slot, r]) => ({ slot, ...r, data:[...r.data] })) };
   }
 
   restore(saved: HostCheckpoint) {
-    if (this.started || saved.name !== this.name || saved.gameId !== this.gameId || !saved.session || !saved.log.length
+    if (this.started || saved.hostId !== this.hostId || saved.gameId !== this.gameId || !saved.session || !saved.log.length
       || saved.clients.length + 1 > this.maxPlayers) throw new Error('This saved table cannot be resumed.');
     this.sessionId = saved.session;
     this.slot = SRC_HOST;
@@ -96,6 +99,7 @@ export class HostSession extends SessionBase {
     for (const r of saved.receipts) this.receipts.set(r.slot, { ...r, data:Uint8Array.from(r.data) });
     this.sentUpTo = this.log.length - 1;
     this.link.listen(this.clientChannels);
+    this.publishName(SRC_HOST, this.name);
     this.setStatus('Hosted match resumed. Crew can request an update.');
     this.kick();
   }
@@ -115,7 +119,14 @@ export class HostSession extends SessionBase {
   }
 
   get lobbyPlayers(): Player[] {
+    if (this.started) return this.players;
     return [{ slot: 0, name: this.name }, ...[...this.clients.values()].map((c) => ({ slot: c.slot, name: c.name }))];
+  }
+
+  private publishName(slot: number, name: string) {
+    if (this.started && this.players[slot].name !== name) {
+      this.append(SLOT_SYSTEM, 0, Uint8Array.of(SYS_NAME, slot, ...encodeName(name)));
+    }
   }
 
   /** Close the lobby and commit the START entry (roster + config). */
@@ -153,12 +164,12 @@ export class HostSession extends SessionBase {
 
   protected onPacket(p: Packet, _channel: number, mode: WireMode) {
     if (p.type === T.Join) {
-      if (p.gameId !== this.gameId) return;
-      let c = [...this.clients.values()].find((x) => x.nonce === p.nonce);
+      if (p.gameId !== this.gameId || p.playerId === this.hostId) return;
+      let c = [...this.clients.values()].find((x) => x.playerId === p.playerId);
       if (!c && this.lobbyOpen && this.clients.size < this.maxPlayers - 1) {
         let slot = 1;
         while (this.clients.has(slot)) slot++;
-        c = { rate: null, slot, name: p.name || `Player ${slot}`, nonce: p.nonce, acked: -1, assumed: -1, lastPseq: -1, misses: 0, lost: false };
+        c = { rate: null, slot, name: p.name || defaultPlayerName(p.playerId), playerId: p.playerId, acked: -1, assumed: -1, lastPseq: -1, misses: 0, lost: false };
         this.clients.set(slot, c);
         this.debug(`${c.name} joined as slot ${slot}`);
         this.changed();
@@ -168,10 +179,15 @@ export class HostSession extends SessionBase {
         c.rate = p.adaptive || mode !== 'legacy' ? c.rate ?? new PeerRate(mode) : null;
       }
       this.control.push({
-        p: { type: T.Welcome, session: this.sessionId, src: SRC_HOST, nonce: p.nonce, slot: c ? c.slot : SRC_NONE, gameId: this.gameId, logLen: this.log.length, adaptive: true,
+        p: { type: T.Welcome, session: this.sessionId, src: SRC_HOST, playerId: p.playerId, slot: c ? c.slot : SRC_NONE, gameId: this.gameId, logLen: this.log.length, adaptive: true,
           seals:c && this.started && this.game.simultaneous ? { turn:this.game.simultaneous.turn, mask:this.inbox.mask } : undefined },
         channel: 0, mode: controlFor(mode),
       });
+      if (c && p.name && c.name !== p.name) {
+        c.name = p.name;
+        this.publishName(c.slot, p.name);
+        this.changed();
+      }
       this.kick();
       return;
     }

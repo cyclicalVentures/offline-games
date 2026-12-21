@@ -1,17 +1,19 @@
 import type { GameController } from '../controller';
+import { playerNameError } from '../../../player';
+import { loadPlayerName, savePlayerName, saveString } from '../../../settings';
 import type { Build, Order, RoundReport } from '../model';
 import { chartKey, fleetIntel, nextStops, routeList, siteIntel, type ChartMode } from './chart';
 import { fieldGuide } from './guide';
-import { button, sheet, shipFor, siteName } from './kit';
+import { audioCheck, button, sheet, shipFor, siteName } from './kit';
 import { awayCaptains, crewAndBuild, crewBounds, objectiveCards, plan, targetList } from './orders';
 import { finalScreen, publicReport, revealGate, revealScreen, standings } from './reveal';
-import { handoff, initialSetup, lobby, sealedWait, setupScreen, titleScreen } from './setup';
+import { handoff, initialSetup, lobby, localNameFields, sealedWait, setupScreen, titleScreen } from './setup';
 import { symbolBank } from './symbols';
 import './base.css';
 import './bridge.css';
 import './chart.css';
 
-type Panel = 'guide'|'menu'|'leave'|'intel'|'standings'|'last-report'|'chart-key'|'routes'|'site'|'crew-build'|'jam-target'|'away'|'objectives';
+type Panel = 'guide'|'menu'|'leave'|'intel'|'standings'|'last-report'|'chart-key'|'routes'|'site'|'crew-build'|'jam-target'|'away'|'objectives'|'local-names';
 type FocusRef = {action:string;value?:string};
 
 export function mountGame(root:HTMLElement,controller:GameController): () => void {
@@ -82,6 +84,8 @@ export function mountGame(root:HTMLElement,controller:GameController): () => voi
   function menu(): string {
     const state=controller.state, active=Boolean(game.ships.length);
     return `<div class="ll-menu-list">${button('guide','How to play',{style:'ll-choice',glyph:'book',end:'arrow'})}
+    ${audioCheck('ll-choice', true)}
+    ${active && (state.kind==='host' || state.kind==='crew') ? '<p class="ll-menu-note">Audio check disconnects this phone. Return to Nearby phones to resume or rejoin.</p>' : ''}
     ${active ? button('standings','Fleet standings',{style:'ll-choice',glyph:'trophy',end:'arrow'}):''}
     ${game.reports.length ? button('last-report','Last round log',{style:'ll-choice',glyph:'log',end:'arrow'}):''}
     ${active && state.kind==='host' && !game.done ? button('away','An absent captain',{style:'ll-choice',glyph:'crew',end:'arrow'}):''}
@@ -92,6 +96,7 @@ export function mountGame(root:HTMLElement,controller:GameController): () => voi
     const latest=game.reports.at(-1);
     switch(panel) {
       case 'guide': return sheet('How to play',fieldGuide(),true);
+      case 'local-names': return sheet('Player names',localNameFields(setup));
       case 'menu': return sheet('Voyage menu',menu());
       case 'leave': return sheet('Leave this voyage?',`<p class="ll-intro">${controller.state.kind==='crew' ? 'This phone will disconnect from the table.' : 'The current voyage on this phone will end.'}</p>
         ${button('close-sheet','Keep playing',{style:'ll-primary ll-full'})}${button('new-game','Leave voyage',{style:'ll-secondary ll-full'})}`);
@@ -193,10 +198,31 @@ export function mountGame(root:HTMLElement,controller:GameController): () => voi
       case 'count': setup.count=n; break;
       case 'duration': setup.campaign=value==='campaign'; break;
       case 'bonus': if(setup.bonus.has(n)) setup.bonus.delete(n); else setup.bonus.add(n); break;
-      case 'start-local': controller.local(setup.count,options()); break;
-      case 'host-table': void controller.host(setup.name); break;
-      case 'join-table': void controller.join(setup.name); break;
-      case 'resume-host': void controller.resumeHost(); break;
+      case 'local-names': toggleSheet('local-names',trigger); break;
+      case 'save-names': {
+        const fields=Array.from(stage.querySelectorAll<HTMLInputElement>('[data-seat-name]'));
+        for(const field of fields) {
+          field.setCustomValidity(playerNameError(field.value));
+          if(!field.reportValidity()) return;
+        }
+        for(const field of fields) {
+          const slot=Number(field.dataset.seatName);
+          setup.localNames[slot]=field.value.trim();
+          saveString('last-light.local-name.'+slot,setup.localNames[slot]);
+        }
+        panel=null;
+        break;
+      }
+      case 'start-local': controller.local(setup.count,options(),setup.localNames); break;
+      case 'host-table': case 'join-table': case 'resume-host': {
+        const input=stage.querySelector<HTMLInputElement>('[data-name-input]')!;
+        input.setCustomValidity(playerNameError(setup.name));
+        if(!input.reportValidity()) break;
+        if(action==='resume-host') void controller.resumeHost(setup.name);
+        else if(action==='host-table') void controller.host(setup.name);
+        else void controller.join(setup.name);
+        break;
+      }
       case 'start-host': controller.start(options()); break;
       case 'sync': panel=null; void controller.requestUpdate(); break;
       case 'ready': controller.ready(); break;
@@ -249,7 +275,16 @@ export function mountGame(root:HTMLElement,controller:GameController): () => voi
   }
   function handleInput(event:Event) {
     const target=event.target;
-    if(target instanceof HTMLInputElement && target.hasAttribute('data-name-input')) setup.name=target.value;
+    if(target instanceof HTMLInputElement && target.hasAttribute('data-name-input')) {
+      setup.name=target.value;
+      target.setCustomValidity(playerNameError(setup.name));
+      savePlayerName(setup.name);
+    }
+  }
+  function refreshPreferences() {
+    if(controller.state.kind!=='setup') return;
+    if(!stage.querySelector('[data-name-input]:focus')) setup.name=loadPlayerName();
+    render();
   }
   function cancel(event:Event) {
     if(event.target instanceof HTMLDialogElement) { event.preventDefault(); panel=null; render(); }
@@ -257,9 +292,11 @@ export function mountGame(root:HTMLElement,controller:GameController): () => voi
   stage.addEventListener('click',handleClick);
   stage.addEventListener('input',handleInput);
   stage.addEventListener('cancel',cancel,true);
+  window.addEventListener('storage',refreshPreferences);
   controller.onChange=render; render();
   return ()=>{
     disposed=true; stopPlayback();
+    window.removeEventListener('storage',refreshPreferences);
     if(controller.onChange===render) controller.onChange=null;
     stage.removeEventListener('click',handleClick); stage.removeEventListener('input',handleInput); stage.removeEventListener('cancel',cancel,true);
     root.replaceChildren();

@@ -33,10 +33,10 @@ function node(game:NavalGame, site:Site, point:Point, slot:number, order:Order, 
   const reachable = targets.includes(site.id) && mode==='sail';
   const classes = ['ll-node', 'll-node-'+site.kind, current?'ll-node-origin':'', selected?'ll-node-selected':'', reachable?'ll-node-reachable':'', order.path.indexOf(site.id)===0 && order.path.length===2?'ll-node-via':''].join(' ');
   const caption = site.name;
-  const shipText = ships.length ? ', ships here: '+ships.map(s=>s.name).join(', ') : '';
+  const shipText = ships.length ? ', ships here: '+ships.map(s=>shipName(game,s.slot)).join(', ') : '';
   return `<button type="button" data-act="site" data-site="${site.id}" data-value="${site.id}" data-testid="site-${site.id}"
     class="${classes}" style="left:${point.x}%;top:${point.y}%;--owner:${owner===null ? '#cedbc5' : flagColors[owner % flagColors.length]}"
-    aria-label="${safe(site.name)}${current ? ', your ship' : ''}${reachable ? ', available route':''}${selected ? ', course destination':''}${owner===null ? '' : ', flag '+(owner+1)}${outpost?', '+berths.length+' bots at berth':''}${safe(shipText)}">
+    aria-label="${safe(site.name)}${current ? ', your ship' : ''}${reachable ? ', available route':''}${selected ? ', course destination':''}${owner===null ? '' : ', owned by '+safe(shipName(game,owner))}${outpost?', '+berths.length+' bots at berth':''}${safe(shipText)}">
     <span class="ll-token">
       ${siteMark(site.kind)}
       ${site.kind!=='lighthouse' ? `<span class="ll-owner-mark" title="${owner === null ? 'Neutral':safe(shipName(game,owner))}">${owner===null ? '–':owner+1}</span>`:''}

@@ -38,14 +38,22 @@
     source.onended = () => { source.disconnect(); gain.disconnect(); };
     source.start();
   };
+  // Deliver the PCM after the app's speaker gain, including the user's transmit volume.
+  const outputs = new WeakMap();
+  const connect = AudioBufferSourceNode.prototype.connect;
+  AudioBufferSourceNode.prototype.connect = function (node, ...args) {
+    if (node instanceof GainNode) outputs.set(this, node);
+    return connect.call(this, node, ...args);
+  };
   const start = AudioBufferSourceNode.prototype.start;
   AudioBufferSourceNode.prototype.start = function (...args) {
     if (this.buffer && !injected.has(this)) {
-      const samples = this.buffer.getChannelData(0);
+      const volume = outputs.get(this)?.gain.value ?? 1;
+      const samples = this.buffer.getChannelData(0).map(sample => sample * volume);
       const bytes = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength);
       let binary = '';
       for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-      void window.sendToOtherPhone({ rate: this.buffer.sampleRate, pcm: btoa(binary) });
+      void window.sendToOtherPhone({ rate: this.buffer.sampleRate, pcm: btoa(binary), volume });
       this.disconnect(); // Keep the test silent on the local machine.
     }
     start.apply(this, args);

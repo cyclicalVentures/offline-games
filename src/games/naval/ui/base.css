@@ -158,7 +158,8 @@ body:has(.ll-game) { padding: 0; }
 .ll-game-facts i { width: 3px; height: 3px; background: currentColor; transform: rotate(45deg); }
 .ll-cover-cta { position: relative; width: 100%; min-height: 57px; padding: 8px 54px; font: 400 26px var(--display) !important; }
 .ll-cover-cta .ll-icon { position: absolute; right: 17px; width: 23px; height: 23px; }
-.ll-cover-guide { color: #ffecc7; margin-top: 3px; font-size: 17px !important; border-radius: 8px; }
+.ll-cover-tools { display: flex; align-items: center; justify-content: center; gap: 3px; margin-top: 3px; }
+.ll-cover-guide { color: #ffecc7; padding-inline: 9px; white-space: nowrap; font-size: 17px !important; border-radius: 8px; }
 .ll-overland {
   min-height: 100svh; padding: max(14px,env(safe-area-inset-top)) max(14px,3vw) max(25px,env(safe-area-inset-bottom));
   background-color: #0a3740;
@@ -212,7 +213,14 @@ body:has(.ll-game) { padding: 0; }
   border-radius: 5px; background: #ffebbd; color: var(--paper-ink); font-size: 16px;
 }
 .ll-setup-sheet input::placeholder { color: #6c6b57; }
-.ll-inline-link { display: block; width: fit-content; margin: 8px auto -8px; padding: 10px; font: 700 16px var(--condensed); }
+.ll-table-radio { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; margin-top: 7px; border-top: 1px solid #c3a773; font: 700 16px var(--condensed); }
+.ll-radio-link, .ll-lobby-radio { text-decoration: underline; font-size: 16px !important; }
+.ll-radio-link { padding-inline: 3px; }
+.ll-lobby-radio { display: flex; width: fit-content; margin: 8px auto -8px; }
+.ll-menu-note { padding: 0 3px 9px; font-size: 13px; }
+.ll-local-names { display: grid; gap: 8px; }
+.ll-local-names label { display: flex; align-items: center; gap: 10px; }
+.ll-local-names input { color-scheme: light; width: 100%; min-width: 0; min-height: 44px; padding: 7px 10px; border: 1px solid #92784f; border-radius: 5px; background: #ffebbd; color: var(--paper-ink); font-size: 16px; }
 .ll-lobby-head, .ll-site-summary, .ll-intel-name { display: flex; align-items: center; gap: 12px; }
 .ll-lobby-head > .ll-icon { color: #2d706a; }
 .ll-lobby-head h2 { font-size: 27px; }

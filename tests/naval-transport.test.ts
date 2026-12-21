@@ -100,23 +100,30 @@ it('restores a shared phone behind its privacy curtain and preserves the pending
   await restored.restart(); expect(new GameController(noRadio,save).state.kind).toBe('setup');
 });
 
-it('resumes the same hosted match and pending orders after host and guest reloads', async () => {
+it('recognizes IDs across duplicate names, a host rename and a guest rejoining with a sealed order', async () => {
   const air=new SimAir({numChannels:1,overheadMs:100,msPerByte:4}), save=storage();
-  const factory:OpenRoom=async(role,name,game,options,change)=>openSessionRoom(air.createLink(name),role,name,game,options,change,async()=>{},
-    name==='B'?701:702);
-  let host=new GameController(factory,save), b=new GameController(factory);
-  const c=new GameController(factory);
-  await host.host('A'); await b.join('B'); await advance(60_000); await c.join('C'); await advance(60_000);
+  const phone=(id:number):OpenRoom=>(role,name,game,options,change)=>Promise.resolve(
+    openSessionRoom(air.createLink(String(id)),role,name,game,options,change,async()=>{},id));
+  const bridge=phone(0xff003333), wren=phone(0xbb003333);
+  let host=new GameController(bridge,save), b=new GameController(wren);
+  const c=new GameController(phone(0xcc003333));
+  await host.host('Bridge'); await b.join('Alex'); await advance(60_000); await c.join('Alex'); await advance(60_000);
+  expect(host.state.players.map(p=>p.name)).toEqual(['Bridge','Alex','Alex']);
+  expect([b.state.seat,c.state.seat]).toEqual([1,2]);
   host.start(config); await advance(60_000);
   const input=b.submit(b.game.suggest(1)); await advance(100_000); await input;
   expect(host.state.locked).toEqual([1]);
-  await host.close(); await b.close(); host=new GameController(factory,save); b=new GameController(factory);
-  expect(host.state.resumeHost).toBe('A'); await host.resumeHost(); await b.join('B'); await advance(160_000);
+  await host.close(); await b.close(); host=new GameController(bridge,save); b=new GameController(wren);
+  const impostor=new GameController(phone(0xaa003333),save);
+  await impostor.resumeHost('Bridge'); expect(impostor.state.kind).toBe('setup');
+  expect(host.state.resumeHost).toBe(true); await host.resumeHost('Admiral'); await b.join('Ren'); await advance(160_000);
+  expect(b.state.seat).toBe(1);
+  for(const captain of [host,b,c]) expect(captain.game.ships.map(s=>s.name)).toEqual(['Admiral','Ren','Alex']);
   expect(host.state.locked).toEqual([1]); expect(b.state.locked).toContain(1);
   expect(b.game.seed).toBe(config.seed);
   await host.submit(host.game.suggest(0)); const last=c.submit(c.game.suggest(2)); await advance(200_000); await last;
   expect([host.game.round,b.game.round,c.game.round]).toEqual([2,2,2]);
   expect(b.game.hash()).toBe(host.game.hash()); expect(c.game.hash()).toBe(host.game.hash());
   await host.restart(); await b.close(); await c.close();
-  expect(new GameController(factory,save).state.resumeHost).toBeNull();
+  expect(new GameController(bridge,save).state.resumeHost).toBe(false);
 });

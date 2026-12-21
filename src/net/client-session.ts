@@ -1,15 +1,14 @@
 import { controlFor, profileFromId, profileId, type WireMode } from '../modem/params';
+import { newPlayerId } from '../player';
 import { readBatch, sameBytes } from '../play/turn-batch';
 import { type LogEntry, logPacketSize, NO_INDEX, type Packet, SLOT_SYSTEM, SRC_HOST, SRC_NONE, T } from './packet';
 import { PeerRate, transferWithFeedback } from './rate-control';
 import { channelForSlot, SessionBase, SYS_REVEAL } from './session-base';
 
-const rand16 = () => 1 + Math.floor(Math.random() * 0xfffe);
-
 export type SubmitResult = { ok: true } | { ok: false; reason: 'rejected'; code: number } | { ok: false; reason: 'timeout' };
 
 export class ClientSession extends SessionBase {
-  nonce = 0;
+  playerId = 0;
   joinState: 'idle' | 'joining' | 'joined' | 'full' | 'failed' = 'idle';
   /** Highest contiguous index applied. */
   have = -1;
@@ -57,9 +56,9 @@ export class ClientSession extends SessionBase {
     return channelForSlot(this.slot, this.link.numChannels);
   }
 
-  /** Join a hosted game. Pass a saved nonce to rejoin the same slot after a reload. */
-  async join(nonce = rand16()): Promise<boolean> {
-    this.nonce = nonce;
+  /** Join a hosted game. Pass a saved player ID to rejoin the same slot after a reload. */
+  async join(playerId = newPlayerId()): Promise<boolean> {
+    this.playerId = playerId;
     this.joinState = 'joining';
     this.link.listen([0]);
     this.setStatus('Calling the host…');
@@ -67,11 +66,11 @@ export class ClientSession extends SessionBase {
     for (let attempt = 0; attempt < 8 && !this.closed && this.joinState === 'joining'; attempt++) {
       const mode = attempt % 2 === 0 ? 'bpsk' : 'bpsk-150';
       await this.send(
-        { type: T.Join, session: 0, src: SRC_NONE, nonce: this.nonce, gameId: this.gameId, name: this.name, adaptive: true },
+        { type: T.Join, session: 0, src: SRC_NONE, playerId: this.playerId, gameId: this.gameId, name: this.name, adaptive: true },
         joinChannel,
         [0, joinChannel], mode,
       );
-      const deadline = this.clock.now() + this.airtime(8, mode) + 1800;
+      const deadline = this.clock.now() + this.airtime(14, mode) + 1800;
       while (!this.closed && this.joinState === 'joining' && this.clock.now() < deadline) await this.notifier.wait(deadline - this.clock.now());
       if (this.closed) return false;
       if (this.joinState === 'joining') {
@@ -155,7 +154,7 @@ export class ClientSession extends SessionBase {
 
   protected onPacket(p: Packet, _channel: number, mode: WireMode) {
     if (p.type === T.Welcome) {
-      if (this.joinState !== 'joining' || p.nonce !== this.nonce || p.gameId !== this.gameId) return;
+      if (this.joinState !== 'joining' || p.playerId !== this.playerId || p.gameId !== this.gameId) return;
       if (p.slot === SRC_NONE) {
         this.joinState = 'full';
       } else {

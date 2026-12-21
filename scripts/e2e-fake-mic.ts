@@ -15,7 +15,7 @@ try {
   const page = await browser.newPage();
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.addInitScript(() => localStorage.setItem('sonar.station.id', 'ABCD'));
+  await page.addInitScript(() => localStorage.setItem('player.id', String(0xabcd)));
   await page.goto(url);
   await page.getByRole('button', { name: 'Host a table' }).click();
   await page.locator('[data-ui="roster"]').getByText('WAV Mate', { exact: true }).waitFor({ timeout: 40000 });
