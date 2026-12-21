@@ -1,1 +1,0 @@
-var e=[`Blue`,`Gold`,`Coral`,`Jade`,`Violet`,`Azure`];function t(e,t){let n=e[t];return n?e.some(e=>e.slot!==t&&e.name===n.name)?`${n.name} (flag ${t+1})`:n.name:`Captain`}export{t as n,e as t};
