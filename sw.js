@@ -1,15 +1,15 @@
 /* Offline-first service worker. Generated at build time. */
-const VERSION = '0.1.0-b1221.0403.0144b61';
+const VERSION = '0.1.0-b1221.0409.dddf4df';
 const CACHE = 'sonar-link-' + VERSION;
 const ASSETS = [
  "./",
  "./index.html",
- "./assets/index-DUTNHDfZ.js",
+ "./assets/index-CSc84FfF.js",
  "./assets/barlow-condensed-bold-latin-v1xN8_Wq.woff2",
  "./assets/barlow-condensed-license-DnoJEhbG.txt",
  "./assets/fugaz-one-latin-5IrmUd-K.woff2",
  "./assets/fugaz-one-license-CDHNhhbO.txt",
- "./assets/index-DFUsvHHT.css",
+ "./assets/index-BNhYpCHM.css",
  "./assets/signal-cutter-kAEtWrfi.jpg",
  "./assets/station-mark-C8iwb2BQ.svg",
  "./icons/apple-touch-icon.png",
