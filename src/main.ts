@@ -1,8 +1,23 @@
-import { station } from './station';
-import { mountStation } from './station-view/station';
+async function mount() {
+  const root = document.getElementById('app')!;
+  if (new URLSearchParams(location.search).get('play') === 'opening') {
+    const [{ OpeningController }, { mountOpening }, { openAcousticRoom }] = await Promise.all([
+      import('./games/naval/controller'), import('./games/naval/view'), import('./net/acoustic-room'),
+    ]);
+    let store: Storage | undefined;
+    try { store = window.localStorage; } catch { /* Play can continue without a save. */ }
+    const controller = new OpeningController(openAcousticRoom, store);
+    const unmount = mountOpening(root, controller);
+    window.addEventListener('pagehide', () => { unmount(); void controller.close(); }, { once: true });
+  } else {
+    const [{ station }, { mountStation }] = await Promise.all([import('./station'), import('./station-view/station')]);
+    const unmount = mountStation(root);
+    window.addEventListener('pagehide', () => { unmount(); void station.stop(); }, { once: true });
+  }
+}
 
-mountStation(document.getElementById('app')!);
-window.addEventListener('pagehide', () => { void station.stop(); });
+void mount();
+window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext) {
   const update = document.querySelector<HTMLButtonElement>('#update')!;

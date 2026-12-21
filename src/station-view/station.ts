@@ -61,9 +61,12 @@ export function mountStation(root: HTMLElement): () => void {
           <img src="${new URL('./station-mark.svg', import.meta.url).href}" class="station-mark" width="52" height="52" alt="">
           <h1>Sonar Link</h1>
         </div>
-        <button class="guide-button" data-ui="open-guide" type="button" aria-haspopup="dialog">
-          ${icon('guide')}<span>Field guide</span>
-        </button>
+        <nav class="station-tools" aria-label="Table activities">
+          <a class="guide-button" href="?play=opening">Play Opening Watch</a>
+          <button class="guide-button" data-ui="open-guide" type="button" aria-haspopup="dialog">
+            ${icon('guide')}<span>Field guide</span>
+          </button>
+        </nav>
       </header>
 
       <div class="station-desk">

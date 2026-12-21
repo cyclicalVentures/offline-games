@@ -4,7 +4,7 @@
 
 You have one flagship and one roster of worker bots. A bot left at a titanium yard can keep earning after you sail. The same bot aboard ship could carry the energy cell that gets your winch moving one beat ahead of a rival. You win by scoring the most victory points (VP) by the end of round 8.
 
-This is a playable ruleset for paper or a future phone implementation. The round count, chart, starting inventories, costs, timing and objective schedule are first-playtest choices. The current phone app runs the acoustic link and speed tests. You can play this ruleset with counters and written orders.
+The full eight-round game is playable on paper. The phone preview implements **Opening Watch**, a two-round scenario with the same chart, bot work beats, outpost economy and Lighthouse objective. It supports pass-and-play and separate phones. The round count, costs and objective schedule below are playtest choices. [Play Opening Watch](https://cyclicalventures.github.io/offline-games/?play=opening)
 
 ## Set the table
 

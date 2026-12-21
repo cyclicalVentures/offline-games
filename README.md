@@ -1,12 +1,31 @@
 # Sonar Link
 
-An offline-first PWA for checking acoustic links between three to six phones around a dining table. One phone hosts, the others join as crew, and each uses its built-in speaker and microphone. This stage prepares the transport for a game. [Open the 18.5 kHz modem preview for phone testing](https://cyclicalventures.github.io/offline-games/)
+An offline-first PWA for three to six friends around a table. **Opening Watch** is a two-round naval strategy game. Play on a shared phone or use the phones’ speakers and microphones to exchange orders. The table radio also lets you measure the acoustic link on your own devices. [Play Opening Watch](https://cyclicalventures.github.io/offline-games/?play=opening) · [Open the table radio](https://cyclicalventures.github.io/offline-games/)
 
 ## Before boarding
 
 1. Open the HTTPS deployment on every phone while online. In Safari on iPhone, use **Share → Add to Home Screen**. In Chrome on Android, choose **Install app** from the menu.
 2. Launch the installed app once while online. The **Field guide** shows when the offline copy is ready.
 3. Switch on airplane mode, turn Wi-Fi off, close the app and reopen it from the home screen. **Run silent self-test** checks local encoding and decoding without a microphone or speaker.
+
+## Play Opening Watch
+
+Choose **One phone** for pass-and-play, or **Nearby phones** to host or join an acoustic game. Two captains can practice. A local watch resumes after a reload. For separate phones, keep the host open. A rejoining guest can return to the same lobby from its original tab.
+
+In round one, send your flagship to a Yard or Tidal Station and order **Secure**. The winch needs a bot, an energy cell, and enough work beats to operate. Capture grants control over its two bots. Leaving both at the port earns more resources. Taking one aboard puts a worker in the Hold, where it can pick up a cell early enough to race for the Lighthouse in round two. The earliest sole hoist earns five VP. Each first production milestone earns two VP. Highest score wins, including shared victories. The eight-round design adds equipment, ship disruption and changing objectives. [Read the full playtest rulebook](docs/naval-game-rules.md)
+
+## Game and transport boundaries
+
+| Responsibility | Source |
+| --- | --- |
+| Validate a captain’s order and resolve four simultaneous work beats, captures, production and VP using local state | `src/games/naval/opening.ts`, `work.ts`, `outposts.ts` |
+| Encode a validated order in three bytes and adapt the rules to the deterministic game contract | `src/games/naval/orders.ts`, `src/games/contract.ts` |
+| Offer the controller a roster, a seat, start, submit and recovery; replay the saved log for pass-and-play | `src/play/room.ts`, `src/play/local-room.ts` |
+| Replicate accepted inputs, acknowledge contiguous history, replay missing entries and schedule a shared carrier | `src/net/session-room.ts`, `host-session.ts`, `client-session.ts` |
+| Select and retry a rate using receiver feedback for speed blocks, text and game proposals | `src/net/rate-control.ts` |
+| Send opaque frames through simulated air or a speaker and microphone | `src/net/link.ts`, `sim.ts`, `acoustic-link.ts`, `src/modem/` |
+
+The route in `src/main.ts` supplies the room implementation. A captain’s course, action and two shore allocations fit in one three-byte input including the round. All phones derive bot locations, stores and scores by replaying those inputs. The current opening replicates committed orders incrementally and keeps opponents’ choices off the planning screen. The session batches available entries into one broadcast when it can. A new game measures its own peers in each direction.
 
 ## Check a table
 
@@ -56,6 +75,6 @@ npx playwright-core install chromium webkit
 npm run test:browser
 ```
 
-The unit suite covers carrier-band leakage, 44.1/48 kHz conversion with clock drift, simulated echoes and noise, simultaneous crew joins, lost frames, and replicated game sessions. The browser checks pass actual modem PCM between Chromium and WebKit through virtual microphones, then exercise Chromium’s file-backed capture pipeline. Real speaker-to-microphone performance needs a device trial.
+The unit suite covers carrier-band leakage, 44.1/48 kHz conversion with clock drift, simulated echoes and noise, simultaneous crew joins, lost frames, and replicated game sessions. The browser checks pass actual modem PCM between Chromium and WebKit for diagnostics and a complete opening game. They also exercise Chromium’s file-backed capture pipeline. The game tests compare lossy sessions for every table size from three to six with pass-and-play by replaying identical orders. Real speaker-to-microphone performance needs a device trial.
 
 The repository’s GitHub Pages workflow builds and deploys changes merged to `main`. [Open the main deployment](https://kennethmitra.github.io/offline-games/)
