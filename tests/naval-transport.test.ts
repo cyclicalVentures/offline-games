@@ -8,6 +8,7 @@ import { decodePacket, SLOT_SYSTEM, T } from '../src/net/packet';
 import { SYS_REVEAL } from '../src/net/session-base';
 import { openSessionRoom } from '../src/net/session-room';
 import { SimAir } from '../src/net/sim';
+import { gameCarriers } from '../src/net/acoustic-channels';
 import type { OpenRoom, SaveStore } from '../src/play/room';
 
 beforeEach(() => {
@@ -24,8 +25,11 @@ function storage(): SaveStore {
 const noRadio: OpenRoom = async () => { throw new Error('Pass-and-play opened a microphone.'); };
 const config = { seed:12345, bonusSeats:[1] };
 
-it.each([3,4,5,6])('plays all eight rounds with %i phones and identical local resolution through loss', async n => {
-  const air = new SimAir({numChannels:1,lossRate:0.08,overheadMs:140,msPerByte:7,rand:Math.random});
+const tableChannels = gameCarriers(18_500).length;
+it.each([1, tableChannels].flatMap(channels => [3, 4, 5, 6].map(n => ({ channels, n }))))(
+  'plays eight rounds with $n phones on $channels channels through loss with no guest-to-guest audio', async ({ n, channels }) => {
+  const air = new SimAir({numChannels:channels,lossRate:0.08,overheadMs:140,msPerByte:7,rand:Math.random,
+    hears:(from,to) => from.name === 'host' || to.name === 'host'});
   const games = Array.from({length:n},()=>new NavalGame());
   const host = new HostSession(air.createLink('host'),new NavalAdapter(games[0]),{name:CAPTAINS[0],gameId:NAVAL_GAME_ID,maxPlayers:6});
   host.openLobby();
@@ -54,6 +58,52 @@ it.each([3,4,5,6])('plays all eight rounds with %i phones and identical local re
   expect(air.lost).toBeGreaterThan(0);
   host.close(); crew.forEach(c=>c.close());
 }, 30_000);
+
+it('admits five hidden guests, receives five overlapping orders and recovers two blocked uplinks on the table carrier', async () => {
+  const blocked = new Set<string>();
+  const air = new SimAir({ numChannels: tableChannels, overheadMs: 180, msPerByte: 8, hears: (from, to, ch) =>
+    from.name === 'host' || (to.name === 'host' && (ch === 0 || !blocked.has(from.name))) });
+  const games = Array.from({ length: 6 }, () => new NavalGame());
+  const host = new HostSession(air.createLink('host'), new NavalAdapter(games[0]), { name:'Host', gameId:NAVAL_GAME_ID, maxPlayers:6 });
+  host.openLobby();
+  const crew = games.slice(1).map((g, i) => new ClientSession(air.createLink(String(i)), new NavalAdapter(g),
+    { name:CAPTAINS[i + 1], gameId:NAVAL_GAME_ID }));
+  const joins = crew.map((c, i) => c.join(1000 + i));
+  await advance(100_000);
+  expect(await Promise.all(joins)).toEqual(Array(5).fill(true));
+  expect(new Set(crew.map(c => c.myChannel))).toEqual(new Set([1, 2, 3, 4, 5]));
+  host.startGame(encodeConfig(config));
+  await advance(20_000);
+
+  const bursts: { seat: number; ch: number; start: number; end: number }[] = [];
+  const sent = air.transmit.bind(air);
+  vi.spyOn(air, 'transmit').mockImplementation((from, frame, ch, mode) => {
+    const packet = decodePacket(frame);
+    if (packet?.type === T.Propose) bursts.push({ seat:packet.src, ch, start:Date.now(), end:Date.now() + air.airtime(frame.length, mode) });
+    return sent(from, frame, ch, mode);
+  });
+  for (const round of [1, 2]) {
+    bursts.length = 0;
+    if (round === 2) { blocked.add('1'); blocked.add('4'); }
+    const seals = crew.map((c, i) => c.submit(encodeOrder(games[i + 1].suggest(c.slot))));
+    expect(host.submit(encodeOrder(games[0].suggest(0)))).toBe(0);
+    await advance(180_000);
+    expect(await Promise.all(seals)).toEqual(Array(5).fill({ ok:true }));
+    expect(host.log.length).toBe(round + 1);
+    for (const g of games) expect(g.hash()).toBe(games[0].hash());
+    if (round === 1) {
+      expect(bursts).toHaveLength(5);
+      expect(new Set(bursts.map(b => b.ch)).size).toBe(5);
+      expect(Math.max(...bursts.map(b => b.start))).toBeLessThan(Math.min(...bursts.map(b => b.end)));
+    } else {
+      for (const i of [1, 4]) {
+        expect(bursts.filter(b => b.seat === crew[i].slot).map(b => b.ch)).toEqual([crew[i].myChannel, crew[i].myChannel, 0]);
+      }
+    }
+  }
+  host.close();
+  crew.forEach(c => c.close());
+});
 
 it('reveals only when every seat is sealed, recovers a lost receipt and recent reveal, and accepts agreed standby', async () => {
   const air = new SimAir({numChannels:1,overheadMs:100,msPerByte:4});

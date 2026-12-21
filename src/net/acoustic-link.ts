@@ -1,21 +1,29 @@
 /** Link implementation over the acoustic modem (FDMA channel plan). */
 import { frameDurationSec, MAX_PAYLOAD, type WireMode } from '../modem/params';
-import { channelFrequencies, Link } from './link';
+import type { Link } from './link';
+import { uplinkBaudLimit } from './acoustic-channels';
 import { Radio } from './radio';
 
 export class AcousticLink implements Link {
   readonly mtu = MAX_PAYLOAD;
   readonly numChannels: number;
-  readonly freqs: number[];
+  private readonly usable: Set<number>;
   onFrame: Link['onFrame'] = null;
   private unsub: () => void;
 
   constructor(
     private readonly radio: Radio,
-    numChannels = 4,
+    readonly freqs: readonly number[] = [radio.settings.modem.carrierHz],
   ) {
-    this.numChannels = numChannels;
-    this.freqs = channelFrequencies(numChannels, radio.settings.modem.baud * 2, radio.settings.modem.carrierHz);
+    this.numChannels = freqs.length;
+    // The table carrier is mandatory. Keep the same logical seat numbers even
+    // when an optional uplink is outside this phone's audio route.
+    radio.validateCarrier(freqs[0]);
+    this.usable = new Set([0]);
+    for (let ch = 1; ch < freqs.length; ch++) {
+      try { radio.validateCarrier(freqs[ch]); this.usable.add(ch); }
+      catch (error) { if (!(error instanceof RangeError)) throw error; }
+    }
     this.unsub = radio.onFrame((f, hz) => {
       if (!f.ok || !f.payload) return;
       const ch = this.freqs.indexOf(hz);
@@ -23,12 +31,15 @@ export class AcousticLink implements Link {
     });
   }
 
+  supportsChannel(channel: number) { return this.usable.has(channel); }
+  uplinkBaudLimit(channel: number, guests: number) { return uplinkBaudLimit(this.freqs, channel, guests); }
+
   send(frame: Uint8Array, channel: number, onStart?: (durationMs: number) => void, mode: WireMode = 'legacy'): Promise<void> {
     return this.radio.send(frame, this.freqs[channel], onStart, mode);
   }
 
   listen(channels: number[]) {
-    this.radio.setCarriers(channels.map((c) => this.freqs[c]));
+    this.radio.setCarriers(channels.filter(c => this.supportsChannel(c)).map(c => this.freqs[c]));
   }
 
   isBusy(channel: number): boolean {

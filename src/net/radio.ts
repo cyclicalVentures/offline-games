@@ -105,7 +105,7 @@ export class Radio {
   setCarriers(hz: number[]) {
     for (const carrier of hz) this.validateCarrier(carrier);
     this.carriers = [...new Set(hz)];
-    this.rebuild();
+    this.rebuild(false);
   }
 
   validateCarrier(hz: number) {
@@ -130,10 +130,13 @@ export class Radio {
     if (rebuildReceiver) this.rebuild();
   }
 
-  private rebuild() {
-    this.demods.clear();
+  private rebuild(reset = true) {
+    for (const hz of this.demods.keys()) {
+      if (reset || !this.carriers.includes(hz)) this.demods.delete(hz);
+    }
     if (!this.io?.ctx) return;
     for (const hz of this.carriers) {
+      if (this.demods.has(hz)) continue;
       this.validateCarrier(hz);
       const d = new RateReceiver(this.io.sampleRate, this.paramsFor(hz), {
         eqHalfTaps: this.settings.eqHalfTaps,

@@ -1,4 +1,4 @@
-import { DEFAULT_PARAMS, type WireMode } from '../modem/params';
+import type { WireMode } from '../modem/params';
 
 /**
  * Link layer abstraction: moves opaque byte frames between devices on one of
@@ -6,8 +6,12 @@ import { DEFAULT_PARAMS, type WireMode } from '../modem/params';
  * it is transmitting. Implementations: AcousticLink (real modem), SimLink (tests).
  */
 export interface Link {
-  /** Number of frequency channels (channel 0 is reserved for the host). */
+  /** Channel 0 carries the host's broadcasts and the shared return path. */
   readonly numChannels: number;
+  /** An assigned carrier may exceed the audio route's usable sample rate. */
+  supportsChannel?(channel: number): boolean;
+  /** Limit the occupied bandwidth when other seats have adjacent uplinks. */
+  uplinkBaudLimit?(channel: number, guests: number): number;
   /** Max bytes per frame. */
   readonly mtu: number;
   /** The optional callback reports the waveform duration when playback starts. Resolves at the end. */
@@ -55,10 +59,4 @@ export class Notifier {
       void this.clock.sleep(ms).then(fin);
     });
   }
-}
-
-/** Host on the selected carrier, with guard bands between adjacent uplinks. */
-export function channelFrequencies(numChannels: number, baud: number, hostHz = DEFAULT_PARAMS.carrierHz): number[] {
-  const spacing = Math.max(600, Math.ceil((baud * 1.5 * 1.3) / 100) * 100);
-  return Array.from({ length: numChannels }, (_, i) => hostHz + i * spacing);
 }

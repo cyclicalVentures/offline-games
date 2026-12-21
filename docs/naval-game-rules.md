@@ -147,6 +147,8 @@ For a table with mixed experience, give each newer captain a fifth bot at the st
 
 ## Playing over the acoustic link
 
+Place the host within speaker and microphone range of every guest. Guests only need a two-way link to the host. Everyone can tap **Seal orders** together. Each guest gets a separate return frequency, and the host listens to them together before sending receipts. If a return frequency is weak, that phone can retry on the table’s selected carrier during its seat’s time slot.
+
 The host is a captain with the same orders as everyone else. All phones start from the same chart seed, bot names, card order and rules version. A phone sends the round number, its course, its action and target, and any crew moves or build, usually three to six bytes. The host collects one final order per captain, then publishes one numbered reveal in seat order. Each phone resolves the four beats and the end of the round locally. Ship movement, bot animations and room effects need no radio messages. Every phone holds the full state and hides what its captain can't see. Fog works on the honor system.
 
 A receipt identifies the latest consecutive reveal that phone applied. A repeated reveal is acknowledged again and applied only once. If a phone misses a round, replay its missing reveals, or restore a confirmed checkpoint containing the round, flags, the bots at each berth, each ship's position, crew and cargo, scores and the card order. Resume planning from the same round. A missing packet pauses the reveal. If a captain has actually stepped away, the table can agree aloud to record Stay with no action for that seat. If the host disconnects, pause until the group can resume from the last agreed round.

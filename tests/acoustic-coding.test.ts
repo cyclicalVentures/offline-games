@@ -103,3 +103,15 @@ it('backs off in bandwidth and constellation independently and can reach the fas
   for (let i = 0; i < 24; i++) rate.observe(rate.next, 1);
   expect(rate.stable).toBe('8psk-600');
 });
+
+it('adapts inside a crowded uplink without sending a wide probe into its neighbor', () => {
+  const rate = new PeerRate();
+  for (let i = 0; i < 10; i++) {
+    const mode = rate.nextWithin(300);
+    expect(profileBaud(mode)).toBeLessThanOrEqual(300);
+    rate.observe(mode, 1);
+  }
+  expect(rate.stable).toBe('8psk');
+  for (let i = 0; i < 3; i++) rate.observe(rate.nextWithin(300), 0);
+  expect(rate.nextWithin(300)).toBe('bpsk-150');
+});

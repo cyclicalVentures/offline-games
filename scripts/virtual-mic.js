@@ -36,7 +36,9 @@
     gain.gain.value = 0.12; // Simulated propagation loss.
     source.connect(gain).connect(mic);
     source.onended = () => { source.disconnect(); gain.disconnect(); };
-    source.start();
+    const start = micContext.currentTime;
+    source.start(start);
+    return { start, end: start + buffer.duration };
   };
   // Deliver the PCM after the app's speaker gain, including the user's transmit volume.
   const outputs = new WeakMap();

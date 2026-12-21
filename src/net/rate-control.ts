@@ -1,4 +1,4 @@
-import { RATE_LADDER, type DataMode, type WireMode } from '../modem/params';
+import { profileBaud, RATE_LADDER, type DataMode, type WireMode } from '../modem/params';
 
 /** Outbound delivery evidence belongs to one receiver on one carrier. */
 export class PeerRate {
@@ -14,6 +14,12 @@ export class PeerRate {
     // can use 8-PSK inside the already proven 300-baud band.
     if (this.stable === 'qpsk' && this.probeAfter === 2) return 'qpsk-600';
     return RATE_LADDER[Math.min(RATE_LADDER.length - 1, index + 1)];
+  }
+
+  nextWithin(maxBaud: number): DataMode {
+    const next = this.next;
+    if (profileBaud(next) <= maxBaud) return next;
+    return maxBaud >= 300 ? '8psk' : 'bpsk-150';
   }
 
   observe(mode: WireMode, delivered: number, sent = 1) {
@@ -46,7 +52,7 @@ export function commonMode(modes: WireMode[]): WireMode {
 
 /** Shared by a game proposal, a text and a speed block. Only matched feedback advances the rate. */
 export async function transferWithFeedback<T>(options: {
-  mode: () => WireMode;
+  mode: (attempt: number) => WireMode;
   send: (mode: WireMode, attempt: number) => Promise<boolean>;
   receipt: (mode: WireMode) => Promise<{ value: T; mode: WireMode | null } | null>;
   observe: (mode: WireMode, delivered: number) => void;
@@ -54,7 +60,7 @@ export async function transferWithFeedback<T>(options: {
   attempts: number;
 }): Promise<T | null> {
   for (let attempt = 1; attempt <= options.attempts && options.active(); attempt++) {
-    const mode = options.mode();
+    const mode = options.mode(attempt);
     if (!await options.send(mode, attempt) || !options.active()) return null;
     const received = await options.receipt(mode);
     if (!options.active()) return null;

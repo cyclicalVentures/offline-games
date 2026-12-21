@@ -3,7 +3,9 @@ import { Demodulator } from '../src/modem/demodulator';
 import { modulate } from '../src/modem/modulator';
 import { CARRIER_OPTIONS, RATE_LADDER, DEFAULT_PARAMS } from '../src/modem/params';
 import { lowpassTap } from '../src/modem/pulse';
-import { channelFrequencies } from '../src/net/link';
+import { gameCarriers, uplinkBaudLimit } from '../src/net/acoustic-channels';
+import { AcousticLink } from '../src/net/acoustic-link';
+import { Radio } from '../src/net/radio';
 import { loadPlayerId, loadPlayerName, loadRadioSettings, savePlayerName, saveRadioSettings } from '../src/settings';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -48,9 +50,24 @@ it.each([44100, 48000])('frames have quiet edges and very little low-frequency e
 });
 
 it('keeps every session carrier above the audible starter band and rejects aliasing routes', () => {
-  const freqs = channelFrequencies(4, 300);
-  expect(freqs).toEqual([18500, 19100, 19700, 20300]);
-  expect(channelFrequencies(2, 300, 17500)).toEqual([17500, 18100]);
+  for (const table of CARRIER_OPTIONS) {
+    const freqs = gameCarriers(table);
+    expect(freqs[0]).toBe(table);
+    expect(new Set(freqs).size).toBe(6);
+    expect(Math.min(...freqs)).toBeGreaterThanOrEqual(16500);
+    expect(Math.max(...freqs)).toBeLessThanOrEqual(19900);
+    for (const guests of [2, 3, 4, 5]) {
+      const active = freqs.slice(0, guests + 1);
+      for (const [i, hz] of active.entries()) {
+        const baud = uplinkBaudLimit(freqs, i, guests);
+        if (guests === 2) expect(baud).toBe(600);
+        for (let j = i + 1; j < active.length; j++) {
+          const halfWidths = (baud + uplinkBaudLimit(freqs, j, guests)) * (1 + DEFAULT_PARAMS.rolloff) / 2;
+          expect(Math.abs(active[j] - hz) - halfWidths).toBeGreaterThanOrEqual(150);
+        }
+      }
+    }
+  }
   expect(() => modulate(Uint8Array.of(1), 32000, DEFAULT_PARAMS)).toThrow(/audio route/);
   expect(() => new Demodulator(32000, DEFAULT_PARAMS)).toThrow(/audio route/);
 });
@@ -72,4 +89,19 @@ it('upgrades an audible legacy profile and remembers newly selected high-band se
   expect(loadRadioSettings()).toEqual(s);
   data.set('radio.settings.v2', legacy);
   expect(loadRadioSettings().modem.carrierHz).toBe(18500);
+});
+
+it('keeps stable seat frequencies when a phone can only open some of the uplinks', () => {
+  const radio = new Radio();
+  const carriers = gameCarriers(18500);
+  vi.spyOn(radio, 'validateCarrier').mockImplementation(hz => { if (hz > 19500) throw new RangeError('Audio route'); });
+  const listen = vi.spyOn(radio, 'setCarriers');
+  const link = new AcousticLink(radio, carriers);
+  expect(link.numChannels).toBe(6);
+  expect(link.supportsChannel(1)).toBe(false);
+  expect(link.supportsChannel(2)).toBe(true);
+  link.listen([0, 1, 2, 3, 4, 5]);
+  expect(listen).toHaveBeenCalledWith(carriers.filter(hz => hz <= 19500));
+  link.close();
+  expect(() => new AcousticLink(radio, [19700])).toThrow(RangeError);
 });

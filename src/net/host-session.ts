@@ -31,31 +31,34 @@ export class HostSession extends SessionBase {
   private hashes: number[] = [];
   /** Highest log index broadcast at least once. */
   private sentUpTo = -1;
-  private control: { p: Packet; channel: number; mode: WireMode }[] = [];
+  private control: { p: Packet; channel: number; mode: WireMode; earliest?: number }[] = [];
   private pumping = false;
   private pseq = 0;
   private inbox = new TurnInbox();
   private receipts = new Map<number, { pseq: number; turn: number; data: Uint8Array }>();
   get locked() { return this.players.filter(p => this.inbox.mask & (1 << p.slot)).map(p => p.slot); }
 
-  private sealed(target: number, pseq: number, turn: number, mask: number, profile = 0) {
+  private sealed(target: number, pseq: number, turn: number, mask: number, profile = 0, channel = 0) {
     const heard = profileFromId(profile) ??
       commonMode([...this.clients.values()].filter(c => !c.lost).map(c => c.rate?.next ?? 'bpsk'));
     this.control.push({
       channel: 0,
       mode: controlFor(heard),
-      p: { type: T.Sealed, session: this.sessionId, src: SRC_HOST, target, pseq, turn, mask, profile },
+      // If the host tapped Seal alongside its guests, give their preambles time
+      // to reach the receiver before announcing the host's own order.
+      earliest: target === SRC_NONE ? this.clock.now() + 700 : 0,
+      p: { type: T.Sealed, session: this.sessionId, src: SRC_HOST, target, pseq, turn, mask, profile, channel },
     });
     this.kick();
   }
 
-  private stage(slot: number, data: Uint8Array, pseq: number, profile: number) {
+  private stage(slot: number, data: Uint8Array, pseq: number, profile: number, channel = 0) {
     const turn = this.game.simultaneous?.turn;
     if (!this.started || !turn || !this.inbox.stage(this.game, this.players.length, slot, data)) return false;
     const mask = this.inbox.mask;
     if (slot !== SRC_HOST) this.receipts.set(slot, { pseq, turn, data:data.slice() });
     const batch = this.inbox.take(this.game, this.players.length);
-    if (profile) this.sealed(slot, pseq, turn, mask, profile);
+    if (profile) this.sealed(slot, pseq, turn, mask, profile, channel);
     else if (!batch) this.sealed(SRC_NONE, 0, turn, mask);
     if (batch) this.append(SLOT_SYSTEM, 0, Uint8Array.of(SYS_REVEAL, ...batch));
     else this.changed();
@@ -105,8 +108,8 @@ export class HostSession extends SessionBase {
   }
 
   private get clientChannels(): number[] {
-    if (this.link.numChannels === 1) return [0];
-    return Array.from({ length: this.link.numChannels - 1 }, (_, i) => i + 1);
+    if (this.lobbyOpen) return Array.from({ length: this.link.numChannels }, (_, i) => i);
+    return [...new Set([0, ...[...this.clients.keys()].map(slot => channelForSlot(slot, this.link.numChannels))])];
   }
 
   openLobby() {
@@ -136,6 +139,7 @@ export class HostSession extends SessionBase {
     const data = encodeStart(players, config);
     if (logPacketSize([{ data }]) > this.link.mtu) throw new Error('Roster and game configuration exceed the frame size.');
     this.lobbyOpen = false;
+    this.link.listen(this.clientChannels);
     this.status = '';
     this.append(SLOT_SYSTEM, 0, data);
   }
@@ -162,7 +166,7 @@ export class HostSession extends SessionBase {
     this.kick();
   }
 
-  protected onPacket(p: Packet, _channel: number, mode: WireMode) {
+  protected onPacket(p: Packet, channel: number, mode: WireMode) {
     if (p.type === T.Join) {
       if (p.gameId !== this.gameId || p.playerId === this.hostId) return;
       let c = [...this.clients.values()].find((x) => x.playerId === p.playerId);
@@ -207,8 +211,8 @@ export class HostSession extends SessionBase {
           const prev = this.receipts.get(c.slot);
           if (prev && prev.pseq === p.pseq && sameBytes(prev.data, p.data)) {
             const mask = prev.turn === this.game.simultaneous.turn ? this.inbox.mask : (1 << this.players.length) - 1;
-            this.sealed(c.slot, p.pseq, prev.turn, mask, profileId(mode));
-          } else if (!this.stage(c.slot, p.data, p.pseq, profileId(mode))) {
+            this.sealed(c.slot, p.pseq, prev.turn, mask, profileId(mode), channel);
+          } else if (!this.stage(c.slot, p.data, p.pseq, profileId(mode), channel)) {
             this.control.push({ p:{ type:T.Reject, session:this.sessionId, src:SRC_HOST, target:c.slot, pseq:p.pseq, code:1 }, channel:0, mode:controlFor(mode) });
           }
           break;
@@ -261,7 +265,7 @@ export class HostSession extends SessionBase {
       while (!this.closed) {
         const ctl = this.control.shift();
         if (ctl) {
-          await this.send(ctl.p, ctl.channel, this.clientChannels, ctl.mode);
+          await this.send(ctl.p, ctl.channel, this.clientChannels, ctl.mode, ctl.earliest);
           continue;
         }
         const lag = this.lagging();
@@ -285,8 +289,10 @@ export class HostSession extends SessionBase {
         await this.send({ type: T.Log, session: this.sessionId, src: SRC_HOST, hash, entries }, 0, this.clientChannels, mode);
         this.sentUpTo = Math.max(this.sentUpTo, end);
         // wait for ACKs from everyone still behind `end`
-        const shared = Math.max(1, ...this.clientChannels.map(ch => members.filter(c => channelForSlot(c.slot, this.link.numChannels) === ch).length));
-        const window = 1000 + shared * (this.airtime(6, controlFor(mode)) + 800);
+        // Healthy seats acknowledge in parallel. Leave time for even the last
+        // assigned seat to use its shared-carrier slot on a weak audio route.
+        const lastSlot = Math.max(1, ...awaiting.map(c => c.slot));
+        const window = 1000 + lastSlot * (this.airtime(6, controlFor(mode)) + 800);
         const deadline = this.clock.now() + window;
         const waitingFor = () => this.lagging().filter((c) => c.assumed < end && c.assumed >= from - 1);
         while (!this.closed && waitingFor().length && this.clock.now() < deadline && !this.control.length)

@@ -6,7 +6,7 @@ An offline mobile naval strategy game for three to six captains. Four is the def
 
 1. Open the deployment on each phone while online. In Safari on iPhone, use **Share → Add to Home Screen**. In Chrome on Android, use **Install app**. Launch the installed app once while online to cache its assets.
 2. Turn on airplane mode, switch Wi-Fi off, and reopen the PWA. **Set sail → One phone** starts pass-and-play without microphone permission.
-3. For separate phones, open **Audio check** beside **How to play** on the title screen. Choose the same carrier on every phone and check reception in both directions. Each installation saves its carrier, transmit volume and name as you edit them. **Set sail → Nearby phones** shows the saved tuning and uses it to host, join or resume a game. Baud and modulation adapt to each connection throughout play.
+3. For separate phones, open **Audio check** beside **How to play** on the title screen. Choose the same table carrier on every phone and check reception between each guest and the host in both directions. Each installation saves its carrier, transmit volume and name as you edit them. **Set sail → Nearby phones** uses those settings and assigns each guest an uplink automatically.
 
 ## Your first round
 
@@ -40,12 +40,13 @@ A missing captain can take an agreed Stay order, recorded on the host. The radio
 2. Choose **Host a table** on one phone and **Join a table** on the other. Allow microphone access. Joining makes a call, the host replies, and the crew sends a receipt. The host adds a name to its roster when that receipt arrives.
 3. Send a short message in each direction. Move the phones to their intended seats and add the rest of the crew. The host can check the crew again after moving seats. A roster entry records a successful check during this session.
 4. If a phone misses a reply, bring the phones closer and retry. Try **17.5 kHz**, then **16.5 kHz** on every phone if needed. **19.0 kHz** is available for comparison. Retuning starts a fresh roster. If the app reports a low sample rate, switch back to built-in audio.
+5. To check overlapping orders, start a three-phone game in **Nearby phones**. Put the host between the two guests and leave its order open. Both guests tap **Seal orders** together. Each should see **Orders sealed**. Seal the host's order and compare the round reveal on all three phones.
 
 **Signal diagnostics** plots the latest decoded frame. The dots show equalized I/Q samples and the crosses mark the two, four or eight ideal symbols for its mode. It reports microphone and silent self-test frames separately, including header or CRC failures, SNR, preamble correlation, frequency offset and clock drift.
 
 **Test message** reports queue time, channel waiting, waveform duration and delivery confirmation. An idle, paired sender listens for 80–280 ms. Discovery, nearby transmissions, and the other phone’s microphone turnaround can add time. One designated phone acknowledges a group message. The page names that phone. A retry uses the same message ID so the receiver shows the text only once.
 
-**Link speed test** uses the same automatic rate controller and retry loop as game proposals. Choose a confirmed phone and tap **Run speed test**. Each of three blocks carries 64 useful bytes. A BPSK receipt identifies the block, its actual payload mode, and which blocks have arrived. The sender can change modulation before its very next block or retry. A final cumulative report can recover missing receipts. The result shows confirmed bytes per second from tap to receipt, counting each block once, plus every mode attempted. Try both directions and repeat after moving the phones.
+**Link speed test** measures one pair on the selected table carrier using the same automatic rate controller and retry loop as game proposals. Choose a confirmed phone and tap **Run speed test**. Each of three blocks carries 64 useful bytes. A BPSK receipt identifies the block, its actual payload mode, and which blocks have arrived. The sender can change modulation before its very next block or retry. A final cumulative report can recover missing receipts. The result shows confirmed bytes per second from tap to receipt, counting each block once, plus every mode attempted. Try both directions and repeat after moving the phones.
 
 | Payload modulation | Baud | Raw bits/s | Bits/s after rate-½ coding, before frame overhead |
 | --- | ---: | ---: | ---: |
@@ -66,7 +67,9 @@ The carrier choice draws on published smartphone experiments in the 18.5–20 kH
 
 ## Modem and transport
 
-- All profiles share a carrier centered at 18,500 Hz by default. With a root-raised-cosine roll-off of 0.5, the nominal 300-baud band is 18,275–18,725 Hz. The widest, 600-baud band is 18,050–18,950 Hz. Each finite pulse tapers smoothly to zero. Bursts have 60 ms attack and 25 ms release envelopes, with a separate smooth release if the user stops mid-packet.
+- The default table carrier is 18,500 Hz. With a root-raised-cosine roll-off of 0.5, a 300-baud burst occupies a nominal 450 Hz and a 600-baud burst occupies 900 Hz. Each finite pulse tapers smoothly to zero. Bursts have 60 ms attack and 25 ms release envelopes, with a separate smooth release if the user stops mid-packet.
+- Nearby phones uses frequency-division multiple access for orders. Up to five guests can transmit on separate carriers into the host's single microphone at once. Every guest listens only to the host's table carrier. Each phone remains half-duplex. The host listens across the active guest carriers, then broadcasts receipts and reveals. With the default tuning, the first two seats transmit at 19.7 and 17.3 kHz. An uplink with a neighbor 600 Hz away caps its baud at 300. Widely spaced uplinks can probe 600 baud. Modulation still adapts on each path.
+- Discovery spreads unassigned callers over the band and retries on the table carrier. After two unconfirmed order attempts on a guest's assigned carrier, the guest tries the table carrier in a time slot measured from a host broadcast. A confirmed fallback can be reused on subsequent rounds. The receipt identifies the received carrier and rate in the same seven bytes. Each retry retains the seat, turn and proposal sequence.
 - The PCM peak is limited to 0.48 before the station’s transmit volume, which starts at 65%. The microphone stays on a single unmonitored audio route. Capture requests unprocessed mono audio. Unsupported sample rates produce an error before transmission.
 - The receiver recognizes both preambles and estimates frequency offset in short blocks. Each adaptive frame has a protected BPSK header identifying the encoded length, payload profile and compression format. It uses the starter’s matched filter, adaptive equalizer, carrier and timing tracking, interleaving, convolutional coding and frame checks.
 - The table check shares one carrier. It uses addressed requests and receipts, listens before sending, gives replies priority, and retries after a randomized delay. Text frames hold up to 120 UTF-8 bytes. The receiving phone’s log shows what arrived.
@@ -89,6 +92,6 @@ npx playwright-core install chromium webkit
 npm run test:browser
 ```
 
-The unit suite covers carrier-band leakage, 44.1/48 kHz conversion with clock drift, simulated echoes and noise, simultaneous crew joins, lost frames, and replicated game sessions. The browser checks pass actual modem PCM between Chromium and WebKit for diagnostics and a three-phone match. They also exercise Chromium’s file-backed capture pipeline. The game tests compare lossy sessions for every table size from three to six with pass-and-play across all eight rounds. Real speaker-to-microphone performance needs a device trial.
+The modem tests mix two 600-baud orders or five narrower orders into one host microphone stream with different gains, echo and clock drift. The session tests isolate every guest from the others, block individual uplinks and compare lossy games at every table size with pass-and-play over eight rounds. The browser checks send actual PCM between offline Chromium and WebKit installations, measure overlapping guest orders on the host's audio clock and exercise Chromium's file-backed capture pipeline. Real speaker-to-microphone performance needs a device trial.
 
 The repository’s GitHub Pages workflow builds and deploys changes merged to `main`. [Open the main deployment](https://kennethmitra.github.io/offline-games/)

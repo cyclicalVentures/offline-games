@@ -124,7 +124,7 @@ class Station {
   }
 
   private openTable(role: Role) {
-    const link = new AcousticLink(radio, 1);
+    const link = new AcousticLink(radio);
     try {
       this.table = new Table(link, role, this.id, this.name, (kind, text) => this.report(kind, text));
       this.link = link;

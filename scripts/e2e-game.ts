@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { chromium, webkit, type Browser, type BrowserContext, type Page } from 'playwright-core';
 import { DEFAULT_PARAMS } from '../src/modem/params';
 import { RateReceiver } from '../src/modem/rate-receiver';
-import { connectAudio, installMicrophone, type SpeakerBurst } from './virtual-phones';
+import { gameCarriers } from '../src/net/acoustic-channels';
+import { decodePacket, T, type Packet } from '../src/net/packet';
+import { loadPayloadCodec } from '../src/transport/payload-codec';
+import { connectAudio, installMicrophone, type MicInterval, type SpeakerBurst } from './virtual-phones';
 
 const args = process.argv.slice(2);
 const url = args.find(arg => !arg.startsWith('--')) ?? 'http://localhost:4173/';
@@ -16,6 +19,8 @@ const errors: string[] = [];
 const chrome = await chromium.launch();
 const safari = await webkit.launch();
 const overAir = { timeout: 150_000 };
+const carriers = gameCarriers(17500);
+const codec = await loadPayloadCodec();
 
 async function openApp(context: BrowserContext) {
   const page = await context.newPage();
@@ -50,18 +55,19 @@ async function configurePhone(page: Page, name: string, percent: number) {
   assert.equal(await page.locator('[data-ui="volume-value"]').innerText(), percent + '%');
 }
 
-function checkTransmission(burst: SpeakerBurst | undefined, percent: number) {
-  assert.ok(burst && Math.abs(burst.volume - percent / 100) < 0.00001, 'Game speaker gain must match Audio check');
+function readTransmission(burst: SpeakerBurst, carrierHz: number): Packet | null {
   const buffer = Buffer.from(burst.pcm, 'base64');
   const samples = new Float32Array(buffer.buffer, buffer.byteOffset, buffer.byteLength / 4);
-  const receiver = new RateReceiver(burst.rate, { ...DEFAULT_PARAMS, carrierHz: 17500 });
-  let decoded = false;
-  receiver.onFrame = frame => { decoded ||= frame.ok; };
+  const receiver = new RateReceiver(burst.rate, { ...DEFAULT_PARAMS, carrierHz });
+  let packet: Packet | null = null;
+  receiver.onFrame = frame => {
+    if (frame.ok && frame.payload) packet = decodePacket(codec.unpack(frame.coding, frame.payload));
+  };
   const silence = new Float32Array(burst.rate / 4);
   receiver.push(silence);
   for(let i=0; i<samples.length; i+=1024) receiver.push(samples.subarray(i,i+1024));
   receiver.push(silence);
-  assert.ok(decoded, 'Game speaker PCM must decode at the carrier chosen in Audio check');
+  return packet;
 }
 
 async function fitsPhone(page: Page) {
@@ -177,7 +183,13 @@ async function nearbyVoyage() {
     return openApp(context);
   }));
   const [host, first, second] = fleet;
-  const output = await Promise.all(fleet.map((page, i) => connectAudio(page, ...fleet.filter((_, j) => i !== j))));
+  // The host gets both speakers mixed into one microphone. Neither guest hears
+  // a single sample from the other. Use the host's audio clock for both bursts.
+  let recordOrders = false;
+  const captures: { seat: number; burst: SpeakerBurst; interval: MicInterval }[] = [];
+  const output = await Promise.all(fleet.map((page, i) => connectAudio(page, i ? [host] : [first, second], (burst, interval) => {
+    if (recordOrders && i) captures.push({ seat:i, burst, interval });
+  })));
   for (let i = 0; i < fleet.length; i++) {
     const page = fleet[i];
     await page.getByTestId('set-sail').click();
@@ -215,7 +227,17 @@ async function nearbyVoyage() {
       await host.locator('.ll-seals li').nth(2).getByText('Wren', {exact:true}).waitFor(overAir);
       await asSuggested(second);
     } else {
-      await Promise.all(fleet.map(asSuggested));
+      await Promise.all(fleet.map(page => page.getByTestId('suggest-order').click(overAir)));
+      if (round === 1) {
+        recordOrders = true;
+        const guests = [first, second];
+        await Promise.all(guests.map(page => page.getByTestId('seal-orders').click()));
+        await Promise.all(guests.map(page => page.getByRole('heading', { name:'Orders sealed' }).waitFor(overAir)));
+        recordOrders = false;
+        await host.getByTestId('seal-orders').click();
+      } else {
+        await Promise.all(fleet.map(page => page.getByTestId('seal-orders').click()));
+      }
     }
     const logs = await Promise.all(fleet.map(async page => {
       await page.getByRole('heading', { name: 'Round ' + round + ' reveal' }).waitFor(overAir);
@@ -226,10 +248,23 @@ async function nearbyVoyage() {
     }));
     assert.ok(logs[0], 'An empty reveal cannot confirm a shared outcome');
     assert.deepEqual(logs, [logs[0], logs[0], logs[0]], 'The three captains must see the same resolved events');
+    if (round === 1) {
+      const orders = captures.filter(c => (readTransmission(c.burst, carriers[c.seat]) || readTransmission(c.burst, carriers[0]))?.type === T.Propose);
+      assert.deepEqual(orders.map(o => o.seat).sort(), [1, 2], 'The host must seal both overlapping orders on their first transmission');
+      for (const order of orders) assert.equal(readTransmission(order.burst, carriers[order.seat])?.src, order.seat);
+      const overlap = orders.some(a => orders.some(b => a.seat !== b.seat && a.interval.start < b.interval.end && b.interval.start < a.interval.end));
+      assert.ok(overlap, 'Two different guest proposals must physically overlap on the host microphone on their assigned carriers');
+      console.log('Overlapping sealed orders decoded on distinct guest carriers. Neither guest could hear the other.');
+      captures.length = 0;
+    }
     console.log('Three acoustic phones agreed on round ' + round);
   }
-  for (let i=0; i<fleet.length; i++) checkTransmission(output[i](), volumes[i]);
-  console.log('Every game radio transmitted at the saved 17.5 kHz carrier and its individual calibrated volume.');
+  for (let i = 0; i < fleet.length; i++) {
+    const burst = output[i]();
+    assert.ok(burst && Math.abs(burst.volume - volumes[i] / 100) < 0.00001, 'Game speaker gain must match Audio check');
+    assert.ok(readTransmission(burst, carriers[i]) || readTransmission(burst, carriers[0]), 'Unexpected game carrier');
+  }
+  console.log('The game used the saved 17.5 kHz table tuning and each phone’s calibrated volume.');
   if (roundLimit === 8) {
     const rankings = await Promise.all(fleet.map(async page => {
       await page.getByTestId('new-voyage').waitFor();

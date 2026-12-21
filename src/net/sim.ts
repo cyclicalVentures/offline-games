@@ -12,7 +12,7 @@ interface Tx {
   start: number;
   end: number;
   frame: Uint8Array;
-  collided: boolean;
+  interferers: Set<SimLink>;
 }
 
 export interface SimOptions {
@@ -22,6 +22,7 @@ export interface SimOptions {
   msPerByte?: number;
   overheadMs?: number;
   rand?: () => number;
+  hears?: (sender: SimLink, receiver: SimLink, channel: number) => boolean;
 }
 
 export class SimAir {
@@ -32,6 +33,7 @@ export class SimAir {
   readonly overheadMs: number;
   private active: Tx[] = [];
   private rand: () => number;
+  private hears: NonNullable<SimOptions['hears']>;
   /** Stats */
   sent = 0;
   collisions = 0;
@@ -42,6 +44,7 @@ export class SimAir {
     this.msPerByte = o.msPerByte ?? 27;
     this.overheadMs = o.overheadMs ?? 520;
     this.rand = o.rand ?? Math.random;
+    this.hears = o.hears ?? (() => true);
   }
   createLink(name = `n${this.links.length}`): SimLink {
     const l = new SimLink(this, name);
@@ -54,16 +57,17 @@ export class SimAir {
   busy(channel: number, except: SimLink): boolean {
     const now = Date.now();
     // carrier sense only works after ~150 ms of a frame (detection latency)
-    return this.active.some((t) => t.channel === channel && t.from !== except && now >= t.start + 150 && now < t.end);
+    return except.listening.has(channel) && this.active.some(t => t.channel === channel && t.from !== except
+      && this.hears(t.from, except, channel) && now >= t.start + 150 && now < t.end);
   }
   transmit(from: SimLink, frame: Uint8Array, channel: number, mode: WireMode = 'legacy'): Promise<void> {
     const start = Date.now();
     const dur = this.airtime(frame.length, mode);
-    const tx: Tx = { from, channel, start, end: start + dur, frame, collided: false };
+    const tx: Tx = { from, channel, start, end: start + dur, frame, interferers: new Set() };
     for (const t of this.active) {
       if (t.channel === channel && t.end > start) {
-        t.collided = true;
-        tx.collided = true;
+        t.interferers.add(from);
+        tx.interferers.add(t.from);
       }
     }
     this.active.push(tx);
@@ -71,11 +75,15 @@ export class SimAir {
     return new Promise((resolve) => {
       setTimeout(() => {
         this.active = this.active.filter((t) => t !== tx);
-        if (tx.collided) this.collisions++;
+        let collided = false;
         for (const l of this.links) {
-          if (l === from || !l.listening.has(channel) || tx.collided) continue;
+          if (l === from || !l.listening.has(channel) || !this.hears(from, l, channel)) continue;
           // receiver was transmitting at any point during this frame -> deaf
           if (l.txUntil > tx.start || l.transmitting) continue;
+          if ([...tx.interferers].some(other => this.hears(other, l, channel))) {
+            collided = true;
+            continue;
+          }
           if (this.rand() < this.lossRate) {
             this.lost++;
             continue;
@@ -84,6 +92,7 @@ export class SimAir {
           // small decode latency
           setTimeout(() => l.onFrame?.(copy, channel, mode), 30);
         }
+        if (collided) this.collisions++;
         resolve();
       }, dur);
     });

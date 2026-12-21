@@ -45,7 +45,7 @@ export type Packet =
   | (Header & { type: T.Log; hash: number; entries: LogEntry[] })
   | (Header & { type: T.Ack; have: number; profile: number })
   | (Header & { type: T.SyncReq; have: number })
-  | (Header & { type: T.Sealed; target: number; pseq: number; turn: number; mask: number; profile: number })
+  | (Header & { type: T.Sealed; target: number; pseq: number; turn: number; mask: number; profile: number; channel: number })
   | (Header & { type: T.Reject; pseq: number; code: number; target?: number });
 
 const enc = new TextEncoder();
@@ -87,7 +87,7 @@ export function encodePacket(p: Packet): Uint8Array {
       w.write(p.have, 16);
       break;
     case T.Sealed:
-      w.write(p.target, 4).write(p.pseq, 8).write(p.turn, 8).write(p.mask, 6).write(p.profile, 3);
+      w.write(p.target, 4).write(p.pseq, 8).write(p.turn, 8).write(p.mask, 6).write(p.profile, 3).write(p.channel, 3);
       break;
     case T.Reject:
       w.write(p.pseq, 8).write(p.code, 8);
@@ -155,7 +155,7 @@ export function decodePacket(b: Uint8Array): Packet | null {
       case T.SyncReq:
         return { ...h, type, have: r.read(16) };
       case T.Sealed:
-        return { ...h, type, target:r.read(4), pseq:r.read(8), turn:r.read(8), mask:r.read(6), profile:r.read(3) };
+        return { ...h, type, target:r.read(4), pseq:r.read(8), turn:r.read(8), mask:r.read(6), profile:r.read(3), channel:r.read(3) };
       case T.Reject:
         return { ...h, type, pseq: r.read(8), code: r.read(8), ...(r.remainingBits >= 4 ? { target: r.read(4) } : {}) };
       default:

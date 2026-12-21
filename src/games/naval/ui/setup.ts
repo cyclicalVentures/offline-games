@@ -81,7 +81,7 @@ export function setupScreen(state: SetupState, controller: GameController): stri
       </div>${button('local-names','Player names',{style:'ll-radio-link',glyph:'crew',end:'arrow'})}</fieldset>${duration(state)}${bonusSwitches(state, roster)}` :
       `<fieldset class="ll-field"><legend>Acoustic table</legend><div class="ll-segments">
       ${button('role','Host a table',{value:'host',selected:host})}${button('role','Join a table',{value:'crew',selected:!host})}</div>
-      <p>${host ? 'Keep the phones close. Nearby captains join through their microphones.' : 'Place your phone near the host. Allow microphone access to exchange orders by sound.'}</p>
+      <p>${host ? 'Put the host within earshot of every captain. Captains can seal their orders at the same time.' : 'Place your phone near the host. Allow microphone access to exchange orders by sound.'}</p>
       ${radioPreferences()}</fieldset>
       <label class="ll-name-label" for="ll-name">Name</label><input id="ll-name" data-name-input maxlength="24" autocomplete="nickname" autocapitalize="words" placeholder="Your name" value="${safe(state.name)}" />
       ${host ? duration(state) : ''}` }

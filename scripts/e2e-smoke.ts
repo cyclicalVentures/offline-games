@@ -45,7 +45,7 @@ try {
   const errors: string[] = [];
   for (const page of [host, crew]) page.on('pageerror', err => errors.push(err.message));
   await Promise.all([cacheAndReopen(host, url, '18500'), cacheAndReopen(crew, url, '18500')]);
-  await Promise.all([connectAudio(host, crew), connectAudio(crew, host)]);
+  await Promise.all([connectAudio(host, [crew]), connectAudio(crew, [host])]);
   const plot = host.locator('[data-ui="constellation"]');
   const emptyPlot = await plot.evaluate((c: HTMLCanvasElement) => c.toDataURL());
   await host.getByRole('button', { name: 'Run silent self-test' }).click();
