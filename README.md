@@ -1,6 +1,6 @@
 # Sonar Link
 
-An offline-first PWA for checking acoustic links between three to six phones around a dining table. One phone hosts, the others join as crew, and each uses its built-in speaker and microphone. This stage prepares the transport for a game.
+An offline-first PWA for checking acoustic links between three to six phones around a dining table. One phone hosts, the others join as crew, and each uses its built-in speaker and microphone. This stage prepares the transport for a game. [Open the GitHub Pages app](https://kennethmitra.github.io/offline-games/)
 
 ## Before boarding
 
