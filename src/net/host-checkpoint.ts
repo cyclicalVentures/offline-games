@@ -2,6 +2,7 @@ import type { LogEntry } from './packet';
 import type { SaveStore } from '../play/room';
 
 export interface HostCheckpoint {
+  gameState?: unknown;
   session: number; hostId: number; gameId: number;
   clients: { slot: number; name: string; playerId: number }[];
   log: (Omit<LogEntry, 'data'> & { data: number[] })[];

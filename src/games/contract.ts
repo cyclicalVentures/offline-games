@@ -25,5 +25,6 @@ export interface SessionGame {
   /** Simultaneous games publish one atomic, seat-ordered event per turn. */
   simultaneous?: { readonly turn: number; readonly inputBytes: number; reveal(inputs: Uint8Array[]): void };
   /** Hash of the current state, for desync detection. */
+  checkpoint?(): unknown;
   hash(): number;
 }

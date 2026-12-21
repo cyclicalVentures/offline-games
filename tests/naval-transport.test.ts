@@ -26,8 +26,8 @@ const noRadio: OpenRoom = async () => { throw new Error('Pass-and-play opened a 
 const config = { chartId:'tern' as const,seed:12345, bonusSeats:[1] };
 
 const tableChannels = gameCarriers(18_500).length;
-it.each([2,3,4].flatMap(n=>[1,tableChannels].map(channels=>({channels,n}))))(
-  'plays eight rounds with $n phones on $channels channels through loss with no guest-to-guest audio', async ({ n, channels }) => {
+it.each([2,3,4].flatMap(n=>[1,tableChannels].flatMap(channels=>[false,true].map(reaches=>({channels,n,reaches})))))(
+  'plays a complete chart with $n phones on $channels channels through loss (Reaches=$reaches)', async ({ n, channels, reaches }) => {
   const air = new SimAir({numChannels:channels,lossRate:0.08,overheadMs:140,msPerByte:7,rand:Math.random,
     hears:(from,to) => from.name === 'host' || to.name === 'host'});
   const games = Array.from({length:n},()=>new NavalGame());
@@ -38,22 +38,24 @@ it.each([2,3,4].flatMap(n=>[1,tableChannels].map(channels=>({channels,n}))))(
     const client = new ClientSession(air.createLink(CAPTAINS[i]),new NavalAdapter(games[i]),{name:CAPTAINS[i],gameId:NAVAL_GAME_ID});
     const join = client.join(100+i); await advance(70_000); expect(await join).toBe(true); crew.push(client);
   }
-  host.startGame(encodeConfig({...config,chartId:n===4?'tern':'open'},n)); await advance(120_000);
-  const local = new GameController(noRadio); local.local({...config,chartId:n===4?'tern':'open'},[],n);
-  for(let round=1; round<=8; round++) {
+  const chartId=reaches?'reaches':n===4?'tern':'open';
+  host.startGame(encodeConfig({...config,chartId},n)); await advance(120_000);
+  const local = new GameController(noRadio); local.local({...config,chartId},[],n);
+  for(let round=1; round<=games[0].rounds; round++) {
     expect(games[0].ships.map(s=>s.slot)).toEqual(Array.from({length:n},(_,i)=>i));
     const orders = games.map((g,slot)=>g.suggest(slot));
+    if(reaches && round===1)for(const o of orders)o.tenders=[{route:3,lift:true,transfer:{with:'flagship',count:1}}];
     if (round>1) orders[0].build='bot';
     for(const order of orders) {local.ready(); await local.submit(order);}
-    expect(host.submit(encodeOrder(orders[0]))).toBe(0);
-    const proposals = crew.map((c,i)=>c.submit(encodeOrder(orders[i+1])));
+    expect(host.submit(encodeOrder(orders[0],chartId))).toBe(0);
+    const proposals = crew.map((c,i)=>c.submit(encodeOrder(orders[i+1],chartId)));
     await advance(360_000);
     const outcomes = await Promise.all(proposals);
     expect(outcomes).toEqual(crew.map(()=>({ok:true})));
     for(const game of games) expect(game.hash()).toBe(local.game.hash());
     expect(host.log.length).toBe(round+1);
     expect(host.log[round]).toMatchObject({slot:SLOT_SYSTEM,index:round});
-    expect(host.log[round].data.length).toBe(2+4*n);
+    expect(host.log[round].data.length).toBe(2+(reaches?7:4)*n);
   }
   expect(games.every(g=>g.done)).toBe(true);
   expect(air.lost).toBeGreaterThan(0);

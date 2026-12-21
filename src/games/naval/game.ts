@@ -1,6 +1,7 @@
 import type { Player } from '../contract';
 import { fnv1a } from '../state-hash';
 import { adjacent, chartRounds, availableCharts, openingChart, campaignCourse, CARDS, cardOrder, isPort, makeChart } from './chart';
+import { planFleet } from './tenders';
 import { stationPlan } from './crew';
 import { resolveRound } from './resolve';
 import { finishBeat, gunAndWinchBeats, hasCargo, inGunRange, lightCard } from './combat';
@@ -8,7 +9,7 @@ import { activationCost, MODULES } from './systems';
 import { suggestOrder } from './suggest';
 import { CAPTAINS, MIN_CAPTAINS, DEFAULT_CHART, ROOMS, SLOTS } from './model';
 import type {
-  Bot,
+  Bot, Tender,
   CardId,
   ChartId,
   ChartResult,
@@ -31,6 +32,7 @@ export class NavalGame {
   sites: Site[] = [];
   ships: Ship[] = [];
   bots: Bot[] = [];
+  tenders: Tender[] = [];
   edges: [number, number][] = [];
   reports: RoundReport[] = [];
   results: ChartResult[] = [];
@@ -57,6 +59,7 @@ export class NavalGame {
     this.sites = [];
     this.ships = [];
     this.bots = [];
+    this.tenders = [];
     this.edges = [];
     this.reports = [];
     this.results = [];
@@ -109,7 +112,7 @@ export class NavalGame {
     return this.bots.filter((b) => b.shore === site);
   }
   crewPlan(slot: number, order: Order) {
-    return stationPlan(this.fleet(slot), this.berths(this.ships[slot].site), order);
+    return stationPlan(planFleet(this,slot,order).aboard, [], {...order,shore:null});
   }
   ports(slot: number) {
     return this.sites.filter((site) => isPort(site) && site.owner === slot).length;
@@ -162,10 +165,7 @@ export class NavalGame {
         completion: null,
         warnings: ['Unknown captain.'],
       };
-    const site = this.sites[ship.site],
-      before = this.fleet(slot).length,
-      berths = this.berths(site.id).length;
-    const aboard = order.shore === null ? before : before + berths - order.shore;
+    const crew=planFleet(this,slot,order), aboard=crew.aboard.length;
     const timing = gunAndWinchBeats(ship, aboard, order.path.length),
       dest = this.sites[order.path.at(-1) ?? ship.site];
     let legal = true;
@@ -179,29 +179,20 @@ export class NavalGame {
       order.path.some((id, i) => !this.neighbors(slot, i ? order.path[i - 1] : ship.site).includes(id))
     )
       invalid('Choose up to two connected routes. Other captains’ Homes are closed.');
-    if (
-      order.shore !== null &&
-      (!isPort(site) ||
-        site.owner !== slot ||
-        !Number.isInteger(order.shore) ||
-        order.shore < 0 ||
-        order.shore > 3 ||
-        aboard < 1)
-    )
-      invalid('Transfer at an owned outpost. Keep one bot aboard and up to three ashore.');
+    if(crew.error) invalid(crew.error);
     if (order.path.length === 2 && ship.broken.includes('engine'))
       invalid('Repair the Engine before boosting.');
     if (order.lift && ship.broken.includes('winch')) invalid('Repair the Winch before lifting.');
     if (order.fire && ship.broken.includes('guns')) invalid('Repair the Guns before firing.');
-    if (
-      order.fire &&
-      (!this.ships[order.fire.target] || order.fire.target === slot || !ROOMS.includes(order.fire.room))
-    )
-      invalid('Choose a rival and one of its rooms.');
+    const fire=order.fire;
+    if(fire && (!this.ships[fire.target] || fire.target===slot || (fire.room==='tender'
+      ? !this.tenders.some(t=>t.id===fire.tender && t.slot===fire.target)
+      : !ROOMS.includes(fire.room)))) invalid('Choose a rival flagship room or tender.');
+    if(order.build==='tender' && (this.chartId!=='reaches'||this.tenders.filter(t=>t.slot===slot).length>=2)) invalid('Only two tenders can serve each flagship on the Reaches.');
     if (cost > ship.energy) invalid('You need more energy for these rooms.');
     if (
       order.build !== 'none' &&
-      order.build !== 'bot' &&
+      order.build !== 'bot' && order.build!=='tender' &&
       (!order.build ||
         typeof order.build !== 'object' ||
         !MODULES[order.build.module]?.fits.includes(order.build.slot) ||
@@ -220,7 +211,10 @@ export class NavalGame {
         warnings.push('The Lift needs beat ' + completion + '. The round ends at four.');
     }
     if (order.fire && dest && this.ships[order.fire.target]) {
-      if (this.sites[this.ships[order.fire.target].site].kind === 'home')
+      if(order.fire.room==='tender'){
+        const id=order.fire.tender, boat=this.tenders.find(t=>t.id===id);
+        if(boat && dest.id!==boat.site) warnings.push('Your target tender must finish at the same site as your flagship.');
+      } else if (this.sites[this.ships[order.fire.target].site].kind === 'home')
         warnings.push('A ship at Home is protected. Your target must sail out and finish in range.');
       else if (!inGunRange(this, ship, dest.id, this.ships[order.fire.target].site))
         warnings.push('Your target must sail into gun range for this shot to land.');
@@ -289,11 +283,13 @@ export class NavalGame {
       round: this.round,
       chartId: this.chartId,
       card: this.objective(),
+      startTenders:this.tenders.map(t=>({...t})),sailedTenders:[],endTenders:[],
       startSites: this.ships.map((s) => s.site),
       endSites: [],
       orders: orders.map((o) => ({
         ...o,
         path: [...o.path],
+        ...(o.tenders?{tenders:o.tenders.map(t=>({...t,transfer:t.transfer?{...t.transfer}:null}))}:{}),
         fire: o.fire ? { ...o.fire } : null,
         build: typeof o.build === 'object' ? { ...o.build } : o.build,
       })),
@@ -302,6 +298,7 @@ export class NavalGame {
       chartResult: null,
     };
     resolveRound(this, orders, report);
+    report.endTenders=this.tenders.map(t=>({...t}));
     report.endSites = this.ships.map((s) => s.site);
     this.reports.push(report);
     this.observe();
@@ -329,6 +326,10 @@ export class NavalGame {
     }
     return true;
   }
+  checkpoint() {
+    return {seed:this.seed,turn:this.turn,chart:this.chart,chartId:this.chartId,round:this.round,flags:this.sites.map(s=>s.owner),
+      ships:structuredClone(this.ships),bots:structuredClone(this.bots),tenders:structuredClone(this.tenders),deck:[...this.deck],results:structuredClone(this.results)};
+  }
   hash() {
     const state = [
       this.turn,
@@ -340,6 +341,7 @@ export class NavalGame {
       this.sites.map(site => [site.id, site.kind, site.sector, site.owner, site.region ?? null]),
       this.ships,
       this.bots,
+      this.tenders,
       this.deck,
       this.results,
       this.sightings,

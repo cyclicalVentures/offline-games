@@ -1,3 +1,4 @@
+import { tenderName } from '../tenders';
 import { buildName, ROOM_NAMES } from '../systems';
 import { CHARTS, chartRounds, chartSites } from '../chart';
 import type { NavalGame } from '../game';
@@ -17,16 +18,20 @@ export function revealGate(report:RoundReport,game:NavalGame): string {
 function publicOrder(game:NavalGame,sites:Site[],order:Order,origin:number): string {
   const course=order.path.length===2 ? 'Boost via '+sites[order.path[0]].name+' to '+sites[order.path[1]].name :
     order.path.length===1 ? 'Sail to '+sites[order.path[0]].name : 'Stay at '+sites[origin].name;
-  const rooms=[order.lift?'Lift':'',order.fire?'Fire at '+shipName(game,order.fire.target)+' · '+ROOM_NAMES[order.fire.room]:''].filter(Boolean);
+  const rooms=[order.lift?'Lift':'',order.fire?'Fire at '+shipName(game,order.fire.target)+' · '+(order.fire.room==='tender'?tenderName(order.fire.tender):ROOM_NAMES[order.fire.room]):''].filter(Boolean);
   return [course,...rooms].join(' · ');
 }
 function fullLog(game:NavalGame,report:RoundReport,open=false): string {
   const sites=chartSites(report.orders.length,report.chart,report.chartId);
   return `<details class="ll-details"><summary>Revealed orders</summary><ul class="ll-revealed-orders">${report.orders.map((order,i)=>{
+    const tenders=report.sailedTenders.filter(t=>t.slot===i).map(t=>{
+      const a=order.tenders?.[t.id%2], transfer=a?.transfer;
+      return `<small>${tenderName(t.id)} · ${safe(sites[t.site].name)}${a?.lift?' · Lift':''}${transfer?' · '+(transfer.count>0?'Loaded ':'Unloaded ')+Math.abs(transfer.count)+' · '+transfer.with:''}</small>`;
+    }).join('');
     const origin=report.startSites[i];
     const crew=order.shore===null ? 'No crew transfer' : 'Leave '+order.shore+' ashore at '+sites[origin].name;
     const build=order.build==='none'?'No build':buildName(order.build);
-    return `<li>${flag(i)}<span><b>${safe(shipName(game,i))}</b><small>${safe(publicOrder(game,sites,order,origin))}</small><small>${safe(crew)} · ${build}</small></span></li>`;
+    return `<li>${flag(i)}<span><b>${safe(shipName(game,i))}</b><small>${safe(publicOrder(game,sites,order,origin))}</small><small>${safe(crew)} · ${build}</small>${tenders}</span></li>`;
   }).join('')}</ul></details>
     <details class="ll-details" ${open?'open':''}><summary>Full round log</summary><ol class="ll-log-list">${report.events.map(event=>`<li>${event.beat!==null?`<b>Beat ${event.beat}</b> `:''}${safe(event.text)}</li>`).join('')}</ol></details>`;
 }

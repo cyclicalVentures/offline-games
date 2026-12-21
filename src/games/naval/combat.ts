@@ -8,15 +8,17 @@ import {
   type Order,
   type Room,
   type RoundReport,
-  type Ship,
+  type Ship, type Tender,
   type Site,
 } from './model';
+import { tenderName,tenderOrder } from './tenders';
 import { beside, fitted, ROOM_NAMES, roomBeat } from './systems';
 
 export interface Board {
   sites: Site[];
   ships: Ship[];
   bots: Bot[];
+  tenders: Tender[];
   edges: [number, number][];
 }
 export interface Completion {
@@ -67,6 +69,7 @@ export function fight(
     lighthouse: Completion[] = [],
     broadsides: Completion[] = [];
   const lifted = new Set<number>();
+  const disabledTenders=new Set<number>();
   const finish = ships.map((s) => finishBeat(board, s, sites[s.site], timings[s.slot].winchBeat));
   const name = (slot: number) => captainName(ships, slot);
   const event = (
@@ -150,7 +153,12 @@ export function fight(
         )
           continue;
         gunsSpent.add(ship.slot);
-        shots.push({ shooter: ship.slot, ...fire });
+        if(fire.room==='tender') {
+          const boat=board.tenders.find(t=>t.id===fire.tender)!;
+          const hit=ship.site===boat.site && sites[boat.site].kind!=='home';
+          event(beat,ship.slot,name(ship.slot)+(hit?' hit ':' missed ')+name(boat.slot)+'’s '+tenderName(boat.id)+'.','fire');
+          if(hit) disabledTenders.add(boat.id);
+        } else shots.push({ shooter: ship.slot, ...fire });
       }
       const hit = volley(shots, beat, time, false),
         replies: Shot[] = [];
@@ -201,6 +209,13 @@ export function fight(
         } else if (isPort(site) && site.owner !== ship.slot) captures.push(lift);
         else event(beat, ship.slot, name(ship.slot) + ' found nothing to lift at ' + site.name + '.', 'lift');
       }
+      if(!priority) for(const boat of board.tenders) {
+        if(disabledTenders.has(boat.id) || !tenderOrder(orders[boat.slot],boat.id).lift) continue;
+        const site=sites[boat.site], guards=site.owner===null?0:board.bots.filter(b=>b.shore===site.id).length;
+        if(beat!==3+guards) continue;
+        captures.push({slot:boat.slot,site:boat.site,beat,time:time+2});
+        report.events.push({beat,actor:boat.slot,site:boat.site,kind:'lift',text:name(boat.slot)+'’s '+tenderName(boat.id)+' lifted at '+site.name+'.'});
+      }
     }
   for (const ship of ships) {
     const o = orders[ship.slot];
@@ -223,5 +238,5 @@ export function fight(
         'fire',
       );
   }
-  return { captures, lighthouse, broadsides, tows: damaged };
+  return { captures, lighthouse, broadsides, disabledTenders, tows: damaged };
 }

@@ -299,6 +299,13 @@ async function nearbyVoyage() {
     } else {
       await Promise.all(fleet.map(page => page.getByTestId('suggest-order').click(overAir)));
       if (round === 1) {
+        await Promise.all(fleet.map(async page=>{
+          await page.getByTestId('tender-0').click();
+          await page.locator('[data-act="tender-route"][data-value="3"]').click();
+          await page.getByTestId('tender-lift').click();
+          await page.locator('[data-act="tender-transfer"][data-value="flagship,1"]').click();
+          await page.getByRole('button',{name:'Back to orders'}).click();
+        }));
         recordOrders = true;
         const guests = fleet.slice(1);
         await Promise.all(guests.map(page => page.getByTestId('seal-orders').click()));
@@ -321,7 +328,11 @@ async function nearbyVoyage() {
     if (round === 1) {
       const orders = captures.filter(c => (readTransmission(c.burst, carriers[c.seat]) || readTransmission(c.burst, carriers[0]))?.type === T.Propose);
       assert.deepEqual(orders.map(o => o.seat).sort(), fleet.slice(1).map((_,i)=>i+1), 'The host must seal all three overlapping orders on their first transmission');
-      for (const order of orders) assert.equal(readTransmission(order.burst, carriers[order.seat])?.src, order.seat);
+      for(const order of orders){
+        const proposal=readTransmission(order.burst,carriers[order.seat]);
+        assert.ok(proposal?.type===T.Propose && proposal.src===order.seat && proposal.data.length===7 && proposal.data[5]!==0);
+      }
+      console.log('Seven-byte guest order bursts (ms): '+orders.map(o=>Math.round(Buffer.from(o.burst.pcm,'base64').length/4/o.burst.rate*1000)).join(', '));
       const overlap = Math.max(...orders.map(o=>o.interval.start)) < Math.min(...orders.map(o=>o.interval.end));
       assert.ok(overlap, 'All three guest proposals must physically overlap on the host microphone on their assigned carriers');
       console.log('Overlapping sealed orders decoded on distinct guest carriers. The guests could only hear the host.');

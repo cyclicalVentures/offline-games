@@ -2,7 +2,7 @@ import type { Player, SessionGame } from '../games/contract';
 import type { GameRoom, SaveStore } from './room';
 import { applyBatch, TurnInbox } from './turn-batch';
 
-interface Save { players: Player[]; config: number[]; reveals: number[][]; sealed: [number, number[]][] }
+interface Save { gameState?:unknown; players: Player[]; config: number[]; reveals: number[][]; sealed: [number, number[]][] }
 const isBytes = (v: unknown): v is number[] => Array.isArray(v) && v.every(n => Number.isInteger(n) && n >= 0 && n <= 255);
 
 export class LocalRoom implements GameRoom {
@@ -25,6 +25,7 @@ export class LocalRoom implements GameRoom {
       const room = new LocalRoom(save.players, game, store, key);
       game.start(room.players, Uint8Array.from(save.config));
       for (const reveal of save.reveals) applyBatch(game, Uint8Array.from(reveal), room.players.length);
+      if(save.gameState!==undefined && JSON.stringify(save.gameState)!==JSON.stringify(game.checkpoint?.())) throw new Error('Saved fleet and replay disagree.');
       for (const [slot, data] of save.sealed)
         if (!isBytes(data) || !room.inbox.stage(game, room.players.length, slot, Uint8Array.from(data))) throw new Error('Invalid saved input.');
       room.config = save.config; room.reveals = save.reveals; room.started = true;
@@ -32,7 +33,7 @@ export class LocalRoom implements GameRoom {
     } catch { game.reset(); return null; }
   }
   private save() {
-    const save: Save = { players:this.players, config:this.config, reveals:this.reveals, sealed:this.inbox.snapshot() };
+    const save: Save = { gameState:this.game.checkpoint?.(),players:this.players, config:this.config, reveals:this.reveals, sealed:this.inbox.snapshot() };
     try { this.store?.setItem(this.key, JSON.stringify(save)); } catch { /* The table can finish without persistent storage. */ }
   }
   start(config: Uint8Array) {

@@ -189,3 +189,5 @@
 .ll-node-east .ll-node-label { left: auto; right: 8px; transform: none; }
 
 .ll-chart-reaches .ll-chart-plane { inset: 14px 17px 26px; }
+
+.ll-tenders-at { position:absolute; left:-5px; bottom:-3px; display:flex; align-items:center; padding:0 2px; border:1px solid #173f3a; border-radius:3px; color:#143b39; background:var(--boat-flag); font:700 11px var(--condensed); }

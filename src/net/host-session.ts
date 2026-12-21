@@ -78,7 +78,7 @@ export class HostSession extends SessionBase {
   }
 
   checkpoint(): HostCheckpoint {
-    return { session:this.sessionId, hostId:this.hostId, gameId:this.gameId,
+    return { gameState:this.game.checkpoint?.(),session:this.sessionId, hostId:this.hostId, gameId:this.gameId,
       clients:[...this.clients.values()].map(({ slot, name, playerId }) => ({ slot, name, playerId })),
       log:this.log.map(e => ({ ...e, data:[...e.data] })), sealed:this.inbox.snapshot(),
       receipts:[...this.receipts].map(([slot, r]) => ({ slot, ...r, data:[...r.data] })) };
@@ -95,6 +95,7 @@ export class HostSession extends SessionBase {
       this.applyEntry({ ...entry, data:Uint8Array.from(entry.data) });
       this.hashes.push(this.game.hash());
     }
+    if(saved.gameState!==undefined && JSON.stringify(saved.gameState)!==JSON.stringify(this.game.checkpoint?.())) throw new Error('Saved fleet and replay disagree.');
     for (const client of saved.clients) this.clients.set(client.slot, { ...client, rate:new PeerRate(),
       assumed:-1, acked:-1, lastPseq:-1, misses:0, lost:false });
     for (const [slot, data] of saved.sealed) {

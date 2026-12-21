@@ -88,7 +88,7 @@ export function roomBeat(ship: Ship, room: 'winch' | 'guns', base: number) {
   return Math.max(1, base - fitted(ship, room, 'bunks'));
 }
 export function buildCost(build: Build) {
-  return build === 'none' ? 0 : build === 'bot' ? 3 : MODULES[build.module].cost;
+  return build === 'none' ? 0 : build === 'bot' || build==='tender' ? 3 : MODULES[build.module].cost;
 }
 export function activationCost(order: Order) {
   return Number(order.path.length === 2) + Number(order.lift) + Number(order.fire !== null);
@@ -96,7 +96,7 @@ export function activationCost(order: Order) {
 export function buildName(build: Build) {
   return build === 'none'
     ? 'Skip build'
-    : build === 'bot'
+    : build==='tender' ? 'New tender' : build === 'bot'
       ? 'New bot'
       : MODULES[build.module].name + ' · ' + build.slot;
 }

@@ -8,7 +8,7 @@ import {
   type MatchOptions,
   type Objective,
   type Ship,
-  type Site,
+  type Site, type Tender,
 } from './model';
 
 import { reachesEdges, reachesSites } from './reaches';
@@ -134,7 +134,7 @@ const NAMES = [
 export function addBot(bots: Bot[], ship: number | null, shore: number | null) {
   const id = bots.length;
   const suffix = Math.floor(id / NAMES.length);
-  bots.push({ id, name: NAMES[id % NAMES.length] + (suffix ? '-' + (suffix + 1) : ''), ship, shore });
+  bots.push({ id, name: NAMES[id % NAMES.length] + (suffix ? '-' + (suffix + 1) : ''), ship, shore, boat:null });
 }
 
 export function chartEdges(n: number, chartId: ChartId): [number, number][] {
@@ -204,7 +204,8 @@ export function makeChart(
     for (let b = 0; b < (site.startingBots ?? 2); b++) addBot(bots, null, site.id);
     if (site.owner !== null && options.bonusSeats?.includes(site.owner)) addBot(bots, null, site.id);
   }
-  return { sites, ships, bots, edges: chartEdges(n, chartId) };
+  const tenders: Tender[]=chartId==='reaches'?ships.map(s=>({id:s.slot*2,slot:s.slot,site:s.site})):[];
+  return { sites, ships, bots,tenders, edges: chartEdges(n, chartId) };
 }
 
 export function isPort(site: Site | undefined): boolean {

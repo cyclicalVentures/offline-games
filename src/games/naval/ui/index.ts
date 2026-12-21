@@ -1,3 +1,4 @@
+import { tenderPanel,changeTender } from './tenders';
 import { NAVAL_RULES } from '../orders';
 import type { GameController } from '../controller';
 import { playerNameError } from '../../../player';
@@ -15,13 +16,13 @@ import './base.css';
 import './bridge.css';
 import './chart.css';
 
-type Panel = 'guide'|'menu'|'leave'|'intel'|'standings'|'last-report'|'chart-key'|'routes'|'site'|'crew-build'|'fire-target'|'away'|'objectives'|'local-names'|'hull'|'charts';
+type Panel = 'tender'|'guide'|'menu'|'leave'|'intel'|'standings'|'last-report'|'chart-key'|'routes'|'site'|'crew-build'|'fire-target'|'away'|'objectives'|'local-names'|'hull'|'charts';
 type FocusRef = {action:string;value?:string};
 
 export function mountGame(root:HTMLElement,controller:GameController): () => void {
   const {game}=controller;
   const setup=initialSetup();
-  let panel: Panel|null=null, inspectedSite=0;
+  let panel: Panel|null=null, inspectedSite=0, tenderIndex=0;
   let draft: Order|null=null, draftKey='', chartMode:ChartMode='sail', boosting=false, zoomed=false, suggested=false;
   let reportTurn=0, step=0, timer=0, playing=false;
   let surface='', lastMarkup='', returnFocus:FocusRef|null=null, disposed=false;
@@ -112,6 +113,7 @@ export function mountGame(root:HTMLElement,controller:GameController): () => voi
       case 'away': return sheet('An absent captain',awayCaptains(controller));
       case 'intel': return seat!==null ? sheet('Ship intel',fleetIntel(game,seat)) : '';
       case 'site': return seat!==null ? sheet(siteName(game,inspectedSite),siteIntel(game,seat,inspectedSite)) : '';
+      case 'tender': return seat!==null && draft ? sheet('Tender '+(tenderIndex+1),tenderPanel(game,seat,draft,tenderIndex)):'';
       case 'fire-target': return seat!==null && draft ? sheet('Fire control',targetList(game,seat,draft,fireTarget)) : '';
       case 'crew-build': return seat!==null && draft ? sheet('Crew & build',crewAndBuild(game,seat,draft,moduleSlot)) : '';
       case 'routes': return seat!==null && draft ? sheet('Available routes',routeList(game,seat,draft,boosting)) : '';
@@ -274,6 +276,10 @@ export function mountGame(root:HTMLElement,controller:GameController): () => voi
       case 'lift': if(draft) {draft={...draft,lift:!draft.lift};suggested=false;} break;
       case 'fire-target': if(draft){fireTarget=draft.fire?.target??null;toggleSheet('fire-target',trigger);} break;
       case 'target': fireTarget=n; break;
+      case 'tender': tenderIndex=n;toggleSheet('tender',trigger);break;
+      case 'tender-route':case 'tender-lift':case 'tender-transfer':
+        if(seat!==null&&draft){draft=changeTender(game,seat,draft,tenderIndex,action,value);suggested=false;}break;
+      case 'aim-tender': {const boat=game.tenders.find(t=>t.id===n);if(boat&&draft&&boat.slot!==seat){draft={...draft,fire:{target:boat.slot,room:'tender',tender:boat.id}};panel=null;suggested=false;}break;}
       case 'aim-room': if(draft && fireTarget!==null && ROOMS.includes(value as Room)) {
         draft={...draft,fire:{target:fireTarget,room:value as Room}}; suggested=false; panel=null;
       } break;
@@ -287,7 +293,7 @@ export function mountGame(root:HTMLElement,controller:GameController): () => voi
           suggested=false;
         } break;
       case 'build':
-        if(draft && (value==='none'||value==='bot')) { draft={...draft,build:value}; suggested=false; } break;
+        if(draft && (value==='none'||value==='bot'||value==='tender')) { draft={...draft,build:value}; suggested=false; } break;
       case 'seal':
         if(draft && seat!==null && game.preview(seat,draft).legal) void controller.submit({...draft,path:[...draft.path]}); break;
       case 'reveal': { const r=game.reports.at(-1); if(r) startPlayback(r); break; }

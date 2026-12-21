@@ -1,3 +1,5 @@
+import { tenderButtons } from './tenders';
+import { tenderName } from '../tenders';
 import type { NavalGame } from '../game';
 import type { GameController } from '../controller';
 import { MODULE_IDS, ROOMS, SLOTS, type DeckSlot, type Order } from '../model';
@@ -33,7 +35,7 @@ function actionChoices(game:NavalGame, seat:number, order:Order):string {
   return `<div class="ll-action-choices" role="group" aria-label="Activate rooms">
     ${button('lift',broken.includes('winch')?'Winch broken':'Lift',{selected:order.lift,disabled:broken.includes('winch'),style:'ll-action-key',glyph:'lift',test:'action-lift'})}
     ${button('fire-target',broken.includes('guns')?'Guns broken':'Fire',{selected:!!order.fire,disabled:broken.includes('guns'),style:'ll-action-key',glyph:'fire',test:'action-fire'})}
-  </div>${order.fire?button('fire-target',shipName(game,order.fire.target)+' · '+ROOM_NAMES[order.fire.room],{style:'ll-target',glyph:'fire',end:'arrow'}):''}`;
+  </div>${order.fire?button('fire-target',shipName(game,order.fire.target)+' · '+(order.fire.room==='tender'?tenderName(order.fire.tender):ROOM_NAMES[order.fire.room]),{style:'ll-target',glyph:'fire',end:'arrow'}):''}`;
 }
 
 export function plan(controller:GameController,seat:number,order:Order,boosting:boolean,chartMode:ChartMode,suggested:boolean,zoomed:boolean): string {
@@ -56,6 +58,7 @@ export function plan(controller:GameController,seat:number,order:Order,boosting:
       <div class="ll-action-heading"><h3>Rooms</h3><span>1 energy per activation</span></div>
       ${actionChoices(game,seat,order)}
       ${crewDoor(stats.aboard)}
+      ${game.tenders.length?'<h3>Tender orders</h3>'+tenderButtons(game,seat,order):''}
       ${order.shore!==null || order.build!=='none' ? `<p class="ll-order-extra">${[
         order.shore!==null?order.shore+' bots ashore':'', order.build==='none'?'':buildName(order.build)].filter(Boolean).join(' · ')}</p>`:''}
       ${stats.warnings.length ? `<div class="ll-warnings" role="status">${icon('warning',19)}<ul>${stats.warnings.map(msg=>`<li>${safe(msg)}</li>`).join('')}</ul></div>`:''}
@@ -71,6 +74,7 @@ export function targetList(game:NavalGame, seat:number, order:Order, target:numb
     <div class="ll-targets">${game.ships.filter(s=>s.slot!==seat).map(s=>`<button class="ll-rival-choice" type="button" data-act="target" data-value="${s.slot}" data-testid="fire-target-${s.slot}" aria-pressed="${target===s.slot}">
     ${flag(s.slot)}<span><b>${safe(shipName(game,s.slot))}</b><small>At ${safe(siteName(game,s.site))}</small></span>${icon(target===s.slot?'check':'arrow')}</button>`).join('')}</div>
     ${target===null?'':`<h3 class="ll-row-head">Aim at ${safe(shipName(game,target))}</h3><div class="ll-segments">${ROOMS.map(r=>button('aim-room',ROOM_NAMES[r],{value:r,selected:order.fire?.target===target&&order.fire.room===r,test:'aim-'+r})).join('')}</div>`}
+    ${game.tenders.filter(t=>t.slot!==seat).map(t=>button('aim-tender',shipName(game,t.slot)+' · '+tenderName(t.id)+' · '+game.sites[t.site].name,{value:t.id,glyph:'ship',style:'ll-choice',test:'aim-tender-'+t.id})).join('')}
     ${button('hold-fire','Hold fire',{style:'ll-secondary ll-full'})}`;
 }
 export function crewBounds(game:NavalGame,seat:number,order:Order) {
@@ -79,14 +83,14 @@ export function crewBounds(game:NavalGame,seat:number,order:Order) {
   return {site,shore,aboard,eligible,count:order.shore ?? shore,max:Math.min(3,shore+aboard-1)};
 }
 export function crewAndBuild(game:NavalGame,seat:number,order:Order,slot:DeckSlot): string {
-  const {site,shore,aboard,eligible,count,max}=crewBounds(game,seat,order);
+  const {site,aboard,eligible,count,max}=crewBounds(game,seat,order);
   const fleet=game.fleet(seat), berths=game.berths(site.id);
   return `${flagshipStations(game,seat,order)}<section class="ll-crew-sheet"><h3>Crew at ${safe(site.name)}</h3>
     ${eligible ? `<p>Set the number of bots to leave at berth before sailing.</p>
       <div class="ll-crew-stepper"><div><strong>${count}</strong><span> / 3 ashore</span></div><div>
       ${button('shore','Reduce',{title:'Move one bot aboard',glyph:'minus',value:-1,disabled:count<=0,style:'ll-step',test:'board-bot'})}
       ${button('shore','Add',{title:'Move one bot ashore',glyph:'plus',value:1,disabled:count>=max,style:'ll-step',test:'land-bot'})}</div></div>
-      <p class="ll-quiet">${aboard+shore-count} aboard after crew moves. This port earns ${count*productionPerBot(site)} ${site.kind==='yard'?'titanium':'energy'} per round while you hold it.</p>` :
+      <p class="ll-quiet">${game.preview(seat,order).aboard} aboard after all transfers. This port earns ${count*productionPerBot(site)} ${site.kind==='yard'?'titanium':'energy'} per round while you hold it.</p>` :
       '<p>Move bots when your flagship starts a round at a Yard or Tidal Station you own.</p>'}
     <details class="ll-details"><summary>Bot roster · ${aboard} aboard</summary><p><b>Flagship</b><br>${fleet.map(bot=>safe(bot.name)).join(' · ')}</p>
     ${berths.length ? `<p><b>Berths here</b><br>${berths.map(bot=>safe(bot.name)).join(' · ')}</p>` : ''}</details></section>
@@ -96,7 +100,7 @@ export function crewAndBuild(game:NavalGame,seat:number,order:Order,slot:DeckSlo
     <div class="ll-build-options">${MODULE_IDS.filter(id=>MODULES[id].fits.includes(slot)).map(id=>{
       const m=MODULES[id],chosen=typeof order.build==='object'&&order.build.slot===slot&&order.build.module===id;
       return `<button class="ll-build-option" type="button" data-act="fit-module" data-value="${id}" data-testid="build-${id}" aria-pressed="${chosen}">${icon('build',22)}<span><b>${m.name} · ${m.cost} titanium</b><small>${m.text}</small></span>${icon(chosen?'check':'plus',16)}</button>`;
-    }).join('')}</div><div class="ll-segments">${button('build','New bot · 3 titanium',{value:'bot',selected:order.build==='bot',test:'build-bot'})}${button('build','Skip build',{value:'none',selected:order.build==='none',test:'build-none'})}</div>
+    }).join('')}</div><div class="ll-segments">${button('build','New bot · 3 titanium',{value:'bot',selected:order.build==='bot',test:'build-bot'})}${game.chartId==='reaches'?button('build','New tender · 3 titanium',{value:'tender',selected:order.build==='tender',disabled:game.tenders.filter(t=>t.slot===seat).length>=2,test:'build-tender'}):''}${button('build','Skip build',{value:'none',selected:order.build==='none',test:'build-none'})}</div>
     ${order.build==='none'?'':`<p>Queued · ${safe(buildName(order.build))}</p>`}</section>
     ${button('close-sheet','Back to orders',{style:'ll-primary ll-full',end:'arrow'})}`;
 }

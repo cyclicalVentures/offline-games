@@ -1,6 +1,6 @@
 import { addBot, isPort, isStrait, productionPerBot } from './chart';
 import { fight, gunAndWinchBeats, type Board, type Completion } from './combat';
-import { crewTransfers } from './crew';
+import { planFleet,tenderRoutes,tenderOrder,tenderName } from './tenders';
 import { captainName, ROOMS, SLOTS, type Order, type RoundReport } from './model';
 import { activationCost, buildCost, buildName, fitted, ROOM_NAMES } from './systems';
 
@@ -41,33 +41,28 @@ export function resolveRound(board: Board, orders: readonly Order[], report: Rou
   const timings = ships.map((ship) => {
     const o = orders[ship.slot];
     ship.energy -= activationCost(o);
-    if (o.shore !== null) {
-      const move = crewTransfers(
-        bots.filter((b) => b.ship === ship.slot),
-        bots.filter((b) => b.shore === ship.site),
-        o.shore,
-      );
-      for (const b of move.board) {
-        b.shore = null;
-        b.ship = ship.slot;
-      }
-      for (const b of move.land) {
-        b.ship = null;
-        b.shore = ship.site;
-      }
+    const crew=planFleet(board,ship.slot,o);
+    for(const [id,bot] of crew.moves) bots[id]=bot;
+    for(const tender of board.tenders.filter(t=>t.slot===ship.slot)) {
+      tender.site=tenderRoutes(board,tender)[tenderOrder(o,tender.id).route];
     }
     ship.site = o.path.at(-1) ?? ship.site;
     return gunAndWinchBeats(ship, bots.filter((b) => b.ship === ship.slot).length, o.path.length);
   });
+  report.sailedTenders=board.tenders.map(t=>({...t}));
   const battle = fight(board, orders, timings, report);
   tow(board, battle.tows, report);
+  for(const tender of board.tenders.filter(t=>battle.disabledTenders.has(t.id))){
+    tender.site=sites.find(s=>s.kind==='home' && s.owner===tender.slot)!.id;
+    report.events.push({beat:null,actor:tender.slot,site:tender.site,kind:'tow',text:name(tender.slot)+'’s '+tenderName(tender.id)+' was towed Home with its bots.'});
+  }
   const raids: Completion[] = [],
     builders: number[] = [];
   for (const site of sites.filter(isPort)) {
     const first = earliest(battle.captures.filter((c) => c.site === site.id));
     if (!first.length) continue;
     const win = first[0];
-    if (first.length > 1) {
+    if (new Set(first.map(c=>c.slot)).size > 1) {
       report.events.push({
         beat: win.beat,
         site: site.id,
@@ -144,6 +139,7 @@ export function resolveRound(board: Board, orders: readonly Order[], report: Rou
     }
     s.titanium -= buildCost(build);
     if (build === 'bot') addBot(bots, s.slot, null);
+    else if(build==='tender') board.tenders.push({id:s.slot*2+1,slot:s.slot,site:s.site});
     else {
       s.deck[SLOTS.indexOf(build.slot)] = build.module;
       builders.push(s.slot);

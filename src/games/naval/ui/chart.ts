@@ -1,3 +1,4 @@
+import {tenderName,tenderCargo} from '../tenders';
 import { regionName,isInnerArc,innerArcControl } from '../reaches';
 import { CHARTS, chartEdges, chartSites, isStrait, productionPerBot } from '../chart';
 import { TYPES, MODULES, ROOM_NAMES } from '../systems';
@@ -36,13 +37,15 @@ function node(game:NavalGame, site:Site, point:Point, slot:number, order:Order, 
   const selected = destination(game,slot,order) === site.id && order.path.length > 0;
   const reachable = targets.includes(site.id) && mode==='sail';
   const classes = ['ll-node', 'll-node-'+site.kind, site.region==='frontier'?'ll-frontier':'', site.position && point.x<15?'ll-node-west':site.position && point.x>85?'ll-node-east':'', current?'ll-node-origin':'', selected?'ll-node-selected':'', reachable?'ll-node-reachable':'', order.path.indexOf(site.id)===0 && order.path.length===2?'ll-node-via':''].join(' ');
+  const tenders=game.tenders.filter(t=>t.site===site.id);
   const caption = site.shortName ?? site.name;
   const shipText = ships.length ? ', ships here: '+ships.map(s=>shipName(game,s.slot)).join(', ') : '';
   return `<button type="button" data-act="site" data-site="${site.id}" data-value="${site.id}" data-testid="site-${site.id}"
     class="${classes}" style="left:${point.x}%;top:${point.y}%;--owner:${owner===null ? '#cedbc5' : flagColors[owner % flagColors.length]}"
-    aria-label="${safe(site.name)}${current ? ', your ship' : ''}${reachable ? ', available route':''}${selected ? ', course destination':''}${owner===null ? '' : ', owned by '+safe(shipName(game,owner))}${outpost?', '+berths.length+' bots at berth':''}${site.region==='frontier'?', double production':''}${safe(shipText)}">
+    aria-label="${safe(site.name)}${current ? ', your ship' : ''}${reachable ? ', available route':''}${selected ? ', course destination':''}${owner===null ? '' : ', owned by '+safe(shipName(game,owner))}${outpost?', '+berths.length+' bots at berth':''}${site.region==='frontier'?', double production':''}${safe(shipText)}${tenders.length?', '+tenders.length+' tenders':''}">
     <span class="ll-token">
       ${siteMark(site.kind)}
+      ${tenders.length?`<span class="ll-tenders-at" aria-hidden="true" style="--boat-flag:${flagColors[tenders[0].slot]}">${icon('ship',12)}${tenders.length}</span>`:''}
       ${site.kind!=='lighthouse' && site.kind!=='passage' && (!site.position || owner!==null) ? `<span class="ll-owner-mark" title="${owner === null ? 'Neutral':safe(shipName(game,owner))}">${owner===null ? '–':owner+1}</span>`:''}
       ${outpost ? `<span class="ll-berth-lights" aria-label="${berths.length} bots at berth">${[0,1,2].map(i=>`<i class="${i<berths.length?'occupied':''}"></i>`).join('')}</span>`:''}
     </span>
@@ -175,6 +178,7 @@ export function siteIntel(game:NavalGame,viewer:number,id:number): string {
   ${outpost?`<p><b>Income this round</b> · ${site.owner===null?0:bots*rate} ${resource}.${site.owner===null&&bots?' Capture it to put the waiting bots to work.':site.region==='frontier'&&!bots?' Start a round here and land bots to begin production.':''}</p>`:''}
   ${outpost ? `<h3 class="ll-row-head">Berths <span>${game.berths(id).length} / 3</span></h3>
     <p class="ll-quiet">${game.berths(id).map(bot=>safe(bot.name)).join(' · ') || 'Empty berths'}.</p>` : ''}
+  ${game.tenders.filter(t=>t.site===id).map(t=>`<p>${flag(t.slot)} ${safe(shipName(game,t.slot))} · ${tenderName(t.id)} · ${tenderCargo(game,t.id).length}/2 bots</p>`).join('')}
   <h3 class="ll-row-head">Ships here <span>${ships.length}</span></h3>
   ${ships.length ? `<div class="ll-intel-list">${ships.map(ship=>`<section><div class="ll-intel-name">${flag(ship.slot)}<h3>${safe(ship.name)}${ship.slot===viewer?' · You':''}</h3></div>
     ${ship.slot!==viewer ? readingLine(game,viewer,ship.slot) : `<div class="ll-cargo-line">${stat('bot',game.fleet(viewer).length,'bots aboard')}${stat('energy',ship.energy,'energy')}${stat('titanium',ship.titanium,'titanium')}</div>`}</section>`).join('')}</div>` : '<p class="ll-quiet">No flagships at this site.</p>'}`;
@@ -230,6 +234,11 @@ export function chartPlayback(game:NavalGame,report:RoundReport,step:number): st
       <path d="M-6 1v-28m1 1h23l-3.5 10 3.5 9H-5z" fill="${flagColors[slot]}" stroke="#16383a" stroke-width="2.2" stroke-linejoin="round"/>
       <text x="5.8" y="-9" class="ll-reveal-flag-number" text-anchor="middle">${slot+1}</text></g>`;
   });
+  const tenderMarks=(step===5?report.endTenders:report.sailedTenders).map(t=>{
+    const p=points[t.site], peers=(step===5?report.endTenders:report.sailedTenders).filter(b=>b.site===t.site);
+    const x=Math.max(11,Math.min(496,p.x+(peers.indexOf(t)-(peers.length-1)/2)*13)),y=Math.min(260,p.y+10);
+    return `<g transform="translate(${x} ${y})"><title>${safe(shipName(game,t.slot))} · ${tenderName(t.id)}</title><path d="M-7 0H7L4 5H-4Z M-2 -4H3V0H-2Z" fill="${flagColors[t.slot]}" stroke="#173b39" stroke-width="1.3"/></g>`;
+  }).join('');
   return `<div class="ll-playback-chart"><svg viewBox="0 0 510 270" role="img" aria-label="${step===0?'The fleet sails its revealed routes':'Ship positions after sailing'}">
     <g stroke="#8ac1a9" stroke-width="1.6" stroke-dasharray="2 4" opacity=".75">
     ${chartEdges(n,report.chartId).map(([a,b])=>{
@@ -239,6 +248,6 @@ export function chartPlayback(game:NavalGame,report:RoundReport,step:number): st
     ${sites.map(site=>{const {x,y}=points[site.id]; return `<g transform="translate(${x} ${y})">
       ${targets.has(site.id) ? '<circle class="ll-event-ring" r="20" stroke="#ffe09a" stroke-width="2.8" fill="#e99e43" fill-opacity=".25"/>' : ''}
       <use href="#ll-site-${site.kind}" x="-13" y="-11" width="26" height="23"/></g>`;}).join('')}
-    ${fleet.join('')}</svg><ul class="ll-fleet-key" aria-label="Captain flags">${game.ships.map(ship=>`<li>
+    ${fleet.join('')}${tenderMarks}</svg><ul class="ll-fleet-key" aria-label="Captain flags">${game.ships.map(ship=>`<li>
     <b style="--flag:${flagColors[ship.slot]}">${ship.slot+1}</b><span>${safe(ship.name)}</span></li>`).join('')}</ul></div>`;
 }

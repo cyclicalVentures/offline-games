@@ -22,7 +22,7 @@ export type Hull = (typeof HULLS)[number];
 export type ChartId = (typeof CHART_IDS)[number];
 export type Deck = [ModuleId | null, ModuleId | null, ModuleId | null];
 export type SiteKind = 'home' | 'yard' | 'station' | 'passage' | 'lighthouse';
-export type Build = 'none' | 'bot' | { module: ModuleId; slot: DeckSlot };
+export type Build = 'none' | 'bot' | 'tender' | { module: ModuleId; slot: DeckSlot };
 export interface Site {
   id: number;
   kind: SiteKind;
@@ -49,12 +49,17 @@ export interface Bot {
   name: string;
   ship: number | null;
   shore: number | null;
+  boat: number | null;
 }
+export interface Tender { id:number; slot:number; site:number; }
+export interface TenderOrder { route:number; lift:boolean; transfer:{with:'berths'|'flagship';count:number}|null; }
+export type FireOrder = {target:number;room:Room} | {target:number;room:'tender';tender:number};
 export interface Order {
+  tenders?: TenderOrder[];
   turn: number;
   path: number[];
   lift: boolean;
-  fire: { target: number; room: Room } | null;
+  fire: FireOrder | null;
   shore: number | null;
   build: Build;
 }
@@ -117,6 +122,9 @@ export interface RoundReport {
   card: Objective | null;
   events: MatchEvent[];
   scored: number[];
+  startTenders: Tender[];
+  sailedTenders: Tender[];
+  endTenders: Tender[];
   startSites: number[];
   endSites: number[];
   orders: Order[];
