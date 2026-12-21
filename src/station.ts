@@ -2,12 +2,14 @@ import { Demodulator, type FrameResult } from './modem/demodulator';
 import { modulate } from './modem/modulator';
 import { CARRIER_OPTIONS } from './modem/params';
 import { AcousticLink } from './net/acoustic-link';
+import type { SpeedResult } from './net/speed-test';
 import { radio } from './net/radio';
 import { Check, displayId, EntryKind, MAX_NAME_BYTES, randomId, Role, Table, type TransmissionTiming } from './net/table';
 import { loadString, saveString } from './settings';
 
 export { CARRIER_OPTIONS };
 export { MAX_NAME_BYTES, MAX_TEXT_BYTES } from './net/table';
+export { SPEED_BLOCK_BYTES, SPEED_BLOCKS } from './net/table-frame';
 
 type Phase = 'off' | 'starting' | 'listening' | 'sending';
 type Entry = { id: number; time: number; kind: EntryKind; text: string };
@@ -38,6 +40,7 @@ export interface StationState {
   frame: DiagnosticFrame | null;
   messageTiming: TransmissionTiming | null;
   controlTiming: TransmissionTiming | null;
+  speed: SpeedResult | null;
 }
 
 const encoder = new TextEncoder();
@@ -103,6 +106,7 @@ class Station {
       sent: t?.sent ?? 0, received: t?.received ?? 0, failed: this.failed,
       check: t?.check ?? 'idle', error: this.error, entries: this.entries,
       frame: this.frame, messageTiming: t?.messageTiming ?? null, controlTiming: t?.controlTiming ?? null,
+      speed: t?.speed.result ?? null,
     };
   }
 
@@ -197,6 +201,11 @@ class Station {
   async sendText(text: string): Promise<boolean> {
     this.error = null;
     return this.table?.sendText(text) ?? false;
+  }
+
+  async testSpeed(peerId: string): Promise<boolean> {
+    this.error = null;
+    return this.table?.testSpeed(Number.parseInt(peerId, 16)) ?? false;
   }
 
   configure(update: { carrierHz?: number; volume?: number }) {

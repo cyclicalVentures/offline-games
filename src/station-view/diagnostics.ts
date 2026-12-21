@@ -63,6 +63,7 @@ export const txLabels: Record<TransmissionTiming['stage'], string> = {
 export const signalLabels: Record<Signal, string> = {
   [Signal.Join]: 'Join request', [Signal.Welcome]: 'Welcome', [Signal.Receipt]: 'Receipt',
   [Signal.RollCall]: 'Roll call', [Signal.Text]: 'Text',
+  [Signal.SpeedBlock]: 'Speed block', [Signal.SpeedRequest]: 'Receipt request', [Signal.SpeedReport]: 'Speed receipt',
 }
 const waitLabels: Record<WaitStage, string> = {
   queued: 'Queue', turnaround: 'Turnaround', busy: 'Busy channel', backoff: 'Channel check', audio: 'Audio setup',

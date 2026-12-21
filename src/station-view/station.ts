@@ -1,4 +1,4 @@
-import { CARRIER_OPTIONS, MAX_NAME_BYTES, MAX_TEXT_BYTES, station, type StationState } from '../station'
+import { CARRIER_OPTIONS, MAX_NAME_BYTES, MAX_TEXT_BYTES, SPEED_BLOCK_BYTES, SPEED_BLOCKS, station, type StationState } from '../station'
 import { drawConstellation, duration, signalLabels, txLabels, waitBreakdown } from './diagnostics'
 import './station.css'
 
@@ -178,6 +178,20 @@ export function mountStation(root: HTMLElement): () => void {
             <p class="channel-readout"><strong>Receiver now</strong> <span data-ui="rx-channel">Mic off</span></p>
             <p class="control-readout" data-ui="control-timing" hidden><strong>Link check</strong> <span data-ui="control-stage"></span></p>
           </section>
+          <section class="sheet-section speed-section" aria-labelledby="station-speed-title">
+            <div class="sheet-heading">${icon('send')}<h2 id="station-speed-title">Link speed test</h2></div>
+            <p class="speed-explainer">Send ${SPEED_BLOCKS} × ${SPEED_BLOCK_BYTES} bytes. The receiving phone reports which blocks arrived.</p>
+            <label for="station-speed-peer">Receiving phone</label>
+            <div class="speed-actions">
+              <select id="station-speed-peer" data-ui="speed-peer"></select>
+              <button type="button" data-ui="speed-start" class="test-key">Run speed test</button>
+            </div>
+            <p class="speed-limit" data-ui="speed-limit"></p>
+            <div class="speed-output" data-ui="speed-output" role="status" hidden>
+              <strong data-ui="speed-rate"></strong>
+              <p data-ui="speed-detail"></p>
+            </div>
+          </section>
           <section class="sheet-section log-section" aria-labelledby="station-log-title">
             <div class="sheet-heading">
               ${icon('log')}<h2 id="station-log-title">Radio log</h2>
@@ -266,6 +280,9 @@ export function mountStation(root: HTMLElement): () => void {
   const txBreakdown = ui('tx-breakdown')
   const controlTiming = ui('control-timing')
   const controlStage = ui('control-stage')
+  const speedPeer = ui<HTMLSelectElement>('speed-peer')
+  const speedStart = ui<HTMLButtonElement>('speed-start')
+  const speedOutput = ui('speed-output')
   let state: StationState
   let drawnFrame: StationState['frame'] | undefined
   let transmittingDraft = false
@@ -368,6 +385,43 @@ export function mountStation(root: HTMLElement): () => void {
     setText(error, valid ? '' : `Shorten the message by ${-remaining} ${remaining === -1 ? 'byte' : 'bytes'}.`)
     setText(ui('byte-count'), `${bytes}/${MAX_TEXT_BYTES} bytes`)
     send.disabled = state.phase !== 'listening' || state.peers.length === 0 || state.volume === 0 || transmittingDraft || !valid || bytes === 0
+      || speedRunning(state)
+  }
+
+  function speedRunning(s: StationState): boolean {
+    return s.speed?.stage === 'sending' || s.speed?.stage === 'report'
+  }
+
+  function updateSpeed(s: StationState): void {
+    const run = s.speed
+    const active = speedRunning(s)
+    speedStart.disabled = s.phase !== 'listening' || !s.peers.length || s.volume === 0 || active || transmittingDraft || s.check === 'waiting'
+    speedPeer.disabled = !s.peers.length || active
+    setText(ui('speed-limit'), `QPSK · ${s.baud} baud · ${s.baud * 2} raw bit/s`)
+    speedOutput.hidden = !run
+    speedOutput.dataset.stage = run?.stage ?? ''
+    if (!run) return
+    const peer = s.peers.find(p => Number.parseInt(p.id, 16) === run.peer)?.name ?? 'the receiving phone'
+    let headline: string
+    let detail: string
+    if (run.stage === 'complete') {
+      const bytes = run.confirmed! * SPEED_BLOCK_BYTES
+      const elapsed = run.endedAt! - run.startedAt
+      const bytesPerSecond = bytes * 1000 / Math.max(1, elapsed)
+      headline = `${Math.round(bytesPerSecond * 8)} bit/s · ${bytesPerSecond.toFixed(1)} B/s`
+      detail = `${peer} confirmed ${run.confirmed}/${SPEED_BLOCKS} blocks (${bytes} B) in ${duration(elapsed)}, including the receipt.`
+    } else if (run.stage === 'sending') {
+      headline = 'Sending test blocks'
+      detail = `${run.sent}/${SPEED_BLOCKS} sent to ${peer}.`
+    } else if (run.stage === 'report') {
+      headline = 'Waiting for receipt'
+      detail = `Request ${run.attempt} of 2 · ${peer}`
+    } else {
+      headline = run.stage === 'unconfirmed' ? 'Delivery unknown' : 'Test stopped'
+      detail = run.stage === 'unconfirmed' ? `No receipt from ${peer}. Check that both phones have the update and retry.` : `${run.sent}/${SPEED_BLOCKS} blocks sent.`
+    }
+    setText(ui('speed-rate'), headline)
+    setText(ui('speed-detail'), detail)
   }
 
   function updateRoster(s: StationState): void {
@@ -376,6 +430,11 @@ export function mountStation(root: HTMLElement): () => void {
     const key = JSON.stringify([s.role, s.peers])
     if (key === oldPeers) return
     oldPeers = key
+    const selected = speedPeer.value
+    speedPeer.replaceChildren(...(s.peers.length
+      ? s.peers.map(peer => new Option(peer.name || peer.id, peer.id))
+      : [new Option('Confirm a phone first', '')]))
+    if (s.peers.some(peer => peer.id === selected)) speedPeer.value = selected
     const count = ui('roster-count')
     count.dataset.confirmed = String(s.peers.length > 0)
     setText(count, `${s.peers.length} confirmed`)
@@ -435,7 +494,7 @@ export function mountStation(root: HTMLElement): () => void {
     setText(ui('operator'), s.phase === 'starting' ? 'Waiting for microphone permission…' : operator)
     host.disabled = join.disabled = name.disabled = s.phase === 'starting'
     check.hidden = s.phase === 'starting'
-    check.disabled = s.phase !== 'listening' || s.check === 'waiting' || s.volume === 0
+    check.disabled = s.phase !== 'listening' || s.check === 'waiting' || s.volume === 0 || speedRunning(s)
     setText(stop, s.phase === 'starting' ? 'Cancel request' : 'Stop microphone')
     setText(ui('check-label'), s.check === 'waiting' ? 'Awaiting reply…' : s.role === 'host' ? 'Check crew links' : 'Check host link')
     carrier.value = String(s.carrierHz)
@@ -456,6 +515,7 @@ export function mountStation(root: HTMLElement): () => void {
     showError(s.error)
     updateDraft()
     updateRoster(s)
+    updateSpeed(s)
     updateLog(s)
     updateFrame(s.frame)
     syncMeter()
@@ -481,6 +541,7 @@ export function mountStation(root: HTMLElement): () => void {
   host.onclick = () => { void start('host') }
   join.onclick = () => { void start('crew') }
   check.onclick = () => { void station.checkLink() }
+  speedStart.onclick = () => { if (speedPeer.value) void station.testSpeed(speedPeer.value) }
   stop.onclick = async () => {
     await station.stop()
     host.focus({ preventScroll: true })
@@ -506,6 +567,7 @@ export function mountStation(root: HTMLElement): () => void {
     } finally {
       transmittingDraft = false
       updateDraft()
+      updateSpeed(state)
     }
   }
   const openGuide = ui<HTMLButtonElement>('open-guide')

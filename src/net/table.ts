@@ -1,40 +1,15 @@
 /** Small diagnostic frames on one shared carrier. Game sessions can use the same Link with FDMA. */
-import { BitReader, BitWriter } from './bits';
+import { LinkSpeedTest } from './speed-test';
+import { encodeTableFrame, MAX_TEXT_BYTES, parseTableFrame, Signal, type TableFrame } from './table-frame';
+export { encodeTableFrame, MAX_NAME_BYTES, MAX_TEXT_BYTES, Signal, type TableFrame } from './table-frame';
 import type { Link } from './link';
 
 export type Role = 'host' | 'crew';
 export type Check = 'idle' | 'waiting' | 'confirmed' | 'timeout';
 export type EntryKind = 'system' | 'sent' | 'received' | 'error';
-export const MAX_NAME_BYTES = 16;
-export const MAX_TEXT_BYTES = 120;
 const encoder = new TextEncoder();
-const decoder = new TextDecoder('utf-8', { fatal: true });
-const SIGNATURE = 0x73;
-export enum Signal { Join = 1, Welcome, Receipt, RollCall, Text }
-export interface TableFrame { type: Signal; from: number; to: number; token: number; body: string }
 export const displayId = (id: number) => id.toString(16).padStart(4, '0').toUpperCase();
 export const randomId = () => 1 + Math.floor(Math.random() * 65535);
-
-export function encodeTableFrame(frame: TableFrame): Uint8Array {
-  const body = encoder.encode(frame.body);
-  return new BitWriter().write(SIGNATURE, 8).write(frame.type, 8).write(frame.from, 16)
-    .write(frame.to, 16).write(frame.token, 16).writeBytes(body).finish();
-}
-
-function parse(bytes: Uint8Array): TableFrame | null {
-  if (bytes.length < 8 || bytes[0] !== SIGNATURE) return null;
-  const reader = new BitReader(bytes.subarray(1));
-  const type = reader.read(8);
-  const from = reader.read(16);
-  const to = reader.read(16);
-  const token = reader.read(16);
-  if (!from || !token || type < Signal.Join || type > Signal.Text) return null;
-  const bodyBytes = bytes.subarray(8);
-  const limit = type === Signal.Text ? MAX_TEXT_BYTES : (type === Signal.Join || type === Signal.Welcome) ? MAX_NAME_BYTES : 0;
-  if (bodyBytes.length > limit || (limit > 0 && !bodyBytes.length)) return null;
-  try { return { type, from, to, token, body: decoder.decode(bodyBytes) }; }
-  catch { return null; }
-}
 
 type Changed = (kind?: EntryKind, text?: string) => void;
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
@@ -52,9 +27,9 @@ export interface TransmissionTiming {
 }
 
 // Reserve time for the other station's 200 ms echo blanking, or its pending protocol reply.
-function textGuardMs(type: Signal): number {
+function dataGuardMs(type: Signal): number {
   if (type === Signal.RollCall) return 3450; // A fresh crew call can wait up to 3250 ms.
-  if (type === Signal.Join || type === Signal.Welcome) return 750;
+  if (type === Signal.Join || type === Signal.Welcome || type === Signal.SpeedRequest) return 750;
   if (type === Signal.Text) return 700; // Allow the sender's output tail and microphone turnaround.
   return 380;
 }
@@ -71,6 +46,7 @@ export class Table {
   check: Check = 'idle';
   sent = 0;
   received = 0;
+  readonly speed: LinkSpeedTest;
   messageTiming: TransmissionTiming | null = null;
   controlTiming: TransmissionTiming | null = null;
   private closed = false;
@@ -78,21 +54,23 @@ export class Table {
   private checkToken = 0;
   private calledHost = 0;
   private controlQueue = Promise.resolve();
-  private textQueue = Promise.resolve();
+  private dataQueue = Promise.resolve();
   private pendingControl = 0;
   private playing = false;
   private listenUntil = 0;
-  private textGuardUntil = 0;
+  private dataGuardUntil = 0;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private offers = new Map<number, { token: number; name: string; timer?: ReturnType<typeof setTimeout> }>();
 
   constructor(private link: Link, readonly role: Role, readonly id: number, readonly name: string, private changed: Changed) {
+    this.speed = new LinkSpeedTest((type, to, token, body, current) => this.send(type, to, token, body, current),
+      () => this.changed(), 2400 + link.airtimeMs(9));
     this.hostId = role === 'host' ? id : null;
     link.listen([0]);
     link.onFrame = bytes => {
-      const frame = parse(bytes);
+      const frame = parseTableFrame(bytes);
       if (frame && frame.from !== id && !this.closed) {
-        this.reserveTextWindow(frame.type);
+        this.reserveReplyWindow(frame.type);
         this.receive(frame);
       }
     };
@@ -100,6 +78,7 @@ export class Table {
 
   close() {
     this.closed = true;
+    this.speed.close();
     this.link.onFrame = null;
     clearTimeout(this.retryTimer);
     for (const offer of this.offers.values()) clearTimeout(offer.timer);
@@ -111,8 +90,8 @@ export class Table {
     return this.sequence;
   }
 
-  private reserveTextWindow(type: Signal) {
-    this.textGuardUntil = Math.max(this.textGuardUntil, Date.now() + textGuardMs(type));
+  private reserveReplyWindow(type: Signal) {
+    this.dataGuardUntil = Math.max(this.dataGuardUntil, Date.now() + dataGuardMs(type));
   }
 
   private mark(timing: TransmissionTiming, stage: TransmissionTiming['stage']) {
@@ -128,8 +107,9 @@ export class Table {
   }
 
   /** Listen before transmitting. Responses get shorter backoffs than fresh calls. */
-  private send(type: Signal, to: number, token: number, body = '', current = () => true, attempt = 1): Promise<boolean> {
+  private send(type: Signal, to: number, token: number, body: string | Uint8Array = '', current = () => true, attempt = 1): Promise<boolean> {
     const text = type === Signal.Text;
+    const usesDataQueue = text || type === Signal.SpeedBlock || type === Signal.SpeedRequest;
     const frame = encodeTableFrame({ type, from: this.id, to, token, body });
     const requestedAt = performance.now();
     const timing: TransmissionTiming = {
@@ -138,17 +118,17 @@ export class Table {
       waits: { queued: 0, turnaround: 0, busy: 0, backoff: 0, audio: 0 },
     };
     if (text) this.messageTiming = timing;
-    else {
-      this.controlTiming = timing;
+    else if (!usesDataQueue) {
+      if (type !== Signal.SpeedReport) this.controlTiming = timing;
       this.pendingControl++;
     }
     this.changed();
 
     const sendWhenClear = async () => {
       if (this.closed || !current()) return false;
-      const response = type === Signal.Welcome || type === Signal.Receipt;
+      const response = type === Signal.Welcome || type === Signal.Receipt || type === Signal.SpeedReport;
       const backoff = (afterBusy = false) => {
-        if (text) return afterBusy ? 650 + Math.random() * 220 : 80 + Math.random() * 200;
+        if (usesDataQueue) return afterBusy ? 650 + Math.random() * 220 : 80 + Math.random() * 200;
         return response ? 380 + Math.random() * 80 : 950 + Math.random() * (2300 * attempt);
       };
       let delay = backoff();
@@ -157,9 +137,9 @@ export class Table {
       for (;;) {
         if (this.closed || !current()) return false;
         const now = Date.now();
-        const guard = text ? Math.max(this.listenUntil, this.textGuardUntil) : this.listenUntil;
-        if (this.playing || (text && this.pendingControl > 0)) {
-          if (text) clearSince = now;
+        const guard = usesDataQueue ? Math.max(this.listenUntil, this.dataGuardUntil) : this.listenUntil;
+        if (this.playing || (usesDataQueue && this.pendingControl > 0)) {
+          if (usesDataQueue) clearSince = now;
           this.mark(timing, 'queued');
         } else if (this.link.isBusy(0)) {
           clearSince = now;
@@ -167,8 +147,8 @@ export class Table {
           this.mark(timing, 'busy');
         } else if (now < guard) {
           // Phones hearing the same frame share a guard. Stagger their starts after it ends.
-          if (text && timing.stage === 'busy') delay = backoff();
-          if (text) clearSince = now;
+          if (usesDataQueue && timing.stage === 'busy') delay = backoff();
+          if (usesDataQueue) clearSince = now;
           this.mark(timing, 'turnaround');
         } else if (now - clearSince < delay) {
           this.mark(timing, 'backoff');
@@ -176,7 +156,7 @@ export class Table {
           break;
         }
         if (now >= deadline) throw new Error('Channel busy. Wait a moment and try again.');
-        await sleep(text ? 20 : 70);
+        await sleep(usesDataQueue ? 20 : 70);
       }
       this.playing = true;
       try {
@@ -189,7 +169,7 @@ export class Table {
         this.playing = false;
       }
       if (this.closed) return false;
-      if (!text) this.reserveTextWindow(type);
+      if (!usesDataQueue) this.reserveReplyWindow(type);
       // A different crew may already be queued. Keep the half-duplex host in
       // receive mode long enough for this crew's receipt before welcoming it.
       if (type === Signal.Welcome) this.listenUntil = Date.now() + 750 + this.link.airtimeMs(8);
@@ -198,8 +178,8 @@ export class Table {
       this.changed();
       return true;
     };
-    // Local control replies may pass a text still waiting for air. Actual playback is exclusive.
-    const job = (text ? this.textQueue : this.controlQueue).then(sendWhenClear).then(sent => {
+    // Local control replies may pass data still waiting for air. Actual playback is exclusive.
+    const job = (usesDataQueue ? this.dataQueue : this.controlQueue).then(sendWhenClear).then(sent => {
       if (!sent) this.mark(timing, 'cancelled');
       return sent;
     }).catch((error: unknown) => {
@@ -207,9 +187,14 @@ export class Table {
       if (!this.closed) this.changed('error', error instanceof Error ? error.message : 'Transmission failed.');
       return false;
     });
-    if (text) this.textQueue = job.then(() => {});
+    if (usesDataQueue) this.dataQueue = job.then(() => {});
     else this.controlQueue = job.then(() => { this.pendingControl--; });
     return job;
+  }
+
+  testSpeed(peer: number): Promise<boolean> {
+    if (!this.peers.has(peer)) return Promise.resolve(false);
+    return this.speed.start(peer, this.nextToken());
   }
 
   checkLink(): Promise<boolean> {
@@ -272,6 +257,13 @@ export class Table {
 
   private receive(f: TableFrame) {
     const { type, from, to, token, body } = f;
+    if (type === Signal.SpeedBlock || type === Signal.SpeedRequest || type === Signal.SpeedReport) {
+      if (to !== this.id || !this.peers.has(from)) return;
+      this.received++;
+      this.speed.receive(type, from, token, body);
+      this.changed();
+      return;
+    }
     if (type === Signal.Text) {
       if (to !== this.hostId || (this.role === 'host' && !this.peers.has(from))) return;
       this.received++;

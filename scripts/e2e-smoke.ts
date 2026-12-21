@@ -84,6 +84,16 @@ try {
     await sender.locator('[data-ui="tx-stage"][data-stage="sent"]').waitFor();
     assert.match(await sender.locator('[data-ui="tx-times"]').innerText(), /to playback · .+ airtime/);
   }
+  for (const [sender, peer] of [[host, 'Wren'], [crew, 'Bridge']] as const) {
+    await sender.getByLabel('Receiving phone').selectOption({ label: peer });
+    await sender.getByRole('button', { name: 'Run speed test' }).click();
+    await sender.locator('[data-ui="speed-output"][data-stage="complete"]').waitFor({ timeout: 45000 });
+    const detail = await sender.locator('[data-ui="speed-detail"]').innerText();
+    assert.match(detail, new RegExp(`${peer} confirmed [1-3]/3 blocks`));
+    const rate = await sender.locator('[data-ui="speed-rate"]').innerText();
+    assert.match(rate, /^\d+ bit\/s · [\d.]+ B\/s$/);
+    console.log(`${sender.context().browser()?.browserType().name()} → ${peer}: ${rate}. ${detail}`);
+  }
   await crew.evaluate(burst => window.playIntoMic(burst), damagedBurst());
   await crew.locator('[data-ui="frame-report"][data-source="microphone"][data-outcome="failed"]').filter({ hasText: 'CRC failed' }).waitFor();
   assert.match(await crew.locator('[data-ui="constellation"]').getAttribute('aria-label') ?? '', /236 equalized symbols/);
@@ -96,7 +106,7 @@ try {
   console.log('Chromium ↔ WebKit: offline reopen, loopback and microphone constellations, two-way text with send timing, failed CRC diagnostics and retune.');
 } catch (error) {
   for (const page of inspected) {
-    const state = await page.locator('[data-ui="phase"], [data-ui="report"], [data-ui="error"], [data-ui="sent"], [data-ui="received"], [data-ui="entries"], [data-ui="frame-report"], [data-ui="rx-channel"], [data-ui="tx-times"], [data-ui="control-stage"]').allTextContents();
+    const state = await page.locator('[data-ui="phase"], [data-ui="report"], [data-ui="error"], [data-ui="sent"], [data-ui="received"], [data-ui="entries"], [data-ui="frame-report"], [data-ui="rx-channel"], [data-ui="tx-times"], [data-ui="control-stage"], [data-ui="speed-output"]').allTextContents();
     console.error(page.context().browser()?.browserType().name(), state.join(' ').replace(/\s+/g, ' ').trim());
   }
   throw error;
