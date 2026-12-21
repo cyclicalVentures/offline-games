@@ -113,6 +113,7 @@ export function fight(
       const broken = new Set<Room>(),
         contributors = new Set<number>();
       for (const hit of hits) {
+        if (ship.broken.includes(hit.room)) continue;
         const plate = SLOTS.findIndex(
           (slot, i) => ship.deck[i] === 'armor' && !armor[ship.slot].has(i) && beside(slot, hit.room),
         );
@@ -124,7 +125,7 @@ export function fight(
             name(ship.slot) + '’s armor stopped a hit on its ' + ROOM_NAMES[hit.room] + '.',
             'damage',
           );
-        } else if (!ship.broken.includes(hit.room)) {
+        } else {
           broken.add(hit.room);
           contributors.add(hit.shooter);
           broadsides.push({ slot: hit.shooter, site: ship.site, time, beat });

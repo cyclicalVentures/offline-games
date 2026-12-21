@@ -19,8 +19,8 @@ import {
 } from './model';
 import { MODULES } from './systems';
 
-export const NAVAL_GAME_ID = 40;
-export const NAVAL_RULES = 8;
+export const NAVAL_GAME_ID = 41;
+export const NAVAL_RULES = 9;
 // One byte per tender: three bits select an outgoing route (zero holds), one
 // requests Lift and four describe a signed one- or two-bot cargo transfer.
 export function packTender(action?: TenderOrder) {

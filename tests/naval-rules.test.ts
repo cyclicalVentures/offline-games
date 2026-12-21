@@ -373,3 +373,15 @@ it('draws only the missing campaign charts and starts identical local and wire g
   }
   expect(() => campaignCourse(4, ['reef', 'reef'])).toThrow();
 });
+
+it('saves an armor plate for a working room when another shot hits an already broken room', () => {
+  const g=atCard('broadside');
+  for(const ship of g.ships)ship.site=g.sites.length-1;
+  g.ships[2].broken=['winch'];
+  g.ships[2].deck=[null,null,'armor'];
+  const report=play(g,[{fire:{target:2,room:'winch'}},{fire:{target:2,room:'guns'}}]);
+  const plates=report.events.filter(e=>e.actor===2 && e.text.includes('armor stopped'));
+  expect(plates).toHaveLength(1);
+  expect(plates[0].text).toContain('Guns');
+  expect(report.events.some(e=>e.actor===2 && e.text.includes('lost its Guns'))).toBe(false);
+});
