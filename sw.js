@@ -1,17 +1,26 @@
 /* Offline-first service worker. Generated at build time. */
-const VERSION = '0.1.0-b1221.0409.dddf4df';
+const VERSION = '0.1.0-b1221.0501.7d96a31';
 const CACHE = 'sonar-link-' + VERSION;
 const ASSETS = [
  "./",
  "./index.html",
- "./assets/index-CSc84FfF.js",
+ "./assets/index-BJcRTZxA.js",
+ "./assets/acoustic-room-D5rXXycZ.js",
+ "./assets/controller-BHNv_nRC.js",
+ "./assets/defineProperty-SYR3ehuq.js",
+ "./assets/opening-COB_Lh6f.js",
+ "./assets/rate-control-CXZa2p2B.js",
+ "./assets/station-DOsOwkFj.js",
+ "./assets/station-DRiyMehv.js",
+ "./assets/view-ClCtUxrP.js",
  "./assets/barlow-condensed-bold-latin-v1xN8_Wq.woff2",
  "./assets/barlow-condensed-license-DnoJEhbG.txt",
  "./assets/fugaz-one-latin-5IrmUd-K.woff2",
  "./assets/fugaz-one-license-CDHNhhbO.txt",
- "./assets/index-BNhYpCHM.css",
  "./assets/signal-cutter-kAEtWrfi.jpg",
+ "./assets/station-B-HXqjXA.css",
  "./assets/station-mark-C8iwb2BQ.svg",
+ "./assets/view-CXdhe5ak.css",
  "./icons/apple-touch-icon.png",
  "./icons/icon-192.png",
  "./icons/icon-512-maskable.png",
