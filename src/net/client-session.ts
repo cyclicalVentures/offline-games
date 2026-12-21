@@ -161,6 +161,7 @@ export class ClientSession extends SessionBase {
     }
     if (this.joinState !== 'joined' || p.session !== this.sessionId || p.src !== SRC_HOST) return;
     if (p.type === T.Reject) {
+      if (p.target !== undefined && p.target !== this.slot) return;
       if (this.outstanding && this.outstanding.pseq === p.pseq) this.outstanding.result = { ok: false, reason: 'rejected', code: p.code };
       this.notifier.notify();
       return;

@@ -5,7 +5,7 @@ import { Signal, SPEED_BLOCK_BYTES, SPEED_BLOCKS, type SpeedSignal } from './tab
 type Send = (type: SpeedSignal, peer: number, token: number, body: Uint8Array, current?: () => boolean, mode?: WireMode) => Promise<boolean>;
 export interface SpeedResult {
   peer: number; token: number; mode: WireMode;
-  stage: 'sending' | 'block-ack' | 'report' | 'complete' | 'unconfirmed' | 'failed' | 'cancelled';
+  stage: 'sending' | 'block-ack' | 'report' | 'complete' | 'partial' | 'unconfirmed' | 'failed' | 'cancelled';
   sent: number; attempt: number; confirmed: number | null; startedAt: number; endedAt: number | null;
   transmissions: { block: number; mode: WireMode }[];
 }
@@ -115,9 +115,9 @@ export class LinkSpeedTest {
       }
     }
     if (active()) {
-      if (this.mask === ALL_BLOCKS || this.finalReport) {
+      if (this.mask || this.finalReport) {
         run.confirmed = Array.from({ length: SPEED_BLOCKS }, (_, i) => (this.mask >> i) & 1).reduce((a, b) => a + b, 0);
-        run.stage = 'complete';
+        run.stage = this.mask === ALL_BLOCKS || this.finalReport ? 'complete' : 'partial';
       } else run.stage = localFailure ? 'failed' : 'unconfirmed';
       run.endedAt = performance.now();
       this.changed();
