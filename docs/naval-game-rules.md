@@ -1,6 +1,6 @@
 # Naval game rulebook
 
-**Third table playtest · built for 4 captains (3 to 6 work) · 8 rounds · about 40 minutes**
+**Third table playtest · 4 captains · 8 rounds · about 40 minutes**
 
 You command a flagship and a crew of worker bots. Bots ashore earn titanium and energy. Bots aboard make your ship fast. Your ship's Engine, Winch and Guns let you race, capture and fight, and the modules you bolt on between them make the ship your own. Score the most victory points (VP) by the end of round 8.
 
@@ -21,13 +21,13 @@ Everything you need to start is in the eight rules below. Every other detail is 
 
 ## Set the table
 
-The map is a **chart**: one sector per captain in a clockwise ring, numbered from 1, around one shared **Lighthouse**. Each sector has a **Home**, a **Yard** (titanium) and a **Tidal Station** (energy). The first game is always on **Open Sea**:
+The map is a **chart**: four sectors, one per captain, numbered 1 to 4 clockwise around one shared **Lighthouse**. You have two neighbors and one captain across from you. Each sector has a **Home**, a **Yard** (titanium) and a **Tidal Station** (energy). The first game is always on **Open Sea**:
 
 | Route | Connects |
 | --- | --- |
 | Home ↔ Yard and Home ↔ Station | A Home and the two outposts in its sector. Only that sector's captain may sail into or through a Home. |
 | Yard ↔ Station | The two outposts in one sector. |
-| Station ↔ next Yard clockwise | A **strait** between neighboring sectors. The last Station connects to Yard 1. |
+| Station ↔ next Yard clockwise | A **strait** between neighboring sectors. Station 4 connects to Yard 1. |
 | Every Station ↔ Lighthouse | The approaches to the center. |
 
 Any route between outposts in different sectors is a strait, and the phone highlights them. Other charts move a few routes to change where the fights happen, without changing any rule. See [charts](naval-charts.md).
@@ -186,4 +186,4 @@ For a **longer campaign**, play three eight-round games, first on Open Sea and t
 | Card values | Round number, Last light 10 | The winner is known before round 8, so raise the late cards. Or round 8 erases everything, so lower Last light. |
 | Starting cargo | 2 energy, 2 titanium | Round 1 feels forced, or energy never runs short. |
 | Defense | 1 beat per bot ashore | Raids never happen, or no outpost survives an absent owner. |
-| Rounds | 8 | Five or six captains need more time. Try 7 rounds. |
+| Rounds | 8 | Games run past 45 minutes, so try 7 rounds. |
