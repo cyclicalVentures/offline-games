@@ -204,6 +204,18 @@ async function localVoyage() {
   await phone.getByTestId('new-voyage').waitFor();
   for (const index of [1,2,3]) await phone.getByText('Chart '+index+' result',{exact:true}).waitFor();
   console.log('Offline pass-and-play completed a single chart and a 24-round campaign with four captains, rotated Homes, selected charts and saved results.');
+  await phone.goto(new URL('docs/map-study.html',url).href);
+  await phone.getByRole('heading',{name:'Tern Sound',exact:true}).waitFor();
+  assert.equal(await phone.locator('#list button').count(),23);
+  await phone.getByRole('button',{name:'Boost',exact:true}).click();
+  await phone.getByText('Choose a location by name').click();
+  await phone.getByRole('button',{name:'Cutwater Yard',exact:true}).click();
+  await phone.getByRole('heading',{name:'Cutwater Yard',exact:true}).waitFor();
+  await phone.getByRole('button',{name:'Open Sea · playable layout'}).click();
+  assert.equal(await phone.locator('#list button').count(),13);
+  await phone.reload();
+  await phone.getByRole('heading',{name:'Tern Sound',exact:true}).waitFor();
+  console.log('The larger map study, sailing ranges and current Open Sea chart also reopened offline.');
   await phone.close();
 }
 

@@ -12,7 +12,7 @@ export function nextStops(game: NavalGame, slot: number, order: Order, boosting:
   const routes = game.routes(slot).filter(path => path.length === prefix.length + 1 && prefix.every((v,i) => path[i] === v));
   return [...new Set(routes.map(path => path.at(-1)!))];
 }
-function position(site:Site, seats:number, homeSector:number, controls=false): Point {
+export function chartPosition(site:Site, seats:number, homeSector:number, controls=false): Point {
   if (site.sector === null || site.kind === 'lighthouse') return {x:50,y:controls?53:48.5};
   const space = 360/seats;
   const offset = site.kind==='yard' ? -space*.28 : site.kind==='station' ? space*.28 : 0;
@@ -75,7 +75,7 @@ function sailingWake(from:Point, to:Point): string {
 export function chart(game:NavalGame, slot:number, order:Order, boosting:boolean, mode:ChartMode): string {
   const seats=game.ships.length;
   const ownHome=game.sites.find(s=>s.kind==='home' && s.owner===slot);
-  const points=game.sites.map(site=>position(site,seats,ownHome?.sector ?? slot,true));
+  const points=game.sites.map(site=>chartPosition(site,seats,ownHome?.sector ?? slot,true));
   const targets=nextStops(game,slot,order,boosting);
   const origin=shipFor(game,slot).site;
   const route=[origin,...order.path];
@@ -153,7 +153,7 @@ export function courseSummary(game:NavalGame,seat:number,order:Order): string {
 export function chartPlayback(game:NavalGame,report:RoundReport,step:number): string {
   const n=report.orders.length;
   const points=game.sites.map(site=>{
-    const point=position(site,n,(report.chart-1)%n);
+    const point=chartPosition(site,n,(report.chart-1)%n);
     return {x:point.x*5.1,y:point.y*2.7};
   });
   const currentEvents=report.events.filter(event => (step===5 ? event.beat===null : event.beat===step) && event.site!==undefined);

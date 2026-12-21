@@ -74,6 +74,8 @@ Sea Lanes deserves a human playtest with a Tug and a Cutter at the same table. I
 
 ## Designing a new chart
 
+**Tern Sound** is an interactive movement study for a larger, irregular archipelago. It has 23 locations, including four frontier outposts with empty berths and six open-water passages. From every Home, the nearest frontier is two routes away and the Lighthouse is four. The opposite captain’s outposts are five or six routes away. Two channels approach the light. Tap a site, compare one sail with a Boost, or switch to the 13-location Open Sea chart. The balance results above cover the playable rules. Tern Sound’s economy and scoring are open design questions. [Explore both maps](https://cyclicalventures.github.io/offline-games/docs/map-study.html)
+
 A new chart should pass every check below. The phone can test the first five automatically.
 
 - Every sector is identical, turned around the ring.
