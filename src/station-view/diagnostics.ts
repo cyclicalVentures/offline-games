@@ -1,3 +1,4 @@
+import { POINTS } from '../modem/psk'
 import type { FrameResult } from '../modem/demodulator'
 import { Signal, type TransmissionTiming, type WaitStage } from '../net/table'
 
@@ -22,17 +23,15 @@ export function drawConstellation(canvas: HTMLCanvasElement, frame?: FrameResult
   // Leave the target centers open so a clean frame's tight clusters are visible.
   g.strokeStyle = '#263d37'
   g.lineWidth = 2
-  for (const i of [-Math.SQRT1_2, Math.SQRT1_2]) {
-    for (const q of [-Math.SQRT1_2, Math.SQRT1_2]) {
-      const x = center + i * scale
-      const y = center - q * scale
-      g.beginPath()
-      g.moveTo(x - 13, y); g.lineTo(x - 6, y)
-      g.moveTo(x + 6, y); g.lineTo(x + 13, y)
-      g.moveTo(x, y - 13); g.lineTo(x, y - 6)
-      g.moveTo(x, y + 6); g.lineTo(x, y + 13)
-      g.stroke()
-    }
+  for (const [i, q] of POINTS[frame?.mode ?? 'qpsk']) {
+    const x = center + i * scale
+    const y = center - q * scale
+    g.beginPath()
+    g.moveTo(x - 13, y); g.lineTo(x - 6, y)
+    g.moveTo(x + 6, y); g.lineTo(x + 13, y)
+    g.moveTo(x, y - 13); g.lineTo(x, y - 6)
+    g.moveTo(x, y + 6); g.lineTo(x, y + 13)
+    g.stroke()
   }
   if (frame) {
     g.save()
@@ -63,7 +62,7 @@ export const txLabels: Record<TransmissionTiming['stage'], string> = {
 export const signalLabels: Record<Signal, string> = {
   [Signal.Join]: 'Join request', [Signal.Welcome]: 'Welcome', [Signal.Receipt]: 'Receipt',
   [Signal.RollCall]: 'Roll call', [Signal.Text]: 'Text',
-  [Signal.SpeedBlock]: 'Speed block', [Signal.SpeedRequest]: 'Receipt request', [Signal.SpeedReport]: 'Speed receipt',
+  [Signal.SpeedBlock]: 'Speed block', [Signal.SpeedRequest]: 'Receipt request', [Signal.SpeedReport]: 'Speed receipt', [Signal.TextReceipt]: 'Text receipt',
 }
 const waitLabels: Record<WaitStage, string> = {
   queued: 'Queue', turnaround: 'Turnaround', busy: 'Busy channel', backoff: 'Channel check', audio: 'Audio setup',

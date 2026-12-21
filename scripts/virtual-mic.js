@@ -3,12 +3,26 @@
   let micContext;
   let mic;
   const injected = new WeakSet();
+  // Feed the real capture worklet from each receiving browser's audio clock.
+  // Bridging two independent contexts inside one virtual phone introduces sample slips
+  // unrelated to the modem. The file-backed mic test exercises the OS media stream path.
+  const streams = new WeakSet();
   Object.defineProperty(MediaDevices.prototype, 'getUserMedia', { configurable: true, value: async () => {
-    micContext = new AudioContext();
-    mic = micContext.createMediaStreamDestination();
-    await micContext.resume();
-    return mic.stream;
+    const stream = new MediaStream();
+    streams.add(stream);
+    return stream;
   } });
+  const nativeSource = AudioContext.prototype.createMediaStreamSource;
+  AudioContext.prototype.createMediaStreamSource = function (stream) {
+    if (!streams.has(stream)) return nativeSource.call(this, stream);
+    micContext = this;
+    mic = this.createGain();
+    const silence = this.createConstantSource();
+    silence.offset.value = 0;
+    silence.connect(mic);
+    silence.start();
+    return mic;
+  };
   window.playIntoMic = ({ rate, pcm }) => {
     if (!mic) return;
     const bytes = Uint8Array.from(atob(pcm), c => c.charCodeAt(0));

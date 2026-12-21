@@ -1,0 +1,180 @@
+import type { WireMode } from '../modem/params';
+import { type LogEntry, logPacketSize, NO_INDEX, type Packet, SRC_HOST, SRC_NONE, T } from './packet';
+import { PeerRate, transferWithFeedback } from './rate-control';
+import { channelForSlot, SessionBase } from './session-base';
+
+const rand16 = () => 1 + Math.floor(Math.random() * 0xfffe);
+
+export type SubmitResult = { ok: true } | { ok: false; reason: 'rejected'; code: number } | { ok: false; reason: 'timeout' };
+
+export class ClientSession extends SessionBase {
+  nonce = 0;
+  joinState: 'idle' | 'joining' | 'joined' | 'full' | 'failed' = 'idle';
+  /** Highest contiguous index applied. */
+  have = -1;
+  private pending = new Map<number, LogEntry>();
+  private pseq = 0;
+  private outstanding: { pseq: number; after: number; data: Uint8Array; result: SubmitResult | null } | null = null;
+  private hostLogLen = 0;
+  private uplink: PeerRate | null = null;
+  private get controlMode(): WireMode { return this.uplink ? 'bpsk' : 'legacy'; }
+
+  get myChannel(): number {
+    return channelForSlot(this.slot, this.link.numChannels);
+  }
+
+  /** Join a hosted game. Pass a saved nonce to rejoin the same slot after a reload. */
+  async join(nonce = rand16()): Promise<boolean> {
+    this.nonce = nonce;
+    this.joinState = 'joining';
+    this.link.listen([0]);
+    this.setStatus('Calling the host…');
+    const joinChannel = channelForSlot(1, this.link.numChannels);
+    for (let attempt = 0; attempt < 8 && !this.closed && this.joinState === 'joining'; attempt++) {
+      const mode = attempt % 2 ? 'legacy' : 'bpsk';
+      await this.send(
+        { type: T.Join, session: 0, src: SRC_NONE, nonce: this.nonce, gameId: this.gameId, name: this.name, adaptive: true },
+        joinChannel,
+        [0, joinChannel], mode,
+      );
+      const deadline = this.clock.now() + this.airtime(8, mode) + 1800;
+      while (!this.closed && this.joinState === 'joining' && this.clock.now() < deadline) await this.notifier.wait(deadline - this.clock.now());
+      if (this.closed) return false;
+      if (this.joinState === 'joining') {
+        this.setStatus(`No answer from host, retrying (${attempt + 1})…`);
+        await this.clock.sleep(300 + Math.random() * 1200);
+      }
+    }
+    if (this.joinState === 'joining') {
+      this.joinState = 'failed';
+      this.setStatus('Could not reach a host. Is the host phone in "Host" mode and nearby?');
+      return false;
+    }
+    if (this.joinState === 'full') {
+      this.setStatus('That game is full or already started.');
+      return false;
+    }
+    this.setStatus(this.hostLogLen > 0 ? 'Catching up…' : 'Joined! Waiting for host to start…');
+    if (this.hostLogLen > this.have + 1) void this.requestSync();
+    return true;
+  }
+
+  /** Ask the host to resend everything after what we have. */
+  requestSync(fromScratch = false): Promise<void> {
+    if (fromScratch) this.resetLocal();
+    return this.send(
+      { type: T.SyncReq, session: this.sessionId, src: this.slot, have: this.have < 0 ? NO_INDEX : this.have },
+      this.myChannel,
+      [0, this.myChannel], this.controlMode,
+    );
+  }
+
+  /** Propose an event; resolves once the host commits it (or rejects / we give up). */
+  async submit(data: Uint8Array): Promise<SubmitResult> {
+    if (this.outstanding || !this.started || this.have + 1 < this.hostLogLen || logPacketSize([{ data }]) > this.link.mtu)
+      return { ok: false, reason: 'rejected', code: 254 };
+    this.pseq = (this.pseq + 1) & 0xff;
+    const o = { pseq: this.pseq, after: this.have, data: data.slice(), result: null as SubmitResult | null };
+    this.outstanding = o;
+    const tried = new Set<WireMode>();
+    try {
+      await transferWithFeedback<SubmitResult>({
+        mode: () => this.uplink?.next ?? 'legacy', attempts: 8, active: () => !this.closed,
+        observe: (mode, delivered) => this.uplink?.observe(mode, delivered),
+        send: async (mode, attempt) => {
+          if (o.result) return true;
+          tried.add(mode);
+          if (attempt > 1) this.setStatus(`Host didn't confirm, resending (${attempt})…`);
+          await this.send({ type: T.Propose, session: this.sessionId, src: this.slot, pseq: o.pseq, have: this.have < 0 ? NO_INDEX : this.have, data: o.data },
+            this.myChannel, [0, this.myChannel], mode);
+          return true;
+        },
+        receipt: async mode => {
+          const deadline = this.clock.now() + this.airtime(20 + data.length, this.controlMode) + 2000;
+          while (!this.closed && !o.result && this.clock.now() < deadline) await this.notifier.wait(deadline - this.clock.now());
+          if (!this.closed && !o.result) await this.clock.sleep(200 + Math.random() * 800);
+          // The host echoes the committed order. After a retry at a different rate,
+          // the echo proves delivery, but cannot identify which transmission arrived.
+          return o.result ? { value: o.result, mode: tried.size === 1 ? mode : null } : null;
+        },
+      });
+      if (!o.result) {
+        this.setStatus('Lost contact with host. Move closer and try again.');
+        return { ok: false, reason: 'timeout' };
+      }
+      this.setStatus('');
+      return o.result;
+    } finally {
+      this.outstanding = null;
+    }
+  }
+
+  private resetLocal() {
+    this.game.reset();
+    this.log = [];
+    this.have = -1;
+    this.pending.clear();
+    this.changed();
+  }
+
+  protected onPacket(p: Packet, _channel: number, mode: WireMode) {
+    if (p.type === T.Welcome) {
+      if (this.joinState !== 'joining' || p.nonce !== this.nonce || p.gameId !== this.gameId) return;
+      if (p.slot === SRC_NONE) {
+        this.joinState = 'full';
+      } else {
+        if (this.sessionId !== p.session) this.resetLocal();
+        this.uplink = p.adaptive || mode !== 'legacy' ? new PeerRate() : null;
+        this.sessionId = p.session;
+        this.slot = p.slot;
+        this.hostLogLen = p.logLen;
+        this.joinState = 'joined';
+        this.debug(`welcomed as slot ${p.slot}, session ${p.session}`);
+      }
+      this.notifier.notify();
+      this.changed();
+      return;
+    }
+    if (this.joinState !== 'joined' || p.session !== this.sessionId || p.src !== SRC_HOST) return;
+    if (p.type === T.Reject) {
+      if (this.outstanding && this.outstanding.pseq === p.pseq) this.outstanding.result = { ok: false, reason: 'rejected', code: p.code };
+      this.notifier.notify();
+      return;
+    }
+    if (p.type !== T.Log || !p.entries.length) return;
+    let needAck = false;
+    for (const e of p.entries) {
+      if (e.slot !== this.slot) needAck = true;
+      if (e.index > this.have) this.pending.set(e.index, e);
+
+    }
+    while (this.pending.has(this.have + 1)) {
+      const e = this.pending.get(this.have + 1)!;
+      this.pending.delete(e.index);
+      this.applyEntry(e);
+      this.have = e.index;
+      if (e.slot === this.slot) {
+        const proposal = this.outstanding;
+        if (!proposal) this.pseq = e.pseq; // Recover the proposal sequence on rejoin.
+        else if (e.index > proposal.after && e.pseq === proposal.pseq && proposal.data.length === e.data.length
+          && e.data.every((byte, index) => byte === proposal.data[index])) proposal.result = { ok: true };
+      }
+    }
+    if (this.pending.size) needAck = true; // gap: tell host what we have
+    const last = p.entries[p.entries.length - 1].index;
+    if (this.have === last && this.game.hash() !== p.hash) {
+      this.debug(`DESYNC at ${last}: ${this.game.hash().toString(16)} vs ${p.hash.toString(16)}`);
+      this.setStatus('Out of sync. Re-downloading the game…');
+      void this.requestSync(true);
+      return;
+    }
+    this.changed();
+    this.notifier.notify();
+    if (needAck) {
+      const earlier = this.players.filter(p => p.slot > 0 && p.slot < this.slot && channelForSlot(p.slot, this.link.numChannels) === this.myChannel).length;
+      const earliest = this.clock.now() + earlier * (this.airtime(6, 'bpsk') + 800);
+      void this.send({ type: T.Ack, session: this.sessionId, src: this.slot, have: this.have }, this.myChannel,
+        [0, this.myChannel], this.controlMode, earliest).catch(e => this.setStatus(e instanceof Error ? e.message : 'Receipt failed.'));
+    }
+  }
+}

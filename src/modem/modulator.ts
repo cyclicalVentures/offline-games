@@ -1,3 +1,4 @@
+import { ADAPTIVE_PREAMBLE, mapPsk } from './psk';
 import {
   bytesToBits,
   convEncode,
@@ -5,13 +6,12 @@ import {
   crc8,
   interleaveOrder,
   INV_SQRT2,
-  mapQpsk,
   pnSequence,
   PREAMBLE,
 } from './codec';
 import {
   assertCarrierFits,
-  HEADER_SYMBOLS,
+  ADAPTIVE_HEADER_SYMBOLS, BITS_PER_SYMBOL, HEADER_SYMBOLS, type WireMode,
   leadInSymbols,
   MAX_PAYLOAD,
   ModemParams,
@@ -28,10 +28,12 @@ export interface FrameSymbols {
 }
 
 /** Coded+whitened bits for header and payload (exported for tests). */
-export function encodeFrameBits(payload: Uint8Array): { header: Uint8Array; body: Uint8Array } {
+export function encodeFrameBits(payload: Uint8Array, mode: WireMode = 'legacy'): { header: Uint8Array; body: Uint8Array } {
   if (payload.length > MAX_PAYLOAD) throw new Error(`payload too long (${payload.length} > ${MAX_PAYLOAD})`);
   const len = payload.length;
-  const headerBits = convEncode(bytesToBits([len, crc8([len, 0x5a])]));
+  const tag = 0xa0 | BITS_PER_SYMBOL[mode];
+  const headerBytes = mode === 'legacy' ? [len, crc8([len, 0x5a])] : [len, tag, crc8([len, tag])];
+  const headerBits = convEncode(bytesToBits(headerBytes));
   const withCrc = new Uint8Array(len + 2);
   withCrc.set(payload);
   const c = crc16(payload);
@@ -48,12 +50,14 @@ export function encodeFrameBits(payload: Uint8Array): { header: Uint8Array; body
   return { header: headerBits, body };
 }
 
-export function buildFrameSymbols(payload: Uint8Array, p: ModemParams): FrameSymbols {
-  const { header, body } = encodeFrameBits(payload);
+export function buildFrameSymbols(payload: Uint8Array, p: ModemParams, mode: WireMode = 'legacy'): FrameSymbols {
+  const { header, body } = encodeFrameBits(payload, mode);
   const nLead = leadInSymbols(p);
-  const hdr = mapQpsk(header);
-  const dat = mapQpsk(body);
-  if (hdr.length / 2 !== HEADER_SYMBOLS) throw new Error('header size mismatch');
+  const legacy = mode === 'legacy';
+  const preamble = legacy ? PREAMBLE : ADAPTIVE_PREAMBLE;
+  const hdr = mapPsk(header, legacy ? 'qpsk' : 'bpsk');
+  const dat = mapPsk(body, mode);
+  if (hdr.length / 2 !== (legacy ? HEADER_SYMBOLS : ADAPTIVE_HEADER_SYMBOLS)) throw new Error('header size mismatch');
   const nData = (hdr.length + dat.length) / 2;
   const total = nLead + PREAMBLE_LEN + nData + p.tailSymbols;
   const syms = new Float32Array(total * 2);
@@ -64,7 +68,7 @@ export function buildFrameSymbols(payload: Uint8Array, p: ModemParams): FrameSym
     k++;
   };
   for (let i = 0; i < nLead; i++) put(INV_SQRT2, INV_SQRT2);
-  for (let i = 0; i < PREAMBLE_LEN; i++) put(PREAMBLE[i] * INV_SQRT2, PREAMBLE[i] * INV_SQRT2);
+  for (let i = 0; i < PREAMBLE_LEN; i++) put(preamble[i] * INV_SQRT2, preamble[i] * INV_SQRT2);
   for (let i = 0; i < hdr.length; i += 2) put(hdr[i], hdr[i + 1]);
   for (let i = 0; i < dat.length; i += 2) put(dat[i], dat[i + 1]);
   for (let i = 0; i < p.tailSymbols; i++) put(INV_SQRT2, INV_SQRT2);
@@ -72,9 +76,9 @@ export function buildFrameSymbols(payload: Uint8Array, p: ModemParams): FrameSym
 }
 
 /** Generate the audio waveform for one frame at the given output sample rate. */
-export function modulate(payload: Uint8Array, sampleRate: number, p: ModemParams): Float32Array {
+export function modulate(payload: Uint8Array, sampleRate: number, p: ModemParams, mode: WireMode = 'legacy'): Float32Array {
   assertCarrierFits(sampleRate, p);
-  const { syms } = buildFrameSymbols(payload, p);
+  const { syms } = buildFrameSymbols(payload, p, mode);
   const nSym = syms.length / 2;
   const T = sampleRate / p.baud; // samples per symbol (may be fractional)
   const half = RRC_SPAN / 2;

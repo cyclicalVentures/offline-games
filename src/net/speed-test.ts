@@ -1,29 +1,30 @@
+import { BITS_PER_SYMBOL, DATA_MODES, type WireMode } from '../modem/params';
+import { transferWithFeedback } from './rate-control';
 import { Signal, SPEED_BLOCK_BYTES, SPEED_BLOCKS, type SpeedSignal } from './table-frame';
 
-type Send = (type: SpeedSignal, peer: number, token: number, body: Uint8Array, current?: () => boolean) => Promise<boolean>;
-
+type Send = (type: SpeedSignal, peer: number, token: number, body: Uint8Array, current?: () => boolean, mode?: WireMode) => Promise<boolean>;
 export interface SpeedResult {
-  peer: number;
-  token: number;
-  stage: 'sending' | 'report' | 'complete' | 'unconfirmed' | 'failed' | 'cancelled';
-  sent: number;
-  attempt: number;
-  confirmed: number | null;
-  startedAt: number;
-  endedAt: number | null;
+  peer: number; token: number; mode: WireMode;
+  stage: 'sending' | 'block-ack' | 'report' | 'complete' | 'unconfirmed' | 'failed' | 'cancelled';
+  sent: number; attempt: number; confirmed: number | null; startedAt: number; endedAt: number | null;
+  transmissions: { block: number; mode: WireMode }[];
 }
 
-/** Three one-way data blocks, followed by a poll for one cumulative receipt.
- * A missing poll or reply can be retried without altering the delivery sample. */
+const ALL_BLOCKS = (1 << SPEED_BLOCKS) - 1;
+
 export class LinkSpeedTest {
   result: SpeedResult | null = null;
   private seen = new Map<number, { token: number; mask: number }>();
   private wake: (() => void) | null = null;
   private closed = false;
+  private mask = 0;
+  private finalReport = false;
+  private block: { index: number; tried: Set<WireMode>; confirmedMode: WireMode | null } | null = null;
 
-  constructor(private send: Send, private changed: () => void, private reportTimeoutMs: number) {}
+  constructor(private send: Send, private changed: () => void, private reportTimeoutMs: number,
+    private modeFor: (peer: number) => WireMode, private observe: (peer: number, mode: WireMode, count: number, total: number) => void) {}
 
-  get active(): boolean { return this.result?.stage === 'sending' || this.result?.stage === 'report'; }
+  get active(): boolean { return !!this.result && this.result.endedAt === null; }
 
   close() {
     this.closed = true;
@@ -35,35 +36,37 @@ export class LinkSpeedTest {
     this.seen.clear();
   }
 
-  receive(type: SpeedSignal, peer: number, token: number, data: Uint8Array) {
+  receive(type: SpeedSignal, peer: number, token: number, data: Uint8Array, mode: WireMode) {
     if (this.closed) return;
     const previous = this.seen.get(peer);
+    const known = previous?.token === token ? previous.mask : 0;
     if (type === Signal.SpeedBlock) {
-      const mask = previous?.token === token ? previous.mask : 0;
-      this.seen.set(peer, { token, mask: mask | (1 << data[0]) });
+      const mask = known | (1 << data[0]);
+      this.seen.set(peer, { token, mask });
+      if (mode !== 'legacy') {
+        const tag = (data[0] << 2) | BITS_PER_SYMBOL[mode];
+        void this.send(Signal.SpeedReport, peer, token, Uint8Array.of(mask, tag), undefined, 'bpsk');
+      }
     } else if (type === Signal.SpeedRequest) {
-      const mask = previous?.token === token ? previous.mask : 0;
-      void this.send(Signal.SpeedReport, peer, token, Uint8Array.of(mask));
+      void this.send(Signal.SpeedReport, peer, token, Uint8Array.of(known));
     } else {
       const run = this.result;
-      if (run?.stage !== 'report' || run.peer !== peer || run.token !== token) return;
-      let confirmed = 0;
-      for (let i = 0; i < SPEED_BLOCKS; i++) confirmed += (data[0] >>> i) & 1;
-      run.confirmed = confirmed;
-      run.endedAt = performance.now();
-      run.stage = 'complete';
+      if (!this.active || !run || run.peer !== peer || run.token !== token) return;
+      if (data.length === 1 && run.stage === 'report') {
+        this.finalReport = true;
+      } else if (data.length === 2 && this.block) {
+        const used = DATA_MODES[(data[1] & 3) - 1];
+        if ((data[1] >> 2) !== this.block.index || !this.block.tried.has(used)) return;
+        this.block.confirmedMode = used;
+      } else return;
+      this.mask |= data[0];
       this.wake?.();
-      this.changed();
     }
   }
 
   private waitForReply(): Promise<void> {
     return new Promise(resolve => {
-      const finish = () => {
-        clearTimeout(timer);
-        this.wake = null;
-        resolve();
-      };
+      const finish = () => { clearTimeout(timer); this.wake = null; resolve(); };
       const timer = setTimeout(finish, this.reportTimeoutMs);
       this.wake = finish;
     });
@@ -71,31 +74,51 @@ export class LinkSpeedTest {
 
   async start(peer: number, token: number): Promise<boolean> {
     if (this.closed || this.active) return false;
-    const run: SpeedResult = { peer, token, stage: 'sending', sent: 0, attempt: 0, confirmed: null, startedAt: performance.now(), endedAt: null };
+    const initial = this.modeFor(peer);
+    const run: SpeedResult = { peer, token, mode: initial, stage: 'sending', sent: 0, attempt: 0, confirmed: null,
+      startedAt: performance.now(), endedAt: null, transmissions: [] };
     this.result = run;
+    this.mask = 0;
+    this.finalReport = false;
+    const active = () => !this.closed && this.result === run && run.endedAt === null;
+    let localFailure = false;
     this.changed();
-    const current = () => !this.closed && this.result === run && run.endedAt === null;
-    for (let i = 0; i < SPEED_BLOCKS; i++) {
-      const body = new Uint8Array(SPEED_BLOCK_BYTES + 1);
-      body[0] = i;
-      for (let j = 1; j < body.length; j++) body[j] = (i + 29 * j) & 0xff;
-      if (!await this.send(Signal.SpeedBlock, peer, token, body, current)) break;
-      run.sent++;
-      this.changed();
+    for (let i = 0; i < SPEED_BLOCKS && active() && !localFailure; i++) {
+      const body = Uint8Array.from({ length: SPEED_BLOCK_BYTES + 1 }, (_, j) => (i + 29 * j) & 0xff);
+      const block = this.block = { index: i, tried: new Set<WireMode>(), confirmedMode: null as WireMode | null };
+      const send = async (mode: WireMode, attempt: number) => {
+        run.mode = mode; run.attempt = attempt; run.stage = 'sending';
+        block.tried.add(mode); this.changed();
+        if (!await this.send(Signal.SpeedBlock, peer, token, body, active, mode)) { localFailure = true; return false; }
+        if (attempt === 1) run.sent++;
+        run.transmissions.push({ block: i, mode }); this.changed();
+        return true;
+      };
+      if (initial === 'legacy') await send('legacy', 1);
+      else await transferWithFeedback({
+        mode: () => this.modeFor(peer), send, active, attempts: 3,
+        observe: (mode, delivered) => this.observe(peer, mode, delivered, 1),
+        receipt: async () => {
+          if (!block.confirmedMode) { run.stage = 'block-ack'; this.changed(); await this.waitForReply(); }
+          return block.confirmedMode ? { value: true, mode: block.confirmedMode } : null;
+        },
+      });
+      this.block = null;
     }
-    let requestedReport = false;
-    if (current() && run.sent === SPEED_BLOCKS) {
+    // A final cumulative report resolves missing receipts. It also speaks the old batch protocol.
+    if (active() && !localFailure && this.mask !== ALL_BLOCKS) {
       run.stage = 'report';
-      for (let attempt = 1; attempt <= 2 && current(); attempt++) {
-        run.attempt = attempt;
-        this.changed();
-        if (!await this.send(Signal.SpeedRequest, peer, token, new Uint8Array(0), current)) break;
-        requestedReport = true;
-        if (current()) await this.waitForReply();
+      for (let attempt = 1; attempt <= 2 && active() && !this.finalReport; attempt++) {
+        run.attempt = attempt; this.changed();
+        if (!await this.send(Signal.SpeedRequest, peer, token, new Uint8Array(0), active)) { localFailure = true; break; }
+        if (!this.finalReport && active()) await this.waitForReply();
       }
     }
-    if (current()) {
-      run.stage = requestedReport ? 'unconfirmed' : 'failed';
+    if (active()) {
+      if (this.mask === ALL_BLOCKS || this.finalReport) {
+        run.confirmed = Array.from({ length: SPEED_BLOCKS }, (_, i) => (this.mask >> i) & 1).reduce((a, b) => a + b, 0);
+        run.stage = 'complete';
+      } else run.stage = localFailure ? 'failed' : 'unconfirmed';
       run.endedAt = performance.now();
       this.changed();
     }

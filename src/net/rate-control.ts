@@ -1,0 +1,60 @@
+import { DATA_MODES, type DataMode, type WireMode } from '../modem/params';
+
+/** Outbound delivery evidence belongs to one receiver on one carrier. */
+export class PeerRate {
+  stable: DataMode = 'qpsk';
+  private clean = 0;
+  private probeAfter = 2;
+
+  get next(): DataMode {
+    const index = DATA_MODES.indexOf(this.stable);
+    return this.clean >= this.probeAfter ? DATA_MODES[Math.min(DATA_MODES.length - 1, index + 1)] : this.stable;
+  }
+
+  observe(mode: WireMode, delivered: number, sent = 1) {
+    if (mode === 'legacy' || sent === 0) return;
+    const tried = DATA_MODES.indexOf(mode);
+    const stable = DATA_MODES.indexOf(this.stable);
+    if (delivered < sent) {
+      this.clean = 0;
+      this.probeAfter = 6;
+      // A missed probe returns to the proven mode. Other losses step down immediately.
+      this.stable = DATA_MODES[Math.max(0, Math.min(stable, tried - 1))];
+    } else if (tried >= stable) {
+      if (tried > stable) {
+        this.stable = mode;
+        this.clean = 0;
+        this.probeAfter = 2;
+      } else {
+        this.clean += delivered;
+      }
+    }
+  }
+}
+
+/** All members of a broadcast must be able to interpret the chosen frame. */
+export function commonMode(modes: WireMode[]): WireMode {
+  if (!modes.length || modes.includes('legacy')) return 'legacy';
+  return DATA_MODES.find(mode => modes.includes(mode))!;
+}
+
+/** Shared by a game proposal, a text and a speed block. Only matched feedback advances the rate. */
+export async function transferWithFeedback<T>(options: {
+  mode: () => WireMode;
+  send: (mode: WireMode, attempt: number) => Promise<boolean>;
+  receipt: (mode: WireMode) => Promise<{ value: T; mode: WireMode | null } | null>;
+  observe: (mode: WireMode, delivered: number) => void;
+  active: () => boolean;
+  attempts: number;
+}): Promise<T | null> {
+  for (let attempt = 1; attempt <= options.attempts && options.active(); attempt++) {
+    const mode = options.mode();
+    if (!await options.send(mode, attempt) || !options.active()) return null;
+    const received = await options.receipt(mode);
+    if (!options.active()) return null;
+    if (!received) options.observe(mode, 0);
+    else if (received.mode !== null) options.observe(received.mode, 1);
+    if (received) return received.value;
+  }
+  return null;
+}
