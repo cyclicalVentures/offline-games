@@ -85,10 +85,10 @@ This is where the game pays off, so it should be fun to watch.
 
 - **Start.** It starts by itself when the reveal arrives. All ships and landing craft sail at once.
 - **Turns.** Turns 1st to 4th play out with a marker across the top, and turns where nothing happens are skipped.
-- **Shots.** A tracer streaks from ship to ship and the system that's hit flashes and sparks. When it's your system, it goes dark and smokes in the bottom half. Return fire streaks back. Salvaged energy flies from the wreck to the shooter.
+- **Shots.** A tracer streaks from ship to ship and the system that's hit flashes and sparks. When it's your system, it goes dark and smokes in the bottom half. Return fire streaks back.
 - **Captures.** Bots jump ashore, the old flag comes down and the new one runs up. A failed capture shakes and drops back.
 - **The lighthouse.** The lamp lights in the winner's color.
-- **End of round.** Production floats up over each outpost ("+2") and flies into your hold. A bot with a wrench fixes each dark system, and the titanium it costs ticks off. Card points fly to the scoreboard.
+- **End of round.** Production floats up over each outpost ("+2") and flies into your hold. Salvaged energy flies from each damaged ship to whoever hit it. A bot with a wrench fixes each dark system, and the titanium it costs ticks off. Card points fly to the scoreboard.
 - **Controls.** Tap to speed up, or Skip to jump to the end. A single line along the bottom says what's happening, like "Red fires on your crane. Direct hit."
 - **Sound.** Short effects for guns, hits, splashes, captures, the lamp and points. They only play while the phones aren't sending or listening, so they can't interfere with the sound link. There's a mute switch in the menu.
 - **Vibration.** A short buzz on Android when you're hit. iPhone web apps can't vibrate, so skip it there.
