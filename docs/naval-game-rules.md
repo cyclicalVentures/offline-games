@@ -13,10 +13,10 @@ Everything you need to start is in the nine rules below. Every other detail is p
 1. **Score the card.** From round 2, each round has one objective card, and the card shows its points. Later cards are worth more. Captains who tie all score it.
 2. **Sail.** Stay, sail one route, or Boost along two routes.
 3. **Use your rooms.** Each room works once per round and costs 1 energy. The **Engine** Boosts, the **Winch** Lifts and the **Guns** Fire.
-4. **Read your beat.** Your beat is 1, plus 1 for each route you sailed, plus 1 for each empty station on your ship. A full crew is four bots. Lower beats go first. On the same beat, shots land before lifts.
+4. **Read your beat.** Your beat is 1, plus 1 for each route you sailed, plus 1 for each empty station on your ship. A full crew is four bots. Lower beats go first. On the same beat, shots always land before lifts.
 5. **Lift** at the Lighthouse to win its card, or at an outpost to capture it. Each bot defending an outpost delays the capture by one beat.
-6. **Fire** at a ship at your site and pick its Engine, Winch or Guns. That room breaks. If their Guns still work, they fire straight back at yours.
-7. **Repair** each broken room at the end of the round for 1 titanium, or for free at your Home. A ship with all three rooms broken is towed home.
+6. **Fire** at a ship at your site and pick its Engine, Winch or Guns. That room breaks and spills 1 energy from their Hold into yours. If their Guns still work, they fire straight back at yours.
+7. **Repair** each broken room at the end of the round for 1 titanium, or for free at your Home. Ships are never sunk.
 8. **Bots ashore produce** titanium at a Yard and energy at a Station. Each berth pays 1 per round in sheltered water and 2 at a frontier port marked **2×**. Spend titanium on modules, new bots and tenders. You never lose a bot, a module or a point.
 9. **Tenders**, on the Reaches, are small unarmed boats. Each carries up to two bots, sails one route a round and can Lift to capture an outpost. A tender's Lift is free and completes on beat 3. A shot sends a tender home with its bots.
 
@@ -44,7 +44,7 @@ Every Yard and Station has **three berths**. Each captain:
 - On the Reaches, also starts with **one empty tender** at Home.
 - Owns **their own Yard**, with **two bots** working its berths.
 
-Each sheltered Station starts neutral with two unowned bots. Other outposts start with the crews listed above. Every bot keeps its name and identity throughout the game. Shuffle one objective card for each round from round 2 to the second-to-last round, turn up the first one, and put **Last light** face up as the final round. Eight-round charts use the six standard cards. The Reaches adds **Claim a region** and a second **Light the beacon**.
+Each sheltered Station starts neutral with two unowned bots. Other outposts start with the crews listed above. Every bot keeps its name and identity throughout the game. Shuffle one objective card for each round from round 2 to the second-to-last round, turn up the first one, and put **Last light** face up as the final round. Eight-round charts use the six standard cards. The Reaches adds **Claim a region** and a second **Broadside**.
 
 ## Play a round
 
@@ -53,7 +53,7 @@ Each sheltered Station starts neutral with two unowned bots. Other outposts star
 | **1. Plan** | Look at this round's card and the next one. Secretly choose a course, which rooms to use, any crew moves or build, and orders for your tenders. |
 | **2. Reveal and sail** | Reveal together and pay energy. Make crew moves, then every ship and tender sails to its destination. |
 | **3. Four beats** | Rooms act in beat order. On each beat, shots land first, then return fire, then lifts. |
-| **4. End of round** | Towing, captures and production. Then repairs and builds. Then the card is scored and the next one turned up. |
+| **4. End of round** | Captures and production. Then repairs and builds. Then the card is scored and the next one turned up. |
 
 Round 1 has no card. Sailing to the sheltered Station and lifting brings its two working bots into your economy. On the Reaches, your tender can claim the Expansion Yard in the same round. On Tern Sound you can instead Boost toward the visible round-two objective. A ship that starts a round with no energy receives 1, so nobody is ever stuck.
 
@@ -99,25 +99,25 @@ Name a rival ship and one of its rooms. If that ship ends the sailing step at yo
 | --- | --- |
 | **Winch** | Its Lift fails if it hasn't completed yet. |
 | **Guns** | Its shot fails if it hasn't fired yet, and it can't return fire. |
-| **Engine** | No effect this round. An Engine left broken can't Boost next round, and it counts toward being towed. |
+| **Engine** | No effect this round. An Engine left broken can't Boost next round. |
 
 **Return fire.** Firing gives away your gun position. When a shot lands on a ship whose Guns still work afterward, they fire straight back at the shooter's Guns right away, for 1 energy if it has any. Guns fire only once per round, so return fire uses up any shot that ship planned for later, and a ship whose Guns already fired can't answer. One volley answers every ship whose shot landed at the same moment. A shot from beside a Capacitor bank lands a moment earlier, so it draws the volley before other shots on that beat. Return fire happens the moment you're hit, even if your own beat is later or too slow. **Hit their Guns first and nothing comes back.**
 
 Shots on the same beat land together, so two ships can break each other's rooms at once.
 
-You can also Fire at a rival **tender** at your site. A tender has no rooms and no Guns, so nothing comes back. Its Lift fails if it hasn't completed yet, and it's towed home with its bots at the end of the round. Hitting a tender doesn't score Broadside.
+**Salvage.** A broken room spills its stores. Each room you break moves 1 energy from that ship's Hold into yours right away, or 1 titanium if it has no energy. Return fire salvages too. A shot that armor stops, or that hits a room already broken, salvages nothing. So a hit pays for its own shot, and a captain who answers a raid wins back what they lost. If two shots break the same room at once, the first shooter clockwise from the target's flag takes the salvage.
+
+You can also Fire at a rival **tender** at your site. A tender has no rooms and no Guns, so nothing comes back. Its Lift fails if it hasn't completed yet, and it's sent home with its bots at the end of the round. Hitting a tender doesn't score Broadside or salvage anything.
 
 Home is a defended harbor. A Rangefinder can shoot from Home at a ship on an adjacent route. A ship that ends its move at Home is safe from all incoming shots, including return fire.
 
 If Guns return fire before a shot their captain ordered, their prepaid energy covers the return volley. Guns cost at most 1 energy in a round. An unplanned return volley spends 1 remaining energy if available. Working Guns can still answer with an empty Hold.
 
-## Repair and towing
+## Repair
 
-At the end of the round, each broken room is repaired for 1 titanium from your Hold. At your Home, repairs are free. A room you can't pay for stays broken until you can.
+At the end of the round, each broken room is repaired for 1 titanium from your Hold. At your Home, repairs are free. A room you can't pay for stays broken until you can. A ship is never sunk or sent home, and it keeps every bot, module and point.
 
-A ship whose Engine, Winch and Guns are all broken is **towed home**. The ship that broke its last room salvages half its titanium and half its energy, rounded down. A towed ship arrives at Home and is repaired for free. It keeps every bot, module and point.
-
-If several ships break the last rooms simultaneously, they share each salvaged resource equally, leaving any indivisible remainder aboard the towed ship. When titanium is scarce, paid repairs run in deck order from Engine to Winch to Guns. At Home and beside a Workshop, eligible repairs always complete for free.
+When titanium is scarce, paid repairs run in deck order from Engine to Winch to Guns. At Home and beside a Workshop, eligible repairs always complete for free.
 
 ## Capture and produce
 
@@ -133,7 +133,7 @@ Tenders are small, unarmed boats that spread your flag across a big chart. On th
 - **Carry** up to two bots. When a tender starts the round at a site you own, it can drop bots onto berths, pick bots up, or swap bots with your flagship if it's there. Your flagship keeps at least one bot.
 - **Lift** at an outpost you don't own to capture it. It costs no energy and completes on **beat 3**, plus one beat for each defending bot. So a tender can't take an outpost guarded by two or more bots. Tenders can't Lift at the Lighthouse.
 - **Staff** what you capture by dropping the tender's bots onto its berths on a later round.
-- **Get shot.** A flagship's Guns can Fire at a tender at its site. The tender's Lift fails if it hasn't completed, and the tender is towed home with its bots at the end of the round.
+- **Get shot.** A flagship's Guns can Fire at a tender at its site. The tender's Lift fails if it hasn't completed, and the tender is sent home with its bots at the end of the round.
 
 Modules only affect your flagship. A tender's capture counts toward Raid and your outposts like any other capture.
 
@@ -180,15 +180,15 @@ For a first game, try this opening together. *“Sail to your Station and Lift. 
 - It warns about a Lift that can't win anything, a shot at a ship that won't be there, or a room that would be too slow.
 - It suggests a move for each new captain, which they can accept with one tap.
 
-**For a table with mixed experience,** give each newer captain the Gunboat and a fifth bot that starts working at their Yard. A lost fight costs a little titanium and nothing permanent, so newer captains can join fights from the first round.
+**For a table with mixed experience,** give each newer captain the Gunboat and a fifth bot that starts working at their Yard. A lost fight costs a little titanium and energy and nothing permanent, and answering fire wins the energy back, so newer captains can join fights from the first round.
 
 ## Three examples
 
 **An opening move.** Blue sails from Home to its Station and Lifts. With four bots aboard and one route sailed, Blue acts on beat 2. The Station is neutral, so the capture completes on beat 2. Its two waiting bots now work for Blue. At the end of the round, the Yard produces 2 titanium and the Station produces 2 energy. A Gunboat on Tern Sound finishes with 4 energy and 4 titanium. If Blue crosses to its expansion Yard and Lifts next, Blue finishes round 2 with 5 energy and 7 titanium before any spending.
 
-**A shootout at the Lighthouse.** Both flagships have empty Fore slots and no Mid armor. In round 6 the card is Light the beacon, worth 6. Blue leads Gold 14–10, and both ships have waited at the Lighthouse with four bots, so both act on beat 1. Gold orders Lift and Fire at Blue's Winch. Blue orders Lift only. On beat 1, Gold's shot lands first and breaks Blue's Winch. Blue's Guns haven't fired, so they answer straight away and break Gold's Guns. Then the lifts: only Gold's Winch works, and Gold scores 6 to lead 16–14. Each captain pays 1 titanium for repairs. If Gold had aimed at Blue's Guns instead, nothing would have come back, but Blue would have lifted too and both would have scored.
+**A shootout at the Lighthouse.** Both flagships have empty Fore slots and no Mid armor. In round 6 the card is Light the beacon, worth 6. Blue leads Gold 14–10, and both ships have waited at the Lighthouse with four bots, so both act on beat 1. Gold orders Lift and Fire at Blue's Winch. Blue orders Lift only. On beat 1, Gold's shot lands first, breaks Blue's Winch and salvages 1 energy. Blue's Guns haven't fired, so they answer straight away, break Gold's Guns and salvage 1 energy back. Then the lifts: only Gold's Winch works, and Gold scores 6 to lead 16–14. Each captain pays 1 titanium for repairs. If Gold had aimed at Blue's Guns instead, nothing would have come back, but Blue would have lifted too and both would have scored.
 
-**A compact-chart raid and defense.** Neither captain has fitted armor or a timing module. Red's Yard has two bots at work, and Red's ship is at the Lighthouse. Gold sits at its Station, across the strait from Red's Yard. Gold sails over with four bots and Lifts on beat 2. Red's two bots hold the platform for two more beats, so the capture would complete on beat 4. Red expects the raid. It Boosts from the Lighthouse through its Station to its Yard, arriving on beat 3, and fires at Gold's Winch. Beat 3 comes before beat 4, so the capture fails. Gold's Guns return fire and break Red's Guns. Both captains repair for 1 titanium. Next time, Gold might bring a Heavy crane or a friend.
+**A compact-chart raid and defense.** Neither captain has fitted armor or a timing module. Red's Yard has two bots at work, and Red's ship is at the Lighthouse. Gold sits at its Station, across the strait from Red's Yard. Gold sails over with four bots and Lifts on beat 2. Red's two bots hold the platform for two more beats, so the capture would complete on beat 4. Red expects the raid. It Boosts from the Lighthouse through its Station to its Yard, arriving on beat 3, and fires at Gold's Winch. Beat 3 comes before beat 4, so the capture fails, and Red salvages 1 energy. Gold's Guns return fire, break Red's Guns and salvage 1 energy back. Both captains repair for 1 titanium. Next time, Gold might bring a Heavy crane or a friend.
 
 ## Playing over the acoustic link
 
@@ -213,9 +213,11 @@ For a **longer campaign**, play three games, first on the Reaches and then on tw
 | --- | --- | --- |
 | Repair cost | 1 titanium per room | Fights feel free, so raise it to 2. Or a damaged captain can't afford to fight back, so make the first repair each round free. |
 | Return fire | Always, if the Guns work | Nobody fires except at Guns, so limit it to ships that didn't move. |
-| Card values | Round number, Last light 2 more | The winner is known before the final round, so raise the late cards. Or the final round erases everything, so lower Last light. |
+| Card values | Round number, Last light 2 more | The winner is known before the final round, so raise the late cards. Or the final round decides too many games, so make Last light worth its round number. |
+| Salvage | 1 energy for each room you break | Fighters run away with the game, so remove it. Or fights still feel like a waste for the shooter, so salvage 1 titanium as well. |
+| Reaches deck | Claim a region and a second Broadside | Fighting crowds out building and racing, so swap the second Broadside for a second Light the beacon. |
 | Starting cargo | 2 titanium, 3 energy on Tern Sound or 2 energy on a compact chart | Round 1 feels forced, or energy never runs short. |
 | Defense | 1 beat per bot ashore | Raids never happen, or no outpost survives an absent owner. |
 | Rounds | 10 on the Reaches, 8 elsewhere | Reaches games run past an hour, so play 8 rounds. Starting tenders still claim most of the map, but raids are rarer and an early leader is safer. |
 | Tenders | Start with one, build a second for 3 titanium | The map stays empty, so start with two. Or tenders take everything and flagships never fight, so tenders cost 4 titanium. |
-| Titanium | One build per round | Titanium piles up unspent on the Reaches, so allow two builds a round. |
+| Titanium | One build per round | Titanium piles up unspent late in the game, so allow two builds a round, or offer the Hull extension from the [ship modules](naval-ship-modules.md) page. |
