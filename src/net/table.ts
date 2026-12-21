@@ -39,6 +39,26 @@ function parse(bytes: Uint8Array): TableFrame | null {
 type Changed = (kind?: EntryKind, text?: string) => void;
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
+export type WaitStage = 'queued' | 'turnaround' | 'busy' | 'backoff' | 'audio';
+export interface TransmissionTiming {
+  signal: Signal;
+  attempt: number;
+  stage: WaitStage | 'playing' | 'sent' | 'failed' | 'cancelled';
+  requestedAt: number;
+  stageSince: number;
+  startedAt: number | null;
+  airtimeMs: number;
+  waits: Record<WaitStage, number>;
+}
+
+// Reserve time for the other station's 200 ms echo blanking, or its pending protocol reply.
+function textGuardMs(type: Signal): number {
+  if (type === Signal.RollCall) return 3450; // A fresh crew call can wait up to 3250 ms.
+  if (type === Signal.Join || type === Signal.Welcome) return 750;
+  if (type === Signal.Text) return 700; // Allow the sender's output tail and microphone turnaround.
+  return 380;
+}
+
 /**
  * A crew call contains a fresh token. Only its addressed welcome confirms the
  * host to that crew. The host lists the crew after receiving the token back.
@@ -51,12 +71,18 @@ export class Table {
   check: Check = 'idle';
   sent = 0;
   received = 0;
+  messageTiming: TransmissionTiming | null = null;
+  controlTiming: TransmissionTiming | null = null;
   private closed = false;
   private sequence = randomId();
   private checkToken = 0;
   private calledHost = 0;
-  private txQueue = Promise.resolve();
+  private controlQueue = Promise.resolve();
+  private textQueue = Promise.resolve();
+  private pendingControl = 0;
+  private playing = false;
   private listenUntil = 0;
+  private textGuardUntil = 0;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private offers = new Map<number, { token: number; name: string; timer?: ReturnType<typeof setTimeout> }>();
 
@@ -65,7 +91,10 @@ export class Table {
     link.listen([0]);
     link.onFrame = bytes => {
       const frame = parse(bytes);
-      if (frame && frame.from !== id && !this.closed) this.receive(frame);
+      if (frame && frame.from !== id && !this.closed) {
+        this.reserveTextWindow(frame.type);
+        this.receive(frame);
+      }
     };
   }
 
@@ -82,44 +111,104 @@ export class Table {
     return this.sequence;
   }
 
+  private reserveTextWindow(type: Signal) {
+    this.textGuardUntil = Math.max(this.textGuardUntil, Date.now() + textGuardMs(type));
+  }
+
+  private mark(timing: TransmissionTiming, stage: TransmissionTiming['stage']) {
+    if (timing.stage === stage) return;
+    const now = performance.now();
+    const previous = timing.stage;
+    if (previous !== 'playing' && previous !== 'sent' && previous !== 'failed' && previous !== 'cancelled')
+      timing.waits[previous] += now - timing.stageSince;
+    timing.stage = stage;
+    timing.stageSince = now;
+    if (stage === 'playing') timing.startedAt = now;
+    if (!this.closed && (this.messageTiming === timing || this.controlTiming === timing)) this.changed();
+  }
+
   /** Listen before transmitting. Responses get shorter backoffs than fresh calls. */
   private send(type: Signal, to: number, token: number, body = '', current = () => true, attempt = 1): Promise<boolean> {
+    const text = type === Signal.Text;
+    const frame = encodeTableFrame({ type, from: this.id, to, token, body });
+    const requestedAt = performance.now();
+    const timing: TransmissionTiming = {
+      signal: type, attempt, stage: 'queued', requestedAt, stageSince: requestedAt, startedAt: null,
+      airtimeMs: this.link.airtimeMs(frame.length),
+      waits: { queued: 0, turnaround: 0, busy: 0, backoff: 0, audio: 0 },
+    };
+    if (text) this.messageTiming = timing;
+    else {
+      this.controlTiming = timing;
+      this.pendingControl++;
+    }
+    this.changed();
+
     const sendWhenClear = async () => {
       if (this.closed || !current()) return false;
       const response = type === Signal.Welcome || type === Signal.Receipt;
-      // The receiver blanks its own speaker echo for 200 ms after TX. The
-      // turnaround guard also covers the trailing symbols and capture buffering.
-      // Leave the channel to the addressee first. Its response must already
-      // be detectable before a different crew member starts a fresh call.
-      const backoff = response ? () => 380 + Math.random() * 80
-        : () => 950 + Math.random() * (2300 * attempt);
+      const backoff = (afterBusy = false) => {
+        if (text) return afterBusy ? 650 + Math.random() * 220 : 80 + Math.random() * 200;
+        return response ? 380 + Math.random() * 80 : 950 + Math.random() * (2300 * attempt);
+      };
       let delay = backoff();
       let clearSince = Date.now();
       const deadline = clearSince + 22_000;
-      while (Date.now() < this.listenUntil || Date.now() - clearSince < delay || this.link.isBusy(0)) {
+      for (;;) {
         if (this.closed || !current()) return false;
-        if (Date.now() > deadline) throw new Error('Channel busy. Wait a moment and try again.');
-        if (this.link.isBusy(0)) {
-          clearSince = Date.now();
-          delay = backoff();
+        const now = Date.now();
+        const guard = text ? Math.max(this.listenUntil, this.textGuardUntil) : this.listenUntil;
+        if (this.playing || (text && this.pendingControl > 0)) {
+          if (text) clearSince = now;
+          this.mark(timing, 'queued');
+        } else if (this.link.isBusy(0)) {
+          clearSince = now;
+          delay = backoff(true);
+          this.mark(timing, 'busy');
+        } else if (now < guard) {
+          // Phones hearing the same frame share a guard. Stagger their starts after it ends.
+          if (text && timing.stage === 'busy') delay = backoff();
+          if (text) clearSince = now;
+          this.mark(timing, 'turnaround');
+        } else if (now - clearSince < delay) {
+          this.mark(timing, 'backoff');
+        } else {
+          break;
         }
-        await sleep(70);
+        if (now >= deadline) throw new Error('Channel busy. Wait a moment and try again.');
+        await sleep(text ? 20 : 70);
       }
-      if (this.closed || !current()) return false;
-      await this.link.send(encodeTableFrame({ type, from: this.id, to, token, body }), 0);
+      this.playing = true;
+      try {
+        this.mark(timing, 'audio');
+        await this.link.send(frame, 0, durationMs => {
+          timing.airtimeMs = durationMs;
+          this.mark(timing, 'playing');
+        });
+      } finally {
+        this.playing = false;
+      }
       if (this.closed) return false;
+      if (!text) this.reserveTextWindow(type);
       // A different crew may already be queued. Keep the half-duplex host in
       // receive mode long enough for this crew's receipt before welcoming it.
       if (type === Signal.Welcome) this.listenUntil = Date.now() + 750 + this.link.airtimeMs(8);
       this.sent++;
+      this.mark(timing, 'sent');
       this.changed();
       return true;
     };
-    const job = this.txQueue.then(sendWhenClear).catch((error: unknown) => {
+    // Local control replies may pass a text still waiting for air. Actual playback is exclusive.
+    const job = (text ? this.textQueue : this.controlQueue).then(sendWhenClear).then(sent => {
+      if (!sent) this.mark(timing, 'cancelled');
+      return sent;
+    }).catch((error: unknown) => {
+      this.mark(timing, 'failed');
       if (!this.closed) this.changed('error', error instanceof Error ? error.message : 'Transmission failed.');
       return false;
     });
-    this.txQueue = job.then(() => {});
+    if (text) this.textQueue = job.then(() => {});
+    else this.controlQueue = job.then(() => { this.pendingControl--; });
     return job;
   }
 
@@ -223,7 +312,7 @@ export class Table {
     this.offers.set(to, offer);
     const pending = () => this.offers.get(to) === offer;
     const welcome = async (attempt: number) => {
-      await this.send(Signal.Welcome, to, token, this.name, pending);
+      await this.send(Signal.Welcome, to, token, this.name, pending, attempt);
       if (this.closed || !pending()) return;
       offer.timer = setTimeout(() => {
         if (!pending()) return;

@@ -15,6 +15,10 @@ An offline-first PWA for checking acoustic links between three to six phones aro
 3. Send a short message in each direction. Move the phones to their intended seats and add the rest of the crew. The host can check the crew again after moving seats. A roster entry records a successful check during this session.
 4. If a phone misses a reply, bring the phones closer and retry. Try **17.5 kHz**, then **16.5 kHz** on every phone if needed. **19.0 kHz** is available for comparison. Retuning starts a fresh roster. If the app reports a low sample rate, switch back to built-in audio.
 
+**Signal diagnostics** plots the latest QPSK frame the receiver demodulated, including reported header and CRC failures. The dots are equalized I/Q samples. The four crosses mark the ideal symbol positions. The panel labels microphone and silent self-test frames separately and shows estimated SNR, preamble correlation, frequency offset and timing drift. Before a frame arrives, the receiver line shows channel activity, power relative to its noise estimate and peak correlation since tuning.
+
+**Test message** shows what a send is waiting for. On an idle, paired link the randomized channel check is 80–280 ms. Discovery calls use a wider window so several phones can join at once. Texts also yield to busy air, queued link replies and the other phone's echo guard. The readout measures the time from requesting the send to starting the Web Audio buffer, then reports the waveform's duration separately. Speaker hardware can add latency. At the default 300 baud, sending `ping` takes about 0.88 seconds of airtime including the protocol header, error correction and smooth lead-in.
+
 The carrier choice draws on published smartphone experiments in the 18.5–20 kHz band. The default targets low audibility for people aged 65 and over. Hearing, speaker distortion, cases and microphone filtering vary, so audibility and range need checking with the actual phones. [Getreuer et al., Ultrasonic Communication Using Consumer Hardware](https://getreuer.info/papers/getreuer2018ultrasonic/index.html)
 
 ## Modem and transport

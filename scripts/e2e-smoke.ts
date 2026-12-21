@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { chromium, webkit, type Page } from 'playwright-core';
+import { modulate } from '../src/modem/modulator';
+import { DEFAULT_PARAMS } from '../src/modem/params';
 
 interface Burst { rate: number; pcm: string }
 declare global {
@@ -14,6 +16,19 @@ declare global {
 async function connectAudio(page: Page, other: Page) {
   await page.exposeFunction('sendToOtherPhone', (burst: Burst) => other.evaluate(b => window.playIntoMic(b), burst));
   await page.addScriptTag({ path: fileURLToPath(new URL('./virtual-mic.js', import.meta.url)) });
+}
+
+// A clean preamble and header followed by a splice between two different valid codewords.
+// The receiver should display the measured symbols even though the payload CRC fails.
+function damagedBurst(): Burst {
+  const rate = 48000;
+  const first = modulate(new Uint8Array(24).fill(0x33), rate, DEFAULT_PARAMS);
+  const second = modulate(new Uint8Array(24).fill(0x88), rate, DEFAULT_PARAMS);
+  const split = Math.floor(first.length * 0.65);
+  first.set(second.subarray(split), split);
+  const samples = new Float32Array(rate / 2 + first.length);
+  samples.set(first, rate / 2); // Let the sending phone release its echo blanking.
+  return { rate, pcm: Buffer.from(samples.buffer).toString('base64') };
 }
 
 async function cacheAndReopen(page: Page, url: string, carrier: string) {
@@ -42,8 +57,12 @@ try {
   for (const page of [host, crew]) page.on('pageerror', err => errors.push(err.message));
   await Promise.all([cacheAndReopen(host, url, '18500'), cacheAndReopen(crew, url, '18500')]);
   await Promise.all([connectAudio(host, crew), connectAudio(crew, host)]);
+  const plot = host.locator('[data-ui="constellation"]');
+  const emptyPlot = await plot.evaluate((c: HTMLCanvasElement) => c.toDataURL());
   await host.getByRole('button', { name: 'Run silent self-test' }).click();
   await host.locator('[data-ui="test-result"][data-passed="true"]').waitFor();
+  await host.locator('[data-ui="frame-report"][data-source="self-test"][data-outcome="passed"]').waitFor();
+  assert.notEqual(await plot.evaluate((c: HTMLCanvasElement) => c.toDataURL()), emptyPlot);
   assert.equal(await host.locator('[data-ui="roster-count"]').textContent(), '0 confirmed');
   await host.getByLabel('Your call sign').fill('Bridge');
   await host.getByRole('button', { name: 'Host a table' }).click();
@@ -54,18 +73,30 @@ try {
     host.locator('[data-ui="roster"]').getByText('Wren', { exact: true }).waitFor({ timeout: 90000 }),
     crew.locator('[data-ui="roster"]').getByText('Bridge', { exact: true }).waitFor({ timeout: 90000 }),
   ]);
+  for (const page of [host, crew]) {
+    await page.locator('[data-ui="frame-report"][data-source="microphone"][data-outcome="passed"]').waitFor();
+    assert.match(await page.locator('[data-ui="frame-snr"]').innerText(), /[\d.]+ dB/);
+  }
   for (const [sender, receiver, message] of [[host, crew, 'Crew aboard!'], [crew, host, 'All clear 🚢']] as const) {
     await sender.getByRole('textbox', { name: 'Test message' }).fill(message);
     await sender.getByRole('button', { name: 'Send', exact: true }).click();
     await receiver.locator('[data-ui="entries"] [data-kind="received"]').filter({ hasText: message }).first().waitFor();
+    await sender.locator('[data-ui="tx-stage"][data-stage="sent"]').waitFor();
+    assert.match(await sender.locator('[data-ui="tx-times"]').innerText(), /to playback · .+ airtime/);
   }
+  await crew.evaluate(burst => window.playIntoMic(burst), damagedBurst());
+  await crew.locator('[data-ui="frame-report"][data-source="microphone"][data-outcome="failed"]').filter({ hasText: 'CRC failed' }).waitFor();
+  assert.match(await crew.locator('[data-ui="constellation"]').getAttribute('aria-label') ?? '', /236 equalized symbols/);
+  await crew.getByLabel('Carrier', { exact: true }).selectOption('17500');
+  await crew.locator('[data-ui="frame-report"][data-source=""]').waitFor();
+  assert.equal(await crew.locator('[data-ui="tx-timing"]').isVisible(), false);
   await host.getByRole('button', { name: 'Stop microphone' }).click();
   await host.getByRole('button', { name: 'Host a table' }).waitFor();
   assert.deepEqual(errors, []);
-  console.log('Chromium ↔ WebKit: offline reopen, silent self-test, reciprocal acoustic check, two-way UTF-8 text, stop.');
+  console.log('Chromium ↔ WebKit: offline reopen, loopback and microphone constellations, two-way text with send timing, failed CRC diagnostics and retune.');
 } catch (error) {
   for (const page of inspected) {
-    const state = await page.locator('[data-ui="phase"], [data-ui="report"], [data-ui="error"], [data-ui="sent"], [data-ui="received"], [data-ui="entries"]').allTextContents();
+    const state = await page.locator('[data-ui="phase"], [data-ui="report"], [data-ui="error"], [data-ui="sent"], [data-ui="received"], [data-ui="entries"], [data-ui="frame-report"], [data-ui="rx-channel"], [data-ui="tx-times"], [data-ui="control-stage"]').allTextContents();
     console.error(page.context().browser()?.browserType().name(), state.join(' ').replace(/\s+/g, ' ').trim());
   }
   throw error;

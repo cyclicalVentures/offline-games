@@ -23,8 +23,8 @@ export class AcousticLink implements Link {
     });
   }
 
-  send(frame: Uint8Array, channel: number): Promise<void> {
-    return this.radio.send(frame, this.freqs[channel]);
+  send(frame: Uint8Array, channel: number, onStart?: (durationMs: number) => void): Promise<void> {
+    return this.radio.send(frame, this.freqs[channel], onStart);
   }
 
   listen(channels: number[]) {

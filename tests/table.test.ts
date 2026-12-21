@@ -9,6 +9,83 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
+it('starts a paired text promptly on quiet air and measures the waveform separately', async () => {
+  const air = new SimAir({ numChannels: 1 });
+  const host = new Table(air.createLink(), 'host', 10, 'Host', () => {});
+  host.peers.set(20, 'Crew');
+  const sent = host.sendText('ping');
+  expect(host.messageTiming?.stage).toBe('queued');
+  await vi.advanceTimersByTimeAsync(79);
+  expect(air.sent).toBe(0);
+  await vi.advanceTimersByTimeAsync(221);
+  const tx = host.messageTiming!;
+  expect(tx.stage).toBe('playing');
+  expect(tx.startedAt! - tx.requestedAt).toBeLessThanOrEqual(300);
+  expect(tx.airtimeMs).toBe(air.airtime(12));
+  expect(tx.waits.backoff).toBeGreaterThanOrEqual(80);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(await sent).toBe(true);
+  expect(tx.stage).toBe('sent');
+  host.close();
+});
+
+it('gives the sender time to reopen its microphone before an immediate text reply', async () => {
+  const air = new SimAir({ numChannels: 1 });
+  const link = air.createLink();
+  const host = new Table(link, 'host', 10, 'Host', () => {});
+  host.peers.set(20, 'Crew');
+  link.onFrame?.(encodeTableFrame({ type: Signal.Text, from: 20, to: 10, token: 5, body: 'ping' }), 0);
+  const reply = host.sendText('pong');
+  await vi.advanceTimersByTimeAsync(699);
+  expect(host.messageTiming?.stage).toBe('turnaround');
+  expect(air.sent).toBe(0);
+  await vi.advanceTimersByTimeAsync(350);
+  expect(host.messageTiming?.stage).toBe('playing');
+  expect(host.messageTiming!.waits.turnaround).toBeGreaterThanOrEqual(700);
+  expect(host.messageTiming!.waits.backoff).toBeGreaterThan(0);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(await reply).toBe(true);
+  host.close();
+});
+
+it('lets a welcome pass a waiting text and gives the crew time to return its receipt', async () => {
+  const air = new SimAir({ numChannels: 1 });
+  const link = air.createLink();
+  const host = new Table(link, 'host', 10, 'Host', () => {});
+  host.peers.set(21, 'Other crew');
+  const playback = vi.spyOn(link, 'send');
+  const text = host.sendText('ping');
+  await vi.advanceTimersByTimeAsync(30);
+  link.onFrame?.(encodeTableFrame({ type: Signal.Join, from: 20, to: 10, token: 5, body: 'Crew' }), 0);
+  await vi.advanceTimersByTimeAsync(1800);
+  expect(playback.mock.calls.map(call => call[0][1])).toEqual([Signal.Welcome]);
+  link.onFrame?.(encodeTableFrame({ type: Signal.Receipt, from: 20, to: 10, token: 5, body: '' }), 0);
+  await vi.advanceTimersByTimeAsync(2500);
+  expect(await text).toBe(true);
+  expect(host.peers.get(20)).toBe('Crew');
+  expect(playback.mock.calls.map(call => call[0][1])).toEqual([Signal.Welcome, Signal.Text]);
+  expect(host.messageTiming!.waits.queued).toBeGreaterThan(500);
+  expect(host.messageTiming!.waits.turnaround).toBeGreaterThan(300);
+  host.close();
+});
+
+it('reports occupied air and never transmits through a busy timeout', async () => {
+  const air = new SimAir({ numChannels: 1 });
+  const link = air.createLink();
+  vi.spyOn(link, 'isBusy').mockReturnValue(true);
+  const host = new Table(link, 'host', 10, 'Host', () => {});
+  host.peers.set(20, 'Crew');
+  const sent = host.sendText('ping');
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(host.messageTiming?.stage).toBe('busy');
+  await vi.advanceTimersByTimeAsync(22000);
+  expect(await sent).toBe(false);
+  expect(host.messageTiming?.startedAt).toBeNull();
+  expect(host.messageTiming?.waits.busy).toBeGreaterThanOrEqual(22000);
+  expect(air.sent).toBe(0);
+  host.close();
+});
+
 it.each([14, 232, 239])('five crew join together, exchange UTF-8 text and recheck (seed %i)', async seed => {
   vi.mocked(Math.random).mockImplementation(rng(seed));
   const air = new SimAir({ numChannels: 1, rand: rng(73), lossRate: 0.04 });

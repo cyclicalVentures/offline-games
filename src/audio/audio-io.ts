@@ -130,7 +130,7 @@ export class AudioIO {
     if (this.ctx && !this.sending && performance.now() >= this.muteUntil) this.onSamples?.(input);
   }
 
-  async transmit(samples: Float32Array): Promise<void> {
+  async transmit(samples: Float32Array, onStart?: (durationMs: number) => void): Promise<void> {
     const ctx = this.ctx;
     if (!ctx || this.sending) throw new Error('The radio is unavailable.');
     this.sending = true;
@@ -150,6 +150,7 @@ export class AudioIO {
           this.output = { source, gain, finish: resolve };
           source.onended = () => resolve();
           source.start();
+          onStart?.(buffer.duration * 1000);
         });
       } finally {
         source.onended = null;

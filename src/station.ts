@@ -1,9 +1,9 @@
-import { Demodulator } from './modem/demodulator';
+import { Demodulator, type FrameResult } from './modem/demodulator';
 import { modulate } from './modem/modulator';
 import { CARRIER_OPTIONS } from './modem/params';
 import { AcousticLink } from './net/acoustic-link';
 import { radio } from './net/radio';
-import { Check, displayId, EntryKind, MAX_NAME_BYTES, randomId, Role, Table } from './net/table';
+import { Check, displayId, EntryKind, MAX_NAME_BYTES, randomId, Role, Table, type TransmissionTiming } from './net/table';
 import { loadString, saveString } from './settings';
 
 export { CARRIER_OPTIONS };
@@ -11,6 +11,12 @@ export { MAX_NAME_BYTES, MAX_TEXT_BYTES } from './net/table';
 
 type Phase = 'off' | 'starting' | 'listening' | 'sending';
 type Entry = { id: number; time: number; kind: EntryKind; text: string };
+export interface DiagnosticFrame {
+  result: FrameResult;
+  source: 'microphone' | 'self-test';
+  time: number;
+  carrierHz: number;
+}
 export interface StationState {
   phase: Phase;
   role: Role | null;
@@ -29,6 +35,9 @@ export interface StationState {
   check: Check;
   error: string | null;
   entries: readonly Entry[];
+  frame: DiagnosticFrame | null;
+  messageTiming: TransmissionTiming | null;
+  controlTiming: TransmissionTiming | null;
 }
 
 const encoder = new TextEncoder();
@@ -61,6 +70,7 @@ class Station {
   private failed = 0;
   private entries: Entry[] = [];
   private entryId = 0;
+  private frame: DiagnosticFrame | null = null;
   private generation = 0;
   private stopping: Promise<void> | null = null;
 
@@ -71,10 +81,10 @@ class Station {
       this.notify();
     });
     radio.onFrame((frame, hz) => {
-      if (!frame.ok && this.table && hz === radio.settings.modem.carrierHz) {
-        this.failed++;
-        this.notify();
-      }
+      if (!this.table || hz !== radio.settings.modem.carrierHz) return;
+      this.frame = { result: frame, source: 'microphone', time: Date.now(), carrierHz: hz };
+      if (!frame.ok) this.failed++;
+      this.notify();
     });
     radio.onInterrupted = () => {
       void this.stop();
@@ -92,6 +102,7 @@ class Station {
       peers: Array.from(t?.peers ?? [], ([id, name]) => ({ id: displayId(id), name })),
       sent: t?.sent ?? 0, received: t?.received ?? 0, failed: this.failed,
       check: t?.check ?? 'idle', error: this.error, entries: this.entries,
+      frame: this.frame, messageTiming: t?.messageTiming ?? null, controlTiming: t?.controlTiming ?? null,
     };
   }
 
@@ -144,6 +155,7 @@ class Station {
     saveString('sonar.callSign', chosen);
     this.role = role;
     this.phase = 'starting';
+    this.frame = null;
     this.error = null;
     this.notify();
     try {
@@ -197,6 +209,7 @@ class Station {
       catch (e) { this.report('error', micError(e)); return; }
       this.closeTable();
       radio.setCarriers([]);
+      this.frame = null;
       radio.settings.modem.carrierHz = carrierHz;
     }
     if (volume !== undefined && Number.isFinite(volume))
@@ -222,6 +235,7 @@ class Station {
       const rx = new Demodulator(fs, params);
       let matched = false;
       rx.onFrame = f => {
+        this.frame = { result: f, source: 'self-test', time: Date.now(), carrierHz: params.carrierHz };
         if (f.ok && f.payload?.length === payload.length && f.payload.every((v, i) => v === payload[i])) matched = true;
       };
       const pad = new Float32Array(Math.ceil(fs / 5));
@@ -234,6 +248,15 @@ class Station {
   }
 
   level(): number { return this.table ? Math.min(1, radio.level) : 0; }
+
+  receiver() {
+    const demod = this.table && radio.demodFor(radio.settings.modem.carrierHz);
+    if (!demod || radio.transmitting) return null;
+    return {
+      state: demod.receiveState, busy: demod.busy, peak: demod.corrPeak,
+      aboveFloorDb: demod.bandPower > 1e-12 ? 10 * Math.log10(demod.bandPower / demod.noiseFloor) : null,
+    };
+  }
 
   clearLog() {
     this.entries = [];

@@ -220,6 +220,8 @@ export class Demodulator {
     return this.state !== 'search' || this.bandPower > 6 * this.noiseFloor;
   }
 
+  get receiveState(): State { return this.state; }
+
   /** Discard any partially received frame (e.g. after we transmitted ourselves). */
   resetFrame() {
     this.state = 'search';
