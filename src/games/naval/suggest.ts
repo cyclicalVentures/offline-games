@@ -3,17 +3,23 @@ import type { Build, Order, Room } from './model';
 import { isPort, isStrait, productionPerBot } from './chart';
 import { finishBeat, gunAndWinchBeats, hasCargo, inGunRange, lightCard } from './combat';
 import { SLOTS } from './model';
+import { suggestTenders } from './suggest-tenders';
 import { ternPriority } from './tern';
 import { buildCost } from './systems';
 
 /** Evaluate public positions and this captain’s last readings. */
 export function suggestOrder(g: NavalGame, slot: number): Order {
+  const flagship = suggestFlagship(g, slot);
+  return g.chartId === 'reaches' ? suggestTenders(g, slot, flagship) : flagship;
+}
+function suggestFlagship(g: NavalGame, slot: number): Order {
   const ship = g.ships[slot],
     idle = g.idle(slot),
     n = g.ships.length,
     center = g.sites.length - 1;
   const home = g.sites.find((s) => s.kind === 'home' && s.owner === slot)!.id;
   const regional = g.chartId === 'tern';
+  const large = regional || g.chartId === 'reaches';
   // Spread equally accessible openings around the table. The voyage seed rotates
   // these recommendations between flags; all captains can still order any course.
   const rotation = Math.imul(g.seed, 0x9e3779b1) >>> 30;
@@ -38,7 +44,7 @@ export function suggestOrder(g: NavalGame, slot: number): Order {
     const expansion = regional && style === 2 && next?.id === 'shipyard';
     return { ...idle, path: [expansion ? 12 + g.sites[home].sector! : home + 2], lift: true };
   }
-  const distances = regional ? g.distancesTo(slot, center) : [];
+  const distances = large ? g.distancesTo(slot, center) : [];
   const sector = g.sites[home].sector!;
   const relative = (id: number) => {
     if (id === center) return center;
@@ -60,7 +66,7 @@ export function suggestOrder(g: NavalGame, slot: number): Order {
     crew = g.fleet(slot).length;
   let shore: number | null = null,
     aboard = crew;
-  if (regional && isPort(current) && current.owner === slot) {
+  if (large && isPort(current) && current.owner === slot) {
     const berths = g.berths(current.id).length;
     // Retain a working crew. Bring one reserve from a sheltered Station for the frontier.
     if (current.region === 'frontier' && berths < 2 && crew > 3)
@@ -69,7 +75,7 @@ export function suggestOrder(g: NavalGame, slot: number): Order {
       shore = berths - 1;
     if (shore !== null) aboard = crew + berths - shore;
   }
-  const energyIncome = regional
+  const energyIncome = large
     ? g.sites.reduce((sum, site) => {
         if (site.kind !== 'station' || site.owner !== slot) return sum;
         return (
@@ -114,11 +120,17 @@ export function suggestOrder(g: NavalGame, slot: number): Order {
         value +=
           10 -
           finishBeat(g, ship, site, time.winchBeat) +
-          (site.kind === 'station' && (regional ? energyIncome < 2 : ship.energy < 3) ? 4 : 0);
+          (site.kind === 'station' && (large ? energyIncome < 2 : ship.energy < 3) ? 4 : 0);
         if (site.region === 'frontier') {
           value += g.round < 7 ? 4 : 1;
           if (site.kind === 'station' && energyIncome < 3 && g.round < 7) value += 4;
           if (card?.id === 'strait' || next?.id === 'strait') value += 3;
+        }
+        if (card?.id === 'region' && site.regionId !== g.sites[home].regionId) {
+          const missing = g.sites.filter(
+            (s) => isPort(s) && s.regionId === site.regionId && s.owner !== slot,
+          ).length;
+          value += missing === 1 ? 40 : missing === 2 ? 6 : 0;
         }
         if (card?.id === 'raid' && site.owner !== null) value += 35;
         if (
@@ -148,14 +160,28 @@ export function suggestOrder(g: NavalGame, slot: number): Order {
       order.fire = { target: target.slot, room };
       value += card?.id === 'broadside' ? 38 - time.gunBeat * 2 : 3;
     }
+    if (
+      g.chartId === 'reaches' &&
+      !order.fire &&
+      energy > 0 &&
+      time.gunBeat <= 4 &&
+      !ship.broken.includes('guns') &&
+      !(delivery && card?.id === 'last' && energy < 2)
+    ) {
+      const boat = g.tenders.find((t) => t.slot !== slot && t.site === id);
+      if (boat) {
+        order.fire = { target: boat.slot, room: 'tender', tender: boat.id };
+        value += 2;
+      }
+    }
     if (lightCard(next) && id === center) value += 12;
-    if (regional) {
+    if (large) {
       const gain = distances[ship.site] - distances[id];
       if (lightCard(card)) value += gain * 8;
       else if (lightCard(next)) value += gain * (next?.id === 'last' ? 11 : 7);
       else if (g.round >= 3 && distances[id] < distances[home]) value += gain * 3;
     }
-    if (regional && lightCard(next) && distances[id] <= 2) {
+    if (large && lightCard(next) && distances[id] <= 2) {
       const nextEnergy = energy - Number(order.fire !== null) + energyIncome;
       const needed = 1 + Number(next?.id === 'last') + Number(distances[id] === 2);
       if (nextEnergy >= needed) value += 5;
@@ -167,7 +193,7 @@ export function suggestOrder(g: NavalGame, slot: number): Order {
         { slot: 'aft', module: 'turbine' },
       ];
       const build = plan.find((b) => typeof b === 'object' && ship.deck[SLOTS.indexOf(b.slot)] !== b.module);
-      if (regional && aboard < 4 && card?.id !== 'shipyard' && ship.titanium >= buildCost('bot')) {
+      if (large && aboard < 4 && card?.id !== 'shipyard' && ship.titanium >= buildCost('bot')) {
         order.build = 'bot';
         value += 5;
       } else if (build && ship.titanium >= buildCost(build)) {

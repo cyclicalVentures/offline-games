@@ -128,3 +128,18 @@ it('allows an early completed lift to stand and protects guarded sites and the L
   );
   expect(g.sites[10].owner).toBe(1);
 });
+
+it('suggests distinct opening captures, crews an empty outpost and routes around guarded targets',()=>{
+  const g=reaches(2), opening=g.suggest(0);
+  expect(opening.path).toEqual([2]);
+  expect(opening.tenders?.[0]).toMatchObject({route:3,lift:true});
+  expect(g.reveal([opening,g.suggest(1)])).toBe(true);
+  expect(g.sites[2].owner).toBe(0);expect(g.sites[3].owner).toBe(0);
+  const tender=g.tenders[0];tender.site=4;g.sites[4].owner=0;
+  expect(g.suggest(0).tenders?.[0].transfer).toEqual({with:'berths',count:-1});
+  tender.site=5;g.sites[5].owner=1;
+  for(const b of g.berths(10))b.shore=5;
+  const next=g.suggest(0);
+  expect(next.tenders?.[0].route).toBeGreaterThan(0);
+  expect(g.preview(0,next).legal).toBe(true);
+});
