@@ -1,6 +1,6 @@
 # Sonar Link
 
-An offline-first PWA for checking acoustic links between three to six phones around a dining table. One phone hosts, the others join as crew, and each uses its built-in speaker and microphone. This stage prepares the transport for a game. [Open the GitHub Pages app](https://kennethmitra.github.io/offline-games/)
+An offline-first PWA for checking acoustic links between three to six phones around a dining table. One phone hosts, the others join as crew, and each uses its built-in speaker and microphone. This stage prepares the transport for a game. [Open the 18.5 kHz modem preview for phone testing](https://cyclicalventures.github.io/offline-games/)
 
 ## Before boarding
 
@@ -44,4 +44,4 @@ npm run test:browser
 
 The unit suite covers carrier-band leakage, 44.1/48 kHz conversion with clock drift, simulated echoes and noise, simultaneous crew joins, lost frames, and replicated game sessions. The browser checks pass actual modem PCM between Chromium and WebKit through virtual microphones, then exercise Chromium’s file-backed capture pipeline. Real speaker-to-microphone performance needs a device trial.
 
-The repository’s GitHub Pages workflow builds and deploys changes merged to `main`.
+The repository’s GitHub Pages workflow builds and deploys changes merged to `main`. [Open the main deployment](https://kennethmitra.github.io/offline-games/)
