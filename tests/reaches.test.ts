@@ -143,3 +143,15 @@ it('suggests distinct opening captures, crews an empty outpost and routes around
   expect(next.tenders?.[0].route).toBeGreaterThan(0);
   expect(g.preview(0,next).legal).toBe(true);
 });
+
+it('charges paired audit purchases after income and limits the live game to its sealed build', () => {
+  const run = (trial: boolean) => {
+    const g = reaches(2);
+    g.ships[0].titanium = 5;
+    const orders = [{ ...g.idle(0), build: 'tender' as const }, g.idle(1)];
+    expect(g.reveal(orders, trial ? ['bot', 'none'] : undefined)).toBe(true);
+    return [g.reports[0].events.filter(e => e.kind === 'build').length, g.ships[0].titanium, g.fleet(0).length];
+  };
+  expect(run(false)).toEqual([1, 4, 4]);
+  expect(run(true)).toEqual([2, 1, 5]);
+});

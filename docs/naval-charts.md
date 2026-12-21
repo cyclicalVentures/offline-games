@@ -86,6 +86,38 @@ The chart fills up just as well at every table size. Two-captain games are fine 
 
 The prototype also used an older card set (Harbor master instead of Shipyard, Claim a region instead of Strait watch), and it repeats the shuffled deck to fill longer games. These numbers compare settings with each other. Only a table playtest will show how people play.
 
+## Reaches audit with the shipping modules and tenders
+
+The ten-round game and the in-app suggested orders played 120 seeds at each table size. Each seed ran once per ordered assignment of distinct hulls to seats. This gave every hull equal representation and produced 7,200 games under the published one-build rule.
+
+| Captains | Games | Distinct sites visited by each seat | Neutral outposts at finish | Raids/game | Flagship hits/game | Tender hits/game | Unspent titanium/captain |
+| ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 2 | 1,440 | 14.18 / 14.18 | 0.62 of 16 | 30.01 | 2.95 | 0.00 | 12.94 |
+| 3 | 2,880 | 15.89 / 15.89 / 15.89 | 0.88 of 24 | 33.90 | 4.92 | 0.10 | 17.15 |
+| 4 | 2,880 | 16.55 / 16.54 / 16.55 / 16.55 | 1.02 of 32 | 39.46 | 7.38 | 0.17 | 19.34 |
+
+A visit includes the flagship, its intermediate Boost stop and either tender. A raid counts each time an enemy flag changes hands, including repeat captures of the same port. Hits are shots that landed, including armor stops and return fire.
+
+| Captains | A round-five leader won | Sole leader won when there was one | Win share by seat | Gunboat | Cutter | Tug | Trader |
+| ---: | ---: | --- | --- | ---: | ---: | ---: | ---: |
+| 2 | 89.72% | 75.08% of 594 | 50.00 / 50.00% | 26.39% | 26.39% | 36.11% | 11.11% |
+| 3 | 67.50% | 50.00% of 1,500 | 33.33 / 33.33 / 33.33% | 22.48% | 23.32% | 38.58% | 15.63% |
+| 4 | 60.69% | 49.82% of 1,084 | 25.00 / 25.07 / 25.00 / 24.93% | 16.25% | 21.04% | 42.01% | 20.69% |
+
+The first leader column counts a win if any captain tied for the VP lead after round five wins or shares the final chart. Final standings use outposts to break VP ties. Seat and hull shares split a shared win evenly. At four the seats finished within 0.14 percentage points of each other. The Tug took 42% of the win credit and tenders drew fewer than one hit per game at all three sizes. The two-phone game also favored early leaders. These are results for the suggestion policy. Human tables may aim at tenders, defend a bay or contest the Lighthouse differently.
+
+### Trial with two builds
+
+Four-player games finished close to the 20-titanium threshold, so the audit replayed the same 7,200 setups with an optional second purchase. It sealed both purchases before movement and used the same crew and module priorities for the second, after reserving the first purchase’s cost. Both resolved at the normal build step after income and repairs, under the usual ownership and affordability checks.
+
+| Captains | Unspent titanium, one → two builds | Purchases/captain | Fitted slots/captain | Raids/game | Flagship hits/game |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 12.94 → 11.06 | 4.71 → 5.45 | 2.93 → 2.96 | 30.01 → 30.03 | 2.95 → 2.99 |
+| 3 | 17.15 → 15.23 | 4.24 → 4.99 | 2.72 → 2.88 | 33.90 → 33.98 | 4.92 → 5.12 |
+| 4 | 19.34 → 17.43 | 3.83 → 4.53 | 2.48 → 2.74 | 39.46 → 39.92 | 7.38 → 7.60 |
+
+Two builds spent about two more titanium per captain. At four, the Tug's win share fell from 42.01% to 32.22% and the Trader's rose from 20.69% to 37.64%. The published game keeps one build per round. Reproduce the full comparison, including both variants’ halfway, seat and hull results, with `node --import tsx scripts/audit-naval.ts --chart=reaches --seeds=120 --builds=compare`.
+
 ## Tern Sound
 
 Four sheltered bays surround a chain of rich outposts. Home is protected. The rest of a bay is defensible because of its approaches. An invader has to sail through the mouth and past the expansion Yard to reach the inner Station and starting Yard. After a tow, you can get back to either neighboring frontier with a single Boost.

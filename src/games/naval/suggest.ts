@@ -1,11 +1,25 @@
 import type { NavalGame } from './game';
-import type { Build, Order, Room } from './model';
+import type { Build, CardId, Order, Room, Ship } from './model';
 import { isPort, isStrait, productionPerBot } from './chart';
 import { finishBeat, gunAndWinchBeats, hasCargo, inGunRange, lightCard } from './combat';
 import { SLOTS } from './model';
 import { suggestTenders } from './suggest-tenders';
 import { ternPriority } from './tern';
 import { buildCost } from './systems';
+
+const investments: Extract<Build, object>[] = [
+  { slot: 'fore', module: 'bunks' },
+  { slot: 'mid', module: 'capacitor' },
+  { slot: 'aft', module: 'turbine' },
+];
+
+export function suggestedInvestment(ship: Ship, aboard: number, large: boolean, card?: CardId): Build {
+  const next = investments.find(b => ship.deck[SLOTS.indexOf(b.slot)] !== b.module);
+  if (large && aboard < 4 && card !== 'shipyard' && ship.titanium >= buildCost('bot')) return 'bot';
+  if (next && ship.titanium >= buildCost(next)) return next;
+  if (card === 'shipyard' && ship.titanium >= 2) return { slot: 'fore', module: 'armor' };
+  return 'none';
+}
 
 /** Evaluate public positions and this captain’s last readings. */
 export function suggestOrder(g: NavalGame, slot: number): Order {
@@ -187,22 +201,8 @@ function suggestFlagship(g: NavalGame, slot: number): Order {
       if (nextEnergy >= needed) value += 5;
     }
     if (site.owner === slot || capture) {
-      const plan: Build[] = [
-        { slot: 'fore', module: 'bunks' },
-        { slot: 'mid', module: 'capacitor' },
-        { slot: 'aft', module: 'turbine' },
-      ];
-      const build = plan.find((b) => typeof b === 'object' && ship.deck[SLOTS.indexOf(b.slot)] !== b.module);
-      if (large && aboard < 4 && card?.id !== 'shipyard' && ship.titanium >= buildCost('bot')) {
-        order.build = 'bot';
-        value += 5;
-      } else if (build && ship.titanium >= buildCost(build)) {
-        order.build = build;
-        value += card?.id === 'shipyard' ? 42 : 5;
-      } else if (card?.id === 'shipyard' && ship.titanium >= 2) {
-        order.build = { slot: 'fore', module: 'armor' };
-        value += 42;
-      }
+      order.build = suggestedInvestment(ship, aboard, large, card?.id);
+      if (order.build !== 'none') value += card?.id === 'shipyard' ? 42 : 5;
     }
     if (id === home && ship.broken.length) value += ship.broken.length * 4;
     if (value > top) {

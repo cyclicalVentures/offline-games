@@ -1,5 +1,6 @@
 /** All 6! objective orders, equal weight, using the production rules and suggestions. */
 import assert from 'node:assert/strict';
+import { auditReaches } from './audit-reaches';
 import { cardOrder, CHARTS } from '../src/games/naval/chart';
 import { NavalGame } from '../src/games/naval/game';
 import { CAPTAINS, CHART_IDS, HULLS, type ChartId, type Hull } from '../src/games/naval/model';
@@ -57,6 +58,15 @@ function seatings(available: readonly Hull[]): Hull[][] {
 const onlyChart = process.argv.find((arg) => arg.startsWith('--chart='))?.slice(8);
 if (onlyChart && !CHART_IDS.some((id) => id === onlyChart)) throw new Error('Unknown chart ' + onlyChart);
 for (const chart of CHART_IDS.filter((id) => !onlyChart || id === onlyChart)) {
+  if(chart==='reaches'){
+    const seeds=Number(process.argv.find(arg=>arg.startsWith('--seeds='))?.slice(8)??120);
+    assert.ok(Number.isInteger(seeds)&&seeds>=1);
+    const builds = process.argv.find(arg=>arg.startsWith('--builds='))?.slice(9) ?? '1';
+    assert.ok(['1','2','compare'].includes(builds), 'Use --builds=1, 2, or compare');
+    const limits: (1|2)[] = builds === 'compare' ? [1,2] : [builds === '2' ? 2 : 1];
+    for(const count of [2,3,4]) for(const limit of limits) console.log(JSON.stringify(auditReaches(count,seeds,limit)));
+    continue;
+  }
   if (process.argv.includes('--hulls')) {
     // Twelfths are exact even for a three-way draw. Each game awards one total win.
     const hullCredit = Object.fromEntries(HULLS.map((h) => [h, 0])) as Record<Hull, number>;

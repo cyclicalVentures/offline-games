@@ -102,6 +102,8 @@ export interface Preview {
   warnings: string[];
 }
 export interface MatchEvent {
+  shot?: { target: 'flagship' | 'tender'; hit: boolean };
+  previousOwner?: number | null;
   beat: number | null;
   text: string;
   site?: number;

@@ -24,6 +24,10 @@ function serviceWorker(): Plugin {
     apply: 'build',
     generateBundle(_opts, bundle) {
       const files = new Set<string>(['./', ...pages.map(page => './'+page)]);
+      for (const fileName of ['docs/naval-game-rules.md', 'docs/naval-charts.md', 'docs/naval-ship-modules.md']) {
+        this.emitFile({ type: 'asset', fileName, source: readFileSync(fileName, 'utf8') });
+        files.add('./' + fileName);
+      }
       for (const name of Object.keys(bundle)) files.add('./' + name);
       for (const p of listFiles('public')) files.add('./' + relative('public', p).replace(/\\/g, '/'));
       files.delete('./sw.js');

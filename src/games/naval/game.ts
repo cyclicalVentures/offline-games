@@ -9,7 +9,7 @@ import { activationCost, MODULES } from './systems';
 import { suggestOrder } from './suggest';
 import { CAPTAINS, MIN_CAPTAINS, DEFAULT_CHART, ROOMS, SLOTS } from './model';
 import type {
-  Bot, Tender,
+  Bot, Build, Tender,
   CardId,
   ChartId,
   ChartResult,
@@ -270,11 +270,14 @@ export class NavalGame {
       best = Math.max(...totals);
     return this.ships.filter((s) => totals[s.slot] === best).map((s) => s.slot);
   }
-  reveal(orders: readonly Order[]): boolean {
+  // The offline balance audit can seal a second purchase. Network and local play seal one.
+  reveal(orders: readonly Order[], auditBuilds?: readonly Build[]): boolean {
     if (
       orders.length !== this.ships.length ||
       !orders.length ||
-      orders.some((o, slot) => !this.preview(slot, o).legal)
+      orders.some((o, slot) => !this.preview(slot, o).legal) ||
+      (auditBuilds && (auditBuilds.length !== orders.length || auditBuilds.some((build, slot) =>
+        !this.preview(slot, { ...orders[slot], build }).legal)))
     )
       return false;
     const report: RoundReport = {
@@ -297,7 +300,7 @@ export class NavalGame {
       scored: [],
       chartResult: null,
     };
-    resolveRound(this, orders, report);
+    resolveRound(this, orders, report, auditBuilds);
     report.endTenders=this.tenders.map(t=>({...t}));
     report.endSites = this.ships.map((s) => s.site);
     this.reports.push(report);

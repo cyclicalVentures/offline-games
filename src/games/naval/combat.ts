@@ -3,7 +3,7 @@ import {
   ROOMS,
   SLOTS,
   captainName,
-  type Bot,
+  type Bot, type MatchEvent,
   type Objective,
   type Order,
   type Room,
@@ -76,8 +76,8 @@ export function fight(
     beat: number,
     actor: number,
     text: string,
-    kind: 'fire' | 'return' | 'damage' | 'lift' | 'tie',
-  ) => report.events.push({ beat, site: ships[actor].site, actor, text, kind });
+    kind: 'fire' | 'return' | 'damage' | 'lift' | 'tie', shot?:MatchEvent['shot'],
+  ) => report.events.push({ beat, site: ships[actor].site, actor, text, kind, ...(shot?{shot}:{}) });
 
   // Resolve a whole volley from a snapshot. All guns already discharged in this
   // group still land their shots, including ships hit by the same volley.
@@ -96,7 +96,7 @@ export function fight(
           '’s ' +
           ROOM_NAMES[shot.room] +
           (hit ? '.' : ' and missed.'),
-        reaction ? 'return' : 'fire',
+        reaction ? 'return' : 'fire', {target:'flagship',hit},
       );
       if (hit) landed.push(shot);
     }
@@ -157,7 +157,7 @@ export function fight(
         if(fire.room==='tender') {
           const boat=board.tenders.find(t=>t.id===fire.tender)!;
           const hit=ship.site===boat.site && sites[boat.site].kind!=='home';
-          event(beat,ship.slot,name(ship.slot)+(hit?' hit ':' missed ')+name(boat.slot)+'’s '+tenderName(boat.id)+'.','fire');
+          event(beat,ship.slot,name(ship.slot)+(hit?' hit ':' missed ')+name(boat.slot)+'’s '+tenderName(boat.id)+'.','fire',{target:'tender',hit});
           if(hit) disabledTenders.add(boat.id);
         } else shots.push({ shooter: ship.slot, ...fire });
       }

@@ -1,7 +1,7 @@
 import { addBot, isPort, isStrait, productionPerBot } from './chart';
 import { fight, gunAndWinchBeats, type Board, type Completion } from './combat';
 import { planFleet,tenderRoutes,tenderOrder,tenderName } from './tenders';
-import { captainName, ROOMS, SLOTS, type Order, type RoundReport } from './model';
+import { captainName, ROOMS, SLOTS, type Build, type Order, type RoundReport } from './model';
 import { activationCost, buildCost, buildName, fitted, ROOM_NAMES } from './systems';
 
 function tow(board: Board, tows: Map<number, Set<number>>, report: RoundReport) {
@@ -35,7 +35,7 @@ function earliest(attempts: Completion[]) {
   const time = Math.min(...attempts.map((a) => a.time));
   return attempts.filter((a) => a.time === time);
 }
-export function resolveRound(board: Board, orders: readonly Order[], report: RoundReport) {
+export function resolveRound(board: Board, orders: readonly Order[], report: RoundReport, auditBuilds?: readonly Build[]) {
   const { ships, sites, bots } = board,
     name = (slot: number) => captainName(ships, slot);
   const timings = ships.map((ship) => {
@@ -78,12 +78,13 @@ export function resolveRound(board: Board, orders: readonly Order[], report: Rou
       }
       raids.push(win);
     }
+    const previousOwner=site.owner;
     site.owner = win.slot;
     report.events.push({
       beat: win.beat,
       site: site.id,
       actor: win.slot,
-      kind: 'capture',
+      kind: 'capture',previousOwner,
       text: name(win.slot) + ' captured ' + site.name + '.',
     });
   }
@@ -131,26 +132,29 @@ export function resolveRound(board: Board, orders: readonly Order[], report: Rou
         text: name(s.slot) + ' repaired ' + ROOM_NAMES[room] + (free ? ' for free.' : ' for 1 titanium.'),
       });
     }
-    const build = orders[s.slot].build;
-    if (build === 'none') continue;
-    if (sites[s.site].owner !== s.slot || s.titanium < buildCost(build)) {
-      report.events.push({ beat: null, text: name(s.slot) + ' could not finish the build.' });
-      continue;
+    const purchases = auditBuilds ? [orders[s.slot].build, auditBuilds[s.slot]] : [orders[s.slot].build];
+    for (const build of purchases) {
+      if (build === 'none') continue;
+      const fullFleet = build === 'tender' && board.tenders.filter(t => t.slot === s.slot).length >= 2;
+      if (fullFleet || sites[s.site].owner !== s.slot || s.titanium < buildCost(build)) {
+        report.events.push({ beat: null, text: name(s.slot) + ' could not finish the build.' });
+        continue;
+      }
+      s.titanium -= buildCost(build);
+      if (build === 'bot') addBot(bots, s.slot, null);
+      else if(build==='tender') board.tenders.push({id:s.slot*2+1,slot:s.slot,site:s.site});
+      else {
+        s.deck[SLOTS.indexOf(build.slot)] = build.module;
+        builders.push(s.slot);
+      }
+      report.events.push({
+        beat: null,
+        site: s.site,
+        actor: s.slot,
+        kind: 'build',
+        text: name(s.slot) + ' built ' + buildName(build) + '.',
+      });
     }
-    s.titanium -= buildCost(build);
-    if (build === 'bot') addBot(bots, s.slot, null);
-    else if(build==='tender') board.tenders.push({id:s.slot*2+1,slot:s.slot,site:s.site});
-    else {
-      s.deck[SLOTS.indexOf(build.slot)] = build.module;
-      builders.push(s.slot);
-    }
-    report.events.push({
-      beat: null,
-      site: s.site,
-      actor: s.slot,
-      kind: 'build',
-      text: name(s.slot) + ' built ' + buildName(build) + '.',
-    });
   }
   const card = report.card;
   if (card) {
