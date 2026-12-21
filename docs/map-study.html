@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Last Light · Map study</title>
+    <style>@font-face{font-family:Condensed;src:url(../assets/barlow-condensed-bold-latin-v1xN8_Wq.woff2)format("woff2");font-weight:700}*{box-sizing:border-box}html{--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark;color:#fff1cd;background:#092f34;font:16px/1.45 system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Noto Sans,Ubuntu,Cantarell,Helvetica Neue,sans-serif}body{margin:0}main{width:min(100%,1030px);margin:0 auto;padding:clamp(12px,3vw,30px)}h1,h2,button,summary{font-family:Condensed,system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Noto Sans,Ubuntu,Cantarell,Helvetica Neue,sans-serif}h1{margin:0 0 8px;font-size:clamp(32px,6vw,52px);line-height:1}h2{margin:0;font-size:26px}p{max-width:62ch;margin:.25rem 0 .7rem}.switch,.reach{flex-wrap:wrap;gap:5px;display:flex}.switch{margin:15px 0 10px}button,summary{cursor:pointer;font-size:18px}button{color:#fff1cd;background:#124344;border:1px solid #92ada1;border-radius:5px;min-height:44px;padding:6px 13px}button[aria-pressed=true]{color:#153d39;background:#f1d497;border-color:#f1d497}a{color:#ffde9d}a:focus-visible{outline-offset:2px;outline:3px solid #ffb364}button:focus-visible{outline-offset:2px;outline:3px solid #ffb364}summary:focus-visible{outline-offset:2px;outline:3px solid #ffb364}.layout{border:1px solid #699182;border-radius:8px;grid-template-columns:minmax(0,1fr) minmax(230px,28%);display:grid;overflow:hidden}.board{background:#175749;position:relative}.board canvas{touch-action:manipulation;width:100%;height:auto;display:block}.panel{background:#143d40;padding:clamp(12px,2vw,22px)}#loc{margin:17px 0 1px}#kind{color:#dbca99;margin:0 0 12px}#reach{color:#f5da9d;font-weight:700}.legend{color:#d4e4ce;margin:12px 0 0;font-size:14px}.legend b{color:#ffce75}details{margin-top:14px}summary{color:#ffde9d;min-height:44px;padding:9px 0}.list{flex-wrap:wrap;gap:5px;display:flex}.list button{font:inherit;font-size:14px}.counts{color:#c5d7c8;margin:.3rem 0 .8rem;font-size:14px}@media (max-width:720px){.layout{display:block}.panel{border-top:1px solid #688b7b}.panel h2,#loc{margin-top:10px}.counts{margin-top:.1rem}}@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}</style>
+    <script type="module" crossorigin src="../assets/map-study-C48bVrVw.js"></script>
+    <link rel="modulepreload" crossorigin href="../assets/modulepreload-polyfill-BonPLR5H.js">
+    <link rel="modulepreload" crossorigin href="../assets/chart-CdnOO2Vc.js">
+    <link rel="modulepreload" crossorigin href="../assets/chart-CqbrYJJ4.js">
+  </head>
+  <body>
+    <main>
+      <h1>Last Light map study</h1>
+      <p>
+        Explore a larger archipelago alongside the current four-captain chart. Tap an island or passage to see
+        where a ship there could sail.
+      </p>
+      <p><a href="../index.html">Play Last Light</a></p>
+      <div class="switch" role="group" aria-label="Chart">
+        <button id="wide" aria-pressed="true">Tern Sound · concept</button
+        ><button id="open" aria-pressed="false">Open Sea · playable layout</button>
+      </div>
+      <div class="layout">
+        <div class="board">
+          <canvas
+            id="chart"
+            role="img"
+            aria-label="Interactive sea chart. The location list below offers the same controls."
+          ></canvas>
+        </div>
+        <section class="panel">
+          <h2 id="title"></h2>
+          <p class="counts" id="counts"></p>
+          <p id="desc"></p>
+          <div class="reach" role="group" aria-label="Sailing range">
+            <button id="one" aria-pressed="true">One sail</button
+            ><button id="two" aria-pressed="false">Boost</button>
+          </div>
+          <h2 id="loc"></h2>
+          <p id="kind"></p>
+          <p id="reach" aria-live="polite"></p>
+          <p class="legend">
+            <b>Gold routes</b> show your sailing range. A flag marks Home or a starting Yard. A gold ring
+            marks a frontier outpost, and a small dot marks open water.
+          </p>
+        </section>
+      </div>
+      <details>
+        <summary>Choose a location by name</summary>
+        <div id="list" class="list"></div>
+      </details>
+    </main>
+  </body>
+</html>
