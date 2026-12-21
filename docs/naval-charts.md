@@ -1,6 +1,6 @@
 # Sea charts
 
-**The Reaches** is the default ten-round chart for 2 to 4 captains and opens the campaign. **Tern Sound**, for exactly four captains, and the four compact charts play eight rounds. The chart explorer uses the same sites, routes and starting crews as the game and works offline. [Explore Tern Sound and Open Sea](https://cyclicalventures.github.io/offline-games/docs/map-study.html)
+**The Reaches** is the default ten-round chart for 2 to 4 captains and opens the campaign. **Tern Sound**, for exactly four captains, and the four compact charts play eight rounds. The chart explorer uses the same sites, routes and starting crews as the game and works offline. [Explore the Reaches, Tern Sound and Open Sea](https://cyclicalventures.github.io/offline-games/docs/map-study.html)
 
 ## What makes a chart fun
 
