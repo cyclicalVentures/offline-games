@@ -20,12 +20,14 @@ In round one, send your flagship to a Yard or Tidal Station and order **Secure**
 | --- | --- |
 | Validate a captain’s order and resolve four simultaneous work beats, captures, production and VP using local state | `src/games/naval/opening.ts`, `work.ts`, `outposts.ts` |
 | Encode a validated order in three bytes and adapt the rules to the deterministic game contract | `src/games/naval/orders.ts`, `src/games/contract.ts` |
-| Offer the controller a roster, a seat, start, submit and recovery; replay the saved log for pass-and-play | `src/play/room.ts`, `src/play/local-room.ts` |
+| Expose the roster, seat, start, submit and recovery operations and replay the saved log for pass-and-play | `src/play/room.ts`, `src/play/local-room.ts` |
 | Replicate accepted inputs, acknowledge contiguous history, replay missing entries and schedule a shared carrier | `src/net/session-room.ts`, `host-session.ts`, `client-session.ts` |
 | Select and retry a rate using receiver feedback for speed blocks, text and game proposals | `src/net/rate-control.ts` |
 | Send opaque frames through simulated air or a speaker and microphone | `src/net/link.ts`, `sim.ts`, `acoustic-link.ts`, `src/modem/` |
 
-The route in `src/main.ts` supplies the room implementation. A captain’s course, action and two shore allocations fit in one three-byte input including the round. All phones derive bot locations, stores and scores by replaying those inputs. The current opening replicates committed orders incrementally and keeps opponents’ choices off the planning screen. The session batches available entries into one broadcast when it can. A new game measures its own peers in each direction.
+The route in `src/main.ts` supplies the room implementation. To reuse the host protocol on another medium, pass a different `Link` to `openSessionRoom`. To run the game under another session protocol, supply a different `GameRoom` factory to `OpeningController`.
+
+A captain’s course, action and two shore allocations fit in one three-byte input including the round. All phones derive bot locations, stores and scores by replaying those inputs. The current opening replicates committed orders incrementally and keeps opponents’ choices off the planning screen. The session batches available entries into one broadcast when it can. A new game measures its own peers in each direction.
 
 ## Check a table
 
