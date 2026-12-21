@@ -195,8 +195,8 @@ it('fires a Rangefinder from Home and protects the harbor from aimed shots and r
   expect(report.events.some((e) => e.kind === 'damage' && e.actor === 0)).toBe(false);
 });
 
-it('requires the full four-seat roster before starting', () => {
-  for (const size of [0, 2, 3, 5, 6]) {
+it('rejects rosters outside the two-to-four range', () => {
+  for (const size of [0, 1, 5, 6]) {
     const roster = Array.from({ length: size }, (_, slot) => ({ slot, name: 'Captain ' + slot }));
     expect(() => new NavalGame().start(roster, {})).toThrow(/four/);
   }

@@ -1,8 +1,8 @@
 import type { Player, SessionGame } from '../contract';
 import { NavalGame } from './game';
-import { campaignCourse } from './chart';
+import { campaignCourse, openingChart } from './chart';
 import {
-  CAPTAINS,
+  CAPTAINS, MIN_CAPTAINS,
   CHART_IDS,
   DEFAULT_CHART,
   HULLS,
@@ -15,8 +15,8 @@ import {
 } from './model';
 import { MODULES } from './systems';
 
-export const NAVAL_GAME_ID = 37;
-const RULES = 5;
+export const NAVAL_GAME_ID = 38;
+const RULES = 6;
 /** Turn plus 24 bits. Put the first leg and Lift together so unused rooms and berths are zero runs. */
 export function encodeOrder(o: Order): Uint8Array {
   const fire = o.fire ? 1 + 3 * o.fire.target + ROOMS.indexOf(o.fire.room) : 0;
@@ -58,14 +58,14 @@ export function decodeOrder(bytes: Uint8Array): Order | null {
     build,
   };
 }
-export function encodeConfig(opts: MatchOptions): Uint8Array {
+export function encodeConfig(opts: MatchOptions, count = 4): Uint8Array {
   const seed = (opts.seed ?? Math.floor(Math.random() * 0x100000000)) >>> 0;
   const bonus = (opts.bonusSeats ?? []).reduce((m, s) => m | (1 << s), 0);
   const hulls = (opts.hulls ?? []).reduce((m, h, i) => m | (HULLS.indexOf(h) << (2 * i)), 0);
-  const course = campaignCourse(seed, opts.course);
+  const course = opts.campaign ? campaignCourse(seed, opts.course, count) : [];
   const charts = opts.campaign
     ? CHART_IDS.indexOf(course[0]) | (CHART_IDS.indexOf(course[1]) << 3)
-    : CHART_IDS.indexOf(opts.chartId ?? DEFAULT_CHART);
+    : CHART_IDS.indexOf(opts.chartId ?? openingChart(count));
   return Uint8Array.of(
     RULES,
     opts.campaign ? 3 : 1,
@@ -98,7 +98,8 @@ export function decodeConfig(b: Uint8Array): MatchOptions {
   };
 }
 export class NavalAdapter implements SessionGame {
-  readonly requiredPlayers = CAPTAINS.length;
+  readonly minPlayers = MIN_CAPTAINS;
+  readonly maxPlayers = CAPTAINS.length;
   readonly simultaneous;
   constructor(readonly game: NavalGame) {
     this.simultaneous = {

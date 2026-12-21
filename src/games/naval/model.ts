@@ -121,6 +121,7 @@ export interface RoundReport {
   orders: Order[];
   chartResult: ChartResult | null;
 }
+export const MIN_CAPTAINS = 2;
 export const CAPTAINS = ['Blue', 'Gold', 'Coral', 'Jade'];
 export function captainName(roster: readonly Player[], slot: number): string {
   const player = roster[slot];

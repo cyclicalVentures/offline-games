@@ -26,7 +26,7 @@ const noRadio: OpenRoom = async () => { throw new Error('Pass-and-play opened a 
 const config = { seed:12345, bonusSeats:[1] };
 
 const tableChannels = gameCarriers(18_500).length;
-it.each([1, tableChannels].map(channels => ({ channels, n:CAPTAINS.length })))(
+it.each([2,3,4].flatMap(n=>[1,tableChannels].map(channels=>({channels,n}))))(
   'plays eight rounds with $n phones on $channels channels through loss with no guest-to-guest audio', async ({ n, channels }) => {
   const air = new SimAir({numChannels:channels,lossRate:0.08,overheadMs:140,msPerByte:7,rand:Math.random,
     hears:(from,to) => from.name === 'host' || to.name === 'host'});
@@ -38,9 +38,10 @@ it.each([1, tableChannels].map(channels => ({ channels, n:CAPTAINS.length })))(
     const client = new ClientSession(air.createLink(CAPTAINS[i]),new NavalAdapter(games[i]),{name:CAPTAINS[i],gameId:NAVAL_GAME_ID});
     const join = client.join(100+i); await advance(70_000); expect(await join).toBe(true); crew.push(client);
   }
-  host.startGame(encodeConfig(config)); await advance(120_000);
-  const local = new GameController(noRadio); local.local(config);
+  host.startGame(encodeConfig(config,n)); await advance(120_000);
+  const local = new GameController(noRadio); local.local(config,[],n);
   for(let round=1; round<=8; round++) {
+    expect(games[0].ships.map(s=>s.slot)).toEqual(Array.from({length:n},(_,i)=>i));
     const orders = games.map((g,slot)=>g.suggest(slot));
     if (round>1) orders[0].build='bot';
     for(const order of orders) {local.ready(); await local.submit(order);}
@@ -165,8 +166,7 @@ it('recognizes IDs across duplicate names, a host rename and a guest rejoining w
   const bridge=phone(0xff003333), wren=phone(0xbb003333);
   let host=new GameController(bridge,save), b=new GameController(wren);
   const c=new GameController(phone(0xcc003333)), d=new GameController(phone(0xdd003333));
-  await host.host('Bridge','trader'); await b.join('Alex','tug'); await advance(60_000); await c.join('Alex','cutter'); await advance(60_000);
-  host.start(config);expect(host.game.ships).toHaveLength(0);
+  await host.host('Bridge','trader'); host.start(config);expect(host.game.ships).toHaveLength(0); await b.join('Alex','tug'); await advance(60_000); await c.join('Alex','cutter'); await advance(60_000);
   await d.join('Mako','gunboat');await advance(60_000);
   expect(host.state.players.map(p=>p.name)).toEqual(['Bridge','Alex','Alex','Mako']);
   expect([b.state.seat,c.state.seat]).toEqual([1,2]);

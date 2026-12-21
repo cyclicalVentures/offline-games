@@ -1,12 +1,14 @@
 import type { GameController } from '../controller';
-import { CAPTAINS, DEFAULT_CHART, CHART_IDS, HULLS, type ChartId, type Hull } from '../model';
-import { CHARTS } from '../chart';
+import { CAPTAINS, DEFAULT_CHART, HULLS, type ChartId, type Hull } from '../model';
+import { availableCharts, openingChart, CHARTS } from '../chart';
 import { MODULES, TYPES } from '../systems';
 import { loadPlayerName, loadRadioSettings, loadString } from '../../../settings';
 import { audioCheck, button, flag, iconButton, safe, sectionTitle, shipName, statusLine } from './kit';
 import { compassRose, icon } from './symbols';
 
+declare const __APP_VERSION__: string;
 export interface SetupState {
+  count: number;
   page: 'title' | 'setup';
   mode: 'local' | 'acoustic';
   role: 'host' | 'crew';
@@ -20,7 +22,7 @@ export interface SetupState {
 
 }
 export const initialSetup = (): SetupState => ({
-  hulls:CAPTAINS.map(()=>'gunboat'), chartId:DEFAULT_CHART, course:[],
+  count:4, hulls:CAPTAINS.map(()=>'gunboat'), chartId:DEFAULT_CHART, course:[],
   page: 'title', mode: 'local', role: 'host', campaign: false, bonus: new Set(), name: loadPlayerName(),
   localNames: CAPTAINS.map((_, slot) => loadString('last-light.local-name.' + slot, slot === 0 ? loadPlayerName() : '')),
 });
@@ -32,12 +34,12 @@ export function titleScreen(): string {
       <div class="ll-cover-title"><div class="ll-title-flourish" aria-hidden="true"><i></i>${icon('beacon', 25)}<i></i></div>
       <h1 aria-label="Last Light" tabindex="-1"><span>Last</span><span>Light</span></h1>
       <p>Secret orders at sea</p></div>
-      <div class="ll-cover-launch"><div class="ll-game-facts"><span>${icon('fleet', 17)}4 captains</span><i></i><span>${icon('flag', 16)}8 rounds</span></div>
+      <div class="ll-cover-launch"><div class="ll-game-facts"><span>${icon('fleet', 17)}2–4 captains</span><i></i><span>${icon('flag', 16)}8 rounds</span></div>
         ${button('setup', 'Set sail', {style:'ll-primary ll-cover-cta', end:'arrow', test:'set-sail'})}
         <nav class="ll-cover-tools" aria-label="Game tools">
           ${button('guide', 'How to play', {style:'ll-cover-guide', glyph:'book'})}
           ${audioCheck('ll-cover-guide')}
-        </nav>
+        </nav><p class="ll-build-version" data-testid="app-version">Build ${__APP_VERSION__}</p>
       </div>
     </div></div>`;
 }
@@ -63,21 +65,22 @@ export function hullPicker(active:Hull):string {
 function hullButton(state:SetupState,slot:number,label:string) {
   return button('pick-hull',label+' · '+TYPES[state.hulls[slot]].name,{value:slot,style:'ll-choice',glyph:'ship',end:'arrow',test:'pick-hull-'+slot});
 }
-export function chartPicker(state:SetupState) {
-  const ids=state.campaign?CHART_IDS.slice(1):CHART_IDS;
-  return `<p class="ll-intro">${state.campaign?'Tern Sound opens the campaign. Choose the next charts in sailing order. The seed draws any you leave open.':'Choose the waters for this voyage.'}</p><div class="ll-choices">${ids.map(id=>{
-    const chosen=state.campaign?state.course.includes(id):state.chartId===id;
+export function chartPicker(state:SetupState,count:number) {
+  const charts=availableCharts(count), ids=state.campaign?charts.slice(1):charts;
+  return `<p class="ll-intro">${state.campaign?CHARTS[openingChart(count)].name+' opens the campaign. Choose the next charts in sailing order. The seed draws any you leave open.':'Choose the waters for this voyage.'}</p><div class="ll-choices">${ids.map(id=>{
+    const chosen=state.campaign?state.course.includes(id):(availableCharts(count).includes(state.chartId)?state.chartId:openingChart(count))===id;
     const label=CHARTS[id].name+(chosen&&state.campaign?' · Chart '+(state.course.indexOf(id)+2):'');
     return `<button type="button" class="ll-build-option" data-act="choose-chart" data-value="${id}" data-testid="chart-${id}" aria-pressed="${chosen}">${icon('route',23)}<span><b>${label}</b><small>${CHARTS[id].twist}</small></span>${icon(chosen?'check':'plus',16)}</button>`;
   }).join('')}</div>${state.campaign?button('draw-charts','Draw both charts from seed',{style:'ll-secondary ll-full',selected:!state.course.length}):''}${button('close-sheet','Done',{style:'ll-primary ll-full'})}`;
 }
-function duration(state: SetupState): string {
+function duration(state: SetupState,count:number): string {
+  const chosen=availableCharts(count).includes(state.chartId)?state.chartId:openingChart(count);
   return `<fieldset class="ll-field"><legend>Voyage</legend><div class="ll-segments">
     ${button('duration','Single chart',{value:'match', selected:!state.campaign, test:'single-chart'})}
     ${button('duration','Three-chart campaign',{value:'campaign', selected:state.campaign, test:'three-chart-campaign'})}
   </div><p>${state.campaign ? 'Three eight-round charts. Rotate Homes and add each captain’s VP.' : 'One eight-round match. Most VP wins.'}</p>
-    ${button('charts',state.campaign?'Charts · Tern Sound + '+[...state.course.map(id=>CHARTS[id].name),...(state.course.length<2?['seeded draw']:[])].join(' / '):'Chart · '+CHARTS[state.chartId].name,{style:'ll-choice',glyph:'route',end:'arrow',test:'choose-charts'})}
-    <p>${CHARTS[state.campaign?DEFAULT_CHART:state.chartId].twist}</p></fieldset>`;
+    ${button('charts',state.campaign?'Charts · '+CHARTS[openingChart(count)].name+' + '+[...state.course.map(id=>CHARTS[id].name),...(state.course.length<2?['seeded draw']:[])].join(' / '):'Chart · '+CHARTS[chosen].name,{style:'ll-choice',glyph:'route',end:'arrow',test:'choose-charts'})}
+    <p>${CHARTS[state.campaign?openingChart(count):chosen].twist}</p></fieldset>`;
 }
 function bonusSwitches(state: SetupState, roster: {slot:number;name:string}[]): string {
   return `<fieldset class="ll-field ll-bonus-field"><legend>New captains</legend>
@@ -88,7 +91,7 @@ function bonusSwitches(state: SetupState, roster: {slot:number;name:string}[]): 
 }
 
 export function localNameFields(state: SetupState): string {
-  return `<div class="ll-local-names">${CAPTAINS.map((color, slot) =>
+  return `<div class="ll-local-names">${CAPTAINS.slice(0,state.count).map((color, slot) =>
     `<label>${flag(slot)}<span class="ll-visually-hidden">Name for flag ${slot + 1}</span>
       <input data-seat-name="${slot}" autocomplete="off" placeholder="${color}" value="${safe(state.localNames[slot])}"></label>`).join('')}
     ${button('save-names','Done',{style:'ll-primary ll-full'})}</div>`;
@@ -96,18 +99,18 @@ export function localNameFields(state: SetupState): string {
 
 export function setupScreen(state: SetupState, controller: GameController): string {
   const {busy,status} = controller.state;
-  const roster = CAPTAINS.map((color,slot) => ({slot,name:state.localNames[slot].trim() || color}));
+  const roster = CAPTAINS.slice(0,state.count).map((color,slot) => ({slot,name:state.localNames[slot].trim() || color}));
   const local = state.mode === 'local';
   const host = state.role === 'host';
   return `<div class="ll-overland"><div class="ll-framed-screen">${sectionTitle('Gather your fleet', 'title')}
     <div class="ll-setup-sheet"><fieldset class="ll-field"><legend>Play together</legend>${modeButtons(state)}</fieldset>
-    ${local ? `<fieldset class="ll-field"><legend>Four captains</legend>${button('local-names','Player names',{style:'ll-radio-link',glyph:'crew',end:'arrow'})}</fieldset><fieldset class="ll-field"><legend>Flagships</legend>${roster.map(p=>hullButton(state,p.slot,p.name)).join('')}</fieldset>${duration(state)}${bonusSwitches(state, roster)}` :
+    ${local ? `<fieldset class="ll-field"><legend>Captains</legend><div class="ll-segments">${[2,3,4].map(n=>button('captain-count',String(n),{value:n,selected:state.count===n,test:'captain-count-'+n})).join('')}</div>${button('local-names','Player names',{style:'ll-radio-link',glyph:'crew',end:'arrow'})}</fieldset><fieldset class="ll-field"><legend>Flagships</legend>${roster.map(p=>hullButton(state,p.slot,p.name)).join('')}</fieldset>${duration(state,state.count)}${bonusSwitches(state, roster)}` :
       `<fieldset class="ll-field"><legend>Acoustic table</legend><div class="ll-segments">
       ${button('role','Host a table',{value:'host',selected:host})}${button('role','Join a table',{value:'crew',selected:!host})}</div>
       <p>${host ? 'Put the host within earshot of every captain. Captains can seal their orders at the same time.' : 'Place your phone near the host. Allow microphone access to exchange orders by sound.'}</p>
       ${radioPreferences()}${hullButton(state,0,'Your flagship')}</fieldset>
       <label class="ll-name-label" for="ll-name">Name</label><input id="ll-name" data-name-input maxlength="24" autocomplete="nickname" autocapitalize="words" placeholder="Your name" value="${safe(state.name)}" />
-      ${host ? duration(state) : ''}` }
+      ${host ? duration(state,1) : ''}` }
     ${!local && controller.state.resumeHost ? button('resume-host','Resume hosted match',{style:'ll-secondary ll-full',glyph:'reset',disabled:busy,test:'resume-host'}) : ''}
     ${!local && status ? statusLine(status) : ''}
     ${button(local ? 'start-local' : host ? 'host-table' : 'join-table', local ? (state.campaign ? 'Start campaign' : 'Start match') : (host ? 'Open table' : 'Join table'),
@@ -120,10 +123,10 @@ export function lobby(state: SetupState, controller: GameController): string {
   const host = kind === 'host';
   return `<div class="ll-overland"><div class="ll-framed-screen">${sectionTitle('Acoustic table', 'leave')}
     <div class="ll-setup-sheet"><div class="ll-lobby-head">${icon('link',32)}<div><h2>${host ? 'Gather your captains' : 'Waiting for the host'}</h2>
-      <p>${host ? 'Start when all four flags are aboard.' : 'Stay close while the host gathers the fleet.'}</p></div></div>
-      ${statusLine(status)}<h3 class="ll-row-head">${host?'Captains aboard':'Your flag'} <span>${host?players.length+' / 4':seat===null?'Joining':'Flag '+(seat+1)+' of 4'}</span></h3>
+      <p>${host ? 'Start with two to four captains, including yourself.' : 'Stay close while the host gathers the fleet.'}</p></div></div>
+      ${statusLine(status)}<h3 class="ll-row-head">${host?'Captains aboard':'Your flag'} <span>${host?players.length+' aboard':seat===null?'Joining':'Flag '+(seat+1)}</span></h3>
       <ul class="ll-roster">${players.map(player => `<li>${flag(player.slot)}<b>${safe(player.name)}</b><small>${TYPES[HULLS[player.lobbyChoice??0]].name}</small>${player.slot === 0 ? '<span>Host</span>' : '' }${player.slot === seat ? '<span>You</span>' : ''}</li>`).join('')}</ul>
-      ${host ? `${duration(state)}${bonusSwitches(state,players)}${button('start-host',state.campaign ? 'Start campaign' : 'Start match',{style:'ll-primary ll-full',end:'arrow',disabled:busy || players.length !== CAPTAINS.length,test:'start-host'})}` : button('sync','Request update',{glyph:'link',style:'ll-secondary ll-full', disabled:busy})}
+      ${host ? `${duration(state,players.length)}${bonusSwitches(state,players)}${button('start-host',state.campaign ? 'Start campaign' : 'Start match',{style:'ll-primary ll-full',end:'arrow',disabled:busy || players.length < 2,test:'start-host'})}` : button('sync','Request update',{glyph:'link',style:'ll-secondary ll-full', disabled:busy})}
       ${audioCheck('ll-lobby-radio')}
     </div></div></div>`;
 }

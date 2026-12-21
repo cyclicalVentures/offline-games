@@ -73,7 +73,7 @@ export class HostSession extends SessionBase {
 
   constructor(link: Link, game: SessionGame, o: SessionOptions & { maxPlayers: number; playerId?: number }) {
     super(link, game, o);
-    this.maxPlayers = game.requiredPlayers ?? o.maxPlayers;
+    this.maxPlayers = game.requiredPlayers ?? Math.min(o.maxPlayers, game.maxPlayers ?? o.maxPlayers);
     this.hostId = o.playerId ?? newPlayerId();
   }
 
@@ -137,6 +137,7 @@ export class HostSession extends SessionBase {
   startGame(config: Uint8Array = new Uint8Array(0)) {
     if (!this.lobbyOpen || this.started) return;
     const players = this.lobbyPlayers.sort((a, b) => a.slot - b.slot);
+    if (players.length < (this.game.minPlayers ?? 1)) return;
     if (this.game.requiredPlayers !== undefined && players.length !== this.game.requiredPlayers) return;
     const data = encodeStart(players, config);
     if (logPacketSize([{ data }]) > this.link.mtu) throw new Error('Roster and game configuration exceed the frame size.');

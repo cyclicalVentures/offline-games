@@ -7,6 +7,7 @@ import { fieldGuide } from './guide';
 import { audioCheck, button, sheet, shipFor, siteName } from './kit';
 import { awayCaptains, crewAndBuild, crewBounds, objectiveCards, plan, targetList } from './orders';
 import { finalScreen, publicReport, revealGate, revealScreen, standings } from './reveal';
+import { availableCharts, openingChart } from '../chart';
 import { chartPicker, handoff, hullPicker, initialSetup, lobby, localNameFields, sealedWait, setupScreen, titleScreen } from './setup';
 import { symbolBank } from './symbols';
 import './base.css';
@@ -28,7 +29,7 @@ export function mountGame(root:HTMLElement,controller:GameController): () => voi
   root.innerHTML=`<div class="ll-game">${symbolBank()}<div class="ll-stage"></div></div>`;
   const stage=root.querySelector<HTMLElement>('.ll-stage')!;
 
-  function seenKey(seat:number) { return 'last-light.seen.5.'+game.seed+'.'+controller.state.kind+'.'+seat; }
+  function seenKey(seat:number) { return 'last-light.seen.6.'+game.seed+'.'+controller.state.kind+'.'+seat; }
   function seenTurn(seat:number) {
     const key=seenKey(seat);
     if(!seen.has(key)) {
@@ -92,11 +93,12 @@ export function mountGame(root:HTMLElement,controller:GameController): () => voi
     ${state.kind==='crew' ? button('sync','Request update',{style:'ll-choice',glyph:'link',disabled:state.busy}):''}
     ${button('leave','Leave this voyage',{style:'ll-choice',glyph:'back',end:'arrow'})}</div>`;
   }
+  function tableCount() { return setup.mode==='local'?setup.count:controller.state.players.length; }
   function panelMarkup(seat:number|null):string {
     const latest=game.reports.at(-1);
     switch(panel) {
       case 'hull': return sheet('Choose a flagship',hullPicker(setup.hulls[hullSeat]));
-      case 'charts': return sheet('Choose charts',chartPicker(setup));
+      case 'charts': return sheet('Choose charts',chartPicker(setup,tableCount()));
       case 'guide': return sheet('How to play',fieldGuide(),true);
       case 'local-names': return sheet('Player names',localNameFields(setup));
       case 'menu': return sheet('Voyage menu',menu());
@@ -197,12 +199,13 @@ export function mountGame(root:HTMLElement,controller:GameController): () => voi
     const trigger=element.closest<HTMLElement>('button[data-act]');
     if(!trigger || !stage.contains(trigger) || trigger instanceof HTMLButtonElement && trigger.disabled) return;
     const action=trigger.dataset.act, value=trigger.dataset.value ?? '', n=Number(value), state=controller.state, seat=state.seat;
-    const options=()=>({campaign:setup.campaign,bonusSeats:[...setup.bonus],hulls:setup.hulls,chartId:setup.chartId,course:setup.course});
+    const options=()=>({campaign:setup.campaign,bonusSeats:[...setup.bonus],hulls:setup.hulls,chartId:availableCharts(tableCount()).includes(setup.chartId)?setup.chartId:openingChart(tableCount()),course:setup.course.filter(id=>availableCharts(tableCount()).slice(1).includes(id))});
     switch(action) {
       case 'setup': setup.page='setup'; break;
       case 'title': setup.page='title'; break;
       case 'mode': setup.mode=value==='acoustic'?'acoustic':'local'; break;
       case 'role': setup.role=value==='crew'?'crew':'host'; break;
+      case 'captain-count': if([2,3,4].includes(n)) setup.count=n; break;
       case 'pick-hull': hullSeat=n; toggleSheet('hull',trigger); break;
       case 'hull': if(HULLS.includes(value as Hull)) setup.hulls[hullSeat]=value as Hull; panel=null; break;
       case 'charts': toggleSheet('charts',trigger); break;
@@ -231,7 +234,7 @@ export function mountGame(root:HTMLElement,controller:GameController): () => voi
         panel=null;
         break;
       }
-      case 'start-local': controller.local(options(),setup.localNames); break;
+      case 'start-local': controller.local(options(),setup.localNames,setup.count); break;
       case 'host-table': case 'join-table': case 'resume-host': {
         const input=stage.querySelector<HTMLInputElement>('[data-name-input]')!;
         input.setCustomValidity(playerNameError(setup.name));

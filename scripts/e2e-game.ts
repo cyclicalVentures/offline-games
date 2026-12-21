@@ -12,6 +12,8 @@ const args = process.argv.slice(2);
 const url = args.find(arg => !arg.startsWith('--')) ?? 'http://localhost:4173/';
 const runLocal = !args.includes('--audio');
 const runAudio = !args.includes('--local');
+const phoneCount=Number(args.find(arg=>arg.startsWith('--players='))?.split('=')[1] ?? 4);
+assert.ok([2,3,4].includes(phoneCount));
 const roundLimit = Number(args.find(arg => arg.startsWith('--rounds='))?.split('=')[1] ?? 8);
 assert.ok(Number.isInteger(roundLimit) && roundLimit >= 1 && roundLimit <= 8);
 const phones: Page[] = [];
@@ -236,7 +238,7 @@ async function localVoyage() {
 async function nearbyVoyage() {
   const names = ['Bridge', 'Wren', 'Wren', 'Mako'], volumes = [48, 61, 73, 66];
   const hulls = ['Trader', 'Tug', 'Cutter', 'Gunboat'];
-  const installs = await Promise.all([offlinePhone(chrome, 390, 844), offlinePhone(safari, 375, 812), offlinePhone(chrome, 360, 760), offlinePhone(chrome, 390, 844)]);
+  const installs = await Promise.all(Array.from({length:phoneCount},(_,i)=>offlinePhone(i===1?safari:chrome,i===1?375:390,844)));
   const fleet = await Promise.all(installs.map(async (page,i) => {
     await configurePhone(page, names[i], volumes[i]);
     const context = page.context();
@@ -263,11 +265,14 @@ async function nearbyVoyage() {
     await page.getByTestId(i ? 'join-table' : 'open-table').click();
     await host.locator('.ll-roster li').nth(i).getByText(names[i], { exact: true }).waitFor(overAir);
     await host.locator('.ll-roster li').nth(i).getByText(hulls[i], { exact: true }).waitFor(overAir);
-    assert.equal(await host.getByTestId('start-host').isDisabled(),i<3);
+    assert.equal(await host.getByTestId('start-host').isDisabled(),i<1);
   }
+  await host.getByTestId('choose-charts').click();
+  assert.equal(await host.getByTestId('chart-tern').count(),phoneCount===4?1:0);
+  await host.getByRole('button',{name:'Done',exact:true}).click();
   await host.getByTestId('start-host').click();
   for (let round = 1; round <= roundLimit; round++) {
-    if (round === 3) {
+    if (round === 3 && phoneCount===4) {
       // Hold the last seat open while the host and one sealed guest reopen the PWA.
       await asSuggested(host);
       await asSuggested(first);
@@ -315,14 +320,14 @@ async function nearbyVoyage() {
     assert.deepEqual(logs, fleet.map(()=>logs[0]), 'The four captains must see the same resolved events');
     if (round === 1) {
       const orders = captures.filter(c => (readTransmission(c.burst, carriers[c.seat]) || readTransmission(c.burst, carriers[0]))?.type === T.Propose);
-      assert.deepEqual(orders.map(o => o.seat).sort(), [1, 2, 3], 'The host must seal all three overlapping orders on their first transmission');
+      assert.deepEqual(orders.map(o => o.seat).sort(), fleet.slice(1).map((_,i)=>i+1), 'The host must seal all three overlapping orders on their first transmission');
       for (const order of orders) assert.equal(readTransmission(order.burst, carriers[order.seat])?.src, order.seat);
       const overlap = Math.max(...orders.map(o=>o.interval.start)) < Math.min(...orders.map(o=>o.interval.end));
       assert.ok(overlap, 'All three guest proposals must physically overlap on the host microphone on their assigned carriers');
       console.log('Overlapping sealed orders decoded on distinct guest carriers. The guests could only hear the host.');
       captures.length = 0;
     }
-    console.log('Four acoustic phones agreed on round ' + round);
+    console.log(phoneCount+' acoustic phones agreed on round ' + round);
   }
   for (let i = 0; i < fleet.length; i++) {
     const burst = output[i]();

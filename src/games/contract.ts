@@ -10,6 +10,8 @@ export interface Player {
 export interface SessionGame {
   /** A fixed roster size, when the game requires one. */
   readonly requiredPlayers?: number;
+  readonly minPlayers?: number;
+  readonly maxPlayers?: number;
   /** Clear state back to before entry 0. */
   reset(): void;
   /** First committed entry: roster and game config. */

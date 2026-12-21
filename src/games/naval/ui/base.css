@@ -315,3 +315,5 @@ body:has(.ll-game) > #update:not([hidden]) {
   color: #253b35; background: #ffd28d; font: 700 19px/1.2 "Last Light Condensed", sans-serif; cursor: pointer; touch-action: manipulation;
 }
 body:has(.ll-game) > #update:focus-visible { outline: 3px solid #f9f2d1; outline-offset: -4px; }
+
+.ll-cover-launch .ll-build-version { margin-top: 4px; text-align: center; color: #dfd2b2; font: 12px/1.2 var(--body); }

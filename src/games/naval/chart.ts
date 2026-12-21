@@ -24,14 +24,18 @@ export const CHARTS: Record<ChartId, { name: string; twist: string }> = {
   wide: { name: 'Wide Approaches', twist: 'Every Yard and Station has a direct approach to the Lighthouse.' },
   lanes: { name: 'Sea Lanes', twist: 'Stations link to their neighbors as well as the Lighthouse.' },
 };
-export function campaignCourse(seed: number, selected: readonly ChartId[] = []): ChartId[] {
-  const charts = CHART_IDS.slice(1);
+export function availableCharts(count: number) {
+  return CHART_IDS.filter(id => id !== 'tern' || count === 4);
+}
+export function openingChart(count: number): ChartId { return availableCharts(count)[0]; }
+export function campaignCourse(seed: number, selected: readonly ChartId[] = [], count = 4): ChartId[] {
+  const charts = availableCharts(count).slice(1);
   if (
     selected.length > 2 ||
     new Set(selected).size !== selected.length ||
     selected.some((id) => !charts.includes(id))
   ) {
-    throw new Error('Choose up to two different charts after Tern Sound.');
+    throw new Error('Choose up to two different charts after the opening chart.');
   }
   const first = selected[0] ?? charts[(seed >>> 0) % charts.length];
   const remaining = charts.filter((id) => id !== first);
@@ -144,7 +148,7 @@ export function chartEdges(n: number, chartId: ChartId): [number, number][] {
     if (chartId === 'reef' || chartId === 'wide') edges.push([home + 1, center]);
     if (chartId === 'lanes') edges.push([home + 2, 3 * ((sector + 1) % n) + 2]);
   }
-  return edges;
+  return edges.filter(([a,b], i) => edges.findIndex(([c,d]) => (c===a && d===b) || (c===b && d===a)) === i);
 }
 
 export function chartSites(n: number, chart: number, chartId: ChartId): Site[] {

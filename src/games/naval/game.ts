@@ -1,12 +1,12 @@
 import type { Player } from '../contract';
 import { fnv1a } from '../state-hash';
-import { adjacent, campaignCourse, CARDS, cardOrder, isPort, makeChart } from './chart';
+import { adjacent, availableCharts, openingChart, campaignCourse, CARDS, cardOrder, isPort, makeChart } from './chart';
 import { stationPlan } from './crew';
 import { resolveRound } from './resolve';
 import { finishBeat, gunAndWinchBeats, hasCargo, inGunRange, lightCard } from './combat';
 import { activationCost, MODULES } from './systems';
 import { suggestOrder } from './suggest';
-import { CAPTAINS, DEFAULT_CHART, ROOMS, SLOTS } from './model';
+import { CAPTAINS, MIN_CAPTAINS, DEFAULT_CHART, ROOMS, SLOTS } from './model';
 import type {
   Bot,
   CardId,
@@ -65,16 +65,16 @@ export class NavalGame {
     this.options = {};
   }
   start(players: Player[], options: MatchOptions) {
-    if (players.length !== CAPTAINS.length || players.some((p, i) => p.slot !== i))
-      throw new Error('A table needs exactly four captains.');
+    if (players.length < MIN_CAPTAINS || players.length > CAPTAINS.length || players.some((p, i) => p.slot !== i))
+      throw new Error('A table needs two to four captains in consecutive seats.');
     this.reset();
     this.roster = players.map(({ slot, name }) => ({ slot, name }));
     this.seed = (options.seed ?? 0) >>> 0;
     this.charts = options.campaign ? 3 : 1;
     this.options = {
       hulls: players.map((p) => options.hulls?.[p.slot] ?? 'gunboat'),
-      chartId: options.campaign ? DEFAULT_CHART : (options.chartId ?? DEFAULT_CHART),
-      course: options.campaign ? campaignCourse(this.seed, options.course) : undefined,
+      chartId: !options.campaign && options.chartId && availableCharts(players.length).includes(options.chartId) ? options.chartId : openingChart(players.length),
+      course: options.campaign ? campaignCourse(this.seed, options.course, players.length) : undefined,
       bonusSeats: players.filter((p) => options.bonusSeats?.includes(p.slot)).map((p) => p.slot),
     };
     this.startChart();
@@ -88,7 +88,7 @@ export class NavalGame {
     this.chartId =
       this.charts === 3
         ? this.chart === 1
-          ? DEFAULT_CHART
+          ? this.options.chartId!
           : this.options.course![this.chart - 2]
         : (this.options.chartId ?? DEFAULT_CHART);
     Object.assign(this, makeChart(this.roster, this.chart, this.options, this.chartId));
