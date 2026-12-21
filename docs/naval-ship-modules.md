@@ -22,7 +22,7 @@ Your rooms run from stern to bow: **Engine, Hold, Winch, Guns**. Between each pa
 
 | Module | Cost | Fits | Effect |
 | --- | --- | --- | --- |
-| **Armor plating** | 2 titanium | Any slot | Blocks the first shot each round that lands on either neighboring room. Nothing breaks, so your Guns can still answer. |
+| **Armor plating** | 2 titanium | Any slot | Blocks the first shot each round that lands on a working neighboring room. Shots at a room that's already broken don't use it up. Nothing breaks, so your Guns can still answer. |
 | **Bunks** | 3 titanium | Any slot | Off-duty crew sleep next door. A neighboring Winch or Guns acts one beat sooner, but never before beat 1. |
 | **Capacitor bank** | 3 titanium | Any slot | Stored charge for an instant start. A neighboring Winch or Guns goes first on its beat, before other ships' shots and lifts. |
 | **Workshop** | 3 titanium | Any slot | Neighboring rooms are repaired for free at the end of every round. |

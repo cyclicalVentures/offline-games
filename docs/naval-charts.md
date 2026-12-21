@@ -1,6 +1,90 @@
 # Sea charts
 
-**Tern Sound** is the default eight-round voyage and opens the campaign. The four compact charts are available from the first game. The chart explorer uses the same sites, routes and starting crews as the game and works offline. [Explore Tern Sound and Open Sea](https://cyclicalventures.github.io/offline-games/docs/map-study.html)
+**The Reaches** is the default ten-round chart for 2 to 4 captains and opens the campaign. **Tern Sound**, for exactly four captains, and the four compact charts play eight rounds. The chart explorer uses the same sites, routes and starting crews as the game and works offline. [Explore Tern Sound and Open Sea](https://cyclicalventures.github.io/offline-games/docs/map-study.html)
+
+## What makes a chart fun
+
+1. **Every seat is equally good.** Bays are identical and turned around the map, so every Home sees the same distances. Nobody should lose the game at the setup.
+2. **Enough pieces for the size.** A chart is only as big as what captains can reach. On Tern Sound a lone flagship touched about 4 sites a game, and each captain ended with about 3 outposts. With tenders, a captain touches about 11 sites. Plan on about 8 outposts per captain.
+3. **Regions, like continents.** Group outposts into named regions of 3 or 4: a home bay that's safe to build in, a shared region between each pair of neighbors, and a center everyone wants. Your color spreading across a region should mean something, so one card scores it.
+4. **Safe at the back, contested at the front.** Home is safe and free repairs happen there. Your bay is a few routes from any rival, the reaches sit between neighbors, and the Inner Sea is open to everyone. Each round, every captain chooses how much risk to take.
+5. **Places where ships meet.** Shots need ships at the same site, so a big chart funnels traffic: gold straits in each reach, a ring around the Lighthouse, and the Lighthouse itself.
+6. **Two ways in.** Every outpost outside a bay has at least two routes. A defender can't block the only approach, and a raided captain always has a way back. Only Homes are dead ends, and they're safe by rule.
+7. **Readable at a glance.** No routes cross, and every route counts as one. Captains should be able to count distances by eye, because beats depend on them.
+8. **The fight is never far from Home.** From Home, the Lighthouse is at most two Boosts away, so a towed ship is back in the action quickly.
+
+## The Reaches
+
+A Risk-sized chart that grows with the table. Each captain adds a home bay, a reach to the next bay clockwise and an Inner Isle. With four captains, that makes 37 locations in nine regions, with 28 for three captains and 19 for two. Your flagship fights and races for the cards, while your two tenders carry your flag across the regions.
+
+| Region | Outposts and starting crews | Each bot produces |
+| --- | --- | --- |
+| **Bay** (one per captain) | Your starting Yard (yours, 2 bots), Station (2 neutral bots), Expansion Yard (1 neutral bot), Cove Station at the bay mouth (empty). Plus your Home. | 1 |
+| **Reach** (one per captain, between neighboring bays) | Reach Yard, nearer the bay before it clockwise. Reach Station, nearer the bay after it. Outer Isle Yard, at the map's edge. All empty. | 2 |
+| **Inner Sea** | One Inner Isle Station per captain around the Lighthouse, all empty. | 2 |
+
+**Routes** (64 with four captains).
+- **In each bay:** Home to Yard, Station, Expansion and Cove. Yard to Station. Station to Expansion. Expansion to Cove.
+- **Leaving a bay:** each Cove links to the nearest outpost of the reach on either side.
+- **In each reach:** the Reach Yard and Reach Station are joined by a gold strait. Both link to the Outer Isle and to the Inner Isle behind them.
+- **In the Inner Sea:** each Inner Isle links to the Lighthouse and to the next Isle around the circle.
+
+**Distances from any Home, with four captains.**
+
+| Routes | What you reach |
+| ---: | --- |
+| 1 | Your four bay outposts |
+| 2 | The nearest outpost of each neighboring reach |
+| 3 | Both Outer Isles beside you, the far outposts of those reaches, and the two Inner Isles behind them |
+| 4 | The Lighthouse, both neighbors' Coves, and the other two Inner Isles |
+| 5–9 | Deeper into a rival's bay. Raiding a bay is an expedition. |
+
+**Layout for four captains.** Coordinates run from 0 to 100, with x to the right and y down, and the Lighthouse at (50, 50). Bay 1 is bottom left. Turn each position 90° clockwise for the next bay, which maps (x, y) to (100 − y, x). At these positions no routes cross, and no two sites are closer than 11 units.
+
+| Site in bay 1's quarter | Position |
+| --- | --- |
+| Home | (15, 85) |
+| Starting Yard | (3, 80) |
+| Station | (20, 97) |
+| Expansion Yard | (27, 88) |
+| Cove | (31, 71) |
+| Reach Yard (the reach clockwise from bay 1) | (9, 60) |
+| Reach Station (same reach, nearer bay 2) | (9, 40) |
+| Outer Isle (same reach) | (3, 50) |
+| Inner Isle (behind that reach) | (30, 50) |
+
+**Fewer captains.** Space the bays evenly around the Lighthouse, turning by 120° for three captains and 180° for two. With two captains, both reaches lie between the two bays, and the link between the two Inner Isles is drawn as an arc around the Lighthouse. Every Home still sees the same distances.
+
+### Why tenders and ten rounds
+
+These figures come from a prototype engine with the v4 combat rules, played by four identical computer captains, 40 games per row. Two- and three-captain results follow the table. Every captain ran tenders with the same simple helper, which claims the nearest open outpost and staffs empty ones.
+
+| Setting | Sites each captain touches | Outposts still neutral at the end (of 32) | Raids per game | Hits per game | Halfway leader wins |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| No tenders, 8 rounds | 7.0 | 10.3 | 2.1 | 5.3 | 85% |
+| Build tenders, 8 rounds | 8.8 | 5.6 | 4.4 | 5.4 | 90% |
+| Start with a tender, 8 rounds | 10.4 | 4.9 | 4.6 | 4.4 | 83% |
+| Build tenders, 10 rounds | 11.0 | 3.7 | 9.8 | 6.3 | 63% |
+| **Start with a tender, 10 rounds** | **11.4** | **2.5** | **11.1** | **7.9** | **70%** |
+| Build tenders, 12 rounds | 12.4 | 2.4 | 17.3 | 7.5 | 60% |
+
+- **More pieces fill the map. More rounds bring the fights.** In 8 rounds, a starting tender covers about as much as building tenders over 10. But only the extra rounds give captains time to turn on each other. Raids more than double, and a halfway leader is much less safe.
+- **12 rounds adds little.** Coverage barely grows, and it costs another 10 minutes.
+- **Big maps trade shots for raids.** Ships meet less often than on compact charts, which had about 11 hits a game. But with 11 raids, the Reaches has more hostile action overall: about 19 a game against 13 on Open Sea.
+- **Newer captains keep up.** When two of the four captains followed the phone's suggested moves, they took 28% of the win credit per seat, against 23% for the others.
+- **Watch titanium.** Captains ended with 35 to 43 unspent titanium. The prototype has no modules to buy, so the real game should spend more. If titanium still piles up, allow two builds a round. Halving reach production didn't help: 33 unspent instead of 34 in an 8-round game.
+- **Tenders were rarely shot**, under one a game. The computer captains don't hunt them, but people chasing each other's tenders will add fights.
+
+**Two and three captains** (start with a tender, 10 rounds, 60 games each):
+
+| Captains | Locations | Outposts each captain holds at the end | Still neutral | Raids per game | Seat win shares |
+| ---: | ---: | ---: | ---: | ---: | --- |
+| 2 | 19 | 7.2 of 16 | 1.6 | 6.5 | 56% / 44% |
+| 3 | 28 | 7.2 of 24 | 2.3 | 8.6 | 29% / 42% / 29% |
+
+The chart fills up just as well at every table size. Two-captain games are fine for testing rules, but they're decided early: the halfway leader won 98% of games between identical computer captains. With no third captain to turn on the leader, catching up is hard. Balance the game at four.
+
+The prototype also used an older card set (Harbor master instead of Shipyard, Claim a region instead of Strait watch), and it repeats the shuffled deck to fill longer games. These numbers compare settings with each other. Only a table playtest will show how people play.
 
 ## Tern Sound
 
