@@ -1,1 +1,0 @@
-var e=[`Blue`,`Gold`,`Coral`,`Jade`,`Violet`,`Azure`];export{e as t};
