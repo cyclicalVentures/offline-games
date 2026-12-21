@@ -103,11 +103,13 @@ export class SimLink implements Link {
   get numChannels() {
     return this.air.numChannels;
   }
-  async send(frame: Uint8Array, channel: number): Promise<void> {
+  async send(frame: Uint8Array, channel: number, onStart?: (durationMs: number) => void): Promise<void> {
     if (this.transmitting) throw new Error(`${this.name}: already transmitting`);
     this.transmitting = true;
     try {
-      await this.air.transmit(this, frame, channel);
+      const playing = this.air.transmit(this, frame, channel);
+      onStart?.(this.airtimeMs(frame.length));
+      await playing;
     } finally {
       this.transmitting = false;
       this.txUntil = Date.now();

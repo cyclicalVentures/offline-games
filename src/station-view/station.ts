@@ -1,4 +1,5 @@
-import { CARRIER_OPTIONS, MAX_NAME_BYTES, MAX_TEXT_BYTES, station, type StationState } from '../station'
+import { CARRIER_OPTIONS, MAX_NAME_BYTES, MAX_TEXT_BYTES, SPEED_BLOCK_BYTES, SPEED_BLOCKS, station, type StationState } from '../station'
+import { drawConstellation, duration, signalLabels, txLabels, waitBreakdown } from './diagnostics'
 import './station.css'
 
 const marks = {
@@ -152,6 +153,44 @@ export function mountStation(root: HTMLElement): () => void {
               </div>
               <p id="station-message-error" data-ui="message-error" class="sheet-error" hidden></p>
             </form>
+            <div class="tx-timing" data-ui="tx-timing" hidden>
+              <strong data-ui="tx-stage" role="status"></strong>
+              <p data-ui="tx-times"></p>
+              <small data-ui="tx-breakdown"></small>
+            </div>
+          </section>
+          <section class="sheet-section diagnostics-section" aria-labelledby="station-diagnostics-title">
+            <div class="sheet-heading">${icon('signal')}<h2 id="station-diagnostics-title">Signal diagnostics</h2></div>
+            <p class="frame-report" data-ui="frame-report"><strong>Last frame</strong> <span data-ui="frame-summary">Waiting for a microphone frame or a silent self-test.</span></p>
+            <div class="scope-layout">
+              <figure class="iq-scope">
+                <figcaption>QPSK constellation</figcaption>
+                <canvas data-ui="constellation" width="400" height="400" role="img" aria-label="I and Q symbol plot awaiting a frame"></canvas>
+              </figure>
+              <dl class="frame-stats">
+                <div><dt>Estimated SNR</dt><dd data-ui="frame-snr">—</dd></div>
+                <div><dt>Preamble correlation</dt><dd data-ui="frame-corr">—</dd></div>
+                <div><dt>Carrier offset</dt><dd data-ui="frame-offset">—</dd></div>
+                <div><dt>Timing drift</dt><dd data-ui="frame-drift">—</dd></div>
+              </dl>
+            </div>
+            <p class="scope-legend">Dots show measured symbols. Crosses mark the ideal positions. Both axes span ±1.5.</p>
+            <p class="channel-readout"><strong>Receiver now</strong> <span data-ui="rx-channel">Mic off</span></p>
+            <p class="control-readout" data-ui="control-timing" hidden><strong>Link check</strong> <span data-ui="control-stage"></span></p>
+          </section>
+          <section class="sheet-section speed-section" aria-labelledby="station-speed-title">
+            <div class="sheet-heading">${icon('send')}<h2 id="station-speed-title">Link speed test</h2></div>
+            <p class="speed-explainer">Send ${SPEED_BLOCKS} × ${SPEED_BLOCK_BYTES} bytes. The receiving phone reports which blocks arrived.</p>
+            <label for="station-speed-peer">Receiving phone</label>
+            <div class="speed-actions">
+              <select id="station-speed-peer" data-ui="speed-peer"></select>
+              <button type="button" data-ui="speed-start" class="test-key">Run speed test</button>
+            </div>
+            <p class="speed-limit" data-ui="speed-limit"></p>
+            <div class="speed-output" data-ui="speed-output" role="status" hidden>
+              <strong data-ui="speed-rate"></strong>
+              <p data-ui="speed-detail"></p>
+            </div>
           </section>
           <section class="sheet-section log-section" aria-labelledby="station-log-title">
             <div class="sheet-heading">
@@ -233,7 +272,19 @@ export function mountStation(root: HTMLElement): () => void {
   const entries = ui<HTMLOListElement>('entries')
   const clear = ui<HTMLButtonElement>('clear')
   const guide = ui<HTMLDialogElement>('guide')
+  const canvas = ui<HTMLCanvasElement>('constellation')
+  const channel = ui('rx-channel')
+  const txStage = ui('tx-stage')
+  const txTiming = ui('tx-timing')
+  const txTimes = ui('tx-times')
+  const txBreakdown = ui('tx-breakdown')
+  const controlTiming = ui('control-timing')
+  const controlStage = ui('control-stage')
+  const speedPeer = ui<HTMLSelectElement>('speed-peer')
+  const speedStart = ui<HTMLButtonElement>('speed-start')
+  const speedOutput = ui('speed-output')
   let state: StationState
+  let drawnFrame: StationState['frame'] | undefined
   let transmittingDraft = false
   let meterTimer: number | undefined
   let litBars = -1
@@ -241,8 +292,60 @@ export function mountStation(root: HTMLElement): () => void {
   let previousLogId: number | undefined
   let previousLogSize = -1
 
+  function updateFrame(frame: StationState['frame']): void {
+    if (frame === drawnFrame) return
+    drawnFrame = frame
+    const result = frame?.result
+    drawConstellation(canvas, result)
+    const status = result?.ok ? 'CRC passed' : result?.error === 'header' ? 'Header failed' : 'CRC failed'
+    const symbols = result ? result.constellation.length / 2 : 0
+    const bytes = result?.payloadLen === undefined ? '' : ` · ${result.payloadLen} B`
+    const source = frame?.source === 'microphone' ? 'Microphone' : 'Silent self-test'
+    const report = ui('frame-report')
+    report.dataset.source = frame?.source ?? ''
+    report.dataset.outcome = result ? (result.ok ? 'passed' : 'failed') : ''
+    setText(ui('frame-summary'), frame ? `${source} · ${status}${bytes} · ${symbols} symbols · ${(frame.carrierHz / 1000).toFixed(1)} kHz · ${timeFormat.format(frame.time)}`
+      : 'Waiting for a microphone frame or a silent self-test.')
+    canvas.setAttribute('aria-label', frame ? `${source} QPSK constellation, ${symbols} equalized symbols, ${status}` : 'I and Q symbol plot awaiting a frame')
+    setText(ui('frame-snr'), result ? `${result.snrDb.toFixed(1)} dB` : '—')
+    setText(ui('frame-corr'), result ? result.corr.toFixed(2) : '—')
+    setText(ui('frame-offset'), result ? `${result.freqOffsetHz.toFixed(1)} Hz` : '—')
+    setText(ui('frame-drift'), result ? `${Math.round(result.timingDriftPpm)} ppm` : '—')
+  }
+
+  function updateTiming(): void {
+    const control = state.controlTiming
+    controlTiming.hidden = !control
+    if (control) {
+      const retry = control.attempt > 1 ? ` · Try ${control.attempt}` : ''
+      const latency = control.startedAt === null ? '' : ` · ${duration(control.startedAt - control.requestedAt)} to playback`
+      setText(controlStage, `${signalLabels[control.signal]}${retry} · ${txLabels[control.stage]}${latency}`)
+    }
+    const tx = state.messageTiming
+    txTiming.hidden = !tx
+    if (!tx) return
+    txStage.dataset.stage = tx.stage
+    setText(txStage, txLabels[tx.stage])
+    const stopped = tx.stage === 'failed' || tx.stage === 'cancelled'
+    const waitingUntil = stopped ? tx.stageSince : performance.now()
+    const wait = duration((tx.startedAt ?? waitingUntil) - tx.requestedAt)
+    const times = tx.startedAt === null ? `Wait ${wait} · Estimated airtime ${duration(tx.airtimeMs)}`
+      : `${wait} to playback · ${duration(tx.airtimeMs)} airtime`
+    setText(txTimes, times)
+    setText(txBreakdown, tx.startedAt !== null || stopped ? waitBreakdown(tx) : '')
+  }
+
   function updateMeter(): void {
     const listening = state.phase === 'listening' && !document.hidden
+    const rx = listening ? station.receiver() : null
+    if (rx) {
+      const mode = rx.state === 'search' ? (rx.busy ? 'Channel busy' : 'Searching') : `Reading ${rx.state}`
+      const level = rx.aboveFloorDb === null ? 'Below measurement floor' : `${rx.aboveFloorDb.toFixed(1)} dB vs. noise floor`
+      setText(channel, `${mode} · ${level} · Peak correlation ${rx.peak.toFixed(2)}`)
+    } else {
+      setText(channel, state.phase === 'sending' ? 'Paused during transmission' : phaseLabel[state.phase])
+    }
+    updateTiming()
     const amplitude = listening ? station.level() : 0
     // A logarithmic display leaves room to see quiet input. It measures microphone level, including ambient sound.
     const normalized = amplitude > 0 ? Math.min(1, Math.max(0, (20 * Math.log10(amplitude) + 60) / 60)) : 0
@@ -282,6 +385,43 @@ export function mountStation(root: HTMLElement): () => void {
     setText(error, valid ? '' : `Shorten the message by ${-remaining} ${remaining === -1 ? 'byte' : 'bytes'}.`)
     setText(ui('byte-count'), `${bytes}/${MAX_TEXT_BYTES} bytes`)
     send.disabled = state.phase !== 'listening' || state.peers.length === 0 || state.volume === 0 || transmittingDraft || !valid || bytes === 0
+      || speedRunning(state)
+  }
+
+  function speedRunning(s: StationState): boolean {
+    return s.speed?.stage === 'sending' || s.speed?.stage === 'report'
+  }
+
+  function updateSpeed(s: StationState): void {
+    const run = s.speed
+    const active = speedRunning(s)
+    speedStart.disabled = s.phase !== 'listening' || !s.peers.length || s.volume === 0 || active || transmittingDraft || s.check === 'waiting'
+    speedPeer.disabled = !s.peers.length || active
+    setText(ui('speed-limit'), `QPSK · ${s.baud} baud · ${s.baud * 2} raw bit/s`)
+    speedOutput.hidden = !run
+    speedOutput.dataset.stage = run?.stage ?? ''
+    if (!run) return
+    const peer = s.peers.find(p => Number.parseInt(p.id, 16) === run.peer)?.name ?? 'the receiving phone'
+    let headline: string
+    let detail: string
+    if (run.stage === 'complete') {
+      const bytes = run.confirmed! * SPEED_BLOCK_BYTES
+      const elapsed = run.endedAt! - run.startedAt
+      const bytesPerSecond = bytes * 1000 / Math.max(1, elapsed)
+      headline = `${Math.round(bytesPerSecond * 8)} bit/s · ${bytesPerSecond.toFixed(1)} B/s`
+      detail = `${peer} confirmed ${run.confirmed}/${SPEED_BLOCKS} blocks (${bytes} B) in ${duration(elapsed)}, including the receipt.`
+    } else if (run.stage === 'sending') {
+      headline = 'Sending test blocks'
+      detail = `${run.sent}/${SPEED_BLOCKS} sent to ${peer}.`
+    } else if (run.stage === 'report') {
+      headline = 'Waiting for receipt'
+      detail = `Request ${run.attempt} of 2 · ${peer}`
+    } else {
+      headline = run.stage === 'unconfirmed' ? 'Delivery unknown' : 'Test stopped'
+      detail = run.stage === 'unconfirmed' ? `No receipt from ${peer}. Check that both phones have the update and retry.` : `${run.sent}/${SPEED_BLOCKS} blocks sent.`
+    }
+    setText(ui('speed-rate'), headline)
+    setText(ui('speed-detail'), detail)
   }
 
   function updateRoster(s: StationState): void {
@@ -290,6 +430,11 @@ export function mountStation(root: HTMLElement): () => void {
     const key = JSON.stringify([s.role, s.peers])
     if (key === oldPeers) return
     oldPeers = key
+    const selected = speedPeer.value
+    speedPeer.replaceChildren(...(s.peers.length
+      ? s.peers.map(peer => new Option(peer.name || peer.id, peer.id))
+      : [new Option('Confirm a phone first', '')]))
+    if (s.peers.some(peer => peer.id === selected)) speedPeer.value = selected
     const count = ui('roster-count')
     count.dataset.confirmed = String(s.peers.length > 0)
     setText(count, `${s.peers.length} confirmed`)
@@ -349,7 +494,7 @@ export function mountStation(root: HTMLElement): () => void {
     setText(ui('operator'), s.phase === 'starting' ? 'Waiting for microphone permission…' : operator)
     host.disabled = join.disabled = name.disabled = s.phase === 'starting'
     check.hidden = s.phase === 'starting'
-    check.disabled = s.phase !== 'listening' || s.check === 'waiting' || s.volume === 0
+    check.disabled = s.phase !== 'listening' || s.check === 'waiting' || s.volume === 0 || speedRunning(s)
     setText(stop, s.phase === 'starting' ? 'Cancel request' : 'Stop microphone')
     setText(ui('check-label'), s.check === 'waiting' ? 'Awaiting reply…' : s.role === 'host' ? 'Check crew links' : 'Check host link')
     carrier.value = String(s.carrierHz)
@@ -370,7 +515,9 @@ export function mountStation(root: HTMLElement): () => void {
     showError(s.error)
     updateDraft()
     updateRoster(s)
+    updateSpeed(s)
     updateLog(s)
+    updateFrame(s.frame)
     syncMeter()
   }
 
@@ -394,6 +541,7 @@ export function mountStation(root: HTMLElement): () => void {
   host.onclick = () => { void start('host') }
   join.onclick = () => { void start('crew') }
   check.onclick = () => { void station.checkLink() }
+  speedStart.onclick = () => { if (speedPeer.value) void station.testSpeed(speedPeer.value) }
   stop.onclick = async () => {
     await station.stop()
     host.focus({ preventScroll: true })
@@ -419,6 +567,7 @@ export function mountStation(root: HTMLElement): () => void {
     } finally {
       transmittingDraft = false
       updateDraft()
+      updateSpeed(state)
     }
   }
   const openGuide = ui<HTMLButtonElement>('open-guide')

@@ -10,8 +10,8 @@ export interface Link {
   readonly numChannels: number;
   /** Max bytes per frame. */
   readonly mtu: number;
-  /** Transmit a frame; resolves when it has finished playing. */
-  send(frame: Uint8Array, channel: number): Promise<void>;
+  /** The optional callback reports the waveform duration when playback starts. Resolves at the end. */
+  send(frame: Uint8Array, channel: number, onStart?: (durationMs: number) => void): Promise<void>;
   /** Choose which channels this device demodulates. */
   listen(channels: number[]): void;
   /** Called for every frame received intact (CRC ok). */

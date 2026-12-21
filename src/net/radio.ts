@@ -142,12 +142,12 @@ export class Radio {
     }
   }
 
-  async send(payload: Uint8Array, carrierHz: number): Promise<void> {
+  async send(payload: Uint8Array, carrierHz: number, onStart?: (durationMs: number) => void): Promise<void> {
     if (!this.io) throw new Error('radio not started');
     if (this.settings.audio.volume === 0) throw new Error('Transmit volume is muted. Raise it to send sound.');
     this.validateCarrier(carrierHz);
     const wave = modulate(payload, this.io.sampleRate, this.paramsFor(carrierHz));
-    await this.io.transmit(wave);
+    await this.io.transmit(wave, onStart);
   }
 }
 
