@@ -1,21 +1,21 @@
 /* Offline-first service worker. Generated at build time. */
-const VERSION = '0.1.0-b1221.0710.4a27005';
+const VERSION = '0.1.0-b1221.0820.c8a2ede';
 const CACHE = 'sonar-link-' + VERSION;
 const ASSETS = [
  "./",
  "./index.html",
- "./assets/index-DuZa_av_.js",
- "./assets/acoustic-room-CwRTdhZP.js",
+ "./assets/index-H9-5wfJk.js",
+ "./assets/acoustic-room-B1Ej6QCY.js",
  "./assets/controller-Bb7asYwY.js",
  "./assets/defineProperty-SYR3ehuq.js",
  "./assets/dist-ApWYzfgF.js",
  "./assets/model-BYoJzuLF.js",
- "./assets/rate-control-gExWcX0y.js",
- "./assets/settings-BQZ-S2ut.js",
- "./assets/station-CjJGYQLq.js",
- "./assets/station-DWD_8SM0.js",
+ "./assets/rate-control-3hs4-a1r.js",
+ "./assets/settings-By0UMTvl.js",
+ "./assets/station-BzIaaAI8.js",
+ "./assets/station-CcUrzREF.js",
  "./assets/turn-batch-BV_iHEmT.js",
- "./assets/ui-BjyjONdX.js",
+ "./assets/ui-ut_gH5yK.js",
  "./assets/barlow-condensed-bold-latin-v1xN8_Wq.woff2",
  "./assets/barlow-condensed-license-DnoJEhbG.txt",
  "./assets/fugaz-one-latin-5IrmUd-K.woff2",
