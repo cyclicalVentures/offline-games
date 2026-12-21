@@ -68,7 +68,7 @@ it('opens with four aboard, gives the handicap to the Yard, and produces into a 
   expect(g.neighbors(1, 1)).not.toContain(0);
 });
 
-it.each(CHART_IDS.filter(id=>id!=='tern'))(
+it.each(CHART_IDS.filter(id=>id!=='tern' && id!=='reaches'))(
   '%s has rotationally equivalent sectors, a reachable center and the specified straits',
   (chartId) => {
     const n = CAPTAINS.length;
@@ -314,11 +314,11 @@ it('keeps snapshots of modules, crew and damage in dated sightings and preserves
   play(g, [{ path: [0] }, { path: [3], build: { slot: 'aft', module: 'workshop' } }]);
   expect(g.reading(0, 1)).toEqual({ ...reading, current: false });
   const h = match({ campaign: true, course: ['lanes', 'reef'] });
-  for (const [index, id] of ['tern', 'lanes', 'reef'].entries()) {
+  for (const [index, id] of ['reaches', 'lanes', 'reef'].entries()) {
     expect(h.chartId).toBe(id);
     expect(h.ships[0].site).toBe(3 * index);
     expect(h.edges).toEqual(chartEdges(4, h.chartId));
-    for (let j = 0; j < 8; j++) play(h);
+    const rounds=h.rounds; for (let j = 0; j < rounds; j++) play(h);
   }
   expect(h.winners()).toEqual([0, 1, 2, 3]);
   expect(h.totals).toEqual([0, 0, 0, 0]);
@@ -366,7 +366,7 @@ it('draws only the missing campaign charts and starts identical local and wire g
   for (const seed of [0, 5, 72, 2345]) {
     const course = campaignCourse(seed, ['lanes']);
     expect(course[0]).toBe('lanes');
-    expect(['open', 'reef', 'wide']).toContain(course[1]);
+    expect(['tern','open', 'reef', 'wide']).toContain(course[1]);
     for (const config of [{ seed, chartId:'tern' as const }, { seed, campaign: true, course: ['lanes'] as MatchOptions['course'] }]) {
       expect(match(config).hash()).toBe(match(decodeConfig(encodeConfig(config))).hash());
     }

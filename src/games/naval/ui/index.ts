@@ -1,3 +1,4 @@
+import { NAVAL_RULES } from '../orders';
 import type { GameController } from '../controller';
 import { playerNameError } from '../../../player';
 import { loadPlayerName, savePlayerName, saveString } from '../../../settings';
@@ -29,7 +30,7 @@ export function mountGame(root:HTMLElement,controller:GameController): () => voi
   root.innerHTML=`<div class="ll-game">${symbolBank()}<div class="ll-stage"></div></div>`;
   const stage=root.querySelector<HTMLElement>('.ll-stage')!;
 
-  function seenKey(seat:number) { return 'last-light.seen.6.'+game.seed+'.'+controller.state.kind+'.'+seat; }
+  function seenKey(seat:number) { return 'last-light.seen.'+NAVAL_RULES+'.'+game.seed+'.'+controller.state.kind+'.'+seat; }
   function seenTurn(seat:number) {
     const key=seenKey(seat);
     if(!seen.has(key)) {

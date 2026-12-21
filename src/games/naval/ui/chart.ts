@@ -1,3 +1,4 @@
+import { regionName,isInnerArc,innerArcControl } from '../reaches';
 import { CHARTS, chartEdges, chartSites, isStrait, productionPerBot } from '../chart';
 import { TYPES, MODULES, ROOM_NAMES } from '../systems';
 import type { NavalGame } from '../game';
@@ -51,11 +52,11 @@ function node(game:NavalGame, site:Site, point:Point, slot:number, order:Order, 
 }
 
 // Bring a course out alongside the island silhouettes so even a short leg has a visible wake.
-function sailingWake(from:Point, to:Point): string {
+function sailingWake(from:Point, to:Point, arc=false): string {
   const dx=to.x-from.x, dy=to.y-from.y, distance=Math.hypot(dx,dy);
   if(!distance) return '';
   const bend=Math.max(10,Math.min(15,distance*.43+4));
-  const control={
+  const control=arc?innerArcControl(from,to):{
     x:Math.max(4,Math.min(96,(from.x+to.x)/2-dy/distance*bend)),
     y:Math.max(5,Math.min(94,(from.y+to.y)/2+dx/distance*bend)),
   };
@@ -81,6 +82,13 @@ const bayContours = [
   'M58 84 Q62 74 73 72 Q82 69 92 77 Q99 84 97 92 Q91 98 76 98 Q62 98 58 89Z',
 ];
 function bayWaters(game:NavalGame): string {
+  if(game.chartId==='reaches') {
+    return game.ships.map((_,i)=>{
+      const h=9*i;
+      const polygon=(offsets:number[],color:string)=>`<polygon class="ll-bay-waters" points="${offsets.map(k=>{const p=game.sites[h+k].position!;return p.x+','+p.y}).join(' ')}" fill="${color}" vector-effect="non-scaling-stroke"/>`;
+      return polygon([1,2,3,4],flagColors[game.sites[h].owner!])+polygon([5,6,7],'#eacc85');
+    }).join('');
+  }
   return bayContours.map((d,i)=>`<path class="ll-bay-waters" d="${d}" fill="${flagColors[game.sites[3*i].owner!]}" vector-effect="non-scaling-stroke"/>`).join('');
 }
 export function chart(game:NavalGame, slot:number, order:Order, boosting:boolean, mode:ChartMode, zoomed:boolean): string {
@@ -92,11 +100,15 @@ export function chart(game:NavalGame, slot:number, order:Order, boosting:boolean
   const route=[origin,...order.path];
   const edge = (a:number,b:number,classes:string) => {
     const p=points[a],q=points[b];
+    if(isInnerArc(seats,game.sites[a],game.sites[b])) {
+      const c=innerArcControl(p,q);
+      return `<path class="${classes}" d="M${p.x} ${p.y} Q${c.x} ${c.y} ${q.x} ${q.y}" fill="none" vector-effect="non-scaling-stroke"/>`;
+    }
     return `<line class="${classes}" x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" vector-effect="non-scaling-stroke"/>`;
   };
   const start=boosting && order.path.length===1 ? order.path[0] : origin;
-  const regional=game.chartId==='tern';
-  return `<section class="ll-chart ${regional?'ll-regional':''}" aria-label="Sea chart">
+  const regional=game.chartId==='tern'||game.chartId==='reaches';
+  return `<section class="ll-chart ll-chart-${game.chartId} ${regional?'ll-regional':''}" aria-label="Sea chart">
   <div class="ll-chart-tools"><div class="ll-chart-switch" aria-label="Chart controls">
     ${button('chart-mode','Sail',{style:'ll-chart-toggle',glyph:'route',value:'sail',selected:mode==='sail'})}
     ${button('chart-mode','Inspect',{style:'ll-chart-toggle',glyph:'eye',value:'inspect',selected:mode==='inspect'})}
@@ -113,7 +125,7 @@ export function chart(game:NavalGame, slot:number, order:Order, boosting:boolean
   ${order.path.length ? `<svg class="ll-sea-routes ll-plotted-wake" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
     <defs><marker id="ll-course-tip" viewBox="0 0 11 11" refX="9" refY="5.5" markerWidth="3.5" markerHeight="3.5" markerUnits="userSpaceOnUse" orient="auto">
     <path d="m.8 1 9 4.5-9 4.5 2.4-4.5Z" fill="#fff1b6" stroke="#193b36" stroke-width="1.15" stroke-linejoin="round"/></marker></defs>
-    ${route.slice(1).map((id,i)=>sailingWake(points[route[i]],points[id])).join('')}</svg>` : ''}
+    ${route.slice(1).map((id,i)=>sailingWake(points[route[i]],points[id],isInnerArc(seats,game.sites[route[i]],game.sites[id]))).join('')}</svg>` : ''}
   ${regional?'</div>':''}</div></div>
   <div class="ll-chart-note"><span>${icon(mode==='inspect'?'eye':'hand',16)}
     ${mode==='inspect'?'Tap a site for intel':boosting&&order.path.length===1?'Choose the second leg':boosting&&order.path.length===0?'Choose the first leg':order.path.length?'Course plotted':'Tap a lit site to sail'}</span>
@@ -159,7 +171,7 @@ export function siteIntel(game:NavalGame,viewer:number,id:number): string {
     site.kind==='passage'?'Open water. You can sail through or wait here.':
     (site.region==='frontier'?'Exposed frontier':site.region==='sheltered'?'Sheltered bay':'Outpost')+' · '+rate+' '+resource+' per bot each round.';
   return `<div class="ll-site-summary">${siteMark(site.kind)}<div><h3>${title}</h3>
-  <p>${description}</p></div></div>
+  <p>${site.regionId?safe(regionName(site.regionId))+' · ':''}${description}</p></div></div>
   ${outpost?`<p><b>Income this round</b> · ${site.owner===null?0:bots*rate} ${resource}.${site.owner===null&&bots?' Capture it to put the waiting bots to work.':site.region==='frontier'&&!bots?' Start a round here and land bots to begin production.':''}</p>`:''}
   ${outpost ? `<h3 class="ll-row-head">Berths <span>${game.berths(id).length} / 3</span></h3>
     <p class="ll-quiet">${game.berths(id).map(bot=>safe(bot.name)).join(' · ') || 'Empty berths'}.</p>` : ''}
@@ -185,7 +197,14 @@ export function chartPlayback(game:NavalGame,report:RoundReport,step:number): st
   const paths=report.orders.map((order,slot)=>[report.startSites[slot],...order.path]);
   const legs=paths.map((path,slot)=>{
     const pts=path.map(id=>points[id]);
-    return pts.length>1 ? `<polyline points="${pts.map(p=>p.x+','+p.y).join(' ')}" fill="none" stroke="${flagColors[slot]}" stroke-width="2.5" stroke-dasharray="7 4"/>` : '';
+    const d=pts.map((p,i)=>{
+      if(i&&isInnerArc(n,sites[path[i-1]],sites[path[i]])){
+        const c=innerArcControl(sites[path[i-1]].position!,sites[path[i]].position!);
+        return 'Q'+(c.x*5.1)+' '+(c.y*2.7)+' '+p.x+' '+p.y;
+      }
+      return (i?'L':'M')+p.x+' '+p.y;
+    }).join(' ');
+    return pts.length>1 ? `<path d="${d}" fill="none" stroke="${flagColors[slot]}" stroke-width="2.5" stroke-dasharray="7 4"/>` : '';
   });
   const arrivalSites=step===5?report.endSites:paths.map(path=>path.at(-1)!);
   function formation(site:number, locations:number[], slot:number): string {
@@ -213,7 +232,9 @@ export function chartPlayback(game:NavalGame,report:RoundReport,step:number): st
   });
   return `<div class="ll-playback-chart"><svg viewBox="0 0 510 270" role="img" aria-label="${step===0?'The fleet sails its revealed routes':'Ship positions after sailing'}">
     <g stroke="#8ac1a9" stroke-width="1.6" stroke-dasharray="2 4" opacity=".75">
-    ${chartEdges(n,report.chartId).map(([a,b])=>`<line x1="${points[a].x}" y1="${points[a].y}" x2="${points[b].x}" y2="${points[b].y}"/>`).join('')}</g>
+    ${chartEdges(n,report.chartId).map(([a,b])=>{
+      if(isInnerArc(n,sites[a],sites[b])) { const c=innerArcControl(sites[a].position!,sites[b].position!); return `<path fill="none" d="M${points[a].x} ${points[a].y} Q${c.x*5.1} ${c.y*2.7} ${points[b].x} ${points[b].y}"/>`; }
+      return `<line x1="${points[a].x}" y1="${points[a].y}" x2="${points[b].x}" y2="${points[b].y}"/>`}).join('')}</g>
     ${legs.join('')}
     ${sites.map(site=>{const {x,y}=points[site.id]; return `<g transform="translate(${x} ${y})">
       ${targets.has(site.id) ? '<circle class="ll-event-ring" r="20" stroke="#ffe09a" stroke-width="2.8" fill="#e99e43" fill-opacity=".25"/>' : ''}

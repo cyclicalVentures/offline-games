@@ -1,6 +1,6 @@
 import type { Player } from '../contract';
 import { fnv1a } from '../state-hash';
-import { adjacent, availableCharts, openingChart, campaignCourse, CARDS, cardOrder, isPort, makeChart } from './chart';
+import { adjacent, chartRounds, availableCharts, openingChart, campaignCourse, CARDS, cardOrder, isPort, makeChart } from './chart';
 import { stationPlan } from './crew';
 import { resolveRound } from './resolve';
 import { finishBeat, gunAndWinchBeats, hasCargo, inGunRange, lightCard } from './combat';
@@ -41,8 +41,9 @@ export class NavalGame {
   private connections: number[][] = [];
   private sightings: (Reading | null)[][] = [];
 
+  get rounds() { return chartRounds(this.chartId); }
   get turn() {
-    return (this.chart - 1) * 8 + this.round;
+    return this.round + (this.chart>1 ? chartRounds(this.options.chartId!)+(this.chart-2)*8 : 0);
   }
   get totals() {
     return this.roster.map((p) => this.results.reduce((sum, result) => sum + result.scores[p.slot], 0));
@@ -93,13 +94,13 @@ export class NavalGame {
         : (this.options.chartId ?? DEFAULT_CHART);
     Object.assign(this, makeChart(this.roster, this.chart, this.options, this.chartId));
     this.connections = this.sites.map((s) => adjacent(this.edges, s.id));
-    this.deck = cardOrder(this.seed, this.chart);
+    this.deck = cardOrder(this.seed, this.chart,this.chartId);
     this.sightings = this.ships.map(() => this.ships.map(() => null));
     this.observe();
   }
   objective(offset = 0): Objective | null {
     const card = this.deck[this.round + offset - 2];
-    return card ? { ...CARDS[card], vp: card === 'last' ? 10 : this.round + offset } : null;
+    return card ? { ...CARDS[card], vp: card === 'last' ? this.rounds+2 : this.round + offset } : null;
   }
   fleet(slot: number) {
     return this.bots.filter((b) => b.ship === slot);
@@ -304,7 +305,7 @@ export class NavalGame {
     report.endSites = this.ships.map((s) => s.site);
     this.reports.push(report);
     this.observe();
-    if (this.round === 8) {
+    if (this.round === this.rounds) {
       const rank = this.ranks(),
         first = this.ships[rank[0]];
       report.chartResult = {

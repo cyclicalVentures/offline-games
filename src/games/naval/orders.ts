@@ -9,16 +9,16 @@ import {
   MODULE_IDS,
   ROOMS,
   SLOTS,
-  type Build,
+  type Build, type ChartId,
   type MatchOptions,
   type Order,
 } from './model';
 import { MODULES } from './systems';
 
-export const NAVAL_GAME_ID = 38;
-const RULES = 6;
+export const NAVAL_GAME_ID = 39;
+export const NAVAL_RULES = 7;
 /** Turn plus 24 bits. Put the first leg and Lift together so unused rooms and berths are zero runs. */
-export function encodeOrder(o: Order): Uint8Array {
+export function encodeOrder(o: Order, chartId:ChartId='open'): Uint8Array {
   const fire = o.fire ? 1 + 3 * o.fire.target + ROOMS.indexOf(o.fire.room) : 0;
   const build =
     o.build === 'none'
@@ -29,14 +29,15 @@ export function encodeOrder(o: Order): Uint8Array {
   const first = (o.path[0] ?? -1) + 1,
     second = (o.path[1] ?? -1) + 1,
     shore = o.shore === null ? 0 : o.shore + 1;
-  const bits = first | (Number(o.lift) << 5) | (second << 6) | (fire << 11) | (shore << 16) | (build << 19);
-  return Uint8Array.of(o.turn, bits, bits >>> 8, bits >>> 16);
+  const bits = (first & 31) | (Number(o.lift) << 5) | ((second & 31) << 6) | (fire << 11) | (shore << 16) | (build << 19);
+  const compact=Uint8Array.of(o.turn, bits, bits >>> 8, bits >>> 16);
+  return chartId==='reaches' ? Uint8Array.of(...compact,(first>>>5)|((second>>>5)<<1)) : compact;
 }
 export function decodeOrder(bytes: Uint8Array): Order | null {
-  if (bytes.length !== 4 || bytes[0] < 1 || bytes[0] > 24) return null;
+  if ((bytes.length!==4 && bytes.length!==5) || (bytes[4]??0)>3 || bytes[0] < 1 || bytes[0] > 26) return null;
   const x = bytes[1] | (bytes[2] << 8) | (bytes[3] << 16),
-    a = x & 31,
-    b = (x >>> 6) & 31,
+    a = (x & 31) | ((bytes[4]&1)<<5),
+    b = ((x >>> 6) & 31) | ((bytes[4]&2)<<4),
     f = (x >>> 11) & 31,
     shore = (x >>> 16) & 7,
     code = x >>> 19;
@@ -67,7 +68,7 @@ export function encodeConfig(opts: MatchOptions, count = 4): Uint8Array {
     ? CHART_IDS.indexOf(course[0]) | (CHART_IDS.indexOf(course[1]) << 3)
     : CHART_IDS.indexOf(opts.chartId ?? openingChart(count));
   return Uint8Array.of(
-    RULES,
+    NAVAL_RULES,
     opts.campaign ? 3 : 1,
     bonus,
     seed,
@@ -79,7 +80,7 @@ export function encodeConfig(opts: MatchOptions, count = 4): Uint8Array {
   );
 }
 export function decodeConfig(b: Uint8Array): MatchOptions {
-  if (b.length !== 9 || b[0] !== RULES || ![1, 3].includes(b[1]) || b[2] > 15 || b[8] > 63)
+  if (b.length !== 9 || b[0] !== NAVAL_RULES || ![1, 3].includes(b[1]) || b[2] > 15 || b[8] > 63)
     throw new Error('Unrecognized match configuration.');
   const seed = (b[3] | (b[4] << 8) | (b[5] << 16) | (b[6] << 24)) >>> 0,
     bits = b[7],
@@ -106,7 +107,7 @@ export class NavalAdapter implements SessionGame {
       get turn() {
         return game.done ? 0 : game.turn;
       },
-      inputBytes: 4,
+      get inputBytes() { return game.chartId==='reaches'?5:4; },
       reveal(inputs: Uint8Array[]) {
         const orders = inputs.map(decodeOrder);
         if (orders.some((o) => !o) || !game.reveal(orders as Order[]))
@@ -127,6 +128,7 @@ export class NavalAdapter implements SessionGame {
     return this.game.hash();
   }
   validate(slot: number, data: Uint8Array) {
+    if(data.length!==this.simultaneous.inputBytes) return 1;
     const o = decodeOrder(data);
     return o && this.game.preview(slot, o).legal ? 0 : 1;
   }

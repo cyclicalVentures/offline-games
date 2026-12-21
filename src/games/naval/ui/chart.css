@@ -187,3 +187,5 @@
 .ll-chart-plane { position: absolute; inset: 7px 9px 13px; }
 .ll-node-west .ll-node-label { left: 8px; transform: none; }
 .ll-node-east .ll-node-label { left: auto; right: 8px; transform: none; }
+
+.ll-chart-reaches .ll-chart-plane { inset: 14px 17px 26px; }

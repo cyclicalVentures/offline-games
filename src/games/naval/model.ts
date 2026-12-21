@@ -13,8 +13,8 @@ export const MODULE_IDS = [
   'rangefinder',
 ] as const;
 export const HULLS = ['gunboat', 'cutter', 'tug', 'trader'] as const;
-export const DEFAULT_CHART = 'tern';
-export const CHART_IDS = [DEFAULT_CHART, 'open', 'reef', 'wide', 'lanes'] as const;
+export const DEFAULT_CHART = 'reaches';
+export const CHART_IDS = [DEFAULT_CHART, 'tern', 'open', 'reef', 'wide', 'lanes'] as const;
 export type Room = (typeof ROOMS)[number];
 export type DeckSlot = (typeof SLOTS)[number];
 export type ModuleId = (typeof MODULE_IDS)[number];
@@ -29,6 +29,7 @@ export interface Site {
   sector: number | null;
   name: string;
   owner: number | null;
+  regionId?: string;
   region?: 'sheltered' | 'frontier';
   position?: { x: number; y: number };
   shortName?: string;
@@ -65,7 +66,7 @@ export interface MatchOptions {
   chartId?: ChartId;
   course?: ChartId[];
 }
-export type CardId = 'beacon' | 'lens' | 'broadside' | 'raid' | 'strait' | 'shipyard' | 'last';
+export type CardId = 'beacon' | 'lens' | 'broadside' | 'raid' | 'strait' | 'shipyard' | 'region' | 'last';
 export interface Objective {
   id: CardId;
   name: string;

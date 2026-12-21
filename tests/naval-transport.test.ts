@@ -23,7 +23,7 @@ function storage(): SaveStore {
   return {getItem:k=>map.get(k)??null, setItem:(k,v)=>{map.set(k,v);}, removeItem:k=>{map.delete(k);}};
 }
 const noRadio: OpenRoom = async () => { throw new Error('Pass-and-play opened a microphone.'); };
-const config = { seed:12345, bonusSeats:[1] };
+const config = { chartId:'tern' as const,seed:12345, bonusSeats:[1] };
 
 const tableChannels = gameCarriers(18_500).length;
 it.each([2,3,4].flatMap(n=>[1,tableChannels].map(channels=>({channels,n}))))(
@@ -38,8 +38,8 @@ it.each([2,3,4].flatMap(n=>[1,tableChannels].map(channels=>({channels,n}))))(
     const client = new ClientSession(air.createLink(CAPTAINS[i]),new NavalAdapter(games[i]),{name:CAPTAINS[i],gameId:NAVAL_GAME_ID});
     const join = client.join(100+i); await advance(70_000); expect(await join).toBe(true); crew.push(client);
   }
-  host.startGame(encodeConfig(config,n)); await advance(120_000);
-  const local = new GameController(noRadio); local.local(config,[],n);
+  host.startGame(encodeConfig({...config,chartId:n===4?'tern':'open'},n)); await advance(120_000);
+  const local = new GameController(noRadio); local.local({...config,chartId:n===4?'tern':'open'},[],n);
   for(let round=1; round<=8; round++) {
     expect(games[0].ships.map(s=>s.slot)).toEqual(Array.from({length:n},(_,i)=>i));
     const orders = games.map((g,slot)=>g.suggest(slot));

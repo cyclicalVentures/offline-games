@@ -1,5 +1,5 @@
 import { buildName, ROOM_NAMES } from '../systems';
-import { CHARTS, chartSites } from '../chart';
+import { CHARTS, chartRounds, chartSites } from '../chart';
 import type { NavalGame } from '../game';
 import type { ChartResult, Order, RoundReport, Site } from '../model';
 import { button, flag, iconButton, safe, shipName } from './kit';
@@ -9,7 +9,7 @@ import { chartPlayback } from './chart';
 export function revealGate(report:RoundReport,game:NavalGame): string {
   return `<div class="ll-overland"><div class="ll-curtain ll-reveal-gate">
     <div class="ll-curtain-nav">${iconButton('menu','Voyage menu','menu')}</div>
-    <div class="ll-wait-signal">${icon('signals',77)}</div><p class="ll-round-label">Round ${report.round} of 8${game.charts===3?` · Chart ${report.chart}`:''}</p>
+    <div class="ll-wait-signal">${icon('signals',77)}</div><p class="ll-round-label">Round ${report.round} of ${chartRounds(report.chartId)}${game.charts===3?` · Chart ${report.chart}`:''}</p>
     <h1 tabindex="-1">All flags in</h1><p>Every captain has sealed an order. Bring the fleet together for the reveal.</p>
     ${button('reveal','Reveal round',{style:'ll-primary ll-full',end:'arrow',test:'reveal-round'})}
   </div></div>`;
@@ -76,7 +76,7 @@ export function revealScreen(game:NavalGame,report:RoundReport,step:number): str
 }
 export function standings(game:NavalGame): string {
   const ranked=game.ranks();
-  return `<div class="ll-ranking-head"><h3>${CHARTS[game.chartId].name} · Chart ${game.chart}</h3><span>Round ${game.round} / 8</span></div>
+  return `<div class="ll-ranking-head"><h3>${CHARTS[game.chartId].name} · Chart ${game.chart}</h3><span>Round ${game.round} / ${game.rounds}</span></div>
   <ol class="ll-ranking">${ranked.map(slot=>{ const ship=game.ships.find(s=>s.slot===slot)!; return `<li>${flag(slot)}<span><b>${safe(ship.name)}</b><small>${game.ports(slot)} outposts</small></span><strong>${ship.vp} <small>VP</small></strong></li>`; }).join('')}</ol>
   ${game.charts===3 ? campaignScores(game) : ''}`;
 }
@@ -91,7 +91,7 @@ export function finalScreen(game:NavalGame): string {
   const names=winners.map(slot=>shipName(game,slot));
   return `<div class="ll-overland ll-finish"><div class="ll-framed-screen">
   <div class="ll-finish-head"><span class="ll-trophy-mark">${icon('trophy',50)}</span>
-  <p class="ll-round-label">${campaign ? 'Three-chart campaign complete':'Eight rounds complete'}</p>
+  <p class="ll-round-label">${campaign ? 'Three-chart campaign complete':game.rounds+' rounds complete'}</p>
   <h1 tabindex="-1">${safe(names.join(' & '))}<br><em>${winners.length===1 ? 'wins!' : 'share the win!'}</em></h1></div>
   <div class="ll-reveal-sheet">${campaign ? campaignScores(game) : standings(game)}
   ${campaign ? game.results.map(r=>`<details class="ll-details"><summary>Chart ${r.chart} result</summary>${rankedChart(game,r)}</details>`).join(''):''}

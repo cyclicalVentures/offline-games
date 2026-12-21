@@ -40,7 +40,7 @@ export function plan(controller:GameController,seat:number,order:Order,boosting:
   const {game,state}=controller;
   const ship=shipFor(game,seat), stats=game.preview(seat,order);
   return `<div class="ll-bridge"><header class="ll-bridge-bar"><div class="ll-captain-id">${flag(seat)}
-    <div><h1 tabindex="-1">${safe(ship.name)}</h1><p>Round <b>${game.round}</b> / 8 · ${CHARTS[game.chartId].name}${game.charts===3?` · Chart ${game.chart} / 3`:''}</p></div></div>
+    <div><h1 tabindex="-1">${safe(ship.name)}</h1><p>Round <b>${game.round}</b> / ${game.rounds} · ${CHARTS[game.chartId].name}${game.charts===3?` · Chart ${game.chart} / 3`:''}</p></div></div>
     <div class="ll-bridge-right"><div class="ll-hud">${stat('energy',ship.energy,'energy')}${stat('titanium',ship.titanium,'titanium')}${stat('trophy',ship.vp,'VP')}</div>
     ${iconButton('menu','Voyage menu','menu')}</div></header>
     <div class="ll-bridge-layout"><div class="ll-chart-column">${objectives(game)}${chart(game,seat,order,boosting,chartMode,zoomed)}

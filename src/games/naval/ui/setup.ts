@@ -1,6 +1,6 @@
 import type { GameController } from '../controller';
 import { CAPTAINS, DEFAULT_CHART, HULLS, type ChartId, type Hull } from '../model';
-import { availableCharts, openingChart, CHARTS } from '../chart';
+import { availableCharts, openingChart, chartRounds, CHARTS } from '../chart';
 import { MODULES, TYPES } from '../systems';
 import { loadPlayerName, loadRadioSettings, loadString } from '../../../settings';
 import { audioCheck, button, flag, iconButton, safe, sectionTitle, shipName, statusLine } from './kit';
@@ -34,7 +34,7 @@ export function titleScreen(): string {
       <div class="ll-cover-title"><div class="ll-title-flourish" aria-hidden="true"><i></i>${icon('beacon', 25)}<i></i></div>
       <h1 aria-label="Last Light" tabindex="-1"><span>Last</span><span>Light</span></h1>
       <p>Secret orders at sea</p></div>
-      <div class="ll-cover-launch"><div class="ll-game-facts"><span>${icon('fleet', 17)}2–4 captains</span><i></i><span>${icon('flag', 16)}8 rounds</span></div>
+      <div class="ll-cover-launch"><div class="ll-game-facts"><span>${icon('fleet', 17)}2–4 captains</span><i></i><span>${icon('flag', 16)}8–10 rounds</span></div>
         ${button('setup', 'Set sail', {style:'ll-primary ll-cover-cta', end:'arrow', test:'set-sail'})}
         <nav class="ll-cover-tools" aria-label="Game tools">
           ${button('guide', 'How to play', {style:'ll-cover-guide', glyph:'book'})}
@@ -78,7 +78,7 @@ function duration(state: SetupState,count:number): string {
   return `<fieldset class="ll-field"><legend>Voyage</legend><div class="ll-segments">
     ${button('duration','Single chart',{value:'match', selected:!state.campaign, test:'single-chart'})}
     ${button('duration','Three-chart campaign',{value:'campaign', selected:state.campaign, test:'three-chart-campaign'})}
-  </div><p>${state.campaign ? 'Three eight-round charts. Rotate Homes and add each captain’s VP.' : 'One eight-round match. Most VP wins.'}</p>
+  </div><p>${state.campaign ? 'One ten-round chart and two eight-round charts. Rotate Homes and add each captain’s VP.' : chartRounds(chosen)+' rounds. Most VP wins.'}</p>
     ${button('charts',state.campaign?'Charts · '+CHARTS[openingChart(count)].name+' + '+[...state.course.map(id=>CHARTS[id].name),...(state.course.length<2?['seeded draw']:[])].join(' / '):'Chart · '+CHARTS[chosen].name,{style:'ll-choice',glyph:'route',end:'arrow',test:'choose-charts'})}
     <p>${CHARTS[state.campaign?openingChart(count):chosen].twist}</p></fieldset>`;
 }
@@ -137,7 +137,7 @@ export function handoff(controller: GameController): string {
   return `<div class="ll-overland ll-handoff"><div class="ll-curtain">
     <div class="ll-curtain-nav">${iconButton('guide','How to play','book')}${iconButton('menu','Voyage menu','menu')}</div>
     <div class="ll-privacy-flag">${compassRose()}${flag(seat,true)}</div>
-    <div class="ll-curtain-copy"><p class="ll-round-label">Round ${game.round} of 8${game.charts === 3 ? ` · Chart ${game.chart} of 3` : ''}</p>
+    <div class="ll-curtain-copy"><p class="ll-round-label">Round ${game.round} of ${game.rounds}${game.charts === 3 ? ` · Chart ${game.chart} of 3` : ''}</p>
     <h1 tabindex="-1">Pass to<br><em>${safe(shipName(game,seat))}</em></h1>
     <p>Hand the phone to the captain flying flag ${seat+1}. Their orders open on the next tap.</p></div>
     ${button('ready','Open my orders',{style:'ll-primary ll-full',glyph:'lock',end:'arrow',test:'open-orders'})}

@@ -14,8 +14,8 @@ const runLocal = !args.includes('--audio');
 const runAudio = !args.includes('--local');
 const phoneCount=Number(args.find(arg=>arg.startsWith('--players='))?.split('=')[1] ?? 4);
 assert.ok([2,3,4].includes(phoneCount));
-const roundLimit = Number(args.find(arg => arg.startsWith('--rounds='))?.split('=')[1] ?? 8);
-assert.ok(Number.isInteger(roundLimit) && roundLimit >= 1 && roundLimit <= 8);
+const roundLimit = Number(args.find(arg => arg.startsWith('--rounds='))?.split('=')[1] ?? 10);
+assert.ok(Number.isInteger(roundLimit) && roundLimit >= 1 && roundLimit <= 10);
 const phones: Page[] = [];
 const errors: string[] = [];
 const chrome = await chromium.launch();
@@ -104,7 +104,7 @@ async function localVoyage() {
   await phone.getByTestId('mode-local').click();
   await phone.getByTestId('choose-charts').click();
   assert.equal(await phone.getByTestId('chart-reef').isDisabled(), false);
-  await phone.getByRole('button',{ name:'Done' }).click();
+  await phone.getByTestId('chart-tern').click();
   await phone.getByTestId('pick-hull-1').click();
   await phone.getByTestId('hull-tug').click();
   await phone.getByRole('button',{ name:'Player names' }).click();
@@ -192,20 +192,20 @@ async function localVoyage() {
   await phone.getByTestId('chart-reef').click();
   await phone.getByTestId('chart-lanes').click();
   await phone.getByRole('button',{ name:'Done' }).click();
-  assert.match(await phone.getByTestId('choose-charts').innerText(),/Tern Sound.*Reef.*Sea Lanes/);
+  assert.match(await phone.getByTestId('choose-charts').innerText(),/The Reaches.*Reef.*Sea Lanes/);
   await phone.getByTestId('start-local').click();
   await phone.getByTestId('open-orders').click();
-  assert.equal(await phone.locator('[data-site]').count(), 27);
+  assert.equal(await phone.locator('[data-site]').count(), 37);
   await fitsPhone(phone);
   await phone.getByTestId('ship-intel').click();
   await phone.getByRole('dialog').getByText('Jade', { exact: true }).waitFor();
   await phone.keyboard.press('Escape');
-  const course=['Tern Sound','Reef','Sea Lanes'];
-  for (let turn=0; turn<24; turn++) {
+  const course=['The Reaches','Reef','Sea Lanes'];
+  for (let turn=0; turn<26; turn++) {
     for (let seat=0; seat<4; seat++) {
       if (turn||seat) await phone.getByTestId('open-orders').click();
-      if (turn%8===0 && seat===0) {
-        const chartIndex=Math.floor(turn/8);
+      if ([0,10,18].includes(turn) && seat===0) {
+        const chartIndex=[0,10,18].indexOf(turn);
         assert.ok((await phone.locator('.ll-captain-id p').innerText()).includes(course[chartIndex]));
         assert.equal(await phone.locator('.ll-node-origin').getAttribute('data-site'),String(3*chartIndex));
         assert.equal(await phone.locator('.ll-routes .ll-strait').count(),chartIndex===2?8:4);
@@ -219,7 +219,7 @@ async function localVoyage() {
   await phone.reload();
   await phone.getByTestId('new-voyage').waitFor();
   for (const index of [1,2,3]) await phone.getByText('Chart '+index+' result',{exact:true}).waitFor();
-  console.log('Offline pass-and-play completed a single chart and a 24-round campaign with four captains, rotated Homes, selected charts and saved results.');
+  console.log('Offline pass-and-play completed a single chart and a 26-round campaign with four captains, rotated Homes, selected charts and saved results.');
   await phone.goto(new URL('docs/map-study.html',url).href);
   await phone.getByRole('heading',{name:'Tern Sound',exact:true}).waitFor();
   assert.equal(await phone.locator('#list button').count(),27);
@@ -335,14 +335,14 @@ async function nearbyVoyage() {
     assert.ok(readTransmission(burst, carriers[i]) || readTransmission(burst, carriers[0]), 'Unexpected game carrier');
   }
   console.log('The game used the saved 17.5 kHz table tuning and each phone’s calibrated volume.');
-  if (roundLimit === 8) {
+  if (roundLimit === 10) {
     const rankings = await Promise.all(fleet.map(async page => {
       await page.getByTestId('new-voyage').waitFor();
       await fitsPhone(page);
       return page.locator('.ll-ranking').innerText();
     }));
     assert.deepEqual(rankings, fleet.map(()=>rankings[0]));
-    console.log('Chromium and WebKit finished the same eight-round voyage over speaker PCM while offline.\n' + rankings[0]);
+    console.log('Chromium and WebKit finished the same ten-round voyage over speaker PCM while offline.\n' + rankings[0]);
   }
 }
 

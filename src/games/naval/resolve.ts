@@ -167,6 +167,10 @@ export function resolveRound(board: Board, orders: readonly Order[], report: Rou
           ),
         )
         .map((s) => s.slot);
+    else if (card.id === 'region') {
+      const keys=[...new Set(sites.filter(isPort).map(site=>site.regionId))];
+      winners=ships.filter(ship=>keys.some(key=>key && key!==sites.find(s=>s.kind==='home' && s.owner===ship.slot)?.regionId && sites.filter(s=>isPort(s)&&s.regionId===key).every(s=>s.owner===ship.slot))).map(s=>s.slot);
+    }
     else if (card.id === 'shipyard') winners = builders;
     else
       winners = earliest(

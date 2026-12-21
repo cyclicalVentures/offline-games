@@ -14,7 +14,7 @@ function voyage(options: MatchOptions = {}) {
   const game = new NavalGame();
   game.start(
     CAPTAINS.map((name, slot) => ({ slot, name })),
-    { seed: 26, ...options },
+    { chartId:'tern',seed:26,...options },
   );
   return game;
 }
@@ -121,7 +121,7 @@ it('makes the opening Lighthouse race possible for every hull, with an economic 
   while (g.objective(1)?.id !== 'beacon') {
     g.start(
       CAPTAINS.map((name, slot) => ({ name, slot })),
-      { seed: g.seed + 1, hulls: ['gunboat', 'cutter', 'tug', 'trader'] },
+      { chartId:'tern', seed: g.seed + 1, hulls: ['gunboat', 'cutter', 'tug', 'trader'] },
     );
   }
   play(
@@ -154,12 +154,12 @@ it('scores only the highlighted frontier straits and encodes every route and cam
     expect(decodeOrder(encodeOrder(order))).toEqual(order);
   }
   for (const chartId of CHART_IDS) expect(decodeConfig(encodeConfig({ chartId })).chartId).toBe(chartId);
-  const compact = CHART_IDS.filter((id) => id !== 'tern');
+  const compact = CHART_IDS.filter((id) => id !== 'reaches');
   for (const first of compact)
     for (const second of compact.filter((id) => id !== first)) {
       const config = encodeConfig({ campaign: true, course: [first, second] });
       expect(config).toHaveLength(9);
-      expect(decodeConfig(config)).toMatchObject({ chartId: 'tern', course: [first, second] });
+      expect(decodeConfig(config)).toMatchObject({ chartId: 'reaches', course: [first, second] });
     }
   const bad = encodeConfig({});
   bad[8] = 7;

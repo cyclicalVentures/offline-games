@@ -3,9 +3,9 @@ import { LocalRoom } from '../../play/local-room';
 import type { GameRoom, OpenRoom, SaveStore } from '../../play/room';
 import { CAPTAINS, MIN_CAPTAINS, HULLS, type Hull, type MatchOptions, type Order } from './model';
 import { NavalGame } from './game';
-import { encodeConfig, encodeOrder, NAVAL_GAME_ID, NavalAdapter } from './orders';
+import { encodeConfig, encodeOrder, NAVAL_GAME_ID, NAVAL_RULES, NavalAdapter } from './orders';
 
-const SAVE = 'last-light.local.6';
+const SAVE = 'last-light.local.'+NAVAL_RULES;
 type Kind = 'setup' | 'local' | 'host' | 'crew';
 export interface GameState {
   kind: Kind; seat: number | null; handoff: boolean; busy: boolean;
@@ -42,7 +42,7 @@ export class GameController {
   }
 
   private savedHost(): boolean {
-    try { return this.store?.getItem('last-light.hosted.6') === '1'; } catch { return false; }
+    try { return this.store?.getItem('last-light.hosted.'+NAVAL_RULES) === '1'; } catch { return false; }
   }
   local(options: MatchOptions = {}, names: readonly string[] = [], count = CAPTAINS.length) {
     if (this.kind !== 'setup') return;
@@ -81,11 +81,11 @@ export class GameController {
     if (this.kind !== 'host' || !this.room || this.room.started || this.room.players.length < MIN_CAPTAINS) return;
     const hulls=this.room.players.slice().sort((a,b)=>a.slot-b.slot).map(p=>HULLS[p.lobbyChoice??0]);
     this.room.start(encodeConfig({...options,hulls},this.room.players.length));
-    try { this.store?.setItem('last-light.hosted.6', '1'); } catch { /* Play without a save. */ }
+    try { this.store?.setItem('last-light.hosted.'+NAVAL_RULES, '1'); } catch { /* Play without a save. */ }
   }
   standIn(slot: number) {
     if (this.kind !== 'host' || !this.room?.standIn || this.game.done || this.room.locked.includes(slot) || !this.game.ships[slot]) return;
-    this.room.standIn(slot, encodeOrder(this.game.idle(slot)));
+    this.room.standIn(slot, encodeOrder(this.game.idle(slot),this.game.chartId));
   }
   ready() { this.handoff = false; this.restored = false; this.onChange?.(); }
 
@@ -96,7 +96,7 @@ export class GameController {
     this.busy = true; this.message = '';
     this.onChange?.();
     try {
-      const accepted = await this.room.submit(seat, encodeOrder(order));
+      const accepted = await this.room.submit(seat, encodeOrder(order,this.game.chartId));
       if (generation !== this.generation) return;
       if (!accepted) this.message = this.room.status || 'Order unconfirmed. You can try again.';
       else if (this.kind === 'local') this.handoff = !this.game.done;
@@ -132,7 +132,7 @@ export class GameController {
   async restart() {
     if (this.kind === 'host') {
       this.room?.discard?.();
-      try { this.store?.removeItem('last-light.hosted.6'); } catch { /* Storage can be unavailable. */ }
+      try { this.store?.removeItem('last-light.hosted.'+NAVAL_RULES); } catch { /* Storage can be unavailable. */ }
     }
     await this.close();
     try { this.store?.removeItem(SAVE); } catch { /* Storage can be unavailable. */ }

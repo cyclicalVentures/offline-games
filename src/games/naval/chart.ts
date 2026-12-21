@@ -11,10 +11,12 @@ import {
   type Site,
 } from './model';
 
+import { reachesEdges, reachesSites } from './reaches';
 import { ternEdges, ternSites } from './tern';
 import { startingDeck } from './systems';
 
 export const CHARTS: Record<ChartId, { name: string; twist: string }> = {
+  reaches: {name:'The Reaches', twist:'Build in your bay, then claim a reach or the Inner Sea. Outposts beyond your bay mouth pay double.'},
   tern: {
     name: 'Tern Sound',
     twist: 'Build up in your home bay or race to a frontier outpost. Each bot on the frontier earns double.',
@@ -24,6 +26,7 @@ export const CHARTS: Record<ChartId, { name: string; twist: string }> = {
   wide: { name: 'Wide Approaches', twist: 'Every Yard and Station has a direct approach to the Lighthouse.' },
   lanes: { name: 'Sea Lanes', twist: 'Stations link to their neighbors as well as the Lighthouse.' },
 };
+export function chartRounds(id: ChartId) { return id === 'reaches' ? 10 : 8; }
 export function availableCharts(count: number) {
   return CHART_IDS.filter(id => id !== 'tern' || count === 4);
 }
@@ -73,6 +76,7 @@ export const CARDS: Record<CardId, Omit<Objective, 'vp'>> = {
     text: 'Be first to break a rival room with a shot.',
   },
   shipyard: { id: 'shipyard', name: 'Shipyard', kind: 'Hold', text: 'Fit a module this round.' },
+  region: { id:'region', name:'Claim a region', kind:'Hold', text:'Own every outpost in a reach, the Inner Sea, or a rival’s bay.' },
   last: {
     id: 'last',
     name: 'Last light',
@@ -81,9 +85,10 @@ export const CARDS: Record<CardId, Omit<Objective, 'vp'>> = {
   },
 };
 
-export function cardOrder(seed: number, chart: number): CardId[] {
+export function cardOrder(seed: number, chart: number, id:ChartId='open'): CardId[] {
   let state = (seed ^ Math.imul(chart, 0x9e3779b1)) >>> 0;
   const deck: CardId[] = ['beacon', 'lens', 'raid', 'strait', 'broadside', 'shipyard'];
+  if(id==='reaches') deck.push('region','beacon');
   for (let i = deck.length - 1; i > 0; i--) {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
     const j = Math.floor((state / 0x100000000) * (i + 1));
@@ -133,6 +138,7 @@ export function addBot(bots: Bot[], ship: number | null, shore: number | null) {
 }
 
 export function chartEdges(n: number, chartId: ChartId): [number, number][] {
+  if (chartId === 'reaches') return reachesEdges(n);
   if (chartId === 'tern') return ternEdges();
   const edges: [number, number][] = [],
     center = 3 * n;
@@ -152,6 +158,7 @@ export function chartEdges(n: number, chartId: ChartId): [number, number][] {
 }
 
 export function chartSites(n: number, chart: number, chartId: ChartId): Site[] {
+  if (chartId === 'reaches') return reachesSites(n,chart);
   if (chartId === 'tern') return ternSites(chart);
   const sites: Site[] = [];
   const center = n * 3;
@@ -186,10 +193,10 @@ export function makeChart(
       hull,
       deck: startingDeck(hull),
       broken: [],
-      site: 3 * ((slot + chart - 1) % n),
+      site: sites.find(s=>s.kind==='home' && s.owner===slot)!.id,
       vp: 0,
       titanium: 2,
-      energy: chartId === 'tern' ? 3 : 2,
+      energy: chartId === 'tern' || chartId==='reaches' ? 3 : 2,
     });
     for (let b = 0; b < 4; b++) addBot(bots, slot, null);
   }
@@ -215,6 +222,9 @@ export function beatFor(aboard: number, distance: number) {
 
 /** Whether a chart edge is highlighted for Strait watch. */
 export function isStrait(sites: Site[], a: number, b: number) {
+  if (sites[a].regionId || sites[b].regionId) {
+    return sites[a].regionId?.startsWith('reach') === true && sites[a].regionId===sites[b].regionId && [a%9,b%9].sort().join() === '5,6';
+  }
   if (sites[a].region || sites[b].region)
     return sites[a].region === 'frontier' && sites[b].region === 'frontier';
   return isPort(sites[a]) && isPort(sites[b]) && sites[a].sector !== sites[b].sector;
