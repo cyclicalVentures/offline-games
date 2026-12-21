@@ -29,9 +29,11 @@ Your rooms run from stern to bow: **Engine, Hold, Winch, Guns**. Between each pa
 | **Turbine** | 3 titanium | Aft, beside the Engine | The second route of your Boost doesn't add a beat. |
 | **Smelter** | 3 titanium | Aft or Mid, beside the Hold | At the end of each round, if you have 4 or more energy, 2 of it smelts scrap into 1 titanium. |
 | **Heavy crane** | 3 titanium | Mid or Fore, beside the Winch | Your Winch ignores one defending bot when capturing. |
-| **Rangefinder** | 3 titanium | Fore, beside the Guns | Your Guns can fire at ships one route away. A ship hit from range can return fire only if it has a Rangefinder too. |
+| **Rangefinder** | 3 titanium | Fore, beside the Guns | Your Guns can fire at ships one route away. A ship hit from range can return fire only if it has a Rangefinder too. A Rangefinder can fire out from Home. The ship at Home is protected from incoming shots, including return fire. |
 
 When two ships on the same beat both have a Capacitor bank beside the acting room, they tie as usual.
+
+Within each beat, capacitor-equipped rooms act first. In each group, aimed shots land together, working Guns answer, and then Winches finish their lifts. If several shots arrive together at one ship, its plates protect rooms from stern to bow. Hits on the same room use clockwise order from the target’s flag to decide which one a plate absorbs. Each plate blocks one hit per round. Two copies of a module each apply their printed effect, subject to the beat-1 minimum and the once-per-room rule.
 
 ## Ship types
 

@@ -98,11 +98,17 @@ Name a rival ship and one of its rooms. If that ship ends the sailing step at yo
 
 Shots on the same beat land together, so two ships can break each other's rooms at once.
 
+Home is a defended harbor. A Rangefinder can shoot from Home at a ship on an adjacent route. A ship that ends its move at Home is safe from all incoming shots, including return fire.
+
+If Guns return fire before a shot their captain ordered, their prepaid energy covers the return volley. Guns cost at most 1 energy in a round. An unplanned return volley spends 1 remaining energy if available. Working Guns can still answer with an empty Hold.
+
 ## Repair and towing
 
 At the end of the round, each broken room is repaired for 1 titanium from your Hold. At your Home, repairs are free. A room you can't pay for stays broken until you can.
 
 A ship whose Engine, Winch and Guns are all broken is **towed home**. The ship that broke its last room salvages half its titanium and half its energy, rounded down. A towed ship arrives at Home and is repaired for free. It keeps every bot, module and point.
+
+If several ships break the last rooms simultaneously, they share each salvaged resource equally, leaving any indivisible remainder aboard the towed ship. When titanium is scarce, paid repairs run in deck order from Engine to Winch to Guns. At Home and beside a Workshop, eligible repairs always complete for free.
 
 ## Capture and produce
 
@@ -155,17 +161,17 @@ Read the eight rules aloud, then say: *"Round 1, sail to your Station and Lift. 
 
 ## Three examples
 
-**An opening move.** Blue sails from Home to its Station and Lifts. With four bots aboard and one route sailed, Blue acts on beat 2. The Station is neutral, so the capture completes on beat 2. Its bots, Tam and Juno, now work for Blue. At the end of the round, the Yard produces 2 titanium and the Station produces 2 energy. Blue finishes with 3 energy and 4 titanium, enough for a module next round.
+**An opening move.** Blue sails from Home to its Station and Lifts. With four bots aboard and one route sailed, Blue acts on beat 2. The Station is neutral, so the capture completes on beat 2. Its bots, Moss and Nori, now work for Blue. At the end of the round, the Yard produces 2 titanium and the Station produces 2 energy. Blue finishes with 3 energy and 4 titanium, enough for a module next round.
 
-**A shootout at the Lighthouse.** In round 6 the card is Light the beacon, worth 6. Blue leads Gold 14–10, and both ships have waited at the Lighthouse with four bots, so both act on beat 1. Gold orders Lift and Fire at Blue's Winch. Blue orders Lift only. On beat 1, Gold's shot lands first and breaks Blue's Winch. Blue's Guns haven't fired, so they answer straight away and break Gold's Guns. Then the lifts: only Gold's Winch works, and Gold scores 6 to lead 16–14. Each captain pays 1 titanium for repairs. If Gold had aimed at Blue's Guns instead, nothing would have come back, but Blue would have lifted too and both would have scored.
+**A shootout at the Lighthouse.** Both flagships have empty Fore slots and no Mid armor. In round 6 the card is Light the beacon, worth 6. Blue leads Gold 14–10, and both ships have waited at the Lighthouse with four bots, so both act on beat 1. Gold orders Lift and Fire at Blue's Winch. Blue orders Lift only. On beat 1, Gold's shot lands first and breaks Blue's Winch. Blue's Guns haven't fired, so they answer straight away and break Gold's Guns. Then the lifts: only Gold's Winch works, and Gold scores 6 to lead 16–14. Each captain pays 1 titanium for repairs. If Gold had aimed at Blue's Guns instead, nothing would have come back, but Blue would have lifted too and both would have scored.
 
-**A raid and a defense.** Red's Yard has two bots at work, and Red's ship is at the Lighthouse. Gold sits at its Station, across the strait from Red's Yard. Gold sails over with four bots and Lifts on beat 2. Red's two bots hold the platform for two more beats, so the capture would complete on beat 4. Red expects the raid. It Boosts from the Lighthouse through its Station to its Yard, arriving on beat 3, and fires at Gold's Winch. Beat 3 comes before beat 4, so the capture fails. Gold's Guns return fire and break Red's Guns. Both captains repair for 1 titanium. Next time, Gold might bring a Heavy crane or a friend.
+**A raid and a defense.** Neither captain has fitted armor or a timing module. Red's Yard has two bots at work, and Red's ship is at the Lighthouse. Gold sits at its Station, across the strait from Red's Yard. Gold sails over with four bots and Lifts on beat 2. Red's two bots hold the platform for two more beats, so the capture would complete on beat 4. Red expects the raid. It Boosts from the Lighthouse through its Station to its Yard, arriving on beat 3, and fires at Gold's Winch. Beat 3 comes before beat 4, so the capture fails. Gold's Guns return fire and break Red's Guns. Both captains repair for 1 titanium. Next time, Gold might bring a Heavy crane or a friend.
 
 ## Playing over the acoustic link
 
 Place the host within speaker and microphone range of every guest. Guests only need a two-way link to the host. Everyone can tap **Seal orders** together. Each guest gets a separate return frequency, and the host listens to them together before sending receipts. If a return frequency is weak, that phone can retry on the table’s selected carrier during its seat’s time slot.
 
-The host is a captain with the same orders as everyone else. All phones start from the same chart, seed, ship types, bot names, card order and rules version. A phone sends the round number, its course, its Lift and Fire choices, and any crew moves or build. That is about five bytes. The host collects one final order per captain, then publishes one numbered reveal in seat order. Each phone resolves the four beats and the end of the round locally. Ship movement, shots, bot animations and room effects need no radio messages. Every phone holds the full state and hides what its captain can't see. Fog works on the honor system.
+The host is a captain with the same orders as everyone else. All phones start from the same chart, seed, ship types, bot names, card order and rules version. A phone sends the turn, its course, its Lift and Fire choices, and any crew moves or build in four bytes before compression. The host collects one final order per captain, then publishes one numbered reveal in seat order. Each phone resolves the four beats and the end of the round locally. Ship movement, shots, bot animations and room effects need no radio messages. Every phone holds the full state and hides what its captain can't see. Fog works on the honor system.
 
 A receipt identifies the latest consecutive reveal that phone applied. A repeated reveal is acknowledged again and applied only once. If a phone misses a round, replay its missing reveals, or restore a confirmed checkpoint. The checkpoint contains:
 

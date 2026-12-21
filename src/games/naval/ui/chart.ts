@@ -1,3 +1,5 @@
+import { CHARTS, chartEdges, isStrait } from '../chart';
+import { TYPES, MODULES, ROOM_NAMES } from '../systems';
 import type { NavalGame } from '../game';
 import type { Order, RoundReport, Site } from '../model';
 import { button, courseText, destination, flag, flagColors, iconButton, safe, shipFor, shipName, siteName, stat } from './kit';
@@ -13,9 +15,9 @@ export function nextStops(game: NavalGame, slot: number, order: Order, boosting:
 function position(site:Site, seats:number, homeSector:number, controls=false): Point {
   if (site.sector === null || site.kind === 'lighthouse') return {x:50,y:controls?53:48.5};
   const space = 360/seats;
-  const offset = site.kind==='yard' ? -space*.32 : site.kind==='station' ? space*.24 : 0;
-  const theta = (90+((site.sector-homeSector+seats)%seats)*space+offset)*Math.PI/180;
-  const r = site.kind==='station' ? 22.5 : site.kind==='yard' ? 38 : 40.5;
+  const offset = site.kind==='yard' ? -space*.28 : site.kind==='station' ? space*.28 : 0;
+  const theta = (135+((site.sector-homeSector+seats)%seats)*space+offset)*Math.PI/180;
+  const r = site.kind==='station' ? 27 : site.kind==='yard' ? 36 : 53;
   return {x:50+Math.cos(theta)*r,y:controls ? 53+Math.sin(theta)*r*.91 : 48.5+Math.sin(theta)*r};
 }
 function shipMark(slot:number): string {
@@ -40,7 +42,6 @@ function node(game:NavalGame, site:Site, point:Point, slot:number, order:Order, 
     <span class="ll-token">
       ${siteMark(site.kind)}
       ${site.kind!=='lighthouse' ? `<span class="ll-owner-mark" title="${owner === null ? 'Neutral':safe(shipName(game,owner))}">${owner===null ? '–':owner+1}</span>`:''}
-      ${site.gate ? `<span class="ll-gate-mark" title="Tide gate">${icon('gate',11)}</span>`:''}
       ${outpost ? `<span class="ll-berth-lights" aria-label="${berths.length} bots at berth">${[0,1,2].map(i=>`<i class="${i<berths.length?'occupied':''}"></i>`).join('')}</span>`:''}
     </span>
     ${caption ? `<span class="ll-node-label">${selected ? `<b class="ll-to-label">${icon('flag',12)}To</b>` : ''}${safe(caption)}</span>`:''}
@@ -82,19 +83,17 @@ export function chart(game:NavalGame, slot:number, order:Order, boosting:boolean
     const p=points[a],q=points[b];
     return `<line class="${classes}" x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" vector-effect="non-scaling-stroke"/>`;
   };
-  const port=game.sites.find(s=>s.kind==='lighthouse')!.id;
-  const gates=game.sites.filter(s=>s.gate).map(s=>edge(s.id,port,s.owner===slot?'ll-gate ll-gate-own':'ll-gate'));
   const start=boosting && order.path.length===1 ? order.path[0] : origin;
   return `<section class="ll-chart" aria-label="Sea chart">
   <div class="ll-chart-tools"><div class="ll-chart-switch" aria-label="Chart controls">
     ${button('chart-mode','Sail',{style:'ll-chart-toggle',glyph:'route',value:'sail',selected:mode==='sail'})}
     ${button('chart-mode','Inspect',{style:'ll-chart-toggle',glyph:'eye',value:'inspect',selected:mode==='inspect'})}
   </div>${iconButton('chart-key','Chart key','help')}</div>
-  <div class="ll-chart-viewport" tabindex="0" aria-label="Navigable sea chart${seats>4?', scroll sideways to explore':''}">
-  <div class="ll-chart-field ll-seats-${seats}" data-chart-field>
+  <div class="ll-chart-viewport" tabindex="0" aria-label="${CHARTS[game.chartId].name} sea chart">
+  <div class="ll-chart-field" data-chart-field>
   ${compassRose()}
   <svg class="ll-sea-routes" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-  <g class="ll-routes">${game.edges.map(([a,b])=>edge(a,b,'ll-connection')).join('')}${gates.join('')}</g>
+  <g class="ll-routes">${game.edges.map(([a,b])=>edge(a,b,isStrait(game.sites,a,b)?'ll-strait':'ll-connection')).join('')}</g>
   <g>${mode==='sail' ? targets.map(id=>edge(start,id,'ll-available')).join(''):''}</g>
   </svg>
   ${game.sites.map(site=>node(game,site,points[site.id],slot,order,targets,mode)).join('')}
@@ -115,10 +114,10 @@ export function routeList(game:NavalGame, seat:number, order:Order, boosting:boo
     <div class="ll-choices">${targets.map(id=>button('route-choice',siteName(game,id),{value:id,glyph:'route',end:'arrow',style:'ll-choice'})).join('')}
     ${button('stay','Stay at '+siteName(game,shipFor(game,seat).site),{glyph:'anchor',style:'ll-choice'})}</div>`;
 }
-export function chartKey(): string {
-  const marks=[['home','Home','Only its captain may enter.'],['yard','Yard','Bots in its berths produce titanium.'],
+export function chartKey(game:NavalGame): string {
+  const marks=[['home','Home','Only its captain may enter. Guns here can fire out with a Rangefinder.'],['yard','Yard','Bots in its berths produce titanium.'],
     ['station','Tidal Station','Bots in its berths produce energy.'],['lighthouse','Lighthouse','Lift here for beacon races.']];
-  return `<div class="ll-key-list">${marks.map(([kind,title,text])=>`<div>${siteMark(kind)}<p><b>${title}</b><span>${text}</span></p></div>`).join('')}</div>
+  return `<p class="ll-intro"><b>${CHARTS[game.chartId].name}</b> · ${CHARTS[game.chartId].twist} Gold routes mark straits.</p><div class="ll-key-list">${marks.map(([kind,title,text])=>`<div>${siteMark(kind)}<p><b>${title}</b><span>${text}</span></p></div>`).join('')}</div>
   <p class="ll-quiet">Each numbered flag shows ownership. Berth lights count bots ashore. Small ships show the fleet’s public positions. Lit routes can be sailed now. A gold dashed wake marks your planned course.</p>`;
 }
 function readingLine(game:NavalGame,viewer:number,target:number): string {
@@ -126,10 +125,12 @@ function readingLine(game:NavalGame,viewer:number,target:number): string {
   if(!reading) return '<span class="ll-reading-label">No reading yet</span>';
   return `<div class="ll-intel-reading"><span class="ll-reading-label">${reading.current ? 'In range' : 'Last seen · Round '+reading.round}</span>
   <span>${stat('bot',reading.aboard,'bots aboard')}${stat('energy',reading.energy,'energy')}${stat('titanium',reading.titanium,'titanium')}</span>
-  <span>Best beat ${reading.bestBeat}</span></div>`;
+  <span>${TYPES[reading.hull].name} · ${reading.broken.length?'Broken '+reading.broken.map(r=>ROOM_NAMES[r]).join(', '):'Rooms ready'}</span>
+  <span>Earliest if staying · ${reading.broken.includes('winch')?'Winch offline':'Winch on beat '+reading.bestBeat} · ${reading.broken.includes('guns')?'Guns offline':'Guns on beat '+reading.bestGunBeat}</span>
+  <details class="ll-intel-deck"><summary>Deck modules</summary>${reading.deck.map((m,i)=>`<p><b>${['Aft','Mid','Fore'][i]} · ${m?MODULES[m].name:'Empty'}</b>${m?' — '+MODULES[m].text:''}</p>`).join('')}</details></div>`;
 }
 export function fleetIntel(game:NavalGame,viewer:number): string {
-  return `<p class="ll-intro">Your lookouts read cargo and crew at your site or one route away.</p><div class="ll-intel-list">
+  return `<p class="ll-intro">Within one route, your lookouts can read a ship’s cargo, crew, modules and damage. Farther away, they keep its last sighting.</p><div class="ll-intel-list">
   ${game.ships.filter(ship=>ship.slot!==viewer).map(ship=>`<section><div class="ll-intel-name">${flag(ship.slot)}<div><h3>${safe(ship.name)}</h3><p>${safe(siteName(game,ship.site))}</p></div>
   ${stat('trophy',ship.vp,'VP')}</div>${readingLine(game,viewer,ship.slot)}</section>`).join('')}</div>`;
 }
@@ -137,7 +138,7 @@ export function siteIntel(game:NavalGame,viewer:number,id:number): string {
   const site=game.sites[id]; const ships=game.ships.filter(s=>s.site===id);
   const outpost=site.kind==='station'||site.kind==='yard';
   return `<div class="ll-site-summary">${siteMark(site.kind)}<div><h3>${site.kind==='lighthouse'?'Shared objective':site.owner===null?'Neutral outpost':safe(shipName(game,site.owner))+'’s flag'}</h3>
-  <p>${site.kind==='lighthouse'?'Every Tidal Station has an approach.':site.kind==='home'?'The home captain has sole access.':site.kind==='yard'?'Produces titanium.':'Produces energy.'} ${site.gate?'Tide gate open.':''}</p></div></div>
+  <p>${site.kind==='lighthouse'?CHARTS[game.chartId].twist:site.kind==='home'?'Only its captain can enter. A ship here is safe from incoming fire.':site.kind==='yard'?'Produces titanium.':'Produces energy.'}</p></div></div>
   ${outpost ? `<h3 class="ll-row-head">Berths <span>${game.berths(id).length} / 3</span></h3>
     <p class="ll-quiet">${game.berths(id).map(bot=>safe(bot.name)).join(' · ') || 'Empty berths'}.</p>` : ''}
   <h3 class="ll-row-head">Ships here <span>${ships.length}</span></h3>
@@ -163,7 +164,7 @@ export function chartPlayback(game:NavalGame,report:RoundReport,step:number): st
     const pts=path.map(id=>points[id]);
     return pts.length>1 ? `<polyline points="${pts.map(p=>p.x+','+p.y).join(' ')}" fill="none" stroke="${flagColors[slot]}" stroke-width="2.5" stroke-dasharray="7 4"/>` : '';
   });
-  const arrivalSites=paths.map(path=>path.at(-1)!);
+  const arrivalSites=step===5?report.endSites:paths.map(path=>path.at(-1)!);
   function formation(site:number, locations:number[], slot:number): string {
     const group=locations.flatMap((id,i)=>id===site?[i]:[]);
     const index=group.indexOf(slot), columns=Math.min(3,group.length), rows=Math.ceil(group.length/columns);
@@ -174,7 +175,7 @@ export function chartPlayback(game:NavalGame,report:RoundReport,step:number): st
     return (x+(index%columns-(rowSize-1)/2)*35)+','+(y+(row-(rows-1)/2)*34);
   }
   const fleet=paths.map((path,slot)=>{
-    const coords=path.map((site,i)=>{
+    const coords=step===5?[formation(report.endSites[slot],arrivalSites,slot)]:path.map((site,i)=>{
       const locations=i===path.length-1 ? arrivalSites : paths.map(other=>other[Math.min(i,other.length-1)]);
       return formation(site,locations,slot);
     });
@@ -189,7 +190,7 @@ export function chartPlayback(game:NavalGame,report:RoundReport,step:number): st
   });
   return `<div class="ll-playback-chart"><svg viewBox="0 0 510 270" role="img" aria-label="${step===0?'The fleet sails its revealed routes':'Ship positions after sailing'}">
     <g stroke="#8ac1a9" stroke-width="1.6" stroke-dasharray="2 4" opacity=".75">
-    ${game.edges.map(([a,b])=>`<line x1="${points[a].x}" y1="${points[a].y}" x2="${points[b].x}" y2="${points[b].y}"/>`).join('')}</g>
+    ${chartEdges(n,report.chartId).map(([a,b])=>`<line x1="${points[a].x}" y1="${points[a].y}" x2="${points[b].x}" y2="${points[b].y}"/>`).join('')}</g>
     ${legs.join('')}
     ${game.sites.map(site=>{const {x,y}=points[site.id]; return `<g transform="translate(${x} ${y})">
       ${targets.has(site.id) ? '<circle class="ll-event-ring" r="20" stroke="#ffe09a" stroke-width="2.8" fill="#e99e43" fill-opacity=".25"/>' : ''}
