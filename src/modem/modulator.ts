@@ -10,6 +10,7 @@ import {
   PREAMBLE,
 } from './codec';
 import {
+  assertCarrierFits,
   HEADER_SYMBOLS,
   leadInSymbols,
   MAX_PAYLOAD,
@@ -72,6 +73,7 @@ export function buildFrameSymbols(payload: Uint8Array, p: ModemParams): FrameSym
 
 /** Generate the audio waveform for one frame at the given output sample rate. */
 export function modulate(payload: Uint8Array, sampleRate: number, p: ModemParams): Float32Array {
+  assertCarrierFits(sampleRate, p);
   const { syms } = buildFrameSymbols(payload, p);
   const nSym = syms.length / 2;
   const T = sampleRate / p.baud; // samples per symbol (may be fractional)

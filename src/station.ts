@@ -1,0 +1,245 @@
+import { Demodulator } from './modem/demodulator';
+import { modulate } from './modem/modulator';
+import { CARRIER_OPTIONS } from './modem/params';
+import { AcousticLink } from './net/acoustic-link';
+import { radio } from './net/radio';
+import { Check, displayId, EntryKind, MAX_NAME_BYTES, randomId, Role, Table } from './net/table';
+import { loadString, saveString } from './settings';
+
+export { CARRIER_OPTIONS };
+export { MAX_NAME_BYTES, MAX_TEXT_BYTES } from './net/table';
+
+type Phase = 'off' | 'starting' | 'listening' | 'sending';
+type Entry = { id: number; time: number; kind: EntryKind; text: string };
+export interface StationState {
+  phase: Phase;
+  role: Role | null;
+  name: string;
+  carrierHz: number;
+  baud: number;
+  volume: number;
+  sampleRate: number | null;
+  deviceId: string;
+  hostId: string | null;
+  peer: string | null;
+  peers: readonly { id: string; name: string }[];
+  sent: number;
+  received: number;
+  failed: number;
+  check: Check;
+  error: string | null;
+  entries: readonly Entry[];
+}
+
+const encoder = new TextEncoder();
+function stationId() {
+  const saved = loadString('sonar.station.id');
+  if (/^[\dA-F]{4}$/.test(saved) && saved !== '0000') return Number.parseInt(saved, 16);
+  const id = randomId();
+  saveString('sonar.station.id', displayId(id));
+  return id;
+}
+
+function micError(error: unknown): string {
+  if (error instanceof DOMException) {
+    if (error.name === 'NotAllowedError') return 'Microphone access was denied. Allow it in the browser’s site settings, then try again.';
+    if (error.name === 'NotFoundError') return 'No microphone is available. Select the phone’s built-in microphone and try again.';
+    if (error.name === 'NotReadableError') return 'The microphone is busy. Close other apps using it and try again.';
+  }
+  return error instanceof Error ? error.message : 'Could not open the radio. Try again.';
+}
+
+class Station {
+  private readonly id = stationId();
+  private readonly listeners = new Set<(state: StationState) => void>();
+  private table: Table | null = null;
+  private link: AcousticLink | null = null;
+  private phase: Phase = 'off';
+  private role: Role | null = null;
+  private callSign = loadString('sonar.callSign', loadString('player.name'));
+  private error: string | null = null;
+  private failed = 0;
+  private entries: Entry[] = [];
+  private entryId = 0;
+  private generation = 0;
+  private stopping: Promise<void> | null = null;
+
+  constructor() {
+    radio.onTx(tx => {
+      if (!this.table) return;
+      this.phase = tx ? 'sending' : 'listening';
+      this.notify();
+    });
+    radio.onFrame((frame, hz) => {
+      if (!frame.ok && this.table && hz === radio.settings.modem.carrierHz) {
+        this.failed++;
+        this.notify();
+      }
+    });
+    radio.onInterrupted = () => {
+      void this.stop();
+      this.report('error', 'The microphone disconnected. Reopen the station to listen again.');
+    };
+  }
+
+  private get state(): StationState {
+    const t = this.table;
+    return {
+      phase: this.phase, role: this.role, name: this.callSign, deviceId: displayId(this.id),
+      carrierHz: radio.settings.modem.carrierHz, baud: radio.settings.modem.baud, volume: radio.settings.audio.volume,
+      sampleRate: t ? radio.sampleRate : null,
+      hostId: t?.hostId ? displayId(t.hostId) : null, peer: t?.lastPeer ? displayId(t.lastPeer) : null,
+      peers: Array.from(t?.peers ?? [], ([id, name]) => ({ id: displayId(id), name })),
+      sent: t?.sent ?? 0, received: t?.received ?? 0, failed: this.failed,
+      check: t?.check ?? 'idle', error: this.error, entries: this.entries,
+    };
+  }
+
+  subscribe(listener: (s: StationState) => void): () => void {
+    this.listeners.add(listener);
+    listener(this.state);
+    return () => this.listeners.delete(listener);
+  }
+
+  private notify() {
+    const state = this.state;
+    for (const listener of this.listeners) listener(state);
+  }
+
+  private report(kind?: EntryKind, text?: string) {
+    if (kind && text) {
+      if (kind === 'error') this.error = text;
+      this.entries = [{ id: ++this.entryId, time: Date.now(), kind, text }, ...this.entries].slice(0, 50);
+    }
+    this.notify();
+  }
+
+  private openTable(role: Role) {
+    const link = new AcousticLink(radio, 1);
+    try {
+      this.table = new Table(link, role, this.id, this.callSign, (kind, text) => this.report(kind, text));
+      this.link = link;
+    } catch (e) {
+      link.close();
+      throw e;
+    }
+  }
+
+  private closeTable() {
+    this.table?.close();
+    this.link?.close();
+    this.table = null;
+    this.link = null;
+  }
+
+  async start(role: Role, name = ''): Promise<boolean> {
+    if (this.phase !== 'off' || this.stopping) return false;
+    const chosen = name.trim() || `Station ${displayId(this.id)}`;
+    if (encoder.encode(chosen).length > MAX_NAME_BYTES) {
+      this.report('error', `Use a call sign of up to ${MAX_NAME_BYTES} UTF-8 bytes.`);
+      return false;
+    }
+    const generation = ++this.generation;
+    this.callSign = chosen;
+    saveString('sonar.callSign', chosen);
+    this.role = role;
+    this.phase = 'starting';
+    this.error = null;
+    this.notify();
+    try {
+      await radio.start();
+      if (generation !== this.generation) return false;
+      this.openTable(role);
+      this.phase = 'listening';
+      this.failed = 0;
+      this.report('system', role === 'host' ? 'Table open. Crew can join now.' : 'Calling the host.');
+      if (role === 'crew') void this.table!.checkLink();
+      return true;
+    } catch (e) {
+      if (generation !== this.generation) return false;
+      await this.stop();
+      this.report('error', micError(e));
+      return false;
+    }
+  }
+
+  async stop() {
+    if (this.stopping) return this.stopping;
+    this.generation++;
+    this.closeTable();
+    this.role = null;
+    this.phase = 'off';
+    this.error = null;
+    this.failed = 0;
+    this.stopping = radio.stop();
+    this.notify();
+    try { await this.stopping; }
+    finally { this.stopping = null; this.notify(); }
+  }
+
+  async checkLink(): Promise<boolean> {
+    this.error = null;
+    return this.table?.checkLink() ?? false;
+  }
+
+  async sendText(text: string): Promise<boolean> {
+    this.error = null;
+    return this.table?.sendText(text) ?? false;
+  }
+
+  configure(update: { carrierHz?: number; volume?: number }) {
+    const { carrierHz, volume } = update;
+    if (this.phase === 'sending' || this.phase === 'starting') return;
+    const retune = carrierHz !== undefined && carrierHz !== radio.settings.modem.carrierHz;
+    if (retune) {
+      if (!CARRIER_OPTIONS.some(hz => hz === carrierHz)) return;
+      try { radio.validateCarrier(carrierHz); }
+      catch (e) { this.report('error', micError(e)); return; }
+      this.closeTable();
+      radio.setCarriers([]);
+      radio.settings.modem.carrierHz = carrierHz;
+    }
+    if (volume !== undefined && Number.isFinite(volume))
+      radio.settings.audio.volume = Math.min(1, Math.max(0, volume));
+    radio.applySettings(false);
+    this.error = null;
+    if (retune && this.role) {
+      this.openTable(this.role);
+      this.failed = 0;
+      this.report('system', 'Carrier changed. Checking this channel starts a new roster.');
+      if (this.role === 'crew') void this.table!.checkLink();
+    }
+    this.notify();
+  }
+
+  /** A memory-only PCM loopback. No microphone, speaker or pretend peer. */
+  selfTest(): boolean {
+    const fs = radio.sampleRate;
+    const params = radio.settings.modem;
+    try {
+      const payload = encoder.encode('Sonar Link');
+      const wave = modulate(payload, fs, params);
+      const rx = new Demodulator(fs, params);
+      let matched = false;
+      rx.onFrame = f => {
+        if (f.ok && f.payload?.length === payload.length && f.payload.every((v, i) => v === payload[i])) matched = true;
+      };
+      const pad = new Float32Array(Math.ceil(fs / 5));
+      rx.push(pad);
+      rx.push(wave);
+      rx.push(pad);
+      this.report(matched ? 'system' : 'error', matched ? 'Local self-test passed. Encoded and decoded in memory.' : 'Local self-test failed.');
+      return matched;
+    } catch (e) { this.report('error', micError(e)); return false; }
+  }
+
+  level(): number { return this.table ? Math.min(1, radio.level) : 0; }
+
+  clearLog() {
+    this.entries = [];
+    this.error = null;
+    this.notify();
+  }
+}
+
+export const station = new Station();

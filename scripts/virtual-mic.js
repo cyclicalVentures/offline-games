@@ -1,0 +1,39 @@
+/** Playwright loads this directly in each browser to connect their microphones with PCM. */
+(() => {
+  let micContext;
+  let mic;
+  const injected = new WeakSet();
+  Object.defineProperty(MediaDevices.prototype, 'getUserMedia', { configurable: true, value: async () => {
+    micContext = new AudioContext();
+    mic = micContext.createMediaStreamDestination();
+    await micContext.resume();
+    return mic.stream;
+  } });
+  window.playIntoMic = ({ rate, pcm }) => {
+    if (!mic) return;
+    const bytes = Uint8Array.from(atob(pcm), c => c.charCodeAt(0));
+    const samples = new Float32Array(bytes.buffer);
+    const buffer = micContext.createBuffer(1, samples.length, rate);
+    buffer.copyToChannel(samples, 0);
+    const source = micContext.createBufferSource();
+    injected.add(source);
+    source.buffer = buffer;
+    const gain = micContext.createGain();
+    gain.gain.value = 0.12; // Simulated propagation loss.
+    source.connect(gain).connect(mic);
+    source.onended = () => { source.disconnect(); gain.disconnect(); };
+    source.start();
+  };
+  const start = AudioBufferSourceNode.prototype.start;
+  AudioBufferSourceNode.prototype.start = function (...args) {
+    if (this.buffer && !injected.has(this)) {
+      const samples = this.buffer.getChannelData(0);
+      const bytes = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength);
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      void window.sendToOtherPhone({ rate: this.buffer.sampleRate, pcm: btoa(binary) });
+      this.disconnect(); // Keep the test silent on the local machine.
+    }
+    start.apply(this, args);
+  };
+})();

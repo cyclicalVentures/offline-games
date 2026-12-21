@@ -1,12 +1,12 @@
 /**
  * Radio: the single owner of the microphone/speaker. Runs one demodulator per
  * active carrier frequency on the shared mic stream, and transmits payloads on
- * a chosen carrier. Used by the Modem Lab (raw frames) and AcousticLink (games).
+ * a chosen carrier. The table test and game sessions both use this radio.
  */
 import { AudioIO } from '../audio/audio-io';
 import { Demodulator, FrameResult } from '../modem/demodulator';
 import { modulate } from '../modem/modulator';
-import { ModemParams } from '../modem/params';
+import { assertCarrierFits, ModemParams } from '../modem/params';
 import { loadRadioSettings, RadioSettings, saveRadioSettings } from '../settings';
 
 export type FrameListener = (f: FrameResult, carrierHz: number) => void;
@@ -21,9 +21,10 @@ export class Radio {
   private listeners = new Set<FrameListener>();
   private txListeners = new Set<(tx: boolean) => void>();
   private starting: Promise<void> | null = null;
+  onInterrupted: (() => void) | null = null;
 
   get started(): boolean {
-    return !!this.io?.ctx;
+    return !!this.io?.ctx && !this.starting;
   }
   get transmitting(): boolean {
     return !!this.io?.transmitting;
@@ -34,9 +35,12 @@ export class Radio {
 
   /** Must be called from a user gesture the first time. */
   start(): Promise<void> {
+    if (this.started) return Promise.resolve();
     if (!this.starting) {
       this.starting = (async () => {
         const io = new AudioIO(this.settings.audio);
+        this.io = io;
+        io.onInterrupted = () => this.onInterrupted?.();
         io.onSamples = (x) => {
           let s = 0;
           for (let i = 0; i < x.length; i++) s += x[i] * x[i];
@@ -49,15 +53,35 @@ export class Radio {
         };
         try {
           await io.start();
+          this.validateCarrier(this.settings.modem.carrierHz);
+          this.rebuild();
         } catch (e) {
-          this.starting = null;
+          if (this.io === io) {
+            this.io = null;
+            await io.stop();
+          }
           throw e;
+        } finally {
+          if (!this.io || this.io === io) this.starting = null;
         }
-        this.io = io;
-        this.rebuild();
       })();
     }
     return this.starting;
+  }
+
+  async stop() {
+    const io = this.io;
+    this.io = null;
+    this.starting = null;
+    this.demods.clear();
+    this.carriers = [];
+    this.level = 0;
+    if (io) {
+      io.onTxState = null;
+      io.onSamples = null;
+      io.onInterrupted = null;
+      await io.stop();
+    }
   }
 
   onFrame(l: FrameListener): () => void {
@@ -75,8 +99,16 @@ export class Radio {
 
   /** Set which carrier frequencies to demodulate. */
   setCarriers(hz: number[]) {
+    for (const carrier of hz) this.validateCarrier(carrier);
     this.carriers = [...new Set(hz)];
     this.rebuild();
+  }
+
+  validateCarrier(hz: number) {
+    if (!this.io?.ctx) return;
+    const params = this.paramsFor(hz);
+    assertCarrierFits(this.io.sampleRate, params);
+    if (this.io.micRate) assertCarrierFits(this.io.micRate, params);
   }
 
   demodFor(carrierHz: number): Demodulator | undefined {
@@ -88,16 +120,17 @@ export class Radio {
   }
 
   /** Persist settings and rebuild demodulators (call after changing settings). */
-  applySettings() {
+  applySettings(rebuildReceiver = true) {
     saveRadioSettings(this.settings);
     if (this.io) this.io.settings = { ...this.settings.audio };
-    this.rebuild();
+    if (rebuildReceiver) this.rebuild();
   }
 
   private rebuild() {
     this.demods.clear();
-    if (!this.io) return;
+    if (!this.io?.ctx) return;
     for (const hz of this.carriers) {
+      this.validateCarrier(hz);
       const d = new Demodulator(this.io.sampleRate, this.paramsFor(hz), {
         eqHalfTaps: this.settings.eqHalfTaps,
         threshold: this.settings.threshold,
@@ -111,6 +144,8 @@ export class Radio {
 
   async send(payload: Uint8Array, carrierHz: number): Promise<void> {
     if (!this.io) throw new Error('radio not started');
+    if (this.settings.audio.volume === 0) throw new Error('Transmit volume is muted. Raise it to send sound.');
+    this.validateCarrier(carrierHz);
     const wave = modulate(payload, this.io.sampleRate, this.paramsFor(carrierHz));
     await this.io.transmit(wave);
   }

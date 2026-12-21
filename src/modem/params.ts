@@ -18,16 +18,27 @@ export interface ModemParams {
   peak: number;
 }
 
+/** Use the same carrier on every phone at the table. Lower options trade audibility for range. */
+export const CARRIER_OPTIONS = [16_500, 17_500, 18_500, 19_000] as const;
+
 export const DEFAULT_PARAMS: ModemParams = {
-  carrierHz: 1500,
+  carrierHz: 18_500,
   baud: 300,
   rolloff: 0.5,
   leadInMs: 150,
   fadeInMs: 60,
   tailSymbols: 8,
   fadeOutMs: 25,
-  peak: 0.9,
+  peak: 0.48,
 };
+
+/** Leave transition room for the device's anti-alias filter. Never fold the carrier down. */
+export function assertCarrierFits(rate: number, p: ModemParams) {
+  const upperEdge = p.carrierHz + p.baud * (1 + p.rolloff) / 2;
+  if (!Number.isFinite(rate) || !(upperEdge + 300 < rate / 2)) {
+    throw new RangeError(`This audio route runs at ${(rate / 1000).toFixed(1)} kHz and cannot carry the selected signal. Use the phone’s built-in speaker and microphone or choose a lower carrier on every phone.`);
+  }
+}
 
 /** Samples per symbol at the receiver's internal (decimated) rate. */
 export const SPS = 8;

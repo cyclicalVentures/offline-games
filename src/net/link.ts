@@ -1,3 +1,5 @@
+import { DEFAULT_PARAMS } from '../modem/params';
+
 /**
  * Link layer abstraction: moves opaque byte frames between devices on one of
  * several frequency channels. Half-duplex: a device cannot hear anything while
@@ -53,8 +55,8 @@ export class Notifier {
   }
 }
 
-/** Channel → carrier frequency plan (2:3:4:5 harmonic ratios sound like a chord). */
-export function channelFrequencies(numChannels: number, baud: number): number[] {
+/** Host on the selected carrier, with guard bands between adjacent uplinks. */
+export function channelFrequencies(numChannels: number, baud: number, hostHz = DEFAULT_PARAMS.carrierHz): number[] {
   const spacing = Math.max(600, Math.ceil((baud * 1.5 * 1.3) / 100) * 100);
-  return Array.from({ length: numChannels }, (_, i) => 1200 + i * spacing);
+  return Array.from({ length: numChannels }, (_, i) => hostHz + i * spacing);
 }

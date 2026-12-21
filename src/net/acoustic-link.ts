@@ -15,7 +15,7 @@ export class AcousticLink implements Link {
     numChannels = 4,
   ) {
     this.numChannels = numChannels;
-    this.freqs = channelFrequencies(numChannels, radio.settings.modem.baud);
+    this.freqs = channelFrequencies(numChannels, radio.settings.modem.baud, radio.settings.modem.carrierHz);
     this.unsub = radio.onFrame((f, hz) => {
       if (!f.ok || !f.payload) return;
       const ch = this.freqs.indexOf(hz);

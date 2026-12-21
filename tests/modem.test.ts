@@ -63,7 +63,8 @@ describe('modem loopback', () => {
     const pay = randomPayload(60, 11);
     let sig = modulate(pay, 44100, DEFAULT_PARAMS);
     sig = resample(sig, (48000 / 44100) * (1 + 150e-6));
-    sig = bandpass(sig, 48000, 400, 6000);
+    // Exercise the upper-band roll-off of the acoustic route.
+    sig = bandpass(sig, 48000, 400, 16000);
     sig = multipath(sig, 48000, [
       [0.0025, -0.5],
       [0.006, 0.3],
@@ -108,10 +109,10 @@ describe('modem loopback', () => {
     expect(okFrames(frames).length).toBe(0);
   });
 
-  it('other parameter sets work (250 baud @ 1200 Hz, 500 baud @ 1800 Hz)', () => {
+  it('other high-band parameter sets work at 250 and 500 baud', () => {
     for (const p of [
-      { ...DEFAULT_PARAMS, baud: 250, carrierHz: 1200 },
-      { ...DEFAULT_PARAMS, baud: 500, carrierHz: 1800 },
+      { ...DEFAULT_PARAMS, baud: 250, carrierHz: 16500 },
+      { ...DEFAULT_PARAMS, baud: 500, carrierHz: 19000 },
     ]) {
       const pay = randomPayload(50, p.baud);
       let sig = modulate(pay, 48000, p);
@@ -148,5 +149,5 @@ describe('modem sensitivity sweep (informational)', () => {
       rows.push(`${snr} dB: ${ok}/${trials}`);
     }
     console.log('wideband SNR sweep:', rows.join(' | '));
-  });
+  }, 30000);
 });

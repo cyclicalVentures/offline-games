@@ -18,6 +18,7 @@ import {
 } from './codec';
 import { solveComplex } from './linalg';
 import {
+  assertCarrierFits,
   HEADER_INFO_BITS,
   HEADER_SYMBOLS,
   MAX_PAYLOAD,
@@ -28,7 +29,7 @@ import {
   SPS,
   leadInSymbols,
 } from './params';
-import { rrc, lowpassTap } from './pulse';
+import { shapedPulse, lowpassTap } from './pulse';
 
 export interface FrameResult {
   ok: boolean;
@@ -104,12 +105,18 @@ interface FrameCtx {
   corr: number;
   gRe: number;
   gIm: number;
+  /** Coarse carrier rotation, radians per symbol. */
+  omega: number;
   need: number;
   len: number;
 }
 
 const PHASES = 32;
 const CHUNK = 4096;
+// Nine symbols stay coherent even when two phone clocks differ by several Hz
+// at 18.5 kHz. Seven such blocks cover the full 63-symbol preamble.
+const CORR_BLOCK = 9;
+const CORR_BLOCKS = PREAMBLE_LEN / CORR_BLOCK;
 
 export class Demodulator {
   readonly fs: number;
@@ -147,6 +154,9 @@ export class Demodulator {
   private bestM = 0;
   private bestRe = 0;
   private bestIm = 0;
+  private bestOmega = 0;
+  private readonly blockRe = new Float64Array(CORR_BLOCKS);
+  private readonly blockIm = new Float64Array(CORR_BLOCKS);
   private frame: FrameCtx | null = null;
 
   // diagnostics
@@ -158,6 +168,7 @@ export class Demodulator {
   noiseFloor = 1e-6;
 
   constructor(sampleRate: number, params: ModemParams, opts: Partial<DemodOptions> = {}) {
+    assertCarrierFits(sampleRate, params);
     this.fs = sampleRate;
     this.p = params;
     this.o = { ...DEFAULT_DEMOD, ...opts };
@@ -190,7 +201,7 @@ export class Demodulator {
     this.mf = new Float32Array(n);
     let e = 0;
     for (let i = 0; i < n; i++) {
-      const v = rrc((i - (n - 1) / 2) / SPS, params.rolloff);
+      const v = shapedPulse((i - (n - 1) / 2) / SPS, params.rolloff, RRC_SPAN);
       this.mf[i] = v;
       e += v * v;
     }
@@ -286,22 +297,45 @@ export class Demodulator {
     if (this.noiseFloor < 1e-12) this.noiseFloor = 1e-12;
   }
 
-  private corrAt(s: number): { m: number; cr: number; ci: number } {
+  private corrAt(s: number) {
     const z = this.z;
+    let e = 0;
+    let blockPower = 0;
+    let crossRe = 0;
+    let crossIm = 0;
+    for (let b = 0; b < CORR_BLOCKS; b++) {
+      let re = 0;
+      let im = 0;
+      for (let j = 0; j < CORR_BLOCK; j++) {
+        const i = b * CORR_BLOCK + j;
+        const k = (s + i * SPS) & z.mask;
+        re += PREAMBLE[i] * z.re[k];
+        im += PREAMBLE[i] * z.im[k];
+        e += z.re[k] ** 2 + z.im[k] ** 2;
+      }
+      if (b > 0) {
+        crossRe += re * this.blockRe[b - 1] + im * this.blockIm[b - 1];
+        crossIm += im * this.blockRe[b - 1] - re * this.blockIm[b - 1];
+      }
+      this.blockRe[b] = re;
+      this.blockIm[b] = im;
+      blockPower += re * re + im * im;
+    }
+    // This upper bound avoids trigonometry at ordinary noise / silence levels.
+    if (e <= 1e-20 || blockPower < this.o.threshold * CORR_BLOCK * e)
+      return { m: 0, cr: 0, ci: 0, omega: 0 };
+    const angle = Math.atan2(crossIm, crossRe);
+    const omega = angle / CORR_BLOCK;
     let cr = 0;
     let ci = 0;
-    let e = 0;
-    for (let i = 0; i < PREAMBLE_LEN; i++) {
-      const k = (s + i * SPS) & z.mask;
-      const zr = z.re[k];
-      const zi = z.im[k];
-      const b = PREAMBLE[i];
-      cr += b * zr;
-      ci += b * zi;
-      e += zr * zr + zi * zi;
+    for (let b = 0; b < CORR_BLOCKS; b++) {
+      const phase = b * angle + (CORR_BLOCK - 1) * omega / 2;
+      const c = Math.cos(phase);
+      const s = Math.sin(phase);
+      cr += this.blockRe[b] * c + this.blockIm[b] * s;
+      ci += this.blockIm[b] * c - this.blockRe[b] * s;
     }
-    const m = e > 1e-20 ? (cr * cr + ci * ci) / (PREAMBLE_LEN * e) : 0;
-    return { m, cr, ci };
+    return { m: (cr * cr + ci * ci) / (PREAMBLE_LEN * e), cr, ci, omega };
   }
 
   private run() {
@@ -311,7 +345,7 @@ export class Demodulator {
     while (this.state === 'search' && this.nextS + span < z.end) {
       const s = this.nextS++;
       if (!z.valid(s)) continue;
-      const { m, cr, ci } = this.corrAt(s);
+      const { m, cr, ci, omega } = this.corrAt(s);
       this.mHist[s & z.mask] = m;
       if (m > this.corrPeak) this.corrPeak = m;
       if (m >= this.o.threshold && (this.bestS < 0 || m > this.bestM)) {
@@ -319,6 +353,7 @@ export class Demodulator {
         this.bestM = m;
         this.bestRe = cr;
         this.bestIm = ci;
+        this.bestOmega = omega;
       }
       if (this.bestS >= 0 && s >= this.bestS + 2 * SPS) {
         this.detect();
@@ -344,7 +379,7 @@ export class Demodulator {
     const gRe = (this.bestRe + this.bestIm) * c;
     const gIm = (this.bestIm - this.bestRe) * c;
     const t0 = s + d;
-    this.frame = { t0, corr: m0, gRe, gIm, need: this.needFor(t0, HEADER_SYMBOLS), len: -1 };
+    this.frame = { t0, corr: m0, gRe, gIm, omega: this.bestOmega, need: this.needFor(t0, HEADER_SYMBOLS), len: -1 };
     this.state = 'header';
     this.bestS = -1;
     this.bestM = 0;
@@ -458,8 +493,10 @@ export class Demodulator {
     for (let k = 0; k < N; k++) {
       const tk = t0 + k * SPS;
       for (let d = 0; d < M; d++) this.sample(tk + (d - D) * half, x, 2 * d);
-      const pr = PREAMBLE[k] * INV_SQRT2;
-      const pi = pr;
+      const c = Math.cos(k * f.omega);
+      const s = Math.sin(k * f.omega);
+      const pr = PREAMBLE[k] * INV_SQRT2 * (c - s);
+      const pi = PREAMBLE[k] * INV_SQRT2 * (c + s);
       for (let a = 0; a < M; a++) {
         const xar = x[2 * a];
         const xai = -x[2 * a + 1]; // conj
@@ -495,7 +532,7 @@ export class Demodulator {
     const llr = new Float32Array(2 * nAfter);
     const constellation = new Float32Array(2 * nAfter);
     let theta = 0;
-    let nu = 0;
+    let nu = f.omega;
     let tau = 0;
     const alpha = 0.06;
     const beta = 0.0015;

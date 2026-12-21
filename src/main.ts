@@ -1,36 +1,32 @@
-import './style.css';
-import { mountShell } from './app/shell';
+import { station } from './station';
+import { mountStation } from './station-view/station';
 
-declare const __APP_VERSION__: string;
-const version = __APP_VERSION__;
+mountStation(document.getElementById('app')!);
+window.addEventListener('pagehide', () => { void station.stop(); });
 
-mountShell(document.getElementById('app')!, version);
-
-// ---- service worker + update banner ----
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  const banner = document.getElementById('update')!;
-  let reloading = false;
+if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext) {
+  const update = document.querySelector<HTMLButtonElement>('#update')!;
+  let updating = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (reloading) return;
-    reloading = true;
-    location.reload();
+    if (updating) location.reload();
   });
-  const showUpdate = (sw: ServiceWorker) => {
-    banner.hidden = false;
-    banner.textContent = '⬆️ A new version is ready. Tap to update.';
-    banner.onclick = () => sw.postMessage('skipWaiting');
+  const offerUpdate = (worker: ServiceWorker) => {
+    update.hidden = false;
+    update.onclick = () => {
+      updating = true;
+      worker.postMessage('skipWaiting');
+    };
   };
-  navigator.serviceWorker.register('./sw.js').then((reg) => {
-    if (reg.waiting && navigator.serviceWorker.controller) showUpdate(reg.waiting);
+  navigator.serviceWorker.register('./sw.js').then(reg => {
+    if (reg.waiting && navigator.serviceWorker.controller) offerUpdate(reg.waiting);
     reg.addEventListener('updatefound', () => {
-      const sw = reg.installing;
-      sw?.addEventListener('statechange', () => {
-        if (sw.state === 'installed' && navigator.serviceWorker.controller) showUpdate(sw);
+      const worker = reg.installing;
+      worker?.addEventListener('statechange', () => {
+        if (worker.state === 'installed' && navigator.serviceWorker.controller) offerUpdate(worker);
       });
     });
-    // check for updates whenever the app comes to the foreground
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') reg.update().catch(() => undefined);
+      if (document.visibilityState === 'visible') void reg.update().catch(() => {});
     });
-  });
+  }).catch(error => console.warn('Offline installation unavailable', error));
 }
