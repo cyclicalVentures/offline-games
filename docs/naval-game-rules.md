@@ -6,7 +6,7 @@ You command a flagship and a crew of worker bots. Bots ashore earn titanium and 
 
 The rules are short on purpose, so a new player can start in one round. The depth comes from reading the other captains: where they will be, how fast they are, and what they are about to do.
 
-The phone preview, **Opening Watch**, is a two-round scenario on the same chart. It supports pass-and-play and separate phones. It still follows the first draft of these rules, in which a runner bot carries each cell to the Winch and a tied lift scores nothing, and needs updating to match this rulebook. [Play Opening Watch](https://cyclicalventures.github.io/offline-games/?play=opening)
+**Last Light** plays this eight-round ruleset on one shared phone or on separate phones using the acoustic link. Choose a single chart or a three-chart campaign. [Play Last Light](https://cyclicalventures.github.io/offline-games/)
 
 ## The game in six rules
 

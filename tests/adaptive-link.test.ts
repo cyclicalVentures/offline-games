@@ -41,10 +41,10 @@ it('adapts normal text by direction, retries a missing receipt once and delivers
     expect(host.receipts.last?.stage).toBe('confirmed');
   };
   for (const text of ['one', 'two', 'three', 'trial']) await send(text);
-  expect(modes).toEqual(['qpsk', 'qpsk', '8psk', '8psk']);
+  expect(modes).toEqual(['qpsk', 'qpsk', 'qpsk-600', 'qpsk-600']);
   dropReceipt = true;
   await send('once');
-  expect(modes.slice(-2)).toEqual(['8psk', 'qpsk']);
+  expect(modes.slice(-2)).toEqual(['qpsk-600', '8psk']);
   expect(seen.filter(line => line.endsWith(' · once'))).toHaveLength(1);
   blockAboveBpsk = true;
   await send('robust');
@@ -63,20 +63,20 @@ it('uses the same outbound feedback for speed blocks and ordinary data', async (
   const run = host.testSpeed(20);
   await vi.advanceTimersByTimeAsync(30000);
   expect(await run).toBe(true);
-  expect(host.speed.result).toMatchObject({ mode: '8psk', confirmed: 3 });
-  expect(host.modeFor(20)).toBe('8psk');
+  expect(host.speed.result).toMatchObject({ mode: 'qpsk-600', confirmed: 3 });
+  expect(host.modeFor(20)).toBe('qpsk-600');
   const send = host.sendText('uses the measured mode');
   await vi.advanceTimersByTimeAsync(12000);
   expect(await send).toBe(true);
-  expect(host.messageTiming?.mode).toBe('8psk');
+  expect(host.messageTiming?.mode).toBe('qpsk-600');
   host.close(); crew.close();
 });
 
 it('requires more clean packets before probing a mode that just failed', () => {
   const rate = new PeerRate();
   rate.observe('qpsk', 3, 3);
-  expect(rate.next).toBe('8psk');
-  rate.observe('8psk', 0);
+  expect(rate.next).toBe('qpsk-600');
+  rate.observe('qpsk-600', 0);
   rate.observe('qpsk', 5, 5);
   expect(rate.next).toBe('qpsk');
   rate.observe('qpsk', 1);
@@ -97,7 +97,7 @@ it('steps down during the speed test and counts a retried block only once', asyn
   crewLink.onFrame = (frame, channel, mode) => {
     if (frame[1] === Signal.SpeedBlock) {
       attempted.push(mode!);
-      if (frame[8] === 2 && mode === '8psk') return;
+      if (frame[8] === 2 && mode === 'qpsk-600') return;
     }
     crewReceive(frame, channel, mode);
   };
@@ -109,7 +109,7 @@ it('steps down during the speed test and counts a retried block only once', asyn
   const test = host.testSpeed(20);
   await vi.advanceTimersByTimeAsync(60_000);
   expect(await test).toBe(true);
-  expect(attempted).toEqual(['qpsk', 'qpsk', '8psk', 'qpsk']);
+  expect(attempted).toEqual(['qpsk', 'qpsk', 'qpsk-600', 'qpsk']);
   expect(acknowledgments).toEqual(['bpsk', 'bpsk', 'bpsk']);
   expect(host.speed.result).toMatchObject({ confirmed: 3, sent: 3, stage: 'complete' });
   expect(host.modeFor(20)).toBe('qpsk');

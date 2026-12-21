@@ -1,11 +1,42 @@
-/** Legacy is the original all-QPSK frame. Adaptive frames always describe their payload in BPSK. */
-export type DataMode = 'bpsk' | 'qpsk' | '8psk';
+/** A profile specifies both its pulse spacing and its payload constellation. */
+export type Constellation = 'bpsk' | 'qpsk' | '8psk';
+export type DataMode = Constellation | 'bpsk-150' | 'qpsk-600' | '8psk-600';
 export type WireMode = DataMode | 'legacy';
-export const DATA_MODES: readonly DataMode[] = ['bpsk', 'qpsk', '8psk'];
-export const BITS_PER_SYMBOL: Record<WireMode, number> = { legacy: 2, bpsk: 1, qpsk: 2, '8psk': 3 };
-export const MODE_LABEL: Record<WireMode, string> = { legacy: 'QPSK', bpsk: 'BPSK', qpsk: 'QPSK', '8psk': '8-PSK' };
+export type PayloadCoding = 'raw' | 'codebook' | 'zstd' | 'codebook-zstd';
 
-/** Shared modem parameters. TX and RX phones MUST agree on carrierHz and baud. */
+export const DATA_MODES = ['bpsk', 'qpsk', '8psk'] as const;
+export const RATE_LADDER: readonly DataMode[] = ['bpsk-150', 'bpsk', 'qpsk', '8psk', 'qpsk-600', '8psk-600'];
+// IDs are on the wire, independent of the controller's order of preference.
+const PROFILE_IDS: readonly DataMode[] = ['bpsk', 'qpsk', '8psk', 'bpsk-150', 'qpsk-600', '8psk-600'];
+const CODINGS: readonly PayloadCoding[] = ['raw', 'codebook', 'zstd', 'codebook-zstd'];
+export const BAUDS = [150, 300, 600] as const;
+export const BITS_PER_SYMBOL: Record<WireMode, number> = {
+  legacy: 2, bpsk: 1, qpsk: 2, '8psk': 3, 'bpsk-150': 1, 'qpsk-600': 2, '8psk-600': 3,
+};
+export const MODE_LABEL: Record<WireMode, string> = {
+  legacy: 'QPSK', bpsk: 'BPSK', qpsk: 'QPSK', '8psk': '8-PSK',
+  'bpsk-150': 'BPSK', 'qpsk-600': 'QPSK', '8psk-600': '8-PSK',
+};
+export function profileBaud(mode: WireMode, base = 300) {
+  if (mode === 'bpsk-150') return base / 2;
+  if (mode === 'qpsk-600' || mode === '8psk-600') return base * 2;
+  return base;
+}
+export function profileLabel(mode: WireMode) { return MODE_LABEL[mode] + ' · ' + profileBaud(mode) + ' baud'; }
+export function profileId(mode: WireMode) { return mode === 'legacy' ? 0 : PROFILE_IDS.indexOf(mode) + 1; }
+export function profileFromId(id: number): DataMode | undefined { return PROFILE_IDS[id - 1]; }
+export function controlFor(mode: WireMode): WireMode {
+  return mode === 'legacy' || mode === 'bpsk-150' ? mode : 'bpsk';
+}
+export function formatTag(mode: WireMode, coding: PayloadCoding) {
+  return 0x80 | (CODINGS.indexOf(coding) << 4) | profileId(mode);
+}
+export function readFormat(tag: number) {
+  const mode = profileFromId(tag & 15);
+  return (tag & 0xc0) === 0x80 && mode ? { mode, coding: CODINGS[(tag >> 4) & 3] } : null;
+}
+
+/** Shared modem parameters. Phones share a carrier. The receiver acquires each supported baud independently. */
 export interface ModemParams {
   /** Audio carrier frequency in Hz (centre of the warble). */
   carrierHz: number;
@@ -79,7 +110,8 @@ export function leadInSymbols(p: ModemParams): number {
 
 /** Total on-air duration in seconds for a payload of the given size. */
 export function frameDurationSec(payloadLen: number, p: ModemParams, mode: WireMode = 'legacy'): number {
+  const baud = profileBaud(mode, p.baud);
   const header = mode === 'legacy' ? HEADER_SYMBOLS : ADAPTIVE_HEADER_SYMBOLS;
-  const syms = leadInSymbols(p) + PREAMBLE_LEN + header + payloadSymbols(payloadLen, mode) + p.tailSymbols + RRC_SPAN;
-  return syms / p.baud;
+  const syms = leadInSymbols({ ...p, baud }) + PREAMBLE_LEN + header + payloadSymbols(payloadLen, mode) + p.tailSymbols + RRC_SPAN;
+  return syms / baud;
 }

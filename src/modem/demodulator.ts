@@ -19,7 +19,7 @@ import {
 import { ADAPTIVE_PREAMBLE, POINTS, sliceSymbol, SYNC_BLOCK, SYNC_SIGNS } from './psk';
 import { solveComplex } from './linalg';
 import {
-  ADAPTIVE_HEADER_BITS, ADAPTIVE_HEADER_SYMBOLS, BITS_PER_SYMBOL, DATA_MODES, type WireMode,
+  ADAPTIVE_HEADER_BITS, ADAPTIVE_HEADER_SYMBOLS, BITS_PER_SYMBOL, readFormat, type PayloadCoding, type WireMode,
   assertCarrierFits,
   HEADER_INFO_BITS,
   HEADER_SYMBOLS,
@@ -34,10 +34,14 @@ import {
 import { shapedPulse, lowpassTap } from './pulse';
 
 export interface FrameResult {
+  baud: number;
+  coding: PayloadCoding;
+  /** Bytes actually modulated before FEC. */
+  wireBytes?: number;
   mode: WireMode;
   ok: boolean;
   payload?: Uint8Array;
-  error?: 'header' | 'crc';
+  error?: 'header' | 'crc' | 'coding';
   payloadLen?: number;
   /** Estimated SNR after equalisation (dB). */
   snrDb: number;
@@ -104,6 +108,7 @@ function nextPow2(n: number): number {
 type State = 'search' | 'header' | 'payload';
 
 interface FrameCtx {
+  coding: PayloadCoding;
   mode: WireMode;
   headerSymbols: number;
   t0: number;
@@ -398,7 +403,7 @@ export class Demodulator {
     const t0 = s + d;
     const headerSymbols = this.bestAdaptive ? ADAPTIVE_HEADER_SYMBOLS : HEADER_SYMBOLS;
     this.frame = { t0, corr: m0, gRe, gIm, omega: this.bestOmega, headerSymbols,
-      mode: this.bestAdaptive ? 'bpsk' : 'legacy', need: this.needFor(t0, headerSymbols), len: -1 };
+      coding: 'raw', mode: this.bestAdaptive ? 'bpsk' : 'legacy', need: this.needFor(t0, headerSymbols), len: -1 };
     this.state = 'header';
     this.bestS = -1;
     this.bestM = 0;
@@ -418,7 +423,8 @@ export class Demodulator {
     const bits = viterbiDecode(llr, legacy ? HEADER_INFO_BITS : ADAPTIVE_HEADER_BITS);
     const bytes = bitsToBytes(bits);
     const len = bytes[0];
-    const mode = legacy ? 'legacy' : DATA_MODES.find(m => bytes[1] === (0xa0 | BITS_PER_SYMBOL[m]));
+    const format = readFormat(bytes[1]);
+    const mode = legacy ? 'legacy' : format?.mode;
     const valid = legacy ? crc8([len, 0x5a]) === bytes[1] : crc8(bytes.subarray(0, 2)) === bytes[2];
     if (!mode || !valid) {
       if (this.o.reportHeaderErrors && f.corr > 0.5) this.emit(f, r, { ok: false, error: 'header' });
@@ -427,6 +433,7 @@ export class Demodulator {
       return;
     }
     f.mode = mode;
+    f.coding = legacy ? 'raw' : format!.coding;
     f.len = len;
     f.need = this.needFor(f.t0, f.headerSymbols + payloadSymbols(len, mode));
     this.state = 'payload';
@@ -461,7 +468,7 @@ export class Demodulator {
     extra: Partial<FrameResult> & { ok: boolean },
   ) {
     this.onFrame?.({
-      mode: f.mode,
+      mode: f.mode, baud: this.p.baud, coding: f.coding, wireBytes: f.len < 0 ? undefined : f.len,
       snrDb: r.snrDb,
       corr: f.corr,
       level: Math.hypot(f.gRe, f.gIm),

@@ -16,7 +16,8 @@ const four: [number, number][] = [
   [INV_SQRT2, INV_SQRT2], [INV_SQRT2, -INV_SQRT2], [-INV_SQRT2, INV_SQRT2], [-INV_SQRT2, -INV_SQRT2],
 ];
 export const POINTS: Record<WireMode, [number, number][]> = {
-  bpsk: [[1, 0], [-1, 0]], legacy: four, qpsk: four, '8psk': eight,
+  bpsk: [[1, 0], [-1, 0]], 'bpsk-150': [[1, 0], [-1, 0]], legacy: four, qpsk: four,
+  'qpsk-600': four, '8psk': eight, '8psk-600': eight,
 };
 
 export function mapPsk(bits: Uint8Array, mode: WireMode): Float32Array {
@@ -35,11 +36,11 @@ export function mapPsk(bits: Uint8Array, mode: WireMode): Float32Array {
 
 /** Gray label for tracking, plus soft bit evidence for the decoder. Positive means zero. */
 export function sliceSymbol(i: number, q: number, mode: WireMode, llr: Float32Array, at: number): number {
-  if (mode === 'bpsk') {
+  if (BITS_PER_SYMBOL[mode] === 1) {
     llr[at] = i;
     return i >= 0 ? 0 : 1;
   }
-  if (mode !== '8psk') {
+  if (BITS_PER_SYMBOL[mode] === 2) {
     llr[at] = i;
     llr[at + 1] = q;
     return (i < 0 ? 2 : 0) + (q < 0 ? 1 : 0);

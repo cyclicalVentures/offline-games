@@ -1,5 +1,5 @@
 /** Small diagnostic frames on one shared carrier. Game sessions can use the same Link with FDMA. */
-import { BITS_PER_SYMBOL, DATA_MODES, type WireMode } from '../modem/params';
+import { controlFor, profileFromId, profileId, type WireMode } from '../modem/params';
 import { commonMode, PeerRate } from './rate-control';
 import { TextReceipts } from './text-receipt';
 import { LinkSpeedTest } from './speed-test';
@@ -71,7 +71,7 @@ export class Table {
   private offers = new Map<number, { token: number; name: string; mode: WireMode; timer?: ReturnType<typeof setTimeout> }>();
 
   constructor(private link: Link, readonly role: Role, readonly id: number, readonly name: string, private changed: Changed) {
-    const timeout = 1800 + link.airtimeMs(9, 'bpsk');
+    const timeout = 1800 + link.airtimeMs(9, 'bpsk-150');
     this.receipts = new TextReceipts(() => this.changed(), timeout);
     this.speed = new LinkSpeedTest((type, to, token, body, current, mode) =>
       this.send(type, to, token, body, current, 1, mode ?? this.controlMode(to)),
@@ -100,7 +100,7 @@ export class Table {
   }
 
   modeFor(peer: number): WireMode { return this.rates.get(peer)?.next ?? 'legacy'; }
-  private controlMode(peer: number): WireMode { return this.rates.has(peer) ? 'bpsk' : 'legacy'; }
+  private controlMode(peer: number): WireMode { return controlFor(this.modeFor(peer)); }
 
   private nextToken() {
     this.sequence = this.sequence % 65535 + 1;
@@ -228,7 +228,7 @@ export class Table {
     const waiting = () => this.checkToken === token && this.check === 'waiting' && !this.closed;
     const attempt = async (number: number): Promise<boolean> => {
       const host = this.role === 'host';
-      const mode = number % 2 ? initial : initial === 'legacy' ? 'bpsk' : 'legacy';
+      const mode = number % 2 ? controlFor(initial) : 'bpsk-150';
       const sent = await this.send(host ? Signal.RollCall : Signal.Join, target, token, host ? '' : this.name, waiting, number, mode);
       if (!waiting()) return sent;
       this.retryTimer = setTimeout(() => {
@@ -274,7 +274,7 @@ export class Table {
 
   private confirmed(id: number, name: string, token: number, mode: WireMode) {
     if (mode === 'legacy') this.rates.delete(id);
-    else if (!this.rates.has(id)) this.rates.set(id, new PeerRate());
+    else if (!this.rates.has(id)) this.rates.set(id, new PeerRate(mode));
     const fresh = !this.peers.has(id);
     const rechecked = this.role === 'host' || this.check === 'waiting';
     this.peers.set(id, name);
@@ -299,8 +299,8 @@ export class Table {
   private receive(f: TableFrame, mode: WireMode) {
     const { type, from, to, token, body } = f;
     if (type === Signal.TextReceipt) {
-      const used = DATA_MODES[body[0] - 1];
-      if (to === this.id && this.receipts.acknowledge(from, token, used)) {
+      const used = profileFromId(body[0]);
+      if (to === this.id && used && this.receipts.acknowledge(from, token, used)) {
         this.received++;
         this.changed();
       }
@@ -323,7 +323,7 @@ export class Table {
         this.changed('received', `${this.peers.get(from) ?? displayId(from)} · ${body}`);
       }
       if (mode !== 'legacy' && to === this.id) {
-        void this.send(Signal.TextReceipt, from, token, Uint8Array.of(BITS_PER_SYMBOL[mode]), undefined, 1, 'bpsk');
+        void this.send(Signal.TextReceipt, from, token, Uint8Array.of(profileId(mode)), undefined, 1, controlFor(mode));
         // Older crew listen on the original table waveform. Relay an uplink once for them.
         if (fresh && this.role === 'host' && [...this.peers.keys()].some(p => !this.rates.has(p)))
           void this.send(Signal.Text, this.id, token, body, undefined, 1, 'legacy', from);
@@ -351,7 +351,7 @@ export class Table {
       this.received++;
       this.hostId = from;
       this.confirmed(from, body, token, mode);
-      void this.send(Signal.Receipt, from, token, '', undefined, 1, mode === 'legacy' ? 'legacy' : 'bpsk');
+      void this.send(Signal.Receipt, from, token, '', undefined, 1, controlFor(mode));
     } else return;
     this.changed();
   }
@@ -364,7 +364,7 @@ export class Table {
     this.offers.set(to, offer);
     const pending = () => this.offers.get(to) === offer;
     const welcome = async (attempt: number) => {
-      await this.send(Signal.Welcome, to, token, this.name, pending, attempt, mode === 'legacy' ? 'legacy' : 'bpsk');
+      await this.send(Signal.Welcome, to, token, this.name, pending, attempt, controlFor(mode));
       if (this.closed || !pending()) return;
       offer.timer = setTimeout(() => {
         if (!pending()) return;

@@ -1,33 +1,36 @@
-# Sonar Link
+# Last Light
 
-An offline-first PWA for three to six friends around a table. **Opening Watch** is a two-round naval strategy game. Play on a shared phone or use the phones’ speakers and microphones to exchange orders. The table radio also lets you measure the acoustic link on your own devices. [Play Opening Watch](https://cyclicalventures.github.io/offline-games/?play=opening) · [Open the table radio](https://cyclicalventures.github.io/offline-games/)
+An offline mobile naval strategy game for three to six captains. Four is the default. Play one eight-round chart in about 40 minutes, or rotate Homes across three charts for a campaign. One phone can host the whole group in pass-and-play, or each captain can use a phone and exchange orders through its speaker and microphone. [Play Last Light](https://cyclicalventures.github.io/offline-games/) · [Open the radio lab](https://cyclicalventures.github.io/offline-games/?radio=1) · [Read the full rules](docs/naval-game-rules.md)
 
 ## Before boarding
 
-1. Open the HTTPS deployment on every phone while online. In Safari on iPhone, use **Share → Add to Home Screen**. In Chrome on Android, choose **Install app** from the menu.
-2. Launch the installed app once while online. The **Field guide** shows when the offline copy is ready.
-3. Switch on airplane mode, turn Wi-Fi off, close the app and reopen it from the home screen. **Run silent self-test** checks local encoding and decoding without a microphone or speaker.
+1. Open the deployment on each phone while online. In Safari on iPhone, use **Share → Add to Home Screen**. In Chrome on Android, use **Install app**. Launch the installed app once while online to cache its assets.
+2. Turn on airplane mode, switch Wi-Fi off, and reopen the PWA. **Set sail → One phone** starts pass-and-play without microphone permission.
+3. For separate phones, use the radio lab to check reception in both directions. Use the same carrier on every phone. Return to the game and choose **Nearby phones**. One captain hosts. The others join. Start when all captains appear.
 
-## Play Opening Watch
+## Your first round
 
-Choose **One phone** for pass-and-play, or **Nearby phones** to host or join an acoustic game. Two captains can practice. A local watch resumes after a reload. For separate phones, keep the host open. A rejoining guest can return to the same lobby from its original tab.
+Tap **Use suggested move** to plot one route from Home to your Tidal Station and choose Lift. With four bots aboard you complete it on beat 2. As soon as the last captain seals an order, the table can reveal all courses. A captured neutral Station keeps its two bots, which produce energy immediately. Your starting Yard produces titanium. Blue’s opening capture leaves four titanium and three energy aboard.
 
-In round one, send your flagship to a Yard or Tidal Station and order **Secure**. The winch needs a bot, an energy cell, and enough work beats to operate. Capture grants control over its two bots. Leaving both at the port earns more resources. Taking one aboard puts a worker in the Hold, where it can pick up a cell early enough to race for the Lighthouse in round two. The earliest sole hoist earns five VP. Each first production milestone earns two VP. Highest score wins, including shared victories. The eight-round design adds equipment, ship disruption and changing objectives. [Read the full playtest rulebook](docs/naval-game-rules.md)
+From round two, read the current and upcoming objective. Tap the chart to sail, plan two connected legs to Boost, or stay and act earlier. Choose **Lift** or **Jam**. Assign bots from an owned starting outpost or schedule a build after production. The order preview shows your beat, energy cost and likely delays. Highest VP wins after Last light in round eight. Tied chart leaders compare outposts. Equal campaign totals share victory.
 
-## Game and transport boundaries
+## How the code fits together
 
 | Responsibility | Source |
 | --- | --- |
-| Validate a captain’s order and resolve four simultaneous work beats, captures, production and VP using local state | `src/games/naval/opening.ts`, `work.ts`, `outposts.ts` |
-| Encode a validated order in three bytes and adapt the rules to the deterministic game contract | `src/games/naval/orders.ts`, `src/games/contract.ts` |
-| Expose the roster, seat, start, submit and recovery operations and replay the saved log for pass-and-play | `src/play/room.ts`, `src/play/local-room.ts` |
-| Replicate accepted inputs, acknowledge contiguous history, replay missing entries and schedule a shared carrier | `src/net/session-room.ts`, `host-session.ts`, `client-session.ts` |
-| Select and retry a rate using receiver feedback for speed blocks, text and game proposals | `src/net/rate-control.ts` |
-| Send opaque frames through simulated air or a speaker and microphone | `src/net/link.ts`, `sim.ts`, `acoustic-link.ts`, `src/modem/` |
+| Chart, card deck, individual bots, legal moves, beat previews, standings and dated sightings | `src/games/naval/chart.ts`, `game.ts`, `model.ts` |
+| Resolve simultaneous jams, lifts, captures, production, scoring and construction | `src/games/naval/resolve.ts` |
+| Encode a complete order in four bytes, plus a seven-byte match configuration sent once | `src/games/naval/orders.ts` |
+| Draw the touch chart, order controls, report and handoff screens | `src/games/naval/ui/` |
+| Supply the UI a room and replay a saved local match | `src/games/naval/controller.ts`, `src/play/room.ts`, `local-room.ts` |
+| Collect private orders, publish seat-ordered reveals and resume from a host checkpoint | `src/play/turn-batch.ts`, `src/net/host-session.ts`, `client-session.ts`, `session-room.ts` |
+| Select per-frame codebook and Zstandard compression | `src/transport/payload-codec.ts` |
+| Choose modulation and baud from matched receipts and acquire the signal | `src/net/rate-control.ts`, `src/modem/rate-receiver.ts` |
+| Exchange abstract frames using simulated air or the acoustic modem | `src/net/link.ts`, `sim.ts`, `acoustic-link.ts`, `src/modem/` |
 
-The route in `src/main.ts` supplies the room implementation. To reuse the host protocol on another medium, pass a different `Link` to `openSessionRoom`. To run the game under another session protocol, supply a different `GameRoom` factory to `OpeningController`.
+A proposal carries the turn, two route slots, action, rival, shore allocation and build. A BPSK receipt identifies the sealed seat, turn and received modulation and baud. Only the host collects the pending choices. Once every seat is sealed, it publishes one numbered reveal in seat order. The game payload of the reveal takes two bytes plus four per captain. Every phone resolves it locally. Duplicate packets never repeat a payout. All phones hold the full game state, and the interface enforces fog of war on the honor system.
 
-A captain’s course, action and two shore allocations fit in one three-byte input including the round. All phones derive bot locations, stores and scores by replaying those inputs. The current opening replicates committed orders incrementally and keeps opponents’ choices off the planning screen. The session batches available entries into one broadcast when it can. A new game measures its own peers in each direction.
+The local save includes the seed, revealed rounds and still-sealed inputs. A returning crew device can rejoin its seat from the same installed app or browser profile. The host has a resume option after an interruption. A missing captain can take an agreed Stay order, recorded on the host. The radio stays quiet while players consider their decisions.
 
 ## Check a table
 
@@ -38,27 +41,34 @@ A captain’s course, action and two shore allocations fit in one three-byte inp
 
 **Signal diagnostics** plots the latest decoded frame. The dots show equalized I/Q samples and the crosses mark the two, four or eight ideal symbols for its mode. It reports microphone and silent self-test frames separately, including header or CRC failures, SNR, preamble correlation, frequency offset and clock drift.
 
-**Test message** reports queue time, channel waiting, waveform duration and delivery confirmation. An idle, paired sender listens for 80–280 ms. Discovery, nearby transmissions, and the other phone’s microphone turnaround can add time. On an updated table, one designated phone acknowledges a group message. The page names that phone. A retry uses the same message ID so the receiver shows the text only once.
+**Test message** reports queue time, channel waiting, waveform duration and delivery confirmation. An idle, paired sender listens for 80–280 ms. Discovery, nearby transmissions, and the other phone’s microphone turnaround can add time. One designated phone acknowledges a group message. The page names that phone. A retry uses the same message ID so the receiver shows the text only once.
 
 **Link speed test** uses the same automatic rate controller and retry loop as game proposals. Choose a confirmed phone and tap **Run speed test**. Each of three blocks carries 64 useful bytes. A BPSK receipt identifies the block, its actual payload mode, and which blocks have arrived. The sender can change modulation before its very next block or retry. A final cumulative report can recover missing receipts. The result shows confirmed bytes per second from tap to receipt, counting each block once, plus every mode attempted. Try both directions and repeat after moving the phones.
 
-| Payload mode at 300 baud | Raw bits/s | Nominal bits/s after rate-½ coding, before headers and receipts |
-| --- | ---: | ---: |
-| BPSK | 300 | 150 |
-| QPSK | 600 | 300 |
-| 8-PSK | 900 | 450 |
+| Payload modulation | Baud | Raw bits/s | Bits/s after rate-½ coding, before frame overhead |
+| --- | ---: | ---: | ---: |
+| BPSK | 150 | 150 | 75 |
+| BPSK | 300 | 300 | 150 |
+| QPSK | 300 | 600 | 300 |
+| 8-PSK | 300 | 900 | 450 |
+| QPSK | 600 | 1,200 | 600 |
+| 8-PSK | 600 | 1,800 | 900 |
 
-Updated peers start ordinary data at QPSK. Two clean deliveries allow a probe one step faster. A missed receipt immediately steps the link down, and a failed rate needs six clean deliveries before another probe. Each direction learns independently. Discovery and explicit acknowledgments use BPSK. Older builds can still pair and exchange fixed-QPSK messages or the earlier batch speed test.
+Ordinary data starts at 300-baud QPSK. After two clean deliveries a sender probes 600-baud QPSK. A missed probe returns to the proven setting. After a miss, six clean deliveries qualify the link for another probe, starting with a smaller change. Both speed blocks and orders use this controller. Each direction learns independently and group reveals use the weakest active member’s profile. Discovery and explicit receipts use BPSK, with a 150-baud fallback. The receiver acquires the baud from each burst and verifies the advertised profile in its protected header. The speed result counts unique application bytes acknowledged per elapsed second, including turnaround and retries.
+
+The acoustic transport tries raw bytes, a shared byte-phrase codebook, standard Zstandard, and Zstandard over the codebook stream when its intermediate stream fits the frame limit. It sends the shortest encoding. Two bits in the protected header identify the encoding, including raw. Each frame decodes independently, so a lost packet never breaks a later packet’s dictionary. The bundled WebAssembly codec works offline. Signal diagnostics shows application bytes, encoded payload bytes, coding, measured baud and modulation. [Zstandard implementation](https://github.com/hpcc-systems/hpcc-js-wasm)
+
+With the six-captain opening from the test suite, the fixed codebook reduces a 4-byte order to 3 bytes, an 11-byte session proposal to 9, and the complete 39-byte reveal packet to 32. A 120-byte repeated payload takes 17 bytes using Zstandard. These are encoded payload sizes before the preamble, protected header and error correction. Each capture in the radio lab shows the actual result for that frame.
 
 The carrier choice draws on published smartphone experiments in the 18.5–20 kHz band. The default targets low audibility for people aged 65 and over. Hearing, speaker distortion, cases and microphone filtering vary, so audibility and range need checking with the actual phones. [Getreuer et al., Ultrasonic Communication Using Consumer Hardware](https://getreuer.info/papers/getreuer2018ultrasonic/index.html)
 
 ## Modem and transport
 
-- All three payload modes use the same 300-baud carrier centered at 18,500 Hz by default. A root-raised-cosine pulse with 0.5 roll-off has a nominal main band of 18,275–18,725 Hz. Each finite pulse tapers smoothly to zero. Bursts have 60 ms attack and 25 ms release envelopes, with a separate smooth release if the user stops mid-packet.
+- All profiles share a carrier centered at 18,500 Hz by default. With a root-raised-cosine roll-off of 0.5, the nominal 300-baud band is 18,275–18,725 Hz. The widest, 600-baud band is 18,050–18,950 Hz. Each finite pulse tapers smoothly to zero. Bursts have 60 ms attack and 25 ms release envelopes, with a separate smooth release if the user stops mid-packet.
 - The PCM peak is limited to 0.48 before the station’s transmit volume, which starts at 65%. The microphone stays on a single unmonitored audio route. Capture requests unprocessed mono audio. Unsupported sample rates produce an error before transmission.
-- The receiver recognizes both preambles and estimates frequency offset in short blocks. Each adaptive frame has a protected BPSK header identifying its length and payload mode. It uses the starter’s matched filter, adaptive equalizer, carrier and timing tracking, interleaving, convolutional coding and frame checks.
+- The receiver recognizes both preambles and estimates frequency offset in short blocks. Each adaptive frame has a protected BPSK header identifying the encoded length, payload profile and compression format. It uses the starter’s matched filter, adaptive equalizer, carrier and timing tracking, interleaving, convolutional coding and frame checks.
 - The table check shares one carrier. It uses addressed requests and receipts, listens before sending, gives replies priority, and retries after a randomized delay. Text frames hold up to 120 UTF-8 bytes. The receiving phone’s log shows what arrived.
-- The deterministic game contract is in `src/games/contract.ts`. The host and crew session modules replicate a compact, ordered log over an injected `Link`. The host echoes a committed proposal as its acknowledgment. Crew acknowledge the highest contiguous log index, allowing the host to replay missing inputs. Sessions support one shared carrier or several channels.
+- The deterministic game contract is in `src/games/contract.ts`. The host and crew session modules replicate a compact, ordered log over an injected `Link`. A short receipt confirms that the host has sealed an order. Crew acknowledge their highest consecutive reveal and can request a replay. Sessions support one shared carrier or several channels.
 
 ## Development
 
@@ -77,6 +87,6 @@ npx playwright-core install chromium webkit
 npm run test:browser
 ```
 
-The unit suite covers carrier-band leakage, 44.1/48 kHz conversion with clock drift, simulated echoes and noise, simultaneous crew joins, lost frames, and replicated game sessions. The browser checks pass actual modem PCM between Chromium and WebKit for diagnostics and a complete opening game. They also exercise Chromium’s file-backed capture pipeline. The game tests compare lossy sessions for every table size from three to six with pass-and-play by replaying identical orders. Real speaker-to-microphone performance needs a device trial.
+The unit suite covers carrier-band leakage, 44.1/48 kHz conversion with clock drift, simulated echoes and noise, simultaneous crew joins, lost frames, and replicated game sessions. The browser checks pass actual modem PCM between Chromium and WebKit for diagnostics and a three-phone match. They also exercise Chromium’s file-backed capture pipeline. The game tests compare lossy sessions for every table size from three to six with pass-and-play across all eight rounds. Real speaker-to-microphone performance needs a device trial.
 
 The repository’s GitHub Pages workflow builds and deploys changes merged to `main`. [Open the main deployment](https://kennethmitra.github.io/offline-games/)

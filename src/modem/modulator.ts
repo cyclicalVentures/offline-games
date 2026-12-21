@@ -11,7 +11,7 @@ import {
 } from './codec';
 import {
   assertCarrierFits,
-  ADAPTIVE_HEADER_SYMBOLS, BITS_PER_SYMBOL, HEADER_SYMBOLS, type WireMode,
+  ADAPTIVE_HEADER_SYMBOLS, HEADER_SYMBOLS, type WireMode, type PayloadCoding, formatTag, profileBaud,
   leadInSymbols,
   MAX_PAYLOAD,
   ModemParams,
@@ -28,10 +28,10 @@ export interface FrameSymbols {
 }
 
 /** Coded+whitened bits for header and payload (exported for tests). */
-export function encodeFrameBits(payload: Uint8Array, mode: WireMode = 'legacy'): { header: Uint8Array; body: Uint8Array } {
+export function encodeFrameBits(payload: Uint8Array, mode: WireMode = 'legacy', coding: PayloadCoding = 'raw'): { header: Uint8Array; body: Uint8Array } {
   if (payload.length > MAX_PAYLOAD) throw new Error(`payload too long (${payload.length} > ${MAX_PAYLOAD})`);
   const len = payload.length;
-  const tag = 0xa0 | BITS_PER_SYMBOL[mode];
+  const tag = formatTag(mode, coding);
   const headerBytes = mode === 'legacy' ? [len, crc8([len, 0x5a])] : [len, tag, crc8([len, tag])];
   const headerBits = convEncode(bytesToBits(headerBytes));
   const withCrc = new Uint8Array(len + 2);
@@ -50,8 +50,8 @@ export function encodeFrameBits(payload: Uint8Array, mode: WireMode = 'legacy'):
   return { header: headerBits, body };
 }
 
-export function buildFrameSymbols(payload: Uint8Array, p: ModemParams, mode: WireMode = 'legacy'): FrameSymbols {
-  const { header, body } = encodeFrameBits(payload, mode);
+export function buildFrameSymbols(payload: Uint8Array, p: ModemParams, mode: WireMode = 'legacy', coding: PayloadCoding = 'raw'): FrameSymbols {
+  const { header, body } = encodeFrameBits(payload, mode, coding);
   const nLead = leadInSymbols(p);
   const legacy = mode === 'legacy';
   const preamble = legacy ? PREAMBLE : ADAPTIVE_PREAMBLE;
@@ -76,9 +76,10 @@ export function buildFrameSymbols(payload: Uint8Array, p: ModemParams, mode: Wir
 }
 
 /** Generate the audio waveform for one frame at the given output sample rate. */
-export function modulate(payload: Uint8Array, sampleRate: number, p: ModemParams, mode: WireMode = 'legacy'): Float32Array {
+export function modulate(payload: Uint8Array, sampleRate: number, p: ModemParams, mode: WireMode = 'legacy', coding: PayloadCoding = 'raw'): Float32Array {
+  p = { ...p, baud: profileBaud(mode, p.baud) };
   assertCarrierFits(sampleRate, p);
-  const { syms } = buildFrameSymbols(payload, p, mode);
+  const { syms } = buildFrameSymbols(payload, p, mode, coding);
   const nSym = syms.length / 2;
   const T = sampleRate / p.baud; // samples per symbol (may be fractional)
   const half = RRC_SPAN / 2;

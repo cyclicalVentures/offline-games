@@ -1,19 +1,20 @@
 import type { Player } from '../contract';
 import { LocalRoom } from '../../play/local-room';
 import type { GameRoom, OpenRoom, SaveStore } from '../../play/room';
-import { CAPTAINS, OpeningWatch, type Order } from './opening';
-import { encodeOrder, OPENING_GAME_ID, OpeningAdapter } from './orders';
+import { CAPTAINS, type MatchOptions, type Order } from './model';
+import { NavalGame } from './game';
+import { encodeConfig, encodeOrder, NAVAL_GAME_ID, NavalAdapter } from './orders';
 
-const SAVE = 'opening-watch.local.v1';
+const SAVE = 'last-light.local.2';
 type Kind = 'setup' | 'local' | 'host' | 'crew';
-export interface OpeningState {
+export interface GameState {
   kind: Kind; seat: number | null; handoff: boolean; busy: boolean;
-  restored: boolean; status: string; players: Player[];
+  restored: boolean; status: string; players: Player[]; locked: number[]; resumeHost: string | null;
 }
 
-export class OpeningController {
-  readonly game = new OpeningWatch();
-  private readonly adapter = new OpeningAdapter(this.game);
+export class GameController {
+  readonly game = new NavalGame();
+  private readonly adapter = new NavalAdapter(this.game);
   private room: GameRoom | null = null;
   private kind: Kind = 'setup';
   private handoff = false;
@@ -32,33 +33,38 @@ export class OpeningController {
     }
   }
 
-  get state(): OpeningState {
-    const next = this.game.orders.findIndex(order => order === null);
+  get state(): GameState {
+    const locked = this.room?.locked ?? [];
+    const next = this.game.ships.findIndex(ship => !locked.includes(ship.slot));
     const seat = this.kind === 'local' ? (next < 0 ? null : next) : this.room?.seat ?? null;
-    return { kind: this.kind, seat, handoff: this.handoff, busy: this.busy, restored: this.restored,
+    return { kind: this.kind, seat, locked, resumeHost:this.savedHost(), handoff: this.handoff, busy: this.busy, restored: this.restored,
       status: this.message || this.room?.status || '', players: this.room?.players ?? [] };
   }
 
-  local(count: number) {
-    if (this.kind !== 'setup' || !Number.isInteger(count) || count < 2 || count > 6) return;
+  private savedHost(): string | null {
+    try { return this.store?.getItem('last-light.host-name') ?? null; } catch { return null; }
+  }
+  local(count: number, options: MatchOptions = {}) {
+    if (this.kind !== 'setup' || !Number.isInteger(count) || count < 3 || count > 6) return;
     const players = CAPTAINS.slice(0, count).map((name, slot) => ({ slot, name }));
     this.room = new LocalRoom(players, this.adapter, this.store, SAVE);
     this.kind = 'local'; this.handoff = true; this.message = '';
-    this.room.start();
+    this.room.start(encodeConfig(options));
     this.onChange?.();
   }
 
   host(name: string) { return this.connect('host', name); }
+  resumeHost() { return this.connect('host', this.savedHost() || 'Bridge', true); }
   join(name: string) { return this.connect('crew', name); }
 
-  private async connect(role: 'host' | 'crew', name: string) {
+  private async connect(role: 'host' | 'crew', name: string, resume = false) {
     if (this.kind !== 'setup' || this.busy) return;
     const generation = ++this.generation;
     this.kind = role; this.busy = true; this.message = 'Opening microphone…';
     this.onChange?.();
     try {
       const room = await this.open(role, name.trim() || (role === 'host' ? 'Bridge' : 'Crew'),
-        this.adapter, { gameId: OPENING_GAME_ID, maxPlayers: 6 }, () => this.onChange?.());
+        this.adapter, { gameId:NAVAL_GAME_ID, maxPlayers:6, resume, store:this.store }, () => this.onChange?.());
       if (generation !== this.generation) { await room.close(); return; }
       this.room = room;
       this.message = '';
@@ -71,14 +77,20 @@ export class OpeningController {
     }
   }
 
-  start() {
-    if (this.kind === 'host' && this.room && !this.room.started && this.room.players.length >= 2) this.room.start();
+  start(options: MatchOptions = {}) {
+    if (this.kind !== 'host' || !this.room || this.room.started || this.room.players.length < 3) return;
+    this.room.start(encodeConfig(options));
+    try { this.store?.setItem('last-light.host-name', this.room.players[0].name); } catch { /* Play without a save. */ }
+  }
+  standIn(slot: number) {
+    if (this.kind !== 'host' || !this.room?.standIn || this.game.done || this.room.locked.includes(slot) || !this.game.ships[slot]) return;
+    this.room.standIn(slot, encodeOrder(this.game.idle(slot)));
   }
   ready() { this.handoff = false; this.restored = false; this.onChange?.(); }
 
   async submit(order: Order) {
     const { seat } = this.state;
-    if (!this.room || this.busy || this.handoff || seat === null || !this.game.legal(seat, order)) return;
+    if (!this.room || this.busy || this.handoff || seat === null || this.room.locked.includes(seat) || !this.game.preview(seat, order).legal) return;
     const generation = this.generation;
     this.busy = true; this.message = '';
     this.onChange?.();
@@ -117,6 +129,10 @@ export class OpeningController {
   }
 
   async restart() {
+    if (this.kind === 'host') {
+      this.room?.discard?.();
+      try { this.store?.removeItem('last-light.host-name'); } catch { /* Storage can be unavailable. */ }
+    }
     await this.close();
     try { this.store?.removeItem(SAVE); } catch { /* Storage can be unavailable. */ }
     this.game.reset(); this.kind = 'setup'; this.handoff = false; this.busy = false;

@@ -42,7 +42,8 @@ describe('packets', () => {
       { type: T.Welcome, session: 77, src: 0, nonce: 4242, slot: 3, gameId: 1, logLen: 12 },
       { type: T.Propose, session: 77, src: 3, pseq: 9, have: 11, data: Uint8Array.of(1, 2, 3) },
       { type: T.Log, session: 77, src: 0, hash: 0xdeadbeef, entries: [{ index: 5, slot: 2, pseq: 1, data: Uint8Array.of(9) }, { index: 6, slot: 0, pseq: 4, data: new Uint8Array(0) }] },
-      { type: T.Ack, session: 77, src: 2, have: 6 },
+      { type: T.Ack, session: 77, src: 2, have: 6, profile: 5 },
+      { type: T.Ack, session: 77, src: 2, have: 12345, profile: 6 },
       { type: T.SyncReq, session: 77, src: 2, have: 0xffff },
       { type: T.Reject, session: 77, src: 0, pseq: 9, code: 2 },
       { type: T.Reject, session: 77, src: 0, pseq: 9, code: 2, target: 3 },
@@ -51,7 +52,7 @@ describe('packets', () => {
     ] as const;
     for (const p of pk) expect(decodePacket(encodePacket(p as never))).toEqual(p);
     expect(decodePacket(Uint8Array.of(0x54, 1, 2, 3))).toBeNull(); // Modem Lab test frame
-    expect(encodePacket({ type: T.Ack, session: 1, src: 1, have: 3 }).length).toBe(5);
+    expect(encodePacket({ type: T.Ack, session: 1, src: 1, have: 3, profile: 5 }).length).toBe(5);
   });
 });
 

@@ -9,7 +9,11 @@ declare global {
   }
 }
 
-export async function connectAudio(page: Page, other: Page) {
-  await page.exposeFunction('sendToOtherPhone', (burst: Burst) => other.evaluate(b => window.playIntoMic(b), burst));
+export async function connectAudio(page: Page, ...others: Page[]) {
+  await page.exposeFunction('sendToOtherPhone', (burst: Burst) => Promise.all(others.map(other => other.evaluate(b => window.playIntoMic(b), burst))));
+  await installMicrophone(page);
+}
+
+export async function installMicrophone(page: Page) {
   await page.addScriptTag({ path: fileURLToPath(new URL('./virtual-mic.js', import.meta.url)) });
 }

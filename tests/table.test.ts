@@ -100,11 +100,11 @@ it.each([14, 232, 239])('five crew join together, exchange UTF-8 text and rechec
   expect(crew.every(c => c.hostId === 10 && c.check === 'confirmed')).toBe(true);
   air.lossRate = 0;
   const tx = host.sendText('Crew aboard 🚢');
-  await vi.advanceTimersByTimeAsync(6000);
+  await vi.advanceTimersByTimeAsync(20_000);
   expect(await tx).toBe(true);
   expect(crewNotes.filter(s => s.includes('Crew aboard 🚢'))).toHaveLength(5);
   const back = crew[2].sendText('Loud and clear');
-  await vi.advanceTimersByTimeAsync(6000);
+  await vi.advanceTimersByTimeAsync(20_000);
   expect(await back).toBe(true);
   expect(hostNotes).toContain('Mate 2 · Loud and clear');
   const poll = host.checkLink();
@@ -138,7 +138,7 @@ it('an unanswered call times out and text cannot be sent until a peer has replie
   const crew = new Table(air.createLink(), 'crew', 20, 'Mate', () => {});
   const call = crew.checkLink();
   expect(await crew.sendText('hello')).toBe(false);
-  await vi.advanceTimersByTimeAsync(60000);
+  await vi.advanceTimersByTimeAsync(90_000);
   expect(await call).toBe(true);
   expect(crew.check).toBe('timeout');
   expect(crew.peers.size).toBe(0);

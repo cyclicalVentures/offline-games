@@ -1,4 +1,4 @@
-import { BITS_PER_SYMBOL, DATA_MODES, type WireMode } from '../modem/params';
+import { controlFor, profileFromId, profileId, type WireMode } from '../modem/params';
 import { transferWithFeedback } from './rate-control';
 import { Signal, SPEED_BLOCK_BYTES, SPEED_BLOCKS, type SpeedSignal } from './table-frame';
 
@@ -44,8 +44,8 @@ export class LinkSpeedTest {
       const mask = known | (1 << data[0]);
       this.seen.set(peer, { token, mask });
       if (mode !== 'legacy') {
-        const tag = (data[0] << 2) | BITS_PER_SYMBOL[mode];
-        void this.send(Signal.SpeedReport, peer, token, Uint8Array.of(mask, tag), undefined, 'bpsk');
+        const tag = (data[0] << 3) | profileId(mode);
+        void this.send(Signal.SpeedReport, peer, token, Uint8Array.of(mask, tag), undefined, controlFor(mode));
       }
     } else if (type === Signal.SpeedRequest) {
       void this.send(Signal.SpeedReport, peer, token, Uint8Array.of(known));
@@ -55,8 +55,8 @@ export class LinkSpeedTest {
       if (data.length === 1 && run.stage === 'report') {
         this.finalReport = true;
       } else if (data.length === 2 && this.block) {
-        const used = DATA_MODES[(data[1] & 3) - 1];
-        if ((data[1] >> 2) !== this.block.index || !this.block.tried.has(used)) return;
+        const used = profileFromId(data[1] & 7);
+        if ((data[1] >> 3) !== this.block.index || !used || !this.block.tried.has(used)) return;
         this.block.confirmedMode = used;
       } else return;
       this.mask |= data[0];

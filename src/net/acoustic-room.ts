@@ -6,11 +6,11 @@ import { openSessionRoom } from './session-room';
 function seatNonce(gameId: number): number {
   const key = `room.nonce.${gameId}`;
   try {
-    const saved = Number(sessionStorage.getItem(key));
+    const saved = Number(localStorage.getItem(key));
     if (Number.isInteger(saved) && saved >= 1 && saved <= 65534) return saved;
   } catch { /* Private browsing can disable storage. */ }
   const nonce = 1 + Math.floor(Math.random() * 65534);
-  try { sessionStorage.setItem(key, String(nonce)); } catch { /* Joining still works. */ }
+  try { localStorage.setItem(key, String(nonce)); } catch { /* Joining still works. */ }
   return nonce;
 }
 

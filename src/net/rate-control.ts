@@ -1,25 +1,30 @@
-import { DATA_MODES, type DataMode, type WireMode } from '../modem/params';
+import { RATE_LADDER, type DataMode, type WireMode } from '../modem/params';
 
 /** Outbound delivery evidence belongs to one receiver on one carrier. */
 export class PeerRate {
-  stable: DataMode = 'qpsk';
+  stable: DataMode;
+  constructor(initial: WireMode = 'qpsk') { this.stable = initial === 'bpsk-150' ? initial : 'qpsk'; }
   private clean = 0;
   private probeAfter = 2;
 
   get next(): DataMode {
-    const index = DATA_MODES.indexOf(this.stable);
-    return this.clean >= this.probeAfter ? DATA_MODES[Math.min(DATA_MODES.length - 1, index + 1)] : this.stable;
+    const index = RATE_LADDER.indexOf(this.stable);
+    if (this.clean < this.probeAfter) return this.stable;
+    // Try the wide QPSK channel first. If it missed, the slower next probe
+    // can use 8-PSK inside the already proven 300-baud band.
+    if (this.stable === 'qpsk' && this.probeAfter === 2) return 'qpsk-600';
+    return RATE_LADDER[Math.min(RATE_LADDER.length - 1, index + 1)];
   }
 
   observe(mode: WireMode, delivered: number, sent = 1) {
     if (mode === 'legacy' || sent === 0) return;
-    const tried = DATA_MODES.indexOf(mode);
-    const stable = DATA_MODES.indexOf(this.stable);
+    const tried = RATE_LADDER.indexOf(mode);
+    const stable = RATE_LADDER.indexOf(this.stable);
     if (delivered < sent) {
       this.clean = 0;
       this.probeAfter = 6;
       // A missed probe returns to the proven mode. Other losses step down immediately.
-      this.stable = DATA_MODES[Math.max(0, Math.min(stable, tried - 1))];
+      this.stable = RATE_LADDER[Math.max(0, Math.min(stable, tried - 1))];
     } else if (tried >= stable) {
       if (tried > stable) {
         this.stable = mode;
@@ -34,8 +39,9 @@ export class PeerRate {
 
 /** All members of a broadcast must be able to interpret the chosen frame. */
 export function commonMode(modes: WireMode[]): WireMode {
-  if (!modes.length || modes.includes('legacy')) return 'legacy';
-  return DATA_MODES.find(mode => modes.includes(mode))!;
+  if (!modes.length) return 'bpsk-150';
+  if (modes.includes('legacy')) return 'legacy';
+  return RATE_LADDER.find(mode => modes.includes(mode))!;
 }
 
 /** Shared by a game proposal, a text and a speed block. Only matched feedback advances the rate. */

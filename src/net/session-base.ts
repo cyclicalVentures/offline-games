@@ -1,4 +1,5 @@
 import type { Player, SessionGame } from '../games/contract';
+import { applyBatch } from '../play/turn-batch';
 import type { WireMode } from '../modem/params';
 import { type Clock, type Link, Notifier, realClock } from './link';
 import { decodePacket, encodeName, encodePacket, type LogEntry, type Packet, SLOT_SYSTEM, T } from './packet';
@@ -11,6 +12,7 @@ export interface SessionOptions {
   debug?: (msg: string) => void;
 }
 
+export const SYS_REVEAL = 2;
 const SYS_START = 1;
 const dec = new TextDecoder();
 
@@ -109,8 +111,12 @@ export abstract class SessionBase {
       const s = decodeStart(e.data);
       this.players = s.players;
       this.game.start(s.players, s.config);
-    } else {
+    } else if (e.slot === SLOT_SYSTEM && e.data[0] === SYS_REVEAL) {
+      applyBatch(this.game, e.data.subarray(1), this.players.length);
+    } else if (this.game.apply) {
       this.game.apply(e.slot, e.data);
+    } else {
+      throw new Error('Unexpected individual input in a simultaneous match.');
     }
     this.log.push(e);
   }

@@ -1,3 +1,4 @@
+import { profileFromId } from '../modem/params';
 import { BitReader, BitWriter } from './bits';
 
 export const MAX_NAME_BYTES = 16;
@@ -33,14 +34,14 @@ export function parseTableFrame(bytes: Uint8Array): TableFrame | null {
   const body = bytes.subarray(8);
   if (type === Signal.SpeedBlock || type === Signal.SpeedRequest || type === Signal.SpeedReport || type === Signal.TextReceipt) {
     if (!to) return null;
-    if (type === Signal.TextReceipt && (body.length !== 1 || body[0] < 1 || body[0] > 3)) return null;
+    if (type === Signal.TextReceipt && (body.length !== 1 || !profileFromId(body[0]))) return null;
     if (type === Signal.SpeedBlock && (body.length !== 1 + SPEED_BLOCK_BYTES || body[0] >= SPEED_BLOCKS)) return null;
     if (type === Signal.SpeedRequest && body.length !== 0) return null;
     if (type === Signal.SpeedReport) {
       if ((body.length !== 1 && body.length !== 2) || body[0] >= (1 << SPEED_BLOCKS)) return null;
       if (body.length === 2) {
-        const block = body[1] >> 2;
-        if (block >= SPEED_BLOCKS || !(body[1] & 3) || !(body[0] & (1 << block))) return null;
+        const block = body[1] >> 3;
+        if (block >= SPEED_BLOCKS || !profileFromId(body[1] & 7) || !(body[0] & (1 << block))) return null;
       }
     }
     return { type, from, to, token, body };

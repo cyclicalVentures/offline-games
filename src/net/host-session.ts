@@ -1,9 +1,11 @@
 import type { Player, SessionGame } from '../games/contract';
-import type { WireMode } from '../modem/params';
+import { controlFor, profileId, profileFromId, type WireMode } from '../modem/params';
+import { TurnInbox, sameBytes } from '../play/turn-batch';
 import type { Link } from './link';
+import type { HostCheckpoint } from './host-checkpoint';
 import { type LogEntry, logPacketSize, NO_INDEX, type Packet, SLOT_SYSTEM, SRC_HOST, SRC_NONE, T } from './packet';
 import { commonMode, PeerRate } from './rate-control';
-import { channelForSlot, encodeStart, SessionBase, type SessionOptions } from './session-base';
+import { channelForSlot, encodeStart, SessionBase, SYS_REVEAL, type SessionOptions } from './session-base';
 
 interface ClientInfo {
   rate: PeerRate | null;
@@ -15,6 +17,7 @@ interface ClientInfo {
   /** Highest index we assume they have (>= acked; includes their own just-committed proposal). */
   assumed: number;
   lastPseq: number;
+  receipt?: { through: number; profile: number };
   misses: number;
   lost: boolean;
 }
@@ -29,10 +32,72 @@ export class HostSession extends SessionBase {
   private control: { p: Packet; channel: number; mode: WireMode }[] = [];
   private pumping = false;
   private pseq = 0;
+  private inbox = new TurnInbox();
+  private receipts = new Map<number, { pseq: number; turn: number; data: Uint8Array }>();
+  get locked() { return this.players.filter(p => this.inbox.mask & (1 << p.slot)).map(p => p.slot); }
+
+  private sealed(target: number, pseq: number, turn: number, mask: number, profile = 0) {
+    const heard = profileFromId(profile) ??
+      commonMode([...this.clients.values()].filter(c => !c.lost).map(c => c.rate?.next ?? 'bpsk'));
+    this.control.push({
+      channel: 0,
+      mode: controlFor(heard),
+      p: { type: T.Sealed, session: this.sessionId, src: SRC_HOST, target, pseq, turn, mask, profile },
+    });
+    this.kick();
+  }
+
+  private stage(slot: number, data: Uint8Array, pseq: number, profile: number) {
+    const turn = this.game.simultaneous?.turn;
+    if (!this.started || !turn || !this.inbox.stage(this.game, this.players.length, slot, data)) return false;
+    const mask = this.inbox.mask;
+    if (slot !== SRC_HOST) this.receipts.set(slot, { pseq, turn, data:data.slice() });
+    const batch = this.inbox.take(this.game, this.players.length);
+    if (profile) this.sealed(slot, pseq, turn, mask, profile);
+    else if (!batch) this.sealed(SRC_NONE, 0, turn, mask);
+    if (batch) this.append(SLOT_SYSTEM, 0, Uint8Array.of(SYS_REVEAL, ...batch));
+    else this.changed();
+    return true;
+  }
+
+  standIn(slot: number, data: Uint8Array) {
+    if (slot === SRC_HOST || this.locked.includes(slot)) return false;
+    return this.stage(slot, data, 0, 0);
+  }
 
   constructor(link: Link, game: SessionGame, o: SessionOptions & { maxPlayers: number }) {
     super(link, game, o);
     this.maxPlayers = o.maxPlayers;
+  }
+
+  checkpoint(): HostCheckpoint {
+    return { session:this.sessionId, name:this.name, gameId:this.gameId,
+      clients:[...this.clients.values()].map(({ slot, name, nonce }) => ({ slot, name, nonce })),
+      log:this.log.map(e => ({ ...e, data:[...e.data] })), sealed:this.inbox.snapshot(),
+      receipts:[...this.receipts].map(([slot, r]) => ({ slot, ...r, data:[...r.data] })) };
+  }
+
+  restore(saved: HostCheckpoint) {
+    if (this.started || saved.name !== this.name || saved.gameId !== this.gameId || !saved.session || !saved.log.length
+      || saved.clients.length + 1 > this.maxPlayers) throw new Error('This saved table cannot be resumed.');
+    this.sessionId = saved.session;
+    this.slot = SRC_HOST;
+    this.game.reset();
+    for (const entry of saved.log) {
+      if (entry.index !== this.log.length) throw new Error('The saved table has a missing reveal.');
+      this.applyEntry({ ...entry, data:Uint8Array.from(entry.data) });
+      this.hashes.push(this.game.hash());
+    }
+    for (const client of saved.clients) this.clients.set(client.slot, { ...client, rate:new PeerRate(),
+      assumed:-1, acked:-1, lastPseq:-1, misses:0, lost:false });
+    for (const [slot, data] of saved.sealed) {
+      if (!this.inbox.stage(this.game, this.players.length, slot, Uint8Array.from(data))) throw new Error('Invalid saved order.');
+    }
+    for (const r of saved.receipts) this.receipts.set(r.slot, { ...r, data:Uint8Array.from(r.data) });
+    this.sentUpTo = this.log.length - 1;
+    this.link.listen(this.clientChannels);
+    this.setStatus('Hosted match resumed. Crew can request an update.');
+    this.kick();
   }
 
   private get clientChannels(): number[] {
@@ -60,12 +125,14 @@ export class HostSession extends SessionBase {
     const data = encodeStart(players, config);
     if (logPacketSize([{ data }]) > this.link.mtu) throw new Error('Roster and game configuration exceed the frame size.');
     this.lobbyOpen = false;
+    this.status = '';
     this.append(SLOT_SYSTEM, 0, data);
   }
 
   /** Host's own move. Returns 0 if accepted, else the reject code. */
   submit(data: Uint8Array): number {
     if (!this.started || logPacketSize([{ data }]) > this.link.mtu) return 255;
+    if (this.game.simultaneous) return this.stage(SRC_HOST, data, 0, 0) ? 0 : 1;
     const code = this.game.validate(SRC_HOST, data);
     if (code) return code;
     this.pseq = (this.pseq + 1) & 0xff;
@@ -98,11 +165,12 @@ export class HostSession extends SessionBase {
       }
       if (c) {
         c.lost = false;
-        c.rate = p.adaptive || mode !== 'legacy' ? c.rate ?? new PeerRate() : null;
+        c.rate = p.adaptive || mode !== 'legacy' ? c.rate ?? new PeerRate(mode) : null;
       }
       this.control.push({
-        p: { type: T.Welcome, session: this.sessionId, src: SRC_HOST, nonce: p.nonce, slot: c ? c.slot : SRC_NONE, gameId: this.gameId, logLen: this.log.length, adaptive: true },
-        channel: 0, mode: mode === 'legacy' ? 'legacy' : 'bpsk',
+        p: { type: T.Welcome, session: this.sessionId, src: SRC_HOST, nonce: p.nonce, slot: c ? c.slot : SRC_NONE, gameId: this.gameId, logLen: this.log.length, adaptive: true,
+          seals:c && this.started && this.game.simultaneous ? { turn:this.game.simultaneous.turn, mask:this.inbox.mask } : undefined },
+        channel: 0, mode: controlFor(mode),
       });
       this.kick();
       return;
@@ -119,13 +187,23 @@ export class HostSession extends SessionBase {
       case T.Propose: {
         // the client's own report of what it has is authoritative
         c.acked = c.assumed = Math.min(p.have === NO_INDEX ? -1 : p.have, this.log.length - 1);
+        if (this.game.simultaneous) {
+          const prev = this.receipts.get(c.slot);
+          if (prev && prev.pseq === p.pseq && sameBytes(prev.data, p.data)) {
+            const mask = prev.turn === this.game.simultaneous.turn ? this.inbox.mask : (1 << this.players.length) - 1;
+            this.sealed(c.slot, p.pseq, prev.turn, mask, profileId(mode));
+          } else if (!this.stage(c.slot, p.data, p.pseq, profileId(mode))) {
+            this.control.push({ p:{ type:T.Reject, session:this.sessionId, src:SRC_HOST, target:c.slot, pseq:p.pseq, code:1 }, channel:0, mode:controlFor(mode) });
+          }
+          break;
+        }
         if (p.pseq === c.lastPseq) {
           // duplicate: they missed our broadcast; the pump resends from c.acked+1
           this.debug(`dup propose from ${c.name}`);
         } else {
           const code = this.started && logPacketSize([p]) <= this.link.mtu ? this.game.validate(c.slot, p.data) : 255;
           if (code) {
-            this.control.push({ p: { type: T.Reject, session: this.sessionId, src: SRC_HOST, pseq: p.pseq, code, target: c.slot }, channel: 0, mode: c.rate ? 'bpsk' : 'legacy' });
+            this.control.push({ p: { type: T.Reject, session: this.sessionId, src: SRC_HOST, pseq: p.pseq, code, target: c.slot }, channel: 0, mode: controlFor(mode) });
           } else {
             c.lastPseq = p.pseq;
             this.append(c.slot, p.pseq, p.data);
@@ -135,10 +213,12 @@ export class HostSession extends SessionBase {
         break;
       }
       case T.Ack:
+        c.receipt = { through: p.have, profile: p.profile };
         c.acked = Math.max(c.acked, Math.min(p.have === NO_INDEX ? -1 : p.have, this.log.length - 1));
         c.assumed = Math.max(c.assumed, c.acked);
         break;
       case T.SyncReq:
+        if (this.game.simultaneous?.turn) this.sealed(SRC_NONE, 0, this.game.simultaneous.turn, this.inbox.mask);
         c.acked = c.assumed = p.have === NO_INDEX ? -1 : Math.min(p.have, this.log.length - 1);
         break;
       default:
@@ -185,18 +265,22 @@ export class HostSession extends SessionBase {
         const members = [...this.clients.values()].filter(c => !c.lost);
         const mode = commonMode(members.map(c => c.rate?.next ?? 'legacy'));
         const awaiting = lag.filter(c => c.assumed < end && c.assumed >= from - 1);
+        for (const peer of awaiting) peer.receipt = undefined;
         await this.send({ type: T.Log, session: this.sessionId, src: SRC_HOST, hash, entries }, 0, this.clientChannels, mode);
         this.sentUpTo = Math.max(this.sentUpTo, end);
         // wait for ACKs from everyone still behind `end`
         const shared = Math.max(1, ...this.clientChannels.map(ch => members.filter(c => channelForSlot(c.slot, this.link.numChannels) === ch).length));
-        const window = 1000 + shared * (this.airtime(6, 'bpsk') + 800);
+        const window = 1000 + shared * (this.airtime(6, controlFor(mode)) + 800);
         const deadline = this.clock.now() + window;
         const waitingFor = () => this.lagging().filter((c) => c.assumed < end && c.assumed >= from - 1);
         while (!this.closed && waitingFor().length && this.clock.now() < deadline && !this.control.length)
           await this.notifier.wait(deadline - this.clock.now());
         if (this.closed) return;
         if (this.control.length) continue;
-        for (const c of awaiting) c.rate?.observe(mode, c.acked >= end ? 1 : 0);
+        for (const peer of awaiting) {
+          if (peer.acked < end) peer.rate?.observe(mode, 0);
+          else if (peer.receipt?.through === end && peer.receipt.profile === profileId(mode)) peer.rate?.observe(mode, 1);
+        }
         for (const c of waitingFor()) {
           c.misses++;
           this.debug(`no ack from ${c.name} (${c.misses})`);

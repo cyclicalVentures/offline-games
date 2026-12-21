@@ -13,7 +13,9 @@ export interface SessionGame {
   /** Host only: 0 if the event is legal for this player right now, else a reject code. */
   validate(slot: number, data: Uint8Array): number;
   /** Apply a committed event. */
-  apply(slot: number, data: Uint8Array): void;
+  apply?(slot: number, data: Uint8Array): void;
+  /** Simultaneous games publish one atomic, seat-ordered event per turn. */
+  simultaneous?: { readonly turn: number; readonly inputBytes: number; reveal(inputs: Uint8Array[]): void };
   /** Hash of the current state, for desync detection. */
   hash(): number;
 }

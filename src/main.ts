@@ -1,13 +1,13 @@
 async function mount() {
   const root = document.getElementById('app')!;
-  if (new URLSearchParams(location.search).get('play') === 'opening') {
-    const [{ OpeningController }, { mountOpening }, { openAcousticRoom }] = await Promise.all([
-      import('./games/naval/controller'), import('./games/naval/view'), import('./net/acoustic-room'),
+  if (!new URLSearchParams(location.search).has('radio')) {
+    const [{ GameController }, { mountGame }, { openAcousticRoom }] = await Promise.all([
+      import('./games/naval/controller'), import('./games/naval/ui'), import('./net/acoustic-room'),
     ]);
     let store: Storage | undefined;
     try { store = window.localStorage; } catch { /* Play can continue without a save. */ }
-    const controller = new OpeningController(openAcousticRoom, store);
-    const unmount = mountOpening(root, controller);
+    const controller = new GameController(openAcousticRoom, store);
+    const unmount = mountGame(root, controller);
     window.addEventListener('pagehide', () => { unmount(); void controller.close(); }, { once: true });
   } else {
     const [{ station }, { mountStation }] = await Promise.all([import('./station'), import('./station-view/station')]);

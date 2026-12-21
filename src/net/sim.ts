@@ -3,7 +3,7 @@
  * realistic airtime, overlapping frames on the same channel collide, a
  * transmitting device is deaf, and frames can be randomly lost.
  */
-import { BITS_PER_SYMBOL, type WireMode } from '../modem/params';
+import { BITS_PER_SYMBOL, profileBaud, type WireMode } from '../modem/params';
 import { Link } from './link';
 
 interface Tx {
@@ -49,7 +49,7 @@ export class SimAir {
     return l;
   }
   airtime(bytes: number, mode: WireMode = 'legacy') {
-    return this.overheadMs + (mode === 'legacy' ? 0 : 125) + bytes * this.msPerByte * 2 / BITS_PER_SYMBOL[mode];
+    return (this.overheadMs + (mode === 'legacy' ? 0 : 125) + bytes * this.msPerByte * 2 / BITS_PER_SYMBOL[mode]) * 300 / profileBaud(mode);
   }
   busy(channel: number, except: SimLink): boolean {
     const now = Date.now();

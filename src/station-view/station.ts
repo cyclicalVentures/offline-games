@@ -1,4 +1,4 @@
-import { BITS_PER_SYMBOL, MODE_LABEL } from '../modem/params'
+import { BITS_PER_SYMBOL, MODE_LABEL, profileBaud, profileLabel } from '../modem/params'
 import { CARRIER_OPTIONS, MAX_NAME_BYTES, MAX_TEXT_BYTES, SPEED_BLOCK_BYTES, SPEED_BLOCKS, station, type StationState } from '../station'
 import { drawConstellation, duration, signalLabels, txLabels, waitBreakdown } from './diagnostics'
 import './station.css'
@@ -62,7 +62,7 @@ export function mountStation(root: HTMLElement): () => void {
           <h1>Sonar Link</h1>
         </div>
         <nav class="station-tools" aria-label="Table activities">
-          <a class="guide-button" href="?play=opening">Play Opening Watch</a>
+          <a class="guide-button" href="./">Play Last Light</a>
           <button class="guide-button" data-ui="open-guide" type="button" aria-haspopup="dialog">
             ${icon('guide')}<span>Field guide</span>
           </button>
@@ -305,14 +305,14 @@ export function mountStation(root: HTMLElement): () => void {
     const format = result ? MODE_LABEL[result.mode] : 'PSK'
     setText(ui('scope-caption'), `${format} constellation`)
     canvas.dataset.mode = result?.mode ?? ''
-    const status = result?.ok ? 'CRC passed' : result?.error === 'header' ? 'Header failed' : 'CRC failed'
+    const status = result?.ok ? 'CRC passed' : result?.error === 'header' ? 'Header failed' : result?.error === 'coding' ? 'Compressed data invalid' : 'CRC failed'
     const symbols = result ? result.constellation.length / 2 : 0
-    const bytes = result?.payloadLen === undefined ? '' : ` · ${result.payloadLen} B`
+    const bytes = result?.payloadLen === undefined ? '' : ` · ${result.payloadLen} B payload / ${result.wireBytes ?? result.payloadLen} B encoded · ${result.coding}`
     const source = frame?.source === 'microphone' ? 'Microphone' : 'Silent self-test'
     const report = ui('frame-report')
     report.dataset.source = frame?.source ?? ''
     report.dataset.outcome = result ? (result.ok ? 'passed' : 'failed') : ''
-    setText(ui('frame-summary'), frame ? `${source} · ${status}${bytes} · ${symbols} symbols · ${(frame.carrierHz / 1000).toFixed(1)} kHz · ${timeFormat.format(frame.time)}`
+    setText(ui('frame-summary'), frame ? `${source} · ${status}${bytes} · ${result?.baud} baud · ${symbols} symbols · ${(frame.carrierHz / 1000).toFixed(1)} kHz · ${timeFormat.format(frame.time)}`
       : 'Waiting for a microphone frame or a silent self-test.')
     canvas.setAttribute('aria-label', frame ? `${source} ${format} constellation, ${symbols} equalized symbols, ${status}` : 'I and Q symbol plot awaiting a frame')
     setText(ui('frame-snr'), result ? `${result.snrDb.toFixed(1)} dB` : '—')
@@ -346,7 +346,7 @@ export function mountStation(root: HTMLElement): () => void {
     const receipt = !delivery ? 'Compatibility mode' : delivery.stage === 'confirmed' ? `Confirmed by ${peer}`
       : delivery.stage === 'waiting' ? `Awaiting ${peer}’s receipt` : delivery.stage === 'unconfirmed' ? 'Delivery unknown'
       : delivery.stage === 'failed' ? 'Transmission stopped' : `Sending to ${peer}`
-    setText(ui('text-delivery'), `${MODE_LABEL[tx.mode]} · ${receipt}${delivery && delivery.attempt > 1 ? ` · Try ${delivery.attempt}` : ''}`)
+    setText(ui('text-delivery'), `${profileLabel(tx.mode)} · ${receipt}${delivery && delivery.attempt > 1 ? ` · Try ${delivery.attempt}` : ''}`)
     ui('text-delivery').dataset.stage = delivery?.stage ?? 'legacy'
 
   }
@@ -416,8 +416,8 @@ export function mountStation(root: HTMLElement): () => void {
     const selected = s.peers.find(p => p.id === speedPeer.value)
     const mode = active && run ? run.mode : selected?.mode
     setText(ui('speed-limit'), mode
-      ? `${mode === 'legacy' ? 'Compatibility' : 'Auto'} · ${MODE_LABEL[mode]} ${active ? 'in test' : 'next'} · ${s.baud * BITS_PER_SYMBOL[mode]} raw bit/s`
-      : 'Automatic rate · 300–900 raw bit/s')
+      ? `${mode === 'legacy' ? 'Compatibility' : 'Auto'} · ${profileLabel(mode)} ${active ? 'in test' : 'next'} · ${profileBaud(mode) * BITS_PER_SYMBOL[mode]} raw bit/s`
+      : 'Automatic · 150–600 baud · 150–1,800 raw bit/s')
     ui('speed-limit').dataset.mode = mode ?? ''
     speedOutput.hidden = !run
     speedOutput.dataset.stage = run?.stage ?? ''
@@ -430,14 +430,14 @@ export function mountStation(root: HTMLElement): () => void {
       const elapsed = run.endedAt! - run.startedAt
       const bytesPerSecond = bytes * 1000 / Math.max(1, elapsed)
       headline = `${run.stage === 'partial' ? '≥ ' : ''}${Math.round(bytesPerSecond * 8)} bit/s · ${bytesPerSecond.toFixed(1)} B/s`
-      detail = `${peer} confirmed ${run.confirmed}/${SPEED_BLOCKS} blocks (${bytes} B) in ${duration(elapsed)}, including receipts. Payload modes ${run.transmissions.map(tx => MODE_LABEL[tx.mode]).join(' → ')}.`
+      detail = `${peer} confirmed ${run.confirmed}/${SPEED_BLOCKS} blocks (${bytes} B) in ${duration(elapsed)}, including receipts. Profiles ${run.transmissions.map(tx => profileLabel(tx.mode)).join(' → ')}.`
       if (run.stage === 'partial') detail += ' The final receipt was missed. Other blocks may have arrived.'
     } else if (run.stage === 'sending') {
       headline = 'Sending test blocks'
       detail = `${run.sent}/${SPEED_BLOCKS} sent to ${peer}.`
     } else if (run.stage === 'block-ack') {
       headline = 'Waiting for block receipt'
-      detail = `${MODE_LABEL[run.mode]} · Block ${run.sent}/${SPEED_BLOCKS} · Try ${run.attempt}`
+      detail = `${profileLabel(run.mode)} · Block ${run.sent}/${SPEED_BLOCKS} · Try ${run.attempt}`
     } else if (run.stage === 'report') {
       headline = 'Waiting for receipt'
       detail = `Request ${run.attempt} of 2 · ${peer}`
@@ -533,7 +533,7 @@ export function mountStation(root: HTMLElement): () => void {
     setText(ui('message-hint'), messageHint)
     setText(ui('device'), s.deviceId)
     setText(ui('sample-rate'), s.sampleRate ? `${s.sampleRate / 1000} kHz` : 'Mic off')
-    setText(ui('baud'), `${s.baud} baud`)
+    setText(ui('baud'), s.frame ? s.frame.result.baud + ' baud received' : 'Auto · 150 / 300 / 600 baud')
     setText(ui('sent'), String(s.sent))
     setText(ui('received'), String(s.received))
     setText(ui('failed'), String(s.failed))

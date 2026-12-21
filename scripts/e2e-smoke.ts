@@ -32,7 +32,9 @@ async function cacheAndReopen(page: Page, url: string, carrier: string) {
   await page.getByRole('button', { name: 'Close field guide' }).click();
 }
 
-const url = process.argv[2] ?? 'http://localhost:4173/';
+const entry = new URL(process.argv[2] ?? 'http://localhost:4173/');
+entry.searchParams.set('radio', '1');
+const url = entry.href;
 const chrome = await chromium.launch();
 const safari = await webkit.launch();
 let inspected: Page[] = [];
@@ -72,12 +74,24 @@ try {
     await sender.locator('[data-ui="text-delivery"][data-stage="confirmed"]').waitFor({ timeout: 30000 });
     assert.match(await sender.locator('[data-ui="tx-times"]').innerText(), /to playback · .+ airtime/);
   }
+  const compressionChecks: [string, RegExp][] = [
+    ['Lighthouse captain Station titanium '.repeat(3).trim(), /codebook.*baud/],
+    ['All clear! '.repeat(10).trim(), /zstd.*baud/],
+  ];
+  for (const [message, coding] of compressionChecks) {
+    await host.getByRole('textbox', { name: 'Test message' }).fill(message);
+    await host.getByRole('button', { name: 'Send', exact: true }).click();
+    await crew.locator('[data-ui="entries"] [data-kind="received"]').filter({ hasText: message }).first().waitFor();
+    await crew.locator('[data-ui="frame-summary"]').filter({ hasText: coding }).waitFor();
+    await host.locator('[data-ui="text-delivery"][data-stage="confirmed"]').waitFor();
+  }
   for (const [sender, peer] of [[host, 'Wren'], [crew, 'Bridge']] as const) {
     await sender.getByLabel('Receiving phone').selectOption({ label: peer });
     await sender.getByRole('button', { name: 'Run speed test' }).click();
     await sender.locator('[data-ui="speed-output"][data-stage="complete"]').waitFor({ timeout: 90000 });
     const detail = await sender.locator('[data-ui="speed-detail"]').innerText();
     assert.match(detail, new RegExp(`${peer} confirmed [1-3]/3 blocks`));
+    assert.match(detail, /(?:150|300|600) baud/);
     const rate = await sender.locator('[data-ui="speed-rate"]').innerText();
     assert.match(rate, /^\d+ bit\/s · [\d.]+ B\/s$/);
     console.log(`${sender.context().browser()?.browserType().name()} → ${peer}: ${rate}. ${detail}`);
