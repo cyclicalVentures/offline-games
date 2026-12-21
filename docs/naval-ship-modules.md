@@ -24,7 +24,7 @@ Your rooms run from stern to bow: **Engine, Hold, Winch, Guns**. Between each pa
 | --- | --- | --- | --- |
 | **Armor plating** | 2 titanium | Any slot | Blocks the first shot each round that lands on a working neighboring room. Shots at a room that's already broken don't use it up. Nothing breaks, so your Guns can still answer. |
 | **Bunks** | 3 titanium | Any slot | Off-duty crew sleep next door. A neighboring Winch or Guns acts one beat sooner, but never before beat 1. |
-| **Capacitor bank** | 3 titanium | Any slot | Stored charge for an instant start. A neighboring Winch or Guns goes first on its beat, before other ships' shots and lifts. |
+| **Capacitor bank** | 3 titanium | Any slot | Stored charge for an instant start. A neighboring Guns lands its shot before other shots on its beat, and a neighboring Winch completes its Lift before other lifts. Shots still land before lifts. |
 | **Workshop** | 3 titanium | Any slot | Neighboring rooms are repaired for free at the end of every round. |
 | **Turbine** | 3 titanium | Aft, beside the Engine | The second route of your Boost doesn't add a beat. |
 | **Smelter** | 3 titanium | Aft or Mid, beside the Hold | At the end of each round, if you have 4 or more energy, 2 of it smelts scrap into 1 titanium. |
@@ -33,7 +33,7 @@ Your rooms run from stern to bow: **Engine, Hold, Winch, Guns**. Between each pa
 
 When two ships on the same beat both have a Capacitor bank beside the acting room, they tie as usual.
 
-Within each beat, capacitor-equipped rooms act first. In each group, aimed shots land together, working Guns answer, and then Winches finish their lifts. If several shots arrive together at one ship, its plates protect rooms from stern to bow. Hits on the same room use clockwise order from the target’s flag to decide which one a plate absorbs. Each plate blocks one hit per round. Two copies of a module each apply their printed effect, subject to the beat-1 minimum and the once-per-room rule.
+Within each beat, shots always come before lifts. Shots from Guns beside a Capacitor bank land together and working Guns answer them. Then the other shots land together and working Guns answer. Then Winches beside a Capacitor bank finish their lifts, followed by the other lifts. If several shots arrive together at one ship, its plates protect rooms from stern to bow. Hits on the same room use clockwise order from the target’s flag to decide which one a plate absorbs. Each plate blocks one hit per round. Two copies of a module each apply their printed effect, subject to the beat-1 minimum and the once-per-room rule.
 
 ## Ship types
 
@@ -52,7 +52,7 @@ Two captains may pick the same ship type.
 
 These are three of many ways to fill all three slots by the end of a game.
 
-- **Lighthouse racer.** Turbine aft, Capacitor bank mid, Bunks fore. It arrives from two routes away, and its Winch still beats ships that waited there.
+- **Lighthouse racer.** Turbine aft, Capacitor bank mid, Bunks fore. It arrives from two routes away, and its Winch still beats the lifts of ships that waited there. Their shots land first, so pick a moment when their Guns are busy or broken.
 - **Brawler.** Turbine aft, Armor plating mid, Workshop fore. It reaches fights fast, its armor takes the first shot at its Winch, and its Winch and Guns are repaired for free every round.
 - **Sniper.** Smelter aft, Heavy crane mid, Rangefinder fore. It shoots from the next site over, where most ships can't return fire, and captures outposts while their owners are busy.
 
@@ -61,6 +61,6 @@ These are three of many ways to fill all three slots by the end of a game.
 | Knob | First value | Adjust if |
 | --- | --- | --- |
 | Module costs | 2 to 3 titanium | Every ship is full by round 4, so raise costs. Or titanium piles up and slots stay empty, so lower them. |
-| Slots | 3 | Builds feel samey, so add a fourth slot through a Hull extension module. |
+| Slots | 3 | Builders run out of things to build after the midgame, or builds feel samey. Try a **Hull extension**: 4 titanium, once per ship, adds a **Bow** slot in front of the Guns that fits any module that can sit beside the Guns. Untested in simulation. |
 | Rangefinder | Fires one route away | Snipers dominate, so let any ship return fire at range. |
 | Armor plating | First shot each round | Gunboats can't be hurt, so make it a single use that's rebuilt at a site you own. |

@@ -11,7 +11,7 @@
 5. **Places where ships meet.** Shots need ships at the same site, so a big chart funnels traffic: gold straits in each reach, a ring around the Lighthouse, and the Lighthouse itself.
 6. **Two ways in.** Every outpost outside a bay has at least two routes. A defender can't block the only approach, and a raided captain always has a way back. Only Homes are dead ends, and they're safe by rule.
 7. **Readable at a glance.** No routes cross, and every route counts as one. Captains should be able to count distances by eye, because beats depend on them.
-8. **The fight is never far from Home.** From Home, the Lighthouse is at most two Boosts away, so a towed ship is back in the action quickly.
+8. **The fight is never far from Home.** From Home, the Lighthouse is at most two Boosts away, so a ship that heads home for free repairs is back in the action quickly.
 
 ## The Reaches
 
@@ -120,7 +120,7 @@ Two builds spent about two more titanium per captain. At four, the Tug's win sha
 
 ## Tern Sound
 
-Four sheltered bays surround a chain of rich outposts. Home is protected. The rest of a bay is defensible because of its approaches. An invader has to sail through the mouth and past the expansion Yard to reach the inner Station and starting Yard. After a tow, you can get back to either neighboring frontier with a single Boost.
+Four sheltered bays surround a chain of rich outposts. Home is protected. The rest of a bay is defensible because of its approaches. An invader has to sail through the mouth and past the expansion Yard to reach the inner Station and starting Yard. From Home, you can get back to either neighboring frontier with a single Boost.
 
 | Destination from any Home | Shortest route | What is at stake |
 | --- | ---: | --- |
