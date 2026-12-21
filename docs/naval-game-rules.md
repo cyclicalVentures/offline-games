@@ -1,136 +1,166 @@
 # Naval game rulebook
 
-**First table playtest · 3–6 captains · 8 rounds · 35–45 minutes**
+**Second table playtest · built for 4 captains (3 to 6 work) · 8 rounds · about 40 minutes**
 
-You have one flagship and one roster of worker bots. A bot left at a titanium yard can keep earning after you sail. The same bot aboard ship could carry the energy cell that gets your winch moving one beat ahead of a rival. You win by scoring the most victory points (VP) by the end of round 8.
+You command a flagship and a crew of worker bots. Bots ashore earn titanium and energy and guard your outposts. Bots aboard make your ship fast. Each round, everyone secretly chooses where to sail and what to do there. Then the round plays out beat by beat. Score the most victory points (VP) by the end of round 8.
 
-The full eight-round game is playable on paper. The phone preview implements **Opening Watch**, a two-round scenario with the same chart, bot work beats, outpost economy and Lighthouse objective. It supports pass-and-play and separate phones. The round count, costs and objective schedule below are playtest choices. [Play Opening Watch](https://cyclicalventures.github.io/offline-games/?play=opening)
+The rules are short on purpose, so a new player can start in one round. The depth comes from reading the other captains: where they will be, how fast they are, and what they are about to do.
+
+The phone preview, **Opening Watch**, is a two-round scenario on the same chart. It supports pass-and-play and separate phones. It still follows the first draft of these rules, in which a runner bot carries each cell to the Winch and a tied lift scores nothing, and needs updating to match this rulebook. [Play Opening Watch](https://cyclicalventures.github.io/offline-games/?play=opening)
+
+## The game in six rules
+
+1. **Score the objective.** From round 2, each round has a public objective worth 5 VP. Round 8 is always **Last light**, worth 8. You can always see this round's card and the next one.
+2. **Sail, then act.** Each round, stay, sail one route, or sail two routes with a Boost for 1 energy. Then take one action, **Lift** or **Jam**, for 1 energy.
+3. **Lift** at the Lighthouse to win an objective. Lift at an outpost to capture it. **Jam** a rival at your site to stop their action.
+4. **The lowest beat goes first.** Your beat is 1, plus 1 for each route you sailed, plus 1 for each empty station on your ship. A full crew is four bots.
+5. **Bots ashore earn and defend.** Each one produces 1 titanium or energy per round, and delays any capture of its outpost by one beat.
+6. **Ties share.** Captains who tie for an objective all score it. A tied capture fails.
 
 ## Set the table
 
-Draw one sector per captain in a clockwise ring. Number the sectors from 1 to the player count. Each has a **Home**, a **Yard** and a **Tidal Station**. Draw one shared **Lighthouse** in the middle.
+Draw one sector per captain in a clockwise ring, numbered from 1. Each sector has a **Home**, a **Yard** (titanium) and a **Tidal Station** (energy). Draw one shared **Lighthouse** in the middle.
 
-| Draw these two-way routes | What they connect |
+| Route | Connects |
 | --- | --- |
-| Home ↔ Yard and Home ↔ Tidal Station | Your home and the two outposts in its sector. Only its captain may enter a Home. |
-| Yard ↔ Tidal Station | Both outposts in the same sector. |
-| Tidal Station ↔ next Yard clockwise | The strait between neighboring sectors. The last sector connects back to sector 1. |
-| Every Tidal Station ↔ Lighthouse | The approaches to the common objective. A Yard can later build its own shortcut. |
+| Home ↔ Yard and Home ↔ Station | A Home and the two outposts in its sector. Only that sector's captain may sail into or through a Home. |
+| Yard ↔ Station | The two outposts in one sector. |
+| Station ↔ next Yard clockwise | A **strait** between neighboring sectors. The last Station connects to Yard 1. |
+| Every Station ↔ Lighthouse | The approaches to the center. A Yard can later build a tide gate to it. |
 
-Seat captains clockwise, one per Home. Give each a flagship, **four named bots, two titanium, two energy and zero VP**. Draw the ship's Hold in the middle with a door to each of three rooms, Engine, Winch and Signal Room. Start one bot in each room including the Hold. Number the starting bots consecutively around the table, in Hold, Engine, Winch, Signal Room order on each ship. The Hold starts with both resources. Equipment starts working with empty sockets. Each room-to-room journey passes through the Hold.
+Every Yard and Station has **three berths**. Each captain starts with:
 
-Every Yard and Tidal Station starts neutral with **two distinct idle bots**, two production berths and an empty store. Continue numbering the outpost bots clockwise, Yard before Station. IDs stay with their bots across captures. Homes are permanent safe docks. The Lighthouse is a public work site. Put scores, flags, outpost stores, ship pieces and the round number on the chart. Keep ship cargo on its captain's ship board. Choose the starting strait by drawing a sector number in view of everyone. Record it as **A**. Strait A connects Station A to the next Yard clockwise.
+- A flagship at Home with **four bots**, a full crew.
+- **2 energy and 2 titanium** aboard.
+- **Their own Yard**, with **two bots** working its berths.
+- **0 VP.**
 
-## Play one round
+Every Station starts neutral, with two unowned bots at its berths. Give every bot a name, since it keeps its identity all game. Shuffle the six objective cards and turn up the first one, for round 2. Put **Last light** face up as round 8.
 
-| In order | All captains resolve the same step |
+## Play a round
+
+| Step | What happens |
 | --- | --- |
-| **1. Plan together** | Read this round's objective and the next one. Each captain secretly locks one course, one ship action with its target, and any changes to standing bot priorities, shore duties or dock transfers. Keep existing assignments unless you change them. |
-| **2. Depart** | Apply declared transfers at the friendly dock where you start. Record who owns each outpost and which named bots occupy its production berths. Move every flagship's first leg simultaneously. Ships can cross paths and share a site. |
-| **3. Work four beats** | At each beat, bots claim jobs, walk, carry materials or operate equipment. Resolve completed ship actions in the order below. Mark any captures, ties, damage and objective completions as they happen. |
-| **4. Settle ports** | Complete eligible refits. Pay out production into each site's store. Then apply declared arrival transfers for ships at friendly, uncontested docks, including a dock just captured. Newly installed upgrades become available next round. |
-| **5. Score and report** | Award the current objective and first-production points. Show what changed, when a race was decided, and why any ordered job stalled. Advance the round once. After round 8, compare total VP. Equal highest scores share the win. |
+| **1. Plan** | Look at this round's objective and the next one. Secretly choose a course, an action, and any crew moves or build. |
+| **2. Reveal and sail** | Reveal together and pay energy. Make crew moves, then every ship sails to its destination. |
+| **3. Four beats** | Actions happen in beat order. Within a beat, jams go first. |
+| **4. End of round** | Captures take effect. Outposts produce. The objective is scored. Builds are made. Turn up the next objective card. |
 
-**Planning window.** Two to three minutes is a good target. Everyone reveals together when ready. On-chart timing always comes from work beats. On paper, use face-down orders and a four-space beat track.
+Round 1 has no objective. Most captains sail to their Station and Lift to capture it.
 
-## Give the flagship orders
+At the start of every round, a ship with no energy receives 1 energy. Unless all captains are tied, each captain in last place also gains 1 energy. Nobody is ever stuck.
 
-A course is **Hold** or one printed edge. With **Boost**, name a second consecutive printed edge when planning. A working, staffed tide gate may replace the first leg. If a first leg is illegal, the ship holds and drops its second leg. Routine one-edge movement is available even with a damaged Engine. Boats passing on an edge interact only when they actually share a site.
+## Give orders
 
-| One ship action | What completes it |
+| Order | Choices |
 | --- | --- |
-| **Secure an outpost** | Name the Yard or Tidal Station where you intend to finish the first leg. One operator and one energy in a working Winch lower or raise the landing platform. The earliest qualifying beat wins control. A captain who already owns the site can order Secure to defend it. |
-| **Hoist an objective** | At the announced public site, operate the powered Winch for one beat. Bring the listed cargo as well as the cell for the Winch. A buoy outside a rival's port is accessible for a public hoist. Its outpost store and bots stay with their owner. |
-| **Disrupt a room** | Name a rival and one of their three equipment rooms. Operate the Signal Room with one energy while both ships are at the same site. A burst of cartoon signal interference trips that room. A working repair kit can absorb it. |
-| **Boost** | Operate the Engine with one energy. Move the second leg on the beat the Engine fires. A boost spends the ship's action, so a fast arrival can position you for the next round or protect a holding objective. |
-| **Refit** | Hold at a friendly dock for the round. A bot in the Hold spends one work beat fitting the chosen upgrade. The dock, cost and payment rules are below. |
-| **Stand by** | Follow your course. Bots can still repair, haul and stock the rack. |
+| **Course** | Stay, sail one route, or **Boost** along two routes for 1 energy. |
+| **Action** | **Lift** for 1 energy, **Jam** a named rival for 1 energy, or nothing. |
+| **Crew** | Only if you start the round at an outpost you own. Move bots between your ship and that outpost's berths. Keep at least one bot aboard. |
+| **Build** | Optional. Made at the end of the round if your ship ends at a site you own and you can pay. |
 
-A powered action requires a cell already in the room at the start of the beat. A Winch operator can use a stocked rack directly. Spend one cell on a valid operation. A tied lift spends the cell, as does a disruption absorbed by a kit. If the named target is absent, the room is disabled, cargo is missing or the race has already closed, the operation waits and keeps its cell. A ship completes at most one action each round. An unfinished ship order expires at round end.
+Energy is paid when orders are revealed, even if the action later fails. You can't order what you can't pay for. On the phone, your bots run these jobs: the Engine boosts, the Winch lifts and the Signal Room jams.
 
-**Same-beat order.** Take a snapshot of positions and ready work at the start of each beat. Resolve all valid disruptions against those positions simultaneously. Both signals fire in a mutual exchange. An unprotected room hit this beat loses its pending operation. Then resolve surviving boosts, then surviving lifts and other operations. A ship that arrives by boost can first be targeted at its new site on the next beat. Hauls, repairs and installations performed this beat supply later beats. A lift completed on an earlier beat stands.
+## Find your beat
 
-## Run the bots
+Your ship has four stations: Hold, Engine, Winch and Signal Room. Each bot aboard runs one. Bots beyond four don't make you faster.
 
-A ship bot has a standing priority list of **Haul**, **Operate** and **Repair**. You may reorder or disable jobs for each bot during planning. Initially the Hold bot prefers Haul, Repair, Operate. The other three prefer Operate, Haul, Repair. Each bot keeps its actual room, carried item and identity as the game advances.
+**Your beat = 1 + routes sailed this round + empty stations.**
 
-| Job | What a bot does in one beat |
-| --- | --- |
-| **Travel** | Walk through one door toward the next step of its job. The bot can carry one titanium or one cell. |
-| **Haul** | At the source, pick up one requested item. At the destination, use a later beat to put it in the room's socket, parts tray or rack. Each of picking up, walking through a door and putting down takes its own beat. |
-| **Operate** | If present in a ready room at the start of the beat, use the room once for the captain's order. A Refit requests an operator in the Hold. |
-| **Repair** | At a damaged room with one titanium in its tray, spend one beat and the titanium to fix it. A room tripped this round can be repaired starting next round. It works again on the beat after repair. |
-| **Watch a kit** | During planning, one bot may be assigned to a specific installed kit. It walks to that room and spends its remaining beats on watch. A bot already in position at the start of a beat can protect the room that beat. |
+| Bots aboard | Stayed | Sailed 1 route | Boosted 2 routes |
+| --- | --- | --- | --- |
+| 4 or more | Beat 1 | Beat 2 | Beat 3 |
+| 3 | Beat 2 | Beat 3 | Beat 4 |
+| 2 | Beat 3 | Beat 4 | Too slow |
+| 1 | Beat 4 | Too slow | Too slow |
 
-Rooms post work only when it can help. A powered order requests one cell if its socket and usable rack are empty. Damage requests one repair part, then a repairer. An empty installed rack also requests one spare cell. A ready action requests one operator. Each room holds at most one cell in its ordinary socket and one titanium in its parts tray. The Hold cannot be tripped.
+If you are too slow, you still sail, but your action doesn't happen. A ship already waiting at a site acts before one that sails in. Bots ashore earn. Bots aboard make you fast. Every round you trade one for the other.
 
-On paper, move watch bots first, then assign unclaimed jobs to free bots in permanent ID order. Each picks its highest enabled job with available supplies, then the nearest next step. Break equal distances in Engine, Winch, Signal Room, Hold order. Supply the current order before stocking a spare rack. Reserve each item and job for one bot. All bots then take **one** step from the same start-of-beat state. A cell deposited on beat 3 can power an operator on beat 4.
+## Lift
 
-**A first move you can play immediately.** Sail from Home to your Yard and order Secure. The Hold bot picks up a cell on beat 1, walks to the Winch on beat 2 and deposits the cell on beat 3. An operator lifts on beat 4. If yours is the only completed lift, take the flag and assign the two newly recruited bots. Leaving both on salvage gives you two titanium at the end of the next full round, provided the Yard stays yours and uncontested.
+- **At the Lighthouse,** a Lift completes on your beat. It wins this round's objective if the card is a Lighthouse card and you carry what it asks for.
+- **At an outpost you don't own,** a Lift captures it. The capture completes on your beat **plus one beat for each bot working there**. Neutral bots don't defend. A capture that would complete after beat 4 fails.
+- Anywhere else, a Lift does nothing.
 
-Bots keep an unfinished job between beats. At a new planning window, reconsider jobs under the new orders. A bot carrying an item finishes an applicable delivery first. If its destination no longer needs the item, it walks it back and deposits it in the Hold. An idle bot waits in place. A room's status should name its next dependency, for example *Winch waiting for energy. Pip is carrying the cell from the Hold.*
+The earliest completion wins. The phone warns you before you order a Lift that can't win anything.
 
-## Capture, dock and produce
+## Jam
 
-**The flag belongs to the first ship to complete Secure.** Passing through, arriving first or hearing a packet first grants no control. If two or more ships tie on the earliest successful beat, lock that site as contested until the round ends. Its prior flag stays, its shore bots stay, and it allows no production, arrival transfers or holding score that round. Later lifts cannot break that tie. Clear the contested marker before the next planning window. A unique first lift also closes that site's capture race for the round. If the existing owner wins, its flag and shore assignments continue. Repeat this procedure independently at every site.
+Name a rival. If their ship ends the sailing step at your site, your jam goes off on your beat. It stops their action unless that action has already completed. Jams go first within a beat, so a jam stops an action that would complete on the same beat. Two ships can jam each other.
 
-**Resolve control before taking bots or supplies.** On a change of flag, the site's store, upgrades and every bot physically ashore pass to the new captain. Those bots become idle until assigned. Bots already aboard a ship stay with that ship. Ownership persists after a flagship leaves, even at an empty outpost. Recapture creates zero new bots.
+A capture takes time to complete, so the owner of an outpost under attack can sail in and jam the attacker. This is how you defend.
 
-**Dock orders are part of the original plan.** At departure you may change duties for bots already at any outpost you own. Moving a bot or cargo between land and ship requires the flagship at that dock. Name which bots embark or go ashore and how much loose cargo moves each way. A conditional arrival order can name the neutral bots you intend to take if you win. A captain must keep at least one bot aboard. A bot unloading from a ship puts any carried item in the ship's Hold before stepping ashore. Unmentioned bots and stock stay where they are. By default, the arriving ship loads the site's loose stock after production. Holding at that dock also triggers the arrival window. A captain can order some or all of it left behind. Continuing workers keep their berths. Fill vacancies from new assignments in ascending bot ID order. Excess bots wait idle ashore. Homes can refit ships and give relief, and have no shore workforce or store.
+## Capture and produce
 
-| Site or duty | Round-end effect |
-| --- | --- |
-| **Titanium yard** | Each qualifying bot on a salvage berth produces one titanium. |
-| **Tidal station** | Each qualifying bot on a generator berth produces one energy cell. One cell holds one energy. |
-| **Idle shore bot or gate tender** | Holds its place and produces zero. |
-| **Home relief** | At the arrival window, a flagship at its own Home with zero energy anywhere aboard receives one cell in its Hold. Independently, a ship with a tripped room and zero titanium anywhere aboard receives one titanium in its Hold. |
+At the end of the round, the earliest completed capture takes each outpost. The previous owner's bots there go back aboard their own captain's ship, so nobody ever loses a bot. Neutral bots stay and work for their captor. To staff an outpost you captured, use Crew moves on a later round.
 
-For production, the **same named bot** must occupy a production berth from the departure snapshot through settlement, under the same owner, at an uncontested site. A capture produces nothing for its new owner that round. A bot posted on capture can earn its first unit after the next full production round. Site stores and holds have unlimited capacity in this playtest. Material at a distant site is available when a friendly ship comes to load it.
+Then each bot at a berth produces 1 unit, straight into its captain's ship: titanium at a Yard, or energy at a Station. Ships carry any amount.
 
-## Spend titanium and energy
+## Build
 
-Pay refit costs at settlement from the ship's Hold first, then from that dock's existing store. A ship must have held position, have completed its fitting beat and still control an uncontested dock. If any requirement fails, keep the materials and the ship has used its action. A successful installation is usable next round.
-
-| Refit | Cost | Effect |
+| Build | Cost | Effect |
 | --- | --- | --- |
-| **Extra production berth** | 3 titanium | At a Yard or Tidal Station, raise capacity from two working bots to three. May be built once at that site. Staffing it still costs a bot. |
-| **Winch cell rack** | 4 titanium | At any friendly dock, add one spare-cell rack in the Winch room. A hauler can stock it on a round with a different ship action. The next lift can use that cell immediately. One rack per ship. |
-| **Tide gate** | 4 titanium | At a Yard, open a direct route to the Lighthouse. Its owner can use the shortcut in either direction by posting one bot to the Yard's gate controls at departure and spending one cell from the ship's Hold. Check ownership, staffing and payment before the first leg moves. One gate per Yard. A new owner inherits the installation and must staff it. |
-| **Room repair kit** | 2 titanium | At any friendly dock, stage a single-use kit in one equipment room. With a bot on watch, it absorbs the first interruption there. Several signals hitting that room on the same beat count as one interruption. An unused kit stays. Each room holds one kit. |
+| **New bot** | 3 titanium | A new bot joins your ship. |
+| **Tide gate** | 4 titanium | Your ship must end the round at a Yard you own. It adds a Yard ↔ Lighthouse route that only that Yard's owner may sail. |
 
-Ship damage affects the chosen system. A tripped Winch can lose a five-point race. A tripped Engine can lose the second leg of a course. Captains keep their ship, bots aboard and accumulated VP after an encounter. Everyone plans again next round.
+You may make one build per round. Titanium is also cargo for two objectives.
 
-## Score the public objectives
+## Score objectives
 
-All public objectives are worth **5 VP**. Run the schedule in order with the whole schedule visible. A hoist race awards the points to the unique earliest valid lift. An earliest-beat tie closes that race with zero VP awarded. Only the winner unloads required objective cargo, which leaves play. A holding objective uses the departure ownership snapshot and settlement flags. Both named sites must stay owned by the same captain and uncontested for the entire round.
+Shuffle the six cards for rounds 2 to 7. A **race** goes to the earliest completion. A **hold** is checked at the end of the round, after production. If nobody qualifies, nobody scores.
 
-| Round | Objective | How to score |
+| Card | Kind | Who scores 5 VP |
 | --- | --- | --- |
-| 1 | Make port | Establish your position. No public objective pays this round. |
-| 2 | Light the beacon | Hoist at the Lighthouse. |
-| 3 | Working coast | Produce both titanium and energy this round. Among qualifying captains, the unique highest combined production wins. A tied high score pays nobody. |
-| 4 | Strait watch | Hold both ends of strait A for the whole round. One flagship can leave a flag behind and work at the other end. |
-| 5 | Supply run | Hoist two titanium from your Hold to the public buoy at Station A. Bring a cell to operate the Winch. |
-| 6 | Replacement lens | The replacement lens arrives at the Lighthouse. Hoist it there during round 6. |
-| 7 | Far strait | Hold both ends of the strait located half a ring clockwise from A, rounding down. On a five-captain chart that is two sectors clockwise. |
-| 8 | Last light | Hoist one titanium and one energy from your Hold at the Lighthouse. The delivery cell is additional to the cell spent operating the Winch. |
+| **Light the beacon** | Race | First Lift at the Lighthouse. |
+| **Replacement lens** | Race | First Lift at the Lighthouse carrying 2 titanium. The winner hands them over. |
+| **Raid** | Race | First capture of an outpost from a rival. |
+| **Strait watch** | Hold | Own both ends of a strait. |
+| **Harbor master** | Hold | Own the most outposts, with at least three. |
+| **Full holds** | Hold | Have the most titanium plus energy aboard. |
+| **Last light** (round 8) | Race | First Lift at the Lighthouse carrying 1 titanium and 1 extra energy. The winner hands them over. Worth **8 VP**. |
 
-Each captain also scores **2 VP for their first titanium production** and **2 VP for their first energy production** in the match. Mark each once, including when both occur together. A capture, a disruption and an unspent stockpile are worth zero VP. A captain can earn at most four points from production milestones. One public objective alone is worth more.
+**Ties share.** Captains who tie for an objective all score it. Two captures of the same outpost that complete on the same beat both fail, and the outpost stays with its owner.
 
-## What rivals can read
+After round 8, the captain with the most VP wins. If several captains share the highest total, the one with the most outposts wins. If they are still tied, they share the win.
 
-Ship positions, flags, site upgrades, shore bot duties, site stores, objective progress and scores are public after resolution. At your site and sites one printed edge away, you can inspect a rival's last observed equipment damage, fitted rack or kit, whether the rack was loaded, and which room last operated. More distant readings retain their last observed round. A gate does not extend inspection range. Your own ship shows every bot, item and work queue. Upcoming courses, actions, targets, transfers and priority changes stay hidden during planning. Table talk is open and agreements are voluntary.
+## What you can see
 
-## Two rulings to try at the table
+Everyone always sees ship positions, flags, the bots at each berth, scores and the objective cards. You see a rival's crew count and cargo when their ship is at your site or one route away. Otherwise the phone shows your last reading and the round you took it. Orders stay secret until the reveal. Table talk is open and deals are not binding.
 
-**Who owns the bots?** Blue wins a neutral Station's lift on beat 3. Its bots, Pip and Rivet, now belong to Blue. Blue's arrival order puts Pip on a generator and brings Rivet aboard. This capture yields zero energy. If Pip works the next full round, one cell goes into the Station's store. If Red later captures it while Blue is away, Red gains Pip and any stored cell. Rivet remains aboard Blue's flagship. The Station has supplied the same two bots throughout.
+## Teaching the game
 
-**Can the trailing captain steal the lens?** Blue leads Gold 9–7. Both sail to the Lighthouse in round 6. Blue has a loaded Winch rack and an operator in position, so its lift is ready on beat 1. Gold ordered Disrupt against Blue's Winch and has a ready Signal Room. Both operations fall on beat 1. Gold's signal trips Blue's Winch before its lift. Gold spent its action disrupting and scores zero for that alone. If a third captain completes a lift on beat 4, that captain earns five. If Blue had posted a bot to a Winch repair kit, the kit would absorb Gold's signal, Blue would hoist on beat 1 and Blue would lead 14–7. A different Gold order, Hoist with a ready Winch, could instead win 12–9 if Blue's operator needed another beat.
+Read the six rules aloud, then say: *"Round 1, sail to your Station and Lift. That captures it and gives you two more bots."* Everyone can play from there. The phone helps everyone:
+
+- It shows your beat as you plan, and the best beat of each rival you can see.
+- It warns about a Lift that can't win anything or an action that would be too slow.
+- It suggests a move for each new captain, which they can accept with one tap.
+
+For a table with mixed experience, give each newer captain a fifth bot at the start.
+
+## Three examples
+
+**An opening move.** Blue sails from Home to its Station and orders Lift. With four bots aboard and one route sailed, Blue acts on beat 2. The Station is neutral, so the capture completes on beat 2. Its bots, Tam and Juno, now work for Blue. At the end of the round, the Yard produces 2 titanium and the Station produces 2 energy. Blue finishes with 3 energy and 4 titanium. Gold tries something else. It Boosts from Home through its Station to the Lighthouse and takes no action. Next round's card is Light the beacon, and Gold will already be waiting there.
+
+**A race for the beacon.** In round 5, Blue leads with 15 VP. Gold has 11, and Red has 9. Blue has waited at the Lighthouse since last round with four bots, so Blue's Lift is on beat 1. Red sails in from its Station with four bots, which puts Red on beat 2, too late to Lift first or to jam Blue. Gold has also waited at the Lighthouse with four bots, so Gold is on beat 1 too. If Gold Lifts, the tie shares and both score. If Gold jams Blue, Blue's Lift is stopped, and Red's beat-2 Lift wins the beacon. Gold must decide whether five points of its own matter more than keeping Blue from pulling away.
+
+**A raid and a defense.** Red's Yard has two bots at work, and Red's ship is at the Lighthouse. Gold sits at its Station, across the strait from Red's Yard. Gold sails over with four bots and Lifts on beat 2. Red's two bots add two beats, so the capture would complete on beat 4. Red expects the raid. It Boosts from the Lighthouse through its Station to its Yard, arriving on beat 3, and jams Gold. Beat 3 comes before beat 4, so the capture is stopped. If Red had guessed wrong, Gold would take the Yard. Red's two bots would go back aboard Red's ship, and Gold would have to bring its own bots to work the Yard.
 
 ## Playing over the acoustic link
 
-The host is a captain with the same orders and bot budget as everyone else. All phones start from the same chart, unit IDs and rules version. A phone sends the round number, its compact course and action, and only the assignments or dock instructions it changed. The host collects one final order per captain, then publishes one numbered reveal in seat order. Each phone resolves the same four beats and payouts locally. Ship movement, individual bot footsteps and meter animations need no radio messages.
+The host is a captain with the same orders as everyone else. All phones start from the same chart seed, bot names, card order and rules version. A phone sends the round number, its course, its action and target, and any crew moves or build, usually three to six bytes. The host collects one final order per captain, then publishes one numbered reveal in seat order. Each phone resolves the four beats and the end of the round locally. Ship movement, bot animations and room effects need no radio messages. Every phone holds the full state and hides what its captain can't see. Fog works on the honor system.
 
-A receipt identifies the latest consecutive reveal that phone applied. A repeated reveal is acknowledged again and applied only once. If a phone misses a round, replay its missing reveals, or restore a confirmed checkpoint containing the chart, stores, bots, open damage, milestones and scores. Resume planning from the same round. A missing packet pauses the reveal. If a captain has actually stepped away, the table can agree aloud to record Hold and Stand by for that seat while its standing shore duties continue. If the host disconnects, pause until the group can resume from the last agreed round.
+A receipt identifies the latest consecutive reveal that phone applied. A repeated reveal is acknowledged again and applied only once. If a phone misses a round, replay its missing reveals, or restore a confirmed checkpoint containing the round, flags, the bots at each berth, each ship's position, crew and cargo, scores and the card order. Resume planning from the same round. A missing packet pauses the reveal. If a captain has actually stepped away, the table can agree aloud to record Stay with no action for that seat. If the host disconnects, pause until the group can resume from the last agreed round.
 
-For a **longer campaign**, play three eight-round charts and add each captain's VP across the three. Rotate the Home seats and starting strait each game. Start each chart with the standard ships, bots and cargo so a captain who finishes behind has a fresh economy. Equal highest campaign totals share the win.
+For a **longer campaign**, play three eight-round charts and add each captain's VP across the three. Rotate the Home seats and reshuffle the cards each game. Start each chart fresh, so a captain who finished behind gets a clean start. Equal highest campaign totals share the win.
+
+## Playtest knobs
+
+| Knob | First value | Adjust if |
+| --- | --- | --- |
+| Starting cargo | 2 energy, 2 titanium | Round 1 feels forced, or energy never runs short. |
+| Defense | 1 beat per bot ashore | Raids never happen, or no outpost survives an absent owner. |
+| Objective value | 5 VP, Last light 8 | The winner is known before round 8, or round 8 erases everything before it. |
+| Build costs | New bot 3, tide gate 4 | Titanium piles up unspent, or nobody builds before round 5. |
+| Catch-up | 1 energy to the trailing captains | Leaders run away, or trailing captains catch up too easily. |
+| Waiting at the Lighthouse | Allowed | Ships park there all game and share every Lighthouse card. Try: no ship may end two rounds in a row there. |
+| Rounds | 8 | Five or six captains need more time. Try 7 rounds. |
