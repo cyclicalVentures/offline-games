@@ -16,6 +16,30 @@ export class ClientSession extends SessionBase {
   private pseq = 0;
   private outstanding: { pseq: number; after: number; data: Uint8Array; result: SubmitResult | null } | null = null;
   private hostLogLen = 0;
+  private slotsOpenAt = 0;
+  private ackSequence = 0;
+  private get sharedCrew() {
+    return this.link.numChannels === 1 ? Math.max(1, this.players.length - 1) : 1;
+  }
+  private get receiptSlotMs() { return this.airtime(6, 'bpsk') + 800; }
+
+  /** Each host log synchronizes a receipt window, followed by repeating uplink slots.
+   * Wait outside the transmit queue so a newly arrived log can be acknowledged first. */
+  private async sendProposal(packet: Packet, mode: WireMode, complete: () => boolean): Promise<boolean> {
+    if (this.sharedCrew === 1) return this.send(packet, this.myChannel, [0, this.myChannel], mode);
+    const slotMs = this.airtime(12, 'bpsk') + 850;
+    while (!this.closed && !complete()) {
+      const anchor = this.slotsOpenAt;
+      const elapsed = this.clock.now() - anchor;
+      const cycle = this.sharedCrew * slotMs;
+      const offset = elapsed < 0 ? elapsed : elapsed % cycle;
+      const start = (this.slot - 1) * slotMs;
+      const wait = offset < start ? start - offset : offset > start + 280 ? cycle + start - offset : 0;
+      if (wait > 0) { await this.notifier.wait(wait); continue; }
+      if (await this.send(packet, this.myChannel, [0], mode, 0, () => anchor === this.slotsOpenAt && !complete())) return true;
+    }
+    return complete();
+  }
   private uplink: PeerRate | null = null;
   private get controlMode(): WireMode { return this.uplink ? 'bpsk' : 'legacy'; }
 
@@ -66,7 +90,7 @@ export class ClientSession extends SessionBase {
       { type: T.SyncReq, session: this.sessionId, src: this.slot, have: this.have < 0 ? NO_INDEX : this.have },
       this.myChannel,
       [0, this.myChannel], this.controlMode,
-    );
+    ).then(() => {});
   }
 
   /** Propose an event; resolves once the host commits it (or rejects / we give up). */
@@ -85,12 +109,12 @@ export class ClientSession extends SessionBase {
           if (o.result) return true;
           tried.add(mode);
           if (attempt > 1) this.setStatus(`Host didn't confirm, resending (${attempt})…`);
-          await this.send({ type: T.Propose, session: this.sessionId, src: this.slot, pseq: o.pseq, have: this.have < 0 ? NO_INDEX : this.have, data: o.data },
-            this.myChannel, [0, this.myChannel], mode);
-          return true;
+          return this.sendProposal({ type: T.Propose, session: this.sessionId, src: this.slot, pseq: o.pseq,
+            have: this.have < 0 ? NO_INDEX : this.have, data: o.data }, mode, () => !!o.result);
         },
         receipt: async mode => {
-          const deadline = this.clock.now() + this.airtime(20 + data.length, this.controlMode) + 2000;
+          const sharedWindow = this.sharedCrew > 1 ? this.sharedCrew * this.receiptSlotMs : 0;
+          const deadline = this.clock.now() + sharedWindow + this.airtime(20 + data.length, this.controlMode) + 2000;
           while (!this.closed && !o.result && this.clock.now() < deadline) await this.notifier.wait(deadline - this.clock.now());
           if (!this.closed && !o.result) await this.clock.sleep(200 + Math.random() * 800);
           // The host echoes the committed order. After a retry at a different rate,
@@ -168,13 +192,15 @@ export class ClientSession extends SessionBase {
       void this.requestSync(true);
       return;
     }
+    if (this.sharedCrew > 1) this.slotsOpenAt = this.clock.now() + this.sharedCrew * this.receiptSlotMs + 500;
     this.changed();
     this.notifier.notify();
     if (needAck) {
       const earlier = this.players.filter(p => p.slot > 0 && p.slot < this.slot && channelForSlot(p.slot, this.link.numChannels) === this.myChannel).length;
-      const earliest = this.clock.now() + earlier * (this.airtime(6, 'bpsk') + 800);
+      const earliest = this.clock.now() + earlier * this.receiptSlotMs;
+      const seq = ++this.ackSequence;
       void this.send({ type: T.Ack, session: this.sessionId, src: this.slot, have: this.have }, this.myChannel,
-        [0, this.myChannel], this.controlMode, earliest).catch(e => this.setStatus(e instanceof Error ? e.message : 'Receipt failed.'));
+        [0, this.myChannel], this.controlMode, earliest, () => seq === this.ackSequence).catch(e => this.setStatus(e instanceof Error ? e.message : 'Receipt failed.'));
     }
   }
 }

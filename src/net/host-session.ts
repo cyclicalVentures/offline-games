@@ -202,7 +202,7 @@ export class HostSession extends SessionBase {
           this.debug(`no ack from ${c.name} (${c.misses})`);
           if (c.misses >= 5) {
             c.lost = true;
-            this.setStatus(`Lost contact with ${c.name}. Move phones closer; they can tap Resync.`);
+            this.setStatus(`Lost contact with ${c.name}. Move phones closer. Their phone can request an update.`);
           } else {
             this.setStatus(`Resending to ${c.name}…`);
           }
