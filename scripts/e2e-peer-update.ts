@@ -8,7 +8,10 @@ import { connectAudio } from './virtual-phones';
 import { exchangeCodes } from './wifi-pair';
 const dist = resolve(process.env.PWA_DIST ?? 'dist'),
   current = JSON.parse(await readFile(join(dist, 'version.json'), 'utf8')).version as string;
-const old = '0.3.0-b0101.0000.fixture';
+const from = process.argv.find((arg) => arg.startsWith('--from='))?.slice(7);
+const old = from
+  ? (JSON.parse(await readFile(join(from, 'version.json'), 'utf8')).version as string)
+  : '0.3.0-b0101.0000.fixture';
 const types: Record<string, string> = {
   '.html': 'text/html',
   '.js': 'application/javascript',
@@ -33,9 +36,10 @@ const server = createServer(async (req, res) => {
     }
     const path = new URL(req.url!, 'http://localhost').pathname.slice(1) || 'index.html';
     if (path.includes('..')) throw Error();
-    let body = await readFile(join(dist, path));
+    let body = await readFile(join(before && from ? from : dist, path));
     if (
       before &&
+      !from &&
       ['version.json', 'index.html', 'update.html', 'docs/map-study.html', 'sw.js'].includes(path)
     ) {
       let s = body.toString().replaceAll(current, old);
@@ -55,7 +59,7 @@ const server = createServer(async (req, res) => {
 await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
 const scope = 'http://127.0.0.1:' + (server.address() as { port: number }).port + '/';
 const browser = await chromium.launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
-const guest = process.argv.includes('--webkit-receiver') ? await webkit.launch() : browser;
+const guest = finishOverSound || process.argv.includes('--webkit-receiver') ? await webkit.launch() : browser;
 const click = (p: Page, selector: string) => p.locator(selector).first().click();
 const menu = async (p: Page) => {
   await click(p, '[data-action="menu"]');
@@ -155,6 +159,9 @@ try {
     await click(rx, '[data-receive]');
     await exchangeCodes(tx, rx);
     await rx.waitForFunction(() => document.documentElement.dataset.paused === '1');
+    resumeOffset = await rx
+      .locator('[data-peer-update] progress')
+      .evaluate((el) => (el as HTMLProgressElement).value);
   }
   if (finishOverSound) await click(rx, '[data-peer-update] [data-close]');
   await Promise.all([tx.close(), rx.close()]);
@@ -162,7 +169,7 @@ try {
   await Promise.all([tx, rx].map(ready));
   await Promise.all([connectAudio(tx, [rx]), connectAudio(rx, [tx])]);
   await Promise.all([tx, rx].map(menu));
-  assert.match(await rx.getByTestId('fleet-version').first().innerText(), /fixture/);
+  assert.ok((await rx.getByTestId('fleet-version').first().innerText()).includes(old));
   await rx.evaluate(() => {
     const original = RTCDataChannel.prototype.send;
     RTCDataChannel.prototype.send = function (this: RTCDataChannel, b: ArrayBufferView) {
@@ -181,11 +188,44 @@ try {
       return original.call(this, b as Uint8Array<ArrayBuffer>);
     } as typeof original;
   });
-  if (finishOverSound) for (const p of [tx, rx]) await click(p, '[data-medium="sound"]');
+  if (finishOverSound) {
+    await rx.evaluate(() => {
+      const status = document.querySelector('[data-peer-update] [data-status]')!;
+      const observer = new MutationObserver(() => {
+        const label = status.textContent ?? '';
+        if (!label.startsWith('Receiving ')) return;
+        if (!label.startsWith('Receiving update.html')) document.documentElement.dataset.repeatedFile = label;
+        else
+          document.documentElement.dataset.soundOffset ??= String(
+            document.querySelector<HTMLProgressElement>('[data-peer-update] progress')!.value,
+          );
+      });
+      observer.observe(status, { subtree: true, childList: true, characterData: true });
+    });
+    for (const p of [tx, rx]) await click(p, '[data-medium="sound"]');
+  }
   await click(tx, '[data-send]');
   await click(rx, '[data-receive]');
   if (!finishOverSound) await exchangeCodes(tx, rx);
-  await rx.locator('[data-restart]').waitFor({ timeout: finishOverSound ? 240000 : 60000 });
+  await rx.waitForFunction(
+    () =>
+      document.documentElement.dataset.repeatedFile ||
+      document.querySelector<HTMLElement>('[data-restart]')?.hidden === false,
+    {},
+    { timeout: finishOverSound ? 240000 : 60000 },
+  );
+  if (finishOverSound) {
+    assert.equal(
+      await rx.locator('html').getAttribute('data-repeated-file'),
+      null,
+      'Previously verified files must never be requested again after a cold reopen.',
+    );
+    assert.equal(
+      Number(await rx.locator('html').getAttribute('data-sound-offset')),
+      resumeOffset,
+      'Sound should start at the exact saved byte in the final file.',
+    );
+  }
   if (!finishOverSound) {
     const first = Number(await rx.locator('html').getAttribute('data-first-offset'));
     assert.ok(first >= resumeOffset, 'Wi-Fi must resume at the saved acoustic byte offset');
@@ -194,7 +234,9 @@ try {
   await click(rx, '[data-restart]');
   await rx.getByTestId('fleet-local').waitFor();
   assert.ok((await rx.getByTestId('fleet-version').innerText()).includes(current));
-  await rx.reload();
+  await rx.close();
+  rx = await receiver.newPage();
+  await rx.goto(scope);
   await rx.getByTestId('fleet-local').waitFor();
   assert.ok((await rx.getByTestId('fleet-version').innerText()).includes(current));
   // The receiver can serve the signed build to a third captain. Same builds end after the offer.

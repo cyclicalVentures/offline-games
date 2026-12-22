@@ -51,6 +51,7 @@ function offlineGame(): Plugin {
         .replace('__VERSION__',VERSION)
         .replace('__ASSETS__',() => JSON.stringify([...files],null,1))
         .replace('__BUILT__',String(d.getTime()))
+        .replace('__PUBLISHER__',() => readFileSync('src/peer-update/publisher.json','utf8').trim())
         .replace('__UPDATE_PAGE__',() => JSON.stringify(page));
       this.emitFile({type:'asset',fileName:'sw.js',source:worker});
     },

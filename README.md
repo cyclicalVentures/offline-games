@@ -165,7 +165,7 @@ node --import tsx scripts/audit-naval.ts
 
 The update test installs a release in WebKit and Chromium, interrupts the download, retries it and reopens the game offline. Pass `--from=/path/to/a/published/build` to `scripts/e2e-pwa-update.ts` to check an installed release.
 
-The peer update tests take the HTTP origin offline between two installed browsers. They interrupt a transfer, reopen both clients, switch links and check that the received build launches twice offline. One direction uses sound for the first chunk and Wi-Fi to finish. The other direction finishes the final file over sound. Pass `--webkit-receiver` to use a WebKit receiver with the Chromium sender.
+The peer update tests take the HTTP origin offline between two installed browsers. They interrupt a transfer, reopen both clients, switch links and check that the received build launches after closing the last tab. The default run uses sound for the first chunk and Wi-Fi to finish. Pass `--webkit-receiver` to run it across browser engines. `--finish-over-sound` checks that WebKit resumes the final file over sound at the exact saved byte. Use `--from=/path/to/older/dist` to run against a previous release that supports peer updates.
 
 The rules tests include the published opening, the lighthouse shootout, the submarine ambush and a three-game deterministic replay. Simulated lossy links isolate guests from each other and compare every round to local play. The browser audio check sends speaker PCM through separate offline Chromium and WebKit installations. The weak-link run blocks every carrier except 16.7 kHz during play. It checks the reported carrier at both ends and compares every round on both phones. Physical table results depend on the phones, speaker placement and room.
 

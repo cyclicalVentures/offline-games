@@ -52,7 +52,11 @@ export interface TransferStatus {
   version?: string;
 }
 type Progress = (s: TransferStatus) => void;
-async function activateInstalledBuild(): Promise<string> {
+interface WorkerReply {
+  version: string;
+  cache?: string;
+}
+async function updateWorker(message: Record<string, unknown> = {}): Promise<WorkerReply> {
   const worker = navigator.serviceWorker.controller;
   if (!worker) throw new Error('Open the installed game to activate the verified update.');
   return new Promise((resolve, reject) => {
@@ -60,13 +64,14 @@ async function activateInstalledBuild(): Promise<string> {
     const timer = setTimeout(() => {
       ports.port1.close();
       reject(new Error('The update is saved. Reopen the game to finish.'));
-    }, 5000);
+    }, 30000);
     ports.port1.onmessage = ({ data }) => {
       clearTimeout(timer);
       ports.port1.close();
-      resolve(data.version);
+      if (data.error) reject(new Error(data.error));
+      else resolve(data);
     };
-    worker.postMessage({ type: 'last-light-peer-ready' }, [ports.port2]);
+    worker.postMessage({ type: 'last-light-peer-ready', ...message }, [ports.port2]);
   });
 }
 const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -251,9 +256,9 @@ export async function receiveBuild(scope: string, link: Link, signal: AbortSigna
       }
     }
     async function alreadyInstalled(version: string) {
-      await db.remove(id + '/' + MANIFEST);
       const running = document.querySelector<HTMLMetaElement>('meta[name="last-light-build"]')?.content;
-      const ready = running === version ? undefined : await activateInstalledBuild();
+      const ready = running === version ? undefined : (await updateWorker()).version;
+      await db.finishRelease(id);
       await confirm();
       progress({
         text: ready ? 'Build ' + ready + ' is ready offline.' : 'Both phones already have ' + version + '.',
@@ -308,7 +313,23 @@ export async function receiveBuild(scope: string, link: Link, signal: AbortSigna
       await alreadyInstalled(release.version);
       return;
     }
-    const cache = await caches.open(cachePrefix(scope) + 'peer-' + id);
+    // A worker-owned cache survives WebKit closing the last window. The original
+    // sharing worker acknowledges this request with just its installed version.
+    const workerCache = (await updateWorker({ operation: 'stage', id })).cache;
+    const cache = await caches.open(workerCache ?? cachePrefix(scope) + 'peer-' + id);
+    async function save(path: string, response: Response) {
+      if (!workerCache) {
+        await cache.put(urlAt(scope, path), response);
+        return;
+      }
+      await updateWorker({
+        operation: 'file',
+        id,
+        path,
+        mime: response.headers.get('Content-Type'),
+        bytes: await response.arrayBuffer(),
+      });
+    }
     const total = release.files.reduce((n, f) => n + f.size, 0);
     let done = 0;
     for (const [index, f] of release.files.entries()) {
@@ -321,7 +342,7 @@ export async function receiveBuild(scope: string, link: Link, signal: AbortSigna
         if (!hit) continue;
         const bytes = new Uint8Array(await hit.arrayBuffer());
         if (bytes.length !== f.size || (await digest(bytes)) !== f.hash) continue;
-        if (source !== cache) await cache.put(url, assetResponse(f, bytes));
+        if (source !== cache) await save(f.path, assetResponse(f, bytes));
         verified = true;
         break;
       }
@@ -331,20 +352,28 @@ export async function receiveBuild(scope: string, link: Link, signal: AbortSigna
           await db.remove(key);
           throw new Error(f.path + ' did not verify. Reconnect to receive this file again.');
         }
-        await cache.put(url, assetResponse(f, bytes));
+        await save(f.path, assetResponse(f, bytes));
       }
-      await db.remove(key);
+      // WebKit can discard a window's partial CacheStorage when the last tab closes.
+      // Keep all received chunks in IndexedDB until the worker has accepted the complete release.
       done += f.size;
       progress({ text: 'Verified ' + f.path, done, total });
     }
     // A service worker can only select a cache once this final marker exists.
-    await cache.put(urlAt(scope, 'peer-release.bin'), new Response(new Uint8Array(envelope)));
-    await cache.put(
-      urlAt(scope, '.offline-complete'),
-      new Response(JSON.stringify({ built: release.built, version: release.version, peer: true })),
-    );
-    await db.remove(id + '/' + MANIFEST);
-    const ready = await activateInstalledBuild();
+    await save('peer-release.bin', new Response(new Uint8Array(envelope)));
+    if (!workerCache) {
+      await cache.put(
+        urlAt(scope, '.offline-complete'),
+        new Response(JSON.stringify({ built: release.built, version: release.version, peer: true })),
+      );
+    }
+    const ready = (await updateWorker(workerCache ? { operation: 'commit', id, release } : {})).version;
+    if (
+      ready !== release.version &&
+      !(await installed(scope)).some((other) => other.version === ready && other.built > release.built)
+    )
+      throw new Error('The update is saved. Reopen Receive to finish installing it.');
+    await db.finishRelease(id);
     await confirm();
     progress({
       text: 'Build ' + ready + ' is ready offline.',

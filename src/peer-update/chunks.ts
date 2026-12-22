@@ -59,6 +59,14 @@ export class ChunkStore {
     tx.objectStore('ends').delete(file);
     return this.commit(tx);
   }
+  finishRelease(id: string) {
+    const prefix = id + '/',
+      end = prefix + '\uffff';
+    const tx = this.db.transaction(['chunks', 'ends'], 'readwrite');
+    tx.objectStore('chunks').delete(IDBKeyRange.bound([prefix, 0], [end, Number.MAX_SAFE_INTEGER]));
+    tx.objectStore('ends').delete(IDBKeyRange.bound(prefix, end));
+    return this.commit(tx);
+  }
   private range(file: string) {
     return IDBKeyRange.bound([file, 0], [file, Number.MAX_SAFE_INTEGER]);
   }

@@ -2,6 +2,7 @@
 const VERSION = '__VERSION__';
 const ASSETS = __ASSETS__;
 const BUILT = __BUILT__;
+const PUBLISHER = __PUBLISHER__;
 const UPDATE_PAGE = __UPDATE_PAGE__;
 const SCOPE = self.registration.scope;
 const PREFIX = 'last-light:' + SCOPE + ':';
@@ -128,19 +129,63 @@ self.addEventListener('activate', event => {
     }
   })());
 });
+const assetPath = path => typeof path === 'string' && /^([\w-]+\/)*[\w-]+[\w.-]*$/.test(path) &&
+  path !== 'sw.js' && path !== 'version.json';
+async function hashBytes(bytes) {
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)), n=>n.toString(16).padStart(2,'0')).join('');
+}
+async function stagePeerFile(m) {
+  if (!/^[a-f0-9]{64}$/.test(m.id)) throw new Error('Invalid update identifier.');
+  const name = PREFIX + 'peer-worker-' + m.id, cache = await caches.open(name);
+  if (m.operation === 'stage') return {cache:name};
+  if (m.operation === 'file') {
+    if (!assetPath(m.path) || !(m.bytes instanceof ArrayBuffer) || m.bytes.byteLength > 64*1024*1024)
+      throw new Error('Invalid update file.');
+    if (!(await cache.match(marker))) {
+      await cache.put(new URL(m.path,SCOPE),new Response(m.bytes,{headers:{'Content-Type':m.mime || 'application/octet-stream'}}));
+    }
+    return {stored:true};
+  }
+  if (m.operation !== 'commit') throw new Error('Unknown update request.');
+  // The service worker owns these writes so the last open tab can close immediately.
+  const release = m.release, entry = await cache.match(new URL('peer-release.bin',SCOPE));
+  if (!entry || !Array.isArray(release?.files) || release.files.length > 1024)
+    throw new Error('The saved update is incomplete. Reopen Receive to continue.');
+  const envelope = await entry.arrayBuffer();
+  const key = await crypto.subtle.importKey('jwk',PUBLISHER,{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+  if (await hashBytes(envelope) !== m.id || !await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,
+    envelope.slice(0,64),new TextEncoder().encode(JSON.stringify(release))))
+    throw new Error('The saved update did not verify.');
+  const allowed = new Set([marker,new URL('peer-release.bin',SCOPE).href]);
+  for (const f of release.files) {
+    if (!assetPath(f.path)) throw new Error('Unsupported update file.');
+    const url = new URL(f.path,SCOPE).href, saved = await cache.match(url);
+    const bytes = saved && await saved.arrayBuffer();
+    if (!bytes || bytes.byteLength !== f.size || await hashBytes(bytes) !== f.hash)
+      throw new Error('Could not save ' + f.path + '. Reopen Receive to continue.');
+    allowed.add(url);
+  }
+  for (const req of await cache.keys()) if (!allowed.has(req.url)) await cache.delete(req);
+  await cache.put(marker,new Response(JSON.stringify({built:release.built,version:release.version,peer:true})));
+}
 self.addEventListener('message', event => {
   if (event.data?.type === 'last-light-peer-ready' && event.source?.url?.startsWith(SCOPE)) {
     event.waitUntil((async () => {
+      if (event.data.operation) {
+        const handled = await stagePeerFile(event.data);
+        if (handled) { event.ports[0]?.postMessage(handled); return; }
+      }
       previous = readyCache = peerRelease = undefined;
       await lastComplete();
       if (peerRelease) {
         await report('ready', ASSETS.length);
         // Keep one previous release for requests from an already-open game.
-        const old = (await installedCaches()).filter(c => c.built < peerRelease.built);
+        const built = peerRelease.built;
+        const old = (await installedCaches()).filter(c => c.built < built);
         await Promise.all(old.slice(1).map(c => caches.delete(c.name))).catch(() => {});
       }
       event.ports[0]?.postMessage({version:peerRelease?.version ?? VERSION});
-    })());
+    })().catch(error => event.ports[0]?.postMessage({error:error.message || 'Could not save the update.'})));
     return;
   }
   if (event.data?.type !== 'last-light-status' && event.data?.type !== 'last-light-prepare') return;
