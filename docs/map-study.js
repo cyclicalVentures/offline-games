@@ -190,7 +190,7 @@ function draw() {
         Math.min(width - 3 - ctx.measureText(label).width / 2, p.x),
       );
     ctx.strokeText(label, x, y);
-    ctx.fillStyle = chosen ? '#fff2ae' : water ? '#c1d9cc' : '#fff0c5';
+    ctx.fillStyle = chosen ? '#fff2ae' : '#fff0c5';
     ctx.fillText(label, x, y);
   });
 }
