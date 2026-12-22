@@ -3194,3 +3194,20 @@ body:has(.fl-app) {
 @media (min-width: 740px) and (min-aspect-ratio: 1/1), (max-height: 480px) and (min-aspect-ratio: 1/1) {
   .fl-game:has(.fl-logbar) { grid-template-rows: calc(var(--fl-score-height) + var(--fl-safe-top)) auto minmax(0,1fr); }
 }
+
+.fl-sound-paused {
+  z-index: 30;
+  bottom: max(12px, var(--fl-safe-bottom));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fl-sound-paused button {
+  flex: none;
+  min-height: 44px;
+  padding-inline: 12px;
+  background: #214344;
+  color: #fff1cc;
+  border-radius: 5px;
+}

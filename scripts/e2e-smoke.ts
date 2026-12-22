@@ -96,6 +96,17 @@ try {
     assert.match(rate, /^\d+ bit\/s · [\d.]+ B\/s$/);
     console.log(`${sender.context().browser()?.browserType().name()} → ${peer}: ${rate}. ${detail}`);
   }
+  await host.getByRole('button', {name:'Check frequencies'}).click();
+  await host.locator('[data-ui="carrier-progress"]').filter({hasText:'Check complete'}).waitFor({timeout:120000});
+  const survey = await host.locator('[data-ui="carrier-results"] li').allTextContents();
+  assert.equal(survey.length, 6);
+  assert.ok(survey.every(row => /[12]\/2 round trips/.test(row)), survey.join(' | '));
+  console.log('Two-way frequency check:', survey.join(' | '));
+  assert.match(await host.locator('[data-ui="mic-backend"]').textContent() ?? '', /AudioWorklet → Web Worker/);
+  assert.equal(await host.locator('[data-ui="mic-echo"]').textContent(), 'Unreported');
+  await host.evaluate(() => window.suspendTestSound());
+  await host.getByRole('button', {name:'Resume sound'}).click();
+  await host.locator('[data-ui="phase"][data-phase="listening"]').waitFor();
   await crew.evaluate(burst => window.playIntoMic(burst), damagedBurst());
   await crew.locator('[data-ui="frame-report"][data-source="microphone"][data-outcome="failed"]').filter({ hasText: 'CRC failed' }).waitFor();
   assert.match(await crew.locator('[data-ui="constellation"]').getAttribute('aria-label') ?? '', /236 equalized symbols/);

@@ -4,9 +4,8 @@
  * a chosen carrier. The table test and game sessions both use this radio.
  */
 import { AudioIO } from '../audio/audio-io';
-import type { Demodulator, FrameResult } from '../modem/demodulator';
-import { CarrierFrames } from '../modem/carrier-frames';
-import { RateReceiver } from '../modem/rate-receiver';
+import type { FrameResult } from '../modem/demodulator';
+import type { ChannelReading, ReceiverReport, WorkerCommand } from '../modem/receiver-worker';
 import { loadPayloadCodec, type PayloadCodec } from '../transport/payload-codec';
 import { modulate } from '../modem/modulator';
 import { assertCarrierFits, ModemParams, type WireMode } from '../modem/params';
@@ -19,9 +18,11 @@ export class Radio {
   io: AudioIO | null = null;
   /** Peak-hold mic level (linear RMS). */
   level = 0;
-  private readonly receptions = new CarrierFrames();
-  private streamMs = 0;
-  private demods = new Map<number, RateReceiver>();
+  private worker: Worker | null = null;
+  private cancelStart?: () => void;
+  private revision = 0;
+  private readings = new Map<number, ChannelReading>();
+  workload: { blockMs: number; peakWorkMs: number; peakQueueMs: number } | null = null;
   private codec: PayloadCodec | null = null;
   private carriers: number[] = [];
   private listeners = new Set<FrameListener>();
@@ -46,28 +47,46 @@ export class Radio {
       this.starting = (async () => {
         const io = new AudioIO(this.settings.audio);
         this.io = io;
-        io.onInterrupted = () => this.onInterrupted?.();
-        io.onSamples = (x) => {
-          let s = 0;
-          for (let i = 0; i < x.length; i++) s += x[i] * x[i];
-          this.level = Math.max(Math.sqrt(s / x.length), this.level * 0.95);
-          this.streamMs += x.length * 1000 / io.sampleRate;
-          for (const d of this.demods.values()) d.push(x);
-          for (const {frame, hz} of this.receptions.take(this.streamMs)) this.deliver(frame, hz);
-        };
-        io.onTxState = (tx) => {
-          if (!tx) for (const d of this.demods.values()) d.resetFrame();
-          for (const l of this.txListeners) l(tx);
-        };
+        io.onInterrupted = () => { if (this.io === io) this.onInterrupted?.(); };
         try {
-          const [, codec] = await Promise.all([io.start(), loadPayloadCodec()]);
+          const worker = new Worker(new URL('../modem/receiver-worker.ts', import.meta.url), {type:'module'});
+          this.worker = worker;
+          const ports = new MessageChannel();
+          const ready = new Promise<void>((resolve, reject) => {
+            worker.onerror = () => {
+              reject(new Error('The sound receiver could not start.'));
+              if (this.started) this.onInterrupted?.();
+            };
+            worker.onmessage = ({data}: MessageEvent<ReceiverReport>) => {
+              if (this.io !== io) return;
+              if (data.type === 'ready') { resolve(); return; }
+              if (data.revision !== this.revision || io.transmitting) return;
+              if (data.type === 'frame') this.deliver(data.frame, data.hz);
+              else {
+                this.readings = new Map(data.channels);
+                this.level = data.level;
+                this.workload = {blockMs:data.blockMs, peakWorkMs:data.peakWorkMs, peakQueueMs:data.peakQueueMs};
+              }
+            };
+          });
+          worker.postMessage({type:'input', port:ports.port1} satisfies WorkerCommand, [ports.port1]);
+          io.onTxState = tx => {
+            this.command({type:'blank', until: tx ? Infinity : ((io.ctx?.currentTime ?? 0) + 0.2) * io.sampleRate});
+            this.readings.clear();
+            for (const l of this.txListeners) l(tx);
+          };
+          const cancelled = new Promise<never>((_, reject) => {
+            this.cancelStart = () => reject(new Error('Microphone start cancelled.'));
+          });
+          const [, codec] = await Promise.race([Promise.all([io.start(ports.port2), loadPayloadCodec(), ready]), cancelled]);
+          if (this.io !== io) throw new Error('Microphone start cancelled.');
           this.codec = codec;
+          this.cancelStart = undefined;
           this.validateCarrier(this.settings.modem.carrierHz);
           this.rebuild();
         } catch (e) {
           if (this.io === io) {
-            this.io = null;
-            await io.stop();
+            await this.stop(true);
           }
           throw e;
         } finally {
@@ -78,18 +97,20 @@ export class Radio {
     return this.starting;
   }
 
-  async stop() {
+  async stop(keepCarriers = false) {
     const io = this.io;
     this.io = null;
     this.starting = null;
-    this.demods.clear();
-    this.receptions.clear();
-    this.streamMs = 0;
-    this.carriers = [];
+    this.cancelStart?.();
+    this.cancelStart = undefined;
+    this.worker?.terminate();
+    this.worker = null;
+    this.readings.clear();
+    this.workload = null;
+    if (!keepCarriers) this.carriers = [];
     this.level = 0;
     if (io) {
       io.onTxState = null;
-      io.onSamples = null;
       io.onInterrupted = null;
       await io.stop();
     }
@@ -122,12 +143,10 @@ export class Radio {
     if (this.io.micRate) assertCarrierFits(this.io.micRate, params);
   }
 
-  demodFor(carrierHz: number): Demodulator | undefined {
-    return this.demods.get(carrierHz)?.active;
-  }
+  demodFor(carrierHz: number) { return this.readings.get(carrierHz); }
 
   isBusy(carrierHz: number): boolean {
-    return this.transmitting || this.receptions.occupied(carrierHz) || !!this.demods.get(carrierHz)?.busy;
+    return this.transmitting || !!this.readings.get(carrierHz)?.busy;
   }
 
   /** Persist settings and rebuild demodulators (call after changing settings). */
@@ -138,25 +157,14 @@ export class Radio {
   }
 
   private rebuild(reset = true) {
-    if (reset) this.receptions.clear();
-    for (const hz of this.demods.keys()) {
-      if (reset || !this.carriers.includes(hz)) this.demods.delete(hz);
-    }
     if (!this.io?.ctx) return;
-    for (const hz of this.carriers) {
-      if (this.demods.has(hz)) continue;
-      this.validateCarrier(hz);
-      const d = new RateReceiver(this.io.sampleRate, this.paramsFor(hz), {
-        eqHalfTaps: this.settings.eqHalfTaps,
-        threshold: this.settings.threshold,
-      });
-      d.onFrame = (f) => {
-        if (f.ok && this.demods.size > 1) this.receptions.add(f, hz, this.streamMs);
-        else this.deliver(f, hz);
-      };
-      this.demods.set(hz, d);
-    }
+    for (const hz of this.carriers) this.validateCarrier(hz);
+    this.command({type:'configure', revision:++this.revision, reset, rate:this.sampleRate,
+      carriers:this.carriers, params:this.settings.modem, eqHalfTaps:this.settings.eqHalfTaps, threshold:this.settings.threshold});
+    this.readings.clear();
   }
+
+  private command(command: WorkerCommand) { this.worker?.postMessage(command); }
 
   private deliver(frame: FrameResult, hz: number) {
     if (frame.ok && frame.payload && frame.coding !== 'raw') {

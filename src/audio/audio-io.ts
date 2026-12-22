@@ -7,14 +7,17 @@ export const DEFAULT_AUDIO: AudioSettings = { volume: 0.65 };
 
 const WORKLET_SRC = `
 class Capture extends AudioWorkletProcessor {
-  constructor() { super(); this.buffer = new Float32Array(1024); this.used = 0; }
+  constructor() {
+    super(); this.buffer = new Float32Array(1024); this.used = 0;
+    this.port.onmessage = e => { this.output = e.data; };
+  }
   process(inputs) {
     const input = inputs[0][0];
-    if (input) {
-      for (const sample of input) {
-        this.buffer[this.used++] = sample;
+    if (input && this.output) {
+      for (let i = 0; i < input.length; i++) {
+        this.buffer[this.used++] = input[i];
         if (this.used === this.buffer.length) {
-          this.port.postMessage(this.buffer, [this.buffer.buffer]);
+          this.output.postMessage({samples:this.buffer, endFrame:currentFrame + i + 1}, [this.buffer.buffer]);
           this.buffer = new Float32Array(1024);
           this.used = 0;
         }
@@ -33,7 +36,6 @@ function audioSession(): AudioSession | undefined {
 
 export class AudioIO {
   ctx: AudioContext | null = null;
-  onSamples: ((samples: Float32Array) => void) | null = null;
   onTxState: ((tx: boolean) => void) | null = null;
   onInterrupted: (() => void) | null = null;
   private stream: MediaStream | null = null;
@@ -42,21 +44,24 @@ export class AudioIO {
   private sink: GainNode | null = null;
   private wakeLock: WakeLockSentinel | null = null;
   private previousSession?: string;
-  private muteUntil = 0;
+  private inputPort?: MessagePort;
+  private muteTimer?: ReturnType<typeof setTimeout>;
   private output: { source: AudioBufferSourceNode; gain: GainNode; finish: () => void } | null = null;
   private sending = false;
 
   constructor(public settings: AudioSettings) {}
 
   get sampleRate(): number { return this.ctx?.sampleRate ?? 48000; }
-  get micRate(): number | undefined { return this.stream?.getAudioTracks()[0]?.getSettings().sampleRate; }
+  get micSettings() { return this.stream?.getAudioTracks()[0]?.getSettings?.(); }
+  get micRate(): number | undefined { return this.micSettings?.sampleRate; }
+  get backend() { return this.capture && ('port' in this.capture ? 'AudioWorklet' : 'ScriptProcessor'); }
   get transmitting(): boolean { return this.sending; }
 
   private foreground = () => {
     const ctx = this.ctx;
-    if (!ctx || document.visibilityState !== 'visible') return;
-    if (ctx.state !== 'running') void ctx.resume().catch(() => {});
-    void this.keepAwake(ctx);
+    if (!ctx) return;
+    if (document.hidden || ctx.state !== 'running') this.onInterrupted?.();
+    else void this.keepAwake(ctx);
   };
 
   private async keepAwake(ctx: AudioContext) {
@@ -69,7 +74,8 @@ export class AudioIO {
   }
 
   /** Invoke directly from a tap so both Safari and Chrome can unlock playback. */
-  async start(): Promise<void> {
+  async start(inputPort: MessagePort): Promise<void> {
+    this.inputPort = inputPort;
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('Open the app over HTTPS to use the microphone.');
     const session = audioSession();
     if (session) {
@@ -106,7 +112,8 @@ export class AudioIO {
         await ctx.audioWorklet.addModule(url);
         if (this.ctx !== ctx) throw new Error('Microphone start cancelled.');
         const node = new AudioWorkletNode(ctx, 'sonar-capture', { channelCount: 1 });
-        node.port.onmessage = (event: MessageEvent<Float32Array>) => this.samples(event.data);
+        node.port.postMessage(inputPort, [inputPort]);
+        this.inputPort = undefined;
         this.capture = node;
       } catch {
         // Some standalone browsers expose AudioWorklet but cannot load its module.
@@ -117,17 +124,25 @@ export class AudioIO {
     if (this.ctx !== ctx) throw new Error('Microphone start cancelled.');
     if (!this.capture) {
       const node = ctx.createScriptProcessor(2048, 1, 1);
-      node.onaudioprocess = event => this.samples(event.inputBuffer.getChannelData(0));
+      node.onaudioprocess = event => {
+        const samples = event.inputBuffer.getChannelData(0).slice();
+        inputPort.postMessage({samples, endFrame: Math.round(ctx.currentTime * ctx.sampleRate)}, [samples.buffer]);
+      };
       this.capture = node;
     }
     this.source.connect(this.capture).connect(this.sink);
-    for (const track of this.stream.getAudioTracks()) track.onended = () => this.onInterrupted?.();
+    for (const track of this.stream.getAudioTracks()) {
+      track.onended = () => this.onInterrupted?.();
+      track.onmute = () => {
+        clearTimeout(this.muteTimer);
+        this.muteTimer = setTimeout(() => { if (track.muted && this.ctx === ctx) this.onInterrupted?.(); }, 400);
+      };
+      track.onunmute = () => clearTimeout(this.muteTimer);
+      if (track.muted) track.onmute(new Event('mute'));
+    }
+    ctx.onstatechange = () => { if (this.ctx === ctx && ctx.state !== 'running') this.onInterrupted?.(); };
     document.addEventListener('visibilitychange', this.foreground);
     void this.keepAwake(ctx);
-  }
-
-  private samples(input: Float32Array) {
-    if (this.ctx && !this.sending && performance.now() >= this.muteUntil) this.onSamples?.(input);
   }
 
   async transmit(samples: Float32Array, onStart?: (durationMs: number) => void): Promise<void> {
@@ -160,7 +175,6 @@ export class AudioIO {
       }
       if (this.ctx !== ctx) throw new Error('Transmission stopped.');
     } finally {
-      this.muteUntil = performance.now() + 200;
       this.sending = false;
       this.onTxState?.(false);
     }
@@ -169,9 +183,12 @@ export class AudioIO {
   async stop(): Promise<void> {
     const ctx = this.ctx;
     this.ctx = null;
+    if (ctx) ctx.onstatechange = null;
+    clearTimeout(this.muteTimer);
+    this.inputPort?.close();
     document.removeEventListener('visibilitychange', this.foreground);
     for (const track of this.stream?.getTracks() ?? []) {
-      track.onended = null;
+      track.onended = track.onmute = track.onunmute = null;
       track.stop();
     }
     this.stream = null;
@@ -179,6 +196,11 @@ export class AudioIO {
     this.capture?.disconnect();
     if (this.capture && 'port' in this.capture) this.capture.port.close();
     this.sink?.disconnect();
+    const session = audioSession();
+    if (session && this.previousSession !== undefined) {
+      try { session.type = this.previousSession; } catch { /* Optional API. */ }
+      this.previousSession = undefined;
+    }
     const out = this.output;
     if (ctx && out) {
       // A person may leave in the middle of a symbol. Even this path releases
@@ -194,9 +216,5 @@ export class AudioIO {
     }
     if (ctx && ctx.state !== 'closed') await ctx.close();
     if (this.wakeLock && !this.wakeLock.released) await this.wakeLock.release().catch(() => {});
-    const session = audioSession();
-    if (session && this.previousSession !== undefined) {
-      try { session.type = this.previousSession; } catch { /* Optional API. */ }
-    }
   }
 }

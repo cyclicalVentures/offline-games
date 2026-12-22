@@ -9,6 +9,14 @@ Last Light is an offline naval strategy game for **two to four captains** on iPh
 3. On separate phones choose **Play over sound**. One captain hosts, the others join. The host starts when everyone’s name appears. Keep the phones in the foreground and the host within earshot of every guest. Guests can tap **Ready** together.
 4. For a hardware test choose **Short**, put the phones offline after installation, and play through round 10. Both phones should report the same final points. You can resume a hosted game or rejoin after reopening the app.
 
+## Picking up a game
+
+If the screen locks or the microphone disconnects, return to the game and tap **Resume sound**. The local radio pauses its retry timers until sound is back. Other captains can keep planning.
+
+If everyone closes the app, the host taps **Resume as host** on the cover. Each guest taps **Rejoin your game** on their original phone. A guest checks its saved round with the host, downloads any missing reveals, and retries its sealed order only if that seat is still open for that turn. If the host stood in, the guest picks up from the host's reveal. Drafts are saved as you plan. In a shared game the phone returns to the private handoff for the captain who still owes orders.
+
+To go back to the cover, choose **Menu → Leave game → Save and leave**. **Discard my save** removes this phone's copy of the active game. Each phone holds one save per mode. Use the same installation and fleet rules to resume.
+
 ### Updating your phone
 
 Open Last Light from its Home Screen icon while online. The cover checks for a new build on launch and when you return to the game. **Check for updates** is also in **Menu**. The text shows how many files are saved. If a file fails, **Retry** continues the download. Finish an active match before choosing **Restart** for a rules update. Before starting a new table, check that every phone shows the same build and says **Ready offline**.
@@ -67,6 +75,10 @@ In a sound lobby, tap **Connections**. During the game, open **Menu → Connecti
 5. To check overlapping orders, start a four-phone game in **Play over sound**. Put the host within earshot of all three guests and leave its order open. All three guests tap **Ready** together. Each should see **Waiting for orders**. Tap **Ready** on the host and compare the round and scores on all four phones.
 
 **Signal diagnostics** plots the latest decoded frame. The dots show equalized I/Q samples and the crosses mark the two, four or eight ideal symbols for its mode. It reports microphone and silent self-test frames separately, including header or CRC failures, SNR, preamble correlation, frequency offset and clock drift. It also shows how many symbols were lost in a fade, alongside the frame’s CRC result.
+
+Open **Microphone and decoder** to see which sample rate, channel count and voice processing settings the microphone reports. **Unreported** means the browser supplied no value. The capture worklet sends samples straight to a dedicated decoder worker. The panel shows peak processing time per audio block and peak extra queue delay, so you can spot a phone falling behind.
+
+Under **Link speed test**, select a paired phone and tap **Check frequencies**. It sends two probes on each available game carrier at 300-baud BPSK. Each reply must travel back on the same carrier. Results are ranked by completed round trips, then average elapsed time. Repeat for each seat at the table. The frequency check leaves the game's automatic rate and carrier selection in control.
 
 **Test message** reports queue time, channel waiting, waveform duration and delivery confirmation. An idle, paired sender listens for 80–280 ms. Discovery, nearby transmissions, and the other phone’s microphone turnaround can add time. One designated phone acknowledges a group message. The page names that phone. A retry uses the same message ID so the receiver shows the text only once.
 

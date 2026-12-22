@@ -6,6 +6,7 @@ import { CARRIER_OPTIONS, type WireMode } from './modem/params';
 import { AcousticLink } from './net/acoustic-link';
 import type { TextDelivery } from './net/text-receipt';
 import type { SpeedResult } from './net/speed-test';
+import type { CarrierCheckResult } from './net/carrier-check';
 import { radio } from './net/radio';
 import { Check, EntryKind, Role, Table, type TransmissionTiming } from './net/table';
 import { loadPlayerId, loadPlayerName, loadRadioSettings, savePlayerName } from './settings';
@@ -14,7 +15,7 @@ export { CARRIER_OPTIONS };
 export { MAX_NAME_BYTES, MAX_TEXT_BYTES } from './net/table';
 export { SPEED_BLOCK_BYTES, SPEED_BLOCKS } from './net/table-frame';
 
-type Phase = 'off' | 'starting' | 'listening' | 'sending';
+type Phase = 'off' | 'starting' | 'listening' | 'sending' | 'paused';
 type Entry = { id: number; time: number; kind: EntryKind; text: string };
 export interface DiagnosticFrame {
   result: FrameResult;
@@ -30,6 +31,9 @@ export interface StationState {
   baud: number;
   volume: number;
   sampleRate: number | null;
+  mic?: MediaTrackSettings;
+  backend?: string | null;
+  carriers: CarrierCheckResult | null;
   peer: number | null;
   peers: readonly { id: number; name: string; mode: WireMode }[];
   sent: number;
@@ -85,8 +89,12 @@ class Station {
       this.notify();
     });
     radio.onInterrupted = () => {
-      void this.stop();
-      this.report('error', 'The microphone disconnected. Reopen the station to listen again.');
+      if (!this.role || this.phase === 'paused') return;
+      ++this.generation;
+      this.phase = 'paused';
+      this.closeTable();
+      void radio.stop();
+      this.report('system', 'Sound paused. Resume sound to check the link again.');
     };
   }
 
@@ -96,6 +104,8 @@ class Station {
       phase: this.phase, role: this.role, name: this.name,
       carrierHz: radio.settings.modem.carrierHz, baud: radio.settings.modem.baud, volume: radio.settings.audio.volume,
       sampleRate: t ? radio.sampleRate : null,
+      mic: radio.io?.micSettings, backend: radio.io?.backend,
+      carriers: t?.carriers.result ?? null,
       peer: t?.lastPeer ?? null,
       peers: Array.from(t?.peers ?? [], ([id, name]) => ({ id, name, mode: t!.modeFor(id) })),
       sent: t?.sent ?? 0, received: t?.received ?? 0, failed: this.failed,
@@ -143,7 +153,8 @@ class Station {
   }
 
   async start(role: Role, name = ''): Promise<boolean> {
-    if (this.phase !== 'off' || this.stopping) return false;
+    if ((this.phase !== 'off' && this.phase !== 'paused') || this.stopping) return false;
+    const resuming = this.phase === 'paused';
     const chosen = name.trim() || defaultPlayerName(this.id);
     const error = playerNameError(chosen);
     if (error) {
@@ -170,10 +181,19 @@ class Station {
     } catch (e) {
       if (generation !== this.generation) return false;
       await this.stop();
+      if (resuming) { this.phase = 'paused'; this.role = role; }
       this.report('error', micError(e));
       return false;
     }
   }
+
+  resumeSound() {
+    if (this.phase === 'paused' && this.role) return this.start(this.role, this.name);
+  }
+
+  testCarriers(peer: number) { return this.table?.testCarriers(peer); }
+  cancelCarrierCheck() { this.table?.carriers.cancel(); }
+  workload() { return radio.workload; }
 
   async stop() {
     if (this.stopping) return this.stopping;
@@ -228,7 +248,7 @@ class Station {
       radio.settings.audio.volume = Math.min(1, Math.max(0, volume));
     radio.applySettings(false);
     this.error = null;
-    if (retune && this.role) {
+    if (retune && this.role && this.phase === 'listening') {
       this.openTable(this.role);
       this.failed = 0;
       this.report('system', 'Carrier changed. Checking this channel starts a new roster.');

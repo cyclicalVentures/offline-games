@@ -27,26 +27,30 @@ const lengthRow = (s: Setup) =>
   `<fieldset class="fl-length"><legend>Game length</legend><div>${(Object.keys(LENGTHS) as Length[]).map((l) => `<button data-action="length" data-id="${l}" aria-pressed="${l === s.length}" ${l === 'standard' ? 'title="Recommended length"' : ''}><strong>${title(l)}${l === 'standard' ? ' <span aria-label="recommended">★</span>' : ''}</strong><span>${LENGTHS[l].rounds} rounds</span><small>~${LENGTHS[l].rounds * 5} min</small></button>`).join('')}</div><p>Guns free in round ${LENGTHS[s.length].ceasefire + 1}.</p></fieldset>`;
 export function setupScreen(
   s: Setup,
-  resumeHost: boolean,
+  saved: { resumeHost: boolean; resumeCrew: boolean; resumeLocal: boolean },
   busy: boolean,
   status: string,
 ) {
+  const resume = [
+    [saved.resumeLocal, 'resume-local', 'Resume shared game'],
+    [saved.resumeHost, 'resume-host', 'Resume as host'],
+    [saved.resumeCrew, 'resume-crew', 'Rejoin your game'],
+  ].filter(([available]) => available).map(([,action,label]) => `<button class="fl-primary" data-action="${action}">${icon('wheel')} ${label} ${icon('next')}</button>`).join('');
   if (s.step === 'cover')
     return `<main class="fl-cover" style="--cover-image:url('${art.cover}')">
     <div class="fl-cover-illustration"><h1>Last<br>Light</h1></div>
     <div class="fl-cover-bill"><div class="fl-cover-seal" aria-hidden="true">${icon('wheel')}<i></i></div><h2>The Reaches</h2>
       <p>Score points by winning cards and holding whole regions.</p>
       <div class="fl-cover-facts">${icon('people')} 2–4 captains <i></i> ${icon('anchor')} Offline play</div>
-      <button class="fl-primary" data-action="new-local" data-testid="fleet-local">${icon('hand')} Pass one phone ${icon('next')}</button>
+      ${resume}${status ? `<p class="fl-status" role="status">${escape(status)}</p>` : ''}<button class="${resume ? 'fl-secondary' : 'fl-primary'}" data-action="new-local" data-testid="fleet-local">${icon('hand')} Pass one phone ${icon('next')}</button>
       <button class="fl-secondary" data-action="new-sound" data-testid="fleet-nearby">${icon('radio')} Play over sound ${icon('next')}</button>
-      ${resumeHost ? '<button class="fl-secondary" data-action="resume-host">Resume sound game</button>' : ''}
       <nav class="fl-cover-nav"><button data-action="guide">${icon('book')} How to play</button><button data-action="menu">${icon('menu')} Menu</button></nav>
       <app-update></app-update><small class="fl-version" data-testid="fleet-version">Build ${escape(version)}</small>
     </div></main>`;
   if (s.step === 'sound')
     return `<main class="fl-prep"><div class="fl-prep-art" style="--cover-image:url('${art.cover}')"></div><section class="fl-paper fl-form">
     <div class="fl-form-top">${backButton('setup-back')} ${icon('radio')}</div><h1>Play over sound</h1><p>Put the host where every phone can hear it. Keep this game open on each phone.</p>
-    <div class="fl-sound-choices"><button class="fl-primary" data-action="host-setup">${icon('radio')} Host a game ${icon('next')}</button><button class="fl-secondary" data-action="join-setup">${icon('people')} Join a game ${icon('next')}</button>${resumeHost ? '<button class="fl-secondary" data-action="resume-host">Resume host</button>' : ''}</div>
+    <div class="fl-sound-choices">${resume}<button class="fl-primary" data-action="host-setup">${icon('radio')} Host a game ${icon('next')}</button><button class="fl-secondary" data-action="join-setup">${icon('people')} Join a game ${icon('next')}</button></div>
     ${status ? `<p role="status">${escape(status)}</p>` : ''}<a class="fl-text-link" href="./?radio=1">Audio check ${icon('next')}</a></section></main>`;
   if (s.step === 'table')
     return `<main class="fl-prep"><div class="fl-prep-art" style="--cover-image:url('${art.cover}')"></div><section class="fl-paper fl-form">

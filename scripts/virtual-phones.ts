@@ -8,6 +8,7 @@ declare global {
   interface Window {
     sendToOtherPhone(burst: SpeakerBurst): Promise<void>;
     playIntoMic(burst: Burst): MicInterval | undefined;
+    suspendTestSound(): Promise<void>;
   }
 }
 
@@ -17,10 +18,16 @@ export async function connectAudio(page: Page, others: Page[], onDelivery?: (bur
     last = burst;
     if (passes && !passes(burst)) return;
     return Promise.all(others.map(async other => {
-      const interval = await other.evaluate(b => window.playIntoMic(b), burst);
+      let interval;
+      try { interval = await other.evaluate(b => window.playIntoMic?.(b), burst); }
+      catch (error) {
+        if (error instanceof Error && /context was destroyed|navigation|execution context is not available/i.test(error.message)) return;
+        throw error;
+      }
       if (interval) onDelivery?.(burst, interval);
     }));
   });
+  await page.addInitScript({ path: fileURLToPath(new URL('./virtual-mic.js', import.meta.url)) });
   await installMicrophone(page);
   return () => last;
 }

@@ -28,6 +28,11 @@ export interface GameState {
   players: Player[];
   locked: number[];
   resumeHost: boolean;
+  resumeCrew: boolean;
+  resumeLocal: boolean;
+  soundPaused: boolean;
+  catchingUp: boolean;
+  awaitingOrder: boolean;
 }
 
 export class TableController<O, C extends { hulls?: H[] }, H extends string, G extends Game<O>> {
@@ -38,6 +43,7 @@ export class TableController<O, C extends { hulls?: H[] }, H extends string, G e
   private message = '';
   private restored = false;
   private generation = 0;
+  private opening?: AbortController;
   onChange: (() => void) | null = null;
 
   constructor(
@@ -47,11 +53,22 @@ export class TableController<O, C extends { hulls?: H[] }, H extends string, G e
     private open: OpenRoom,
     private store?: SaveStore,
   ) {
-    this.room = LocalRoom.restore(this.adapter, store, this.rules.save);
+    if (!this.saved(this.rules.save + '.parked') && !this.saved(this.rules.hostSave) && !this.saved(this.guestKey))
+      this.resumeLocal();
+  }
+
+  resumeLocal() {
+    if (this.kind !== 'setup') return;
+    this.room = LocalRoom.restore(this.adapter, this.store, this.rules.save);
     if (this.room) {
       this.kind = 'local';
       this.handoff = !this.game.done;
       this.restored = true;
+      this.remove(this.rules.save + '.parked');
+      this.onChange?.();
+    } else if (this.saved(this.rules.save)) {
+      this.message = 'This phone could not read the saved game.';
+      this.onChange?.();
     }
   }
 
@@ -65,7 +82,12 @@ export class TableController<O, C extends { hulls?: H[] }, H extends string, G e
       kind: this.kind,
       seat,
       locked,
-      resumeHost: this.savedHost(),
+      resumeHost: this.kind === 'setup' && this.saved(this.rules.hostSave),
+      resumeCrew: this.kind === 'setup' && this.saved(this.guestKey),
+      resumeLocal: this.kind === 'setup' && this.saved(this.rules.save),
+      soundPaused: !!this.room?.soundPaused,
+      catchingUp: !!this.room?.catchingUp,
+      awaitingOrder: !!this.room?.awaitingOrder,
       handoff: this.handoff,
       busy: this.busy,
       restored: this.restored,
@@ -74,12 +96,26 @@ export class TableController<O, C extends { hulls?: H[] }, H extends string, G e
     };
   }
 
-  private savedHost(): boolean {
+  private get guestKey() { return this.rules.save + '.guest'; }
+  private saved(key: string): boolean {
     try {
-      return this.store?.getItem(this.rules.hostSave) === '1';
+      return !!this.store?.getItem(key);
     } catch {
       return false;
     }
+  }
+  private remove(key: string) {
+    try { this.store?.removeItem(key); } catch { /* Storage may be unavailable. */ }
+  }
+  saveDraft(key: string, order: O) {
+    try { this.store?.setItem(this.rules.save + '.draft.' + this.kind, JSON.stringify({key, order})); } catch { /* Keep the draft in memory. */ }
+  }
+  readDraft(key: string, slot: number): O {
+    try {
+      const entry = JSON.parse(this.store?.getItem(this.rules.save + '.draft.' + this.kind) ?? 'null');
+      if (entry?.key === key && this.game.preview(slot, entry.order).legal) return entry.order;
+    } catch { /* Use a fresh order for an unreadable draft. */ }
+    return this.game.idle(slot);
   }
   local(options: C = {} as C, names: readonly string[] = [], count = this.rules.names.length) {
     if (this.kind !== 'setup') return;
@@ -88,6 +124,7 @@ export class TableController<O, C extends { hulls?: H[] }, H extends string, G e
       .map((fallback, slot) => ({ slot, name: names[slot]?.trim() || fallback }));
     this.room = new LocalRoom(players, this.adapter, this.store, this.rules.save);
     this.kind = 'local';
+    this.remove(this.rules.save + '.parked');
     this.handoff = true;
     this.message = '';
     this.room.start(this.rules.config(options, count));
@@ -100,6 +137,19 @@ export class TableController<O, C extends { hulls?: H[] }, H extends string, G e
   resumeHost(name: string) {
     return this.connect('host', name, true);
   }
+  resumeCrew(name: string) {
+    return this.connect('crew', name, true);
+  }
+  async resumeSound() {
+    const room = this.room;
+    if (!room?.resumeSound) return;
+    this.message = '';
+    try { await room.resumeSound(); }
+    catch (error) {
+      if (this.room === room) this.message = error instanceof Error ? error.message : 'Could not reopen the microphone.';
+    }
+    this.onChange?.();
+  }
   join(name: string, hull: H = this.rules.hulls[0]) {
     return this.connect('crew', name, false, hull);
   }
@@ -107,6 +157,7 @@ export class TableController<O, C extends { hulls?: H[] }, H extends string, G e
   private async connect(role: 'host' | 'crew', name: string, resume = false, hull: H = this.rules.hulls[0]) {
     if (this.kind !== 'setup' || this.busy) return;
     const generation = ++this.generation;
+    this.opening = new AbortController();
     this.kind = role;
     this.busy = true;
     this.message = 'Opening microphone…';
@@ -121,6 +172,8 @@ export class TableController<O, C extends { hulls?: H[] }, H extends string, G e
           maxPlayers: this.rules.names.length,
           lobbyChoice: this.rules.hulls.indexOf(hull),
           resume,
+          guestKey: this.guestKey,
+          signal: this.opening.signal,
           store: this.store,
         },
         () => this.onChange?.(),
@@ -137,6 +190,7 @@ export class TableController<O, C extends { hulls?: H[] }, H extends string, G e
       this.message = error instanceof Error ? error.message : 'Could not open the microphone.';
     } finally {
       if (generation === this.generation) {
+        this.opening = undefined;
         this.busy = false;
         this.onChange?.();
       }
@@ -147,6 +201,8 @@ export class TableController<O, C extends { hulls?: H[] }, H extends string, G e
     if (
       this.kind !== 'host' ||
       !this.room ||
+      this.room.soundPaused ||
+      this.room.catchingUp ||
       this.room.started ||
       this.room.players.length < (this.adapter.minPlayers ?? 2)
     )
@@ -183,6 +239,8 @@ export class TableController<O, C extends { hulls?: H[] }, H extends string, G e
     const { seat } = this.state;
     if (
       !this.room ||
+      this.room.soundPaused ||
+      this.room.catchingUp ||
       this.busy ||
       this.handoff ||
       seat === null ||
@@ -231,26 +289,28 @@ export class TableController<O, C extends { hulls?: H[] }, H extends string, G e
 
   async close() {
     ++this.generation;
+    this.opening?.abort();
+    this.opening = undefined;
     const room = this.room;
     this.room = null;
     await room?.close();
   }
 
   async restart() {
-    if (this.kind === 'host') {
+    if (this.room?.started || (this.kind === 'crew' && this.room?.seat != null)) {
       this.room?.discard?.();
-      try {
-        this.store?.removeItem(this.rules.hostSave);
-      } catch {
-        /* Storage can be unavailable. */
-      }
+      if (this.kind === 'host') this.remove(this.rules.hostSave);
+      if (this.kind === 'local') this.remove(this.rules.save);
+      this.remove(this.rules.save + '.draft.' + this.kind);
+    }
+    await this.leave();
+  }
+
+  async leave() {
+    if (this.kind === 'local' && this.saved(this.rules.save)) {
+      try { this.store?.setItem(this.rules.save + '.parked', '1'); } catch { /* Optional storage. */ }
     }
     await this.close();
-    try {
-      this.store?.removeItem(this.rules.save);
-    } catch {
-      /* Storage can be unavailable. */
-    }
     this.game.reset();
     this.kind = 'setup';
     this.handoff = false;

@@ -39,8 +39,8 @@ export interface LogEntry {
 }
 
 export type Packet =
-  | (Header & { type: T.Join; playerId: number; gameId: number; name: string; adaptive?: true; lobbyChoice?:number })
-  | (Header & { type: T.Welcome; playerId: number; slot: number; gameId: number; logLen: number; adaptive?: true; seals?: { turn: number; mask: number } })
+  | (Header & { type: T.Join; playerId: number; gameId: number; name: string; adaptive?: true; lobbyChoice?:number; resume?: {hostId: number; have: number; hash: number} })
+  | (Header & { type: T.Welcome; playerId: number; slot: number; gameId: number; logLen: number; adaptive?: true; seals?: { turn: number; mask: number }; hostId?: number; verified?: number })
   | (Header & { type: T.Propose; pseq: number; have: number; data: Uint8Array })
   | (Header & { type: T.Log; hash: number; entries: LogEntry[] })
   | (Header & { type: T.Ack; have: number; profile: number; alternate?: true })
@@ -64,11 +64,14 @@ export function encodePacket(p: Packet): Uint8Array {
     case T.Join: {
       const name = encodeName(p.name);
       w.write(p.playerId, 32).write(p.gameId, 8).write(name.length, 5).writeBytes(name).write(p.adaptive ? 1 : 0, 1).write(p.lobbyChoice??0,2);
+      if (p.resume) w.write(p.resume.hostId, 32).write(p.resume.have, 16).write(p.resume.hash >>> 0, 32);
       break;
     }
     case T.Welcome:
       w.write(p.playerId, 32).write(p.slot, 4).write(p.gameId, 8).write(p.logLen, 16).write(p.adaptive ? 1 : 0, 1);
-      if (p.seals) w.write(p.seals.turn, 8).write(p.seals.mask, 6);
+      if (p.seals || p.hostId) w.write(p.seals?.turn ?? 0, 8).write(p.seals?.mask ?? 0, 6);
+      if (p.hostId) w.write(p.hostId, 32);
+      if (p.verified !== undefined) w.write(p.verified, 16);
       break;
     case T.Propose:
       w.write(p.pseq, 8).write(p.have, 16).write(p.data.length, 8).writeBytes(p.data);
@@ -120,13 +123,17 @@ export function decodePacket(b: Uint8Array): Packet | null {
         const n = r.read(5);
         if (n > MAX_NAME_BYTES) return null;
         const name=dec.decode(r.readBytes(n)), caps=capability(r), choice=r.read(2);
-        return { ...h, type, playerId, gameId, name, ...caps, ...(choice?{lobbyChoice:choice}:{}) };
+        const resume = session ? { hostId: r.read(32), have: r.read(16), hash: r.read(32) } : undefined;
+        return { ...h, type, playerId, gameId, name, ...caps, ...(choice?{lobbyChoice:choice}:{}), ...(resume ? {resume} : {}) };
       }
       case T.Welcome: {
         const playerId = r.read(32);
         if (!playerId) return null;
         const welcome = { ...h, type, playerId, slot:r.read(4), gameId:r.read(8), logLen:r.read(16), ...capability(r) } as const;
-        return r.remainingBits >= 14 ? { ...welcome, seals:{ turn:r.read(8), mask:r.read(6) } } : welcome;
+        const seals = r.remainingBits >= 14 ? {turn:r.read(8), mask:r.read(6)} : undefined;
+        const hostId = r.remainingBits >= 32 ? r.read(32) : undefined;
+        const verified = r.remainingBits >= 16 ? r.read(16) : undefined;
+        return { ...welcome, ...(seals?.turn ? {seals} : {}), ...(hostId ? {hostId} : {}), ...(verified !== undefined ? {verified} : {}) };
       }
       case T.Propose: {
         const pseq = r.read(8);

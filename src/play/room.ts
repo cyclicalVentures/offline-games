@@ -12,6 +12,10 @@ export interface PeerConnection {
 }
 
 export interface GameRoom {
+  readonly soundPaused?: boolean;
+  readonly catchingUp?: boolean;
+  readonly awaitingOrder?: boolean;
+  resumeSound?(): Promise<void>;
   readonly connections?: PeerConnection[];
   readonly players: Player[];
   readonly seat: number | null;
@@ -25,8 +29,11 @@ export interface GameRoom {
   discard?(): void;
   close(): Promise<void>;
 }
+export interface RoomOptions {
+  gameId: number; maxPlayers: number; lobbyChoice?: number; resume?: boolean; store?: SaveStore; guestKey?: string; signal?: AbortSignal;
+}
 export type OpenRoom = (role: 'host' | 'crew', name: string, game: SessionGame,
-  options: { gameId: number; maxPlayers: number; lobbyChoice?:number; resume?: boolean; store?: SaveStore }, changed: () => void) => Promise<GameRoom>;
+  options: RoomOptions, changed: () => void) => Promise<GameRoom>;
 export interface SaveStore {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;

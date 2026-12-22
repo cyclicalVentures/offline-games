@@ -1,6 +1,7 @@
 import { BITS_PER_SYMBOL, MODE_LABEL, profileBaud, profileLabel } from '../modem/params'
 import { CARRIER_OPTIONS, MAX_TEXT_BYTES, SPEED_BLOCK_BYTES, SPEED_BLOCKS, station, type StationState } from '../station'
 import { playerNameError } from '../player'
+import { CHECK_PASSES, rankedCarriers } from '../net/carrier-check'
 import { savePlayerName } from '../settings'
 import { drawConstellation, duration, signalLabels, txLabels, waitBreakdown } from './diagnostics'
 import './station.css'
@@ -27,7 +28,7 @@ function icon(name: keyof typeof marks): string {
 const encoded = new TextEncoder()
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' })
 const kindLabel = { sent: 'Sent', received: 'Received', system: 'Station', error: 'Error' } as const
-const phaseLabel = { off: 'Mic off', starting: 'Opening mic', listening: 'Listening', sending: 'Transmitting' } as const
+const phaseLabel = { off: 'Mic off', starting: 'Opening mic', listening: 'Listening', sending: 'Transmitting', paused: 'Sound paused' } as const
 
 function setText(element: HTMLElement, value: string): void {
   if (element.textContent !== value) element.textContent = value
@@ -50,6 +51,7 @@ function peerName(s: StationState, id: number | null | undefined): string {
 function linkReport(s: StationState): string {
   if (s.phase === 'off') return 'Host or join a table to start checking nearby phones.'
   if (s.phase === 'starting') return 'Allow microphone access on this phone.'
+  if (s.phase === 'paused') return 'Resume sound on this phone, then check the link again.'
   if (s.check === 'waiting') {
     return s.role === 'host' ? 'Listening for crew replies…' : 'Waiting for the host to reply…'
   }
@@ -119,6 +121,7 @@ export function mountStation(root: HTMLElement): () => void {
               <p class="operator-line" data-ui="operator"></p>
               <div class="radio-actions">
                 <button data-ui="check" type="button" class="key key-amber">${icon('signal')}<span data-ui="check-label">Check link</span></button>
+                <button data-ui="resume-sound" type="button" class="key key-amber" hidden>Resume sound</button>
                 <button data-ui="stop" type="button" class="key key-outline">Stop microphone</button>
               </div>
             </div>
@@ -130,7 +133,7 @@ export function mountStation(root: HTMLElement): () => void {
                 <input data-ui="volume" id="station-volume" type="range" min="0" max="100" step="1" aria-describedby="station-volume-hint">
                 <p id="station-volume-hint" data-ui="volume-hint" class="setting-note"></p>
                 <dl class="station-specs">
-                  <div><dt>Sample rate</dt><dd data-ui="sample-rate"></dd></div>
+                  <div><dt>Audio context</dt><dd data-ui="sample-rate"></dd></div>
                   <div><dt>Symbol rate</dt><dd data-ui="baud"></dd></div>
                   <div><dt>Sent</dt><dd data-ui="sent"></dd></div>
                   <div><dt>Received</dt><dd data-ui="received"></dd></div>
@@ -190,6 +193,13 @@ export function mountStation(root: HTMLElement): () => void {
             </div>
             <p class="scope-legend">Dots show measured symbols. Crosses mark the ideal positions. Both axes span ±1.5.</p>
             <p class="channel-readout"><strong>Receiver now</strong> <span data-ui="rx-channel">Mic off</span></p>
+            <details class="radio-settings"><summary>${icon('tune')}<span>Microphone and decoder</span>${icon('chevron')}</summary>
+              <dl class="frame-stats">
+                <div><dt>Microphone sample rate</dt><dd data-ui="mic-rate"></dd></div><div><dt>Input channels</dt><dd data-ui="mic-channels"></dd></div>
+                <div><dt>Echo cancellation</dt><dd data-ui="mic-echo"></dd></div><div><dt>Noise suppression</dt><dd data-ui="mic-noise"></dd></div><div><dt>Automatic gain</dt><dd data-ui="mic-gain"></dd></div>
+                <div><dt>Capture and decoding</dt><dd data-ui="mic-backend"></dd></div><div><dt>Peak decoder time</dt><dd data-ui="mic-work"></dd></div>
+                <div><dt>Peak extra queue delay</dt><dd data-ui="mic-queue"></dd></div>
+              </dl></details>
             <p class="control-readout" data-ui="control-timing" hidden><strong>Link check</strong> <span data-ui="control-stage"></span></p>
           </section>
           <section class="sheet-section speed-section" aria-labelledby="station-speed-title">
@@ -205,6 +215,9 @@ export function mountStation(root: HTMLElement): () => void {
               <strong data-ui="speed-rate"></strong>
               <p data-ui="speed-detail"></p>
             </div>
+            <h3>Two-way frequency check</h3><p class="speed-explainer">Leave both phones in their seats. Each phone must hear the other on the same frequency. Each lane gets two tries at 300 baud.</p>
+            <button type="button" data-ui="carrier-test" class="test-key">Check frequencies</button>
+            <p data-ui="carrier-progress" role="status"></p><ol data-ui="carrier-results" class="station-carrier-results"></ol>
           </section>
           <section class="sheet-section log-section" aria-labelledby="station-log-title">
             <div class="sheet-heading">
@@ -350,6 +363,9 @@ export function mountStation(root: HTMLElement): () => void {
   }
 
   function updateMeter(): void {
+    const work = station.workload()
+    setText(ui('mic-work'), work ? `${work.peakWorkMs.toFixed(1)} ms per ${work.blockMs.toFixed(1)} ms of audio` : '—')
+    setText(ui('mic-queue'), work ? `${Math.round(work.peakQueueMs)} ms` : '—')
     const listening = state.phase === 'listening' && !document.hidden
     const rx = listening ? station.receiver() : null
     if (rx) {
@@ -400,7 +416,7 @@ export function mountStation(root: HTMLElement): () => void {
     setText(error, valid ? '' : `Shorten the message by ${-remaining} ${remaining === -1 ? 'byte' : 'bytes'}.`)
     setText(ui('byte-count'), `${bytes}/${MAX_TEXT_BYTES} bytes`)
     send.disabled = state.phase !== 'listening' || state.peers.length === 0 || state.volume === 0 || transmittingDraft || !valid || bytes === 0
-      || speedRunning(state)
+      || speedRunning(state) || state.carriers?.state === 'running'
   }
 
   function speedRunning(s: StationState): boolean {
@@ -410,8 +426,17 @@ export function mountStation(root: HTMLElement): () => void {
   function updateSpeed(s: StationState): void {
     const run = s.speed
     const active = speedRunning(s)
-    speedStart.disabled = s.phase !== 'listening' || !s.peers.length || s.volume === 0 || active || transmittingDraft || s.check === 'waiting'
-    speedPeer.disabled = !s.peers.length || active
+    const scanning = s.carriers?.state === 'running'
+    const unavailable = s.phase !== 'listening' || !s.peers.length || s.volume === 0 || active || transmittingDraft || s.check === 'waiting'
+    speedStart.disabled = unavailable || scanning
+    speedPeer.disabled = !s.peers.length || active || scanning
+    const scanButton = ui<HTMLButtonElement>('carrier-test')
+    scanButton.disabled = !scanning && unavailable
+    setText(scanButton, scanning ? 'Stop frequency check' : 'Check frequencies')
+    const survey = s.carriers
+    setText(ui('carrier-progress'), survey ? (scanning ? 'Checking ' + (survey.rows.find(r => r.channel === survey.current)!.hz / 1000).toFixed(1) + ' kHz' : survey.state === 'complete' ? 'Check complete' : 'Check stopped') + ' · ' + peerName(s, survey.peer) : '')
+    const rows = survey ? rankedCarriers(survey.rows) : []
+    ui('carrier-results').replaceChildren(...rows.map(r => textNode('li', '', `${(r.hz/1000).toFixed(1)} kHz · ${r.times.length}/${r.sent} round trips${r.times.length ? ' · ' + duration(r.times.reduce((a,b)=>a+b,0)/r.times.length) + ' average' : r.sent === CHECK_PASSES ? ' · No reply' : ''}`)))
     const selected = s.peers.find(p => p.id === Number(speedPeer.value))
     const mode = active && run ? run.mode : selected?.mode
     setText(ui('speed-limit'), mode
@@ -517,12 +542,13 @@ export function mountStation(root: HTMLElement): () => void {
     const operator = s.role === 'host' ? `Hosting as ${s.name}` : `Joined as ${s.name}`
     setText(ui('operator'), s.phase === 'starting' ? 'Waiting for microphone permission…' : operator)
     host.disabled = join.disabled = name.disabled = s.phase === 'starting'
-    check.hidden = s.phase === 'starting'
-    check.disabled = s.phase !== 'listening' || s.check === 'waiting' || s.volume === 0 || speedRunning(s)
+    check.hidden = s.phase === 'starting' || s.phase === 'paused'
+    ui('resume-sound').hidden = s.phase !== 'paused'
+    check.disabled = s.phase !== 'listening' || s.check === 'waiting' || s.volume === 0 || speedRunning(s) || s.carriers?.state === 'running'
     setText(stop, s.phase === 'starting' ? 'Cancel request' : 'Stop microphone')
     setText(ui('check-label'), s.check === 'waiting' ? 'Awaiting reply…' : s.role === 'host' ? 'Check crew links' : 'Check host link')
     carrier.value = String(s.carrierHz)
-    carrier.disabled = busy || s.check === 'waiting'
+    carrier.disabled = busy || s.check === 'waiting' || s.carriers?.state === 'running'
     volume.value = String(Math.round(s.volume * 100))
     volume.disabled = busy
     setText(ui('volume-value'), `${volume.value}%`)
@@ -531,6 +557,14 @@ export function mountStation(root: HTMLElement): () => void {
     const messageHint = !active ? 'Host or join a table to send.' : s.peers.length === 0 ? 'Confirm a phone before sending.' : 'The delivery receipt identifies the phone that heard your message.'
     setText(ui('message-hint'), messageHint)
     setText(ui('sample-rate'), s.sampleRate ? `${s.sampleRate / 1000} kHz` : 'Mic off')
+    const unknown = s.sampleRate ? 'Unreported' : 'Mic off'
+    const dsp = (v: boolean | string | undefined) => v === undefined ? unknown : typeof v === 'string' ? v : v ? 'On' : 'Off'
+    setText(ui('mic-rate'), s.mic?.sampleRate ? (s.mic.sampleRate / 1000) + ' kHz' : unknown)
+    setText(ui('mic-channels'), s.mic?.channelCount?.toString() ?? unknown)
+    setText(ui('mic-echo'), dsp(s.mic?.echoCancellation))
+    setText(ui('mic-noise'), dsp(s.mic?.noiseSuppression))
+    setText(ui('mic-gain'), dsp(s.mic?.autoGainControl))
+    setText(ui('mic-backend'), s.backend ? s.backend + ' → Web Worker' : 'Mic off')
     setText(ui('baud'), s.frame ? s.frame.result.baud + ' baud received' : 'Auto · 75 / 150 / 300 / 600 baud')
     setText(ui('sent'), String(s.sent))
     setText(ui('received'), String(s.received))
@@ -568,6 +602,11 @@ export function mountStation(root: HTMLElement): () => void {
   host.onclick = () => { void start('host') }
   join.onclick = () => { void start('crew') }
   check.onclick = () => { void station.checkLink() }
+  ui('resume-sound').onclick = () => { void station.resumeSound() }
+  ui('carrier-test').onclick = () => {
+    if (state.carriers?.state === 'running') station.cancelCarrierCheck()
+    else if (speedPeer.value) void station.testCarriers(Number(speedPeer.value))
+  }
   speedPeer.onchange = () => updateSpeed(state)
   speedStart.onclick = () => { if (speedPeer.value) void station.testSpeed(Number(speedPeer.value)) }
   stop.onclick = async () => {

@@ -1,16 +1,18 @@
 import type { Player, SessionGame } from '../games/contract';
-import type { GameRoom, SaveStore } from '../play/room';
-import type { Link } from './link';
+import type { GameRoom, RoomOptions } from '../play/room';
+import type { Clock, Link } from './link';
+import { GuestSave } from './guest-checkpoint';
 import { HostSave } from './host-checkpoint';
 import { ClientSession, HostSession } from './session';
 
 export function openSessionRoom(link: Link, role: 'host' | 'crew', name: string, game: SessionGame,
-  options: { gameId: number; maxPlayers: number; lobbyChoice?:number; resume?: boolean; store?: SaveStore }, changed: () => void, closeLink: () => Promise<void>,
-  playerId: number, linkStatus: () => string = () => ''): GameRoom {
+  options: RoomOptions & {clock?: Clock}, changed: () => void, closeLink: () => Promise<void>,
+  playerId: number, linkStatus: () => string = () => '', sound?: {readonly paused: boolean; resume(): Promise<void>}): GameRoom {
   const session = role === 'host' ? new HostSession(link, game, { ...options, name, playerId })
     : new ClientSession(link, game, { ...options, name });
   let failure = '';
   const save = new HostSave(options.store, options.gameId);
+  const guest = new GuestSave(options.store, options.guestKey ?? 'guest.checkpoint.' + options.gameId);
   session.onChange = () => {
     if (session instanceof HostSession && session.started) save.write(session.checkpoint());
     changed();
@@ -20,9 +22,20 @@ export function openSessionRoom(link: Link, role: 'host' | 'crew', name: string,
       try { session.restore(save.read()); }
       catch (error) { session.close(); game.reset(); throw error; }
     } else session.openLobby();
-  } else void session.join(playerId).catch((error: Error) => { failure = error.message; changed(); });
+  } else {
+    if (options.resume) {
+      try { session.restore(guest.read(), playerId); }
+      catch (error) { session.close(); game.reset(); throw error; }
+    }
+    session.onCheckpoint = value => guest.write(value);
+    void session.join(playerId).catch((error: Error) => { failure = error.message; changed(); });
+  }
 
   return {
+    get soundPaused() { return !!sound?.paused; },
+    resumeSound: sound?.resume,
+    get catchingUp() { return session instanceof ClientSession && session.catchingUp; },
+    get awaitingOrder() { return session instanceof ClientSession && session.awaitingOrder; },
     get connections() { return session.connections; },
     get players(): Player[] {
       if (session instanceof HostSession) return session.lobbyPlayers;
@@ -40,8 +53,8 @@ export function openSessionRoom(link: Link, role: 'host' | 'crew', name: string,
       return session instanceof HostSession ? session.submit(data) === 0 : (await session.submit(data)).ok;
     },
     standIn: session instanceof HostSession ? (slot, data) => session.standIn(slot, data) : undefined,
-    requestUpdate: session instanceof ClientSession ? () => session.requestSync() : undefined,
-    discard: session instanceof HostSession ? () => save.discard() : undefined,
+    requestUpdate: session instanceof ClientSession ? () => session.reconnect() : undefined,
+    discard: session instanceof HostSession ? () => save.discard() : () => { session.onCheckpoint = null; guest.discard(); },
     async close() { session.close(); await closeLink(); },
   };
 }

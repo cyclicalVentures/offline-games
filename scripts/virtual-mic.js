@@ -23,8 +23,9 @@
     silence.start();
     return mic;
   };
+  window.suspendTestSound = () => micContext.suspend();
   window.playIntoMic = ({ rate, pcm }) => {
-    if (!mic) return;
+    if (!mic || micContext.state !== 'running') return;
     const bytes = Uint8Array.from(atob(pcm), c => c.charCodeAt(0));
     const samples = new Float32Array(bytes.buffer);
     const buffer = micContext.createBuffer(1, samples.length, rate);

@@ -187,6 +187,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       return false;
     }
     draft = o;
+    controller.saveDraft(instance, o);
     play.draft = o;
     play.preview = preview;
     ui.warning = '';
@@ -400,7 +401,8 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
     const focusKey = focused?.closest<HTMLElement>('[data-action]')?.dataset;
     const priorDialog = !!root.querySelector('[role="dialog"]');
     const last = g.reports.at(-1);
-    if (last && last !== seenReport) {
+    if (last && (c.restored || c.catchingUp || (c.busy && c.seat === null))) seenReport = last;
+    if (last && last !== seenReport && !c.busy && !c.catchingUp) {
       seenReport = last;
       startReplay(last);
     }
@@ -410,11 +412,11 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
     if (c.kind === 'setup') {
       page = setupScreen(
         setup,
-        c.resumeHost,
+        c,
         c.busy,
         nameError || (showSetupStatus ? c.status : ''),
       );
-    } else if (!s.ships.length) page = lobbyScreen(c.kind === 'host', c.players, setup, c.busy, c.status);
+    } else if (!s.ships.length || c.catchingUp) page = lobbyScreen(c.kind === 'host', c.players, setup, c.busy || c.soundPaused, c.status);
     else if (replay) {
       const r = replay,
         step = r.steps[r.at],
@@ -442,7 +444,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       const slot = c.seat ?? 0;
       // The public handoff is painted even during the local room's synchronous reveal callback.
       page = `<main class="fl-interlude">${scoreBar(g, ui.scores)}${handoffScreen(s.ships[slot].name, slot, s.round)}${c.restored ? '<p class="fl-restored">Game resumed from this phone.</p>' : ''}</main>`;
-    } else if (c.seat === null || c.locked.includes(c.seat) || c.busy) {
+    } else if (c.seat === null || c.locked.includes(c.seat) || c.busy || c.awaitingOrder) {
       page = `<main class="fl-interlude">${scoreBar(g, ui.scores)}${waitingScreen(
         c.status,
         c.locked,
@@ -454,7 +456,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
         key = s.seed + '-' + s.voyage + '-' + s.round + '-' + slot;
       if (instance !== key || !draft) {
         instance = key;
-        draft = g.idle(slot);
+        draft = controller.readDraft(key, slot);
         ui = freshSettings();
         closeOverlay();
         if (s.round === 1 && s.voyage === 1 && getPref('tutorial') !== 'seen') ui.tutorial = 0;
@@ -466,9 +468,9 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
         }
       }
       play = { game: g, state: s, slot, ui, draft, preview: g.preview(slot, draft), replay: false };
-      page = `<main class="fl-game">${scoreBar(g, ui.scores)}${statusBar(play)}${mapScreen(play)}<div class="fl-lower">${panel(play)}${energyRail(play)}</div></main>`;
+      page = `<main class="fl-game">${scoreBar(g, ui.scores)}${statusBar(play)}${mapScreen(play)}<div class="fl-lower">${panel(play)}${energyRail(play, c.soundPaused)}</div></main>`;
       if (
-        c.status &&
+        !c.soundPaused && c.status &&
         /unconfirmed|retry|missed|pause|error|could not|waiting for reveal|out.of.sync/i.test(c.status)
       )
         page += `<aside class="fl-radio-alert" role="status">${escape(c.status)} ${c.kind === 'crew' ? '<button data-action="update">Request update</button>' : ''}</aside>`;
@@ -491,7 +493,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
         locked: c.locked,
         confirmSlot,
         shared: replay ? replay.shared : c.handoff || !play,
-      });
+      }) + (c.soundPaused ? `<aside class="fl-radio-alert fl-sound-paused" role="status">${escape(c.status || 'Sound paused.')} <button data-action="resume-sound">Resume sound</button></aside>` : '');
     if (play) layoutChart(root, play);
     root.style.setProperty('--fl-active-flag', colors[play?.slot ?? 0]);
     animateScores(
@@ -617,7 +619,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       draw();
       return;
     }
-    if (action === 'confirm-leave' || action === 'rematch') {
+    if (action === 'confirm-leave' || action === 'park-game' || action === 'rematch') {
       const oldNames = s.ships.map((sh) => sh.name),
         hulls = s.ships.map((sh) => sh.hull),
         length = s.length;
@@ -647,7 +649,8 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
           else if (mode === 'host') void controller.host(oldNames[who], hulls[who]);
           else if (mode === 'crew') void controller.join(oldNames[who], hulls[who]);
         });
-      } else void controller.restart();
+      } else if (action === 'park-game') void controller.leave();
+      else void controller.restart();
       return;
     }
     if (action === 'watch-replay') {
@@ -691,9 +694,12 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       draw();
       return;
     }
-    if (action === 'resume-host') {
+    if (action === 'resume-sound') { void controller.resumeSound(); return; }
+    if (action === 'resume-local') { controller.resumeLocal(); return; }
+    if (action === 'resume-host' || action === 'resume-crew') {
       showSetupStatus = true;
-      void controller.resumeHost(soundName());
+      if (action === 'resume-host') void controller.resumeHost(soundName());
+      else void controller.resumeCrew(soundName());
       return;
     }
     if (action === 'setup-back') {
@@ -975,6 +981,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       case 'mate': {
         const suggested = g.suggest(play.slot);
         draft = structuredClone(suggested);
+        controller.saveDraft(instance, draft);
         play.draft = draft;
         ui.unit = null;
         panelTo('ship');

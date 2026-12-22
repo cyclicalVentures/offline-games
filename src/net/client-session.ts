@@ -2,6 +2,7 @@ import { controlFor, profileBaud, profileFromId, profileId, type WireMode } from
 import { retryChannel, sharedChannels } from './acoustic-channels';
 import { newPlayerId } from '../player';
 import type { FrameReading } from './link';
+import type { GuestCheckpoint } from './guest-checkpoint';
 import type { PeerConnection } from '../play/room';
 import { readBatch, sameBytes } from '../play/turn-batch';
 import { type LogEntry, logPacketSize, NO_INDEX, type Packet, SLOT_SYSTEM, SRC_HOST, SRC_NONE, T } from './packet';
@@ -33,6 +34,12 @@ export class ClientSession extends SessionBase {
   }
   private pending = new Map<number, LogEntry>();
   private pseq = 0;
+  private hostId = 0;
+  private savedOrder: GuestCheckpoint['order'] = null;
+  private retrySavedOrder = false;
+  onCheckpoint: ((value: GuestCheckpoint) => void) | null = null;
+  get catchingUp() { return this.joinState !== 'joined' || this.have + 1 < this.hostLogLen; }
+  get awaitingOrder() { return !!this.savedOrder; }
   private outstanding: PendingProposal | null = null;
   private hostLogLen = 0;
   private hostContact: PeerConnection['status'] = 'heard';
@@ -99,13 +106,63 @@ export class ClientSession extends SessionBase {
     return this.link.supportsChannel?.(channel) === false ? 0 : channel;
   }
 
+  restore(saved: GuestCheckpoint, playerId: number) {
+    if (!saved.hostId || !saved.session || saved.slot < 1 || saved.playerId !== playerId || saved.gameId !== this.gameId)
+      throw new Error('This seat belongs to another game or phone.');
+    this.slot = saved.slot;
+    this.sessionId = saved.session;
+    this.hostId = saved.hostId;
+    this.pseq = saved.pseq;
+    this.savedOrder = saved.order;
+    this.retrySavedOrder = !!this.savedOrder;
+    try {
+      for (const entry of saved.log) {
+        if (entry.index !== this.have + 1) throw new Error();
+        this.applyEntry({ ...entry, data: Uint8Array.from(entry.data) });
+        this.have = entry.index;
+      }
+      if (this.game.hash() !== saved.hash) throw new Error();
+    } catch {
+      // Keep the identity and sealed intent. Ask the original host for a clean replay.
+      this.resetLocal();
+    }
+  }
+
+  private persist() {
+    if (!this.onCheckpoint || this.closed || !this.hostId || this.joinState !== 'joined') return;
+    this.onCheckpoint({ session: this.sessionId, hostId: this.hostId, playerId: this.playerId,
+      slot: this.slot, gameId: this.gameId, pseq: this.pseq, order: this.savedOrder,
+      hash: this.game.hash(), log: this.log.map(e => ({ ...e, data: [...e.data] })) });
+  }
+
+  private reconcileOrder() {
+    const order = this.savedOrder;
+    if (!order || this.catchingUp) return;
+    if (order.turn !== this.game.simultaneous?.turn || this.locked.includes(this.slot) ||
+      !Array.isArray(order.data) || this.game.validate(this.slot, Uint8Array.from(order.data))) {
+      this.savedOrder = null;
+      this.retrySavedOrder = false;
+    } else if (this.retrySavedOrder && !this.outstanding) {
+      this.retrySavedOrder = false;
+      void this.submit(Uint8Array.from(order.data)).catch(() => this.setStatus('Order unconfirmed. Request an update.'));
+    }
+  }
+
+  async reconnect() {
+    if (this.joinState === 'joining') return;
+    if (this.joinState !== 'joined') { await this.join(this.playerId); return; }
+    this.retrySavedOrder = !!this.savedOrder;
+    await this.requestSync();
+  }
+
   /** Join a hosted game. Pass a saved player ID to rejoin the same slot after a reload. */
   async join(playerId = newPlayerId()): Promise<boolean> {
     this.playerId = playerId;
     this.joinState = 'joining';
     const common = sharedChannels(this.link);
     this.link.listen(common);
-    this.setStatus('Calling the host…');
+    const resume = this.hostId ? {hostId: this.hostId, have: this.have < 0 ? NO_INDEX : this.have, hash: this.game.hash()} : undefined;
+    this.setStatus(resume ? 'Calling your host to rejoin…' : 'Calling the host…');
     const lanes = Array.from({ length: this.link.numChannels - 1 }, (_, i) => i + 1)
       .filter(ch => this.link.supportsChannel?.(ch) !== false);
     for (let attempt = 0; attempt < 12 && !this.closed && this.joinState === 'joining'; attempt++) {
@@ -122,10 +179,10 @@ export class ClientSession extends SessionBase {
         if (this.closed || this.joinState !== 'joining') break;
       }
       try { await this.send(
-        { type: T.Join, session: 0, src: SRC_NONE, playerId: this.playerId, gameId: this.gameId, name: this.name, adaptive: true, lobbyChoice:this.lobbyChoice },
+        { type: T.Join, session: resume ? this.sessionId : 0, src: SRC_NONE, playerId: this.playerId, gameId: this.gameId, name: this.name, adaptive: true, lobbyChoice:this.lobbyChoice, resume },
         channel, sharedChannels(this.link), mode, 0, () => this.joinState === 'joining',
       ); } catch (error) { if (error instanceof ChannelOccupied) continue; throw error; }
-      const reply = this.airtime(14, controlFor(mode)) + 780;
+      const reply = this.airtime(resume ? 22 : 20, controlFor(mode)) + 780;
       await this.waitForFeedback(() => this.joinState !== 'joining', reply, reply * Math.max(2, lanes.length), common);
       if (this.closed) return false;
       if (this.joinState === 'joining') this.setStatus('No reply. Trying another signal…');
@@ -173,12 +230,16 @@ export class ClientSession extends SessionBase {
 
   /** Propose an event; resolves once the host commits it (or rejects / we give up). */
   async submit(data: Uint8Array): Promise<SubmitResult> {
-    if (this.outstanding || !this.started || this.have + 1 < this.hostLogLen || logPacketSize([{ data }]) > this.link.mtu)
+    if (this.outstanding || !this.started || this.catchingUp || logPacketSize([{ data }]) > this.link.mtu)
       return { ok: false, reason: 'rejected', code: 254 };
-    this.pseq = (this.pseq + 1) & 0xff;
+    if (this.savedOrder && !sameBytes(data, Uint8Array.from(this.savedOrder.data)))
+      return { ok:false, reason:'rejected', code:254 };
+    this.pseq = this.savedOrder?.pseq ?? ((this.pseq + 1) & 0xff);
     const o: PendingProposal = { pseq: this.pseq, turn:this.game.simultaneous?.turn ?? 0,
       heard:null, after:this.have, data:data.slice(), result:null };
     this.outstanding = o;
+    if (o.turn) this.savedOrder = {turn:o.turn, pseq:o.pseq, data:[...o.data]};
+    this.persist();
     const tried = new Map<number, Set<WireMode>>();
     let channel = this.myChannel;
     try {
@@ -241,7 +302,10 @@ export class ClientSession extends SessionBase {
       if (this.started && this.have + 1 >= this.hostLogLen) this.setStatus('');
       return o.result;
     } finally {
+      if (o.result) this.savedOrder = null;
       this.outstanding = null;
+      this.persist();
+      this.changed();
     }
   }
 
@@ -258,10 +322,11 @@ export class ClientSession extends SessionBase {
   protected onPacket(p: Packet, receivedChannel: number, mode: WireMode, reading?: FrameReading) {
     if (p.type === T.Welcome) {
       if (this.joinState !== 'joining' || p.src !== SRC_HOST || p.playerId !== this.playerId || p.gameId !== this.gameId) return;
+      if (this.hostId && (p.hostId !== this.hostId || p.session !== this.sessionId || (p.slot !== SRC_NONE && p.slot !== this.slot))) return;
       if (p.slot === SRC_NONE) {
         this.joinState = 'full';
       } else {
-        if (this.sessionId !== p.session) {
+        if (this.sessionId !== p.session || (this.hostId && this.have >= 0 && p.verified !== this.have)) {
           this.resetLocal();
           this.quality.clear();
         }
@@ -278,8 +343,11 @@ export class ClientSession extends SessionBase {
         }
         this.seals = p.seals ?? { turn:0, mask:0 };
         this.sessionId = p.session;
+        this.hostId = p.hostId ?? 0;
         this.hostLogLen = p.logLen;
         this.joinState = 'joined';
+        this.reconcileOrder();
+        this.persist();
         this.debug(`welcomed as slot ${p.slot}, session ${p.session}`);
       }
       this.notifier.notify();
@@ -300,6 +368,7 @@ export class ClientSession extends SessionBase {
         if (heardMode) order.heard = { channel:p.channel, mode:heardMode };
         order.result = { ok:true };
       }
+      if (this.savedOrder) { this.reconcileOrder(); this.persist(); }
       this.changed();
       this.notifier.notify();
       return;
@@ -324,7 +393,7 @@ export class ClientSession extends SessionBase {
       this.pending.delete(e.index);
       if (e.slot === SLOT_SYSTEM && e.data[0] === SYS_REVEAL && this.game.simultaneous && this.outstanding?.turn === e.data[1]) {
         const inputs = readBatch(e.data.subarray(1), this.players.length, this.game.simultaneous.inputBytes);
-        if (sameBytes(inputs[this.slot], this.outstanding.data)) this.outstanding.result = { ok:true };
+        this.outstanding.result = sameBytes(inputs[this.slot], this.outstanding.data) ? { ok:true } : { ok:false, reason:'rejected', code:1 };
       }
       this.applyEntry(e);
       this.have = e.index;
@@ -342,6 +411,8 @@ export class ClientSession extends SessionBase {
       void this.requestSync(true);
       return;
     }
+    this.reconcileOrder();
+    this.persist();
     this.ackMode = controlFor(mode);
     const repeated = last <= this.lastAckThrough;
     const replyChannel = repeated || (this.guestCount === 1 && receivedChannel !== 0)

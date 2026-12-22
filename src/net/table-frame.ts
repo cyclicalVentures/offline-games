@@ -7,9 +7,9 @@ export const MAX_TEXT_BYTES = 120;
 export const SPEED_BLOCKS = 3;
 export const SPEED_BLOCK_BYTES = 64;
 
-export enum Signal { Join = 1, Welcome, Receipt, RollCall, Text, SpeedBlock, SpeedRequest, SpeedReport, TextReceipt }
+export enum Signal { Join = 1, Welcome, Receipt, RollCall, Text, SpeedBlock, SpeedRequest, SpeedReport, TextReceipt, CarrierProbe, CarrierEcho }
 export type SpeedSignal = Signal.SpeedBlock | Signal.SpeedRequest | Signal.SpeedReport;
-type BinarySignal = SpeedSignal | Signal.TextReceipt;
+type BinarySignal = SpeedSignal | Signal.TextReceipt | Signal.CarrierProbe | Signal.CarrierEcho;
 type Address = { from: number; to: number; token: number };
 export type TableFrame = Address & (
   { type: Exclude<Signal, BinarySignal>; body: string } | { type: BinarySignal; body: Uint8Array }
@@ -33,10 +33,11 @@ export function parseTableFrame(bytes: Uint8Array): TableFrame | null {
   const from = reader.read(32);
   const to = reader.read(32);
   const token = reader.read(16);
-  if (!from || !token || type < Signal.Join || type > Signal.TextReceipt) return null;
+  if (!from || !token || type < Signal.Join || type > Signal.CarrierEcho) return null;
   const body = bytes.subarray(TABLE_HEADER_BYTES);
-  if (type === Signal.SpeedBlock || type === Signal.SpeedRequest || type === Signal.SpeedReport || type === Signal.TextReceipt) {
+  if (type === Signal.SpeedBlock || type === Signal.SpeedRequest || type === Signal.SpeedReport || type === Signal.TextReceipt || type === Signal.CarrierProbe || type === Signal.CarrierEcho) {
     if (!to) return null;
+    if ((type === Signal.CarrierProbe || type === Signal.CarrierEcho) && body.length !== 2) return null;
     if (type === Signal.TextReceipt && (body.length !== 1 || !profileFromId(body[0]))) return null;
     if (type === Signal.SpeedBlock && (body.length !== 1 + SPEED_BLOCK_BYTES || body[0] >= SPEED_BLOCKS)) return null;
     if (type === Signal.SpeedRequest && body.length !== 0) return null;

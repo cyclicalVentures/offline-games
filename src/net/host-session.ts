@@ -104,7 +104,7 @@ export class HostSession extends SessionBase {
     }
     if(saved.gameState!==undefined && JSON.stringify(saved.gameState)!==JSON.stringify(this.game.checkpoint?.())) throw new Error('Saved fleet and replay disagree.');
     for (const client of saved.clients) this.clients.set(client.slot, { ...client, rate:new PeerRate(),
-      assumed:-1, acked:-1, lastPseq:-1, misses:0, lost:false });
+      assumed:this.log.length - 2, acked:-1, lastPseq:-1, misses:0, lost:false });
     for (const [slot, data] of saved.sealed) {
       if (!this.inbox.stage(this.game, this.players.length, slot, Uint8Array.from(data))) throw new Error('Invalid saved order.');
     }
@@ -179,9 +179,10 @@ export class HostSession extends SessionBase {
 
   protected onPacket(p: Packet, channel: number, mode: WireMode, reading?: FrameReading) {
     if (p.type === T.Join) {
-      if (p.gameId !== this.gameId || p.playerId === this.hostId) return;
+      if (p.gameId !== this.gameId || p.playerId === this.hostId ||
+        (p.session && (p.session !== this.sessionId || p.resume?.hostId !== this.hostId))) return;
       let c = [...this.clients.values()].find((x) => x.playerId === p.playerId);
-      if (!c && this.lobbyOpen && this.clients.size < this.maxPlayers - 1) {
+      if (!c && !p.session && this.lobbyOpen && this.clients.size < this.maxPlayers - 1) {
         let slot = 1;
         while (this.clients.has(slot)) slot++;
         c = { rate: null, slot, name: p.name || defaultPlayerName(p.playerId), playerId: p.playerId, lobbyChoice:p.lobbyChoice, acked: -1, assumed: -1, lastPseq: -1, misses: 0, lost: false };
@@ -190,7 +191,14 @@ export class HostSession extends SessionBase {
         this.changed();
       }
       const answerOn = sharedChannels(this.link).includes(channel) ? channel : 0;
+      let verified: number | undefined;
       if (c) {
+        if (p.resume) {
+          const {have, hash} = p.resume;
+          verified = have < this.hashes.length && hash === this.hashes[have] ? have : NO_INDEX;
+          c.acked = c.assumed = verified === NO_INDEX ? -1 : verified;
+          c.misses = 0;
+        }
         c.downlink = answerOn;
         this.quality.heard(c.slot, this.clock.now(), mode, reading);
         if (this.lobbyOpen && c.lobbyChoice!==p.lobbyChoice) {
@@ -201,7 +209,7 @@ export class HostSession extends SessionBase {
         c.rate = p.adaptive || mode !== 'legacy' ? c.rate ?? new PeerRate(mode) : null;
       }
       this.control.push({
-        p: { type: T.Welcome, session: this.sessionId, src: SRC_HOST, playerId: p.playerId, slot: c ? c.slot : SRC_NONE, gameId: this.gameId, logLen: this.log.length, adaptive: true,
+        p: { type: T.Welcome, session: this.sessionId, src: SRC_HOST, playerId: p.playerId, slot: c ? c.slot : SRC_NONE, gameId: this.gameId, logLen: this.log.length, adaptive: true, hostId: this.hostId, verified,
           seals:c && this.started && this.game.simultaneous ? { turn:this.game.simultaneous.turn, mask:this.inbox.mask } : undefined },
         channel: answerOn, mode: controlFor(mode),
       });

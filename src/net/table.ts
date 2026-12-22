@@ -4,6 +4,7 @@ import { defaultPlayerName } from '../player';
 import { retryChannel, sharedChannels } from './acoustic-channels';
 import { commonMode, PeerRate, retryMode } from './rate-control';
 import { TextReceipts } from './text-receipt';
+import { CarrierCheck } from './carrier-check';
 import { LinkSpeedTest } from './speed-test';
 import { encodeTableFrame, MAX_TEXT_BYTES, parseTableFrame, Signal, TABLE_HEADER_BYTES, type TableFrame } from './table-frame';
 export { encodeTableFrame, MAX_NAME_BYTES, MAX_TEXT_BYTES, Signal, type TableFrame } from './table-frame';
@@ -54,6 +55,7 @@ export class Table {
   received = 0;
   readonly speed: LinkSpeedTest;
   readonly receipts: TextReceipts;
+  readonly carriers = new CarrierCheck(() => this.changed());
   private confirmedChannels = new Map<number, number>();
   private rates = new Map<number, PeerRate>();
   private feedbackIndex = 0;
@@ -97,6 +99,7 @@ export class Table {
 
   close() {
     this.closed = true;
+    this.carriers.cancel();
     this.speed.close();
     this.receipts.close();
     clearTimeout(this.upgradeTimer);
@@ -139,7 +142,8 @@ export class Table {
   /** Listen before transmitting. Responses get shorter backoffs than fresh calls. */
   private send(type: Signal, to: number, token: number, body: string | Uint8Array = '', current = () => true, attempt = 1, mode: WireMode = 'legacy', from = this.id, channel = this.route(to, attempt)): Promise<boolean> {
     const text = type === Signal.Text && from === this.id;
-    const usesDataQueue = type === Signal.Text || type === Signal.SpeedBlock || type === Signal.SpeedRequest;
+    const survey = type === Signal.CarrierProbe || type === Signal.CarrierEcho;
+    const usesDataQueue = type === Signal.Text || type === Signal.SpeedBlock || type === Signal.SpeedRequest || type === Signal.CarrierProbe;
     const frame = encodeTableFrame({ type, from, to, token, body });
     const requestedAt = performance.now();
     const timing: TransmissionTiming = {
@@ -156,7 +160,7 @@ export class Table {
 
     const sendWhenClear = async () => {
       if (this.closed || !current()) return false;
-      const response = type === Signal.Welcome || type === Signal.Receipt || type === Signal.SpeedReport || type === Signal.TextReceipt;
+      const response = type === Signal.Welcome || type === Signal.Receipt || type === Signal.SpeedReport || type === Signal.TextReceipt || type === Signal.CarrierEcho;
       const backoff = (afterBusy = false) => {
         if (usesDataQueue) return afterBusy ? 650 + Math.random() * 220 : 80 + Math.random() * 200;
         if (response) return 300 + Math.random() * 100;
@@ -177,6 +181,7 @@ export class Table {
         } else if (this.link.isBusy(channel)) {
           if (!busySince) busySince = now;
           if (this.link.receiving && !this.link.receiving(channel) && now - busySince > 1300) {
+            if (survey) return false;
             blockedChannels.add(channel);
             const clear = sharedChannels(this.link).find(ch => !blockedChannels.has(ch));
             if (clear === undefined) throw new Error('Both carriers are occupied.');
@@ -238,8 +243,20 @@ export class Table {
   }
 
   testSpeed(peer: number): Promise<boolean> {
-    if (!this.peers.has(peer)) return Promise.resolve(false);
+    if (!this.peers.has(peer) || this.carriers.result?.state === 'running') return Promise.resolve(false);
     return this.speed.start(peer, this.nextToken());
+  }
+
+  testCarriers(peer: number) {
+    if (!this.peers.has(peer) || (this.speed.result && this.speed.result.endedAt === null)) return Promise.resolve(false);
+    const candidates = this.channels().map(channel => ({channel, hz:this.link.frequencyHz?.(channel) ?? 0}));
+    const token = this.nextToken();
+    return this.carriers.run(peer, token, candidates, 1150 + this.link.airtimeMs(TABLE_HEADER_BYTES + 2, 'bpsk'),
+      (channel, pass, active) => this.send(Signal.CarrierProbe, peer, token, Uint8Array.of(channel, pass), active, 1, 'bpsk', this.id, channel));
+  }
+
+  private channels() {
+    return Array.from({length:this.link.numChannels}, (_,i) => i).filter(ch => this.link.supportsChannel?.(ch) !== false);
   }
 
   checkLink(): Promise<boolean> {
@@ -312,6 +329,7 @@ export class Table {
     const fresh = !this.peers.has(id);
     const rechecked = this.role === 'host' || this.check === 'waiting';
     this.peers.set(id, name);
+    if (fresh && this.peers.size === 1) this.link.listen(this.channels());
     // A busy table can pair two updated phones on a compatibility retry.
     // One quiet, optional modern call recovers their adaptive modes automatically.
     if (fresh && this.role === 'crew' && mode === 'legacy') {
@@ -332,6 +350,12 @@ export class Table {
 
   private receive(f: TableFrame, mode: WireMode, channel: number) {
     const { type, from, to, token, body } = f;
+    if (type === Signal.CarrierProbe || type === Signal.CarrierEcho) {
+      if (to !== this.id || !this.peers.has(from) || channel !== body[0]) return;
+      if (type === Signal.CarrierEcho) this.carriers.echo(from, token, channel, body[1]);
+      else void this.send(Signal.CarrierEcho, from, token, body, undefined, 1, 'bpsk', this.id, channel);
+      return;
+    }
     if (type === Signal.TextReceipt) {
       const used = profileFromId(body[0]);
       if (to === this.id && used && this.receipts.acknowledge(from, token, used)) {

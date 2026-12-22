@@ -4,6 +4,8 @@ import { chromium, webkit, type Page } from 'playwright-core';
 import { gameCarriers, recoveryFor } from '../src/net/acoustic-channels';
 import { connectAudio, type SpeakerBurst } from './virtual-phones';
 import { LENGTHS, type Length } from '../src/games/naval/fleet/model';
+import { FLEET_RULES, FLEET_GAME_ID } from '../src/games/naval/fleet/orders';
+import { fnv1a } from '../src/games/state-hash';
 const args = process.argv.slice(2),
   url = args.find((a) => !a.startsWith('--')) ?? 'http://localhost:4173/';
 const length = (args.find((a) => a.startsWith('--length='))?.slice(9) ?? 'standard') as Length;
@@ -107,20 +109,43 @@ try {
     const revealSeconds: number[] = [];
     for (let r = 1; r <= limit; r++) {
       await Promise.all(phones.map(p => p.getByTestId('fleet-first-mate').click(wait)));
+      const resume = args.includes('--resume') && r === 2;
+      if (resume) {
+        assert.equal(phones.length, 2);
+        const [host, guest] = phones;
+        await guest.evaluate(() => window.suspendTestSound());
+        await guest.getByRole('button', {name:'Resume sound'}).click(wait);
+        await guest.getByRole('button', {name:'Resume sound'}).waitFor({state:'hidden'});
+        // Close after Ready has saved the guest's exact bytes, before its carrier backoff ends.
+        await guest.getByTestId('fleet-ready').click(wait);
+        await Promise.all(phones.map(p => p.reload()));
+        await click(host,'resume-host');
+        await click(guest,'resume-crew');
+        await guest.getByRole('heading',{name:'Waiting for orders'}).waitFor(wait);
+        const draft = await host.evaluate(key => JSON.parse(localStorage.getItem(key)!).order, 'last-light.fleet.local.'+FLEET_RULES+'.draft.host');
+        assert.equal(draft.turn, r);
+        console.log('Reopened both offline installs after Ready and restored the guest seat and host draft.');
+      }
       weak = args.includes('--weak-link');
       const start = performance.now();
-      await Promise.all(phones.map(p => p.getByTestId('fleet-ready').click(wait)));
+      await Promise.all((resume ? phones.slice(0,1) : phones).map(p => p.getByTestId('fleet-ready').click(wait)));
       await Promise.all(phones.map(p =>
         p.getByTestId('fleet-replay-skip').or(p.getByTestId('fleet-replay-continue')).first().waitFor(wait)
       ));
       const seconds = (performance.now() - start) / 1000;
       revealSeconds.push(seconds);
       const scores = await Promise.all(phones.map(report));
+      const hosted = await phones[0].evaluate(key => JSON.parse(localStorage.getItem(key)!).gameState, 'host.checkpoint.'+FLEET_GAME_ID);
+      const hash = fnv1a(new TextEncoder().encode(JSON.stringify(hosted)));
+      for (const guest of phones.slice(1)) {
+        const saved = await guest.evaluate(key => JSON.parse(localStorage.getItem(key)!), 'last-light.fleet.local.'+FLEET_RULES+'.guest');
+        assert.equal(saved.hash, hash, 'Guest checkpoint must match the host after each reveal');
+      }
       assert.deepEqual(
         scores,
         phones.map(() => scores[0]),
       );
-      if (r === 1) {
+      if (r === 1 || (args.includes('--resume') && r === 3)) {
         for (const [i, phone] of phones.entries()) {
           await click(phone, 'menu');
           await click(phone, 'connections');
@@ -172,7 +197,13 @@ try {
             'Orders should fit an iPhone SE viewport',
           );
         }
-        await ready(p);
+        if (r === 2 && i === 1 && args.includes('--resume')) {
+          await p.getByTestId('fleet-first-mate').click(wait);
+          await click(p,'menu'); await click(p,'leave-game'); await click(p,'park-game');
+          await p.reload(); await click(p,'resume-local');
+          await p.getByTestId('fleet-handoff-open').click(wait);
+          await p.getByTestId('fleet-ready').click(wait);
+        } else await ready(p);
       }
       await report(p);
     }
