@@ -77,17 +77,6 @@ body:has(.fl-app) {
   height: 100vh;
   height: 100lvh;
 }
-body:has(> .fl-app) > #update:not([hidden]) {
-  position: fixed;
-  z-index: 12;
-  top: max(5px, env(safe-area-inset-top, 0px));
-  right: max(5px, env(safe-area-inset-right, 0px));
-  padding: 6px 9px;
-  border-radius: 4px;
-  color: #25413b;
-  background: #ffe0a5;
-  font: 700 15px/1.1 var(--cond, 'Fleet Condensed', sans-serif);
-}
 .fl-app *,
 .fl-app *::before,
 .fl-app *::after {
@@ -425,22 +414,15 @@ body:has(> .fl-app) > #update:not([hidden]) {
   gap: 17px;
   margin-top: 1px;
 }
-.fl-cover-nav button,
-.fl-earlier {
+.fl-cover-nav button {
   border: 0;
   background: none;
   color: #f6dcab;
   padding: 4px 0;
   font-size: 16px;
 }
-.fl-earlier,
 .fl-version {
   align-self: center;
-}
-.fl-earlier {
-  font-size: 13px;
-  text-underline-offset: 2px;
-  padding: 0;
 }
 .fl-version {
   color: #b3c4b2;

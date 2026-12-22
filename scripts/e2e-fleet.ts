@@ -31,7 +31,7 @@ async function open(i: number) {
   pages.push(p);
   p.on('pageerror', (e) => errors.push(e.message));
   await p.goto(url);
-  await p.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await p.waitForFunction(() => !!document.querySelector('app-update[data-offline-ready=true]'));
   await context.setOffline(true);
   await p.reload();
   await p.getByTestId('fleet-version').waitFor();
@@ -124,7 +124,10 @@ try {
     await p.goto(new URL('docs/map-study.html', url).href);
     await p.locator('#count2').click();
     assert.equal(await p.locator('#list button').count(), 21);
-    assert.equal(await p.locator('#wide').isVisible(), false);
+    for (const [captains, places] of [[3, 31], [4, 41]]) {
+      await p.locator('#count' + captains).click();
+      assert.equal(await p.locator('#list button').count(), places);
+    }
     console.log(version, 'completed local rounds:', limit, 'and reopened the fleet map offline.');
   }
   assert.deepEqual(errors, []);

@@ -973,20 +973,6 @@ summary {
   font-weight: 750;
 }
 
-.offline-status {
-  border-radius: .3rem;
-  padding: .52rem .63rem;
-  background: #f1e6cf;
-  color: #664b30;
-  font-size: .93rem;
-  font-weight: 650;
-}
-
-.offline-status[data-ready="true"] {
-  background: #dde8cf;
-  color: #285840;
-}
-
 .type-credits {
   margin-block-start: 1.1rem;
   border-block-start: 1px solid var(--rule);
@@ -1017,31 +1003,8 @@ summary {
   white-space: nowrap;
 }
 
-button#update:not([hidden]) {
-  position: fixed;
-  z-index: 2;
-  inset-inline-end: max(1rem, env(safe-area-inset-right));
-  inset-block-end: max(.85rem, env(safe-area-inset-bottom));
-  max-inline-size: calc(100% - 2rem);
-  min-block-size: 2.9rem;
-  border: 2px solid var(--navy);
-  border-radius: .5rem;
-  padding: .58rem .95rem;
-  background: var(--brass);
-  color: var(--ink);
-  box-shadow: 0 3px 6px #1c363738;
-  font: 700 1rem/1.25 var(--body);
-  cursor: pointer;
-}
 
-body:has(#update:not([hidden])) .station-shell {
-  padding-block-end: max(4.9rem, env(safe-area-inset-bottom));
-}
 
-button#update:focus-visible {
-  outline: 3px solid #b8481c;
-  outline-offset: 3px;
-}
 
 @media (hover: hover) {
   :is(.guide-button, .test-key):hover { background: #f1e5c9; }

@@ -70,7 +70,7 @@ export function mountStation(root: HTMLElement): () => void {
           <h1>Sonar Link</h1>
         </div>
         <nav class="station-tools" aria-label="Table activities">
-          <a class="guide-button" href="${new URLSearchParams(location.search).has('classic')?'./?classic=1':'./'}">Play Last Light</a>
+          <a class="guide-button" href="./">Play Last Light</a>
           <button class="guide-button" data-ui="open-guide" type="button" aria-haspopup="dialog">
             ${icon('guide')}<span>Field guide</span>
           </button>
@@ -239,7 +239,7 @@ export function mountStation(root: HTMLElement): () => void {
         <p>Move the phones closer, check that media volume is on and try another link check. If needed, select a lower carrier on every phone. Some people can hear these tones. Keep the speakers on the table and adjust the volume gradually.</p>
         <p>The input meter responds to room sound. A name in the roster confirms a two-way exchange, even when you can’t hear the tones. Check again after a phone moves. A sent message is logged when this phone finishes playing it. Check the receiving phone’s log for delivery.</p>
         <h3>Install before leaving Wi-Fi</h3>
-        <p data-ui="offline-status" class="offline-status" role="status"></p>
+        <app-update></app-update>
         <p>Open Sonar Link online on every phone.</p>
         <dl class="install-steps">
           <div><dt>iPhone · Safari</dt><dd>Open <strong>Share</strong> from the toolbar or page menu. Tap <strong>Add to Home Screen</strong>. Turn on <strong>Open as Web App</strong> if offered, then tap <strong>Add</strong>.</dd></div>
@@ -253,18 +253,6 @@ export function mountStation(root: HTMLElement): () => void {
   const ui = <T extends HTMLElement = HTMLElement>(name: string): T => root.querySelector<T>(`[data-ui="${name}"]`)!
   ui<HTMLAnchorElement>('barlow-license').href = new URL('./barlow-condensed-license.txt', import.meta.url).href
   ui<HTMLAnchorElement>('fugaz-license').href = new URL('./fugaz-one-license.txt', import.meta.url).href
-
-  let serviceWorker: ServiceWorkerContainer | undefined
-  try { serviceWorker = navigator.serviceWorker } catch { /* This address may not allow service workers. */ }
-  function updateOfflineStatus(): void {
-    const status = ui('offline-status')
-    if (!serviceWorker) setText(status, 'Offline installation is unavailable in this browser or at this address.')
-    else if (serviceWorker.controller) setText(status, 'Offline copy ready on this phone.')
-    else setText(status, 'Offline copy unconfirmed. Open the app online, then reload to check.')
-    status.dataset.ready = String(Boolean(serviceWorker?.controller))
-  }
-  serviceWorker?.addEventListener('controllerchange', updateOfflineStatus)
-  updateOfflineStatus()
 
   const carrier = ui<HTMLSelectElement>('carrier')
   for (const hz of CARRIER_OPTIONS) carrier.add(new Option(`${(hz / 1000).toFixed(1)} kHz`, String(hz)))
@@ -617,7 +605,6 @@ export function mountStation(root: HTMLElement): () => void {
     window.removeEventListener('storage', refreshPreferences)
     window.clearInterval(meterTimer)
     document.removeEventListener('visibilitychange', syncMeter)
-    serviceWorker?.removeEventListener('controllerchange', updateOfflineStatus)
     if (guide.open) guide.close()
     root.replaceChildren()
   }

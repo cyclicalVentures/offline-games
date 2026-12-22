@@ -1,0 +1,19 @@
+app-update { display: flex; align-items: center; justify-content: space-between; gap: .65rem; min-width:0; text-align:left; }
+app-update .pwa-detail { flex:1; min-width:0; }
+app-update [role=status] { display:block; font: 500 13px/1.25 system-ui,sans-serif; overflow-wrap: anywhere; }
+app-update progress { display:block; width:100%; height:4px; margin-top:5px; accent-color:#ecb969; }
+app-update progress[hidden] { display:none; }
+app-update button { flex:none; min-height:38px; padding:3px 8px; border:1px solid currentColor; border-radius:4px; background:transparent; color:inherit; font:600 13px/1.1 system-ui,sans-serif; cursor:pointer; }
+app-update button:disabled { opacity:.7; cursor:default; }
+app-update button:focus-visible { outline:3px solid #eeac58; outline-offset:2px; }
+.fl-cover-bill app-update { border-top:1px solid #6e8275; margin-top:2px; padding-top:4px; color:#fff1cf; }
+.fl-sheet app-update { margin-block:8px; }
+body[data-update-page] app-update { display:grid; gap:1rem; }
+body[data-update-page] app-update [role=status] { font-size:16px; }
+body[data-update-page] app-update button { justify-self:start; min-height:44px; background:#f3c477; color:#193b3c; padding:8px 16px; }
+@media(max-height:670px) and (orientation:portrait) {
+  .fl-cover-bill app-update { margin:0; padding-top:2px; }
+  .fl-cover-bill app-update button {min-height:32px}
+}
+.pwa-start { margin: max(24px,env(safe-area-inset-top)) auto; width:min(90%,24rem); color:#fff0cf; font:16px system-ui,sans-serif; }
+.pwa-start a { color:inherit; }

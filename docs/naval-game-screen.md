@@ -153,5 +153,3 @@ We have about six days. Build in this order, and test each step on a real iPhone
 6. Territory colors, place names, reefs and bigger ships.
 7. Hidden submarines and ROVs, and the sonar rings.
 8. Sound, vibration, the first-game pointing hand, the flagship picker and the end-of-game awards.
-
-Keep the current screen available from the menu until the new one is solid. The cruise build ships with whatever is finished and tested.

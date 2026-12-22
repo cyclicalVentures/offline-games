@@ -1,39 +1,170 @@
-/* Offline-first service worker. Generated at build time. */
+/* Generated as a small, self-contained updater. The game download can be retried independently. */
 const VERSION = '__VERSION__';
-const CACHE = 'sonar-link-' + VERSION;
 const ASSETS = __ASSETS__;
+const BUILT = __BUILT__;
+const UPDATE_PAGE = __UPDATE_PAGE__;
+const SCOPE = self.registration.scope;
+const PREFIX = 'last-light:' + SCOPE + ':';
+const CACHE = PREFIX + VERSION;
+const marker = new URL('.offline-complete', SCOPE).href;
+const index = new URL('index.html', SCOPE).href;
+const updateURL = new URL('update.html', SCOPE);
+const releaseURL = new URL('version.json', SCOPE);
+let previous;
+let readyCache;
+let running;
+let status = { phase: 'available', done: 0, total: ASSETS.length };
 
-self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))));
-});
-
-self.addEventListener('message', (e) => {
-  if (e.data === 'skipWaiting') self.skipWaiting();
-});
-
-self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('sonar-link-') && k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim()),
-  );
-});
-
-self.addEventListener('fetch', (e) => {
-  const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
-  e.respondWith(
-    caches.open(CACHE).then(async (c) => {
-      // Module and stylesheet requests can send a different Origin header
-      // than installation did. These are our own immutable, same-origin files.
-      const hit = await c.match(req, { ignoreSearch: true, ignoreVary: true });
-      if (hit) return hit;
-      if (req.mode === 'navigate') {
-        const shell = await c.match('./index.html', { ignoreVary: true });
-        if (shell) return shell;
+async function installedCaches() {
+  const names = await caches.keys();
+  const found = await Promise.all(names.map(async name => {
+    if (!(name.startsWith(PREFIX) || name.startsWith('sonar-link-'))) return null;
+    const cache = await caches.open(name);
+    if (name.startsWith(PREFIX)) {
+      const complete = await cache.match(marker);
+      return complete ? { name, built: (await complete.json()).built } : null;
+    }
+    // Older installed PWAs had one cache per complete game. Check its scope.
+    return await cache.match(index, {ignoreVary:true}) ? {name, built:0} : null;
+  }));
+  return found.filter(Boolean).sort((a,b) => b.built-a.built);
+}
+function lastComplete() {
+  if (readyCache) return Promise.resolve(readyCache);
+  return previous ??= installedCaches().then(found => {
+    const name = found.some(c => c.name === CACHE) ? CACHE : found[0]?.name;
+    fallbackAvailable = Boolean(name && name !== CACHE);
+    if (name === CACHE) readyCache = name;
+    return name;
+  });
+}
+let fallbackAvailable = false;
+const summary = () => ({fallback:fallbackAvailable, type:'last-light-update', version:VERSION, ...status});
+async function windows() {
+  return (await self.clients.matchAll({type:'window',includeUncontrolled:true}))
+    .filter(client => client.url.startsWith(SCOPE));
+}
+async function report(phase, done, file = '') {
+  status = {phase, done, total:ASSETS.length, file};
+  const clients = await windows();
+  for (const client of clients) client.postMessage(summary());
+}
+async function saveFile(cache, path) {
+  const key = new URL(path, SCOPE);
+  if (await cache.match(key, {ignoreVary:true})) return;
+  const url = new URL(key);
+  url.searchParams.set('build', VERSION);
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), 30000);
+  try {
+    const response = await fetch(url, {cache:'no-store', signal:abort.signal});
+    if (!response.ok || response.redirected) throw new Error(path);
+    if (!path.endsWith('.html') && response.headers.get('content-type')?.startsWith('text/html')) throw new Error(path);
+    if (path === './index.html') {
+      const html = await response.clone().text();
+      if (!html.includes('name="last-light-build" content="' + VERSION + '"')) throw new Error(path);
+    }
+    await cache.put(key, response);
+  } finally { clearTimeout(timer); }
+}
+async function download() {
+  const cache = await caches.open(CACHE);
+  if (await cache.match(marker)) {
+    readyCache = CACHE;
+    await report('ready', ASSETS.length);
+    return;
+  }
+  let next = 0, done = 0, failed = '';
+  await report('downloading', 0);
+  await Promise.all(Array.from({length:4}, async () => {
+    while (!failed && next < ASSETS.length) {
+      const path = ASSETS[next++];
+      try {
+        await saveFile(cache, path);
+        await report('downloading', ++done);
+      } catch {
+        failed ||= path;
       }
-      return fetch(req);
-    }),
-  );
+    }
+  }));
+  if (failed) {
+    await report('failed', done, failed.replace(/^\.\//, ''));
+    return;
+  }
+  // This marker is the commit point. A partial download never becomes the offline game.
+  await cache.put(marker, new Response(JSON.stringify({built:BUILT, version:VERSION})));
+  readyCache = CACHE;
+  await report('ready', done);
+  // Retain one complete release for already-open tabs with outstanding asset requests.
+  const older = (await installedCaches()).filter(c => c.name !== CACHE && c.built <= BUILT);
+  const lastModern = older.find(c => c.name.startsWith(PREFIX));
+  await Promise.all(older.filter(c => c !== lastModern).map(c => caches.delete(c.name))).catch(() => {});
+}
+function prepare() {
+  return running ??= download().catch(() => report('failed', status.done, 'offline storage'))
+    .finally(() => { running = undefined; });
+}
+self.addEventListener('install', event => { event.waitUntil(self.skipWaiting()); });
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    await lastComplete();
+    await self.clients.claim();
+    if (!new URL(self.location.href).searchParams.has('build')) {
+      // These pages cannot display update messages. Open the embedded progress screen
+      // as soon as this tiny worker arrives, even if downloading the game later fails.
+      for (const client of await windows()) {
+        const old = new URL(client.url);
+        const url = new URL(updateURL);
+        if (old.searchParams.has('radio')) url.searchParams.set('view','audio');
+        if (old.pathname.endsWith('/docs/map-study.html')) url.searchParams.set('view','map');
+        // The navigation fetch runs after activation. Awaiting it here can block activation itself.
+        void client.navigate(url.href).catch(() => {});
+      }
+    }
+  })());
+});
+self.addEventListener('message', event => {
+  if (event.data?.type !== 'last-light-status' && event.data?.type !== 'last-light-prepare') return;
+  if (!event.source?.url?.startsWith(SCOPE)) return;
+  if (event.data.type === 'last-light-prepare') {
+    event.waitUntil(prepare());
+  } else {
+    event.waitUntil((async () => {
+      if (await lastComplete() === CACHE) status = {phase:'ready',done:ASSETS.length,total:ASSETS.length};
+      event.source.postMessage(summary());
+    })());
+  }
+});
+function recovery() {
+  const html = UPDATE_PAGE
+    .replace('<base href="./">', '<base href="' + SCOPE + '">')
+    .replace('<body data-update-page>', '<body data-update-page data-worker-page>');
+  return new Response(html, {headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
+}
+self.addEventListener('fetch', event => {
+  const req = event.request, url = new URL(req.url);
+  if (req.method !== 'GET' || !url.href.startsWith(SCOPE)) return;
+  if (url.pathname === releaseURL.pathname || url.pathname === new URL('sw.js',SCOPE).pathname) return;
+  if (req.mode === 'navigate' && url.pathname === updateURL.pathname) {
+    event.respondWith(recovery());
+    return;
+  }
+  event.respondWith((async () => {
+    const name = await lastComplete();
+    if (req.mode === 'navigate' && name !== CACHE && !(name && (url.searchParams.has('installed') || self.navigator.onLine === false))) {
+      // Never boot an index whose scripts are only partly installed.
+      return recovery();
+    }
+    if (name) {
+      const cache = await caches.open(name);
+      const hit = await cache.match(req, {ignoreSearch:true, ignoreVary:true});
+      if (hit) return hit;
+      if (req.mode === 'navigate') return (await cache.match(index, {ignoreVary:true})) ?? recovery();
+      if (url.pathname.includes('/assets/')) {
+        const prior = await caches.match(req, {ignoreSearch:true,ignoreVary:true});
+        if (prior) return prior;
+      }
+    }
+    return fetch(req);
+  })());
 });

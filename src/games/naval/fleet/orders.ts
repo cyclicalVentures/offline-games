@@ -8,7 +8,6 @@ import {
   PATHS,
   SYSTEMS,
   type Build,
-  type FleetRules,
   type Length,
   type Options,
   type Order,
@@ -20,17 +19,17 @@ export { FLEET_RULES };
 export const FLEET_GAME_ID = 45;
 const builds: Build[] = ['bot', 'landing', 'patrol', 'sub', 'rov'];
 const lengths = Object.keys(LENGTHS) as Length[];
-export function encodeConfig(options: Options = {}, n = 4, rules: FleetRules = FLEET_RULES) {
+export function encodeConfig(options: Options = {}, n = 4) {
   const seed = options.seed ?? Math.floor(Math.random() * 4294967296);
   const b = new Uint8Array(7);
-  b[0] = rules;
+  b[0] = FLEET_RULES;
   b[1] = lengths.indexOf(options.length ?? 'standard') | (Number(!!options.campaign) << 2);
   new DataView(b.buffer).setUint32(2, seed, true);
   for (let i = 0; i < n; i++) b[6] |= HULLS.indexOf(options.hulls?.[i] ?? 'gunboat') << (2 * i);
   return b;
 }
-export function decodeConfig(b: Uint8Array, n: number, rules: FleetRules = FLEET_RULES): Options {
-  if (b.length !== 7 || b[0] !== rules || b[1] > 6 || (b[1] & 3) === 3 || b[6] >> (2 * n))
+export function decodeConfig(b: Uint8Array, n: number): Options {
+  if (b.length !== 7 || b[0] !== FLEET_RULES || b[1] > 6 || (b[1] & 3) === 3 || b[6] >> (2 * n))
     throw new Error('This table uses different game rules.');
   return {
     length: lengths[b[1] & 3],
@@ -131,7 +130,7 @@ export class FleetAdapter implements SessionGame {
     };
   }
   start(players: Player[], config: Uint8Array) {
-    this.game.start(players, decodeConfig(config, players.length, this.game.rules));
+    this.game.start(players, decodeConfig(config, players.length));
   }
   reset() {
     this.game.reset();

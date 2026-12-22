@@ -291,7 +291,7 @@ Pick up planning from the same round. If a reveal goes missing, the game pauses.
 
 **Campaign.** Play three games and add up each captain's points. Rotate home ports and reshuffle the cards each game. Every game starts fresh, so whoever finished last gets a clean start. If the highest totals are equal, those captains share the win.
 
-The fleet rules are written for the Reaches. Tern Sound and the four small maps use the older rules and leave the map picker until they're converted.
+The Reaches has 21 places for two captains, 31 for three and 41 for four.
 
 ## Playtest knobs
 

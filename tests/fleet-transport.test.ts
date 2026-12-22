@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FleetGame } from '../src/games/naval/fleet/game';
-import { GameController } from '../src/games/naval/controller';
 import { FleetController } from '../src/games/naval/fleet/controller';
-import { CAPTAINS, FLEET_RULES, HULLS, PREVIEW_RULES, type Length } from '../src/games/naval/fleet/model';
+import { CAPTAINS, FLEET_RULES, HULLS, type Length } from '../src/games/naval/fleet/model';
 import { FleetAdapter, encodeConfig, encodeOrder, FLEET_GAME_ID } from '../src/games/naval/fleet/orders';
 import { HostSession, ClientSession } from '../src/net/session';
 import { SimAir } from '../src/net/sim';
@@ -94,7 +93,7 @@ it.each([
   },
   40000,
 );
-it('16. restores a sealed fleet order, its rubies and upgrade levels and preserves both editions’ saves', async () => {
+it('16. restores a sealed fleet order, its rubies and upgrade levels', async () => {
   const values = new Map<string, string>();
   const store: SaveStore = {
     getItem: (k) => values.get(k) ?? null,
@@ -106,20 +105,7 @@ it('16. restores a sealed fleet order, its rubies and upgrade levels and preserv
   const open = async () => {
     throw new Error('Unexpected microphone');
   };
-  const earlier = new GameController(open, store);
-  earlier.local({ seed: 31 }, ['Old A', 'Old B'], 2);
-  const oldState = earlier.game.checkpoint();
-  await earlier.close();
-  const preview = new FleetController(open, store, PREVIEW_RULES);
-  preview.local({ length: 'short', seed: 11 }, ['North', 'South'], 2);
-  for (let slot = 0; slot < 2; slot++) {
-    preview.ready();
-    await preview.submit(preview.game.suggest(slot));
-  }
-  const previewState = preview.game.checkpoint();
-  await preview.close();
   const c = new FleetController(open, store);
-  expect(c.hasPreviewTable).toBe(true);
   c.local({ length: 'short', seed: 47 }, ['East', 'West'], 2);
   for (let i = 0; i < 6; i++)
     for (let slot = 0; slot < 2; slot++) {
@@ -139,11 +125,5 @@ it('16. restores a sealed fleet order, its rubies and upgrade levels and preserv
   expect(
     LocalRoom.restore(new FleetAdapter(copy), { ...store, getItem: () => JSON.stringify(bad) }, 'bad'),
   ).toBeNull();
-  const oldReload = new GameController(open, store);
-  expect(oldReload.game.checkpoint()).toEqual(oldState);
-  const previewReload = new FleetController(open, store, PREVIEW_RULES);
-  expect(previewReload.game.checkpoint()).toEqual(previewState);
-  await previewReload.close();
   await r.close();
-  await oldReload.close();
 });

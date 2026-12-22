@@ -1,7 +1,7 @@
 import { beforeAll, expect, it } from 'vitest';
 import { zstdDecompressSync } from 'node:zlib';
-import { NavalGame } from '../src/games/naval/game';
-import { encodeOrder } from '../src/games/naval/orders';
+import { FleetGame } from '../src/games/naval/fleet/game';
+import { encodeOrder } from '../src/games/naval/fleet/orders';
 import { type FrameResult } from '../src/modem/demodulator';
 import { modulate } from '../src/modem/modulator';
 import { DEFAULT_PARAMS, RATE_LADDER, frameDurationSec, profileBaud, profileId, profileFromId } from '../src/modem/params';
@@ -15,19 +15,23 @@ let codec: PayloadCodec;
 beforeAll(async () => { codec = await loadPayloadCodec(); });
 
 function openingFleet() {
-  const game = new NavalGame();
-  game.start(['Blue', 'Gold', 'Coral', 'Jade'].map((name, slot) => ({ name, slot })), { chartId:'tern',seed:7 });
-  const orders = game.ships.map(ship => encodeOrder(game.suggest(ship.slot)));
+  const game = new FleetGame();
+  game.start(['Blue', 'Gold', 'Coral', 'Jade'].map((name, slot) => ({ name, slot })), { seed: 7 });
+  const orders = game.ships.map(ship => encodeOrder(game, ship.slot, game.suggest(ship.slot)));
   const proposal = encodePacket({ type: T.Propose, session: 212, src: 1, pseq: 3, have: 0, data: orders[1] });
   const data = Uint8Array.of(2, 1, ...orders.flatMap(bytes => [...bytes]));
   const reveal = encodePacket({ type: T.Log, session: 212, src: 0, hash: 123456789, entries: [{ slot: 15, pseq: 0, index: 1, data }] });
   return [orders[0], proposal, reveal];
 }
 
-it('actually shortens a first order, an acoustic proposal and a four-seat reveal, without a codec prefix', () => {
-  for (const input of openingFleet()) {
+it('fits a Fleet opening order in eight bytes and compresses the proposal and four-captain reveal', () => {
+  const [order, proposal, reveal] = openingFleet();
+  expect(order.length).toBe(8);
+  const packed = codec.pack(order);
+  expect(packed.bytes.length).toBeLessThanOrEqual(8);
+  expect(codec.unpack(packed.coding, packed.bytes)).toEqual(order);
+  for (const input of [proposal, reveal]) {
     const { coding, bytes } = codec.pack(input);
-    expect(coding).toBe('codebook');
     expect(bytes.length).toBeLessThan(input.length);
     expect(codec.unpack(coding, bytes)).toEqual(input);
   }

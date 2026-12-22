@@ -183,11 +183,6 @@
         <button id="count3" aria-pressed="false">3 captains</button>
         <button id="count4" aria-pressed="true">4 captains</button>
       </div>
-      <div class="switch" role="group" aria-label="Chart">
-        <button id="reaches" aria-pressed="true">The Reaches</button>
-        <button id="wide" aria-pressed="false">Tern Sound · regional</button
-        ><button id="open" aria-pressed="false">Open Sea · compact</button>
-      </div>
       <div class="layout">
         <div class="board">
           <canvas
@@ -202,7 +197,7 @@
           <p id="desc"></p>
           <div class="reach" role="group" aria-label="Sailing range">
             <button id="one" aria-pressed="true">One route</button
-            ><button id="two" aria-pressed="false">Boost</button>
+            ><button id="two" aria-pressed="false">Full speed</button>
           </div>
           <h2 id="loc"></h2>
           <p id="kind"></p>
@@ -216,6 +211,7 @@
         <summary>Choose a location by name</summary>
         <div id="list" class="list"></div>
       </details>
+      <app-update></app-update>
     </main>
     <script type="module" src="./map-study.js"></script>
   </body>

@@ -137,7 +137,7 @@ export function overlay(
     body = `<nav class="fl-menu-rows"><button data-action="guide">${icon('book')} How to play ${icon('next')}</button>${live ? `<button data-action="battle-report">${icon('cards')} Battle report ${icon('next')}</button>` : ''}
       <button data-action="mute" aria-pressed="${options.muted}">${icon(options.muted ? 'mute' : 'sound')} Sound ${options.muted ? 'off' : 'on'}</button>
       ${kind === 'host' && live ? '<button data-action="stand-ins">Stand in</button>' : ''}${kind === 'crew' && live ? '<button data-action="update">Request update</button>' : ''}
-      <a href="./?classic=1">${icon('wheel')} Earlier rules ${icon('next')}</a><a href="./?radio=1">${icon('radio')} Audio check ${icon('next')}</a>${live || kind !== 'setup' ? '<button data-action="leave-game">Leave game</button>' : ''}</nav><small class="fl-version" data-testid="fleet-version">Build ${escape(version)}</small>`;
+      <a href="./?radio=1">${icon('radio')} Audio check ${icon('next')}</a>${live || kind !== 'setup' ? '<button data-action="leave-game">Leave game</button>' : ''}</nav><app-update></app-update><small class="fl-version" data-testid="fleet-version">Build ${escape(version)}</small>`;
   }
   if (view === 'card') {
     heading = 'Round cards';

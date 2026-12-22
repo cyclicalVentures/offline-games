@@ -7,11 +7,13 @@ Last Light is an offline naval strategy game for **two to four captains** on iPh
 1. Open the game online on each phone. In Safari on iPhone use **Share → Add to Home Screen**. In Chrome on Android use **Install app**. Open the installed game online once, then compare the build printed on both covers. The map, artwork, rules and audio codec are cached for offline play.
 2. Open **Audio check** and give microphone access. Check both directions between each guest and the host at their actual seats. Every phone saves its name, carrier and transmit volume. For a shared phone choose **Pass one phone**.
 3. On separate phones choose **Play over sound**. One captain hosts, the others join. The host starts when everyone’s name appears. Keep the phones in the foreground and the host within earshot of every guest. Guests can tap **Ready** together.
-4. For a hardware test choose **Short**, put the phones offline after installation, and play through round 10. Both phones should report the same final points. You can resume a hosted game or rejoin after reopening the app. The cover and menu also offer **Earlier rules**, with their own saves. [Earlier rules](https://cyclicalventures.github.io/offline-games/?classic=1)
+4. For a hardware test choose **Short**, put the phones offline after installation, and play through round 10. Both phones should report the same final points. You can resume a hosted game or rejoin after reopening the app.
 
-If your iPhone still shows `0.2.0`, open the installed app online and choose **Menu → Audio lab**. Go to the iPhone Home Screen, then open Last Light again. Tap the gold **Update Last Light** button at the lower right, then **Play Last Light**. The cover should show `0.2.1`. This keeps your saved games, name and audio settings.
+### Updating your phone
 
-A phone with a saved table from build `0.2.0-b1222.0156.84238e7` offers **Resume previous fleet game**. It reopens that table with its original combat rules. Updated guests can join it here. [Rejoin a phase C fleet game](https://cyclicalventures.github.io/offline-games/?fleet=12)
+Open Last Light from its Home Screen icon while online. The cover checks for a new build on launch and when you return to the game. **Check for updates** is also in **Menu**. The text shows how many files are saved. If a file fails, **Retry** continues the download. Wait for **Ready offline** on every phone before disconnecting. During a match, finish your orders and choose **Restart** in Menu when the update is ready.
+
+A phone still showing 0.2.0 can use the standalone update page while online. It uses the same address on iPhone and Android. [Open the updater](https://cyclicalventures.github.io/offline-games/update.html)
 
 ## Pick a game
 
@@ -42,7 +44,7 @@ After the ceasefire each card scores ten times its round number. Last light pays
 | Portrait game, fleet dock, Refit, replay and results | `src/games/naval/fleet/ui/` |
 | Shared pass-and-play and acoustic controller, sealed rounds and saves | `src/play/table-controller.ts`, `local-room.ts`, `turn-batch.ts`, `src/net/host-session.ts`, `client-session.ts` |
 | Encoded frames, independent codebook/Zstandard compression, acoustic paths and rates | `src/transport/payload-codec.ts`, `src/net/link.ts`, `acoustic-link.ts`, `rate-control.ts`, `src/modem/` |
-| Earlier game, separate match identity and saves | `src/games/naval/game.ts`, `orders.ts`, `ui/` |
+| Install status, resumable offline download and recovery page | `src/pwa/`, `src/sw-template.js` |
 
 The host sends the seven-byte rules, seed, length, campaign and flagship configuration once. Each captain’s order then uses seven bytes for the flagship, repairs, upgrade and home port, plus one byte per vessel. The round uses the width of the largest fleet at the table, from eight to thirteen bytes per captain. Numbered reveals carry the orders in captain order and a state hash. A missing reveal can be requested again. Each phone resolves the same orders locally. Named players retain a persistent ID, so changing a name or matching a friend’s name does not change ownership.
 
@@ -112,8 +114,10 @@ These commands run the Fleet checks and reproduce the balance audit.
 ```sh
 node --import tsx scripts/e2e-fleet.ts http://localhost:4173/ --length=short
 node --import tsx scripts/e2e-fleet.ts http://localhost:4173/ --audio --players=2 --length=standard
-node --import tsx scripts/audit-naval.ts --fleet
+node --import tsx scripts/audit-naval.ts
 ```
+
+The update test installs a release in WebKit and Chromium, interrupts the download, retries it and reopens the game offline. Pass `--from=/path/to/a/published/build` to `scripts/e2e-pwa-update.ts` to check an installed release.
 
 The rules tests include the published opening, the lighthouse shootout, the submarine ambush and a three-game deterministic replay. Simulated lossy links isolate guests from each other and compare every round to local play. The browser audio check sends speaker PCM through separate offline Chromium and WebKit installations. Physical table results depend on the phones, speaker placement and room.
 

@@ -4,7 +4,6 @@ import {
   allViewers,
   blankVessel,
   crewAt,
-  FLEET_RULES,
   HULLS,
   isOutpost,
   LENGTHS,
@@ -14,7 +13,6 @@ import {
   SYSTEMS,
   type Bot,
   type FleetEvent,
-  type FleetRules,
   type Options,
   type Order,
   type Report,
@@ -136,7 +134,6 @@ function openVoyage(players: Player[], opts: Options, voyage: number, previous: 
   return s;
 }
 export class FleetGame {
-  constructor(readonly rules: FleetRules = FLEET_RULES) {}
   state: State = empty();
   reports: Report[] = [];
   get ships() {
@@ -351,7 +348,6 @@ export class FleetGame {
       orders,
       planned.map((p) => p.preview),
       report,
-      this.rules,
     );
     const raids: Finish[] = [],
       upgraded: number[] = [];

@@ -3,9 +3,7 @@ import {
   ceasefire,
   isOutpost,
   ownVessels,
-  PREVIEW_RULES,
   type FleetEvent,
-  type FleetRules,
   type Order,
   type Preview,
   type Report,
@@ -42,7 +40,6 @@ export function battle(
   orders: Order[],
   plans: Preview[],
   report: Report,
-  rules: FleetRules,
 ): Battle {
   const result: Battle = {
     captures: [],
@@ -103,11 +100,10 @@ export function battle(
           ? 1
           : 0;
       const contact = sight && s.places[site].kind !== 'home' && inRange(s, from, site, range);
-      // Keep already-started preview tables deterministic when a phone updates mid-game.
       const working =
         'slot' in t
           ? roomExists(s.ships[owner], t.system) &&
-            (rules === PREVIEW_RULES || !s.ships[owner].damage[t.system])
+            !s.ships[owner].damage[t.system]
           : !boat(t.vessel).damage;
       const details = {
         turn,

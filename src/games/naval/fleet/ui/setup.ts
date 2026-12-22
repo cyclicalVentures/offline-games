@@ -2,8 +2,7 @@ import { CAPTAINS, HULLS, LENGTHS, type Hull, type Length } from '../model';
 import { HULL_PATH, UPGRADES } from '../upgrades';
 import { art, backButton, escape, flag, hullLines, icon, iconButton, piece, title } from './visuals';
 
-declare const __APP_VERSION__: string;
-export const version = typeof __APP_VERSION__ === 'undefined' ? 'local' : __APP_VERSION__;
+export const version = globalThis.document?.querySelector<HTMLMetaElement>('meta[name="last-light-build"]')?.content ?? 'local';
 export interface Setup {
   step: 'cover' | 'table' | 'captain' | 'sound';
   mode: 'local' | 'host' | 'crew';
@@ -31,7 +30,6 @@ export function setupScreen(
   resumeHost: boolean,
   busy: boolean,
   status: string,
-  hasPreviewTable: boolean,
 ) {
   if (s.step === 'cover')
     return `<main class="fl-cover" style="--cover-image:url('${art.cover}')">
@@ -42,9 +40,8 @@ export function setupScreen(
       <button class="fl-primary" data-action="new-local" data-testid="fleet-local">${icon('hand')} Pass one phone ${icon('next')}</button>
       <button class="fl-secondary" data-action="new-sound" data-testid="fleet-nearby">${icon('radio')} Play over sound ${icon('next')}</button>
       ${resumeHost ? '<button class="fl-secondary" data-action="resume-host">Resume sound game</button>' : ''}
-      ${hasPreviewTable ? '<a class="fl-text-link" href="./?fleet=12">Resume previous fleet game</a>' : ''}
       <nav class="fl-cover-nav"><button data-action="guide">${icon('book')} How to play</button><button data-action="menu">${icon('menu')} Menu</button></nav>
-      <a class="fl-earlier" href="./?classic=1">Earlier rules</a><small class="fl-version" data-testid="fleet-version">Build ${escape(version)}</small>
+      <app-update></app-update><small class="fl-version" data-testid="fleet-version">Build ${escape(version)}</small>
     </div></main>`;
   if (s.step === 'sound')
     return `<main class="fl-prep"><div class="fl-prep-art" style="--cover-image:url('${art.cover}')"></div><section class="fl-paper fl-form">

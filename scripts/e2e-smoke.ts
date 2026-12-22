@@ -20,7 +20,7 @@ function damagedBurst(): Burst {
 
 async function cacheAndReopen(page: Page, url: string, carrier: string) {
   await page.goto(url);
-  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+  await page.waitForFunction(() => !!document.querySelector('app-update[data-offline-ready=true]'));
   await page.getByLabel('Carrier', { exact: true }).selectOption(carrier);
   await page.context().setOffline(true);
   await page.reload();

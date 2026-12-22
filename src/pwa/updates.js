@@ -1,0 +1,232 @@
+/* Inlined in the game and the independent recovery screen so an incomplete game can report its own update. */
+(() => {
+  const build = document.querySelector('meta[name="last-light-build"]').content;
+  const scope = new URL(document.querySelector('meta[name="last-light-scope"]').content, document.baseURI);
+  const recovery = () => document.body?.hasAttribute('data-update-page');
+  const short = version => version.split('-')[0];
+  let sw, registration, latest, received, offlineCopy = false, offlineFallback = false;
+  let checking, attaching, serverFailed = false, didCheck = false, stall, restartTimer, preparing = '';
+  let staleWorker = false;
+  let status = {phase:'checking', text:'Checking for updates…', action:'Check for updates', busy:true};
+  const updatedKey = 'last-light.pwa-updated';
+  function justUpdated() {
+    try { return sessionStorage.getItem(updatedKey) === build; } catch { return false; }
+  }
+  function set(phase,text,action = 'Check for updates',busy = false, done = 0,total = 0) {
+    status = {phase,text,action,busy,done,total};
+    for (const panel of document.querySelectorAll('app-update')) panel.paint?.();
+    if (phase !== 'downloading' && phase !== 'checking') clearTimeout(stall);
+  }
+  function watchdog() {
+    clearTimeout(stall);
+    stall = setTimeout(() => {
+      preparing = '';
+      set('failed','The update stopped responding. Check your connection and retry.','Retry');
+    },45000);
+  }
+  function offline() {
+    if (!received && sw?.controller) {
+      set('checking','Offline. Checking saved files…','Checking…',true);
+      watchdog();
+      send('last-light-status');
+      return;
+    }
+    set('offline', offlineCopy ? 'Offline. This build is ready to play.' : 'Offline. Connect to finish the download.', 'Retry');
+  }
+  function cannotCheck() {
+    if (!navigator.onLine) offline();
+    else set('failed', offlineCopy ? 'Couldn’t reach the update server. This build is ready offline.' : 'Couldn’t reach the update server. Check your connection.', 'Retry');
+  }
+  function displayReady(version) {
+    if (version !== build && !recovery()) {
+      set('ready','Update ' + short(version) + ' is ready.', 'Restart');
+      // A captain writing orders chooses when to restart in Menu.
+      if (document.querySelector('.fl-cover') && !document.querySelector('[role="dialog"]')) restartSoon(version);
+    } else if (recovery()) {
+      set('ready','Download complete. Opening Last Light…','Open game');
+      restartSoon(version);
+    } else if (!navigator.onLine) offline();
+    else if (serverFailed) cannotCheck();
+    else if (didCheck) set('current', justUpdated() ? 'Updated to ' + short(build) + '. Ready offline.' : 'Up to date. Ready offline.');
+    else set('checking','Offline copy ready. Checking for updates…','Check for updates',true);
+  }
+  function openGame(version, fallback = false) {
+    if (!fallback) {
+      try { sessionStorage.setItem(updatedKey,version); } catch { /* No storage permission required. */ }
+    }
+    if (recovery()) {
+      const query = new URLSearchParams(location.search), view = query.get('view');
+      const url = new URL(view === 'map' || location.pathname.endsWith('/docs/map-study.html') ? 'docs/map-study.html' : './', scope);
+      if (view === 'audio' || query.has('radio')) url.searchParams.set('radio','1');
+      if (fallback) url.searchParams.set('installed','1');
+      location.replace(url.href);
+    } else location.reload();
+  }
+  function restartSoon(version) {
+    clearTimeout(restartTimer);
+    restartTimer = setTimeout(() => {
+      if (recovery() || document.querySelector('.fl-cover') && !document.querySelector('[role="dialog"]')) openGame(version);
+    },900);
+  }
+  function send(type) {
+    const worker = sw?.controller ?? registration?.active;
+    worker?.postMessage({type});
+  }
+  function requestFiles(version) {
+    if (!navigator.onLine) { offline(); return; }
+    if (preparing === version) return;
+    preparing = version;
+    watchdog();
+    send('last-light-prepare');
+  }
+  function message(event) {
+    const m = event.data;
+    if (m?.type !== 'last-light-update' || !event.source?.scriptURL?.startsWith(scope.href)) return;
+    if (latest && latest !== m.version) {
+      if (new URL(event.source.scriptURL).searchParams.get('build') === latest) {
+        staleWorker = true;
+        preparing = '';
+        set('failed','The server is still sending the previous build. Try again in a moment.','Retry');
+      }
+      return;
+    }
+    received = m;
+    offlineFallback = Boolean(m.fallback);
+    if (m.phase !== 'ready' && !navigator.onLine) {
+      preparing = '';
+      offline();
+      return;
+    }
+    if (m.phase === 'ready') {
+      preparing = '';
+      offlineCopy = m.version === build || recovery();
+      displayReady(m.version);
+    } else if (m.phase === 'downloading') {
+      preparing = m.version;
+      watchdog();
+      set('downloading', 'Downloading ' + short(m.version) + ' · ' + m.done + ' of ' + m.total + ' files.', 'Downloading…', true, m.done, m.total);
+    } else if (m.phase === 'failed') {
+      preparing = '';
+      if (!navigator.onLine) offline();
+      else set('failed', 'Couldn’t save ' + m.file.split('/').pop() + '. ' + m.done + ' of ' + m.total + ' files saved.', 'Retry');
+    } else if (m.phase === 'available' && !checking && !serverFailed) requestFiles(m.version);
+  }
+  function watch(reg) {
+    if (registration !== reg) {
+      registration = reg;
+      reg.addEventListener('updatefound', () => watch(reg));
+    }
+    const worker = reg.installing ?? reg.waiting;
+    if (worker && worker !== attaching) {
+      attaching = worker;
+      worker.addEventListener('statechange', () => {
+        const activeBuild = reg.active && new URL(reg.active.scriptURL).searchParams.get('build');
+        if (worker.state === 'redundant' && worker === attaching && !reg.installing && !reg.waiting && activeBuild !== latest) {
+          preparing = '';
+          set('failed','The new updater didn’t start. Check your connection and retry.','Retry');
+        }
+        if (worker.state === 'activated') send('last-light-status');
+      });
+    }
+  }
+  async function check() {
+    if (checking) return checking;
+    const run = async () => {
+      clearTimeout(restartTimer);
+      preparing = '';
+      serverFailed = false;
+      if (!navigator.onLine) { offline(); send('last-light-status'); return; }
+      set('checking','Checking for updates…','Checking…',true);
+      watchdog();
+      const abort = new AbortController(), timer = setTimeout(() => abort.abort(),12000);
+      try {
+        const url = new URL('version.json',scope);
+        url.searchParams.set('check',String(Date.now()));
+        const response = await fetch(url,{cache:'no-store',signal:abort.signal});
+        if (!response.ok) throw new Error('Version check failed');
+        const release = await response.json();
+        if (typeof release.version !== 'string' || !/^\d+[.]\d+[.]\d+-[\w.-]+$/.test(release.version)) throw new Error('Version check failed');
+        latest = release.version;
+        didCheck = true;
+        if (received?.version === latest && sw.controller) {
+          requestFiles(latest);
+          return;
+        }
+        if (build === latest && sw.controller && document.body.hasAttribute('data-worker-page')) {
+          // This page came directly from the worker for the published build.
+          // Let that worker finish, even if its first status has not arrived yet.
+          send('last-light-status');
+          return;
+        }
+        const script = new URL('sw.js',scope);
+        script.searchParams.set('build',latest);
+        if (staleWorker) script.searchParams.set('retry',String(Date.now()));
+        staleWorker = false;
+        const reg = await sw.register(script,{scope:scope.href,updateViaCache:'none'});
+        watch(reg);
+        if (reg.active?.scriptURL === script.href || received?.version === latest) {
+          // A failed or interrupted attempt resumes from the files already saved.
+          requestFiles(latest);
+        } else {
+          set('checking','Starting the ' + short(latest) + ' update…','Starting…',true);
+          watchdog();
+        }
+      } catch {
+        serverFailed = true;
+        cannotCheck();
+        send('last-light-status');
+        if (recovery() && received && received.phase !== 'ready' && navigator.onLine) requestFiles(received.version);
+      } finally { clearTimeout(timer); }
+    };
+    checking = run().finally(() => {
+      checking = undefined;
+      if (received?.phase === 'available' && received.version === latest && !serverFailed) requestFiles(latest);
+    });
+    return checking;
+  }
+
+  class AppUpdate extends HTMLElement {
+    connectedCallback() {
+      if (!this.hasChildNodes() || !this.querySelector('button')) {
+        this.innerHTML = '<div class="pwa-detail"><span role="status" aria-live="polite" aria-atomic="true"></span><progress hidden aria-label="Offline files downloaded"></progress></div><button type="button"></button>';
+        this.querySelector('button').addEventListener('click', () => status.phase === 'ready' ? openGame(received.version) : check());
+      }
+      this.paint();
+    }
+    paint() {
+      this.dataset.phase = status.phase;
+      this.dataset.offlineReady = String(offlineCopy);
+      const label = this.querySelector('[role=status]'), button = this.querySelector('button'), bar = this.querySelector('progress');
+      if (label.textContent !== status.text) label.textContent = status.text;
+      button.textContent = status.action;
+      button.disabled = status.busy;
+      bar.hidden = status.phase !== 'downloading';
+      if (!bar.hidden) { bar.max = status.total; bar.value = status.done; }
+      if (recovery()) {
+        const fallback = document.querySelector('[data-play-offline]');
+        if (fallback) fallback.hidden = !(offlineFallback && (status.phase === 'failed' || status.phase === 'offline'));
+      }
+    }
+  }
+  customElements.define('app-update',AppUpdate);
+  document.addEventListener('click', e => {
+    if (e.target.closest?.('[data-play-offline]')) openGame('',true);
+  });
+  if (build === 'development') { set('development','Development build.','Local build',true); return; }
+  try { sw = navigator.serviceWorker; } catch { /* Restricted browser. */ }
+  if (!sw || !window.isSecureContext) { set('unsupported','Offline installation is unavailable in this browser.','Unavailable',true); return; }
+  sw.addEventListener('message',message);
+  sw.addEventListener('controllerchange', () => {
+    preparing = '';
+    send('last-light-status');
+  });
+  window.addEventListener('offline',offline);
+  window.addEventListener('online',check);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void check();
+  });
+  // If this is the embedded recovery screen there is already a worker, even
+  // when the version endpoint is temporarily unavailable.
+  send('last-light-status');
+  void check();
+})();

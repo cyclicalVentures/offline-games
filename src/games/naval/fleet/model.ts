@@ -1,11 +1,8 @@
 import type { Player } from '../../contract';
-export { HULLS, CAPTAINS } from '../model';
-export type { Hull } from '../model';
-import type { Hull } from '../model';
-
+export const HULLS = ['gunboat', 'cutter', 'tug', 'trader'] as const;
+export type Hull = (typeof HULLS)[number];
+export const CAPTAINS = ['Blue', 'Gold', 'Coral', 'Jade'];
 export const FLEET_RULES = 13;
-export const PREVIEW_RULES = 12;
-export type FleetRules = typeof FLEET_RULES | typeof PREVIEW_RULES;
 
 export const LENGTHS = {
   short: { rounds: 10, ceasefire: 2 },

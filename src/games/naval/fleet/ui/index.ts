@@ -387,7 +387,6 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
         c.resumeHost,
         c.busy,
         nameError || (showSetupStatus ? c.status : ''),
-        controller.hasPreviewTable,
       );
     } else if (!s.ships.length) page = lobbyScreen(c.kind === 'host', c.players, setup, c.busy, c.status);
     else if (replay) {

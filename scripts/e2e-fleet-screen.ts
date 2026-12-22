@@ -79,6 +79,10 @@ for (const engine of engines) {
       await waitForLayout(p);
       await edges(p, '.fl-cover-illustration', '.fl-cover-bill', viewport.height);
       assert.ok((await bounds(p.locator('.fl-cover h1'))).y >= top - 2);
+      const update = p.locator('.fl-cover app-update');
+      await exposed(update.locator('button'));
+      const footer = await bounds(p.getByTestId('fleet-version'));
+      assert.ok(footer.y + footer.height <= viewport.height - bottom + 1, 'Build number must clear the home indicator');
       await click(p, 'new-local');
       await p.locator('[data-action="count"][data-id="4"]').click();
       await click(p, 'choose-captain');
