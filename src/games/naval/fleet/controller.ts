@@ -3,22 +3,9 @@ import type { OpenRoom, SaveStore } from '../../../play/room';
 import { CAPTAINS, HULLS, type Order, type Options, type Hull } from './model';
 import { FleetGame } from './game';
 import { FleetAdapter, FLEET_RULES, FLEET_GAME_ID, encodeConfig, encodeOrder } from './orders';
-// This playtest opens the home port, reef mining and surface combat.
-class PlaytestFleet extends FleetGame {
-  override preview(slot:number, order:Order) {
-    const result=super.preview(slot,order);
-    if(result.legal && (order.builds.includes('sub') ||
-       order.upgrade==='sonar' || order.upgrade==='submarines' ||
-       (order.upgrade==='gunnery'&&this.ships[slot].levels.gunnery===2))) {
-      return {...result,legal:false,error:'This order opens in the next fleet playtest.'};
-    }
-    return result;
-  }
-}
-
 export class FleetController extends TableController<Order, Options, Hull, FleetGame> {
   constructor(open: OpenRoom, store?: SaveStore) {
-    const game = new PlaytestFleet();
+    const game = new FleetGame();
     super(
       game,
       new FleetAdapter(game),
