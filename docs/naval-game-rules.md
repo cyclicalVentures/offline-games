@@ -10,18 +10,18 @@ These ten rules are the whole game. Everything else is printed on the card, upgr
 
 ## The game in ten rules
 
-1. **Ceasefire, then the cards.** The first rounds are a ceasefire. Claim neutral outposts and build up, but nobody can fire or capture another captain's outpost. After that, every round has a card. Do what it says to score its points. Later cards are worth more, and if captains tie, they all score.
-2. **Set a course.** Hold position, sail one leg, or go full speed for two. Sailing burns energy: your weight for one leg, three times your weight at full speed.
-3. **Turn order.** Ships act 1st to 4th. Your flagship acts 1st if it held position with a full crew of four. Every leg you sail and every missing crew member pushes you back a turn. Shots always land before captures.
-4. **Capture** an outpost by using your crane there, for 10 energy. Each enemy bot working there holds you off one turn. At the lighthouse, your crane lights the lamp, which wins lighthouse cards.
-5. **Fire** at anything you can see in the same place. Every gun shot uses 10 titanium and every torpedo 20. A laser runs on energy instead. A hit on a flagship disables the system you aimed at. A hit on any other vessel sinks it. A flagship whose guns still work returns fire.
-6. **Salvage and repairs.** Every hit earns the shooter titanium equal to the repair bill, which is a third of what the system or vessel is worth. The owner pays the bill to fix it at once, or the crew fixes it for free in a round or two. Flagships never sink. Sunk vessels go home for repairs.
-7. **Bots ashore** make titanium at a scrapyard and energy at a power station. Your flagship's generator adds 20 energy every round.
-8. **Build every round.** Your home port turns out one bot or vessel. Your flagship can fit one upgrade if it finishes the round at a place you own.
-9. **Rubies** are rare. ROVs mine them on reefs, and when the ceasefire ends, 2 wait at the lighthouse for the first captain to get there. Level 3 upgrades, submarines and the New lens card need them.
-10. **Hold a whole region** outside your bay and it scores 10 points at the end of every round.
+1. **How do I win?** The captain with the most points at the end wins. You earn points by meeting the goal on a card or by holding a whole region outside your home bay. The opening rounds are a ceasefire. You can take outposts with no captain’s flag, and everyone holds fire. In a Standard game the ceasefire ends in round 4. You can then attack rivals, and the first card gives everyone a goal, such as being first to light the lighthouse lamp.
+2. **How do we move our ships?** Everyone plans in secret. When every captain is ready, all ships sail at once. Each line on the map is one leg. A ship weighing 20 spends 20 energy to sail one leg or 60 for two at full speed. Holding position costs no sailing energy.
+3. **Who acts first?** After sailing, ships act in order from 1st to 4th. A flagship that holds position with four bots aboard acts 1st. Sail one leg and it acts 2nd. Leave one of those bots ashore as well and it acts 3rd. On each turn, shots land before crews finish capturing outposts.
+4. **How do I take an outpost?** Send your crane crew ashore for 10 energy. Each defending bot delays the capture by one turn. Neutral bots let you land and work for you once your flag goes up. A landing craft can capture for free. If rival captains finish together, the flag stays put. Only a flagship can light the lighthouse lamp.
+5. **What should I aim at?** A flagship shot costs 10 titanium. Hit a rival’s crane before it acts to stop a capture, or hit its guns to stop it returning fire. Armor can stop a hit. A hit on a smaller vessel can sink it. A torpedo costs 20 titanium, and a laser uses 20 energy.
+6. **What happens when a ship takes a hit?** A flagship stays afloat when a system breaks. A sunk vessel goes home with its bots. In your next orders, you can pay for repairs before sailing or wait for your crew to repair the damage for free. The shooter earns salvage equal to the repair bill at the end of the round. Sinking a patrol boat earns 20 titanium.
+7. **How do my bots earn resources?** Each bot at a scrapyard you own makes 10 titanium a round. A bot at a power station makes 5 energy. Those amounts double on the frontier and in the inner sea. Your flagship’s generator makes another 20 energy every round.
+8. **How do I build my fleet?** Tap **Home port** to build a bot or a vessel, even while your flagship is at sea. Tap **Refit** to choose one flagship upgrade. Your crew fits it at the end of the round if your flagship finishes at a place you own.
+9. **Where do I find rubies?** An ROV earns one ruby every round it ends on a reef. When the ceasefire ends, two rubies also appear at the lighthouse. The first flagship to light the lamp takes them. You spend rubies on submarines, level 3 upgrades and the **New lens** card.
+10. **How many points can I score?** If round 6 brings **Light the beacon**, the first captain to light the lamp earns 60 points. Captains who tie each get all 60. Every whole region you hold outside your home bay earns another 10 points each round. **Last light** is worth half the usual card points and costs 10 titanium and 10 spare energy when you light the lamp.
 
-The scoreboard across the top of the screen always shows everyone's points.
+**What should I do first?** Drag your flagship to your bay’s power station and tap its flag to order a capture. Send your landing craft to your second scrapyard and tap its flag too. Tap **Home port**, build a bot and pull **Ready**. If both captures succeed, the bots at those outposts start producing for you this round.
 
 ## Setting up
 

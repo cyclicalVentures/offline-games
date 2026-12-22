@@ -55,6 +55,8 @@ export class TableController<O, C extends { hulls?: H[] }, H extends string, G e
     }
   }
 
+  get connections() { return this.room?.connections ?? []; }
+
   get state(): GameState {
     const locked = this.room?.locked ?? [];
     const next = this.game.ships.findIndex((ship) => !locked.includes(ship.slot));

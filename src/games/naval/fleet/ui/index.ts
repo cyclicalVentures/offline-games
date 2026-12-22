@@ -22,12 +22,15 @@ import { thrust, weight } from '../upgrades';
 import { colors, escape, symbols, title } from './visuals';
 import { handoffScreen, lobbyScreen, newSetup, setupScreen, waitingScreen } from './setup';
 import { animateSailingOrders, containCamera, mapScreen, placeMapNote, position } from './map';
-import { canCapture, crewGroups, energyRail, panel } from './panels';
-import { guideCount, overlay, results, scoreBar, scoreDrop, statusBar, type Overlay } from './briefing';
+import { crewGroups, energyRail, panel } from './panels';
+import { connectionRows } from './connections';
+import { guideCount } from './guide';
+import { overlay, results, scoreBar, scoreDrop, statusBar, type Overlay } from './briefing';
 import { animateScores, Effects, replayDeck, replaySteps, type ReplayStep } from './replay';
 import { mapGestures, type Drop } from './gestures';
 import {
   destination,
+  canCapture,
   freshSettings,
   origin,
   selectedVessel,
@@ -74,7 +77,8 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
     replay: Playback | null = null,
     seenReport = controller.game.reports.at(-1),
     timer = 0,
-    warningTimer = 0;
+    warningTimer = 0,
+    connectionTimer = 0;
   let nameError = '';
   let savedPlanning: { draft: Order | null; ui: typeof ui; instance: string } | null = null;
   const soundName = () => loadPlayerName() || defaultPlayerName(loadPlayerId());
@@ -108,10 +112,18 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
     panelTo(id === null ? 'ship' : 'vessel');
   };
   const closeOverlay = () => {
+    window.clearInterval(connectionTimer);
     sheet = null;
     confirmSlot = null;
   };
   function openSheet(s: Overlay) {
+    window.clearInterval(connectionTimer);
+    if (s === 'connections') {
+      connectionTimer = window.setInterval(() => {
+        const list = root.querySelector<HTMLElement>('[data-connections]');
+        if (list) list.innerHTML = connectionRows(controller.connections, list.dataset.connections === 'host');
+      }, 1000);
+    }
     if (!sheet)
       lastOverlayFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     sheet = s;
@@ -334,7 +346,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       playedAt: -1,
     };
     ui = freshSettings();
-    sheet = null;
+    closeOverlay();
     draft = null;
     instance = '';
     armReplay();
@@ -430,8 +442,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
         instance = key;
         draft = g.idle(slot);
         ui = freshSettings();
-        confirmSlot = null;
-        sheet = null;
+        closeOverlay();
         if (s.round === 1 && s.voyage === 1 && getPref('tutorial') !== 'seen') ui.tutorial = 0;
         if (matchMedia('(max-width:739px)').matches) {
           // Start within arm's reach of the captain's bay; Fit always restores the full archipelago.
@@ -456,6 +467,8 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       overlay(sheet, {
         game: g,
         guidePage: ui.guide,
+        connections: sheet === 'connections' ? controller.connections : [],
+        setup,
         roundPage: battlePage,
         muted,
         kind: c.kind,
@@ -509,6 +522,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
     if (
       action === 'menu' ||
       action === 'guide' ||
+      action === 'connections' ||
       action === 'card' ||
       action === 'battle-report' ||
       action === 'leave-game' ||
@@ -530,6 +544,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
     if (action === 'guide-prev' || action === 'guide-next') {
       ui.guide = Math.max(0, Math.min(guideCount - 1, ui.guide + (action === 'guide-next' ? 1 : -1)));
       draw();
+      root.querySelector<HTMLElement>('#fl-guide-heading')?.focus({ preventScroll: true });
       return;
     }
     if (action === 'page-prev' || action === 'page-next') {
@@ -1077,6 +1092,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
   controller.onChange = draw;
   draw();
   return () => {
+    window.clearInterval(connectionTimer);
     destroyed = true;
     clearTimeout(timer);
     clearTimeout(warningTimer);

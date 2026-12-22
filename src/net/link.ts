@@ -1,4 +1,14 @@
-import type { WireMode } from '../modem/params';
+import type { PayloadCoding, WireMode } from '../modem/params';
+
+/** Measurements from a single decoded frame, before assigning it to a peer. */
+export interface FrameReading {
+  carrierHz: number;
+  snrDb?: number;
+  baud: number;
+  bytes: number;
+  wireBytes?: number;
+  coding: PayloadCoding;
+}
 
 /**
  * Link layer abstraction: moves opaque byte frames between devices on one of
@@ -19,7 +29,7 @@ export interface Link {
   /** Choose which channels this device demodulates. */
   listen(channels: number[]): void;
   /** Called for every frame received intact (CRC ok). */
-  onFrame: ((frame: Uint8Array, channel: number, mode?: WireMode) => void) | null;
+  onFrame: ((frame: Uint8Array, channel: number, mode?: WireMode, reading?: FrameReading) => void) | null;
   /** Carrier sense: is someone currently transmitting on this channel? */
   isBusy(channel: number): boolean;
   /** Estimated on-air time for a frame of this many bytes (ms). */

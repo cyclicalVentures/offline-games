@@ -27,7 +27,10 @@ export class AcousticLink implements Link {
     this.unsub = radio.onFrame((f, hz) => {
       if (!f.ok || !f.payload) return;
       const ch = this.freqs.indexOf(hz);
-      if (ch >= 0) this.onFrame?.(f.payload, ch, f.mode);
+      if (ch >= 0) this.onFrame?.(f.payload, ch, f.mode, {
+        carrierHz: hz, snrDb: Number.isFinite(f.snrDb) ? f.snrDb : undefined, baud: f.baud,
+        bytes: f.payload.length, wireBytes: f.wireBytes, coding: f.coding,
+      });
     });
   }
 

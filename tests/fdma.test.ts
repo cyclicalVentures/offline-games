@@ -174,31 +174,44 @@ it('two clients transmitting simultaneously on different carriers are both decod
 }, 60000);
 
 it('session with host + 2 clients over real DSP converges', async () => {
+  const jitter = vi.spyOn(Math, 'random').mockImplementation(rng(42));
   const freqs = gameCarriers(DEFAULT_PARAMS.carrierHz);
   const air = new DspAir(freqs);
   const hg = new ListGame();
-  const host = new HostSession(new DspLink(air), hg, { gameId: 3, name: 'H', maxPlayers: 3 });
+  const host = new HostSession(new DspLink(air), hg, { gameId: 3, name: 'H', playerId: 100, maxPlayers: 3 });
   host.openLobby();
   const games = [new ListGame(), new ListGame()];
   const clients = games.map((g, i) => new ClientSession(new DspLink(air), g, { gameId: 3, name: `C${i}` }));
-  const j0 = clients[0].join();
-  await vi.advanceTimersByTimeAsync(8000);
-  const j1 = clients[1].join();
-  await vi.advanceTimersByTimeAsync(8000);
-  expect([await j0, await j1]).toEqual([true, true]);
-  host.startGame();
-  await vi.advanceTimersByTimeAsync(6000);
-  // both clients submit at the same moment (FDMA), host too
-  const t0 = Date.now();
-  const subs = clients.map((c, i) => c.submit(Uint8Array.of(i + 1)));
-  host.submit(Uint8Array.of(9));
-  const res = await (async () => {
-    await vi.advanceTimersByTimeAsync(20000);
-    return Promise.all(subs);
-  })();
-  air.stop();
-  expect(res.every((r) => r.ok)).toBe(true);
-  expect(hg.items.length).toBe(3);
-  for (const g of games) expect(g.items).toEqual(hg.items);
-  console.log(`3 concurrent events committed + replicated; first submit at t0, virtual time used ≤ ${(Date.now() - t0) / 1000}s`);
+  // Keep the simulated microphone running while a receipt or retry is in flight.
+  // Awaiting a pending session promise with its fake clock stopped hangs the test.
+  async function advanceUntil(complete: () => boolean, budgetMs: number, message: string) {
+    const deadline = Date.now() + budgetMs;
+    while (!complete() && Date.now() < deadline) await vi.advanceTimersByTimeAsync(250);
+    expect(complete(), message).toBe(true);
+  }
+  try {
+    for (const [i, client] of clients.entries()) {
+      const joining = client.join(101 + i);
+      await advanceUntil(() => client.joinState === 'joined', 20000, 'Guest ' + i + ' should join');
+      expect(await joining).toBe(true);
+    }
+    host.startGame();
+    await advanceUntil(() => clients.every(c => c.started), 20000, 'Both guests should receive the start');
+    let replies = 0;
+    const subs = clients.map(async (c, i) => {
+      const result = await c.submit(Uint8Array.of(i + 1));
+      replies++;
+      return result;
+    });
+    host.submit(Uint8Array.of(9));
+    await advanceUntil(() => replies === 2 && games.every(g => g.items.length === 3), 30000, 'All three events should replicate');
+    expect((await Promise.all(subs)).every(r => r.ok)).toBe(true);
+    expect(hg.items).toHaveLength(3);
+    for (const g of games) expect(g.items).toEqual(hg.items);
+  } finally {
+    host.close();
+    for (const client of clients) client.close();
+    air.stop();
+    jitter.mockRestore();
+  }
 }, 120000);

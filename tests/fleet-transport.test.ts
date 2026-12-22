@@ -4,6 +4,8 @@ import { FleetController } from '../src/games/naval/fleet/controller';
 import { CAPTAINS, FLEET_RULES, HULLS, type Length } from '../src/games/naval/fleet/model';
 import { FleetAdapter, encodeConfig, encodeOrder, FLEET_GAME_ID } from '../src/games/naval/fleet/orders';
 import { HostSession, ClientSession } from '../src/net/session';
+import { encodePacket, SRC_NONE, T } from '../src/net/packet';
+import { ConnectionQuality } from '../src/net/connection-quality';
 import { SimAir } from '../src/net/sim';
 import { gameCarriers } from '../src/net/acoustic-channels';
 import type { SaveStore } from '../src/play/room';
@@ -75,6 +77,19 @@ it.each([
         for (const g of games) expect(g.hash()).toBe(ref.hash());
         expect(clients.every((c) => !c.status.includes('Out of sync'))).toBe(true);
       }
+      const sendsBeforePanel = air.sent;
+      expect(host.connections.map(p => p.name)).toEqual(CAPTAINS.slice(1, n));
+      for (const p of host.connections) {
+        expect(p.signal).toBeDefined();
+        expect(p.attempts).toBeGreaterThan(0);
+        expect(p.attempts).toBeLessThanOrEqual(8);
+      }
+      for (const client of clients) {
+        expect(client.connections).toHaveLength(1);
+        expect(client.connections[0]).toMatchObject({ name: CAPTAINS[0], slot: 0 });
+        expect(client.connections[0].confirmed).toBeGreaterThan(0);
+      }
+      expect(air.sent).toBe(sendsBeforePanel);
       expect(air.lost).toBeGreaterThan(0);
       const fresh = new FleetGame();
       const restored = new HostSession(air.createLink('reload'), new FleetAdapter(fresh), {
@@ -126,4 +141,35 @@ it('16. restores a sealed fleet order, its rubies and upgrade levels', async () 
     LocalRoom.restore(new FleetAdapter(copy), { ...store, getItem: () => JSON.stringify(bad) }, 'bad'),
   ).toBeNull();
   await r.close();
+});
+
+it('attributes signal readings to the joined phone and ignores another table on the same carrier', () => {
+  const link = new SimAir().createLink('host');
+  const host = new HostSession(link, new FleetAdapter(new FleetGame()), { name: 'Bridge', gameId: FLEET_GAME_ID, maxPlayers: 4, playerId: 1 });
+  try {
+    host.openLobby();
+    const join = (id: number) => encodePacket({ type: T.Join, src: SRC_NONE, session: 0, name: 'Reed', playerId: id, gameId: FLEET_GAME_ID });
+    const signal = { snrDb: 14, baud: 300, carrierHz: 19700, bytes: 14, wireBytes: 13, coding: 'codebook' as const };
+    link.onFrame!(join(2), 1, 'qpsk', signal);
+    link.onFrame!(join(3), 2, 'bpsk-150', { ...signal, carrierHz: 17300, snrDb: 7, baud: 150 });
+    const foreignAck = encodePacket({ type: T.Ack, session: host.sessionId % 4094 + 1, src: 1, have: 0, profile: 0 });
+    link.onFrame!(foreignAck, 2, '8psk', { ...signal, snrDb: 55 });
+    expect(host.connections.map(p => [p.slot, p.name, p.signal?.carrierHz, p.signal?.snrDb])).toEqual([
+      [1, 'Reed', 19700, 14], [2, 'Reed', 17300, 7],
+    ]);
+  } finally { host.close(); }
+});
+
+it('counts only the last eight confirmation windows and keeps the last data size through a control frame', () => {
+  const quality = new ConnectionQuality();
+  for (const delivered of [false, false, true, true, true, true, true, true, false, false]) quality.receipt(1, delivered);
+  quality.heard(1, 20, '8psk-600', { carrierHz: 19700, baud: 600, snrDb: 16.5, bytes: 15, wireBytes: 14, coding: 'codebook' }, 'order');
+  quality.heard(1, 25, 'bpsk');
+  expect(quality.read(1, 'Reed', 50, 'retrying')).toMatchObject({
+    name: 'Reed', status: 'retrying', attempts: 8, confirmed: 6, signal: { ageMs: 25 },
+    lastData: {kind: 'order', bytes: 15, wireBytes: 14, coding: 'codebook'},
+  });
+  expect(quality.read(2, 'Kelp', 50, 'heard')).toMatchObject({status: 'waiting', attempts: 0});
+  quality.clear();
+  expect(quality.read(1, 'Reed', 100, 'heard').signal).toBeUndefined();
 });

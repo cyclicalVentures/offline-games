@@ -91,24 +91,24 @@ The shipping engine played **1,260 games** on the Reaches. The four scripted sty
 
 | Captains | Length | Half-time leader won | Raids/game | Flagship systems disabled/game | Vessels sunk/game | Last round changed the winner | Upgrade levels/captain | Level 3 paths/captain |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 2 | Short | 93.33% | 5.68 | 1.50 | 2.27 | 0.00% | 6.65 | 0.47 |
-| 2 | Standard | 63.33% | 10.57 | 3.77 | 4.83 | 6.67% | 8.96 | 0.93 |
-| 2 | Long | 56.67% | 16.97 | 5.48 | 9.17 | 5.00% | 11.16 | 2.08 |
-| 3 | Short | 78.33% | 8.90 | 2.48 | 2.96 | 6.67% | 6.65 | 0.40 |
-| 3 | Standard | 46.67% | 15.42 | 6.20 | 8.54 | 14.17% | 8.34 | 0.74 |
-| 3 | Long | 70.83% | 20.57 | 10.30 | 14.03 | 20.00% | 9.61 | 1.71 |
-| 4 | Short | 82.92% | 12.20 | 3.28 | 4.78 | 6.67% | 6.78 | 0.46 |
-| 4 | Standard | 37.92% | 17.67 | 9.25 | 11.12 | 12.92% | 7.78 | 0.82 |
-| 4 | Long | 36.67% | 26.24 | 12.82 | 18.27 | 10.00% | 9.42 | 1.47 |
+| 2 | Short | 93.33% | 5.63 | 1.50 | 2.25 | 0.00% | 6.63 | 0.51 |
+| 2 | Standard | 63.33% | 11.00 | 3.73 | 4.80 | 1.67% | 8.93 | 0.93 |
+| 2 | Long | 56.67% | 16.92 | 5.40 | 8.65 | 5.00% | 11.09 | 2.26 |
+| 3 | Short | 76.67% | 8.80 | 2.50 | 3.14 | 9.17% | 6.64 | 0.42 |
+| 3 | Standard | 54.17% | 15.41 | 6.20 | 8.53 | 10.83% | 8.34 | 0.79 |
+| 3 | Long | 62.50% | 21.26 | 10.11 | 13.71 | 14.17% | 9.76 | 1.73 |
+| 4 | Short | 81.25% | 12.13 | 3.22 | 4.97 | 6.67% | 6.76 | 0.48 |
+| 4 | Standard | 42.92% | 18.14 | 9.35 | 11.03 | 9.17% | 7.79 | 0.82 |
+| 4 | Long | 35.83% | 27.07 | 12.98 | 17.92 | 7.50% | 9.54 | 1.51 |
 
-**Standard, four captains.** The half-time leader won **37.92%**, about 18 percentage points below the prototype’s 56%. There were **17.67 raids** against 18.6 in the prototype. The last round put a different captain in first in **12.92%** against 14%. Flagships lost 9.25 systems per game against 7.1. The ships finished with 7.78 upgrade levels and 0.82 maxed paths per captain against 7.9 and 0.6.
+**Standard, four captains.** The half-time leader won **42.92%**, about 13 percentage points below the prototype’s 56%. There were **18.14 raids** against 18.6 in the prototype. The last round put a different captain in first in **9.17%** against 14%. Flagships lost 9.35 systems per game against 7.1. The ships finished with 7.79 upgrade levels and 0.82 maxed paths per captain against 7.9 and 0.6.
 
 | Captains, Standard | Unique places visited by each captain | Neutral outposts at finish | Unspent titanium/captain | Energy/captain | Win share by seat | Win share by flagship: Gunboat / Cutter / Tug / Trader |
 | ---: | --- | ---: | ---: | ---: | --- | --- |
-| 2 | 13.15 / 13.08 | 1.72 | 32.71 | 109.15 | 41.67 / 58.33% | 28.33 / 31.67 / 16.67 / 23.33% |
-| 3 | 14.88 / 14.88 / 14.92 | 3.21 | 35.29 | 108.04 | 35.83 / 30.83 / 33.33% | 20.00 / 26.67 / 21.67 / 31.67% |
-| 4 | 15.11 / 15.24 / 15.13 / 15.13 | 4.91 | 35.06 | 104.74 | 25.21 / 25.00 / 26.88 / 22.92% | 24.17 / 19.58 / 18.13 / 38.13% |
+| 2 | 13.12 / 13.10 | 1.77 | 32.83 | 108.57 | 46.67 / 53.33% | 31.67 / 35.00 / 15.00 / 18.33% |
+| 3 | 14.88 / 14.90 / 14.96 | 3.12 | 37.88 | 110.71 | 33.33 / 31.67 / 35.00% | 14.17 / 25.00 / 26.67 / 34.17% |
+| 4 | 15.15 / 15.22 / 15.15 / 15.14 | 4.79 | 34.26 | 104.42 | 25.21 / 24.58 / 24.79 / 25.42% | 22.92 / 24.38 / 14.79 / 37.92% |
 
-The four-captain Standard fleets averaged **35.06 unspent titanium** against the prototype’s 200–300. They spent more at the home port and ferried bots to existing flags. The Trader took 38.13% of the win credit. In Short four-captain games, raids ran high (12.20 against 7.5) and the final round changed the winner much less often (6.67% against 19%). These differences warrant table play. The published playtest knobs retain the rulebook values.
+The four-captain Standard fleets averaged **34.26 unspent titanium** against the prototype’s 200–300. They spent more at the home port and ferried bots to existing flags. The Trader took 37.92% of the win credit. In Short four-captain games, raids ran high (12.13 against 7.5) and the final round changed the winner much less often (6.67% against 19%). These differences warrant table play. The published playtest knobs retain the rulebook values.
 
-A raid changes a rival flag. Repeated captures of one outpost count separately. The half-time statistic counts a win when any captain tied on points at halfway is among the final winners. In Standard four-captain games with a sole halfway leader, that captain won 30.65% of 199 games. The last-round statistic compares the leader after the penultimate round with the final standings, applying the outpost tiebreak both times. It counts a change when the two winner sets have no captain in common. Counting all changes to that set, including a shared win becoming a sole win, gives 14.17% at four. Seat and hull shares divide shared wins equally.
+A raid changes a rival flag. Repeated captures of one outpost count separately. The half-time statistic counts a win when any captain tied on points at halfway is among the final winners. In Standard four-captain games with a sole halfway leader, that captain won 36.18% of 199 games. The last-round statistic compares the leader after the penultimate round with the final standings, applying the outpost tiebreak both times. It counts a change when the two winner sets have no captain in common. Counting all changes to that set, including a shared win becoming a sole win, gives 9.58% at four. Seat and hull shares divide shared wins equally.

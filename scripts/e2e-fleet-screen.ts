@@ -83,11 +83,30 @@ for (const engine of engines) {
       await exposed(update.locator('button'));
       const footer = await bounds(p.getByTestId('fleet-version'));
       assert.ok(footer.y + footer.height <= viewport.height - bottom + 1, 'Build number must clear the home indicator');
+      await click(p, 'guide');
+      const guide = p.getByRole('dialog', { name: 'How to play' });
+      assert.equal(await guide.locator('h3').innerText(), 'How do I win?');
+      assert.match(await guide.innerText(), /round 4 you can attack rivals/);
+      for (let i = 1; i <= 11; i++) {
+        assert.equal(await guide.locator('.fl-guide-index').innerText(), 'Page ' + i + ' of 11');
+        const button = guide.locator('.fl-guide-controls .fl-secondary');
+        const guideBottom = await bounds(button);
+        assert.ok(guideBottom.y + guideBottom.height <= viewport.height - bottom + 1, 'Guide page ' + i + ' must fit');
+        await button.click();
+      }
       await click(p, 'new-local');
       await p.locator('[data-action="count"][data-id="4"]').click();
+      const length = installed ? 'long' : 'short';
+      await p.locator('[data-action="length"][data-id="' + length + '"]').click();
       await click(p, 'choose-captain');
       for (let i = 0; i < 4; i++) await click(p, 'captain-next');
       await click(p, 'open-orders');
+      await click(p, 'menu');
+      await click(p, 'guide');
+      assert.match(await guide.innerText(), installed ? /round 5 you can attack rivals/ : /round 3 you can attack rivals/);
+      for (let page = 1; page < 11; page++) await click(p, 'guide-next');
+      assert.match(await guide.innerText(), installed ? /score 90 points/ : /score 50 points/);
+      await click(p, 'close-sheet');
       await waitForLayout(p);
       await edges(p, '.fl-top', '.fl-rail', viewport.height);
       const ready = await bounds(p.getByTestId('fleet-ready'));
@@ -112,6 +131,21 @@ for (const engine of engines) {
           await waitForLayout(p);
           await edges(p, '.fl-top', '.fl-rail', height);
         }
+      await click(p, 'back-to-ship');
+      await p.locator('.fl-room[data-id="crane"]').click();
+      await click(p, 'refit');
+      const fit = p.locator('[data-action="fit"]');
+      assert.equal(await fit.isDisabled(), true);
+      assert.match(await fit.innerText(), /Locked/);
+      await click(p, 'back-to-ship');
+      await dragTo(p, '[data-action="dock"][data-id="0"]', 2);
+      await p.locator('.fl-panel-vessel [data-action="capture"]').click();
+      await click(p, 'flagship');
+      await click(p, 'refit');
+      assert.equal(await fit.isEnabled(), true);
+      assert.match(await fit.innerText(), /Fit/);
+      await fit.click();
+      assert.match(await fit.innerText(), /Cancel/);
       assert.deepEqual(errors, []);
       await context.close();
       console.log(

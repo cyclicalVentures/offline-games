@@ -1,7 +1,6 @@
 import { isOutpost, LENGTHS, type Card, type Report } from '../model';
 import { currentCard } from '../cards';
 import {
-  art,
   colors,
   escape,
   flag,
@@ -9,74 +8,14 @@ import {
   iconButton,
   piece,
   resource,
-  type Icon,
-  type Piece,
 } from './visuals';
 import { pager } from './panels';
-import { version } from './setup';
+import type { PeerConnection } from '../../../../play/room';
+import { connectionRows } from './connections';
+import { guide } from './guide';
+import { type Setup, version } from './setup';
 import type { Game, Play } from './view';
 
-const rules: { heading: string; copy: string; piece?: Piece; site?: number; icon?: Icon }[] = [
-  {
-    heading: 'Ceasefire, then the cards',
-    copy: 'Claim neutral outposts during the ceasefire. Nobody can fire or take a rival’s outpost. Then the cards begin. Win the round’s card to score. Captains who tie each get the points.',
-    site: 3,
-  },
-  {
-    heading: 'Set a course',
-    copy: 'Hold position, sail one leg, or go full speed for two. One leg burns your weight in energy. Full speed costs three times your weight.',
-    piece: 'cutter',
-  },
-  {
-    heading: 'Turn order',
-    copy: 'Hold position with four bots aboard and you act 1st. Each leg you sail and each empty station costs you a turn. Shots always land before captures.',
-    piece: 'bot',
-  },
-  {
-    heading: 'Capture',
-    copy: 'Use your crane to capture an outpost for 10 energy. Each defending bot holds you off one turn. At the lighthouse your crane lights the lamp.',
-    site: 3,
-  },
-  {
-    heading: 'Fire',
-    copy: 'Fire at a rival you can see in the same place. Guns cost 10 titanium a shot. Torpedoes cost 20 titanium. The laser uses 20 energy. A hit disables a flagship system or sinks a vessel. Working guns can return fire.',
-    piece: 'patrol',
-  },
-  {
-    heading: 'Salvage and repairs',
-    copy: 'Disable a system or sink a vessel to salvage its repair bill in titanium. Pay your own bill to sail with repairs done, or let the crew fix it for free. Sunk vessels return to port.',
-    piece: 'tug',
-  },
-  {
-    heading: 'Bots ashore',
-    copy: 'Bots at your scrapyards make titanium. Bots at power stations make energy. Your flagship’s generator adds 20 energy every round.',
-    site: 2,
-  },
-  {
-    heading: 'Build every round',
-    copy: 'Your home port can build one bot or vessel each round. Your flagship can fit one upgrade if it finishes the round at a place you own.',
-    site: 0,
-  },
-  {
-    heading: 'Rubies',
-    copy: 'ROVs mine a ruby each round on a reef. After the ceasefire, 2 rubies wait at the lighthouse. Level 3 upgrades, submarines and the New lens card need rubies.',
-    piece: 'rov',
-  },
-  {
-    heading: 'Hold a whole region',
-    copy: 'Hold every outpost in a region outside your home bay to score 10 points at the end of each round. The captain with the most points wins.',
-    site: 1,
-  },
-];
-export const guideCount = rules.length + 1;
-const guide = (n: number) => {
-  const r = rules[n] ?? {
-    heading: 'Your opening orders',
-    copy: 'Sail to your bay’s power station and capture it. Send your landing craft to capture your second scrapyard. Tap your home port and build a bot.',
-    piece: 'landing' as const,
-  };
-  return `<div class="fl-guide-plate">${r.piece ? piece(r.piece) : `<span class="fl-guide-site" style="background-image:url('${art.sites}');background-position:${(r.site! % 2) * 100}% ${Math.floor(r.site! / 2) * 100}%"></span>`}</div><small class="fl-guide-index">${n < 10 ? 'Rule ' + (n + 1) + ' of 10' : 'Opening tip'}</small><h3>${r.heading}</h3><p>${r.copy}</p><div class="fl-guide-controls">${iconButton('guide-prev', 'back', 'Previous rule', n ? '' : 'disabled')}<button class="fl-secondary" data-action="${n === 10 ? 'close-sheet' : 'guide-next'}">${n === 10 ? 'Back to the game' : n === 9 ? 'Opening tip' : 'Next rule'} ${icon('next')}</button></div>`;
-};
 export function scoreBar(game: Game, expanded: boolean, points?: number[], voyage = game.state.voyage) {
   const ships = game.state.ships,
     prev = game.state.previous.slice(0, voyage - 1),
@@ -107,12 +46,14 @@ export function statusBar(v: Play) {
     soon = LENGTHS[state.length].ceasefire + 1;
   return `<div class="fl-statusbar"><span class="fl-round" aria-label="Round ${state.round} of ${LENGTHS[state.length].rounds}">R${state.round}<em>/${LENGTHS[state.length].rounds}</em></span>${resource('titanium', sh.titanium)}${resource('energy', sh.energy)}${resource('rubies', sh.rubies)}<button data-action="card">${icon('cards')}${cardName(c, soon)}${icon('next')}</button></div>`;
 }
-export type Overlay = 'menu' | 'guide' | 'card' | 'battle' | 'leave' | 'stand-ins' | null;
+export type Overlay = 'menu' | 'guide' | 'card' | 'battle' | 'leave' | 'stand-ins' | 'connections' | null;
 export function overlay(
   view: Overlay,
   options: {
     game: Game;
     guidePage: number;
+    connections: PeerConnection[];
+    setup: Pick<Setup, 'length' | 'campaign'>;
     roundPage: number;
     muted: boolean;
     kind: string;
@@ -130,14 +71,19 @@ export function overlay(
     heading = '';
   if (view === 'guide') {
     heading = 'How to play';
-    body = guide(options.guidePage);
+    body = guide(options.guidePage, live ? s : options.setup);
   }
   if (view === 'menu') {
     heading = 'Menu';
-    body = `<nav class="fl-menu-rows"><button data-action="guide">${icon('book')} How to play ${icon('next')}</button>${live ? `<button data-action="battle-report">${icon('cards')} Battle report ${icon('next')}</button>` : ''}
+    body = `<nav class="fl-menu-rows">${kind === 'host' || kind === 'crew' ? '<button data-action="connections">' + icon('radio') + ' Connections ' + icon('next') + '</button>' : ''}<button data-action="guide">${icon('book')} How to play ${icon('next')}</button>${live ? `<button data-action="battle-report">${icon('cards')} Battle report ${icon('next')}</button>` : ''}
       <button data-action="mute" aria-pressed="${options.muted}">${icon(options.muted ? 'mute' : 'sound')} Sound ${options.muted ? 'off' : 'on'}</button>
       ${kind === 'host' && live ? '<button data-action="stand-ins">Stand in</button>' : ''}${kind === 'crew' && live ? '<button data-action="update">Request update</button>' : ''}
       <a href="./?radio=1">${icon('radio')} Audio check ${icon('next')}</a>${live || kind !== 'setup' ? '<button data-action="leave-game">Leave game</button>' : ''}</nav><app-update></app-update><small class="fl-version" data-testid="fleet-version">Build ${escape(version)}</small>`;
+  }
+  if (view === 'connections') {
+    heading = 'Connections';
+    const host = kind === 'host';
+    body = `<ul class="fl-contacts" data-connections="${kind}">${connectionRows(options.connections, host)}</ul><p class="fl-contact-note">${host ? 'Each row shows what your phone heard from that captain.' : 'Your phone talks directly to the host.'} Delivery counts cover the last eight sends that needed a reply.</p>`;
   }
   if (view === 'card') {
     heading = 'Round cards';

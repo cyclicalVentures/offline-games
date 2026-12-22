@@ -73,6 +73,7 @@ export function plan(
     turn: 1,
     gunTurn: 1,
     captureTurn: 1,
+    canRefit: false,
     aboard: 0,
   };
   const fail = (why: string) => {
@@ -256,7 +257,8 @@ export function plan(
     if (a.capture && (ship.levels.marines >= 2 ? 2 : 3) + captureDelay(s, slot, id, true) <= 4)
       captures.add(id);
   });
-  if (o.upgrade && dest.owner !== slot && !captures.has(dest.id))
+  preview.canRefit = dest.owner === slot || captures.has(dest.id);
+  if (o.upgrade && !preview.canRefit)
     fail('Upgrades are fitted at a place you own.');
   if (error) return result();
   const purchases = o.builds.map(buildPrice);

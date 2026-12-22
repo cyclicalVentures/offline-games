@@ -78,16 +78,50 @@ try {
           .first()
           .waitFor(wait);
     }
+    await click(phones[0], 'connections');
+    const lobbyPeers = phones[0].locator('[data-connection-slot]');
+    assert.equal(await lobbyPeers.count(), count - 1);
+    assert.match(await lobbyPeers.first().innerText(), /Reed/);
+    await click(phones[0], 'close-sheet');
     await phones[0].getByTestId('fleet-lobby-start').click(wait);
+    const revealSeconds: number[] = [];
     for (let r = 1; r <= limit; r++) {
-      await Promise.all(phones.map(ready));
+      await Promise.all(phones.map(p => p.getByTestId('fleet-first-mate').click(wait)));
+      const start = performance.now();
+      await Promise.all(phones.map(p => p.getByTestId('fleet-ready').click(wait)));
+      await Promise.all(phones.map(p =>
+        p.getByTestId('fleet-replay-skip').or(p.getByTestId('fleet-replay-continue')).first().waitFor(wait)
+      ));
+      const seconds = (performance.now() - start) / 1000;
+      revealSeconds.push(seconds);
       const scores = await Promise.all(phones.map(report));
       assert.deepEqual(
         scores,
         phones.map(() => scores[0]),
       );
-      console.log(version, 'round', r, 'matched across', phones.length, 'installations.');
+      if (r === 1) {
+        for (const [i, phone] of phones.entries()) {
+          await click(phone, 'menu');
+          await click(phone, 'connections');
+          const contacts = phone.locator('[data-connection-slot]');
+          assert.equal(await contacts.count(), i === 0 ? count - 1 : 1);
+          for (const row of await contacts.all()) {
+            const report = await row.innerText();
+            assert.match(report, /kHz.*dB SNR/);
+            assert.match(report, /baud/);
+            assert.match(report, i === 0 ? /Order packet/ : /Update packet/);
+            assert.match(report, /bytes/);
+            if (i === 0) console.log('Host connection:', report.replaceAll('\n', ' | '));
+          }
+          await click(phone, 'close-sheet');
+        }
+      }
+      console.log(version, 'round', r, 'matched across', phones.length, 'installations in', seconds.toFixed(2), 'seconds from Ready to reveal.');
     }
+    const ordered = revealSeconds.slice().sort((a, b) => a - b);
+    const middle = Math.floor(ordered.length / 2);
+    const median = ordered.length % 2 ? ordered[middle] : (ordered[middle - 1] + ordered[middle]) / 2;
+    console.log('Ready to reveal on all phones: median', median.toFixed(2), 's; range', ordered[0].toFixed(2), 'to', ordered.at(-1)!.toFixed(2), 's.');
     assert.ok(last.every((read) => read()?.pcm.length));
     console.log('Microphone PCM exchanged with the host while all guests were isolated from one another.');
   } else {

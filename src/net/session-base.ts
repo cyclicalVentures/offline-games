@@ -1,7 +1,8 @@
 import type { Player, SessionGame } from '../games/contract';
 import { applyBatch } from '../play/turn-batch';
 import type { WireMode } from '../modem/params';
-import { type Clock, type Link, Notifier, realClock } from './link';
+import { type Clock, type FrameReading, type Link, Notifier, realClock } from './link';
+import { ConnectionQuality } from './connection-quality';
 import { decodePacket, encodeName, encodePacket, type LogEntry, type Packet, SLOT_SYSTEM, T } from './packet';
 
 export interface SessionOptions {
@@ -63,6 +64,7 @@ export abstract class SessionBase {
   transmitting = false;
   onChange: (() => void) | null = null;
   protected notifier: Notifier;
+  protected readonly quality = new ConnectionQuality();
   protected debug: (m: string) => void;
   protected closed = false;
   private turnaroundUntil = 0;
@@ -77,11 +79,11 @@ export abstract class SessionBase {
     this.clock = o.clock ?? realClock;
     this.debug = o.debug ?? (() => undefined);
     this.notifier = new Notifier(this.clock);
-    link.onFrame = (f, ch, mode = 'legacy') => {
+    link.onFrame = (f, ch, mode = 'legacy', reading) => {
       const p = decodePacket(f);
       if (p && !this.closed) {
         this.turnaroundUntil = this.clock.now() + 380;
-        this.onPacket(p, ch, mode);
+        this.onPacket(p, ch, mode, reading);
       }
     };
   }
@@ -108,7 +110,7 @@ export abstract class SessionBase {
     this.onChange?.();
   }
 
-  protected abstract onPacket(p: Packet, channel: number, mode: WireMode): void;
+  protected abstract onPacket(p: Packet, channel: number, mode: WireMode, reading?: FrameReading): void;
 
   protected applyEntry(e: LogEntry) {
     if (e.slot === SLOT_SYSTEM && e.data[0] === SYS_START) {

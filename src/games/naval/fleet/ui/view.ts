@@ -1,6 +1,6 @@
 import type { FleetController } from '../controller';
 import type { Build, FleetEvent, Frame, Order, Path, Preview, State, System, Vessel } from '../model';
-import { ownVessels } from '../model';
+import { ceasefire, isOutpost, ownVessels } from '../model';
 export type Game = NonNullable<FleetController['game']>;
 export type Panel =
   | 'ship'
@@ -74,3 +74,13 @@ export const course = (v: Play) =>
   v.ui.unit === null ? v.draft.path : (v.draft.vessels[vesselIndex(v, v.ui.unit)]?.path ?? []);
 export const origin = (v: Play) => selectedVessel(v)?.site ?? v.state.ships[v.slot].site;
 export const destination = (v: Play) => course(v).at(-1) ?? origin(v);
+
+export function canCapture(v: Play) {
+  const p = v.state.places[destination(v)],
+    unit = selectedVessel(v);
+  if (unit && unit.kind !== 'landing') return false;
+  return (
+    (!unit && p.kind === 'lighthouse') ||
+    (isOutpost(p) && p.owner !== v.slot && (!ceasefire(v.state) || p.owner === null))
+  );
+}

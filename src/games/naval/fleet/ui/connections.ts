@@ -1,0 +1,35 @@
+import type { PeerConnection } from '../../../../play/room';
+import { escape, flag } from './visuals';
+
+const statusText: Record<PeerConnection['status'], string> = {
+  waiting: 'Waiting for a signal', heard: 'Heard', pending: 'Awaiting reply', retrying: 'Retrying', lost: 'Lost contact',
+};
+
+function age(ms: number) {
+  const seconds = Math.floor(ms / 1000);
+  if (seconds < 2) return 'just now';
+  if (seconds < 60) return seconds + 's ago';
+  return Math.floor(seconds / 60) + ' min ago';
+}
+
+export function connectionRows(peers: PeerConnection[], host: boolean) {
+  if (!peers.length) return '<li class="fl-no-signal">' + (host ? 'Listening for captains to join.' : 'Listening for the host.') + '</li>';
+  return peers.map(p => {
+    const signal = p.signal, data = p.lastData;
+    const heard = signal ? age(signal.ageMs) : '';
+    const status = p.status === 'heard' ? 'Heard ' + heard : statusText[p.status];
+    const signalText = signal ? [
+      signal.modulation + ' · ' + signal.baud + ' baud',
+      signal.carrierHz === undefined ? '' : (signal.carrierHz / 1000).toFixed(1) + ' kHz',
+      signal.snrDb === undefined ? '' : Math.round(signal.snrDb) + ' dB SNR',
+    ].filter(Boolean).join(' · ') : '';
+    const packet = data
+      ? (data.kind === 'order' ? 'Order' : 'Update') + ' packet · ' +
+        (data.wireBytes === data.bytes ? data.bytes : data.bytes + ' → ' + data.wireBytes) + ' bytes · ' + data.coding
+      : '';
+    return `<li data-connection-slot="${p.slot}" data-contact="${p.status}"><div class="fl-contact-head">${flag(p.slot)}<strong>${escape(p.name)}</strong><span>${status}</span></div>
+      ${signalText ? '<p>' + escape(signalText) + (p.status !== 'heard' ? ' · Heard ' + heard : '') + '</p>' : ''}
+      <p>${p.attempts ? p.confirmed + ' of ' + p.attempts + (host ? ' recent updates confirmed' : ' recent order sends confirmed') : 'Waiting for the first delivery result.'}</p>
+      ${packet ? '<p>' + escape(packet) + '</p>' : ''}</li>`;
+  }).join('');
+}

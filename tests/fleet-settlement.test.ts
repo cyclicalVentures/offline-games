@@ -28,13 +28,30 @@ it('allows a refit at a place taken by the landing craft later in the same round
   const g = table(),
     o = g.idle(0);
   o.path = [3];
+  expect(g.preview(0, o).canRefit).toBe(false);
   o.vessels[0] = { ...o.vessels[0], path: [3], capture: true };
+  expect(g.preview(0, o).canRefit).toBe(true);
   o.upgrade = 'industry';
   g.state.deck[0] = 'refit';
   expect(g.preview(0, o).legal).toBe(true);
   g.reveal([o, g.idle(1)]);
   expect(g.ships[0].levels.industry).toBe(1);
   expect(g.ships[0].cards).toBe(30);
+});
+it.each([
+  { crew: -2, sailFrom: 1, estimate: 3, finish: 1 },
+  { crew: 1, sailFrom: 2, estimate: 4, finish: null },
+])('counts the actual defending bots after a crew order of $crew', ({ crew, sailFrom, estimate, finish }) => {
+  const g = table();
+  g.ships[0].site = 1;
+  g.ships[1].site = sailFrom;
+  const defender = { ...g.idle(0), crew };
+  const raid = { ...g.idle(1), path: sailFrom === 1 ? [] : [1], crane: true };
+  expect(g.preview(1, raid).captureTurn).toBe(estimate);
+  expect(g.reveal([defender, raid])).toBe(true);
+  const capture = g.reports[0].events.find(e => e.kind === 'capture' && e.site === 1);
+  expect(capture?.turn ?? null).toBe(finish);
+  expect(g.state.places[1].owner).toBe(finish === null ? 0 : 1);
 });
 it('lets only the flagship light the lamp and refuses entry through a rival home port', () => {
   const g = table();

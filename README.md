@@ -11,7 +11,7 @@ Last Light is an offline naval strategy game for **two to four captains** on iPh
 
 ### Updating your phone
 
-Open Last Light from its Home Screen icon while online. The cover checks for a new build on launch and when you return to the game. **Check for updates** is also in **Menu**. The text shows how many files are saved. If a file fails, **Retry** continues the download. Wait for **Ready offline** on every phone before disconnecting. During a match, finish your orders and choose **Restart** in Menu when the update is ready.
+Open Last Light from its Home Screen icon while online. The cover checks for a new build on launch and when you return to the game. **Check for updates** is also in **Menu**. The text shows how many files are saved. If a file fails, **Retry** continues the download. Finish an active match before choosing **Restart** for a rules update. Before starting a new table, check that every phone shows the same build and says **Ready offline**.
 
 A phone still showing 0.2.0 can use the standalone update page while online. It uses the same address on iPhone and Android. [Open the updater](https://cyclicalventures.github.io/offline-games/update.html)
 
@@ -49,6 +49,10 @@ After the ceasefire each card scores ten times its round number. Last light pays
 The host sends the seven-byte rules, seed, length, campaign and flagship configuration once. Each captain’s order then uses seven bytes for the flagship, repairs, upgrade and home port, plus one byte per vessel. The round uses the width of the largest fleet at the table, from eight to thirteen bytes per captain. Numbered reveals carry the orders in captain order and a state hash. A missing reveal can be requested again. Each phone resolves the same orders locally. Named players retain a persistent ID, so changing a name or matching a friend’s name does not change ownership.
 
 Saved games include the order log, sealed inputs and a state checkpoint with cargo, bots, upgrades, vessels, damage timers, sightings, lighthouse rubies, map, points and game length. Recovery replays the log and verifies the checkpoint. Each phone simulates the full game and hides submerged rivals outside its sonar range.
+
+## Connections during a game
+
+In a sound lobby, tap **Connections**. During the game, open **Menu → Connections**. The host sees a row for each guest, and each guest sees the host. The last decoded signal shows its carrier, modulation, baud and estimated signal-to-noise ratio. The delivery count shows how many of the last eight sends received confirmation. A quiet planning round leaves the last reading and its age on screen. The last order or update packet shows its size before and after compression. Those sizes exclude modem framing. Opening this panel uses no airtime.
 
 ## Check a table
 

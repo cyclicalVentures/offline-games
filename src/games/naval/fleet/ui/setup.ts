@@ -75,7 +75,7 @@ export function lobbyScreen(
   status: string,
 ) {
   return `<main class="fl-prep"><div class="fl-prep-art" style="--cover-image:url('${art.cover}')"></div><section class="fl-paper fl-form">
-    <div class="fl-form-top">${backButton('leave-game')} ${icon('radio')}</div><h1>Fleet muster</h1><p>${host ? 'Keep every phone within earshot of yours.' : 'Keep your phone within earshot of the host.'}</p>
+    <div class="fl-form-top">${backButton('leave-game')}<button class="fl-lobby-connections" data-action="connections">${icon('radio')} Connections</button></div><h1>Fleet muster</h1><p>${host ? 'Keep every phone within earshot of yours.' : 'Keep your phone within earshot of the host.'}</p>
     <div class="fl-lobby-roster">${players.length ? players.map((p) => `<div>${flag(p.slot)}<strong>${escape(p.name)}</strong><span>${title(HULLS[p.lobbyChoice ?? 0] ?? 'gunboat')}</span></div>`).join('') : '<div>Listening for captains…</div>'}</div>
     <p role="status" class="fl-status">${escape(status || 'Listening…')}</p>
     ${host ? `<button class="fl-primary" data-action="lobby-start" data-testid="fleet-lobby-start" ${players.length < 2 || busy ? 'disabled' : ''}>Start ${title(s.length)} game ${icon('next')}</button>` : `<button class="fl-secondary" data-action="update">${icon('radio')} Request update</button>`}

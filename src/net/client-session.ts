@@ -1,5 +1,7 @@
 import { controlFor, profileFromId, profileId, type WireMode } from '../modem/params';
 import { newPlayerId } from '../player';
+import type { FrameReading } from './link';
+import type { PeerConnection } from '../play/room';
 import { readBatch, sameBytes } from '../play/turn-batch';
 import { type LogEntry, logPacketSize, NO_INDEX, type Packet, SLOT_SYSTEM, SRC_HOST, SRC_NONE, T } from './packet';
 import { PeerRate, transferWithFeedback } from './rate-control';
@@ -32,6 +34,11 @@ export class ClientSession extends SessionBase {
   private pseq = 0;
   private outstanding: PendingProposal | null = null;
   private hostLogLen = 0;
+  private hostContact: PeerConnection['status'] = 'heard';
+  get connections() {
+    if (this.joinState !== 'joined') return [];
+    return [this.quality.read(SRC_HOST, this.players[SRC_HOST]?.name ?? 'Host', this.clock.now(), this.hostContact)];
+  }
   private slotsOpenAt = 0;
   private ackSequence = 0;
   private lastAckThrough = -1;
@@ -65,7 +72,7 @@ export class ClientSession extends SessionBase {
       const latest = this.clock.now() - offset + start + 650;
       if (await this.send(packet, channel, [0], mode, 0, () => anchor === this.slotsOpenAt && this.clock.now() <= latest && !complete())) return true;
     }
-    return complete();
+    return false;
   }
   private proposalChannel(attempt: number) {
     const assigned = this.myChannel;
@@ -154,7 +161,10 @@ export class ClientSession extends SessionBase {
         attempts: 8, active: () => !this.closed,
         observe: (mode, delivered) => this.rates.get(delivered && o.heard ? o.heard.channel : channel)?.observe(mode, delivered),
         send: async (mode, attempt) => {
-          if (o.result) return true;
+          // A late receipt may finish the order before its retry gets on air.
+          // submit() still returns that result without counting another send.
+          if (o.result) return false;
+          this.hostContact = attempt === 1 ? 'pending' : 'retrying';
           const retry = tried.has(channel);
           if (!retry) tried.set(channel, new Set());
           tried.get(channel)!.add(mode);
@@ -177,13 +187,16 @@ export class ClientSession extends SessionBase {
             this.preferredChannel = heard.channel;
             confirmed = heard.mode;
           } else if (!heard && tried.size === 1 && tried.get(channel)?.size === 1) confirmed = mode;
+          if (!this.closed) this.quality.receipt(SRC_HOST, !!o.result);
           return o.result ? { value: o.result, mode: confirmed } : null;
         },
       });
       if (!o.result) {
+        this.hostContact = 'lost';
         this.setStatus('Lost contact with host. Move closer and try again.');
         return { ok: false, reason: 'timeout' };
       }
+      this.hostContact = 'heard';
       this.setStatus('');
       return o.result;
     } finally {
@@ -201,13 +214,18 @@ export class ClientSession extends SessionBase {
     this.changed();
   }
 
-  protected onPacket(p: Packet, _channel: number, mode: WireMode) {
+  protected onPacket(p: Packet, _channel: number, mode: WireMode, reading?: FrameReading) {
     if (p.type === T.Welcome) {
-      if (this.joinState !== 'joining' || p.playerId !== this.playerId || p.gameId !== this.gameId) return;
+      if (this.joinState !== 'joining' || p.src !== SRC_HOST || p.playerId !== this.playerId || p.gameId !== this.gameId) return;
       if (p.slot === SRC_NONE) {
         this.joinState = 'full';
       } else {
-        if (this.sessionId !== p.session) this.resetLocal();
+        if (this.sessionId !== p.session) {
+          this.resetLocal();
+          this.quality.clear();
+        }
+        this.hostContact = 'heard';
+        this.quality.heard(SRC_HOST, this.clock.now(), mode, reading);
         this.slot = p.slot;
         this.rates.clear();
         this.preferredChannel = null;
@@ -225,6 +243,9 @@ export class ClientSession extends SessionBase {
       return;
     }
     if (this.joinState !== 'joined' || p.session !== this.sessionId || p.src !== SRC_HOST) return;
+    if (p.type !== T.Sealed && p.type !== T.Log && p.type !== T.Reject) return;
+    this.quality.heard(SRC_HOST, this.clock.now(), mode, reading, p.type === T.Log ? 'update' : undefined);
+    if (this.hostContact === 'lost') this.hostContact = 'heard';
     if (p.type === T.Sealed && this.game.simultaneous) {
       if (p.turn === this.game.simultaneous.turn) this.slotsOpenAt = this.clock.now() + 500;
       if (p.turn > this.seals.turn) this.seals = { turn:p.turn, mask:p.mask };

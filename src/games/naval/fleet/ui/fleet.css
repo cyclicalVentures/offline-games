@@ -3125,3 +3125,34 @@ body:has(.fl-app) {
     padding-bottom: max(11px, var(--fl-safe-bottom));
   }
 }
+
+.fl-sheet-guide p + p { margin-top: .65em; }
+.fl-lobby-connections { display: flex; align-items: center; justify-content: center; gap: .4rem; min-height: 40px; }
+.fl-contacts { list-style: none; margin: 0; padding: 0; }
+.fl-contacts li { border-bottom: 1px solid #b39b72; padding: .55rem 0; }
+.fl-contact-head { display: flex; align-items: center; gap: .45rem; }
+.fl-contact-head strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-contact-head > span:last-child { margin-left: auto; white-space: nowrap; font-size: .86em; }
+.fl-contacts li[data-contact="lost"] .fl-contact-head > span:last-child,
+.fl-contacts li[data-contact="retrying"] .fl-contact-head > span:last-child { color: #82372e; }
+.fl-sheet .fl-contacts p { margin: .15em 0; font-size: .84rem; line-height: 1.25; }
+.fl-sheet .fl-contact-note { margin: .6em 0 0; font-size: .84rem; }
+.fl-scrim:has(.fl-sheet-guide, .fl-sheet-connections) { grid-template-rows: minmax(0, 1fr); }
+.fl-sheet-guide, .fl-sheet-connections { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+@media (max-height: 680px) and (orientation: portrait) {
+  .fl-sheet-guide { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 5px 10px; }
+  .fl-sheet-guide > header, .fl-sheet-guide > p, .fl-guide-controls { grid-column: 1 / -1; }
+  .fl-sheet-guide .fl-guide-plate { grid-column: 1; grid-row: 2 / 4; width: 64px; height: 62px; margin: 0; }
+  .fl-guide-index, .fl-sheet-guide h3 { grid-column: 2; align-self: center; margin: 0; }
+  .fl-sheet-guide p { margin: 0; line-height: 1.35; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .fl-sheet-guide { width: min(100%, 740px); display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 3px 12px; }
+  .fl-sheet-guide > header { grid-column: 1 / -1; padding-bottom: 3px; margin: 0; }
+  .fl-sheet-guide .fl-guide-plate { grid-column: 1; grid-row: 2 / 5; height: auto; min-height: 54px; margin: 0; }
+  .fl-sheet-guide .fl-guide-plate > * { width: 95%; height: auto; }
+  .fl-sheet-guide .fl-guide-index { grid-column: 1; grid-row: 5; align-self: center; }
+  .fl-sheet-guide h3, .fl-sheet-guide p, .fl-sheet-guide .fl-guide-controls { grid-column: 2; margin: 0; }
+  .fl-sheet-guide h3 { grid-row: 2; font-size: 22px; }
+  .fl-sheet-guide p { font-size: 14px; line-height: 1.3; }
+}

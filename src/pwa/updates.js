@@ -197,7 +197,9 @@
       this.dataset.phase = status.phase;
       this.dataset.offlineReady = String(offlineCopy);
       const label = this.querySelector('[role=status]'), button = this.querySelector('button'), bar = this.querySelector('progress');
-      if (label.textContent !== status.text) label.textContent = status.text;
+      const inMatch = status.phase === 'ready' && document.querySelector('.fl-game, .fl-interlude');
+      const message = inMatch ? status.text + ' Finish your match before restarting.' : status.text;
+      if (label.textContent !== message) label.textContent = message;
       button.textContent = status.action;
       button.disabled = status.busy;
       bar.hidden = status.phase !== 'downloading';

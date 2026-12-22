@@ -23,6 +23,7 @@ export function openSessionRoom(link: Link, role: 'host' | 'crew', name: string,
   } else void session.join(playerId).catch((error: Error) => { failure = error.message; changed(); });
 
   return {
+    get connections() { return session.connections; },
     get players(): Player[] {
       if (session instanceof HostSession) return session.lobbyPlayers;
       return session.started ? session.players : session.slot < 0 ? [] : [{ slot: session.slot, name, lobbyChoice:options.lobbyChoice }];

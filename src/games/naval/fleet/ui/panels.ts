@@ -41,7 +41,7 @@ import {
   title,
   type Icon,
 } from './visuals';
-import { course, destination, origin, selectedVessel, vesselIndex, type Play } from './view';
+import { canCapture, course, destination, origin, selectedVessel, vesselIndex, type Play } from './view';
 
 const systemNames = { engine: 'Engine', hold: 'Hold', crane: 'Crane', guns: 'Guns', sonar: 'Sonar' };
 const caption = (iconName: Icon, titleText: string, end = '') =>
@@ -117,7 +117,7 @@ export function shipPanel(v: Play) {
     w = weight(sh),
     limit = Math.floor(thrust(sh) / 2),
     dest = v.state.places[v.draft.path.at(-1) ?? sh.site];
-  const canRefit = dest.owner === v.slot || (isOutpost(dest) && v.draft.crane);
+  const canRefit = v.preview.canRefit;
   const status = v.draft.crane
     ? `${dest.kind === 'lighthouse' ? 'Lamp' : 'Capture'} ${turnWords(v.preview.captureTurn)}`
     : v.draft.path.length === 2
@@ -160,11 +160,10 @@ function placePanel(v: Play) {
     bots = crewAt(v.state, 'place', p.id),
     owner = p.owner === null ? 'Neutral' : v.state.ships[p.owner].name;
   const here = destination(v) === p.id,
-    paths = availablePaths(v).filter((path) => path.at(-1) === p.id),
-    hasRef = here && (!selectedVessel(v) || selectedVessel(v)?.kind === 'landing');
+    paths = availablePaths(v).filter((path) => path.at(-1) === p.id);
   return `${caption(placeIcon(p.kind), p.name)}<div class="fl-inspect-main"><strong>${p.kind === 'reef' ? 'Reef' : p.kind === 'lighthouse' ? 'Lighthouse' : `${escape(owner)} · ${p.kind === 'home' ? 'Home port' : p.kind === 'power' ? 'Power station' : 'Scrapyard'}`}</strong>
     <p>${p.kind === 'reef' ? 'An ROV mines one ruby here each round.' : p.kind === 'lighthouse' ? `${v.state.cache ? v.state.cache + ' rubies at the lamp.' : 'Light the lamp with your crane.'}` : isOutpost(p) ? `${bots.length} ${bots.length === 1 ? 'bot' : 'bots'} · ${production(v.state, p.owner ?? v.slot, p.id)} ${p.kind === 'power' ? 'energy' : 'titanium'} per bot${p.double ? ' · Double production' : ''}.` : `${bots.length} bots waiting at home.`}</p>${p.region ? `<small>${escape(regionName(p.region))} ${bots.map((b) => escape(b.name)).join(' · ')}</small>` : ''}</div>
-    <div class="fl-panel-buttons">${p.id === v.state.ships[v.slot].home ? '<button data-action="home">Build at home</button>' : ''}${paths.length ? `<button data-action="course" data-id="${paths[0].join(',')}">${icon('route')} Sail here</button>` : ''}${hasRef && (p.kind === 'lighthouse' || (isOutpost(p) && p.owner !== v.slot)) ? `<button data-action="capture">${icon(p.kind === 'lighthouse' ? 'lamp' : 'flag')}${p.kind === 'lighthouse' ? 'Light the lamp' : 'Capture'}</button>` : ''}${!paths.length && !here ? '<button data-action="courses">Available courses</button>' : ''}</div>`;
+    <div class="fl-panel-buttons">${p.id === v.state.ships[v.slot].home ? '<button data-action="home">Build at home</button>' : ''}${paths.length ? `<button data-action="course" data-id="${paths[0].join(',')}">${icon('route')} Sail here</button>` : ''}${here && canCapture(v) ? `<button data-action="capture">${icon(p.kind === 'lighthouse' ? 'lamp' : 'flag')}${p.kind === 'lighthouse' ? 'Light the lamp' : 'Capture'}</button>` : ''}${!paths.length && !here ? '<button data-action="courses">Available courses</button>' : ''}</div>`;
 }
 function vesselPanel(v: Play) {
   const b = selectedVessel(v);
@@ -174,7 +173,7 @@ function vesselPanel(v: Play) {
     p = v.state.places[destination(v)],
     damaged = b.damage && !v.draft.fixVessels.includes(b.id);
   return `${caption(b.kind === 'sub' ? 'sub' : 'deck', info.name)}<div class="fl-vessel-info">${piece(b.kind, ['sub', 'rov'].includes(b.kind) ? 'fl-hidden-craft' : '')}<div><b>${escape(p.name)}</b><p>${damaged ? 'Sunk. Under repair at home.' : info.description}</p><small>${order.path.length === 2 ? 'Full speed' : order.path.length ? 'One leg' : 'Hold position'} · Weight ${info.weight}</small></div></div>
-    <div class="fl-panel-buttons">${damaged ? `<button data-action="vessel-repair" data-id="${b.id}">${icon('repair')} Fix now · ${roundsLeft(v, b.damage!.due)} left</button>` : `<button data-action="courses">${icon('route')} Course</button>${b.kind === 'landing' ? `<button data-action="capture" aria-pressed="${order.capture}">${icon('flag')} Capture</button><button data-action="crew">${icon('bot')} Crew</button>` : b.kind === 'sub' || b.kind === 'patrol' ? `<button data-action="weapons" aria-pressed="${order.weapons}">${icon('target')}${order.weapons ? 'Weapons free' : 'Hold fire'}</button>` : ''}`}</div>`;
+    <div class="fl-panel-buttons">${damaged ? `<button data-action="vessel-repair" data-id="${b.id}">${icon('repair')} Fix now · ${roundsLeft(v, b.damage!.due)} left</button>` : `<button data-action="courses">${icon('route')} Course</button>${b.kind === 'landing' ? `<button data-action="capture" ${canCapture(v) ? '' : 'disabled'} aria-pressed="${order.capture}">${icon('flag')} Capture</button><button data-action="crew">${icon('bot')} Crew</button>` : b.kind === 'sub' || b.kind === 'patrol' ? `<button data-action="weapons" aria-pressed="${order.weapons}">${icon('target')}${order.weapons ? 'Weapons free' : 'Hold fire'}</button>` : ''}`}</div>`;
 }
 function buildPanel(v: Play) {
   const which = v.ui.build,
@@ -192,8 +191,7 @@ function refitPanel(v: Play) {
     price = upgradePrice(level),
     owned = sh.levels[path] >= level,
     next = level === sh.levels[path] + 1;
-  const dest = v.state.places[v.draft.path.at(-1) ?? sh.site],
-    locked = dest.owner !== v.slot && !(v.draft.crane && isOutpost(dest));
+  const locked = !v.preview.canRefit;
   const enough = v.game.preview(v.slot, { ...v.draft, upgrade: path }).legal;
   const browse = `<div class="fl-upgrade-browser"><div>${iconButton('previous-path', 'back', 'Previous upgrade path')}<strong>${icon(pathIcons[path])} ${title(path)}</strong>${iconButton('next-path', 'next', 'Next upgrade path')}</div><div class="fl-level-keys">${[1, 2, 3].map((n) => `<button data-action="pick-upgrade" data-path="${path}" data-level="${n}" aria-pressed="${level === n}">Level ${n} ${sh.levels[path] >= n ? icon('check') : ''}</button>`).join('')}</div></div>`;
   return `${caption('refit', 'Refit', `<div class="fl-refit-actions"><button data-action="refit-browse" class="fl-browse" aria-pressed="${v.ui.browse}">${icon('layers')} ${v.ui.browse ? 'Overview' : 'Browse'}</button><button class="fl-drop-port" data-drop="refit" data-action="back-to-ship" title="Drop an upgrade on your ship or close Refit">${piece(sh.hull)} ${title(sh.hull)} ${icon('close')}</button></div>`)}
@@ -334,13 +332,4 @@ export function panel(v: Play) {
     repair,
   };
   return `<section class="fl-command-panel fl-panel-${v.ui.panel}" aria-label="Fleet orders">${render[v.ui.panel](v)}</section>`;
-}
-export function canCapture(v: Play) {
-  const p = v.state.places[destination(v)],
-    unit = selectedVessel(v);
-  if (unit && unit.kind !== 'landing') return false;
-  return (
-    (!unit && p.kind === 'lighthouse') ||
-    (isOutpost(p) && p.owner !== v.slot && (!ceasefire(v.state) || p.owner === null))
-  );
 }

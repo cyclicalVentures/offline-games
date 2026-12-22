@@ -2,7 +2,7 @@ import type { Player, SessionGame } from '../games/contract';
 import { defaultPlayerName, newPlayerId } from '../player';
 import { controlFor, profileId, profileFromId, type WireMode } from '../modem/params';
 import { TurnInbox, sameBytes } from '../play/turn-batch';
-import type { Link } from './link';
+import type { FrameReading, Link } from './link';
 import type { HostCheckpoint } from './host-checkpoint';
 import { encodeName, type LogEntry, logPacketSize, NO_INDEX, type Packet, SLOT_SYSTEM, SRC_HOST, SRC_NONE, T } from './packet';
 import { commonMode, PeerRate } from './rate-control';
@@ -38,6 +38,10 @@ export class HostSession extends SessionBase {
   private inbox = new TurnInbox();
   private receipts = new Map<number, { pseq: number; turn: number; data: Uint8Array }>();
   get locked() { return this.players.filter(p => this.inbox.mask & (1 << p.slot)).map(p => p.slot); }
+  get connections() {
+    return [...this.clients.values()].map(c => this.quality.read(c.slot, c.name, this.clock.now(),
+      c.lost ? 'lost' : c.misses ? 'retrying' : c.acked < this.log.length - 1 ? 'pending' : 'heard'));
+  }
 
   private sealed(target: number, pseq: number, turn: number, mask: number, profile = 0, channel = 0) {
     const heard = profileFromId(profile) ??
@@ -170,7 +174,7 @@ export class HostSession extends SessionBase {
     this.kick();
   }
 
-  protected onPacket(p: Packet, channel: number, mode: WireMode) {
+  protected onPacket(p: Packet, channel: number, mode: WireMode, reading?: FrameReading) {
     if (p.type === T.Join) {
       if (p.gameId !== this.gameId || p.playerId === this.hostId) return;
       let c = [...this.clients.values()].find((x) => x.playerId === p.playerId);
@@ -183,6 +187,7 @@ export class HostSession extends SessionBase {
         this.changed();
       }
       if (c) {
+        this.quality.heard(c.slot, this.clock.now(), mode, reading);
         if (this.lobbyOpen && c.lobbyChoice!==p.lobbyChoice) {
           c.lobbyChoice=p.lobbyChoice;
           this.changed();
@@ -205,7 +210,8 @@ export class HostSession extends SessionBase {
     }
     if (p.session !== this.sessionId) return;
     const c = this.clients.get(p.src);
-    if (!c) return;
+    if (!c || (p.type !== T.Propose && p.type !== T.Ack && p.type !== T.SyncReq)) return;
+    this.quality.heard(c.slot, this.clock.now(), mode, reading, p.type === T.Propose ? 'order' : undefined);
     if (c.lost) {
       c.lost = false;
       this.setStatus(`${c.name} is back`);
@@ -308,6 +314,7 @@ export class HostSession extends SessionBase {
         if (this.closed) return;
         if (this.control.length) continue;
         for (const peer of awaiting) {
+          this.quality.receipt(peer.slot, peer.acked >= end);
           if (peer.acked < end) peer.rate?.observe(mode, 0);
           else if (peer.receipt?.through === end && peer.receipt.profile === profileId(mode)) peer.rate?.observe(mode, 1);
         }

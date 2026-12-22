@@ -137,4 +137,4 @@ These are today's strings and what they become. A lot of them disappear in the n
 
 ## How to play
 
-The in-game guide should be the ten rules from [the rulebook](naval-game-rules.md), close to word for word, each with its picture, plus the opening tip. The current guide still mentions towing, which no longer exists.
+Write each illustrated page as an answer to a question a new captain would ask. Start with how to win, then walk through the first orders. Use the current game length when naming a round or a card’s points. [The ten rules](naval-game-rules.md#the-game-in-ten-rules)

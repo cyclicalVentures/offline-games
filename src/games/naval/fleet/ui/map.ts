@@ -4,7 +4,7 @@ import { captureDelay } from '../planning';
 import { FLEET } from '../upgrades';
 import atlas from './fleet-pieces.webp';
 import { art, colors, escape, icon, iconButton, piece, pieceOrder, placeIcon, type Piece } from './visuals';
-import { course, destination, origin, selectedVessel, vesselIndex, type Play } from './view';
+import { canCapture, course, destination, origin, selectedVessel, vesselIndex, type Play } from './view';
 
 const NS_SIZE = 400;
 const axis = (n: number) => 20 + n * 3.6;
@@ -182,9 +182,7 @@ function orderLayer(v: Play) {
     unit = selectedVessel(v),
     dest = v.state.places[destination(v)],
     hasCapture = unit ? v.draft.vessels[vesselIndex(v, unit.id)].capture : v.draft.crane;
-  const capture =
-    (!unit || unit.kind === 'landing') &&
-    ((isOutpost(dest) && dest.owner !== v.slot) || (!unit && dest.kind === 'lighthouse'));
+  const capture = canCapture(v);
   const at = position(dest);
   const turn = unit
     ? unit.kind === 'landing'

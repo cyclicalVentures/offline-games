@@ -301,7 +301,9 @@ export function battle(
         o = orders[sh.slot],
         p = plans[sh.slot],
         timing = { slot: sh.slot, time: turn, site: site.id };
-      if (!o.crane || sh.damage.crane || p.captureTurn !== turn) continue;
+      if (!o.crane || sh.damage.crane) continue;
+      // Both captains' crew transfers have been revealed. Defenders can differ from the planning estimate.
+      if (p.turn + captureDelay(s, sh.slot, site.id, false) !== turn) continue;
       if (site.kind === 'lighthouse') {
         result.lamps.push(timing);
         const id = report.card?.id;

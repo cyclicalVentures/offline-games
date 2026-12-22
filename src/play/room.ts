@@ -1,6 +1,17 @@
 import type { Player, SessionGame } from '../games/contract';
 
+export interface PeerConnection {
+  slot: number;
+  name: string;
+  status: 'waiting' | 'heard' | 'pending' | 'retrying' | 'lost';
+  signal?: { ageMs: number; modulation: string; baud: number; carrierHz?: number; snrDb?: number };
+  attempts: number;
+  confirmed: number;
+  lastData?: { kind: 'order' | 'update'; bytes: number; wireBytes: number; coding: string };
+}
+
 export interface GameRoom {
+  readonly connections?: PeerConnection[];
   readonly players: Player[];
   readonly seat: number | null;
   readonly started: boolean;
