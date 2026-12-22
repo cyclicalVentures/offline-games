@@ -25,6 +25,7 @@ export interface GameRoom {
   start(config: Uint8Array): void;
   submit(slot: number, data: Uint8Array): Promise<boolean>;
   standIn?(slot: number, data: Uint8Array): boolean;
+  save?(): boolean;
   requestUpdate?(): Promise<void>;
   discard?(): void;
   close(): Promise<void>;

@@ -188,7 +188,8 @@ export function mountStation(root: HTMLElement): () => void {
                 <div><dt>Carrier offset</dt><dd data-ui="frame-offset">—</dd></div>
                 <div><dt>Timing drift</dt><dd data-ui="frame-drift">—</dd></div>
                 <div><dt>Forward error correction</dt><dd>Rate ½ convolutional</dd></div>
-                <div><dt>Symbols lost in a fade</dt><dd data-ui="frame-erased">—</dd></div>
+                <div><dt>Low-confidence symbols</dt><dd data-ui="frame-erased">—</dd></div>
+                <div><dt>Decoder passes</dt><dd data-ui="frame-passes">—</dd></div>
               </dl>
             </div>
             <p class="scope-legend">Dots show measured symbols. Crosses mark the ideal positions. Both axes span ±1.5.</p>
@@ -198,7 +199,8 @@ export function mountStation(root: HTMLElement): () => void {
                 <div><dt>Microphone sample rate</dt><dd data-ui="mic-rate"></dd></div><div><dt>Input channels</dt><dd data-ui="mic-channels"></dd></div>
                 <div><dt>Echo cancellation</dt><dd data-ui="mic-echo"></dd></div><div><dt>Noise suppression</dt><dd data-ui="mic-noise"></dd></div><div><dt>Automatic gain</dt><dd data-ui="mic-gain"></dd></div>
                 <div><dt>Capture and decoding</dt><dd data-ui="mic-backend"></dd></div><div><dt>Peak decoder time</dt><dd data-ui="mic-work"></dd></div>
-                <div><dt>Peak extra queue delay</dt><dd data-ui="mic-queue"></dd></div>
+                <div><dt>Peak decoder backlog</dt><dd data-ui="mic-queue"></dd></div>
+                <div><dt>Audio blocks dropped when full</dt><dd data-ui="mic-dropped"></dd></div>
               </dl></details>
             <p class="control-readout" data-ui="control-timing" hidden><strong>Link check</strong> <span data-ui="control-stage"></span></p>
           </section>
@@ -330,6 +332,7 @@ export function mountStation(root: HTMLElement): () => void {
     setText(ui('frame-offset'), result ? `${result.freqOffsetHz.toFixed(1)} Hz` : '—')
     setText(ui('frame-drift'), result ? `${Math.round(result.timingDriftPpm)} ppm` : '—')
     setText(ui('frame-erased'), result ? `${result.erasedSymbols} of ${symbols}` : '—')
+    setText(ui('frame-passes'), result?.decodingPasses === 2 ? (result.ok ? '2 · recovered' : '2 · CRC failed') : result?.decodingPasses === 1 ? '1' : '—')
   }
 
   function updateTiming(): void {
@@ -366,6 +369,7 @@ export function mountStation(root: HTMLElement): () => void {
     const work = station.workload()
     setText(ui('mic-work'), work ? `${work.peakWorkMs.toFixed(1)} ms per ${work.blockMs.toFixed(1)} ms of audio` : '—')
     setText(ui('mic-queue'), work ? `${Math.round(work.peakQueueMs)} ms` : '—')
+    setText(ui('mic-dropped'), work ? String(work.dropped) : '—')
     const listening = state.phase === 'listening' && !document.hidden
     const rx = listening ? station.receiver() : null
     if (rx) {

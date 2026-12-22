@@ -55,6 +55,7 @@ export function overlay(
     seat: number | null;
     locked: number[];
     confirmSlot: number | null;
+    saveError: string;
     shared: boolean;
   },
 ) {
@@ -112,7 +113,7 @@ export function overlay(
   if (view === 'leave') {
     heading = 'Leave this game?';
     body = live
-      ? `<p>You can pick up here on this phone. ${kind === 'host' ? 'The other captains will need you to reopen the game.' : kind === 'crew' ? 'Rejoin when your host is back at the table.' : 'Pass the phone to the next captain when you return.'}</p><div class="fl-dialog-actions"><button class="fl-primary" data-action="park-game">Save and leave</button><button data-action="confirm-leave">Discard my save</button></div>`
+      ? `<p>You can pick up here on this phone. ${kind === 'host' ? 'The other captains will need you to reopen the game.' : kind === 'crew' ? 'Rejoin when your host is back at the table.' : 'Pass the phone to the next captain when you return.'}</p>${options.saveError ? '<p role="alert">' + escape(options.saveError) + '</p>' : ''}<div class="fl-dialog-actions"><button class="fl-primary" data-action="park-game">Save and leave</button><button data-action="confirm-leave">Discard my save</button></div>`
       : '<p>Your phone will leave this table.</p><div class="fl-dialog-actions"><button data-action="close-sheet">Stay here</button><button class="fl-primary" data-action="park-game">Leave table</button></div>';
   }
   if (view === 'stand-ins') {

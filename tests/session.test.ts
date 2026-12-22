@@ -29,7 +29,7 @@ class ListGame implements SessionGame {
 }
 
 beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 async function settle(ms: number) {
   await vi.advanceTimersByTimeAsync(ms);
@@ -105,14 +105,16 @@ describe('session over simulated air', () => {
   });
 
   it('3 clients submitting concurrently with 25% loss all converge', async () => {
+    vi.spyOn(Math, 'random').mockImplementation(rng(315));
     const air = new SimAir({ lossRate: 0.25, rand: rng(7) });
     const hostGame = new ListGame();
     const host = new HostSession(air.createLink('host'), hostGame, { gameId: 9, name: 'H', maxPlayers: 4 });
     host.openLobby();
     const games = [new ListGame(), new ListGame(), new ListGame()];
     const clients = games.map((g, i) => new ClientSession(air.createLink(`c${i}`), g, { gameId: 9, name: `C${i}` }));
-    const joins = clients.map((c, i) => settleLater(i * 3000).then(() => c.join()));
-    await settle(90000);
+    const joins = clients.map((c, i) => settleLater(i * 3000).then(() => c.join(1002 + 3 * i)));
+    for (let second = 0; second < 240 && clients.some(c => c.joinState !== 'joined'); second++) await settle(1000);
+    expect(clients.map(c => c.joinState)).toEqual(['joined','joined','joined']);
     expect(await Promise.all(joins)).toEqual([true, true, true]);
     host.startGame();
     await settle(20000);

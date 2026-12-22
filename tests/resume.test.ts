@@ -32,7 +32,7 @@ it('keeps time remaining on receipt windows when sound pauses twice and releases
   await closed;
 });
 
-it.each(['before transmission', 'after host acceptance', 'after a stand-in', 'after a missed reveal'] as const)(
+it.each(['before transmission', 'after host acceptance', 'after a stand-in', 'after a missed reveal', 'with a divergent guest replay'] as const)(
   'restores both phones %s without changing seats or submitting an order twice', async point => {
     const air = new SimAir({numChannels:4, overheadMs:60, msPerByte:2});
     const options = {gameId:FLEET_GAME_ID, maxPlayers:2};
@@ -75,13 +75,24 @@ it.each(['before transmission', 'after host acceptance', 'after a stand-in', 'af
     const hostSave = h.s.checkpoint();
     h.s.close();
     h = makeHost(); h.s.restore(hostSave);
+    if (point === 'with a divergent guest replay') {
+      // Same original START, different replay prefix. The host must send a clean replay.
+      const receive = h.l.onFrame!;
+      h.l.onFrame = (bytes,ch,mode,reading) => {
+        const p = decodePacket(bytes);
+        if (p?.type === T.Join && p.resume) p.resume.hash = (p.resume.hash + 1) >>> 0;
+        receive(p ? encodePacket(p) : bytes,ch,mode,reading);
+      };
+    }
     c = makeGuest(); c.s.restore(before,guestId);
+    const resumedTransmissions = vi.spyOn(c.l,'send');
     const join = c.s.join(guestId);
     // Even a nearby host with the same short session number cannot claim this seat.
     c.l.onFrame!(encodePacket({type:T.Welcome,src:SRC_HOST,session:before.session,hostId:999,playerId:guestId,gameId:FLEET_GAME_ID,slot:1,logLen:0,verified:NO_INDEX}),0);
     expect(c.s.joinState).toBe('joining');
     await vi.advanceTimersByTimeAsync(18000);
     expect(await join).toBe(true);
+    expect(resumedTransmissions.mock.calls.find(([bytes]) => decodePacket(bytes)?.type === T.Join)?.[1]).toBe(c.s.myChannel);
     if (h.g.turn === 2) {
       expect(h.s.checkpoint().sealed).toContainEqual([1,[...data]]);
       h.s.submit(encodeOrder(h.g,0,h.g.idle(0)));
@@ -121,4 +132,53 @@ it('keeps a targeted rejoin out of another open lobby', () => {
   link.onFrame!(packet,0);
   expect(h.lobbyPlayers).toHaveLength(1);
   h.close();
+});
+
+it('protects a seat when the same host reuses a session number with a different chart seed', async () => {
+  const air = new SimAir({numChannels:3,overheadMs:60,msPerByte:2});
+  const h = new HostSession(air.createLink(),new FleetAdapter(new FleetGame()),{gameId:47,maxPlayers:2,playerId:10,name:'Bridge'});
+  const c = new ClientSession(air.createLink(),new FleetAdapter(new FleetGame()),{gameId:47,name:'Tide'});
+  let save!: GuestCheckpoint;
+  c.onCheckpoint = cp => { save = cp; };
+  h.openLobby(); void c.join(20);
+  await vi.advanceTimersByTimeAsync(6000);
+  h.startGame(encodeConfig({seed:4},2)); await vi.advanceTimersByTimeAsync(6000);
+  c.close(); h.close();
+  const next = new HostSession(air.createLink(),new FleetAdapter(new FleetGame()),{gameId:47,maxPlayers:2,playerId:10,name:'Bridge'});
+  next.openLobby(); next.sessionId = save.session;
+  const sameUser = new ClientSession(air.createLink(),new FleetAdapter(new FleetGame()),{gameId:47,name:'Tide'});
+  void sameUser.join(20); await vi.advanceTimersByTimeAsync(6000);
+  next.startGame(encodeConfig({seed:7},2)); await vi.advanceTimersByTimeAsync(6000);
+  sameUser.close();
+  const rejoining = new ClientSession(air.createLink(),new FleetAdapter(new FleetGame()),{gameId:47,name:'Tide'});
+  rejoining.restore(save,20);
+  const attempt = rejoining.join(20);
+  await vi.advanceTimersByTimeAsync(12000);
+  expect(await attempt).toBe(false);
+  expect(rejoining.status).toContain('resume your game');
+  expect(next.locked).toEqual([]);
+  next.close(); rejoining.close();
+});
+
+it('automatically sends a saved order when the host returns after the guest exhausted its retries', async () => {
+  const air = new SimAir({numChannels:3,overheadMs:60,msPerByte:2});
+  const game = new FleetGame(), guestGame = new FleetGame();
+  const hostOptions = {gameId:47,maxPlayers:2,playerId:10,name:'Bridge'};
+  const host = new HostSession(air.createLink(),new FleetAdapter(game),hostOptions);
+  const guest = new ClientSession(air.createLink(),new FleetAdapter(guestGame),{gameId:47,name:'Tide'});
+  host.openLobby(); void guest.join(20); await vi.advanceTimersByTimeAsync(6500);
+  host.startGame(encodeConfig({seed:13},2)); await vi.advanceTimersByTimeAsync(8000);
+  const saved = host.checkpoint();
+  expect(saved.clients[0].acked).toBe(0);
+  host.close();
+  const data = encodeOrder(guestGame,1,guestGame.suggest(1));
+  const unconfirmed = guest.submit(data);
+  await vi.advanceTimersByTimeAsync(180000);
+  expect(await unconfirmed).toEqual({ok:false,reason:'timeout'});
+  const back = new HostSession(air.createLink(),new FleetAdapter(new FleetGame()),hostOptions);
+  back.restore(saved);
+  await vi.advanceTimersByTimeAsync(20000);
+  expect(back.checkpoint().sealed).toEqual([[1,[...data]]]);
+  expect(guest.awaitingOrder).toBe(false);
+  back.close(); guest.close();
 });

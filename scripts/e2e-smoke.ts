@@ -104,6 +104,21 @@ try {
   console.log('Two-way frequency check:', survey.join(' | '));
   assert.match(await host.locator('[data-ui="mic-backend"]').textContent() ?? '', /AudioWorklet → Web Worker/);
   assert.equal(await host.locator('[data-ui="mic-echo"]').textContent(), 'Unreported');
+  const clean = modulate(Uint8Array.from({length:19},(_,i)=>2*i),48000,DEFAULT_PARAMS,'qpsk');
+  const padded = new Float32Array(clean.length + 24000);
+  padded.set(clean, 24000);
+  const dropped = await host.locator('[data-ui="mic-dropped"]').textContent();
+  await host.evaluate(burst => {
+    window.playIntoMic(burst);
+    // Exercise a long UI stall while both the capture worklet and its decoder
+    // have a packet to process. The audio graph runs on its own clock.
+    const until = performance.now() + 1700;
+    while (performance.now() < until) { /* busy UI thread */ }
+  }, {rate:48000, pcm:Buffer.from(padded.buffer).toString('base64')});
+  await host.locator('[data-ui="frame-summary"]').filter({hasText:'19 B payload / 19 B encoded'}).waitFor();
+  assert.equal(await host.locator('[data-ui="mic-dropped"]').textContent(), dropped);
+  assert.equal(await host.locator('[data-ui="frame-passes"]').textContent(),'1');
+  console.log('Decoded a complete packet during a 1.7 s UI stall. Additional dropped blocks: 0.');
   await host.evaluate(() => window.suspendTestSound());
   await host.getByRole('button', {name:'Resume sound'}).click();
   await host.locator('[data-ui="phase"][data-phase="listening"]').waitFor();

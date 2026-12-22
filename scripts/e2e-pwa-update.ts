@@ -82,8 +82,10 @@ for (const engine of [webkit, chromium]) {
     await context.setOffline(true);
     await page.reload();
     await page.getByTestId('fleet-version').waitFor(wait);
-    await context.setOffline(false);
     stage='current';
+    // Going online itself launches an update check. Publish the fixture first
+    // so its version file and worker both come from the intended release.
+    await context.setOffline(false);
     if (process.argv.includes('--via-link')) await page.goto(url+'update.html');
     else await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
     const status = (s:string)=>page.locator('app-update[data-phase="'+s+'"]').first();

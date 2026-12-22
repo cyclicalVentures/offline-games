@@ -3,7 +3,7 @@ import type { Demodulator, FrameResult } from './demodulator';
 import type { ModemParams } from './params';
 import { RateReceiver } from './rate-receiver';
 
-export interface CaptureBlock { samples: Float32Array; endFrame: number }
+export interface CaptureBlock { samples: Float32Array; endFrame: number; queued: number; dropped: number }
 export type WorkerCommand =
   | {type: 'input'; port: MessagePort}
   | {type: 'configure'; revision: number; reset: boolean; rate: number; carriers: number[]; params: ModemParams; threshold: number; eqHalfTaps: number}
@@ -12,23 +12,26 @@ export type ChannelReading = Pick<Demodulator, 'receiveState' | 'busy' | 'corrPe
 export type ReceiverReport =
   | {type: 'ready'}
   | {type: 'frame'; revision: number; frame: FrameResult; hz: number}
-  | {type: 'meter'; revision: number; level: number; channels: [number, ChannelReading][]; blockMs: number; peakWorkMs: number; peakQueueMs: number};
+  | {type: 'meter'; revision: number; level: number; channels: [number, ChannelReading][]; blockMs: number; peakWorkMs: number; peakQueueMs: number; dropped: number};
 
 const receivers = new Map<number, RateReceiver>();
 const receptions = new CarrierFrames();
 let rate = 48000, revision = 0, blankUntil = 0, level = 0, lastMeter = -Infinity, lastStates = '';
-let firstArrival = 0, firstFrame = 0, peakQueueMs = 0, peakWorkMs = 0, streamMs = 0;
+let peakQueueMs = 0, peakWorkMs = 0, streamMs = 0;
+let lastDropped = 0;
 const report = (value: ReceiverReport) => self.postMessage(value);
 const deliver = (frame: FrameResult, hz: number) => report({type:'frame', revision, frame, hz});
 
-function receive({data: {samples, endFrame}}: MessageEvent<CaptureBlock>) {
+function receive({samples, endFrame, queued, dropped}: CaptureBlock) {
+  if (dropped !== lastDropped) {
+    for (const receiver of receivers.values()) receiver.resetFrame();
+    receptions.clear();
+    lastDropped = dropped;
+  }
   if (!receivers.size || endFrame - samples.length < blankUntil) return;
   const start = performance.now();
-  if (!firstFrame) { firstArrival = start; firstFrame = endFrame; }
-  // Extra time spent waiting for the decoder above its earliest observed arrival.
-  const lag = start - firstArrival - (endFrame - firstFrame) * 1000 / rate;
-  if (lag < 0) firstArrival += lag;
-  peakQueueMs = Math.max(peakQueueMs, lag);
+  // Outstanding transferred buffers measure backlog without comparing clocks.
+  peakQueueMs = Math.max(peakQueueMs, queued * samples.length * 1000 / rate);
   streamMs = endFrame * 1000 / rate;
   let energy = 0;
   for (let i = 0; i < samples.length; i++) energy += samples[i] * samples[i];
@@ -47,13 +50,17 @@ function receive({data: {samples, endFrame}}: MessageEvent<CaptureBlock>) {
   if (states !== lastStates || streamMs - lastMeter >= 100) {
     lastStates = states;
     lastMeter = streamMs;
-    report({type:'meter', revision, channels, level, blockMs: samples.length * 1000 / rate, peakWorkMs, peakQueueMs});
+    report({type:'meter', revision, channels, level, blockMs: samples.length * 1000 / rate, peakWorkMs, peakQueueMs, dropped});
   }
 }
 
 self.onmessage = ({data}: MessageEvent<WorkerCommand>) => {
   if (data.type === 'input') {
-    data.port.onmessage = receive;
+    const port = data.port;
+    port.onmessage = ({data:block}: MessageEvent<CaptureBlock>) => {
+      try { receive(block); }
+      finally { port.postMessage(block.samples, [block.samples.buffer]); }
+    };
     report({type:'ready'});
   } else if (data.type === 'blank') {
     blankUntil = data.until;

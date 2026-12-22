@@ -44,6 +44,7 @@ export class TableController<O, C extends { hulls?: H[] }, H extends string, G e
   private restored = false;
   private generation = 0;
   private opening?: AbortController;
+  private unwrittenDraft?: {key:string; value:string};
   onChange: (() => void) | null = null;
 
   constructor(
@@ -108,7 +109,10 @@ export class TableController<O, C extends { hulls?: H[] }, H extends string, G e
     try { this.store?.removeItem(key); } catch { /* Storage may be unavailable. */ }
   }
   saveDraft(key: string, order: O) {
-    try { this.store?.setItem(this.rules.save + '.draft.' + this.kind, JSON.stringify({key, order})); } catch { /* Keep the draft in memory. */ }
+    if (!this.store) return;
+    const storageKey = this.rules.save + '.draft.' + this.kind, value = JSON.stringify({key, order});
+    try { this.store.setItem(storageKey, value); this.unwrittenDraft = undefined; }
+    catch { this.unwrittenDraft = {key:storageKey, value}; }
   }
   readDraft(key: string, slot: number): O {
     try {
@@ -306,11 +310,23 @@ export class TableController<O, C extends { hulls?: H[] }, H extends string, G e
     await this.leave();
   }
 
+  saveForLater(): boolean {
+    if (!this.room?.started) return true;
+    if (!this.store || !this.room.save?.()) return false;
+    try {
+      if (this.unwrittenDraft) this.store.setItem(this.unwrittenDraft.key, this.unwrittenDraft.value);
+      if (this.kind === 'host') this.store.setItem(this.rules.hostSave, '1');
+      this.unwrittenDraft = undefined;
+      return true;
+    } catch { return false; }
+  }
+
   async leave() {
     if (this.kind === 'local' && this.saved(this.rules.save)) {
       try { this.store?.setItem(this.rules.save + '.parked', '1'); } catch { /* Optional storage. */ }
     }
     await this.close();
+    this.unwrittenDraft = undefined;
     this.game.reset();
     this.kind = 'setup';
     this.handoff = false;

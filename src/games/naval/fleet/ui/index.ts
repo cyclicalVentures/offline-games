@@ -80,6 +80,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
     warningTimer = 0,
     connectionTimer = 0;
   let nameError = '';
+  let saveError = '';
   let savedPlanning: { draft: Order | null; ui: typeof ui; instance: string } | null = null;
   const soundName = () => loadPlayerName() || defaultPlayerName(loadPlayerId());
   let muted = getPref('muted') === '1',
@@ -131,6 +132,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
     confirmSlot = null;
   };
   function openSheet(s: Overlay) {
+    if (s === 'leave') saveError = '';
     window.clearInterval(connectionTimer);
     if (s === 'connections') {
       connectionTimer = window.setInterval(() => {
@@ -492,6 +494,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
         seat: c.seat,
         locked: c.locked,
         confirmSlot,
+        saveError,
         shared: replay ? replay.shared : c.handoff || !play,
       }) + (c.soundPaused ? `<aside class="fl-radio-alert fl-sound-paused" role="status">${escape(c.status || 'Sound paused.')} <button data-action="resume-sound">Resume sound</button></aside>` : '');
     if (play) layoutChart(root, play);
@@ -620,6 +623,11 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       return;
     }
     if (action === 'confirm-leave' || action === 'park-game' || action === 'rematch') {
+      if (action === 'park-game' && !controller.saveForLater()) {
+        saveError = 'This phone could not save the game. Free up storage and try again.';
+        draw();
+        return;
+      }
       const oldNames = s.ships.map((sh) => sh.name),
         hulls = s.ships.map((sh) => sh.hull),
         length = s.length;

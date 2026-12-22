@@ -22,7 +22,7 @@ export class Radio {
   private cancelStart?: () => void;
   private revision = 0;
   private readings = new Map<number, ChannelReading>();
-  workload: { blockMs: number; peakWorkMs: number; peakQueueMs: number } | null = null;
+  workload: { blockMs: number; peakWorkMs: number; peakQueueMs: number; dropped: number } | null = null;
   private codec: PayloadCodec | null = null;
   private carriers: number[] = [];
   private listeners = new Set<FrameListener>();
@@ -65,7 +65,7 @@ export class Radio {
               else {
                 this.readings = new Map(data.channels);
                 this.level = data.level;
-                this.workload = {blockMs:data.blockMs, peakWorkMs:data.peakWorkMs, peakQueueMs:data.peakQueueMs};
+                this.workload = {blockMs:data.blockMs, peakWorkMs:data.peakWorkMs, peakQueueMs:data.peakQueueMs, dropped:data.dropped};
               }
             };
           });

@@ -51,8 +51,10 @@ export interface FrameResult {
   level: number;
   freqOffsetHz: number;
   timingDriftPpm: number;
-  /** Plotted symbols supplied to the decoder with zero confidence during a fade. */
+  /** Plotted symbols supplied with reduced confidence or erased during a fade. */
   erasedSymbols: number;
+  /** The second pass holds the tracking loops through short, strong interference. */
+  decodingPasses?: 1 | 2;
   /** Equalised data symbols, interleaved re/im (for constellation plots). */
   constellation: Float32Array;
   /** Stream time (s) of preamble start. */
@@ -129,6 +131,9 @@ const CHUNK = 4096;
 // at 18.5 kHz. Seven such blocks cover the full 63-symbol preamble.
 const CORR_BLOCK = SYNC_BLOCK;
 const CORR_BLOCKS = PREAMBLE_LEN / CORR_BLOCK;
+const binAngle = 2 * Math.PI / CORR_BLOCK;
+const binCos = Float64Array.from({length:CORR_BLOCK}, (_,i) => Math.cos(binAngle * i));
+const binSin = Float64Array.from({length:CORR_BLOCK}, (_,i) => Math.sin(binAngle * i));
 
 export class Demodulator {
   readonly fs: number;
@@ -240,7 +245,7 @@ export class Demodulator {
     this.state = 'search';
     this.frame = null;
     this.bestS = -1;
-    this.nextS = Math.max(this.nextS, this.z.end - (PREAMBLE_LEN - 1) * SPS);
+    this.nextS = this.z.end;
   }
 
   push(x: Float32Array) {
@@ -312,7 +317,25 @@ export class Demodulator {
     if (this.noiseFloor < 1e-12) this.noiseFloor = 1e-12;
   }
 
-  private corrAt(s: number) {
+  /** An unmodulated lead-in can distinguish the adjacent frequency aliases
+   * of the nine-symbol preamble blocks at the two slow recovery rates. */
+  private leadBin(s: number) {
+    const z = this.z;
+    if (s < 10 * SPS || !z.valid(s - 10 * SPS)) return 0;
+    let re = 0, im = 0, energy = 0, previousEnergy = 0;
+    for (let j = -9; j <= -3; j++) {
+      const a = (s + j * SPS) & z.mask, b = (s + (j - 1) * SPS) & z.mask;
+      re += z.re[a] * z.re[b] + z.im[a] * z.im[b];
+      im += z.im[a] * z.re[b] - z.re[a] * z.im[b];
+      energy += z.re[a] ** 2 + z.im[a] ** 2;
+      previousEnergy += z.re[b] ** 2 + z.im[b] ** 2;
+    }
+    if (energy < 1e-18 || re * re + im * im < 0.72 * energy * previousEnergy) return 0;
+    const bin = Math.round(Math.atan2(im, re) / binAngle);
+    return Math.abs(bin) === 1 ? bin : 0;
+  }
+
+  private corrAt(s: number, bin = 0) {
     const z = this.z;
     let e = 0;
     let blockPower = 0;
@@ -322,9 +345,12 @@ export class Demodulator {
       for (let j = 0; j < CORR_BLOCK; j++) {
         const i = b * CORR_BLOCK + j;
         const k = (s + i * SPS) & z.mask;
-        re += PREAMBLE[i] * z.re[k];
-        im += PREAMBLE[i] * z.im[k];
-        e += z.re[k] ** 2 + z.im[k] ** 2;
+        const r = PREAMBLE[i] * z.re[k], q = PREAMBLE[i] * z.im[k];
+        if (bin) {
+          re += r * binCos[j] + q * binSin[j] * bin;
+          im += q * binCos[j] - r * binSin[j] * bin;
+        } else { re += r; im += q; }
+        e += r * r + q * q;
       }
       this.blockRe[b] = re;
       this.blockIm[b] = im;
@@ -335,7 +361,9 @@ export class Demodulator {
       return { m: 0, cr: 0, ci: 0, omega: 0, adaptive: false };
     const original = this.syncScore(e, false);
     const adaptive = this.syncScore(e, true);
-    return original.m >= adaptive.m ? original : adaptive;
+    const best = original.m >= adaptive.m ? original : adaptive;
+    best.omega += bin * binAngle;
+    return best;
   }
 
   private syncScore(e: number, adaptive: boolean) {
@@ -368,7 +396,15 @@ export class Demodulator {
     while (this.state === 'search' && this.nextS + span < z.end) {
       const s = this.nextS++;
       if (!z.valid(s)) continue;
-      const { m, cr, ci, omega, adaptive } = this.corrAt(s);
+      let peak = this.corrAt(s);
+      if (this.p.baud <= 150 && peak.m < 0.82 && this.bandPower > 1e-11) {
+        const bin = this.leadBin(s);
+        if (bin) {
+          const other = this.corrAt(s, bin);
+          if (other.m > peak.m) peak = other;
+        }
+      }
+      const { m, cr, ci, omega, adaptive } = peak;
       this.mHist[s & z.mask] = m;
       if (m > this.corrPeak) this.corrPeak = m;
       if (m >= this.o.threshold && (this.bestS < 0 || m > this.bestM)) {
@@ -445,20 +481,28 @@ export class Demodulator {
   private decodePayload() {
     const f = this.frame!;
     const nPay = payloadSymbols(f.len, f.mode);
-    const r = this.demod(f, f.headerSymbols + nPay);
+    let r = this.demod(f, f.headerSymbols + nPay);
     const nh = f.mode === 'legacy' ? 2 * HEADER_SYMBOLS : ADAPTIVE_HEADER_SYMBOLS;
     const nb = payloadCodedBits(f.len);
     const pn = pnSequence(nh + nb);
-    const rx = r.llr.subarray(nh);
     const order = interleaveOrder(nb);
     const llr = new Float32Array(nb);
-    for (let j = 0; j < nb; j++) llr[order[j]] = pn[nh + j] ? -rx[j] : rx[j];
-    const bits = viterbiDecode(llr, (f.len + 2) * 8);
-    const bytes = bitsToBytes(bits);
-    const payload = bytes.slice(0, f.len);
-    const c = (bytes[f.len] << 8) | bytes[f.len + 1];
-    const ok = crc16(payload) === c;
-    this.emit(f, r, ok ? { ok: true, payload, payloadLen: f.len } : { ok: false, error: 'crc', payloadLen: f.len });
+    const decode = (soft: Float32Array) => {
+      for (let j = 0; j < nb; j++) llr[order[j]] = pn[nh + j] ? -soft[nh + j] : soft[nh + j];
+      const bytes = bitsToBytes(viterbiDecode(llr, (f.len + 2) * 8));
+      const payload = bytes.subarray(0, f.len);
+      return crc16(payload) === ((bytes[f.len] << 8) | bytes[f.len + 1]) ? payload : undefined;
+    };
+    let payload = decode(r.llr);
+    let decodingPasses: 1 | 2 = 1;
+    // Spend one extra pass only on a CRC-failed short frame with an energy
+    // spike. Use the existing matched-filter buffer. Clean frames take one pass.
+    if (!payload && r.spikes && nPay <= 640) {
+      decodingPasses = 2;
+      r = this.demod(f, f.headerSymbols + nPay, true);
+      payload = decode(r.llr);
+    }
+    this.emit(f, r, { ok:!!payload, payload, payloadLen:f.len, decodingPasses, ...(payload ? {} : {error:'crc'}) });
     this.state = 'search';
     this.nextS = Math.max(this.nextS, Math.floor(f.t0 + (PREAMBLE_LEN + f.headerSymbols + nPay) * SPS));
     this.frame = null;
@@ -511,7 +555,7 @@ export class Demodulator {
   }
 
   /** Equalise + track a frame from its preamble start; returns soft bits for the nAfter symbols following the preamble. */
-  private demod(f: FrameCtx, nAfter: number) {
+  private demod(f: FrameCtx, nAfter: number, guardImpulses = false) {
     const N = PREAMBLE_LEN;
     const legacy = f.mode === 'legacy';
     const preamble = legacy ? PREAMBLE : ADAPTIVE_PREAMBLE;
@@ -584,6 +628,7 @@ export class Demodulator {
     let prevCi = 0;
     let errAcc = 0;
     let erasedSymbols = 0;
+    let spikes = 0;
     for (let k = 0; k < total; k++) {
       const tk = t0 + k * SPS + tau;
       let xp = 1e-12;
@@ -603,7 +648,9 @@ export class Demodulator {
       const qi = yi * c - yr * s;
       // Coast on the estimated carrier through a deep fade. Learning from
       // noise here can rotate the rest of an otherwise recoverable packet.
-      const faded = xp < trackingFloor;
+      const spike = xp > 4 * M * sigPow;
+      if (spike && k >= N) spikes++;
+      const unreliable = xp < trackingFloor || (guardImpulses && spike);
       let ar: number;
       let ai: number;
       if (k < N) {
@@ -612,16 +659,23 @@ export class Demodulator {
       } else {
         const mode = k < N + f.headerSymbols ? headerMode : f.mode;
         const label = sliceSymbol(qr, qi, mode, llr, bit);
-        if (faded) llr.fill(0, bit, bit + BITS_PER_SYMBOL[mode]);
+        if (xp < trackingFloor) llr.fill(0, bit, bit + BITS_PER_SYMBOL[mode]);
+        else if (guardImpulses && spike) {
+          // Nearby taps can see the impulse before the centre symbol does.
+          // Give plausible constellation points some weight while the loops coast.
+          const excess = Math.abs(qr * qr + qi * qi - 1);
+          const confidence = 0.55 / (1 + 12 * excess * excess);
+          for (let j = 0; j < BITS_PER_SYMBOL[mode]; j++) llr[bit + j] *= confidence;
+        }
         bit += BITS_PER_SYMBOL[mode];
         [ar, ai] = POINTS[mode][label];
       }
       // phase error
-      const pe = faded ? 0 : Math.atan2(qi * ar - qr * ai, qr * ar + qi * ai);
+      const pe = unreliable ? 0 : Math.atan2(qi * ar - qr * ai, qr * ar + qi * ai);
       // equaliser error in equaliser domain: a*e^{j theta} - y
       const er = ar * c - ai * s - yr;
       const ei = ar * s + ai * c - yi;
-      const g = faded ? 0 : mu / xp;
+      const g = unreliable ? 0 : mu / xp;
       for (let d = 0; d < M; d++) {
         const xr = x[2 * d];
         const xi = -x[2 * d + 1];
@@ -633,7 +687,7 @@ export class Demodulator {
       // Gardner timing on pre-equaliser centre/mid samples
       const cr = x[2 * D];
       const ci = x[2 * D + 1];
-      if (this.o.timingTracking && k > 0 && !faded) {
+      if (this.o.timingTracking && k > 0 && !unreliable) {
         const mr = x[2 * (D - 1)];
         const mi = x[2 * (D - 1) + 1];
         const et = ((cr - prevCr) * mr + (ci - prevCi) * mi) / sigPow;
@@ -644,7 +698,7 @@ export class Demodulator {
       prevCr = cr;
       prevCi = ci;
       if (k >= N + plotFrom) {
-        if (faded) erasedSymbols++;
+        if (unreliable) erasedSymbols++;
         const j = k - N - plotFrom;
         constellation[2 * j] = qr;
         constellation[2 * j + 1] = qi;
@@ -658,6 +712,7 @@ export class Demodulator {
       llr,
       constellation,
       erasedSymbols,
+      spikes,
       snrDb: 10 * Math.log10(1 / sigma2),
       freqHz: (nu * this.p.baud) / (2 * Math.PI),
       driftPpm: (tau / (total * SPS)) * 1e6,

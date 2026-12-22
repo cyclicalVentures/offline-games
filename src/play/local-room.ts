@@ -32,9 +32,10 @@ export class LocalRoom implements GameRoom {
       return room;
     } catch { game.reset(); return null; }
   }
-  private save() {
+  save(): boolean {
+    if (!this.store) return false;
     const save: Save = { gameState:this.game.checkpoint?.(),players:this.players, config:this.config, reveals:this.reveals, sealed:this.inbox.snapshot() };
-    try { this.store?.setItem(this.key, JSON.stringify(save)); } catch { /* The table can finish without persistent storage. */ }
+    try { this.store.setItem(this.key, JSON.stringify(save)); return true; } catch { return false; }
   }
   start(config: Uint8Array) {
     if (this.started) return;

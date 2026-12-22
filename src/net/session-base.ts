@@ -195,6 +195,7 @@ export abstract class SessionBase {
       if (this.closed) return false;
       const delay = earliest - this.clock.now();
       if (delay > 0) await this.clock.sleep(delay);
+      if (this.link.supportsChannel?.(channel) === false) throw new ChannelOccupied();
       await this.carrierSense(channel, sense);
       if (this.closed || !permitted()) return false;
       const bytes = encodePacket(p);

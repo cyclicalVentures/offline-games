@@ -11,6 +11,7 @@ export interface GuestCheckpoint {
   gameId: number;
   log: HostCheckpoint['log'];
   hash: number;
+  start?: number;
   pseq: number;
   order: { turn: number; pseq: number; data: number[] } | null;
 }
@@ -23,8 +24,9 @@ export class GuestSave {
     if (!raw) throw new Error('This phone has no saved guest seat.');
     return JSON.parse(raw);
   }
-  write(checkpoint: GuestCheckpoint) {
-    try { this.store?.setItem(this.key, JSON.stringify(checkpoint)); } catch { /* Storage may be full. */ }
+  write(checkpoint: GuestCheckpoint): boolean {
+    if (!this.store) return false;
+    try { this.store.setItem(this.key, JSON.stringify(checkpoint)); return true; } catch { return false; }
   }
   discard() {
     try { this.store?.removeItem(this.key); } catch { /* Storage may be unavailable. */ }

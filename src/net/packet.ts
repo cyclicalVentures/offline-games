@@ -39,7 +39,7 @@ export interface LogEntry {
 }
 
 export type Packet =
-  | (Header & { type: T.Join; playerId: number; gameId: number; name: string; adaptive?: true; lobbyChoice?:number; resume?: {hostId: number; have: number; hash: number} })
+  | (Header & { type: T.Join; playerId: number; gameId: number; name: string; adaptive?: true; lobbyChoice?:number; resume?: {hostId: number; have: number; hash: number; start?: number} })
   | (Header & { type: T.Welcome; playerId: number; slot: number; gameId: number; logLen: number; adaptive?: true; seals?: { turn: number; mask: number }; hostId?: number; verified?: number })
   | (Header & { type: T.Propose; pseq: number; have: number; data: Uint8Array })
   | (Header & { type: T.Log; hash: number; entries: LogEntry[] })
@@ -65,6 +65,7 @@ export function encodePacket(p: Packet): Uint8Array {
       const name = encodeName(p.name);
       w.write(p.playerId, 32).write(p.gameId, 8).write(name.length, 5).writeBytes(name).write(p.adaptive ? 1 : 0, 1).write(p.lobbyChoice??0,2);
       if (p.resume) w.write(p.resume.hostId, 32).write(p.resume.have, 16).write(p.resume.hash >>> 0, 32);
+      if (p.resume?.start !== undefined) w.write(p.resume.start, 32);
       break;
     }
     case T.Welcome:
@@ -123,7 +124,7 @@ export function decodePacket(b: Uint8Array): Packet | null {
         const n = r.read(5);
         if (n > MAX_NAME_BYTES) return null;
         const name=dec.decode(r.readBytes(n)), caps=capability(r), choice=r.read(2);
-        const resume = session ? { hostId: r.read(32), have: r.read(16), hash: r.read(32) } : undefined;
+        const resume = session ? { hostId: r.read(32), have: r.read(16), hash: r.read(32), ...(r.remainingBits >= 32 ? {start:r.read(32)} : {}) } : undefined;
         return { ...h, type, playerId, gameId, name, ...caps, ...(choice?{lobbyChoice:choice}:{}), ...(resume ? {resume} : {}) };
       }
       case T.Welcome: {

@@ -173,3 +173,27 @@ it('counts only the last eight confirmation windows and keeps the last data size
   quality.clear();
   expect(quality.read(1, 'Reed', 100, 'heard').signal).toBeUndefined();
 });
+
+it('keeps a game open when saving fails and writes the pending draft when storage is available again', async () => {
+  const values = new Map<string,string>();
+  let full = false;
+  const store: SaveStore = {
+    getItem:key => values.get(key) ?? null,
+    setItem:(key,value) => { if (full) throw new Error('Quota exceeded'); values.set(key,value); },
+    removeItem:key => { values.delete(key); },
+  };
+  const open = async () => { throw new Error('Unexpected microphone'); };
+  const table = new FleetController(open,store);
+  table.local({length:'short',seed:8},['A','B'],2);
+  const order = table.game.suggest(0);
+  full = true;
+  table.saveDraft('8-1-1-0',order);
+  expect(table.saveForLater()).toBe(false);
+  expect(table.state.kind).toBe('local');
+  full = false;
+  expect(table.saveForLater()).toBe(true);
+  await table.leave();
+  table.resumeLocal();
+  expect(table.readDraft('8-1-1-0',0)).toEqual(order);
+  await table.close();
+});

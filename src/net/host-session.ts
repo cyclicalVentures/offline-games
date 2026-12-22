@@ -1,5 +1,6 @@
 import type { Player, SessionGame } from '../games/contract';
 import { defaultPlayerName, newPlayerId } from '../player';
+import { fnv1a } from '../games/state-hash';
 import { controlFor, profileId, profileFromId, type WireMode } from '../modem/params';
 import { TurnInbox, sameBytes } from '../play/turn-batch';
 import type { FrameReading, Link } from './link';
@@ -86,7 +87,7 @@ export class HostSession extends SessionBase {
 
   checkpoint(): HostCheckpoint {
     return { gameState:this.game.checkpoint?.(),session:this.sessionId, hostId:this.hostId, gameId:this.gameId,
-      clients:[...this.clients.values()].map(({ slot, name, playerId }) => ({ slot, name, playerId })),
+      clients:[...this.clients.values()].map(({ slot, name, playerId, acked }) => ({ slot, name, playerId, acked })),
       log:this.log.map(e => ({ ...e, data:[...e.data] })), sealed:this.inbox.snapshot(),
       receipts:[...this.receipts].map(([slot, r]) => ({ slot, ...r, data:[...r.data] })) };
   }
@@ -103,8 +104,11 @@ export class HostSession extends SessionBase {
       this.hashes.push(this.game.hash());
     }
     if(saved.gameState!==undefined && JSON.stringify(saved.gameState)!==JSON.stringify(this.game.checkpoint?.())) throw new Error('Saved fleet and replay disagree.');
-    for (const client of saved.clients) this.clients.set(client.slot, { ...client, rate:new PeerRate(),
-      assumed:this.log.length - 2, acked:-1, lastPseq:-1, misses:0, lost:false });
+    for (const client of saved.clients) {
+      const acked = Number.isInteger(client.acked) ? Math.max(-1, Math.min(client.acked!, this.log.length - 1)) : -1;
+      this.clients.set(client.slot, { ...client, rate:new PeerRate(), acked,
+        assumed:client.acked === undefined ? this.log.length - 2 : acked, lastPseq:-1, misses:0, lost:false });
+    }
     for (const [slot, data] of saved.sealed) {
       if (!this.inbox.stage(this.game, this.players.length, slot, Uint8Array.from(data))) throw new Error('Invalid saved order.');
     }
@@ -113,7 +117,13 @@ export class HostSession extends SessionBase {
     this.link.listen(this.clientChannels);
     this.publishName(SRC_HOST, this.name);
     this.setStatus('Your game is back. Other phones can rejoin.');
-    this.kick();
+    this.announce();
+  }
+
+  announce() {
+    const turn = this.game.simultaneous?.turn;
+    if (this.started && turn) this.sealed(SRC_NONE, 0, turn, this.inbox.mask);
+    else this.kick();
   }
 
   private get clientChannels(): number[] {
@@ -182,6 +192,9 @@ export class HostSession extends SessionBase {
       if (p.gameId !== this.gameId || p.playerId === this.hostId ||
         (p.session && (p.session !== this.sessionId || p.resume?.hostId !== this.hostId))) return;
       let c = [...this.clients.values()].find((x) => x.playerId === p.playerId);
+      // A host can reuse its short on-air session number in a later game.
+      // The original START also identifies the seed, roster and rules.
+      if (p.resume?.start !== undefined && (!this.log.length || fnv1a(this.log[0].data) !== p.resume.start)) c = undefined;
       if (!c && !p.session && this.lobbyOpen && this.clients.size < this.maxPlayers - 1) {
         let slot = 1;
         while (this.clients.has(slot)) slot++;
@@ -264,12 +277,14 @@ export class HostSession extends SessionBase {
         break;
       }
       case T.Ack:
+        const previousAck = c.acked;
         c.receipt = { through: p.have, profile: p.profile, channel: p.alternate ? this.link.recoveryChannel ?? 0 : 0 };
         if (!p.profile && (p.have === NO_INDEX || p.have < c.acked)) {
           // A receiver with a gap reports its actual contiguous prefix. Its
           // first explicit replay request may have collided with another ACK.
           c.acked = c.assumed = p.have === NO_INDEX ? -1 : p.have;
           c.misses = 0;
+          if (c.acked !== previousAck) this.changed();
           break;
         }
         if (p.have !== NO_INDEX && p.have >= c.acked && p.profile) {
@@ -278,6 +293,7 @@ export class HostSession extends SessionBase {
         }
         c.acked = Math.max(c.acked, Math.min(p.have === NO_INDEX ? -1 : p.have, this.log.length - 1));
         c.assumed = Math.max(c.assumed, c.acked);
+        if (c.acked !== previousAck) this.changed();
         break;
       case T.SyncReq:
         if (this.game.simultaneous?.turn) this.sealed(SRC_NONE, 0, this.game.simultaneous.turn, this.inbox.mask);
@@ -345,7 +361,8 @@ export class HostSession extends SessionBase {
         // After a miss, let the most delayed seat pick the frequency for this
         // replay. Other guests can already listen on both shared carriers.
         const next = awaiting.reduce<ClientInfo | undefined>((a, c) => !a || a.misses < c.misses ? c : a, undefined);
-        const channel = retryChannel([next?.downlink ?? 0, ...sharedChannels(this.link)], (next?.misses ?? 0) + 1);
+        const available = sharedChannels(this.link);
+        const channel = retryChannel(next?.downlink !== undefined && available.includes(next.downlink) ? [next.downlink, ...available] : available, (next?.misses ?? 0) + 1);
         const mode = commonMode(awaiting.map(c => retryMode(c.rate?.next ?? 'legacy', c.misses + 1)));
         for (const peer of awaiting) peer.receipt = undefined;
         try { if (!await this.send({ type: T.Log, session: this.sessionId, src: SRC_HOST, hash, entries }, channel, this.clientChannels, mode, 0, () => true,

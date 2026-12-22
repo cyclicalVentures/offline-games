@@ -4,21 +4,28 @@ export interface AudioSettings {
 }
 
 export const DEFAULT_AUDIO: AudioSettings = { volume: 0.65 };
+const CAPTURE_BUFFERS = 16;
 
 const WORKLET_SRC = `
 class Capture extends AudioWorkletProcessor {
   constructor() {
-    super(); this.buffer = new Float32Array(1024); this.used = 0;
-    this.port.onmessage = e => { this.output = e.data; };
+    super(); this.used = 0; this.dropped = 0;
+    this.free = Array.from({length:${CAPTURE_BUFFERS}}, () => new Float32Array(1024));
+    this.port.onmessage = e => {
+      this.output = e.data;
+      this.output.onmessage = reply => { this.free.push(reply.data); };
+    };
   }
   process(inputs) {
     const input = inputs[0][0];
     if (input && this.output) {
       for (let i = 0; i < input.length; i++) {
-        this.buffer[this.used++] = input[i];
-        if (this.used === this.buffer.length) {
-          this.output.postMessage({samples:this.buffer, endFrame:currentFrame + i + 1}, [this.buffer.buffer]);
-          this.buffer = new Float32Array(1024);
+        if (this.used === 0) this.buffer = this.free.pop();
+        if (this.buffer) this.buffer[this.used] = input[i];
+        if (++this.used === 1024) {
+          if (this.buffer) this.output.postMessage({samples:this.buffer, endFrame:currentFrame + i + 1,
+            queued:${CAPTURE_BUFFERS} - this.free.length - 1, dropped:this.dropped}, [this.buffer.buffer]);
+          else this.dropped++;
           this.used = 0;
         }
       }
@@ -124,9 +131,14 @@ export class AudioIO {
     if (this.ctx !== ctx) throw new Error('Microphone start cancelled.');
     if (!this.capture) {
       const node = ctx.createScriptProcessor(2048, 1, 1);
+      const free = Array.from({length:CAPTURE_BUFFERS}, () => new Float32Array(2048));
+      let dropped = 0;
+      inputPort.onmessage = event => free.push(event.data);
       node.onaudioprocess = event => {
-        const samples = event.inputBuffer.getChannelData(0).slice();
-        inputPort.postMessage({samples, endFrame: Math.round(ctx.currentTime * ctx.sampleRate)}, [samples.buffer]);
+        const samples = free.pop();
+        if (!samples) { dropped++; return; }
+        samples.set(event.inputBuffer.getChannelData(0));
+        inputPort.postMessage({samples, endFrame: Math.round(ctx.currentTime * ctx.sampleRate), queued:CAPTURE_BUFFERS - free.length - 1, dropped}, [samples.buffer]);
       };
       this.capture = node;
     }

@@ -110,6 +110,17 @@ try {
     for (let r = 1; r <= limit; r++) {
       await Promise.all(phones.map(p => p.getByTestId('fleet-first-mate').click(wait)));
       const resume = args.includes('--resume') && r === 2;
+      if (args.includes('--resume') && r === 3) {
+        const host = phones[0];
+        await host.evaluate(() => {
+          Object.defineProperty(document,'hidden',{configurable:true,value:true});
+          document.dispatchEvent(new Event('visibilitychange'));
+          Reflect.deleteProperty(document,'hidden');
+          document.dispatchEvent(new Event('visibilitychange'));
+        });
+        await host.getByRole('button',{name:'Resume sound'}).click(wait);
+        await host.getByTestId('fleet-ready').waitFor(wait);
+      }
       if (resume) {
         assert.equal(phones.length, 2);
         const [host, guest] = phones;
