@@ -8,20 +8,30 @@ Offline-first mobile web PWA for iOS and Android.
 
 ## Users
 
-Two to four friends around a cruise dining table. Each commands a flagship and a shared roster of named bots. On the Reaches a captain also orders up to two tenders. The app can be passed around or played on separate phones over an acoustic link.
+Two to four friends around a cruise dining table. Each captain commands a flagship, named bots and the vessels built at their home port. The table can pass one phone or play on separate phones over an acoustic link.
 
 ## Product purpose
 
-Build an economy inside a sheltered bay or put bots on a shared frontier outpost for double production. Read the next objective and decide when to leave the bay to contest it. Each captain secretly plots a course and activates rooms. A shot that hits a rival’s Winch before its Lift completes can decide a Lighthouse delivery. Tied objective winners each earn the full points. The default Reaches chart adds nine sites per captain around a common Lighthouse. It plays ten rounds. An empty tender can capture the Expansion Yard while its flagship captures the Station. Tenders ferry up to two bots to staff exposed 2× ports and a single shot tows them Home. Captains may buy a second tender with their one build for the round. A region card rewards holding an entire reach, the Inner Sea or a rival bay. Last light pays 12 VP on the Reaches. Tern Sound for four and the four scalable compact charts play eight rounds without tenders. A three-chart campaign opens on the Reaches, rotates Homes and adds VP across three fresh starts. [Complete playtest rules](docs/naval-game-rules.md)
+The default Fleet game uses the Reaches. The map grows from 21 places for two captains to 31 for three and 41 for four. Captains put bots ashore for energy and titanium, build vessels and fit upgrades. Landing craft take outposts, patrol boats hunt vessels, submarines carry torpedoes and ROVs mine rubies. Seven upgrade paths give the four starting flagships different ways to contest the lighthouse. [Fleet rules](docs/naval-game-rules.md) · [Upgrades and vessels](docs/naval-ship-modules.md)
+
+Short plays 10 rounds, Standard 14 and Long 18, about five minutes a round. After the opening ceasefire, captains race for cards and score 10 points each round for every complete region outside their own bay. Tied card winners each earn its full points. A three-game campaign rotates home ports and adds the scores across fresh starts.
 
 ## Game surface
 
-A portrait-first original cartoon naval game with a tactile, playable map, distinct captain flags, big direct commands and a legible four-beat reveal. A new captain should be able to accept a suggested opening, understand what the winch will do on beat two, and hand off without exposing private choices. Visible rivals have readings for crew, cargo, modules and damage. Farther ships have dated last sightings.
+A portrait-first illustrated naval game. Captains read the ranked flags, round, cargo and current card from two strips above the map. They plot courses on the water, choose vessels from the dock and work the systems on a side-on flagship. The planned energy and **Ready** lever stay in reach while choosing crew, builds, upgrades or targets. A first mate supplies editable orders for a new captain. [Game screen](docs/naval-game-screen.md) · [Player-facing words](docs/naval-words.md)
+
+Plans stay private through the handoff. The reveal shows ships sailing together, actions from 1st to 4th and the points earned. Close rivals have readings for crew, cargo, upgrades and damage. Distant readings carry their sighting round. A shared-phone replay shows what every captain could see.
+
+## Earlier rules
+
+The cover and menu link to the previous game at `?classic=1`. Its Reaches chart adds nine sites per captain around a common Lighthouse and plays ten rounds. An empty tender can capture the Expansion Yard while its flagship captures the Station. Tenders ferry up to two bots to exposed 2× ports, and a single shot tows them Home. Captains can buy a second tender. A region card rewards holding an entire reach, the Inner Sea or a rival bay. Last light pays 12 VP on that chart. Tern Sound for four and four scalable compact charts play eight rounds without tenders. A three-chart campaign opens on the Reaches, rotates Homes and adds VP across three fresh starts.
 
 ## Constraints
 
-All assets must be cached for offline use. Orders are compact and deterministic. A phone foregrounded at the table must explain whether a turn is sealed or still waiting for delivery. Respect reduced motion, safe areas, keyboard controls, and distinct symbols in addition to color.
+All artwork, fonts and game code must be cached for offline use. Resolution must be deterministic and orders compact. A foregrounded phone must show when its captain is ready, when delivery is confirmed and when it is waiting for the table. Support reduced motion, device safe areas and keyboard controls. Pair color with numbers, symbols or text.
 
 ## Table radio
 
-The separate lab measures two-way delivery on the actual phones. The host hears one to three guest uplinks. Each guest listens to the host for receipts and reveals. Seven-byte Reaches orders carry both tender plans. The live build number is visible on the title screen so friends can compare installations before going offline. Smooth packet boundaries and a high operating band target low audibility for older adults. Local self-test and an acknowledgment from a different phone have separate results.
+The separate lab measures two-way delivery on the actual phones. The host hears one to three guest uplinks. Each guest listens to the host for receipts and numbered reveals. Fleet sends compact flagship orders plus a byte per vessel position in the table’s largest fleet. Each phone then plays the reveal locally. Earlier rules use seven-byte Reaches orders for the flagship and its two tenders.
+
+The live build number is visible on the title screen so friends can compare installations before going offline. Smooth packet boundaries and a high operating band target low audibility for older adults. Local self-test and an acknowledgment from a different phone have separate results.

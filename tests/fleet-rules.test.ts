@@ -8,6 +8,9 @@ import {
   LENGTHS,
   ownVessels,
   PATHS,
+  PREVIEW_RULES,
+  FLEET_RULES,
+  type FleetRules,
   type Length,
   type Options,
   type Order,
@@ -23,8 +26,8 @@ import {
   inputBytes,
 } from '../src/games/naval/fleet/orders';
 
-function make(n = 2, over: Options = {}) {
-  const g = new FleetGame();
+function make(n = 2, over: Options = {}, rules: FleetRules = FLEET_RULES) {
+  const g = new FleetGame(rules);
   g.start(
     Array.from({ length: n }, (_, slot) => ({ slot, name: 'Captain ' + slot })),
     { seed: 123, length: 'standard', hulls: Array.from({ length: n }, () => 'trader'), ...over },
@@ -64,7 +67,7 @@ describe('Fleet rulebook', () => {
         seed: 0xf123ab47,
       });
       const g = make(2, { length });
-    expect(g.card(1)?.points).toBe(10*(LENGTHS[length].ceasefire+1));
+      expect(g.card(1)?.points).toBe(10 * (LENGTHS[length].ceasefire + 1));
       for (let i = 1; i <= LENGTHS[length].rounds; i++) {
         expect(g.state.round).toBe(i);
         const c = g.card();
@@ -247,6 +250,19 @@ describe('Fleet rulebook', () => {
     const u = play(tie, [{ fire: { slot: 2, system: 'crane' } }, { fire: { slot: 2, system: 'engine' } }]);
     expect(u.events.find((e) => e.kind === 'armor')?.slot).toBe(0);
     expect(tie.ships[2].damage.engine).toBeTruthy();
+  });
+  it('7,9. shelling an already disabled system scores no hit or return fire, and older tables replay their original result', () => {
+    for (const rules of [FLEET_RULES, PREVIEW_RULES] as const) {
+      const g = make(2, {}, rules);
+      fight(g);
+      g.state.deck[1] = 'strike';
+      g.ships[1].damage.crane = { worth: 30, due: 8 };
+      const log = play(g, [{ fire: { slot: 1, system: 'crane' } }]);
+      expect(g.ships[0].hits).toBe(rules === PREVIEW_RULES ? 1 : 0);
+      expect(log.scored).toEqual(rules === PREVIEW_RULES ? [0] : []);
+      expect(log.events.some((e) => e.kind === 'return')).toBe(rules === PREVIEW_RULES);
+      expect(log.events.filter((e) => e.kind === 'salvage' && e.slot === 0)).toHaveLength(0);
+    }
   });
   it('10. calculates repair bills, round timers, damage control and home repairs', () => {
     const g = make(),

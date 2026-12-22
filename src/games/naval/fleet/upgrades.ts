@@ -3,27 +3,27 @@ export const UPGRADES: Record<Path, readonly (readonly [string, number, string])
   gunnery: [
     ['Quick loaders', 2, 'Your guns act one turn earlier.'],
     ['Rangefinder', 2, 'Your guns reach one leg away.'],
-    ['Laser', 2, 'With four bots, fire at a landing craft or patrol boat for 20 energy.'],
+    ['Laser', 2, 'With four bots aboard, the laser fires on a landing craft or patrol boat for 20 energy.'],
   ],
   engineering: [
-    ['Turbine', 2, 'Gain 20 thrust. Full speed takes the same turn as one leg.'],
+    ['Turbine', 2, 'Adds 20 thrust. Going full speed no longer delays your turn.'],
     ['Bigger generator', 2, 'Gain 20 thrust and make 30 energy each round.'],
     ['Damage control', 2, 'Your crew fixes damage in half the time, rounded up.'],
   ],
   armor: [
     ['Armor plating', 6, 'Stop the first hit on your flagship each round.'],
-    ['Heavy plating', 6, 'Stop the first two hits on your flagship.'],
+    ['Heavy plating', 6, 'Stops the first two hits on your flagship each round.'],
     ['Hardened hulls', 0, 'Each vessel stops its first hit each round.'],
   ],
   marines: [
     ['Grappling hooks', 2, 'Your crane ignores one defending bot.'],
-    ['Assault boats', 0, 'Landing craft capture on the 2nd turn.'],
+    ['Assault boats', 0, 'Your landing craft capture 2nd. Defending bots can still delay them.'],
     ['Garrison', 0, 'Your outposts hold off captures one turn longer.'],
   ],
   industry: [
-    ['Better tools', 0, 'Each bot ashore produces five more each round.'],
+    ['Better tools', 0, 'Each bot ashore makes 5 extra titanium or energy per round.'],
     ['Bigger outposts', 0, 'Four bots can work each outpost.'],
-    ['Second slipway', 0, 'Build two things at your home port each round.'],
+    ['Second slipway', 0, 'Your home port can build twice each round.'],
   ],
   sonar: [
     ['Sonar', 2, 'Your flagship and patrol boats find hidden vessels one leg away.'],
@@ -75,6 +75,7 @@ export const HULL_PATH = {
   tug: 'marines',
   trader: 'industry',
 } as const;
+export const vesselNoun = (kind: VesselKind) => (kind === 'rov' ? 'ROV' : FLEET[kind].name.toLowerCase());
 export const upgradePrice = (level: number) => ({
   titanium: [0, 20, 40, 70][level] ?? Infinity,
   rubies: level === 3 ? 1 : 0,

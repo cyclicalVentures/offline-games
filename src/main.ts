@@ -14,7 +14,7 @@ async function mount() {
         import('./games/naval/fleet/ui'),
         import('./net/acoustic-room'),
       ]);
-      const controller = new FleetController(openAcousticRoom, store),
+      const controller = new FleetController(openAcousticRoom, store, query.get('fleet') === '12' ? 12 : undefined),
         unmount = mountFleet(root, controller);
       window.addEventListener(
         'pagehide',

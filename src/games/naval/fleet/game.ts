@@ -4,6 +4,7 @@ import {
   allViewers,
   blankVessel,
   crewAt,
+  FLEET_RULES,
   HULLS,
   isOutpost,
   LENGTHS,
@@ -13,6 +14,7 @@ import {
   SYSTEMS,
   type Bot,
   type FleetEvent,
+  type FleetRules,
   type Options,
   type Order,
   type Report,
@@ -24,7 +26,7 @@ import { currentCard, deal } from './cards';
 import { first, battle, type Finish } from './combat';
 import { makeMap, isStrait, regions, routesFrom, vesselLegs } from './map';
 import { generator, plan, production } from './planning';
-import { buildPrice, FLEET, HULL_PATH, UPGRADES, upgradePrice } from './upgrades';
+import { buildPrice, FLEET, HULL_PATH, UPGRADES, upgradePrice, vesselNoun } from './upgrades';
 import { canSee, frame, observe, viewers } from './visibility';
 import { firstMate } from './mate';
 
@@ -134,6 +136,7 @@ function openVoyage(players: Player[], opts: Options, voyage: number, previous: 
   return s;
 }
 export class FleetGame {
+  constructor(readonly rules: FleetRules = FLEET_RULES) {}
   state: State = empty();
   reports: Report[] = [];
   get ships() {
@@ -201,7 +204,8 @@ export class FleetGame {
   }
   card(offset = 0) {
     // The first scoring card is face up throughout the ceasefire.
-    const next = offset === 1 ? Math.max(1, LENGTHS[this.state.length].ceasefire + 1 - this.state.round) : offset;
+    const next =
+      offset === 1 ? Math.max(1, LENGTHS[this.state.length].ceasefire + 1 - this.state.round) : offset;
     return currentCard(this.state, next);
   }
   ports(slot: number) {
@@ -281,7 +285,7 @@ export class FleetGame {
             slot: sh.slot,
             vessel: id,
             site: v.site,
-            text: sh.name + ' fixes a ' + FLEET[v.kind].name.toLowerCase() + '.',
+            text: sh.name + '’s ' + vesselNoun(v.kind) + ' is back in service.',
           },
           viewers(s, v),
         );
@@ -319,7 +323,12 @@ export class FleetGame {
             kind: 'sail',
             turn: 0,
             ...move,
-            text: s.ships[move.slot].name + ' sails to ' + s.places[move.site].name + '.',
+            text:
+              s.ships[move.slot].name +
+              (v ? '’s ' + vesselNoun(v.kind) : '’s flagship') +
+              ' sails to ' +
+              s.places[move.site].name +
+              '.',
           },
           both,
         );
@@ -342,6 +351,7 @@ export class FleetGame {
       orders,
       planned.map((p) => p.preview),
       report,
+      this.rules,
     );
     const raids: Finish[] = [],
       upgraded: number[] = [];
@@ -354,7 +364,7 @@ export class FleetGame {
           kind: 'failed',
           turn: claim.time,
           site: site.id,
-          text: 'Capture failed at ' + site.name + '. The flag stays.',
+          text: 'Capture failed at ' + site.name + '. Rival crews arrived together.',
         });
         continue;
       }
@@ -479,7 +489,7 @@ export class FleetGame {
                 turn: 5,
                 vessel: v.id,
                 site: v.site,
-                text: sh.name + '’s ' + FLEET[v.kind].name.toLowerCase() + ' is ready.',
+                text: sh.name + '’s ' + vesselNoun(v.kind) + ' is ready to sail.',
               },
               viewers(s, v),
             );
@@ -498,7 +508,7 @@ export class FleetGame {
               turn: 5,
               slot: sh.slot,
               site: sh.home,
-              text: sh.name + ' cannot pay for the home port build.',
+              text: sh.name + '’s home port is short of cargo. Build cancelled.',
             },
             1 << sh.slot,
           );
@@ -517,7 +527,10 @@ export class FleetGame {
             slot: sh.slot,
             site: sh.home,
             ...(item === 'bot' ? {} : { vessel: built.id }),
-            text: sh.name + ' builds a ' + (item === 'bot' ? 'bot' : FLEET[item].name.toLowerCase()) + '.',
+            text:
+              item === 'bot'
+                ? sh.name + ' builds a bot.'
+                : sh.name + (item === 'rov' ? ' launches an ' : ' launches a ') + vesselNoun(item) + '.',
           },
           item === 'bot' ? allViewers(s) : viewers(s, built),
         );
@@ -533,7 +546,7 @@ export class FleetGame {
             turn: 5,
             slot: sh.slot,
             site: sh.site,
-            text: sh.name + ' could not fit the upgrade.',
+            text: sh.name + '’s refit must wait.',
           },
           1 << sh.slot,
         );

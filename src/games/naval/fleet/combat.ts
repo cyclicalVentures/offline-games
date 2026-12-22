@@ -3,7 +3,9 @@ import {
   ceasefire,
   isOutpost,
   ownVessels,
+  PREVIEW_RULES,
   type FleetEvent,
+  type FleetRules,
   type Order,
   type Preview,
   type Report,
@@ -13,7 +15,7 @@ import {
 } from './model';
 import { captureDelay, vesselOrder } from './planning';
 import { inRange } from './map';
-import { bill, FLEET, repairTime, roomExists, systemWorth } from './upgrades';
+import { bill, FLEET, repairTime, roomExists, systemWorth, vesselNoun } from './upgrades';
 import { canSee, frame, present, viewers } from './visibility';
 
 export interface Finish {
@@ -35,7 +37,13 @@ export function first<T extends { time: number }>(xs: T[]): T[] {
   const min = Math.min(...xs.map((x) => x.time));
   return xs.filter((x) => x.time === min);
 }
-export function battle(s: State, orders: Order[], plans: Preview[], report: Report): Battle {
+export function battle(
+  s: State,
+  orders: Order[],
+  plans: Preview[],
+  report: Report,
+  rules: FleetRules,
+): Battle {
   const result: Battle = {
     captures: [],
     lamps: [],
@@ -59,7 +67,7 @@ export function battle(s: State, orders: Order[], plans: Preview[], report: Repo
   const targetLabel = (t: Target) =>
     'slot' in t
       ? name(t.slot) + '’s ' + t.system
-      : name(boat(t.vessel).slot) + '’s ' + FLEET[boat(t.vessel).kind].name.toLowerCase();
+      : name(boat(t.vessel).slot) + '’s ' + vesselNoun(boat(t.vessel).kind);
   function targets(slot: number, site: number, priority: Vessel['kind'][]) {
     return s.vessels
       .filter(
@@ -95,7 +103,12 @@ export function battle(s: State, orders: Order[], plans: Preview[], report: Repo
           ? 1
           : 0;
       const contact = sight && s.places[site].kind !== 'home' && inRange(s, from, site, range);
-      const working = 'slot' in t ? roomExists(s.ships[owner], t.system) : !boat(t.vessel).damage;
+      // Keep already-started preview tables deterministic when a phone updates mid-game.
+      const working =
+        'slot' in t
+          ? roomExists(s.ships[owner], t.system) &&
+            (rules === PREVIEW_RULES || !s.ships[owner].damage[t.system])
+          : !boat(t.vessel).damage;
       const details = {
         turn,
         slot: shot.slot,
@@ -108,7 +121,7 @@ export function battle(s: State, orders: Order[], plans: Preview[], report: Repo
       };
       if (!contact || !working) {
         event(
-          { ...details, kind: 'miss', text: name(shot.slot) + ' fires. No hit.' },
+          { ...details, kind: 'miss', text: name(shot.slot) + ' fires and misses.' },
           (1 << shot.slot) | (mask & ~(1 << owner)),
         );
         continue;
@@ -168,7 +181,12 @@ export function battle(s: State, orders: Order[], plans: Preview[], report: Repo
         event({
           ...details,
           kind: 'hit',
-          text: 'Direct hit. ' + name(owner) + '’s ' + t.system + ' is down.',
+          text:
+            'Direct hit. ' +
+            name(owner) +
+            '’s ' +
+            t.system +
+            (t.system === 'guns' ? ' are down.' : ' is down.'),
         });
       } else {
         const v = boat(t.vessel);
@@ -176,7 +194,7 @@ export function battle(s: State, orders: Order[], plans: Preview[], report: Repo
         if (ship.levels.armor === 3 && !hulls.has(v.id)) {
           hulls.add(v.id);
           event(
-            { ...details, kind: 'armor', text: targetLabel(t) + ' takes the hit on its hull.' },
+            { ...details, kind: 'armor', text: targetLabel(t) + ' takes the hit. Its armor holds.' },
             audience,
           );
           continue;

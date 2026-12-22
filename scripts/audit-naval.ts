@@ -1,3 +1,4 @@
+import {runFleetAudit} from './audit-fleet';
 /** All 6! objective orders, equal weight, using the production rules and suggestions. */
 import assert from 'node:assert/strict';
 import { auditReaches } from './audit-reaches';
@@ -55,6 +56,7 @@ function seatings(available: readonly Hull[]): Hull[][] {
     seatings(available.filter((h) => h !== hull)).map((rest) => [hull, ...rest]),
   );
 }
+if (process.argv.includes('--fleet')) { runFleetAudit(process.argv.slice(2)); } else {
 const onlyChart = process.argv.find((arg) => arg.startsWith('--chart='))?.slice(8);
 if (onlyChart && !CHART_IDS.some((id) => id === onlyChart)) throw new Error('Unknown chart ' + onlyChart);
 for (const chart of CHART_IDS.filter((id) => !onlyChart || id === onlyChart)) {
@@ -146,4 +148,6 @@ for (const chart of CHART_IDS.filter((id) => !onlyChart || id === onlyChart)) {
       threeLights,
     }),
   );
+}
+
 }

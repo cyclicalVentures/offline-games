@@ -1,9 +1,219 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-21T06:45:22Z",
+  "generatedAt": "2026-12-22T02:02:06Z",
   "title": "Design System: Last Light",
   "extensions": {
     "colorMeta": {
+      "fleet-deep": {
+        "role": "neutral",
+        "displayName": "Fleet · Bridge teal",
+        "canonical": "#0b3239",
+        "tonalRamp": [
+          "oklch(15% 0.0440 212.0)",
+          "oklch(26% 0.0440 212.0)",
+          "oklch(37% 0.0440 212.0)",
+          "oklch(48% 0.0440 212.0)",
+          "oklch(60% 0.0440 212.0)",
+          "oklch(72% 0.0440 212.0)",
+          "oklch(84% 0.0440 212.0)",
+          "oklch(95% 0.0440 212.0)"
+        ]
+      },
+      "fleet-deck": {
+        "role": "neutral",
+        "displayName": "Fleet · Ship panel",
+        "canonical": "#153e42",
+        "tonalRamp": [
+          "oklch(15% 0.0455 204.1)",
+          "oklch(26% 0.0455 204.1)",
+          "oklch(37% 0.0455 204.1)",
+          "oklch(48% 0.0455 204.1)",
+          "oklch(60% 0.0455 204.1)",
+          "oklch(72% 0.0455 204.1)",
+          "oklch(84% 0.0455 204.1)",
+          "oklch(95% 0.0455 204.1)"
+        ]
+      },
+      "fleet-key": {
+        "role": "neutral",
+        "displayName": "Fleet · Command key",
+        "canonical": "#255453",
+        "tonalRamp": [
+          "oklch(15% 0.0512 193.5)",
+          "oklch(26% 0.0512 193.5)",
+          "oklch(37% 0.0512 193.5)",
+          "oklch(48% 0.0512 193.5)",
+          "oklch(60% 0.0512 193.5)",
+          "oklch(72% 0.0512 193.5)",
+          "oklch(84% 0.0512 193.5)",
+          "oklch(95% 0.0512 193.5)"
+        ]
+      },
+      "fleet-cream": {
+        "role": "neutral",
+        "displayName": "Fleet · Cream lettering",
+        "canonical": "#fff0cf",
+        "tonalRamp": [
+          "oklch(15% 0.0460 86.5)",
+          "oklch(26% 0.0460 86.5)",
+          "oklch(37% 0.0460 86.5)",
+          "oklch(48% 0.0460 86.5)",
+          "oklch(60% 0.0460 86.5)",
+          "oklch(72% 0.0460 86.5)",
+          "oklch(84% 0.0460 86.5)",
+          "oklch(95% 0.0460 86.5)"
+        ]
+      },
+      "fleet-parchment": {
+        "role": "neutral",
+        "displayName": "Fleet · Parchment",
+        "canonical": "#f2d69d",
+        "tonalRamp": [
+          "oklch(15% 0.0796 84.7)",
+          "oklch(26% 0.0796 84.7)",
+          "oklch(37% 0.0796 84.7)",
+          "oklch(48% 0.0796 84.7)",
+          "oklch(60% 0.0796 84.7)",
+          "oklch(72% 0.0796 84.7)",
+          "oklch(84% 0.0796 84.7)",
+          "oklch(95% 0.0796 84.7)"
+        ]
+      },
+      "fleet-paper-ink": {
+        "role": "neutral",
+        "displayName": "Fleet · Parchment ink",
+        "canonical": "#213d3a",
+        "tonalRamp": [
+          "oklch(15% 0.0345 186.9)",
+          "oklch(26% 0.0345 186.9)",
+          "oklch(37% 0.0345 186.9)",
+          "oklch(48% 0.0345 186.9)",
+          "oklch(60% 0.0345 186.9)",
+          "oklch(72% 0.0345 186.9)",
+          "oklch(84% 0.0345 186.9)",
+          "oklch(95% 0.0345 186.9)"
+        ]
+      },
+      "fleet-command-coral": {
+        "role": "primary",
+        "displayName": "Fleet · Command coral",
+        "canonical": "#ffa26b",
+        "tonalRamp": [
+          "oklch(15% 0.1313 50.6)",
+          "oklch(26% 0.1313 50.6)",
+          "oklch(37% 0.1313 50.6)",
+          "oklch(48% 0.1313 50.6)",
+          "oklch(60% 0.1313 50.6)",
+          "oklch(72% 0.1313 50.6)",
+          "oklch(84% 0.1313 50.6)",
+          "oklch(95% 0.1313 50.6)"
+        ]
+      },
+      "fleet-lever-brass": {
+        "role": "primary",
+        "displayName": "Fleet · Ready lever brass",
+        "canonical": "#e5b76d",
+        "tonalRamp": [
+          "oklch(15% 0.1065 78.2)",
+          "oklch(26% 0.1065 78.2)",
+          "oklch(37% 0.1065 78.2)",
+          "oklch(48% 0.1065 78.2)",
+          "oklch(60% 0.1065 78.2)",
+          "oklch(72% 0.1065 78.2)",
+          "oklch(84% 0.1065 78.2)",
+          "oklch(95% 0.1065 78.2)"
+        ]
+      },
+      "fleet-course-gold": {
+        "role": "secondary",
+        "displayName": "Fleet · Plotted course",
+        "canonical": "#ffe2a5",
+        "tonalRamp": [
+          "oklch(15% 0.0838 85.3)",
+          "oklch(26% 0.0838 85.3)",
+          "oklch(37% 0.0838 85.3)",
+          "oklch(48% 0.0838 85.3)",
+          "oklch(60% 0.0838 85.3)",
+          "oklch(72% 0.0838 85.3)",
+          "oklch(84% 0.0838 85.3)",
+          "oklch(95% 0.0838 85.3)"
+        ]
+      },
+      "fleet-warning": {
+        "role": "secondary",
+        "displayName": "Fleet · Warning red",
+        "canonical": "#813e37",
+        "tonalRamp": [
+          "oklch(15% 0.0940 27.6)",
+          "oklch(26% 0.0940 27.6)",
+          "oklch(37% 0.0940 27.6)",
+          "oklch(48% 0.0940 27.6)",
+          "oklch(60% 0.0940 27.6)",
+          "oklch(72% 0.0940 27.6)",
+          "oklch(84% 0.0940 27.6)",
+          "oklch(95% 0.0940 27.6)"
+        ]
+      },
+      "fleet-flag-blue": {
+        "role": "tertiary",
+        "displayName": "Fleet · Blue flag",
+        "canonical": "#74bcf4",
+        "tonalRamp": [
+          "oklch(15% 0.1084 243.3)",
+          "oklch(26% 0.1084 243.3)",
+          "oklch(37% 0.1084 243.3)",
+          "oklch(48% 0.1084 243.3)",
+          "oklch(60% 0.1084 243.3)",
+          "oklch(72% 0.1084 243.3)",
+          "oklch(84% 0.1084 243.3)",
+          "oklch(95% 0.1084 243.3)"
+        ]
+      },
+      "fleet-flag-gold": {
+        "role": "tertiary",
+        "displayName": "Fleet · Gold flag",
+        "canonical": "#f3be58",
+        "tonalRamp": [
+          "oklch(15% 0.1330 81.4)",
+          "oklch(26% 0.1330 81.4)",
+          "oklch(37% 0.1330 81.4)",
+          "oklch(48% 0.1330 81.4)",
+          "oklch(60% 0.1330 81.4)",
+          "oklch(72% 0.1330 81.4)",
+          "oklch(84% 0.1330 81.4)",
+          "oklch(95% 0.1330 81.4)"
+        ]
+      },
+      "fleet-flag-coral": {
+        "role": "tertiary",
+        "displayName": "Fleet · Coral flag",
+        "canonical": "#ff8c72",
+        "tonalRamp": [
+          "oklch(15% 0.1450 33.8)",
+          "oklch(26% 0.1450 33.8)",
+          "oklch(37% 0.1450 33.8)",
+          "oklch(48% 0.1450 33.8)",
+          "oklch(60% 0.1450 33.8)",
+          "oklch(72% 0.1450 33.8)",
+          "oklch(84% 0.1450 33.8)",
+          "oklch(95% 0.1450 33.8)"
+        ]
+      },
+      "fleet-flag-jade": {
+        "role": "tertiary",
+        "displayName": "Fleet · Jade flag",
+        "canonical": "#7ed4aa",
+        "tonalRamp": [
+          "oklch(15% 0.1037 161.6)",
+          "oklch(26% 0.1037 161.6)",
+          "oklch(37% 0.1037 161.6)",
+          "oklch(48% 0.1037 161.6)",
+          "oklch(60% 0.1037 161.6)",
+          "oklch(72% 0.1037 161.6)",
+          "oklch(84% 0.1037 161.6)",
+          "oklch(95% 0.1037 161.6)"
+        ]
+      },
       "command-coral": {
         "role": "primary",
         "displayName": "Command Coral",
@@ -261,6 +471,34 @@
       }
     },
     "typographyMeta": {
+      "fleet-display": {
+        "displayName": "Fleet · Cover title",
+        "purpose": "The stacked, tilted LAST LIGHT in the portrait cover painting."
+      },
+      "fleet-headline": {
+        "displayName": "Fleet · Setup heading",
+        "purpose": "The illustrated parchment table and flagship setup screens."
+      },
+      "fleet-panel-title": {
+        "displayName": "Fleet · Ship and panel title",
+        "purpose": "Names the active flagship, build tray or orders panel."
+      },
+      "fleet-body": {
+        "displayName": "Fleet · Body",
+        "purpose": "Guidance, replay lines and guide copy."
+      },
+      "fleet-control": {
+        "displayName": "Fleet · Control",
+        "purpose": "The default scale for buttons, links and the captain name field."
+      },
+      "fleet-command": {
+        "displayName": "Fleet · Setup command",
+        "purpose": "Pass one phone, Play over sound, Set sail and Take command."
+      },
+      "fleet-ready": {
+        "displayName": "Fleet · Ready",
+        "purpose": "The brass lever beside the energy gauge."
+      },
       "display": {
         "displayName": "Wordmark",
         "purpose": "The two-line, tilted title on the illustrated cover."
@@ -292,78 +530,213 @@
     },
     "shadows": [
       {
-        "name": "Command bevel",
+        "name": "Fleet · Coral command",
+        "value": "inset 0 2px #ffcd99, 0 2px 5px #092f3a33",
+        "purpose": "The printed edge of the setup and handoff command."
+      },
+      {
+        "name": "Fleet · Ready lever",
+        "value": "inset 0 2px #f6d79d, inset 0 -3px #b7854e",
+        "purpose": "Highlights the brass lip and darkens the foot of the lever."
+      },
+      {
+        "name": "Fleet · Scoreboard",
+        "value": "0 8px 18px #082f3a66",
+        "purpose": "Lifts the points table beneath the ranked flags."
+      },
+      {
+        "name": "Fleet · Parchment dialog",
+        "value": "0 12px 35px #001b2790",
+        "purpose": "The centered guide, cards and menu on the dark scrim."
+      },
+      {
+        "name": "Earlier rules · Command bevel",
         "value": "inset 0 -2px #ad613e, inset 0 1px 0 1px #ffd394, 0 4px 10px rgb(13 28 27 / .22)",
         "purpose": "Inset edges and a diffuse shadow on the primary coral command."
       },
       {
-        "name": "Parchment page",
+        "name": "Earlier rules · Parchment page",
         "value": "0 10px 24px rgb(3 28 31 / .3)",
         "purpose": "Setup and results sit above the sea."
       },
       {
-        "name": "Bottom sheet",
+        "name": "Earlier rules · Bottom sheet",
         "value": "0 -10px 35px rgb(3 27 32 / .28)",
         "purpose": "Separates the modal parchment edge from the dimmed chart."
       },
       {
-        "name": "Order rail",
+        "name": "Earlier rules · Order rail",
         "value": "0 -3px 12px rgb(4 30 33 / .26)",
         "purpose": "A short shadow at the top of the fixed order rail."
       }
     ],
     "motion": [
       {
-        "name": "Plotted wake",
+        "name": "Fleet · Sailing",
+        "value": "0.65s",
+        "purpose": "Moves a ship between positions in successive replay frames."
+      },
+      {
+        "name": "Fleet · First mate courses",
+        "value": "0.6s",
+        "purpose": "Shows the recommended destinations by moving the flagship and vessel ghosts. Reduced motion shows the destinations immediately."
+      },
+      {
+        "name": "Fleet · Tracer and impact",
+        "value": "0.7s ease-out",
+        "purpose": "Shows the shot and then lets the flash clear."
+      },
+      {
+        "name": "Fleet · Sinking vessel",
+        "value": "1.45s ease-in",
+        "purpose": "Tips the illustrated vessel over as it disappears under the water."
+      },
+      {
+        "name": "Fleet · Scoreboard rank",
+        "value": "420ms ease-out",
+        "purpose": "Slides a captain and flag into the new order. Reduced motion suppresses the slide."
+      },
+      {
+        "name": "Fleet · Awarded points",
+        "value": "850ms ease-in-out",
+        "purpose": "Carries a points star from the map toward its captain’s score. Reduced motion suppresses the flight."
+      },
+      {
+        "name": "Fleet · Replay pace",
+        "value": "1900ms / 1600ms / 430ms",
+        "purpose": "Normal turns, end-of-round groups and Speed up. Skip goes to the completed round."
+      },
+      {
+        "name": "Earlier rules · Plotted wake",
         "value": "1.8s linear",
         "purpose": "Moves the dash offset once when a course is drawn."
       },
       {
-        "name": "Beat event ring",
+        "name": "Earlier rules · Beat event ring",
         "value": "1s ease-out",
         "purpose": "Settles the ring on the public site where an event occurred."
       },
       {
-        "name": "Public sailing",
+        "name": "Earlier rules · Public sailing",
         "value": "1s",
         "purpose": "Moves boats along their reported route upon reveal."
       },
       {
-        "name": "Beat interval",
+        "name": "Earlier rules · Beat interval",
         "value": "1150ms",
         "purpose": "Advances from sailing through the four beats to the result. Reduced motion starts at the result."
       }
     ],
     "breakpoints": [
       {
-        "name": "Centered sheets · min width",
-        "value": "620px"
-      },
-      {
-        "name": "Split bridge · min width",
+        "name": "Fleet · Split bridge · min width when at least as wide as tall",
         "value": "740px"
       },
       {
-        "name": "Large action keys · min width",
+        "name": "Fleet · Short portrait · max height",
+        "value": "670px"
+      },
+      {
+        "name": "Fleet · Compact refit and ceasefire tag · max portrait height",
+        "value": "630px"
+      },
+      {
+        "name": "Fleet · Short landscape · max height",
+        "value": "480px"
+      },
+      {
+        "name": "Fleet · Compact score and status text · max width",
+        "value": "410px"
+      },
+      {
+        "name": "Fleet · Smallest score flags · max width",
+        "value": "359px"
+      },
+      {
+        "name": "Earlier rules · Centered sheets · min width",
+        "value": "620px"
+      },
+      {
+        "name": "Earlier rules · Split bridge · min width",
+        "value": "740px"
+      },
+      {
+        "name": "Earlier rules · Large action keys · min width",
         "value": "1050px"
       },
       {
-        "name": "Compact objective · max height below 740px width",
+        "name": "Earlier rules · Compact objective · max height below 740px width",
         "value": "680px"
       },
       {
-        "name": "Crew image · min height on split bridge",
+        "name": "Earlier rules · Crew image · min height on split bridge",
         "value": "650px"
       },
       {
-        "name": "Inline seal rail · max landscape height below 740px width",
+        "name": "Earlier rules · Inline seal rail · max landscape height below 740px width",
         "value": "430px"
       }
     ]
   },
   "components": [
     {
-      "name": "Primary command",
+      "name": "Fleet · Pass one phone",
+      "kind": "button",
+      "refersTo": "fleet-primary",
+      "description": "The primary cover command for one-phone tables.",
+      "html": "<button type=\"button\" class=\"ds-fleet-primary\"><svg aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 14V6a1.5 1.5 0 0 1 3 0v4-6a1.5 1.5 0 0 1 3 0v6-4a1.5 1.5 0 1 1 3 0v5-2a1.5 1.5 0 0 1 3 0v6c0 4-2.8 7-6.4 7-3 0-4.3-.7-6.1-3l-4.7-5.7a1.5 1.5 0 0 1 2.1-2.1z\"/></svg><span>Pass one phone</span><svg aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m9.5 5 7 7-7 7\"/></svg></button>",
+      "css": ".ds-fleet-primary { display:inline-flex; width:100%; align-items:center; gap:9px; min-height:46px; padding:10px 16px; border-radius:7px; font:700 22px/1 \"Fleet Condensed\",\"Arial Narrow\",sans-serif; touch-action:manipulation; background:#ffa26b; color:#2b302a; border:1px solid #a46942; box-shadow:inset 0 2px #ffcd99, 0 2px 5px #092f3a33; }\n.ds-fleet-primary svg:last-child { margin-left:auto; }\n.ds-fleet-primary:hover:enabled { cursor:pointer; }\n.ds-fleet-primary:active:enabled { filter:brightness(.92); }\n.ds-fleet-primary:disabled { opacity:.52; cursor:default; }\n.ds-fleet-primary:focus-visible { outline:3px solid #ffd267; outline-offset:2px; }"
+    },
+    {
+      "name": "Fleet · Play over sound",
+      "kind": "button",
+      "refersTo": "fleet-secondary",
+      "description": "The secondary cover command for nearby phones over sound.",
+      "html": "<button type=\"button\" class=\"ds-fleet-secondary\"><svg aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 12v8M7 21h10m-10-6a7 7 0 0 1 0-9m10 9a7 7 0 0 0 0-9M4 18a11 11 0 0 1 0-15m16 15a11 11 0 0 0 0-15\"/><circle cx=\"12\" cy=\"10\" r=\"2\" fill=\"currentColor\"/></svg><span>Play over sound</span><svg aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m9.5 5 7 7-7 7\"/></svg></button>",
+      "css": ".ds-fleet-secondary { display:inline-flex; width:100%; align-items:center; gap:9px; min-height:46px; padding:10px 16px; border-radius:7px; font:700 22px/1 \"Fleet Condensed\",\"Arial Narrow\",sans-serif; touch-action:manipulation; background:#234c4b; color:#ffedc9; border:1px solid #69918a; }\n.ds-fleet-secondary svg:last-child { margin-left:auto; }\n.ds-fleet-secondary:hover:enabled { cursor:pointer; }\n.ds-fleet-secondary:active:enabled { filter:brightness(.92); }\n.ds-fleet-secondary:disabled { opacity:.52; cursor:default; }\n.ds-fleet-secondary:focus-visible { outline:3px solid #ffd267; outline-offset:2px; }"
+    },
+    {
+      "name": "Fleet · Captain name",
+      "kind": "input",
+      "refersTo": "fleet-name",
+      "description": "The active captain’s numbered flag and editable name in the flagship picker.",
+      "html": "<label class=\"ds-fleet-name\"><span class=\"ds-fleet-flag\" style=\"--flag:#74bcf4\" aria-hidden=\"true\"><svg viewBox=\"0 0 32 28\"><path d=\"M3 2v24\" fill=\"none\" stroke=\"#f6e0a6\" stroke-width=\"2.1\" stroke-linecap=\"round\"/><path d=\"M4 3C12 .4 19.5 7.2 29 3.5l-3.5 7.1 3 6.7c-10 3.2-17-3.3-24.5-.2z\" fill=\"var(--flag)\" stroke=\"#102f35\" stroke-width=\"1\"/></svg><b>1</b></span><input value=\"Blue\" maxlength=\"32\" autocomplete=\"off\" aria-label=\"Captain’s name\"></label>",
+      "css": ".ds-fleet-flag { position:relative; flex:none; display:inline-block; width:29px; height:26px; line-height:1; } .ds-fleet-flag svg:first-child { display:block; width:100%; height:100%; } .ds-fleet-flag b { position:absolute; left:33%; top:21%; color:#12383e; font:700 13px/.9 \"Fleet Condensed\",\"Arial Narrow\",sans-serif; } .ds-fleet-flag svg:last-child:not(:first-child) { position:absolute; left:6px; top:-4px; color:#ffdb7c; }\n.ds-fleet-name { display:flex; align-items:center; gap:6px; padding:6px; background:#f2d69d; }\n.ds-fleet-name input { flex:1; min-width:0; height:40px; padding:7px 11px; box-sizing:border-box; background:#fff1cd; color:#203e39; border:1px solid #a88d60; border-radius:4px; font:700 17px/1.12 \"Fleet Condensed\",\"Arial Narrow\",sans-serif; caret-color:#aa542b; }\n.ds-fleet-name input:focus-visible { outline:3px solid #ffd267; outline-offset:2px; }"
+    },
+    {
+      "name": "Fleet · Game length",
+      "kind": "button",
+      "refersTo": "fleet-length",
+      "description": "Three parchment keys show rounds and minutes together. Standard is selected.",
+      "html": "<div class=\"ds-fleet-length\" role=\"group\" aria-label=\"Game length\"><button type=\"button\" aria-pressed=\"false\"><strong>Short</strong><span>10 rounds</span><small>~50 min</small></button><button type=\"button\" aria-pressed=\"true\"><strong>Standard</strong><span>14 rounds</span><small>~70 min</small></button><button type=\"button\" aria-pressed=\"false\"><strong>Long</strong><span>18 rounds</span><small>~90 min</small></button></div>",
+      "css": ".ds-fleet-length { display:flex; gap:6px; padding:6px; background:#f2d69d; }\n.ds-fleet-length button { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; min-height:80px; padding:7px 10px; border:1px solid #b19867; border-radius:6px; color:#22433e; background:#f5e1af; font:700 15px/1 \"Fleet Condensed\",\"Arial Narrow\",sans-serif; }\n.ds-fleet-length strong { font-size:22px; } .ds-fleet-length small { font-size:15px; }\n.ds-fleet-length button[aria-pressed=\"true\"] { color:#fff1cb; background:#245551; border-color:#1a4745; }\n.ds-fleet-length button:hover:enabled { cursor:pointer; }\n.ds-fleet-length button:active:enabled { filter:brightness(.92); }\n.ds-fleet-length button:disabled { opacity:.52; cursor:default; }\n.ds-fleet-length button:focus-visible { outline:3px solid #ffd267; outline-offset:2px; }"
+    },
+    {
+      "name": "Fleet · Scoreboard",
+      "kind": "nav",
+      "refersTo": "fleet-scoreboard",
+      "description": "All captains in rank order. The leader carries a crown above the permanent captain number.",
+      "html": "<header class=\"ds-fleet-top\"><button type=\"button\" class=\"ds-fleet-scores\" aria-expanded=\"false\" aria-label=\"Scoreboard, Gold 70, Blue 50, Coral 20, Jade 10\"><span class=\"ds-fleet-rank\" style=\"--flag:#f3be58\"><span class=\"ds-fleet-flag\" style=\"--flag:#f3be58\" aria-hidden=\"true\"><svg viewBox=\"0 0 32 28\"><path d=\"M3 2v24\" fill=\"none\" stroke=\"#f6e0a6\" stroke-width=\"2.1\" stroke-linecap=\"round\"/><path d=\"M4 3C12 .4 19.5 7.2 29 3.5l-3.5 7.1 3 6.7c-10 3.2-17-3.3-24.5-.2z\" fill=\"var(--flag)\" stroke=\"#102f35\" stroke-width=\"1\"/></svg><b>2</b><svg aria-hidden=\"true\" width=\"10\" height=\"10\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m2.5 7 5.2 2.9L12 3l4.2 6.9L21.5 7l-2.3 10h-14z\" fill=\"currentColor\" stroke-width=\"1\"/><path d=\"M5.7 20h12.6\"/></svg></span><span>Gold</span><b>70</b></span><span class=\"ds-fleet-rank\" style=\"--flag:#74bcf4\"><span class=\"ds-fleet-flag\" style=\"--flag:#74bcf4\" aria-hidden=\"true\"><svg viewBox=\"0 0 32 28\"><path d=\"M3 2v24\" fill=\"none\" stroke=\"#f6e0a6\" stroke-width=\"2.1\" stroke-linecap=\"round\"/><path d=\"M4 3C12 .4 19.5 7.2 29 3.5l-3.5 7.1 3 6.7c-10 3.2-17-3.3-24.5-.2z\" fill=\"var(--flag)\" stroke=\"#102f35\" stroke-width=\"1\"/></svg><b>1</b></span><span>Blue</span><b>50</b></span><span class=\"ds-fleet-rank\" style=\"--flag:#ff8c72\"><span class=\"ds-fleet-flag\" style=\"--flag:#ff8c72\" aria-hidden=\"true\"><svg viewBox=\"0 0 32 28\"><path d=\"M3 2v24\" fill=\"none\" stroke=\"#f6e0a6\" stroke-width=\"2.1\" stroke-linecap=\"round\"/><path d=\"M4 3C12 .4 19.5 7.2 29 3.5l-3.5 7.1 3 6.7c-10 3.2-17-3.3-24.5-.2z\" fill=\"var(--flag)\" stroke=\"#102f35\" stroke-width=\"1\"/></svg><b>3</b></span><span>Coral</span><b>20</b></span><span class=\"ds-fleet-rank\" style=\"--flag:#7ed4aa\"><span class=\"ds-fleet-flag\" style=\"--flag:#7ed4aa\" aria-hidden=\"true\"><svg viewBox=\"0 0 32 28\"><path d=\"M3 2v24\" fill=\"none\" stroke=\"#f6e0a6\" stroke-width=\"2.1\" stroke-linecap=\"round\"/><path d=\"M4 3C12 .4 19.5 7.2 29 3.5l-3.5 7.1 3 6.7c-10 3.2-17-3.3-24.5-.2z\" fill=\"var(--flag)\" stroke=\"#102f35\" stroke-width=\"1\"/></svg><b>4</b></span><span>Jade</span><b>10</b></span></button><button type=\"button\" class=\"ds-fleet-menu\" aria-label=\"Menu\"><svg aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg></button></header>",
+      "css": ".ds-fleet-flag { position:relative; flex:none; display:inline-block; width:29px; height:26px; line-height:1; } .ds-fleet-flag svg:first-child { display:block; width:100%; height:100%; } .ds-fleet-flag b { position:absolute; left:33%; top:21%; color:#12383e; font:700 13px/.9 \"Fleet Condensed\",\"Arial Narrow\",sans-serif; } .ds-fleet-flag svg:last-child:not(:first-child) { position:absolute; left:6px; top:-4px; color:#ffdb7c; }\n.ds-fleet-top { display:flex; min-height:40px; background:#123a40; border-bottom:1px solid #6d8071; }\n.ds-fleet-scores { display:flex; flex:1; min-width:0; align-items:center; padding:3px 4px 0; background:transparent; border:0; }\n.ds-fleet-rank { flex:1; display:flex; min-width:0; gap:3px; justify-content:center; align-items:center; color:#f4e8c7; font:700 16px/1 \"Fleet Condensed\",\"Arial Narrow\",sans-serif; font-variant-numeric:tabular-nums; }\n.ds-fleet-rank + .ds-fleet-rank { border-left:1px solid #496763; } .ds-fleet-rank > span:not(.ds-fleet-flag) { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; } .ds-fleet-rank > b { color:var(--flag); }\n.ds-fleet-rank .ds-fleet-flag { width:22px; height:21px; } .ds-fleet-rank .ds-fleet-flag b { font-size:10px; } .ds-fleet-menu { display:grid; place-items:center; width:36px; padding:6px; border:0; border-left:1px solid #506f65; color:#e3cf9f; background:#1c4343; }\n.ds-fleet-top button:hover:enabled { cursor:pointer; }\n.ds-fleet-top button:active:enabled { filter:brightness(.92); }\n.ds-fleet-top button:disabled { opacity:.52; cursor:default; }\n.ds-fleet-top button:focus-visible { outline:3px solid #ffd267; outline-offset:2px; }"
+    },
+    {
+      "name": "Fleet · Vessel dock",
+      "kind": "nav",
+      "refersTo": "fleet-dock",
+      "description": "The flagship and home port anchor opposite ends of the dock. The landing craft is selected. The submarine and ROV are translucent.",
+      "html": "<nav aria-label=\"Your fleet\" class=\"ds-fleet-dock\"><button type=\"button\" class=\"ds-fleet-dock-flag\" aria-label=\"Your flagship\" aria-pressed=\"false\"><svg aria-hidden=\"true\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"5\" r=\"2.4\"/><path d=\"M12 7.5v13M7.5 10h9M3 14c1.3 4.8 5.2 6.6 9 6.6s7.7-1.8 9-6.6m-18 0 .2 4m-.2-4 3.7 1m14.3-1-.2 4m.2-4-3.7 1\"/></svg></button><span class=\"ds-fleet-dock-vessels\"><button type=\"button\" aria-label=\"Landing craft\" title=\"Landing craft\" aria-pressed=\"true\"><span aria-hidden=\"true\" class=\"ds-fleet-piece ds-fleet-landing\"></span></button><button type=\"button\" aria-label=\"Patrol boat\" title=\"Patrol boat\" aria-pressed=\"false\"><span aria-hidden=\"true\" class=\"ds-fleet-piece ds-fleet-patrol\"></span></button><button type=\"button\" aria-label=\"Submarine\" title=\"Submarine\" aria-pressed=\"false\"><span aria-hidden=\"true\" class=\"ds-fleet-piece ds-fleet-sub\"></span></button><button type=\"button\" aria-label=\"ROV\" title=\"ROV\" aria-pressed=\"false\"><span aria-hidden=\"true\" class=\"ds-fleet-piece ds-fleet-rov\"></span></button></span><button type=\"button\" class=\"ds-fleet-dock-home\"><svg aria-hidden=\"true\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"5\" r=\"2.4\"/><path d=\"M12 7.5v13M7.5 10h9M3 14c1.3 4.8 5.2 6.6 9 6.6s7.7-1.8 9-6.6m-18 0 .2 4m-.2-4 3.7 1m14.3-1-.2 4m.2-4-3.7 1\"/></svg> Home port</button></nav>",
+      "css": ".ds-fleet-dock { display:flex; align-items:stretch; min-height:34px; box-sizing:border-box; border-block:1px solid; border-color:#98885d transparent #071f29; background:#123b40; }\n.ds-fleet-dock button { display:inline-flex; align-items:center; justify-content:center; flex:0 1 43px; min-width:0; gap:4px; padding:3px 5px; border:0; border-right:1px solid #54746a; border-radius:0; background:transparent; color:#ecd6a0; font:700 15px/1.12 \"Fleet Condensed\",\"Arial Narrow\",sans-serif; }\n.ds-fleet-dock-vessels { display:flex; flex:1; min-width:0; } .ds-fleet-dock .ds-fleet-dock-flag { flex:0 0 36px; } .ds-fleet-dock .ds-fleet-dock-home { flex:0 0 auto; padding:3px 8px; border:0; border-left:1px solid #5f7668; color:#f9da9a; } .ds-fleet-dock button[aria-pressed=true] { background:#45635a; box-shadow:inset 0 -2px #f3c576; }\n.ds-fleet-piece { display:block; width:29px; height:28px; background:url(\"data:image/webp;base64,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\") 0 0/400% 100% no-repeat; } .ds-fleet-patrol { background-position:33.333% 0; } .ds-fleet-sub { background-position:66.667% 0; opacity:.68; } .ds-fleet-rov { background-position:100% 0; opacity:.68; }\n.ds-fleet-dock button:hover:enabled { cursor:pointer; } .ds-fleet-dock button:active:enabled { filter:brightness(.92); } .ds-fleet-dock button:focus-visible { outline:3px solid #ffd267; outline-offset:2px; }"
+    },
+    {
+      "name": "Fleet · Ready lever and energy",
+      "kind": "custom",
+      "refersTo": "fleet-ready",
+      "description": "The energy committed to this round is hatched in brass. The lever submits the private orders.",
+      "html": "<div class=\"ds-fleet-rail\"><div class=\"ds-fleet-energy\" aria-label=\"Planned energy 36 of 60\"><div><svg aria-hidden=\"true\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m13 2-9 12h7l-1 8 10-14h-7z\" fill=\"currentColor\"/></svg> Energy <strong>36 <small>/ 60</small></strong></div><div class=\"ds-fleet-gauge\"><i></i></div></div><button type=\"button\" class=\"ds-fleet-ready\"><span class=\"ds-fleet-handle\" aria-hidden=\"true\"><i></i></span>Ready <svg aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m9.5 5 7 7-7 7\"/></svg></button></div>",
+      "css": ".ds-fleet-rail { display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:48px; padding:4px 10px; background:#0d333b; border-top:1px solid #7b8263; }\n.ds-fleet-energy { flex:1; min-width:0; max-width:340px; color:#e7e5bf; font:700 16px/1 \"Fleet Condensed\",\"Arial Narrow\",sans-serif; } .ds-fleet-energy > div:first-child { display:flex; align-items:center; gap:4px; margin-bottom:4px; }\n.ds-fleet-energy strong { margin-left:auto; color:#ffdb91; } .ds-fleet-energy svg { color:#f7c56d; } .ds-fleet-energy small { color:#cbd4b8; font-size:13px; }\n.ds-fleet-gauge { height:8px; box-sizing:border-box; overflow:hidden; border:1px solid #8c997b; border-radius:3px; background:#549181; } .ds-fleet-gauge i { display:block; width:60%; height:100%; background:repeating-linear-gradient(120deg,#fed38a 0 5px,#d7aa63 5px 7px); }\n.ds-fleet-ready { display:inline-flex; justify-content:center; align-items:center; gap:8px; min-width:110px; min-height:43px; padding:3px 9px; border:1px solid #ffe0a2; border-radius:6px; background:#e5b76d; color:#253b35; box-shadow:inset 0 2px #f6d79d,inset 0 -3px #b7854e; font:700 24px/.9 \"Fleet Condensed\",\"Arial Narrow\",sans-serif; touch-action:none; }\n.ds-fleet-handle { display:block; position:relative; width:21px; height:26px; } .ds-fleet-handle::before { content:\"\"; position:absolute; left:0; bottom:0; width:16px; height:9px; transform:skewX(-10deg); background:#8d633d; border:1px solid #6b5737; border-radius:50%; } .ds-fleet-handle i { position:absolute; left:8px; bottom:4px; width:4px; height:18px; transform:rotate(19deg); border-radius:2px; background:#735d3e; } .ds-fleet-handle i::before { content:\"\"; position:absolute; left:-4px; top:-3px; width:12px; height:12px; border:1px solid #724d31; border-radius:50%; background:#af5434; box-shadow:inset 2px 2px #dc8b55; }\n.ds-fleet-ready:hover:enabled { cursor:pointer; }\n.ds-fleet-ready:active:enabled { filter:brightness(.92); }\n.ds-fleet-ready:disabled { opacity:.52; cursor:default; }\n.ds-fleet-ready:focus-visible { outline:3px solid #ffd267; outline-offset:2px; }"
+    },
+    {
+      "name": "Earlier rules · Primary command",
       "kind": "button",
       "refersTo": "button-primary",
       "description": "The full-width return command on the crew sheet.",
@@ -371,7 +744,7 @@
       "css": ".ds-primary { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 44px; padding: 8px 13px; border: 0; background: transparent; color: inherit; font: 700 19px/1.05 var(--condensed, \"Last Light Condensed\", \"Trebuchet MS\", sans-serif) !important; text-align: center; text-decoration: none; min-height: 51px; border: 1px solid #935132; border-radius: 10px; background: #ff9b62; color: #292e27; box-shadow: inset 0 -2px #ad613e, inset 0 1px 0 1px #ffd394, 0 4px 10px rgb(13 28 27 / .22); font-size: 22px !important; font-weight: 700; width: 100%; cursor: pointer; touch-action: manipulation; }\n.ds-primary svg { margin-left: auto; }\n.ds-primary:hover:enabled { background: #ffac74; }\n.ds-primary:active:enabled { transform: translateY(1px); }\n.ds-primary:disabled { opacity: .48; cursor: default; }\n.ds-primary:focus-visible { outline: 3px solid #0a6b72; outline-offset: 3px; }"
     },
     {
-      "name": "Secondary command",
+      "name": "Earlier rules · Secondary command",
       "kind": "button",
       "refersTo": "button-secondary",
       "description": "An outlined action on the parchment reveal.",
@@ -379,7 +752,7 @@
       "css": ".ds-secondary { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 44px; padding: 8px 13px; border: 0; background: transparent; color: inherit; font: 700 19px/1.05 var(--condensed, \"Last Light Condensed\", \"Trebuchet MS\", sans-serif) !important; text-align: center; text-decoration: none; border: 1px solid currentColor; border-radius: 8px; color: inherit; background: transparent; width: 100%; color: var(--paper-ink, #223b38); cursor: pointer; touch-action: manipulation; }\n.ds-secondary svg { margin-left: auto; }\n.ds-secondary:hover { background: rgb(171 136 76 / .12); }\n.ds-secondary:disabled { opacity: .48; cursor: default; }\n.ds-secondary:focus-visible { outline: 3px solid #0a6b72; outline-offset: 3px; }"
     },
     {
-      "name": "Captain’s name",
+      "name": "Earlier rules · Captain’s name",
       "kind": "input",
       "refersTo": "captain-name",
       "description": "The labeled nickname field in table setup.",
@@ -387,7 +760,7 @@
       "css": ".ds-name { display: block; color: var(--paper-ink, #223b38); }\n.ds-name span { display: block; padding-bottom: 5px; font: 700 23px var(--condensed, \"Last Light Condensed\", \"Trebuchet MS\", sans-serif); }\n.ds-name input { width: 100%; margin-bottom: 17px; min-height: 46px; padding: 8px 11px; border: 1px solid #92784f; border-radius: 5px; background: #ffebbd; color: var(--paper-ink, #223b38); font-size: 16px; box-sizing: border-box; font-family: var(--body, \"Trebuchet MS\", system-ui, sans-serif); caret-color: #a44722; }\n.ds-name input::placeholder { color: #6c6b57; }\n.ds-name input:focus-visible { outline: 3px solid #0a6b72; outline-offset: 3px; }"
     },
     {
-      "name": "Chart navigation",
+      "name": "Earlier rules · Chart navigation",
       "kind": "nav",
       "refersTo": "chart-navigation",
       "description": "The public information controls beneath the sea chart.",
@@ -395,7 +768,7 @@
       "css": ".ds-chart-nav { display: flex; align-items: stretch; justify-content: space-around; border-bottom: 1px solid #436360; background: #123b3d; }\n.ds-chart-nav button { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 44px; padding: 8px 13px; border: 0; background: transparent; color: inherit; font: 700 19px/1.05 var(--condensed, \"Last Light Condensed\", \"Trebuchet MS\", sans-serif) !important; text-align: center; text-decoration: none; gap: 6px; color: #e7d8a8; font-size: 16px !important; padding: 8px 7px; cursor: pointer; touch-action: manipulation; }\n.ds-chart-nav button:hover { color: #fff0c9; text-decoration: underline; text-underline-offset: 3px; }\n.ds-chart-nav button:focus-visible { outline: 3px solid #fff5c4; outline-offset: 3px; }"
     },
     {
-      "name": "Order action keys",
+      "name": "Earlier rules · Order action keys",
       "kind": "button",
       "refersTo": "action-key",
       "description": "None, Lift, and Jam share one selection. Lift shows the pressed state.",
@@ -403,7 +776,7 @@
       "css": ".ds-actions { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }\n.ds-actions button { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 44px; padding: 8px 13px; border: 0; background: transparent; color: inherit; font: 700 19px/1.05 var(--condensed, \"Last Light Condensed\", \"Trebuchet MS\", sans-serif) !important; text-align: center; text-decoration: none; border: 1px solid #66877b; border-bottom-width: 2px; border-radius: 7px; background: #234e4e; color: #f1e2b5; min-height: 46px; padding: 6px; gap: 5px; font-size: 19px !important; cursor: pointer; touch-action: manipulation; }\n.ds-actions button[aria-pressed=\"true\"] { background: #ead098; border-color: #d8b275; color: #24453e; box-shadow: inset 0 1px rgb(255 244 189 / .7); }\n.ds-actions button:hover:enabled { border-color: #f2cf89; }\n.ds-actions button:disabled { opacity: .48; cursor: default; }\n.ds-actions button:focus-visible { outline: 3px solid #fff5c4; outline-offset: 3px; }"
     },
     {
-      "name": "Objective card",
+      "name": "Earlier rules · Objective card",
       "kind": "card",
       "refersTo": "objective-card",
       "description": "The opening objective and the next scored card share a single tappable strip.",
@@ -411,7 +784,7 @@
       "css": ".ds-objective { width: 100%; border: 0; text-align: left; display: flex; align-items: stretch; gap: 9px; padding: 9px 15px 10px 12px; border-block: 1px solid #c39c65; color: #29443d; background: #f1d49b; background-image: linear-gradient(100deg,#f3d9a4,#efd093); font-family: var(--body, \"Trebuchet MS\", system-ui, sans-serif); cursor: pointer; touch-action: manipulation; }\n.ds-objective-icon { display: grid; place-items: center; flex-shrink: 0; width: 39px; color: #86502f; }\n.ds-objective-icon svg { transform: rotate(-6deg); }\n.ds-objective-main { align-self: center; min-width: 0; }\n.ds-objective-main strong { font: 400 clamp(20px, 5vw, 28px)/1.14 var(--display, \"Last Light Display\", Georgia, serif); letter-spacing: -.035em; }\n.ds-brief { display: block; margin-top: 2px; font-size: 13px; line-height: 1.34; color: #354d42; }\n.ds-next { display: block; margin-top: 4px; color: #4f593f; font: 700 15px/1.05 var(--condensed, \"Last Light Condensed\", \"Trebuchet MS\", sans-serif); }\n.ds-next b { margin-right: 4px; color: #765334; }\n.ds-next svg { vertical-align: middle; }\n.ds-objective:focus-visible { outline: 3px solid #fff5c4; outline-offset: 3px; }"
     },
     {
-      "name": "Numbered captain flag",
+      "name": "Earlier rules · Numbered captain flag",
       "kind": "chip",
       "refersTo": "captain-flag",
       "description": "A captain’s seat is readable on the flag at the table.",
@@ -419,7 +792,7 @@
       "css": ".ds-flag { display: inline-flex; flex-shrink: 0; width: 32px; height: 34px; --flag: #65b4ee; }\n.ds-flag svg { width: 100%; height: 100%; overflow: visible; }\n.ds-flag-back { fill: #15363b; }\n.ds-flag-face { fill: var(--flag); stroke: #e0b978; stroke-width: .65; }\n.ds-flag-fold { fill: rgb(13 55 58 / .23); }\n.ds-flag text { fill: #173438; font: 700 17px var(--condensed, \"Last Light Condensed\", \"Trebuchet MS\", sans-serif); }"
     },
     {
-      "name": "Reveal timeline",
+      "name": "Earlier rules · Reveal timeline",
       "kind": "nav",
       "refersTo": "beat-key",
       "description": "Four beat stops and a result flag. The ring selects beat two.",
@@ -427,7 +800,7 @@
       "css": ".ds-beats { position: relative; display: flex; justify-content: space-around; margin: 4px 0 12px; }\n.ds-beats::before { content: \"\"; height: 2px; background: #a9976d; position: absolute; inset: 50% 8% auto; }\n.ds-beats button { position: relative; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: #465646; cursor: pointer; touch-action: manipulation; }\n.ds-beats button span { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid #a18d62; border-radius: 50%; background: #e5cc98; font: 700 20px var(--condensed, \"Last Light Condensed\", \"Trebuchet MS\", sans-serif); }\n.ds-beats .ds-reached span { color: #f9e5b5; background: #34655c; }\n.ds-beats button[aria-pressed=\"true\"] span { outline: 2px solid #8f6b37; outline-offset: 2px; }\n.ds-beats button:focus-visible { outline: 3px solid #0a6b72; outline-offset: 3px; }"
     },
     {
-      "name": "Seal orders rail",
+      "name": "Earlier rules · Seal orders rail",
       "kind": "custom",
       "refersTo": "order-rail",
       "description": "The predicted beat and cost remain next to the final order control.",
@@ -437,18 +810,24 @@
   ],
   "narrative": {
     "northStar": "Secret orders at sea",
-    "overview": "Last Light opens like a painted maritime adventure poster. The ivory cutter crosses the foreground under an orange pennant. The Lighthouse beam cuts through the space beneath the title. Keeping the lettering and launch button separate from the painting lets both stay readable as the crop changes.\n\nAt the table, the artwork helps captains play. Roofs mark Home, a gantry marks the Yard, a waterwheel marks the Tidal Station, and the striped Lighthouse anchors the center. The same four illustrations appear on the chart, in site inspection, and during the reveal. Parchment carries information a captain reads. Dark teal holds the controls they operate.",
+    "overview": "Last Light opens like a painted maritime adventure poster. The ivory cutter crosses the foreground under an orange pennant. The Lighthouse beam cuts through the space beneath the title. Keeping the lettering and launch button separate from the painting lets both stay readable as the crop changes.\n\nThe default Fleet game on the Reaches puts a painted map above an open-sided flagship. A captain drags a vessel across the water, sees its ghost at the destination, then checks the crew and energy it will take to get there. The same nine painted pieces depict the four flagships, four vessel types and bot in the flagship picker, dock, map, guide and orders.\n\nThe Earlier rules entry (?classic=1) opens the earlier game. Roofs mark Home, a gantry marks the Yard, a waterwheel marks the Tidal Station, and the striped Lighthouse anchors the center. The same four illustrations appear on the chart, in site inspection, and during the reveal. Both editions use parchment for reading and dark teal for orders. Tokens prefixed fleet- describe the default game. The unprefixed tokens document Earlier rules. The Audio lab has its own design file. Audio lab design",
     "keyCharacteristics": [
       "Hand-painted gouache, ink contours, and warm lights against deep water.",
       "A numbered flag follows each captain through setup, orders, and the reveal.",
-      "A gold wake and a TO pennant identify the plotted course.",
-      "The flagship opens sideways so each crew assignment lines up with a room."
+      "In Fleet, the dock and the painted map lead to the same vessel orders. A ghost and turn badge mark its destination.",
+      "In Earlier rules, a gold wake and a TO pennant identify the plotted course.",
+      "The flagship opens sideways so crew and system state can be read in place."
     ],
     "rules": [
       {
         "name": "The Numbered Flag Rule",
-        "body": "Keep the same number and swatch on a captain’s badge, ownership marks, and public reveal flag. Pair the number with the captain’s name in the reveal key.",
+        "body": "In Earlier rules, keep the same number and swatch on a captain’s badge, ownership marks, and public reveal flag. Pair the number with the captain’s name in the reveal key.",
         "section": "colors"
+      },
+      {
+        "name": "The Private Orders Rule",
+        "body": "On a shared phone, show the next captain’s flag and Take command between private maps. Limit the shared replay and Battle report to events visible to every captain.",
+        "section": "layout"
       },
       {
         "name": "The Seal Orders Rule",
@@ -462,9 +841,12 @@
       }
     ],
     "dos": [
+      "Do keep the selected Fleet piece recognizable across the map, dock and order panel.",
+      "Do show the turn, weight limit and energy cost while a Fleet captain can still change their orders.",
+      "Do pair each drag action with a labeled tap control and keep keyboard focus visible.",
       "Do repeat the four island silhouettes wherever a captain needs to recognize a place.",
-      "Do keep a written course, beat, and cost alongside their visual marks.",
-      "Do update both the station markers and the named roster when the planned crew changes."
+      "Do keep a written course, beat, and cost alongside their visual marks in Earlier rules.",
+      "Do update both the station markers and the named roster when the planned crew changes in Earlier rules."
     ],
     "donts": [
       "Don't use color alone to identify a captain in the reveal.",

@@ -1,0 +1,122 @@
+/** Exercise edge-to-edge Fleet screens and the first turn through the actual map controls. */
+import assert from 'node:assert/strict';
+import { chromium, webkit, type Locator, type Page } from 'playwright-core';
+
+const url = process.argv[2] ?? 'http://localhost:4173/';
+const engines = [webkit, chromium];
+const click = (p: Page, name: string) =>
+  p
+    .locator('[data-action="' + name + '"]')
+    .first()
+    .click();
+async function bounds(l: Locator) {
+  const box = await l.boundingBox();
+  assert.ok(box, 'Expected a visible control: ' + l);
+  return box;
+}
+async function edges(p: Page, first: string, last: string, height: number) {
+  const top = await bounds(p.locator(first)),
+    bottom = await bounds(p.locator(last));
+  assert.ok(Math.abs(top.y) <= 1, 'Gap above ' + first);
+  assert.ok(Math.abs(bottom.y + bottom.height - height) <= 1, 'Gap below ' + last);
+}
+async function waitForLayout(p: Page) {
+  await p.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
+}
+async function exposed(l: Locator) {
+  const point = await l.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    for (let i = 1; i < 9; i++)
+      for (let j = 1; j < 9; j++) {
+        const x = r.x + (r.width * i) / 10,
+          y = r.y + (r.height * j) / 10;
+        if (el.contains(document.elementFromPoint(x, y))) return { x, y };
+      }
+    return null;
+  });
+  assert.ok(point, 'An overlay covered ' + l);
+  return point;
+}
+async function dragTo(p: Page, selector: string, site: number) {
+  const from = await exposed(p.locator(selector));
+  const to = await p.locator('.fl-site[data-id="' + site + '"]').evaluate((el) => {
+    const m = (el as SVGGraphicsElement).getScreenCTM()!;
+    return { x: m.e, y: m.f };
+  });
+  await p.mouse.move(from.x, from.y);
+  await p.mouse.down();
+  await p.mouse.move(to.x, to.y, { steps: 14 });
+  await p.mouse.up();
+}
+
+for (const engine of engines) {
+  const browser = await engine.launch();
+  try {
+    for (const installed of engine === webkit ? [true, false] : [false]) {
+      const viewport = installed ? { width: 393, height: 852 } : { width: 320, height: 568 };
+      const context = await browser.newContext({
+        viewport,
+        isMobile: true,
+        hasTouch: true,
+        reducedMotion: 'reduce',
+      });
+      const p = await context.newPage();
+      const errors: string[] = [];
+      p.on('pageerror', (error) => errors.push(error.message));
+      if (installed)
+        await p.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+      await p.goto(url);
+      await p.getByTestId('fleet-local').waitFor();
+      const top = installed ? 54 : 0,
+        bottom = installed ? 34 : 0;
+      // Desktop WebKit does not supply native iPhone safe-area values.
+      await p.addStyleTag({
+        content: '#app.fl-app{--fl-safe-top:' + top + 'px;--fl-safe-bottom:' + bottom + 'px;}',
+      });
+      await waitForLayout(p);
+      await edges(p, '.fl-cover-illustration', '.fl-cover-bill', viewport.height);
+      assert.ok((await bounds(p.locator('.fl-cover h1'))).y >= top - 2);
+      await click(p, 'new-local');
+      await p.locator('[data-action="count"][data-id="4"]').click();
+      await click(p, 'choose-captain');
+      for (let i = 0; i < 4; i++) await click(p, 'captain-next');
+      await click(p, 'open-orders');
+      await waitForLayout(p);
+      await edges(p, '.fl-top', '.fl-rail', viewport.height);
+      const ready = await bounds(p.getByTestId('fleet-ready'));
+      assert.ok(ready.y + ready.height <= viewport.height - bottom + 1);
+      assert.ok((await bounds(p.locator('.fl-scores'))).y >= top - 1);
+      await dragTo(p, '.fl-token[data-action="map-ship"][data-id="0"]', 2);
+      const flag = await exposed(p.locator('.fl-capture-marker'));
+      await p.mouse.click(flag.x, flag.y);
+      await dragTo(p, '[data-action="dock"][data-id="0"]', 3);
+      assert.match((await p.locator('.fl-energy').getAttribute('aria-label')) ?? '', /42 of 60/);
+      await click(p, 'home');
+      await click(p, 'build');
+      await click(p, 'skip-tutorial');
+      await click(p, 'back-to-ship');
+      await click(p, 'refit');
+      await click(p, 'refit-browse');
+      const level = await bounds(p.locator('.fl-level-keys button').first());
+      assert.ok(level.width >= 44 && level.height >= 28);
+      if (!installed)
+        for (const height of [690, 732, 800]) {
+          await p.setViewportSize({ width: 393, height });
+          await waitForLayout(p);
+          await edges(p, '.fl-top', '.fl-rail', height);
+        }
+      assert.deepEqual(errors, []);
+      await context.close();
+      console.log(
+        engine.name(),
+        installed ? 'installed' : 'browser',
+        'cover, controls and opening orders passed.',
+      );
+    }
+  } finally {
+    await browser.close();
+  }
+}

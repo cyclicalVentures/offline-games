@@ -3,6 +3,10 @@ export { HULLS, CAPTAINS } from '../model';
 export type { Hull } from '../model';
 import type { Hull } from '../model';
 
+export const FLEET_RULES = 13;
+export const PREVIEW_RULES = 12;
+export type FleetRules = typeof FLEET_RULES | typeof PREVIEW_RULES;
+
 export const LENGTHS = {
   short: { rounds: 10, ceasefire: 2 },
   standard: { rounds: 14, ceasefire: 3 },

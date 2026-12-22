@@ -105,7 +105,7 @@ export class HostSession extends SessionBase {
     this.sentUpTo = this.log.length - 1;
     this.link.listen(this.clientChannels);
     this.publishName(SRC_HOST, this.name);
-    this.setStatus('Hosted match resumed. Crew can request an update.');
+    this.setStatus('Your game is back. Other phones can rejoin.');
     this.kick();
   }
 
@@ -120,7 +120,7 @@ export class HostSession extends SessionBase {
     this.players = [{ slot: 0, name: this.name }];
     this.lobbyOpen = true;
     this.link.listen(this.clientChannels);
-    this.setStatus('Waiting for players to join…');
+    this.setStatus('Listening for other phones…');
   }
 
   get lobbyPlayers(): Player[] {

@@ -1,7 +1,7 @@
 {
   "name": "Last Light",
   "short_name": "Last Light",
-  "description": "An offline naval strategy game for two to four captains. Give your flagship and tenders orders and race for the Lighthouse.",
+  "description": "Command a fleet on the Reaches. Two to four captains compete for cards, outposts and control of the lighthouse, offline by sound or on one phone.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

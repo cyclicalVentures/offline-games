@@ -7,6 +7,8 @@ import { channelForSlot, SessionBase, SYS_REVEAL } from './session-base';
 
 export type SubmitResult = { ok: true } | { ok: false; reason: 'rejected'; code: number } | { ok: false; reason: 'timeout' };
 
+const waitingForHost = 'Waiting for the host to start…';
+const replaying = 'Out of sync. Asking the host to replay the rounds.';
 interface PendingProposal {
   pseq: number;
   turn: number;
@@ -106,20 +108,20 @@ export class ClientSession extends SessionBase {
       while (!this.closed && this.joinState === 'joining' && this.clock.now() < deadline) await this.notifier.wait(deadline - this.clock.now());
       if (this.closed) return false;
       if (this.joinState === 'joining') {
-        this.setStatus(`No answer from host, retrying (${attempt + 1})…`);
+        this.setStatus(`No reply from the host. Calling again (${attempt + 1})…`);
         await this.notifier.wait(300 + Math.random() * Math.min(6, 2 + attempt) * this.airtime(16, mode));
       }
     }
     if (this.joinState === 'joining') {
       this.joinState = 'failed';
-      this.setStatus('Could not reach a host. Is the host phone in "Host" mode and nearby?');
+      this.setStatus('No reply. Move closer and check that the other phone is hosting.');
       return false;
     }
     if (this.joinState === 'full') {
       this.setStatus('That game is full or already started.');
       return false;
     }
-    this.setStatus(this.have + 1 < this.hostLogLen ? 'Catching up…' : this.started ? '' : 'Joined! Waiting for host to start…');
+    this.setStatus(this.have + 1 < this.hostLogLen ? 'Catching up…' : this.started ? '' : waitingForHost);
     if (this.hostLogLen > this.have + 1) void this.requestSync();
     return true;
   }
@@ -270,13 +272,13 @@ export class ClientSession extends SessionBase {
     const last = p.entries[p.entries.length - 1].index;
     if (this.have === last && this.game.hash() !== p.hash) {
       this.debug(`DESYNC at ${last}: ${this.game.hash().toString(16)} vs ${p.hash.toString(16)}`);
-      this.setStatus('Out of sync. Re-downloading the game…');
+      this.setStatus(replaying);
       void this.requestSync(true);
       return;
     }
     this.ackMode = controlFor(mode);
     this.slotsOpenAt = this.clock.now() + this.guestCount * this.receiptSlotMs + 500;
-    if (this.started && (this.status === 'Catching up…' || this.status.startsWith('Joined!')) && this.have + 1 >= this.hostLogLen) this.status = '';
+    if (this.started && ['Catching up…', waitingForHost, replaying].includes(this.status) && this.have + 1 >= this.hostLogLen) this.status = '';
     this.changed();
     this.notifier.notify();
     if (needAck) {

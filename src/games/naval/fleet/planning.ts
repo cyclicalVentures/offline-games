@@ -135,18 +135,18 @@ export function plan(
     if ('slot' in o.fire) {
       const target = s.ships[o.fire.slot];
       if (!target || target.slot === slot || !SYSTEMS.includes(o.fire.system))
-        fail('Choose a rival flagship system.');
+        fail('Aim at a system on a rival flagship.');
       else if (
         !inRange(s, dest.id, target.site, Number(ship.levels.gunnery >= 2)) ||
         s.places[target.site].kind === 'home'
       )
-        preview.warnings.push('Only hits if they finish in range.');
+        preview.warnings.push('The shot will miss unless they sail into range.');
     } else {
       const target = s.vessels.find((v) => v.id === ('vessel' in o.fire! ? o.fire.vessel : -1));
       if (!target || target.slot === slot || target.damage || !canSee(s, slot, target))
         fail('Choose a vessel you can see.');
       else if (!inRange(s, dest.id, target.site, Number(ship.levels.gunnery >= 2)))
-        preview.warnings.push('Only hits if they finish in range.');
+        preview.warnings.push('The shot will miss unless they sail into range.');
     }
   }
   const capacity = ship.levels.industry >= 2 ? 4 : 3;
@@ -162,7 +162,10 @@ export function plan(
     const src = at(from, a),
       target = at(to, b);
     if (!Number.isInteger(count) || count < 0 || src.length - count < min || target.length + count > max) {
-      fail('Check your crew and free places.');
+      if (target.length + count > max)
+        fail(to === 'vessel' ? 'Landing craft carry two bots.' : 'This outpost is full.');
+      else if (min && src.length >= count) fail('Keep one bot aboard your flagship.');
+      else fail('There aren’t enough bots here.');
       return;
     }
     for (const bot of src.slice(src.length - count)) {

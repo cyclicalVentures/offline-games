@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FleetGame } from '../src/games/naval/fleet/game';
 import { GameController } from '../src/games/naval/controller';
 import { FleetController } from '../src/games/naval/fleet/controller';
-import { CAPTAINS, HULLS, type Length } from '../src/games/naval/fleet/model';
+import { CAPTAINS, FLEET_RULES, HULLS, PREVIEW_RULES, type Length } from '../src/games/naval/fleet/model';
 import { FleetAdapter, encodeConfig, encodeOrder, FLEET_GAME_ID } from '../src/games/naval/fleet/orders';
 import { HostSession, ClientSession } from '../src/net/session';
 import { SimAir } from '../src/net/sim';
@@ -65,12 +65,16 @@ it.each([
       );
       while (!ref.done) {
         const orders = ref.ships.map((sh) => ref.suggest(sh.slot));
+        // Exercise the hash-mismatch path as well as ordinary lost packets. A reveal
+        // replay from the host must remove this invented ruby from the guest.
+        if (ref.state.round === 5) games[1].ships[1].rubies += 1;
         expect(host.submit(encodeOrder(games[0], 0, orders[0]))).toBe(0);
         const pending = clients.map((cl, i) => cl.submit(encodeOrder(games[i + 1], i + 1, orders[i + 1])));
         await vi.advanceTimersByTimeAsync(440000);
         expect(await Promise.all(pending)).toEqual(clients.map(() => ({ ok: true })));
         expect(ref.reveal(orders)).toBe(true);
         for (const g of games) expect(g.hash()).toBe(ref.hash());
+        expect(clients.every((c) => !c.status.includes('Out of sync'))).toBe(true);
       }
       expect(air.lost).toBeGreaterThan(0);
       const fresh = new FleetGame();
@@ -106,7 +110,16 @@ it('16. restores a sealed fleet order, its rubies and upgrade levels and preserv
   earlier.local({ seed: 31 }, ['Old A', 'Old B'], 2);
   const oldState = earlier.game.checkpoint();
   await earlier.close();
+  const preview = new FleetController(open, store, PREVIEW_RULES);
+  preview.local({ length: 'short', seed: 11 }, ['North', 'South'], 2);
+  for (let slot = 0; slot < 2; slot++) {
+    preview.ready();
+    await preview.submit(preview.game.suggest(slot));
+  }
+  const previewState = preview.game.checkpoint();
+  await preview.close();
   const c = new FleetController(open, store);
+  expect(c.hasPreviewTable).toBe(true);
   c.local({ length: 'short', seed: 47 }, ['East', 'West'], 2);
   for (let i = 0; i < 6; i++)
     for (let slot = 0; slot < 2; slot++) {
@@ -120,7 +133,7 @@ it('16. restores a sealed fleet order, its rubies and upgrade levels and preserv
   const r = new FleetController(open, store);
   expect(r.state.locked).toEqual([0]);
   expect(r.game.checkpoint()).toEqual(expected);
-  const bad = JSON.parse([...values.values()][0]);
+  const bad = JSON.parse(values.get('last-light.fleet.local.' + FLEET_RULES)!);
   bad.gameState.ships[0].rubies += 1;
   const copy = new FleetGame();
   expect(
@@ -128,6 +141,9 @@ it('16. restores a sealed fleet order, its rubies and upgrade levels and preserv
   ).toBeNull();
   const oldReload = new GameController(open, store);
   expect(oldReload.game.checkpoint()).toEqual(oldState);
+  const previewReload = new FleetController(open, store, PREVIEW_RULES);
+  expect(previewReload.game.checkpoint()).toEqual(previewState);
+  await previewReload.close();
   await r.close();
   await oldReload.close();
 });

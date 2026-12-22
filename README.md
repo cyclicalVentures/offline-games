@@ -1,45 +1,50 @@
 # Last Light
 
-Last Light is an offline naval strategy game for **2 to 4 captains** on iPhone and Android. The default chart, **The Reaches**, plays ten rounds in about 50 minutes. Share a phone, or use one phone per captain and exchange sealed orders by sound. [Play Last Light](https://cyclicalventures.github.io/offline-games/) · [Open Audio check](https://cyclicalventures.github.io/offline-games/?radio=1) · [Read the rules](docs/naval-game-rules.md)
+Last Light is an offline naval strategy game for **two to four captains** on iPhone and Android. Play on one phone around a table or give each captain a phone and exchange orders by sound. The fleet game takes place on the Reaches. **Standard** plays 14 rounds, with a three-round ceasefire. [Play Last Light](https://cyclicalventures.github.io/offline-games/) · [Audio check](https://cyclicalventures.github.io/offline-games/?radio=1) · [Rulebook](docs/naval-game-rules.md)
 
 ## Before boarding
 
-1. Open the deployment on each phone while online. In Safari on iPhone, use **Share → Add to Home Screen**. In Chrome on Android, use **Install app**. Launch the installed app once while online to cache its assets.
-2. Turn on airplane mode, switch Wi-Fi off, and reopen the PWA. **Set sail → One phone** starts pass-and-play without microphone permission.
-3. For separate phones, open **Audio check** beside **How to play** on the title screen. Choose the same table carrier on every phone and check reception between each guest and the host in both directions. Each installation saves its carrier, transmit volume and name as you edit them. **Set sail → Nearby phones** uses those settings and assigns each guest an uplink automatically.
-4. To test a game with two phones, check that the build printed on both title screens matches. Choose **Set sail → Nearby phones** on both, then **Host a table** on one and **Join a table** on the other. Start when both names appear. Open **Tender 1**, choose its course and Lift, and seal both orders. Compare the capture flags, cargo and VP on the two reveals.
+1. Open the game online on each phone. In Safari on iPhone use **Share → Add to Home Screen**. In Chrome on Android use **Install app**. Open the installed game online once, then compare the build printed on both covers. The map, artwork, rules and audio codec are cached for offline play.
+2. Open **Audio check** and give microphone access. Check both directions between each guest and the host at their actual seats. Every phone saves its name, carrier and transmit volume. For a shared phone choose **Pass one phone**.
+3. On separate phones choose **Play over sound**. One captain hosts, the others join. The host starts when everyone’s name appears. Keep the phones in the foreground and the host within earshot of every guest. Guests can tap **Ready** together.
+4. For a hardware test choose **Short**, put the phones offline after installation, and play through round 10. Both phones should report the same final points. You can resume a hosted game or rejoin after reopening the app. The cover and menu also offer **Earlier rules**, with their own saves. [Earlier rules](https://cyclicalventures.github.io/offline-games/?classic=1)
+
+If your iPhone shows build `0.2.0-b1222.0156.84238e7`, reopen the installed app online and tap **Update Last Light**. On a phone with a saved table from that build, **Resume previous fleet game** reopens it with its original combat rules. Updated guests can join that table at the same link. [Rejoin a phase C fleet game](https://cyclicalventures.github.io/offline-games/?fleet=12)
+
+## Pick a game
+
+| Length | Rounds | Ceasefire | First card | Last light | Approximate time |
+| --- | ---: | --- | --- | ---: | ---: |
+| Short | 10 | 1–2 | Round 3 | 50 points | 50 minutes |
+| Standard | 14 | 1–3 | Round 4 | 70 points | 70 minutes |
+| Long | 18 | 1–4 | Round 5 | 90 points | 90 minutes |
+
+Every captain adds ten places around a common lighthouse. Two captains have 21 places, three have 31 and four have 41. An island–reef ring connects the shared frontiers. Each reef can support any number of ROVs. Your starting bay is sheltered, and frontier and inner-sea outposts produce double. A three-game campaign rotates home ports, starts fresh each game and adds the points. [Explore the fleet map](https://cyclicalventures.github.io/offline-games/docs/map-study.html)
 
 ## Your first round
 
-Pick a flagship. The Gunboat starts with armor, the Cutter with a turbine, the Tug with a crane and the Trader with a smelter. Each captain adds nine sites to the Reaches. Two, three and four captains play on 19, 28 and 37 sites. You begin with 2 titanium, 3 energy, four bots on your flagship, two working at your Yard and an empty tender at Home. For a steady opening, sail the flagship to your sheltered Station and Lift. Send the tender to Lift at your Expansion Yard. The Station’s two bots and the Yard’s one start working when you take their flags.
+You start with 100 titanium, 60 energy, four bots aboard, two bots at your scrapyard and an empty landing craft. Sail your flagship to the power station and tap **Capture**. Send your landing craft to the second scrapyard to capture it. Tap the home port and build a bot. A Gunboat finishes this opening with **100 titanium and 48 energy**, both new flags and a bot waiting at home. **Ask the first mate** fills in the orders and lets you change them before you pull **Ready**.
 
-Each tender sails one route and carries up to two bots. Plot its transfer before sailing from an owned site. A free Lift completes on beat 3, or beat 4 against one defender. On a later round, leave a bot at an empty outpost to start production. The shared reaches and Inner Isles pay double. A hit from a flagship at the same site interrupts a pending tender Lift and sends the tender Home with its bots.
+Bots ashore make titanium or energy. An ROV on a reef mines a ruby. Two lighthouse rubies appear when the ceasefire ends. Your home port builds bots and vessels wherever your flagship is. **Refit** fits one upgrade at the end of a round at a place you own. Upgrades add weight and abilities across seven paths. A full-speed course costs three times the ship’s weight. Choose **Fix now** to pay a repair bill before sailing, or let the crew work. A shooter earns new titanium equal to the repair bill for a system disabled or vessel sunk. [Upgrades, vessels and action order](docs/naval-ship-modules.md)
 
-Read the current and next cards before sealing. A flagship can **Boost**, **Lift** and **Fire** in the same round for one energy per room. Aim at the rival room you need to stop, or at a tender. Working Guns can return fire once, using a prepaid shot when available. The **Crew & build** sheet lets you reassign bots before sailing and schedule one purchase after repairs at an owned site. A module costs 2–3 titanium. A bot or a second tender costs 3. The preview shows energy cost and room timing.
-
-On the Reaches, rounds 2–9 award their round number in VP. The deck adds **Claim a region** outside your starting bay and a second **Broadside**. **Last light** awards 12 VP on round 10. Tern Sound needs four captains. Open Sea, Reef, Wide Approaches and Sea Lanes scale to two through four. All five play eight rounds with flagships alone and award 10 VP for Last light. Tern Sound starts with 3 energy and the compact charts start with 2. A chart goes to the captain with the most VP, then the most outposts. The campaign opens on the Reaches and plays two fresh eight-round charts. Homes rotate and equal total VP shares victory. [Ship modules](docs/naval-ship-modules.md) · [Chart layouts and balance results](docs/naval-charts.md) · [Explore the charts](https://cyclicalventures.github.io/offline-games/docs/map-study.html)
+After the ceasefire each card scores ten times its round number. Last light pays half that and needs 10 titanium and 10 spare energy. Holding an entire region outside your starting bay earns 10 points every round. Most points wins, then most outposts. The scoreboard shows the card and region totals. [Screen and replay](docs/naval-game-screen.md) · [Fleet balance audit](docs/naval-charts.md#fleet-edition-balance-audit)
 
 ## How the code fits together
 
 | Responsibility | Source |
 | --- | --- |
-| Chart, card deck, individual bots, legal moves, beat previews, standings and dated sightings | `src/games/naval/chart.ts`, `reaches.ts`, `tern.ts`, `game.ts`, `model.ts` |
-| Plan and validate fleet transfers, tender courses and suggested orders | `src/games/naval/tenders.ts`, `suggest-tenders.ts`, `suggest.ts` |
-| Resolve aimed shots, return fire, damage and lifts by beat | `src/games/naval/combat.ts`, `systems.ts` |
-| Resolve towing, flags, income, repairs, builds and VP | `src/games/naval/resolve.ts` |
-| Encode a complete order in seven bytes on the Reaches or four on other charts, plus a nine-byte match configuration sent once | `src/games/naval/orders.ts` |
-| Draw the touch chart, order controls, report and handoff screens | `src/games/naval/ui/` |
-| Supply the UI a room and replay a saved local match | `src/games/naval/controller.ts`, `src/play/room.ts`, `local-room.ts` |
-| Collect private orders, publish seat-ordered reveals and resume from a host checkpoint | `src/play/turn-batch.ts`, `src/net/host-session.ts`, `client-session.ts`, `session-room.ts` |
-| Select per-frame codebook and Zstandard compression | `src/transport/payload-codec.ts` |
-| Choose modulation and baud from matched receipts and acquire the signal | `src/net/rate-control.ts`, `src/modem/rate-receiver.ts` |
-| Exchange abstract frames using simulated air or the acoustic modem | `src/net/link.ts`, `sim.ts`, `acoustic-link.ts`, `src/modem/` |
+| Fleet state, named places, starting cargo, card deck and scores | `src/games/naval/fleet/model.ts`, `map.ts`, `cards.ts`, `game.ts` |
+| Crew transfers, sailing costs, repairs, upgrades and first mate | `src/games/naval/fleet/planning.ts`, `upgrades.ts`, `mate.ts` |
+| Simultaneous shots, armor, sonar, captures and observations | `src/games/naval/fleet/combat.ts`, `visibility.ts` |
+| Fleet orders, config and deterministic session adapter | `src/games/naval/fleet/orders.ts` |
+| Portrait game, fleet dock, Refit, replay and results | `src/games/naval/fleet/ui/` |
+| Shared pass-and-play and acoustic controller, sealed rounds and saves | `src/play/table-controller.ts`, `local-room.ts`, `turn-batch.ts`, `src/net/host-session.ts`, `client-session.ts` |
+| Encoded frames, independent codebook/Zstandard compression, acoustic paths and rates | `src/transport/payload-codec.ts`, `src/net/link.ts`, `acoustic-link.ts`, `rate-control.ts`, `src/modem/` |
+| Earlier game, separate match identity and saves | `src/games/naval/game.ts`, `orders.ts`, `ui/` |
 
-Each order carries the flagship’s course, rooms, shore crew and build. A Reaches order also includes the course, Lift and bot transfer for each tender and can target a tender with Fire. Only the host collects pending orders. A receipt identifies the sealed seat, turn and received radio profile. Once everyone seals, the host broadcasts the orders in seat order. The game payload on the Reaches uses **16, 23 or 30 bytes** for two, three or four captains, including the reveal type and turn. The smaller charts need 10, 14 or 18 bytes. Each phone resolves the same orders locally and compares the resulting state hash with the host. A missing reveal can be replayed. Duplicate packets never repeat a payout. All phones simulate the full state and the interface handles fog of war. Update all phones to the same build before starting a rules-v9 table.
+The host sends the seven-byte rules, seed, length, campaign and flagship configuration once. Each captain’s order then uses seven bytes for the flagship, repairs, upgrade and home port, plus one byte per vessel. The round uses the width of the largest fleet at the table, from eight to thirteen bytes per captain. Numbered reveals carry the orders in captain order and a state hash. A missing reveal can be requested again. Each phone resolves the same orders locally. Named players retain a persistent ID, so changing a name or matching a friend’s name does not change ownership.
 
-Host and pass-and-play checkpoints save the fleet, including both tenders and their bots, along with the seed, revealed rounds and still-sealed inputs. Recovery replays the orders and checks the fleet against the saved state. **Name** is shared between Audio check and Nearby phones. Each installation has a persistent 32-bit player ID. Joining maps that ID to a seat, and orders thereafter carry the compact seat number. Two players can use the same name. Their flags distinguish them in the game. Editing a name and rejoining updates the table’s roster and preserves that player’s sealed orders. The host can also resume under a new name. In pass-and-play, **Player names** lets friends name each flag on the shared phone.
-
-A missing captain can take an agreed Stay order, recorded on the host. The radio stays quiet while players consider their decisions.
+Saved games include the order log, sealed inputs and a state checkpoint with cargo, bots, upgrades, vessels, damage timers, sightings, lighthouse rubies, map, points and game length. Recovery replays the log and verifies the checkpoint. Each phone simulates the full game and hides submerged rivals outside its sonar range.
 
 ## Check a table
 
@@ -47,7 +52,7 @@ A missing captain can take an agreed Stay order, recorded on the host. The radio
 2. Choose **Host a table** on one phone and **Join a table** on the other. Allow microphone access. Joining makes a call, the host replies, and the crew sends a receipt. The host adds a name to its roster when that receipt arrives.
 3. Send a short message in each direction. Move the phones to their intended seats and add the rest of the crew. The host can check the crew again after moving seats. A roster entry records a successful check during this session.
 4. If a phone misses a reply, bring the phones closer and retry. Try **17.5 kHz**, then **16.5 kHz** on every phone if needed. **19.0 kHz** is available for comparison. Retuning starts a fresh roster. If the app reports a low sample rate, switch back to built-in audio.
-5. To check overlapping orders, start a four-phone game in **Nearby phones**. Put the host within earshot of all three guests and leave its order open. All three guests tap **Seal orders** together. Each should see **Orders sealed**. Seal the host's order and compare the round reveal on all four phones.
+5. To check overlapping orders, start a four-phone game in **Play over sound**. Put the host within earshot of all three guests and leave its order open. All three guests tap **Ready** together. Each should see **Waiting for orders**. Tap **Ready** on the host and compare the round and scores on all four phones.
 
 **Signal diagnostics** plots the latest decoded frame. The dots show equalized I/Q samples and the crosses mark the two, four or eight ideal symbols for its mode. It reports microphone and silent self-test frames separately, including header or CRC failures, SNR, preamble correlation, frequency offset and clock drift.
 
@@ -68,14 +73,14 @@ Ordinary data starts at 300-baud QPSK. After two clean deliveries a sender probe
 
 The acoustic transport tries raw bytes, a shared byte-phrase codebook, standard Zstandard, and Zstandard over the codebook stream when its intermediate stream fits the frame limit. It sends the shortest encoding. Two bits in the protected header identify the encoding, including raw. Each frame decodes independently, so a lost packet never breaks a later packet’s dictionary. The bundled WebAssembly codec works offline. Signal diagnostics shows application bytes, encoded payload bytes, coding, measured baud and modulation. [Zstandard implementation](https://github.com/hpcc-systems/hpcc-js-wasm)
 
-A four-captain Reaches reveal contains 28 order bytes and two bytes for the reveal type and turn before the session wrapper and modem framing. Compression varies with the orders. The audio check shows the actual application and encoded sizes for each burst. In a four-device offline browser run, the host received three overlapping seven-byte guest orders on their first transmission. Their audio bursts lasted 1.03, 2.75 and 2.75 seconds. The phones then agreed through all ten rounds. These timings used simulated microphones and speakers.
+A fleet proposal starts at eight order bytes. With six vessels it uses thirteen. Four captains at the maximum send 54 game bytes in a reveal before the session and modem headers. Signal diagnostics reports the actual encoding and burst length for each transmission.
 
 The carrier choice draws on published smartphone experiments in the 18.5–20 kHz band. The default targets low audibility for people aged 65 and over. Hearing, speaker distortion, cases and microphone filtering vary, so audibility and range need checking with the actual phones. [Getreuer et al., Ultrasonic Communication Using Consumer Hardware](https://getreuer.info/papers/getreuer2018ultrasonic/index.html)
 
 ## Modem and transport
 
 - The default table carrier is 18,500 Hz. With a root-raised-cosine roll-off of 0.5, a 300-baud burst occupies a nominal 450 Hz and a 600-baud burst occupies 900 Hz. Each finite pulse tapers smoothly to zero. Bursts have 60 ms attack and 25 ms release envelopes, with a separate smooth release if the user stops mid-packet.
-- Nearby phones uses frequency-division multiple access for orders. The three guests can transmit on separate carriers into the host’s single microphone at once. The shared modem also supports five guest uplinks for other games. Every guest listens only to the host's table carrier. Each phone remains half-duplex. The host listens across the active guest carriers, then broadcasts receipts and reveals. With the default tuning, the first two seats transmit at 19.7 and 17.3 kHz. An uplink with a neighbor 600 Hz away caps its baud at 300. Widely spaced uplinks can probe 600 baud. Modulation still adapts on each path.
+- Play over sound uses frequency-division multiple access for orders. The three guests can transmit on separate carriers into the host’s single microphone at once. The shared modem also supports five guest uplinks for other games. Every guest listens only to the host's table carrier. Each phone remains half-duplex. The host listens across the active guest carriers, then broadcasts receipts and reveals. With the default tuning, the first two seats transmit at 19.7 and 17.3 kHz. An uplink with a neighbor 600 Hz away caps its baud at 300. Widely spaced uplinks can probe 600 baud. Modulation still adapts on each path.
 - Discovery spreads unassigned callers over the band and retries on the table carrier. After two unconfirmed order attempts on a guest's assigned carrier, the guest tries the table carrier in a time slot measured from a host broadcast. A confirmed fallback can be reused on subsequent rounds. The receipt identifies the received carrier and rate in the same seven bytes. Each retry retains the seat, turn and proposal sequence.
 - The PCM peak is limited to 0.48 before the station’s transmit volume, which starts at 65%. The microphone stays on a single unmonitored audio route. Capture requests unprocessed mono audio. Unsupported sample rates produce an error before transmission.
 - The receiver recognizes both preambles and estimates frequency offset in short blocks. Each adaptive frame has a protected BPSK header identifying the encoded length, payload profile and compression format. It uses the starter’s matched filter, adaptive equalizer, carrier and timing tracking, interleaving, convolutional coding and frame checks.
@@ -84,28 +89,30 @@ The carrier choice draws on published smartphone experiments in the 18.5–20 kH
 
 ## Development
 
-Use Node 22 or newer. The service worker runs in a production build served over HTTPS or localhost. For a physical phone, use an HTTPS origin because microphone capture needs a secure context. [MediaDevices.getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)
+Use Node 22 or newer. A production build served over HTTPS or localhost enables offline installation. A physical phone needs a secure origin for microphone capture.
 
 ```sh
 npm ci
 npm test
-npm run dev
+npm run build
+npm run preview
 ```
 
-For an offline production preview, run `npm run build` and `npm run preview`. In a second terminal, run the browser checks.
+With the preview running, install Chromium and WebKit and exercise the same controls that captains use.
 
 ```sh
 npx playwright-core install chromium webkit
 npm run test:browser
 ```
 
-The modem tests mix two 600-baud orders or five narrower orders into one host microphone stream with different gains, echo and clock drift. The session tests compare lossy two-, three- and four-captain games with pass-and-play. The browser checks send speaker PCM between offline Chromium and WebKit, isolate guests from each other and exercise checkpoint recovery. To test installed phones, use **Check a table** above.
+These commands run the Fleet checks and reproduce the balance audit.
 
 ```sh
-# Run a two-device audio match against a local production preview
-node --import tsx scripts/e2e-game.ts http://localhost:4173/ --audio --players=2
-# Reproduce the paired balance audit at all three table sizes
-node --import tsx scripts/audit-naval.ts --chart=reaches --seeds=120 --builds=compare
+node --import tsx scripts/e2e-fleet.ts http://localhost:4173/ --length=short
+node --import tsx scripts/e2e-fleet.ts http://localhost:4173/ --audio --players=2 --length=standard
+node --import tsx scripts/audit-naval.ts --fleet
 ```
 
-The repository’s GitHub Pages workflow builds and deploys changes merged to `main`. [Open the main deployment](https://kennethmitra.github.io/offline-games/)
+The rules tests include the published opening, the lighthouse shootout, the submarine ambush and a three-game deterministic replay. Simulated lossy links isolate guests from each other and compare every round to local play. The browser audio check sends speaker PCM through separate offline Chromium and WebKit installations. Physical table results depend on the phones, speaker placement and room.
+
+The cruise preview is published from `modem-preview`. [Open the cruise build](https://cyclicalventures.github.io/offline-games/)

@@ -16,5 +16,5 @@ export function defaultPlayerName(id: number): string {
 
 export function playerNameError(value: string): string {
   return encoder.encode(value.trim()).length <= MAX_NAME_BYTES ? ''
-    : `Use up to ${MAX_NAME_BYTES} UTF-8 bytes for your name. Some characters use more than one.`;
+    : `Try a shorter name. There’s room for ${MAX_NAME_BYTES} plain letters, fewer with accents or emoji.`;
 }
