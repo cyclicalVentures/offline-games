@@ -17,8 +17,8 @@ The phone is held upright, and nothing ever scrolls.
 
 ```
 ┌──────────────────────────┐
-│ ★ Blue 212  Red 180 ...  │  scoreboard: every captain, in rank order
-│ R6/14 ▮120 ⚡48 ♦1 Raid 60│  round, your cargo, the card and its points
+│ ♦ Blue 6+2  Red 5  ...   │  scoreboard: rubies home, plus aboard
+│ R9  ▮120 ⚡48   ♦8 wins   │  round, your titanium and energy, the target
 ├──────────────────────────┤
 │                          │
 │                          │
@@ -52,12 +52,12 @@ On a small phone like an iPhone SE, the ship strip gets shorter, but nothing sho
 
 ## The scoreboard
 
-A strip across the very top shows every captain's flag and points, in rank order, all game long. It's how everyone knows who to chase.
+A strip across the very top shows every captain's flag and the rubies in their vault, in rank order, all game long. A smaller "+2" beside it counts the rubies aboard that captain's ships that you can see. It's how everyone knows who to chase.
 
-- The leader's flag has a small crown.
-- After each replay, points fly up from the map into the strip and the flags slide into their new order.
-- Tap the strip and it drops down to show where each captain's points came from: cards, regions and the last round. Tap again to close it.
-- Under it, a second line shows the round ("R6/14"), your titanium, energy and rubies, and the card with its points. Tap the card to see the next one.
+- The leader's flag has a small crown. A captain who could win with what they have aboard gets a pulsing gem, so the table knows to go after them.
+- After each replay, rubies fly from docking ships into the vault and the flags slide into their new order.
+- Tap the strip and it drops down to show each captain's rubies: mined, taken, lost and spent. Tap again to close it.
+- Under it, a second line shows the round, your titanium and energy, and how many rubies win.
 
 ## Planning a round
 
@@ -91,11 +91,12 @@ A strip across the very top shows every captain's flag and points, in rank order
 
 ## Reading the map
 
-- **Territory.** Each outpost and the water around it is tinted in its owner's color, like Risk. Regions have a thin outline. A region you own outright glows in your color with a small "+10". When a Secure a region card is up or coming next, regions you're close to shimmer with a count like "2/3".
+- **Territory.** Each outpost and the water around it is tinted in its owner's color, like Risk. Regions have a thin outline.
+- **Rubies.** Islands show their mine and a little heap of gems with a count for what's waiting there. The lighthouse beam shines in its keeper's color, with its own heap. Any ship you can see that's carrying rubies has a red gem and a number riding on it. Your home port shows your vault, and a rival's shows theirs.
 - **Places.** Every place has its own name and an icon for what it makes. Double outposts show a gold ×2. Up to three little bots stand at each outpost in their owner's color. Reefs show as a ring of coral with a red gem.
 - **Ships.** Flagships are the biggest ships on the map, each flying its flag. A rival you can't currently see up close is drawn faded, labeled "Seen round 3".
 - **The sea.** Draw coastlines, islands, reefs and the gold straits, so it reads as a sea and not a diagram.
-- **Tapping.** Tap a place for a small card with its name, owner, bots and what it makes. Tap a rival ship to see it side-on in the bottom half. Ships sharing a place have a count. Tap that group to pick the place or an individual ship.
+- **Tapping.** Tap a place for a small card with its name, owner, bots, what it makes and any rubies waiting. Tap a rival ship to see it side-on in the bottom half. Ships sharing a place have a count. Tap that group to pick the place or an individual ship.
 
 ## The replay
 
@@ -106,10 +107,12 @@ This is where the game pays off, so it should be fun to watch.
 - **Shots.** A tracer streaks from ship to ship and the system that's hit flashes and sparks. When it's your system, it goes dark and smokes in the bottom half. Return fire streaks back. A torpedo leaves a wake from nowhere, and the submarine that fired it appears.
 - **Sinking.** A sunk vessel tips and slides under, then reappears at its home port with smoke.
 - **Captures.** Bots jump ashore, the old flag comes down and the new one runs up. A failed capture shakes and drops back.
-- **The lighthouse.** The lamp lights in the winner's color. The ruby chest flies to whoever took it.
-- **End of round.** Production floats up over each outpost ("+20") and flies into your hold. ROVs on reefs flash a red gem. Salvaged titanium flies from each wreck to whoever hit it. A bot with a wrench works on each dark system. Card and region points fly up to the scoreboard.
+- **The lighthouse.** The lamp lights and its beam swings round to the new keeper's color. Its heap of rubies now belongs to them.
+- **Rubies changing hands.** A hit on a loaded ship knocks a gem across to the shooter. A sinking spills everything aboard into the ship that sank it. A captured island's heap changes color with its flag.
+- **Shore guns.** Flashes along the harbor wall, then the hits on the raider. A raid that gets through shows two gems lifting out of the vault.
+- **End of round.** Production floats up over each outpost ("+20") and flies into your hold. Island mines and the lighthouse each add a gem to their heap, and ROVs on reefs flash a red gem into their hold. Ships at your heaps scoop them up, and ships docking at home pour their gems into the vault, which ticks up on the scoreboard. Salvaged titanium flies from each wreck to whoever hit it. A bot with a wrench works on each dark system.
 - **Controls.** Tap to speed up, or Skip to jump to the end. A single line along the bottom says what's happening, like "Red fires on your crane. Direct hit."
-- **Sound.** Short effects for guns, torpedoes, hits, splashes, captures, the lamp and points. They only play while the phones aren't sending or listening, so they can't interfere with the sound link. There's a mute switch in the menu.
+- **Sound.** Short effects for guns, torpedoes, hits, splashes, captures, the lamp and rubies. They only play while the phones aren't sending or listening, so they can't interfere with the sound link. There's a mute switch in the menu.
 - **Vibration.** A short buzz on Android when you're hit. iPhone web apps can't vibrate, so skip it there.
 
 ## First game
@@ -122,11 +125,11 @@ Round 1 shows a pointing hand, once, and players can skip it:
 4. "Tap your home port and build a bot."
 5. "Pull Ready."
 
-After the round 1 replay, it adds one line: "Your bots at the power station make energy every round. Nobody can attack you until round 4." That's all the teaching. Everything else is learned by playing. The How to play page holds the ten rules with pictures.
+After the round 1 replay, it adds one line: "Islands mine rubies. Bring 8 home to win. Nobody can attack you until round 4." That's all the teaching. Everything else is learned by playing. The How to play page holds the ten rules with pictures.
 
 ## Starting a game
 
-The host picks a length with three big buttons: **Short** (about 50 minutes), **Standard** (about 70 minutes, marked as the one to play) and **Long** (about 90 minutes).
+The host picks a length with three big buttons: **Short** (6 rubies to win, about 55 minutes), **Standard** (8 rubies, about 70 minutes, marked as the one to play) and **Long** (10 rubies, about 85 minutes).
 
 **Choosing your flagship.** The four flagships sit side by side as big side-on pictures, with their starting upgrade drawn on. Each has a name and one line on how it plays. The Gunboat gets a "Good first ship" ribbon.
 
@@ -134,14 +137,16 @@ The host picks a length with three big buttons: **Short** (about 50 minutes), **
 
 The final scoreboard has the fleets sailing into port in finishing order. Then come the awards:
 
-- **Admiral:** most points.
+- **Admiral:** the winner.
+- **Privateer:** most rubies taken from rivals.
+- **Quartermaster:** most rubies brought home.
 - **Sharpshooter:** most hits.
 - **Harbor master:** most outposts.
 - **Silent service:** most hits by submarines.
 - **Comeback:** biggest climb in the last three rounds.
 - **Iron hull:** took the most hits and kept fighting.
 
-A points-by-round chart shows how the game swung, and a **Rematch** button starts the next one.
+A rubies-by-round chart shows how the game swung, and a **Rematch** button starts the next one.
 
 ## What to build first
 
@@ -152,6 +157,6 @@ We have about six days. Build in this order, and test each step on a real iPhone
 3. The home port tray, the fleet dock and dragging vessels.
 4. The upgrade paths.
 5. The replay: sailing, shots, sinking, captures, skipping empty turns.
-6. Territory colors, place names, reefs and bigger ships.
+6. Territory colors, place names, reefs and bigger ships. Rubies: heaps on the islands and at the lighthouse, gems riding on loaded ships, the vault on the scoreboard, and gems changing hands in the replay.
 7. Hidden submarines and ROVs, and the sonar rings.
 8. Sound, vibration, the first-game pointing hand, the flagship picker and the end-of-game awards.

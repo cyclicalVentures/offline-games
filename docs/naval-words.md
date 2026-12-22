@@ -8,10 +8,10 @@ Code can keep its old identifiers (`lift`, `winch`, `beat`, `tender`). Only what
 
 - Talk to the player as "you", and use contractions.
 - Say what happened, not how the engine works. Write "Red returns fire. Your guns are down.", not "Return volley resolved on beat 2."
-- Keep it short. A button is one or two words. A card is one sentence.
+- Keep it short. A button is one or two words. A report line is one sentence.
 - Sound like a ship's officer giving orders and reports: "Guns down", "Direct hit", "Capture failed", "All ships, make way".
 - Count turns the way people do: 1st, 2nd, 3rd, 4th.
-- Don't use abbreviations players have to learn, like VP or Ti. Icons do that job: a bolt for energy, a bar for titanium, a red gem for rubies and a star for points.
+- Don't use abbreviations players have to learn, like VP or Ti. Icons do that job: a bolt for energy, a bar for titanium, a red gem for rubies and a strongbox for your vault.
 
 ## Names
 
@@ -29,7 +29,14 @@ Code can keep its old identifiers (`lift`, `winch`, `beat`, `tender`). Only what
 | 10 titanium a shot | shells, ammo, munitions | There's no ammo to buy or count. |
 | Weapons free, Hold fire | auto-fire, passive | The switch on a patrol boat or submarine. |
 | ruby, rubies | crystal, gem | The rare cargo. A red gem icon. |
-| reef | mine, deposit | Where ROVs mine rubies. |
+| reef | mine, deposit | Where ROVs mine rubies. Don't call a reef a mine: the mines are on the islands. |
+| ruby mine | | Every island has one. It piles up rubies for whoever owns the island. |
+| vault | bank, treasury, score | Where your rubies count, in your home port. "6 rubies home." |
+| aboard | cargo, in transit, carried | Rubies on a ship. "Gold has 3 rubies aboard." |
+| take | steal, plunder, loot | "Direct hit. Gold takes 1 ruby." Rubies change hands when a ship is hit or sunk. |
+| keeper | lamp owner, holder | Whoever lit the lamp last. The lighthouse piles up rubies for them. |
+| shore guns | turret, coastal defense, base defense | Every home port has them. They fire on rival flagships that sail in. |
+| Raid the vault | steal, rob, loot | A flagship's crane in a rival's home port, after the ceasefire. |
 | sonar | detector, radar | |
 | weight, thrust | mass, power | "Too heavy for full speed." |
 | generator | reactor, power plant | It's on your flagship. Don't confuse it with a power station. |
@@ -55,11 +62,10 @@ Code can keep its old identifiers (`lift`, `winch`, `beat`, `tender`). Only what
 | frontier | reach | The region between two bays. |
 | inner sea, island | Inner Isle | |
 | home port, home | Home | |
-| points | VP | |
-| card | objective | |
+| rubies home | points, VP, score | How you win. |
 | upgrade | module, refit | |
 | Grappling hooks | Heavy crane | |
-| scoreboard | leaderboard, standings | The strip across the top with every captain's points. |
+| scoreboard | leaderboard, standings | The strip across the top with every captain's rubies home and aboard. |
 | map | chart | |
 | Ready | Seal orders | |
 | Ask the first mate | Use suggested move | |
@@ -69,7 +75,7 @@ Code can keep its old identifiers (`lift`, `winch`, `beat`, `tender`). Only what
 | New game | New voyage | |
 | save | checkpoint | |
 
-**Cards:** Light the beacon · New lens (was Replacement lens) · First strike (was Broadside) · Raid · Ambush · Hold the strait (was Strait watch) · Upgrade the flagship (was Refit) · Secure a region (was Claim a region) · Last light.
+**Cards and points are gone.** Rubies in the vault are the score. Don't bring back card names like Light the beacon, Raid or Last light as goals. "Raid" now only means raiding a vault.
 
 **Upgrades:** Quick loaders, Rangefinder, Laser · Turbine, Bigger generator, Damage control · Armor plating, Heavy plating, Hardened hulls · Grappling hooks, Assault boats, Garrison · Better tools, Bigger outposts, Second slipway · Sonar, Long-range sonar, Listening posts · Quiet running, Torpedo factory, Wolfpack. The old slot upgrades Bunks, Supercharger, Workshop and Smelter are gone, and so are the back, middle and front slots.
 
@@ -82,7 +88,7 @@ These are today's strings and what they become. A lot of them disappear in the n
 | Today | New |
 | --- | --- |
 | Tap a lit site to sail | Gone. You drag your ship. |
-| Lift, Lift at X | Capture X, or Light the lamp |
+| Lift, Lift at X | Capture X, Light the lamp, or Raid the vault |
 | Winch broken, Guns broken, Guns offline | Crane down, Guns down |
 | Beat 2 · 2 energy | 2nd, with two energy cells lit |
 | Capture on beat 3 | Captured 3rd |
@@ -98,6 +104,7 @@ These are today's strings and what they become. A lot of them disappear in the n
 | Sea passage | Open water |
 | Opening waters | Ceasefire. Claim what you can. Guns free in round 4. |
 | (new) | Ceasefire over. Guns free. |
+| (new) | Bring 8 rubies home to win. |
 | (new) | Too heavy for full speed. |
 | (new) | Fix now · 20, or the crew has it back in 1 round. |
 
@@ -105,8 +112,8 @@ These are today's strings and what they become. A lot of them disappear in the n
 
 | Today | New |
 | --- | --- |
-| A Lighthouse Lift cannot score this card. | The lamp won't score this card. |
-| Keep enough delivery cargo after activating your rooms. | Not enough cargo for this card. |
+| A Lighthouse Lift cannot score this card. | Gone. There are no cards. |
+| Keep enough delivery cargo after activating your rooms. | Gone. There are no cards. |
 | There is nothing to capture here. | Nothing to capture here. |
 | The Lift needs beat 5. The round ends at four. | Too late. This capture would finish after 4th. |
 | Your target tender must finish at the same site as your flagship. | That landing craft won't be in range. |
@@ -116,6 +123,9 @@ These are today's strings and what they become. A lot of them disappear in the n
 | Finish at a site you own to build. | Upgrades are fitted at a place you own. |
 | (new) | Not enough energy to sail that far. |
 | (new) | Can't fire during the ceasefire. |
+| (new) | The lamp can't be lit until the ceasefire ends. |
+| (new) | Their shore guns will fire on your crane. |
+| (new) | Spending this ruby drops you below 8. |
 
 **Battle report lines:**
 
@@ -128,13 +138,19 @@ These are today's strings and what they become. A lot of them disappear in the n
 | (new) | Red salvages 30 titanium. |
 | (new) | Torpedo! Gold's landing craft is sunk. |
 | (new) | A Red submarine is spotted at X. |
-| (new) | Gold takes the 2 rubies at the lighthouse. |
+| (new) | Gold lights the lamp and takes 4 rubies. |
 | (new) | Your patrol boat sinks Red's submarine. |
-| (new) | Blue holds the whole frontier. +10 |
+| (new) | Direct hit. Gold takes 1 ruby from Blue. |
+| (new) | Red's submarine sinks Gold's landing craft and takes 3 rubies. |
+| (new) | Blue's shore guns fire. Red's crane is down. |
+| (new) | Red raids Blue's vault for 2 rubies. |
+| (new) | Gold brings 6 rubies home. |
+| (new) | Blue has 7 rubies home. One more wins. |
+| (new) | Gold has 8 rubies home. Gold wins. |
 | Gold captured X. | Gold captures X. |
 | (failed capture) | Gold's capture of X fails. |
 | Gold's tender was towed Home with its bots. | Direct hit. Gold's landing craft is sunk and heads home for repairs. |
 
 ## How to play
 
-Write each illustrated page as an answer to a question a new captain would ask. Start with how to win, then walk through the first orders. Use the current game length when naming a round or a card’s points. [The ten rules](naval-game-rules.md#the-game-in-ten-rules)
+Write each illustrated page as an answer to a question a new captain would ask. Start with how to win, then walk through the first orders. Use the current game's target when saying how many rubies win. [The ten rules](naval-game-rules.md#the-game-in-ten-rules)

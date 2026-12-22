@@ -17,7 +17,7 @@ Upgrades are how your flagship becomes yours, and vessels are how your fleet gro
 | --- | --- | --- | --- |
 | **Gunnery**: your guns | **Quick loaders** (+2 weight). Your guns act one turn earlier, but never before 1st. | **Rangefinder** (+2). Your guns hit ships one leg away, even from your home port. A ship hit from range can only return fire if it has a Rangefinder too. | **Laser** (+2). A second weapon that runs on energy instead of titanium. Each round it fires on its own at one rival landing craft or patrol boat in the same place, for 20 energy. It can't reach submarines or ROVs underwater. Needs a full crew of four. |
 | **Engineering**: power and repairs | **Turbine** (+2, +20 thrust). Full speed's second leg doesn't push you back a turn. | **Bigger generator** (+2, +20 thrust). Your generator makes 30 energy a round instead of 20. | **Damage control** (+2). Your crew fixes things in half the time, rounded up. |
-| **Armor**: staying in the fight | **Armor plating** (+6). Stops the first hit on your flagship each round. Nothing is disabled, so your guns can still return fire. | **Heavy plating** (+6). Your armor stops the first two hits each round. | **Hardened hulls**. Each of your vessels shrugs off the first hit each round. |
+| **Armor**: staying in the fight | **Armor plating** (+6). Stops the first hit on your flagship each round. Nothing is disabled, so your guns can still return fire. | **Heavy plating** (+6). Your armor stops the first two hits each round, enough to sail through a rival's shore guns and raid the vault. | **Hardened hulls**. Each of your vessels shrugs off the first hit each round. |
 | **Marines**: taking outposts | **Grappling hooks** (+2). Your flagship's captures ignore one defending bot. | **Assault boats**. Your landing craft's captures finish 2nd instead of 3rd. | **Garrison**. Every outpost you own holds off captures one turn longer, even an empty one. |
 | **Industry**: your outposts | **Better tools**. Every bot ashore makes 5 more each round. | **Bigger outposts**. Your outposts have room for four bots. | **Second slipway**. Your home port builds two things a round. |
 | **Sonar**: finding what's hidden | **Sonar** (+2). Your flagship and patrol boats see submarines and ROVs one leg away. Fits a sonar dome that can be hit. | **Long-range sonar** (+2). Two legs away. | **Listening posts** (+2). Your outposts see submarines and ROVs one leg away. |
@@ -48,14 +48,14 @@ Two captains can pick the same flagship.
 
 ## Vessels
 
-Your home port builds one bot or vessel a round, ready at the end of the round. You can have up to six vessels, counting landing craft. A sunk vessel goes home with any bots aboard and waits for repairs. Pay its repair bill, or wait 1 round, or 2 for a submarine.
+Your home port builds one bot or vessel a round, ready at the end of the round. You can have up to six vessels, counting landing craft. Any vessel can carry rubies. A sunk vessel goes home with any bots aboard and waits for repairs, but whoever sank it takes its rubies. Pay its repair bill, or wait 1 round, or 2 for a submarine.
 
 | Vessel | Cost | Weight | Sails | Seen | Acts | What it does |
 | --- | --- | --- | --- | --- | --- | --- |
-| **Landing craft** | 30 | 6 | 1 leg | Always | Captures finish 3rd | Carries two bots and captures outposts. Unarmed. |
+| **Landing craft** | 30 | 6 | 1 leg | Always | Captures finish 3rd | Carries two bots and any rubies, and captures outposts. Unarmed. |
 | **Patrol boat** | 60 | 8 | Up to 2 legs | Always | 1st if it held, 2nd after one leg, 3rd after two | Fires at rival vessels for 10 titanium a shot. Can't hurt flagships. Carries your sonar. |
 | **Submarine** | 90 and 1 ruby | 12 | 1 leg | Hidden | 1st if it held, 2nd if it sailed | Fires a 20-titanium torpedo at a flagship's guns, or at a vessel. Can't capture. |
-| **ROV** | 30 | 4 | 1 leg | Hidden | | Mines a ruby every round it ends on a reef. Unarmed. |
+| **ROV** | 30 | 4 | 1 leg | Hidden | | Mines a ruby every round it ends on a reef, into its own hold of 3. Sail it home to unload. Unarmed. |
 
 **Hidden** means rivals can't see it on the map unless their sonar finds it. A submarine that fires is seen by everyone in that place for the rest of the round, and the flagship it hit can return fire and sink it.
 
@@ -64,17 +64,20 @@ Your home port builds one bot or vessel a round, ready at the end of the round. 
 Four of the many ways to spend a game:
 
 - **Brawler.** Gunboat with Quick loaders, Rangefinder and a Laser, plus a Turbine to keep full speed. It fires 1st, from a leg away, its armor takes the first hit back, and the laser picks off landing craft without costing titanium.
-- **Wolf pack.** An ROV early for rubies, then submarines with Quiet running, Torpedo factory and Wolfpack. Rivals can't see it coming without Sonar, and it fires first even after sailing.
-- **Harbor master.** Trader with Better tools, Bigger outposts and Second slipway, plus Grappling hooks. It turns out two bots or vessels a round and spreads across whole regions for their 10 points a round.
-- **Ironclad.** Gunboat with Heavy plating and Hardened hulls, plus Damage control. It sails into fights that would cripple anyone else, and what does get through is fixed fast. It's heavy, so it needs power stations to keep moving.
+- **Wolf pack.** An ROV early for rubies, then submarines with Quiet running, Torpedo factory and Wolfpack. They lie in wait on the routes home and take whatever the landing craft are carrying. Rivals can't see them coming without Sonar, and they fire first even after sailing.
+- **Harbor master.** Trader with Better tools, Bigger outposts and Second slipway, plus Grappling hooks. It turns out two bots or vessels a round, takes the islands and keeps landing craft shuttling their rubies home.
+- **Ironclad.** Gunboat with Heavy plating and Hardened hulls, plus Damage control. It sails into fights that would cripple anyone else, even a rival's home port to raid the vault, and what does get through is fixed fast. It's heavy, so it needs power stations to keep moving.
 
 ## The exact order on each turn
 
 For the phone, and for settling arguments.
 
+0. **Shore guns.** Before 1st, each home port fires twice at the crane of every rival flagship there. Armor applies.
 1. **Shots.** All shots due this turn land together: flagship guns, lasers, patrol boats and submarines. A flagship's laser fires on its guns' turn. Armor plating stops the first hit on a flagship, Heavy plating the first two, and Hardened hulls the first hit on each vessel. When armor can only stop one of several hits landing together, it stops the one from the first shooter clockwise from the target.
 2. **Return fire.** Each flagship that was just hit and still has working guns returns fire at everything whose shot landed on it. Those hits land at once, and armor still applies.
-3. **Captures.** Captures and lamps due this turn finish. Two captures of the same outpost at the same moment both fail. Two lamps at the same moment both score, and they split the lighthouse rubies.
+3. **Captures.** Captures, lamps and raids due this turn finish. Two captures of the same outpost at the same moment both fail. Two lamps at the same moment both fail, and the keeper doesn't change. Two raids on the same vault at the same moment each take 2, as long as the vault has enough. If it doesn't, they split what's there and any odd ruby stays.
+
+**Rubies move as hits land.** A hit on a flagship moves 1 ruby from its hold to the ship that fired, and a sinking moves everything aboard. If two shots land together on the same loaded ship, the first shooter clockwise from the target takes first.
 
 Each system works once a round, and nothing acts before 1st. A vessel sunk earlier in the round does nothing for the rest of it. A hit on something already disabled or sunk does nothing and salvages nothing.
 
