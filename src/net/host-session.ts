@@ -257,6 +257,13 @@ export class HostSession extends SessionBase {
       }
       case T.Ack:
         c.receipt = { through: p.have, profile: p.profile, channel: p.alternate ? this.link.recoveryChannel ?? 0 : 0 };
+        if (!p.profile && (p.have === NO_INDEX || p.have < c.acked)) {
+          // A receiver with a gap reports its actual contiguous prefix. Its
+          // first explicit replay request may have collided with another ACK.
+          c.acked = c.assumed = p.have === NO_INDEX ? -1 : p.have;
+          c.misses = 0;
+          break;
+        }
         if (p.have !== NO_INDEX && p.have >= c.acked && p.profile) {
           c.downlink = c.receipt.channel;
           if (p.have >= this.log.length - 1) c.misses = 0;
@@ -292,8 +299,19 @@ export class HostSession extends SessionBase {
       while (!this.closed) {
         const ctl = this.control.shift();
         if (ctl) {
+          const p = ctl.p;
+          const needed = () => {
+            if (p.type !== T.Sealed) return true;
+            const sameTurn = this.game.simultaneous?.turn === p.turn;
+            if (p.target === SRC_NONE) return sameTurn && p.mask === this.inbox.mask;
+            // A reveal confirms the exact bytes of every captain's order at
+            // once. Preserve explicit feedback for guests using a fallback.
+            const revealQueued = !sameTurn && this.log.length - 1 > this.sentUpTo;
+            return !revealQueued || this.players.length < 3 ||
+              p.channel !== channelForSlot(p.target, this.link.numChannels);
+          };
           try {
-            await this.send(ctl.p, ctl.channel, this.clientChannels, ctl.mode, ctl.earliest);
+            if (needed()) await this.send(p, ctl.channel, this.clientChannels, ctl.mode, ctl.earliest, needed);
           } catch (error) {
             if (!(error instanceof ChannelOccupied)) throw error;
             const other = sharedChannels(this.link).find(ch => ch !== ctl.channel);

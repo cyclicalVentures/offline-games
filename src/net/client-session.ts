@@ -43,8 +43,7 @@ export class ClientSession extends SessionBase {
   private slotsOpenAt = 0;
   private ackSequence = 0;
   private lastAckThrough = -1;
-  private hostChannel = 0;
-  private syncAttempts = 0;
+  private syncJob: Promise<void> | null = null;
   private preferredChannel: number | null = null;
   private readonly rates = new Map<number, PeerRate>();
   private get guestCount() { return Math.max(1, this.players.length - 1); }
@@ -58,16 +57,22 @@ export class ClientSession extends SessionBase {
   /** A dedicated uplink can transmit as soon as the host is quiet. Seats sharing
    * a carrier take turns measured from a host broadcast, including on fallback. */
   private async sendProposal(packet: Packet, channel: number, mode: WireMode, retry: boolean, complete: () => boolean, onAir: () => void): Promise<boolean> {
-    const seats = this.seatsOn(channel);
-    if (seats.length <= 1) return this.send(packet, channel, sharedChannels(this.link), mode, 0, () => !complete(), onAir);
+    const allSeats = this.seatsOn(channel);
+    const send = () => this.send(packet, channel, sharedChannels(this.link), mode, 0, () => !complete(), onAir);
+    if (allSeats.length <= 1) return send();
     const slotMs = this.airtime(packet.type === T.Propose ? 7 + packet.data.length : 12, mode)
       + this.airtime(7, controlFor(mode)) + 850;
     // A peer can miss the timing anchor that its neighbor heard. Vary a retry's
     // phase so two unsynchronized seats cannot collide at the same point forever.
     const phase = retry ? Math.random() * slotMs : 0;
-    const start = seats.findIndex(p => p.slot === this.slot) * slotMs;
-    const cycle = seats.length * slotMs;
     while (!this.closed && !complete()) {
+      // A host receipt tells hidden callers which other seats still need a
+      // slot. A lone remaining order can go as soon as the host is quiet.
+      const mask = this.seals.turn === this.game.simultaneous?.turn ? this.seals.mask : 0;
+      const seats = allSeats.filter(p => p.slot === this.slot || !(mask & (1 << p.slot)));
+      if (seats.length <= 1) return send();
+      const start = seats.findIndex(p => p.slot === this.slot) * slotMs;
+      const cycle = seats.length * slotMs;
       const anchor = this.slotsOpenAt;
       const elapsed = this.clock.now() - anchor - phase;
       const offset = elapsed < 0 ? elapsed : elapsed % cycle;
@@ -98,22 +103,30 @@ export class ClientSession extends SessionBase {
   async join(playerId = newPlayerId()): Promise<boolean> {
     this.playerId = playerId;
     this.joinState = 'joining';
-    this.link.listen(sharedChannels(this.link));
+    const common = sharedChannels(this.link);
+    this.link.listen(common);
     this.setStatus('Calling the host…');
-    for (let attempt = 0; attempt < 8 && !this.closed && this.joinState === 'joining'; attempt++) {
-      const mode = retryMode('bpsk', attempt === 0 ? 1 : attempt + 2);
-      // Unseated phones may call at the same instant without hearing one another.
-      // Spread discovery across the band and retry on the known table carrier.
-      const lanes = this.link.numChannels - 1;
-      const candidate = lanes ? 1 + (playerId % lanes) : 0;
-      const initial = this.link.supportsChannel?.(candidate) === false ? 0 : candidate;
-      const channel = retryChannel([initial, ...sharedChannels(this.link).reverse()], attempt + 1);
+    const lanes = Array.from({ length: this.link.numChannels - 1 }, (_, i) => i + 1)
+      .filter(ch => this.link.supportsChannel?.(ch) !== false);
+    for (let attempt = 0; attempt < 12 && !this.closed && this.joinState === 'joining'; attempt++) {
+      // After a collision, hidden callers need different lanes and different
+      // start times. Keep recurring appointments on both known frequencies.
+      const phase = attempt % 3;
+      const mode = phase === 0 ? 'bpsk' : attempt < 3 ? 'bpsk-150' : 'bpsk-75';
+      const lane = attempt === 0 ? playerId % Math.max(1, lanes.length) : Math.floor(Math.random() * lanes.length);
+      const channel = phase === 0 ? lanes[lane] ?? 0 : phase === 1 ? common[common.length - 1] : 0;
+      if (attempt) {
+        const windowMs = Math.min(5000, (1 + attempt / 2) * this.airtime(14, mode));
+        const delay = Math.random() * windowMs;
+        await this.waitForFeedback(() => this.joinState !== 'joining', delay, delay, []);
+        if (this.closed || this.joinState !== 'joining') break;
+      }
       try { await this.send(
         { type: T.Join, session: 0, src: SRC_NONE, playerId: this.playerId, gameId: this.gameId, name: this.name, adaptive: true, lobbyChoice:this.lobbyChoice },
         channel, sharedChannels(this.link), mode, 0, () => this.joinState === 'joining',
       ); } catch (error) { if (error instanceof ChannelOccupied) continue; throw error; }
       const reply = this.airtime(14, controlFor(mode)) + 780;
-      await this.waitForFeedback(() => this.joinState !== 'joining', reply, reply * Math.max(2, lanes), sharedChannels(this.link));
+      await this.waitForFeedback(() => this.joinState !== 'joining', reply, reply * Math.max(2, lanes.length), common);
       if (this.closed) return false;
       if (this.joinState === 'joining') this.setStatus('No reply. Trying another signal…');
     }
@@ -134,11 +147,28 @@ export class ClientSession extends SessionBase {
   /** Ask the host to resend everything after what we have. */
   requestSync(fromScratch = false): Promise<void> {
     if (fromScratch) this.resetLocal();
-    return this.send(
-      { type: T.SyncReq, session: this.sessionId, src: this.slot, have: this.have < 0 ? NO_INDEX : this.have },
-      retryChannel([this.hostChannel, ...sharedChannels(this.link)], ++this.syncAttempts),
-      sharedChannels(this.link), controlFor(retryMode(this.modeFor(this.hostChannel), this.syncAttempts)),
-    ).then(() => {});
+    this.syncJob ??= this.fetchMissing().finally(() => { this.syncJob = null; });
+    return this.syncJob;
+  }
+
+  private async fetchMissing() {
+    const shared = sharedChannels(this.link);
+    const choices = [this.myChannel, ...shared.slice().reverse()];
+    for (let attempt = 1; attempt <= 8 && !this.closed; attempt++) {
+      const before = this.have;
+      const channel = retryChannel(choices, attempt);
+      const mode = controlFor(retryMode(this.modeFor(channel), attempt));
+      try {
+        await this.send({ type: T.SyncReq, session: this.sessionId, src: this.slot,
+          have: before < 0 ? NO_INDEX : before }, channel, shared, mode);
+      } catch (error) { if (error instanceof ChannelOccupied) continue; throw error; }
+      if (this.have + 1 >= this.hostLogLen) return;
+      // A contiguous reply restarts the host's normal acknowledged log transfer.
+      const quiet = this.airtime(7, mode) + 1000;
+      await this.waitForFeedback(() => this.have > before, quiet, quiet + this.airtime(this.link.mtu, 'bpsk-75'), shared);
+      if (this.have > before) return;
+    }
+    if (!this.closed) this.setStatus('Lost contact with the host. Move closer and request an update.');
   }
 
   /** Propose an event; resolves once the host commits it (or rejects / we give up). */
@@ -176,7 +206,13 @@ export class ClientSession extends SessionBase {
         receipt: async mode => {
           // Several orders may arrive together. The half-duplex host sends its
           // individual receipts in sequence on the table carrier.
-          const reply = this.airtime(7, controlFor(mode)) + 730;
+          const packetBytes = 7 + o.data.length;
+          // A guest cannot hear a slower neighbor finishing its order. Use
+          // the last group rate to cover that difference on a larger table.
+          const groupDelay = this.guestCount > 1
+            ? Math.max(0, this.airtime(packetBytes, this.ackMode) - this.airtime(packetBytes, mode))
+            : 0;
+          const reply = Math.max(this.airtime(7, controlFor(mode)), this.guestCount > 1 ? this.airtime(7, this.ackMode) : 0) + groupDelay + 730;
           const busyBudget = reply + this.guestCount * (this.airtime(7, 'bpsk-75') + 700);
           await this.waitForFeedback(() => !!o.result, reply, busyBudget, sharedChannels(this.link));
           // A targeted receipt names the channel and profile it decoded. A
@@ -187,7 +223,11 @@ export class ClientSession extends SessionBase {
             this.preferredChannel = heard.channel;
             this.rates.get(heard.channel)?.recovered(heard.mode);
             confirmed = heard.mode;
-          } else if (!heard && tried.size === 1 && tried.get(channel)?.size === 1) confirmed = mode;
+          } else if (!heard && o.result?.ok && tried.size === 1 && tried.get(channel)?.size === 1) {
+            this.preferredChannel = channel;
+            this.rates.get(channel)?.recovered(mode);
+            confirmed = mode;
+          }
           if (!this.closed) this.quality.receipt(SRC_HOST, !!o.result);
           return o.result ? { value: o.result, mode: confirmed } : null;
         },
@@ -198,7 +238,7 @@ export class ClientSession extends SessionBase {
         return { ok: false, reason: 'timeout' };
       }
       this.hostContact = 'heard';
-      this.setStatus('');
+      if (this.started && this.have + 1 >= this.hostLogLen) this.setStatus('');
       return o.result;
     } finally {
       this.outstanding = null;
@@ -228,11 +268,13 @@ export class ClientSession extends SessionBase {
         this.hostContact = 'heard';
         this.quality.heard(SRC_HOST, this.clock.now(), mode, reading);
         this.slot = p.slot;
-        this.hostChannel = receivedChannel;
         this.rates.clear();
-        this.preferredChannel = receivedChannel || null;
+        this.preferredChannel = null;
         if (p.adaptive || mode !== 'legacy') {
-          for (const ch of new Set([...sharedChannels(this.link), this.myChannel])) this.rates.set(ch, new PeerRate(mode));
+          // A slow welcome describes the host broadcast. The guest's own
+          // assigned carrier has yet to be measured.
+          for (const ch of new Set([...sharedChannels(this.link), this.myChannel]))
+            this.rates.set(ch, new PeerRate(ch === receivedChannel ? mode : undefined));
         }
         this.seals = p.seals ?? { turn:0, mask:0 };
         this.sessionId = p.session;
@@ -246,8 +288,6 @@ export class ClientSession extends SessionBase {
     }
     if (this.joinState !== 'joined' || p.session !== this.sessionId || p.src !== SRC_HOST) return;
     if (p.type !== T.Sealed && p.type !== T.Log && p.type !== T.Reject) return;
-    this.hostChannel = receivedChannel;
-    if (p.type === T.Log) this.syncAttempts = 0;
     this.quality.heard(SRC_HOST, this.clock.now(), mode, reading, p.type === T.Log ? 'update' : undefined);
     if (this.hostContact === 'lost') this.hostContact = 'heard';
     if (p.type === T.Sealed && this.game.simultaneous) {
@@ -271,6 +311,8 @@ export class ClientSession extends SessionBase {
       return;
     }
     if (p.type !== T.Log || !p.entries.length) return;
+    const last = p.entries[p.entries.length - 1].index;
+    this.hostLogLen = Math.max(this.hostLogLen, last + 1);
     let needAck = false;
     for (const e of p.entries) {
       if (e.slot !== this.slot) needAck = true;
@@ -294,7 +336,6 @@ export class ClientSession extends SessionBase {
       }
     }
     if (this.pending.size) needAck = true; // gap: tell host what we have
-    const last = p.entries[p.entries.length - 1].index;
     if (this.have === last && this.game.hash() !== p.hash) {
       this.debug(`DESYNC at ${last}: ${this.game.hash().toString(16)} vs ${p.hash.toString(16)}`);
       this.setStatus(replaying);
@@ -302,18 +343,19 @@ export class ClientSession extends SessionBase {
       return;
     }
     this.ackMode = controlFor(mode);
-    this.slotsOpenAt = this.clock.now() + this.guestCount * this.receiptSlotMs + 500;
+    const repeated = last <= this.lastAckThrough;
+    const replyChannel = repeated || (this.guestCount === 1 && receivedChannel !== 0)
+      ? receivedChannel : this.preferredChannel ?? this.myChannel;
+    this.slotsOpenAt = this.clock.now() + Math.max(1, this.seatsOn(replyChannel).length) * this.receiptSlotMs + 500;
     if (this.started && ['Catching up…', waitingForHost, replaying].includes(this.status) && this.have + 1 >= this.hostLogLen) this.status = '';
     this.changed();
     this.notifier.notify();
     if (needAck) {
-      const channel = receivedChannel !== 0 ? receivedChannel :
-        last <= this.lastAckThrough ? 0 : (this.preferredChannel ?? this.myChannel);
       this.lastAckThrough = last;
-      const earlier = this.seatsOn(channel).filter(p => p.slot < this.slot).length;
+      const earlier = this.seatsOn(replyChannel).filter(p => p.slot < this.slot).length;
       const earliest = this.clock.now() + earlier * this.receiptSlotMs;
       const seq = ++this.ackSequence;
-      void this.send({ type: T.Ack, session: this.sessionId, src: this.slot, have: this.have, profile: last === this.have ? profileId(mode) : 0, ...(receivedChannel ? { alternate: true } : {}) }, channel,
+      void this.send({ type: T.Ack, session: this.sessionId, src: this.slot, have: this.have < 0 ? NO_INDEX : this.have, profile: last === this.have ? profileId(mode) : 0, ...(receivedChannel ? { alternate: true } : {}) }, replyChannel,
         sharedChannels(this.link), this.ackMode, earliest, () => seq === this.ackSequence).catch(e => this.setStatus(e instanceof Error ? e.message : 'Receipt failed.'));
     }
   }

@@ -12,7 +12,7 @@ export const SRC_NONE = 15;
 /** Log entries proposed by the session itself (lobby/start) use this slot. */
 export const SLOT_SYSTEM = 15;
 export const NO_INDEX = 0xffff;
-const EXTENDED_ACK_INDEX = 0xfff; // "have nothing yet"
+const EXTENDED_ACK_INDEX = 0xfff; // A full 16-bit index follows, including NO_INDEX.
 
 export enum T {
   Join = 1,

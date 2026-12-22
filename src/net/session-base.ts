@@ -141,20 +141,33 @@ export abstract class SessionBase {
   /** Wait until none of the channels are busy, then a short random backoff. */
   protected async carrierSense(channel: number, channels: number[]) {
     const start = this.clock.now();
-    const busy = () => channels.some(ch => {
-      // Give fresh preambles a chance to lock. A steady tone on a different
-      // carrier must not block this one indefinitely.
-      if (ch !== channel && this.link.receiving && this.clock.now() - start > 550)
-        return this.link.receiving(ch);
-      return this.link.isBusy(ch);
-    }) || this.link.isBusy(channel);
+    const lanes = new Set([...channels, channel]);
+    const occupiedSince = new Map<number, number>();
+    const acquisitionMs = 1350; // The 63-symbol 75-baud preamble alone lasts 840 ms.
+    const busy = () => {
+      const now = this.clock.now();
+      let occupied = false;
+      for (const ch of lanes) {
+        if (!this.link.isBusy(ch)) {
+          occupiedSince.delete(ch);
+          continue;
+        }
+        const since = occupiedSince.get(ch) ?? now;
+        occupiedSince.set(ch, since);
+        if (ch === channel || now - since <= acquisitionMs || !this.link.receiving || this.link.receiving(ch))
+          occupied = true;
+      }
+      return occupied;
+    };
+    const deadline = Math.max(30_000, this.airtime(this.link.mtu, 'bpsk-75') + acquisitionMs);
     while (!this.closed) {
       if (this.clock.now() < this.turnaroundUntil) await this.clock.sleep(this.turnaroundUntil - this.clock.now());
       while (!this.closed && busy()) {
         const elapsed = this.clock.now() - start;
-        if (elapsed > 1300 && this.link.receiving && this.link.isBusy(channel) && !this.link.receiving(channel))
+        const since = occupiedSince.get(channel);
+        if (since !== undefined && this.clock.now() - since > acquisitionMs && this.link.receiving && !this.link.receiving(channel))
           throw new ChannelOccupied();
-        if (elapsed > 30_000) throw new ChannelOccupied();
+        if (elapsed > deadline) throw new ChannelOccupied();
         await this.clock.sleep(65);
       }
       await this.clock.sleep(40 + Math.random() * 120);

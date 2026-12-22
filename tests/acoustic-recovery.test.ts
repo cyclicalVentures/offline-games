@@ -127,6 +127,95 @@ it('pairs on the alternate if the table carrier is inaudible and measures speed 
   } finally { host.close(); crew.close(); }
 });
 
+it('recovers a divergent phone from its gap receipt even when its explicit replay request is lost', async () => {
+  const air = tableAir(), hostLink = air.createLink('Host'), guestLink = air.createLink('Guest');
+  const a = new FleetGame(), b = new FleetGame();
+  const host = new HostSession(hostLink, new FleetAdapter(a), { name: 'Host', gameId: FLEET_GAME_ID, maxPlayers: 2 });
+  const guest = new ClientSession(guestLink, new FleetAdapter(b), { name: 'Guest', gameId: FLEET_GAME_ID });
+  const receive = hostLink.onFrame!;
+  let lostRequests = 0, gapReceipts = 0;
+  hostLink.onFrame = (bytes, ch, mode, reading) => {
+    const packet = decodePacket(bytes);
+    if (packet?.type === T.SyncReq) { lostRequests++; return; }
+    if (packet?.type === T.Ack && !packet.profile) gapReceipts++;
+    receive(bytes, ch, mode, reading);
+  };
+  try {
+    host.openLobby();
+    const join = guest.join(102);
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(await join).toBe(true);
+    host.startGame(encodeConfig({ length: 'short', seed: 9 }, 2));
+    await vi.advanceTimersByTimeAsync(10000);
+    for (let round = 1; round <= 2; round++) {
+      if (round === 2) b.ships[1].rubies++;
+      const submit = guest.submit(encodeOrder(b, 1, b.suggest(1)));
+      host.submit(encodeOrder(a, 0, a.suggest(0)));
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(await submit).toEqual({ ok: true });
+      expect(b.hash()).toBe(a.hash());
+    }
+    expect(lostRequests).toBeGreaterThan(0);
+    expect(gapReceipts).toBeGreaterThan(0);
+  } finally { host.close(); guest.close(); }
+});
+
+it.each([3, 6, 13, 30])('seats three hidden callers starting on the same frequency with 25%% loss (seed %i)', async seed => {
+  vi.mocked(Math.random).mockImplementation(rng(seed));
+  const air = new SimAir({ lossRate: .25, rand: rng(seed), hears: (a, b) => a.name === 'host' || b.name === 'host' });
+  const host = new HostSession(air.createLink('host'), new FleetAdapter(new FleetGame()), { name: 'H', gameId: FLEET_GAME_ID, maxPlayers: 4 });
+  const guests = [0, 1, 2].map(i => new ClientSession(air.createLink('C' + i), new FleetAdapter(new FleetGame()), { name: 'C' + i, gameId: FLEET_GAME_ID }));
+  try {
+    host.openLobby();
+    const calls = guests.map(async (guest, i) => {
+      await new Promise(resolve => setTimeout(resolve, i * 3000));
+      return guest.join(3 * (i + 1) + seed);
+    });
+    await vi.advanceTimersByTimeAsync(220000);
+    expect(await Promise.all(calls)).toEqual([true, true, true]);
+    expect(new Set(guests.map(g => g.slot)).size).toBe(3);
+  } finally { host.close(); guests.forEach(g => g.close()); }
+});
+
+it('uses three separate order channels after all welcomes arrive on a shared fallback', async () => {
+  const air = tableAir(), hostLink = air.createLink('Host');
+  const hostGame = new FleetGame();
+  const host = new HostSession(hostLink, new FleetAdapter(hostGame), { name: 'Host', gameId: FLEET_GAME_ID, maxPlayers: 4 });
+  const guests = [1, 2, 3].map(slot => {
+    const game = new FleetGame();
+    const session = new ClientSession(air.createLink('Guest ' + slot), new FleetAdapter(game), { name: 'Guest ' + slot, gameId: FLEET_GAME_ID });
+    return { game, session };
+  });
+  const receive = hostLink.onFrame!;
+  const orders: number[] = [], receipts: number[] = [];
+  hostLink.onFrame = (bytes, ch, mode, reading) => {
+    const packet = decodePacket(bytes);
+    if (packet?.type === T.Join && ch !== air.recoveryChannel) return;
+    if (packet?.type === T.Propose) orders.push(ch);
+    if (packet?.type === T.Ack && packet.have === 0) receipts.push(ch);
+    receive(bytes, ch, mode, reading);
+  };
+  try {
+    host.openLobby();
+    for (const [index, { session }] of guests.entries()) {
+      const join = session.join(100 + index);
+      await vi.advanceTimersByTimeAsync(40000);
+      expect(await join).toBe(true);
+    }
+    host.startGame(encodeConfig({ length: 'short', seed: 11 }, 4));
+    await vi.advanceTimersByTimeAsync(12000);
+    expect(receipts.sort()).toEqual([1, 2, 3]);
+    const sent = vi.spyOn(hostLink, 'send');
+    const submissions = guests.map(({ game, session }) => session.submit(encodeOrder(game, session.slot, game.suggest(session.slot))));
+    host.submit(encodeOrder(hostGame, 0, hostGame.suggest(0)));
+    await vi.advanceTimersByTimeAsync(22000);
+    expect(await Promise.all(submissions)).toEqual([{ ok: true }, { ok: true }, { ok: true }]);
+    expect(orders.sort()).toEqual([1, 2, 3]);
+    expect(guests.map(g => g.game.hash())).toEqual(guests.map(() => hostGame.hash()));
+    expect(sent.mock.calls.filter(([data]) => decodePacket(data)?.type === T.Sealed).length).toBeLessThan(3);
+  } finally { host.close(); guests.forEach(g => g.session.close()); }
+});
+
 it.each(['bpsk-75', 'qpsk'] as const)('recovers a coded %s packet with a payload dropout, echo, noise and clock offset', profile => {
   const original = Uint8Array.from({length:32}, (_,i)=> (i * 79 + 18) & 255);
   const rate = 44100, wave = modulate(original, rate, DEFAULT_PARAMS, profile);
