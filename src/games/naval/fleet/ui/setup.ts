@@ -1,0 +1,64 @@
+import { CAPTAINS, HULLS, LENGTHS, type Hull, type Length } from '../model';
+import { HULL_PATH, UPGRADES } from '../upgrades';
+import { art, backButton, escape, flag, hullLines, icon, iconButton, piece, title } from './visuals';
+
+declare const __APP_VERSION__: string;
+export const version = typeof __APP_VERSION__ === 'undefined' ? 'local' : __APP_VERSION__;
+export interface Setup {
+  step:'cover'|'table'|'captain'|'sound';
+  mode:'local'|'host'|'crew';
+  length:Length;
+  count:number;
+  campaign:boolean;
+  choosing:number;
+  names:string[];
+  hulls:Hull[];
+}
+export const newSetup = ():Setup=>({step:'cover',mode:'local',length:'standard',count:2,campaign:false,choosing:0,names:[...CAPTAINS],hulls:['gunboat','gunboat','gunboat','gunboat']});
+const lengthRow = (s:Setup) => `<fieldset class="fl-length"><legend>Game length</legend><div>${(Object.keys(LENGTHS) as Length[]).map(l=>`<button data-action="length" data-id="${l}" aria-pressed="${l===s.length}"><strong>${title(l)}</strong><span>${LENGTHS[l].rounds} rounds</span><small>~${LENGTHS[l].rounds*5} min</small></button>`).join('')}</div><p>${s.length==='standard'?'Standard is the one to play.':`Guns free in round ${LENGTHS[s.length].ceasefire+1}.`}</p></fieldset>`;
+export function setupScreen(s:Setup, resumeHost:boolean, busy:boolean, status:string) {
+  if(s.step==='cover') return `<main class="fl-cover" style="--cover-image:url('${art.cover}')">
+    <div class="fl-cover-illustration"><h1>Last<br>Light</h1></div>
+    <div class="fl-cover-bill"><div class="fl-cover-seal" aria-hidden="true">${icon('wheel')}<i></i></div><h2>The Reaches</h2>
+      <p>Race for the lighthouse. Capture outposts. Bring your fleet home.</p>
+      <div class="fl-cover-facts">${icon('people')} 2–4 captains <i></i> ${icon('anchor')} Offline play</div>
+      <button class="fl-primary" data-action="new-local" data-testid="fleet-local">${icon('hand')} Pass one phone ${icon('next')}</button>
+      <button class="fl-secondary" data-action="new-sound" data-testid="fleet-nearby">${icon('radio')} Play over sound ${icon('next')}</button>
+      ${resumeHost?'<button class="fl-secondary" data-action="resume-host">Resume sound game</button>':''}
+      <nav class="fl-cover-nav"><button data-action="guide">${icon('book')} How to play</button><button data-action="menu">${icon('menu')} Menu</button></nav>
+      <a class="fl-earlier" href="./?classic=1">Earlier rules</a><small class="fl-version" data-testid="fleet-version">Build ${escape(version)}</small>
+    </div></main>`;
+  if(s.step==='sound') return `<main class="fl-prep"><div class="fl-prep-art" style="--cover-image:url('${art.cover}')"></div><section class="fl-paper fl-form">
+    <div class="fl-form-top">${backButton('setup-back')} ${icon('radio')}</div><h1>Play over sound</h1><p>Put the host where every phone can hear it. Keep this game open on each phone.</p>
+    <div class="fl-sound-choices"><button class="fl-primary" data-action="host-setup">${icon('radio')} Host a game ${icon('next')}</button><button class="fl-secondary" data-action="join-setup">${icon('people')} Join a game ${icon('next')}</button>${resumeHost?'<button class="fl-secondary" data-action="resume-host">Resume host</button>':''}</div>
+    ${status?`<p role="status">${escape(status)}</p>`:''}<a class="fl-text-link" href="./?radio=1">Audio lab ${icon('next')}</a></section></main>`;
+  if(s.step==='table') return `<main class="fl-prep"><div class="fl-prep-art" style="--cover-image:url('${art.cover}')"></div><section class="fl-paper fl-form">
+    <div class="fl-form-top">${backButton('setup-back')} ${icon('wheel')}</div><h1>Set the table</h1>
+    ${s.mode==='local'?`<fieldset class="fl-count"><legend>Captains</legend><div>${[2,3,4].map(n=>`<button data-action="count" data-id="${n}" aria-pressed="${s.count===n}">${n}</button>`).join('')}</div></fieldset>`:''}
+    ${lengthRow(s)}
+    <button class="fl-campaign" data-action="campaign" aria-pressed="${s.campaign}"><span class="fl-tick">${s.campaign?icon('check'):''}</span><span>Three-game campaign<small>Rotate home ports and add up the points.</small></span></button>
+    <button class="fl-primary" data-action="choose-captain" data-testid="fleet-choose-captain">Choose your flagship ${icon('next')}</button>
+  </section></main>`;
+  const slot=s.choosing, hull=s.hulls[slot], last=s.mode!=='local'||slot===s.count-1;
+  return `<main class="fl-prep fl-hull-prep"><div class="fl-prep-art" style="--cover-image:url('${art.cover}')"></div><section class="fl-paper fl-form fl-captain-form">
+    <div class="fl-form-top">${backButton('setup-back')}<span>${s.mode==='local'?`Captain ${slot+1} of ${s.count}`:s.mode==='host'?'Host':'Joining captain'}</span></div>
+    <h1>Choose your flagship</h1><label class="fl-name">${flag(slot)} <input data-captain-name value="${escape(s.names[slot])}" maxlength="32" autocomplete="off" aria-label="Captain’s name"></label>
+    <div class="fl-hull-focus">${piece(hull)}<div>${hull==='gunboat'?'<small class="fl-ribbon">Good first ship</small>':''}<h2>${title(hull)}</h2><b>${UPGRADES[HULL_PATH[hull]][0][0]}</b><p>${hullLines[hull]}</p></div></div>
+    <div class="fl-hulls">${HULLS.map(h=>`<button data-action="pick-hull" data-id="${h}" aria-pressed="${h===hull}">${piece(h)}<b>${title(h)}</b></button>`).join('')}</div>
+    ${status?`<p class="fl-status" role="status">${escape(status)}</p>`:''}<button class="fl-primary" data-action="captain-next" data-testid="${!last?'fleet-captain-next':s.mode==='local'?'fleet-local-start':s.mode==='host'?'fleet-host':'fleet-join'}" ${busy?'disabled':''}>${busy?'Opening…':!last?'Next captain':s.mode==='local'?'Set sail':s.mode==='host'?'Open the lobby':'Listen for the host'} ${icon('next')}</button>
+  </section></main>`;
+}
+export function lobbyScreen(host:boolean,players:readonly {slot:number;name:string;lobbyChoice?:number}[],s:Setup,busy:boolean,status:string) {
+  return `<main class="fl-prep"><div class="fl-prep-art" style="--cover-image:url('${art.cover}')"></div><section class="fl-paper fl-form">
+    <div class="fl-form-top">${backButton('leave-game')} ${icon('radio')}</div><h1>Sound lobby</h1><p>${host?'Keep the phones close enough to hear the host.':'Keep this phone where it can hear the host.'}</p>
+    <div class="fl-lobby-roster">${players.length?players.map(p=>`<div>${flag(p.slot)}<strong>${escape(p.name)}</strong><span>${title(HULLS[p.lobbyChoice??0]??'gunboat')}</span></div>`).join(''):'<div>Listening for captains…</div>'}</div>
+    <p role="status" class="fl-status">${escape(status||'Listening…')}</p>
+    ${host?`<button class="fl-primary" data-action="lobby-start" data-testid="fleet-lobby-start" ${players.length<2||busy?'disabled':''}>Start ${title(s.length)} game ${icon('next')}</button>`:`<button class="fl-secondary" data-action="update">${icon('radio')} Request update</button>`}
+  </section></main>`;
+}
+export function handoffScreen(name:string,slot:number,round:number) {
+  return `<section class="fl-handoff"><div class="fl-handoff-flag">${flag(slot)}</div><h1>Pass to ${escape(name)}</h1><p>Round ${round}. Your orders are private.</p><button class="fl-primary" data-action="open-orders" data-testid="fleet-handoff-open">${icon('wheel')} Take command</button></section>`;
+}
+export function waitingScreen(status:string, locked:readonly number[], names:readonly string[],host:boolean) {
+  return `<section class="fl-handoff fl-wait"><div class="fl-handoff-radio">${icon('radio')}</div><h1>Waiting for orders</h1><p role="status">${escape(status||'Keep the phones together until the host confirms.')}</p><div class="fl-lobby-roster">${names.map((n,i)=>`<div>${flag(i)}<strong>${escape(n)}</strong>${locked.includes(i)?icon('check'):'<span>Waiting</span>'}</div>`).join('')}</div><div class="fl-wait-keys"><button class="fl-secondary" data-action="update">Request update</button>${host?'<button class="fl-secondary" data-action="stand-ins">Hold a fleet</button>':''}${iconButton('menu','menu','Menu')}</div></section>`;
+}

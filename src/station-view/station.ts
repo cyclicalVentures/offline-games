@@ -70,7 +70,7 @@ export function mountStation(root: HTMLElement): () => void {
           <h1>Sonar Link</h1>
         </div>
         <nav class="station-tools" aria-label="Table activities">
-          <a class="guide-button" href="./">Play Last Light</a>
+          <a class="guide-button" href="${new URLSearchParams(location.search).has('classic')?'./?classic=1':'./'}">Play Last Light</a>
           <button class="guide-button" data-ui="open-guide" type="button" aria-haspopup="dialog">
             ${icon('guide')}<span>Field guide</span>
           </button>

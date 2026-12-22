@@ -21,7 +21,7 @@ export function button(action: string, label: string, opts: ButtonOptions = {}):
     ${glyph ? icon(glyph) : ''}<span>${safe(label)}</span>${end ? icon(end) : ''}</button>`;
 }
 export function audioCheck(style: string, end = false): string {
-  return `<a class="ll-button ${style}" href="?radio=1">${icon('link', 18)}<span>Audio check</span>${end ? icon('arrow') : ''}</a>`;
+  return `<a class="ll-button ${style}" href="?radio=1&amp;classic=1">${icon('link', 18)}<span>Audio check</span>${end ? icon('arrow') : ''}</a>`;
 }
 export function iconButton(action: string, label: string, glyph: string, value?: number): string {
   return `<button type="button" class="ll-icon-button" data-act="${action}" ${value !== undefined ? `data-value="${value}"` : ''}

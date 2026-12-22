@@ -33,7 +33,7 @@ export function titleScreen(): string {
     <div class="ll-cover-inner">
       <div class="ll-cover-title"><div class="ll-title-flourish" aria-hidden="true"><i></i>${icon('beacon', 25)}<i></i></div>
       <h1 aria-label="Last Light" tabindex="-1"><span>Last</span><span>Light</span></h1>
-      <p>Secret orders at sea</p></div>
+      <p>Earlier rules · <a href="./" style="color:inherit">Play fleet rules</a></p></div>
       <div class="ll-cover-launch"><div class="ll-game-facts"><span>${icon('fleet', 17)}2–4 captains</span><i></i><span>${icon('flag', 16)}8–10 rounds</span></div>
         ${button('setup', 'Set sail', {style:'ll-primary ll-cover-cta', end:'arrow', test:'set-sail'})}
         <nav class="ll-cover-tools" aria-label="Game tools">
