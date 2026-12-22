@@ -12,7 +12,7 @@ export const SRC_NONE = 15;
 /** Log entries proposed by the session itself (lobby/start) use this slot. */
 export const SLOT_SYSTEM = 15;
 export const NO_INDEX = 0xffff;
-const EXTENDED_ACK_INDEX = 0x1fff; // "have nothing yet"
+const EXTENDED_ACK_INDEX = 0xfff; // "have nothing yet"
 
 export enum T {
   Join = 1,
@@ -43,7 +43,7 @@ export type Packet =
   | (Header & { type: T.Welcome; playerId: number; slot: number; gameId: number; logLen: number; adaptive?: true; seals?: { turn: number; mask: number } })
   | (Header & { type: T.Propose; pseq: number; have: number; data: Uint8Array })
   | (Header & { type: T.Log; hash: number; entries: LogEntry[] })
-  | (Header & { type: T.Ack; have: number; profile: number })
+  | (Header & { type: T.Ack; have: number; profile: number; alternate?: true })
   | (Header & { type: T.SyncReq; have: number })
   | (Header & { type: T.Sealed; target: number; pseq: number; turn: number; mask: number; profile: number; channel: number })
   | (Header & { type: T.Reject; pseq: number; code: number; target?: number });
@@ -80,7 +80,7 @@ export function encodePacket(p: Packet): Uint8Array {
       break;
     }
     case T.Ack:
-      w.write(p.profile, 3).write(Math.min(p.have, EXTENDED_ACK_INDEX), 13);
+      w.write(p.profile, 3).write(p.alternate ? 1 : 0, 1).write(Math.min(p.have, EXTENDED_ACK_INDEX), 12);
       if (p.have >= EXTENDED_ACK_INDEX) w.write(p.have, 16);
       break;
     case T.SyncReq:
@@ -150,8 +150,8 @@ export function decodePacket(b: Uint8Array): Packet | null {
         return { ...h, type, hash, entries };
       }
       case T.Ack: {
-        const profile = r.read(3), short = r.read(13);
-        return { ...h, type, profile, have: short === EXTENDED_ACK_INDEX ? r.read(16) : short };
+        const profile = r.read(3), alternate = r.read(1), short = r.read(12);
+        return { ...h, type, profile, ...(alternate ? { alternate: true as const } : {}), have: short === EXTENDED_ACK_INDEX ? r.read(16) : short };
       }
       case T.SyncReq:
         return { ...h, type, have: r.read(16) };

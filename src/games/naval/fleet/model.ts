@@ -192,6 +192,7 @@ export interface Report {
   regionPoints: number[];
 }
 export interface Preview {
+  income: { titanium: number; energy: number; rubies: number };
   legal: boolean;
   error: string;
   warnings: string[];

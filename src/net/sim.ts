@@ -17,6 +17,7 @@ interface Tx {
 
 export interface SimOptions {
   numChannels?: number;
+  recoveryChannel?: number;
   lossRate?: number;
   /** ms of airtime per byte, plus fixed overhead (defaults approximate the real modem). */
   msPerByte?: number;
@@ -28,6 +29,7 @@ export interface SimOptions {
 export class SimAir {
   readonly links: SimLink[] = [];
   readonly numChannels: number;
+  readonly recoveryChannel?: number;
   lossRate: number;
   readonly msPerByte: number;
   readonly overheadMs: number;
@@ -40,6 +42,7 @@ export class SimAir {
   lost = 0;
   constructor(o: SimOptions = {}) {
     this.numChannels = o.numChannels ?? 4;
+    this.recoveryChannel = o.recoveryChannel;
     this.lossRate = o.lossRate ?? 0;
     this.msPerByte = o.msPerByte ?? 27;
     this.overheadMs = o.overheadMs ?? 520;
@@ -110,6 +113,7 @@ export class SimLink implements Link {
     private readonly air: SimAir,
     readonly name: string,
   ) {}
+  get recoveryChannel() { return this.air.recoveryChannel; }
   get numChannels() {
     return this.air.numChannels;
   }

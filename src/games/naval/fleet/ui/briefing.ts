@@ -1,4 +1,5 @@
-import { isOutpost, LENGTHS, type Card, type Report } from '../model';
+import { accounts, holdStrip, ordersLog } from './orders-log';
+import { isOutpost, LENGTHS, type Report } from '../model';
 import { currentCard } from '../cards';
 import {
   colors,
@@ -35,23 +36,17 @@ export function scoreDrop(game: Game, report?: Report) {
     })
     .join('')}</tbody></table><button data-action="scores">Close scoreboard</button></div>`;
 }
-const cardName = (c: Card | null, soon: number) =>
-  c
-    ? `${escape(c.name)} ${resource('points', c.points)}`
-    : `Ceasefire <span class="fl-card-soon">· Guns free R${soon}</span>`;
 export function statusBar(v: Play) {
-  const { state, slot } = v,
-    sh = state.ships[slot],
-    c = v.game.card(),
-    soon = LENGTHS[state.length].ceasefire + 1;
-  return `<div class="fl-statusbar"><span class="fl-round" aria-label="Round ${state.round} of ${LENGTHS[state.length].rounds}">R${state.round}<em>/${LENGTHS[state.length].rounds}</em></span>${resource('titanium', sh.titanium)}${resource('energy', sh.energy)}${resource('rubies', sh.rubies)}<button data-action="card">${icon('cards')}${cardName(c, soon)}${icon('next')}</button></div>`;
+  const { state } = v, c = v.game.card();
+  return `<div class="fl-statusbar fl-logbar"><button class="fl-round-card" data-action="card"><small>Round ${state.round}/${LENGTHS[state.length].rounds}</small><b>${c ? escape(c.name) : 'Ceasefire'} ${icon('next')}</b></button>${holdStrip(v)}</div>`;
 }
-export type Overlay = 'menu' | 'guide' | 'card' | 'battle' | 'leave' | 'stand-ins' | 'connections' | null;
+export type Overlay = 'menu' | 'guide' | 'card' | 'battle' | 'leave' | 'stand-ins' | 'connections' | 'orders' | 'accounts' | null;
 export function overlay(
   view: Overlay,
   options: {
     game: Game;
     guidePage: number;
+    play: Play | null;
     connections: PeerConnection[];
     setup: Pick<Setup, 'length' | 'campaign'>;
     roundPage: number;
@@ -69,6 +64,14 @@ export function overlay(
     live = s.ships.length > 0;
   let body = '',
     heading = '';
+  if (options.play && !options.play.replay && view === 'orders') {
+    heading = 'Your orders';
+    body = ordersLog(options.play);
+  }
+  if (options.play && !options.play.replay && view === 'accounts') {
+    heading = 'Bots and income';
+    body = accounts(options.play);
+  }
   if (view === 'guide') {
     heading = 'How to play';
     body = guide(options.guidePage, live ? s : options.setup);

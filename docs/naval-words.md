@@ -42,7 +42,7 @@ Code can keep its old identifiers (`lift`, `winch`, `beat`, `tender`). Only what
 | Hold position | Stay | |
 | sail one leg | route, hop, site | A **leg** is one step along a route. |
 | Full speed | Boost | Two legs, using the engine. |
-| Capture | Lift | At an outpost. |
+| Capture | Lift, Flag | At an outpost. |
 | Light the lamp | Lift, deliver | At the lighthouse. |
 | turn, 1st to 4th | beat | "You act 2nd." "Captured 3rd." |
 | Too late | too slow | |
@@ -57,7 +57,7 @@ Code can keep its old identifiers (`lift`, `winch`, `beat`, `tender`). Only what
 | home port, home | Home | |
 | points | VP | |
 | card | objective | |
-| upgrade | module | |
+| upgrade | module, refit | |
 | Grappling hooks | Heavy crane | |
 | scoreboard | leaderboard, standings | The strip across the top with every captain's points. |
 | map | chart | |
@@ -69,7 +69,7 @@ Code can keep its old identifiers (`lift`, `winch`, `beat`, `tender`). Only what
 | New game | New voyage | |
 | save | checkpoint | |
 
-**Cards:** Light the beacon · New lens (was Replacement lens) · First strike (was Broadside) · Raid · Ambush · Hold the strait (was Strait watch) · Refit (was Shipyard) · Secure a region (was Claim a region) · Last light.
+**Cards:** Light the beacon · New lens (was Replacement lens) · First strike (was Broadside) · Raid · Ambush · Hold the strait (was Strait watch) · Upgrade the flagship (was Refit) · Secure a region (was Claim a region) · Last light.
 
 **Upgrades:** Quick loaders, Rangefinder, Laser · Turbine, Bigger generator, Damage control · Armor plating, Heavy plating, Hardened hulls · Grappling hooks, Assault boats, Garrison · Better tools, Bigger outposts, Second slipway · Sonar, Long-range sonar, Listening posts · Quiet running, Torpedo factory, Wolfpack. The old slot upgrades Bunks, Supercharger, Workshop and Smelter are gone, and so are the back, middle and front slots.
 
@@ -88,7 +88,7 @@ These are today's strings and what they become. A lot of them disappear in the n
 | Capture on beat 3 | Captured 3rd |
 | 1 energy per activation | Gone. Each system shows its energy cell. |
 | No action completes on this beat. | Gone. Empty turns are skipped. |
-| Crew & build | Gone. Drag bots, tap your home port to build, and tap Refit for upgrades. |
+| Crew & build | Gone. Drag bots, tap your home port to build, and tap Upgrades to fit a flagship upgrade. |
 | New tender · 3 titanium | Landing craft · 30 |
 | Record Stay for X | X holds position |
 | The fleet reveals its orders and sails. | Orders are in. All ships, make way. |

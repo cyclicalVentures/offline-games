@@ -64,6 +64,7 @@ export function plan(
   let error = '',
     repairCost = 0;
   const preview: Preview = {
+    income: { titanium: 0, energy: 0, rubies: 0 },
     legal: false,
     error: '',
     warnings: [],
@@ -267,22 +268,24 @@ export function plan(
   preview.rubies = purchases.reduce((v, p) => v + p.rubies, 0);
   // Outposts produce before the shipyard opens. Firm orders may use this round’s
   // income. The shipyard checks actual balances again after raids and return fire.
-  let expectedTi = ship.titanium;
+  const income = preview.income;
+  income.energy = generator(s, slot);
   for (const bot of bots)
     if (bot.at === 'place') {
       const p = s.places[bot.idAt];
-      if (p.kind === 'scrapyard' && (p.owner === slot || (p.owner === null && captures.has(p.id))))
-        expectedTi += production(s, slot, p.id);
+      if (p.owner !== slot && !(p.owner === null && captures.has(p.id))) continue;
+      if (p.kind === 'scrapyard') income.titanium += production(s, slot, p.id);
+      if (p.kind === 'power') income.energy += production(s, slot, p.id);
     }
-  const mining = fleet.filter(
+  income.rubies = fleet.filter(
     (v, i) =>
       v.kind === 'rov' &&
       (!v.damage || o.fixVessels.includes(v.id)) &&
       s.places[o.vessels[i].path.at(-1) ?? v.site].kind === 'reef',
   ).length;
   const lampRubies = o.crane && dest.kind === 'lighthouse' && preview.turn <= 4 ? s.cache : 0;
-  if ((o.fire && ship.titanium - repairCost < 10) || preview.titanium > expectedTi)
+  if ((o.fire && ship.titanium - repairCost < 10) || preview.titanium > ship.titanium + income.titanium)
     fail('Not enough titanium.');
-  if (preview.rubies > ship.rubies + mining + lampRubies) fail('Not enough rubies.');
+  if (preview.rubies > ship.rubies + income.rubies + lampRubies) fail('Not enough rubies.');
   return result();
 }

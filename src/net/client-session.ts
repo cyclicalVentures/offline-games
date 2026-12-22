@@ -1,11 +1,12 @@
-import { controlFor, profileFromId, profileId, type WireMode } from '../modem/params';
+import { controlFor, profileBaud, profileFromId, profileId, type WireMode } from '../modem/params';
+import { retryChannel, sharedChannels } from './acoustic-channels';
 import { newPlayerId } from '../player';
 import type { FrameReading } from './link';
 import type { PeerConnection } from '../play/room';
 import { readBatch, sameBytes } from '../play/turn-batch';
 import { type LogEntry, logPacketSize, NO_INDEX, type Packet, SLOT_SYSTEM, SRC_HOST, SRC_NONE, T } from './packet';
-import { PeerRate, transferWithFeedback } from './rate-control';
-import { channelForSlot, SessionBase, SYS_REVEAL } from './session-base';
+import { PeerRate, retryMode, transferWithFeedback } from './rate-control';
+import { ChannelOccupied, channelForSlot, SessionBase, SYS_REVEAL } from './session-base';
 
 export type SubmitResult = { ok: true } | { ok: false; reason: 'rejected'; code: number } | { ok: false; reason: 'timeout' };
 
@@ -42,22 +43,25 @@ export class ClientSession extends SessionBase {
   private slotsOpenAt = 0;
   private ackSequence = 0;
   private lastAckThrough = -1;
+  private hostChannel = 0;
+  private syncAttempts = 0;
   private preferredChannel: number | null = null;
   private readonly rates = new Map<number, PeerRate>();
   private get guestCount() { return Math.max(1, this.players.length - 1); }
   private ackMode: WireMode = 'bpsk';
-  private get receiptSlotMs() { return this.airtime(6, this.ackMode) + 800; }
+  private get receiptSlotMs() { return this.airtime(5, this.ackMode) + 540; }
 
   private seatsOn(channel: number) {
-    return this.players.filter(p => p.slot > 0 && (channel === 0 || channelForSlot(p.slot, this.link.numChannels) === channel));
+    return this.players.filter(p => p.slot > 0 && (sharedChannels(this.link).includes(channel) || channelForSlot(p.slot, this.link.numChannels) === channel));
   }
 
   /** A dedicated uplink can transmit as soon as the host is quiet. Seats sharing
    * a carrier take turns measured from a host broadcast, including on fallback. */
-  private async sendProposal(packet: Packet, channel: number, mode: WireMode, retry: boolean, complete: () => boolean): Promise<boolean> {
+  private async sendProposal(packet: Packet, channel: number, mode: WireMode, retry: boolean, complete: () => boolean, onAir: () => void): Promise<boolean> {
     const seats = this.seatsOn(channel);
-    if (seats.length <= 1) return this.send(packet, channel, [0], mode, 0, () => !complete());
-    const slotMs = this.airtime(12, 'bpsk-150') + this.airtime(7, 'bpsk-150') + 1350;
+    if (seats.length <= 1) return this.send(packet, channel, sharedChannels(this.link), mode, 0, () => !complete(), onAir);
+    const slotMs = this.airtime(packet.type === T.Propose ? 7 + packet.data.length : 12, mode)
+      + this.airtime(7, controlFor(mode)) + 850;
     // A peer can miss the timing anchor that its neighbor heard. Vary a retry's
     // phase so two unsynchronized seats cannot collide at the same point forever.
     const phase = retry ? Math.random() * slotMs : 0;
@@ -70,15 +74,14 @@ export class ClientSession extends SessionBase {
       const wait = offset < start ? start - offset : offset > start + 280 ? cycle + start - offset : 0;
       if (wait > 0) { await this.notifier.wait(wait); continue; }
       const latest = this.clock.now() - offset + start + 650;
-      if (await this.send(packet, channel, [0], mode, 0, () => anchor === this.slotsOpenAt && this.clock.now() <= latest && !complete())) return true;
+      if (await this.send(packet, channel, sharedChannels(this.link), mode, 0, () => anchor === this.slotsOpenAt && this.clock.now() <= latest && !complete(), onAir)) return true;
     }
     return false;
   }
   private proposalChannel(attempt: number) {
     const assigned = this.myChannel;
-    const preferShared = this.preferredChannel === 0 && this.pseq % 3 !== 0;
-    const first = preferShared ? 0 : assigned;
-    return (attempt - 1) % 4 < 2 ? first : (first === 0 ? assigned : 0);
+    const shared = sharedChannels(this.link);
+    return retryChannel([this.preferredChannel ?? assigned, ...shared.slice().reverse(), assigned], attempt);
   }
 
   private modeFor(channel: number): WireMode {
@@ -95,29 +98,24 @@ export class ClientSession extends SessionBase {
   async join(playerId = newPlayerId()): Promise<boolean> {
     this.playerId = playerId;
     this.joinState = 'joining';
-    this.link.listen([0]);
+    this.link.listen(sharedChannels(this.link));
     this.setStatus('Calling the host…');
     for (let attempt = 0; attempt < 8 && !this.closed && this.joinState === 'joining'; attempt++) {
-      const mode = attempt % 2 === 0 ? 'bpsk' : 'bpsk-150';
+      const mode = retryMode('bpsk', attempt === 0 ? 1 : attempt + 2);
       // Unseated phones may call at the same instant without hearing one another.
       // Spread discovery across the band and retry on the known table carrier.
       const lanes = this.link.numChannels - 1;
-      let channel = 0;
-      if (lanes && attempt % 2 === 0) {
-        const candidate = 1 + (attempt === 0 ? playerId % lanes : Math.floor(Math.random() * lanes));
-        if (this.link.supportsChannel?.(candidate) !== false) channel = candidate;
-      }
-      await this.send(
+      const candidate = lanes ? 1 + (playerId % lanes) : 0;
+      const initial = this.link.supportsChannel?.(candidate) === false ? 0 : candidate;
+      const channel = retryChannel([initial, ...sharedChannels(this.link).reverse()], attempt + 1);
+      try { await this.send(
         { type: T.Join, session: 0, src: SRC_NONE, playerId: this.playerId, gameId: this.gameId, name: this.name, adaptive: true, lobbyChoice:this.lobbyChoice },
-        channel, [0], mode, 0, () => this.joinState === 'joining',
-      );
-      const deadline = this.clock.now() + Math.max(1, lanes) * this.airtime(14, mode) + 1800;
-      while (!this.closed && this.joinState === 'joining' && this.clock.now() < deadline) await this.notifier.wait(deadline - this.clock.now());
+        channel, sharedChannels(this.link), mode, 0, () => this.joinState === 'joining',
+      ); } catch (error) { if (error instanceof ChannelOccupied) continue; throw error; }
+      const reply = this.airtime(14, controlFor(mode)) + 780;
+      await this.waitForFeedback(() => this.joinState !== 'joining', reply, reply * Math.max(2, lanes), sharedChannels(this.link));
       if (this.closed) return false;
-      if (this.joinState === 'joining') {
-        this.setStatus(`No reply from the host. Calling again (${attempt + 1})…`);
-        await this.notifier.wait(300 + Math.random() * Math.min(6, 2 + attempt) * this.airtime(16, mode));
-      }
+      if (this.joinState === 'joining') this.setStatus('No reply. Trying another signal…');
     }
     if (this.joinState === 'joining') {
       this.joinState = 'failed';
@@ -138,7 +136,8 @@ export class ClientSession extends SessionBase {
     if (fromScratch) this.resetLocal();
     return this.send(
       { type: T.SyncReq, session: this.sessionId, src: this.slot, have: this.have < 0 ? NO_INDEX : this.have },
-      0, [0], controlFor(this.modeFor(0)),
+      retryChannel([this.hostChannel, ...sharedChannels(this.link)], ++this.syncAttempts),
+      sharedChannels(this.link), controlFor(retryMode(this.modeFor(this.hostChannel), this.syncAttempts)),
     ).then(() => {});
   }
 
@@ -156,7 +155,7 @@ export class ClientSession extends SessionBase {
       await transferWithFeedback<SubmitResult>({
         mode: attempt => {
           channel = this.proposalChannel(attempt);
-          return this.modeFor(channel);
+          return retryMode(this.modeFor(channel), attempt);
         },
         attempts: 8, active: () => !this.closed,
         observe: (mode, delivered) => this.rates.get(delivered && o.heard ? o.heard.channel : channel)?.observe(mode, delivered),
@@ -168,23 +167,25 @@ export class ClientSession extends SessionBase {
           const retry = tried.has(channel);
           if (!retry) tried.set(channel, new Set());
           tried.get(channel)!.add(mode);
-          if (attempt > 1) this.setStatus(`Host didn't confirm, resending (${attempt})…`);
-          return this.sendProposal({ type: T.Propose, session: this.sessionId, src: this.slot, pseq: o.pseq,
-            have: this.have < 0 ? NO_INDEX : this.have, data: o.data }, channel, mode, retry, () => !!o.result);
+          if (attempt > 1) this.setStatus(`No reply. Retrying on channel ${channel + 1} at ${profileBaud(mode)} baud (attempt ${attempt}).`);
+          try { return await this.sendProposal({ type: T.Propose, session: this.sessionId, src: this.slot, pseq: o.pseq,
+            have: this.have < 0 ? NO_INDEX : this.have, data: o.data }, channel, mode, retry, () => !!o.result,
+            () => this.quality.sent(SRC_HOST, 'order', channel, mode, attempt, this.link.frequencyHz?.(channel)));
+          } catch (error) { if (error instanceof ChannelOccupied) return 'busy'; throw error; }
         },
         receipt: async mode => {
           // Several orders may arrive together. The half-duplex host sends its
           // individual receipts in sequence on the table carrier.
-          const queuedReceipts = (this.guestCount - 1) * (this.airtime(7, 'bpsk-150') + 600);
-          const deadline = this.clock.now() + queuedReceipts + this.airtime(20 + data.length, controlFor(mode)) + 2000;
-          while (!this.closed && !o.result && this.clock.now() < deadline) await this.notifier.wait(deadline - this.clock.now());
-          if (!this.closed && !o.result) await this.clock.sleep(200 + Math.random() * 800);
+          const reply = this.airtime(7, controlFor(mode)) + 730;
+          const busyBudget = reply + this.guestCount * (this.airtime(7, 'bpsk-75') + 700);
+          await this.waitForFeedback(() => !!o.result, reply, busyBudget, sharedChannels(this.link));
           // A targeted receipt names the channel and profile it decoded. A
           // matching reveal alone identifies a rate only on an unambiguous attempt.
           const heard = o.heard;
           let confirmed: WireMode | null = null;
           if (heard && tried.get(heard.channel)?.has(heard.mode)) {
             this.preferredChannel = heard.channel;
+            this.rates.get(heard.channel)?.recovered(heard.mode);
             confirmed = heard.mode;
           } else if (!heard && tried.size === 1 && tried.get(channel)?.size === 1) confirmed = mode;
           if (!this.closed) this.quality.receipt(SRC_HOST, !!o.result);
@@ -214,7 +215,7 @@ export class ClientSession extends SessionBase {
     this.changed();
   }
 
-  protected onPacket(p: Packet, _channel: number, mode: WireMode, reading?: FrameReading) {
+  protected onPacket(p: Packet, receivedChannel: number, mode: WireMode, reading?: FrameReading) {
     if (p.type === T.Welcome) {
       if (this.joinState !== 'joining' || p.src !== SRC_HOST || p.playerId !== this.playerId || p.gameId !== this.gameId) return;
       if (p.slot === SRC_NONE) {
@@ -227,10 +228,11 @@ export class ClientSession extends SessionBase {
         this.hostContact = 'heard';
         this.quality.heard(SRC_HOST, this.clock.now(), mode, reading);
         this.slot = p.slot;
+        this.hostChannel = receivedChannel;
         this.rates.clear();
-        this.preferredChannel = null;
+        this.preferredChannel = receivedChannel || null;
         if (p.adaptive || mode !== 'legacy') {
-          for (const ch of new Set([0, this.myChannel])) this.rates.set(ch, new PeerRate(mode));
+          for (const ch of new Set([...sharedChannels(this.link), this.myChannel])) this.rates.set(ch, new PeerRate(mode));
         }
         this.seals = p.seals ?? { turn:0, mask:0 };
         this.sessionId = p.session;
@@ -244,6 +246,8 @@ export class ClientSession extends SessionBase {
     }
     if (this.joinState !== 'joined' || p.session !== this.sessionId || p.src !== SRC_HOST) return;
     if (p.type !== T.Sealed && p.type !== T.Log && p.type !== T.Reject) return;
+    this.hostChannel = receivedChannel;
+    if (p.type === T.Log) this.syncAttempts = 0;
     this.quality.heard(SRC_HOST, this.clock.now(), mode, reading, p.type === T.Log ? 'update' : undefined);
     if (this.hostContact === 'lost') this.hostContact = 'heard';
     if (p.type === T.Sealed && this.game.simultaneous) {
@@ -303,13 +307,14 @@ export class ClientSession extends SessionBase {
     this.changed();
     this.notifier.notify();
     if (needAck) {
-      const channel = last <= this.lastAckThrough ? 0 : (this.preferredChannel ?? this.myChannel);
+      const channel = receivedChannel !== 0 ? receivedChannel :
+        last <= this.lastAckThrough ? 0 : (this.preferredChannel ?? this.myChannel);
       this.lastAckThrough = last;
       const earlier = this.seatsOn(channel).filter(p => p.slot < this.slot).length;
       const earliest = this.clock.now() + earlier * this.receiptSlotMs;
       const seq = ++this.ackSequence;
-      void this.send({ type: T.Ack, session: this.sessionId, src: this.slot, have: this.have, profile: last === this.have ? profileId(mode) : 0 }, channel,
-        [0], this.ackMode, earliest, () => seq === this.ackSequence).catch(e => this.setStatus(e instanceof Error ? e.message : 'Receipt failed.'));
+      void this.send({ type: T.Ack, session: this.sessionId, src: this.slot, have: this.have, profile: last === this.have ? profileId(mode) : 0, ...(receivedChannel ? { alternate: true } : {}) }, channel,
+        sharedChannels(this.link), this.ackMode, earliest, () => seq === this.ackSequence).catch(e => this.setStatus(e instanceof Error ? e.message : 'Receipt failed.'));
     }
   }
 }

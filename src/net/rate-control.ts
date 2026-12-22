@@ -3,7 +3,7 @@ import { profileBaud, RATE_LADDER, type DataMode, type WireMode } from '../modem
 /** Outbound delivery evidence belongs to one receiver on one carrier. */
 export class PeerRate {
   stable: DataMode;
-  constructor(initial: WireMode = 'qpsk') { this.stable = initial === 'bpsk-150' ? initial : 'qpsk'; }
+  constructor(initial: WireMode = 'qpsk') { this.stable = initial === 'bpsk-75' || initial === 'bpsk-150' ? initial : 'qpsk'; }
   private clean = 0;
   private probeAfter = 2;
 
@@ -19,7 +19,16 @@ export class PeerRate {
   nextWithin(maxBaud: number): DataMode {
     const next = this.next;
     if (profileBaud(next) <= maxBaud) return next;
-    return maxBaud >= 300 ? '8psk' : 'bpsk-150';
+    return maxBaud >= 300 ? '8psk' : maxBaud >= 150 ? 'bpsk-150' : 'bpsk-75';
+  }
+
+  /** Remember a matched recovery delivery at the actual profile, even on a fresh path. */
+  recovered(mode: WireMode) {
+    if (mode !== 'legacy' && RATE_LADDER.indexOf(mode) < RATE_LADDER.indexOf(this.stable)) {
+      this.stable = mode;
+      this.clean = 0;
+      this.probeAfter = 2;
+    }
   }
 
   observe(mode: WireMode, delivered: number, sent = 1) {
@@ -53,7 +62,7 @@ export function commonMode(modes: WireMode[]): WireMode {
 /** Shared by a game proposal, a text and a speed block. Only matched feedback advances the rate. */
 export async function transferWithFeedback<T>(options: {
   mode: (attempt: number) => WireMode;
-  send: (mode: WireMode, attempt: number) => Promise<boolean>;
+  send: (mode: WireMode, attempt: number) => Promise<boolean | 'busy'>;
   receipt: (mode: WireMode) => Promise<{ value: T; mode: WireMode | null } | null>;
   observe: (mode: WireMode, delivered: number) => void;
   active: () => boolean;
@@ -61,7 +70,9 @@ export async function transferWithFeedback<T>(options: {
 }): Promise<T | null> {
   for (let attempt = 1; attempt <= options.attempts && options.active(); attempt++) {
     const mode = options.mode(attempt);
-    if (!await options.send(mode, attempt) || !options.active()) return null;
+    const sent = await options.send(mode, attempt);
+    if (!sent || !options.active()) return null;
+    if (sent === 'busy') continue;
     const received = await options.receipt(mode);
     if (!options.active()) return null;
     if (!received) options.observe(mode, 0);
@@ -69,4 +80,11 @@ export async function transferWithFeedback<T>(options: {
     if (received) return received.value;
   }
   return null;
+}
+
+/** Keep a retry on a more robust profile even when it moves to an untested carrier. */
+export function retryMode(mode: WireMode, attempt: number): WireMode {
+  if (mode === 'legacy' || attempt <= 1) return mode;
+  const ceiling = attempt === 2 ? 'bpsk' : attempt === 3 ? 'bpsk-150' : 'bpsk-75';
+  return commonMode([mode, ceiling]);
 }

@@ -17,6 +17,7 @@ export interface Settings {
   unit: number | null;
   panel: Panel;
   place: number | null;
+  groupSite: number | null;
   rival: number | null;
   enemyVessel: number | null;
   system: System | null;
@@ -51,6 +52,7 @@ export const freshSettings = (): Settings => ({
   unit: null,
   panel: 'ship',
   place: null,
+  groupSite: null,
   rival: null,
   enemyVessel: null,
   system: null,

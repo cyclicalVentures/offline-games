@@ -16,7 +16,7 @@ const four: [number, number][] = [
   [INV_SQRT2, INV_SQRT2], [INV_SQRT2, -INV_SQRT2], [-INV_SQRT2, INV_SQRT2], [-INV_SQRT2, -INV_SQRT2],
 ];
 export const POINTS: Record<WireMode, [number, number][]> = {
-  bpsk: [[1, 0], [-1, 0]], 'bpsk-150': [[1, 0], [-1, 0]], legacy: four, qpsk: four,
+  bpsk: [[1, 0], [-1, 0]], 'bpsk-75': [[1, 0], [-1, 0]], 'bpsk-150': [[1, 0], [-1, 0]], legacy: four, qpsk: four,
   'qpsk-600': four, '8psk': eight, '8psk-600': eight,
 };
 

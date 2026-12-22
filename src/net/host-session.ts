@@ -5,12 +5,15 @@ import { TurnInbox, sameBytes } from '../play/turn-batch';
 import type { FrameReading, Link } from './link';
 import type { HostCheckpoint } from './host-checkpoint';
 import { encodeName, type LogEntry, logPacketSize, NO_INDEX, type Packet, SLOT_SYSTEM, SRC_HOST, SRC_NONE, T } from './packet';
-import { commonMode, PeerRate } from './rate-control';
-import { channelForSlot, encodeStart, SessionBase, SYS_NAME, SYS_REVEAL, type SessionOptions } from './session-base';
+import { retryChannel, sharedChannels } from './acoustic-channels';
+import { commonMode, PeerRate, retryMode } from './rate-control';
+import { ChannelOccupied, channelForSlot, encodeStart, SessionBase, SYS_NAME, SYS_REVEAL, type SessionOptions } from './session-base';
 
 interface ClientInfo {
   lobbyChoice?:number;
   rate: PeerRate | null;
+  downlink?: number;
+  uplink?: number;
   slot: number;
   name: string;
   playerId: number;
@@ -19,7 +22,7 @@ interface ClientInfo {
   /** Highest index we assume they have (>= acked; includes their own just-committed proposal). */
   assumed: number;
   lastPseq: number;
-  receipt?: { through: number; profile: number };
+  receipt?: { through: number; profile: number; channel: number };
   misses: number;
   lost: boolean;
 }
@@ -32,7 +35,7 @@ export class HostSession extends SessionBase {
   private hashes: number[] = [];
   /** Highest log index broadcast at least once. */
   private sentUpTo = -1;
-  private control: { p: Packet; channel: number; mode: WireMode; earliest?: number }[] = [];
+  private control: { p: Packet; channel: number; mode: WireMode; earliest?: number; retry?: boolean }[] = [];
   private pumping = false;
   private pseq = 0;
   private inbox = new TurnInbox();
@@ -47,7 +50,7 @@ export class HostSession extends SessionBase {
     const heard = profileFromId(profile) ??
       commonMode([...this.clients.values()].filter(c => !c.lost).map(c => c.rate?.next ?? 'bpsk'));
     this.control.push({
-      channel: 0,
+      channel: this.clients.get(target)?.downlink ?? 0,
       mode: controlFor(heard),
       // If the host tapped Seal alongside its guests, give their preambles time
       // to reach the receiver before announcing the host's own order.
@@ -115,7 +118,7 @@ export class HostSession extends SessionBase {
 
   private get clientChannels(): number[] {
     if (this.lobbyOpen) return Array.from({ length: this.link.numChannels }, (_, i) => i);
-    return [...new Set([0, ...[...this.clients.keys()].map(slot => channelForSlot(slot, this.link.numChannels))])];
+    return [...new Set([...sharedChannels(this.link), ...[...this.clients.keys()].map(slot => channelForSlot(slot, this.link.numChannels))])];
   }
 
   openLobby() {
@@ -186,7 +189,9 @@ export class HostSession extends SessionBase {
         this.debug(`${c.name} joined as slot ${slot}`);
         this.changed();
       }
+      const answerOn = sharedChannels(this.link).includes(channel) ? channel : 0;
       if (c) {
+        c.downlink = answerOn;
         this.quality.heard(c.slot, this.clock.now(), mode, reading);
         if (this.lobbyOpen && c.lobbyChoice!==p.lobbyChoice) {
           c.lobbyChoice=p.lobbyChoice;
@@ -198,7 +203,7 @@ export class HostSession extends SessionBase {
       this.control.push({
         p: { type: T.Welcome, session: this.sessionId, src: SRC_HOST, playerId: p.playerId, slot: c ? c.slot : SRC_NONE, gameId: this.gameId, logLen: this.log.length, adaptive: true,
           seals:c && this.started && this.game.simultaneous ? { turn:this.game.simultaneous.turn, mask:this.inbox.mask } : undefined },
-        channel: 0, mode: controlFor(mode),
+        channel: answerOn, mode: controlFor(mode),
       });
       if (c && p.name && c.name !== p.name) {
         c.name = p.name;
@@ -216,10 +221,14 @@ export class HostSession extends SessionBase {
       c.lost = false;
       this.setStatus(`${c.name} is back`);
     }
-    c.misses = 0;
+    // Hearing another order proves its uplink. Only confirmation of a reveal
+    // proves the downlink and resets its consecutive missed replies.
+    c.uplink = channel;
+    if (p.type !== T.Ack && sharedChannels(this.link).includes(channel)) c.downlink = channel;
     switch (p.type) {
       case T.Propose: {
         // the client's own report of what it has is authoritative
+        if (p.have !== NO_INDEX && p.have >= this.log.length - 1) c.misses = 0;
         c.acked = c.assumed = Math.min(p.have === NO_INDEX ? -1 : p.have, this.log.length - 1);
         if (this.game.simultaneous) {
           const prev = this.receipts.get(c.slot);
@@ -227,7 +236,7 @@ export class HostSession extends SessionBase {
             const mask = prev.turn === this.game.simultaneous.turn ? this.inbox.mask : (1 << this.players.length) - 1;
             this.sealed(c.slot, p.pseq, prev.turn, mask, profileId(mode), channel);
           } else if (!this.stage(c.slot, p.data, p.pseq, profileId(mode), channel)) {
-            this.control.push({ p:{ type:T.Reject, session:this.sessionId, src:SRC_HOST, target:c.slot, pseq:p.pseq, code:1 }, channel:0, mode:controlFor(mode) });
+            this.control.push({ p:{ type:T.Reject, session:this.sessionId, src:SRC_HOST, target:c.slot, pseq:p.pseq, code:1 }, channel:c.downlink ?? 0, mode:controlFor(mode) });
           }
           break;
         }
@@ -247,7 +256,11 @@ export class HostSession extends SessionBase {
         break;
       }
       case T.Ack:
-        c.receipt = { through: p.have, profile: p.profile };
+        c.receipt = { through: p.have, profile: p.profile, channel: p.alternate ? this.link.recoveryChannel ?? 0 : 0 };
+        if (p.have !== NO_INDEX && p.have >= c.acked && p.profile) {
+          c.downlink = c.receipt.channel;
+          if (p.have >= this.log.length - 1) c.misses = 0;
+        }
         c.acked = Math.max(c.acked, Math.min(p.have === NO_INDEX ? -1 : p.have, this.log.length - 1));
         c.assumed = Math.max(c.assumed, c.acked);
         break;
@@ -279,7 +292,13 @@ export class HostSession extends SessionBase {
       while (!this.closed) {
         const ctl = this.control.shift();
         if (ctl) {
-          await this.send(ctl.p, ctl.channel, this.clientChannels, ctl.mode, ctl.earliest);
+          try {
+            await this.send(ctl.p, ctl.channel, this.clientChannels, ctl.mode, ctl.earliest);
+          } catch (error) {
+            if (!(error instanceof ChannelOccupied)) throw error;
+            const other = sharedChannels(this.link).find(ch => ch !== ctl.channel);
+            if (!ctl.retry && other !== undefined) this.control.unshift({ ...ctl, channel: other, retry: true });
+          }
           continue;
         }
         const lag = this.lagging();
@@ -296,36 +315,54 @@ export class HostSession extends SessionBase {
         }
         const end = entries[entries.length - 1].index;
         const hash = this.hashes[end];
-        const members = [...this.clients.values()].filter(c => !c.lost);
-        const mode = commonMode(members.map(c => c.rate?.next ?? 'legacy'));
         const awaiting = lag.filter(c => c.assumed < end && c.assumed >= from - 1);
+        // After a miss, let the most delayed seat pick the frequency for this
+        // replay. Other guests can already listen on both shared carriers.
+        const next = awaiting.reduce<ClientInfo | undefined>((a, c) => !a || a.misses < c.misses ? c : a, undefined);
+        const channel = retryChannel([next?.downlink ?? 0, ...sharedChannels(this.link)], (next?.misses ?? 0) + 1);
+        const mode = commonMode(awaiting.map(c => retryMode(c.rate?.next ?? 'legacy', c.misses + 1)));
         for (const peer of awaiting) peer.receipt = undefined;
-        await this.send({ type: T.Log, session: this.sessionId, src: SRC_HOST, hash, entries }, 0, this.clientChannels, mode);
-        this.sentUpTo = Math.max(this.sentUpTo, end);
-        // wait for ACKs from everyone still behind `end`
-        // Healthy seats acknowledge in parallel. Leave time for even the last
-        // assigned seat to use its shared-carrier slot on a weak audio route.
-        const lastSlot = Math.max(1, ...awaiting.map(c => c.slot));
-        const window = 1000 + lastSlot * (this.airtime(6, controlFor(mode)) + 800);
-        const deadline = this.clock.now() + window;
-        const waitingFor = () => this.lagging().filter((c) => c.assumed < end && c.assumed >= from - 1);
-        while (!this.closed && waitingFor().length && this.clock.now() < deadline && !this.control.length)
-          await this.notifier.wait(deadline - this.clock.now());
-        if (this.closed) return;
-        if (this.control.length) continue;
-        for (const peer of awaiting) {
-          this.quality.receipt(peer.slot, peer.acked >= end);
-          if (peer.acked < end) peer.rate?.observe(mode, 0);
-          else if (peer.receipt?.through === end && peer.receipt.profile === profileId(mode)) peer.rate?.observe(mode, 1);
+        try { if (!await this.send({ type: T.Log, session: this.sessionId, src: SRC_HOST, hash, entries }, channel, this.clientChannels, mode, 0, () => true,
+          () => awaiting.forEach(c => this.quality.sent(c.slot, 'update', channel, mode, c.misses + 1, this.link.frequencyHz?.(channel))))) return;
+        } catch (error) {
+          if (!(error instanceof ChannelOccupied)) throw error;
+          for (const c of awaiting) {
+            if (++c.misses >= 8) c.lost = true;
+          }
+          this.setStatus('Channel occupied. Trying another frequency…');
+          // A wholly undelivered broadcast is still in the log for rejoin.
+          if (awaiting.every(c => c.lost)) return;
+          continue;
         }
+        this.sentUpTo = Math.max(this.sentUpTo, end);
+        const waitingFor = () => awaiting.filter(c => !c.lost && c.assumed < end);
+        const ack = this.airtime(5, controlFor(mode));
+        // Dedicated uplinks reply in parallel. Allow later time slots only for
+        // guests that may actually need to answer on a shared carrier.
+        const lastShared = Math.max(1, ...awaiting.filter(c => channel !== 0 || this.link.numChannels === 1
+          || c.misses > 0 || sharedChannels(this.link).includes(c.uplink ?? -1)).map(c => c.slot));
+        const quiet = ack + 780 + (lastShared - 1) * (ack + 540);
+        await this.waitForFeedback(() => !waitingFor().length || !!this.control.length, quiet, quiet + 2 * ack + 700, this.clientChannels);
+        if (this.closed) return;
+        for (const peer of awaiting) {
+          const confirmed = peer.acked >= end;
+          if (!confirmed && this.control.length) continue;
+          this.quality.receipt(peer.slot, confirmed);
+          if (!confirmed) peer.rate?.observe(mode, 0);
+          else if (peer.receipt?.through === end && peer.receipt.channel === channel && peer.receipt.profile === profileId(mode)) {
+            if (awaiting.length === 1) peer.rate?.recovered(mode);
+            peer.rate?.observe(mode, 1);
+          }
+        }
+        if (this.control.length) continue;
         for (const c of waitingFor()) {
           c.misses++;
           this.debug(`no ack from ${c.name} (${c.misses})`);
-          if (c.misses >= 5) {
+          if (c.misses >= 8) {
             c.lost = true;
             this.setStatus(`Lost contact with ${c.name}. Move phones closer. Their phone can request an update.`);
           } else {
-            this.setStatus(`Resending to ${c.name}…`);
+            this.setStatus(`No reply from ${c.name}. Retrying the round update…`);
           }
         }
         if (!this.lagging().length) this.setStatus('');

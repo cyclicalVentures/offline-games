@@ -10,6 +10,7 @@ interface Heard {
 
 interface PeerHistory {
   heard?: Heard;
+  send?: PeerConnection['lastSend'];
   data?: PeerConnection['lastData'];
   replies: boolean[];
 }
@@ -35,6 +36,10 @@ export class ConnectionQuality {
     }
   }
 
+  sent(slot: number, kind: 'order' | 'update', channel: number, mode: WireMode, attempt: number, carrierHz?: number) {
+    this.history(slot).send = { kind, channel, carrierHz, modulation: MODE_LABEL[mode], baud: profileBaud(mode), attempt };
+  }
+
   receipt(slot: number, confirmed: boolean) {
     const { replies } = this.history(slot);
     replies.push(confirmed);
@@ -57,7 +62,7 @@ export class ConnectionQuality {
       } : undefined,
       attempts: replies.length,
       confirmed: replies.filter(Boolean).length,
-      lastData: peer?.data,
+      lastData: peer?.data, lastSend: peer?.send,
     };
   }
 }

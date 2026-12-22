@@ -2,12 +2,12 @@ import { controlFor, profileFromId, profileId, type WireMode } from '../modem/pa
 import { transferWithFeedback } from './rate-control';
 import { Signal, SPEED_BLOCK_BYTES, SPEED_BLOCKS, type SpeedSignal } from './table-frame';
 
-type Send = (type: SpeedSignal, peer: number, token: number, body: Uint8Array, current?: () => boolean, mode?: WireMode) => Promise<boolean>;
+type Send = (type: SpeedSignal, peer: number, token: number, body: Uint8Array, current?: () => boolean, mode?: WireMode, attempt?: number, channel?: number) => Promise<boolean>;
 export interface SpeedResult {
   peer: number; token: number; mode: WireMode;
   stage: 'sending' | 'block-ack' | 'report' | 'complete' | 'partial' | 'unconfirmed' | 'failed' | 'cancelled';
   sent: number; attempt: number; confirmed: number | null; startedAt: number; endedAt: number | null;
-  transmissions: { block: number; mode: WireMode }[];
+  transmissions: { block: number; mode: WireMode; carrierHz?: number }[];
 }
 
 const ALL_BLOCKS = (1 << SPEED_BLOCKS) - 1;
@@ -21,8 +21,8 @@ export class LinkSpeedTest {
   private finalReport = false;
   private block: { index: number; tried: Set<WireMode>; confirmedMode: WireMode | null } | null = null;
 
-  constructor(private send: Send, private changed: () => void, private reportTimeoutMs: number,
-    private modeFor: (peer: number) => WireMode, private observe: (peer: number, mode: WireMode, count: number, total: number) => void) {}
+  constructor(private send: Send, private changed: () => void, private reportTimeoutMs: (mode: WireMode) => number,
+    private modeFor: (peer: number, attempt?: number) => WireMode, private observe: (peer: number, mode: WireMode, count: number, total: number) => void, private carrierHz: () => number | undefined) {}
 
   get active(): boolean { return !!this.result && this.result.endedAt === null; }
 
@@ -36,7 +36,7 @@ export class LinkSpeedTest {
     this.seen.clear();
   }
 
-  receive(type: SpeedSignal, peer: number, token: number, data: Uint8Array, mode: WireMode) {
+  receive(type: SpeedSignal, peer: number, token: number, data: Uint8Array, mode: WireMode, channel = 0) {
     if (this.closed) return;
     const previous = this.seen.get(peer);
     const known = previous?.token === token ? previous.mask : 0;
@@ -45,10 +45,10 @@ export class LinkSpeedTest {
       this.seen.set(peer, { token, mask });
       if (mode !== 'legacy') {
         const tag = (data[0] << 3) | profileId(mode);
-        void this.send(Signal.SpeedReport, peer, token, Uint8Array.of(mask, tag), undefined, controlFor(mode));
+        void this.send(Signal.SpeedReport, peer, token, Uint8Array.of(mask, tag), undefined, controlFor(mode), 1, channel);
       }
     } else if (type === Signal.SpeedRequest) {
-      void this.send(Signal.SpeedReport, peer, token, Uint8Array.of(known));
+      void this.send(Signal.SpeedReport, peer, token, Uint8Array.of(known), undefined, controlFor(mode), 1, channel);
     } else {
       const run = this.result;
       if (!this.active || !run || run.peer !== peer || run.token !== token) return;
@@ -61,13 +61,14 @@ export class LinkSpeedTest {
       } else return;
       this.mask |= data[0];
       this.wake?.();
+      return true;
     }
   }
 
-  private waitForReply(): Promise<void> {
+  private waitForReply(mode: WireMode): Promise<void> {
     return new Promise(resolve => {
       const finish = () => { clearTimeout(timer); this.wake = null; resolve(); };
-      const timer = setTimeout(finish, this.reportTimeoutMs);
+      const timer = setTimeout(finish, this.reportTimeoutMs(mode));
       this.wake = finish;
     });
   }
@@ -89,17 +90,17 @@ export class LinkSpeedTest {
       const send = async (mode: WireMode, attempt: number) => {
         run.mode = mode; run.attempt = attempt; run.stage = 'sending';
         block.tried.add(mode); this.changed();
-        if (!await this.send(Signal.SpeedBlock, peer, token, body, active, mode)) { localFailure = true; return false; }
+        if (!await this.send(Signal.SpeedBlock, peer, token, body, active, mode, attempt)) { localFailure = true; return false; }
         if (attempt === 1) run.sent++;
-        run.transmissions.push({ block: i, mode }); this.changed();
+        run.transmissions.push({ block: i, mode, carrierHz: this.carrierHz() }); this.changed();
         return true;
       };
       if (initial === 'legacy') await send('legacy', 1);
       else await transferWithFeedback({
-        mode: () => this.modeFor(peer), send, active, attempts: 3,
+        mode: attempt => this.modeFor(peer, attempt), send, active, attempts: 5,
         observe: (mode, delivered) => this.observe(peer, mode, delivered, 1),
-        receipt: async () => {
-          if (!block.confirmedMode) { run.stage = 'block-ack'; this.changed(); await this.waitForReply(); }
+        receipt: async mode => {
+          if (!block.confirmedMode) { run.stage = 'block-ack'; this.changed(); await this.waitForReply(mode); }
           return block.confirmedMode ? { value: true, mode: block.confirmedMode } : null;
         },
       });
@@ -110,8 +111,8 @@ export class LinkSpeedTest {
       run.stage = 'report';
       for (let attempt = 1; attempt <= 2 && active() && !this.finalReport; attempt++) {
         run.attempt = attempt; this.changed();
-        if (!await this.send(Signal.SpeedRequest, peer, token, new Uint8Array(0), active)) { localFailure = true; break; }
-        if (!this.finalReport && active()) await this.waitForReply();
+        if (!await this.send(Signal.SpeedRequest, peer, token, new Uint8Array(0), active, controlFor(this.modeFor(peer, attempt)), attempt)) { localFailure = true; break; }
+        if (!this.finalReport && active()) await this.waitForReply(this.modeFor(peer, attempt));
       }
     }
     if (active()) {

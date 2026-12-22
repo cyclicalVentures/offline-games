@@ -20,7 +20,7 @@ export class FleetController extends TableController<Order, Options, Hull, Fleet
         hulls: HULLS,
         id: FLEET_GAME_ID,
         save: 'last-light.fleet.local.' + FLEET_RULES,
-        hostSave: 'last-light.fleet.hosted.' + FLEET_RULES,
+        hostSave: 'last-light.fleet.hosted.' + FLEET_GAME_ID + '.' + FLEET_RULES,
         config: encodeConfig,
         encode: (slot, o) => encodeOrder(game, slot, o),
       },

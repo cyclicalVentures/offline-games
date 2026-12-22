@@ -21,7 +21,7 @@ import { loadPlayerId, loadPlayerName, savePlayerName } from '../../../../settin
 import { thrust, weight } from '../upgrades';
 import { colors, escape, symbols, title } from './visuals';
 import { handoffScreen, lobbyScreen, newSetup, setupScreen, waitingScreen } from './setup';
-import { animateSailingOrders, containCamera, mapScreen, placeMapNote, position } from './map';
+import { animateSailingOrders, containCamera, mapScreen, layoutChart, position } from './map';
 import { crewGroups, energyRail, panel } from './panels';
 import { connectionRows } from './connections';
 import { guideCount } from './guide';
@@ -92,6 +92,20 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
     'fl-installed',
     (navigator as Navigator & { standalone?: boolean }).standalone === true,
   );
+  // Installed Safari can report a layout viewport taller than its visible content.
+  // The visual viewport also changes as the keyboard and browser controls move.
+  const viewport = window.visualViewport;
+  function fitViewport() {
+    if (viewport && viewport.scale !== 1) return;
+    const height = viewport?.height || window.innerHeight;
+    if (height > 0) root.style.setProperty('--fl-visible-height', height + 'px');
+    root.style.setProperty('--fl-visible-top', (viewport?.offsetTop ?? 0) + 'px');
+  }
+  fitViewport();
+  viewport?.addEventListener('resize', fitViewport);
+  viewport?.addEventListener('scroll', fitViewport);
+  window.addEventListener('resize', fitViewport);
+  window.addEventListener('pageshow', fitViewport);
   const options = () => ({
     length: setup.length,
     campaign: setup.campaign,
@@ -294,9 +308,9 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
     if (!play) return;
     const max = play.state.ships[play.slot].levels.industry === 3 ? 2 : 1;
     ui.build = item;
+    if (draft!.builds.length >= max) { warn('Cancel a queued build at your home port first.'); return; }
     change((o) => {
-      if (o.builds.length >= max) o.builds[o.builds.length - 1] = item;
-      else o.builds.push(item);
+      o.builds.push(item);
     });
   }
   function fit(path: Path, level: number) {
@@ -353,7 +367,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
   }
   function armReplay() {
     clearTimeout(timer);
-    if (!replay || replay.done || sheet) return;
+    if (!replay || replay.done || sheet || ui.groupSite !== null) return;
     const step = replay.steps[replay.at];
     if (replay.playedAt !== replay.at) {
       fx.play(step.events, replay.shared ? -1 : replay.slot, controller.state.kind === 'local', muted);
@@ -467,6 +481,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       overlay(sheet, {
         game: g,
         guidePage: ui.guide,
+        play,
         connections: sheet === 'connections' ? controller.connections : [],
         setup,
         roundPage: battlePage,
@@ -477,7 +492,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
         confirmSlot,
         shared: replay ? replay.shared : c.handoff || !play,
       });
-    if (play) placeMapNote(root, play);
+    if (play) layoutChart(root, play);
     root.style.setProperty('--fl-active-flag', colors[play?.slot ?? 0]);
     animateScores(
       root,
@@ -512,6 +527,32 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       s = g.state,
       id = Number(el.dataset.id),
       raw = el.dataset.id ?? '';
+    if (play) {
+      const group = el.closest<HTMLElement>('[data-group-site]');
+      if (group || action === 'map-group' || action === 'close-map-group') {
+        const previous = ui.groupSite;
+        ui.groupSite = action === 'close-map-group' ? null : Number(group?.dataset.groupSite ?? id);
+        draw();
+        const focus = ui.groupSite === null
+          ? `.fl-chart-svg [data-group-site="${previous}"][tabindex]`
+          : play.replay ? '.fl-chart-muster [data-action="close-map-group"]' : '.fl-chart-muster .fl-chart-choice';
+        root.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
+        armReplay();
+        return;
+      }
+      ui.groupSite = null;
+      if (!play.replay && action === 'review-edit') {
+        closeOverlay();
+        const item = el.dataset.edit;
+        if (item === 'system-repair' || item === 'vessel-repair') action = item;
+        else {
+          resetUnit(item === 'vessel' ? id : null);
+          if (item === 'build' || item === 'crew' || item === 'refit' || item === 'courses') panelTo(item);
+          draw();
+          return;
+        }
+      }
+    }
     if (action === 'dismiss' && el !== eventTarget) return;
     if (action === 'close-sheet' || action === 'dismiss') {
       closeOverlay();
@@ -523,6 +564,8 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       action === 'menu' ||
       action === 'guide' ||
       action === 'connections' ||
+      action === 'orders' ||
+      action === 'accounts' ||
       action === 'card' ||
       action === 'battle-report' ||
       action === 'leave-game' ||
@@ -862,9 +905,9 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       case 'build':
         build();
         return;
-      case 'clear-build':
+      case 'cancel-build':
         change((o) => {
-          o.builds = [];
+          o.builds.splice(id, 1);
         });
         return;
       case 'crew':
@@ -998,7 +1041,14 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
         else draw();
         return;
       }
-      case 'aim':
+      case 'aim': {
+        const group = targetElement?.closest<HTMLElement>('[data-group-site]');
+        if (group || a === 'map-group') {
+          ui.aim = true;
+          ui.groupSite = Number(group?.dataset.groupSite ?? id);
+          draw();
+          return;
+        }
         if (a === 'map-ship' && id !== play.slot) aim(id);
         else if (a === 'pick-system' && target) chooseTarget(target.dataset.id as System);
         else if (a === 'map-vessel' && play.state.vessels.some((b) => b.id === id && b.slot !== play!.slot)) {
@@ -1017,6 +1067,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
           });
         }
         return;
+      }
       case 'ready':
         lock();
         return;
@@ -1057,6 +1108,12 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
         closeOverlay();
         draw();
         armReplay();
+      } else if (ui.groupSite !== null) {
+        const old = ui.groupSite;
+        ui.groupSite = null;
+        draw();
+        armReplay();
+        root.querySelector<HTMLElement>(`.fl-chart-svg [data-group-site="${old}"][tabindex]`)?.focus({preventScroll:true});
       } else if (ui.scores) {
         ui.scores = false;
         draw();
@@ -1097,6 +1154,12 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
     clearTimeout(timer);
     clearTimeout(warningTimer);
     controller.onChange = null;
+    viewport?.removeEventListener('resize', fitViewport);
+    viewport?.removeEventListener('scroll', fitViewport);
+    window.removeEventListener('resize', fitViewport);
+    window.removeEventListener('pageshow', fitViewport);
+    root.style.removeProperty('--fl-visible-height');
+    root.style.removeProperty('--fl-visible-top');
     gestures.destroy();
     fx.close();
     root.removeEventListener('click', click);

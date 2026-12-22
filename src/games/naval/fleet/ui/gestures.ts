@@ -75,7 +75,7 @@ export function mapGestures(root: HTMLElement, a: Actions) {
     blockClick = 0;
     const el = e.target instanceof Element ? e.target : null,
       v = a.play();
-    if (!v || root.querySelector('.fl-scrim') || !el) return;
+    if (!v || !el || root.querySelector('.fl-scrim') || el.closest('.fl-chart-picker')) return;
     const p = { x: e.clientX, y: e.clientY };
     if (onMap(p) || grab) pointers.set(e.pointerId, p);
     if (pointers.size >= 2 && onMap(p)) {
@@ -91,7 +91,9 @@ export function mapGestures(root: HTMLElement, a: Actions) {
       e.preventDefault();
       return;
     }
-    const key = closestAction(el),
+    const touched = closestAction(el);
+    // The count opens the same picker on tap. Its drag belongs to the visible ship.
+    const key = touched?.closest<HTMLElement>('.fl-token') ?? touched,
       k = key?.dataset.action ?? '',
       id = key?.dataset.id;
     const crew = el.closest<HTMLElement>('[data-crew]')?.dataset.crew;
@@ -176,6 +178,7 @@ export function mapGestures(root: HTMLElement, a: Actions) {
     if (
       grab.action === 'aim' &&
       key?.dataset.action === 'map-ship' &&
+      !key.closest('[data-group-site]') &&
       Number(key.dataset.id) !== v.slot &&
       v.ui.rival !== Number(key.dataset.id)
     )
@@ -263,7 +266,14 @@ export function mapGestures(root: HTMLElement, a: Actions) {
   }
   function wheel(e: WheelEvent) {
     const v = a.play();
-    if (!v || !chart()?.contains(e.target as Node) || root.querySelector('.fl-scrim')) return;
+    if (
+      !v ||
+      !(e.target instanceof Element) ||
+      !chart()?.contains(e.target) ||
+      e.target.closest('.fl-chart-picker,.fl-chart-key') ||
+      root.querySelector('.fl-scrim')
+    )
+      return;
     e.preventDefault();
     const p = coords({ x: e.clientX, y: e.clientY });
     v.ui.camera.zoom = Math.max(1, Math.min(3.8, v.ui.camera.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));

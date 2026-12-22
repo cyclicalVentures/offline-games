@@ -23,7 +23,7 @@ function pages(length: Length, campaign: boolean): GuidePage[] {
     {
       heading: 'What should I do first?',
       paragraphs: [
-        'Your flagship is your largest ship. Drag it to the power station in your bay. Tap the flag above it to order a capture. Send your landing craft to your second scrapyard and tap its flag too.',
+        'Your flagship is your largest ship. Drag it to the power station in your bay. Tap Capture at your destination. Send your landing craft to your second scrapyard and order that craft to Capture too.',
         'Tap Home port, choose a bot and tap Build. Pull Ready to commit your orders. If you take both outposts, their bots will start making energy and titanium for you this round.',
       ],
       picture: 'landing',
@@ -47,7 +47,7 @@ function pages(length: Length, campaign: boolean): GuidePage[] {
     {
       heading: 'How do I take an outpost?',
       paragraphs: [
-        'Tap the flag at your destination to send your crane crew ashore for 10 energy. Each defending bot delays your capture by one turn. Neutral bots let you land and go to work for you when your flag goes up.',
+        'Tap Capture at your destination to send your crane crew ashore for 10 energy. Each defending bot delays your capture by one turn. Neutral bots let you land and go to work for you when your flag goes up.',
         'A landing craft can capture for free. It normally finishes 3rd at an undefended outpost. If rival captains finish together, the flag stays put. Only a flagship can light the lighthouse lamp.',
       ],
       picture: 'tug',
@@ -80,7 +80,7 @@ function pages(length: Length, campaign: boolean): GuidePage[] {
       heading: 'How do I build my fleet?',
       paragraphs: [
         'Tap Home port to build a bot or vessel. The port can finish one each round, even while your flagship is at sea. A new bot boards your flagship if it’s home. Otherwise it waits at the port.',
-        'Tap Refit to pick one flagship upgrade. Your crew fits it at the end of the round if your flagship finishes at a place you own. Each path has three levels. Fit them in order.',
+        'Tap Upgrades to pick one flagship upgrade. Your crew fits it at the end of the round if your flagship finishes at a place you own. Each path has three levels. Buy them in order.',
       ],
       picture: 0,
     },

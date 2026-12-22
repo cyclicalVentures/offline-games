@@ -40,12 +40,12 @@ body:has(.fl-app) {
   min-width: 0;
   max-width: none;
   height: 100%;
-  height: 100dvh;
+  height: var(--fl-visible-height, 100dvh);
   min-height: 0;
   max-height: none;
   margin: 0;
   position: fixed;
-  inset: 0 0 auto;
+  inset: var(--fl-visible-top, 0px) 0 auto;
   isolation: isolate;
   overflow: hidden;
   display: grid;
@@ -64,18 +64,6 @@ body:has(.fl-app) {
   box-sizing: border-box;
   text-align: left;
   padding: 0;
-}
-/* Installed iOS can give dvh the height below the status bar. The large viewport
-   paints the cover and rails underneath the system chrome; only their controls are inset. */
-@media (display-mode: standalone), (display-mode: fullscreen) {
-  .fl-app {
-    height: 100vh;
-    height: 100lvh;
-  }
-}
-.fl-app.fl-installed {
-  height: 100vh;
-  height: 100lvh;
 }
 .fl-app *,
 .fl-app *::before,
@@ -490,12 +478,19 @@ body:has(.fl-app) {
 .fl-length button {
   flex: 1;
   display: flex;
+  position: relative;
   flex-direction: column;
   gap: 5px;
   min-height: 80px;
 }
 .fl-length strong {
   font-size: 22px;
+}
+.fl-length strong span {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  font-size: 10px;
 }
 .fl-length span,
 .fl-length small {
@@ -3155,4 +3150,47 @@ body:has(.fl-app) {
   .fl-sheet-guide h3, .fl-sheet-guide p, .fl-sheet-guide .fl-guide-controls { grid-column: 2; margin: 0; }
   .fl-sheet-guide h3 { grid-row: 2; font-size: 22px; }
   .fl-sheet-guide p { font-size: 14px; line-height: 1.3; }
+}
+
+@media (orientation: portrait) {
+  .fl-prep { display: flex; flex-direction: column; }
+  .fl-prep-art { flex: 1 1 0; min-height: 0; }
+  .fl-prep > .fl-form { flex: 0 1 auto; min-height: 0; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
+  .fl-prep > .fl-form > * { flex-shrink: 0; }
+  .fl-cover-bill { min-height: 0; max-height: 100%; overflow-y: auto; }
+}
+.fl-command-panel, .fl-sheet { overflow-y: auto; overscroll-behavior: contain; }
+.fl-command-panel > * { flex-shrink: 0; }
+.fl-game:has(.fl-logbar) { grid-template-rows: calc(var(--fl-score-height) + var(--fl-safe-top)) auto minmax(0, min(calc(100vw + 34px), calc(100% - 303px - var(--fl-safe-top) - var(--fl-safe-bottom)))) minmax(0, 1fr); }
+.fl-logbar { display: flex; min-height: 44px; gap: 8px; }
+.fl-logbar button.fl-round-card, .fl-logbar button.fl-hold-open { margin: 0; border: 0; padding: 4px 0; background: transparent; }
+.fl-logbar button.fl-round-card { display: block; flex: 1 1 80px; min-width: 0; text-align: left; }
+.fl-round-card > small, .fl-round-card > b { display: block; line-height: 1.08; overflow: hidden; text-overflow: ellipsis; }
+.fl-round-card > small, .fl-hold-item small { color: #edd5a7; font: 700 13px/1.1 var(--cond); }
+.fl-round-card .fl-icon { width: 10px; height: 10px; }
+.fl-logbar button.fl-hold-open { display: flex; flex: 0 1 auto; align-items: center; gap: clamp(6px, 2.8vw, 16px); color: var(--cream); }
+.fl-hold-item { display: grid; text-align: left; white-space: nowrap; font: 700 16px/1.1 var(--cond); }
+.fl-bot-key { display: inline-flex; align-items: center; gap: 2px; font: 700 16px/1.1 var(--cond); }
+.fl-bot-key svg { width: 15px; height: 15px; }
+.fl-rail { gap: clamp(4px, 1.5vw, 12px); }
+.fl-rail .fl-review-orders { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 3px 8px; }
+.fl-review-orders .fl-icon { width: 17px; }
+.fl-rail .fl-energy { flex: 1 1 auto; min-width: 0; }
+.fl-build-queue { display: flex; gap: 5px; }
+.fl-build-queue button { padding: 3px 7px; font-size: 15px; }
+.fl-panel-buttons > small { line-height: 1.1; }
+.fl-sheet-orders h3, .fl-sheet-accounts h3 { font: 700 21px var(--cond); margin: 12px 0 5px; }
+.fl-sheet-accounts p, .fl-sheet-orders p { margin: 7px 0; font-size: 15px; }
+.fl-income-totals { display: flex; gap: 20px; }
+.fl-income-totals dt { font: 700 15px var(--cond); }
+.fl-income-totals dd { margin: 0; color: #285545; font: 700 25px var(--cond); }
+.fl-ledger, .fl-order-list { list-style: none; padding: 0; margin: 0; }
+.fl-ledger li, .fl-order-list li { border-top: 1px solid #bea575; padding: 7px 0; }
+.fl-ledger li { display: grid; align-items: baseline; grid-template-columns: 1fr auto; }
+.fl-ledger small { grid-column: 1/-1; }
+.fl-order-list li button { display: flex; width: 100%; align-items: center; justify-content: space-between; padding: 2px 0; background: none; border: 0; text-align: left; color:#213d3a; }
+.fl-order-list small, .fl-ledger small { display: block; font: 14px/1.35 'Trebuchet MS', system-ui, sans-serif; }
+.fl-order-list svg { flex: 0 0 17px; }
+@media (min-width: 740px) and (min-aspect-ratio: 1/1), (max-height: 480px) and (min-aspect-ratio: 1/1) {
+  .fl-game:has(.fl-logbar) { grid-template-rows: calc(var(--fl-score-height) + var(--fl-safe-top)) auto minmax(0,1fr); }
 }

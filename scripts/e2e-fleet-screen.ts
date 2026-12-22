@@ -26,6 +26,18 @@ async function waitForLayout(p: Page) {
     await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   });
 }
+async function visibleHeight(p: Page, height: number, top = 0) {
+  await p.evaluate(({height, top}) => {
+    const vv = window.visualViewport!;
+    Object.defineProperties(vv, { height: {configurable:true, value:height}, offsetTop:{configurable:true, value:top} });
+    vv.dispatchEvent(new Event('resize'));
+  }, {height, top});
+  await waitForLayout(p);
+}
+async function insideScreen(control: Locator, height: number, inset: number) {
+  const box = await bounds(control);
+  assert.ok(box.y >= 0 && box.y + box.height <= height - inset + 1, 'Control clipped: ' + control + ' ' + JSON.stringify(box));
+}
 async function exposed(l: Locator) {
   const point = await l.evaluate((el) => {
     const r = el.getBoundingClientRect();
@@ -95,10 +107,21 @@ for (const engine of engines) {
         await button.click();
       }
       await click(p, 'new-local');
+      if (installed) await visibleHeight(p, 766);
+      await insideScreen(p.getByTestId('fleet-choose-captain'), installed ? 766 : viewport.height, bottom);
       await p.locator('[data-action="count"][data-id="4"]').click();
       const length = installed ? 'long' : 'short';
       await p.locator('[data-action="length"][data-id="' + length + '"]').click();
       await click(p, 'choose-captain');
+      if (installed) {
+        await p.locator('[data-captain-name]').focus();
+        await visibleHeight(p, 425, 18);
+        const next = p.locator('[data-action="captain-next"]');
+        await next.scrollIntoViewIfNeeded();
+        await insideScreen(next, 443, 0);
+        await p.locator('[data-captain-name]').blur();
+        await visibleHeight(p, viewport.height);
+      }
       for (let i = 0; i < 4; i++) await click(p, 'captain-next');
       await click(p, 'open-orders');
       await click(p, 'menu');
@@ -112,6 +135,15 @@ for (const engine of engines) {
       const ready = await bounds(p.getByTestId('fleet-ready'));
       assert.ok(ready.y + ready.height <= viewport.height - bottom + 1);
       assert.ok((await bounds(p.locator('.fl-scores'))).y >= top - 1);
+      await click(p, 'accounts');
+      const accounts = p.getByRole('dialog', {name:'Bots and income'});
+      assert.match(await accounts.innerText(), /Flagship\s+4 bots/);
+      assert.match(await accounts.innerText(), /2 bots\s+\+20 titanium per round/);
+      assert.match(await accounts.innerText(), /Energy\s*\+20/);
+      await click(p, 'close-sheet');
+      await click(p, 'orders');
+      assert.match(await p.getByRole('dialog', {name:'Your orders'}).innerText(), /Hold at/);
+      await click(p, 'close-sheet');
       await dragTo(p, '.fl-token[data-action="map-ship"][data-id="0"]', 2);
       const flag = await exposed(p.locator('.fl-capture-marker'));
       await p.mouse.click(flag.x, flag.y);
@@ -120,6 +152,17 @@ for (const engine of engines) {
       await click(p, 'home');
       await click(p, 'build');
       await click(p, 'skip-tutorial');
+      await p.locator('[data-action="pick-build"][data-item="patrol"]').click();
+      assert.ok(await p.locator('[data-action="build"]').isDisabled());
+      assert.match(await p.locator('.fl-build-queue').innerText(), /Bot/);
+      await click(p, 'cancel-build');
+      await click(p, 'build');
+      await click(p, 'orders');
+      const orders = p.getByRole('dialog', {name:'Your orders'});
+      assert.match(await orders.innerText(), /Build Patrol boat/i);
+      assert.match(await orders.innerText(), /Capture/);
+      await click(p, 'close-sheet');
+      await click(p, 'cancel-build');
       await click(p, 'back-to-ship');
       await click(p, 'refit');
       await click(p, 'refit-browse');
@@ -143,7 +186,7 @@ for (const engine of engines) {
       await click(p, 'flagship');
       await click(p, 'refit');
       assert.equal(await fit.isEnabled(), true);
-      assert.match(await fit.innerText(), /Fit/);
+      assert.match(await fit.innerText(), /Upgrade/);
       await fit.click();
       assert.match(await fit.innerText(), /Cancel/);
       assert.deepEqual(errors, []);

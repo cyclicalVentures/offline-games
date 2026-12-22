@@ -1,7 +1,8 @@
 /** Exercise the deployed PWA through its normal controls with two independent offline installations. */
 import assert from 'node:assert/strict';
 import { chromium, webkit, type Page } from 'playwright-core';
-import { connectAudio } from './virtual-phones';
+import { gameCarriers, recoveryFor } from '../src/net/acoustic-channels';
+import { connectAudio, type SpeakerBurst } from './virtual-phones';
 import { LENGTHS, type Length } from '../src/games/naval/fleet/model';
 const args = process.argv.slice(2),
   url = args.find((a) => !a.startsWith('--')) ?? 'http://localhost:4173/';
@@ -21,6 +22,17 @@ const wait = { timeout: 180000 },
       .locator('[data-action="' + act + '"]')
       .first()
       .click(wait);
+// Count cycles in the modem's steady lead-in before the preamble. The test
+// attenuates whole bursts by their actual acoustic frequency.
+function carrierHz(burst: SpeakerBurst) {
+  const bytes = Buffer.from(burst.pcm, 'base64');
+  const start = Math.round(.05 * burst.rate), end = Math.round(.12 * burst.rate);
+  let crossings = 0;
+  for (let i = start; i < end; i++) {
+    if (bytes.readFloatLE((i - 1) * 4) <= 0 && bytes.readFloatLE(i * 4) > 0) crossings++;
+  }
+  return crossings * burst.rate / (end - start);
+}
 async function open(i: number) {
   const context = await (i === 1 ? safari : chrome).newContext({
     viewport: i === 0 ? { width: 320, height: 568 } : { width: 390, height: 844 },
@@ -65,7 +77,15 @@ try {
   const phones = await Promise.all(Array.from({ length: audio ? count : 1 }, (_, i) => open(i)));
   const version = await phones[0].getByTestId('fleet-version').innerText();
   if (audio) {
-    const last = await Promise.all(phones.map((p, i) => connectAudio(p, i ? [phones[0]] : phones.slice(1))));
+    let weak = false, dropped = 0;
+    const carriers = gameCarriers(18500);
+    const alternate = carriers[recoveryFor(carriers)!];
+    const passes = (burst: SpeakerBurst) => {
+      if (!weak || Math.abs(carrierHz(burst) - alternate) < 80) return true;
+      dropped++;
+      return false;
+    };
+    const last = await Promise.all(phones.map((p, i) => connectAudio(p, i ? [phones[0]] : phones.slice(1), undefined, passes)));
     for (const [i, p] of phones.entries()) {
       await p.getByTestId('fleet-nearby').click();
       await click(p, i ? 'join-setup' : 'host-setup');
@@ -87,6 +107,7 @@ try {
     const revealSeconds: number[] = [];
     for (let r = 1; r <= limit; r++) {
       await Promise.all(phones.map(p => p.getByTestId('fleet-first-mate').click(wait)));
+      weak = args.includes('--weak-link');
       const start = performance.now();
       await Promise.all(phones.map(p => p.getByTestId('fleet-ready').click(wait)));
       await Promise.all(phones.map(p =>
@@ -109,6 +130,7 @@ try {
             const report = await row.innerText();
             assert.match(report, /kHz.*dB SNR/);
             assert.match(report, /baud/);
+            if (weak) assert.match(report.split('dB SNR')[0].split('baud').at(-1)!, new RegExp((alternate / 1000).toFixed(1) + ' kHz'));
             assert.match(report, i === 0 ? /Order packet/ : /Update packet/);
             assert.match(report, /bytes/);
             if (i === 0) console.log('Host connection:', report.replaceAll('\n', ' | '));
@@ -122,6 +144,10 @@ try {
     const middle = Math.floor(ordered.length / 2);
     const median = ordered.length % 2 ? ordered[middle] : (ordered[middle - 1] + ordered[middle]) / 2;
     console.log('Ready to reveal on all phones: median', median.toFixed(2), 's; range', ordered[0].toFixed(2), 'to', ordered.at(-1)!.toFixed(2), 's.');
+    if (weak) {
+      assert.ok(dropped > 0);
+      console.log('Only', alternate, 'Hz reached the receiving microphones.', dropped, 'off-frequency bursts blocked.');
+    }
     assert.ok(last.every((read) => read()?.pcm.length));
     console.log('Microphone PCM exchanged with the host while all guests were isolated from one another.');
   } else {

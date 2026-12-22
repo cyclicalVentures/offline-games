@@ -6,7 +6,7 @@ export const CARDS: Record<CardId, [string, string]> = {
   raid: ['Raid', 'Be first to capture a rival outpost.'],
   ambush: ['Ambush', 'Be first to sink a rival vessel.'],
   strait: ['Hold the strait', 'Own both ends of a gold strait.'],
-  refit: ['Refit', 'Fit an upgrade this round.'],
+  refit: ['Upgrade the flagship', 'Install an upgrade this round.'],
   region: ['Secure a region', 'Hold every outpost in a region outside your bay.'],
   last: ['Last light', 'Be first to light the lamp with 10 titanium and 10 spare energy.'],
 };

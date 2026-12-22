@@ -102,7 +102,7 @@ export function mountStation(root: HTMLElement): () => void {
                 </div>
               </div>
             </div>
-            <p id="carrier-hint" class="carrier-hint">Match the carrier on every phone. Last Light remembers this phone’s carrier and transmit volume.</p>
+            <p id="carrier-hint" class="carrier-hint">Choose the same starting carrier on every phone. If a reply goes missing, the modem can try another frequency. Last Light saves your carrier and volume.</p>
             <p class="radio-form-error muted-warning" data-ui="muted" hidden>Transmit volume is muted. Raise it in Radio settings to send sound.</p>
 
             <div data-ui="setup">
@@ -184,6 +184,8 @@ export function mountStation(root: HTMLElement): () => void {
                 <div><dt>Preamble correlation</dt><dd data-ui="frame-corr">—</dd></div>
                 <div><dt>Carrier offset</dt><dd data-ui="frame-offset">—</dd></div>
                 <div><dt>Timing drift</dt><dd data-ui="frame-drift">—</dd></div>
+                <div><dt>Forward error correction</dt><dd>Rate ½ convolutional</dd></div>
+                <div><dt>Symbols lost in a fade</dt><dd data-ui="frame-erased">—</dd></div>
               </dl>
             </div>
             <p class="scope-legend">Dots show measured symbols. Crosses mark the ideal positions. Both axes span ±1.5.</p>
@@ -314,6 +316,7 @@ export function mountStation(root: HTMLElement): () => void {
     setText(ui('frame-corr'), result ? result.corr.toFixed(2) : '—')
     setText(ui('frame-offset'), result ? `${result.freqOffsetHz.toFixed(1)} Hz` : '—')
     setText(ui('frame-drift'), result ? `${Math.round(result.timingDriftPpm)} ppm` : '—')
+    setText(ui('frame-erased'), result ? `${result.erasedSymbols} of ${symbols}` : '—')
   }
 
   function updateTiming(): void {
@@ -334,7 +337,7 @@ export function mountStation(root: HTMLElement): () => void {
     const wait = duration((tx.startedAt ?? waitingUntil) - tx.requestedAt)
     const times = tx.startedAt === null ? `Wait ${wait} · Estimated airtime ${duration(tx.airtimeMs)}`
       : `${wait} to playback · ${duration(tx.airtimeMs)} airtime`
-    setText(txTimes, times)
+    setText(txTimes, times + (tx.carrierHz ? ' · ' + (tx.carrierHz / 1000).toFixed(1) + ' kHz' : ''))
     setText(txBreakdown, tx.startedAt !== null || stopped ? waitBreakdown(tx) : '')
     const delivery = state.delivery
     const peer = peerName(state, delivery?.peer)
@@ -413,7 +416,7 @@ export function mountStation(root: HTMLElement): () => void {
     const mode = active && run ? run.mode : selected?.mode
     setText(ui('speed-limit'), mode
       ? `${mode === 'legacy' ? 'Compatibility' : 'Auto'} · ${profileLabel(mode)} ${active ? 'in test' : 'next'} · ${profileBaud(mode) * BITS_PER_SYMBOL[mode]} raw bit/s`
-      : 'Automatic · 150–600 baud · 150–1,800 raw bit/s')
+      : 'Automatic · 75–600 baud · 75–1,800 raw bit/s')
     ui('speed-limit').dataset.mode = mode ?? ''
     speedOutput.hidden = !run
     speedOutput.dataset.stage = run?.stage ?? ''
@@ -426,7 +429,7 @@ export function mountStation(root: HTMLElement): () => void {
       const elapsed = run.endedAt! - run.startedAt
       const bytesPerSecond = bytes * 1000 / Math.max(1, elapsed)
       headline = `${run.stage === 'partial' ? '≥ ' : ''}${Math.round(bytesPerSecond * 8)} bit/s · ${bytesPerSecond.toFixed(1)} B/s`
-      detail = `${peer} confirmed ${run.confirmed}/${SPEED_BLOCKS} blocks (${bytes} B) in ${duration(elapsed)}, including receipts. Profiles ${run.transmissions.map(tx => profileLabel(tx.mode)).join(' → ')}.`
+      detail = `${peer} confirmed ${run.confirmed}/${SPEED_BLOCKS} blocks (${bytes} B) in ${duration(elapsed)}, including receipts. Profiles ${run.transmissions.map(tx => profileLabel(tx.mode) + (tx.carrierHz ? ' at ' + (tx.carrierHz / 1000).toFixed(1) + ' kHz' : '')).join(' → ')}.`
       if (run.stage === 'partial') detail += ' The final receipt was missed. Other blocks may have arrived.'
     } else if (run.stage === 'sending') {
       headline = 'Sending test blocks'
@@ -528,7 +531,7 @@ export function mountStation(root: HTMLElement): () => void {
     const messageHint = !active ? 'Host or join a table to send.' : s.peers.length === 0 ? 'Confirm a phone before sending.' : 'The delivery receipt identifies the phone that heard your message.'
     setText(ui('message-hint'), messageHint)
     setText(ui('sample-rate'), s.sampleRate ? `${s.sampleRate / 1000} kHz` : 'Mic off')
-    setText(ui('baud'), s.frame ? s.frame.result.baud + ' baud received' : 'Auto · 150 / 300 / 600 baud')
+    setText(ui('baud'), s.frame ? s.frame.result.baud + ' baud received' : 'Auto · 75 / 150 / 300 / 600 baud')
     setText(ui('sent'), String(s.sent))
     setText(ui('received'), String(s.received))
     setText(ui('failed'), String(s.failed))

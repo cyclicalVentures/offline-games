@@ -96,13 +96,14 @@ export function shipSystems(v: Play, ship: Ship, intel = false) {
                 ? 'capture'
                 : 'guns';
       const salvage = intel && system !== 'hold' ? bill(systemWorth(ship, system)) : null;
+      const verb = own && !v.replay ? ({ hold: 'Bots', engine: 'Sail', crane: v.state.places[destination(v)].kind === 'lighthouse' ? 'Light lamp' : 'Capture', guns: 'Fire' } as const)[system] : systemNames[system];
       const label = down
         ? `${systemNames[system]} down, ${roundsLeft(v, damage[system as System]!.due)} rounds`
         : locked
           ? `Guns free in round ${gunsFree}`
-          : systemNames[system];
+          : verb;
       return `<button class="fl-room ${down ? 'fl-room-down' : ''} ${active ? 'fl-room-on' : ''} ${locked ? 'fl-room-locked' : ''}" data-action="${action}" data-id="${system}" title="${escape(label)}" aria-label="${escape(label)}" ${v.replay ? 'disabled' : ''}>
-      <span class="fl-room-crew" ${own && !v.replay && index < crew ? 'data-crew="flagship"' : ''}>${index < crew ? piece('bot') : '<i aria-label="Empty station"></i>'}</span><span class="fl-room-key">${icon(down ? 'repair' : system)}<b>${systemNames[system]}</b>${down ? `<small>${roundsLeft(v, damage[system as System]!.due)}</small>` : ''}</span>
+      <span class="fl-room-crew" ${own && !v.replay && index < crew ? 'data-crew="flagship"' : ''}>${index < crew ? piece('bot') : '<i aria-label="Empty station"></i>'}</span><span class="fl-room-key">${icon(down ? 'repair' : system)}<b>${verb}</b>${down ? `<small>${roundsLeft(v, damage[system as System]!.due)}</small>` : ''}</span>
       ${salvage !== null && v.ui.aim ? `<small class="fl-salvage">${resource('titanium', salvage)}</small>` : ''}</button>`;
     })
     .join('');
@@ -126,13 +127,13 @@ export function shipPanel(v: Play) {
         ? 'One leg'
         : 'Hold position';
   return `<div class="fl-ship-head"><div>${flag(v.slot)} <h2>${title(sh.hull)}</h2><span>${escape(sh.name)}’s flagship</span></div><button class="fl-mate" data-action="mate" data-testid="fleet-first-mate" aria-label="Ask the first mate" title="Ask the first mate">${piece('bot')}<span>First mate</span></button></div>
-    ${shipSystems(v, sh)}<div class="fl-ship-tools"><button data-action="courses">${icon('route')} Course</button><button data-action="crew">${icon('bot')} Crew ${v.preview.aboard}</button><button data-action="refit" aria-label="Refit${canRefit ? '' : ' at a place you own'}">${icon(canRefit ? 'refit' : 'lock')} Refit${v.draft.upgrade ? ' ✓' : ''}</button></div>
+    ${shipSystems(v, sh)}<div class="fl-ship-tools"><button data-action="courses">${icon('route')} Course</button><button data-action="crew">${icon('bot')} Bots aboard · ${v.preview.aboard}</button><button data-action="refit" aria-label="Upgrades${canRefit ? '' : ' at a place you own'}">${icon(canRefit ? 'refit' : 'lock')} Upgrades${v.draft.upgrade ? ' ✓' : ''}</button></div>
     <div class="fl-ship-readout"><span class="${v.ui.warning.includes('Too heavy') ? 'fl-weight-over' : ''}" title="Weight against your full-speed limit">${icon('engine')} Weight <b>${w}/${limit}</b></span><span class="${v.preview.turn > 4 ? 'fl-danger' : ''}">${escape(status)} · <b>${ordinal(v.preview.turn)}</b></span></div>`;
 }
 export function energyRail(v: Play) {
   const sh = v.state.ships[v.slot],
     pct = Math.min(100, (v.preview.cost / Math.max(sh.energy, 1)) * 100);
-  return `<footer class="fl-rail">${v.ui.tutorial === 4 ? `<aside class="fl-ready-tutorial">${icon('hand')} Pull Ready. <button data-action="skip-tutorial">Skip</button></aside>` : ''}<div class="fl-energy ${v.ui.warning.toLowerCase().includes('not enough energy') ? 'fl-energy-over' : ''}" aria-label="Planned energy ${v.preview.cost} of ${sh.energy}"><div>${icon('bolt')} Energy <strong>${v.preview.cost}<small> / ${sh.energy}</small></strong></div><div class="fl-gauge"><i style="width:${pct}%"></i></div></div><button class="fl-lever" data-action="ready" data-testid="fleet-ready" aria-label="Ready" ${v.preview.legal ? '' : 'disabled'}><span class="fl-lever-handle"><i></i></span>Ready ${icon('next')}</button></footer>`;
+  return `<footer class="fl-rail">${v.ui.tutorial === 4 ? `<aside class="fl-ready-tutorial">${icon('hand')} Pull Ready. <button data-action="skip-tutorial">Skip</button></aside>` : ''}<div class="fl-energy ${v.ui.warning.toLowerCase().includes('not enough energy') ? 'fl-energy-over' : ''}" aria-label="Planned energy ${v.preview.cost} of ${sh.energy}"><div>${icon('bolt')} Energy <strong>${v.preview.cost}<small> / ${sh.energy}</small></strong></div><div class="fl-gauge"><i style="width:${pct}%"></i></div></div><button class="fl-review-orders" data-action="orders">${icon('book')} Orders</button><button class="fl-lever" data-action="ready" data-testid="fleet-ready" aria-label="Ready" ${v.preview.legal ? '' : 'disabled'}><span class="fl-lever-handle"><i></i></span>Ready ${icon('next')}</button></footer>`;
 }
 export function availablePaths(v: Play) {
   return v.game.routes(v.slot, v.ui.unit ?? undefined);
@@ -182,7 +183,9 @@ function buildPanel(v: Play) {
     max = v.state.ships[v.slot].levels.industry === 3 ? 2 : 1;
   return `${caption('anchor', 'Home port', `<button class="fl-drop-port" data-drop="build" data-action="back-to-ship" title="Drop a build here, or return to your flagship">${icon('anchor')} ${escape(v.state.places[v.state.ships[v.slot].home].name)} ${icon('close')}</button>`)}
     <div class="fl-builds">${items.map((k) => `<button data-action="pick-build" data-item="${k}" aria-pressed="${which === k}">${piece(k)}<b>${buildName(k)}</b><small>${resource('titanium', buildPrice(k).titanium)}${buildPrice(k).rubies ? resource('rubies', 1) : ''}</small></button>`).join('')}</div>
-    <p class="fl-detail-line">${which === 'bot' ? 'Mans a station aboard your flagship or works at an outpost.' : FLEET[which].description}</p><div class="fl-panel-buttons">${v.draft.builds.length ? `<button data-action="clear-build" aria-label="Clear home port builds">${icon('close')}${v.draft.builds.map(buildName).join(' + ')}</button>` : ''}<button class="fl-buy" data-action="build">${v.draft.builds.length >= max ? 'Replace with' : 'Build'} ${buildName(which).toLowerCase()} ${resource('titanium', price.titanium)}${price.rubies ? resource('rubies', price.rubies) : ''}</button></div>`;
+    <p class="fl-detail-line">${which === 'bot' ? 'Works aboard your flagship or at an outpost.' : FLEET[which].description}</p>
+    <div class="fl-build-queue">${v.draft.builds.map((item, i) => `<button data-action="cancel-build" data-id="${i}" aria-label="Cancel ${buildName(item)} build">Queued: ${buildName(item)} ${icon('close')}</button>`).join('')}</div>
+    <div class="fl-panel-buttons"><button class="fl-buy" data-action="build" ${v.draft.builds.length >= max ? 'disabled' : ''}>Build ${buildName(which).toLowerCase()} · ${price.titanium} titanium${price.rubies ? ' + 1 ruby' : ''}</button>${v.draft.builds.length >= max ? '<small>Cancel a queued build to choose another.</small>' : ''}</div>`;
 }
 function refitPanel(v: Play) {
   const { path, level } = v.ui,
@@ -194,7 +197,7 @@ function refitPanel(v: Play) {
   const locked = !v.preview.canRefit;
   const enough = v.game.preview(v.slot, { ...v.draft, upgrade: path }).legal;
   const browse = `<div class="fl-upgrade-browser"><div>${iconButton('previous-path', 'back', 'Previous upgrade path')}<strong>${icon(pathIcons[path])} ${title(path)}</strong>${iconButton('next-path', 'next', 'Next upgrade path')}</div><div class="fl-level-keys">${[1, 2, 3].map((n) => `<button data-action="pick-upgrade" data-path="${path}" data-level="${n}" aria-pressed="${level === n}">Level ${n} ${sh.levels[path] >= n ? icon('check') : ''}</button>`).join('')}</div></div>`;
-  return `${caption('refit', 'Refit', `<div class="fl-refit-actions"><button data-action="refit-browse" class="fl-browse" aria-pressed="${v.ui.browse}">${icon('layers')} ${v.ui.browse ? 'Overview' : 'Browse'}</button><button class="fl-drop-port" data-drop="refit" data-action="back-to-ship" title="Drop an upgrade on your ship or close Refit">${piece(sh.hull)} ${title(sh.hull)} ${icon('close')}</button></div>`)}
+  return `${caption('refit', 'Upgrades', `<div class="fl-refit-actions"><button data-action="refit-browse" class="fl-browse" aria-pressed="${v.ui.browse}">${icon('layers')} ${v.ui.browse ? 'Overview' : 'Browse'}</button><button class="fl-drop-port" data-drop="refit" data-action="back-to-ship" title="Drop an upgrade on your ship or close upgrades">${piece(sh.hull)} ${title(sh.hull)} ${icon('close')}</button></div>`)}
     ${
       v.ui.browse
         ? browse
@@ -203,8 +206,8 @@ function refitPanel(v: Play) {
             return `<div class="fl-path"><span>${icon(pathIcons[k])}<b>${title(k)}</b></span>${[3, 2, 1].map((l) => `<button data-action="pick-upgrade" data-path="${k}" data-level="${l}" class="${sh.levels[k] >= l ? 'fl-owned' : sh.levels[k] + 1 === l && affordable ? 'fl-afford' : ''}" aria-label="${escape(UPGRADES[k][l - 1][0])}, ${k} level ${l}" aria-pressed="${k === path && l === level}">${sh.levels[k] >= l ? icon('check') : l}</button>`).join('')}</div>`;
           }).join('')}</div>`
     }
-    <div class="fl-refit-detail"><div><b>${u[0]}</b><small>${escape(u[2])} ${u[1] ? '+ ' + u[1] + ' weight.' : 'No extra weight.'}</small></div><button class="fl-buy" data-action="fit" ${!next || !enough ? 'disabled' : ''}>${owned ? 'Fitted' : locked ? 'Locked' : v.draft.upgrade === path ? 'Cancel' : 'Fit'}${owned || locked || v.draft.upgrade === path ? '' : resource('titanium', price.titanium) + (price.rubies ? resource('rubies', 1) : '')}</button></div>
-    ${locked ? '<small class="fl-detail-line">Finish at a place you own to fit an upgrade.</small>' : ''}`;
+    <div class="fl-refit-detail"><div><b>${u[0]}</b><small>${escape(u[2])} ${u[1] ? '+ ' + u[1] + ' weight.' : 'No extra weight.'}</small></div><button class="fl-buy" data-action="fit" ${!next || !enough ? 'disabled' : ''}>${owned ? 'Installed' : locked ? 'Locked' : v.draft.upgrade === path ? 'Cancel upgrade' : 'Upgrade'}${owned || locked || v.draft.upgrade === path ? '' : resource('titanium', price.titanium) + (price.rubies ? resource('rubies', 1) : '')}</button></div>
+    ${locked ? '<small class="fl-detail-line">Finish at a place you own to install an upgrade.</small>' : ''}`;
 }
 export function crewGroups(v: Play) {
   const sh = v.state.ships[v.slot],

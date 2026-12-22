@@ -135,7 +135,11 @@ it('keeps the individually confirmed bytes when all later receipts go missing', 
     receive(frame, channel, mode);
   };
   const job = host.testSpeed(20);
-  await vi.advanceTimersByTimeAsync(120000);
+  // Five attempts can include two 64-byte blocks at the 75-baud floor.
+  let finished = false;
+  void job.then(() => { finished = true; });
+  for (let i = 0; !finished && i < 90; i++) await vi.advanceTimersByTimeAsync(5000);
+  expect(finished).toBe(true);
   expect(await job).toBe(true);
   expect(host.speed.result).toMatchObject({ stage: 'partial', confirmed: 1, sent: 3 });
   host.close(); crew.close();

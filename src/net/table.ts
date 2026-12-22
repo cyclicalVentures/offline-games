@@ -1,7 +1,8 @@
 /** Small diagnostic frames on one shared carrier. Game sessions can use the same Link with FDMA. */
 import { controlFor, profileFromId, profileId, type WireMode } from '../modem/params';
 import { defaultPlayerName } from '../player';
-import { commonMode, PeerRate } from './rate-control';
+import { retryChannel, sharedChannels } from './acoustic-channels';
+import { commonMode, PeerRate, retryMode } from './rate-control';
 import { TextReceipts } from './text-receipt';
 import { LinkSpeedTest } from './speed-test';
 import { encodeTableFrame, MAX_TEXT_BYTES, parseTableFrame, Signal, TABLE_HEADER_BYTES, type TableFrame } from './table-frame';
@@ -23,6 +24,7 @@ export interface TransmissionTiming {
   mode: WireMode;
   stage: WaitStage | 'playing' | 'sent' | 'failed' | 'cancelled';
   requestedAt: number;
+  carrierHz?: number;
   stageSince: number;
   startedAt: number | null;
   airtimeMs: number;
@@ -52,8 +54,10 @@ export class Table {
   received = 0;
   readonly speed: LinkSpeedTest;
   readonly receipts: TextReceipts;
+  private confirmedChannels = new Map<number, number>();
   private rates = new Map<number, PeerRate>();
   private feedbackIndex = 0;
+  private lastSpeedCarrierHz?: number;
   messageTiming: TransmissionTiming | null = null;
   controlTiming: TransmissionTiming | null = null;
   private closed = false;
@@ -66,25 +70,27 @@ export class Table {
   private playing = false;
   private listenUntil = 0;
   private dataGuardUntil = 0;
+  private lastFrameAt = 0;
   private upgradeTimer: ReturnType<typeof setTimeout> | undefined;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
-  private offers = new Map<number, { token: number; name: string; mode: WireMode; timer?: ReturnType<typeof setTimeout> }>();
+  private offers = new Map<number, { token: number; name: string; mode: WireMode; channel: number; timer?: ReturnType<typeof setTimeout> }>();
 
   constructor(private link: Link, readonly role: Role, readonly id: number, readonly name: string, private changed: Changed) {
-    const timeout = 1800 + link.airtimeMs(TABLE_HEADER_BYTES + 1, 'bpsk-150');
+    const timeout = (mode: WireMode) => 900 + link.airtimeMs(TABLE_HEADER_BYTES + 2, controlFor(mode));
     this.receipts = new TextReceipts(() => this.changed(), timeout);
-    this.speed = new LinkSpeedTest((type, to, token, body, current, mode) =>
-      this.send(type, to, token, body, current, 1, mode ?? this.controlMode(to)),
-      () => this.changed(), timeout, peer => this.modeFor(peer),
-      (peer, mode, count, total) => this.rates.get(peer)?.observe(mode, count, total));
+    this.speed = new LinkSpeedTest((type, to, token, body, current, mode, attempt, channel) =>
+      this.send(type, to, token, body, current, attempt, mode ?? this.controlMode(to), this.id, channel),
+      () => this.changed(), timeout, (peer, attempt) => this.modeFor(peer, attempt),
+      (peer, mode, count, total) => this.rates.get(peer)?.observe(mode, count, total), () => this.lastSpeedCarrierHz);
     this.hostId = role === 'host' ? id : null;
-    link.listen([0]);
-    link.onFrame = (bytes, _channel, mode = 'legacy') => {
+    link.listen(sharedChannels(link));
+    link.onFrame = (bytes, channel, mode = 'legacy') => {
       const frame = parseTableFrame(bytes);
       if (frame && frame.from !== id && !this.closed) {
         if (frame.type === Signal.Join || frame.type === Signal.Welcome) this.names.set(frame.from, frame.body);
+        this.lastFrameAt = Date.now();
         this.reserveReplyWindow(frame.type);
-        this.receive(frame, mode);
+        this.receive(frame, mode, channel);
       }
     };
   }
@@ -100,7 +106,13 @@ export class Table {
     this.offers.clear();
   }
 
-  modeFor(peer: number): WireMode { return this.rates.get(peer)?.next ?? 'legacy'; }
+  modeFor(peer: number, attempt = 1): WireMode {
+    const next = this.rates.get(peer)?.next ?? 'legacy';
+    return this.link.recoveryChannel ? retryMode(next, attempt) : next;
+  }
+  private route(peer: number, attempt: number) {
+    return retryChannel([this.confirmedChannels.get(peer) ?? 0, ...sharedChannels(this.link)], attempt);
+  }
   private controlMode(peer: number): WireMode { return controlFor(this.modeFor(peer)); }
 
   private nextToken() {
@@ -125,13 +137,13 @@ export class Table {
   }
 
   /** Listen before transmitting. Responses get shorter backoffs than fresh calls. */
-  private send(type: Signal, to: number, token: number, body: string | Uint8Array = '', current = () => true, attempt = 1, mode: WireMode = 'legacy', from = this.id): Promise<boolean> {
+  private send(type: Signal, to: number, token: number, body: string | Uint8Array = '', current = () => true, attempt = 1, mode: WireMode = 'legacy', from = this.id, channel = this.route(to, attempt)): Promise<boolean> {
     const text = type === Signal.Text && from === this.id;
     const usesDataQueue = type === Signal.Text || type === Signal.SpeedBlock || type === Signal.SpeedRequest;
     const frame = encodeTableFrame({ type, from, to, token, body });
     const requestedAt = performance.now();
     const timing: TransmissionTiming = {
-      signal: type, attempt, mode, stage: 'queued', requestedAt, stageSince: requestedAt, startedAt: null,
+      signal: type, attempt, mode, carrierHz: this.link.frequencyHz?.(channel), stage: 'queued', requestedAt, stageSince: requestedAt, startedAt: null,
       airtimeMs: this.link.airtimeMs(frame.length, mode),
       waits: { queued: 0, turnaround: 0, busy: 0, backoff: 0, audio: 0 },
     };
@@ -147,10 +159,13 @@ export class Table {
       const response = type === Signal.Welcome || type === Signal.Receipt || type === Signal.SpeedReport || type === Signal.TextReceipt;
       const backoff = (afterBusy = false) => {
         if (usesDataQueue) return afterBusy ? 650 + Math.random() * 220 : 80 + Math.random() * 200;
-        return response ? 380 + Math.random() * 80 : 950 + Math.random() * (2300 * attempt);
+        if (response) return 300 + Math.random() * 100;
+        // Unassigned callers on a shared channel cannot hear every other caller.
+        return 450 + Math.random() * 2300 * Math.min(3, attempt);
       };
       let delay = backoff();
-      let clearSince = Date.now();
+      let clearSince = Date.now(), busySince = 0;
+      const blockedChannels = new Set<number>();
       const deadline = clearSince + 22_000;
       for (;;) {
         if (this.closed || !current()) return false;
@@ -159,16 +174,26 @@ export class Table {
         if (this.playing || (usesDataQueue && this.pendingControl > 0)) {
           if (usesDataQueue) clearSince = now;
           this.mark(timing, 'queued');
-        } else if (this.link.isBusy(0)) {
+        } else if (this.link.isBusy(channel)) {
+          if (!busySince) busySince = now;
+          if (this.link.receiving && !this.link.receiving(channel) && now - busySince > 1300) {
+            blockedChannels.add(channel);
+            const clear = sharedChannels(this.link).find(ch => !blockedChannels.has(ch));
+            if (clear === undefined) throw new Error('Both carriers are occupied.');
+            channel = clear;
+            busySince = 0;
+          }
           clearSince = now;
           delay = backoff(true);
           this.mark(timing, 'busy');
-        } else if (now < guard) {
+        } else if (now < guard || sharedChannels(this.link).some(ch => ch !== channel && this.link.receiving?.(ch))) {
+          busySince = 0;
           // Phones hearing the same frame share a guard. Stagger their starts after it ends.
           if (usesDataQueue && timing.stage === 'busy') delay = backoff();
           if (usesDataQueue) clearSince = now;
           this.mark(timing, 'turnaround');
         } else if (now - clearSince < delay) {
+          busySince = 0;
           this.mark(timing, 'backoff');
         } else {
           break;
@@ -179,8 +204,10 @@ export class Table {
       this.playing = true;
       try {
         this.mark(timing, 'audio');
-        await this.link.send(frame, 0, durationMs => {
+        await this.link.send(frame, channel, durationMs => {
           timing.airtimeMs = durationMs;
+          timing.carrierHz = this.link.frequencyHz?.(channel);
+          if (type === Signal.SpeedBlock) this.lastSpeedCarrierHz = timing.carrierHz;
           this.mark(timing, 'playing');
         }, mode);
       } finally {
@@ -220,7 +247,7 @@ export class Table {
     return this.beginCheck(this.nextToken(), this.role === 'crew' ? this.hostId ?? 0 : 0);
   }
 
-  private beginCheck(token: number, target: number, initial: WireMode = 'bpsk'): Promise<boolean> {
+  private beginCheck(token: number, target: number, initial: WireMode = 'bpsk', heardOn = 0): Promise<boolean> {
     clearTimeout(this.retryTimer);
     this.checkToken = token;
     this.calledHost = target;
@@ -229,17 +256,23 @@ export class Table {
     const waiting = () => this.checkToken === token && this.check === 'waiting' && !this.closed;
     const attempt = async (number: number): Promise<boolean> => {
       const host = this.role === 'host';
-      const mode = number % 2 ? controlFor(initial) : 'bpsk-150';
-      const sent = await this.send(host ? Signal.RollCall : Signal.Join, target, token, host ? '' : this.name, waiting, number, mode);
+      const mode = number <= 2 ? controlFor(initial) : number <= 4 ? 'bpsk-150' : 'bpsk-75';
+      const sent = await this.send(host ? Signal.RollCall : Signal.Join, target, token, host ? '' : this.name, waiting, number, mode, this.id, retryChannel([heardOn, ...sharedChannels(this.link)], number));
       if (!waiting()) return sent;
-      this.retryTimer = setTimeout(() => {
+      const sentAt = Date.now();
+      const retry = () => {
         if (!waiting()) return;
-        if (number < (host ? 3 : 5)) void attempt(number + 1);
+        if ((this.lastFrameAt > sentAt && Date.now() - this.lastFrameAt < 2400 || sharedChannels(this.link).some(ch => this.link.isBusy(ch))) && Date.now() - sentAt < 14_000) {
+          this.retryTimer = setTimeout(retry, 350);
+          return;
+        }
+        if (number < 6) void attempt(number + 1);
         else {
           this.check = 'timeout';
           this.changed('system', 'No reply. Check the other phones’ carrier and move them closer.');
         }
-      }, (host ? 13_000 : 5500) + Math.random() * 2000);
+      };
+      this.retryTimer = setTimeout(retry, (host ? 3600 : 1700) + this.link.airtimeMs(TABLE_HEADER_BYTES + 16, mode) + Math.random() * 350);
       return sent;
     };
     return attempt(1);
@@ -257,7 +290,7 @@ export class Table {
     }
     const token = this.nextToken();
     const peers = [...this.peers.keys()];
-    const choose = () => commonMode(peers.map(id => this.modeFor(id)));
+    const choose = (attempt = 1) => commonMode(peers.map(id => this.modeFor(id, attempt)));
     let sent: boolean;
     if (choose() === 'legacy') {
       this.receipts.last = null;
@@ -297,11 +330,12 @@ export class Table {
     else this.changed();
   }
 
-  private receive(f: TableFrame, mode: WireMode) {
+  private receive(f: TableFrame, mode: WireMode, channel: number) {
     const { type, from, to, token, body } = f;
     if (type === Signal.TextReceipt) {
       const used = profileFromId(body[0]);
       if (to === this.id && used && this.receipts.acknowledge(from, token, used)) {
+        this.confirmedChannels.set(from, channel);
         this.received++;
         this.changed();
       }
@@ -310,7 +344,7 @@ export class Table {
     if (type === Signal.SpeedBlock || type === Signal.SpeedRequest || type === Signal.SpeedReport) {
       if (to !== this.id || !this.peers.has(from)) return;
       this.received++;
-      this.speed.receive(type, from, token, body, mode);
+      if (this.speed.receive(type, from, token, body, mode, channel)) this.confirmedChannels.set(from, channel);
       this.changed();
       return;
     }
@@ -324,7 +358,7 @@ export class Table {
         this.changed('received', `${this.peers.get(from) ?? this.names.get(from) ?? defaultPlayerName(from)} · ${body}`);
       }
       if (mode !== 'legacy' && to === this.id) {
-        void this.send(Signal.TextReceipt, from, token, Uint8Array.of(profileId(mode)), undefined, 1, controlFor(mode));
+        void this.send(Signal.TextReceipt, from, token, Uint8Array.of(profileId(mode)), undefined, 1, controlFor(mode), this.id, channel);
         // Older crew listen on the original table waveform. Relay an uplink once for them.
         if (fresh && this.role === 'host' && [...this.peers.keys()].some(p => !this.rates.has(p)))
           void this.send(Signal.Text, this.id, token, body, undefined, 1, 'legacy', from);
@@ -334,38 +368,40 @@ export class Table {
     if (this.role === 'host') {
       if (type === Signal.Join && (to === 0 || to === this.id)) {
         this.received++;
-        this.offer(from, body, token, mode);
+        this.offer(from, body, token, mode, channel);
       } else if (type === Signal.Receipt && to === this.id) {
         const offer = this.offers.get(from);
         if (!offer || offer.token !== token) return;
         this.received++;
         clearTimeout(offer.timer);
         this.offers.delete(from);
+        this.confirmedChannels.set(from, channel);
         this.confirmed(from, offer.name, token, mode);
       }
     } else if (type === Signal.RollCall && to === 0 && (!this.hostId || from === this.hostId)) {
       this.received++;
-      if (this.checkToken !== token || this.calledHost !== from || this.check === 'timeout') void this.beginCheck(token, from, mode);
+      if (this.checkToken !== token || this.calledHost !== from || this.check === 'timeout') void this.beginCheck(token, from, mode, channel);
     } else if (type === Signal.Welcome && to === this.id && token === this.checkToken &&
         (!this.calledHost || this.calledHost === from) && (!this.hostId || this.hostId === from) &&
         (this.check === 'waiting' || this.check === 'confirmed')) {
       this.received++;
       this.hostId = from;
+      this.confirmedChannels.set(from, channel);
       this.confirmed(from, body, token, mode);
-      void this.send(Signal.Receipt, from, token, '', undefined, 1, controlFor(mode));
+      void this.send(Signal.Receipt, from, token, '', undefined, 1, controlFor(mode), this.id, channel);
     } else return;
     this.changed();
   }
 
-  private offer(to: number, name: string, token: number, mode: WireMode) {
+  private offer(to: number, name: string, token: number, mode: WireMode, channel: number) {
     const previous = this.offers.get(to);
-    if (previous?.token === token && previous.mode === mode) return;
+    if (previous?.token === token && previous.mode === mode && previous.channel === channel) return;
     clearTimeout(previous?.timer);
-    const offer = { token, name, mode, timer: undefined as ReturnType<typeof setTimeout> | undefined };
+    const offer = { token, name, mode, channel, timer: undefined as ReturnType<typeof setTimeout> | undefined };
     this.offers.set(to, offer);
     const pending = () => this.offers.get(to) === offer;
     const welcome = async (attempt: number) => {
-      await this.send(Signal.Welcome, to, token, this.name, pending, attempt, controlFor(mode));
+      await this.send(Signal.Welcome, to, token, this.name, pending, attempt, controlFor(mode), this.id, retryChannel([channel, ...sharedChannels(this.link)], attempt));
       if (this.closed || !pending()) return;
       offer.timer = setTimeout(() => {
         if (!pending()) return;

@@ -1,7 +1,7 @@
 /** Link implementation over the acoustic modem (FDMA channel plan). */
 import { frameDurationSec, MAX_PAYLOAD, type WireMode } from '../modem/params';
 import type { Link } from './link';
-import { uplinkBaudLimit } from './acoustic-channels';
+import { recoveryFor, uplinkBaudLimit } from './acoustic-channels';
 import { Radio } from './radio';
 
 export class AcousticLink implements Link {
@@ -34,8 +34,14 @@ export class AcousticLink implements Link {
     });
   }
 
+  frequencyHz(channel: number) { return this.freqs[channel]; }
+  get recoveryChannel() { return recoveryFor(this.freqs); }
   supportsChannel(channel: number) { return this.usable.has(channel); }
-  uplinkBaudLimit(channel: number, guests: number) { return uplinkBaudLimit(this.freqs, channel, guests); }
+  uplinkBaudLimit(channel: number, guests: number) {
+    // A narrow shared return does not overlap a healthy 600-baud neighbor.
+    if (channel === this.recoveryChannel && guests > 1) return 150;
+    return uplinkBaudLimit(this.freqs, channel, guests);
+  }
 
   send(frame: Uint8Array, channel: number, onStart?: (durationMs: number) => void, mode: WireMode = 'legacy'): Promise<void> {
     return this.radio.send(frame, this.freqs[channel], onStart, mode);
@@ -43,6 +49,11 @@ export class AcousticLink implements Link {
 
   listen(channels: number[]) {
     this.radio.setCarriers(channels.filter(c => this.supportsChannel(c)).map(c => this.freqs[c]));
+  }
+
+  receiving(channel: number) {
+    const state = this.radio.demodFor(this.freqs[channel])?.receiveState;
+    return state === 'header' || state === 'payload';
   }
 
   isBusy(channel: number): boolean {

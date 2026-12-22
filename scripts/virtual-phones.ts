@@ -11,10 +11,11 @@ declare global {
   }
 }
 
-export async function connectAudio(page: Page, others: Page[], onDelivery?: (burst: SpeakerBurst, interval: MicInterval) => void) {
+export async function connectAudio(page: Page, others: Page[], onDelivery?: (burst: SpeakerBurst, interval: MicInterval) => void, passes?: (burst: SpeakerBurst) => boolean) {
   let last: SpeakerBurst | undefined;
   await page.exposeFunction('sendToOtherPhone', (burst: SpeakerBurst) => {
     last = burst;
+    if (passes && !passes(burst)) return;
     return Promise.all(others.map(async other => {
       const interval = await other.evaluate(b => window.playIntoMic(b), burst);
       if (interval) onDelivery?.(burst, interval);

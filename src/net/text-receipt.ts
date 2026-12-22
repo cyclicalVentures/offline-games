@@ -18,7 +18,7 @@ export class TextReceipts {
   private seen = new Map<number, number[]>();
   private closed = false;
 
-  constructor(private changed: () => void, private timeoutMs: number) {}
+  constructor(private changed: () => void, private timeoutMs: (mode: WireMode) => number) {}
 
   firstReception(from: number, token: number): boolean {
     const recent = this.seen.get(from) ?? [];
@@ -45,15 +45,15 @@ export class TextReceipts {
     this.seen.clear();
   }
 
-  async transmit(peer: number, token: number, choose: () => WireMode,
+  async transmit(peer: number, token: number, choose: (attempt: number) => WireMode,
     send: (mode: WireMode, attempt: number) => Promise<boolean>, observe: (mode: WireMode, delivered: number) => void): Promise<boolean> {
     if (this.active || this.closed) return false;
-    const result: TextDelivery = { peer, token, attempt: 0, mode: choose(), stage: 'sending' };
+    const result: TextDelivery = { peer, token, attempt: 0, mode: choose(1), stage: 'sending' };
     this.active = this.last = result;
     this.sentModes.clear();
     try {
       const confirmed = await transferWithFeedback({
-        mode: choose, attempts: 3, active: () => !this.closed, observe,
+        mode: choose, attempts: 5, active: () => !this.closed, observe,
         send: async (mode, attempt) => {
           result.mode = mode;
           result.attempt = attempt;
@@ -64,13 +64,13 @@ export class TextReceipts {
           if (!ok) result.stage = 'failed';
           return ok;
         },
-        receipt: async () => {
+        receipt: async mode => {
           if (!this.confirmed(result)) {
             result.stage = 'waiting';
             this.changed();
             await new Promise<void>(resolve => {
               const finish = () => { clearTimeout(timer); this.wake = null; resolve(); };
-              const timer = setTimeout(finish, this.timeoutMs);
+              const timer = setTimeout(finish, this.timeoutMs(mode));
               this.wake = finish;
             });
           }

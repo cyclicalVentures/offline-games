@@ -23,6 +23,10 @@ export function connectionRows(peers: PeerConnection[], host: boolean) {
       signal.carrierHz === undefined ? '' : (signal.carrierHz / 1000).toFixed(1) + ' kHz',
       signal.snrDb === undefined ? '' : Math.round(signal.snrDb) + ' dB SNR',
     ].filter(Boolean).join(' · ') : '';
+    const tx = p.lastSend;
+    const sent = tx ? 'Last ' + tx.kind + ' sent · ' + tx.modulation + ' · ' + tx.baud + ' baud · ' +
+      (tx.carrierHz ? (tx.carrierHz / 1000).toFixed(1) + ' kHz' : 'channel ' + (tx.channel + 1)) +
+      (tx.attempt > 1 ? ' · try ' + tx.attempt : '') : '';
     const packet = data
       ? (data.kind === 'order' ? 'Order' : 'Update') + ' packet · ' +
         (data.wireBytes === data.bytes ? data.bytes : data.bytes + ' → ' + data.wireBytes) + ' bytes · ' + data.coding
@@ -30,6 +34,7 @@ export function connectionRows(peers: PeerConnection[], host: boolean) {
     return `<li data-connection-slot="${p.slot}" data-contact="${p.status}"><div class="fl-contact-head">${flag(p.slot)}<strong>${escape(p.name)}</strong><span>${status}</span></div>
       ${signalText ? '<p>' + escape(signalText) + (p.status !== 'heard' ? ' · Heard ' + heard : '') + '</p>' : ''}
       <p>${p.attempts ? p.confirmed + ' of ' + p.attempts + (host ? ' recent updates confirmed' : ' recent order sends confirmed') : 'Waiting for the first delivery result.'}</p>
+      ${sent ? '<p>' + escape(sent) + '</p>' : ''}
       ${packet ? '<p>' + escape(packet) + '</p>' : ''}</li>`;
   }).join('');
 }

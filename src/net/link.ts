@@ -18,6 +18,9 @@ export interface FrameReading {
 export interface Link {
   /** Channel 0 carries the host's broadcasts and the shared return path. */
   readonly numChannels: number;
+  /** Second shared frequency monitored by both ends of an acoustic link. */
+  readonly recoveryChannel?: number;
+  frequencyHz?(channel: number): number;
   /** An assigned carrier may exceed the audio route's usable sample rate. */
   supportsChannel?(channel: number): boolean;
   /** Limit the occupied bandwidth when other seats have adjacent uplinks. */
@@ -32,6 +35,8 @@ export interface Link {
   onFrame: ((frame: Uint8Array, channel: number, mode?: WireMode, reading?: FrameReading) => void) | null;
   /** Carrier sense: is someone currently transmitting on this channel? */
   isBusy(channel: number): boolean;
+  /** A recognized frame is being received, as distinct from energy alone. */
+  receiving?(channel: number): boolean;
   /** Estimated on-air time for a frame of this many bytes (ms). */
   airtimeMs(bytes: number, mode?: WireMode): number;
 }

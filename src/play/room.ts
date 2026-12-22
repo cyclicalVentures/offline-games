@@ -7,6 +7,7 @@ export interface PeerConnection {
   signal?: { ageMs: number; modulation: string; baud: number; carrierHz?: number; snrDb?: number };
   attempts: number;
   confirmed: number;
+  lastSend?: { kind: 'order' | 'update'; channel: number; carrierHz?: number; modulation: string; baud: number; attempt: number };
   lastData?: { kind: 'order' | 'update'; bytes: number; wireBytes: number; coding: string };
 }
 

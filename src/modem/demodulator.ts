@@ -51,6 +51,8 @@ export interface FrameResult {
   level: number;
   freqOffsetHz: number;
   timingDriftPpm: number;
+  /** Plotted symbols supplied to the decoder with zero confidence during a fade. */
+  erasedSymbols: number;
   /** Equalised data symbols, interleaved re/im (for constellation plots). */
   constellation: Float32Array;
   /** Stream time (s) of preamble start. */
@@ -464,7 +466,7 @@ export class Demodulator {
 
   private emit(
     f: FrameCtx,
-    r: { snrDb: number; freqHz: number; driftPpm: number; constellation: Float32Array },
+    r: { snrDb: number; freqHz: number; driftPpm: number; erasedSymbols: number; constellation: Float32Array },
     extra: Partial<FrameResult> & { ok: boolean },
   ) {
     this.onFrame?.({
@@ -474,6 +476,7 @@ export class Demodulator {
       level: Math.hypot(f.gRe, f.gIm),
       freqOffsetHz: r.freqHz,
       timingDriftPpm: r.driftPpm,
+      erasedSymbols: r.erasedSymbols,
       constellation: r.constellation,
       time: (f.t0 + RRC_SPAN * SPS * 0.5) / this.fd,
       ...extra,
@@ -558,7 +561,8 @@ export class Demodulator {
       wr[D] = f.gRe / gg;
       wi[D] = -f.gIm / gg;
     }
-    const sigPow = Math.max(1e-20, (tr / N / M) * 1); // avg |x|^2 per tap
+    const sigPow = Math.max(1e-20, tr / N / M); // average preamble power per tap
+    const trackingFloor = 0.05 * M * sigPow;
 
     // ---- tracking loop ----
     const total = N + nAfter;
@@ -579,6 +583,7 @@ export class Demodulator {
     let prevCr = 0;
     let prevCi = 0;
     let errAcc = 0;
+    let erasedSymbols = 0;
     for (let k = 0; k < total; k++) {
       const tk = t0 + k * SPS + tau;
       let xp = 1e-12;
@@ -596,6 +601,9 @@ export class Demodulator {
       const s = Math.sin(theta);
       const qr = yr * c + yi * s; // y * e^{-j theta}
       const qi = yi * c - yr * s;
+      // Coast on the estimated carrier through a deep fade. Learning from
+      // noise here can rotate the rest of an otherwise recoverable packet.
+      const faded = xp < trackingFloor;
       let ar: number;
       let ai: number;
       if (k < N) {
@@ -604,15 +612,16 @@ export class Demodulator {
       } else {
         const mode = k < N + f.headerSymbols ? headerMode : f.mode;
         const label = sliceSymbol(qr, qi, mode, llr, bit);
+        if (faded) llr.fill(0, bit, bit + BITS_PER_SYMBOL[mode]);
         bit += BITS_PER_SYMBOL[mode];
         [ar, ai] = POINTS[mode][label];
       }
       // phase error
-      const pe = Math.atan2(qi * ar - qr * ai, qr * ar + qi * ai);
+      const pe = faded ? 0 : Math.atan2(qi * ar - qr * ai, qr * ar + qi * ai);
       // equaliser error in equaliser domain: a*e^{j theta} - y
       const er = ar * c - ai * s - yr;
       const ei = ar * s + ai * c - yi;
-      const g = mu / xp;
+      const g = faded ? 0 : mu / xp;
       for (let d = 0; d < M; d++) {
         const xr = x[2 * d];
         const xi = -x[2 * d + 1];
@@ -624,7 +633,7 @@ export class Demodulator {
       // Gardner timing on pre-equaliser centre/mid samples
       const cr = x[2 * D];
       const ci = x[2 * D + 1];
-      if (this.o.timingTracking && k > 0) {
+      if (this.o.timingTracking && k > 0 && !faded) {
         const mr = x[2 * (D - 1)];
         const mi = x[2 * (D - 1) + 1];
         const et = ((cr - prevCr) * mr + (ci - prevCi) * mi) / sigPow;
@@ -635,6 +644,7 @@ export class Demodulator {
       prevCr = cr;
       prevCi = ci;
       if (k >= N + plotFrom) {
+        if (faded) erasedSymbols++;
         const j = k - N - plotFrom;
         constellation[2 * j] = qr;
         constellation[2 * j + 1] = qi;
@@ -647,6 +657,7 @@ export class Demodulator {
     return {
       llr,
       constellation,
+      erasedSymbols,
       snrDb: 10 * Math.log10(1 / sigma2),
       freqHz: (nu * this.p.baud) / (2 * Math.PI),
       driftPpm: (tau / (total * SPS)) * 1e6,

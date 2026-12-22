@@ -1,3 +1,4 @@
+import { gameCarriers } from './net/acoustic-channels';
 import { defaultPlayerName, playerNameError } from './player';
 import { Demodulator, type FrameResult } from './modem/demodulator';
 import { modulate } from './modem/modulator';
@@ -78,7 +79,7 @@ class Station {
       this.notify();
     });
     radio.onFrame((frame, hz) => {
-      if (!this.table || hz !== radio.settings.modem.carrierHz) return;
+      if (!this.table) return;
       this.frame = { result: frame, source: 'microphone', time: Date.now(), carrierHz: hz };
       if (!frame.ok) this.failed++;
       this.notify();
@@ -124,7 +125,7 @@ class Station {
   }
 
   private openTable(role: Role) {
-    const link = new AcousticLink(radio);
+    const link = new AcousticLink(radio, gameCarriers(radio.settings.modem.carrierHz));
     try {
       this.table = new Table(link, role, this.id, this.name, (kind, text) => this.report(kind, text));
       this.link = link;
@@ -261,7 +262,7 @@ class Station {
   level(): number { return this.table ? Math.min(1, radio.level) : 0; }
 
   receiver() {
-    const demod = this.table && radio.demodFor(radio.settings.modem.carrierHz);
+    const demod = this.table && radio.demodFor(this.frame?.carrierHz ?? radio.settings.modem.carrierHz);
     if (!demod || radio.transmitting) return null;
     return {
       state: demod.receiveState, busy: demod.busy, peak: demod.corrPeak,

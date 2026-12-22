@@ -48,6 +48,10 @@ export function channelForSlot(slot: number, numChannels: number): number {
   return numChannels === 1 ? 0 : 1 + ((slot - 1) % (numChannels - 1));
 }
 
+export class ChannelOccupied extends Error {
+  constructor() { super('The carrier is occupied.'); }
+}
+
 export abstract class SessionBase {
   readonly link: Link;
   readonly game: SessionGame;
@@ -67,6 +71,7 @@ export abstract class SessionBase {
   protected readonly quality = new ConnectionQuality();
   protected debug: (m: string) => void;
   protected closed = false;
+  private lastReception = 0;
   private turnaroundUntil = 0;
   private txChain: Promise<unknown> = Promise.resolve();
 
@@ -82,7 +87,8 @@ export abstract class SessionBase {
     link.onFrame = (f, ch, mode = 'legacy', reading) => {
       const p = decodePacket(f);
       if (p && !this.closed) {
-        this.turnaroundUntil = this.clock.now() + 380;
+        this.lastReception = this.clock.now();
+        this.turnaroundUntil = this.lastReception + 380;
         this.onPacket(p, ch, mode, reading);
       }
     };
@@ -133,33 +139,60 @@ export abstract class SessionBase {
   }
 
   /** Wait until none of the channels are busy, then a short random backoff. */
-  protected async carrierSense(channels: number[]) {
-    const t0 = this.clock.now();
+  protected async carrierSense(channel: number, channels: number[]) {
+    const start = this.clock.now();
+    const busy = () => channels.some(ch => {
+      // Give fresh preambles a chance to lock. A steady tone on a different
+      // carrier must not block this one indefinitely.
+      if (ch !== channel && this.link.receiving && this.clock.now() - start > 550)
+        return this.link.receiving(ch);
+      return this.link.isBusy(ch);
+    }) || this.link.isBusy(channel);
     while (!this.closed) {
       if (this.clock.now() < this.turnaroundUntil) await this.clock.sleep(this.turnaroundUntil - this.clock.now());
-      while (!this.closed && channels.some(c => this.link.isBusy(c))) {
-        if (this.clock.now() - t0 > 30_000) throw new Error('Channel busy. Try again when the other phones finish.');
-        await this.clock.sleep(80);
+      while (!this.closed && busy()) {
+        const elapsed = this.clock.now() - start;
+        if (elapsed > 1300 && this.link.receiving && this.link.isBusy(channel) && !this.link.receiving(channel))
+          throw new ChannelOccupied();
+        if (elapsed > 30_000) throw new ChannelOccupied();
+        await this.clock.sleep(65);
       }
-      await this.clock.sleep(40 + Math.random() * 160);
-      if (!channels.some(c => this.link.isBusy(c)) && this.clock.now() >= this.turnaroundUntil) return;
+      await this.clock.sleep(40 + Math.random() * 120);
+      if (!busy() && this.clock.now() >= this.turnaroundUntil) return;
+    }
+  }
+
+  /** Silence expires quickly. A reply already on air gets time to finish. */
+  protected async waitForFeedback(done: () => boolean, quietMs: number, budgetMs: number, channels: number[]) {
+    const start = this.clock.now(), end = start + budgetMs;
+    let heard = start;
+    while (!this.closed && !done()) {
+      const now = this.clock.now();
+      if (channels.some(ch => this.link.isBusy(ch))) heard = now;
+      heard = Math.max(heard, this.lastReception);
+      const remaining = Math.min(end, heard + quietMs) - now;
+      if (remaining <= 0) return;
+      await this.notifier.wait(Math.min(remaining, 120));
     }
   }
 
   /** Serialised transmit with carrier sense. */
-  protected send(p: Packet, channel: number, sense: number[], mode: WireMode = 'legacy', earliest = 0, permitted = () => true): Promise<boolean> {
+  protected send(p: Packet, channel: number, sense: number[], mode: WireMode = 'legacy', earliest = 0, permitted = () => true, onAir?: () => void): Promise<boolean> {
     const job = this.txChain.then(async () => {
       if (this.closed) return false;
       const delay = earliest - this.clock.now();
       if (delay > 0) await this.clock.sleep(delay);
-      await this.carrierSense(sense);
+      await this.carrierSense(channel, sense);
       if (this.closed || !permitted()) return false;
       const bytes = encodePacket(p);
       this.transmitting = true;
       this.changed();
       this.debug(`TX ch${channel} ${T[p.type]} ${bytes.length}B ${mode}`);
       try {
-        await this.link.send(bytes, channel, undefined, mode);
+        let announced = false;
+        const mark = () => { if (!announced) { announced = true; onAir?.(); } };
+        await this.link.send(bytes, channel, onAir ? mark : undefined, mode);
+        if (onAir) mark();
         return true;
       } catch (error) {
         if (!this.closed) throw error;

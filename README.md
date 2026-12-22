@@ -13,6 +13,8 @@ Last Light is an offline naval strategy game for **two to four captains** on iPh
 
 Open Last Light from its Home Screen icon while online. The cover checks for a new build on launch and when you return to the game. **Check for updates** is also in **Menu**. The text shows how many files are saved. If a file fails, **Retry** continues the download. Finish an active match before choosing **Restart** for a rules update. Before starting a new table, check that every phone shows the same build and says **Ready offline**.
 
+Build 0.2.4 changes acoustic receipts. Finish any sound match started on an older build before updating every phone for the next match.
+
 A phone still showing 0.2.0 can use the standalone update page while online. It uses the same address on iPhone and Android. [Open the updater](https://cyclicalventures.github.io/offline-games/update.html)
 
 ## Pick a game
@@ -27,9 +29,11 @@ Every captain adds ten places around a common lighthouse. Two captains have 21 p
 
 ## Your first round
 
-You start with 100 titanium, 60 energy, four bots aboard, two bots at your scrapyard and an empty landing craft. Sail your flagship to the power station and tap **Capture**. Send your landing craft to the second scrapyard to capture it. Tap the home port and build a bot. A Gunboat finishes this opening with **100 titanium and 48 energy**, both new flags and a bot waiting at home. **Ask the first mate** fills in the orders and lets you change them before you pull **Ready**.
+You start with 100 titanium, 60 energy, four bots aboard, two bots at your scrapyard and an empty landing craft. Sail your flagship to the power station and tap **Capture**. Send your landing craft to the second scrapyard to capture it. Tap the home port and build a bot. A Gunboat finishes this opening with **100 titanium and 48 energy**, both captured outposts and a bot waiting at home. **Ask the first mate** fills in the orders and lets you change them before you pull **Ready**.
 
-Bots ashore make titanium or energy. An ROV on a reef mines a ruby. Two lighthouse rubies appear when the ceasefire ends. Your home port builds bots and vessels wherever your flagship is. **Refit** fits one upgrade at the end of a round at a place you own. Upgrades add weight and abilities across seven paths. A full-speed course costs three times the ship’s weight. Choose **Fix now** to pay a repair bill before sailing, or let the crew work. A shooter earns new titanium equal to the repair bill for a system disabled or vessel sunk. [Upgrades, vessels and action order](docs/naval-ship-modules.md)
+Bots ashore make titanium or energy. An ROV on a reef mines a ruby. Two lighthouse rubies appear when the ceasefire ends. Your home port builds bots and vessels wherever your flagship is. Use **Upgrades** to fit one flagship upgrade at the end of a round at a place you own. Upgrades add weight and abilities across seven paths. A full-speed course costs three times the ship’s weight. Choose **Fix now** to pay a repair bill before sailing, or let the crew work. A shooter earns new titanium equal to the repair bill for a system disabled or vessel sunk. [Upgrades, vessels and action order](docs/naval-ship-modules.md)
+
+The strip above the map shows what you have and what your orders would earn this round. Tap **Bots and income** for the names and locations of your bots and a breakdown by outpost. Tap **Orders** beside **Ready** to review or change your plan. When ships share a place, tap the group to pick a ship or inspect the outpost. A build stays in the home port queue until you cancel it or the round ends.
 
 After the ceasefire each card scores ten times its round number. Last light pays half that and needs 10 titanium and 10 spare energy. Holding an entire region outside your starting bay earns 10 points every round. Most points wins, then most outposts. The scoreboard shows the card and region totals. [Screen and replay](docs/naval-game-screen.md) · [Fleet balance audit](docs/naval-charts.md#fleet-edition-balance-audit)
 
@@ -41,7 +45,7 @@ After the ceasefire each card scores ten times its round number. Last light pays
 | Crew transfers, sailing costs, repairs, upgrades and first mate | `src/games/naval/fleet/planning.ts`, `upgrades.ts`, `mate.ts` |
 | Simultaneous shots, armor, sonar, captures and observations | `src/games/naval/fleet/combat.ts`, `visibility.ts` |
 | Fleet orders, config and deterministic session adapter | `src/games/naval/fleet/orders.ts` |
-| Portrait game, fleet dock, Refit, replay and results | `src/games/naval/fleet/ui/` |
+| Portrait game, fleet dock, upgrades, replay and results | `src/games/naval/fleet/ui/` |
 | Shared pass-and-play and acoustic controller, sealed rounds and saves | `src/play/table-controller.ts`, `local-room.ts`, `turn-batch.ts`, `src/net/host-session.ts`, `client-session.ts` |
 | Encoded frames, independent codebook/Zstandard compression, acoustic paths and rates | `src/transport/payload-codec.ts`, `src/net/link.ts`, `acoustic-link.ts`, `rate-control.ts`, `src/modem/` |
 | Install status, resumable offline download and recovery page | `src/pwa/`, `src/sw-template.js` |
@@ -52,7 +56,7 @@ Saved games include the order log, sealed inputs and a state checkpoint with car
 
 ## Connections during a game
 
-In a sound lobby, tap **Connections**. During the game, open **Menu → Connections**. The host sees a row for each guest, and each guest sees the host. The last decoded signal shows its carrier, modulation, baud and estimated signal-to-noise ratio. The delivery count shows how many of the last eight sends received confirmation. A quiet planning round leaves the last reading and its age on screen. The last order or update packet shows its size before and after compression. Those sizes exclude modem framing. Opening this panel uses no airtime.
+In a sound lobby, tap **Connections**. During the game, open **Menu → Connections**. The host sees a row for each guest, and each guest sees the host. The last decoded signal shows its carrier, modulation, baud and estimated signal-to-noise ratio. The delivery count shows how many of the last eight sends received confirmation. The last send shows the attempted frequency, profile and retry number, including sends that got no reply. A quiet planning round leaves the last reading and its age on screen. The last order or update packet shows its size before and after compression. Those sizes exclude modem framing. Opening this panel uses no airtime.
 
 ## Check a table
 
@@ -62,14 +66,15 @@ In a sound lobby, tap **Connections**. During the game, open **Menu → Connecti
 4. If a phone misses a reply, bring the phones closer and retry. Try **17.5 kHz**, then **16.5 kHz** on every phone if needed. **19.0 kHz** is available for comparison. Retuning starts a fresh roster. If the app reports a low sample rate, switch back to built-in audio.
 5. To check overlapping orders, start a four-phone game in **Play over sound**. Put the host within earshot of all three guests and leave its order open. All three guests tap **Ready** together. Each should see **Waiting for orders**. Tap **Ready** on the host and compare the round and scores on all four phones.
 
-**Signal diagnostics** plots the latest decoded frame. The dots show equalized I/Q samples and the crosses mark the two, four or eight ideal symbols for its mode. It reports microphone and silent self-test frames separately, including header or CRC failures, SNR, preamble correlation, frequency offset and clock drift.
+**Signal diagnostics** plots the latest decoded frame. The dots show equalized I/Q samples and the crosses mark the two, four or eight ideal symbols for its mode. It reports microphone and silent self-test frames separately, including header or CRC failures, SNR, preamble correlation, frequency offset and clock drift. It also shows how many symbols were lost in a fade, alongside the frame’s CRC result.
 
 **Test message** reports queue time, channel waiting, waveform duration and delivery confirmation. An idle, paired sender listens for 80–280 ms. Discovery, nearby transmissions, and the other phone’s microphone turnaround can add time. One designated phone acknowledges a group message. The page names that phone. A retry uses the same message ID so the receiver shows the text only once.
 
-**Link speed test** measures one pair on the selected table carrier using the same automatic rate controller and retry loop as game proposals. Choose a confirmed phone and tap **Run speed test**. Each of three blocks carries 64 useful bytes. A BPSK receipt identifies the block, its actual payload mode, and which blocks have arrived. The sender can change modulation before its very next block or retry. A final cumulative report can recover missing receipts. The result shows confirmed bytes per second from tap to receipt, counting each block once, plus every mode attempted. Try both directions and repeat after moving the phones.
+**Link speed test** starts on the table’s selected frequency and uses the same rate controller, recovery frequency and retry policy as game orders. Choose a confirmed phone and tap **Run speed test**. Each of three blocks carries 64 useful bytes. A BPSK receipt identifies the block, its actual payload mode, and which blocks have arrived. The sender can change modulation before its very next block or retry. A final cumulative report can recover missing receipts. The result shows confirmed bytes per second from tap to receipt, counting each block once, plus the modulation, baud and carrier used on each attempt. Try both directions and repeat after moving the phones.
 
 | Payload modulation | Baud | Raw bits/s | Bits/s after rate-½ coding, before frame overhead |
 | --- | ---: | ---: | ---: |
+| BPSK | 75 | 75 | 37.5 |
 | BPSK | 150 | 150 | 75 |
 | BPSK | 300 | 300 | 150 |
 | QPSK | 300 | 600 | 300 |
@@ -77,7 +82,7 @@ In a sound lobby, tap **Connections**. During the game, open **Menu → Connecti
 | QPSK | 600 | 1,200 | 600 |
 | 8-PSK | 600 | 1,800 | 900 |
 
-Ordinary data starts at 300-baud QPSK. After two clean deliveries a sender probes 600-baud QPSK. A missed probe returns to the proven setting. After a miss, six clean deliveries qualify the link for another probe, starting with a smaller change. Both speed blocks and orders use this controller. Each direction learns independently and group reveals use the weakest active member’s profile. Discovery and explicit receipts use BPSK, with a 150-baud fallback. The receiver acquires the baud from each burst and verifies the advertised profile in its protected header. The speed result counts unique application bytes acknowledged per elapsed second, including turnaround and retries.
+Ordinary data starts at 300-baud QPSK. After two clean deliveries a sender probes 600-baud QPSK. A missed probe returns to the proven setting. After a missed probe the controller requires six clean deliveries before probing again. Repeated losses step down to BPSK at 75 baud. A confirmed recovery profile becomes the starting point for the next order on that path. Both speed blocks and orders use this controller. Each direction learns independently and group reveals use the weakest active member’s profile. Discovery and explicit receipts use BPSK, with 150- and 75-baud fallbacks. The receiver acquires the baud from each burst and verifies the advertised profile in its protected header. The speed result counts unique application bytes acknowledged per elapsed second, including turnaround and retries.
 
 The acoustic transport tries raw bytes, a shared byte-phrase codebook, standard Zstandard, and Zstandard over the codebook stream when its intermediate stream fits the frame limit. It sends the shortest encoding. Two bits in the protected header identify the encoding, including raw. Each frame decodes independently, so a lost packet never breaks a later packet’s dictionary. The bundled WebAssembly codec works offline. Signal diagnostics shows application bytes, encoded payload bytes, coding, measured baud and modulation. [Zstandard implementation](https://github.com/hpcc-systems/hpcc-js-wasm)
 
@@ -88,11 +93,11 @@ The carrier choice draws on published smartphone experiments in the 18.5–20 kH
 ## Modem and transport
 
 - The default table carrier is 18,500 Hz. With a root-raised-cosine roll-off of 0.5, a 300-baud burst occupies a nominal 450 Hz and a 600-baud burst occupies 900 Hz. Each finite pulse tapers smoothly to zero. Bursts have 60 ms attack and 25 ms release envelopes, with a separate smooth release if the user stops mid-packet.
-- Play over sound uses frequency-division multiple access for orders. The three guests can transmit on separate carriers into the host’s single microphone at once. The shared modem also supports five guest uplinks for other games. Every guest listens only to the host's table carrier. Each phone remains half-duplex. The host listens across the active guest carriers, then broadcasts receipts and reveals. With the default tuning, the first two seats transmit at 19.7 and 17.3 kHz. An uplink with a neighbor 600 Hz away caps its baud at 300. Widely spaced uplinks can probe 600 baud. Modulation still adapts on each path.
-- Discovery spreads unassigned callers over the band and retries on the table carrier. After two unconfirmed order attempts on a guest's assigned carrier, the guest tries the table carrier in a time slot measured from a host broadcast. A confirmed fallback can be reused on subsequent rounds. The receipt identifies the received carrier and rate in the same seven bytes. Each retry retains the seat, turn and proposal sequence.
+- Play over sound uses frequency-division multiple access for orders. The three guests can transmit on separate carriers into the host’s single microphone at once. The shared modem also supports five guest uplinks for other games. Guests listen to the host on the table carrier and a second shared frequency. The default pair is 18.5 and 16.7 kHz. Each phone remains half-duplex. The host listens across the active guest carriers, then broadcasts receipts and reveals. With the default tuning, the first two seats transmit at 19.7 and 17.3 kHz. An uplink with a neighbor 600 Hz away caps its baud at 300. Widely spaced uplinks can probe 600 baud. Modulation still adapts on each path.
+- Discovery spreads unassigned callers over the band and retries on the table carrier. A guest tries a different carrier after its first missed order receipt. The host can also repeat a missed reveal on another carrier. The phones remember which paths worked. On a quiet channel the timeout covers one short receipt plus microphone turnaround. A reply already in the air gets time to finish. The receipt identifies the received carrier and rate in the same seven bytes. Each retry retains the seat, turn and proposal sequence.
 - The PCM peak is limited to 0.48 before the station’s transmit volume, which starts at 65%. The microphone stays on a single unmonitored audio route. Capture requests unprocessed mono audio. Unsupported sample rates produce an error before transmission.
-- The receiver recognizes both preambles and estimates frequency offset in short blocks. Each adaptive frame has a protected BPSK header identifying the encoded length, payload profile and compression format. It uses the starter’s matched filter, adaptive equalizer, carrier and timing tracking, interleaving, convolutional coding and frame checks.
-- The table check shares one carrier. It uses addressed requests and receipts, listens before sending, gives replies priority, and retries after a randomized delay. Text frames hold up to 120 UTF-8 bytes. The receiving phone’s log shows what arrived.
+- The receiver acquires the baud from the preamble and tracks carrier and clock drift. Header and payload use rate-½, constraint-length-7 convolutional forward error correction and soft-decision Viterbi decoding. Interleaving spreads a short noise burst across the payload. During a deep fade the receiver holds its tuning and marks weak symbols as erasures for the decoder. A CRC checks each decoded header and payload. If two receive filters decode the same burst, the modem compares signal levels over 65 ms and acknowledges the stronger carrier once.
+- The table check listens on both shared frequencies. It uses addressed requests and receipts, listens before sending, gives replies priority, and retries after a randomized delay. Text frames hold up to 120 UTF-8 bytes. The receiving phone’s log shows what arrived.
 - The deterministic game contract is in `src/games/contract.ts`. The host and crew session modules replicate a compact, ordered log over an injected `Link`. A short receipt confirms that the host has sealed an order. Crew acknowledge their highest consecutive reveal and can request a replay. Sessions support one shared carrier or several channels.
 
 ## Development
@@ -118,11 +123,12 @@ These commands run the Fleet checks and reproduce the balance audit.
 ```sh
 node --import tsx scripts/e2e-fleet.ts http://localhost:4173/ --length=short
 node --import tsx scripts/e2e-fleet.ts http://localhost:4173/ --audio --players=2 --length=standard
+node --import tsx scripts/e2e-fleet.ts http://localhost:4173/ --audio --players=2 --rounds=2 --weak-link
 node --import tsx scripts/audit-naval.ts
 ```
 
 The update test installs a release in WebKit and Chromium, interrupts the download, retries it and reopens the game offline. Pass `--from=/path/to/a/published/build` to `scripts/e2e-pwa-update.ts` to check an installed release.
 
-The rules tests include the published opening, the lighthouse shootout, the submarine ambush and a three-game deterministic replay. Simulated lossy links isolate guests from each other and compare every round to local play. The browser audio check sends speaker PCM through separate offline Chromium and WebKit installations. Physical table results depend on the phones, speaker placement and room.
+The rules tests include the published opening, the lighthouse shootout, the submarine ambush and a three-game deterministic replay. Simulated lossy links isolate guests from each other and compare every round to local play. The browser audio check sends speaker PCM through separate offline Chromium and WebKit installations. The weak-link run blocks every carrier except 16.7 kHz during play. It checks the reported carrier at both ends and compares every round on both phones. Physical table results depend on the phones, speaker placement and room.
 
 The cruise preview is published from `modem-preview`. [Open the cruise build](https://cyclicalventures.github.io/offline-games/)

@@ -152,7 +152,8 @@ describe('Fleet rulebook', () => {
       builds: ['bot'],
       vessels: [{ path: [3], capture: true }],
     });
-    expect(g.preview(0, o)).toMatchObject({ cost: 42, turn: 2 });
+    expect(g.preview(0, g.idle(0)).income).toEqual({titanium:20, energy:20, rubies:0});
+    expect(g.preview(0, o)).toMatchObject({ cost: 42, turn: 2, income:{titanium:30, energy:30, rubies:0} });
     play(g, [o]);
     expect(g.state.places[2].owner).toBe(0);
     expect(g.state.places[3].owner).toBe(0);

@@ -17,7 +17,7 @@ These ten rules are the whole game. Everything else is printed on the card, upgr
 5. **What should I aim at?** A flagship shot costs 10 titanium. Hit a rival’s crane before it acts to stop a capture, or hit its guns to stop it returning fire. Armor can stop a hit. A hit on a smaller vessel can sink it. A torpedo costs 20 titanium, and a laser uses 20 energy.
 6. **What happens when a ship takes a hit?** A flagship stays afloat when a system breaks. A sunk vessel goes home with its bots. In your next orders, you can pay for repairs before sailing or wait for your crew to repair the damage for free. The shooter earns salvage equal to the repair bill at the end of the round. Sinking a patrol boat earns 20 titanium.
 7. **How do my bots earn resources?** Each bot at a scrapyard you own makes 10 titanium a round. A bot at a power station makes 5 energy. Those amounts double on the frontier and in the inner sea. Your flagship’s generator makes another 20 energy every round.
-8. **How do I build my fleet?** Tap **Home port** to build a bot or a vessel, even while your flagship is at sea. Tap **Refit** to choose one flagship upgrade. Your crew fits it at the end of the round if your flagship finishes at a place you own.
+8. **How do I build my fleet?** Tap **Home port** to build a bot or a vessel, even while your flagship is at sea. Tap **Upgrades** to choose one flagship upgrade. Your crew fits it at the end of the round if your flagship finishes at a place you own.
 9. **Where do I find rubies?** An ROV earns one ruby every round it ends on a reef. When the ceasefire ends, two rubies also appear at the lighthouse. The first flagship to light the lamp takes them. You spend rubies on submarines, level 3 upgrades and the **New lens** card.
 10. **How many points can I score?** If round 6 brings **Light the beacon**, the first captain to light the lamp earns 60 points. Captains who tie each get all 60. Every whole region you hold outside your home bay earns another 10 points each round. **Last light** is worth half the usual card points and costs 10 titanium and 10 spare energy when you light the lamp.
 
@@ -242,7 +242,7 @@ A **race** goes to whoever does it first. A **hold** is checked at the very end 
 | **Raid** | 2 | Race | First to capture an outpost from another captain. |
 | **Ambush** | 1 | Race | First to sink a rival vessel. |
 | **Hold the strait** | 1 | Hold | Own both ends of a gold strait. |
-| **Refit** | 1 | Hold | Fit an upgrade this round. |
+| **Upgrade the flagship** | 1 | Hold | Fit an upgrade this round. |
 | **Secure a region** | 1 | Hold | Own every outpost in a region outside your home bay. |
 | **Last light** (final round) | | Race | First to light the lamp carrying 10 titanium and 10 spare energy, which you haul up to the lamp. |
 

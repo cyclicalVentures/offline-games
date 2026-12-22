@@ -68,6 +68,11 @@ for (const engine of [webkit, chromium]) {
     }
     await page.goto(url);
     await page.waitForFunction(()=>!!navigator.serviceWorker.controller,null,wait);
+    // Modern workers claim the page before saving all the game files.
+    // Simulate leaving Wi-Fi only when the installed build says it is ready.
+    if (before && await page.locator('meta[name="last-light-build"]').count()) {
+      await page.locator('app-update[data-offline-ready=true]').first().waitFor(wait);
+    }
     const radio = JSON.stringify({modem:{carrierHz:17500},audio:{volume:0.4}});
     await page.evaluate(settings => {
       localStorage.setItem('player.displayName','Wren');
@@ -89,7 +94,7 @@ for (const engine of [webkit, chromium]) {
     // A failed install must leave a usable offline copy and the downloaded
     // files. A second tab can resume the download while the first stays open.
     const mainRequests=requests.get('index.html')!;
-    assert.ok(await page.getByRole('button',{name:'Play offline'}).isVisible());
+    await page.getByRole('button',{name:'Play offline'}).or(page.getByTestId('fleet-local')).first().waitFor(wait);
     const other=await context.newPage();
     await other.goto(url+'update.html');
     await other.locator('app-update[data-phase=failed]').waitFor(wait);

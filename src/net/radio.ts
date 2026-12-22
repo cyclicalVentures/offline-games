@@ -5,6 +5,7 @@
  */
 import { AudioIO } from '../audio/audio-io';
 import type { Demodulator, FrameResult } from '../modem/demodulator';
+import { CarrierFrames } from '../modem/carrier-frames';
 import { RateReceiver } from '../modem/rate-receiver';
 import { loadPayloadCodec, type PayloadCodec } from '../transport/payload-codec';
 import { modulate } from '../modem/modulator';
@@ -18,6 +19,8 @@ export class Radio {
   io: AudioIO | null = null;
   /** Peak-hold mic level (linear RMS). */
   level = 0;
+  private readonly receptions = new CarrierFrames();
+  private streamMs = 0;
   private demods = new Map<number, RateReceiver>();
   private codec: PayloadCodec | null = null;
   private carriers: number[] = [];
@@ -48,7 +51,9 @@ export class Radio {
           let s = 0;
           for (let i = 0; i < x.length; i++) s += x[i] * x[i];
           this.level = Math.max(Math.sqrt(s / x.length), this.level * 0.95);
+          this.streamMs += x.length * 1000 / io.sampleRate;
           for (const d of this.demods.values()) d.push(x);
+          for (const {frame, hz} of this.receptions.take(this.streamMs)) this.deliver(frame, hz);
         };
         io.onTxState = (tx) => {
           if (!tx) for (const d of this.demods.values()) d.resetFrame();
@@ -78,6 +83,8 @@ export class Radio {
     this.io = null;
     this.starting = null;
     this.demods.clear();
+    this.receptions.clear();
+    this.streamMs = 0;
     this.carriers = [];
     this.level = 0;
     if (io) {
@@ -120,7 +127,7 @@ export class Radio {
   }
 
   isBusy(carrierHz: number): boolean {
-    return this.transmitting || !!this.demods.get(carrierHz)?.busy;
+    return this.transmitting || this.receptions.occupied(carrierHz) || !!this.demods.get(carrierHz)?.busy;
   }
 
   /** Persist settings and rebuild demodulators (call after changing settings). */
@@ -131,6 +138,7 @@ export class Radio {
   }
 
   private rebuild(reset = true) {
+    if (reset) this.receptions.clear();
     for (const hz of this.demods.keys()) {
       if (reset || !this.carriers.includes(hz)) this.demods.delete(hz);
     }
@@ -143,16 +151,21 @@ export class Radio {
         threshold: this.settings.threshold,
       });
       d.onFrame = (f) => {
-        if (f.ok && f.payload && f.coding !== 'raw') {
-          try {
-            const payload = this.codec!.unpack(f.coding, f.payload);
-            f = { ...f, payload, payloadLen: payload.length };
-          } catch { f = { ...f, ok: false, payload: undefined, error: 'coding' }; }
-        }
-        for (const l of this.listeners) l(f, hz);
+        if (f.ok && this.demods.size > 1) this.receptions.add(f, hz, this.streamMs);
+        else this.deliver(f, hz);
       };
       this.demods.set(hz, d);
     }
+  }
+
+  private deliver(frame: FrameResult, hz: number) {
+    if (frame.ok && frame.payload && frame.coding !== 'raw') {
+      try {
+        const payload = this.codec!.unpack(frame.coding, frame.payload);
+        frame = { ...frame, payload, payloadLen: payload.length };
+      } catch { frame = { ...frame, ok: false, payload: undefined, error: 'coding' }; }
+    }
+    for (const listener of this.listeners) listener(frame, hz);
   }
 
   async send(payload: Uint8Array, carrierHz: number, onStart?: (durationMs: number) => void, mode: WireMode = 'legacy'): Promise<void> {
