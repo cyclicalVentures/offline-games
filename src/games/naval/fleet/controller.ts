@@ -3,11 +3,11 @@ import type { OpenRoom, SaveStore } from '../../../play/room';
 import { CAPTAINS, HULLS, type Order, type Options, type Hull } from './model';
 import { FleetGame } from './game';
 import { FleetAdapter, FLEET_RULES, FLEET_GAME_ID, encodeConfig, encodeOrder } from './orders';
-// The first public fleet build opens flagship refits, repairs and the starting landing craft.
+// This playtest opens the home port, reef mining and surface combat.
 class PlaytestFleet extends FleetGame {
   override preview(slot:number, order:Order) {
     const result=super.preview(slot,order);
-    if(result.legal && (order.builds.some(b=>b!=='bot'&&b!=='landing') ||
+    if(result.legal && (order.builds.includes('sub') ||
        order.upgrade==='sonar' || order.upgrade==='submarines' ||
        (order.upgrade==='gunnery'&&this.ships[slot].levels.gunnery===2))) {
       return {...result,legal:false,error:'This order opens in the next fleet playtest.'};

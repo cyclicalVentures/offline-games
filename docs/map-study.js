@@ -5,8 +5,25 @@ import { regionName, isInnerArc, innerArcControl } from '../src/games/naval/reac
 import { CAPTAINS } from '../src/games/naval/model';
 import { chartPosition } from '../src/games/naval/ui/chart';
 import { flagColors as colors } from '../src/games/naval/ui/kit';
+import { makeMap, isStrait as fleetStrait, regionName as fleetRegion } from '../src/games/naval/fleet/map';
+const classic = new URLSearchParams(location.search).has('classic');
 const flagNames = CAPTAINS;
+function fleetStudy(count) {
+  const {places,edges} = makeMap(count);
+  return {
+    name:'The Reaches', rounds:'10, 14 or 18',
+    description:'Every home port is four legs from the lighthouse. Landing craft capture outposts. ROVs mine the reefs on the inner ring.',
+    nodes:places.map(p=>({
+      ...p,short:p.name,flag:p.owner,region:p.double?'frontier':p.region?'sheltered':'',
+      regionName:p.region?fleetRegion(p.region):'',rate:(p.kind==='scrapyard'?10:5)*(p.double?2:1),
+      bots:p.id%10===1||p.id%10===2?2:p.id%10===3?1:0,
+      kind:p.kind==='lighthouse'?'light':p.kind==='scrapyard'?(p.double?'frontier-yard':'yard'):p.kind==='power'?(p.double?'frontier-station':'station'):p.kind
+    })),
+    routes:edges.map(([a,b])=>({a,b,strait:fleetStrait(a,b),control:null}))
+  };
+}
 function makeStudy(id, count) {
+  if(!classic)return fleetStudy(count);
   const captains = CAPTAINS.slice(0, count).map((name, slot) => ({ name, slot }));
   const { sites, edges, bots } = makeChart(captains, 1, {}, id);
   return {
@@ -62,11 +79,12 @@ function paths() {
   return distance;
 }
 function labels(n) {
-  if (n.kind === 'home') return flagNames[n.flag] + ' Home';
+  if (n.kind === 'home') return flagNames[n.flag] + ' home port';
+  if (n.kind === 'reef') return 'Reef · each ROV here mines 1 ruby per round';
   if (n.kind === 'light') return 'Shared Lighthouse';
   if (n.kind === 'water') return 'Open water · no production';
   const area = n.regionName || (n.region === 'frontier' ? 'Frontier' : n.region === 'sheltered' ? 'Sheltered bay' : 'Outpost');
-  return area + ' · ' + (n.flag === null ? 'neutral' : flagNames[n.flag]) + ' · ' + n.bots + ' bots at berth · '
+  return area + ' · ' + (n.flag === null ? 'neutral' : flagNames[n.flag]) + ' · ' + n.bots + ' bots ashore · '
     + n.rate + (n.kind.endsWith('yard') ? ' titanium' : ' energy') + ' per bot each round';
 }
 function refresh() {
@@ -75,15 +93,15 @@ function refresh() {
     dist = paths();
   $('title').textContent = m.name;
   $('desc').textContent = m.description;
-  $('counts').textContent = m.nodes.length + ' locations · ' + m.routes.length + ' routes · ' + m.rounds + ' rounds';
+  $('counts').textContent = m.nodes.length + ' places · ' + m.routes.length + ' routes · ' + m.rounds + ' rounds';
   $('loc').textContent = n.name;
   $('kind').textContent = labels(n) + ' · ' + flagNames[flag] + ' sailing range';
   const names = [...dist].filter(([i, d]) => d > 0 && d <= steps).map(([i]) => m.nodes[i].name);
   $('reach').textContent =
-    (steps === 1 ? 'One sail' : 'A Boost of up to two routes') +
+    (steps === 1 ? 'One leg' : 'Full speed along two legs') +
     ' reaches ' +
     names.length +
-    ' sites from here. ' +
+    ' places from here. ' +
     names.join(', ') +
     '.';
   for (const [id, val] of [
@@ -93,7 +111,11 @@ function refresh() {
     ['two', steps === 2],
   ])
     $(id).setAttribute('aria-pressed', String(val));
-  $('wide').hidden = count !== 4;
+  $('wide').hidden = !classic || count !== 4;
+  $('open').hidden = !classic;
+  $('reaches').parentElement.hidden = !classic;
+  $('one').textContent = classic?'One route':'One leg';
+  $('two').textContent = classic?'Boost':'Full speed';
   const list = $('list');
   list.replaceChildren();
   m.nodes.forEach((n, i) => {
@@ -172,7 +194,10 @@ function draw() {
       r = small ? 11 : 17;
     if (n.kind.startsWith('frontier')) ellipse(p, r + 2, r * 0.65, '#d8a755', 2);
     if (inRange) ellipse(p, r + (chosen ? 6 : 4), r + 2, chosen ? '#fff5c7' : '#f0b95f', chosen ? 3 : 1.8);
-    if (water) {
+    if(n.kind==='reef') {
+      ellipse(p, r, r*.6,'#e79b87',3);
+      ctx.fillStyle='#ee6c83';ctx.beginPath();ctx.moveTo(p.x,p.y-7);ctx.lineTo(p.x+5,p.y-2);ctx.lineTo(p.x,p.y+4);ctx.lineTo(p.x-5,p.y-2);ctx.closePath();ctx.fill();
+    } else if (water) {
       ctx.beginPath();
       ctx.arc(p.x, p.y, chosen ? 5 : 3.5, 0, Math.PI * 2);
       ctx.fillStyle = chosen ? '#ffe69b' : '#b9eadc';

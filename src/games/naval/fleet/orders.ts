@@ -14,8 +14,8 @@ import {
   type VesselOrder,
 } from './model';
 import { samePath } from './planning';
-export const FLEET_RULES = 10,
-  FLEET_GAME_ID = 42;
+export const FLEET_RULES = 11,
+  FLEET_GAME_ID = 43;
 const builds: Build[] = ['bot', 'landing', 'patrol', 'sub', 'rov'];
 const lengths = Object.keys(LENGTHS) as Length[];
 export function encodeConfig(options: Options = {}, n = 4) {

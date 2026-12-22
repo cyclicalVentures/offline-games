@@ -54,6 +54,7 @@
         gap: 5px;
         flex-wrap: wrap;
       }
+      [hidden] { display: none !important; }
       .switch {
         margin: 15px 0 10px;
       }
@@ -174,7 +175,7 @@
     <main>
       <h1>Last Light map study</h1>
       <p>
-        Choose your table size and tap a site to see its starting crew, income and sailing range.
+        Choose your table size and tap a place to see its starting crew, income and sailing range.
       </p>
       <p><a href="../index.html">Play Last Light</a></p>
       <div class="switch" role="group" aria-label="Table size">
@@ -207,7 +208,7 @@
           <p id="kind"></p>
           <p id="reach" aria-live="polite"></p>
           <p class="legend">
-            <b>Double gold routes</b> mark straits. A mint line shows your sailing range. A flag marks Home or a starting Yard. A gold ring marks a double-yield outpost. Tap an island for its region and workers.
+            <b>Double gold routes</b> mark straits. A mint line shows your sailing range. A flag marks a home port or starting scrapyard. A gold ring marks a double-yield outpost. Tap an island to see its region and bots. A coral ring marks a reef.
           </p>
         </section>
       </div>

@@ -9,7 +9,9 @@ import { loadPayloadCodec } from '../src/transport/payload-codec';
 import { connectAudio, installMicrophone, type MicInterval, type SpeakerBurst } from './virtual-phones';
 
 const args = process.argv.slice(2);
-const url = args.find(arg => !arg.startsWith('--')) ?? 'http://localhost:4173/';
+const classic=new URL(args.find(arg => !arg.startsWith('--')) ?? 'http://localhost:4173/');
+classic.searchParams.set('classic','1');
+const url=classic.href;
 const runLocal = !args.includes('--audio');
 const runAudio = !args.includes('--local');
 const phoneCount=Number(args.find(arg=>arg.startsWith('--players='))?.split('=')[1] ?? 4);
@@ -220,7 +222,7 @@ async function localVoyage() {
   await phone.getByTestId('new-voyage').waitFor();
   for (const index of [1,2,3]) await phone.getByText('Chart '+index+' result',{exact:true}).waitFor();
   console.log('Offline pass-and-play completed a single chart and a 26-round campaign with four captains, rotated Homes, selected charts and saved results.');
-  await phone.goto(new URL('docs/map-study.html',url).href);
+  await phone.goto(new URL('docs/map-study.html?classic=1',url).href);
   await phone.getByRole('heading',{name:'The Reaches',exact:true}).waitFor();
   assert.equal(await phone.locator('#list button').count(),37);
   await phone.getByRole('button',{name:'2 captains',exact:true}).click();
