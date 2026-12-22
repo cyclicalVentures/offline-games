@@ -1,66 +1,90 @@
-# Ship upgrades
+# Upgrades and vessels
 
-Upgrades are how your ship becomes yours. Each one costs titanium, gets bolted into a slot, and helps the systems next to it. The phone shows what an upgrade does whenever you build one or look at a ship, so nobody has to memorize this page.
+Upgrades are how your flagship becomes yours, and vessels are how your fleet grows. The phone shows what an upgrade or vessel does whenever you build one or look at a ship, so nobody has to memorize this page.
 
-## Your ship
+## How upgrades work
 
-From back to front, your ship has an **engine, hold, crane and guns**. Between each pair is an upgrade slot.
-
-| Slot | Between | Good for |
-| --- | --- | --- |
-| **Back** | Engine and hold | Speed and income |
-| **Middle** | Hold and crane | Captures and lighthouse races |
-| **Front** | Crane and guns | Fighting. It touches two systems, so it's the best slot. |
-
-**Building.**
-- Order one build while you plan. You get it at the end of the round if your ship finishes at your home port or one of your outposts, and you can pay.
-- Building into a full slot replaces what's there.
-- Shots disable systems, never upgrades, so you never lose an upgrade in a fight.
+- **Seven paths, three levels each.** Fit them in order: level 1, then 2, then 3. Level 1 costs **20 titanium**, level 2 costs **40**, and level 3 costs **70 plus 1 ruby**.
+- **One upgrade a round.** Order it while you plan. It's fitted at the end of the round if your flagship finishes at your home port or one of your outposts, and you can pay.
+- **Go deep.** Every path ends in something strong, and nobody can afford all 21 levels. Most captains take one or two paths to level 3 and dabble in a couple more.
+- **Weight.** Upgrades that sit on your flagship make it heavier, which costs energy every leg and can stop you going full speed. The weight is printed on each upgrade.
+- **Never lost.** Shots disable systems, never upgrades. An upgrade adds to what its system is worth, so a hit on it pays more salvage, and repairs take longer.
 - Rivals in the same place as you or one leg away can see your upgrades.
 
-## Upgrades
+## The seven paths
 
-| Upgrade | Cost | Fits | What it does |
+| Path | Level 1 · 20 | Level 2 · 40 | Level 3 · 70 and a ruby |
 | --- | --- | --- | --- |
-| **Armor plating** | 2 titanium | Any slot | Stops the first hit each round on a working system next to it. Shots at something already disabled don't use it up. Nothing is disabled, so your guns can still return fire. |
-| **Bunks** | 3 titanium | Any slot | Off-duty crew sleep next door, ready to jump in. A crane or guns next to it acts one turn earlier, but never before 1st. |
-| **Supercharger** | 3 titanium | Any slot | A jolt of stored power. Guns next to it fire before other shots on the same turn, and a crane next to it finishes before other captures. Shots still land before captures. |
-| **Workshop** | 3 titanium | Any slot | Systems next to it are repaired for free at the end of every round. |
-| **Turbine** | 3 titanium | Back, next to the engine | Full speed's second leg doesn't push you back a turn. |
-| **Smelter** | 3 titanium | Back or middle, next to the hold | At the end of each round, if you have 4 or more energy, it smelts 2 energy into 1 titanium. |
-| **Grappling hooks** | 3 titanium | Middle or front, next to the crane | Your captures ignore one defending bot. |
-| **Rangefinder** | 3 titanium | Front, next to the guns | Your guns can hit ships one leg away. A ship hit from range can only return fire if it has a Rangefinder too. You can fire out of your home port with it, and ships at home still can't be hit. |
+| **Gunnery**: your guns | **Quick loaders** (+2 weight). Your guns act one turn earlier, but never before 1st. | **Rangefinder** (+2). Your guns hit ships one leg away, even from your home port. A ship hit from range can only return fire if it has a Rangefinder too. | **Laser** (+2). A second weapon that runs on energy instead of titanium. Each round it fires on its own at one rival landing craft or patrol boat in the same place, for 20 energy. It can't reach submarines or ROVs underwater. Needs a full crew of four. |
+| **Engineering**: power and repairs | **Turbine** (+2, +20 thrust). Full speed's second leg doesn't push you back a turn. | **Bigger generator** (+2, +20 thrust). Your generator makes 30 energy a round instead of 20. | **Damage control** (+2). Your crew fixes things in half the time, rounded up. |
+| **Armor**: staying in the fight | **Armor plating** (+6). Stops the first hit on your flagship each round. Nothing is disabled, so your guns can still return fire. | **Heavy plating** (+6). Your armor stops the first two hits each round. | **Hardened hulls**. Each of your vessels shrugs off the first hit each round. |
+| **Marines**: taking outposts | **Grappling hooks** (+2). Your flagship's captures ignore one defending bot. | **Assault boats**. Your landing craft's captures finish 2nd instead of 3rd. | **Garrison**. Every outpost you own holds off captures one turn longer, even an empty one. |
+| **Industry**: your outposts | **Better tools**. Every bot ashore makes 5 more each round. | **Bigger outposts**. Your outposts have room for four bots. | **Second slipway**. Your home port builds two things a round. |
+| **Sonar**: finding what's hidden | **Sonar** (+2). Your flagship and patrol boats see submarines and ROVs one leg away. Fits a sonar dome that can be hit. | **Long-range sonar** (+2). Two legs away. | **Listening posts** (+2). Your outposts see submarines and ROVs one leg away. |
+| **Submarines**: your subs | **Quiet running**. Your submarines sail two legs. | **Torpedo factory**. Torpedoes cost 10 titanium instead of 20. | **Wolfpack**. Your submarines always fire 1st, even after sailing. |
 
-If two ships on the same turn both have a Supercharger next to the system they're using, they act together as usual.
+## Weight and thrust
 
-**The exact order on each turn**, for the phone and for settling arguments: shots always come before captures. Shots from supercharged guns land together, and anyone they hit returns fire. Then all other shots land together, and anyone they hit returns fire. Then supercharged cranes finish their captures, followed by everyone else's. If several shots hit one ship at once, its armor protects systems from back to front. When two hits land on the same system, armor stops the one from the first shooter clockwise from the target. Each armor plate stops one hit a round. Two copies of an upgrade both work, but nothing acts before 1st and each system still works only once a round.
+A bare flagship weighs **20** and its engine has **60 thrust**. Full speed needs thrust of at least double your weight. That leaves room for 10 more weight before you're stuck at one leg a round. A Turbine and a Bigger generator each add 20 thrust, enough for 10 more weight each.
 
-## The four ships
+| Flagship | Weight | Thrust | Full speed? | One leg costs | Full speed costs |
+| --- | --- | --- | --- | --- | --- |
+| Bare | 20 | 60 | Yes | 20 | 60 |
+| Gunboat with all three Gunnery upgrades | 32 | 60 | No | 32 | |
+| The same, plus a Turbine | 34 | 80 | Yes | 34 | 102 |
 
-Each captain picks a ship before round 1. They're the same hull with one upgrade already fitted. New captains should take the Gunboat.
+## The four flagships
 
-| Ship | Comes with | Plays like |
+Each captain picks a flagship before round 1. They're the same hull with the first level of one path already fitted, free. New captains should take the Gunboat.
+
+| Flagship | Starts with | Plays like |
 | --- | --- | --- |
-| **Gunboat** | Armor plating, front | Shrugs off the first hit each round on its crane or guns, then returns fire. Forgiving in a fight. |
-| **Cutter** | Turbine, back | Goes full speed and still acts 2nd. Built for raids and races. |
-| **Tug** | Grappling hooks, middle | Captures outposts through one extra defender. |
-| **Trader** | Smelter, back | Turns spare energy into titanium for more upgrades. |
+| **Gunboat** | Armor plating | Shrugs off the first hit each round, then returns fire. Forgiving in a fight. |
+| **Cutter** | Turbine | Goes full speed and still acts 2nd. Built for raids and races. |
+| **Tug** | Grappling hooks | Captures outposts through one extra defender. |
+| **Trader** | Better tools | Every bot ashore makes more, so it builds faster than anyone. |
 
-Two captains can pick the same ship.
+Two captains can pick the same flagship.
+
+## Vessels
+
+Your home port builds one bot or vessel a round, ready at the end of the round. You can have up to six vessels, counting landing craft. A sunk vessel goes home with any bots aboard and waits for repairs. Pay its repair bill, or wait 1 round, or 2 for a submarine.
+
+| Vessel | Cost | Weight | Sails | Seen | Acts | What it does |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Landing craft** | 30 | 6 | 1 leg | Always | Captures finish 3rd | Carries two bots and captures outposts. Unarmed. |
+| **Patrol boat** | 60 | 8 | Up to 2 legs | Always | 1st if it held, 2nd after one leg, 3rd after two | Fires at rival vessels for 10 titanium a shot. Can't hurt flagships. Carries your sonar. |
+| **Submarine** | 90 and 1 ruby | 12 | 1 leg | Hidden | 1st if it held, 2nd if it sailed | Fires a 20-titanium torpedo at a flagship's guns, or at a vessel. Can't capture. |
+| **ROV** | 30 | 4 | 1 leg | Hidden | | Mines a ruby every round it ends on a reef. Unarmed. |
+
+**Hidden** means rivals can't see it on the map unless their sonar finds it. A submarine that fires is seen by everyone in that place for the rest of the round, and the flagship it hit can return fire and sink it.
 
 ## Example builds
 
-Three of the many ways to fill all three slots by the end of a game:
+Four of the many ways to spend a game:
 
-- **Lighthouse racer.** Turbine in the back, Supercharger in the middle, Bunks in the front. It gets to the lighthouse from two legs away and still beats the cranes of ships that were waiting there. Their shots still land first, so pick a round when their guns are busy or disabled.
-- **Brawler.** Turbine in the back, Armor plating in the middle, Workshop in the front. It gets to fights fast, its armor takes the first hit on its crane, and its crane and guns are repaired for free every round.
-- **Sniper.** Smelter in the back, Grappling hooks in the middle, Rangefinder in the front. It fires from one leg away, where most ships can't return fire, and grabs outposts while their owners are busy.
+- **Brawler.** Gunboat with Quick loaders, Rangefinder and a Laser, plus a Turbine to keep full speed. It fires 1st, from a leg away, its armor takes the first hit back, and the laser picks off landing craft without costing titanium.
+- **Wolf pack.** An ROV early for rubies, then submarines with Quiet running, Torpedo factory and Wolfpack. Rivals can't see it coming without Sonar, and it fires first even after sailing.
+- **Harbor master.** Trader with Better tools, Bigger outposts and Second slipway, plus Grappling hooks. It turns out two bots or vessels a round and spreads across whole regions for their 10 points a round.
+- **Ironclad.** Gunboat with Heavy plating and Hardened hulls, plus Damage control. It sails into fights that would cripple anyone else, and what does get through is fixed fast. It's heavy, so it needs power stations to keep moving.
+
+## The exact order on each turn
+
+For the phone, and for settling arguments.
+
+1. **Shots.** All shots due this turn land together: flagship guns, lasers, patrol boats and submarines. A flagship's laser fires on its guns' turn. Armor plating stops the first hit on a flagship, Heavy plating the first two, and Hardened hulls the first hit on each vessel. When armor can only stop one of several hits landing together, it stops the one from the first shooter clockwise from the target.
+2. **Return fire.** Each flagship that was just hit and still has working guns returns fire at everything whose shot landed on it. Those hits land at once, and armor still applies.
+3. **Captures.** Captures and lamps due this turn finish. Two captures of the same outpost at the same moment both fail. Two lamps at the same moment both score, and they split the lighthouse rubies.
+
+Each system works once a round, and nothing acts before 1st. A vessel sunk earlier in the round does nothing for the rest of it. A hit on something already disabled or sunk does nothing and salvages nothing.
 
 ## Playtest knobs
 
 | Knob | Starting value | Change it if |
 | --- | --- | --- |
-| Upgrade costs | 2 to 3 titanium | Every ship is full by round 4: raise costs. Or titanium piles up and slots stay empty: lower them. |
-| Slots | 3 | Builders run out of things to build after the midgame, or builds all look the same. Try a **Hull extension**: 4 titanium, once per ship, adds a fourth slot in front of the guns that takes any upgrade that can sit next to the guns. Untested in simulation. |
-| Rangefinder | Fires one leg away | Snipers dominate: let any ship return fire at range. |
-| Armor plating | Stops the first hit each round | Gunboats can't be hurt: it stops one hit, then has to be rebuilt at a place you own. |
+| Upgrade costs | 20, 40, then 70 and a ruby | Nobody reaches level 3: make it 60. Or someone maxes a path by round 8: make it 90. |
+| Weight | 2 for most flagship upgrades, 6 for each level of plating | Every flagship ends up stuck at one leg: halve it. Or nobody ever notices weight: double it. |
+| Laser | 20 energy a shot, at landing craft and patrol boats | Nobody takes it: let it hit a flagship's crane too. Or it drains everyone's energy: 10. |
+| Heavy plating | Stops the first two hits each round | Heavy-plated flagships never go down: stop one hit from each shooter instead. |
+| Submarines | 90 and a ruby | Submarines are everywhere: 120. Or nobody builds one: 60. |
+| Patrol boats | Can't hurt flagships | Subs and landing craft run wild: let patrol boats fire at a flagship's crane. |
