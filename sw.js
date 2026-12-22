@@ -1,5 +1,5 @@
 /* Offline-first service worker. Generated at build time. */
-const VERSION = '0.1.0-b1221.1234.6326c27';
+const VERSION = '0.1.0-b1222.0153.06543cc';
 const CACHE = 'sonar-link-' + VERSION;
 const ASSETS = [
  "./",
@@ -8,22 +8,22 @@ const ASSETS = [
  "./docs/naval-game-rules.md",
  "./docs/naval-charts.md",
  "./docs/naval-ship-modules.md",
- "./assets/index-Cnl-NfUa.js",
+ "./assets/index-D90kBNlM.js",
  "./assets/map-study-BdFAKJ0f.js",
- "./assets/acoustic-room-CoI3HgUl.js",
+ "./assets/acoustic-room-BtYStU7f.js",
  "./assets/chart-ClaK_Y99.js",
  "./assets/controller--hJb035R.js",
  "./assets/defineProperty-SYR3ehuq.js",
  "./assets/dist-ApWYzfgF.js",
  "./assets/modulepreload-polyfill-BonPLR5H.js",
  "./assets/orders-BtFyFPFD.js",
- "./assets/rate-control-ChnGX_HH.js",
+ "./assets/rate-control-DZuEJNua.js",
  "./assets/settings-By0UMTvl.js",
- "./assets/station-Cpa-6wmg.js",
- "./assets/station-DZKWqll-.js",
+ "./assets/station-C1s4M7A-.js",
+ "./assets/station-CRrNs7Ci.js",
  "./assets/tenders-CzbcdoBK.js",
  "./assets/turn-batch-BV_iHEmT.js",
- "./assets/ui-14PJuChB.js",
+ "./assets/ui-D-SUhMba.js",
  "./assets/barlow-condensed-bold-latin-v1xN8_Wq.woff2",
  "./assets/barlow-condensed-license-DnoJEhbG.txt",
  "./assets/fugaz-one-latin-5IrmUd-K.woff2",
