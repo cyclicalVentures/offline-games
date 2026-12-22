@@ -9,7 +9,9 @@ Last Light is an offline naval strategy game for **two to four captains** on iPh
 3. On separate phones choose **Play over sound**. One captain hosts, the others join. The host starts when everyone’s name appears. Keep the phones in the foreground and the host within earshot of every guest. Guests can tap **Ready** together.
 4. For a hardware test choose **Short**, put the phones offline after installation, and play through round 10. Both phones should report the same final points. You can resume a hosted game or rejoin after reopening the app. The cover and menu also offer **Earlier rules**, with their own saves. [Earlier rules](https://cyclicalventures.github.io/offline-games/?classic=1)
 
-If your iPhone shows build `0.2.0-b1222.0156.84238e7`, reopen the installed app online and tap **Update Last Light**. On a phone with a saved table from that build, **Resume previous fleet game** reopens it with its original combat rules. Updated guests can join that table at the same link. [Rejoin a phase C fleet game](https://cyclicalventures.github.io/offline-games/?fleet=12)
+If your iPhone still shows `0.2.0`, open the installed app online and choose **Menu → Audio lab**. Go to the iPhone Home Screen, then open Last Light again. Tap the gold **Update Last Light** button at the lower right, then **Play Last Light**. The cover should show `0.2.1`. This keeps your saved games, name and audio settings.
+
+A phone with a saved table from build `0.2.0-b1222.0156.84238e7` offers **Resume previous fleet game**. It reopens that table with its original combat rules. Updated guests can join it here. [Rejoin a phase C fleet game](https://cyclicalventures.github.io/offline-games/?fleet=12)
 
 ## Pick a game
 
