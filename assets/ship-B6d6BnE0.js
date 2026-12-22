@@ -1,1 +1,0 @@
-var e=new URL(`ship-Ht0Uu8jK.webp`,import.meta.url).href;export{e as t};
