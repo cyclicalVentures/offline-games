@@ -58,7 +58,45 @@ A Risk-sized map that grows with the table. Each captain adds a home bay, a fron
 
 **Fewer captains.** Space the bays evenly around the lighthouse, turning 120° for three captains and 180° for two. Each reef sits on the ring halfway between its two islands, a little toward the lighthouse. With two captains, both frontiers lie between the two bays, and the two reefs sit on either side of the lighthouse, so the ring is still island, reef, island, reef. Every home port still has the same distances.
 
+## Bringing rubies home in simulation
+
+The card version scored almost entirely from the cards: 98% of all points in the prototype. What captains built and held barely counted. So the cards are gone, and the goal is to bring rubies home. These are the prototype's findings on the way there. The scripts are in the same Python prototype as the results below (`score_mode` = `cards`, `now`, `vp`, `ruby` or `haul`).
+
+**A score that can only go up locks in the early leader.** Every version where nothing could be taken back did this:
+
+| Four captains | Halfway leader wins | Lead changes a game |
+| --- | ---: | ---: |
+| Cards | 56% | 1.7 |
+| Rubies straight into a safe vault | 85% | 1.0 |
+| The same, with all four captains playing alike | 80% | 0.1 |
+| Points for what you hold right now | 26% | 2.7 |
+
+With a safe vault, everyone's income was about the same, so whoever got ahead early stayed ahead. That's the Monopoly problem. Rubies that have to be carried home, and can be taken on the way, put the swing back.
+
+**Bringing rubies home** (island mines 1 a round, the lighthouse 1 or 2, ROVs holding 3, a flagship hit taking 1, a sinking taking everything):
+
+- About **a fifth of the rubies** captains delivered were taken off a rival ship first, so fights over cargo are a real part of the game.
+- A target of 6 rubies ended four-captain games around **round 14** (most between 13 and 16), with the lighthouse at 1 ruby a round. The rules use 8 with the lighthouse at 2, which should land in the same place. Check it at the table.
+- **Don't trust the win shares yet.** Only the builder script hauled rubies home properly. The others left them piled on islands or sailing around, so the builder won most games, and nothing much can be read from who wins. Vaults were also empty at halfway in most games, which makes the halfway-leader figure meaningless here.
+- **Not simulated:** raiding vaults and shore guns. Those numbers are a first guess.
+
+The real tests are at the table. Does the leader get caught on the final run home? Does hauling feel fun or like busywork? How many rounds does a game take?
+
+### Fleet rules 15 audit
+
+Standard, 12 seeds and every ordered selection of the four captain styles. Each style hauls. The halfway leader is measured after half the actual rounds, rounded down, using the vault plus all holds. A tied halfway lead gives each leader equal weight. A lead change requires a new leader to displace the incumbent. Deliveries and transfers count rubies each time they move, so a ruby can appear more than once. Vault raid attempts count all issued raid orders, including crews stopped by shore guns.
+
+| Captains | Games | Median round (10th–90th) | Halfway leader wins | Lead changes | Brought home | Taken on hit / sinking / island / lamp / raid | Successful vault raids |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| 2 | 144 | 11 (11–13) | 70.1% | 1.07 | 15.96 | 0.10 / 0.26 / 3.06 / 0.00 / 0.21 | 15/15 |
+| 3 | 288 | 11 (11–13) | 62.7% | 1.42 | 20.04 | 0.15 / 0.72 / 3.94 / 0.13 / 0.24 | 34/35 |
+| 4 | 288 | 11 (11–12) | 47.8% | 1.75 | 25.02 | 0.19 / 1.14 / 5.52 / 0.15 / 0.31 | 45/52 |
+
+The four-captain median was round 11; the prototype expected about round 14. Four-captain fleets took 1.33 rubies a game from ships and 5.52 from island piles. The fighter script only tries a vault raid with Heavy plating. These rates describe its choice of targets. Run `npx tsx scripts/audit-naval.ts --length=standard --seeds=12` to reproduce the table.
+
 ## Fleet rules in simulation
+
+These results are from the card version, before rubies became the score. The ship, fleet and economy findings still hold.
 
 These figures come from a Python prototype of the fleet rules. Four kinds of scripted captain played each other: a builder, a fighter, a cautious captain and one that plays like the first mate. Every seating order was played, 240 games for four captains and 60 for two. Scripted captains aren't people. They left 200 to 300 titanium unspent by the end and were slow to ferry crew, so trust the trends more than the exact win shares.
 
