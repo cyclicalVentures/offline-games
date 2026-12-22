@@ -30,7 +30,7 @@ The phone is held upright, and nothing ever scrolls.
 ├──────────────────────────┤
 │  YOUR FLAGSHIP, SIDE-ON  │  engine · hold · crane · guns (+ sonar dome)
 │ [ENG]-[HOLD]-[CRANE]-[GUNS]
-│  weight 26/30   [REFIT]  │  weight against the full-speed limit
+│  weight 26/30   [UPGRADES]  │  weight against the full-speed limit
 │  ⚡=====---    [ READY ]  │  energy, with this round's cost shaded
 └──────────────────────────┘
 ```
@@ -45,7 +45,7 @@ Why portrait:
 The two halves change with what you're doing:
 
 - **Aiming:** the bottom half shows the enemy ship you're aiming at.
-- **Refit:** the bottom half becomes the upgrade paths.
+- **Upgrades:** the bottom half becomes the upgrade paths.
 - **Replay:** the map grows and your flagship shrinks to a strip along the bottom, so you can still see your systems take hits.
 
 On a small phone like an iPhone SE, the ship strip gets shorter, but nothing should scroll or overlap.
@@ -73,15 +73,17 @@ A strip across the very top shows every captain's flag and points, in rank order
 
 **Your fleet.** Vessels sit in the fleet dock along the bottom of the map until you drag them, and on the map once they're out. Each type has its own silhouette: a flat landing craft with a ramp, a sleek patrol boat, a submarine's periscope and a small yellow ROV. Drag each one like your flagship. A small switch on patrol boats and submarines flips between **Weapons free** and **Hold fire**. Your own submarines and ROVs are drawn half-transparent, so you remember rivals can't see them.
 
-**Building.** Tap your home port and a tray slides up with a bot and the four vessels, each with a picture, a cost and one line on what it does. Drag one onto the port. It's ready at the end of the round.
+**Building.** Tap your home port and a tray slides up with a bot and the four vessels, each with a picture, a cost and one line on what it does. Tap **Build** or drag one onto the port. The queue names what the port will build at the end of the round. Cancel the queued build to choose another.
 
-**Upgrades.** Tap **Refit** and the bottom half shows the seven paths side by side, each a column of three. Levels you have are lit, the next one in each path glows if you can afford it, and the rest are dim. Tap one to see what it does and its weight, then drag it onto your ship. Away from your own places the Refit button shows a lock.
+**Upgrades.** Tap **Upgrades** and the bottom half shows the seven paths side by side, each a column of three. Levels you have are lit, the next one in each path glows if you can afford it, and the rest are dim. Tap one to see what it does and its weight, then drag it onto your ship. Away from your own places the Upgrades button shows a lock.
 
 **Repairs.** A disabled system goes dark, and a sunk vessel sits at your home port with smoke. Each shows a wrench with the rounds left until your crew finishes it for free. Tap it for **Fix now**, with the titanium it costs.
 
 **Sonar.** If you have Sonar, faint rings show its range around your flagship and patrol boats. A rival submarine or ROV inside them shows with a ping.
 
 **First mate.** A small portrait of your first mate. Tap it and the suggested orders play into place: the ghost ship slides over, vessels move and the systems power up. New captains see what a good move looks like, and they can change any of it.
+
+**Orders.** Tap **Orders** beside **Ready** to see every ship’s course and action, crew transfers, builds, repairs and flagship upgrade. Tap a row to change the order. The cargo strip shows expected income. Tap the bot count for crew names, locations and income by outpost.
 
 **Ready.** A big brass lever, like a ship's engine telegraph. Pull it to lock in your orders. When everyone's ready, the phones talk.
 
@@ -93,7 +95,7 @@ A strip across the very top shows every captain's flag and points, in rank order
 - **Places.** Every place has its own name and an icon for what it makes. Double outposts show a gold ×2. Up to three little bots stand at each outpost in their owner's color. Reefs show as a ring of coral with a red gem.
 - **Ships.** Flagships are the biggest ships on the map, each flying its flag. A rival you can't currently see up close is drawn faded, labeled "Seen round 3".
 - **The sea.** Draw coastlines, islands, reefs and the gold straits, so it reads as a sea and not a diagram.
-- **Tapping.** Tap a place for a small card with its name, owner, bots and what it makes. Tap a rival ship to see it side-on in the bottom half.
+- **Tapping.** Tap a place for a small card with its name, owner, bots and what it makes. Tap a rival ship to see it side-on in the bottom half. Ships sharing a place have a count. Tap that group to pick the place or an individual ship.
 
 ## The replay
 
@@ -148,7 +150,7 @@ We have about six days. Build in this order, and test each step on a real iPhone
 1. The split layout, the scoreboard strip, dragging to sail with the energy bar, the ship view and the Ready lever.
 2. The crosshair, the enemy ship view, the repair wrench and Fix now.
 3. The home port tray, the fleet dock and dragging vessels.
-4. The Refit paths.
+4. The upgrade paths.
 5. The replay: sailing, shots, sinking, captures, skipping empty turns.
 6. Territory colors, place names, reefs and bigger ships.
 7. Hidden submarines and ROVs, and the sonar rings.
