@@ -2089,7 +2089,7 @@ body:has(.fl-app) {
   font-size: 16px;
   min-height: 34px;
 }
-.fl-points-flight,
+.fl-dock-flight,
 .fl-drag-caption {
   position: fixed;
   z-index: 8;
@@ -3211,3 +3211,12 @@ body:has(.fl-app) {
   color: #fff1cc;
   border-radius: 5px;
 }
+.fl-logbar { justify-content: space-between; }
+.fl-logbar .fl-round-number, .fl-logbar .fl-win-target { white-space: nowrap; font: 700 clamp(14px,3.9vw,18px)/1 var(--cond); }
+.fl-win-target, .fl-hold-item strong { display: inline-flex; align-items: center; gap: 2px; }
+.fl-win-target .fl-icon, .fl-winning-run { width: 14px; height: 14px; color: #ff99a3; }
+.fl-hold-item .fl-icon { width: 15px; height: 15px; }
+.fl-rank .fl-afloat { color: #ffc1c7; font: 700 12px/1 var(--cond); }
+.fl-winning-run { flex: none; animation: fl-ruby-pulse 1.5s ease-in-out infinite alternate; }
+@keyframes fl-ruby-pulse { to { transform: scale(1.25); filter: drop-shadow(0 0 2px #ff8290); } }
+@media (prefers-reduced-motion: reduce) { .fl-winning-run { animation: none; } }

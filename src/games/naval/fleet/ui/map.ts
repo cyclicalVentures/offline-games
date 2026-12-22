@@ -3,7 +3,7 @@ import { inRange, isStrait, regionName } from '../map';
 import { captureDelay } from '../planning';
 import { FLEET } from '../upgrades';
 import { colors, escape, flag, icon, iconButton, piece, title } from './visuals';
-import { course, destination, selectedVessel, vesselIndex, type Play } from './view';
+import { course, craneLabel, destination, selectedVessel, vesselIndex, type Play } from './view';
 import {
   cameraBox,
   chartLayout,
@@ -29,8 +29,8 @@ const transform = (p: Point, scale: number) => `translate(${p.x / scale} ${p.y /
 const noMotion = () =>
   typeof matchMedia === 'undefined' || matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function regionLayer(v: Play, showScores: boolean) {
-  const { state, slot, frame } = v;
+function regionLayer(v: Play) {
+  const { state, frame } = v;
   const groups = new Map<string, Place[]>();
   state.places.forEach((p) => {
     if (p.region && isOutpost(p)) {
@@ -39,19 +39,16 @@ function regionLayer(v: Play, showScores: boolean) {
       groups.set(p.region, a);
     }
   });
-  const watch = [v.game.card(), v.game.card(1)].some((c) => c?.id === 'region');
   return [...groups]
     .map(([id, sites]) => {
       const points = sites.map(position),
         cx = points.reduce((s, p) => s + p.x, 0) / points.length,
         cy = points.reduce((s, p) => s + p.y, 0) / points.length;
       points.sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
-      const count = sites.filter((p) => (frame ? frame.owners[p.id] : p.owner) === slot).length,
-        owner = frame ? frame.owners[sites[0].id] : sites[0].owner;
+      const owner = frame ? frame.owners[sites[0].id] : sites[0].owner;
       const complete = owner !== null && sites.every((p) => (frame ? frame.owners[p.id] : p.owner) === owner);
-      const eligible = complete && state.places[state.ships[owner!].home].region !== id;
       const coords = points.map((p) => [cx + (p.x - cx) * 1.22, cy + (p.y - cy) * 1.22].join(',')).join(' ');
-      return `<g class="fl-region ${eligible ? 'fl-region-won' : ''}"><title>${escape(regionName(id))}</title><polygon points="${coords}" fill="${complete ? colors[owner!] : '#8ad6b6'}" fill-opacity="${complete ? 0.18 : 0.028}" stroke="${complete ? colors[owner!] : '#9dd5b8'}" stroke-opacity="${complete ? 0.9 : 0.32}" stroke-width="${complete ? 1.5 : 0.8}" stroke-linejoin="round" stroke-dasharray="${complete ? 'none' : '3 4'}"/>${showScores && (eligible || (watch && count > 0 && sites.length - count === 1)) ? `<text class="fl-region-score" x="${cx}" y="${cy - 13}">${eligible ? '+10' : count + '/' + sites.length}</text>` : ''}</g>`;
+      return `<g class="fl-region"><title>${escape(regionName(id))}</title><polygon points="${coords}" fill="${complete ? colors[owner!] : '#8ad6b6'}" fill-opacity="${complete ? 0.18 : 0.028}" stroke="${complete ? colors[owner!] : '#9dd5b8'}" stroke-opacity="${complete ? 0.9 : 0.32}" stroke-width="${complete ? 1.5 : 0.8}" stroke-linejoin="round" stroke-dasharray="${complete ? 'none' : '3 4'}"/></g>`;
     })
     .join('');
 }
@@ -77,6 +74,9 @@ function sonarLayer(v: Play) {
 function pennant(slot: number, x: number, y: number) {
   return `<g class="fl-chart-pennant" transform="translate(${x} ${y})" pointer-events="none"><path d="M0 12V0h13l-2.2 5.2L13 10H1" fill="${colors[slot]}" stroke="#12383c" stroke-width="1.15" stroke-linejoin="round"/><text x="5.8" y="8.1">${slot + 1}</text></g>`;
 }
+function rubyBadge(amount: number, x: number, y: number, label: string) {
+  return `<g class="fl-ruby-badge" transform="translate(${x} ${y})" pointer-events="none"><title>${label} · ${amount}</title><rect x="-7" y="-6" width="${15+String(amount).length*4}" height="12" rx="4"/>${svgIcon('ruby',-6,-5,10,'#ff8896')}<text x="5" y="3.9">${amount}</text></g>`;
+}
 function siteLayer(v: Play, l: ChartLayout, p: Place) {
   const i = p.id,
     center = l.centers[i],
@@ -85,19 +85,22 @@ function siteLayer(v: Play, l: ChartLayout, p: Place) {
     selected = v.ui.place === i || (!v.replay && destination(v) === i),
     color = owner === null ? '#a3d1bc' : colors[owner],
     label = l.labels.get(i),
-    cache = v.frame?.cache ?? v.state.cache;
+    pile = v.frame ? v.frame.piles[i] : p.pile,
+    keeper = v.frame ? v.frame.keeper : v.state.keeper,
+    vault = p.kind === 'home' ? (v.frame?.ships ?? v.state.ships)[owner!].vault : null;
   const crew = !v.replay && l.close && isOutpost(p) ? crewAt(v.state, 'place', i).length : 0;
-  const description = `${p.name}, ${landmarkNames[p.kind]}, ${owner === null ? 'neutral' : v.state.ships[owner].name}`;
+  const description = `${p.name}, ${landmarkNames[p.kind]}, ${owner === null ? 'neutral' : v.state.ships[owner].name}${vault !== null ? ', vault '+vault : pile !== null ? ', ruby pile '+pile : ''}`;
   const hit = Math.min(22, Math.max(14, s * 0.72));
   return `<g class="fl-site${selected ? ' fl-site-chosen' : ''}" data-action="place" data-id="${i}" ${liveButton(v)} aria-label="${escape(description)}" transform="${transform(center, l.scale)}"><title>${escape(description)}</title><g transform="scale(${1 / l.scale})">
     <circle r="${hit}" fill="transparent"/><g${l.anchored.has(i) ? ' display="none"' : ''}><ellipse cy="${s * 0.21}" rx="${s * 0.54}" ry="${s * 0.27}" fill="${color}" opacity="${owner === null ? '.15' : '.36'}"/>
     ${selected || l.nearby.has(i) ? `<ellipse class="${selected ? 'fl-chart-selected' : 'fl-chart-reachable'}" cy="${s * 0.12}" rx="${s * 0.59}" ry="${s * 0.44}"/>` : ''}
+    ${p.kind === 'lighthouse' && keeper !== null ? `<path class="fl-keeper-beam" d="M0 ${-s*.32}l${s*1.35} ${-s*.48}v${s*.41}z" fill="${colors[keeper]}"/>` : ''}
     ${chartMark(p.kind, -s / 2, -s / 2, s, s, l.illustrated)}
     ${owner !== null ? pennant(owner, s * 0.08, -s * 0.54) : ''}
     ${crew ? `<g class="fl-chart-caption" transform="translate(${-s * 0.44} ${s * 0.39})">${svgIcon('bot', -4, -7, 11, '#ffebbd')}<text x="11" y="2">${crew}</text></g>` : ''}
     ${l.close && p.double ? `<text class="fl-chart-multiplier" x="${s * 0.33}" y="${s * 0.43}">×2</text>` : ''}
-    ${l.illustrated && p.kind === 'lighthouse' && cache > 0 ? `<g class="fl-chart-caption" transform="translate(${s * 0.33} ${-s * 0.25})">${svgIcon('ruby', -4, -5, 10, '#ff8692')}<text x="9" y="4">${cache}</text></g>` : ''}
-    </g>${label ? `<text class="fl-chart-place-label" x="${label.x - center.x}" y="${label.y - center.y + 4}" text-anchor="middle">${escape(p.name)}</text>` : ''}
+    </g>${vault !== null || pile !== null ? rubyBadge(vault ?? pile!, s*.33, s*.39, vault !== null ? 'Vault' : 'Ruby pile') : ''}
+    ${label ? `<text class="fl-chart-place-label" x="${label.x - center.x}" y="${label.y - center.y + 4}" text-anchor="middle">${escape(p.name)}</text>` : ''}
   </g></g>`;
 }
 function tether(l: ChartLayout, site: number, end: Point, planned = false) {
@@ -172,7 +175,8 @@ function tokenLayer(v: Play, l: ChartLayout, site: number, group: ChartUnit[]) {
       ? `${count} ships at ${v.state.places[site].name}`
       : `${v.state.ships[lead.slot].name}’s ${unitName(lead)} at ${v.state.places[site].name}`;
   const hint = opensList ? (v.replay ? '. View these ships.' : '. Choose a ship or view the place.') : '';
-  const description = escape(label + (reading ? '. Intel from round ' + reading.round : '') + hint);
+  const cargo = group.reduce((sum,u) => sum+u.rubies,0);
+  const description = escape(label + (cargo ? ', '+cargo+' rubies aboard' : '') + (reading ? '. Intel from round ' + reading.round : '') + hint);
   const action = opensList
     ? `data-group-site="${site}" role="button" tabindex="0" aria-expanded="${v.ui.groupSite === site}"`
     : liveButton(v);
@@ -196,12 +200,12 @@ function tokenLayer(v: Play, l: ChartLayout, site: number, group: ChartUnit[]) {
       ${l.close && reading ? `<text class="fl-chart-last-reading" x="0" y="${h * 0.49 + 4}" text-anchor="middle">Seen R${reading.round}</text>` : ''}</g>
     ${fleetCount(site, group, w * 0.41)}`;
   return `<g class="fl-token${selected ? ' fl-token-current' : ''}${distant ? ' fl-distant' : ''}" data-action="${lead.vessel === null ? 'map-ship' : 'map-vessel'}" data-id="${lead.vessel ?? lead.slot}" ${action} transform="${transform(end, l.scale)}" aria-label="${description}"><title>${description}</title>${count === 1 ? movement(v, lead, end, l) : ''}
-    <g transform="scale(${1 / l.scale})"><rect x="${-end.w / 2}" y="${-end.h / 2}" width="${end.w}" height="${end.h}" fill="transparent" pointer-events="all"/>${face}</g></g>${trails}`;
+    <g transform="scale(${1 / l.scale})"><rect x="${-end.w / 2}" y="${-end.h / 2}" width="${end.w}" height="${end.h}" fill="transparent" pointer-events="all"/>${face}${cargo ? rubyBadge(cargo,-end.w*.28,end.h*.28,'Aboard') : ''}</g></g>${trails}`;
 }
 function plannedTurn(v: Play) {
   const unit = selectedVessel(v),
     path = course(v);
-  if (!unit) return v.draft.crane ? v.preview.captureTurn : v.preview.turn;
+  if (!unit) return v.draft.crane !== 'off' ? v.preview.captureTurn : v.preview.turn;
   if (unit.kind === 'landing') {
     const tries = v.draft.vessels[vesselIndex(v, unit.id)].capture;
     return (
@@ -235,9 +239,8 @@ function captureMarker(v: Play, l: ChartLayout) {
   const site = destination(v),
     lamp = v.state.places[site].kind === 'lighthouse',
     unit = selectedVessel(v),
-    on = unit ? v.draft.vessels[vesselIndex(v, unit.id)].capture : v.draft.crane,
-    w = lamp ? 75 : 67,
-    label = lamp ? 'Light lamp' : 'Capture';
+    on = unit ? v.draft.vessels[vesselIndex(v, unit.id)].capture : v.draft.crane !== 'off',
+    label = craneLabel(v), w = label === 'Raid the vault' ? 100 : lamp ? 93 : 67;
   return `<g class="fl-capture-marker fl-chart-command" ${liveButton(v)} data-action="capture" aria-pressed="${on}" aria-label="${label} at ${nameAt(v, site)}${on ? ', ordered for ' + ordinal(plannedTurn(v)) : ''}" transform="${transform(l.capture, l.scale)}"><g transform="scale(${1 / l.scale})"><rect x="${-w / 2}" y="-17" width="${w}" height="34" fill="transparent"/><rect class="fl-chart-command-key" x="${-w / 2}" y="-12" width="${w}" height="24" rx="6"/>${svgIcon(on ? 'check' : lamp ? 'lamp' : 'flag', -w / 2 + 6, -7, 14)}<text x="${-w / 2 + 24}" y="4">${label}</text></g></g>`;
 }
 
@@ -278,7 +281,7 @@ function teachingMarker(v: Play) {
     { x, y } = position(v.state.places[site]);
   return `<g class="fl-teaching-point" transform="translate(${x + 8} ${y - 12})" aria-hidden="true">${svgIcon('hand', -5, -8, 13, '#ffdc95')}</g>`;
 }
-function effects(v: Play) {
+function effects(v: Play, l: ChartLayout) {
   return (v.events ?? [])
     .map((e) => {
       const target =
@@ -293,6 +296,23 @@ function effects(v: Play) {
         from = e.from ?? (e.slot !== undefined ? v.frame?.ships[e.slot].site : undefined);
       const a = from !== undefined ? position(v.state.places[from]) : { x: x - 18, y: y + 6 };
       const color = colors[e.slot ?? 0];
+      if (['take','load','dock','raid'].includes(e.kind) && e.amount) {
+        const berth = (site: number, captain?: number) => {
+          const at = l.berths.get(site) ?? l.centers[site];
+          const offset = ((captain ?? 0) % 2 ? 6 : -6) / l.scale;
+          return { x:at.x/l.scale + offset, y:at.y/l.scale };
+        };
+        const pile = {x,y}, ship = berth(e.from ?? target, e.slot);
+        const start = e.kind === 'take' ? berth(target,e.target) : e.kind === 'dock' ? ship : pile;
+        const end = e.kind === 'dock' ? pile : ship;
+        const count = Math.min(4,e.amount);
+        return Array.from({length:count},(_,i) => {
+          const arc = `M${start.x} ${start.y} Q${(start.x+end.x)/2+i*4} ${Math.min(start.y,end.y)-18-i*2} ${end.x} ${end.y}`;
+          return noMotion() ? `<g transform="translate(${end.x} ${end.y})">${rubyBadge(e.amount!,0,-10,'Rubies')}</g>` :
+            `<g class="fl-ruby-flight">${svgIcon('ruby',-4,-4,8,'#ff8697')}<animateMotion dur=".72s" begin="${i*.085}s" path="${arc}" fill="freeze"/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.13;.86;1" dur=".76s" begin="${i*.085}s" fill="freeze"/></g>`;
+        }).join('');
+      }
+      if (e.kind === 'shore') return `<g class="fl-shot fl-shore-flash">${svgIcon('guns',x-13,y-8,16,color)}<path d="M${x} ${y}l6-9-1 7 8-2-8 5 2 6z" fill="#ffdc86"/><circle cx="${x}" cy="${y}" r="8"/></g>`;
       if (['shot', 'return', 'hit', 'armor', 'miss'].includes(e.kind))
         return `<g class="fl-shot"><line x1="${a.x === x ? x - 16 : a.x}" y1="${a.y === y ? y + 8 : a.y}" x2="${x}" y2="${y}" class="${e.weapon === 'torpedo' ? 'fl-torpedo' : ''}"/><circle cx="${x}" cy="${y}" r="8"/></g>`;
       if (e.kind === 'sink')
@@ -301,7 +321,7 @@ function effects(v: Play) {
         return `<path class="fl-lamp-beam" d="M${x} ${y - 14}l-92-30v27z" fill="${color}"/>`;
       if (e.kind === 'capture' || e.kind === 'failed')
         return `<g class="fl-float">${svgIcon('flag', x - 6, y - 15, 17, e.kind === 'failed' ? '#ff8c72' : color)}</g>`;
-      if (['card', 'region', 'ruby', 'income', 'mine', 'salvage', 'repair', 'fix', 'spot'].includes(e.kind))
+      if (['income', 'mine', 'salvage', 'repair', 'fix', 'spot'].includes(e.kind))
         return `<g class="fl-float"><text class="fl-earned" x="${x}" y="${y - 11}">${e.amount ? '+' + e.amount : e.kind === 'spot' ? 'Ping' : e.kind === 'fix' || e.kind === 'repair' ? 'Fixed' : ''}</text></g>`;
       return '';
     })
@@ -322,7 +342,7 @@ function mapInner(v: Play, l: ChartLayout) {
       l.capture ? [tether(l, destination(v), l.capture, true)] : [],
     )
     .join('');
-  return `${chartDefs}<g pointer-events="none">${regionLayer(v, l.illustrated)}${sonarLayer(v)}${edges}${routeLines(v, l)}${tethers}</g>${v.state.places.map((p) => siteLayer(v, l, p)).join('')}${[...l.fleet].map(([site, units]) => tokenLayer(v, l, site, units)).join('')}${[...l.arrivals].map(([site, units]) => ghostLayer(v, l, site, units)).join('')}${captureMarker(v, l)}<g pointer-events="none">${teachingMarker(v)}${effects(v)}</g>`;
+  return `${chartDefs}<g pointer-events="none">${regionLayer(v)}${sonarLayer(v)}${edges}${routeLines(v, l)}${tethers}</g>${v.state.places.map((p) => siteLayer(v, l, p)).join('')}${[...l.fleet].map(([site, units]) => tokenLayer(v, l, site, units)).join('')}${[...l.arrivals].map(([site, units]) => ghostLayer(v, l, site, units)).join('')}${captureMarker(v, l)}<g pointer-events="none">${teachingMarker(v)}${effects(v,l)}</g>`;
 }
 function picker(v: Play, units: ChartUnit[]) {
   const site = v.ui.groupSite;
@@ -339,6 +359,7 @@ function picker(v: Play, units: ChartUnit[]) {
           : null;
     const details = [
       v.state.ships[u.slot].name,
+      u.rubies ? u.rubies + ' aboard' : '',
       u.damage ? 'Awaiting repair' : '',
       u.kind === 'sub' || u.kind === 'rov' ? (mine ? 'Hidden craft' : 'Sonar contact') : '',
       stale ? `Intel from round ${stale.round}` : '',

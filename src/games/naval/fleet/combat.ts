@@ -3,6 +3,7 @@ import {
   ceasefire,
   isOutpost,
   ownVessels,
+  rubyText,
   type FleetEvent,
   type Order,
   type Preview,
@@ -11,6 +12,7 @@ import {
   type Target,
   type Vessel,
 } from './model';
+import { takeRubies } from './rubies';
 import { captureDelay, vesselOrder } from './planning';
 import { inRange } from './map';
 import { bill, FLEET, repairTime, roomExists, systemWorth, vesselNoun } from './upgrades';
@@ -24,9 +26,6 @@ export interface Finish {
 export interface Battle {
   captures: Finish[];
   lamps: Finish[];
-  cardLamps: Finish[];
-  strikes: Finish[];
-  sinks: Finish[];
   salvage: number[];
   revealed: Map<number, number>;
 }
@@ -35,18 +34,10 @@ export function first<T extends { time: number }>(xs: T[]): T[] {
   const min = Math.min(...xs.map((x) => x.time));
   return xs.filter((x) => x.time === min);
 }
-export function battle(
-  s: State,
-  orders: Order[],
-  plans: Preview[],
-  report: Report,
-): Battle {
+export function battle(s: State, orders: Order[], plans: Preview[], report: Report): Battle {
   const result: Battle = {
     captures: [],
     lamps: [],
-    cardLamps: [],
-    strikes: [],
-    sinks: [],
     salvage: s.ships.map(() => 0),
     revealed: new Map(),
   };
@@ -57,7 +48,12 @@ export function battle(
   const name = (slot: number) => s.ships[slot].name;
   const targetSlot = (t: Target) => ('slot' in t ? t.slot : boat(t.vessel).slot);
   const siteOf = (t: Target) => ('slot' in t ? s.ships[t.slot].site : boat(t.vessel).site);
-  const sourceSite = (a: Shot) => (a.source === undefined ? s.ships[a.slot].site : boat(a.source).site);
+  const sourceSite = (a: Shot) =>
+    a.weapon === 'shore'
+      ? s.ships[a.slot].home
+      : a.source === undefined
+        ? s.ships[a.slot].site
+        : boat(a.source).site;
   const clockwise = (a: number, b: number) => (a - b + s.ships.length) % s.ships.length;
   const event = (e: Omit<FleetEvent, 'viewers'>, mask = allViewers(s)) =>
     report.events.push({ ...e, viewers: mask });
@@ -72,6 +68,7 @@ export function battle(
           v.slot !== slot &&
           !v.damage &&
           v.site === site &&
+          v.site !== s.ships[v.slot].home &&
           priority.includes(v.kind) &&
           canSee(s, slot, v, result.revealed),
       )
@@ -83,8 +80,7 @@ export function battle(
       );
   }
   function shoot(shots: Shot[], turn: number, reaction: boolean) {
-    const time = 2 * turn + Number(reaction),
-      landed: Shot[] = [];
+    const landed: Shot[] = [];
     // Every shooter in a volley acts from the same board. Armor gives clockwise priority.
     for (const shot of shots) {
       const t = shot.target,
@@ -99,11 +95,10 @@ export function battle(
         shot.source === undefined && shot.weapon !== 'laser' && s.ships[shot.slot].levels.gunnery >= 2
           ? 1
           : 0;
-      const contact = sight && s.places[site].kind !== 'home' && inRange(s, from, site, range);
+      const contact = sight && site !== s.ships[owner].home && inRange(s, from, site, range);
       const working =
         'slot' in t
-          ? roomExists(s.ships[owner], t.system) &&
-            !s.ships[owner].damage[t.system]
+          ? roomExists(s.ships[owner], t.system) && !s.ships[owner].damage[t.system]
           : !boat(t.vessel).damage;
       const details = {
         turn,
@@ -115,6 +110,15 @@ export function battle(
         vessel: shot.source,
         ...('vessel' in t ? { targetVessel: t.vessel } : { system: t.system }),
       };
+      if (shot.weapon === 'shore') {
+        event({
+          ...details,
+          kind: 'shore',
+          text: name(shot.slot) + '’s shore guns fire on ' + targetLabel(t) + '.',
+        });
+        if (working) landed.push(shot);
+        continue;
+      }
       if (!contact || !working) {
         event(
           { ...details, kind: 'miss', text: name(shot.slot) + ' fires and misses.' },
@@ -144,8 +148,10 @@ export function battle(
       s.ships[shot.slot].hits++;
       s.ships[owner].received++;
       if (shot.weapon === 'torpedo') s.ships[shot.slot].subHits++;
-      result.strikes.push({ slot: shot.slot, site, time });
     }
+    // Reserve from the holds as they stood at the start of this simultaneous volley.
+    // Credit the shooters together, before return fire can take the cargo back.
+    const credits: { hold: { rubies: number }; amount: number }[] = [];
     for (const shot of [...landed].sort(
       (a, b) =>
         targetSlot(a.target) - targetSlot(b.target) ||
@@ -197,12 +203,46 @@ export function battle(
         }
         worth = FLEET[v.kind].titanium;
         v.damage = { worth, due: s.round + repairTime(ship, worth) };
-        result.sinks.push({ slot: shot.slot, site, time });
         event({ ...details, kind: 'sink', text: 'Direct hit. ' + targetLabel(t) + ' is sunk.' }, audience);
       }
       result.salvage[shot.slot] += bill(worth);
+      if (shot.weapon === 'shore') continue;
+      const victim = 'slot' in t ? ship : boat(t.vessel);
+      const amount = 'slot' in t ? Math.min(1, victim.rubies) : victim.rubies;
+      if (!amount) continue;
+      victim.rubies -= amount;
+      credits.push({ hold: shot.source === undefined ? s.ships[shot.slot] : boat(shot.source), amount });
+      takeRubies(s, shot.slot, owner, amount);
+      const mask =
+        audience &
+        (shot.source === undefined ? allViewers(s) : viewers(s, boat(shot.source), result.revealed));
+      event(
+        {
+          ...details,
+          kind: 'take',
+          from: sourceSite(shot),
+          vessel: shot.source,
+          amount,
+          text: name(shot.slot) + ' takes ' + rubyText(amount) + ' from ' + name(owner) + '.',
+        },
+        mask,
+      );
     }
+    for (const { hold, amount } of credits) hold.rubies += amount;
     return landed;
+  }
+  if (!ceasefire(s)) {
+    const shore: Shot[] = [];
+    for (const sh of s.ships) {
+      const port = s.places[sh.site];
+      if (port.kind !== 'home' || port.owner === sh.slot) continue;
+      const shot: Shot = { slot: port.owner!, target: { slot: sh.slot, system: 'crane' }, weapon: 'shore' };
+      shore.push(shot, shot);
+    }
+    if (shore.length) {
+      shoot(shore, -1, false);
+      report.shore = frame(s);
+    }
   }
   for (let turn = 1; turn <= 4; turn++) {
     if (!ceasefire(s)) {
@@ -218,7 +258,7 @@ export function battle(
           }
           if (sh.levels.gunnery === 3 && p.aboard >= 4 && sh.energy >= 20) {
             const target = targets(sh.slot, sh.site, ['landing', 'patrol'])[0];
-            if (target && s.places[target.site].kind !== 'home') {
+            if (target) {
               sh.energy -= 20;
               shots.push({ slot: sh.slot, target: { vessel: target.id }, weapon: 'laser' });
             }
@@ -226,7 +266,7 @@ export function battle(
         }
         for (const [i, v] of ownVessels(s, sh.slot).entries()) {
           const a = o.vessels[i];
-          if (v.damage || !a.weapons || s.places[v.site].kind === 'home') continue;
+          if (v.damage || !a.weapons) continue;
           let target: Target | undefined,
             price = 10;
           if (v.kind === 'patrol' && turn === 1 + a.path.length) {
@@ -236,9 +276,15 @@ export function battle(
           if (v.kind === 'sub' && turn === (sh.levels.submarines === 3 || !a.path.length ? 1 : 2)) {
             price = sh.levels.submarines >= 2 ? 10 : 20;
             const rival = s.ships
-              .filter((r) => r.slot !== sh.slot && r.site === v.site && (!r.damage.guns || !r.damage.crane))
+              .filter(
+                (r) =>
+                  r.slot !== sh.slot &&
+                  r.site === v.site &&
+                  r.site !== r.home &&
+                  (!r.damage.guns || !r.damage.crane),
+              )
               .sort(
-                (a, b) => b.points - a.points || clockwise(a.slot, sh.slot) - clockwise(b.slot, sh.slot),
+                (a, b) => b.rubies - a.rubies || clockwise(a.slot, sh.slot) - clockwise(b.slot, sh.slot),
               )[0];
             if (rival) target = { slot: rival.slot, system: rival.damage.guns ? 'crane' : 'guns' };
             else {
@@ -281,7 +327,7 @@ export function battle(
           (a) =>
             'slot' in a.target &&
             a.target.slot === sh.slot &&
-            s.places[sourceSite(a)].kind !== 'home' &&
+            sourceSite(a) !== s.ships[a.slot].home &&
             inRange(s, sh.site, sourceSite(a), Number(sh.levels.gunnery >= 2)),
         );
         if (!incoming.length) continue;
@@ -296,32 +342,42 @@ export function battle(
       }
       shoot(retaliation, turn, true);
     }
+    const raids = new Map<number, number[]>();
     for (const sh of s.ships) {
       const site = s.places[sh.site],
         o = orders[sh.slot],
         p = plans[sh.slot],
         timing = { slot: sh.slot, time: turn, site: site.id };
-      if (!o.crane || sh.damage.crane) continue;
-      // Both captains' crew transfers have been revealed. Defenders can differ from the planning estimate.
-      if (p.turn + captureDelay(s, sh.slot, site.id, false) !== turn) continue;
-      if (site.kind === 'lighthouse') {
-        result.lamps.push(timing);
-        const id = report.card?.id;
-        const eligible =
-          id === 'beacon' ||
-          (id === 'lens' && sh.rubies >= 1) ||
-          (id === 'last' && sh.titanium >= 10 && sh.energy >= 10);
-        if (eligible && (!result.cardLamps.length || result.cardLamps[0].time === turn)) {
-          result.cardLamps.push(timing);
-          if (id === 'lens') sh.rubies--;
-          if (id === 'last') {
-            sh.titanium -= 10;
-            sh.energy -= 10;
-          }
-        }
-        event({ ...timing, kind: 'lamp', turn, text: sh.name + ' lights the lamp.' });
-      } else if (isOutpost(site) && site.owner !== sh.slot && (!ceasefire(s) || site.owner === null))
-        result.captures.push(timing);
+      if (o.crane === 'off' || sh.damage.crane) continue;
+      const delay = o.crane === 'capture' ? captureDelay(s, sh.slot, site.id, false) : 0;
+      if (p.turn + delay !== turn) continue;
+      if (o.crane === 'lamp') result.lamps.push(timing);
+      if (o.crane === 'capture' && isOutpost(site) && site.owner !== sh.slot) result.captures.push(timing);
+      if (o.crane === 'raid') {
+        const list = raids.get(site.owner!) ?? [];
+        list.push(sh.slot);
+        raids.set(site.owner!, list);
+      }
+    }
+    for (const [owner, captains] of raids) {
+      const victim = s.ships[owner],
+        amount = Math.min(2, Math.floor(victim.vault / captains.length));
+      for (const slot of captains) {
+        victim.vault -= amount;
+        s.ships[slot].rubies += amount;
+        takeRubies(s, slot, owner, amount);
+        event({
+          kind: 'raid',
+          slot,
+          target: owner,
+          site: victim.home,
+          amount,
+          turn,
+          text: amount
+            ? name(slot) + ' raids ' + name(owner) + '’s vault for ' + rubyText(amount) + '.'
+            : name(slot) + ' comes away from the vault empty.',
+        });
+      }
     }
     for (const v of s.vessels) {
       if (v.kind !== 'landing' || v.damage || !vesselOrder(s, v, orders[v.slot]).capture) continue;

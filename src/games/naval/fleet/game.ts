@@ -6,6 +6,8 @@ import {
   crewAt,
   HULLS,
   isOutpost,
+  isIsland,
+  rubyText,
   LENGTHS,
   orderTurn,
   ownVessels,
@@ -20,13 +22,13 @@ import {
   type State,
   type Vessel,
 } from './model';
-import { currentCard, deal } from './cards';
-import { first, battle, type Finish } from './combat';
-import { makeMap, isStrait, regions, routesFrom, vesselLegs } from './map';
+import { settleRubies, takeRubies } from './rubies';
+import { first, battle } from './combat';
+import { makeMap, routesFrom, vesselLegs } from './map';
 import { generator, plan, production } from './planning';
 import { buildPrice, FLEET, HULL_PATH, UPGRADES, upgradePrice, vesselNoun } from './upgrades';
 import { canSee, frame, observe, viewers } from './visibility';
-import { firstMate } from './mate';
+import { defaultOrders, firstMate } from './mate';
 
 const empty = (): State => ({
   seed: 0,
@@ -40,8 +42,7 @@ const empty = (): State => ({
   bots: [],
   places: [],
   edges: [],
-  cache: 0,
-  deck: [],
+  keeper: null,
   history: [],
   previous: [],
   readings: [],
@@ -79,10 +80,11 @@ function launch(s: State, slot: number, kind: Vessel['kind']) {
     slot,
     site: s.ships[slot].home,
     kind,
+    rubies: 0,
     damage: null,
   });
 }
-function openVoyage(players: Player[], opts: Options, voyage: number, previous: number[][]): State {
+function openVoyage(players: Player[], opts: Options, voyage: number, previous: State['previous']): State {
   const length = opts.length ?? 'standard',
     seed = opts.seed ?? 1,
     s: State = {
@@ -94,10 +96,6 @@ function openVoyage(players: Player[], opts: Options, voyage: number, previous: 
       previous,
       campaign: !!opts.campaign,
     };
-  s.deck = deal(
-    (seed ^ Math.imul(voyage, 0x9e3779b1)) >>> 0,
-    LENGTHS[length].rounds - LENGTHS[length].ceasefire - 1,
-  );
   for (const p of players) {
     const hull = opts.hulls?.[p.slot] ?? 'gunboat',
       levels = Object.fromEntries(
@@ -115,13 +113,11 @@ function openVoyage(players: Player[], opts: Options, voyage: number, previous: 
       titanium: 100,
       energy: 60,
       rubies: 0,
-      points: 0,
-      cards: 0,
-      regions: 0,
+      vault: 0,
+      account: { taken: 0, lost: 0, spent: 0, mined: 0, delivered: 0 },
       hits: 0,
       received: 0,
       subHits: 0,
-      raids: 0,
     });
     for (let i = 0; i < 4; i++) addBot(s, 'flagship', p.slot);
     launch(s, p.slot, 'landing');
@@ -170,7 +166,7 @@ export class FleetGame {
     return {
       turn: this.turn,
       path: [],
-      crane: false,
+      crane: 'off',
       fire: null,
       crew: 0,
       vessels: ownVessels(this.state, slot).map(blankVessel),
@@ -180,12 +176,15 @@ export class FleetGame {
       upgrade: null,
     };
   }
+  draft(slot: number) {
+    return defaultOrders(this, slot);
+  }
   routes(slot: number, vesselId?: number) {
     const s = this.state,
       ship = s.ships[slot],
       v = s.vessels.find((v) => v.id === vesselId && v.slot === slot);
     if (!ship || (vesselId !== undefined && !v)) return [];
-    return routesFrom(s, slot, v?.site ?? ship.site, v ? vesselLegs(s, v) : 2);
+    return routesFrom(s, slot, v?.site ?? ship.site, v ? vesselLegs(s, v) : 2, !v);
   }
   preview(slot: number, o: Order) {
     return plan(this.state, slot, o).preview;
@@ -199,34 +198,40 @@ export class FleetGame {
   reading(viewer: number, slot: number) {
     return this.state.readings[viewer]?.[slot] ?? null;
   }
-  card(offset = 0) {
-    // The first scoring card is face up throughout the ceasefire.
-    const next =
-      offset === 1 ? Math.max(1, LENGTHS[this.state.length].ceasefire + 1 - this.state.round) : offset;
-    return currentCard(this.state, next);
-  }
   ports(slot: number) {
     return this.state.places.filter((p) => isOutpost(p) && p.owner === slot).length;
   }
-  score(slot: number) {
-    return this.ships[slot].points + this.state.previous.reduce((n, p) => n + p[slot], 0);
+  private voyageRank(a: number, b: number) {
+    return this.ships[b].vault - this.ships[a].vault || this.ports(b) - this.ports(a);
+  }
+  private voyageWinners() {
+    const ranks = this.ships.map((sh) => sh.slot).sort((a, b) => this.voyageRank(a, b));
+    return ranks.filter((slot) => this.voyageRank(slot, ranks[0]) === 0);
+  }
+  campaignRecord(slot: number) {
+    return {
+      wins:
+        this.state.previous.filter((v) => v.winners.includes(slot)).length +
+        Number(this.done && this.voyageWinners().includes(slot)),
+      delivered: this.state.previous.reduce(
+        (sum, v) => sum + v.delivered[slot],
+        this.ships[slot].account.delivered,
+      ),
+    };
+  }
+  private rank(a: number, b: number) {
+    if (!this.done || !this.state.campaign) return this.voyageRank(a, b);
+    const left = this.campaignRecord(a),
+      right = this.campaignRecord(b);
+    return right.wins - left.wins || right.delivered - left.delivered;
   }
   standings() {
-    return this.ships
-      .map((sh) => sh.slot)
-      .sort(
-        (a, b) =>
-          this.score(b) - this.score(a) || (this.state.campaign ? 0 : this.ports(b) - this.ports(a)) || a - b,
-      );
+    return this.ships.map((sh) => sh.slot).sort((a, b) => this.rank(a, b) || a - b);
   }
   winners() {
     if (!this.done) return [];
-    const ranks = this.standings(),
-      best = ranks[0];
-    return ranks.filter(
-      (i) =>
-        this.score(i) === this.score(best) && (this.state.campaign || this.ports(i) === this.ports(best)),
-    );
+    const ranks = this.standings();
+    return ranks.filter((i) => this.rank(i, ranks[0]) === 0);
   }
   checkpoint() {
     return structuredClone(this.state);
@@ -242,13 +247,10 @@ export class FleetGame {
     const report: Report = {
       round: s.round,
       voyage: s.voyage,
-      card: this.card(),
+      endOfVoyage: false,
       events: [],
       frames: [],
       before: frame(s),
-      scored: [],
-      scores: [],
-      regionPoints: s.ships.map(() => 0),
     };
     const record = (e: Omit<FleetEvent, 'viewers'>, mask = allViewers(s)) =>
       report.events.push({ ...e, viewers: mask });
@@ -349,8 +351,6 @@ export class FleetGame {
       planned.map((p) => p.preview),
       report,
     );
-    const raids: Finish[] = [],
-      upgraded: number[] = [];
     for (const site of s.places.filter(isOutpost)) {
       const earliest = first(action.captures.filter((c) => c.site === site.id)),
         claim = earliest[0];
@@ -366,8 +366,7 @@ export class FleetGame {
       }
       const old = site.owner;
       if (old !== null) {
-        raids.push(claim);
-        s.ships[claim.slot].raids++;
+        if (isIsland(site)) takeRubies(s, claim.slot, old, site.pile!);
         for (const b of crewAt(s, 'place', site.id)) {
           b.at = 'flagship';
           b.idAt = old;
@@ -380,29 +379,34 @@ export class FleetGame {
         slot: claim.slot,
         site: site.id,
         previousOwner: old,
+        amount: site.pile ?? 0,
         text: s.ships[claim.slot].name + ' captures ' + site.name + '.',
       });
     }
-    const lamps = first(action.lamps),
-      share = lamps.length ? Math.floor(s.cache / lamps.length) : 0;
-    if (share)
-      for (const l of lamps) {
-        s.ships[l.slot].rubies += share;
-        s.cache -= share;
-        record({
-          kind: 'ruby',
-          slot: l.slot,
-          turn: 5,
-          site: l.site,
-          amount: share,
-          text:
-            s.ships[l.slot].name +
-            ' takes ' +
-            share +
-            (share === 1 ? ' ruby' : ' rubies') +
-            ' at the lighthouse.',
-        });
-      }
+    const lamps = first(action.lamps);
+    if (lamps.length === 1) {
+      const { slot, site, time } = lamps[0],
+        amount = s.places[site].pile!;
+      takeRubies(s, slot, s.keeper, amount);
+      record({
+        kind: 'lamp',
+        turn: time,
+        slot,
+        site,
+        previousOwner: s.keeper,
+        amount,
+        text:
+          s.ships[slot].name + ' lights the lamp' + (amount ? ' and takes ' + rubyText(amount) : '') + '.',
+      });
+      s.keeper = slot;
+    } else if (lamps.length) {
+      record({
+        kind: 'failed',
+        turn: lamps[0].time,
+        site: lamps[0].site,
+        text: 'Two crews reached the lamp together. The keeper stays the same.',
+      });
+    }
     for (const sh of s.ships) {
       for (const place of s.places.filter((p) => p.owner === sh.slot && isOutpost(p))) {
         const resource = place.kind === 'scrapyard' ? 'titanium' : 'energy',
@@ -428,23 +432,8 @@ export class FleetGame {
         amount: charge,
         text: sh.name + '’s generator makes ' + charge + ' energy.',
       });
-      for (const v of ownVessels(s, sh.slot))
-        if (v.kind === 'rov' && !v.damage && s.places[v.site].kind === 'reef') {
-          sh.rubies++;
-          record(
-            {
-              kind: 'mine',
-              slot: sh.slot,
-              vessel: v.id,
-              turn: 5,
-              site: v.site,
-              amount: 1,
-              text: sh.name + ' mines 1 ruby.',
-            },
-            viewers(s, v, action.revealed),
-          );
-        }
     }
+    settleRubies(s, report, action.revealed);
     for (const sh of s.ships) {
       const amount = action.salvage[sh.slot];
       if (amount) {
@@ -491,11 +480,13 @@ export class FleetGame {
             );
           }
         }
+    }
+    for (const sh of s.ships) {
       for (const item of orders[sh.slot].builds) {
         const price = buildPrice(item);
         if (
           sh.titanium < price.titanium ||
-          sh.rubies < price.rubies ||
+          sh.vault < price.rubies ||
           (item !== 'bot' && ownVessels(s, sh.slot).length >= 6)
         ) {
           record(
@@ -511,7 +502,8 @@ export class FleetGame {
           continue;
         }
         sh.titanium -= price.titanium;
-        sh.rubies -= price.rubies;
+        sh.vault -= price.rubies;
+        sh.account.spent += price.rubies;
         if (item === 'bot')
           addBot(s, sh.site === sh.home ? 'flagship' : 'place', sh.site === sh.home ? sh.slot : sh.home);
         else launch(s, sh.slot, item);
@@ -519,6 +511,7 @@ export class FleetGame {
         record(
           {
             kind: 'build',
+            rubyCost: price.rubies,
             turn: 5,
             slot: sh.slot,
             site: sh.home,
@@ -535,101 +528,67 @@ export class FleetGame {
       if (!path) continue;
       const next = sh.levels[path] + 1,
         price = upgradePrice(next);
-      if (s.places[sh.site].owner !== sh.slot || sh.titanium < price.titanium || sh.rubies < price.rubies) {
+      if (s.places[sh.site].owner !== sh.slot || sh.titanium < price.titanium || sh.vault < price.rubies) {
         record(
           {
             kind: 'failed',
             turn: 5,
             slot: sh.slot,
             site: sh.site,
-            text: sh.name + '’s refit must wait.',
+            text: sh.name + '’s upgrade must wait.',
           },
           1 << sh.slot,
         );
         continue;
       }
       sh.titanium -= price.titanium;
-      sh.rubies -= price.rubies;
+      sh.vault -= price.rubies;
+      sh.account.spent += price.rubies;
       sh.levels[path] = next;
-      upgraded.push(sh.slot);
       record({
         kind: 'upgrade',
+        rubyCost: price.rubies,
         slot: sh.slot,
         turn: 5,
         site: sh.site,
         text: sh.name + ' fits ' + UPGRADES[path][next - 1][0] + '.',
       });
     }
-    const held = s.ships.map((sh) => regions(s, sh.slot).filter((r) => r.owned === r.total));
-    const card = report.card;
-    if (card) {
-      const race =
-        card.id === 'raid'
-          ? raids
-          : card.id === 'ambush'
-            ? action.sinks
-            : card.id === 'strike'
-              ? action.strikes
-              : action.cardLamps;
-      const scorers =
-        card.id === 'refit'
-          ? upgraded
-          : card.id === 'region'
-            ? s.ships.filter((sh) => held[sh.slot].length).map((sh) => sh.slot)
-            : card.id === 'strait'
-              ? s.ships
-                  .filter((sh) =>
-                    s.edges.some(
-                      ([a, b]) =>
-                        isStrait(a, b) && s.places[a].owner === sh.slot && s.places[b].owner === sh.slot,
-                    ),
-                  )
-                  .map((sh) => sh.slot)
-              : first(race).map((x) => x.slot);
-      report.scored = [...new Set(scorers)].sort((a, b) => a - b);
-      for (const slot of report.scored) {
-        const sh = s.ships[slot];
-        sh.points += card.points;
-        sh.cards += card.points;
-        record({
-          kind: 'card',
-          turn: 5,
-          slot,
-          amount: card.points,
-          text: sh.name + ' scores ' + card.points + ' for ' + card.name + '.',
-        });
-      }
+    const length = LENGTHS[s.length];
+    s.history.push(s.ships.map((sh) => sh.vault));
+    report.endOfVoyage = s.ships.some((sh) => sh.vault >= length.target) || s.round === length.cap;
+    if (report.endOfVoyage) {
+      const winners = this.voyageWinners();
+      const names = winners.map((i) => s.ships[i].name).join(' and ');
+      record({
+        kind: 'win',
+        turn: 5,
+        text:
+          names +
+          (winners.length === 1 ? ' wins with ' : ' share the win with ') +
+          rubyText(s.ships[winners[0]].vault) +
+          ' home.',
+      });
     }
-    for (const sh of s.ships)
-      for (const r of held[sh.slot]) {
-        sh.points += 10;
-        sh.regions += 10;
-        report.regionPoints[sh.slot] += 10;
-        record({
-          kind: 'region',
-          turn: 5,
-          slot: sh.slot,
-          amount: 10,
-          text: sh.name + ' holds ' + r.name + '. +10 points.',
-        });
-      }
-    report.scores = s.ships.map((sh) => sh.points);
-    s.history.push([...report.scores]);
-    report.frames.push(frame(s));
+    report.frames.push(frame(s, action.revealed));
     this.reports.push(report);
     observe(s);
-    if (s.round === LENGTHS[s.length].rounds) {
-      if (!s.campaign || s.voyage === 3) s.done = true;
-      else
-        this.state = openVoyage(
-          s.ships,
-          { seed: s.seed, length: s.length, campaign: true, hulls: s.ships.map((sh) => sh.hull) },
-          s.voyage + 1,
-          [...s.previous, report.scores],
-        );
-    } else {
-      s.round++;
-      if (s.round === LENGTHS[s.length].ceasefire + 1) s.cache = 2;
+    if (!report.endOfVoyage) s.round++;
+    else if (!s.campaign || s.voyage === 3) s.done = true;
+    else {
+      this.state = openVoyage(
+        s.ships,
+        { seed: s.seed, length: s.length, campaign: true, hulls: s.ships.map((sh) => sh.hull) },
+        s.voyage + 1,
+        [
+          ...s.previous,
+          {
+            rounds: s.round,
+            winners: this.voyageWinners(),
+            delivered: s.ships.map((sh) => sh.account.delivered),
+          },
+        ],
+      );
     }
     return true;
   }

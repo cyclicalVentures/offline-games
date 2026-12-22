@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { FleetGame } from '../src/games/naval/fleet/game';
 import { firstMate, type Style } from '../src/games/naval/fleet/mate';
-import { HULLS, LENGTHS, isOutpost, PATHS, type Length } from '../src/games/naval/fleet/model';
+import { HULLS, LENGTHS, isOutpost, ownVessels, PATHS, type Length } from '../src/games/naval/fleet/model';
 
 const styles: Style[] = ['builder', 'fighter', 'cautious', 'mate'];
 function assignments(n: number, a: number[] = []): number[][] {
@@ -10,10 +10,8 @@ function assignments(n: number, a: number[] = []): number[][] {
     : [0, 1, 2, 3].filter((i) => !a.includes(i)).flatMap((i) => assignments(n, [...a, i]));
 }
 const mean = (a: number, n: number) => +(a / n).toFixed(2);
-function ranked(g: FleetGame) {
-  const order = g.standings();
-  return order.filter((i) => g.score(i) === g.score(order[0]) && g.ports(i) === g.ports(order[0]));
-}
+const leaders = (row: number[]) => row.flatMap((n, i) => (n === Math.max(...row) ? [i] : []));
+const percentile = (sorted: number[], p: number) => sorted[Math.ceil(p * sorted.length) - 1];
 export function auditFleet(n: number, length: Length, seeds: number) {
   let games = 0,
     half = 0,
@@ -21,7 +19,17 @@ export function auditFleet(n: number, length: Length, seeds: number) {
     soleWon = 0,
     flips = 0,
     changed = 0,
+    captured = 0,
+    attempts = 0,
     raids = 0,
+    changes = 0,
+    capped = 0,
+    hitRubies = 0,
+    sunkRubies = 0,
+    islandRubies = 0,
+    lampRubies = 0,
+    raidRubies = 0,
+    delivered = 0,
     hits = 0,
     vesselHits = 0,
     levels = 0,
@@ -30,6 +38,9 @@ export function auditFleet(n: number, length: Length, seeds: number) {
     energy = 0,
     neutral = 0,
     early = 0;
+  const rounds: number[] = [],
+    hauled = [0, 0, 0, 0],
+    starts = [0, 0, 0, 0];
   const seats = Array(n).fill(0) as number[],
     hulls = [0, 0, 0, 0],
     touches = Array(n).fill(0) as number[];
@@ -43,29 +54,59 @@ export function auditFleet(n: number, length: Length, seeds: number) {
         types = order.map((i) => HULLS[(i + seed) % 4]);
       game.start(roster, { seed: Math.imul(seed + 1, 0x9e3779b1) >>> 0, length, hulls: types });
       const visited = game.ships.map((sh) => new Set([sh.home]));
-      let mid: number[] = [],
+      const race: number[][] = [];
+      let lastLead: number[] = [],
         pre: number[] = [];
       while (!game.done) {
         const round = game.state.round;
         const orders = order.map((person, slot) => firstMate(game, slot, styles[person]));
+        const ranks = game.standings(),
+          best = game.ships[ranks[0]];
+        pre = ranks.filter(
+          (i) => game.ships[i].vault === best.vault && game.ports(i) === game.ports(best.slot),
+        );
+        attempts += orders.filter((o) => o.crane === 'raid').length;
         assert.ok(game.reveal(orders), 'Suggested orders must be legal');
         const r = game.reports.at(-1)!;
         for (const e of r.events) {
           if (e.kind === 'sail') e.path?.forEach((id) => visited[e.slot!].add(id));
-          if (e.kind === 'capture' && e.previousOwner != null) raids++;
+          if (e.kind === 'capture' && e.previousOwner != null) {
+            captured++;
+            islandRubies += e.amount ?? 0;
+          }
+          if (e.kind === 'lamp' && e.previousOwner != null && e.slot !== e.previousOwner)
+            lampRubies += e.amount ?? 0;
+          if (e.kind === 'take') {
+            if (e.targetVessel !== undefined) sunkRubies += e.amount!;
+            else hitRubies += e.amount!;
+          }
+          if (e.kind === 'raid' && e.amount) {
+            raids++;
+            raidRubies += e.amount;
+          }
+          if (e.kind === 'dock') delivered += e.amount!;
           if (e.kind === 'hit') hits++;
           if (e.kind === 'sink') vesselHits++;
         }
         if (round === 4) early += game.state.places.filter((p) => isOutpost(p) && p.owner !== null).length;
-        if (round === LENGTHS[length].rounds / 2) {
-          const high = Math.max(...game.ships.map((sh) => sh.points));
-          mid = game.ships.filter((sh) => sh.points === high).map((sh) => sh.slot);
+        const holdings = game.ships.map(
+          (sh) => sh.vault + ownVessels(game.state, sh.slot).reduce((n, v) => n + v.rubies, sh.rubies),
+        );
+        const now = leaders(holdings);
+        race.push(now);
+        if (Math.max(...holdings) > 0) {
+          if (lastLead.length && now.every((i) => !lastLead.includes(i))) changes++;
+          // Retain the incumbent through a tie. A complete handover counts once.
+          const retained = now.filter((i) => lastLead.includes(i));
+          lastLead = retained.length ? retained : now;
         }
-        if (round === LENGTHS[length].rounds - 1) pre = ranked(game);
       }
+      rounds.push(game.state.round);
+      if (game.ships.every((sh) => sh.vault < LENGTHS[length].target)) capped++;
+      const mid = race[Math.max(0, Math.floor(race.length / 2) - 1)];
       const winners = game.winners(),
         won = mid.some((i) => winners.includes(i));
-      half += Number(won);
+      half += mid.filter((i) => winners.includes(i)).length / mid.length;
       if (mid.length === 1) {
         sole++;
         soleWon += Number(won);
@@ -77,6 +118,8 @@ export function auditFleet(n: number, length: Length, seeds: number) {
         hulls[HULLS.indexOf(types[i])] += 1 / winners.length;
       }
       for (const sh of game.ships) {
+        starts[order[sh.slot]]++;
+        hauled[order[sh.slot]] += sh.account.delivered;
         touches[sh.slot] += visited[sh.slot].size;
         ti += sh.titanium;
         energy += sh.energy;
@@ -88,6 +131,7 @@ export function auditFleet(n: number, length: Length, seeds: number) {
       neutral += game.state.places.filter((p) => isOutpost(p) && p.owner === null).length;
       games++;
     }
+  rounds.sort((a, b) => a - b);
   return {
     n,
     length,
@@ -95,7 +139,24 @@ export function auditFleet(n: number, length: Length, seeds: number) {
     halfwayLeaderPct: mean(100 * half, games),
     soleHalfwayGames: sole,
     soleHalfwayPct: sole ? mean(100 * soleWon, sole) : null,
-    raids: mean(raids, games),
+    rounds: {
+      median: percentile(rounds, 0.5),
+      p10: percentile(rounds, 0.1),
+      p90: percentile(rounds, 0.9),
+      capPct: mean(100 * capped, games),
+    },
+    leadChanges: mean(changes, games),
+    delivered: mean(delivered, games),
+    takenPerGame: {
+      hits: mean(hitRubies, games),
+      sinkings: mean(sunkRubies, games),
+      islands: mean(islandRubies, games),
+      lamp: mean(lampRubies, games),
+      raids: mean(raidRubies, games),
+    },
+    vaultRaids: { orders: attempts, successful: raids, pct: attempts ? mean(100 * raids, attempts) : null },
+    deliveredPerStyle: Object.fromEntries(styles.map((v, i) => [v, mean(hauled[i], starts[i])])),
+    capturedRivalOutposts: mean(captured, games),
     flagshipSystemsHit: mean(hits, games),
     vesselsSunk: mean(vesselHits, games),
     lastRoundWinnerChangePct: mean(100 * flips, games),

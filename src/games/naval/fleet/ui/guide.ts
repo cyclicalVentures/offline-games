@@ -1,5 +1,5 @@
 import { LENGTHS, type Length } from '../model';
-import { art, escape, icon, iconButton, piece, title, type Piece } from './visuals';
+import { art, escape, icon, iconButton, piece, type Piece } from './visuals';
 
 interface GuidePage {
   heading: string;
@@ -8,15 +8,14 @@ interface GuidePage {
 }
 
 function pages(length: Length, campaign: boolean): GuidePage[] {
-  const { rounds, ceasefire } = LENGTHS[length];
+  const { cap, target, ceasefire } = LENGTHS[length];
   return [
     {
       heading: 'How do I win?',
       paragraphs: [
-        campaign
-          ? `You play three games of ${rounds} rounds each. The captain with the most points across all three wins. You earn points by meeting the goal on a card or holding a whole region outside your home bay.`
-          : `The captain with the most points after ${rounds} rounds wins a ${title(length)} game. You earn points by meeting the goal on a card or holding a whole region outside your home bay.`,
-        `The first ${ceasefire} rounds are a ceasefire. Everyone holds fire, and you can capture outposts with no captain’s flag. In round ${ceasefire + 1} you can attack rivals, and the first card gives everyone a goal, such as being first to light the lighthouse lamp.`,
+        `Bring ${target} rubies home. Your ships load rubies at your islands and unload when they dock in your home port. At the end of the round, the rubies in your vault decide who wins.`,
+        campaign ? 'Play three games and count wins. If wins are tied, the captain who brought home the most rubies across all three wins.' :
+          `Everyone holds fire for the first ${ceasefire} rounds. If nobody reaches ${target} by round ${cap}, the fullest vault wins. Tied captains count their outposts, then share the win if still tied.`,
       ],
       picture: 3,
     },
@@ -87,16 +86,16 @@ function pages(length: Length, campaign: boolean): GuidePage[] {
     {
       heading: 'Where do I find rubies?',
       paragraphs: [
-        'An ROV is a small underwater mining vessel. Send one to a reef and it earns one ruby every round it ends there. When the ceasefire ends, two rubies also appear at the lighthouse. The first flagship to light the lamp claims them.',
-        'Captains who light it together split the rubies evenly and leave any remainder at the lamp. You spend rubies on submarines, level 3 upgrades and the New lens card.',
+        'Each island you own adds one ruby to its pile every round. After the ceasefire, light the lamp to become its keeper. The lighthouse adds two rubies a round for the keeper. If two crews light it together, the keeper stays the same.',
+        'A ship at your island or your lighthouse loads the pile after production. An ROV can also mine one ruby a round on a reef. Its hold takes three. Sail home to unload.',
       ],
       picture: 'rov',
     },
     {
-      heading: 'How many points can I score?',
+      heading: 'How do I take a rival’s rubies?',
       paragraphs: [
-        'If round 6 brings Light the beacon, the first captain to light the lamp earns 60 points. Captains who tie each get all 60. Holding every outpost in a region outside your home bay earns another 10 points every round.',
-        `Last light is the final card. Be first to light the lamp with 10 titanium and 10 energy left after paying for the crane. You spend both to score ${rounds * 5} points.`,
+        'Hit a flagship and your ship takes one ruby from its hold. Sink a vessel and your ship takes everything aboard. Armor can stop the hit. Capture an island and its pile is yours.',
+        'After the ceasefire, sail your flagship into a rival home port and order Raid the vault. Their shore guns fire twice at your crane. Heavy plating can stop both. If your crane works when your turn comes, you take up to two rubies. Bring them home.',
       ],
       picture: 3,
     },

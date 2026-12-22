@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { FleetGame } from '../src/games/naval/fleet/game';
-import { deal } from '../src/games/naval/fleet/cards';
 import { bill, FLEET, repairTime, systemWorth, thrust, weight } from '../src/games/naval/fleet/upgrades';
 import {
   crewAt,
@@ -47,7 +46,7 @@ function play(g: FleetGame, changes: Partial<Order>[] = []) {
 }
 function vessel(g: FleetGame, slot: number, kind: VesselKind, site: number) {
   const id = slot * 6 + ownVessels(g.state, slot).length;
-  const v = { id, slot, kind, site, damage: null };
+  const v = { id, slot, kind, site, damage: null, rubies: 0 };
   g.state.vessels.push(v);
   return v;
 }
@@ -64,34 +63,12 @@ describe('Fleet rulebook', () => {
         seed: 0xf123ab47,
       });
       const g = make(2, { length });
-      expect(g.card(1)?.points).toBe(10 * (LENGTHS[length].ceasefire + 1));
-      for (let i = 1; i <= LENGTHS[length].rounds; i++) {
+      for (let i = 1; i <= LENGTHS[length].cap; i++) {
         expect(g.state.round).toBe(i);
-        const c = g.card();
-        if (i <= LENGTHS[length].ceasefire) expect(c).toBeNull();
-        else expect(c?.points).toBe(i * (i === LENGTHS[length].rounds ? 5 : 10));
         play(g);
       }
       expect(g.done).toBe(true);
-      const pack = deal(77, 24);
-      expect(pack.at(-1)).toBe('last');
-      for (const offset of [0, 12])
-        expect(pack.slice(offset, offset + 12).sort()).toEqual(
-          [
-            'beacon',
-            'beacon',
-            'lens',
-            'lens',
-            'raid',
-            'raid',
-            'strike',
-            'strike',
-            'ambush',
-            'refit',
-            'strait',
-            'region',
-          ].sort(),
-        );
+      expect(g.winners()).toEqual([0,1]);
     },
   );
   it('2. protects rival flags and stops every weapon during the ceasefire', () => {
@@ -99,7 +76,7 @@ describe('Fleet rulebook', () => {
     g.ships[0].site = 11;
     g.state.vessels[0].site = 11;
     expect(g.preview(0, { ...g.idle(0), fire: { slot: 1, system: 'guns' } }).legal).toBe(false);
-    expect(g.preview(0, { ...g.idle(0), crane: true }).legal).toBe(false);
+    expect(g.preview(0, { ...g.idle(0), crane: 'capture' }).legal).toBe(false);
     const o = g.idle(0);
     o.vessels[0].capture = true;
     expect(g.preview(0, o).legal).toBe(false);
@@ -112,35 +89,6 @@ describe('Fleet rulebook', () => {
     play(g);
     expect(g.state.vessels[1].damage).toBe(null);
   });
-  it('3–4. settles lighthouse cargo and awards each outside region, including during ceasefire', () => {
-    const g = make();
-    g.state.places
-      .filter((p) => p.region === 'f0' || p.region === 'inner' || p.region === 'b0')
-      .forEach((p) => (p.owner = 0));
-    const r = play(g);
-    expect(r.regionPoints[0]).toBe(20);
-    expect(g.ships[0].regions).toBe(20);
-    g.state.round = 14;
-    g.ships[0].site = 20;
-    g.ships[0].energy = 19;
-    g.ships[1].site = 20;
-    g.ships[1].energy = 20;
-    const last = play(g, [{ crane: true }, { crane: true }]);
-    expect(last.scored).toEqual([1]);
-    expect(last.card?.points).toBe(70);
-  });
-  it('3,13. New lens spends the ruby at the lamp, before distributing the cache', () => {
-    const g = make();
-    g.state.round = 4;
-    g.state.deck[0] = 'lens';
-    g.state.cache = 2;
-    for (const s of g.ships) s.site = 20;
-    g.ships[0].rubies = 1;
-    const report = play(g, [{ crane: true }, { crane: true }]);
-    expect(report.scored).toEqual([0]);
-    expect(g.ships.map((s) => s.rubies)).toEqual([1, 1]);
-    expect(g.state.cache).toBe(0);
-  });
   it('5,17. reproduces the printed Gunboat opening including both captures and the bot waiting home', () => {
     const g = make(2, { hulls: ['gunboat', 'trader'] });
     expect(g.state.vessels.map((v) => v.kind)).toEqual(['landing', 'landing']);
@@ -148,7 +96,7 @@ describe('Fleet rulebook', () => {
     const o = g.suggest(0);
     expect(o).toMatchObject({
       path: [2],
-      crane: true,
+      crane: 'capture',
       builds: ['bot'],
       vessels: [{ path: [3], capture: true }],
     });
@@ -197,11 +145,14 @@ describe('Fleet rulebook', () => {
   it('7,9,10,15. resolves the printed shootout, returns fire, pays salvage after production, and offers Fix now', () => {
     const g = make();
     fight(g, 20);
-    g.state.deck[1] = 'beacon';
+    g.state.places[20].pile = 4;
+    g.ships[1].rubies = 2;
     g.ships[0].levels.gunnery = 2;
     g.ships[1].levels.marines = 1;
-    const r = play(g, [{ crane: true, fire: { slot: 1, system: 'crane' } }, { crane: true }]);
-    expect(r.scored).toEqual([0]);
+    const r = play(g, [{ crane: 'lamp', fire: { slot: 1, system: 'crane' } }, { crane: 'lamp' }]);
+    expect(g.state.keeper).toBe(0);
+    expect(g.ships.map(sh=>sh.rubies)).toEqual([6,2]);
+    expect(r.events.filter(e=>e.kind === 'take').map(e=>e.amount)).toEqual([1,1]);
     expect(g.ships[0].damage.guns).toEqual({ worth: 90, due: 7 });
     expect(g.ships[1].damage.crane).toEqual({ worth: 50, due: 6 });
     expect(r.events.filter((e) => e.kind === 'salvage').map((e) => [e.slot, e.amount])).toEqual([
@@ -252,11 +203,11 @@ describe('Fleet rulebook', () => {
   it('7,9. hitting an already disabled system earns no points, salvage or return fire', () => {
     const g = make();
     fight(g);
-    g.state.deck[1] = 'strike';
+    g.ships[1].rubies = 2;
     g.ships[1].damage.crane = { worth: 30, due: 8 };
     const log = play(g, [{ fire: { slot: 1, system: 'crane' } }]);
     expect(g.ships[0].hits).toBe(0);
-    expect(log.scored).toEqual([]);
+    expect(g.ships[1].rubies).toBe(2);
     expect(log.events.some((e) => e.kind === 'return' || e.kind === 'salvage')).toBe(false);
   });
   it('10. calculates repair bills, round timers, damage control and home repairs', () => {
@@ -277,7 +228,7 @@ describe('Fleet rulebook', () => {
     const sh = g.ships[0];
     sh.site = 1;
     sh.titanium = 500;
-    sh.rubies = 1;
+    sh.vault = 1;
     sh.levels.industry = 3;
     play(g, [{ builds: ['bot', 'patrol'], upgrade: 'gunnery' }]);
     expect(sh.levels.gunnery).toBe(1);
@@ -285,7 +236,7 @@ describe('Fleet rulebook', () => {
     expect(ownVessels(g.state, 0)[1]).toMatchObject({ kind: 'patrol', site: 0 });
     play(g, [{ builds: ['landing', 'rov'], upgrade: 'gunnery' }]);
     play(g, [{ builds: ['landing', 'patrol'], upgrade: 'gunnery' }]);
-    expect(sh.rubies).toBe(0);
+    expect(sh.vault).toBe(0);
     expect(sh.levels.gunnery).toBe(3);
     expect(ownVessels(g.state, 0)).toHaveLength(6);
     expect(g.preview(0, { ...g.idle(0), builds: ['landing'] }).legal).toBe(false);
@@ -293,18 +244,21 @@ describe('Fleet rulebook', () => {
     sh.site = 9;
     expect(g.preview(0, { ...g.idle(0), upgrade: 'armor' }).legal).toBe(false);
   });
-  it('13. unlocks exactly two lighthouse rubies and preserves an indivisible cache for another round', () => {
+  it('keeps a dark lamp through the ceasefire and leaves the incumbent in charge on a tie', () => {
     const g = make(3);
     for (const sh of g.ships) sh.site = 30;
-    for (let i = 0; i < 3; i++) play(g, [{ crane: true }, { crane: true }, { crane: true }]);
-    expect(g.state.cache).toBe(2);
-    play(g, [{ crane: true }, { crane: true }, { crane: true }]);
-    expect(g.state.cache).toBe(2);
-    play(g, [{ crane: true }]);
-    expect(g.ships[0].rubies).toBe(2);
-    expect(g.state.cache).toBe(0);
-    play(g, [{ crane: true }]);
-    expect(g.ships[0].rubies).toBe(2);
+    expect(g.preview(0,{...g.idle(0),crane:'lamp'}).error).toContain("lamp can't be lit");
+    for(let i=0;i<3;i++) play(g);
+    play(g,[{crane:'lamp'},{crane:'lamp'}]);
+    expect(g.state.keeper).toBeNull();
+    expect(g.state.places[30].pile).toBe(2);
+    play(g,[{crane:'lamp'}]);
+    expect(g.state.keeper).toBe(0);
+    expect(g.ships[0].rubies).toBe(4);
+    g.ships[0].site = 9;
+    play(g,[{},{crane:'lamp'},{crane:'lamp'}]);
+    expect(g.state.keeper).toBe(0);
+    expect(g.state.places[30].pile).toBe(2);
   });
   it.each([2, 3, 4])(
     '14. builds the alternating reef ring and identical opening distances for %i captains',
@@ -352,9 +306,10 @@ describe('Fleet rulebook', () => {
         if (e.kind === 'build') built++;
       }
     }
-    expect(g.reports).toHaveLength(30);
+    expect(g.reports.filter(r=>r.endOfVoyage)).toHaveLength(3);
+    expect(g.reports.length).toBe(g.turn);
     expect(built).toBeGreaterThan(9);
-    for (const kind of ['upgrade', 'ruby', 'card', 'mine']) expect(exercised.has(kind)).toBe(true);
+    for (const kind of ['upgrade', 'dock', 'load', 'win', 'mine']) expect(exercised.has(kind)).toBe(true);
     expect(g.winners()).toEqual(mirror.winners());
     expect(PATHS.length).toBe(7);
     expect(FLEET.rov.titanium).toBe(30);

@@ -23,6 +23,7 @@ export interface ChartUnit {
   prior?: number;
   damage: boolean;
   sinking: boolean;
+  rubies: number;
   route?: number[];
 }
 export function visibleFleets(v: Play) {
@@ -36,6 +37,7 @@ export function visibleFleets(v: Play) {
     prior: previous?.ships[sh.slot]?.site,
     damage: false,
     sinking: false,
+    rubies: sh.rubies,
   }));
   const vessels = frame
     ? frame.vessels.filter((b) => (b.viewers & mask) === mask)
@@ -53,6 +55,7 @@ export function visibleFleets(v: Play) {
       prior: prior?.site,
       damage: !!b.damage,
       sinking,
+      rubies: b.rubies,
     });
   }
   return units;
@@ -185,7 +188,7 @@ export function chartLayout(
     a - b;
   let capture: Point | null = null;
   if (!v.replay && canCapture(v))
-    capture = moor(activeSite, v.state.places[activeSite].kind === 'lighthouse' ? 75 : 67, 34);
+    capture = moor(activeSite, v.state.places[activeSite].kind === 'home' ? 100 : v.state.places[activeSite].kind === 'lighthouse' ? 93 : 67, 34);
   for (const site of [...arrivals.keys()].sort(sortSites)) {
     const active = arrivals.get(site)!.some((u) => u.vessel === v.ui.unit);
     ghosts.set(site, moor(site, active ? shipSize + 8 : 28, active ? shipSize * 0.75 + 12 : 23));

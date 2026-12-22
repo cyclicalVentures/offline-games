@@ -25,15 +25,21 @@ export function viewers(s: State, v: Vessel, revealed?: ReadonlyMap<number, numb
 }
 export function frame(s: State, revealed?: ReadonlyMap<number, number>): Frame {
   return {
-    ships: s.ships.map((sh) => ({ slot: sh.slot, site: sh.site, damage: structuredClone(sh.damage) })),
+    ships: s.ships.map((sh) => ({
+      slot: sh.slot,
+      site: sh.site,
+      rubies: sh.rubies,
+      vault: sh.vault,
+      damage: structuredClone(sh.damage),
+    })),
     vessels: s.vessels.map((v) => ({
       ...v,
       damage: v.damage ? { ...v.damage } : null,
       viewers: viewers(s, v, revealed),
     })),
     owners: s.places.map((p) => p.owner),
-    cache: s.cache,
-    points: s.ships.map((sh) => sh.points),
+    piles: s.places.map((p) => p.pile),
+    keeper: s.keeper,
   };
 }
 export function observe(s: State) {

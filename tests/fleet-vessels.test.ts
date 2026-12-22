@@ -26,7 +26,7 @@ const make = (n = 2) => {
   return g;
 };
 const add = (g: FleetGame, slot: number, kind: VesselKind, site: number) => {
-  const v: Vessel = { id: slot * 6 + ownVessels(g.state, slot).length, slot, kind, site, damage: null };
+  const v: Vessel = { id: slot * 6 + ownVessels(g.state, slot).length, slot, kind, site, damage: null, rubies: 0 };
   g.state.vessels.push(v);
   return v;
 };
@@ -38,13 +38,13 @@ const play = (g: FleetGame, os: Order[]) => {
 const idle = (g: FleetGame) => g.ships.map((sh) => g.idle(sh.slot));
 it('3,7,8,9. plays the submarine ambush example with local disclosure, a later escort shot, salvage, and crews coming home', () => {
   const g = make(3);
-  g.state.deck[1] = 'ambush';
   const target = g.state.places[5];
   target.owner = 0;
   const sub = add(g, 0, 'sub', 5),
     escort = add(g, 1, 'patrol', 6),
     landing = ownVessels(g.state, 1)[0];
   landing.site = 6;
+  landing.rubies = 3;
   g.state.places[6].owner = 1;
   g.ships[1].site = 6;
   const os = idle(g);
@@ -54,7 +54,8 @@ it('3,7,8,9. plays the submarine ambush example with local disclosure, a later e
   os[1].vessels[1] = { ...blankVessel(), path: [5], weapons: true };
   expect(g.visible(1, sub)).toBe(false);
   const log = play(g, os);
-  expect(log.scored).toEqual([0]);
+  expect(escort.rubies).toBe(3);
+  expect(log.events.filter(e=>e.kind === 'take').map(e=>[e.amount,e.vessel])).toEqual([[3,sub.id],[3,escort.id]]);
   expect(log.events.filter((e) => e.kind === 'sink').map((e) => [e.turn, e.targetVessel])).toEqual([
     [1, landing.id],
     [2, sub.id],
@@ -71,7 +72,6 @@ it('3,7,8,9. plays the submarine ambush example with local disclosure, a later e
 });
 it('7. patrol priorities, First strike on a vessel, no patrol fire at flagships and no firing when unaffordable', () => {
   const g = make();
-  g.state.deck[1] = 'strike';
   g.ships[0].levels.sonar = 1;
   g.ships[0].site = 5;
   g.ships[1].site = 5;
@@ -83,7 +83,7 @@ it('7. patrol priorities, First strike on a vessel, no patrol fire at flagships 
   os[0].vessels[1].weapons = true;
   const log = play(g, os);
   expect(sub.damage).toBeTruthy();
-  expect(log.scored).toEqual([0]);
+  expect(log.events.some(e=>e.kind === 'sink' && e.targetVessel === sub.id)).toBe(true);
   expect(log.events.filter((e) => e.kind === 'return')).toHaveLength(0);
   expect(p.damage).toBeNull();
   g.ships[0].titanium = 9;
@@ -91,13 +91,13 @@ it('7. patrol priorities, First strike on a vessel, no patrol fire at flagships 
   os[0].vessels[1].weapons = true;
   expect(play(g, os).events.some((e) => e.weapon === 'patrol')).toBe(false);
 });
-it('7,12. uses Quiet running, Torpedo factory and Wolfpack, targets the highest-scoring flagship and honors Hold fire', () => {
+it('7,12. uses Quiet running, Torpedo factory and Wolfpack, targets the flagship with the most rubies aboard and honors Hold fire', () => {
   const g = make(3);
   const sh = g.ships[0];
   sh.levels.submarines = 3;
   const sub = add(g, 0, 'sub', 8);
   g.ships[1].site = g.ships[2].site = 6;
-  g.ships[2].points = 50;
+  g.ships[2].rubies = 5;
   g.ships[2].damage.guns = { worth: 30, due: 10 };
   const os = idle(g);
   os[0].vessels[1] = { ...blankVessel(), path: [5, 6], weapons: true };
@@ -212,11 +212,11 @@ it('5,11,15. each working ROV mines once, sum production before purchases, and s
   const os = idle(g);
   os[0].builds = ['bot'];
   play(g, os);
-  expect(g.ships[0].rubies).toBe(2);
+  expect(ownVessels(g.state,0).filter(v=>v.kind==='rov').map(v=>v.rubies)).toEqual([1,1]);
   expect(g.ships[0].titanium).toBe(0);
   r.damage = { worth: 30, due: 8 };
   play(g, idle(g));
-  expect(g.ships[0].rubies).toBe(3);
+  expect(ownVessels(g.state,0).filter(v=>v.kind==='rov').map(v=>v.rubies)).toEqual([1,2]);
 });
 it('16. uses one byte per vessel through all six, validates reserved bits and protects sealed state', () => {
   const g = make();
@@ -225,7 +225,7 @@ it('16. uses one byte per vessel through all six, validates reserved bits and pr
   for (const kind of ['patrol', 'sub', 'rov', 'landing', 'patrol'] as const) add(g, 0, kind, 5);
   const os = idle(g);
   os[0].path = [2];
-  os[0].crane = true;
+  os[0].crane = 'capture';
   os[0].vessels[1] = { ...blankVessel(), path: [6, 8], weapons: true };
   os[0].vessels[2] = { ...blankVessel(), path: [4, 3], weapons: true };
   expect(inputBytes(g)).toBe(13);

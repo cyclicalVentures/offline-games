@@ -1,4 +1,4 @@
-import { ordinal, type EventKind, type FleetEvent, type Frame, type Report } from '../model';
+import { LENGTHS, ordinal, type EventKind, type FleetEvent, type Frame, type Report } from '../model';
 import { art, colors, escape, flag, icon, resource } from './visuals';
 import type { Play } from './view';
 
@@ -17,7 +17,8 @@ export function replaySteps(report: Report, visibility: number): ReplayStep[] {
       for (const e of events)
         if (e.kind === 'capture' && e.turn <= turn && e.site !== undefined && e.slot !== undefined)
           owners[e.site] = e.slot;
-      return { ...frame, owners };
+      const lamp = events.find(e => e.kind === 'lamp' && e.slot !== undefined && e.turn <= turn);
+      return { ...frame, owners, keeper: lamp?.slot ?? report.before.keeper };
     };
   function add(title: string, turn: number, events: FleetEvent[], f: Frame) {
     const prev = steps.at(-1)?.frame ?? report.before;
@@ -41,6 +42,7 @@ export function replaySteps(report: Report, visibility: number): ReplayStep[] {
     shown.filter((e) => e.turn === 0 && e.kind !== 'fix'),
     report.frames[0] ?? report.before,
   );
+  if (report.shore) add('Shore guns', -1, shown.filter(e => e.turn === -1),report.shore);
   for (const turn of [1, 2, 3, 4]) {
     const events = shown.filter((e) => e.turn === turn);
     if (events.length)
@@ -53,15 +55,16 @@ export function replaySteps(report: Report, visibility: number): ReplayStep[] {
   }
   const end = report.frames[5] ?? report.frames.at(-1) ?? report.before;
   const endEvents = shown.filter((e) => e.turn >= 5);
-  const groups: [string, EventKind[]][] = [
-    ['Production', ['income', 'mine', 'ruby']],
-    ['Repairs & builds', ['salvage', 'repair', 'build', 'upgrade', 'failed']],
-    ['Points', ['card', 'region']],
+  const groups: [string, EventKind[], Frame][] = [
+    ['Production', ['income', 'mine'], report.production ?? end],
+    ['Loading rubies', ['load'], report.loaded ?? end],
+    ['Home port', ['dock'], report.docked ?? end],
+    ['Repairs and builds', ['salvage', 'repair', 'build', 'upgrade', 'failed'], end],
+    ['Rubies home', ['win'], end],
   ];
-  for (const [title, kinds] of groups) {
+  for (const [title, kinds, f] of groups) {
     const events = endEvents.filter((e) => kinds.includes(e.kind));
-    if (events.length)
-      add(title, 5, events, title === 'Points' ? end : { ...end, points: [...report.before.points] });
+    if (events.length) add(title, 5, events, f);
   }
   return steps;
 }
@@ -71,21 +74,18 @@ export function replayDeck(p: Play, report: Report, step: ReplayStep, done: bool
     damage = Object.keys(f?.damage ?? {});
   const summary =
     step.events.find((e) =>
-      ['hit', 'sink', 'return', 'capture', 'card', 'region', 'lamp', 'upgrade', 'ruby'].includes(e.kind),
+      ['hit', 'sink', 'return', 'capture', 'take', 'raid', 'shore', 'lamp', 'upgrade', 'load', 'dock', 'win'].includes(e.kind),
     ) ?? step.events[0];
   const text = done
     ? `Round ${report.round} complete.`
     : (summary?.text ?? 'Orders are in. All ships, make way.');
   const opener =
     report.round === 1 && done
-      ? `Your bots at a power station make energy every round. Guns free in round ${p.state.length === 'short' ? 3 : p.state.length === 'long' ? 5 : 4}.`
+      ? `Islands mine rubies. Bring ${LENGTHS[p.state.length].target} home to win. Nobody can attack you until round ${LENGTHS[p.state.length].ceasefire+1}.`
       : '';
   return `<div class="fl-replay-label"><b>R${report.round}</b><strong>${done ? 'Battle report' : escape(step.title)}</strong>${[1, 2, 3, 4].map((t) => `<i class="${t === step.turn ? 'active' : ''}">${ordinal(t)}</i>`).join('')}</div><section class="fl-replay-bottom">
     <div class="fl-replay-ship" style="--cutaway:url('${art.cutaway}')">${p.shared ? icon('wheel') : flag(sh.slot)}<b>${p.shared ? 'The fleet' : escape(sh.name) + '’s flagship'}</b>${!p.shared ? ['engine', 'crane', 'guns', ...(sh.levels.sonar ? ['sonar'] : [])].map((k) => `<span class="${damage.includes(k) ? 'fl-damaged-badge' : ''}" title="${k} ${damage.includes(k) ? 'down' : 'ready'}">${icon(k as 'engine' | 'crane' | 'guns' | 'sonar')}</span>`).join('') : ''}</div>
     <p role="status">${escape(opener || text)}</p><div class="fl-replay-keys">${done ? `<button data-action="battle-report">${icon('book')} Battle report</button><button class="fl-primary" data-action="continue-replay" data-testid="fleet-replay-continue">Continue ${icon('next')}</button>` : `<button data-action="faster">${icon('fast')}${fast ? 'Fast' : 'Speed up'}</button><button data-action="skip-replay" data-testid="fleet-replay-skip">Skip ${icon('skip')}</button>`}</div></section>`;
-}
-function replayMarker(e: FleetEvent) {
-  return e.kind === 'card' || e.kind === 'region' ? resource('points', e.amount ?? 0) : '';
 }
 export function animateScores(
   root: HTMLElement,
@@ -103,17 +103,17 @@ export function animateScores(
         [{ transform: `translateX(${before.left - after.left}px)` }, { transform: 'translateX(0)' }],
         { duration: 420, easing: 'ease-out' },
       );
-    const e = events.find((e) => String(e.slot) === key && replayMarker(e));
+    const e = events.find((e) => String(e.slot) === key && e.kind === 'dock');
     if (!e) return;
     const map = root.querySelector('.fl-map')?.getBoundingClientRect();
     if (!map) return;
     const particle = document.createElement('span');
-    particle.className = 'fl-points-flight';
-    particle.innerHTML = resource('points', e.amount ?? 0);
+    particle.className = 'fl-dock-flight';
+    particle.innerHTML = resource('rubies', e.amount ?? 0);
     particle.style.color = colors[Number(key)];
     root.append(particle);
-    const ax = map.left + map.width * 0.5,
-      ay = map.top + map.height * 0.42;
+    const port = root.querySelector(`.fl-site[data-id="${e.site}"]`)?.getBoundingClientRect() ?? map;
+    const ax = port.left + port.width / 2, ay = port.top + port.height / 2;
     particle.style.left = ax + 'px';
     particle.style.top = ay + 'px';
     const a = particle.animate(
@@ -157,9 +157,9 @@ export class Effects {
       sink: [250, 65, 'sine'],
       capture: [289, 427, 'sine'],
       lamp: [437, 650, 'sine'],
-      card: [539, 805, 'sine'],
-      region: [490, 713, 'sine'],
-      ruby: [666, 881, 'sine'],
+      dock: [539, 805, 'sine'],
+      raid: [490, 713, 'sine'],
+      take: [666, 881, 'sine'],
       mine: [690, 770, 'sine'],
       fix: [340, 490, 'triangle'],
       repair: [340, 490, 'triangle'],

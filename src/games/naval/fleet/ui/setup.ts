@@ -24,7 +24,7 @@ export const newSetup = (): Setup => ({
   hulls: ['gunboat', 'gunboat', 'gunboat', 'gunboat'],
 });
 const lengthRow = (s: Setup) =>
-  `<fieldset class="fl-length"><legend>Game length</legend><div>${(Object.keys(LENGTHS) as Length[]).map((l) => `<button data-action="length" data-id="${l}" aria-pressed="${l === s.length}" ${l === 'standard' ? 'title="Recommended length"' : ''}><strong>${title(l)}${l === 'standard' ? ' <span aria-label="recommended">★</span>' : ''}</strong><span>${LENGTHS[l].rounds} rounds</span><small>~${LENGTHS[l].rounds * 5} min</small></button>`).join('')}</div><p>Guns free in round ${LENGTHS[s.length].ceasefire + 1}.</p></fieldset>`;
+  `<fieldset class="fl-length"><legend>Game length</legend><div>${(Object.keys(LENGTHS) as Length[]).map((l) => `<button data-action="length" data-id="${l}" aria-pressed="${l === s.length}" ${l === 'standard' ? 'title="Recommended length"' : ''}><strong>${title(l)}${l === 'standard' ? ' <span aria-label="recommended">★</span>' : ''}</strong><span>${LENGTHS[l].target} rubies to win</span><small>~${{short:55,standard:70,long:85}[l]} min</small></button>`).join('')}</div><p>Guns free in round ${LENGTHS[s.length].ceasefire + 1}.</p></fieldset>`;
 export function setupScreen(
   s: Setup,
   saved: { resumeHost: boolean; resumeCrew: boolean; resumeLocal: boolean },
@@ -40,7 +40,7 @@ export function setupScreen(
     return `<main class="fl-cover" style="--cover-image:url('${art.cover}')">
     <div class="fl-cover-illustration"><h1>Last<br>Light</h1></div>
     <div class="fl-cover-bill"><div class="fl-cover-seal" aria-hidden="true">${icon('wheel')}<i></i></div><h2>The Reaches</h2>
-      <p>Score points by winning cards and holding whole regions.</p>
+      <p>Capture islands. Load their rubies. Bring them home before a rival takes them.</p>
       <div class="fl-cover-facts">${icon('people')} 2–4 captains <i></i> ${icon('anchor')} Offline play</div>
       ${resume}${status ? `<p class="fl-status" role="status">${escape(status)}</p>` : ''}<button class="${resume ? 'fl-secondary' : 'fl-primary'}" data-action="new-local" data-testid="fleet-local">${icon('hand')} Pass one phone ${icon('next')}</button>
       <button class="fl-secondary" data-action="new-sound" data-testid="fleet-nearby">${icon('radio')} Play over sound ${icon('next')}</button>
@@ -57,7 +57,7 @@ export function setupScreen(
     <div class="fl-form-top">${backButton('setup-back')} ${icon('wheel')}</div><h1>New game</h1>
     ${s.mode === 'local' ? `<fieldset class="fl-count"><legend>Captains</legend><div>${[2, 3, 4].map((n) => `<button data-action="count" data-id="${n}" aria-pressed="${s.count === n}">${n}</button>`).join('')}</div></fieldset>` : ''}
     ${lengthRow(s)}
-    <button class="fl-campaign" data-action="campaign" aria-pressed="${s.campaign}"><span class="fl-tick">${s.campaign ? icon('check') : ''}</span><span>Three-game campaign<small>Change home ports each game. Your points carry over.</small></span></button>
+    <button class="fl-campaign" data-action="campaign" aria-pressed="${s.campaign}"><span class="fl-tick">${s.campaign ? icon('check') : ''}</span><span>Three-game campaign<small>Change home ports each game. Count your wins.</small></span></button>
     <button class="fl-primary" data-action="choose-captain" data-testid="fleet-choose-captain">Choose your flagship ${icon('next')}</button>
   </section></main>`;
   const slot = s.choosing,

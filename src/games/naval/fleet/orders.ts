@@ -1,6 +1,7 @@
 import type { Player, SessionGame } from '../../contract';
 import { FleetGame } from './game';
 import {
+  CRANE,
   HULLS,
   FLEET_RULES,
   LENGTHS,
@@ -16,7 +17,7 @@ import {
 } from './model';
 import { samePath } from './planning';
 export { FLEET_RULES };
-export const FLEET_GAME_ID = 47;
+export const FLEET_GAME_ID = 48;
 const builds: Build[] = ['bot', 'landing', 'patrol', 'sub', 'rov'];
 const lengths = Object.keys(LENGTHS) as Length[];
 export function encodeConfig(options: Options = {}, n = 4) {
@@ -64,31 +65,30 @@ export function encodeOrder(g: FleetGame, slot: number, o: Order) {
         : o.fire.slot * 4 + SYSTEMS.indexOf(o.fire.system);
   data[3] = o.crew + 128;
   data[4] =
-    (Number(o.crane) << 7) |
     ((o.upgrade ? 1 + PATHS.indexOf(o.upgrade) : 0) << 4) |
     o.fixSystems.reduce((n, key) => n | (1 << SYSTEMS.indexOf(key)), 0);
-  data[5] = o.fixVessels.reduce((n, id) => n | (1 << id % 6), 0);
+  data[5] = (CRANE.indexOf(o.crane) << 6) | o.fixVessels.reduce((n, id) => n | (1 << (id % 6)), 0);
   data[6] = o.builds.reduce((n, b, i) => n | ((1 + builds.indexOf(b)) << (3 * i)), 0);
   ownVessels(g.state, slot).forEach((v, i) => (data[7 + i] = moveCode(g, v, o.vessels[i])));
   return data;
 }
 export function decodeOrder(g: FleetGame, slot: number, b: Uint8Array): Order | null {
-  if (!g.ships[slot] || b.length !== inputBytes(g) || b[5] > 63 || b[6] > 63) return null;
+  if (!g.ships[slot] || b.length !== inputBytes(g) || b[4] > 127 || b[6] > 63) return null;
   const path = g.routes(slot)[b[1]],
     fleet = ownVessels(g.state, slot);
-  if (!path || b[5] >> fleet.length || b.slice(7 + fleet.length).some(Boolean)) return null;
+  if (!path || (b[5] & 63) >> fleet.length || b.slice(7 + fleet.length).some(Boolean)) return null;
   const o = g.idle(slot);
   o.turn = b[0];
   o.path = path;
   o.crew = b[3] - 128;
-  o.crane = !!(b[4] & 128);
+  o.crane = CRANE[b[5] >> 6];
   const target = b[2];
   if (target < 16) o.fire = { slot: target >> 2, system: SYSTEMS[target & 3] };
   else if (target < 40) o.fire = { vessel: target - 16 };
   else if (target !== 63) return null;
   o.upgrade = PATHS[((b[4] >> 4) & 7) - 1] ?? null;
   o.fixSystems = SYSTEMS.filter((_, i) => b[4] & (1 << i));
-  o.fixVessels = fleet.filter((v) => b[5] & (1 << v.id % 6)).map((v) => v.id);
+  o.fixVessels = fleet.filter((v) => b[5] & (1 << (v.id % 6))).map((v) => v.id);
   const first = b[6] & 7,
     second = b[6] >> 3;
   if (first > 5 || second > 5 || (second && !first)) return null;

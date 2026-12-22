@@ -1,13 +1,13 @@
 # Last Light
 
-Last Light is an offline naval strategy game for **two to four captains** on iPhone and Android. Play on one phone around a table or give each captain a phone and exchange orders by sound. The fleet game takes place on the Reaches. **Standard** plays 14 rounds, with a three-round ceasefire. [Play Last Light](https://cyclicalventures.github.io/offline-games/) · [Audio check](https://cyclicalventures.github.io/offline-games/?radio=1) · [Rulebook](docs/naval-game-rules.md)
+Last Light is an offline naval strategy game for **two to four captains** on iPhone and Android. Play on one phone around a table or give each captain a phone and exchange orders by sound. The fleet game takes place on the Reaches. In **Standard**, capture islands, load their ruby piles and bring **8 rubies home**. A rival can take what you’re carrying, or sail through your shore guns to raid your vault. [Play Last Light](https://cyclicalventures.github.io/offline-games/) · [Audio check](https://cyclicalventures.github.io/offline-games/?radio=1) · [Rulebook](docs/naval-game-rules.md)
 
 ## Before boarding
 
 1. Open the game online on each phone. In Safari on iPhone use **Share → Add to Home Screen**. In Chrome on Android use **Install app**. Open the installed game online once, then compare the build printed on both covers. The map, artwork, rules and audio codec are cached for offline play.
 2. Open **Audio check** and give microphone access. Check both directions between each guest and the host at their actual seats. Every phone saves its name, carrier and transmit volume. For a shared phone choose **Pass one phone**.
 3. On separate phones choose **Play over sound**. One captain hosts, the others join. The host starts when everyone’s name appears. Keep the phones in the foreground and the host within earshot of every guest. Guests can tap **Ready** together.
-4. For a hardware test choose **Short**, put the phones offline after installation, and play through round 10. Both phones should report the same final points. You can resume a hosted game or rejoin after reopening the app.
+4. For a hardware test choose **Short**, put the phones offline after installation, and play until a captain brings 6 rubies home or round 16 ends. Both phones should agree on the vaults and the winner. You can resume a hosted game or rejoin after reopening the app.
 
 ## Picking up a game
 
@@ -21,17 +21,17 @@ To go back to the cover, choose **Menu → Leave game → Save and leave**. **Di
 
 Open Last Light from its Home Screen icon while online. The cover checks for a new build on launch and when you return to the game. **Check for updates** is also in **Menu**. The text shows how many files are saved. If a file fails, **Retry** continues the download. Finish an active match before choosing **Restart** for a rules update. Before starting a new table, check that every phone shows the same build and says **Ready offline**.
 
-Build 0.2.4 changes acoustic receipts. Finish any sound match started on an older build before updating every phone for the next match.
+Fleet rules 15 introduce home vaults. Start a fresh table on the same rules version after updating your phones.
 
 A phone still showing 0.2.0 can use the standalone update page while online. It uses the same address on iPhone and Android. [Open the updater](https://cyclicalventures.github.io/offline-games/update.html)
 
 ## Pick a game
 
-| Length | Rounds | Ceasefire | First card | Last light | Approximate time |
-| --- | ---: | --- | --- | ---: | ---: |
-| Short | 10 | 1–2 | Round 3 | 50 points | 50 minutes |
-| Standard | 14 | 1–3 | Round 4 | 70 points | 70 minutes |
-| Long | 18 | 1–4 | Round 5 | 90 points | 90 minutes |
+| Length | Rubies home to win | Ceasefire | Safety cap | Approximate time |
+| --- | ---: | --- | ---: | ---: |
+| Short | 6 | Rounds 1–2 | Round 16 | 55 minutes |
+| Standard | 8 | Rounds 1–3 | Round 20 | 70 minutes |
+| Long | 10 | Rounds 1–4 | Round 24 | 85 minutes |
 
 Every captain adds ten places around a common lighthouse. Two captains have 21 places, three have 31 and four have 41. An island–reef ring connects the shared frontiers. Each reef can support any number of ROVs. Your starting bay is sheltered, and frontier and inner-sea outposts produce double. A three-game campaign rotates home ports, starts fresh each game and adds the points. [Explore the fleet map](https://cyclicalventures.github.io/offline-games/docs/map-study.html)
 
@@ -39,17 +39,19 @@ Every captain adds ten places around a common lighthouse. Two captains have 21 p
 
 You start with 100 titanium, 60 energy, four bots aboard, two bots at your scrapyard and an empty landing craft. Sail your flagship to the power station and tap **Capture**. Send your landing craft to the second scrapyard to capture it. Tap the home port and build a bot. A Gunboat finishes this opening with **100 titanium and 48 energy**, both captured outposts and a bot waiting at home. **Ask the first mate** fills in the orders and lets you change them before you pull **Ready**.
 
-Bots ashore make titanium or energy. An ROV on a reef mines a ruby. Two lighthouse rubies appear when the ceasefire ends. Your home port builds bots and vessels wherever your flagship is. Use **Upgrades** to fit one flagship upgrade at the end of a round at a place you own. Upgrades add weight and abilities across seven paths. A full-speed course costs three times the ship’s weight. Choose **Fix now** to pay a repair bill before sailing, or let the crew work. A shooter earns new titanium equal to the repair bill for a system disabled or vessel sunk. [Upgrades, vessels and action order](docs/naval-ship-modules.md)
+Bots ashore make titanium or energy. An ROV on a reef mines into its own three-ruby hold. Two rubies wait at the dark lighthouse. After the ceasefire its keeper earns two more per round. Your home port builds bots and vessels wherever your flagship is. Use **Upgrades** to fit one flagship upgrade at the end of a round at a place you own. Upgrades add weight and abilities across seven paths. A full-speed course costs three times the ship’s weight. Choose **Fix now** to pay a repair bill before sailing, or let the crew work. A shooter earns new titanium equal to the repair bill for a system disabled or vessel sunk. [Upgrades, vessels and action order](docs/naval-ship-modules.md)
 
 The strip above the map shows what you have and what your orders would earn this round. Tap **Bots and income** for the names and locations of your bots and a breakdown by outpost. Tap **Orders** beside **Ready** to review or change your plan. When ships share a place, tap the group to pick a ship or inspect the outpost. A build stays in the home port queue until you cancel it or the round ends.
 
-After the ceasefire each card scores ten times its round number. Last light pays half that and needs 10 titanium and 10 spare energy. Holding an entire region outside your starting bay earns 10 points every round. Most points wins, then most outposts. The scoreboard shows the card and region totals. [Screen and replay](docs/naval-game-screen.md) · [Fleet balance audit](docs/naval-charts.md#fleet-edition-balance-audit)
+Every owned island adds one ruby to its pile each round. A ship at your island or your lighthouse loads the pile automatically. Dock at your own port to empty the hold into your vault. Hit a rival flagship to take one ruby or sink a vessel to take everything aboard. A flagship that gets past a rival port’s two shore-gun shots can raid its vault for up to two. Your vault also pays for submarines and level 3 upgrades.
+
+Vaults are checked after builds. If someone reaches the target, or the safety cap is reached, the fullest vault wins. Tied captains count outposts, then share the win if still tied. The scoreboard shows vaults and cargo aboard visible ships. A three-game campaign counts wins, then total rubies delivered. [Screen and replay](docs/naval-game-screen.md) · [Balance notes](docs/naval-charts.md#bringing-rubies-home-in-simulation)
 
 ## How the code fits together
 
 | Responsibility | Source |
 | --- | --- |
-| Fleet state, named places, starting cargo, card deck and scores | `src/games/naval/fleet/model.ts`, `map.ts`, `cards.ts`, `game.ts` |
+| Fleet state, named places, ship holds, piles and vaults | `src/games/naval/fleet/model.ts`, `map.ts`, `rubies.ts`, `game.ts` |
 | Crew transfers, sailing costs, repairs, upgrades and first mate | `src/games/naval/fleet/planning.ts`, `upgrades.ts`, `mate.ts` |
 | Simultaneous shots, armor, sonar, captures and observations | `src/games/naval/fleet/combat.ts`, `visibility.ts` |
 | Fleet orders, config and deterministic session adapter | `src/games/naval/fleet/orders.ts` |
@@ -60,7 +62,7 @@ After the ceasefire each card scores ten times its round number. Last light pays
 
 The host sends the seven-byte rules, seed, length, campaign and flagship configuration once. Each captain’s order then uses seven bytes for the flagship, repairs, upgrade and home port, plus one byte per vessel. The round uses the width of the largest fleet at the table, from eight to thirteen bytes per captain. Numbered reveals carry the orders in captain order and a state hash. A guest that detects a state mismatch asks for a replay. Its next receipt also tells the host which consecutive entries it still has, so a lost replay request can recover. Each phone resolves the same orders locally. Named players retain a persistent ID, so changing a name or matching a friend’s name does not change ownership.
 
-Saved games include the order log, sealed inputs and a state checkpoint with cargo, bots, upgrades, vessels, damage timers, sightings, lighthouse rubies, map, points and game length. Recovery replays the log and verifies the checkpoint. Each phone simulates the full game and hides submerged rivals outside its sonar range.
+Saved games include the order log, sealed inputs and a state checkpoint with cargo, bots, upgrades, vessels, damage timers, sightings, keeper, island and lighthouse piles, vaults, rubies aboard and game length. Recovery replays the log and verifies the checkpoint. Each phone simulates the full game and hides submerged rivals outside its sonar range.
 
 ## Connections during a game
 

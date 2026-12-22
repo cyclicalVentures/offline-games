@@ -82,6 +82,18 @@ With a safe vault, everyone's income was about the same, so whoever got ahead ea
 
 The real tests are at the table. Does the leader get caught on the final run home? Does hauling feel fun or like busywork? How many rounds does a game take?
 
+### Fleet rules 15 audit
+
+Standard, 12 seeds and every ordered selection of the four captain styles. Each style hauls. The halfway leader is measured after half the actual rounds, rounded down, using the vault plus all holds. A tied halfway lead gives each leader equal weight. A lead change requires a new leader to displace the incumbent. Deliveries and transfers count rubies each time they move, so a ruby can appear more than once. Vault raid attempts count all issued raid orders, including crews stopped by shore guns.
+
+| Captains | Games | Median round (10th–90th) | Halfway leader wins | Lead changes | Brought home | Taken on hit / sinking / island / lamp / raid | Successful vault raids |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| 2 | 144 | 11 (11–13) | 70.1% | 1.07 | 15.96 | 0.10 / 0.26 / 3.06 / 0.00 / 0.21 | 15/15 |
+| 3 | 288 | 11 (11–13) | 62.7% | 1.42 | 20.04 | 0.15 / 0.72 / 3.94 / 0.13 / 0.24 | 34/35 |
+| 4 | 288 | 11 (11–12) | 47.8% | 1.75 | 25.02 | 0.19 / 1.14 / 5.52 / 0.15 / 0.31 | 45/52 |
+
+The four-captain median was round 11; the prototype expected about round 14. Four-captain fleets took 1.33 rubies a game from ships and 5.52 from island piles. The fighter script only tries a vault raid with Heavy plating. These rates describe its choice of targets. Run `npx tsx scripts/audit-naval.ts --length=standard --seeds=12` to reproduce the table.
+
 ## Fleet rules in simulation
 
 These results are from the card version, before rubies became the score. The ship, fleet and economy findings still hold.

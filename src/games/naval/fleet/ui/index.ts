@@ -5,6 +5,8 @@ import {
   LENGTHS,
   PATHS,
   ceasefire,
+  craneAt,
+  allViewers,
   isOutpost,
   ownVessels,
   type Bot,
@@ -173,7 +175,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
     const bayPower = s.places[draft.path.at(-1) ?? me.site];
     const power = bayPower.kind === 'power' && bayPower.region === bay;
     if (ui.tutorial === 0 && power) ui.tutorial = 1;
-    if (ui.tutorial === 1 && draft.crane && power) ui.tutorial = 2;
+    if (ui.tutorial === 1 && draft.crane === 'capture' && power) ui.tutorial = 2;
     const landing = ownVessels(s, play.slot).find((b) => b.kind === 'landing'),
       path = landing ? draft.vessels[vesselIndex(play, landing.id)]?.path : [];
     if (ui.tutorial === 2 && path?.length && s.places[path.at(-1)!].kind === 'scrapyard') ui.tutorial = 3;
@@ -217,7 +219,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
         if (!validCapture) vo.capture = false;
       } else {
         o.path = path;
-        if (!validCapture && dest.kind !== 'lighthouse') o.crane = false;
+        if (o.crane !== craneAt(dest, slot) || (ceasefire(state) && !validCapture)) o.crane = 'off';
       }
     };
     if (change(corrected, dest.id)) {
@@ -243,7 +245,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       if (unit) {
         const vo = o.vessels[vesselIndex(play!, unit.id)];
         vo.capture = !vo.capture;
-      } else o.crane = !o.crane;
+      } else o.crane = o.crane !== 'off' ? 'off' : craneAt(play!.state.places[destination(play!)], play!.slot);
     });
   }
   function aim(id: number) {
@@ -439,7 +441,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       };
       const section = replayDeck(play, r.report, step, r.done, r.fast),
         split = section.indexOf('<section');
-      page = `<main class="fl-game fl-replaying">${scoreBar(g, ui.scores, step.frame.points, r.report.voyage)}${section.slice(0, split)}${mapScreen(play)}${section.slice(split)}</main>`;
+      page = `<main class="fl-game fl-replaying">${scoreBar(g, ui.scores, r.shared ? null : r.slot, step.frame)}${section.slice(0, split)}${mapScreen(play)}${section.slice(split)}</main>`;
     } else if (g.done) {
       page = results(g, finalPage);
     } else if (c.kind === 'local' && (c.handoff || c.busy || c.seat === null)) {
@@ -447,7 +449,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       // The public handoff is painted even during the local room's synchronous reveal callback.
       page = `<main class="fl-interlude">${scoreBar(g, ui.scores)}${handoffScreen(s.ships[slot].name, slot, s.round)}${c.restored ? '<p class="fl-restored">Game resumed from this phone.</p>' : ''}</main>`;
     } else if (c.seat === null || c.locked.includes(c.seat) || c.busy || c.awaitingOrder) {
-      page = `<main class="fl-interlude">${scoreBar(g, ui.scores)}${waitingScreen(
+      page = `<main class="fl-interlude">${scoreBar(g, ui.scores, c.seat)}${waitingScreen(
         c.status,
         c.locked,
         s.ships.map((sh) => sh.name),
@@ -470,14 +472,19 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
         }
       }
       play = { game: g, state: s, slot, ui, draft, preview: g.preview(slot, draft), replay: false };
-      page = `<main class="fl-game">${scoreBar(g, ui.scores)}${statusBar(play)}${mapScreen(play)}<div class="fl-lower">${panel(play)}${energyRail(play, c.soundPaused)}</div></main>`;
+      page = `<main class="fl-game">${scoreBar(g, ui.scores, slot)}${statusBar(play)}${mapScreen(play)}<div class="fl-lower">${panel(play)}${energyRail(play, c.soundPaused)}</div></main>`;
       if (
         !c.soundPaused && c.status &&
         /unconfirmed|retry|missed|pause|error|could not|waiting for reveal|out.of.sync/i.test(c.status)
       )
         page += `<aside class="fl-radio-alert" role="status">${escape(c.status)} ${c.kind === 'crew' ? '<button data-action="update">Request update</button>' : ''}</aside>`;
     }
-    if (ui.scores && s.ships.length) drop = scoreDrop(g, g.reports.at(-1));
+    if (ui.scores && s.ships.length) {
+      const viewer = replay ? (replay.shared ? null : replay.slot) : play?.slot ?? (c.kind === 'local' ? null : c.seat);
+      const finished = g.reports.filter(r => r.voyage === (replay?.report.voyage ?? s.voyage) && r !== replay?.report);
+      const events = finished.flatMap(r => r.events).concat(replay?.steps.slice(0,replay.at+1).flatMap(step => step.events) ?? []);
+      drop = scoreDrop(g,viewer === null ? allViewers(s) : 1 << viewer,events);
+    }
     root.innerHTML =
       symbols() +
       page +
@@ -504,7 +511,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       s.ships.length > 0,
       oldScores,
       replay && !replay.done
-        ? replay.steps[replay.at].events.filter((e) => e.kind === 'card' || e.kind === 'region')
+        ? replay.steps[replay.at].events.filter((e) => e.kind === 'dock')
         : [],
     );
     if (sheet && !priorDialog) {
@@ -571,7 +578,6 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       action === 'connections' ||
       action === 'orders' ||
       action === 'accounts' ||
-      action === 'card' ||
       action === 'battle-report' ||
       action === 'leave-game' ||
       action === 'stand-ins'

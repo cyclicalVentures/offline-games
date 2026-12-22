@@ -125,8 +125,8 @@ const kindIcon: Record<PlaceKind, Icon> = {
   lighthouse: 'lamp',
 };
 export const placeIcon = (kind: PlaceKind) => kindIcon[kind];
-export function resource(type: 'energy' | 'titanium' | 'rubies' | 'points', value: number | string) {
-  const name = ({ energy: 'bolt', titanium: 'titanium', rubies: 'ruby', points: 'star' } as const)[type];
+export function resource(type: 'energy' | 'titanium' | 'rubies', value: number | string) {
+  const name = ({ energy: 'bolt', titanium: 'titanium', rubies: 'ruby' } as const)[type];
   return `<span class="fl-resource fl-res-${name}" aria-label="${escape(value)} ${type}" title="${escape(value)} ${type}">${icon(name)}<b>${escape(value)}</b></span>`;
 }
 export const iconButton = (action: string, name: Icon, label: string, extra = '') =>

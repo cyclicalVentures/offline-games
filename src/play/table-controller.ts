@@ -6,6 +6,7 @@ interface Game<O> {
   done: boolean;
   reset(): void;
   idle(slot: number): O;
+  draft?(slot: number): O;
   preview(slot: number, o: O): { legal: boolean };
 }
 interface TableRules<O, C, H> {
@@ -119,7 +120,7 @@ export class TableController<O, C extends { hulls?: H[] }, H extends string, G e
       const entry = JSON.parse(this.store?.getItem(this.rules.save + '.draft.' + this.kind) ?? 'null');
       if (entry?.key === key && this.game.preview(slot, entry.order).legal) return entry.order;
     } catch { /* Use a fresh order for an unreadable draft. */ }
-    return this.game.idle(slot);
+    return this.game.draft?.(slot) ?? this.game.idle(slot);
   }
   local(options: C = {} as C, names: readonly string[] = [], count = this.rules.names.length) {
     if (this.kind !== 'setup') return;

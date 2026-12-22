@@ -109,6 +109,7 @@ export function makeMap(n: number, voyage = 1) {
         region: k < 5 ? 'b' + i : k < 8 ? 'f' + i : k === 8 ? 'inner' : null,
         owner: k <= 1 ? (i + n - ((voyage - 1) % n)) % n : null,
         double: k >= 5 && k <= 8,
+        pile: k === 7 || k === 8 ? 0 : null,
       });
     }
     const base = i * 10,
@@ -141,6 +142,7 @@ export function makeMap(n: number, voyage = 1) {
     region: null,
     owner: null,
     double: false,
+    pile: 2,
   });
   return { places, edges };
 }
@@ -157,18 +159,15 @@ export function neighbors(s: Pick<State, 'edges'>, id: number) {
   }
   return list[id] ?? [];
 }
-export function routesFrom(s: State, slot: number, origin: number, legs: number) {
+export const rivalPort = (s: State, slot: number, id: number) =>
+  s.places[id].kind === 'home' && s.places[id].owner !== slot;
+export function routesFrom(s: State, slot: number, origin: number, legs: number, flagship = false) {
   const paths: number[][] = [[]];
   let front: number[][] = [[]];
   for (let depth = 1; depth <= legs; depth++) {
     front = front.flatMap((path) =>
-      neighbors(s, path.at(-1) ?? origin)
-        .filter(
-          (id) =>
-            id !== origin &&
-            !path.includes(id) &&
-            (s.places[id].kind !== 'home' || s.places[id].owner === slot),
-        )
+      (path.length && rivalPort(s, slot, path.at(-1)!) ? [] : neighbors(s, path.at(-1) ?? origin))
+        .filter((id) => id !== origin && !path.includes(id) && (flagship || !rivalPort(s, slot, id)))
         .map((id) => [...path, id]),
     );
     paths.push(...front);

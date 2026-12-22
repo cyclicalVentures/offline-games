@@ -13,7 +13,7 @@ assert.ok(length in LENGTHS);
 const audio = args.includes('--audio'),
   count = Number(args.find((a) => a.startsWith('--players='))?.slice(10) ?? 2);
 assert.ok([2, 3, 4].includes(count));
-const limit = Number(args.find((a) => a.startsWith('--rounds='))?.slice(9) ?? LENGTHS[length].rounds);
+const limit = Number(args.find((a) => a.startsWith('--rounds='))?.slice(9) ?? LENGTHS[length].cap);
 const chrome = await chromium.launch(),
   safari = await webkit.launch(),
   pages: Page[] = [],
@@ -71,7 +71,7 @@ async function report(p: Page) {
   await skip.or(next).first().waitFor(wait);
   if (await skip.isVisible()) await skip.click();
   await next.waitFor(wait);
-  const scores = await p.getByTestId('fleet-scores').innerText();
+  const scores = await p.locator('[data-score-slot] b').allTextContents();
   await next.click();
   return scores;
 }
@@ -175,6 +175,7 @@ try {
         }
       }
       console.log(version, 'round', r, 'matched across', phones.length, 'installations in', seconds.toFixed(2), 'seconds from Ready to reveal.');
+      if (hosted.done) { await Promise.all(phones.map(p=>p.locator('.fl-results').waitFor(wait))); break; }
     }
     const ordered = revealSeconds.slice().sort((a, b) => a - b);
     const middle = Math.floor(ordered.length / 2);
@@ -217,8 +218,9 @@ try {
         } else await ready(p);
       }
       await report(p);
+      if (await p.locator('.fl-results').isVisible()) break;
     }
-    if (limit === LENGTHS[length].rounds)
+    if (limit === LENGTHS[length].cap)
       await p
         .getByRole('heading', { name: /scoreboard|results|home port|admiral|wins|victory|finish/i })
         .first()

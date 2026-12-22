@@ -422,3 +422,7 @@
   fill: #14383d;
   text-anchor: middle;
 }
+.fl-ruby-badge rect { fill: #382e36; stroke: #e6b2a3; stroke-width: .7px; }
+.fl-ruby-badge text { fill: #fff2cf; font: bold 11px var(--cond); }
+.fl-keeper-beam { opacity: .65; pointer-events: none; }
+.fl-ruby-flight { opacity: 0; }

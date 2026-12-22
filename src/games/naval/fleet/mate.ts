@@ -1,311 +1,262 @@
 import type { FleetGame } from './game';
 import {
   ceasefire,
+  craneAt,
   crewAt,
+  isIsland,
   isOutpost,
   LENGTHS,
   ownVessels,
   SYSTEMS,
   type Order,
   type Path,
-  type Target,
+  type Vessel,
   type VesselOrder,
 } from './model';
 import { captureDelay, energyFor } from './planning';
-import { distances, inRange, regions } from './map';
+import { distances, inRange } from './map';
 import { bill, FLEET, HULL_PATH, thrust, travelEnergy, weight } from './upgrades';
+
 export type Style = 'mate' | 'builder' | 'fighter' | 'cautious';
+
+function plot(game: FleetGame, slot: number, goal: number, energy: number, v?: Vessel, repaired = false) {
+  const s = game.state,
+    ship = s.ships[slot],
+    start = v?.site ?? ship.site;
+  const cost = v ? FLEET[v.kind].weight : weight(ship);
+  const dist = distances(s, goal, slot);
+  // A rival home is a legal flagship destination but can never be a shortcut.
+  const distance = (end: number) => (end === goal ? 0 : dist[end]);
+  return (
+    game
+      .routes(slot, v?.id)
+      .filter(
+        (p) =>
+          travelEnergy(cost, p.length) <= energy &&
+          (v || p.length < 2 || ((!ship.damage.engine || repaired) && thrust(ship) >= cost * 2)),
+      )
+      .sort((a, b) => distance(a.at(-1) ?? start) - distance(b.at(-1) ?? start) || a.length - b.length)[0] ??
+    []
+  );
+}
+
+export function defaultOrders(game: FleetGame, slot: number) {
+  const o = game.idle(slot),
+    s = game.state,
+    ship = s.ships[slot];
+  for (const [i, v] of ownVessels(s, slot).entries())
+    if (v.kind === 'landing' && !v.damage && v.rubies)
+      o.vessels[i].path = plot(game, slot, ship.home, ship.energy - energyFor(s, slot, o), v);
+  return o;
+}
+
 export function firstMate(game: FleetGame, slot: number, style: Style = 'mate'): Order {
   const s = game.state,
     ship = s.ships[slot],
     fleet = ownVessels(s, slot),
     o = game.idle(slot);
   const apply = (edit: Partial<Order>) => {
-    const trial = { ...o, ...edit };
-    if (!game.preview(slot, trial).legal) return false;
+    if (!game.preview(slot, { ...o, ...edit }).legal) return false;
     Object.assign(o, edit);
     return true;
   };
   const give = (i: number, edit: Partial<VesselOrder>) =>
-    apply({ vessels: o.vessels.map((a, j) => (j === i ? { ...a, ...edit } : a)) });
+    apply({ vessels: o.vessels.map((a, j) => (i === j ? { ...a, ...edit } : a)) });
   if (s.round === 1) {
-    apply({ path: [ship.home + 2], crane: true });
+    apply({ path: [ship.home + 2], crane: 'capture', builds: ['bot'] });
     give(0, { path: [ship.home + 3], capture: true });
-    apply({ builds: ['bot'] });
     return o;
   }
   const peace = ceasefire(s),
-    card = game.card()?.id,
-    next = game.card(1)?.id,
-    center = s.places.length - 1;
-  const light = (id: typeof card) => id === 'beacon' || id === 'lens' || id === 'last';
-  const ripe = (id: typeof card) => light(id) && (id !== 'lens' || ship.rubies > 0);
+    target = LENGTHS[s.length].target;
+  const enoughAfloat = ship.vault + fleet.reduce((n, v) => n + v.rubies, ship.rubies) >= target;
+  const fuel = () => ship.energy - energyFor(s, slot, o);
   for (const sys of SYSTEMS) {
-    const damage = ship.damage[sys];
+    const d = ship.damage[sys];
     if (
-      damage &&
-      ship.titanium >= bill(damage.worth) &&
+      d &&
       ship.site !== ship.home &&
-      (sys === 'crane' || (sys === 'guns' && !peace) || (sys === 'engine' && damage.due > s.round))
+      ship.titanium >= bill(d.worth) &&
+      (sys === 'crane' || sys === 'guns' || (sys === 'engine' && ship.rubies))
     )
       apply({ fixSystems: [...o.fixSystems, sys] });
   }
-  for (const v of fleet)
-    if (v.damage && (v.kind === 'sub' || v.kind === 'landing') && ship.titanium >= 60)
-      apply({ fixVessels: [...o.fixVessels, v.id] });
-  const origin = s.places[ship.site],
-    aboard = crewAt(s, 'flagship', slot).length;
-  if (origin.owner === slot) {
-    if (aboard < 4 && crewAt(s, 'place', origin.id).length > 1)
-      apply({
-        crew: -Math.min(4 - aboard, crewAt(s, 'place', origin.id).length - (origin.kind === 'home' ? 0 : 1)),
-      });
-    if (origin.kind === 'home' && crewAt(s, 'place', origin.id).length)
-      apply({ crew: -Math.min(5, crewAt(s, 'place', origin.id).length) });
-    if (isOutpost(origin) && !crewAt(s, 'place', origin.id).length && aboard >= 4) apply({ crew: 1 });
+  for (const v of fleet) if (v.damage && ship.titanium >= 40) apply({ fixVessels: [...o.fixVessels, v.id] });
+  const usable = (v: Vessel) => !v.damage || o.fixVessels.includes(v.id);
+  const crew = crewAt(s, 'flagship', slot).length,
+    ashore = crewAt(s, 'place', ship.site).length;
+  if (s.places[ship.site].owner === slot) {
+    if (ashore && ship.site === ship.home) apply({ crew: -ashore });
+    else if (crew > 4 && s.places[ship.site].kind === 'power' && ashore < 3) apply({ crew: 1 });
   }
-  const canClaim = (id: number, craft: boolean) => {
-    const p = s.places[id];
-    return (
-      isOutpost(p) &&
-      p.owner !== slot &&
-      (!peace || p.owner === null) &&
-      captureDelay(s, slot, id, craft) <= (craft ? (ship.levels.marines >= 2 ? 2 : 1) : 2)
-    );
-  };
-  const claimed = new Set<number>(),
-    depots = new Set<number>();
-  const progress = regions(s, slot),
-    race = ripe(card) || (s.cache > 0 && !ship.rubies && style !== 'builder');
-  const seekCenter =
-    race || ripe(next) || (peace && s.round === LENGTHS[s.length].ceasefire && style === 'fighter');
-  const accessible = s.places.filter((p) => canClaim(p.id, false));
-  const n = s.places.length,
-    rotate = (id: number) => ((id - ship.home + n - 1) % (n - 1)) + ((s.seed + slot) % 3) * 0.01;
-  function rankSite(id: number) {
-    const p = s.places[id],
-      r = progress.find((r) => r.id === p.region);
-    return (
-      Number(p.owner !== null) * ((card === 'raid' ? 27 : 0) + (style === 'fighter' ? 9 : 2)) +
-      Number(p.kind === 'power') * (ship.energy < 70 ? 9 : 3) +
-      Number(p.double) * 3 +
-      (r?.owned ?? 0) * (card === 'region' ? 9 : 3) +
-      crewAt(s, 'place', id).length * 2
-    );
-  }
-  const potential = (id: number) =>
-    Math.max(0, ...accessible.map((p) => 19 + rankSite(p.id) - distances(s, id, slot)[p.id] * 8));
-  const opponents = s.ships
-    .filter((x) => x.slot !== slot)
-    .sort((a, b) => b.points - a.points || ((a.slot - slot + 4) % 4) - ((b.slot - slot + 4) % 4));
-  let best = -Infinity,
-    course: number[] = [],
-    capture = false;
-  for (const path of game.routes(slot)) {
-    const id = path.at(-1) ?? ship.site,
-      p = s.places[id],
-      legs = path.length,
-      d = distances(s, id, slot)[center];
-    if (
-      legs === 2 &&
-      ((ship.damage.engine && !o.fixSystems.includes('engine')) || thrust(ship) < 2 * weight(ship))
-    )
-      continue;
-    const take = canClaim(id, false) || (id === center && (race || (ripe(next) && s.cache > 0)));
-    const cost = travelEnergy(weight(ship), legs) + 10 * Number(take);
-    if (cost > ship.energy || (card === 'last' && id === center && ship.energy - cost < 10)) continue;
-    let value =
-      potential(id) * 0.62 +
-      (take && id !== center ? 22 + rankSite(id) : 0) -
-      cost * (ship.energy < 85 ? 0.23 : 0.08) -
-      legs * 0.17;
-    if (seekCenter) value -= d * (race ? 18 : 12);
-    if (race && id === center) value += ripe(card) ? 88 : 45;
-    if (id === center && ripe(next)) value += 19;
-    if (p.owner === slot || (take && isOutpost(p))) value += card === 'refit' ? 40 : 5;
-    if (
-      style === 'fighter' &&
-      !peace &&
-      opponents.some((r) => inRange(s, id, r.site, Number(ship.levels.gunnery >= 2)))
-    )
-      value += 15;
-    if (
-      card === 'strike' &&
-      !peace &&
-      opponents.some((r) => inRange(s, id, r.site, Number(ship.levels.gunnery >= 2)))
-    )
-      value += 30;
-    value -= rotate(id) * 0.0001;
-    if (value > best) {
-      best = value;
-      course = path;
-      capture = take;
-    }
-  }
-  if (!apply({ path: course, crane: capture })) apply({ path: course });
-  const dest = o.path.at(-1) ?? ship.site;
-  claimed.add(dest);
-  if (!peace) {
-    const rival = opponents.find(
-      (r) => s.places[r.site].kind !== 'home' && inRange(s, dest, r.site, Number(ship.levels.gunnery >= 2)),
-    );
-    let fire: Target | null = null;
-    if (rival) {
-      const reading = game.reading(slot, rival.slot);
-      fire = {
-        slot: rival.slot,
-        system:
-          ((card === 'beacon' || card === 'last') && !reading?.ship.damage.crane) || reading?.ship.damage.guns
-            ? 'crane'
-            : 'guns',
-      };
-    }
-    const v = s.vessels.find(
-      (v) =>
-        v.slot !== slot &&
-        !v.damage &&
-        game.visible(slot, v) &&
-        s.places[v.site].kind !== 'home' &&
-        inRange(s, dest, v.site, Number(ship.levels.gunnery >= 2)),
-    );
-    if (v && (!fire || card === 'ambush')) fire = { vessel: v.id };
-    if (fire) apply({ fire });
-  }
+  const returnHome = (v: Vessel) =>
+    v.rubies > 0 && (enoughAfloat || v.kind === 'landing' || v.rubies >= 2 || v.site === ship.home);
+  // Give outbound flagships no claim on the fuel needed for loaded couriers.
   for (const [i, v] of fleet.entries()) {
-    if (v.damage && !o.fixVessels.includes(v.id)) continue;
-    if (!peace && (v.kind === 'patrol' || v.kind === 'sub')) give(i, { weapons: true });
-    const place = s.places[v.site],
-      cargo = crewAt(s, 'vessel', v.id).length;
-    let carried = cargo;
-    if (v.kind === 'landing' && place.owner === slot) {
-      const bots = crewAt(s, 'place', v.site).length;
-      if (
-        isOutpost(place) &&
-        cargo &&
-        (bots === 0 ||
-          (place.double &&
-            bots === 1 &&
-            s.vessels.some((r) => r.kind === 'landing' && r.slot !== slot && inRange(s, r.site, v.site, 1))))
-      ) {
-        const drop = Math.min(cargo, 2 - bots);
-        if (give(i, { transfer: { with: 'place', count: -drop } })) carried -= drop;
-      } else if (cargo < 2 && bots > (place.kind === 'home' ? 0 : 1)) {
-        const load = Math.min(2 - cargo, bots - (place.kind === 'home' ? 0 : 1));
-        if (give(i, { transfer: { with: 'place', count: load } })) carried += load;
-      } else if (
-        cargo < 2 &&
-        ship.site === v.site &&
-        aboard - o.crew > 4 &&
-        give(i, { transfer: { with: 'flagship', count: 1 } })
+    if (usable(v) && returnHome(v)) give(i, { path: plot(game, slot, ship.home, fuel(), v) });
+  }
+  const reserved = new Set<number>();
+  const tie = (id: number) =>
+    (Math.imul(id + 19, 2654435761) ^ s.seed ^ Math.imul(slot + 1, 1597334677)) >>> 0;
+  const goals = (start: number, craft: boolean) => {
+    const dist = distances(s, start, slot);
+    return s.places
+      .filter((p) => isIsland(p) || p.kind === 'lighthouse')
+      .flatMap((p) => {
+        const lamp = p.kind === 'lighthouse',
+          owner = lamp ? s.keeper : p.owner;
+        if (
+          (lamp && owner !== slot && (craft || peace)) ||
+          (owner !== null && owner !== slot && peace) ||
+          (!lamp && owner !== slot && captureDelay(s, slot, p.id, craft) > (craft ? 1 : 2))
+        )
+          return [];
+        const score =
+          Math.min(p.pile!, 9) * 3 +
+          (lamp ? (style === 'fighter' ? 13 : 5) : 5) +
+          (owner === slot ? 5 : 0) -
+          dist[p.id] * 8 -
+          (reserved.has(p.id) ? 16 : 0);
+        return [{ id: p.id, score }];
+      })
+      .sort((a, b) => b.score - a.score || tie(a.id) - tie(b.id));
+  };
+  const goHome = ship.rubies >= 2 || (ship.rubies > 0 && enoughAfloat);
+  const rivals = s.ships
+    .filter((r) => r.slot !== slot)
+    .sort((a, b) => b.rubies - a.rubies || b.vault - a.vault);
+  const raid =
+    !goHome &&
+    !peace &&
+    style === 'fighter' &&
+    ship.levels.armor >= 2 &&
+    rivals
+      .filter((r) => r.vault >= 2 || (r.rubies >= 2 && inRange(s, r.site, r.home, 2)))
+      .sort((a, b) => distances(s, a.home, slot)[ship.site] - distances(s, b.home, slot)[ship.site])[0];
+  const goal = goHome
+    ? ship.home
+    : raid && distances(s, raid.home, slot)[ship.site] <= 5
+      ? raid.home
+      : (goals(ship.site, false)[0]?.id ?? ship.home);
+  reserved.add(goal);
+  const route = plot(game, slot, goal, fuel(), undefined, o.fixSystems.includes('engine'));
+  apply({ path: route });
+  const dest = o.path.at(-1) ?? ship.site,
+    place = s.places[dest];
+  if (
+    !goHome &&
+    (isOutpost(place) || (dest === goal && (place.kind !== 'lighthouse' || s.keeper !== slot)))
+  ) {
+    apply({ crane: craneAt(place, slot) });
+  }
+  if (!peace) {
+    const range = Number(ship.levels.gunnery >= 2);
+    const vessel = s.vessels
+      .filter(
+        (v) =>
+          v.slot !== slot &&
+          !v.damage &&
+          v.site !== s.ships[v.slot].home &&
+          game.visible(slot, v) &&
+          inRange(s, dest, v.site, range),
       )
-        carried++;
-    }
-    const dist = distances(s, v.site, slot);
-    let targets = s.places
-      .filter((p) => canClaim(p.id, true) && !claimed.has(p.id))
-      .map((p) => ({ id: p.id, score: 30 - dist[p.id] * 13 + rankSite(p.id) * 0.24 }));
-    if (v.kind === 'landing') {
-      const posts = s.places.filter((p) => p.owner === slot && isOutpost(p) && !claimed.has(p.id));
-      const rivalsNearby = (id: number) =>
-        s.ships.some((r) => r.slot !== slot && inRange(s, r.site, id, 1)) ||
-        s.vessels.some((r) => r.slot !== slot && r.kind === 'landing' && inRange(s, r.site, id, 1));
-      const needsCrew = posts.filter((p) => {
-        const here = crewAt(s, 'place', p.id).length;
-        return here === 0 || (p.double && here === 1 && rivalsNearby(p.id));
+      .sort((a, b) => b.rubies - a.rubies)[0];
+    const rival = rivals.find((r) => r.site !== r.home && inRange(s, dest, r.site, range));
+    if (vessel && (!rival || vessel.rubies > 0)) apply({ fire: { vessel: vessel.id } });
+    else if (rival)
+      apply({
+        fire: {
+          slot: rival.slot,
+          system: game.reading(slot, rival.slot)?.ship.damage.guns ? 'crane' : 'guns',
+        },
       });
-      if (carried)
-        targets.push(
-          ...needsCrew
-            .filter((p) => !(p.id === v.site && carried < cargo))
-            .map((p) => ({ id: p.id, score: 48 + Number(p.double) * 5 - dist[p.id] * 10 })),
-        );
-      else if (needsCrew.length) {
-        const supply = s.places.filter(
-          (p) =>
-            p.owner === slot &&
-            !depots.has(p.id) &&
-            crewAt(s, 'place', p.id).length > (p.kind === 'home' ? 0 : 1),
-        );
-        const depot = supply.sort((a, b) => dist[a.id] - dist[b.id])[0];
-        if (depot) {
-          targets.push({ id: depot.id, score: (style === 'fighter' ? 34 : 53) - dist[depot.id] * 8 });
-          depots.add(depot.id);
-        }
+  }
+  // Plot landing craft before escorts so a patrol boat can follow the actual return course.
+  const ordered = [...fleet].sort((a, b) => Number(b.kind === 'landing') - Number(a.kind === 'landing'));
+  for (const v of ordered) {
+    const i = fleet.indexOf(v);
+    if (!usable(v)) continue;
+    if (!peace && (v.kind === 'patrol' || v.kind === 'sub')) give(i, { weapons: true });
+    if (returnHome(v)) continue;
+    const dist = distances(s, v.site, slot);
+    let goal: number | undefined;
+    if (v.kind === 'landing') {
+      const location = s.places[v.site],
+        workers = crewAt(s, 'place', v.site).length,
+        carried = crewAt(s, 'vessel', v.id).length;
+      if (location.owner === slot) {
+        if (isOutpost(location) && carried && workers === 0)
+          give(i, { transfer: { with: 'place', count: -1 } });
+        else if (location.kind === 'home' && workers && carried < 2)
+          give(i, { transfer: { with: 'place', count: Math.min(2 - carried, workers) } });
       }
-      if (!targets.length) targets = [{ id: ship.home, score: 1 }];
-    } else if (v.kind === 'rov')
-      targets = s.places.filter((p) => p.kind === 'reef').map((p) => ({ id: p.id, score: -dist[p.id] }));
-    else {
-      const rivals =
-        v.kind === 'sub'
-          ? opponents.map((sh) => sh.site)
-          : s.vessels.filter((x) => x.slot !== slot && !x.damage && game.visible(slot, x)).map((x) => x.site);
-      targets = rivals
-        .filter((id) => s.places[id].kind !== 'home')
-        .map((id) => ({ id, score: 20 - dist[id] * 4 }));
-      targets.push({ id: center, score: 12 - dist[center] * 4 });
+      goal = goals(v.site, true)[0]?.id;
+      if (goal !== undefined) reserved.add(goal);
+    } else if (v.kind === 'rov') {
+      const heap = goals(v.site, true).find(
+        (x) => s.places[x.id].owner === slot && (s.places[x.id].pile ?? 0) >= 2 && dist[x.id] <= 2,
+      );
+      goal =
+        heap?.id ??
+        s.places
+          .filter((p) => p.kind === 'reef')
+          .sort((a, b) => dist[a.id] - dist[b.id] || tie(a.id) - tie(b.id))[0]?.id;
+    } else {
+      const escort =
+        v.kind === 'patrol' &&
+        fleet
+          .filter((b) => b.kind === 'landing' && b.rubies && usable(b))
+          .sort((a, b) => b.rubies - a.rubies || dist[a.site] - dist[b.site])[0];
+      if (escort) goal = o.vessels[fleet.indexOf(escort)].path.at(-1) ?? escort.site;
+      else {
+        const prizes = s.vessels
+          .filter(
+            (b) => b.slot !== slot && b.site !== s.ships[b.slot].home && !b.damage && game.visible(slot, b),
+          )
+          .map((b) => ({ id: b.site, value: b.rubies * 4 - dist[b.site] * 3 }));
+        if (v.kind === 'sub')
+          for (const r of rivals.filter((r) => r.site !== r.home))
+            prizes.push({ id: r.site, value: r.rubies * 4 - dist[r.site] * 3 });
+        goal = prizes.sort((a, b) => b.value - a.value)[0]?.id ?? dest;
+      }
     }
-    targets.sort((a, b) => b.score - a.score || rotate(a.id) - rotate(b.id));
-    const goal = targets[0]?.id;
     if (goal === undefined) continue;
-    if (v.kind === 'landing') claimed.add(goal);
-    const remaining = ship.energy - energyFor(s, slot, o) - (card === 'last' && dest === center ? 10 : 0);
-    const path =
-      game
-        .routes(slot, v.id)
-        .filter((p) => travelEnergy(FLEET[v.kind].weight, p.length) <= remaining)
-        .sort(
-          (a, b) =>
-            distances(s, goal, slot)[a.at(-1) ?? v.site] - distances(s, goal, slot)[b.at(-1) ?? v.site] ||
-            a.length - b.length,
-        )[0] ?? [];
-    const end = path.at(-1) ?? v.site;
-    give(i, { path, capture: v.kind === 'landing' && canClaim(end, true) });
+    const path = plot(game, slot, goal, fuel(), v),
+      end = s.places[path.at(-1) ?? v.site];
+    give(i, {
+      path,
+      capture:
+        v.kind === 'landing' &&
+        isOutpost(end) &&
+        end.owner !== slot &&
+        (!peace || end.owner === null) &&
+        captureDelay(s, slot, end.id, true) <= 1,
+    });
   }
   const preferred: Path =
     style === 'builder'
       ? 'industry'
       : style === 'fighter'
-        ? 'gunnery'
+        ? 'armor'
         : style === 'cautious'
           ? 'engineering'
           : HULL_PATH[ship.hull];
-  const priorities: Path[] = [
-    preferred,
-    'engineering',
-    'gunnery',
-    'marines',
-    'sonar',
-    'industry',
-    'armor',
-    'submarines',
-  ];
-  if (card === 'refit' || s.round > 2)
-    for (const path of priorities) {
-      if (ship.levels[path] < 3 && apply({ upgrade: path })) break;
-    }
-  const kinds = fleet.map((v) => v.kind);
-  const buys = (
-    !kinds.includes('rov')
-      ? ['rov', 'landing', 'bot']
-      : kinds.filter((k) => k === 'landing').length < (style === 'fighter' || style === 'cautious' ? 1 : 2)
-        ? ['landing', 'patrol', 'bot']
-        : !kinds.includes('patrol')
-          ? ['patrol', 'bot']
-          : ship.rubies && !kinds.includes('sub')
-            ? ['sub', 'patrol', 'bot']
-            : ['patrol', 'bot']
-  ) as Order['builds'];
-  for (let i = 0; i < (ship.levels.industry === 3 ? 2 : 1); i++) {
-    let bought = false;
-    for (const item of buys) {
-      if (item === 'bot' && crewAt(s, 'place', ship.home).length >= 3) continue;
-      if (apply({ builds: [...o.builds, item] })) {
-        bought = true;
-        break;
-      }
-    }
-    if (!bought) break;
+  for (const path of [preferred, 'engineering', 'sonar', 'gunnery'] as Path[]) {
+    if (ship.levels[path] === 2 && (ship.vault === 0 || enoughAfloat)) continue;
+    if (ship.levels[path] < 3 && apply({ upgrade: path })) break;
   }
+  const kinds = fleet.map((v) => v.kind);
+  const buy = !kinds.includes('rov')
+    ? 'rov'
+    : !kinds.includes('patrol')
+      ? 'patrol'
+      : style === 'builder' && kinds.filter((k) => k === 'landing').length < 3
+        ? 'landing'
+        : !enoughAfloat && ship.vault && !kinds.includes('sub')
+          ? 'sub'
+          : !kinds.includes('sub') && style === 'fighter'
+            ? 'patrol'
+            : 'landing';
+  if (fleet.length < 6) apply({ builds: [buy] });
   return o;
 }

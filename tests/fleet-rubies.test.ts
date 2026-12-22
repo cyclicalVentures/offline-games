@@ -1,0 +1,167 @@
+import { describe, expect, it } from 'vitest';
+import { FleetGame } from '../src/games/naval/fleet/game';
+import { LENGTHS, ownVessels, type Order, type Length } from '../src/games/naval/fleet/model';
+import { decodeOrder, encodeOrder } from '../src/games/naval/fleet/orders';
+import { scoreBar } from '../src/games/naval/fleet/ui/briefing';
+import { frame } from '../src/games/naval/fleet/visibility';
+const table = (n = 2, length: Length = 'standard') => {
+  const g = new FleetGame();
+  g.start(
+    Array.from({ length: n }, (_, slot) => ({ slot, name: 'Captain ' + slot })),
+    { length, seed: 9 },
+  );
+  return g;
+};
+function play(g: FleetGame, changes: Partial<Order>[] = []) {
+  const os = g.ships.map((sh, i) => ({ ...g.idle(sh.slot), ...changes[i] }));
+  for (const [slot, o] of os.entries()) expect(decodeOrder(g, slot, encodeOrder(g, slot, o))).toEqual(o);
+  expect(g.reveal(os)).toBe(true);
+  return g.reports.at(-1)!;
+}
+describe('Bringing rubies home', () => {
+  it('takes the existing island pile, produces once for its new owner, then loads the flagship first', () => {
+    const g = table();
+    g.state.round = 4;
+    const island = g.state.places[7];
+    island.owner = 1;
+    island.pile = 4;
+    g.ships[0].site = 7;
+    g.state.vessels[0].site = 7;
+    const report = play(g, [{ crane: 'capture' }]);
+    expect(report.production!.piles[7]).toBe(5);
+    expect(g.ships[0]).toMatchObject({ rubies: 5, vault: 0, account: { taken: 4, mined: 1 } });
+    expect(g.ships[1].account.lost).toBe(4);
+    expect(g.state.vessels[0].rubies).toBe(0);
+    expect(island.pile).toBe(0);
+    g.ships[0].site = 5;
+    play(g);
+    expect(g.state.vessels[0].rubies).toBe(1);
+    expect(g.state.places[8].pile).toBe(0);
+  });
+  it('limits an ROV at mines and piles and leaves cargo aboard until docking', () => {
+    const g = table(),
+      rov = g.state.vessels[0];
+    rov.site = 9;
+    rov.kind = 'rov';
+    rov.rubies = 2;
+    play(g);
+    play(g);
+    expect(rov.rubies).toBe(3);
+    const island = g.state.places[8];
+    island.owner = 0;
+    island.pile = 4;
+    rov.rubies = 2;
+    play(g, [{ vessels: [{ ...g.idle(0).vessels[0], path: [8] }] }]);
+    expect(rov.rubies).toBe(3);
+    expect(island.pile).toBe(4);
+    expect(g.ships[0].vault).toBe(0);
+  });
+  it.each(['short', 'standard', 'long'] as const)(
+    'checks the %s target after docking and paying for a build',
+    (length) => {
+      const g = table(2, length),
+        sh = g.ships[0],
+        { target, cap } = LENGTHS[length];
+      sh.vault = target - 1;
+      sh.rubies = 1;
+      sh.titanium = 200;
+      const o = { ...g.idle(0), builds: ['sub'] as Order['builds'] };
+      expect(g.preview(0, o).warnings).toContain('Spending this ruby drops you below ' + target + '.');
+      play(g, [o]);
+      expect(g.done).toBe(false);
+      expect(sh.vault).toBe(target - 1);
+      sh.rubies = 1;
+      play(g);
+      expect(g.winners()).toEqual([0]);
+      expect(g.state.round).toBe(2);
+      const tied = table(2, length);
+      tied.state.round = cap;
+      play(tied);
+      expect(tied.winners()).toEqual([0, 1]);
+      const ports = table(2, length);
+      ports.state.places[2].owner = 1;
+      ports.ships.forEach((s) => (s.rubies = target));
+      play(ports);
+      expect(ports.winners()).toEqual([1]);
+    },
+  );
+  it.each([0, 1, 2])('fires two free shore shots before the crane acts through %i plates', (plates) => {
+    const g = table(),
+      raider = g.ships[1];
+    g.state.round = 4;
+    raider.site = 1;
+    raider.energy = 100;
+    raider.levels.armor = plates;
+    raider.rubies = 1;
+    g.ships[0].vault = 3;
+    const o = { ...g.idle(1), path: [0], crane: 'raid' as const };
+    expect(g.preview(1, o).warnings).toContain('Their shore guns will fire on your crane.');
+    expect(g.routes(1)).toContainEqual([0]);
+    expect(g.routes(1)).not.toContainEqual([0, 2]);
+    g.state.vessels[1].site = 1;
+    expect(g.routes(1, g.state.vessels[1].id)).not.toContainEqual([0]);
+    const r = play(g, [{}, o]);
+    expect(r.events.filter((e) => e.kind === 'shore')).toHaveLength(2);
+    expect(r.events.filter((e) => e.kind === 'return')).toHaveLength(0);
+    expect(r.events.filter((e) => e.kind === 'salvage').map((e) => e.amount)).toEqual(
+      plates === 2 ? [] : [10],
+    );
+    expect(raider.rubies).toBe(plates === 2 ? 3 : 1);
+    expect(g.ships[0].vault).toBe(plates === 2 ? 1 : 3);
+  });
+  it('splits simultaneous raids evenly, leaves the odd ruby and protects only ships in their own port', () => {
+    const g = table(3);
+    g.state.round = 4;
+    g.ships[0].vault = 3;
+    for (const sh of g.ships.slice(1)) {
+      sh.site = 0;
+      sh.levels.armor = 2;
+    }
+    const r = play(g, [
+      { fire: { slot: 1, system: 'engine' } },
+      { crane: 'raid', fire: { slot: 0, system: 'guns' } },
+      { crane: 'raid' },
+    ]);
+    expect(g.ships.map((sh) => sh.rubies)).toEqual([0, 1, 1]);
+    expect(g.ships[0].vault).toBe(1);
+    expect(g.ships[1].damage.engine).toBeDefined();
+    expect(g.ships[0].damage.guns).toBeUndefined();
+    expect(r.events.filter((e) => e.kind === 'raid').map((e) => e.amount)).toEqual([1, 1]);
+  });
+  it('allocates simultaneous cargo clockwise from the target and ignores the vault', () => {
+    const g = table(3);
+    g.state.round = 4;
+    for (const sh of g.ships) {
+      sh.site = 5;
+      sh.levels.armor = 0;
+    }
+    g.ships[1].rubies = 1;
+    g.ships[1].vault = 3;
+    g.ships[1].titanium = 0;
+    play(g, [{ fire: { slot: 1, system: 'engine' } }, {}, { fire: { slot: 1, system: 'crane' } }]);
+    expect(g.ships.map((sh) => sh.rubies)).toEqual([0, 0, 1]);
+    expect(g.ships[1].vault).toBe(3);
+  });
+  it('hides a loaded sub and its winning run in planning, handoff and replay until seen', () => {
+    const g = table();
+    const sh = g.ships[1];
+    sh.vault = 6;
+    const v = g.state.vessels[1];
+    v.kind = 'sub';
+    v.site = 7;
+    v.rubies = 2;
+    expect(scoreBar(g, false, 1)).toContain('fl-winning-run');
+    for (const seat of [0, null]) expect(scoreBar(g, false, seat, frame(g.state))).not.toContain('fl-afloat');
+    g.ships[0].site = 5;
+    g.ships[0].levels.sonar = 1;
+    expect(scoreBar(g, false, 0, frame(g.state))).toContain('fl-winning-run');
+  });
+  it('plots a loaded landing craft home by default and keeps stand-in orders at rest', () => {
+    const g = table(),
+      v = ownVessels(g.state, 0)[0];
+    v.site = 4;
+    v.rubies = 2;
+    expect(g.draft(0).vessels[0].path).toEqual([0]);
+    expect(g.idle(0).vessels[0].path).toEqual([]);
+  });
+});

@@ -82,7 +82,12 @@ export function canCapture(v: Play) {
     unit = selectedVessel(v);
   if (unit && unit.kind !== 'landing') return false;
   return (
-    (!unit && p.kind === 'lighthouse') ||
+    (!unit && (p.kind === 'lighthouse' || (p.kind === 'home' && p.owner !== v.slot && !ceasefire(v.state)))) ||
     (isOutpost(p) && p.owner !== v.slot && (!ceasefire(v.state) || p.owner === null))
   );
 }
+
+export const craneLabel = (v: Play) => {
+  const p = v.state.places[destination(v)];
+  return p.kind === 'lighthouse' ? 'Light the lamp' : p.kind === 'home' && p.owner !== v.slot ? 'Raid the vault' : 'Capture';
+};

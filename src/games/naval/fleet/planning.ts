@@ -1,5 +1,8 @@
 import {
   crewAt,
+  craneAt,
+  LENGTHS,
+  CRANE,
   ownVessels,
   isOutpost,
   ceasefire,
@@ -15,7 +18,7 @@ import {
   type VesselOrder,
 } from './model';
 import { bill, buildPrice, FLEET, thrust, travelEnergy, upgradePrice, weight } from './upgrades';
-import { neighbors, vesselLegs, inRange } from './map';
+import { neighbors, vesselLegs, inRange, rivalPort } from './map';
 import { canSee } from './visibility';
 
 export const vesselOrder = (s: State, v: Vessel, o: Order) =>
@@ -28,21 +31,28 @@ export function captureDelay(s: State, slot: number, site: number, craft: boolea
     garrison = Number(s.ships[p.owner].levels.marines === 3);
   return Math.max(0, bots - Number(!craft && sh.levels.marines >= 1)) + garrison;
 }
-export const fitsPath = (s: State, slot: number, from: number, path: readonly number[], max: number) => {
+export const fitsPath = (
+  s: State,
+  slot: number,
+  from: number,
+  path: readonly number[],
+  max: number,
+  flagship = false,
+) => {
   if (!Array.isArray(path) || path.length > max || new Set([from, ...path]).size !== 1 + path.length)
     return false;
   return path.every(
     (id, i) =>
       Number.isInteger(id) &&
       neighbors(s, i === 0 ? from : path[i - 1]).includes(id) &&
-      (s.places[id].kind !== 'home' || s.places[id].owner === slot),
+      (!rivalPort(s, slot, id) || (flagship && i === path.length - 1)),
   );
 };
 export const samePath = (a: readonly number[], b: readonly number[]) =>
   a.length === b.length && a.every((x, i) => x === b[i]);
 export const energyFor = (s: State, slot: number, o: Order) =>
   travelEnergy(weight(s.ships[slot]), o.path.length) +
-  Number(o.crane) * 10 +
+  Number(o.crane !== 'off') * 10 +
   ownVessels(s, slot).reduce(
     (sum, v, i) => sum + travelEnergy(FLEET[v.kind].weight, o.vessels[i]?.path.length ?? 0),
     0,
@@ -116,7 +126,7 @@ export function plan(
   }
   if (ship.titanium < repairCost) fail('Not enough titanium for repairs.');
   const down = (key: (typeof SYSTEMS)[number]) => !!ship.damage[key] && !o.fixSystems.includes(key);
-  if (!fitsPath(s, slot, ship.site, o.path, 2)) {
+  if (!fitsPath(s, slot, ship.site, o.path, 2, true)) {
     fail('Choose a connected course.');
     return result();
   }
@@ -124,12 +134,17 @@ export function plan(
     fail(down('engine') ? 'Engine down.' : 'Too heavy for full speed.');
   const dest = s.places[o.path.at(-1) ?? ship.site],
     origin = s.places[ship.site];
-  if (o.crane) {
+  if (!CRANE.includes(o.crane)) fail('Choose a crane order.');
+  if (rivalPort(s, slot, dest.id) && !ceasefire(s))
+    preview.warnings.push('Their shore guns will fire on your crane.');
+  if (o.crane !== 'off') {
     if (down('crane')) fail('Crane down.');
-    if (dest.kind !== 'lighthouse' && (!isOutpost(dest) || dest.owner === slot))
-      fail('Nothing to capture here.');
-    if (ceasefire(s) && dest.owner !== null && dest.owner !== slot)
-      fail('Ceasefire. Only neutral outposts can be captured.');
+    if (o.crane !== craneAt(dest, slot)) fail('Choose a crane order for your destination.');
+    if (ceasefire(s)) {
+      if (o.crane === 'lamp') fail("The lamp can't be lit until the ceasefire ends.");
+      else if (o.crane === 'raid') fail('Wait for the ceasefire to end before raiding a vault.');
+      else if (dest.owner !== null) fail('Ceasefire. Only neutral outposts can be captured.');
+    }
   }
   if (o.fire) {
     if (ceasefire(s)) fail('Can’t fire during the ceasefire.');
@@ -140,7 +155,7 @@ export function plan(
         fail('Aim at a system on a rival flagship.');
       else if (
         !inRange(s, dest.id, target.site, Number(ship.levels.gunnery >= 2)) ||
-        s.places[target.site].kind === 'home'
+        target.site === target.home
       )
         preview.warnings.push('The shot will miss unless they sail into range.');
     } else {
@@ -237,8 +252,8 @@ export function plan(
     o.path.length -
     Number(o.path.length === 2 && ship.levels.engineering >= 1);
   preview.gunTurn = Math.max(1, preview.turn - Number(ship.levels.gunnery >= 1));
-  preview.captureTurn = preview.turn + captureDelay(s, slot, dest.id, false);
-  if (o.crane && preview.captureTurn > 4)
+  preview.captureTurn = preview.turn + (o.crane === 'capture' ? captureDelay(s, slot, dest.id, false) : 0);
+  if (o.crane !== 'off' && preview.captureTurn > 4)
     preview.warnings.push('Too late. This capture would finish after 4th.');
   if (o.fire && preview.gunTurn > 4) preview.warnings.push('Too late. Your guns won’t get a shot off.');
   if (
@@ -251,7 +266,7 @@ export function plan(
   if (o.upgrade && (!PATHS.includes(o.upgrade) || ship.levels[o.upgrade] >= 3))
     fail('Choose the next level of a path.');
   const captures = new Set<number>();
-  if (o.crane && isOutpost(dest) && preview.captureTurn <= 4) captures.add(dest.id);
+  if (o.crane === 'capture' && isOutpost(dest) && preview.captureTurn <= 4) captures.add(dest.id);
   fleet.forEach((v, i) => {
     const a = o.vessels[i],
       id = a.path.at(-1) ?? v.site;
@@ -259,8 +274,7 @@ export function plan(
       captures.add(id);
   });
   preview.canRefit = dest.owner === slot || captures.has(dest.id);
-  if (o.upgrade && !preview.canRefit)
-    fail('Upgrades are fitted at a place you own.');
+  if (o.upgrade && !preview.canRefit) fail('Upgrades are fitted at a place you own.');
   if (error) return result();
   const purchases = o.builds.map(buildPrice);
   if (o.upgrade) purchases.push(upgradePrice(ship.levels[o.upgrade] + 1));
@@ -277,15 +291,19 @@ export function plan(
       if (p.kind === 'scrapyard') income.titanium += production(s, slot, p.id);
       if (p.kind === 'power') income.energy += production(s, slot, p.id);
     }
-  income.rubies = fleet.filter(
-    (v, i) =>
-      v.kind === 'rov' &&
-      (!v.damage || o.fixVessels.includes(v.id)) &&
-      s.places[o.vessels[i].path.at(-1) ?? v.site].kind === 'reef',
-  ).length;
-  const lampRubies = o.crane && dest.kind === 'lighthouse' && preview.turn <= 4 ? s.cache : 0;
+  // Only cargo docking at home can pay the shipyard this round.
+  income.rubies =
+    (dest.id === ship.home ? ship.rubies : 0) +
+    fleet.reduce(
+      (total, v, i) => total + ((o.vessels[i].path.at(-1) ?? v.site) === ship.home ? v.rubies : 0),
+      0,
+    );
+  const available = ship.vault + income.rubies,
+    target = LENGTHS[s.length].target;
+  if (preview.rubies && available >= target && available - preview.rubies < target)
+    preview.warnings.push('Spending this ruby drops you below ' + target + '.');
   if ((o.fire && ship.titanium - repairCost < 10) || preview.titanium > ship.titanium + income.titanium)
     fail('Not enough titanium.');
-  if (preview.rubies > ship.rubies + income.rubies + lampRubies) fail('Not enough rubies.');
+  if (preview.rubies > available) fail('Not enough rubies in your vault.');
   return result();
 }

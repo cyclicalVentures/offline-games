@@ -15,9 +15,9 @@ function ownBot(v: Play, bot: Bot) {
 
 export function holdStrip(v: Play) {
   const ship = v.state.ships[v.slot];
-  const cargo = resources.map(key => {
-    const label = key === 'titanium' ? 'Ti' : key;
-    return `<span class="fl-hold-item"><strong>${ship[key]} ${label}</strong><small>+${v.preview.income[key]}/rd</small></span>`;
+  const cargo = (['titanium','energy'] as const).map(key => {
+    const label = icon(key === 'titanium' ? 'titanium' : 'bolt');
+    return `<span class="fl-hold-item"><strong aria-label="${ship[key]} ${key}">${label} ${ship[key]}</strong><small>+${v.preview.income[key]}/rd</small></span>`;
   }).join('');
   const total = v.state.bots.filter(b => ownBot(v, b)).length;
   return `<button data-action="accounts" class="fl-hold-open" aria-label="Bots and income">
@@ -51,7 +51,7 @@ export function accounts(v: Play) {
     `<div><dt>${title(key)}</dt><dd>+${v.preview.income[key]}</dd></div>`
   ).join('');
   return `<h3>Expected income this round</h3><dl class="fl-income-totals">${totals}</dl>
-    <p>Your generator makes ${generator(state, slot)} energy. This estimate includes planned crew moves, captures and reef mining. A rival can interrupt them.</p>
+    <p>Your generator makes ${generator(state, slot)} energy. This estimate includes planned crew moves, captures and rubies docking at home. A rival can interrupt them.</p>
     <h3>Where your bots are now</h3><ul class="fl-ledger">${rows.join('')}</ul>`;
 }
 
@@ -78,7 +78,7 @@ export function ordersLog(v: Play) {
 
   const destination = state.places[draft.path.at(-1) ?? ship.site];
   const flagship = [sail(draft.path, ship.site)];
-  if (draft.crane) flagship.push(destination.kind === 'lighthouse' ? 'Light the lamp' : 'Capture ' + destination.name);
+  if (draft.crane !== 'off') flagship.push(draft.crane === 'raid' ? 'Raid the vault' : destination.kind === 'lighthouse' ? 'Light the lamp' : 'Capture ' + destination.name);
   flagship.push(shot(v, draft.fire));
   const rows = [orderRow('Flagship', flagship, 'ship')];
   for (const [i, boat] of ownVessels(state, slot).entries()) {

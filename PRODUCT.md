@@ -14,13 +14,13 @@ Two to four friends around a cruise dining table. Each captain commands a flagsh
 
 Last Light uses the Reaches. The map grows from 21 places for two captains to 31 for three and 41 for four. Captains put bots ashore for energy and titanium, build vessels and fit upgrades. Landing craft take outposts, patrol boats hunt vessels, submarines carry torpedoes and ROVs mine rubies. Seven upgrade paths give the four starting flagships different ways to contest the lighthouse. [Fleet rules](docs/naval-game-rules.md) · [Upgrades and vessels](docs/naval-ship-modules.md)
 
-Short plays 10 rounds, Standard 14 and Long 18, about five minutes a round. After the opening ceasefire, captains race for cards and score 10 points each round for every complete region outside their own bay. Tied card winners each earn its full points. A three-game campaign rotates home ports and adds the scores across fresh starts.
+Captains race to bring 6, 8 or 10 rubies home. Owned islands and the lit lighthouse stock ruby piles. Ships load them and unload at home. A three-game campaign rotates home ports and counts wins, with total deliveries breaking a tie.
 
 ## Game surface
 
-A portrait-first illustrated naval game. Captains read the ranked flags, round, cargo and current card from two strips above the map. They plot courses on the water, choose vessels from the dock and work the systems on a side-on flagship. Tap the bot count to see where each bot is working and what each outpost earns. The **Orders** button, planned energy and **Ready** lever stay in reach while choosing crew, builds, upgrades or targets. A first mate supplies editable orders for a new captain. [Game screen](docs/naval-game-screen.md) · [Player-facing words](docs/naval-words.md)
+A portrait-first illustrated naval game. Captains read the ranked flags, round, cargo and ruby target from two strips above the map. They plot courses on the water, choose vessels from the dock and work the systems on a side-on flagship. Tap the bot count to see where each bot is working and what each outpost earns. The **Orders** button, planned energy and **Ready** lever stay in reach while choosing crew, builds, upgrades or targets. A first mate supplies editable orders for a new captain. [Game screen](docs/naval-game-screen.md) · [Player-facing words](docs/naval-words.md)
 
-Plans stay private through the handoff. The reveal shows ships sailing together, actions from 1st to 4th and the points earned. Close rivals have readings for crew, cargo, upgrades and damage. Distant readings carry their sighting round. A shared-phone replay shows what every captain could see.
+Plans stay private through the handoff. The reveal shows ships sailing together, actions from 1st to 4th and rubies taken and brought home. Close rivals have readings for crew, cargo, upgrades and damage. Distant readings carry their sighting round. A shared-phone replay shows what every captain could see.
 
 ## Constraints
 

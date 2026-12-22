@@ -1,3 +1,4 @@
+import { craneLabel } from './view';
 import {
   ceasefire,
   crewAt,
@@ -76,7 +77,7 @@ export function shipSystems(v: Play, ship: Ship, intel = false) {
         own &&
         !v.replay &&
         (system === 'crane'
-          ? v.draft.crane
+          ? v.draft.crane !== 'off'
           : system === 'guns'
             ? !!v.draft.fire
             : system === 'engine'
@@ -96,7 +97,7 @@ export function shipSystems(v: Play, ship: Ship, intel = false) {
                 ? 'capture'
                 : 'guns';
       const salvage = intel && system !== 'hold' ? bill(systemWorth(ship, system)) : null;
-      const verb = own && !v.replay ? ({ hold: 'Bots', engine: 'Sail', crane: v.state.places[destination(v)].kind === 'lighthouse' ? 'Light lamp' : 'Capture', guns: 'Fire' } as const)[system] : systemNames[system];
+      const verb = own && !v.replay ? ({ hold: 'Bots', engine: 'Sail', crane: craneLabel(v), guns: 'Fire' } as const)[system] : systemNames[system];
       const label = down
         ? `${systemNames[system]} down, ${roundsLeft(v, damage[system as System]!.due)} rounds`
         : locked
@@ -119,8 +120,8 @@ export function shipPanel(v: Play) {
     limit = Math.floor(thrust(sh) / 2),
     dest = v.state.places[v.draft.path.at(-1) ?? sh.site];
   const canRefit = v.preview.canRefit;
-  const status = v.draft.crane
-    ? `${dest.kind === 'lighthouse' ? 'Lamp' : 'Capture'} ${turnWords(v.preview.captureTurn)}`
+  const status = v.draft.crane !== 'off'
+    ? `${dest.kind === 'lighthouse' ? 'Lamp' : dest.kind === 'home' ? 'Raid' : 'Capture'} ${turnWords(v.preview.captureTurn)}`
     : v.draft.path.length === 2
       ? 'Full speed'
       : v.draft.path.length === 1
@@ -163,8 +164,8 @@ function placePanel(v: Play) {
   const here = destination(v) === p.id,
     paths = availablePaths(v).filter((path) => path.at(-1) === p.id);
   return `${caption(placeIcon(p.kind), p.name)}<div class="fl-inspect-main"><strong>${p.kind === 'reef' ? 'Reef' : p.kind === 'lighthouse' ? 'Lighthouse' : `${escape(owner)} · ${p.kind === 'home' ? 'Home port' : p.kind === 'power' ? 'Power station' : 'Scrapyard'}`}</strong>
-    <p>${p.kind === 'reef' ? 'An ROV mines one ruby here each round.' : p.kind === 'lighthouse' ? `${v.state.cache ? v.state.cache + ' rubies at the lamp.' : 'Light the lamp with your crane.'}` : isOutpost(p) ? `${bots.length} ${bots.length === 1 ? 'bot' : 'bots'} · ${production(v.state, p.owner ?? v.slot, p.id)} ${p.kind === 'power' ? 'energy' : 'titanium'} per bot${p.double ? ' · Double production' : ''}.` : `${bots.length} bots waiting at home.`}</p>${p.region ? `<small>${escape(regionName(p.region))} ${bots.map((b) => escape(b.name)).join(' · ')}</small>` : ''}</div>
-    <div class="fl-panel-buttons">${p.id === v.state.ships[v.slot].home ? '<button data-action="home">Build at home</button>' : ''}${paths.length ? `<button data-action="course" data-id="${paths[0].join(',')}">${icon('route')} Sail here</button>` : ''}${here && canCapture(v) ? `<button data-action="capture">${icon(p.kind === 'lighthouse' ? 'lamp' : 'flag')}${p.kind === 'lighthouse' ? 'Light the lamp' : 'Capture'}</button>` : ''}${!paths.length && !here ? '<button data-action="courses">Available courses</button>' : ''}</div>`;
+    <p>${p.kind === 'reef' ? 'An ROV mines one ruby here each round.' : p.kind === 'lighthouse' ? `${p.pile} at the lamp. ${v.state.keeper === null ? 'The lamp is dark.' : 'Keeper · ' + escape(v.state.ships[v.state.keeper].name)}` : isOutpost(p) ? `${bots.length} ${bots.length === 1 ? 'bot' : 'bots'} · ${production(v.state, p.owner ?? v.slot, p.id)} ${p.kind === 'power' ? 'energy' : 'titanium'} per bot${p.double ? ' · Double production' : ''}.` : `${v.state.ships[p.owner!].vault} rubies in the vault. ${bots.length} bots waiting at home.`}${p.pile !== null && isOutpost(p) ? ' Ruby mine · '+p.pile+' in the pile.' : ''}</p>${p.region ? `<small>${escape(regionName(p.region))} ${bots.map((b) => escape(b.name)).join(' · ')}</small>` : ''}</div>
+    <div class="fl-panel-buttons">${p.id === v.state.ships[v.slot].home ? '<button data-action="home">Build at home</button>' : ''}${paths.length ? `<button data-action="course" data-id="${paths[0].join(',')}">${icon('route')} Sail here</button>` : ''}${here && canCapture(v) ? `<button data-action="capture">${icon(p.kind === 'lighthouse' ? 'lamp' : 'flag')}${craneLabel(v)}</button>` : ''}${!paths.length && !here ? '<button data-action="courses">Available courses</button>' : ''}</div>`;
 }
 function vesselPanel(v: Play) {
   const b = selectedVessel(v);
@@ -173,7 +174,7 @@ function vesselPanel(v: Play) {
     order = v.draft.vessels[vesselIndex(v, b.id)],
     p = v.state.places[destination(v)],
     damaged = b.damage && !v.draft.fixVessels.includes(b.id);
-  return `${caption(b.kind === 'sub' ? 'sub' : 'deck', info.name)}<div class="fl-vessel-info">${piece(b.kind, ['sub', 'rov'].includes(b.kind) ? 'fl-hidden-craft' : '')}<div><b>${escape(p.name)}</b><p>${damaged ? 'Sunk. Under repair at home.' : info.description}</p><small>${order.path.length === 2 ? 'Full speed' : order.path.length ? 'One leg' : 'Hold position'} · Weight ${info.weight}</small></div></div>
+  return `${caption(b.kind === 'sub' ? 'sub' : 'deck', info.name)}<div class="fl-vessel-info">${piece(b.kind, ['sub', 'rov'].includes(b.kind) ? 'fl-hidden-craft' : '')}<div><b>${escape(p.name)}</b><p>${damaged ? 'Sunk. Under repair at home.' : info.description}</p><small>${order.path.length === 2 ? 'Full speed' : order.path.length ? 'One leg' : 'Hold position'} · Weight ${info.weight}${b.rubies ? ' · '+b.rubies+' aboard' : ''}</small></div></div>
     <div class="fl-panel-buttons">${damaged ? `<button data-action="vessel-repair" data-id="${b.id}">${icon('repair')} Fix now · ${roundsLeft(v, b.damage!.due)} left</button>` : `<button data-action="courses">${icon('route')} Course</button>${b.kind === 'landing' ? `<button data-action="capture" ${canCapture(v) ? '' : 'disabled'} aria-pressed="${order.capture}">${icon('flag')} Capture</button><button data-action="crew">${icon('bot')} Crew</button>` : b.kind === 'sub' || b.kind === 'patrol' ? `<button data-action="weapons" aria-pressed="${order.weapons}">${icon('target')}${order.weapons ? 'Weapons free' : 'Hold fire'}</button>` : ''}`}</div>`;
 }
 function buildPanel(v: Play) {

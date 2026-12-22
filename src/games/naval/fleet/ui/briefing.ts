@@ -1,6 +1,6 @@
 import { accounts, holdStrip, ordersLog } from './orders-log';
-import { isOutpost, LENGTHS, type Report } from '../model';
-import { currentCard } from '../cards';
+import { allViewers, isOutpost, LENGTHS, rubyText, type Frame, type FleetEvent } from '../model';
+import { viewers } from '../visibility';
 import {
   colors,
   escape,
@@ -17,30 +17,40 @@ import { guide } from './guide';
 import { type Setup, version } from './setup';
 import type { Game, Play } from './view';
 
-export function scoreBar(game: Game, expanded: boolean, points?: number[], voyage = game.state.voyage) {
-  const ships = game.state.ships,
-    prev = game.state.previous.slice(0, voyage - 1),
-    scores = points
-      ? points.map((v, i) => v + prev.reduce((sum, p) => sum + p[i], 0))
-      : ships.map((sh) => game.score(sh.slot));
-  const ranks = [...ships].sort((a, b) => scores[b.slot] - scores[a.slot] || a.slot - b.slot);
-  return `<header class="fl-top"><button class="fl-scores" data-action="scores" data-testid="fleet-scores" aria-expanded="${expanded}" aria-label="Scoreboard, ${ranks.map((sh) => escape(sh.name) + ' ' + scores[sh.slot]).join(', ')}">${ranks.map((sh, index) => `<span class="fl-rank" data-score-slot="${sh.slot}" style="--flag:${colors[sh.slot]}">${flag(sh.slot, index === 0)}<span>${escape(sh.name)}</span><b>${scores[sh.slot]}</b></span>`).join('')}</button>${iconButton('menu', 'menu', 'Menu')}</header>`;
+export function scoreBar(game: Game, expanded: boolean, seat: number | null = null, frame?: Frame) {
+  const {state} = game, mask = seat === null ? allViewers(state) : 1 << seat;
+  const boats = frame?.vessels ?? state.vessels;
+  const ranks = (frame?.ships ?? state.ships).map(sh => {
+    const aboard = boats.reduce((n,v) => {
+      const seen = 'viewers' in v ? Number(v.viewers) : viewers(state,v);
+      return n + (v.slot === sh.slot && (seen & mask) === mask ? v.rubies : 0);
+    },sh.rubies);
+    return {...sh, aboard, name:state.ships[sh.slot].name};
+  }).sort((a,b) => b.vault-a.vault || a.slot-b.slot);
+  const describe = (sh: typeof ranks[number]) => escape(sh.name) + ', ' + sh.vault + ' home, ' + sh.aboard + ' aboard';
+  return `<header class="fl-top"><button class="fl-scores" data-action="scores" data-testid="fleet-scores" aria-expanded="${expanded}" aria-label="Scoreboard. ${ranks.map(describe).join('. ')}">${ranks.map(sh => {
+    const run = sh.aboard > 0 && sh.vault + sh.aboard >= LENGTHS[state.length].target;
+    return `<span class="fl-rank" data-score-slot="${sh.slot}" style="--flag:${colors[sh.slot]}" title="${describe(sh)}">${flag(sh.slot,sh.vault > 0 && sh.vault === ranks[0].vault)}<span>${escape(sh.name)}</span><b>${sh.vault}</b>${sh.aboard ? '<small class="fl-afloat">+'+sh.aboard+'</small>' : ''}${run ? icon('ruby','fl-winning-run') : ''}</span>`;
+  }).join('')}</button>${iconButton('menu','menu','Menu')}</header>`;
 }
-export function scoreDrop(game: Game, report?: Report) {
-  const previous = game.state.history.at(-2) ?? [];
-  return `<div class="fl-score-drop"><table><caption>Scoreboard</caption><thead><tr><th>Captain</th><th>Cards</th><th>Regions</th><th>Last round</th><th>Points</th></tr></thead><tbody>${game
-    .standings()
-    .map((i) => {
-      const s = game.state.ships[i];
-      return `<tr><th>${flag(i)}${escape(s.name)}</th><td>${s.cards}</td><td>${s.regions}</td><td>+${report ? report.regionPoints[i] + (report.scored.includes(i) ? (report.card?.points ?? 0) : 0) : s.points - (previous[i] ?? 0)}</td><td>${game.score(i)}</td></tr>`;
-    })
-    .join('')}</tbody></table><button data-action="scores">Close scoreboard</button></div>`;
+export function scoreDrop(game: Game, mask: number, events: FleetEvent[]) {
+  const rows = game.ships.map(sh => ({name:sh.name,mined:0,taken:0,lost:0,spent:0}));
+  for (const e of events) {
+    if (e.slot === undefined || (e.viewers & mask) !== mask) continue;
+    const a = rows[e.slot], amount = e.amount ?? 0;
+    if (e.kind === 'mine') a.mined += amount;
+    a.spent += e.rubyCost ?? 0;
+    const victim = e.kind === 'take' || e.kind === 'raid' ? e.target :
+      e.kind === 'capture' || e.kind === 'lamp' ? e.previousOwner : null;
+    if (victim != null && victim !== e.slot) { a.taken += amount; rows[victim].lost += amount; }
+  }
+  return `<div class="fl-score-drop"><table><caption>Scoreboard</caption><thead><tr><th>Captain</th><th>Mined</th><th>Taken</th><th>Lost</th><th>Spent</th></tr></thead><tbody>${rows.map((r,i) => `<tr><th>${flag(i)}${escape(r.name)}</th><td>${r.mined}</td><td>${r.taken}</td><td>${r.lost}</td><td>${r.spent}</td></tr>`).join('')}</tbody></table><small>Counts what you could see.</small><button data-action="scores">Close scoreboard</button></div>`;
 }
 export function statusBar(v: Play) {
-  const { state } = v, c = v.game.card();
-  return `<div class="fl-statusbar fl-logbar"><button class="fl-round-card" data-action="card"><small>Round ${state.round}/${LENGTHS[state.length].rounds}</small><b>${c ? escape(c.name) : 'Ceasefire'} ${icon('next')}</b></button>${holdStrip(v)}</div>`;
+  const {state} = v;
+  return `<div class="fl-statusbar fl-logbar"><b class="fl-round-number">Round ${state.round}</b>${holdStrip(v)}<b class="fl-win-target">${icon('ruby')} ${LENGTHS[state.length].target} wins</b></div>`;
 }
-export type Overlay = 'menu' | 'guide' | 'card' | 'battle' | 'leave' | 'stand-ins' | 'connections' | 'orders' | 'accounts' | null;
+export type Overlay = 'menu' | 'guide' | 'battle' | 'leave' | 'stand-ins' | 'connections' | 'orders' | 'accounts' | null;
 export function overlay(
   view: Overlay,
   options: {
@@ -79,7 +89,7 @@ export function overlay(
   }
   if (view === 'menu') {
     heading = 'Menu';
-    body = `<nav class="fl-menu-rows">${kind === 'host' || kind === 'crew' ? '<button data-action="connections">' + icon('radio') + ' Connections ' + icon('next') + '</button>' : ''}<button data-action="guide">${icon('book')} How to play ${icon('next')}</button>${live ? `<button data-action="battle-report">${icon('cards')} Battle report ${icon('next')}</button>` : ''}
+    body = `<nav class="fl-menu-rows">${kind === 'host' || kind === 'crew' ? '<button data-action="connections">' + icon('radio') + ' Connections ' + icon('next') + '</button>' : ''}<button data-action="guide">${icon('book')} How to play ${icon('next')}</button>${live ? `<button data-action="battle-report">${icon('book')} Battle report ${icon('next')}</button>` : ''}
       <button data-action="mute" aria-pressed="${options.muted}">${icon(options.muted ? 'mute' : 'sound')} Sound ${options.muted ? 'off' : 'on'}</button>
       ${kind === 'host' && live ? '<button data-action="stand-ins">Stand in</button>' : ''}${kind === 'crew' && live ? '<button data-action="update">Request update</button>' : ''}
       <a href="./?radio=1">${icon('radio')} Audio check ${icon('next')}</a>${live || kind !== 'setup' ? '<button data-action="leave-game">Leave game</button>' : ''}</nav><app-update></app-update><small class="fl-version" data-testid="fleet-version">Build ${escape(version)}</small>`;
@@ -89,20 +99,13 @@ export function overlay(
     const host = kind === 'host';
     body = `<ul class="fl-contacts" data-connections="${kind}">${connectionRows(options.connections, host)}</ul><p class="fl-contact-note">${host ? 'Each row shows what your phone heard from that captain.' : 'Your phone talks directly to the host.'} Delivery counts cover the last eight sends that needed a reply.</p>`;
   }
-  if (view === 'card') {
-    heading = 'Round cards';
-    const cease = LENGTHS[s.length].ceasefire,
-      now = game.card(),
-      next = game.card(1) ?? (s.round <= cease ? currentCard(s, cease + 1 - s.round) : null);
-    body = `<div class="fl-card-brief"><small>Round ${s.round}</small><h3>${now ? escape(now.name) : 'Ceasefire'} ${now ? resource('points', now.points) : ''}</h3><p>${now ? escape(now.text) : `Claim neutral outposts. Guns free in round ${cease + 1}.`}</p></div>${next ? `<div class="fl-card-brief"><small>Up next · Round ${Math.max(cease + 1, s.round + 1)}</small><h3>${escape(next.name)} ${resource('points', next.points)}</h3><p>${escape(next.text)}</p></div>` : ''}`;
-  }
   if (view === 'battle') {
     heading = 'Battle report';
     const r = game.reports.at(-1),
       mask = options.shared || seat === null ? (1 << s.ships.length) - 1 : 1 << (seat ?? 0);
     const records = r?.events.filter((e) => (e.viewers & mask) === mask) ?? [];
     body = r
-      ? `<p>Round ${r.round} · ${r.card ? escape(r.card.name) : 'Ceasefire'}</p><ol class="fl-report-lines">${records
+      ? `<p>Round ${r.round}</p><ol class="fl-report-lines">${records
           .slice(options.roundPage * 4, options.roundPage * 4 + 4)
           .map((e) => `<li>${escape(e.text)}</li>`)
           .join(
@@ -138,7 +141,7 @@ const roundChart = (g: Game) => {
     history = s.history,
     max = Math.max(1, ...history.flat()),
     rows = s.ships;
-  return `<figure class="fl-score-chart"><figcaption>Points by round</figcaption><svg role="img" viewBox="0 0 420 118" aria-label="${escape(rows.map((sh) => sh.name + ' finishes with ' + sh.points).join(', '))}"><path d="M28 5v90h382" stroke="#8d8465" fill="none"/><text x="23" y="14" text-anchor="end">${max}</text><text x="23" y="95" text-anchor="end">0</text><text x="28" y="112">R1</text><text x="408" y="112" text-anchor="end">R${LENGTHS[s.length].rounds}</text>${rows.map((sh) => `<polyline points="${history.map((p, i) => `${28 + (i * 378) / Math.max(1, history.length - 1)},${95 - (81 * p[sh.slot]) / max}`).join(' ')}" stroke="${colors[sh.slot]}" fill="none" stroke-width="3" stroke-linejoin="round"/>`).join('')}</svg></figure>`;
+  return `<figure class="fl-score-chart"><figcaption>Rubies home by round</figcaption><svg role="img" viewBox="0 0 420 118" aria-label="${escape(rows.map((sh) => sh.name + ' finishes with ' + sh.vault).join(', '))}"><path d="M28 5v90h382" stroke="#8d8465" fill="none"/><text x="23" y="14" text-anchor="end">${max}</text><text x="23" y="95" text-anchor="end">0</text><text x="28" y="112">Start</text><text x="408" y="112" text-anchor="end">R${history.length-1}</text>${rows.map((sh) => `<polyline points="${history.map((p, i) => `${28 + (i * 378) / Math.max(1, history.length - 1)},${95 - (81 * p[sh.slot]) / max}`).join(' ')}" stroke="${colors[sh.slot]}" fill="none" stroke-width="3" stroke-linejoin="round"/>`).join('')}</svg></figure>`;
 };
 export function results(game: Game, page: number) {
   const s = game.state,
@@ -147,9 +150,11 @@ export function results(game: Game, page: number) {
     won = winners.map((i) => s.ships[i].name).join(' & ');
   const earlier = s.history[Math.max(0, s.history.length - 4)],
     rankAt = (slot: number, points: number[]) => 1 + points.filter((x) => x > points[slot]).length;
-  const scores = s.ships.map((sh) => sh.points);
+  const scores = s.ships.map((sh) => sh.vault);
   const awards: [string, (i: number) => number][] = [
-    ['Admiral', (i) => game.score(i)],
+    ['Admiral', (i) => Number(winners.includes(i))],
+    ['Privateer', (i) => s.ships[i].account.taken],
+    ['Quartermaster', (i) => s.ships[i].account.delivered],
     ['Sharpshooter', (i) => s.ships[i].hits],
     ['Harbor master', (i) => s.places.filter((p) => p.owner === i && isOutpost(p)).length],
     ['Silent service', (i) => s.ships[i].subHits],
@@ -159,7 +164,7 @@ export function results(game: Game, page: number) {
   return `<main class="fl-results fl-paper"><div class="fl-result-top">${icon('trophy')}<h1>${s.campaign ? 'Campaign complete' : 'Home port'}</h1>${iconButton('menu', 'menu', 'Menu')}</div>
     ${
       page === 0
-        ? `<h2>${escape(won)} ${winners.length === 1 ? 'wins' : 'share the win'}</h2><div class="fl-finishing">${ranks.map((id, i) => `<div>${piece(s.ships[id].hull)}<span>${i + 1}</span>${flag(id)}<b>${escape(s.ships[id].name)}</b>${resource('points', game.score(id))}</div>`).join('')}</div>`
+        ? `<h2>${escape(won)} ${winners.length === 1 ? 'wins' : 'share the win'}</h2><div class="fl-finishing">${ranks.map((id, i) => `<div>${piece(s.ships[id].hull)}<span>${i + 1}</span>${flag(id)}<b>${escape(s.ships[id].name)}</b>${s.campaign ? game.campaignRecord(id).wins + ' wins · ' + rubyText(game.campaignRecord(id).delivered) + ' brought home' : resource('rubies', s.ships[id].vault) + ' home'}</div>`).join('')}</div>`
         : page === 1
           ? `<h2>Awards</h2><dl class="fl-awards">${awards
               .map(([name, f]) => {
@@ -176,5 +181,5 @@ export function results(game: Game, page: number) {
               .join('')}</dl>`
           : `<h2>Round by round</h2>${roundChart(game)}<div class="fl-chart-legend">${ranks.map((i) => flag(i) + escape(s.ships[i].name)).join(' ')}</div>`
     }
-    <div class="fl-result-nav"><button data-action="result-prev" ${page === 0 ? 'disabled' : ''}>${icon('back')} Back</button>${page < 2 ? `<button data-action="result-next">${page === 0 ? 'Awards' : 'Points by round'} ${icon('next')}</button>` : ''}<button class="fl-primary" data-action="rematch">Rematch</button></div></main>`;
+    <div class="fl-result-nav"><button data-action="result-prev" ${page === 0 ? 'disabled' : ''}>${icon('back')} Back</button>${page < 2 ? `<button data-action="result-next">${page === 0 ? 'Awards' : 'Rubies home by round'} ${icon('next')}</button>` : ''}<button class="fl-primary" data-action="rematch">Rematch</button></div></main>`;
 }

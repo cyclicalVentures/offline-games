@@ -34,8 +34,8 @@ it('offers every visible ship at a crowded place and the place itself, without r
   for (const s of v.state.ships) s.site = site;
   for (const b of v.state.vessels) b.site = site;
   v.state.vessels.push(
-    { slot: 0, id: 1, site, kind: 'rov', damage: null },
-    { slot: 1, id: 7, site, kind: 'sub', damage: null },
+    { slot: 0, id: 1, site, kind: 'rov', damage: null, rubies: 0 },
+    { slot: 1, id: 7, site, kind: 'sub', damage: null, rubies: 0 },
   );
   v.draft = v.game.idle(v.slot);
   const units = visibleFleets(v);
@@ -55,7 +55,7 @@ it('offers every visible ship at a crowded place and the place itself, without r
 it('uses the private or shared replay frame for both contact counts and their travel tracks', () => {
   const v = planning(),
     site = 5;
-  v.state.vessels.push({ slot: 1, id: 7, kind: 'sub', site, damage: null });
+  v.state.vessels.push({ slot: 1, id: 7, kind: 'sub', site, damage: null, rubies: 0 });
   v.replay = true;
   v.frame = frame(v.state);
   v.previous = frame(v.state);
@@ -113,7 +113,7 @@ it('separates every visible fleet touch target when all 28 ships spread across a
   const v = planning();
   for (let slot = 0; slot < 4; slot++) {
     for (let i = 1; i < 6; i++) {
-      v.state.vessels.push({ slot, id: slot * 6 + i, site: 0, kind: 'patrol', damage: null });
+      v.state.vessels.push({ slot, id: slot * 6 + i, site: 0, kind: 'patrol', damage: null, rubies: 0 });
     }
   }
   v.draft = v.game.idle(0);
