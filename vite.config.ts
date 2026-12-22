@@ -2,6 +2,8 @@ import { defineConfig, type Plugin } from 'vite';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
+import { canSignRelease, signRelease } from './scripts/release-manifest.ts';
+
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
 const d = new Date();
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -25,10 +27,11 @@ function updateShell(html: string, version: string, scope: string) {
 }
 
 function offlineGame(): Plugin {
-  let dev = false;
+  let dev = false, outDir='dist';
+  const signed=canSignRelease(), peerFiles:string[]=[];
   return {
     name: 'last-light-offline',
-    configResolved(config) { dev = config.command === 'serve'; },
+    configResolved(config) { dev = config.command === 'serve'; outDir=config.build.outDir; },
     transformIndexHtml: {order:'post', handler(html, ctx) {
       return updateShell(html,dev ? 'development' : VERSION,ctx.filename.endsWith('map-study.html') ? '../' : './');
     }},
@@ -43,6 +46,7 @@ function offlineGame(): Plugin {
       const page = updateShell(readFileSync('src/pwa/update-page.html','utf8').replace('__BUILD_LABEL__',VERSION),VERSION,'./');
       this.emitFile({type:'asset',fileName:'version.json',source:JSON.stringify({version:VERSION})});
       this.emitFile({type:'asset',fileName:'update.html',source:page});
+      if (signed) {files.add('./peer-release.bin'); files.add('./update.html'); peerFiles.push(...files);}
       const worker = readFileSync('src/sw-template.js','utf8')
         .replace('__VERSION__',VERSION)
         .replace('__ASSETS__',() => JSON.stringify([...files],null,1))
@@ -50,6 +54,7 @@ function offlineGame(): Plugin {
         .replace('__UPDATE_PAGE__',() => JSON.stringify(page));
       this.emitFile({type:'asset',fileName:'sw.js',source:worker});
     },
+    closeBundle() { if (!dev && signed && peerFiles.length) signRelease(outDir,peerFiles,VERSION,d.getTime()); },
   };
 }
 

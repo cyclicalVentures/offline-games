@@ -82,7 +82,7 @@
   function message(event) {
     const m = event.data;
     if (m?.type !== 'last-light-update' || !event.source?.scriptURL?.startsWith(scope.href)) return;
-    if (latest && latest !== m.version) {
+    if (!m.peer && latest && latest !== m.version) {
       if (new URL(event.source.scriptURL).searchParams.get('build') === latest) {
         staleWorker = true;
         preparing = '';
@@ -98,6 +98,7 @@
       return;
     }
     if (m.phase === 'ready') {
+      if (m.peer) latest = m.version;
       preparing = '';
       offlineCopy = m.version === build || recovery();
       displayReady(m.version);

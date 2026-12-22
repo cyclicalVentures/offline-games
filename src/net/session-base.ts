@@ -88,7 +88,7 @@ export abstract class SessionBase {
       const p = decodePacket(f);
       if (p && !this.closed) {
         this.lastReception = this.clock.now();
-        this.turnaroundUntil = this.lastReception + 380;
+        this.turnaroundUntil = this.lastReception + (link.medium === 'wifi' ? 0 : 380);
         this.onPacket(p, ch, mode, reading);
       }
     };

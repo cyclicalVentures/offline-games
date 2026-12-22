@@ -12,6 +12,7 @@ const updateURL = new URL('update.html', SCOPE);
 const releaseURL = new URL('version.json', SCOPE);
 let previous;
 let readyCache;
+let peerRelease;
 let running;
 let status = { phase: 'available', done: 0, total: ASSETS.length };
 
@@ -22,7 +23,7 @@ async function installedCaches() {
     const cache = await caches.open(name);
     if (name.startsWith(PREFIX)) {
       const complete = await cache.match(marker);
-      return complete ? { name, built: (await complete.json()).built } : null;
+      return complete ? { name, ...await complete.json() } : null;
     }
     // Older installed PWAs had one cache per complete game. Check its scope.
     return await cache.match(index, {ignoreVary:true}) ? {name, built:0} : null;
@@ -32,14 +33,15 @@ async function installedCaches() {
 function lastComplete() {
   if (readyCache) return Promise.resolve(readyCache);
   return previous ??= installedCaches().then(found => {
-    const name = found.some(c => c.name === CACHE) ? CACHE : found[0]?.name;
+    peerRelease = found[0]?.peer && found[0].built > BUILT ? found[0] : undefined;
+    const name = peerRelease?.name ?? (found.some(c => c.name === CACHE) ? CACHE : found[0]?.name);
     fallbackAvailable = Boolean(name && name !== CACHE);
-    if (name === CACHE) readyCache = name;
+    if (name === CACHE || peerRelease) readyCache = name;
     return name;
   });
 }
 let fallbackAvailable = false;
-const summary = () => ({fallback:fallbackAvailable, type:'last-light-update', version:VERSION, ...status});
+const summary = () => ({fallback:fallbackAvailable, type:'last-light-update', version:VERSION, ...status, ...(peerRelease ? {version:peerRelease.version,peer:true,phase:'ready'} : {})});
 async function windows() {
   return (await self.clients.matchAll({type:'window',includeUncontrolled:true}))
     .filter(client => client.url.startsWith(SCOPE));
@@ -68,6 +70,8 @@ async function saveFile(cache, path) {
   } finally { clearTimeout(timer); }
 }
 async function download() {
+  await lastComplete();
+  if (peerRelease) { await report('ready', ASSETS.length); return; }
   const cache = await caches.open(CACHE);
   if (await cache.match(marker)) {
     readyCache = CACHE;
@@ -93,7 +97,8 @@ async function download() {
   }
   // This marker is the commit point. A partial download never becomes the offline game.
   await cache.put(marker, new Response(JSON.stringify({built:BUILT, version:VERSION})));
-  readyCache = CACHE;
+  previous = readyCache = undefined;
+  await lastComplete();
   await report('ready', done);
   // Retain one complete release for already-open tabs with outstanding asset requests.
   const older = (await installedCaches()).filter(c => c.name !== CACHE && c.built <= BUILT);
@@ -124,6 +129,20 @@ self.addEventListener('activate', event => {
   })());
 });
 self.addEventListener('message', event => {
+  if (event.data?.type === 'last-light-peer-ready' && event.source?.url?.startsWith(SCOPE)) {
+    event.waitUntil((async () => {
+      previous = readyCache = peerRelease = undefined;
+      await lastComplete();
+      if (peerRelease) {
+        await report('ready', ASSETS.length);
+        // Keep one previous release for requests from an already-open game.
+        const old = (await installedCaches()).filter(c => c.built < peerRelease.built);
+        await Promise.all(old.slice(1).map(c => caches.delete(c.name))).catch(() => {});
+      }
+      event.ports[0]?.postMessage({version:peerRelease?.version ?? VERSION});
+    })());
+    return;
+  }
   if (event.data?.type !== 'last-light-status' && event.data?.type !== 'last-light-prepare') return;
   if (!event.source?.url?.startsWith(SCOPE)) return;
   if (event.data.type === 'last-light-prepare') {
@@ -146,12 +165,16 @@ self.addEventListener('fetch', event => {
   if (req.method !== 'GET' || !url.href.startsWith(SCOPE)) return;
   if (url.pathname === releaseURL.pathname || url.pathname === new URL('sw.js',SCOPE).pathname) return;
   if (req.mode === 'navigate' && url.pathname === updateURL.pathname) {
-    event.respondWith(recovery());
+    event.respondWith((async () => {
+      await lastComplete();
+      if (peerRelease) return (await (await caches.open(peerRelease.name)).match(updateURL)) ?? recovery();
+      return recovery();
+    })());
     return;
   }
   event.respondWith((async () => {
     const name = await lastComplete();
-    if (req.mode === 'navigate' && name !== CACHE && !(name && (url.searchParams.has('installed') || self.navigator.onLine === false))) {
+    if (req.mode === 'navigate' && name !== CACHE && !peerRelease && !(name && (url.searchParams.has('installed') || self.navigator.onLine === false))) {
       // Never boot an index whose scripts are only partly installed.
       return recovery();
     }

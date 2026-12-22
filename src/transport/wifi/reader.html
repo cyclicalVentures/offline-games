@@ -1,0 +1,19 @@
+  <dialog class="ll-pair" id="reader" aria-labelledby="reader-title">
+    <div class="dialog-heading"><h2 id="reader-title">Read pairing code</h2><button class="icon-button" id="close-reader" aria-label="Close scanner">Close</button></div>
+    <p id="reader-instruction" class="section-sub"></p>
+    <div class="reader-tabs" aria-label="Code input method">
+      <button id="camera-tab" aria-pressed="true">Scan QR</button>
+      <button id="paste-tab" aria-pressed="false">Paste code</button>
+    </div>
+    <div id="camera-panel">
+      <div class="video-box"><video id="camera-video" muted playsinline autoplay></video><div class="viewfinder" aria-hidden="true"></div></div>
+      <p id="camera-note" class="micro-note" role="status"></p>
+      <label class="button subtle file-button">Read QR from photo<input type="file" id="qr-file" accept="image/*"></label>
+    </div>
+    <form id="paste-panel" hidden>
+      <label class="field-label" for="incoming-code" id="paste-label">Pairing code</label>
+      <textarea rows="4" maxlength="24000" id="incoming-code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="DL1-…"></textarea>
+      <button class="button primary wide" type="submit">Use code</button>
+    </form>
+    <p id="reader-error" class="feedback" role="alert" hidden></p>
+  </dialog>

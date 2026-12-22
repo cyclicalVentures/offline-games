@@ -181,10 +181,11 @@ function buildPanel(v: Play) {
   const which = v.ui.build,
     items: Build[] = ['bot', ...VESSELS],
     price = buildPrice(which),
+    warning = v.game.preview(v.slot, {...v.draft,builds:[...v.draft.builds,which]}).warnings.find(w=>w.startsWith('Spending')),
     max = v.state.ships[v.slot].levels.industry === 3 ? 2 : 1;
   return `${caption('anchor', 'Home port', `<button class="fl-drop-port" data-drop="build" data-action="back-to-ship" title="Drop a build here, or return to your flagship">${icon('anchor')} ${escape(v.state.places[v.state.ships[v.slot].home].name)} ${icon('close')}</button>`)}
     <div class="fl-builds">${items.map((k) => `<button data-action="pick-build" data-item="${k}" aria-pressed="${which === k}">${piece(k)}<b>${buildName(k)}</b><small>${resource('titanium', buildPrice(k).titanium)}${buildPrice(k).rubies ? resource('rubies', 1) : ''}</small></button>`).join('')}</div>
-    <p class="fl-detail-line">${which === 'bot' ? 'Works aboard your flagship or at an outpost.' : FLEET[which].description}</p>
+    <p class="fl-detail-line">${warning ?? (which === 'bot' ? 'Works aboard your flagship or at an outpost.' : FLEET[which].description)}</p>
     <div class="fl-build-queue">${v.draft.builds.map((item, i) => `<button data-action="cancel-build" data-id="${i}" aria-label="Cancel ${buildName(item)} build">Queued: ${buildName(item)} ${icon('close')}</button>`).join('')}</div>
     <div class="fl-panel-buttons"><button class="fl-buy" data-action="build" ${v.draft.builds.length >= max ? 'disabled' : ''}>Build ${buildName(which).toLowerCase()} · ${price.titanium} titanium${price.rubies ? ' + 1 ruby' : ''}</button>${v.draft.builds.length >= max ? '<small>Cancel a queued build to choose another.</small>' : ''}</div>`;
 }
@@ -196,7 +197,8 @@ function refitPanel(v: Play) {
     owned = sh.levels[path] >= level,
     next = level === sh.levels[path] + 1;
   const locked = !v.preview.canRefit;
-  const enough = v.game.preview(v.slot, { ...v.draft, upgrade: path }).legal;
+  const trial = v.game.preview(v.slot, { ...v.draft, upgrade: path }), enough=trial.legal;
+  const warning = next && trial.warnings.find(w=>w.startsWith('Spending'));
   const browse = `<div class="fl-upgrade-browser"><div>${iconButton('previous-path', 'back', 'Previous upgrade path')}<strong>${icon(pathIcons[path])} ${title(path)}</strong>${iconButton('next-path', 'next', 'Next upgrade path')}</div><div class="fl-level-keys">${[1, 2, 3].map((n) => `<button data-action="pick-upgrade" data-path="${path}" data-level="${n}" aria-pressed="${level === n}">Level ${n} ${sh.levels[path] >= n ? icon('check') : ''}</button>`).join('')}</div></div>`;
   return `${caption('refit', 'Upgrades', `<div class="fl-refit-actions"><button data-action="refit-browse" class="fl-browse" aria-pressed="${v.ui.browse}">${icon('layers')} ${v.ui.browse ? 'Overview' : 'Browse'}</button><button class="fl-drop-port" data-drop="refit" data-action="back-to-ship" title="Drop an upgrade on your ship or close upgrades">${piece(sh.hull)} ${title(sh.hull)} ${icon('close')}</button></div>`)}
     ${
@@ -207,7 +209,7 @@ function refitPanel(v: Play) {
             return `<div class="fl-path"><span>${icon(pathIcons[k])}<b>${title(k)}</b></span>${[3, 2, 1].map((l) => `<button data-action="pick-upgrade" data-path="${k}" data-level="${l}" class="${sh.levels[k] >= l ? 'fl-owned' : sh.levels[k] + 1 === l && affordable ? 'fl-afford' : ''}" aria-label="${escape(UPGRADES[k][l - 1][0])}, ${k} level ${l}" aria-pressed="${k === path && l === level}">${sh.levels[k] >= l ? icon('check') : l}</button>`).join('')}</div>`;
           }).join('')}</div>`
     }
-    <div class="fl-refit-detail"><div><b>${u[0]}</b><small>${escape(u[2])} ${u[1] ? '+ ' + u[1] + ' weight.' : 'No extra weight.'}</small></div><button class="fl-buy" data-action="fit" ${!next || !enough ? 'disabled' : ''}>${owned ? 'Installed' : locked ? 'Locked' : v.draft.upgrade === path ? 'Cancel upgrade' : 'Upgrade'}${owned || locked || v.draft.upgrade === path ? '' : resource('titanium', price.titanium) + (price.rubies ? resource('rubies', 1) : '')}</button></div>
+    <div class="fl-refit-detail"><div><b>${u[0]}</b><small>${escape(warning || u[2])} ${u[1] ? '+ ' + u[1] + ' weight.' : 'No extra weight.'}</small></div><button class="fl-buy" data-action="fit" ${!next || !enough ? 'disabled' : ''}>${owned ? 'Installed' : locked ? 'Locked' : v.draft.upgrade === path ? 'Cancel upgrade' : 'Upgrade'}${owned || locked || v.draft.upgrade === path ? '' : resource('titanium', price.titanium) + (price.rubies ? resource('rubies', 1) : '')}</button></div>
     ${locked ? '<small class="fl-detail-line">Finish at a place you own to install an upgrade.</small>' : ''}`;
 }
 export function crewGroups(v: Play) {

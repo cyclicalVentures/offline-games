@@ -139,7 +139,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
     if (s === 'connections') {
       connectionTimer = window.setInterval(() => {
         const list = root.querySelector<HTMLElement>('[data-connections]');
-        if (list) list.innerHTML = connectionRows(controller.connections, list.dataset.connections === 'host');
+        if (list) list.innerHTML = connectionRows(controller.connections, list.dataset.connections === 'host',controller.transport === 'wifi');
       }, 1000);
     }
     if (!sheet)
@@ -280,7 +280,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
     change((o) => {
       o.fire = { slot, system };
     });
-    if (play && play.state.places[play.state.ships[slot].site].kind === 'home')
+    if (play && play.state.ships[slot].site === play.state.ships[slot].home)
       warn('Ships in their home port can’t be hit.');
   }
   function moveCrew(from: Bot['at'], to: Bot['at']) {
@@ -413,6 +413,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
     let page = '',
       drop = '';
     play = null;
+    if (c.kind !== 'setup') setup.transport = controller.transport;
     if (c.kind === 'setup') {
       page = setupScreen(
         setup,
@@ -613,6 +614,8 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       draw();
       return;
     }
+    if (action === 'share-update') { void import('../../../../peer-update/panel').then(m => m.shareUpdate()); return; }
+    if (action === 'wifi-pair') { void controller.pairWifi(); return; }
     if (action === 'update') {
       void controller.requestUpdate();
       return;
@@ -692,7 +695,8 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       draw();
       return;
     }
-    if (action === 'new-sound') {
+    if (action === 'new-sound' || action === 'new-wifi') {
+      controller.transport = setup.transport = action === 'new-wifi' ? 'wifi' : 'sound';
       fx.close();
       setup.step = 'sound';
       draw();

@@ -426,3 +426,5 @@
 .fl-ruby-badge text { fill: #fff2cf; font: bold 11px var(--cond); }
 .fl-keeper-beam { opacity: .65; pointer-events: none; }
 .fl-ruby-flight { opacity: 0; }
+
+.fl-manifest-gem { color:#b02f48; width:15px; }

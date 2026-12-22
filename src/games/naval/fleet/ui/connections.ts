@@ -12,7 +12,7 @@ function age(ms: number) {
   return Math.floor(seconds / 60) + ' min ago';
 }
 
-export function connectionRows(peers: PeerConnection[], host: boolean) {
+export function connectionRows(peers: PeerConnection[], host: boolean,wifi=false) {
   if (!peers.length) return '<li class="fl-no-signal">' + (host ? 'Listening for captains to join.' : 'Listening for the host.') + '</li>';
   return peers.map(p => {
     const signal = p.signal, data = p.lastData;
@@ -32,9 +32,9 @@ export function connectionRows(peers: PeerConnection[], host: boolean) {
         (data.wireBytes === data.bytes ? data.bytes : data.bytes + ' → ' + data.wireBytes) + ' bytes · ' + data.coding
       : '';
     return `<li data-connection-slot="${p.slot}" data-contact="${p.status}"><div class="fl-contact-head">${flag(p.slot)}<strong>${escape(p.name)}</strong><span>${status}</span></div>
-      ${signalText ? '<p>' + escape(signalText) + (p.status !== 'heard' ? ' · Heard ' + heard : '') + '</p>' : ''}
+      ${!wifi && signalText ? '<p>' + escape(signalText) + (p.status !== 'heard' ? ' · Heard ' + heard : '') + '</p>' : ''}
       <p>${p.attempts ? p.confirmed + ' of ' + p.attempts + (host ? ' recent updates confirmed' : ' recent order sends confirmed') : 'Waiting for the first delivery result.'}</p>
-      ${sent ? '<p>' + escape(sent) + '</p>' : ''}
+      ${!wifi && sent ? '<p>' + escape(sent) + '</p>' : ''}
       ${packet ? '<p>' + escape(packet) + '</p>' : ''}</li>`;
   }).join('');
 }

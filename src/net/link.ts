@@ -11,11 +11,11 @@ export interface FrameReading {
 }
 
 /**
- * Link layer abstraction: moves opaque byte frames between devices on one of
- * several frequency channels. Half-duplex: a device cannot hear anything while
- * it is transmitting. Implementations: AcousticLink (real modem), SimLink (tests).
+ * Moves opaque frames on numbered logical channels. AcousticLink maps them
+ * to half-duplex radio carriers. WifiLink carries them on direct data channels.
  */
 export interface Link {
+  readonly medium?: 'wifi' | 'sound';
   /** Channel 0 carries the host's broadcasts and the shared return path. */
   readonly numChannels: number;
   /** Second shared frequency monitored by both ends of an acoustic link. */

@@ -1,0 +1,225 @@
+/** Interrupt a transfer with HTTP offline. Close both clients and finish the install using the other link. */
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { extname, join, resolve } from 'node:path';
+import { chromium, webkit, type Page } from 'playwright-core';
+import { connectAudio } from './virtual-phones';
+import { exchangeCodes } from './wifi-pair';
+const dist = resolve(process.env.PWA_DIST ?? 'dist'),
+  current = JSON.parse(await readFile(join(dist, 'version.json'), 'utf8')).version as string;
+const old = '0.3.0-b0101.0000.fixture';
+const types: Record<string, string> = {
+  '.html': 'text/html',
+  '.js': 'application/javascript',
+  '.css': 'text/css',
+  '.webmanifest': 'application/manifest+json',
+  '.json': 'application/json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
+  '.wasm': 'application/wasm',
+};
+const finishOverSound = process.argv.includes('--finish-over-sound');
+let before = true,
+  offline = false;
+const server = createServer(async (req, res) => {
+  try {
+    if (offline) {
+      res.writeHead(503);
+      res.end();
+      return;
+    }
+    const path = new URL(req.url!, 'http://localhost').pathname.slice(1) || 'index.html';
+    if (path.includes('..')) throw Error();
+    let body = await readFile(join(dist, path));
+    if (
+      before &&
+      ['version.json', 'index.html', 'update.html', 'docs/map-study.html', 'sw.js'].includes(path)
+    ) {
+      let s = body.toString().replaceAll(current, old);
+      if (path === 'sw.js') s = s.replace(/const BUILT = \d+;/, 'const BUILT = 1;');
+      body = Buffer.from(s);
+    }
+    res.writeHead(200, {
+      'content-type': types[extname(path)] ?? 'application/octet-stream',
+      'cache-control': 'no-store',
+    });
+    res.end(body);
+  } catch {
+    res.writeHead(404);
+    res.end();
+  }
+});
+await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+const scope = 'http://127.0.0.1:' + (server.address() as { port: number }).port + '/';
+const browser = await chromium.launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
+const guest = process.argv.includes('--webkit-receiver') ? await webkit.launch() : browser;
+const click = (p: Page, selector: string) => p.locator(selector).first().click();
+const menu = async (p: Page) => {
+  await click(p, '[data-action="menu"]');
+  await click(p, '[data-action="share-update"]');
+};
+async function ready(p: Page) {
+  await p.goto(scope);
+  await p.waitForFunction(() => !!document.querySelector('app-update[data-offline-ready=true]'));
+}
+try {
+  const [receiver, sender] = await Promise.all([guest.newContext(), browser.newContext()]);
+  const errors: string[] = [];
+  async function openPhones() {
+    const pages = await Promise.all([receiver.newPage(), sender.newPage()]);
+    for (const p of pages) {
+      p.setDefaultTimeout(25000);
+      p.on('pageerror', (e) => {
+        errors.push(e.message);
+        console.error('Page:', e.message);
+      });
+    }
+    return pages;
+  }
+  let [rx, tx] = await openPhones();
+  let tracing = process.argv.includes('--trace');
+  (async () => {
+    while (tracing && browser.isConnected()) {
+      await new Promise((r) => setTimeout(r, 5000));
+      if (tracing && browser.isConnected())
+        console.log(
+          'Transfer status',
+          await Promise.all(
+            [tx, rx].map((p) =>
+              p
+                .evaluate(
+                  () =>
+                    document.querySelector('[data-peer-update] [data-status]')?.textContent ??
+                    document.querySelector('app-update')?.textContent,
+                )
+                .catch(() => ''),
+            ),
+          ),
+        );
+    }
+  })();
+
+  await ready(rx);
+  console.log('Older build installed');
+  before = false;
+  await ready(tx);
+  console.log('Newer build installed');
+  offline = true;
+  await Promise.all([connectAudio(tx, [rx]), connectAudio(rx, [tx])]);
+  await Promise.all([tx, rx].map((p) => p.reload()));
+  await Promise.all([tx, rx].map(menu));
+  let resumeOffset = 0;
+  if (!finishOverSound) {
+    for (const p of [tx, rx]) await click(p, '[data-medium="sound"]');
+    await click(tx, '[data-send]');
+    await tx.locator('[data-status]').filter({ hasText: 'Ready to send' }).waitFor();
+    await click(rx, '[data-receive]');
+    await rx.waitForFunction(
+      () => {
+        const bar = document.querySelector<HTMLProgressElement>('[data-peer-update] progress');
+        return bar && bar.value > 0 && bar.value < bar.max;
+      },
+      {},
+      { timeout: 120000 },
+    );
+    resumeOffset = await rx
+      .locator('[data-peer-update] progress')
+      .evaluate((el) => (el as HTMLProgressElement).value);
+  } else {
+    // Pause mid-file after the final asset's first durable Wi-Fi chunk.
+    await rx.evaluate(() => {
+      const original = RTCDataChannel.prototype.send;
+      RTCDataChannel.prototype.send = function (this: RTCDataChannel, b: ArrayBufferView) {
+        if (ArrayBuffer.isView(b)) {
+          const p = new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
+          if (
+            p[1] === 76 &&
+            p[2] === 85 &&
+            p[4] === 3 &&
+            new DataView(p.buffer, p.byteOffset + 1).getUint32(10) > 0 &&
+            document
+              .querySelector('[data-peer-update] [data-status]')
+              ?.textContent?.includes('Receiving update.html')
+          ) {
+            document.documentElement.dataset.paused = '1';
+            return;
+          }
+        }
+        return original.call(this, b as Uint8Array<ArrayBuffer>);
+      } as typeof original;
+    });
+    await click(tx, '[data-send]');
+    await click(rx, '[data-receive]');
+    await exchangeCodes(tx, rx);
+    await rx.waitForFunction(() => document.documentElement.dataset.paused === '1');
+  }
+  if (finishOverSound) await click(rx, '[data-peer-update] [data-close]');
+  await Promise.all([tx.close(), rx.close()]);
+  [rx, tx] = await openPhones();
+  await Promise.all([tx, rx].map(ready));
+  await Promise.all([connectAudio(tx, [rx]), connectAudio(rx, [tx])]);
+  await Promise.all([tx, rx].map(menu));
+  assert.match(await rx.getByTestId('fleet-version').first().innerText(), /fixture/);
+  await rx.evaluate(() => {
+    const original = RTCDataChannel.prototype.send;
+    RTCDataChannel.prototype.send = function (this: RTCDataChannel, b: ArrayBufferView) {
+      if (ArrayBuffer.isView(b)) {
+        const p = new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
+        if (
+          p[1] === 76 &&
+          p[2] === 85 &&
+          p[4] === 3 &&
+          document.documentElement.dataset.firstOffset === undefined
+        )
+          document.documentElement.dataset.firstOffset = String(
+            new DataView(p.buffer, p.byteOffset + 1).getUint32(10),
+          );
+      }
+      return original.call(this, b as Uint8Array<ArrayBuffer>);
+    } as typeof original;
+  });
+  if (finishOverSound) for (const p of [tx, rx]) await click(p, '[data-medium="sound"]');
+  await click(tx, '[data-send]');
+  await click(rx, '[data-receive]');
+  if (!finishOverSound) await exchangeCodes(tx, rx);
+  await rx.locator('[data-restart]').waitFor({ timeout: finishOverSound ? 240000 : 60000 });
+  if (!finishOverSound) {
+    const first = Number(await rx.locator('html').getAttribute('data-first-offset'));
+    assert.ok(first >= resumeOffset, 'Wi-Fi must resume at the saved acoustic byte offset');
+    console.log('Wi-Fi resumed at acoustic byte', first);
+  }
+  await click(rx, '[data-restart]');
+  await rx.getByTestId('fleet-local').waitFor();
+  assert.ok((await rx.getByTestId('fleet-version').innerText()).includes(current));
+  await rx.reload();
+  await rx.getByTestId('fleet-local').waitFor();
+  assert.ok((await rx.getByTestId('fleet-version').innerText()).includes(current));
+  // The receiver can serve the signed build to a third captain. Same builds end after the offer.
+  await click(tx, '[data-peer-update] [data-close]');
+  await tx.reload();
+  await Promise.all([tx, rx].map(menu));
+  await click(rx, '[data-send]');
+  await click(tx, '[data-receive]');
+  await exchangeCodes(rx, tx);
+  await tx
+    .locator('[data-peer-update] [data-status]')
+    .filter({ hasText: 'Both phones already have' })
+    .waitFor();
+  await rx.locator('[data-peer-update] [data-status]').filter({ hasText: 'verified the update' }).waitFor();
+  tracing = false;
+  assert.deepEqual(errors, []);
+  console.log(
+    'Completed over',
+    finishOverSound ? 'sound' : 'local Wi-Fi',
+    'after closing both apps. Build',
+    current,
+    'booted offline twice.',
+  );
+} finally {
+  if (guest !== browser) await guest.close();
+  await browser.close();
+  await new Promise<void>((r) => server.close(() => r()));
+}

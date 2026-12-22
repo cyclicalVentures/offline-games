@@ -58,7 +58,7 @@ export function overlay(
     guidePage: number;
     play: Play | null;
     connections: PeerConnection[];
-    setup: Pick<Setup, 'length' | 'campaign'>;
+    setup: Pick<Setup, 'length' | 'campaign' | 'transport'>;
     roundPage: number;
     muted: boolean;
     kind: string;
@@ -92,12 +92,12 @@ export function overlay(
     body = `<nav class="fl-menu-rows">${kind === 'host' || kind === 'crew' ? '<button data-action="connections">' + icon('radio') + ' Connections ' + icon('next') + '</button>' : ''}<button data-action="guide">${icon('book')} How to play ${icon('next')}</button>${live ? `<button data-action="battle-report">${icon('book')} Battle report ${icon('next')}</button>` : ''}
       <button data-action="mute" aria-pressed="${options.muted}">${icon(options.muted ? 'mute' : 'sound')} Sound ${options.muted ? 'off' : 'on'}</button>
       ${kind === 'host' && live ? '<button data-action="stand-ins">Stand in</button>' : ''}${kind === 'crew' && live ? '<button data-action="update">Request update</button>' : ''}
-      <a href="./?radio=1">${icon('radio')} Audio check ${icon('next')}</a>${live || kind !== 'setup' ? '<button data-action="leave-game">Leave game</button>' : ''}</nav><app-update></app-update><small class="fl-version" data-testid="fleet-version">Build ${escape(version)}</small>`;
+      ${kind === 'setup' ? '<button data-action="share-update">Share a game update</button>' : ''}<a href="./?radio=1">${icon('radio')} Audio check ${icon('next')}</a>${live || kind !== 'setup' ? '<button data-action="leave-game">Leave game</button>' : ''}</nav><app-update></app-update><small class="fl-version" data-testid="fleet-version">Build ${escape(version)}</small>`;
   }
   if (view === 'connections') {
     heading = 'Connections';
     const host = kind === 'host';
-    body = `<ul class="fl-contacts" data-connections="${kind}">${connectionRows(options.connections, host)}</ul><p class="fl-contact-note">${host ? 'Each row shows what your phone heard from that captain.' : 'Your phone talks directly to the host.'} Delivery counts cover the last eight sends that needed a reply.</p>`;
+    body = `<ul class="fl-contacts" data-connections="${kind}">${connectionRows(options.connections, host, options.setup.transport === 'wifi')}</ul><p class="fl-contact-note">${options.setup.transport === 'wifi' ? 'Direct connection over local Wi-Fi.' : host ? 'Each row shows what your phone heard from that captain.' : 'Your phone talks directly to the host.'} Delivery counts cover the last eight sends that needed a reply.</p>${options.setup.transport === 'wifi' ? '<button data-action="wifi-pair">Pair a phone</button>' : ''}`;
   }
   if (view === 'battle') {
     heading = 'Battle report';

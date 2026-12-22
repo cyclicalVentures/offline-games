@@ -4,7 +4,7 @@
 
 You command a small fleet crewed by robots, and you're here for rubies. Every island has a ruby mine, the lighthouse pays its keeper, and ROVs dig rubies off the reefs. A ruby only counts once a ship has carried it home to your vault, and anything at sea can be taken: hit a flagship and you grab a ruby from its hold, sink a vessel and everything aboard is yours. Bots you put ashore dig titanium and make energy. Your home port builds landing craft to spread your flag, patrol boats to hunt, submarines that strike unseen and ROVs to mine. Each upgrade you fit takes your flagship further down one path, like engines, guns or armor. Your flagship can't be sunk. The first captain with 8 rubies in the vault wins.
 
-Play on one phone passed around the table, or on everyone's phone, talking to each other by sound. [Play Last Light](https://cyclicalventures.github.io/offline-games/)
+Pass one phone around the table, or play on separate phones over sound or local Wi-Fi. [Play Last Light](https://cyclicalventures.github.io/offline-games/)
 
 These ten rules are the whole game. Everything else is printed on the upgrade, vessel or place you're looking at.
 
@@ -280,9 +280,11 @@ For a first game, get everyone started together: *"Sail to your power station an
 
 **An ambush on the way home.** It's round 9. Gold's landing craft has loaded 3 rubies at Gold's island in the inner sea and is heading home, one leg a round, with a patrol boat alongside as escort. Red's submarine is waiting, hidden, at the frontier power station on their route. It held position, so it fires 1st. Its torpedo costs 20 titanium, sinks the landing craft, and the 3 rubies go into the submarine's hold. Firing gave the submarine away, so Gold's patrol boat, acting 2nd, fires on it, sinks it and takes the 3 rubies back. At the end of the round, Red salvages 10 for the landing craft and Gold salvages 30 for the submarine, and both wrecks are back at their home ports. Without the escort, Red's submarine would have slipped away unseen with Gold's rubies, and Gold would have needed sonar to hunt it down.
 
-## Playing over sound
+## Playing on separate phones
 
-Put the host where every other phone can hear it. Each other phone only needs to talk to the host. Everyone can tap **Ready** at the same time. Each phone answers on its own pitch, and the host listens to all of them at once before confirming. If one phone is hard to hear, it can try again in its own time slot.
+For Wi-Fi, connect the phones to the same network or hotspot and choose **Play over Wi-Fi**. The host taps **Pair a phone**. Each joining captain scans the host’s code and shows their reply code to the host. You can start once both names appear in the lobby. The entire table can play without an internet connection.
+
+For sound, put the host where every other phone can hear it. Each other phone only needs to talk to the host. Everyone can tap **Ready** at the same time. Each phone answers on its own pitch, and the host listens to all of them at once before confirming. If one phone is hard to hear, it can try again in its own time slot.
 
 The host is a captain with the same orders as everyone else. All phones start from the same map, seed, length, flagships, bot names and rules version. Orders are small: a flagship's course, crane (capture, lamp or raid), guns, crew move, repairs, build and upgrade fit in a few bytes, and each vessel adds about one more. The host collects one final set of orders from each captain, then sends one numbered reveal in seat order. Each phone then plays the round out itself. Ships, shots and bots move on every phone without any more sound. Every phone holds the full game and hides what its captain can't see, including hidden submarines and ROVs. Hidden information works on the honor system.
 

@@ -1,0 +1,109 @@
+.ll-pair {
+  width: min(92vw, 390px);
+  box-sizing: border-box;
+  max-height: 80dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 18px;
+  border: 2px solid #c5a76d;
+  border-radius: 10px;
+  color: #183b3d;
+  background: #f2dbab;
+  font:
+    16px/1.35 'Trebuchet MS',
+    system-ui,
+    sans-serif;
+}
+.ll-pair::backdrop {
+  background: #092b31da;
+}
+.ll-pair h2 {
+  margin: 0 0 6px;
+  font:
+    400 26px/1.12 'Fleet Display',
+    Georgia,
+    serif;
+}
+.ll-pair p {
+  margin: 8px 0;
+}
+.ll-pair button,
+.ll-pair .file-button {
+  min-height: 44px;
+  margin: 3px;
+  padding: 5px 12px;
+  border: 1px solid #677c6b;
+  border-radius: 5px;
+  color: #fff0cf;
+  background: #244a45;
+  font:
+    700 18px/1.1 'Fleet Condensed',
+    'Arial Narrow',
+    sans-serif;
+  touch-action: manipulation;
+}
+.ll-pair .file-button {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+}
+.ll-pair .file-button input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.ll-pair .file-button:focus-within,
+.ll-pair button:focus-visible {
+  outline: 3px solid #915326;
+}
+.ll-pair .dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ll-pair [data-restart] {
+  background: #f5a36d;
+  color: #183b3d;
+  border-color: #795d40;
+}
+.ll-pair canvas,
+.ll-pair video {
+  display: block;
+  max-width: 100%;
+  max-height: 46dvh;
+  margin: 8px auto;
+  object-fit: contain;
+}
+.ll-pair textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 16px;
+}
+.ll-pair details {
+  margin: 8px 0;
+}
+.ll-pair [hidden] {
+  display: none !important;
+}
+
+.ll-pair fieldset {
+  border: 0;
+  padding: 0;
+  margin: 8px 0;
+}
+.ll-pair [aria-pressed='true'] {
+  background: #143c38;
+  outline: 2px solid #915326;
+}
+.ll-pair progress {
+  width: 100%;
+  accent-color: #24574c;
+}
+.ll-pair [data-status] {
+  overflow-wrap: anywhere;
+}

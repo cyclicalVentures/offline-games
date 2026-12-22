@@ -1,5 +1,7 @@
 /** Exercise the deployed PWA through its normal controls with two independent offline installations. */
+import {exchangeCodes} from './wifi-pair';
 import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
 import { chromium, webkit, type Page } from 'playwright-core';
 import { gameCarriers, recoveryFor } from '../src/net/acoustic-channels';
 import { connectAudio, type SpeakerBurst } from './virtual-phones';
@@ -10,11 +12,27 @@ const args = process.argv.slice(2),
   url = args.find((a) => !a.startsWith('--')) ?? 'http://localhost:4173/';
 const length = (args.find((a) => a.startsWith('--length='))?.slice(9) ?? 'standard') as Length;
 assert.ok(length in LENGTHS);
-const audio = args.includes('--audio'),
+const wifi = args.includes('--wifi'), audio = args.includes('--audio'),
   count = Number(args.find((a) => a.startsWith('--players='))?.slice(10) ?? 2);
 assert.ok([2, 3, 4].includes(count));
 const limit = Number(args.find((a) => a.startsWith('--rounds='))?.slice(9) ?? LENGTHS[length].cap);
-const chrome = await chromium.launch(),
+// Disconnect the origin after installation while retaining the local network for WebRTC.
+// WebKit intercepts a routed navigation before its offline service worker can answer.
+let offline = false, origin = url;
+const gateway = wifi ? createServer(async (req,res) => {
+  if (offline) {res.writeHead(503).end(); return;}
+  try {
+    const target = new URL((req.url ?? '/').slice(1),url);
+    if (target.origin !== new URL(url).origin) {res.writeHead(400).end();return;}
+    const response = await fetch(target);
+    res.writeHead(response.status, {'content-type':response.headers.get('content-type') ?? 'application/octet-stream','cache-control':'no-store'}).end(Buffer.from(await response.arrayBuffer()));
+  } catch {res.writeHead(502).end();}
+}) : undefined;
+if(gateway){
+  await new Promise<void>(done => gateway.listen(0,'127.0.0.1',done));
+  origin = 'http://127.0.0.1:' + (gateway.address() as {port:number}).port + '/';
+}
+const chrome = await chromium.launch({args:wifi?['--disable-features=WebRtcHideLocalIpsWithMdns']:[]}),
   safari = await webkit.launch(),
   pages: Page[] = [],
   errors: string[] = [];
@@ -44,11 +62,9 @@ async function open(i: number) {
   const p = await context.newPage();
   pages.push(p);
   p.on('pageerror', (e) => errors.push(e.message));
-  await p.goto(url);
+  await p.goto(origin);
   await p.waitForFunction(() => !!document.querySelector('app-update[data-offline-ready=true]'));
-  await context.setOffline(true);
-  await p.reload();
-  await p.getByTestId('fleet-version').waitFor();
+  if (!wifi) await context.setOffline(true);
   return p;
 }
 async function captain(p: Page, i: number) {
@@ -76,9 +92,11 @@ async function report(p: Page) {
   return scores;
 }
 try {
-  const phones = await Promise.all(Array.from({ length: audio ? count : 1 }, (_, i) => open(i)));
+  const phones = await Promise.all(Array.from({ length: audio || wifi ? count : 1 }, (_, i) => open(i)));
+  offline = true;
+  await Promise.all(phones.map(async p => {await p.reload();await p.getByTestId('fleet-version').waitFor();}));
   const version = await phones[0].getByTestId('fleet-version').innerText();
-  if (audio) {
+  if (audio || wifi) {
     let weak = false, dropped = 0;
     const carriers = gameCarriers(18500);
     const alternate = carriers[recoveryFor(carriers)!];
@@ -87,13 +105,16 @@ try {
       dropped++;
       return false;
     };
-    const last = await Promise.all(phones.map((p, i) => connectAudio(p, i ? [phones[0]] : phones.slice(1), undefined, passes)));
+    const last = !audio ? [] : await Promise.all(phones.map((p, i) => connectAudio(p, i ? [phones[0]] : phones.slice(1), undefined, passes)));
     for (const [i, p] of phones.entries()) {
-      await p.getByTestId('fleet-nearby').click();
+      await click(p,wifi ? 'new-wifi' : 'new-sound');
       await click(p, i ? 'join-setup' : 'host-setup');
       if (!i) await chooseLength(p);
       await captain(p, i);
       await p.getByTestId(i ? 'fleet-join' : 'fleet-host').click();
+      if (i && wifi) {
+        await click(phones[0],'wifi-pair'); await exchangeCodes(phones[0],p);
+      }
       if (i)
         await phones[0]
           .getByText(['Harbor', 'Reed', 'Kelp', 'Coral'][i], { exact: true })
@@ -110,7 +131,7 @@ try {
     for (let r = 1; r <= limit; r++) {
       await Promise.all(phones.map(p => p.getByTestId('fleet-first-mate').click(wait)));
       const resume = args.includes('--resume') && r === 2;
-      if (args.includes('--resume') && r === 3) {
+      if (audio && args.includes('--resume') && r === 3) {
         const host = phones[0];
         await host.evaluate(() => {
           Object.defineProperty(document,'hidden',{configurable:true,value:true});
@@ -124,14 +145,20 @@ try {
       if (resume) {
         assert.equal(phones.length, 2);
         const [host, guest] = phones;
+        if(audio){
         await guest.evaluate(() => window.suspendTestSound());
         await guest.getByRole('button', {name:'Resume sound'}).click(wait);
         await guest.getByRole('button', {name:'Resume sound'}).waitFor({state:'hidden'});
+        }
         // Close after Ready has saved the guest's exact bytes, before its carrier backoff ends.
         await guest.getByTestId('fleet-ready').click(wait);
         await Promise.all(phones.map(p => p.reload()));
         await click(host,'resume-host');
         await click(guest,'resume-crew');
+        if(wifi){
+          await click(host,'menu');await click(host,'connections');await click(host,'wifi-pair');
+          await exchangeCodes(host,guest);await click(host,'close-sheet');
+        }
         await guest.getByRole('heading',{name:'Waiting for orders'}).waitFor(wait);
         const draft = await host.evaluate(key => JSON.parse(localStorage.getItem(key)!).order, 'last-light.fleet.local.'+FLEET_RULES+'.draft.host');
         assert.equal(draft.turn, r);
@@ -164,6 +191,7 @@ try {
           assert.equal(await contacts.count(), i === 0 ? count - 1 : 1);
           for (const row of await contacts.all()) {
             const report = await row.innerText();
+            if(wifi) { assert.doesNotMatch(report,/kHz|baud/); continue; }
             assert.match(report, /kHz.*dB SNR/);
             assert.match(report, /baud/);
             if (weak) assert.match(report.split('dB SNR')[0].split('baud').at(-1)!, new RegExp((alternate / 1000).toFixed(1) + ' kHz'));
@@ -186,7 +214,8 @@ try {
       console.log('Only', alternate, 'Hz reached the receiving microphones.', dropped, 'off-frequency bursts blocked.');
     }
     assert.ok(last.every((read) => read()?.pcm.length));
-    console.log('Microphone PCM exchanged with the host while all guests were isolated from one another.');
+    if(wifi) console.log('Direct WebRTC data channels exchanged sealed fleet orders.');
+    else console.log('Microphone PCM exchanged with the host while all guests were isolated from one another.');
   } else {
     const p = phones[0];
     await p.getByTestId('fleet-local').click();
@@ -249,4 +278,5 @@ try {
   throw error;
 } finally {
   await Promise.all([chrome.close(), safari.close()]);
+  if(gateway)await new Promise(done => gateway.close(done));
 }

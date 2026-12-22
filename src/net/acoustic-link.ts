@@ -6,6 +6,7 @@ import { Radio } from './radio';
 import type { PauseClock } from './pause-clock';
 
 export class AcousticLink implements Link {
+  readonly medium = 'sound';
   readonly mtu = MAX_PAYLOAD;
   readonly numChannels: number;
   private readonly usable = new Set<number>();

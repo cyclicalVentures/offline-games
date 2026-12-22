@@ -13,7 +13,10 @@ async function mount() {
       import('./games/naval/fleet/ui'),
       import('./net/acoustic-room'),
     ]);
-    const controller = new FleetController(openAcousticRoom, store),
+    const controller = new FleetController(async (role,name,game,options,changed) => {
+      const open = options.transport === 'wifi' ? (await import('./net/wifi-room')).openWifiRoom : openAcousticRoom;
+      return open(role,name,game,options,changed);
+    }, store),
       unmount = mountFleet(root, controller);
     window.addEventListener(
       'pagehide',

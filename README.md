@@ -1,6 +1,6 @@
 # Last Light
 
-Last Light is an offline naval strategy game for **two to four captains** on iPhone and Android. Play on one phone around a table or give each captain a phone and exchange orders by sound. The fleet game takes place on the Reaches. In **Standard**, capture islands, load their ruby piles and bring **8 rubies home**. A rival can take what you’re carrying, or sail through your shore guns to raid your vault. [Play Last Light](https://cyclicalventures.github.io/offline-games/) · [Audio check](https://cyclicalventures.github.io/offline-games/?radio=1) · [Rulebook](docs/naval-game-rules.md)
+Last Light is an offline naval strategy game for **two to four captains** on iPhone and Android. Play on one phone around a table or give each captain a phone and exchange orders by sound or local Wi-Fi. The fleet game takes place on the Reaches. In **Standard**, capture islands, load their ruby piles and bring **8 rubies home**. A rival can take what you’re carrying, or sail through your shore guns to raid your vault. [Play Last Light](https://cyclicalventures.github.io/offline-games/) · [Audio check](https://cyclicalventures.github.io/offline-games/?radio=1) · [Rulebook](docs/naval-game-rules.md)
 
 ## Before boarding
 
@@ -8,6 +8,12 @@ Last Light is an offline naval strategy game for **two to four captains** on iPh
 2. Open **Audio check** and give microphone access. Check both directions between each guest and the host at their actual seats. Every phone saves its name, carrier and transmit volume. For a shared phone choose **Pass one phone**.
 3. On separate phones choose **Play over sound**. One captain hosts, the others join. The host starts when everyone’s name appears. Keep the phones in the foreground and the host within earshot of every guest. Guests can tap **Ready** together.
 4. For a hardware test choose **Short**, put the phones offline after installation, and play until a captain brings 6 rubies home or round 16 ends. Both phones should agree on the vaults and the winner. You can resume a hosted game or rejoin after reopening the app.
+
+## Play over local Wi-Fi
+
+Connect all phones to the same Wi-Fi network or personal hotspot. On each phone choose **Play over Wi-Fi**. The host selects **Pair a phone**. The joining captain scans the host’s QR code and shows their reply code to the host. Repeat for each captain, then start the game. Both sides can also paste a pairing code or read a QR photo. If the network isolates devices, use the sound option.
+
+The direct WebRTC data channels use Decklink’s offline offer and reply format. The host pairs with each guest, with no discovery service or external relay. Wi-Fi and sound use the same sealed orders, numbered reveals, state checks and game saves. To reconnect a Wi-Fi guest during play, open **Menu → Connections → Pair a phone** on the host.
 
 ## Picking up a game
 
@@ -24,6 +30,14 @@ Open Last Light from its Home Screen icon while online. The cover checks for a n
 Fleet rules 15 introduce home vaults. Start a fresh table on the same rules version after updating your phones.
 
 A phone still showing 0.2.0 can use the standalone update page while online. It uses the same address on iPhone and Android. [Open the updater](https://cyclicalventures.github.io/offline-games/update.html)
+
+### Share a build between phones
+
+Open **Menu → Share a game update** on the cover of both installations. Choose **Local Wi-Fi** or **Sound**. Tap **Send update** on the newer phone and **Receive update** on the other. For Wi-Fi, the sender shows the first pairing code. Sound uses the carrier and volume from Audio check. Hold both phones in the foreground. Wi-Fi is considerably faster for a large download.
+
+Each chunk is saved locally before the receiver asks for the next offset. **Pause and close**, reopen either phone, or change links and choose Receive to pick up the same release. Unchanged files already on the phone count toward completion. Tap **Open updated game** after verification. The old game stays playable through an interrupted transfer.
+
+Both phones need the peer updater from **0.3.1** or later, installed online once. Offline sharing transfers the signed game and assets. The browser installs the service worker itself from the original site. For a shareable release, the publisher builds with the matching P-256 private key in `LAST_LIGHT_SIGNING_KEY_FILE`, `LAST_LIGHT_SIGNING_KEY`, or the publishing account’s `~/.config/last-light/release-signing.pem`. Only the public verification key is in the repository. Builds without the key still support the normal online updater and receiving signed releases.
 
 ## Pick a game
 
@@ -56,8 +70,10 @@ Vaults are checked after builds. If someone reaches the target, or the safety ca
 | Simultaneous shots, armor, sonar, captures and observations | `src/games/naval/fleet/combat.ts`, `visibility.ts` |
 | Fleet orders, config and deterministic session adapter | `src/games/naval/fleet/orders.ts` |
 | Portrait game, fleet dock, upgrades, replay and results | `src/games/naval/fleet/ui/` |
-| Shared pass-and-play and acoustic controller, sealed rounds and saves | `src/play/table-controller.ts`, `local-room.ts`, `turn-batch.ts`, `src/net/host-session.ts`, `client-session.ts` |
+| Shared pass-and-play, Wi-Fi and acoustic controller, sealed rounds and saves | `src/play/table-controller.ts`, `local-room.ts`, `turn-batch.ts`, `src/net/host-session.ts`, `client-session.ts` |
 | Encoded frames, independent codebook/Zstandard compression, acoustic paths and rates | `src/transport/payload-codec.ts`, `src/net/link.ts`, `acoustic-link.ts`, `rate-control.ts`, `src/modem/` |
+| Local Wi-Fi pairing and binary data channels | `src/transport/wifi/`, `src/net/wifi-room.ts` |
+| Signed peer release, durable chunks and transfer over either link | `src/peer-update/`, `scripts/release-manifest.ts` |
 | Install status, resumable offline download and recovery page | `src/pwa/`, `src/sw-template.js` |
 
 The host sends the seven-byte rules, seed, length, campaign and flagship configuration once. Each captain’s order then uses seven bytes for the flagship, repairs, upgrade and home port, plus one byte per vessel. The round uses the width of the largest fleet at the table, from eight to thirteen bytes per captain. Numbered reveals carry the orders in captain order and a state hash. A guest that detects a state mismatch asks for a replay. Its next receipt also tells the host which consecutive entries it still has, so a lost replay request can recover. Each phone resolves the same orders locally. Named players retain a persistent ID, so changing a name or matching a friend’s name does not change ownership.
@@ -138,12 +154,18 @@ These commands run the Fleet checks and reproduce the balance audit.
 
 ```sh
 node --import tsx scripts/e2e-fleet.ts http://localhost:4173/ --length=short
+node --import tsx scripts/e2e-fleet.ts http://localhost:4173/ --wifi --players=2 --length=short --resume
+npm run test:peer-update # Uses a publisher-signed dist
+npm run test:peer-update -- --finish-over-sound
+npm run test:peer-update -- --webkit-receiver
 node --import tsx scripts/e2e-fleet.ts http://localhost:4173/ --audio --players=2 --length=standard
 node --import tsx scripts/e2e-fleet.ts http://localhost:4173/ --audio --players=2 --rounds=2 --weak-link
 node --import tsx scripts/audit-naval.ts
 ```
 
 The update test installs a release in WebKit and Chromium, interrupts the download, retries it and reopens the game offline. Pass `--from=/path/to/a/published/build` to `scripts/e2e-pwa-update.ts` to check an installed release.
+
+The peer update tests take the HTTP origin offline between two installed browsers. They interrupt a transfer, reopen both clients, switch links and check that the received build launches twice offline. One direction uses sound for the first chunk and Wi-Fi to finish. The other direction finishes the final file over sound. Pass `--webkit-receiver` to use a WebKit receiver with the Chromium sender.
 
 The rules tests include the published opening, the lighthouse shootout, the submarine ambush and a three-game deterministic replay. Simulated lossy links isolate guests from each other and compare every round to local play. The browser audio check sends speaker PCM through separate offline Chromium and WebKit installations. The weak-link run blocks every carrier except 16.7 kHz during play. It checks the reported carrier at both ends and compares every round on both phones. Physical table results depend on the phones, speaker placement and room.
 

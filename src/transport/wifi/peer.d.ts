@@ -1,0 +1,9 @@
+import type {PairCode} from './signaling';
+export class PeerSession {
+  constructor(role:'host'|'join',offer:PairCode|null,changed:()=>void,log:(text:string)=>void);
+  id:string; stage:string; code:string; problem:string; readonly stopped:boolean;
+  waitingForHost?:boolean; needCamera?:boolean; channel:RTCDataChannel|null;
+  start(withCamera?:boolean):Promise<void>;
+  acceptAnswer(packet:PairCode):Promise<void>;
+  close(announce?:boolean):void;
+}

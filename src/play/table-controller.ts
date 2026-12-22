@@ -74,6 +74,8 @@ export class TableController<O, C extends { hulls?: H[] }, H extends string, G e
     }
   }
 
+  transport: 'wifi' | 'sound' = 'sound';
+  async pairWifi() { await this.room?.pair?.(); }
   get connections() { return this.room?.connections ?? []; }
 
   get state(): GameState {
@@ -165,7 +167,10 @@ export class TableController<O, C extends { hulls?: H[] }, H extends string, G e
     this.opening = new AbortController();
     this.kind = role;
     this.busy = true;
-    this.message = 'Opening microphone…';
+    if (resume) {
+      try { this.transport = this.store?.getItem(this.rules.save + '.' + role + '.transport') === 'wifi' ? 'wifi' : 'sound'; } catch {}
+    }
+    this.message = this.transport === 'wifi' ? 'Opening local Wi-Fi…' : 'Opening microphone…';
     this.onChange?.();
     try {
       const room = await this.open(
@@ -173,6 +178,7 @@ export class TableController<O, C extends { hulls?: H[] }, H extends string, G e
         name.trim(),
         this.adapter,
         {
+          transport: this.transport,
           gameId: this.rules.id,
           maxPlayers: this.rules.names.length,
           lobbyChoice: this.rules.hulls.indexOf(hull),
@@ -188,6 +194,7 @@ export class TableController<O, C extends { hulls?: H[] }, H extends string, G e
         return;
       }
       this.room = room;
+      try { this.store?.setItem(this.rules.save + '.' + role + '.transport', this.transport); } catch {}
       this.message = '';
     } catch (error) {
       if (generation !== this.generation) return;

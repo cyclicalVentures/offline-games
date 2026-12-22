@@ -366,7 +366,7 @@ function picker(v: Play, units: ChartUnit[]) {
     ]
       .filter(Boolean)
       .join(' · ');
-    const body = `${piece(u.kind)}<span class="fl-chart-row-name"><b>${escape(name)}</b><small>${escape(details)}</small></span>${flag(u.slot)}`;
+    const body = `${piece(u.kind)}${u.rubies ? icon('ruby','fl-manifest-gem') : ''}<span class="fl-chart-row-name"><b>${escape(name)}</b><small>${escape(details)}</small></span>${flag(u.slot)}`;
     return v.replay
       ? `<div class="fl-chart-choice">${body}</div>`
       : `<button type="button" class="fl-chart-choice" data-group-choice data-action="${u.vessel === null ? (mine ? 'flagship' : 'map-ship') : 'map-vessel'}" data-id="${u.vessel ?? u.slot}">${body}</button>`;
