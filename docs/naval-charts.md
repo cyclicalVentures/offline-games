@@ -1,6 +1,6 @@
 # Maps
 
-**The Reaches** is the map for the fleet rules, for 2 to 4 captains, in a Short, Standard or Long game. **Tern Sound**, for exactly four captains, and the four small maps belong to the older rules and leave the map picker until they're converted. The map explorer uses the same places, routes and starting crews as the game, and it works offline. [Explore the Reaches, Tern Sound and Open Sea](https://cyclicalventures.github.io/offline-games/docs/map-study.html)
+**The Reaches** is the map for the fleet rules, for 2 to 4 captains, in a Short, Standard or Long game. **Tern Sound**, for exactly four captains, and the four small maps belong to the older rules and leave the map picker until they're converted. The map explorer uses the same places, routes and starting crews as the game, and it works offline. [Explore the fleet map](https://cyclicalventures.github.io/offline-games/docs/map-study.html)
 
 ## What makes a map fun
 
@@ -17,11 +17,11 @@
 
 A Risk-sized map that grows with the table. Each captain adds a home bay, a frontier to the next bay clockwise, an island in the inner sea and a reef. With four captains that makes 41 places, 32 of them outposts in nine regions, with 31 places for three captains and 21 for two. Your flagship fights and races for the cards, while your vessels spread your flag, hunt and mine rubies.
 
-| Region | Outposts and starting crews | Each bot produces |
+| Region | Outposts and starting crews | Each bot produces per round |
 | --- | --- | --- |
-| **Bay** (one per captain) | Your scrapyard (yours, 2 bots), a power station (2 neutral bots), a second scrapyard (1 neutral bot) and an empty power station in the cove at the mouth of the bay. Plus your home port. | 1 |
-| **Frontier** (one per captain, between neighboring bays) | A scrapyard nearer the bay before it clockwise, a power station nearer the bay after it, and an outer island scrapyard at the edge of the map. All empty. | 2 |
-| **Inner sea** | One island power station per captain, in a ring around the lighthouse. All empty. | 2 |
+| **Bay** (one per captain) | Your scrapyard (yours, 2 bots), a power station (2 neutral bots), a second scrapyard (1 neutral bot) and an empty power station in the cove at the mouth of the bay. Plus your home port. | 10 titanium or 5 energy |
+| **Frontier** (one per captain, between neighboring bays) | A scrapyard nearer the bay before it clockwise, a power station nearer the bay after it, and an outer island scrapyard at the edge of the map. All empty. | 20 titanium or 10 energy |
+| **Inner sea** | One island power station per captain, in a ring around the lighthouse. All empty. | 20 titanium or 10 energy |
 | **Reefs** (not a region) | One per captain, on the ring between two neighboring islands. Nobody owns a reef. An ROV that ends a round there mines 1 ruby. | |
 
 **Routes** (68 with four captains).
@@ -84,6 +84,34 @@ These figures come from a Python prototype of the fleet rules. Four kinds of scr
 - **A richer start** (100 titanium and 60 energy, and upgrades at 20, 40 and 70). Captains had 3.2 upgrade levels by round 4 instead of 1.3.
 - **Energy.** When power stations made as much as scrapyards, captains ended with 270 to 450 energy unspent. At half, it's 100 to 200.
 - **Thrust.** With a lower starting thrust, the Gunboat's armor left it unable to go full speed, and Gunboat captains won far less often. A bare flagship now has three times its weight in thrust.
+
+## Fleet edition balance audit
+
+The shipping engine played **1,260 games** on the Reaches. The four scripted styles were a builder, fighter, cautious captain and first mate. Every ordered selection of styles was seated at each table size. Flagship types rotated with the seed. Each four-captain length used 240 games over ten seeds, three captains used 120 over five seeds and two used 60 over five. Run `node --import tsx scripts/audit-naval.ts --fleet` to reproduce the sweep.
+
+| Captains | Length | Half-time leader won | Raids/game | Flagship systems disabled/game | Vessels sunk/game | Last round changed the winner | Upgrade levels/captain | Level 3 paths/captain |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | Short | 93.33% | 5.68 | 1.50 | 2.27 | 0.00% | 6.65 | 0.47 |
+| 2 | Standard | 63.33% | 10.57 | 3.77 | 4.83 | 6.67% | 8.96 | 0.93 |
+| 2 | Long | 56.67% | 16.97 | 5.48 | 9.17 | 5.00% | 11.16 | 2.08 |
+| 3 | Short | 78.33% | 8.90 | 2.48 | 2.96 | 6.67% | 6.65 | 0.40 |
+| 3 | Standard | 46.67% | 15.42 | 6.20 | 8.54 | 14.17% | 8.34 | 0.74 |
+| 3 | Long | 70.83% | 20.57 | 10.30 | 14.03 | 20.00% | 9.61 | 1.71 |
+| 4 | Short | 82.92% | 12.20 | 3.28 | 4.78 | 6.67% | 6.78 | 0.46 |
+| 4 | Standard | 37.92% | 17.67 | 9.25 | 11.12 | 12.92% | 7.78 | 0.82 |
+| 4 | Long | 36.67% | 26.24 | 12.82 | 18.27 | 10.00% | 9.42 | 1.47 |
+
+**Standard, four captains.** The half-time leader won **37.92%**, about 18 percentage points below the prototype’s 56%. There were **17.67 raids** against 18.6 in the prototype. The last round put a different captain in first in **12.92%** against 14%. Flagships lost 9.25 systems per game against 7.1. The ships finished with 7.78 upgrade levels and 0.82 maxed paths per captain against 7.9 and 0.6.
+
+| Captains, Standard | Unique places visited by each captain | Neutral outposts at finish | Unspent titanium/captain | Energy/captain | Win share by seat | Win share by flagship: Gunboat / Cutter / Tug / Trader |
+| ---: | --- | ---: | ---: | ---: | --- | --- |
+| 2 | 13.15 / 13.08 | 1.72 | 32.71 | 109.15 | 41.67 / 58.33% | 28.33 / 31.67 / 16.67 / 23.33% |
+| 3 | 14.88 / 14.88 / 14.92 | 3.21 | 35.29 | 108.04 | 35.83 / 30.83 / 33.33% | 20.00 / 26.67 / 21.67 / 31.67% |
+| 4 | 15.11 / 15.24 / 15.13 / 15.13 | 4.91 | 35.06 | 104.74 | 25.21 / 25.00 / 26.88 / 22.92% | 24.17 / 19.58 / 18.13 / 38.13% |
+
+The four-captain Standard fleets averaged **35.06 unspent titanium** against the prototype’s 200–300. They spent more at the home port and ferried bots to existing flags. The Trader took 38.13% of the win credit. In Short four-captain games, raids ran high (12.20 against 7.5) and the final round changed the winner much less often (6.67% against 19%). These differences warrant table play. The published playtest knobs retain the rulebook values.
+
+A raid changes a rival flag. Repeated captures of one outpost count separately. The half-time statistic counts a win when any captain tied on points at halfway is among the final winners. In Standard four-captain games with a sole halfway leader, that captain won 30.65% of 199 games. The last-round statistic compares the leader after the penultimate round with the final standings, applying the outpost tiebreak both times. It counts a change when the two winner sets have no captain in common. Counting all changes to that set, including a shared win becoming a sole win, gives 14.17% at four. Seat and hull shares divide shared wins equally.
 
 ## Earlier Reaches results
 

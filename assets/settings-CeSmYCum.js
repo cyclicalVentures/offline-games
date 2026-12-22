@@ -1,4 +1,4 @@
-import{t as e}from"./defineProperty-SYR3ehuq.js";var t=16,n=new TextEncoder;function r(){let e=0;for(;!e;)e=crypto.getRandomValues(new Uint32Array(1))[0];return e}function i(e){return[`Amber`,`Blue`,`Coral`,`Golden`,`Jade`,`Silver`,`Teal`,`Violet`][e&7]+` `+[`Gull`,`Heron`,`Ibis`,`Loon`,`Osprey`,`Petrel`,`Puffin`,`Tern`][e>>>3&7]}function a(e){return n.encode(e.trim()).length<=16?``:`Use up to 16 UTF-8 bytes for your name. Some characters use more than one.`}var o={volume:.65},s=`
+import{t as e}from"./defineProperty-SYR3ehuq.js";var t=16,n=new TextEncoder;function r(){let e=0;for(;!e;)e=crypto.getRandomValues(new Uint32Array(1))[0];return e}function i(e){return[`Amber`,`Blue`,`Coral`,`Golden`,`Jade`,`Silver`,`Teal`,`Violet`][e&7]+` `+[`Gull`,`Heron`,`Ibis`,`Loon`,`Osprey`,`Petrel`,`Puffin`,`Tern`][e>>>3&7]}function a(e){return n.encode(e.trim()).length<=16?``:`Try a shorter name. There’s room for 16 plain letters, fewer with accents or emoji.`}var o={volume:.65},s=`
 class Capture extends AudioWorkletProcessor {
   constructor() { super(); this.buffer = new Float32Array(1024); this.used = 0; }
   process(inputs) {
