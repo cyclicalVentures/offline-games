@@ -1,78 +1,91 @@
 # Last Light: how to play
 
-**2 to 4 captains · 10 rounds on the Reaches, 8 on the smaller maps · about 50 minutes**
+**2 to 4 captains · the Reaches · Short (10 rounds), Standard (14) or Long (18) · about 5 minutes a round**
 
-You captain a ship crewed by robots. Bots you put ashore dig titanium and make energy. Bots aboard make your ship faster. Race to the lighthouse, capture outposts, trade fire with your rivals and bolt upgrades onto your ship. On the big map, your landing craft carry crews out to claim the rest of the sea. Whoever has the most points after the last round wins.
+You command a small fleet crewed by robots. Your flagship can't be sunk. Bots you put ashore dig titanium and make energy. Your home port builds landing craft to spread your flag, patrol boats to hunt, submarines that strike unseen and ROVs that mine rubies on the reefs. Each upgrade you fit takes your flagship further down one path, like engines, guns or armor. Race to the lighthouse, capture outposts and trade fire with your rivals. Whoever has the most points after the last round wins.
 
 Play on one phone passed around the table, or on everyone's phone, talking to each other by sound. [Play Last Light](https://cyclicalventures.github.io/offline-games/)
 
-These nine rules are the whole game. Everything else is printed on the card or upgrade you're looking at.
+These ten rules are the whole game. Everything else is printed on the card, upgrade or vessel you're looking at.
 
-## The game in nine rules
+## The game in ten rules
 
-1. **Play the card.** From round 2, every round has a card. Do what it says to score its points. Later cards are worth more, and if captains tie, they all score.
-2. **Set a course.** Hold position, sail one leg, or go full speed for two.
-3. **Engine, crane, guns.** Each costs 1 energy to use and works once a round. The engine gives you full speed. The crane captures outposts and lights the lighthouse. The guns fire.
-4. **Turn order.** Ships act 1st to 4th. You act 1st if you held position with a full crew of four. Every leg you sail and every missing crew member pushes you back a turn. Shots always land before captures.
-5. **Capture** an outpost by using your crane there. Each enemy bot working there holds you off one turn. At the lighthouse, your crane lights the lamp, which wins lighthouse cards.
-6. **Fire** at a ship in the same place as you. Pick its engine, crane or guns. A hit disables it and earns you 1 energy in salvage at the end of the round. If their guns still work, they return fire at yours.
-7. **Repairs** cost 1 titanium for each disabled system at the end of the round, and they're free at your home port. Ships never sink.
-8. **Bots ashore** make titanium at a scrapyard and energy at a power station: 1 a round each, or 2 out on the frontier. Spend titanium on upgrades, bots and landing craft. You never lose a bot, an upgrade or a point.
-9. **Landing craft** carry up to two bots, sail one leg a round and capture outposts for free. A landing craft's capture comes 3rd. A hit sends it home.
+1. **Ceasefire, then the cards.** The first rounds are a ceasefire. Claim neutral outposts and build up, but nobody can fire or capture another captain's outpost. After that, every round has a card. Do what it says to score its points. Later cards are worth more, and if captains tie, they all score.
+2. **Set a course.** Hold position, sail one leg, or go full speed for two. Sailing burns energy: your weight for one leg, three times your weight at full speed.
+3. **Turn order.** Ships act 1st to 4th. Your flagship acts 1st if it held position with a full crew of four. Every leg you sail and every missing crew member pushes you back a turn. Shots always land before captures.
+4. **Capture** an outpost by using your crane there, for 10 energy. Each enemy bot working there holds you off one turn. At the lighthouse, your crane lights the lamp, which wins lighthouse cards.
+5. **Fire** at anything you can see in the same place. Every gun shot uses 10 titanium and every torpedo 20. A laser runs on energy instead. A hit on a flagship disables the system you aimed at. A hit on any other vessel sinks it. A flagship whose guns still work returns fire.
+6. **Salvage and repairs.** Every hit earns the shooter titanium equal to the repair bill, which is a third of what the system or vessel is worth. The owner pays the bill to fix it at once, or the crew fixes it for free in a round or two. Flagships never sink. Sunk vessels go home for repairs.
+7. **Bots ashore** make titanium at a scrapyard and energy at a power station. Your flagship's generator adds 20 energy every round.
+8. **Build every round.** Your home port turns out one bot or vessel. Your flagship can fit one upgrade if it finishes the round at a place you own.
+9. **Rubies** are rare. ROVs mine them on reefs, and when the ceasefire ends, 2 wait at the lighthouse for the first captain to get there. Level 3 upgrades, submarines and the New lens card need them.
+10. **Hold a whole region** outside your bay and it scores 10 points at the end of every round.
+
+The scoreboard across the top of the screen always shows everyone's points.
 
 ## Setting up
 
-**The Reaches** is the main map and plays **10 rounds**. It grows with the table. Each captain brings a bay, a stretch of frontier and an island in the inner sea, so it has 19 places for two captains, 28 for three and 37 for four. Every outpost belongs to a named **region**, like the continents in Risk.
+**Pick a length.** The host picks one before the game. Standard is the one to play.
+
+| Length | Rounds | Ceasefire | Cards | Last light | About |
+| --- | --- | --- | --- | --- | --- |
+| Short | 10 | Rounds 1 and 2 | Rounds 3 to 9 | Round 10, 50 points | 50 minutes |
+| **Standard** | **14** | **Rounds 1 to 3** | **Rounds 4 to 13** | **Round 14, 70 points** | **70 minutes** |
+| Long | 18 | Rounds 1 to 4 | Rounds 5 to 17 | Round 18, 90 points | 90 minutes |
+
+In a Short game, whoever leads at half-time usually wins. Fleets and fights need the extra rounds of Standard to get going.
+
+**The Reaches** grows with the table. Each captain brings a bay, a stretch of frontier, an island in the inner sea and a reef. That's 21 places for two captains, 31 for three and 41 for four. Every outpost belongs to a named **region**, like the continents in Risk.
 
 | Region | What's there |
 | --- | --- |
-| Your bay | Your home port. Your scrapyard, with two of your bots. A power station with two neutral bots. A second scrapyard with one neutral bot. An empty power station in the cove at the mouth of the bay. Only you can enter or pass through your home port. |
+| Your bay | Your home port. Your scrapyard, with two of your bots. A power station with two neutral bots. A second scrapyard with one neutral bot. An empty power station in the cove at the mouth of the bay. Only your ships can enter or pass through your home port. |
 | Frontier | Between each pair of neighboring bays: an empty scrapyard near one bay, an empty power station near the other, and an empty outer island at the edge of the map. A gold strait joins the scrapyard and the power station. |
-| Inner sea | One empty island per captain, in a ring around the lighthouse. Each links to the lighthouse, to the next island around the ring and to the frontier behind it. |
+| Inner sea | One empty island per captain, in a ring around the lighthouse. A reef sits on the ring between each pair of neighboring islands. |
 | Lighthouse | In the middle, four legs from every home port. |
 
-With two captains, the two bays face each other and both frontiers lie between them. Frontier and inner-sea outposts produce double. [Map layouts and distances](naval-charts.md)
-
-The map picker also offers **Tern Sound**, with 27 places for exactly four captains, and four small maps with one corner per captain. These play 8 rounds without landing craft.
+With two captains, the two bays face each other and both frontiers lie between them. Frontier and inner-sea outposts produce double. Reefs aren't outposts: nobody owns them, but ROVs mine rubies there. [Map layouts and distances](naval-charts.md)
 
 Every outpost has room for **three bots**. Each captain:
 
-- Picks a **ship**. Each comes with one upgrade already fitted. See [ship upgrades](naval-ship-modules.md). New captains should take the Gunboat.
-- Starts at home with **four bots** aboard, a full crew, and **2 titanium and 3 energy** in the hold (2 energy on the small maps).
-- On the Reaches, also starts with **one empty landing craft** at home.
+- Picks a **flagship**. Each comes with the first level of one upgrade path. See [upgrades and vessels](naval-ship-modules.md). New captains should take the Gunboat.
+- Starts at home with **four bots** aboard, a full crew, and **100 titanium and 60 energy** in the hold.
+- Starts with **one empty landing craft** at home.
 - Owns **their scrapyard**, with **two bots** working it.
 
 Neutral bots at an outpost work for whoever captures it. Every bot keeps its name all game.
 
-**The cards.** Shuffle one card for each round from round 2 to the second-to-last round, turn the first one face up, and put **Last light** at the end. The smaller maps use the six standard cards. The Reaches adds **Secure a region** and a second **First strike**.
+**The cards.** Shuffle the twelve cards. Deal one face down for each round from the end of the ceasefire to the second-to-last round, reshuffling if the deck runs out, and put **Last light** at the end. Turn the first one face up.
 
 ## How a round goes
 
 | Step | What happens |
 | --- | --- |
-| **1. Orders** | Look at this round's card and the next one. In secret, set your course, pick which systems to use, and choose any crew moves, a build and orders for your landing craft. |
-| **2. Reveal** | Everyone reveals at once and pays energy. Crews move, then every ship and landing craft sails. |
-| **3. Action** | Ships act in turn order, 1st to 4th. On each turn, shots land, ships that were hit return fire, and then captures finish. |
-| **4. End of round** | Outposts change hands and produce. Then salvage, repairs and builds. Then score the card and turn up the next one. |
+| **1. Orders** | Look at this round's card and the next one. In secret, set courses for your flagship and vessels, pick what your crane and guns do, and choose any crew moves, repairs, builds and an upgrade. |
+| **2. Reveal** | Everyone reveals at once. Paid repairs are done. Everyone pays for sailing and the crane, crews move, then every ship sails. |
+| **3. Action** | Ships act in turn order, 1st to 4th. On each turn, shots land, flagships that were hit return fire, and then captures finish. |
+| **4. End of round** | Outposts change hands and the rubies at the lighthouse are taken. Bots produce, generators charge and ROVs mine. Then salvage, crew repairs and builds. Then score the card and your regions, and turn up the next card. |
 
-Round 1 has no card. A good opening is to sail to your bay's power station and capture it, which puts its two bots to work for you. On the Reaches, send your landing craft to capture your second scrapyard in the same round. A ship that starts a round with no energy gets 1 free, so you're never stuck.
+Round 1 is a good time to sail to your bay's power station and capture it, which puts its two bots to work for you. Send your landing craft to your second scrapyard in the same round, and have your home port build a bot.
 
 ## Orders
 
 | Order | Your choices |
 | --- | --- |
-| **Course** | Hold position, sail one leg, or go full speed along two. Full speed uses your engine. |
+| **Course** | Hold position, sail one leg, or go full speed along two. |
 | **Crane** | Capture the outpost where you end up, or light the lamp at the lighthouse. |
-| **Guns** | Pick a rival ship and the system to hit: engine, crane or guns. |
-| **Crew** | Only if you start the round at an outpost you own. Move bots between your ship and the outpost. At least one bot stays aboard. |
-| **Build** | One upgrade, bot or landing craft, built at the end of the round if you finish at a place you own and can pay. |
-| **Landing craft** | For each one: hold position or sail one leg, capture or not, and drop off or pick up bots if it starts at a place you own. |
+| **Guns** | Pick a rival flagship and the system to hit, or a rival vessel you can see. |
+| **Crew** | If you start the round at a place you own, move bots between your flagship, any landing craft there and the outpost. At least one bot stays aboard. |
+| **Vessels** | For each one: hold position or sail, capture or not for a landing craft, and **Weapons free** or **Hold fire** for a patrol boat or submarine. |
+| **Repairs** | Pay the bill for anything disabled or sunk, and it's fixed before anyone sails. |
+| **Home port** | Build a bot or a vessel. |
+| **Upgrade** | Fit the next level of any path. |
 
-You can use your engine, crane and guns all in one round if you have the energy. You pay when orders are revealed, even if things don't work out. A disabled system can't be used until it's repaired.
+You pay for sailing and the crane when orders are revealed, even if things don't work out. Each shot takes its titanium or energy from your hold as it's fired. Builds and upgrades are paid for at the end of the round. The phone won't let you order more than you can pay for.
 
 ## Turn order
 
-Your ship has four stations: hold, engine, crane and guns. Each bot aboard mans one. A fifth bot doesn't make you any faster.
+Your flagship has four stations: hold, engine, crane and guns. Each bot aboard mans one. A fifth bot doesn't make you any faster.
 
 | Bots aboard | Held position | Sailed 1 leg | Full speed, 2 legs |
 | --- | --- | --- | --- |
@@ -81,88 +94,157 @@ Your ship has four stations: hold, engine, crane and guns. Each bot aboard mans 
 | 2 | 3rd | 4th | Too late |
 | 1 | 4th | Too late | Too late |
 
-If you're too late, you still sail, but you can't do anything when you get there. So a ship already waiting somewhere usually beats one sailing in. Some upgrades let a system act earlier.
+If you're too late, you still sail, but you can't do anything when you get there. So a ship already waiting somewhere usually beats one sailing in. Quick loaders let your guns act a turn earlier, and a Turbine stops full speed from costing you a turn.
+
+Vessels have crews of their own:
+
+| Vessel | Acts |
+| --- | --- |
+| Patrol boat | 1st if it held position, 2nd after one leg, 3rd after two. |
+| Submarine | 1st if it held position, 2nd if it sailed. |
+| Landing craft | Its capture finishes 3rd, one turn later for each defending bot. |
+
+## Sailing and energy
+
+Everything that sails has a **weight**. A bare flagship weighs 20, and most upgrades on it add a little more. The phone shows your weight next to your engine. Landing craft weigh 6, patrol boats 8, submarines 12 and ROVs 4.
+
+- **One leg** costs your weight in energy. **Two legs** cost three times your weight, because pushing hard burns fuel. A bare flagship pays 20 for one leg and 60 for full speed.
+- **Full speed** needs a working engine, and its thrust must be at least double your weight. A flagship's engine has 60 thrust, and each of the first two Engineering upgrades adds 20. So a bare flagship can take on 10 more weight before it can't go full speed any more.
+- **Vessels** sail as far as their type allows: one leg, or two for a patrol boat or a submarine with Quiet running. They never enter a rival's home port.
+- **Your generator** makes 20 energy every round, so you're never stranded for long. Power stations make the rest.
 
 ## Capturing
 
 - **At an outpost you don't own,** your crane captures it. The enemy bots working there hold you off, so the capture finishes one turn later for each of them. Neutral bots don't resist. A capture that would finish after 4th fails.
-- **At the lighthouse,** your crane lights the lamp on your turn. That wins the card if it's a lighthouse card and you've brought what it asks for.
-- **The first to finish wins.** If your crane is disabled before your capture finishes, the capture fails.
+- **During the ceasefire** you can only capture neutral outposts.
+- **At the lighthouse,** your crane lights the lamp on your turn. That wins the card if it's a lighthouse card and you've brought what it asks for. After the ceasefire, the first crane at the lighthouse also takes the **2 rubies** waiting there. Captains who tie split them evenly, and anything that won't split stays for next time.
+- **The first to finish wins.** If your crane is disabled or your landing craft is sunk before the capture finishes, it fails.
 
 ## Firing
 
-Pick a rival ship and one of its systems. If that ship ends up in the same place as you after everyone sails, your shot lands on your turn and disables it.
+You can fire at anything you can see in the same place as you, once your shot comes round. Nothing fires during the ceasefire, and nothing in a home port can be hit.
 
-| You hit their | What happens this round |
+| Who fires | When | At what | Cost |
+| --- | --- | --- | --- |
+| Your flagship's guns | Your guns' turn | A rival flagship's engine, crane, guns or sonar, or a rival vessel. You pick. | 10 titanium |
+| Your flagship's laser, if you have one | Your guns' turn | A rival landing craft or patrol boat. It picks its own target and can't reach anything underwater. | 20 energy |
+| A patrol boat | Its turn | Rival vessels only: submarines first, then landing craft, then ROVs, then patrol boats. | 10 titanium |
+| A submarine | Its turn | A rival flagship's guns if they work, otherwise its crane. If several flagships are there, the one with the most points. If no flagship is there, a rival vessel: landing craft first, then ROVs, patrol boats and submarines. | 20 titanium |
+
+Patrol boats and submarines on **Weapons free** pick their own targets. Set them to **Hold fire** to keep them quiet. If you can't pay for a shot, it isn't fired.
+
+| You hit their | What happens |
 | --- | --- |
 | **Crane** | Their capture fails if it hasn't finished yet. |
 | **Guns** | Their shot fails if they haven't fired yet, and they can't return fire. |
-| **Engine** | Nothing this round. If it's still disabled next round, they can't go full speed. |
+| **Engine** | Nothing more this round. While it's down, they can't go full speed. |
+| **Sonar** | While it's down, their flagship can't find submarines or ROVs. |
+| **Vessel** | It sinks. Its capture or shot fails if it hasn't happened yet. At the end of the round it goes back to its home port with any bots aboard, damaged. |
 
-**Return fire.** Firing gives away your position. When you hit a ship and its guns still work, it returns fire at your guns straight away, for 1 energy if it has any. Guns fire once a round, so returning fire uses up any shot that ship had planned for later, and guns that have already fired can't answer. One volley answers everyone whose shots landed at the same moment. Ships return fire the moment they're hit, even if their own turn comes later or they're too late. **Hit their guns first and nothing comes back.**
+**Return fire.** Firing gives away your position. When a flagship is hit and its guns still work, it returns fire straight away at everything whose shot just landed on it. One volley answers them all, for 10 titanium. A flagship that fired at it loses its guns, and a vessel that fired at it sinks. Guns fire once a round, so returning fire uses up any shot that flagship had planned for later, and guns that have already fired can't answer. **Hit their guns first and nothing comes back.** Vessels don't return fire.
 
-Shots on the same turn land together, so two ships can disable each other at once.
+**What you can see.** Flagships, landing craft and patrol boats are always on the map. **Submarines and ROVs are hidden.** You only see one when it's within range of your sonar, or when a submarine fires: then everyone in that place sees it for the rest of the round, and it can be hit back.
 
-**Salvage.** Once the shooting's over, your crew picks through the wreckage. At the end of the round, after production, each system you disabled this round moves 1 energy from that ship's hold to yours, if they have any. Return fire salvages too. A shot that armor stops, or that hits something already disabled, gets nothing. So a hit pays for its own shot, and a captain who returns fire wins back what they lost. Nothing changes hands mid-fight, so a hit never costs anyone the cargo they're carrying for a lighthouse card. If two shots disable the same system at once, the first shooter clockwise from the target gets the salvage. If a ship can't pay everyone, it pays in the order the hits landed.
+**Rangefinder.** With a Rangefinder, your flagship's guns can hit ships one leg away, even from your home port. A ship hit from range can only return fire if it has a Rangefinder too.
 
-**Landing craft.** You can also fire at a rival landing craft in the same place as you. Landing craft have no guns, so nothing comes back. Its capture fails if it hasn't finished, and it's sent home with its bots at the end of the round. Hitting a landing craft doesn't count for First strike and salvages nothing.
+## Salvage and repairs
 
-**Home port is a safe harbor.** A ship that ends its move at home can't be hit, not even by return fire. A ship with a Rangefinder can fire out of its home port at a ship one leg away.
+**Repair bills.** A flagship system is worth 30, plus whatever you've paid for upgrades in its path: Gunnery for the guns, Engineering for the engine, Grappling hooks for the crane and Sonar for the sonar. A vessel is worth its price. The **repair bill** is a third of that, rounded up to the next 10.
 
-**Paying for guns.** Guns never cost more than 1 energy a round. If your guns return fire before the shot you ordered, the energy you already paid covers it. If you didn't order a shot, returning fire costs 1 energy if you have any left. Guns can still return fire with an empty hold.
+| What was hit | Worth | Repair bill | Crew fixes it in |
+| --- | --- | --- | --- |
+| A system with no upgrades | 30 | 10 | 1 round |
+| Guns with Quick loaders | 50 | 20 | 1 round |
+| Guns with Quick loaders and a Rangefinder | 90 | 30 | 2 rounds |
+| Landing craft or ROV | 30 | 10 | 1 round |
+| Patrol boat | 60 | 20 | 1 round |
+| Submarine | 90 | 30 | 2 rounds |
 
-## Repairs
+**Salvage.** At the end of the round, for every system you disabled and every vessel you sank, you collect titanium equal to its repair bill. It comes from the wreck, not from their hold, so the captain you hit loses nothing extra. Return fire counts. A shot that armor stops, or that hits something already down, gets nothing. The most upgraded system pays the most, but if it isn't their guns, expect return fire.
 
-At the end of the round, each disabled system costs 1 titanium to repair. Repairs at your home port are free. If you can't pay, it stays disabled until you can. When titanium is short, repairs go engine first, then crane, then guns. Repairs at home or next to a Workshop are always free.
+**Repairs.** Anything disabled or sunk can be fixed two ways:
 
-Ships never sink and are never sent home. You keep every bot, upgrade and point.
+- **Pay the bill** in your orders, and it's fixed before anyone sails that round.
+- **Wait**, and your crew fixes it for free: 1 round for anything worth up to 60, 2 rounds up to 120, and 3 beyond that. A basic system hit in round 5 is back at the end of round 6.
+
+A flagship that finishes a round in its home port is fully repaired for free. Your flagship never sinks, and you never lose a bot, an upgrade or a point.
 
 ## Outposts and production
 
-At the end of the round, the first capture to finish takes each outpost. The old owner's bots there go back aboard their own captain's ship, so nobody ever loses a bot. Neutral bots stay and work for the new owner. If two captures of the same outpost finish at the same moment, both fail. If your ship and your landing craft both capture the same outpost, they count as one capture. To put your own bots to work at an outpost you've just captured, move them ashore on a later round.
+At the end of the round, the first capture to finish takes each outpost. The old owner's bots there go back aboard their own captain's flagship, so nobody ever loses a bot. Neutral bots stay and work for the new owner. If two captures of the same outpost finish at the same moment, both fail. If your flagship and your landing craft both capture the same outpost, they count as one capture. To put your own bots to work at an outpost you've just captured, move them ashore on a later round.
 
-Then every bot ashore produces straight into its captain's hold: 1 titanium at a scrapyard or 1 energy at a power station. Frontier and inner-sea outposts produce 2 per bot, so up to 6 with all three bots in place. Outposts nobody owns produce nothing. There's no limit to what your ship can carry.
+Then everything produces straight into its captain's hold:
 
-## Landing craft
+| Source | Each round |
+| --- | --- |
+| A bot at a scrapyard | 10 titanium, or 20 on the frontier and inner sea |
+| A bot at a power station | 5 energy, or 10 on the frontier and inner sea |
+| Your flagship's generator | 20 energy |
+| An ROV on a reef | 1 ruby |
 
-Landing craft are small unarmed boats for spreading your flag across a big map. On the Reaches you start with one at home and can build a second.
-
-- **Sail** one leg a round. Landing craft can't go full speed and never enter a rival's home port.
-- **Carry** up to two bots. If a landing craft starts the round at a place you own, it can drop bots off to work, pick bots up, or swap bots with your ship if it's there. Your ship always keeps at least one bot.
-- **Capture** outposts you don't own. It's free and finishes **3rd**, one turn later for each defending bot. So a landing craft can't take an outpost with two or more defenders. Landing craft can't light the lighthouse.
-- **Put bots to work** at an outpost you've captured by dropping them off on a later round.
-- **Can be hit.** A ship's guns can fire at a landing craft in the same place. Its capture fails if it hasn't finished, and it's sent home with its bots at the end of the round.
-
-Upgrades only affect your ship. A landing craft's capture counts for Raid and for your outposts like any other.
+Outposts nobody owns produce nothing. There's no limit to what your hold can carry.
 
 ## Building
 
-Pick one build while you plan. You get it at the end of the round if your ship finishes at a place you own (your home port or one of your outposts) and you can pay.
+**Home port.** Every round, your home port can build one bot or one vessel, wherever your flagship is. It's ready at the end of the round. A new bot boards your flagship if it's at home. Otherwise it waits at the home port for your flagship or a landing craft to pick it up. A bot costs **30 titanium**. Vessels are below.
 
-| Build | Cost | What you get |
-| --- | --- | --- |
-| **Upgrade** | 2 or 3 titanium | Bolted into one of the three slots between your systems. It helps the systems next to it. Building into a full slot replaces what's there. |
-| **Bot** | 3 titanium | A new bot joins your crew. |
-| **Landing craft** | 3 titanium | A new, empty landing craft launches where your ship is. You can have two. |
+**Upgrades.** Every round, your flagship can fit one upgrade if it finishes the round at a place you own: your home port or one of your outposts. Upgrades come in seven paths of three levels, and you fit them in order. Level 1 costs 20 titanium, level 2 costs 40, and level 3 costs 70 plus 1 ruby. Nobody can afford everything, so most captains take one or two paths all the way. [Every upgrade](naval-ship-modules.md)
 
-The [ship upgrades](naval-ship-modules.md) page lists every upgrade, the four ships and some example builds.
+| Path | Level 1 | Level 2 | Level 3 |
+| --- | --- | --- | --- |
+| Gunnery | Quick loaders | Rangefinder | Laser |
+| Engineering | Turbine | Bigger generator | Damage control |
+| Armor | Armor plating | Heavy plating | Hardened hulls |
+| Marines | Grappling hooks | Assault boats | Garrison |
+| Industry | Better tools | Bigger outposts | Second slipway |
+| Sonar | Sonar | Long-range sonar | Listening posts |
+| Submarines | Quiet running | Torpedo factory | Wolfpack |
+
+## Your fleet
+
+You can have up to six vessels, counting landing craft. They're built at your home port and launch there. A sunk vessel is back at your home port at the end of the round, waiting for repairs.
+
+| Vessel | Cost | Weight | Sails | Seen | What it does |
+| --- | --- | --- | --- | --- | --- |
+| **Landing craft** | 30 | 6 | 1 leg | Always | Carries up to two bots and captures outposts. Unarmed. |
+| **Patrol boat** | 60 | 8 | Up to 2 legs | Always | Hunts rival vessels with its gun. It can't hurt a flagship. If you have Sonar, it carries it too. |
+| **Submarine** | 90 and 1 ruby | 12 | 1 leg | Hidden | Fires torpedoes at flagships and vessels from hiding. It can't capture. |
+| **ROV** | 30 | 4 | 1 leg | Hidden | Mines 1 ruby every round it ends on a reef. Any number can work one reef. Unarmed. |
+
+**Landing craft.**
+
+- **Carry** up to two bots. If a landing craft starts the round at a place you own, it can drop bots off to work, pick bots up, or swap bots with your flagship if it's there. Your flagship always keeps at least one bot.
+- **Capture** outposts you don't own. It's free and finishes **3rd**, one turn later for each defending bot. So a landing craft can't take an outpost with two or more defenders. Landing craft can't light the lighthouse.
+- **Put bots to work** at an outpost you've captured by dropping them off on a later round.
+
+A landing craft's capture counts for Raid and for your regions like any other.
+
+## Rubies
+
+Rubies are the rare third cargo, shown as a red gem.
+
+- **Where they come from:** an ROV on a reef mines 1 every round. When the ceasefire ends, 2 rubies wait at the lighthouse until a crane takes them.
+- **What they're for:** every level 3 upgrade costs 1, every submarine costs 1, and the New lens card needs 1.
 
 ## Scoring
 
-Each card is worth its round number in points, starting with 2 in round 2. **Last light**, in the final round, is worth 2 more than its round: **10** on an 8-round map and **12** on the Reaches. The phone always shows what a card is worth.
+Each card is worth ten times its round number, so a card in round 6 is worth 60. **Last light**, in the final round, is worth half that: **70** in a Standard game. The phone always shows what a card is worth.
+
+**Regions.** At the end of every round, each region outside your home bay where you own every outpost scores you **10 points**. That's a frontier, the inner sea or a rival's bay.
 
 A **race** goes to whoever does it first. A **hold** is checked at the very end of the round, after builds. If nobody does it, nobody scores. When a lighthouse card asks for cargo, the cargo leaves your hold the moment you light the lamp.
 
-| Card | Type | Who scores |
-| --- | --- | --- |
-| **Light the beacon** | Race | First to light the lamp. |
-| **New lens** | Race | First to light the lamp carrying 2 titanium, which you haul up for the new lens. |
-| **First strike** | Race | First to disable a rival ship's system. |
-| **Raid** | Race | First to capture an outpost from another captain. |
-| **Hold the strait** | Hold | Own both ends of a gold strait. |
-| **Refit** | Hold | Build an upgrade this round. |
-| **Secure a region** (Reaches) | Hold | Own every outpost in a region outside your home bay: a frontier, the inner sea or a rival's bay. |
-| **Last light** (final round) | Race | First to light the lamp carrying 1 titanium and 1 spare energy, which you haul up to the lamp. |
+| Card | Copies | Type | Who scores |
+| --- | --- | --- | --- |
+| **Light the beacon** | 2 | Race | First to light the lamp. |
+| **New lens** | 2 | Race | First to light the lamp carrying a ruby, which becomes the new lens. |
+| **First strike** | 2 | Race | First to land a hit on a rival's flagship or vessel. |
+| **Raid** | 2 | Race | First to capture an outpost from another captain. |
+| **Ambush** | 1 | Race | First to sink a rival vessel. |
+| **Hold the strait** | 1 | Hold | Own both ends of a gold strait. |
+| **Refit** | 1 | Hold | Fit an upgrade this round. |
+| **Secure a region** | 1 | Hold | Own every outpost in a region outside your home bay. |
+| **Last light** (final round) | | Race | First to light the lamp carrying 10 titanium and 10 spare energy, which you haul up to the lamp. |
 
 **Ties all score.** Captains who tie for a card each get the full points.
 
@@ -170,54 +252,60 @@ After the last round, the most points wins. If that's a tie, the captain with th
 
 ## What you can see
 
-Everyone can always see where the ships are, who owns what, the bots at every outpost, the scores and both cards. You can see everything about a rival ship when it's in the same place as you or one leg away: its crew, cargo, upgrades and damage. Farther away, the phone shows the last thing you saw and when you saw it. Orders stay secret until the reveal. Talk all you like, but deals aren't binding.
+Everyone can always see where the flagships, landing craft and patrol boats are, who owns what, the bots at every outpost, the scores and both cards. Submarines and ROVs are hidden unless your sonar finds them. You can see everything about a rival flagship when it's in the same place as you or one leg away: its crew, cargo, upgrades and damage. Farther away, the phone shows the last thing you saw and when you saw it. Orders stay secret until the reveal. Talk all you like, but deals aren't binding.
 
 ## Teaching the game
 
-For a first game, get everyone started together: *"Sail to your power station and capture it. Its two bots start making energy for you. Next round you can leave them there or bring one aboard."* Everyone can play from there. The phone helps:
+For a first game, get everyone started together: *"Sail to your power station and capture it. Send your landing craft to your second scrapyard. Tap your home port and build a bot."* The ceasefire means nobody can be attacked while they learn. The phone helps:
 
-- While you plan, it shows when you'll act and what any rival you can see could do.
+- While you plan, it shows when you'll act, what you'll pay and what any rival you can see could do.
 - It warns you about a capture that can't work, a shot at a ship that won't be there, or a move that's too late.
 - New captains can ask the first mate for orders and accept them with one tap.
 
-**For a table with mixed experience,** give newer captains the Gunboat and a fifth bot working at their scrapyard. Losing a fight costs a little titanium and energy, never anything permanent, and returning fire wins the energy back. So new captains can join fights from round one.
+**For a table with mixed experience,** give newer captains the Gunboat. Its armor takes the first hit every round. Losing a fight costs a round or a little titanium, never a bot, an upgrade or a point, and returning fire earns salvage back.
 
 ## Three examples
 
-**An opening move.** Blue sails from home to its power station and captures it. With four bots aboard and one leg sailed, Blue acts 2nd. The station is neutral, so the capture finishes 2nd and its two bots now work for Blue. At the end of the round the scrapyard makes 2 titanium and the station makes 2 energy. A Gunboat on Tern Sound finishes the round with 4 energy and 4 titanium. If Blue sails on to its second scrapyard next round and captures that too, Blue ends round 2 with 5 energy and 7 titanium before spending anything.
+**An opening move.** Blue's Gunboat weighs 26 with its armor plating. In round 1 it sails one leg to Blue's power station for 26 energy and captures it with the crane for 10 more. With four bots aboard and one leg sailed, Blue acts 2nd. The station is neutral, so the capture finishes 2nd and its two bots now work for Blue. Blue's landing craft sails one leg to the second scrapyard for 6 energy and captures it 3rd. Blue also has the home port build a bot. At the end of the round, the two scrapyards make 30 titanium, the power station makes 10 energy and the generator makes 20. The bot costs 30 and waits at home. Blue finishes round 1 with 100 titanium and 48 energy.
 
-**A shootout at the lighthouse.** Neither ship has armor. It's round 6, the card is Light the beacon, worth 6, and Blue leads Gold 14 to 10. Both ships have been waiting at the lighthouse with four bots, so both act 1st. Gold orders its crane and fires at Blue's crane. Blue orders only its crane. Shots land first: Gold's hit disables Blue's crane. Blue's guns haven't fired yet, so Blue returns fire and disables Gold's guns. Then the cranes: only Gold's still works, so Gold lights the lamp and scores 6 to lead 16 to 14. At the end of the round, each salvages 1 energy from the other and both pay 1 titanium for repairs. If Gold had fired at Blue's guns instead, nothing would have come back, but Blue would have lit the lamp too and both would have scored.
+**A shootout at the lighthouse.** It's round 8, the card is Light the beacon, worth 80, and neither flagship has armor. Gold's guns have Quick loaders and a Rangefinder, so they're worth 90. Blue's crane has Grappling hooks, so it's worth 50. Both ships have been waiting at the lighthouse with four bots, so both act 1st. Gold orders its crane and fires at Blue's crane. Blue orders only its crane. Shots land first, and Gold's hit disables Blue's crane. Blue's guns haven't fired yet, so Blue returns fire and disables Gold's guns. Then the cranes: only Gold's still works, so Gold lights the lamp and scores 80. At the end of the round, Gold salvages 20 titanium for Blue's crane and Blue salvages 30 for Gold's guns. In round 9, Blue can pay 20 to have the crane fixed before sailing, or wait for the crew to finish it at the end of the round. Gold's guns are worth more, so they cost 30 or two rounds. If Gold had fired at Blue's guns instead, nothing would have come back, but Blue would have lit the lamp too and both would have scored.
 
-**A raid and a defense, on a small map.** Neither captain has armor or a timing upgrade. Red has two bots working its scrapyard, and Red's ship is at the lighthouse. Gold is at its power station, across the strait from Red's scrapyard. Gold sails over with four bots and starts a capture. Gold acts 2nd, but Red's two bots hold it off for two turns, so the capture would finish 4th. Red sees it coming. Red goes full speed from the lighthouse through its power station to its scrapyard, arrives 3rd and fires at Gold's crane. That's before Gold's capture finishes, so it fails. Gold returns fire and disables Red's guns. At the end of the round, each salvages 1 energy from the other and both pay 1 titanium for repairs. Next time, Gold might bring Grappling hooks, or a friend.
+**A submarine ambush.** It's round 6 and the card is Ambush, worth 60. Red's submarine is waiting, hidden, at a frontier power station Red owns, with no bots there. Gold sends a landing craft in with two bots to capture it, and a patrol boat sails one leg alongside as escort. Red's submarine held position, so it fires 1st. Its torpedo costs 20 titanium and sinks the landing craft, so Gold's capture fails. Firing gave the submarine away, so Gold's patrol boat, acting 2nd, fires on it and sinks it. Red scores Ambush for the first sinking. At the end of the round, Red salvages 10 for the landing craft and Gold salvages 30 for the submarine, and both wrecks are back at their home ports. Without the escort, Red's submarine would have slipped away unseen.
 
 ## Playing over sound
 
 Put the host where every other phone can hear it. Each other phone only needs to talk to the host. Everyone can tap **Ready** at the same time. Each phone answers on its own pitch, and the host listens to all of them at once before confirming. If one phone is hard to hear, it can try again in its own time slot.
 
-The host is a captain with the same orders as everyone else. All phones start from the same map, seed, ships, bot names, card order and rules version. A phone sends its round, course, crane and gun orders, and any crew move or build, in about four bytes before compression. On the Reaches, landing craft orders and the bigger map add about three more. The host collects one final set of orders from each captain, then sends one numbered reveal in seat order. Each phone then plays the round out itself. Ships, shots and bots move on every phone without any more sound. Every phone holds the full game and hides what its captain can't see. Hidden information works on the honor system.
+The host is a captain with the same orders as everyone else. All phones start from the same map, seed, length, flagships, bot names, card order and rules version. Orders are small: a flagship's course, crane, guns, crew move, repairs, build and upgrade fit in a few bytes, and each vessel adds about one more. The host collects one final set of orders from each captain, then sends one numbered reveal in seat order. Each phone then plays the round out itself. Ships, shots and bots move on every phone without any more sound. Every phone holds the full game and hides what its captain can't see, including hidden submarines and ROVs. Hidden information works on the honor system.
 
 Each phone reports the last reveal it played. A repeated reveal is acknowledged again but only played once. If a phone misses a round, replay the missing reveals or restore a confirmed save. The save holds:
 
-- the round, who owns what and the bots at each outpost
-- each ship's position, crew, cargo, upgrades and damage
-- each landing craft's position and the bots aboard
+- the round, the length, who owns what and the bots at each outpost
+- each captain's titanium, energy, rubies and upgrades
+- each flagship's position, crew and damage, with how long each repair has left
+- each vessel's position, bots aboard and damage
+- whether the lighthouse rubies are still there
 - the scores and the card order
 
-Pick up planning from the same round. If a reveal goes missing, the game pauses. If a captain has really stepped away, the table can agree out loud to have that ship hold position and do nothing. If the host drops out, pause until the group can pick up from the last round everyone agreed on.
+Pick up planning from the same round. If a reveal goes missing, the game pauses. If a captain has really stepped away, the table can agree out loud to have their fleet hold position and do nothing. If the host drops out, pause until the group can pick up from the last round everyone agreed on.
 
-**Campaign.** Play three games, first on the Reaches and then on two other maps, and add up each captain's points. Rotate home ports and reshuffle the cards each game. Every map starts fresh, so whoever finished last gets a clean start. If the highest totals are equal, those captains share the win.
+**Campaign.** Play three games and add up each captain's points. Rotate home ports and reshuffle the cards each game. Every game starts fresh, so whoever finished last gets a clean start. If the highest totals are equal, those captains share the win.
+
+The fleet rules are written for the Reaches. Tern Sound and the four small maps use the older rules and leave the map picker until they're converted.
 
 ## Playtest knobs
 
+These are the numbers to change first if something feels off at the table. The simulation results behind them are in [Maps](naval-charts.md#fleet-rules-in-simulation).
+
 | Knob | Starting value | Change it if |
 | --- | --- | --- |
-| Repair cost | 1 titanium per system | Fights feel free: raise it to 2. Or a damaged captain can't afford to fight back: make the first repair each round free. |
-| Return fire | Always, if the guns work | Nobody fires at anything but guns: only ships that held position return fire. |
-| Card values | Round number, Last light 2 more | The winner is obvious before the last round: raise the late cards. Or the last round decides too many games: make Last light worth just its round number. |
-| Salvage | 1 energy for each system you disable | Fighters run away with the game: drop it. Or fighting still doesn't pay: salvage 1 titanium as well. |
-| Reaches cards | Secure a region and a second First strike | Fighting crowds out building and racing: swap the second First strike for a second Light the beacon. |
-| Starting cargo | 2 titanium, and 3 energy (2 on small maps) | Round 1 feels forced, or energy never runs short. |
-| Defense | Each bot ashore holds off a capture one turn | Raids never happen, or no outpost survives its owner sailing away. |
-| Rounds | 10 on the Reaches, 8 elsewhere | Reaches games run past an hour: play 8. Landing craft still claim most of the map, but there are fewer raids and an early leader is safer. |
-| Landing craft | Start with one, build a second for 3 titanium | The map stays empty: start with two. Or landing craft take everything and ships never fight: make them cost 4. |
-| Titanium | One build a round | Titanium piles up late in the game: allow two builds a round, or try the Hull extension on the [ship upgrades](naval-ship-modules.md) page. |
+| Lighthouse rubies | 2, for the first crane after the ceasefire | Whoever goes for them just gets shot, so nobody does: give 1 to each of the first two captains, or drop it. In two-captain simulations, the aggressive captain won 60% of games with the rubies and 45% without. |
+| Salvage | Equal to the repair bill | Fighters run away with the game: halve it. |
+| Last light | Half its round's value | The winner is obvious before the last round: make it worth its full round. |
+| Ceasefire | 3 rounds in Standard | Captains are bored before the guns come out: make it 2. |
+| Region points | 10 a round for each region outside your bay | Nobody bothers taking whole regions: make it 20. |
+| Upgrade costs | 20, 40, then 70 and a ruby | Nobody reaches level 3: make it 60. Or everyone maxes a path by round 8: make it 90. |
+| Home port | One bot or vessel a round | Titanium piles up: let it build two a round. |
+| Power stations | 5 energy a bot, 10 out on the frontier | Energy piles up: make it 4 and 8. Or fleets can't afford to sail: make it 10 and 20. |
+| Generator | 20 energy a round | A captain with no power stations is stuck: make it 30. |
+| Vessel limit | 6, counting landing craft | Phones slow down or orders get too long: make it 4. |

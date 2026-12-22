@@ -1,6 +1,6 @@
 # The game screen
 
-Last Light should feel like a game, not a form. Everything happens on the map and on your ship. You drag, tap and watch, and the only text is short and says what's going on. Nobody should need to read a rules page to play round one.
+Last Light should feel like a game, not a form. Everything happens on the map and on your flagship. You drag, tap and watch, and the only text is short and says what's going on. Nobody should need to read a rules page to play round one.
 
 These games show what we're after:
 
@@ -16,23 +16,23 @@ Wording follows [Words](naval-words.md).
 The phone is held upright, and nothing ever scrolls.
 
 ```
-┌────────────────────────┐
-│ Round 4/10  ⚡5 ▮3 ★12  │  top bar: round, energy, titanium, points
-│ RAID · 4 pts   next ▸  │  the card. Tap it to see the next one.
-├────────────────────────┤
-│                        │
-│                        │
-│        THE MAP         │  square, full width
-│   drag your ship,      │  pinch to zoom, drag to pan
-│   pinch to zoom        │
-│                        │
-│                        │
-├────────────────────────┤
-│  YOUR SHIP, SIDE-ON    │  engine · hold · crane · guns
-│  [ENG]─[HOLD]─[CRANE]─[GUNS]
-│  bots at their posts   │  upgrades sit between the systems
-│  ⚡⚡⚡▢▢     [ READY ]  │  energy cells, Ready lever
-└────────────────────────┘
+┌──────────────────────────┐
+│ ★ Blue 212  Red 180 ...  │  scoreboard: every captain, in rank order
+│ R6/14 ▮120 ⚡48 ♦1 Raid 60│  round, your cargo, the card and its points
+├──────────────────────────┤
+│                          │
+│                          │
+│          THE MAP         │  square, full width
+│     drag your ships,     │  pinch to zoom, drag to pan
+│     pinch to zoom        │
+│                          │
+│ [LC] [PB] [SUB]          │  fleet dock: vessels ready to drag
+├──────────────────────────┤
+│  YOUR FLAGSHIP, SIDE-ON  │  engine · hold · crane · guns (+ sonar dome)
+│ [ENG]-[HOLD]-[CRANE]-[GUNS]
+│  weight 26/30   [REFIT]  │  weight against the full-speed limit
+│  ⚡=====---    [ READY ]  │  energy, with this round's cost shaded
+└──────────────────────────┘
 ```
 
 Why portrait:
@@ -45,27 +45,43 @@ Why portrait:
 The two halves change with what you're doing:
 
 - **Aiming:** the bottom half shows the enemy ship you're aiming at.
-- **Replay:** the map grows and your ship shrinks to a strip along the bottom, so you can still see your systems take hits.
+- **Refit:** the bottom half becomes the upgrade paths.
+- **Replay:** the map grows and your flagship shrinks to a strip along the bottom, so you can still see your systems take hits.
 
 On a small phone like an iPhone SE, the ship strip gets shorter, but nothing should scroll or overlap.
 
+## The scoreboard
+
+A strip across the very top shows every captain's flag and points, in rank order, all game long. It's how everyone knows who to chase.
+
+- The leader's flag has a small crown.
+- After each replay, points fly up from the map into the strip and the flags slide into their new order.
+- Tap the strip and it drops down to show where each captain's points came from: cards, regions and the last round. Tap again to close it.
+- Under it, a second line shows the round ("R6/14"), your titanium, energy and rubies, and the card with its points. Tap the card to see the next one.
+
 ## Planning a round
 
-**Sailing.** Drag your ship along a route. A ghost ship waits where you'll end up, with a badge showing when you'll act: **1st**, **2nd**, **3rd**, **4th**, or **Too late** in red. Drag on for a second leg and the engine glows for **Full speed**. To hold position, tap your ship and the ghost goes back.
+**Sailing.** Drag your flagship along a route. A ghost ship waits where you'll end up, with a badge showing when you'll act: **1st**, **2nd**, **3rd**, **4th**, or **Too late** in red. Drag on for a second leg and the engine glows for **Full speed**. To hold position, tap your ship and the ghost goes back. If you're too heavy for full speed, the second leg won't stick and the weight gauge flashes "Too heavy for full speed".
 
-**Energy.** Your ship has a row of energy cells. Every action you order drains one as you order it. If you can't afford something, the cell flashes red and the order springs back.
+**Energy.** The energy bar shows what you have, with this round's cost shaded in as you give orders: each leg, the crane and every vessel's course. If an order costs more than you have, the shaded part turns red and the order springs back.
 
-**Capturing.** When your ghost ship is at an outpost you can capture, a flag pops up over it. Tap it and your crane lights up. The badge shows when the capture finishes, like "Captured 3rd". You can see the enemy bots on the outpost bracing, one for each turn they'll hold you off. At the lighthouse the flag is a lamp.
+**Capturing.** When your ghost ship is at an outpost you can capture, a flag pops up over it. Tap it and your crane lights up. The badge shows when the capture finishes, like "Captured 3rd". You can see the enemy bots on the outpost bracing, one for each turn they'll hold you off. At the lighthouse the flag is a lamp. While the rubies are still there, a small chest sits beside the lamp with "♦2".
 
-**Firing.** Tap your guns and a crosshair appears. Drag it onto a rival ship on the map, and the bottom half flips to show that ship side-on, as you last saw it. Drop the crosshair on its engine, crane or guns. If they'll return fire, their guns swing toward you and glow. Aim at their guns and they stay still. Drag the crosshair away to hold fire.
+**Firing.** Tap your guns and a crosshair appears. Drag it onto a rival ship on the map, and the bottom half flips to show that ship side-on, as you last saw it. Drop the crosshair on its engine, crane, guns or sonar dome. Each system shows the salvage it would pay. If they'll return fire, their guns swing toward you and glow. Aim at their guns and they stay still. To fire at a vessel, drop the crosshair on it on the map. Drag the crosshair away to hold fire. During the ceasefire your guns are covered, with a tag that says "Guns free in round 4".
 
-**Crew.** Your bots are little figures at their stations. An empty station shows as a dark gap. At an outpost you own, drag a bot off the ship onto the outpost, or the other way. The turn badge updates straight away, since fewer crew means you act later.
+**Crew.** Your bots are little figures at their stations. An empty station shows as a dark gap. At a place you own, drag a bot between your flagship, a landing craft and the outpost. The turn badge updates straight away, since fewer crew means you act later.
 
-**Building.** Tap an empty upgrade slot between two systems. A tray slides up with upgrade cards, each with a picture, a name, a cost and one line on what it does. Drag one into the slot, and the systems it helps glow. Bots and landing craft are in the same tray. Away from your own places, the slots show a lock.
+**Your fleet.** Vessels sit in the fleet dock along the bottom of the map until you drag them, and on the map once they're out. Each type has its own silhouette: a flat landing craft with a ramp, a sleek patrol boat, a submarine's periscope and a small yellow ROV. Drag each one like your flagship. A small switch on patrol boats and submarines flips between **Weapons free** and **Hold fire**. Your own submarines and ROVs are drawn half-transparent, so you remember rivals can't see them.
 
-**Landing craft.** Landing craft get their own small silhouette, a flat boat with a ramp. Drag them like your ship, one leg at a time. Drag bots between your ship and a landing craft when they're together, or between a landing craft and an outpost you own. Captures work the same as for your ship.
+**Building.** Tap your home port and a tray slides up with a bot and the four vessels, each with a picture, a cost and one line on what it does. Drag one onto the port. It's ready at the end of the round.
 
-**First mate.** A small portrait of your first mate. Tap it and the suggested orders play into place: the ghost ship slides over and the systems power up. New captains see what a good move looks like, and they can change any of it.
+**Upgrades.** Tap **Refit** and the bottom half shows the seven paths side by side, each a column of three. Levels you have are lit, the next one in each path glows if you can afford it, and the rest are dim. Tap one to see what it does and its weight, then drag it onto your ship. Away from your own places the Refit button shows a lock.
+
+**Repairs.** A disabled system goes dark, and a sunk vessel sits at your home port with smoke. Each shows a wrench with the rounds left until your crew finishes it for free. Tap it for **Fix now**, with the titanium it costs.
+
+**Sonar.** If you have Sonar, faint rings show its range around your flagship and patrol boats. A rival submarine or ROV inside them shows with a ping.
+
+**First mate.** A small portrait of your first mate. Tap it and the suggested orders play into place: the ghost ship slides over, vessels move and the systems power up. New captains see what a good move looks like, and they can change any of it.
 
 **Ready.** A big brass lever, like a ship's engine telegraph. Pull it to lock in your orders. When everyone's ready, the phones talk.
 
@@ -73,48 +89,53 @@ On a small phone like an iPhone SE, the ship strip gets shorter, but nothing sho
 
 ## Reading the map
 
-- **Territory.** Each outpost and the water around it is tinted in its owner's color, like Risk. Regions have a thin outline. When a Secure a region card is up or coming next, regions you're close to shimmer with a count like "2/3".
-- **Places.** Every place has its own name and an icon for what it makes. Double outposts show a gold ×2. Up to three little bots stand at each outpost in their owner's color.
-- **Ships.** Ships should be bigger than they are now, each flying its flag. A rival you can't currently see is drawn faded, labeled "Seen round 3".
-- **The sea.** Draw coastlines, islands and the gold straits, so it reads as a sea and not a diagram.
+- **Territory.** Each outpost and the water around it is tinted in its owner's color, like Risk. Regions have a thin outline. A region you own outright glows in your color with a small "+10". When a Secure a region card is up or coming next, regions you're close to shimmer with a count like "2/3".
+- **Places.** Every place has its own name and an icon for what it makes. Double outposts show a gold ×2. Up to three little bots stand at each outpost in their owner's color. Reefs show as a ring of coral with a red gem.
+- **Ships.** Flagships are the biggest ships on the map, each flying its flag. A rival you can't currently see up close is drawn faded, labeled "Seen round 3".
+- **The sea.** Draw coastlines, islands, reefs and the gold straits, so it reads as a sea and not a diagram.
 - **Tapping.** Tap a place for a small card with its name, owner, bots and what it makes. Tap a rival ship to see it side-on in the bottom half.
 
 ## The replay
 
 This is where the game pays off, so it should be fun to watch.
 
-- **Start.** It starts by itself when the reveal arrives. All ships and landing craft sail at once.
+- **Start.** It starts by itself when the reveal arrives. Paid repairs spark back to life, then all ships sail at once.
 - **Turns.** Turns 1st to 4th play out with a marker across the top, and turns where nothing happens are skipped.
-- **Shots.** A tracer streaks from ship to ship and the system that's hit flashes and sparks. When it's your system, it goes dark and smokes in the bottom half. Return fire streaks back.
+- **Shots.** A tracer streaks from ship to ship and the system that's hit flashes and sparks. When it's your system, it goes dark and smokes in the bottom half. Return fire streaks back. A torpedo leaves a wake from nowhere, and the submarine that fired it appears.
+- **Sinking.** A sunk vessel tips and slides under, then reappears at its home port with smoke.
 - **Captures.** Bots jump ashore, the old flag comes down and the new one runs up. A failed capture shakes and drops back.
-- **The lighthouse.** The lamp lights in the winner's color.
-- **End of round.** Production floats up over each outpost ("+2") and flies into your hold. Salvaged energy flies from each damaged ship to whoever hit it. A bot with a wrench fixes each dark system, and the titanium it costs ticks off. Card points fly to the scoreboard.
+- **The lighthouse.** The lamp lights in the winner's color. The ruby chest flies to whoever took it.
+- **End of round.** Production floats up over each outpost ("+20") and flies into your hold. ROVs on reefs flash a red gem. Salvaged titanium flies from each wreck to whoever hit it. A bot with a wrench works on each dark system. Card and region points fly up to the scoreboard.
 - **Controls.** Tap to speed up, or Skip to jump to the end. A single line along the bottom says what's happening, like "Red fires on your crane. Direct hit."
-- **Sound.** Short effects for guns, hits, splashes, captures, the lamp and points. They only play while the phones aren't sending or listening, so they can't interfere with the sound link. There's a mute switch in the menu.
+- **Sound.** Short effects for guns, torpedoes, hits, splashes, captures, the lamp and points. They only play while the phones aren't sending or listening, so they can't interfere with the sound link. There's a mute switch in the menu.
 - **Vibration.** A short buzz on Android when you're hit. iPhone web apps can't vibrate, so skip it there.
 
 ## First game
 
 Round 1 shows a pointing hand, once, and players can skip it:
 
-1. "Drag your ship to the power station."
+1. "Drag your flagship to the power station."
 2. "Tap the flag to capture it."
 3. "Drag your landing craft to the scrapyard."
-4. "Pull Ready."
+4. "Tap your home port and build a bot."
+5. "Pull Ready."
 
-After the round 1 replay, it adds one line: "Your bots at the power station make energy every round." That's all the teaching. Everything else is learned by playing. The How to play page holds the nine rules with pictures.
+After the round 1 replay, it adds one line: "Your bots at the power station make energy every round. Nobody can attack you until round 4." That's all the teaching. Everything else is learned by playing. The How to play page holds the ten rules with pictures.
 
-## Choosing your ship
+## Starting a game
 
-The four ships sit side by side as big side-on pictures with their starting upgrade drawn on. Each has a name and one line on how it plays. The Gunboat gets a "Good first ship" ribbon.
+The host picks a length with three big buttons: **Short** (about 50 minutes), **Standard** (about 70 minutes, marked as the one to play) and **Long** (about 90 minutes).
+
+**Choosing your flagship.** The four flagships sit side by side as big side-on pictures, with their starting upgrade drawn on. Each has a name and one line on how it plays. The Gunboat gets a "Good first ship" ribbon.
 
 ## End of the game
 
-The final scoreboard has the ships sailing into port in finishing order. Then come the awards:
+The final scoreboard has the fleets sailing into port in finishing order. Then come the awards:
 
 - **Admiral:** most points.
 - **Sharpshooter:** most hits.
 - **Harbor master:** most outposts.
+- **Silent service:** most hits by submarines.
 - **Comeback:** biggest climb in the last three rounds.
 - **Iron hull:** took the most hits and kept fighting.
 
@@ -124,11 +145,13 @@ A points-by-round chart shows how the game swung, and a **Rematch** button start
 
 We have about six days. Build in this order, and test each step on a real iPhone and Android before moving on:
 
-1. The split layout, dragging to sail, the ship view with tapping to power systems, and the Ready lever.
-2. The crosshair and the enemy ship view.
-3. The replay: sailing, shots, captures, skipping empty turns.
-4. Territory colors, place names and bigger ships.
-5. Dragging crew and landing craft, and the build tray.
-6. Sound, vibration, the first-game pointing hand, the ship picker and the end-of-game awards.
+1. The split layout, the scoreboard strip, dragging to sail with the energy bar, the ship view and the Ready lever.
+2. The crosshair, the enemy ship view, the repair wrench and Fix now.
+3. The home port tray, the fleet dock and dragging vessels.
+4. The Refit paths.
+5. The replay: sailing, shots, sinking, captures, skipping empty turns.
+6. Territory colors, place names, reefs and bigger ships.
+7. Hidden submarines and ROVs, and the sonar rings.
+8. Sound, vibration, the first-game pointing hand, the flagship picker and the end-of-game awards.
 
 Keep the current screen available from the menu until the new one is solid. The cruise build ships with whatever is finished and tested.

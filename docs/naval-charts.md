@@ -1,6 +1,6 @@
 # Maps
 
-**The Reaches** is the main map. It plays ten rounds for 2 to 4 captains and opens the campaign. **Tern Sound**, for exactly four captains, and the four small maps play eight rounds. The map explorer uses the same places, routes and starting crews as the game, and it works offline. [Explore the Reaches, Tern Sound and Open Sea](https://cyclicalventures.github.io/offline-games/docs/map-study.html)
+**The Reaches** is the map for the fleet rules, for 2 to 4 captains, in a Short, Standard or Long game. **Tern Sound**, for exactly four captains, and the four small maps belong to the older rules and leave the map picker until they're converted. The map explorer uses the same places, routes and starting crews as the game, and it works offline. [Explore the Reaches, Tern Sound and Open Sea](https://cyclicalventures.github.io/offline-games/docs/map-study.html)
 
 ## What makes a map fun
 
@@ -15,19 +15,20 @@
 
 ## The Reaches
 
-A Risk-sized map that grows with the table. Each captain adds a home bay, a frontier to the next bay clockwise and an island in the inner sea. With four captains that makes 37 places in nine regions, with 28 for three captains and 19 for two. Your ship fights and races for the cards, while your landing craft spread your flag across the regions.
+A Risk-sized map that grows with the table. Each captain adds a home bay, a frontier to the next bay clockwise, an island in the inner sea and a reef. With four captains that makes 41 places, 32 of them outposts in nine regions, with 31 places for three captains and 21 for two. Your flagship fights and races for the cards, while your vessels spread your flag, hunt and mine rubies.
 
 | Region | Outposts and starting crews | Each bot produces |
 | --- | --- | --- |
 | **Bay** (one per captain) | Your scrapyard (yours, 2 bots), a power station (2 neutral bots), a second scrapyard (1 neutral bot) and an empty power station in the cove at the mouth of the bay. Plus your home port. | 1 |
 | **Frontier** (one per captain, between neighboring bays) | A scrapyard nearer the bay before it clockwise, a power station nearer the bay after it, and an outer island scrapyard at the edge of the map. All empty. | 2 |
 | **Inner sea** | One island power station per captain, in a ring around the lighthouse. All empty. | 2 |
+| **Reefs** (not a region) | One per captain, on the ring between two neighboring islands. Nobody owns a reef. An ROV that ends a round there mines 1 ruby. | |
 
-**Routes** (64 with four captains).
+**Routes** (68 with four captains).
 - **In each bay:** home to the scrapyard, the power station, the second scrapyard and the cove. Scrapyard to power station. Power station to second scrapyard. Second scrapyard to cove.
 - **Leaving a bay:** each cove links to the nearest outpost of the frontier on either side.
 - **In each frontier:** the scrapyard and power station are joined by a gold strait. Both link to the outer island and to the inner-sea island behind them.
-- **In the inner sea:** each island links to the lighthouse and to the next island around the ring.
+- **In the inner sea:** each island links to the lighthouse and to the reef on either side of it. So the ring runs island, reef, island, reef all the way round.
 
 **Distances from any home port, with four captains.**
 
@@ -36,8 +37,9 @@ A Risk-sized map that grows with the table. Each captain adds a home bay, a fron
 | 1 | Your four bay outposts |
 | 2 | The nearest outpost of each neighboring frontier |
 | 3 | Both outer islands beside you, the far outposts of those frontiers, and the two inner-sea islands behind them |
-| 4 | The lighthouse, both neighbors' coves, and the other two inner-sea islands |
-| 5 to 9 | Deeper into a rival's bay. Raiding a bay is an expedition. |
+| 4 | The lighthouse, both neighbors' coves, and three of the four reefs |
+| 5 | The other two inner-sea islands, and the far outposts of both neighbors' frontiers |
+| 6 to 10 | The last reef, and deeper into a rival's bay. Raiding a bay is an expedition. |
 
 **Layout for four captains.** Coordinates run from 0 to 100, with x to the right and y down, and the lighthouse at (50, 50). Bay 1 is bottom left. Turn each position 90° clockwise for the next bay, which maps (x, y) to (100 − y, x). At these positions no routes cross, and no two places are closer than 11 units.
 
@@ -52,8 +54,40 @@ A Risk-sized map that grows with the table. Each captain adds a home bay, a fron
 | Frontier power station (same frontier, nearer bay 2) | (9, 40) |
 | Outer island (same frontier) | (3, 50) |
 | Inner-sea island (behind that frontier) | (30, 50) |
+| Reef (between that island and the next one clockwise) | (40, 40) |
 
-**Fewer captains.** Space the bays evenly around the lighthouse, turning 120° for three captains and 180° for two. With two captains, both frontiers lie between the two bays, and the link between the two inner-sea islands is drawn as an arc around the lighthouse. Every home port still has the same distances.
+**Fewer captains.** Space the bays evenly around the lighthouse, turning 120° for three captains and 180° for two. Each reef sits on the ring halfway between its two islands, a little toward the lighthouse. With two captains, both frontiers lie between the two bays, and the two reefs sit on either side of the lighthouse, so the ring is still island, reef, island, reef. Every home port still has the same distances.
+
+## Fleet rules in simulation
+
+These figures come from a Python prototype of the fleet rules. Four kinds of scripted captain played each other: a builder, a fighter, a cautious captain and one that plays like the first mate. Every seating order was played, 240 games for four captains and 60 for two. Scripted captains aren't people. They left 200 to 300 titanium unspent by the end and were slow to ferry crew, so trust the trends more than the exact win shares.
+
+**Length.** Fights only start once the ceasefire is over and fleets have met. In every length, the first third of the game had almost no raids or hits. Ten rounds ends just as the fighting arrives.
+
+| Four captains | Short (10) | Standard (14) | Long (18) |
+| --- | ---: | ---: | ---: |
+| Leader at half-time wins | 85% | 56% | 36% |
+| Outposts raided per game | 7.5 | 18.6 | 29.9 |
+| Flagship systems hit per game | 3.8 | 7.1 | 10.9 |
+| The last round changes the winner | 19% | 14% | 14% |
+| Upgrade levels per captain at the end | 5.8 | 7.9 | 10.1 |
+| Paths at level 3 per captain at the end | 0.3 | 0.6 | 1.1 |
+
+**Map size.** About half the outposts are claimed by the end of round 4, and about four in five by the end of the game. A version with two more outposts per captain left a quarter of them empty after 14 rounds and had no more raids. Crew, not islands, is what's short: captains held 6 or 7 outposts but had bots working at only 3 or 4 of them. So the Reaches stays this size.
+
+**What each change did** (Standard, four captains, unless it says otherwise):
+
+- **Salvage equal to the repair bill.** A hit paid about 24 titanium on average, against 10 to fire. The half-time leader won 49% of games, against 47% with a flat 10 titanium, so it doesn't let leaders run away. Halving it made little difference.
+- **Ceasefire.** On its own it changed little, because scripted captains didn't fight in the first three rounds anyway. It guarantees people the same.
+- **Lighthouse rubies.** When they were there from round 1, the fastest flagship took most of them. Opening them after the ceasefire moved the first fight a round earlier. But the aggressive captain did better with them, because everyone else sailed into one spot where it was waiting. With two captains, it won 60% of games with the rubies and 45% without.
+- **Last light at half value.** With the ceasefire and the rubies, Last light at full value changed the winner in 49% of games, at three-quarters in 40%, and at half in 19%.
+- **A richer start** (100 titanium and 60 energy, and upgrades at 20, 40 and 70). Captains had 3.2 upgrade levels by round 4 instead of 1.3.
+- **Energy.** When power stations made as much as scrapyards, captains ended with 270 to 450 energy unspent. At half, it's 100 to 200.
+- **Thrust.** With a lower starting thrust, the Gunboat's armor left it unable to go full speed, and Gunboat captains won far less often. A bare flagship now has three times its weight in thrust.
+
+## Earlier Reaches results
+
+These come from the older rules, before fleets, rubies and the tech tree.
 
 **Old names in the results below.** These simulation write-ups use the game's earlier names: Lift means capture or light the lamp, a beat is a turn, Boost is full speed, a tender is a landing craft, the flagship is your ship, VP are points, a Yard is a scrapyard, a Station is a power station, a reach is a frontier, a berth is a spot for one bot, a module is an upgrade, and the Winch is the crane. The cards Broadside, Strait watch, Shipyard, Claim a region and Replacement lens are now First strike, Hold the strait, Refit, Secure a region and New lens.
 

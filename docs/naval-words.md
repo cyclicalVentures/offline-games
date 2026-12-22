@@ -11,15 +11,32 @@ Code can keep its old identifiers (`lift`, `winch`, `beat`, `tender`). Only what
 - Keep it short. A button is one or two words. A card is one sentence.
 - Sound like a ship's officer giving orders and reports: "Guns down", "Direct hit", "Capture failed", "All ships, make way".
 - Count turns the way people do: 1st, 2nd, 3rd, 4th.
-- Don't use abbreviations players have to learn, like VP or Ti. Icons do that job: a bolt for energy, a bar for titanium and a star for points.
+- Don't use abbreviations players have to learn, like VP or Ti. Icons do that job: a bolt for energy, a bar for titanium, a red gem for rubies and a star for points.
 
 ## Names
 
 | Say | Not | Notes |
 | --- | --- | --- |
 | captain | player, seat | |
-| ship, your ship | flagship | |
+| flagship | mothership, main ship | The captain's own ship. It never sinks. Say "your ship" when there's no doubt. |
+| vessel, fleet | unit | A **vessel** is anything you build at your home port. Your **fleet** is your flagship and your vessels. |
 | landing craft (same word for one or more) | tender, dinghy, boat | Small and unarmed. It carries bots ashore. |
+| patrol boat | fast boat, gunboat | Hunts vessels. Don't call it a gunboat, which is a flagship. |
+| submarine, sub | U-boat | |
+| ROV | drone, miner | Say "ROV". It mines rubies. |
+| sunk | destroyed, killed | "Direct hit. Landing craft sunk." |
+| torpedo, laser | | Guns and torpedoes fire titanium straight from the hold. A laser runs on energy. |
+| 10 titanium a shot | shells, ammo, munitions | There's no ammo to buy or count. |
+| Weapons free, Hold fire | auto-fire, passive | The switch on a patrol boat or submarine. |
+| ruby, rubies | crystal, gem | The rare cargo. A red gem icon. |
+| reef | mine, deposit | Where ROVs mine rubies. |
+| sonar | detector, radar | |
+| weight, thrust | mass, power | "Too heavy for full speed." |
+| generator | reactor, power plant | It's on your flagship. Don't confuse it with a power station. |
+| repair bill | repair cost | |
+| ceasefire | peace, grace period, safe rounds | "Ceasefire. Guns free in round 4." |
+| path, level | tech, tier, tree | "Gunnery, level 2." Say "upgrade" for one level. |
+| Short, Standard, Long | Quick, Campaign | Game lengths. |
 | bots, crew | workers | |
 | engine, hold, crane, guns | rooms, stations, Winch | Call them **systems** when you need one word for all of them. |
 | Hold position | Stay | |
@@ -41,20 +58,20 @@ Code can keep its old identifiers (`lift`, `winch`, `beat`, `tender`). Only what
 | points | VP | |
 | card | objective | |
 | upgrade | module | |
-| back, middle, front | aft, mid, fore, deck slot | Upgrade slots. |
-| Supercharger | Capacitor bank | |
 | Grappling hooks | Heavy crane | |
+| scoreboard | leaderboard, standings | The strip across the top with every captain's points. |
 | map | chart | |
 | Ready | Seal orders | |
 | Ask the first mate | Use suggested move | |
 | Intel | Ship intel, fleet readings | |
-| Scoreboard | Fleet standings | |
 | Battle report | Round log, Last round log | |
 | Menu | Voyage menu | |
 | New game | New voyage | |
 | save | checkpoint | |
 
-**Cards:** Light the beacon · New lens (was Replacement lens) · First strike (was Broadside) · Raid · Hold the strait (was Strait watch) · Refit (was Shipyard) · Secure a region (was Claim a region) · Last light.
+**Cards:** Light the beacon · New lens (was Replacement lens) · First strike (was Broadside) · Raid · Ambush · Hold the strait (was Strait watch) · Refit (was Shipyard) · Secure a region (was Claim a region) · Last light.
+
+**Upgrades:** Quick loaders, Rangefinder, Laser · Turbine, Bigger generator, Damage control · Armor plating, Heavy plating, Hardened hulls · Grappling hooks, Assault boats, Garrison · Better tools, Bigger outposts, Second slipway · Sonar, Long-range sonar, Listening posts · Quiet running, Torpedo factory, Wolfpack. The old slot upgrades Bunks, Supercharger, Workshop and Smelter are gone, and so are the back, middle and front slots.
 
 **Places need real names.** The map shows "Station 2×" and "Inner 2×" over and over. Give every place its own name and an icon for what it makes, like "Gull Rock" with an energy icon or "Saltworks" with a titanium icon. Double outposts get a gold ×2.
 
@@ -71,15 +88,18 @@ These are today's strings and what they become. A lot of them disappear in the n
 | Capture on beat 3 | Captured 3rd |
 | 1 energy per activation | Gone. Each system shows its energy cell. |
 | No action completes on this beat. | Gone. Empty turns are skipped. |
-| Crew & build | Gone. Drag bots, and tap a slot to build. |
-| New tender · 3 titanium | Landing craft · 3 |
+| Crew & build | Gone. Drag bots, tap your home port to build, and tap Refit for upgrades. |
+| New tender · 3 titanium | Landing craft · 30 |
 | Record Stay for X | X holds position |
 | The fleet reveals its orders and sails. | Orders are in. All ships, make way. |
 | Sealed | Ready |
-| Choose a flagship | Choose your ship |
+| Choose a flagship | Choose your flagship |
 | Leave this voyage? | Leave this game? |
 | Sea passage | Open water |
-| Opening waters | Set sail. No card this round. Get your outposts working. |
+| Opening waters | Ceasefire. Claim what you can. Guns free in round 4. |
+| (new) | Ceasefire over. Guns free. |
+| (new) | Too heavy for full speed. |
+| (new) | Fix now · 20, or the crew has it back in 1 round. |
 
 **Warnings** appear as a small red marker on the map where the problem is, not as a list:
 
@@ -93,7 +113,9 @@ These are today's strings and what they become. A lot of them disappear in the n
 | A ship at Home is protected. Your target must sail out and finish in range. | Ships in their home port can't be hit. |
 | Your target must sail into gun range for this shot to land. | Only hits if they end up where you are. |
 | Your Guns are too slow to fire this round. | Too late. Your guns won't get a shot off. |
-| Finish at a site you own to build. | You can only build at a place you own. |
+| Finish at a site you own to build. | Upgrades are fitted at a place you own. |
+| (new) | Not enough energy to sail that far. |
+| (new) | Can't fire during the ceasefire. |
 
 **Battle report lines:**
 
@@ -103,11 +125,16 @@ These are today's strings and what they become. A lot of them disappear in the n
 | Blue returned fire at Red's Guns. | Blue returns fire. Red's guns are down. |
 | Red fired at Blue's Guns and missed. | Red fires on Blue, but Blue isn't there. |
 | Blue's armor stopped a hit on its Winch. | Blue's armor takes the hit. |
-| (new) | Red salvages 1 energy. |
+| (new) | Red salvages 30 titanium. |
+| (new) | Torpedo! Gold's landing craft is sunk. |
+| (new) | A Red submarine is spotted at X. |
+| (new) | Gold takes the 2 rubies at the lighthouse. |
+| (new) | Your patrol boat sinks Red's submarine. |
+| (new) | Blue holds the whole frontier. +10 |
 | Gold captured X. | Gold captures X. |
 | (failed capture) | Gold's capture of X fails. |
-| Gold's tender was towed Home with its bots. | Gold's landing craft is hit and heads home. |
+| Gold's tender was towed Home with its bots. | Direct hit. Gold's landing craft is sunk and heads home for repairs. |
 
 ## How to play
 
-The in-game guide should be the nine rules from [the rulebook](naval-game-rules.md), close to word for word, each with its picture, plus the opening tip. The current guide still mentions towing, which no longer exists.
+The in-game guide should be the ten rules from [the rulebook](naval-game-rules.md), close to word for word, each with its picture, plus the opening tip. The current guide still mentions towing, which no longer exists.
