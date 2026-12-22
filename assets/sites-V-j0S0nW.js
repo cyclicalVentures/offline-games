@@ -1,0 +1,1 @@
+var e=new URL(`sites-YKd4yvfd.webp`,import.meta.url).href;export{e as t};
