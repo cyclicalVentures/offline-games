@@ -1,6 +1,6 @@
 import { crewAt, isOutpost, ordinal, ownVessels, type Place } from '../model';
 import { inRange, isStrait, regionName } from '../map';
-import { captureDelay } from '../planning';
+import { captureDelay, plan } from '../planning';
 import { FLEET } from '../upgrades';
 import { colors, escape, flag, icon, iconButton, piece, title } from './visuals';
 import { firstIsland, course, craneLabel, destination, selectedVessel, vesselIndex, type Play } from './view';
@@ -384,6 +384,9 @@ function mapKey() {
   return `<details class="fl-chart-key"><summary title="Map key">Key</summary><div class="fl-chart-key-sheet"><h2>Map key</h2><ul>${entries.join('')}<li><i class="fl-chart-key-count">2</i>Ships together</li><li><i class="fl-chart-key-strait"></i>Gold strait</li><li><i class="fl-chart-key-course"></i>Planned course</li></ul></div></details>`;
 }
 export function mapScreen(v: Play) {
+  const bots = v.replay ? [] : plan(v.state, v.slot, v.draft).bots;
+  const crewLabel = (count: number, capacity: string) =>
+    `<span class="fl-dock-stat">${icon('bot')}${count}/${capacity}</span>`;
   const box = cameraBox(v.ui.camera),
     fleet = ownVessels(v.state, v.slot),
     t = v.ui.tutorial;
@@ -393,7 +396,7 @@ export function mapScreen(v: Play) {
     ${!v.replay && t !== null && t < 4 && !v.ui.warning ? `<aside class="fl-tutorial" data-map-note="${instruction(v).id}">${icon('hand')}<span>${escape(instruction(v).text)}</span><button data-action="skip-tutorial" aria-label="Skip tutorial">Skip</button></aside>` : ''}
     <div class="fl-map-tools">${mapKey()}${iconButton('map-fit', 'expand', 'Fit the whole map')}${iconButton('zoom-out', 'minus', 'Zoom out', v.ui.camera.zoom <= 1.001 ? 'disabled' : '')}${iconButton('zoom-in', 'plus', 'Zoom in', v.ui.camera.zoom >= 3.799 ? 'disabled' : '')}</div>
     ${v.ui.groupSite !== null ? picker(v, visibleFleets(v)) : ''}</div>
-    ${v.replay ? '' : `<div class="fl-dock"><button class="fl-dock-flag" aria-pressed="${v.ui.unit === null}" data-action="flagship" aria-label="Your flagship" title="Your flagship">${piece(v.state.ships[v.slot].hull)}</button><div class="fl-dock-vessels">${fleet.map((b) => `<button class="fl-dock-piece ${['sub', 'rov'].includes(b.kind) ? 'fl-hidden-craft' : ''}" data-action="dock" data-id="${b.id}" aria-pressed="${v.ui.unit === b.id}" aria-label="${escape(FLEET[b.kind].name)} ${b.id + 1}${b.damage ? ', sunk' : ''}" title="${escape(FLEET[b.kind].name)} ${b.id + 1}">${piece(b.kind)}${b.damage ? icon('repair', 'fl-dock-wrench') : ''}</button>`).join('')}</div><button class="fl-dock-home" data-action="home">${icon('anchor')}<span>Home port</span></button></div>`}
+    ${v.replay ? '' : `<div class="fl-dock"><button class="fl-dock-flag" aria-pressed="${v.ui.unit === null}" data-action="flagship" aria-label="Your flagship, ${v.preview.aboard} bots aboard, unlimited capacity" title="Flagship · no crew limit">${piece(v.state.ships[v.slot].hull)}${crewLabel(v.preview.aboard, '∞')}</button><div class="fl-dock-vessels">${fleet.map((b) => `<button class="fl-dock-piece ${['sub', 'rov'].includes(b.kind) ? 'fl-hidden-craft' : ''}" data-action="dock" data-id="${b.id}" aria-pressed="${v.ui.unit === b.id}" aria-label="${escape(FLEET[b.kind].name)} ${b.id + 1}${b.damage ? ', sunk' : ''}" title="${escape(FLEET[b.kind].name)} ${b.id + 1}">${piece(b.kind)}${b.kind === 'landing' ? crewLabel(bots.filter(bot => bot.at === 'vessel' && bot.idAt === b.id).length, '2') : ''}${b.damage ? icon('repair', 'fl-dock-wrench') : ''}</button>`).join('')}</div><span class="fl-dock-energy" title="Energy shared by all your ships"><small>Fleet energy</small><b>${icon('bolt')}${v.state.ships[v.slot].energy}</b></span><button class="fl-dock-home" data-action="home">${icon('anchor')}<span>Home port</span></button></div>`}
   </section>`;
 }
 const chartObservers = new WeakMap<HTMLElement, ResizeObserver>();

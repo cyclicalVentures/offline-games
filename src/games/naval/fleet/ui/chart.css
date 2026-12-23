@@ -428,3 +428,31 @@
 .fl-ruby-flight { opacity: 0; }
 
 .fl-manifest-gem { color:#b02f48; width:15px; }
+
+.fl-map .fl-dock .fl-dock-flag,
+.fl-map .fl-dock .fl-dock-piece {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  gap: 2px;
+  width: auto;
+}
+.fl-map .fl-dock-vessels { overflow-x: auto; }
+.fl-dock-stat, .fl-dock-energy b {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+  font: 700 14px/1 var(--cond);
+  color: #fff0cb;
+}
+.fl-dock-stat svg, .fl-dock-energy svg { width: 14px; height: 14px; }
+.fl-dock-energy {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  padding: 0 5px;
+  color: #ffe5a0;
+  font: 700 11px/1 var(--cond);
+}
