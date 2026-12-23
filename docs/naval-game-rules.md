@@ -1,8 +1,8 @@
 # Last Light: how to play
 
-**2 to 4 captains · the Reaches · first to bring 6, 8 or 10 rubies home · about 5 minutes a round**
+**2 to 4 captains · the Reaches · first to bring 12, 14 or 16 rubies home · about 5 minutes a round**
 
-You command a small fleet crewed by robots, and you're here for rubies. Every island has a ruby mine, the lighthouse pays its keeper, and ROVs dig rubies off the reefs. A ruby only counts once a ship has carried it home to your vault, and anything at sea can be taken: hit a flagship and you grab a ruby from its hold, sink a vessel and everything aboard is yours. Bots you put ashore dig titanium and make energy. Your home port builds landing craft to spread your flag, patrol boats to hunt, submarines that strike unseen and ROVs to mine. Each upgrade you fit takes your flagship further down one path, like engines, guns or armor. Your flagship can't be sunk. The first captain with 8 rubies in the vault wins.
+You command a small fleet crewed by robots, and you're here for rubies. Every island has a ruby mine, the lighthouse pays its keeper, and ROVs dig rubies off the reefs. A ruby only counts once a ship has carried it home to your vault, and anything at sea can be taken: hit a flagship and you grab a ruby from its hold, sink a vessel and everything aboard is yours. Bots you put ashore dig titanium and make energy. Your home port builds landing craft to spread your flag, patrol boats to hunt, submarines that strike unseen and ROVs to mine. Each upgrade you fit takes your flagship further down one path, like engines, guns or armor. Your flagship can't be sunk. The first captain with 14 rubies in the vault wins.
 
 Pass one phone around the table, or play on separate phones over sound or local Wi-Fi. [Play Last Light](https://cyclicalventures.github.io/offline-games/)
 
@@ -10,7 +10,7 @@ These ten rules are the whole game. Everything else is printed on the upgrade, v
 
 ## The game in ten rules
 
-1. **How do I win?** Be the first captain with **8 rubies in your vault** at the end of a round: 6 in a Short game, 10 in a Long one. A ruby only counts once one of your ships has carried it into your home port. The opening rounds are a ceasefire. You can take outposts with no captain’s flag, and everyone holds fire. In a Standard game the ceasefire ends in round 4, and then rubies at sea are fair game.
+1. **How do I win?** Be the first captain with **14 rubies in your vault** at the end of a round: 12 in a Short game, 16 in a Long one. A ruby only counts once one of your ships has carried it into your home port. The opening rounds are a ceasefire. You can take outposts with no captain’s flag, and everyone holds fire. In a Standard game the ceasefire ends in round 4, and then rubies at sea are fair game.
 2. **How do we move our ships?** Everyone plans in secret. When every captain is ready, all ships sail at once. Each line on the map is one leg. A ship weighing 20 spends 20 energy to sail one leg or 60 for two at full speed. Holding position costs no sailing energy.
 3. **Who acts first?** After sailing, ships act in order from 1st to 4th. A flagship that holds position with four bots aboard acts 1st. Sail one leg and it acts 2nd. Leave one of those bots ashore as well and it acts 3rd. On each turn, shots land before crews finish capturing outposts.
 4. **How do I take an outpost?** Send your crane crew ashore for 10 energy. Each defending bot delays the capture by one turn. Neutral bots let you land and work for you once your flag goes up. A landing craft can capture for free. If rival captains finish together, the flag stays put. Only a flagship can light the lighthouse lamp.
@@ -29,9 +29,9 @@ These ten rules are the whole game. Everything else is printed on the upgrade, v
 
 | Length | Rubies to win | Ceasefire | If nobody has won | About |
 | --- | --- | --- | --- | --- |
-| Short | 6 | Rounds 1 and 2 | Most rubies home after round 16 | 55 minutes |
-| **Standard** | **8** | **Rounds 1 to 3** | **Most rubies home after round 20** | **70 minutes** |
-| Long | 10 | Rounds 1 to 4 | Most rubies home after round 24 | 85 minutes |
+| Short | 12 | Rounds 1 and 2 | Most rubies home after round 16 | 55 minutes |
+| **Standard** | **14** | **Rounds 1 to 3** | **Most rubies home after round 20** | **70 minutes** |
+| Long | 16 | Rounds 1 to 4 | Most rubies home after round 24 | 85 minutes |
 
 The game ends when someone gets there, not on a set round. The times are rough. The round limit is only a safety net, and it shouldn't normally be reached.
 
@@ -250,7 +250,7 @@ Rubies are what you're all here for, shown as a red gem. They only count in your
 
 ## Winning
 
-At the end of every round, after builds, check the vaults. If anyone has **8 rubies** at home (6 in a Short game, 10 in a Long one), the game is over and the captain with the most rubies home wins. If that's a tie, the captain with the most outposts wins. If it's still tied, they share the win.
+At the end of every round, after builds, check the vaults. If anyone has **14 rubies** at home (12 in a Short game, 16 in a Long one), the game is over and the captain with the most rubies home wins. If that's a tie, the captain with the most outposts wins. If it's still tied, they share the win.
 
 Before you build, the phone warns you if spending a ruby would drop you below the target.
 
@@ -264,7 +264,7 @@ Everyone can always see where the flagships, landing craft and patrol boats are,
 
 ## Teaching the game
 
-For a first game, get everyone started together: *"Sail to your power station and capture it. Send your landing craft to your second scrapyard. Tap your home port and build a bot."* Then point at the islands: *"Those mine rubies. Bring 8 home and you win."* The ceasefire means nobody can be attacked while they learn. The phone helps:
+For a first game, get everyone started together: *"Sail to your power station and capture it. Send your landing craft to your second scrapyard. Tap your home port and build a bot."* Then point at the islands: *"Those mine rubies. Bring 14 home and you win."* The ceasefire means nobody can be attacked while they learn. The phone helps:
 
 - While you plan, it shows when you'll act, what you'll pay and what any rival you can see could do.
 - It warns you about a capture that can't work, a shot at a ship that won't be there, or a move that's too late.
@@ -276,7 +276,7 @@ For a first game, get everyone started together: *"Sail to your power station an
 
 **An opening move.** Blue's Gunboat weighs 26 with its armor plating. In round 1 it sails one leg to Blue's power station for 26 energy and captures it with the crane for 10 more. With four bots aboard and one leg sailed, Blue acts 2nd. The station is neutral, so the capture finishes 2nd and its two bots now work for Blue. Blue's landing craft sails one leg to the second scrapyard for 6 energy and captures it 3rd. Blue also has the home port build a bot. At the end of the round, the two scrapyards make 30 titanium, the power station makes 10 energy and the generator makes 20. The bot costs 30 and waits at home. Blue finishes round 1 with 100 titanium and 48 energy.
 
-**A shootout at the lighthouse.** It's round 8. Red lit the lamp in round 6 and sailed off, so 4 rubies are piled at the lighthouse for Red. Blue and Gold both want them. Blue has 2 rubies aboard from its island, Gold has none, and neither flagship has armor. Gold's guns have Quick loaders and a Rangefinder, so they're worth 90. Blue's crane has Grappling hooks, so it's worth 50. Both ships have been waiting at the lighthouse with four bots, so both act 1st. Gold orders its crane and fires at Blue's crane. Blue orders only its crane. Shots land first: Gold's hit disables Blue's crane and grabs 1 of Blue's rubies. Blue's guns haven't fired yet, so Blue returns fire, disables Gold's guns and grabs that ruby straight back. Then the cranes: only Gold's still works, so Gold lights the lamp. Gold is the keeper now, and Red's 4 rubies are Gold's. At the end of the round the lighthouse adds 2 more, and Gold's flagship, still there, loads all 6. Gold salvages 20 titanium for Blue's crane and Blue salvages 30 for Gold's guns. Now Gold has to sail 6 rubies four legs home with its guns down, and everyone can see them. If Gold had fired at Blue's guns instead, nothing would have come back, but Blue would have lit the lamp at the same moment, and two lamps at once leave Red as keeper.
+**A shootout at the lighthouse.** It's round 8. Red lit the lamp in round 6 and sailed off, so 4 rubies are piled at the lighthouse for Red. Blue and Gold both want them. Blue has 2 rubies aboard from its island, Gold has none, and neither flagship has armor. Gold's guns have Quick loaders and a Rangefinder, so they're worth 90. Blue's crane has Grappling hooks, so it's worth 50. Both ships have been waiting at the lighthouse with four bots, so both act 1st. Gold orders its crane and fires at Blue's crane. Blue orders only its crane. Shots land first: Gold's hit disables Blue's crane and grabs 1 of Blue's rubies. Blue's guns haven't fired yet, so Blue returns fire, disables Gold's guns and grabs that ruby straight back. Then the cranes: only Gold's still works, so Gold lights the lamp. Gold is the keeper now, and Red's 4 rubies are Gold's. At the end of the round the lighthouse adds 2 more, and Gold's flagship, still there, loads all 6. Gold salvages 20 titanium for Blue's crane and Blue salvages 30 for Gold's guns. Now Gold has to sail 12 rubies four legs home with its guns down, and everyone can see them. If Gold had fired at Blue's guns instead, nothing would have come back, but Blue would have lit the lamp at the same moment, and two lamps at once leave Red as keeper.
 
 **An ambush on the way home.** It's round 9. Gold's landing craft has loaded 3 rubies at Gold's island in the inner sea and is heading home, one leg a round, with a patrol boat alongside as escort. Red's submarine is waiting, hidden, at the frontier power station on their route. It held position, so it fires 1st. Its torpedo costs 20 titanium, sinks the landing craft, and the 3 rubies go into the submarine's hold. Firing gave the submarine away, so Gold's patrol boat, acting 2nd, fires on it, sinks it and takes the 3 rubies back. At the end of the round, Red salvages 10 for the landing craft and Gold salvages 30 for the submarine, and both wrecks are back at their home ports. Without the escort, Red's submarine would have slipped away unseen with Gold's rubies, and Gold would have needed sonar to hunt it down.
 

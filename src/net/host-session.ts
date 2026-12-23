@@ -219,6 +219,7 @@ export class HostSession extends SessionBase {
           this.changed();
         }
         c.lost = false;
+        if (p.resume) this.changed();
         c.rate = p.adaptive || mode !== 'legacy' ? c.rate ?? new PeerRate(mode) : null;
       }
       this.control.push({
@@ -298,6 +299,8 @@ export class HostSession extends SessionBase {
       case T.SyncReq:
         if (this.game.simultaneous?.turn) this.sealed(SRC_NONE, 0, this.game.simultaneous.turn, this.inbox.mask);
         c.acked = c.assumed = p.have === NO_INDEX ? -1 : Math.min(p.have, this.log.length - 1);
+        c.misses = 0;
+        this.changed();
         break;
       default:
         return;

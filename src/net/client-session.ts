@@ -160,7 +160,8 @@ export class ClientSession extends SessionBase {
     if (this.joinState === 'joining') return;
     if (this.joinState !== 'joined') { await this.join(this.playerId); return; }
     this.retrySavedOrder = !!this.savedOrder;
-    await this.requestSync();
+    if (this.link.medium === 'wifi') await this.join(this.playerId);
+    else await this.requestSync();
   }
 
   /** Join a hosted game. Pass a saved player ID to rejoin the same slot after a reload. */

@@ -31,7 +31,7 @@ Code can keep its old identifiers (`lift`, `winch`, `beat`, `tender`). Only what
 | ruby, rubies | crystal, gem | The rare cargo. A red gem icon. |
 | reef | mine, deposit | Where ROVs mine rubies. Don't call a reef a mine: the mines are on the islands. |
 | ruby mine | | Every island has one. It piles up rubies for whoever owns the island. |
-| vault | bank, treasury, score | Where your rubies count, in your home port. "6 rubies home." |
+| vault | bank, treasury, score | Where your rubies count, in your home port. "12 rubies home." |
 | aboard | cargo, in transit, carried | Rubies on a ship. "Gold has 3 rubies aboard." |
 | take | steal, plunder, loot | "Direct hit. Gold takes 1 ruby." Rubies change hands when a ship is hit or sunk. |
 | keeper | lamp owner, holder | Whoever lit the lamp last. The lighthouse piles up rubies for them. |
@@ -104,7 +104,7 @@ These are today's strings and what they become. A lot of them disappear in the n
 | Sea passage | Open water |
 | Opening waters | Ceasefire. Claim what you can. Guns free in round 4. |
 | (new) | Ceasefire over. Guns free. |
-| (new) | Bring 8 rubies home to win. |
+| (new) | Bring 14 rubies home to win. |
 | (new) | Too heavy for full speed. |
 | (new) | Fix now · 20, or the crew has it back in 1 round. |
 
@@ -125,7 +125,7 @@ These are today's strings and what they become. A lot of them disappear in the n
 | (new) | Can't fire during the ceasefire. |
 | (new) | The lamp can't be lit until the ceasefire ends. |
 | (new) | Their shore guns will fire on your crane. |
-| (new) | Spending this ruby drops you below 8. |
+| (new) | Spending this ruby drops you below 14. |
 
 **Battle report lines:**
 
@@ -144,9 +144,9 @@ These are today's strings and what they become. A lot of them disappear in the n
 | (new) | Red's submarine sinks Gold's landing craft and takes 3 rubies. |
 | (new) | Blue's shore guns fire. Red's crane is down. |
 | (new) | Red raids Blue's vault for 2 rubies. |
-| (new) | Gold brings 6 rubies home. |
+| (new) | Gold brings 12 rubies home. |
 | (new) | Blue has 7 rubies home. One more wins. |
-| (new) | Gold has 8 rubies home. Gold wins. |
+| (new) | Gold has 14 rubies home. Gold wins. |
 | Gold captured X. | Gold captures X. |
 | (failed capture) | Gold's capture of X fails. |
 | Gold's tender was towed Home with its bots. | Direct hit. Gold's landing craft is sunk and heads home for repairs. |

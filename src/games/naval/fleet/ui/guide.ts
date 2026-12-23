@@ -31,7 +31,7 @@ function pages(length: Length, campaign: boolean): GuidePage[] {
       heading: 'How do we move our ships?',
       paragraphs: [
         'Everyone plans in secret. When every captain is ready, all the ships sail at once. Each line on the map joins two places. Sailing along one line counts as one leg.',
-        'Your ship spends its weight in energy to sail one leg. A ship weighing 20 uses 20 energy for one leg or 60 for two at full speed. Holding position costs no sailing energy.',
+        'All your ships draw from one fleet energy reserve. Sailing and crane work must fit that budget. Your ship spends its weight in energy to sail one leg. A ship weighing 20 uses 20 energy for one leg or 60 for two at full speed. Holding position costs no sailing energy.',
       ],
       picture: 'cutter',
     },

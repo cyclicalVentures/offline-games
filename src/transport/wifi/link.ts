@@ -9,6 +9,7 @@ export class WifiLink implements Link {
   readonly mtu = 16384;
   onFrame: Link['onFrame'] = null;
   private peers = new Set<PeerSession>();
+  onRecovered?: () => void;
   private pending = false;
   private abort = new AbortController();
   constructor(
@@ -16,7 +17,7 @@ export class WifiLink implements Link {
     private changed: () => void,
   ) {}
   get connected() {
-    return [...this.peers].filter((p) => p.channel?.readyState === 'open').length;
+    return [...this.peers].filter((p) => p.stage === 'linked' && p.channel?.readyState === 'open').length;
   }
   async pair() {
     if (this.pending || this.connected >= (this.host ? 3 : 1)) return;
@@ -24,7 +25,19 @@ export class WifiLink implements Link {
     try {
       const peer = await pairWifi(this.host, this.abort.signal),
         channel = peer.channel!;
+      for (const old of this.peers) {
+        if (!this.host && old.stage === 'reconnecting') old.close();
+      }
       this.peers.add(peer);
+      let interrupted = false;
+      peer.changed = () => {
+        if (peer.stage === 'reconnecting') interrupted = true;
+        if (peer.stage === 'linked' && interrupted) {
+          interrupted = false;
+          this.onRecovered?.();
+        }
+        this.changed();
+      };
       channel.binaryType = 'arraybuffer';
       channel.addEventListener('message', (event) => {
         if (!(event.data instanceof ArrayBuffer)) return;

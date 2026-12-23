@@ -23,6 +23,9 @@ export const openWifiRoom: OpenRoom = async (role, name, game, options, changed)
       loadPlayerId(),
       () => problem || (link.connected ? '' : 'Pair the other phone to connect over local Wi-Fi.'),
     );
+    link.onRecovered = () => {
+      void room.requestUpdate?.().catch(e => { problem = e instanceof Error ? e.message : 'Reconnect the table.'; changed(); });
+    };
     room.pair = async () => {
       problem = '';
       try {

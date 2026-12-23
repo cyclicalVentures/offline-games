@@ -51,7 +51,7 @@ export function accounts(v: Play) {
     `<div><dt>${title(key)}</dt><dd>+${v.preview.income[key]}</dd></div>`
   ).join('');
   return `<h3>Expected income this round</h3><dl class="fl-income-totals">${totals}</dl>
-    <p>Your generator makes ${generator(state, slot)} energy. This estimate includes planned crew moves, captures and rubies docking at home. A rival can interrupt them.</p>
+    <p>Your ships share one energy reserve for sailing, crane work and laser fire. Your generator adds ${generator(state, slot)} energy each round. Bots ashore add energy at power stations and titanium at scrapyards. Titanium pays for builds, upgrades and gunfire. This estimate includes planned crew moves, captures and rubies docking at home. A rival can interrupt them.</p>
     <h3>Where your bots are now</h3><ul class="fl-ledger">${rows.join('')}</ul>`;
 }
 

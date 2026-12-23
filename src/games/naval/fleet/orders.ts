@@ -17,7 +17,7 @@ import {
 } from './model';
 import { samePath } from './planning';
 export { FLEET_RULES };
-export const FLEET_GAME_ID = 48;
+export const FLEET_GAME_ID = 49;
 const builds: Build[] = ['bot', 'landing', 'patrol', 'sub', 'rov'];
 const lengths = Object.keys(LENGTHS) as Length[];
 export function encodeConfig(options: Options = {}, n = 4) {

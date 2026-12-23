@@ -1,13 +1,13 @@
 # Last Light
 
-Last Light is an offline naval strategy game for **two to four captains** on iPhone and Android. Play on one phone around a table or give each captain a phone and exchange orders by sound or local Wi-Fi. The fleet game takes place on the Reaches. In **Standard**, capture islands, load their ruby piles and bring **8 rubies home**. A rival can take what you’re carrying, or sail through your shore guns to raid your vault. [Play Last Light](https://cyclicalventures.github.io/offline-games/) · [Audio check](https://cyclicalventures.github.io/offline-games/?radio=1) · [Rulebook](docs/naval-game-rules.md)
+Last Light is an offline naval strategy game for **two to four captains** on iPhone and Android. Play on one phone around a table or give each captain a phone and exchange orders by sound or local Wi-Fi. The fleet game takes place on the Reaches. In **Standard**, capture islands, load their ruby piles and bring **14 rubies home**. A rival can take what you’re carrying, or sail through your shore guns to raid your vault. [Play Last Light](https://cyclicalventures.github.io/offline-games/) · [Audio check](https://cyclicalventures.github.io/offline-games/?radio=1) · [Rulebook](docs/naval-game-rules.md)
 
 ## Before boarding
 
 1. Open the game online on each phone. In Safari on iPhone use **Share → Add to Home Screen**. In Chrome on Android use **Install app**. Open the installed game online once, then compare the build printed on both covers. The map, artwork, rules and audio codec are cached for offline play.
 2. Open **Audio check** and give microphone access. Check both directions between each guest and the host at their actual seats. Every phone saves its name, carrier and transmit volume. For a shared phone choose **Pass one phone**.
 3. On separate phones choose **Play over sound**. One captain hosts, the others join. The host starts when everyone’s name appears. Keep the phones in the foreground and the host within earshot of every guest. Guests can tap **Ready** together.
-4. For a hardware test choose **Short**, put the phones offline after installation, and play until a captain brings 6 rubies home or round 16 ends. Both phones should agree on the vaults and the winner. You can resume a hosted game or rejoin after reopening the app.
+4. For a hardware test choose **Short**, put the phones offline after installation, and play until a captain brings 12 rubies home or round 16 ends. Both phones should agree on the vaults and the winner. You can resume a hosted game or rejoin after reopening the app.
 
 ## Play over local Wi-Fi
 
@@ -43,9 +43,9 @@ Both phones need the peer updater from **0.3.1** or later, installed online once
 
 | Length | Rubies home to win | Ceasefire | Safety cap | Approximate time |
 | --- | ---: | --- | ---: | ---: |
-| Short | 6 | Rounds 1–2 | Round 16 | 55 minutes |
-| Standard | 8 | Rounds 1–3 | Round 20 | 70 minutes |
-| Long | 10 | Rounds 1–4 | Round 24 | 85 minutes |
+| Short | 12 | Rounds 1–2 | Round 16 | 55 minutes |
+| Standard | 14 | Rounds 1–3 | Round 20 | 70 minutes |
+| Long | 16 | Rounds 1–4 | Round 24 | 85 minutes |
 
 Every captain adds ten places around a common lighthouse. Two captains have 21 places, three have 31 and four have 41. An island–reef ring connects the shared frontiers. Each reef can support any number of ROVs. Your starting bay is sheltered, and frontier and inner-sea outposts produce double. A three-game campaign rotates home ports, starts fresh each game and adds the points. [Explore the fleet map](https://cyclicalventures.github.io/offline-games/docs/map-study.html)
 

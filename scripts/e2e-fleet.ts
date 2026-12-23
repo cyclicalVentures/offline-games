@@ -152,8 +152,12 @@ try {
         }
         // Close after Ready has saved the guest's exact bytes, before its carrier backoff ends.
         await guest.getByTestId('fleet-ready').click(wait);
-        await Promise.all(phones.map(p => p.reload()));
-        await click(host,'resume-host');
+        if (args.includes('--guest-reconnect')) {
+          await guest.reload();
+        } else {
+          await Promise.all(phones.map(p => p.reload()));
+          await click(host,'resume-host');
+        }
         await click(guest,'resume-crew');
         if(wifi){
           await click(host,'menu');await click(host,'connections');await click(host,'wifi-pair');
@@ -162,7 +166,7 @@ try {
         await guest.getByRole('heading',{name:'Waiting for orders'}).waitFor(wait);
         const draft = await host.evaluate(key => JSON.parse(localStorage.getItem(key)!).order, 'last-light.fleet.local.'+FLEET_RULES+'.draft.host');
         assert.equal(draft.turn, r);
-        console.log('Reopened both offline installs after Ready and restored the guest seat and host draft.');
+        console.log('Restored the guest seat and verified the host draft after Ready.');
       }
       weak = args.includes('--weak-link');
       const start = performance.now();

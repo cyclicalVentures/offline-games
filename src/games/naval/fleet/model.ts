@@ -2,12 +2,12 @@ import type { Player } from '../../contract';
 export const HULLS = ['gunboat', 'cutter', 'tug', 'trader'] as const;
 export type Hull = (typeof HULLS)[number];
 export const CAPTAINS = ['Blue', 'Gold', 'Coral', 'Jade'];
-export const FLEET_RULES = 15;
+export const FLEET_RULES = 16;
 
 export const LENGTHS = {
-  short: { cap: 16, target: 6, ceasefire: 2 },
-  standard: { cap: 20, target: 8, ceasefire: 3 },
-  long: { cap: 24, target: 10, ceasefire: 4 },
+  short: { cap: 16, target: 12, ceasefire: 2 },
+  standard: { cap: 20, target: 14, ceasefire: 3 },
+  long: { cap: 24, target: 16, ceasefire: 4 },
 } as const;
 export type Length = keyof typeof LENGTHS;
 export const PATHS = [

@@ -134,7 +134,7 @@ export function shipPanel(v: Play) {
 export function energyRail(v: Play, soundPaused = false) {
   const sh = v.state.ships[v.slot],
     pct = Math.min(100, (v.preview.cost / Math.max(sh.energy, 1)) * 100);
-  return `<footer class="fl-rail">${v.ui.tutorial === 4 ? `<aside class="fl-ready-tutorial">${icon('hand')} Pull Ready. <button data-action="skip-tutorial">Skip</button></aside>` : ''}<div class="fl-energy ${v.ui.warning.toLowerCase().includes('not enough energy') ? 'fl-energy-over' : ''}" aria-label="Planned energy ${v.preview.cost} of ${sh.energy}"><div>${icon('bolt')} Energy <strong>${v.preview.cost}<small> / ${sh.energy}</small></strong></div><div class="fl-gauge"><i style="width:${pct}%"></i></div></div><button class="fl-review-orders" data-action="orders">${icon('book')} Orders</button><button class="fl-lever" data-action="ready" data-testid="fleet-ready" aria-label="Ready" ${v.preview.legal && !soundPaused ? '' : 'disabled'}><span class="fl-lever-handle"><i></i></span>Ready ${icon('next')}</button></footer>`;
+  return `<footer class="fl-rail">${v.ui.tutorial === 4 ? `<aside class="fl-ready-tutorial">${icon('hand')} Pull Ready. <button data-action="skip-tutorial">Skip</button></aside>` : ''}<div class="fl-energy ${v.ui.warning.toLowerCase().includes('not enough energy') ? 'fl-energy-over' : ''}" aria-label="Planned energy ${v.preview.cost} of ${sh.energy}"><div>${icon('bolt')} Fleet energy <strong>${v.preview.cost}<small> / ${sh.energy}</small></strong></div><div class="fl-gauge"><i style="width:${pct}%"></i></div></div><button class="fl-review-orders" data-action="orders">${icon('book')} Orders</button><button class="fl-lever" data-action="ready" data-testid="fleet-ready" aria-label="Ready" ${v.preview.legal && !soundPaused ? '' : 'disabled'}><span class="fl-lever-handle"><i></i></span>Ready ${icon('next')}</button></footer>`;
 }
 export function availablePaths(v: Play) {
   return v.game.routes(v.slot, v.ui.unit ?? undefined);
@@ -161,10 +161,13 @@ function placePanel(v: Play) {
   const p = v.state.places[v.ui.place ?? destination(v)],
     bots = crewAt(v.state, 'place', p.id),
     owner = p.owner === null ? 'Neutral' : v.state.ships[p.owner].name;
+  const yieldPerBot = production(v.state, p.owner ?? v.slot, p.id);
+  const material = p.kind === 'power' ? 'energy' : 'titanium';
+  const output = p.owner === null ? 0 : bots.length * yieldPerBot;
   const here = destination(v) === p.id,
     paths = availablePaths(v).filter((path) => path.at(-1) === p.id);
   return `${caption(placeIcon(p.kind), p.name)}<div class="fl-inspect-main"><strong>${p.kind === 'reef' ? 'Reef' : p.kind === 'lighthouse' ? 'Lighthouse' : `${escape(owner)} · ${p.kind === 'home' ? 'Home port' : p.kind === 'power' ? 'Power station' : 'Scrapyard'}`}</strong>
-    <p>${p.kind === 'reef' ? 'An ROV mines one ruby here each round.' : p.kind === 'lighthouse' ? `${p.pile} at the lamp. ${v.state.keeper === null ? 'The lamp is dark.' : 'Keeper · ' + escape(v.state.ships[v.state.keeper].name)}` : isOutpost(p) ? `${bots.length} ${bots.length === 1 ? 'bot' : 'bots'} · ${production(v.state, p.owner ?? v.slot, p.id)} ${p.kind === 'power' ? 'energy' : 'titanium'} per bot${p.double ? ' · Double production' : ''}.` : `${v.state.ships[p.owner!].vault} rubies in the vault. ${bots.length} bots waiting at home.`}${p.pile !== null && isOutpost(p) ? ' Ruby mine · '+p.pile+' in the pile.' : ''}</p>${p.region ? `<small>${escape(regionName(p.region))} ${bots.map((b) => escape(b.name)).join(' · ')}</small>` : ''}</div>
+    <p>${p.kind === 'reef' ? 'An ROV mines one ruby here each round.' : p.kind === 'lighthouse' ? `${p.pile} at the lamp. ${v.state.keeper === null ? 'The lamp is dark.' : 'Keeper · ' + escape(v.state.ships[v.state.keeper].name) + ' · 2 rubies per round'}` : isOutpost(p) ? `${output} ${material} per round · ${bots.length} bots ashore. ${p.owner === null ? 'Capture to put bots to work.' : 'Each bot ashore earns ' + yieldPerBot + ' ' + material + '.'}` : `${v.state.ships[p.owner!].vault} rubies in the vault. ${bots.length} bots waiting at home.`}${p.pile !== null && isOutpost(p) ? ' Mine: '+(p.owner === null ? 'capture to earn' : 'earns')+' 1 ruby per round. '+p.pile+' piled here.' : ''}</p>${p.region ? `<small>${escape(regionName(p.region))} ${bots.map((b) => escape(b.name)).join(' · ')}</small>` : ''}</div>
     <div class="fl-panel-buttons">${p.id === v.state.ships[v.slot].home ? '<button data-action="home">Build at home</button>' : ''}${paths.length ? `<button data-action="course" data-id="${paths[0].join(',')}">${icon('route')} Sail here</button>` : ''}${here && canCapture(v) ? `<button data-action="capture">${icon(p.kind === 'lighthouse' ? 'lamp' : 'flag')}${craneLabel(v)}</button>` : ''}${!paths.length && !here ? '<button data-action="courses">Available courses</button>' : ''}</div>`;
 }
 function vesselPanel(v: Play) {
@@ -246,7 +249,7 @@ function crewPanel(v: Play) {
               .filter((g) => g.key !== from.key)
               .map(
                 (g) =>
-                  `<button data-action="crew-move" data-from="${from.key}" data-to="${g.key}">${g.key === 'place' ? 'Shore' : g.label}</button>`,
+                  `<button data-action="crew-move" data-from="${from.key}" data-to="${g.key}">${g.key === 'place' && isOutpost(v.state.places[site]) ? 'Shore · +' + production(v.state,v.slot,site) + (v.state.places[site].kind === 'power' ? ' energy' : ' titanium') + '/round' : g.key === 'place' ? 'Shore' : g.label}</button>`,
               )
               .join('')}`
           : 'Pick a group with a bot.'

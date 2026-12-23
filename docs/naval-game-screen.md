@@ -18,7 +18,7 @@ The phone is held upright, and nothing ever scrolls.
 ```
 ┌──────────────────────────┐
 │ ♦ Blue 6+2  Red 5  ...   │  scoreboard: rubies home, plus aboard
-│ R9  ▮120 ⚡48   ♦8 wins   │  round, your titanium and energy, the target
+│ R9  ▮120 ⚡48   ♦14 wins   │  round, your titanium and energy, the target
 ├──────────────────────────┤
 │                          │
 │                          │
@@ -125,11 +125,11 @@ Round 1 shows a pointing hand, once, and players can skip it:
 4. "Tap your home port and build a bot."
 5. "Pull Ready."
 
-After the round 1 replay, it adds one line: "Islands mine rubies. Bring 8 home to win. Nobody can attack you until round 4." That's all the teaching. Everything else is learned by playing. The How to play page holds the ten rules with pictures.
+After the round 1 replay, it adds one line: "Islands mine rubies. Bring 14 home to win. Nobody can attack you until round 4." That's all the teaching. Everything else is learned by playing. The How to play page holds the ten rules with pictures.
 
 ## Starting a game
 
-The host picks a length with three big buttons: **Short** (6 rubies to win, about 55 minutes), **Standard** (8 rubies, about 70 minutes, marked as the one to play) and **Long** (10 rubies, about 85 minutes).
+The host picks a length with three big buttons: **Short** (12 rubies to win, about 55 minutes), **Standard** (14 rubies, about 70 minutes, marked as the one to play) and **Long** (16 rubies, about 85 minutes).
 
 **Choosing your flagship.** The four flagships sit side by side as big side-on pictures, with their starting upgrade drawn on. Each has a name and one line on how it plays. The Gunboat gets a "Good first ship" ribbon.
 
