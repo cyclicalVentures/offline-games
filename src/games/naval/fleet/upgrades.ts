@@ -16,8 +16,8 @@ export const UPGRADES: Record<Path, readonly (readonly [string, number, string])
     ['Hardened hulls', 0, 'Each vessel stops its first hit each round.'],
   ],
   marines: [
-    ['Grappling hooks', 2, 'Your crane ignores one defending bot.'],
-    ['Assault boats', 0, 'Your landing craft capture 2nd. Defending bots can still delay them.'],
+    ['Grappling hooks', 2, 'Your crew boards rival outposts one turn sooner if bots are stationed there.'],
+    ['Assault boats', 0, 'Your landing craft can capture on the second turn. Bots at a rival outpost still delay the landing.'],
     ['Garrison', 0, 'Your outposts hold off captures one turn longer.'],
   ],
   industry: [

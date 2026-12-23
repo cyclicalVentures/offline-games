@@ -46,7 +46,7 @@ function pages(length: Length, campaign: boolean): GuidePage[] {
     {
       heading: 'How do I take an outpost?',
       paragraphs: [
-        'Tap Capture at your destination to send your crane crew ashore for 10 energy. Each defending bot delays your capture by one turn. Neutral bots let you land and go to work for you when your flag goes up.',
+        'Tap Capture to lower your crew ashore with the crane for 10 energy. At a rival outpost, each bot stationed there adds one turn to the landing. Grappling hooks cut that delay by one turn. Neutral bots let you land and go to work for you when your flag goes up.',
         'A landing craft can capture for free. It normally finishes 3rd at an undefended outpost. If rival captains finish together, the flag stays put. Only a flagship can light the lighthouse lamp.',
       ],
       picture: 'tug',
