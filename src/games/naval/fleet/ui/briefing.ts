@@ -17,23 +17,27 @@ import { guide } from './guide';
 import { type Setup, version } from './setup';
 import type { Game, Play } from './view';
 
-export function scoreBar(game: Game, expanded: boolean, seat: number | null = null, frame?: Frame) {
-  const {state} = game, mask = seat === null ? allViewers(state) : 1 << seat;
+function standings(game: Game, mask: number, frame?: Frame) {
+  const state = game.state;
   const boats = frame?.vessels ?? state.vessels;
-  const ranks = (frame?.ships ?? state.ships).map(sh => {
+  return (frame?.ships ?? state.ships).map(sh => {
     const aboard = boats.reduce((n,v) => {
       const seen = 'viewers' in v ? Number(v.viewers) : viewers(state,v);
       return n + (v.slot === sh.slot && (seen & mask) === mask ? v.rubies : 0);
     },sh.rubies);
     return {...sh, aboard, name:state.ships[sh.slot].name};
   }).sort((a,b) => b.vault-a.vault || a.slot-b.slot);
+}
+export function scoreBar(game: Game, expanded: boolean, seat: number | null = null, frame?: Frame) {
+  const {state} = game, mask = seat === null ? allViewers(state) : 1 << seat;
+  const ranks = standings(game,mask,frame);
   const describe = (sh: typeof ranks[number]) => escape(sh.name) + ', ' + sh.vault + ' home, ' + sh.aboard + ' aboard';
   return `<header class="fl-top"><button class="fl-scores" data-action="scores" data-testid="fleet-scores" aria-expanded="${expanded}" aria-label="Scoreboard. ${ranks.map(describe).join('. ')}">${ranks.map(sh => {
     const run = sh.aboard > 0 && sh.vault + sh.aboard >= LENGTHS[state.length].target;
     return `<span class="fl-rank" data-score-slot="${sh.slot}" style="--flag:${colors[sh.slot]}" title="${describe(sh)}">${flag(sh.slot,sh.vault > 0 && sh.vault === ranks[0].vault)}<span>${escape(sh.name)}</span><b>${sh.vault}</b>${sh.aboard ? '<small class="fl-afloat">+'+sh.aboard+'</small>' : ''}${run ? icon('ruby','fl-winning-run') : ''}</span>`;
   }).join('')}</button>${iconButton('menu','menu','Menu')}</header>`;
 }
-export function scoreDrop(game: Game, mask: number, events: FleetEvent[]) {
+export function scoreDrop(game: Game, mask: number, events: FleetEvent[], frame?: Frame) {
   const rows = game.ships.map(sh => ({name:sh.name,mined:0,taken:0,lost:0,spent:0}));
   for (const e of events) {
     if (e.slot === undefined || (e.viewers & mask) !== mask) continue;
@@ -44,11 +48,12 @@ export function scoreDrop(game: Game, mask: number, events: FleetEvent[]) {
       e.kind === 'capture' || e.kind === 'lamp' ? e.previousOwner : null;
     if (victim != null && victim !== e.slot) { a.taken += amount; rows[victim].lost += amount; }
   }
-  return `<div class="fl-score-drop"><table><caption>Scoreboard</caption><thead><tr><th>Captain</th><th>Mined</th><th>Taken</th><th>Lost</th><th>Spent</th></tr></thead><tbody>${rows.map((r,i) => `<tr><th>${flag(i)}${escape(r.name)}</th><td>${r.mined}</td><td>${r.taken}</td><td>${r.lost}</td><td>${r.spent}</td></tr>`).join('')}</tbody></table><small>Counts what you could see.</small><button data-action="scores">Close scoreboard</button></div>`;
+  const target = LENGTHS[game.state.length].target;
+  return `<div class="fl-score-drop"><table><caption>Race to ${target} rubies</caption><thead><tr><th>Captain</th><th>Home</th><th>Aboard in sight</th><th>Needed at home</th></tr></thead><tbody>${standings(game,mask,frame).map(sh=>`<tr><th>${flag(sh.slot)}${escape(sh.name)}</th><td>${sh.vault}</td><td>${sh.aboard}</td><td>${Math.max(0,target-sh.vault)}</td></tr>`).join('')}</tbody></table><details><summary>Ruby ledger</summary><table><thead><tr><th>Captain</th><th>Mined</th><th>Taken</th><th>Lost</th><th>Spent</th></tr></thead><tbody>${rows.map((r,i) => `<tr><th>${flag(i)}${escape(r.name)}</th><td>${r.mined}</td><td>${r.taken}</td><td>${r.lost}</td><td>${r.spent}</td></tr>`).join('')}</tbody></table><small>Counts what you could see.</small></details><button data-action="scores">Close scoreboard</button></div>`;
 }
 export function statusBar(v: Play) {
   const {state} = v;
-  return `<div class="fl-statusbar fl-logbar"><b class="fl-round-number">Round ${state.round}</b>${holdStrip(v)}<b class="fl-win-target">${icon('ruby')} ${LENGTHS[state.length].target} wins</b></div>`;
+  return `<div class="fl-statusbar fl-logbar"><b class="fl-round-number">Round ${state.round}</b>${holdStrip(v)}<b class="fl-win-target">${icon('ruby')} ${state.ships[v.slot].vault}/${LENGTHS[state.length].target} home</b></div>`;
 }
 export type Overlay = 'menu' | 'guide' | 'battle' | 'leave' | 'stand-ins' | 'connections' | 'orders' | 'accounts' | null;
 export function overlay(

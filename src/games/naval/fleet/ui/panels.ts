@@ -129,7 +129,7 @@ export function shipPanel(v: Play) {
         : 'Hold position';
   return `<div class="fl-ship-head"><div>${flag(v.slot)} <h2>${title(sh.hull)}</h2><span>${escape(sh.name)}’s flagship</span></div><button class="fl-mate" data-action="mate" data-testid="fleet-first-mate" aria-label="Ask the first mate" title="Ask the first mate">${piece('bot')}<span>First mate</span></button></div>
     ${shipSystems(v, sh)}<div class="fl-ship-tools"><button data-action="courses">${icon('route')} Course</button><button data-action="crew">${icon('bot')} Bots aboard · ${v.preview.aboard}</button><button data-action="refit" aria-label="Upgrades${canRefit ? '' : ' at a place you own'}">${icon(canRefit ? 'refit' : 'lock')} Upgrades${v.draft.upgrade ? ' ✓' : ''}</button></div>
-    <div class="fl-ship-readout"><span class="${v.ui.warning.includes('Too heavy') ? 'fl-weight-over' : ''}" title="Weight against your full-speed limit">${icon('engine')} Weight <b>${w}/${limit}</b></span><span class="${v.preview.turn > 4 ? 'fl-danger' : ''}">${escape(status)} · <b>${ordinal(v.preview.turn)}</b></span></div>`;
+    <div class="fl-ship-readout"><span class="${v.ui.warning.includes('Too heavy') ? 'fl-weight-over' : ''}" title="Weight against your full-speed limit">${icon('engine')} ${sh.rubies ? cargoHint(v,sh.rubies) : 'Weight '+w+'/'+limit}</span><span class="${v.preview.turn > 4 ? 'fl-danger' : ''}">${v.draft.crane === 'capture' ? 'Crew '+ordinal(v.preview.turn)+' · defense +'+(v.preview.captureTurn-v.preview.turn)+' · '+escape(status) : escape(status)+' · '+ordinal(v.preview.turn)}</span></div>`;
 }
 export function energyRail(v: Play, soundPaused = false) {
   const sh = v.state.ships[v.slot],
@@ -177,8 +177,16 @@ function vesselPanel(v: Play) {
     order = v.draft.vessels[vesselIndex(v, b.id)],
     p = v.state.places[destination(v)],
     damaged = b.damage && !v.draft.fixVessels.includes(b.id);
-  return `${caption(b.kind === 'sub' ? 'sub' : 'deck', info.name)}<div class="fl-vessel-info">${piece(b.kind, ['sub', 'rov'].includes(b.kind) ? 'fl-hidden-craft' : '')}<div><b>${escape(p.name)}</b><p>${damaged ? 'Sunk. Under repair at home.' : info.description}</p><small>${order.path.length === 2 ? 'Full speed' : order.path.length ? 'One leg' : 'Hold position'} · Weight ${info.weight}${b.rubies ? ' · '+b.rubies+' aboard' : ''}</small></div></div>
+  return `${caption(b.kind === 'sub' ? 'sub' : 'deck', info.name)}<div class="fl-vessel-info">${piece(b.kind, ['sub', 'rov'].includes(b.kind) ? 'fl-hidden-craft' : '')}<div><b>${escape(p.name)}</b><p>${damaged ? 'Sunk. Under repair at home.' : info.description}</p><small>${order.path.length === 2 ? 'Full speed' : order.path.length ? 'One leg' : 'Hold position'} · Weight ${info.weight}${b.rubies ? ' · '+cargoHint(v,b.rubies) : ''}</small></div></div>
     <div class="fl-panel-buttons">${damaged ? `<button data-action="vessel-repair" data-id="${b.id}">${icon('repair')} Fix now · ${roundsLeft(v, b.damage!.due)} left</button>` : `<button data-action="courses">${icon('route')} Course</button>${b.kind === 'landing' ? `<button data-action="capture" ${canCapture(v) ? '' : 'disabled'} aria-pressed="${order.capture}">${icon('flag')} Capture</button><button data-action="crew">${icon('bot')} Crew</button>` : b.kind === 'sub' || b.kind === 'patrol' ? `<button data-action="weapons" aria-pressed="${order.weapons}">${icon('target')}${order.weapons ? 'Weapons free' : 'Hold fire'}</button>` : ''}`}</div>`;
+}
+function destinationForBot(v: Play) {
+  const sh = v.state.ships[v.slot];
+  return (v.draft.path.at(-1) ?? sh.site) === sh.home ? 'New bot boards your flagship at home.' : 'New bot waits at '+escape(v.state.places[sh.home].name)+'.';
+}
+function cargoHint(v: Play,n:number) {
+  if (!n) return '';
+  return n + ' aboard · ' + (n + v.state.ships[v.slot].vault >= LENGTHS[v.state.length].target ? 'Dock at home to reach the target' : 'Dock at home to unload');
 }
 function buildPanel(v: Play) {
   const which = v.ui.build,
@@ -188,7 +196,7 @@ function buildPanel(v: Play) {
     max = v.state.ships[v.slot].levels.industry === 3 ? 2 : 1;
   return `${caption('anchor', 'Home port', `<button class="fl-drop-port" data-drop="build" data-action="back-to-ship" title="Drop a build here, or return to your flagship">${icon('anchor')} ${escape(v.state.places[v.state.ships[v.slot].home].name)} ${icon('close')}</button>`)}
     <div class="fl-builds">${items.map((k) => `<button data-action="pick-build" data-item="${k}" aria-pressed="${which === k}">${piece(k)}<b>${buildName(k)}</b><small>${resource('titanium', buildPrice(k).titanium)}${buildPrice(k).rubies ? resource('rubies', 1) : ''}</small></button>`).join('')}</div>
-    <p class="fl-detail-line">${warning ?? (which === 'bot' ? 'Works aboard your flagship or at an outpost.' : FLEET[which].description)}</p>
+    <p class="fl-detail-line">${warning ?? (which === 'bot' ? destinationForBot(v) : FLEET[which].description)}</p>
     <div class="fl-build-queue">${v.draft.builds.map((item, i) => `<button data-action="cancel-build" data-id="${i}" aria-label="Cancel ${buildName(item)} build">Queued: ${buildName(item)} ${icon('close')}</button>`).join('')}</div>
     <div class="fl-panel-buttons"><button class="fl-buy" data-action="build" ${v.draft.builds.length >= max ? 'disabled' : ''}>Build ${buildName(which).toLowerCase()} · ${price.titanium} titanium${price.rubies ? ' + 1 ruby' : ''}</button>${v.draft.builds.length >= max ? '<small>Cancel a queued build to choose another.</small>' : ''}</div>`;
 }
@@ -234,6 +242,17 @@ function crewPanel(v: Play) {
   const from = groups.find((g) => g.key === v.ui.crewFrom) ?? groups[0],
     bots = planned.filter((b) => b.at === from.key && b.idAt === from.id),
     last = bots.at(-1);
+  function timing(to: Bot['at']) {
+    const delta = Number(to==='flagship')-Number(from.key==='flagship');
+    if (!delta) return '';
+    const next = v.preview.turn + Math.max(0,4-v.preview.aboard-delta)-Math.max(0,4-v.preview.aboard);
+    if (from.key === 'flagship' && to === 'place' && v.draft.crane === 'capture' && v.preview.aboard+delta >= 1 && next !== v.preview.turn) {
+      const finish = v.preview.captureTurn + next - v.preview.turn;
+      return ' · Capture '+ordinal(v.preview.captureTurn)+' → '+(finish > 4 ? 'too late' : ordinal(finish));
+    }
+    if (v.preview.aboard+delta < 1) return ' · Keep one aboard';
+    return next === v.preview.turn ? '' : ' · Crew '+ordinal(v.preview.turn)+' → '+(next>4?'too late':ordinal(next));
+  }
   return `${caption('bot', 'Crew', boats.length > 1 ? `<button data-action="next-craft">Craft ${boats.findIndex((b) => b.id === craft?.id) + 1}/${boats.length}</button>` : undefined)}
     <div class="fl-crew-groups">${groups
       .map((g) => {
@@ -249,7 +268,7 @@ function crewPanel(v: Play) {
               .filter((g) => g.key !== from.key)
               .map(
                 (g) =>
-                  `<button data-action="crew-move" data-from="${from.key}" data-to="${g.key}">${g.key === 'place' && isOutpost(v.state.places[site]) ? 'Shore · +' + production(v.state,v.slot,site) + (v.state.places[site].kind === 'power' ? ' energy' : ' titanium') + '/round' : g.key === 'place' ? 'Shore' : g.label}</button>`,
+                  `<button data-action="crew-move" data-from="${from.key}" data-to="${g.key}">${g.key === 'place' && isOutpost(v.state.places[site]) ? 'Shore · +' + production(v.state,v.slot,site) + (v.state.places[site].kind === 'power' ? ' energy' : ' titanium') + '/round' : g.key === 'place' ? 'Shore' : g.label}${timing(g.key)}</button>`,
               )
               .join('')}`
           : 'Pick a group with a bot.'

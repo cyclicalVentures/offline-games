@@ -1,4 +1,5 @@
-import { LENGTHS, ordinal, type EventKind, type FleetEvent, type Frame, type Report } from '../model';
+import {firstIsland} from './view';
+import { ordinal, type EventKind, type FleetEvent, type Frame, type Report } from '../model';
 import { art, colors, escape, flag, icon, resource } from './visuals';
 import type { Play } from './view';
 
@@ -81,7 +82,7 @@ export function replayDeck(p: Play, report: Report, step: ReplayStep, done: bool
     : (summary?.text ?? 'Orders are in. All ships, make way.');
   const opener =
     report.round === 1 && done
-      ? `Islands mine rubies. Bring ${LENGTHS[p.state.length].target} home to win. Nobody can attack you until round ${LENGTHS[p.state.length].ceasefire+1}.`
+      ? `${p.shared ? 'Capture an island' : 'Capture '+firstIsland(p).name}. Ships load rubies there. Dock at ${p.shared ? 'your home port' : p.state.places[sh.home].name} to bank them.`
       : '';
   return `<div class="fl-replay-label"><b>R${report.round}</b><strong>${done ? 'Battle report' : escape(step.title)}</strong>${[1, 2, 3, 4].map((t) => `<i class="${t === step.turn ? 'active' : ''}">${ordinal(t)}</i>`).join('')}</div><section class="fl-replay-bottom">
     <div class="fl-replay-ship" style="--cutaway:url('${art.cutaway}')">${p.shared ? icon('wheel') : flag(sh.slot)}<b>${p.shared ? 'The fleet' : escape(sh.name) + '’s flagship'}</b>${!p.shared ? ['engine', 'crane', 'guns', ...(sh.levels.sonar ? ['sonar'] : [])].map((k) => `<span class="${damage.includes(k) ? 'fl-damaged-badge' : ''}" title="${k} ${damage.includes(k) ? 'down' : 'ready'}">${icon(k as 'engine' | 'crane' | 'guns' | 'sonar')}</span>`).join('') : ''}</div>

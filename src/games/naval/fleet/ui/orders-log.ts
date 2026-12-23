@@ -1,6 +1,6 @@
 import { ceasefire, crewAt, ownVessels, type Bot, type Order } from '../model';
 import { generator, production } from '../planning';
-import { FLEET, UPGRADES } from '../upgrades';
+import { FLEET, UPGRADES, travelEnergy, weight } from '../upgrades';
 import { buildName, escape, icon, title } from './visuals';
 import type { Play } from './view';
 
@@ -109,5 +109,6 @@ export function ordersLog(v: Play) {
     const boat = state.vessels.find(b => b.id === id)!;
     rows.push(orderRow('Paid repair', ['Fix ' + FLEET[boat.kind].name.toLowerCase()], 'vessel-repair', id));
   }
-  return `<p>Round ${state.round}. Tap an order to change it before you’re ready.</p><ul class="fl-order-list">${rows.join('')}</ul>`;
+  const costs = ['Flagship ' + travelEnergy(weight(ship),draft.path.length), ...ownVessels(state,slot).map((boat,i)=>FLEET[boat.kind].name+' '+travelEnergy(FLEET[boat.kind].weight,draft.vessels[i].path.length)), 'Crane '+(draft.crane === 'off' ? 0 : 10)];
+  return `<p><b>${v.preview.cost} energy ordered · ${ship.energy-v.preview.cost} left</b><br>${costs.join(' · ')}<br>Expected after orders: +${v.preview.income.energy} energy from production.</p><p>Round ${state.round}. Tap an order to change it before you’re ready.</p><ul class="fl-order-list">${rows.join('')}</ul>`;
 }

@@ -484,7 +484,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       const viewer = replay ? (replay.shared ? null : replay.slot) : play?.slot ?? (c.kind === 'local' ? null : c.seat);
       const finished = g.reports.filter(r => r.voyage === (replay?.report.voyage ?? s.voyage) && r !== replay?.report);
       const events = finished.flatMap(r => r.events).concat(replay?.steps.slice(0,replay.at+1).flatMap(step => step.events) ?? []);
-      drop = scoreDrop(g,viewer === null ? allViewers(s) : 1 << viewer,events);
+      drop = scoreDrop(g,viewer === null ? allViewers(s) : 1 << viewer,events,play?.frame);
     }
     root.innerHTML =
       symbols() +

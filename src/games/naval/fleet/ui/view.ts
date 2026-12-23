@@ -1,6 +1,7 @@
+import { distances } from '../map';
 import type { FleetController } from '../controller';
 import type { Build, FleetEvent, Frame, Order, Path, Preview, State, System, Vessel } from '../model';
-import { ceasefire, isOutpost, ownVessels } from '../model';
+import { ceasefire, isIsland, isOutpost, ownVessels } from '../model';
 export type Game = NonNullable<FleetController['game']>;
 export type Panel =
   | 'ship'
@@ -91,3 +92,8 @@ export const craneLabel = (v: Play) => {
   const p = v.state.places[destination(v)];
   return p.kind === 'lighthouse' ? 'Light the lamp' : p.kind === 'home' && p.owner !== v.slot ? 'Raid the vault' : 'Capture';
 };
+
+export function firstIsland(v: Play) {
+  const ship = v.state.ships[v.slot], legs = distances(v.state, ship.site, v.slot);
+  return v.state.places.filter(isIsland).sort((a,b) => legs[a.id]-legs[b.id] || a.id-b.id)[0];
+}

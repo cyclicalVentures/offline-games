@@ -3,7 +3,7 @@ import { inRange, isStrait, regionName } from '../map';
 import { captureDelay } from '../planning';
 import { FLEET } from '../upgrades';
 import { colors, escape, flag, icon, iconButton, piece, title } from './visuals';
-import { course, craneLabel, destination, selectedVessel, vesselIndex, type Play } from './view';
+import { firstIsland, course, craneLabel, destination, selectedVessel, vesselIndex, type Play } from './view';
 import {
   cameraBox,
   chartLayout,
@@ -77,7 +77,7 @@ function pennant(slot: number, x: number, y: number) {
 function rubyBadge(amount: number, x: number, y: number, label: string) {
   return `<g class="fl-ruby-badge" transform="translate(${x} ${y})" pointer-events="none"><title>${label} · ${amount}</title><rect x="-7" y="-6" width="${15+String(amount).length*4}" height="12" rx="4"/>${svgIcon('ruby',-6,-5,10,'#ff8896')}<text x="5" y="3.9">${amount}</text></g>`;
 }
-function siteLayer(v: Play, l: ChartLayout, p: Place) {
+function siteLayer(v: Play, l: ChartLayout, p: Place, lessonIsland: number) {
   const i = p.id,
     center = l.centers[i],
     s = l.sizes[i],
@@ -92,7 +92,7 @@ function siteLayer(v: Play, l: ChartLayout, p: Place) {
   const description = `${p.name}, ${landmarkNames[p.kind]}, ${owner === null ? 'neutral' : v.state.ships[owner].name}${vault !== null ? ', vault '+vault : pile !== null ? ', ruby pile '+pile : ''}`;
   const hit = Math.min(22, Math.max(14, s * 0.72));
   return `<g class="fl-site${selected ? ' fl-site-chosen' : ''}" data-action="place" data-id="${i}" ${liveButton(v)} aria-label="${escape(description)}" transform="${transform(center, l.scale)}"><title>${escape(description)}</title><g transform="scale(${1 / l.scale})">
-    <circle r="${hit}" fill="transparent"/><g${l.anchored.has(i) ? ' display="none"' : ''}><ellipse cy="${s * 0.21}" rx="${s * 0.54}" ry="${s * 0.27}" fill="${color}" opacity="${owner === null ? '.15' : '.36'}"/>
+    <circle r="${hit}" fill="transparent"/>${lessonIsland >= 0 && (i===v.state.ships[v.slot].home || i===lessonIsland) ? `<circle r="${s*.68}" fill="none" stroke="#ffe5a0" stroke-width="2" stroke-dasharray="3 3" pointer-events="none"/><text y="${-s*.72}" text-anchor="middle" font-size="9" fill="#fff2bd" stroke="#123438" stroke-width="2.5" paint-order="stroke" pointer-events="none">${i===lessonIsland ? 'Load rubies' : 'Bring home'}</text>` : ''}<g${l.anchored.has(i) ? ' display="none"' : ''}><ellipse cy="${s * 0.21}" rx="${s * 0.54}" ry="${s * 0.27}" fill="${color}" opacity="${owner === null ? '.15' : '.36'}"/>
     ${selected || l.nearby.has(i) ? `<ellipse class="${selected ? 'fl-chart-selected' : 'fl-chart-reachable'}" cy="${s * 0.12}" rx="${s * 0.59}" ry="${s * 0.44}"/>` : ''}
     ${p.kind === 'lighthouse' && keeper !== null ? `<path class="fl-keeper-beam" d="M0 ${-s*.32}l${s*1.35} ${-s*.48}v${s*.41}z" fill="${colors[keeper]}"/>` : ''}
     ${chartMark(p.kind, -s / 2, -s / 2, s, s, l.illustrated)}
@@ -342,7 +342,8 @@ function mapInner(v: Play, l: ChartLayout) {
       l.capture ? [tether(l, destination(v), l.capture, true)] : [],
     )
     .join('');
-  return `${chartDefs}<g pointer-events="none">${regionLayer(v)}${sonarLayer(v)}${edges}${routeLines(v, l)}${tethers}</g>${v.state.places.map((p) => siteLayer(v, l, p)).join('')}${[...l.fleet].map(([site, units]) => tokenLayer(v, l, site, units)).join('')}${[...l.arrivals].map(([site, units]) => ghostLayer(v, l, site, units)).join('')}${captureMarker(v, l)}<g pointer-events="none">${teachingMarker(v)}${effects(v,l)}</g>`;
+  const lessonIsland = !v.replay && v.state.round===2 ? firstIsland(v).id : -1;
+  return `${chartDefs}<g pointer-events="none">${regionLayer(v)}${sonarLayer(v)}${edges}${routeLines(v, l)}${tethers}</g>${v.state.places.map((p) => siteLayer(v, l, p, lessonIsland)).join('')}${[...l.fleet].map(([site, units]) => tokenLayer(v, l, site, units)).join('')}${[...l.arrivals].map(([site, units]) => ghostLayer(v, l, site, units)).join('')}${captureMarker(v, l)}<g pointer-events="none">${teachingMarker(v)}${effects(v,l)}</g>`;
 }
 function picker(v: Play, units: ChartUnit[]) {
   const site = v.ui.groupSite;

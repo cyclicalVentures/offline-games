@@ -360,7 +360,7 @@ export class FleetGame {
           kind: 'failed',
           turn: claim.time,
           site: site.id,
-          text: 'Capture failed at ' + site.name + '. Rival crews arrived together.',
+          text: 'Capture failed at ' + site.name + '. ' + [...new Set(earliest.map(c=>s.ships[c.slot].name))].join(' and ') + ' finished together. The flag stays put.',
         });
         continue;
       }
@@ -518,7 +518,7 @@ export class FleetGame {
             ...(item === 'bot' ? {} : { vessel: built.id }),
             text:
               item === 'bot'
-                ? sh.name + ' builds a bot.'
+                ? sh.name + (sh.site === sh.home ? ' welcomes a new bot aboard.' : ' builds a bot at ' + s.places[sh.home].name + '. It waits there.')
                 : sh.name + (item === 'rov' ? ' launches an ' : ' launches a ') + vesselNoun(item) + '.',
           },
           item === 'bot' ? allViewers(s) : viewers(s, built),
