@@ -2,7 +2,7 @@ import { crewAt, isOutpost, ordinal, ownVessels, type Place } from '../model';
 import { inRange, isStrait, regionName } from '../map';
 import { captureDelay, plan } from '../planning';
 import { FLEET } from '../upgrades';
-import { colors, escape, flag, icon, iconButton, piece, title } from './visuals';
+import { colors, escape, icon, iconButton, piece, title } from './visuals';
 import { firstIsland, course, craneLabel, destination, selectedVessel, vesselIndex, type Play } from './view';
 import {
   cameraBox,
@@ -175,7 +175,7 @@ function tokenLayer(v: Play, l: ChartLayout, site: number, group: ChartUnit[]) {
       ? `${count} ships at ${v.state.places[site].name}`
       : `${v.state.ships[lead.slot].name}’s ${unitName(lead)} at ${v.state.places[site].name}`;
   const hint = opensList ? (v.replay ? '. View these ships.' : '. Choose a ship or view the place.') : '';
-  const cargo = group.reduce((sum,u) => sum+u.rubies,0);
+  const cargo = count === 1 ? lead.rubies : 0;
   const description = escape(label + (cargo ? ', '+cargo+' rubies aboard' : '') + (reading ? '. Intel from round ' + reading.round : '') + hint);
   const action = opensList
     ? `data-group-site="${site}" role="button" tabindex="0" aria-expanded="${v.ui.groupSite === site}"`
@@ -196,7 +196,7 @@ function tokenLayer(v: Play, l: ChartLayout, site: number, group: ChartUnit[]) {
     : `
     <g transform="translate(${count > 1 ? -6 : 0} 0)"><ellipse class="fl-chart-ship-water" cy="${h * 0.29}" rx="${w * 0.46}" ry="${h * 0.16}"/>
       ${selected ? `<path class="fl-chart-unit-selection" d="M${-w * 0.44} ${h * 0.3}q${w * 0.41} ${h * 0.32} ${w * 0.87} 0"/>` : ''}
-      ${shipArt(v, lead, w, l.illustrated)}${pennant(lead.slot, -w * 0.46, -h * 0.53)}
+      ${count > 1 ? `<g transform="translate(${w * .2} ${-h * .13})">${shipArt(v, group.find(u => u !== lead)!, w * .7, l.illustrated)}</g><g transform="translate(${-w * .09} ${h * .12})">${shipArt(v, lead, w * .82, l.illustrated)}</g>` : shipArt(v, lead, w, l.illustrated)}${pennant(lead.slot, -w * 0.46, -h * 0.53)}
       ${l.close && reading ? `<text class="fl-chart-last-reading" x="0" y="${h * 0.49 + 4}" text-anchor="middle">Seen R${reading.round}</text>` : ''}</g>
     ${fleetCount(site, group, w * 0.41)}`;
   return `<g class="fl-token${selected ? ' fl-token-current' : ''}${distant ? ' fl-distant' : ''}" data-action="${lead.vessel === null ? 'map-ship' : 'map-vessel'}" data-id="${lead.vessel ?? lead.slot}" ${action} transform="${transform(end, l.scale)}" aria-label="${description}"><title>${description}</title>${count === 1 ? movement(v, lead, end, l) : ''}
@@ -351,6 +351,7 @@ function picker(v: Play, units: ChartUnit[]) {
   const berthed = units.filter((u) => u.site === site),
     arrivals = plannedArrivals(v, units).filter((u) => u.site === site),
     place = v.state.places[site];
+  const bots = v.replay ? [] : plan(v.state, v.slot, v.draft).bots;
   const row = (u: ChartUnit) => {
     const mine = u.slot === v.slot,
       name = unitName(u) + (u.vessel !== null ? ' ' + (u.vessel + 1) : ''),
@@ -360,21 +361,25 @@ function picker(v: Play, units: ChartUnit[]) {
           : null;
     const details = [
       v.state.ships[u.slot].name,
-      u.rubies ? u.rubies + ' aboard' : '',
       u.damage ? 'Awaiting repair' : '',
       u.kind === 'sub' || u.kind === 'rov' ? (mine ? 'Hidden craft' : 'Sonar contact') : '',
       stale ? `Intel from round ${stale.round}` : '',
     ]
       .filter(Boolean)
       .join(' · ');
-    const body = `${piece(u.kind)}${u.rubies ? icon('ruby','fl-manifest-gem') : ''}<span class="fl-chart-row-name"><b>${escape(name)}</b><small>${escape(details)}</small></span>${flag(u.slot)}`;
+    let crew = '—';
+    if (!v.replay && mine) {
+      if (u.vessel === null) crew = v.preview.aboard + '/∞';
+      else if (u.kind === 'landing') crew = bots.filter(b => b.at === 'vessel' && b.idAt === u.vessel).length + '/2';
+    }
+    const body = `${piece(u.kind)}<span class="fl-chart-row-name"><b>${escape(name)}</b><small>${escape(details)}</small></span><span class="fl-port-stat" aria-label="Bots: ${crew}">${crew}</span><span class="fl-port-stat" aria-label="${u.rubies} rubies aboard">${u.rubies}</span>`;
     return v.replay
       ? `<div class="fl-chart-choice">${body}</div>`
       : `<button type="button" class="fl-chart-choice" data-group-choice data-action="${u.vessel === null ? (mine ? 'flagship' : 'map-ship') : 'map-vessel'}" data-id="${u.vessel ?? u.slot}">${body}</button>`;
   };
   return `<div class="fl-chart-picker"><button class="fl-chart-picker-shade" type="button" tabindex="-1" data-action="close-map-group" aria-label="Close ship list"></button><section class="fl-chart-muster" aria-labelledby="fl-map-group-name"><header><div><h2 id="fl-map-group-name">${nameAt(v, site)}</h2><p>${berthed.length} ${berthed.length === 1 ? 'ship' : 'ships'} here${arrivals.length ? ` · ${arrivals.length} ${arrivals.length === 1 ? 'arrival' : 'arrivals'} planned` : ''}</p></div>${iconButton('close-map-group', 'close', 'Close ship list')}</header>
     ${v.replay ? '' : `<button type="button" data-group-choice class="fl-chart-view-place" data-action="place" data-id="${site}">${icon('pin')}<span>View ${landmarkNames[place.kind].toLowerCase()}</span>${icon('next')}</button>`}
-    <div class="fl-chart-muster-list" tabindex="-1">${berthed.map(row).join('')}${arrivals.length ? `<h3>Planned arrivals</h3>${arrivals.map(row).join('')}` : ''}</div></section></div>`;
+    <div class="fl-port-columns" aria-hidden="true"><span>Ship</span><span>${icon('bot')} Bots</span><span>${icon('ruby')} Rubies</span></div><div class="fl-chart-muster-list" tabindex="-1">${berthed.map(row).join('')}${arrivals.length ? `<h3>Planned arrivals</h3>${arrivals.map(row).join('')}` : ''}</div></section></div>`;
 }
 function mapKey() {
   const entries = (Object.keys(landmarkNames) as (keyof typeof landmarkNames)[]).map(

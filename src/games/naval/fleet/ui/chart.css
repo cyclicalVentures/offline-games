@@ -456,3 +456,24 @@
   color: #ffe5a0;
   font: 700 11px/1 var(--cond);
 }
+
+.fl-port-columns, .fl-chart-muster .fl-chart-choice {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 49px 51px;
+  gap: 4px;
+  padding-inline: 4px;
+}
+.fl-port-columns {
+  flex: none;
+  align-items: center;
+  padding-block: 6px;
+  border-bottom: 1px solid #99885e;
+  color: #35564c;
+  font: 700 13px/1.2 var(--cond);
+}
+.fl-port-columns > :first-child { grid-column: span 2; }
+.fl-port-columns span, .fl-port-stat { text-align: center; }
+.fl-port-columns > :first-child { text-align: left; }
+.fl-port-columns .fl-icon { width: 12px; height: 12px; vertical-align: middle; }
+.fl-chart-choice > .fl-piece { width: 32px; }
+.fl-port-stat { font: 700 16px/1.2 var(--cond); font-variant-numeric: tabular-nums; }
