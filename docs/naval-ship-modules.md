@@ -18,7 +18,7 @@ Upgrades are how your flagship becomes yours, and vessels are how your fleet gro
 | **Gunnery**: your guns | **Quick loaders** (+2 weight). Your guns act one turn earlier, but never before 1st. | **Rangefinder** (+2). Your guns hit ships one leg away, even from your home port. A ship hit from range can only return fire if it has a Rangefinder too. | **Laser** (+2). A second weapon that runs on energy instead of titanium. Each round it fires on its own at one rival landing craft or patrol boat in the same place, for 20 energy. It can't reach submarines or ROVs underwater. Needs a full crew of four. |
 | **Engineering**: power and repairs | **Turbine** (+2, +20 thrust). Full speed's second leg doesn't push you back a turn. | **Bigger generator** (+2, +20 thrust). Your generator makes 30 energy a round instead of 20. | **Damage control** (+2). Your crew fixes things in half the time, rounded up. |
 | **Armor**: staying in the fight | **Armor plating** (+6). Stops the first hit on your flagship each round. Nothing is disabled, so your guns can still return fire. | **Heavy plating** (+6). Your armor stops the first two hits each round, enough to sail through a rival's shore guns and raid the vault. | **Hardened hulls**. Each of your vessels shrugs off the first hit each round. |
-| **Marines**: taking outposts | **Grappling hooks** (+2). Your flagship's captures ignore one defending bot. | **Assault boats**. Your landing craft's captures finish 2nd instead of 3rd. | **Garrison**. Every outpost you own holds off captures one turn longer, even an empty one. |
+| **Marines**: taking outposts | **Grappling hooks** (+2). Your crew boards rival outposts one turn sooner if bots are stationed there. | **Assault boats**. Your landing craft's captures finish 2nd instead of 3rd. | **Garrison**. Every outpost you own holds off captures one turn longer, even an empty one. |
 | **Industry**: your outposts | **Better tools**. Every bot ashore makes 5 more each round. | **Bigger outposts**. Your outposts have room for four bots. | **Second slipway**. Your home port builds two things a round. |
 | **Sonar**: finding what's hidden | **Sonar** (+2). Your flagship and patrol boats see submarines and ROVs one leg away. Fits a sonar dome that can be hit. | **Long-range sonar** (+2). Two legs away. | **Listening posts** (+2). Your outposts see submarines and ROVs one leg away. |
 | **Submarines**: your subs | **Quiet running**. Your submarines sail two legs. | **Torpedo factory**. Torpedoes cost 10 titanium instead of 20. | **Wolfpack**. Your submarines always fire 1st, even after sailing. |
@@ -41,7 +41,7 @@ Each captain picks a flagship before round 1. They're the same hull with the fir
 | --- | --- | --- |
 | **Gunboat** | Armor plating | Shrugs off the first hit each round, then returns fire. Forgiving in a fight. |
 | **Cutter** | Turbine | Goes full speed and still acts 2nd. Built for raids and races. |
-| **Tug** | Grappling hooks | Captures outposts through one extra defender. |
+| **Tug** | Grappling hooks | Lands its crew one turn sooner at a staffed rival outpost. |
 | **Trader** | Better tools | Every bot ashore makes more, so it builds faster than anyone. |
 
 Two captains can pick the same flagship.
