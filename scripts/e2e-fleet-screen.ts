@@ -98,7 +98,7 @@ for (const engine of engines) {
       await click(p, 'guide');
       const guide = p.getByRole('dialog', { name: 'How to play' });
       assert.equal(await guide.locator('h3').innerText(), 'How do I win?');
-      assert.match(await guide.innerText(), /Bring 8 rubies home/);
+      assert.match(await guide.innerText(), /Bring 14 rubies home/);
       for (let i = 1; i <= 11; i++) {
         assert.equal(await guide.locator('.fl-guide-index').innerText(), 'Page ' + i + ' of 11');
         const button = guide.locator('.fl-guide-controls .fl-secondary');
@@ -126,7 +126,7 @@ for (const engine of engines) {
       await click(p, 'open-orders');
       await click(p, 'menu');
       await click(p, 'guide');
-      assert.match(await guide.innerText(), installed ? /Bring 10 rubies home/ : /Bring 6 rubies home/);
+      assert.match(await guide.innerText(), installed ? /Bring 16 rubies home/ : /Bring 12 rubies home/);
       for (let page = 1; page < 11; page++) await click(p, 'guide-next');
       assert.match(await guide.innerText(), /Raid the vault/);
       await click(p, 'close-sheet');
