@@ -17,7 +17,7 @@ import {
 } from './model';
 import { samePath } from './planning';
 export { FLEET_RULES };
-export const FLEET_GAME_ID = 50;
+export const FLEET_GAME_ID = 51;
 const builds: Build[] = ['bot', 'landing', 'patrol', 'sub'];
 const SCRAP = 255;
 const DEPLOY = 128;

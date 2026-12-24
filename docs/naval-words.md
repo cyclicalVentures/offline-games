@@ -23,18 +23,18 @@ Code can keep its old identifiers (`lift`, `winch`, `beat`, `tender`). Only what
 | landing craft (same word for one or more) | tender, dinghy, boat | Small and unarmed. It carries bots ashore. |
 | patrol boat | fast boat, gunboat | Hunts vessels. Don't call it a gunboat, which is a flagship. |
 | submarine, sub | U-boat | |
-| ROV | drone, miner | Say "ROV". It mines rubies. |
+| ROV | drone, miner | Tap **Send ROV** to have a bot dive at a reef for one round. |
 | sunk | destroyed, killed | "Direct hit. Landing craft sunk." |
 | torpedo, laser | | Guns and torpedoes fire titanium straight from the hold. A laser runs on energy. |
 | 10 titanium a shot | shells, ammo, munitions | There's no ammo to buy or count. |
 | Weapons free, Hold fire | auto-fire, passive | The switch on a patrol boat or submarine. |
 | ruby, rubies | crystal, gem | The rare cargo. A red gem icon. |
 | reef | mine, deposit | Where ROVs mine rubies. Don't call a reef a mine: the mines are on the islands. |
-| ruby mine | | Every island has one. It piles up rubies for whoever owns the island. |
+| ruby mine | | Every island has one. Assign a bot to mine two rubies per round. |
 | vault | bank, treasury, score | Where your rubies count, in your home port. "12 rubies home." |
 | aboard | cargo, in transit, carried | Rubies on a ship. "Gold has 3 rubies aboard." |
-| take | steal, plunder, loot | "Direct hit. Gold takes 1 ruby." Rubies change hands when a ship is hit or sunk. |
-| keeper | lamp owner, holder | Whoever lit the lamp last. The lighthouse piles up rubies for them. |
+| take | steal, plunder, loot | "Landing craft sunk. Gold takes 3 rubies." Flagships keep their cargo when hit. |
+| keeper | lamp owner, holder | Whoever lit the lamp last. The keeper can station one miner there. |
 | shore guns | turret, coastal defense, base defense | Every home port has them. They fire on rival flagships that sail in. |
 | Raid the vault | steal, rob, loot | A flagship's crane in a rival's home port, after the ceasefire. |
 | sonar | detector, radar | |
@@ -140,12 +140,12 @@ These are today's strings and what they become. A lot of them disappear in the n
 | (new) | A Red submarine is spotted at X. |
 | (new) | Gold lights the lamp and takes 4 rubies. |
 | (new) | Your patrol boat sinks Red's submarine. |
-| (new) | Direct hit. Gold takes 1 ruby from Blue. |
+| (new) | Direct hit. Blue’s guns are down. |
 | (new) | Red's submarine sinks Gold's landing craft and takes 3 rubies. |
 | (new) | Blue's shore guns fire. Red's crane is down. |
 | (new) | Red raids Blue's vault for 2 rubies. |
 | (new) | Gold brings 12 rubies home. |
-| (new) | Blue has 7 rubies home. One more wins. |
+| (new) | Blue has 13 rubies home. One more wins. |
 | (new) | Gold has 14 rubies home. Gold wins. |
 | Gold captured X. | Gold captures X. |
 | (failed capture) | Gold's capture of X fails. |

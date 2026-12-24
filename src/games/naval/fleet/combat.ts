@@ -2,6 +2,7 @@ import {
   allViewers,
   ceasefire,
   isOutpost,
+  siteOwner,
   ownVessels,
   rubyText,
   type FleetEvent,
@@ -124,7 +125,12 @@ export function battle(s: State, orders: Order[], plans: Preview[], report: Repo
       }
       if (!contact || !working) {
         event(
-          { ...details, site: sight ? site : undefined, kind: 'miss', text: name(shot.slot) + ' fires and misses.' },
+          {
+            ...details,
+            site: sight ? site : undefined,
+            kind: 'miss',
+            text: name(shot.slot) + ' fires and misses.',
+          },
           (1 << shot.slot) | (mask & ~(1 << owner)),
         );
         continue;
@@ -153,7 +159,7 @@ export function battle(s: State, orders: Order[], plans: Preview[], report: Repo
       if (shot.weapon === 'torpedo') s.ships[shot.slot].subHits++;
     }
     // Reserve from the holds as they stood at the start of this simultaneous volley.
-    // Credit the shooters together, before return fire can take the cargo back.
+    // Only a sinking transfers cargo. System damage pays titanium at settlement.
     const credits: { hold: { rubies: number }; amount: number }[] = [];
     for (const shot of [...landed].sort(
       (a, b) =>
@@ -210,9 +216,9 @@ export function battle(s: State, orders: Order[], plans: Preview[], report: Repo
         event({ ...details, kind: 'sink', text: 'Direct hit. ' + targetLabel(t) + ' is sunk.' }, audience);
       }
       result.salvage[shot.slot] += bill(worth);
-      if (shot.weapon === 'shore') continue;
-      const victim = 'slot' in t ? ship : boat(t.vessel);
-      const amount = 'slot' in t ? Math.min(1, victim.rubies) : victim.rubies;
+      if ('slot' in t) continue;
+      const victim = boat(t.vessel);
+      const amount = victim.rubies;
       if (!amount) continue;
       victim.rubies -= amount;
       credits.push({ hold: shot.source === undefined ? s.ships[shot.slot] : boat(shot.source), amount });
@@ -248,89 +254,102 @@ export function battle(s: State, orders: Order[], plans: Preview[], report: Repo
       report.shore = frame(s);
     }
   }
-  for (let turn = 1; turn <= 4; turn++) {
-    if (!ceasefire(s)) {
-      const shots: Shot[] = [];
-      for (const sh of s.ships) {
-        const o = orders[sh.slot],
-          p = plans[sh.slot];
-        if (!sh.damage.guns && p.gunTurn === turn) {
-          if (o.fire && !gunsUsed.has(sh.slot) && sh.titanium >= 10) {
-            sh.titanium -= 10;
-            gunsUsed.add(sh.slot);
-            shots.push({ slot: sh.slot, target: o.fire, weapon: 'guns' });
-          }
-          if (sh.levels.gunnery === 3 && p.aboard >= 4 && sh.energy >= 20) {
-            const target = targets(sh.slot, sh.site, ['landing', 'patrol'])[0];
-            if (target) {
-              sh.energy -= 20;
-              shots.push({ slot: sh.slot, target: { vessel: target.id }, weapon: 'laser' });
-            }
-          }
+  function volley(turn: number, defense: boolean) {
+    const shots: Shot[] = [];
+    for (const sh of s.ships) {
+      const o = orders[sh.slot],
+        p = plans[sh.slot];
+      const ownsSite = siteOwner(s, s.places[sh.site]) === sh.slot;
+      if (!sh.damage.guns && p.gunTurn === turn) {
+        if (
+          o.fire &&
+          (ownsSite && siteOf(o.fire) === sh.site) === defense &&
+          !gunsUsed.has(sh.slot) &&
+          sh.titanium >= 10
+        ) {
+          sh.titanium -= 10;
+          gunsUsed.add(sh.slot);
+          shots.push({ slot: sh.slot, target: o.fire, weapon: 'guns' });
         }
-        for (const [i, v] of ownVessels(s, sh.slot).entries()) {
-          const a = o.vessels[i];
-          if (v.damage || !a.weapons) continue;
-          let target: Target | undefined,
-            price = 10;
-          if (v.kind === 'patrol' && turn === 1 + a.path.length) {
-            const t = targets(sh.slot, v.site, ['sub', 'landing', 'patrol'])[0];
-            if (t) target = { vessel: t.id };
+        if (ownsSite === defense && sh.levels.gunnery === 3 && p.aboard >= 4 && sh.energy >= 20) {
+          const target = targets(sh.slot, sh.site, ['landing', 'patrol'])[0];
+          if (target) {
+            sh.energy -= 20;
+            shots.push({ slot: sh.slot, target: { vessel: target.id }, weapon: 'laser' });
           }
-          if (v.kind === 'sub' && turn === (sh.levels.submarines === 3 || !a.path.length ? 1 : 2)) {
-            price = sh.levels.submarines >= 2 ? 10 : 20;
-            const rival = s.ships
-              .filter(
-                (r) =>
-                  r.slot !== sh.slot &&
-                  r.site === v.site &&
-                  r.site !== r.home &&
-                  (!r.damage.guns || !r.damage.crane),
-              )
-              .sort(
-                (a, b) => b.rubies - a.rubies || clockwise(a.slot, sh.slot) - clockwise(b.slot, sh.slot),
-              )[0];
-            if (rival) target = { slot: rival.slot, system: rival.damage.guns ? 'crane' : 'guns' };
-            else {
-              const t = targets(sh.slot, v.site, ['landing', 'patrol', 'sub'])[0];
-              if (t) target = { vessel: t.id };
-            }
-          }
-          if (!target || sh.titanium < price) continue;
-          sh.titanium -= price;
-          shots.push({
-            slot: sh.slot,
-            source: v.id,
-            target,
-            weapon: v.kind === 'sub' ? 'torpedo' : 'patrol',
-          });
         }
       }
-      // An attacking sub gives away its position locally for later turns and return fire.
-      for (const a of shots)
-        if (a.weapon === 'torpedo') {
-          const v = boat(a.source!);
-          result.revealed.set(v.id, present(s, v.site));
-          event(
-            {
-              kind: 'spot',
-              turn,
-              slot: a.slot,
-              vessel: v.id,
-              site: v.site,
-              text: name(a.slot) + '’s submarine is spotted at ' + s.places[v.site].name + '.',
-            },
-            present(s, v.site),
-          );
+      for (const [i, v] of ownVessels(s, sh.slot).entries()) {
+        const a = o.vessels[i];
+        if (v.damage || !a.weapons) continue;
+        if ((siteOwner(s, s.places[v.site]) === v.slot) !== defense) continue;
+        let target: Target | undefined,
+          price = 10;
+        if (v.kind === 'patrol' && turn === 1 + a.path.length) {
+          const t = targets(sh.slot, v.site, ['sub', 'landing', 'patrol'])[0];
+          if (t) target = { vessel: t.id };
         }
-      const landed = shoot(shots, turn, false),
-        retaliation: Shot[] = [];
+        if (v.kind === 'sub' && turn === (sh.levels.submarines === 3 || !a.path.length ? 1 : 2)) {
+          price = sh.levels.submarines >= 2 ? 10 : 20;
+          const rival = s.ships
+            .filter(
+              (r) =>
+                r.slot !== sh.slot &&
+                r.site === v.site &&
+                r.site !== r.home &&
+                (!r.damage.guns || !r.damage.crane),
+            )
+            .sort(
+              (a, b) => b.rubies - a.rubies || clockwise(a.slot, sh.slot) - clockwise(b.slot, sh.slot),
+            )[0];
+          if (rival) target = { slot: rival.slot, system: rival.damage.guns ? 'crane' : 'guns' };
+          else {
+            const t = targets(sh.slot, v.site, ['landing', 'patrol', 'sub'])[0];
+            if (t) target = { vessel: t.id };
+          }
+        }
+        if (!target || sh.titanium < price) continue;
+        sh.titanium -= price;
+        shots.push({
+          slot: sh.slot,
+          source: v.id,
+          target,
+          weapon: v.kind === 'sub' ? 'torpedo' : 'patrol',
+        });
+      }
+    }
+    // An attacking sub gives away its position locally for later turns and return fire.
+    for (const a of shots)
+      if (a.weapon === 'torpedo') {
+        const v = boat(a.source!);
+        result.revealed.set(v.id, present(s, v.site));
+        event(
+          {
+            kind: 'spot',
+            turn,
+            slot: a.slot,
+            vessel: v.id,
+            site: v.site,
+            text: name(a.slot) + '’s submarine is spotted at ' + s.places[v.site].name + '.',
+          },
+          present(s, v.site),
+        );
+      }
+    return shoot(shots, turn, false);
+  }
+  for (let turn = 1; turn <= 4; turn++) {
+    if (!ceasefire(s)) {
+      // Resolve local defenders first within the same turn. Select targets and
+      // charge weapons only when their volley starts, after earlier damage.
+      const landed = [...volley(turn, true), ...volley(turn, false)];
+      const retaliation: Shot[] = [];
       for (const sh of s.ships) {
         if (sh.damage.guns || gunsUsed.has(sh.slot) || sh.titanium < 10) continue;
         const incoming = landed.filter(
           (a) =>
             'slot' in a.target &&
             a.target.slot === sh.slot &&
+            !(a.source === undefined ? s.ships[a.slot].damage.guns : boat(a.source).damage) &&
             sourceSite(a) !== s.ships[a.slot].home &&
             inRange(s, sh.site, sourceSite(a), Number(sh.levels.gunnery >= 2)),
         );

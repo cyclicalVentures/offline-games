@@ -2,7 +2,7 @@ import type { Player } from '../../contract';
 export const HULLS = ['gunboat', 'cutter', 'tug', 'trader'] as const;
 export type Hull = (typeof HULLS)[number];
 export const CAPTAINS = ['Blue', 'Gold', 'Coral', 'Jade'];
-export const FLEET_RULES = 17;
+export const FLEET_RULES = 18;
 export const FLAGSHIP_BERTHS = 6;
 export const HOME_BERTHS = 6;
 export const LANDING_BERTHS = 2;

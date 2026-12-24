@@ -153,7 +153,7 @@ describe('Fleet rulebook', () => {
     const r = play(g, [{ crane: 'lamp', fire: { slot: 1, system: 'crane' } }, { crane: 'lamp' }]);
     expect(g.state.keeper).toBe(0);
     expect(g.ships.map(sh=>sh.rubies)).toEqual([4,2]);
-    expect(r.events.filter(e=>e.kind === 'take').map(e=>e.amount)).toEqual([1,1]);
+    expect(r.events.filter(e=>e.kind === 'take')).toHaveLength(0);
     expect(g.ships[0].damage.guns).toEqual({ worth: 90, due: 7 });
     expect(g.ships[1].damage.crane).toEqual({ worth: 50, due: 6 });
     expect(r.events.filter((e) => e.kind === 'salvage').map((e) => [e.slot, e.amount])).toEqual([

@@ -39,7 +39,7 @@ function pages(length: Length, campaign: boolean): GuidePage[] {
       heading: 'Who acts first?',
       paragraphs: [
         'After sailing, ships act in order from 1st to 4th. A flagship that holds position with four bots aboard acts 1st. Sail one space and it acts 2nd. Leave one of those bots ashore as well and it acts 3rd.',
-        'Check the turn shown beside your course. On each turn, shots land before crews finish capturing outposts. A capture marked Too late will miss its chance this round.',
+        'On the same turn, ships defending their own port, outpost or lighthouse fire first. Surviving attackers fire next. On neutral waters, both sides fire together. Crews land after the shooting stops.',
       ],
       picture: 'bot',
     },
@@ -86,7 +86,7 @@ function pages(length: Length, campaign: boolean): GuidePage[] {
     {
       heading: 'Where do I find rubies?',
       paragraphs: [
-        'Capture an island or light the lamp, then tap Mine. One spare bot stays behind as a miner. It earns 2 rubies a round on an island or 1 at the lighthouse. Each mine needs just one ROV.',
+        'Capture an island or light the lamp, then tap Mine. One spare bot stays behind as a miner. It earns 2 rubies a round on an island or 1 at the lighthouse. One bot is enough to run a mine.',
         'Your ships load the pile at the end of each round. At a reef, tap Send ROV. A spare bot dives for 1 ruby and returns it to the hold. Sail home to unload.',
       ],
       picture: 'rov',
@@ -94,7 +94,7 @@ function pages(length: Length, campaign: boolean): GuidePage[] {
     {
       heading: 'How do I take a rival’s rubies?',
       paragraphs: [
-        'Hit a flagship and your ship takes one ruby from its hold. Sink a vessel and your ship takes everything aboard. Armor can stop the hit. Capture an island and its pile is yours.',
+        'Sink a vessel to take every ruby aboard, or capture an island to take its pile. Hitting a flagship earns titanium for the damage. Its cargo stays aboard.',
         'After the ceasefire, sail your flagship into a rival home port and order Raid the vault. Their shore guns fire twice at your crane. Heavy plating can stop both. If your crane works when your turn comes, you take up to two rubies. Bring them home.',
       ],
       picture: 3,

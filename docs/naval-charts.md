@@ -19,10 +19,10 @@ A Risk-sized map that grows with the table. Each captain adds a home bay, a fron
 
 | Region | Outposts and starting crews | Each bot produces per round |
 | --- | --- | --- |
-| **Bay** (one per captain) | Your scrapyard (yours, 2 bots), a power station (2 neutral bots), a second scrapyard (1 neutral bot) and an empty power station in the cove at the mouth of the bay. Plus your home port. | 10 titanium or 5 energy |
-| **Frontier** (one per captain, between neighboring bays) | A scrapyard nearer the bay before it clockwise, a power station nearer the bay after it, and an outer island scrapyard at the edge of the map. All empty. | 20 titanium or 10 energy |
-| **Inner sea** | One island power station per captain, in a ring around the lighthouse. All empty. | 20 titanium or 10 energy |
-| **Reefs** (not a region) | One per captain, on the ring between two neighboring islands. Nobody owns a reef. An ROV that ends a round there mines 1 ruby. | |
+| **Bay** (one per captain) | Your scrapyard (yours, 2 bots), a power station (2 neutral bots), a second scrapyard (1 neutral bot) and an empty power station in the cove at the mouth of the bay. Plus your home port. | 8 titanium or 4 energy |
+| **Frontier** (one per captain, between neighboring bays) | A scrapyard nearer the bay before it clockwise, a power station nearer the bay after it, and an outer island scrapyard at the edge of the map. All empty. | 16 titanium or 8 energy |
+| **Inner sea** | One island power station per captain, in a ring around the lighthouse. All empty. | 16 titanium or 8 energy |
+| **Reefs** (not a region) | One per captain, on the ring between two neighboring islands. Nobody owns a reef. Each captain can send one bot diving here per round to bring 1 ruby aboard. | |
 
 **Routes** (68 with four captains).
 - **In each bay:** home to the scrapyard, the power station, the second scrapyard and the cove. Scrapyard to power station. Power station to second scrapyard. Second scrapyard to cove.
@@ -60,6 +60,20 @@ A Risk-sized map that grows with the table. Each captain adds a home bay, a fron
 
 ## Bringing rubies home in simulation
 
+### Fleet rules 18
+
+We ran 12 seeds with all ordered combinations of four captain styles in Standard. Each ship defending its own place fires before attackers due on the same turn. Flagship damage pays titanium. Only a sinking transfers cargo. The numbers below count deliveries and transfers each time they happen.
+
+| Captains | Games | Median round (10th–90th) | Halfway leader wins | Lead changes | Brought home | Taken on sinking / island / lamp / raid | Successful raids | Titanium / energy left per captain |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: |
+| 2 | 144 | 15 (13–15) | 43.8% | 2.03 | 27.28 | 1.42 / 6.36 / 0 / 0.33 | 24/24 | 28.89 / 41.15 |
+| 3 | 288 | 14 (11–15) | 32.9% | 2.33 | 34.95 | 2.06 / 8.06 / 0 / 0.35 | 51/52 | 28.06 / 41.97 |
+| 4 | 288 | 14 (11–15) | 27.1% | 2.45 | 43.06 | 2.71 / 9.63 / 0 / 0.51 | 74/79 | 28.15 / 41.34 |
+
+The scripts took more rubies by capturing islands than by sinking loaded vessels. They took no lighthouse piles. The fighter usually waits for Heavy plating before raiding, so the high success rate is for carefully chosen raids. In four-captain games the Cutter won 34.2% and the Tug won 10.1%. Check that gap with human players. Only 2.1% of two-captain games, 0.7% of three-captain games and no four-captain games reached the round limit. Reproduce with `npx tsx scripts/audit-naval.ts --length=standard --seeds=12`.
+
+### Earlier prototypes
+
 The card version scored almost entirely from the cards: 98% of all points in the prototype. What captains built and held barely counted. So the cards are gone, and the goal is to bring rubies home. These are the prototype's findings on the way there. The scripts are in the same Python prototype as the results below (`score_mode` = `cards`, `now`, `vp`, `ruby` or `haul`).
 
 **A score that can only go up locks in the early leader.** Every version where nothing could be taken back did this:
@@ -73,7 +87,7 @@ The card version scored almost entirely from the cards: 98% of all points in the
 
 With a safe vault, everyone's income was about the same, so whoever got ahead early stayed ahead. That's the Monopoly problem. Rubies that have to be carried home, and can be taken on the way, put the swing back.
 
-**Bringing rubies home** (island mines 1 a round, the lighthouse 1 or 2, ROVs holding 3, a flagship hit taking 1, a sinking taking everything):
+**Earlier balance tests, before staffed mines** (island mines 1 a round, the lighthouse 1 or 2, ROVs holding 3, a flagship hit taking 1, a sinking taking everything):
 
 - About **a fifth of the rubies** captains delivered were taken off a rival ship first, so fights over cargo are a real part of the game.
 - A target of 6 rubies ended four-captain games around **round 14** (most between 13 and 16), with the lighthouse at 1 ruby a round. The rules use 8 with the lighthouse at 2, which should land in the same place. Check it at the table.

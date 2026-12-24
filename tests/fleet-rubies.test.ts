@@ -124,7 +124,7 @@ describe('Bringing rubies home', () => {
     expect(g.ships[0].damage.guns).toBeUndefined();
     expect(r.events.filter((e) => e.kind === 'raid').map((e) => e.amount)).toEqual([1, 1]);
   });
-  it('allocates simultaneous cargo clockwise from the target and ignores the vault', () => {
+  it('leaves cargo aboard a damaged flagship even when two systems are hit', () => {
     const g = table(3);
     g.state.round = 4;
     for (const sh of g.ships) {
@@ -135,8 +135,35 @@ describe('Bringing rubies home', () => {
     g.ships[1].vault = 3;
     g.ships[1].titanium = 0;
     play(g, [{ fire: { slot: 1, system: 'engine' } }, {}, { fire: { slot: 1, system: 'crane' } }]);
-    expect(g.ships.map((sh) => sh.rubies)).toEqual([0, 0, 1]);
+    expect(g.ships.map((sh) => sh.rubies)).toEqual([0, 1, 0]);
+    expect(g.ships[1].damage.engine).toBeDefined();
+    expect(g.ships[1].damage.crane).toBeDefined();
+    expect(g.ships[1].account.lost).toBe(0);
     expect(g.ships[1].vault).toBe(3);
+  });
+  it('awards the whole hold once to the first shooter clockwise when two shots sink a vessel', () => {
+    const g = table(3);
+    g.state.round = 4;
+    const target = g.state.vessels[1];
+    target.rubies = 4;
+    target.site = g.ships[0].site = g.ships[2].site = 5;
+    const fire = { vessel: target.id };
+    const r = play(g, [{fire}, {}, {fire}]);
+    expect(g.ships.map(sh => sh.rubies)).toEqual([0, 0, 4]);
+    expect(r.events.filter(e => e.kind === 'take')).toHaveLength(1);
+    expect(target.rubies).toBe(0);
+  });
+  it.each([null, 0, 1])('fires in defense of an owned place before an attack, owner %s', (owner) => {
+    const g = table();
+    g.state.round = 4;
+    g.state.places[5].owner = owner;
+    for (const sh of g.ships) {
+      sh.site = 5;
+      sh.levels.armor = 0;
+    }
+    const r = play(g, [{fire:{slot:1,system:'guns'}}, {fire:{slot:0,system:'guns'}}]);
+    expect(r.events.filter(e=>e.kind === 'shot').map(e=>e.slot)).toEqual(owner === null ? [0,1] : [owner]);
+    for (const sh of g.ships) expect(!!sh.damage.guns).toBe(sh.slot !== owner);
   });
   it('hides a loaded sub and its winning run in planning, handoff and replay until seen', () => {
     const g = table();
@@ -176,9 +203,15 @@ it('matches every shot to its result, including two shore shots and a return vol
   }
   const r = play(g,[{fire:{slot:1,system:'engine'}}]);
   const stages = replaySteps(r,3).filter(step=>step.events[0]?.weapon);
-  expect(stages.map(s=>s.events.map(e=>e.kind))).toEqual([['shot','hit','take'],['return','hit','take']]);
-  const first = stages[0].events;
+  expect(stages.map(s=>s.events.map(e=>e.kind))).toEqual([['shot','hit'],['return','hit']]);
+  expect(g.ships.map(sh => sh.rubies)).toEqual([2,2]);
+  const target = g.state.vessels[1];
+  target.site = 5;
+  target.rubies = 3;
+  const sinking = play(g, [{fixSystems:['guns'],fire:{vessel:target.id}}]);
+  const first = replaySteps(sinking,3).find(s=>s.events[0]?.weapon)!.events;
+  expect(first.map(e=>e.kind)).toEqual(['shot','sink','take']);
   expect(first[0].shotId).toBe(first[2].shotId);
   first[2].viewers=1;
-  expect(replaySteps(r,3).find(s=>s.events[0]?.weapon)?.events.length).toBe(2);
+  expect(replaySteps(sinking,3).find(s=>s.events[0]?.weapon)?.events.length).toBe(2);
 });

@@ -65,21 +65,21 @@ A strip across the very top shows every captain's flag and the rubies in their v
 
 **Energy.** The energy bar shows what you have, with this round's cost shaded in as you give orders: each leg, the crane and every vessel's course. If an order costs more than you have, the shaded part turns red and the order springs back.
 
-**Capturing.** When your ghost ship is at an outpost you can capture, a flag pops up over it. Tap it and your crane lights up. The badge shows when the capture finishes, like "Captured 3rd". You can see the enemy bots on the outpost bracing, one for each turn they'll hold you off. At the lighthouse the flag is a lamp. While the rubies are still there, a small chest sits beside the lamp with "♦2".
+**Capturing.** When your ghost ship is at an outpost you can capture, a flag pops up over it. Tap it and your crane lights up. The badge shows when the capture finishes, like "Captured 3rd". You can see the enemy bots on the outpost bracing, one for each turn they'll hold you off. At the lighthouse the flag is a lamp. The pile shows how many rubies a miner has gathered.
 
 **Firing.** Tap your guns and a crosshair appears. Drag it onto a rival ship on the map, and the bottom half flips to show that ship side-on, as you last saw it. Drop the crosshair on its engine, crane, guns or sonar dome. Each system shows the salvage it would pay. If they'll return fire, their guns swing toward you and glow. Aim at their guns and they stay still. To fire at a vessel, drop the crosshair on it on the map. Drag the crosshair away to hold fire. During the ceasefire your guns are covered, with a tag that says "Guns free in round 4".
 
 **Crew.** Your bots are little figures at their stations. An empty station shows as a dark gap. At a place you own, drag a bot between your flagship, a landing craft and the outpost. The turn badge updates straight away, since fewer crew means you act later.
 
-**Your fleet.** Vessels sit in the fleet dock along the bottom of the map until you drag them, and on the map once they're out. Each type has its own silhouette: a flat landing craft with a ramp, a sleek patrol boat, a submarine's periscope and a small yellow ROV. Drag each one like your flagship. A small switch on patrol boats and submarines flips between **Weapons free** and **Hold fire**. Your own submarines and ROVs are drawn half-transparent, so you remember rivals can't see them.
+**Your fleet.** The gold ring marks the selected ship. Tap a numbered destination to sail that many spaces. The same ship stays selected when you change course. Ships use their captain’s color and flag emblem. Tap a group to see each ship, its crew and its cargo. Patrol boats and submarines show whether they will fire automatically. Tap **Orders** to review the whole fleet.
 
-**Building.** Tap your home port and a tray slides up with a bot and the four vessels, each with a picture, a cost and one line on what it does. Tap **Build** or drag one onto the port. The queue names what the port will build at the end of the round. Cancel the queued build to choose another.
+**Building.** Tap your home port and a tray slides up with a bot and the three vessels, each with a picture, a cost and one line on what it does. Tap **Build** or drag one onto the port. The queue names what the port will build at the end of the round. Cancel the queued build to choose another.
 
 **Upgrades.** Tap **Upgrades** and the bottom half shows the seven paths side by side, each a column of three. Levels you have are lit, the next one in each path glows if you can afford it, and the rest are dim. Tap one to see what it does and its weight, then drag it onto your ship. Away from your own places the Upgrades button shows a lock.
 
 **Repairs.** A disabled system goes dark, and a sunk vessel sits at your home port with smoke. Each shows a wrench with the rounds left until your crew finishes it for free. Tap it for **Fix now**, with the titanium it costs.
 
-**Sonar.** If you have Sonar, faint rings show its range around your flagship and patrol boats. A rival submarine or ROV inside them shows with a ping.
+**Sonar.** If you have Sonar, faint rings show its range around your flagship and patrol boats. A rival submarine inside them shows with a ping.
 
 **First mate.** A small portrait of your first mate. Tap it and the suggested orders play into place: the ghost ship slides over, vessels move and the systems power up. New captains see what a good move looks like, and they can change any of it.
 
@@ -108,10 +108,10 @@ This is where the game pays off, so it should be fun to watch.
 - **Sinking.** A sunk vessel tips and slides under, then reappears at its home port with smoke.
 - **Captures.** Bots jump ashore, the old flag comes down and the new one runs up. A failed capture shakes and drops back.
 - **The lighthouse.** The lamp lights and its beam swings round to the new keeper's color. Its heap of rubies now belongs to them.
-- **Rubies changing hands.** A hit on a loaded ship knocks a gem across to the shooter. A sinking spills everything aboard into the ship that sank it. A captured island's heap changes color with its flag.
+- **Rubies changing hands.** A damaged flagship keeps its hold. A sinking spills everything aboard into the ship that sank it. A captured island's heap changes color with its flag.
 - **Shore guns.** Flashes along the harbor wall, then the hits on the raider. A raid that gets through shows two gems lifting out of the vault.
-- **End of round.** Production floats up over each outpost ("+20") and flies into your hold. Island mines and the lighthouse each add a gem to their heap, and ROVs on reefs flash a red gem into their hold. Ships at your heaps scoop them up, and ships docking at home pour their gems into the vault, which ticks up on the scoreboard. Salvaged titanium flies from each wreck to whoever hit it. A bot with a wrench works on each dark system.
-- **Controls.** Tap to speed up, or Skip to jump to the end. A single line along the bottom says what's happening, like "Red fires on your crane. Direct hit."
+- **End of round.** Production floats up over each outpost ("+20") and flies into your hold. A staffed island mine adds two rubies and a staffed lighthouse adds one. At a reef the diving bot brings one ruby aboard. Ships at your heaps scoop them up, and ships docking at home pour their gems into the vault, which ticks up on the scoreboard. Salvaged titanium flies from each wreck to whoever hit it. A bot with a wrench works on each dark system.
+- **Controls.** Pause to step through each shot, or skip to the end. A single line along the bottom says what's happening, like "Red fires on your crane. Direct hit."
 - **Sound.** Short effects for guns, torpedoes, hits, splashes, captures, the lamp and rubies. They only play while the phones aren't sending or listening, so they can't interfere with the sound link. There's a mute switch in the menu.
 - **Vibration.** A short buzz on Android when you're hit. iPhone web apps can't vibrate, so skip it there.
 
@@ -158,5 +158,5 @@ We have about six days. Build in this order, and test each step on a real iPhone
 4. The upgrade paths.
 5. The replay: sailing, shots, sinking, captures, skipping empty turns.
 6. Territory colors, place names, reefs and bigger ships. Rubies: heaps on the islands and at the lighthouse, gems riding on loaded ships, the vault on the scoreboard, and gems changing hands in the replay.
-7. Hidden submarines and ROVs, and the sonar rings.
+7. Hidden submarines, and the sonar rings.
 8. Sound, vibration, the first-game pointing hand, the flagship picker and the end-of-game awards.
