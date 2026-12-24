@@ -5,7 +5,7 @@
     <base href="./">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#133e43">
-    <title>Update Last Light</title>
+    <title>Update Offline Games</title>
     <style>
       html { color-scheme:dark; background:#133e43; color:#fff0cf; font:16px/1.4 system-ui,sans-serif }
       body { margin:0; min-height:100vh; min-height:100svh; box-sizing:border-box; display:grid; place-items:center; padding:max(24px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left)) }
@@ -13,7 +13,7 @@
       h1 { margin:0 0 1rem; font-size:clamp(1.7rem,8vw,2.6rem); line-height:1.1 }
       small { display:block; margin-top:1rem; color:#d5d9c2; overflow-wrap:anywhere }
     </style>
-  <meta name="last-light-build" content="0.4.0-b1224.0334.95db319"><meta name="last-light-scope" content="./"><style>app-update { display: flex; align-items: center; justify-content: space-between; gap: .65rem; min-width:0; text-align:left; }
+  <meta name="last-light-build" content="0.5.0-b1224.0355.a084e5d"><meta name="last-light-scope" content="./"><style>app-update { display: flex; align-items: center; justify-content: space-between; gap: .65rem; min-width:0; text-align:left; }
 app-update .pwa-detail { flex:1; min-width:0; }
 app-update [role=status] { display:block; font: 500 13px/1.25 system-ui,sans-serif; overflow-wrap: anywhere; }
 app-update progress { display:block; width:100%; height:4px; margin-top:5px; accent-color:#ecb969; }
@@ -35,10 +35,10 @@ body[data-update-page] app-update button { justify-self:start; min-height:44px; 
 </style></head>
   <body data-update-page>
     <main>
-      <h1>Update Last Light</h1>
-      <app-update>Checking the installed game…</app-update>
+      <h1>Update Offline Games</h1>
+      <app-update>Checking installed games…</app-update>
       <button type="button" data-play-offline hidden>Play offline</button>
-      <small>Build 0.4.0-b1224.0334.95db319</small>
+      <small>Build 0.5.0-b1224.0355.a084e5d</small>
     </main>
   <script>/* Inlined in the game and the independent recovery screen so an incomplete game can report its own update. */
 (() => {
@@ -83,9 +83,9 @@ body[data-update-page] app-update button { justify-self:start; min-height:44px; 
     if (version !== build && !recovery()) {
       set('ready','Update ' + short(version) + ' is ready.', 'Restart');
       // A captain writing orders chooses when to restart in Menu.
-      if (document.querySelector('.fl-cover') && !document.querySelector('[role="dialog"]')) restartSoon(version);
+      if (document.querySelector('.fl-cover, .game-library') && !document.querySelector('[role="dialog"]')) restartSoon(version);
     } else if (recovery()) {
-      set('ready','Download complete. Opening Last Light…','Open game');
+      set('ready','Download complete. Opening your games…','Open game');
       restartSoon(version);
     } else if (!navigator.onLine) offline();
     else if (serverFailed) cannotCheck();
@@ -107,7 +107,7 @@ body[data-update-page] app-update button { justify-self:start; min-height:44px; 
   function restartSoon(version) {
     clearTimeout(restartTimer);
     restartTimer = setTimeout(() => {
-      if (recovery() || document.querySelector('.fl-cover') && !document.querySelector('[role="dialog"]')) openGame(version);
+      if (recovery() || document.querySelector('.fl-cover, .game-library') && !document.querySelector('[role="dialog"]')) openGame(version);
     },900);
   }
   function send(type) {

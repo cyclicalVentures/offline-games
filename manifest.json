@@ -1,7 +1,7 @@
 {
-  "name": "Last Light",
-  "short_name": "Last Light",
-  "description": "Command a fleet on the Reaches. Two to four captains compete for cards, outposts and control of the lighthouse, offline by sound or on one phone.",
+  "name": "Offline Games",
+  "short_name": "Offline Games",
+  "description": "Play Last Light and Four Fathoms on one phone or pair phones over local Wi-Fi.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
