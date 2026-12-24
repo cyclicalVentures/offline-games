@@ -1,4 +1,5 @@
 import { includesLocalAddress, makeCode, newId } from "./signaling.js";
+import { Standby } from "./standby";
 
 const unreachable = "The devices did not complete a direct connection. Check that both are on the same Wi-Fi, allow local network access, and try fresh codes. Guest isolation or local address filtering can also prevent a link.";
 
@@ -59,8 +60,7 @@ export class PeerSession {
       if (this.stopped) return;
       // Only interface candidates are gathered. There is no signaling, STUN or TURN service.
       const pc = this.pc = new RTCPeerConnection({ iceServers: [], iceTransportPolicy: "all", bundlePolicy: "max-bundle" });
-      pc.onconnectionstatechange = () => this.checkTransport();
-      pc.oniceconnectionstatechange = () => this.checkTransport();
+      this.watch(pc);
       pc.ondatachannel = ({ channel }) => {
         if (this.role !== "join" || this.channel || channel.label !== "decklink") channel.close();
         else this.attachChannel(channel);
@@ -111,20 +111,70 @@ export class PeerSession {
     this.connectionTimer = setTimeout(() => this.fail(unreachable), ms);
   }
 
+  watch(pc) {
+    pc.onconnectionstatechange = pc.oniceconnectionstatechange = () => {
+      if (pc === this.pc) this.checkTransport();
+    };
+  }
+
+  prepareStandby() {
+    if (this.standby || this.stopped) return;
+    try {
+      this.standby = new Standby(this.role === "host", this.channel, (pc, channel) => {
+        const old = this.pc;
+        this.standby = null;
+        this.stage = "reconnecting";
+        this.pc = pc;
+        this.watch(pc);
+        this.attachChannel(channel);
+        old.close();
+      }, () => {
+        this.standby = null;
+        if (this.channel.readyState === "closed") this.fail(unreachable);
+      });
+    } catch { /* Use the original route if a second connection is unavailable. */ }
+  }
+
+  visibility(hidden) {
+    if (this.stopped) return;
+    this.hidden = hidden;
+    if (this.channel?.readyState === "open") {
+      try { this.channel.send(hidden ? "away" : "back"); } catch { /* The route may already be down. */ }
+    }
+    if (hidden) {
+      clearTimeout(this.recoveryTimer);
+      this.clearPing();
+      return;
+    }
+    this.checkTransport();
+    if (this.stage === "reconnecting") this.recover(true);
+    else this.ping();
+  }
+
+  recover(lost) {
+    if (this.stopped) return;
+    if (this.stage !== "linked" && this.stage !== "reconnecting") return this.fail(unreachable);
+    if (lost && !this.standby && this.channel?.readyState === "closed") return this.fail(unreachable);
+    if (this.stage !== "reconnecting") {
+      this.clearPing();
+      this.stage = "reconnecting";
+      this.latency = null;
+      this.changed();
+    }
+    clearTimeout(this.recoveryTimer);
+    if (this.hidden || !this.standby) return;
+    // Brief interruptions normally repair themselves. A closed channel needs a new route.
+    this.recoveryTimer = setTimeout(() => this.standby?.activate(), this.remoteAway ? 3000 : lost ? 0 : 4500);
+  }
+
   checkTransport() {
     if (this.stopped || !this.pc) return;
     const pc = this.pc;
     if (pc.connectionState === "failed" || pc.iceConnectionState === "failed") {
-      this.fail(unreachable);
+      this.recover(true);
     } else if (pc.connectionState === "disconnected" || pc.iceConnectionState === "disconnected") {
       if (this.stage !== "linked") return;
-      this.clearPing();
-      this.stage = "reconnecting";
-      this.lastResult = "";
-      this.latency = null;
-      this.log("The direct route was interrupted. Waiting for the peer.", "warn");
-      this.armDeadline(16000);
-      this.changed();
+      this.recover(false);
     } else if (this.stage === "reconnecting" && this.channel?.readyState === "open" &&
         (pc.connectionState === "connected" || ["connected", "completed"].includes(pc.iceConnectionState))) {
       this.linkOpened();
@@ -136,10 +186,10 @@ export class PeerSession {
     channel.onopen = () => this.linkOpened();
     channel.onmessage = event => this.receive(event.data);
     channel.onclose = () => {
-      if (!this.stopped) this.fail("The peer channel closed. Keep both apps open and start a new session to reconnect.", "Link closed");
+      if (channel === this.channel) this.recover(true);
     };
     channel.onerror = () => {
-      if (!this.stopped) this.fail("The browser reported a data channel error. Keep both devices on Wi-Fi and try fresh codes.");
+      if (channel === this.channel) this.recover(true);
     };
     if (channel.readyState === "open") this.linkOpened();
   }
@@ -148,9 +198,12 @@ export class PeerSession {
     if (this.stopped || this.stage === "linked") return;
     clearTimeout(this.connectionTimer);
     clearTimeout(this.replyTimer);
+    clearTimeout(this.recoveryTimer);
+    this.remoteAway = false;
     this.stage = "linked";
     this.code = "";
     this.log("Direct WebRTC data channel opened.", "good");
+    this.prepareStandby();
     this.changed();
     this.readRoute();
     this.ping();
@@ -178,15 +231,14 @@ export class PeerSession {
     const id = newId();
     const started = performance.now();
     try { this.channel.send(JSON.stringify({ type: "ping", id })); }
-    catch { this.fail("The test ping could not be sent. Reconnect both devices and start a new session."); return; }
+    catch { this.recover(true); return; }
     this.sent++;
     const timeout = setTimeout(() => {
       if (this.stopped || this.pending?.id !== id) return;
       this.pending = null;
       this.latency = null;
       this.lastResult = "timeout";
-      this.log("Ping timed out after 5 seconds. You can send another ping.", "warn");
-      this.changed();
+      this.recover(true);
     }, 5000);
     this.pending = { id, started, timeout };
     this.changed();
@@ -194,6 +246,14 @@ export class PeerSession {
 
   receive(data) {
     if (this.stopped || typeof data !== "string" || data.length > 256) return;
+    if (data === "away" || data === "back") {
+      this.remoteAway = data === "away";
+      if (this.remoteAway) {
+        this.clearPing();
+        clearTimeout(this.recoveryTimer);
+      } else if (this.stage === "reconnecting") this.linkOpened();
+      return;
+    }
     let message;
     try { message = JSON.parse(data); } catch { return; }
     if (!message || typeof message !== "object") return;
@@ -204,7 +264,7 @@ export class PeerSession {
     if (typeof message.id !== "string" || !/^[a-f0-9]{16}$/.test(message.id)) return;
     if (message.type === "ping" && this.channel?.readyState === "open") {
       try { this.channel.send(JSON.stringify({ type: "pong", id: message.id })); }
-      catch { this.fail("The reply could not be sent. Try a new session."); }
+      catch { this.recover(true); }
     } else if (message.type === "pong" && this.pending?.id === message.id) {
       this.latency = Math.max(0, performance.now() - this.pending.started);
       this.replies++;
@@ -233,6 +293,9 @@ export class PeerSession {
   close(announce = false) {
     if (this.stopped) return;
     this.lifetime.abort();
+    clearTimeout(this.recoveryTimer);
+    this.standby?.close();
+    this.standby = null;
     clearTimeout(this.connectionTimer);
     clearTimeout(this.replyTimer);
     this.clearPing();

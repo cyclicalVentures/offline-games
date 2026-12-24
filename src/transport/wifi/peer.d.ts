@@ -5,5 +5,6 @@ export class PeerSession {
   waitingForHost?:boolean; needCamera?:boolean; channel:RTCDataChannel|null;
   start(withCamera?:boolean):Promise<void>;
   acceptAnswer(packet:PairCode):Promise<void>;
+  visibility(hidden:boolean):void;
   close(announce?:boolean):void;
 }

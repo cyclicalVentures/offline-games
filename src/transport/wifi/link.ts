@@ -19,44 +19,54 @@ export class WifiLink implements Link {
   get connected() {
     return [...this.peers].filter((p) => p.stage === 'linked' && p.channel?.readyState === 'open').length;
   }
+  get reconnecting() {
+    return [...this.peers].some((peer) => peer.stage === 'reconnecting');
+  }
+  visibility(hidden: boolean) {
+    for (const peer of this.peers) peer.visibility(hidden);
+  }
   async pair() {
     if (this.pending || this.connected >= (this.host ? 3 : 1)) return;
     this.pending = true;
     try {
-      const peer = await pairWifi(this.host, this.abort.signal),
-        channel = peer.channel!;
+      const peer = await pairWifi(this.host, this.abort.signal);
       for (const old of this.peers) {
-        if (!this.host && old.stage === 'reconnecting') old.close();
+        if (!this.host && old.stage === 'reconnecting') {
+          this.peers.delete(old);
+          old.close();
+        }
       }
       this.peers.add(peer);
+      let channel = peer.channel!;
+      this.listenTo(peer, channel);
       let interrupted = false;
       peer.changed = () => {
+        if (peer.stopped) this.peers.delete(peer);
         if (peer.stage === 'reconnecting') interrupted = true;
+        if (peer.channel && peer.channel !== channel) {
+          interrupted = true;
+          channel = peer.channel;
+          this.listenTo(peer, channel);
+        }
         if (peer.stage === 'linked' && interrupted) {
           interrupted = false;
           this.onRecovered?.();
         }
         this.changed();
       };
-      channel.binaryType = 'arraybuffer';
-      channel.addEventListener('message', (event) => {
-        if (!(event.data instanceof ArrayBuffer)) return;
-        const b = new Uint8Array(event.data);
-        if (b.length > 1 && b.length <= this.mtu + 1 && b[0] < this.numChannels)
-          this.onFrame?.(b.subarray(1), b[0]);
-      });
-      channel.addEventListener(
-        'close',
-        () => {
-          this.peers.delete(peer);
-          this.changed();
-        },
-        { once: true },
-      );
     } finally {
       this.pending = false;
       this.changed();
     }
+  }
+  private listenTo(peer: PeerSession, channel: RTCDataChannel) {
+    channel.binaryType = 'arraybuffer';
+    channel.addEventListener('message', (event) => {
+      if (peer.stopped || peer.channel !== channel || !(event.data instanceof ArrayBuffer)) return;
+      const b = new Uint8Array(event.data);
+      if (b.length > 1 && b.length <= this.mtu + 1 && b[0] < this.numChannels)
+        this.onFrame?.(b.subarray(1), b[0]);
+    });
   }
   async send(frame: Uint8Array, channel: number, start?: (duration: number) => void) {
     if (frame.length > this.mtu) throw new Error('Wi-Fi frame too large.');
@@ -64,7 +74,12 @@ export class WifiLink implements Link {
     packet[0] = channel;
     packet.set(frame, 1);
     start?.(0);
-    for (const peer of this.peers) if (peer.channel?.readyState === 'open') peer.channel.send(packet);
+    for (const peer of this.peers) {
+      const channel = peer.channel;
+      if (channel?.readyState !== 'open' || peer.stage !== 'linked') continue;
+      try { channel.send(packet); }
+      catch { channel.close(); }
+    }
   }
   listen() {}
   isBusy() {

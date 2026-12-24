@@ -60,6 +60,24 @@ async function open(i: number) {
     reducedMotion: 'reduce',
   });
   const p = await context.newPage();
+  if (wifi && args.includes('--background')) {
+    await p.addInitScript(() => {
+      const channels: RTCDataChannel[] = [];
+      const original = window.RTCPeerConnection;
+      Object.defineProperty(window, 'testChannels', { value: channels });
+      window.RTCPeerConnection = class extends original {
+        constructor(config?: RTCConfiguration) {
+          super(config);
+          this.addEventListener('datachannel', e => channels.push(e.channel));
+        }
+        createDataChannel(label: string, init?: RTCDataChannelInit) {
+          const channel = super.createDataChannel(label, init);
+          channels.push(channel);
+          return channel;
+        }
+      };
+    });
+  }
   pages.push(p);
   p.on('pageerror', (e) => errors.push(e.message));
   await p.goto(origin);
@@ -130,6 +148,33 @@ try {
     const revealSeconds: number[] = [];
     for (let r = 1; r <= limit; r++) {
       await Promise.all(phones.map(p => p.getByTestId('fleet-first-mate').click(wait)));
+      if (wifi && args.includes('--background') && r <= 2) {
+        const away = phones[r % 2];
+        await away.evaluate(() => {
+          Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+          document.dispatchEvent(new Event('visibilitychange'));
+          window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+        });
+        await away.waitForTimeout(450);
+        await away.evaluate(() => {
+          const channels = (window as unknown as { testChannels: RTCDataChannel[] }).testChannels;
+          const open = channels.filter(c => c.readyState === 'open');
+          if (!open.length) throw Error('Expected an open Wi-Fi channel');
+          open.forEach(c => c.close());
+        });
+        await away.waitForTimeout(r === 1 ? 17500 : 500);
+        await away.evaluate(() => {
+          Reflect.deleteProperty(document, 'hidden');
+          document.dispatchEvent(new Event('visibilitychange'));
+          window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+        });
+        await away.waitForFunction(() => {
+          const channels = (window as unknown as { testChannels: RTCDataChannel[] }).testChannels;
+          return channels.some(c => c.readyState === 'open');
+        }, undefined, { timeout: 10000 });
+        await away.getByTestId('fleet-ready').waitFor({ timeout: 10000 });
+        console.log('Restored the ' + (r === 1 ? 'guest' : 'host') + ' without pairing again.');
+      }
       const resume = args.includes('--resume') && r === 2;
       if (audio && args.includes('--resume') && r === 3) {
         const host = phones[0];

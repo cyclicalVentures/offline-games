@@ -18,20 +18,21 @@ async function mount() {
       return open(role,name,game,options,changed);
     }, store),
       unmount = mountFleet(root, controller);
-    window.addEventListener(
-      'pagehide',
-      () => {
-        unmount();
-        void controller.close();
-      },
-      { once: true },
-    );
+    window.addEventListener('pagehide', (event) => {
+      // A frozen page can come back with its game and live channels intact.
+      if (event.persisted) return;
+      unmount();
+      void controller.close();
+    });
   } else {
     const [{ station }, { mountStation }] = await Promise.all([
       import('./station'),
       import('./station-view/station'),
     ]);
     const unmount = mountStation(root);
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) location.reload();
+    });
     window.addEventListener(
       'pagehide',
       () => {
@@ -44,6 +45,3 @@ async function mount() {
 }
 
 void mount();
-window.addEventListener('pageshow', (event) => {
-  if (event.persisted) location.reload();
-});
