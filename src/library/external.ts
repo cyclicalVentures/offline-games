@@ -2,6 +2,9 @@ import { back, linkButtons, pairingHint, readName, setupName } from './index';
 import { install, installed, partner, readPackage } from './packages';
 import { TableLink } from './table-link';
 import sandbox from './guest-window.js?raw';
+import dice from './dice.js?raw';
+import rollEffects from './roll-feedback.js?raw';
+import rollStyles from './roll-feedback.css?raw';
 import { escape, icon } from '../games/naval/fleet/ui/visuals';
 import { loadString, saveString } from '../settings';
 import './external.css';
@@ -110,7 +113,11 @@ export async function mountExternal(root: HTMLElement) {
     frame.srcdoc = `<!doctype html><html lang="en" class="bg-slate-900 text-slate-100"><head>
       <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
       <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; script-src 'nonce-${nonce}' blob:; form-action 'none'; base-uri 'none'">
-      </head><body class="bg-slate-900 min-h-screen antialiased"><div id="root"></div>
+      <style>${rollStyles}</style></head><body class="bg-slate-900 min-h-screen antialiased"><div id="root"></div>
+      <script type="module" nonce="${nonce}">${dice}
+        ${rollEffects}
+        watchTable(document.getElementById('root'), throwDice);
+      </script>
       <script nonce="${nonce}">${sandbox}</script></body></html>`;
     if (link)
       link.onEvent = (data) => {

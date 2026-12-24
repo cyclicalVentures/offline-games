@@ -39,6 +39,104 @@ const open = async (p: Page, id: string) => {
   await p.goto(origin);
   await p.getByTestId('open-' + id).click();
 };
+// Observe the actual game inside each isolated frame. The game chooses
+// and shares the dice. The presentation must agree without another packet.
+async function checkRoll(group: Page[]) {
+  for (const p of group) {
+    await guestApp(p)
+      .locator('body')
+      .evaluate((body) => {
+        const capture = { toss: 0, land: 0, dice: '', sum: '', awards: [] as string[], flights: 0 };
+        Object.assign(window, { capture });
+        new MutationObserver(() => {
+          const show = body.querySelector<HTMLElement>('.og-show');
+          if (!show) return;
+          if (show.dataset.phase === 'toss' && !capture.toss) capture.toss = performance.now();
+          if (show.dataset.phase === 'land' && !capture.land) {
+            capture.land = performance.now();
+            capture.dice = show.dataset.dice ?? '';
+            capture.sum = show.querySelector('.og-sum')?.textContent ?? '';
+          }
+          if (show.dataset.phase === 'payout') {
+            capture.flights = show.querySelectorAll('.og-flight').length;
+            capture.awards = [...show.querySelectorAll('.og-recipient')].map((row) => {
+              const gains = [...row.querySelectorAll<HTMLElement>('.og-gain')].map(
+                (el) => el.dataset.resource + el.textContent,
+              );
+              return row.querySelector('.og-player')?.textContent + ' ' + gains.join(' ');
+            });
+          }
+        }).observe(body, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['data-phase'],
+        });
+      });
+    const iframe = await p.locator('iframe').boundingBox();
+    assert.ok(
+      iframe && iframe.height + iframe.y <= p.viewportSize()!.height + 1,
+      'All game controls must fit on screen',
+    );
+    assert.ok(await guestApp(p).locator('svg[data-wool] g').count());
+  }
+  let rolled = false;
+  for (const p of group) {
+    const roll = guestApp(p)
+      .getByRole('button', { name: /^roll( dice)?$/i })
+      .first();
+    if ((await roll.isVisible()) && (await roll.isEnabled())) {
+      await roll.click();
+      rolled = true;
+      break;
+    }
+  }
+  assert.ok(rolled, 'A player must be able to roll');
+  await Promise.all(
+    group.map((p) =>
+      guestApp(p)
+        .locator('.og-announcement')
+        .filter({ hasText: /rolled/ })
+        .waitFor({ state: 'attached', timeout: 6000 }),
+    ),
+  );
+  await group[0].waitForTimeout(550);
+  const results = await Promise.all(
+    group.map((p) =>
+      guestApp(p)
+        .locator('body')
+        .evaluate(
+          () =>
+            (
+              window as unknown as {
+                capture: {
+                  toss: number;
+                  land: number;
+                  dice: string;
+                  sum: string;
+                  awards: string[];
+                  flights: number;
+                };
+              }
+            ).capture,
+        ),
+    ),
+  );
+  for (const r of results) {
+    assert.ok(
+      r.toss > 0 && r.land - r.toss >= 970 && r.land - r.toss < 1500,
+      'One-second roll in every browser. ' + JSON.stringify(r),
+    );
+    assert.match(r.dice, /^[1-6],[1-6]$/);
+    assert.equal(r.sum, String(r.dice.split(',').reduce((a, b) => a + Number(b), 0)));
+    assert.equal(r.dice, results[0].dice);
+    assert.deepEqual(r.awards, results[0].awards);
+    assert.equal(r.flights, results[0].flights);
+    if (r.sum === '7') assert.equal(r.awards.length, 0);
+    if (r.awards.length) assert.ok(r.flights >= r.awards.length);
+  }
+  console.log('All screens agreed on dice', results[0].dice, 'and payouts', results[0].awards);
+}
 try {
   for (const b of Array.from({ length: players }, (_, i) => (i % 2 ? safari : chrome))) {
     const p = await b.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -54,10 +152,19 @@ try {
       if (!online && r.url().startsWith('https:')) errors.push(r.url());
     });
     await p.goto(origin);
+    if (b === safari && process.argv.includes('--camera')) {
+      // WebKit's mock camera lets the WebRTC tests exercise the permission
+      // state after a live scan, even when the test runner has no mDNS.
+      await p.context().grantPermissions(['camera']);
+      await p.evaluate(async () => {
+        const camera = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        camera.getTracks().forEach((t) => t.stop());
+      });
+    }
     await p.waitForFunction(() => !!document.querySelector('app-update[data-offline-ready=true]'));
     if (partner) {
       await p.getByTestId('open-catan-web').click();
-      assert.equal(await p.locator('[data-role=install]').count(),0);
+      assert.equal(await p.locator('[data-role=install]').count(), 0);
       await p.locator('[data-role=host]').waitFor();
     }
   }
@@ -174,6 +281,7 @@ try {
       assert.equal(layouts[0].length, group.length * 2);
       for (const positions of layouts) assert.deepEqual(positions, layouts[0]);
       console.log('All', group.length * 4, 'opening placements reached every connected browser.');
+      await checkRoll(group);
     }
   }
   if (partner) {
@@ -184,6 +292,13 @@ try {
     await shared.getByRole('button', { name: 'Start Game', exact: true }).click();
     await shared.getByText('Player 6', { exact: true }).first().waitFor();
     console.log('Opened a six-player shared game offline.');
+    for (let i = 0; i < 12; i++) {
+      await shared.locator('circle[fill=transparent][style*="pointer"]').first().dispatchEvent('click');
+      await shared.locator('line[stroke=transparent][style*="pointer"]').first().dispatchEvent('click');
+      const reveal = shared.getByRole('button', { name: /show cards/i });
+      if (await reveal.isVisible()) await reveal.click();
+    }
+    await checkRoll([host]);
   }
   assert.deepEqual(errors, []);
 } catch (err) {
