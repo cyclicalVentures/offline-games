@@ -32,7 +32,7 @@ const errors: string[] = [];
 const guestApp = (p: Page) => p.frameLocator('iframe');
 const partner = process.argv.includes('--external');
 const players = Number(process.argv.find((s) => s.startsWith('--phones='))?.slice(9) || 2);
-assert.ok(players >= 2 && players <= 6);
+assert.ok(players >= 2 && players <= 4);
 const reverse = process.argv.includes('--reverse');
 const phones: Page[] = [];
 const open = async (p: Page, id: string) => {
@@ -68,11 +68,11 @@ try {
     const group = key === 'four' ? phones.slice(0, 2) : phones;
     for (const [i, p] of group.entries()) {
       await open(p, key);
-      await p.locator('input[name=name]').fill(['Harper', 'Rowan', 'Sage', 'Riley', 'Morgan', 'Parker'][i]);
+      await p.locator('input[name=name]').fill(['Harper', 'Rowan', 'Sage', 'Riley'][i]);
       await p.locator('[data-role=' + (i ? 'join' : 'host') + ']').click();
       if (i) {
         await host.locator('[data-role=pair],[data-pair]').first().click();
-        await exchangeCodes(host, p);
+        await exchangeCodes(host, p, !process.argv.includes('--paste'));
         console.log('Paired', key, i + 1);
       }
     }
@@ -100,6 +100,7 @@ try {
       console.log('Four Fathoms matched through a win and rematch with the origin offline.');
     } else {
       const h = guestApp(host);
+      if (players === 4) await host.locator('[data-role=pair]').waitFor({ state: 'hidden' });
       for (const p of group.slice(1)) {
         const g = guestApp(p);
         console.log('Waiting for guest', phones.indexOf(p));
@@ -174,6 +175,15 @@ try {
       for (const positions of layouts) assert.deepEqual(positions, layouts[0]);
       console.log('All', group.length * 4, 'opening placements reached every connected browser.');
     }
+  }
+  if (partner) {
+    await open(host, 'catan-web');
+    await host.locator('[data-role=local]').click();
+    const shared = guestApp(host);
+    await shared.getByRole('button', { name: '6', exact: true }).click();
+    await shared.getByRole('button', { name: 'Start Game', exact: true }).click();
+    await shared.getByText('Player 6', { exact: true }).first().waitFor();
+    console.log('Opened a six-player shared game offline.');
   }
   assert.deepEqual(errors, []);
 } catch (err) {

@@ -1,4 +1,5 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { PeerSession } from '../src/transport/wifi/peer';
 import { Messages, pieces } from '../src/library/table-link';
 import { checked } from '../src/library/packages';
 
@@ -30,4 +31,44 @@ it('only starts a browser package with the expected length limit and digest', as
   expect(await checked(bytes('abc'), file)).toEqual(bytes('abc'));
   await expect(checked(bytes('abd'), file)).rejects.toThrow('changed');
   await expect(checked(bytes('abcd'), file)).rejects.toThrow('changed');
+});
+
+it('offers a new scan after a local-name timeout without opening the camera automatically', async () => {
+  const getUserMedia = vi.fn();
+  vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
+  vi.useFakeTimers();
+  class Unresolved extends EventTarget {
+    iceGatheringState = 'complete';
+    localDescription = { type: 'offer', sdp: 'v=0\r\na=candidate:0 1 udp 1 phone.local 9 typ host\r\n' };
+    createOffer() {
+      return this.localDescription;
+    }
+    createDataChannel() {
+      return { readyState: 'connecting', close() {} };
+    }
+    setLocalDescription() {}
+    setRemoteDescription() {}
+    close() {}
+  }
+  vi.stubGlobal('RTCPeerConnection', Unresolved);
+  try {
+    const peer = new PeerSession(
+      'host',
+      null,
+      () => {},
+      () => {},
+    );
+    await peer.start();
+    expect(peer.stage).toBe('offer');
+    await peer.acceptAnswer({ id: peer.id, description: { type: 'answer' } });
+    expect(peer.stage).toBe('connecting');
+    vi.advanceTimersByTime(36000);
+    expect(peer.stage).toBe('failed');
+    expect(peer.needCamera).toBe(true);
+    expect(peer.problem).toContain('scan your new code');
+    expect(getUserMedia).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
 });

@@ -282,6 +282,13 @@ export class PeerSession {
 
   fail(message, title = "Connection unconfirmed") {
     if (this.stopped) return;
+    // Two browsers can both supply .local candidates yet fail to resolve
+    // each other. Offer the existing permission-based retry only on request.
+    if (this.role === "host" && this.stage === "connecting" && message === unreachable &&
+        navigator.mediaDevices?.getUserMedia && /\.local\s/i.test(this.pc?.localDescription?.sdp ?? "")) {
+      this.needCamera = true;
+      message = "No direct route. Check that both phones are on the same Wi-Fi. Camera access can help the browser find a local address. If you retry, the guest must cancel and scan your new code.";
+    }
     this.stage = "failed";
     this.failureTitle = title;
     this.problem = message;

@@ -24,11 +24,11 @@ export const linkButtons = `<button data-role="host">${icon('radio')} Host over 
 export const pairingHint =
   'Use the same Wi-Fi or hotspot. Scan the host’s code, then show them your reply code.';
 const games = [
-  { key: 'last-light', title: 'Last Light', players: '2–4', detail: 'Naval strategy', image: '' },
+  { key: 'last-light', title: 'Last Light', players: '2–4 players', detail: 'Naval strategy', image: '' },
   {
     key: 'catan-web',
     title: partner.title,
-    players: '2–6',
+    players: '2–4 Wi-Fi · 3–6 shared',
     detail: 'Trading & building',
     image: `<svg class="lib-art" viewBox="0 0 125 115" aria-hidden="true">
     <circle cx="65" cy="46" r="38" fill="#ffde91"/><path fill="#d98449" d="M0 65L34 39l15 12L83 33l42 22v60H0z"/>
@@ -40,7 +40,7 @@ const games = [
   {
     key: 'four',
     title: 'Four Fathoms',
-    players: '2',
+    players: '2 players',
     detail: 'Four in a row',
     image: `<div class="lib-fours" aria-hidden="true">${Array.from('...o..ox.oxoxxox')
       .map((x) => '<i class="lib-' + x + '"></i>')
@@ -58,7 +58,7 @@ export async function mountLibrary(root: HTMLElement, game: string | null) {
     <nav aria-label="Choose a game">${games
       .map(
         (g) => `<a class="lib-game lib-${g.key}" data-testid="open-${g.key}" href="?game=${g.key}">${g.image}
-      <div><span>${icon('people')}${g.players} players</span><h2>${g.title}</h2>
+      <div><span>${icon('people')}${g.players}</span><h2>${g.title}</h2>
       <p>${g.detail}</p>${g.key === 'catan-web' ? '<small data-install-status>Checking this phone…</small>' : ''}</div>${icon('next')}</a>`,
       )
       .join('')}

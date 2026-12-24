@@ -6,6 +6,9 @@ import { escape, icon } from '../games/naval/fleet/ui/visuals';
 import { loadString, saveString } from '../settings';
 import './external.css';
 
+// The published Local Tabs protocol rejects player five, even though the lobby
+// displays six seats. Six people can use Hotseat on one phone.
+const maxGuests = 3;
 const validName = (s: string) => /^catan-web-bc-[A-Z0-9]{6}$/.test(s);
 const clientId = () => {
   const key = 'library.partner.client';
@@ -43,8 +46,8 @@ export async function mountExternal(root: HTMLElement) {
       <h1>Catan Web</h1>
       ${
         has
-          ? `<p>Installed on this phone. Keep the host’s game open until you finish.</p>
-      ${setupName()}${linkButtons}<button data-role="local">Play on this phone</button>
+          ? `<p>Play with 2–4 people on Wi-Fi. Keep the host’s game open until you finish.</p>
+      ${setupName()}${linkButtons}<button data-role="local">Pass one phone · 3–6 players</button>
       <p>${pairingHint}</p><p>The host taps <b>Pair a phone</b> for each guest. Guests tap <b>Ready</b>, then the host taps <b>Start game</b>.</p>`
           : `<p>Install Catan Web on each phone before going offline. The download comes directly from the publisher and takes about 750 KB.</p>
       <button data-role="install">${icon('plus')} Install for offline play</button>`
@@ -57,7 +60,7 @@ export async function mountExternal(root: HTMLElement) {
     const pair = root.querySelector<HTMLButtonElement>('[data-role=pair]');
     if (!link || !pair) return;
     const n = link.linked;
-    pair.hidden = (!link.host && (!!n || link.reconnecting)) || (link.host && (n >= 5 || !link.channel));
+    pair.hidden = link.full || (link.host && !link.channel);
     status(
       link.reconnecting
         ? 'Reconnecting…'
@@ -90,7 +93,14 @@ export async function mountExternal(root: HTMLElement) {
       <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; script-src 'nonce-${nonce}' blob:; form-action 'none'; base-uri 'none'">
       </head><body class="bg-slate-900 min-h-screen antialiased"><div id="root"></div>
       <script nonce="${nonce}">${sandbox}</script></body></html>`;
-    if (link) link.onEvent = (data) => app?.postMessage({ name: link?.channel, data });
+    if (link)
+      link.onEvent = (data) => {
+        if (data.from === 'host' && data.payload?.type === 'JOIN_REJECTED') {
+          void choose(data.payload.reason || 'The host declined the connection.');
+          return;
+        }
+        app?.postMessage({ name: link?.channel, data });
+      };
     app.onmessage = (event) => {
       const msg = event.data;
       if (msg?.type === 'started') {
@@ -128,7 +138,7 @@ export async function mountExternal(root: HTMLElement) {
       <div data-loading>Opening Catan Web…</div>
       <dialog><p>Leave this table? Your game will close on this phone.</p><button data-role="choose">Leave game</button><button data-role="stay">Stay</button></dialog></main>`;
     if (mode !== 'local') {
-      link = new TableLink(mode === 'host', validName);
+      link = new TableLink(mode === 'host', validName, maxGuests);
       link.changed = update;
       link.onProblem = (message) => void choose(message);
       if (!link.host) {
@@ -158,7 +168,7 @@ export async function mountExternal(root: HTMLElement) {
       else if (role === 'leave') dialog?.showModal();
       else if (role === 'stay') dialog?.close();
       else if (role === 'pair') await link?.pair();
-      else await open(role, readName(root));
+      else await open(role, role === 'local' ? '' : readName(root));
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Could not open the game.';
       if (role === 'pair' || role === 'install') {

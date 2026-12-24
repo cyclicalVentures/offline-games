@@ -5,15 +5,16 @@
 | Game | Players | How to play |
 | --- | --- | --- |
 | [Last Light](https://cyclicalventures.github.io/offline-games/?game=last-light) | 2–4 | Command a fleet, staff island mines and bring rubies home. Play on one phone, over Wi-Fi or by sound. |
-| [Catan Web](https://cyclicalventures.github.io/offline-games/?game=catan-web) | 2–6 over Wi-Fi | Choose **Install for offline play** once on each phone while online. Then choose **Host over Wi-Fi** or **Join a game**. Guests tap **Ready**, then the host starts. |
+| [Catan Web](https://cyclicalventures.github.io/offline-games/?game=catan-web) | 2–4 on Wi-Fi, 3–6 on one phone | Choose **Install for offline play** once on each phone while online. Then choose **Host over Wi-Fi** or **Join a game**. Guests tap **Ready**, then the host starts. For five or six players choose **Pass one phone**. |
 | [Four Fathoms](https://cyclicalventures.github.io/offline-games/?game=four) | 2 | Tap a column to drop a disc. Connect four across, down or diagonally. Pass a phone or use Wi-Fi. |
 
-For Wi-Fi play the host taps **Pair a phone**. Each guest scans the host’s QR code and shows their reply code to the host. Pair one guest at a time. No internet or matchmaking server is needed after installation. Keep the host open. A phone can recover from a brief interruption, but fully closing the browser ends an active Four Fathoms or Catan Web table. Last Light has saved matches.
+For Wi-Fi play the host taps **Pair a phone**. Each guest scans the host’s QR code and shows their reply code to the host. Pair one guest at a time. If the host cannot connect, check local network permission and try **Try again with camera access** if offered. The guest cancels and scans the new code. A hotspot can help on Wi-Fi that isolates devices. No internet or matchmaking server is needed after installation. Keep the host open. A phone can recover from a brief interruption, but fully closing the browser ends an active Four Fathoms or Catan Web table. Last Light has saved matches.
 
 ### How the library works
 
 - The library launches each game separately. The two bundled games use the same Wi-Fi sessions, player IDs, validated messages and recovery code. Last Light exchanges sealed simultaneous orders. Four Fathoms sends one move at a time.
 - [Catan Web](https://github.com/sergeykrasilnikov1/catan-web) is an independently published browser application. Its [MIT license](https://github.com/sergeykrasilnikov1/catan-web/blob/main/LICENSE) credits Dillen Lim. Each phone downloads the publisher’s existing JavaScript and CSS directly, checks the file hashes and caches them separately. The browser application runs in an isolated frame. Its Local Tabs messages travel on paired data channels. The host sends a private reply only to the intended connection.
+- The publisher’s lobby shows six seats, but its Local Tabs mode accepts four players including the host. The library limits pairing to three guests. For a bigger table use the built-in Hotseat mode on one phone.
 - The embedded app cannot use external network services. Use the library’s **Pair a phone** command instead of the app’s invitation links. If the publisher replaces the pinned release, new installations require an updated package entry. Existing installed copies continue offline while the phone keeps its browser data. Removing the app from its library page deletes that download. Sharing a signed library update does not transfer separately installed apps.
 
 ## Last Light
@@ -83,7 +84,7 @@ Bots ashore make titanium or energy. The lighthouse starts empty. After the ceas
 
 The strip above the map shows what you have and what your orders would earn this round. Tap **Bots and income** for the names and locations of your bots and a breakdown by outpost. Tap **Orders** beside **Ready** to review or change your plan. When ships share a place, tap the group to pick a ship or inspect the outpost. A build stays in the home port queue until you cancel it or the round ends.
 
-A staffed island mine adds two rubies to its pile each round. A ship at your island or your lighthouse loads the pile automatically. Dock at your own port to empty the hold into your vault. Hit a rival flagship to take one ruby or sink a vessel to take everything aboard. A flagship that gets past a rival port’s two shore-gun shots can raid its vault for up to two. Your vault also pays for submarines and level 3 upgrades.
+A staffed island mine adds two rubies to its pile each round. A ship at your island or your lighthouse loads the pile automatically. Dock at your own port to empty the hold into your vault. Sink a vessel to take every ruby aboard. A flagship keeps its cargo when damaged. A flagship that gets past a rival port’s two shore-gun shots can raid its vault for up to two. Your vault also pays for submarines and level 3 upgrades.
 
 Vaults are checked after builds. If someone reaches the target, or the safety cap is reached, the fullest vault wins. Tied captains count outposts, then share the win if still tied. The scoreboard shows vaults and cargo aboard visible ships. A three-game campaign counts wins, then total rubies delivered. [Screen and replay](docs/naval-game-screen.md) · [Balance notes](docs/naval-charts.md#bringing-rubies-home-in-simulation)
 
@@ -177,7 +178,7 @@ With the preview running, install Chromium and WebKit and exercise the same cont
 npx playwright-core install chromium webkit
 npm run test:browser
 # This separate integration check downloads the optional app from its publisher.
-npx tsx scripts/e2e-library.ts --external --phones=3 --background
+npm run test:library -- --external --phones=4 --background
 ```
 
 These commands run the Fleet checks and reproduce the balance audit.

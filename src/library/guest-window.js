@@ -88,7 +88,9 @@ window.addEventListener('message', async function connect(event) {
     } finally {
       URL.revokeObjectURL(moduleUrl);
     }
-    if (mode !== 'local') {
+    if (mode === 'local') {
+      await click('Hotseat (Local)');
+    } else {
       await click('Online');
       await click('Local Tabs');
       if (mode === 'host') await click('Create Room');

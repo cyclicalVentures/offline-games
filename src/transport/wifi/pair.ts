@@ -69,7 +69,9 @@ export async function pairWifi(host: boolean, signal: AbortSignal): Promise<Peer
             : stage === 'offer'
               ? 'Show this code to the joining player, then scan their reply here.'
               : stage === 'answer'
-                ? 'Show this reply to the host. Keep it open until both phones connect.'
+                ? peer.waitingForHost
+                  ? 'Still waiting. If the host has a new code, cancel and join again. Otherwise have them scan this reply.'
+                  : 'Show this reply to the host. Keep it open until both phones connect.'
                 : 'Opening the local connection…';
     }
     function start(camera = false) {

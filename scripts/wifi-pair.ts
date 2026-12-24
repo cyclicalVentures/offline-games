@@ -1,5 +1,5 @@
 import type { Page } from 'playwright-core';
-export async function exchangeCodes(host: Page, guest: Page) {
+export async function exchangeCodes(host: Page, guest: Page, qrPhotos = false) {
   for (const [from, to] of [
     [host, guest],
     [guest, host],
@@ -11,11 +11,29 @@ export async function exchangeCodes(host: Page, guest: Page) {
       .catch(async (error) => {
         throw new Error((await dlg.innerText()) + ' ' + error);
       });
+    if (qrPhotos) {
+      // Use each browser's actual QR pixels and the receiver's production image reader.
+      const png = await dlg
+        .locator('canvas')
+        .evaluate((c) => (c as HTMLCanvasElement).toDataURL('image/png'));
+      await to.locator('dialog[open] [data-read]').click();
+      await to.locator('#qr-file').setInputFiles({
+        name: 'code.png',
+        mimeType: 'image/png',
+        buffer: Buffer.from(png.split(',')[1], 'base64'),
+      });
+      await to.locator('dialog#reader[open]').waitFor({ state: 'hidden' });
+      continue;
+    }
     const code = await dlg.locator('textarea').inputValue();
     await to.locator('dialog[open] [data-paste]').click();
     await to.locator('#incoming-code').fill(code);
     await to.locator('#paste-panel button').click();
   }
+  // The reply is only a description. Wait for both data channels to open.
+  await Promise.all(
+    [host, guest].map((p) => p.locator('dialog.ll-pair[open]').waitFor({ state: 'hidden', timeout: 37000 })),
+  );
 }
 
 export async function trackChannels(p: Page) {

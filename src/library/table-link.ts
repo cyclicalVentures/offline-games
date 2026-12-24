@@ -13,7 +13,7 @@ type Envelope = {
   to?: string;
   peerId?: string;
   kind: string;
-  payload?: { type?: string; clientId?: string };
+  payload?: { type?: string; clientId?: string; reason?: string };
 };
 type Wire = { type: 'hello' } | { type: 'channel'; name: string } | { type: 'event'; data: Envelope };
 export function pieces(message: unknown) {
@@ -83,6 +83,9 @@ export class TableLink {
   onProblem?: (message: string) => void;
   onEvent?: (message: Envelope) => void;
   changed?: () => void;
+  get full() {
+    return this.peers.size >= (this.host ? this.maxGuests : 1);
+  }
   get linked() {
     return [...this.peers].filter((e) => e.ready && e.peer.stage === 'linked').length;
   }
@@ -92,6 +95,7 @@ export class TableLink {
   constructor(
     readonly host: boolean,
     private validName: (s: string) => boolean,
+    private maxGuests: number,
   ) {
     const { signal } = this.lifetime;
     keepScreenAwake(signal);
@@ -171,7 +175,7 @@ export class TableLink {
     }
   }
   async pair() {
-    if (this.peers.size >= (this.host ? 5 : 1)) throw Error('All connections are in use.');
+    if (this.full) throw Error('All connections are in use.');
     const peer = await pairWifi(this.host, this.lifetime.signal);
     if (this.lifetime.signal.aborted) {
       peer.close(true);
