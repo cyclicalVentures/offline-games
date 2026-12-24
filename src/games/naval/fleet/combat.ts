@@ -79,10 +79,12 @@ export function battle(s: State, orders: Order[], plans: Preview[], report: Repo
           a.id - b.id,
       );
   }
+  let sequence = 0;
   function shoot(shots: Shot[], turn: number, reaction: boolean) {
-    const landed: Shot[] = [];
+    const landed: (Shot & { shotId: number })[] = [];
     // Every shooter in a volley acts from the same board. Armor gives clockwise priority.
     for (const shot of shots) {
+      const shotId = ++sequence;
       const t = shot.target,
         owner = targetSlot(t),
         site = siteOf(t),
@@ -101,6 +103,7 @@ export function battle(s: State, orders: Order[], plans: Preview[], report: Repo
           ? roomExists(s.ships[owner], t.system) && !s.ships[owner].damage[t.system]
           : !boat(t.vessel).damage;
       const details = {
+        shotId,
         turn,
         slot: shot.slot,
         target: owner,
@@ -116,12 +119,12 @@ export function battle(s: State, orders: Order[], plans: Preview[], report: Repo
           kind: 'shore',
           text: name(shot.slot) + '’s shore guns fire on ' + targetLabel(t) + '.',
         });
-        if (working) landed.push(shot);
+        if (working) landed.push({ ...shot, shotId });
         continue;
       }
       if (!contact || !working) {
         event(
-          { ...details, kind: 'miss', text: name(shot.slot) + ' fires and misses.' },
+          { ...details, site: sight ? site : undefined, kind: 'miss', text: name(shot.slot) + ' fires and misses.' },
           (1 << shot.slot) | (mask & ~(1 << owner)),
         );
         continue;
@@ -144,7 +147,7 @@ export function battle(s: State, orders: Order[], plans: Preview[], report: Repo
         },
         mask | (1 << shot.slot) | (1 << owner),
       );
-      landed.push(shot);
+      landed.push({ ...shot, shotId });
       s.ships[shot.slot].hits++;
       s.ships[owner].received++;
       if (shot.weapon === 'torpedo') s.ships[shot.slot].subHits++;
@@ -164,6 +167,7 @@ export function battle(s: State, orders: Order[], plans: Preview[], report: Repo
         site = siteOf(t);
       const audience = 'slot' in t ? allViewers(s) : viewers(s, boat(t.vessel), result.revealed);
       const details = {
+        shotId: shot.shotId,
         turn,
         slot: shot.slot,
         target: owner,
@@ -270,7 +274,7 @@ export function battle(s: State, orders: Order[], plans: Preview[], report: Repo
           let target: Target | undefined,
             price = 10;
           if (v.kind === 'patrol' && turn === 1 + a.path.length) {
-            const t = targets(sh.slot, v.site, ['sub', 'landing', 'rov', 'patrol'])[0];
+            const t = targets(sh.slot, v.site, ['sub', 'landing', 'patrol'])[0];
             if (t) target = { vessel: t.id };
           }
           if (v.kind === 'sub' && turn === (sh.levels.submarines === 3 || !a.path.length ? 1 : 2)) {
@@ -288,7 +292,7 @@ export function battle(s: State, orders: Order[], plans: Preview[], report: Repo
               )[0];
             if (rival) target = { slot: rival.slot, system: rival.damage.guns ? 'crane' : 'guns' };
             else {
-              const t = targets(sh.slot, v.site, ['landing', 'rov', 'patrol', 'sub'])[0];
+              const t = targets(sh.slot, v.site, ['landing', 'patrol', 'sub'])[0];
               if (t) target = { vessel: t.id };
             }
           }

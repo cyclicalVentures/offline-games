@@ -138,8 +138,8 @@ for (const engine of engines) {
       await click(p, 'accounts');
       const accounts = p.getByRole('dialog', {name:'Bots and income'});
       assert.match(await accounts.innerText(), /Flagship\s+4 bots/);
-      assert.match(await accounts.innerText(), /2 bots\s+\+20 titanium per round/);
-      assert.match(await accounts.innerText(), /Energy\s*\+20/);
+      assert.match(await accounts.innerText(), /2 bots\s+\+16 titanium per round/);
+      assert.match(await accounts.innerText(), /Energy\s*\+16/);
       await click(p, 'close-sheet');
       await click(p, 'orders');
       assert.match(await p.getByRole('dialog', {name:'Your orders'}).innerText(), /Hold at/);
@@ -148,7 +148,7 @@ for (const engine of engines) {
       const flag = await exposed(p.locator('.fl-capture-marker'));
       await p.mouse.click(flag.x, flag.y);
       await dragTo(p, '[data-action="dock"][data-id="0"]', 3);
-      assert.match((await p.locator('.fl-energy').getAttribute('aria-label')) ?? '', /42 of 60/);
+      assert.match((await p.locator('.fl-energy').getAttribute('aria-label')) ?? '', /42 of 50/);
       await click(p, 'home');
       await click(p, 'build');
       await click(p, 'skip-tutorial');

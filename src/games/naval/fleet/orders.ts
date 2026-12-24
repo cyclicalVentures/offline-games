@@ -17,8 +17,10 @@ import {
 } from './model';
 import { samePath } from './planning';
 export { FLEET_RULES };
-export const FLEET_GAME_ID = 49;
-const builds: Build[] = ['bot', 'landing', 'patrol', 'sub', 'rov'];
+export const FLEET_GAME_ID = 50;
+const builds: Build[] = ['bot', 'landing', 'patrol', 'sub'];
+const SCRAP = 255;
+const DEPLOY = 128;
 const lengths = Object.keys(LENGTHS) as Length[];
 export function encodeConfig(options: Options = {}, n = 4) {
   const seed = options.seed ?? Math.floor(Math.random() * 4294967296);
@@ -46,10 +48,11 @@ function transferCode(t: VesselOrder['transfer']) {
   return 1 + Number(t.with === 'flagship') * 4 + [1, 2, -1, -2].indexOf(t.count);
 }
 function moveCode(g: FleetGame, v: Vessel, o: VesselOrder) {
+  if (o.scrap) return SCRAP;
   const route = g.routes(v.slot, v.id).findIndex((p) => samePath(p, o.path));
   if (route < 0) throw new Error('Unknown vessel course.');
   return v.kind === 'landing'
-    ? (2 * route + Number(o.capture)) * 9 + transferCode(o.transfer)
+    ? (2 * route + Number(o.capture)) * 9 + transferCode(o.transfer) + (o.mine ? DEPLOY : 0)
     : 2 * route + Number(o.weapons);
 }
 export function encodeOrder(g: FleetGame, slot: number, o: Order) {
@@ -68,15 +71,16 @@ export function encodeOrder(g: FleetGame, slot: number, o: Order) {
     ((o.upgrade ? 1 + PATHS.indexOf(o.upgrade) : 0) << 4) |
     o.fixSystems.reduce((n, key) => n | (1 << SYSTEMS.indexOf(key)), 0);
   data[5] = (CRANE.indexOf(o.crane) << 6) | o.fixVessels.reduce((n, id) => n | (1 << (id % 6)), 0);
-  data[6] = o.builds.reduce((n, b, i) => n | ((1 + builds.indexOf(b)) << (3 * i)), 0);
+  data[6] = o.builds.reduce((n, b, i) => n | ((1 + builds.indexOf(b)) << (3 * i)), o.mine ? DEPLOY : 0);
   ownVessels(g.state, slot).forEach((v, i) => (data[7 + i] = moveCode(g, v, o.vessels[i])));
   return data;
 }
 export function decodeOrder(g: FleetGame, slot: number, b: Uint8Array): Order | null {
-  if (!g.ships[slot] || b.length !== inputBytes(g) || b[4] > 127 || b[6] > 63) return null;
+  if (!g.ships[slot] || b.length !== inputBytes(g) || b[4] > 127 || (b[6] & 64)) return null;
   const path = g.routes(slot)[b[1]],
     fleet = ownVessels(g.state, slot);
-  if (!path || (b[5] & 63) >> fleet.length || b.slice(7 + fleet.length).some(Boolean)) return null;
+  const repairMask = fleet.reduce((mask, v) => mask | (1 << (v.id % 6)), 0);
+  if (!path || (b[5] & 63 & ~repairMask) || b.slice(7 + fleet.length).some(Boolean)) return null;
   const o = g.idle(slot);
   o.turn = b[0];
   o.path = path;
@@ -90,19 +94,26 @@ export function decodeOrder(g: FleetGame, slot: number, b: Uint8Array): Order | 
   o.fixSystems = SYSTEMS.filter((_, i) => b[4] & (1 << i));
   o.fixVessels = fleet.filter((v) => b[5] & (1 << (v.id % 6))).map((v) => v.id);
   const first = b[6] & 7,
-    second = b[6] >> 3;
-  if (first > 5 || second > 5 || (second && !first)) return null;
+    second = (b[6] >> 3) & 7;
+  if (b[6] & DEPLOY) o.mine = true;
+  if (first > builds.length || second > builds.length || (second && !first)) return null;
   o.builds = [first, second].filter(Boolean).map((id) => builds[id - 1]);
   for (const [i, v] of fleet.entries()) {
-    const byte = b[7 + i],
+    const value = b[7 + i];
+    if (value === SCRAP) {
+      o.vessels[i].scrap = true;
+      continue;
+    }
+    const byte = value & ~DEPLOY,
       landing = v.kind === 'landing',
       code = landing ? Math.floor(byte / 9) : byte,
       routes = g.routes(slot, v.id);
     const path = routes[code >> 1];
-    if (!path) return null;
+    if (!path || (!landing && value & DEPLOY)) return null;
     const t = landing ? byte % 9 : 0;
     o.vessels[i] = {
       path,
+      ...(value & DEPLOY ? { mine: true } : {}),
       capture: landing && !!(code & 1),
       weapons: !landing && !!(code & 1),
       transfer: t ? { with: t <= 4 ? 'place' : 'flagship', count: [1, 2, -1, -2][(t - 1) % 4] } : null,

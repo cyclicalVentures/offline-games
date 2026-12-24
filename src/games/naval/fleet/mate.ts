@@ -4,6 +4,8 @@ import {
   craneAt,
   crewAt,
   isIsland,
+  hasMiner,
+  FLAGSHIP_BERTHS,
   isOutpost,
   LENGTHS,
   ownVessels,
@@ -64,7 +66,7 @@ export function firstMate(game: FleetGame, slot: number, style: Style = 'mate'):
     apply({ vessels: o.vessels.map((a, j) => (i === j ? { ...a, ...edit } : a)) });
   if (s.round === 1) {
     apply({ path: [ship.home + 2], crane: 'capture', builds: ['bot'] });
-    give(0, { path: [ship.home + 3], capture: true });
+    give(0, { path: [ship.home + 3], capture: true, transfer: { with: 'flagship', count: 1 } });
     return o;
   }
   const peace = ceasefire(s),
@@ -86,8 +88,9 @@ export function firstMate(game: FleetGame, slot: number, style: Style = 'mate'):
   const crew = crewAt(s, 'flagship', slot).length,
     ashore = crewAt(s, 'place', ship.site).length;
   if (s.places[ship.site].owner === slot) {
-    if (ashore && ship.site === ship.home) apply({ crew: -ashore });
+    if (ashore && ship.site === ship.home) apply({ crew: -Math.min(ashore, FLAGSHIP_BERTHS - crew) });
     else if (crew > 4 && s.places[ship.site].kind === 'power' && ashore < 3) apply({ crew: 1 });
+    else if (crew < 4 && !isIsland(s.places[ship.site]) && ashore >= 2) apply({ crew: -1 });
   }
   const returnHome = (v: Vessel) =>
     v.rubies > 0 && (enoughAfloat || v.kind === 'landing' || v.rubies >= 2 || v.site === ship.home);
@@ -98,7 +101,7 @@ export function firstMate(game: FleetGame, slot: number, style: Style = 'mate'):
   const reserved = new Set<number>();
   const tie = (id: number) =>
     (Math.imul(id + 19, 2654435761) ^ s.seed ^ Math.imul(slot + 1, 1597334677)) >>> 0;
-  const goals = (start: number, craft: boolean) => {
+  const goals = (start: number, craft: boolean, miner = true) => {
     const dist = distances(s, start, slot);
     return s.places
       .filter((p) => isIsland(p) || p.kind === 'lighthouse')
@@ -111,8 +114,10 @@ export function firstMate(game: FleetGame, slot: number, style: Style = 'mate'):
           (!lamp && owner !== slot && captureDelay(s, slot, p.id, craft) > (craft ? 1 : 2))
         )
           return [];
+        const operating = owner === slot && hasMiner(s, p.id);
         const score =
-          Math.min(p.pile!, 9) * 3 +
+          Math.min(p.pile!, 9) * 3 + (operating ? 12 : 0) +
+          (miner && !operating ? 7 : !miner && !operating && !p.pile ? -26 : 0) +
           (lamp ? (style === 'fighter' ? 13 : 5) : 5) +
           (owner === slot ? 5 : 0) -
           dist[p.id] * 8 -
@@ -148,6 +153,9 @@ export function firstMate(game: FleetGame, slot: number, style: Style = 'mate'):
     (isOutpost(place) || (dest === goal && (place.kind !== 'lighthouse' || s.keeper !== slot)))
   ) {
     apply({ crane: craneAt(place, slot) });
+  }
+  if ((isIsland(place) || place.kind === 'lighthouse') && (!hasMiner(s, dest) || o.crane !== 'off')) {
+    apply({ mine: true });
   }
   if (!peace) {
     const range = Number(ship.levels.gunnery >= 2);
@@ -185,22 +193,14 @@ export function firstMate(game: FleetGame, slot: number, style: Style = 'mate'):
         workers = crewAt(s, 'place', v.site).length,
         carried = crewAt(s, 'vessel', v.id).length;
       if (location.owner === slot) {
-        if (isOutpost(location) && carried && workers === 0)
+        if (isOutpost(location) && !isIsland(location) && carried > 1 && workers === 0)
           give(i, { transfer: { with: 'place', count: -1 } });
         else if (location.kind === 'home' && workers && carried < 2)
           give(i, { transfer: { with: 'place', count: Math.min(2 - carried, workers) } });
       }
-      goal = goals(v.site, true)[0]?.id;
+      const miningBot = carried + (o.vessels[i].transfer?.count ?? 0) > 0;
+      goal = goals(v.site, true, miningBot)[0]?.id;
       if (goal !== undefined) reserved.add(goal);
-    } else if (v.kind === 'rov') {
-      const heap = goals(v.site, true).find(
-        (x) => s.places[x.id].owner === slot && (s.places[x.id].pile ?? 0) >= 2 && dist[x.id] <= 2,
-      );
-      goal =
-        heap?.id ??
-        s.places
-          .filter((p) => p.kind === 'reef')
-          .sort((a, b) => dist[a.id] - dist[b.id] || tie(a.id) - tie(b.id))[0]?.id;
     } else {
       const escort =
         v.kind === 'patrol' &&
@@ -232,6 +232,7 @@ export function firstMate(game: FleetGame, slot: number, style: Style = 'mate'):
         (!peace || end.owner === null) &&
         captureDelay(s, slot, end.id, true) <= 1,
     });
+    if (v.kind === 'landing' && (isIsland(end) || end.kind === 'lighthouse')) give(i, { mine: true });
   }
   const preferred: Path =
     style === 'builder'
@@ -246,17 +247,12 @@ export function firstMate(game: FleetGame, slot: number, style: Style = 'mate'):
     if (ship.levels[path] < 3 && apply({ upgrade: path })) break;
   }
   const kinds = fleet.map((v) => v.kind);
-  const buy = !kinds.includes('rov')
-    ? 'rov'
-    : !kinds.includes('patrol')
-      ? 'patrol'
-      : style === 'builder' && kinds.filter((k) => k === 'landing').length < 3
-        ? 'landing'
-        : !enoughAfloat && ship.vault && !kinds.includes('sub')
-          ? 'sub'
-          : !kinds.includes('sub') && style === 'fighter'
-            ? 'patrol'
-            : 'landing';
-  if (fleet.length < 6) apply({ builds: [buy] });
+  const needBot = !crewAt(s, 'place', ship.home).length && crew <= 3;
+  if (!needBot && fleet.length < 3) apply({ builds: ['landing'] });
+  const buy = needBot ? 'bot'
+    : !kinds.includes('patrol') ? 'patrol'
+    : style === 'builder' && kinds.filter(k => k === 'landing').length < 3 ? 'landing'
+    : !enoughAfloat && ship.vault && !kinds.includes('sub') ? 'sub' : 'landing';
+  if (!o.builds.length && (needBot || fleet.length < 6)) apply({ builds: [buy] });
   return o;
 }

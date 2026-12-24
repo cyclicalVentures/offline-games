@@ -1,6 +1,6 @@
 # Last Light
 
-Last Light is an offline naval strategy game for **two to four captains** on iPhone and Android. Play on one phone around a table or give each captain a phone and exchange orders by sound or local Wi-Fi. The fleet game takes place on the Reaches. In **Standard**, capture islands, load their ruby piles and bring **14 rubies home**. A rival can take what you’re carrying, or sail through your shore guns to raid your vault. [Play Last Light](https://cyclicalventures.github.io/offline-games/) · [Audio check](https://cyclicalventures.github.io/offline-games/?radio=1) · [Rulebook](docs/naval-game-rules.md)
+Last Light is an offline naval strategy game for **two to four captains** on iPhone and Android. Play on one phone around a table or give each captain a phone and exchange orders by sound or local Wi-Fi. The fleet game takes place on the Reaches. In **Standard**, capture islands, assign bots to mine, load their ruby piles and bring **14 rubies home**. A rival can take what you’re carrying, or sail through your shore guns to raid your vault. [Play Last Light](https://cyclicalventures.github.io/offline-games/) · [Audio check](https://cyclicalventures.github.io/offline-games/?radio=1) · [Rulebook](docs/naval-game-rules.md)
 
 ## Before boarding
 
@@ -13,7 +13,15 @@ Last Light is an offline naval strategy game for **two to four captains** on iPh
 
 Connect all phones to the same Wi-Fi network or personal hotspot. On each phone choose **Play over Wi-Fi**. The host selects **Pair a phone**. The joining captain scans the host’s QR code and shows their reply code to the host. Repeat for each captain, then start the game. Both sides can also paste a pairing code or read a QR photo. If the network isolates devices, use the sound option.
 
-The direct WebRTC data channels use Decklink’s offline offer and reply format. The host pairs with each guest, with no discovery service or external relay. Wi-Fi and sound use the same sealed orders, numbered reveals, state checks and game saves. To reconnect a Wi-Fi guest during play, open **Menu → Connections → Pair a phone** on the host.
+The direct WebRTC data channels use Decklink’s offline offer and reply format. The host pairs with each guest, with no discovery service or external relay. Wi-Fi and sound use the same sealed orders, numbered reveals, state checks and game saves. After switching apps, keep both phones on the same network and let the table reconnect. If either browser was closed or the network changed, open **Menu → Connections → Pair a phone** on the host.
+
+## Orders and income
+
+The gold ring and ship name show which ship has the helm. Tap a numbered stop to sail that many spaces. Tap another destination to change course, or **Hold** to cancel. Energy is shared by the whole fleet. The bar shows the energy needed for the selected ship and the dock shows the energy left. **Orders** lists your course, target, crew changes, builds and other orders. Use **Pause** and the arrows to watch a battle one shot at a time.
+
+Each captain starts with 60 titanium and 50 energy. A working bot at a scrapyard earns 8 titanium per round. A bot at a power station earns 4 energy. Frontier and inner-sea outposts double those rates. Better tools adds 2 more per worker. The generator supplies 16 energy per round, or 24 after its upgrade. Outposts have three berths, four with the industry upgrade. Home and flagship each hold six bots. A landing craft carries two.
+
+Capture an island and tap **Mine** to leave one spare bot ashore. It produces two rubies each round instead of working the scrapyard or power station. A miner at the lighthouse earns one ruby a round once you light the lamp. Neither produces rubies without a miner. At a reef, **Send ROV** assigns a bot aboard your flagship or landing craft for one round. It brings one ruby straight to the hold. Dock at home to bank cargo. **Salvage vessel** scraps a vessel at home for half its titanium price, returns its bots to the port and frees a fleet slot.
 
 ## Picking up a game
 
@@ -27,7 +35,7 @@ To go back to the cover, choose **Menu → Leave game → Save and leave**. **Di
 
 Open Last Light from its Home Screen icon while online. The cover checks for a new build on launch and when you return to the game. **Check for updates** is also in **Menu**. The text shows how many files are saved. If a file fails, **Retry** continues the download. Finish an active match before choosing **Restart** for a rules update. Before starting a new table, check that every phone shows the same build and says **Ready offline**.
 
-Fleet rules 15 introduce home vaults. Start a fresh table on the same rules version after updating your phones.
+Fleet rules 17 introduce dedicated miners and vessel salvage. Start a fresh table on the same rules version after updating your phones.
 
 A phone still showing 0.2.0 can use the standalone update page while online. It uses the same address on iPhone and Android. [Open the updater](https://cyclicalventures.github.io/offline-games/update.html)
 

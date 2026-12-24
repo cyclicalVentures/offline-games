@@ -77,7 +77,6 @@ it('7. patrol priorities, First strike on a vessel, no patrol fire at flagships 
   g.ships[1].site = 5;
   const p = add(g, 0, 'patrol', 5),
     sub = add(g, 1, 'sub', 5);
-  add(g, 1, 'rov', 5);
   ownVessels(g.state, 1)[0].site = 5;
   let os = idle(g);
   os[0].vessels[1].weapons = true;
@@ -104,7 +103,7 @@ it('7,12. uses Quiet running, Torpedo factory and Wolfpack, targets the flagship
   expect(g.preview(0, os[0]).cost).toBe(36);
   const r = play(g, os);
   expect(r.events.find((e) => e.weapon === 'torpedo')).toMatchObject({ turn: 1, target: 2, system: 'crane' });
-  expect(sh.titanium).toBe(300 - 10 + 30 + 10);
+  expect(sh.titanium).toBe(300 - 10 + 20 + 10);
   expect(sub.damage).toBeNull();
   expect(play(g, idle(g)).events.some((e) => e.weapon === 'torpedo')).toBe(false);
 });
@@ -112,7 +111,6 @@ it('7. laser acts with working guns and a full crew, takes energy and never targ
   const g = make();
   g.ships[0].levels.gunnery = 3;
   g.ships[0].site = 5;
-  add(g, 1, 'rov', 5);
   add(g, 1, 'sub', 5);
   expect(play(g, idle(g)).events.some((e) => e.weapon === 'laser')).toBe(false);
   const patrol = add(g, 1, 'patrol', 5);
@@ -121,7 +119,7 @@ it('7. laser acts with working guns and a full crew, takes energy and never targ
     turn: 1,
     targetVessel: patrol.id,
   });
-  expect(g.ships[0].energy).toBe(before);
+  expect(g.ships[0].energy).toBe(before - 4);
   const bot = crewAt(g.state, 'flagship', 0)[0];
   bot.at = 'place';
   bot.idAt = 0;
@@ -153,7 +151,7 @@ it('7. level-two armor stops two hits and hardened hulls stop one hit on each ve
 it('8. gates aim and map visibility on the working dome, patrol sonar and listening posts', () => {
   const g = make();
   const sh = g.ships[0],
-    v = add(g, 1, 'rov', 5);
+    v = add(g, 1, 'sub', 5);
   sh.site = 3;
   const aim = () => g.preview(0, { ...g.idle(0), fire: { vessel: v.id } }).legal;
   expect(g.visible(0, v)).toBe(false);
@@ -203,26 +201,48 @@ it('11,15. respects capture ties, defenders, assault boats, Garrison, cargo limi
   play(g, os);
   expect(crewAt(g.state, 'place', 5)).toHaveLength(2);
 });
-it('5,11,15. each working ROV mines once, sum production before purchases, and sunk ROVs earn nothing', () => {
+it('needs a spare bot and limits reef dives to one per captain per location', () => {
   const g = make();
-  const r = add(g, 0, 'rov', 9);
-  add(g, 0, 'rov', 9);
-  g.ships[0].site = g.ships[0].home;
-  g.ships[0].titanium = 0;
+  const v = g.state.vessels[0];
+  g.ships[0].site = v.site = 9;
   const os = idle(g);
-  os[0].builds = ['bot'];
+  os[0].vessels[0].mine = true;
+  expect(g.preview(0, os[0]).legal).toBe(false);
+  Object.assign(crewAt(g.state, 'flagship', 0)[0], {at:'vessel', idAt:v.id});
+  expect(g.preview(0, {...os[0], mine:true}).legal).toBe(false);
+  expect(decodeOrder(g,0,encodeOrder(g,0,os[0]))).toEqual(os[0]);
   play(g, os);
-  expect(ownVessels(g.state,0).filter(v=>v.kind==='rov').map(v=>v.rubies)).toEqual([1,1]);
-  expect(g.ships[0].titanium).toBe(0);
-  r.damage = { worth: 30, due: 8 };
-  play(g, idle(g));
-  expect(ownVessels(g.state,0).filter(v=>v.kind==='rov').map(v=>v.rubies)).toEqual([1,2]);
+  expect(v.rubies).toBe(1);
+});
+it('salvages at home, lands bots, banks cargo, and can reuse a vacant fleet slot', () => {
+  const g = make();
+  const v = g.state.vessels[0];
+  v.rubies = 3;
+  Object.assign(crewAt(g.state,'flagship',0)[0],{at:'vessel',idAt:v.id});
+  const escort = add(g,0,'patrol',0);
+  const os = idle(g);
+  os[0].vessels[0].scrap = true;
+  v.site = 1;
+  expect(g.preview(0,os[0]).legal).toBe(false);
+  v.site = 0;
+  expect(decodeOrder(g,0,encodeOrder(g,0,os[0]))).toEqual(os[0]);
+  play(g, os);
+  expect(g.ships[0]).toMatchObject({vault:3,titanium:335});
+  expect(crewAt(g.state,'place',0)).toHaveLength(1);
+  expect(ownVessels(g.state,0)).toEqual([escort]);
+  escort.damage = {worth:60,due:10};
+  const rebuild=idle(g);
+  rebuild[0].fixVessels=[escort.id];
+  rebuild[0].builds=['landing'];
+  expect(decodeOrder(g,0,encodeOrder(g,0,rebuild[0]))).toEqual(rebuild[0]);
+  play(g,rebuild);
+  expect(ownVessels(g.state,0).map(b=>b.id)).toEqual([1,0]);
 });
 it('16. uses one byte per vessel through all six, validates reserved bits and protects sealed state', () => {
   const g = make();
   const sh = g.ships[0];
   sh.levels.submarines = 1;
-  for (const kind of ['patrol', 'sub', 'rov', 'landing', 'patrol'] as const) add(g, 0, kind, 5);
+  for (const kind of ['patrol', 'sub', 'patrol', 'landing', 'patrol'] as const) add(g, 0, kind, 5);
   const os = idle(g);
   os[0].path = [2];
   os[0].crane = 'capture';

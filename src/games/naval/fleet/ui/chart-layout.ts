@@ -1,6 +1,6 @@
-import { ownVessels, type Place } from '../model';
+import { isOutpost, ownVessels, type Place } from '../model';
 import type { ChartPiece } from './chart-symbols';
-import { canCapture, destination, type Play } from './view';
+import { canCapture, destination, sailingOptions, siteOutput, type Play } from './view';
 
 export type Point = { x: number; y: number };
 type Box = Point & { w: number; h: number };
@@ -200,15 +200,14 @@ export function chartLayout(
     berths.set(site, { ...center, w: side ?? width, h: side ?? tokenHeight });
   }
 
-  const nearby = new Set(
-    v.replay
-      ? []
-      : v.game
-          .routes(v.slot, v.ui.unit ?? undefined)
-          .filter((path) => path.length === 1)
-          .map((path) => path[0]),
-  );
+  const moves = sailingOptions(v);
+  const nearby = new Set([...moves.keys()].filter(id => moves.get(id)!.length));
+  for (const id of nearby) {
+    const at = centers[id], r = sizes[id] * .4;
+    used.push(around({x: at.x - r, y: at.y - r}, 18, 18));
+  }
   const labels = new Map<number, Point>();
+  const yields = new Map<number, Point & { width: number, output: ReturnType<typeof siteOutput> }>();
   const priority = (p: Place) => {
     if (p.id === v.ui.place || (!v.replay && p.id === activeSite)) return 0;
     if (p.kind === 'lighthouse') return 1;
@@ -216,7 +215,28 @@ export function chartLayout(
     if (nearby.has(p.id)) return 3;
     return 4;
   };
-  for (const p of [...v.state.places].sort((a, b) => priority(a) - priority(b) || a.id - b.id)) {
+  const ordered = [...v.state.places].sort((a, b) => priority(a) - priority(b) || a.id - b.id);
+  if (!v.replay) for (const p of ordered) {
+    const at = centers[p.id];
+    if (!isOnscreen(at) || (!isOutpost(p) && p.kind !== 'home' && p.kind !== 'lighthouse')) continue;
+    const own = p.owner === v.slot || (p.kind === 'lighthouse' && v.state.keeper === v.slot);
+    if (!own && p.id !== activeSite && !nearby.has(p.id) && !close) continue;
+    const output = siteOutput(v, p);
+    if (!own && !output.count && p.id !== activeSite) continue;
+    const w = 25 + (isOutpost(p) ? 34 : 0) + (output.ruby ? 27 : 0);
+    const r = Math.max(footprints[p.id], sizes[p.id]) / 2 + 12;
+    const offsets = [[0, r], [0, -r], [-w*.32, r], [w*.32, r], [-w*.32,-r], [w*.32,-r],
+      [r+w/2-8,0], [-r-w/2+8,0], [0,r+17], [0,-r-17]];
+    for (const [x,y] of offsets) {
+      const point = {x: at.x+x, y:at.y+y};
+      const box = around(point, w+2, 17);
+      if (overlap(screen,box) < box.w*box.h-.1 || used.some(u=>overlap(box,u)>.1)) continue;
+      yields.set(p.id, {...point, width:w, output});
+      used.push(box);
+      break;
+    }
+  }
+  for (const p of ordered) {
     const at = centers[p.id],
       r = (anchored.get(p.id) ?? sizes[p.id]) / 2;
     if (!isOnscreen(at) || (!illustrated && priority(p) > (v.ui.camera.zoom > 1.25 ? 3 : 2))) continue;
@@ -256,6 +276,8 @@ export function chartLayout(
     ghosts,
     capture,
     nearby,
+    moves,
+    yields,
     labels,
   };
 }

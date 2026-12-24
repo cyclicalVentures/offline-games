@@ -477,3 +477,167 @@
 .fl-port-columns .fl-icon { width: 12px; height: 12px; vertical-align: middle; }
 .fl-chart-choice > .fl-piece { width: 32px; }
 .fl-port-stat { font: 700 16px/1.2 var(--cond); font-variant-numeric: tabular-nums; }
+
+.fl-chart-svg, .fl-chart-svg * {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+.fl-map .fl-token:focus, .fl-map .fl-token:focus-visible { outline: none; }
+.fl-selection-ring { display: none; }
+.fl-token-current .fl-selection-ring,
+.fl-token:focus-visible .fl-selection-ring { display: block; }
+.fl-space-mark circle {
+  fill: #9ef5d7;
+  stroke: #0a363c;
+  stroke-width: 1.8;
+}
+.fl-space-2 circle { fill: #ffda89; }
+.fl-space-mark text {
+  text-anchor: middle;
+  font: 800 14px var(--cond);
+  fill: #103336;
+}
+.fl-production rect { fill: #082e37; stroke: #83c8b2; stroke-width: 1; }
+.fl-prospective rect { stroke-dasharray: 3 2; stroke: #e4c79d; }
+.fl-production text { fill: #fff3d1; font: 700 13px var(--cond); }
+.fl-production { cursor: help; }
+.fl-owner-mark { position: relative; }
+.fl-owner-mark .fl-piece { width: 35px; height: 31px; filter: var(--paint); }
+.fl-chart-choice .fl-owner-mark .fl-flag {
+  position: absolute;
+  left: -4px;
+  top: -3px;
+  width: 22px;
+  height: 20px;
+}
+.fl-game:not(.fl-replaying) .fl-map {
+  grid-template-rows: minmax(0,1fr) auto clamp(36px, 5dvh, 44px);
+}
+.fl-command-strip {
+  background: #0a3037;
+  color: #fff0d3;
+  border-top: 1px solid #608982;
+  font: 700 15px/1.05 var(--cond);
+}
+.fl-command-strip > div, .fl-move-cost, .fl-move-cost > span, .fl-site-yield {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.fl-command-strip > div { min-height: 32px; padding: 2px 6px; }
+.fl-command-strip button {
+  min-height: 28px;
+  padding: 2px 7px;
+  font-size: 14px;
+  flex: none;
+}
+.fl-command-strip .fl-icon { width: 16px; height: 16px; flex: none; }
+.fl-selected-course > .fl-icon, .fl-selected-course > strong { color: #ffda93; }
+.fl-move-cost { flex: 1; justify-content: end; white-space: nowrap; }
+.fl-move-cost b { overflow: hidden; text-overflow: ellipsis; }
+.fl-move-cost > span { gap: 2px; }
+.fl-move-cost > span + span { margin-left: 8px; }
+.fl-move-cost .fl-icon { color: #ffce6e; width: 13px; }
+.fl-fire-order { background: #783525; border-bottom: 1px solid #c67954; }
+.fl-fire-order button { margin-left: auto; }
+.fl-map .fl-dock-vessels { position: relative; scrollbar-width: none; }
+.fl-map .fl-dock button { position: relative; }
+.fl-map .fl-dock button[aria-pressed="true"] {
+  background: #745127;
+  box-shadow: inset 0 -3px #ffd98a;
+}
+.fl-dock .fl-issued {
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  background: #94efbe;
+  color: #0b3f35;
+  top: 0;
+  left: 0;
+  border-radius: 50%;
+}
+.fl-map .fl-dock .fl-dock-home { padding: 2px 6px; gap: 3px; }
+.fl-dock-home > .fl-icon { width: 15px; }
+.fl-auto-label { display: inline-flex; gap: 2px; align-items: center; font: 700 14px var(--cond); }
+.fl-auto-label .fl-icon { width: 14px; height: 14px; }
+.fl-auto-label[data-active=true] { color: #98f9c3; }
+.fl-site-yield { margin: 5px 0; font: 700 17px var(--cond); }
+.fl-site-yield > span:first-of-type { margin-left: 8px; }
+.fl-map .fl-command-strip button[aria-pressed=true],
+.fl-panel-vessel button[aria-pressed=true] {
+  background: #9ef5d7;
+  color: #133e3c;
+  border-color: #97d8b7;
+}
+.fl-panel-vessel .fl-scrap {
+  margin: 4px 0;
+  border-color: #927d55;
+  background: #213d3d;
+  color: #ffe4ab;
+  font-size: 15px;
+}
+.fl-panel-build .fl-builds { grid-template-columns: repeat(4,1fr); }
+@media(max-width: 375px) {
+  .fl-command-strip, .fl-command-strip button { font-size: 13px; }
+  .fl-command-strip > div { padding-inline: 4px; }
+  .fl-command-strip button { padding-inline: 4px; }
+  .fl-dock-home > .fl-icon { display: none; }
+  .fl-move-cost > span + span { margin-left: 3px; }
+  .fl-command-strip > .fl-selected-course:has([data-action=mine]) .fl-move-cost b { display: none; }
+}
+
+/* Separate the combatants even at a crowded anchorage. */
+.fl-broadside {
+  --flight: 1.6s;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) min(32%,145px) minmax(0,1fr);
+  align-items: center;
+  border-radius: 6px;
+  background: linear-gradient(#102f3c,#285662 55%,#478282 56%,#123640 62%);
+  font: 700 16px/1.05 var(--cond);
+  text-align: center;
+}
+.fl-broadside.fl-salvo-fast { --flight: .55s }
+.fl-combatant { display: grid; justify-items: center; color: var(--captain); padding-block: 3px; min-width: 0; }
+.fl-combatant b { display: flex; align-items: center; max-width: 100%; }
+.fl-combatant b > span:last-child { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.fl-combatant .fl-piece { width: 68px; height: 68px; margin-block: -12px -9px; filter: var(--paint); }
+.fl-combatant:first-child .fl-piece { transform: scaleX(-1); }
+.fl-combatant > .fl-icon { width: 42px; height: 42px; }
+.fl-combatant small { display: flex; align-items: center; gap: 4px; color: #fff3d0; font-size: 14px; }
+.fl-salvo { color: #ffe09e; position: relative; z-index: 1; }
+.fl-salvo > div { position: relative; height: 18px; margin-inline: -16%; }
+.fl-salvo i { position:absolute; top:5px; left:0; width: 18px; height:18px; background:#ffde87; opacity:0; clip-path:polygon(50% 0,63% 30%,100% 16%,73% 55%,100% 89%,55% 70%,25% 100%,28% 68%,0 55%,30% 38%); }
+.fl-salvo i:first-child { animation: fl-muzzle var(--flight) both; }
+.fl-salvo i:nth-child(2) { opacity:1; width: 16px; height:4px; border-radius: 3px; clip-path:none; box-shadow:0 0 10px #ff984e; animation:fl-projectile var(--flight) both; }
+.fl-weapon-laser .fl-salvo i:nth-child(2) { width: 55%; background:#9afff2; box-shadow: 0 0 8px #13e8ea; }
+.fl-weapon-torpedo .fl-salvo i:nth-child(2) { top: 13px; background: #d1f6fc; box-shadow:-8px 0 4px #70bbd9; }
+.fl-salvo i:last-child { left:100%; background:#ffb069; animation: fl-burst var(--flight) both; }
+[data-impact=armor] .fl-salvo i:last-child { background: #aff0ff; }
+[data-impact=miss] .fl-salvo i:last-child { display:none; }
+.fl-salvo > span { display:block; color:#ffafa8; animation: fl-prize var(--flight) both; }
+.fl-receipts { display:grid; grid-template-columns: repeat(auto-fit,minmax(min(135px,100%),1fr)); gap: 3px; }
+.fl-receipts > div { display:flex; align-items:center; gap:6px; background:#0b3038; padding:3px; border-radius:4px; }
+.fl-replay-keys button { min-height:40px; min-width:39px; padding:3px 7px; }
+.fl-replay-keys { gap: 3px; }
+@keyframes fl-muzzle { 0%,5%,29%,100% { opacity:0; transform:scale(.5); } 13% { opacity:1;transform:scale(2.5); } }
+@keyframes fl-projectile { 0%,12% {opacity:0;left:0} 14% {opacity:1;} 47% {left:calc(100% - 10px);opacity:1} 49%,100% {left:100%;opacity:0} }
+@keyframes fl-burst { 0%,44%,80%,100% {opacity:0;transform:scale(.4)} 52% {opacity:1;transform:scale(2.8)} }
+@keyframes fl-prize {0%,52% {opacity:0;transform:translateX(85%)} 62% {opacity:1} 90% {transform:translateX(-75%)} 100% {transform:none} }
+@media (prefers-reduced-motion:reduce) {
+  .fl-salvo > span, .fl-salvo i { animation:none !important; }
+  .fl-salvo > div::after {content:'→';}
+  .fl-salvo i {display:none;}
+}
+.fl-rail .fl-energy { container-type: inline-size; }
+.fl-energy strong { flex: none; white-space: nowrap; }
+@container (max-width: 146px) {
+  .fl-energy > div:first-child > span { display: none; }
+  .fl-energy > div:first-child { justify-content: center; }
+  .fl-energy strong { margin-left: 0; }
+}
+@media (max-width: 355px), (max-height: 480px) {
+  .fl-rail .fl-review-orders svg { display: none; }
+  .fl-rail .fl-review-orders { padding: 3px 6px; }
+}

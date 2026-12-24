@@ -2,12 +2,12 @@ import { PATHS, type Build, type Path, type Ship, type System, type VesselKind }
 export const UPGRADES: Record<Path, readonly (readonly [string, number, string])[]> = {
   gunnery: [
     ['Quick loaders', 2, 'Your guns act one turn earlier.'],
-    ['Rangefinder', 2, 'Your guns reach one leg away.'],
+    ['Rangefinder', 2, 'Your guns reach one space away.'],
     ['Laser', 2, 'With four bots aboard, the laser fires on a landing craft or patrol boat for 20 energy.'],
   ],
   engineering: [
-    ['Turbine', 2, 'Adds 20 thrust. Going full speed no longer delays your turn.'],
-    ['Bigger generator', 2, 'Gain 20 thrust and make 30 energy each round.'],
+    ['Turbine', 2, 'Adds 20 thrust. Sail two spaces with the same delay as one.'],
+    ['Bigger generator', 2, 'Gain 20 thrust and make 24 energy each round.'],
     ['Damage control', 2, 'Your crew fixes damage in half the time, rounded up.'],
   ],
   armor: [
@@ -21,17 +21,17 @@ export const UPGRADES: Record<Path, readonly (readonly [string, number, string])
     ['Garrison', 0, 'Your outposts hold off captures one turn longer.'],
   ],
   industry: [
-    ['Better tools', 0, 'Each bot ashore makes 5 extra titanium or energy per round.'],
+    ['Better tools', 0, 'Each bot ashore makes 2 extra titanium or energy per round.'],
     ['Bigger outposts', 0, 'Four bots can work each outpost.'],
     ['Second slipway', 0, 'Your home port can build twice each round.'],
   ],
   sonar: [
-    ['Sonar', 2, 'Your flagship and patrol boats find hidden vessels one leg away.'],
-    ['Long-range sonar', 2, 'Your sonar reaches two legs away.'],
-    ['Listening posts', 2, 'Your outposts find hidden vessels one leg away.'],
+    ['Sonar', 2, 'Your flagship and patrol boats find hidden vessels one space away.'],
+    ['Long-range sonar', 2, 'Your sonar reaches two spaces away.'],
+    ['Listening posts', 2, 'Your outposts find hidden vessels one space away.'],
   ],
   submarines: [
-    ['Quiet running', 0, 'Submarines may sail two legs.'],
+    ['Quiet running', 0, 'Submarines may sail two spaces.'],
     ['Torpedo factory', 0, 'A torpedo costs 10 titanium.'],
     ['Wolfpack', 0, 'Your submarines always fire 1st.'],
   ],
@@ -52,7 +52,7 @@ export const FLEET: Record<
     titanium: 60,
     rubies: 0,
     weight: 8,
-    description: 'Sails up to two legs and fires at rival vessels.',
+    description: 'Sails up to two spaces and fires at rival vessels.',
   },
   sub: {
     name: 'Submarine',
@@ -61,13 +61,6 @@ export const FLEET: Record<
     weight: 12,
     description: 'Hidden. Fires torpedoes at flagships or vessels.',
   },
-  rov: {
-    name: 'ROV',
-    titanium: 30,
-    rubies: 0,
-    weight: 4,
-    description: 'Hidden. Mines one ruby per round on a reef.',
-  },
 };
 export const HULL_PATH = {
   gunboat: 'armor',
@@ -75,7 +68,8 @@ export const HULL_PATH = {
   tug: 'marines',
   trader: 'industry',
 } as const;
-export const vesselNoun = (kind: VesselKind) => (kind === 'rov' ? 'ROV' : FLEET[kind].name.toLowerCase());
+export const vesselNoun = (kind: VesselKind) => FLEET[kind].name.toLowerCase();
+export const scrapValue = (kind: VesselKind) => FLEET[kind].titanium / 2;
 export const upgradePrice = (level: number) => ({
   titanium: [0, 20, 40, 70][level] ?? Infinity,
   rubies: level === 3 ? 1 : 0,

@@ -42,7 +42,7 @@ export function setupScreen(
     return `<main class="fl-cover" style="--cover-image:url('${art.cover}')">
     <div class="fl-cover-illustration"><h1>Last<br>Light</h1></div>
     <div class="fl-cover-bill"><div class="fl-cover-seal" aria-hidden="true">${icon('wheel')}<i></i></div><h2>The Reaches</h2>
-      <p>Capture islands. Load their rubies. Bring them home before a rival takes them.</p>
+      <p>Capture islands. Send bots to mine rubies. Bring them home before a rival takes them.</p>
       <div class="fl-cover-facts">${icon('people')} 2–4 captains <i></i> ${icon('anchor')} Offline play</div>
       ${resume}${status ? `<p class="fl-status" role="status">${escape(status)}</p>` : ''}<button class="${resume ? 'fl-secondary' : 'fl-primary'}" data-action="new-local" data-testid="fleet-local">${icon('hand')} Pass one phone ${icon('next')}</button>
       <button class="fl-secondary" data-action="new-sound" data-testid="fleet-nearby">${icon('radio')} Play over sound ${icon('next')}</button>

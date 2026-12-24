@@ -1,6 +1,5 @@
 import { cameraBox, containCamera, position } from './map';
-import { FLEET } from '../upgrades';
-import { course, origin, type Play } from './view';
+import { course, origin, sailingCost, selectedName, spaces, type Play } from './view';
 type Point = { x: number; y: number };
 export type Drop = (
   source: { action: string; id?: string; item?: string; path?: string; level?: string; crew?: string },
@@ -214,11 +213,9 @@ export function mapGestures(root: HTMLElement, a: Actions) {
     root.querySelector('.fl-drag-caption')?.remove();
     const label = document.createElement('span');
     label.className = 'fl-drag-caption';
-    label.textContent =
-      current.ui.unit === null
-        ? 'Flagship'
-        : FLEET[current.state.vessels.find((b) => b.id === current.ui.unit)!.kind].name;
-    label.style.left = p.x + 10 + 'px';
+    const spaceCount = grab.trace.length;
+    label.textContent = selectedName(current) + (spaceCount ? ' · ' + spaces(spaceCount) + ' · ' + sailingCost(current,spaceCount) + ' energy' : '');
+    label.style.left = Math.max(6, Math.min(innerWidth - 218, p.x + 10)) + 'px';
     label.style.top = p.y - 22 + 'px';
     root.append(label);
   }

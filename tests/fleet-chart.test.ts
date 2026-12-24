@@ -34,7 +34,7 @@ it('offers every visible ship at a crowded place and the place itself, without r
   for (const s of v.state.ships) s.site = site;
   for (const b of v.state.vessels) b.site = site;
   v.state.vessels.push(
-    { slot: 0, id: 1, site, kind: 'rov', damage: null, rubies: 0 },
+    { slot: 0, id: 1, site, kind: 'patrol', damage: null, rubies: 0 },
     { slot: 1, id: 7, site, kind: 'sub', damage: null, rubies: 0 },
   );
   v.draft = v.game.idle(v.slot);
@@ -131,4 +131,21 @@ it('separates every visible fleet touch target when all 28 ships spread across a
       }
     });
   }
+});
+
+it('only offers a mine with legal access and crew, and shows a registered shot by name', () => {
+  const p = planning();
+  expect(mapScreen(p)).not.toContain('data-action="mine"');
+  p.state.ships[0].site = 7;
+  expect(mapScreen(p)).not.toContain('data-action="mine"');
+  p.draft.crane = 'capture';
+  expect(mapScreen(p)).toContain('data-action="mine"');
+  p.state.round = 4;
+  p.draft = p.game.idle(0);
+  p.draft.fire = {slot:1,system:'guns'};
+  expect(mapScreen(p)).toContain('Fire at Gold');
+  expect(mapScreen(p)).toContain('data-action="hold-fire"');
+  p.state.ships[0].site = 9;
+  p.draft.crane = 'off';
+  expect(mapScreen(p)).toContain('Send ROV');
 });

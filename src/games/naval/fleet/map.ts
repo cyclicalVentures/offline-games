@@ -142,7 +142,7 @@ export function makeMap(n: number, voyage = 1) {
     region: null,
     owner: null,
     double: false,
-    pile: 2,
+    pile: 0,
   });
   return { places, edges };
 }

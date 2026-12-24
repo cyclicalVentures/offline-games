@@ -2,7 +2,10 @@ import type { Player } from '../../contract';
 export const HULLS = ['gunboat', 'cutter', 'tug', 'trader'] as const;
 export type Hull = (typeof HULLS)[number];
 export const CAPTAINS = ['Blue', 'Gold', 'Coral', 'Jade'];
-export const FLEET_RULES = 16;
+export const FLEET_RULES = 17;
+export const FLAGSHIP_BERTHS = 6;
+export const HOME_BERTHS = 6;
+export const LANDING_BERTHS = 2;
 
 export const LENGTHS = {
   short: { cap: 16, target: 12, ceasefire: 2 },
@@ -22,7 +25,7 @@ export const PATHS = [
 export type Path = (typeof PATHS)[number];
 export const SYSTEMS = ['engine', 'crane', 'guns', 'sonar'] as const;
 export type System = (typeof SYSTEMS)[number];
-export const VESSELS = ['landing', 'patrol', 'sub', 'rov'] as const;
+export const VESSELS = ['landing', 'patrol', 'sub'] as const;
 export type VesselKind = (typeof VESSELS)[number];
 export type Build = VesselKind | 'bot';
 export type PlaceKind = 'home' | 'scrapyard' | 'power' | 'reef' | 'lighthouse';
@@ -69,6 +72,7 @@ export interface Bot {
   name: string;
   at: 'flagship' | 'vessel' | 'place';
   idAt: number;
+  job?: 'miner' | 'rov';
 }
 export interface Options {
   length?: Length;
@@ -77,6 +81,8 @@ export interface Options {
   campaign?: boolean;
 }
 export interface VesselOrder {
+  mine?: true;
+  scrap?: true;
   path: number[];
   capture: boolean;
   weapons: boolean;
@@ -86,6 +92,7 @@ export type Target = { slot: number; system: System } | { vessel: number };
 export const CRANE = ['off', 'capture', 'lamp', 'raid'] as const;
 export type Crane = (typeof CRANE)[number];
 export interface Order {
+  mine?: true;
   turn: number;
   path: number[];
   crane: Crane;
@@ -138,6 +145,7 @@ export type EventKind =
   | 'shore'
   | 'income'
   | 'mine'
+  | 'deploy'
   | 'salvage'
   | 'repair'
   | 'build'
@@ -156,9 +164,11 @@ export interface FleetEvent {
   from?: number;
   site?: number;
   amount?: number;
+  resource?: 'titanium' | 'energy' | 'rubies';
   rubyCost?: number;
   previousOwner?: number | null;
   viewers: number;
+  shotId?: number;
   weapon?: 'guns' | 'laser' | 'patrol' | 'torpedo' | 'return' | 'shore';
   path?: number[];
 }
@@ -182,6 +192,9 @@ export interface Report {
   endOfVoyage: boolean;
 }
 export interface Preview {
+  scrap: number;
+  bots: Bot[];
+  captures: number[];
   income: { titanium: number; energy: number; rubies: number };
   legal: boolean;
   error: string;
@@ -209,6 +222,12 @@ export const allViewers = (s: State) => (1 << s.ships.length) - 1;
 
 export const rubyText = (n: number) => n + (n === 1 ? ' ruby' : ' rubies');
 export const isIsland = (p: Place) => p.pile !== null && isOutpost(p);
+export const rubyYield = (p: Place) => isIsland(p) ? 2 : 1;
+export const miningSite = (p: Place) => isIsland(p) || p.kind === 'lighthouse' || p.kind === 'reef';
+export const siteOwner = (s: State, p: Place) => p.kind === 'lighthouse' ? s.keeper : p.owner;
+export const hasMiner = (s: Pick<State,'bots'>, id: number) => crewAt(s, 'place', id).some(bot => bot.job === 'miner');
+export const shoreCapacity = (p: Place, ship: Ship) =>
+  p.kind === 'home' ? HOME_BERTHS : p.kind === 'lighthouse' ? 1 : ship.levels.industry >= 2 ? 4 : 3;
 export function craneAt(p: Place, slot: number): Crane {
   if (p.kind === 'lighthouse') return 'lamp';
   if (p.kind === 'home' && p.owner !== slot) return 'raid';

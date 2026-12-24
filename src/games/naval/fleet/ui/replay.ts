@@ -1,6 +1,6 @@
 import {firstIsland} from './view';
 import { ordinal, type EventKind, type FleetEvent, type Frame, type Report } from '../model';
-import { art, colors, escape, flag, icon, resource } from './visuals';
+import { art, colors, escape, flag, icon, resource, piece, title, buildName } from './visuals';
 import type { Play } from './view';
 
 export interface ReplayStep {
@@ -43,24 +43,30 @@ export function replaySteps(report: Report, visibility: number): ReplayStep[] {
     shown.filter((e) => e.turn === 0 && e.kind !== 'fix'),
     report.frames[0] ?? report.before,
   );
-  if (report.shore) add('Shore guns', -1, shown.filter(e => e.turn === -1),report.shore);
-  for (const turn of [1, 2, 3, 4]) {
-    const events = shown.filter((e) => e.turn === turn);
-    if (events.length)
-      add(
-        ordinal(turn) + ' turn',
-        turn,
-        events,
-        changeOwners(report.frames[turn] ?? report.before, shown, turn),
-      );
+  // Follow each shot through impact and cargo transfer. The frame still shows
+  // the result of the simultaneous turn. Only group events visible to this viewer.
+  for (const turn of [-1, 1, 2, 3, 4]) {
+    const events = shown.filter(e => e.turn === turn);
+    if (!events.length) continue;
+    const frame = turn < 0 ? report.shore ?? report.before : changeOwners(report.frames[turn] ?? report.before, shown, turn);
+    const remaining = new Set(events);
+    for (const event of events) {
+      if (event.shotId === undefined || !event.weapon) continue;
+      const volley = events.filter(e => e.shotId === event.shotId);
+      for (const e of volley) remaining.delete(e);
+      const label = {guns:'Guns', laser:'Laser', patrol:'Patrol boat', torpedo:'Torpedo', return:'Return fire', shore:'Shore guns'}[event.weapon];
+      add(label, turn, volley, frame);
+    }
+    if (remaining.size) add(ordinal(turn) + ' turn', turn, [...remaining], frame);
   }
   const end = report.frames[5] ?? report.frames.at(-1) ?? report.before;
   const endEvents = shown.filter((e) => e.turn >= 5);
   const groups: [string, EventKind[], Frame][] = [
-    ['Production', ['income', 'mine'], report.production ?? end],
+    ['Production', ['deploy', 'income', 'mine'], report.production ?? end],
     ['Loading rubies', ['load'], report.loaded ?? end],
     ['Home port', ['dock'], report.docked ?? end],
-    ['Repairs and builds', ['salvage', 'repair', 'build', 'upgrade', 'failed'], end],
+    ['Salvage', ['salvage'], report.docked ?? end],
+    ['Repairs and builds', ['repair', 'build', 'upgrade', 'failed'], end],
     ['Rubies home', ['win'], end],
   ];
   for (const [title, kinds, f] of groups) {
@@ -69,24 +75,63 @@ export function replaySteps(report: Report, visibility: number): ReplayStep[] {
   }
   return steps;
 }
-export function replayDeck(p: Play, report: Report, step: ReplayStep, done: boolean, fast: boolean) {
+function broadside(p: Play, step: ReplayStep, fast: boolean) {
+  const [shot] = step.events;
+  if (!shot?.weapon || shot.slot === undefined || shot.target === undefined) return '';
+  const impact = step.events.find(e => e.kind === 'armor' || e.kind === 'hit' || e.kind === 'sink');
+  const cargo = step.events.find(e => e.kind === 'take')?.amount ?? 0;
+  const result = shot.kind === 'miss' ? 'Miss' : impact?.kind === 'armor' ? 'Armor held' :
+    impact?.kind === 'sink' ? 'Sunk' : impact ? title(impact.system!) + ' disabled' : 'Already down';
+  const side = (slot: number, vessel: number | undefined, source: boolean) => {
+    const sh = p.state.ships[slot];
+    const unit = step.frame.vessels.find(v => v.id === vessel);
+    const shore = source && shot.kind === 'shore';
+    const name = shore ? 'Shore guns' : unit ? buildName(unit.kind) : title(sh.hull);
+    return `<div class="fl-combatant" style="--paint:url(#fl-paint-${slot});--captain:${colors[slot]}">
+      <b>${flag(slot)}<span>${escape(sh.name)}</span></b>
+      ${shore ? icon('guns') : piece(unit?.kind ?? sh.hull)}
+      <small>${name}${cargo ? ' ' + resource('rubies', (source ? '+' : '−') + cargo) : ''}</small></div>`;
+  };
+  return `<div class="fl-broadside fl-weapon-${shot.weapon} ${fast ? 'fl-salvo-fast' : ''}" data-impact="${impact?.kind ?? 'miss'}">
+    ${side(shot.slot, shot.vessel, true)}
+    <div class="fl-salvo"><div aria-hidden="true"><i></i><i></i><i></i></div>
+    <b>${result}</b>${cargo ? '<span>← '+resource('rubies',cargo)+'</span>' : ''}</div>
+    ${side(shot.target, shot.targetVessel, false)}
+  </div>`;
+}
+function receipts(step: ReplayStep) {
+  const totals = new Map<number,Map<NonNullable<FleetEvent['resource']>,number>>();
+  for (const e of step.events) {
+    if (!e.amount || e.slot === undefined) continue;
+    const key = e.resource ?? (['dock','load','raid','lamp'].includes(e.kind) ? 'rubies' : null);
+    if (!key) continue;
+    const row = totals.get(e.slot) ?? new Map();
+    row.set(key, (row.get(key) ?? 0) + e.amount);
+    totals.set(e.slot, row);
+  }
+  if (!totals.size) return '';
+  return '<div class="fl-receipts">'+ [...totals].map(([slot, amounts]) =>
+    '<div>'+flag(slot)+[...amounts].map(([type,n])=>resource(type,'+'+n)).join('')+'</div>').join('')+'</div>';
+}
+export function replayDeck(p: Play, report: Report, step: ReplayStep, done: boolean, fast: boolean, paused = false, at = 0) {
   const sh = p.state.ships[p.slot],
     f = step.frame.ships[p.slot],
     damage = Object.keys(f?.damage ?? {});
+  const combat = !done && broadside(p,step,fast);
   const summary =
     step.events.find((e) =>
       ['hit', 'sink', 'return', 'capture', 'take', 'raid', 'shore', 'lamp', 'upgrade', 'load', 'dock', 'win'].includes(e.kind),
     ) ?? step.events[0];
   const text = done
     ? `Round ${report.round} complete.`
-    : (summary?.text ?? 'Orders are in. All ships, make way.');
+    : combat ? (step.events.find(e => e.kind === 'take')?.text ?? step.events[0].text) : (summary?.text ?? 'Orders are in. All ships, make way.');
   const opener =
     report.round === 1 && done
-      ? `${p.shared ? 'Capture an island' : 'Capture '+firstIsland(p).name}. Ships load rubies there. Dock at ${p.shared ? 'your home port' : p.state.places[sh.home].name} to bank them.`
+      ? `${p.shared ? 'Capture an island' : 'Capture '+firstIsland(p).name}. Assign a bot to mine. Load the rubies and dock at ${p.shared ? 'your home port' : p.state.places[sh.home].name} to bank them.`
       : '';
   return `<div class="fl-replay-label"><b>R${report.round}</b><strong>${done ? 'Battle report' : escape(step.title)}</strong>${[1, 2, 3, 4].map((t) => `<i class="${t === step.turn ? 'active' : ''}">${ordinal(t)}</i>`).join('')}</div><section class="fl-replay-bottom">
-    <div class="fl-replay-ship" style="--cutaway:url('${art.cutaway}')">${p.shared ? icon('wheel') : flag(sh.slot)}<b>${p.shared ? 'The fleet' : escape(sh.name) + '’s flagship'}</b>${!p.shared ? ['engine', 'crane', 'guns', ...(sh.levels.sonar ? ['sonar'] : [])].map((k) => `<span class="${damage.includes(k) ? 'fl-damaged-badge' : ''}" title="${k} ${damage.includes(k) ? 'down' : 'ready'}">${icon(k as 'engine' | 'crane' | 'guns' | 'sonar')}</span>`).join('') : ''}</div>
-    <p role="status">${escape(opener || text)}</p><div class="fl-replay-keys">${done ? `<button data-action="battle-report">${icon('book')} Battle report</button><button class="fl-primary" data-action="continue-replay" data-testid="fleet-replay-continue">Continue ${icon('next')}</button>` : `<button data-action="faster">${icon('fast')}${fast ? 'Fast' : 'Speed up'}</button><button data-action="skip-replay" data-testid="fleet-replay-skip">Skip ${icon('skip')}</button>`}</div></section>`;
+    ${combat || (!done && receipts(step)) || `<div class="fl-replay-ship" style="--cutaway:url('${art.cutaway}')">${p.shared ? icon('wheel') : flag(sh.slot)}<b>${p.shared ? 'The fleet' : escape(sh.name) + '’s flagship'}</b>${!p.shared ? ['engine', 'crane', 'guns', ...(sh.levels.sonar ? ['sonar'] : [])].map((k) => `<span class="${damage.includes(k) ? 'fl-damaged-badge' : ''}" title="${k} ${damage.includes(k) ? 'down' : 'ready'}">${icon(k as 'engine' | 'crane' | 'guns' | 'sonar')}</span>`).join('') : ''}</div>`}
+    <p role="status">${escape(opener || text)}</p><div class="fl-replay-keys">${done ? `<button data-action="battle-report">${icon('book')} Battle report</button><button class="fl-primary" data-action="continue-replay" data-testid="fleet-replay-continue">Continue ${icon('next')}</button>` : `<button data-action="prev-step" aria-label="Previous event" ${at ? '' : 'disabled'}>${icon('back')}</button><button data-action="pause-replay">${paused ? 'Play' : 'Pause'}</button><button data-action="next-step" aria-label="Next event">${icon('next')}</button><button data-action="faster">${icon('fast')}${fast ? 'Fast' : '1×'}</button><button data-action="skip-replay" data-testid="fleet-replay-skip">Skip ${icon('skip')}</button>`}</div></section>`;
 }
 export function animateScores(
   root: HTMLElement,
@@ -104,13 +149,14 @@ export function animateScores(
         [{ transform: `translateX(${before.left - after.left}px)` }, { transform: 'translateX(0)' }],
         { duration: 420, easing: 'ease-out' },
       );
-    const e = events.find((e) => String(e.slot) === key && e.kind === 'dock');
+    const docked = events.filter(e => String(e.slot) === key && e.kind === 'dock');
+    const e = docked[0];
     if (!e) return;
     const map = root.querySelector('.fl-map')?.getBoundingClientRect();
     if (!map) return;
     const particle = document.createElement('span');
     particle.className = 'fl-dock-flight';
-    particle.innerHTML = resource('rubies', e.amount ?? 0);
+    particle.innerHTML = resource('rubies', docked.reduce((n,event) => n + (event.amount ?? 0), 0));
     particle.style.color = colors[Number(key)];
     root.append(particle);
     const port = root.querySelector(`.fl-site[data-id="${e.site}"]`)?.getBoundingClientRect() ?? map;

@@ -15,9 +15,10 @@ const table = () => {
 };
 it('pays for a submarine only after its ruby is brought home', () => {
   const g = table();
-  g.state.vessels.push({ id: 1, slot: 0, kind: 'rov', site: 9, damage: null, rubies: 0 });
+  g.state.vessels.push({ id: 1, slot: 0, kind: 'landing', site: 9, damage: null, rubies: 0 });
   const o = g.idle(0);
   o.builds = ['sub'];
+  g.ships[0].titanium = 90;
   expect(g.ships[0].rubies).toBe(0);
   expect(g.preview(0, o).legal).toBe(false);
   g.state.vessels.at(-1)!.rubies = 1;
@@ -76,7 +77,7 @@ it('lands a fourth bot only with Bigger outposts and always leaves one aboard th
   g.reveal([o, g.idle(1)]);
   expect(crewAt(g.state, 'place', 1)).toHaveLength(4);
 });
-it('coalesces a captain’s simultaneous captures and the island produces once', () => {
+it('coalesces a captain’s simultaneous captures and an unstaffed island stays idle', () => {
   const g = table();
   const sh = g.ships[0];
   sh.site = 5;
@@ -88,5 +89,5 @@ it('coalesces a captain’s simultaneous captures and the island produces once',
   g.reveal([o, g.idle(1)]);
   expect(g.reports[0].events.filter((e) => e.kind === 'capture')).toHaveLength(1);
   expect(sh.vault).toBe(0);
-  expect(g.state.places[7].pile).toBe(1);
+  expect(g.state.places[7].pile).toBe(0);
 });

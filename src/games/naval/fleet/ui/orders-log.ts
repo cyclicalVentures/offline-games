@@ -1,6 +1,7 @@
-import { ceasefire, crewAt, ownVessels, type Bot, type Order } from '../model';
+import { ceasefire, crewAt, ownVessels, siteOwner, rubyYield, type Bot, type Order } from '../model';
 import { generator, production } from '../planning';
 import { FLEET, UPGRADES, travelEnergy, weight } from '../upgrades';
+import { spaces } from './view';
 import { buildName, escape, icon, title } from './visuals';
 import type { Play } from './view';
 
@@ -9,7 +10,7 @@ const botCount = (n: number) => n + (n === 1 ? ' bot' : ' bots');
 
 function ownBot(v: Play, bot: Bot) {
   if (bot.at === 'flagship') return bot.idAt === v.slot;
-  if (bot.at === 'place') return v.state.places[bot.idAt].owner === v.slot;
+  if (bot.at === 'place') return siteOwner(v.state, v.state.places[bot.idAt]) === v.slot;
   return v.state.vessels.some(b => b.id === bot.idAt && b.slot === v.slot);
 }
 
@@ -29,7 +30,7 @@ export function accounts(v: Play) {
   const rows: string[] = [];
   function addCrew(name: string, where: Bot['at'], id: number, detail: string) {
     const bots = crewAt(state, where, id);
-    const names = bots.map(b => b.name).join(', ');
+    const names = bots.map(b => b.name + (b.job === 'miner' ? ' (miner)' : b.job === 'rov' ? ' (ROV)' : '')).join(', ');
     rows.push(`<li><b>${escape(name)}</b><strong>${botCount(bots.length)}</strong>
       <small>${escape(names ? detail + ' · ' + names : detail)}</small></li>`);
   }
@@ -38,13 +39,15 @@ export function accounts(v: Play) {
     if (boat.kind === 'landing') addCrew(FLEET.landing.name, 'vessel', boat.id, state.places[boat.site].name);
   }
   for (const place of state.places) {
-    if (place.owner !== slot) continue;
+    if (siteOwner(state,place) !== slot) continue;
+    if (place.kind === 'lighthouse') addCrew(place.name, 'place', place.id, crewAt(state,'place',place.id).length ? '+1 ruby per round' : 'Assign a bot to mine');
     if (place.kind === 'home') addCrew(place.name, 'place', place.id, 'Waiting at home');
     if (place.kind === 'scrapyard' || place.kind === 'power') {
-      const count = crewAt(state, 'place', place.id).length;
+      const group = crewAt(state,'place',place.id);
+      const count = group.filter(b=>b.job !== 'miner').length;
       const amount = count * production(state, slot, place.id);
       const resource = place.kind === 'power' ? 'energy' : 'titanium';
-      addCrew(place.name, 'place', place.id, `+${amount} ${resource} per round`);
+      addCrew(place.name, 'place', place.id, `+${amount} ${resource} per round` + (group.some(b=>b.job === 'miner') ? ` · +${rubyYield(place)} rubies` : ''));
     }
   }
   const totals = resources.map(key =>
@@ -74,24 +77,27 @@ export function ordersLog(v: Play) {
   const ship = state.ships[slot];
   const place = (id: number) => state.places[id].name;
   const sail = (path: number[], origin: number) =>
-    path.length ? 'Sail to ' + path.map(place).join(' → ') : 'Hold at ' + place(origin);
+    path.length ? 'Sail ' + spaces(path.length) + ' to ' + path.map(place).join(' → ') : 'Hold at ' + place(origin);
 
   const destination = state.places[draft.path.at(-1) ?? ship.site];
   const flagship = [sail(draft.path, ship.site)];
   if (draft.crane !== 'off') flagship.push(draft.crane === 'raid' ? 'Raid the vault' : destination.kind === 'lighthouse' ? 'Light the lamp' : 'Capture ' + destination.name);
+  if (draft.mine) flagship.push(destination.kind === 'reef' ? 'Send ROV to reef' : 'Assign miner');
   flagship.push(shot(v, draft.fire));
   const rows = [orderRow('Flagship', flagship, 'ship')];
   for (const [i, boat] of ownVessels(state, slot).entries()) {
     const order = draft.vessels[i];
     const detail = [sail(order.path, boat.site)];
+    if (order.scrap) detail.push('Salvage at home');
+    if (order.mine) detail.push(state.places[order.path.at(-1) ?? boat.site].kind === 'reef' ? 'Send ROV to reef' : 'Assign miner');
     if (order.capture) detail.push('Capture ' + place(order.path.at(-1) ?? boat.site));
-    if (boat.kind === 'patrol' || boat.kind === 'sub') detail.push(order.weapons ? 'Weapons free' : 'Hold fire');
+    if (boat.kind === 'patrol' || boat.kind === 'sub') detail.push(order.weapons ? 'Auto fire ON' : 'Auto fire OFF');
     if (order.transfer) {
       const { count, with: other } = order.transfer;
       const location = other === 'place' ? place(boat.site) : 'flagship';
       detail.push(count > 0 ? `Load ${botCount(count)} from ${location}` : `Unload ${botCount(-count)} to ${location}`);
     }
-    rows.push(orderRow(FLEET[boat.kind].name, detail, 'vessel', boat.id));
+    rows.push(orderRow(FLEET[boat.kind].name + ' ' + (boat.id % 6 + 1), detail, 'vessel', boat.id));
   }
   let crew = 'Keep crew in place';
   if (draft.crew) {

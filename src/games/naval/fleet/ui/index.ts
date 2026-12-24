@@ -7,7 +7,8 @@ import {
   ceasefire,
   craneAt,
   allViewers,
-  isOutpost,
+  blankVessel,
+  type Target,
   ownVessels,
   type Bot,
   type Build,
@@ -20,7 +21,6 @@ import {
 } from '../model';
 import { defaultPlayerName, playerNameError } from '../../../../player';
 import { loadPlayerId, loadPlayerName, savePlayerName } from '../../../../settings';
-import { thrust, weight } from '../upgrades';
 import { colors, escape, symbols, title } from './visuals';
 import { handoffScreen, lobbyScreen, newSetup, setupScreen, waitingScreen } from './setup';
 import { animateSailingOrders, containCamera, mapScreen, layoutChart, position } from './map';
@@ -36,6 +36,9 @@ import {
   freshSettings,
   origin,
   selectedVessel,
+  selectedOrder,
+  plotCourse,
+  sailingOptions,
   vesselIndex,
   type Panel,
   type Play,
@@ -62,6 +65,7 @@ interface Playback {
   at: number;
   done: boolean;
   fast: boolean;
+  paused: boolean;
   slot: number;
   shared: boolean;
   playedAt: number;
@@ -81,6 +85,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
     timer = 0,
     warningTimer = 0,
     connectionTimer = 0;
+  const selections = new Map<number, number | null>();
   let nameError = '';
   let saveError = '';
   let savedPlanning: { draft: Order | null; ui: typeof ui; instance: string } | null = null;
@@ -202,27 +207,10 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
   }
   function sail(path: number[]) {
     if (!play) return;
-    const unit = selectedVessel(play),
-      state = play.state,
-      slot = play.slot;
-    if (!unit && path.length === 2 && weight(state.ships[slot]) * 2 > thrust(state.ships[slot])) {
-      warn('Too heavy for full speed.', path.at(-1));
-      return;
-    }
-    const dest = state.places[path.at(-1) ?? origin(play)];
+    const current = play, unit = selectedVessel(current);
+    const dest = current.state.places[path.at(-1) ?? origin(current)];
     if (!dest) return;
-    const validCapture = isOutpost(dest) && dest.owner !== slot && (!ceasefire(state) || dest.owner === null);
-    const corrected = (o: Order) => {
-      if (unit) {
-        const vo = o.vessels[vesselIndex(play!, unit.id)];
-        vo.path = path;
-        if (!validCapture) vo.capture = false;
-      } else {
-        o.path = path;
-        if (o.crane !== craneAt(dest, slot) || (ceasefire(state) && !validCapture)) o.crane = 'off';
-      }
-    };
-    if (change(corrected, dest.id)) {
+    if (change(o => plotCourse(current, o, path), dest.id)) {
       ui.place = dest.id;
       panelTo(unit ? 'vessel' : 'ship');
       if (play?.preview.warnings.length) warn(play.preview.warnings[0], dest.id);
@@ -245,7 +233,11 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       if (unit) {
         const vo = o.vessels[vesselIndex(play!, unit.id)];
         vo.capture = !vo.capture;
-      } else o.crane = o.crane !== 'off' ? 'off' : craneAt(play!.state.places[destination(play!)], play!.slot);
+        if (!vo.capture) delete vo.mine;
+      } else {
+        o.crane = o.crane !== 'off' ? 'off' : craneAt(play!.state.places[destination(play!)], play!.slot);
+        if (o.crane === 'off') delete o.mine;
+      }
     });
   }
   function aim(id: number) {
@@ -276,12 +268,14 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
   }
   function chooseTarget(system: System) {
     if (!play || ui.rival === null || !ui.aim) return;
-    const slot = ui.rival;
-    change((o) => {
-      o.fire = { slot, system };
-    });
-    if (play && play.state.ships[slot].site === play.state.ships[slot].home)
-      warn('Ships in their home port can’t be hit.');
+    orderFire({ slot: ui.rival, system });
+  }
+  function orderFire(target: Target) {
+    if (!change(o => { o.fire = target; })) return;
+    const warning = play?.preview.warnings[0];
+    resetUnit(null);
+    if (warning) warn(warning);
+    else draw();
   }
   function moveCrew(from: Bot['at'], to: Bot['at']) {
     if (!play || from === to) return;
@@ -345,6 +339,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
     if (!play || !draft || play.replay || controller.state.busy) return;
     if (ui.tutorial !== null) setTutorial(null);
     fx.unlock(controller.state.kind === 'local' && !muted);
+    selections.set(play.slot, ui.unit);
     void controller.submit(structuredClone(draft));
   }
   function startReplay(report: Report, review = false) {
@@ -360,6 +355,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       at: 0,
       done: false,
       fast: false,
+      paused: false,
       slot,
       shared,
       playedAt: -1,
@@ -372,7 +368,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
   }
   function armReplay() {
     clearTimeout(timer);
-    if (!replay || replay.done || sheet || ui.groupSite !== null) return;
+    if (!replay || replay.done || replay.paused || sheet || ui.groupSite !== null) return;
     const step = replay.steps[replay.at];
     if (replay.playedAt !== replay.at) {
       fx.play(step.events, replay.shared ? -1 : replay.slot, controller.state.kind === 'local', muted);
@@ -386,7 +382,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
         draw();
         armReplay();
       },
-      replay.fast ? 430 : step.turn === 5 ? 1600 : 1900,
+      replay.fast ? 620 : step.events[0]?.weapon ? 2400 : step.turn === 5 ? 1600 : 1900,
     );
   }
   function draw() {
@@ -440,7 +436,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
         previous: step.previous,
         events: step.events,
       };
-      const section = replayDeck(play, r.report, step, r.done, r.fast),
+      const section = replayDeck(play, r.report, step, r.done, r.fast, r.paused, r.at),
         split = section.indexOf('<section');
       page = `<main class="fl-game fl-replaying">${scoreBar(g, ui.scores, r.shared ? null : r.slot, step.frame)}${section.slice(0, split)}${mapScreen(play)}${section.slice(split)}</main>`;
     } else if (g.done) {
@@ -463,11 +459,14 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
         instance = key;
         draft = controller.readDraft(key, slot);
         ui = freshSettings();
+        if (s.round === 1) selections.delete(slot);
+        const selected = s.vessels.find(b => b.id === selections.get(slot) && b.slot === slot && !b.damage);
+        if (selected) resetUnit(selected.id);
         closeOverlay();
         if (s.round === 1 && s.voyage === 1 && getPref('tutorial') !== 'seen') ui.tutorial = 0;
         if (matchMedia('(max-width:739px)').matches) {
           // Start within arm's reach of the captain's bay; Fit always restores the full archipelago.
-          const at = position(s.places[s.ships[slot].site]);
+          const at = position(s.places[selected?.site ?? s.ships[slot].site]);
           ui.camera = { zoom: s.ships.length === 2 ? 1.58 : 1.8, x: at.x * 0.19 + 12, y: at.y * 0.19 + 12 };
           containCamera(ui.camera);
         }
@@ -476,7 +475,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       page = `<main class="fl-game">${scoreBar(g, ui.scores, slot)}${statusBar(play)}${mapScreen(play)}<div class="fl-lower">${panel(play)}${energyRail(play, c.soundPaused)}</div></main>`;
       if (
         !c.soundPaused && c.status &&
-        /unconfirmed|retry|missed|pause|error|could not|waiting for reveal|out.of.sync/i.test(c.status)
+        /reconnecting|unconfirmed|retry|missed|pause|error|could not|waiting for reveal|out.of.sync/i.test(c.status)
       )
         page += `<aside class="fl-radio-alert" role="status">${escape(c.status)} ${c.kind === 'crew' ? '<button data-action="update">Request update</button>' : ''}</aside>`;
     }
@@ -675,6 +674,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       if (!last) return;
       if (replay) {
         replay.at = 0;
+        replay.paused = false;
         replay.done = false;
         replay.playedAt = -1;
         closeOverlay();
@@ -791,6 +791,20 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       controller.ready();
       return;
     }
+    if (replay && (action === 'pause-replay' || action === 'prev-step' || action === 'next-step')) {
+      if (action === 'pause-replay') replay.paused = !replay.paused;
+      else {
+        replay.paused = true;
+        replay.at = Math.max(0, replay.at + (action === 'prev-step' ? -1 : 1));
+        if (replay.at === replay.steps.length) {
+          replay.at--;
+          replay.done = true;
+        }
+      }
+      draw();
+      armReplay();
+      return;
+    }
     if (action === 'faster' && replay) {
       replay.fast = !replay.fast;
       draw();
@@ -835,6 +849,9 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
     if (!draft) return;
     const unit = selectedVessel(play);
     switch (action) {
+      case 'close-panel':
+        resetUnit(ui.unit);
+        break;
       case 'flagship':
       case 'back-to-ship':
         resetUnit(null);
@@ -842,8 +859,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
       case 'map-ship':
         if (id === play.slot) {
           resetUnit(null);
-          sail([]);
-          return;
+          break;
         }
         ui.rival = id;
         ui.enemyVessel = null;
@@ -855,7 +871,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
         if (!b || !g.visible(play.slot, b)) return;
         if (b.slot === play.slot) {
           resetUnit(id);
-          if (b.damage) {
+          if (b.damage && b.site !== s.ships[play.slot].home) {
             ui.system = null;
             panelTo('repair');
           }
@@ -864,15 +880,23 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
           ui.rival = null;
           panelTo('intel');
           if (ui.aim) {
-            change((o) => {
-              o.fire = { vessel: id };
-            });
+            orderFire({ vessel: id });
             return;
           }
         }
         break;
       }
-      case 'place':
+      case 'place': {
+        const path = sailingOptions(play).get(id);
+        if (path && id !== destination(play) && !el.hasAttribute('data-group-choice')) {
+          sail(path);
+          return;
+        }
+        ui.place = id;
+        panelTo('place');
+        break;
+      }
+      case 'inspect':
         ui.place = id;
         panelTo(id === s.ships[play.slot].home ? 'build' : 'place');
         break;
@@ -892,6 +916,25 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
         return;
       case 'capture':
         capture();
+        return;
+      case 'mine':
+        change(o => {
+          const order = selectedOrder(play!, o);
+          if (order.mine) delete order.mine;
+          else order.mine = true;
+        });
+        return;
+      case 'scrap':
+        if (unit) {
+          const i = vesselIndex(play, unit.id);
+          change(o => {
+            if (o.vessels[i].scrap) delete o.vessels[i].scrap;
+            else {
+              o.fixVessels = o.fixVessels.filter(id => id !== unit.id);
+              o.vessels[i] = { ...blankVessel(), scrap: true };
+            }
+          });
+        }
         return;
       case 'weapons':
         if (unit)
@@ -963,9 +1006,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
         chooseTarget(raw as System);
         return;
       case 'target-vessel':
-        change((o) => {
-          o.fire = { vessel: id };
-        });
+        orderFire({ vessel: id });
         return;
       case 'intel-system': {
         const reading = ui.rival !== null ? g.reading(play.slot, ui.rival) : null;
@@ -1001,8 +1042,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
         draft = structuredClone(suggested);
         controller.saveDraft(instance, draft);
         play.draft = draft;
-        ui.unit = null;
-        panelTo('ship');
+        resetUnit(null);
         advanceTutorial();
         draw();
         if (play) animateSailingOrders(root, play);
@@ -1035,7 +1075,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
         const valid =
           path.at(-1) === site
             ? path
-            : controller.game.routes(play.slot, ui.unit ?? undefined).find((p) => p.at(-1) === site);
+            : sailingOptions(play).get(site) ?? controller.game.routes(play.slot, ui.unit ?? undefined).find(p => p.at(-1) === site);
         if (valid) sail(valid);
         else warn('Choose a connected course.', site);
         return;
@@ -1081,9 +1121,7 @@ export function mountFleet(root: HTMLElement, controller: FleetController): () =
           ui.enemyVessel = id;
           ui.rival = null;
           panelTo('intel');
-          change((o) => {
-            o.fire = { vessel: id };
-          });
+          orderFire({ vessel: id });
         } else {
           ui.aim = false;
           panelTo('ship');

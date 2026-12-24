@@ -7,6 +7,7 @@ import cover from '../../art/keyart.webp';
 
 export const art = { sea, sites, cutaway, cover };
 export const colors = ['#74bcf4', '#f3be58', '#ff8c72', '#7ed4aa'];
+export const emblems = ['anchor', 'star', 'bolt', 'wheel'] as const;
 export const escape = (text: unknown) =>
   String(text ?? '').replace(
     /[&<>"']/g,
@@ -85,8 +86,16 @@ export const pathIcons: Record<Path, Icon> = {
   sonar: 'sonar',
   submarines: 'sub',
 };
+const liveries = colors.map((color, slot) =>
+  `<filter id="fl-paint-${slot}" color-interpolation-filters="sRGB">
+    <feColorMatrix type="saturate" values=".18" result="grey"/>
+    <feFlood flood-color="${color}"/>
+    <feComposite in2="SourceGraphic" operator="in"/>
+    <feBlend in2="grey" mode="multiply" result="paint"/>
+    <feComposite in="paint" in2="grey" operator="arithmetic" k2="1.22" k3=".23"/>
+  </filter>`).join('');
 export const symbols = () =>
-  `<svg class="fl-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>${Object.entries(paths)
+  `<svg class="fl-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>${liveries}${Object.entries(paths)
     .map(
       ([name, path]) =>
         `<symbol id="fl-i-${name}" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${path}</symbol>`,
@@ -95,11 +104,11 @@ export const symbols = () =>
 export const icon = (name: Icon, cls = '') =>
   `<svg class="fl-icon fl-i-${name} ${cls}" aria-hidden="true" viewBox="0 0 24 24"><use href="#fl-i-${name}"/></svg>`;
 export const flag = (slot: number, crown = false) =>
-  `<span class="fl-flag" style="--flag:${colors[slot]}" aria-label="Flag ${slot + 1}"><svg aria-hidden="true" viewBox="0 0 32 28"><path d="M3 2v24" fill="none" stroke="#f6e0a6" stroke-width="2.1" stroke-linecap="round"/><path d="M4 3C12 .4 19.5 7.2 29 3.5l-3.5 7.1 3 6.7c-10 3.2-17-3.3-24.5-.2z" fill="var(--flag)" stroke="#102f35" stroke-width="1"/></svg><b>${slot + 1}</b>${crown ? icon('crown', 'fl-crown') : ''}</span>`;
+  `<span class="fl-flag" style="--flag:${colors[slot]}" aria-label="${emblems[slot]} flag"><svg aria-hidden="true" viewBox="0 0 32 28"><path d="M3 2v24" fill="none" stroke="#f6e0a6" stroke-width="2.1" stroke-linecap="round"/><path d="M4 3C12 .4 19.5 7.2 29 3.5l-3.5 7.1 3 6.7c-10 3.2-17-3.3-24.5-.2z" fill="var(--flag)" stroke="#102f35" stroke-width="1"/><use href="#fl-i-${emblems[slot]}" x="6" y="3" width="19" height="17" color="#0d313b" stroke-width="2.4"/></svg>${crown ? icon('crown', 'fl-crown') : ''}</span>`;
 export const hullLines: Record<Hull, string> = {
   gunboat: 'Armor takes the first hit each round.',
-  cutter: 'With a full crew, sail at full speed and still act 2nd.',
-  tug: 'Your crane gets past one defending bot.',
+  cutter: 'With a full crew, sail two spaces and still act 2nd.',
+  tug: 'Your crew lands sooner at staffed rival outposts.',
   trader: 'Your bots bring in extra titanium and energy ashore.',
 };
 export const pieceOrder = [

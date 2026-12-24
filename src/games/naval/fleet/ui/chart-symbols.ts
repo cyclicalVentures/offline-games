@@ -21,7 +21,6 @@ const vessels: Record<ChartPiece, string> = {
   landing: `<path fill="#b3c8bd" d="M2 13V5h5v6h15l6-5 2 2-6 9H6z"/><path d="m8 13 12 0" fill="none" stroke="#e3c27d" stroke-width="2"/>`,
   patrol: `<path fill="#ffe2ad" d="m6 12 4-6h5l4 6zm13 0v-3h4v3z"/><path d="m21 9 6-3" stroke="#fce2a9" stroke-width="1.8"/><path fill="#e79a67" d="m1 13 29-3-6 6-15 1z"/>`,
   sub: `<path fill="#7fb0ad" d="M5 10h14c5 0 9 2.4 11 5-2 2.3-5 3-9 3H9l-4-2-3 2V9z"/><path fill="#dabe7f" d="M12 10V6h4V3h4v2h-2v5z"/><circle cx="20.5" cy="14" r="1.3" fill="#f6ca7b" stroke="none"/>`,
-  rov: `<path fill="#e6b858" d="M8 7h12l4 4-2 4H8l-3-4z"/><path fill="none" stroke="#efbd72" stroke-width="2.4" d="M17 15v3h6l4-4m-2 3 4 .5M10 7V4h7v3"/><circle cx="9" cy="14" r="3" fill="#879f93"/><circle cx="20" cy="10.5" r="2.5" fill="#fff2b4"/>`,
 };
 function tile(id: string, url: string, index: number, columns: number, cell: number) {
   const x = (index % columns) * cell,

@@ -27,33 +27,29 @@ describe('Bringing rubies home', () => {
     island.pile = 4;
     g.ships[0].site = 7;
     g.state.vessels[0].site = 7;
-    const report = play(g, [{ crane: 'capture' }]);
-    expect(report.production!.piles[7]).toBe(5);
-    expect(g.ships[0]).toMatchObject({ rubies: 5, vault: 0, account: { taken: 4, mined: 1 } });
+    const report = play(g, [{ crane: 'capture', mine: true }]);
+    expect(report.production!.piles[7]).toBe(6);
+    expect(g.ships[0]).toMatchObject({ rubies: 6, vault: 0, account: { taken: 4, mined: 2 } });
     expect(g.ships[1].account.lost).toBe(4);
     expect(g.state.vessels[0].rubies).toBe(0);
     expect(island.pile).toBe(0);
     g.ships[0].site = 5;
     play(g);
-    expect(g.state.vessels[0].rubies).toBe(1);
+    expect(g.state.vessels[0].rubies).toBe(2);
     expect(g.state.places[8].pile).toBe(0);
   });
-  it('limits an ROV at mines and piles and leaves cargo aboard until docking', () => {
-    const g = table(),
-      rov = g.state.vessels[0];
-    rov.site = 9;
-    rov.kind = 'rov';
-    rov.rubies = 2;
+  it('orders a crew bot to dive for just one round, without building a vessel', () => {
+    const g = table();
+    expect(g.preview(0, {...g.idle(0), mine: true}).legal).toBe(false);
+    g.ships[0].site = 9;
     play(g);
+    expect(g.ships[0].rubies).toBe(0);
+    play(g, [{mine:true}]);
+    expect(g.ships[0].rubies).toBe(1);
+    expect(g.state.bots.filter(b=>b.job==='rov')).toHaveLength(1);
     play(g);
-    expect(rov.rubies).toBe(3);
-    const island = g.state.places[8];
-    island.owner = 0;
-    island.pile = 4;
-    rov.rubies = 2;
-    play(g, [{ vessels: [{ ...g.idle(0).vessels[0], path: [8] }] }]);
-    expect(rov.rubies).toBe(3);
-    expect(island.pile).toBe(4);
+    expect(g.ships[0].rubies).toBe(1);
+    expect(g.state.bots.some(b=>b.job==='rov')).toBe(false);
     expect(g.ships[0].vault).toBe(0);
   });
   it.each(['short', 'standard', 'long'] as const)(
@@ -164,4 +160,25 @@ describe('Bringing rubies home', () => {
     expect(g.draft(0).vessels[0].path).toEqual([0]);
     expect(g.idle(0).vessels[0].path).toEqual([]);
   });
+});
+
+it('matches every shot to its result, including two shore shots and a return volley', async () => {
+  const { replaySteps } = await import('../src/games/naval/fleet/ui/replay');
+  const g = table();
+  g.state.round = 4;
+  g.ships[1].site = 0;
+  const port = replaySteps(play(g),3).filter(step => step.events[0]?.kind === 'shore');
+  expect(port.map(s=>s.events.map(e=>e.kind))).toEqual([['shore','armor'],['shore','hit']]);
+  for (const sh of g.ships) {
+    sh.levels.armor = 0;
+    sh.site = 5;
+    sh.rubies = 2;
+  }
+  const r = play(g,[{fire:{slot:1,system:'engine'}}]);
+  const stages = replaySteps(r,3).filter(step=>step.events[0]?.weapon);
+  expect(stages.map(s=>s.events.map(e=>e.kind))).toEqual([['shot','hit','take'],['return','hit','take']]);
+  const first = stages[0].events;
+  expect(first[0].shotId).toBe(first[2].shotId);
+  first[2].viewers=1;
+  expect(replaySteps(r,3).find(s=>s.events[0]?.weapon)?.events.length).toBe(2);
 });

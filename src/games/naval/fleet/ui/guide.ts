@@ -13,7 +13,7 @@ function pages(length: Length, campaign: boolean): GuidePage[] {
     {
       heading: 'How do I win?',
       paragraphs: [
-        `Bring ${target} rubies home. Your ships load rubies at your islands and unload when they dock in your home port. At the end of the round, the rubies in your vault decide who wins.`,
+        `Bring ${target} rubies home. Capture an island and tap Mine to leave a bot ashore. Ships load the pile there and unload at home. At the end of the round, the rubies in your vault decide who wins.`,
         campaign ? 'Play three games and count wins. If wins are tied, the captain who brought home the most rubies across all three wins.' :
           `Everyone holds fire for the first ${ceasefire} rounds. If nobody reaches ${target} by round ${cap}, the fullest vault wins. Tied captains count their outposts, then share the win if still tied.`,
       ],
@@ -22,7 +22,7 @@ function pages(length: Length, campaign: boolean): GuidePage[] {
     {
       heading: 'What should I do first?',
       paragraphs: [
-        'Your flagship is your largest ship. Drag it to the power station in your bay. Tap Capture at your destination. Send your landing craft to your second scrapyard and order that craft to Capture too.',
+        'Your flagship starts selected. Tap the power station in your bay to sail there. Tap Capture at your destination. Send your landing craft to your second scrapyard and order that craft to Capture too.',
         'Tap Home port, choose a bot and tap Build. Pull Ready to commit your orders. If you take both outposts, their bots will start making energy and titanium for you this round.',
       ],
       picture: 'landing',
@@ -30,15 +30,15 @@ function pages(length: Length, campaign: boolean): GuidePage[] {
     {
       heading: 'How do we move our ships?',
       paragraphs: [
-        'Everyone plans in secret. When every captain is ready, all the ships sail at once. Each line on the map joins two places. Sailing along one line counts as one leg.',
-        'All your ships draw from one fleet energy reserve. Sailing and crane work must fit that budget. Your ship spends its weight in energy to sail one leg. A ship weighing 20 uses 20 energy for one leg or 60 for two at full speed. Holding position costs no sailing energy.',
+        'The gold ring marks your ship. Tap a numbered destination to move one or two spaces. Tap another number to change course, or Hold to stay put. All ships sail together when everyone is ready.',
+        'Fleet energy powers all your ships. The bar above the dock shows the selected ship’s cost. A ship weighing 20 uses 20 energy for one space or 60 for two. Holding position is free.',
       ],
       picture: 'cutter',
     },
     {
       heading: 'Who acts first?',
       paragraphs: [
-        'After sailing, ships act in order from 1st to 4th. A flagship that holds position with four bots aboard acts 1st. Sail one leg and it acts 2nd. Leave one of those bots ashore as well and it acts 3rd.',
+        'After sailing, ships act in order from 1st to 4th. A flagship that holds position with four bots aboard acts 1st. Sail one space and it acts 2nd. Leave one of those bots ashore as well and it acts 3rd.',
         'Check the turn shown beside your course. On each turn, shots land before crews finish capturing outposts. A capture marked Too late will miss its chance this round.',
       ],
       picture: 'bot',
@@ -70,15 +70,15 @@ function pages(length: Length, campaign: boolean): GuidePage[] {
     {
       heading: 'How do my bots earn resources?',
       paragraphs: [
-        'Put a bot ashore at a scrapyard you own and it makes 10 titanium each round. At a power station it makes 5 energy instead. Frontier and inner-sea outposts pay double.',
-        'Your landing craft can carry up to two bots to an outpost. Keep at least one bot on your flagship. Its generator makes 20 energy each round, even if you own no power stations.',
+        'Put a bot ashore at a scrapyard you own and it makes 8 titanium each round. At a power station it makes 4 energy instead. Frontier and inner-sea outposts pay double.',
+        'Home and flagship each have six berths. Landing craft carry two bots. Keep one aboard your flagship. Its generator supplies 16 energy a round. Tap an income symbol to inspect an outpost.',
       ],
       picture: 2,
     },
     {
       heading: 'How do I build my fleet?',
       paragraphs: [
-        'Tap Home port to build a bot or vessel. The port can finish one each round, even while your flagship is at sea. A new bot boards your flagship if it’s home. Otherwise it waits at the port.',
+        'Tap Home to build a bot or vessel each round. A new bot boards your flagship if there’s room at home. To free a fleet slot, select a vessel at home and tap Salvage vessel. You get half its titanium back.',
         'Tap Upgrades to pick one flagship upgrade. Your crew fits it at the end of the round if your flagship finishes at a place you own. Each path has three levels. Buy them in order.',
       ],
       picture: 0,
@@ -86,8 +86,8 @@ function pages(length: Length, campaign: boolean): GuidePage[] {
     {
       heading: 'Where do I find rubies?',
       paragraphs: [
-        'Each island you own adds one ruby to its pile every round. After the ceasefire, light the lamp to become its keeper. The lighthouse adds two rubies a round for the keeper. If two crews light it together, the keeper stays the same.',
-        'A ship at your island or your lighthouse loads the pile after production. An ROV can also mine one ruby a round on a reef. Its hold takes three. Sail home to unload.',
+        'Capture an island or light the lamp, then tap Mine. One spare bot stays behind as a miner. It earns 2 rubies a round on an island or 1 at the lighthouse. Each mine needs just one ROV.',
+        'Your ships load the pile at the end of each round. At a reef, tap Send ROV. A spare bot dives for 1 ruby and returns it to the hold. Sail home to unload.',
       ],
       picture: 'rov',
     },

@@ -4,6 +4,8 @@ import {
   allViewers,
   blankVessel,
   crewAt,
+  HOME_BERTHS,
+  FLAGSHIP_BERTHS,
   HULLS,
   isOutpost,
   isIsland,
@@ -22,11 +24,11 @@ import {
   type State,
   type Vessel,
 } from './model';
-import { settleRubies, takeRubies } from './rubies';
+import { deployMiners, settleRubies, takeRubies } from './rubies';
 import { first, battle } from './combat';
 import { makeMap, routesFrom, vesselLegs } from './map';
 import { generator, plan, production } from './planning';
-import { buildPrice, FLEET, HULL_PATH, UPGRADES, upgradePrice, vesselNoun } from './upgrades';
+import { buildPrice, FLEET, HULL_PATH, scrapValue, UPGRADES, upgradePrice, vesselNoun } from './upgrades';
 import { canSee, frame, observe, viewers } from './visibility';
 import { defaultOrders, firstMate } from './mate';
 
@@ -66,7 +68,7 @@ const names = [
   'Crank',
 ];
 function addBot(s: State, at: Bot['at'], idAt: number) {
-  const id = s.bots.length;
+  const id = (s.bots.at(-1)?.id ?? -1) + 1;
   s.bots.push({
     id,
     name: names[id % names.length] + (id >= names.length ? ' ' + (1 + Math.floor(id / names.length)) : ''),
@@ -75,8 +77,10 @@ function addBot(s: State, at: Bot['at'], idAt: number) {
   });
 }
 function launch(s: State, slot: number, kind: Vessel['kind']) {
+  let id = slot * 6;
+  while (s.vessels.some(v => v.id === id)) id++;
   s.vessels.push({
-    id: slot * 6 + ownVessels(s, slot).length,
+    id,
     slot,
     site: s.ships[slot].home,
     kind,
@@ -110,8 +114,8 @@ function openVoyage(players: Player[], opts: Options, voyage: number, previous: 
       site: home,
       levels,
       damage: {},
-      titanium: 100,
-      energy: 60,
+      titanium: 60,
+      energy: 50,
       rubies: 0,
       vault: 0,
       account: { taken: 0, lost: 0, spent: 0, mined: 0, delivered: 0 },
@@ -351,6 +355,23 @@ export class FleetGame {
       planned.map((p) => p.preview),
       report,
     );
+    function evacuate(site: number, slot: number) {
+      const ship = s.ships[slot];
+      for (const b of crewAt(s, 'place', site)) {
+        delete b.job;
+        if (crewAt(s, 'flagship', slot).length < FLAGSHIP_BERTHS) {
+          b.at = 'flagship';
+          b.idAt = slot;
+        } else if (crewAt(s, 'place', ship.home).length < HOME_BERTHS) {
+          b.idAt = ship.home;
+        } else {
+          s.bots.splice(s.bots.indexOf(b), 1);
+          ship.titanium += 15;
+          record({ kind: 'salvage', amount: 15, resource: 'titanium', slot, turn: 5,
+            text: ship.name + ' recovers 15 titanium from a bot. All berths are full.' });
+        }
+      }
+    }
     for (const site of s.places.filter(isOutpost)) {
       const earliest = first(action.captures.filter((c) => c.site === site.id)),
         claim = earliest[0];
@@ -367,10 +388,7 @@ export class FleetGame {
       const old = site.owner;
       if (old !== null) {
         if (isIsland(site)) takeRubies(s, claim.slot, old, site.pile!);
-        for (const b of crewAt(s, 'place', site.id)) {
-          b.at = 'flagship';
-          b.idAt = old;
-        }
+        evacuate(site.id, old);
       }
       site.owner = claim.slot;
       record({
@@ -388,6 +406,7 @@ export class FleetGame {
       const { slot, site, time } = lamps[0],
         amount = s.places[site].pile!;
       takeRubies(s, slot, s.keeper, amount);
+      if (s.keeper !== null && s.keeper !== slot) evacuate(site, s.keeper);
       record({
         kind: 'lamp',
         turn: time,
@@ -407,14 +426,16 @@ export class FleetGame {
         text: 'Two crews reached the lamp together. The keeper stays the same.',
       });
     }
+    deployMiners(s, orders, report);
     for (const sh of s.ships) {
       for (const place of s.places.filter((p) => p.owner === sh.slot && isOutpost(p))) {
         const resource = place.kind === 'scrapyard' ? 'titanium' : 'energy',
-          amount = crewAt(s, 'place', place.id).length * production(s, sh.slot, place.id);
+          amount = crewAt(s, 'place', place.id).filter(b => b.job !== 'miner').length * production(s, sh.slot, place.id);
         sh[resource] += amount;
         if (amount)
           record({
             kind: 'income',
+            resource,
             slot: sh.slot,
             turn: 5,
             site: place.id,
@@ -426,6 +447,7 @@ export class FleetGame {
       sh.energy += charge;
       record({
         kind: 'income',
+        resource: 'energy',
         slot: sh.slot,
         turn: 5,
         site: sh.site,
@@ -435,11 +457,20 @@ export class FleetGame {
     }
     settleRubies(s, report, action.revealed);
     for (const sh of s.ships) {
+      ownVessels(s, sh.slot).forEach((v, i) => {
+        if (!orders[sh.slot].vessels[i].scrap) return;
+        const amount = scrapValue(v.kind);
+        sh.titanium += amount;
+        s.vessels.splice(s.vessels.indexOf(v), 1);
+        record({ kind: 'salvage', turn: 5, slot: sh.slot, amount, site: sh.home, resource: 'titanium',
+          text: sh.name + ' scraps a ' + vesselNoun(v.kind) + ' for ' + amount + ' titanium.' }, viewers(s, v));
+      });
       const amount = action.salvage[sh.slot];
       if (amount) {
         sh.titanium += amount;
         record({
           kind: 'salvage',
+          resource: 'titanium',
           turn: 5,
           slot: sh.slot,
           amount,
@@ -484,10 +515,11 @@ export class FleetGame {
     for (const sh of s.ships) {
       for (const item of orders[sh.slot].builds) {
         const price = buildPrice(item);
+        const board = sh.site === sh.home && crewAt(s, 'flagship', sh.slot).length < FLAGSHIP_BERTHS;
         if (
           sh.titanium < price.titanium ||
           sh.vault < price.rubies ||
-          (item !== 'bot' && ownVessels(s, sh.slot).length >= 6)
+          (item === 'bot' ? !board && crewAt(s, 'place', sh.home).length >= HOME_BERTHS : ownVessels(s, sh.slot).length >= 6)
         ) {
           record(
             {
@@ -505,7 +537,7 @@ export class FleetGame {
         sh.vault -= price.rubies;
         sh.account.spent += price.rubies;
         if (item === 'bot')
-          addBot(s, sh.site === sh.home ? 'flagship' : 'place', sh.site === sh.home ? sh.slot : sh.home);
+          addBot(s, board ? 'flagship' : 'place', board ? sh.slot : sh.home);
         else launch(s, sh.slot, item);
         const built = s.vessels.at(-1)!;
         record(
@@ -518,8 +550,8 @@ export class FleetGame {
             ...(item === 'bot' ? {} : { vessel: built.id }),
             text:
               item === 'bot'
-                ? sh.name + (sh.site === sh.home ? ' welcomes a new bot aboard.' : ' builds a bot at ' + s.places[sh.home].name + '. It waits there.')
-                : sh.name + (item === 'rov' ? ' launches an ' : ' launches a ') + vesselNoun(item) + '.',
+              ? sh.name + (board ? ' welcomes a new bot aboard.' : ' builds a bot at ' + s.places[sh.home].name + '. It waits there.')
+              : sh.name + ' launches a ' + vesselNoun(item) + '.',
           },
           item === 'bot' ? allViewers(s) : viewers(s, built),
         );

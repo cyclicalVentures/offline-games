@@ -1,5 +1,11 @@
 import {
   crewAt,
+  FLAGSHIP_BERTHS,
+  HOME_BERTHS,
+  LANDING_BERTHS,
+  shoreCapacity,
+  siteOwner,
+  miningSite,
   craneAt,
   LENGTHS,
   CRANE,
@@ -17,7 +23,7 @@ import {
   type Vessel,
   type VesselOrder,
 } from './model';
-import { bill, buildPrice, FLEET, thrust, travelEnergy, upgradePrice, weight } from './upgrades';
+import { bill, buildPrice, FLEET, scrapValue, thrust, travelEnergy, upgradePrice, weight } from './upgrades';
 import { neighbors, vesselLegs, inRange, rivalPort } from './map';
 import { canSee } from './visibility';
 
@@ -60,11 +66,11 @@ export const energyFor = (s: State, slot: number, o: Order) =>
 export function production(s: State, slot: number, p: number) {
   const site = s.places[p];
   return (
-    (site.kind === 'scrapyard' ? 10 : 5) * (site.double ? 2 : 1) +
-    Number(s.ships[slot].levels.industry >= 1) * 5
+    (site.kind === 'scrapyard' ? 8 : 4) * (site.double ? 2 : 1) +
+    Number(s.ships[slot].levels.industry >= 1) * 2
   );
 }
-export const generator = (s: State, slot: number) => (s.ships[slot].levels.engineering >= 2 ? 30 : 20);
+export const generator = (s: State, slot: number) => (s.ships[slot].levels.engineering >= 2 ? 24 : 16);
 
 export function plan(
   s: State,
@@ -73,7 +79,11 @@ export function plan(
 ): { preview: Preview; bots: Bot[]; repairCost: number } {
   let error = '',
     repairCost = 0;
+  const bots = s.bots.map(b => ({ ...b }));
   const preview: Preview = {
+    bots,
+    captures: [],
+    scrap: 0,
     income: { titanium: 0, energy: 0, rubies: 0 },
     legal: false,
     error: '',
@@ -95,8 +105,7 @@ export function plan(
     preview.legal = !error;
     return { preview, bots, repairCost };
   };
-  const bots = s.bots.map((b) => ({ ...b })),
-    at = (where: Bot['at'], id: number) => bots.filter((b) => b.at === where && b.idAt === id);
+  const at = (where: Bot['at'], id: number) => bots.filter((b) => b.at === where && b.idAt === id);
   const ship = s.ships[slot],
     fleet = ownVessels(s, slot);
   if (
@@ -166,7 +175,7 @@ export function plan(
         preview.warnings.push('The shot will miss unless they sail into range.');
     }
   }
-  const capacity = ship.levels.industry >= 2 ? 4 : 3;
+  const scrapped = new Set<number>();
   const move = (
     count: number,
     from: Bot['at'],
@@ -180,22 +189,24 @@ export function plan(
       target = at(to, b);
     if (!Number.isInteger(count) || count < 0 || src.length - count < min || target.length + count > max) {
       if (target.length + count > max)
-        fail(to === 'vessel' ? 'Landing craft carry two bots.' : 'This outpost is full.');
+        fail(to === 'vessel' ? 'Landing craft carry two bots.' : to === 'flagship' ? 'Your flagship is full.' : 'No room for more bots ashore.');
       else if (min && src.length >= count) fail('Keep one bot aboard your flagship.');
       else fail('There aren’t enough bots here.');
       return;
     }
     for (const bot of src.slice(src.length - count)) {
+      delete bot.job;
       bot.at = to;
       bot.idAt = b;
     }
   };
   if (!Number.isInteger(o.crew) || Math.abs(o.crew) > 127) fail('Choose how many bots to move.');
   else if (o.crew) {
-    if (origin.owner !== slot) fail('Move crew at a place you own.');
+    if (siteOwner(s, origin) !== slot) fail('Move crew at a place you own.');
+    else if (o.crew > 0 && origin.kind === 'lighthouse') fail('Assign a miner at the lighthouse.');
     else if (o.crew > 0)
-      move(o.crew, 'flagship', slot, 'place', origin.id, 1, origin.kind === 'home' ? Infinity : capacity);
-    else move(-o.crew, 'place', origin.id, 'flagship', slot, 0, Infinity);
+      move(o.crew, 'flagship', slot, 'place', origin.id, 1, shoreCapacity(origin, ship));
+    else move(-o.crew, 'place', origin.id, 'flagship', slot, 0, FLAGSHIP_BERTHS);
   }
   for (const [i, v] of fleet.entries()) {
     const a: VesselOrder = o.vessels[i];
@@ -203,7 +214,14 @@ export function plan(
       fail('Choose a connected course for your vessel.');
       return result();
     }
-    if (v.damage && !o.fixVessels.includes(v.id) && (a.path.length || a.capture || a.transfer || a.weapons))
+    if (a.scrap) {
+      if (v.site !== ship.home || a.path.length || a.transfer || a.capture || a.weapons || a.mine || o.fixVessels.includes(v.id))
+        fail('Clear this vessel’s orders and bring it home to salvage it.');
+      move(at('vessel', v.id).length, 'vessel', v.id, 'place', ship.home, 0, HOME_BERTHS);
+      scrapped.add(v.id);
+      preview.scrap += scrapValue(v.kind);
+    }
+    if (v.damage && !o.fixVessels.includes(v.id) && (a.path.length || a.capture || a.transfer || a.weapons || a.mine))
       fail('Fix this vessel before giving it orders.');
     if (a.capture) {
       const site = s.places[a.path.at(-1) ?? v.site];
@@ -221,7 +239,8 @@ export function plan(
     if (
       !['place', 'flagship'].includes(t.with) ||
       v.kind !== 'landing' ||
-      s.places[v.site].owner !== slot ||
+      siteOwner(s, s.places[v.site]) !== slot ||
+      (t.with === 'place' && t.count < 0 && s.places[v.site].kind === 'lighthouse') ||
       (t.with === 'flagship' && v.site !== ship.site) ||
       !Number.isInteger(t.count) ||
       !t.count ||
@@ -231,7 +250,7 @@ export function plan(
       continue;
     }
     const base = t.with === 'place' ? v.site : slot;
-    if (t.count > 0) move(t.count, t.with, base, 'vessel', v.id, t.with === 'flagship' ? 1 : 0, 2);
+    if (t.count > 0) move(t.count, t.with, base, 'vessel', v.id, t.with === 'flagship' ? 1 : 0, LANDING_BERTHS);
     else
       move(
         -t.count,
@@ -240,7 +259,7 @@ export function plan(
         t.with,
         base,
         0,
-        t.with === 'place' && s.places[v.site].kind !== 'home' ? capacity : Infinity,
+        t.with === 'place' ? shoreCapacity(s.places[v.site], ship) : FLAGSHIP_BERTHS,
       );
   }
   preview.aboard = at('flagship', slot).length;
@@ -261,8 +280,11 @@ export function plan(
     o.builds.some((b) => b !== 'bot' && !VESSELS.includes(b))
   )
     fail('Check the home port builds.');
-  if (fleet.length + o.builds.filter((b) => b !== 'bot').length > 6)
+  if (fleet.length - scrapped.size + o.builds.filter((b) => b !== 'bot').length > 6)
     fail('Your fleet has room for six vessels.');
+  const space = HOME_BERTHS - at('place', ship.home).length +
+    (dest.id === ship.home ? FLAGSHIP_BERTHS - preview.aboard : 0);
+  if (o.builds.filter(b => b === 'bot').length > space) fail('Make room for a bot at home.');
   if (o.upgrade && (!PATHS.includes(o.upgrade) || ship.levels[o.upgrade] >= 3))
     fail('Choose the next level of a path.');
   const captures = new Set<number>();
@@ -273,7 +295,25 @@ export function plan(
     if (a.capture && (ship.levels.marines >= 2 ? 2 : 3) + captureDelay(s, slot, id, true) <= 4)
       captures.add(id);
   });
+  preview.captures = [...captures];
   preview.canRefit = dest.owner === slot || captures.has(dest.id);
+  const deployments = new Set<number>();
+  function checkMiner(id: number, carrier?: Vessel) {
+    const site = s.places[id];
+    const claiming = captures.has(id) || (site.kind === 'lighthouse' && o.crane === 'lamp' && dest.id === id && preview.captureTurn <= 4);
+    const owned = siteOwner(s, site) === slot;
+    if (!miningSite(site) || (site.kind !== 'reef' && !owned && !claiming)) fail('Take control before assigning a miner.');
+    else if (carrier && carrier.kind !== 'landing') fail('Only a landing craft or flagship can assign a miner.');
+    else if (carrier ? !at('vessel', carrier.id).length : preview.aboard <= 1) fail('Bring a spare bot for mining.');
+    else if (deployments.has(id) || (owned && at('place', id).some(b => b.job === 'miner'))) fail('A bot is already mining here.');
+    else if (owned && at('place', id).length >= shoreCapacity(site, ship)) fail('Make room for a mining bot ashore.');
+    deployments.add(id);
+  }
+  if (o.mine) checkMiner(dest.id);
+  fleet.forEach((v, i) => {
+    const a = o.vessels[i];
+    if (a.mine) checkMiner(a.path.at(-1) ?? v.site, v);
+  });
   if (o.upgrade && !preview.canRefit) fail('Upgrades are fitted at a place you own.');
   if (error) return result();
   const purchases = o.builds.map(buildPrice);
@@ -285,7 +325,7 @@ export function plan(
   const income = preview.income;
   income.energy = generator(s, slot);
   for (const bot of bots)
-    if (bot.at === 'place') {
+    if (bot.at === 'place' && bot.job !== 'miner') {
       const p = s.places[bot.idAt];
       if (p.owner !== slot && !(p.owner === null && captures.has(p.id))) continue;
       if (p.kind === 'scrapyard') income.titanium += production(s, slot, p.id);
@@ -302,7 +342,7 @@ export function plan(
     target = LENGTHS[s.length].target;
   if (preview.rubies && available >= target && available - preview.rubies < target)
     preview.warnings.push('Spending this ruby drops you below ' + target + '.');
-  if ((o.fire && ship.titanium - repairCost < 10) || preview.titanium > ship.titanium + income.titanium)
+  if ((o.fire && ship.titanium - repairCost < 10) || preview.titanium > ship.titanium + income.titanium + preview.scrap)
     fail('Not enough titanium.');
   if (preview.rubies > available) fail('Not enough rubies in your vault.');
   return result();

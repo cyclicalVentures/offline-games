@@ -92,7 +92,7 @@ describe('Fleet rulebook', () => {
   it('5,17. reproduces the printed Gunboat opening including both captures and the bot waiting home', () => {
     const g = make(2, { hulls: ['gunboat', 'trader'] });
     expect(g.state.vessels.map((v) => v.kind)).toEqual(['landing', 'landing']);
-    expect(g.ships[0]).toMatchObject({ titanium: 100, energy: 60, rubies: 0 });
+    expect(g.ships[0]).toMatchObject({ titanium: 60, energy: 50, rubies: 0 });
     const o = g.suggest(0);
     expect(o).toMatchObject({
       path: [2],
@@ -100,14 +100,15 @@ describe('Fleet rulebook', () => {
       builds: ['bot'],
       vessels: [{ path: [3], capture: true }],
     });
-    expect(g.preview(0, g.idle(0)).income).toEqual({titanium:20, energy:20, rubies:0});
-    expect(g.preview(0, o)).toMatchObject({ cost: 42, turn: 2, income:{titanium:30, energy:30, rubies:0} });
+    expect(g.preview(0, g.idle(0)).income).toEqual({titanium:16, energy:16, rubies:0});
+    expect(g.preview(0, o)).toMatchObject({ cost: 42, turn: 3, income:{titanium:24, energy:24, rubies:0} });
     play(g, [o]);
     expect(g.state.places[2].owner).toBe(0);
     expect(g.state.places[3].owner).toBe(0);
-    expect(g.ships[0]).toMatchObject({ titanium: 100, energy: 48 });
+    expect(g.ships[0]).toMatchObject({ titanium: 54, energy: 32 });
     expect(crewAt(g.state, 'place', 0)).toHaveLength(1);
-    expect(crewAt(g.state, 'flagship', 0)).toHaveLength(4);
+    expect(crewAt(g.state, 'flagship', 0)).toHaveLength(3);
+    expect(crewAt(g.state, 'vessel', 0)).toHaveLength(1);
   });
   it('5–6,12. uses named upgrade weights, thrust, production and the crew timing table', () => {
     const g = make(2, { hulls: ['gunboat', 'trader'] });
@@ -139,8 +140,8 @@ describe('Fleet rulebook', () => {
       { id: g.state.bots.length + 1, name: 'B', at: 'place', idAt: 6 },
     );
     play(g);
-    expect(sh.energy).toBe(230);
-    expect(g.ships[1]).toMatchObject({ titanium: 155, energy: 95 });
+    expect(sh.energy).toBe(224);
+    expect(g.ships[1]).toMatchObject({ titanium: 98, energy: 76 });
   });
   it('7,9,10,15. resolves the printed shootout, returns fire, pays salvage after production, and offers Fix now', () => {
     const g = make();
@@ -151,7 +152,7 @@ describe('Fleet rulebook', () => {
     g.ships[1].levels.marines = 1;
     const r = play(g, [{ crane: 'lamp', fire: { slot: 1, system: 'crane' } }, { crane: 'lamp' }]);
     expect(g.state.keeper).toBe(0);
-    expect(g.ships.map(sh=>sh.rubies)).toEqual([6,2]);
+    expect(g.ships.map(sh=>sh.rubies)).toEqual([4,2]);
     expect(r.events.filter(e=>e.kind === 'take').map(e=>e.amount)).toEqual([1,1]);
     expect(g.ships[0].damage.guns).toEqual({ worth: 90, due: 7 });
     expect(g.ships[1].damage.crane).toEqual({ worth: 50, due: 6 });
@@ -166,7 +167,7 @@ describe('Fleet rulebook', () => {
     const before = g.ships[0].titanium;
     const next = play(g, [{ fixSystems: ['guns'], fire: { slot: 1, system: 'guns' } }]);
     expect(g.ships[0].damage.guns).toBeUndefined();
-    expect(g.ships[0].titanium).toBe(before - 30 - 10 + 30 + 10);
+    expect(g.ships[0].titanium).toBe(before - 30 - 10 + 20 + 10);
     expect(next.events[0].kind).toBe('fix');
     expect(g.ships[1].damage.crane).toBeUndefined();
   });
@@ -175,7 +176,7 @@ describe('Fleet rulebook', () => {
     fight(g);
     const r = play(g, [{}, { fire: { slot: 0, system: 'engine' } }, { fire: { slot: 0, system: 'crane' } }]);
     expect(r.events.filter((e) => e.kind === 'return')).toHaveLength(2);
-    expect(g.ships[0].titanium).toBe(200 - 10 + 30 + 20);
+    expect(g.ships[0].titanium).toBe(200 - 10 + 20 + 20);
     expect(g.ships.slice(1).every((sh) => sh.damage.guns)).toBe(true);
     const home = make();
     fight(home, 1);
@@ -234,7 +235,7 @@ describe('Fleet rulebook', () => {
     expect(sh.levels.gunnery).toBe(1);
     expect(crewAt(g.state, 'place', 0)).toHaveLength(1);
     expect(ownVessels(g.state, 0)[1]).toMatchObject({ kind: 'patrol', site: 0 });
-    play(g, [{ builds: ['landing', 'rov'], upgrade: 'gunnery' }]);
+    play(g, [{ builds: ['landing', 'landing'], upgrade: 'gunnery' }]);
     play(g, [{ builds: ['landing', 'patrol'], upgrade: 'gunnery' }]);
     expect(sh.vault).toBe(0);
     expect(sh.levels.gunnery).toBe(3);
@@ -251,14 +252,14 @@ describe('Fleet rulebook', () => {
     for(let i=0;i<3;i++) play(g);
     play(g,[{crane:'lamp'},{crane:'lamp'}]);
     expect(g.state.keeper).toBeNull();
-    expect(g.state.places[30].pile).toBe(2);
-    play(g,[{crane:'lamp'}]);
+    expect(g.state.places[30].pile).toBe(0);
+    play(g,[{crane:'lamp', mine:true}]);
     expect(g.state.keeper).toBe(0);
-    expect(g.ships[0].rubies).toBe(4);
+    expect(g.ships[0].rubies).toBe(1);
     g.ships[0].site = 9;
     play(g,[{},{crane:'lamp'},{crane:'lamp'}]);
     expect(g.state.keeper).toBe(0);
-    expect(g.state.places[30].pile).toBe(2);
+    expect(g.state.places[30].pile).toBe(1);
   });
   it.each([2, 3, 4])(
     '14. builds the alternating reef ring and identical opening distances for %i captains',
@@ -312,6 +313,6 @@ describe('Fleet rulebook', () => {
     for (const kind of ['upgrade', 'dock', 'load', 'win', 'mine']) expect(exercised.has(kind)).toBe(true);
     expect(g.winners()).toEqual(mirror.winners());
     expect(PATHS.length).toBe(7);
-    expect(FLEET.rov.titanium).toBe(30);
+    expect(FLEET).not.toHaveProperty('rov');
   });
 });
