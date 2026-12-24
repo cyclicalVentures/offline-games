@@ -1,0 +1,67 @@
+# Belt Foundry — v0.2 review and validation companion
+
+Status: consolidated design review, not implemented or playtested. See [v0.2 specification](Belt-Foundry-Game-Design-v0.2.md). The v0.1 documents remain immutable historical snapshots. Its 12-good, 404-raw project economics and fixed-yard recovery assumptions are superseded.
+
+## Decisions audit
+
+| Review decision | v0.2 location | Status |
+|---|---|---|
+| Equal starter miner, starting grants | 1–4 | Agreed; grant values provisional |
+| Own protected zone; finite asteroids; rare outside | 2–3 | Agreed; exact geography/reserve ratios open |
+| No fixed shipyard, build alongside parent, paired airlocks | 4, 6 | Agreed; bootstrap and transfer details test |
+| Command modules, per-module damage, no automatic elimination on last command loss | 2, 4 | Agreed; final defeat/recovery predicate open |
+| Corridors walkable, armor solid, physical crew/ONI priorities | 4–5 | Agreed |
+| Quarters provide workers | 4–5 | Agreed; counts/attrition open |
+| Reactors free; battery, power budget, no fuel | 4, 7 | Agreed; coolant upkeep unresolved |
+| Steel directly consumed by fictional projectiles, sensor modules | 4, 7 | Agreed; abstract game-only roles |
+| Stellium; navigation requires radar; sector/tier factories | 7 | Agreed anchors; exact ratios and factory assignments provisional |
+| Manual fleet routing, end heading, live ghost, finite waypoint queue | 3, 10 | Agreed; gesture thresholds and group mode proposed |
+| All goods tradable; physically backed order book, capped depot | 6–7 | Agreed |
+| Quant, market makers and finite institutional demand, industrial AIs | 7, 9 | Agreed architecture; liquidity/budget/cash/sink parameters open |
+| Megaproject on any one ship, within safe zone allowed; shared seeded variant | 2, 8 | Agreed; exact project recipes, commissioning open |
+| Stylized 2.5D original art, phone readability, technical drilldown | 10 | Agreed; mockups/profiling needed |
+| Authoritative host on phone, bots and market offline, shared launcher | 11 | Agreed; existing network limitations remain, test physical devices |
+| Full repo docs before implementation | 12–13 | Design-only, no code authorization |
+
+## Revised resource feasibility regression
+
+Illustrative ratios only: one unit of each indicated input produces one output; no numbers are design-locked. Raw-equivalent order (iron, copper, silica, ice, carbon, Stellium).
+
+| Commodity | Raw-equivalent vector |
+|---|---|
+| Steel | (1,0,0,0,1,0) |
+| Wire | (0,1,0,0,0,0) |
+| Wafer | (0,0,1,0,0,0) |
+| Coolant | (0,0,0,1,0,0) |
+| Polymer | (0,0,1,0,1,0) |
+| Structural truss | (1,0,1,0,2,0) |
+| Control assembly | (0,1,1,0,0,0) |
+| Motor | (1,1,0,0,1,0) |
+| Battery | (0,1,2,0,1,0) |
+| Radar | (0,2,2,0,0,0) |
+| Heat exchanger | (1,0,0,1,1,0) |
+| Reactor core | (2,1,1,1,2,1) |
+| Navigation array | (0,4,5,0,1,1) |
+
+Illustrative project-count diagnostic, not a selected variant: 30 truss + 15 control + 10 core + 8 navigation = (50,57,95,10,88,18), 318 raw units; programmatically checked. Alternative navigation dependency radar + battery + truss + Stellium would instead expand to (1,3,5,0,3,1); this is a proposed trade-off, not accepted recipe. Expand again once final numbers and seed recipe are chosen.
+
+At each meaningful irreversible stock change calculate optimistic remaining obtainable raw vector (remaining reserves and explicit bounded imports, real existing stock, maximally recoverable wreck stock, partially built modules/WIP only if genuinely recoverable). Exclude permanently installed materials and irreversible losses; for each contender subtract only its own installed project quantities. Escrow not extra physical stock. If all contenders have deficiency in at least one dimension even against optimistic upper bound, completion cannot occur without changed rules; offer voluntary concession/draw, never forced time end. Passing this test is not sufficient: access, irreversibility, market liquidity, affordability, and actual production/crew/transport must still work.
+
+- Illustrative full blueprint supply (50,57,95,10,88,17) is short one Stellium even if total most other stock is abundant.
+- A real one-unit unmined reachable or finite import reserve prevents declaring global exhaustion, not a guarantee that every player can afford/access it.
+- If exact final unit is irreversibly lost/exported, warning valid if every open project is blocked. Test separate supply paths under control of competing faction and no guaranteed NPC offers.
+- Set finite export budget below actual available slack. Example 500 iron-equivalent attainable, 320 needed for viable project plus expansion => at most 180 total irreversible export/loss allowance in this diagnostic. 220 committed exports may invalidate feasibility; compute exact recipe/seed reserve and loss scenarios. Rare indispensable material exports may need restriction; don't assume perpetual supply.
+
+## Matching and conservation fixtures
+- Asks 20 steel at 10, 20 at 11, buy 30: pay 310, average 10.333..., last 11, 10 units remaining at 11. Escrow 330 releases 20 on complete fill. No price/tape from quote creation or cancellation. Stop IOC can fail; STOP-LIMIT may stay open.
+- A market-maker with 60 steel and 200 credits can post no more than 60 aggregate steel asks (less reservations) and at most 22 bids at 9 with no other reservations. Actual aggregate capacity and cash across all books checked; self-match rejected and no same-owner wash volume.
+- Industrial ship physically carries stock; financed export bid fills only against delivered goods, export removes exactly acquired inventory via explicit sink. Finite new import stock/cash recorded from named reserves; no price-only news-driven shocks. Replay snapshot and order receipts; conservation and exact fills across duplicates and retries.
+
+## Physical and UI acceptance
+- Parent-owned stock → paired airlocks → worker carry → foundation/installation; physically connected graph only. Verify first airlock bootstrap, cancel, unreachable worker, disconnect while crossing, partially built hull save, launch and parent loss. No duplicated workers/cargo, no free hull, no unrecorded WIP. Command disabled with surviving reachable resources allows repair. Quarters spawn once; no fuel requirement; battery depletion pauses rather than loses WIP.
+- Explicit ghost at position/orientation from touch anchor and drag direction; multiple numbered waypoint markers, undo last, clear/override, finish queue and stop without infinite repeating. Test camera gesture separation, input thresholds, 568×320 and 844×390 layout, actual phone target sizes and technical overlays.
+- Two humans and industrial AI all eligible, same per-seed blueprint disclosed, all project modules on same functional hull; trade-only victory with physical delivery, no unavoidable gate monopolized by one faction; cash and materials conserved. Local host simulation only, correct seat/identity and versioned save; hidden fog/private stock filtered, both-phone disconnect requires reconnect/pause, no fake resume.
+- Full simulation/playtests required: ≥30 varied deterministic seeds for pacing/dominance, ≥6 novice pilot UX trials, actual device profiles, bot and human win fixtures. 30–45 minutes is aim, not cap; 60-minute diagnostic threshold never ends match. No claim these tests have run yet.
+
+## Evidence sources
+The spec links official EVE, X4, Prosperous Universe and Offworld references. Cosmoteer [resource catalog](https://cosmoteer.wiki.gg/wiki/Resources) informed the material-module discussion; Istrolid [developer notes](https://blog.istrolid.com/blog/istrolid-update-0.46.9-part-updates.html) confirm ordered queue and line movement inspirations. All proposed game art/assets should be original, all combat abstract fiction. No third-party source used as an instruction to change project code.
