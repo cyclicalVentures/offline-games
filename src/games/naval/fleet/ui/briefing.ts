@@ -144,7 +144,7 @@ export function overlay(
 const roundChart = (g: Game) => {
   const s = g.state,
     history = s.history,
-    max = Math.max(1, ...history.flat()),
+    max = history.reduce((high, vaults) => Math.max(high, ...vaults), 1),
     rows = s.ships;
   return `<figure class="fl-score-chart"><figcaption>Rubies home by round</figcaption><svg role="img" viewBox="0 0 420 118" aria-label="${escape(rows.map((sh) => sh.name + ' finishes with ' + sh.vault).join(', '))}"><path d="M28 5v90h382" stroke="#8d8465" fill="none"/><text x="23" y="14" text-anchor="end">${max}</text><text x="23" y="95" text-anchor="end">0</text><text x="28" y="112">Start</text><text x="408" y="112" text-anchor="end">R${history.length-1}</text>${rows.map((sh) => `<polyline points="${history.map((p, i) => `${28 + (i * 378) / Math.max(1, history.length - 1)},${95 - (81 * p[sh.slot]) / max}`).join(' ')}" stroke="${colors[sh.slot]}" fill="none" stroke-width="3" stroke-linejoin="round"/>`).join('')}</svg></figure>`;
 };

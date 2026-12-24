@@ -32,7 +32,9 @@ export async function exchangeCodes(host: Page, guest: Page, qrPhotos = false) {
   }
   // The reply is only a description. Wait for both data channels to open.
   await Promise.all(
-    [host, guest].map((p) => p.locator('dialog.ll-pair[open]:not([data-peer-update])').waitFor({ state: 'hidden', timeout: 37000 })),
+    [host, guest].map((p) =>
+      p.locator('dialog.ll-pair[open]:not([data-peer-update])').waitFor({ state: 'hidden', timeout: 37000 }),
+    ),
   );
 }
 
@@ -54,31 +56,47 @@ export async function trackChannels(p: Page) {
     };
   });
 }
-export async function interruptPhone(away: Page, duration: number) {
-  await away.evaluate(() => {
-    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+export async function background(away: Page, hidden: boolean) {
+  await away.evaluate((hidden) => {
+    if (hidden) Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    else Reflect.deleteProperty(document, 'hidden');
     document.dispatchEvent(new Event('visibilitychange'));
-    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
-  });
+    window.dispatchEvent(new PageTransitionEvent(hidden ? 'pagehide' : 'pageshow', { persisted: true }));
+  }, hidden);
+}
+export async function interruptPhone(away: Page, duration: number) {
+  const verified = (after: number) =>
+    away.waitForFunction(
+      (after) => {
+        const channels = (window as unknown as { testChannels: RTCDataChannel[] }).testChannels;
+        const events: string[] = JSON.parse(localStorage.getItem('offline-games.wifi.events') || '[]');
+        return (
+          channels.length > after &&
+          channels.filter((c) => c.readyState === 'open').length >= 2 &&
+          events
+            .reverse()
+            .find((s) =>
+              /Backup verified|Switched to backup|Backup channel closed|Host code ready|Reply code ready/.test(
+                s,
+              ),
+            )
+            ?.includes('Backup verified')
+        );
+      },
+      after,
+      { timeout: 20000 },
+    );
+  await verified(0);
+  await background(away, true);
   await away.waitForTimeout(450);
-  await away.evaluate(() => {
+  const before = await away.evaluate(() => {
     const channels = (window as unknown as { testChannels: RTCDataChannel[] }).testChannels;
     const open = channels.filter((c) => c.readyState === 'open');
-    if (!open.length) throw Error('Expected an open Wi-Fi channel');
-    open.forEach((c) => c.close());
+    if (open.length < 2) throw Error('Expected a primary and a verified backup');
+    open[0].close();
+    return channels.length;
   });
   await away.waitForTimeout(duration);
-  await away.evaluate(() => {
-    Reflect.deleteProperty(document, 'hidden');
-    document.dispatchEvent(new Event('visibilitychange'));
-    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
-  });
-  await away.waitForFunction(
-    () => {
-      const channels = (window as unknown as { testChannels: RTCDataChannel[] }).testChannels;
-      return channels.some((c) => c.readyState === 'open');
-    },
-    undefined,
-    { timeout: 10000 },
-  );
+  await background(away, false);
+  await verified(before);
 }

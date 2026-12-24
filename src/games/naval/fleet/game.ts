@@ -243,7 +243,7 @@ export class FleetGame {
   hash() {
     return fnv1a(new TextEncoder().encode(JSON.stringify(this.state)));
   }
-  reveal(orders: Order[]) {
+  reveal(orders: Order[], archivedResult = false) {
     const s = this.state;
     if (s.done || !s.ships.length || orders.length !== s.ships.length) return false;
     const planned = orders.map((o, slot) => plan(s, slot, o));
@@ -588,7 +588,8 @@ export class FleetGame {
     }
     const length = LENGTHS[s.length];
     s.history.push(s.ships.map((sh) => sh.vault));
-    report.endOfVoyage = s.ships.some((sh) => sh.vault >= length.target) || s.round === length.cap;
+    // Only a migrated replay can carry a result already awarded by older rules.
+    report.endOfVoyage = archivedResult || s.ships.some((sh) => sh.vault >= length.target);
     if (report.endOfVoyage) {
       const winners = this.voyageWinners();
       const names = winners.map((i) => s.ships[i].name).join(' and ');

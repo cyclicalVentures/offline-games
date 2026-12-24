@@ -1,0 +1,45 @@
+# Catan recovery
+
+## What a save contains
+
+`src/library/saves.ts` uses one local storage record per match UUID. It stores a revision, local version, timestamp, label, role, original room, per-game client ID and phone key bindings. A guest first saves a pending ticket before sending JOIN_REQUEST. A rejected or interrupted ticket can be deleted independently. A pending ticket does not prove that the host accepted a seat.
+
+Each host checkpoint contains the publisher's game state, lobby and settings, private development deck order, chat and current player. A guest checkpoints the publisher's filtered view. A shared-phone game also captures the handoff state. The host remains authoritative. A guest who has missed turns must apply a new view from that host. There is no host migration.
+
+The storage version detects an older window trying to overwrite a changed or deleted record. Keep one active window per game. Each write replaces one record atomically. A checksum detects accidental damage. The checksum does not authenticate local storage. Someone who controls this browser can inspect or modify its saved games. Browser storage quota, eviction and an OS kill before a pending message reaches storage can still lose progress. Exit waits for a final host or shared-phone checkpoint. A guest can exit offline with its last confirmed view.
+
+## Interrupted guest moves
+
+Both phones must support the `catan-web-v2` pairing protocol. Older saves for the same pinned release still load. The guest stores one pending action with a UUID and the original board revision before sending. A fresh pairing or standby switch replaces the route and synchronization token. Once the original seat is confirmed, the guest retries the same action. After three unanswered sends the guest keeps the move and asks for a fresh pairing.
+
+The host commits the result, including the private deck and a receipt for that seat, in one write before sending the publisher's filtered board. If the reply was lost, a matching retry gets a fresh view without running the action again. A later move by that seat replaces the receipt. An older request without a matching receipt is rejected if the board advanced. A guest clears its pending move only on a matching result or rejection. Reloading, chat and presence changes leave the board revision alone.
+
+If the host stopped **before** the write, the saved board still permits the original request. Only its committed outcome counts. An unsaved random draw can change on retry. Recovery requires both browser profiles to retain their local records.
+
+## Game length in the pinned package
+
+`src/library/publisher.json` pins `assets/index-Dm7YDaKw.js` to SHA-256 `5817bf5d51ca5ed17226e9e7ef1fabd47ba9fb01d1e27e0e178d976ab0a1ee88`. In this build, `Rk` and `Ek` advance through the turn order modulo its length. The three assignments of `status = "finished"` in `Rk`, `Fk` and `T5` depend on `zd`, which checks the current player's score against the configured victory points (default 10). The two rounds in `Mk` place starting pieces. The 200-entry slice in `Fk` and `T5` bounds log history. The default turn timer in `ju` is disabled. Neither the publisher nor the adapter ends play after a maximum number of rounds.
+
+With a built preview running, `npm run test:catan-actions` exercises the installed game through the library. The test controls shuffle and dice draws inside the test frame, drives legal actions through the publisher, interrupts storage and WebRTC replies, checks a second save, completes 201 two-player rounds and restores a finished 10-point game. No test hook ships in the adapter.
+
+## Recovery sequence
+
+1. `src/transport/wifi/peer.js` distinguishes temporary away, return and explicit exit. A hidden page stops its connection timers. A foreground peer gives an away phone a grace period. An open route must answer a probe. `standby.ts` negotiates a second connection over the first, checks a round trip and probes it again before switching. The host prepares another backup after promotion. Closed routes, failed probes, ICE state and the seat check appear in Wi-Fi history.
+2. If both connections close, open the same numbered save and pair again on the LAN. `acoustic.ts` uses the existing modem with bounded parts, receipts, retries and a 90-second limit. It exchanges fresh compressed offer and reply data. Each phone must choose sound. Hiding the page, cancellation or completion stops the microphone. QR remains available. Neither method can bypass a network that prevents the devices from communicating.
+3. `identity.ts` stores a non-exportable P-256 private key in IndexedDB. A new game pairing proves both key holders signed the two random challenges, roles, game claims and WebRTC certificate fingerprints. Verify the first exchange with the intended phone in person. Paste and photo pairing depend on the source of those codes. Sound requires prior trust and an exact saved match binding. Revocation keeps a blocked fingerprint and the original seat association.
+4. `src/library/table-link.ts` uses a fresh synchronization token, host-generated private routes, per-connection message assembly and revision checks. The host allows only the bound client to send actions for its seat. The guest verifies the accepted player and applied state in the isolated frame and persists them before sending an acknowledgement. The host confirms receipt. Opening a data channel alone cannot enable play.
+5. `src/library/guest-window.js` exposes two release-specific bindings only inside the opaque sandbox. The existing hash check runs in `packages.ts` before the adapter loads. When changing the publisher digest, review the store and host controller bindings, state schema, filtered guest views and migration strategy before updating the adapter. Preserve unrecognized saves in the chooser.
+
+## Physical phone checks
+
+Use the same build in the installed PWA on each phone. Install online, wait for **Ready offline**, disable cellular data and keep both devices on a LAN without WAN access. Verify that the router allows clients to reach each other. Repeat the main cases on two iPhones, iPhone hosting Android, and Android hosting iPhone. Compare Safari and a Home Screen launch using separate test games, since storage may differ. Use a shared-phone game as a control.
+
+| Action | What to look for |
+| --- | --- |
+| Start two named games with the same people. Place a settlement and road, then roll in one game. | Different game numbers, original names, colors, pieces, phase, turn, resources and dice on resume. A guest should see only its own private cards. |
+| Switch the guest to another app for 5 seconds, then 30 seconds. Repeat with the host. Try screen lock and both phones away. | Reconnecting or checking seat, then the paired count if a route survives. Look for a verified backup after a switch. Make another move after each return. |
+| Leave one player offline while the other makes a legal move. Exit or force-close the guest, then the host, then both. | Choose matching saves. After new pairing the guest should see the latest host move. Repeated interruption must not duplicate a seat or replay an action. |
+| Try a different saved game, a third phone with the same name, and a forgotten phone. | No board for a rejected connection. Original slots remain. Allow the original phone, use QR and make another move. |
+| Select sound on the guest and host after a previous pairing. Test microphone denial, cancellation, backgrounding, interference and a quiet retry. | No microphone before a tap. The OS microphone indicator should clear after completion or cancellation. Verify the same seat and board or use fresh QR. |
+
+Record phone models, OS versions, browser mode, elapsed time, game number, last committed turn and Wi-Fi history. Desktop browser events and virtual microphone loopback do not simulate iOS process eviction, actual speaker response, local network permissions or ship Wi-Fi isolation.

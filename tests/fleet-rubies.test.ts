@@ -57,7 +57,7 @@ describe('Bringing rubies home', () => {
     (length) => {
       const g = table(2, length),
         sh = g.ships[0],
-        { target, cap } = LENGTHS[length];
+        { target } = LENGTHS[length];
       sh.vault = target - 1;
       sh.rubies = 1;
       sh.titanium = 200;
@@ -71,7 +71,7 @@ describe('Bringing rubies home', () => {
       expect(g.winners()).toEqual([0]);
       expect(g.state.round).toBe(2);
       const tied = table(2, length);
-      tied.state.round = cap;
+      tied.ships.forEach((s) => (s.rubies = target));
       play(tied);
       expect(tied.winners()).toEqual([0, 1]);
       const ports = table(2, length);

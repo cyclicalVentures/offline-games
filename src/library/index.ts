@@ -51,6 +51,21 @@ export async function mountLibrary(root: HTMLElement, game: string | null) {
   document.body.classList.add('has-library');
   root.innerHTML = symbols() + '<div id="table"></div>';
   const table = root.querySelector<HTMLElement>('#table')!;
+  if (new URLSearchParams(location.search).has('phones')) {
+    const { remembered, phoneAction } = await import('./external');
+    table.innerHTML = `<main class="lib-page"><div class="lib-bar">${back}</div><section class="lib-card"><h1>Wi-Fi</h1>${remembered()}<div role="status"></div></section></main>`;
+    table.querySelector('details')!.open = true;
+    table.addEventListener('click', (e) => {
+      const b = (e.target as Element).closest<HTMLButtonElement>('[data-phone] button');
+      if (b)
+        try {
+          phoneAction(b);
+        } catch {
+          table.querySelector('[role=status]')!.textContent = 'Phone settings could not be saved.';
+        }
+    });
+    return;
+  }
   if (game === 'four') return (await import('../games/four/ui')).mountFour(table);
   if (game === 'catan-web') return (await import('./external')).mountExternal(table);
   table.innerHTML = `<main class="game-library">
@@ -70,7 +85,7 @@ export async function mountLibrary(root: HTMLElement, game: string | null) {
           <path d="M3 7h17m-5-5 5 5-5 5m6 5H4m5 5-5-5 5-5"/>
         </svg>Share update
       </button>
-      <small data-testid="fleet-version">Build ${escape(version)}</small>
+      <small><span data-testid="fleet-version">Build ${escape(version)}</span> · <a href="?phones=1">Remembered phones</a></small>
       <p class="lib-error" role="alert"></p>
     </footer></main>`;
   const share = table.querySelector<HTMLButtonElement>('[data-action="share-update"]')!;

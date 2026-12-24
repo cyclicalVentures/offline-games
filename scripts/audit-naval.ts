@@ -23,7 +23,6 @@ export function auditFleet(n: number, length: Length, seeds: number) {
     attempts = 0,
     raids = 0,
     changes = 0,
-    capped = 0,
     hitRubies = 0,
     sunkRubies = 0,
     islandRubies = 0,
@@ -59,6 +58,7 @@ export function auditFleet(n: number, length: Length, seeds: number) {
         pre: number[] = [];
       while (!game.done) {
         const round = game.state.round;
+        assert.ok(round <= 1000, 'Stalled audit simulation for seed ' + seed + ', fleet ' + order);
         const orders = order.map((person, slot) => firstMate(game, slot, styles[person]));
         const ranks = game.standings(),
           best = game.ships[ranks[0]];
@@ -102,7 +102,7 @@ export function auditFleet(n: number, length: Length, seeds: number) {
         }
       }
       rounds.push(game.state.round);
-      if (game.ships.every((sh) => sh.vault < LENGTHS[length].target)) capped++;
+      assert.ok(game.ships.some((sh) => sh.vault >= LENGTHS[length].target));
       const mid = race[Math.max(0, Math.floor(race.length / 2) - 1)];
       const winners = game.winners(),
         won = mid.some((i) => winners.includes(i));
@@ -143,7 +143,6 @@ export function auditFleet(n: number, length: Length, seeds: number) {
       median: percentile(rounds, 0.5),
       p10: percentile(rounds, 0.1),
       p90: percentile(rounds, 0.9),
-      capPct: mean(100 * capped, games),
     },
     leadChanges: mean(changes, games),
     delivered: mean(delivered, games),

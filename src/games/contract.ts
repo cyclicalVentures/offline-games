@@ -23,7 +23,13 @@ export interface SessionGame {
   /** Apply a committed event. */
   apply?(slot: number, data: Uint8Array): void;
   /** Simultaneous games publish one atomic, seat-ordered event per turn. */
-  simultaneous?: { readonly turn: number; readonly inputBytes: number; reveal(inputs: Uint8Array[]): void };
+  simultaneous?: {
+    readonly turn: number;
+    readonly inputBytes: number;
+    reveal(inputs: Uint8Array[]): void;
+    /** Restore a previously finalized result from a migrated replay only. */
+    restoreResult?(inputs: Uint8Array[]): void;
+  };
   /** Hash of the current state, for desync detection. */
   checkpoint?(): unknown;
   hash(): number;

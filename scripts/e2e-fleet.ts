@@ -15,7 +15,18 @@ assert.ok(length in LENGTHS);
 const wifi = args.includes('--wifi'), audio = args.includes('--audio'),
   count = Number(args.find((a) => a.startsWith('--players='))?.slice(10) ?? 2);
 assert.ok([2, 3, 4].includes(count));
-const limit = Number(args.find((a) => a.startsWith('--rounds='))?.slice(9) ?? LENGTHS[length].cap);
+const partial = args.find((a) => a.startsWith('--rounds='));
+const holdRounds = args.includes('--past-limit') ? {short:16, standard:20, long:24}[length] + 1 : 0;
+const resumeRound = holdRounds + 2;
+// Fail a stalled test without imposing a deadline on the game.
+const limit = partial ? Number(partial.slice(9)) : holdRounds + 100;
+assert.ok(Number.isSafeInteger(limit) && limit > 0);
+function checkFinish(state: {done:boolean;round:number;ships:{vault:number}[]}, r:number) {
+  assert.equal(state.done, state.ships.some(ship => ship.vault >= LENGTHS[length].target));
+  assert.equal(state.round, state.done ? r : r + 1);
+  if (r <= holdRounds) assert.equal(state.done,false);
+  if (!partial && r === limit) assert.ok(state.done,'First mates did not finish the test match');
+}
 // Disconnect the origin after installation while retaining the local network for WebRTC.
 // WebKit intercepts a routed navigation before its offline service worker can answer.
 let offline = false, origin = url;
@@ -78,8 +89,8 @@ async function chooseLength(p: Page) {
   await p.locator('[data-action="length"][data-id="' + length + '"]').click();
   await click(p, 'choose-captain');
 }
-async function ready(p: Page) {
-  await p.getByTestId('fleet-first-mate').click(wait);
+async function ready(p: Page, r: number) {
+  if (r > holdRounds) await p.getByTestId('fleet-first-mate').click(wait);
   await p.getByTestId('fleet-ready').click(wait);
 }
 async function report(p: Page) {
@@ -130,14 +141,14 @@ try {
     await phones[0].getByTestId('fleet-lobby-start').click(wait);
     const revealSeconds: number[] = [];
     for (let r = 1; r <= limit; r++) {
-      await Promise.all(phones.map(p => p.getByTestId('fleet-first-mate').click(wait)));
+      if (r > holdRounds) await Promise.all(phones.map(p => p.getByTestId('fleet-first-mate').click(wait)));
       if (wifi && args.includes('--background') && r <= 2) {
         const away = phones[r % 2];
         await interruptPhone(away,r === 1 ? 17500 : 500);
         await away.getByTestId('fleet-ready').waitFor({ timeout: 10000 });
         console.log('Restored the ' + (r === 1 ? 'guest' : 'host') + ' without pairing again.');
       }
-      const resume = args.includes('--resume') && r === 2;
+      const resume = args.includes('--resume') && r === resumeRound;
       if (audio && args.includes('--resume') && r === 3) {
         const host = phones[0];
         await host.evaluate(() => {
@@ -185,6 +196,7 @@ try {
       revealSeconds.push(seconds);
       const scores = await Promise.all(phones.map(report));
       const hosted = await phones[0].evaluate(key => JSON.parse(localStorage.getItem(key)!).gameState, 'host.checkpoint.'+FLEET_GAME_ID);
+      checkFinish(hosted,r);
       const hash = fnv1a(new TextEncoder().encode(JSON.stringify(hosted)));
       for (const guest of phones.slice(1)) {
         const saved = await guest.evaluate(key => JSON.parse(localStorage.getItem(key)!), 'last-light.fleet.local.'+FLEET_RULES+'.guest');
@@ -236,6 +248,9 @@ try {
       await captain(p, i);
       await p.getByTestId(i === count - 1 ? 'fleet-local-start' : 'fleet-captain-next').click();
     }
+    let completed = 0;
+    const key = 'last-light.fleet.local.' + FLEET_RULES;
+    const saved = () => p.evaluate(key => JSON.parse(localStorage.getItem(key)!), key);
     for (let r = 1; r <= limit; r++) {
       for (let i = 0; i < count; i++) {
         await p.getByTestId('fleet-handoff-open').click(wait);
@@ -249,22 +264,35 @@ try {
             'Orders should fit an iPhone SE viewport',
           );
         }
-        if (r === 2 && i === 1 && args.includes('--resume')) {
+        if (r === resumeRound && i === 1 && args.includes('--resume')) {
           await p.getByTestId('fleet-first-mate').click(wait);
+          const before = await saved();
+          assert.equal(before.gameState.round,r);
+          assert.equal(before.sealed.length,1);
           await click(p,'menu'); await click(p,'leave-game'); await click(p,'park-game');
           await p.reload(); await click(p,'resume-local');
           await p.getByTestId('fleet-handoff-open').click(wait);
+          assert.deepEqual(await saved(),before);
+          assert.equal(await p.locator('.fl-round-number').innerText(),'Round ' + r);
+          console.log('Restored the exact board and first sealed order at round',r);
           await p.getByTestId('fleet-ready').click(wait);
-        } else await ready(p);
+        } else await ready(p,r);
       }
       await report(p);
-      if (await p.locator('.fl-results').isVisible()) break;
+      completed = r;
+      const result = await saved();
+      checkFinish(result.gameState,r);
+      if (result.gameState.done) {
+        await p.locator('.fl-results').waitFor();
+        const winner = await p.locator('.fl-results h2').first().innerText();
+        await p.reload();
+        await p.locator('.fl-results').waitFor();
+        assert.equal(await p.locator('.fl-results h2').first().innerText(),winner);
+        assert.deepEqual(await saved(),result);
+        console.log('Restored final standings:',winner,result.gameState.ships.map((s:{vault:number})=>s.vault));
+        break;
+      }
     }
-    if (limit === LENGTHS[length].cap)
-      await p
-        .getByRole('heading', { name: /scoreboard|results|home port|admiral|wins|victory|finish/i })
-        .first()
-        .waitFor();
     await p.goto(new URL('docs/map-study.html', url).href);
     await p.locator('#count2').click();
     assert.equal(await p.locator('#list button').count(), 21);
@@ -272,7 +300,7 @@ try {
       await p.locator('#count' + captains).click();
       assert.equal(await p.locator('#list button').count(), places);
     }
-    console.log(version, 'completed local rounds:', limit, 'and reopened the fleet map offline.');
+    console.log(version, 'completed local rounds:', completed, 'and reopened the fleet map offline.');
   }
   assert.deepEqual(errors, []);
 } catch (error) {

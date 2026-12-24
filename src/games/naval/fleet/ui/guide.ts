@@ -8,14 +8,14 @@ interface GuidePage {
 }
 
 function pages(length: Length, campaign: boolean): GuidePage[] {
-  const { cap, target, ceasefire } = LENGTHS[length];
+  const { target, ceasefire } = LENGTHS[length];
   return [
     {
       heading: 'How do I win?',
       paragraphs: [
-        `Bring ${target} rubies home. Capture an island and tap Mine to leave a bot ashore. Ships load the pile there and unload at home. At the end of the round, the rubies in your vault decide who wins.`,
+        `Bring ${target} rubies home. Capture an island and tap Mine to leave a bot ashore. Ships load the pile there and unload at home. Keep playing until a vault holds at least ${target} rubies after builds and upgrades.`,
         campaign ? 'Play three games and count wins. If wins are tied, the captain who brought home the most rubies across all three wins.' :
-          `Everyone holds fire for the first ${ceasefire} rounds. If nobody reaches ${target} by round ${cap}, the fullest vault wins. Tied captains count their outposts, then share the win if still tied.`,
+          `Everyone holds fire for the first ${ceasefire} rounds. The fullest vault wins. Tied captains count their outposts, then share the win if still tied.`,
       ],
       picture: 3,
     },

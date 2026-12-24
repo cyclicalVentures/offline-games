@@ -8,7 +8,20 @@
 | [Catan Web](https://cyclicalventures.github.io/offline-games/?game=catan-web) | 2–4 on Wi-Fi, 3–6 on one phone | Choose **Host over Wi-Fi** or **Join a game**. Guests tap **Ready**, then the host starts. For five or six players choose **Pass one phone**. |
 | [Four Fathoms](https://cyclicalventures.github.io/offline-games/?game=four) | 2 | Tap a column to drop a disc. Connect four across, down or diagonally. Pass a phone or use Wi-Fi. |
 
-For Wi-Fi play the host taps **Pair a phone**. Each guest scans the host’s QR code and shows their reply code to the host. Pair one guest at a time. If the host cannot connect, check local network permission and try **Try again with camera access** if offered. The guest cancels and scans the new code. A hotspot can help on Wi-Fi that isolates devices. No internet or matchmaking server is needed after installation. Keep the host open. A phone can recover from a brief interruption, but fully closing the browser ends an active Four Fathoms or Catan Web table. Last Light has saved matches.
+For Wi-Fi play the host taps **Pair a phone**. Each guest scans the host’s QR code and shows their reply code to the host. Pair one guest at a time. If the host cannot connect, check local network permission and try **Try again with camera access** if offered. The guest cancels and scans the new code. A hotspot can help on Wi-Fi that isolates devices. No internet or matchmaking server is needed after installation. A brief interruption can recover on a surviving connection. Closing the browser ends an active Four Fathoms table. Catan Web and Last Light have saved games.
+
+### Resume Catan Web
+
+Use the same updated build on each phone. Start at **Offline Games → Catan Web**. Each new table has its own automatic save, game number and seat. Choose **Exit → Save and exit** for a confirmed save. Use **Rename** to label a slot on this phone. Match the number across phones, even if their labels differ.
+
+- After switching apps, bring both games back to the foreground. Wait for the paired count to return. Each guest checks its seat and applies the host's latest view before play resumes.
+- **Confirming move…** means the guest saved a move locally and is waiting for the host. Resume the same game if interrupted. The guest retries automatically and a roll already saved on the host keeps its original dice and payout.
+- After a reload or exit, open **Resume** on the original host, then open the matching guest saves. For a lost connection, choose **Pair a phone** and **Pair again**. Exchange fresh QR codes. A remembered seat also offers **Use sound**. Tap on the guest first, then the host. Both microphones require a user action. Keep phones close, speakers on, and the same carrier in Audio check. Sound exchanges local connection details within earshot. It is experimental and still requires a working Wi-Fi path. Cancel and pair by QR if necessary.
+- The full board and hidden deck live on the host. A guest has a private view and a seat ticket. A pending ticket can be retried after a failed join. Losing the host save, clearing browser storage or losing a device key can prevent resume. Host and shared-phone saves can contain private hands. Treat this browser profile as private. Games from older builds with no Catan save cannot be reconstructed.
+- **Remembered phones** on the library screen lists paired browser keys. **Forget and block** revokes a key for game pairing here. **Allow pairing** lets that phone prove its identity again by QR. A saved seat remains bound to the original browser key. A new browser profile or a reinstall can have a different key. A name alone never grants access.
+- **Wi-Fi history** records recent connection, backup and seat checks on this device in UTC. QR and sound are for new negotiations. Saving a phone's identity cannot recreate expired WebRTC connections.
+
+For phone testing and details of the pinned publisher adapter see [Catan recovery](docs/catan-recovery.md).
 
 ### How the library works
 
@@ -27,7 +40,7 @@ Last Light is an offline naval strategy game for **two to four captains** on iPh
 1. Open the game online on each phone. In Safari on iPhone use **Share → Add to Home Screen**. In Chrome on Android use **Install app**. Open the installed game online once, then compare the build printed on both covers. The map, artwork, rules and audio codec are cached for offline play.
 2. Open **Audio check** and give microphone access. Check both directions between each guest and the host at their actual seats. Every phone saves its name, carrier and transmit volume. For a shared phone choose **Pass one phone**.
 3. On separate phones choose **Play over sound**. One captain hosts, the others join. The host starts when everyone’s name appears. Keep the phones in the foreground and the host within earshot of every guest. Guests can tap **Ready** together.
-4. For a hardware test choose **Short**, put the phones offline after installation, and play until a captain brings 12 rubies home or round 16 ends. Both phones should agree on the vaults and the winner. You can resume a hosted game or rejoin after reopening the app.
+4. For a hardware test choose **Short**, put the phones offline after installation, and play until a captain finishes a round with at least 12 rubies at home. Both phones should agree on the vaults and the winner. You can resume a hosted game or rejoin after reopening the app.
 
 ## Play over local Wi-Fi
 
@@ -74,11 +87,11 @@ Both phones need the peer updater from **0.3.1** or later, installed online once
 
 ## Pick a game length
 
-| Length | Rubies home to win | Ceasefire | Safety cap | Approximate time |
-| --- | ---: | --- | ---: | ---: |
-| Short | 12 | Rounds 1–2 | Round 16 | 55 minutes |
-| Standard | 14 | Rounds 1–3 | Round 20 | 70 minutes |
-| Long | 16 | Rounds 1–4 | Round 24 | 85 minutes |
+| Length | Rubies home to win | Ceasefire | Approximate time |
+| --- | ---: | --- | ---: |
+| Short | 12 | Rounds 1–2 | 55 minutes |
+| Standard | 14 | Rounds 1–3 | 70 minutes |
+| Long | 16 | Rounds 1–4 | 85 minutes |
 
 Every captain adds ten places around a common lighthouse. Two captains have 21 places, three have 31 and four have 41. An island–reef ring connects the shared frontiers. Each captain can send one bot diving at each reef per round. Your starting bay is sheltered, and frontier and inner-sea outposts produce double. A three-game campaign rotates home ports, starts fresh each game and counts wins. [Explore the fleet map](https://cyclicalventures.github.io/offline-games/docs/map-study.html)
 
@@ -92,7 +105,9 @@ The strip above the map shows what you have and what your orders would earn this
 
 A staffed island mine adds two rubies to its pile each round. A ship at your island or your lighthouse loads the pile automatically. Dock at your own port to empty the hold into your vault. Sink a vessel to take every ruby aboard. A flagship keeps its cargo when damaged. A flagship that gets past a rival port’s two shore-gun shots can raid its vault for up to two. Your vault also pays for submarines and level 3 upgrades.
 
-Vaults are checked after builds. If someone reaches the target, or the safety cap is reached, the fullest vault wins. Tied captains count outposts, then share the win if still tied. The scoreboard shows vaults and cargo aboard visible ships. A three-game campaign counts wins, then total rubies delivered. [Screen and replay](docs/naval-game-screen.md) · [Balance notes](docs/naval-charts.md#bringing-rubies-home-in-simulation)
+There is no round limit. Vaults are checked after builds and upgrades. When someone reaches the target, the fullest vault wins. Tied captains count outposts, then share the win if still tied. The scoreboard shows vaults and cargo aboard visible ships. A three-game campaign counts wins, then total rubies delivered. [Screen and replay](docs/naval-game-screen.md) · [Balance notes](docs/naval-charts.md#bringing-rubies-home-in-simulation)
+
+Update all phones before resuming a Last Light table. Rules 19 use a separate pairing ID to keep older phones from ending a game early. The previous version’s saved games keep completed results and unfinished voyages continue to the ruby target.
 
 ## How the code fits together
 
@@ -111,7 +126,7 @@ Vaults are checked after builds. If someone reaches the target, or the safety ca
 | Signed peer release, durable chunks and transfer over either link | `src/peer-update/`, `scripts/release-manifest.ts` |
 | Install status, resumable offline download and recovery page | `src/pwa/`, `src/sw-template.js` |
 
-The host sends the seven-byte rules, seed, length, campaign and flagship configuration once. Each captain’s order then uses seven bytes for the flagship, repairs, upgrade and home port, plus one byte per vessel. The round uses the width of the largest fleet at the table, from eight to thirteen bytes per captain. Numbered reveals carry the orders in captain order and a state hash. A guest that detects a state mismatch asks for a replay. Its next receipt also tells the host which consecutive entries it still has, so a lost replay request can recover. Each phone resolves the same orders locally. Named players retain a persistent ID, so changing a name or matching a friend’s name does not change ownership.
+The host sends the seven-byte rules, seed, length, campaign and flagship configuration once. Each captain’s order then uses seven bytes for the flagship, repairs, upgrade and home port, plus one byte per vessel. The round uses the width of the largest fleet at the table, from eight to thirteen bytes per captain. Starting at turn 255, orders and reveal headers carry four extra bytes for the full turn number. Numbered reveals carry the orders in captain order and a state hash. A guest that detects a state mismatch asks for a replay. Its next receipt also tells the host which consecutive entries it still has, so a lost replay request can recover. Each phone resolves the same orders locally. Named players retain a persistent ID, so changing a name or matching a friend’s name does not change ownership.
 
 Saved games include the order log, sealed inputs and a state checkpoint with cargo, bots, upgrades, vessels, damage timers, sightings, keeper, island and lighthouse piles, vaults, rubies aboard and game length. Recovery replays the log and verifies the checkpoint. Each phone simulates the full game and hides submerged rivals outside its sonar range.
 
@@ -191,7 +206,11 @@ These commands run the Fleet checks and reproduce the balance audit.
 
 ```sh
 node --import tsx scripts/e2e-fleet.ts http://localhost:4173/ --length=short
+node --import tsx scripts/e2e-fleet.ts http://localhost:4173/ --length=long --past-limit --resume
 node --import tsx scripts/e2e-fleet.ts http://localhost:4173/ --wifi --players=2 --length=short --resume
+npm run test:recovery # Offline Catan browser recovery with a running preview
+npm run test:catan-actions # Interrupted guest rolls, 201 rounds and a restored 10-point win
+npm run test:recovery -- --sound # Also exercise modem signaling with virtual microphones
 npm run test:peer-update # Uses a publisher-signed dist
 npm run test:peer-update -- --finish-over-sound
 npm run test:peer-update -- --webkit-receiver

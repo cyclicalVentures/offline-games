@@ -5,7 +5,7 @@ import { controlFor, profileId, profileFromId, type WireMode } from '../modem/pa
 import { TurnInbox, sameBytes } from '../play/turn-batch';
 import type { FrameReading, Link } from './link';
 import type { HostCheckpoint } from './host-checkpoint';
-import { encodeName, type LogEntry, logPacketSize, NO_INDEX, type Packet, SLOT_SYSTEM, SRC_HOST, SRC_NONE, T } from './packet';
+import { encodeName, ackBytes, indexExtraBytes, type LogEntry, logPacketSize, NO_INDEX, type Packet, SLOT_SYSTEM, SRC_HOST, SRC_NONE, T } from './packet';
 import { retryChannel, sharedChannels } from './acoustic-channels';
 import { commonMode, PeerRate, retryMode } from './rate-control';
 import { ChannelOccupied, channelForSlot, encodeStart, SessionBase, SYS_NAME, SYS_REVEAL, type SessionOptions } from './session-base';
@@ -167,7 +167,7 @@ export class HostSession extends SessionBase {
 
   /** Host's own move. Returns 0 if accepted, else the reject code. */
   submit(data: Uint8Array): number {
-    if (!this.started || logPacketSize([{ data }]) > this.link.mtu) return 255;
+    if (!this.started || logPacketSize([{ data, index:this.log.length }]) > this.link.mtu) return 255;
     if (this.game.simultaneous) return this.stage(SRC_HOST, data, 0, 0) ? 0 : 1;
     const code = this.game.validate(SRC_HOST, data);
     if (code) return code;
@@ -266,7 +266,7 @@ export class HostSession extends SessionBase {
           // duplicate: they missed our broadcast; the pump resends from c.acked+1
           this.debug(`dup propose from ${c.name}`);
         } else {
-          const code = this.started && logPacketSize([p]) <= this.link.mtu ? this.game.validate(c.slot, p.data) : 255;
+          const code = this.started && logPacketSize([{ data:p.data, index:this.log.length }]) <= this.link.mtu ? this.game.validate(c.slot, p.data) : 255;
           if (code) {
             this.control.push({ p: { type: T.Reject, session: this.sessionId, src: SRC_HOST, pseq: p.pseq, code, target: c.slot }, channel: 0, mode: controlFor(mode) });
           } else {
@@ -351,13 +351,14 @@ export class HostSession extends SessionBase {
         if (!lag.length && !unsent) break;
         const from = Math.min(this.sentUpTo, ...lag.map((c) => c.assumed)) + 1;
         const entries: LogEntry[] = [];
-        let size = 3 + 4 + 1 + 2;
+        let size = 3 + 4 + 1 + 2 + indexExtraBytes(from);
         for (let i = from; i < this.log.length; i++) {
           const add = 3 + this.log[i].data.length;
           if (size + add > this.link.mtu || entries.length >= 255) break;
           entries.push(this.log[i]);
           size += add;
         }
+        if (!entries.length) throw new Error('Game update exceeds the frame size.');
         const end = entries[entries.length - 1].index;
         const hash = this.hashes[end];
         const awaiting = lag.filter(c => c.assumed < end && c.assumed >= from - 1);
@@ -382,7 +383,7 @@ export class HostSession extends SessionBase {
         }
         this.sentUpTo = Math.max(this.sentUpTo, end);
         const waitingFor = () => awaiting.filter(c => !c.lost && c.assumed < end);
-        const ack = this.airtime(5, controlFor(mode));
+        const ack = this.airtime(ackBytes(end), controlFor(mode));
         // Dedicated uplinks reply in parallel. Allow later time slots only for
         // guests that may actually need to answer on a shared carrier.
         const lastShared = Math.max(1, ...awaiting.filter(c => channel !== 0 || this.link.numChannels === 1

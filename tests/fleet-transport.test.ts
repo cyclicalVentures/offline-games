@@ -65,6 +65,7 @@ it.each([
         config,
       );
       while (!ref.done) {
+        expect(ref.turn, 'First mates stalled in transport test').toBeLessThan(100);
         const orders = ref.ships.map((sh) => ref.suggest(sh.slot));
         // Exercise the hash-mismatch path as well as ordinary lost packets. A reveal
         // replay from the host must remove this invented ruby from the guest.

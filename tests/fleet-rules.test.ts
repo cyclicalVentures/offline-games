@@ -52,7 +52,7 @@ function vessel(g: FleetGame, slot: number, kind: VesselKind, site: number) {
 }
 describe('Fleet rulebook', () => {
   it.each(['short', 'standard', 'long'] as Length[])(
-    '1–3. %s config, ceasefire, deck and final value',
+    'continues a %s game past the former limit until the vault target is reached',
     (length) => {
       const b = encodeConfig({ seed: 0xf123ab47, length, campaign: true, hulls: ['tug', 'trader'] }, 2);
       expect(b).toHaveLength(7);
@@ -63,12 +63,18 @@ describe('Fleet rulebook', () => {
         seed: 0xf123ab47,
       });
       const g = make(2, { length });
-      for (let i = 1; i <= LENGTHS[length].cap; i++) {
+      const formerLimit = {short:16, standard:20, long:24}[length];
+      g.ships[0].rubies = LENGTHS[length].target - 1;
+      for (let i = 1; i <= formerLimit + 2; i++) {
         expect(g.state.round).toBe(i);
-        play(g);
+        expect(play(g).endOfVoyage).toBe(false);
+        expect(g.done).toBe(false);
+        expect(g.winners()).toEqual([]);
       }
+      g.ships[0].rubies = 1;
+      expect(play(g).endOfVoyage).toBe(true);
       expect(g.done).toBe(true);
-      expect(g.winners()).toEqual([0,1]);
+      expect(g.winners()).toEqual([0]);
     },
   );
   it('2. protects rival flags and stops every weapon during the ceasefire', () => {
@@ -291,6 +297,7 @@ describe('Fleet rulebook', () => {
     const exercised = new Set<string>();
     let built = 0;
     while (!g.done) {
+      expect(g.turn, 'First mates stalled in campaign').toBeLessThan(300);
       const os = g.ships.map((sh) => g.suggest(sh.slot)),
         bytes = os.map((o, i) => encodeOrder(g, i, o));
       bytes.forEach((b, i) => {

@@ -6,7 +6,7 @@ import type { GuestCheckpoint } from './guest-checkpoint';
 import { fnv1a } from '../games/state-hash';
 import type { PeerConnection } from '../play/room';
 import { readBatch, sameBytes } from '../play/turn-batch';
-import { type LogEntry, logPacketSize, NO_INDEX, type Packet, SLOT_SYSTEM, SRC_HOST, SRC_NONE, T } from './packet';
+import { ackBytes, indexExtraBytes, type LogEntry, logPacketSize, NO_INDEX, type Packet, SLOT_SYSTEM, SRC_HOST, SRC_NONE, T } from './packet';
 import { PeerRate, retryMode, transferWithFeedback } from './rate-control';
 import { ChannelOccupied, channelForSlot, SessionBase, SYS_REVEAL } from './session-base';
 
@@ -57,7 +57,8 @@ export class ClientSession extends SessionBase {
   private readonly rates = new Map<number, PeerRate>();
   private get guestCount() { return Math.max(1, this.players.length - 1); }
   private ackMode: WireMode = 'bpsk';
-  private get receiptSlotMs() { return this.airtime(5, this.ackMode) + 540; }
+  private get receiptSlotMs() { return this.airtime(ackBytes(this.have), this.ackMode) + 540; }
+  private get sealBytes() { return (this.game.simultaneous?.turn ?? 0) >= 255 ? 11 : 7; }
 
   private seatsOn(channel: number) {
     return this.players.filter(p => p.slot > 0 && (sharedChannels(this.link).includes(channel) || channelForSlot(p.slot, this.link.numChannels) === channel));
@@ -69,8 +70,8 @@ export class ClientSession extends SessionBase {
     const allSeats = this.seatsOn(channel);
     const send = () => this.send(packet, channel, sharedChannels(this.link), mode, 0, () => !complete(), onAir);
     if (allSeats.length <= 1) return send();
-    const slotMs = this.airtime(packet.type === T.Propose ? 7 + packet.data.length : 12, mode)
-      + this.airtime(7, controlFor(mode)) + 850;
+    const slotMs = this.airtime(packet.type === T.Propose ? 7 + indexExtraBytes(packet.have) + packet.data.length : 12, mode)
+      + this.airtime(this.sealBytes, controlFor(mode)) + 850;
     // A peer can miss the timing anchor that its neighbor heard. Vary a retry's
     // phase so two unsynchronized seats cannot collide at the same point forever.
     const phase = retry ? Math.random() * slotMs : 0;
@@ -193,7 +194,10 @@ export class ClientSession extends SessionBase {
         { type: T.Join, session: resume ? this.sessionId : 0, src: SRC_NONE, playerId: this.playerId, gameId: this.gameId, name: this.name, adaptive: true, lobbyChoice:this.lobbyChoice, resume },
         channel, sharedChannels(this.link), mode, 0, () => this.joinState === 'joining',
       ); } catch (error) { if (error instanceof ChannelOccupied) continue; throw error; }
-      const reply = this.airtime(resume ? 22 : 20, controlFor(mode)) + 780;
+      // A returning guest may still be behind the host's extended turn header.
+      const welcome = resume ? (this.game.simultaneous ? 30 : 26) + indexExtraBytes(resume.have) :
+        this.game.simultaneous ? 25 : 20;
+      const reply = this.airtime(welcome, controlFor(mode)) + 780;
       await this.waitForFeedback(() => this.joinState !== 'joining', reply, reply * Math.max(2, lanes.length), common);
       if (this.closed) return false;
       if (this.joinState === 'joining') this.setStatus('No reply. Trying another signal…');
@@ -232,7 +236,7 @@ export class ClientSession extends SessionBase {
       } catch (error) { if (error instanceof ChannelOccupied) continue; throw error; }
       if (this.have + 1 >= this.hostLogLen) return;
       // A contiguous reply restarts the host's normal acknowledged log transfer.
-      const quiet = this.airtime(7, mode) + 1000;
+      const quiet = this.airtime(this.sealBytes, mode) + 1000;
       await this.waitForFeedback(() => this.have > before, quiet, quiet + this.airtime(this.link.mtu, 'bpsk-75'), shared);
       if (this.have > before) return;
     }
@@ -241,7 +245,7 @@ export class ClientSession extends SessionBase {
 
   /** Propose an event; resolves once the host commits it (or rejects / we give up). */
   async submit(data: Uint8Array): Promise<SubmitResult> {
-    if (this.outstanding || !this.started || this.catchingUp || logPacketSize([{ data }]) > this.link.mtu)
+    if (this.outstanding || !this.started || this.catchingUp || logPacketSize([{ data, index:this.have + 1 }]) > this.link.mtu)
       return { ok: false, reason: 'rejected', code: 254 };
     if (this.savedOrder && !sameBytes(data, Uint8Array.from(this.savedOrder.data)))
       return { ok:false, reason:'rejected', code:254 };
@@ -278,14 +282,15 @@ export class ClientSession extends SessionBase {
         receipt: async mode => {
           // Several orders may arrive together. The half-duplex host sends its
           // individual receipts in sequence on the table carrier.
-          const packetBytes = 7 + o.data.length;
+          const packetBytes = 7 + indexExtraBytes(this.have) + o.data.length;
           // A guest cannot hear a slower neighbor finishing its order. Use
           // the last group rate to cover that difference on a larger table.
           const groupDelay = this.guestCount > 1
             ? Math.max(0, this.airtime(packetBytes, this.ackMode) - this.airtime(packetBytes, mode))
             : 0;
-          const reply = Math.max(this.airtime(7, controlFor(mode)), this.guestCount > 1 ? this.airtime(7, this.ackMode) : 0) + groupDelay + 730;
-          const busyBudget = reply + this.guestCount * (this.airtime(7, 'bpsk-75') + 700);
+          const bytes = this.sealBytes;
+          const reply = Math.max(this.airtime(bytes, controlFor(mode)), this.guestCount > 1 ? this.airtime(bytes, this.ackMode) : 0) + groupDelay + 730;
+          const busyBudget = reply + this.guestCount * (this.airtime(bytes, 'bpsk-75') + 700);
           await this.waitForFeedback(() => !!o.result, reply, busyBudget, sharedChannels(this.link));
           // A targeted receipt names the channel and profile it decoded. A
           // matching reveal alone identifies a rate only on an unambiguous attempt.
@@ -406,7 +411,8 @@ export class ClientSession extends SessionBase {
     while (this.pending.has(this.have + 1)) {
       const e = this.pending.get(this.have + 1)!;
       this.pending.delete(e.index);
-      if (e.slot === SLOT_SYSTEM && e.data[0] === SYS_REVEAL && this.game.simultaneous && this.outstanding?.turn === e.data[1]) {
+      if (e.slot === SLOT_SYSTEM && e.data[0] === SYS_REVEAL && this.game.simultaneous &&
+          this.outstanding?.turn === this.game.simultaneous.turn && e.data[1] !== 0) {
         const inputs = readBatch(e.data.subarray(1), this.players.length, this.game.simultaneous.inputBytes);
         this.outstanding.result = sameBytes(inputs[this.slot], this.outstanding.data) ? { ok:true } : { ok:false, reason:'rejected', code:1 };
       }

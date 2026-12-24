@@ -11,8 +11,21 @@ export const SRC_HOST = 0;
 export const SRC_NONE = 15;
 /** Log entries proposed by the session itself (lobby/start) use this slot. */
 export const SLOT_SYSTEM = 15;
-export const NO_INDEX = 0xffff;
-const EXTENDED_ACK_INDEX = 0xfff; // A full 16-bit index follows, including NO_INDEX.
+export const NO_INDEX = 0xffffffff;
+const EXTENDED_ACK_INDEX = 0xfff;
+const EXTENDED_INDEX = 0xfffe;
+// Keep 0xffff on the wire for an empty log. Large replay positions have
+// their own escape so position 65535 cannot be mistaken for a fresh guest.
+export const indexExtraBytes = (i: number) => i >= EXTENDED_INDEX && i !== NO_INDEX ? 4 : 0;
+export const ackBytes = (i: number) => i < EXTENDED_ACK_INDEX ? 5 : 7 + indexExtraBytes(i);
+function writeIndex(w: BitWriter, i: number) {
+  if (!Number.isInteger(i) || i < 0 || i > NO_INDEX) throw Error('Invalid replay position.');
+  return indexExtraBytes(i) ? w.write(EXTENDED_INDEX, 16).write(i, 32) : w.write(i, 16);
+}
+function readIndex(r: BitReader) {
+  const i = r.read(16);
+  return i === 0xffff ? NO_INDEX : i === EXTENDED_INDEX ? r.read(32) : i;
+}
 
 export enum T {
   Join = 1,
@@ -51,6 +64,16 @@ export type Packet =
 const enc = new TextEncoder();
 const dec = new TextDecoder('utf-8', { fatal: true });
 
+// Same escape as the sealed order and reveal headers. Zero means no open turn.
+function writeTurn(w: BitWriter, turn: number) {
+  if (!Number.isInteger(turn) || turn < 0 || turn > 0xffffffff) throw Error('Invalid turn.');
+  return turn < 255 ? w.write(turn, 8) : w.write(255, 8).write(turn, 32);
+}
+function readTurn(r: BitReader) {
+  const turn = r.read(8);
+  return turn === 255 ? r.read(32) : turn;
+}
+
 /** Trim a name at a complete UTF-8 character. */
 export function encodeName(name: string): Uint8Array {
   const buffer = new Uint8Array(MAX_NAME_BYTES);
@@ -64,34 +87,39 @@ export function encodePacket(p: Packet): Uint8Array {
     case T.Join: {
       const name = encodeName(p.name);
       w.write(p.playerId, 32).write(p.gameId, 8).write(name.length, 5).writeBytes(name).write(p.adaptive ? 1 : 0, 1).write(p.lobbyChoice??0,2);
-      if (p.resume) w.write(p.resume.hostId, 32).write(p.resume.have, 16).write(p.resume.hash >>> 0, 32);
+      if (p.resume) writeIndex(w.write(p.resume.hostId, 32), p.resume.have).write(p.resume.hash >>> 0, 32);
       if (p.resume?.start !== undefined) w.write(p.resume.start, 32);
       break;
     }
     case T.Welcome:
-      w.write(p.playerId, 32).write(p.slot, 4).write(p.gameId, 8).write(p.logLen, 16).write(p.adaptive ? 1 : 0, 1);
-      if (p.seals || p.hostId) w.write(p.seals?.turn ?? 0, 8).write(p.seals?.mask ?? 0, 6);
+      if (p.logLen === NO_INDEX) throw Error('Invalid log length.');
+      w.write(p.playerId, 32).write(p.slot, 4).write(p.gameId, 8);
+      writeIndex(w, p.logLen).write(p.adaptive ? 1 : 0, 1);
+      if (p.seals || p.hostId) writeTurn(w, p.seals?.turn ?? 0).write(p.seals?.mask ?? 0, 6);
       if (p.hostId) w.write(p.hostId, 32);
-      if (p.verified !== undefined) w.write(p.verified, 16);
+      if (p.verified !== undefined) writeIndex(w, p.verified);
       break;
     case T.Propose:
-      w.write(p.pseq, 8).write(p.have, 16).write(p.data.length, 8).writeBytes(p.data);
+      writeIndex(w.write(p.pseq, 8), p.have).write(p.data.length, 8).writeBytes(p.data);
       break;
     case T.Log: {
+      if (p.entries.length > 255 || (p.entries.length && p.entries[0].index + p.entries.length > NO_INDEX))
+        throw Error('Invalid replay range.');
       w.write(p.hash >>> 0, 32).write(p.entries.length, 8);
-      if (p.entries.length) w.write(p.entries[0].index, 16);
+      if (p.entries.length) writeIndex(w, p.entries[0].index);
       for (const e of p.entries) w.write(e.slot, 4).write(e.pseq, 8).write(e.data.length, 8).writeBytes(e.data);
       break;
     }
     case T.Ack:
       w.write(p.profile, 3).write(p.alternate ? 1 : 0, 1).write(Math.min(p.have, EXTENDED_ACK_INDEX), 12);
-      if (p.have >= EXTENDED_ACK_INDEX) w.write(p.have, 16);
+      if (p.have >= EXTENDED_ACK_INDEX) writeIndex(w, p.have);
       break;
     case T.SyncReq:
-      w.write(p.have, 16);
+      writeIndex(w, p.have);
       break;
     case T.Sealed:
-      w.write(p.target, 4).write(p.pseq, 8).write(p.turn, 8).write(p.mask, 6).write(p.profile, 3).write(p.channel, 3);
+      w.write(p.target, 4).write(p.pseq, 8);
+      writeTurn(w, p.turn).write(p.mask, 6).write(p.profile, 3).write(p.channel, 3);
       break;
     case T.Reject:
       w.write(p.pseq, 8).write(p.code, 8);
@@ -124,21 +152,22 @@ export function decodePacket(b: Uint8Array): Packet | null {
         const n = r.read(5);
         if (n > MAX_NAME_BYTES) return null;
         const name=dec.decode(r.readBytes(n)), caps=capability(r), choice=r.read(2);
-        const resume = session ? { hostId: r.read(32), have: r.read(16), hash: r.read(32), ...(r.remainingBits >= 32 ? {start:r.read(32)} : {}) } : undefined;
+        const resume = session ? { hostId: r.read(32), have: readIndex(r), hash: r.read(32), ...(r.remainingBits >= 32 ? {start:r.read(32)} : {}) } : undefined;
         return { ...h, type, playerId, gameId, name, ...caps, ...(choice?{lobbyChoice:choice}:{}), ...(resume ? {resume} : {}) };
       }
       case T.Welcome: {
         const playerId = r.read(32);
         if (!playerId) return null;
-        const welcome = { ...h, type, playerId, slot:r.read(4), gameId:r.read(8), logLen:r.read(16), ...capability(r) } as const;
-        const seals = r.remainingBits >= 14 ? {turn:r.read(8), mask:r.read(6)} : undefined;
+        const welcome = { ...h, type, playerId, slot:r.read(4), gameId:r.read(8), logLen:readIndex(r), ...capability(r) } as const;
+        if (welcome.logLen === NO_INDEX) return null;
+        const seals = r.remainingBits >= 14 ? {turn:readTurn(r), mask:r.read(6)} : undefined;
         const hostId = r.remainingBits >= 32 ? r.read(32) : undefined;
-        const verified = r.remainingBits >= 16 ? r.read(16) : undefined;
+        const verified = r.remainingBits >= 16 ? readIndex(r) : undefined;
         return { ...welcome, ...(seals?.turn ? {seals} : {}), ...(hostId ? {hostId} : {}), ...(verified !== undefined ? {verified} : {}) };
       }
       case T.Propose: {
         const pseq = r.read(8);
-        const have = r.read(16);
+        const have = readIndex(r);
         const n = r.read(8);
         return { ...h, type, pseq, have, data: r.readBytes(n) };
       }
@@ -147,7 +176,8 @@ export function decodePacket(b: Uint8Array): Packet | null {
         const count = r.read(8);
         const entries: LogEntry[] = [];
         if (count) {
-          let index = r.read(16);
+          let index = readIndex(r);
+          if (index + count > NO_INDEX) return null;
           for (let i = 0; i < count; i++) {
             const slot = r.read(4);
             const pseq = r.read(8);
@@ -159,12 +189,12 @@ export function decodePacket(b: Uint8Array): Packet | null {
       }
       case T.Ack: {
         const profile = r.read(3), alternate = r.read(1), short = r.read(12);
-        return { ...h, type, profile, ...(alternate ? { alternate: true as const } : {}), have: short === EXTENDED_ACK_INDEX ? r.read(16) : short };
+        return { ...h, type, profile, ...(alternate ? { alternate: true as const } : {}), have: short === EXTENDED_ACK_INDEX ? readIndex(r) : short };
       }
       case T.SyncReq:
-        return { ...h, type, have: r.read(16) };
+        return { ...h, type, have: readIndex(r) };
       case T.Sealed:
-        return { ...h, type, target:r.read(4), pseq:r.read(8), turn:r.read(8), mask:r.read(6), profile:r.read(3), channel:r.read(3) };
+        return { ...h, type, target:r.read(4), pseq:r.read(8), turn:readTurn(r), mask:r.read(6), profile:r.read(3), channel:r.read(3) };
       case T.Reject:
         return { ...h, type, pseq: r.read(8), code: r.read(8), ...(r.remainingBits >= 4 ? { target: r.read(4) } : {}) };
       default:
@@ -176,7 +206,7 @@ export function decodePacket(b: Uint8Array): Packet | null {
 }
 
 /** Bytes needed to encode the given log entries in one Log packet. */
-export function logPacketSize(entries: { data: Uint8Array }[]): number {
-  const bits = 24 + 32 + 8 + (entries.length ? 16 : 0) + entries.reduce((a, e) => a + 20 + e.data.length * 8, 0);
+export function logPacketSize(entries: { data: Uint8Array; index?: number }[]): number {
+  const bits = 24 + 32 + 8 + (entries.length ? 16 + 8 * indexExtraBytes(entries[0].index ?? 0) : 0) + entries.reduce((a, e) => a + 20 + e.data.length * 8, 0);
   return Math.ceil(bits / 8);
 }

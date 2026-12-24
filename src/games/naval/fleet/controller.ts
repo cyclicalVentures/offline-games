@@ -8,7 +8,8 @@ import {
   type Hull,
 } from './model';
 import { FleetGame } from './game';
-import { FleetAdapter, FLEET_RULES, FLEET_GAME_ID, encodeConfig, encodeOrder } from './orders';
+import { FleetAdapter, FLEET_GAME_ID, encodeConfig, encodeOrder } from './orders';
+import { fleetSaves, hostedKey, localKey } from './saves';
 export class FleetController extends TableController<Order, Options, Hull, FleetGame> {
   constructor(open: OpenRoom, store?: SaveStore) {
     const game = new FleetGame();
@@ -19,13 +20,13 @@ export class FleetController extends TableController<Order, Options, Hull, Fleet
         names: CAPTAINS,
         hulls: HULLS,
         id: FLEET_GAME_ID,
-        save: 'last-light.fleet.local.' + FLEET_RULES,
-        hostSave: 'last-light.fleet.hosted.' + FLEET_GAME_ID + '.' + FLEET_RULES,
+        save: localKey,
+        hostSave: hostedKey,
         config: encodeConfig,
         encode: (slot, o) => encodeOrder(game, slot, o),
       },
       open,
-      store,
+      fleetSaves(store),
     );
   }
 }

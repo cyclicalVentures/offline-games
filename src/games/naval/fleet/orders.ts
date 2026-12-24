@@ -1,4 +1,5 @@
 import type { Player, SessionGame } from '../../contract';
+import { sameBytes, turnHeader } from '../../../play/turn-batch';
 import { FleetGame } from './game';
 import {
   CRANE,
@@ -17,7 +18,10 @@ import {
 } from './model';
 import { samePath } from './planning';
 export { FLEET_RULES };
-export const FLEET_GAME_ID = 51;
+// Advertise a new table ID so a capped phone cannot join an uncapped game.
+export const FLEET_GAME_ID = 52;
+// Only used to recognize a result already recorded in a rules-18 checkpoint.
+export const formerLastRound: Record<Length, number> = { short: 16, standard: 20, long: 24 };
 const builds: Build[] = ['bot', 'landing', 'patrol', 'sub'];
 const SCRAP = 255;
 const DEPLOY = 128;
@@ -41,8 +45,9 @@ export function decodeConfig(b: Uint8Array, n: number): Options {
     hulls: Array.from({ length: n }, (_, i) => HULLS[(b[6] >> (2 * i)) & 3]),
   };
 }
-export const inputBytes = (g: FleetGame) =>
+const orderBytes = (g: FleetGame) =>
   7 + Math.max(0, ...g.ships.map((sh) => ownVessels(g.state, sh.slot).length));
+export const inputBytes = (g: FleetGame) => orderBytes(g) + turnHeader(g.turn).length - 1;
 function transferCode(t: VesselOrder['transfer']) {
   if (!t) return 0;
   return 1 + Number(t.with === 'flagship') * 4 + [1, 2, -1, -2].indexOf(t.count);
@@ -57,8 +62,10 @@ function moveCode(g: FleetGame, v: Vessel, o: VesselOrder) {
 }
 export function encodeOrder(g: FleetGame, slot: number, o: Order) {
   if (!g.preview(slot, o).legal) throw new Error('Cannot send illegal fleet orders.');
-  const data = new Uint8Array(inputBytes(g));
-  data[0] = o.turn;
+  const bytes = new Uint8Array(inputBytes(g));
+  const header = turnHeader(o.turn);
+  bytes.set(header);
+  const data = bytes.subarray(header.length - 1);
   data[1] = g.routes(slot).findIndex((p) => samePath(p, o.path));
   data[2] =
     o.fire === null
@@ -73,16 +80,19 @@ export function encodeOrder(g: FleetGame, slot: number, o: Order) {
   data[5] = (CRANE.indexOf(o.crane) << 6) | o.fixVessels.reduce((n, id) => n | (1 << (id % 6)), 0);
   data[6] = o.builds.reduce((n, b, i) => n | ((1 + builds.indexOf(b)) << (3 * i)), o.mine ? DEPLOY : 0);
   ownVessels(g.state, slot).forEach((v, i) => (data[7 + i] = moveCode(g, v, o.vessels[i])));
-  return data;
+  return bytes;
 }
 export function decodeOrder(g: FleetGame, slot: number, b: Uint8Array): Order | null {
-  if (!g.ships[slot] || b.length !== inputBytes(g) || b[4] > 127 || (b[6] & 64)) return null;
+  const header = turnHeader(g.turn);
+  if (!g.ships[slot] || b.length !== inputBytes(g) || !sameBytes(header, b.subarray(0, header.length)))
+    return null;
+  b = b.subarray(header.length - 1);
+  if (b[4] > 127 || b[6] & 64) return null;
   const path = g.routes(slot)[b[1]],
     fleet = ownVessels(g.state, slot);
   const repairMask = fleet.reduce((mask, v) => mask | (1 << (v.id % 6)), 0);
-  if (!path || (b[5] & 63 & ~repairMask) || b.slice(7 + fleet.length).some(Boolean)) return null;
+  if (!path || b[5] & 63 & ~repairMask || b.slice(7 + fleet.length).some(Boolean)) return null;
   const o = g.idle(slot);
-  o.turn = b[0];
   o.path = path;
   o.crew = b[3] - 128;
   o.crane = CRANE[b[5] >> 6];
@@ -125,7 +135,13 @@ export class FleetAdapter implements SessionGame {
   readonly minPlayers = 2;
   readonly maxPlayers = 4;
   readonly simultaneous;
+  private legacy = false;
   constructor(readonly game: FleetGame) {
+    const resolve = (data: Uint8Array[], archived = false) => {
+      const orders = data.map((b, i) => decodeOrder(game, i, b));
+      if (orders.some((o) => !o) || !game.reveal(orders as Order[], archived))
+        throw new Error('Invalid fleet reveal.');
+    };
     this.simultaneous = {
       get inputBytes() {
         return inputBytes(game);
@@ -133,14 +149,18 @@ export class FleetAdapter implements SessionGame {
       get turn() {
         return game.done ? 0 : game.turn;
       },
-      reveal: (data: Uint8Array[]) => {
-        const orders = data.map((b, i) => decodeOrder(game, i, b));
-        if (orders.some((o) => !o) || !game.reveal(orders as Order[]))
-          throw new Error('Invalid fleet reveal.');
+      reveal: (data: Uint8Array[]) => resolve(data),
+      restoreResult: (data: Uint8Array[]) => {
+        if (!this.legacy || game.state.round !== formerLastRound[game.state.length])
+          throw Error('Unexpected historic voyage.');
+        resolve(data, true);
       },
     };
   }
   start(players: Player[], config: Uint8Array) {
+    // Keep the original START and its fingerprint for a returning crew.
+    this.legacy = config[0] === 18;
+    if (this.legacy) config = Uint8Array.of(FLEET_RULES, ...config.subarray(1));
     this.game.start(players, decodeConfig(config, players.length));
   }
   reset() {
