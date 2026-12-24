@@ -6,6 +6,8 @@ export interface Asset {
   path: string;
   size: number;
   hash: string;
+  parts?: number;
+  partsHash?: string;
 }
 export interface Release {
   format: 1;
@@ -13,10 +15,7 @@ export interface Release {
   built: number;
   files: Asset[];
 }
-export const hex = (b: ArrayBuffer) =>
-  Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, '0')).join('');
-export const digest = async (bytes: Uint8Array) =>
-  hex(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes)));
+export { hashBytes as digest } from './delta.js';
 export const verifyRelease = (envelope: Uint8Array) => verifyPublisher(envelope, publisher);
 export async function verifyPublisher(envelope: Uint8Array, publicKey: JsonWebKey): Promise<Release> {
   if (envelope.length <= 64 || envelope.length > MANIFEST_LIMIT) throw new Error('Invalid update manifest.');
@@ -33,7 +32,7 @@ export async function verifyPublisher(envelope: Uint8Array, publicKey: JsonWebKe
       new Uint8Array(body),
     ))
   )
-    throw new Error('This update does not have Last Light’s release signature.');
+    throw new Error('This update does not have the Offline Games release signature.');
   const r: Release = JSON.parse(new TextDecoder().decode(body));
   if (
     r.format !== 1 ||
@@ -49,6 +48,12 @@ export async function verifyPublisher(envelope: Uint8Array, publicKey: JsonWebKe
         ['sw.js', 'peer-release.bin', 'version.json'].includes(f.path) ||
         !Number.isSafeInteger(f.size) ||
         f.size < 0 ||
+        (f.parts !== undefined &&
+          (!Number.isInteger(f.parts) ||
+            f.parts < 2 ||
+            !/^[a-f0-9]{64}$/.test(f.partsHash ?? '') ||
+            f.parts > Math.ceil(f.size / 2048) ||
+            f.parts * 12288 < f.size)) ||
         !/^[a-f0-9]{64}$/.test(f.hash),
     ) ||
     r.files.reduce((n, f) => n + f.size, 0) > 64 * 1024 * 1024

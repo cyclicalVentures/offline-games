@@ -1,11 +1,11 @@
 # Offline Games
 
-[Open the game library](https://cyclicalventures.github.io/offline-games/) on each phone. Install the PWA and open it once with internet access. Wait for **Ready offline**. Choose a game on every phone, then host or join on the same Wi-Fi network or personal hotspot.
+[Open the game library](https://cyclicalventures.github.io/offline-games/) on each phone. Install the PWA and open it once with internet access. Wait for **Ready offline**. This installs all three games together. Choose a game on every phone, then host or join on the same Wi-Fi network or personal hotspot.
 
 | Game | Players | How to play |
 | --- | --- | --- |
 | [Last Light](https://cyclicalventures.github.io/offline-games/?game=last-light) | 2–4 | Command a fleet, staff island mines and bring rubies home. Play on one phone, over Wi-Fi or by sound. |
-| [Catan Web](https://cyclicalventures.github.io/offline-games/?game=catan-web) | 2–4 on Wi-Fi, 3–6 on one phone | Choose **Install for offline play** once on each phone while online. Then choose **Host over Wi-Fi** or **Join a game**. Guests tap **Ready**, then the host starts. For five or six players choose **Pass one phone**. |
+| [Catan Web](https://cyclicalventures.github.io/offline-games/?game=catan-web) | 2–4 on Wi-Fi, 3–6 on one phone | Choose **Host over Wi-Fi** or **Join a game**. Guests tap **Ready**, then the host starts. For five or six players choose **Pass one phone**. |
 | [Four Fathoms](https://cyclicalventures.github.io/offline-games/?game=four) | 2 | Tap a column to drop a disc. Connect four across, down or diagonally. Pass a phone or use Wi-Fi. |
 
 For Wi-Fi play the host taps **Pair a phone**. Each guest scans the host’s QR code and shows their reply code to the host. Pair one guest at a time. If the host cannot connect, check local network permission and try **Try again with camera access** if offered. The guest cancels and scans the new code. A hotspot can help on Wi-Fi that isolates devices. No internet or matchmaking server is needed after installation. Keep the host open. A phone can recover from a brief interruption, but fully closing the browser ends an active Four Fathoms or Catan Web table. Last Light has saved matches.
@@ -13,9 +13,9 @@ For Wi-Fi play the host taps **Pair a phone**. Each guest scans the host’s QR 
 ### How the library works
 
 - The library launches each game separately. The two bundled games use the same Wi-Fi sessions, player IDs, validated messages and recovery code. Last Light exchanges sealed simultaneous orders. Four Fathoms sends one move at a time.
-- [Catan Web](https://github.com/sergeykrasilnikov1/catan-web) is an independently published browser application. Its [MIT license](https://github.com/sergeykrasilnikov1/catan-web/blob/main/LICENSE) credits Dillen Lim. Each phone downloads the publisher’s existing JavaScript and CSS directly, checks the file hashes and caches them separately. The browser application runs in an isolated frame. Its Local Tabs messages travel on paired data channels. The host sends a private reply only to the intended connection.
+- [Catan Web](https://github.com/sergeykrasilnikov1/catan-web) is an independently published browser application. Its [MIT license](https://github.com/sergeykrasilnikov1/catan-web/blob/main/LICENSE) credits Dillen Lim. Online installs fetch its JavaScript and CSS directly from the publisher. Offline installs receive them from a paired phone. Both check the pinned hashes before saving the library. The browser application runs in an isolated frame. Its Local Tabs messages travel on paired data channels. The host sends a private reply only to the intended connection.
 - The publisher’s lobby shows six seats, but its Local Tabs mode accepts four players including the host. The library limits pairing to three guests. For a bigger table use the built-in Hotseat mode on one phone.
-- The embedded app cannot use external network services. Use the library’s **Pair a phone** command instead of the app’s invitation links. If the publisher replaces the pinned release, new installations require an updated package entry. Existing installed copies continue offline while the phone keeps its browser data. Removing the app from its library page deletes that download. Sharing a signed library update does not transfer separately installed apps.
+- The embedded app cannot use external network services. Use the library’s **Pair a phone** command instead of the app’s invitation links. If the publisher replaces the pinned release, new installations require an updated package entry. Existing installed copies continue offline while the phone keeps its browser data. A paired phone with a complete signed release can supply the files offline.
 
 ## Last Light
 
@@ -60,9 +60,14 @@ A phone still showing 0.2.0 can use the standalone update page while online. It 
 
 ### Share a build between phones
 
-Open **Menu → Share a game update** on the cover of both installations. Choose **Local Wi-Fi** or **Sound**. Tap **Send update** on the newer phone and **Receive update** on the other. For Wi-Fi, the sender shows the first pairing code. Sound uses the carrier and volume from Audio check. Hold both phones in the foreground. Wi-Fi is considerably faster for a large download.
+1. Open [**Share update**](https://cyclicalventures.github.io/offline-games/?share-update=1) on the **Offline Games** home screen on both phones. Choose **Local Wi-Fi** for the fastest transfer. Use the same network or hotspot. Internet access is optional.
+2. Tap **Send update** on the newer phone and **Receive update** on the other. Scan the sender’s code and show your reply code to the sender. **Sound** also works using the carrier and volume set in Audio check. Large updates can take hours over sound.
+3. Keep both screens open. To interrupt the transfer, choose **Pause and close**. Pair again with the same build to continue, even if you switch between Wi-Fi and sound.
+4. Tap **Open updated library** after verification. One restart updates Offline Games, Last Light, Catan Web and Four Fathoms together. Player names, settings and saved games stay on their original phones. The previous library stays playable until the whole update verifies.
 
-Each chunk is saved locally before the receiver asks for the next offset. **Pause and close**, reopen either phone, or change links and choose Receive to pick up the same release. Unchanged files already on the phone count toward completion. Tap **Open updated game** after verification. The old game stays playable through an interrupted transfer.
+The receiver checks each file by content, so renamed files count too. For a changed file it compares SHA-256 hashes of chunks up to 12 KiB and requests only the missing bytes. Peer transfers exchange a signed file list and fetch chunk lists only for changed files. Each received packet is saved before the next request. The progress bar includes local data while the transfer counter counts game files sent over the link. Online updates use HTTP byte ranges for partial files. A server that ignores a range request causes a retry prompt.
+
+On **0.5.1**, open **Last Light → Menu → Share a game update** to receive your first library update. That receiver still asks for whole changed files. From **0.6.0**, the receiver can request individual chunks.
 
 Both phones need the peer updater from **0.3.1** or later, installed online once. Offline sharing transfers the signed game and assets. The browser installs the service worker itself from the original site. For a shareable release, the publisher builds with the matching P-256 private key in `LAST_LIGHT_SIGNING_KEY_FILE`, `LAST_LIGHT_SIGNING_KEY`, or the publishing account’s `~/.config/last-light/release-signing.pem`. Only the public verification key is in the repository. Builds without the key still support the normal online updater and receiving signed releases.
 
@@ -92,7 +97,7 @@ Vaults are checked after builds. If someone reaches the target, or the safety ca
 
 | Responsibility | Source |
 | --- | --- |
-| Game library, external app installation and local tab transport | `src/library/` |
+| Game library, verified browser package and local tab transport | `src/library/` |
 | Four Fathoms | `src/games/four/` |
 | Fleet state, named places, ship holds, piles and vaults | `src/games/naval/fleet/model.ts`, `map.ts`, `rubies.ts`, `game.ts` |
 | Crew transfers, sailing costs, repairs, upgrades and first mate | `src/games/naval/fleet/planning.ts`, `upgrades.ts`, `mate.ts` |
@@ -194,9 +199,9 @@ node --import tsx scripts/e2e-fleet.ts http://localhost:4173/ --audio --players=
 node --import tsx scripts/audit-naval.ts
 ```
 
-The update test installs a release in WebKit and Chromium, interrupts the download, retries it and reopens the game offline. Pass `--from=/path/to/a/published/build` to `scripts/e2e-pwa-update.ts` to check an installed release.
+The update test installs a release in WebKit and Chromium, interrupts the download, retries it and reopens the game offline. It checks the exact HTTP ranges requested after a rename and a one-byte edit. Pass `--from=/path/to/a/published/build` to `scripts/e2e-pwa-update.ts` to check an installed release.
 
-The peer update tests take the HTTP origin offline between two installed browsers. They interrupt a transfer, reopen both clients, switch links and check that the received build launches after closing the last tab. The default run uses sound for the first chunk and Wi-Fi to finish. Pass `--webkit-receiver` to run it across browser engines. `--finish-over-sound` checks that WebKit resumes the final file over sound at the exact saved byte. Use `--from=/path/to/older/dist` to run against a previous release that supports peer updates.
+The peer update tests take the HTTP origin offline between two installed browsers. They interrupt a transfer, reopen both clients, switch links and launch all three games offline. The default fixture checks the exact requested ranges and verifies that neither unchanged publisher file was requested. The default run uses sound for the first chunk and Wi-Fi to finish. Pass `--webkit-receiver` to run it across browser engines. `--finish-over-sound` checks that WebKit resumes the final file over sound at the exact saved byte. Use `--from=/path/to/older/dist` to run against a previous release that supports peer updates.
 
 The rules tests include the published opening, the lighthouse shootout, the submarine ambush and a three-game deterministic replay. Simulated lossy links isolate guests from each other and compare every round to local play. The browser audio check sends speaker PCM through separate offline Chromium and WebKit installations. The weak-link run blocks every carrier except 16.7 kHz during play. It checks the reported carrier at both ends and compares every round on both phones. Physical table results depend on the phones, speaker placement and room.
 

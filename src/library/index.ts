@@ -1,7 +1,7 @@
 import { defaultPlayerName, playerNameError } from '../player';
 import { loadPlayerId, loadPlayerName, savePlayerName } from '../settings';
 import { escape, icon, symbols } from '../games/naval/fleet/ui/visuals';
-import { installed, partner } from './packages';
+import { partner } from './packages';
 import './library.css';
 
 const version = document.querySelector<HTMLMetaElement>('meta[name=last-light-build]')?.content ?? 'local';
@@ -59,16 +59,39 @@ export async function mountLibrary(root: HTMLElement, game: string | null) {
       .map(
         (g) => `<a class="lib-game lib-${g.key}" data-testid="open-${g.key}" href="?game=${g.key}">${g.image}
       <div><span>${icon('people')}${g.players}</span><h2>${g.title}</h2>
-      <p>${g.detail}</p>${g.key === 'catan-web' ? '<small data-install-status>Checking this phone…</small>' : ''}</div>${icon('next')}</a>`,
+      <p>${g.detail}</p></div>${icon('next')}</a>`,
       )
       .join('')}
     </nav>
-    <footer><app-update></app-update><small data-testid="fleet-version">Build ${escape(version)}</small></footer></main>`;
-  const status = table.querySelector<HTMLElement>('[data-install-status]')!;
-  const check = () =>
-    void installed(partner).then((ok) => {
-      status.textContent = ok ? 'Installed on this phone' : 'Install once while online';
-    });
-  check();
-  window.addEventListener('pageshow', check);
+    <footer aria-label="App updates">
+      <app-update></app-update>
+      <button type="button" class="lib-share" data-action="share-update" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 7h17m-5-5 5 5-5 5m6 5H4m5 5-5-5 5-5"/>
+        </svg>Share update
+      </button>
+      <small data-testid="fleet-version">Build ${escape(version)}</small>
+      <p class="lib-error" role="alert"></p>
+    </footer></main>`;
+  const share = table.querySelector<HTMLButtonElement>('[data-action="share-update"]')!;
+  const problem = table.querySelector<HTMLElement>('[role="alert"]')!;
+  async function openSharing() {
+    problem.textContent = '';
+    try {
+      const { shareUpdate } = await import('../peer-update/panel');
+      shareUpdate();
+    } catch {
+      problem.textContent =
+        'Couldn’t open update sharing. Connect to the internet and finish installing Offline Games.';
+    }
+  }
+  share.onclick = openSharing;
+  // A shared link opens the chooser only. Reloading after installation returns
+  // to the library without opening the transfer a second time.
+  const url = new URL(location.href);
+  if (url.searchParams.has('share-update')) {
+    url.searchParams.delete('share-update');
+    history.replaceState(history.state, '', url);
+    void openSharing();
+  }
 }

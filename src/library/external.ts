@@ -1,5 +1,5 @@
 import { back, linkButtons, pairingHint, readName, setupName } from './index';
-import { install, installed, partner, readPackage, uninstall } from './packages';
+import { install, installed, partner, readPackage } from './packages';
 import { TableLink } from './table-link';
 import sandbox from './guest-window.js?raw';
 import { escape, icon } from '../games/naval/fleet/ui/visuals';
@@ -20,8 +20,8 @@ const source =
   '<a target="_blank" rel="noopener noreferrer" href="https://github.com/sergeykrasilnikov1/catan-web">Catan Web</a>';
 const credits = `<details><summary>About this app</summary>
 <p>${source} is a separate browser app by sergeykrasilnikov1, based on work by Dillen Lim.
-<a target="_blank" rel="noopener noreferrer" href="https://github.com/sergeykrasilnikov1/catan-web/blob/main/LICENSE">MIT license</a>.
-Your phone saves a copy directly from the publisher. This library connects its local tabs over Wi-Fi.</p></details>`;
+<a target="_blank" rel="noopener noreferrer" href="./licenses/catan-web.txt">MIT license</a>.
+Offline Games checks the publisher’s files before opening the game. This library connects its local tabs over Wi-Fi.</p></details>`;
 
 export async function mountExternal(root: HTMLElement) {
   document.title = partner.title;
@@ -39,7 +39,9 @@ export async function mountExternal(root: HTMLElement) {
     app = undefined;
     opening = false;
   }
+  let watcher: MutationObserver | undefined;
   const choose = async (error = '') => {
+    watcher?.disconnect();
     release();
     const has = await installed(partner);
     root.innerHTML = `<main class="lib-page"><div class="lib-bar">${back}</div><section class="lib-card">
@@ -49,12 +51,29 @@ export async function mountExternal(root: HTMLElement) {
           ? `<p>Play with 2–4 people on Wi-Fi. Keep the host’s game open until you finish.</p>
       ${setupName()}${linkButtons}<button data-role="local">Pass one phone · 3–6 players</button>
       <p>${pairingHint}</p><p>The host taps <b>Pair a phone</b> for each guest. Guests tap <b>Ready</b>, then the host taps <b>Start game</b>.</p>`
-          : `<p>Install Catan Web on each phone before going offline. The download comes directly from the publisher and takes about 750 KB.</p>
-      <button data-role="install">${icon('plus')} Install for offline play</button>`
+          : import.meta.env.DEV
+            ? '<button data-role="install">Install for offline play</button>'
+            : `<p>Catan Web downloads with Offline Games. Keep this screen open until the update finishes.</p>
+             <app-update></app-update><a href="./?share-update=1">Receive an update from another phone</a>`
       }
       <div role="status" class="lib-error">${escape(error)}</div>${credits}
-      ${has ? '<button class="lib-remove" data-role="remove">Remove from this phone</button>' : ''}
       </section></main>`;
+    const updater = root.querySelector('app-update');
+    if (updater) {
+      const check = () => {
+        if (updater.getAttribute('data-offline-ready') !== 'true') return;
+        watcher?.disconnect();
+        void installed(partner).then((ok) => {
+          if (ok) void choose();
+          else
+            root.querySelector('.lib-error')!.textContent =
+              'Catan Web is missing. Update Offline Games from a phone with a newer build.';
+        });
+      };
+      watcher = new MutationObserver(check);
+      watcher.observe(updater, { attributes: true, attributeFilter: ['data-offline-ready'] });
+      check();
+    }
   };
   function update() {
     const pair = root.querySelector<HTMLButtonElement>('[data-role=pair]');
@@ -78,7 +97,7 @@ export async function mountExternal(root: HTMLElement) {
     opening = true;
     const parts = await readPackage(partner);
     if (!opening) return;
-    if (!parts) throw Error('Install this app again before playing.');
+    if (!parts) throw Error('Update Offline Games before playing.');
     const [script, css] = parts;
     const pipe = new MessageChannel();
     app = pipe.port1;
@@ -160,9 +179,6 @@ export async function mountExternal(root: HTMLElement) {
         b.disabled = true;
         status('Downloading from the publisher…');
         await install(partner, (n) => status('Saved ' + n + ' of ' + partner.files.length + ' files.'));
-        await choose();
-      } else if (role === 'remove') {
-        await uninstall(partner);
         await choose();
       } else if (role === 'choose') await choose();
       else if (role === 'leave') dialog?.showModal();

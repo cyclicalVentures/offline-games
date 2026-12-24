@@ -2,7 +2,7 @@ import { defineConfig, type Plugin } from 'vite';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-import { canSignRelease, signRelease } from './scripts/release-manifest.ts';
+import { canSignRelease, finishRelease } from './scripts/release-manifest.ts';
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
 const d = new Date();
@@ -46,16 +46,19 @@ function offlineGame(): Plugin {
       const page = updateShell(readFileSync('src/pwa/update-page.html','utf8').replace('__BUILD_LABEL__',VERSION),VERSION,'./');
       this.emitFile({type:'asset',fileName:'version.json',source:JSON.stringify({version:VERSION})});
       this.emitFile({type:'asset',fileName:'update.html',source:page});
-      if (signed) {files.add('./peer-release.bin'); files.add('./update.html'); peerFiles.push(...files);}
+      if (signed) files.add('./peer-release.bin');
+      files.add('./update.html');
+      peerFiles.push(...files);
       const worker = readFileSync('src/sw-template.js','utf8')
         .replace('__VERSION__',VERSION)
         .replace('__ASSETS__',() => JSON.stringify([...files],null,1))
+        .replace('__DELTA_LOGIC__',() => readFileSync('src/peer-update/delta.js','utf8').replace(/^export /gm,''))
         .replace('__BUILT__',String(d.getTime()))
         .replace('__PUBLISHER__',() => readFileSync('src/peer-update/publisher.json','utf8').trim())
         .replace('__UPDATE_PAGE__',() => JSON.stringify(page));
       this.emitFile({type:'asset',fileName:'sw.js',source:worker});
     },
-    closeBundle() { if (!dev && signed && peerFiles.length) signRelease(outDir,peerFiles,VERSION,d.getTime()); },
+    closeBundle() { if (!dev && peerFiles.length) finishRelease(outDir,peerFiles,VERSION,d.getTime(),signed); },
   };
 }
 

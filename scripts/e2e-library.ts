@@ -57,7 +57,7 @@ try {
     await p.waitForFunction(() => !!document.querySelector('app-update[data-offline-ready=true]'));
     if (partner) {
       await p.getByTestId('open-catan-web').click();
-      await p.locator('[data-role=install]').click();
+      assert.equal(await p.locator('[data-role=install]').count(),0);
       await p.locator('[data-role=host]').waitFor();
     }
   }

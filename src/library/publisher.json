@@ -1,0 +1,16 @@
+{
+  "title": "Catan Web",
+  "site": "https://sergeykrasilnikov1.github.io/catan-web/",
+  "files": [
+    {
+      "name": "assets/index-Dm7YDaKw.js",
+      "sha256": "5817bf5d51ca5ed17226e9e7ef1fabd47ba9fb01d1e27e0e178d976ab0a1ee88",
+      "maxBytes": 689463
+    },
+    {
+      "name": "assets/index-Bb2TRFSc.css",
+      "sha256": "cc9d84994118420b1c4f4a1ff2d81fcc163b5adb74763c458d7dd33e33094758",
+      "maxBytes": 59312
+    }
+  ]
+}

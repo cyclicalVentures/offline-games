@@ -1,26 +1,12 @@
-// An opt-in installation of the publisher's existing web app. No third-party
-// executable, game assets or credentials are distributed with the game library.
+// The release pins the publisher's executable and stylesheet. They are
+// obtained by the user's browser and only opened inside the sandbox.
+import descriptor from './publisher.json';
 export interface WebPackage {
   title: string;
   site: string;
   files: { name: string; sha256: string; maxBytes: number }[];
 }
-export const partner: WebPackage = {
-  title: 'Catan Web',
-  site: 'https://sergeykrasilnikov1.github.io/catan-web/',
-  files: [
-    {
-      name: 'assets/index-Dm7YDaKw.js',
-      sha256: '5817bf5d51ca5ed17226e9e7ef1fabd47ba9fb01d1e27e0e178d976ab0a1ee88',
-      maxBytes: 700000,
-    },
-    {
-      name: 'assets/index-Bb2TRFSc.css',
-      sha256: 'cc9d84994118420b1c4f4a1ff2d81fcc163b5adb74763c458d7dd33e33094758',
-      maxBytes: 60000,
-    },
-  ],
-};
+export const partner: WebPackage = descriptor;
 const key = (spec: WebPackage) => 'installed-web-app:' + spec.files.map((f) => f.sha256).join('.');
 export async function checked(bytes: ArrayBuffer, file: WebPackage['files'][number]) {
   if (bytes.byteLength > file.maxBytes)
@@ -31,15 +17,30 @@ export async function checked(bytes: ArrayBuffer, file: WebPackage['files'][numb
   return bytes;
 }
 export async function readPackage(spec: WebPackage) {
-  if (!(await caches.has(key(spec)))) return null;
-  const cache = await caches.open(key(spec));
-  const parts = [];
-  for (const file of spec.files) {
-    const res = await cache.match(new URL(file.name, spec.site));
-    if (!res) return null;
-    parts.push(await checked(await res.arrayBuffer(), file));
+  const scope = new URL(
+    document.querySelector<HTMLMetaElement>('meta[name="last-light-scope"]')!.content,
+    document.baseURI,
+  );
+  const names = await caches.keys();
+  for (const name of names) {
+    if (!name.startsWith('last-light:' + scope.href + ':') && name !== key(spec)) continue;
+    const cache = await caches.open(name);
+    const separate = name === key(spec);
+    if (!separate && !(await cache.match(new URL('.offline-complete', scope)))) continue;
+    const parts = [];
+    for (const file of spec.files) {
+      const url = separate
+        ? new URL(file.name, spec.site)
+        : new URL('packages/' + file.sha256 + '.bin', scope);
+      const res = await cache.match(url);
+      if (!res) break;
+      const part = await checked(await res.arrayBuffer(), file).catch(() => null);
+      if (!part) break;
+      parts.push(part);
+    }
+    if (parts.length === spec.files.length) return parts;
   }
-  return parts;
+  return null;
 }
 export async function installed(spec: WebPackage) {
   try {
@@ -77,4 +78,3 @@ export async function install(spec: WebPackage, progress: (n: number) => void) {
     }
   }
 }
-export const uninstall = (spec: WebPackage) => caches.delete(key(spec));

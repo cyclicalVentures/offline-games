@@ -1,6 +1,8 @@
-/* Generated as a small, self-contained updater. The game download can be retried independently. */
+/* Generated with the file hashes and chunk boundaries for one complete library. */
 const VERSION = '__VERSION__';
 const ASSETS = __ASSETS__;
+const PLAN = __RELEASE_PLAN__;
+__DELTA_LOGIC__
 const BUILT = __BUILT__;
 const PUBLISHER = __PUBLISHER__;
 const UPDATE_PAGE = __UPDATE_PAGE__;
@@ -15,7 +17,7 @@ let previous;
 let readyCache;
 let peerRelease;
 let running;
-let status = { phase: 'available', done: 0, total: ASSETS.length };
+let status = { phase: 'available', done: 0, total: PLAN.length };
 
 async function installedCaches() {
   const names = await caches.keys();
@@ -48,47 +50,97 @@ async function windows() {
     .filter(client => client.url.startsWith(SCOPE));
 }
 async function report(phase, done, file = '') {
-  status = {phase, done, total:ASSETS.length, file};
+  status = {phase, done, total:PLAN.length, file};
   const clients = await windows();
   for (const client of clients) client.postMessage(summary());
 }
-async function saveFile(cache, path) {
-  const key = new URL(path, SCOPE);
-  if (await cache.match(key, {ignoreVary:true})) return;
-  const url = new URL(key);
-  url.searchParams.set('build', VERSION);
+const packagePath = (path) => path.startsWith('packages/');
+function responseFor(file, bytes) {
+  const mime = {html:'text/html',js:'text/javascript',css:'text/css',svg:'image/svg+xml',json:'application/json',
+    webmanifest:'application/manifest+json',woff2:'font/woff2',webp:'image/webp',jpg:'image/jpeg',
+    png:'image/png',wasm:'application/wasm',md:'text/plain',txt:'text/plain'};
+  return new Response(bytes, {headers:{'Content-Type':mime[file.path.split('.').pop()] || 'application/octet-stream',
+    'X-Content-Type-Options':'nosniff'}});
+}
+async function fetchBytes(file, range) {
+  const url = new URL(file.source || file.path, SCOPE);
+  if (!file.source) url.searchParams.set('build', VERSION);
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), 30000);
   try {
-    const response = await fetch(url, {cache:'no-store', signal:abort.signal});
-    if (!response.ok || response.redirected) throw new Error(path);
-    if (!path.endsWith('.html') && response.headers.get('content-type')?.startsWith('text/html')) throw new Error(path);
-    if (path === './index.html') {
-      const html = await response.clone().text();
-      if (!html.includes('name="last-light-build" content="' + VERSION + '"')) throw new Error(path);
+    const response = await fetch(url, {
+      cache:'no-store', signal:abort.signal, redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',
+      headers:range ? {Range:'bytes='+range.start+'-'+(range.start+range.size-1)} : {},
+    });
+    // Cancel an ignored range before consuming an entire unchanged file.
+    if (response.status !== (range ? 206 : 200)) {
+      await response.body?.cancel();
+      throw Error(file.path);
     }
-    await cache.put(key, response);
-  } finally { clearTimeout(timer); }
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const expected = range ?? file;
+    if (bytes.length !== expected.size || await hashBytes(bytes) !== expected.hash) throw Error(file.path);
+    return bytes;
+  } finally {clearTimeout(timer);}
+}
+async function saveFile(cache, file, inventory, partial, once, fresh) {
+  const key = new URL(file.path,SCOPE).href;
+  const staged = await cache.match(key);
+  if (staged && await hashBytes(await staged.arrayBuffer()) === file.hash) return;
+  let bytes = inventory.files.get(file.hash) || inventory.parts.get(file.hash);
+  if (!bytes) {
+    // First install and all-new files need every byte. One request is
+    // cheaper than a range request per part. Edits use only missing ranges.
+    if (fresh || !file.parts.some(([,hash]) => inventory.parts.has(hash) || inventory.files.has(hash))) {
+      bytes = await once(file.hash,async ()=>{
+        const data = await fetchBytes(file);
+        await inventory.add(data);
+        return data;
+      });
+    } else {
+      bytes = await assemble(file, file.parts, inventory, (start,size,hash) => once(hash,async ()=>{
+        const data = await fetchBytes(file,{start,size,hash});
+        await partial.put(new URL('.parts/'+hash,SCOPE), new Response(data));
+        return data;
+      }));
+    }
+  }
+  if (file.path === 'index.html' &&
+      !new TextDecoder().decode(bytes).includes('name="last-light-build" content="' + VERSION + '"')) throw Error(file.path);
+  await cache.put(key,responseFor(file,bytes));
 }
 async function download() {
   await lastComplete();
-  if (peerRelease) { await report('ready', ASSETS.length); return; }
+  if (peerRelease) { await report('ready', PLAN.length); return; }
   const cache = await caches.open(CACHE);
   if (await cache.match(marker)) {
     readyCache = CACHE;
-    await report('ready', ASSETS.length);
+    await report('ready', PLAN.length);
     return;
   }
   let next = 0, done = 0, failed = '';
   await report('downloading', 0);
+  const partialName = CACHE+'-parts';
+  const partial = await caches.open(partialName);
+  const prior = (await installedCaches()).map(c=>c.name);
+  const extra = (await caches.keys()).filter(name=>name.startsWith('installed-web-app:') ||
+    (name.startsWith(PREFIX) && ![CACHE,partialName].includes(name) && !prior.includes(name)));
+  const inventory = await new Inventory().scan([cache,partial,...await Promise.all([...prior,...extra].map(n=>caches.open(n)))]);
+  const fresh = inventory.files.size === 0;
+  // One request per digest even if two parallel downloads need the same data.
+  const pending = new Map();
+  function once(hash,load) {
+    if (!pending.has(hash)) pending.set(hash,load());
+    return pending.get(hash);
+  }
   await Promise.all(Array.from({length:4}, async () => {
-    while (!failed && next < ASSETS.length) {
-      const path = ASSETS[next++];
+    while (!failed && next < PLAN.length) {
+      const file = PLAN[next++];
       try {
-        await saveFile(cache, path);
+        await saveFile(cache, file, inventory, partial, once, fresh);
         await report('downloading', ++done);
       } catch {
-        failed ||= path;
+        failed ||= file.source ? 'Catan Web' : file.path;
       }
     }
   }));
@@ -101,6 +153,7 @@ async function download() {
   previous = readyCache = undefined;
   await lastComplete();
   await report('ready', done);
+  await caches.delete(partialName);
   // Retain one complete release for already-open tabs with outstanding asset requests.
   const older = (await installedCaches()).filter(c => c.name !== CACHE && c.built <= BUILT);
   const lastModern = older.find(c => c.name.startsWith(PREFIX));
@@ -131,9 +184,6 @@ self.addEventListener('activate', event => {
 });
 const assetPath = path => typeof path === 'string' && /^([\w-]+\/)*[\w-]+[\w.-]*$/.test(path) &&
   path !== 'sw.js' && path !== 'version.json';
-async function hashBytes(bytes) {
-  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)), n=>n.toString(16).padStart(2,'0')).join('');
-}
 async function stagePeerFile(m) {
   if (!/^[a-f0-9]{64}$/.test(m.id)) throw new Error('Invalid update identifier.');
   const name = PREFIX + 'peer-worker-' + m.id, cache = await caches.open(name);
@@ -178,7 +228,7 @@ self.addEventListener('message', event => {
       previous = readyCache = peerRelease = undefined;
       await lastComplete();
       if (peerRelease) {
-        await report('ready', ASSETS.length);
+        await report('ready', PLAN.length);
         // Keep one previous release for requests from an already-open game.
         const built = peerRelease.built;
         const old = (await installedCaches()).filter(c => c.built < built);
@@ -194,7 +244,7 @@ self.addEventListener('message', event => {
     event.waitUntil(prepare());
   } else {
     event.waitUntil((async () => {
-      if (await lastComplete() === CACHE) status = {phase:'ready',done:ASSETS.length,total:ASSETS.length};
+      if (await lastComplete() === CACHE) status = {phase:'ready',done:PLAN.length,total:PLAN.length};
       event.source.postMessage(summary());
     })());
   }
@@ -208,6 +258,11 @@ function recovery() {
 self.addEventListener('fetch', event => {
   const req = event.request, url = new URL(req.url);
   if (req.method !== 'GET' || !url.href.startsWith(SCOPE)) return;
+  // Package bytes can only be read by the verified sandbox launcher.
+  if (packagePath(url.href.slice(SCOPE.length))) {
+    event.respondWith(new Response(null,{status:404}));
+    return;
+  }
   if (url.pathname === releaseURL.pathname || url.pathname === new URL('sw.js',SCOPE).pathname) return;
   if (req.mode === 'navigate' && url.pathname === updateURL.pathname) {
     event.respondWith((async () => {

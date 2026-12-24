@@ -1,6 +1,15 @@
 import type { Link } from '../net/link';
 import { PeerRate } from '../net/rate-control';
 import { controlFor, profileId, profileFromId, type WireMode } from '../modem/params';
+import {
+  assemble,
+  describeFile,
+  decodeParts,
+  encodeParts,
+  ENTRY_SIZE,
+  Inventory,
+  type Part,
+} from './delta.js';
 import { ChunkStore } from './chunks';
 import {
   assetResponse,
@@ -19,8 +28,19 @@ const HELLO = 1,
   GET = 3,
   DATA = 4,
   DONE = 5,
+  // The top bit distinguishes a chunk table from ordinary file ranges.
+  TABLE = 0x8000,
   MANIFEST = 65535,
   HEADER = 16;
+function fileLabel(path: string) {
+  if (path.startsWith('packages/')) return 'Catan Web';
+  if (path.startsWith('docs/')) return 'the game guides';
+  if (path.startsWith('licenses/')) return 'the licenses';
+  if (path.startsWith('icons/')) return 'the app icons';
+  if (path === 'update.html') return 'the updater';
+  return 'the game library';
+}
+const volume = (bytes: number) => (bytes / 1024).toFixed(1) + ' KiB';
 function packet(type: number, session: number, file = 0, offset = 0, length = 0, bytes = new Uint8Array(0)) {
   const b = new Uint8Array(HEADER + bytes.length),
     v = new DataView(b.buffer);
@@ -47,6 +67,7 @@ function parse(b: Uint8Array) {
 type Frame = NonNullable<ReturnType<typeof parse>>;
 export interface TransferStatus {
   text: string;
+  payload?: number;
   done?: number;
   total?: number;
   version?: string;
@@ -58,12 +79,12 @@ interface WorkerReply {
 }
 async function updateWorker(message: Record<string, unknown> = {}): Promise<WorkerReply> {
   const worker = navigator.serviceWorker.controller;
-  if (!worker) throw new Error('Open the installed game to activate the verified update.');
+  if (!worker) throw new Error('Open Offline Games to activate the verified update.');
   return new Promise((resolve, reject) => {
     const ports = new MessageChannel();
     const timer = setTimeout(() => {
       ports.port1.close();
-      reject(new Error('The update is saved. Reopen the game to finish.'));
+      reject(new Error('The update is saved. Reopen Offline Games to finish.'));
     }, 30000);
     ports.port1.onmessage = ({ data }) => {
       clearTimeout(timer);
@@ -91,6 +112,13 @@ export async function sendBuild(scope: string, link: Link, signal: AbortSignal, 
   const source = await sharing(scope),
     identity = new TextEncoder().encode(await digest(source.envelope));
   signal.throwIfAborted();
+  const starts: number[] = [];
+  let total = 0,
+    sent = 0;
+  for (const f of source.release.files) {
+    starts.push(total);
+    total += f.size;
+  }
   let session: number | undefined,
     lastFile = -1,
     fileBytes = new Uint8Array(),
@@ -129,14 +157,21 @@ export async function sendBuild(scope: string, link: Link, signal: AbortSignal, 
             m.length > link.mtu - HEADER
           )
             return;
-          if (m.file !== MANIFEST && m.file >= source.release.files.length) return;
+          const table = m.file !== MANIFEST && (m.file & TABLE) !== 0;
+          const index = table ? m.file ^ TABLE : m.file;
+          const asset = source.release.files[index];
+          if ((m.file !== MANIFEST && !asset) || (table && !asset.parts)) return;
           if (m.file !== lastFile) {
             if (m.file === MANIFEST) fileBytes = new Uint8Array(source.envelope);
             else {
-              const asset = source.release.files[m.file],
-                response = await source.cache.match(urlAt(scope, asset.path));
-              if (!response) throw new Error(asset.path + ' is missing from this phone.');
-              fileBytes = new Uint8Array(await response.arrayBuffer());
+              const response = await source.cache.match(urlAt(scope, asset.path));
+              if (!response) throw new Error(fileLabel(asset.path) + ' is missing from this phone.');
+              const raw = new Uint8Array(await response.arrayBuffer());
+              if (raw.length !== asset.size || (await digest(raw)) !== asset.hash)
+                throw new Error('This phone needs to download ' + fileLabel(asset.path) + ' again.');
+              fileBytes = table ? encodeParts(await describeFile(raw)) : raw;
+              if (table && (await digest(fileBytes)) !== asset.partsHash)
+                throw new Error('This phone could not prepare the update chunks.');
             }
             lastFile = m.file;
           }
@@ -150,16 +185,22 @@ export async function sendBuild(scope: string, link: Link, signal: AbortSignal, 
             undefined,
             requestedMode,
           );
-          progress({
-            text:
-              m.file === MANIFEST
-                ? 'Sending the signed file list.'
-                : 'Sending ' + source.release.files[m.file].path,
-            done: m.offset + data.length,
-            total: fileBytes.length,
-          });
+          if (m.file === MANIFEST) progress({ text: 'Sending the signed file list.' });
+          else {
+            if (!table) sent += data.length;
+            progress({
+              text: (table ? 'Comparing ' : 'Sending ') + fileLabel(asset.path),
+              payload: sent,
+              done: starts[index] + (table ? 0 : m.offset + data.length),
+              total,
+            });
+          }
         } else if (m.type === DONE) {
-          progress({ text: 'The other phone verified the update.' });
+          progress({
+            text: sent
+              ? 'The other phone verified the update. Sent ' + volume(sent) + ' of game files.'
+              : 'The other phone verified the update. No game files needed.',
+          });
           stop();
         }
       })()
@@ -278,16 +319,31 @@ export async function receiveBuild(scope: string, link: Link, signal: AbortSigna
         return;
       }
     }
-    async function collect(index: number, size: number, label: string, base: number, total: number) {
-      const key = id + '/' + index;
+    let receivedBytes = 0;
+    async function collect(
+      index: number,
+      size: number,
+      label: string,
+      base: number,
+      total: number,
+      start = 0,
+      key = id + '/' + index,
+    ) {
       let offset = await db.offset(key);
       if (offset > size) {
         await db.remove(key);
         offset = 0;
       }
       while (offset < size) {
-        progress({ text: label, done: base + offset, total });
-        const m = await exchange(index, offset, size - offset);
+        const isTable = index !== MANIFEST && (index & TABLE) !== 0;
+        progress({
+          text: label,
+          payload: index === MANIFEST ? undefined : receivedBytes,
+          done: base + (isTable ? 0 : offset),
+          total,
+        });
+        const m = await exchange(index, start + offset, size - offset);
+        if (index < TABLE) receivedBytes += m.length;
         await db.append(key, offset, m.body);
         offset = await db.offset(key);
       }
@@ -296,7 +352,7 @@ export async function receiveBuild(scope: string, link: Link, signal: AbortSigna
     const envelope = await collect(
       MANIFEST,
       offer.length,
-      'Receiving the signed file list.',
+      'Receiving the signed file list',
       0,
       offer.length,
     );
@@ -331,33 +387,41 @@ export async function receiveBuild(scope: string, link: Link, signal: AbortSigna
       });
     }
     const total = release.files.reduce((n, f) => n + f.size, 0);
+    progress({ text: 'Checking the games on this phone…', done: 0, total });
+    // Include staged files from an interrupted online install or an earlier
+    // pairing. Only bytes matching this signed release can be reused.
+    const sources = (await caches.keys()).filter(
+      (name) => name.startsWith('installed-web-app:') || name.startsWith(cachePrefix(scope)),
+    );
+    const inventory = await new Inventory().scan(await Promise.all(sources.map((name) => caches.open(name))));
     let done = 0;
     for (const [index, f] of release.files.entries()) {
       signal.throwIfAborted();
-      const url = urlAt(scope, f.path),
-        key = id + '/' + index;
-      let verified = false;
-      for (const source of [cache, ...existing.map((c) => c.cache)]) {
-        const hit = await source.match(url);
-        if (!hit) continue;
-        const bytes = new Uint8Array(await hit.arrayBuffer());
-        if (bytes.length !== f.size || (await digest(bytes)) !== f.hash) continue;
-        if (source !== cache) await save(f.path, assetResponse(f, bytes));
-        verified = true;
-        break;
-      }
-      if (!verified) {
-        const bytes = await collect(index, f.size, 'Receiving ' + f.path, done, total);
-        if ((await digest(bytes)) !== f.hash) {
-          await db.remove(key);
-          throw new Error(f.path + ' did not verify. Reconnect to receive this file again.');
+      const label = fileLabel(f.path);
+      let parts: Part[] = [[f.size, f.hash]];
+      if (!inventory.files.has(f.hash) && !inventory.parts.has(f.hash) && f.parts) {
+        const tableIndex = index | TABLE;
+        const table = await collect(tableIndex, f.parts * ENTRY_SIZE, 'Comparing ' + label, done, total);
+        if ((await digest(table)) !== f.partsHash) {
+          await db.remove(id + '/' + tableIndex);
+          throw new Error('The chunk list was damaged. Reconnect to try again.');
         }
-        await save(f.path, assetResponse(f, bytes));
+        parts = decodeParts(table, f.size);
       }
+      const bytes = await assemble(f, parts, inventory, async (offset, size, hash) => {
+        const key = id + '/chunk/' + hash;
+        const part = await collect(index, size, 'Receiving ' + label, done + offset, total, offset, key);
+        if ((await digest(part)) !== hash) {
+          await db.remove(key);
+          throw new Error('A chunk of ' + label + ' did not verify. Reconnect to retry this chunk.');
+        }
+        return part;
+      });
+      await save(f.path, assetResponse(f, bytes));
       // WebKit can discard a window's partial CacheStorage when the last tab closes.
       // Keep all received chunks in IndexedDB until the worker has accepted the complete release.
       done += f.size;
-      progress({ text: 'Verified ' + f.path, done, total });
+      progress({ text: 'Verified ' + label, done, total, payload: receivedBytes });
     }
     // A service worker can only select a cache once this final marker exists.
     await save('peer-release.bin', new Response(new Uint8Array(envelope)));
@@ -376,7 +440,7 @@ export async function receiveBuild(scope: string, link: Link, signal: AbortSigna
     await db.finishRelease(id);
     await confirm();
     progress({
-      text: 'Build ' + ready + ' is ready offline.',
+      text: 'Build ' + ready + ' is ready offline. Received ' + volume(receivedBytes) + ' of game files.',
       done: total,
       total,
       version: ready,

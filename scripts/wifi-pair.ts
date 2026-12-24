@@ -4,7 +4,7 @@ export async function exchangeCodes(host: Page, guest: Page, qrPhotos = false) {
     [host, guest],
     [guest, host],
   ]) {
-    const dlg = from.locator('dialog.ll-pair[open]:not(#reader)');
+    const dlg = from.locator('dialog.ll-pair[open]:not([data-peer-update]):not(#reader)');
     await dlg
       .locator('canvas')
       .waitFor()
@@ -32,7 +32,7 @@ export async function exchangeCodes(host: Page, guest: Page, qrPhotos = false) {
   }
   // The reply is only a description. Wait for both data channels to open.
   await Promise.all(
-    [host, guest].map((p) => p.locator('dialog.ll-pair[open]').waitFor({ state: 'hidden', timeout: 37000 })),
+    [host, guest].map((p) => p.locator('dialog.ll-pair[open]:not([data-peer-update])').waitFor({ state: 'hidden', timeout: 37000 })),
   );
 }
 

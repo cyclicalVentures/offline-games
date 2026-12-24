@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { extname, join, resolve } from 'node:path';
 import { chromium, webkit, type Page } from 'playwright-core';
 import { connectAudio } from './virtual-phones';
+import { updateFixture } from './update-fixture';
 import { exchangeCodes } from './wifi-pair';
 const dist = resolve(process.env.PWA_DIST ?? 'dist'),
   current = JSON.parse(await readFile(join(dist, 'version.json'), 'utf8')).version as string;
@@ -25,6 +26,7 @@ const types: Record<string, string> = {
   '.wasm': 'application/wasm',
 };
 const finishOverSound = process.argv.includes('--finish-over-sound');
+const fixture = from ? undefined : await updateFixture(dist, current, old, true, finishOverSound);
 let before = true,
   offline = false;
 const server = createServer(async (req, res) => {
@@ -36,16 +38,10 @@ const server = createServer(async (req, res) => {
     }
     const path = new URL(req.url!, 'http://localhost').pathname.slice(1) || 'index.html';
     if (path.includes('..')) throw Error();
-    let body = await readFile(join(before && from ? from : dist, path));
-    if (
-      before &&
-      !from &&
-      ['version.json', 'index.html', 'update.html', 'docs/map-study.html', 'sw.js'].includes(path)
-    ) {
-      let s = body.toString().replaceAll(current, old);
-      if (path === 'sw.js') s = s.replace(/const BUILT = \d+;/, 'const BUILT = 1;');
-      body = Buffer.from(s);
-    }
+    const body =
+      before && fixture?.files.has(path)
+        ? fixture.files.get(path)
+        : await readFile(join(before && from ? from : dist, path));
     res.writeHead(200, {
       'content-type': types[extname(path)] ?? 'application/octet-stream',
       'cache-control': 'no-store',
@@ -62,11 +58,15 @@ const browser = await chromium.launch({ args: ['--disable-features=WebRtcHideLoc
 const guest = finishOverSound || process.argv.includes('--webkit-receiver') ? await webkit.launch() : browser;
 const click = (p: Page, selector: string) => p.locator(selector).first().click();
 const menu = async (p: Page) => {
-  await click(p, '[data-action="menu"]');
+  await p.getByTestId('open-last-light').waitFor();
+  if (!(await p.locator('.lib-share').count())) {
+    await p.getByTestId('open-last-light').click();
+    await click(p, '[data-action="menu"]');
+  }
   await click(p, '[data-action="share-update"]');
 };
 async function ready(p: Page) {
-  await p.goto(scope+'?game=last-light');
+  await p.goto(scope);
   await p.waitForFunction(() => !!document.querySelector('app-update[data-offline-ready=true]'));
 }
 try {
@@ -112,6 +112,11 @@ try {
   await ready(tx);
   console.log('Newer build installed');
   offline = true;
+  for (const ctx of [receiver, sender])
+    await ctx.route('https://**/*', (route) => {
+      errors.push('Unexpected external request ' + route.request().url());
+      return route.abort();
+    });
   await Promise.all([connectAudio(tx, [rx]), connectAudio(rx, [tx])]);
   await Promise.all([tx, rx].map((p) => p.reload()));
   await Promise.all([tx, rx].map(menu));
@@ -146,7 +151,7 @@ try {
             new DataView(p.buffer, p.byteOffset + 1).getUint32(10) > 0 &&
             document
               .querySelector('[data-peer-update] [data-status]')
-              ?.textContent?.includes('Receiving update.html')
+              ?.textContent?.includes('Receiving the updater')
           ) {
             document.documentElement.dataset.paused = '1';
             return;
@@ -172,18 +177,16 @@ try {
   assert.ok((await rx.getByTestId('fleet-version').first().innerText()).includes(old));
   await rx.evaluate(() => {
     const original = RTCDataChannel.prototype.send;
+    const requests: number[][] = [];
+    Object.assign(window, { requests });
     RTCDataChannel.prototype.send = function (this: RTCDataChannel, b: ArrayBufferView) {
       if (ArrayBuffer.isView(b)) {
         const p = new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
-        if (
-          p[1] === 76 &&
-          p[2] === 85 &&
-          p[4] === 3 &&
-          document.documentElement.dataset.firstOffset === undefined
-        )
-          document.documentElement.dataset.firstOffset = String(
-            new DataView(p.buffer, p.byteOffset + 1).getUint32(10),
-          );
+        if (p[1] === 76 && p[2] === 85 && p[4] === 3) {
+          const v = new DataView(p.buffer, p.byteOffset + 1);
+          requests.push([v.getUint16(8), v.getUint32(10), v.getUint16(14)]);
+          document.documentElement.dataset.firstOffset ??= String(v.getUint32(10));
+        }
       }
       return original.call(this, b as Uint8Array<ArrayBuffer>);
     } as typeof original;
@@ -194,7 +197,7 @@ try {
       const observer = new MutationObserver(() => {
         const label = status.textContent ?? '';
         if (!label.startsWith('Receiving ')) return;
-        if (!label.startsWith('Receiving update.html')) document.documentElement.dataset.repeatedFile = label;
+        if (!label.startsWith('Receiving the updater')) document.documentElement.dataset.repeatedFile = label;
         else
           document.documentElement.dataset.soundOffset ??= String(
             document.querySelector<HTMLProgressElement>('[data-peer-update] progress')!.value,
@@ -206,7 +209,7 @@ try {
   }
   await click(tx, '[data-send]');
   await click(rx, '[data-receive]');
-  if (!finishOverSound) await exchangeCodes(tx, rx);
+  if (!finishOverSound) await exchangeCodes(tx, rx, true);
   await rx.waitForFunction(
     () =>
       document.documentElement.dataset.repeatedFile ||
@@ -230,15 +233,39 @@ try {
     const first = Number(await rx.locator('html').getAttribute('data-first-offset'));
     assert.ok(first >= resumeOffset, 'Wi-Fi must resume at the saved acoustic byte offset');
     console.log('Wi-Fi resumed at acoustic byte', first);
+    if (fixture) {
+      const requests = await rx.evaluate(() => (window as unknown as { requests: number[][] }).requests);
+      const ranges = requests.filter(([file]) => file === fixture.index).map((r) => r.slice(1));
+      assert.deepEqual(ranges, fixture.ranges);
+      const transferred = ranges.reduce((n, r) => n + r[1], 0);
+      assert.ok(transferred > 0 && transferred < fixture.target.size / 2);
+      assert.ok(
+        !requests.some(([file]) => fixture.packages.includes(file & 0x7fff)),
+        'Repeated unchanged web app',
+      );
+      console.log('Peer transfer for renamed file', transferred, 'of', fixture.target.size, 'bytes', ranges);
+    }
   }
   await click(rx, '[data-restart]');
-  await rx.getByTestId('fleet-local').waitFor();
-  assert.ok((await rx.getByTestId('fleet-version').innerText()).includes(current));
+  await rx.waitForFunction(
+    (value) => document.querySelector('meta[name=last-light-build]')?.getAttribute('content') === value,
+    current,
+  );
   await rx.close();
   rx = await receiver.newPage();
-  await rx.goto(scope+'?game=last-light');
-  await rx.getByTestId('fleet-local').waitFor();
+  await rx.goto(scope);
+  await rx.getByTestId('open-last-light').waitFor();
   assert.ok((await rx.getByTestId('fleet-version').innerText()).includes(current));
+  await rx.getByTestId('open-last-light').click();
+  await rx.getByTestId('fleet-local').waitFor();
+  await rx.goto(scope + '?game=four');
+  await click(rx, '[data-role=local]');
+  await rx.locator('.four-cell').first().waitFor();
+  await rx.goto(scope + '?game=catan-web');
+  await click(rx, '[data-role=local]');
+  await rx.frameLocator('iframe').getByRole('button', { name: '6', exact: true }).waitFor();
+  await rx.goto(scope);
+  console.log('Opened all three games offline.');
   // The receiver can serve the signed build to a third captain. Same builds end after the offer.
   await click(tx, '[data-peer-update] [data-close]');
   await tx.reload();

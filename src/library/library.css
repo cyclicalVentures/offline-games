@@ -218,13 +218,52 @@ body.has-library {
     inset 0 -5px #319491;
 }
 .game-library footer {
-  padding-top: 8px;
   color: #c2d7ca;
   display: grid;
-  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas: "status status" "check share" "build build";
+  gap: 8px 10px;
   margin-top: auto;
 }
+.game-library app-update {
+  display: contents;
+}
+.game-library .pwa-detail {
+  grid-area: status;
+  text-align: center;
+}
+.game-library footer button {
+  grid-area: check;
+  padding: 4px 8px;
+  min-height: 44px;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--paper);
+  font: 700 17px/1.15 Tail;
+}
+.game-library footer .lib-share {
+  grid-area: share;
+  display: flex;
+  gap: 7px;
+  justify-content: center;
+  align-items: center;
+  background: #215356;
+  border-color: #87aaa3;
+}
+.lib-share svg {
+  width: 19px;
+  color: var(--gold);
+}
+.game-library footer button:enabled:is(:hover, :active) {
+  background: #326561;
+}
+.game-library footer .lib-error {
+  grid-column: 1 / -1;
+  font-size: 14px;
+}
 .game-library footer small {
+  grid-area: build;
   font: 700 14px Tail;
   color: #a8bdb7;
   text-align: center;
@@ -319,11 +358,13 @@ body.has-library {
   }
   .game-library footer {
     align-items: center;
-    display: flex;
-    justify-content: space-between;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "status check share" "build check share";
+    gap: 2px 12px;
   }
-  .game-library app-update {
-    gap: 18px;
+  .game-library .pwa-detail,
+  .game-library footer small {
+    text-align: left;
   }
 }
 .lib-fours {

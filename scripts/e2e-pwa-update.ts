@@ -1,4 +1,5 @@
 /** Real service workers and HTTP responses. Pass --from=/path/to/an/installed/build to test a previous release. */
+import { updateFixture } from './update-fixture';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -10,6 +11,7 @@ const dist = resolve(process.env.PWA_DIST || 'dist');
 const before = process.argv.find(a => a.startsWith('--from='))?.slice(7);
 const {version} = JSON.parse(await readFile(join(dist,'version.json'),'utf8')) as {version:string};
 const next = '99.0.0-b0101.0001.test';
+const fixture = await updateFixture(dist,version,next,false);
 const mime: Record<string,string> = {'.html':'text/html','.js':'application/javascript','.json':'application/json','.css':'text/css','.wasm':'application/wasm','.png':'image/png','.webp':'image/webp','.woff2':'font/woff2','.md':'text/plain','.svg':'image/svg+xml'};
 // The older installed shell has no status listener. Its on-foreground update
 // check and cache-first navigation are the two behaviors this regression needs.
@@ -27,7 +29,8 @@ for (const engine of [webkit, chromium]) {
   let serveStaleWorker = false;
   let releaseFailure!: () => void;
   const progressObserved = new Promise<void>(resolve => { releaseFailure = resolve; });
-  const failedName = 'docs/naval-words.md';
+  const failedName = 'update.html';
+  let rangeRequests: number[][] = [];
   const requests = new Map<string,number>();
   const server = http.createServer(async(req,res) => {
     try {
@@ -45,8 +48,20 @@ for (const engine of [webkit, chromium]) {
         if (file !== 'sw.js' && file !== 'index.html') throw new Error('Missing test fixture');
         data = file === 'sw.js' ? oldWorker : oldHtml;
       } else {
-        data = await readFile(join(stage === 'before' && before ? before : dist,file));
-        if (stage === 'next' && !(serveStaleWorker && file === 'sw.js') && ['.html','.json','.js'].includes(extname(file))) data = data.toString().replaceAll(version,next);
+        const changed = stage === 'next' && !(serveStaleWorker && file === 'sw.js') && fixture.files.get(file);
+        data = changed || await readFile(join(stage === 'before' && before ? before : dist,file));
+        if (stage==='next' && file===fixture.target.path) {
+          const range = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range??'');
+          if (range) rangeRequests.push([Number(range[1]), Number(range[2])-Number(range[1])+1]);
+          else rangeRequests.push([0,data.length]);
+        }
+        const range = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range??'');
+        if (range) {
+          const first=Number(range[1]), last=Number(range[2]);
+          res.writeHead(206,{'Content-Type':mime[extname(file)] ?? 'application/octet-stream',
+            'Content-Range':'bytes '+first+'-'+last+'/'+data.length, 'Cache-Control':'no-store'}).end(data.subarray(first,last+1));
+          return;
+        }
       }
       if (stage === 'current' && file.includes('assets/')) await new Promise(r=>setTimeout(r,35));
       res.writeHead(200,{'Content-Type':mime[extname(file)] ?? 'application/octet-stream','Cache-Control':file==='sw.js'||file==='version.json'?'no-store':'no-cache'}).end(data);
@@ -92,7 +107,7 @@ for (const engine of [webkit, chromium]) {
     assert.match(await status('downloading').innerText(wait),/\d+ of \d+ files/);
     releaseFailure();
     await status('failed').waitFor(wait);
-    assert.match(await status('failed').innerText(),/naval-words\.md/);
+    assert.match(await status('failed').innerText(),/update\.html/);
     // A failed install must leave a usable offline copy and the downloaded
     // files. A second tab can resume the download while the first stays open.
     const mainRequests=requests.get('index.html')!;
@@ -101,6 +116,9 @@ for (const engine of [webkit, chromium]) {
     await other.goto(url+'update.html');
     await other.locator('app-update[data-phase=failed]').waitFor(wait);
     await other.close();
+    await page.bringToFront();
+    await page.waitForTimeout(700);
+    await status('failed').waitFor(wait);
     failAsset=false;
     await status('failed').getByRole('button',{name:'Retry'}).click();
     await page.getByTestId('fleet-version').filter({hasText:version}).waitFor(wait);
@@ -136,6 +154,9 @@ for (const engine of [webkit, chromium]) {
     serveStaleWorker=false;
     await status('failed').getByRole('button',{name:'Retry'}).click();
     await status('ready').waitFor(wait);
+    assert.deepEqual(rangeRequests, fixture.ranges);
+    console.log(engine.name(),'online update fetched only edited ranges',rangeRequests,'of',fixture.target.size);
+    rangeRequests=[];
     assert.match(await status('ready').innerText(),/Update 99.0.0 is ready/);
     assert.match(await page.getByTestId('fleet-version').innerText(),new RegExp(version.replaceAll('.','\\.')));
     await status('ready').getByRole('button',{name:'Restart'}).click();

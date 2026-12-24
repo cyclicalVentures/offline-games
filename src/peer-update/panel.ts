@@ -1,4 +1,6 @@
 import '../transport/wifi/pair.css';
+import './panel.css';
+import { keepScreenAwake } from '../transport/wifi/awake';
 import { receiveBuild, sendBuild, type TransferStatus } from './transfer';
 import type { Link } from '../net/link';
 import { Radio } from '../net/radio';
@@ -16,15 +18,25 @@ export function shareUpdate() {
   d.dataset.peerUpdate = '';
   d.setAttribute('role', 'dialog');
   d.setAttribute('aria-labelledby', 'll-update-title');
-  d.innerHTML = `<h2 id="ll-update-title">Share a game update</h2><p>Open this screen on both phones. Send from the phone with the newer build.</p>
-    <fieldset><legend>Link</legend><button data-medium="wifi" aria-pressed="true">Local Wi-Fi</button><button data-medium="sound" aria-pressed="false">Sound</button></fieldset>
-    <p data-help>Connect both phones to the same Wi-Fi or hotspot.</p>
+  d.innerHTML = `<h2 id="ll-update-title">Share update</h2>
+    <p class="peer-version">This phone <strong data-build></strong></p>
+    <p>Open <b>Share update</b> on both phones. The phone with the newer build sends it.</p>
+    <fieldset aria-label="Transfer method">
+      <button data-medium="wifi" aria-pressed="true">Local Wi-Fi</button>
+      <button data-medium="sound" aria-pressed="false">Sound</button>
+    </fieldset>
+    <p data-help></p>
     <div data-controls><button data-send>Send update</button><button data-receive>Receive update</button></div>
-    <progress hidden aria-label="Update progress"></progress><p data-status role="status"></p>
-    <button data-restart hidden>Open updated game</button><button data-close>Close</button>`;
+    <progress hidden aria-label="Update progress"></progress><p data-status role="status" aria-atomic="true"></p>
+    <button data-restart hidden>Open updated library</button>
+    <p class="peer-scope">One update covers all three games. Only changes are sent. Your saves stay here.</p>
+    <button data-close>Close</button>`;
+  const el = <T extends HTMLElement>(q: string) => d.querySelector<T>(q)!;
+  el('[data-build]').textContent = document.querySelector<HTMLMetaElement>(
+    'meta[name="last-light-build"]',
+  )!.content;
   document.body.append(d);
   d.showModal();
-  const el = <T extends HTMLElement>(q: string) => d.querySelector<T>(q)!;
   let medium: 'wifi' | 'sound' = 'wifi',
     active: AbortController | undefined;
   const close = () => {
@@ -37,15 +49,19 @@ export function shareUpdate() {
     e.preventDefault();
     close();
   };
-  el('[data-restart]').onclick = () => location.reload();
+  el('[data-restart]').onclick = () => location.replace(scope);
+  const help = () => {
+    el('[data-help]').textContent =
+      medium === 'wifi'
+        ? 'Join the same Wi-Fi or hotspot. Scan the sender’s code, then show your reply code.'
+        : 'Keep the phones close. Sound can take hours. You can pause and finish over Wi-Fi.';
+  };
+  help();
   for (const btn of d.querySelectorAll<HTMLButtonElement>('[data-medium]'))
     btn.onclick = () => {
       medium = btn.dataset.medium as typeof medium;
       d.querySelectorAll('[data-medium]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
-      el('[data-help]').textContent =
-        medium === 'wifi'
-          ? 'Connect both phones to the same Wi-Fi or hotspot.'
-          : 'Place the phones together. A large update over sound can take hours. You can pause and finish over Wi-Fi.';
+      help();
     };
   const show = (s: TransferStatus) => {
     const bar = el<HTMLProgressElement>('progress');
@@ -54,17 +70,9 @@ export function shareUpdate() {
       bar.max = s.total;
       bar.value = s.done ?? 0;
     }
-    el('[data-status]').textContent =
-      s.text +
-      (s.total
-        ? ' · ' +
-          ((s.done ?? 0) / 1024).toFixed(1) +
-          ' / ' +
-          (s.total / 1024).toFixed(1) +
-          ' KiB (' +
-          Math.floor((100 * (s.done ?? 0)) / s.total) +
-          '%)'
-        : '');
+    const percent = s.total ? Math.floor((100 * (s.done ?? 0)) / s.total) : 0;
+    const info = s.payload === undefined ? '' : ' · ' + (s.payload / 1024).toFixed(1) + ' KiB transferred';
+    el('[data-status]').textContent = s.text + (s.total && !s.version ? ' · ' + percent + '%' : '') + info;
     el('[data-restart]').hidden = !s.version;
   };
   async function start(send: boolean) {
@@ -75,9 +83,10 @@ export function shareUpdate() {
     el('[data-controls]').hidden = true;
     el('[data-close]').textContent = 'Pause and close';
     show({ text: medium === 'wifi' ? 'Pairing the two phones…' : 'Opening the microphone…' });
-    const onHide = () => abort.abort();
+    const onHide = () => abort.abort(new Error('Transfer paused. Reconnect to continue where you left off.'));
     window.addEventListener('pagehide', onHide, { once: true });
     try {
+      keepScreenAwake(abort.signal);
       let link: Link;
       if (medium === 'wifi') {
         const { WifiLink } = await import('../transport/wifi/link');
@@ -116,13 +125,18 @@ export function shareUpdate() {
       if (send) await sendBuild(scope, link, abort.signal, show);
       else await receiveBuild(scope, link, abort.signal, show);
     } catch (error) {
-      show({ text: error instanceof Error ? error.message : 'Transfer paused. Completed chunks are saved.' });
+      const reason = abort.signal.reason ?? error;
+      show({
+        text: reason instanceof Error ? reason.message : 'Transfer paused. Completed chunks are saved.',
+      });
     } finally {
       window.removeEventListener('pagehide', onHide);
       await cleanup();
+      abort.abort();
       active = undefined;
-      d.querySelector('fieldset')!.disabled = false;
-      el('[data-controls]').hidden = false;
+      const ready = !el('[data-restart]').hidden;
+      d.querySelector('fieldset')!.disabled = ready;
+      el('[data-controls]').hidden = ready;
       el('[data-close]').textContent = 'Close';
     }
   }
