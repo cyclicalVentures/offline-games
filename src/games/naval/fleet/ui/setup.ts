@@ -47,7 +47,7 @@ export function setupScreen(
       ${resume}${status ? `<p class="fl-status" role="status">${escape(status)}</p>` : ''}<button class="${resume ? 'fl-secondary' : 'fl-primary'}" data-action="new-local" data-testid="fleet-local">${icon('hand')} Pass one phone ${icon('next')}</button>
       <button class="fl-secondary" data-action="new-sound" data-testid="fleet-nearby">${icon('radio')} Play over sound ${icon('next')}</button>
       <button class="fl-secondary" data-action="new-wifi">${icon('people')} Play over Wi-Fi ${icon('next')}</button>
-      <nav class="fl-cover-nav"><button data-action="guide">${icon('book')} How to play</button><button data-action="menu">${icon('menu')} Menu</button></nav>
+      <nav class="fl-cover-nav"><a href="./" class="fl-library-link">${icon('back')} Games</a><button data-action="guide">${icon('book')} How to play</button><button data-action="menu">${icon('menu')} Menu</button></nav>
       <app-update></app-update><small class="fl-version" data-testid="fleet-version">Build ${escape(version)}</small>
     </div></main>`;
   if (s.step === 'sound')

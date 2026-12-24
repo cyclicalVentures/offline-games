@@ -1,3 +1,4 @@
+import { keepScreenAwake } from '../transport/wifi/awake';
 import type { OpenRoom } from '../play/room';
 import { loadPlayerId } from '../settings';
 import { WifiLink } from '../transport/wifi/link';
@@ -8,21 +9,10 @@ export const openWifiRoom: OpenRoom = async (role, name, game, options, changed)
   const link = new WifiLink(role === 'host', changed);
   const clock = new PauseClock();
   const lifetime = new AbortController();
-  let lock: WakeLockSentinel | undefined;
-  async function keepAwake() {
-    if (!navigator.wakeLock || document.hidden || (lock && !lock.released)) return;
-    try {
-      const next = await navigator.wakeLock.request('screen');
-      if (lifetime.signal.aborted || document.hidden) await next.release();
-      else lock = next;
-    } catch { /* The phone can decline a screen lock in low power mode. */ }
-  }
-
   function close() {
     lifetime.abort();
     clock.close();
     link.close();
-    void lock?.release().catch(() => {});
   }
   options.signal?.addEventListener('abort', close, { once: true });
   try {
@@ -53,7 +43,6 @@ export const openWifiRoom: OpenRoom = async (role, name, game, options, changed)
     }
     function resume() {
       if (document.hidden) return;
-      void keepAwake();
       if (!clock.paused) return;
       clock.resume();
       link.visibility(false);
@@ -65,7 +54,7 @@ export const openWifiRoom: OpenRoom = async (role, name, game, options, changed)
     window.addEventListener('pagehide', suspend, { signal });
     window.addEventListener('pageshow', resume, { signal });
     if (document.hidden) suspend();
-    else void keepAwake();
+    keepScreenAwake(signal);
     room.pair = async () => {
       problem = '';
       try {

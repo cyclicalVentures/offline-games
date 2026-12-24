@@ -67,7 +67,7 @@ export async function pairWifi(host: boolean, signal: AbortSignal): Promise<Peer
           : !peer
             ? 'Scan the host’s code. Both phones need the same local network.'
             : stage === 'offer'
-              ? 'Show this code to the joining captain, then scan their reply here.'
+              ? 'Show this code to the joining player, then scan their reply here.'
               : stage === 'answer'
                 ? 'Show this reply to the host. Keep it open until both phones connect.'
                 : 'Opening the local connection…';

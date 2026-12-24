@@ -1,0 +1,124 @@
+.four-table {
+  display: grid;
+  gap: clamp(12px, 3vh, 26px);
+  margin-block: auto;
+  text-align: center;
+}
+.four-table h1 {
+  font-size: clamp(24px, 7vw, 36px);
+  overflow-wrap: anywhere;
+}
+.four-board,
+.four-scores {
+  display: flex;
+  justify-content: space-between;
+  gap: 5px;
+}
+.four-board {
+  padding: 10px;
+  border-radius: 14px;
+  background: #21626b;
+  box-shadow:
+    0 5px #113f4c,
+    inset 0 2px #649e9b;
+}
+.four-color {
+  display: flex;
+  align-items: center;
+  font: 700 22px Tail;
+  gap: 7px;
+  padding: 5px 8px;
+  min-width: 0;
+  border-bottom: 3px solid transparent;
+}
+.four-color[aria-current='true'] {
+  border-color: var(--gold);
+}
+.four-color span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.four-color i {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 50%;
+}
+.four-board > button[data-col]:nth-child(n) {
+  display: grid;
+  gap: 6px;
+  flex: 1;
+  padding: 3px 0;
+  border: 0;
+  border-radius: 20px;
+  background: none;
+  box-shadow: none;
+  opacity: 1;
+}
+.four-board > button[data-col]:enabled:active {
+  background: #93ede033;
+}
+.four-cell {
+  display: block;
+  width: 100%;
+}
+.four-cell[data-latest] {
+  outline: 2px solid var(--paper);
+  outline-offset: -4px;
+}
+.four-cell.four-win {
+  outline: 4px solid #fff9ac;
+  outline-offset: -3px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .four-cell[data-latest] {
+    animation: disc-drop 0.24s ease-out;
+  }
+  @keyframes disc-drop {
+    from {
+      transform: translateY(-60%);
+    }
+    to {
+      transform: translateY(0);
+    }
+  }
+}
+.four-board {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  width: 100%;
+}
+.four-board > button[data-col]:nth-child(n) {
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+  justify-content: stretch;
+  appearance: none;
+  -webkit-appearance: none;
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .lib-page:has(.four-table) {
+    max-width: 840px;
+    gap: 4px;
+    padding-block: calc(3px + var(--top)) calc(3px + var(--bottom));
+  }
+  .four-table {
+    grid-template-columns: minmax(0, 1fr) minmax(0, min(50%, 90dvh));
+    align-items: center;
+    gap: 10px;
+  }
+  .four-board {
+    grid-column: 2;
+    grid-row: 1/6;
+    gap: 4px;
+  }
+  .four-table .four-board button[data-col] {
+    gap: 3px;
+  }
+  .four-color {
+    font-size: 17px;
+    padding: 3px;
+    gap: 4px;
+  }
+}

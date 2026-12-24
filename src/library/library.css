@@ -1,0 +1,362 @@
+@font-face {
+  font-family: Deck;
+  src: url('../station-view/fugaz-one-latin.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: Tail;
+  src: url('../station-view/barlow-condensed-bold-latin.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+body.has-library {
+  margin: 0;
+  background: #082e36;
+  color: #ffedc6;
+  font:
+    16px/1.4 system-ui,
+    sans-serif;
+  --paper: #ffedc6;
+  --gold: #ffce82;
+  --ink: #13373b;
+  --line: #728578;
+  --top: env(safe-area-inset-top, 0px);
+  --bottom: env(safe-area-inset-bottom, 0px);
+  --left: env(safe-area-inset-left, 0px);
+  --right: env(safe-area-inset-right, 0px);
+  -webkit-tap-highlight-color: transparent;
+}
+.has-library #table * {
+  box-sizing: border-box;
+}
+.has-library .fl-symbols {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.has-library .fl-icon {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.has-library #table :is(h1, h2, p) {
+  margin: 0;
+}
+.has-library #table a {
+  color: inherit;
+}
+.has-library #table :is(button, a) {
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.has-library #table :focus-visible {
+  outline: 3px solid #ffe690;
+  outline-offset: 2px;
+}
+.has-library #table button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.game-library,
+.lib-page {
+  max-width: 590px;
+  margin: auto;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: calc(var(--top) + 16px) calc(var(--right) + 18px) calc(var(--bottom) + 14px)
+    calc(var(--left) + 18px);
+  gap: clamp(10px, 2dvh, 25px);
+}
+.game-library header,
+.lib-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+.game-library header a,
+.lib-back,
+.lib-bar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  min-height: 44px;
+  min-width: 44px;
+  font: 700 19px Tail;
+}
+.game-library header a {
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+.game-library h1,
+.lib-page h1 {
+  font: 400 clamp(30px, 8.5vw, 45px) / 1.1 Deck;
+  letter-spacing: -1px;
+}
+.game-library nav {
+  display: grid;
+  gap: 13px;
+  flex: 1;
+  grid-template-rows: minmax(196px, 1.72fr) repeat(2, minmax(116px, 1fr));
+  max-height: 790px;
+}
+.lib-game {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid #d2bb8699;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  background: #1d5155;
+  text-decoration: none;
+  box-shadow:
+    inset 0 -5px #00151538,
+    0 3px 0 #011d23;
+}
+.lib-game:active {
+  transform: translateY(2px);
+}
+.lib-game h2 {
+  font: 400 clamp(24px, 6.8vw, 35px) / 1.18 Deck;
+  letter-spacing: -0.6px;
+}
+.lib-game p {
+  font: 700 18px/1.25 Tail;
+}
+.lib-game > div > span {
+  font: 700 15px Tail;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 5px;
+}
+.lib-game > div .fl-icon {
+  width: 17px;
+  height: 17px;
+}
+.lib-game > .fl-icon {
+  color: var(--ink);
+  width: 31px;
+  height: 31px;
+  border-radius: 50%;
+  padding: 4px;
+  background: var(--paper);
+}
+.lib-last-light {
+  align-items: flex-end;
+  background:
+    linear-gradient(15deg, #0c252c 2%, #142d37bf 24%, transparent 60%),
+    url('../games/naval/art/keyart.webp') center 58% / cover;
+}
+.lib-last-light h2 {
+  font-size: clamp(34px, 10vw, 55px);
+  text-shadow: 0 3px #703b27;
+}
+.lib-last-light > div {
+  text-shadow: 0 2px 3px #08252c;
+}
+.lib-last-light > .fl-icon {
+  background: #ffa671;
+}
+.lib-catan-web {
+  background: linear-gradient(113deg, #542c2e 42%, #c9693d);
+}
+.lib-game small {
+  display: block;
+  margin-top: 6px;
+  font: 700 14px Tail;
+  color: var(--gold);
+}
+.lib-art,
+.lib-fours {
+  position: absolute;
+  z-index: -1;
+  right: -5%;
+  bottom: 0;
+  height: 100%;
+  max-width: 55%;
+  width: auto;
+}
+.lib-fours {
+  height: auto;
+  width: 42%;
+  bottom: -32%;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6%;
+  transform: rotate(-17deg);
+  right: -1%;
+}
+.lib-fours i,
+.four-cell {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #072d35;
+  box-shadow:
+    inset 0 3px 0 #052a32,
+    0 2px #ffffff3b;
+}
+.lib-fours .lib-x,
+.four-cell[data-seat='1'],
+.four-color:first-child i {
+  background: #ff966a;
+  box-shadow:
+    inset 0 3px #fed7a0,
+    inset 0 -5px #b95039;
+}
+.lib-fours .lib-o,
+.four-cell[data-seat='2'],
+.four-color:nth-child(2) i {
+  background: #8de3da;
+  box-shadow:
+    inset 0 3px #d7fff5,
+    inset 0 -5px #319491;
+}
+.game-library footer {
+  padding-top: 8px;
+  color: #c2d7ca;
+  display: grid;
+  gap: 10px;
+  margin-top: auto;
+}
+.game-library footer small {
+  font: 700 14px Tail;
+  color: #a8bdb7;
+  text-align: center;
+}
+.lib-page {
+  max-width: 500px;
+}
+.lib-card {
+  margin-block: auto;
+  display: grid;
+  gap: 17px;
+}
+.lib-card p {
+  color: #d4e2d3;
+}
+.lib-page button,
+.lib-bar button {
+  font: 700 20px Tail;
+  color: var(--paper);
+  border-radius: 8px;
+  background: #215356;
+  border: 1px solid var(--line);
+  min-height: 45px;
+  padding: 8px 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.lib-page button[hidden],
+.lib-bar button[hidden] {
+  display: none;
+}
+.lib-page button:first-of-type,
+.lib-bar .lib-bright {
+  background: #ffa671;
+  color: #172f33;
+  border-color: #ffd592;
+  box-shadow: inset 0 -3px #bc6b49;
+}
+.lib-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 700 19px Tail;
+  gap: 12px;
+}
+.lib-name input {
+  flex: 1;
+  min-width: 0;
+  font: 600 17px system-ui;
+  border: 1px solid #87aaa3;
+  padding: 10px;
+  border-radius: 6px;
+  color: var(--paper);
+  background: #11383f;
+}
+.lib-error:not(:empty) {
+  color: #ffd18c;
+  font-weight: 600;
+}
+.lib-error:empty {
+  display: none;
+}
+@media (max-height: 670px) and (orientation: portrait) {
+  .game-library {
+    padding: calc(var(--top) + 6px) 12px calc(var(--bottom) + 6px);
+    gap: 8px;
+  }
+  .game-library nav {
+    grid-template-rows: minmax(155px, 1.4fr) repeat(2, minmax(105px, 1fr));
+    gap: 9px;
+  }
+  .lib-game {
+    padding: 10px 14px;
+  }
+  .game-library footer {
+    gap: 4px;
+  }
+}
+@media (orientation: landscape) and (min-width: 650px) {
+  .game-library {
+    max-width: 1024px;
+    gap: 12px;
+  }
+  .game-library nav {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: repeat(2, minmax(118px, 1fr));
+  }
+  .lib-last-light {
+    grid-row: 1/3;
+  }
+  .game-library footer {
+    align-items: center;
+    display: flex;
+    justify-content: space-between;
+  }
+  .game-library app-update {
+    gap: 18px;
+  }
+}
+.lib-fours {
+  width: 38%;
+  bottom: -10%;
+  right: 2%;
+  gap: 4%;
+}
+@media (orientation: landscape) and (min-width: 650px) and (max-height: 490px) {
+  .game-library {
+    padding-block: calc(var(--top) + 5px) calc(var(--bottom) + 5px);
+    gap: 7px;
+  }
+  .game-library header h1 {
+    font-size: 30px;
+  }
+  .game-library nav {
+    grid-template-rows: repeat(2, minmax(96px, 1fr));
+    gap: 9px;
+  }
+  .game-library footer {
+    padding: 0;
+  }
+  .lib-game {
+    padding: 8px 13px;
+  }
+  .lib-game:not(.lib-last-light) h2 {
+    font-size: 24px;
+  }
+  .lib-game > div > span {
+    margin-bottom: 0;
+  }
+  .lib-game small {
+    margin-top: 1px;
+  }
+}

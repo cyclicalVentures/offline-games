@@ -96,7 +96,7 @@ for (const engine of [webkit, chromium]) {
     // A failed install must leave a usable offline copy and the downloaded
     // files. A second tab can resume the download while the first stays open.
     const mainRequests=requests.get('index.html')!;
-    await page.getByRole('button',{name:'Play offline'}).or(page.getByTestId('fleet-local')).first().waitFor(wait);
+    await page.getByRole('button',{name:'Play offline'}).or(page.getByTestId('open-last-light')).or(page.getByTestId('fleet-local')).first().waitFor(wait);
     const other=await context.newPage();
     await other.goto(url+'update.html');
     await other.locator('app-update[data-phase=failed]').waitFor(wait);
@@ -153,7 +153,7 @@ for (const engine of [webkit, chromium]) {
       assert.match(await first.getByTestId('fleet-version').innerText(),/99\.0\.0-b0101/);
       await first.context().setOffline(true);
       await first.reload();
-      await first.getByTestId('fleet-local').waitFor(wait);
+      await first.getByTestId('open-last-light').waitFor(wait);
       assert.match(await first.locator('app-update[data-phase=offline]').innerText(wait),/ready to play/i);
     } finally { await fresh.close(); }
     console.log(engine.name()+': old install, new install, file progress, retry, offline launch, stale server and in-game restart passed.');

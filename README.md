@@ -1,6 +1,24 @@
-# Last Light
+# Offline Games
 
-Last Light is an offline naval strategy game for **two to four captains** on iPhone and Android. Play on one phone around a table or give each captain a phone and exchange orders by sound or local Wi-Fi. The fleet game takes place on the Reaches. In **Standard**, capture islands, assign bots to mine, load their ruby piles and bring **14 rubies home**. A rival can take what you’re carrying, or sail through your shore guns to raid your vault. [Play Last Light](https://cyclicalventures.github.io/offline-games/) · [Audio check](https://cyclicalventures.github.io/offline-games/?radio=1) · [Rulebook](docs/naval-game-rules.md)
+[Open the game library](https://cyclicalventures.github.io/offline-games/) on each phone. Install the PWA and open it once with internet access. Wait for **Ready offline**. Choose a game on every phone, then host or join on the same Wi-Fi network or personal hotspot.
+
+| Game | Players | How to play |
+| --- | --- | --- |
+| [Last Light](https://cyclicalventures.github.io/offline-games/?game=last-light) | 2–4 | Command a fleet, staff island mines and bring rubies home. Play on one phone, over Wi-Fi or by sound. |
+| [Catan Web](https://cyclicalventures.github.io/offline-games/?game=catan-web) | 2–6 over Wi-Fi | Choose **Install for offline play** once on each phone while online. Then choose **Host over Wi-Fi** or **Join a game**. Guests tap **Ready**, then the host starts. |
+| [Four Fathoms](https://cyclicalventures.github.io/offline-games/?game=four) | 2 | Tap a column to drop a disc. Connect four across, down or diagonally. Pass a phone or use Wi-Fi. |
+
+For Wi-Fi play the host taps **Pair a phone**. Each guest scans the host’s QR code and shows their reply code to the host. Pair one guest at a time. No internet or matchmaking server is needed after installation. Keep the host open. A phone can recover from a brief interruption, but fully closing the browser ends an active Four Fathoms or Catan Web table. Last Light has saved matches.
+
+### How the library works
+
+- The library launches each game separately. The two bundled games use the same Wi-Fi sessions, player IDs, validated messages and recovery code. Last Light exchanges sealed simultaneous orders. Four Fathoms sends one move at a time.
+- [Catan Web](https://github.com/sergeykrasilnikov1/catan-web) is an independently published browser application. Its [MIT license](https://github.com/sergeykrasilnikov1/catan-web/blob/main/LICENSE) credits Dillen Lim. Each phone downloads the publisher’s existing JavaScript and CSS directly, checks the file hashes and caches them separately. The browser application runs in an isolated frame. Its Local Tabs messages travel on paired data channels. The host sends a private reply only to the intended connection.
+- The embedded app cannot use external network services. Use the library’s **Pair a phone** command instead of the app’s invitation links. If the publisher replaces the pinned release, new installations require an updated package entry. Existing installed copies continue offline while the phone keeps its browser data. Removing the app from its library page deletes that download. Sharing a signed library update does not transfer separately installed apps.
+
+## Last Light
+
+Last Light is an offline naval strategy game for **two to four captains** on iPhone and Android. Play on one phone around a table or give each captain a phone and exchange orders by sound or local Wi-Fi. The fleet game takes place on the Reaches. In **Standard**, capture islands, assign bots to mine, load their ruby piles and bring **14 rubies home**. A rival can sink a loaded vessel, capture an island and take its pile, or sail through your shore guns to raid your vault. [Play Last Light](https://cyclicalventures.github.io/offline-games/?game=last-light) · [Audio check](https://cyclicalventures.github.io/offline-games/?radio=1) · [Rulebook](docs/naval-game-rules.md)
 
 ## Before boarding
 
@@ -33,9 +51,9 @@ To go back to the cover, choose **Menu → Leave game → Save and leave**. **Di
 
 ### Updating your phone
 
-Open Last Light from its Home Screen icon while online. The cover checks for a new build on launch and when you return to the game. **Check for updates** is also in **Menu**. The text shows how many files are saved. If a file fails, **Retry** continues the download. Finish an active match before choosing **Restart** for a rules update. Before starting a new table, check that every phone shows the same build and says **Ready offline**.
+Open Offline Games from its Home Screen icon while online. The cover checks for a new build on launch and when you return to the game. **Check for updates** is also in **Menu**. The text shows how many files are saved. If a file fails, **Retry** continues the download. Finish an active match before choosing **Restart** for a rules update. Before starting a new table, check that every phone shows the same build and says **Ready offline**.
 
-Fleet rules 17 introduce dedicated miners and vessel salvage. Start a fresh table on the same rules version after updating your phones.
+Fleet rules 18 change combat. Ships defending their own port, outpost or lighthouse fire first when both sides act on the same turn. A damaged flagship keeps its rubies. The shooter earns titanium for each system disabled and takes the full cargo of any vessel it sinks. Start a fresh match after updating all phones.
 
 A phone still showing 0.2.0 can use the standalone update page while online. It uses the same address on iPhone and Android. [Open the updater](https://cyclicalventures.github.io/offline-games/update.html)
 
@@ -47,7 +65,7 @@ Each chunk is saved locally before the receiver asks for the next offset. **Paus
 
 Both phones need the peer updater from **0.3.1** or later, installed online once. Offline sharing transfers the signed game and assets. The browser installs the service worker itself from the original site. For a shareable release, the publisher builds with the matching P-256 private key in `LAST_LIGHT_SIGNING_KEY_FILE`, `LAST_LIGHT_SIGNING_KEY`, or the publishing account’s `~/.config/last-light/release-signing.pem`. Only the public verification key is in the repository. Builds without the key still support the normal online updater and receiving signed releases.
 
-## Pick a game
+## Pick a game length
 
 | Length | Rubies home to win | Ceasefire | Safety cap | Approximate time |
 | --- | ---: | --- | ---: | ---: |
@@ -55,17 +73,17 @@ Both phones need the peer updater from **0.3.1** or later, installed online once
 | Standard | 14 | Rounds 1–3 | Round 20 | 70 minutes |
 | Long | 16 | Rounds 1–4 | Round 24 | 85 minutes |
 
-Every captain adds ten places around a common lighthouse. Two captains have 21 places, three have 31 and four have 41. An island–reef ring connects the shared frontiers. Each reef can support any number of ROVs. Your starting bay is sheltered, and frontier and inner-sea outposts produce double. A three-game campaign rotates home ports, starts fresh each game and adds the points. [Explore the fleet map](https://cyclicalventures.github.io/offline-games/docs/map-study.html)
+Every captain adds ten places around a common lighthouse. Two captains have 21 places, three have 31 and four have 41. An island–reef ring connects the shared frontiers. Each captain can send one bot diving at each reef per round. Your starting bay is sheltered, and frontier and inner-sea outposts produce double. A three-game campaign rotates home ports, starts fresh each game and counts wins. [Explore the fleet map](https://cyclicalventures.github.io/offline-games/docs/map-study.html)
 
 ## Your first round
 
-You start with 100 titanium, 60 energy, four bots aboard, two bots at your scrapyard and an empty landing craft. Sail your flagship to the power station and tap **Capture**. Send your landing craft to the second scrapyard to capture it. Tap the home port and build a bot. A Gunboat finishes this opening with **100 titanium and 48 energy**, both captured outposts and a bot waiting at home. **Ask the first mate** fills in the orders and lets you change them before you pull **Ready**.
+You start with 60 titanium, 50 energy, four bots aboard, two bots at your scrapyard and an empty landing craft. Sail your flagship to the power station and tap **Capture**. Transfer one bot to your landing craft and send it to the second scrapyard to capture it. Tap the home port and build a bot. A Gunboat finishes this opening with **54 titanium and 32 energy**, both captured outposts and a bot waiting at home. **Ask the first mate** fills in the orders and lets you change them before you pull **Ready**.
 
-Bots ashore make titanium or energy. An ROV on a reef mines into its own three-ruby hold. Two rubies wait at the dark lighthouse. After the ceasefire its keeper earns two more per round. Your home port builds bots and vessels wherever your flagship is. Use **Upgrades** to fit one flagship upgrade at the end of a round at a place you own. Upgrades add weight and abilities across seven paths. A full-speed course costs three times the ship’s weight. Choose **Fix now** to pay a repair bill before sailing, or let the crew work. A shooter earns new titanium equal to the repair bill for a system disabled or vessel sunk. [Upgrades, vessels and action order](docs/naval-ship-modules.md)
+Bots ashore make titanium or energy. The lighthouse starts empty. After the ceasefire, light the lamp and assign a miner to earn one ruby per round. Your home port builds bots and vessels wherever your flagship is. Use **Upgrades** to fit one flagship upgrade at the end of a round at a place you own. Upgrades add weight and abilities across seven paths. A full-speed course costs three times the ship’s weight. Choose **Fix now** to pay a repair bill before sailing, or let the crew work. A shooter earns new titanium equal to the repair bill for a system disabled or vessel sunk. [Upgrades, vessels and action order](docs/naval-ship-modules.md)
 
 The strip above the map shows what you have and what your orders would earn this round. Tap **Bots and income** for the names and locations of your bots and a breakdown by outpost. Tap **Orders** beside **Ready** to review or change your plan. When ships share a place, tap the group to pick a ship or inspect the outpost. A build stays in the home port queue until you cancel it or the round ends.
 
-Every owned island adds one ruby to its pile each round. A ship at your island or your lighthouse loads the pile automatically. Dock at your own port to empty the hold into your vault. Hit a rival flagship to take one ruby or sink a vessel to take everything aboard. A flagship that gets past a rival port’s two shore-gun shots can raid its vault for up to two. Your vault also pays for submarines and level 3 upgrades.
+A staffed island mine adds two rubies to its pile each round. A ship at your island or your lighthouse loads the pile automatically. Dock at your own port to empty the hold into your vault. Hit a rival flagship to take one ruby or sink a vessel to take everything aboard. A flagship that gets past a rival port’s two shore-gun shots can raid its vault for up to two. Your vault also pays for submarines and level 3 upgrades.
 
 Vaults are checked after builds. If someone reaches the target, or the safety cap is reached, the fullest vault wins. Tied captains count outposts, then share the win if still tied. The scoreboard shows vaults and cargo aboard visible ships. A three-game campaign counts wins, then total rubies delivered. [Screen and replay](docs/naval-game-screen.md) · [Balance notes](docs/naval-charts.md#bringing-rubies-home-in-simulation)
 
@@ -73,9 +91,11 @@ Vaults are checked after builds. If someone reaches the target, or the safety ca
 
 | Responsibility | Source |
 | --- | --- |
+| Game library, external app installation and local tab transport | `src/library/` |
+| Four Fathoms | `src/games/four/` |
 | Fleet state, named places, ship holds, piles and vaults | `src/games/naval/fleet/model.ts`, `map.ts`, `rubies.ts`, `game.ts` |
 | Crew transfers, sailing costs, repairs, upgrades and first mate | `src/games/naval/fleet/planning.ts`, `upgrades.ts`, `mate.ts` |
-| Simultaneous shots, armor, sonar, captures and observations | `src/games/naval/fleet/combat.ts`, `visibility.ts` |
+| Defensive fire, attacks, armor, sonar, captures and observations | `src/games/naval/fleet/combat.ts`, `visibility.ts` |
 | Fleet orders, config and deterministic session adapter | `src/games/naval/fleet/orders.ts` |
 | Portrait game, fleet dock, upgrades, replay and results | `src/games/naval/fleet/ui/` |
 | Shared pass-and-play, Wi-Fi and acoustic controller, sealed rounds and saves | `src/play/table-controller.ts`, `local-room.ts`, `turn-batch.ts`, `src/net/host-session.ts`, `client-session.ts` |
@@ -156,6 +176,8 @@ With the preview running, install Chromium and WebKit and exercise the same cont
 ```sh
 npx playwright-core install chromium webkit
 npm run test:browser
+# This separate integration check downloads the optional app from its publisher.
+npx tsx scripts/e2e-library.ts --external --phones=3 --background
 ```
 
 These commands run the Fleet checks and reproduce the balance audit.

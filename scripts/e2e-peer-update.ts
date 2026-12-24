@@ -66,7 +66,7 @@ const menu = async (p: Page) => {
   await click(p, '[data-action="share-update"]');
 };
 async function ready(p: Page) {
-  await p.goto(scope);
+  await p.goto(scope+'?game=last-light');
   await p.waitForFunction(() => !!document.querySelector('app-update[data-offline-ready=true]'));
 }
 try {
@@ -236,7 +236,7 @@ try {
   assert.ok((await rx.getByTestId('fleet-version').innerText()).includes(current));
   await rx.close();
   rx = await receiver.newPage();
-  await rx.goto(scope);
+  await rx.goto(scope+'?game=last-light');
   await rx.getByTestId('fleet-local').waitFor();
   assert.ok((await rx.getByTestId('fleet-version').innerText()).includes(current));
   // The receiver can serve the signed build to a third captain. Same builds end after the offer.

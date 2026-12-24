@@ -1,0 +1,198 @@
+/** Install while online, take the origin offline and pair independent browsers over WebRTC. */
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { chromium, webkit, type Page } from 'playwright-core';
+import { exchangeCodes, trackChannels, interruptPhone } from './wifi-pair';
+const site = process.argv.slice(2).find((s) => s.startsWith('http')) ?? 'http://localhost:4173/';
+let online = true;
+const proxy = createServer(async (req, res) => {
+  try {
+    if (!online) {
+      res.writeHead(503).end();
+      return;
+    }
+    const url = new URL(req.url!.slice(1), site);
+    if (url.origin !== new URL(site).origin) throw Error('Bad origin');
+    const data = await fetch(url);
+    res
+      .writeHead(data.status, {
+        'Content-Type': data.headers.get('content-type') ?? 'application/octet-stream',
+        'Cache-Control': 'no-store',
+      })
+      .end(Buffer.from(await data.arrayBuffer()));
+  } catch {
+    res.writeHead(502).end();
+  }
+});
+await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+const origin = 'http://127.0.0.1:' + (proxy.address() as { port: number }).port + '/';
+const chrome = await chromium.launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
+const safari = await webkit.launch();
+const errors: string[] = [];
+const guestApp = (p: Page) => p.frameLocator('iframe');
+const partner = process.argv.includes('--external');
+const players = Number(process.argv.find((s) => s.startsWith('--phones='))?.slice(9) || 2);
+assert.ok(players >= 2 && players <= 6);
+const reverse = process.argv.includes('--reverse');
+const phones: Page[] = [];
+const open = async (p: Page, id: string) => {
+  await p.goto(origin);
+  await p.getByTestId('open-' + id).click();
+};
+try {
+  for (const b of Array.from({ length: players }, (_, i) => (i % 2 ? safari : chrome))) {
+    const p = await b.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    if (process.argv.includes('--background')) await trackChannels(p);
+    phones.push(p);
+    p.setDefaultTimeout(18000);
+    p.on('pageerror', (e) => errors.push(e.message));
+    p.on('console', (m) => {
+      if (m.type() === 'error' && process.argv.includes('--inspect'))
+        console.log('error', m.text().slice(0, 240));
+    });
+    p.on('request', (r) => {
+      if (!online && r.url().startsWith('https:')) errors.push(r.url());
+    });
+    await p.goto(origin);
+    await p.waitForFunction(() => !!document.querySelector('app-update[data-offline-ready=true]'));
+    if (partner) {
+      await p.getByTestId('open-catan-web').click();
+      await p.locator('[data-role=install]').click();
+      await p.locator('[data-role=host]').waitFor();
+    }
+  }
+  if (reverse) phones.reverse();
+  const [host, guest] = phones;
+  online = false;
+  for (const key of partner ? ['four', 'catan-web'] : ['four']) {
+    const group = key === 'four' ? phones.slice(0, 2) : phones;
+    for (const [i, p] of group.entries()) {
+      await open(p, key);
+      await p.locator('input[name=name]').fill(['Harper', 'Rowan', 'Sage', 'Riley', 'Morgan', 'Parker'][i]);
+      await p.locator('[data-role=' + (i ? 'join' : 'host') + ']').click();
+      if (i) {
+        await host.locator('[data-role=pair],[data-pair]').first().click();
+        await exchangeCodes(host, p);
+        console.log('Paired', key, i + 1);
+      }
+    }
+    if (key === 'four') {
+      await host.locator('[data-start]').click();
+      for (const p of group) {
+        const piece = p.locator('.four-cell').first();
+        await piece.waitFor();
+        const size = await piece.boundingBox();
+        assert.ok(
+          size && size.width > 26 && Math.abs(size.height - size.width) <= 1,
+          'The disc must be round and visible.',
+        );
+      }
+      for (const [i, col] of [0, 1, 0, 1, 0, 1, 0].entries()) {
+        await phones[i % 2].locator('[data-col="' + col + '"]').click();
+        await Promise.all(group.map((p) => p.getByText(new RegExp('· ' + (i + 1) + ' moves')).waitFor()));
+      }
+      for (const p of group) {
+        assert.equal(await p.locator('.four-win').count(), 4);
+        assert.match(await p.locator('h1').innerText(), /Harper wins/);
+      }
+      await guest.locator('[data-again]').click();
+      await Promise.all(group.map((p) => p.getByText('Game 2 · 0 moves').waitFor()));
+      console.log('Four Fathoms matched through a win and rematch with the origin offline.');
+    } else {
+      const h = guestApp(host);
+      for (const p of group.slice(1)) {
+        const g = guestApp(p);
+        console.log('Waiting for guest', phones.indexOf(p));
+        await g.getByRole('button', { name: /^ready$/i }).click();
+      }
+      await h.getByRole('button', { name: /start game/i }).click();
+      for (const p of group) {
+        await guestApp(p)
+          .getByRole('button', { name: /Leave Room/i })
+          .waitFor({ state: 'hidden' });
+        await p.waitForTimeout(450);
+        const body = await guestApp(p).locator('body').innerText();
+        assert.match(body, /place a starting settlement|[Ss]etup|settlement/i);
+        assert.match(body, /Harper/);
+        assert.match(body, /Rowan/);
+      }
+      console.log(
+        'Paired',
+        group.length,
+        'independent installs, joined, readied and started the external app offline.',
+      );
+      if (process.argv.includes('--background')) {
+        await interruptPhone(guest, 1400);
+        await guest.waitForFunction(
+          () => document.querySelector('.lib-bar [role=status]')?.textContent === '1 phone paired',
+        );
+        await guestApp(guest)
+          .getByText(/settlement/i)
+          .first()
+          .waitFor();
+        console.log('Guest recovered without another pairing.');
+      }
+      // Exercise the installed app's existing controls. Confirm each placement
+      // reaches every phone, even when a guest was disconnected mid-session.
+      for (let i = 0; i < group.length * 2; i++) {
+        let current: Page | undefined;
+        for (const p of group) {
+          const text = await guestApp(p).locator('body').innerText();
+          if (text.includes('Your turn')) current = p;
+        }
+        assert.ok(current, 'Expected an active player');
+        const active = guestApp(current);
+        await active.locator('circle[fill=transparent][style*="pointer"]').first().dispatchEvent('click');
+        await Promise.all(
+          group.map((p) =>
+            guestApp(p)
+              .getByText(/(starting|initial) road|place a road/i)
+              .first()
+              .waitFor({ timeout: 7500 }),
+          ),
+        );
+        await active.locator('line[stroke=transparent][style*="pointer"]').first().dispatchEvent('click');
+        await Promise.all(
+          group.map((p) =>
+            guestApp(p)
+              .getByText(/(starting|initial) road|place a road/i)
+              .first()
+              .waitFor({ state: 'hidden', timeout: 7500 }),
+          ),
+        );
+        // While hovering, the app can render a translucent preview piece.
+        // The final board has no preview and must agree at every position.
+      }
+      const layouts = await Promise.all(
+        group.map((p) =>
+          guestApp(p)
+            .locator('g.settlement-piece')
+            .evaluateAll((ps) => [...new Set(ps.map((piece) => piece.getAttribute('transform')))].sort()),
+        ),
+      );
+      assert.equal(layouts[0].length, group.length * 2);
+      for (const positions of layouts) assert.deepEqual(positions, layouts[0]);
+      console.log('All', group.length * 4, 'opening placements reached every connected browser.');
+    }
+  }
+  assert.deepEqual(errors, []);
+} catch (err) {
+  for (const p of phones) {
+    for (const frame of p.frames())
+      console.log(
+        (
+          await frame
+            .locator('body')
+            .innerText()
+            .catch(() => '')
+        ).slice(0, 470),
+      );
+  }
+  console.log(errors);
+  throw err;
+} finally {
+  proxy.closeAllConnections();
+  proxy.close();
+  await chrome.close();
+  await safari.close();
+}

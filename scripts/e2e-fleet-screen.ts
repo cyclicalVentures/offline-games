@@ -80,7 +80,7 @@ for (const engine of engines) {
       p.on('pageerror', (error) => errors.push(error.message));
       if (installed)
         await p.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
-      await p.goto(url);
+      await p.goto(new URL('?game=last-light', url).href);
       await p.getByTestId('fleet-local').waitFor();
       const top = installed ? 54 : 0,
         bottom = installed ? 34 : 0;

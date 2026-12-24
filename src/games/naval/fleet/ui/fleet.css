@@ -3220,3 +3220,7 @@ body:has(.fl-app) {
 .fl-winning-run { flex: none; animation: fl-ruby-pulse 1.5s ease-in-out infinite alternate; }
 @keyframes fl-ruby-pulse { to { transform: scale(1.25); filter: drop-shadow(0 0 2px #ff8290); } }
 @media (prefers-reduced-motion: reduce) { .fl-winning-run { animation: none; } }
+
+.fl-library-link { color: var(--cream); font: 700 16px var(--cond); text-decoration: none; display: inline-flex; align-items:center; min-height:36px; }
+.fl-library-link .fl-icon { width: 15px; }
+@media (max-width: 365px) { .fl-cover .fl-cover-nav { gap: 4px; } }

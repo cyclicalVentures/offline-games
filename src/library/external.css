@@ -1,0 +1,67 @@
+.lib-card .lib-remove {
+  background: none;
+  border: 0;
+  color: #c4d5ce;
+  font-size: 16px;
+  text-decoration: underline;
+}
+.lib-card details {
+  font-size: 14px;
+}
+.lib-card summary {
+  cursor: pointer;
+  padding-block: 8px;
+}
+.lib-session {
+  position: fixed;
+  inset: 0;
+  background: #0f172a;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  padding: var(--top) var(--right) var(--bottom) var(--left);
+}
+.lib-session .lib-bar {
+  background: #0c3039;
+  padding: 3px 7px;
+  font: 700 16px Tail;
+}
+.lib-session .lib-bar button {
+  font-size: 17px;
+  min-height: 38px;
+  padding: 0 8px;
+}
+.lib-session [data-loading] {
+  grid-area: 2/1/3/2;
+  display: grid;
+  place-content: center;
+  z-index: 1;
+  background: #082e36;
+}
+.lib-session iframe {
+  grid-area: 2/1/3/2;
+  border: none;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: #0f172a;
+}
+.lib-session dialog {
+  background: #123a40;
+  color: #fff3ce;
+  padding: 20px;
+  border: 1px solid #b59961;
+  border-radius: 10px;
+  width: min(90%, 360px);
+}
+.lib-session dialog::backdrop {
+  background: #00131ddd;
+}
+.lib-session dialog button {
+  font: 700 19px Tail;
+  border-radius: 6px;
+  padding: 9px 16px;
+  background: var(--gold);
+  border: none;
+  color: #12343d;
+  margin: 20px 6px 0 0;
+}

@@ -1,7 +1,11 @@
 async function mount() {
   const root = document.getElementById('app')!;
   const query = new URLSearchParams(location.search);
-  if (!query.has('radio')) {
+  const game = query.get('game');
+  if (!query.has('radio') && game !== 'last-light' && !query.has('classic')) {
+    const { mountLibrary } = await import('./library');
+    await mountLibrary(root, game);
+  } else if (!query.has('radio')) {
     let store: Storage | undefined;
     try {
       store = window.localStorage;

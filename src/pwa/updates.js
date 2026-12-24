@@ -41,9 +41,9 @@
     if (version !== build && !recovery()) {
       set('ready','Update ' + short(version) + ' is ready.', 'Restart');
       // A captain writing orders chooses when to restart in Menu.
-      if (document.querySelector('.fl-cover') && !document.querySelector('[role="dialog"]')) restartSoon(version);
+      if (document.querySelector('.fl-cover, .game-library') && !document.querySelector('[role="dialog"]')) restartSoon(version);
     } else if (recovery()) {
-      set('ready','Download complete. Opening Last Light…','Open game');
+      set('ready','Download complete. Opening your games…','Open game');
       restartSoon(version);
     } else if (!navigator.onLine) offline();
     else if (serverFailed) cannotCheck();
@@ -65,7 +65,7 @@
   function restartSoon(version) {
     clearTimeout(restartTimer);
     restartTimer = setTimeout(() => {
-      if (recovery() || document.querySelector('.fl-cover') && !document.querySelector('[role="dialog"]')) openGame(version);
+      if (recovery() || document.querySelector('.fl-cover, .game-library') && !document.querySelector('[role="dialog"]')) openGame(version);
     },900);
   }
   function send(type) {
