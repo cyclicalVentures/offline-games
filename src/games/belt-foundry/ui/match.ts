@@ -103,7 +103,7 @@ export function buildSummary(ui: Bridge) {
 export class Live {
   private pending = 0;
   get busy() {
-    return this.pending > 0;
+    return this.pending > 0 || this.session.pending.length > 0;
   }
   private values = new Map<string, string>();
   input(input: HTMLInputElement) {
@@ -135,7 +135,31 @@ export class Live {
     readonly ui: Bridge,
     readonly session: BeltSession,
     readonly signal: AbortSignal,
-  ) {}
+  ) {
+    let timer: number | undefined;
+    const link = () => {
+      clearTimeout(timer);
+      this.offerPair = false;
+      if (session.link.state === 'reconnecting')
+        timer = window.setTimeout(() => {
+          this.offerPair = true;
+          if (ui.panel === 'menu') ui.render();
+        }, 3000);
+    };
+    link();
+    const off = session.subscribe((reason) => {
+      if (reason === 'link') link();
+    });
+    signal.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer);
+        off();
+      },
+      { once: true },
+    );
+  }
+  private offerPair = false;
   get ship() {
     return Number(this.ui.ship?.key);
   }
@@ -162,6 +186,11 @@ export class Live {
   }
   async send(cmd: Command, accepted?: (r: Receipt) => void) {
     if (this.signal.aborted) return;
+    if (this.session.pause) {
+      this.ui.panel = 'menu';
+      this.ui.toast('Match paused. Resume play before sending orders.');
+      return;
+    }
     if (!parseCommand(cmd)) {
       this.ui.toast('Check the amounts, name or selected position.');
       return;
@@ -206,13 +235,18 @@ export class Live {
     }
     const pause = s.pause;
     const waiting = pause?.waitingFor.map((i) => v.corps[i].name).join(', ');
+    const manual = pause && (pause.reason === 'asked' || pause.reason === 'restored');
+    const resume = manual && pause.waitingFor.includes(v.seat);
+    const pair = this.offerPair || ['unpaired', 'lost'].includes(s.link.state);
+    const save = s.mode === 'guest' ? 'Host saved' : 'Saved';
     return `<div class="row"><span>${title(s.mode)} · ${title(s.link.state)}</span><span>${displayTime(v.tick)}</span></div>
-      <small>Saved at ${displayTime(s.savedTick)} · ${s.pending.length} awaiting confirmation</small>
+      <small>${save} at ${displayTime(s.savedTick)} · ${s.pending.length} awaiting confirmation</small>
+      ${s.pending.map(({ seq, command }) => `<span class="gold">#${seq} · ${title(command.type)} · Awaiting host</span>`).join('')}
       ${s.link.problem ? '<p role="alert">' + esc(s.link.problem) + '</p>' : ''}
-      ${pause ? `<h3>Paused · ${words(pause.reason)}</h3><p>${pause.resumesIn !== null ? 'Resuming in ' + Math.ceil(pause.resumesIn / 1000) + 's' : waiting ? 'Waiting for ' + esc(waiting) : 'Ready when you are'}</p>` : ''}
-      ${['unpaired', 'lost'].includes(s.link.state) ? button('pair', 'Reconnect phone', 'link', 'go') : ''}
-      ${pause ? button('resume', 'Resume', 'play', 'go') : button('pause', 'Pause', 'pause')}
-      <div class="actions">${button('save', 'Save', 'save')}${button('exit', 'Save & exit', 'back', 'go')}</div>
+      ${pause ? `<h3>Paused · ${words(pause.reason)}</h3><p role="status">${pause.resumesIn !== null ? 'Resuming in ' + Math.ceil(pause.resumesIn / 1000) + 's' : waiting ? 'Waiting for ' + esc(waiting) : 'Keep the match open and retry saving.'}</p>` : ''}
+      ${pair ? button('pair', 'Reconnect phone', 'link', 'go') : ''}
+      ${!pause ? button('pause', 'Pause', 'pause') : resume ? button('resume', 'Resume', 'play', 'go') : ''}
+      <div class="actions">${button('save', s.mode === 'guest' ? 'Save seat' : 'Save', 'save')}${button('exit', 'Save & exit', 'back', 'go')}</div>
       ${button('guide', 'First delivery', 'bot')}${button('help', 'How to play', 'help')}${button('motion', this.ui.el.classList.contains('calm') ? 'Use system motion' : 'Reduce motion', 'layers')}
       ${button('draw', v.corps[v.seat].offersDraw ? 'Withdraw draw offer' : 'Offer draw')}
       ${button('concede', 'Concede…', undefined, 'danger')}`;
@@ -394,14 +428,17 @@ export class Live {
       case 'save':
         return safe(async () => {
           await session.save();
-          ui.toast('Saved at ' + displayTime(session.savedTick));
+          ui.toast(
+            session.mode === 'guest'
+              ? 'Saved your seat. The host keeps the match.'
+              : 'Saved at ' + displayTime(session.savedTick),
+          );
         });
       case 'pause':
         session.askPause();
         return true;
       case 'resume':
         session.resume();
-        ui.panel = '';
         return true;
       case 'pair':
         return safe(() => session.pair());

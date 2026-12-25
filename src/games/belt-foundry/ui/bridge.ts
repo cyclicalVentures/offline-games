@@ -130,6 +130,7 @@ export class Bridge {
   private pointers?: Pointers;
   private maps = new Set<string>();
   private timer?: number;
+  private paused = false;
   private actionFocus?: HTMLElement;
   private dragging = false;
   private graph = '';
@@ -207,19 +208,6 @@ export class Bridge {
     el.addEventListener('keydown', (e) => this.keyboard(e), { signal });
     el.addEventListener('pointerdown', (e) => this.drag(e), { signal });
     if (session) {
-      if (session.mode === 'solo')
-        document.addEventListener(
-          'visibilitychange',
-          () => {
-            if (document.hidden && session.phase === 'playing' && !session.pause) {
-              session.askPause();
-              void session.save().catch((e) => {
-                if (!signal.aborted) this.toast(String(e));
-              });
-            }
-          },
-          { signal },
-        );
       let frame = 0,
         previous = 0,
         lastView = 0;
@@ -246,7 +234,8 @@ export class Bridge {
       };
       frame = requestAnimationFrame(draw);
       const off = session.subscribe((reason) => {
-        if (reason === 'pause' || reason === 'link' || reason === 'saved') this.refresh();
+        if (reason === 'pause' || reason === 'link' || reason === 'saved' || reason === 'receipt')
+          this.refresh();
       });
       signal.addEventListener(
         'abort',
@@ -298,7 +287,10 @@ export class Bridge {
         s.own.route.map((p) => ({ x: p.x, y: p.y, angle: toRadians(p.heading) })),
       ]),
     );
-    if (session.pause || (view.result && !old.result)) this.panel = 'menu';
+    // A peer, countdown or reconnect can change this without a local button press.
+    if (this.paused && !session.pause && this.panel === 'menu') this.panel = '';
+    if ((session.pause && !this.paused) || (view.result && !old.result)) this.panel = 'menu';
+    this.paused = !!session.pause;
     this.render();
   }
   toast(msg: string) {

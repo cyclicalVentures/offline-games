@@ -8,7 +8,6 @@ import { tabs } from './widgets';
 
 // The simulation stays off the title and practice screens.
 const sessions = () => import('../net/index.ts');
-export const multiplayer = Object.keys(import.meta.glob('../net/guest.ts')).length > 0;
 
 export class Launcher {
   private scope?: AbortController;
@@ -121,18 +120,20 @@ export class Launcher {
     const host = mode !== 'guest',
       solo = mode === 'solo';
     const paired = solo || link.state === 'connected';
+    const busyPairing = link.state === 'pairing' || link.state === 'syncing';
+    const options = host
+      ? `<small>Industrial rivals are idle. Trading and production are active. Combat is unavailable.</small>
+      <div class="row">Industrial rivals ${tabs('rivals', Object.fromEntries(Array.from({ length: MAX_RIVALS + 1 }, (_, i) => [i, String(i)])), String(rivals))}</div>
+      ${rivals ? tabs('skill', Object.fromEntries(SKILLS.map((k) => [k, words(k)])), skill) : ''}
+      <label class="row">Map seed <input name="seed" inputmode="numeric" maxlength="10" placeholder="Random" value="${esc(this.seed)}"></label>`
+      : paired
+        ? `<span>${rivals} rivals${rivals ? ' · ' + words(skill) : ''}</span>`
+        : '';
     this.window(`
       <div class="row"><h3>${solo ? 'Solo' : host ? 'Host over Wi-Fi' : 'Join over Wi-Fi'}</h3><span>${solo ? 'On this phone' : words(link.state)}</span></div>
       ${l.seats.map((s) => `<div class="row"><span>${esc(s.name)}${s.you ? ' · You' : ''}</span><b class="${s.ready ? 'mint' : 'sky'}">${s.ready ? 'Ready' : s.connected ? 'Connected' : 'Waiting'}</b></div>`).join('')}
-      ${
-        host
-          ? `<small>Industrial rivals are idle in this build. Trading and production are active. Combat is unavailable.</small>
-        <div class="row">Industrial rivals ${tabs('rivals', Object.fromEntries(Array.from({ length: MAX_RIVALS + 1 }, (_, i) => [i, String(i)])), String(rivals))}</div>
-        ${tabs('skill', Object.fromEntries(SKILLS.map((k) => [k, words(k)])), skill)}
-        <label class="row">Map seed <input name="seed" inputmode="numeric" maxlength="10" placeholder="Random" value="${esc(this.seed)}"></label>`
-          : `<span>${rivals} rivals · ${words(skill)}</span>`
-      }
-      ${!solo ? '<p>Use the same local Wi-Fi or hotspot. Choose the other phone in the lobby or exchange codes.</p>' : ''}
+      ${options}
+      ${!paired && !link.problem ? '<p>Use the same Wi-Fi or hotspot. Pair the two phones to play.</p>' : ''}
       ${link.problem ? `<p role="alert">${esc(link.problem)}</p>` : ''}
       <div class="actions">${
         paired
@@ -146,7 +147,7 @@ export class Launcher {
                 )
               : '') +
             (host ? button('start', 'Start match', 'play', 'hot', this.busy || (!solo && !l.canStart)) : '')
-          : button('pair', 'Pair phone', 'link', 'go', this.busy || link.state === 'pairing')
+          : button('pair', busyPairing ? 'Connecting…' : 'Pair phone', 'link', 'go', this.busy || busyPairing)
       }</div>`);
   }
   private async act(action: string) {

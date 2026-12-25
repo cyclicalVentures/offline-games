@@ -421,8 +421,14 @@
 .bf .setup input {
   width: 55%;
 }
-.bf .setup .tabs {
+.bf .setup .row .tabs {
   flex-shrink: 1;
+}
+.bf .setup .actions {
+  position: sticky;
+  bottom: 0;
+  background: #0e203e;
+  box-shadow: 0 0 0 6px #0e203e;
 }
 .bf .setup .tabs button {
   padding-inline: 7px;

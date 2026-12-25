@@ -86,9 +86,10 @@ async function match(p: Page, w: number) {
   await check('map', true);
   if (w === 844) {
     await background(p, true);
-    await p.getByText(/Paused · Asked/).waitFor();
+    await p.getByText(/Paused · Away/).waitFor();
     await background(p, false);
-    await key('resume');
+    await p.getByText(/Resuming in/).waitFor();
+    await p.locator('.sheet').waitFor({ state: 'hidden' });
   }
   await key('skip');
   await key('race');

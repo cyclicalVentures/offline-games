@@ -1,4 +1,4 @@
-import { Launcher, multiplayer } from './ui/launcher';
+import { Launcher } from './ui/launcher';
 import './ui/base.css';
 import './ui/bridge.css';
 import './ui/builder.css';
@@ -33,14 +33,12 @@ export function mountBelt(root: HTMLElement, name: string) {
     el.innerHTML = home(
       !practice
         ? `${button('solo', 'Solo game', 'play', 'hot')}
-      ${multiplayer ? `<div class="actions">${button('hostMatch', 'Host', 'link')}${button('guest', 'Join', 'link')}</div>` : ''}
+      <div class="actions">${button('hostMatch', 'Host', 'link')}${button('guest', 'Join', 'link')}</div>
       <div class="actions">${button('slots', 'Resume', 'save')}${button('practice', 'Flight school', 'bot')}</div>`
         : `${button('play', 'Flight school', 'play', 'hot')}
       ${saved ? button('resume', 'Resume plan', 'save', 'go') : ''}
       <div class="actions">${button('host', 'Host demo', 'link')}${button('join', 'Join demo', 'link')}</div>`,
-      practice
-        ? 'Sample data only · Practice plans do not affect matches.'
-        : note || (!multiplayer ? 'Solo available · Paired practice in Flight school.' : ''),
+      practice ? 'Sample data only · Practice plans do not affect matches.' : note,
     );
     el.onclick = async (e) => {
       const key = (e.target as Element).closest<HTMLElement>('[data-do]')?.dataset.do;
