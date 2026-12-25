@@ -4,14 +4,21 @@ import { strict as assert } from 'node:assert';
 import { mkdir } from 'node:fs/promises';
 import { chromium, webkit, type Page } from 'playwright-core';
 import { createServer, preview as serveBuild } from 'vite';
+import { viewport, widths } from './belt-foundry-viewport';
 import { exchangeCodes } from './wifi-pair';
 
 const shots = process.env.BELT_SHOTS;
 if (shots) await mkdir(shots, { recursive: true });
 const preview = process.argv.includes('--production');
+const mobile = process.argv.includes('--mobile');
+const before = process.argv.includes('--before');
 const loopback = { host: '127.0.0.1', port: 0 };
 const server = preview
-  ? await serveBuild({ preview: loopback, logLevel: 'error' })
+  ? await serveBuild({
+      build: { outDir: process.env.BELT_DIST ?? 'dist' },
+      preview: loopback,
+      logLevel: 'error',
+    })
   : await (await createServer({ server: loopback, logLevel: 'error' })).listen();
 const origin = server.resolvedUrls!.local[0];
 let offline = false;
@@ -81,6 +88,31 @@ async function open(i: number) {
   return p;
 }
 let host: Page, guest: Page;
+async function inspectPair(state: string, control: string) {
+  if (!mobile) return;
+  for (const p of [host, guest]) {
+    const initial = p.viewportSize()!;
+    const engine = p.context().browser()!.browserType().name();
+    const cdp = engine === 'chromium' ? await p.context().newCDPSession(p) : undefined;
+    const key = state === 'setup' && p === host ? 'pair' : control;
+    await button(p, key).waitFor();
+    for (const [w, h, edge] of [...widths, [393, 852, 59]]) {
+      await viewport(p, cdp, w, h, edge);
+      const name = engine + '-' + w + '-' + state;
+      await capture(p, name);
+      const action = button(p, key);
+      const visible = await action.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return [r.top + 1, r.bottom - 1].every((y) =>
+          el.contains(document.elementFromPoint(r.left + r.width / 2, y)),
+        );
+      });
+      if (!visible) failures.push(name + ' ' + key + ' needs scroll');
+    }
+    await viewport(p, cdp, initial.width, initial.height, 0);
+    await cdp?.detach();
+  }
+}
 async function pair() {
   await Promise.all([host, guest].map((p) => tap(p, 'pair')));
   await exchangeCodes(host, guest);
@@ -89,6 +121,7 @@ async function setup() {
   await Promise.all([tap(host, 'hostMatch'), tap(guest, 'guest')]);
   await tap(host, 'rivals:0');
   await host.locator('[name=seed]').fill('7');
+  await inspectPair('setup', 'pair');
   await pair();
 }
 async function start() {
@@ -99,6 +132,7 @@ async function start() {
   await Promise.all([tap(host, 'ready'), tap(guest, 'ready')]);
   await button(host, 'start').and(host.locator(':enabled')).waitFor();
   await capture(host, 'wifi-lobby');
+  await inspectPair('ready', 'ready');
   await tap(host, 'start');
   for (const p of [host, guest]) {
     await p.locator('[data-surface=map]>svg').waitFor();
@@ -336,7 +370,9 @@ async function reopen() {
     await tap(p, 'slots');
     await tap(p, 'slot:0');
   }
+  await inspectPair('reconnect', 'pair');
   await pair();
+  await inspectPair('restored', 'resume');
   for (const p of [host, guest]) {
     if (!preview)
       await p.waitForFunction(
@@ -546,6 +582,24 @@ async function production() {
     .waitFor();
   await guest.locator('.credits').filter({ hasText: '330' }).waitFor();
   await host.locator('.credits').filter({ hasText: '350' }).waitFor();
+  if (mobile && !before) {
+    await tap(guest, 'pickup:iron');
+    assert.equal(await guest.locator('[name=amount]').inputValue(), '3');
+    await capture(guest, 'pickup');
+    await tap(guest, 'transfer');
+    await guest.getByText(/Waiting For Reach/i).waitFor();
+    const cancel = guest.locator('[data-do^="cancelTransfer:"]');
+    await cancel.tap();
+    await cancel.waitFor({ state: 'detached' });
+    await button(guest, 'cargoItem:iron')
+      .filter({ hasText: /0 · 3 · 0/ })
+      .waitFor();
+    await guest.locator('.credits').filter({ hasText: '330' }).waitFor();
+    await tap(guest, 'close');
+    console.log(
+      'Guest queued entire fill in two taps, cancelled before reach. Three still in depot, 330 credits.',
+    );
+  }
   await tap(guest, 'page:map');
   await tap(guest, 'cargo');
   const iron = button(guest, 'cargoItem:iron');
@@ -558,6 +612,7 @@ async function production() {
   await tap(guest, 'menu');
   await tap(guest, 'pause');
   await Promise.all([guest, host].map((p) => button(p, 'resume').waitFor()));
+  await inspectPair('paused', 'resume');
   for (const p of [guest, host]) {
     await tap(p, 'exit');
     await button(p, 'slots').waitFor();
@@ -610,7 +665,8 @@ try {
     await mismatch('catalog');
   }
 
-  assert.deepEqual(failures, []);
+  if (before) console.log('Before', failures);
+  else assert.deepEqual(failures, []);
 } catch (error) {
   for (const p of [guest!, host!])
     if (p && !p.isClosed()) {

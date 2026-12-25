@@ -119,9 +119,9 @@ export class Exchange {
               .join('')
           : '<p>No ' + (sell ? 'sellers' : 'buyers') + '</p>'
       }</div>`;
-    return `<div class="row"><h3>Order book</h3><span>Spread &nbsp;${bestAsk && bestBid ? fmt(bestAsk - bestBid) : '—'}</span></div>
+    return `<div class="row book-title"><h3>Order book</h3><span>Spread &nbsp;${bestAsk && bestBid ? fmt(bestAsk - bestBid) : '—'}</span></div>
       <div class="depth">${side(item.bids, false)}${side(item.asks, true)}</div>
-      <small>Best price first · up to five levels per side</small>${button('recipe:' + item.id, 'Production chain', 'layers')}`;
+      <div class="more-depth">${button('recipe:' + item.id, 'Production chain', 'layers')}</div>`;
   }
   history(item: Instrument) {
     const volume = item.book.volume;
@@ -163,7 +163,7 @@ export class Exchange {
           (this.resting ? 'Remainder rests on the book.' : 'Unfilled quantity cancels.')
         : `Estimated ${p.size}/${this.qty} · ${fmt(p.cost)} cr · avg ${fmt(p.avg!)} · ${fmt(diff)}% slippage`;
     const reserve = this.buy
-      ? `Max ${fmt(locked)} cr · ${this.qty} spaces`
+      ? `Max ${fmt(locked)} cr · ${this.qty} space${this.qty === 1 ? '' : 's'}`
       : `Reserve ${this.qty} units · floor ${fmt(this.price)} cr`;
     return { p, problem, summary, reserve };
   }
@@ -172,36 +172,41 @@ export class Exchange {
     const field = (name: string, title: string, value: number) =>
       `<div class="row">${button('digits:' + name, title, 'keypad', 'plain field-label')}${stepper(name, title, value, name === 'qty' ? 1 : 0.01, name === 'qty' ? 100000 : 1000000)}</div>`;
     const { problem, summary, reserve } = this.preview(item, cash, space);
-    return `<div class="stack" data-key="ticket">
-    ${
-      this.review
-        ? `<h3>Confirm ${types[this.kind].toLowerCase()} order</h3>
-      <div class="line">${good(item)}${label} ${this.qty} ${esc(item.label)} at ${this.buy ? 'most' : 'least'} ${fmt(this.price)} cr each</div>`
-        : `${tabs('side', { buy: 'Buy', sell: 'Sell' }, this.buy ? 'buy' : 'sell')}
-      <label class="row">Order type<select name="kind">${Object.entries(types)
-        .map(([k, v]) => `<option value="${k}" ${this.kind === k ? 'selected' : ''}>${v}</option>`)
-        .join('')}</select></label>
-      ${field('qty', 'Quantity', this.qty)}
-      ${field('price', this.resting ? 'Limit price' : this.buy ? 'Cap per unit' : 'Floor per unit', this.price)}
-      ${this.stop ? field('trigger', 'Trade trigger', this.trigger) : ''}`
-    }
-    <div class="stack estimate"><div class="row"><span>${this.buy ? fmt(cash) + ' cr free' : item.stock - item.locked + ' to sell'}</span><span>${space} spaces free</span></div>
-    <strong>${reserve}</strong><span>${summary}</span>
-    <small>${this.resting ? 'Unfilled units stay open until canceled.' : 'Immediate or cancel on execution.'} Quotes can change. Purchases stay at the depot.</small></div>
-    <div role="alert">${problem}</div></div>`;
+    const inputs = this.review
+      ? `<div class="stack trade-intent"><small>${types[this.kind]} order</small><h3>${label} ${this.qty} ${esc(item.label)}</h3><span>${this.buy ? 'At most' : 'At least'} ${fmt(this.price)} cr each</span>
+      ${this.stop ? '<span>Trigger ' + fmt(this.trigger) + ' cr</span>' : ''}</div>`
+      : `<div class="stack trade-fields">${field('qty', 'Quantity', this.qty)}
+      ${field('price', this.resting ? 'Limit price' : this.buy ? 'Cap each' : 'Floor each', this.price)}
+      ${this.stop ? field('trigger', 'Trigger', this.trigger) : ''}</div>`;
+    return `<div class="ticket-body" data-key="ticket">${inputs}
+    <div class="stack estimate">
+      <div class="row"><span>${this.buy ? fmt(cash) + ' cr free' : item.stock - item.locked + ' to sell'}</span><span>${space} spaces free</span></div>
+      <strong>${reserve}</strong>
+      ${problem ? '<div role="alert">' + problem + '</div>' : '<span>' + summary + '</span>'}
+      <small>${this.resting ? 'Remainder stays open.' : 'Unfilled units cancel.'} ${this.buy ? 'Delivery to depot.' : 'From depot.'}</small>
+    </div></div>`;
   }
-  private ticketActions(item: Instrument, cash: number, space: number) {
+  private ticketOptions() {
+    return `<div class="trade-options">
+      ${tabs('side', { buy: 'Buy', sell: 'Sell' }, this.buy ? 'buy' : 'sell')}
+      <span class="choice"><select name="kind" aria-label="Order type">${Object.entries(types)
+        .map(([k, v]) => `<option value="${k}" ${this.kind === k ? 'selected' : ''}>${v}</option>`)
+        .join('')}</select></span></div>`;
+  }
+  private ticketActions(item: Instrument, cash: number, space: number, pending: boolean) {
     const label = this.buy ? 'Buy' : 'Sell';
     const { problem } = this.preview(item, cash, space);
-    return `<div class="actions">
+    // Separate the review and confirm hit areas even for a rapid double tap.
+    return `<div class="actions ${this.review ? 'confirm-order' : ''}">
       ${button(this.review ? 'edit' : 'market:book', this.review ? 'Edit' : 'Back', 'back')}
-      ${button(this.review ? 'submit' : 'review', this.review ? 'Confirm ' + label.toLowerCase() : 'Review ' + label.toLowerCase(), 'check', 'hot', !!problem)}</div>`;
+      ${button(this.review ? 'submit' : 'review', this.review ? 'Confirm ' + label.toLowerCase() : 'Review ' + label.toLowerCase(), 'check', 'hot', !!problem || pending)}</div>`;
   }
-  html(items: Instrument[], cash: number, space: number, account: string) {
+  html(items: Instrument[], cash: number, space: number, account: string, pending = false) {
     const item = this.item(items);
     const quote = (p?: number) => (p === undefined ? '—' : fmt(p));
     const last = item.tape.at(-1);
-    return `<section class="exchange ${this.focus ? 'focused' : ''}" data-key="trade">
+    const ticket = this.tab === 'ticket';
+    return `<section class="exchange ${this.focus ? 'focused' : ''} ${ticket ? 'trading' : ''}" data-key="trade">
     <section class="listing"><div class="row"><h2>Exchange</h2>${button('portfolio', 'Portfolio', 'cargo')}</div>
     <div class="stockhead"><span>Resource</span><span>Stock · Held</span><span>Bid</span><span>Ask</span><span>Trades</span></div>
     <div class="scroll">${items
@@ -211,11 +216,11 @@ export class Exchange {
     <span>${i.stock} <small>· ${i.locked}</small></span><span class="mint">${quote(i.bids[0]?.[0])}</span><span class="coral">${quote(i.asks[0]?.[0])}</span>${spark(i.tape)}</button>`,
       )
       .join('')}</div></section>
-    <section class="detail" data-key="${esc(item.id)}"><div class="row">
-    <div class="line"><span class="list-back">${tool('list', 'All resources', 'back')}</span>${good(item)}<h3>${esc(item.label)}</h3></div>
-    <small>Last ${last ? fmt(last[1]) + ' · ' + clock(last[0]) : '—'}</small></div>
-    ${this.tab === 'ticket' ? '' : tabs('market', { book: 'Depth', chart: 'Trades', orders: 'My orders' }, this.tab)}
+    <section class="detail" data-key="${esc(item.id)}"><div class="row trade-head">
+    <div class="line">${ticket ? '' : '<span class="list-back">' + tool('list', 'All resources', 'back') + '</span>'}${good(item)}<h3>${esc(item.label)}</h3></div>
+    ${ticket && !this.review ? this.ticketOptions() : '<small>Last ' + (last ? fmt(last[1]) + ' · ' + clock(last[0]) : '—') + '</small>'}</div>
+    ${ticket ? '' : tabs('market', { book: 'Depth', chart: 'Trades', orders: 'My orders' }, this.tab)}
     <div class="scroll stack" data-key="${this.tab + this.review}">${this.tab === 'ticket' ? this.ticket(item, cash, space) : this.tab === 'chart' ? this.history(item) : this.tab === 'orders' ? account : this.depth(item)}</div>
-    ${this.tab === 'ticket' ? this.ticketActions(item, cash, space) : `<div class="actions">${button('side:buy', 'Buy · ' + quote(item.asks[0]?.[0]), undefined, 'go')}${button('side:sell', 'Sell · ' + quote(item.bids[0]?.[0]))}</div>`}</section></section>`;
+    ${this.tab === 'ticket' ? this.ticketActions(item, cash, space, pending) : `<div class="actions">${button('side:buy', 'Buy · ' + quote(item.asks[0]?.[0]), undefined, 'go')}${button('side:sell', 'Sell · ' + quote(item.bids[0]?.[0]))}</div>`}</section></section>`;
   }
 }

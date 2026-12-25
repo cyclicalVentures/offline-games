@@ -73,7 +73,8 @@
 }
 .bf .bill {
   display: grid;
-  grid-template-columns: 1.3fr 0.75fr 0.75fr 1fr;
+  grid-template-columns: minmax(0, 1fr) 15% 19% 15% 16%;
+  text-align: center;
   gap: 5px;
   align-items: center;
 }
@@ -126,4 +127,86 @@
   .bf .palette small {
     display: none;
   }
+}
+.bf .tools button {
+  flex-direction: column;
+  gap: 1px;
+  padding: 2px;
+  font-size: 14px;
+}
+.bf .tools button .bf-icon {
+  width: 21px;
+  height: 21px;
+}
+.bf .tools button:disabled {
+  opacity: 0.58;
+}
+.bf .palette .choice select {
+  padding-right: 27px;
+}
+@media (max-width: 535px) {
+  .bf .palette .choice {
+    align-self: center;
+    width: 108px;
+  }
+  .bf .palette .choice select {
+    width: 100%;
+  }
+  .bf .tools {
+    padding-block: 3px;
+  }
+}
+
+.bf .bill.headings {
+  font-size: 16px;
+  color: #b9d3ee;
+}
+.bf .bill > :first-child {
+  text-align: left;
+  justify-content: flex-start;
+  padding-inline: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.bf .part-row {
+  border-bottom: 1px solid var(--edge);
+  padding-bottom: 4px;
+}
+.bf .part-row .row button {
+  flex: none;
+}
+.bf .bill + .row {
+  gap: 6px;
+}
+.bf .confirm-bar button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: 4px;
+  white-space: normal;
+}
+@media (max-width: 400px) {
+  .bf .bill {
+    grid-template-columns: minmax(0, 1fr) 15% 20% 15% 17%;
+    gap: 2px;
+  }
+  .bf .bill.headings {
+    font-size: 14px;
+  }
+  .bf .bill button {
+    font-size: 15px;
+  }
+  .bf .confirm-bar .bf-icon {
+    display: none;
+  }
+}
+.bf .bill.headings {
+  position: sticky;
+  top: 0;
+  background: var(--deep);
+  z-index: 1;
+  padding-block: 2px;
+}
+.bf [data-key='materials'] .confirm-bar button,
+.bf [data-key='parts'] .confirm-bar button {
+  flex: 1 1 0;
 }

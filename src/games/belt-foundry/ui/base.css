@@ -446,3 +446,32 @@
 .bf .sheet .row > label {
   min-width: 0;
 }
+/* Native iOS selects can ignore the dark control background. */
+.bf select {
+  appearance: none;
+  -webkit-appearance: none;
+  color-scheme: dark;
+  color: #fff;
+  background: #142f54;
+  padding-right: 32px;
+}
+.bf .palette select {
+  padding-right: 30px;
+}
+.bf .choice {
+  position: relative;
+  display: block;
+  flex: none;
+}
+.bf .choice::after {
+  content: '';
+  position: absolute;
+  right: 13px;
+  top: calc(50% - 7px);
+  width: 8px;
+  height: 8px;
+  border: solid var(--sky);
+  border-width: 0 3px 3px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}

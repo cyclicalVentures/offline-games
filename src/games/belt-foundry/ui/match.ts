@@ -1,3 +1,5 @@
+import { PartsReview, stockForBuild } from './parts';
+import { totals } from './builder';
 import {
   CREDIT,
   MAX_NAME,
@@ -54,6 +56,8 @@ export function construction(ui: Bridge) {
   const parent = ui.ship.blocks.find(
     (p) =>
       p.part === 'airlock' &&
+      (!ui.build.newHull || ui.build.port === undefined || idOf(p) === ui.build.port) &&
+      !!ui.ship.own.modules[idOf(p)]?.built &&
       frontOf(placement(p)).some((c) =>
         modules.some(
           (m) => m.type === 'airlock' && c.x === m.x && c.y === m.y && m.rot === (placement(p).rot + 2) % 4,
@@ -66,8 +70,29 @@ export function construction(ui: Bridge) {
       )
     : -1;
   const clash = ui.build.newHull && ui.draft.pieces.some((m) => ui.ship.blocks.some((p) => overlap(m, p)));
-  const valid = modules.length > 0 && report.buildable && (!ui.build.newHull || (connect >= 0 && !clash));
-  return { modules, report, parent, connect, valid, clash };
+  const issue = report.issues[0];
+  const problem = clash
+    ? 'Move the drawing clear of the parent hull.'
+    : issue
+      ? {
+          outside: 'Move the marked part inside the grid.',
+          overlap: 'Separate the overlapping modules.',
+          detached: 'Connect the loose modules to the hull.',
+          blockedFront: 'Clear the space in front of the marked port or nozzle.',
+          noAccess: 'Add a corridor beside the isolated module.',
+          cutOff: 'Join the separated walkways.',
+          noCommand: 'Add a command cabin or bridge.',
+          noQuarters: 'Add quarters for the crew.',
+          noReactor: 'Add a reactor for power.',
+          noAirlock: 'Add an airlock.',
+        }[issue.code]
+      : ui.build.newHull && connect < 0
+        ? 'Face an airlock toward the selected parent port.'
+        : '';
+  // The host also supports incremental work. A finished editor drawing
+  // needs the shared operational checks as well, including stationary bases.
+  const valid = modules.length > 0 && report.buildable && report.operational && !problem;
+  return { modules, report, parent, connect, valid, clash, problem };
 }
 export function orderTicket(ui: Bridge): Command {
   const m = ui.market;
@@ -90,15 +115,23 @@ function cargoFree(ship: OwnShipView, k: Good) {
   return Math.max(0, (c.stock[k] ?? 0) - (c.held[k] ?? 0) - (c.unreachable[k] ?? 0));
 }
 export function buildSummary(ui: Bridge) {
-  const { valid, report: r, connect, clash } = construction(ui);
+  const { valid, report: r, problem } = construction(ui);
   const { draft } = ui;
-  if (!draft.pieces.length) return '';
-  return `<div class="row"><span>${r.mobile ? 'Ship' : 'Station'} · ${r.mass} mass</span><span>${r.robots} bots · ${r.hold} capacity</span></div>
-    <small>Generation ${r.output}/s · Demand ${r.demand}/s · ${r.operational ? 'Operational layout' : 'Incomplete layout'}</small>
-    ${r.issues.length ? `<div role="alert">${[...new Set(r.issues.map((i) => title(i.code)))].join(' · ')}</div>` : ''}
-    ${clash ? '<p role="alert">The new layout overlaps the parent hull. Choose a different port.</p>' : ''}
-    ${ui.build.newHull && connect < 0 ? '<p role="alert">Place the new airlock directly opposite the parent port, facing back toward it.</p>' : ''}
-    ${ui.live ? button('construct', ui.build.newHull ? 'Start new hull' : 'Queue construction', 'build', 'hot', !valid || ui.live.busy) : ''}`;
+  if (!draft.pieces.length) return { summary: '', action: '' };
+  return {
+    summary: `${problem ? '<p role="alert">' + esc(problem) + '</p>' : ''}
+    <div class="row"><span>${r.mobile ? 'Ship' : 'Station'} · ${r.mass} mass</span><span>${r.robots} bots · ${r.hold} capacity</span></div>
+    <small>Generation ${r.output}/s · Demand ${r.demand}/s · ${r.operational ? 'Operational layout' : 'Incomplete layout'}</small>`,
+    action: ui.live
+      ? button(
+          'construct',
+          ui.build.newHull ? 'Start new hull' : 'Queue construction',
+          'build',
+          'hot',
+          !valid || ui.live.busy,
+        )
+      : '',
+  };
 }
 export class Live {
   private pending = 0;
@@ -184,7 +217,7 @@ export class Live {
     if (s.work.find((w) => w.blocked)) return title(s.work.find((w) => w.blocked)!.blocked!);
     return title(s.activity);
   }
-  async send(cmd: Command, accepted?: (r: Receipt) => void) {
+  async send(cmd: Command, accepted?: (r: Receipt) => void, quiet = false) {
     if (this.signal.aborted) return;
     if (this.session.pause) {
       this.ui.panel = 'menu';
@@ -205,7 +238,8 @@ export class Live {
       if (this.signal.aborted) return;
       if (r.ok) accepted?.(r);
       if (!r.ok) this.ui.lessonState?.interrupt(message(r));
-      this.ui.toast(message(r));
+      if (!quiet) this.ui.toast(message(r));
+      return r;
     } catch (err) {
       if (!this.signal.aborted) this.ui.toast(String(err));
     } finally {
@@ -234,19 +268,41 @@ export class Live {
         ${button('race', 'Project standings', 'project')}${button('exit', 'Back to title', 'back')}`;
     }
     const pause = s.pause;
-    const waiting = pause?.waitingFor.map((i) => v.corps[i].name).join(', ');
+    const waiting = pause?.waitingFor
+      .filter((i) => i !== v.seat)
+      .map((i) => v.corps[i].name)
+      .join(', ');
     const manual = pause && (pause.reason === 'asked' || pause.reason === 'restored');
     const resume = manual && pause.waitingFor.includes(v.seat);
     const pair = this.offerPair || ['unpaired', 'lost'].includes(s.link.state);
     const save = s.mode === 'guest' ? 'Host saved' : 'Saved';
-    return `<div class="row"><span>${title(s.mode)} · ${title(s.link.state)}</span><span>${displayTime(v.tick)}</span></div>
-      <small>${save} at ${displayTime(s.savedTick)} · ${s.pending.length} awaiting confirmation</small>
-      ${s.pending.map(({ seq, command }) => `<span class="gold">#${seq} · ${title(command.type)} · Awaiting host</span>`).join('')}
-      ${s.link.problem ? '<p role="alert">' + esc(s.link.problem) + '</p>' : ''}
-      ${pause ? `<h3>Paused · ${words(pause.reason)}</h3><p role="status">${pause.resumesIn !== null ? 'Resuming in ' + Math.ceil(pause.resumesIn / 1000) + 's' : waiting ? 'Waiting for ' + esc(waiting) : 'Keep the match open and retry saving.'}</p>` : ''}
+    const state = !pause
+      ? 'In progress'
+      : pause.reason === 'asked'
+        ? 'Paused'
+        : pause.reason === 'restored'
+          ? 'Saved game'
+          : 'Paused · ' + words(pause.reason);
+    const status = !pause
+      ? ''
+      : pause.resumesIn !== null
+        ? 'Resuming in ' + Math.ceil(pause.resumesIn / 1000) + 's'
+        : pause.reason === 'saveFailed'
+          ? 'Keep this window open and retry saving.'
+          : waiting
+            ? (resume ? 'Resume with ' : 'Waiting for ') + esc(waiting)
+            : resume
+              ? 'Ready to resume'
+              : 'Waiting for connection';
+    return `<div class="row session-state">
+      <h3 class="${pause ? 'gold' : 'mint'}">${esc(state)}</h3><span class="line">${s.mode === 'solo' ? 'Solo' : title(s.mode) + ' · ' + title(s.link.state)} ${displayTime(v.tick)}</span></div>
+      ${status ? '<span role="status">' + status + '</span>' : ''}
       ${pair ? button('pair', 'Reconnect phone', 'link', 'go') : ''}
       ${!pause ? button('pause', 'Pause', 'pause') : resume ? button('resume', 'Resume', 'play', 'go') : ''}
-      <div class="actions">${button('save', s.mode === 'guest' ? 'Save seat' : 'Save', 'save')}${button('exit', 'Save & exit', 'back', 'go')}</div>
+      ${s.link.problem ? '<p role="alert">' + esc(s.link.problem) + '</p>' : ''}
+      <small>${save} at ${displayTime(s.savedTick)}${s.pending.length ? ' · ' + s.pending.length + ' awaiting confirmation' : ''}</small>
+      ${s.pending.map(({ seq, command }) => `<span class="gold">#${seq} · ${title(command.type)} · Awaiting host</span>`).join('')}
+      <div class="actions">${button('save', s.mode === 'guest' ? 'Save seat' : 'Save', 'save')}${button('exit', 'Save & exit', 'back')}</div>
       ${button('guide', 'First delivery', 'bot')}${button('help', 'How to play', 'help')}${button('motion', this.ui.el.classList.contains('calm') ? 'Use system motion' : 'Reduce motion', 'layers')}
       ${button('draw', v.corps[v.seat].offersDraw ? 'Withdraw draw offer' : 'Offer draw')}
       ${button('concede', 'Concede…', undefined, 'danger')}`;
@@ -275,32 +331,23 @@ export class Live {
   free(g: Good) {
     return cargoFree(this.own, g);
   }
-  // The host has already subtracted this hull's stores from shortage.
-  // Linked holds and the depot may also supply parts, subject to access.
-  private supply(g: Good) {
-    const partners = this.own.docked.flatMap((id) => {
-      const s = this.view.ships[id];
-      return s?.own ? [s] : [];
-    });
-    const linked = partners.reduce((sum, h) => sum + cargoFree(h, g), 0);
-    const inbound = this.own.work
-      .filter((w) => w.good === g && w.task === 'build' && ['carrying', 'unloading'].includes(w.step))
-      .reduce((n, w) => n + w.n, 0);
-    const need = Math.max(0, (this.own.shortage[g] ?? 0) - linked - inbound);
-    const d = this.view.me.depot,
-      depot = (d.stock[g] ?? 0) - (d.held[g] ?? 0);
-    return { linked, inbound, need, depot, buy: Math.max(0, need - depot) };
+  review?: PartsReview;
+  parts(queued = false) {
+    const bill = queued ? this.own.shortage : totals(this.ui.data.parts, this.ui.draft.pieces);
+    const valid = !queued && construction(this.ui).valid;
+    return Object.entries(bill).map(([id, n]) =>
+      stockForBuild(this.view, this.own, id as Good, n, valid, queued),
+    );
   }
   shortages() {
     const s = this.own;
     if (!units(s.shortage)) return '';
     return (
       '<h3>Parts still needed on site</h3><small>After stock on this hull. Check access to linked holds before buying.</small>' +
-      Object.entries(s.shortage)
-        .map(([k, n]) => {
-          const { linked, inbound, need, depot, buy } = this.supply(k as Good);
-          return `<div class="row"><span>${n} ${GOOD_INFO[k as Good].name}<br><small>${linked} linked · ${inbound} inbound · ${depot} depot</small></span>
-          ${buy ? button('restock:' + k, 'Buy ' + buy, 'trade') : need && !s.depotInReach ? button('collect:' + k, 'Collect ' + need, 'cargo') : button('jobs', 'Check jobs', 'jobs')}</div>`;
+      this.parts(true)
+        .map(({ good: k, needed: n, linked, inbound, depot, buy, open, take }) => {
+          return `<div class="row"><span>${n} ${GOOD_INFO[k as Good].name}<br><small>${linked} linked · ${inbound} inbound · ${depot} depot${open ? ' · ' + open + ' on order' : ''}</small></span>
+          ${buy ? button('restock:' + k, 'Buy ' + buy, 'trade') : open ? button('portfolio', 'Orders') : take && !s.depotInReach ? button('collect:' + k, 'Collect ' + take, 'cargo') : button('jobs', 'Check jobs', 'jobs')}</div>`;
         })
         .join('')
     );
@@ -321,11 +368,14 @@ export class Live {
   jobs() {
     const s = this.own,
       job = this.ui.job as Task;
+    if (job)
+      return `<div class="row">${button('job:', 'All jobs', 'back')}<small>9 runs first</small></div>
+      ${this.ui.priority(title(job), s.priorities[job])}
+      ${button('priority:reset', 'Use preset')}`;
     return `<div class="row"><h3>${esc(s.name)}</h3>${button('systems', s.robots.total - s.robots.idle + ' busy · ' + s.robots.idle + ' idle', 'bot')}</div>
       ${roster(PRESETS, s.preset, 'preset')}
-      ${job ? this.ui.priority(title(job), s.priorities[job]) + button('priority:reset', 'Use preset') : ''}
-      ${TASKS.map((k) => `<button class="row ${job === k ? 'active' : ''}" data-do="job:${k}"><span>${title(k)}</span><b>${s.priorities[k]} / 9</b></button>`).join('')}
-      <h3>Pending work</h3>
+      <div class="task-grid">${TASKS.map((k) => `<button class="row ${job === k ? 'active' : ''}" data-do="job:${k}"><span>${title(k)}</span><b>${s.priorities[k]} / 9</b></button>`).join('')}
+      </div><h3>Pending work</h3>
       ${
         s.work
           .map(
@@ -379,7 +429,17 @@ export class Live {
 `;
   }
   alerts() {
-    return `<p>${esc(this.issue)}</p>${button('jobs', 'Work queue', 'jobs')}
+    const ship = this.own;
+    const waiting = Object.values(ship.transfers).some(
+      (t) => t.with === 'depot' && t.state === 'waitingForReach',
+    );
+    const blocked = ship.work.find((w) => w.blocked);
+    const count = Object.keys(this.view.feed).length;
+    return `<div class="row"><h3>${esc(ship.name)}</h3><span class="sky">${esc(this.issue)}</span></div>
+      ${waiting ? `<div class="row rule"><span>Transfer waiting<br><small>Outside bot range</small></span>${button('approach', 'Approach depot', 'move', 'go')}</div>` : ''}
+      ${blocked ? '<p>' + title(blocked.task) + ' · ' + title(blocked.blocked!) + '</p>' : ''}
+      <div class="actions">${button('jobs', 'Work queue', 'jobs')}${button('cargo', 'Cargo', 'cargo')}</div>
+      ${!count && !waiting && !blocked ? '<small>No new alerts.</small>' : ''}
       ${units(this.own.shortage) ? '<p>Shortage · ' + contents(this.own.shortage) + '</p>' + button('cargo', 'Check depot', 'depot') : ''}
       ${Object.entries(this.view.feed)
         .reverse()
@@ -485,6 +545,11 @@ export class Live {
       case 'pop':
         return cmd({ type: 'undoWaypoint', ship });
       case 'clear':
+        if (
+          own.route.length > 1 &&
+          !confirm('Clear all ' + own.route.length + ' stops for ' + own.name + '?')
+        )
+          return true;
         return cmd({ type: 'stop', ship });
       case 'follow':
         return cmd({ type: 'follow', ship, target: +arg }, done);
@@ -541,19 +606,43 @@ export class Live {
             },
           );
         return true;
+      case 'reviewParts':
+        this.review = new PartsReview(this, arg === 'queued');
+        ui.panel = 'parts';
+        return true;
+      case 'include':
+        this.review?.toggle(arg);
+        return true;
+      case 'confirmParts':
+        if (panel === 'parts') void this.review?.confirm();
+        return true;
       case 'restock': {
         const item = ui.data.instruments.find((i) => i.id === arg)!;
-        m.open(item, 'ticket', true, Math.max(1, this.supply(item.id).buy));
+        const qty = this.parts(true).find((p) => p.good === item.id)?.buy;
+        if (!qty) return true;
+        m.open(item, 'ticket', true, qty);
         ui.page = 'exchange';
         ui.panel = '';
         return true;
       }
+      case 'takePart':
+      case 'pickup':
       case 'collect': {
         this.target = 'depot';
         ui.cargo = arg;
         ui.load = true;
         ui.retain = 0;
-        ui.amount = Math.max(1, this.supply(arg as Good).need);
+        const { available, space } = this.amount(arg as Good);
+        ui.amount = Math.max(
+          1,
+          Math.min(
+            available,
+            space,
+            key === 'pickup'
+              ? available
+              : (this.parts(key === 'collect').find((p) => p.good === arg)?.take ?? 0),
+          ),
+        );
         ui.panel = 'transfer';
         return true;
       }
@@ -593,6 +682,7 @@ export class Live {
         return cmd({ type: 'cancelTransfer', ship, transfer: +arg });
       case 'construct': {
         const { parent, connect, modules, valid } = construction(ui);
+        const submitted = b.draft.pieces;
         if (!valid) return true;
         return cmd(
           b.newHull && parent
@@ -605,12 +695,18 @@ export class Live {
               }
             : { type: 'build', ship, modules },
           () => {
+            // A delayed acknowledgement belongs to the submitted drawing.
+            if (b.draft.pieces !== submitted) return;
+            b.draft.ghost = undefined;
+            b.port = undefined;
+            b.draft.name = '';
             b.draft.pieces = [];
             b.draft.undo = [];
             b.draft.redo = [];
             b.newHull = false;
             b.selected = undefined;
-            ui.panel = '';
+            ui.designs?.remember(String(ship), b);
+            if (ui.build === b && ui.panel === 'materials') ui.panel = '';
             ui.advance(5);
           },
         );

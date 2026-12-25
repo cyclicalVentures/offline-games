@@ -2,7 +2,7 @@ import { RAW, GOOD_INFO, isRaw, type OwnShipView, type View, type RawGood } from
 import { displayTime, words } from './presentation';
 
 export const goals = [
-  'Choose an asteroid and tap Mine',
+  'Tap ore, then Mine',
   'Wait for ore in the hold',
   'Approach the exchange depot',
   'Unload ore to your depot',

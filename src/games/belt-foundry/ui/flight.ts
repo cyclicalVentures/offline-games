@@ -17,6 +17,7 @@ export class Flight {
   mode: 'move' | 'pan' | 'formation' = 'pan';
   ghost?: [Point, Point];
   follow = false;
+  obscured: { p: Point; w: number; h: number }[] = [];
   selected(ships: Fleet) {
     return ships.find((s) => s.key === this.ship) ?? ships[0];
   }
@@ -49,6 +50,12 @@ export class Flight {
       },
     ];
   }
+  poseHint() {
+    const angle = this.ghost && heading(...this.ghost);
+    if (angle !== undefined && this.mode === 'move')
+      return (Math.round(((angle * 180) / Math.PI + 360) % 360) % 360) + '° · Release to set';
+    return this.queue ? 'Add to route' : 'Replace route';
+  }
   draw(
     ships: Fleet,
     sites: Field,
@@ -58,8 +65,7 @@ export class Flight {
   ) {
     const selected = this.selected(ships);
     const scene = (this.scene = new Scene(this.cam, this.scale));
-    if (this.cam.width < 530 || this.target || routes.get(selected.key)?.length)
-      scene.reserve({ x: this.cam.width / 2, y: 30 }, Math.min(this.cam.width * 0.4, 151), 29);
+    for (const box of this.obscured) scene.reserve(box.p, box.w, box.h);
     decorate(scene);
     for (const site of sites)
       scene.rock(
@@ -124,11 +130,11 @@ export class Flight {
     const context = armed
       ? `
         <div class="grow cut"><strong>${this.mode === 'formation' ? 'Draw a formation line' : 'Tap to move · Drag to face'}</strong><br>
-        <small>${stops} ${stops === 1 ? 'stop' : 'stops'} · ${this.queue ? 'Add to route' : 'Replace route'}</small></div>
-        ${button('queue', 'Queue', 'route', this.queue ? 'active' : '')}
+        <small>${stops} ${stops === 1 ? 'stop' : 'stops'} · <span data-pose>${this.poseHint()}</span></small></div>
+        ${button('queue', this.queue ? 'Queue on' : 'Queue', 'route', this.queue ? 'active' : '')}
         ${tool('pop', 'Undo last stop', 'undo', '', !stops)}
         ${tool('clear', 'Clear route', 'clear', '', !stops)}
-        ${tool('browse', 'Browse map', 'check', 'go')}`
+        ${button('browse', 'Done', 'check', 'go')}`
       : depot || site
         ? `
         <div class="line grow">${sprite(site?.index ?? 6)}<div class="cut">${site ? esc(site.label) + ' · ' + site.qty : 'Exchange depot'}<br><small>${esc(ship.name)}</small></div></div>
@@ -146,7 +152,7 @@ export class Flight {
     return `<div data-key="map" class="mapview">
       <div class="space">
       <div data-surface="map" class="surface ${armed ? 'armed' : ''}" tabindex="0" role="application" aria-label="Belt map. Arrows pan, Enter selects a position."></div>
-      <div class="vertical left">${tool('fleet', 'Fleet', 'group', this.group.length ? 'active' : '')}${tool('depot', 'Find depot', 'depot')}${tool('find', 'Find ore', 'mine')}</div>
+      <div class="vertical left">${button('fleet', 'Fleet', 'group', this.group.length ? 'active' : '')}${button('depot', 'Depot', 'depot')}${button('find', 'Ore', 'ore')}</div>
       <div class="vertical">${tool('center', 'Follow ship', 'focus', this.follow ? 'active' : '')}${tool('zoom', 'Zoom in', 'plus')}${tool('out', 'Zoom out', 'minus')}${tool('fit', 'Fit map', 'fit')}</div>
       ${stops || depot || site ? hint : ''}
       </div>

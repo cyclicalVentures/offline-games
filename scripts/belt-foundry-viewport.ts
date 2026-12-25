@@ -1,0 +1,51 @@
+import type { Page, CDPSession } from 'playwright-core';
+export const widths = [
+  [568, 320, 0],
+  [844, 390, 47],
+  [852, 393, 59],
+  [932, 430, 59],
+];
+export async function viewport(
+  p: Page,
+  cdp: CDPSession | undefined,
+  width: number,
+  height: number,
+  edge: number,
+) {
+  await p.setViewportSize({ width, height });
+  const insets =
+    width < height
+      ? { left: 0, right: 0, top: edge, bottom: 34 }
+      : { left: edge, right: edge, top: 0, bottom: edge ? 21 : 0 };
+  if (cdp) await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets });
+  else
+    await p.evaluate((insets) => {
+      // WebKit automation does not have the Chromium cutout API. Substitute
+      // the four hardware inset values only, leaving the game's layout intact.
+      for (const [side, px] of Object.entries(insets))
+        document.documentElement.style.setProperty('--test-inset-' + side, px + 'px');
+      const visit = (rules: CSSRuleList) => {
+        for (const r of rules) {
+          if (
+            r instanceof CSSStyleRule &&
+            r.selectorText.includes('.bf') &&
+            r.style.cssText.includes('safe-area-inset')
+          ) {
+            r.style.cssText = r.style.cssText.replace(
+              /env\(safe-area-inset-(left|right|top|bottom)\)/g,
+              'var(--test-inset-$1)',
+            );
+          } else if ('cssRules' in r) visit(r.cssRules as CSSRuleList);
+        }
+      };
+      for (const sheet of document.styleSheets) visit(sheet.cssRules);
+    }, insets);
+  if (await p.locator('.bf .hud').count())
+    await p.waitForFunction(
+      (v) =>
+        parseFloat(getComputedStyle(document.querySelector('.bf .hud')!).paddingLeft) ===
+        Math.max(v, innerWidth <= 355 ? 0 : 6),
+      insets.left,
+    );
+  return insets;
+}

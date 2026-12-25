@@ -151,3 +151,161 @@
 .bf .sheet output {
   font-size: 24px;
 }
+/* A trade takes the whole phone. The estimate stays beside the editable fields. */
+.bf .trade-options,
+.bf .ticket-body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bf .trade-options select {
+  width: 147px;
+}
+.bf .trade-options .tabs button {
+  padding-inline: 13px;
+}
+.bf .ticket-body {
+  flex-direction: column;
+  align-items: stretch;
+}
+.bf .trade-intent {
+  padding: 8px;
+}
+.bf .trade-intent h3 {
+  color: var(--gold);
+  font-size: clamp(23px, 3.4vw, 30px);
+}
+.bf .detail .confirm-order {
+  flex-direction: row-reverse;
+}
+.bf .estimate strong {
+  font-size: 1.12em;
+}
+.bf .exchange.trading {
+  grid-template-columns: 1fr;
+}
+.bf .exchange.trading .listing {
+  display: none;
+}
+.bf .exchange.trading .detail {
+  padding-inline: var(--leftPad) var(--rightPad);
+  margin-inline: auto;
+  width: min(100%, 990px);
+}
+.bf .trade-head h3 {
+  line-height: 1.05;
+}
+@media (min-width: 560px) {
+  .bf .ticket-body {
+    display: grid;
+    grid-template-columns: minmax(275px, 1.08fr) 1fr;
+    gap: clamp(9px, 3vw, 32px);
+  }
+  .bf .ticket-body .estimate {
+    align-self: start;
+  }
+  .bf .trade-fields {
+    align-self: start;
+  }
+}
+@media (max-width: 559px) {
+  .bf .trading .trade-head {
+    flex-wrap: wrap;
+  }
+  .bf .trade-options,
+  .bf .trade-options .tabs {
+    flex: 1;
+  }
+  .bf .trade-options select {
+    width: 46%;
+  }
+  .bf .trade-options {
+    min-width: 100%;
+  }
+  .bf .trade-options .tabs button {
+    padding-inline: 5px;
+  }
+  .bf .trade-intent {
+    padding-inline: 0;
+  }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  .bf .exchange :is(.detail, .listing) {
+    gap: 4px;
+    padding-top: 4px;
+  }
+  .bf .detail > .scroll {
+    gap: 5px;
+  }
+  .bf .ticket-body .estimate {
+    padding: 10px;
+    gap: 7px;
+  }
+  .bf .trade-head h3 {
+    font-size: 1.1em;
+  }
+  .bf .book-title {
+    font-size: 15px;
+  }
+  .bf .depth .level {
+    margin-top: 1px;
+    height: clamp(21px, 6dvh, 27px);
+    font-size: 17px;
+  }
+  .bf .depth .row:first-child {
+    font-size: 16px;
+  }
+  .bf .trade-fields {
+    gap: 6px;
+  }
+}
+@media (orientation: landscape) and (max-height: 355px) {
+  .bf .ticket-body {
+    gap: 8px;
+  }
+  .bf .trade-options select {
+    width: 133px;
+  }
+  .bf .trade-options {
+    gap: 5px;
+  }
+  .bf .ticket-body .estimate {
+    padding: 8px;
+    gap: 4px;
+  }
+  .bf .trading .trade-head h3 {
+    font-size: 16px;
+  }
+  .bf .detail:not(.trading .detail) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .bf .detail:not(.trading .detail) > .scroll,
+  .bf .detail > .actions {
+    grid-column: 1/-1;
+  }
+  .bf .detail > .tabs button {
+    padding-inline: 9px;
+  }
+  .bf .detail:not(.trading .detail) .trade-head small {
+    display: none;
+  }
+  .bf .depth .level {
+    height: 22px;
+  }
+}
+.bf .more-depth {
+  padding-top: 9px;
+}
+.bf .more-depth button {
+  width: 100%;
+}
+@media (max-width: 559px) {
+  .bf .trade-options .choice {
+    width: 46%;
+  }
+  .bf .trade-options .choice select {
+    width: 100%;
+  }
+}

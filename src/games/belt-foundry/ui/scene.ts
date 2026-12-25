@@ -39,7 +39,7 @@ export function hull(pieces: Block[]) {
 export function miniature(pieces: Block[]) {
   return `<svg class="ship-portrait" viewBox="-.55 -.55 1.1 1.1" aria-hidden="true">${hull(pieces)}</svg>`;
 }
-type Hit = { p: Point; radius: number; key: string };
+type Hit = { p: Point; radius: number; key: string; half?: number };
 type Tag = { p: Point; text: string; color: string; weight: number; key: string };
 /** Only visible, projected entities enter this renderer or its hit list. */
 export class Scene {
@@ -52,7 +52,16 @@ export class Scene {
   private bg = '';
   private objects = '';
   private paths = '';
-  private ghosts = '';
+  private stops: { p: Point; angle: number; shape: string; index: number; active: boolean }[] = [];
+  private free(p: Point, w: number, h: number) {
+    return (
+      p.x - w >= 3 &&
+      p.x + w <= this.cam.width - 3 &&
+      p.y - h >= 2 &&
+      p.y + h <= this.cam.height - 2 &&
+      this.obstacles.every((o) => Math.abs(o.p.x - p.x) >= w + o.w || Math.abs(o.p.y - p.y) >= h + o.h)
+    );
+  }
   private detail: number;
   constructor(
     readonly cam: Camera,
@@ -65,7 +74,11 @@ export class Scene {
   }
   pick(p: Point) {
     return this.hits
-      .filter((h) => distance(p, h.p) <= h.radius)
+      .filter((h) =>
+        h.half
+          ? Math.abs(h.p.x - p.x) <= Math.max(22, h.half) && Math.abs(h.p.y - p.y) <= 22
+          : distance(p, h.p) <= h.radius,
+      )
       .sort((a, b) => distance(p, a.p) - distance(p, b.p))[0]?.key;
   }
   shade(path: string) {
@@ -73,11 +86,13 @@ export class Scene {
   }
   stale(at: Point, name: string) {
     const p = this.cam.project(at);
-    this.objects +=
-      circle(p, 12, '#89a3bf', 'none', 2, '4 3') + label({ x: p.x, y: p.y + 28 }, name, '#b7c5db', 14);
+    this.reserve(p, 12, 12);
+    this.tags.push({ p: { x: p.x, y: p.y + 29 }, key: '', text: name, color: '#b7c5db', weight: 1 });
+    this.objects += circle(p, 12, '#89a3bf', 'none', 2, '4 3');
   }
   bot(at: Point, stranded: boolean) {
     const p = this.cam.project(at);
+    this.reserve(p, 11, 12);
     this.objects += picture(7, p, 21) + (stranded ? label({ x: p.x, y: p.y - 8 }, '!', red) : '');
   }
   zone(center: Point, radius: number, color: string, name: string) {
@@ -131,24 +146,61 @@ export class Scene {
       <path d="M.62 -.09 .77 0 .62 .09Z" fill="${color}" stroke="#05132a" stroke-width=".022"/></g>`;
   }
   ghost(at: Point, angle: number, shape: string, index: number, active = false) {
-    const p = this.cam.project(at),
-      s = clamp(this.size * (active ? 1.15 : 0.82), 32, 115),
-      color = active ? amber : cyan;
-    this.reserve(p, s * 0.66, s * 0.74);
-    this.ghosts += `<g data-ghost="${index}" transform="translate(${xy(p)})">
-    <g transform="rotate(${((angle + this.cam.rotation) * 180) / Math.PI}) scale(${s})">
-    <circle r=".55" fill="${color}25" stroke="${color}" stroke-width=".03" stroke-dasharray=".12 .06"/>
-    <g opacity=".7">${shape}</g>
-    <path d="M.48 0H.87M.69 -.14 .87 0 .69 .14" fill="none" stroke="${color}" stroke-width=".066"/></g>
-    <circle cy="${-s * 0.54}" r="11" fill="#102040" stroke="${color}" stroke-width="2"/>
-    ${label({ x: 0, y: -s * 0.54 + 5 }, String(index), color)}</g>`;
+    this.stops.push({ p: this.cam.project(at), angle: angle + this.cam.rotation, shape, index, active });
+  }
+  // Keep each destination at its exact coordinates. Nearby stops share the
+  // space with a small marker and an offset number, never a stack of hulls.
+  private waypoints() {
+    const drawn: { p: Point; r: number; active: boolean; index: number }[] = [];
+    const stops = this.stops
+      .slice()
+      .reverse()
+      .sort((a, b) => Number(b.active) - Number(a.active));
+    let markers = '',
+      bodies = '';
+    for (const { p, angle, shape, index, active } of stops) {
+      const size = clamp(this.size * (active ? 1.15 : 0.82), 32, 115);
+      if (p.x < -size || p.y < -size || p.x > this.cam.width + size || p.y > this.cam.height + size) continue;
+      const crowded = !active && drawn.some((other) => distance(p, other.p) < other.r + size * 0.64);
+      const s = crowded ? 13 : size,
+        color = active ? amber : cyan;
+      drawn.push({ p, r: s * 0.65, active, index });
+      this.reserve(p, s * 0.65, s * 0.65);
+      this.reserve(
+        { x: p.x + Math.cos(angle) * s * 0.74, y: p.y + Math.sin(angle) * s * 0.74 },
+        s * 0.19,
+        s * 0.19,
+      );
+      bodies =
+        `<g data-ghost="${index}" transform="translate(${xy(p)}) rotate(${(angle * 180) / Math.PI}) scale(${s})">
+      <circle r=".54" fill="${crowded ? '#123659' : color + '25'}" stroke="${color}" stroke-width="${crowded ? 0.13 : 0.035}" stroke-dasharray="${crowded ? 'none' : '.12 .06'}"/>
+      ${crowded ? '' : '<g opacity=".7">' + shape + '</g>'}
+      <path d="M.48 0H.87M.69 -.14 .87 0 .69 .14" fill="none" stroke="${color}" stroke-width=".073"/></g>` +
+        bodies;
+    }
+    for (const { p, r, index, active } of drawn) {
+      const color = active ? amber : cyan;
+      if (p.x < 0 || p.y < 0 || p.x > this.cam.width || p.y > this.cam.height) continue;
+      const options = [r + 12, r + 36, r + 60].flatMap((d) =>
+        Array.from({ length: 12 }, (_, k) => {
+          const angle = ((k % 2 ? -1 : 1) * Math.ceil(k / 2) * Math.PI) / 6;
+          return { x: p.x + d * Math.sin(angle), y: p.y - d * Math.cos(angle) };
+        }),
+      );
+      const pos = options.find((q) => this.free(q, 12, 12));
+      if (!pos) continue;
+      this.reserve(pos, 13, 13);
+      markers += `<g data-waypoint="${index}"><path stroke="${color}" stroke-width="1.6" d="M${xy(p)}L${xy(pos)}"/>${circle(pos, 11, color, '#102040', 2)}${label({ x: pos.x, y: pos.y + 5 }, String(index), color, 16)}</g>`;
+    }
+    return bodies + markers;
   }
   markup() {
+    const ghosts = this.waypoints();
     const tags = this.tags
       .sort((a, b) => b.weight - a.weight)
       .map(({ p, key, text, color, weight }) => {
         if (!text || (this.detail < 0.76 && weight < 3)) return '';
-        const w = text.length * (weight >= 3 ? 4.2 : 3.75) + 5;
+        const w = text.length * (weight >= 3 ? 4.5 : 4.05) + 5;
         const hit = this.hits.find((h) => h.key === key);
         const positions = hit
           ? [
@@ -158,22 +210,13 @@ export class Scene {
               { x: p.x - hit.radius - w - 2, y: hit.p.y + 5 },
             ]
           : [p];
-        const pos = positions.find(
-          (q) =>
-            q.x - w > 3 &&
-            q.x + w < this.cam.width - 3 &&
-            q.y > 14 &&
-            q.y < this.cam.height - 3 &&
-            !this.obstacles.some(
-              (o) => Math.abs(o.p.x - q.x) < w + o.w && Math.abs(o.p.y - q.y + 5) < o.h + 8,
-            ),
-        );
+        const pos = positions.find((q) => this.free({ x: q.x, y: q.y - 5 }, w, 10));
         if (!pos) return '';
         this.reserve({ x: pos.x, y: pos.y - 5 }, w, 10);
-        if (key) this.hits.push({ p: { x: pos.x, y: pos.y - 5 }, radius: 22, key });
-        return label(pos, text, color, weight >= 3 ? 17 : weight === 0 ? 14 : 15);
+        if (key) this.hits.push({ p: { x: pos.x, y: pos.y - 5 }, radius: 22, key, half: w });
+        return label(pos, text, color, weight >= 3 ? 17 : weight === 0 ? 14 : 16);
       })
       .join('');
-    return `<svg aria-hidden="true" width="100%" height="100%">${this.bg}${this.paths}${this.objects}${tags}${this.ghosts}</svg>`;
+    return `<svg aria-hidden="true" data-scale="${this.cam.scale}" width="100%" height="100%">${this.bg}${this.paths}${this.objects}${tags}${ghosts}</svg>`;
   }
 }

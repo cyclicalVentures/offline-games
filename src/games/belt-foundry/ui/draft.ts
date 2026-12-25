@@ -63,6 +63,7 @@ export class Draft {
   }
 }
 const library = 'belt-foundry.blueprints.v1';
+type Pose = { newHull: boolean; port?: number };
 type Sketch = { part: string; x: number; y: number; turn: number };
 export function sketches() {
   const items: unknown = JSON.parse(localStorage.getItem(library) ?? '[]');
@@ -79,13 +80,13 @@ export function sketches() {
           [s.x, s.y].every((n) => Number.isSafeInteger(n) && Math.abs(n) < 10000) &&
           [0, 90, 180, 270].includes(s.turn),
       ),
-  ) as { name: string; plan: Sketch[] }[];
+  ) as { name: string; plan: Sketch[]; pose?: Pose }[];
 }
-export function saveSketch(name: string, plan: Placement[]) {
+export function saveSketch(name: string, plan: Placement[], pose?: Pose) {
   if (!name.trim() || !plan.length) throw Error('Name your blueprint and add a module.');
   if (plan.length > 1024) throw Error('Blueprint too large.');
   const list = sketches();
   if (list.some((s) => s.name === name)) throw Error('Use a new name to keep both copies.');
-  list.push({ name, plan: plan.map(({ part, x, y, turn }) => ({ part, x, y, turn })) });
+  list.push({ name, pose, plan: plan.map(({ part, x, y, turn }) => ({ part, x, y, turn })) });
   localStorage.setItem(library, JSON.stringify(list));
 }

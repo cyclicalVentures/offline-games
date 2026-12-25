@@ -1,9 +1,11 @@
+import { Designs } from './designs';
 import { goals, Lesson } from './lesson';
 import { fitBelt, world } from './world';
-import { Live, buildSummary } from './match';
-import { type BeltSession, type View, toRadians, inspect, STARTER } from '../shared';
+import { Live, buildSummary, construction } from './match';
+import { GOOD_INFO, type BeltSession, type View, toRadians, inspect, STARTER } from '../shared';
 import { movement, poses, piece, placement, displayTime, words, contents } from './presentation';
 import { Builder, blueprint, totals, alongside } from './builder';
+import { stockForBuild } from './parts';
 import { Flight, type Target } from './flight';
 import { Exchange, good } from './exchange';
 import { paint } from './dom';
@@ -43,6 +45,7 @@ const titles: Record<string, string> = {
   overlay: 'Blueprint layers',
   module: 'Module',
   materials: 'Materials',
+  parts: 'Review missing parts',
   blueprints: 'Blueprints',
   portfolio: 'Portfolio',
   transfer: 'Transfer',
@@ -108,6 +111,16 @@ export class Bridge {
   info = '';
   product = 'Steel';
   notes: string[] = [];
+  designs?: Designs;
+  private get invalid() {
+    return (
+      this.live &&
+      this.page === 'build' &&
+      this.data.ships.length &&
+      this.draft.pieces.length &&
+      !construction(this).valid
+    );
+  }
   private builders = new Map<string, Builder>();
   private issue() {
     if (this.live) return [this.live.issue, 'jobs'];
@@ -175,6 +188,12 @@ export class Bridge {
       this.hiddenTips = this.lessonState.hidden;
     }
     this.flight.ship = this.data.ships[0]?.key ?? '';
+    if (session) {
+      this.designs = new Designs(this.view);
+      const last = this.designs.last();
+      if (last && this.data.ships.some((s) => s.key === last)) this.flight.ship = last;
+      this.build = this.designs.open(this.flight.ship, this.data.parts);
+    }
     this.info = 'Sample data · Plan routes, refits and orders. No simulation or fills.';
     el.innerHTML =
       tileDefs() +
@@ -290,6 +309,11 @@ export class Bridge {
     // A peer, countdown or reconnect can change this without a local button press.
     if (this.paused && !session.pause && this.panel === 'menu') this.panel = '';
     if ((session.pause && !this.paused) || (view.result && !old.result)) this.panel = 'menu';
+    if (session.pause || view.result) {
+      if (this.pointers?.active) this.pointers.cancel();
+      f.mode = 'pan';
+      f.queue = false;
+    }
     this.paused = !!session.pause;
     this.render();
   }
@@ -300,6 +324,7 @@ export class Bridge {
     this.timer = window.setTimeout(() => (t.textContent = ''), 2900);
   }
   render() {
+    if (this.page === 'build' && !this.dragging) this.designs?.remember(this.flight.ship, this.build);
     const { data: d, market: m } = this;
     if (this.live && !d.ships.length) {
       paint(this.el.querySelector('.hud')!, button('menu', 'Menu', 'menu'));
@@ -328,15 +353,20 @@ export class Bridge {
       <div class="grow"></div>
       ${button('portfolio', fmt(d.cash), 'cash', 'credits')}
       ${button('race', d.stages[0] + '/3', 'project', 'project')}
-      ${button('alerts', this.issue()[0], urgent ? 'alert' : 'bell', urgent ? 'alert urgent' : 'alert routine')}
-      <span class="signal">${icon('link')}${esc(this.status)}</span>${tool('menu', 'Menu', 'menu')}`,
+      ${button('alerts', urgent ? this.issue()[0] : 'Alerts', urgent ? 'alert' : 'bell', urgent ? 'alert urgent' : 'alert routine')}
+      <span data-state="${esc(this.status)}" class="signal ${this.status === 'Solo' ? 'local' : ''}">${this.status === 'Solo' ? '' : icon('link')}${esc(this.status)}</span>${tool('menu', 'Menu', 'menu')}`,
     );
     const content =
       this.page === 'map'
         ? this.flight.layout(d.ships, d.sites, this.routes, this.guide)
         : this.page === 'build'
-          ? this.build.layout(d.parts, this.ship.blocks, this.used + '/' + this.ship.cap)
-          : m.html(d.instruments, d.cash, this.space, this.orders());
+          ? this.build.layout(
+              d.parts,
+              this.ship.blocks,
+              this.used + '/' + this.ship.cap,
+              this.invalid ? 'Needs fixes' : this.designs?.status(this.build),
+            )
+          : m.html(d.instruments, d.cash, this.space, this.orders(true), !!this.live?.busy);
     const view = this.stage.querySelector<HTMLElement>('.view')!;
     paint(view, content);
     const surface = view.querySelector<HTMLElement>('[data-surface]') ?? undefined;
@@ -361,6 +391,7 @@ export class Bridge {
         this.resize();
       }
     }
+    this.reserveControls();
     this.draw();
     view.inert = !!this.panel;
     const parent = this.stage.querySelector<HTMLElement>('.panels')!;
@@ -373,6 +404,8 @@ export class Bridge {
         : this.live && this.panel === 'guide'
           ? 'First delivery'
           : titles[this.panel];
+    const panel = this.panel ? this.panelHtml() : '';
+    const { body, footer } = typeof panel === 'string' ? { body: panel, footer: '' } : panel;
     paint(
       parent,
       !this.panel
@@ -380,7 +413,8 @@ export class Bridge {
         : `<div class="shade" data-key="${esc(this.panel)}">
       <section class="sheet" role="dialog" aria-label="${esc(sheetTitle)}">
         <div class="row"><h2>${esc(sheetTitle)}</h2>${this.panel === 'digits' ? `<output class="gold" aria-live="polite">${esc(m.digits) || '0'}</output>` : ''}${tool('close', 'Close', 'close', 'plain')}</div>
-        <div class="scroll stack">${this.panelHtml()}</div>
+        <div class="scroll stack" data-key="${this.panel === 'jobs' ? esc(this.job) : this.panel === 'parts' && this.live?.review?.submitted ? 'receipts' : this.panel}">${body}</div>
+        ${footer ? '<div class="actions confirm-bar">' + footer + '</div>' : ''}
       </section></div>`,
     );
     if (this.panel && previous !== this.panel) parent.querySelector('button')?.focus({ preventScroll: true });
@@ -391,10 +425,26 @@ export class Bridge {
         if (e.target === sheet) this.run('close', '');
       };
   }
+  // Measure controls only on layout changes, outside the animation loop.
+  private reserveControls() {
+    if (!this.surface || this.page !== 'map') return;
+    const rect = this.surface.getBoundingClientRect();
+    this.flight.obscured = Array.from(this.stage.querySelectorAll('.vertical,.tip')).map((node) => {
+      const b = node.getBoundingClientRect();
+      return {
+        p: { x: b.left - rect.left + b.width / 2, y: b.top - rect.top + b.height / 2 },
+        w: b.width / 2 + 6,
+        h: b.height / 2 + 4,
+      };
+    });
+  }
   private resize() {
     const s = this.surface;
     if (!s) return;
     const cam = this.cam;
+    if (this.pointers?.active && (s.clientWidth !== cam.width || s.clientHeight !== cam.height))
+      this.pointers.cancel();
+    this.reserveControls();
     const before = cam.width / cam.height;
     cam.width = s.clientWidth;
     cam.height = s.clientHeight;
@@ -438,6 +488,7 @@ export class Bridge {
                   this.el.classList.contains('calm') || matchMedia('(prefers-reduced-motion:reduce)').matches,
                 )
               : '',
+            (piece) => this.ship.own.modules[idOf(piece)]?.built === false,
           );
     if (this.graph !== graph || !this.surface.firstElementChild) {
       this.surface.innerHTML = graph;
@@ -451,10 +502,13 @@ export class Bridge {
   preview(a?: Point, b?: Point) {
     this.flight.ghost = a && b ? [a, b] : undefined;
     this.build.hovering = b;
+    const hint = this.stage.querySelector('[data-pose]');
+    if (hint) hint.textContent = this.flight.poseHint();
     this.draw();
   }
   commitGesture(mode: Gesture, a: Point, b: Point) {
     const f = this.flight;
+    if (this.panel || mode !== this.mode() || this.live?.session.pause) return;
     if (mode === 'order') {
       const destinations = f.destinations(a, b, this.data.ships);
       if (f.mode === 'formation' && Math.hypot(b.x - a.x, b.y - a.y) < 15) {
@@ -573,6 +627,7 @@ export class Bridge {
         break;
       case 'blueprint':
         this.draft.name = t.value;
+        this.designs?.remember(this.flight.ship, this.build);
         return;
       case 'amount':
       case 'retain':
@@ -597,7 +652,8 @@ export class Bridge {
   choose(key: string) {
     if (this.flight.ship !== key) {
       this.builders.set(this.flight.ship, this.build);
-      this.build = this.builders.get(key) ?? new Builder();
+      this.build = this.builders.get(key) ?? this.designs?.open(key, this.data.parts) ?? new Builder();
+      if (key) this.designs?.select(key);
       this.maps.delete('build');
     }
     this.flight.ship = key;
@@ -606,8 +662,15 @@ export class Bridge {
   private short(id: string) {
     return this.data.instruments.find((i) => i.id === id);
   }
-  private orders() {
+  private orders(quick = false) {
+    const item = this.market.item(this.data.instruments);
+    const available = item.stock - item.locked;
+    const pickup =
+      this.live && quick && available > 0
+        ? button('pickup:' + item.id, 'Collect ' + available + ' ' + GOOD_INFO[item.id].ticker, 'cargo', 'go')
+        : '';
     return (
+      pickup +
       (this.live ? '' : button('notes', 'Practice plan · ' + this.notes.length, 'save')) +
       (this.data.orders
         .map(
@@ -617,7 +680,7 @@ export class Bridge {
         .join('') || '<p>No open orders</p>')
     );
   }
-  private panelHtml(): string {
+  private panelHtml(): string | { body: string; footer: string } {
     const { data: d, flight: f, ship: s, build: b, draft } = this;
     const routes = this.routes.get(s.key) ?? [];
     const storage = `<div class="row"><span>Depot · ${this.deposited} + ${d.incoming} incoming</span><span>${this.space} / ${d.cap} free</span></div>${meter(this.deposited + d.incoming, d.cap, 'Depot')}`;
@@ -711,7 +774,7 @@ export class Bridge {
         ${button('cargo', 'Transfer goods', 'cargo')}<h3>My orders</h3>${this.orders()}${this.live?.account() ?? ''}<h3>News</h3>${d.news.map((news) => '<p>' + esc(news) + '</p>').join('')}`;
       case 'cargo':
         return `<div class="row"><h3>${esc(s.name)}</h3><span>Hold ${this.used} / ${s.cap}</span></div>${meter(this.used, s.cap, 'Hold')}${storage}
-        <p>Trades settle at the depot. Bots need transfer range and a clear airlock to deliver goods.</p>
+
         ${this.live?.transfers() ?? button('approach', 'Approach depot', 'move', 'go')}
         <div class="row"><small>Item</small><small>Hold · Depot · Held</small></div>
         ${d.instruments
@@ -728,14 +791,34 @@ export class Bridge {
           space: this.load ? s.cap - this.used : this.space,
         };
         const max = Math.max(0, Math.min(available - this.retain, space));
-        return `<div class="line">${good(i)}<h3>${esc(i.label)}</h3></div>
-        ${tabs('direction', { unload: this.live && this.live.target !== 'depot' ? 'Send to ship' : 'Unload to depot', load: 'Collect to ship' }, this.load ? 'load' : 'unload')}
-        <div class="row">${available} free at source <span>${space} spaces free</span></div>
-        <div class="row">Keep at source ${stepper('retain', 'Keep at source', this.retain, 0, available)}</div>
+        const valid =
+          Number.isSafeInteger(this.amount) &&
+          Number.isSafeInteger(this.retain) &&
+          this.retain >= 0 &&
+          this.amount > 0 &&
+          this.amount <= max;
+        const partner = this.live && this.live.target !== 'depot';
+        const waiting = this.live && !partner && !s.own.depotInReach;
+        return {
+          body: `<div class="row"><span class="line">${good(i)}<b>${esc(i.label)}</b></span><small>${available} available · ${space} free</small></div>
+        ${tabs('direction', { unload: partner ? 'Send to ship' : 'Unload to depot', load: 'Collect to ship' }, this.load ? 'load' : 'unload')}
         <div class="row">Units ${stepper('amount', 'Units', this.amount, 1, Math.max(1, max))}</div>
-        <div class="actions">${button('maximum', 'Max ' + max, undefined, '', !max)}
-        ${button('transfer', this.live ? 'Transfer' : 'Plan transfer', 'cargo', 'go', !(Number.isSafeInteger(this.amount) && Number.isSafeInteger(this.retain) && this.retain >= 0 && this.amount > 0 && this.amount <= max))}</div>
-        ${this.live?.stockRules(i.id) ?? ''}<small>Requires bot range. Remain nearby until all carried stacks arrive.</small>${button('tradeItem', 'View market', 'trade')}`;
+        <small class="${waiting ? 'gold' : 'mint'}">${waiting ? 'Bots start when the ship reaches the depot.' : 'Bots need a clear airlock.'}</small>
+        <div class="row">Keep at source ${stepper('retain', 'Keep at source', this.retain, 0, available)}</div>
+        ${this.live?.stockRules(i.id) ?? ''}${button('tradeItem', 'View market', 'trade')}`,
+          footer:
+            button('maximum', 'Max ' + max, undefined, '', !max) +
+            button(
+              'transfer',
+              this.live
+                ? (waiting ? 'Queue ' : 'Transfer ') +
+                    (valid ? this.amount + ' ' + GOOD_INFO[i.id].ticker : 'transfer')
+                : 'Plan transfer',
+              'cargo',
+              'go',
+              !valid || !!this.live?.busy,
+            ),
+        };
       }
       case 'jobs': {
         if (this.live) return this.live.jobs();
@@ -771,6 +854,8 @@ export class Bridge {
         <small>Changing the layout replaces your draft. Save a blueprint to keep it.</small>
         ${button('blueprints', 'Blueprints', 'save')}`;
       }
+      case 'parts':
+        return this.live?.review?.html() ?? '';
       case 'materials': {
         const bill = totals(d.parts, draft.pieces);
         const report = inspectLayout(b.newHull ? draft.pieces : [...s.blocks, ...draft.pieces]);
@@ -779,31 +864,57 @@ export class Bridge {
             m.glyph === 'lock' &&
             s.blocks.some((n) => n.glyph === 'lock' && Math.abs(m.x - n.x) + Math.abs(m.y - n.y) === 1),
         );
-        return `<h3>${draft.pieces.length ? draft.pieces.length + ' planned · ' + (b.newHull ? 'New hull' : 'Refit') : esc(s.name) + ' · ' + words(s.own.activity)}</h3>
-        ${buildSummary(this)}
+        const review = buildSummary(this);
+        const stock =
+          this.live?.parts() ??
+          Object.entries(bill).map(([id, n]) => stockForBuild(this.view, s.own, this.short(id)!.id, n, true));
+        const queueNeeds = this.live?.parts(true).some((p) => p.buy);
+        const buyParts =
+          this.live && stock.some((p) => p.buy)
+            ? button('reviewParts', 'Review missing parts', undefined, 'go')
+            : '';
+        const queued = Object.values(s.own.modules).filter((m) => !m.built).length;
+        return {
+          footer: buyParts + review.action,
+          body: `<h3>${draft.pieces.length ? draft.pieces.length + ' planned · ' + (b.newHull ? 'New hull' : 'Refit') : esc(s.name) + ' · ' + words(s.own.activity)}</h3>
+        ${draft.pieces.length && this.designs ? '<small>' + this.designs.status(b) + ' · Leave any time. Queueing spends no credits.</small>' : ''}
+        ${queued ? '<div class="row"><b class="gold">Queued · ' + queued + ' under construction</b>' + (queueNeeds ? button('reviewParts:queued', draft.pieces.length ? 'Review queue' : 'Review missing parts', 'trade') : '') + '</div>' : ''}
+        ${review.summary}
         ${this.live?.shortages() ?? ''}
         ${!this.live && b.newHull && !paired ? '<p role="alert">Place an airlock alongside the parent port.</p>' : ''}
         ${report.gaps.length || report.blocked.length || report.conflicts.length ? `<div role="alert">${report.gaps.length} gaps · ${report.conflicts.length} overlaps · ${report.blocked.length} without service</div>${button('layer:Access', 'Trace gaps', 'layers')}` : ''}
         ${
           draft.pieces.length
-            ? `<div class="bill"><small>Item</small><small>Need</small><small>Hold</small><small>Missing</small></div>
-        ${Object.entries(bill)
-          .map(([id, n]) => {
-            const i = this.short(id)!,
-              free = this.live?.free(i.id) ?? s.hold[id] ?? 0,
-              missing = n - free;
-            const owned = Math.min(Math.max(0, missing), i.stock - i.locked);
-            const need = Math.max(0, missing - owned);
-            const est = quotePreview(i.book, true, need);
-            return `<div class="bill"><button class="plain" data-do="recipe:${esc(id)}">${esc(i.label)}</button><b>${n}</b><b>${free}</b>
-          ${need ? button('short:' + id, 'Buy ' + need, undefined, 'go') : owned ? button('cargoItem:' + id, 'Collect') : '<span class="mint">Ready</span>'}</div>
-          ${missing > 0 ? `<small>Depot · ${owned} free for this build${need ? ' · Asks cover ' + est.size + '/' + need + ' for ' + fmt(est.cost) + ' cr' : ''}</small>` : ''}`;
+            ? `<div class="bill headings"><span>Item</span><span>Needed</span><span>Available</span><span>Owned</span><span>Missing</span></div>
+        ${stock
+          .map(({ good: id, needed, available, owned, missing, depot, linked, inbound, open, buy, take }) => {
+            const i = this.short(id)!;
+            const est = quotePreview(i.book, true, buy);
+            const info = [
+              depot ? depot + ' depot' + (take && s.own.depotInReach ? ' · Bots fetch on queue' : '') : '',
+              linked ? linked + ' linked' : '',
+              inbound ? inbound + ' inbound' : '',
+              open ? open + ' on order' : '',
+              buy ? 'Asks cover ' + est.size + '/' + buy + ' for ' + fmt(est.cost) + ' cr' : '',
+            ]
+              .filter(Boolean)
+              .join(' · ');
+            const action = buy
+              ? button('short:' + id, 'Buy ' + buy, undefined, 'go')
+              : missing && open
+                ? button('portfolio', 'Orders')
+                : take && !s.own.depotInReach
+                  ? button((this.live ? 'takePart:' : 'cargoItem:') + id, 'Collect ' + take)
+                  : '';
+            return `<div class="part-row"><div class="bill" data-good="${id}"><button class="plain" data-do="recipe:${id}">${esc(i.label)}</button><b>${needed}</b><b>${available}</b><b>${owned}</b><b class="${missing ? 'gold' : 'mint'}">${missing}</b></div>
+          ${info || action ? `<div class="row"><small>${info}</small>${action}</div>` : ''}</div>`;
           })
-          .join('')}`
+          .join('')}
+        <small>Available counts verified access only. Owned includes free stock and incoming transfers. Linked access may be unconfirmed.</small>`
             : '<p>Choose a part, then tap a free cell. Touch an existing module to inspect it.</p>'
         }
-        <p>Purchases stay in depot storage until bots deliver them.</p>
-        <div class="actions">${button('cargo', 'Cargo', 'cargo')}${button('blueprints', 'Blueprints', 'save')}</div>`;
+        <div class="actions">${button('cargo', 'Cargo', 'cargo')}${button('blueprints', 'Blueprints', 'save')}</div>`,
+        };
       }
       case 'blueprints': {
         let saved = '';
@@ -831,9 +942,9 @@ export class Bridge {
   }
   priority(job: string, value = this.priorities.get(job)) {
     return `<h3>${esc(job)}</h3>${tabs('priority', { '2': 'Low', '5': 'Normal', '8': 'High' }, String(value))}
-      <div class="wrap">${Array.from({ length: 9 }, (_, i) => button('priority:' + (i + 1), String(i + 1), undefined, value === i + 1 ? 'active' : '')).join('')}</div>`;
+      <div class="wrap ranks">${Array.from({ length: 9 }, (_, i) => button('priority:' + (i + 1), String(i + 1), undefined, value === i + 1 ? 'active' : '')).join('')}</div>`;
   }
-  run(key: string, arg: string) {
+  run(key: string, arg: string): void {
     const { flight: f, build: b, market: m, data: d, ship: s, draft } = this;
     this.toast('');
     const item = m.item(d.instruments);
@@ -881,6 +992,7 @@ export class Bridge {
         case 'help':
         case 'materials':
           this.panel = key;
+          if (key === 'jobs') this.job = '';
           if (
             key === 'materials' &&
             draft.pieces.length &&
@@ -925,6 +1037,11 @@ export class Bridge {
           this.exit();
           return;
         case 'page':
+          if (this.page !== arg) {
+            f.mode = 'pan';
+            f.queue = false;
+            m.review = false;
+          }
           this.page = arg;
           this.panel = '';
           break;
@@ -965,8 +1082,9 @@ export class Bridge {
           break;
         case 'browse':
           f.mode = 'pan';
+          f.queue = false;
           f.target = '';
-          draft.ghost = undefined;
+          if (this.page === 'build') draft.ghost = undefined;
           break;
         case 'queue':
           f.queue = !f.queue;
@@ -1138,15 +1256,22 @@ export class Bridge {
           }
           break;
         case 'saveSketch':
-          saveSketch(draft.name.trim(), draft.pieces);
+          saveSketch(draft.name.trim(), draft.pieces, { newHull: b.newHull, port: b.port });
           this.toast('Blueprint saved');
           break;
         case 'load': {
           const copy = sketches()[Number(arg)];
           const plan = copy.plan.map((p) => blueprint(d.parts, p.part, p.x, p.y, p.turn));
+          if (draft.pieces.length && !confirm('Replace the current drawing?')) break;
+          if (typeof copy.pose?.newHull === 'boolean') {
+            b.newHull = copy.pose.newHull;
+            b.port = Number.isSafeInteger(copy.pose.port) ? copy.pose.port : undefined;
+          }
           const parent = b.lock(s.blocks);
           draft.update(
-            b.newHull && parent && plan.some((p) => p.part === 'airlock') ? alongside(parent, plan) : plan,
+            !copy.pose && b.newHull && parent && plan.some((p) => p.part === 'airlock')
+              ? alongside(parent, plan)
+              : plan,
           );
           draft.name = copy.name + ' copy';
           draft.ghost = b.selected = undefined;
@@ -1161,15 +1286,11 @@ export class Bridge {
           break;
         case 'short': {
           const i = this.short(arg)!;
-          m.open(
-            i,
-            'ticket',
-            true,
-            totals(d.parts, draft.pieces)[arg] -
-              (this.live?.free(i.id) ?? s.hold[arg] ?? 0) -
-              i.stock +
-              i.locked,
-          );
+          const need =
+            this.live?.parts().find((p) => p.good === i.id)?.buy ??
+            totals(d.parts, draft.pieces)[arg] - (s.hold[arg] ?? 0) - i.stock + i.locked;
+          if (need <= 0) break;
+          m.open(i, 'ticket', true, need);
           const preview = quotePreview(i.book, true, m.qty);
           if (preview.worst) m.price = preview.worst;
           this.page = 'exchange';
@@ -1202,9 +1323,10 @@ export class Bridge {
           m.open(this.short(arg)!);
           break;
         case 'side':
-          m.open(item, 'ticket', arg === 'buy');
+          if (m.tab !== 'ticket' || m.buy !== (arg === 'buy')) m.open(item, 'ticket', arg === 'buy');
           break;
         case 'review':
+          if (m.tab !== 'ticket' || m.preview(item, d.cash, this.space).problem) break;
           m.review = true;
           if (!m.buy) this.advance(4);
           break;

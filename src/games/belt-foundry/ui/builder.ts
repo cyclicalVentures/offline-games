@@ -62,7 +62,11 @@ export class Builder {
     this.cam.center = boxCenter(dims);
     this.cam.min = 5;
     this.cam.max = 112;
-    this.cam.scale = clamp(Math.min(this.cam.width / (dims.w + 3), this.cam.height / (dims.h + 2)), 5, 78);
+    this.cam.scale = clamp(
+      Math.min((this.cam.width - 104) / (dims.w + 1), this.cam.height / (dims.h + 1.2)),
+      5,
+      78,
+    );
   }
   select(parts: Palette, id: string, existing: Placement[]) {
     const p = this.lock(existing) ?? existing.at(-1);
@@ -105,7 +109,7 @@ export class Builder {
     const groups = [...new Set(parts.map((m) => m.group))];
     const category = this.group || groups[0];
     return `<aside class="palette">
-    <select name="group" aria-label="Module category">${groups.map((g) => `<option value="${esc(g)}" ${g === category ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select>
+    <span class="choice"><select name="group" aria-label="Module category">${groups.map((g) => `<option value="${esc(g)}" ${g === category ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select></span>
     <div class="scroll" data-key="${esc(category)}">${parts
       .filter((m) => m.group === category)
       .map(
@@ -114,7 +118,7 @@ export class Builder {
       )
       .join('')}</div></aside>`;
   }
-  layout(parts: Palette, parent: Placement[], capacity: string) {
+  layout(parts: Palette, parent: Placement[], capacity: string, status = '') {
     const { draft: d } = this;
     const bill = totals(parts, d.ghost ? [...d.pieces, d.ghost] : d.pieces);
     const count = Object.values(bill).reduce((s, n) => s + n, 0);
@@ -127,12 +131,12 @@ export class Builder {
           ? 'Check paths'
           : !d.pieces.length
             ? 'Tap a module'
-            : 'Connected';
+            : status || 'Connected';
     return `<div class="designer" data-key="builder">${this.palette(parts)}
     <section class="drydock">
       <div class="row buildbar"><div class="line">
       ${button('hull', this.newHull ? 'New hull' : 'Refit', undefined, 'plain')}
-      <span class="cut">${count} unit${count === 1 ? '' : 's'} · ${d.ghost ? 'Preview' : hint}<small class="room"> · ${esc(capacity)}</small></span></div>
+      <span class="cut">${count} unit${count === 1 ? '' : 's'} · ${status === 'Needs fixes' ? status : d.ghost ? 'Preview' : hint}<small class="room"> · ${esc(capacity)}</small></span></div>
       ${button('materials', 'Review', undefined, 'hot')}</div>
       <div class="grid-space">
         <div data-surface="builder" tabindex="0" role="application" aria-label="Ship grid. Tap to place. Arrows move, Enter selects." class="surface"></div>
@@ -140,12 +144,12 @@ export class Builder {
         ${this.current ? `<div class="selected-tile">${esc(parts.find((m) => m.id === this.current?.part)?.label)} · ${this.current.w} × ${this.current.h}${d.ghost ? ' · Tap a cell' : ''}</div>` : ''}
       </div>
       <div class="tools">
-      ${tool('blueprints', 'Blueprints', 'save')}
-      ${tool('undo', 'Undo', 'undo', '', !d.undo.length)}
-      ${tool('redo', 'Redo', 'redo', '', !d.redo.length)}
-      ${tool('rotate', 'Rotate', 'rotate', '', !d.ghost && !d.pieces.includes(this.selected!))}
-      ${tool('erase', d.ghost ? 'Cancel placement' : 'Remove planned module', d.ghost ? 'close' : 'clear', '', !d.ghost && !d.pieces.includes(this.selected!))}
-      ${this.selected && parent.includes(this.selected) ? button('module', 'Inspect', 'inspect', 'go') : d.ghost ? tool('place', 'Place here', 'check', 'go') : tool('zoom', 'Zoom in', 'plus')}
+      ${button('blueprints', 'Plans', 'save')}
+      ${button('undo', 'Undo', 'undo', '', !d.undo.length)}
+      ${button('redo', 'Redo', 'redo', '', !d.redo.length)}
+      ${button('rotate', 'Rotate', 'rotate', '', !d.ghost && !d.pieces.includes(this.selected!))}
+      ${button('erase', d.ghost ? 'Cancel' : 'Erase', d.ghost ? 'close' : 'clear', '', !d.ghost && !d.pieces.includes(this.selected!))}
+      ${this.selected && parent.includes(this.selected) ? button('module', 'Inspect', 'inspect', 'go') : d.ghost ? button('place', 'Place', 'check', 'go') : button('zoom', 'Zoom', 'plus')}
       </div></section></div>`;
   }
   layers() {
@@ -155,7 +159,12 @@ export class Builder {
       this.overlay,
     );
   }
-  draw(parent: Placement[], decoration: (piece: Placement, scale: number) => string, crew: string) {
+  draw(
+    parent: Placement[],
+    decoration: (piece: Placement, scale: number) => string,
+    crew: string,
+    queued: (p: Placement) => boolean = () => false,
+  ) {
     const { cam, draft } = this,
       s = cam.scale;
     const offset = cam.project({ x: 0, y: 0 });
@@ -179,10 +188,10 @@ export class Builder {
         (pending && all.some((n) => overlap(m, n))) ||
         (this.newHull && plan && parent.some((n) => overlap(m, n)));
       const stroke = problem ? red : pending || m === this.selected ? amber : plan ? cyan : '';
-      return `<g transform="translate(${xy(p)})" opacity="${dim ? 0.45 : pending ? 0.65 : 1}">
+      return `<g data-module="${esc(m.part)}" data-cell="${m.x},${m.y},${m.turn}" data-stage="${dim ? 'parent' : pending ? 'preview' : plan ? 'plan' : queued(m) ? 'queued' : 'installed'}" transform="translate(${xy(p)})" opacity="${dim ? 0.45 : pending ? 0.84 : 1}">
         ${tile(m.glyph, 0, 0, w, h, m.turn)}
         ${!plan && !pending ? decoration(m, s) : ''}
-        ${stroke ? `<rect width="${w}" height="${h}" rx="4" fill="${stroke}30" stroke-width="2.5" stroke="${stroke}" stroke-dasharray="${plan ? '7 3' : 'none'}"/>` : ''}
+        ${stroke ? `<rect width="${w}" height="${h}" rx="4" fill="${stroke}30" stroke-width="${pending ? 3.5 : 2.5}" stroke="${stroke}" stroke-dasharray="${plan ? '7 3' : 'none'}"/>` : ''}
         ${problem ? label({ x: w / 2, y: h / 2 + 5 }, '!', red, 21) : ''}
       </g>`;
     };

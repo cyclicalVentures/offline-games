@@ -158,6 +158,8 @@ async function match(p: Page, w: number) {
     await key('page:build');
     await key('hull');
     await top.tap();
+    // The unsubmitted corridor now survives Save & exit.
+    p.once('dialog', (d) => d.accept());
     await key('starter');
     await key('materials');
     await key('construct');

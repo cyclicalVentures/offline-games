@@ -60,6 +60,9 @@ export class Pointers {
   get active() {
     return this.points.size > 0;
   }
+  tracks(id: number) {
+    return this.points.has(id);
+  }
   cancel() {
     this.points.clear();
     this.origin = undefined;
@@ -101,7 +104,10 @@ export class Pointers {
     if (!this.points.has(id) || !this.origin) return;
     const origin = this.origin;
     this.points.delete(id);
-    if (this.cancelled) return;
+    if (this.cancelled) {
+      if (!this.active) this.origin = undefined;
+      return;
+    }
     this.origin = undefined;
     this.preview();
     if (this.mode !== 'pan' || (!this.moved && distance(origin, p) < 7)) this.finish(this.mode, origin, p);
@@ -122,10 +128,17 @@ export function bindSurface(
     pointers.down(e.pointerId, local(el, e), mode());
   };
   el.onpointermove = (e) => pointers.move(e.pointerId, local(el, e));
-  el.onpointerup = (e) => pointers.up(e.pointerId, local(el, e));
+  el.onpointerup = (e) => {
+    // Capture follows the finger beyond the map. Lifting on the edge, a
+    // control or a sheet must never send an order or place a part.
+    if (!pointers.tracks(e.pointerId)) return;
+    const hit = document.elementFromPoint(e.clientX, e.clientY);
+    if (!hit || !el.contains(hit)) pointers.cancel();
+    else pointers.up(e.pointerId, local(el, e));
+  };
   el.onpointercancel = () => pointers.cancel();
   el.onlostpointercapture = (e) => {
-    if (e.target === el && pointers.active && e.buttons) pointers.cancel();
+    if (e.target === el && pointers.tracks(e.pointerId)) pointers.cancel();
   };
   el.onwheel = (e) => {
     e.preventDefault();

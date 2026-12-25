@@ -426,3 +426,193 @@
     max-width: 88px;
   }
 }
+.bf .sheet {
+  width: min(calc(458px + var(--rightPad)), 100%);
+  padding-inline-start: 12px;
+}
+.bf .sheet > .scroll {
+  flex: 1;
+  min-height: 0;
+  gap: 8px;
+}
+.bf .confirm-bar {
+  border-top: 1px solid var(--edge);
+  padding-top: 6px;
+  flex: none;
+}
+.bf .confirm-bar .go {
+  flex-grow: 2;
+}
+.bf .ranks {
+  gap: 4px;
+}
+.bf .ranks button {
+  flex: 1;
+  padding: 2px;
+}
+.bf .task-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+.bf .task-grid button {
+  padding-inline: 9px;
+}
+@media (max-height: 355px) {
+  .bf .sheet > .scroll {
+    padding-block: 5px;
+    gap: 5px;
+  }
+}
+@media (max-width: 470px) {
+  .bf .sheet {
+    padding-inline-start: var(--leftPad);
+  }
+  .bf .ranks {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+  }
+}
+.bf .mapview .left button {
+  width: 58px;
+  min-height: 54px;
+  gap: 1px;
+  padding: 3px;
+  flex-direction: column;
+  font-size: 15px;
+  background: linear-gradient(#274971f5, #15325beb);
+}
+.bf .mapview .left button.active {
+  background: #1156aa;
+}
+.bf .mapview .left .bf-icon {
+  width: 24px;
+  height: 24px;
+}
+.bf .mapview .vertical:not(.left) button {
+  flex: none;
+}
+.bf .orders .load {
+  flex: none;
+  white-space: nowrap;
+}
+.bf .orders .tip {
+  flex: 1 1 215px;
+  max-width: 32%;
+}
+.bf .orders .ship-data {
+  flex: none;
+}
+.bf .orders .ship-data .cut {
+  max-width: 120px;
+}
+.bf .orders .hot {
+  min-width: clamp(86px, 14vw, 165px);
+}
+.bf .orders .ship-portrait {
+  width: 48px;
+}
+.bf .orders .tip .bf-ore {
+  display: none;
+}
+.bf .orders .cut [data-pose] {
+  color: #b7d9fa;
+}
+.bf .signal.local {
+  display: none;
+}
+@media (min-width: 766px) {
+  .bf .hud .alert span {
+    display: block;
+  }
+  .bf .hud .alert {
+    max-width: 15vw;
+    font-size: 16px;
+  }
+}
+@media (max-width: 970px) {
+  .bf .orders .ship-portrait {
+    display: none;
+  }
+  .bf .orders .ship-data .cut {
+    max-width: 94px;
+  }
+  .bf .orders .tip {
+    font-size: 16px;
+  }
+}
+@media (max-width: 710px) {
+  .bf .orders .tip {
+    font-size: 15px;
+    max-width: 25%;
+  }
+  .bf .orders .ship-data .cut {
+    max-width: 83px;
+  }
+  .bf .orders .hot {
+    min-width: 79px;
+  }
+}
+@media (max-width: 530px) {
+  .bf .orders .tip {
+    max-width: calc(100% - 138px);
+  }
+  .bf .orders .hot {
+    min-width: 63px;
+  }
+  .bf .orders .ship-data .cut {
+    max-width: 76px;
+  }
+}
+.bf .hud nav button span {
+  white-space: nowrap;
+}
+.bf .hud .signal:not(.local) {
+  text-transform: capitalize;
+}
+.bf .sheet .session-state {
+  padding-block: 4px;
+}
+@media (max-width: 520px) {
+  .bf .hud .signal:not(.local) {
+    top: auto;
+    right: 4px;
+    bottom: auto;
+    position: static;
+    font-size: 0;
+    width: 0;
+    gap: 0;
+    padding: 0;
+  }
+  .bf .hud .signal:not(.local) + button::after {
+    content: '';
+    width: 7px;
+    height: 7px;
+    background: var(--gold);
+    position: absolute;
+    top: 2px;
+    right: 4px;
+    border-radius: 50%;
+  }
+}
+.bf .hud .signal[data-state='connected'] + button::after {
+  background: var(--mint);
+}
+@media (max-width: 355px) {
+  .bf .hud {
+    padding-inline: 0;
+  }
+  .bf .hud nav {
+    gap: 0;
+  }
+  .bf .hud button,
+  .bf .hud nav button {
+    padding-inline: 0;
+  }
+  .bf .hud .credits .bf-icon {
+    display: none;
+  }
+  .bf .hud nav button:last-child {
+    min-width: 51px;
+  }
+}

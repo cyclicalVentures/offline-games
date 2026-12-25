@@ -18,6 +18,7 @@ export class Launcher {
   private launched = false;
   private error = '';
   private seed = '';
+  private restoredGuest = false;
   constructor(
     private el: HTMLElement,
     private name: string,
@@ -51,7 +52,7 @@ export class Launcher {
     paint(
       this.el,
       `<main class="menu-bg setup"><section class="window pad stack">
-      <div class="row"><h2>${this.seat ? 'Match setup' : 'Saved matches'}</h2>${tool('back', 'Back', 'close')}</div>
+      <div class="row"><h2>${this.restoredGuest ? 'Rejoin match' : this.seat ? 'Match setup' : 'Saved matches'}</h2>${tool('back', 'Back', 'close')}</div>
       <div class="stack scroll">${body}</div>
       <div role="alert">${esc(this.error || problem)}</div>${actions}</section></main>`,
     );
@@ -68,6 +69,7 @@ export class Launcher {
     const scope = (this.scope = new AbortController());
     this.error = '';
     this.launched = false;
+    this.restoredGuest = mode === 'guest' && !!match;
     try {
       this.window('<p>Opening…</p>');
 
@@ -132,10 +134,10 @@ export class Launcher {
         : '';
     this.window(
       `
-      <div class="row"><h3>${solo ? 'Solo' : host ? 'Host over Wi-Fi' : 'Join over Wi-Fi'}</h3><span>${solo ? 'On this phone' : words(link.state)}</span></div>
+      <div class="row"><h3>${solo ? 'Solo' : host ? 'Host over Wi-Fi' : this.restoredGuest ? 'Your saved seat' : 'Join over Wi-Fi'}</h3><span>${solo ? 'On this phone' : words(link.state)}</span></div>
       ${l.seats.map((s) => `<div class="row"><span>${esc(s.name)}${s.you ? ' · You' : ''}</span><b class="${s.ready ? 'mint' : 'sky'}">${s.ready ? 'Ready' : s.connected ? 'Connected' : 'Waiting'}</b></div>`).join('')}
       ${options}
-      ${!paired && !link.problem ? '<p>Use the same Wi-Fi or hotspot. Pair the two phones to play.</p>' : ''}`,
+      ${!paired && !link.problem ? '<p>' + (this.restoredGuest ? 'Have the host reopen this match, then pair again.' : 'Connect both phones to the same Wi-Fi or hotspot.') + '</p>' : ''}`,
       `<div class="actions">${
         paired
           ? (!solo
@@ -148,7 +150,13 @@ export class Launcher {
                 )
               : '') +
             (host ? button('start', 'Start match', 'play', 'hot', this.busy || (!solo && !l.canStart)) : '')
-          : button('pair', busyPairing ? 'Connecting…' : 'Pair phone', 'link', 'go', this.busy || busyPairing)
+          : button(
+              'pair',
+              busyPairing ? 'Connecting…' : this.restoredGuest ? 'Reconnect to host' : 'Pair phone',
+              'link',
+              'go',
+              this.busy || busyPairing,
+            )
       }</div>`,
       link.problem,
     );
