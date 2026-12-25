@@ -177,6 +177,7 @@ function corpView(state: State, corp: Corp): CorpView {
     project,
     conceded: corp.conceded,
     offersDraw: corp.offersDraw,
+    truce: state.tick < corp.truce ? corp.truce : null,
   };
 }
 
@@ -265,7 +266,13 @@ function rivalShip(state: State, corp: Corp, hull: Hull, sighting: number): Riva
         built: part.phase === 'built',
         health: health(part),
       };
-  return { own: false, ...base(hull, sighting, docked), at: state.tick, modules };
+  return {
+    own: false,
+    ...base(hull, sighting, docked),
+    radius: planOf(hull).shell,
+    at: state.tick,
+    modules,
+  };
 }
 
 function ownShip(state: State, corp: Corp, hull: Hull, claims: Claims): OwnShipView {
@@ -366,6 +373,7 @@ function activity(state: State, hull: Hull): ShipActivity {
   if (linked) return hull.leaving !== null ? 'undocking' : hull.building ? 'underConstruction' : 'docked';
   if (hull.building) return 'underConstruction';
   if (!hasCommand(hull)) return 'noCommand';
+  if (hull.target) return 'fighting';
   const { thrusters, miners } = planOf(hull);
   const [next] = hull.route;
   if (next || hull.vx || hull.vy) {

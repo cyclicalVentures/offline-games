@@ -18,6 +18,16 @@ export const MAX_AGEING = 2;
 /** How long a ship waits for its robots before it parts or leaves the depot. */
 export const RECALL = ticks(20);
 
+// Fighting
+/** Lowest priority of energy and steel for guns and shields while a ship is in a fight. */
+export const SUPPORT = 7;
+/** A ship counts as in a fight this long after someone fired at it. */
+export const ENGAGED = ticks(20);
+/** Defending ships answer whoever fired at their company this recently. */
+export const GRUDGE = ticks(30);
+/** Nobody can fire at a company without a working command module, nor this long after it has one again. */
+export const TRUCE = ticks(60);
+
 // Industry
 /** Ore an arm holds before robots must clear it. */
 export const ORE_BIN = 8;
@@ -164,4 +174,4 @@ export const CONTRACTS = {
 };
 
 /** Bump with any change that makes the same commands lead to another match. */
-export const RULES_VERSION = 2;
+export const RULES_VERSION = 3;

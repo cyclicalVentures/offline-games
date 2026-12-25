@@ -4,6 +4,7 @@ import {
   cosine,
   distance,
   headingTo,
+  isProtected,
   sine,
   turnBetween,
   wrapHeading,
@@ -130,6 +131,7 @@ function rockFor(state: State, hull: Hull, point: Waypoint) {
 /** Where a waypoint wants the ship right now. Null when its target is gone. */
 export function goalOf(state: State, hull: Hull, point: Waypoint): Pose | null {
   if (point.kind === 'move' || point.kind === 'depot') return point;
+  if (point.kind === 'attack') return standOff(state, hull, point);
   if (point.kind === 'mine') {
     const rock = rockFor(state, hull, point);
     return rock && besideDeposit(hull, rock, point);
@@ -142,8 +144,7 @@ export function goalOf(state: State, hull: Hull, point: Waypoint): Pose | null {
       theirs = partOf(other, b);
     return mine && theirs ? dockPose(other, theirs, hull, mine) : null;
   }
-  const gap = planOf(hull).radius + planOf(other).radius + (point.kind === 'follow' ? 3 : 1) * CELL;
-  if (point.kind === 'attack') return null;
+  const gap = planOf(hull).radius + planOf(other).radius + 3 * CELL;
   const far = distance(hull.x, hull.y, other.x, other.y);
   // Trail the leader, or stay put when already close behind it.
   if (far <= gap + 2 * CELL && far >= gap - 2 * CELL && !other.vx && !other.vy)
@@ -155,6 +156,33 @@ export function goalOf(state: State, hull: Hull, point: Waypoint): Pose | null {
     y: Math.round(other.y + sine(back) * gap),
     heading: other.heading,
   };
+}
+
+/**
+ * Keeps a target in range of every gun and turns towards it. A target out of
+ * sight is looked for where it was last seen. Null when nobody may fire at it
+ * any more, or when there is nothing left to attack.
+ */
+function standOff(state: State, hull: Hull, point: Waypoint): Pose | null {
+  const contact = state.corps[hull.owner].contacts.find((c) => c.hull === point.target);
+  if (!contact || !(contact.live || contact.marked) || isProtected(state.world, contact)) return null;
+  if (state.tick < state.corps[contact.owner].truce) return null;
+  const { x, y } = contact;
+  const heading = headingTo(x - hull.x, y - hull.y);
+  if (!contact.live) return { x, y, heading };
+  const ranges = planOf(hull)
+    .guns.filter(working)
+    .map((gun) => defOf(gun).weapon!.range);
+  if (!ranges.length) return null;
+  const room = planOf(hull).radius + contact.radius + 2 * CELL;
+  const reach = Math.max(room, Math.min(...ranges) - contact.radius);
+  const far = distance(x, y, hull.x, hull.y);
+  // Guns stay silent in a protected zone, so it comes out first.
+  const hiding = isProtected(state.world, hull);
+  if (far <= reach && far >= room && !hiding) return { x: hull.x, y: hull.y, heading };
+  const back = wrapHeading(heading + TURN / 2);
+  const stop = hiding ? room : Math.max(room, reach * 0.85);
+  return { x: Math.round(x + cosine(back) * stop), y: Math.round(y + sine(back) * stop), heading };
 }
 
 function follow(state: State, hull: Hull, next: Waypoint) {
@@ -207,6 +235,17 @@ function follow(state: State, hull: Hull, next: Waypoint) {
   const stop = next.kind !== 'move' || hull.route.length === 1 || hull.route[1].kind !== 'move';
   if (next.kind === 'dock') {
     dockWith(state, hull, next, goal);
+    return;
+  }
+  if (next.kind === 'attack') {
+    const seen = state.corps[hull.owner].contacts.some((c) => c.hull === next.target && c.live);
+    next.x = goal.x;
+    next.y = goal.y;
+    // It keeps up with a target in sight. At an empty spot the hunt is over.
+    if (steer(state, hull, goal, true, seen ? hullOf(state, next.target!) : undefined)) {
+      hull.leaving = null;
+      if (!seen) done();
+    }
     return;
   }
   if (!steer(state, hull, goal, stop)) return;

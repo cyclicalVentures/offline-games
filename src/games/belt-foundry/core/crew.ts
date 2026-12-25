@@ -18,8 +18,10 @@ import {
   changed,
   defOf,
   doorstep,
+  hasCommand,
   holdSpace,
   hullOf,
+  isCommand,
   meter,
   partOf,
   planOf,
@@ -29,6 +31,7 @@ import {
   FAR,
   accessNodes,
   depotWays,
+  doorsNear,
   nodeKey,
   nodeOf,
   spotPart,
@@ -38,7 +41,7 @@ import {
   walkwaysOf,
   type Walkways,
 } from './paths';
-import { AGEING, BATCHES_KEPT, HANDLE, MAX_AGEING, OUTSIDE, WALK } from './rules';
+import { AGEING, BATCHES_KEPT, ENGAGED, HANDLE, MAX_AGEING, OUTSIDE, SUPPORT, WALK } from './rules';
 import type { Corp, Factory, Hull, Job, Part, Spot, State, Worker } from './state';
 
 /** Something robots could do now, before anyone has taken it. */
@@ -119,8 +122,11 @@ function claim(claims: Claims, job: Job) {
   }
 }
 
-export const priorityOf = (hull: Hull, task: Task, part?: Part) =>
+const priorityOf = (hull: Hull, task: Task, part?: Part) =>
   part?.priority ?? hull.priorities[task] ?? PRESET_PRIORITIES[hull.preset][task];
+/** In a fight, or fired at a moment ago. */
+export const engaged = (state: State, hull: Hull) =>
+  !!hull.target || (!!hull.provoked && state.tick - hull.provoked.tick < ENGAGED);
 
 /** Units robots may take out of a part's bins right now. */
 export function takeable(part: Part, good: number): number {
@@ -183,6 +189,10 @@ export function needsOf(state: State, corp: Corp, ways: Walkways, claims: Claims
     const { part, id, ...more } = rest;
     const key = hull.id + task[0] + task[1] + (part?.id ?? 'x') + kind[0] + (good ?? '') + (id ?? '');
     const since = corp.waits[key] ?? state.tick;
+    let priority = priorityOf(hull, task, part);
+    // Guns and shields come first in a fight, unless the player decided otherwise.
+    if (part && part.priority === null && defOf(part).group === 'combat' && engaged(state, hull))
+      priority = Math.max(priority, SUPPORT);
     needs.push({
       key,
       kind,
@@ -194,8 +204,7 @@ export function needsOf(state: State, corp: Corp, ways: Walkways, claims: Claims
       to: null,
       fromHull: null,
       toHull: null,
-      priority:
-        priorityOf(hull, task, part) + Math.min(MAX_AGEING, Math.floor((state.tick - since) / AGEING)),
+      priority: priority + Math.min(MAX_AGEING, Math.floor((state.tick - since) / AGEING)),
       urgent: false,
       since,
       transfer: null,
@@ -241,7 +250,7 @@ export function needsOf(state: State, corp: Corp, ways: Walkways, claims: Claims
         continue;
       }
       if (part.hp < def.integrity) {
-        const command = def.group === 'core' && !!def.sight;
+        const command = isCommand(part);
         const bom = bag(bomOf(part.type, state.project));
         for (let g = 0; g < KINDS; g++) {
           const n = Math.min(bom[g] - part.made[g] - into[g], spare[g]);
@@ -255,7 +264,7 @@ export function needsOf(state: State, corp: Corp, ways: Walkways, claims: Claims
       if (def.energy && part.on) {
         const { store } = def.energy;
         const short = store - part.energy - (claims.packetsIn.get(key) ?? 0);
-        const command = def.group === 'core' && !!def.sight;
+        const command = isCommand(part);
         if (short >= Math.min(PACKET, store / 2))
           add(hull, 'energy', 'energy', null, short, {
             part,
@@ -295,21 +304,26 @@ export function needsOf(state: State, corp: Corp, ways: Walkways, claims: Claims
         }
     }
 
-    planned.sort((a, b) => priorityOf(hull, 'build', b) - priorityOf(hull, 'build', a));
+    // Nothing matters more to a ship that lost its command module.
+    const lost = !hull.building && planned.some(isCommand) && !hasCommand(hull);
+    const first = (part: Part) => (lost && isCommand(part) ? 100 : 0) + priorityOf(hull, 'build', part);
+    planned.sort((a, b) => first(b) - first(a));
     for (const part of planned) {
       if (!accessNodes(state, ways, hull, part).length) continue;
       const spot = { hull: hull.id, part: part.id };
       const into = claims.into.get(at(spot)) ?? none;
       const bom = bag(bomOf(part.type, state.project));
+      const urgent = lost && isCommand(part);
       let missing = 0;
       for (let g = 0; g < KINDS; g++) {
         const short = bom[g] - part.made[g];
         missing += short;
         const n = Math.min(short - into[g], spare[g]);
         if (n > 0) spare[g] -= n;
-        add(hull, 'build', 'goods', g, n, { part, to: spot });
+        add(hull, 'build', 'goods', g, n, { part, to: spot, urgent });
       }
-      if (!missing && !claims.labour.has(at(spot))) add(hull, 'build', 'labour', null, 1, { part, to: spot });
+      if (!missing && !claims.labour.has(at(spot)))
+        add(hull, 'build', 'labour', null, 1, { part, to: spot, urgent });
     }
 
     if (hull.leaving === null) shipments(state, ways, hull, claims, nearDepot, add);
@@ -400,7 +414,7 @@ export function repairable(state: State, part: Part): number {
   const all = total(bag(bomOf(part.type, state.project)));
   const have = total(part.made);
   if (have >= all) return def.integrity;
-  // Damage drops half the materials by the time all strength is gone. See `released`.
+  // The other side of `shed`, which drops half the materials by the time all strength is gone.
   return Math.max(1, Math.floor((def.integrity * (2 * have - all)) / all));
 }
 const digging = (state: State, hull: Hull, part: Part) =>
@@ -853,10 +867,12 @@ const labourLeft = (state: State, part: Part) =>
 function labour(state: State, worker: Worker, hull: Hull, part: Part) {
   const def = defOf(part);
   if (part.phase === 'built') {
+    const worked = sound(part);
     part.hp = Math.min(
       repairable(state, part),
       part.hp + Math.max(1, Math.round(def.integrity / (def.work * 10))),
     );
+    if (!worked && sound(part)) changed(state, hull);
     if (!labourLeft(state, part)) quit(worker);
     return;
   }
@@ -1019,15 +1035,18 @@ function doorFor(state: State, worker: Worker, where: Map<number, Walkways>) {
       ? spotPart(state, job.to)
       : null;
   const home = worker.home ? hullOf(state, worker.home) : undefined;
-  const wanted = inside?.hull ?? home;
-  const from = worker.out ?? state.world.depot;
+  const { depot } = state.world;
+  const from = worker.out ?? depot;
+  // Robots without a home, or adrift far from the depot, take any door of their company.
+  const anywhere = distance(from.x, from.y, depot.x, depot.y) > depot.safe;
+  const wanted = anywhere ? undefined : (inside?.hull ?? home);
   let best: { hull: number; part: number } | null = null,
     near = FAR;
   for (const ways of new Set(where.values())) {
-    // Robots without a home go wherever their company has a door open.
-    if (wanted && !ways.hulls.includes(wanted) && (inside || home)) continue;
-    const steps = inside && stepsTo(state, ways, inside.hull, inside.part);
-    for (const exit of depotWays(state, ways).exits) {
+    if (wanted && !ways.hulls.includes(wanted)) continue;
+    const steps =
+      inside && ways.hulls.includes(inside.hull) ? stepsTo(state, ways, inside.hull, inside.part) : null;
+    for (const exit of exits(state, ways, worker)) {
       const door = doorstep(exit.hull, exit.part);
       const far =
         Math.ceil(distance(from.x, from.y, door.x, door.y) / OUTSIDE / WALK) + (steps ? steps[exit.node] : 0);
@@ -1040,16 +1059,22 @@ function doorFor(state: State, worker: Worker, where: Map<number, Walkways>) {
   return best;
 }
 
+/** Doors a robot outside can use: those close to the depot, and any close to itself. */
+const exits = (state: State, ways: Walkways, { out }: Worker) =>
+  out ? [...depotWays(state, ways).exits, ...doorsNear(state, ways, out)] : depotWays(state, ways).exits;
+
 function fly(state: State, worker: Worker, where: Map<number, Walkways>) {
   const { depot } = state.world;
   const out = worker.out!;
+  const { job } = worker;
   if (worker.door) {
-    const hull = hullOf(state, worker.door.hull);
-    const part = hull && partOf(hull, worker.door.part);
-    const ways = hull && where.get(hull.id);
-    if (!hull || !part || !ways || !sound(part) || !depotWays(state, ways).exits.some((e) => e.part === part))
+    const { door } = worker;
+    const ways = where.get(door.hull);
+    if (!ways || !exits(state, ways, worker).some((e) => e.hull.id === door.hull && e.part.id === door.part))
       worker.door = doorFor(state, worker, where);
-  }
+  } else if (!(state.tick % 5) && job?.to !== 'depot' && (job?.from !== 'depot' || worker.n))
+    // Nothing takes it to the depot, so it looks for a way back in.
+    worker.door = doorFor(state, worker, where);
   const hull = worker.door && hullOf(state, worker.door.hull);
   const door = worker.door && hull ? doorstep(hull, partOf(hull, worker.door.part)!) : null;
   const goal = door ?? depot;
@@ -1132,12 +1157,12 @@ function depotEdge(state: State, door: { hull: number; part: number }) {
   };
 }
 
-/** Puts a robot whose floor is gone on the nearest walkway of its hull, or leaves it outside. */
-function settle(state: State, worker: Worker) {
+/** A robot whose floor is gone steps onto a walkway next to it, or floats free. */
+export function settle(state: State, worker: Worker) {
   const hull = hullOf(state, worker.hull);
   const from = cellOf(worker.cell);
   let best = -1,
-    near = Infinity;
+    near = 3;
   if (hull)
     for (const cell of planOf(hull).walk) {
       const { x, y } = cellOf(cell);

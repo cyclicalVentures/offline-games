@@ -21,7 +21,7 @@ import { contractFor, traderAccounts } from './traders';
 import { makeWorld, nextArrival } from './world';
 
 /** Bump when a saved match from an older build can no longer continue. */
-export const SCHEMA = 2;
+export const SCHEMA = 3;
 
 export interface Setup {
   match: string;
@@ -49,7 +49,6 @@ export const newPart = ({ type, x, y, rot }: Placed): Part => ({
   hold: null,
   factory: null,
   timer: 0,
-  idle: 0,
 });
 
 export function newHull(corp: Corp, name: string, modules: readonly Placed[]): Hull {
@@ -121,6 +120,7 @@ export function newMatch({ match, seed, skill, players }: Setup): State {
       human,
       conceded: false,
       offersDraw: false,
+      truce: 0,
       nextHull: 1,
       nextWorker: 1,
       nextTransfer: 1,

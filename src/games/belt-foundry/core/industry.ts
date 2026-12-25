@@ -1,6 +1,6 @@
 import { distance, isProject, type ModuleStatus } from '../shared';
 import { BATCHES, KINDS, STEEL, total } from './bag';
-import { limited, taken } from './crew';
+import { limited } from './crew';
 import {
   accessOf,
   defOf,
@@ -129,7 +129,7 @@ export function exhausted(state: State, deposit: Deposit) {
 export function statusOf(state: State, hull: Hull, part: Part): ModuleStatus {
   const def = defOf(part);
   if (part.phase === 'planned') return part.work ? 'building' : 'planned';
-  if (part.phase === 'removing') return taken(part) || part.work ? 'removing' : 'removing';
+  if (part.phase === 'removing') return 'removing';
   if (!sound(part)) return 'broken';
   if (!part.on) return 'off';
   if (def.group !== 'structure' && !accessOf(hull, part).length) return 'unreachable';

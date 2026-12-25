@@ -1,5 +1,6 @@
 import { PROJECT } from '../shared';
 import { runBots } from './bots';
+import { runCombat } from './combat';
 import { runCrew } from './crew';
 import { runFlight } from './flight';
 import { defOf, hasCommand, numberOf, planOf, sound, working } from './hull';
@@ -17,6 +18,7 @@ export function step(state: State) {
   runWorld(state);
   runFlight(state);
   runSight(state);
+  runCombat(state);
   runIndustry(state);
   runCrew(state);
   runTraders(state);

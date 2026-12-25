@@ -9,6 +9,7 @@ export * from './math';
 export * from './commands';
 export * from './receipts';
 export * from './view';
+export * from './zones';
 export * from './quotes';
 export * from './poses';
 export * from './session';

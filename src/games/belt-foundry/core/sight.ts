@@ -1,4 +1,5 @@
 import { distance } from '../shared';
+import { total } from './bag';
 import { defOf, planOf, working } from './hull';
 import { notify } from './notices';
 import { BARE_SIGHT, FOG_TILE, MAP_RADIUS } from './rules';
@@ -31,10 +32,11 @@ export function runSight(state: State, all = false) {
 
     for (const hull of state.hulls) {
       if (hull.owner === corp.seat) continue;
-      const { radius } = planOf(hull);
-      // The exchange is public, so everyone sees who is there.
+      const radius = planOf(hull).shell;
+      // The exchange is public, so everyone sees who is there. Nobody sees a mere plan.
       const visible =
-        distance(hull.x, hull.y, depot.x, depot.y) <= depot.safe || sees(hull.x, hull.y, radius);
+        (distance(hull.x, hull.y, depot.x, depot.y) <= depot.safe || sees(hull.x, hull.y, radius)) &&
+        hull.parts.some((p) => p.phase !== 'planned' || total(p.made));
       let contact = corp.contacts.find((c) => c.hull === hull.id);
       if (!visible) {
         if (contact) contact.live = false;

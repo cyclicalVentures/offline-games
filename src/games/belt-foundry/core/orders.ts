@@ -3,6 +3,7 @@ import {
   distance,
   headingTo,
   inspect,
+  isProtected,
   type Command,
   type Outcome,
   type Placed,
@@ -10,6 +11,7 @@ import {
 } from '../shared';
 import { BATCHES, KINDS, bag, indexOf, total, type Bag } from './bag';
 import {
+  asPlaced,
   cargoOf,
   changed,
   defOf,
@@ -29,7 +31,7 @@ import { berth, besideDeposit, dockPose, fitsBeside, freeAirlocks, pairing } fro
 import { EXPANSIONS, MAX_ROUTE, MAX_SHIPS, MAX_TRANSFERS } from './rules';
 import type { Hull, Part, State, Waypoint } from './state';
 import { newFactory } from './crew';
-import { scatter, scrap } from './debris';
+import { jettison, scrap } from './debris';
 
 export type Answer = { ok: true; made: Outcome | null } | { ok: false; code: RejectCode; module?: number };
 const done: Answer = { ok: true, made: null };
@@ -262,7 +264,7 @@ export function perform(state: State, seat: number, command: Command): Answer {
           want[g] -= n;
           loose[g] += n;
         }
-      scatter(state, hull.x, hull.y, planOf(hull).radius, loose);
+      jettison(state, hull, loose);
       return done;
     }
     case 'build': {
@@ -386,13 +388,51 @@ export function perform(state: State, seat: number, command: Command): Answer {
         state.result = { tick: state.tick, winners: [], reason: 'draw' };
       return done;
     }
-    case 'setStance':
-    case 'attack':
-      return no('unsupported');
+    case 'setStance': {
+      const ships = command.ships.map(own);
+      if (ships.some((h) => !h)) return no('noShip');
+      for (const hull of ships as Hull[]) {
+        hull.stance = command.stance;
+        if (command.stance !== 'hold') continue;
+        hull.route = hull.route.filter((w) => w.kind !== 'attack');
+        hull.target = null;
+      }
+      return done;
+    }
+    case 'attack': {
+      for (const n of command.ships) {
+        const problem = grounded(own(n));
+        // A station has no thrusters, but its guns still take a target.
+        if (problem && problem !== 'noThrust') return no(problem);
+        if (!planOf(own(n)!).guns.length) return no('noWeapon');
+      }
+      if (own(command.target)) return no('ownShip');
+      const contact = corp.contacts.find((c) => c.id === command.target && (c.live || c.marked));
+      if (!contact) return no('noTarget');
+      if (isProtected(state.world, contact)) return no('protected');
+      if (state.tick < state.corps[contact.owner].truce) return no('truce');
+      const target = contact.live ? hullOf(state, contact.hull) : undefined;
+      if (target?.parts.every((p) => p.phase === 'planned')) return no('noTarget');
+      const part = command.module === null || !target ? undefined : partOf(target, command.module);
+      if (command.module !== null && (!part || part.phase === 'planned')) return no('noModule');
+      for (const n of command.ships) {
+        const hull = own(n)!;
+        // Someone who orders an attack wants the guns to fire.
+        if (hull.stance === 'hold') hull.stance = 'defend';
+        const point: Waypoint = {
+          kind: 'attack',
+          x: contact.x,
+          y: contact.y,
+          heading: headingTo(contact.x - hull.x, contact.y - hull.y),
+          target: contact.hull,
+        };
+        if (part) point.aim = part.id;
+        head(hull, point, false);
+      }
+      return done;
+    }
   }
 }
-
-export const asPlaced = ({ type, x, y, rot }: Part): Placed => ({ type, x, y, rot });
 
 /** Why a ship cannot take flight orders, or null. */
 function grounded(hull: Hull | undefined): RejectCode | null {

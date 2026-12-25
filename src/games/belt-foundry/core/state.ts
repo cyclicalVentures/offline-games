@@ -65,6 +65,8 @@ export interface Corp {
   human: boolean;
   conceded: boolean;
   offersDraw: boolean;
+  /** Nobody can fire at its ships before this tick, nor they at anyone. */
+  truce: Tick;
   nextHull: number;
   nextWorker: number;
   nextTransfer: number;
@@ -149,7 +151,7 @@ export interface Hull {
   mining: number | null;
   stance: Stance;
   target: { hull: number; part: number | null } | null;
-  /** Rivals that hit this hull lately. */
+  /** The last rival that fired at this hull. */
   provoked: { hull: number; tick: Tick } | null;
   preset: Preset;
   priorities: Partial<Record<Task, Priority>>;
@@ -171,6 +173,8 @@ export interface Waypoint {
   target: number | null;
   /** For docking: this hull's airlock and the other one's. */
   airlocks?: [number, number];
+  /** For an attack: the part to aim at. Any part when missing. */
+  aim?: number;
 }
 
 export interface Transfer {
@@ -208,8 +212,6 @@ export interface Part {
   factory: Factory | null;
   /** Mining progress or weapon cooldown, in ticks. */
   timer: number;
-  /** Ticks since a shield last absorbed a hit, and similar short memories. */
-  idle: number;
 }
 export interface Factory {
   good: number | null;

@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { payloadHash, type Command, type Envelope } from '../../src/games/belt-foundry/shared';
+import {
+  CELL,
+  STARTER,
+  TURN,
+  cosine,
+  payloadHash,
+  sine,
+  wrapHeading,
+  type Command,
+  type Envelope,
+} from '../../src/games/belt-foundry/shared';
 import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
 import { indexOf } from '../../src/games/belt-foundry/core/bag';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
@@ -12,6 +22,7 @@ import { step } from '../../src/games/belt-foundry/core/step';
 import { Authority } from '../../src/games/belt-foundry/net/authority';
 import { MemoryStore, type Slot } from '../../src/games/belt-foundry/net/store';
 import { anyCommand } from './monkey';
+import { put, table } from './table';
 
 const fresh = (seed: number, seats = 3) =>
   newMatch({
@@ -55,6 +66,58 @@ it('gives the same match for the same orders over 10,000 ticks, however often it
   expect(hashOf(play(fresh(3), log, 10_000, 331))).toBe(hash);
   expect(hashOf(play(fresh(4), log, 1000))).not.toBe(hashOf(play(fresh(3), log, 1000)));
 }, 60_000);
+
+/** Six armed ships within range of each other, far from every protected zone. */
+function brawl() {
+  const { state, spawn, give } = table({ seed: 21, seats: 3 });
+  const guns = [put('heavyBeam', 7, 1), put('lightCannon', 7, 1), put('heavyCannon', 7, 1)];
+  for (let i = 0; i < 6; i++) {
+    const angle = (i * TURN) / 6;
+    const modules = STARTER.modules.filter((m) => m.type !== 'miner' && m.type !== 'airlock');
+    modules.push(guns[i % 3], put('airlock', 5, 0, 3), put(i % 2 ? 'lightShield' : 'interceptor', 6, 2));
+    const [x, y] = [Math.round(cosine(angle) * 18 * CELL), Math.round(sine(angle) * 18 * CELL) + 230 * CELL];
+    const hull = spawn(i % 3, { name: 'Brawler ' + i, modules }, x, y, wrapHeading(angle + TURN / 2));
+    give(i % 3, { steel: 18, control: 3, wire: 3 }, hull);
+    hull.stance = 'attack';
+  }
+  return state;
+}
+
+it('gives the same fight for the same orders, however often it is saved', () => {
+  const streams = { monkey: streamSeed(8, 'monkey') };
+  const log: { tick: number; seat: number; command: Command }[] = [];
+  const state = brawl();
+  const wrecks = (s: State) =>
+    s.deposits.reduce((n, d) => n + (d.kind === 'wreck' ? d.stock.reduce((a, b) => a + b, 0) : 0), 0);
+  const before = wrecks(state);
+  const seen = new Set<string>();
+  while (state.tick < 1500) {
+    if (state.tick % 10 === 0) {
+      const seat = (state.tick / 10) % 3;
+      const command = anyCommand(viewFor(state, seat), streams);
+      // Everyone flying off would end it early.
+      if (!['visitDepot', 'mine', 'move', 'follow'].includes(command.type)) {
+        log.push({ tick: state.tick, seat, command });
+        perform(state, seat, command);
+      }
+    }
+    step(state);
+    for (const shot of state.shots) seen.add(shot.weapon + ' ' + shot.result);
+    if (!(state.tick % 25)) expect(problems(state)).toEqual([]);
+  }
+  expect([...seen]).toEqual(
+    expect.arrayContaining([
+      'heavyBeam hit',
+      'heavyBeam shielded',
+      'heavyCannon hit',
+      'lightCannon intercepted',
+    ]),
+  );
+  expect(wrecks(state)).toBeGreaterThan(before + 20);
+  const hash = hashOf(state);
+  expect(hashOf(play(brawl(), log, 1500))).toBe(hash);
+  expect(hashOf(play(brawl(), log, 1500, 47))).toBe(hash);
+}, 30_000);
 
 const slot = (match: string): Slot => ({
   match,

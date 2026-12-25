@@ -606,7 +606,7 @@ const catalogue = {
     integrity: 70,
     work: 7,
     energy: { store: 1920, use: 0 },
-    shield: { radius: cells(5), energyPerDamage: 6 },
+    shield: { radius: cells(5), energyPerDamage: 8 },
   },
   heavyShield: {
     name: 'Heavy shield',
@@ -619,7 +619,7 @@ const catalogue = {
     integrity: 180,
     work: 14,
     energy: { store: 5760, use: 0 },
-    shield: { radius: cells(10), energyPerDamage: 5 },
+    shield: { radius: cells(10), energyPerDamage: 7 },
   },
   warpCore: {
     name: 'Warp energy core',

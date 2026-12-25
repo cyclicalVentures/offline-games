@@ -5,12 +5,14 @@ import {
   centreOf,
   cellsOf,
   frontOf,
+  isProtected,
   motionOf,
   moduleId,
   toWorld,
   type Cell,
   type ModuleDef,
   type Motion,
+  type Placed,
 } from '../shared';
 import { bag, total, type Bag } from './bag';
 import type { Hull, Part, State } from './state';
@@ -19,6 +21,8 @@ export const defOf = (part: Part): ModuleDef => MODULES[part.type];
 /** Damaged modules keep working until they have lost seven tenths of their strength. */
 export const sound = (part: Part) => part.phase === 'built' && part.hp * 10 >= defOf(part).integrity * 3;
 export const working = (part: Part) => part.on && sound(part);
+/** Gives a ship its orders. */
+export const isCommand = (part: Part) => defOf(part).group === 'core' && !!defOf(part).sight;
 /** Robots can still walk over a corridor that is waiting to be taken apart. */
 export const walkable = (part: Part) => !!defOf(part).walk && part.phase !== 'planned';
 
@@ -33,6 +37,7 @@ export function beside(cell: number, direction: number): number {
   return cell >= COLUMNS ? cell - COLUMNS : -1;
 }
 export const cellNumbers = (part: Part) => cellsOf(part).map((c) => moduleId(c.x, c.y));
+export const asPlaced = ({ type, x, y, rot }: Part): Placed => ({ type, x, y, rot });
 
 /** Lookups worked out from a hull's parts. Rebuilt when `revision` moves. */
 export interface Plan {
@@ -46,8 +51,14 @@ export interface Plan {
   miners: Part[];
   factories: Part[];
   thrusters: Part[];
+  /** Cannons and beams. */
+  guns: Part[];
+  interceptors: Part[];
+  shields: Part[];
   /** Distance from the pivot to the farthest corner. */
   radius: number;
+  /** The same without plans, which is all that others can see. */
+  shell: number;
   access: Map<number, number[]>;
 }
 const plans = new WeakMap<Hull, Plan>();
@@ -64,7 +75,11 @@ export function planOf(hull: Hull): Plan {
     miners: [],
     factories: [],
     thrusters: [],
+    guns: [],
+    interceptors: [],
+    shields: [],
     radius: 0,
+    shell: 0,
     access: new Map(),
   };
   for (const part of hull.parts) {
@@ -77,13 +92,17 @@ export function planOf(hull: Hull): Plan {
       if (def.mining) plan.miners.push(part);
       if (def.factory) plan.factories.push(part);
       if (def.thrust) plan.thrusters.push(part);
+      if (def.weapon) (def.weapon.kind === 'interceptor' ? plan.interceptors : plan.guns).push(part);
+      if (def.shield) plan.shields.push(part);
     }
     const { x, y, w, h } = boxOf(part);
     for (const cx of [x, x + w])
       for (const cy of [y, y + h]) {
         const dx = cx * CELL - hull.pivot.x,
           dy = cy * CELL - hull.pivot.y;
-        plan.radius = Math.max(plan.radius, Math.ceil(Math.sqrt(dx * dx + dy * dy)));
+        const far = Math.ceil(Math.sqrt(dx * dx + dy * dy));
+        plan.radius = Math.max(plan.radius, far);
+        if (part.phase !== 'planned') plan.shell = Math.max(plan.shell, far);
       }
   }
   plan.walk.sort((a, b) => a - b);
@@ -137,9 +156,11 @@ export const hullsOf = (state: State, owner: number) => state.hulls.filter((h) =
 export const linksOf = (state: State, hull: Hull) =>
   state.links.filter((l) => l.a.hull === hull.id || l.b.hull === hull.id);
 
+/** Safe from fire and unable to fire, because of where it is or because its company was crippled. */
+export const atPeace = (state: State, hull: Hull) =>
+  isProtected(state.world, hull) || state.tick < state.corps[hull.owner].truce;
 /** A working command module with energy left. */
-export const hasCommand = (hull: Hull) =>
-  hull.parts.some((p) => defOf(p).group === 'core' && !!defOf(p).sight && working(p) && p.energy > 0);
+export const hasCommand = (hull: Hull) => hull.parts.some((p) => isCommand(p) && working(p) && p.energy > 0);
 
 export const holdSpace = (part: Part) => (defOf(part).hold ?? 0) - total(part.hold!);
 export function cargoOf(hull: Hull): Bag {

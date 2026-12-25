@@ -67,6 +67,11 @@ export interface CorpView {
   project: Record<ProjectModule, { installed: number; needed: number; online: boolean }>;
   conceded: boolean;
   offersDraw: boolean;
+  /**
+   * Until this tick nobody can fire at its ships, nor they at anyone. Lasts
+   * while none of them has a working command module, and a minute longer.
+   */
+  truce: Tick | null;
 }
 
 export interface OwnCorpView {
@@ -163,6 +168,8 @@ export type ShipActivity =
   | 'mining'
   | 'docking'
   | 'docked'
+  /** Has a target. Its guns fire as soon as it is in range. */
+  | 'fighting'
   /** Waiting for robots to come home before parting. */
   | 'undocking'
   /** A new hull that cannot fly yet. */
