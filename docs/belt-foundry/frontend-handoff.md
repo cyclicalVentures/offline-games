@@ -10,6 +10,51 @@
 | Merge with the frontend as first parent | `910ab09a1006e0065a4b0fad33bd3b9165f785e2` |
 | Launcher, shared pause and pending orders | `32f475b6526d3770d79086fd052deda05b64499c` |
 | Tested UI and two-browser checks | `5793c86cc38cbf30880f2528bb0bbb627b408458` |
+| Mobile editor and tests | `d00f6a7c2e1b2982f7a0fee93eb85151ed95bf33` |
+| Bots and rival corporations | `2250c24c14fe08a7cb710581fe90798a9d112248` |
+
+## Mobile editor checkpoint
+
+**Any drawing can leave Build.** Review explains why an incomplete layout cannot be queued. Submission checks the shared buildable and operational flags, plus the port and footprint for a new hull. A station needs no thruster. The host decides final acceptance, including obstructions and port availability. Affordability never gates exit or queueing.
+
+Each browser keeps drawings per match, seat and parent hull with module cells, rotations, preview, name, port and new-hull mode. Undo history is session-only. Optional named blueprints can be incomplete. Successful construction retires the submitted drawing. Queued and installed modules come from the host save.
+
+**Needed** is the total for the drawing. **Owned** counts free hold and depot stock, linked holds and identifiable inbound transfers once. **Available** counts only verified stock on the hull and at an in-range depot. The filtered view limits job visibility and cannot prove every linked path. Linked and inbound stock therefore stays out of Available. **Missing** is max(0, Needed − Owned). Open bids reduce suggested orders separately.
+
+Review missing parts shows five-level sell depth. Select lines and explicitly confirm the maximum spend. Separate existing market orders cap quantity, unit price and budget. The review shows each fill. Closing stops unsent lines. Sent orders retain normal host retry semantics. Purchasing never queues construction.
+
+### Production checks from the library
+
+Chromium and WebKit passed both seed 7 matches.
+
+| Case | Observed result |
+|---|---|
+| Invalid layouts | An unnamed rotated airlock survived navigation, Save & exit and reload. The optional blueprint reloaded exactly. A detached 90° capacitor survived Map, Exchange and forced reload after a match save. Tapping disabled submission left 350 credits and zero queued modules. Removing only the loose part enabled the three-module refit. |
+| Unaffordable Prospector | All 16 module positions and turns and the top port survived exit and reload with 350 credits. Separate drawings survived switches between two hulls and two matches. |
+| Remote purchase | 8 of 13 steel filled for 104 credits. Needed / Available / Owned / Missing changed from 32 / 19 / 19 / 13 to 32 / 19 / 27 / 5. Geometry stayed intact. |
+| Refit and delivery | Cancelled review, visited Map and Exchange and bought one wire. The unnamed rotated refit reopened unchanged. Wire changed from 2 / 1 / 1 / 1 to 2 / 2 / 2 / 0. Review offered only batteries. The two orders cost 6.5 and 73 credits. Three queued modules survived reload. Bots fetched directly from the depot. Installation consumed 3 steel, 4 batteries and 2 wire. Cash stayed at 270.5 with exactly two orders. |
+
+The production build and 16 focused tests passed, including seat isolation, a stationary hull and a stale quote. The final wording and gesture check covered 34 screens at 844×390 and rotated portrait across both engines. All 604 measured control rectangles were at least 44 CSS px on each axis. The five headings and pinned actions passed at 568×320 and 320×568. Six of eight baseline landscape runs needed scrolling for rank 9 and transfer confirmation. Both actions were visible on the focused recheck. Bots → Energy → 9 took three taps. Move → drag took two actions. The route check queued a tap and a drag, undid one stop and cleared the route. Chromium also exercised pinch zoom while armed.
+
+Earlier in this mobile pass, the production Chromium host and WebKit guest paired over WebRTC. The guest queued a fill in two taps, cancelled outside reach, kept all three iron and 330 credits, queued again, resumed and received all three units. The host kept 350 credits. Setup and recovery checks used 568×320, 844×390, 852×393, 932×430 and portrait. Chromium emulated safe areas. WebKit used CSS inset substitutions. Physical phones, native keyboards, ship Wi-Fi and adaptive AI remain unverified. The broader regression results below predate this checkpoint.
+
+```sh
+npm run build
+npm test -- tests/belt-foundry-designs.test.ts tests/belt-foundry-ui.test.ts
+node_modules/.bin/tsx scripts/e2e-belt-foundry-drafts.ts
+node_modules/.bin/tsx scripts/e2e-belt-foundry-mobile.ts --gestures
+node_modules/.bin/tsx scripts/e2e-belt-foundry-wifi.ts --production --webkit --mobile
+```
+
+| Evidence | Captures |
+|---|---|
+| Reload | [Before](screenshots/mobile/before-reopened.png) · [After](screenshots/mobile/chromium-reopened.png) · [WebKit](screenshots/mobile/webkit-reopened.png) |
+| Editor | [Detached](screenshots/mobile/webkit-detached.png) · [568×320](screenshots/mobile/webkit-tiny.png) · [Portrait](screenshots/mobile/webkit-portrait.png) |
+| Purchases | [Partial](screenshots/mobile/webkit-partial.png) · [Remote](screenshots/mobile/webkit-remote.png) · [Wire](screenshots/mobile/webkit-updated.png) |
+| Construction | [Queued](screenshots/mobile/webkit-queued.png) · [Installed](screenshots/mobile/webkit-installed.png) · [Orders](screenshots/mobile/webkit-orders.png) |
+| Priority | [Before](screenshots/mobile/before-job.png) · [After](screenshots/mobile/webkit-844-job.png) · [Paths](screenshots/mobile/webkit-844-paths.png) · [Energy](screenshots/mobile/webkit-844-reactor.png) |
+| Transfer | [Before](screenshots/mobile/before-transfer.png) · [After](screenshots/mobile/webkit-844-transfer.png) · [Book](screenshots/mobile/webkit-844-book.png) · [Rejoin](screenshots/mobile/webkit-568-reconnect.png) |
+| Map | [Before](screenshots/mobile/before-map.png) · [After](screenshots/mobile/webkit-844-map.png) · [Heading](screenshots/mobile/webkit-844-heading.png) |
 
 ## Play
 
@@ -86,7 +131,7 @@ node_modules/.bin/tsx scripts/e2e-belt-foundry-contract.ts
 node_modules/.bin/tsx scripts/e2e-library.ts http://127.0.0.1:4249/
 ```
 
-**Results on this revision.** TypeScript, the production build and 275 tests in 33 files passed. Both live Wi-Fi runs passed with the host mismatch message caveat above. The production runs start at the library. They check Chromium 568×320, 844×390, 390×844 and 1440×850, plus WebKit 667×375 and 360×740. Assertions include viewport overflow, minimum 44px controls, pan versus orders, oriented route ghosts, builder history, stock and priorities, keypad, receipts and recovery. The separate Flight school exercise pairs independent Chromium profiles and tests away/back. The existing Four Fathoms regression paired Chromium and WebKit through a win and rematch offline.
+**Results before the mobile editor checkpoint.** TypeScript, the production build and 275 tests in 33 files passed. Both live Wi-Fi runs passed with the host mismatch message caveat above. The production runs start at the library. They check Chromium 568×320, 844×390, 390×844 and 1440×850, plus WebKit 667×375 and 360×740. Assertions include viewport overflow, minimum 44px controls, pan versus orders, oriented route ghosts, builder history, stock and priorities, keypad, receipts and recovery. The separate Flight school exercise pairs independent Chromium profiles and tests away/back. The existing Four Fathoms regression paired Chromium and WebKit through a win and rematch offline.
 
 In the preceding solo milestone, the seed 7 browser test delivered one unit, sold it for 5.5 credits, installed a corridor, reloaded offline and verified the fill and completed guidance at 355.5 credits. The layout suite also tested the upper and lower airlock, queued a second Prospector, opened its outstanding materials and simulated a background/foreground transition. The contract spy checked 13 typed intents including a two-hull formation, cancellation, stock limits and an insufficient-funds refusal.
 
