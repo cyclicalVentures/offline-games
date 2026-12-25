@@ -95,6 +95,15 @@ try {
   assert(Object.values(staged.modules).some((m) => m.type === 'fab1'));
   await key('construction');
   await snap('awaiting');
+  await key('build');
+  const pending = (await pieces(p)).find((m) => m.type === 'fab3')!;
+  assert.equal(pending.id, +Object.keys(staged.ghosts)[0]);
+  await sweep(-4, 1, -4, 1);
+  await key('rotate');
+  await key('apply');
+  await p.waitForFunction((id) => window.watchBelt.ship?.modules[id].rot === 2, reactor.id!);
+  assert.deepEqual((await state()).ghosts, staged.ghosts);
+  await key('construction');
   await key('cancelRefit');
   await p.waitForFunction(() => !Object.keys(window.watchBelt.ship!.ghosts).length);
   await key('newShip');

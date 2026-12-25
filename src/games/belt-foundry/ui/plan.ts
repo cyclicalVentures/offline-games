@@ -1,5 +1,6 @@
 import {
   addStock,
+  bomOf,
   boxOf,
   GRID_MIN,
   GRID_MAX,
@@ -13,6 +14,7 @@ import {
   type OwnShipView,
   type Placed,
   type Rot,
+  type Stock,
   type View,
 } from '../shared';
 
@@ -37,6 +39,30 @@ export function intersects(m: Placed, n: Placed) {
 const moved = (a: Placed, b: Placed) => a.x !== b.x || a.y !== b.y || a.rot !== b.rot;
 export const installed = (s: OwnShipView) =>
   Object.entries(s.modules).map(([id, m]): Piece => ({ ...placed(m), id: +id }));
+/** A refit replaces the entire design. Preserve previous delivery sites and
+ * moves, even while a bot is in flight or a supporting room is unfinished. */
+export function intended(s: OwnShipView): Piece[] {
+  return [
+    ...Object.entries(s.modules)
+      .filter(([, m]) => !m.leaving)
+      .map(([id, m]) => ({ ...placed(m), ...m.moveTo, id: +id })),
+    ...Object.entries(s.ghosts).map(([id, m]) => ({ ...placed(m), id: +id })),
+  ];
+}
+
+/** A damaged room has already shed part of its original bill. Goods inside
+ * are handled separately. A canceled site only gives back delivered goods. */
+export function recoverable(s: OwnShipView, project: View['project'], remove: number[]) {
+  const result: Stock = {};
+  for (const id of remove) {
+    const m = s.modules[id];
+    if (m) {
+      addStock(result, bomOf(m.type, project));
+      if (m.lacks) addStock(result, m.lacks, -1);
+    } else if (s.ghosts[id]) addStock(result, s.ghosts[id].delivered);
+  }
+  return result;
+}
 export function changes(base: Piece[], plan: Piece[]) {
   const remaining = new Map(plan.map((m) => [m.id, m]));
   const move: Piece[] = [],
@@ -168,7 +194,7 @@ export class Plan {
   readonly key: string;
   constructor(
     view: Pick<View, 'match' | 'seat'>,
-    ship: number,
+    private ship: number,
     readonly kind: Kind,
     seed: Piece[],
   ) {
@@ -223,17 +249,28 @@ export class Plan {
     this.save();
   }
   stale(s: OwnShipView) {
+    if (this.kind !== 'refit') return false;
+    const target = new Map(intended(s).map((p) => [p.id, p]));
     return (
-      this.kind === 'refit' &&
-      (this.original.length !== Object.keys(s.modules).length ||
-        this.original.some((p) => {
-          const live = p.id === undefined ? undefined : s.modules[p.id];
-          return !live || live.type !== p.type || moved(p, live);
-        }))
+      this.original.length !== target.size ||
+      this.original.some((p) => {
+        const live = target.get(p.id);
+        return !live || live.type !== p.type || moved(p, live);
+      })
     );
   }
   cost(v: View) {
-    return addStock({}, inspect(changes(this.original, this.pieces).add, v.project).bom);
+    const bill = addStock({}, inspect(this.change.add, v.project).bom);
+    const s = v.ships[this.ship];
+    if (this.kind === 'refit' && s?.own) {
+      for (const { id } of this.pieces) {
+        const g = id === undefined ? undefined : s.ghosts[id];
+        if (!g) continue;
+        addStock(bill, g.wanting);
+        addStock(bill, g.incoming, -1);
+      }
+    }
+    return bill;
   }
   get change() {
     return changes(this.original, this.pieces);
