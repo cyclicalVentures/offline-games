@@ -3,11 +3,10 @@ import type { ModuleId, ShipId } from './units';
 import type { View } from './view';
 import { isProtected } from './zones';
 
-/** Modules a player can pick on a rival ship in sight. A building site has nothing to hit yet. */
+/** Modules a player can pick on a rival ship in sight. */
 export function targetsOn({ ships }: Pick<View, 'ships'>, target: ShipId): ModuleId[] {
   const ship = ships[target];
-  if (!ship || ship.own) return [];
-  return Object.entries(ship.modules).flatMap(([id, module]) => (module.health > 0 ? [Number(id)] : []));
+  return !ship || ship.own ? [] : Object.keys(ship.modules).map(Number);
 }
 
 /**

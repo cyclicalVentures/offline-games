@@ -7,29 +7,40 @@
  */
 
 /** Bump when a command, view or receipt changes shape. Both phones must match. */
-export const CONTRACT = 2;
+export const CONTRACT = 3;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;
-/** World positions, distances and ranges are whole numbers. 1000 to one hull cell. */
+/** World units to one hull cell. World positions, distances and ranges use world units. */
 export const CELL = 1000;
 /** Headings are whole numbers. 65536 to a full turn. */
 export const TURN = 65536;
 /** Money is a whole number of cents. 100 to one credit. */
 export const CREDIT = 100;
 
+/** Units of one good a bot carries at a time. */
+export const CARRY = 5;
+/** Energy in one packet. A bot carries one packet at a time. */
+export const PACKET = 100;
+/** How far bots fly between an airlock and another airlock, a loose pile or the depot's edge. */
+export const BOT_RANGE = 45 * CELL;
+/** Ticks a bot takes for each step of its path aboard. */
+export const PACE = 3;
+
 /** Quarter turns clockwise. A hull faces +x at 0, a module's front faces +x at 0. */
 export type Rot = 0 | 1 | 2 | 3;
 export type Seat = number;
 export type Tick = number;
-/** Your own hulls count up from 1. Rival hulls you have seen count up from 1001. */
+/** Ships and rocks count from the same counter, so one number never names both. */
 export type ShipId = number;
-/** Derived from the module's top-left cell. See `moduleId`. */
+export type RockId = number;
+/** A pile of loose goods floating in space. */
+export type PileId = number;
+/** Stays with a module when it moves. Unique in the whole match. */
 export type ModuleId = number;
-/** Numbered in the order your corporation discovered them. */
-export type DepositId = number;
+export type BotId = number;
+/** Counts up from 1 for every corporation. */
 export type OrderId = number;
-export type WorkerId = number;
 
 export const ticks = (seconds: number) => Math.round(seconds * TICK_RATE);
 export const toRadians = (heading: number) => (heading * 2 * Math.PI) / TURN;
@@ -41,10 +52,12 @@ export const turnBetween = (from: number, to: number) => {
   return d > TURN / 2 ? d - TURN : d;
 };
 
-// Hull cells run from -32 to 31 on each axis. Two modules never share a cell,
-// so a module's top-left cell names it without a counter that could reveal
-// how many modules a rival has built.
+/** Hull cells run from GRID_MIN to GRID_MAX on each axis. */
 export const GRID_MIN = -32;
 export const GRID_MAX = 31;
-export const moduleId = (x: number, y: number): ModuleId => (y - GRID_MIN) * 64 + (x - GRID_MIN);
-export const cellOf = (id: ModuleId) => ({ x: (id % 64) + GRID_MIN, y: Math.floor(id / 64) + GRID_MIN });
+const COLUMNS = GRID_MAX - GRID_MIN + 1;
+/** One number for a cell on the hull grid. */
+export const cellNumber = (x: number, y: number) => (y - GRID_MIN) * COLUMNS + (x - GRID_MIN);
+export const cellOf = (n: number) => ({ x: (n % COLUMNS) + GRID_MIN, y: Math.floor(n / COLUMNS) + GRID_MIN });
+export const onGrid = (x: number, y: number) =>
+  x >= GRID_MIN && y >= GRID_MIN && x <= GRID_MAX && y <= GRID_MAX;

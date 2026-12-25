@@ -1,5 +1,5 @@
 import type { Pose } from './layout';
-import { TICK_RATE, turnBetween, wrapHeading, type ShipId, type Tick } from './units';
+import { TICK_RATE, turnBetween, wrapHeading, type RockId, type ShipId, type Tick } from './units';
 import type { PoseFrame, View } from './view';
 
 interface Track {
@@ -11,14 +11,14 @@ const KEEP = 6;
 
 /**
  * Joins the two streams a guest receives. The reliable view alone decides which
- * ships exist and which sighting is current. Position samples only move those
- * ships, so a late sample cannot bring back a ship that has left your sight,
- * cross a reconnection or pull a ship backwards.
+ * ships and rocks exist and which sighting is current. Position samples only
+ * move those, so a late sample cannot bring back a ship that has left your
+ * sight, cross a reconnection or pull a ship backwards.
  */
 export class PoseBuffer {
   private epoch = 0;
   private latest = -1;
-  private tracks = new Map<ShipId, Track>();
+  private tracks = new Map<ShipId | RockId, Track>();
   /** Milliseconds between local time and match time, following the quickest arrivals. */
   private offset = 0;
 
@@ -30,15 +30,16 @@ export class PoseBuffer {
   }
 
   /** Call with every new view. Its poses count as samples too. */
-  sync(view: Pick<View, 'tick' | 'ships'>, now: number) {
-    for (const id of this.tracks.keys()) if (!view.ships[id]) this.tracks.delete(id);
-    for (const [key, ship] of Object.entries(view.ships)) {
-      const id = Number(key);
-      if (this.tracks.get(id)?.sighting !== ship.sighting)
-        this.tracks.set(id, { sighting: ship.sighting, samples: [] });
-      this.add(id, ship.sighting, ship.at, ship);
-    }
-    this.follow(view.tick, now);
+  sync({ tick, ships, rocks }: Pick<View, 'tick' | 'ships' | 'rocks'>, now: number) {
+    for (const id of this.tracks.keys()) if (!ships[id] && !rocks[id]) this.tracks.delete(id);
+    for (const bodies of [ships, rocks])
+      for (const [key, body] of Object.entries(bodies)) {
+        const id = Number(key);
+        if (this.tracks.get(id)?.sighting !== body.sighting)
+          this.tracks.set(id, { sighting: body.sighting, samples: [] });
+        this.add(id, body.sighting, body.at, body);
+      }
+    this.follow(tick, now);
   }
 
   /** Returns false for a frame from another connection or one that arrived out of order. */
@@ -51,7 +52,7 @@ export class PoseBuffer {
     return true;
   }
 
-  private add(id: ShipId, sighting: number, tick: Tick, { x, y, heading }: Pose) {
+  private add(id: ShipId | RockId, sighting: number, tick: Tick, { x, y, heading }: Pose) {
     const track = this.tracks.get(id);
     if (!track || track.sighting !== sighting) return;
     const last = track.samples.at(-1);
@@ -73,8 +74,8 @@ export class PoseBuffer {
     return (now - this.offset) / MS - 1.5;
   }
 
-  /** Where to draw a ship, or null if it is out of sight. */
-  at(id: ShipId, now: number): Pose | null {
+  /** Where to draw a ship or a rock, or null if there is none. */
+  at(id: ShipId | RockId, now: number): Pose | null {
     const samples = this.tracks.get(id)?.samples;
     if (!samples?.length) return null;
     const t = this.time(now);
