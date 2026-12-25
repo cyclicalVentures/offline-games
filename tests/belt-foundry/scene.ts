@@ -15,10 +15,13 @@ import {
 } from '../../src/games/belt-foundry/shared';
 import { problems } from '../../src/games/belt-foundry/core/audit';
 import { bag, pour } from '../../src/games/belt-foundry/core/bag';
+import { assign } from '../../src/games/belt-foundry/core/crew';
 import { cargoOf } from '../../src/games/belt-foundry/core/hull';
 import { assemble, newMatch } from '../../src/games/belt-foundry/core/match';
 import { perform, type Answer } from '../../src/games/belt-foundry/core/orders';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
+import { isFree } from '../../src/games/belt-foundry/core/looks';
+import { crewOf } from '../../src/games/belt-foundry/core/staff';
 import type { Hull, Part, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { put } from '../../src/games/belt-foundry/core/store';
@@ -136,4 +139,15 @@ export class Scene {
   add(hull: Hull, ...placed: Placed[]) {
     return this.refit(hull, (d) => [...d, ...placed.map((p) => ({ ...p, id: null }))]);
   }
+}
+
+/** Free bots that would get a job if somebody looked now. */
+export function overlooked(state: State, hull: Hull): number {
+  const twin = structuredClone(state);
+  const own = twin.hulls.find((h) => h.id === hull.id)!;
+  const crew = crewOf(twin, own);
+  const free = () => crew.filter(isFree).length;
+  const before = free();
+  assign(twin, twin.corps[hull.owner], own, crew);
+  return before - free();
 }

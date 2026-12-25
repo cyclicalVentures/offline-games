@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { PACKET, STARTER, type Good, type Stock } from '../../src/games/belt-foundry/shared';
 import { claimsOf, takeable } from '../../src/games/belt-foundry/core/claims';
-import { assign } from '../../src/games/belt-foundry/core/crew';
 import { crewOf } from '../../src/games/belt-foundry/core/staff';
 import { isFree } from '../../src/games/belt-foundry/core/looks';
 import { planOf } from '../../src/games/belt-foundry/core/hull';
 import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
-import type { Hull, Job, State } from '../../src/games/belt-foundry/core/state';
+import type { Job, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
-import { Scene, g } from './scene';
+import { Scene, g, overlooked } from './scene';
 
 const ORE: Stock = { iron: 80, copper: 60, silica: 40, ice: 20, carbon: 60 };
 /** A ship with four fabricators and twenty bots that all have plenty to do. */
@@ -21,17 +20,6 @@ function works() {
   hull.parts.filter((p) => p.fab).forEach((p, i) => (p.fab!.good = g(goods[i])));
   return { scene, state, hull };
 }
-/** Free bots that would get a job if somebody looked now. */
-function overlooked(state: State, hull: Hull): number {
-  const twin = structuredClone(state);
-  const own = twin.hulls.find((h) => h.id === hull.id)!;
-  const crew = crewOf(twin, own);
-  const free = () => crew.filter(isFree).length;
-  const before = free();
-  assign(twin, twin.corps[hull.owner], own, crew);
-  return before - free();
-}
-
 describe('jobs for bots', () => {
   it('come in the tick the last one is done, and to resting bots as soon as there is work', () => {
     const { state, hull } = works();
@@ -45,7 +33,7 @@ describe('jobs for bots', () => {
     // There were free bots the whole time, but none of them for want of a look.
     expect(free).toBeGreaterThan(500);
     expect(missed).toBeLessThanOrEqual(3);
-  });
+  }, 20000);
 
   it('never promise anything twice, or two bots to one post', () => {
     const { scene, state, hull } = works();

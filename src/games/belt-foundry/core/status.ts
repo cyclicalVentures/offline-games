@@ -66,7 +66,8 @@ export function statusOf(state: State, hull: Hull, part: Part, claims: Claims): 
   }
   const recipe = part.fab ? part.fab.good : null;
   if (def.energy && (!part.fab || recipe !== null)) {
-    const need = Math.max(1, def.weapon?.energy ?? 1);
+    // What one shot takes, or soaking up one point of damage. A little less than that is of no use.
+    const need = Math.max(1, def.weapon?.energy ?? def.shield?.energyPerDamage ?? 1);
     if (part.energy < need)
       blockers.push({ code: 'noEnergy', stored: part.energy, need, supply: energySupply(hull, part, claims) });
   }
