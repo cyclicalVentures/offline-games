@@ -96,6 +96,7 @@ function snapshot(view: View) {
     transfers: Object.values(me.transfers),
     orders: Object.values(me.orders),
     fills: Object.values(me.fills),
+    book,
     asks: book.asks,
     bids: book.bids,
     volume: book.volume,

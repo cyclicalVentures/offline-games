@@ -138,7 +138,8 @@ export class Bridge {
       surface,
       cam,
       () => {
-        prior = this.state.goal;
+        // The second contact cancels the entire preview, including the first contact.
+        if (!this.pointers.active) prior = this.state.goal;
         if (this.moving || this.positioning) this.state.follow = false;
         return this.moving || this.positioning ? 'order' : 'pan';
       },
@@ -379,6 +380,7 @@ export class Bridge {
   private choose(id: number) {
     const s = this.view.ships[id];
     if (!s?.own) return;
+    if (id !== this.id) this.haul = new Haul();
     this.state.ship = id;
     this.state.follow = true;
     this.state.focus = select(id);
@@ -387,7 +389,6 @@ export class Bridge {
     this.moving = false;
     this.contact = undefined;
     this.collapsed = false;
-    this.haul = new Haul();
     this.scene.fit(s);
     this.panel = '';
   }
@@ -426,6 +427,7 @@ export class Bridge {
     this.panel = '';
     this.moving = false;
     this.pointers.cancel();
+    this.query('.toast').textContent = '';
     const target = this.query('.workshop');
     target.hidden = false;
     this.editor = new Editor(target, this.view, this.id, kind, this.view.practice, this.mission?.suggested);
@@ -645,8 +647,12 @@ export class Bridge {
       this.panel = '';
     } else if (key === 'in' || key === 'out') {
       this.scene.zoom(key === 'in' ? 1.6 : 1 / 1.6);
-    } else if (key === 'center') this.choose(ship);
-    else if (key === 'choose') this.choose(+arg);
+    } else if (key === 'center') {
+      if (this.positioning && s) {
+        this.scene.cam.center = { x: s.x, y: s.y };
+        this.scene.cam.scale = (Math.min(this.scene.cam.width, this.scene.cam.height) * 0.43) / BOT_RANGE;
+      } else this.choose(ship);
+    } else if (key === 'choose') this.choose(+arg);
     else if (key === 'collapse') this.collapsed = !this.collapsed;
     else if (key === 'notice') {
       const a = v.feed[+arg];
@@ -712,8 +718,16 @@ export class Bridge {
           break;
         }
         case 'mine':
-          if (state.focus?.kind === 'site')
-            send({ type: 'mine', ship, rock: state.focus.id, queue: state.queue }, done);
+          if (state.focus?.kind === 'site') {
+            const rock = this.site;
+            send({ type: 'mine', ship, rock: state.focus.id, queue: state.queue }, () => {
+              if (rock && !state.queue && ship === this.id) {
+                state.follow = false;
+                this.scene.frameWork(s, rock);
+              }
+              done();
+            });
+          }
           break;
         case 'approach':
           send({ type: 'visitDepot', ship, queue: state.queue }, done);
@@ -1106,9 +1120,14 @@ export class Bridge {
       ${this.positioning ? '' : button('queue', 'Queue', 'route', this.state.queue ? 'active' : '')}
       ${button('confirm', this.positioning ? (this.editor?.missing ? 'Plan here' : 'Build here') : 'Confirm', 'check', 'hot', !this.state.goal || this.busy)}`;
     if (this.collapsed) return tool('collapse', 'Show ship controls', 'ship');
+    const drills = Object.values(s.modules).filter((m) => m.type === 'drill');
+    const activity =
+      s.activity === 'mining' && drills.length && drills.every((m) => m.status.state === 'blocked')
+        ? 'Drill paused'
+        : words(s.activity);
     const queued = Object.keys(s.ghosts).length;
     return `${tool('collapse', 'Hide ship controls', 'back', 'plain')}
-      <button data-do="systems" class="systems"><b>Systems</b><small>${words(s.activity)} · ${s.crew.staffed}/${s.crew.posts} posts</small></button>
+      <button data-do="systems" class="systems"><b>Systems</b><small>${activity} · ${s.crew.staffed}/${s.crew.posts} posts</small></button>
       ${button('move', 'Move', 'move', 'go', !ready(s))}
       ${!s.still || s.route.length ? button('stop', 'Stop', 'pause', 'danger') : ''}
       ${button(queued ? 'construction' : 'build', queued ? queued + ' planned' : 'Build', 'build', queued ? 'warn' : '')}

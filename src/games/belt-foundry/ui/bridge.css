@@ -438,13 +438,23 @@
 }
 @media (max-width: 1040px) {
   .bf .console .hud .resources {
-    display: none;
+    font-size: 14px;
+    gap: 3px;
+  }
+  .bf .console .hud .resources .packet {
+    width: 18px;
+    height: 18px;
   }
   .bf .console .orders button {
     padding-inline: 7px;
   }
   .bf .console .orders {
     gap: 3px;
+  }
+}
+@media (max-width: 931px) {
+  .bf .console .hud .resources {
+    display: none;
   }
 }
 @media (max-width: 875px) {

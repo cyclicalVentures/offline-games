@@ -1,250 +1,259 @@
-/** One connected publisher-side installation and one completely offline old
- * profile. Only normal game commands create saves in these scratch profiles. */
-import assert from 'node:assert/strict';
+/** Two clean archived installations play another shipped game together first.
+ * Only the first can receive a web update. No local storage or service worker writes by this test. */
+import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, extname, resolve } from 'node:path';
+import assert from 'node:assert/strict';
 import { chromium, webkit, type Page } from 'playwright-core';
-import { preview } from 'vite';
-import { versionLabel } from '../src/pwa/version.js';
-import { verifyRelease } from '../src/peer-update/release';
+import { digest, verifyRelease } from '../src/peer-update/release';
+import { canAdvance, versionLabel } from '../src/pwa/version.js';
+import { FLEET_GAME_ID, FLEET_RULES } from '../src/games/naval/fleet/orders';
 import { exchangeCodes } from './wifi-pair';
+import { tap } from './belt-foundry-input';
 
 const from = process.argv.find((a) => a.startsWith('--from='))?.slice(7);
-assert(from, 'Supply --from=<preserved 0.8.0 dist>');
-const serve = (outDir: string) =>
-  preview({ build: { outDir }, preview: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
-const release = async (dir: string) => verifyRelease(await readFile(join(dir, 'peer-release.bin')));
-const old = await release(from),
-  next = await release('dist');
-assert.equal(old.version, '0.8.0-b20261225.0736');
+assert(from, 'Supply --from=<preserved signed 0.8.1 tree>');
+const archive = resolve(from),
+  target = resolve(process.env.BELT_DIST ?? 'dist');
+const rehearsal = process.argv.includes('--rehearse');
+async function release(root: string) {
+  const bytes = await readFile(join(root, 'peer-release.bin'));
+  const manifest = await verifyRelease(bytes);
+  const stamp = JSON.parse(await readFile(join(root, 'version.json'), 'utf8'));
+  assert.equal(stamp.version, manifest.version);
+  assert.equal(stamp.built, manifest.built);
+  for (const f of manifest.files) {
+    if (f.path.startsWith('packages/')) continue;
+    const file = await readFile(join(root, f.path));
+    assert.equal(file.length, f.size);
+    assert.equal(await digest(file), f.hash, f.path);
+  }
+  console.log('Verified', manifest.version, manifest.files.length, 'signed entries');
+  return { ...manifest, hash: await digest(bytes) };
+}
+const old = await release(archive),
+  next = await release(target);
+const shipped = '0.8.1-b20261225.0823';
+assert.equal(old.version, rehearsal ? '0.8.0-b20261225.0736' : shipped);
+if (rehearsal) assert.equal(next.version, shipped);
+assert.equal(
+  (rehearsal ? next : old).hash,
+  '4e90ba8e36529f3c11b6d1bdb949535feee2b144ab584ca8e580a0b6ed099407',
+);
+assert(canAdvance(old, next));
 const label = versionLabel(next.version, next.built);
-const oldHost = await serve(from);
-const origin = oldHost.resolvedUrls!.local[0];
-const browser = await chromium.launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
-const other = await webkit.launch();
-const context = await browser.newContext({
-  isMobile: true,
-  hasTouch: true,
-  viewport: { width: 844, height: 390 },
-});
-const failures: string[] = [];
-const observe = (p: Page) => {
-  p.setDefaultTimeout(18000);
-  p.on('pageerror', (e) => failures.push(e.message));
-  return p.addInitScript('globalThis.__name=f=>f');
+const types: Record<string, string> = {
+  '.html': 'text/html',
+  '.js': 'application/javascript',
+  '.css': 'text/css',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.woff2': 'font/woff2',
+  '.json': 'application/json',
+  '.webp': 'image/webp',
+  '.wasm': 'application/wasm',
+  '.webmanifest': 'application/manifest+json',
 };
-const home = await context.newPage(),
-  sender = await other.newPage();
-const tap = (p: Page, k: string) =>
-  p
-    .locator('[data-do="' + k + '"]:not([inert] *):visible')
-    .first()
-    .tap();
-const open = async (p: Page) => {
-  await observe(p);
-  await p.goto(origin);
-  await p.getByTestId('open-belt-foundry').click();
-  await tap(p, 'solo');
-  await tap(p, 'rivals:0');
-  await p.locator('[name=seed]').fill('7');
-  await tap(p, 'start');
-  await p.locator('[data-surface=map]>svg').waitFor();
-  if (await p.locator('[data-do=skip]:visible').count()) await tap(p, 'skip');
-};
-const read = async (p: Page) =>
-  p.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const req = indexedDB.open('offline-games.belt-foundry');
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-    const keys = ['slots', 'journal', 'checkpoints'];
-    const tx = db.transaction(keys, 'readonly');
-    const tables = keys.map((k) => tx.objectStore(k).getAll());
-    const entries = tx.objectStore('journal').getAllKeys();
-    await new Promise<void>((resolve, reject) => {
-      tx.oncomplete = () => resolve();
-      tx.onabort = () => reject(tx.error);
-    });
-    db.close();
-    const [slots, journal, checkpoints] = tables.map((t) => t.result);
-    return {
-      slots,
-      journal,
-      entries: entries.result,
-      checkpoints,
-      drafts: Object.entries(localStorage)
-        .filter(([key]) => key.startsWith('belt-foundry.drawing.'))
-        .sort(),
-    };
-  });
-const build = (p: Page) => p.locator('meta[name=last-light-build]').getAttribute('content');
-const marker = (p: Page, path: string) =>
-  p.evaluate(async (file) => {
-    for (const name of await caches.keys()) {
-      if (
-        name.includes(':peer-worker-') &&
-        (await (await caches.open(name)).match(new URL(file, location.href)))
-      )
-        return true;
+async function device() {
+  let root = archive;
+  const hits: string[] = [];
+  const server = createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url!, 'http://127.0.0.1');
+      if (!url.pathname.startsWith('/offline-games/')) throw Error('Bad scope');
+      const path = url.pathname.slice('/offline-games/'.length) || 'index.html';
+      const bytes = await readFile(join(root, path));
+      if (root === target) hits.push(path);
+      const headers = {
+        'content-type': types[extname(path)] ?? 'application/octet-stream',
+        'cache-control': 'no-store',
+      };
+      const range = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range ?? '');
+      if (range) {
+        const start = Number(range[1]),
+          end = Number(range[2]);
+        res
+          .writeHead(206, { ...headers, 'content-range': 'bytes ' + start + '-' + end + '/' + bytes.length })
+          .end(bytes.subarray(start, end + 1));
+      } else res.writeHead(200, headers).end(bytes);
+    } catch {
+      res.writeHead(404).end();
     }
-    return false;
-  }, path);
-const install = async (p: Page, url: string) => {
-  await observe(p);
-  await p.goto(url);
-  await p
-    .locator('app-update[data-offline-ready=true]')
-    .first()
-    .waitFor({ state: 'attached', timeout: 30000 });
-};
-let source: Awaited<ReturnType<typeof preview>> | undefined;
-let offline = false;
-try {
-  await install(home, origin);
-  assert.equal(await build(home), old.version);
-  await oldHost.close();
-  offline = true;
-  // No replacement HTTP server will be bound to the receiver's origin.
-  const interrupted = await context.newPage();
-  await open(interrupted);
-  await tap(interrupted, 'fleet');
-  await tap(interrupted, 'stance:hold');
-  await interrupted.locator('[data-do="stance:hold"].active').waitFor();
-  const pending = await read(home);
-  assert(
-    pending.journal.some((e) => e.action?.envelope.command.type === 'setStance'),
-    'Expected an old command in the live journal',
-  );
-  // Suppress graceful close in this throwaway tab only. A normal pagehide
-  // would write a complete checkpoint and make this a second clean save.
-  const tab = await context.newCDPSession(interrupted);
-  await tab.send('Emulation.setScriptExecutionDisabled', { value: true });
-  await interrupted.close();
-  const dirty = await read(home);
-  console.log('Interrupted old match', dirty.entries.length, 'journal entries remaining');
-  assert.equal(dirty.slots.length, 1);
-  assert(dirty.journal.some((e) => e.action?.envelope.command.type === 'setStance'));
-  const scratch = await context.newPage();
-  await open(scratch);
-  const navigation = await scratch.evaluate(() => performance.timeOrigin);
-  await tap(scratch, 'page:build');
-  await tap(scratch, 'part:corridor');
-  await tap(scratch, 'place');
-  const layout = (p: Page) =>
-    p
-      .locator('[data-stage=plan]')
-      .evaluateAll((list) =>
-        list.map((el) => [el.getAttribute('data-module'), el.getAttribute('data-cell')]),
-      );
-  const draft = await layout(scratch);
-  assert.equal(draft.length, 1);
-  await tap(scratch, 'page:map');
-  source = await serve('dist');
-  assert.notEqual(source.resolvedUrls!.local[0], origin);
-  await install(sender, source.resolvedUrls!.local[0]);
-  assert.equal(await build(sender), next.version);
-  await sender.context().grantPermissions(['camera']);
-  await sender.evaluate(async () => {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-    stream.getTracks().forEach((t) => t.stop());
   });
-  for (const [i, p] of [home, sender].entries()) {
-    await p.bringToFront();
-    await p.locator('.lib-lobby summary').click();
-    await p.locator(i ? '[data-lobby=join]' : '[data-lobby=host]').click();
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  return {
+    origin: 'http://127.0.0.1:' + (server.address() as { port: number }).port + '/offline-games/',
+    hits,
+    connect() {
+      root = target;
+    },
+    async disconnect() {
+      if (server.listening)
+        await new Promise<void>((resolve) => {
+          server.close(() => resolve());
+          server.closeAllConnections();
+        });
+    },
+  };
+}
+const endpoints = await Promise.all([device(), device()]);
+const browsers = await Promise.all([
+  chromium.launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] }),
+  webkit.launch(),
+]);
+const errors: string[] = [];
+const contexts = await Promise.all(
+  browsers.map((b) =>
+    b.newContext({
+      viewport: { width: 844, height: 390 },
+      hasTouch: true,
+      isMobile: true,
+      reducedMotion: 'reduce',
+    }),
+  ),
+);
+const pages: Page[] = [];
+const each = <T>(fn: (p: Page, i: number) => Promise<T>) => Promise.all(pages.map(fn));
+const action = (p: Page, a: string) =>
+  p
+    .locator('[data-action="' + a + '"]')
+    .first()
+    .click();
+const version = (p: Page) => p.locator('meta[name=last-light-build]').getAttribute('content');
+const installed = (p: Page) =>
+  p.locator('app-update[data-offline-ready=true]').first().waitFor({ state: 'attached', timeout: 45000 });
+const round = () =>
+  each(async (p) => {
+    await p.getByTestId('fleet-first-mate').click();
+    await p.getByTestId('fleet-ready').click();
+    const skip = p.getByTestId('fleet-replay-skip'),
+      next = p.getByTestId('fleet-replay-continue');
+    await skip.or(next).first().waitFor();
+    if (await skip.isVisible()) await skip.click();
+    await next.click();
+  });
+const fresh = async (i: number) => {
+  const p = await contexts[i].newPage();
+  p.setDefaultTimeout(22000);
+  p.on('pageerror', (err) => errors.push(err.message));
+  await p.addInitScript('globalThis.__name=f=>f');
+  await p.goto(endpoints[i].origin);
+  await installed(p);
+  return p;
+};
+const checkpoint = (p: Page, i: number) =>
+  p.evaluate(
+    (key) => {
+      const phones = Object.entries(localStorage)
+        .filter(([k]) => k.startsWith('offline-games.phone.'))
+        .map(([k, raw]) => {
+          const phone = JSON.parse(raw);
+          return { k, id: phone.id, revoked: !!phone.revoked };
+        });
+      return { phones, identity: localStorage.getItem('player.id'), save: localStorage.getItem(key) };
+    },
+    i ? 'last-light.fleet.local.' + FLEET_RULES + '.guest' : 'host.checkpoint.' + FLEET_GAME_ID,
+  );
+async function pairLobby() {
+  await each(async (p, i) => {
+    const panel = p.locator('.lib-lobby');
+    if (!(await panel.evaluate((d) => (d as HTMLDetailsElement).open)))
+      await panel.locator('summary').click();
+    await p.locator('[data-lobby=' + (i ? 'join' : 'host') + ']').click();
+  });
+  await exchangeCodes(pages[0], pages[1], true);
+  await each((p) => p.locator('.lib-lobby[data-connected]').waitFor());
+}
+try {
+  for (const i of [0, 1]) pages.push(await fresh(i));
+  const [h, g] = pages;
+  await each(async (p, i) => {
+    assert.equal(await version(p), old.version);
+    await p.getByTestId('open-last-light').click();
+    await action(p, 'new-wifi');
+    await action(p, i ? 'join-setup' : 'host-setup');
+    if (!i) {
+      await p.locator('[data-action=length][data-id=short]').click();
+      await action(p, 'choose-captain');
+    }
+    await p.locator('[data-captain-name]').fill(i ? 'Reed' : 'Harbor');
+    await p.locator('[data-action=pick-hull][data-id=' + (i ? 'tug' : 'gunboat') + ']').click();
+    await p.getByTestId(i ? 'fleet-join' : 'fleet-host').click();
+  });
+  await action(h, 'wifi-pair');
+  await exchangeCodes(h, g, true);
+  await h.getByText('Reed', { exact: true }).first().waitFor();
+  await h.getByTestId('fleet-lobby-start').click();
+  await round();
+  for (const p of [g, h]) for (const a of ['menu', 'leave-game', 'park-game']) await action(p, a);
+  await each(async (p) => {
+    await p.locator('.fl-library-link').click();
+    await p.locator('.game-library').waitFor();
+  });
+  const saved = await each(checkpoint);
+  for (const x of saved) {
+    assert(x.identity && x.save && x.phones.length === 1 && !x.phones[0].revoked);
+    assert.equal(x.phones[0].k, 'offline-games.phone.' + x.phones[0].id);
   }
-  await exchangeCodes(home, sender, true);
-  await home.locator('.lib-lobby[data-connected]').waitFor();
-  await home
+  console.log('Both archived seats played and parked a Last Light round. One remembered peer per profile.');
+  await endpoints[1].disconnect();
+  endpoints[0].connect();
+  await h.locator('app-update button').first().click();
+  await h
+    .locator('app-update[data-phase=ready]')
+    .first()
+    .waitFor({ timeout: 45000 })
+    .catch(async (e) => {
+      if ((await version(h)) !== next.version) throw e;
+    });
+  if ((await version(h)) === old.version) await h.locator('app-update button').first().click();
+  await h.getByTestId('fleet-version').filter({ hasText: label }).waitFor({ timeout: 45000 });
+  await installed(h);
+  assert.equal(await version(h), next.version);
+  assert.equal(await version(g), old.version);
+  assert(endpoints[0].hits.includes('peer-release.bin'));
+  await endpoints[0].disconnect();
+  console.log('Only Chromium received the signed web update. Both HTTP origins are now closed.');
+  await pairLobby();
+  await g
     .locator('[data-lobby-update]')
-    .filter({ hasText: /all tabs|other game tabs/ })
-    .waitFor({ state: 'attached', timeout: 55000 });
-  assert(await marker(home, '.offline-staged'));
-  assert(!(await marker(home, '.offline-complete')));
-  assert.equal(await scratch.evaluate(() => performance.timeOrigin), navigation);
-  assert.equal(await build(scratch), old.version);
-  await scratch.bringToFront();
-  await tap(scratch, 'fleet');
-  await tap(scratch, 'stance:hold');
-  await scratch.locator('[data-do="stance:hold"].active').waitFor();
-  await tap(scratch, 'close');
-  await tap(scratch, 'menu');
-  await tap(scratch, 'exit');
-  await scratch.locator('[data-do=slots]').waitFor();
-  const before = await read(home);
-  assert.equal(before.slots.length, 2);
-  assert.equal(before.checkpoints.length, 2);
-  assert.deepEqual(before.entries, dirty.entries);
-  assert(before.drafts.length > 0);
-  assert.equal(await scratch.evaluate(() => performance.timeOrigin), navigation);
+    .filter({ hasText: 'Installed' })
+    .waitFor({ state: 'attached', timeout: 85000 });
+  assert.deepEqual(endpoints[1].hits, []);
+  console.log('WebKit installed via Wi-Fi peer relay without a web origin.');
+  await each((p) => p.close());
+  for (const i of [0, 1]) pages[i] = await fresh(i);
+  await each(async (p, i) => {
+    assert.equal(await version(p), next.version);
+    assert.equal(await p.getByTestId('fleet-version').first().innerText(), label);
+    assert.deepEqual(await checkpoint(p, i), saved[i]);
+  });
+  await pairLobby();
+  await each(async (p, i) => {
+    await p.getByTestId('open-belt-foundry').tap();
+    await tap(p, 'solo');
+    await tap(p, 'rivals:1');
+    await tap(p, 'start');
+    await p.locator(rehearsal ? '[data-surface=map]>svg' : 'canvas[data-surface=map]').waitFor();
+    if (!rehearsal) {
+      await tap(p, 'systems');
+      await p.getByRole('button', { name: /Drill/i }).first().tap();
+      await tap(p, 'close');
+    }
+    assert.deepEqual(await checkpoint(p, i), saved[i]);
+  });
+  assert.deepEqual(errors, []);
   console.log(
-    'Sender alone online. Signed upgrade staged over WebRTC. The offline old match continued and saved without a reload.',
-  );
-  await scratch.locator('.bf .lib-back').click();
-  await scratch.locator('.game-library').waitFor();
-  await scratch.close();
-  await home.bringToFront();
-  await home.reload();
-  if ((await build(home)) === old.version) {
-    await home
-      .locator('[data-lobby-update]')
-      .filter({ hasText: /Installed/ })
-      .waitFor({ state: 'attached' });
-    await home.reload();
-  }
-  await home.getByTestId('fleet-version').filter({ hasText: label }).waitFor();
-  assert.equal(await build(home), next.version);
-  assert.equal(await home.getByTestId('fleet-version').innerText(), label);
-  assert.deepEqual(await read(home), before);
-  await home.getByTestId('open-belt-foundry').tap();
-  await tap(home, 'slots');
-  const slots = home.locator('[data-do^="slot:"]');
-  await slots.first().waitFor();
-  assert.equal(await slots.count(), 2);
-  const unsafe = home.locator('[data-do^="slot:"]:disabled');
-  assert.equal(await unsafe.count(), 1);
-  assert.match(await unsafe.innerText(), /another version/);
-  await home.locator('[data-do^="slot:"]:enabled').tap();
-  await tap(home, 'resume');
-  await home.locator('.sheet').waitFor({ state: 'hidden' });
-  await tap(home, 'fleet');
-  await home.locator('[data-do="stance:hold"].active').waitFor();
-  await tap(home, 'close');
-  await tap(home, 'page:build');
-  assert.deepEqual(await layout(home), draft);
-  await tap(home, 'page:map');
-  await tap(home, 'menu');
-  await tap(home, 'exit');
-  await home.locator('[data-do=slots]').waitFor();
-  const saved = await read(home);
-  assert.deepEqual(saved.journal, dirty.journal);
-  assert.deepEqual(saved.entries, dirty.entries);
-  assert.deepEqual(
-    saved.slots.map((s) => s.match),
-    before.slots.map((s) => s.match),
-  );
-  assert.deepEqual(failures, []);
-  console.log(
-    'Verified',
+    'PASS',
+    rehearsal ? 'rehearsal' : 'candidate',
     label,
-    'offline. Clean match resumed with Hold and exact drawing. Interrupted old journal retained and blocked.',
+    'both paired profiles opened fresh Belt Foundry offline. Last Light checkpoints and peer identities unchanged.',
   );
 } catch (e) {
-  for (const p of [...context.pages(), sender])
-    if (!p.isClosed())
-      console.error(
-        (
-          await p
-            .locator('body')
-            .innerText()
-            .catch(() => '')
-        ).slice(-480),
-      );
+  for (const p of pages)
+    if (!p.isClosed()) console.error(await version(p), (await p.locator('body').innerText()).slice(-450));
   throw e;
 } finally {
-  await browser.close();
-  await other.close();
-  if (!offline) await oldHost.close();
-  await source?.close();
+  await Promise.all(browsers.map((b) => b.close()));
+  await Promise.all(endpoints.map((e) => e.disconnect()));
 }

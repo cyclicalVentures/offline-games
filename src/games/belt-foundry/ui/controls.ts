@@ -158,10 +158,11 @@ export class Haul {
     if (!b) return controls + '<p>Pick a destination.</p>';
     const [from, to] = this.receive ? [b, a] : [a, b];
     const available = free(from, this.good);
-    const valid = Number.isInteger(this.n) && this.n > 0 && this.n <= Math.min(100000, available, to.free);
+    const valid =
+      near && Number.isInteger(this.n) && this.n > 0 && this.n <= Math.min(100000, available, to.free);
     return (
       controls +
-      `<small class="${near ? 'mint' : 'coral'}">${near ? 'In range' : 'Out of range · deliveries will wait'} · ${cells(BOT_RANGE)} from airlock</small>
+      `<small class="${near ? 'mint' : 'coral'}">${near ? 'In range' : 'Out of range · move closer to transfer'} · ${cells(BOT_RANGE)} from airlock</small>
       ${tabs('direction', { send: 'Send', receive: 'Receive' }, this.receive ? 'receive' : 'send')}
       <div class="row"><b>${title(v, id)}</b><b>${title(v, other)}</b></div>
       <div class="row">${[a, b].map((d) => `<small>${units(d.stock)}/${d.size} · ${d.incoming} in</small>`).join('')}</div>
@@ -184,7 +185,7 @@ export function transfers(v: View) {
   return Object.entries(v.me.transfers)
     .map(
       ([id, t]) =>
-        `<div class="rule"><div class="row"><b>${title(v, t.from)} → ${title(v, t.to)}</b>${tool('cancelTransfer:' + id, 'Cancel transfer', 'close')}</div><p>${words(t.state)} · ${t.moved} delivered<br>Carrying · ${contents(t.carried)}<br>Left · ${contents(t.left)}</p></div>`,
+        `<div class="rule"><div class="row"><b>${title(v, t.from)} → ${title(v, t.to)}</b>${tool('cancelTransfer:' + id, 'Cancel transfer', 'close')}</div><p>${!units(t.carried) && !units(t.left) ? 'Complete' : words(t.state)} · ${t.moved} delivered<br>Carrying · ${contents(t.carried)}<br>Left · ${contents(t.left)}</p></div>`,
     )
     .join('');
 }

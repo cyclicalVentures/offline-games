@@ -162,7 +162,7 @@ export class Lesson {
             : 'Open Build to add a fabricator. It turns ore into parts.',
       ],
       recipe: [
-        'Choose a recipe',
+        suggestion ? 'Choose a recipe' : 'Gather ingredients',
         suggestion
           ? 'Tap Fabricator I and select ' +
             GOOD_INFO[suggestion].name +
