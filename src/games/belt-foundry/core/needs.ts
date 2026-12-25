@@ -37,6 +37,67 @@ export interface Need {
   transfer?: number;
 }
 const at = (hull: Hull, part: Part): Spot => ({ hull: hull.id, part: part.id });
+const ORDER = { high: 0, medium: 1, low: 2 } as const;
+
+/**
+ * Shares the ingredients aboard out between the fabricators: one batch for each
+ * before anybody gets a second one. Two machines that each hold half of what a
+ * batch takes would wait for each other for good, so the one that matters less
+ * gives its share up. Returns how much each may still fetch.
+ */
+function shareOut(state: State, hull: Hull, claims: Claims): Map<Part, Bag> {
+  const { fabs } = planOf(hull);
+  const batchOf = (part: Part) => BATCHES[part.fab!.good!]!;
+  const loaded = (part: Part, g: number) => part.input![g] + (claims.into.get(part.id)?.[g] ?? 0);
+  const asking = fabs
+    .filter((p) => p.fab!.good !== null && working(p) && (p.fab!.left || underLimit(state, hull, p)))
+    .sort((a, b) => ORDER[a.priority] - ORDER[b.priority] || (a.fab!.left ? 1 : 0) - (b.fab!.left ? 1 : 0) || a.id - b.id);
+  for (const part of fabs) {
+    if (!part.fab!.gives) continue;
+    // It goes on giving as long as a bot is on its way to fetch some.
+    const out = claims.out.get(part.id);
+    if (!out || part.fab!.good === null || !batchOf(part).inputs.some((n, g) => n && out[g])) delete part.fab!.gives;
+  }
+  const takers = asking.filter((p) => !p.fab!.gives);
+  let pool = freeAboard(hull, claims);
+  let { reserve, serves } = planned(state, hull, pool);
+  const free = (part: Part, g: number) => Math.max(0, pool[g] - (serves[part.fab!.good!] ? 0 : reserve[g]));
+  const share = new Map<Part, Bag>();
+  const short: Part[] = [];
+  const need = (part: Part, g: number, batches = 1) => Math.max(0, batchOf(part).inputs[g] * batches - loaded(part, g));
+  const fetch = (part: Part, batches: number) => {
+    const more = share.get(part) ?? bag();
+    for (let g = 0; g < KINDS; g++) {
+      const n = Math.min(need(part, g, batches) - more[g], free(part, g));
+      if (n <= 0) continue;
+      more[g] += n;
+      pool[g] -= n;
+    }
+    share.set(part, more);
+  };
+  const ready = (part: Part, lent?: Bag) =>
+    batchOf(part).inputs.every((_, g) => need(part, g) <= free(part, g) + (lent?.[g] ?? 0));
+  for (const part of takers)
+    if (ready(part)) fetch(part, 1);
+    else short.push(part);
+  short.forEach((part, i) => {
+    if (part.fab!.gives) return;
+    const others = short.slice(i + 1).filter((p) => !p.fab!.left && !p.fab!.gives && total(p.input!));
+    const lent = bag();
+    for (const other of others) other.input!.forEach((n, g) => (lent[g] += n));
+    if (!others.length || !ready(part, lent)) return;
+    for (const other of others)
+      if (other.input!.some((n, g) => n && need(part, g) > free(part, g))) other.fab!.gives = true;
+    pool = freeAboard(hull, claims);
+    for (const more of share.values()) more.forEach((n, g) => (pool[g] -= n));
+    ({ reserve, serves } = planned(state, hull, pool));
+    fetch(part, 1);
+  });
+  // What is left goes to those that wait for something else, and then into second batches.
+  for (const part of short) if (!part.fab!.gives) fetch(part, 1);
+  for (const part of takers) if (!part.fab!.gives) fetch(part, BATCHES_KEPT);
+  return share;
+}
 
 /** Everything waiting to be carried or mended on a hull, and in new hulls beside it. Unsorted. */
 export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): Need[] {
@@ -44,6 +105,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
   const plan = planOf(hull);
   const fight = inFight(state, hull);
   const still = calm(hull);
+  const shares = shareOut(state, hull, claims);
   const pool = freeAboard(hull, claims);
   const near = still ? neighbours(state, hull) : [];
   const depot = still && atDepot(state, hull);
@@ -94,7 +156,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
 
   // What the ghosts of this hull still wait for stays out of the machines, except out of
   // those that work towards a ghost themselves.
-  const { reserve, serves } = planned(state, hull, pool);
+  const { reserve } = planned(state, hull, pool);
   for (const part of plan.fabs) {
     const good = part.fab!.good;
     // Finished goods, and ingredients it no longer uses.
@@ -118,19 +180,16 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
           to: at(hull, room.part),
         });
     }
-    if (good === null || !working(part)) continue;
-    if (!part.fab!.left && !underLimit(state, hull, part)) continue;
-    const batch = BATCHES[good]!;
+    const share = shares.get(part);
+    if (!share || part.fab!.gives) continue;
+    const batch = BATCHES[good!]!;
     const starved = !hasInputs(part);
     for (let g = 0; g < KINDS; g++) {
       if (!batch.inputs[g]) continue;
       const loaded = part.input![g] + (claims.into.get(part.id)?.[g] ?? 0);
-      let want = batch.inputs[g] * BATCHES_KEPT - loaded;
+      const want = share[g];
       // Half a load is only worth the walk when the next batch needs it.
       if (want <= 0 || (loaded >= batch.inputs[g] && want < Math.min(CARRY, batch.inputs[g]))) continue;
-      const spare = pool[g] - (serves[good] ? 0 : reserve[g]);
-      if (spare <= 0) continue;
-      want = Math.min(want, spare);
       const from = aboard(g, part);
       if (!from.length) continue;
       for (let i = 0; i * CARRY < want; i++)
