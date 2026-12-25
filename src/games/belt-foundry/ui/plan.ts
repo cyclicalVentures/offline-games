@@ -1,0 +1,242 @@
+import {
+  addStock,
+  boxOf,
+  GRID_MIN,
+  GRID_MAX,
+  inspect,
+  isModuleType,
+  MAX_BLUEPRINT,
+  moduleId,
+  type Cell,
+  type LayoutCode,
+  type ModuleType,
+  type OwnShipView,
+  type Placed,
+  type Rot,
+  type View,
+} from '../shared';
+
+export type Kind = 'ship' | 'station' | 'refit';
+/** The id names a module in the starting projection, even after a swap. */
+export type Piece = Placed & { id?: number };
+export function placed({ x, y, rot, type }: Placed): Placed {
+  return { x, y, rot, type };
+}
+export function rotated<T extends Placed>(m: T): T {
+  return { ...m, rot: ((m.rot + 1) % 4) as Rot };
+}
+export function contains(m: Placed, p: Cell) {
+  const b = boxOf(m);
+  return p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h;
+}
+export function intersects(m: Placed, n: Placed) {
+  const a = boxOf(m),
+    b = boxOf(n);
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+const moved = (a: Placed, b: Placed) => a.x !== b.x || a.y !== b.y || a.rot !== b.rot;
+export const installed = (s: OwnShipView) =>
+  Object.entries(s.modules).map(([id, m]): Piece => ({ ...placed(m), id: +id }));
+export function changes(base: Piece[], plan: Piece[]) {
+  const remaining = new Map(plan.map((m) => [m.id, m]));
+  const move: Piece[] = [],
+    remove: number[] = [];
+  for (const m of base) {
+    if (m.id === undefined) continue;
+    const next = remaining.get(m.id);
+    if (!next) remove.push(m.id);
+    else if (moved(m, next)) move.push(next);
+  }
+  return { remove, move, add: plan.filter((m) => m.id === undefined).map(placed) };
+}
+
+export const issues: Record<LayoutCode, string> = {
+  overlap: 'Rooms overlap. Drag one clear.',
+  outside: 'Move inside the grid.',
+  detached: 'Join the hull along an edge.',
+  blockedFront: 'Clear the striped edge or rotate the room.',
+  noAccess: 'Give every room a walkable entrance.',
+  cutOff: 'Reconnect the floor to the rest of the ship.',
+  noCommand: 'Add a command room.',
+  noQuarters: 'Add bot quarters.',
+  noReactor: 'Add a reactor.',
+  noAirlock: 'Fit an airlock on the hull edge.',
+};
+
+export function validate(pieces: Piece[], kind: Kind) {
+  const report = inspect(pieces);
+  const marked = new Set(report.issues.map((i) => i.module));
+  const issue = report.issues[0];
+  const problem =
+    pieces.length > MAX_BLUEPRINT
+      ? 'Too many modules.'
+      : !pieces.length
+        ? 'Add a command room.'
+        : issue
+          ? issues[issue.code]
+          : kind === 'ship' && !report.mobile
+            ? 'Ships need a thruster.'
+            : kind === 'station' && report.mobile
+              ? 'Remove thrusters to build a station.'
+              : '';
+  return { report, marked, problem };
+}
+
+export function hitLine(a: Cell, b: Cell) {
+  // Manhattan supercover. A quick diagonal swipe still leaves a connected corridor.
+  let x = Math.floor(a.x),
+    y = Math.floor(a.y);
+  const dx = Math.floor(b.x) - x,
+    dy = Math.floor(b.y) - y;
+  const path = [{ x, y }];
+  for (let i = 0, j = 0; i < Math.abs(dx) || j < Math.abs(dy); ) {
+    if ((i + 0.5) * Math.abs(dy) < (j + 0.5) * Math.abs(dx)) {
+      i++;
+      x += Math.sign(dx);
+    } else {
+      j++;
+      y += Math.sign(dy);
+    }
+    path.push({ x, y });
+  }
+  return path;
+}
+
+export function paintTiles(pieces: Piece[], path: Cell[], type: ModuleType) {
+  const next = pieces.slice();
+  for (const { x, y } of path) {
+    if (next.length >= MAX_BLUEPRINT) break;
+    const tile = { x, y, type, rot: 0 as const };
+    if (!next.some((p) => intersects(p, tile))) next.push(tile);
+  }
+  return next;
+}
+
+export function suggested(type: ModuleType, pieces: Piece[], preferred?: Placed): Piece {
+  if (preferred && !pieces.some((p) => intersects(preferred, p))) return placed(preferred);
+  const { bounds: b } = inspect(pieces);
+  const base = inspect(pieces).issues.length;
+  const cx = b.x + b.w / 2,
+    cy = b.y + b.h / 2;
+  // Prefer a clear forward edge and a short walk. Only test nearby vacant cells.
+  const options: { m: Piece; score: number }[] = [];
+  for (const rot of [0, 1, 3, 2] as const) {
+    const { w, h } = boxOf({ type, x: 0, y: 0, rot });
+    for (let x = b.x - w; x <= b.x + b.w; x++)
+      for (let y = b.y - h; y <= b.y + b.h; y++) {
+        const m = { type, x, y, rot };
+        if (
+          x < GRID_MIN ||
+          y < GRID_MIN ||
+          x + w - 1 > GRID_MAX ||
+          y + h - 1 > GRID_MAX ||
+          pieces.some((p) => intersects(m, p))
+        )
+          continue;
+        const score = Math.hypot(x + w / 2 - cx, y + h / 2 - cy) + rot * 0.05;
+        options.push({ m, score });
+      }
+  }
+  options.sort((a, b) => a.score - b.score);
+  return (
+    options.slice(0, 160).find((o) => inspect([...pieces, o.m]).issues.length <= base)?.m ??
+    options[0]?.m ?? { x: 0, y: 0, type, rot: 0 }
+  );
+}
+
+function decode(list: unknown): Piece[] {
+  if (!Array.isArray(list) || list.length > MAX_BLUEPRINT) throw Error();
+  return list.map(({ type, x, y, rot, id }) => {
+    if (
+      !isModuleType(type) ||
+      ![x, y].every((n) => Number.isInteger(n) && Math.abs(n) <= 256) ||
+      ![0, 1, 2, 3].includes(rot) ||
+      (id !== undefined && !Number.isSafeInteger(id))
+    )
+      throw Error();
+    return { ...placed({ type, x, y, rot }), id };
+  });
+}
+
+export class Plan {
+  pieces: Piece[];
+  readonly undo: Piece[][] = [];
+  readonly redo: Piece[][] = [];
+  original: Piece[];
+  saved = '';
+  name = '';
+  readonly key: string;
+  constructor(
+    view: Pick<View, 'match' | 'seat'>,
+    ship: number,
+    readonly kind: Kind,
+    seed: Piece[],
+  ) {
+    this.key = 'belt-foundry.plan.2.' + JSON.stringify([view.match, view.seat, ship, kind]);
+    this.pieces = seed;
+    this.original = kind === 'refit' ? seed : [];
+    try {
+      const raw = localStorage.getItem(this.key);
+      if (!raw) return;
+      const data = JSON.parse(raw);
+      const pieces = decode(data.pieces),
+        original = decode(data.original);
+      this.pieces = pieces;
+      this.original = original;
+      this.name = typeof data.name === 'string' ? data.name.slice(0, 24) : '';
+      this.saved = 'Draft restored';
+    } catch {
+      this.saved = 'Cannot read draft';
+    }
+  }
+  save() {
+    try {
+      const { name, pieces, original } = this;
+      localStorage.setItem(this.key, JSON.stringify({ name, pieces, original }));
+      this.saved = 'Draft saved';
+    } catch {
+      this.saved = 'Draft only in memory';
+    }
+  }
+  discard() {
+    try {
+      localStorage.removeItem(this.key);
+    } catch {
+      this.saved = 'Cannot clear draft';
+    }
+  }
+  edit(next: Piece[]) {
+    if (next.length === this.pieces.length && next.every((p, i) => p === this.pieces[i])) return;
+    this.undo.push(this.pieces);
+    if (this.undo.length > 80) this.undo.shift();
+    this.redo.length = 0;
+    this.pieces = next;
+    this.save();
+  }
+  history(back: boolean) {
+    const from = back ? this.undo : this.redo,
+      to = back ? this.redo : this.undo;
+    const next = from.pop();
+    if (!next) return;
+    to.push(this.pieces);
+    this.pieces = next;
+    this.save();
+  }
+  stale(s: OwnShipView) {
+    return (
+      this.kind === 'refit' &&
+      (this.original.length !== Object.keys(s.modules).length ||
+        this.original.some((p) => {
+          const live = p.id === undefined ? undefined : s.modules[p.id];
+          return !live || live.type !== p.type || moved(p, live);
+        }))
+    );
+  }
+  cost(v: View) {
+    return addStock({}, inspect(changes(this.original, this.pieces).add, v.project).bom);
+  }
+  get change() {
+    return changes(this.original, this.pieces);
+  }
+}
+export const mark = (p: Placed) => moduleId(p.x, p.y);
