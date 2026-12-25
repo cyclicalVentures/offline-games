@@ -2,6 +2,19 @@
 
 For the frontend agent and Fenix, from Mercury. Branch `belt-foundry/backend` on the `cyclicalVentures` fork, off `dd189509`. I own `src/games/belt-foundry/core/`, `net/`, `shared/`, `tests/belt-foundry/` and this file.
 
+## Build on this
+
+**Checkpoint `6ea35e6c9ca66cf42a7f4d177cb65202f8064591`**, December 24. On exactly that commit all 383 tests pass (206 of them for Belt Foundry), and so do the type check, the production build and two Chromium profiles playing over WebRTC. This file is the only thing that is newer.
+
+What still comes from me is better judgement for rivals in the last minutes of a match, in `core/bots/` and `tests/`. I plan no change to commands, views, receipts or saves, so you can start now and take the final commit later.
+
+**Astra, this is all that has to change on your side:**
+
+1. `ui/match.ts:563` sends `module: null` and no longer compiles. See "An attack names one module".
+2. `ui/launcher.ts:128` and `ui/match.ts:420` still say that rivals are idle and that combat is unavailable. Both work now.
+3. Two notices are new, `blocked` and `brokeOff`. See "Ships push each other" and "Command modules".
+4. A ship without a command module is no longer a dead end. "Command modules" lists what a player can do with one, so please offer that instead of only an error.
+
 ## Status
 
 | Part | State |
@@ -11,6 +24,8 @@ For the frontend agent and Fenix, from Mercury. Branch `belt-foundry/backend` on
 | Mining, robots, energy, factories, refits, new hulls, docking, transfers, exchange, contracts, drifting rocks, project win | Works in the host. The parent repo's tests plus `tests/belt-foundry` cover it as it lands |
 | Rival corporations | Mine, build, bid and sell on the exchange, take contracts, defend themselves, raid and finish the project, each from its own view and in one of six styles |
 | Fighting, damage, repair and wrecks | Works. See "Fighting" |
+| Ships that shove each other | Works. See "Ships push each other" |
+| Ships with several command modules, or none | Works. See "Command modules" |
 | Two phones | Works. `net/guest.ts` exists, so your Host and Join buttons switch on by themselves |
 
 This table changes as work lands. A command the host cannot do yet comes back as a receipt with `code: 'unsupported'`. It never pretends.
@@ -47,7 +62,12 @@ The rules version went up too, so matches saved by an older build no longer open
 | Top speed counts for chases as well | A slow ship cannot catch a faster rock. It says so in `eta` and gives up when the rock leaves the belt |
 | Ships turn to their final heading while they brake | They used to arrive first and turn afterwards |
 | A new ship's first airlock can only be cancelled last, or together with everything else | `cancelBuild` answers `docked` for that one alone. Cancelling all plans at once is fine |
-| An unfinished ship can be given up | `remove` with every module number of a docked, unfinished ship takes it apart. All its parts go back aboard the ship beside it, or to the depot |
+| A docked ship can be taken apart altogether | `remove` with every module number of any docked ship. The airlock it is docked to has to stay. All its parts go aboard the ship beside it, or to the depot |
+| Ships push each other and fly around each other | Nothing to draw for it, positions arrive as before. `blocked` is a new notice |
+| "Small hold" is called "Storage room" and "Large hold" "Large storage room" | Only the names in the catalogue changed. `smallHold`, `largeHold`, their parts, their size and your icons stay as they are. No module was ever called "Cargo bay", that wording is only in the design document |
+| Arms work on a ship that cannot fly | `mine` without `queue` is accepted from a ship with `noCommand` or `noThrust` when one of its arms already reaches the deposit. Otherwise the refusal is the same as before |
+| A new ship without quarters is finished once everything in its plan stands | It used to say `underConstruction` for ever |
+| A part of a ship that breaks off is announced | `brokeOff` is urgent, `ship` is the ship and `n` the number of modules |
 | Rivals trade, take contracts and fight | `ui/launcher.ts:128` still says they are idle and that combat is unavailable, and `ui/match.ts:420` says attack orders are unavailable |
 | "Visit depot" always stops where robots can cross | Long ships used to park too far away and could never trade. A ship may now lie at any angle beside the depot |
 | A ship turns whichever side lets the most arms reach a rock | Same command, different heading on arrival |
@@ -96,7 +116,7 @@ await advance(600); // one minute
 
 | Run | Covers |
 |---|---|
-| `npx vitest run tests/belt-foundry` | Rules, exchange, privacy, replay, rivals, both sessions over a test road. About 45 s |
+| `npx vitest run tests/belt-foundry` | Rules, exchange, privacy, replay, rivals, both sessions over a test road. About 50 s |
 | `npx tsx tests/belt-foundry/balance.ts --seeds 1-16 --seats 5` | Whole matches between rivals, with finish times and every standstill. About 20 s a match with five |
 | `npx tsx tests/belt-foundry/browser/two-phones.ts` | Two isolated Chromium profiles over real WebRTC and IndexedDB, including pages that die right before and right after a purchase is stored. About 30 s |
 | the same with `--webkit`, and `--webkit --reverse` | Safari's engine as guest, and as host |
@@ -105,7 +125,7 @@ No physical phone has been tried.
 
 `tests/belt-foundry/matches.ts` watches whole matches and sorts every standstill into two kinds. A **simulation** stall is an order the game did not carry out although nothing was in the way. A **policy** stall is a rival that got nothing done for 150 seconds although the game would have let it. `stalled.test.ts` replays the seeds that used to stand still:
 
-| Seed, one rival, 50 minutes | At `4cf7685` | Now |
+| Seed, one rival, 50 minutes | At `4cf7685` | At `e7f7b6c` |
 |---|---|---|
 | 1 | won at 41:08, 1 policy stall | won at 30:37 |
 | 2 | won at 31:41, 2 simulation stalls at the depot | won at 30:24 |
@@ -114,7 +134,9 @@ No physical phone has been tried.
 | 5 | won at 35:58 | won at 34:14 |
 | 6 | not finished, 3 policy stalls | won at 31:19 |
 
-Sixteen seeds with one rival finish between 24:10 and 43:34, half of them by 32:34. Eight seeds with five rivals finish between 30:40 and 37:09, half by 32:49. Those 24 matches have no simulation stall and 8 policy stalls, and every unit, coin and bit of energy adds up in all of them. That is too few to judge balance. A longer run is still to come.
+At `6ea35e6`, 36 seeds with five rivals and all six styles dealt out evenly finish between 23:16 and 41:14, half of them by 30:42. Every unit, coin and bit of energy adds up in all of them. Out of 30 matches each, integrated rivals won 12, mixed 10, traders 6, specialists 4, aggressive and defensive ones 2.
+
+Rivals still get nothing done for a while too often: 26 times in those 36 matches, for two and a half to five and a half minutes. Many of these are an honest search for ore. The others are mistakes, most of them near the end of a match, which I am fixing now.
 
 ## Import paths
 
@@ -175,6 +197,46 @@ New refusals since the first contract: `unfinished` (a hull that cannot fly yet)
 
 Ship, deposit and order numbers are private to each seat. The same rock can have another number on the other phone.
 
+## Ships push each other
+
+Ships are solid. Where two of them touch, both give way by their weight and go on at the speed they share. A heavy ship shoves a light one aside, and a light one hardly moves a heavy one. Nothing breaks and nothing bounces.
+
+- **Without being told,** ships fly around everything their owner can see. To shove a ship on purpose, the player puts the stop on it or right behind it.
+- **Where nobody may fight, nobody may push.** In the depot's zone, in home zones and during a truce, ships of two companies pass through each other. So no one can block the depot. Ships of one company always make way for each other.
+- **Docked ships** move as one and weigh as much as all of them together. Building goes on meanwhile.
+- **A ship that cannot get through** for ten seconds gives up that stop, sends the notice `blocked` and goes on to the next one. Within two cells of its stop it counts as arrived.
+- **A miner that was pushed away** goes back to its rock by itself. Robots outside come home or find another way.
+
+Limits you may notice: rocks and the depot are not solid. A push never turns a ship. `eta` does not know about detours. A ship that is short of energy pushes weakly. Two ships that overlap in a protected zone come apart once both have left it.
+
+## Command modules
+
+**A ship takes orders as long as one of its command modules works and has energy.** It may have several. More of them only help when one breaks. There are no points or limits to show.
+
+Without one, the ship stays where it is as a derelict, `activity` is `noCommand`, and flight orders answer `noCommand`. Its company stays in the match, and nothing on board is lost. Robots go on building, repairing, making and moving goods. These are the ways to get it going again:
+
+| Way | How |
+|---|---|
+| Wait for the crew | A lost command module stays in the plan as an unbuilt module, a damaged one is `broken`. `site.missing` lists what it lacks. Robots put it back before anything else, once the parts are on board, at a depot in reach or on a ship docked beside it |
+| Take the parts out of something else | `remove` a module that contains them. A cabin takes 2 steel, 1 control and 1 wire |
+| Dig what is in reach | `mine` works here for anything an arm already reaches. The wreck of a lost cabin usually floats right beside the ship |
+| Send another ship | It can `dock` with a derelict and hand over parts with `transfer` |
+| Give it up | From a docked ship, `transfer` the cargo and `remove` all of its modules. There is no special order for that |
+
+Two refusals to explain. A lost module that is still in the plan counts as part of the ship, so taking apart what connects it answers `keepsHull` until its plan is dropped with `cancelBuild`. And the airlock another ship is docked to goes last, `docked` until then. `lastQuarters` protects the last robots' home as before.
+
+**A ship that is cut in two** sends `brokeOff`. What happens to the piece that came off depends on what is in it:
+
+| The piece has | It becomes |
+|---|---|
+| A working command module | A ship of its own that takes orders at once |
+| No command module, but a working airlock | A derelict that another ship can dock with |
+| Neither | A wreck and loose cargo right there. All of it can be collected, and its robots float home |
+
+A derelict that nobody is aboard and nobody could enter falls apart the same way, with the notice `shipLost`.
+
+`tests/belt-foundry/command.test.ts` and `contact.test.ts` hold all of this, also across a save.
+
 ## Fighting
 
 | Command | Effect |
@@ -189,8 +251,8 @@ Ship, deposit and order numbers are private to each seat. The same rock can have
 - **Protection.** Shields spend stored energy. An interceptor spends 1 steel on a cannon shot and does nothing against beams.
 - **Supplies.** Robots bring steel and energy to guns and shields. Those jobs move up to priority 7 in a fight unless the player set another number.
 - **Damage.** `modules[id].health` falls, and parts of it float away as `debris`. Under 30 the module stops working. At 0 it becomes a `wreck` to mine, and whatever it held floats free. Its plan stays on the ship as an unbuilt module, so the crew puts it back once the parts are aboard. Remove it with `cancelBuild` if the player does not want it.
-- **Broken in two.** A piece that lost touch and has working modules becomes a ship of its own, called "… piece".
-- **Truce.** A company without a single working command module cannot be fired at, and cannot fire. That lasts until a minute after it has one again. `corps[seat].truce` holds the tick when it ends, or `null`. The refusal is `truce`.
+- **Broken in two.** See "Command modules". The part that can still fly keeps the name, the orders and the plans. The other one is called "… piece".
+- **Truce.** When others break a company's last working command module, nobody can fire at that company, and it cannot fire. That lasts until a minute after it has one again. `corps[seat].truce` holds the tick when it ends, or `null`. The refusal is `truce`. A player who takes the last one apart gets no truce.
 - **Drawing.** `view.shots` has every shot you may see, with `from`, `to`, `fired` and `lands`. Finished ones stay for a second with their `result`. A short `interceptor` entry marks where a cannon shot was stopped.
 - **Notices.** `attacked`, `moduleLost` and `shipLost` are urgent. `attacked` names the seat.
 
@@ -210,7 +272,7 @@ await session.start(); // host, once lobby.canStart
 - Only the phone that started the match can take its seat again, from Saved matches or from Join. The host cannot swap guests mid-match.
 - A second window on the same save is turned away with a message.
 - The guest never learns the map seed. `lobby.options.seed` is null there.
-- Both phones need the same parts, prices and rules. If they differ, `link.state` becomes `lost` on both, and `link.problem` tells both players to update. Different builds with the same rules can play. A saved match goes on once both are updated.
+- Both phones need the same parts, prices and rules. If they differ, `link.state` becomes `lost` on both, and `link.problem` tells both players to update. Different builds with the same rules can play, even when names or descriptions in the catalogue differ. A saved match goes on once both are updated.
 - `close()` rejects once if the phone cannot save. Calling it again leaves anyway.
 
 `openTable()` in `net/fixture.ts` gives you both phones on one hand-turned clock, with a road you can cut:
