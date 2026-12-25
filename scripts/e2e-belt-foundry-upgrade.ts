@@ -141,6 +141,56 @@ const fresh = async (i: number) => {
   await installed(p);
   return p;
 };
+// Read the committed cache used by this profile. A correct version label or a
+// verified copy on disk alone would miss stale chunks on the receiving phone.
+async function verifyInstalled(p: Page, release: typeof next, expectRelay: boolean) {
+  const proof = await p.evaluate(
+    async ({ version, built, files, hash, expectRelay }) => {
+      const scope = (await navigator.serviceWorker.ready).scope;
+      const prefix = 'last-light:' + scope + ':';
+      const names = (await caches.keys()).filter((name) => name.startsWith(prefix));
+      const url = (path: string) => new URL(path, scope).href;
+      const expected = [...files, { path: 'peer-release.bin', size: undefined, hash }];
+      for (const name of names) {
+        const cache = await caches.open(name);
+        const marker = await cache.match(url('.offline-complete'));
+        if (!marker) continue;
+        const stamp = await marker.json();
+        if (stamp.version !== version || stamp.built !== built) continue;
+        if (!!stamp.peer !== expectRelay) throw Error('Unexpected update route');
+        let bytes = 0;
+        for (const f of expected) {
+          const response = await cache.match(url(f.path));
+          if (!response) throw Error('Missing installed ' + f.path);
+          const body = await response.arrayBuffer();
+          const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', body)), (n) =>
+            n.toString(16).padStart(2, '0'),
+          ).join('');
+          if (digest !== f.hash || (f.size !== undefined && body.byteLength !== f.size))
+            throw Error('Installed bytes differ for ' + f.path);
+          bytes += body.byteLength;
+        }
+        const authorized = new Set([...expected.map((f) => url(f.path)), url('.offline-complete')]);
+        const unexpected = (await cache.keys()).filter((request) => !authorized.has(request.url));
+        if (unexpected.length) throw Error('Unexpected installed file ' + unexpected[0].url);
+        return { version, route: stamp.peer ? 'relay' : 'web', files: expected.length, bytes };
+      }
+      throw Error('Missing completed cache for ' + version);
+    },
+    {
+      version: release.version,
+      built: release.built,
+      hash: release.hash,
+      files: release.files.map(({ path, size, hash }) => ({ path, size, hash })),
+      expectRelay,
+    },
+  );
+  console.log(
+    'All signed entries and envelope matched in',
+    p.context().browser()?.browserType().name(),
+    proof,
+  );
+}
 const checkpoint = (p: Page, i: number) =>
   p.evaluate(
     (key) => {
@@ -166,6 +216,7 @@ async function pairLobby() {
 }
 try {
   for (const i of [0, 1]) pages.push(await fresh(i));
+  await each((p) => verifyInstalled(p, old, false));
   const [h, g] = pages;
   await each(async (p, i) => {
     assert.equal(await version(p), old.version);
@@ -226,6 +277,7 @@ try {
   await each(async (p, i) => {
     assert.equal(await version(p), next.version);
     assert.equal(await p.getByTestId('fleet-version').first().innerText(), label);
+    await verifyInstalled(p, next, i === 1);
     assert.deepEqual(await checkpoint(p, i), saved[i]);
   });
   await pairLobby();
