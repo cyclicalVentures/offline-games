@@ -1,3 +1,5 @@
+import { sample } from '../src/games/belt-foundry/ui/fixture';
+import { preview } from '../src/games/belt-foundry/ui/presentation';
 import { expect, it, vi } from 'vitest';
 import { Camera, heading, line, Pointers } from '../src/games/belt-foundry/ui/gestures';
 const a = { x: 42, y: 120 },
@@ -42,17 +44,14 @@ it('pan, pinch and pointer cancellation cannot commit pending orders', () => {
   expect(cam.project(before).y).toBeCloseTo(a.y);
 });
 
-import { sweep, candles } from '../src/games/belt-foundry/ui/chart';
+import { candles } from '../src/games/belt-foundry/ui/chart';
 it('previews 30 steel across the canonical ladder, partial depth, a floor and no asks', () => {
-  const levels: [number, number][] = [
-    [10, 20],
-    [11, 20],
-  ];
-  expect(sweep(levels, 30, true, 11)).toEqual({ cost: 310, size: 30, worst: 11, avg: 310 / 30 });
-  expect(sweep(levels, 30, true, 10).size).toBe(20);
-  expect(sweep([...levels].reverse(), 30, false, 11).cost).toBe(220);
-  expect(sweep([], 3, true, 11).avg).toBeUndefined();
-  expect(levels[0][1]).toBe(20);
+  const book = sample.market.steel;
+  expect(preview(book, true, 30, 11)).toEqual({ cost: 310, size: 30, worst: 11, avg: 310 / 30 });
+  expect(preview(book, true, 30, 10).size).toBe(20);
+  expect(preview(book, false, 30, 9).cost).toBe(153);
+  expect(preview(sample.market.core, true, 3, 10).avg).toBeUndefined();
+  expect(book.asks[0][1]).toBe(20);
 });
 it('buckets actual trades in sequence and invents no volume during gaps', () => {
   expect(
@@ -69,13 +68,13 @@ it('buckets actual trades in sequence and invents no volume during gaps', () => 
 
 import { Draft, inspectLayout, spin } from '../src/games/belt-foundry/ui/draft';
 it('distinguishes structural joins, service and double placement, and supports undo before commit', () => {
-  const a = { x: 0, y: 0, w: 1, h: 1, glyph: 'lock', turn: 0, part: 'a' };
-  const plate = { ...a, x: 1, glyph: 'armor' };
-  const hold = { ...a, x: 2, glyph: 'hold', w: 2 };
+  const a = { x: 0, y: 0, w: 1, h: 1, glyph: 'lock', turn: 180, part: 'airlock' };
+  const plate = { ...a, x: 1, glyph: 'armor', part: 'armor', turn: 0 };
+  const hold = { ...a, x: 2, glyph: 'hold', part: 'smallHold', w: 2, turn: 0 };
   const result = inspectLayout([a, plate, hold]);
   expect(result.gaps).toHaveLength(0);
   expect(result.blocked).toEqual([hold]);
-  expect(inspectLayout([a, { ...plate, glyph: 'walkway' }, hold]).blocked).toHaveLength(0);
+  expect(inspectLayout([a, { ...plate, glyph: 'walkway', part: 'corridor' }, hold]).blocked).toHaveLength(0);
   const draft = new Draft();
   draft.ghost = spin(hold);
   expect(draft.place({ x: 0, y: 0 }, [a])).toContain('occupied');
@@ -85,4 +84,52 @@ it('distinguishes structural joins, service and double placement, and supports u
   expect(draft.pieces).toHaveLength(0);
   draft.history(false);
   expect(draft.pieces).toHaveLength(1);
+});
+
+import { Flight } from '../src/games/belt-foundry/ui/flight';
+import { Exchange } from '../src/games/belt-foundry/ui/exchange';
+import { movement, present } from '../src/games/belt-foundry/ui/presentation';
+import { message } from '../src/games/belt-foundry/ui/match';
+import { parseCommand, TURN, GOODS } from '../src/games/belt-foundry/shared';
+it('rotates the camera in portrait while preserving world coordinates and pose heading', () => {
+  const f = new Flight(),
+    fleet = present(sample).ships;
+  f.cam.width = 390;
+  f.cam.height = 730;
+  f.fit({ x: 400, y: 166 }, 825, 355);
+  expect(f.cam.rotated).toBe(true);
+  const start = f.cam.project({ x: 188, y: 201 });
+  const stop = f.destinations(start, { x: start.x + 46, y: start.y }, fleet);
+  const cmd = movement(stop, true);
+  expect(cmd).toEqual({
+    type: 'move',
+    moves: [{ ship: 1, x: 188, y: 201, heading: (3 * TURN) / 4 }],
+    queue: true,
+  });
+  expect(parseCommand(cmd)).toBeTruthy();
+  expect(movement(f.destinations(start, start, fleet), false)).toMatchObject({ moves: [{ heading: null }] });
+});
+it('takes stock from the owned account and previews stops without inventing fills', () => {
+  const d = present(sample),
+    x = new Exchange();
+  expect(d.instruments).toHaveLength(GOODS.length);
+  expect(d.cash).toBe(350);
+  const iron = d.instruments[0];
+  x.open(iron, 'ticket', false, 7);
+  expect(x.preview(iron, d.cash, 10).problem).toContain('stock');
+  x.open(iron, 'ticket', true, 7);
+  expect(x.preview(iron, d.cash, 6).problem).toContain('Depot full');
+  x.kind = 'stop';
+  x.trigger = 5.23;
+  expect(x.preview(iron, d.cash, 10).summary).toContain('trade to cross 5.23');
+  expect(message({ ok: false, code: 'unsupported', seq: 1, id: 'x', tick: 0 })).toContain('cannot');
+  expect(
+    message({
+      ok: true,
+      seq: 1,
+      id: 'x',
+      tick: 0,
+      made: { type: 'order', cash: 31000, filled: 30, order: null, open: 0 },
+    }),
+  ).toContain('Avg 10.33');
 });

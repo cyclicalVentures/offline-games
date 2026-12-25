@@ -1,9 +1,8 @@
-import { chart, spark, sweep } from './chart';
+import { chart, spark } from './chart';
 import { button, clock, esc, fmt, tool } from './icons';
 import { sprite, stepper, tabs } from './widgets';
-import type { instruments } from './fixture';
+import { preview, type Instrument, cents } from './presentation';
 
-type Instrument = (typeof instruments)[number];
 const glyphs = [
   '#d9e3f6',
   '#ff994d',
@@ -39,9 +38,9 @@ export function good(item: Instrument) {
   const i = item.icon - 6;
   return `<svg viewBox="0 0 24 24" class="bf-badge" aria-hidden="true"><path d="${symbols[i]}" stroke="#102343" stroke-width="1.5" stroke-linejoin="round" fill="${glyphs[i]}"/></svg>`;
 }
-const types = { market: 'Market', limit: 'Limit', stopMarket: 'Stop market', stopLimit: 'Stop limit' };
+const types = { market: 'Market', limit: 'Limit', stop: 'Stop market', stopLimit: 'Stop limit' };
 export class Exchange {
-  selected = 'Steel';
+  selected = 'steel';
   tab = 'book';
   focus = false;
   buy = true;
@@ -51,7 +50,7 @@ export class Exchange {
   trigger = 1;
   review = false;
   get stop() {
-    return this.kind === 'stopMarket' || this.kind === 'stopLimit';
+    return this.kind === 'stop' || this.kind === 'stopLimit';
   }
   get resting() {
     return this.kind === 'limit' || this.kind === 'stopLimit';
@@ -109,13 +108,15 @@ export class Exchange {
   }
   preview(item: Instrument, cash: number, space: number) {
     const side = this.buy ? item.asks : item.bids;
-    const p = sweep(side, this.qty, this.buy, this.price);
-    const locked = this.price * this.qty;
-    const valid = [this.price, this.qty, ...(this.stop ? [this.trigger] : [])].every(
-      (n) => Number.isSafeInteger(n) && n > 0 && n <= 999999,
-    );
+    const p = preview(item.book, this.buy, this.qty, this.price);
+    const locked = (cents(this.price) * this.qty) / 100;
+    const valid =
+      [this.price, ...(this.stop ? [this.trigger] : [])].every((x) => Math.abs(cents(x) - x * 100) < 1e-7) &&
+      [cents(this.price), this.qty, ...(this.stop ? [cents(this.trigger)] : [])].every(
+        (n) => Number.isSafeInteger(n) && n > 0 && n <= 999999,
+      );
     const problem = !valid
-      ? 'Use positive whole numbers.'
+      ? 'Use whole units and positive prices in credits, up to two decimals.'
       : this.buy && locked > cash
         ? 'Not enough available credits.'
         : this.buy && this.qty > space
@@ -138,7 +139,7 @@ export class Exchange {
   ticket(item: Instrument, cash: number, space: number) {
     const label = this.buy ? 'Buy' : 'Sell';
     const field = (name: string, title: string, value: number) =>
-      `<label class="row">${title}${stepper(name, title, value)}</label>`;
+      `<label class="row">${title}${stepper(name, title, value, name === 'qty' ? 1 : 0.01, name === 'qty' ? 999999 : 9999.99)}</label>`;
     const { problem, summary, reserve } = this.preview(item, cash, space);
     return `<div class="stack" data-key="ticket">
     ${

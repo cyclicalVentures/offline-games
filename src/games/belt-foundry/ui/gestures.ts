@@ -19,17 +19,19 @@ export class Camera {
   max = 128;
   width = 1;
   height = 1;
+  rotated = false;
+  get rotation() {
+    return this.rotated ? Math.PI / 2 : 0;
+  }
   project(p: Point) {
-    return {
-      x: (p.x - this.center.x) * this.scale + this.width / 2,
-      y: (p.y - this.center.y) * this.scale + this.height / 2,
-    };
+    const dx = (p.x - this.center.x) * this.scale,
+      dy = (p.y - this.center.y) * this.scale;
+    return { x: this.width / 2 + (this.rotated ? -dy : dx), y: this.height / 2 + (this.rotated ? dx : dy) };
   }
   world(p: Point) {
-    return {
-      x: (p.x - this.width / 2) / this.scale + this.center.x,
-      y: (p.y - this.height / 2) / this.scale + this.center.y,
-    };
+    const dx = (p.x - this.width / 2) / this.scale,
+      dy = (p.y - this.height / 2) / this.scale;
+    return { x: this.center.x + (this.rotated ? dy : dx), y: this.center.y + (this.rotated ? -dx : dy) };
   }
   zoom(factor: number, at: Point = { x: this.width / 2, y: this.height / 2 }, to = at) {
     const before = this.world(at);

@@ -57,19 +57,31 @@ export class Scene {
     this.detail = clamp(Math.sqrt(cam.scale / referenceScale), 0.52, 2);
   }
   get size() {
-    return clamp(this.cam.height * 0.22, 48, 98) * this.detail;
+    return clamp(Math.min(this.cam.height, this.cam.width) * 0.195, 41, 98) * this.detail;
   }
   pick(p: Point) {
     return this.hits
       .filter((h) => distance(p, h.p) <= h.radius)
       .sort((a, b) => distance(p, a.p) - distance(p, b.p))[0]?.key;
   }
+  shade(path: string) {
+    if (path) this.bg = '<path fill="#020617" opacity=".65" d="' + path + '"/>' + this.bg;
+  }
+  stale(at: Point, name: string) {
+    const p = this.cam.project(at);
+    this.objects +=
+      circle(p, 12, '#89a3bf', 'none', 2, '4 3') + label({ x: p.x, y: p.y + 28 }, name, '#b7c5db', 14);
+  }
+  bot(at: Point, stranded: boolean) {
+    const p = this.cam.project(at);
+    this.objects += picture(7, p, 21) + (stranded ? label({ x: p.x, y: p.y - 8 }, '!', red) : '');
+  }
   zone(center: Point, radius: number, color: string, name: string) {
     const p = this.cam.project(center),
       r = this.cam.scale * radius;
     this.bg +=
       circle(p, r, color + '7a', color + '0b', 1.5, '8 6') + circle(p, r - 3 > 0 ? r - 3 : 0, color + '32');
-    this.bg += label({ x: p.x, y: p.y - r + 22 }, name, color, 14);
+    if (p.y - r > 14 || r > 130) this.bg += label({ x: p.x, y: p.y - r - 3 }, name, color, 14);
   }
   line(a: Point, b: Point, color: string, animated = false) {
     const path = 'M' + xy(this.cam.project(a)) + 'L' + xy(this.cam.project(b));
@@ -87,6 +99,7 @@ export class Scene {
       size = this.size * scale;
     const color = selected ? amber : stale ? '#a2adce' : '#f1f5ff';
     if (!this.register(key, p, size, name, color, selected ? 5 : index === 6 ? 3 : 1)) return;
+    if (index > 6) index = 4;
     this.objects += `<g opacity="${stale ? 0.56 : 1}">${selected ? circle(p, size * 0.56, color, '#ffce571c', 2.4) : ''}${picture(index, p, size)}</g>`;
   }
   vessel(
@@ -106,7 +119,7 @@ export class Scene {
       this.objects +=
         circle(p, size * 0.59, color, color + '1d', 2.5) +
         circle(p, size * 0.66, color + 'cc', 'none', 1.5, '4 8');
-    this.objects += `<g transform="translate(${xy(p)}) rotate(${(angle * 180) / Math.PI}) scale(${size})">
+    this.objects += `<g transform="translate(${xy(p)}) rotate(${((angle + this.cam.rotation) * 180) / Math.PI}) scale(${size})">
       ${moving ? '<path class="jet" d="M-.25 -.1Q-1 -.03 -1.1 0Q-1 .03 -.25 .1Z" fill="#48daff" opacity=".8"/>' : ''}
       ${shape}
       <path d="M.62 -.09 .77 0 .62 .09Z" fill="${color}" stroke="#05132a" stroke-width=".022"/></g>`;
@@ -116,7 +129,7 @@ export class Scene {
       s = clamp(this.size * (active ? 1.15 : 0.82), 32, 115),
       color = active ? amber : cyan;
     this.ghosts += `<g data-ghost="${index}" transform="translate(${xy(p)})">
-    <g transform="rotate(${(angle * 180) / Math.PI}) scale(${s})">
+    <g transform="rotate(${((angle + this.cam.rotation) * 180) / Math.PI}) scale(${s})">
     <circle r=".55" fill="${color}25" stroke="${color}" stroke-width=".03" stroke-dasharray=".12 .06"/>
     <g opacity=".7">${shape}</g>
     <path d="M.48 0H.87M.69 -.14 .87 0 .69 .14" fill="none" stroke="${color}" stroke-width=".066"/></g>

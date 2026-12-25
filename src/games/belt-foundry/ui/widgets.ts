@@ -6,7 +6,7 @@ export function meter(n: number, total: number, description: string) {
 }
 export function stepper(name: string, label: string, value: number, min = 1, max = 999999) {
   return `<div class="step">${tool('dec:' + name, 'Decrease ' + label, 'minus', '', value <= min)}
-    <input type="number" inputmode="numeric" autocomplete="off" name="${name}" aria-label="${esc(label)}" min="${min}" max="${max}" value="${value}">
+    <input type="number" step="${min === 0.01 ? 0.01 : 1}" inputmode="${min === 0.01 ? 'decimal' : 'numeric'}" autocomplete="off" name="${name}" aria-label="${esc(label)}" min="${min}" max="${max}" value="${value}">
     ${tool('inc:' + name, 'Increase ' + label, 'plus', '', value >= max)}</div>`;
 }
 export function step(root: HTMLElement, key: string, name: string) {

@@ -2,9 +2,9 @@ import { Camera, type Point, heading, line } from './gestures';
 import { Scene, hull, miniature, cyan, amber } from './scene';
 import { button, esc, icon, tool } from './icons';
 import { meter, sprite } from './widgets';
-import type { ships, sites } from './fixture';
-type Fleet = typeof ships;
-type Field = typeof sites;
+import type { Display, Fleet } from './presentation';
+
+type Field = Display['sites'];
 export type Target = Point & { angle?: number };
 export class Flight {
   cam = new Camera();
@@ -23,9 +23,12 @@ export class Flight {
   fit(center: Point, w: number, h: number) {
     const c = this.cam;
     c.center = { ...center };
-    this.scale = Math.min(c.width / w, c.height / h);
-    c.min = this.scale * 0.52;
-    c.max = this.scale * 6;
+    c.rotated = c.width < c.height && w > h;
+    this.scale = c.rotated
+      ? Math.min((c.width - 54) / h, (c.height - 96) / w)
+      : Math.min((c.width - 76) / w, c.height / h);
+    c.min = this.scale * 0.1;
+    c.max = this.scale * 18;
     c.scale = this.scale;
     this.follow = false;
   }
@@ -36,12 +39,20 @@ export class Flight {
       const points = line(from, to, this.group.length);
       return this.group.map((key, i) => ({ key, point: points[i] as Target }));
     }
-    return [{ key: this.selected(ships).key, point: { ...from, angle: heading(a, b) } }];
+    return [
+      {
+        key: this.selected(ships).key,
+        point: {
+          ...from,
+          angle: heading(a, b) === undefined ? undefined : heading(a, b)! - this.cam.rotation,
+        },
+      },
+    ];
   }
   draw(
     ships: Fleet,
     sites: Field,
-    station: typeof import('./fixture').station,
+    station: Display['station'],
     routes: Map<string, Target[]>,
     decorate: (s: Scene) => void,
   ) {
@@ -49,7 +60,15 @@ export class Flight {
     const scene = (this.scene = new Scene(this.cam, this.scale));
     decorate(scene);
     for (const site of sites)
-      scene.rock(site.key, site, site.index, site.label + ' · ' + site.qty, site.key === this.target);
+      scene.rock(
+        site.key,
+        site,
+        site.index,
+        site.label + ' · ' + site.qty,
+        site.key === this.target,
+        1,
+        !site.deposit.live,
+      );
     scene.rock('depot', station, 6, 'Exchange', this.target === 'depot', 1.63);
     const draft = this.ghost ? this.destinations(...this.ghost, ships) : [];
     ships.forEach((ship) => {
@@ -72,7 +91,16 @@ export class Flight {
           );
         prev = point;
       });
-      scene.vessel(ship.key, ship, ship.angle, shape, ship.key, active ? cyan : '#dadfff', active, false);
+      scene.vessel(
+        ship.key,
+        ship,
+        ship.angle,
+        shape,
+        ship.name,
+        active ? cyan : '#dadfff',
+        active,
+        ship.own.activity === 'moving',
+      );
     });
     return scene.markup();
   }
@@ -83,6 +111,10 @@ export class Flight {
     const used = Object.values(ship.hold).reduce((s, n) => s + n, 0);
     const depot = this.target === 'depot';
     const armed = this.mode !== 'pan';
+    const hint =
+      guide && !armed
+        ? `<div class="tip">${sprite(7)}<button class="plain" data-do="guide">${esc(guide)}</button>${tool('skip', 'Dismiss tip', 'close', 'plain')}</div>`
+        : '';
     const context = armed
       ? `
         <div class="grow cut"><strong>${this.mode === 'formation' ? 'Draw a formation line' : 'Tap to move · Drag to face'}</strong><br>
@@ -93,14 +125,15 @@ export class Flight {
         ${tool('browse', 'Browse map', 'check', 'go')}`
       : depot || site
         ? `
-        <div class="line grow">${sprite(site?.index ?? 6)}<div class="cut">${site ? esc(site.label) + ' · ' + site.qty : 'Exchange depot'}<br><small>${esc(ship.key)}</small></div></div>
+        <div class="line grow">${sprite(site?.index ?? 6)}<div class="cut">${site ? esc(site.label) + ' · ' + site.qty : 'Exchange depot'}<br><small>${esc(ship.name)}</small></div></div>
         ${depot ? button('approach', 'Approach', 'move', 'go') + button('cargo', 'Transfer', 'cargo') : button('mine', 'Mine', 'mine', 'hot')}
         ${tool('browse', 'Deselect', 'close')}`
         : `
-        <button class="ship-data plain" data-do="fleet">${miniature(ship.blocks)}<span><b class="cut">${esc(ship.key)}</b>
-        <small class="cut">${stops ? stops + ' stops' : 'Fleet'}</small></span></button>
+        <button class="ship-data plain" data-do="fleet">${miniature(ship.blocks)}<span><b class="cut">${esc(ship.name)}</b>
+        <small class="cut">${stops ? stops + (stops === 1 ? ' stop' : ' stops') : ship.own.activity}</small></span></button>
         <button class="load plain" data-do="cargo" aria-label="Cargo">${icon('cargo')}<span>${used} / ${ship.cap}${meter(used, ship.cap, 'Cargo')}</span></button>
         <div class="grow"></div>
+        ${!stops ? hint : ''}<div class="grow"></div>
         ${stops ? tool('route', 'Route details', 'route') : ''}
         ${button('jobs', 'Jobs', 'bot')}
         ${button('move', 'Move', 'move', 'hot')}`;
@@ -109,7 +142,7 @@ export class Flight {
       <div data-surface="map" class="surface ${armed ? 'armed' : ''}" tabindex="0" role="application" aria-label="Belt map. Arrows pan, Enter selects a position."></div>
       <div class="vertical left">${tool('fleet', 'Fleet', 'group', this.group.length ? 'active' : '')}${tool('depot', 'Find depot', 'depot')}${tool('find', 'Find ore', 'mine')}</div>
       <div class="vertical">${tool('center', 'Follow ship', 'focus', this.follow ? 'active' : '')}${tool('zoom', 'Zoom in', 'plus')}${tool('out', 'Zoom out', 'minus')}${tool('fit', 'Fit map', 'fit')}</div>
-      ${guide && !armed ? `<div class="tip">${sprite(7)}<button class="plain" data-do="guide">${esc(guide)}</button>${tool('skip', 'Dismiss tip', 'close', 'plain')}</div>` : ''}
+      ${stops || depot || site ? hint : ''}
       </div>
       <div class="orders">${context}</div></div>`;
   }

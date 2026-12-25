@@ -1,3 +1,5 @@
+import { inspect, type LayoutCode } from '../shared';
+import { idOf, placement } from './presentation';
 import { type Point } from './gestures';
 import { type Block, boxCenter } from './scene';
 
@@ -15,31 +17,21 @@ export const touches = (a: Block, b: Block) => {
 export function spin<T extends Block>(m: T): T {
   return { ...m, w: m.h, h: m.w, turn: (m.turn + 90) % 360 };
 }
-export function reachable<T extends Block>(parts: T[], start?: T) {
-  const seen = new Set<T>();
-  if (start) seen.add(start);
-  for (const here of seen) {
-    for (const m of parts) if (!seen.has(m) && touches(here, m)) seen.add(m);
-  }
-  return seen;
-}
-/** Dry-fit hints, never permission to build. Check structure and crew access separately. */
-export function inspectLayout<T extends Block>(parts: T[]) {
+export function inspectLayout(parts: Placement[]) {
   const walk = parts.filter((m) => m.glyph === 'walkway' || m.glyph === 'lock');
-  const structure = reachable(parts, parts[0]);
-  const service = reachable(walk, walk.find((m) => m.glyph === 'lock') ?? walk[0]);
-  const blocked = parts.filter(
-    (m) => m.glyph !== 'armor' && !service.has(m) && ![...service].some((w) => touches(w, m)),
-  );
-  const gaps = parts.filter((m) => !structure.has(m));
-  const conflicts = parts.filter((m, i) => parts.slice(0, i).some((n) => overlap(m, n)));
+  const issues = inspect(parts.map(placement)).issues;
+  const flagged = (...codes: LayoutCode[]) =>
+    parts.filter((m) => issues.some((i) => i.module === idOf(m) && codes.includes(i.code)));
+  const blocked = flagged('noAccess', 'cutOff');
+  const gaps = flagged('detached');
+  const conflicts = flagged('overlap', 'outside', 'blockedFront');
   const edges = walk.flatMap((m, i) =>
     walk
       .slice(i + 1)
       .filter((n) => touches(m, n))
       .map((n) => [boxCenter(m), boxCenter(n)]),
   );
-  return { service, blocked, gaps, conflicts, edges };
+  return { blocked, gaps, conflicts, edges };
 }
 export class Draft {
   pieces: Placement[] = [];

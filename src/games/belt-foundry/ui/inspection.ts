@@ -4,9 +4,10 @@ import { good } from './exchange';
 import { button, esc, fmt, icon } from './icons';
 import { amber, cyan, label, picture, red, xy } from './scene';
 import { meter } from './widgets';
-import type { sample, bayExample, batches } from './fixture';
+import { idOf, type Display, type board, type batches, words } from './presentation';
+type Bay = ReturnType<typeof board>;
 
-export function workers(cam: Camera, crew: typeof bayExample.crew, reduced: boolean) {
+export function workers(cam: Camera, crew: Bay['crew'], reduced: boolean) {
   return crew
     .map(({ x, y, dx, dy }, i) => {
       const at = cam.project({ x, y });
@@ -21,8 +22,8 @@ export function workers(cam: Camera, crew: typeof bayExample.crew, reduced: bool
     })
     .join('');
 }
-export function energyTile(piece: Placement, size: number, buffers: typeof bayExample.buffers) {
-  const read = buffers.get(piece.glyph);
+export function energyTile(piece: Placement, size: number, buffers: Bay['buffers']) {
+  const read = buffers.get(idOf(piece));
   if (piece.glyph === 'reactor') return label({ x: (piece.w * size) / 2, y: size * 0.62 }, 'GEN', cyan, 14);
   if (!read) return '';
   const [local, max] = read;
@@ -36,24 +37,24 @@ export function energyText(read?: number[]) {
   if (!read) return '';
   const [energy, max, idle, active] = read;
   return `<div class="row"><span class="line">${icon('power')} Local charge</span><b>${energy} / ${max}</b></div>
-    ${meter(energy, max, 'Local charge')}<small>Idle ${idle}/s · Active ${active}/s</small>
+    ${meter(energy, max, 'Local charge')}<small>Incoming ${idle} · Active ${active}/s</small>
     ${energy ? '' : '<p role="alert">Empty buffer. Check worker access and energy priority.</p>'}`;
 }
-export function logistics(bay: typeof bayExample) {
+export function logistics(bay: Bay) {
   return `<div class="row"><h3>Energy per second</h3>${button('layer:Power', 'Buffers', 'power')}</div>
-    <div class="row"><span>Generated ${bay.generated}</span><span>Delivered ${bay.delivered}</span><span>Demand ${bay.demand}</span></div>
+    <div class="row"><span>Generated ${bay.generated}</span><span>Delivered ${bay.delivered}</span><span>Used ${bay.demand}</span></div>
     ${meter(bay.delivered, bay.demand, 'Energy delivery')}
     <div class="row"><h3>Worker tasks</h3>${button('layer:Crew', 'Paths', 'bot')}</div>
     ${bay.crew.map((w, i) => `<div class="line rule"><b>#${i + 1}</b> ${esc(w.task)}</div>`).join('')}`;
 }
-export function recipe(data: typeof sample, recipes: typeof batches, key: string) {
+export function recipe(data: Display, recipes: typeof batches, key: string) {
   const product = data.instruments.find((i) => i.id === key)!;
   const batch = recipes[key];
   return `<div class="line">${good(product)}<h3 class="grow">${esc(product.label)}</h3>${button('quote:' + key, 'Market', 'trade')}</div>
     ${
       batch
         ? `<div class="row">Batch of ${batch[1]} · ${batch[2]}s <span>${fmt((batch[1] * 60) / batch[2])}/min ideal</span></div>
-      ${button('plan:' + batch[0], 'Plan ' + batch[0], 'build')}
+      ${button('plan:' + batch[0], 'Plan ' + words(batch[0]), 'build')}
       <p>Requires delivered power, input stock and room for the entire batch.</p>
       <h3>Inputs per batch</h3>
       ${Object.entries(batch[3])
@@ -67,7 +68,7 @@ export function recipe(data: typeof sample, recipes: typeof batches, key: string
     <h3>Used to make</h3><div class="actions">
     ${
       Object.entries(recipes)
-        .filter(([, r]) => r[3][key])
+        .filter(([, r]) => Object.hasOwn(r[3], key))
         .map(([id]) => button('recipe:' + id, id))
         .join('') || button('race', 'See project requirements', 'project')
     }</div>`;

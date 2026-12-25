@@ -1,3 +1,4 @@
+import { Launcher, sessions } from './ui/launcher';
 import './ui/base.css';
 import './ui/bridge.css';
 import './ui/builder.css';
@@ -16,23 +17,31 @@ export function mountBelt(root: HTMLElement, name: string) {
   const life = new AbortController();
   let session: AbortController | undefined;
   let peer: Phone | undefined;
+  const launcher = new Launcher(el, name, menu);
   function end() {
     session?.abort();
     session = undefined;
     peer?.close(true);
     peer = undefined;
   }
-  function menu(note = 'Flight school uses sample data. No simulation or fills.') {
+  function menu(
+    note = sessions ? '' : 'Flight school uses sample data. No simulation or fills.',
+    practice = false,
+  ) {
     end();
     let saved = false;
     try {
       saved = !!localStorage.getItem(Bridge.storage);
     } catch {}
     el.innerHTML = home(
-      `${button('play', 'Flight school', 'play', 'hot')}
+      sessions && !practice
+        ? `${button('solo', 'Solo game', 'play', 'hot')}
+      <div class="actions">${button('hostMatch', 'Host', 'link')}${button('guest', 'Join', 'link')}</div>
+      <div class="actions">${button('slots', 'Resume', 'save')}${button('practice', 'Flight school', 'bot')}</div>`
+        : `${button('play', 'Flight school', 'play', 'hot')}
       ${saved ? button('resume', 'Resume plan', 'save', 'go') : ''}
       <div class="actions">${button('host', 'Host demo', 'link')}${button('join', 'Join demo', 'link')}</div>`,
-      note,
+      practice ? 'Sample data only · Practice plans do not affect matches.' : note,
     );
     el.onclick = async (e) => {
       const key = (e.target as Element).closest<HTMLElement>('[data-do]')?.dataset.do;
@@ -43,6 +52,14 @@ export function mountBelt(root: HTMLElement, name: string) {
       }
       if (key === 'help' || key.startsWith('lesson:')) {
         el.innerHTML = '<main class="menu-bg">' + help(Number(key.split(':')[1] ?? 0), 'home') + '</main>';
+        return;
+      }
+      if (key === 'practice') {
+        menu('', true);
+        return;
+      }
+      if (sessions && ['solo', 'hostMatch', 'guest', 'slots'].includes(key)) {
+        await launcher.enter(key === 'hostMatch' ? 'host' : (key as 'guest' | 'solo' | 'slots'));
         return;
       }
       el.onclick = null;
@@ -80,6 +97,7 @@ export function mountBelt(root: HTMLElement, name: string) {
     life.abort();
     end();
     el.remove();
+    return launcher.close().then(() => {});
   }
   window.addEventListener(
     'pagehide',

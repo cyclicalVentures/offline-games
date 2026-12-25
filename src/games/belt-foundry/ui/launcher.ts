@@ -1,0 +1,210 @@
+import {
+  MAX_RIVALS,
+  SKILLS,
+  type BeltSession,
+  type OpenOptions,
+  type SaveSlot,
+  type MatchOptions,
+} from '../shared';
+import { keepScreenAwake } from '../../../transport/wifi/awake';
+import { Bridge } from './bridge';
+import { button, esc, tool } from './icons';
+import { displayTime, words } from './presentation';
+import { paint } from './dom';
+import { tabs } from './widgets';
+
+/** The contract landed first. A build without the session module exposes only
+ * flight school. Never substitute a synthetic session for a real save. */
+export const sessions = Object.values(
+  import.meta.glob<{
+    openSession(options: OpenOptions): Promise<BeltSession>;
+    listSaves(): Promise<SaveSlot[]>;
+  }>('../net/index.ts'),
+).at(0);
+
+export class Launcher {
+  private scope?: AbortController;
+  private seat?: BeltSession;
+  private busy = false;
+  private slots: SaveSlot[] = [];
+  private unsubscribe?: () => void;
+  private launched = false;
+  private error = '';
+  private seed = '';
+  constructor(
+    private el: HTMLElement,
+    private name: string,
+    private home: (note?: string) => void,
+  ) {}
+  async close() {
+    if (this.busy && this.seat === undefined) this.scope?.abort();
+    this.unsubscribe?.();
+    this.unsubscribe = undefined;
+    const session = this.seat;
+    if (session) {
+      try {
+        await session.close();
+      } catch (e) {
+        this.error = e instanceof Error ? e.message : 'Could not save. Keep this window open.';
+        if (session.phase !== 'closed') {
+          const out = this.el.querySelector('.toast');
+          if (out) out.textContent = this.error;
+          else this.lobby();
+          return false;
+        }
+      }
+    }
+    this.seat = undefined;
+    this.scope?.abort();
+    this.scope = undefined;
+    this.launched = false;
+    return true;
+  }
+  private window(body: string) {
+    paint(
+      this.el,
+      `<main class="menu-bg setup"><section class="window pad stack scroll">
+      <div class="row"><h2>${this.seat ? 'Match setup' : 'Saved matches'}</h2>${tool('back', 'Back', 'close')}</div>
+      ${body}<div role="alert">${esc(this.error)}</div></section></main>`,
+    );
+    this.el.onclick = (e) => {
+      const action = (e.target as Element).closest<HTMLElement>('[data-do]')?.dataset.do;
+      if (action) void this.act(action);
+    };
+    this.el.oninput = (e) => {
+      const input = e.target as HTMLInputElement;
+      if (input.name === 'seed') this.seed = input.value;
+    };
+  }
+  async enter(mode: BeltSession['mode'] | 'slots', match?: string) {
+    const scope = (this.scope = new AbortController());
+    this.error = '';
+    this.launched = false;
+    try {
+      this.window('<p>Opening…</p>');
+      if (!sessions) throw Error('Match engine unavailable.');
+      const net = await sessions();
+      if (mode === 'slots') {
+        this.slots = await net.listSaves();
+        if (scope.signal.aborted) return;
+        this.window(
+          this.slots
+            .map(
+              (s, i) => `<button class="row" data-do="slot:${i}" ${s.problem ? 'disabled' : ''}>
+          <span>${esc(s.title)} · ${words(s.mode)}<br><small>${esc(s.names.join(' · '))}</small></span>
+          <span>${displayTime(s.tick)}<br><small>${esc(s.problem || new Date(s.updated).toLocaleString())}</small></span></button>`,
+            )
+            .join('') || '<p>No matches saved on this phone.</p>',
+        );
+        return;
+      }
+      const seat = await net.openSession({ mode, name: this.name, match, signal: scope.signal });
+      if (scope.signal.aborted) {
+        await seat.close();
+        return;
+      }
+      this.seat = seat;
+      this.seed = String(seat.lobby.options.seed ?? '');
+      this.unsubscribe = seat.subscribe(() => this.lobby());
+      keepScreenAwake(scope.signal);
+      this.lobby();
+    } catch (e) {
+      if (!scope.signal.aborted) {
+        await this.close();
+        this.home(e instanceof Error ? e.message : 'Could not open the match.');
+      }
+    }
+  }
+  private lobby() {
+    const session = this.seat,
+      scope = this.scope;
+    if (!session || !scope || this.launched || scope.signal.aborted) return;
+    if (session.view && ['playing', 'over'].includes(session.phase)) {
+      this.launched = true;
+      this.unsubscribe?.();
+      this.unsubscribe = undefined;
+      this.el.onclick = this.el.oninput = null;
+      new Bridge(this.el, scope.signal, () => void this.act('back'), session.mode, session);
+      return;
+    }
+    const { lobby: l, mode, link } = session;
+    const mine = l.seats.find((s) => s.you);
+    const { rivals, skill } = l.options;
+    const host = mode !== 'guest',
+      solo = mode === 'solo';
+    const paired = solo || link.state === 'connected';
+    this.window(`
+      <div class="row"><h3>${solo ? 'Solo' : host ? 'Host over Wi-Fi' : 'Join over Wi-Fi'}</h3><span>${solo ? 'On this phone' : words(link.state)}</span></div>
+      ${l.seats.map((s) => `<div class="row"><span>${esc(s.name)}${s.you ? ' · You' : ''}</span><b class="${s.ready ? 'mint' : 'sky'}">${s.ready ? 'Ready' : s.connected ? 'Connected' : 'Waiting'}</b></div>`).join('')}
+      ${
+        host
+          ? `<div class="row">Industrial rivals ${tabs('rivals', Object.fromEntries(Array.from({ length: MAX_RIVALS + 1 }, (_, i) => [i, String(i)])), String(rivals))}</div>
+        ${tabs('skill', Object.fromEntries(SKILLS.map((k) => [k, words(k)])), skill)}
+        <label class="row">Map seed <input name="seed" inputmode="numeric" maxlength="10" placeholder="Random" value="${esc(this.seed)}"></label>`
+          : `<span>${rivals} rivals · ${words(skill)}</span>`
+      }
+      ${!solo ? '<p>Use the same local Wi-Fi or hotspot. Choose the other phone in the lobby or exchange codes.</p>' : ''}
+      ${link.problem ? `<p role="alert">${esc(link.problem)}</p>` : ''}
+      <div class="actions">${
+        paired
+          ? (!solo
+              ? button(
+                  'ready',
+                  mine?.ready ? 'Unready' : 'Ready',
+                  'check',
+                  mine?.ready ? 'active' : 'go',
+                  this.busy,
+                )
+              : '') +
+            (host ? button('start', 'Start match', 'play', 'hot', this.busy || (!solo && !l.canStart)) : '')
+          : button('pair', 'Pair phone', 'link', 'go', this.busy || link.state === 'pairing')
+      }</div>`);
+  }
+  private async act(action: string) {
+    if (action === 'back') {
+      if (this.busy && this.launched) return;
+      this.busy = true;
+      try {
+        if (await this.close()) {
+          this.el.oninput = null;
+          this.home();
+        }
+      } finally {
+        this.busy = false;
+      }
+      return;
+    }
+    if (this.busy) return;
+    const [key, arg] = action.split(':');
+    if (key === 'slot') {
+      const slot = this.slots[Number(arg)];
+      this.scope?.abort();
+      await this.enter(slot.mode, slot.match);
+      return;
+    }
+    const s = this.seat;
+    if (!s) return;
+    this.busy = true;
+    this.error = '';
+    try {
+      if (key === 'skill') s.configure({ skill: arg as MatchOptions['skill'] });
+      if (key === 'rivals') s.configure({ rivals: Number(arg) });
+      if (s.mode !== 'guest' && ['pair', 'ready', 'start'].includes(key)) {
+        if (this.seed && !/^\d{1,10}$/.test(this.seed)) throw Error('Use digits for the map seed.');
+        const seed = this.seed === '' ? null : Number(this.seed);
+        if (seed !== s.lobby.options.seed) s.configure({ seed });
+      }
+      if (key === 'pair') await s.pair();
+      if (key === 'ready') s.setReady(!s.lobby.seats.find((k) => k.you)?.ready);
+      if (key === 'start') {
+        if (s.mode === 'solo') s.setReady(true);
+        await s.start();
+      }
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : 'Check the match settings.';
+    } finally {
+      this.busy = false;
+      this.lobby();
+    }
+  }
+}

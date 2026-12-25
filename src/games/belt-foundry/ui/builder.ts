@@ -1,12 +1,13 @@
+import { frontOf } from '../shared';
+import { placement } from './presentation';
 import { type Placement, Draft, inspectLayout, overlap, spin, contains } from './draft';
 import { Camera, clamp, type Point } from './gestures';
 import { button, esc, tool } from './icons';
 import { bounds, boxCenter, xy, label, amber, red, cyan } from './scene';
 import { badge, tile } from './tiles';
 import { tabs } from './widgets';
-import type { parts } from './fixture';
+import type { Palette } from './presentation';
 
-type Palette = typeof parts;
 export function blueprint(parts: Palette, id: string, x: number, y: number, turn = 0) {
   const def = parts.find((m) => m.id === id);
   if (!def) throw Error('This module is unavailable in this version.');
@@ -44,7 +45,25 @@ export class Builder {
     const p = existing.find((m) => m.glyph === 'lock') ?? existing.at(-1);
     const candidate = blueprint(parts, id, p ? p.x + p.w : 0, p?.y ?? 0);
     const all = [...existing, ...this.draft.pieces];
-    while (all.some((n) => overlap(candidate, n))) candidate.x++;
+    if (this.newHull && p && p.part === 'airlock') {
+      const at = frontOf(placement(p))[0];
+      candidate.x = at.x;
+      candidate.y = at.y;
+      if (id === 'airlock') candidate.turn = (p.turn + 180) % 360;
+      while (all.some((n) => overlap(candidate, n))) candidate.y++;
+    } else {
+      const attached = all
+        .filter((m) => m.glyph === 'walkway')
+        .flatMap((m) => [
+          { ...candidate, x: m.x, y: m.y - candidate.h },
+          { ...candidate, x: m.x, y: m.y + 1 },
+          { ...candidate, x: m.x - 1, y: m.y },
+          { ...candidate, x: m.x + 1, y: m.y },
+        ])
+        .find((m) => !all.some((n) => overlap(m, n)));
+      if (attached) Object.assign(candidate, attached);
+      else while (all.some((n) => overlap(candidate, n))) candidate.x++;
+    }
     this.draft.ghost = candidate;
     this.selected = undefined;
     const point = this.cam.project(boxCenter(candidate));
@@ -70,7 +89,7 @@ export class Builder {
   }
   layout(parts: Palette, parent: Placement[], capacity: string) {
     const { draft: d } = this;
-    const bill = totals(parts, d.pieces);
+    const bill = totals(parts, d.ghost ? [...d.pieces, d.ghost] : d.pieces);
     const count = Object.values(bill).reduce((s, n) => s + n, 0);
     const report = inspectLayout(this.newHull ? d.pieces : [...parent, ...d.pieces]);
     const hint = report.conflicts.length
@@ -86,7 +105,7 @@ export class Builder {
     <section class="drydock">
       <div class="row buildbar"><div class="line">
       ${button('hull', this.newHull ? 'New hull' : 'Refit', undefined, 'plain')}
-      <span class="cut">${count} units · ${hint}<small class="room"> · ${esc(capacity)}</small></span></div>
+      <span class="cut">${count} unit${count === 1 ? '' : 's'} · ${d.ghost ? 'Preview' : hint}<small class="room"> · ${esc(capacity)}</small></span></div>
       ${button('materials', 'Review', undefined, 'hot')}</div>
       <div class="grid-space">
         <div data-surface="builder" tabindex="0" role="application" aria-label="Ship grid. Tap to place. Arrows move, Enter selects." class="surface"></div>

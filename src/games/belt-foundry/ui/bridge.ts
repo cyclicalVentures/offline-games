@@ -1,3 +1,7 @@
+import { fitBelt, world } from './world';
+import { Live, buildSummary } from './match';
+import { type BeltSession, type View, toRadians, inspect } from '../shared';
+import { movement, poses, placement, displayTime } from './presentation';
 import { Builder, blueprint, totals } from './builder';
 import { Flight, type Target } from './flight';
 import { Exchange, good } from './exchange';
@@ -6,19 +10,19 @@ import { type Placement, Draft, inspectLayout, saveSketch, sketches, spin } from
 import { bindSurface, type Gesture, local, type Point, type Pointers } from './gestures';
 import { esc, icon, button, fmt, tool } from './icons';
 import { badge, tileDefs } from './tiles';
-import { cyan, miniature } from './scene';
+import { miniature } from './scene';
 import { step, stepper, tabs, meter } from './widgets';
 import { help } from './home';
-import { sample, bayExample, batches } from './fixture';
+import { sample } from './fixture';
+import { present, board, batches, idOf, preview as quotePreview, type Display } from './presentation';
 import { energyText, energyTile, workers, logistics, recipe } from './inspection';
-import { sweep } from './chart';
 
 const split = (s: string) => {
   const i = s.indexOf(':');
   return i === -1 ? [s, ''] : [s.slice(0, i), s.slice(i + 1)];
 };
 const tips = [
-  'Select your miner or a nearby asteroid',
+  'Tap an asteroid',
   'Plot a mining approach',
   'Approach the exchange station',
   'Preview an unload in Cargo',
@@ -51,7 +55,17 @@ export class Bridge {
   flight = new Flight();
   build = new Builder();
   market = new Exchange();
-  data = sample;
+  view: View;
+  data: Display;
+  live?: Live;
+  get bay() {
+    return board(
+      this.ship.own,
+      this.live && !this.live.session.pause
+        ? this.live.session.poses.time(performance.now())
+        : this.view.tick,
+    );
+  }
   routes = new Map<string, Target[]>();
   page = 'map';
   panel = '';
@@ -82,6 +96,7 @@ export class Bridge {
   notes: string[] = [];
   private builders = new Map<string, Builder>();
   private issue() {
+    if (this.live) return [this.live.issue, 'jobs'];
     const all = this.build.newHull ? this.draft.pieces : [...this.ship.blocks, ...this.draft.pieces];
     const r = inspectLayout(all);
     if (r.conflicts.length || r.gaps.length || r.blocked.length) return ['Hull access', 'layer:Access'];
@@ -103,6 +118,7 @@ export class Bridge {
   private timer?: number;
   private actionFocus?: HTMLElement;
   private dragging = false;
+  private graph = '';
   get ship() {
     return this.flight.selected(this.data.ships);
   }
@@ -132,8 +148,12 @@ export class Bridge {
     signal: AbortSignal,
     readonly exit: () => void,
     public status = 'Demo',
+    session?: BeltSession,
   ) {
-    this.flight.ship = this.data.ships[0].key;
+    this.view = session?.view ?? sample;
+    this.data = present(this.view);
+    if (session) this.live = new Live(this, session, signal);
+    this.flight.ship = this.data.ships[0]?.key ?? '';
     this.info = 'Sample data · Plan routes, refits and orders. No simulation or fills.';
     el.innerHTML =
       tileDefs() +
@@ -166,6 +186,71 @@ export class Bridge {
     el.addEventListener('input', (e) => this.input(e.target as HTMLInputElement), { signal });
     el.addEventListener('keydown', (e) => this.keyboard(e), { signal });
     el.addEventListener('pointerdown', (e) => this.drag(e), { signal });
+    if (session) {
+      let frame = 0,
+        previous = 0,
+        lastView = 0;
+      const draw = (now: number) => {
+        if (signal.aborted) return;
+        if (!document.hidden && now - previous >= 32) {
+          if (session.view !== this.view && now - lastView > 150) {
+            this.refresh();
+            lastView = now;
+          } else if (this.surface && !session.pause && this.data.ships.some((s) => s.own.route.length))
+            this.draw();
+          previous = now;
+        }
+        frame = requestAnimationFrame(draw);
+      };
+      frame = requestAnimationFrame(draw);
+      const off = session.subscribe((reason) => {
+        if (reason === 'pause' || reason === 'link' || reason === 'saved') this.refresh();
+      });
+      signal.addEventListener(
+        'abort',
+        () => {
+          cancelAnimationFrame(frame);
+          off();
+        },
+        { once: true },
+      );
+      this.refresh();
+    } else this.render();
+  }
+  refresh() {
+    const live = this.live;
+    if (!live || live.signal.aborted) return;
+    const session = live.session;
+    const view = session.view;
+    if (!view) return;
+    const old = this.view;
+    this.view = view;
+    this.data = present(view);
+    const { flight: f, build: b } = this;
+    this.status = session.mode === 'solo' ? 'Solo' : session.link.state;
+    this.info = 'Match time ' + displayTime(view.tick);
+    if (!this.data.ships.some((s) => s.key === f.ship)) {
+      this.choose(this.data.ships[0]?.key ?? '');
+      this.panel = 'fleet';
+    }
+    if (!this.data.ships.length) {
+      this.panel = 'menu';
+      this.render();
+      return;
+    }
+    if (b.selected && !b.draft.pieces.includes(b.selected)) {
+      b.selected = this.ship.blocks.find((m) => m.part === b.selected?.part && idOf(m) === idOf(b.selected!));
+      if (!b.selected && this.panel === 'module') this.panel = '';
+    }
+    if (!this.ship.own.docked.includes(Number(live.target))) live.target = 'depot';
+    f.group = f.group.filter((k) => view.ships[+k]?.own);
+    this.routes = new Map(
+      this.data.ships.map((s) => [
+        s.key,
+        s.own.route.map((p) => ({ x: p.x, y: p.y, angle: toRadians(p.heading) })),
+      ]),
+    );
+    if (session.pause || (view.result && !old.result)) this.panel = 'menu';
     this.render();
   }
   toast(msg: string) {
@@ -176,6 +261,14 @@ export class Bridge {
   }
   render() {
     const { data: d, market: m } = this;
+    if (this.live && !d.ships.length) {
+      paint(this.el.querySelector('.hud')!, button('menu', 'Menu', 'menu'));
+      paint(
+        this.stage,
+        `<section class="scroll stack pad" style="height:100%"><h2>No active hull</h2><p>Check the project standings or leave the race.</p>${this.live.project()}${this.live.mission()}</section>`,
+      );
+      return;
+    }
     const nav = (key: string, name: string, glyph: 'map' | 'build' | 'trade') =>
       button('page:' + key, name, glyph, this.page === key ? 'active' : '');
     paint(
@@ -199,7 +292,7 @@ export class Bridge {
     if (this.surface !== surface) {
       this.observer.disconnect();
       this.surface = surface;
-      this.pointers?.cancel();
+      if (this.pointers?.active) this.pointers.cancel();
       this.pointers = undefined;
       if (surface) {
         this.pointers = bindSurface(
@@ -253,32 +346,41 @@ export class Bridge {
     }
     this.draw();
   }
-  fit() {
-    if (this.page === 'map') this.flight.fit({ x: 400, y: 166 }, 825, 355);
-    else this.build.fit(this.ship.blocks);
+  fit(overview = false) {
+    if (this.page === 'build') this.build.fit(this.ship.blocks);
+    else if (this.live) fitBelt(this.flight, this.view, overview);
+    else this.flight.fit({ x: 400, y: 166 }, 825, 355);
   }
   draw() {
     if (!this.surface) return;
     const { ships, station, sites } = this.data;
+    if (this.live) {
+      poses(this.data, this.live.session, performance.now());
+      if (this.flight.follow && !this.pointers?.active)
+        this.flight.cam.center = { x: this.ship.x, y: this.ship.y };
+    }
     const { overlay, cam } = this.build;
+    const bay = this.bay;
     const graph =
       this.page === 'map'
         ? this.flight.draw(ships, sites, station, this.routes, (scene) => {
-            scene.zone({ x: 224, y: 165 }, 151, cyan, 'Protected');
-            scene.zone(station, 95, '#7bf6bc', 'Bot range');
+            world(scene, this.view, this.live?.session);
           })
         : this.build.draw(
             this.ship.blocks,
-            (piece, size) => (overlay === 'Power' ? energyTile(piece, size, bayExample.buffers) : ''),
+            (piece, size) => (overlay === 'Power' ? energyTile(piece, size, bay.buffers) : ''),
             ['Crew', 'Deck'].includes(overlay)
               ? workers(
                   cam,
-                  bayExample.crew,
+                  bay.crew,
                   this.el.classList.contains('calm') || matchMedia('(prefers-reduced-motion:reduce)').matches,
                 )
               : '',
           );
-    if (this.surface.innerHTML !== graph) this.surface.innerHTML = graph;
+    if (this.graph !== graph || !this.surface.firstElementChild) {
+      this.surface.innerHTML = graph;
+      this.graph = graph;
+    }
   }
   mode(): Gesture {
     if (this.page === 'map') return this.flight.mode === 'pan' ? 'pan' : 'order';
@@ -297,7 +399,8 @@ export class Bridge {
         this.toast('Drag a line to space the ships.');
         return;
       }
-      for (const d of destinations) this.route(d.key, d.point);
+      if (this.live) void this.live.send(movement(destinations, f.queue));
+      else for (const d of destinations) this.route(d.key, d.point);
       if (!f.queue) f.mode = 'pan';
     } else if (mode === 'place') {
       const err = this.draft.place(this.cam.world(b), this.ship.blocks);
@@ -307,6 +410,8 @@ export class Bridge {
       if (this.data.ships.some((s) => s.key === key)) {
         this.choose(key!);
         this.advance(0);
+      } else if (key?.startsWith('r')) {
+        this.panel = 'fleet';
       } else {
         f.target = key ?? '';
         if (key && key !== 'depot') this.advance(0);
@@ -368,12 +473,13 @@ export class Bridge {
     }
     if (!this.surface || e.target !== this.surface) return;
     const cam = this.cam;
-    const delta = 45 / cam.scale;
+    const delta = 45;
+    const pan = (x: number, y: number) => (cam.center = cam.world({ x: p.x + x, y: p.y + y }));
     const p = { x: cam.width / 2, y: cam.height / 2 };
-    if (e.key === 'ArrowUp') cam.center.y -= delta;
-    else if (e.key === 'ArrowDown') cam.center.y += delta;
-    else if (e.key === 'ArrowLeft') cam.center.x -= delta;
-    else if (e.key === 'ArrowRight') cam.center.x += delta;
+    if (e.key === 'ArrowUp') pan(0, -delta);
+    else if (e.key === 'ArrowDown') pan(0, delta);
+    else if (e.key === 'ArrowLeft') pan(-delta, 0);
+    else if (e.key === 'ArrowRight') pan(delta, 0);
     else if (e.key === 'Enter') {
       this.commitGesture(this.mode(), p, p);
       return;
@@ -420,7 +526,7 @@ export class Bridge {
       this.panel = 'guide';
     } else if (!this.hiddenTips && this.page !== 'map') this.toast(tips[this.tip]);
   }
-  private choose(key: string) {
+  choose(key: string) {
     if (this.flight.ship !== key) {
       this.builders.set(this.flight.ship, this.build);
       this.build = this.builders.get(key) ?? new Builder();
@@ -434,9 +540,12 @@ export class Bridge {
   }
   private orders() {
     return (
-      button('notes', 'Practice plan · ' + this.notes.length, 'save') +
+      (this.live ? '' : button('notes', 'Practice plan · ' + this.notes.length, 'save')) +
       (this.data.orders
-        .map((row, i) => `<div class="row rule">${esc(row)}${button('cancel:' + i, 'Cancel')}</div>`)
+        .map(
+          (row, i) =>
+            `<div class="row rule">${esc(row.description)}${['open', 'waiting'].includes(row.state) ? button('cancel:' + (this.live ? row.id : i), 'Cancel') : ''}</div>`,
+        )
         .join('') || '<p>No open orders</p>')
     );
   }
@@ -446,13 +555,15 @@ export class Bridge {
     const storage = `<div class="row"><span>Depot · ${this.deposited} + ${d.incoming} incoming</span><span>${this.space} / ${d.cap} free</span></div>${meter(this.deposited + d.incoming, d.cap, 'Depot')}`;
     switch (this.panel) {
       case 'menu':
+        if (this.live) return this.live.mission();
         return `<p>${esc(this.info)}</p>
         ${button('notes', 'Practice plan · ' + this.notes.length, 'save')}
         ${button('guide', 'Flight school', 'bot')}${button('help', 'How to play', 'help')}
         ${button('motion', this.el.classList.contains('calm') ? 'Use system motion' : 'Reduce motion', 'layers')}
         ${button('save', 'Save plan', 'save', 'go')}${button('exit', 'Back to title', 'back')}`;
       case 'alerts':
-        return `${button(this.issue()[1], this.ship.key + ' · ' + this.issue()[0], 'alert', 'go')}
+        if (this.live) return this.live.alerts();
+        return `${button(this.issue()[1], this.ship.name + ' · ' + this.issue()[0], 'alert', 'go')}
         ${button('systems', 'Energy and crew', 'power')}<p>${esc(this.info)}</p>${this.guide ? button('guide', this.guide, 'help') : ''}
         ${this.space === 0 ? button('cargo', 'Depot full · Collect stock', 'alert') : ''}
         ${this.used >= s.cap ? button('depot', 'Hold full · Find depot', 'cargo') : ''}
@@ -462,7 +573,7 @@ export class Bridge {
       case 'recipe':
         return recipe(d, batches, this.product);
       case 'systems':
-        return logistics(bayExample);
+        return logistics(this.bay);
       case 'notes':
         return `<p>These are practice instructions only. They do not move goods, reserve credits or submit orders.</p>
         ${this.notes.length ? this.notes.map((line, i) => `<div class="row rule"><span>${esc(line)}</span>${tool('drop:' + i, 'Remove instruction ' + (i + 1), 'clear')}</div>`).join('') : '<p>No instructions yet. Plan a transfer or review an exchange order.</p>'}
@@ -476,7 +587,7 @@ export class Bridge {
         ${button('skip', 'Dismiss tips')}`;
       case 'race':
         return `<p>Power all three modules on the same connected hull to win. A stationary base qualifies.</p>
-        ${d.companies.map((c, i) => `<div class="row"><span>${esc(c)}</span><span>${d.stages[i]} / 3</span></div>${meter(d.stages[i], 3, c)}`).join('')}
+        ${this.live ? this.live.project() : d.companies.map((c, i) => `<div class="row"><span>${esc(c)}</span><span>${d.stages[i]} / 3</span></div>${meter(d.stages[i], 3, c)}`).join('')}
         <h3>Shared blueprint</h3>
         ${d.parts
           .filter((p) => p.group === 'Project')
@@ -494,12 +605,12 @@ export class Bridge {
           .map(
             (
               ship,
-            ) => `<div class="line"><button class="grow ${s === ship ? 'active' : ''}" data-do="ship:${esc(ship.key)}">${miniature(ship.blocks)}${esc(ship.key)}</button>
+            ) => `<div class="line"><button class="grow ${s === ship ? 'active' : ''}" data-do="ship:${esc(ship.name)}">${miniature(ship.blocks)}${esc(ship.name)}</button>
         ${button('group:' + ship.key, f.group.includes(ship.key) ? 'Grouped' : 'Group', 'group', f.group.includes(ship.key) ? 'active' : '')}</div>`,
           )
           .join('')}
         <div class="actions">${button('formation', 'Formation', 'group', 'go', f.group.length < 2)}${button('ungroup', 'Ungroup')}</div>
-        <p>Group ships, then drag a line for their final positions.</p>${button('route', 'Waypoints', 'route')}`;
+        <p>Group ships, then drag a line for their final positions.</p>${button('route', 'Waypoints', 'route')}${this.live?.fleet() ?? ''}`;
       case 'route':
         return `${routes.length ? routes.map((p, i) => `<div class="row rule"><b>${i + 1}</b> ${fmt(p.x)}, ${fmt(p.y)} <span>${p.angle === undefined ? 'Auto' : fmt((p.angle * 180) / Math.PI) + '°'}</span></div>`).join('') : '<p>No waypoints</p>'}
         <div class="actions">${button('pop', 'Undo', 'undo', '', !routes.length)}${button('clear', 'Clear', 'clear', '', !routes.length)}${button('move', 'Move', 'move', 'hot')}</div>`;
@@ -509,14 +620,14 @@ export class Bridge {
           .join('');
       case 'portfolio':
         return `<div class="row"><strong>${d.cash} cr available</strong><span>${d.escrow} in escrow</span></div>${storage}
-        ${button('cargo', 'Transfer goods', 'cargo')}<h3>My orders</h3>${this.orders()}<h3>News</h3>${d.news.map((news) => '<p>' + esc(news) + '</p>').join('')}`;
+        ${button('cargo', 'Transfer goods', 'cargo')}<h3>My orders</h3>${this.orders()}${this.live?.account() ?? ''}<h3>News</h3>${d.news.map((news) => '<p>' + esc(news) + '</p>').join('')}`;
       case 'cargo':
-        return `<div class="row"><h3>${esc(s.key)}</h3><span>Hold ${this.used} / ${s.cap}</span></div>${meter(this.used, s.cap, 'Hold')}${storage}
+        return `<div class="row"><h3>${esc(s.name)}</h3><span>Hold ${this.used} / ${s.cap}</span></div>${meter(this.used, s.cap, 'Hold')}${storage}
         <p>Trades settle at the depot. Bots need transfer range and a clear airlock to deliver goods.</p>
-        ${button('approach', 'Approach depot', 'move', 'go')}
+        ${this.live?.transfers() ?? button('approach', 'Approach depot', 'move', 'go')}
         <div class="row"><small>Item</small><small>Hold · Depot · Held</small></div>
         ${d.instruments
-          .filter((i) => i.stock || s.hold[i.id])
+          .filter((i) => i.stock || s.hold[i.id] || (this.live && this.live.target !== 'depot'))
           .map(
             (i) =>
               `<button class="row" data-do="cargoItem:${esc(i.id)}"><span class="line">${good(i)} ${esc(i.label)}</span><span>${s.hold[i.id] ?? 0} · ${i.stock} · ${i.locked} ${icon('next')}</span></button>`,
@@ -524,8 +635,10 @@ export class Bridge {
           .join('')}`;
       case 'transfer': {
         const i = this.short(this.cargo)!;
-        const available = this.load ? i.stock - i.locked : (s.hold[i.id] ?? 0);
-        const space = this.load ? s.cap - this.used : this.space;
+        const { available, space } = this.live?.amount(i.id) ?? {
+          available: this.load ? i.stock - i.locked : (s.hold[i.id] ?? 0),
+          space: this.load ? s.cap - this.used : this.space,
+        };
         const max = Math.max(0, Math.min(available - this.retain, space));
         return `<div class="line">${good(i)}<h3>${esc(i.label)}</h3></div>
         ${tabs('direction', { unload: 'Unload to depot', load: 'Collect to ship' }, this.load ? 'load' : 'unload')}
@@ -533,31 +646,33 @@ export class Bridge {
         <div class="row">Keep at source ${stepper('retain', 'Keep at source', this.retain, 0, available)}</div>
         <div class="row">Units ${stepper('amount', 'Units', this.amount, 1, Math.max(1, max))}</div>
         <div class="actions">${button('maximum', 'Max ' + max, undefined, '', !max)}
-        ${button('transfer', 'Plan transfer', 'cargo', 'go', !(Number.isSafeInteger(this.amount) && Number.isSafeInteger(this.retain) && this.retain >= 0 && this.amount > 0 && this.amount <= max))}</div>
-        <small>Requires bot range. Remain nearby until all carried stacks arrive.</small>${button('tradeItem', 'View market', 'trade')}`;
+        ${button('transfer', this.live ? 'Transfer' : 'Plan transfer', 'cargo', 'go', !(Number.isSafeInteger(this.amount) && Number.isSafeInteger(this.retain) && this.retain >= 0 && this.amount > 0 && this.amount <= max))}</div>
+        ${this.live ? button('rule', 'Set ship minimum to ' + this.retain) + button('rule:clear', 'Clear rule') : ''}<small>Requires bot range. Remain nearby until all carried stacks arrive.</small>${button('tradeItem', 'View market', 'trade')}`;
       }
       case 'jobs': {
+        if (this.live) return this.live.jobs();
         const keys = ['Production', 'Unload', 'Energy', 'Repair', 'Combat'];
-        return `<div class="row"><h3>${esc(s.key)} · job priorities</h3>${button('systems', '2 busy · 2 idle', 'bot')}</div>
+        return `<div class="row"><h3>${esc(s.name)} · job priorities</h3>${button('systems', '2 busy · 2 idle', 'bot')}</div>
           ${tabs('preset', { Industrial: 'Industrial', Trading: 'Trading', Combat: 'Combat' }, this.preset)}
           ${keys.map((k, i) => `<button class="row ${this.job === k ? 'active' : ''}" data-do="job:${k}"><span>${k}</span><b>${this.priorities.get(k) ?? this.defaults()[i]} / 9</b></button>`).join('')}
           ${this.job ? this.priority(this.job) : ''}<p>Higher numbers go first. Emergency repairs take precedence. A module setting overrides its category.</p>
           ${button('page:build', 'Inspect a module', 'build')}`;
       }
       case 'module': {
+        if (this.live) return this.live.module();
         const selected = b.selected;
         if (!selected) return '';
         const p = d.parts.find((p) => p.id === selected.part)!;
         const id = p.label + ' · ' + selected.x + ', ' + selected.y;
         return `<div class="line">${badge(p.glyph)}<h3>${esc(id)}</h3></div>
-          ${energyText(bayExample.buffers.get(selected.glyph))}
+          ${energyText(this.bay.buffers.get(idOf(selected)))}
           <p>${inspectLayout(s.blocks).blocked.includes(selected) ? 'Check corridor access' : 'Connected to the walkway'}</p>
           ${this.priority(id)}${button('layer:Crew', 'Trace crew paths', 'bot')}`;
       }
       case 'overlay':
-        return `${b.layers()}<p>Check the walkway to the airlock. Red marks a gap or blocked access. Dashes show planned modules.</p>${logistics(bayExample)}`;
+        return `${b.layers()}<p>Check the walkway to the airlock. Red marks a gap or blocked access. Dashes show planned modules.</p>${logistics(this.bay)}`;
       case 'hull':
-        return `${button('refit', 'Refit ' + s.key, 'build', !b.newHull ? 'active' : '')}
+        return `${button('refit', 'Refit ' + s.name, 'build', !b.newHull ? 'active' : '')}
         ${button('alongside', 'New hull alongside', 'ship', b.newHull ? 'active' : '')}
         <p>Start a separate hull with an airlock beside the parent port, then extend a corridor. Switching clears the current drawing. Save a blueprint to keep it.</p>`;
       case 'materials': {
@@ -569,7 +684,8 @@ export class Bridge {
             s.blocks.some((n) => n.glyph === 'lock' && Math.abs(m.x - n.x) + Math.abs(m.y - n.y) === 1),
         );
         return `<h3>${draft.pieces.length} planned · ${b.newHull ? 'New hull' : 'Refit'}</h3>
-        ${b.newHull && !paired ? '<p role="alert">Place an airlock alongside the parent port.</p>' : ''}
+        ${buildSummary(this)}
+        ${!this.live && b.newHull && !paired ? '<p role="alert">Place an airlock alongside the parent port.</p>' : ''}
         ${report.gaps.length || report.blocked.length || report.conflicts.length ? `<div role="alert">${report.gaps.length} gaps · ${report.conflicts.length} overlaps · ${report.blocked.length} without service</div>${button('layer:Access', 'Trace gaps', 'layers')}` : ''}
         ${
           draft.pieces.length
@@ -580,7 +696,7 @@ export class Bridge {
               missing = n - (s.hold[id] ?? 0);
             const owned = Math.min(Math.max(0, missing), i.stock - i.locked);
             const need = Math.max(0, missing - owned);
-            const est = sweep(i.asks, need, true, Infinity);
+            const est = quotePreview(i.book, true, need);
             return `<div class="bill"><button class="plain" data-do="recipe:${esc(id)}">${esc(i.label)}</button><b>${n}</b><b>${s.hold[id] ?? 0}</b>
           ${need ? button('short:' + id, 'Buy ' + need, undefined, 'go') : owned ? button('cargoItem:' + id, 'Collect') : '<span class="mint">Ready</span>'}</div>
           ${missing > 0 ? `<small>Depot · ${owned} free for this build${need ? ' · Asks cover ' + est.size + '/' + need + ' for ' + fmt(est.cost) + ' cr' : ''}</small>` : ''}`;
@@ -615,14 +731,19 @@ export class Bridge {
         ? [3, 4, 8, 8, 9]
         : [7, 5, 6, 5, 3];
   }
-  priority(job: string) {
-    return `<h3>${esc(job)}</h3>${tabs('priority', { '2': 'Low', '5': 'Normal', '8': 'High' }, String(this.priorities.get(job)))}
-      <div class="wrap">${Array.from({ length: 9 }, (_, i) => button('priority:' + (i + 1), String(i + 1), undefined, this.priorities.get(job) === i + 1 ? 'active' : '')).join('')}</div>`;
+  priority(job: string, value = this.priorities.get(job)) {
+    return `<h3>${esc(job)}</h3>${tabs('priority', { '2': 'Low', '5': 'Normal', '8': 'High' }, String(value))}
+      <div class="wrap">${Array.from({ length: 9 }, (_, i) => button('priority:' + (i + 1), String(i + 1), undefined, value === i + 1 ? 'active' : '')).join('')}</div>`;
   }
   run(key: string, arg: string) {
     const { flight: f, build: b, market: m, data: d, ship: s, draft } = this;
+    this.toast('');
     const item = m.item(d.instruments);
     try {
+      if (this.live?.action(key, arg)) {
+        this.render();
+        return;
+      }
       switch (key) {
         case 'close':
           this.panel = '';
@@ -665,7 +786,8 @@ export class Bridge {
           if (
             key === 'materials' &&
             draft.pieces.length &&
-            !inspectLayout([...s.blocks, ...draft.pieces]).gaps.length
+            !this.live &&
+            inspect([...s.blocks, ...draft.pieces].map(placement)).buildable
           )
             this.advance(5);
           break;
@@ -704,7 +826,7 @@ export class Bridge {
           this.cam.zoom(0.77);
           break;
         case 'fit':
-          this.fit();
+          this.fit(true);
           break;
         case 'center':
           f.follow = !f.follow;
@@ -897,7 +1019,7 @@ export class Bridge {
             true,
             totals(d.parts, draft.pieces)[arg] - (s.hold[arg] ?? 0) - i.stock + i.locked,
           );
-          const preview = sweep(i.asks, m.qty, true, Infinity);
+          const preview = quotePreview(i.book, true, m.qty);
           if (preview.worst) m.price = preview.worst;
           this.page = 'exchange';
           this.panel = '';
@@ -942,7 +1064,7 @@ export class Bridge {
           break;
         }
         case 'cancel':
-          this.notes.push('Cancel · ' + d.orders[Number(arg)]);
+          this.notes.push('Cancel · ' + d.orders[Number(arg)].description);
           this.panel = 'notes';
           break;
       }

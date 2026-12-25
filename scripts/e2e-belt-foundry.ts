@@ -103,7 +103,7 @@ async function play(p: Page, w: number) {
   await key('browse');
   await key('cargo');
   await check('cargo', w === 844 ? 'cargo' : '');
-  await key('cargoItem:Iron');
+  await key('cargoItem:iron');
   await key('maximum');
   await check('transfer');
   await key('close');
@@ -119,7 +119,7 @@ async function play(p: Page, w: number) {
   await key('overlay');
   await key('layer:Crew');
   assert.equal(await p.locator('[data-worker]').count(), 4);
-  await key('part:Corridor');
+  await key('part:corridor');
   await check('builder', w === 844 ? 'builder' : '');
   await key('place');
   await key('undo');
@@ -132,11 +132,11 @@ async function play(p: Page, w: number) {
   await key('load:0');
   await key('page:exchange');
   await check('market');
-  await key('good:Steel');
+  await key('good:steel');
   await check('depth', w === 844 ? 'exchange' : '');
-  await key('recipe:Steel');
+  await key('recipe:steel');
   await p.getByText(/Batch of 3/).waitFor();
-  await key('recipe:Iron');
+  await key('recipe:iron');
   await key('close');
   await key('market:chart');
   await check('tape');

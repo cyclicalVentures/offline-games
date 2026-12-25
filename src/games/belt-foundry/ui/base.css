@@ -412,3 +412,18 @@
   animation: none !important;
   transition: none !important;
 }
+.bf .menu-bg.setup {
+  padding-top: max(env(safe-area-inset-top), 8px);
+}
+.bf .setup .window {
+  max-height: 100%;
+}
+.bf .setup input {
+  width: 55%;
+}
+.bf .setup .tabs {
+  flex-shrink: 1;
+}
+.bf .setup .tabs button {
+  padding-inline: 7px;
+}

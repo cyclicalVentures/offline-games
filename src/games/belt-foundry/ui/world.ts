@@ -1,0 +1,62 @@
+import { toRadians, type BeltSession, type View } from '../shared';
+import { cyan, hull, red, Scene, xy } from './scene';
+import { displayTime, piece, position } from './presentation';
+import type { Flight } from './flight';
+
+export function fitBelt(f: Flight, v: View, overview: boolean) {
+  const z = v.map.zones[v.seat];
+  const radius = overview || !z ? v.map.radius : z.radius;
+  f.fit(overview || !z ? { x: 0, y: 0 } : z, radius * 2.6, radius * 2.45);
+  const k = Math.min(f.cam.width, f.cam.height);
+  f.cam.min = k / (v.map.radius * 3);
+  f.cam.max = k / 8500;
+}
+export function world(scene: Scene, v: View, session?: BeltSession) {
+  const { depot, zones, fog, radius } = v.map;
+  for (const [id, z] of Object.entries(zones)) {
+    const own = +id === v.seat;
+    scene.zone(z, z.radius, own ? cyan : red, own ? 'Protected' : (v.corps[+id]?.name ?? 'Protected'));
+  }
+  scene.zone(depot, depot.radius + depot.reach, '#7bf6bc', 'Bot range');
+  if (!session) return;
+  scene.zone({ x: 0, y: 0 }, radius, '#7797bb', 'Belt edge');
+  const tick = session.pause ? v.tick : session.poses.time(performance.now());
+  const cam = scene.cam;
+  // Paint the unexplored area in row runs, without reconstructing hidden entities.
+  let path = '';
+  const size = fog.tile * cam.scale;
+  for (const [y, row] of fog.seen.entries()) {
+    for (const run of row.matchAll(/0+/g)) {
+      const a = cam.project({ x: run.index! * fog.tile - radius, y: y * fog.tile - radius });
+      const length = run[0].length * size;
+      path +=
+        'M' +
+        xy(a) +
+        (cam.rotated
+          ? 'v' + length + 'h-' + size + 'v-' + length
+          : 'h' + length + 'v' + size + 'h-' + length) +
+        'Z';
+    }
+  }
+  scene.shade(path);
+  for (const [id, contact] of Object.entries(v.contacts)) {
+    if (!v.ships[+id]) scene.stale(contact, contact.name + ' · ' + displayTime(contact.seen));
+  }
+  for (const [id, ship] of Object.entries(v.ships)) {
+    if (ship.own) continue;
+    const pose = session.poses.at(+id, performance.now()) ?? ship;
+    scene.vessel(
+      'r' + id,
+      pose,
+      toRadians(pose.heading),
+      hull(Object.values(ship.modules).map(piece)),
+      ship.name,
+      red,
+      false,
+      false,
+    );
+  }
+  for (const bot of Object.values(v.me.outside))
+    if ('space' in bot.at) scene.bot(position(bot.at, tick), bot.stranded);
+  for (const shot of Object.values(v.shots)) scene.line(shot.from, shot.to, red);
+}

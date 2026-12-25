@@ -1,163 +1,211 @@
-/** Synthetic display data for interaction tests. No ticking, economy, orders or match state. */
-import { type Placement } from './draft';
-import { type Print } from './chart';
-const goods =
-  'Iron Copper Silica Ice Carbon Stellium Steel Wire Coolant Polymer Wafer Controls Truss Motor Exchanger Battery Radar Core Navigation'.split(
-    ' ',
-  );
-const prices = [6, 8, 8, 4, 6, 30, 10, 6, 4, 9, 10, 27, 27, 40, 52, 29, 88, 320, 408];
-export const instruments = goods.map((label, i) => {
-  const p = prices[i];
+/** Fixed practice projection. No ticking, match rules, order processing or saves. */
+import {
+  BLUEPRINTS,
+  CONTRACT,
+  GOOD_INFO,
+  GOODS,
+  PROJECT,
+  STARTER,
+  PRESET_PRIORITIES,
+  inspect,
+  moduleId,
+  motionOf,
+  fromRadians,
+  units,
+  type View,
+  type OwnShipView,
+  type Stock,
+  type BookView,
+  type Good,
+  type CorpView,
+} from '../shared';
+
+function ship(name: string, x: number, y: number, angle: number, stock: Stock): OwnShipView {
+  const layout = inspect(STARTER.modules);
   return {
-    label,
-    id: label,
-    icon: i,
-    stock: [8, 3, 0, 4, 6, 0, 3, 2][i] ?? 0,
-    locked: i === 0 ? 2 : 0,
-    bids: [0, 1, 2, 3, 4]
-      .filter((j) => p > j + 1)
-      .map((j): [number, number] => [p - j - 1, 3 + ((i * 5 + j * 7) % 16)]),
-    asks: i === 17 ? [] : [0, 1, 2, 3, 4].map((j): [number, number] => [p + j, 20 - j * 2]),
-    tape: Array.from({ length: 48 }, (_, j): Print => [
-      j * 9,
-      p + Math.round(Math.sin((j + i) * 0.85) + Math.cos(j * 0.33 + i)),
-      1 + ((j * 3 + i) % 11),
-    ]),
+    own: true,
+    owner: 0,
+    name,
+    x,
+    y,
+    heading: fromRadians(angle),
+    at: 0,
+    sighting: 1,
+    radius: 4500,
+    pivot: { x: 4000, y: 2000 },
+    docked: [],
+    route: [],
+    activity: 'holding',
+    motion: motionOf(STARTER.modules, units(stock)),
+    mass: layout.mass + units(stock),
+    depotInReach: false,
+    mining: null,
+    stance: 'defend',
+    target: null,
+    preset: 'industrial',
+    priorities: { ...PRESET_PRIORITIES.industrial },
+    modules: Object.fromEntries(
+      STARTER.modules.map((p) => [
+        moduleId(p.x, p.y),
+        {
+          ...p,
+          built: true,
+          health: 100,
+          on: true,
+          priority: null,
+          status: p.type === 'miner' ? 'noEnergy' : 'idle',
+          energy: ['miner', 'cabin', 'thruster'].includes(p.type)
+            ? { stored: p.type === 'miner' ? 0 : 120, capacity: 240, incoming: 0 }
+            : undefined,
+        },
+      ]),
+    ),
+    cargo: { stock, capacity: layout.hold, held: {}, incoming: 0, unreachable: {} },
+    energy: { output: 8, delivered: 5, used: 6, stored: 120, capacity: 480 },
+    robots: { total: 4, idle: 2 },
+    workers: Object.fromEntries(
+      [1, 2, 3, 4].map((id) => [
+        id,
+        {
+          home: 1,
+          carrying: id === 1 ? { good: 'iron', n: 2 } : id === 2 ? { energy: 240 } : null,
+          task: id === 1 ? 'clear' : id === 2 ? 'energy' : null,
+          step: id < 3 ? 'carrying' : null,
+          stranded: false,
+          at: { ship: 1, from: { x: id, y: 1 }, to: { x: id, y: 1 }, start: 0, end: 0 },
+        },
+      ]),
+    ),
+    work: [],
+    transfers: {},
+    rules: {},
+    shortage: {},
   };
-});
-export const parts = [
-  ['Frame', 'Corridor', 'walkway', 'Steel 1'],
-  ['Frame', 'Armor', 'armor', 'Steel 2'],
-  ['Frame', 'Airlock', 'lock', 'Steel 2,Motor 1'],
-  ['Core', 'Bridge', 'cabin', 'Steel 2,Controls 1'],
-  ['Core', 'Robotics bay', 'bay', 'Steel 4,Polymer 2,Motor 2,Controls 2,Battery 2'],
-  ['Core', 'Reactor', 'reactor', 'Steel 3,Wire 2'],
-  ['Core', 'Thruster', 'engine', 'Steel 1,Motor 1'],
-  ['Core', 'Capacitor', 'capacitor', 'Wire 1,Battery 1'],
-  ['Core', 'Radar', 'radar', 'Radar 1'],
-  ['Industry', 'Miner', 'drill', 'Steel 3,Motor 2'],
-  ['Industry', 'Cargo hold', 'hold', 'Steel 2'],
-  ['Industry', 'Metalworks', 'factory', 'Steel 2,Motor 1,Controls 1'],
-  ['Industry', 'Chemicals', 'chemical', 'Steel 2,Polymer 1,Controls 1'],
-  ['Industry', 'Electronics', 'circuits', 'Steel 2,Wire 1,Controls 1'],
-  ['Industry', 'Mechanical works', 'gear', 'Steel 3,Polymer 2,Controls 2'],
-  ['Industry', 'Advanced electronics', 'circuits', 'Steel 2,Wire 2,Wafer 2,Controls 2'],
-  ['Industry', 'Systems', 'core', 'Truss 2,Controls 2,Exchanger 1'],
-  ['Defense', 'Light cannon', 'cannon', 'Steel 2'],
-  ['Defense', 'Heavy cannon', 'cannon', 'Steel 4'],
-  ['Defense', 'Light beam', 'beam', 'Steel 2,Wire 1'],
-  ['Defense', 'Heavy beam', 'beam', 'Steel 4,Wire 2'],
-  ['Defense', 'Interceptor', 'cannon', 'Steel 2,Controls 1'],
-  ['Defense', 'Light shield', 'shield', 'Wire 2'],
-  ['Defense', 'Heavy shield', 'shield', 'Wire 4'],
-  ['Project', 'Warp Energy Core', 'core', 'Core 3,Exchanger 2,Battery 2,Controls 2'],
-  ['Project', 'Hyperspace Manifold', 'manifold', 'Truss 6,Core 1,Exchanger 2,Motor 3'],
-  ['Project', 'Warp GNC', 'gnc', 'Navigation 3,Radar 2,Controls 2,Battery 2'],
-].map(([group, label, glyph, bom]) => ({
-  group,
-  label,
-  glyph,
-  id: label,
-  w: ['cabin', 'bay', 'hold', 'core', 'manifold', 'gnc'].includes(glyph) ? 2 : 1,
-  h: 1,
-  bill: Object.fromEntries(
-    bom.split(',').map((s) => {
-      const [k, v] = s.split(' ');
-      return [k, Number(v)];
-    }),
-  ) as Record<string, number>,
-}));
-function row(part: string, x: number, y: number): Placement {
-  const { w, h, glyph } = parts.find((m) => m.id === part)!;
-  return { x, y, part, glyph, w, h, turn: 0 };
 }
-const starter = [
-  row('Miner', 0, 1),
-  row('Bridge', 1, 0),
-  row('Thruster', 3, 0),
-  row('Reactor', 4, 0),
-  ...[1, 2, 3, 4].map((x) => row('Corridor', x, 1)),
-  row('Airlock', 5, 1),
-  row('Robotics bay', 1, 2),
-  row('Cargo hold', 3, 2),
-];
-export const ships = [
-  {
-    key: 'Kestrel',
-    x: 275,
-    y: 188,
-    angle: -0.28,
-    blocks: starter,
-    hold: { Iron: 8, Steel: 6, Motor: 1, Controls: 3, Polymer: 1, Wire: 1 } as Record<string, number>,
-    cap: 24,
-  },
-  {
-    key: 'Piper',
-    x: 475,
-    y: 250,
-    angle: 0.4,
-    blocks: [...starter, row('Armor', 0, 2), row('Armor', 0, 0)],
-    hold: {} as Record<string, number>,
-    cap: 24,
-  },
-];
-export const sites = [
+function book(good: Good, i: number): BookView {
+  const p = good === 'steel' ? 1000 : GOOD_INFO[good].reference;
+  const trades = Array.from({ length: 48 }, (_, j): BookView['trades'][number] => [
+    j * 90,
+    p + 100 * Math.round(Math.sin((j + i) * 0.85) + Math.cos(j * 0.33 + i)),
+    1 + ((j * 3 + i) % 11),
+    'buy',
+  ]);
+  return {
+    bids: [0, 1, 2, 3, 4]
+      .filter((j) => p > 100 * (j + 1))
+      .map((j) => [p - (j + 1) * 100, 3 + ((i * 5 + j * 7) % 16)]),
+    asks: good === 'core' ? [] : [0, 1, 2, 3, 4].map((j) => [p + j * 100, 20 - j * 2]),
+    last: { tick: trades.at(-1)![0], price: trades.at(-1)![1], qty: trades.at(-1)![2] },
+    volume: trades.reduce((n, t) => n + t[2], 0),
+    trades,
+    candles: [],
+  };
+}
+const project = { variant: 0, bom: BLUEPRINTS[0] };
+const sites = [
   [108, 135, 0],
   [208, 64, 1],
   [407, 85, 3],
   [640, 220, 2],
   [350, 275, 4],
-  [750, 57, 5],
+  [720, 80, 5],
   [153, 262, 0],
-].map(([x, y, index], i) => ({ x, y, index, key: 'a' + i, label: goods[index], qty: 18 + i * 3 }));
-export const station = { x: 580, y: 99 };
-export const sample = {
-  ships,
-  parts,
-  sites,
-  station,
-  instruments,
-  cash: 350,
-  escrow: 20,
-  cap: 180,
-  incoming: 2,
-  companies: ['Kestrel Works', 'Solar Forge', 'Deepfield', 'Arc Freight'],
-  stages: [0, 1, 2, 1],
-  orders: ['Buy · 2 Steel at 10 · Open', 'Sell · 2 Iron at 8 · Waiting for trigger'],
-  news: ['Funded demand · 24 Steel at 18 credits'],
-};
-
-/** Static inspection examples. The deck renderer receives poses, it never assigns work. */
-export const bayExample = {
-  generated: 8,
-  delivered: 5,
-  demand: 6,
-  buffers: new Map([
-    ['cabin', [3, 4, 1, 1]],
-    ['engine', [1, 4, 0, 2]],
-    ['drill', [0, 3, 1, 3]],
-    ['lock', [2, 2, 0, 1]],
-  ]),
-  crew: [
-    { x: 1.4, y: 1.48, dx: 1.8, dy: 0, task: '2 Iron · Miner to hold' },
-    { x: 4.48, y: 1.52, dx: -1.1, dy: 0, task: '1 charge · Reactor to thruster' },
-    { x: 2.05, y: 1.7, dx: 0, dy: 0, task: 'Waiting for a pickup' },
-    { x: 3.65, y: 1.28, dx: 0, dy: 0, task: 'Idle' },
-  ],
-};
-/** v0.6 §7 candidate batches shown on a read-only reference sheet. */
-export const batches: Record<string, [string, number, number, Record<string, number>]> = {
-  Steel: ['Metalworks', 3, 6, { Iron: 3, Carbon: 1 }],
-  Wire: ['Metalworks', 4, 5, { Copper: 2 }],
-  Coolant: ['Chemicals', 3, 6, { Ice: 2 }],
-  Polymer: ['Chemicals', 3, 8, { Carbon: 2, Silica: 1 }],
-  Wafer: ['Electronics', 3, 9, { Silica: 2, Carbon: 1 }],
-  Controls: ['Electronics', 2, 12, { Wire: 2, Wafer: 2, Polymer: 1 }],
-  Truss: ['Mechanical works', 2, 12, { Steel: 3, Polymer: 1 }],
-  Motor: ['Mechanical works', 2, 15, { Steel: 2, Wire: 2, Controls: 1 }],
-  Exchanger: ['Mechanical works', 2, 16, { Steel: 3, Coolant: 2, Motor: 1 }],
-  Battery: ['Advanced electronics', 2, 18, { Wire: 2, Polymer: 2, Wafer: 1, Coolant: 1 }],
-  Radar: ['Advanced electronics', 2, 20, { Wire: 2, Wafer: 3, Controls: 2, Motor: 1 }],
-  Core: ['Systems', 1, 30, { Steel: 3, Controls: 2, Exchanger: 2, Battery: 1, Stellium: 1 }],
-  Navigation: ['Systems', 1, 35, { Radar: 2, Controls: 2, Battery: 2, Stellium: 1 }],
+];
+export const sample: View = {
+  contract: CONTRACT,
+  match: 'school',
+  seat: 0,
+  tick: 4230,
+  project,
+  corps: Object.fromEntries(
+    ['Kestrel Works', 'Solar Forge', 'Deepfield', 'Arc Freight'].map((name, i) => [
+      i,
+      {
+        name,
+        human: !i,
+        conceded: false,
+        offersDraw: false,
+        project: Object.fromEntries(
+          PROJECT.map((k, j) => {
+            const needed = units(project.bom[k]),
+              online = j < i % 3;
+            return [k, { online, needed, installed: online ? needed : 0 }];
+          }),
+        ) as CorpView['project'],
+      },
+    ]),
+  ),
+  map: {
+    radius: 1000,
+    zones: { 0: { x: 224, y: 165, radius: 151 } },
+    depot: { x: 580, y: 99, radius: 52, reach: 43, safe: 120 },
+    fog: { tile: 20, seen: [] },
+  },
+  me: {
+    cash: 37000,
+    cashHeld: 2000,
+    depot: {
+      capacity: 180,
+      stock: { iron: 8, copper: 3, ice: 4, carbon: 6, steel: 3, wire: 2 },
+      held: { iron: 2 },
+      incoming: 2,
+      expansion: null,
+    },
+    orders: {
+      1: {
+        good: 'steel',
+        side: 'buy',
+        qty: 2,
+        filled: 0,
+        kind: 'limit',
+        limit: 1000,
+        cash: 0,
+        placed: 240,
+        state: 'open',
+        stop: null,
+      },
+      2: {
+        good: 'iron',
+        side: 'sell',
+        qty: 2,
+        filled: 0,
+        kind: 'stop',
+        limit: 400,
+        cash: 0,
+        placed: 600,
+        state: 'waiting',
+        stop: 500,
+      },
+    },
+    fills: {},
+    outside: {},
+  },
+  ships: {
+    1: ship('Kestrel', 275, 188, -0.28, { iron: 8, steel: 6, motor: 1, control: 3, polymer: 1, wire: 1 }),
+    2: ship('Piper', 475, 250, 0.4, {}),
+  },
+  contacts: {},
+  shots: {},
+  feed: {},
+  result: null,
+  deposits: Object.fromEntries(
+    sites.map(([x, y, index], i) => [
+      i,
+      {
+        x,
+        y,
+        kind: 'asteroid',
+        live: true,
+        stock: { [GOODS[index]]: 18 + i * 3 },
+        radius: 15,
+        at: 0,
+        seen: 0,
+        vx: 0,
+        vy: 0,
+        leaves: null,
+      },
+    ]),
+  ),
+  market: Object.fromEntries(GOODS.map((g, i) => [g, book(g, i)])) as View['market'],
+  news: { 1: { good: 'steel', qty: 24, price: 1800, filled: 0, opens: 3000, closes: 11400, state: 'open' } },
 };

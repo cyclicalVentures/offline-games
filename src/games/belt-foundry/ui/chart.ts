@@ -1,21 +1,5 @@
 import { fmt } from './icons';
 
-/** Public price/quantity levels, already best-first. This is a preview only.
- * Never post, reserve or predict the outcome of a stop from a quote. */
-export function sweep(levels: [number, number][], quantity: number, buy: boolean, limit: number) {
-  let cost = 0,
-    size = 0,
-    worst = 0;
-  for (const [price, available] of levels) {
-    if (size >= quantity || (buy ? price > limit : price < limit)) break;
-    const units = Math.min(quantity - size, available);
-    cost += units * price;
-    size += units;
-    if (units) worst = price;
-  }
-  return { cost, size, worst, avg: size ? cost / size : undefined };
-}
-
 /** Time, price, volume. Preserve tape order within buckets and leave gaps empty. */
 export type Print = [number, number, number];
 export function candles(tape: Print[], buckets = 24) {

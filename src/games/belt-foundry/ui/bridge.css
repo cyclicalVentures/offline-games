@@ -337,3 +337,47 @@
     touch-action: pan-x;
   }
 }
+.bf .orders .tip {
+  position: static;
+  transform: none;
+  max-width: 38%;
+  background: none;
+  box-shadow: none;
+  border: none;
+  color: var(--gold);
+  padding: 0;
+}
+.bf .orders .tip button.plain {
+  padding: 0;
+}
+.bf .orders .tip .bf-ore {
+  width: 32px;
+  height: 32px;
+}
+.bf .orders {
+  min-height: calc(62px + var(--bottomPad));
+}
+@media (max-width: 690px) {
+  .bf .orders .tip .bf-ore {
+    display: none;
+  }
+  .bf .orders .tip {
+    max-width: 26%;
+    font-size: 15px;
+  }
+}
+@media (max-width: 530px) {
+  .bf .orders .tip {
+    position: absolute;
+    top: calc(var(--head) + env(safe-area-inset-top) + 25px);
+    max-width: calc(100% - 114px);
+    transform: translateX(-50%);
+    background: #102443;
+    border: 1px solid #5076a7;
+    color: white;
+    padding-left: 8px;
+  }
+  .bf .orders .tip .bf-ore {
+    display: block;
+  }
+}
