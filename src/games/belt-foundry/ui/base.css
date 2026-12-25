@@ -13,6 +13,16 @@
 }
 .bf {
   --type: Saira, system-ui, sans-serif;
+
+  /* The deck, inspector, practice, market and editor share these roles.
+     Keep form controls at least 16px to avoid focus zoom on iOS. */
+  --size-title: clamp(43px, min(7.5vw, 14dvh), 82px);
+  --size-heading: 24px;
+  --size-section: 18px;
+  --size-control: 16px;
+  --size-body: 16px;
+  --size-meta: 14px;
+  --size-input: max(16px, var(--size-control));
   --mono: 'IBM Plex Mono', monospace;
   --edge: #365476;
   --ink: #08142b;
@@ -32,7 +42,7 @@
   height: 100vh;
   height: 100dvh;
   color: #f5faff;
-  font: 600 clamp(15px, 1.85vw, 18px) / 1.24 var(--type);
+  font: 600 var(--size-body) / 1.24 var(--type);
   font-variant-numeric: tabular-nums;
   background: #06112b;
   isolation: isolate;
@@ -43,6 +53,24 @@
   -webkit-touch-callout: none;
   scrollbar-color: #52779e var(--deep);
   scrollbar-width: thin;
+}
+@media (max-width: 740px), (max-height: 369px) {
+  .bf {
+    --size-heading: 20px;
+    --size-section: 16px;
+    --size-control: 14px;
+    --size-body: 14px;
+    --size-meta: 13px;
+  }
+}
+@media (min-width: 1150px) and (min-height: 600px) {
+  .bf {
+    --size-heading: 26px;
+    --size-section: 20px;
+    --size-control: 17px;
+    --size-body: 17px;
+    --size-meta: 15px;
+  }
 }
 .bf ::selection {
   background: #075fb3;
@@ -59,15 +87,15 @@
   text-wrap: balance;
 }
 .bf h2 {
-  font: 680 clamp(20px, 3vw, 27px) / 1.16 var(--type);
+  font: 680 var(--size-heading) / 1.16 var(--type);
   letter-spacing: 0.01em;
 }
 .bf h3 {
-  font-size: 1.1em;
+  font-size: var(--size-section);
   color: #fff;
 }
 .bf p {
-  font: 500 clamp(14px, 1.8vw, 16px) / 1.42 var(--type);
+  font: 500 var(--size-body) / 1.42 var(--type);
   color: #c9ddf7;
   max-width: 62ch;
   text-wrap: pretty;
@@ -75,7 +103,7 @@
 .bf small,
 .bf .bf-mute {
   color: var(--sub);
-  font-size: max(14px, 0.88em);
+  font-size: var(--size-meta);
 }
 .bf b,
 .bf strong {
@@ -104,6 +132,7 @@
   min-width: 44px;
   touch-action: manipulation;
   font: inherit;
+  font-size: var(--size-control);
   cursor: pointer;
 }
 .bf :is(button, a, input, select) {
@@ -171,7 +200,7 @@
   background: var(--ink);
   color: #fff;
   caret-color: var(--gold);
-  font-size: 18px;
+  font-size: var(--size-input);
   user-select: auto;
   -webkit-user-select: auto;
 }
@@ -336,7 +365,7 @@
   padding-block: 8px 3dvh;
 }
 .bf .home h1 {
-  font: 810 clamp(43px, min(7.5vw, 14dvh), 82px) / 0.94 var(--type);
+  font: 810 var(--size-title) / 0.94 var(--type);
   letter-spacing: 0.005em;
   color: #f3f8ff;
   text-shadow:
@@ -354,11 +383,11 @@
     0 9px 14px #03021f;
 }
 .bf .home button {
-  font-size: clamp(17px, 2.35vw, 23px);
+  font-size: var(--size-section);
   min-height: clamp(44px, 8dvh, 57px);
 }
 .bf .home button.hot {
-  font: 680 clamp(18px, 2.75vw, 26px) var(--type);
+  font: 680 var(--size-heading) var(--type);
 }
 .bf .home .actions > * {
   flex: 1;
@@ -376,7 +405,7 @@
   margin: auto 0;
 }
 .bf .menu-bg .home .message {
-  font: 500 15px/1.4 var(--type);
+  font: 500 var(--size-body) / 1.4 var(--type);
 }
 .bf .guide-robot {
   background-position: 100% 100%;
@@ -388,8 +417,10 @@
     padding-block: 5px;
     gap: 5px;
   }
+  .bf {
+    --size-title: 30px;
+  }
   .bf .home h1 {
-    font-size: 30px;
     margin-bottom: 4px;
     line-height: 1.12;
   }
@@ -407,8 +438,8 @@
     margin: auto auto 5dvh;
     width: min(100%, 380px);
   }
-  .bf .home h1 {
-    font-size: clamp(49px, 12.8vw, 73px);
+  .bf {
+    --size-title: clamp(49px, 12.8vw, 73px);
   }
   .bf .menu-bg > .row {
     margin-bottom: 20dvh;

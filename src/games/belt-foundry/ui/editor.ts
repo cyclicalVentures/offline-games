@@ -32,7 +32,7 @@ import { skinFor, underbody, rim, doors } from './hull-skin';
 import { Camera, clamp } from './gestures';
 import { brush, dragGrid } from './manipulate';
 import { surface, room, outline, readout } from './cutaway';
-import { brass, coral, box, line, mint, frost, stamp, stockKinds, badge } from './atlas';
+import { brass, coral, box, line, mint, frost, stamp, stockKinds, badge, lettering, deckFont } from './atlas';
 import { button, tool, esc, icon, type Icon } from './icons';
 import { botText, contents } from './presentation';
 import { paint } from './dom';
@@ -134,7 +134,7 @@ export class Editor {
   ) {
     this.plan = new Plan(view, id, kind, initial(kind, this.ship));
     this.plan.name ||= kind === 'ship' ? 'Courier' : kind === 'station' ? 'Foundry' : this.ship.name;
-    el.innerHTML = `<div class="drydock"><header></header><aside class="tree"></aside><div class="drawing"><canvas tabindex="0" data-surface="builder" aria-label="Hull editor. Drag rooms to move them or drag a part here."></canvas><output></output></div><footer></footer></div>`;
+    el.innerHTML = `<div class="drydock"><header></header><aside class="tree"></aside><div class="drawing"><canvas tabindex="0" data-surface="builder" aria-label="Edit Ship. Drag rooms to move them or drag a part here."></canvas><output></output></div><footer></footer></div>`;
     this.canvas = el.querySelector('canvas')!;
     const aside = el.querySelector<HTMLElement>('aside')!;
     dragGrid(this.canvas, aside, this.cam, this, this.controller.signal);
@@ -363,7 +363,7 @@ export class Editor {
     paint(
       this.el.querySelector('header')!,
       `${tool('fold', this.folded ? 'Show parts' : 'Hide parts', 'layers')}
-      <div class="grow cut"><b>${this.kind === 'refit' ? 'Refit · ' + esc(this.ship.name) : this.kind === 'ship' ? 'New ship' : 'New station'}</b><small>${plan.saved || 'Drag parts to the grid'}</small></div>
+      <div class="grow cut"><b>${this.kind === 'refit' ? 'Edit Ship · ' + esc(this.ship.name) : this.kind === 'ship' ? 'New ship' : 'New station'}</b><small>${plan.saved || 'Drag parts to the grid'}</small></div>
       ${button('materials', missing ? missing + ' missing' : 'Parts', 'cargo', missing ? 'warn' : '')}
       ${!this.ship.still && this.kind === 'refit' ? button('stop', 'Stop', 'pause', 'danger') : ''}${button('leaveGrid', 'Back', 'back')}${button('apply', this.kind === 'refit' ? 'Apply' : 'Position', 'check', 'hot', !!issue || !changed || !!ghost || busy)}`,
     );
@@ -385,7 +385,7 @@ export class Editor {
     box(c, 0, 0, cam.width, cam.height, '#091d31');
     c.save();
     c.fillStyle = '#9ccbe2';
-    c.font = '600 12px "IBM Plex Mono", monospace';
+    c.font = deckFont(lettering.grid);
     c.textBaseline = 'top';
     for (let i = GRID_MIN; i <= GRID_MAX + 1; i++) {
       const major = i % 4 === 0;

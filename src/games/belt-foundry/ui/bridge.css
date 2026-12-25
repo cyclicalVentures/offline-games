@@ -14,7 +14,7 @@
   height: 100%;
   isolation: isolate;
   background: #050f1e url('../art/sky.webp') center/cover;
-  font: 600 clamp(15px, 1.7vw, 17px) / 1.24 var(--type);
+  font: 600 var(--size-body) / 1.24 var(--type);
   font-variant-numeric: tabular-nums;
 }
 .bf .console.training {
@@ -63,7 +63,7 @@
   border-color: #cd7364;
 }
 .bf .console :is(input, select) {
-  font: 500 16px/1.1 var(--type);
+  font: 500 var(--size-input) / 1.1 var(--type);
   background: #0a1b2a;
 }
 .bf .console select {
@@ -78,16 +78,19 @@
 }
 .bf .console :is(small, p) {
   color: var(--sub);
-  font: 500 clamp(13px, 1.55vw, 15px) / 1.35 var(--type);
+  font: 500 var(--size-meta) / 1.35 var(--type);
+}
+.bf .console p {
+  font-size: var(--size-body);
 }
 .bf .console h2 {
-  font-size: clamp(19px, 2.6vw, 25px);
+  font-size: var(--size-heading);
   overflow-wrap: anywhere;
 }
 .bf .console h3 {
   margin-top: 6px;
   color: var(--gold);
-  font-size: 1.1em;
+  font-size: var(--size-section);
 }
 .bf .console .packet {
   display: inline-block;
@@ -215,7 +218,7 @@
   flex-direction: column;
   gap: 1px;
   padding: 3px;
-  font-size: 14px;
+  font-size: var(--size-meta);
 }
 .bf .console .orders {
   position: absolute;
@@ -244,17 +247,17 @@
   color: var(--mint);
 }
 .bf .orders .systems small {
-  font-size: 12px;
+  font-size: var(--size-meta);
 }
 .bf .orders button[data-do='collect'] {
   flex-direction: column;
   gap: 1px;
-  font-size: 14px;
+  font-size: var(--size-meta);
 }
 .bf .orders .instruction {
   color: var(--gold);
   max-width: 29vw;
-  font-size: 15px;
+  font-size: var(--size-meta);
   padding-inline: 4px;
 }
 .bf .console .orders.collapsed {
@@ -299,7 +302,7 @@
   padding-top: 3px;
 }
 .bf .readings {
-  font-size: 1.08em;
+  font-size: var(--size-section);
 }
 .bf .readings:empty {
   display: none;
@@ -391,7 +394,7 @@
   flex: 1;
   overflow: auto;
   max-height: 100%;
-  font: 500 clamp(13px, 1.75vw, 16px) / 1.27 var(--type);
+  font: 500 var(--size-body) / 1.27 var(--type);
 }
 .bf .coach b {
   color: var(--gold);
@@ -415,7 +418,7 @@
 .bf .materials {
   width: 100%;
   border-collapse: collapse;
-  font-size: clamp(13px, 1.8vw, 16px);
+  font-size: var(--size-meta);
 }
 .bf .materials :is(td, th) {
   text-align: right;
@@ -439,7 +442,7 @@
 }
 @media (max-width: 1040px) {
   .bf .console .hud .resources {
-    font-size: 14px;
+    font-size: var(--size-meta);
     gap: 3px;
   }
   .bf .console .hud .resources .packet {
@@ -466,14 +469,8 @@
   .bf .console .hud .vessel {
     max-width: 22%;
   }
-  .bf .console .orders {
-    font-size: 15px;
-  }
   .bf .console .hud .link-state {
     padding: 0;
-  }
-  .bf .console .orders button[data-do='collect'] {
-    font-size: 13px;
   }
 }
 @media (max-width: 740px) {
@@ -486,7 +483,7 @@
     display: none;
   }
   .bf .console .orders button {
-    font-size: 14px;
+    font-size: var(--size-control);
     padding-inline: 5px;
   }
   .bf .console .orders .systems small {
@@ -542,9 +539,6 @@
     flex-wrap: wrap;
     justify-content: center;
     gap: 3px;
-  }
-  .bf .console .orders .instruction {
-    font-size: 13px;
   }
   .bf .console.inspecting .sky-field {
     right: 0;

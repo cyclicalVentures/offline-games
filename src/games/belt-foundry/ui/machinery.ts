@@ -317,8 +317,8 @@ function project(p: Shop, type: 'warpCore' | 'manifold' | 'warpGnc') {
     p.dot(150, 150, 67, '#5638a1', 4);
     p.dot(150, 150, 52, '#142c52', 6);
     p.path('M150 100L192 148L150 199L108 148Z', p.ramp(100, 100, ice, violet, '#fc8ce2'), 4);
-    p.path('M150 100V159L108 148Z', ice);
-    p.path('M150 159L192 148L150 199Z', '#886ad9');
+    p.dot(150, 150, 26, '#413c8a', 4);
+    p.dot(150, 150, 14, ice, 3);
     p.console(20, 178, 52, 24);
     p.console(228, 178, 52, 24);
   } else if (type === 'manifold') {
@@ -337,7 +337,7 @@ function project(p: Shop, type: 'warpCore' | 'manifold' | 'warpGnc') {
     for (let i = 0; i < 12; i++)
       p.at(150, 98, (i * Math.PI) / 6, () => p.rect(-4, -79, 8, 17, i % 3 ? violet : orange, 2));
     p.path('M150 42L200 143L150 117L100 143Z', ice, 4);
-    p.path('M150 50V113L192 136Z', violet);
+    p.stroke('M150 67V109', '#584bb9', 8);
     for (const x of [22, 233]) p.console(x, 84, 45, 37, violet);
   }
 }

@@ -19,6 +19,7 @@ import {
   packet,
   stamp,
   print,
+  lettering,
   stockKinds,
   ink,
   mint,
@@ -239,7 +240,14 @@ function bins(c: Pen, m: OwnModuleView, s: number, turn: number) {
       // Separate rails on the aisle side keep the counts upright even when
       // the hull turns, including when consecutive slots are vertical.
       const rail = spotIn(m, { x: slot.x, y: slot.y < 1 ? 0.69 : 1.31 });
-      const font = Math.min(19, Math.max(10, s * 0.285));
+      const font =
+        s >= 55
+          ? lettering.emphasis
+          : s >= 44
+            ? lettering.label
+            : s >= 36
+              ? lettering.grid
+              : lettering.compact;
       const width = font * (n > 9 ? 1.42 : 0.94);
       c.save();
       c.translate((rail.x - m.x) * s, (rail.y - m.y) * s);
@@ -254,7 +262,15 @@ function binRow(c: Pen, items: Good[], x: number, y: number, size: number) {
   for (const [i, g] of items.entries()) packet(c, g, x + i * size, y, size);
 }
 export function readout(c: Pen, m: OwnModuleView, s: number, turn: number, tick = 0) {
-  if (s < 14) return;
+  if (s < 14) {
+    if (s >= 6)
+      m.storage?.stacks.forEach((slot, i) => {
+        if (!slot) return;
+        const p = spotIn(m, SLOT_SPOTS[i]);
+        box(c, (p.x - 0.165) * s, (p.y - 0.165) * s, s * 0.33, s * 0.33, hue(slot[0]));
+      });
+    return;
+  }
   const b = boxOf(m),
     w = b.w * s,
     h = b.h * s;
@@ -337,7 +353,14 @@ export function statePin(c: Pen, m: OwnModuleView, s: number, turn: number) {
         noTarget: '–',
         noCommand: '!',
       };
-      print(c, 0, 0, marks[b.code], color, size * 0.8);
+      print(
+        c,
+        0,
+        0,
+        marks[b.code],
+        color,
+        size < 14 ? lettering.compact : size < 17 ? lettering.grid : lettering.label,
+      );
     }
   }
   c.restore();

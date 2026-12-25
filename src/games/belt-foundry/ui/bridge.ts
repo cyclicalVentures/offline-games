@@ -1058,9 +1058,9 @@ export class Bridge {
           )
           .join('')}`,
           foot:
-            button('build', Object.keys(s.ghosts).length ? 'Edit plan' : 'Build', 'build') +
+            button('build', 'Build', 'build') +
             (Object.keys(s.ghosts).length || Object.values(s.modules).some((m) => m.leaving || m.moveTo)
-              ? button('cancelRefit', 'Cancel refit', undefined, 'danger')
+              ? button('cancelRefit', 'Cancel pending changes', undefined, 'danger')
               : ''),
         };
       case 'bots':

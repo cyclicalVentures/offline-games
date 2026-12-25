@@ -70,6 +70,6 @@ export function message(receipt: Receipt) {
     return `${r.filled ? 'Filled ' + r.filled + ' · ' + fmt(r.cash / CREDIT) + ' cr · Avg ' + fmt(r.cash / CREDIT / r.filled) : 'No fill'}${r.open ? ' · ' + r.open + ' open' : ''}${r.cut ? ' · ' + r.cut + ' unfilled. ' + (r.why ? UNFILLED_WORDS[r.why] : '') : ''}`;
   if (r.type === 'transfer') return 'Transfer #' + r.transfer + ' queued';
   if (r.type === 'ship') return 'Hull #' + r.ship + ' planned';
-  if (!r.built.length && !r.ghosts.length) return 'Refit confirmed';
+  if (!r.built.length && !r.ghosts.length) return 'Ship changes applied';
   return r.built.length + ' built · ' + r.ghosts.length + ' awaiting supplies';
 }

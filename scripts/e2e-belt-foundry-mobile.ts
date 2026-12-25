@@ -16,6 +16,25 @@ async function audit(p: Page, area: Insets, name: string, primary = '', save = f
     ({ area, primary }) => {
       const bad = new Set<string>();
       const root = document.querySelector<HTMLElement>('.bf')!;
+      const labels = [...root.querySelectorAll('[title],[aria-label],[alt],[placeholder]')].flatMap((el) =>
+        ['title', 'aria-label', 'alt', 'placeholder'].map((k) => el.getAttribute(k)),
+      );
+      if (/refit/i.test([root.innerText, document.title, ...labels].join(' ')))
+        bad.add('obsolete editing label');
+      const theme = getComputedStyle(root);
+      const sizes = ['heading', 'section', 'body', 'meta', 'control'].map((k) =>
+        theme.getPropertyValue('--size-' + k).trim(),
+      );
+      sizes.push('16px');
+      for (const node of root.querySelectorAll<HTMLElement>('.console *')) {
+        if (
+          !node.getClientRects().length ||
+          ![...node.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim())
+        )
+          continue;
+        const size = getComputedStyle(node).fontSize;
+        if (!sizes.includes(size)) bad.add('off-scale ' + node.tagName + ' ' + size);
+      }
       if (
         document.documentElement.scrollWidth > innerWidth + 1 ||
         document.documentElement.scrollHeight > innerHeight + 1
