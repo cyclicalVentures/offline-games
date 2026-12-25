@@ -3,6 +3,7 @@ import { runBots } from './bots';
 import { runCombat } from './combat';
 import { runContact } from './contact';
 import { runCrew } from './crew';
+import { forsake } from './damage';
 import { runFlight } from './flight';
 import { defOf, hasCommand, numberOf, planOf, sound, working } from './hull';
 import { runIndustry } from './industry';
@@ -26,6 +27,7 @@ export function step(state: State) {
   runTraders(state);
   runBots(state);
   launch(state);
+  forsake(state);
   finishLine(state);
 }
 
@@ -35,13 +37,12 @@ function launch(state: State) {
   for (const hull of state.hulls) {
     if (!hull.building || !hasCommand(hull)) continue;
     const { thrusters } = planOf(hull);
-    const crew = state.corps[hull.owner].workers.some((w) => w.home === hull.id);
-    if (
-      !crew ||
-      !hull.parts.some((p) => defOf(p).reactor && sound(p)) ||
-      (hull.parts.some((p) => defOf(p).thrust) && !thrusters.length)
-    )
-      continue;
+    const ready =
+      state.corps[hull.owner].workers.some((w) => w.home === hull.id) &&
+      hull.parts.some((p) => defOf(p).reactor && sound(p)) &&
+      (thrusters.length || !hull.parts.some((p) => defOf(p).thrust));
+    // With nothing left to build it is as finished as it will get.
+    if (!ready && hull.parts.some((p) => p.phase !== 'built')) continue;
     hull.building = false;
     notify(state, hull.owner, { code: 'shipReady', urgent: false, ship: numberOf(hull) });
   }

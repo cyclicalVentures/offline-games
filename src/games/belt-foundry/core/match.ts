@@ -126,6 +126,7 @@ export function newMatch({ match, seed, skill, players }: Setup): State {
       conceded: false,
       offersDraw: false,
       truce: 0,
+      exposed: false,
       nextHull: 1,
       nextWorker: 1,
       nextTransfer: 1,

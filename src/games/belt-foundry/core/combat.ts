@@ -17,12 +17,11 @@ import {
   draw,
   hasCommand,
   hullOf,
-  isCommand,
   numberOf,
   partCentre,
   partOf,
   planOf,
-  sound,
+  steerable,
   working,
 } from './hull';
 import { notify } from './notices';
@@ -41,11 +40,10 @@ const FLOAT = 3 * CELL;
 /** Every gun fires before any shot lands, so nobody gains from coming first. */
 export function runCombat(state: State) {
   for (const corp of state.corps) {
-    // Switching a cabin off does not count, or it would be a way to hide.
-    const able = (hull: Hull) =>
-      hull.owner === corp.seat && hull.parts.some((p) => isCommand(p) && sound(p) && (p.energy > 0 || !p.on));
+    // Switching a cabin off or taking it apart does not count, or it would be a way to hide.
+    if (state.hulls.some((h) => h.owner === corp.seat && steerable(h))) corp.exposed = false;
     // A crippled company gets the time to repair a ship and bring it home.
-    if (!state.hulls.some(able)) corp.truce = state.tick + TRUCE;
+    else if (!corp.exposed) corp.truce = state.tick + TRUCE;
   }
   for (const hull of state.hulls) {
     const { guns, interceptors } = planOf(hull);

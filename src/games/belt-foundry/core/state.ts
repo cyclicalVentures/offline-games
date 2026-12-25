@@ -67,6 +67,8 @@ export interface Corp {
   offersDraw: boolean;
   /** Nobody can fire at its ships before this tick, nor they at anyone. */
   truce: Tick;
+  /** It took its last working command module apart itself, so it gets no truce for that. */
+  exposed: boolean;
   nextHull: number;
   nextWorker: number;
   nextTransfer: number;

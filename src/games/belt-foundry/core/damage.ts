@@ -20,9 +20,11 @@ import {
   defOf,
   hullsOf,
   isCommand,
+  linksOf,
   numberOf,
   partCentre,
   sound,
+  steerable,
   working,
 } from './hull';
 import { newHull, newPart } from './match';
@@ -114,12 +116,20 @@ function breakUp(state: State, hull: Hull) {
   changed(state, hull);
 }
 
-/** A piece with anything working in it is a hull of its own. Bare structure is only a wreck. */
+/**
+ * A piece that takes orders is a ship of its own, and one that a ship could dock
+ * with stays a derelict. Anything else is a wreck, where arms get at all of it.
+ */
 function partWith(state: State, hull: Hull, parts: Part[]) {
   const corp = state.corps[hull.owner];
   const cells = new Set(parts.flatMap(cellNumbers));
   hull.parts = hull.parts.filter((p) => !parts.includes(p));
-  if (parts.every((p) => defOf(p).group === 'structure') || hullsOf(state, hull.owner).length >= MAX_SHIPS) {
+  const modules = parts.filter((p) => defOf(p).group !== 'structure').length;
+  if (modules)
+    notify(state, hull.owner, { code: 'brokeOff', urgent: true, ship: numberOf(hull), n: modules });
+  const flies = parts.some((p) => isCommand(p) && working(p) && p.energy > 0);
+  const opens = modules > 0 && parts.some(isDoor) && hullsOf(state, hull.owner).length < MAX_SHIPS;
+  if (!flies && !opens) {
     for (const part of parts) release(state, hull, part, partCentre(hull, part));
     changed(state, hull);
     return;
@@ -156,6 +166,22 @@ function partWith(state: State, hull: Hull, parts: Part[]) {
   }
   changed(state, hull);
   changed(state, piece);
+}
+
+/** Lets robots and other ships in. */
+const isDoor = (part: Part) => part.type === 'airlock' && sound(part);
+
+/**
+ * Turns every hull into a wreck that nobody can steer, that has nobody aboard
+ * and no way in. Otherwise everything in it would be out of reach for good.
+ */
+export function forsake(state: State) {
+  if (state.tick % 5) return;
+  for (const hull of [...state.hulls]) {
+    if (steerable(hull) || hull.parts.some(isDoor) || linksOf(state, hull).length) continue;
+    const { workers } = state.corps[hull.owner];
+    if (!workers.some((w) => w.hull === hull.id || w.toHull === hull.id)) lose(state, hull);
+  }
 }
 
 /** Nothing solid is left. The robots float free and look for another way in. */

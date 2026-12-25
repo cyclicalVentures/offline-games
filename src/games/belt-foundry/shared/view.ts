@@ -411,6 +411,8 @@ export type NoticeCode =
   /** The module your ship was told to attack is gone, and so is the order. */
   | 'targetGone'
   | 'moduleLost'
+  /** Damage cut a part of this ship off, with `n` modules in it. */
+  | 'brokeOff'
   | 'shipLost'
   | 'robotStranded'
   | 'orderFilled'

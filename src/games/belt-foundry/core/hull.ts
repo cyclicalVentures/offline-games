@@ -173,8 +173,11 @@ export const linksOf = (state: State, hull: Hull) =>
 /** Safe from fire and unable to fire, because of where it is or because its company was crippled. */
 export const atPeace = (state: State, hull: Hull) =>
   isProtected(state.world, hull) || state.tick < state.corps[hull.owner].truce;
-/** A working command module with energy left. */
+/** A working command module with energy left. One is enough, however many the hull has. */
 export const hasCommand = (hull: Hull) => hull.parts.some((p) => isCommand(p) && working(p) && p.energy > 0);
+/** Takes orders, or does not only because its owner switched the command module off. */
+export const steerable = (hull: Hull) =>
+  hull.parts.some((p) => isCommand(p) && sound(p) && (p.energy > 0 || !p.on));
 
 export const holdSpace = (part: Part) => (defOf(part).hold ?? 0) - total(part.hold!);
 export function cargoOf(hull: Hull): Bag {

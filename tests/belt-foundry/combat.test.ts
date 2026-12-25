@@ -421,6 +421,7 @@ describe('damage', () => {
         ...walk(1, -4, 0),
         put('smallHold', -4, 0),
         put('reactor', -4, 2),
+        put('airlock', -2, 0, 3),
         put('thruster', -5, 1, 2),
       ],
     };
@@ -433,6 +434,7 @@ describe('damage', () => {
     const piece = t.hull(0, 3);
     expect([hull.name, piece.name]).toEqual(['Long', 'Long piece']);
     expect(piece.parts.map((p) => p.type).sort()).toEqual([
+      'airlock',
       'corridor',
       'corridor',
       'corridor',

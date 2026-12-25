@@ -8,6 +8,7 @@ import { builds, errand, finale, ordersFor, recipes, wake } from './foreman';
 import { guard, wishes } from './guard';
 import { newMind, type Mind } from './mind';
 import { think } from './planner';
+import { revive } from './revive';
 import { watchRocks } from './rocks';
 import { outlookOf, survey, watchCrew } from './survey';
 import { trace } from './trace';
@@ -42,7 +43,8 @@ export function decide(view: View, mind: Mind, dice: () => number, skill: Skill)
   if (!s || !s.means.robots) return [];
   mind.ship = s.id;
   watchCrew(s, mind);
-  const last = finale(s);
+  const repairs = revive(s, mind);
+  const last = repairs ? null : finale(s);
   if (last) return last;
   const outlook = outlookOf(s, mind);
   const guess = () => (noise ? 1 + (dice() * 2 - 1) * noise : 1);
@@ -53,7 +55,8 @@ export function decide(view: View, mind: Mind, dice: () => number, skill: Skill)
   return [
     ...wake(s),
     ...recipes(s, mind, orders),
-    ...builds(s, mind, orders),
+    // A ship that gets nowhere has no use for anything new.
+    ...(repairs ?? builds(s, mind, orders)),
     ...(guard(s, mind) ?? errand(s, mind, orders)),
     ...trade(s, mind, orders, outlook),
   ];

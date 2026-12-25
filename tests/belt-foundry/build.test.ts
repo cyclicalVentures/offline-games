@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { MODULES, STARTER, moduleId, ticks, units, type Stock } from '../../src/games/belt-foundry/shared';
+import {
+  MODULES,
+  STARTER,
+  moduleId,
+  ticks,
+  units,
+  type Command,
+  type Stock,
+} from '../../src/games/belt-foundry/shared';
 import { indexOf, total } from '../../src/games/belt-foundry/core/bag';
 import { cargoOf, partOf } from '../../src/games/belt-foundry/core/hull';
 import { put, table, walk } from './table';
@@ -221,11 +229,23 @@ describe('new hulls', () => {
     expect(t.hull(0, 2)).toBeUndefined();
   });
 
-  it('are only given up as a whole while they are unfinished', () => {
+  it('can be taken apart as a whole later too, but only from a ship beside them that stays', () => {
     const t = start();
     t.until(() => !t.hull(0, 2).building && t.hull(0, 2).parts.every((p) => p.phase === 'built'));
-    const modules = t.hull(0, 2).parts.map((p) => p.id);
-    expect(t.refuse(0, { type: 'remove', ship: 2, modules })).toBe('keepsHull');
+    const all = (ship: number): Command => ({
+      type: 'remove',
+      ship,
+      modules: t.hull(0, ship).parts.map((p) => p.id),
+    });
+    const other = table({ state: structuredClone(t.state) });
+    other.order(0, { type: 'undock', ship: 1 });
+    other.until(() => !other.state.links.length);
+    expect(other.refuse(0, all(2))).toBe('keepsHull');
+    // One of the two has to stay, because someone has to do the work.
+    t.order(0, all(2));
+    expect(t.refuse(0, all(1))).toBe('keepsHull');
+    t.until(() => !t.hull(0, 2), ticks(300));
+    expect(t.hull(0).parts.every((p) => p.phase === 'built')).toBe(true);
   });
 
   it('cannot start where another hull is in the way', () => {
