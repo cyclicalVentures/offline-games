@@ -70,6 +70,9 @@ export interface Corp {
   truce: Tick;
   /** It took its last working command module apart itself, so it gets no truce for that. */
   exposed: boolean;
+  /** How many ships it got after losing its last one, and the tick when the next one comes. */
+  reliefs: number;
+  relief: Tick | null;
   nextTransfer: number;
   transfers: Transfer[];
   bots: Bot[];

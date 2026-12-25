@@ -83,7 +83,12 @@ export function survey(view: View, mind: Mind): Survey | null {
   if (!own.length) return null;
   const size = (ship: OwnShipView) => Object.keys(ship.modules).length;
   const [key, ship] = own.reduce((a, b) => (Number(b[0]) === mind.ship || size(b[1]) > size(a[1]) + 6 ? b : a));
-  const id = (mind.ship = Number(key));
+  const id = Number(key);
+  // Another ship than before, perhaps because the old one is gone. It starts afresh.
+  if (id !== mind.ship) {
+    const { skip, left, shut } = mind;
+    Object.assign(mind, newMind(), { ship: id, skip, left, shut });
+  }
   const stock = Object.fromEntries(GOODS.map((g) => [g, ship.cargo.stock[g] ?? 0])) as Record<Good, number>;
   const add = (more: Stock | undefined, times = 1) => {
     for (const g of GOODS) if (more?.[g]) stock[g] += more[g]! * times;

@@ -9,6 +9,7 @@ import { runPhysics } from './physics';
 import { runRefits } from './refit';
 import { runRivals } from './rivals';
 import { runSight } from './sight';
+import { runRelief } from './match';
 import { countPosts, operating } from './staff';
 import type { State } from './state';
 import { runTraders } from './traders';
@@ -32,6 +33,7 @@ export function step(state: State) {
     runRivals(state);
   }
   forsake(state);
+  runRelief(state);
   finishLine(state);
 }
 

@@ -212,6 +212,7 @@ function account(state: State, corp: Corp, claims: Claims): View['me'] {
   return {
     cash: mine.cash,
     cashHeld: mine.cashHeld,
+    relief: corp.relief,
     owned: toStock(ownedBy(state, corp, claims)),
     depot: {
       stock: toStock(mine.stock),

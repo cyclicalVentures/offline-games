@@ -42,6 +42,12 @@ export const GRUDGE = ticks(30);
 /** Nobody can fire at a company without a working command module, nor this long after it has one again. */
 export const TRUCE = ticks(60);
 
+/**
+ * A company that lost its last ship that flies gets the starting ship again, this
+ * much later. Each time after that it waits longer.
+ */
+export const RELIEF = ticks(75);
+
 // Industry
 /** Fabricators keep this many batches of ingredients and finished goods. */
 export const BATCHES_KEPT = 2;

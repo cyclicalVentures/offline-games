@@ -91,6 +91,8 @@ export interface OwnCorpView {
   cash: number;
   /** Held for open buy orders. */
   cashHeld: number;
+  /** When a new ship comes to your start, because you have none left that flies. Null otherwise. */
+  relief: Tick | null;
   /**
    * Every unit that is free to use, wherever it is, each counted once: in storage
    * rooms, finished in fabricators, in the hands of bots that store or move it,
@@ -517,6 +519,8 @@ export type NoticeCode =
   | 'missingParts'
   | 'moduleBuilt'
   | 'shipReady'
+  /** You had no ship left that flies, so a new one was sent to your start. */
+  | 'relief'
   | 'arrived'
   /** Something solid is in the way, and the ship gave up on that stop. */
   | 'blocked'
