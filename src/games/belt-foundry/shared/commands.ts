@@ -254,8 +254,9 @@ export function parseCommand(value: unknown): Command | null {
 }
 
 /** The same command always hashes the same, whatever order its fields were written in. */
-export function payloadHash(command: Command): string {
-  const text = canonical(command);
+export const payloadHash = (command: Command) => hashText(canonical(command));
+/** A 64-bit name for a text. It catches mix-ups between friends, not forgery. */
+export function hashText(text: string): string {
   let a = 0xdeadbeef,
     b = 0x41c6ce57;
   for (let i = 0; i < text.length; i++) {
