@@ -190,9 +190,6 @@
   border-radius: 50%;
   background: var(--mint);
 }
-.bf .link-state i.pending {
-  background: var(--gold);
-}
 .bf .console .tools {
   position: absolute;
   left: var(--leftPad);

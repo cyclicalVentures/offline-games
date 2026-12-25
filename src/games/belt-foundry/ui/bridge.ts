@@ -1171,17 +1171,18 @@ export class Bridge {
       corp = v.corps[v.seat],
       n = PROJECT.filter((t) => corp.project[t].running).length;
     const count = Object.entries(v.feed).filter(([k, a]) => +k > this.lastAlert && a.urgent).length;
-    const status = this.session.pause
-      ? 'Paused'
-      : this.busy
-        ? 'Sending'
-        : this.session.mode === 'solo'
-          ? 'Solo'
-          : words(this.session.link.state);
+    const menu = this.session.pause
+      ? button('menu', 'Paused', 'pause', 'warn')
+      : tool('menu', 'Menu', 'menu', 'plain');
+    const status = this.busy
+      ? 'Sending'
+      : this.session.mode === 'solo'
+        ? 'Solo'
+        : words(this.session.link.state);
     if (this.positioning)
-      return `${tool('menu', 'Menu', 'menu', 'plain')}
+      return `${menu}
       <b>Place ${esc(this.editor!.plan.name)}</b><span class="grow"></span>`;
-    return `${tool('menu', 'Menu', 'menu', 'plain')}
+    return `${menu}
       ${s ? `<button class="vessel" data-do="ships">${icon('ship')}<span class="cut">${esc(s.name)}</span>${icon('next')}</button>` : ''}
       ${s && (!v.practice || this.mission?.phase === 'done') ? '<button class="new-ship" aria-label="New Ship" data-do="newShip">' + icon('plus') + '<span>New Ship</span></button>' : ''}
       <span class="grow"></span>
@@ -1195,7 +1196,7 @@ export class Bridge {
       }
       ${!v.practice ? `<span class="credits">${icon('cash')}${fmt(this.cash)}</span>${button('exchange', 'Market', 'trade', 'plain')}` : ''}
       ${button('race', n + '/3', 'project', 'plain')}${tool('alerts', count ? count + ' alerts' : 'Alerts', 'bell', count ? 'warn' : 'plain')}
-      <button class="link-state plain" data-do="menu"><i class="${this.session.pause ? 'pending' : ''}"></i><span>${status}</span></button>`;
+      ${this.session.pause ? '' : '<button class="link-state plain" data-do="menu" aria-label="' + esc(status) + '"><i></i><span>' + esc(status) + '</span></button>'}`;
   }
   private actions(s?: OwnShipView) {
     const eta = reliefTime(this.view);

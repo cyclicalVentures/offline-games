@@ -99,6 +99,17 @@ try {
             audit(p, area, prefix + '-' + scene, primary, save);
           await key('center');
           await check('world', 'build', w === 956 || w === 568 || w === 390);
+          await key('menu');
+          await key('pause');
+          await action(p, 'resume').waitFor();
+          await key('close');
+          await key('cargo');
+          await key('close');
+          assert.equal(await action(p, 'menu').innerText(), 'Paused');
+          await check('paused', 'menu', w === 844 || w === 390);
+          await key('menu');
+          await key('resume');
+          await action(p, 'resume').waitFor({ state: 'hidden' });
           await key('systems');
           await check('systems', 'close');
           await p

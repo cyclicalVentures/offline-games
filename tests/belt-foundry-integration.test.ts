@@ -189,3 +189,24 @@ it('keeps the HUD clock at ten ticks a second through browser timer jitter and i
     await host.close();
   }
 });
+
+it('explains a drill blocked by loose ore and clears the warning once the bots collect it', () => {
+  const c = new Scene({ empty: false, seed: 1 });
+  const h = c.hull(),
+    drill = c.part(h, 'drill');
+  const [rock] = Object.entries(c.view().rocks).sort(
+    ([, a], [, b]) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y),
+  )[0];
+  c.ok({ type: 'setCollect', ship: h.id, on: false });
+  c.ok({ type: 'mine', ship: h.id, rock: Number(rock), queue: false });
+  c.until(() => c.module(h, drill).status.blockers.some((b) => b.code === 'outputFull'), 4000);
+  const info = () => roomInfo(c.view(), h.id, drill.id, c.module(h, drill));
+  expect(info()).toContain('Turn on Auto collect');
+  expect(systems(c.own(h))).toContain('Loose goods nearby');
+  const loose = c.state.piles.length;
+  c.ok({ type: 'setCollect', ship: h.id, on: true });
+  expect(info()).not.toContain('Turn on Auto collect');
+  c.until(() => c.state.piles.length < loose && c.module(h, drill).status.state === 'running', 900);
+  expect(info()).not.toContain('Loose goods nearby');
+  c.check();
+}, 15000);
