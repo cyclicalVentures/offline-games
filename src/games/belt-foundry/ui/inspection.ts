@@ -48,14 +48,29 @@ export function botRow(v: View, id: string, b: BotView) {
     : cargo === 'energy'
       ? badge('energy') + PACKET + ' energy'
       : badge(cargo.good) + cargo.n + ' ' + GOOD_INFO[cargo.good].name;
+  const hands =
+    b.act && b.act.start <= v.tick && (b.act.end === null || b.act.end > v.tick) ? b.act.do : null;
   const state =
-    b.step === 'home'
-      ? 'Returning home'
-      : b.step === 'resting'
-        ? 'At home'
-        : b.task === 'operate' && b.step === 'working'
-          ? 'At post'
-          : words(b.task ?? 'idle') + ' · ' + words(b.step);
+    b.step === 'resting'
+      ? 'At home'
+      : b.step === 'home'
+        ? 'Returning home'
+        : b.step === 'working' && hands
+          ? {
+              operate: 'At post',
+              repair: 'Repairing',
+              pickUp: 'Picking up',
+              putDown: b.task === 'build' ? 'Delivering parts' : 'Unloading',
+            }[hands]
+          : b.step === 'toSource'
+            ? 'Going to collect'
+            : b.task === 'operate'
+              ? 'Going to post'
+              : b.task === 'repair' && !cargo
+                ? 'Going to repair'
+                : cargo
+                  ? 'Carrying'
+                  : words(b.task ?? 'idle');
   return `<div class="rule"><div class="row"><span>Bot ${id} · ${state}</span><b>${item}</b></div>
     <small>${[placeName(v, b.from), placeName(v, b.to)].filter(Boolean).join(' → ') || 'Quarters #' + b.home.module}</small></div>`;
 }

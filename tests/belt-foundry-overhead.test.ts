@@ -267,12 +267,41 @@ describe('world effects share host geometry and actual impact identity', () => {
   });
   it('highlights the actual front room and shield only, with recoil on the firing gun', () => {
     const cues = flashes({ 1: { ...shot, shield: 22 } }, 11);
+    expect(flashes({ 1: { ...shot, shield: 19 } }, 11).hit.get(19)).toMatchObject({
+      ship: 7,
+      strength: 0.8,
+      shield: 0.8,
+    });
     expect([...cues.hot.keys()]).toEqual([3]);
     expect([...cues.hit.keys()]).toEqual([19, 22]);
-    expect(cues.hit.get(19)).toMatchObject({ ship: 7, shield: false });
-    expect(cues.hit.get(22)).toMatchObject({ ship: 7, shield: true });
+    expect(cues.hit.get(19)).toMatchObject({ ship: 7, shield: 0, strength: 0.8 });
+    expect(cues.hit.get(22)).toMatchObject({ ship: 7, shield: 0.8, strength: 0 });
     for (const result of ['flying', 'missed', 'intercepted', 'blocked', 'shielded'] as const)
       expect(flashes({ 1: { ...shot, result } }, 10).hit.size).toBe(0);
     expect(flashes({ 1: shot }, 16).hit.size).toBe(0);
   });
+});
+
+import { BayChanges } from '../src/games/belt-foundry/ui/cutaway';
+it('marks actual changed bays even for a deposit split across distant spaces and clears on reconnect', () => {
+  const marks = new BayChanges();
+  const v = structuredClone(sample);
+  const ship = v.ships[1] as OwnShipView;
+  const [key, m] = Object.entries(ship.modules).find(([, room]) => !!room.storage)!;
+  const stacks = m.storage!.stacks;
+  stacks[0] = ['steel', 20];
+  stacks[1] = ['steel', 18];
+  stacks[5] = null;
+  marks.sample(v);
+  expect(marks.get(+key)?.some(Boolean)).toBe(false);
+  const next = structuredClone(v);
+  next.tick += 2;
+  const after = (next.ships[1] as OwnShipView).modules[+key].storage!.stacks;
+  after[1] = ['steel', 20];
+  after[5] = ['steel', 3];
+  marks.sample(next);
+  expect(marks.get(+key)?.[0]).toBeUndefined();
+  for (const slot of [1, 5]) expect(marks.get(+key)?.[slot]).toEqual({ received: true, tick: next.tick });
+  marks.sample({ ...v, tick: next.tick + 12 });
+  expect(marks.get(+key)?.some(Boolean)).toBe(false);
 });

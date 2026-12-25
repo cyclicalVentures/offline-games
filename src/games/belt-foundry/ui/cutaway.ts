@@ -8,6 +8,8 @@ import {
   boxOf,
   RECIPES,
   type Good,
+  type View,
+  type Stack,
   type OwnModuleView,
   type Placed,
   type RivalModuleView,
@@ -153,12 +155,65 @@ export function room(c: Pen, m: Placed, s: number, live?: RivalModuleView | OwnM
   c.restore();
 }
 
-function bins(c: Pen, m: OwnModuleView, s: number, turn: number) {
+type BayPulse = { tick: number; received: boolean };
+// The host walk can end at an adjacent full stack. Mark the bay that
+// actually changed, including a deposit split over multiple partial stacks.
+// Nothing is marked on initial view, reconnect or an interrupted promise.
+export class BayChanges {
+  private tick = -1;
+  private previous = new Map<number, { stacks: (Stack | null)[]; pulses: (BayPulse | undefined)[] }>();
+  sample(view: View) {
+    if (this.tick === view.tick) return;
+    const continuous = this.tick >= 0 && view.tick > this.tick && view.tick - this.tick <= 6;
+    const seen: typeof this.previous = new Map();
+    for (const ship of Object.values(view.ships))
+      if (ship.own) {
+        for (const [id, m] of Object.entries(ship.modules)) {
+          if (!m.storage) continue;
+          const last = continuous ? this.previous.get(+id) : undefined;
+          const stacks = m.storage.stacks;
+          const pulses = stacks.map((stack, i) => {
+            if (!last) return;
+            const old = last.stacks[i];
+            if (old?.[0] !== stack?.[0] || old?.[1] !== stack?.[1])
+              return { tick: view.tick, received: !!stack && (old?.[0] !== stack[0] || stack[1] > old[1]) };
+            return last.pulses[i];
+          });
+          seen.set(+id, { stacks, pulses });
+        }
+      }
+    this.previous = seen;
+    this.tick = view.tick;
+  }
+  get(id: number) {
+    return this.previous.get(id)?.pulses;
+  }
+}
+
+function bins(
+  c: Pen,
+  m: OwnModuleView,
+  s: number,
+  turn: number,
+  tick: number,
+  pulses?: (BayPulse | undefined)[],
+) {
   const size = 0.43 * s;
   m.storage?.stacks.forEach((stack, i) => {
-    if (!stack) return;
     const slot = SLOT_SPOTS[i],
       p = spotIn(m, slot);
+    const change = pulses?.[i];
+    const elapsed = change ? tick - change.tick : Infinity;
+    const highlight = elapsed >= 0 && elapsed < 11 && change ? (change.received ? mint : brass) : null;
+    if (highlight) {
+      c.save();
+      c.strokeStyle = highlight;
+      c.lineWidth = Math.max(1, s * 0.05);
+      c.globalAlpha = Math.min(1, (11 - elapsed) / 4);
+      c.strokeRect((p.x - m.x - 0.235) * s, (p.y - m.y - 0.235) * s, 0.47 * s, 0.47 * s);
+      c.restore();
+    }
+    if (!stack) return;
     const [g, n] = stack;
     c.save();
     c.translate((p.x - m.x) * s, (p.y - m.y) * s);
@@ -188,7 +243,7 @@ function bins(c: Pen, m: OwnModuleView, s: number, turn: number) {
       c.translate((rail.x - m.x) * s, (rail.y - m.y) * s);
       c.rotate(-turn);
       box(c, -width / 2, -font * 0.53, width, font * 1.06, ink, font * 0.18);
-      print(c, 0, 0, String(n), '#fff', font);
+      print(c, 0, 0, String(n), highlight ?? '#fff', font);
       c.restore();
     }
   });
@@ -208,7 +263,14 @@ function binRow(c: Pen, m: OwnModuleView, items: Good[], x: number, y: number, s
     );
   }
 }
-export function readout(c: Pen, m: OwnModuleView, s: number, turn: number, tick = 0) {
+export function readout(
+  c: Pen,
+  m: OwnModuleView,
+  s: number,
+  turn: number,
+  tick = 0,
+  pulses?: (BayPulse | undefined)[],
+) {
   if (s < 14) {
     if (s >= 6)
       m.storage?.stacks.forEach((slot, i) => {
@@ -219,12 +281,12 @@ export function readout(c: Pen, m: OwnModuleView, s: number, turn: number, tick 
     return;
   }
   const b = boxOf(m),
-    w = b.w * s,
-    h = b.h * s;
+    d = MODULES[m.type];
+  const w = d.w * s,
+    h = d.h * s;
   c.save();
   c.translate(m.x * s, m.y * s);
-  const d = MODULES[m.type];
-  if (m.storage) bins(c, m, s, turn);
+  if (m.storage) bins(c, m, s, turn, tick, pulses);
   if (d.posts)
     for (const post of d.posts) {
       const p = spotIn(m, post);
@@ -234,6 +296,11 @@ export function readout(c: Pen, m: OwnModuleView, s: number, turn: number, tick 
       disc(c, x, y, s * 0.16, '#628498');
       disc(c, x, y, s * 0.09, ink);
     }
+  // Sockets above used spotIn. Recipe, ammo and charge are mounted on
+  // the machinery itself and follow its own quarter turn.
+  c.translate((b.w * s) / 2, (b.h * s) / 2);
+  c.rotate((m.rot * Math.PI) / 2);
+  c.translate(-w / 2, -h / 2);
   if (m.fab?.good) {
     const f = m.fab,
       g = m.fab.good;
