@@ -116,3 +116,14 @@ export async function assemble(file, parts, inventory, read) {
   inventory.files.set(file.hash, out);
   return out;
 }
+
+// The release stamp is a UTC build time, not a sortable version suffix.
+// Automatic sharing is confined to the same major and a nondecreasing core.
+export function canAdvance(current, next) {
+  if (!current || !Number.isSafeInteger(current.built) || !(next.built > current.built) ||
+      current.version === next.version) return false;
+  const core = v => /^([0-9]+)\.([0-9]+)\.([0-9]+)-/.exec(v)?.slice(1).map(Number);
+  const a = core(current.version), b = core(next.version);
+  return !!(a && b && a.every(Number.isSafeInteger) && b.every(Number.isSafeInteger) &&
+    a[0] === b[0] && (b[1] > a[1] || (b[1] === a[1] && b[2] >= a[2])));
+}

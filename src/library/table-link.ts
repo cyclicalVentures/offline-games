@@ -1,7 +1,7 @@
 import { onRevocation } from '../transport/wifi/identity';
 import { keepScreenAwake } from '../transport/wifi/awake';
-import { pairWifi } from '../transport/wifi/pair';
-import type { PeerSession } from '../transport/wifi/peer';
+import { pairGame } from '../lobby/room';
+import type { GameChannel, GamePeer } from '../lobby/session';
 import type { Verified } from '../transport/wifi/identity';
 
 import {
@@ -72,8 +72,8 @@ export class Messages {
   }
 }
 interface Endpoint {
-  peer: PeerSession;
-  channel?: RTCDataChannel;
+  peer: GamePeer;
+  channel?: GameChannel;
   id?: string;
   route: string;
   token?: string;
@@ -449,7 +449,7 @@ export class TableLink {
       )
         throw Error('That seat belongs to another phone.');
     };
-    const peer = await pairWifi(this.host, this.lifetime.signal, {
+    const peer = await pairGame(this.host, this.lifetime.signal, {
       local: { game: 'catan-web-v2', name: t.name, client: t.client, match: t.id, revision: t.revision },
       check,
       sound: Object.keys(t.bindings).length

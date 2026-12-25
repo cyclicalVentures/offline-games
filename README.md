@@ -8,7 +8,14 @@
 | [Catan Web](https://cyclicalventures.github.io/offline-games/?game=catan-web) | 2–4 on Wi-Fi, 3–6 on one phone | Choose **Host over Wi-Fi** or **Join a game**. Guests tap **Ready**, then the host starts. For five or six players choose **Pass one phone**. |
 | [Four Fathoms](https://cyclicalventures.github.io/offline-games/?game=four) | 2 | Tap a column to drop a disc. Connect four across, down or diagonally. Pass a phone or use Wi-Fi. |
 
-For Wi-Fi play the host taps **Pair a phone**. Each guest scans the host’s QR code and shows their reply code to the host. Pair one guest at a time. If the host cannot connect, check local network permission and try **Try again with camera access** if offered. The guest cancels and scans the new code. A hotspot can help on Wi-Fi that isolates devices. No internet or matchmaking server is needed after installation. A brief interruption can recover on a surviving connection. Closing the browser ends an active Four Fathoms table. Catan Web and Last Light have saved games.
+### Keep a Wi-Fi lobby between games
+
+1. On **Offline Games**, open **Wi-Fi lobby**. One phone taps **Pair a phone** and the other taps **Join lobby**. Scan the first code, then scan the reply. Repeat on the same host for up to three guests. Only pair phones you recognize.
+2. Open a game on each phone. Choose its Wi-Fi Host and Join controls or matching saves. The host taps **Pair a phone** in the game. Choose the intended guest if several are available. An existing lobby link handles the invitation without another scan. The game checks the seat separately.
+3. Save and exit the game and tap **Games** to keep playing together. Lobby status shows live links, away phones, backup availability and signed update progress. **Disconnect** closes a link. **Remembered phones → Forget and block** also revokes the browser key.
+4. When the app returns to the foreground, a surviving primary or verified standby can automatically rejoin. Phones cannot discover each other from saved names or keys alone. After a restart or loss of both links, return to **Wi-Fi lobby** for fresh QR codes or choose **Use sound** on previously paired phones. Sound requires microphone consent on both phones. A browser can suspend the app at any time.
+
+You can also pair directly for just one game. The host taps **Pair a phone**. Each guest scans the host’s QR code and shows their reply code to the host. Pair one guest at a time. If the host cannot connect, check local network permission and try **Try again with camera access** if offered. The guest cancels and scans the new code. A hotspot can help on Wi-Fi that isolates devices. No internet or matchmaking server is needed after installation. A brief interruption can recover on a surviving connection. Closing the browser ends an active Four Fathoms table. Catan Web and Last Light have saved games.
 
 ### Resume Catan Web
 
@@ -16,7 +23,7 @@ Use the same updated build on each phone. Start at **Offline Games → Catan Web
 
 - After switching apps, bring both games back to the foreground. Wait for the paired count to return. Each guest checks its seat and applies the host's latest view before play resumes.
 - **Confirming move…** means the guest saved a move locally and is waiting for the host. Resume the same game if interrupted. The guest retries automatically and a roll already saved on the host keeps its original dice and payout.
-- After a reload or exit, open **Resume** on the original host, then open the matching guest saves. For a lost connection, choose **Pair a phone** and **Pair again**. Exchange fresh QR codes. A remembered seat also offers **Use sound**. Tap on the guest first, then the host. Both microphones require a user action. Keep phones close, speakers on, and the same carrier in Audio check. Sound exchanges local connection details within earshot. It is experimental and still requires a working Wi-Fi path. Cancel and pair by QR if necessary.
+- After a reload or exit, open **Resume** on the original host, then open the matching guest saves. For a lost connection, choose **Pair a phone** and **Pair again**. A live Wi-Fi lobby can reconnect the phones. Otherwise exchange fresh QR codes. A remembered seat also offers **Use sound**. Tap on the guest first, then the host. Both microphones require a user action. Keep phones close, speakers on, and the same carrier in Audio check. Sound exchanges local connection details within earshot. It is experimental and still requires a working Wi-Fi path. Cancel and pair by QR if necessary.
 - The full board and hidden deck live on the host. A guest has a private view and a seat ticket. A pending ticket can be retried after a failed join. Losing the host save, clearing browser storage or losing a device key can prevent resume. Host and shared-phone saves can contain private hands. Treat this browser profile as private. Games from older builds with no Catan save cannot be reconstructed.
 - **Remembered phones** on the library screen lists paired browser keys. **Forget and block** revokes a key for game pairing here. **Allow pairing** lets that phone prove its identity again by QR. A saved seat remains bound to the original browser key. A new browser profile or a reinstall can have a different key. A name alone never grants access.
 - **Wi-Fi history** records recent connection, backup and seat checks on this device in UTC. QR and sound are for new negotiations. Saving a phone's identity cannot recreate expired WebRTC connections.
@@ -25,7 +32,7 @@ For phone testing and details of the pinned publisher adapter see [Catan recover
 
 ### How the library works
 
-- The library launches each game separately. The two bundled games use the same Wi-Fi sessions, player IDs, validated messages and recovery code. Last Light exchanges sealed simultaneous orders. Four Fathoms sends one move at a time.
+- The library keeps the launcher document alive and closes each game's session on exit. A match uses a fresh pair of random stream addresses over one authenticated phone link. Only the invited phone sees the game claim. Game data and signed update chunks have separate frame types. The two bundled games use the same Wi-Fi sessions, player IDs, validated messages and recovery code. Last Light exchanges sealed simultaneous orders. Four Fathoms sends one move at a time.
 - [Catan Web](https://github.com/sergeykrasilnikov1/catan-web) is an independently published browser application. Its [MIT license](https://github.com/sergeykrasilnikov1/catan-web/blob/main/LICENSE) credits Dillen Lim. Online installs fetch its JavaScript and CSS directly from the publisher. Offline installs receive them from a paired phone. Both check the pinned hashes before saving the library. The browser application runs in an isolated frame. Its Local Tabs messages travel on paired data channels. The host sends a private reply only to the intended connection.
 - Every phone shows the dice for about one second, followed by the total and the resources each player received. A sheep represents wool. With reduced motion enabled, the results appear in place. The animation uses the installed app’s public roll and distribution. It sends no extra network messages. Recheck the board adapter in `src/library/roll-feedback.js` when changing the pinned version.
 - The publisher’s lobby shows six seats, but its Local Tabs mode accepts four players including the host. The library limits pairing to three guests. For a bigger table use the built-in Hotseat mode on one phone.
@@ -44,7 +51,7 @@ Last Light is an offline naval strategy game for **two to four captains** on iPh
 
 ## Play over local Wi-Fi
 
-Connect all phones to the same Wi-Fi network or personal hotspot. On each phone choose **Play over Wi-Fi**. The host selects **Pair a phone**. The joining captain scans the host’s QR code and shows their reply code to the host. Repeat for each captain, then start the game. Both sides can also paste a pairing code or read a QR photo. If the network isolates devices, use the sound option.
+Connect all phones to the same Wi-Fi network or personal hotspot. On each phone choose **Play over Wi-Fi**. The host selects **Pair a phone**. Without an existing lobby link, the joining captain scans the host’s QR code and shows their reply code to the host. Repeat for each captain, then start the game. Both sides can also paste a pairing code or read a QR photo. If the network isolates devices, use the sound option.
 
 The direct WebRTC data channels use Decklink’s offline offer and reply format. The host pairs with each guest, with no discovery service or external relay. Wi-Fi and sound use the same sealed orders, numbered reveals, state checks and game saves. After switching apps, keep both phones on the same network and let the table reconnect. If either browser was closed or the network changed, open **Menu → Connections → Pair a phone** on the host.
 
@@ -71,6 +78,12 @@ Open Offline Games from its Home Screen icon while online. The cover checks for 
 Fleet rules 18 change combat. Ships defending their own port, outpost or lighthouse fire first when both sides act on the same turn. A damaged flagship keeps its rubies. The shooter earns titanium for each system disabled and takes the full cargo of any vessel it sinks. Start a fresh match after updating all phones.
 
 A phone still showing 0.2.0 can use the standalone update page while online. It uses the same address on iPhone and Android. [Open the updater](https://cyclicalventures.github.io/offline-games/update.html)
+
+### Automatic lobby updates
+
+With a signed offline install on each phone, the Wi-Fi lobby verifies publisher-signed release lists and requests the newest compatible build available from connected phones. The signed timestamp must increase and the release label must change. The numeric version must stay the same or increase within the same major version. A verified receiver can pass the release along to other paired phones. Only game files transfer. No saves, orders, player hands or device keys are part of an update.
+
+The app requests one chunk at a time while running, yielding to game traffic. It can reuse saved chunks after reconnecting. The worker checks all files before staging and again before selecting a release at **Games**. Return all game tabs to the launcher. Choose **Restart** when everyone is ready. Restarting ends live links. The version printed at the bottom shows what this document is running. Automatic staging needs a service worker with lobby support, installed from the original site. Use **Share update** for manual transfers on older installations.
 
 ### Share a build between phones
 
@@ -111,6 +124,7 @@ Vaults are checked after builds. If someone reaches the target, or the safety ca
 
 | Responsibility | Source |
 | --- | --- |
+| Launcher routing, lobby presence, match streams and automatic update selection | `src/main.ts`, `src/lobby/` |
 | Game library, verified browser package and local tab transport | `src/library/` |
 | Four Fathoms | `src/games/four/` |
 | Fleet state, named places, ship holds, piles and vaults | `src/games/naval/fleet/model.ts`, `map.ts`, `rubies.ts`, `game.ts` |
@@ -208,6 +222,7 @@ node --import tsx scripts/e2e-fleet.ts http://localhost:4173/ --wifi --players=2
 npm run test:recovery # Offline Catan browser recovery with a running preview
 npm run test:catan-actions # Interrupted guest rolls, 201 rounds and a restored 10-point win
 npm run test:recovery -- --sound # Also exercise modem signaling with virtual microphones
+npm run test:lobby # Signed dist and signing key. Builds a second local fixture and tests offline relay.
 npm run test:peer-update # Uses a publisher-signed dist
 npm run test:peer-update -- --finish-over-sound
 npm run test:peer-update -- --webkit-receiver

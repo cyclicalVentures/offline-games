@@ -52,7 +52,7 @@ export function setupScreen(
     </div></main>`;
   if (s.step === 'sound')
     return `<main class="fl-prep"><div class="fl-prep-art" style="--cover-image:url('${art.cover}')"></div><section class="fl-paper fl-form">
-    <div class="fl-form-top">${backButton('setup-back')} ${icon('radio')}</div><h1>${s.transport === 'wifi' ? 'Play over Wi-Fi' : 'Play over sound'}</h1><p>${s.transport === 'wifi' ? 'Connect to the same Wi-Fi or phone hotspot. The host pairs each captain by QR code.' : 'Put the host where every phone can hear it. Keep this game open on each phone.'}</p>
+    <div class="fl-form-top">${backButton('setup-back')} ${icon('radio')}</div><h1>${s.transport === 'wifi' ? 'Play over Wi-Fi' : 'Play over sound'}</h1><p>${s.transport === 'wifi' ? 'Connect to the same Wi-Fi or phone hotspot. The host pairs each captain from the Wi-Fi lobby or by QR code.' : 'Put the host where every phone can hear it. Keep this game open on each phone.'}</p>
     <div class="fl-sound-choices">${resume}<button class="fl-primary" data-action="host-setup">${icon('radio')} Host a game ${icon('next')}</button><button class="fl-secondary" data-action="join-setup">${icon('people')} Join a game ${icon('next')}</button></div>
     ${status ? `<p role="status">${escape(status)}</p>` : ''}${s.transport === 'sound' ? `<a class="fl-text-link" href="./?radio=1">Audio check ${icon('next')}</a>` : ''}</section></main>`;
   if (s.step === 'table')

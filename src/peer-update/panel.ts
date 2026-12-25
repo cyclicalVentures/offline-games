@@ -1,3 +1,4 @@
+import { updates } from '../lobby/room';
 import '../transport/wifi/pair.css';
 import './panel.css';
 import { keepScreenAwake } from '../transport/wifi/awake';
@@ -37,12 +38,14 @@ export function shareUpdate() {
   )!.content;
   document.body.append(d);
   d.showModal();
+  updates.pauseForManual(true);
   let medium: 'wifi' | 'sound' = 'wifi',
     active: AbortController | undefined;
   const close = () => {
     active?.abort();
     d.close();
     d.remove();
+    updates.pauseForManual(false);
   };
   el('[data-close]').onclick = close;
   d.oncancel = (e) => {

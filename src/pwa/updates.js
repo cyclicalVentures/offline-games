@@ -65,7 +65,8 @@
   function restartSoon(version) {
     clearTimeout(restartTimer);
     restartTimer = setTimeout(() => {
-      if (recovery() || document.querySelector('.fl-cover, .game-library') && !document.querySelector('[role="dialog"]')) openGame(version);
+      if (recovery() || (!received?.peer && !document.documentElement.hasAttribute('data-wifi-lobby') &&
+          document.querySelector('.fl-cover, .game-library') && !document.querySelector('[role="dialog"],dialog[open]'))) openGame(version);
     },900);
   }
   function send(type) {

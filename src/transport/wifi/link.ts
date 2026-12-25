@@ -1,8 +1,8 @@
 import { decodePacket, T, SRC_NONE, SRC_HOST } from '../../net/packet';
 import { onRevocation, type Claim, type Verified } from './identity';
 import type { Link } from '../../net/link';
-import { pairWifi } from './pair';
-import type { PeerSession } from './peer';
+import { pairGame } from '../../lobby/room';
+import type { GameChannel, GamePeer } from '../../lobby/session';
 
 /** The host fans frames out to its paired captains. Guests have a single direct route to the host. */
 export class WifiLink implements Link {
@@ -10,10 +10,10 @@ export class WifiLink implements Link {
   readonly numChannels = 4;
   readonly mtu = 16384;
   onFrame: Link['onFrame'] = null;
-  private peers = new Set<PeerSession>();
+  private peers = new Set<GamePeer>();
   onRecovered?: () => void;
   private pending = false;
-  private slots = new WeakMap<PeerSession, number>();
+  private slots = new WeakMap<GamePeer, number>();
   problem = '';
   private abort = new AbortController();
   constructor(
@@ -64,7 +64,7 @@ export class WifiLink implements Link {
     if (this.pending || this.connected >= (this.host ? 3 : 1)) return;
     this.pending = true;
     try {
-      const peer = await pairWifi(
+      const peer = await pairGame(
         this.host,
         this.abort.signal,
         this.game && { local: this.game, check: this.check },
@@ -113,12 +113,12 @@ export class WifiLink implements Link {
       this.changed();
     }
   }
-  private rejectSeat(peer: PeerSession) {
+  private rejectSeat(peer: GamePeer) {
     peer.problem = 'Saved seat unavailable. Check the host and game, then pair again.';
     peer.close();
     peer.changed();
   }
-  private listenTo(peer: PeerSession, channel: RTCDataChannel) {
+  private listenTo(peer: GamePeer, channel: GameChannel) {
     channel.binaryType = 'arraybuffer';
     channel.addEventListener('message', (event) => {
       if (peer.stopped || peer.channel !== channel || !(event.data instanceof ArrayBuffer)) return;

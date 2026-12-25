@@ -3,6 +3,7 @@ import { PeerRate } from '../net/rate-control';
 import { controlFor, profileId, profileFromId, type WireMode } from '../modem/params';
 import {
   assemble,
+  canAdvance,
   describeFile,
   decodeParts,
   encodeParts,
@@ -77,7 +78,7 @@ interface WorkerReply {
   version: string;
   cache?: string;
 }
-async function updateWorker(message: Record<string, unknown> = {}): Promise<WorkerReply> {
+export async function updateWorker(message: Record<string, unknown> = {}): Promise<WorkerReply> {
   const worker = navigator.serviceWorker.controller;
   if (!worker) throw new Error('Open Offline Games to activate the verified update.');
   return new Promise((resolve, reject) => {
@@ -108,8 +109,14 @@ const sizeFor = (link: Link, mode: WireMode) =>
     link.medium === 'wifi' ? 12 * 1024 : mode === 'bpsk-75' ? 20 : mode === 'bpsk-150' ? 40 : 88,
   );
 
-export async function sendBuild(scope: string, link: Link, signal: AbortSignal, progress: Progress) {
-  const source = await sharing(scope),
+export async function sendBuild(
+  scope: string,
+  link: Link,
+  signal: AbortSignal,
+  progress: Progress,
+  prepared?: Awaited<ReturnType<typeof sharing>>,
+) {
+  const source = prepared ?? (await sharing(scope)),
     identity = new TextEncoder().encode(await digest(source.envelope));
   signal.throwIfAborted();
   const starts: number[] = [];
@@ -123,7 +130,11 @@ export async function sendBuild(scope: string, link: Link, signal: AbortSignal, 
     lastFile = -1,
     fileBytes = new Uint8Array(),
     serving = false;
-  progress({ text: 'Ready to send ' + source.release.version + '. Open Receive on the other phone.' });
+  progress({
+    text: prepared
+      ? 'Sharing ' + source.release.version + ' with a lobby phone.'
+      : 'Ready to send ' + source.release.version + '. Open Receive on the other phone.',
+  });
   link.listen(channels(link));
   return new Promise<void>((resolve, reject) => {
     const stop = (err?: unknown) => {
@@ -211,7 +222,13 @@ export async function sendBuild(scope: string, link: Link, signal: AbortSignal, 
     };
   });
 }
-export async function receiveBuild(scope: string, link: Link, signal: AbortSignal, progress: Progress) {
+export async function receiveBuild(
+  scope: string,
+  link: Link,
+  signal: AbortSignal,
+  progress: Progress,
+  stageOnly?: { expected: string },
+) {
   const db = await ChunkStore.open(scope),
     session = crypto.getRandomValues(new Uint32Array(1))[0],
     paths = channels(link),
@@ -279,12 +296,18 @@ export async function receiveBuild(scope: string, link: Link, signal: AbortSigna
         signal.removeEventListener('abort', abort);
       }
     }
-    throw new Error('Link interrupted. Your chunks are saved. Reconnect and choose Receive.');
+    throw new Error(
+      stageOnly
+        ? 'Lobby transfer interrupted. Saved chunks will be reused.'
+        : 'Link interrupted. Your chunks are saved. Reconnect and choose Receive.',
+    );
   }
   try {
     progress({ text: 'Listening for a phone sharing an update…' });
     const offer = await exchange(MANIFEST, 0, 0, true),
       id = new TextDecoder().decode(offer.body);
+    if (stageOnly && stageOnly.expected !== id)
+      throw Error('The offered build changed. Checking versions again.');
     sourceTag = offer.body.slice(0, 8);
     if (!/^[a-f0-9]{64}$/.test(id)) throw new Error('Invalid update identifier.');
     async function confirm() {
@@ -307,6 +330,7 @@ export async function receiveBuild(scope: string, link: Link, signal: AbortSigna
       });
     }
     const existing = await installed(scope);
+    if (stageOnly && !existing.length) throw Error('Finish the offline installation first.');
     const localManifest = await existing[0]?.cache.match(urlAt(scope, 'peer-release.bin'));
     if (localManifest) {
       const bytes = new Uint8Array(await localManifest.arrayBuffer());
@@ -315,6 +339,7 @@ export async function receiveBuild(scope: string, link: Link, signal: AbortSigna
         (await digest(bytes)) === id &&
         (await verifyRelease(bytes)).version === existing[0].version
       ) {
+        if (stageOnly) throw Error('This build is already installed.');
         await alreadyInstalled(existing[0].version);
         return;
       }
@@ -349,13 +374,7 @@ export async function receiveBuild(scope: string, link: Link, signal: AbortSigna
       }
       return db.bytes(key, size);
     }
-    const envelope = await collect(
-      MANIFEST,
-      offer.length,
-      'Receiving the signed file list',
-      0,
-      offer.length,
-    );
+    const envelope = await collect(MANIFEST, offer.length, 'Receiving the signed file list', 0, offer.length);
     let release: Release;
     try {
       if ((await digest(envelope)) !== id) throw new Error('The file list was damaged in transit.');
@@ -364,6 +383,7 @@ export async function receiveBuild(scope: string, link: Link, signal: AbortSigna
       await db.remove(id + '/' + MANIFEST);
       throw error;
     }
+    if (stageOnly && !canAdvance(existing[0], release)) throw Error('Older or incompatible update.');
     if (existing[0] && existing[0].built >= release.built) {
       if (existing[0].version !== release.version) throw new Error('This phone already has a newer build.');
       await alreadyInstalled(release.version);
@@ -372,6 +392,7 @@ export async function receiveBuild(scope: string, link: Link, signal: AbortSigna
     // A worker-owned cache survives WebKit closing the last window. The original
     // sharing worker acknowledges this request with just its installed version.
     const workerCache = (await updateWorker({ operation: 'stage', id })).cache;
+    if (stageOnly && !workerCache) throw Error('This worker cannot stage a lobby update safely.');
     const cache = await caches.open(workerCache ?? cachePrefix(scope) + 'peer-' + id);
     async function save(path: string, response: Response) {
       if (!workerCache) {
@@ -425,6 +446,16 @@ export async function receiveBuild(scope: string, link: Link, signal: AbortSigna
     }
     // A service worker can only select a cache once this final marker exists.
     await save('peer-release.bin', new Response(new Uint8Array(envelope)));
+    if (stageOnly) {
+      signal.throwIfAborted();
+      const checked = await updateWorker({ operation: 'verify', id, release });
+      if (checked.cache !== workerCache || checked.version !== release.version)
+        throw Error('The offline worker did not verify the update.');
+      await db.finishRelease(id);
+      await confirm();
+      progress({ text: 'Verified ' + release.version + '. Ready after the game.', done: total, total });
+      return;
+    }
     if (!workerCache) {
       await cache.put(
         urlAt(scope, '.offline-complete'),

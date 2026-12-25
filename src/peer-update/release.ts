@@ -82,7 +82,7 @@ export async function sharing(scope: string) {
   if (!entry) throw new Error('Install a build with update sharing online first.');
   const envelope = new Uint8Array(await entry.arrayBuffer()),
     release = await verifyRelease(envelope);
-  if (release.version !== current.version) throw new Error('The saved build and its manifest do not match.');
+  if (release.version !== current.version || release.built !== current.built) throw new Error('The saved build and its manifest do not match.');
   return { cache: current.cache, envelope, release };
 }
 export function assetResponse(f: Asset, bytes: Uint8Array) {

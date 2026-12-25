@@ -401,3 +401,49 @@ body.has-library {
     margin-top: 1px;
   }
 }
+
+.lib-lobby {
+  color: var(--paper);
+  border: 1px solid #87aaa380;
+  border-radius: 14px;
+  background: #15464b;
+  padding: 0 14px;
+  font-size: 14px;
+}
+.lib-lobby summary {
+  cursor: pointer;
+  font: 700 20px/44px Tail;
+}
+.lib-lobby summary span {
+  float: right;
+  color: var(--gold);
+  font-size: 17px;
+}
+.lib-lobby[data-connected] summary span {
+  color: #98e6bd;
+}
+.lib-lobby[open] { padding-bottom: 12px; }
+.lib-lobby p { padding-top: 8px; }
+.lib-lobby [data-lobby-update] { color: var(--gold); }
+.lib-lobby p:empty { display: none; }
+.lib-lobby button {
+  min-height: 44px;
+  border: 1px solid #87aaa3;
+  border-radius: 10px;
+  padding: 6px 11px;
+  background: #215356;
+  font: 700 17px Tail;
+  color: var(--paper);
+}
+.lib-pair, .lib-roster > div {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.lib-pair { margin-top: 6px; }
+.lib-pair button { flex: 1; }
+.lib-pair button:first-child { color: var(--ink); background: var(--gold); }
+.lib-roster span { overflow-wrap: anywhere; }
+.lib-roster small { display: block; color: #b5d3cc; }
+.lib-roster > div { margin-bottom: 10px; }

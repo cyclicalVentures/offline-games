@@ -2,6 +2,7 @@ import { defaultPlayerName, playerNameError } from '../player';
 import { loadPlayerId, loadPlayerName, savePlayerName } from '../settings';
 import { escape, icon, symbols } from '../games/naval/fleet/ui/visuals';
 import { partner } from './packages';
+import { mountLobby } from '../lobby/view';
 import './library.css';
 
 const version = document.querySelector<HTMLMetaElement>('meta[name=last-light-build]')?.content ?? 'local';
@@ -22,7 +23,7 @@ export const back = '<a href="./" class="lib-back">' + icon('back') + 'Games</a>
 export const linkButtons = `<button data-role="host">${icon('radio')} Host over Wi-Fi</button>
   <button data-role="join">${icon('people')} Join a game</button>`;
 export const pairingHint =
-  'Use the same Wi-Fi or hotspot. Scan the host’s code, then show them your reply code.';
+  'Use the Wi-Fi lobby or scan the host’s code and show them your reply code.';
 const games = [
   { key: 'last-light', title: 'Last Light', players: '2–4 players', detail: 'Naval strategy', image: '' },
   {
@@ -70,6 +71,7 @@ export async function mountLibrary(root: HTMLElement, game: string | null) {
   if (game === 'catan-web') return (await import('./external')).mountExternal(table);
   table.innerHTML = `<main class="game-library">
     <header><h1>Offline Games</h1><a href="?radio=1" aria-label="Audio check">${icon('radio')}</a></header>
+    <details class="lib-lobby"></details>
     <nav aria-label="Choose a game">${games
       .map(
         (g) => `<a class="lib-game lib-${g.key}" data-testid="open-${g.key}" href="?game=${g.key}">${g.image}
@@ -88,6 +90,7 @@ export async function mountLibrary(root: HTMLElement, game: string | null) {
       <small><span data-testid="fleet-version">Build ${escape(version)}</span> · <a href="?phones=1">Remembered phones</a></small>
       <p class="lib-error" role="alert"></p>
     </footer></main>`;
+  const unmount = mountLobby(table.querySelector('.lib-lobby')!, playerName);
   const share = table.querySelector<HTMLButtonElement>('[data-action="share-update"]')!;
   const problem = table.querySelector<HTMLElement>('[role="alert"]')!;
   async function openSharing() {
@@ -109,4 +112,5 @@ export async function mountLibrary(root: HTMLElement, game: string | null) {
     history.replaceState(history.state, '', url);
     void openSharing();
   }
+  return unmount;
 }
