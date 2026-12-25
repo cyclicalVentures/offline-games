@@ -6,19 +6,24 @@ import dice from './dice.js?raw';
 import rollEffects from './roll-feedback.js?raw';
 import rollStyles from './roll-feedback.css?raw';
 import { escape, icon } from '../games/naval/fleet/ui/visuals';
-import { loadString, saveString } from '../settings';
+import { deviceKey, phones, revoke, unblock } from '../transport/wifi/identity';
+import { diagnostics, recordWifi } from '../transport/wifi/diagnostics';
+import {
+  adapter,
+  commit,
+  listTables,
+  loadTable,
+  newTable,
+  disposition,
+  saveHost,
+  saveView,
+  removeTable,
+  roster,
+  validChannel,
+  type Table,
+} from './saves';
 import './external.css';
 
-// The published Local Tabs protocol rejects player five, even though the lobby
-// displays six seats. Six people can use Hotseat on one phone.
-const maxGuests = 3;
-const validName = (s: string) => /^catan-web-bc-[A-Z0-9]{6}$/.test(s);
-const clientId = () => {
-  const key = 'library.partner.client';
-  const id = loadString(key) || 'c_' + crypto.randomUUID();
-  saveString(key, id);
-  return id;
-};
 const source =
   '<a target="_blank" rel="noopener noreferrer" href="https://github.com/sergeykrasilnikov1/catan-web">Catan Web</a>';
 const credits = `<details><summary>About this app</summary>
@@ -26,32 +31,101 @@ const credits = `<details><summary>About this app</summary>
 <a target="_blank" rel="noopener noreferrer" href="./licenses/catan-web.txt">MIT license</a>.
 Offline Games checks the publisher’s files before opening the game. This library connects its local tabs over Wi-Fi.</p></details>`;
 
+function savedGames() {
+  let list;
+  try {
+    list = listTables();
+  } catch {
+    return '<p>Device storage unavailable. Allow local storage to save games.</p>';
+  }
+  if (!list.length) return '';
+  return `<section class="lib-saves"><h2>Resume game</h2>
+   <p>Open the same game number on each phone. The host holds the full board. Each guest keeps their seat.</p>
+   ${list
+     .map(({ id, table: t }) => {
+       const num = '#' + escape(id.slice(0, 8));
+       return `<article data-save="${escape(id)}">${
+         t
+           ? `<b>${escape(t.title || 'Catan')} · ${num}</b>
+       <p>${t.role === 'local' ? 'Shared phone' : t.role === 'host' ? 'Host' : 'Guest'}${t.name ? ' · ' + escape(t.name) : ''} · ${t.state?.gameState ? escape(t.state!.gameState.phase.replaceAll('_', ' ')) : t.state ? 'Lobby' : 'Seat pending'}</p>
+       <small>${
+         t.state
+           ? escape(
+               roster(t.state)
+                 .map((p) => p.name)
+                 .join(', '),
+             )
+           : 'Waiting for the host'
+       } · ${new Date(t.saved).toLocaleString()}</small>
+       <div><button data-role="resume">Resume</button><button data-role="rename">Rename</button>`
+           : `<b>${num} · Damaged or incompatible save</b><div>`
+       }
+       <button data-role="delete">Delete</button></div></article>`;
+     })
+     .join('')}</section>`;
+}
+export function remembered() {
+  return `<details class="lib-saves"><summary>Remembered phones</summary>
+    <p>Pair by QR to remember this browser on a phone. Forgetting blocks its key until you allow pairing again. Saved seats stay locked to the original phone.</p>
+    ${
+      phones()
+        .map(
+          (p) => `<article data-phone="${p.id}"><b>${escape(p.name)} · ${p.id.slice(0, 12)}</b>
+      <small>${new Date(p.seen).toLocaleString()}</small><div><button data-role="${p.revoked ? 'allow' : 'forget'}">${p.revoked ? 'Allow pairing' : 'Forget and block'}</button></div></article>`,
+        )
+        .join('') || '<p>No phones paired yet.</p>'
+    }
+    </details><details><summary>Wi-Fi history · UTC</summary><pre>${escape(diagnostics().slice().reverse().join('\n') || 'No connections yet.')}</pre></details>`;
+}
+export function phoneAction(b: HTMLButtonElement) {
+  const id = b.closest<HTMLElement>('[data-phone]')!.dataset.phone!;
+  if (b.dataset.role === 'allow') unblock(id);
+  else if (confirm('Forget and block this phone for all games here?')) revoke(id);
+  else return;
+  const details = b.closest('details')!;
+  const next = document.createElement('template');
+  next.innerHTML = remembered();
+  const updated = next.content.querySelector('details')!;
+  updated.open = true;
+  details.replaceWith(updated);
+}
 export async function mountExternal(root: HTMLElement) {
   document.title = partner.title;
   let link: TableLink | undefined, app: MessagePort | undefined;
   let busy = false,
-    opening = false;
+    opening = false,
+    started = false,
+    saving = false,
+    failed = false;
+  let current: Table | undefined;
+  let boardVersion = 0;
+  let restored = false;
+  let notice = '';
+  let flushTimer: number | undefined;
   const status = (message: string) => {
     const label = root.querySelector<HTMLElement>('[role=status]');
     if (label) label.textContent = message;
   };
-  function release() {
-    link?.close();
+  function release(announce = false) {
+    current = undefined;
+    notice = '';
+    clearTimeout(flushTimer);
+    link?.close(announce);
     link = undefined;
     app?.close();
     app = undefined;
-    opening = false;
+    opening = started = saving = failed = false;
   }
   let watcher: MutationObserver | undefined;
   const choose = async (error = '') => {
     watcher?.disconnect();
-    release();
+    release(true);
     const has = await installed(partner);
     root.innerHTML = `<main class="lib-page"><div class="lib-bar">${back}</div><section class="lib-card">
       <h1>Catan Web</h1>
       ${
         has
-          ? `<p>Play with 2–4 people on Wi-Fi. Keep the host’s game open until you finish.</p>
+          ? `<div role="status" class="lib-error">${escape(error)}</div>${savedGames()}<h2>New game</h2><p>Games save automatically on this phone. Play with 2–4 people on Wi-Fi.</p>
       ${setupName()}${linkButtons}<button data-role="local">Pass one phone · 3–6 players</button>
       <p>${pairingHint}</p><p>The host taps <b>Pair a phone</b> for each guest. Guests tap <b>Ready</b>, then the host taps <b>Start game</b>.</p>`
           : import.meta.env.DEV
@@ -59,7 +133,7 @@ export async function mountExternal(root: HTMLElement) {
             : `<p>Catan Web downloads with Offline Games. Keep this screen open until the update finishes.</p>
              <app-update></app-update><a href="./?share-update=1">Receive an update from another phone</a>`
       }
-      <div role="status" class="lib-error">${escape(error)}</div>${credits}
+      ${has ? remembered() : `<div role="status" class="lib-error">${escape(error)}</div>`}${credits}
       </section></main>`;
     const updater = root.querySelector('app-update');
     if (updater) {
@@ -80,26 +154,40 @@ export async function mountExternal(root: HTMLElement) {
   };
   function update() {
     const pair = root.querySelector<HTMLButtonElement>('[data-role=pair]');
-    if (!link || !pair) return;
-    const n = link.linked;
-    pair.hidden = link.full || (link.host && !link.channel);
-    status(
-      link.reconnecting
-        ? 'Reconnecting…'
-        : n
-          ? n + (n === 1 ? ' phone paired' : ' phones paired')
-          : link.host
-            ? link.channel
-              ? 'Waiting for players'
-              : 'Opening table…'
-            : 'Waiting for the host…',
-    );
+    if (!current || !pair || failed) return;
+    const frame = root.querySelector('iframe');
+    if (frame)
+      frame.inert = saving || (current.role === 'guest' && (!link?.linked || !!current.pendingAction));
+    pair.hidden = saving || !link || link.full || (link.host && (!started || !current.state));
+    const n = link?.linked || 0;
+    if (saving) return status('Saving…');
+    if (notice) return status(notice);
+    if (link?.reconnecting) return status('Reconnecting…');
+    if (link?.syncing) return status('Checking seat…');
+    if (!started && opening) return status('Opening table…');
+    if (n && current.pendingAction) return status('Confirming move…');
+    if (n) return status(n + (n === 1 ? ' phone paired' : ' phones paired'));
+    if (current.role === 'guest') return status('Pair with the host');
+    if (current.state?.gameState)
+      return status((restored ? 'Game restored · #' : 'Game saved · #') + current.id.slice(0, 8));
+    status(link?.host ? 'Waiting for players' : 'Shared phone');
   }
-  async function launch(mode: string, name: string) {
-    if (opening) return;
+  function failure(error: unknown) {
+    recordWifi('Table save or restore failed');
+    failed = true;
+    saving = false;
+    link?.close();
+    const frame = root.querySelector('iframe');
+    if (frame) frame.inert = true;
+    root.querySelector<HTMLButtonElement>('[data-role=pair]')!.hidden = true;
+    status(error instanceof Error ? error.message : 'The game could not be saved.');
+  }
+  async function launch(t: Table) {
+    if (opening || current !== t) return;
     opening = true;
+    if (adapter !== partner.files[0].sha256) throw Error('This build needs a compatible Catan release.');
     const parts = await readPackage(partner);
-    if (!opening) return;
+    if (current !== t) return;
     if (!parts) throw Error('Update Offline Games before playing.');
     const [script, css] = parts;
     const pipe = new MessageChannel();
@@ -119,35 +207,72 @@ export async function mountExternal(root: HTMLElement) {
         watchTable(document.getElementById('root'), throwDice);
       </script>
       <script nonce="${nonce}">${sandbox}</script></body></html>`;
-    if (link)
-      link.onEvent = (data) => {
-        if (data.from === 'host' && data.payload?.type === 'JOIN_REJECTED') {
-          void choose(data.payload.reason || 'The host declined the connection.');
-          return;
-        }
-        app?.postMessage({ name: link?.channel, data });
-      };
     app.onmessage = (event) => {
+      if (current !== t || app !== pipe.port1 || failed) return;
       const msg = event.data;
-      if (msg?.type === 'started') {
-        root.querySelector('[data-loading]')?.remove();
-        update();
-      } else if (msg?.type === 'error') {
-        void choose('Could not open the table. ' + String(msg.text).slice(0, 160));
-      } else if (link && msg?.type === 'open' && validName(msg.name) && link.host) {
-        link.channel = msg.name;
-        update();
-      } else if (link && msg?.type === 'send' && link.channel === msg.name) {
-        link.publish(msg.data);
-      } else if (link && msg?.type === 'closed' && link.channel === msg.name) {
-        void choose();
+      try {
+        if (msg?.type === 'snapshot' && t.role !== 'guest') {
+          // A shared-phone rematch allocates new players. Keep the completed
+          // game and start a separate slot for the new board.
+          if (
+            t.role === 'local' &&
+            t.state?.gameState?.status === 'finished' &&
+            msg.state.gameState?.status === 'initial_placement'
+          )
+            Object.assign(t, newTable('local', '', ''), { state: undefined });
+          link?.bindSeats(msg.state);
+          saveHost(t, msg.state, msg.request);
+          boardVersion = msg.boardVersion;
+          link?.saved();
+          if (saving && msg.flush) void choose();
+          else update();
+        } else if (msg?.type === 'applied' && t.role === 'guest' && link?.current(msg.token)) {
+          saveView(t, msg.state, msg.revision, msg.actionId);
+          link.viewSaved();
+          if (msg.accepted) link.applied(msg.token);
+        } else if (
+          msg?.type === 'rejected' &&
+          t.role === 'guest' &&
+          link?.current(msg.token) &&
+          t.pendingAction &&
+          msg.actionId === t.pendingAction.id
+        ) {
+          commit(t, t.state, t.revision, localStorage, { pendingAction: undefined });
+          link.viewSaved();
+        } else if (msg?.type === 'started') {
+          started = true;
+          root.querySelector('[data-loading]')?.remove();
+          update();
+        } else if (msg?.type === 'error') {
+          void choose('Could not open the table. ' + String(msg.text).slice(0, 160));
+        } else if (msg?.type === 'open' && link?.host && validChannel(msg.name)) {
+          if (t.channel && t.channel !== msg.name) throw Error('Wrong saved room.');
+          t.channel = msg.name;
+        } else if (link && msg?.type === 'send' && t.channel === msg.name) {
+          link.publish(msg.data);
+        } else if (
+          (msg?.type === 'closed' && (!link || t.channel === msg.name)) ||
+          (saving && msg?.type === 'empty')
+        )
+          void choose();
+      } catch (e) {
+        failure(e);
       }
     };
     frame.addEventListener(
       'load',
       () => {
+        if (current !== t) return;
         frame.contentWindow?.postMessage(
-          { mode, script, css, name, clientId: clientId(), room: link?.channel.slice(-6) },
+          {
+            mode: t.role === 'guest' ? 'join' : t.role,
+            script,
+            css,
+            name: t.name,
+            clientId: t.client,
+            room: t.channel.slice(-6),
+            saved: t.role === 'guest' ? undefined : t.state,
+          },
           '*',
           [pipe.port2, script, css],
         );
@@ -155,25 +280,60 @@ export async function mountExternal(root: HTMLElement) {
       { once: true },
     );
     root.querySelector('.lib-session')!.appendChild(frame);
+    update();
   }
-  async function open(mode: string, name: string) {
+  async function open(t: Table) {
+    if (t.role !== 'local' && t.owner !== (await deviceKey()).id)
+      throw Error('This save belongs to a different phone identity.');
     release();
+    current = t;
+    restored = !!t.state?.gameState;
     root.innerHTML = `<main class="lib-session"><div class="lib-bar">
-      <button data-role="leave">${icon('back')} Leave</button><span role="status">Catan Web</span>
-      <button hidden class="lib-bright" data-role="pair">Pair a phone</button></div>
+      <button data-role="leave">${icon('back')} Exit</button><span role="status">Opening table…</span>
+      <button hidden class="lib-bright" data-role="pair">${t.role === 'host' ? 'Pair a phone' : 'Pair again'}</button></div>
       <div data-loading>Opening Catan Web…</div>
-      <dialog><p>Leave this table? Your game will close on this phone.</p><button data-role="choose">Leave game</button><button data-role="stay">Stay</button></dialog></main>`;
-    if (mode !== 'local') {
-      link = new TableLink(mode === 'host', validName, maxGuests);
+      <dialog><p></p><button data-role="choose">Save and exit</button><button data-role="stay">Stay</button></dialog></main>`;
+    if (t.role !== 'local') {
+      link = new TableLink(t);
       link.changed = update;
-      link.onProblem = (message) => void choose(message);
+      link.onProblem = (message) => {
+        if (t === current && !failed) {
+          notice = message;
+          update();
+        }
+      };
+      link.onOffline = (client) => app?.postMessage({ type: 'offline', client });
+      link.onEvent = (data, revision, token, actionId) => {
+        if (current !== t) return;
+        if (data.from === 'host' && data.payload?.type === 'JOIN_REJECTED') {
+          void choose(data.payload.reason || 'The host declined the connection.');
+          return;
+        }
+        const request =
+          t.role === 'host' && data.payload?.type === 'PLAYER_ACTION'
+            ? { client: data.payload.clientId!, base: revision, id: actionId! }
+            : undefined;
+        app?.postMessage({
+          name: t.channel,
+          data,
+          revision,
+          token,
+          actionId,
+          request,
+          boardVersion,
+          result: request ? disposition(t, request) : undefined,
+        });
+      };
       if (!link.host) {
-        link.onChannel = () => void launch(mode, name).catch((err) => choose(err.message));
+        link.onChannel = () =>
+          void launch(t).catch((err) => {
+            if (t === current) void choose(err.message);
+          });
         await link.pair();
         return;
       }
     }
-    await launch(mode, name);
+    await launch(t);
   }
   root.addEventListener('click', async (e) => {
     const b = (e.target as Element).closest<HTMLButtonElement>('button[data-role]');
@@ -187,11 +347,63 @@ export async function mountExternal(root: HTMLElement) {
         status('Downloading from the publisher…');
         await install(partner, (n) => status('Saved ' + n + ' of ' + partner.files.length + ' files.'));
         await choose();
-      } else if (role === 'choose') await choose();
-      else if (role === 'leave') dialog?.showModal();
-      else if (role === 'stay') dialog?.close();
-      else if (role === 'pair') await link?.pair();
-      else await open(role, role === 'local' ? '' : readName(root));
+      } else if (role === 'delete' || role === 'rename' || role === 'resume') {
+        const id = b.closest<HTMLElement>('[data-save]')!.dataset.save!;
+        if (role === 'delete') {
+          if (
+            confirm(
+              'Permanently delete this saved game from this phone? This may prevent everyone from resuming.',
+            )
+          ) {
+            removeTable(id);
+            await choose();
+          }
+        } else {
+          const t = loadTable(id);
+          if (role === 'resume') await open(t);
+          else {
+            const name = prompt('Name this saved game on this phone', t.title);
+            if (name !== null) {
+              t.title = name.trim().slice(0, 48);
+              commit(t, t.state, t.revision);
+              await choose();
+            }
+          }
+        }
+      } else if (role === 'forget' || role === 'allow') {
+        phoneAction(b);
+      } else if (role === 'choose') {
+        if (failed || !started || !app || current?.role === 'guest') await choose();
+        else {
+          saving = true;
+          dialog?.close();
+          update();
+          app.postMessage({ type: 'flush' });
+          flushTimer = window.setTimeout(() => {
+            if (saving)
+              failure(Error('Could not confirm the final save. The previous checkpoint is still here.'));
+          }, 6000);
+        }
+      } else if (role === 'leave' && dialog) {
+        dialog.querySelector('p')!.textContent = failed
+          ? 'The last update was not saved. Exit with only the previous checkpoint?'
+          : current?.role === 'guest' && current.version
+            ? 'Your seat is saved here. Rejoin the host from Resume game.'
+            : 'Return to the game list? Open this save to continue later.';
+        dialog.querySelector('[data-role=choose]')!.textContent = failed
+          ? 'Exit anyway'
+          : current?.state
+            ? 'Save and exit'
+            : 'Exit';
+        dialog.showModal();
+      } else if (role === 'stay') dialog?.close();
+      else if (role === 'pair') {
+        notice = '';
+        await link?.pair();
+        update();
+      } else if (role === 'local') await open(newTable('local', '', ''));
+      else if (role === 'join' || role === 'host')
+        await open(newTable(role === 'join' ? 'guest' : 'host', readName(root), (await deviceKey()).id));
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Could not open the game.';
       if (role === 'pair' || role === 'install') {

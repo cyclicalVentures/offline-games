@@ -60,3 +60,51 @@
   color: #12343d;
   margin: 20px 6px 0 0;
 }
+.lib-saves,
+.lib-saves article {
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.lib-saves article {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #0c3039;
+}
+.lib-saves article div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lib-saves article button {
+  font-size: 18px;
+  padding-inline: 10px;
+}
+.lib-saves small {
+  color: #aed2ca;
+}
+.lib-card pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lib-session iframe[inert] {
+  pointer-events: none;
+  opacity: 0.65;
+}
+.lib-session .lib-bar span {
+  text-align: center;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+  max-height: 28dvh;
+  overflow: auto;
+}
+.lib-session .lib-bar {
+  gap: 6px;
+}
+.lib-saves:not([open]):is(details) {
+  display: block;
+}
+.lib-session .lib-bar button {
+  flex: none;
+}

@@ -2,7 +2,11 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { chromium, webkit, type Page } from 'playwright-core';
-import { exchangeCodes, trackChannels, interruptPhone } from './wifi-pair';
+import { exchangeCodes, trackChannels, interruptPhone, background } from './wifi-pair';
+import { firstBoard, recoverTable, resumeAfterRoll, resumeShared } from './catan-recovery';
+import { installActionChecks, checkGuestMoves } from './catan-actions';
+const actions = process.argv.includes('--actions');
+const recovery = process.argv.includes('--recovery');
 const site = process.argv.slice(2).find((s) => s.startsWith('http')) ?? 'http://localhost:4173/';
 let online = true;
 const proxy = createServer(async (req, res) => {
@@ -139,8 +143,14 @@ async function checkRoll(group: Page[]) {
 }
 try {
   for (const b of Array.from({ length: players }, (_, i) => (i % 2 ? safari : chrome))) {
-    const p = await b.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    if (process.argv.includes('--background')) await trackChannels(p);
+    const context = await b.newContext({
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+    });
+    const p = await context.newPage();
+    if (actions) await installActionChecks(p);
+    if (recovery || process.argv.includes('--background')) await trackChannels(p);
     phones.push(p);
     p.setDefaultTimeout(18000);
     p.on('pageerror', (e) => errors.push(e.message));
@@ -171,7 +181,7 @@ try {
   if (reverse) phones.reverse();
   const [host, guest] = phones;
   online = false;
-  for (const key of partner ? ['four', 'catan-web'] : ['four']) {
+  for (const key of actions ? ['catan-web'] : partner ? ['four', 'catan-web'] : ['four']) {
     const group = key === 'four' ? phones.slice(0, 2) : phones;
     for (const [i, p] of group.entries()) {
       await open(p, key);
@@ -213,6 +223,10 @@ try {
         console.log('Waiting for guest', phones.indexOf(p));
         await g.getByRole('button', { name: /^ready$/i }).click();
       }
+      if (actions) {
+        await checkGuestMoves(host, guest);
+        break;
+      }
       await h.getByRole('button', { name: /start game/i }).click();
       for (const p of group) {
         await guestApp(p)
@@ -242,6 +256,11 @@ try {
       }
       // Exercise the installed app's existing controls. Confirm each placement
       // reaches every phone, even when a guest was disconnected mid-session.
+      const stale = recovery ? await firstBoard(host) : '';
+      // Match the current turn banner. A guest who placed first already
+      // has "placed starting road" in the game's activity log.
+      const road = /turn \([12]\/2\): place a starting road|turn: Initial Road/i;
+      let caughtUp = false;
       for (let i = 0; i < group.length * 2; i++) {
         let current: Page | undefined;
         for (const p of group) {
@@ -250,27 +269,35 @@ try {
         }
         assert.ok(current, 'Expected an active player');
         const active = guestApp(current);
+        const missPlacement = recovery && !caughtUp && current === host;
+        if (missPlacement) {
+          await background(guest, true);
+          await host.locator('.lib-bar [role=status]').filter({ hasText: 'Reconnecting' }).waitFor();
+        }
         await active.locator('circle[fill=transparent][style*="pointer"]').first().dispatchEvent('click');
-        await Promise.all(
-          group.map((p) =>
-            guestApp(p)
-              .getByText(/(starting|initial) road|place a road/i)
-              .first()
-              .waitFor({ timeout: 7500 }),
-          ),
-        );
+        if (missPlacement) {
+          await active.getByText(road).first().waitFor();
+          assert.ok(
+            await guestApp(guest)
+              .getByText(/turn: Initial Settlement/i)
+              .isVisible(),
+          );
+          assert.equal(await guestApp(guest).getByText(road).count(), 0);
+          await background(guest, false);
+          await guest.locator('.lib-bar [role=status]').filter({ hasText: '1 phone paired' }).waitFor();
+          caughtUp = true;
+          console.log('Guest rejoined during the host turn after missing a settlement placement.');
+        }
+        await Promise.all(group.map((p) => guestApp(p).getByText(road).first().waitFor({ timeout: 7500 })));
         await active.locator('line[stroke=transparent][style*="pointer"]').first().dispatchEvent('click');
         await Promise.all(
-          group.map((p) =>
-            guestApp(p)
-              .getByText(/(starting|initial) road|place a road/i)
-              .first()
-              .waitFor({ state: 'hidden', timeout: 7500 }),
-          ),
+          group.map((p) => guestApp(p).getByText(road).first().waitFor({ state: 'hidden', timeout: 7500 })),
         );
+        if (i === 0 && recovery) await recoverTable(host, guest, process.argv.includes('--sound'), stale);
         // While hovering, the app can render a translucent preview piece.
         // The final board has no preview and must agree at every position.
       }
+      if (recovery) assert.ok(caughtUp);
       const layouts = await Promise.all(
         group.map((p) =>
           guestApp(p)
@@ -282,9 +309,10 @@ try {
       for (const positions of layouts) assert.deepEqual(positions, layouts[0]);
       console.log('All', group.length * 4, 'opening placements reached every connected browser.');
       await checkRoll(group);
+      if (recovery) await resumeAfterRoll(host, guest);
     }
   }
-  if (partner) {
+  if (partner && !actions) {
     await open(host, 'catan-web');
     await host.locator('[data-role=local]').click();
     const shared = guestApp(host);
@@ -299,10 +327,13 @@ try {
       if (await reveal.isVisible()) await reveal.click();
     }
     await checkRoll([host]);
+    if (recovery) await resumeShared(host);
   }
   assert.deepEqual(errors, []);
 } catch (err) {
   for (const p of phones) {
+    if (recovery)
+      console.log(await p.evaluate(() => localStorage.getItem('offline-games.wifi.events')).catch(() => ''));
     for (const frame of p.frames())
       console.log(
         (

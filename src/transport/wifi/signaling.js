@@ -21,7 +21,7 @@ export function newId() {
 }
 
 // Base32 keeps the entire compressed offer in the QR alphanumeric alphabet.
-function toBase32(bytes) {
+export function toBase32(bytes) {
   let bits = 0;
   let value = 0;
   let result = "";
@@ -37,7 +37,7 @@ function toBase32(bytes) {
   return result;
 }
 
-function fromBase32(text) {
+export function fromBase32(text) {
   const bytes = new Uint8Array(Math.floor(text.length * 5 / 8));
   let bits = 0;
   let value = 0;

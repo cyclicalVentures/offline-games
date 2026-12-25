@@ -8,7 +8,20 @@
 | [Catan Web](https://cyclicalventures.github.io/offline-games/?game=catan-web) | 2–4 on Wi-Fi, 3–6 on one phone | Choose **Host over Wi-Fi** or **Join a game**. Guests tap **Ready**, then the host starts. For five or six players choose **Pass one phone**. |
 | [Four Fathoms](https://cyclicalventures.github.io/offline-games/?game=four) | 2 | Tap a column to drop a disc. Connect four across, down or diagonally. Pass a phone or use Wi-Fi. |
 
-For Wi-Fi play the host taps **Pair a phone**. Each guest scans the host’s QR code and shows their reply code to the host. Pair one guest at a time. If the host cannot connect, check local network permission and try **Try again with camera access** if offered. The guest cancels and scans the new code. A hotspot can help on Wi-Fi that isolates devices. No internet or matchmaking server is needed after installation. Keep the host open. A phone can recover from a brief interruption, but fully closing the browser ends an active Four Fathoms or Catan Web table. Last Light has saved matches.
+For Wi-Fi play the host taps **Pair a phone**. Each guest scans the host’s QR code and shows their reply code to the host. Pair one guest at a time. If the host cannot connect, check local network permission and try **Try again with camera access** if offered. The guest cancels and scans the new code. A hotspot can help on Wi-Fi that isolates devices. No internet or matchmaking server is needed after installation. A brief interruption can recover on a surviving connection. Closing the browser ends an active Four Fathoms table. Catan Web and Last Light have saved games.
+
+### Resume Catan Web
+
+Use the same updated build on each phone. Start at **Offline Games → Catan Web**. Each new table has its own automatic save, game number and seat. Choose **Exit → Save and exit** for a confirmed save. Use **Rename** to label a slot on this phone. Match the number across phones, even if their labels differ.
+
+- After switching apps, bring both games back to the foreground. Wait for the paired count to return. Each guest checks its seat and applies the host's latest view before play resumes.
+- **Confirming move…** means the guest saved a move locally and is waiting for the host. Resume the same game if interrupted. The guest retries automatically and a roll already saved on the host keeps its original dice and payout.
+- After a reload or exit, open **Resume** on the original host, then open the matching guest saves. For a lost connection, choose **Pair a phone** and **Pair again**. Exchange fresh QR codes. A remembered seat also offers **Use sound**. Tap on the guest first, then the host. Both microphones require a user action. Keep phones close, speakers on, and the same carrier in Audio check. Sound exchanges local connection details within earshot. It is experimental and still requires a working Wi-Fi path. Cancel and pair by QR if necessary.
+- The full board and hidden deck live on the host. A guest has a private view and a seat ticket. A pending ticket can be retried after a failed join. Losing the host save, clearing browser storage or losing a device key can prevent resume. Host and shared-phone saves can contain private hands. Treat this browser profile as private. Games from older builds with no Catan save cannot be reconstructed.
+- **Remembered phones** on the library screen lists paired browser keys. **Forget and block** revokes a key for game pairing here. **Allow pairing** lets that phone prove its identity again by QR. A saved seat remains bound to the original browser key. A new browser profile or a reinstall can have a different key. A name alone never grants access.
+- **Wi-Fi history** records recent connection, backup and seat checks on this device in UTC. QR and sound are for new negotiations. Saving a phone's identity cannot recreate expired WebRTC connections.
+
+For phone testing and details of the pinned publisher adapter see [Catan recovery](docs/catan-recovery.md).
 
 ### How the library works
 
@@ -192,6 +205,9 @@ These commands run the Fleet checks and reproduce the balance audit.
 ```sh
 node --import tsx scripts/e2e-fleet.ts http://localhost:4173/ --length=short
 node --import tsx scripts/e2e-fleet.ts http://localhost:4173/ --wifi --players=2 --length=short --resume
+npm run test:recovery # Offline Catan browser recovery with a running preview
+npm run test:catan-actions # Interrupted guest rolls, 201 rounds and a restored 10-point win
+npm run test:recovery -- --sound # Also exercise modem signaling with virtual microphones
 npm run test:peer-update # Uses a publisher-signed dist
 npm run test:peer-update -- --finish-over-sound
 npm run test:peer-update -- --webkit-receiver
