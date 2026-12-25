@@ -170,7 +170,10 @@ export class Bridge {
         const b = (e.target as Element).closest<HTMLElement>('[data-do]');
         if (!b || b.closest(':disabled,[inert]')) return;
         if (b.hasAttribute('data-part') && (e as MouseEvent).detail > 0) return;
-        if (!this.panel) this.original = b;
+        if (!this.panel) {
+          this.original = b;
+          this.query('.toast').textContent = '';
+        }
         this.run(b.dataset.do!);
       },
       { signal },
@@ -371,7 +374,13 @@ export class Bridge {
       const receipt = await this.session.send(command);
       if (this.signal.aborted) return;
       if (this.session.view) this.view = this.session.view;
-      if (receipt.ok) accepted?.(receipt.made);
+      if (receipt.ok) {
+        accepted?.(receipt.made);
+        // After a recipe or target change, put the new operating reason back in
+        // view. Ordinary simulation updates must preserve the player's scroll.
+        if (command.type === 'setRecipe' && this.panel === 'module' && this.moduleId === command.module)
+          this.scrollKey = '';
+      }
       const note = message(receipt);
       if (note !== 'Order confirmed') this.toast(note);
     } catch (e) {

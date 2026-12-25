@@ -89,7 +89,7 @@ function factory(m: OwnModuleView, limit: number | null | undefined) {
     ${
       g
         ? `<p>${contents(RECIPES[g].inputs)} → ${RECIPES[g].output} ${GOOD_INFO[g].name} in ${RECIPES[g].seconds}s</p>
-    <label class="stack">Stop producing when ship has ${target ?? 'unlimited'} ${GOOD_INFO[g].name.toLowerCase()}
+    <label class="stack">${target === null ? 'No stock limit · ' + GOOD_INFO[g].name : 'Stop producing when ship has ' + (Number.isInteger(target) ? target : '…') + ' ' + GOOD_INFO[g].name.toLowerCase()}
       <input name="limit" type="number" min="1" max="100000" inputmode="numeric" placeholder="Unlimited" value="${target ?? ''}"></label>
     <div class="actions">${button('limit', 'Set target', undefined, 'go', !Number.isInteger(target) || !target || target < 1 || target > 100000)}${button('unlimited', 'Unlimited', undefined, f.limit === null ? 'active' : '')}</div>
     <small>${f.have} in stock or committed · ${fmt(f.rate)}/min · ${fmt(f.bestRate)}/min max</small>`
