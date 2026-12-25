@@ -3,6 +3,7 @@
  * a tap gives the exact reason. BELT_SHOTS keeps the pictures. */
 import { chromium, webkit, type Page } from 'playwright-core';
 import assert from 'node:assert/strict';
+import { MODULES } from '../src/games/belt-foundry/shared';
 import { action, observe, tap } from './belt-foundry-input';
 import { launch, mode, site, shot, solo } from './belt-foundry-play';
 assert.equal(mode, 'dev');
@@ -95,6 +96,16 @@ try {
     }
     assert(asked >= 5, 'asked ' + asked);
     console.log('asked', asked, 'rooms');
+    // A gun or shield that is selected shows how far it turns and reaches, seen in the pictures.
+    if (!dark)
+      for (const t of ['heavyCannon', 'cannon', 'shield'] as const) {
+        const r = rooms.find((r) => r.type === t)!;
+        await p.touchscreen.tap(r.x, r.y);
+        await p.locator('.sheet h2').filter({ hasText: MODULES[t].name }).waitFor();
+        await p.waitForTimeout(300);
+        await shot(p, name('reach-' + t));
+        await key('close');
+      }
     await key('out');
     await p.waitForTimeout(400);
     await shot(p, name('far'));

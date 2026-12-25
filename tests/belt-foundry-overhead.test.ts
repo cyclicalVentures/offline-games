@@ -207,9 +207,9 @@ describe('room mechanisms', () => {
     expect(drive(room, 100)).toMatchObject({
       powered: false,
       receiving: true,
-      disconnected: true,
       active: false,
     });
+    expect(signsOf(room).map((s) => s.mark)).toEqual(['energy', 'path']);
   });
   it('changes wear exactly at the projected thresholds', () => {
     expect([100, 99, 75, 74, 50, 49, 30, 29, 25, 24, 1].map(damageLevel)).toEqual([
@@ -219,6 +219,7 @@ describe('room mechanisms', () => {
 });
 
 import { flashes, litEnd, muzzle, traceShot } from '../src/games/belt-foundry/ui/effects';
+import { signsOf } from '../src/games/belt-foundry/ui/signs';
 import { type Cover, type ShotView } from '../src/games/belt-foundry/shared';
 
 describe('world effects share host geometry and actual impact identity', () => {

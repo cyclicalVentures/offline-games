@@ -44,7 +44,7 @@ export async function encounter(
   const inspect = async () => {
     await key('systems');
     await guest
-      .getByRole('button', { name: /Cannon/ })
+      .getByRole('button', { name: /Light cannon/ })
       .first()
       .tap();
   };

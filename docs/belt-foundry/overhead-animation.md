@@ -86,9 +86,9 @@ Every type inherits the damage, disconnection and editing rows below wherever th
 | energy, staff | Actual segmented reserve and occupied sockets. Operators on the way leave sockets empty. |
 | input, output, storage, incoming | Differentiate actual stock from a lit receiving rail. Never increment stock for a promise. Recipe symbols describe a process. |
 | noEnergy, noMaterial | Dark power bus or intake with the missing pack or ingredient. |
-| rockInWay, shipInWay | A rock seam or hull pointer at the muzzle and the specific reason in Systems. Hold fire until the host sends a shot. |
+| rockInWay, shipInWay | The sign shows a rock or a ship, and Systems the specific reason. Hold fire until the host sends a shot. |
 | noOperator | Empty control sockets and the post warning. |
-| none, waiting, coming, noRoute | Keep exact reasons in the inspector. Incoming gets a receiving cue, no route a broken link. |
+| none, waiting, coming, noRoute | Keep exact reasons in the inspector. The ring of the sign tells them apart: blue with a running light while something comes, yellow while it waits for a free bot, red when there is none or no way. No route adds a broken link. |
 | off, noRecipe | Closed switch or blank feed, stopped tools. |
 | unreachable, noCommand | Broken connection or disconnected controls. |
 | outputFull | Stopped exit gate and output warning. |
@@ -100,7 +100,7 @@ Every type inherits the damage, disconnection and editing rows below wherever th
 | destroyed | Drop the part from the skin. Brief debris only for confirmed destruction. Editing, separation and loss of sight do not imply a blast. |
 | rival | Visible health, running, aim and burn only. No private cause, recipe, input, stock, post or target inferred. |
 
-The first blocker sets the compact pin. A room can have several simultaneous reasons. Its inspector keeps the ordered list. Ore and wreck cells use the same live grid as collision. A dot is open space. Out-of-sight cells have no mineral art.
+Signs in `signs.ts` stand on the middle of every affected room from 6 pixels a cell on, 12 to 25 pixels wide and always upright. A room shows up to three reasons, most important first, as far as they fit. Its inspector lists all of them with the same colors. Rooms that work or have nothing to do get no sign. Close up a small check or dash tells why an idle machine rests. Ore and wreck cells use the same live grid as collision. A dot is open space. Out-of-sight cells have no mineral art.
 
 
 ## Contacts, change and evidence

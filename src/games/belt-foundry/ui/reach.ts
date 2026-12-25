@@ -24,7 +24,7 @@ export function drawReach(c: Pen, m: Placed, s: number, color: string, turn = 0)
     if (!all) c.closePath();
   };
   shape(far);
-  c.fillStyle = color + '1f';
+  c.fillStyle = color + '16';
   c.fill();
   c.strokeStyle = color;
   c.lineWidth = 1.5;

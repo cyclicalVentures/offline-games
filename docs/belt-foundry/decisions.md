@@ -14,8 +14,10 @@ Decisions made after the 0.9 redesign, all on 2026-12-25. A later one replaces a
 | Shortages | Every affected module shows it right on itself, small and clear: no energy, which good is missing, no operator, route blocked. A tap gives the exact reason and says if a delivery is on the way. Healthy rooms stay uncluttered |
 | Heavy variants | The heavy cannon, beam and shield come back. The old catalogue values are the start. No further technology tiers |
 | Cannon arcs | Light: all around, 360 degrees, with less range. Heavy: 225 degrees in total, centred on its front, with more range. Selecting or placing a gun shows its arc |
-| Beam and shield arcs | **Not confirmed** |
-| Ship builder | Components are organised in a view like a file tree |
+| Beam arcs | **Not confirmed.** Both beams keep the 160 degrees that the one beam had |
+| Shield arcs | **Not confirmed.** A shield has no arc. It covers everything on its ship within its radius, on all sides |
+| Ship builder | The parts list is a file tree that folds: Combat, then Cannons, Beams and Shields, then Light and Heavy. The interceptor stands beside those folders. Costs and details are at the parts |
+| What decides a fight | The layout of a ship and how well its bots can supply it, not only the number of guns. The signs on the rooms tell why |
 | Combat | It uses the bots, power, storage, routes and repairs that exist. No new micromanagement |
 | Publishing | Nothing goes public without his separate approval |
 | When bots get jobs | A bot that finishes, gives up or loses its job gets the next one at once, not at the next round. The host does this inside its normal ticks. How long bots take for things stays as it is unless he changes it |
@@ -41,3 +43,51 @@ The match runs at 10 ticks a second. These numbers are unchanged since 0.9.0.
 - Now a ship does it in the very tick in which something makes new work: a bot is free, a store has space for another packet, a reactor has one ready, a batch is done, something is damaged, ordered or floats beside it. The bot sets off in the same tick. See `core/looks.ts`.
 - If nothing changed, nothing is worked out again. Every ship still looks once a second anyway, in case something was missed.
 - What matters most, the ageing of requests, the share of bots kept for carrying and all reservations are the same as before.
+
+## Light and heavy
+
+The light ones are the modules that were there before. An older save goes on with them.
+
+| | Cells | Range | Arc in total | One shot | Seconds between shots | Operators | Materials |
+|---|---|---|---|---|---|---|---|
+| Light cannon | 2×1 | 45 | 360° | 40 damage, 1 steel, 5 energy | 2 | 1 | 16 steel, 4 motors |
+| Heavy cannon | 3×2 | 70 | 225° | 150 damage, 3 steel, 15 energy | 4 | 2 | 40 steel, 8 trusses, 8 motors |
+| Light beam | 2×1 | 38 | 160° | 24 damage, 25 energy | 1.5 | 1 | 8 steel, 4 control, 4 batteries |
+| Heavy beam | 3×2 | 54 | 160° | 120 damage, 110 energy | 3 | 2 | 16 steel, 8 control, 12 batteries |
+
+| | Cells | Covers | Stores | Energy for each damage | Operators | Materials |
+|---|---|---|---|---|---|---|
+| Light shield | 1×1 | 6 cells around it | 800 | 6 | 1 | 6 steel, 4 coolant, 4 batteries |
+| Heavy shield | 2×2 | 12 cells around it | 2400 | 5 | 1 | 18 steel, 12 coolant, 10 batteries |
+
+- The heavy ones have the same ratio to the light ones as in the 0.6 catalogue. 45 and 70 cells are the cannon ranges from that catalogue too. The one cannon until 0.9.4 reached 50 cells and turned 160 degrees.
+- The number of operators follows other machines of that size. It was not decided.
+- A light cannon fires from its middle and a heavy one from its front edge. Selecting or placing one draws its arc and range from the same numbers the gun uses.
+- Rivals still build light ones only. They count a heavy gun with its full damage when they judge a fight, but a heavy shield only like a light one.
+
+**Balance is not proven.** The matches between rivals only have light guns. How heavy ones do against people has to be played.
+
+## The way to a module decides a fight
+
+Measured in the simulation with `supply-line.test.ts`: one light cannon fires at one light shield. The cannon, one full reactor, ten bots and the ship are the same. Only corridors differ.
+
+| Way from the reactor to the shield | First hit on the hull | Shots soaked up before | Packets brought before | The sign on the shield |
+|---|---|---|---|---|
+| Short, two corridors | after 54 s | 27 | 58 | Energy, on the way. The reactor is nearly empty, it is the limit |
+| Eight corridors round, the short one was shot away | after 14 s | 7 | 11 | Energy, on the way. The reactor has plenty |
+| Cut off, both were shot away | after 6 s | 3 | 0 | Broken way and energy, both red. The reactor is full |
+
+- No free bot is overlooked meanwhile. With the short way more bots are free than there are packets to carry.
+- The arithmetic of four bots that only carry gives 200 energy a second for 2 cells and 91 for 6. The game brings less, because a packet is only sent for when there is space for it.
+- An empty shield did not say so before. It keeps 2 energy that is too little for one point of damage, and counted as charged. Now it shows it.
+
+## Open questions for Kenneth
+
+Nothing waits for these. The current choice stays until he says otherwise.
+
+| Question | Now | Other choices |
+|---|---|---|
+| Beam arcs | 160° for both | 360° for light and 225° for heavy, like the cannons |
+| Shield arcs | None, all sides | A shield that only covers the side it faces |
+| Space in front of a light cannon | Its front must stay free, like for every gun, although it turns all the way round | Let it stand in the middle of a ship |
+| Heavy modules for rivals | They build light ones | A heavy gun once somebody armed is about |

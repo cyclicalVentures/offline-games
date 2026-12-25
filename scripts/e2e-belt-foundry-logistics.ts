@@ -160,7 +160,7 @@ async function testCannon() {
   const inspectCannon = async () => {
     await key('systems');
     await p
-      .getByRole('button', { name: /Cannon/ })
+      .getByRole('button', { name: /Light cannon/ })
       .first()
       .tap();
   };

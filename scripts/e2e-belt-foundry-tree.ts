@@ -5,7 +5,7 @@ import { chromium, webkit, type Page } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { MODULES, MODULE_TYPES } from '../src/games/belt-foundry/shared';
 import { folders, pathTo } from '../src/games/belt-foundry/ui/tree';
-import { action, observe, pieces, reveal, tap } from './belt-foundry-input';
+import { action, grid, middle, observe, pieces, reveal, tap } from './belt-foundry-input';
 import { launch, mode, site, shot, solo } from './belt-foundry-play';
 
 assert.equal(mode, 'dev');
@@ -78,10 +78,21 @@ try {
     const before = await pieces(p);
     for (const t of ['cannon', 'heavyCannon', 'beam', 'heavyBeam', 'shield', 'heavyShield'] as const) {
       await tap(p, 'part:' + t);
-      await p.waitForTimeout(80);
+      await action(p, 'clearTool').waitFor();
+      assert.match(await p.locator('.drydock footer').innerText(), width > 535 ? new RegExp(MODULES[t].name.slice(0, 8)) : /Place/);
       await shot(p, name(t));
       await tap(p, 'clearTool');
     }
+    // Out of the list onto the grid in one go, with a mouse. The touch version is in `exerciseEditor`.
+    const from = await middle(action(p, 'part:interceptor'));
+    const to = await grid(p, -5, -3);
+    await p.mouse.move(from.x, from.y);
+    await p.mouse.down();
+    await p.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 4 });
+    await p.mouse.move(to.x, to.y, { steps: 4 });
+    await p.mouse.up();
+    assert.deepEqual((await pieces(p)).slice(before.length), [{ type: 'interceptor', rot: 0, x: -5, y: -3 }], 'dragged out once');
+    await tap(p, 'undo');
     await tap(p, 'partInfo:heavyCannon');
     await action(p, 'use:heavyCannon').waitFor();
     await shot(p, name('about'));

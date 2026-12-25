@@ -83,7 +83,7 @@ Mark damaged modules that cannot move in the editor by `health < 100`.
 | Player does | Command |
 |---|---|
 | Move, with or without a final heading | `move` |
-| Tap a rock, "Mine here" | `mine`. A drill cuts whatever is nearest by itself, also after a plain `move`. It reaches `ARC` to either side of straight ahead, and so do cannons and beams |
+| Tap a rock, "Mine here" | `mine`. A drill cuts whatever is nearest by itself, also after a plain `move`. How far each gun turns is `weapon.arc` in the catalogue, and `reachOf(module)` gives its whole area on the hull |
 | Throw goods out | `jettison`. This also turns collecting off for that ship, or its bots would bring everything straight back in |
 | High, medium, low | `setPriority` |
 | Recipe and "Stop producing when ship has" | `setRecipe`. Start new recipes with `DEFAULT_LIMIT` |

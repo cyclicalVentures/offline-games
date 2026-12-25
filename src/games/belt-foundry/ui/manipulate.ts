@@ -140,6 +140,11 @@ export function dragGrid(
     },
     { signal },
   );
+  // WebKit sends the rest of a touch that began in the list to the list, although the grid has
+  // captured it. Other browsers send it to the grid only, so nothing arrives twice.
+  tree.addEventListener('pointermove', (e) => update(e, false), { signal });
+  tree.addEventListener('pointerup', (e) => update(e, true), { signal });
+  tree.addEventListener('pointercancel', (e) => points.has(e.pointerId) && cancel(), { signal });
   surface.onpointerdown = (e) => start(e);
   surface.onpointermove = (e) => update(e, false);
   surface.onpointerup = (e) => update(e, true);

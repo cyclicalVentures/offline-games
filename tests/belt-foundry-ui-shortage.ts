@@ -24,14 +24,15 @@ export async function saveShortages(dark: boolean) {
     const steps = GROWTH.slice(0, 13).filter((s) => s.name !== 'more bunks');
     const hall = GROWTH.find((s) => s.name === 'more bunks')!.modules.filter((m) => m.type === 'corridor');
     const modules = [
-      ...STARTER.modules,
+      ...STARTER.modules.filter((m) => m.type !== 'wedge' || m.x !== 2),
+      at('corridor', 2, 1),
       ...hall,
       ...steps.flatMap((s) => s.modules),
-      at('heavyCannon', 2, 1),
+      at('heavyCannon', 3, 1),
       // Only armor leads there, so no bot can reach it.
       at('plating', 3, -6),
       at('interceptor', 4, -6),
-    ].filter((m, i, all) => all.findIndex((o) => o.x === m.x && o.y === m.y) === i && !(m.type === 'wedge' && m.x === 2));
+    ].filter((m, i, all) => all.findIndex((o) => o.x === m.x && o.y === m.y) === i);
     const hull = assemble(state, 0, 'Prospector', modules, { iron: 30, steel: 2 });
     Object.assign(hull, { x: first.x, y: first.y, heading: first.heading, collect: false });
     state.hulls = state.hulls.filter((h) => h !== first);

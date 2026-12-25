@@ -95,20 +95,12 @@ export function drive(m: Room, tick: number) {
     (!!own.energy?.incoming ||
       Object.values(own.input?.incoming ?? {}).some(Boolean) ||
       Object.values(own.storage?.incoming ?? {}).some(Boolean));
-  const disconnected = own?.status.blockers.some(
-    (b) =>
-      b.code === 'unreachable' ||
-      b.code === 'noCommand' ||
-      ('supply' in b && b.supply === 'noRoute') ||
-      (b.code === 'noOperator' && b.bot === 'noRoute'),
-  );
   return {
     active,
     running,
     powered,
     phase: progress ? progressAt(progress, tick) : active ? tick / 60 : 0,
     receiving,
-    disconnected,
   };
 }
 
@@ -272,6 +264,7 @@ const mechanism: Record<ModuleType, (e: Cue) => void> = {
   },
 };
 
+/** What a stopped machine looks like. The sign that names the reason comes on top, see `signs.ts`. */
 function signals(c: Pen, m: OwnModuleView, d: ReturnType<typeof drive>, w: number, h: number, tick: number) {
   const reasons = m.status.blockers;
   const has = (code: (typeof reasons)[number]['code']) => reasons.some((b) => b.code === code);
@@ -282,24 +275,6 @@ function signals(c: Pen, m: OwnModuleView, d: ReturnType<typeof drive>, w: numbe
     box(c, w - 43, 14, 12, 12, coral, 3);
   } else if (m.status.state === 'blocked' && m.health >= 30) {
     box(c, 6, 6, w - 12, h - 12, '#0b182b5d', 6);
-  }
-  if (d.disconnected) {
-    const x = w - 32,
-      y = h * 0.5;
-    box(c, x - 20, y - 16, 42, 32, ink, 7);
-    line(c, coral, 6, x - 16, y, x - 7, y, x - 7, y - 8);
-    line(c, coral, 6, x + 16, y, x + 7, y, x + 7, y + 8);
-    line(c, coral, 4, x - 5, y + 11, x + 5, y - 11);
-  }
-  if (has('shipInWay')) {
-    poly(c, ink, w - 5, h * 0.5, w - 38, h * 0.5 - 16, w - 38, h * 0.5 + 16);
-    poly(c, coral, w - 11, h * 0.5, w - 33, h * 0.5 - 9, w - 28, h * 0.5, w - 33, h * 0.5 + 9);
-  }
-  if (has('rockInWay')) {
-    const x = w - 21,
-      y = h / 2;
-    poly(c, ink, x - 14, y, x - 6, y - 15, x + 10, y - 11, x + 15, y + 6, x, y + 14, x - 11, y + 8);
-    line(c, brass, 5, x - 7, y + 8, x + 7, y - 8);
   }
   if (m.ready && m.ready > tick && MODULES[m.type].weapon) {
     const rest = Math.min(1, (m.ready - tick) / (MODULES[m.type].weapon!.reload * 10));
