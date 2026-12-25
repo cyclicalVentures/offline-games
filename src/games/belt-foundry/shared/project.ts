@@ -8,29 +8,29 @@ export interface ProjectSpec {
   bom: Record<ProjectModule, Stock>;
 }
 
-// The first entry is the 219-raw project from the v0.4 study. The others move
-// one or two assemblies between modules and stay within a narrow band of raw
-// material and machine time, which the tests check.
+// Four versions of the same project. Each moves one or two assemblies between
+// modules and stays within a narrow band of ore and machine time, which the
+// tests check.
 export const BLUEPRINTS: readonly ProjectSpec['bom'][] = [
   {
-    warpCore: { core: 3, exchanger: 2, battery: 2, control: 2 },
-    manifold: { truss: 6, core: 1, exchanger: 2, motor: 3 },
-    warpGnc: { nav: 3, radar: 2, control: 3, battery: 2 },
+    warpCore: { core: 6, exchanger: 6, battery: 6, control: 8 },
+    manifold: { truss: 24, core: 2, exchanger: 6, motor: 10 },
+    warpGnc: { nav: 6, radar: 6, control: 10, battery: 6 },
   },
   {
-    warpCore: { core: 3, exchanger: 1, battery: 3, control: 3 },
-    manifold: { truss: 8, core: 1, exchanger: 2, motor: 2 },
-    warpGnc: { nav: 3, radar: 2, control: 2, battery: 3 },
+    warpCore: { core: 6, exchanger: 4, battery: 10, control: 10 },
+    manifold: { truss: 28, core: 2, exchanger: 6, motor: 8 },
+    warpGnc: { nav: 6, radar: 6, control: 8, battery: 6 },
   },
   {
-    warpCore: { core: 2, exchanger: 3, battery: 4, control: 2 },
-    manifold: { truss: 8, core: 1, exchanger: 2, motor: 4 },
-    warpGnc: { nav: 3, radar: 3, control: 4, battery: 2 },
+    warpCore: { core: 6, exchanger: 8, battery: 6, control: 6 },
+    manifold: { truss: 24, core: 2, exchanger: 4, motor: 12 },
+    warpGnc: { nav: 6, radar: 8, control: 8, battery: 6 },
   },
   {
-    warpCore: { core: 4, exchanger: 2, battery: 2, control: 1 },
-    manifold: { truss: 6, core: 1, exchanger: 1, motor: 4 },
-    warpGnc: { nav: 2, radar: 3, control: 4, battery: 3 },
+    warpCore: { core: 6, exchanger: 6, battery: 8, control: 6 },
+    manifold: { truss: 20, core: 2, exchanger: 6, motor: 14 },
+    warpGnc: { nav: 6, radar: 8, control: 6, battery: 8 },
   },
 ];
 

@@ -1,4 +1,6 @@
+import { LAYOUT_WORDS, type LayoutCode } from './layout';
 import type { ModuleId, OrderId, ShipId, Tick } from './units';
+import type { Unfilled } from './view';
 
 /** Why the host refused a command, with words a player can read. */
 export const REASONS = {
@@ -22,26 +24,22 @@ export const REASONS = {
   offMap: 'That point is outside the belt.',
   routeFull: 'The route is full. Clear a waypoint first.',
   emptyRoute: 'There is no waypoint to remove.',
-  docked: 'Undock first.',
-  notDocked: 'Those ships are not docked.',
-  noAirlock: 'No free airlock fits there.',
-  noMiner: 'This ship has no mining arm.',
-  cannotFollow: 'A ship cannot follow or dock with itself.',
+  noDrill: 'This ship has no drill.',
   // Modules and cargo
   noModule: 'That module is gone.',
   wrongModule: 'That module cannot do this.',
-  wrongFactory: 'That factory cannot make this.',
+  wrongFab: 'That needs a higher fabricator.',
   noCargo: 'There is not that much on board.',
-  noRoom: 'There is no room for that.',
   tooManyTransfers: 'Finish or cancel a transfer first.',
   noTransfer: 'That transfer is already finished.',
+  outOfRange: 'Those two are too far apart for bots. Move them closer first.',
   // Construction
-  badLayout: 'Those parts do not fit together.',
+  badLayout: 'This design does not work yet.',
+  moving: 'Stop the ship first.',
+  damagedMove: 'A damaged module cannot move or turn until bots have repaired it.',
   obstructed: 'Something is in the way.',
-  notPlanned: 'That module is already built.',
   tooManyShips: 'You already command as many ships as the host allows.',
-  keepsHull: 'Taking that apart would split the hull.',
-  lastQuarters: 'Your last robots live there. Build other quarters first.',
+  nothingToDo: 'That changes nothing.',
   depotMax: 'Your depot account cannot grow further.',
   // Exchange
   noCash: 'Not enough free credits.',
@@ -60,7 +58,8 @@ export type RejectCode = keyof typeof REASONS;
 /** What an accepted command created. */
 export type Outcome =
   | { type: 'ship'; ship: ShipId }
-  | { type: 'modules'; modules: ModuleId[] }
+  /** What a refit did at once, and how many new modules still wait for materials. */
+  | { type: 'refit'; built: ModuleId[]; ghosts: ModuleId[] }
   | { type: 'transfer'; transfer: number }
   | {
       type: 'order';
@@ -71,6 +70,9 @@ export type Outcome =
       cash: number;
       /** Units still on the book or behind a trigger. */
       open: number;
+      /** Units cancelled at once because nothing matched them, and why. */
+      cut: number;
+      why: Unfilled | null;
     };
 
 /**
@@ -81,6 +83,27 @@ export type Receipt = {
   id: string;
   seq: number;
   tick: Tick;
-} & ({ ok: true; made: Outcome | null } | { ok: false; code: RejectCode; module?: ModuleId });
+} & (
+  | { ok: true; made: Outcome | null }
+  | {
+      ok: false;
+      code: RejectCode;
+      /** The module at fault, and its place in the list that was sent. */
+      module?: ModuleId;
+      at?: number;
+      /** What is wrong with a design that got `badLayout`. */
+      layout?: LayoutCode;
+    }
+);
 
-export const reasonFor = (receipt: Receipt) => (receipt.ok ? '' : REASONS[receipt.code]);
+export const reasonFor = (receipt: Receipt) =>
+  receipt.ok ? '' : receipt.layout ? LAYOUT_WORDS[receipt.layout] : REASONS[receipt.code];
+
+/** Why the rest of an order was cancelled, for the receipt and the order list. */
+export const UNFILLED_WORDS: Readonly<Record<Unfilled, string>> = {
+  noOffers: 'No more offers.',
+  budget: 'Your budget ran out.',
+  price: 'Other offers were past your price limit.',
+  ownOrder: 'The next offer was your own.',
+  cancelled: 'You cancelled it.',
+};

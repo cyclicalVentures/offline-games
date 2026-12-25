@@ -1,39 +1,15 @@
 import { GOODS, MADE, isGood, type Good, type MadeGood, type Stock } from './goods';
-import type { Blueprint, Placed } from './layout';
+import type { Blueprint, DesignPart, Placed } from './layout';
 import { isModuleType } from './modules';
-import { GRID_MAX, GRID_MIN, TURN, type DepositId, type ModuleId, type OrderId, type ShipId } from './units';
+import { GRID_MAX, GRID_MIN, TURN, type ModuleId, type OrderId, type RockId, type ShipId } from './units';
 
 export type Side = 'buy' | 'sell';
 export const ORDER_KINDS = ['market', 'limit', 'stop', 'stopLimit'] as const;
 export type OrderKind = (typeof ORDER_KINDS)[number];
 
-/** What robots do. Each kind has a default priority that a preset or a player can change. */
-export const TASKS = [
-  /** Energy packets to modules that are running low. */
-  'energy',
-  /** Ingredients to factories. */
-  'supply',
-  /** Finished goods and ore out of small output bins. */
-  'clear',
-  /** Transfers and stock rules between ships and the depot. */
-  'transfer',
-  'build',
-  'repair',
-  /** Steel to cannons and interceptors. */
-  'ammo',
-  /** Energy packets to capacitors. */
-  'charge',
-] as const;
-export type Task = (typeof TASKS)[number];
-/** 1 waits longest, 9 goes first. */
-export type Priority = number;
-export const PRESETS = ['industrial', 'trading', 'combat'] as const;
-export type Preset = (typeof PRESETS)[number];
-export const PRESET_PRIORITIES: Readonly<Record<Preset, Readonly<Record<Task, Priority>>>> = {
-  industrial: { energy: 6, supply: 5, clear: 5, transfer: 7, build: 6, repair: 6, ammo: 3, charge: 3 },
-  trading: { energy: 6, supply: 4, clear: 4, transfer: 8, build: 5, repair: 6, ammo: 3, charge: 3 },
-  combat: { energy: 8, supply: 3, clear: 3, transfer: 5, build: 4, repair: 8, ammo: 8, charge: 7 },
-};
+/** How much a module matters when bots choose what to do next. */
+export const PRIORITIES = ['low', 'medium', 'high'] as const;
+export type Priority = (typeof PRIORITIES)[number];
 
 export const STANCES = ['hold', 'defend', 'attack'] as const;
 /**
@@ -43,86 +19,88 @@ export const STANCES = ['hold', 'defend', 'attack'] as const;
  */
 export type Stance = (typeof STANCES)[number];
 
-export interface MoveTo {
-  ship: ShipId;
-  x: number;
-  y: number;
-  /** Final heading. Null keeps the direction of travel. */
-  heading: number | null;
-}
+/** A fabricator stops at this many finished units on board unless the player says otherwise. */
+export const DEFAULT_LIMIT = 20;
 
 /**
- * Everything a player can ask for. Ship, deposit and order numbers are the ones
- * in that player's own view. The host decides every outcome and answers each
- * command with one receipt.
+ * Everything a player can ask for. Ships, modules, rocks and orders go by the
+ * numbers in the view. The host decides every outcome and answers each command
+ * with one receipt.
  *
  * `queue: true` adds a waypoint after the current route. `false` replaces it.
  */
 export type Command =
-  /** One order for a ship or a whole formation. Rejected as a unit if any ship cannot take it. */
-  | { type: 'move'; moves: MoveTo[]; queue: boolean }
-  /** Fly into mining range of ore, a wreck or debris and work it until full or empty. */
-  | { type: 'mine'; ship: ShipId; deposit: DepositId; queue: boolean }
-  /** Fly to a free spot inside robot range of the depot. */
+  /** Fly there. Null as heading keeps the direction of travel. */
+  | { type: 'move'; ship: ShipId; x: number; y: number; heading: number | null; queue: boolean }
+  /** Fly up to a rock and stay with it until nothing is left that its drills can reach. */
+  | { type: 'mine'; ship: ShipId; rock: RockId; queue: boolean }
+  /** Fly to a free spot where bots can cross to the depot. */
   | { type: 'visitDepot'; ship: ShipId; queue: boolean }
-  /** Pair an airlock with one of your own ships. */
-  | { type: 'dock'; ship: ShipId; target: ShipId; queue: boolean }
-  /** Robots finish crossing first, then the ships part. */
-  | { type: 'undock'; ship: ShipId }
-  | { type: 'follow'; ship: ShipId; target: ShipId }
   | { type: 'undoWaypoint'; ship: ShipId }
-  /** Clears the route and the mining target. */
+  /** Clears the route and comes to rest. */
   | { type: 'stop'; ship: ShipId }
   | { type: 'rename'; ship: ShipId; name: string }
-  /** Null returns the module to its ship's defaults. */
-  | { type: 'setPriority'; ship: ShipId; module: ModuleId; priority: Priority | null }
-  | { type: 'setPreset'; ship: ShipId; preset: Preset }
-  /** Null returns the task to the preset's value. */
-  | { type: 'setTaskPriority'; ship: ShipId; task: Task; priority: Priority | null }
+  | { type: 'setPriority'; ship: ShipId; module: ModuleId; priority: Priority }
   | { type: 'setActive'; ship: ShipId; module: ModuleId; on: boolean }
-  /** `limit` pauses the factory once this ship and your depot account hold that many. */
+  /**
+   * What a fabricator makes. `limit` stops it once the ship has that many, null
+   * for no limit. Another recipe cancels the running batch at once and gives its
+   * ingredients back.
+   */
   | { type: 'setRecipe'; ship: ShipId; module: ModuleId; good: MadeGood | null; limit: number | null }
+  /** Goods a storage room takes. Null for everything. Bots move out what no longer belongs. */
+  | { type: 'setStorage'; ship: ShipId; module: ModuleId; allow: Good[] | null }
+  /** Whether bots bring in loose goods that float near this ship. */
+  | { type: 'setCollect'; ship: ShipId; on: boolean }
+  /** Bots carry these goods between two of your ships, or a ship and the depot, while both are in reach. */
+  | { type: 'transfer'; from: ShipId | 'depot'; to: ShipId | 'depot'; goods: Stock }
+  | { type: 'cancelTransfer'; transfer: number }
+  /** Drops cargo outside, where anyone can collect it. */
+  | { type: 'jettison'; ship: ShipId; goods: Stock }
   /**
-   * Standing cargo rule. While the depot is in robot range they load up to
-   * `min` and unload anything above `max`. `min` is also held back from
-   * transfers. Null removes that side.
+   * The whole design a ship should have. Modules keep their `id`, new ones have
+   * null, and installed ones that are not listed are taken apart. The ship has to
+   * be still. Everything whose materials are on board happens at once, the rest
+   * waits as ghosts until bots have brought what is missing.
    */
-  | { type: 'setStockRule'; ship: ShipId; good: Good; min: number | null; max: number | null }
-  /** Robots carry these amounts between this ship and the depot or a docked ship. */
-  | { type: 'transfer'; ship: ShipId; with: ShipId | 'depot'; load: Stock; unload: Stock }
-  | { type: 'cancelTransfer'; ship: ShipId; transfer: number }
-  /** Drops cargo outside as debris anyone can collect. */
-  | { type: 'jettison'; ship: ShipId; stock: Stock }
-  /** Plans new modules on an existing hull. Robots bring the parts and install them. */
-  | { type: 'build'; ship: ShipId; modules: Placed[] }
-  /** Takes modules apart. Their parts return to cargo. */
-  | { type: 'remove'; ship: ShipId; modules: ModuleId[] }
-  /** Drops planned or unfinished modules. Parts already delivered are carried back. */
-  | { type: 'cancelBuild'; ship: ShipId; modules: ModuleId[] }
+  | { type: 'refit'; ship: ShipId; modules: DesignPart[] }
+  /** Forgets everything a refit has not done yet. Materials already brought float free. */
+  | { type: 'cancelRefit'; ship: ShipId }
   /**
-   * Starts a new hull against one of the parent's airlocks. `connect` is the
-   * index of the blueprint airlock that pairs with it and gets built first.
+   * Lays out a new ship or station within bot range of one of your ships. Bots
+   * carry the materials over from ships and the depot nearby. `x`, `y` is where
+   * the middle of the design goes.
    */
-  | { type: 'buildShip'; parent: ShipId; airlock: ModuleId; blueprint: Blueprint; connect: number }
+  | {
+      type: 'buildShip';
+      near: ShipId;
+      x: number;
+      y: number;
+      heading: number;
+      blueprint: Blueprint;
+    }
   /** Spends goods from your depot account on more storage there. */
   | { type: 'expandDepot' }
-  | { type: 'setStance'; ships: ShipId[]; stance: Stance }
+  | { type: 'setStance'; ship: ShipId; stance: Stance }
   /**
-   * Close to range and fire at one module of a rival ship in sight. `target`
-   * only says which hull it is on. The order ends when the module is gone.
+   * Close to range and fire at one module of a rival ship in sight. The order
+   * ends when the module is gone.
    */
-  | { type: 'attack'; ships: ShipId[]; target: ShipId; module: ModuleId }
+  | { type: 'attack'; ship: ShipId; target: ShipId; module: ModuleId }
   | {
       type: 'placeOrder';
       kind: OrderKind;
       side: Side;
       good: Good;
       qty: number;
-      /** The worst price per unit you accept, in cents. */
-      limit: number;
+      /**
+       * The worst price per unit you accept, in cents. Needed for limit and stop
+       * limit orders. Must be null for market and stop orders, which take any price.
+       */
+      limit: number | null;
       /** Trade price that wakes a stop order. Null for market and limit orders. */
       stop: number | null;
-      /** Optional ceiling on what a market buy may cost in total. */
+      /** The most a market or stop buy may cost in total. Null allows all free cash. */
       maxSpend: number | null;
     }
   | { type: 'cancelOrder'; order: OrderId }
@@ -161,27 +139,29 @@ const record = (v: unknown): v is Fields => typeof v === 'object' && v !== null 
 const list = (v: unknown, max: number, check: (v: unknown) => boolean) =>
   Array.isArray(v) && v.length > 0 && v.length <= max && v.every(check);
 const unique = (v: unknown) => new Set(v as unknown[]).size === (v as unknown[]).length;
-const priority = (v: unknown) => orNull(v, (p) => whole(p, 1, 9));
 const name = (v: unknown) =>
   typeof v === 'string' && v.trim() === v && v.length > 0 && v.length <= MAX_NAME && !/[\p{Cc}<>]/u.test(v);
 const stock = (v: unknown): v is Stock =>
   record(v) && Object.entries(v).every(([good, n]) => isGood(good) && whole(n, 1, MAX_QTY));
-const placed = (v: unknown): v is Placed =>
-  record(v) &&
+const spot = (v: Fields) =>
   isModuleType(v.type) &&
   whole(v.x, GRID_MIN, GRID_MAX) &&
   whole(v.y, GRID_MIN, GRID_MAX) &&
-  whole(v.rot, 0, 3) &&
-  Object.keys(v).length === 4;
+  whole(v.rot, 0, 3);
+const placed = (v: unknown): v is Placed => record(v) && spot(v) && Object.keys(v).length === 4;
+const designed = (v: unknown): v is DesignPart =>
+  record(v) && spot(v) && orNull(v.id, id) && Object.keys(v).length === 5;
+const design = (v: unknown) => {
+  if (!list(v, MAX_BLUEPRINT, designed)) return false;
+  const ids = (v as DesignPart[]).flatMap((m) => (m.id === null ? [] : [m.id]));
+  return unique(ids);
+};
 const blueprint = (v: unknown): v is Blueprint =>
   record(v) && name(v.name) && list(v.modules, MAX_BLUEPRINT, placed) && Object.keys(v).length === 2;
-const moveTo = (v: unknown) =>
-  record(v) &&
-  id(v.ship) &&
-  whole(v.x, -MAX_COORDINATE, MAX_COORDINATE) &&
-  whole(v.y, -MAX_COORDINATE, MAX_COORDINATE) &&
-  orNull(v.heading, (h) => whole(h, 0, TURN - 1)) &&
-  Object.keys(v).length === 4;
+const place = (v: unknown) => whole(v, -MAX_COORDINATE, MAX_COORDINATE);
+const heading = (v: unknown) => whole(v, 0, TURN - 1);
+const end = (v: unknown) => v === 'depot' || id(v);
+const price = (v: unknown) => orNull(v, (n) => whole(n, 1, MAX_PRICE));
 
 type Checks = {
   [T in CommandType]: {
@@ -190,21 +170,13 @@ type Checks = {
 };
 const oneOf = (values: readonly unknown[]) => (v: unknown) => values.includes(v);
 const checks: Checks = {
-  move: {
-    moves: (v) => list(v, 64, moveTo) && unique((v as MoveTo[]).map((m) => m.ship)),
-    queue: flag,
-  },
-  mine: { ship: id, deposit: id, queue: flag },
+  move: { ship: id, x: place, y: place, heading: (v) => orNull(v, heading), queue: flag },
+  mine: { ship: id, rock: id, queue: flag },
   visitDepot: { ship: id, queue: flag },
-  dock: { ship: id, target: id, queue: flag },
-  undock: { ship: id },
-  follow: { ship: id, target: id },
   undoWaypoint: { ship: id },
   stop: { ship: id },
   rename: { ship: id, name },
-  setPriority: { ship: id, module: id, priority },
-  setPreset: { ship: id, preset: oneOf(PRESETS) },
-  setTaskPriority: { ship: id, task: oneOf(TASKS), priority },
+  setPriority: { ship: id, module: id, priority: oneOf(PRIORITIES) },
   setActive: { ship: id, module: id, on: flag },
   setRecipe: {
     ship: id,
@@ -212,29 +184,28 @@ const checks: Checks = {
     good: (v) => orNull(v, oneOf(MADE)),
     limit: (v) => orNull(v, (n) => whole(n, 1, MAX_QTY)),
   },
-  setStockRule: {
+  setStorage: {
     ship: id,
-    good: isGood,
-    min: (v) => orNull(v, (n) => whole(n, 0, MAX_QTY)),
-    max: (v) => orNull(v, (n) => whole(n, 0, MAX_QTY)),
+    module: id,
+    allow: (v) => orNull(v, (goods) => list(goods, GOODS.length, isGood) && unique(goods)),
   },
-  transfer: { ship: id, with: (v) => v === 'depot' || id(v), load: stock, unload: stock },
-  cancelTransfer: { ship: id, transfer: id },
-  jettison: { ship: id, stock },
-  build: { ship: id, modules: (v) => list(v, MAX_BLUEPRINT, placed) },
-  remove: { ship: id, modules: (v) => list(v, MAX_BLUEPRINT, id) && unique(v) },
-  cancelBuild: { ship: id, modules: (v) => list(v, MAX_BLUEPRINT, id) && unique(v) },
-  buildShip: { parent: id, airlock: id, blueprint, connect: (v) => whole(v, 0, MAX_BLUEPRINT - 1) },
+  setCollect: { ship: id, on: flag },
+  transfer: { from: end, to: end, goods: stock },
+  cancelTransfer: { transfer: id },
+  jettison: { ship: id, goods: stock },
+  refit: { ship: id, modules: design },
+  cancelRefit: { ship: id },
+  buildShip: { near: id, x: place, y: place, heading, blueprint },
   expandDepot: {},
-  setStance: { ships: (v) => list(v, 64, id) && unique(v), stance: oneOf(STANCES) },
-  attack: { ships: (v) => list(v, 64, id) && unique(v), target: id, module: id },
+  setStance: { ship: id, stance: oneOf(STANCES) },
+  attack: { ship: id, target: id, module: id },
   placeOrder: {
     kind: oneOf(ORDER_KINDS),
     side: oneOf(['buy', 'sell']),
     good: oneOf(GOODS),
     qty: (v) => whole(v, 1, MAX_QTY),
-    limit: (v) => whole(v, 1, MAX_PRICE),
-    stop: (v) => orNull(v, (n) => whole(n, 1, MAX_PRICE)),
+    limit: price,
+    stop: price,
     maxSpend: (v) => orNull(v, (n) => whole(n, 1, Number.MAX_SAFE_INTEGER)),
   },
   cancelOrder: { order: id },
@@ -249,12 +220,14 @@ export function parseCommand(value: unknown): Command | null {
   if (Object.keys(value).length !== fields.length + 1) return null;
   if (!fields.every(([field, check]) => Object.hasOwn(value, field) && check(value[field]))) return null;
   const c = value as Command;
-  if (c.type === 'setStockRule' && c.min !== null && c.max !== null && c.max < c.min) return null;
-  if (c.type === 'transfer' && !Object.keys(c.load).length && !Object.keys(c.unload).length) return null;
-  if (c.type === 'placeOrder' && (c.stop !== null) !== (c.kind === 'stop' || c.kind === 'stopLimit'))
-    return null;
-  if (c.type === 'placeOrder' && c.maxSpend !== null && (c.kind !== 'market' || c.side !== 'buy'))
-    return null;
+  if (c.type === 'transfer' && (c.from === c.to || !Object.keys(c.goods).length)) return null;
+  if (c.type === 'jettison' && !Object.keys(c.goods).length) return null;
+  if (c.type === 'placeOrder') {
+    const waits = c.kind === 'stop' || c.kind === 'stopLimit';
+    const capped = c.kind === 'limit' || c.kind === 'stopLimit';
+    if ((c.stop !== null) !== waits || (c.limit !== null) !== capped) return null;
+    if (c.maxSpend !== null && (capped || c.side !== 'buy')) return null;
+  }
   return c;
 }
 

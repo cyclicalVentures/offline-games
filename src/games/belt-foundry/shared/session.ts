@@ -4,9 +4,6 @@ import type { Receipt } from './receipts';
 import type { Seat, Tick } from './units';
 import type { View } from './view';
 
-export const SKILLS = ['easy', 'normal', 'hard'] as const;
-/** Changes how far ahead rivals plan and how quickly they react. Never what they own or see. */
-export type Skill = (typeof SKILLS)[number];
 export const MAX_RIVALS = 4;
 export const MAX_HUMANS = 2;
 
@@ -15,9 +12,13 @@ export interface MatchOptions {
   seed: number | null;
   /** Industrial rivals that can win. Market traders are always present and cannot. */
   rivals: number;
-  skill: Skill;
+  /**
+   * The short solo lesson. No rivals, a rock close by, the drill still to be
+   * built and materials for it and a Fabricator I on board. Solo only.
+   */
+  practice: boolean;
 }
-export const DEFAULT_OPTIONS: MatchOptions = { seed: null, rivals: 3, skill: 'normal' };
+export const DEFAULT_OPTIONS: MatchOptions = { seed: null, rivals: 3, practice: false };
 
 export interface LobbySeat {
   seat: Seat;
@@ -77,7 +78,7 @@ export interface BeltSession {
   readonly pause: PauseView | null;
   /** Null until the match starts. Replaced, never mutated. */
   readonly view: View | null;
-  /** Smooth ship positions for drawing at display rate. */
+  /** Smooth positions of ships and rocks for drawing at display rate. */
   readonly poses: PoseBuffer;
   /** Commands the host has not confirmed yet, oldest first. They survive a reload. */
   readonly pending: readonly Envelope[];

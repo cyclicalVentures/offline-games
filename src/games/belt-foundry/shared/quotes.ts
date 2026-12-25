@@ -1,31 +1,53 @@
 import type { Side } from './commands';
 import { GOODS, type Good, type Stock } from './goods';
-import type { BookView, View } from './view';
+import type { BookView, Unfilled, View } from './view';
 
 export interface Quote {
-  /** Units the visible book can fill right now. */
+  /** Units the book can fill right now. */
   filled: number;
   /** Cents for those units. */
   cash: number;
   /** Price of the last unit, or null when nothing fills. */
   worst: number | null;
+  /** Units that would stay unfilled, and why. */
+  left: number;
+  why: Unfilled | null;
+}
+export interface QuoteRules {
+  /** The worst price per unit. Leave it out for a market order. */
+  limit?: number | null;
+  /** The most it may cost in total. Only for buying. */
+  maxSpend?: number | null;
 }
 
 /**
- * What an order would do against the five visible levels. A preview only: the
- * book can change before the host receives it, so send a limit with the order.
+ * What an order would do against the visible book. A preview only: the book can
+ * change before the host receives the order. Your own orders are not told apart.
  */
-export function quote(book: BookView, side: Side, qty: number, limit?: number): Quote {
+export function quote(book: BookView, side: Side, qty: number, rules: QuoteRules = {}): Quote {
+  const { limit = null, maxSpend = null } = rules;
   const levels = side === 'buy' ? book.asks : book.bids;
-  const result: Quote = { filled: 0, cash: 0, worst: null };
+  const result: Quote = { filled: 0, cash: 0, worst: null, left: qty, why: null };
   for (const [price, available] of levels) {
-    if (limit !== undefined && (side === 'buy' ? price > limit : price < limit)) break;
-    const n = Math.min(available, qty - result.filled);
-    if (n <= 0) break;
-    result.filled += n;
-    result.cash += n * price;
-    result.worst = price;
+    if (!result.left) break;
+    if (limit !== null && (side === 'buy' ? price > limit : price < limit)) {
+      result.why = 'price';
+      return result;
+    }
+    let n = Math.min(available, result.left);
+    if (maxSpend !== null && side === 'buy') n = Math.min(n, Math.floor((maxSpend - result.cash) / price));
+    if (n > 0) {
+      result.filled += n;
+      result.left -= n;
+      result.cash += n * price;
+      result.worst = price;
+    }
+    if (n < available && result.left) {
+      result.why = 'budget';
+      return result;
+    }
   }
+  if (result.left) result.why = 'noOffers';
   return result;
 }
 

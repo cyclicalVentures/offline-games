@@ -24,8 +24,8 @@ export type Good = RawGood | MadeGood;
 /** Whole units of each good. A missing good is zero. */
 export type Stock = Partial<Record<Good, number>>;
 
-export type Sector =
-  'metalworks' | 'chemical' | 'electronics' | 'mechanical' | 'advancedElectronics' | 'systems';
+/** Which fabricator a recipe needs at least. Higher ones run every lower recipe too. */
+export type Tier = 1 | 2 | 3;
 
 export interface Recipe {
   good: MadeGood;
@@ -33,38 +33,38 @@ export interface Recipe {
   /** Units finished by one batch. */
   output: number;
   seconds: number;
-  sector: Sector;
+  tier: Tier;
 }
 
-const recipe = (good: MadeGood, sector: Sector, output: number, seconds: number, inputs: Stock): Recipe => ({
+const recipe = (good: MadeGood, tier: Tier, output: number, seconds: number, inputs: Stock): Recipe => ({
   good,
   inputs,
   output,
   seconds,
-  sector,
+  tier,
 });
 
 export const RECIPES: Readonly<Record<MadeGood, Recipe>> = {
-  steel: recipe('steel', 'metalworks', 3, 6, { iron: 3, carbon: 1 }),
-  wire: recipe('wire', 'metalworks', 4, 5, { copper: 2 }),
-  coolant: recipe('coolant', 'chemical', 3, 6, { ice: 2 }),
-  polymer: recipe('polymer', 'chemical', 3, 8, { carbon: 2, silica: 1 }),
-  wafer: recipe('wafer', 'electronics', 3, 9, { silica: 2, carbon: 1 }),
-  control: recipe('control', 'electronics', 2, 12, { wire: 2, wafer: 2, polymer: 1 }),
-  truss: recipe('truss', 'mechanical', 2, 12, { steel: 3, polymer: 1 }),
-  motor: recipe('motor', 'mechanical', 2, 15, { steel: 2, wire: 2, control: 1 }),
-  exchanger: recipe('exchanger', 'mechanical', 2, 16, { steel: 3, coolant: 2, motor: 1 }),
-  battery: recipe('battery', 'advancedElectronics', 2, 18, { wire: 2, polymer: 2, wafer: 1, coolant: 1 }),
-  radar: recipe('radar', 'advancedElectronics', 2, 20, { wire: 2, wafer: 3, control: 2, motor: 1 }),
-  core: recipe('core', 'systems', 1, 30, { steel: 3, control: 2, exchanger: 2, battery: 1, stellium: 1 }),
-  nav: recipe('nav', 'systems', 1, 35, { radar: 2, control: 2, battery: 2, stellium: 1 }),
+  steel: recipe('steel', 1, 6, 6, { iron: 6, carbon: 2 }),
+  wire: recipe('wire', 1, 8, 6, { copper: 4 }),
+  coolant: recipe('coolant', 1, 6, 6, { ice: 4 }),
+  polymer: recipe('polymer', 1, 6, 7, { carbon: 4, silica: 2 }),
+  wafer: recipe('wafer', 1, 6, 8, { silica: 4, carbon: 2 }),
+  control: recipe('control', 2, 4, 10, { wire: 4, wafer: 4, polymer: 2 }),
+  truss: recipe('truss', 2, 4, 10, { steel: 6, polymer: 2 }),
+  motor: recipe('motor', 2, 4, 12, { steel: 4, wire: 4, control: 2 }),
+  exchanger: recipe('exchanger', 2, 4, 13, { steel: 6, coolant: 4, motor: 2 }),
+  battery: recipe('battery', 2, 4, 14, { wire: 4, polymer: 4, wafer: 2, coolant: 2 }),
+  radar: recipe('radar', 3, 4, 16, { wire: 4, wafer: 6, control: 4, motor: 2 }),
+  core: recipe('core', 3, 2, 24, { steel: 6, control: 4, exchanger: 4, battery: 2, stellium: 2 }),
+  nav: recipe('nav', 3, 2, 28, { radar: 4, control: 4, battery: 4, stellium: 2 }),
 };
 
 export interface GoodInfo {
   name: string;
   ticker: string;
-  /** 0 is mined. Each factory step adds one. */
-  tier: number;
+  /** 0 is mined. Each step of manufacturing adds one. */
+  step: number;
   /**
    * An opening value in cents, used to seed quotes and plans. It is never a
    * market price. Prices come only from executed orders.
@@ -116,7 +116,7 @@ export const GOOD_INFO: Readonly<Record<Good, GoodInfo>> = (() => {
   return Object.fromEntries(
     GOODS.map((good) => {
       const [name, ticker] = names[good];
-      return [good, { name, ticker, tier: tier[good], reference: credits[good] * CREDIT }];
+      return [good, { name, ticker, step: tier[good], reference: credits[good] * CREDIT }];
     }),
   ) as Record<Good, GoodInfo>;
 })();

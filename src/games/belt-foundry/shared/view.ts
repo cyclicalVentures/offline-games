@@ -1,9 +1,10 @@
-import type { OrderKind, Preset, Priority, Side, Stance, Task } from './commands';
+import type { OrderKind, Priority, Side, Stance } from './commands';
 import type { Good, MadeGood, Stock } from './goods';
-import type { Cell, Motion } from './layout';
+import type { Cell, Handling } from './layout';
 import type { ModuleType, ProjectModule } from './modules';
 import type { ProjectSpec } from './project';
-import type { DepositId, ModuleId, OrderId, Rot, Seat, ShipId, Tick, WorkerId } from './units';
+import type { Status } from './status';
+import type { BotId, ModuleId, OrderId, PileId, RockId, Rot, Seat, ShipId, Tick } from './units';
 
 /**
  * Everything one seat may know. The host builds it field by field for that seat
@@ -19,16 +20,25 @@ export interface View {
   match: string;
   seat: Seat;
   tick: Tick;
+  /** The short solo lesson: no rivals, and the drill is still to be built. */
+  practice: boolean;
   map: MapView;
-  /** The shared bills for the three project modules. */
+  /** The shared bills for the three megaproject modules. */
   project: ProjectSpec;
   corps: Record<Seat, CorpView>;
   me: OwnCorpView;
-  /** Your ships, and rival ships inside your sight right now. */
+  /** Your ships and stations, and rival ones inside your sight right now. */
   ships: Record<ShipId, ShipView>;
   /** Where rivals were last seen. Removed once you look and they are gone. */
   contacts: Record<ShipId, ContactView>;
-  deposits: Record<DepositId, DepositView>;
+  /** Asteroids and wrecks you have discovered. */
+  rocks: Record<RockId, RockView>;
+  /** Loose goods floating inside your sight right now. */
+  piles: Record<PileId, PileView>;
+  /** All of your bots, wherever they are. */
+  bots: Record<BotId, BotView>;
+  /** Rival bots aboard or near ships in sight. What they carry and why stays private. */
+  others: Record<BotId, OtherBotView>;
   market: Record<Good, BookView>;
   news: Record<number, ContractView>;
   /** Shots in flight and beams from the last second that you could see. */
@@ -41,12 +51,11 @@ export interface View {
 export interface MapView {
   /** Distance from the middle to the edge of the belt. */
   radius: number;
+  /** A fixed round station in the middle. Everyone has an account there. */
   depot: {
     x: number;
     y: number;
     radius: number;
-    /** Robots cross from an airlock to the depot's edge within this distance. */
-    reach: number;
     /** No fighting inside this distance from the middle. */
     safe: number;
   };
@@ -63,8 +72,11 @@ export interface MapView {
 export interface CorpView {
   name: string;
   human: boolean;
-  /** Parts installed towards each project module on this corporation's best hull. Public. */
-  project: Record<ProjectModule, { installed: number; needed: number; online: boolean }>;
+  /**
+   * Progress on each megaproject module on this corporation's best ship.
+   * Public. `running` means built, staffed and powered right now.
+   */
+  project: Record<ProjectModule, { installed: number; needed: number; built: boolean; running: boolean }>;
   conceded: boolean;
   offersDraw: boolean;
   /**
@@ -81,9 +93,9 @@ export interface OwnCorpView {
   cashHeld: number;
   depot: {
     stock: Stock;
-    /** The part of `stock` promised to open sell orders and robots on their way. */
+    /** The part of `stock` promised to open sell orders and bots on their way. */
     held: Stock;
-    /** Space kept for open buy orders and robots bringing cargo. */
+    /** Space kept for open buy orders and bots bringing cargo. */
     incoming: number;
     capacity: number;
     /** Null once fully expanded. */
@@ -93,8 +105,8 @@ export interface OwnCorpView {
   orders: Record<OrderId, OrderView>;
   /** Your last 40 trades, by rising number. */
   fills: Record<number, FillView>;
-  /** Robots that are not on one of your hulls. */
-  outside: Record<WorkerId, WorkerView>;
+  /** Unfinished transfers between two of your ships, or a ship and the depot. */
+  transfers: Record<number, TransferView>;
 }
 
 export interface ShipBase {
@@ -110,12 +122,12 @@ export interface ShipBase {
   y: number;
   heading: number;
   at: Tick;
-  /** The hull point, in world units from cell (0, 0), that sits at `x`, `y`. */
+  /** The hull point, in world units from the corner of cell (0, 0), that sits at `x`, `y`. Never changes. */
   pivot: Cell;
   /** Distance from the pivot to the farthest corner. */
   radius: number;
-  /** Docked ships you can see. */
-  docked: ShipId[];
+  /** Nobody steers it: no working command module. Drills can take it apart once it is abandoned. */
+  derelict: boolean;
 }
 export type ShipView = OwnShipView | RivalShipView;
 
@@ -128,9 +140,14 @@ export interface RivalModuleView {
   x: number;
   y: number;
   rot: Rot;
-  built: boolean;
-  /** Damage left before it breaks, from 0 to 100. */
+  /** From 1 to 100. Draw cracks below 75, 50 and 25. Under 30 it stops working. */
   health: number;
+  /** Running right now, as anyone can tell by looking at it. */
+  running: boolean;
+  /** Only on thrusters, see `OwnModuleView.burn`. */
+  burn?: [push: number, side: number];
+  /** Only on guns, see `OwnModuleView.aim`. */
+  aim?: number;
 }
 
 export interface OwnShipView extends ShipBase {
@@ -139,174 +156,218 @@ export interface OwnShipView extends ShipBase {
   route: WaypointView[];
   activity: ShipActivity;
   /** How it handles with its current cargo, working thrusters and damage. */
-  motion: Motion;
-  mass: number;
-  depotInReach: boolean;
-  /** The deposit its mining arms work on. */
-  mining: DepositId | null;
+  handling: Handling;
+  /** Stopped, so that a new design can be applied. */
+  still: boolean;
   stance: Stance;
   target: ShipId | null;
-  preset: Preset;
-  /** Current priority of each kind of work, after any change you made. */
-  priorities: Record<Task, Priority>;
+  /** Bots bring in loose goods floating near this ship. */
+  collect: boolean;
+  /** What its bots can reach through an airlock right now. */
+  near: { ships: ShipId[]; depot: boolean };
+  /** Installed modules, whole or damaged. */
   modules: Record<ModuleId, OwnModuleView>;
+  /** Planned modules that still wait for materials. They become modules at once when those arrive. */
+  ghosts: Record<ModuleId, GhostView>;
   cargo: CargoView;
   energy: EnergyView;
-  robots: { total: number; idle: number };
-  workers: Record<WorkerId, WorkerView>;
-  /** Jobs in progress and requests waiting for a free robot, most urgent first. At most 40. */
-  work: WorkView[];
-  transfers: Record<number, TransferView>;
-  rules: Partial<Record<Good, { min: number | null; max: number | null }>>;
-  /** Units of parts that planned and damaged modules still lack. */
-  shortage: Stock;
+  /** Bots that live here, how many of them rest, and how many posts are staffed out of those wanted. */
+  crew: { bots: number; resting: number; staffed: number; posts: number };
+  /** Materials its ghosts and damaged modules lack, beyond what is on board. */
+  missing: Stock;
 }
 
 export type ShipActivity =
   | 'holding'
   | 'moving'
   | 'mining'
-  | 'docking'
-  | 'docked'
   /** Has a target. Its guns fire as soon as it is in range. */
   | 'fighting'
-  /** Waiting for robots to come home before parting. */
-  | 'undocking'
-  /** A new hull that cannot fly yet. */
-  | 'underConstruction'
+  /** A new ship that still lacks something it needs to work. */
+  | 'foundation'
   | 'noCommand'
+  /** Nobody at the controls yet. */
+  | 'noPilot'
   | 'noThrust'
-  /** Thrusters are out of energy. The crew is bringing more. */
+  /** Command or every thruster is out of energy. Bots are bringing more, if there is any. */
   | 'noEnergy';
 
 export interface WaypointView {
-  kind: 'move' | 'mine' | 'depot' | 'dock' | 'follow' | 'attack';
+  kind: 'move' | 'mine' | 'depot' | 'attack';
   x: number;
   y: number;
   heading: number;
-  /** The deposit or ship it refers to. */
-  target: number | null;
+  /** The rock or ship it refers to. */
+  target: RockId | ShipId | null;
   /** For an attack: the module it goes for. */
   module?: ModuleId;
   /** Rough travel time from the previous stop, in ticks. */
   eta: number;
 }
 
+/** Everything in the storage rooms of one ship. */
 export interface CargoView {
-  capacity: number;
-  /** In holds, counting everything on board that can be moved. */
   stock: Stock;
   /** The part of `stock` already promised to a job. */
   held: Stock;
-  /** Space kept for robots on their way. */
-  incoming: number;
-  /** The part of `stock` no robot can walk to. */
-  unreachable: Stock;
+  /** Goods bots are bringing. */
+  incoming: Stock;
+  /** Stacks in use, stacks altogether and units to a stack. */
+  used: number;
+  slots: number;
+  size: number;
 }
 
 /** Rates are energy per second, measured over the last ten seconds. */
 export interface EnergyView {
   output: number;
-  delivered: number;
   used: number;
-  /** Waiting in reactors and capacitors. */
+  /** Waiting in reactors. */
   stored: number;
   capacity: number;
 }
-
-export type ModuleStatus =
-  | 'planned'
-  | 'building'
-  | 'removing'
-  | 'broken'
-  | 'off'
-  | 'idle'
-  | 'working'
-  | 'retooling'
-  | 'noEnergy'
-  /** Factory lacks an ingredient, or a gun lacks steel. */
-  | 'noInput'
-  | 'outputFull'
-  /** No walkway leads there from the crew. */
-  | 'unreachable'
-  | 'noRecipe'
-  /** The recipe's stock limit has been met. */
-  | 'limitReached'
-  /** A mining arm with nothing selected or nothing in range. */
-  | 'noTarget';
 
 export interface OwnModuleView {
   type: ModuleType;
   x: number;
   y: number;
   rot: Rot;
-  built: boolean;
+  /** From 1 to 100. Draw cracks below 75, 50 and 25. Under 30 it stops working. */
   health: number;
+  /** Switched on. */
   on: boolean;
-  status: ModuleStatus;
-  /** Your override, or null for the ship's default. */
-  priority: Priority | null;
-  /** Present on modules that draw or make energy. */
+  priority: Priority;
+  /** What it is doing, and everything that keeps it from working, most important first. */
+  status: Status;
+  /** Bots standing at its posts, posts, and bots on their way to one. Only on modules with posts. */
+  staff?: { have: number; need: number; coming: number };
+  /** On modules that use or make energy. `stored` is rounded up to a twentieth. */
   energy?: { stored: number; capacity: number; incoming: number };
-  /** What is waiting in its bins or hold. */
-  input?: Stock;
+  /** Loaded and ready to use: ingredients, or steel for shots. `want` is what its bin aims to hold. */
+  input?: { stock: Stock; want: Stock; incoming: Stock };
+  /** Finished goods waiting for a bot. */
   output?: Stock;
-  factory?: {
+  fab?: {
     good: MadeGood | null;
+    /** Stops when the ship has this many. Null for no limit. */
     limit: number | null;
-    /** From 0 to 100 through the current batch, or through retooling. */
-    progress: number;
+    /** What counts towards the limit now: on board, being carried and being made. */
+    have: number;
+    batch: Progress | null;
     /** Finished units per minute: over the last two minutes, and at full speed. */
     rate: number;
     bestRate: number;
   };
-  /** Parts on site and still needed, for planned, damaged or unfinished modules. */
-  site?: { delivered: Stock; missing: Stock; progress: number };
+  storage?: {
+    /** `slots` long. Place stack `i` at `spotIn(module, SLOT_SPOTS[i])`. */
+    stacks: (Stack | null)[];
+    size: number;
+    /** Goods it takes. Null for everything. */
+    allow: Good[] | null;
+    held: Stock;
+    incoming: Stock;
+  };
+  /** The cell of a rock it is cutting. */
+  drill?: { rock: RockId; x: number; y: number; cut: Progress } | null;
+  /**
+   * On thrusters: how hard it pushes, 0 to 3, and whether it angles that push.
+   * -1 pushes the ship to the left of the way the thruster faces, 1 to the right,
+   * seen by someone who looks away from the nozzle.
+   */
+  burn?: [push: number, side: number];
+  /** On guns: the heading it points at, on the hull (0 is where the hull faces), or absent. */
+  aim?: number;
+  /** Materials it lost to damage and still lacks. Bots bring them when there are any. */
+  lacks?: Stock;
+  /** A new place it will move to as soon as that is possible. */
+  moveTo?: { x: number; y: number; rot: Rot };
+  /** It will be taken apart as soon as that is possible. */
+  leaving?: true;
 }
+export type Stack = [good: Good, n: number];
 
-export type Place = { ship: ShipId; module: ModuleId } | 'depot' | 'space';
-
-export interface WorkerView {
-  home: ShipId;
-  /** Where it is. Move it from `from` to `to` between ticks `start` and `end`. */
-  at:
-    | { ship: ShipId; from: Cell; to: Cell; start: Tick; end: Tick }
-    /** Outside, in world units. */
-    | { space: true; from: Cell; to: Cell; start: Tick; end: Tick }
-    | { depot: true };
-  carrying: { good: Good; n: number } | { energy: number } | null;
-  /** Null while idle. */
-  task: Task | null;
-  step: WorkStep | null;
-  /** Out of reach of every airlock you own, still holding what it carries. */
-  stranded: boolean;
+/** Work that runs evenly between changes. See `progressAt`. */
+export interface Progress {
+  /** From 0 to 1 at tick `at`. */
+  done: number;
+  at: Tick;
+  /** Added each tick. 0 while it stands still. */
+  pace: number;
 }
+export const progressAt = ({ done, at, pace }: Progress, tick: number) =>
+  Math.max(0, Math.min(1, done + (tick - at) * pace));
 
-export type WorkStep = 'requested' | 'toSource' | 'loading' | 'carrying' | 'unloading' | 'working';
-export interface WorkView {
-  task: Task;
-  step: WorkStep;
-  /** Null for energy and labour. */
-  good: Good | null;
-  n: number;
-  from: Place | null;
-  to: Place;
-  priority: Priority;
-  /** Keeps crew alive or a wreck from getting worse. Goes before every priority. */
-  urgent: boolean;
-  since: Tick;
-  worker: WorkerId | null;
-  /** Why a request is still waiting. */
-  blocked: 'noRobot' | 'noStock' | 'noRoom' | 'noEnergy' | 'unreachable' | null;
+export interface GhostView {
+  type: ModuleType;
+  x: number;
+  y: number;
+  rot: Rot;
+  /** Already brought here from another ship or the depot. */
+  delivered: Stock;
+  /** Still to come, whether or not anybody has it. */
+  missing: Stock;
+  /** The part of `missing` bots are carrying here now. */
+  incoming: Stock;
+  /** What holds it up. `support` waits for the module that will connect it. */
+  waits: 'materials' | 'support' | 'space' | 'stop';
 }
 
 export interface TransferView {
-  with: ShipId | 'depot';
-  /** Units left to carry. */
-  load: Stock;
-  unload: Stock;
+  from: ShipId | 'depot';
+  to: ShipId | 'depot';
+  /** Units left to pick up, units in bots' hands and units delivered. */
+  left: Stock;
+  carried: Stock;
   moved: number;
-  state: 'moving' | 'waitingForReach' | 'noStock' | 'noRoom';
+  state: 'moving' | 'outOfRange' | 'noStock' | 'noRoom' | 'noBots' | 'noAirlock';
+}
+
+export type Place = { ship: ShipId; module: ModuleId } | { pile: PileId } | 'depot';
+
+/** What bots do. */
+export type Task =
+  /** Standing at a post, or on the way there. */
+  | 'operate'
+  | 'energy'
+  /** Ingredients and steel for shots. */
+  | 'supply'
+  /** Finished goods into storage. */
+  | 'store'
+  /** Loose goods from space. */
+  | 'collect'
+  | 'transfer'
+  | 'build'
+  | 'repair'
+  /** Goods a storage room no longer takes, into another one. */
+  | 'sort';
+
+/**
+ * Where a bot is. Aboard it follows `path`, one point every `PACE` ticks from
+ * `start`, and stands still at the end. Points are in cells on the hull grid.
+ * Outside it flies straight. `botAt` in `shared/bots.ts` works all of it out.
+ */
+export type BotPlace =
+  | { ship: ShipId; path: [x: number, y: number][]; start: Tick }
+  | { from: Cell; to: Cell; start: Tick; end: Tick }
+  | 'depot';
+
+export interface BotView {
+  /** The quarters it lives in. */
+  home: { ship: ShipId; module: ModuleId };
+  place: BotPlace;
+  carrying: { good: Good; n: number } | 'energy' | null;
+  /** Null while it rests or walks home. */
+  task: Task | null;
+  /** `working` at a post, repairing, loading or unloading. */
+  step: 'toSource' | 'toTarget' | 'working' | 'home' | 'resting';
+  /** The good this job is about, also before it has picked it up. */
+  good: Good | null;
+  from: Place | null;
+  to: Place | null;
+}
+export interface OtherBotView {
+  owner: Seat;
+  place: BotPlace;
 }
 
 export interface ContactView {
@@ -319,30 +380,55 @@ export interface ContactView {
   seen: Tick;
 }
 
-export interface DepositView {
-  kind: 'asteroid' | 'wreck' | 'debris';
-  /** Position at `at`. Drifting rocks move by `vx`, `vy` world units a second. */
+/** Letters used in `RockView.cells`: '.' for nothing, '#' for solid rock or hull scrap, then one for each good. */
+export const ROCK_LETTERS = '.#';
+export interface RockView {
+  kind: 'asteroid' | 'wreck';
+  /** Pose when last seen. While `live`, draw from `session.poses` like a ship. */
   x: number;
   y: number;
-  vx: number;
-  vy: number;
+  heading: number;
+  sighting: number;
   at: Tick;
+  /** The point of its own grid, in world units, that sits at `x`, `y`. */
+  pivot: Cell;
   radius: number;
-  /** Units left when last seen. */
-  stock: Stock;
+  /**
+   * One string per row, one letter per cell of 1 by 1 hull cells. '.' is empty
+   * and '#' is rock. A letter from 'a' on is an ore chunk of `GOODS[code - 97]`.
+   * While the rock is out of sight every solid cell shows as '#'.
+   */
+  cells: string[];
+  /** Goods known to be in it. Stays known when it is out of sight. */
+  ores: Good[];
+  /** Exact units left. Null while it is out of sight. */
+  stock: Stock | null;
   seen: Tick;
   /** Inside your sight right now. */
   live: boolean;
-  /** When a drifting rock leaves the belt. */
-  leaves: Tick | null;
+}
+export const rockGood = (letter: string): number | null =>
+  letter === '.' || letter === '#' ? null : letter.charCodeAt(0) - 97;
+
+export interface PileView {
+  good: Good;
+  n: number;
+  /** It drifts from `from` to `x`, `y` between two ticks, then stays. */
+  from: Cell;
+  x: number;
+  y: number;
+  start: Tick;
+  end: Tick;
 }
 
-/** Price in cents, then total units at that price. */
+/** Price in cents, then total units at that price from everybody. */
 export type Level = [price: number, qty: number];
 export interface BookView {
-  /** Best price first, five levels. Owners are never shown. */
+  /** Best price first, up to ten levels. Owners are never shown. */
   bids: Level[];
   asks: Level[];
+  /** All units on each side, also beyond those levels. */
+  depth: { bids: number; asks: number };
   last: { price: number; qty: number; tick: Tick } | null;
   /** Units traded since the match began. */
   volume: number;
@@ -352,19 +438,36 @@ export interface BookView {
   candles: [start: Tick, open: number, high: number, low: number, close: number, volume: number][];
 }
 
+/** Why the rest of an order was cancelled. */
+export type Unfilled =
+  /** Nobody offers (or wants) any more at any price. */
+  | 'noOffers'
+  /** The next unit costs more than what is left of the budget. */
+  | 'budget'
+  /** Other offers are worse than the price limit you set. */
+  | 'price'
+  /** The next offer is your own. */
+  | 'ownOrder'
+  /** You cancelled it. */
+  | 'cancelled';
+
 export interface OrderView {
   kind: OrderKind;
   side: Side;
   good: Good;
   qty: number;
   filled: number;
-  limit: number;
+  /** Null for a market order, which takes any price. */
+  limit: number | null;
   stop: number | null;
+  maxSpend: number | null;
   /** Cents paid or received so far. */
   cash: number;
   placed: Tick;
   /** Waiting means its stop price has not traded yet. */
   state: 'waiting' | 'open' | 'filled' | 'cancelled';
+  /** Set when it closed with units unfilled. */
+  why: Unfilled | null;
 }
 export interface FillView {
   tick: Tick;
@@ -393,33 +496,41 @@ export interface ShotView {
   fired: Tick;
   lands: Tick;
   result: 'flying' | 'hit' | 'shielded' | 'intercepted' | 'missed';
+  /** The ship and module it struck, once it has. */
+  ship?: ShipId;
+  module?: ModuleId;
 }
 
 export type NoticeCode =
   | 'depotFull'
-  | 'holdFull'
-  | 'depositEmpty'
+  | 'storageFull'
+  | 'rockEmpty'
   | 'noEnergy'
   | 'unreachable'
   | 'missingParts'
   | 'moduleBuilt'
   | 'shipReady'
   | 'arrived'
-  /** Other ships are in the way, and yours gave up on that stop. */
+  /** Something solid is in the way, and the ship gave up on that stop. */
   | 'blocked'
   | 'attacked'
   /** The module your ship was told to attack is gone, and so is the order. */
   | 'targetGone'
   | 'moduleLost'
+  /** Quarters were destroyed and `n` bots went with them. */
+  | 'botsLost'
   /** Damage cut a part of this ship off, with `n` modules in it. */
   | 'brokeOff'
   | 'shipLost'
-  | 'robotStranded'
+  | 'transferDone'
   | 'orderFilled'
   | 'orderPartial'
+  /** The rest of a waiting order was cancelled when it woke up. */
+  | 'orderCut'
   | 'stopTriggered'
   | 'contractPosted'
   | 'contractFilled'
+  /** A rich rock has drifted into the belt. */
   | 'rockSighted'
   | 'rivalSighted'
   | 'projectPart'
@@ -434,11 +545,13 @@ export interface Notice {
   urgent: boolean;
   ship?: ShipId;
   module?: ModuleId;
+  /** What that module is, also when it is gone. */
+  type?: ModuleType;
   good?: Good;
   n?: number;
   price?: number;
   seat?: Seat;
-  deposit?: DepositId;
+  rock?: RockId;
 }
 
 export interface ResultView {
@@ -448,10 +561,10 @@ export interface ResultView {
   reason: 'project' | 'draw' | 'conceded';
 }
 
-/** Latest position samples. Safe to lose. See `PoseBuffer`. */
+/** Latest position samples of ships and rocks that move. Safe to lose. See `PoseBuffer`. */
 export interface PoseFrame {
   /** New for every connection. */
   epoch: number;
   tick: Tick;
-  poses: [ship: ShipId, sighting: number, x: number, y: number, heading: number][];
+  poses: [body: ShipId | RockId, sighting: number, x: number, y: number, heading: number][];
 }

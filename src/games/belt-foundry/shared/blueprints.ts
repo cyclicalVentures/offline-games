@@ -7,22 +7,31 @@ const walk = (y: number, from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => put('corridor', from + i, y));
 
 /**
- * Everyone starts with this ship. Its two airlocks are on opposite sides, so it
- * can build a new hull on one while robots fetch parts from the depot by the other.
+ * Everyone starts with this ship. It faces right: drill in front, thrusters
+ * behind and far apart, so that together they can turn it on the spot.
  */
 export const STARTER: Blueprint = {
   name: 'Prospector',
   modules: [
-    ...walk(1, 1, 6),
-    put('corridor', 5, 2),
-    put('airlock', 5, 3, 1),
-    put('thruster', 0, 1, 2),
-    put('smallHold', 1, 0),
-    put('smallHold', 3, 0),
-    put('airlock', 5, 0, 3),
-    put('cabin', 6, 0),
-    put('reactor', 1, 2),
-    put('quarters', 3, 2),
-    put('miner', 7, 1),
+    ...walk(0, -5, 1),
+    ...[-2, -1, 1, 2].map((y) => put('corridor', -5, y)),
+    put('thruster', -7, -2, 2),
+    put('thruster', -7, 2, 2),
+    put('quarters', -4, -2),
+    put('command', -1, -2),
+    put('reactor', -4, 1),
+    put('storage', -2, 1),
+    put('airlock', 1, 1, 1),
+    put('drill', 2, -1),
+    put('plating', 1, -1),
+    put('wedge', 1, -2),
+    put('wedge', 2, 1),
+    put('wedge', -6, -1, 2),
+    put('wedge', -6, 1, 2),
   ],
+};
+/** The same ship without its drill, for the practice game. The player adds that first. */
+export const PRACTICE_STARTER: Blueprint = {
+  name: STARTER.name,
+  modules: STARTER.modules.filter((m) => m.type !== 'drill'),
 };
