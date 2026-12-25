@@ -28,3 +28,34 @@ export async function advanceRace() {
     unlock();
   }
 }
+
+/** Test profile only. Destroy the sole ship through normal damage resolution
+ * and save before relief. The browser must play the arrival on its own clock. */
+export async function saveAfterLoss() {
+  const { hurt } = await import('../src/games/belt-foundry/core/damage');
+  const { partCentre } = await import('../src/games/belt-foundry/core/hull');
+  const store = new BrowserStore();
+  const slots = await store.list();
+  if (slots.length !== 1 || slots[0].mode !== 'solo') throw Error('Expected an isolated solo test');
+  const match = slots[0].match;
+  const unlock = await store.hold(match);
+  try {
+    const game = await Authority.restore(store, match);
+    const { state } = game;
+    const h = state.hulls.find((s) => s.owner === 0)!;
+    if (state.practice || state.seed !== 7 || state.tick > 100 || state.corps.length !== 2)
+      throw Error('Expected a new test race');
+    for (let i = 0; i < 40 && state.hulls.includes(h) && h.parts.length; i++)
+      for (const part of [...h.parts])
+        if (h.parts.includes(part)) hurt(state, h, part, 999, partCentre(h, part));
+    for (let i = 0; i < 12; i++) game.tick();
+    const due = state.corps[0].relief;
+    if (!due || state.hulls.some((s) => s.owner === 0)) throw Error('Expected loss of last hull');
+    while (state.tick < due - 60 && !state.result) game.tick();
+    if (state.result) throw Error('Unexpected end of match');
+    await game.flush(true);
+    return { lost: h.id, resume: game.savedTick, due };
+  } finally {
+    unlock();
+  }
+}
