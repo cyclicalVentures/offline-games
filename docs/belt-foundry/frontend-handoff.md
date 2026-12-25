@@ -1,5 +1,68 @@
 # Belt Foundry frontend handoff
 
+## Signed local candidate 0.9.0 (2026-12-25 12:46 UTC)
+
+The source and release lock are on `belt-foundry/overhaul-frontend`. The static files and
+gameplay captures stay local. Publishing requires separate approval.
+
+| Record | Revision or SHA-256 |
+|---|---|
+| Integrated backend handoff | `dbe2aea108a827f3e9075b398e4ef9b749782cec` |
+| Timing and repair display fixes | `a9bb6d1` |
+| Source and public lock | `67a506cbce49c16ee8a340334062e1f12352dbcd` |
+| Detached static snapshot | `ed82a7a41ef99293c6e329c42c001c16eb6aa6ef` |
+| Signed manifest | `3e5a2dceef65e58dfff8afce89a4c07b51acda7724779cac156b846d7f63d463` |
+| Release lock file-set digest | `159ba9934c17d6d2315b2512315122784449d3003ad932626c3d370b0ed349fd` |
+
+The wire ID is `0.9.0-b20261225.1246`. The release command recorded
+`2026-12-25T12:46:31.775Z`. Any different distributable needs a new numeric version.
+Relative to `cbf61a3`, this candidate changed 184 files, adding 17,697 lines and removing
+20,751. Integration preserved the simulation rules. The host retains fractional ticks on
+ordinary timer jitter, skips catch-up after long sleeps and reports 100% only after full
+repair. The HUD counts down to the replacement ship and follows it on arrival.
+
+### What passed on this candidate
+
+* All 352 tests in 54 files passed with two workers. The type check, signed build and
+  clean rebuild passed. A source archive, offline install of the locked dependencies,
+  empty home and no publisher key reproduced all 69 static files byte for byte. These
+  total 3,932,854 bytes. The detached tree adds an empty `.nojekyll`.
+* Two installed 0.8.1 profiles played and parked Last Light. Only Chromium received the web
+  update. Both HTTP servers were shut down before WebKit updated through the paired
+  library. Both reopened offline, verified each signed file and envelope in their own
+  caches (69 files, 4,568,893 bytes each) and retained the old game's exact checkpoints,
+  identities and remembered peer. They joined one new race, inspected the drills and
+  saw the guest pause. A separate offline match restored the same connection and delivered
+  seven iron from the depot after resuming travel.
+* Archived 0.6.1 and 0.7.0 both resumed interrupted peer transfers over Wi-Fi from byte
+  88, opened all four games offline and booted twice. The 0.7.0 web upgrade also kept
+  the other games' boards and remembered phones through a Last Light round played
+  during download and another played offline after upgrading. A fresh web install needs
+  the library's two pinned Catan packages before it can show Ready offline.
+* Chromium and WebKit passed 182 mobile layout checks on the signed build. Skipping and
+  completing practice both started a separate race with fresh time, the drill, 40 steel,
+  20 wire, 10 polymer and 8 wafers. An independent 844 by 390 offline playthrough mined,
+  installed Fabricator I and resumed at 84 units with 10 iron inbound, reaching 94 after
+  delivery. Closing the pause sheet can leave just the amber status dot at this width.
+  Use Menu to resume.
+* On the integrated source, a powered and staffed empty cannon gained steel, fired and
+  damaged a rival on the other phone. A separate WebKit test reopened a simulated wreck
+  six seconds before relief and verified ten bots, a new hull and enabled Move. With
+  WebKit as host, nine two-phone checks passed, including page suspension, reconnect
+  and termination either side of storing a purchase. A shared race reported Deepfield
+  winning at tick 21,402 on both phones after advancing ordinary host ticks from the
+  save to tick 21,400.
+* The 956 by 440 browser profile with four rivals measured 29.9 fps in Chromium and
+  19.3–25.4 fps in WebKit across three views. The observed game clocks advanced
+  9.5–10 ticks a second. Browser timing excludes GPU completion.
+* Four three-rival seeds (1, 7, 61, 81) on the tuned economy at `2269851` finished
+  in 30:35–35:08 with trade and 31:35–38:24 without. Bots spent 46% of their time
+  at posts, 48% carrying and 6% resting. No audit errors occurred. Two late searches
+  lasted 3:29 and 4:58 without trade. The backend handoff at `dbe2aea`
+  reports another 76 finishes in 29:12–42:08. These timings are simulated. Rivals in
+  this baseline defend, rarely sell, fly one hull and never initiated combat in the sample.
+  Twenty-four nearby loose piles can stop a drill even when its storage rejects the goods.
+
 ## 0.9 integration
 
 Source branch `belt-foundry/overhaul-frontend`, based on `cbf61a35c794e2ba2b0b3e05ddd4cc2349e6a58d`.
@@ -42,6 +105,7 @@ outside the source tree to keep captures. Paths below are relative to `scripts/`
 | `e2e-belt-foundry.ts`, also `--webkit` and `--production` | Skip or finish practice, first steel batch, fresh race, pause, save, reopen |
 | `e2e-belt-foundry-mobile.ts --standalone`, also `--production` | 182 views in Chromium and WebKit, simulated cutouts, both landscape directions, portrait, keyboard |
 | `e2e-belt-foundry-drafts.ts`, also `--webkit` | Real grid input, paint and undo, restore invalid draft, free rotation, edit while a delivery site is open |
+| `e2e-belt-foundry-relief.ts --webkit` | Wreck a new solo ship with host damage code, reopen the save and watch a replacement arrive |
 | `e2e-belt-foundry-live.ts` | Camera, filters, priorities, flight and waypoints, loose ore, collection, budget-limited fill |
 | `e2e-belt-foundry-logistics.ts` | Buy and collect missing parts, build a second ship, transfer wafers, move independently |
 | `e2e-belt-foundry-wifi.ts --encounter` | Real two-seat encounter outside protection, powered staffed cannon, missing steel, bot delivery, shot and impact |
