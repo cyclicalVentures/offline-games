@@ -9,6 +9,7 @@ import {
   lacks,
   neighbours,
   sources,
+  strengthOf,
   wanting,
   type Claims,
 } from './claims';
@@ -223,10 +224,8 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
     const gone = lacks(state, part);
     const score =
       470 + RANK[part.priority] + (steerable(hull) ? 0 : part.type === 'command' ? 1500 : 0) + (sound(part) ? 0 : 120);
-    let some = false;
     for (let g = 0; g < KINDS; g++) {
       const want = gone[g] - (claims.into.get(part.id)?.[g] ?? 0);
-      if (gone[g]) some = true;
       if (want <= 0) continue;
       const from = aboard(g);
       if (!from.length) from.push(...outside(g));
@@ -242,7 +241,8 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
           sources: from,
         });
     }
-    if (!some && !claims.menders.get(part.id))
+    // Work alone helps as far as the material in it goes.
+    if (part.hp < strengthOf(state, part))
       list.push({ key: `r${part.id}`, task: 'repair', score, good: null, n: 0, from: null, to: at(hull, part) });
   }
 

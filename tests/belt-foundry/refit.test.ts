@@ -194,7 +194,8 @@ describe('repairs', () => {
     expect(hull.ghosts).toMatchObject([{ id: drill.id, lost: true, type: 'drill' }]);
     scene.give(hull, { steel: 12, wire: 6 });
     scene.until(() => scene.part(hull, 'drill'), 900);
-    expect(scene.part(hull, 'drill')).toMatchObject({ id: drill.id, priority: 'high', hp: 200 });
+    expect(scene.part(hull, 'drill')).toMatchObject({ id: drill.id, priority: 'high', hp: 50 });
+    scene.until(() => scene.part(hull, 'drill').hp === 200, 600);
   });
 
   it('salvage from damage is enough to repair it again', () => {

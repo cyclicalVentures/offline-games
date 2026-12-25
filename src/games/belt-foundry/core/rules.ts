@@ -20,8 +20,11 @@ export const AGEING = { each: 12, most: 420 };
 export const HAULERS = { least: 2, share: 0.35 };
 /** Operators stay this long after their module last had something to do. */
 export const LINGER = ticks(8);
-/** Ticks of work to put one unit of material back into a damaged module. */
-export const MENDING = 10;
+/** Ticks of work for each point of strength a bot gives back to a damaged module, and how many in one go. */
+export const MENDING = 2;
+export const MENDED_AT_ONCE = 40;
+/** A module that was shot away comes back with this share of its strength. */
+export const REBUILT = 0.25;
 
 // Building
 /** Slower than this a ship counts as stopped, in world units and heading units a second. */

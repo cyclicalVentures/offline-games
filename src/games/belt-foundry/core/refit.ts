@@ -39,7 +39,7 @@ import { groundOf, lockGap, regroup } from './moves';
 import { notify } from './notices';
 import { blockedAt, isRock, shapeOf } from './physics';
 import { spill } from './rocks';
-import { MAX_SHIPS, STILL } from './rules';
+import { MAX_SHIPS, REBUILT, STILL } from './rules';
 import { emptyStacks, put, roomFor } from './store';
 import type { Bot, Corp, Ghost, Hull, Part, State } from './state';
 
@@ -429,6 +429,7 @@ function become(state: State, hull: Hull, ghost: Ghost): { part: Part; over: Bag
   hull.ghosts = hull.ghosts.filter((g) => g !== ghost);
   const part = newPart(ghost.id, ghost);
   part.made = bag(bomOf(ghost.type, state.project));
+  if (ghost.lost) part.hp = Math.ceil(part.hp * REBUILT);
   part.priority = ghost.priority;
   if (part.fab && ghost.fab) Object.assign(part.fab, ghost.fab);
   if (part.store && ghost.allow) part.allow = [...ghost.allow];

@@ -6,6 +6,7 @@ import {
   claimsOf,
   freeIn,
   lacks,
+  strengthOf,
   takeable,
   wanting,
   wantsInput,
@@ -16,7 +17,7 @@ import { defOf, hullOf, partOf, planOf, sound } from './hull';
 import { cellUnder, find, goTo, halt, restSpot, timeTo, waysIn, worldOf } from './moves';
 import { needsOf, type Need } from './needs';
 import { drop } from './rocks';
-import { AGEING, BATCHES_KEPT, HANDLE, HAULERS, MENDING } from './rules';
+import { AGEING, BATCHES_KEPT, HANDLE, HAULERS, MENDED_AT_ONCE, MENDING } from './rules';
 import { crewOf, staffScore, vital } from './staff';
 import { accepts, put, roomFor, stackOf, take } from './store';
 import type { Bot, Corp, Hull, Job, Part, Spot, State, Transfer } from './state';
@@ -166,7 +167,7 @@ function wanted(state: State, bot: Bot, job: Job): boolean {
     case 'energy':
       return true;
     case 'repair':
-      return bot.n ? lacks(state, part)[job.good!] > 0 : part.hp < defOf(part).integrity;
+      return bot.n ? lacks(state, part)[job.good!] > 0 : part.hp < strengthOf(state, part);
     case 'supply':
       return wantsInput(part, job.good!) && inputRoom(part, job.good!) > 0;
     default:
@@ -230,25 +231,22 @@ function deliver(state: State, corp: Corp, bot: Bot, job: Job) {
 function mend(state: State, bot: Bot, job: Job) {
   const to = find(state, job.to);
   if (!to || to === 'depot' || !('part' in to) || !to.part) return;
-  let n = 0;
   if (job.good !== null && bot.n) {
-    n = Math.min(bot.n, lacks(state, to.part)[job.good]);
+    const n = Math.min(bot.n, lacks(state, to.part)[job.good]);
     to.part.made[job.good] += n;
     bot.n -= n;
     if (!bot.n) bot.good = null;
   }
-  bot.due = state.tick + Math.max(20, n * MENDING);
+  bot.due = state.tick + Math.max(20, mendable(state, to.part) * MENDING);
 }
-/** A part is as strong as the material in it allows. */
+/** What one bot adds before it looks for the next thing to do. */
+const mendable = (state: State, part: Part) => Math.max(0, Math.min(MENDED_AT_ONCE, strengthOf(state, part) - part.hp));
 export function heal(state: State, job: Job) {
   const to = find(state, job.to);
   if (!to || to === 'depot' || !('part' in to) || !to.part) return;
   const { part, hull } = to;
-  const max = defOf(part).integrity;
-  const gone = lacks(state, part).reduce((a, b) => a + b, 0);
-  const all = gone + part.made.reduce((a, b) => a + b, 0);
   const before = sound(part);
-  part.hp = Math.max(part.hp, gone ? Math.min(max - 1, Math.floor(max * (1 - (2 * gone) / all))) : max);
+  part.hp += mendable(state, part);
   if (before !== sound(part)) hull.revision++;
 }
 
