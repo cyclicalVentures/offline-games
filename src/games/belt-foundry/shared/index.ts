@@ -14,6 +14,7 @@ export * from './bots';
 export * from './supply';
 export * from './zones';
 export * from './aim';
+export * from './cover';
 export * from './travel';
 export * from './quotes';
 export * from './poses';

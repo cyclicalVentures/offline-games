@@ -504,10 +504,13 @@ export interface ShotView {
   to: Cell;
   fired: Tick;
   lands: Tick;
-  result: 'flying' | 'hit' | 'shielded' | 'intercepted' | 'missed';
+  /** `blocked`: rock or a wreck stopped it. `to` is the spot where it did. */
+  result: 'flying' | 'hit' | 'shielded' | 'intercepted' | 'blocked' | 'missed';
   /** The ship and module it struck, once it has. */
   ship?: ShipId;
   module?: ModuleId;
+  /** The rock or wreck that stopped it, while that is in sight. */
+  rock?: RockId;
 }
 
 export type NoticeCode =
