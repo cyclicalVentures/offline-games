@@ -2,9 +2,11 @@ import type { Command, View } from '../../shared';
 import { perform } from '../orders';
 import { viewFor } from '../seat';
 import type { State } from '../state';
-import { build, recipes, settings } from './factory';
+import { build, recipes, scrap, settings } from './factory';
+import { escort, layOut } from './guard';
 import { newMind, survey, type Mind } from './survey';
 import { travel } from './travel';
+import { healthOf, war } from './war';
 
 export { newMind, type Mind };
 
@@ -25,6 +27,9 @@ export function runRivals(state: State) {
       const answer = perform(state, corp.seat, command);
       if (command.type === 'refit' && !answer.ok && answer.code === 'obstructed') mind.blocked++;
       if (command.type === 'refit' && answer.ok) mind.blocked = 0;
+      if (command.type !== 'buildShip') continue;
+      if (answer.ok) Object.assign(mind, { guards: mind.guards + 1, laid: state.tick, tries: 0 });
+      else mind.tries++;
     }
   }
 }
@@ -33,5 +38,18 @@ export function runRivals(state: State) {
 export function decide(view: View, mind: Mind): Command[] {
   const s = survey(view, mind);
   if (!s) return [];
-  return [...settings(s), ...recipes(s), ...build(s), ...travel(s)];
+  // The main ship goes on with its work unless it is the one that fights.
+  const fight = war(s);
+  const busy = mind.war?.ship === s.id;
+  if (busy) mind.strength = healthOf(s.ship);
+  return [
+    ...settings(s),
+    ...recipes(s),
+    ...build(s),
+    ...scrap(s),
+    ...layOut(s),
+    ...fight,
+    ...(busy ? [] : travel(s)),
+    ...escort(s),
+  ];
 }

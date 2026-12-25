@@ -3,7 +3,8 @@ import { CELL } from '../../src/games/belt-foundry/shared';
 import { bag, pour, total } from '../../src/games/belt-foundry/core/bag';
 import { inventory } from '../../src/games/belt-foundry/core/audit';
 import { partCentre } from '../../src/games/belt-foundry/core/hull';
-import { makeAsteroid, makeWreck, oreIn, spread } from '../../src/games/belt-foundry/core/rocks';
+import { drop, makeAsteroid, makeWreck, oreIn, spread } from '../../src/games/belt-foundry/core/rocks';
+import { PILES, PILES_KEPT } from '../../src/games/belt-foundry/core/rules';
 import { streamSeed } from '../../src/games/belt-foundry/core/random';
 import { shapeOf } from '../../src/games/belt-foundry/core/physics';
 import type { Rock } from '../../src/games/belt-foundry/core/state';
@@ -71,6 +72,57 @@ describe('mining', () => {
     expect(scene.state.piles.length).toBeLessThanOrEqual(length + 1);
     scene.ok({ type: 'setCollect', ship: hull.id, on: true });
     scene.until(() => scene.state.piles.length < length / 2, 900);
+  });
+
+  it('goes on past ore that no storage room takes, and leaves it in a few heaps', () => {
+    const scene = new Scene();
+    const { hull, rock } = rockAhead(scene, 9, 0.6);
+    const { state } = scene;
+    const ore = oreIn(rock)[g('iron')];
+    // More than enough to stop the drill for good if it waited for somebody to fetch it.
+    expect(ore / 5).toBeGreaterThan(PILES_KEPT * 3);
+    const all = inventory(state);
+    for (const part of hull.parts.filter((p) => p.store))
+      scene.ok({ type: 'setStorage', ship: hull.id, module: part.id, allow: ['steel', 'wire', 'polymer', 'wafer', 'carbon'] });
+    scene.ok({ type: 'mine', ship: hull.id, rock: rock.id, queue: false });
+    const drill = scene.part(hull, 'drill');
+    let piles = 0,
+      paused = 0;
+    scene.until(() => {
+      piles = Math.max(piles, state.piles.length);
+      if (drill.timer) paused++;
+      return !hull.route.length;
+    }, 9000);
+    expect(paused).toBe(0);
+    expect(scene.stock(hull, 'iron')).toBe(0);
+    expect(piles).toBeLessThan(PILES_KEPT);
+    // A splinter may have broken off and drifted away.
+    const left = state.rocks.reduce((n, r) => n + oreIn(r)[g('iron')], 0);
+    expect(left).toBeLessThan(ore * 0.1);
+    expect(state.piles.reduce((n, p) => n + p.n, 0)).toBe(ore - left);
+    expect(inventory(state)).toEqual(all);
+    // It is all still there for whoever wants it.
+    for (const part of hull.parts.filter((p) => p.store))
+      scene.ok({ type: 'setStorage', ship: hull.id, module: part.id, allow: null });
+    scene.until(() => scene.stock(hull, 'iron') >= 60, 1200);
+    expect(inventory(state)).toEqual(all);
+  });
+
+  it('keeps the list of loose piles short on the whole map, and loses nothing', () => {
+    const scene = new Scene();
+    const { state } = scene;
+    const all = inventory(state);
+    let given = 0;
+    for (let i = 0; i < 1500; i++) {
+      // Far apart, so that nothing but the limit itself keeps the number down.
+      const at = { x: (((i * 37) % 97) * 14 - 670) * CELL, y: (((i * 61) % 89) * 14 - 610) * CELL };
+      drop(state, i % 6, 5, at, at);
+      state.ledger.start[i % 6] += 5;
+      given += 5;
+    }
+    expect(state.piles.length).toBe(PILES.most);
+    expect(total(inventory(state))).toBe(total(all) + given);
+    scene.run(5);
   });
 
   it('takes wrecks apart for what is in them', () => {

@@ -31,9 +31,9 @@ const percent = (n: number) => Math.round(100 * n) + '%';
 function line(r: MatchReport): string {
   const end = r.winners.length ? `won by ${r.winners.map((w) => w + 1).join(' and ')} at ${clock(r.tick)}` : `open at ${clock(r.tick)}`;
   const steps = r.corps.map((c) => `${c.steps.filter((t) => t !== null).length}/${GROWTH.length}`).join(' ');
-  const lost = r.corps.reduce((n, c) => n + c.lost, 0);
+  const wars = r.corps.map((c) => c.wars.ore + c.wars.lead + c.wars.answer);
   return [
-    `seed ${String(r.seed).padStart(3)}: ${end.padEnd(20)} steps ${steps}, ${r.shots} shots, ${lost} modules lost, ${r.mean.toFixed(2)} ms a tick`,
+    `seed ${String(r.seed).padStart(3)}: ${end.padEnd(20)} steps ${steps}, fights ${wars.join(' ')}, ${r.shots} shots, modules lost ${r.corps.map((c) => c.lost).join(' ')}, second ships ${r.corps.map((c) => c.guards).join(' ')}, ${r.mean.toFixed(2)} ms a tick`,
     ...r.stalls.map((s) => `    rival ${s.seat + 1} stood still at ${clock(s.from)} for ${clock(s.to - s.from)}: ${s.what}`),
     ...r.audit.map((p) => '    AUDIT ' + p),
   ].join('\n');
@@ -65,5 +65,7 @@ bots: ${percent(mean((c) => c.bots.posts))} at posts, ${percent(mean((c) => c.bo
 ship: ${percent(mean((c) => c.cutting))} cutting, ${percent(mean((c) => c.flying))} flying; modules without energy ${percent(mean((c) => c.empty))}
 trade: ${mean((c) => c.bought).toFixed(0)} bought, ${mean((c) => c.sold).toFixed(0)} sold a company; ${mean((c) => c.lost).toFixed(1)} modules lost
 steps: ${GROWTH.map(({ name }, i) => `${name} ${show(middle(corps.map((c) => c.steps[i] ?? Infinity)))}`).join(', ')}
+fights picked: ${corps.reduce((n, c) => n + c.wars.ore, 0)} over ore, ${corps.reduce((n, c) => n + c.wars.lead, 0)} to stop a leader, ${corps.reduce((n, c) => n + c.wars.answer, 0)} in answer; matches with shots: ${percent(reports.filter((r) => r.shots).length / reports.length)}
+second ships: ${percent(corps.filter((c) => c.guards).length / corps.length)} of companies; most loose piles ${Math.max(...reports.map((r) => r.piles))}
 stood still: ${reports.reduce((n, r) => n + r.stalls.length, 0)} times; audit problems: ${reports.reduce((n, r) => n + r.audit.length, 0)}
 work: ${(reports.reduce((n, r) => n + r.mean, 0) / reports.length).toFixed(2)} ms a tick, slowest tick ${Math.max(...reports.map((r) => r.worst)).toFixed(0)} ms`);

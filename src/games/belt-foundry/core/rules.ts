@@ -51,8 +51,14 @@ export const RELIEF = ticks(75);
 // Industry
 /** Fabricators keep this many batches of ingredients and finished goods. */
 export const BATCHES_KEPT = 2;
-/** Drills pause when this many loose piles already float around their ship. */
+/** Drills pause when this many loads already float around their ship that its storage rooms would take. */
 export const PILES_KEPT = 24;
+/**
+ * Loose piles on the whole map. From `crowded` on, goods of a kind that come to rest
+ * close to each other lie in one pile. At `most` the two closest ones of a kind join
+ * for every new one. Nothing is ever lost.
+ */
+export const PILES = { crowded: 300, most: 500, near: 6 * CELL };
 /** Drills reach this far to either side of straight ahead, as a cosine. */
 export const DRILL_ARC = 0.17;
 
@@ -194,4 +200,4 @@ export const CONTRACTS = {
 };
 
 /** Bump with any change that makes the same commands lead to another match. */
-export const RULES_VERSION = 9;
+export const RULES_VERSION = 10;

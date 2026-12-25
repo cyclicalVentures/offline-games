@@ -36,6 +36,10 @@ export interface CorpReport {
   /** Modules shot away, and ships it has at the end. */
   lost: number;
   ships: number;
+  /** Fights it picked, by reason, second ships it laid out, and how long it had one. */
+  wars: { ore: number; lead: number; answer: number };
+  guards: number;
+  guarded: number;
 }
 /** A time in which a rival got nothing at all done. */
 export interface Stall {
@@ -54,6 +58,8 @@ export interface MatchReport {
   /** Units made and shots fired by everyone together. */
   made: number;
   shots: number;
+  /** The most loose piles there were at one time. */
+  piles: number;
   audit: string[];
   /** Milliseconds a tick on average, and the slowest one. */
   mean: number;
@@ -101,11 +107,15 @@ export function playMatch({ seed, seats = 2, minutes = 75, scale = 1, noTrade = 
     fill: 0,
     bought: 0,
     sold: 0,
+    war: -1,
+    wars: { ore: 0, lead: 0, answer: 0 },
+    guarded: 0,
   }));
   const stalls: Stall[] = [];
   const audit: string[] = [];
   let worst = 0,
     spent = 0,
+    piles = 0,
     shots = 0;
   while (!state.result && state.tick < minutes * 600) {
     meddle?.(state);
@@ -116,10 +126,17 @@ export function playMatch({ seed, seats = 2, minutes = 75, scale = 1, noTrade = 
     worst = Math.max(worst, took);
     if (state.tick % 10) continue;
     shots = state.nextShot - 1;
+    piles = Math.max(piles, state.piles.length);
     if (state.tick % 300 === 0 && audit.length < 5) audit.push(...problems(state).map((p) => clock(state.tick) + ' ' + p));
     for (const corp of state.corps) {
       const t = tally[corp.seat];
       t.looks++;
+      const { war } = corp.mind as Mind;
+      if (war && war.since !== t.war) {
+        t.war = war.since;
+        t.wars[war.why]++;
+      }
+      if (state.hulls.filter((h) => h.owner === corp.seat && h.parts.length && !h.foundation).length > 1) t.guarded++;
       for (const bot of corp.bots) {
         t.bots++;
         if (bot.job?.task === 'operate') t.posts++;
@@ -201,10 +218,14 @@ export function playMatch({ seed, seats = 2, minutes = 75, scale = 1, noTrade = 
       cash: Math.round(state.accounts[seat].cash / 100),
       lost: t.lost,
       ships: state.hulls.filter((h) => h.owner === seat).length,
+      wars: t.wars,
+      guards: (state.corps[seat].mind as Mind).guards,
+      guarded: t.guarded / t.looks,
     })),
     stalls,
     made: GOODS.reduce((sum, _, i) => sum + state.ledger.produced[i], 0),
     shots,
+    piles,
     audit,
     mean: spent / state.tick,
     worst,

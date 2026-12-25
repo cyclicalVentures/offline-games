@@ -33,3 +33,5 @@ export const GROWTH: readonly Step[] = [
   { name: 'manifold', modules: [put('manifold', -1, -9)] },
   { name: 'warpCore', modules: [...down(-5, 7, 8), put('warpCore', -4, 8)] },
 ];
+/** Added before the project once there is armed company about. Two guns get through a shield, one hardly does. */
+export const SECOND_GUN: Step = { name: 'second gun', modules: [put('cannon', 0, 3)] };
