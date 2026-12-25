@@ -67,7 +67,7 @@ There are no health bars. `health` goes from 100 to 1. Draw cracks from it. Unde
 | Step | How |
 |---|---|
 | Check a draft | `inspect(modules, view.project)`. `buildable` means it can be applied. Each issue has a `code`, `LAYOUT_WORDS[code]` and `at`, its place in the list |
-| Materials | `materialsFor(view, ship, bill)` gives Needed, Available (the ship's bots can get to it now), Owned (anywhere) and Missing (needed, not available) |
+| Materials | `materialsFor(view, ship, bill)` gives Needed, Available (the ship's bots can get to it now), Owned (free stock anywhere plus usable goods in transit, counted once) and Missing (max of zero and Needed minus Owned) |
 | Apply | `refit` with the whole design. Modules that stay keep their `id`, also when they moved or turned. New ones have `id: null`. Leaving one out takes it apart |
 | What happens | Everything whose materials are on board happens at once. New modules that lack something stay as `ship.ghosts` and pop in by themselves when the last piece arrives |
 | New ship or station | `buildShip` with a blueprint, a place and a heading within bot range of one of your ships. It appears as a ship with only ghosts. Its activity is `foundation` until it works. Without thrusters it is a station |
