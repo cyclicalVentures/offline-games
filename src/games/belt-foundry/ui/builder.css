@@ -48,16 +48,33 @@
   justify-content: flex-start;
 }
 .bf .console .tree .branch.active {
-  background: #16433f;
+  background: #173a45;
   color: #9dffda;
-  box-shadow: inset 3px 0 var(--mint);
 }
-.bf .tree .branch svg:last-child {
-  margin-left: auto;
-  width: 15px;
+.bf .tree .branch > svg:first-child {
+  flex: none;
+  width: 14px;
+  color: var(--sky);
+  transition: transform 0.14s;
 }
-.bf .tree .branch.active svg:last-child {
+.bf .tree .branch[aria-expanded='true'] > svg:first-child {
   transform: rotate(90deg);
+}
+.bf .tree .branch small {
+  display: block;
+  margin-top: 3px;
+  font: 600 var(--size-meta) / 1.1 var(--type);
+  color: var(--sky);
+}
+.bf .tree .branch img {
+  flex: none;
+  width: 30px;
+  height: 30px;
+}
+/* Every folder shifts what it holds to the right and ties it together with a line. */
+.bf .tree .twigs {
+  margin-left: 8px;
+  border-left: 2px solid #35566e;
 }
 .bf .partrow {
   display: grid;
@@ -66,12 +83,11 @@
   border-bottom: 1px solid #344a5c;
 }
 .bf .console .partrow [data-part] {
-  justify-content: flex-start;
+  display: block;
   text-align: left;
-
   font-size: var(--size-control);
-  padding: 7px 3px;
-  gap: 4px;
+  line-height: 1.2;
+  padding: 5px 2px 5px 5px;
   background: none;
   border-color: transparent;
   cursor: grab;
@@ -79,29 +95,32 @@
 .bf .console .partrow [data-part].active {
   background: #134543;
 }
-.bf .partrow [data-part] img {
-  width: 38px;
-  height: 38px;
+/* What does not fit beside the picture goes below it. */
+.bf .console .partrow [data-part] img {
+  float: left;
+  width: 36px;
+  height: 36px;
+  margin-right: 6px;
   pointer-events: none;
 }
 .bf .console .partrow small {
+  display: inline-block;
+  font: 600 var(--size-meta) / 1.3 var(--type);
+  color: var(--sky);
+  white-space: nowrap;
+}
+.bf .console .partrow .cost {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 6px;
-  margin-top: 4px;
+  gap: 1px 6px;
+  margin-top: 1px;
   font: 600 var(--size-meta) / 1.24 var(--mono);
 }
-.bf .console .partrow small span {
+.bf .console .partrow .cost span {
   display: inline-flex;
   align-items: center;
   gap: 2px;
   white-space: nowrap;
-}
-.bf .console .partrow small span:first-child {
-  color: var(--sky);
-}
-.bf .console .partrow [data-part] > span {
-  overflow-wrap: normal;
 }
 .bf .console .partrow .packet {
   width: 17px;
@@ -159,8 +178,9 @@
     display: none;
   }
   .bf .console .partrow [data-part] img {
-    width: 28px;
-    height: 28px;
+    width: 30px;
+    height: 30px;
+    margin-right: 4px;
   }
 }
 @media (max-width: 535px) {
@@ -186,10 +206,6 @@
   }
   .bf .console .tree .branch {
     padding-inline: 4px;
-  }
-  .bf .console .partrow [data-part] img {
-    width: 23px;
-    height: 23px;
   }
 }
 

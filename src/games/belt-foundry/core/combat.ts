@@ -1,5 +1,4 @@
 import {
-  ARC,
   CELL,
   TICK_RATE,
   TURN,
@@ -182,10 +181,10 @@ function fire(state: State, hull: Hull, gun: Part, target: Hull) {
     result: 'flying',
   });
 }
-/** Guns turn up to `ARC` to either side of where their front faces. */
+/** Whether a gun can turn far enough from where its front faces. */
 export function bears(hull: Hull, gun: Part, from: Cell, at: Cell): boolean {
   const facing = wrapHeading(hull.heading + (gun.rot * TURN) / 4);
-  return Math.abs(turnBetween(facing, headingTo(at.x - from.x, at.y - from.y))) <= ARC;
+  return Math.abs(turnBetween(facing, headingTo(at.x - from.x, at.y - from.y))) <= defOf(gun).weapon!.arc;
 }
 /** One shot's energy and steel, and the wait for the next one. */
 function spend(state: State, hull: Hull, gun: Part) {

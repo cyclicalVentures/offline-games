@@ -22,7 +22,8 @@ import {
   type Stock,
 } from '../shared';
 import { stockKinds, badge } from './atlas';
-import { button, esc, fmt } from './icons';
+import { button, esc, fmt, icon } from './icons';
+import { hopeOf, quiet, type Hope } from './signs';
 import { contents, words } from './presentation';
 import { tabs, meter } from './widgets';
 import { facts } from './editor';
@@ -98,11 +99,17 @@ function roomReason(m: OwnModuleView, blocker: Blocker, ship?: OwnShipView) {
   return { label, detail: 'The drill paused until bots clear some space. ' + advice };
 }
 
+const tones: Record<Hope, string> = { coming: 'sky', waiting: 'gold', none: 'coral' };
+const tone = (b: Blocker) => (quiet(b) ? 'mint' : tones[hopeOf(b)]);
+/** Everything a room lacks, with the same symbols and colors as on the room itself. */
 export function status(m: OwnModuleView, ship?: OwnShipView) {
   return (
     m.status.blockers
-      .map((b) => roomReason(m, b, ship))
-      .map((b) => `<div class="reason"><b class="coral">${esc(b.label)}</b><p>${esc(b.detail)}</p></div>`)
+      .map((b) => {
+        const { label, detail } = roomReason(m, b, ship);
+        const good = b.code === 'noEnergy' ? 'energy' : b.code === 'noMaterial' || b.code === 'outputFull' ? b.good : null;
+        return `<div class="reason"><b class="${tone(b)}">${good ? badge(good) : b.code === 'noOperator' ? icon('bot') : ''}${esc(label)}</b><p>${esc(detail)}</p></div>`;
+      })
       .join('') || `<b class="mint">${m.status.state === 'running' ? 'Running' : 'Ready'}</b>`
   );
 }
@@ -219,7 +226,7 @@ export function systems(s: OwnShipView) {
       .filter(([, m]) => m.type !== 'corridor' && m.type !== 'plating' && m.type !== 'wedge')
       .map(
         ([id, m]) =>
-          `<button class="row" data-do="module:${id}"><span>${MODULES[m.type].name}</span><span class="${m.status.blockers.length ? 'coral' : 'mint'}">${m.status.blockers.length ? esc(roomReason(m, m.status.blockers[0], s).label) : words(m.status.state)}</span></button>`,
+          `<button class="row" data-do="module:${id}"><span>${MODULES[m.type].name}</span><span class="${m.status.blockers.length ? tone(m.status.blockers[0]) : 'mint'}">${m.status.blockers.length ? esc(roomReason(m, m.status.blockers[0], s).label) : words(m.status.state)}</span></button>`,
       )
       .join('')}`;
 }

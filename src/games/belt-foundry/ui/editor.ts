@@ -3,11 +3,9 @@ import {
   GRID_MIN,
   GRID_MAX,
   MODULES,
-  MODULE_TYPES,
   bomOf,
   boundsOf,
   boxOf,
-  GROUP_NAMES,
   materialsFor,
   type Pose,
   type ModuleType,
@@ -32,42 +30,16 @@ import { skinFor, underbody, rim, doors } from './hull-skin';
 import { Camera, clamp } from './gestures';
 import { brush, dragGrid } from './manipulate';
 import { surface, room, outline, readout } from './cutaway';
-import { brass, coral, box, line, mint, frost, stamp, stockKinds, badge, lettering, deckFont } from './atlas';
-import { button, tool, esc, icon, type Icon } from './icons';
+import { brass, coral, box, line, mint, frost, lettering, deckFont } from './atlas';
+import { button, tool, esc } from './icons';
 import { botText, contents } from './presentation';
 import { paint } from './dom';
 import { bill } from './parts';
+import { drawReach } from './reach';
+import { pathTo, span, thumbnail, tree } from './tree';
 
-export function category(t: ModuleType) {
-  return GROUP_NAMES[MODULES[t].group];
-}
-const groups: Record<string, Icon> = {
-  Structure: 'layers',
-  Command: 'ship',
-  Bots: 'bot',
-  Power: 'power',
-  Propulsion: 'move',
-  Mining: 'mine',
-  Industry: 'build',
-  Storage: 'cargo',
-  Combat: 'shield',
-  Megaproject: 'project',
-};
-const parts = MODULE_TYPES;
-const thumbnails = new Map<ModuleType, string>();
-export function thumbnail(t: ModuleType) {
-  if (typeof document === 'undefined') return '';
-  let url = thumbnails.get(t);
-  if (!url) {
-    const img = document.createElement('canvas');
-    img.width = img.height = 96;
-    const { w, h } = MODULES[t],
-      a = 94 / Math.max(w, h);
-    img.getContext('2d')!.drawImage(stamp(t, a), 48 - (a * w) / 2, 48 - (a * h) / 2, a * w, a * h);
-    thumbnails.set(t, (url = img.toDataURL()));
-  }
-  return `<img width="42" height="42" draggable="false" alt="" src="${url}">`;
-}
+/** Folders of the parts list that are open. They stay open when the builder closes. */
+const opened = new Set<string>();
 export function facts(t: ModuleType) {
   const d = MODULES[t];
   const lines = [
@@ -81,7 +53,7 @@ export function facts(t: ModuleType) {
     d.thrust && d.thrust.main + ' thrust',
     d.drill && d.drill.range / CELL + ' cells reach',
     d.sight && d.sight / CELL + ' cells sight',
-    d.weapon && d.weapon.range / CELL + ' cells range',
+    span(t),
     d.weapon?.steel && d.weapon.steel + ' steel per shot',
   ];
   return `<div class="line">${thumbnail(t)}<b>${lines.filter(Boolean).join(' · ')}</b></div><p>${esc(botText(d.about))}</p>`;
@@ -107,7 +79,6 @@ export class Editor {
   private hover?: Piece;
   private tip = '';
   private choice?: Piece;
-  private opened = '';
   private treeKey = '';
   private observer: ResizeObserver;
   private controller = new AbortController();
@@ -140,7 +111,7 @@ export class Editor {
     dragGrid(this.canvas, aside, this.cam, this, this.controller.signal);
     this.observer = new ResizeObserver(() => this.camera());
     this.observer.observe(this.canvas);
-    if (preferred) this.opened = category(preferred.type);
+    if (preferred) for (const key of pathTo(preferred.type)) opened.add(key);
     this.refresh(view);
     this.fit();
     if (preferred) this.pickPart(preferred.type, false);
@@ -243,8 +214,11 @@ export class Editor {
         this.folded = !this.folded;
         break;
       case 'category':
-        this.opened = this.opened === arg ? '' : arg;
+      case 'family': {
+        const folder = key + ':' + arg;
+        if (!opened.delete(folder)) opened.add(folder);
         break;
+      }
       case 'part':
         this.pickPart(arg as ModuleType, false);
         break;
@@ -299,8 +273,12 @@ export class Editor {
         break;
     }
     this.refresh(this.view);
-    if (key === 'category')
-      this.el.querySelector(`[data-do="category:${arg}"]`)?.scrollIntoView({ block: 'start' });
+    // Bring in what a folder holds, as far as there is space, but never lose the folder itself.
+    if (opened.has(key + ':' + arg)) {
+      const limb = this.el.querySelector(`[data-key="${key}:${arg}"]`);
+      limb?.scrollIntoView({ block: 'nearest' });
+      limb?.firstElementChild!.scrollIntoView({ block: 'nearest' });
+    }
   }
   panel(t?: ModuleType) {
     const { view, plan } = this;
@@ -332,32 +310,10 @@ export class Editor {
     const changed = !!(delta.move.length || delta.add.length || delta.remove.length);
     const issue = this.issue;
     this.el.firstElementChild!.classList.toggle('folded', this.folded);
-    const treeKey = [this.opened, ghost?.type, view.project.variant].join('/');
+    const treeKey = [...opened, ghost?.type, view.project.variant].join('/');
     if (treeKey !== this.treeKey) {
       this.treeKey = treeKey;
-      const tab = Object.keys(groups)
-        .map((group) => {
-          const expanded = group === this.opened;
-          return (
-            `<button class="branch ${expanded ? 'active' : ''}" data-do="category:${group}" aria-expanded="${expanded}">${icon(groups[group])}<span>${group}</span>${icon('next')}</button>` +
-            (expanded
-              ? parts
-                  .filter((t) => category(t) === group)
-                  .map((t) => {
-                    const d = MODULES[t],
-                      cost = bomOf(t, view.project);
-                    return `<div class="partrow"><button type="button" data-part="${t}" data-do="part:${t}" class="${ghost?.type === t ? 'active' : ''}">${thumbnail(t)}<span>${esc(d.name)}
-            <small><span>${d.w}×${d.h}</span> ${stockKinds(cost)
-              .map((g) => '<span>' + badge(g) + cost[g] + '</span>')
-              .join(' ')}</small></span></button>
-            ${tool('partInfo:' + t, 'About ' + d.name, 'info', 'plain')}</div>`;
-                  })
-                  .join('')
-              : '')
-          );
-        })
-        .join('');
-      paint(this.el.querySelector('aside')!, tab);
+      paint(this.el.querySelector('aside')!, tree(view, opened, ghost?.type));
     }
     const missing = this.missing;
     paint(
@@ -431,6 +387,8 @@ export class Editor {
       const part = p.id !== undefined ? this.ship.modules[p.id] : undefined;
       if (part) readout(c, { ...part, ...placed(p) }, s, 0);
     }
+    const aimed = this.hover ?? this.current;
+    if (aimed) drawReach(c, aimed, s, MODULES[aimed.type].shield ? frost : brass);
     for (const p of list) {
       const conflict = marked.has(mark(p));
       const selected = p === (this.hover ?? this.current);

@@ -134,11 +134,13 @@ export function room(c: Pen, m: Placed, s: number, live?: RivalModuleView | OwnM
     c.beginPath();
     c.rect(-width / 2, -height / 2, width, height);
     c.clip();
-    if (m.type === 'cannon' || m.type === 'beam') {
+    if (d.weapon.kind !== 'interceptor') {
       c.drawImage(stamp(m.type, resolution, 'mount'), -width / 2, -height / 2, width, height);
       c.rotate(angle);
-      const reach = 0.94 * Math.abs(Math.sin(angle)) + 0.29 * Math.abs(Math.cos(angle));
-      const barrel = width * Math.min(1, 0.49 / reach);
+      const tip = d.w / 2 - 0.06,
+        half = d.h > 1 ? 0.6 : 0.29;
+      const reach = tip * Math.abs(Math.sin(angle)) + half * Math.abs(Math.cos(angle));
+      const barrel = width * Math.min(1, (d.h / 2 - 0.01) / reach);
       c.drawImage(stamp(m.type, resolution, 'turret'), -barrel / 2, -height / 2, barrel, height);
     } else {
       c.rotate(angle);
@@ -326,59 +328,6 @@ export function readout(
     box(c, left, y, length, s * 0.09, '#382f33');
     box(c, left, y, (length * stored) / Math.max(capacity, 1), s * 0.09, brass);
     for (let i = 1; i < 4; i++) box(c, left + length * i * 0.25, y, 1, s * 0.09, ink);
-  }
-  c.restore();
-}
-
-export function statePin(c: Pen, m: OwnModuleView, s: number, turn: number) {
-  if (s < 20 || m.type === 'corridor' || m.type === 'plating' || m.type === 'wedge') return;
-  const size = Math.min(19, Math.max(10, s * 0.32)),
-    b = m.status.blockers[0];
-  c.save();
-  if (m.storage || m.type === 'quarters') {
-    // The top-left corner of these rooms is a real stack or bunk.
-    const p = spotIn(m, { x: 0.43, y: 1 });
-    c.translate(p.x * s, p.y * s);
-  } else c.translate(m.x * s + size * 0.67, m.y * s + size * 0.66);
-  c.rotate(-turn);
-  if (!b) {
-    const active = m.status.state === 'running';
-    disc(c, 0, 0, size * 0.37, ink);
-    disc(c, 0, 0, size * 0.24, active ? mint : trim);
-  } else {
-    const color =
-      ('supply' in b && b.supply === 'coming') || (b.code === 'noOperator' && b.bot === 'coming')
-        ? frost
-        : b.code === 'stockTarget' || b.code === 'noTarget'
-          ? trim
-          : coral;
-    disc(c, 0, 0, size * 0.63, color);
-    disc(c, 0, 0, size * 0.51, ink);
-    if (b.code === 'noEnergy' || b.code === 'noMaterial')
-      packet(c, b.code === 'noEnergy' ? 'energy' : b.good, 0, 0, size);
-    else {
-      const marks = {
-        off: '×',
-        damaged: '!',
-        noOperator: 'B',
-        unreachable: '×',
-        noRecipe: '?',
-        stockTarget: '✓',
-        outputFull: '↑',
-        noTarget: '–',
-        rockInWay: '×',
-        shipInWay: '×',
-        noCommand: '!',
-      };
-      print(
-        c,
-        0,
-        0,
-        marks[b.code],
-        color,
-        size < 14 ? lettering.compact : size < 17 ? lettering.grid : lettering.label,
-      );
-    }
   }
   c.restore();
 }

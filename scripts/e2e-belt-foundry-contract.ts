@@ -1,5 +1,5 @@
 /** Only this test server replaces the net entry with a typed session spy. */
-import { observe, size, exerciseEditor } from './belt-foundry-input';
+import { observe, size, exerciseEditor, reveal } from './belt-foundry-input';
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 import type { Command } from '../src/games/belt-foundry/shared';
@@ -75,7 +75,7 @@ try {
   await key('priority:high');
   await key('close');
   await key('build');
-  await key('category:Industry');
+  await reveal(p, 'category:Industry');
   await key('partInfo:fab1');
   await snap('contract-facts');
   await key('use:fab1');

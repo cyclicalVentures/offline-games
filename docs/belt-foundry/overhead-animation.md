@@ -67,10 +67,13 @@ Every type inherits the damage, disconnection and editing rows below wherever th
 | fab1 | Recipe and feed | Mechanical press and gear driven by batch progress |
 | fab2 | Recipe and feed | Rotating tooling and shuttle driven by batch progress |
 | fab3 | Recipe and feed | Moving precision head and scanner driven by batch progress |
-| cannon | Steel feed and aimed mount | Breech recoil on fire |
+| cannon | Steel feed and aimed mount, all the way round | Breech recoil on fire |
+| heavyCannon | Two posts, twin feeds and a thick aimed barrel with a muzzle brake | Larger breech recoil, a thicker tracer |
 | beam | Capacitor and aimed emitter | Discharge on fire |
+| heavyBeam | Two posts, three capacitors and a wide aimed emitter | Larger discharge, a thicker beam |
 | interceptor | Tracking mount | Paired firing lights on fire |
 | shield | Standby coils | Field segments when active, impact at a confirmed absorption |
+| heavyShield | Four corner emitters round a large crest, one post at the side | Eight field segments that go round while active, impact at a confirmed absorption |
 | warpCore | Idle central chamber | Counter-rotating containment bands while running |
 | manifold | Idle distribution pipes | Directed pulses through pipe branches while running |
 | warpGnc | Parked guidance display | Tracking reticle and alignment marks while running |

@@ -216,8 +216,9 @@ describe('rock between two ships', () => {
     scene.until(() => state.shots.some((s) => s.result === 'hit'), 900);
     expect(strength(b)).toBeLessThan(whole);
     expect(a.route[0]).toMatchObject({ kind: 'attack', aim: target.id });
-    const clear = meets({ ...rock, cells: rock.rows, radius: rockShape(rock).radius }, { x: a.x, y: a.y }, partCentre(b, target));
-    expect(clear).toBeNull();
+    // From the gun, which turns all the way round and fires as soon as it sees past the corner.
+    const { from, x, y } = state.shots.find((s) => s.result === 'hit')!;
+    expect(meets({ ...rock, cells: rock.rows, radius: rockShape(rock).radius }, from, { x, y })).toBeNull();
     scene.run(50);
   });
 

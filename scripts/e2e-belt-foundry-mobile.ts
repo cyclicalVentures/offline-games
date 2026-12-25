@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { chromium, webkit, type Page } from 'playwright-core';
 import { widths, viewport } from './belt-foundry-viewport';
 import { site, launch, mode, shot, solo } from './belt-foundry-play';
-import { tap, action } from './belt-foundry-input';
+import { tap, action, reveal } from './belt-foundry-input';
 
 const server = await site();
 const standalone = process.argv.includes('--standalone');
@@ -145,7 +145,7 @@ try {
           await key('close');
           await key('build');
           await check('grid', 'fold');
-          await key('category:Industry');
+          await reveal(p, 'category:Industry');
           await key('partInfo:fab1');
           await check('facts', 'use:fab1', w === 568);
           await key('use:fab1');

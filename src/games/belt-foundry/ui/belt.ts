@@ -18,6 +18,7 @@ import {
   type BeltSession,
   type OwnShipView,
   GOOD_INFO,
+  MODULES,
 } from '../shared';
 import {
   box,
@@ -38,10 +39,12 @@ import {
 } from './atlas';
 import { DeckLayer, skinFor, underbody, rim, doors } from './hull-skin';
 import { actuate, siteMark } from './motion';
-import { BayChanges, room, readout, statePin, surface, outline, CanvasResolution } from './cutaway';
+import { BayChanges, room, readout, surface, outline, CanvasResolution } from './cutaway';
 import { Camera, distance, type Point } from './gestures';
 import { crew, drawBot } from './crew-art';
+import { drawReach } from './reach';
 import { asteroid } from './rocks';
+import { drawSigns } from './signs';
 import { contains } from './plan';
 
 export type Picked =
@@ -468,13 +471,15 @@ export class Belt {
           }
         }
         // Hull trim and the room contents must not hide selection on exterior rooms.
-        if (px >= 6 && focus !== undefined && ship.modules[focus]) outline(c, ship.modules[focus], px, brass);
-        if (ship.own) for (const m of Object.values(ship.modules)) statePin(c, m, px, angle);
+        const picked = focus === undefined ? undefined : ship.modules[focus];
+        if (picked && ship.own) drawReach(c, picked, px, MODULES[picked.type].shield ? frost : brass, angle);
+        if (px >= 6 && picked) outline(c, picked, px, brass);
         if (px >= 10)
           for (const actor of aboard) {
             const { b } = actor;
             drawBot(c, actor, b.x * px, b.y * px, px);
           }
+        if (ship.own) drawSigns(c, Object.values(ship.modules), px, angle, tick);
       }
       c.restore();
       if (active && px < 10) ring(c, p, Math.max(12, rad + 5), color);

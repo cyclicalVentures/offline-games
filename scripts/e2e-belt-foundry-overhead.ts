@@ -1,7 +1,7 @@
 /** Matched player camera taps through the real library. No state injection. */
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
-import { tap, drag, pinch } from './belt-foundry-input';
+import { tap, drag, pinch, reveal } from './belt-foundry-input';
 import { site, launch, mode, shot, solo } from './belt-foundry-play';
 import { viewport } from './belt-foundry-viewport';
 assert.notEqual(mode, 'contract');
@@ -82,7 +82,7 @@ try {
   await snap('cargo');
   await key('close');
   await key('build');
-  await key('category:Storage');
+  await reveal(p, 'category:Storage');
   await snap('builder');
   await key('leaveGrid');
   await viewport(p, cdp, 568, 320, 24, 0);

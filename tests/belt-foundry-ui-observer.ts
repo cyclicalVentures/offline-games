@@ -2,7 +2,8 @@
  * changing its view or sending commands. All input goes through the player UI. */
 import { Bridge } from '../src/games/belt-foundry/ui/bridge';
 import type { Editor } from '../src/games/belt-foundry/ui/editor';
-import { CELL, centreOf, toWorld, type Cell, type ModuleType } from '../src/games/belt-foundry/shared';
+import { signsOf } from '../src/games/belt-foundry/ui/signs';
+import { CELL, boxOf, centreOf, explain, toWorld, type Cell, type ModuleType } from '../src/games/belt-foundry/shared';
 
 let game: Bridge;
 const refresh = Bridge.prototype.refresh;
@@ -80,6 +81,22 @@ const observe = {
     const s = game.ship!;
     const m = Object.values(s.modules).find((m) => m.type === type && (!damaged || m.health < 100))!;
     return screen('map', game.scene.cam.project(toWorld(s, s.pivot, centreOf(m))));
+  },
+  /** Every room of the own ship with what it lacks, and where it is on the screen. */
+  get rooms() {
+    const s = game.ship!;
+    return Object.entries(s.modules).map(([id, m]) => {
+      const { w, h } = boxOf(m);
+      const centre = { x: m.x + w / 2, y: m.y + h / 2 };
+      return {
+        id: +id,
+        type: m.type,
+        state: m.status.state,
+        signs: signsOf(m),
+        reasons: m.status.blockers.map((b) => ({ ...b, ...explain(b) })),
+        ...screen('map', game.scene.cam.project(toWorld(s, s.pivot, { x: centre.x * CELL, y: centre.y * CELL }))),
+      };
+    });
   },
   world(p: Cell) {
     return screen('map', game.scene.cam.project(p));

@@ -12,7 +12,7 @@ import {
   boxOf,
   handlingOf,
   isProtected,
-  spotIn,
+  muzzleOf,
   toWorld,
   type Cell,
   type Door,
@@ -61,7 +61,7 @@ export interface Plan {
   quarters: Part[];
   airlocks: Part[];
   commands: Part[];
-  /** Cannons and beams. */
+  /** Cannons and beams, light and heavy. */
   guns: Part[];
   interceptors: Part[];
   shields: Part[];
@@ -178,10 +178,9 @@ export function doorstep(hull: Hull, airlock: Part): Cell {
   const [front] = frontOf(airlock);
   return toWorld(hull, hull.pivot, { x: (front.x + 0.5) * CELL, y: (front.y + 0.5) * CELL });
 }
-/** Where a gun or a drill reaches out from: the middle of its front edge. */
+/** Where a gun or a drill reaches out from. */
 export function muzzle(hull: Pick<Hull, 'x' | 'y' | 'heading' | 'pivot'>, part: Part): Cell {
-  const { w, h } = defOf(part);
-  const at = spotIn(part, { x: w, y: h / 2 });
+  const at = muzzleOf(part);
   return toWorld(hull, hull.pivot, { x: at.x * CELL, y: at.y * CELL });
 }
 

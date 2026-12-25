@@ -1,4 +1,5 @@
 import {
+  ALL_ROUND,
   CELL,
   DRAG,
   SPIN_DRAG,
@@ -535,12 +536,15 @@ function pursue(state: State, hull: Hull, point: Waypoint): boolean {
     }
     at = partCentre(target, part);
   }
-  const face = facing(guns)!;
+  // Guns that turn all the way round do not mind where the ship points.
+  const picky = guns.filter((g) => defOf(g).weapon!.arc < ALL_ROUND);
+  const { rot } = facing(picky.length ? picky : guns)!;
+  const bearing = guns.filter((g) => Math.abs(turnBetween((rot * TURN) / 4, (g.rot * TURN) / 4)) <= defOf(g).weapon!.arc);
   const range = Math.min(...guns.map((g) => defOf(g).weapon!.range)) * 0.8;
   const dx = hull.x - at.x,
     dy = hull.y - at.y;
   const far = Math.max(1, Math.sqrt(dx * dx + dy * dy));
-  const heading = wrapHeading(headingTo(-dx, -dy) - (face.rot * TURN) / 4);
+  const heading = wrapHeading(headingTo(-dx, -dy) - (rot * TURN) / 4);
   // Close in to range, and back off only when far too close.
   const near = contact.live && far <= range && far >= range * 0.55;
   const stand = contact.live ? clamp(far, range * 0.55, range) : 0;
@@ -549,11 +553,11 @@ function pursue(state: State, hull: Hull, point: Waypoint): boolean {
     : { x: Math.round(at.x + (dx / far) * stand), y: Math.round(at.y + (dy / far) * stand) };
   Object.assign(point, place, { heading });
   if (!contact.live) delete point.spot;
-  else if (target) comeRound(state, hull, target, point, guns.filter((g) => g.rot === face.rot), at, range);
+  else if (target) comeRound(state, hull, target, point, bearing, rot, at, range);
   return false;
 }
 /** Sends an attacker with a rock or a friend in its line of fire to the nearest place without one. */
-function comeRound(state: State, hull: Hull, target: Hull, point: Waypoint, guns: readonly Part[], at: Cell, range: number) {
+function comeRound(state: State, hull: Hull, target: Hull, point: Waypoint, guns: readonly Part[], rot: number, at: Cell, range: number) {
   const seen = inViewOf(state, hull.owner);
   const own = planOf(hull).radius;
   const near = (body: Hull | Rock, radius: number) => distance(body.x, body.y, at.x, at.y) < range + own + radius && seen(body);
@@ -564,7 +568,7 @@ function comeRound(state: State, hull: Hull, target: Hull, point: Waypoint, guns
   ];
   /** Whether all guns see the target from a place. `spare` asks for some room beside the line. */
   const open = (x: number, y: number, spare: number) => {
-    const heading = wrapHeading(headingTo(at.x - x, at.y - y) - (guns[0].rot * TURN) / 4);
+    const heading = wrapHeading(headingTo(at.x - x, at.y - y) - (rot * TURN) / 4);
     const far = Math.max(1, distance(x, y, at.x, at.y));
     const sx = (-(at.y - y) / far) * spare,
       sy = ((at.x - x) / far) * spare;
@@ -581,7 +585,7 @@ function comeRound(state: State, hull: Hull, target: Hull, point: Waypoint, guns
   const take = ({ x, y }: Cell) => {
     point.x = Math.round(at.x + x);
     point.y = Math.round(at.y + y);
-    point.heading = wrapHeading(headingTo(-x, -y) - (guns[0].rot * TURN) / 4);
+    point.heading = wrapHeading(headingTo(-x, -y) - (rot * TURN) / 4);
   };
   const look = state.tick % LOOK === hull.id % LOOK;
   if (spot && (!look || open(at.x + spot.x, at.y + spot.y, SPARE.keep))) return take(spot);

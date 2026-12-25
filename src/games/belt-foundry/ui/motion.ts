@@ -57,6 +57,7 @@ export function damage(c: Pen, health: number, w: number, h: number) {
   };
   mark(9, 27, 18, 16, 24, 15);
   mark(18, 29, 26, 21);
+  mark(73, 88, 82, 79, 91, 80);
   if (level >= 2) {
     mark(96, 5, 70, 29, 75, 37, 51, 44, 55, 55);
     mark(70, 29, 61, 18, 47, 16);
@@ -145,16 +146,18 @@ function factory({ p, c, phase, m }: Cue) {
 
 function gun({ p, c, m, t, flash }: Cue) {
   const a = m.aim !== undefined ? toRadians(m.aim) - (m.rot * Math.PI) / 2 : 0;
-  const half = m.type === 'interceptor' ? 50 : 100;
-  p.at(half, 50, a, () => {
-    const edge = Math.min(half - 9, 43 / Math.max(Math.abs(Math.sin(a)), 0.01));
-    if (m.type === 'cannon') {
+  const { w, h, weapon, size } = MODULES[m.type];
+  const scale = size === 'Heavy' ? 1.6 : 1;
+  p.at(w * 50, h * 50, a, () => {
+    const edge = Math.min(w * 50 - 9, (h * 50 - 7) / Math.max(Math.abs(Math.sin(a)), 0.01)) / scale;
+    c.scale(scale, scale);
+    if (weapon!.kind === 'projectile') {
       // The recoil slider returns along the actual turret axis.
       const kick = flash * 14;
       p.rect(-16 - kick, -10, 27, 17, '#863b33', 3, 3);
       p.rect(-10 - kick, -6, 15, 8, flash > 0 ? white : gold, 2);
       if (flash) line(c, white, 10, edge - kick - 10, 0, edge - kick, 0);
-    } else if (m.type === 'beam') {
+    } else if (weapon!.kind === 'beam') {
       for (let i = 0; i < 3; i++)
         box(
           c,
@@ -232,9 +235,15 @@ const mechanism: Record<ModuleType, (e: Cue) => void> = {
   fab3: factory,
   cannon: gun,
   beam: gun,
+  heavyCannon: gun,
+  heavyBeam: gun,
   interceptor: gun,
   shield({ c, t }) {
     for (let k = 0; k < 6; k++) arc(c, 50, 50, 35 + 4 * Math.sin(t * 0.31), (k * tau) / 6, 0.8, frost, 5);
+  },
+  heavyShield({ c, t }) {
+    for (let k = 0; k < 8; k++) arc(c, 100, 100, 71 + 4 * Math.sin(t * 0.31), (k * tau) / 8 + t * 0.03, 0.55, frost, 7);
+    disc(c, 120, 100, 8 + 3 * Math.sin(t * 0.31), white);
   },
   warpCore({ c, t }) {
     for (let i = 0; i < 4; i++) {

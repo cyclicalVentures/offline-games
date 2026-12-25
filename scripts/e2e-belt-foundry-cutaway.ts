@@ -3,7 +3,7 @@
  * BELT_DIST=<static tree> BELT_SHOTS=<output> tsx scripts/e2e-belt-foundry-cutaway.ts --production */
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
-import { tap } from './belt-foundry-input';
+import { tap, reveal } from './belt-foundry-input';
 import { site, launch, mode, shot, solo } from './belt-foundry-play';
 import { viewport } from './belt-foundry-viewport';
 
@@ -90,7 +90,7 @@ try {
   await key('menu');
   await key('resume');
   await key('build');
-  await key('category:Industry');
+  await reveal(p, 'category:Industry');
   await snap('builder');
   await key('partInfo:fab1');
   await snap('requirements');
@@ -118,7 +118,7 @@ try {
   await resize(568, 320, 0, 0);
   await snap('narrow');
   await key('build');
-  await key('category:Combat');
+  await reveal(p, 'category:Combat', 'family:Cannons');
   await snap('narrow-builder');
   await key('partInfo:cannon');
   await snap('narrow-facts');

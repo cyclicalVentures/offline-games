@@ -1,5 +1,5 @@
 import { addStock, type Stock } from './goods';
-import { CARGO_MASS, MODULES, isProject, type ModuleDef, type ModuleType, type Spot } from './modules';
+import { ALL_ROUND, CARGO_MASS, MODULES, isProject, type ModuleDef, type ModuleType, type Spot } from './modules';
 import { cosine, sine } from './math';
 import { bomOf, type ProjectSpec } from './project';
 import { CELL, GRID_MAX, GRID_MIN, TURN, cellNumber, type ModuleId, type Rot } from './units';
@@ -70,6 +70,33 @@ export function spotIn({ type, x, y, rot }: Placed, spot: Spot): Cell {
   if (rot === 1) return { x: x + h - spot.y, y: y + spot.x };
   if (rot === 2) return { x: x + w - spot.x, y: y + h - spot.y };
   return { x: x + spot.y, y: y + w - spot.x };
+}
+
+/**
+ * Where a drill or gun works from, in cells on the hull grid: the middle of its
+ * front, or its own middle if it turns all the way round.
+ */
+export function muzzleOf(placed: Placed): Cell {
+  const { w, h, weapon } = MODULES[placed.type];
+  return spotIn(placed, { x: weapon?.arc === ALL_ROUND ? w / 2 : w, y: h / 2 });
+}
+/** What a gun can hit, or a shield covers. For drawing it, and for the rule itself. */
+export interface Reach {
+  /** On the hull grid, in cells. */
+  from: Cell;
+  /** In cells. */
+  radius: number;
+  /** Which way its middle points, and how far it goes to either side, in heading units on the hull. */
+  heading: number;
+  arc: number;
+}
+export function reachOf(placed: Placed): Reach | null {
+  const { weapon, shield } = MODULES[placed.type];
+  const heading = (placed.rot * TURN) / 4;
+  if (weapon) return { from: muzzleOf(placed), radius: weapon.range / CELL, heading, arc: weapon.arc };
+  if (!shield) return null;
+  const { x, y, w, h } = boxOf(placed);
+  return { from: { x: x + w / 2, y: y + h / 2 }, radius: shield.radius / CELL, heading, arc: ALL_ROUND };
 }
 
 /**

@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { GROUPS, GROUP_NAMES, MODULES, MODULE_TYPES, type Blocker, type ModuleType, type OwnModuleView } from '../src/games/belt-foundry/shared';
+import { newMatch } from '../src/games/belt-foundry/core/match';
+import { viewFor } from '../src/games/belt-foundry/core/seat';
+import { coral, brass, frost } from '../src/games/belt-foundry/ui/atlas';
+import { hopeOf, signsOf } from '../src/games/belt-foundry/ui/signs';
+import { folders, pathTo, span, tree } from '../src/games/belt-foundry/ui/tree';
+
+const view = viewFor(newMatch({ match: 'tree', seed: 1, practice: false, players: [{ name: 'A', human: true }] }), 0);
+const parts = (html: string) => [...html.matchAll(/data-part="(\w+)"/g)].map((m) => m[1]);
+const branches = (html: string) => [...html.matchAll(/data-do="((?:category|family):[^"]+)"/g)].map((m) => m[1]);
+
+describe('the parts tree', () => {
+  it('has a folder for each category, and every part in exactly one place', () => {
+    expect(folders.map((f) => f.name)).toEqual(GROUPS.map((g) => GROUP_NAMES[g]));
+    const all = folders.flatMap((f) => [...f.parts, ...f.folders.flatMap((k) => k.parts)]);
+    expect([...all].sort()).toEqual([...MODULE_TYPES].sort());
+  });
+
+  it('sorts combat into cannons, beams and shields, with the interceptor beside them', () => {
+    const combat = folders.find((f) => f.name === 'Combat')!;
+    expect(combat.folders.map((f) => [f.name, f.parts])).toEqual([
+      ['Cannons', ['cannon', 'heavyCannon']],
+      ['Beams', ['beam', 'heavyBeam']],
+      ['Shields', ['shield', 'heavyShield']],
+    ]);
+    expect(combat.parts).toEqual(['interceptor']);
+    expect(pathTo('heavyBeam')).toEqual(['category:Combat', 'family:Beams']);
+    expect(pathTo('interceptor')).toEqual(['category:Combat']);
+  });
+
+  it('shows only what is in open folders', () => {
+    expect(parts(tree(view, new Set()))).toEqual([]);
+    expect(branches(tree(view, new Set()))).toHaveLength(GROUPS.length);
+    const combat = tree(view, new Set(['category:Combat']));
+    expect(parts(combat)).toEqual(['interceptor']);
+    expect(branches(combat)).toEqual(expect.arrayContaining(['family:Cannons', 'family:Beams', 'family:Shields']));
+    // A closed folder of two sizes says so.
+    expect(combat).toContain('Light · Heavy');
+    expect(parts(tree(view, new Set(['category:Combat', 'family:Beams'])))).toEqual(['beam', 'heavyBeam', 'interceptor']);
+    // An open family inside a closed category stays out of sight.
+    expect(parts(tree(view, new Set(['family:Beams'])))).toEqual([]);
+  });
+
+  it('tells range, arc and what a shield covers from the catalogue, and names every part in full', () => {
+    const spans: Partial<Record<ModuleType, string>> = {
+      cannon: '45 cells · 360°',
+      heavyCannon: '70 cells · 225°',
+      beam: '38 cells · 160°',
+      heavyBeam: '54 cells · 160°',
+      shield: 'covers 6 cells',
+      heavyShield: 'covers 12 cells',
+      storage: '',
+    };
+    for (const [t, text] of Object.entries(spans)) expect(span(t as ModuleType)).toBe(text);
+    const open = tree(view, new Set(folders.flatMap((f) => [f.key, ...f.folders.map((k) => k.key)])));
+    expect(parts(open)).toHaveLength(MODULE_TYPES.length);
+    for (const t of MODULE_TYPES) expect(open).toContain(`aria-label="${MODULES[t].name}"`);
+  });
+});
+
+describe('signs on rooms', () => {
+  const room = (state: OwnModuleView['status']['state'], ...blockers: Blocker[]) => ({ status: { state, blockers } }) as OwnModuleView;
+  const energy = (supply: 'coming' | 'waiting' | 'noRoute' | 'none'): Blocker => ({ code: 'noEnergy', stored: 0, need: 1, supply });
+
+  it('stay away from rooms that work or have nothing to do', () => {
+    expect(signsOf(room('running'))).toEqual([]);
+    expect(signsOf(room('ready', { code: 'noTarget' }))).toEqual([]);
+    expect(signsOf(room('ready', { code: 'stockTarget', good: 'steel', have: 20, limit: 20 }))).toEqual([]);
+  });
+
+  it('tell by their color whether help is coming, waits for a bot, or there is none', () => {
+    expect(signsOf(room('blocked', energy('coming')))).toEqual([{ mark: 'energy', color: frost }]);
+    expect(signsOf(room('blocked', energy('waiting')))).toEqual([{ mark: 'energy', color: brass }]);
+    expect(signsOf(room('blocked', energy('none')))).toEqual([{ mark: 'energy', color: coral }]);
+    const operator: Blocker = { code: 'noOperator', have: 0, need: 2, bot: 'coming' };
+    expect(signsOf(room('blocked', operator))).toEqual([{ mark: 'bot', color: frost }]);
+    expect(hopeOf({ ...operator, bot: 'waiting' })).toBe('waiting');
+    expect(hopeOf({ code: 'unreachable' })).toBe('none');
+  });
+
+  it('name each missing good once, most important reason first, and a way that is cut off', () => {
+    const wants = (good: 'iron' | 'carbon', supply: 'coming' | 'noRoute' | 'none'): Blocker => ({ code: 'noMaterial', good, have: 0, need: 4, supply });
+    expect(signsOf(room('blocked', wants('iron', 'coming'), wants('carbon', 'none'), wants('iron', 'coming'))).map((s) => s.mark)).toEqual([
+      { good: 'iron' },
+      { good: 'carbon' },
+    ]);
+    expect(signsOf(room('blocked', wants('iron', 'noRoute'))).map((s) => s.mark)).toEqual([{ good: 'iron' }, 'path']);
+    // Only one broken way, however many things cannot get through.
+    expect(signsOf(room('blocked', { code: 'unreachable' }, energy('noRoute'))).map((s) => s.mark)).toEqual(['path', 'energy']);
+  });
+});

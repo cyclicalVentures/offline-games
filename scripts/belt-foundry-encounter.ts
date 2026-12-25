@@ -4,7 +4,7 @@ import { strict as assert } from 'node:assert';
 import type { Page } from 'playwright-core';
 import { CELL, MODULES } from '../src/games/belt-foundry/shared';
 import { film } from './belt-foundry-film';
-import { action, drag, tap } from './belt-foundry-input';
+import { action, drag, tap, reveal } from './belt-foundry-input';
 
 async function move(p: Page, x: number) {
   const goal = { x: x * CELL, y: 0 };
@@ -67,7 +67,9 @@ export async function encounter(
     );
     const steel = await guest.evaluate(() => window.watchBelt.ship!.cargo.stock.steel!);
     await release(guest, steel - cost.steel!);
-    for (const k of ['build', 'category:Combat', 'part:cannon', 'place', 'apply']) await key(k);
+    await key('build');
+    await reveal(guest, 'category:Combat', 'family:Cannons');
+    for (const k of ['part:cannon', 'place', 'apply']) await key(k);
     await guest.locator('.workshop').waitFor({ state: 'hidden' });
     console.log('Guest fitted a cannon using the motors brought from the depot.');
     await move(guest, 132);

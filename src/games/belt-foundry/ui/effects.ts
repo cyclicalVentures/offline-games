@@ -6,7 +6,7 @@ import {
   meets,
   cross,
   toWorld,
-  spotIn,
+  muzzleOf,
   boxOf,
   toRadians,
   type Cell,
@@ -25,8 +25,7 @@ type PoseAt = (id: number) => Pose;
 const between = (a: Cell, b: Cell, t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 const tau = 2 * Math.PI;
 export function muzzle(pose: Pose, pivot: Cell, m: Placed) {
-  const { w, h } = MODULES[m.type];
-  const f = spotIn(m, { x: w, y: h / 2 });
+  const f = muzzleOf(m);
   return toWorld(pose, pivot, { x: f.x * CELL, y: f.y * CELL });
 }
 
@@ -128,13 +127,15 @@ function shots(c: Pen, cam: Camera, view: View, tick: number, cover: Cover[], po
     c.save();
     c.lineCap = 'butt';
     c.globalAlpha = clamp(1 - t * 0.32, 0, 1);
-    const beam = s.weapon === 'beam',
+    const beam = MODULES[s.weapon].weapon?.kind === 'beam',
       stop = s.weapon === 'interceptor';
+    // A heavy gun throws a thicker line.
+    const thick = MODULES[s.weapon].size === 'Heavy' ? 1.8 : 1;
     if (a.x !== b.x || a.y !== b.y) {
-      line(c, beam ? '#50dfffaa' : stop ? '#a5ffee88' : '#fe8245ae', beam ? 5 : 4, a.x, a.y, b.x, b.y);
-      line(c, beam || stop ? '#dcffff' : '#fff7b0', beam ? 2 : 1.7, a.x, a.y, b.x, b.y);
+      line(c, beam ? '#50dfffaa' : stop ? '#a5ffee88' : '#fe8245ae', (beam ? 5 : 4) * thick, a.x, a.y, b.x, b.y);
+      line(c, beam || stop ? '#dcffff' : '#fff7b0', (beam ? 2 : 1.7) * thick, a.x, a.y, b.x, b.y);
     }
-    if (!beam && !stop && !trace.contact) disc(c, b.x, b.y, 2.2, '#fff4bd');
+    if (!beam && !stop && !trace.contact) disc(c, b.x, b.y, 2.2 * thick, '#fff4bd');
     if (trace.contact) {
       const p = cam.project(trace.contact);
       const r = 3 + t * 3;

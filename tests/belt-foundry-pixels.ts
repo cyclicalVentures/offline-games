@@ -11,7 +11,8 @@ import {
   type Blocker,
   type ModuleType,
 } from '../src/games/belt-foundry/shared';
-import { room, readout, statePin } from '../src/games/belt-foundry/ui/cutaway';
+import { room, readout } from '../src/games/belt-foundry/ui/cutaway';
+import { drawSigns } from '../src/games/belt-foundry/ui/signs';
 import { crewPose, drawBot } from '../src/games/belt-foundry/ui/crew-art';
 import { actuate } from '../src/games/belt-foundry/ui/motion';
 import { effects } from '../src/games/belt-foundry/ui/effects';
@@ -88,7 +89,7 @@ export function pixelChecks() {
     room(c, m, s, m);
     actuate(c, m, s, t, door ? [atDoor] : [], hit);
     readout(c, m, s, 0, t);
-    statePin(c, m, s, 0);
+    drawSigns(c, [m], s, 0, t);
     return shot();
   };
   const shapes = new Set<string>();

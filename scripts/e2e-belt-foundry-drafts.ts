@@ -2,7 +2,7 @@
 import { chromium, webkit, type Page } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { site, launch, mode, solo, shot } from './belt-foundry-play';
-import { action, drag, exerciseEditor, grid, observe, pieces, tap } from './belt-foundry-input';
+import { action, drag, exerciseEditor, grid, observe, pieces, tap, reveal } from './belt-foundry-input';
 assert.equal(mode, 'dev', 'Draft geometry inspection needs the real Vite session');
 const server = await site();
 const engine = process.argv.includes('--webkit') ? webkit : chromium;
@@ -80,7 +80,7 @@ try {
   assert.deepEqual((await state()).cargo.stock, original.cargo.stock);
   await key('build');
   for (const k of ['fab3', 'fab1']) {
-    if (k === 'fab3') await key('category:Industry');
+    if (k === 'fab3') await reveal(p, 'category:Industry');
     await key('partInfo:' + k);
     for (const col of ['Needed', 'Available', 'Owned', 'Missing'])
       await p.getByRole('columnheader', { name: col }).waitFor();

@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { chromium, webkit, type Page } from 'playwright-core';
 import { createServer, preview as serveBuild } from 'vite';
 import { viewport, widths } from './belt-foundry-viewport';
-import { observe } from './belt-foundry-input';
+import { observe, reveal } from './belt-foundry-input';
 import { encounter } from './belt-foundry-encounter';
 import { exchangeCodes } from './wifi-pair';
 import { clock } from '../src/games/belt-foundry/ui/icons';
@@ -634,7 +634,9 @@ async function fabrication() {
     await key('releaseCargo');
     await guest.waitForFunction(() => !window.bfProbe.current().inventory.carbon);
   }
-  for (const k of ['build', 'category:Industry', 'part:fab1', 'place', 'apply']) await key(k);
+  await key('build');
+  await reveal(guest, 'category:Industry');
+  for (const k of ['part:fab1', 'place', 'apply']) await key(k);
   await guest.waitForFunction(() => !!window.bfProbe.workshop().room);
   const installed = await guest.evaluate(() => window.bfProbe.workshop());
   const inspect = async () => {

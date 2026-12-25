@@ -14,6 +14,7 @@ export const GROUPS = [
   'project',
 ] as const;
 export type ModuleGroup = (typeof GROUPS)[number];
+export type Family = 'Cannons' | 'Beams' | 'Shields';
 export const GROUP_NAMES: Readonly<Record<ModuleGroup, string>> = {
   structure: 'Structure',
   command: 'Command',
@@ -34,13 +35,15 @@ export interface Spot {
 }
 
 /**
- * One buildable module. There is a single size of each. Every number here is a
- * game balance value. Read it from the catalogue, never copy it.
+ * One buildable module. Every number here is a game balance value. Read it from the catalogue, never copy it.
  */
 export interface ModuleDef {
   name: string;
   about: string;
   group: ModuleGroup;
+  /** Modules that come in two sizes stand together in the list of parts. */
+  family?: Family;
+  size?: 'Light' | 'Heavy';
   /** Cells along the direction the front faces, then across it. Swapped by odd rotations. */
   w: number;
   h: number;
@@ -87,6 +90,8 @@ export interface ModuleDef {
 export interface Weapon {
   kind: 'projectile' | 'beam' | 'interceptor';
   range: number;
+  /** How far it turns to either side of where its front faces, in heading units. Half a turn is all the way round. */
+  arc: number;
   damage: number;
   /** Seconds between shots. */
   reload: number;
@@ -98,8 +103,10 @@ export interface Weapon {
   bin?: number;
 }
 
-/** Drills, cannons and beams reach this far to either side of where their front faces, in heading units. */
-export const ARC = Math.round((80 * TURN) / 360);
+/** From degrees in total to heading units on either side. */
+const sweep = (degrees: number) => Math.round((degrees * TURN) / 720);
+/** Once round. */
+export const ALL_ROUND = TURN / 2;
 
 /** What one unit of cargo weighs, next to the masses below. */
 export const CARGO_MASS = 0.1;
@@ -294,10 +301,13 @@ const catalogue = {
     floor: 'room',
     storage: { slots: 12, size: 20 },
   },
+  // The heavy ones keep the ratios to the light ones that they had in the 0.6 catalogue.
   cannon: {
-    name: 'Cannon',
-    about: 'Each shot uses 1 steel. Interceptors can stop it. Fires forwards and to the sides, never back.',
+    name: 'Light cannon',
+    about: 'Turns all the way round. Each shot uses 1 steel. Interceptors can stop it.',
     group: 'combat',
+    family: 'Cannons',
+    size: 'Light',
     w: 2,
     h: 1,
     bom: { steel: 16, motor: 4 },
@@ -309,7 +319,8 @@ const catalogue = {
     energy: { store: 200, use: 0 },
     weapon: {
       kind: 'projectile',
-      range: cells(50),
+      range: cells(45),
+      arc: ALL_ROUND,
       damage: 40,
       reload: 2,
       steel: 1,
@@ -318,10 +329,42 @@ const catalogue = {
       bin: 20,
     },
   },
+  heavyCannon: {
+    name: 'Heavy cannon',
+    about: 'Reaches much farther, but not behind itself. Each shot uses 3 steel. Interceptors can stop it.',
+    group: 'combat',
+    family: 'Cannons',
+    size: 'Heavy',
+    w: 3,
+    h: 2,
+    bom: { steel: 40, truss: 8, motor: 8 },
+    mass: 28,
+    integrity: 450,
+    floor: 'machine',
+    posts: [
+      { x: 0.4, y: 0.4 },
+      { x: 0.4, y: 1.6 },
+    ],
+    open: true,
+    energy: { store: 200, use: 0 },
+    weapon: {
+      kind: 'projectile',
+      range: cells(70),
+      arc: sweep(225),
+      damage: 150,
+      reload: 4,
+      steel: 3,
+      energy: 15,
+      speed: cells(36),
+      bin: 30,
+    },
+  },
   beam: {
-    name: 'Beam',
+    name: 'Light beam',
     about: 'Runs on energy alone and hits at once. Nothing can stop it but shields. Fires forwards and to the sides.',
     group: 'combat',
+    family: 'Beams',
+    size: 'Light',
     w: 2,
     h: 1,
     bom: { steel: 8, control: 4, battery: 4 },
@@ -331,7 +374,27 @@ const catalogue = {
     posts: [{ x: 0.4, y: 0.5 }],
     open: true,
     energy: { store: 400, use: 0 },
-    weapon: { kind: 'beam', range: cells(38), damage: 24, reload: 1.5, steel: 0, energy: 25 },
+    weapon: { kind: 'beam', range: cells(38), arc: sweep(160), damage: 24, reload: 1.5, steel: 0, energy: 25 },
+  },
+  heavyBeam: {
+    name: 'Heavy beam',
+    about: 'Strong and hungry: each shot takes more than one packet of energy. Fires forwards and to the sides.',
+    group: 'combat',
+    family: 'Beams',
+    size: 'Heavy',
+    w: 3,
+    h: 2,
+    bom: { steel: 16, control: 8, battery: 12 },
+    mass: 24,
+    integrity: 370,
+    floor: 'machine',
+    posts: [
+      { x: 0.4, y: 0.4 },
+      { x: 0.4, y: 1.6 },
+    ],
+    open: true,
+    energy: { store: 1200, use: 0 },
+    weapon: { kind: 'beam', range: cells(54), arc: sweep(160), damage: 120, reload: 3, steel: 0, energy: 110 },
   },
   interceptor: {
     name: 'Interceptor',
@@ -348,6 +411,7 @@ const catalogue = {
     weapon: {
       kind: 'interceptor',
       range: cells(14),
+      arc: ALL_ROUND,
       damage: 0,
       reload: 1.5,
       steel: 1,
@@ -356,9 +420,11 @@ const catalogue = {
     },
   },
   shield: {
-    name: 'Shield',
+    name: 'Light shield',
     about: 'Spends stored energy to soak up damage near it. It takes two reactors to keep one going against a cannon.',
     group: 'combat',
+    family: 'Shields',
+    size: 'Light',
     w: 1,
     h: 1,
     bom: { steel: 6, coolant: 4, battery: 4 },
@@ -368,6 +434,22 @@ const catalogue = {
     posts: [{ x: 0.5, y: 0.5 }],
     energy: { store: 800, use: 0 },
     shield: { radius: cells(6), energyPerDamage: 6 },
+  },
+  heavyShield: {
+    name: 'Heavy shield',
+    about: 'Covers most of a large ship, stores three times as much and uses a little less energy for the same damage.',
+    group: 'combat',
+    family: 'Shields',
+    size: 'Heavy',
+    w: 2,
+    h: 2,
+    bom: { steel: 18, coolant: 12, battery: 10 },
+    mass: 20,
+    integrity: 280,
+    floor: 'machine',
+    posts: [{ x: 0.4, y: 1 }],
+    energy: { store: 2400, use: 0 },
+    shield: { radius: cells(12), energyPerDamage: 5 },
   },
   warpCore: {
     name: 'Warp energy core',

@@ -2,7 +2,7 @@
 import { chromium, webkit } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { site, launch, mode, shot, solo } from './belt-foundry-play';
-import { action, observe, tap } from './belt-foundry-input';
+import { action, observe, tap, reveal } from './belt-foundry-input';
 import { CELL, MODULES, inspect, type Good, type Stock } from '../src/games/belt-foundry/shared';
 import { initial } from '../src/games/belt-foundry/ui/editor';
 
@@ -153,7 +153,9 @@ async function testCannon() {
   await snap('release');
   await key('releaseCargo');
   await p.waitForFunction(() => !window.watchBelt.ship!.collect);
-  for (const k of ['build', 'category:Combat', 'part:cannon', 'place', 'apply']) await key(k);
+  await key('build');
+  await reveal(p, 'category:Combat', 'family:Cannons');
+  for (const k of ['part:cannon', 'place', 'apply']) await key(k);
   await p.locator('.workshop').waitFor({ state: 'hidden' });
   const inspectCannon = async () => {
     await key('systems');

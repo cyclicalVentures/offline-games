@@ -8,6 +8,13 @@ export async function observe(p: Page) {
 export const action = (p: Page, key: string) =>
   p.locator('[data-do="' + key + '"]:not([inert] *):visible').first();
 export const tap = (p: Page, key: string) => action(p, key).tap();
+/** Opens folders of the parts list, outermost first. Those that are open already stay open. */
+export async function reveal(p: Page, ...folders: string[]) {
+  for (const folder of folders) {
+    const el = action(p, folder);
+    if ((await el.getAttribute('aria-expanded')) === 'false') await el.tap();
+  }
+}
 export const grid = (p: Page, x: number, y: number) =>
   p.evaluate(([x, y]) => window.watchBelt.grid(x, y), [x, y]);
 export const pieces = (p: Page) => p.evaluate(() => window.watchBelt.pieces);
@@ -46,7 +53,7 @@ export async function pinch(session: CDPSession, mid: Cell) {
 export async function exerciseEditor(p: Page, session: CDPSession) {
   const key = (k: string) => tap(p, k);
   const baseline = await pieces(p);
-  await key('category:Structure');
+  await reveal(p, 'category:Structure');
   const row = action(p, 'part:corridor');
   const from = await middle(row);
   await drag(session, from, await grid(p, -6, 0));

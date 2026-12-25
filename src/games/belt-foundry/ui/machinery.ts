@@ -273,6 +273,57 @@ function weapon(p: Shop, laser: boolean, layer: Layer = 'complete') {
     p.stripe(82, 56, 44, 10);
   }
 }
+// Two bots work at the back. The middle of the ring is the middle of the module,
+// so the barrel turns inside its own floor just like the light one.
+function heavyWeapon(p: Shop, laser: boolean, layer: Layer = 'complete') {
+  if (layer !== 'turret') {
+    p.plate(9, 11, 214, 174, '#7b8c99', 22);
+    p.rect(20, 20, 192, 156, shadow, 15);
+    p.dot(150, 100, 82, '#485b78', 5);
+    p.dot(150, 100, 68, navy, 3);
+    for (let i = 0; i < 12; i++) p.at(150, 100, (i * Math.PI) / 6, () => p.stud(75, 0, 4));
+    if (laser)
+      for (const y of [70, 89, 108]) {
+        p.rect(20, y, 58, 15, cobalt, 4, 3);
+        p.rect(26, y + 4, 40, 4, ice, 2);
+      }
+    else for (const y of [72, 103]) p.cylinder(16, y, 66, 25, gold);
+  }
+  if (layer === 'mount') return;
+  if (laser) {
+    p.plate(92, 48, 76, 104, slate, 16);
+    for (const y of [40, 138]) p.plate(120, y, 168, 22, enamel, 6, 3);
+    p.cylinder(108, 72, 154, 56, '#7ef9ff');
+    for (const x of [136, 164, 192, 220]) p.rect(x, 65, 11, 70, cobalt, 4, 3);
+    p.dot(258, 100, 29, ice, 5);
+    p.dot(258, 100, 14, '#f4ffff', 2);
+  } else {
+    for (const y of [47, 137]) p.cylinder(168, y, 74, 16, gold);
+    p.rect(160, 62, 116, 76, navy, 9);
+    p.cylinder(170, 71, 112, 58, steel);
+    p.plate(250, 55, 40, 88, '#ee6b43', 5);
+    p.grille(257, 70, 26, 58, 2);
+    p.path('M96 62L118 40H188L210 66V134L188 160H118L96 138Z', '#d75f39', 5);
+    p.path('M108 66L123 51H183L196 66Z', '#f39a6f');
+    p.grille(116, 76, 74, 26, 8);
+    p.stripe(116, 119, 74, 15);
+  }
+}
+function bigShield(p: Shop) {
+  p.plate(8, 9, 184, 176, '#51708a', 26);
+  for (const x of [12, 152])
+    for (const y of [13, 147]) {
+      p.plate(x, y, 36, 36, enamel, 7, 3);
+      p.dot(x + 18, y + 18, 10, '#206192', 3);
+      p.dot(x + 18, y + 18, 5, ice);
+    }
+  p.dot(100, 100, 78, '#324d6b', 5);
+  p.dot(100, 100, 66, navy, 3);
+  p.path('M114 42L164 68V132L114 158L76 138V62Z', cobalt, 5);
+  p.path('M114 54L152 75V125L114 145L88 130V70Z', ice, 3);
+  p.dot(120, 100, 27, '#206192', 4);
+  p.dot(120, 100, 12, '#dfffff', 3);
+}
 function instrument(p: Shop, type: 'radar' | 'shield' | 'interceptor') {
   p.dot(50, 50, 43, '#324d6b', 4);
   p.dot(50, 50, 33, navy, 4);
@@ -362,9 +413,12 @@ const drawings: Record<ModuleType, (p: Shop) => void> = {
   fab2: (p) => factory(p, 2),
   fab3: (p) => factory(p, 3),
   cannon: (p) => weapon(p, false),
+  heavyCannon: (p) => heavyWeapon(p, false),
   beam: (p) => weapon(p, true),
+  heavyBeam: (p) => heavyWeapon(p, true),
   radar: (p) => instrument(p, 'radar'),
   shield: (p) => instrument(p, 'shield'),
+  heavyShield: bigShield,
   interceptor: (p) => instrument(p, 'interceptor'),
   warpCore: (p) => project(p, 'warpCore'),
   manifold: (p) => project(p, 'manifold'),
@@ -391,7 +445,7 @@ export function stamp(t: ModuleType, px = 128, layer: Layer = 'complete'): HTMLC
     c.scale(size / 100, size / 100);
     const p = new Shop(c);
     if (layer === 'complete') drawings[t](p);
-    else weapon(p, t === 'beam', layer);
+    else (MODULES[t].size === 'Heavy' ? heavyWeapon : weapon)(p, MODULES[t].weapon!.kind === 'beam', layer);
   }
   stamps.set(key, img);
   return img;
