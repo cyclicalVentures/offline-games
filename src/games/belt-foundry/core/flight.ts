@@ -25,6 +25,7 @@ import { digging } from './industry';
 import { notify } from './notices';
 import { rockShape, shove } from './physics';
 import { goodIn, rockOf } from './rocks';
+import { bendSpeed, wayAround, type Round } from './route';
 import { ARRIVE, HELD, SLIDE } from './rules';
 import { piloted } from './staff';
 import type { Hull, Part, Rock, State, Waypoint } from './state';
@@ -32,17 +33,20 @@ import type { Hull, Part, Rock, State, Waypoint } from './state';
 const PI = 3.141592653589793;
 /** Pilots brake a little earlier than they have to. */
 const CARE = 0.7;
-/** Space left beside anything on the way. */
-const MARGIN = 5 * CELL;
+/** Space left beside anything on the way, and what will do when there is no such way. */
+const MARGINS = [5 * CELL, 1.5 * CELL];
+/** Ticks between two looks for the best way. */
+const LOOK = 5;
 
 export const running = (part: Part) => working(part) && part.energy > 0;
 
 /** How a hull handles right now, with its load and the thrusters that have energy. */
 const known = new WeakMap<Hull, { key: string; value: Handling }>();
 export function handlingNow(hull: Hull): Handling {
-  const { thrusters } = planOf(hull);
+  const { thrusters, commands } = planOf(hull);
   let key = hull.revision + ':' + loadOf(hull) + ':';
   for (const t of thrusters) key += running(t) ? 1 : 0;
+  for (const c of commands) key += running(c) ? 1 : 0;
   const old = known.get(hull);
   if (old?.key === key) return old.value;
   const value = handlingOf(hull.parts, loadOf(hull), (i) => running(hull.parts[i]));
@@ -71,6 +75,8 @@ interface Wish {
   ax: number;
   ay: number;
   heading: number;
+  /** Stopping in the right place matters more than turning. */
+  careful?: boolean;
 }
 
 function steer(state: State, hull: Hull, thrusters: Part[]) {
@@ -82,7 +88,7 @@ function steer(state: State, hull: Hull, thrusters: Part[]) {
     for (const t of thrusters) t.push = t.swing = 0;
     return;
   }
-  drive(state, hull, thrusters, handling, wish?.ax ?? 0, wish?.ay ?? 0, turn);
+  drive(state, hull, thrusters, handling, wish?.ax ?? 0, wish?.ay ?? 0, turn, wish?.careful ? 0.6 : 8);
 }
 /** With nothing to do, a ship that still moves brakes. */
 function settleDown(hull: Hull): Wish | null {
@@ -107,6 +113,8 @@ function drive(
   ax: number,
   ay: number,
   turn: number,
+  /** How much turning counts next to pushing. A ship that points the wrong way pushes the wrong way. */
+  heavy: number,
 ) {
   const cos = cosine(hull.heading),
     sin = sine(hull.heading);
@@ -115,7 +123,11 @@ function drive(
     wy = (-ax * sin + ay * cos) / CELL;
   const arm = Math.sqrt(inertia / mass);
   const twist = ((turn * 2 * PI) / TURN) * arm;
-  const acts: { part: Part; x: number; y: number; t: number; low: number; side: boolean; u: number }[] = [];
+  const acts: { part: Part | null; x: number; y: number; t: number; low: number; side: boolean; u: number }[] = [];
+  // The flywheels come first, because they turn the ship without moving it.
+  let gyro = 0;
+  for (const c of planOf(hull).commands) if (running(c)) gyro += defOf(c).gyro ?? 0;
+  if (gyro) acts.push({ part: null, x: 0, y: 0, t: (gyro * arm) / inertia, low: -1, side: false, u: 0 });
   for (const part of thrusters) {
     if (!running(part)) {
       part.push = part.swing = 0;
@@ -145,8 +157,6 @@ function drive(
     ey += a.y * a.u;
     et += a.t * a.u;
   }
-  // Turning first: a ship that points the wrong way pushes the wrong way.
-  const heavy = 8;
   for (let round = 0; round < 6; round++)
     for (const a of acts) {
       const size = a.x * a.x + a.y * a.y + heavy * a.t * a.t + 0.002;
@@ -164,8 +174,10 @@ function drive(
   for (const a of acts) {
     // A push too weak to matter is not worth the energy.
     if (Math.abs(a.u) < 0.04) a.u = 0;
-    if (a.side) a.part.swing = a.u;
-    else a.part.push = a.u;
+    if (a.part) {
+      if (a.side) a.part.swing = a.u;
+      else a.part.push = a.u;
+    }
     fx += a.x * a.u;
     fy += a.y * a.u;
     ft += a.t * a.u;
@@ -194,10 +206,10 @@ function follow(state: State, hull: Hull, point: Waypoint, handling: Handling): 
     if (!rock) return next(state, hull);
     // It stays where it is for as long as its drills have something to cut.
     if (digging(hull) && closeTo(hull, point)) {
-      point.held = undefined;
+      delete point.held;
       return hold(hull, point, handling);
     }
-    if (state.tick % 20 === hull.id % 20 || point.heading === null) Object.assign(point, mineSpot(hull, rock));
+    if (state.tick % 20 === hull.id % 20 || point.heading === null) Object.assign(point, mineSpot(state, hull, rock));
   }
   if (point.kind === 'attack') {
     const done = pursue(state, hull, point);
@@ -233,9 +245,32 @@ function follow(state: State, hull: Hull, point: Waypoint, handling: Handling): 
   }
 
   const last = point.kind !== 'move' || hull.route.length === 1;
-  const via = detour(state, hull, now, goal, speed, handling);
-  if (via) return cruise(hull, now, via, handling, point, null, false);
-  if (far < 9 * CELL && speed < 5 * CELL) {
+  if (point.kind !== 'attack' || far > 6 * CELL) {
+    const away = backOff(state, hull, point, now, goal);
+    if (away) return away;
+  }
+  if (far > 6 * CELL) {
+    if (!point.way || state.tick % LOOK === hull.id % LOOK) point.way = findWay(state, hull, now, goal, point.way);
+    // The goal may have moved a little since.
+    const [bend, after = goal] = point.way;
+    if (point.way.length > 1) {
+      let slowest = Infinity;
+      for (let i = point.way.length - 2; i >= 0; i--) {
+        const here = point.way[i],
+          then = point.way[i + 1];
+        const leg = distance(here.x, here.y, then.x, then.y);
+        const push = i === point.way.length - 2 && last ? handling.ahead * 0.5 : Math.max(200, handling.astern * CARE);
+        const until = i === point.way.length - 2 && !last ? Infinity : i === point.way.length - 2 ? 0 : slowest;
+        slowest = Math.min(
+          bendSpeed(i ? point.way[i - 1] : now, here, then, handling.ahead * 0.5, 4 * CELL),
+          Math.sqrt(until * until + 2 * push * leg),
+        );
+      }
+      void after;
+      return cruise(hull, now, bend, handling, point, null, Math.max(2 * CELL, slowest));
+    }
+  } else delete point.way;
+  if (far < 9 * CELL && speed < 4 * CELL) {
     // The last bit, gently and already facing the right way.
     point.braking = false;
     const pace = Math.min(2.5 * CELL, far * 0.45);
@@ -244,13 +279,14 @@ function follow(state: State, hull: Hull, point: Waypoint, handling: Handling): 
     return {
       ax: (ux * pace - hull.vx) / 0.8 + hull.vx / DRAG,
       ay: (uy * pace - hull.vy) / 0.8 + hull.vy / DRAG,
-      heading,
+      heading: turned < TURN / 10 || speed < 1.5 * CELL ? heading : hull.heading,
+      careful: true,
     };
   }
-  return cruise(hull, now, goal, handling, point, heading, last);
+  return cruise(hull, now, goal, handling, point, heading, last ? 0 : Infinity);
 }
 
-/** Flies towards a point as fast as it can still stop there. */
+/** Flies towards a point as fast as it can while it still gets there no faster than `arrive`. */
 function cruise(
   hull: Hull,
   now: Cell,
@@ -258,7 +294,7 @@ function cruise(
   handling: Handling,
   point: Waypoint,
   final: number | null,
-  stops: boolean,
+  arrive: number,
 ): Wish {
   const far = Math.max(1, distance(goal.x, goal.y, now.x, now.y));
   const ux = (goal.x - now.x) / far,
@@ -269,7 +305,7 @@ function cruise(
   const aside = hull.vy * ux - hull.vx * uy;
   const most = Math.max(CELL, Math.min(TOP_SPEED, ahead * DRAG) * 0.96);
   let pace = most;
-  if (stops) {
+  if (!arrive) {
     const room = Math.max(0, far - 3 * CELL);
     // Either slow down with the weak push backwards, or turn round first and use the strong one.
     const flip = turn ? 2 * Math.sqrt(TURN / 2 / (turn * 0.55)) : 0;
@@ -278,14 +314,19 @@ function cruise(
     pace = Math.min(most, Math.max(gently, hard) + 0.8 * CELL);
     if (!point.braking && hard > gently && closing > pace && closing > 5 * CELL) point.braking = true;
     else if (point.braking && (closing < pace * 0.55 || closing < 2 * CELL)) point.braking = false;
-  } else point.braking = false;
+  } else {
+    point.braking = false;
+    pace = Math.min(most, Math.sqrt(arrive * arrive + 2 * Math.max(200, astern * CARE) * Math.max(0, far - CELL)));
+  }
   const ax = (ux * pace - hull.vx) / 0.8 + hull.vx / DRAG,
     ay = (uy * pace - hull.vy) / 0.8 + hull.vy / DRAG;
   // The nose points at the goal, or straight away from it to brake, leaning against what leads aside.
   const lean = Math.max(6 * CELL, Math.abs(closing)) * (point.braking ? -1 : 1);
   let heading = headingTo(ux * lean + uy * aside, uy * lean - ux * aside);
-  if (final !== null && !point.braking && (far < SLIDE || (far < 25 * CELL && closing > pace * 0.8))) heading = final;
-  return { ax, ay, heading };
+  // A wide turn waits until the ship is slow, because its thrusters cannot brake and turn at once.
+  if (final !== null && !point.braking && far < SLIDE && (Math.abs(turnBetween(hull.heading, final)) < TURN / 10 || Math.abs(closing) < 2 * CELL))
+    heading = final;
+  return { ax, ay, heading, careful: final !== null && !point.braking && !arrive && far < 25 * CELL };
 }
 /** Stays at its place against anything that pushes it. */
 function hold(hull: Hull, point: Waypoint, handling: Handling): Wish {
@@ -318,40 +359,53 @@ function stuck(state: State, hull: Hull, point: Waypoint, far: number): boolean 
   return hull.touched !== null && state.tick - hull.touched < 30 && point.kind !== 'attack';
 }
 
-/** A point beside the first solid thing on the way, or null when the way is clear. */
-function detour(state: State, hull: Hull, now: Cell, goal: Cell, speed: number, handling: Handling): Cell | null {
-  const far = distance(now.x, now.y, goal.x, goal.y);
-  if (far < 6 * CELL) return null;
-  const look = Math.min(far, 45 * CELL + speed * 3);
-  const ux = (goal.x - now.x) / far,
-    uy = (goal.y - now.y) / far;
-  const own = planOf(hull).radius;
-  void handling;
-  let first: { along: number; side: number; wide: number } | null = null;
-  const check = (x: number, y: number, radius: number) => {
-    const dx = x - now.x,
-      dy = y - now.y;
-    const along = dx * ux + dy * uy;
-    const wide = radius + own + MARGIN;
-    if (along < -radius || along - wide > look) return;
-    const side = dx * -uy + dy * ux;
-    if (Math.abs(side) >= wide) return;
-    // What stands at the goal itself is where it wants to be.
-    if ((goal.x - x) ** 2 + (goal.y - y) ** 2 < wide * wide) return;
-    if (along < 0 && dx * dx + dy * dy > (radius + own) ** 2) return;
-    if (!first || along - wide < first.along - first.wide) first = { along, side, wide };
-  };
+/** Everything solid that a ship has to keep clear of, as circles its middle must not enter. */
+function solids(state: State, hull: Hull, margin: number): Round[] {
+  const own = planOf(hull).radius + margin;
   const { depot } = state.world;
-  check(depot.x, depot.y, depot.radius);
-  for (const rock of state.rocks) check(rock.x, rock.y, rockShape(rock).radius);
+  const list: Round[] = [{ x: depot.x, y: depot.y, r: depot.radius + own }];
+  for (const rock of state.rocks) list.push({ x: rock.x, y: rock.y, r: rockShape(rock).radius + own });
   for (const other of state.hulls)
-    if (other !== hull && other.parts.length) check(other.x, other.y, planOf(other).radius);
-  if (!first) return null;
-  const { along, side, wide } = first as { along: number; side: number; wide: number };
-  // Past it on the side that is nearer to the straight way.
-  const off = side - (side >= 0 ? 1 : -1) * (wide + CELL);
-  const reach = Math.max(along, 4 * CELL);
-  return { x: now.x + ux * reach - uy * off, y: now.y + uy * reach + ux * off };
+    if (other !== hull && other.parts.length) list.push({ x: other.x, y: other.y, r: planOf(other).radius + own });
+  return list;
+}
+function findWay(state: State, hull: Hull, now: Cell, goal: Cell, before?: Cell[]): Cell[] {
+  for (const margin of MARGINS) {
+    const way = wayAround(now, goal, solids(state, hull, margin), state.world.radius, before);
+    if (way) return way.map(({ x, y }) => ({ x: Math.round(x), y: Math.round(y) }));
+  }
+  // No way at all. It goes straight and pushes what is in front of it.
+  return [goal];
+}
+/** Right beside something it wants to get away from, a ship first slides clear of it and only then turns. */
+function backOff(state: State, hull: Hull, point: Waypoint, now: Cell, goal: Cell): Wish | null {
+  const own = planOf(hull).radius;
+  let x = 0,
+    y = 0;
+  for (const o of solids(state, hull, 0)) {
+    const dx = now.x - o.x,
+      dy = now.y - o.y;
+    if (Math.abs(dx) >= o.r || Math.abs(dy) >= o.r) continue;
+    const far = Math.max(1, Math.sqrt(dx * dx + dy * dy));
+    if (far >= o.r || distance(goal.x, goal.y, o.x, o.y) < o.r + CELL) continue;
+    const deep = (o.r - far) / own;
+    x += (dx / far) * deep;
+    y += (dy / far) * deep;
+  }
+  const long = Math.sqrt(x * x + y * y);
+  if (long < 0.05) {
+    delete point.off;
+    return null;
+  }
+  // When that leads nowhere it tries the usual way for a while.
+  point.off ??= state.tick;
+  if ((state.tick - point.off) % 200 >= 100) return null;
+  const pace = 3 * CELL;
+  return {
+    ax: ((x / long) * pace - hull.vx) / 0.8,
+    ay: ((y / long) * pace - hull.vy) / 0.8,
+    heading: hull.heading,
+  };
 }
 
 // --- Where to stand ---
@@ -371,17 +425,46 @@ function facing(parts: readonly Part[]): { rot: number; x: number; y: number } |
   }
   return { rot: most[0].rot, x, y };
 }
-/** Pose with the drills a few cells in front of the nearest part of a rock. */
-export function mineSpot(hull: Hull, rock: Rock): Pose {
-  const { drills } = planOf(hull);
+/** Pose with the drills a few cells in front of the nearest part of a rock where the ship has room. */
+export function mineSpot(state: State, hull: Hull, rock: Rock): Pose {
+  const { drills, radius } = planOf(hull);
   const face = facing(drills.filter(working)) ?? facing(drills);
   const shape = rockShape(rock);
   const cos = cosine(rock.heading),
     sin = sine(rock.heading);
-  let best = { x: rock.x, y: rock.y },
-    least = Infinity;
   const middle = toWorld(rock, shape.pivot, shape.centre);
+  const near: Round[] = [];
+  for (const other of [...state.rocks, ...state.hulls]) {
+    if (other === rock || other === hull) continue;
+    const r = 'rows' in other ? rockShape(other).radius : other.parts.length ? planOf(other).radius : 0;
+    if (r && distance(other.x, other.y, rock.x, rock.y) < shape.radius + 2 * radius + r) near.push({ x: other.x, y: other.y, r: r + radius });
+  }
+  /** Puts the fronts of the drills just before a cell, on the line that comes out of the rock at an angle. */
+  const pose = (x: number, y: number): Pose => {
+    let dx = x - middle.x,
+      dy = y - middle.y;
+    if (!near.length) {
+      // With all the room in the world it comes in the way it already is.
+      dx = hull.x - middle.x;
+      dy = hull.y - middle.y;
+    }
+    const long = Math.max(1, Math.sqrt(dx * dx + dy * dy));
+    dx /= long;
+    dy /= long;
+    const heading = wrapHeading(headingTo(-dx, -dy) - ((face?.rot ?? 0) * TURN) / 4);
+    const gap = 4.5 * CELL;
+    const front = { x: x + dx * gap, y: y + dy * gap };
+    if (!face) return { x: Math.round(front.x + dx * radius), y: Math.round(front.y + dy * radius), heading };
+    // The pivot belongs where the fronts of the drills come out at that point.
+    const c = cosine(heading),
+      s = sine(heading);
+    const ox = hull.pivot.x - face.x * CELL,
+      oy = hull.pivot.y - face.y * CELL;
+    return { x: Math.round(front.x + ox * c - oy * s), y: Math.round(front.y + ox * s + oy * c), heading };
+  };
   const ore = rock.rows.some((r) => [...r].some((c) => goodIn(c.charCodeAt(0)) >= 0));
+  let best = pose(rock.x, rock.y),
+    least = Infinity;
   for (const c of shape.rim) {
     const lx = c.x - shape.pivot.x,
       ly = c.y - shape.pivot.y;
@@ -389,28 +472,16 @@ export function mineSpot(hull: Hull, rock: Rock): Pose {
       y = rock.y + lx * sin + ly * cos;
     // Going for the side with ore is worth a few cells more.
     const rich = ore && goodIn(rock.rows[Math.floor(c.y / CELL)].charCodeAt(Math.floor(c.x / CELL))) >= 0;
-    const far = distance(x, y, hull.x, hull.y) - (rich ? 3 * CELL : 0);
+    let far = distance(x, y, hull.x, hull.y) - (rich ? 3 * CELL : 0);
+    if (far >= least) continue;
+    const spot = pose(x, y);
+    for (const o of near) far += 6 * Math.max(0, o.r - distance(spot.x, spot.y, o.x, o.y));
     if (far < least) {
       least = far;
-      best = { x, y };
+      best = spot;
     }
   }
-  // Come in along the line from the rock's middle through that cell, so that rock lies ahead and not beside.
-  let dx = hull.x - middle.x,
-    dy = hull.y - middle.y;
-  const long = Math.max(1, Math.sqrt(dx * dx + dy * dy));
-  dx /= long;
-  dy /= long;
-  const heading = wrapHeading(headingTo(-dx, -dy) - ((face?.rot ?? 0) * TURN) / 4);
-  const gap = 4.5 * CELL;
-  const front = { x: best.x + dx * gap, y: best.y + dy * gap };
-  if (!face) return { x: Math.round(front.x + dx * planOf(hull).radius), y: Math.round(front.y + dy * planOf(hull).radius), heading };
-  // The pivot belongs where the fronts of the drills come out at that point.
-  const c = cosine(heading),
-    s = sine(heading);
-  const ox = hull.pivot.x - face.x * CELL,
-    oy = hull.pivot.y - face.y * CELL;
-  return { x: Math.round(front.x + ox * c - oy * s), y: Math.round(front.y + ox * s + oy * c), heading };
+  return best;
 }
 /** Whether standing beside a rock again would give the drills anything. */
 function reachable(hull: Hull, rock: Rock) {

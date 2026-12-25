@@ -1,311 +1,204 @@
-import {
-  GOODS,
-  MODULES,
-  PROJECT,
-  distance,
-  type ModuleType,
-  type Skill,
-  type Tick,
-} from '../../src/games/belt-foundry/shared';
+import { GOODS, MODULES, PROJECT, type Tick } from '../../src/games/belt-foundry/shared';
 import { problems } from '../../src/games/belt-foundry/core/audit';
-import { bag, pour, total } from '../../src/games/belt-foundry/core/bag';
-import { ordersFor } from '../../src/games/belt-foundry/core/bots/foreman';
-import type { Mind } from '../../src/games/belt-foundry/core/bots/mind';
-import { STYLE_NAMES, type StyleName } from '../../src/games/belt-foundry/core/bots/styles';
-import { survey } from '../../src/games/belt-foundry/core/bots/survey';
-import { choose, claimsOf, needsOf } from '../../src/games/belt-foundry/core/crew';
-import { goalOf } from '../../src/games/belt-foundry/core/flight';
-import {
-  hasCommand,
-  holdSpace,
-  linksOf,
-  planOf,
-  sound,
-  working,
-} from '../../src/games/belt-foundry/core/hull';
-import { inRange } from '../../src/games/belt-foundry/core/industry';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
-import { inReach, walkwaysOf } from '../../src/games/belt-foundry/core/paths';
-import { ARRIVE, ORE_BIN, RECALL } from '../../src/games/belt-foundry/core/rules';
-import { viewFor } from '../../src/games/belt-foundry/core/seat';
+import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 
-/**
- * Something that stood still. A `simulation` stall is an order the game did not
- * carry out although nothing was in the way. A `policy` stall is a rival that
- * got nothing done although the game would have let it.
- */
+export interface MatchPlan {
+  seed: number;
+  seats?: number;
+  /** Gives up after this long. */
+  minutes?: number;
+  /** Has a say before each step, for trying something out. */
+  meddle?: (state: State) => void;
+}
+export interface CorpReport {
+  /** When each step of the plan was complete, in ticks, or null. */
+  steps: (Tick | null)[];
+  /** Share of all bot time spent at posts, carrying, and resting. */
+  bots: { posts: number; carrying: number; resting: number };
+  /** Share of the time its fabricators had a batch running. */
+  fabs: number;
+  /** Share of the time its ship was cutting, and on its way somewhere. */
+  cutting: number;
+  flying: number;
+  /** Share of module time without any energy. */
+  empty: number;
+  bought: number;
+  sold: number;
+  cash: number;
+  /** Modules shot away, and ships it has at the end. */
+  lost: number;
+  ships: number;
+}
+/** A time in which a rival got nothing at all done. */
 export interface Stall {
-  kind: 'simulation' | 'policy';
   seat: number;
   from: Tick;
   to: Tick;
   what: string;
 }
-
-/** Ticks each kind of standstill may last before it counts. */
-const PATIENCE = { fly: 200, arm: 50, bin: 300, berth: 0, job: 100, lost: 600, work: 1500 };
-const EVERY = 10;
-
-/** Looks at a running match once a second and notes everything that stands still. */
-export class Watch {
-  readonly stalls: Stall[] = [];
-  private open = new Map<string, { since: Tick; seat: number; what: string }>();
-  private marks = new Map<number, { text: string; since: Tick }>();
-  private stops = new Map<number, string>();
-
-  constructor(private state: State) {}
-
-  look() {
-    const { state } = this;
-    if (state.tick % EVERY) return;
-    const now = new Set<string>();
-    const hold = (key: string, seat: number, what: string) => {
-      now.add(key);
-      if (!this.open.has(key)) this.open.set(key, { since: state.tick, seat, what });
-    };
-    for (const hull of state.hulls) this.ship(hull, hold);
-    const ways = walkwaysOf(state);
-    for (const corp of state.corps) {
-      const claims = claimsOf(corp);
-      for (const group of ways) {
-        if (group.owner !== corp.seat || group.hulls.some((h) => h.leaving !== null)) continue;
-        const idle = corp.workers.filter(
-          (w) => !w.job && !w.step && !w.n && !w.packet && !w.out && group.hulls.some((h) => h.id === w.hull),
-        );
-        if (!idle.length) continue;
-        for (const need of needsOf(state, corp, group, claims))
-          if (typeof choose(state, corp, group, claims, need, idle) !== 'string')
-            hold('job' + need.key, corp.seat, `robots leave a ${need.task} job undone (${need.key})`);
-      }
-      for (const w of corp.workers)
-        if (w.home && !w.job && !w.door && (w.out || w.atDepot))
-          hold('lost' + corp.seat + '.' + w.id, corp.seat, `robot ${w.id} cannot get home`);
-      this.progress(corp.seat);
-    }
-    for (const [key, entry] of this.open) if (!now.has(key)) this.close(key, entry);
-  }
-
-  private ship(hull: Hull, hold: (key: string, seat: number, what: string) => void) {
-    const { state } = this;
-    const { holds, miners, thrusters } = planOf(hull);
-    const next = hull.route[0];
-    const goal = next && goalOf(state, hull, next);
-    const name = `ship ${hull.id % 1000}`;
-    if (hull.mining !== null) {
-      const rock = state.deposits.find((d) => d.id === hull.mining);
-      if (rock && !miners.some((m) => inRange(hull, m, rock)))
-        hold('arm' + hull.id, hull.owner, `${name} sits at a rock no arm can reach`);
-      const room = holds.some((h) => sound(h) && holdSpace(h) > 0);
-      const idle = state.corps[hull.owner].workers.some((w) => w.home === hull.id && !w.job && !w.step);
-      if (room && idle)
-        for (const m of miners)
-          if (working(m) && total(m.output!) >= ORE_BIN)
-            hold('bin' + hull.id + '.' + m.id, hull.owner, `robots leave a full arm on ${name} alone`);
-    } else if (
-      next &&
-      // An order to be where it already is needs no flight, however often it is given.
-      !(goal && distance(hull.x, hull.y, goal.x, goal.y) <= ARRIVE.near) &&
-      !hull.vx &&
-      !hull.vy &&
-      !linksOf(state, hull).length &&
-      hasCommand(hull) &&
-      thrusters.some((t) => working(t) && t.energy > 0) &&
-      (hull.leaving === null || state.tick - hull.leaving > RECALL)
-    )
-      hold('fly' + hull.id, hull.owner, `${name} does not follow its ${next.kind} order`);
-    // The depot order is done, so robots must be able to cross.
-    const stop = next?.kind === 'depot' ? next.x + ',' + next.y : null;
-    const before = this.stops.get(hull.id);
-    if (stop) this.stops.set(hull.id, stop);
-    else if (before) {
-      if (before !== hull.x + ',' + hull.y) this.stops.delete(hull.id);
-      else if (!next && !inReach(state, hull) && planOf(hull).walk.length)
-        hold('berth' + hull.id, hull.owner, `${name} parked out of reach of the depot`);
-    }
-  }
-
-  /** Whatever a corporation makes, digs, moves into a site or trades changes this. */
-  private progress(seat: number) {
-    const { state } = this;
-    const goods = bag();
-    let built = 0;
-    for (const hull of state.hulls) {
-      if (hull.owner !== seat) continue;
-      for (const part of hull.parts) {
-        built += Number(part.phase === 'built') + part.work + total(part.made) * 100;
-        for (const bin of [part.hold, part.input, part.output]) if (bin) pour(goods, bin);
-        // A batch in the works is progress too.
-        if (part.factory?.left) built += part.factory.left;
-      }
-    }
-    for (const w of state.corps[seat].workers) if (w.n) goods[w.good!] += w.n;
-    const { cash, stock } = state.accounts[seat];
-    pour(goods, stock);
-    const text = [built, cash, ...goods].join();
-    const mark = this.marks.get(seat);
-    if (mark?.text === text) return;
-    this.idle(seat);
-    this.marks.set(seat, { text, since: state.tick });
-  }
-  private idle(seat: number) {
-    const mark = this.marks.get(seat);
-    if (!mark || this.state.tick - mark.since < PATIENCE.work) return;
-    this.stalls.push({
-      kind: 'policy',
-      seat,
-      from: mark.since,
-      to: this.state.tick,
-      what: thoughts(this.state, seat),
-    });
-  }
-  private close(key: string, { since, seat, what }: { since: Tick; seat: number; what: string }) {
-    this.open.delete(key);
-    const kind = /^[a-z]+/.exec(key)![0] as keyof typeof PATIENCE;
-    if (this.state.tick - since > PATIENCE[kind])
-      this.stalls.push({ kind: 'simulation', seat, from: since, to: this.state.tick, what });
-  }
-
-  /** Ends the watch and returns everything it saw, oldest first. */
-  finish(): Stall[] {
-    for (const [key, entry] of this.open) this.close(key, entry);
-    for (const corp of this.state.corps) this.idle(corp.seat);
-    // A rival that waits for an order the game never carries out is not to blame for waiting.
-    const broken = this.stalls.filter((s) => s.kind === 'simulation');
-    return this.stalls
-      .filter(
-        (s) =>
-          s.kind === 'simulation' || !broken.some((b) => b.seat === s.seat && b.from < s.to && b.to > s.from),
-      )
-      .sort((a, b) => a.from - b.from);
-  }
-}
-
-/** What a rival lacks and what it is doing about it, in one line. */
-export function thoughts(state: State, seat: number): string {
-  const mind = structuredClone(state.corps[seat].bot) as Mind | null;
-  const s = mind && survey(viewFor(state, seat), mind);
-  if (!s) return 'no ship';
-  const { needs } = ordersFor(s, mind);
-  const list = (b: readonly number[]) =>
-    b.flatMap((n, g) => (n ? [`${GOODS[g]} ${Math.ceil(n)}`] : [])).join(', ') || 'nothing';
-  const { kind } = mind.errand;
-  const cash = (state.accounts[seat].cash / 100).toFixed(0);
-  return `wants to make ${list(needs.batches)}; lacks ${list(needs.short)}; ${kind}, $${cash}, plan ${mind.plan.join(' ') || 'done'}`;
-}
-
-export interface CorpReport {
-  style: StyleName;
-  /** Tick each project module was first seen working, or null. */
-  project: (Tick | null)[];
-  modules: ModuleType[];
-  ships: number;
-  robots: number;
-  cash: number;
-  bought: number;
-  sold: number;
-}
 export interface MatchReport {
   seed: number;
   seats: number;
-  skill: Skill;
   tick: Tick;
   winners: number[];
   corps: CorpReport[];
-  trades: number;
   stalls: Stall[];
+  /** Units made and shots fired by everyone together. */
+  made: number;
+  shots: number;
   audit: string[];
-  /** Milliseconds of work a tick. */
+  /** Milliseconds a tick on average, and the slowest one. */
   mean: number;
   worst: number;
 }
+/** No ore, no finished batch and no new module for this long counts as a standstill. */
+const PATIENCE = 1500;
+export const clock = (tick: Tick) => `${Math.floor(tick / 600)}:${String(Math.floor((tick % 600) / 10)).padStart(2, '0')}`;
 
-/** Plays one match between rivals from start to finish, or until time runs out. */
-export function playMatch({
-  seed,
-  seats = 1,
-  skill = 'normal',
-  minutes = 60,
-  rotate = false,
-  each,
-}: {
-  seed: number;
-  seats?: number;
-  skill?: Skill;
-  minutes?: number;
-  /** Deals the styles out by seed, so that over six seeds every seat plays every style once. */
-  rotate?: boolean;
-  each?: (state: State) => void;
-}): MatchReport {
+const mainOf = (state: State, seat: number) =>
+  state.hulls
+    .filter((h) => h.owner === seat && h.parts.length)
+    .reduce<Hull | null>((best, h) => (!best || h.parts.length > best.parts.length ? h : best), null);
+
+/** Plays one match between rivals to the end and says what happened in it. */
+export function playMatch({ seed, seats = 2, minutes = 75, meddle }: MatchPlan): MatchReport {
   const state = newMatch({
-    match: 'rivals-' + seed,
+    match: 'study',
     seed,
-    skill,
-    players: Array.from({ length: seats }, (_, i) => ({
-      name: 'Rival ' + (i + 1),
-      human: false,
-      ...(rotate && { style: STYLE_NAMES[(seed + i) % STYLE_NAMES.length] }),
-    })),
+    players: Array.from({ length: seats }, (_, i) => ({ name: 'Rival ' + (i + 1), human: false })),
   });
-  const watch = new Watch(state);
-  const project = state.corps.map(() => PROJECT.map((): Tick | null => null));
-  const traded = state.corps.map(() => ({ bought: 0, sold: 0, seen: 0 }));
+  const tally = state.corps.map(() => ({
+    steps: GROWTH.map(() => null as Tick | null),
+    looks: 0,
+    bots: 0,
+    posts: 0,
+    carrying: 0,
+    fabs: 0,
+    running: 0,
+    cutting: 0,
+    flying: 0,
+    powered: 0,
+    empty: 0,
+    lost: 0,
+    parts: new Set<number>(),
+    sum: -1,
+    since: 0,
+    stalled: false,
+    fill: 0,
+    bought: 0,
+    sold: 0,
+  }));
+  const stalls: Stall[] = [];
   const audit: string[] = [];
-  let busy = 0,
-    worst = 0;
-  while (!state.result && state.tick < minutes * 600 && !audit.length) {
-    const start = performance.now();
+  let worst = 0,
+    spent = 0,
+    shots = 0;
+  while (!state.result && state.tick < minutes * 600) {
+    meddle?.(state);
+    const before = performance.now();
     step(state);
-    const took = performance.now() - start;
-    busy += took;
+    const took = performance.now() - before;
+    spent += took;
     worst = Math.max(worst, took);
-    watch.look();
-    each?.(state);
-    if (state.tick % 10 === 0)
-      for (const hull of state.hulls)
+    if (state.tick % 10) continue;
+    shots = state.nextShot - 1;
+    if (state.tick % 300 === 0 && audit.length < 5) audit.push(...problems(state).map((p) => clock(state.tick) + ' ' + p));
+    for (const corp of state.corps) {
+      const t = tally[corp.seat];
+      t.looks++;
+      for (const bot of corp.bots) {
+        t.bots++;
+        if (bot.job?.task === 'operate') t.posts++;
+        else if (bot.job) t.carrying++;
+      }
+      let sum = 0;
+      const parts = new Set<number>();
+      for (const hull of state.hulls) {
+        if (hull.owner !== corp.seat) continue;
         for (const part of hull.parts) {
-          const i = PROJECT.indexOf(part.type as (typeof PROJECT)[number]);
-          if (i >= 0 && part.phase === 'built') project[hull.owner][i] ??= state.tick;
+          parts.add(part.id);
+          sum += 1000 + part.hp;
+          for (const [, n] of (part.store ?? []).filter((s) => s !== null)) sum += n;
+          if (part.output) sum += part.output.reduce((a, n) => a + n, 0);
+          if (part.fab) {
+            t.fabs++;
+            if (part.fab.left) t.running++;
+          }
+          if (MODULES[part.type].hasOwnProperty('energy')) {
+            t.powered++;
+            if (!part.energy) t.empty++;
+          }
         }
-    if (state.tick % 50 === 0)
-      traded.forEach((sum, seat) => {
-        for (const fill of state.accounts[seat].fills)
-          if (fill.id >= sum.seen) sum[fill.side === 'buy' ? 'bought' : 'sold'] += fill.qty;
-        sum.seen = state.accounts[seat].nextFill;
-      });
-    if (state.tick % 101 === 0) audit.push(...problems(state));
+      }
+      for (const id of t.parts) if (!parts.has(id)) t.lost++;
+      t.parts = parts;
+      const main = mainOf(state, corp.seat);
+      if (main) {
+        const cutting = main.parts.some((p) => p.type === 'drill' && p.dig);
+        if (cutting) t.cutting++;
+        else if (main.route.length) t.flying++;
+        GROWTH.forEach(({ modules }, i) => {
+          if (t.steps[i] === null && modules.every((m) => main.parts.some((p) => p.type === m.type && p.x === m.x && p.y === m.y)))
+            t.steps[i] = state.tick;
+        });
+      }
+      const { fills } = state.accounts[corp.seat];
+      for (const fill of fills)
+        if (fill.id > t.fill) {
+          t.fill = fill.id;
+          t[fill.side === 'buy' ? 'bought' : 'sold'] += fill.qty;
+        }
+      // Any change of what it owns counts as getting on, apart from steel spent on shots.
+      if (Math.abs(sum - t.sum) > 1) {
+        if (t.stalled) stalls.at(-1)!.to = state.tick;
+        Object.assign(t, { sum, since: state.tick, stalled: false });
+      } else if (!t.stalled && state.tick - t.since > PATIENCE) {
+        t.stalled = true;
+        const mind = corp.mind as { errand: { kind: string; target: number } };
+        stalls.push({
+          seat: corp.seat,
+          from: t.since,
+          to: state.tick,
+          what: main ? `${mind.errand.kind} ${mind.errand.target}, step ${t.steps.filter((s) => s !== null).length}` : 'no ship',
+        });
+      }
+    }
   }
-  audit.push(...problems(state));
+  for (const s of stalls) if (tally[s.seat].stalled && !stalls.slice(stalls.indexOf(s) + 1).some((o) => o.seat === s.seat)) s.to = state.tick;
+  const { result } = state;
   return {
     seed,
     seats,
-    skill,
     tick: state.tick,
-    winners: state.result?.winners ?? [],
-    corps: state.corps.map(({ seat, workers, bot }) => {
-      const hulls = state.hulls.filter((h) => h.owner === seat);
-      const { bought, sold } = traded[seat];
-      return {
-        style: (bot as Mind).style,
-        project: project[seat],
-        modules: hulls.flatMap((h) =>
-          h.parts.filter((p) => p.phase === 'built' && !MODULES[p.type].walk).map((p) => p.type),
-        ),
-        ships: hulls.length,
-        robots: workers.length,
-        cash: state.accounts[seat].cash,
-        bought,
-        sold,
-      };
-    }),
-    trades: state.books.reduce((sum, b) => sum + b.volume, 0),
-    stalls: watch.finish(),
-    audit: [...new Set(audit)],
-    mean: busy / state.tick,
+    winners: result?.winners ?? [],
+    corps: tally.map((t, seat) => ({
+      steps: t.steps,
+      bots: {
+        posts: t.posts / t.bots,
+        carrying: t.carrying / t.bots,
+        resting: 1 - (t.posts + t.carrying) / t.bots,
+      },
+      fabs: t.running / Math.max(1, t.fabs),
+      cutting: t.cutting / t.looks,
+      flying: t.flying / t.looks,
+      empty: t.empty / Math.max(1, t.powered),
+      bought: t.bought,
+      sold: t.sold,
+      cash: Math.round(state.accounts[seat].cash / 100),
+      lost: t.lost,
+      ships: state.hulls.filter((h) => h.owner === seat).length,
+    })),
+    stalls,
+    made: GOODS.reduce((sum, _, i) => sum + state.ledger.produced[i], 0),
+    shots,
+    audit,
+    mean: spent / state.tick,
     worst,
   };
 }
-
-export const clock = (tick: Tick) =>
-  `${Math.floor(tick / 600)}:${String(Math.floor((tick % 600) / 10)).padStart(2, '0')}`;
+/** How many of the three project modules a report shows as built. */
+export const projectDone = (corp: CorpReport) =>
+  GROWTH.filter(({ name }, i) => (PROJECT as readonly string[]).includes(name) && corp.steps[i] !== null).length;

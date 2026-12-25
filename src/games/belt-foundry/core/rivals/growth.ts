@@ -25,6 +25,7 @@ export const GROWTH: readonly Step[] = [
   { name: 'more bunks', modules: [...across(-5, -4, 1), put('quarters', -4, -7)] },
   { name: 'second drill', modules: [put('drill', 1, -4)] },
   { name: 'third storage', modules: [put('storage', -1, -7)] },
+  { name: 'a radar', modules: [put('radar', 2, -7)] },
   { name: 'fabricator III', modules: [...across(5, -4, 1), put('fab3', -1, 6)] },
   { name: 'a gun', modules: [put('cannon', 2, -5)] },
   { name: 'a shield', modules: [put('shield', 2, -6)] },

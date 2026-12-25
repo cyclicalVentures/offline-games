@@ -185,8 +185,10 @@ export interface Waypoint {
   held?: { since: Tick; x: number; y: number };
   /** It has turned round to brake. */
   braking?: boolean;
-  /** A point to fly round something. */
-  via?: { x: number; y: number } | null;
+  /** Where the way bends around solid things, the goal last. */
+  way?: { x: number; y: number }[];
+  /** Since when it has been sliding away from something it lay beside. */
+  off?: Tick;
 }
 
 export type Stacks = ([good: number, n: number] | null)[];

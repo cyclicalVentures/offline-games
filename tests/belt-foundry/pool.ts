@@ -1,15 +1,12 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import type { Skill } from '../../src/games/belt-foundry/shared';
 import { playMatch, type MatchReport } from './matches';
 
 export interface Plan {
   seeds: readonly number[];
   seats?: number;
-  skill?: Skill;
   minutes?: number;
-  rotate?: boolean;
   /** How many matches run at once. */
   jobs?: number;
 }
