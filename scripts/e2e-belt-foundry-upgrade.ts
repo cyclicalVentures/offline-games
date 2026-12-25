@@ -12,7 +12,7 @@ import { exchangeCodes } from './wifi-pair';
 import { tap } from './belt-foundry-input';
 
 const from = process.argv.find((a) => a.startsWith('--from='))?.slice(7);
-assert(from, 'Supply --from=<preserved signed 0.8.1 tree>');
+assert(from, 'Supply --from=<preserved signed 0.8.1 or 0.9.0 tree>');
 const archive = resolve(from),
   target = resolve(process.env.BELT_DIST ?? 'dist');
 const rehearsal = process.argv.includes('--rehearse');
@@ -33,13 +33,16 @@ async function release(root: string) {
 }
 const old = await release(archive),
   next = await release(target);
-const shipped = '0.8.1-b20261225.0823';
-assert.equal(old.version, rehearsal ? '0.8.0-b20261225.0736' : shipped);
-if (rehearsal) assert.equal(next.version, shipped);
-assert.equal(
-  (rehearsal ? next : old).hash,
-  '4e90ba8e36529f3c11b6d1bdb949535feee2b144ab584ca8e580a0b6ed099407',
-);
+const known = new Map([
+  ['0.8.1-b20261225.0823', '4e90ba8e36529f3c11b6d1bdb949535feee2b144ab584ca8e580a0b6ed099407'],
+  ['0.9.0-b20261225.1246', '3e5a2dceef65e58dfff8afce89a4c07b51acda7724779cac156b846d7f63d463'],
+]);
+if (rehearsal) {
+  assert.equal(old.version, '0.8.0-b20261225.0736');
+  assert.equal(next.version, '0.8.1-b20261225.0823');
+}
+const reference = rehearsal ? next : old;
+assert.equal(reference.hash, known.get(reference.version), 'Use the exact preserved signed archive');
 assert(canAdvance(old, next));
 const label = versionLabel(next.version, next.built);
 const types: Record<string, string> = {

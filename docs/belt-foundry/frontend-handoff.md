@@ -56,8 +56,11 @@ repair. The HUD counts down to the replacement ship and follows it on arrival.
   19.3–25.4 fps in WebKit across three views. The observed game clocks advanced
   9.5–10 ticks a second. Browser timing excludes GPU completion.
 * Four three-rival seeds (1, 7, 61, 81) on the tuned economy at `2269851` finished
-  in 30:35–35:08 with trade and 31:35–38:24 without. Bots spent 46% of their time
-  at posts, 48% carrying and 6% resting. No audit errors occurred. Two late searches
+  in 30:35–35:08 with trade and 31:35–38:24 without. All eight finish times repeated
+  on the candidate rules. The original counters grouped travel with the job. In 857,140
+  one-second samples, 44.2–44.3% of bots were working at posts, 2.1% heading to posts,
+  24.9% holding goods or energy, 22.6–22.7% doing other work and 6.1% without a job.
+  No audit errors occurred. Two late searches
   lasted 3:29 and 4:58 without trade. The backend handoff at `dbe2aea`
   reports another 76 finishes in 29:12–42:08. These timings are simulated. Rivals in
   this baseline defend, rarely sell, fly one hull and never initiated combat in the sample.
@@ -103,7 +106,7 @@ outside the source tree to keep captures. Paths below are relative to `scripts/`
 | Script and options | Coverage |
 |---|---|
 | `e2e-belt-foundry.ts`, also `--webkit` and `--production` | Skip or finish practice, first steel batch, fresh race, pause, save, reopen |
-| `e2e-belt-foundry-mobile.ts --standalone`, also `--production` | 182 views in Chromium and WebKit, simulated cutouts, both landscape directions, portrait, keyboard |
+| `e2e-belt-foundry-mobile.ts --standalone`, also `--production` | 196 views including dismissal of the pause panel in Chromium and WebKit, simulated cutouts, both landscape directions, portrait, keyboard |
 | `e2e-belt-foundry-drafts.ts`, also `--webkit` | Real grid input, paint and undo, restore invalid draft, free rotation, edit while a delivery site is open |
 | `e2e-belt-foundry-relief.ts --webkit` | Wreck a new solo ship with host damage code, reopen the save and watch a replacement arrive |
 | `e2e-belt-foundry-live.ts` | Camera, filters, priorities, flight and waypoints, loose ore, collection, budget-limited fill |
@@ -112,8 +115,9 @@ outside the source tree to keep captures. Paths below are relative to `scripts/`
 | `e2e-belt-foundry-wifi.ts --delayed-storage` | Storage contention, two-seat cold resume, lost receipt, deduplication, real production on the guest, incompatible peer rejection |
 | `e2e-belt-foundry-wifi.ts --lobby --race` | Players issue orders, host advances the saved game through normal ticks, both reconnect and play the final seconds |
 | `e2e-belt-foundry-wifi.ts --production --lobby --mobile --webkit` | Paired phones, origin offline, restore, real pickup and delivery |
+| `belt-foundry-watch.ts 1 7 61 81`, also `--no-trade` | Whole simulated games, shots, hull counts, orders, sales, work at posts and actual cargo in hand |
 | `e2e-belt-foundry-profile.ts` | Four rivals, wall time and frame sampling on a 956 by 440 emulated viewport. Draw timing excludes GPU work |
-| `e2e-belt-foundry-upgrade.ts --from=<signed 0.8.1 tree>` | Play and park Last Light on both old profiles, web update one only, close both origins, relay to the other, reopen offline and start a paired race |
+| `e2e-belt-foundry-upgrade.ts --from=<signed 0.8.1 or 0.9.0 tree>` | Play and park Last Light on both old profiles, web update one only, close both origins, relay to the other, reopen offline and start a paired race |
 | `e2e-peer-update.ts --from=<older signed tree>` | Older shell update, interruption, continuation and offline reopening |
 
 The isolated `e2e-belt-foundry-contract.ts` and `--contract` checks exercise a typed sample
