@@ -1,0 +1,124 @@
+import { describe, expect, it, vi } from 'vitest';
+import { CELL, STARTER, addStock, bomOf, isProject, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
+import { pour } from '../../src/games/belt-foundry/core/bag';
+import { newMind, type Mind } from '../../src/games/belt-foundry/core/rivals';
+import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
+import { GUARD } from '../../src/games/belt-foundry/core/rivals/guard';
+import { makeAsteroid, oreIn } from '../../src/games/belt-foundry/core/rocks';
+import { streamSeed } from '../../src/games/belt-foundry/core/random';
+import { hullsOf } from '../../src/games/belt-foundry/core/hull';
+import type { Hull } from '../../src/games/belt-foundry/core/state';
+import { Scene } from './scene';
+
+vi.setConfig({ testTimeout: 30_000 });
+const grown = (steps: number): Placed[] => [...STARTER.modules, ...GROWTH.slice(0, steps).flatMap((s) => s.modules)];
+
+/** A rival alone in the open with one ship of this design, and the rocks it is given. */
+function alone(modules: Placed[], cargo: Stock, rocks: { x: number; y: number; ore: Stock; radius?: number }[] = [], y = 330) {
+  const scene = new Scene({ players: 1 });
+  const { state } = scene;
+  const [first] = state.hulls;
+  const ship = scene.ship(modules, { cargo });
+  Object.assign(ship, { x: 0, y: y * CELL, heading: 0 });
+  scene.strip(first);
+  for (const part of first.parts) {
+    pour(state.ledger.start, part.made, -1);
+    scene.drain(part);
+  }
+  state.hulls = [ship];
+  state.corps[0].bots = state.corps[0].bots.filter((b) => b.home === ship.id);
+  const streams = { rock: streamSeed(9, 'rock') };
+  for (const { x, y: down, ore, radius = 9 } of rocks) {
+    const rock = makeAsteroid(streams, 'rock', state.nextBody++, x * CELL, down * CELL, radius, 0.55, ore);
+    state.rocks.push(rock);
+    pour(state.ledger.start, oreIn(rock));
+  }
+  state.corps[0].human = false;
+  state.corps[0].mind = newMind();
+  return { scene, state, ship, mind: () => state.corps[0].mind as Mind };
+}
+const others = (scene: Scene, ship: Hull) => hullsOf(scene.state, 0).filter((h) => h !== ship);
+
+describe('selling what is left over', () => {
+  /** Everything but the last project module stands, so most ore is of no use any more. */
+  const late = grown(15);
+  it('takes a visit to the depot to sell what it will never need, and gets the price in the book', () => {
+    const { scene, state, ship } = alone(late, { ice: 100, copper: 60, steel: 60 }, [], 130);
+    let bids: number[] = [];
+    const account = state.accounts[0];
+    const sold = () => account.fills.filter((f) => f.side === 'sell');
+    scene.until(() => {
+      if (sold().length) return true;
+      bids = state.books.flatMap((b) => b.bids.map((o) => o.limit!));
+      return false;
+    }, 3000);
+    // At a price that somebody offered, for goods its bots carried over.
+    for (const f of sold()) expect(bids).toContain(f.price);
+    const sum = scene.stock(ship, 'ice') + scene.stock(ship, 'copper');
+    expect(sum).toBeLessThan(160);
+  });
+
+  it('keeps everything when it has no use for the depot', () => {
+    const { scene, state, mind } = alone(late, { ice: 100, copper: 60, steel: 60 }, [], 330);
+    mind().shut = 1e9;
+    scene.run(1500);
+    expect(state.accounts[0].fills).toEqual([]);
+  });
+});
+
+describe('a second ship', () => {
+  const bill = GUARD.modules.reduce((sum, m) => addStock(sum, bomOf(m.type, { bom: {} as never })), {} as Stock);
+  const plenty: Stock = { ...addStock({ ...bill }, bill), steel: 260 };
+  const rocks = [
+    { x: 34, y: 330, ore: { iron: 5, carbon: 2 }, radius: 13 },
+    { x: 34, y: 380, ore: { copper: 3, silica: 3 }, radius: 13 },
+    { x: 34, y: 280, ore: { iron: 3, ice: 2 }, radius: 13 },
+    { x: -60, y: 330, ore: { iron: 3, stellium: 1 }, radius: 13 },
+    { x: -60, y: 390, ore: { iron: 5, carbon: 3 }, radius: 13 },
+    { x: -60, y: 270, ore: { copper: 5, silica: 3 }, radius: 13 },
+  ];
+  it('is laid out beside the first after somebody shot at it, built by bots, and stays near', () => {
+    const { scene, state, ship, mind } = alone(grown(13), plenty, rocks);
+    scene.run(40);
+    expect(others(scene, ship)).toEqual([]);
+    mind().feuds = { 0: state.tick };
+    scene.until(() => others(scene, ship).length, 2400);
+    const [guard] = others(scene, ship);
+    // It begins as a plan, and every piece of it comes out of the first ship.
+    expect(guard.foundation || guard.parts.length < GUARD.modules.length).toBe(true);
+    scene.until(() => !guard.foundation && guard.parts.length === GUARD.modules.length, 2400);
+    expect(mind().guards).toBe(1);
+    scene.until(() => scene.stock(guard, 'steel') >= 20, 1800);
+    scene.run(1200);
+    expect(Math.hypot(guard.x - ship.x, guard.y - ship.y)).toBeLessThan(130 * CELL);
+    expect(others(scene, ship)).toEqual([guard]);
+  });
+
+  it('is not built without a reason, nor when the ore for it would be missing for the project', () => {
+    const calm = alone(grown(13), plenty, [...rocks, { x: 0, y: 420, ore: { ice: 5, carbon: 1 }, radius: 12 }]);
+    calm.scene.run(1500);
+    expect(others(calm.scene, calm.ship)).toEqual([]);
+    const poor = alone(grown(13), { steel: 40 }, rocks.slice(1, 2));
+    poor.scene.run(40);
+    poor.mind().feuds = { 0: poor.state.tick };
+    poor.scene.run(1500);
+    expect(others(poor.scene, poor.ship)).toEqual([]);
+  });
+});
+
+describe('the last few units', () => {
+  it('come off the ship itself when no rock has them, and the project gets done', () => {
+    const { scene, state, ship, mind } = alone(grown(15), {}, []);
+    const last = GROWTH[15].modules.find((m) => isProject(m.type))!;
+    const need = addStock({}, bomOf(last.type, state.project));
+    // All of it is aboard but for the corridor to it.
+    scene.give(ship, need);
+    mind().shut = 1e9;
+    const before = ship.parts.length;
+    scene.until(() => mind().scrapped.length, 1200);
+    scene.until(() => ship.parts.some((p) => p.type === last.type), 3000);
+    expect(ship.parts.length).toBeLessThan(before + GROWTH[15].modules.length);
+    scene.until(() => state.result, 1200);
+    expect(state.result!.winners).toEqual([0]);
+  });
+});

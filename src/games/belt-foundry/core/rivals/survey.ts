@@ -16,8 +16,8 @@ import {
   type View,
 } from '../../shared';
 import { GROWTH, SECOND_GUN, type Step } from './growth';
-import { GUARD, wantsGuard } from './guard';
-import { armed, inTheOpen, type War } from './war';
+import { GUARD, STEEL, wantsGuard } from './guard';
+import { AMMO, armed, inTheOpen, type War } from './war';
 
 /** Ore it wants to have a use for before it stops planning further ahead. */
 const AHEAD = 160;
@@ -179,7 +179,7 @@ export function survey(view: View, mind: Mind): Survey | null {
     }
     steps.unshift({ step: { name: 'second ship', modules: [] }, bill });
   } else if (!guard && wantsGuard(view, mind, ship, steps.length, wary, !!lost.length)) {
-    const bill = GUARD.modules.reduce((sum, m) => addStock(sum, bomOf(m.type, view.project)), {} as Stock);
+    const bill = GUARD.modules.reduce((sum, m) => addStock(sum, bomOf(m.type, view.project)), { steel: AMMO } as Stock);
     if (affordable(bill, steps.reduce((sum, more) => addStock(sum, more.bill), {} as Stock))) {
       steps.unshift({ step: { name: 'second ship', modules: [] }, bill });
       mind.wish ||= view.tick;
@@ -187,6 +187,12 @@ export function survey(view: View, mind: Mind): Survey | null {
       if (view.tick - mind.wish > 1800) Object.assign(mind, { laid: view.tick, wish: 0 });
     }
   } else mind.wish = 0;
+  // Guns are no use without steel, so there is always some for a while after a meeting.
+  // The ship that does the fighting gets it.
+  const loads = (guard ?? { ship }).ship.cargo.stock.steel ?? 0;
+  const more = guard ? STEEL - loads : AMMO;
+  if (wary && loads < AMMO && armed(ship) && affordable({ steel: more }))
+    steps.unshift({ step: { name: 'steel for the guns', modules: [] }, bill: { steel: more } });
   // What was planned or damaged before comes first.
   if (units(ship.shortfall)) steps.unshift({ step: { name: 'repairs', modules: [] }, bill: ship.shortfall });
   for (const [rock, r] of Object.entries(view.rocks)) if (r.stock) mind.left[Number(rock)] = r.stock;

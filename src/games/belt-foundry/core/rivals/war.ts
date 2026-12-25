@@ -38,8 +38,8 @@ const ENOUGH = { odds: 0.55, health: 0.6 };
 /** Ticks one fight lasts at most, and the peace after one that went well and one that did not. */
 const LASTS = 1800;
 const PEACE = { won: 3600, over: 2400 };
-/** Steel it wants aboard before it starts anything. */
-const AMMO = 20;
+/** Steel it wants in its storage rooms before it starts anything, on top of what the guns have loaded. */
+export const AMMO = 40;
 /** Ships this close to each other fight as one. */
 const TOGETHER = 90 * CELL;
 /** How long it holds a grudge and keeps clear of a stronger ship. */
@@ -152,6 +152,8 @@ export function war(s: Survey): Command[] {
       return [{ type: 'move', ship: own.id, x: last.x, y: last.y, heading: null, queue: false }];
     }
     if (target.derelict || !inTheOpen(view, war.target)) return end(PEACE.over);
+    // Empty guns end it as well, but nobody has to run from somebody without any.
+    if (!armed(own.ship) && !armed(target)) return end(PEACE.over);
     if (oddsAt(s, target, own.ship) < ENOUGH.odds || healthOf(own.ship) < war.health * ENOUGH.health) {
       end(PEACE.over);
       if (own.id === id) mind.errand = { kind: 'home', target: 0, since: view.tick };

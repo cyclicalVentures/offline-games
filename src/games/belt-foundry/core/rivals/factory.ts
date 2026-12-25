@@ -101,13 +101,14 @@ const FEW = 60;
 
 /**
  * Only the project is left, and it lacks a little ore that is in no rock it knows.
- * Then it takes parts off its ship that hold what it needs.
+ * Then it stops and takes parts off its ship that hold what it needs. Null when
+ * there is no call for that.
  */
-export function scrap({ view, mind, ship, id, steps, use, wants, whole, scarce, site }: Survey): Command[] {
+export function scrap({ view, mind, ship, id, steps, use, wants, whole, scarce, site }: Survey): Command[] | null {
   const [next] = steps;
-  if (!next || !isProject(next.step.name as ModuleType) || !ship.still || site) return [];
-  if (!scarce.length || RAW.some((g) => wants[g] && !scarce.includes(g)) || units(whole) > FEW) return [];
-  if (Object.keys(ship.ghosts).length) return [];
+  if (!next || !isProject(next.step.name as ModuleType) || site) return null;
+  if (!scarce.length || RAW.some((g) => wants[g] && !scarce.includes(g)) || units(whole) > FEW) return null;
+  if (Object.keys(ship.ghosts).length) return null;
   const all = Object.entries(ship.modules).map(([key, { type, x, y, rot, health }]) => ({ id: Number(key), type, x, y, rot, health }));
   const drills = all.filter((m) => m.type === 'drill');
   for (const type of TRIM)
@@ -119,10 +120,13 @@ export function scrap({ view, mind, ship, id, steps, use, wants, whole, scarce, 
       if (!helps) continue;
       const rest = all.filter((m) => m !== part).map(({ health, ...m }): DesignPart => (void health, m));
       if (!inspect(rest, view.project).buildable) continue;
+      if (!ship.still) return ship.route.length ? [{ type: 'stop', ship: id }] : [];
       mind.scrapped.push(`${part.type} ${part.x} ${part.y}`);
+      // It did this itself, nobody shot at it.
+      mind.strength = 0;
       return [{ type: 'refit', ship: id, modules: rest }];
     }
-  return [];
+  return null;
 }
 
 /** Adds the next step as soon as everything for it is aboard. */
