@@ -15,12 +15,32 @@ export function sweep(item: Instrument, buy: boolean, qty: number, budget: numbe
     cost: q.cash / CREDIT,
     worst: (q.worst ?? 0) / CREDIT,
     avg: q.filled ? q.cash / CREDIT / q.filled : undefined,
-    reason: q.why === 'budget' ? 'Budget is too low.' : q.why ? UNFILLED_WORDS[q.why] : '',
+    reason:
+      q.why === 'budget'
+        ? 'Budget is too low.'
+        : q.why === 'noOffers' && item.book.depth[buy ? 'asks' : 'bids'] > q.filled
+          ? 'More depth beyond the visible book.'
+          : q.why
+            ? UNFILLED_WORDS[q.why]
+            : '',
   };
 }
 
-export function orders(v: View) {
+export function orders(v: View, collect = false) {
+  const depot = v.me.depot;
+  const pickups = collect
+    ? Object.entries(depot.stock)
+        .map(([key, q]) => {
+          const g = key as keyof typeof depot.stock,
+            free = q - (depot.held[g] ?? 0);
+          return free > 0
+            ? button('pickup:' + g, 'Receive ' + free + ' ' + GOOD_INFO[g].name + '…', 'trade')
+            : '';
+        })
+        .join('')
+    : '';
   return (
+    pickups +
     Object.entries(v.me.orders)
       .reverse()
       .map(([id, o]) => {

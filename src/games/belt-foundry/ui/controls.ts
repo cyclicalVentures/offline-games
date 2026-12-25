@@ -130,6 +130,12 @@ export class Haul {
   receive = false;
   good: Good = 'steel';
   n = 1;
+  maximum(v: View, id: number) {
+    const [from, to] = this.receive
+      ? [store(v, this.peer), store(v, id)]
+      : [store(v, id), store(v, this.peer)];
+    return from && to ? Math.max(0, Math.min(100000, free(from, this.good), to.free)) : 0;
+  }
   command(id: number): Command {
     const [from, to] = this.receive ? [this.peer, id] : [id, this.peer];
     return { type: 'transfer', from, to, goods: { [this.good]: this.n } };
@@ -167,7 +173,7 @@ export class Haul {
         )
         .join('')}
       <div class="row">${label(this.good)}${stepper('amount', 'Quantity', this.n, 1, 100000)}</div>
-      <p>${available} free · ${to.free} spaces before filters and stack limits</p>
+      <div class="row"><p>${available} free · ${to.free} spaces before filters and stack limits</p>${button('maximum', 'Max', undefined, '', !this.maximum(v, id))}</div>
       ${button('sendTransfer', (this.receive ? 'Receive ' : 'Send ') + this.n + ' ' + GOOD_INFO[this.good].name, 'trade', 'go', !valid)}
       ${this.peer === 'depot' && !near ? button('approach', 'Fly to depot', 'move') : ''}
       ${transfers(v)}`

@@ -1,0 +1,80 @@
+/** Check the evidence a player actually sees, using the host and its real projection. */
+import { expect, it } from 'vitest';
+import { Scene } from './belt-foundry/scene';
+import { hurt } from '../src/games/belt-foundry/core/damage';
+import { partCentre } from '../src/games/belt-foundry/core/hull';
+import { toStock } from '../src/games/belt-foundry/core/bag';
+import { botAt, MODULES, spotIn, STARTER } from '../src/games/belt-foundry/shared';
+import { installed, changes } from '../src/games/belt-foundry/ui/plan';
+import { roomInfo, systems } from '../src/games/belt-foundry/ui/inspection';
+import { Editor } from '../src/games/belt-foundry/ui/editor';
+
+it('keeps staff at real posts distinct from other bots through real operator and energy deliveries', () => {
+  const c = new Scene({ practice: true, empty: false }),
+    h = c.hull();
+  c.run(70);
+  const d = STARTER.modules.find((m) => m.type === 'drill')!;
+  expect(c.add(h, d)).toMatchObject({ ok: true, made: { ghosts: [] } });
+  const drill = c.part(h, 'drill');
+  const events = new Set<string>();
+  for (let i = 0; i < 220; i += 2) {
+    c.run(2);
+    const v = c.view(),
+      s = v.ships[h.id];
+    if (!s.own) throw Error('Missing player ship');
+    const bots = Object.values(v.bots).filter((b) => b.home.ship === h.id);
+    expect(bots).toHaveLength(s.crew.bots);
+    const workers = bots.filter((b) => b.task === 'operate' && b.step === 'working');
+    for (const b of workers) {
+      const to = b.to;
+      if (!to || typeof to === 'string' || !('module' in to)) throw Error('No post');
+      const m = s.modules[to.module];
+      const p = botAt(b.place, v.tick)!;
+      const posts = MODULES[m.type].posts!.map((spot) => spotIn(m, spot));
+      expect(posts.some((a) => Math.hypot(a.x - p.x, a.y - p.y) < 0.01)).toBe(true);
+    }
+    expect(s.crew.staffed).toBeLessThanOrEqual(workers.length);
+    expect(s.crew.staffed).toBeLessThan(s.crew.bots);
+    expect(systems(s)).toContain(s.crew.staffed + '/' + s.crew.posts + ' posts staffed');
+    const m = s.modules[drill.id];
+    const info = roomInfo(v, h.id, drill.id, m);
+    expect(info).toContain(m.staff!.have + '/' + m.staff!.need + ' staffed');
+    if (m.staff?.have === 1 && m.status.state === 'running') events.add('mining');
+    if (bots.some((b) => b.carrying === 'energy')) events.add('energy');
+    if (bots.some((b) => b.task === 'collect' && b.carrying)) events.add('ore');
+    if (bots.some((b) => b.step === 'resting')) events.add('rest');
+  }
+  expect([...events].sort()).toEqual(['energy', 'mining', 'ore', 'rest']);
+});
+it('forbids damaged rotation and relocation, and only dismantles the material still installed', () => {
+  const c = new Scene(),
+    h = c.hull();
+  const part = c.part(h, 'drill');
+  c.strip(h);
+  hurt(c.state, h, part, MODULES.drill.integrity / 2, partCentre(h, part));
+  c.check();
+  const s = c.own(h);
+  const before = installed(s);
+  const p = before.find((m) => m.type === 'drill')!;
+  const left = toStock(part.made);
+  const dropped = c.view().piles;
+  expect(Object.keys(dropped).length).toBeGreaterThan(0);
+  expect(left.steel).toBeLessThan(MODULES.drill.bom.steel!);
+  expect(Editor.prototype.lock.call({ ship: s }, p)).toMatch(/Repair to 100%/);
+  for (const move of [
+    { rot: 1 as const, x: -4, y: 3 },
+    { x: -4, y: -4, rot: 3 as const },
+  ]) {
+    const modified = c.design(h).map((m) => (m.id === part.id ? { ...m, ...move } : m));
+    expect(c.do({ type: 'refit', ship: h.id, modules: modified })).toMatchObject({
+      ok: false,
+      code: 'damagedMove',
+    });
+  }
+  const keep = before.filter((m) => m.id !== p.id);
+  expect(changes(before, keep).remove).toEqual([part.id]);
+  c.ok({ type: 'refit', ship: h.id, modules: c.design(h).filter((m) => m.id !== part.id) });
+  expect(c.own(h).cargo.stock).toEqual(left);
+  expect(c.view().piles).toEqual(dropped);
+  c.check();
+});

@@ -12,7 +12,7 @@ import {
   PRACTICE_STARTER,
   type OwnShipView,
 } from '../src/games/belt-foundry/shared';
-import { Lesson } from '../src/games/belt-foundry/ui/lesson';
+import { Lesson, firstRecipe } from '../src/games/belt-foundry/ui/lesson';
 
 const s = sample.ships[1] as OwnShipView;
 it('offers valid starting designs for ships and stations', () => {
@@ -86,4 +86,10 @@ it('advances practice on deliveries, a selected recipe and real production, neve
   l.update(v, s);
   expect(l.phase).toBe('done');
   expect(l.html(s, false)).not.toMatch(/market/i);
+});
+
+it('teaches a recipe only if the ingredients and target allow it', () => {
+  expect(firstRecipe({ iron: 6 })).toBeUndefined();
+  expect(firstRecipe({ iron: 6, carbon: 2 })).toBe('steel');
+  expect(firstRecipe({ steel: 20, iron: 6, carbon: 2, copper: 4 })).toBe('wire');
 });

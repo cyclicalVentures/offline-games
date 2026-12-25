@@ -96,7 +96,8 @@ export class Launcher {
       this.seat = seat;
       this.seed = String(seat.lobby.options.seed ?? '');
       if (practice) {
-        seat.configure({ practice: true, rivals: 0 });
+        // A repeatable lesson with the starter facing a nearby mixed ore face.
+        seat.configure({ practice: true, rivals: 0, seed: 1 });
         seat.setReady(true);
         await seat.start();
         if (scope.signal.aborted) return;

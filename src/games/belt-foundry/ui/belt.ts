@@ -268,6 +268,23 @@ export class Belt {
     );
     cam.scale = clamp(size / CELL, cam.min, cam.max);
   }
+  /** Fit the working side of a rock and the hull, including the EVA path. */
+  frameWork(s: ShipView, rock: Point & { radius: number }) {
+    const { cam } = this;
+    const dx = rock.x - s.x,
+      dy = rock.y - s.y;
+    const length = Math.hypot(dx, dy);
+    const edge = length ? Math.max(0, 1 - (rock.radius * 0.65) / length) : 1;
+    cam.center = { x: s.x + dx * edge * 0.5, y: s.y + dy * edge * 0.5 };
+    cam.scale = clamp(
+      Math.min(
+        (cam.width * 0.83) / (Math.abs(dx) * edge + 2 * s.radius),
+        (cam.height * 0.95) / (Math.abs(dy) * edge + 1.1 * s.radius),
+      ),
+      cam.min,
+      cam.max,
+    );
+  }
   pick(p: Point): Picked | undefined {
     const v = this.session.view!;
     let best: Picked | undefined,

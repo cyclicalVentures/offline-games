@@ -36,7 +36,7 @@ import { step } from './widgets';
 import { message, noticeText } from './match';
 import { Contact, Haul, owned, project, ready, stances, transfers, weapon } from './controls';
 import { cells, bots, roomInfo, filterList, ghostInfo, systems, stocks, production } from './inspection';
-import { Lesson } from './lesson';
+import { Lesson, nextBatch } from './lesson';
 import { displayTime, contents, words, instruments } from './presentation';
 import { bill, outstanding } from './parts';
 import type { Kind } from './plan';
@@ -72,6 +72,14 @@ export class Bridge {
   private scrollKey = '';
   private ended = false;
   private shownPause = false;
+  private framedMine = false;
+  private get nearestOre() {
+    const s = this.ship;
+    if (!s) return;
+    return Object.entries(this.view.rocks)
+      .filter(([, r]) => r.live && r.ores.length)
+      .sort(([, a], [, b]) => distance(s, a) - distance(s, b))[0];
+  }
   private query = <T extends HTMLElement = HTMLElement>(q: string) => this.el.querySelector<T>(q)!;
   get busy() {
     return this.sending || !!this.session.pending.length;
@@ -300,11 +308,25 @@ export class Bridge {
       }
     }
     if (this.ship) this.mission?.update(v, this.ship);
+    if (this.mission && this.ship && !this.editor && !this.panel) {
+      if (!this.framedMine && (this.mission.phase === 'mining' || this.mission.phase === 'collect')) {
+        const entry = this.nearestOre;
+        if (entry) {
+          this.framedMine = true;
+          this.state.follow = false;
+          this.scene.frameWork(this.ship, entry[1]);
+        }
+      } else if (this.framedMine && this.mission.phase === 'fab') {
+        this.choose(this.id);
+        this.framedMine = false;
+      }
+    }
     if (v.result && !this.ended) {
       this.panel = 'result';
       this.ended = true;
     }
     if (this.session.pause && !this.shownPause) this.panel = 'menu';
+    if (!this.session.pause && this.shownPause && this.panel === 'menu') this.panel = '';
     this.shownPause = !!this.session.pause;
     this.render();
   }
@@ -462,6 +484,7 @@ export class Bridge {
       e.plan.discard();
       if (this.editor === e) this.leaveGrid();
       if (made?.type === 'ship') this.choose(made.ship);
+      else if (e.kind === 'refit' && (this.mission || this.state.follow)) this.choose(this.id);
     });
   }
   private closePanel() {
@@ -526,6 +549,16 @@ export class Bridge {
       case 'cancelOrder':
         void this.send({ type: 'cancelOrder', order: +arg });
         break;
+      case 'pickup': {
+        if (!this.ship || this.editor) break;
+        this.trading = false;
+        this.panel = 'transfer';
+        this.haul = new Haul();
+        this.haul.good = arg as Good;
+        this.haul.receive = true;
+        this.haul.n = Math.max(1, this.haul.maximum(this.view, this.id));
+        break;
+      }
       case 'portfolio':
         this.panel = 'portfolio';
         break;
@@ -552,7 +585,7 @@ export class Bridge {
     }
     if (key === 'close') this.closePanel();
     else if (key === 'skip' || key === 'exit') {
-      if (!this.busy) this.exit();
+      this.exit();
       return;
     } else if (key === 'nextLesson') this.mission?.next();
     else if (key === 'save')
@@ -564,7 +597,7 @@ export class Bridge {
     else if (key === 'pause') session.askPause();
     else if (key === 'resume') {
       session.resume();
-      this.panel = '';
+      if (!session.pause) this.panel = '';
     } else if (key === 'concede') {
       if (confirm('Concede this race?')) send({ type: 'concede' });
     } else if (key === 'draw') send({ type: 'offerDraw', on: !v.corps[v.seat].offersDraw });
@@ -664,6 +697,20 @@ export class Bridge {
             );
           }
           break;
+        case 'lessonMine': {
+          const entry = this.nearestOre;
+          if (this.mission && entry) send({ type: 'mine', ship, rock: +entry[0], queue: false }, done);
+          break;
+        }
+        case 'lessonTarget': {
+          const cmd = nextBatch(s);
+          if (this.mission && cmd)
+            send({ type: 'setRecipe', ship, ...cmd }, () => {
+              this.limit = undefined;
+              done();
+            });
+          break;
+        }
         case 'mine':
           if (state.focus?.kind === 'site')
             send({ type: 'mine', ship, rock: state.focus.id, queue: state.queue }, done);
@@ -698,6 +745,9 @@ export class Bridge {
         case 'cargoItem':
           this.haul.good = arg as Good;
           this.haul.n = 1;
+          break;
+        case 'maximum':
+          this.haul.n = Math.max(1, this.haul.maximum(v, ship));
           break;
         case 'sendTransfer':
           send(this.haul.command(ship));
@@ -813,15 +863,17 @@ export class Bridge {
     }
     if (this.panel === 'menu') {
       const wait = session.pause;
+      const accepted = wait && wait.reason !== 'saveFailed' && !wait.waitingFor.includes(v.seat);
       return {
         title: wait ? 'Match paused' : 'Flight menu',
         body: `
       <p>${words(session.mode)} · ${displayTime(v.tick)} · ${session.mode === 'solo' ? 'On this phone' : words(link)}</p>
-      ${wait ? '<p>' + words(wait.reason) + ' · ' + (wait.resumesIn !== null ? 'Resuming soon' : wait.waitingFor.map((k) => esc(v.corps[k]?.name)).join(' · ')) + '</p>' : ''}
+      ${wait ? '<p>' + words(wait.reason) + ' · ' + (wait.resumesIn !== null ? 'Resuming in ' + Math.ceil(wait.resumesIn / 1000) + 's' : wait.waitingFor.map((k) => esc(v.corps[k]?.name)).join(' · ')) + '</p>' : ''}
       ${session.link.problem ? '<p class="coral">' + esc(session.link.problem) + '</p>' : ''}
       ${link === 'lost' || link === 'reconnecting' || link === 'unpaired' ? button('pair', 'Reconnect', 'link', 'go') : ''}
-      ${result ? button('result', 'Match result', 'project') : button(wait ? 'resume' : 'pause', wait ? 'Resume' : 'Pause', wait ? 'play' : 'pause', 'go')}
+      ${result ? button('result', 'Match result', 'project') : accepted ? '<p>Waiting for all players</p>' : button(wait ? 'resume' : 'pause', wait ? 'Resume' : 'Pause', wait ? 'play' : 'pause', 'go')}
       ${button('save', 'Save', 'save')}<small>Saved at ${displayTime(session.savedTick)} · ${session.pending.length} awaiting confirmation</small>
+      ${session.pending.map((e) => '<small>#' + e.seq + ' · ' + words(e.command.type) + ' · Awaiting host</small>').join('')}
       ${button('race', 'How to win', 'project')}${button('alerts', 'Alerts', 'bell')}
       ${!result && !v.practice ? `${button('draw', me.offersDraw ? 'Withdraw draw' : 'Offer draw')}${button('concede', 'Concede', 'clear', 'danger')}` : ''}`,
         foot: button('exit', 'Save & exit', 'back'),
@@ -1083,7 +1135,7 @@ export class Bridge {
       paint(
         floor,
         `<header>${button('leaveMarket', e ? 'Builder' : 'World', 'back')}<b>Market</b><span class="grow"></span>${fmt(this.cash)} cr free</header>` +
-          m.html(instruments(this.view), this.cash, this.free, orders(this.view), this.busy),
+          m.html(instruments(this.view), this.cash, this.free, orders(this.view, !e && !!s), this.busy),
       );
     else {
       paint(this.query('.hud'), this.hud(s));

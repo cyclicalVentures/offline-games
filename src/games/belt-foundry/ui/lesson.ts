@@ -3,6 +3,10 @@ import {
   type OwnShipView,
   type View,
   GOOD_INFO,
+  MADE,
+  RECIPES,
+  DEFAULT_LIMIT,
+  type Stock,
   type Good,
   MODULES,
   type ModuleType,
@@ -27,6 +31,23 @@ const walk: [ModuleType, string][] = [
   ['airlock', 'Bots leave through this hatch to fetch floating ore. Keep Auto collect on.'],
 ];
 type Phase = 'intro' | 'tour' | 'drill' | 'mining' | 'collect' | 'fab' | 'recipe' | 'output' | 'done';
+export function firstRecipe(stock: Stock, includeAtTarget = false) {
+  return MADE.find((k) => {
+    const r = RECIPES[k];
+    return (
+      r.tier === 1 &&
+      (includeAtTarget || (stock[k] ?? 0) < DEFAULT_LIMIT) &&
+      Object.entries(r.inputs).every(([g, n]) => (stock[g as Good] ?? 0) >= n)
+    );
+  });
+}
+export function nextBatch(s: OwnShipView) {
+  for (const [id, m] of Object.entries(s.modules)) {
+    const f = m.fab;
+    if (f?.good && !f.batch && !f.rate && f.limit !== null && f.have >= f.limit)
+      return { module: +id, good: f.good, limit: f.have + RECIPES[f.good].output };
+  }
+}
 const drill = STARTER.modules.find((m) => m.type === 'drill')!;
 
 export class Lesson {
@@ -35,7 +56,6 @@ export class Lesson {
   private mined = false;
   private collected = false;
   private startOre: number;
-  private baseline: Partial<Record<Good, number>> = {};
   private key: string;
   constructor(v: View, ship: OwnShipView) {
     this.key = 'belt-foundry.practice.' + v.match;
@@ -46,16 +66,15 @@ export class Lesson {
         this.phase = saved.phase;
         this.index = saved.index;
         this.startOre = saved.startOre;
-        this.baseline = saved.baseline;
         this.mined = saved.mined;
         this.collected = saved.collected;
       }
     } catch {}
   }
   private save() {
-    const { phase, index, mined, collected, baseline, startOre } = this;
+    const { phase, index, mined, collected, startOre } = this;
     try {
-      localStorage.setItem(this.key, JSON.stringify({ phase, index, mined, collected, baseline, startOre }));
+      localStorage.setItem(this.key, JSON.stringify({ phase, index, mined, collected, startOre }));
     } catch {}
   }
   private ores(s: OwnShipView) {
@@ -87,7 +106,7 @@ export class Lesson {
     }
   }
   update(v: View, s: OwnShipView) {
-    if (this.phase === 'intro' || this.phase === 'tour') return;
+    if (this.phase === 'intro' || this.phase === 'tour' || this.phase === 'done') return;
     const old = this.phase;
     const mods = Object.values(s.modules);
     const fab = mods.find((m) => m.fab)?.fab;
@@ -101,20 +120,20 @@ export class Lesson {
     else if (!fab) this.phase = 'fab';
     else if (!fab.good) {
       this.phase = 'recipe';
-      this.baseline = { ...s.cargo.stock };
-    } else if (
-      (s.cargo.stock[fab.good] ?? 0) > (this.baseline[fab.good] ?? 0) ||
-      fab.rate > 0 ||
-      mods.some((m) => m.fab && units(m.output ?? {}))
-    )
-      this.phase = 'done';
-    else if (this.phase !== 'done') this.phase = 'output';
+    } else if (fab.rate > 0 || mods.some((m) => m.fab && units(m.output ?? {}))) this.phase = 'done';
+    else this.phase = 'output';
     if (old !== this.phase) this.save();
   }
   html(s: OwnShipView, editing: boolean) {
     const title = walk[this.index];
     const fab = Object.values(s.modules).find((m) => m.fab)?.fab;
     const drill = Object.values(s.modules).find((m) => m.type === 'drill');
+    const suggestion = firstRecipe(s.cargo.stock) ?? firstRecipe(s.cargo.stock, true);
+    const blocked = this.phase === 'output' ? nextBatch(s) : undefined;
+    const approach =
+      !editing &&
+      !s.route.length &&
+      (this.phase === 'mining' || (this.phase === 'recipe' && !suggestion && !drill?.drill));
     const instructions: Record<Phase, [string, string]> = {
       intro: ['Win the race', objective],
       tour: [MODULES[title[0]].name, title[1]],
@@ -125,8 +144,8 @@ export class Lesson {
       mining: [
         'Power the drill',
         drill?.drill
-          ? 'Watch the drill clear rock. Ore breaks off and floats.'
-          : 'A bot must take the post and another must deliver energy. Tap the drill to see what it needs.',
+          ? 'Watch the drill cut the surface. Ore breaks off and floats.'
+          : 'Bots deliver energy and take the post. Mine here brings the drill closer to the rock.',
       ],
       collect: [
         'Gather the ore',
@@ -136,12 +155,25 @@ export class Lesson {
       ],
       fab: [
         'Add Fabricator I',
-        editing ? 'Tap Place, then Apply.' : 'Open Build to add a fabricator. It turns ore into parts.',
+        editing
+          ? 'Tap Place, then Apply.'
+          : !s.still
+            ? 'Let the ship stop before you build.'
+            : 'Open Build to add a fabricator. It turns ore into parts.',
       ],
-      recipe: ['Choose a recipe', 'Tap Fabricator I. Select a recipe that uses the ore in storage.'],
+      recipe: [
+        'Choose a recipe',
+        suggestion
+          ? 'Tap Fabricator I and select ' +
+            GOOD_INFO[suggestion].name +
+            '. You have the ingredients for a batch.'
+          : 'Gather 6 iron and 2 carbon for steel. Keep Auto collect on.',
+      ],
       output: [
         'Make ' + (fab?.good ? GOOD_INFO[fab.good].name : 'parts'),
-        'Watch bots supply the ingredients and power. Your first batch goes to storage.',
+        blocked
+          ? 'You have reached the stock target. Raise it by one batch to start production.'
+          : 'Watch bots supply the ingredients and power. Your first batch goes to storage.',
       ],
       done: [
         'First batch complete',
@@ -151,6 +183,8 @@ export class Lesson {
     const [name, body] = instructions[this.phase] ?? instructions.intro;
     return `<div class="coach" data-step="${esc(this.phase)}"><div><b>${esc(name)}</b> <span>${esc(body)}</span></div>
       ${['intro', 'tour'].includes(this.phase) ? button('nextLesson', 'Next', 'next', 'go') : ''}
+      ${approach ? button('lessonMine', 'Mine here', 'mine', 'go') : ''}
+      ${blocked ? button('lessonTarget', 'Set ' + blocked.limit, undefined, 'go') : ''}
       ${button('skip', this.phase === 'done' ? 'Finish' : 'Skip', undefined, 'plain')}</div>`;
   }
 }

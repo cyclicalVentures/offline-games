@@ -1,24 +1,11 @@
 /** Only this test server replaces the net entry with a typed session spy. */
 import { observe, size, exerciseEditor } from './belt-foundry-input';
-import { createServer } from 'vite';
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 import type { Command } from '../src/games/belt-foundry/shared';
 
-const server = await createServer({
-  server: { host: '127.0.0.1', port: 0 },
-  plugins: [
-    {
-      name: 'belt-session-spy',
-      enforce: 'pre',
-      transform(code, id) {
-        if (id.endsWith('/belt-foundry/ui/launcher.ts'))
-          return code.replace('../net/index.ts', '../../../../tests/belt-foundry-ui-session.ts');
-      },
-    },
-  ],
-});
-await server.listen();
+import { site } from './belt-foundry-play';
+const server = await site('contract');
 const browser = await chromium.launch();
 try {
   const p = await browser.newPage({
