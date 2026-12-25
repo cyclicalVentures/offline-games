@@ -17,7 +17,7 @@ import {
   suggested,
   rotated,
 } from '../src/games/belt-foundry/ui/plan';
-import { roomInfo, systems } from '../src/games/belt-foundry/ui/inspection';
+import { ghostInfo, plannedRoom, roomInfo, systems } from '../src/games/belt-foundry/ui/inspection';
 import { noticeText, replacement, reliefTime } from '../src/games/belt-foundry/ui/match';
 import { Editor, initial } from '../src/games/belt-foundry/ui/editor';
 
@@ -211,6 +211,22 @@ it('explains a drill blocked by loose ore and clears the warning once the bots c
   expect(info()).not.toContain('Loose goods nearby');
   c.check();
 }, 15000);
+
+it('explains which connection holds up a fully supplied room in the construction list and detail', () => {
+  const room = {
+    type: 'storage',
+    x: 1,
+    y: 1,
+    rot: 0,
+    delivered: { steel: 8 },
+    wanting: {},
+    incoming: {},
+    waits: 'support',
+  } as const;
+  expect(plannedRoom(room)).toBe('Storage room · Waiting for a connecting room');
+  expect(ghostInfo(room)).toContain('Waiting for a connecting room');
+  expect(plannedRoom({ ...room, waits: 'materials', wanting: { steel: 3 } })).toContain('3 ');
+});
 
 it.each(['ship', 'station'] as const)(
   'offers a clear %s site at a crowded depot and leaves collision checks to the host',

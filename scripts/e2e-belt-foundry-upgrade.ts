@@ -12,7 +12,7 @@ import { exchangeCodes } from './wifi-pair';
 import { tap } from './belt-foundry-input';
 
 const from = process.argv.find((a) => a.startsWith('--from='))?.slice(7);
-assert(from, 'Supply --from=<preserved signed 0.8.1 or 0.9.0 tree>');
+assert(from, 'Supply --from=<preserved signed 0.8.1, 0.9.0 or 0.9.1 tree>');
 const archive = resolve(from),
   target = resolve(process.env.BELT_DIST ?? 'dist');
 const rehearsal = process.argv.includes('--rehearse');
@@ -36,6 +36,7 @@ const old = await release(archive),
 const known = new Map([
   ['0.8.1-b20261225.0823', '4e90ba8e36529f3c11b6d1bdb949535feee2b144ab584ca8e580a0b6ed099407'],
   ['0.9.0-b20261225.1246', '3e5a2dceef65e58dfff8afce89a4c07b51acda7724779cac156b846d7f63d463'],
+  ['0.9.1-b20261225.1314', '48f368ded17b2edce84aad9679f72fdf6c73d45664ce3acb35fb83b0ae2f4ebd'],
 ]);
 if (rehearsal) {
   assert.equal(old.version, '0.8.0-b20261225.0736');
