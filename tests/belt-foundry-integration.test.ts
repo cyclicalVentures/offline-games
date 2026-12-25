@@ -15,6 +15,7 @@ import {
   rotated,
 } from '../src/games/belt-foundry/ui/plan';
 import { roomInfo, systems } from '../src/games/belt-foundry/ui/inspection';
+import { noticeText, replacement, reliefTime } from '../src/games/belt-foundry/ui/match';
 import { Editor } from '../src/games/belt-foundry/ui/editor';
 
 it('keeps staff at real posts distinct from other bots through real operator and energy deliveries', () => {
@@ -107,5 +108,30 @@ it('keeps pending deliveries when applying a different move in a staged design',
   c.ok({ type: 'refit', ship: h.id, modules: plan.pieces.map((m) => ({ ...m, id: m.id! })) });
   expect(c.own(h).ghosts).toEqual(s.ghosts);
   expect(c.part(h, 'reactor').rot).toBe(1);
+  c.check();
+});
+
+it('counts down to a host replacement and only offers to follow a new arrival once', () => {
+  const c = new Scene({ players: 2, empty: false }),
+    h = c.hull();
+  const initial = c.view();
+  expect(reliefTime(initial)).toBe('');
+  for (let i = 0; i < 40 && c.state.hulls.includes(h) && h.parts.length; i++)
+    for (const part of [...h.parts])
+      if (h.parts.includes(part)) hurt(c.state, h, part, 999, partCentre(h, part));
+  c.run(12);
+  const waiting = c.view();
+  expect(reliefTime(waiting)).toBe('1:15');
+  expect(reliefTime(c.view(1))).toBe('');
+  c.run(waiting.me.relief! - c.state.tick - 1);
+  const pending = c.view();
+  expect(reliefTime(pending)).toBe('0:01');
+  c.run(4);
+  const arrived = c.view(),
+    notice = replacement(pending, arrived)!;
+  expect(reliefTime(arrived)).toBe('');
+  expect(notice.ship).toBe(c.hull().id);
+  expect(noticeText(notice)).toContain('Replacement ship arrived');
+  expect(replacement(arrived, arrived)).toBeUndefined();
   c.check();
 });

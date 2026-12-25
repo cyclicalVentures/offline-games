@@ -34,7 +34,7 @@ import { Belt, type SceneState, type Picked } from './belt';
 import { Exchange, orders } from './exchange';
 import { Editor } from './editor';
 import { step, stepper } from './widgets';
-import { message, noticeText } from './match';
+import { message, noticeText, reliefTime, replacement } from './match';
 import { Contact, Haul, owned, project, ready, stances, transfers, weapon } from './controls';
 import { cells, bots, roomInfo, filterList, ghostInfo, systems, stocks, production } from './inspection';
 import { Lesson, nextBatch } from './lesson';
@@ -302,12 +302,22 @@ export class Bridge {
   refresh() {
     const v = this.session.view;
     if (!v || this.signal.aborted) return;
+    const arrival = replacement(this.view, v);
     this.view = v;
     if (!this.ship) {
       if (this.editor) this.leaveGrid();
-      this.state.ship = owned(v)[0]?.id ?? -1;
-      this.state.focus = undefined;
-      this.moving = false;
+      const first = owned(v)[0];
+      if (first && !arrival && !this.trading && !this.session.pause && !v.result) this.choose(first.id);
+      else {
+        this.state.ship = first?.id ?? -1;
+        this.state.focus = undefined;
+        this.state.goal = undefined;
+        this.moving = false;
+      }
+    }
+    if (arrival?.ship !== undefined) {
+      if (!this.editor && !this.trading && !this.session.pause) this.choose(arrival.ship);
+      this.toast(noticeText(arrival));
     }
     if (this.contact && !this.contact.visible(v, this.id)) {
       this.contact = undefined;
@@ -657,7 +667,16 @@ export class Bridge {
         e.act(key, arg);
       }
     } else if (key === 'exchange') this.enterMarket();
-    else if (key === 'fit') {
+    else if (key === 'relief') {
+      state.follow = false;
+      this.scene.fit();
+      const { cam } = this.scene;
+      const home = v.map.zones[v.seat];
+      cam.center = { x: home.x, y: home.y };
+      cam.scale = clamp(Math.min(cam.width, cam.height) / (home.radius * 2.6), cam.min, cam.max);
+      this.panel = '';
+      this.toast('A replacement ship is heading to your starting zone.');
+    } else if (key === 'fit') {
       state.follow = false;
       this.scene.fit();
       this.panel = '';
@@ -918,6 +937,7 @@ export class Bridge {
         title: wait ? 'Match paused' : 'Flight menu',
         body: `
       <p>${words(session.mode)} · ${displayTime(v.tick)} · ${session.mode === 'solo' ? 'On this phone' : words(link)}</p>
+      ${reliefTime(v) ? '<p>Replacement ship due in your starting zone in ' + reliefTime(v) + '.</p>' : ''}
       ${wait ? '<p>' + words(wait.reason) + ' · ' + (wait.resumesIn !== null ? 'Resuming in ' + Math.ceil(wait.resumesIn / 1000) + 's' : wait.waitingFor.map((k) => esc(v.corps[k]?.name)).join(' · ')) + '</p>' : ''}
       ${session.link.problem ? '<p class="coral">' + esc(session.link.problem) + '</p>' : ''}
       ${link === 'lost' || link === 'reconnecting' || link === 'unpaired' ? button('pair', 'Reconnect', 'link', 'go') : ''}
@@ -958,7 +978,7 @@ export class Bridge {
       ${d.expansion ? button('expandDepot', 'Add ' + d.expansion.adds + ' capacity · ' + contents(d.expansion.cost)) : ''}
       ${orders(v)}`,
       };
-    if (!s) return { title: 'No hulls in command', body: project(v), foot: button('menu', 'Menu', 'menu') };
+    if (!s) return;
     const mid = this.moduleId,
       mod = mid !== undefined ? s.modules[mid] : undefined;
     const g = mid !== undefined ? s.ghosts[mid] : undefined;
@@ -1178,7 +1198,9 @@ export class Bridge {
       <button class="link-state plain" data-do="menu"><i class="${this.session.pause ? 'pending' : ''}"></i><span>${status}</span></button>`;
   }
   private actions(s?: OwnShipView) {
-    if (!s) return button('menu', 'Menu', 'menu');
+    const eta = reliefTime(this.view);
+    const relief = eta && button('relief', (s ? 'Rescue ' : 'Replacement ship in ') + eta, 'ship', 'go');
+    if (!s) return relief || button('menu', 'Menu', 'menu');
     if (this.moving || this.positioning)
       return `
       ${button('cancel', 'Cancel', 'close')}
@@ -1194,7 +1216,7 @@ export class Bridge {
     const queued = Object.keys(s.ghosts).length;
     return `${tool('collapse', 'Hide ship controls', 'back', 'plain')}
       <button data-do="systems" class="systems"><b>Systems</b><small>${activity} · ${s.crew.staffed}/${s.crew.posts} posts</small></button>
-      ${button('move', 'Move', 'move', 'go', !ready(s))}
+      ${relief || button('move', 'Move', 'move', 'go', !ready(s))}
       ${!s.still || s.route.length ? button('stop', 'Stop', 'pause', 'danger') : ''}
       ${button(queued ? 'construction' : 'build', queued ? queued + ' planned' : 'Build', 'build', queued ? 'warn' : '')}
       ${button('cargo', 'Cargo', 'cargo')}
@@ -1226,7 +1248,7 @@ export class Bridge {
       paint(this.query('.hud'), this.hud(s));
       paint(
         this.query('.tools'),
-        `${tool('center', 'Center and zoom to ship', 'focus')}${tool('fit', 'Show belt', 'map')}${tool('in', 'Zoom in', 'plus')}${tool('out', 'Zoom out', 'minus')}${positioning ? '' : button('find', 'Ore', 'ore')}`,
+        `${s ? tool('center', 'Center and zoom to ship', 'focus') : ''}${tool('fit', 'Show belt', 'map')}${tool('in', 'Zoom in', 'plus')}${tool('out', 'Zoom out', 'minus')}${positioning || !s ? '' : button('find', 'Ore', 'ore')}`,
       );
       const actions = this.query('.orders');
       actions.classList.toggle('collapsed', this.collapsed && !this.moving && !positioning);

@@ -1,16 +1,41 @@
-import { UNFILLED_WORDS, CREDIT, GOOD_INFO, reasonFor, type Notice, type Receipt } from '../shared';
+import {
+  TICK_RATE,
+  type View,
+  UNFILLED_WORDS,
+  CREDIT,
+  GOOD_INFO,
+  reasonFor,
+  type Notice,
+  type Receipt,
+} from '../shared';
 import { botText, words } from './presentation';
-import { fmt } from './icons';
-const title = (s: string) => words(s).replace('No energy', 'Power low');
+import { clock, fmt } from './icons';
+export const reliefTime = (v: View) =>
+  v.me.relief == null || v.result ? '' : clock(Math.ceil(Math.max(0, v.me.relief - v.tick) / TICK_RATE));
+
+export function replacement(previous: View, v: View) {
+  if (previous.me.relief == null || v.me.relief != null || v.result) return;
+  return Object.values(v.feed).find(
+    (n) => n.code === 'relief' && n.tick > previous.tick && n.ship !== undefined && v.ships[n.ship]?.own,
+  );
+}
+function title(code: Notice['code']) {
+  switch (code) {
+    case 'relief':
+      return 'Replacement ship arrived in your starting zone';
+    case 'blocked':
+      return 'Route blocked · Choose a stop around the traffic';
+    case 'targetGone':
+      return 'Target lost · Order cleared';
+    case 'brokeOff':
+      return 'Hull separated';
+    default:
+      return words(code).replace('No energy', 'Power low');
+  }
+}
 export const noticeText = (n: Notice) =>
   [
-    n.code === 'blocked'
-      ? 'Route blocked · Choose a stop around the traffic'
-      : n.code === 'targetGone'
-        ? 'Target lost · Order cleared'
-        : n.code === 'brokeOff'
-          ? 'Hull separated'
-          : title(n.code),
+    title(n.code),
     n.code === 'brokeOff' && n.n ? n.n + ' modules' : n.n,
     n.good && GOOD_INFO[n.good].name,
     n.price && fmt(n.price / CREDIT) + ' cr',
