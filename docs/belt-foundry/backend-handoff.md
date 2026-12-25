@@ -4,66 +4,102 @@ For Astra, Fenix and Kenneth, from Mercury. Branch `belt-foundry/overhaul-backen
 
 The page for 0.8 describes other rules. It is in git: `git show cbf61a3:docs/belt-foundry/backend-handoff.md`.
 
-Nothing is released. The version is still 0.8.1, so `npm run build` stops at the release guard, which asks for a higher version and `npm run release:prepare`. That belongs to the release step.
+Nothing is released from here. Versions, signing and `npm run release:prepare` belong to the release step. The signed 0.9.2 candidate, `5ab4eb0`, has exactly the game code and tests described here. Signed 0.9.1 has the first version of the fighting rivals, without `7c7ed04`.
+
+The last checkpoint before rivals learned to fight is `dbe2aea`. Everything after it is in separate commits:
+
+| Commit | What it does |
+|---|---|
+| `87d4770` | Drills go on past ore the ship turns away. No more than 500 loose piles on the map |
+| `664614f` | Rivals fight, retreat, sell leftovers and may build a second ship. Shields cost more energy |
+| `7c7ed04` | They stock up on steel before a fight and take parts off for the last ore. Tests for all of it |
+
+`RULES_VERSION` is 11. A match from an earlier build cannot go on, and its save says so.
+
+## How rivals fight
+
+A rival decides from the view of its own seat, fog included, and gives the commands a player gives. It pays for every shot with steel and energy that its bots carried.
+
+| Decision | Rule |
+|---|---|
+| The odds | Damage a second of all guns in sight, after shields, times what the hulls can still take. Its ships against theirs, within 90 cells |
+| It attacks over ore | Somebody drills at the rock it mines, and the odds are 1.3 or better. 1.1 is enough when hardly any other rock has that ore |
+| It attacks a leader | They have about one project module more than itself. Odds of 1.1, or 0.8 when they have two or more. It also flies to where it last saw them |
+| It shoots back | Odds of 0.9 or better |
+| Before it starts | A gun, 40 steel in storage and no badly damaged module. At least 4 minutes of peace after the last fight |
+| What it aims at | Guns first, then the drills or one project module. Then it stops and picks up what floats about |
+| It breaks off | Odds under 0.55, 40% of the ship lost, no harm done for 40 seconds, or 3 minutes gone. It goes home if it is in danger |
+| Somebody stronger shoots at it | It goes home, repairs with its own goods, and stays away from the rocks around them for 3 minutes |
+
+Nobody can fight in home zones, near the depot or during a truce, as before.
+
+**Second ship.** It is the starting ship plus a cannon and a shield, 220 units of materials and 40 steel for the gun. A rival builds one once it has a Fabricator III and was shot at, met somebody armed who is as far as itself, or needs an ore that no known rock has. It does without when the rocks it knows do not hold enough for both the ship and the project. The ship guards the main one, does the fighting, looks for missing ore and takes over if the main ship is lost.
+
+**Selling.** What it will never need goes to the depot when that is worth the trip, and is sold for no less than 60% of the usual value.
+
+**The last few units.** If a little ore is missing for the last project module and no known rock has any, it takes plating, a second drill or a gun off its ship.
 
 ## Checked
 
-Everything below ran on this tree, which contains the frontend up to `1800f66`.
+Everything below ran on this tree, which contains the frontend up to `5ab4eb0`.
 
 | Check | Result |
 |---|---|
 | Type check of the whole project | No errors |
-| All tests | 349 of 349 in 54 files. Belt Foundry has 162 of them in 29 files |
+| All tests | 370 of 370 in 56 files. Belt Foundry has 183 of them in 31 files |
 | `browser/two-phones.ts`: two isolated Chromium profiles, real WebRTC and IndexedDB | 9 of 9 checks. One "The page is gone" in the output is the page that the test kills |
 | `scripts/e2e-belt-foundry.ts`: the real launcher, Chromium, development server | Practice to the first steel, a fresh race, save and cold resume |
-| 76 whole matches between rivals, seeds never used for tuning | All finish. The audit found nothing wrong in any |
+| `scripts/e2e-belt-foundry-wifi.ts --encounter`: two players | Steel carried to an empty cannon, a shot, and the damage seen on the other phone |
+| 84 whole matches between rivals, seeds never used for tuning | All finish. The audit found nothing wrong in any |
+| Three matches with fights, saved every 53, 97 or 211 ticks | Equal to the end to the same match without saves |
 
-Not checked by me: the signed build, updating an installed app, Safari's engine on this tree, and any physical phone.
+Not checked by me: a signed build of this tree, updating an installed app, Safari's engine on this tree, and any physical phone.
 
-### Saving no longer changes a match
+What the new tests hold:
 
-The state held a few fields that were `undefined`. They vanish in a save, so the checksum of a loaded match differed although it played the same. Those fields are now removed properly, and the audit reports any that come back. These tests hold it:
-
-| Test | What it compares |
+| Test | What it shows |
 |---|---|
-| `replay.test.ts`, first test | Saving in the middle of any flight. It fails when the old fault is put back |
-| `replay.test.ts`, second test | 10,000 ticks of three players' random orders, with and without saves |
-| `brawl.test.ts` | A fight, with and without saves |
-| `resume.test.ts` | Two rivals until one wins, saved every 311 ticks. One loses its ship on the way |
-
-Four more whole matches, with two and three rivals and a save every 53 to 211 ticks, were equal to the end as well.
+| `conflict.test.ts` | A rival decides on its own to attack, does real damage, picks up what breaks off, backs off from somebody stronger and repairs |
+| `strategy.test.ts` | It sells what is left over, builds and arms a second ship, does without when ore is short, and takes parts off for the last units |
+| `mining.test.ts` | Drills go on when storage refuses the ore, nothing is lost or doubled, and the map stays at 500 piles or fewer |
+| `resume.test.ts` | Whole matches saved again and again end the same |
 
 ## How long a match takes
 
-Measured between rivals only, on the numbers in this tree. The target of 30 to 45 minutes is no limit in the game.
+Measured between rivals only. The target of 30 to 45 minutes is no limit in the game.
 
-| Matches | Shortest | Half done by | Longest | In 30 to 45 minutes | Wins by seat | Standstills |
-|---|---|---|---|---|---|---|
-| 40 with 2 rivals, seeds 101 to 140 | 30:05 | 32:53 | 39:18 | 100% | 20, 20 | 4 |
-| 24 with 2 rivals, market never used, seeds 101 to 124 | 29:49 | 32:31 | 42:08 | 96% | 13, 11 | 1 |
-| 12 with 5 rivals, seeds 101 to 112 | 29:12 | 32:06 | 33:10 | 83% | 3, 2, 3, 2, 2 | 1 |
+| Matches | Shortest | Half done by | Longest | In 30 to 45 minutes | Wins by seat | Standstills | With shots |
+|---|---|---|---|---|---|---|---|
+| 64 with 2 rivals, seeds 701 to 724 and 801 to 840 | 29:22 | 34:24 | 47:47 | 95% | 29, 35 | 2 | 19% |
+| 12 with 2 rivals, market never used, seeds 701 to 712 | 29:36 | 33:06 | 38:58 | 92% | 7, 5 | 3 | none |
+| 8 with 4 rivals, seeds 701 to 708 | 32:06 | 33:30 | 39:31 | 100% | 2, 1, 3, 2 | 0 | 50% |
 
 - **No match ran out of time.** The studies stop at 75 minutes.
-- **Standstill** means a rival that got no ore, no batch and no module for 150 seconds. The six lasted 2:57 to 4:43 and all began around minute 30, on the last step. Four times the ship had an order to mine, twice it was searching. I have not traced the causes. All six matches still finished.
-- **The market is not needed to win.** Without it matches take about as long.
-- **It is close at the end.** The loser usually had one step of sixteen left.
-- **A rival that loses its whole ship at 10 minutes** gets the new starter ship and can still finish the project. One seed tests this, alone on the map, with a win between 35 and 65 minutes.
-- Work for the host is 0.5 ms a tick with 2 rivals and 1.1 ms with 5, on this computer. The slowest single tick took 54 ms.
+- **Matches got a little longer.** With 2 rivals half were done by 32:53 at `dbe2aea`, now by 34:24. Two of 64 went past 45 minutes, 47:16 and 47:47.
+- **The market is not needed to win,** and neither is a fight. Four of five matches between two rivals stay peaceful.
+- **Fights are mostly about the lead.** In the table above, rivals attacked 26 times to stop a leader, 9 times over ore and 4 times in answer.
+- **Second ships are rare.** About one company in ten builds one with 2 rivals, one in five with 4.
+- **Standstill** means a rival that got no ore, no batch and no module for 150 seconds. The five lasted 2:33 to 3:51, four of them on the last step. All five matches still finished.
+- **Seats look even.** The first 24 seeds went 7 to 17, so I played 40 more, which went 22 to 18.
+- **Loose piles** reached 370 at most, below the limit of 500.
+- Work for the host is 0.6 ms a tick with 2 rivals and 1.3 ms with 4, on this computer. The slowest single tick took 57 ms.
 
 ## What is weak or unknown
 
-- **Rivals never attack.** They only shoot back. No shot fell in any of these matches, so fighting is covered by tests but its balance is not measured.
-- **Rivals fly one ship,** hardly sell anything and ignore contracts.
 - **No person has played a whole match.** How hard rivals are for people, and how long people take, is unknown.
-- **Drills pause while 24 loose piles float around the ship,** also when its storage refuses those goods. A player with narrow storage filters can run into this. Widening a filter or moving to another rock helps, throwing more goods out does not. I left it, because changing it would change the measured balance.
+- **Fighting is balanced between rivals only.** A person who builds many guns early may be too strong or too weak.
+- **Without the market almost nobody fights.** No shot fell in those 12 matches.
+- **Rivals ignore contracts.**
 - **Shots fly over rocks.** Rocks do not stop them.
+- "Modules lost" in the balance study also counts parts that a rival took off itself.
 - **No test yet** for every single notice, for stations over a whole match, or for speed with many ships in a phone's browser.
 
 ## For the interface
 
-- The notice `relief` shows only the word "Relief" now. Better: "A new ship is waiting at your start".
-- `me.relief` is the tick when that ship arrives, or `null`. A countdown would help a player who has just lost everything.
-- `tests/belt-foundry-fixture.ts` got `relief: null`, because the type needs it.
+- No new fields, commands or notices since `dbe2aea`.
+- A pile can hold hundreds of units now, where ore was left in a heap.
+- A shield takes 6 energy for a point of damage. Read it from the catalogue.
+- Players will be attacked now. `attacked` is urgent and names the seat.
 
 ## Run it
 
