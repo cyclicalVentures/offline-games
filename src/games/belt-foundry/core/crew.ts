@@ -313,18 +313,26 @@ export function needsOf(state: State, corp: Corp, ways: Walkways, claims: Claims
   return needs;
 }
 
-/** Walkways come apart last, from the outside in, so robots never cut themselves off. */
+/**
+ * Walkways come apart after everything they serve, from the outside in, so a
+ * larger dismantling job never cuts itself off half way.
+ */
 function detachable(hull: Hull, part: Part): boolean {
   if (!defOf(part).walk) return true;
-  if (hull.parts.some((p) => p.phase === 'removing' && !defOf(p).walk)) return false;
+  const others = hull.parts.filter((p) => p.phase === 'removing' && p !== part);
+  if (!others.length) return true;
+  if (others.some((p) => !defOf(p).walk)) return false;
+  // The largest walkway left must still touch every other part that has to go.
   const rest = new Set(planOf(hull).walk.filter((cell) => cell !== part.id));
-  const [first] = rest;
-  if (first === undefined) return true;
-  const queue = [first];
-  rest.delete(first);
-  for (const cell of queue)
-    for (let d = 0; d < 4; d++) if (rest.delete(beside(cell, d))) queue.push(beside(cell, d));
-  return !rest.size;
+  let main = new Set<number>();
+  for (const start of rest) {
+    const found = new Set([start]);
+    for (const cell of found)
+      for (let d = 0; d < 4; d++) if (rest.has(beside(cell, d))) found.add(beside(cell, d));
+    if (found.size > main.size) main = found;
+    for (const cell of found) rest.delete(cell);
+  }
+  return others.every((p) => accessOf(hull, p).some((cell) => main.has(cell)));
 }
 
 /** Transfers and standing cargo rules. */

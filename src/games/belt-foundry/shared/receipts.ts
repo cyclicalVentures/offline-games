@@ -18,6 +18,7 @@ export const REASONS = {
   noTarget: 'That target is out of sight.',
   noCommand: 'The ship has no working command module.',
   noThrust: 'The ship has no working thruster.',
+  unfinished: 'That ship is not ready to fly yet.',
   offMap: 'That point is outside the belt.',
   routeFull: 'The route is full. Clear a waypoint first.',
   emptyRoute: 'There is no waypoint to remove.',
@@ -40,6 +41,7 @@ export const REASONS = {
   notPlanned: 'That module is already built.',
   tooManyShips: 'You already command as many ships as the host allows.',
   keepsHull: 'Taking that apart would split the hull.',
+  lastQuarters: 'Your last robots live there. Build other quarters first.',
   depotMax: 'Your depot account cannot grow further.',
   // Exchange
   noCash: 'Not enough free credits.',

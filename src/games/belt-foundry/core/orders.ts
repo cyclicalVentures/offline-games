@@ -1,5 +1,4 @@
 import {
-  CELL,
   GOODS,
   distance,
   headingTo,
@@ -29,7 +28,7 @@ import { newHull, newPart } from './match';
 import { notify } from './notices';
 import { EXPANSIONS, MAX_ROUTE, MAX_SHIPS, MAX_TRANSFERS } from './rules';
 import type { Hull, Part, State, Waypoint } from './state';
-import { deposit as makeDeposit } from './world';
+import { scatter, scrap } from './debris';
 
 export type Answer = { ok: true; made: Outcome | null } | { ok: false; code: RejectCode; module?: number };
 const done: Answer = { ok: true, made: null };
@@ -274,6 +273,8 @@ export function perform(state: State, seat: number, command: Command): Answer {
       if (inspect(rest.map(asPlaced), state.project).issues.some((i) => i.code === 'detached')) return no('keepsHull');
       const linked = linksOf(state, hull).map((l) => (l.a.hull === hull.id ? l.a.part : l.b.part));
       if (parts.some((p) => linked.includes(p!.id))) return no('docked');
+      const beds = (h: Hull) => h.parts.some((p) => p.phase === 'built' && !!defOf(p).robots && !going.has(p));
+      if (parts.some((p) => defOf(p!).robots) && !hullsOf(state, seat).some(beds)) return no('lastQuarters');
       for (const part of going) drop(hull, part);
       changed(state, hull);
       return done;
@@ -364,6 +365,7 @@ export const asPlaced = ({ type, x, y, rot }: Part): Placed => ({ type, x, y, ro
 /** Why a ship cannot take flight orders, or null. */
 function grounded(hull: Hull | undefined): RejectCode | null {
   if (!hull) return 'noShip';
+  if (hull.building) return 'unfinished';
   if (!hasCommand(hull)) return 'noCommand';
   return planOf(hull).thrusters.some((p) => p.on) ? null : 'noThrust';
 }
@@ -419,22 +421,4 @@ function drop(hull: Hull, part: Part) {
     batch.inputs.forEach((n, g) => (part.input![g] += n * defOf(part).factory!.scale));
     part.factory.left = 0;
   }
-}
-
-/** Removes a hull that has no parts left. */
-export function scrap(state: State, hull: Hull) {
-  state.hulls = state.hulls.filter((h) => h !== hull);
-  state.links = state.links.filter((l) => l.a.hull !== hull.id && l.b.hull !== hull.id);
-  state.topology++;
-}
-
-/** Leaves cargo floating beside a hull, joined with any pile already there. */
-export function scatter(state: State, x: number, y: number, radius: number, stock: Bag) {
-  if (!total(stock)) return;
-  const pile = state.deposits.find((d) => d.kind === 'debris' && distance(d.x, d.y, x, y) <= radius + 4 * CELL);
-  if (pile) {
-    stock.forEach((n, g) => (pile.stock[g] += n));
-    return;
-  }
-  state.deposits.push(makeDeposit(state.nextDeposit++, 'debris', x + radius + 1.5 * CELL, y, stock));
 }
