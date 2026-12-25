@@ -1,0 +1,135 @@
+/** All distances here are CSS pixels. The viewport is independent of host poses. */
+export type Point = { x: number; y: number };
+export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+export const middle = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+export const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(n, max));
+export function heading(a: Point, b: Point) {
+  return distance(a, b) < 9 ? undefined : Math.atan2(b.y - a.y, b.x - a.x);
+}
+export function line(a: Point, b: Point, count: number) {
+  return Array.from({ length: count }, (_, i) => ({
+    x: a.x + ((b.x - a.x) * i) / Math.max(count - 1, 1),
+    y: a.y + ((b.y - a.y) * i) / Math.max(count - 1, 1),
+  }));
+}
+export class Camera {
+  center: Point = { x: 0, y: 0 };
+  scale = 1;
+  min = 0.05;
+  max = 128;
+  width = 1;
+  height = 1;
+  project(p: Point) {
+    return {
+      x: (p.x - this.center.x) * this.scale + this.width / 2,
+      y: (p.y - this.center.y) * this.scale + this.height / 2,
+    };
+  }
+  world(p: Point) {
+    return {
+      x: (p.x - this.width / 2) / this.scale + this.center.x,
+      y: (p.y - this.height / 2) / this.scale + this.center.y,
+    };
+  }
+  zoom(factor: number, at: Point = { x: this.width / 2, y: this.height / 2 }, to = at) {
+    const before = this.world(at);
+    this.scale = clamp(factor * this.scale, this.min, this.max);
+    const after = this.world(to);
+    this.center = { x: this.center.x + before.x - after.x, y: this.center.y + before.y - after.y };
+  }
+}
+export function local(el: Element, e: Point) {
+  const b = el.getBoundingClientRect();
+  return { x: e.x - b.left, y: e.y - b.top };
+}
+export type Gesture = 'pan' | 'order' | 'place';
+export class Pointers {
+  private points = new Map<number, Point>();
+  private origin?: Point;
+  private mode: Gesture = 'pan';
+  private moved = false;
+  private cancelled = false;
+  constructor(
+    private camera: Camera,
+    private render: () => void,
+    private preview: (a?: Point, b?: Point) => void,
+    private finish: (mode: Gesture, a: Point, b: Point) => void,
+  ) {}
+  get active() {
+    return this.points.size > 0;
+  }
+  cancel() {
+    this.points.clear();
+    this.origin = undefined;
+    this.preview();
+  }
+  down(id: number, p: Point, mode: Gesture) {
+    this.points.set(id, p);
+    this.cancelled = this.points.size > 1;
+    if (this.cancelled) {
+      this.preview();
+      return;
+    }
+    this.origin = p;
+    this.mode = mode;
+    this.moved = false;
+    if (mode !== 'pan') this.preview(p, p);
+  }
+  move(id: number, p: Point) {
+    const prev = this.points.get(id);
+    if (!prev || !this.origin) return;
+    this.points.set(id, p);
+    if (this.cancelled) {
+      if (this.points.size === 2) {
+        const q = [...this.points].find(([other]) => other !== id)![1];
+        this.camera.zoom(distance(q, p) / Math.max(1, distance(q, prev)), middle(q, prev), middle(q, p));
+        this.render();
+      }
+      return;
+    }
+    const from = this.moved ? prev : this.origin;
+    this.moved ||= distance(this.origin, p) >= 7;
+    if (this.mode !== 'pan') this.preview(this.origin, p);
+    else if (this.moved) {
+      this.camera.zoom(1, from, p);
+      this.render();
+    }
+  }
+  up(id: number, p: Point) {
+    if (!this.points.has(id) || !this.origin) return;
+    const origin = this.origin;
+    this.points.delete(id);
+    if (this.cancelled) return;
+    this.origin = undefined;
+    this.preview();
+    if (this.mode !== 'pan' || (!this.moved && distance(origin, p) < 7)) this.finish(this.mode, origin, p);
+  }
+}
+export function bindSurface(
+  el: HTMLElement,
+  cam: Camera,
+  mode: () => Gesture,
+  render: () => void,
+  preview: (a?: Point, b?: Point) => void,
+  finish: (mode: Gesture, a: Point, b: Point) => void,
+) {
+  const pointers = new Pointers(cam, render, preview, finish);
+  el.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    el.setPointerCapture(e.pointerId);
+    pointers.down(e.pointerId, local(el, e), mode());
+  };
+  el.onpointermove = (e) => pointers.move(e.pointerId, local(el, e));
+  el.onpointerup = (e) => pointers.up(e.pointerId, local(el, e));
+  el.onpointercancel = () => pointers.cancel();
+  el.onlostpointercapture = (e) => {
+    if (e.target === el && pointers.active && e.buttons) pointers.cancel();
+  };
+  el.onwheel = (e) => {
+    e.preventDefault();
+    if (pointers.active) pointers.cancel();
+    cam.zoom(Math.exp(-e.deltaY * 0.0015), local(el, e));
+    render();
+  };
+  return pointers;
+}
