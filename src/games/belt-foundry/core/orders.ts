@@ -19,7 +19,7 @@ import { halt } from './moves';
 import { notify } from './notices';
 import { beside, buildShip, cancelRefit, refit } from './refit';
 import { rockOf, spill } from './rocks';
-import { EXPANSIONS, MAX_ROUTE, MAX_TRANSFERS } from './rules';
+import { EXPANSIONS, MAX_ROUTE, MAX_TRANSFERS, SLIDE } from './rules';
 import type { Hull, State, Transfer, Waypoint } from './state';
 
 export type Answer =
@@ -52,7 +52,9 @@ export function perform(state: State, seat: number, command: Command): Answer {
       if (problem) return no(problem);
       if (distance(0, 0, x, y) > state.world.radius) return no('offMap');
       const from = (queue ? hull!.route.at(-1) : undefined) ?? hull!;
-      const way = from.x === x && from.y === y ? hull!.heading : headingTo(x - from.x, y - from.y);
+      // For a short hop it is quicker to slide over than to turn first.
+      const way =
+        distance(from.x, from.y, x, y) < SLIDE ? (from.heading ?? hull!.heading) : headingTo(x - from.x, y - from.y);
       head(hull!, { kind: 'move', x, y, heading: heading ?? way, target: null }, queue);
       return done;
     }

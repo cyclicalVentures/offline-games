@@ -25,7 +25,7 @@ import { digging } from './industry';
 import { notify } from './notices';
 import { rockShape, shove } from './physics';
 import { goodIn, rockOf } from './rocks';
-import { ARRIVE, HELD } from './rules';
+import { ARRIVE, HELD, SLIDE } from './rules';
 import { piloted } from './staff';
 import type { Hull, Part, Rock, State, Waypoint } from './state';
 
@@ -127,14 +127,14 @@ function drive(
     const rx = at.x - centre.x,
       ry = at.y - centre.y;
     for (const [way, power, low] of [
-      [STEPS[(part.rot + 2) % 4], main, 0],
+      [STEPS[(part.rot + 2) % 4], main, -side / main],
       [STEPS[(part.rot + 3) % 4], side, -1],
     ] as const) {
       const x = (way.x * power) / mass,
         y = (way.y * power) / mass;
       // Torque over inertia, times the arm: the same units as the push.
       const t = ((rx * way.y - ry * way.x) * power * arm) / inertia;
-      acts.push({ part, x, y, t, low, side: low < 0, u: low < 0 ? part.swing : part.push });
+      acts.push({ part, x, y, t, low, side: low === -1, u: low === -1 ? part.swing : part.push });
     }
   }
   let ex = -wx,
@@ -146,7 +146,7 @@ function drive(
     et += a.t * a.u;
   }
   // Turning first: a ship that points the wrong way pushes the wrong way.
-  const heavy = 3;
+  const heavy = 8;
   for (let round = 0; round < 6; round++)
     for (const a of acts) {
       const size = a.x * a.x + a.y * a.y + heavy * a.t * a.t + 0.002;
@@ -171,7 +171,7 @@ function drive(
     ft += a.t * a.u;
   }
   for (const part of thrusters) {
-    const work = part.push + Math.abs(part.swing) * 0.4;
+    const work = Math.abs(part.push) + Math.abs(part.swing) * 0.4;
     if (work) sip(state, hull, part, defOf(part).energy!.use * Math.min(1, work));
   }
   shove(
@@ -263,34 +263,28 @@ function cruise(
   const far = Math.max(1, distance(goal.x, goal.y, now.x, now.y));
   const ux = (goal.x - now.x) / far,
     uy = (goal.y - now.y) / far;
-  const speed = Math.sqrt(hull.vx * hull.vx + hull.vy * hull.vy);
   const { ahead, astern, turn } = handling;
-  // Ships without much reverse thrust turn round to brake.
-  const flips = astern < ahead * 0.5;
-  const brake = Math.max(200, (flips ? ahead : astern) * CARE);
-  const flip = flips && turn ? 2 * Math.sqrt(TURN / 2 / (turn * 0.55)) : 0;
+  const closing = hull.vx * ux + hull.vy * uy;
+  // Speed across the line to the goal, which only leads past it.
+  const aside = hull.vy * ux - hull.vx * uy;
   const most = Math.max(CELL, Math.min(TOP_SPEED, ahead * DRAG) * 0.96);
   let pace = most;
   if (stops) {
-    const room = Math.max(0, far - 3 * CELL - (point.braking ? 0 : speed * flip * 0.9));
-    pace = Math.min(most, Math.sqrt(2 * brake * room) + 0.8 * CELL);
-    const closing = hull.vx * ux + hull.vy * uy;
-    if (!point.braking && flips && closing > 3 * CELL && closing > pace) point.braking = true;
-    else if (point.braking && closing < pace * 0.55) point.braking = false;
+    const room = Math.max(0, far - 3 * CELL);
+    // Either slow down with the weak push backwards, or turn round first and use the strong one.
+    const flip = turn ? 2 * Math.sqrt(TURN / 2 / (turn * 0.55)) : 0;
+    const gently = Math.sqrt(2 * Math.max(200, astern * CARE) * room);
+    const hard = Math.sqrt(2 * Math.max(200, ahead * CARE) * Math.max(0, room - (point.braking ? 0 : closing * flip)));
+    pace = Math.min(most, Math.max(gently, hard) + 0.8 * CELL);
+    if (!point.braking && hard > gently && closing > pace && closing > 5 * CELL) point.braking = true;
+    else if (point.braking && (closing < pace * 0.55 || closing < 2 * CELL)) point.braking = false;
   } else point.braking = false;
-  const dx = ux * pace - hull.vx,
-    dy = uy * pace - hull.vy;
-  const need = Math.sqrt(dx * dx + dy * dy);
-  let ax = dx / 0.8 + hull.vx / DRAG,
-    ay = dy / 0.8 + hull.vy / DRAG;
-  let heading: number;
-  if (point.braking && speed > 1.5 * CELL) {
-    heading = headingTo(-hull.vx, -hull.vy);
-    ax -= ux * brake;
-    ay -= uy * brake;
-  } else if (need > 2 * CELL && flips) heading = headingTo(dx, dy);
-  else if (final !== null && far < 25 * CELL && !flips) heading = final;
-  else heading = headingTo(goal.x - now.x, goal.y - now.y);
+  const ax = (ux * pace - hull.vx) / 0.8 + hull.vx / DRAG,
+    ay = (uy * pace - hull.vy) / 0.8 + hull.vy / DRAG;
+  // The nose points at the goal, or straight away from it to brake, leaning against what leads aside.
+  const lean = Math.max(6 * CELL, Math.abs(closing)) * (point.braking ? -1 : 1);
+  let heading = headingTo(ux * lean + uy * aside, uy * lean - ux * aside);
+  if (final !== null && !point.braking && (far < SLIDE || (far < 25 * CELL && closing > pace * 0.8))) heading = final;
   return { ax, ay, heading };
 }
 /** Stays at its place against anything that pushes it. */
