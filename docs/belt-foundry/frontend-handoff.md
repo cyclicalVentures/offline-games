@@ -1,5 +1,85 @@
 # Belt Foundry frontend handoff
 
+## Signed local candidate 0.9.3 (2026-12-25 18:44 UTC)
+
+This ship art and typography update is ready for review on `belt-foundry/overhaul-frontend`.
+The signed assets remain local. Public deployment needs separate approval. The 0.9.2
+snapshot and ZIP below are unchanged.
+
+| Record | Revision or SHA-256 |
+|---|---|
+| Integrated 0.9.2 source | `5ab4eb08b881f6aee266dc9e6bf0c2a1d65f55ab` |
+| Art, type and regression checks | `0e24be8a975a30b88d4c439271753db3fa96abb9` |
+| Selection above exterior trim | `7f2736566aada487e4a4262cd2e75469cad17df4` |
+| Signed source and release lock | `a69cba52d3d76e8d68329ce5d6ef031f39f240af` |
+| Detached local assets | `f1f48c7386a0e028c1f30d11d1c3dea2bbccdd51` |
+| Signed manifest, 6,856 bytes | `da0172c4354f81ace542a4ccde2775005d94c9745789caa89acd27eac73d09f1` |
+| Release lock file-set digest | `6d9b2b3ec8320d9096e77a5db7c83a48b769677a39c14fe955377df6c8464d09` |
+| Local ZIP, 3,079,562 bytes | `6edd2029d334b3d44c15aef806c6c4c07f9cea1751dcfdb7111db43e6c240698` |
+
+Build `0.9.3-b20261225.1844` was signed at `2026-12-25T18:44:50.499Z`.
+A clean checkout from the signed source archive, with an empty home, offline
+locked dependencies and no signing key, reproduced all 73 files exactly.
+The files total 4,022,502 bytes. The ZIP adds the empty `.nojekyll`.
+
+### Visual scope
+
+* The 20 module illustrations use original canvas paths. The hull follows exterior
+  edges, fitted wedges, disconnected pieces and internal wells. Shared room geometry
+  supplies open corridors, mint door jambs and gold service hatches.
+* The selected ship can reuse a static deck image bounded to two million pixels.
+  Damage, focus and aimed weapons bypass it. The simulation still supplies bots,
+  cargo, energy, work progress, blockers and thrust. The physics, economic rules,
+  saved game format and hit tests are unchanged.
+* Saira supplies squared, variable-weight labels. IBM Plex Mono supplies counts,
+  credit totals and blueprint dimensions. Both Latin fonts and their [licenses](../../src/games/belt-foundry/art/type/README.md)
+  ship offline. Other names and symbols can use system fallback glyphs.
+* Independent visual review led to a separate aisle-side count rail, quieter floor
+  grates, clearer bots at low zoom, visible transfer arrows and a selection outline
+  above the trim. The short landscape title fits Resume at 568 × 320.
+* The matched player sequence in `scripts/e2e-belt-foundry-cutaway.ts` uses the library,
+  a real solo match with seed 7, the same camera taps and 2× raster on each build.
+  Use `--production` with `BELT_DIST` and `BELT_SHOTS`. Add `--fonts` for 0.9.3 to
+  check both loaded families, both offline licenses and the extra inset views.
+  The local comparison gallery has 22 pairs, including the independently built
+  Courier and practice mining. Separate live runs can differ in timing and bot positions.
+
+### Release checks
+
+* The clean signed source passed 373 tests across 57 files, including 186 Belt
+  Foundry tests. The complete run took 173.03 seconds. TypeScript and the production
+  build passed. All 196 installed mobile layout checks passed in Chromium and WebKit
+  across seven viewport and inset combinations, including 956 × 440 with a 62 px
+  cutout on either side, 568 × 320 and portrait. WebKit tests override only inset
+  values because rewriting whole style declarations dropped the font shorthand.
+* Both installed engines completed practice through steel, then opened a fresh race
+  with the competitive inventory and clock. Skipping practice also worked. Both
+  resumed after a cold reopen. WebKit bought the shortages for the Courier, hauled
+  the supplies, built it, checked ten bots, transferred two wafers and moved just
+  that ship. Both development browsers also restored a rotated draft, preserved
+  a moved module and exercised immediate and pending construction.
+* In the 0.9.2 update, Chromium alone received the signed web build. With both
+  origins closed, WebKit installed via the paired WebRTC connection. Each cold
+  cache matched all 73 entries including the envelope, 4,656,221 bytes per seat.
+  Both retained the remembered pairing, identities and Last Light saves. The host
+  verified and resumed its previous Belt Foundry solo checkpoint offline with
+  rules 10.11. Both seats joined a new race and observed guest pause.
+* The same single-web-peer upgrade from 0.8.1 also preserved both Last Light
+  checkpoints and the pair, verified both caches and opened a shared race offline.
+  The 0.6.1 and 0.7.0 transfers resumed over Wi-Fi at byte 88 after an interrupted
+  virtual audio transfer. Each opened all four games and booted the new build twice.
+* Both engines verified the installed fonts and licenses offline. Each ran an
+  additional 568 × 320 flight and editor sequence with a simulated 32 px left inset.
+  In a separate two-player run through the installed lobby, both seats restored
+  after a pause and exit. The guest completed a physical delivery of seven iron.
+* The separate WebKit-host WebRTC bench passed all nine cases, including connection
+  loss and host shutdown during orders. Vite logged a closed page during forced shutdown.
+* In a five-corporation development profile at 956 × 440 and 2× resolution, the
+  center, close and map views submitted 29.9, 30.0 and 30.0 frames/s in Chromium
+  and 20.4, 19.0 and 22.7 in WebKit. The simulation ran at 9.9–10.3 ticks/s.
+  These measurements cover headless canvas submission. Device GPU timings,
+  physical phones, real cutouts and radio links remain unverified.
+
 ## Signed local candidate 0.9.2 (2026-12-25 13:22 UTC)
 
 The source branch is `belt-foundry/overhaul-frontend`. This build is staged for review.
