@@ -3,12 +3,12 @@ import {
   GOODS,
   MADE,
   MODULE_TYPES,
-  STARTER,
+  PRIORITIES,
   STANCES,
-  TASKS,
-  PRESETS,
+  STARTER,
   TURN,
   type Command,
+  type DesignPart,
   type Good,
   type OwnShipView,
   type Rot,
@@ -30,142 +30,149 @@ export function anyCommand(view: View, streams: Streams): Command {
   const module = modules.length && maybe(0.97) ? one(modules) : n(4096);
   const good = one(GOODS);
   const queue = maybe(0.4);
-  const spot = () => (n(600) - 300) * CELL;
-  const near = () => ({
-    x: view.map.depot.x + (n(80) - 40) * CELL,
-    y: view.map.depot.y + (n(80) - 40) * CELL,
-  });
+  const spot = () => (n(1600) - 800) * CELL;
   const some = (from: Stock): Stock => {
     const list = Object.entries(from) as [Good, number][];
     if (!list.length) return { [good]: 1 + n(4) };
     const [g, most] = one(list);
     return { [g]: 1 + n(most) };
   };
+  const parts = (what: 'modules' | 'ghosts'): DesignPart[] =>
+    Object.entries(mine?.[what] ?? {}).map(([id, { type, x, y, rot }]) => ({ id: Number(id), type, x, y, rot }));
   switch (n(34)) {
     case 0:
-      return {
-        type: 'move',
-        moves: [{ ship, x: spot(), y: spot(), heading: maybe(0.5) ? n(TURN) : null }],
-        queue,
-      };
     case 1:
-      return { type: 'move', moves: own.map((id) => ({ ship: id, ...near(), heading: null })), queue };
+      return maybe(0.4)
+        ? { type: 'move', ship, x: spot(), y: spot(), heading: maybe(0.5) ? n(TURN) : null, queue }
+        : {
+            type: 'move',
+            ship,
+            x: Math.round((mine?.x ?? 0) + (n(60) - 30) * CELL),
+            y: Math.round((mine?.y ?? 0) + (n(60) - 30) * CELL),
+            heading: null,
+            queue,
+          };
     case 2:
     case 3:
-    case 4: {
-      const ids = Object.keys(view.deposits).map(Number);
-      return { type: 'mine', ship, deposit: maybe(0.95) ? (one(ids) ?? 1) : n(200), queue };
+    case 4:
+    case 5: {
+      const ids = Object.keys(view.rocks).map(Number);
+      return { type: 'mine', ship, rock: maybe(0.95) ? (one(ids) ?? 1) : n(200), queue };
     }
-    case 5:
     case 6:
     case 7:
       return { type: 'visitDepot', ship, queue };
     case 8:
-      return { type: 'dock', ship, target: one(own) ?? 1, queue };
+      return { type: 'undoWaypoint', ship };
     case 9:
-      return { type: 'undock', ship };
     case 10:
-      return maybe(0.5) ? { type: 'follow', ship, target: one(own) ?? 1 } : { type: 'undoWaypoint', ship };
+      return maybe(0.8) ? { type: 'stop', ship } : { type: 'rename', ship, name: 'Ship ' + n(100) };
     case 11:
-      return maybe(0.3) ? { type: 'stop', ship } : { type: 'rename', ship, name: 'Ship ' + n(100) };
     case 12:
-      return { type: 'setPriority', ship, module, priority: maybe(0.2) ? null : 1 + n(9) };
+      return { type: 'setPriority', ship, module, priority: one(PRIORITIES) };
     case 13:
-      return maybe(0.5)
-        ? { type: 'setPreset', ship, preset: one(PRESETS) }
-        : { type: 'setTaskPriority', ship, task: one(TASKS), priority: maybe(0.3) ? null : 1 + n(9) };
+      return { type: 'setCollect', ship, on: maybe(0.8) };
     case 14:
       return { type: 'setActive', ship, module, on: maybe(0.8) };
     case 15:
     case 16: {
-      const works = modules.filter((id) => mine!.modules[id].factory);
+      const works = modules.filter((id) => mine!.modules[id].fab);
       return {
         type: 'setRecipe',
         ship,
         module: one(works) ?? module,
         good: maybe(0.1) ? null : one(MADE),
-        limit: maybe(0.3) ? 1 + n(20) : null,
+        limit: maybe(0.6) ? 1 + n(40) : null,
       };
     }
     case 17: {
-      const min = maybe(0.5) ? n(12) : null;
-      return { type: 'setStockRule', ship, good, min, max: maybe(0.6) ? (min ?? 0) + n(12) : null };
+      const rooms = modules.filter((id) => mine!.modules[id].storage);
+      const allow = maybe(0.4) ? null : GOODS.filter(() => maybe(0.7));
+      return { type: 'setStorage', ship, module: one(rooms) ?? module, allow: allow?.length ? allow : null };
     }
     case 18:
     case 19: {
-      const other = mine?.docked.length && maybe(0.5) ? one(mine.docked) : ('depot' as const);
-      const load = maybe(0.6) ? some(view.me.depot.stock) : {};
-      return {
-        type: 'transfer',
-        ship,
-        with: other,
-        load,
-        unload: maybe(0.6) || !Object.keys(load).length ? some(mine?.cargo.stock ?? {}) : {},
-      };
+      const near = [...(mine?.near.ships ?? []), 'depot' as const];
+      const other = one(near);
+      return maybe(0.5)
+        ? { type: 'transfer', from: ship, to: other, goods: some(mine?.cargo.stock ?? {}) }
+        : { type: 'transfer', from: other, to: ship, goods: some(view.me.depot.stock) };
     }
     case 20:
-      return {
-        type: 'cancelTransfer',
-        ship,
-        transfer: one(Object.keys(mine?.transfers ?? {}).map(Number)) ?? n(20),
-      };
+      return { type: 'cancelTransfer', transfer: Number(one(Object.keys(view.me.transfers)) ?? n(20)) };
     case 21:
       return maybe(0.3)
-        ? { type: 'jettison', ship, stock: some(mine?.cargo.stock ?? {}) }
+        ? { type: 'jettison', ship, goods: some(mine?.cargo.stock ?? {}) }
         : { type: 'cancelOrder', order: n(60) };
     case 22:
-    case 23: {
+    case 23:
+    case 24: {
+      // Something new beside something old.
       const anchor = mine?.modules[module];
-      const type = one(MODULE_TYPES);
       const x = (anchor?.x ?? 0) + n(7) - 3,
         y = (anchor?.y ?? 0) + n(7) - 3;
       return {
-        type: 'build',
+        type: 'refit',
         ship,
         modules: [
-          { type: 'corridor', x, y, rot: 0 },
-          ...(maybe(0.7) ? [{ type, x: x + 1, y, rot: n(4) as Rot }] : []),
+          ...parts('modules'),
+          ...parts('ghosts'),
+          { id: null, type: 'corridor', x, y, rot: 0 },
+          ...(maybe(0.7) ? [{ id: null, type: one(MODULE_TYPES), x: x + 1, y, rot: n(4) as Rot }] : []),
         ],
       };
     }
-    case 24:
-      return { type: 'remove', ship, modules: [module] };
     case 25: {
-      const planned = modules.filter((id) => !mine!.modules[id].built);
-      return { type: 'cancelBuild', ship, modules: [one(planned) ?? module] };
+      // One thing out, or somewhere else.
+      const all = [...parts('modules'), ...parts('ghosts')];
+      const moved = one(all);
+      return {
+        type: 'refit',
+        ship,
+        modules: maybe(0.3)
+          ? all.filter((m) => m !== moved)
+          : all.map((m) => (m === moved ? { ...m, x: m.x + n(5) - 2, y: m.y + n(5) - 2, rot: n(4) as Rot } : m)),
+      };
     }
     case 26: {
-      const locks = modules.filter((id) => mine!.modules[id].type === 'airlock');
-      const rot = maybe(0.5) ? 1 : 3;
-      const connect = STARTER.modules.findIndex((m) => m.type === 'airlock' && m.rot === rot);
-      return { type: 'buildShip', parent: ship, airlock: one(locks) ?? 0, blueprint: STARTER, connect };
+      if (maybe(0.4)) return { type: 'cancelRefit', ship };
+      const { x, y } = mine ?? { x: 0, y: 0 };
+      const aside = () => (maybe(0.5) ? 1 : -1) * (16 + n(12)) * CELL;
+      return {
+        type: 'buildShip',
+        near: ship,
+        x: Math.round(x + aside()),
+        y: Math.round(y + aside()),
+        heading: n(TURN),
+        blueprint: STARTER,
+      };
     }
     case 27: {
       if (maybe(0.2)) return { type: 'expandDepot' };
       const target = one(ships.filter((id) => !view.ships[id].own));
-      if (target === undefined || maybe(0.4))
-        return { type: 'setStance', ships: own.length ? own : [1], stance: one(STANCES) };
-      const parts = Object.keys(view.ships[target].modules).map(Number);
-      return { type: 'attack', ships: [ship], target, module: maybe(0.9) ? (one(parts) ?? 0) : 5 };
+      if (target === undefined || maybe(0.4)) return { type: 'setStance', ship, stance: one(STANCES) };
+      const aims = Object.keys(view.ships[target].modules).map(Number);
+      return { type: 'attack', ship, target, module: maybe(0.9) ? (one(aims) ?? 0) : 5 };
     }
     default: {
-      const kind = one(['market', 'limit', 'limit', 'stop', 'stopLimit'] as const);
+      const kind = one(['market', 'market', 'limit', 'limit', 'stop', 'stopLimit'] as const);
       const side = one(['buy', 'sell'] as const);
       const owned = Object.keys(view.me.depot.stock) as Good[];
       const what = side === 'sell' && owned.length ? one(owned) : good;
       const book = view.market[what];
       const price = (side === 'buy' ? book.asks : book.bids)[0]?.[0] ?? 1000;
+      const capped = kind === 'limit' || kind === 'stopLimit';
       return {
         type: 'placeOrder',
         kind,
         side,
         good: what,
-        qty: 1 + n(8),
-        limit: Math.max(1, Math.round(price * (0.8 + roll(streams, 'monkey') * 0.5))),
+        qty: 1 + n(12),
+        limit: capped ? Math.max(1, Math.round(price * (0.8 + roll(streams, 'monkey') * 0.5))) : null,
         stop: kind.startsWith('stop')
           ? Math.max(1, Math.round(price * (0.9 + roll(streams, 'monkey') * 0.2)))
           : null,
-        maxSpend: null,
+        maxSpend: !capped && side === 'buy' && maybe(0.7) ? Math.round(price * (1 + n(12))) : null,
       };
     }
   }
