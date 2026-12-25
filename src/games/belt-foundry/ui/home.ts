@@ -24,7 +24,7 @@ export const lessons = [
   ],
   [
     'Refit your miner',
-    'In Build, place a corridor against an existing one. Review materials and commit. Bots bring parts from the hold or an in-range depot.',
+    'In Build, place a corridor against an existing one. Review materials and commit. Bots bring parts from the storage room or an in-range depot.',
   ],
   [
     'Win the race',

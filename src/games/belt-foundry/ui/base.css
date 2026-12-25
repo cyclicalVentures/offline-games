@@ -475,3 +475,33 @@
   transform: rotate(45deg);
   pointer-events: none;
 }
+.bf.keyboard {
+  --bottomPad: 4px;
+  --head: 44px;
+}
+.bf.keyboard .setup {
+  padding-block: 3px;
+}
+.bf.keyboard .setup .window {
+  gap: 4px;
+  padding-block: 3px;
+}
+.bf.keyboard .sheet {
+  max-height: 100%;
+}
+.bf.keyboard .sheet > .row {
+  min-height: 44px;
+}
+.bf.keyboard .sheet > .scroll {
+  scroll-padding-block: 4px;
+}
+.bf.keyboard .sheet > .scroll,
+.bf.keyboard .setup .window > .scroll {
+  min-height: 0;
+}
+.bf.keyboard .setup .window > .row {
+  flex: none;
+}
+.bf.keyboard .sheet .detail-field {
+  max-width: 48%;
+}

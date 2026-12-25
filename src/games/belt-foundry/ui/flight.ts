@@ -1,3 +1,4 @@
+import { helm } from './controls';
 import { Camera, type Point, heading, line } from './gestures';
 import { Scene, hull, miniature, cyan, amber } from './scene';
 import { button, esc, icon, tool } from './icons';
@@ -115,6 +116,7 @@ export class Flight {
   layout(ships: Fleet, sites: Field, routes: Map<string, Target[]>, guide: string) {
     const ship = this.selected(ships),
       site = sites.find((s) => s.key === this.target);
+    const pilot = helm(ship.own);
     const stops = routes.get(ship.key)?.length ?? 0;
     const damage = Object.values(ship.own.modules).filter((m) => m.built && m.health < 100).length;
     const { stored, capacity } = ship.own.energy;
@@ -138,17 +140,17 @@ export class Flight {
       : depot || site
         ? `
         <div class="line grow">${sprite(site?.index ?? 6)}<div class="cut">${site ? esc(site.label) + ' · ' + site.qty : 'Exchange depot'}<br><small>${esc(ship.name)}</small></div></div>
-        ${depot ? button('approach', 'Approach', 'move', 'go') + button('cargo', 'Transfer', 'cargo') : button('mine', 'Mine', 'mine', 'hot')}
+        ${depot ? button('approach', 'Approach', 'move', 'go', !pilot.flight) + button('cargo', 'Transfer', 'cargo') : button('mine', 'Mine', 'mine', 'hot')}
         ${tool('browse', 'Deselect', 'close')}`
         : `
         <button class="ship-data plain" data-do="fleet">${miniature(ship.blocks)}<span><b class="cut">${esc(ship.name)}</b>
-        <small class="cut">${stops ? stops + (stops === 1 ? ' stop' : ' stops') : ship.own.activity}</small>${systems}</span></button>
+        <small class="cut">${stops ? stops + (stops === 1 ? ' stop' : ' stops') : pilot.state || ship.own.activity}</small>${systems}</span></button>
         <button class="load plain" data-do="cargo" aria-label="Cargo">${icon('cargo')}<span>${used} / ${ship.cap}${meter(used, ship.cap, 'Cargo')}</span></button>
         <div class="grow"></div>
         ${!stops ? hint : ''}<div class="grow"></div>
         ${stops ? tool('route', 'Route details', 'route') : ''}
         ${button('jobs', 'Bots', 'bot')}
-        ${button('move', 'Move', 'move', 'hot')}`;
+        ${pilot.flight ? button('move', 'Move', 'move', 'hot') : button('fleet', pilot.state, 'alert', 'hot')}`;
     return `<div data-key="map" class="mapview">
       <div class="space">
       <div data-surface="map" class="surface ${armed ? 'armed' : ''}" tabindex="0" role="application" aria-label="Belt map. Arrows pan, Enter selects a position."></div>

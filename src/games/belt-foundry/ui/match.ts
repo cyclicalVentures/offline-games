@@ -1,3 +1,4 @@
+import { Contact, helm, stances } from './controls';
 import { PartsReview, stockForBuild } from './parts';
 import { totals } from './builder';
 import {
@@ -36,11 +37,26 @@ import { badge } from './tiles';
 
 const title = (s: string) => words(s).replace('No energy', 'Power low');
 const noticeText = (n: Notice) =>
-  [title(n.code), n.n, n.good && GOOD_INFO[n.good].name, n.price && fmt(n.price / CREDIT) + ' cr']
+  [
+    n.code === 'blocked'
+      ? 'Route blocked · Choose a stop around the traffic'
+      : n.code === 'targetGone'
+        ? 'Target lost · Order cleared'
+        : n.code === 'brokeOff'
+          ? 'Hull separated'
+          : title(n.code),
+    n.code === 'brokeOff' && n.n ? n.n + ' modules' : n.n,
+    n.good && GOOD_INFO[n.good].name,
+    n.price && fmt(n.price / CREDIT) + ' cr',
+  ]
     .filter(Boolean)
     .join(' · ');
 export function message(receipt: Receipt) {
-  if (!receipt.ok) return botText(reasonFor(receipt));
+  if (!receipt.ok) {
+    if (receipt.code === 'keepsHull') return 'Keep the hull connected. Cancel any attached plans first.';
+    if (receipt.code === 'docked') return 'Keep the connected airlock until last or undock first.';
+    return botText(reasonFor(receipt));
+  }
   const r = receipt.made;
   if (!r) return 'Order confirmed';
   if (r.type === 'order')
@@ -163,6 +179,7 @@ export class Live {
     ${button('rule', 'Save stock rule', 'check', 'go')}
     ${!this.ui.load ? button('dropStock', 'Jettison ' + (this.ui.amount || 0) + '…', undefined, 'danger', !(this.ui.amount > 0 && this.ui.amount <= this.free(g))) : ''}`;
   }
+  contact?: Contact;
   target: 'depot' | number = 'depot';
   constructor(
     readonly ui: Bridge,
@@ -215,7 +232,7 @@ export class Live {
     const s = this.own;
     if (units(s.shortage)) return 'Missing parts';
     if (s.work.find((w) => w.blocked)) return title(s.work.find((w) => w.blocked)!.blocked!);
-    return title(s.activity);
+    return helm(s).state || title(s.activity);
   }
   async send(cmd: Command, accepted?: (r: Receipt) => void, quiet = false) {
     if (this.signal.aborted) return;
@@ -311,18 +328,29 @@ export class Live {
     const s = this.own,
       d = this.view.me.depot;
     return `<div class="row"><span class="${s.depotInReach ? 'mint' : 'gold'}">${s.depotInReach ? 'In bot range' : 'Outside bot range'}</span>
-    ${button('approach', 'Approach depot', 'move', 'go')}</div>
+    ${button('approach', 'Approach depot', 'move', 'go', !helm(s).flight)}</div>
     ${s.docked.length ? tabs('partner', { depot: 'Depot', ...Object.fromEntries(s.docked.map((k) => [k, this.view.ships[k]?.name ?? '#' + k])) }, String(this.target)) : ''}
     ${Object.entries(s.transfers)
       .map(
         ([id, t]) =>
-          `<div class="row rule"><span>${title(t.state)} · ${t.moved} moved<br><small>Load ${contents(t.load)} · Unload ${contents(t.unload)}</small></span>${button('cancelTransfer:' + id, 'Cancel')}</div>`,
+          `<div class="row rule"><span>${title(t.state)} · ${t.moved} moved<br><small>${units(t.load) ? 'Load ' + contents(t.load) : ''}${units(t.unload) ? ' Unload ' + contents(t.unload) : ''}</small></span>${button('cancelTransfer:' + id, 'Cancel')}</div>`,
+      )
+      .join('')}
+    ${Object.entries(s.workers)
+      .filter(([, w]) => w.carrying && 'good' in w.carrying)
+      .map(
+        ([id, w]) =>
+          '<small>Bot ' +
+          id +
+          ' · Carrying ' +
+          (w.carrying && 'good' in w.carrying ? w.carrying.n + ' ' + GOOD_INFO[w.carrying.good].name : '') +
+          '</small>',
       )
       .join('')}
     ${Object.values(this.view.me.outside)
       .map(
         (w) =>
-          `<span class="${w.stranded ? 'coral' : 'sky'}">${w.stranded ? 'Stranded' : 'In transit'} · ${w.carrying ? ('good' in w.carrying ? w.carrying.n + ' ' + w.carrying.good : 'Charge') : 'No cargo'}</span>`,
+          `<span class="${w.stranded ? 'coral' : 'sky'}">${w.stranded ? 'Stranded' : 'In transit'} · ${w.carrying ? ('good' in w.carrying ? w.carrying.n + ' ' + GOOD_INFO[w.carrying.good].name : 'Charge') : 'No cargo'}</span>`,
       )
       .join('')}
     ${units(s.cargo.unreachable) ? '<p role="alert">Unreachable · ' + contents(s.cargo.unreachable) + '</p>' + button('layer:Access', 'Trace access', 'layers') : ''}
@@ -343,7 +371,7 @@ export class Live {
     const s = this.own;
     if (!units(s.shortage)) return '';
     return (
-      '<h3>Parts still needed on site</h3><small>After stock on this hull. Check access to linked holds before buying.</small>' +
+      '<h3>Parts still needed on site</h3><small>After stock on this hull. Check access to linked storage rooms before buying.</small>' +
       this.parts(true)
         .map(({ good: k, needed: n, linked, inbound, depot, buy, open, take }) => {
           return `<div class="row"><span>${n} ${GOOD_INFO[k as Good].name}<br><small>${linked} linked · ${inbound} inbound · ${depot} depot${open ? ' · ' + open + ' on order' : ''}</small></span>
@@ -414,19 +442,40 @@ export class Live {
       ${this.ui.priority('Priority', m.priority ?? undefined)}
       ${button('priority:reset', 'Use ship priority')}${button('dismantle', m.built ? 'Remove module…' : 'Cancel construction…', undefined, 'danger')}`;
   }
+  helmInfo() {
+    const h = helm(this.own);
+    return `<div class="row"><strong>Command · ${h.active}/${h.total} online</strong>${h.state ? '<b class="gold">' + h.state + '</b>' : ''}</div>
+      ${h.reason ? '<small>' + h.reason + '</small>' : ''}
+      ${h.disabled && h.recovery ? '<small>Command repair · ' + (units(h.recovery.missing) ? 'Needs ' + contents(h.recovery.missing) : h.recovery.progress + '%') + '</small>' : ''}
+      ${h.offline !== undefined ? button('restorePower:' + h.offline, 'Enable command', 'power', 'go') : h.disabled ? button('page:build', 'Inspect hull', 'build') : ''}
+      ${this.view.corps[this.view.seat].truce !== null ? '<small>Truce · No firing until command recovers and the grace period ends.</small>' : ''}`;
+  }
   fleet() {
     const s = this.own;
     return `<div class="row">${this.field('name', 'Ship name', s.name, false)}${button('rename', 'Rename')}</div><span>Mass ${s.mass} · Speed ${cellCount(s.motion.speed)} cells/s · Brake ${cellCount(s.motion.brake)} cells/s²</span>
-      <small>Combat orders are unavailable in this build.</small>
-      ${s.docked.length ? button('undock', 'Undock') : ''}
+      ${s.docked.length ? button('undock', 'Undock') + button('cargo', 'Transfer cargo', 'cargo') + button('abandon', 'Dismantle docked hull…', undefined, 'danger') : ''}
       ${this.ui.data.ships
         .filter((h) => h.own !== s)
         .map(
           (h) =>
-            `<div class="row">${esc(h.name)}${button('dock:' + h.key, 'Dock')}${button('follow:' + h.key, 'Follow')}</div>`,
+            `<div class="row">${esc(h.name)}${button('dock:' + h.key, 'Dock', undefined, '', !helm(s).flight)}${button('follow:' + h.key, 'Follow', undefined, '', !helm(s).flight)}</div>`,
         )
         .join('')}
 `;
+  }
+  combat() {
+    const rivals = Object.entries(this.view.ships).filter(([, h]) => !h.own);
+    return (
+      this.helmInfo() +
+      stances(this.own) +
+      (rivals.length
+        ? '<h3>In sight</h3>' +
+          rivals.map(([id, h]) => button('contact:' + id, h.name + ' · Pick module', 'inspect')).join('')
+        : '') +
+      (this.own.activity === 'underConstruction' && this.own.docked.length
+        ? button('abandon', 'Recover unfinished hull…', undefined, 'danger')
+        : '')
+    );
   }
   alerts() {
     const ship = this.own;
@@ -436,7 +485,8 @@ export class Live {
     const blocked = ship.work.find((w) => w.blocked);
     const count = Object.keys(this.view.feed).length;
     return `<div class="row"><h3>${esc(ship.name)}</h3><span class="sky">${esc(this.issue)}</span></div>
-      ${waiting ? `<div class="row rule"><span>Transfer waiting<br><small>Outside bot range</small></span>${button('approach', 'Approach depot', 'move', 'go')}</div>` : ''}
+      ${helm(ship).disabled ? this.helmInfo() : ''}
+      ${waiting ? `<div class="row rule"><span>Transfer waiting<br><small>Outside bot range</small></span>${button('approach', 'Approach depot', 'move', 'go', !helm(ship).flight)}</div>` : ''}
       ${blocked ? '<p>' + title(blocked.task) + ' · ' + title(blocked.blocked!) + '</p>' : ''}
       <div class="actions">${button('jobs', 'Bot priorities', 'jobs')}${button('cargo', 'Cargo', 'cargo')}</div>
       ${!count && !waiting && !blocked ? '<small>No new alerts.</small>' : ''}
@@ -513,6 +563,14 @@ export class Live {
         if (!n) return true;
         if (n.ship && view.ships[n.ship]?.own) ui.choose(String(n.ship));
         if (n.module !== undefined) ui.build.selected = ui.ship.blocks.find((m) => idOf(m) === n.module);
+        if (n.code === 'blocked') {
+          ui.panel = 'route';
+          return true;
+        }
+        if (['targetGone', 'attacked', 'brokeOff', 'shipLost', 'rivalSighted'].includes(n.code)) {
+          ui.panel = 'fleet';
+          return true;
+        }
         if (n.code === 'noEnergy' || n.code === 'unreachable') {
           ui.page = 'build';
           ui.build.overlay = n.code === 'noEnergy' ? 'Power' : 'Access';
@@ -533,10 +591,13 @@ export class Live {
         return true;
       }
       case 'mine':
-        return cmd({ type: 'mine', ship, deposit: Number(f.target.slice(1)), queue }, () => {
-          done();
-          ui.advance(1);
-        });
+        return cmd(
+          { type: 'mine', ship, deposit: Number(f.target.slice(1)), queue: helm(own).flight && queue },
+          () => {
+            done();
+            ui.advance(1);
+          },
+        );
       case 'approach':
         return cmd({ type: 'visitDepot', ship, queue }, () => {
           done();
@@ -559,8 +620,38 @@ export class Live {
         return cmd({ type: 'undock', ship }, done);
       case 'stance':
         return cmd({ type: 'setStance', ships: [ship], stance: arg as Stance });
-      case 'attack':
-        return cmd({ type: 'attack', ships: [ship], target: +arg, module: null }, done);
+      case 'contact': {
+        const t = view.ships[+arg];
+        if (!t || t.own) return true;
+        this.contact = new Contact(+arg, t.sighting, ship);
+        ui.panel = 'contact';
+        return true;
+      }
+      case 'aim':
+        if (panel === 'contact') this.contact?.pick(view, +arg);
+        return true;
+      case 'attack': {
+        if (panel !== 'contact' || !this.contact || !session.view) return true;
+        const { order, problem } = this.contact.review(session.view, ship);
+        if (!order) {
+          ui.toast(problem);
+          return true;
+        }
+        const requested = this.contact;
+        return cmd(order, () => {
+          if (this.contact === requested && ui.panel === 'contact') done();
+        });
+      }
+      case 'restorePower':
+        if (helm(own).offline !== arg) return true;
+        return cmd({ type: 'setActive', ship, module: +arg, on: true });
+      case 'abandon':
+        if (
+          own.docked.length &&
+          confirm('Dismantle all of ' + own.name + '? Transfer any cargo first. Bots will recover the parts.')
+        )
+          return cmd({ type: 'remove', ship, modules: Object.keys(own.modules).map(Number) });
+        return true;
       case 'rename':
         return cmd({ type: 'rename', ship, name: this.read('name') });
       case 'cap': {

@@ -42,7 +42,8 @@ function snapshot(view: View) {
   if ('seed' in view.map || 'accounts' in view || 'seed' in view) leaks.push('map');
   for (const corp of Object.values(view.corps))
     for (const key of Object.keys(corp))
-      if (!['human', 'project', 'name', 'conceded', 'offersDraw'].includes(key)) leaks.push('corp.' + key);
+      if (!['human', 'project', 'name', 'conceded', 'offersDraw', 'truce'].includes(key))
+        leaks.push('corp.' + key);
   for (const [key, hull] of Object.entries(view.ships)) {
     if (hull.own !== (hull.owner === view.seat)) leaks.push('wrong owner ' + key);
     if (!hull.own) {

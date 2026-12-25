@@ -41,7 +41,13 @@ import { clamp } from './gestures';
 export const botText = (text: string) =>
   text.replace(/\bRobot(s?)\b/g, 'Bot$1').replace(/\brobot(s?)\b/g, 'bot$1');
 export const words = (s: string) =>
-  s === 'noRobot' ? 'No bot' : s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (x) => x.toUpperCase());
+  s === 'holdFull'
+    ? 'Storage full'
+    : s === 'robotStranded'
+      ? 'Bot stranded'
+      : s === 'noRobot'
+        ? 'No bot'
+        : s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (x) => x.toUpperCase());
 const glyphs: Record<ModuleType, string> = {
   corridor: 'walkway',
   door: 'walkway',

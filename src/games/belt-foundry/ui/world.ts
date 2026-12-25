@@ -16,7 +16,7 @@ export function fitBelt(f: Flight, v: View, overview: boolean) {
   f.cam.min = k / (v.map.radius * 3);
   f.cam.max = k / 8500;
 }
-export function world(scene: Scene, v: View, session?: BeltSession) {
+export function world(scene: Scene, v: View, session?: BeltSession, source?: number) {
   const { depot, zones, fog, radius } = v.map;
   for (const [id, z] of Object.entries(zones)) {
     const own = +id === v.seat;
@@ -47,14 +47,20 @@ export function world(scene: Scene, v: View, session?: BeltSession) {
   for (const [id, contact] of Object.entries(v.contacts)) {
     if (!v.ships[+id]) scene.stale(contact, contact.name + ' · ' + displayTime(contact.seen));
   }
+  const pilot = source === undefined ? undefined : v.ships[source];
+  const order = pilot?.own ? pilot.route[0] : undefined;
   for (const [id, ship] of Object.entries(v.ships)) {
     if (ship.own) continue;
     const pose = session.poses.at(+id, performance.now()) ?? ship;
+    const target =
+      order?.kind === 'attack' && order.target === +id && order.module !== undefined
+        ? ship.modules[order.module]
+        : undefined;
     scene.vessel(
       'r' + id,
       pose,
       toRadians(pose.heading),
-      hull(Object.values(ship.modules).map(piece)),
+      hull(Object.values(ship.modules).map(piece), target && target.health > 0 ? piece(target) : undefined),
       ship.name,
       red,
       false,
@@ -63,5 +69,19 @@ export function world(scene: Scene, v: View, session?: BeltSession) {
   }
   for (const bot of Object.values(v.me.outside))
     if ('space' in bot.at) scene.bot(position(bot.at, tick), bot.stranded);
-  for (const shot of Object.values(v.shots)) scene.line(shot.from, shot.to, red);
+  for (const shot of Object.values(v.shots)) {
+    const age = tick - shot.fired;
+    const k = Math.max(0, Math.min(1, age / Math.max(1, shot.lands - shot.fired)));
+    if (tick > shot.lands + 3) continue;
+    const start = Math.max(0, k - 0.22);
+    const at = (n: number) => ({
+      x: shot.from.x + (shot.to.x - shot.from.x) * n,
+      y: shot.from.y + (shot.to.y - shot.from.y) * n,
+    });
+    scene.line(
+      at(shot.lands === shot.fired ? 0 : start),
+      at(shot.lands === shot.fired ? 1 : k),
+      shot.result === 'shielded' ? '#6ceaff' : red,
+    );
+  }
 }

@@ -1,3 +1,4 @@
+import { helm } from './controls';
 import { Designs } from './designs';
 import { goals, Lesson } from './lesson';
 import { fitBelt, world } from './world';
@@ -37,6 +38,7 @@ const titles: Record<string, string> = {
   digits: 'Enter value',
   alerts: 'Alerts',
   race: 'Project race',
+  contact: 'Target module',
   fleet: 'Fleet',
   find: 'Resources',
   cargo: 'Cargo & depot',
@@ -127,7 +129,7 @@ export class Bridge {
     const all = this.build.newHull ? this.draft.pieces : [...this.ship.blocks, ...this.draft.pieces];
     const r = inspectLayout(all);
     if (r.conflicts.length || r.gaps.length || r.blocked.length) return ['Hull access', 'layer:Access'];
-    if (this.used >= this.ship.cap) return ['Hold full', 'cargo'];
+    if (this.used >= this.ship.cap) return ['Storage full', 'cargo'];
     if (!this.space) return ['Depot full', 'portfolio'];
     if (this.draft.pieces.length) {
       const shortage = Object.entries(totals(this.data.parts, this.draft.pieces)).find(
@@ -299,7 +301,24 @@ export class Bridge {
       if (!b.selected && this.panel === 'module') this.panel = '';
     }
     if (!this.ship.own.docked.includes(Number(live.target))) live.target = 'depot';
-    f.group = f.group.filter((k) => view.ships[+k]?.own);
+    f.group = f.group.filter((k) => {
+      const h = view.ships[+k];
+      return h?.own && helm(h).flight;
+    });
+    if (this.panel === 'contact' && !live.contact?.sync(view, live.ship)) {
+      this.panel = 'fleet';
+      live.contact = undefined;
+      this.toast('Contact lost.');
+    }
+    if (
+      (f.mode === 'move' && !helm(this.ship.own).flight) ||
+      (f.mode === 'formation' && f.group.length < 2)
+    ) {
+      this.pointers?.cancel();
+      f.mode = 'pan';
+      f.queue = false;
+      f.ghost = undefined;
+    }
     this.routes = new Map(
       this.data.ships.map((s) => [
         s.key,
@@ -475,7 +494,7 @@ export class Bridge {
     const graph =
       this.page === 'map'
         ? this.flight.draw(ships, sites, station, this.routes, (scene) => {
-            world(scene, this.view, this.live?.session);
+            world(scene, this.view, this.live?.session, this.live?.ship);
           })
         : this.build.draw(
             this.ship.blocks,
@@ -526,8 +545,8 @@ export class Bridge {
       if (this.data.ships.some((s) => s.key === key)) {
         this.choose(key!);
         this.advance(0);
-      } else if (key?.startsWith('r')) {
-        this.panel = 'fleet';
+      } else if (key?.startsWith('r') && this.live) {
+        this.live.action('contact', key.slice(1));
       } else {
         f.target = key ?? '';
         if (key && key !== 'depot') this.advance(0);
@@ -699,7 +718,7 @@ export class Bridge {
         return `${button(this.issue()[1], this.ship.name + ' · ' + this.issue()[0], 'alert', 'go')}
         ${button('systems', 'Energy and bots', 'power')}<p>${esc(this.info)}</p>${this.guide ? button('guide', this.guide, 'help') : ''}
         ${this.space === 0 ? button('cargo', 'Depot full · Collect stock', 'alert') : ''}
-        ${this.used >= s.cap ? button('depot', 'Hold full · Find depot', 'cargo') : ''}
+        ${this.used >= s.cap ? button('depot', 'Storage full · Find depot', 'cargo') : ''}
         ${draft.pieces.length ? button('materials', 'Check refit materials', 'build') : ''}${button('jobs', 'Bot priorities', 'jobs')}`;
       case 'help':
         return help(this.lesson, 'close');
@@ -738,20 +757,22 @@ export class Bridge {
                 .join(', ')}</small></span>${button('plan:' + p.id, 'Plan')}</div>`,
           )
           .join('')}`;
+      case 'contact':
+        return this.live?.contact?.panel(this.view, +s.key, this.live.busy) ?? '';
       case 'fleet':
-        return `${d.ships
+        return `${this.live?.combat() ?? ''}${d.ships
           .map(
             (
               ship,
             ) => `<div class="line"><button class="grow ${s === ship ? 'active' : ''}" data-do="ship:${ship.key}">${miniature(ship.blocks)}${esc(ship.name)}</button>
-        ${button('group:' + ship.key, f.group.includes(ship.key) ? 'Grouped' : 'Group', 'group', f.group.includes(ship.key) ? 'active' : '')}</div>`,
+        ${button('group:' + ship.key, f.group.includes(ship.key) ? 'Grouped' : 'Group', 'group', f.group.includes(ship.key) ? 'active' : '', !!this.live && !helm(ship.own).flight)}</div>`,
           )
           .join('')}
         <div class="actions">${button('formation', 'Formation', 'group', 'go', f.group.length < 2)}${button('ungroup', 'Ungroup')}</div>
         <p>Group ships, then drag a line for their final positions.</p>${button('route', 'Waypoints', 'route')}${this.live?.fleet() ?? ''}`;
       case 'route':
         return `${routes.length ? routes.map((p, i) => `<div class="row rule"><b>${i + 1}</b> ${s.own.route[i] ? words(s.own.route[i].kind) + ' · ' + displayTime(s.own.route[i].eta) + ' to stop' : fmt(p.x) + ', ' + fmt(p.y)} <span>${p.angle === undefined ? 'Auto' : fmt((p.angle * 180) / Math.PI) + '°'}</span></div>`).join('') : '<p>No waypoints</p>'}
-        <div class="actions">${button('pop', 'Undo', 'undo', '', !routes.length)}${button('clear', 'Clear', 'clear', '', !routes.length)}${button('move', 'Move', 'move', 'hot')}</div>`;
+        <div class="actions">${button('pop', 'Undo', 'undo', '', !routes.length)}${button('clear', 'Clear', 'clear', '', !routes.length)}${button('move', 'Move', 'move', 'hot', !!this.live && !helm(s.own).flight)}</div>`;
       case 'find':
         return d.sites
           .map((site) =>
@@ -773,10 +794,10 @@ export class Bridge {
         return `<div class="row"><strong>${d.cash} cr available</strong><span>${d.escrow} in escrow</span></div>${storage}
         ${button('cargo', 'Transfer goods', 'cargo')}<h3>My orders</h3>${this.orders()}${this.live?.account() ?? ''}<h3>News</h3>${d.news.map((news) => '<p>' + esc(news) + '</p>').join('')}`;
       case 'cargo':
-        return `<div class="row"><h3>${esc(s.name)}</h3><span>Hold ${this.used} / ${s.cap}</span></div>${meter(this.used, s.cap, 'Hold')}${storage}
+        return `<div class="row"><h3>${esc(s.name)}</h3><span>Storage room ${this.used} / ${s.cap}</span></div>${meter(this.used, s.cap, 'Storage room')}${storage}
 
         ${this.live?.transfers() ?? button('approach', 'Approach depot', 'move', 'go')}
-        <div class="row"><small>Item</small><small>Hold · Depot · Held</small></div>
+        <div class="row"><small>Item</small><small>Storage room · Depot · Held</small></div>
         ${d.instruments
           .filter((i) => i.stock || s.hold[i.id] || this.live)
           .map(
@@ -882,7 +903,7 @@ export class Bridge {
         ${review.summary}
         ${this.live?.shortages() ?? ''}
         ${!this.live && b.newHull && !paired ? '<p role="alert">Place an airlock alongside the parent port.</p>' : ''}
-        ${report.gaps.length || report.blocked.length || report.conflicts.length ? `<div role="alert">${report.gaps.length} gaps · ${report.conflicts.length} overlaps · ${report.blocked.length} without service</div>${button('layer:Access', 'Trace gaps', 'layers')}` : ''}
+        ${report.gaps.length || report.blocked.length || report.conflicts.length ? `<div role="alert">Gaps ${report.gaps.length} · Overlaps ${report.conflicts.length} · No access ${report.blocked.length}</div>${button('layer:Access', 'Trace gaps', 'layers')}` : ''}
         ${
           draft.pieces.length
             ? `<div class="bill headings"><span>Item</span><span>Needed</span><span>Available</span><span>Owned</span><span>Missing</span></div>
@@ -949,6 +970,10 @@ export class Bridge {
     this.toast('');
     const item = m.item(d.instruments);
     try {
+      if (this.live && ['move', 'approach', 'dock', 'follow'].includes(key) && !helm(s.own).flight) {
+        this.toast(helm(s.own).reason);
+        return;
+      }
       if (this.live?.action(key, arg)) {
         this.render();
         return;

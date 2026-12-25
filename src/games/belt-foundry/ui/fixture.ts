@@ -130,6 +130,7 @@ export const sample: View = {
       {
         name,
         human: !i,
+        truce: null,
         conceded: false,
         offersDraw: false,
         project: Object.fromEntries(

@@ -3,7 +3,7 @@ import { displayTime, words } from './presentation';
 
 export const goals = [
   'Tap ore, then Mine',
-  'Wait for ore in the hold',
+  'Wait for ore in the storage room',
   'Approach the exchange depot',
   'Unload ore to your depot',
   'Sell ore to a bid',

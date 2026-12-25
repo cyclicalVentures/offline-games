@@ -82,7 +82,7 @@ export class Launcher {
             .map(
               (s, i) => `<button class="row" data-do="slot:${i}" ${s.problem ? 'disabled' : ''}>
           <span>${esc(s.title)} · ${words(s.mode)}<br><small>${esc(s.names.join(' · '))}</small></span>
-          <span>${displayTime(s.tick)}<br><small>${esc(s.problem || new Date(s.updated).toLocaleString())}</small></span></button>`,
+          <span>${displayTime(s.tick)}<br><small>${esc(s.problem || new Date(s.updated).toLocaleString())}</small></span></button>${s.problem ? button('deleteSlot:' + i, 'Delete incompatible save…', undefined, 'danger') : ''}`,
             )
             .join('') || '<p>No matches saved on this phone.</p>',
         );
@@ -125,7 +125,7 @@ export class Launcher {
     const paired = solo || link.state === 'connected';
     const busyPairing = link.state === 'pairing' || link.state === 'syncing';
     const options = host
-      ? `<small>Rival corporations are idle. Trading and production are active. Combat is unavailable.</small>
+      ? `<small>Rival corporations mine, trade and compete to power the project.</small>
       <div class="row">Rival corporations ${tabs('rivals', Object.fromEntries(Array.from({ length: MAX_RIVALS + 1 }, (_, i) => [i, String(i)])), String(rivals))}</div>
       ${rivals ? tabs('skill', Object.fromEntries(SKILLS.map((k) => [k, words(k)])), skill) : ''}
       <label class="row">Map seed <input name="seed" inputmode="numeric" maxlength="10" placeholder="Random" value="${esc(this.seed)}"></label>`
@@ -177,6 +177,22 @@ export class Launcher {
     }
     if (this.busy) return;
     const [key, arg] = action.split(':');
+    if (key === 'deleteSlot') {
+      const slot = this.slots[+arg];
+      if (!slot?.problem || !confirm('Delete the saved match “' + slot.title + '” on this device?')) return;
+      this.busy = true;
+      try {
+        await (await sessions()).deleteSave(slot.match);
+        this.scope?.abort();
+        await this.enter('slots');
+      } catch {
+        this.error = 'Unable to delete this save.';
+        await this.enter('slots');
+      } finally {
+        this.busy = false;
+      }
+      return;
+    }
     if (key === 'slot') {
       const slot = this.slots[Number(arg)];
       this.scope?.abort();

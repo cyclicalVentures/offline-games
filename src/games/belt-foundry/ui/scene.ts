@@ -31,10 +31,13 @@ export function bounds(pieces: Block[]) {
   };
 }
 export const boxCenter = (b: ReturnType<typeof bounds>) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
-export function hull(pieces: Block[]) {
+export function hull(pieces: Block[], focus?: Block) {
   const { x, y, w, h } = bounds(pieces);
   const s = 1 / Math.max(w, h);
-  return `<g transform="scale(${s}) translate(${-x - w / 2} ${-y - h / 2})">${pieces.map((m) => tile(m.glyph, m.x, m.y, m.w, m.h, m.turn)).join('')}</g>`;
+  const marker = focus
+    ? `<rect data-aimed x="${focus.x}" y="${focus.y}" width="${focus.w}" height="${focus.h}" fill="#ff514633" stroke="#ffe55b" stroke-width="2" vector-effect="non-scaling-stroke"/>`
+    : '';
+  return `<g transform="scale(${s}) translate(${-x - w / 2} ${-y - h / 2})">${pieces.map((m) => tile(m.glyph, m.x, m.y, m.w, m.h, m.turn)).join('')}${marker}</g>`;
 }
 export function miniature(pieces: Block[]) {
   return `<svg class="ship-portrait" viewBox="-.55 -.55 1.1 1.1" aria-hidden="true">${hull(pieces)}</svg>`;
@@ -140,7 +143,7 @@ export class Scene {
       this.objects +=
         circle(p, size * 0.59, color, color + '1d', 2.5) +
         circle(p, size * 0.66, color + 'cc', 'none', 1.5, '4 8');
-    this.objects += `<g transform="translate(${xy(p)}) rotate(${((angle + this.cam.rotation) * 180) / Math.PI}) scale(${size})">
+    this.objects += `<g data-vessel="${esc(key)}" transform="translate(${xy(p)}) rotate(${((angle + this.cam.rotation) * 180) / Math.PI}) scale(${size})">
       ${moving ? '<path class="jet" d="M-.25 -.1Q-1 -.03 -1.1 0Q-1 .03 -.25 .1Z" fill="#48daff" opacity=".8"/>' : ''}
       ${shape}
       <path d="M.62 -.09 .77 0 .62 .09Z" fill="${color}" stroke="#05132a" stroke-width=".022"/></g>`;

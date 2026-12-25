@@ -1,3 +1,4 @@
+import { offerFullscreen, watchViewport } from './ui/viewport';
 import { Launcher } from './ui/launcher';
 import './ui/base.css';
 import './ui/bridge.css';
@@ -15,6 +16,7 @@ export function mountBelt(root: HTMLElement, name: string) {
   el.className = 'bf';
   document.title = 'Belt Foundry · Offline Games';
   const life = new AbortController();
+  watchViewport(el, life.signal);
   let session: AbortController | undefined;
   let peer: Phone | undefined;
   const launcher = new Launcher(el, name, menu);
@@ -40,6 +42,7 @@ export function mountBelt(root: HTMLElement, name: string) {
       <div class="actions">${button('host', 'Host demo', 'link')}${button('join', 'Join demo', 'link')}</div>`,
       practice ? 'Sample data only · Practice plans do not affect matches.' : note,
     );
+    offerFullscreen(el);
     el.onclick = async (e) => {
       const key = (e.target as Element).closest<HTMLElement>('[data-do]')?.dataset.do;
       if (!key) return;

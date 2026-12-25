@@ -10,6 +10,8 @@ import { exchangeCodes } from './wifi-pair';
 const shots = process.env.BELT_SHOTS;
 if (shots) await mkdir(shots, { recursive: true });
 const preview = process.argv.includes('--production');
+const sharedLobby = process.argv.includes('--lobby');
+if (sharedLobby) assert(preview, '--lobby requires --production');
 const mobile = process.argv.includes('--mobile');
 const before = process.argv.includes('--before');
 const loopback = { host: '127.0.0.1', port: 0 };
@@ -19,7 +21,9 @@ const server = preview
       preview: loopback,
       logLevel: 'error',
     })
-  : await (await createServer({ server: loopback, logLevel: 'error' })).listen();
+  : await (
+      await createServer({ server: { ...loopback, hmr: false, watch: null }, logLevel: 'error' })
+    ).listen();
 const origin = server.resolvedUrls!.local[0];
 let offline = false;
 const browsers = await Promise.all(
@@ -58,7 +62,7 @@ async function capture(p: Page, name: string) {
       if (
         r.width < 43.9 ||
         r.height < 43.9 ||
-        ((r.left < -1 || r.right > innerWidth + 1) && !elem.closest('.palette,.tabs'))
+        ((r.left < -1 || r.right > innerWidth + 1) && !elem.closest('.palette,.tabs,.target-chart'))
       )
         issues.push(elem.dataset.do ?? elem.tagName);
     }
@@ -79,6 +83,7 @@ async function open(i: number) {
   if (preview && !offline) {
     await p.locator('app-update[data-offline-ready=true]').waitFor({ state: 'attached', timeout: 18000 });
   }
+  if (sharedLobby) return p;
   await p.getByTestId('open-belt-foundry').click();
   await p.locator('.bf .home').waitFor();
   if (!preview)
@@ -113,9 +118,36 @@ async function inspectPair(state: string, control: string) {
     await cdp?.detach();
   }
 }
+const navigation: number[] = [];
+async function fromLibrary(resume = false) {
+  const pages = [host, guest];
+  if (!resume) {
+    for (const [i, p] of pages.entries()) {
+      navigation[i] = await p.evaluate(() => performance.timeOrigin);
+      const panel = p.locator('.lib-lobby');
+      if (!(await panel.evaluate((el) => (el as HTMLDetailsElement).open)))
+        await panel.locator('summary').click();
+      await p.locator('[data-lobby=' + (i ? 'join' : 'host') + ']').click();
+    }
+    await exchangeCodes(host, guest, true);
+  } else {
+    await Promise.all(pages.map((p) => p.locator('.bf .lib-back').tap()));
+  }
+  for (const [i, p] of pages.entries()) {
+    await p.locator('.lib-lobby[data-connected]').waitFor();
+    assert.equal(await p.evaluate(() => performance.timeOrigin), navigation[i]);
+    await p.getByTestId('open-belt-foundry').tap();
+    await p.locator('.bf .home').waitFor();
+  }
+  console.log(
+    resume
+      ? 'Both returned to Games with the original connection and re-entered.'
+      : 'Both launched from a paired library, offline.',
+  );
+}
 async function pair() {
   await Promise.all([host, guest].map((p) => tap(p, 'pair')));
-  await exchangeCodes(host, guest);
+  if (!sharedLobby) await exchangeCodes(host, guest);
 }
 async function setup() {
   await Promise.all([tap(host, 'hostMatch'), tap(guest, 'guest')]);
@@ -364,8 +396,11 @@ async function checkPrivacy() {
   assert.equal((await now(guest)).seed, null);
 }
 async function reopen() {
-  await Promise.all([guest, host].filter((p) => !p.isClosed()).map((p) => p.close()));
-  [host, guest] = await Promise.all([open(0), open(1)]);
+  if (sharedLobby) await fromLibrary(true);
+  else {
+    await Promise.all([guest, host].filter((p) => !p.isClosed()).map((p) => p.close()));
+    [host, guest] = await Promise.all([open(0), open(1)]);
+  }
   for (const p of [host, guest]) {
     await tap(p, 'slots');
     await tap(p, 'slot:0');
@@ -498,6 +533,20 @@ async function pending() {
   await checkPrivacy();
   assert.deepEqual([(await now(host)).cash, (await now(guest)).cash], [35000, 33000]);
   await capture(host, 'wifi-contact');
+  const issued = await host.evaluate(() => window.bfProbe.commands.length);
+  await tap(host, 'fleet');
+  await host.locator('[data-do^="contact:"]').first().tap();
+  assert(await button(host, 'attack').isDisabled());
+  await host.locator('[data-do^="aim:"]').first().tap();
+  await host.locator('[data-do^="aim:"][aria-pressed=true]').waitFor();
+  assert(await button(host, 'attack').isDisabled());
+  await host
+    .locator('.aim-note')
+    .filter({ hasText: /protect|zone/i })
+    .waitFor();
+  await capture(host, 'protected-module');
+  await tap(host, 'close');
+  assert.equal(await host.evaluate(() => window.bfProbe.commands.length), issued);
   console.log('Both ships in sight. No private rival or module fields in either projection.');
   await host.evaluate(() => {
     window.bfProbe.dropReceipt = true;
@@ -652,6 +701,7 @@ try {
     // Remove the web origin, keeping the local interface available to WebRTC.
     await server.close();
     offline = true;
+    if (sharedLobby) await fromLibrary();
     await production();
   } else {
     if (!process.argv.includes('--versions-only')) {

@@ -11,12 +11,13 @@ export async function viewport(
   width: number,
   height: number,
   edge: number,
+  opposite = edge,
 ) {
   await p.setViewportSize({ width, height });
   const insets =
     width < height
       ? { left: 0, right: 0, top: edge, bottom: 34 }
-      : { left: edge, right: edge, top: 0, bottom: edge ? 21 : 0 };
+      : { left: edge, right: opposite, top: 0, bottom: edge || opposite ? 21 : 0 };
   if (cdp) await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets });
   else
     await p.evaluate((insets) => {

@@ -616,3 +616,47 @@
     min-width: 51px;
   }
 }
+.bf .target-chart {
+  overflow: auto;
+  max-height: clamp(96px, 38dvh, 340px);
+  padding: 2px;
+  background: var(--deep);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+}
+.bf .module-target {
+  position: absolute;
+  padding: 1px;
+  box-shadow: none;
+  border-radius: 5px;
+  border: 1px solid #6294b8;
+}
+.bf .module-target svg {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.bf .module-target.active {
+  border: 3px solid #ffcf55;
+  background: #b57314;
+}
+.bf .aim-note {
+  flex: 2 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  align-self: center;
+}
+.bf [data-key='contact'] .confirm-bar button {
+  flex: 1 0 104px;
+}
+.bf .module-target.marked::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 2px dashed #ffef91;
+  border-radius: 4px;
+  pointer-events: none;
+}
+.bf [data-key='contact'] .confirm-bar button {
+  max-width: 158px;
+}

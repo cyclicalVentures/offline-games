@@ -5,6 +5,7 @@ import { preview } from 'vite';
 import { mkdir, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
+const standalone = process.argv.includes('--standalone');
 const baseline = process.argv.includes('--before');
 const output = process.env.BELT_SHOTS;
 const issues: string[] = [];
@@ -16,24 +17,62 @@ const origin = await preview({
 });
 const site = origin.resolvedUrls!.local[0];
 const control = (p: Page, key: string) => p.locator('[data-do="' + key + '"]:not([inert] *):visible').first();
-async function run(p: Page, browser: string, width: number, height: number, edge: number) {
-  const slug = browser + '-' + width;
+async function run(p: Page, browser: string, width: number, height: number, edge: number, opposite = edge) {
+  const slug = browser + '-' + width + (standalone ? (edge ? '-left' : '-right') : '');
   const tap = (key: string) => control(p, key).tap();
   p.setDefaultTimeout(8000);
   p.on('pageerror', (e) => issues.push(slug + ' ' + e.message));
   await p.addInitScript('globalThis.__name = f => f');
+  if (standalone)
+    await p.addInitScript(() => {
+      Object.defineProperty(navigator, 'standalone', { value: true });
+      const native = matchMedia.bind(window);
+      window.matchMedia = (query) => (query === '(display-mode: standalone)' ? native('all') : native(query));
+    });
   await p.goto(site);
   await p.locator('app-update[data-offline-ready=true]').waitFor({ state: 'attached', timeout: 18000 });
   await p.getByTestId('open-belt-foundry').tap();
+  if (standalone) assert.equal(await p.locator('[data-fullscreen]').count(), 0);
+  const cdp = browser === 'chromium' ? await p.context().newCDPSession(p) : undefined;
+  await viewport(p, cdp, width, height, edge, opposite);
   await tap('solo');
   if (!baseline) await p.locator('.setup .row').filter({ hasText: 'Rival corporations' }).first().waitFor();
   await tap('rivals:0');
   await p.locator('[name=seed]').fill('7');
+  if (standalone) {
+    const seed = p.locator('[name=seed]');
+    await seed.focus();
+    await p.evaluate(() => {
+      Object.defineProperty(visualViewport!, 'height', { value: 220, configurable: true });
+      visualViewport!.dispatchEvent(new Event('resize'));
+    });
+    await p.locator('.bf.keyboard').waitFor();
+    await p.waitForFunction(() => {
+      const el = document.querySelector<HTMLInputElement>('[name=seed]')!;
+      const r = el.getBoundingClientRect();
+      return (
+        document.activeElement === el &&
+        r.bottom <= visualViewport!.height &&
+        r.top >= 0 &&
+        el === document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+      );
+    });
+    if (output)
+      await p.screenshot({
+        path: output + '/' + slug + '-keyboard.png',
+        clip: { x: 0, y: 0, width, height: 220 },
+      });
+    await p.evaluate(() => {
+      Reflect.deleteProperty(visualViewport!, 'height');
+      visualViewport!.dispatchEvent(new Event('resize'));
+    });
+    await seed.blur();
+    await p.locator('.bf.keyboard').waitFor({ state: 'detached' });
+  }
   await tap('start');
   const map = p.locator('[data-surface=map]');
   await map.locator('svg').first().waitFor();
-  const cdp = browser === 'chromium' ? await p.context().newCDPSession(p) : undefined;
-  let insets = await viewport(p, cdp, width, height, edge);
+  let insets = await viewport(p, cdp, width, height, edge, opposite);
   async function shot(name: string, primary = '') {
     const m = await p.evaluate(
       async ({ primary, insets }) => {
@@ -213,9 +252,9 @@ async function run(p: Page, browser: string, width: number, height: number, edge
   await p.locator('[name=price]').fill('7');
   await tap('review');
   await shot('review', 'submit');
-  insets = await viewport(p, cdp, height, width, edge);
+  insets = await viewport(p, cdp, height, width, Math.max(edge, opposite));
   await shot('portrait', 'submit');
-  insets = await viewport(p, cdp, width, height, edge);
+  insets = await viewport(p, cdp, width, height, edge, opposite);
   await shot('rotated', 'submit');
   await tap('edit');
   await tap('menu');
@@ -233,7 +272,12 @@ try {
     [chromium, webkit].map(async (engine) => {
       const browser = await engine.launch();
       try {
-        for (const [w, h, inset] of widths) {
+        for (const [w, h, inset, other] of standalone
+          ? [
+              [956, 440, 62, 0],
+              [956, 440, 0, 62],
+            ]
+          : widths) {
           if (process.argv.includes('--gestures') && w !== 844) continue;
           if (process.argv.includes('--quick') && w !== 568 && w !== 852) continue;
           const p = await browser.newPage({
@@ -243,7 +287,7 @@ try {
             reducedMotion: 'reduce',
           });
           try {
-            await run(p, engine.name(), w, h, inset);
+            await run(p, engine.name(), w, h, inset, other);
           } catch (e) {
             console.error(engine.name(), w, (await p.locator('body').innerText()).slice(-250));
             throw e;
