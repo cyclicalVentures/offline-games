@@ -21,3 +21,11 @@ Keep the private contents of unseen cells and hidden ships out of the effect.
 An optional shared geometry helper can clip visual trails when the body pose
 between network frames differs from the firing pose. The renderer must never
 resolve damage or report its own hit result.
+
+## Impact, language and text decisions
+
+- The selected module is an aim point. Resolve each beam or projectile against the actual first obstruction, including a nearer room of that hull, a different ship, a rock or a wreck. Apply damage only where the host resolves the impact. Respect the existing protections and shield and interception rules.
+- Use the existing `ShotView.ship` and `.module` for the **actual** victim, `.to` for the resolved position and `.lands` for the impact tick. Keep order targets independent. When contact is hidden, expose only the allowed part of the effect. If available, expose the firing source for recoil or reuse the actual muzzle location. No private target data is needed.
+- Label the editor **Edit Ship**, open it with **Build** and use plain language in help, notices, confirmations and accessibility text. Keep saved commands and wire identifiers compatible.
+- Share the same type scale for headings, body, controls and small data labels across the flight deck, builder, practice, market and all inspection panels. Use tabular numbers and the locally bundled faces. Check both phone sizes and safe areas.
+

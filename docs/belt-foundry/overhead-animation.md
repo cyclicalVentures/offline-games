@@ -58,7 +58,7 @@ Every type inherits the damage, disconnection and refit rows below wherever the 
 | wedge | Chamfered trim | Scars and breaks, no floor or post |
 | airlock | Striped closed hatch | Doors part for a crossing bot |
 | quarters | Empty bunk sockets | Docked crew and occupied berth lights |
-| storage | Ten individual bays, filter and reservations in inspector | Actual stack shapes and quantities, inbound rail and handling at a bay |
+| storage | Twelve individual bays, filter and reservations in inspector | Actual stack shapes and quantities, inbound rail and handling at a bay |
 | command | Bridge console, empty post or pilot | Instrument sweep and console keys while running |
 | radar | Parked scanner | Rotating sweep on the outer ring while running |
 | reactor | Containment collar and reserve | Rotor and current collectors with operator, quiet at capacity |
@@ -81,7 +81,7 @@ Every type inherits the damage, disconnection and refit rows below wherever the 
 | --- | --- |
 | ready, noTarget, stockTarget | Park mechanisms. A quiet dash or check distinguishes the two reasons. Retain any stored charge. |
 | energy, staff | Actual segmented reserve and occupied sockets. Operators on the way leave sockets empty. |
-| input, output, storage, incoming | Differentiate actual stock from a lit receiving rail. Never increment stock or draws for a promise. Recipe symbols describe a process. |
+| input, output, storage, incoming | Differentiate actual stock from a lit receiving rail. Never increment stock for a promise. Recipe symbols describe a process. |
 | noEnergy, noMaterial | Dark power bus or intake with the missing pack or ingredient. |
 | noOperator | Empty control sockets and the post warning. |
 | none, waiting, coming, noRoute | Keep exact reasons in the inspector. Incoming gets a receiving cue, no route a broken link. |
