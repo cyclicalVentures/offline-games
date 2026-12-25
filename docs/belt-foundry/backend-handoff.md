@@ -29,6 +29,8 @@ The contract number is the same and your code should need no change. The rules v
 | Finished project modules keep their charge | `energy.use` is 0 for the three of them, so a "per second" label reads 0. They still need a full store at the same moment |
 | `SaveSlot.problem` is filled in | Shows why a save cannot be opened, for example one from older rules. Offer Delete, not Resume |
 
+**For Astra.** I ran your branch at `297d10e` merged with mine. It merges without conflicts, your Wi-Fi match passes, and `--versions-only` now shows the update message on both phones. Two texts are out of date: the setup screen still says "Industrial rivals are idle", and the race and materials screens may show 0 energy a second for project modules.
+
 ## Run it
 
 ```ts

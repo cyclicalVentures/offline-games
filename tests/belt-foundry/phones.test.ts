@@ -6,7 +6,8 @@ import { cancelOrder, ordersOf, placeOrder } from '../../src/games/belt-foundry/
 import { streamSeed } from '../../src/games/belt-foundry/core/random';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { State } from '../../src/games/belt-foundry/core/state';
-import type { Authority } from '../../src/games/belt-foundry/net/authority';
+import { savesIn } from '../../src/games/belt-foundry/net';
+import { RULES, type Authority } from '../../src/games/belt-foundry/net/authority';
 import { openTable } from '../../src/games/belt-foundry/net/fixture';
 import { decode, encode, type GuestMessage, type HostMessage } from '../../src/games/belt-foundry/net/wire';
 import { anyCommand } from './monkey';
@@ -511,6 +512,37 @@ describe('seats', () => {
       expect(table.host.pause).toBeNull();
       expect(table.guest.view!.me.cash).toBe(cash);
     });
+  });
+
+  it('say why they cannot be opened when the rules have changed', async () => {
+    const table = openTable();
+    await table.start();
+    await table.advance(20);
+    await table.host.close();
+    const { store } = table.phones.host;
+    const saved = (await store.load('table'))!;
+    const [schema, rules] = RULES.split('.').map(Number);
+    /** Puts the match back as another version would have left it. */
+    const leave = async (rules: string, journal = saved.journal) => {
+      await store.remove('table');
+      await store.commit('table', {
+        slot: { ...saved.slot, rules },
+        checkpoint: { ...saved.checkpoint!, rules },
+        journal,
+      });
+      return (await savesIn(store))[0];
+    };
+    const order = { n: saved.checkpoint!.after + 1, tick: saved.checkpoint!.tick + 1, action: null };
+    const problem = 'That match was saved by another version of the game.';
+    expect(await leave(RULES, [order])).toMatchObject({ match: 'table', problem: '' });
+    // Another shape of match never opens. A complete copy from other rules does, unless orders came after it.
+    for (const slot of [await leave(schema - 1 + '.' + rules), await leave(schema + '.0', [order])]) {
+      expect(slot).toMatchObject({ match: 'table', problem });
+      await expect(table.reopenHost()).rejects.toThrow(problem);
+    }
+    expect(await leave(schema + '.0', [])).toMatchObject({ match: 'table', problem: '' });
+    await table.reopenHost();
+    expect(table.host.phase).toBe('playing');
   });
 
   it('open in one window at a time', async () => {
