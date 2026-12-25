@@ -49,7 +49,7 @@
   background: #1c4578;
 }
 .bf .stockhead {
-  font-size: 15px;
+  font-size: var(--size-meta);
   color: var(--sub);
 }
 .bf .stockhead span:first-child {
@@ -85,7 +85,7 @@
 .bf .bf-chart {
   width: 100%;
   max-height: 235px;
-  font-size: 15px;
+  font-size: var(--size-meta);
   background: #0b1830;
   border-radius: 6px;
 }
@@ -109,7 +109,7 @@
 @media (max-width: 960px) {
   .bf .listing :is(.stockhead, .instrument) {
     grid-template-columns: 1.75fr 1fr 0.53fr 0.53fr 0.7fr;
-    font-size: 15px;
+    font-size: var(--size-meta);
     padding-inline: 2px;
   }
 }
@@ -141,7 +141,7 @@
   flex: 1;
 }
 .bf .number-grid button {
-  font-size: clamp(18px, 4.6dvh, 33px);
+  font-size: var(--size-section);
   padding: 3px;
 }
 .bf .number-grid [data-do='acceptDigits'] {
@@ -149,7 +149,7 @@
   flex-direction: column;
 }
 .bf .sheet output {
-  font-size: 24px;
+  font-size: var(--size-heading);
 }
 /* A trade takes the whole phone. The estimate stays beside the editable fields. */
 .bf .trade-options,
@@ -173,13 +173,13 @@
 }
 .bf .trade-intent h3 {
   color: var(--gold);
-  font-size: clamp(23px, 3.4vw, 30px);
+  font-size: var(--size-heading);
 }
 .bf .detail .confirm-order {
   flex-direction: row-reverse;
 }
 .bf .estimate strong {
-  font-size: 1.12em;
+  font-size: var(--size-section);
 }
 .bf .exchange.trading {
   grid-template-columns: 1fr;
@@ -242,18 +242,18 @@
     gap: 7px;
   }
   .bf .trade-head h3 {
-    font-size: 1.1em;
+    font-size: var(--size-section);
   }
   .bf .book-title {
-    font-size: 15px;
+    font-size: var(--size-meta);
   }
   .bf .depth .level {
     margin-top: 1px;
     height: clamp(21px, 6dvh, 27px);
-    font-size: 17px;
+    font-size: var(--size-body);
   }
   .bf .depth .row:first-child {
-    font-size: 16px;
+    font-size: var(--size-body);
   }
   .bf .trade-fields {
     gap: 6px;
@@ -274,7 +274,7 @@
     gap: 4px;
   }
   .bf .trading .trade-head h3 {
-    font-size: 16px;
+    font-size: var(--size-body);
   }
   .bf .detail:not(.trading .detail) {
     display: grid;

@@ -3,17 +3,17 @@ const paths = {
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 10v7M12 6v2"/>',
   keypad:
     '<rect x="3" y="2" width="18" height="20" rx="3"/><path d="M7 7h.2M12 7h.2M17 7h.2M7 12h.2M12 12h.2M17 12h.2M7 17h.2M12 17h.2M17 17h.2" stroke-width="2.6" stroke-linecap="round"/>',
-  map: '<circle cx="12" cy="12" r="7" fill="#398af0"/><path d="M3 11C-5 23 25 9 21 6l-2-.4" stroke="#97f6ff"/><path d="M8 9q2-3 5-2" stroke="white"/>',
+  map: '<circle cx="12" cy="12" r="9" fill="#12385c" stroke="#8dcafe"/><circle cx="12" cy="12" r="5" stroke="#4ca7d6"/><circle cx="12" cy="12" r="1.5" fill="#ffd86b" stroke="#ffd86b"/><circle cx="18" cy="5" r="2.4" fill="#46eacd" stroke="#8cf4ef"/>',
   build:
     '<path d="m4 16 9-8c-1-4 3-7 7-6l-4 4 2 2 4-3c1 5-3 8-7 7l-8 9q-5 2-3-5Z" fill="#ffc252" stroke="#ffdf84"/><path d="m6 18 .5-.5" stroke="#7d4323"/>',
   trade: '<path d="M3 8h17l-5-5m5 13H3l5 5" stroke-width="3" stroke="var(--trade, #70efcc)"/>',
   project:
     '<path d="M4 4h16v5q0 6-8 9-8-3-8-9zm0 2H1q0 7 5 7m14-7h3q0 7-5 7M12 17v4m-5 0h10" fill="#ef9221" stroke="#ffdd6b"/><path d="m12 5 1.5 3 3 .4-2.2 2 .5 3-2.8-1.3-2.8 1.3.5-3-2.2-2 3-.4Z" fill="#fffbb6" stroke="none"/>',
   cash: '<circle cx="12" cy="12" r="10" fill="#ec8b1c" stroke="#ffdc61"/><circle cx="12" cy="11" r="7" fill="#ffc231" stroke="#dd7715"/><path d="M15 8h-5l-2 3 2 3h5" stroke="#9c490e"/>',
-  bot: '<path d="M12 3v4M6 21h3m6 0h3"/><rect x="3" y="6" width="18" height="12" rx="4" fill="#acd3ff"/><rect x="5" y="9" width="14" height="7" rx="3" fill="#0f2442" stroke="none"/><path stroke="#5ffbe6" d="M9 12v1m6-1v1"/>',
+  bot: '<path d="M6 14H3V4h3m12 10h3V4h-3" stroke="#ffb54e"/><rect x="5" y="6" width="14" height="15" rx="5" fill="#ffebc7"/><rect x="6" y="6" width="12" height="8" rx="3" fill="#0f2442" stroke="none"/><path d="M10 10h.2m4 0h.2" stroke="#6cf7ff"/><path d="M10 18h4" stroke="#e68218"/>',
   cargo:
-    '<path d="m2 7 10-5 10 5v10l-10 5-10-5Z" fill="#e79a37" stroke="#ffda83"/><path d="m3 7 9 5 9-5m-9 5v9M7 5l10 5v5" stroke="#694329"/>',
-  ore: '<path d="M2 15 6 5l7-3 7 6 2 8-7 6-9-1Z" stroke="#ffe5ad" fill="#c86819" stroke-width="1.6"/><path d="m6 5 6 5-6 11-4-6Zm6 5 8-2-5 14Z" stroke="#ffbd47" fill="#ff9523" stroke-width="1.4"/><path d="m6 5 7-3-1 8Z" fill="#ffec88" stroke="none"/>',
+    '<rect x="3" y="3" width="18" height="18" rx="2" fill="#d88931" stroke="#ffdc8e"/><path d="M8 4v16m8-16v16M4 12h16" stroke="#734222"/><rect x="9" y="9" width="6" height="6" rx="1" stroke="#553724" fill="#ffe18d"/>',
+  ore: '<path d="M2 15 6 5l8-3 7 6 1 8-7 6-9-1Z" stroke="#ffcd70" fill="#a34e29"/><path d="M6 15 8 8l5-2 5 4-1 6-6 2Z" fill="#ff9125" stroke="#fc9636"/><path d="M8 12l2-3 3-.6M14 15h1" stroke="#fff28f"/>',
   mine: '<path d="M3 8C8 1 19 4 21 16l-6-5L5 22l-3-3L13 9Z" fill="#f6c26d"/>',
   power: '<path d="M14 2 4 14h7l-1 8 10-13h-7Z" fill="#ffcf32" stroke="#fff097"/>',
   shield:
@@ -29,7 +29,7 @@ const paths = {
   bell: '<path d="M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 21h4" stroke="#8df6db" fill="#219f97"/><path d="M9 9q0-3 3-3" stroke="white"/>',
   link: '<path d="M2 9q10-9 20 0M6 13q6-6 12 0m-9 4q3-3 6 0m-3 3h0" stroke-width="2.8"/>',
   depot:
-    '<path d="M3 20V9l9-6 9 6v11Z" fill="#df7623" stroke="#ffd065"/><path d="M7 21V11h10v10" fill="#102949" stroke="#ffecbc"/><path d="M10 15h4m-4 4h4" stroke="#7eefff"/>',
+    '<path d="M8 2h8l6 6v8l-6 6H8l-6-6V8Z" stroke="#ffdc86" fill="#d87f28"/><path d="M3 12h18M12 3v18" stroke="#14304b"/><circle cx="12" cy="12" r="5" fill="#163348" stroke="#ffe3a1"/><path d="M9 12h6" stroke="#92eeff"/>',
   menu: '<path d="M4 5h16M4 12h16M4 19h16" stroke-width="2.8"/>',
   close: '<path d="m5 5 14 14M5 19 19 5"/>',
   plus: '<path d="M4 12h16M12 4v16"/>',
@@ -40,7 +40,7 @@ const paths = {
   undo: '<path d="M3 9h11a6 6 0 0 1 0 12H9M8 4 3 9l5 5"/>',
   redo: '<path d="M21 9H10a6 6 0 0 0 0 12h5M16 4l5 5-5 5"/>',
   rotate: '<path d="M20 9a8 8 0 1 0 0 6M14 9h6V3"/>',
-  layers: '<path d="m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/>',
+  layers: '<path d="M3 3h13v13H3Zm6 17h12V8"/>',
   save: '<path d="M3 3h14l4 4v14H3ZM8 3v6h8V3m-9 18v-7h10v7"/>',
   check: '<path d="m3 13 6 6L21 5" stroke-width="3"/>',
   next: '<path d="m9 5 7 7-7 7"/>',

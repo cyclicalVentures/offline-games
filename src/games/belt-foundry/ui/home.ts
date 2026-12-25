@@ -25,7 +25,7 @@ export const lessons = [
     'Choose Ore, then a rock and Mine here. The drill cuts nearby rock and wrecks. Auto collect sends bots through an airlock to fetch loose goods.',
   ],
   [
-    'Refit',
+    'Edit Ship',
     'Stop the ship and choose Build. Drag a room or tap its name, then Place. Swipe to paint corridors and plating. Apply a connected design.',
   ],
   [

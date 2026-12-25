@@ -1,0 +1,386 @@
+import {
+  MODULES,
+  boxOf,
+  progressAt,
+  toRadians,
+  type ModuleType,
+  type OwnModuleView,
+  type RivalModuleView,
+  type GhostView,
+} from '../shared';
+import { ink, mint, frost, brass, coral, line, box, poly, disc, packet, stockKinds, type Pen } from './atlas';
+import { Shop, pale, gold, orange, navy } from './metal';
+import type { CrewPose } from './crew-art';
+
+type Room = OwnModuleView | RivalModuleView;
+const tau = Math.PI * 2;
+const iris = '#d7afff',
+  white = '#ffffd4';
+function arc(
+  c: Pen,
+  x: number,
+  y: number,
+  r: number,
+  a: number,
+  length: number,
+  color: string,
+  width: number,
+) {
+  c.beginPath();
+  c.arc(x, y, r, a, a + length);
+  c.lineWidth = width;
+  c.strokeStyle = color;
+  c.stroke();
+}
+function wheel(p: Shop, x: number, y: number, r: number, a: number, color = pale, n = 10) {
+  p.dot(x, y, r + 1, navy);
+  p.at(x, y, a, () => {
+    p.gear(0, 0, r, color, n);
+    p.dot(r * 0.58, 0, r * 0.12, navy);
+  });
+}
+export function damageLevel(h: number) {
+  return h >= 100 ? 0 : h >= 75 ? 1 : h >= 50 ? 2 : h >= 30 ? 3 : h >= 25 ? 4 : 5;
+}
+
+// Damage belongs to the installed part. A repair tool never predicts a heal.
+export function damage(c: Pen, health: number, w: number, h: number) {
+  const level = damageLevel(health);
+  if (!level) return;
+  c.save();
+  c.scale(w / 100, h / 100);
+  c.lineJoin = 'round';
+  if (level >= 3) box(c, 1, 1, 98, 98, level >= 4 ? '#3716268c' : '#73251a52');
+  const mark = (...pts: number[]) => {
+    line(c, '#ffdc99', level === 1 ? 2 : 4.7, ...pts);
+    line(c, ink, level === 1 ? 1.1 : 2.8, ...pts);
+  };
+  mark(9, 27, 18, 16, 24, 15);
+  mark(18, 29, 26, 21);
+  if (level >= 2) {
+    mark(96, 5, 70, 29, 75, 37, 51, 44, 55, 55);
+    mark(70, 29, 61, 18, 47, 16);
+  }
+  if (level >= 3) {
+    mark(56, 54, 36, 68, 22, 64, 4, 84);
+    mark(33, 68, 45, 78, 37, 94);
+    poly(c, '#322437cd', 38, 58, 56, 39, 68, 55, 62, 72, 45, 73);
+    mark(55, 54, 71, 58, 84, 78, 94, 75);
+  }
+  if (level >= 4) {
+    poly(c, '#160f21df', 5, 8, 29, 14, 48, 34, 36, 55, 18, 45);
+    mark(11, 4, 35, 22, 28, 38, 53, 57, 63, 81, 81, 98);
+    line(c, coral, 4, 15, 32, 27, 34, 27, 45);
+  }
+  if (level >= 5) {
+    poly(c, ink, 25, 46, 43, 31, 65, 44, 73, 70, 59, 83, 37, 68);
+    line(c, orange, 4, 42, 33, 57, 45, 69, 44);
+    line(c, '#98b9c4', 3, 80, 54, 72, 72, 57, 88);
+    mark(42, 34, 41, 16, 55, 3);
+  }
+  c.restore();
+}
+
+export function drive(m: Room, tick: number) {
+  const own = 'status' in m ? m : null;
+  const running = 'status' in m ? m.status.state === 'running' : m.running;
+  const progress = own?.drill?.cut ?? own?.fab?.batch;
+  const cycle = !!MODULES[m.type].drill || !!MODULES[m.type].fab;
+  const powered = own?.energy ? own.energy.stored > 0 : running;
+  const full = m.type === 'reactor' && own?.energy && own.energy.stored >= own.energy.capacity;
+  const active = running && !full && (!cycle || !own || (!!progress && progress.pace > 0));
+  const receiving =
+    !!own &&
+    (!!own.energy?.incoming ||
+      Object.values(own.input?.incoming ?? {}).some(Boolean) ||
+      Object.values(own.storage?.incoming ?? {}).some(Boolean));
+  const disconnected = own?.status.blockers.some(
+    (b) =>
+      b.code === 'unreachable' ||
+      b.code === 'noCommand' ||
+      ('supply' in b && b.supply === 'noRoute') ||
+      (b.code === 'noOperator' && b.bot === 'noRoute'),
+  );
+  return {
+    active,
+    running,
+    powered,
+    phase: progress ? progressAt(progress, tick) : active ? tick / 60 : 0,
+    receiving,
+    disconnected,
+  };
+}
+
+type Cue = { p: Shop; c: Pen; t: number; phase: number; pass: number; flash: number; m: Room };
+function factory({ p, c, phase, m }: Cue) {
+  const w = MODULES[m.type].w * 100,
+    h = MODULES[m.type].h * 100;
+  const a = phase * tau * 3;
+  // Positive batch progress is the only drive for the press, feeders and tools.
+  for (let x = 30 + ((phase * 140) % 14); x < w - 32; x += 14) box(c, x, h / 2 - 8, 5, 18, '#8aaabd', 2);
+  if (m.type === 'fab1') {
+    for (const x of [38, 160]) wheel(p, x, 77, 21, x === 38 ? a : -a);
+    const y = 29 + (1 - Math.cos(a)) * 15;
+    p.rect(79, 24, 9, y - 11, pale, 2, 2);
+    p.rect(111, 24, 9, y - 11, pale, 2, 2);
+    p.plate(72, y, 56, 15, orange, 4, 2);
+    if (Math.cos(a) < -0.5) line(c, white, 6, 78, 77, 122, 77);
+  } else if (m.type === 'fab2') {
+    for (const x of [37, 171]) {
+      wheel(p, x + 26, 49, 23, a);
+      wheel(p, x + 61, 62, 19, -a * 1.25, gold, 8);
+    }
+    p.plate(130, 49 + 20 * Math.sin(a), 39, 19, '#30cfcd', 4, 2);
+  } else {
+    const x = 150 + Math.sin(a) * 43;
+    for (const j of [44, 256]) wheel(p, j, 100, 24, j < 100 ? a : -a, orange);
+    p.stroke('M93 114H207', navy, 14);
+    box(c, 91, 111, 118, 5, iris);
+    p.plate(x - 13, 99, 26, 27, pale, 5, 2);
+    line(c, iris, 6, x, 125, x, 184);
+    disc(c, x, 184, 7, white);
+    wheel(p, 181, 231, 19, a * 1.1, gold);
+  }
+}
+
+function gun({ p, c, m, t, flash }: Cue) {
+  const a = m.aim !== undefined ? toRadians(m.aim) - (m.rot * Math.PI) / 2 : 0;
+  const half = m.type === 'interceptor' ? 50 : 100;
+  p.at(half, 50, a, () => {
+    const edge = Math.min(half - 9, 43 / Math.max(Math.abs(Math.sin(a)), 0.01));
+    if (m.type === 'cannon') {
+      // The recoil slider returns along the actual turret axis.
+      const kick = flash * 14;
+      p.rect(-16 - kick, -10, 27, 17, '#863b33', 3, 3);
+      p.rect(-10 - kick, -6, 15, 8, flash > 0 ? white : gold, 2);
+      if (flash) line(c, white, 10, edge - kick - 10, 0, edge - kick, 0);
+    } else if (m.type === 'beam') {
+      for (let i = 0; i < 3; i++)
+        box(
+          c,
+          3 + edge * (i / 5),
+          -10,
+          5,
+          20,
+          flash ? white : i === Math.floor(t * 0.28) % 3 ? frost : '#479ccf',
+          2,
+        );
+      if (flash) disc(c, edge * 0.78, 0, 13 * flash, white);
+    } else {
+      for (const s of [-1, 1]) line(c, flash ? white : coral, 6, 14, s * 23, flash ? 37 : 22, s * 23);
+    }
+  });
+}
+
+const mechanism: Record<ModuleType, (e: Cue) => void> = {
+  plating() {},
+  wedge() {},
+  quarters() {},
+  corridor({ c, pass }) {
+    if (pass) for (const y of [7, 89]) box(c, 34, y, 32, 4, mint, 2);
+  },
+  airlock({ p, pass }) {
+    if (!pass) return;
+    p.rect(19, 19, 61, 62, navy, 5);
+    for (const side of [-1, 1]) {
+      const h = 26 - pass * 19,
+        y = side < 0 ? 22 : 78 - h;
+      p.plate(22, y, 54, h, pale, 3, 1);
+      p.stripe(26, y + h * 0.3, 43, h * 0.4);
+      p.rect(11, 42 + side * 5, 6, 8, mint);
+    }
+  },
+  storage({ c, pass }) {
+    if (pass) for (const y of [64, 131]) for (const x of [23, 255]) box(c, x, y, 22, 5, mint);
+  },
+  command({ c, t }) {
+    arc(c, 80, 100, 21, t * 0.11, 1.35, mint, 5);
+    for (const y of [54, 131]) box(c, 107 + (Math.floor(t * 0.36) % 4) * 6, y, 6, 6, frost);
+  },
+  radar({ c, t }) {
+    const a = t * 0.17;
+    arc(c, 50, 50, 38, a, 1.3, '#62f6d778', 10);
+    line(
+      c,
+      mint,
+      5,
+      50 + 22 * Math.cos(a),
+      50 + 22 * Math.sin(a),
+      50 + 42 * Math.cos(a),
+      50 + 42 * Math.sin(a),
+    );
+  },
+  reactor({ c, t }) {
+    for (let j = 0; j < 3; j++) arc(c, 117, 100, 37, t * 0.135 + (j * tau) / 3, 0.9, white, 6);
+    for (const y of [25, 167]) box(c, 51 + ((t * 3) % 58), y, 12, 8, white, 2);
+  },
+  thruster({ c, t, m }) {
+    const push = m.burn?.[0];
+    if (push) for (let i = 0; i < 2; i++) box(c, 46 + ((t * 6 + i * 35) % 66), 39, 5, 22, white);
+  },
+  drill({ p, c, phase }) {
+    const a = phase * tau;
+    wheel(p, 91, 65, 21, a);
+    wheel(p, 89, 133, 16, -a * 1.25, gold, 8);
+    for (let i = 0; i < 3; i++) {
+      const y = (((phase * 3 + i / 3) % 1) - 0.5) * (78 - i * 20);
+      line(c, white, 5, 145 + i * 15, y + 100, 155 + i * 15, y * 0.83 + 100);
+    }
+  },
+  fab1: factory,
+  fab2: factory,
+  fab3: factory,
+  cannon: gun,
+  beam: gun,
+  interceptor: gun,
+  shield({ c, t }) {
+    for (let k = 0; k < 6; k++) arc(c, 50, 50, 35 + 4 * Math.sin(t * 0.31), (k * tau) / 6, 0.8, frost, 5);
+  },
+  warpCore({ c, t }) {
+    for (let i = 0; i < 4; i++) {
+      arc(c, 150, 150, 58, (i * tau) / 4 + t * 0.093, 0.91, frost, 6);
+      arc(c, 150, 150, 83, (i * tau) / 4 - t * 0.068, 0.57, iris, 8);
+    }
+  },
+  manifold({ c, p, t }) {
+    wheel(p, 200, 96, 52, t * 0.078, iris, 14);
+    p.dot(200, 96, 26, frost, 3);
+    p.dot(200, 96, 17, '#365381');
+    for (const x of [111, 259])
+      for (const s of [-1, 1]) {
+        const k = (((t * 0.055 + 1) % 1) - 0.5) * s;
+        box(c, x + k * 55 + 9, 96 + s * 22, 14, 8, white, 2);
+      }
+  },
+  warpGnc({ c, t }) {
+    const a = 0.78 * Math.sin(t * 0.083);
+    arc(c, 150, 98, 57, a - 2, 1, frost, 6);
+    arc(c, 150, 98, 57, a + 1, 1, frost, 6);
+    const x = 150 + 42 * Math.sin(a),
+      y = 98 - 42 * Math.cos(a);
+    line(c, brass, 5, x - 11, y, x + 11, y);
+    line(c, brass, 5, x, y - 11, x, y + 11);
+  },
+};
+
+function signals(c: Pen, m: OwnModuleView, d: ReturnType<typeof drive>, w: number, h: number, tick: number) {
+  const reasons = m.status.blockers;
+  const has = (code: (typeof reasons)[number]['code']) => reasons.some((b) => b.code === code);
+  // Keep the metal and the physical inventory visible under a stopped circuit.
+  if (!m.on || has('off')) {
+    box(c, 6, 6, w - 12, h - 12, '#09152297', 6);
+    box(c, w - 45, 12, 34, 16, ink, 5);
+    box(c, w - 43, 14, 12, 12, coral, 3);
+  } else if (m.status.state === 'blocked' && m.health >= 30) {
+    box(c, 6, 6, w - 12, h - 12, '#0b182b5d', 6);
+  }
+  if (d.disconnected) {
+    const x = w - 32,
+      y = h * 0.5;
+    box(c, x - 20, y - 16, 42, 32, ink, 7);
+    line(c, coral, 6, x - 16, y, x - 7, y, x - 7, y - 8);
+    line(c, coral, 6, x + 16, y, x + 7, y, x + 7, y + 8);
+    line(c, coral, 4, x - 5, y + 11, x + 5, y - 11);
+  }
+  if (has('noEnergy')) {
+    line(c, ink, 12, w * 0.31, h - 16, w * 0.69, h - 16);
+    for (const q of [-1, 1]) line(c, coral, 5, w * 0.5 + q * 7, h - 16, w * 0.5 + q * 17, h - 16);
+  }
+  if (has('noMaterial') || has('noRecipe')) {
+    box(c, 6, h * 0.5 - 20, 14, 40, ink, 3);
+    box(c, 10, h * 0.5 - 16, 6, 32, has('noRecipe') ? '#687889' : coral, 2);
+  }
+  if (has('outputFull')) {
+    for (let i = -1; i <= 1; i++)
+      line(c, coral, 6, w - 23, h * 0.5 + i * 12 - 4, w - 11, h * 0.5 + i * 12 + 4);
+  }
+  if (d.receiving || m.staff?.coming) {
+    const y = m.storage ? 100 : h - 31;
+    const x = m.storage ? 108 : w * 0.5 - 28;
+    box(c, x, y - 6, 56, 12, ink, 4);
+    const color = d.receiving ? frost : mint;
+    for (let i = 0; i < 3; i++)
+      box(c, x + 5 + i * 16, y - 3, 12, 6, i === Math.floor(tick * 0.35) % 3 ? color : '#426b88', 1);
+  }
+  if (m.leaving || m.moveTo) {
+    for (const x of [8, w - 25])
+      for (const y of [10, h - 17]) line(c, m.leaving ? coral : brass, 6, x, y, x + 12, y + 5);
+  }
+}
+
+export function actuate(c: Pen, m: Room, s: number, tick: number, bots: readonly CrewPose[], flash = 0) {
+  const [push, side] = m.burn ?? [0, 0];
+  if (s < 15 && !push && !side) return;
+  if (m.type === 'wedge' || m.type === 'plating') return;
+  const d = MODULES[m.type],
+    b = boxOf(m);
+  let pass = 0;
+  if (m.type === 'airlock' || m.type === 'corridor' || m.type === 'storage') {
+    for (const { b: bot, act } of bots) {
+      if (bot.x < m.x - 0.4 || bot.x > m.x + b.w + 0.4 || bot.y < m.y - 0.4 || bot.y > m.y + b.h + 0.4)
+        continue;
+      if (m.type === 'storage') {
+        if (
+          bot.x >= m.x &&
+          bot.x < m.x + b.w &&
+          bot.y >= m.y &&
+          bot.y < m.y + b.h &&
+          (act === 'place' || act === 'lift')
+        )
+          pass = 1;
+      } else if (bot.moving || m.type === 'airlock') {
+        pass = Math.max(pass, Math.min(1, 1.42 - 1.7 * Math.hypot(bot.x - m.x - 0.5, bot.y - m.y - 0.5)));
+      }
+    }
+    if (!pass && m.type === 'corridor') return;
+  }
+  c.save();
+  c.translate((b.x + b.w / 2) * s, (b.y + b.h / 2) * s);
+  c.rotate((m.rot * Math.PI) / 2);
+  c.scale(s / 100, s / 100);
+  const state = drive(m, tick);
+  if (state.active && (push || side)) {
+    c.save();
+    c.translate(d.w * 50 - 7, 0);
+    c.rotate(side * 0.28);
+    const r = (push || 0.62) * (51 + (s >= 15 ? 4.5 * Math.sin(tick * 1.67) : 0));
+    poly(c, '#2cc9ff85', 0, -32, r * 0.48, -21, r + 10, 0, r * 0.48, 21, 0, 32);
+    poly(c, '#45deff', 0, -25, r * 0.74, 0, 0, 25);
+    poly(c, '#e1ffff', 0, -16, r * 0.51, 0, 0, 16);
+    c.restore();
+  }
+  if (s >= 15) {
+    const w = d.w * 100,
+      h = d.h * 100;
+    c.translate(-w / 2, -h / 2);
+    if (state.active || flash) {
+      mechanism[m.type]({ p: new Shop(c), c, t: tick, m, phase: state.phase, pass, flash });
+    }
+    if ('status' in m) signals(c, m, state, w, h, tick);
+  }
+  c.restore();
+}
+
+export function siteMark(c: Pen, m: GhostView, s: number, t: number, turn: number) {
+  const b = boxOf(m),
+    w = b.w * s,
+    h = b.h * s;
+  const delivered = stockKinds(m.delivered);
+  c.save();
+  c.translate((m.x + b.w / 2) * s, (m.y + b.h / 2) * s);
+  const r = Math.min(11, s * 0.29);
+  const incoming = stockKinds(m.incoming).length > 0;
+  if (incoming) box(c, -w * 0.4 + ((t * 0.06) % 1) * w * 0.6, h * 0.37, w * 0.2, 3, frost);
+  c.rotate(-turn);
+  disc(c, 0, 0, r, ink);
+  if (m.waits === 'materials') {
+    line(c, brass, 2, -r * 0.56, 0, r * 0.56, 0);
+    line(c, brass, 2, 0, -r * 0.56, 0, r * 0.56);
+  } else if (m.waits === 'support')
+    line(c, brass, 2, -r * 0.5, r * 0.5, -r * 0.5, -r * 0.5, r * 0.5, -r * 0.5, r * 0.5, r * 0.5);
+  else if (m.waits === 'space')
+    for (const sign of [-1, 1]) line(c, coral, 2, -r * 0.5, sign * r * 0.5, r * 0.5, -sign * r * 0.5);
+  else for (const sign of [-1, 1]) box(c, sign * r * 0.3 - 1, -r * 0.5, 2, r, brass);
+  if (delivered.length && s > 25) packet(c, delivered[0], 0, -1.45 * r, 1.25 * r);
+  c.restore();
+}

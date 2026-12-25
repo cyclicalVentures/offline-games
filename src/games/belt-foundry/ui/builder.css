@@ -20,7 +20,7 @@
 }
 .bf .drydock header small {
   display: block;
-  font-size: 13px;
+  font-size: var(--size-meta);
 }
 .bf .drydock footer {
   grid-area: foot;
@@ -69,7 +69,7 @@
   justify-content: flex-start;
   text-align: left;
 
-  font-size: clamp(15px, 1.7vw, 17px);
+  font-size: var(--size-control);
   padding: 7px 3px;
   gap: 4px;
   background: none;
@@ -89,7 +89,7 @@
   flex-wrap: wrap;
   gap: 2px 6px;
   margin-top: 4px;
-  font: 600 clamp(13px, 1.45vw, 15px) / 1.24 var(--mono);
+  font: 600 var(--size-meta) / 1.24 var(--mono);
 }
 .bf .console .partrow small span {
   display: inline-flex;
@@ -126,7 +126,7 @@
   max-width: 94%;
   text-align: center;
   padding: 5px 8px;
-  font-size: 14px;
+  font-size: var(--size-meta);
   color: #cce6ef;
   background: #071424df;
   border-radius: 4px;
@@ -139,7 +139,7 @@
   color: var(--sky);
 }
 .bf .drydock footer .grow {
-  font: 600 14px/1.2 var(--mono);
+  font: 600 var(--size-meta) / 1.2 var(--mono);
   color: var(--gold);
 }
 .bf .console .drydock footer button {

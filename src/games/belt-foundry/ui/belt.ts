@@ -1,6 +1,6 @@
+import { depotArt } from './depot';
 import {
   CELL,
-  botAt,
   pileAt,
   BOT_RANGE,
   boundsOf,
@@ -20,12 +20,12 @@ import {
   GOOD_INFO,
 } from '../shared';
 import {
-  bot,
   box,
   disc,
   line,
   poly,
   print,
+  lettering,
   packet,
   hue,
   ink,
@@ -37,8 +37,10 @@ import {
   type Pen,
 } from './atlas';
 import { DeckLayer, skinFor, underbody, rim, doors } from './hull-skin';
-import { room, actuate, readout, statePin, surface, outline, CanvasResolution } from './cutaway';
+import { actuate, siteMark } from './motion';
+import { room, readout, statePin, surface, outline, CanvasResolution } from './cutaway';
 import { Camera, distance, type Point } from './gestures';
+import { crew, drawBot } from './crew-art';
 import { asteroid } from './rocks';
 import { contains } from './plan';
 
@@ -116,7 +118,7 @@ function ground(c: Pen, cam: Camera, v: View) {
         center.y - z.radius * s + 14,
         +id === v.seat ? 'Protected zone' : v.corps[+id].name,
         color,
-        12,
+        lettering.grid,
       );
   }
   boundary(c, cam, cam.project(depot), (depot.radius + BOT_RANGE) * s, '#82eaf868');
@@ -124,25 +126,6 @@ function ground(c: Pen, cam: Camera, v: View) {
   boundary(c, cam, cam.project({ x: 0, y: 0 }), radius * s, '#e3e5f2c4');
   c.setLineDash([]);
 }
-function depotArt(c: Pen, x: number, y: number, r: number) {
-  c.save();
-  c.translate(x, y);
-  c.scale(r / 100, r / 100);
-  for (let i = 0; i < 8; i++) {
-    c.rotate(TAU / 8);
-    box(c, -7, 0, 14, 90, ink);
-    box(c, -4, 0, 8, 90, '#426279');
-    box(c, -33, -94, 66, 32, ink, 6);
-    box(c, -29, -91, 58, 25, trim, 5);
-    box(c, -26, -84, 52, 11, '#335067');
-    for (let j = -24; j < 23; j += 9) box(c, j, -81, 6, 4, i % 2 ? brass : frost);
-    box(c, -14, -98, 28, 8, brass);
-  }
-  for (const [i, color] of [ink, trim, '#32405a', ink, frost].entries()) disc(c, 0, 0, 47 - i * 7, color);
-  poly(c, ink, -12, -4, 0, -12, 12, -4, 12, 9, -12, 9);
-  c.restore();
-}
-
 function path(c: Pen, cam: Camera, p: Point, end: Point, color: string) {
   const a = cam.project(p),
     b = cam.project(end);
@@ -178,7 +161,7 @@ function ghost(c: Pen, cam: Camera, s: OwnShipView, t: Course, index: number, pr
   c.restore();
   disc(c, center.x, center.y, 11, ink);
   ring(c, center, 11, color);
-  print(c, center.x, center.y, String(index), color, 13);
+  print(c, center.x, center.y, String(index), color, lettering.grid);
 }
 
 function effects(c: Pen, cam: Camera, v: View, tick: number) {
@@ -333,7 +316,7 @@ export class Belt {
     )
       return;
     this.labels.push({ x, y, w });
-    print(c, x, y, text, color, 12);
+    print(c, x, y, text, color, lettering.grid);
   }
   draw(state: SceneState, now: number) {
     const { cam, session } = this;
@@ -366,9 +349,9 @@ export class Belt {
       if (!onScreen(cam, p, r + 20)) continue;
       this.hits.push({ p, r, pick: { kind: 'site', id }, pose: body });
       const chosen = state.focus?.kind === 'site' && state.focus.id === id;
-      if (r >= 5) asteroid(c, d, p, body, px);
+      if (r >= 5) asteroid(c, d, p, body, px, chosen);
       else disc(c, p.x, p.y, Math.max(2, r), d.live ? '#8e8398' : '#5d6079');
-      if (chosen) ring(c, p, r + 4, brass);
+      if (chosen && (px < 3 || r < 5)) ring(c, p, r + 4, brass);
       if (d.ores.length && r < 25) {
         for (const [i, g] of d.ores.slice(0, 3).entries())
           packet(c, g, p.x + (i - (Math.min(3, d.ores.length) - 1) * 0.5) * 9, p.y, d.live ? 12 : 10);
@@ -391,10 +374,9 @@ export class Belt {
     for (const pile of Object.values(v.piles)) {
       const p = cam.project(pileAt(pile, tick));
       if (px < 0.6 || !onScreen(cam, p, 20)) continue;
-      const size = clamp(px * 0.43, 7, 28);
-      disc(c, p.x, p.y, size * 0.59, ink);
+      const size = clamp(px * 0.565, 7, 54);
       packet(c, pile.good, p.x, p.y, size);
-      if (px > 27) print(c, p.x + size * 0.55, p.y + size * 0.44, String(pile.n), brass, 11);
+      if (px > 27) print(c, p.x + size * 0.55, p.y + size * 0.44, String(pile.n), brass, lettering.grid);
     }
     for (const [id, contact] of Object.entries(v.contacts))
       if (!v.ships[+id]) {
@@ -432,7 +414,7 @@ export class Belt {
           ring(c, p, radius, brass);
           c.setLineDash([]);
           const y = p.y + radius + 13 > cam.height - 9 ? p.y - radius - 13 : p.y + radius + 13;
-          print(c, p.x, y, state.blueprintName || 'New hull', brass, 14);
+          print(c, p.x, y, state.blueprintName || 'New hull', brass, lettering.label);
         }
       } else if (state.goal)
         ghost(
@@ -445,10 +427,7 @@ export class Belt {
           true,
         );
     }
-    const bots = [...Object.values(v.bots), ...Object.values(v.others)].map((w) => ({
-      w,
-      b: botAt(w.place, tick),
-    }));
+    const bots = crew(v, tick);
     for (const [key, ship] of Object.entries(v.ships)) {
       const id = +key,
         where = pose(id),
@@ -480,7 +459,8 @@ export class Belt {
         if (active && focus === undefined && pieces.every((m) => m.health === 100 && m.aim === undefined))
           this.deck.draw(c, skin, px, paint);
         else paint(c);
-        if (px >= 6) for (const m of pieces) actuate(c, m, px, tick);
+        const aboard = bots.filter((a) => a.b.ship === id);
+        if (px >= 6) for (const m of pieces) actuate(c, m, px, tick, aboard);
         if (ship.own) {
           for (const m of Object.values(ship.modules)) {
             readout(c, m, px, angle, tick);
@@ -492,21 +472,16 @@ export class Belt {
             room(c, m, px);
             c.restore();
             outline(c, m, px, brass, true);
-            const b = boxOf(m);
-            if (px >= 16) print(c, (m.x + b.w / 2) * px, (m.y + b.h / 2) * px, '+', brass, 16);
+            if (px >= 16) siteMark(c, m, px, tick, angle);
           }
         }
         // Hull trim and the room contents must not hide selection on exterior rooms.
         if (px >= 6 && focus !== undefined && ship.modules[focus]) outline(c, ship.modules[focus], px, brass);
         if (ship.own) for (const m of Object.values(ship.modules)) statePin(c, m, px, angle);
         if (px >= 10)
-          for (const { b, w } of bots) {
-            if (!b || b.ship !== id) continue;
-            c.save();
-            c.translate(b.x * px, b.y * px);
-            c.rotate(-angle);
-            bot(c, w, 0, 0, clamp(px * 0.45, 6, 40));
-            c.restore();
+          for (const actor of aboard) {
+            const { b } = actor;
+            drawBot(c, actor, b.x * px, b.y * px, px);
           }
       }
       c.restore();
@@ -514,10 +489,11 @@ export class Belt {
       if (px < 23) this.tag(c, p, Math.max(11, rad), ship.name, color);
     }
     if (px >= 2)
-      for (const { b, w } of bots) {
+      for (const actor of bots) {
+        const { b } = actor;
         if (b?.ship !== null) continue;
         const p = cam.project(b);
-        bot(c, w, p.x, p.y, clamp(px * 0.47, 7, 36));
+        drawBot(c, actor, p.x, p.y, px);
       }
     for (const [id, s] of Object.entries(v.ships)) {
       if (!s.own) continue;

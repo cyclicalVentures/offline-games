@@ -22,7 +22,7 @@ const walk: [ModuleType, string][] = [
     'command',
     'A bot at the controls steers your ship. Move lets you set a destination and drag to aim the bow.',
   ],
-  ['thruster', 'The two rear thrusters push and turn the ship. Let it stop before refitting.'],
+  ['thruster', 'The two rear thrusters push and turn the ship. Stop the ship before editing.'],
   ['plating', 'Plating protects rooms. Bots can’t walk through it.'],
   ['quarters', 'Your bots live here. They return between jobs. Build quarters to add more bots.'],
   ['corridor', 'Bots walk through connected rooms and corridors. Doors appear along shared walls.'],

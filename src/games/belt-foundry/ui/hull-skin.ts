@@ -1,10 +1,8 @@
 import { boundsOf, cellsOf, doorsOf, STEPS, type Placed, type Cell } from '../shared';
 import { box, ink, line, mint, type Pen } from './atlas';
 
-type Edge = { start: Cell; end: Cell; side: number; part: Placed };
+import { boundaries, index, key } from './perimeter';
 export type Point = [number, number];
-const index = (x: number, y: number) => y * 1024 + x;
-const key = ({ x, y }: Cell) => index(x, y);
 const point = (p: Cell, step: Cell, d: number): Point => [p.x + step.x * d, p.y + step.y * d];
 
 /** Walk exposed sides clockwise in deck coordinates. A right turn at a shared
@@ -13,29 +11,8 @@ const point = (p: Cell, step: Cell, d: number): Point => [p.x + step.x * d, p.y 
 export function contours(modules: readonly Placed[]) {
   const cells = new Map<number, Placed>();
   for (const m of modules) for (const p of cellsOf(m)) cells.set(key(p), m);
-  const edges = new Map<number, Edge>();
-  for (const [id, part] of cells) {
-    const y = Math.round(id / 1024),
-      x = id - 1024 * y;
-    for (const [side, n] of STEPS.entries()) {
-      if (cells.has(index(x + n.x, y + n.y))) continue;
-      const t = STEPS[(side + 1) % 4];
-      const start = { x: x + (1 + n.x - t.x) / 2, y: y + (1 + n.y - t.y) / 2 };
-      edges.set(key(start) * 4 + side, { start, end: { x: start.x + t.x, y: start.y + t.y }, side, part });
-    }
-  }
   const loops: Point[][] = [];
-  for (const first of edges.values()) {
-    const ring: Edge[] = [];
-    let edge: Edge | undefined = first;
-    while (edge) {
-      const side: number = edge.side;
-      ring.push(edge);
-      edges.delete(key(edge.start) * 4 + side);
-      const next: number = key(edge.end) * 4;
-      edge =
-        edges.get(next + ((side + 1) % 4)) ?? edges.get(next + side) ?? edges.get(next + ((side + 3) % 4));
-    }
+  for (const ring of boundaries(cells)) {
     const path: Point[] = [];
     for (const [i, e] of ring.entries()) {
       const prev = ring[(i + ring.length - 1) % ring.length];
