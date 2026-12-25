@@ -1,3 +1,5 @@
+import { versionLabel } from '../pwa/version.js';
+import { updates } from '../lobby/room';
 import '../transport/wifi/pair.css';
 import './panel.css';
 import { keepScreenAwake } from '../transport/wifi/awake';
@@ -32,17 +34,19 @@ export function shareUpdate() {
     <p class="peer-scope">One update covers all three games. Only changes are sent. Your saves stay here.</p>
     <button data-close>Close</button>`;
   const el = <T extends HTMLElement>(q: string) => d.querySelector<T>(q)!;
-  el('[data-build]').textContent = document.querySelector<HTMLMetaElement>(
-    'meta[name="last-light-build"]',
-  )!.content;
+  el('[data-build]').textContent = versionLabel(
+    document.querySelector<HTMLMetaElement>('meta[name="last-light-build"]')!.content,
+  );
   document.body.append(d);
   d.showModal();
+  updates.pauseForManual(true);
   let medium: 'wifi' | 'sound' = 'wifi',
     active: AbortController | undefined;
   const close = () => {
     active?.abort();
     d.close();
     d.remove();
+    updates.pauseForManual(false);
   };
   el('[data-close]').onclick = close;
   d.oncancel = (e) => {

@@ -1,3 +1,4 @@
+import { numericVersion } from '../pwa/version.js';
 import { unzlibSync } from 'fflate';
 import publisher from './publisher.json';
 
@@ -37,7 +38,9 @@ export async function verifyPublisher(envelope: Uint8Array, publicKey: JsonWebKe
   if (
     r.format !== 1 ||
     !/^\d+\.\d+\.\d+-[\w.-]{1,64}$/.test(r.version) ||
+    !numericVersion(r.version) ||
     !Number.isSafeInteger(r.built) ||
+    r.built <= 0 ||
     !Array.isArray(r.files) ||
     r.files.length > 1024 ||
     !r.files.some((f) => f.path === 'index.html') ||
@@ -82,7 +85,8 @@ export async function sharing(scope: string) {
   if (!entry) throw new Error('Install a build with update sharing online first.');
   const envelope = new Uint8Array(await entry.arrayBuffer()),
     release = await verifyRelease(envelope);
-  if (release.version !== current.version) throw new Error('The saved build and its manifest do not match.');
+  if (release.version !== current.version || release.built !== current.built)
+    throw new Error('The saved build and its manifest do not match.');
   return { cache: current.cache, envelope, release };
 }
 export function assetResponse(f: Asset, bytes: Uint8Array) {

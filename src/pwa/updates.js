@@ -3,7 +3,7 @@
   const build = document.querySelector('meta[name="last-light-build"]').content;
   const scope = new URL(document.querySelector('meta[name="last-light-scope"]').content, document.baseURI);
   const recovery = () => document.body?.hasAttribute('data-update-page');
-  const short = version => version.split('-')[0];
+  __VERSION_LOGIC__
   let sw, registration, latest, received, offlineCopy = false, offlineFallback = false;
   let checking, attaching, serverFailed = false, didCheck = false, stall, restartTimer, preparing = '';
   let staleWorker = false;
@@ -25,6 +25,7 @@
     },45000);
   }
   function offline() {
+    didCheck = false;
     if (!received && sw?.controller) {
       set('checking','Offline. Checking saved files…','Checking…',true);
       watchdog();
@@ -39,7 +40,7 @@
   }
   function displayReady(version) {
     if (version !== build && !recovery()) {
-      set('ready','Update ' + short(version) + ' is ready.', 'Restart');
+      set('ready','Update ' + versionLabel(version) + ' is ready.', 'Restart');
       // A captain writing orders chooses when to restart in Menu.
       if (document.querySelector('.fl-cover, .game-library') && !document.querySelector('[role="dialog"]')) restartSoon(version);
     } else if (recovery()) {
@@ -47,7 +48,7 @@
       restartSoon(version);
     } else if (!navigator.onLine) offline();
     else if (serverFailed) cannotCheck();
-    else if (didCheck) set('current', justUpdated() ? 'Updated to ' + short(build) + '. Ready offline.' : 'Up to date. Ready offline.');
+    else if (didCheck && latest === build) set('current', justUpdated() ? 'Updated to ' + versionLabel(build) + '. Ready offline.' : 'Up to date. Ready offline.');
     else set('checking','Offline copy ready. Checking for updates…','Check for updates',true);
   }
   function openGame(version, fallback = false) {
@@ -65,7 +66,8 @@
   function restartSoon(version) {
     clearTimeout(restartTimer);
     restartTimer = setTimeout(() => {
-      if (recovery() || document.querySelector('.fl-cover, .game-library') && !document.querySelector('[role="dialog"]')) openGame(version);
+      if (recovery() || (!received?.peer && !document.documentElement.hasAttribute('data-wifi-lobby') &&
+          document.querySelector('.fl-cover, .game-library') && !document.querySelector('[role="dialog"],dialog[open]'))) openGame(version);
     },900);
   }
   function send(type) {
@@ -98,18 +100,18 @@
       return;
     }
     if (m.phase === 'ready') {
-      if (m.peer) latest = m.version;
+      // A ready message proves local availability, never server currency.
       preparing = '';
       offlineCopy = m.version === build || recovery();
       displayReady(m.version);
     } else if (m.phase === 'downloading') {
       preparing = m.version;
       watchdog();
-      set('downloading', 'Downloading ' + short(m.version) + ' · ' + m.done + ' of ' + m.total + ' files.', 'Downloading…', true, m.done, m.total);
+      set('downloading', 'Downloading ' + versionLabel(m.version) + ' · ' + m.done + ' of ' + m.total + ' files.', 'Downloading…', true, m.done, m.total);
     } else if (m.phase === 'failed') {
       preparing = '';
       if (!navigator.onLine) offline();
-      else set('failed', 'Couldn’t save ' + m.file.split('/').pop() + '. ' + m.done + ' of ' + m.total + ' files saved.', 'Retry');
+      else set('failed', 'Couldn’t save ' + (m.file.startsWith('assets/') ? 'a game file' : m.file.split('/').pop()) + '. ' + m.done + ' of ' + m.total + ' files saved.', 'Retry');
     } else if (m.phase === 'available' && !checking && !serverFailed) requestFiles(m.version);
   }
   function watch(reg) {
@@ -136,6 +138,8 @@
       clearTimeout(restartTimer);
       preparing = '';
       serverFailed = false;
+      didCheck = false;
+      latest = undefined;
       if (!navigator.onLine) { offline(); send('last-light-status'); return; }
       set('checking','Checking for updates…','Checking…',true);
       watchdog();
@@ -147,6 +151,13 @@
         if (!response.ok) throw new Error('Version check failed');
         const release = await response.json();
         if (typeof release.version !== 'string' || !/^\d+[.]\d+[.]\d+-[\w.-]+$/.test(release.version)) throw new Error('Version check failed');
+        if (!numericVersion(release.version)) throw Error('Invalid release version');
+        if (release.version !== build && !(compareVersion(release.version, build) > 0)) {
+          // A stale CDN response must not install an older worker or claim success.
+          serverFailed = true;
+          set('failed','The update channel is behind this copy. Your games are still available.','Retry');
+          return;
+        }
         latest = release.version;
         didCheck = true;
         if (received?.version === latest && sw.controller) {
@@ -169,10 +180,11 @@
           // A failed or interrupted attempt resumes from the files already saved.
           requestFiles(latest);
         } else {
-          set('checking','Starting the ' + short(latest) + ' update…','Starting…',true);
+          set('checking','Starting the ' + versionLabel(latest) + ' update…','Starting…',true);
           watchdog();
         }
       } catch {
+        didCheck = false;
         serverFailed = true;
         cannotCheck();
         send('last-light-status');

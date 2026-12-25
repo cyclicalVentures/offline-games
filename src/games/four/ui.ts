@@ -121,11 +121,9 @@ export function mountFour(root: HTMLElement) {
     },
     { signal: lifetime.signal },
   );
-  window.addEventListener('pagehide', (e) => {
-    if (!e.persisted) {
-      lifetime.abort();
-      void room?.close();
-    }
-  });
   draw();
+  return () => {
+    lifetime.abort();
+    void room?.close();
+  };
 }

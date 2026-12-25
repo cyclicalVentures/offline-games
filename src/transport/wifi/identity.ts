@@ -73,6 +73,7 @@ export function revoke(id: string) {
     prefix + id,
     JSON.stringify({ id, revoked: true, name: 'Forgotten phone', seen: Date.now() }),
   );
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('phone-blocked', { detail: id }));
 }
 export function unblock(id: string) {
   localStorage.removeItem(prefix + id);
@@ -236,10 +237,11 @@ export async function authenticate(
 }
 
 export function onRevocation(signal: AbortSignal, disconnect: (id: string) => void) {
+  window.addEventListener('phone-blocked', (e) => disconnect((e as CustomEvent<string>).detail), { signal });
   window.addEventListener(
     'storage',
     (e) => {
-      if (e.key?.startsWith(prefix) && e.newValue && !trusted(e.key.slice(prefix.length)))
+      if (e.key?.startsWith(prefix) && !trusted(e.key.slice(prefix.length)))
         disconnect(e.key.slice(prefix.length));
     },
     { signal },

@@ -1,4 +1,5 @@
 /** Interrupt a transfer with HTTP offline. Close both clients and finish the install using the other link. */
+import { versionLabel } from '../src/pwa/version.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -174,7 +175,7 @@ try {
   await Promise.all([tx, rx].map(ready));
   await Promise.all([connectAudio(tx, [rx]), connectAudio(rx, [tx])]);
   await Promise.all([tx, rx].map(menu));
-  assert.ok((await rx.getByTestId('fleet-version').first().innerText()).includes(old));
+  assert.ok((await rx.getByTestId('fleet-version').first().innerText()).includes(versionLabel(old)));
   await rx.evaluate(() => {
     const original = RTCDataChannel.prototype.send;
     const requests: number[][] = [];
@@ -255,7 +256,7 @@ try {
   rx = await receiver.newPage();
   await rx.goto(scope);
   await rx.getByTestId('open-last-light').waitFor();
-  assert.ok((await rx.getByTestId('fleet-version').innerText()).includes(current));
+  assert.ok((await rx.getByTestId('fleet-version').innerText()).includes(versionLabel(current)));
   await rx.getByTestId('open-last-light').click();
   await rx.getByTestId('fleet-local').waitFor();
   await rx.goto(scope + '?game=four');

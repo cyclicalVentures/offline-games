@@ -116,6 +116,7 @@ export async function mountExternal(root: HTMLElement) {
     app = undefined;
     opening = started = saving = failed = false;
   }
+  let disposed = false;
   let watcher: MutationObserver | undefined;
   const choose = async (error = '') => {
     watcher?.disconnect();
@@ -285,6 +286,7 @@ export async function mountExternal(root: HTMLElement) {
   async function open(t: Table) {
     if (t.role !== 'local' && t.owner !== (await deviceKey()).id)
       throw Error('This save belongs to a different phone identity.');
+    if (disposed) return;
     release();
     current = t;
     restored = !!t.state?.gameState;
@@ -414,8 +416,10 @@ export async function mountExternal(root: HTMLElement) {
       busy = false;
     }
   });
-  window.addEventListener('pagehide', (e) => {
-    if (!e.persisted) release();
-  });
   await choose();
+  return () => {
+    disposed = true;
+    watcher?.disconnect();
+    release(true);
+  };
 }

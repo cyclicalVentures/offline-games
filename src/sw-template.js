@@ -2,6 +2,7 @@
 const VERSION = '__VERSION__';
 const ASSETS = __ASSETS__;
 const PLAN = __RELEASE_PLAN__;
+__VERSION_LOGIC__
 __DELTA_LOGIC__
 const BUILT = __BUILT__;
 const PUBLISHER = __PUBLISHER__;
@@ -36,7 +37,10 @@ async function installedCaches() {
 function lastComplete() {
   if (readyCache) return Promise.resolve(readyCache);
   return previous ??= installedCaches().then(found => {
-    peerRelease = found[0]?.peer && found[0].built > BUILT ? found[0] : undefined;
+    const newest = found[0];
+    // A stale online worker must never replace a newer complete cache.
+    peerRelease = newest?.version && newest.version !== VERSION &&
+      (newest.built >= BUILT || compareVersion(newest.version, VERSION) >= 0) ? newest : undefined;
     const name = peerRelease?.name ?? (found.some(c => c.name === CACHE) ? CACHE : found[0]?.name);
     fallbackAvailable = Boolean(name && name !== CACHE);
     if (name === CACHE || peerRelease) readyCache = name;
@@ -196,7 +200,7 @@ async function stagePeerFile(m) {
     }
     return {stored:true};
   }
-  if (m.operation !== 'commit') throw new Error('Unknown update request.');
+  if (!['commit', 'verify', 'activate'].includes(m.operation)) throw new Error('Unknown update request.');
   // The service worker owns these writes so the last open tab can close immediately.
   const release = m.release, entry = await cache.match(new URL('peer-release.bin',SCOPE));
   if (!entry || !Array.isArray(release?.files) || release.files.length > 1024)
@@ -206,7 +210,8 @@ async function stagePeerFile(m) {
   if (await hashBytes(envelope) !== m.id || !await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,
     envelope.slice(0,64),new TextEncoder().encode(JSON.stringify(release))))
     throw new Error('The saved update did not verify.');
-  const allowed = new Set([marker,new URL('peer-release.bin',SCOPE).href]);
+  const staged = new URL('.offline-staged',SCOPE).href;
+  const allowed = new Set([staged,marker,new URL('peer-release.bin',SCOPE).href]);
   for (const f of release.files) {
     if (!assetPath(f.path)) throw new Error('Unsupported update file.');
     const url = new URL(f.path,SCOPE).href, saved = await cache.match(url);
@@ -216,13 +221,40 @@ async function stagePeerFile(m) {
     allowed.add(url);
   }
   for (const req of await cache.keys()) if (!allowed.has(req.url)) await cache.delete(req);
-  await cache.put(marker,new Response(JSON.stringify({built:release.built,version:release.version,peer:true})));
+  const latest = (await installedCaches())[0];
+  if (!canAdvance(latest, release)) throw new Error('A newer or incompatible build is already installed.');
+  if (m.operation === 'verify') {
+    // Durable, but never selected by lastComplete() or navigation fetches.
+    await cache.put(new URL('.offline-staged', SCOPE), new Response(m.id));
+    return {cache:name, version:release.version};
+  }
+  const select = async () => {
+    if (!canAdvance((await installedCaches())[0], release)) throw new Error('Build already replaced.');
+    await cache.put(marker,new Response(JSON.stringify({built:release.built,version:release.version,peer:true})));
+    await cache.delete(staged);
+  };
+  if (m.operation !== 'activate') return select();
+  const busy = 'Return to Games on all tabs, then reopen the lobby to apply the update.';
+  if (self.navigator.locks) {
+    await self.navigator.locks.request('offline-games.play',{ifAvailable:true}, lock => {
+      if (!lock) throw new Error(busy);
+      return select();
+    });
+  } else {
+    if ((await windows()).length > 1) throw new Error('Close other game tabs to apply the update.');
+    await select();
+  }
 }
+// Other tabs may also be receiving. Never interleave a file write with
+// the validation and selection of the cache containing that file.
+let peerWrites = Promise.resolve();
 self.addEventListener('message', event => {
   if (event.data?.type === 'last-light-peer-ready' && event.source?.url?.startsWith(SCOPE)) {
     event.waitUntil((async () => {
       if (event.data.operation) {
-        const handled = await stagePeerFile(event.data);
+        const request = peerWrites.then(() => stagePeerFile(event.data));
+        peerWrites = request.then(() => {}, () => {});
+        const handled = await request;
         if (handled) { event.ports[0]?.postMessage(handled); return; }
       }
       previous = readyCache = peerRelease = undefined;
@@ -232,7 +264,7 @@ self.addEventListener('message', event => {
         // Keep one previous release for requests from an already-open game.
         const built = peerRelease.built;
         const old = (await installedCaches()).filter(c => c.built < built);
-        await Promise.all(old.slice(1).map(c => caches.delete(c.name))).catch(() => {});
+        await Promise.all(old.slice(1).filter(c => c.version !== event.data.running).map(c => caches.delete(c.name))).catch(() => {});
       }
       event.ports[0]?.postMessage({version:peerRelease?.version ?? VERSION});
     })().catch(error => event.ports[0]?.postMessage({error:error.message || 'Could not save the update.'})));
@@ -284,8 +316,12 @@ self.addEventListener('fetch', event => {
       if (hit) return hit;
       if (req.mode === 'navigate') return (await cache.match(index, {ignoreVary:true})) ?? recovery();
       if (url.pathname.includes('/assets/')) {
-        const prior = await caches.match(req, {ignoreSearch:true,ignoreVary:true});
-        if (prior) return prior;
+        // Never serve a partial or staged peer cache to a running document.
+        for (const prior of await installedCaches()) {
+          if (prior.name === name) continue;
+          const match = await (await caches.open(prior.name)).match(req,{ignoreSearch:true,ignoreVary:true});
+          if (match) return match;
+        }
       }
     }
     return fetch(req);

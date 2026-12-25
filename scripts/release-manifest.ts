@@ -1,8 +1,9 @@
-import { createHash, createPublicKey, sign } from 'node:crypto';
+import { createHash, createPublicKey, sign, verify } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { zlibSync } from 'fflate';
+import { bumpHint } from './build-version.ts';
 import publisher from '../src/peer-update/publisher.json' with { type: 'json' };
 import partner from '../src/library/publisher.json' with { type: 'json' };
 import { splitFile, encodeParts, decodeParts, type Part } from '../src/peer-update/delta.js';
@@ -19,7 +20,13 @@ export function describeAsset(path: string, bytes: Uint8Array) {
 
 // Sign each table's digest. Peers can derive the table from a verified
 // file on demand and skip it completely when the file matches.
-export function finishRelease(dir: string, paths: string[], version: string, built: number, signed: boolean) {
+export function finishRelease(
+  dir: string,
+  paths: string[],
+  version: string,
+  built: number,
+  previous?: string,
+) {
   const files = paths
     .filter((p) => p !== './peer-release.bin')
     .sort()
@@ -41,11 +48,8 @@ export function finishRelease(dir: string, paths: string[], version: string, bui
     };
   });
   const plan = [...files, ...packages];
-  if (signed) {
-    const key = process.env.LAST_LIGHT_SIGNING_KEY || readFileSync(keyFile, 'utf8');
-    const pub = createPublicKey(key).export({ format: 'jwk' });
-    if (pub.x !== publisher.x || pub.y !== publisher.y)
-      throw new Error('Release key does not match the installed publisher.');
+  let proof: string;
+  {
     const list = plan.map(({ path, size, hash, parts }) => ({
       path,
       size,
@@ -53,7 +57,17 @@ export function finishRelease(dir: string, paths: string[], version: string, bui
       ...(parts.length > 1 ? { parts: parts.length, partsHash: digest(encodeParts(parts)) } : {}),
     }));
     const body = Buffer.from(JSON.stringify({ format: 1, version, built, files: list }));
-    const signature = sign('sha256', body, { key, dsaEncoding: 'ieee-p1363' });
+    // Reuse the public ECDSA signature only if the exact signed body verifies.
+    const signature = previous
+      ? Buffer.from(previous, 'base64')
+      : sign('sha256', body, {
+          key: process.env.LAST_LIGHT_SIGNING_KEY || readFileSync(keyFile, 'utf8'),
+          dsaEncoding: 'ieee-p1363',
+        });
+    const key = createPublicKey({ key: publisher, format: 'jwk' });
+    if (!verify('sha256', body, { key, dsaEncoding: 'ieee-p1363' }, signature))
+      throw Error(previous ? bumpHint : 'Release key does not match the installed publisher.');
+    proof = signature.toString('base64');
     const envelope = Buffer.concat([signature, zlibSync(body)]);
     if (body.length > 128 * 1024 || envelope.length > 65535)
       throw Error('Release list is too large to share.');
@@ -65,4 +79,5 @@ export function finishRelease(dir: string, paths: string[], version: string, bui
     sw,
     readFileSync(sw, 'utf8').replace('__RELEASE_PLAN__', () => JSON.stringify(plan)),
   );
+  return proof;
 }
