@@ -11,6 +11,7 @@ const MENU: readonly ModuleType[] = [
   'reactor',
   'quarters',
   'thruster',
+  'smallRadar',
   'smallQuarters',
   'manipulator',
   'electronics',

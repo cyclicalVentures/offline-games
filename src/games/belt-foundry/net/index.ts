@@ -1,11 +1,11 @@
 import type { BeltSession, OpenOptions, SaveSlot } from '../shared';
-import { RULES } from './authority';
+import { RULES, problemOf } from './authority';
 import { browserClock } from './clock';
 import type { Device } from './device';
 import { GuestSession } from './guest';
 import { HostSession } from './host';
 import { browserPage, pairPhone } from './phone';
-import { BrowserStore } from './store';
+import { BrowserStore, type Store } from './store';
 
 let device: Device | null = null;
 const here = () =>
@@ -29,20 +29,16 @@ export async function openSession({ mode, name, match, signal }: OpenOptions): P
 }
 
 /** Saved matches on this phone, newest first. */
-export async function listSaves(): Promise<SaveSlot[]> {
-  const slots = await here().store.list();
-  return slots
-    .sort((a, b) => b.updated - a.updated)
-    .map(({ match, title, mode, names, updated, tick, phase }) => ({
-      match,
-      title,
-      mode,
-      names,
-      updated,
-      tick,
-      phase,
-      problem: '',
-    }));
+export const listSaves = (): Promise<SaveSlot[]> => savesIn(here().store);
+export async function savesIn(store: Store): Promise<SaveSlot[]> {
+  const slots = (await store.list()).sort((a, b) => b.updated - a.updated);
+  return Promise.all(
+    slots.map(async ({ match, title, mode, names, updated, tick, phase, rules }) => {
+      // Only a match from another version needs a closer look.
+      const row = mode === 'guest' || rules === RULES ? null : await store.load(match);
+      return { match, title, mode, names, updated, tick, phase, problem: row ? problemOf(row) : '' };
+    }),
+  );
 }
 export const deleteSave = (match: string) => here().store.remove(match);
 export const rulesVersion = RULES;

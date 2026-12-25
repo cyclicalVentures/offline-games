@@ -46,8 +46,8 @@ export class Authority {
     const row = await store.load(match);
     if (!row?.checkpoint) throw Error('That match is not saved on this phone.');
     const { slot, checkpoint, journal } = row;
-    if (checkpoint.rules !== RULES && (journal.length || !checkpoint.rules.startsWith(SCHEMA + '.')))
-      throw Error('That match was saved by another version of the game.');
+    const problem = problemOf(row);
+    if (problem) throw Error(problem);
     const state = JSON.parse(checkpoint.state) as State;
     const authority = new Authority(state, checkpoint.seats, slot, store);
     authority.entry = checkpoint.after;
@@ -165,6 +165,7 @@ export class Authority {
     if (this.wantCopy || this.changedSlot)
       write.slot = this.slot = {
         ...this.slot,
+        rules: RULES,
         tick,
         updated: Date.now(),
         phase: this.state.result ? 'over' : 'playing',
@@ -200,6 +201,19 @@ export class Authority {
       rules: RULES,
     };
   }
+}
+
+/**
+ * Why this build cannot open a saved match, or nothing. A full copy keeps
+ * working under changed rules, but orders stored after it would no longer lead
+ * to the same match.
+ */
+export function problemOf(row: { checkpoint: Checkpoint | null; journal: readonly Entry[] }): string {
+  const rules = row.checkpoint?.rules;
+  if (!rules || rules === RULES) return '';
+  return row.journal.length || !rules.startsWith(SCHEMA + '.')
+    ? 'That match was saved by another version of the game.'
+    : '';
 }
 
 /** Checks everything about a command that does not depend on the match. */

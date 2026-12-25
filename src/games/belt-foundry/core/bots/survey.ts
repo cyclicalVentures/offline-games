@@ -1,11 +1,10 @@
 import {
-  GOODS,
+  CELL,
   MODULES,
   PROJECT,
   RAW,
   bomOf,
   distance,
-  isProject,
   type DepositView,
   type ModuleDef,
   type ModuleId,
@@ -14,7 +13,9 @@ import {
   type ShipId,
   type View,
 } from '../../shared';
-import { BATCHES, KINDS, bag, indexOf, pour, total, type Bag } from '../bag';
+import { BATCHES, bag, indexOf, pour, total, type Bag } from '../bag';
+import { BARE_SIGHT } from '../rules';
+import { searchTimes } from './fog';
 import { SECTORS, add, type Means, type Outlook } from './forecast';
 import type { Mind } from './mind';
 
@@ -81,6 +82,7 @@ export function survey(view: View, mind: Mind): Survey | null {
     lines: SECTORS.map(() => 0),
     thrust: 0,
     mass: 0,
+    sight: BARE_SIGHT / CELL,
   };
   for (const { id, module, def } of parts) {
     if (module.input) pour(aboard, bag(module.input));
@@ -134,9 +136,6 @@ export function survey(view: View, mind: Mind): Survey | null {
 /** Seconds to fly this many cells, with time to turn, brake and line up. */
 export const flight = (survey: Survey, cells: number) => (cells < 3 ? 0 : 5 + cells / survey.speed);
 
-/** Where the rarest ore lies: the far side of the belt, as the rules say. */
-export const OUTER = 0.75;
-
 /** The forecast's view of the match: own means, own goods and the ore it knows about. */
 export function outlookOf(s: Survey, mind: Mind): Outlook {
   const { view } = s;
@@ -151,11 +150,11 @@ export function outlookOf(s: Survey, mind: Mind): Outlook {
     });
   }
   // What it has not found yet should turn up after a search.
-  const search = flight(s, view.map.radius / 1000) + 40;
+  const search = searchTimes(view, s.means.sight, s.speed);
   ore.forEach((sites, g) => {
     sites.sort((a, b) => a.travel - b.travel);
     sites.splice(6);
-    sites.push({ units: g === RAW.length - 1 ? 16 : 400, travel: search });
+    sites.push({ units: g === RAW.length - 1 ? 16 : 400, travel: search[g] });
   });
   return {
     means: s.means,
@@ -186,7 +185,3 @@ export function watchCrew(s: Survey, mind: Mind) {
 }
 /** Measured robot seconds for one load. */
 export const tripOf = ({ crew }: Mind) => Math.max(2.5, Math.min(12, crew.seconds / Math.max(1, crew.loads)));
-
-export const isProjectPart = (s: Survey) => s.parts.filter((p) => isProject(p.module.type));
-export const nameOf = (good: number) => GOODS[good];
-export const everything = (s: Survey) => Array.from({ length: KINDS }, (_, g) => s.aboard[g] + s.depot[g]);

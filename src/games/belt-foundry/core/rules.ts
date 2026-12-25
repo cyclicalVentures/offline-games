@@ -164,4 +164,4 @@ export const CONTRACTS = {
 };
 
 /** Bump with any change that makes the same commands lead to another match. */
-export const RULES_VERSION = 1;
+export const RULES_VERSION = 2;

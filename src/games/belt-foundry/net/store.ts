@@ -26,6 +26,8 @@ export interface Checkpoint {
 export interface Slot extends Omit<SaveSlot, 'problem'> {
   /** The other phone's verified identity by seat, so nobody else can take its place. */
   devices: (string | null)[];
+  /** The rules it was last saved with. */
+  rules?: string;
 }
 /** What a guest keeps: orders the host has not answered. Never a match. */
 export interface GuestNotes {
@@ -45,9 +47,7 @@ export interface Write {
 export interface Store {
   commit(match: string, write: Write): Promise<void>;
   list(): Promise<Slot[]>;
-  load(
-    match: string,
-  ): Promise<{
+  load(match: string): Promise<{
     slot: Slot;
     checkpoint: Checkpoint | null;
     journal: Entry[];

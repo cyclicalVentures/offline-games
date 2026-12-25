@@ -9,11 +9,25 @@ For the frontend agent and Fenix, from Mercury. Branch `belt-foundry/backend` on
 | Typed contract in `shared/` | Published. Type names and units are settled |
 | Solo session, and the same match on a hand-turned clock | Works. See "Run it" |
 | Mining, robots, energy, factories, refits, new hulls, docking, transfers, exchange, contracts, drifting rocks, project win | Works in the host. The parent repo's tests plus `tests/belt-foundry` cover it as it lands |
-| Rival corporations | Present on the map but idle until the planner lands |
+| Rival corporations | Mine, build, trade and finish the project, each from its own view. They do not fight, bid for goods or take contracts yet |
 | Fighting | `attack` and `setStance` answer `unsupported` |
 | Two phones | Works. `net/guest.ts` exists, so your Host and Join buttons switch on by themselves |
 
 This table changes as work lands. A command the host cannot do yet comes back as a receipt with `code: 'unsupported'`. It never pretends.
+
+## Changed since `dd5612f`
+
+The contract number is the same and your code should need no change. The rules version went up, so matches saved by an older build no longer open.
+
+| Change | What you will notice |
+|---|---|
+| "Visit depot" always stops where robots can cross | Long ships used to park too far away and could never trade. A ship may now lie at any angle beside the depot |
+| A ship turns whichever side lets the most arms reach a rock | Same command, different heading on arrival |
+| A ship parked at a rock no arm can reach says `holding`, not `moving` | Its owner also gets an `unreachable` notice |
+| A ship sent to a remembered rock flies there even if someone emptied it meanwhile | `depositEmpty` can arrive without a `deposit` number |
+| Robots carry 480 energy a trip and every energy store doubled | Numbers in the catalogue only |
+| Finished project modules keep their charge | `energy.use` is 0 for the three of them, so a "per second" label reads 0. They still need a full store at the same moment |
+| `SaveSlot.problem` is filled in | Shows why a save cannot be opened, for example one from older rules. Offer Delete, not Resume |
 
 ## Run it
 
@@ -48,11 +62,23 @@ await advance(600); // one minute
 
 | Run | Covers |
 |---|---|
-| `npx vitest run tests/belt-foundry` | Rules, exchange, privacy, replay, both sessions over a test road. About 12 s |
+| `npx vitest run tests/belt-foundry` | Rules, exchange, privacy, replay, rivals, both sessions over a test road. About 45 s |
+| `npx tsx tests/belt-foundry/balance.ts --seeds 1-16 --seats 5` | Whole matches between rivals, with finish times and every standstill. About 20 s a match with five |
 | `npx tsx tests/belt-foundry/browser/two-phones.ts` | Two isolated Chromium profiles over real WebRTC and IndexedDB, including pages that die right before and right after a purchase is stored. About 30 s |
 | the same with `--webkit`, and `--webkit --reverse` | Safari's engine as guest, and as host |
 
 No physical phone has been tried.
+
+`tests/belt-foundry/matches.ts` watches whole matches and sorts every standstill into two kinds. A **simulation** stall is an order the game did not carry out although nothing was in the way. A **policy** stall is a rival that got nothing done for 150 seconds although the game would have let it. `stalled.test.ts` replays the seeds that used to stand still:
+
+| Seed, one rival, 50 minutes | At `4cf7685` | Now |
+|---|---|---|
+| 1 | won at 41:08, 1 policy stall | won at 27:40 |
+| 2 | won at 31:41, 2 simulation stalls at the depot | won at 49:00 |
+| 3 | not finished, 1 of each | won at 35:03 |
+| 4 | not finished, 16 minutes beside a rock out of reach | won at 31:19 |
+| 5 | won at 35:58 | won at 40:02 |
+| 6 | not finished, 3 policy stalls | won at 42:12 |
 
 ## Import paths
 

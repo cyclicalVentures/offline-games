@@ -371,7 +371,7 @@ function activity(state: State, hull: Hull): ShipActivity {
   if (next || hull.vx || hull.vy) {
     if (hull.mining !== null) {
       const deposit = state.deposits.find((d) => d.id === hull.mining);
-      if (deposit && miners.some((p) => inRange(hull, p, deposit))) return 'mining';
+      return deposit && miners.some((p) => inRange(hull, p, deposit)) ? 'mining' : 'holding';
     }
     if (!thrusters.some(sound)) return 'noThrust';
     if (!thrusters.some((p) => working(p) && p.energy > 0)) return 'noEnergy';

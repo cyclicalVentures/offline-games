@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { CELL, TURN, distance, ticks, turnBetween } from '../../src/games/belt-foundry/shared';
+import {
+  CELL,
+  TURN,
+  centreOf,
+  cosine,
+  distance,
+  sine,
+  ticks,
+  toWorld,
+  turnBetween,
+  type Placed,
+} from '../../src/games/belt-foundry/shared';
 import { total } from '../../src/games/belt-foundry/core/bag';
-import { table } from './table';
+import { planOf } from '../../src/games/belt-foundry/core/hull';
+import { put, table, walk } from './table';
 
 const at = (hull: { x: number; y: number }) => ({ x: hull.x, y: hull.y });
 
@@ -134,6 +146,73 @@ describe('flight orders', () => {
     expect(t.view(0).me.depot.stock).toEqual({});
   });
 });
+
+describe('stopping beside something', () => {
+  it('lets a long ship trade, however far its nose is from its airlock', () => {
+    const t = table();
+    const hull = t.spawn(0, { name: 'Hauler', modules: hauler }, -150_000, 40_000);
+    expect(planOf(hull).radius).toBeGreaterThan(18 * CELL);
+    t.give(0, { copper: 6 }, hull);
+    t.order(0, { type: 'visitDepot', ship: 2, queue: false });
+    t.until(() => !hull.route.length);
+    expect(t.ship(0, 2).depotInReach).toBe(true);
+    t.order(0, { type: 'transfer', ship: 2, with: 'depot', load: {}, unload: { copper: 6 } });
+    t.until(() => t.stock(0, 'copper') === 6);
+    // Asked again, it stays where it is.
+    const spot = at(hull);
+    t.order(0, { type: 'visitDepot', ship: 2, queue: false });
+    t.run(20);
+    expect(distance(spot.x, spot.y, hull.x, hull.y)).toBeLessThan(CELL / 2);
+  });
+
+  it('turns the side towards a rock that lets the mining arm reach it', () => {
+    const t = table();
+    const hull = t.spawn(0, { name: 'Hauler', modules: hauler }, -60_000, -160_000);
+    const [id, rock] = Object.entries(t.view(0).deposits).find(([, d]) => d.stock.iron)!;
+    // The arm points along 32 cells of its own hull, twice as far as it reaches.
+    t.order(0, { type: 'mine', ship: 2, deposit: Number(id), queue: false });
+    t.until(() => t.ship(0, 2).activity === 'mining');
+    t.until(() => t.ship(0, 2).cargo.stock.iron);
+    // And the hull keeps clear of the rock.
+    const near = hull.parts.map((p) => {
+      const c = toWorld(hull, hull.pivot, centreOf(p));
+      return distance(c.x, c.y, rock.x, rock.y);
+    });
+    expect(Math.min(...near)).toBeGreaterThan(rock.radius);
+  });
+
+  it('gives every ship at a crowded depot a berth in reach, and looks again when one is taken', () => {
+    const t = table({ seats: 5 });
+    const fleet = [0, 1, 2, 3, 4].flatMap((seat) =>
+      [0, 1].map((i) => {
+        const turn = (seat * 2 + i) * 6000;
+        const far = 120_000 + i * 20_000;
+        return {
+          seat,
+          hull: t.spawn(seat, { name: 'Hauler', modules: hauler }, cosine(turn) * far, sine(turn) * far),
+        };
+      }),
+    );
+    for (const { seat, hull } of fleet)
+      t.order(seat, { type: 'visitDepot', ship: hull.id % 1000, queue: false });
+    // Two haulers from different corporations started out for one berth.
+    fleet[2].hull.route[0] = { ...fleet[0].hull.route[0] };
+    t.until(() => fleet.every(({ hull }) => !hull.route.length));
+    for (const { seat, hull } of fleet) expect(t.ship(seat, hull.id % 1000).depotInReach).toBe(true);
+    expect(at(fleet[2].hull)).not.toEqual(at(fleet[0].hull));
+  });
+});
+/** A 39-cell corridor with everything that matters at the back. */
+const hauler: Placed[] = [
+  ...walk(3, -27, 11),
+  put('thruster', -28, 3, 2),
+  put('cabin', -27, 2),
+  put('airlock', -24, 2, 3),
+  put('reactor', -27, 4),
+  put('quarters', -25, 4),
+  put('miner', -22, 4),
+  put('smallHold', -21, 2),
+];
 
 describe('docking', () => {
   it('puts two airlocks face to face without overlapping, then parts cleanly', () => {

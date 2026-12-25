@@ -3,7 +3,7 @@ import { perform } from '../orders';
 import { roll } from '../random';
 import { viewFor } from '../seat';
 import type { State } from '../state';
-import { builds, errand, ordersFor, recipes } from './foreman';
+import { builds, errand, finale, ordersFor, recipes, wake } from './foreman';
 import { newMind, type Mind } from './mind';
 import { think } from './planner';
 import { outlookOf, survey, watchCrew } from './survey';
@@ -37,10 +37,13 @@ export function decide(view: View, mind: Mind, dice: () => number, skill: Skill)
   if (!s || !s.means.robots) return [];
   mind.ship = s.id;
   watchCrew(s, mind);
+  const last = finale(s);
+  if (last) return last;
   const outlook = outlookOf(s, mind);
   think(outlook, mind, tries, () => (noise ? 1 + (dice() * 2 - 1) * noise : 1));
   const orders = ordersFor(s, mind);
   return [
+    ...wake(s),
     ...recipes(s, mind, orders),
     ...builds(s, mind, orders),
     ...errand(s, mind, orders),

@@ -6,12 +6,14 @@ import {
   cellsOf,
   frontOf,
   inspect,
+  type Cell,
   type ModuleType,
   type OwnShipView,
   type Placed,
   type ProjectSpec,
   type Rot,
 } from '../../shared';
+import { mineFrom } from '../places';
 
 const SIZE = GRID_MAX - GRID_MIN + 1;
 const at = (x: number, y: number) => (y - GRID_MIN) * SIZE + x - GRID_MIN;
@@ -21,6 +23,13 @@ const REACH = 5;
 const FAR = 99;
 /** How many of the best places get the full check. */
 const CHECKED = 30;
+/** Rocks measure two to four cells from the middle to the edge, large wrecks up to seven. */
+const ROCKS = [2, 3, 4.2, 7].map((n) => n * CELL);
+const reachable = (parts: readonly Placed[], pivot: Cell) => {
+  const arms = parts.filter((p) => MODULES[p.type].mining);
+  // With a cell left over it works for the sizes in between as well.
+  return Math.min(...ROCKS.map((radius) => mineFrom({ parts, pivot }, arms, radius, CELL).reached));
+};
 
 /** What robots will carry to and from a module, so it can sit close to that. */
 const PULLS: Partial<Record<ModuleType, { energy: number; goods: number }>> = {
@@ -29,6 +38,7 @@ const PULLS: Partial<Record<ModuleType, { energy: number; goods: number }>> = {
   thruster: { energy: 0.8, goods: 0 },
   heavyThruster: { energy: 0.8, goods: 0 },
   manipulator: { energy: 0.3, goods: 2 },
+  smallRadar: { energy: 0.3, goods: 0 },
   lightCannon: { energy: 0.3, goods: 0.6 },
   heavyCannon: { energy: 0.3, goods: 0.6 },
   interceptor: { energy: 0.3, goods: 0.6 },
@@ -179,6 +189,7 @@ export function fit(
   }
   spots.sort((a, b) => a.score - b.score || a.cell - b.cell || a.x - b.x || a.y - b.y || a.rot - b.rot);
   const before = inspect(parts, project).issues.length;
+  const arms = reachable(parts, ship.pivot) + (def.mining ? 1 : 0);
   let tried = 0;
   for (const spot of spots) {
     if (tried++ >= CHECKED) break;
@@ -201,8 +212,11 @@ export function fit(
       })),
       module,
     ];
-    const layout = inspect([...parts, ...modules], project);
-    if (layout.buildable && layout.issues.length <= before) return modules;
+    const grown = [...parts, ...modules];
+    const layout = inspect(grown, project);
+    if (!layout.buildable || layout.issues.length > before) continue;
+    // Never build so far out that a mining arm can no longer reach its rock.
+    if (reachable(grown, ship.pivot) >= arms) return modules;
   }
   return null;
 }

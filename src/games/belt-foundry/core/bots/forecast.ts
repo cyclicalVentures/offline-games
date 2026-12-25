@@ -1,4 +1,4 @@
-import { MODULES, PACKET, type ModuleType, type Sector } from '../../shared';
+import { CELL, MODULES, PACKET, type ModuleType, type Sector } from '../../shared';
 import { BATCHES, KINDS, STEEL, bag, type Bag } from '../bag';
 
 /**
@@ -37,6 +37,8 @@ export interface Means {
   lines: number[];
   thrust: number;
   mass: number;
+  /** Cells its best sensor covers. */
+  sight: number;
 }
 export interface Outlook {
   means: Means;
@@ -46,7 +48,10 @@ export interface Outlook {
   project: Bag;
   /** Modules being built: what they lack and the robot work left in seconds. */
   sites: { type: ModuleType; missing: Bag; work: number }[];
-  /** For each raw good: what lies around, nearest first, with the flight there in seconds. */
+  /**
+   * For each raw good: what lies around, nearest first, with the flight there in
+   * seconds. The last entry stands for ore it still has to find.
+   */
   ore: { units: number; travel: number }[][];
   /** Seconds one robot needs to fetch and deliver one load, as measured. */
   trip: number;
@@ -114,6 +119,7 @@ export function add(means: Means, type: ModuleType, times = 1) {
   means.output += (def.reactor?.output ?? 0) * times;
   means.thrust += (def.thrust ?? 0) * times;
   means.mass += (def.mass + CORRIDOR * 2) * times;
+  if (def.sight) means.sight = Math.max(means.sight, def.sight / CELL);
   if (def.mining) means.arms += times;
   if (def.factory) means.lines[SECTORS.indexOf(def.factory.sector)] += def.factory.scale * times;
 }
@@ -252,7 +258,9 @@ export function forecast(outlook: Outlook, plan: readonly ModuleType[], limit = 
       for (let g = 0; g < RAWS; g++) {
         if (!dig[g]) continue;
         const { travel, units } = outlook.ore[g][site[g]];
-        const hop = (travel * slower) / Math.min(load, units);
+        // Better sensors shorten a search, not a flight.
+        const search = site[g] === outlook.ore[g].length - 1 ? outlook.means.sight / means.sight : 1;
+        const hop = (travel * slower * search) / Math.min(load, units);
         dig[g] = Math.min((step * dig[g]) / need / (3 / means.arms + hop), ore[g]);
         mined += dig[g];
         flown += dig[g] * hop;
@@ -260,8 +268,8 @@ export function forecast(outlook: Outlook, plan: readonly ModuleType[], limit = 
     }
     const space = Math.max(0, means.hold - held);
     const fits = mined > space ? space / mined : 1;
-    // Engines burn a third as much energy per unit of thrust as they push.
-    const burnt = (flown * fits * means.thrust) / 3;
+    // At full power engines burn a third of what they push. Most of a flight is coasting.
+    const burnt = (flown * fits * means.thrust) / 8;
     trips += mined * fits * 0.5 + burnt / PACKET;
     energy += mined * fits * 60 + burnt;
 

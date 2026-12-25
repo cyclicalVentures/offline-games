@@ -22,6 +22,8 @@ export interface Mind {
   wait: Record<string, number>;
   /** When each factory last changed its recipe. */
   changed: Record<ModuleId, Tick>;
+  /** Since when its factories have been holding what others lack. */
+  jam: Tick | null;
 }
 export type Errand =
   | { kind: 'idle'; since: number }
@@ -39,6 +41,7 @@ export const newMind = (): Mind => ({
   money: 0.05,
   wait: {},
   changed: {},
+  jam: null,
 });
 
 export const waits = (mind: Mind, key: string, tick: number) => (mind.wait[key] ?? 0) > tick;

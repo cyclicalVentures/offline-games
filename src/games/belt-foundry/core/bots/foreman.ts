@@ -5,8 +5,10 @@ import {
   PROJECT,
   RAW,
   bomOf,
+  isProject,
   type Command,
   type MadeGood,
+  type ModuleId,
   type ModuleType,
   type Placed,
   type Stock,
@@ -16,6 +18,7 @@ import { SECTORS, partsFor } from './forecast';
 import { fit } from './fit';
 import { hold, waits, type Errand, type Mind } from './mind';
 import { workBack, type Needs } from './needs';
+import { scout } from './scout';
 import { flight, placeOf, reach, type Survey } from './survey';
 
 const RAWS = RAW.length;
@@ -31,6 +34,8 @@ export interface Orders {
   next: Bag;
   /** Batches and ore for those alone. */
   soon: Needs;
+  /** Ore to take along beyond that, because one missing unit costs a whole flight. */
+  reserve: Bag;
   /** How much of each good belongs aboard. More than this is better off at the depot. */
   keep: Bag;
   /** Parts it needs now, has none of and cannot make. Only the exchange can help. */
@@ -41,6 +46,7 @@ export interface Orders {
 
 /** How much of the plan it gathers parts for. The rest may still change. */
 const AHEAD = 3;
+const RESERVE = 5;
 /** Units aboard to aim for, round by round, until the holds are spoken for. */
 const ROUNDS: readonly { raw: number; basic: number; advanced: number }[] = [
   { raw: 6, basic: 4, advanced: 2 },
@@ -71,10 +77,15 @@ export function ordersFor(s: Survey, mind: Mind): Orders {
   );
   const soon = workBack(next, s.aboard);
 
+  const reserve = bag();
+  // Stellium is too rare for that.
+  for (let g = RAWS; g < KINDS; g++)
+    if (needs.batches[g]) for (let i = 0; i < RAWS - 1; i++) if (BATCHES[g]!.inputs[i]) reserve[i] = RESERVE;
+
   const keep = bag();
   let room = s.means.hold - 8;
   const grant = (g: number, n: number) => {
-    const more = Math.min(room, Math.min(n, needs.want[g]) - keep[g]);
+    const more = Math.min(room, Math.min(n, needs.want[g] + reserve[g]) - keep[g]);
     if (more <= 0) return;
     keep[g] += more;
     room -= more;
@@ -108,7 +119,7 @@ export function ordersFor(s: Survey, mind: Mind): Orders {
     keep[g] = Math.max(0, Math.min(keep[g], s.aboard[g] - Math.max(0, n - s.depot[g])));
     owed -= n * worth[g] * 0.6;
   }
-  return { bill, needs, next, soon, keep, stuck, raise };
+  return { bill, needs, next, soon, reserve, keep, stuck, raise };
 }
 const value = (s: Survey, g: number) => (s.aboard[g] + s.depot[g]) * worth[g];
 /** A factory for a sector it cannot work in yet. */
@@ -117,8 +128,8 @@ const firstOfItsKind = (s: Survey, type: ModuleType) => {
   return !!factory && !s.means.lines[SECTORS.indexOf(factory.sector)];
 };
 /** Units nothing in the bill will ever use, counting the depot. */
-export const surplus = (s: Survey, { needs }: Orders, good: number) =>
-  Math.max(0, Math.floor(s.aboard[good] + s.depot[good] - needs.want[good]));
+export const surplus = (s: Survey, { needs, reserve }: Orders, good: number) =>
+  Math.max(0, Math.floor(s.aboard[good] + s.depot[good] - needs.want[good] - reserve[good]));
 
 /** Ticks a factory keeps a recipe that is still needed. */
 const SETTLE = 300;
@@ -128,10 +139,15 @@ export function recipes(s: Survey, mind: Mind, orders: Orders): Command[] {
   const commands: Command[] = [];
   const spare = s.loose.map((n, g) => Math.max(0, n - next[g]));
   const left = [...needs.batches];
+  for (const id of jammed(s, mind)) hold(mind, 'rest' + id, s.tick + REST);
   for (const { id, module, def } of s.parts) {
     if (!def.factory || !module.built) continue;
     const { sector, scale } = def.factory;
     const now = module.factory?.good ?? null;
+    if (waits(mind, 'rest' + id, s.tick)) {
+      if (now) commands.push({ type: 'setRecipe', ship: s.id, module: id, good: null, limit: null });
+      continue;
+    }
     let pick: number | null = null,
       best = -Infinity,
       going = false;
@@ -177,14 +193,52 @@ export function recipes(s: Survey, mind: Mind, orders: Orders): Command[] {
       left[pick] -= 4 * scale;
     }
     const old = module.factory?.limit ?? null;
-    if (
-      good !== now ||
-      (good && (limit === null) !== (old === null)) ||
-      Math.abs((limit ?? 0) - (old ?? 0)) >= 2
-    )
+    // A limit that is too low stops the last batch. One that is a little high does no harm.
+    const off = (limit ?? Infinity) > (old ?? Infinity) || (limit ?? Infinity) < (old ?? Infinity) - 1;
+    if (good !== now || (good && off))
       commands.push({ type: 'setRecipe', ship: s.id, module: id, good, limit });
   }
   return commands;
+}
+/** Ticks a factory rests after giving its ingredients back. */
+const REST = 450;
+/**
+ * Two factories can each hold what the other still lacks. Picks the ones that
+ * should give their ingredients back, so that another can finish a batch.
+ */
+function jammed(s: Survey, mind: Mind): ModuleId[] {
+  const waiting = s.parts.flatMap(({ id, module }) =>
+    module.built && module.factory?.good && module.status === 'noInput'
+      ? [{ id, bin: bag(module.input), good: indexOf[module.factory.good] }]
+      : [],
+  );
+  const covers = (have: Bag, good: number) => BATCHES[good]!.inputs.every((n, g) => n <= have[g]);
+  const pool = [...s.loose];
+  let flowing = false;
+  for (const { bin, good } of waiting) {
+    pour(pool, bin);
+    flowing ||= covers(
+      bin.map((n, g) => n + s.loose[g]),
+      good,
+    );
+  }
+  const lead = flowing
+    ? undefined
+    : waiting.filter((w) => covers(pool, w.good)).sort((a, b) => b.good - a.good || a.id - b.id)[0];
+  if (!lead) {
+    mind.jam = null;
+    return [];
+  }
+  mind.jam ??= s.tick;
+  // Robots may still be on their way with the rest.
+  if (s.tick - mind.jam < 100) return [];
+  mind.jam = null;
+  const missing = BATCHES[lead.good]!.inputs.map((n, g) => n - lead.bin[g] - s.loose[g]);
+  return waiting.flatMap(({ id, bin }) => {
+    if (id === lead.id || !missing.some((n, g) => n > 0 && bin[g] > 0)) return [];
+    pour(missing, bin, -1);
+    return [id];
+  });
 }
 const canMake = (s: Survey, good: number) =>
   good < RAWS || s.means.lines[SECTORS.indexOf(BATCHES[good]!.sector as (typeof SECTORS)[number])] > 0;
@@ -237,6 +291,27 @@ function partsOf(modules: readonly Placed[], s: Survey, except: ModuleType | nul
   return parts;
 }
 
+/**
+ * With the whole project aboard, every robot should bring it energy, because
+ * all three modules must run at once. Rests everything else and keeps still.
+ */
+export function finale(s: Survey): Command[] | null {
+  const project = s.parts.filter((p) => isProject(p.module.type));
+  if (project.length < PROJECT.length || project.some((p) => !p.module.built)) return null;
+  const commands: Command[] = s.ship.route.length ? [{ type: 'stop', ship: s.id }] : [];
+  for (const { id, module, def } of s.parts)
+    if (isProject(module.type)) {
+      if (module.priority !== 9) commands.push({ type: 'setPriority', ship: s.id, module: id, priority: 9 });
+    } else if (module.on && (def.factory || def.mining || def.assist || def.group === 'sensors'))
+      commands.push({ type: 'setActive', ship: s.id, module: id, on: false });
+  return commands;
+}
+/** Turns modules back on that it rested for a finish that did not come. */
+export const wake = (s: Survey): Command[] =>
+  s.parts.flatMap(({ id, module }): Command[] =>
+    module.built && !module.on ? [{ type: 'setActive', ship: s.id, module: id, on: true }] : [],
+  );
+
 /** Sends the ship where it gains the most in the least time. */
 export function errand(s: Survey, mind: Mind, orders: Orders): Command[] {
   const { errand } = mind;
@@ -248,11 +323,18 @@ export function errand(s: Survey, mind: Mind, orders: Orders): Command[] {
     return [command];
   };
   const useful = (g: number) => Math.max(0, Math.min(keep[g], needs.want[g] - s.depot[g]) - s.aboard[g]);
+  // While it is at a rock anyway, it digs a little more than it has to.
+  const spare = (g: number) =>
+    Math.max(0, Math.min(keep[g], needs.want[g] + orders.reserve[g] - s.depot[g]) - s.aboard[g]);
   // Ore is worth more the sooner it runs out, whatever it costs on the exchange.
   const hunger = (g: number) => {
     const low = 1 - Math.min(1, s.aboard[g] / Math.max(1, Math.min(24, needs.want[g] * 0.3)));
     return (g < RAWS - 1 ? 7 : worth[g]) * (1 + 4 * low * low);
   };
+
+  // Parked beside a rock with nothing to show for it: no arm gets there, so pick another.
+  if (errand.kind === 'mine' && ship.mining === errand.deposit && ship.activity === 'holding')
+    hold(mind, 'rock' + errand.deposit, s.tick + 3000);
 
   const known = Object.entries(view.deposits).flatMap(([key, deposit]) => {
     const id = Number(key);
@@ -263,10 +345,11 @@ export function errand(s: Survey, mind: Mind, orders: Orders): Command[] {
     let units = 0,
       value = 0;
     for (let g = 0; g < KINDS; g++) {
-      const n = Math.min(deposit.stock[GOODS[g]] ?? 0, useful(g));
-      if (n <= 0) continue;
-      units += n;
-      value += n * hunger(g);
+      const lies = deposit.stock[GOODS[g]] ?? 0;
+      const n = Math.min(lies, useful(g));
+      const more = n > 0 || ship.mining === id ? Math.max(0, Math.min(lies, spare(g)) - n) : 0;
+      units += n + more;
+      value += n * hunger(g) + more * 5;
     }
     return units ? [{ id, at, travel, units, each: value / units }] : [];
   });
@@ -322,7 +405,8 @@ export function errand(s: Survey, mind: Mind, orders: Orders): Command[] {
     );
   if (errand.kind === 'mine' && ship.route.length)
     return go({ kind: 'idle', since: s.tick }, { type: 'stop', ship: s.id });
-  return s.space > 12 ? scout(s, mind, orders) : [];
+  // With nothing worth digging in reach it looks for more, while the factories work off the hold.
+  return scout(s, mind, orders);
 }
 
 /** Goods to carry both ways on this visit. */
@@ -390,45 +474,3 @@ function depotTrip(s: Survey, orders: Orders): number {
   // Small change can wait, unless there is nothing better to do.
   return (value < 80 ? value * 0.2 : value) / (away * 1.6 + 25);
 }
-
-/** Flies along the outer belt to find ore it has not seen. */
-function scout(s: Survey, mind: Mind, { needs }: Orders): Command[] {
-  const charted = (good: (typeof RAW)[number]) =>
-    Object.values(s.view.deposits).some((d) => (d.stock[good] ?? 0) > 0);
-  if (s.ship.route.length || !RAW.some((good, g) => needs.short[g] > 0 && !charted(good))) return [];
-  const { fog, radius } = s.view.map;
-  const seen = (x: number, y: number) =>
-    fog.seen[Math.floor((y + radius) / fog.tile)]?.[Math.floor((x + radius) / fog.tile)] === '1';
-  let best: { x: number; y: number } | null = null,
-    near = Infinity;
-  for (const ring of [0.75, 0.55, 0.9])
-    for (const [ux, uy] of CIRCLE) {
-      const x = Math.round(ux * radius * ring),
-        y = Math.round(uy * radius * ring);
-      if (seen(x, y)) continue;
-      const far = reach(s.ship, { x, y }) + (ring === 0.75 ? 0 : 120);
-      if (far < near) {
-        near = far;
-        best = { x, y };
-      }
-    }
-  if (!best) return [];
-  mind.errand = { kind: 'scout', ...best, since: s.tick };
-  return [{ type: 'move', moves: [{ ship: s.id, ...best, heading: null }], queue: false }];
-}
-/** 24 directions, from fixed numbers so every phone agrees. */
-const CIRCLE: readonly [number, number][] = (() => {
-  const quarter: [number, number][] = [
-    [1, 0],
-    [0.966, 0.259],
-    [0.866, 0.5],
-    [0.707, 0.707],
-    [0.5, 0.866],
-    [0.259, 0.966],
-  ];
-  return [0, 1, 2, 3].flatMap((q) =>
-    quarter.map(([x, y]): [number, number] =>
-      q === 0 ? [x, y] : q === 1 ? [-y, x] : q === 2 ? [-x, -y] : [y, -x],
-    ),
-  );
-})();
