@@ -222,12 +222,15 @@ export function needsOf(state: State, corp: Corp, ways: Walkways, claims: Claims
   const account = state.accounts[corp.seat];
   // Building materials go to modules in the order they were planned.
   const spare = bag();
+  // What arms and factories have ready goes to a hold first, unless a lost command module needs it.
+  const fresh = bag();
   let sites = false;
   for (const hull of ways.hulls)
     for (const part of hull.parts) {
-      if (part.phase === 'built' && part.hold)
+      if (part.phase === 'built' && (part.hold || part.output))
         for (let g = 0; g < KINDS; g++)
-          spare[g] += part.hold[g] - (claims.out.get(at({ hull: hull.id, part: part.id }))?.[g] ?? 0);
+          (part.hold ? spare : fresh)[g] +=
+            takeable(part, g) - (claims.out.get(at({ hull: hull.id, part: part.id }))?.[g] ?? 0);
       if (part.phase === 'planned' || part.hp < defOf(part).integrity) sites = true;
     }
   if (sites && nearDepot)
@@ -328,7 +331,7 @@ export function needsOf(state: State, corp: Corp, ways: Walkways, claims: Claims
       for (let g = 0; g < KINDS; g++) {
         const short = bom[g] - part.made[g];
         missing += short;
-        const n = Math.min(short - into[g], spare[g]);
+        const n = Math.min(short - into[g], spare[g] + (urgent ? fresh[g] : 0));
         if (n > 0) spare[g] -= n;
         add(hull, 'build', 'goods', g, n, { part, to: spot, urgent });
       }

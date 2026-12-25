@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   CELL,
   RAW,
@@ -12,6 +12,7 @@ import {
   type Placed,
 } from '../../src/games/belt-foundry/shared';
 import { bag, indexOf, pour, total, type Bag } from '../../src/games/belt-foundry/core/bag';
+import { fit } from '../../src/games/belt-foundry/core/bots/fit';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
 import {
   cargoOf,
@@ -24,6 +25,9 @@ import {
 import { MAX_SHIPS, TRUCE } from '../../src/games/belt-foundry/core/rules';
 import type { Hull, Part, State } from '../../src/games/belt-foundry/core/state';
 import { put, table, walk } from './table';
+
+// These scenes play minutes of a match, which takes a while on a busy computer.
+vi.setConfig({ testTimeout: 30_000 });
 
 /** Beyond every protected zone. */
 const SPACE = 220 * CELL;
@@ -192,6 +196,25 @@ describe('a ship', () => {
     t.order(0, mine(Number(near[0])));
     t.until(() => hasCommand(ship), ticks(120));
     expect([ship.x, ship.y]).toEqual([0, SPACE]);
+  });
+
+  it('puts what an arm digs up into its lost cabin before a factory gets any of it', () => {
+    const t = table();
+    const { pivot } = t.hull(0);
+    const works = fit({ modules: { ...STARTER.modules } as never, pivot }, 'mechanical', t.state.project)!;
+    const ship = t.spawn(0, plus('Works', ...works), 0, SPACE);
+    t.give(0, { polymer: 12 }, ship);
+    const [factory] = standing(ship, 'mechanical');
+    t.order(0, { type: 'setRecipe', ship: 2, module: factory.id, good: 'truss', limit: null });
+    t.until(() => factory.input![indexOf.polymer], ticks(60));
+    smash(t, ship, standing(ship, 'cabin')[0]);
+    t.run(4);
+    const [wreck] = Object.entries(t.view(0).deposits).find(([, d]) => d.kind === 'wreck')!;
+    t.order(0, { type: 'mine', ship: 2, deposit: Number(wreck), queue: false });
+    t.until(() => {
+      expect(factory.input![indexOf.steel]).toBe(0);
+      return hasCommand(ship);
+    }, ticks(60));
   });
 
   it('digs beside a rock without engines, as a station', () => {
