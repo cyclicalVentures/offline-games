@@ -23,7 +23,7 @@ import { contractFor, traderAccounts } from './traders';
 import { makeWorld, nextArrival } from './world';
 
 /** Bump when a saved match from an older build can no longer continue. */
-export const SCHEMA = 4;
+export const SCHEMA = 5;
 
 export interface Setup {
   match: string;
@@ -76,6 +76,7 @@ export function newHull(corp: Corp, name: string, modules: readonly Placed[]): H
     rules: [],
     transfers: [],
     leaving: null,
+    touched: null,
     building: true,
     meter: { delivered: Array(10).fill(0), used: Array(10).fill(0) },
   };

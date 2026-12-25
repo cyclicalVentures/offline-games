@@ -2,6 +2,7 @@ import {
   CELL,
   MODULES,
   boxOf,
+  cellOf,
   centreOf,
   cellsOf,
   frontOf,
@@ -59,6 +60,10 @@ export interface Plan {
   radius: number;
   /** The same without plans, which is all that others can see. */
   shell: number;
+  /** Half its width when seen from the front. */
+  beam: number;
+  /** Middles of the finished cells along its edge, seen from the pivot. */
+  rim: Cell[];
   access: Map<number, number[]>;
 }
 const plans = new WeakMap<Hull, Plan>();
@@ -80,6 +85,8 @@ export function planOf(hull: Hull): Plan {
     shields: [],
     radius: 0,
     shell: 0,
+    beam: 0,
+    rim: [],
     access: new Map(),
   };
   for (const part of hull.parts) {
@@ -102,9 +109,16 @@ export function planOf(hull: Hull): Plan {
           dy = cy * CELL - hull.pivot.y;
         const far = Math.ceil(Math.sqrt(dx * dx + dy * dy));
         plan.radius = Math.max(plan.radius, far);
+        plan.beam = Math.max(plan.beam, Math.abs(dy));
         if (part.phase !== 'planned') plan.shell = Math.max(plan.shell, far);
       }
   }
+  const solid = (cell: number) => (plan.at.get(cell)?.phase ?? 'planned') !== 'planned';
+  for (const cell of plan.at.keys())
+    if (solid(cell) && [0, 1, 2, 3].some((d) => !solid(beside(cell, d)))) {
+      const { x, y } = cellOf(cell);
+      plan.rim.push({ x: (x + 0.5) * CELL - hull.pivot.x, y: (y + 0.5) * CELL - hull.pivot.y });
+    }
   plan.walk.sort((a, b) => a - b);
   plans.set(hull, plan);
   return plan;
@@ -177,6 +191,10 @@ export function loadOf(hull: Hull): number {
   }
   return sum;
 }
+
+/** What a hull weighs with everything aboard. Plans weigh nothing. */
+export const massOf = (hull: Hull) =>
+  hull.parts.reduce((sum, p) => sum + (p.phase === 'planned' ? 0 : defOf(p).mass), loadOf(hull));
 
 const motions = new WeakMap<Hull, { key: string; motion: Motion }>();
 /** How the hull handles right now, with the thrusters that have energy. */

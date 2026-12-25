@@ -159,6 +159,8 @@ export interface Hull {
   transfers: Transfer[];
   /** Set while it waits for its robots before parting or flying off. */
   leaving: Tick | null;
+  /** When it last touched another ship. */
+  touched: Tick | null;
   /** True until its first complete, working layout. */
   building: boolean;
   /** Ten one-second buckets of energy delivered and used. */
@@ -175,6 +177,8 @@ export interface Waypoint {
   airlocks?: [number, number];
   /** For an attack: the part to aim at. */
   aim?: number;
+  /** While the ship touches others on its way there: since when, and where it was then. */
+  held?: { since: Tick; x: number; y: number };
 }
 
 export interface Transfer {

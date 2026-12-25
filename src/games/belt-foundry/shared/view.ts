@@ -405,6 +405,8 @@ export type NoticeCode =
   | 'moduleBuilt'
   | 'shipReady'
   | 'arrived'
+  /** Other ships are in the way, and yours gave up on that stop. */
+  | 'blocked'
   | 'attacked'
   /** The module your ship was told to attack is gone, and so is the order. */
   | 'targetGone'

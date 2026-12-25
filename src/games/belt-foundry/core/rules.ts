@@ -43,6 +43,13 @@ export const MAX_ROUTE = 24;
 export const MAX_TRANSFERS = 8;
 /** Close enough to count as arrived, in world units, units a second and heading units. */
 export const ARRIVE = { near: 250, slow: 600, turned: 364 };
+/** A ship that touches others and has not got this far for this long gives up on its order. */
+export const HELD = { wait: ticks(10), far: 2 * CELL };
+/**
+ * How hard a ship holds its place while others push it, in world units a second
+ * each second. The same for every ship, so weight decides who can move whom.
+ */
+export const HOLD = 0.6 * CELL;
 /** Sight of a hull with no working command module. */
 export const BARE_SIGHT = 18 * CELL;
 
@@ -174,4 +181,4 @@ export const CONTRACTS = {
 };
 
 /** Bump with any change that makes the same commands lead to another match. */
-export const RULES_VERSION = 4;
+export const RULES_VERSION = 5;
