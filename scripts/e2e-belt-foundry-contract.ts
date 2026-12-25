@@ -36,103 +36,89 @@ try {
   await key('solo');
   await key('rivals:1');
   await key('start');
-  await key('skip');
+  const at = (name: string) => p.locator('[data-do="' + name + '"]:visible').first();
+  const snap = async (name: string) => {
+    const folder = process.env.BELT_SHOTS;
+    if (folder) await p.screenshot({ path: folder + '/' + name + '.png' });
+  };
+  const widths = [
+    [956, 440],
+    [568, 320],
+    [390, 844],
+    [1280, 800],
+  ];
+  for (const [width, height] of widths) {
+    await p.setViewportSize({ width, height });
+    await p.waitForTimeout(230);
+    await snap('contract-' + width);
+  }
+  await p.setViewportSize({ width: 956, height: 440 });
   await key('move');
-  await p.touchscreen.tap(415, 133);
+  await p.touchscreen.tap(600, 200);
+  assert.deepEqual(await log(), []);
+  await key('confirm');
   await key('find');
-  await key('site:a0');
+  await key('site:2');
   await key('mine');
-  await key('depot');
-  await key('approach');
-  await key('cargo');
-  await key('cargoItem:iron');
-  await key('transfer');
+  await key('collect');
+  await key('systems');
+  await p
+    .getByRole('button', { name: /Storage room/ })
+    .first()
+    .tap();
+  await snap('contract-storage');
+  await key('filter');
+  await key('none');
+  await key('allow:iron');
+  await key('setFilter');
+  await key('priority:high');
   await key('close');
-  await key('jobs');
-  await key('job:energy');
-  await key('priority:8');
-  await key('close');
-  await key('page:build');
-  await key('part:corridor');
+  await key('build');
+  await key('category:Industry');
+  await key('partInfo:fab1');
+  await snap('contract-facts');
+  await key('use:fab1');
+  await snap('contract-grid');
   await key('place');
-  await key('materials');
-  await key('construct');
-  await key('page:exchange');
+  await key('undo');
+  await key('redo');
+  await key('apply');
+  await key('newShip');
+  await key('apply');
+  await snap('contract-launch');
+  await key('confirm');
+  await key('exchange');
   await key('good:steel');
+  await snap('contract-market');
   await key('side:buy');
-  await p.locator('[name=price]').fill('10.05');
+  await p.locator('[name=qty]').fill('8');
+  await p.locator('[name=budget]').fill('32');
   await key('review');
-  assert.ok(!(await log()).some((c) => c.type === 'placeOrder'));
+  await snap('contract-review');
   await key('submit');
-  await p.getByText('Not enough free credits.').waitFor();
   const commands = await log();
   assert.deepEqual(
     commands.map((c) => c.type),
-    ['move', 'mine', 'visitDepot', 'transfer', 'setTaskPriority', 'build', 'placeOrder'],
+    ['move', 'mine', 'setCollect', 'setStorage', 'setPriority', 'refit', 'buildShip', 'placeOrder'],
   );
-  assert.deepEqual(commands[3], { type: 'transfer', ship: 1, with: 'depot', load: {}, unload: { iron: 1 } });
-  assert.deepEqual(commands[6], {
-    type: 'placeOrder',
-    good: 'steel',
-    qty: 1,
-    kind: 'market',
-    limit: 1005,
-    maxSpend: 1005,
-    stop: null,
-    side: 'buy',
-  });
-  await key('page:map');
-  await key('fleet');
-  await key('ship:2');
-  await key('fleet');
-  await p.locator('[name="detail.2.name"]').fill('Pioneer');
-  await key('rename');
-  await key('dock:1');
-  await key('fleet');
-  await key('follow:1');
-  await key('cargo');
-  await key('cargoItem:iron');
-  await p.locator('[name="detail.2.iron.min"]').fill('3');
-  await p.locator('[name="detail.2.iron.max"]').fill('6');
-  await key('rule');
-  await key('close');
-  await key('fleet');
-  await key('group:1');
-  await key('group:2');
-  await key('formation');
-  await p.mouse.move(300, 200);
-  await p.mouse.down();
-  await p.mouse.move(475, 200, { steps: 5 });
-  assert.equal(await p.locator('[data-ghost]').count(), 2);
-  await p.mouse.up();
-  await key('portfolio');
-  await key('cancel:1');
-  const more = (await log()).slice(7);
-  assert.deepEqual(more.slice(0, 4), [
-    { type: 'rename', ship: 2, name: 'Pioneer' },
-    { type: 'dock', ship: 2, target: 1, queue: false },
-    { type: 'follow', ship: 2, target: 1 },
-    { type: 'setStockRule', ship: 2, good: 'iron', min: 3, max: 6 },
-  ]);
-  const group = more[4];
-  assert.ok(group.type === 'move' && !group.queue);
+  const add = commands.find((c) => c.type === 'refit')!;
   assert.deepEqual(
-    group.moves.map((m) => m.ship),
-    [1, 2],
+    add.modules.filter((m) => m.id === null).map((m) => m.type),
+    ['fab1'],
   );
-  assert.ok(group.moves[0].x < group.moves[1].x);
-  assert.deepEqual(more[5], { type: 'cancelOrder', order: 1 });
-  await key('close');
-  await key('menu');
-  await key('pause');
-  await key('resume');
-  await key('menu');
-  await key('exit');
-  await p.locator('.bf .home').waitFor();
+  assert.deepEqual(commands.at(-1), {
+    type: 'placeOrder',
+    kind: 'market',
+    side: 'buy',
+    good: 'steel',
+    qty: 8,
+    limit: null,
+    stop: null,
+    maxSpend: 3200,
+  });
+  assert.equal(await at('submit').isEnabled(), true);
   assert.deepEqual(errors, []);
-  console.log(
-    'Launcher, thirteen typed intents, explicit order confirmation, refusal, pause, resume and exit passed.',
-  );
+  console.log('PASS. Launcher session spy recorded', commands.map((c) => c.type).join(', '));
 } finally {
   await browser.close();
   await server.close();

@@ -4,38 +4,18 @@ import { stepper, tabs } from './widgets';
 import { preview, type Instrument, cents } from './presentation';
 
 import { badge } from './atlas';
-import { CREDIT, GOOD_INFO, type Command, type View } from '../shared';
+import { quote, UNFILLED_WORDS, CREDIT, GOOD_INFO, type Command, type View } from '../shared';
 import { words, displayTime } from './presentation';
 export const good = (item: Instrument) => badge(item.id);
 
 export function sweep(item: Instrument, buy: boolean, qty: number, budget: number) {
-  let cash = 0,
-    size = 0,
-    worst = 0,
-    reason = buy ? 'no offers' : 'no bids';
-  for (const [price, units] of buy ? item.book.asks : item.book.bids) {
-    const want = Math.min(units, qty - size);
-    const take = buy ? Math.min(want, Math.floor((cents(budget) - cash) / price)) : want;
-    if (take > 0) {
-      size += take;
-      cash += price * take;
-      worst = price;
-    }
-    if (size === qty) {
-      reason = '';
-      break;
-    }
-    if (take < want) {
-      reason = 'budget reached';
-      break;
-    }
-  }
+  const q = quote(item.book, buy ? 'buy' : 'sell', qty, { maxSpend: buy ? cents(budget) : null });
   return {
-    size,
-    cost: cash / CREDIT,
-    worst: worst / CREDIT,
-    avg: size ? cash / CREDIT / size : undefined,
-    reason,
+    size: q.filled,
+    cost: q.cash / CREDIT,
+    worst: (q.worst ?? 0) / CREDIT,
+    avg: q.filled ? q.cash / CREDIT / q.filled : undefined,
+    reason: q.why ? UNFILLED_WORDS[q.why] : '',
   };
 }
 
@@ -47,8 +27,8 @@ export function orders(v: View) {
         const open = o.state === 'open' || o.state === 'waiting';
         const left = o.qty - o.filled;
         return `<div class="rule"><div class="row"><b>${words(o.side)} · ${GOOD_INFO[o.good].name}</b>${open ? button('cancelOrder:' + id, 'Cancel') : displayTime(o.placed)}</div>
-      ${words(o.kind)} ${o.kind !== 'market' ? 'at ' + fmt(o.limit / CREDIT) : ''} ${o.stop ? ' · Trigger ' + fmt(o.stop / CREDIT) : ''}
-      <p>Filled ${o.filled}/${o.qty} · ${fmt(o.cash / CREDIT)} cr${left ? ' · ' + left + ' ' + words(o.state) : ''}</p></div>`;
+      ${words(o.kind)} ${o.limit !== null ? 'at ' + fmt(o.limit / CREDIT) : ''} ${o.stop ? ' · Trigger ' + fmt(o.stop / CREDIT) : ''}
+      <p>Filled ${o.filled}/${o.qty} · ${fmt(o.cash / CREDIT)} cr${left ? ' · ' + left + ' ' + (o.why ? 'unfilled. ' + UNFILLED_WORDS[o.why] : words(o.state)) : ''}</p></div>`;
       })
       .join('') +
     '<h3>Recent fills</h3>' +
@@ -122,7 +102,7 @@ export class Exchange {
     const side = buy ? item.asks : item.bids;
     this.price = side[0]?.[0] ?? 1;
     this.trigger = this.price;
-    this.budget = Math.max(0.01, Math.min(available, preview(item.book, true, n).cost || this.price * n));
+    this.budget = Math.max(0.01, available);
     this.kind = 'market';
   }
   depth(item: Instrument) {
@@ -132,7 +112,7 @@ export class Exchange {
     const side = (
       rows: [number, number][],
       sell: boolean,
-    ) => `<div><div class="row"><span>${sell ? 'Asks' : 'Bids'}</span><small>Units</small></div>
+    ) => `<div><div class="row"><span>${sell ? 'Asks' : 'Bids'}</span><small>${sell ? item.book.depth.asks : item.book.depth.bids} units</small></div>
       ${
         rows.length
           ? rows
@@ -168,14 +148,14 @@ export class Exchange {
       kind: this.kind,
       good: item.id,
       qty: this.qty,
-      limit: this.kind === 'market' ? 1 : cents(this.price),
+      limit: this.resting ? cents(this.price) : null,
       stop: this.stop ? cents(this.trigger) : null,
-      maxSpend: this.kind === 'market' && this.buy ? cents(this.budget) : null,
+      maxSpend: !this.resting && this.buy ? cents(this.budget) : null,
     };
   }
   preview(item: Instrument, cash: number, space: number) {
     const side = this.buy ? item.asks : item.bids;
-    const market = this.kind === 'market';
+    const market = !this.resting;
     const walk = sweep(item, this.buy, this.qty, this.budget);
     const p = market ? walk : preview(item.book, this.buy, this.qty, this.price);
     const dollars = market ? (this.buy ? this.budget : 1) : this.price;
@@ -196,14 +176,15 @@ export class Exchange {
             ? 'Unload more stock or cancel a sell order.'
             : '';
     const diff = p.avg === undefined ? 0 : Math.abs(p.avg / side[0][0] - 1) * 100;
-    const summary = market
-      ? `Estimated fill ${p.size}/${this.qty} · ${fmt(p.cost)} cr${walk.reason ? ' · ' + (this.qty - p.size) + ' unfilled, ' + walk.reason : ''}`
-      : this.stop
-        ? 'Waits for a trade to cross ' + fmt(this.trigger) + '. Quotes cannot trigger it.'
-        : !p.size
-          ? 'No immediate fill. ' +
-            (this.resting ? 'Remainder rests on the book.' : 'Unfilled quantity cancels.')
-          : `Estimated ${p.size}/${this.qty} · ${fmt(p.cost)} cr · avg ${fmt(p.avg!)} · ${fmt(diff)}% slippage`;
+    const summary =
+      market && !this.stop
+        ? `Estimated fill ${p.size}/${this.qty} · ${fmt(p.cost)} cr${walk.reason ? ' · ' + (this.qty - p.size) + ' unfilled, ' + walk.reason : ''}`
+        : this.stop
+          ? 'Waits for a trade to cross ' + fmt(this.trigger) + '. Quotes cannot trigger it.'
+          : !p.size
+            ? 'No immediate fill. ' +
+              (this.resting ? 'Remainder rests on the book.' : 'Unfilled quantity cancels.')
+            : `Estimated ${p.size}/${this.qty} · ${fmt(p.cost)} cr · avg ${fmt(p.avg!)} · ${fmt(diff)}% slippage`;
     const reserve = this.buy
       ? `Max ${fmt(locked)} cr · ${this.qty} space${this.qty === 1 ? '' : 's'}`
       : market
@@ -217,10 +198,10 @@ export class Exchange {
       `<div class="row">${button('digits:' + name, title, 'keypad', 'plain field-label')}${stepper(name, title, value, name === 'qty' ? 1 : 0.01, name === 'qty' ? 100000 : 1000000)}</div>`;
     const { problem, summary, reserve } = this.preview(item, cash, space);
     const inputs = this.review
-      ? `<div class="stack trade-intent"><small>${types[this.kind]} order</small><h3>${label} ${this.qty} ${esc(item.label)}</h3><span>${this.kind === 'market' ? (this.buy ? 'Budget ' + fmt(this.budget) + ' cr total' : 'At available bids') : (this.buy ? 'At most ' : 'At least ') + fmt(this.price) + ' cr each'}</span>
+      ? `<div class="stack trade-intent"><small>${types[this.kind]} order</small><h3>${label} ${this.qty} ${esc(item.label)}</h3><span>${!this.resting ? (this.buy ? 'Budget ' + fmt(this.budget) + ' cr total' : 'At available bids') : (this.buy ? 'At most ' : 'At least ') + fmt(this.price) + ' cr each'}</span>
       ${this.stop ? '<span>Trigger ' + fmt(this.trigger) + ' cr</span>' : ''}</div>`
       : `<div class="stack trade-fields">${field('qty', 'Quantity', this.qty)}
-      ${this.kind === 'market' ? (this.buy ? field('budget', 'Total budget', this.budget) : '') : field('price', this.resting ? 'Limit price' : this.buy ? 'Cap each' : 'Floor each', this.price)}
+      ${!this.resting ? (this.buy ? field('budget', 'Total budget', this.budget) : '') : field('price', 'Limit price', this.price)}
       ${this.stop ? field('trigger', 'Trigger', this.trigger) : ''}</div>`;
     return `<div class="ticket-body" data-key="ticket">${inputs}
     <div class="stack estimate">

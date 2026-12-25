@@ -8,7 +8,7 @@ import {
   type OpenOptions,
   type SessionChange,
 } from '../src/games/belt-foundry/shared';
-import { sample } from '../src/games/belt-foundry/ui/fixture';
+import { sample } from './belt-foundry-fixture';
 
 const log: Command[] = [];
 Object.assign(window, { intentLog: log });

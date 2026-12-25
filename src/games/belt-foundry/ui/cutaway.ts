@@ -1,14 +1,16 @@
 import {
-  CELL,
+  doorsOf,
+  spotIn,
+  SLOT_SPOTS,
+  progressAt,
+  toRadians,
   MODULES,
   boxOf,
-  cellsOf,
   RECIPES,
   type Good,
   type OwnModuleView,
   type Placed,
   type RivalModuleView,
-  type Stock,
 } from '../shared';
 import {
   box,
@@ -69,12 +71,12 @@ export function shell(c: Pen, pieces: Placed[], s: number, color: string) {
   }
 }
 
-export function room(c: Pen, m: Placed, s: number, live?: RivalModuleView, selected = false) {
+export function room(c: Pen, m: Placed, s: number, live?: RivalModuleView | OwnModuleView, selected = false) {
   const d = MODULES[m.type],
     b = boxOf(m),
     w = b.w * s,
     h = b.h * s;
-  const planned = live && !live.built;
+
   c.save();
   c.translate(m.x * s, m.y * s);
   if (s < 6) {
@@ -84,25 +86,23 @@ export function room(c: Pen, m: Placed, s: number, live?: RivalModuleView, selec
       0,
       w,
       h,
-      planned
-        ? '#374761'
-        : d.hold
-          ? brass
-          : d.reactor
-            ? '#fb883c'
-            : d.weapon
-              ? coral
-              : d.thrust
-                ? '#5192b3'
-                : d.factory
-                  ? mint
-                  : trim,
+      d.storage
+        ? brass
+        : d.reactor
+          ? '#fb883c'
+          : d.weapon
+            ? coral
+            : d.thrust
+              ? '#5192b3'
+              : d.fab
+                ? mint
+                : trim,
     );
     c.restore();
     return;
   }
   box(c, 0, 0, w, h, ink);
-  if (planned) c.globalAlpha *= 0.38;
+
   box(c, s * 0.023, s * 0.023, w - s * 0.046, h - s * 0.046, '#96afbe', s * 0.065);
   box(c, s * 0.04, s * 0.085, w - s * 0.08, h - s * 0.11, '#30435a', s * 0.055);
   box(c, s * 0.065, s * 0.09, w - s * 0.13, h - s * 0.17, selected ? '#4c6d77' : '#516678', s * 0.045);
@@ -125,7 +125,26 @@ export function room(c: Pen, m: Placed, s: number, live?: RivalModuleView, selec
       );
   }
   c.restore();
-  if (live && live.built && live.health < 100) {
+  if (live?.aim !== undefined) {
+    c.save();
+    c.translate(w / 2, h / 2);
+    c.rotate(toRadians(live.aim));
+    line(c, ink, s * 0.21, 0, 0, s * 0.77, 0);
+    line(c, trim, s * 0.1, 0, 0, s * 0.74, 0);
+    c.restore();
+  }
+  if (live?.burn?.[0]) {
+    const [push, side] = live.burn;
+    c.save();
+    c.translate(w / 2, h / 2);
+    c.rotate((m.rot * Math.PI) / 2);
+    c.translate(d.w * s * 0.5, 0);
+    c.rotate(side * 0.28);
+    poly(c, '#2cc9ff99', 0, -s * 0.28, s * push * 0.53, 0, 0, s * 0.28);
+    poly(c, '#e1ffff', 0, -s * 0.16, s * push * 0.32, 0, 0, s * 0.16);
+    c.restore();
+  }
+  if (live && live.health < 100) {
     c.save();
     c.scale(w / 100, h / 100);
     if (live.health < 55) box(c, 0, 0, 100, 100, '#4e1b2388');
@@ -139,64 +158,56 @@ export function room(c: Pen, m: Placed, s: number, live?: RivalModuleView, selec
     c.restore();
   }
   c.restore();
-  if (planned) outline(c, m, s, brass, true);
+
   if (selected) outline(c, m, s, brass);
 }
 
 export function doors(c: Pen, modules: Placed[], s: number) {
   if (s < 12) return;
-  const cells = new Map<number, Placed>();
-  const key = (x: number, y: number) => x + y * 1024;
-  for (const m of modules) for (const p of cellsOf(m)) cells.set(key(p.x, p.y), m);
-  for (const m of modules) {
-    for (const p of cellsOf(m))
-      for (const vertical of [false, true]) {
-        const n = cells.get(key(p.x + Number(!vertical), p.y + Number(vertical)));
-        if (!n || n === m || !MODULES[m.type].walk || !MODULES[n.type].walk) continue;
-        c.save();
-        c.translate((p.x + (vertical ? 0.5 : 1)) * s, (p.y + (vertical ? 1 : 0.5)) * s);
-        if (vertical) c.rotate(Math.PI / 2);
-        c.scale(s, s);
-        if (m.type === 'corridor' && n.type === 'corridor') {
-          box(c, -0.2, -0.43, 0.4, 0.86, '#64788a');
-          for (const j of [-0.48, 0.42]) box(c, -0.51, j, 1.02, 0.055, '#91a8b8');
-        } else {
-          box(c, -0.145, -0.215, 0.29, 0.43, '#6f8996');
-          for (const j of [-0.315, 0.215]) {
-            box(c, -0.15, j, 0.3, 0.1, ink);
-            box(c, -0.11, j + 0.02, 0.22, 0.06, mint);
-          }
-          for (const j of [-0.15, -0.04, 0.07]) box(c, -0.025, j, 0.05, 0.07, trim);
-        }
-        c.restore();
-      }
-  }
-}
-function bins(c: Pen, stock: Stock, w: number, h: number, turn: number) {
-  const items = stockKinds(stock);
-  const cols = Math.max(2, Math.ceil(Math.sqrt((Math.max(4, items.length) * w) / h)));
-  const rows = Math.max(2, Math.ceil(items.length / cols));
-  const a = (w * 0.78) / cols,
-    b = (h * 0.77) / rows,
-    size = Math.min(a, b);
-  for (const [i, g] of items.entries()) {
-    const x = w * 0.11 + a * (0.5 + (i % cols)),
-      y = h * 0.115 + b * (0.5 + Math.floor(i / cols));
+  for (const door of doorsOf(modules)) {
     c.save();
-    c.translate(x, y);
-    c.rotate(-turn);
-    box(c, -size * 0.49, -size * 0.48, size * 0.98, size * 0.96, '#0a1929ed', size * 0.07);
-    const n = stock[g]!;
-    if (n > 1) packet(c, g, -size * 0.1, -size * 0.14, size * 0.68);
-    packet(c, g, size * 0.06, -size * 0.05, size * 0.79);
-    if (size >= 15) print(c, 0, size * 0.31, String(n), 'white', Math.min(size * 0.46, 16));
+    c.translate((door.x + 0.5) * s, (door.y + 0.5) * s);
+    c.rotate((door.side * Math.PI) / 2);
+    c.scale(s, s);
+    c.translate(0.5, 0);
+    if (door.kind === 'open') {
+      box(c, -0.22, -0.43, 0.44, 0.86, '#64788a');
+      for (const j of [-0.48, 0.42]) box(c, -0.51, j, 1.02, 0.055, '#91a8b8');
+    } else if (door.kind === 'hatch') {
+      box(c, -0.15, -0.22, 0.19, 0.44, ink);
+      for (const j of [-0.16, -0.04, 0.08]) box(c, -0.11, j, 0.11, 0.07, brass);
+    } else {
+      box(c, -0.145, -0.215, 0.29, 0.43, '#6f8996');
+      for (const j of [-0.315, 0.215]) {
+        box(c, -0.15, j, 0.3, 0.1, ink);
+        box(c, -0.11, j + 0.02, 0.22, 0.06, mint);
+      }
+      for (const j of [-0.15, -0.04, 0.07]) box(c, -0.025, j, 0.05, 0.07, trim);
+    }
     c.restore();
   }
+}
+function bins(c: Pen, m: OwnModuleView, s: number, turn: number) {
+  const size = 0.47 * s;
+  m.storage?.stacks.forEach((stack, i) => {
+    const p = spotIn(m, SLOT_SPOTS[i]);
+    c.save();
+    c.translate((p.x - m.x) * s, (p.y - m.y) * s);
+    box(c, -size / 2, -size / 2, size, size, ink, 2);
+    if (stack) {
+      const [g, n] = stack;
+      c.rotate(-turn);
+      if (n > 1) packet(c, g, -size * 0.1, -size * 0.12, size * 0.75);
+      packet(c, g, size * 0.06, -size * 0.02, size * 0.78);
+      if (size >= 15) print(c, 0, size * 0.29, String(n), 'white', Math.min(size * 0.51, 18));
+    }
+    c.restore();
+  });
 }
 function binRow(c: Pen, items: Good[], x: number, y: number, size: number) {
   for (const [i, g] of items.entries()) packet(c, g, x + i * size, y, size);
 }
-export function readout(c: Pen, m: OwnModuleView, s: number, turn: number) {
+export function readout(c: Pen, m: OwnModuleView, s: number, turn: number, tick = 0) {
   if (s < 14) return;
   const b = boxOf(m),
     w = b.w * s,
@@ -204,10 +215,19 @@ export function readout(c: Pen, m: OwnModuleView, s: number, turn: number) {
   c.save();
   c.translate(m.x * s, m.y * s);
   const d = MODULES[m.type];
-  if (m.built && d.hold) bins(c, m.input ?? {}, w, h, turn);
-  if (m.built && m.factory?.good) {
-    const f = m.factory,
-      g = m.factory.good;
+  if (m.storage) bins(c, m, s, turn);
+  if (d.posts)
+    for (const post of d.posts) {
+      const p = spotIn(m, post);
+      const x = (p.x - m.x) * s,
+        y = (p.y - m.y) * s;
+      disc(c, x, y, s * 0.2, '#132136bf');
+      disc(c, x, y, s * 0.14, '#415462');
+      disc(c, x, y, s * 0.09, ink);
+    }
+  if (m.fab?.good) {
+    const f = m.fab,
+      g = m.fab.good;
     const inputs = stockKinds(RECIPES[g].inputs),
       k = Math.min(w / (inputs.length + 3), h * 0.38, 32);
     const row = (inputs.length + 2) * k;
@@ -217,10 +237,10 @@ export function readout(c: Pen, m: OwnModuleView, s: number, turn: number) {
     poly(c, mint, x - k * 0.35, h * 0.5 - k * 0.23, x, h * 0.5, x - k * 0.35, h * 0.5 + k * 0.23);
     packet(c, g, (w + row - k) / 2, h * 0.5, k);
     box(c, (w - row) / 2, h * 0.5 + k * 0.61, row, k * 0.14, ink);
-    box(c, (w - row) / 2, h * 0.5 + k * 0.61, (row * f.progress) / 100, k * 0.14, mint);
+    box(c, (w - row) / 2, h * 0.5 + k * 0.61, f.batch ? row * progressAt(f.batch, tick) : 0, k * 0.14, mint);
   }
-  if (d.weapon?.steel && m.input?.steel) packet(c, 'steel', w * 0.25, h * 0.72, 0.32 * s);
-  if (m.energy && m.built) {
+  if (d.weapon?.steel && m.input?.stock.steel) packet(c, 'steel', w * 0.25, h * 0.72, 0.32 * s);
+  if (m.energy) {
     const { stored, capacity } = m.energy;
     const length = Math.min(w * 0.58, 1.15 * s),
       left = (w - length) / 2,
@@ -230,33 +250,45 @@ export function readout(c: Pen, m: OwnModuleView, s: number, turn: number) {
     box(c, left, y, (length * stored) / Math.max(capacity, 1), s * 0.09, brass);
     for (let i = 1; i < 4; i++) box(c, left + length * i * 0.25, y, 1, s * 0.09, ink);
   }
-  if (m.built && d.thrust && m.status === 'working') {
-    c.save();
-    c.translate(w * 0.5, h * 0.5);
-    c.rotate((m.rot * Math.PI) / 2);
-    const edge = d.w * s * 0.5;
-    poly(c, '#2cc9ff99', edge, -s * 0.28, edge + s * 1.24, 0, edge, s * 0.28);
-    poly(c, '#e1ffff', edge, -s * 0.16, edge + s * 0.7, 0, edge, s * 0.16);
-    c.restore();
+  c.restore();
+}
+
+export function statePin(c: Pen, m: OwnModuleView, s: number, turn: number) {
+  if (s < 20 || m.type === 'corridor' || m.type === 'plating' || m.type === 'wedge') return;
+  const size = Math.min(19, Math.max(10, s * 0.32)),
+    b = m.status.blockers[0];
+  c.save();
+  c.translate(m.x * s + size * 0.67, m.y * s + size * 0.66);
+  c.rotate(-turn);
+  if (!b) {
+    const active = m.status.state === 'running';
+    disc(c, 0, 0, size * 0.37, ink);
+    disc(c, 0, 0, size * 0.24, active ? mint : trim);
+  } else {
+    const color =
+      ('supply' in b && b.supply === 'coming') || (b.code === 'noOperator' && b.bot === 'coming')
+        ? frost
+        : b.code === 'stockTarget' || b.code === 'noTarget'
+          ? trim
+          : coral;
+    disc(c, 0, 0, size * 0.63, color);
+    disc(c, 0, 0, size * 0.51, ink);
+    if (b.code === 'noEnergy' || b.code === 'noMaterial')
+      packet(c, b.code === 'noEnergy' ? 'energy' : b.good, 0, 0, size);
+    else {
+      const marks = {
+        off: '×',
+        damaged: '!',
+        noOperator: 'B',
+        unreachable: '×',
+        noRecipe: '?',
+        stockTarget: '✓',
+        outputFull: '↑',
+        noTarget: '–',
+        noCommand: '!',
+      };
+      print(c, 0, 0, marks[b.code], color, size * 0.8);
+    }
   }
   c.restore();
-}
-export function statePin(c: Pen, m: OwnModuleView, s: number, turn: number) {
-  if (s < 20 || m.type === 'corridor' || m.type === 'armor') return;
-  const size = Math.min(18, Math.max(10, s * 0.32));
-  c.save();
-  c.translate(m.x * s + size * 0.62, m.y * s + size * 0.6);
-  c.rotate(-turn);
-  const ok = m.status === 'working',
-    idle = m.status === 'idle';
-  const color = ok ? mint : idle ? trim : !m.built ? frost : coral;
-  disc(c, 0, 0, size * (idle ? 0.28 : 0.57), ink);
-  if (ok) poly(c, color, -size * 0.14, -size * 0.27, size * 0.32, 0, -size * 0.14, size * 0.27);
-  else if (idle) disc(c, 0, 0, size * 0.17, color);
-  else if (m.status === 'noEnergy') packet(c, 'energy', 0, 0, size * 0.93);
-  else print(c, 0, 0, m.built ? '!' : '+', color, size * 0.88);
-  c.restore();
-}
-export function hullPoint(p: { x: number; y: number }, s: number) {
-  return { x: (p.x * s) / CELL, y: (p.y * s) / CELL };
 }

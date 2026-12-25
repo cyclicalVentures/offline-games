@@ -1,6 +1,12 @@
 import {
   CELL,
-  TICK_RATE,
+  botAt,
+  pileAt,
+  BOT_RANGE,
+  centreOf,
+  toWorld,
+  pivotOf,
+  type Placed,
   boxOf,
   toHull,
   toRadians,
@@ -9,8 +15,6 @@ import {
   type Pose,
   type View,
   type BeltSession,
-  type DepositView,
-  type WorkerView,
   type OwnShipView,
   GOOD_INFO,
 } from '../shared';
@@ -29,12 +33,11 @@ import {
   frost,
   coral,
   trim,
-  stockKinds,
   type Pen,
 } from './atlas';
-import { shell, room, doors, readout, statePin, surface, hullPoint, outline } from './cutaway';
+import { shell, room, doors, readout, statePin, surface, outline } from './cutaway';
 import { Camera, distance, type Point } from './gestures';
-import { position } from './presentation';
+import { asteroid } from './rocks';
 import { contains } from './plan';
 
 export type Picked =
@@ -46,6 +49,7 @@ export interface SceneState {
   ship: number;
   focus?: Picked;
   goal?: Course;
+  blueprint?: Placed[];
   queue: boolean;
   follow: boolean;
 }
@@ -63,11 +67,6 @@ function ring(c: Pen, p: Point, r: number, color: string, fill?: string) {
 }
 function onScreen(cam: Camera, p: Point, r: number) {
   return p.x + r >= 0 && p.x - r <= cam.width && p.y + r >= 0 && p.y - r <= cam.height;
-}
-
-export function atDeposit(d: DepositView, tick: number) {
-  const dt = d.live ? clamp((tick - d.at) / TICK_RATE, 0, 1) : 0;
-  return { x: d.x + d.vx * dt, y: d.y + d.vy * dt };
 }
 
 function ground(c: Pen, cam: Camera, v: View) {
@@ -104,7 +103,7 @@ function ground(c: Pen, cam: Camera, v: View) {
         12,
       );
   }
-  ring(c, cam.project(depot), (depot.radius + depot.reach) * s, '#82eaf868');
+  ring(c, cam.project(depot), (depot.radius + BOT_RANGE) * s, '#82eaf868');
   ring(c, cam.project({ x: 0, y: 0 }), radius * s, '#e3e5f2c4');
   c.setLineDash([]);
 }
@@ -124,21 +123,6 @@ function depotArt(c: Pen, x: number, y: number, r: number) {
   }
   for (const [i, color] of [ink, trim, '#32405a', ink, frost].entries()) disc(c, 0, 0, 47 - i * 7, color);
   poly(c, ink, -12, -4, 0, -12, 12, -4, 12, 9, -12, 9);
-  c.restore();
-}
-
-function asteroid(c: Pen, d: DepositView, p: Point, r: number) {
-  const kinds = stockKinds(d.stock);
-  const g = kinds[0];
-  if (d.kind === 'debris' && g) {
-    packet(c, g, p.x, p.y, clamp(r * 2, 9, 32));
-    return;
-  }
-  c.save();
-  c.translate(p.x, p.y);
-  if (!d.live) c.globalAlpha = 0.52;
-  disc(c, 0, 0, r, '#465069');
-  if (g) packet(c, g, 0, 0, clamp(r, 7, 24));
   c.restore();
 }
 
@@ -201,7 +185,7 @@ function effects(c: Pen, cam: Camera, v: View, tick: number) {
 
 export function roomAt(s: ShipView, pose: Pose, p: Point) {
   const local = toHull(pose, s.pivot, p);
-  const hit = Object.entries(s.modules).find(([, m]) =>
+  const hit = [...Object.entries(s.modules), ...Object.entries(s.own ? s.ghosts : {})].find(([, m]) =>
     contains(m, { x: local.x / CELL, y: local.y / CELL }),
   );
   return hit ? +hit[0] : undefined;
@@ -295,7 +279,7 @@ export class Belt {
     this.hits = [];
     this.labels = [];
     const tick = session.pause ? v.tick : clamp(session.poses.time(now), v.tick - 3, v.tick + 1);
-    const pose = (id: number) => (session.pause ? v.ships[id] : (session.poses.at(id, now) ?? v.ships[id]));
+    const pose = (id: number) => (!session.pause && session.poses.at(id, now)) || v.ships[id] || v.rocks[id];
     const selected = v.ships[state.ship];
     const pilot = selected?.own ? selected : undefined;
     if (selected && state.follow) {
@@ -310,28 +294,44 @@ export class Belt {
       this.tag(c, depot, r, 'Depot', brass);
       this.hits.push({ p: depot, r, pick: { kind: 'depot' } });
     }
-    for (const [id, d] of Object.entries(v.deposits)) {
-      const p = cam.project(atDeposit(d, tick)),
-        r = Math.max(3, d.radius * cam.scale);
-      if (!onScreen(cam, p, r + 16)) continue;
-      asteroid(c, d, p, r);
-      this.hits.push({ p, r, pick: { kind: 'site', id: +id } });
-      const chosen = state.focus?.kind === 'site' && state.focus.id === +id;
+    const px = cam.scale * CELL;
+    for (const [key, d] of Object.entries(v.rocks)) {
+      const id = Number(key),
+        body = d.live ? pose(id) : d,
+        p = cam.project(body),
+        r = d.radius * cam.scale;
+      if (!onScreen(cam, p, r + 20)) continue;
+      this.hits.push({ p, r, pick: { kind: 'site', id }, pose: body });
+      const chosen = state.focus?.kind === 'site' && state.focus.id === id;
+      if (r >= 5) asteroid(c, d, p, body, px);
+      else disc(c, p.x, p.y, Math.max(2, r), d.live ? '#8e8398' : '#5d6079');
       if (chosen) ring(c, p, r + 4, brass);
-      if (chosen || (d.kind !== 'debris' && cam.scale * CELL > 0.35)) {
-        const g = stockKinds(d.stock)[0];
+      if (d.ores.length && r < 25) {
+        for (const [i, g] of d.ores.slice(0, 3).entries())
+          packet(c, g, p.x + (i - (Math.min(3, d.ores.length) - 1) * 0.5) * 9, p.y, d.live ? 12 : 10);
+      }
+      if (chosen || r >= 9) {
+        const names = d.ores.map(
+          (g) =>
+            (r > 24 ? GOOD_INFO[g].name : GOOD_INFO[g].ticker) +
+            (d.live && d.stock ? ' ' + (d.stock[g] ?? 0) : ' ?'),
+        );
         this.tag(
           c,
           p,
           r,
-          g
-            ? GOOD_INFO[g].name + (d.live ? ' · ' + d.stock[g] : ' ?')
-            : d.kind === 'wreck'
-              ? 'Wreck'
-              : 'Rock',
-          g && d.live ? hue(g) : trim,
+          names.join(' · ') || (d.kind === 'wreck' ? 'Wreck' : 'Rock'),
+          d.ores.length && d.live ? hue(d.ores[0]) : trim,
         );
       }
+    }
+    for (const pile of Object.values(v.piles)) {
+      const p = cam.project(pileAt(pile, tick));
+      if (px < 0.6 || !onScreen(cam, p, 20)) continue;
+      const size = clamp(px * 0.43, 7, 28);
+      disc(c, p.x, p.y, size * 0.59, ink);
+      packet(c, pile.good, p.x, p.y, size);
+      if (px > 27) print(c, p.x + size * 0.55, p.y + size * 0.44, String(pile.n), brass, 11);
     }
     for (const [id, contact] of Object.entries(v.contacts))
       if (!v.ships[+id]) {
@@ -347,7 +347,24 @@ export class Belt {
         ghost(c, cam, pilot, t, i + 1, prev, false);
         prev = t;
       });
-      if (state.goal)
+      if (state.blueprint) {
+        const origin = cam.project(pose(state.ship));
+        ring(c, origin, BOT_RANGE * cam.scale, mint, mint + '12');
+        if (state.goal) {
+          const p = cam.project(state.goal),
+            pivot = pivotOf(state.blueprint);
+          c.save();
+          c.translate(p.x, p.y);
+          c.rotate(toRadians(state.goal.heading ?? pilot.heading));
+          c.translate(-pivot.x * cam.scale, -pivot.y * cam.scale);
+          c.globalAlpha = 0.72;
+          for (const m of state.blueprint) {
+            room(c, m, px);
+            outline(c, m, px, brass, true);
+          }
+          c.restore();
+        }
+      } else if (state.goal)
         ghost(
           c,
           cam,
@@ -358,9 +375,10 @@ export class Belt {
           true,
         );
     }
-    const bots: WorkerView[] = [...Object.values(v.me.outside)];
-    for (const s of Object.values(v.ships)) if (s.own) bots.push(...Object.values(s.workers));
-    const px = cam.scale * CELL;
+    const bots = [...Object.values(v.bots), ...Object.values(v.others)].map((w) => ({
+      w,
+      b: botAt(w.place, tick),
+    }));
     for (const [key, ship] of Object.entries(v.ships)) {
       const id = +key,
         where = pose(id),
@@ -385,35 +403,59 @@ export class Belt {
             state.focus?.kind === 'ship' && state.focus.id === id && state.focus.module === +mid;
           room(c, m, px, m, focused);
         }
-        doors(
-          c,
-          pieces.filter((m) => m.built),
-          px,
-        );
-        if (ship.own && px >= 12) {
-          for (const m of Object.values(ship.modules)) readout(c, m, px, angle);
-          for (const w of bots) {
-            if (!('ship' in w.at) || w.at.ship !== id) continue;
-            const b = hullPoint(position(w.at, tick), px);
+        doors(c, pieces, px);
+        if (ship.own) {
+          for (const m of Object.values(ship.modules)) {
+            readout(c, m, px, angle, tick);
+            if (m.moveTo) outline(c, { ...m, ...m.moveTo }, px, brass, true);
+          }
+          for (const m of Object.values(ship.ghosts)) {
             c.save();
-            c.translate(b.x, b.y);
+            c.globalAlpha = 0.4;
+            room(c, m, px);
+            c.restore();
+            outline(c, m, px, brass, true);
+            const b = boxOf(m);
+            if (px >= 16) print(c, (m.x + b.w / 2) * px, (m.y + b.h / 2) * px, '+', brass, 16);
+          }
+        }
+        if (px >= 10)
+          for (const { b, w } of bots) {
+            if (!b || b.ship !== id) continue;
+            c.save();
+            c.translate(b.x * px, b.y * px);
             c.rotate(-angle);
-            bot(c, w, 0, 0, clamp(px * 0.36, 7, 34));
+            bot(c, w, 0, 0, clamp(px * 0.41, 6, 36));
             c.restore();
           }
-          for (const m of Object.values(ship.modules)) statePin(c, m, px, angle);
-        }
+        if (ship.own) for (const m of Object.values(ship.modules)) statePin(c, m, px, angle);
       }
       c.restore();
       if (active && px < 10) ring(c, p, Math.max(12, rad + 5), color);
       if (px < 23) this.tag(c, p, Math.max(11, rad), ship.name, color);
     }
     if (px >= 2)
-      for (const w of bots) {
-        if (!('space' in w.at)) continue;
-        const p = cam.project(position(w.at, tick));
-        bot(c, w, p.x, p.y, clamp(px * 0.4, 6, 34));
+      for (const { b, w } of bots) {
+        if (b?.ship !== null) continue;
+        const p = cam.project(b);
+        bot(c, w, p.x, p.y, clamp(px * 0.42, 7, 34));
       }
+    for (const [id, s] of Object.entries(v.ships)) {
+      if (!s.own) continue;
+      for (const m of Object.values(s.modules)) {
+        const target = m.drill;
+        if (!target || m.status.state !== 'running') continue;
+        const rock = v.rocks[target.rock];
+        if (!rock?.live) continue;
+        const from = cam.project(toWorld(pose(+id), s.pivot, centreOf(m)));
+        const to = cam.project(
+          toWorld(pose(target.rock), rock.pivot, { x: (target.x + 0.5) * CELL, y: (target.y + 0.5) * CELL }),
+        );
+        line(c, '#ff9a4466', 5, from.x, from.y, to.x, to.y);
+        line(c, '#fcdb85', 1.6, from.x, from.y, to.x, to.y);
+        disc(c, to.x, to.y, 3, '#fff6bb');
+      }
+    }
     effects(c, cam, v, tick);
   }
 }

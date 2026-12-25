@@ -13,7 +13,7 @@ export interface EditorInput {
   pickPart(t: ModuleType, drag: boolean): Piece;
   camera(): void;
 }
-export const brush = (t: ModuleType) => t === 'corridor' || t === 'armor';
+export const brush = (t: ModuleType) => t === 'corridor' || t === 'plating' || t === 'wedge';
 
 type Grab = {
   start: Point;

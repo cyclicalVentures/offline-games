@@ -1,4 +1,13 @@
-import { GOODS, GOOD_INFO, MODULES, isRaw, type Good, type ModuleType, type WorkerView } from '../shared';
+import {
+  GOODS,
+  GOOD_INFO,
+  MODULES,
+  isRaw,
+  type Good,
+  type ModuleType,
+  type BotView,
+  type OtherBotView,
+} from '../shared';
 
 export type Pen = CanvasRenderingContext2D;
 export const ink = '#091522',
@@ -126,7 +135,7 @@ function machinery(c: Pen, type: ModuleType) {
     rect(0, 0, 100, 100, '#64788a', 0);
     for (const i of [8, 86]) for (const j of [8, 86]) rect(i, j, 6, 6, '#324655', 1);
     for (const i of [36, 45, 54, 63]) rect(i, 40, 4, 20, '#4c6172', 1);
-  } else if (def.hold) {
+  } else if (def.storage) {
     rect(6, 6, 88, 88, '#162b3d');
     for (const i of [11, 38, 65])
       for (const j of [10, 38, 66]) {
@@ -134,7 +143,11 @@ function machinery(c: Pen, type: ModuleType) {
         rect(i + 1, j + 1, 22, 20, '#223747');
       }
     for (const x of [6, 90]) rect(x, 5, 4, 90, brass, 1);
-  } else if (type === 'armor' || type === 'wedge') {
+  } else if (type === 'wedge') {
+    poly(c, '#7d91a3', 3, 3, 97, 97, 3, 97);
+    poly(c, trim, 3, 3, 97, 97, 72, 97, 3, 28);
+    poly(c, brass, 4, 46, 56, 97, 40, 97, 4, 63);
+  } else if (type === 'plating') {
     poly(c, '#667b90', 2, 18, 17, 2, 97, 2, 97, 80, 81, 98, 2, 98);
     poly(c, '#c4d6dd', 2, 18, 17, 2, 97, 2, 81, 18);
     poly(c, '#3d5569', 81, 18, 97, 2, 97, 80, 81, 98);
@@ -147,7 +160,7 @@ function machinery(c: Pen, type: ModuleType) {
     for (const x of [19, 73]) for (let i = 0; i < 5; i++) rect(x, 23 + i * 11, 8, 6, brass, 1);
     for (const y of [21, 53]) rib(31, y, 38, 26, trim);
     line(c, mint, 4, 80, 38, 91, 50, 80, 62);
-  } else if (def.robots) {
+  } else if (def.bots) {
     for (const y of [12, 59])
       for (const x of [10, 39, 68]) {
         rib(x, y, 22, 29, '#80aab7');
@@ -170,7 +183,7 @@ function machinery(c: Pen, type: ModuleType) {
     for (const x of [20, 30, 40]) rect(x, 37, 5, 26, ink);
     rect(77, 25, 10, 50, '#263c52');
     rect(80, 32, 4, 36, frost);
-  } else if (def.mining) {
+  } else if (def.drill) {
     for (const y of [19, 68]) rib(8, y, 45, 13, brass);
     rib(16, 32, 43, 36, '#db7029');
     for (const i of [24, 34, 44]) rect(i, 39, 5, 23, ink);
@@ -185,7 +198,7 @@ function machinery(c: Pen, type: ModuleType) {
       rect(81, y, 13, 14, ink);
       rect(55, y + 4, 23, 5, def.weapon.kind === 'beam' ? frost : coral);
     }
-  } else if (def.factory) {
+  } else if (def.fab) {
     rib(9, 19, 82, 62, '#6082a3');
     rect(16, 28, 68, 44, ink);
     for (const i of [17, 31, 45, 59, 73]) rect(i, 32, 9, 37, '#365269');
@@ -193,7 +206,7 @@ function machinery(c: Pen, type: ModuleType) {
     rect(37, 22, 26, 56, '#476a78');
     rect(42, 29, 16, 42, '#162636');
     rect(46, 34, 8, 32, mint);
-  } else if (def.group === 'core' && def.sight) {
+  } else if (type === 'command') {
     rib(11, 12, 33, 76, '#7196ae');
     poly(c, ink, 42, 8, 78, 12, 94, 32, 94, 68, 78, 88, 42, 92);
     poly(c, '#2889a8', 50, 15, 75, 19, 88, 35, 88, 65, 75, 81, 50, 85);
@@ -227,12 +240,12 @@ export function stamp(t: ModuleType) {
   }
   return img;
 }
-export function bot(c: Pen, w: WorkerView, x: number, y: number, size: number) {
+export function bot(c: Pen, w: BotView | OtherBotView, x: number, y: number, size: number) {
   c.save();
   c.translate(x, y);
   c.scale(size / 24, size / 24);
-  const cargo = w.carrying;
-  const shell = w.stranded ? coral : w.step === 'working' ? mint : '#fff6cc';
+  const cargo = 'carrying' in w ? w.carrying : null;
+  const shell = 'owner' in w ? coral : w.task === 'operate' && w.step === 'working' ? mint : '#fff6cc';
   disc(c, 0, 2, 12, '#0713269c');
   box(c, -11, -9, 22, 20, ink, 6);
   box(c, -9, -8, 18, 16, shell, 5);
@@ -241,7 +254,7 @@ export function bot(c: Pen, w: WorkerView, x: number, y: number, size: number) {
   for (const i of [-11, 8]) box(c, i, 0, 3, 7, brass, 1);
   if (cargo) {
     disc(c, 8, -9, 10, ink);
-    packet(c, 'energy' in cargo ? 'energy' : cargo.good, 8, -9, 19);
+    packet(c, cargo === 'energy' ? 'energy' : cargo.good, 8, -9, 19);
   }
   c.restore();
 }

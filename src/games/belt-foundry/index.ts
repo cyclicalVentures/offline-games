@@ -4,11 +4,8 @@ import './ui/base.css';
 import './ui/bridge.css';
 import './ui/builder.css';
 import './ui/exchange.css';
-import { Bridge } from './ui/bridge';
 import { home, help } from './ui/home';
 import { button } from './ui/icons';
-import { pair, schoolPartner, type Phone } from './ui/pair';
-import { keepScreenAwake } from '../../transport/wifi/awake';
 
 export function mountBelt(root: HTMLElement, name: string) {
   const el = document.createElement('div');
@@ -17,85 +14,30 @@ export function mountBelt(root: HTMLElement, name: string) {
   document.title = 'Belt Foundry · Offline Games';
   const life = new AbortController();
   watchViewport(el, life.signal);
-  let session: AbortController | undefined;
-  let peer: Phone | undefined;
   const launcher = new Launcher(el, name, menu);
-  function end() {
-    session?.abort();
-    session = undefined;
-    peer?.close(true);
-    peer = undefined;
-  }
-  function menu(note = '', practice = false) {
-    end();
-    let saved = false;
-    try {
-      saved = !!localStorage.getItem(Bridge.storage);
-    } catch {}
+  function menu(note = '') {
     el.innerHTML = home(
-      !practice
-        ? `${button('solo', 'Solo game', 'play', 'hot')}
-      <div class="actions">${button('hostMatch', 'Host', 'link')}${button('guest', 'Join', 'link')}</div>
-      <div class="actions">${button('slots', 'Resume', 'save')}${button('practice', 'Flight school', 'bot')}</div>`
-        : `${button('play', 'Flight school', 'play', 'hot')}
-      ${saved ? button('resume', 'Resume plan', 'save', 'go') : ''}
-      <div class="actions">${button('host', 'Host demo', 'link')}${button('join', 'Join demo', 'link')}</div>`,
-      practice ? 'Sample data only · Practice plans do not affect matches.' : note,
+      `${button('practice', 'Learn to play', 'bot', 'go')}${button('solo', 'Solo game', 'play', 'hot')}
+    <div class="actions">${button('host', 'Host', 'link')}${button('guest', 'Join', 'link')}</div>
+    ${button('slots', 'Resume', 'save')}`,
+      note,
     );
     offerFullscreen(el);
-    el.onclick = async (e) => {
+    el.onclick = (e) => {
       const key = (e.target as Element).closest<HTMLElement>('[data-do]')?.dataset.do;
       if (!key) return;
-      if (key === 'home') {
-        menu();
-        return;
-      }
-      if (key === 'help' || key.startsWith('lesson:')) {
+      if (key === 'home') menu();
+      else if (key === 'help' || key.startsWith('lesson:'))
         el.innerHTML = '<main class="menu-bg">' + help(Number(key.split(':')[1] ?? 0), 'home') + '</main>';
-        return;
-      }
-      if (key === 'practice') {
-        menu('', true);
-        return;
-      }
-      if (['solo', 'hostMatch', 'guest', 'slots'].includes(key)) {
-        await launcher.enter(key === 'hostMatch' ? 'host' : (key as 'guest' | 'solo' | 'slots'));
-        return;
-      }
-      el.onclick = null;
-      session = new AbortController();
-      const { signal } = session;
-      try {
-        if (key === 'host' || key === 'join') {
-          peer = await pair(key === 'host', name, '', '', signal);
-        }
-        if (signal.aborted) return;
-        keepScreenAwake(signal);
-        const game = new Bridge(el, signal, () => menu(), peer ? 'Wi-Fi demo' : 'Demo');
-        if (key === 'resume') game.restore();
-        if (peer) {
-          const name = peer.identity!.name;
-          game.info =
-            'Flight school with ' +
-            name +
-            '. Only completed steps are shared. Plans and sample data are private.';
-          game.share = schoolPartner(peer, signal, (status, completed) => {
-            if (game.status === status && game.partner?.completed === completed) return;
-            game.status = status;
-            game.partner = { name, completed };
-            game.render();
-          });
-          game.toast(game.info);
-        }
-      } catch (e) {
-        if (!signal.aborted) menu(e instanceof Error ? e.message : 'Could not open this plan.');
-      }
+      else if (key === 'practice') void launcher.enter('solo', undefined, true);
+      else if (key === 'solo' || key === 'slots' || key === 'host' || key === 'guest')
+        void launcher.enter(key);
     };
   }
   menu();
   function close() {
     life.abort();
-    end();
+
     el.remove();
     return launcher.close().then(() => {});
   }

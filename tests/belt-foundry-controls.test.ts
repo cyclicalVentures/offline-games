@@ -1,94 +1,113 @@
-import { expect, it } from 'vitest';
-import { Contact, helm, stances } from '../src/games/belt-foundry/ui/controls';
-import { sample } from '../src/games/belt-foundry/ui/fixture';
-import type { OwnShipView, RivalShipView } from '../src/games/belt-foundry/shared';
-function scene() {
-  const v = structuredClone(sample);
-  const ship = v.ships[1] as OwnShipView;
-  ship.x = 850;
-  const cabin = Object.values(ship.modules).find((m) => m.type === 'cabin')!;
-  ship.modules[990] = { ...cabin, type: 'lightCannon' };
+import { it, expect } from 'vitest';
+import { Contact, ready, Haul } from '../src/games/belt-foundry/ui/controls';
+import { status, roomInfo } from '../src/games/belt-foundry/ui/inspection';
+import { message } from '../src/games/belt-foundry/ui/match';
+import {
+  type OwnModuleView,
+  type OwnShipView,
+  type RivalShipView,
+  parseCommand,
+} from '../src/games/belt-foundry/shared';
+import { sample } from './belt-foundry-fixture';
+
+function combat() {
+  const v = structuredClone(sample),
+    s = v.ships[1] as OwnShipView;
+  s.modules[61] = { ...s.modules[1], type: 'cannon' };
   const rival: RivalShipView = {
     owner: 1,
-    name: 'Rival',
     own: false,
-    x: 880,
-    y: 120,
-    heading: 0,
+    name: 'Rival',
+    sighting: 2,
     at: 0,
-    pivot: { x: 0, y: 0 },
-    radius: 2,
-    docked: [],
-    sighting: 4,
-    modules: {
-      9: { type: 'smallHold', health: 82, built: true, x: 0, y: 0, rot: 0 },
-      11: { type: 'cabin', health: 0, built: false, x: 0, y: 1, rot: 0 },
-    },
+    x: 196000,
+    y: 0,
+    heading: 0,
+    pivot: s.pivot,
+    radius: 4500,
+    derelict: false,
+    modules: { 12: { type: 'command', rot: 0, x: 2, y: 1, health: 100, running: true } },
   };
-  v.ships[91] = rival;
-  const contact = new Contact(91, 4, 1);
-  return { contact, v, rival, ship, cabin };
+  v.ships[3] = rival;
+  const c = new Contact(3, 2, 1);
+  return { v, s, c, rival };
 }
-it('only confirms a selected visible module and treats stances separately', () => {
-  const { v, contact, ship } = scene();
-  expect(stances(ship)).toContain('Auto');
-  expect(stances(ship)).toContain('Hold');
-  const html = contact.panel(v, 1, false).body;
-  expect(html).toContain('aim:9');
-  expect(html).not.toContain('aim:11');
-  contact.pick(v, 11);
-  expect(contact.review(v, 1).order).toBeUndefined();
-  contact.pick(v, 9);
-  expect(contact.review(v, 1).order).toEqual({ type: 'attack', ships: [1], target: 91, module: 9 });
-  ship.route = [{ kind: 'attack', x: 0, y: 0, target: 91, module: 9, heading: 0, eta: 10 }];
-  expect(contact.panel(v, 1, false).body).toContain('marked');
-});
-it('drops a stale module when replaced, lost, or seen again under a new sighting', () => {
-  const { v, contact, rival } = scene();
-  contact.pick(v, 9);
-  rival.modules[9].type = 'airlock';
-  expect(contact.review(v, 1).order).toBeUndefined();
-  contact.pick(v, 9);
-  const part = rival.modules[9];
-  delete rival.modules[9];
-  expect(contact.review(v, 1).order).toBeUndefined();
-  rival.modules[9] = part;
-  expect(contact.review(v, 1).order).toBeUndefined();
-  contact.pick(v, 9);
-  rival.sighting++;
-  expect(contact.sync(v, 1)).toBe(false);
-  expect(contact.review(v, 1).order).toBeUndefined();
-  delete v.ships[91];
-  expect(contact.review(v, 1).order).toBeUndefined();
-});
-it('protects both zones and truces without disabling a working armed station', () => {
-  const { v, contact, ship, rival } = scene();
-  contact.pick(v, 9);
-  for (const m of Object.values(ship.modules)) if (m.type === 'thruster') m.on = false;
-  expect(helm(ship)).toMatchObject({ state: 'Station', flight: false, disabled: false });
-  expect(contact.review(v, 1).order).toBeDefined();
-  v.corps[1].truce = 5000;
-  expect(contact.review(v, 1).order).toBeUndefined();
+it('keeps a target tied to its sighting and one source ship, with no response to a stale target', () => {
+  const { v, c, s, rival } = combat();
+  expect(c.review(v, 1).order).toBeUndefined();
+  c.module = 12;
+  expect(c.review(v, 1).problem).toContain('protected');
+  s.x = 178000;
+  expect(c.review(v, 1).order).toEqual({ type: 'attack', ship: 1, target: 3, module: 12 });
+  expect(c.review(v, 2).order).toBeUndefined();
+  v.corps[1].truce = 20;
+  expect(c.review(v, 1).order).toBeUndefined();
   v.corps[1].truce = null;
-  rival.x = v.map.depot.x;
-  expect(contact.review(v, 1).order).toBeUndefined();
-  rival.x = 880;
-  ship.x = 224;
-  expect(contact.review(v, 1).order).toBeUndefined();
+  delete rival.modules[12];
+  expect(c.review(v, 1).order).toBeUndefined();
+  rival.sighting++;
+  expect(c.visible(v, 1)).toBe(false);
 });
-it('counts redundant controls, offers reactivation and prevents disabled hull orders', () => {
-  const { v, contact, ship, cabin } = scene();
-  const spare = (ship.modules[991] = { ...cabin });
-  cabin.status = 'broken';
-  expect(helm(ship)).toMatchObject({ active: 1, total: 2, flight: true });
-  spare.on = false;
-  expect(helm(ship)).toMatchObject({ flight: false, offline: '991' });
-  spare.on = true;
-  expect(helm(ship).flight).toBe(true);
-  spare.status = 'broken';
-  expect(helm(ship)).toMatchObject({ flight: false, disabled: true, state: 'Derelict' });
-  contact.pick(v, 9);
-  expect(contact.review(v, 1).order).toBeUndefined();
-  ship.activity = 'underConstruction';
-  expect(helm(ship).state).toBe('Building');
+it('keeps stations and derelicts selectable without flight controls', () => {
+  const { s } = combat();
+  expect(ready(s)).toBe(true);
+  s.derelict = true;
+  expect(ready(s)).toBe(false);
+  s.derelict = false;
+  s.modules = { 1: s.modules[1] };
+  expect(ready(s)).toBe(false);
+});
+it('shows actual cannon stock, operator, reservations and simultaneous independent blockers', () => {
+  const { v, s } = combat();
+  const m: OwnModuleView = s.modules[61];
+  m.staff = { have: 1, need: 1, coming: 0 };
+  m.energy = { stored: 40, capacity: 50, incoming: 0 };
+  m.input = { stock: {}, want: { steel: 2 }, incoming: {} };
+  for (const [supply, phrase] of [
+    ['none', 'none on this ship'],
+    ['coming', 'bot is bringing'],
+    ['waiting', 'free bot'],
+    ['noRoute', 'no way to walk'],
+  ] as const) {
+    m.status = {
+      state: 'blocked',
+      blockers: [{ code: 'noMaterial', have: 0, need: 1, good: 'steel', supply }],
+    };
+    const html = roomInfo(v, 1, 61, m);
+    expect(html).toContain('1/1 staffed');
+    expect(html).toContain('0 steel loaded');
+    expect(html).toContain(phrase);
+  }
+  m.input.stock.steel = 1;
+  m.energy.stored = 0;
+  m.status.blockers = [
+    { code: 'noEnergy', stored: 0, need: 1, supply: 'coming' },
+    { code: 'noOperator', bot: 'waiting', have: 0, need: 1 },
+  ];
+  expect(status(m)).toContain('No energy');
+  expect(status(m)).not.toContain('No steel');
+  expect(status(m)).toContain('Staff 0/1');
+  m.status.blockers = [{ code: 'outputFull', room: false, good: 'wire' }];
+  expect(status(m)).toContain('No storage room');
+});
+it('sends physical transfers in both directions, never an automatic balancing rule', () => {
+  const h = new Haul();
+  h.peer = 4;
+  h.good = 'steel';
+  h.n = 5;
+  expect(parseCommand(h.command(1))).toEqual({ type: 'transfer', from: 1, to: 4, goods: { steel: 5 } });
+  h.receive = true;
+  h.peer = 'depot';
+  expect(parseCommand(h.command(1))).toEqual({ type: 'transfer', from: 'depot', to: 1, goods: { steel: 5 } });
+});
+it('reports fills separately from the unfilled portion and exact cancellation reason', () => {
+  const text = message({
+    id: 'x',
+    seq: 1,
+    tick: 0,
+    ok: true,
+    made: { type: 'order', order: null, filled: 5, cash: 3200, cut: 3, open: 0, why: 'budget' },
+  });
+  expect(text).toContain('Filled 5 · 32 cr');
+  expect(text).toContain('3 unfilled. Your budget ran out.');
 });

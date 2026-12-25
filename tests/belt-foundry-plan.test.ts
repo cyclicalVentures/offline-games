@@ -11,7 +11,7 @@ import {
 
 const parent: Piece[] = [
   { type: 'corridor', id: 42, x: 0, y: 0, rot: 0 },
-  { type: 'armor', id: 57, x: 1, y: 0, rot: 0 },
+  { type: 'plating', id: 57, x: 1, y: 0, rot: 0 },
 ];
 it('keeps identities through swaps and charges only additions', () => {
   const next = [
@@ -53,11 +53,11 @@ it('joins fast swipes, ignores occupied cells and undoes a stroke in one step', 
 });
 
 import { Exchange, sweep } from '../src/games/belt-foundry/ui/exchange';
-import { present } from '../src/games/belt-foundry/ui/presentation';
-import { sample } from '../src/games/belt-foundry/ui/fixture';
+import { instruments } from '../src/games/belt-foundry/ui/presentation';
+import { sample } from './belt-foundry-fixture';
 
 it('quotes full market depth in cents until the explicit total budget is exhausted', () => {
-  const item = present(sample).instruments[0];
+  const item = instruments(sample)[0];
   item.book = {
     ...item.book,
     asks: [
@@ -65,8 +65,8 @@ it('quotes full market depth in cents until the explicit total budget is exhaust
       [800, 3],
     ],
   };
-  expect(sweep(item, true, 8, 60)).toMatchObject({ size: 7, cost: 48, reason: 'no offers' });
-  expect(sweep(item, true, 8, 32)).toMatchObject({ size: 5, cost: 32, reason: 'budget reached' });
+  expect(sweep(item, true, 8, 60)).toMatchObject({ size: 7, cost: 48, reason: 'No more offers.' });
+  expect(sweep(item, true, 8, 32)).toMatchObject({ size: 5, cost: 32, reason: 'Your budget ran out.' });
   const market = new Exchange();
   market.open(item, 'ticket', true, 8, 60);
   market.budget = 32;

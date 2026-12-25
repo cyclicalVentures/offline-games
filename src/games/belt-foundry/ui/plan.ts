@@ -6,7 +6,7 @@ import {
   inspect,
   isModuleType,
   MAX_BLUEPRINT,
-  moduleId,
+  cellNumber,
   type Cell,
   type LayoutCode,
   type ModuleType,
@@ -65,8 +65,8 @@ export const issues: Record<LayoutCode, string> = {
 
 export function validate(pieces: Piece[], kind: Kind) {
   const report = inspect(pieces);
-  const marked = new Set(report.issues.map((i) => i.module));
-  const issue = report.issues[0];
+  const marked = new Set(report.issues.flatMap((i) => (i.at === undefined ? [] : [mark(pieces[i.at])])));
+  const issue = report.issues.find((i) => i.fatal);
   const problem =
     pieces.length > MAX_BLUEPRINT
       ? 'Too many modules.'
@@ -79,7 +79,7 @@ export function validate(pieces: Piece[], kind: Kind) {
             : kind === 'station' && report.mobile
               ? 'Remove thrusters to build a station.'
               : '';
-  return { report, marked, problem };
+  return { report, marked, problem, warning: report.issues.length ? issues[report.issues[0].code] : '' };
 }
 
 export function hitLine(a: Cell, b: Cell) {
@@ -239,4 +239,4 @@ export class Plan {
     return changes(this.original, this.pieces);
   }
 }
-export const mark = (p: Placed) => moduleId(p.x, p.y);
+export const mark = (p: Placed) => cellNumber(p.x, p.y);

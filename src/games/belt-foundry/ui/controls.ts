@@ -1,174 +1,184 @@
 import {
+  BOT_RANGE,
+  GOOD_INFO,
+  GOODS,
   MODULES,
+  PROJECT,
   REASONS,
-  targetsOn,
   aimProblem,
+  targetsOn,
   isProtected,
-  type ModuleDef,
+  units,
+  usedDepot,
   type OwnShipView,
   type View,
   type Command,
-  type Stance,
+  type Good,
+  type Stock,
 } from '../shared';
-import { button, esc } from './icons';
-import { bounds } from './scene';
-import { piece } from './presentation';
-import { tile } from './tiles';
-import { tabs } from './widgets';
+import { button, esc, tool } from './icons';
+import { tabs, stepper, meter } from './widgets';
+import { contents, words } from './presentation';
+import { cells, label } from './inspection';
+import { objective } from './lesson';
 
-/** Only use the local seat projection, including the host-computed broken status. */
-export function helm(ship: OwnShipView) {
-  const modules = Object.entries(ship.modules);
-  const def = (type: keyof typeof MODULES): ModuleDef => MODULES[type];
-  const controls = modules.filter(([, m]) => def(m.type).group === 'core' && def(m.type).sight);
-  const intact = controls.filter(([, m]) => m.built && m.status !== 'broken' && m.status !== 'removing');
-  const recovery = controls.find(([, m]) => !m.built || m.status === 'broken')?.[1].site;
-  const active = intact.filter(([, m]) => m.on && (m.energy?.stored ?? 0) > 0);
-  const building = ship.activity === 'underConstruction';
-  const disabled = building || !active.length || ship.activity === 'noCommand';
-  const station = !modules.some(([, m]) => def(m.type).thrust && m.built && m.on);
-  const offline = intact.find(([, m]) => !m.on);
-  const guns = modules.some(([, m]) => {
-    const w = def(m.type).weapon;
-    return w && w.kind !== 'interceptor' && m.built;
-  });
-  const state = building
-    ? 'Building'
-    : disabled
-      ? !intact.length
-        ? 'Derelict'
-        : offline
-          ? 'Command off'
-          : 'No command power'
-      : station
-        ? 'Station'
-        : '';
-  const reason = building
-    ? 'Finish construction to launch.'
-    : disabled
-      ? !intact.length
-        ? 'Dock another ship with parts, or mine within reach. Bots keep working.'
-        : offline
-          ? 'Switch a command module back on.'
-          : 'Check bot access and energy priority.'
-      : station
-        ? 'Stationary · Use a working thruster to move.'
-        : '';
-  return {
-    state,
-    reason,
-    flight: !disabled && !station,
-    disabled,
-    guns,
-    offline: offline?.[0],
-    recovery,
-    active: active.length,
-    total: controls.length,
-  };
-}
-
-export function stances(s: OwnShipView) {
-  return (
-    tabs(
-      'stance',
-      { attack: 'Auto', defend: 'Defend', hold: 'Hold' } satisfies Record<Stance, string>,
-      s.stance,
-    ) +
-    '<small>' +
-    {
-      attack: 'Auto engages nearby rivals.',
-      defend: 'Defend returns fire.',
-      hold: 'Hold stops firing and clears the target.',
-    }[s.stance] +
-    '</small>'
-  );
-}
+export const owned = (v: View) =>
+  Object.entries(v.ships).flatMap(([key, s]) => (s.own ? [{ id: Number(key), s }] : []));
+export const ready = (s: OwnShipView) =>
+  !s.derelict && s.activity !== 'foundation' && Object.values(s.modules).some((m) => MODULES[m.type].thrust);
+export const weapon = (s: OwnShipView) =>
+  Object.values(s.modules).some((m) => MODULES[m.type].weapon && m.type !== 'interceptor');
+export const stances = (s: OwnShipView) =>
+  tabs('stance', { attack: 'Auto', defend: 'Defend', hold: 'Hold' }, s.stance) +
+  '<p>' +
+  {
+    attack: 'Auto engages nearby rivals.',
+    defend: 'Defend returns fire.',
+    hold: 'Hold stops firing and clears the target.',
+  }[s.stance] +
+  '</p>';
 
 export class Contact {
-  private selected?: { id: number; type: string };
+  module?: number;
   constructor(
     readonly target: number,
-    private sighting: number,
-    private source: number,
+    readonly sighting: number,
+    readonly source: number,
   ) {}
-  visible(view: View, source: number) {
-    const t = view.ships[this.target];
-    return this.source === source && t && !t.own && t.sighting === this.sighting;
+  visible(v: View, id: number) {
+    const t = v.ships[this.target];
+    return id === this.source && t && !t.own && t.sighting === this.sighting;
   }
-  pick(view: View, id: number) {
-    const m = view.ships[this.target]?.modules[id];
-    this.selected = m && targetsOn(view, this.target).includes(id) ? { id, type: m.type } : undefined;
+  review(v: View, id: number): { problem: string; order?: Command } {
+    const s = v.ships[id],
+      module = this.module;
+    if (!s?.own || !this.visible(v, id)) return { problem: 'Contact lost.' };
+    if (module === undefined) return { problem: 'Choose a visible module to target.' };
+    const code = aimProblem(v, this.target, module);
+    if (code) return { problem: REASONS[code] };
+    if (isProtected(v.map, s)) return { problem: 'Leave your protected zone to engage.' };
+    if (v.corps[v.seat].truce !== null) return { problem: REASONS.truce };
+    if (s.derelict) return { problem: REASONS.noCommand };
+    if (!weapon(s)) return { problem: REASONS.noWeapon };
+    return { problem: '', order: { type: 'attack', ship: id, target: this.target, module } };
   }
-  sync(view: View, source: number) {
-    if (!this.visible(view, source)) {
-      this.selected = undefined;
-      return false;
-    }
-    const m = this.selected;
-    if (
-      m &&
-      (!targetsOn(view, this.target).includes(m.id) || view.ships[this.target].modules[m.id].type !== m.type)
-    )
-      this.selected = undefined;
-    return true;
+  body(v: View) {
+    const t = v.ships[this.target];
+    if (!this.visible(v, this.source)) return 'Contact lost.';
+    return (
+      `<b>${esc(t.name)} · ${esc(v.corps[t.owner].name)}</b>` +
+      targetsOn(v, this.target)
+        .map((id) => {
+          const m = t.modules[id];
+          return button(
+            'aim:' + id,
+            MODULES[m.type].name + ' · ' + m.health + '% · #' + id,
+            undefined,
+            this.module === id ? 'active' : '',
+          );
+        })
+        .join('')
+    );
   }
-  review(view: View, source: number) {
-    const s = view.ships[source];
-    if (!this.sync(view, source) || !s?.own) return { problem: 'Contact lost.' };
-    const module = this.selected?.id;
-    if (module === undefined)
-      return {
-        problem: targetsOn(view, this.target).length ? 'Pick a visible module.' : 'No visible modules.',
-      };
-    const problem = aimProblem(view, this.target, module);
-    if (problem)
-      return {
-        problem:
-          problem === 'protected'
-            ? 'Inside a protected zone.'
-            : problem === 'truce'
-              ? 'Rival has a truce.'
-              : REASONS[problem],
-      };
-    const h = helm(s);
-    if (h.disabled) return { problem: h.reason };
-    if (view.corps[view.seat].truce !== null) return { problem: 'Your corporation has a truce.' };
-    if (isProtected(view.map, s)) return { problem: 'Leave the protected zone to engage.' };
-    if (!h.guns) return { problem: REASONS.noWeapon };
-    const order: Command = { type: 'attack', target: this.target, ships: [source], module };
-    return { order, problem: '' };
-  }
-  panel(view: View, source: number, busy: boolean) {
-    const { order, problem } = this.review(view, source);
-    const t = view.ships[this.target];
-    if (!this.visible(view, source) || !t || t.own)
-      return { body: 'Contact lost.', footer: button('fleet', 'Fleet') };
-    const modules = targetsOn(view, this.target).map((id) => ({
-      id,
-      m: t.modules[id],
-      cell: piece(t.modules[id]),
-    }));
-    const pilot = view.ships[source];
-    const current = pilot.own ? pilot.route[0] : undefined;
-    const marked = current?.kind === 'attack' && current.target === this.target ? current.module : undefined;
-    const chosen = modules.find((p) => p.id === this.selected?.id);
-    const box = bounds(modules.map((m) => m.cell));
-    const scale = Math.max(44, Math.min(64, Math.floor(376 / box.w)));
-    const cells = modules
-      .map(({ id, m, cell: c }) => {
-        const w = c.w * scale,
-          h = c.h * scale;
-        const label =
-          MODULES[m.type].name + ' · ' + m.health + '%' + (marked === id ? ' · Current target' : '');
-        return `<button class="module-target ${marked === id ? 'marked' : ''} ${id === chosen?.id ? 'active' : ''}" aria-label="${esc(label)}" aria-pressed="${id === chosen?.id}" data-do="aim:${id}" style="left:${(c.x - box.x) * scale}px;top:${(c.y - box.y) * scale}px;width:${w}px;height:${h}px"><svg viewBox="0 0 ${w} ${h}" aria-hidden="true">${tile(c.glyph, 0, 0, w, h, c.turn)}</svg></button>`;
+}
+export function project(v: View) {
+  return (
+    `<p>${objective}</p>` +
+    [
+      v.seat,
+      ...Object.keys(v.corps)
+        .map(Number)
+        .filter((n) => n !== v.seat),
+    ]
+      .map((seat) => {
+        const c = v.corps[seat];
+        return (
+          `<h3>${esc(c.name)}${seat === v.seat ? ' · You' : ''}${c.conceded ? ' · Conceded' : ''}</h3>` +
+          PROJECT.map((t) => {
+            const p = c.project[t];
+            return `<div class="row"><span>${MODULES[t].name}</span><span class="${p.running ? 'mint' : ''}">${p.running ? 'Online' : p.built ? 'Offline' : p.installed + '/' + p.needed}</span></div>${meter(p.installed, p.needed, t)}
+        ${seat === v.seat ? '<small>' + contents(v.project.bom[t]) + '</small>' : ''}`;
+          }).join('')
+        );
       })
-      .join('');
-    return {
-      body: `<div class="row"><h3>${esc(t.name)}</h3><small>${esc(view.corps[t.owner].name)}</small></div>
-    <div class="target-chart" data-key="contact-${this.target}-${this.sighting}"><div style="position:relative;width:${box.w * scale}px;height:${box.h * scale}px">${cells}</div></div>`,
-      footer:
-        `<div class="aim-note" role="status">${chosen ? '<b>' + esc(MODULES[chosen.m.type].name) + ' · ' + chosen.m.health + '%</b><br>' : ''}${esc(problem || 'From ' + view.ships[source].name)}</div>` +
-        button('attack', 'Attack module', undefined, 'hot', busy || !order),
-    };
+      .join('')
+  );
+}
+type Endpoint = number | 'depot';
+function title(v: View, id: Endpoint) {
+  return id === 'depot' ? 'Depot' : esc(v.ships[id]?.name ?? 'Lost ship');
+}
+function store(v: View, id: Endpoint) {
+  if (id === 'depot') {
+    const d = v.me.depot;
+    return { ...d, incoming: d.incoming, free: d.capacity - usedDepot(d), size: d.capacity };
   }
+  const s = v.ships[id];
+  if (!s?.own) return;
+  const a = s.cargo;
+  return {
+    ...a,
+    incoming: units(a.incoming),
+    free: a.slots * a.size - units(a.stock) - units(a.incoming),
+    size: a.slots * a.size,
+  };
+}
+const free = (s: { stock: Stock; held: Stock }, g: Good) => Math.max(0, (s.stock[g] ?? 0) - (s.held[g] ?? 0));
+
+export class Haul {
+  peer: Endpoint = 'depot';
+  receive = false;
+  good: Good = 'steel';
+  n = 1;
+  command(id: number): Command {
+    const [from, to] = this.receive ? [this.peer, id] : [id, this.peer];
+    return { type: 'transfer', from, to, goods: { [this.good]: this.n } };
+  }
+  html(v: View, id: number, ship: OwnShipView) {
+    const other = this.peer;
+    const a = store(v, id)!,
+      b = store(v, other);
+    const near = other === 'depot' ? ship.near.depot : ship.near.ships.includes(other);
+    const controls = `<label class="stack">Transfer with<select name="peer" data-key="peer-${other}">
+      <option value="depot" ${other === 'depot' ? 'selected' : ''}>Depot · ${ship.near.depot ? 'in range' : 'out of range'}</option>
+      ${owned(v)
+        .filter((o) => o.id !== id)
+        .map(
+          (o) =>
+            `<option value="${o.id}" ${other === o.id ? 'selected' : ''}>${title(v, o.id)} · ${ship.near.ships.includes(o.id) ? 'in range' : 'out of range'}</option>`,
+        )
+        .join('')}
+    </select></label>`;
+    if (!b) return controls + '<p>Pick a destination.</p>';
+    const [from, to] = this.receive ? [b, a] : [a, b];
+    const available = free(from, this.good);
+    const valid = Number.isInteger(this.n) && this.n > 0 && this.n <= Math.min(100000, available, to.free);
+    return (
+      controls +
+      `<small class="${near ? 'mint' : 'coral'}">${near ? 'In range' : 'Out of range · deliveries will wait'} · ${cells(BOT_RANGE)} from airlock</small>
+      ${tabs('direction', { send: 'Send', receive: 'Receive' }, this.receive ? 'receive' : 'send')}
+      <div class="row"><b>${title(v, id)}</b><b>${title(v, other)}</b></div>
+      <div class="row">${[a, b].map((d) => `<small>${units(d.stock)}/${d.size} · ${d.incoming} in</small>`).join('')}</div>
+      <small>Free units · reserved</small>
+      ${GOODS.filter((g) => g === this.good || a.stock[g] || b.stock[g])
+        .map(
+          (g) =>
+            `<button class="stock-pair ${this.good === g ? 'active' : ''}" data-do="cargoItem:${g}"><span>${free(a, g)} · ${a.held[g] ?? 0}</span><span>${label(g)}</span><span>${free(b, g)} · ${b.held[g] ?? 0}</span></button>`,
+        )
+        .join('')}
+      <div class="row">${label(this.good)}${stepper('amount', 'Quantity', this.n, 1, 100000)}</div>
+      <p>${available} free · ${to.free} spaces before filters and stack limits</p>
+      ${button('sendTransfer', (this.receive ? 'Receive ' : 'Send ') + this.n + ' ' + GOOD_INFO[this.good].name, 'trade', 'go', !valid)}
+      ${this.peer === 'depot' && !near ? button('approach', 'Fly to depot', 'move') : ''}
+      ${transfers(v)}`
+    );
+  }
+}
+export function transfers(v: View) {
+  return Object.entries(v.me.transfers)
+    .map(
+      ([id, t]) =>
+        `<div class="rule"><div class="row"><b>${title(v, t.from)} → ${title(v, t.to)}</b>${tool('cancelTransfer:' + id, 'Cancel transfer', 'close')}</div><p>${words(t.state)} · ${t.moved} delivered<br>Carrying · ${contents(t.carried)}<br>Left · ${contents(t.left)}</p></div>`,
+    )
+    .join('');
 }

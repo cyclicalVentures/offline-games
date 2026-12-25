@@ -1,5 +1,6 @@
 /** Local vector symbols. The same tools are used in map commands and inspection. */
 const paths = {
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 10v7M12 6v2"/>',
   keypad:
     '<rect x="3" y="2" width="18" height="20" rx="3"/><path d="M7 7h.2M12 7h.2M17 7h.2M7 12h.2M12 12h.2M17 12h.2M7 17h.2M12 17h.2M17 17h.2" stroke-width="2.6" stroke-linecap="round"/>',
   map: '<circle cx="12" cy="12" r="7" fill="#398af0"/><path d="M3 11C-5 23 25 9 21 6l-2-.4" stroke="#97f6ff"/><path d="M8 9q2-3 5-2" stroke="white"/>',

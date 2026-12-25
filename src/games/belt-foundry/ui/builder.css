@@ -1,212 +1,177 @@
-.bf .designer {
-  display: grid;
-  grid-template-columns: clamp(142px, 22%, 242px) 1fr;
-  height: 100%;
-  padding-left: var(--leftPad);
-  background: var(--deep);
-}
-.bf .palette {
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 5px 6px var(--bottomPad) 0;
-}
-.bf .palette select {
-  width: 100%;
-  padding-inline: 6px;
-}
-.bf .palette .scroll {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 5px;
-}
-.bf .palette button {
-  padding: 5px;
-  text-align: left;
-  justify-content: flex-start;
-  min-height: 52px;
-}
-.bf .palette small {
-  display: block;
-  margin-top: 3px;
-}
-.bf .palette .bf-badge {
-  width: clamp(29px, 4vw, 56px);
-  height: auto;
+.bf .console .workshop {
+  background: #091826;
+  padding: var(--upper) var(--rightPad) var(--bottomPad) var(--leftPad);
 }
 .bf .drydock {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  min-height: 0;
-  background: #10294a;
+  height: 100%;
+  grid-template-columns: clamp(201px, 26vw, 276px) minmax(0, 1fr);
+  grid-template-rows: 46px var(--lesson) minmax(0, 1fr) auto;
+  grid-template-areas: 'top top' 'coach coach' 'parts drawing' 'foot foot';
 }
-.bf .grid-space {
-  position: relative;
-  min-height: 0;
-  background: #0b2040;
+.bf .drydock.folded {
+  grid-template-columns: 0 1fr;
 }
-.bf .tools,
-.bf .buildbar {
-  display: flex;
-  align-items: center;
-  padding: 4px var(--rightPad) 4px 5px;
-  gap: 4px;
+.bf .folded .tree {
+  visibility: hidden;
 }
-.bf .tools {
+.bf .drydock header {
+  grid-area: top;
+}
+.bf .drydock header small {
+  display: block;
+  font-size: 12px;
+}
+.bf .drydock footer {
+  grid-area: foot;
   justify-content: center;
-  padding-bottom: var(--bottomPad);
+  gap: 4px;
+  padding: 4px 0;
 }
-.bf .tools button {
-  width: clamp(44px, 10vw, 76px);
-}
-.bf .selected-tile {
-  position: absolute;
-  pointer-events: none;
-  left: 6px;
-  bottom: 4px;
-  background: #061126cc;
-  border-radius: 5px;
-  padding: 4px 7px;
-  color: #ffda7c;
-  font-size: 15px;
-}
-.bf .bill {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 15% 19% 15% 16%;
+.bf .drydock footer .grow {
+  max-width: 350px;
   text-align: center;
-  gap: 5px;
-  align-items: center;
 }
-.bf .bill button {
-  padding: 5px;
+.bf .tree {
+  grid-area: parts;
+  background: #132636;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
-@media (max-height: 360px) {
-  .bf .tools,
-  .bf .buildbar {
-    padding-top: 1px;
-    padding-bottom: 2px;
-  }
-  .bf .tools {
-    padding-bottom: var(--bottomPad);
-  }
-}
-@media (max-width: 765px) {
-  .bf .room {
-    display: none;
-  }
-}
-@media (max-width: 535px) {
-  .bf .designer {
-    display: flex;
-    flex-direction: column;
-    padding: 0;
-  }
-  .bf .drydock {
-    flex: 1;
-  }
-  .bf .palette {
-    order: 1;
-    padding: 4px var(--rightPad) var(--bottomPad) var(--leftPad);
-    flex-direction: row;
-  }
-  .bf .palette select {
-    width: 99px;
-    flex: none;
-    font-size: 16px;
-  }
-  .bf .palette .scroll {
-    display: flex;
-  }
-  .bf .palette button {
-    min-width: 90px;
-    flex-direction: column;
-    text-align: center;
-    font-size: 15px;
-  }
-  .bf .palette small {
-    display: none;
-  }
-}
-.bf .tools button {
-  flex-direction: column;
-  gap: 1px;
-  padding: 2px;
-  font-size: 14px;
-}
-.bf .tools button .bf-icon {
-  width: 21px;
-  height: 21px;
-}
-.bf .tools button:disabled {
-  opacity: 0.58;
-}
-.bf .palette .choice select {
-  padding-right: 27px;
-}
-@media (max-width: 535px) {
-  .bf .palette .choice {
-    align-self: center;
-    width: 108px;
-  }
-  .bf .palette .choice select {
-    width: 100%;
-  }
-  .bf .tools {
-    padding-block: 3px;
-  }
-}
-
-.bf .bill.headings {
-  font-size: 16px;
-  color: #b9d3ee;
-}
-.bf .bill > :first-child {
+.bf .console .tree .branch {
+  width: 100%;
+  border-radius: 0;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid #344a5c;
   text-align: left;
   justify-content: flex-start;
-  padding-inline: 0;
-  overflow-wrap: anywhere;
-  white-space: normal;
 }
-.bf .part-row {
-  border-bottom: 1px solid var(--edge);
-  padding-bottom: 4px;
+.bf .console .tree .branch.active {
+  background: #1d413e;
 }
-.bf .part-row .row button {
+.bf .tree .branch svg:last-child {
+  margin-left: auto;
+  width: 15px;
+}
+.bf .tree .branch.active svg:last-child {
+  transform: rotate(90deg);
+}
+.bf .partrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  background: #0b1c2b;
+  border-bottom: 1px solid #344a5c;
+}
+.bf .console .partrow [data-part] {
+  justify-content: flex-start;
+  text-align: left;
+  touch-action: none;
+  font-size: clamp(15px, 1.85vw, 18px);
+  padding: 7px 3px;
+  gap: 4px;
+  background: none;
+  border-color: transparent;
+  cursor: grab;
+}
+.bf .console .partrow [data-part].active {
+  background: #134543;
+}
+.bf .partrow [data-part] img {
+  width: 38px;
+  height: 38px;
+  pointer-events: none;
+}
+.bf .partrow small {
+  display: block;
+  margin-top: 3px;
+}
+.bf .console .partrow .packet {
+  width: 17px;
+  height: 17px;
+}
+.bf .drawing {
+  position: relative;
+  grid-area: drawing;
+  min-height: 0;
+}
+.bf .drawing canvas {
+  position: absolute;
+  inset: 0;
+}
+.bf .drawing output {
+  pointer-events: none;
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 94%;
+  text-align: center;
+  padding: 5px 8px;
+  font-size: 14px;
+  color: #cce6ef;
+  background: #071424df;
+  border-radius: 4px;
+}
+.bf .drawing output.error {
+  color: #ffe3bc;
+  background: #57281c;
+}
+.bf .drydock .tree [data-do^='partInfo'] {
+  color: var(--sky);
+}
+.bf .drydock footer .grow {
+  font-size: 15px;
+  color: var(--gold);
+}
+.bf .console .drydock footer button {
   flex: none;
 }
-.bf .bill + .row {
-  gap: 6px;
-}
-.bf .confirm-bar button {
-  flex: 1 1 0;
-  min-width: 0;
-  padding-inline: 4px;
-  white-space: normal;
-}
-@media (max-width: 400px) {
-  .bf .bill {
-    grid-template-columns: minmax(0, 1fr) 15% 20% 15% 17%;
+@media (max-width: 675px) {
+  .bf .drydock {
+    grid-template-columns: 181px minmax(0, 1fr);
+  }
+  .bf .console .drydock :is(header, footer) {
     gap: 2px;
   }
-  .bf .bill.headings {
-    font-size: 14px;
+  .bf .console .drydock :is(header, footer) button {
+    padding-inline: 6px;
   }
-  .bf .bill button {
-    font-size: 15px;
-  }
-  .bf .confirm-bar .bf-icon {
+  .bf .drydock footer button:not([title]) svg {
     display: none;
   }
+  .bf .console .partrow [data-part] img {
+    width: 28px;
+    height: 28px;
+  }
 }
-.bf .bill.headings {
-  position: sticky;
-  top: 0;
-  background: var(--deep);
-  z-index: 1;
-  padding-block: 2px;
-}
-.bf [data-key='materials'] .confirm-bar button,
-.bf [data-key='parts'] .confirm-bar button {
-  flex: 1 1 0;
+@media (max-width: 535px) {
+  .bf .drydock header button:not([title]) svg,
+  .bf .drydock header .grow,
+  .bf .drydock footer .grow {
+    display: none;
+  }
+  .bf .drydock header {
+    justify-content: space-between;
+  }
+  .bf .console .drydock footer {
+    flex-wrap: wrap;
+  }
+  .bf .console .drydock footer button {
+    flex: 1;
+  }
+  .bf .drydock {
+    grid-template-columns: min(46vw, 187px) minmax(0, 1fr);
+  }
+  .bf .drydock.folded {
+    grid-template-columns: 0 1fr;
+  }
+  .bf .console .tree .branch {
+    padding-inline: 4px;
+  }
+  .bf .console .partrow [data-part] img {
+    width: 23px;
+    height: 23px;
+  }
 }

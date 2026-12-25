@@ -1,133 +1,89 @@
 import { it, expect, vi } from 'vitest';
-import { sample } from '../src/games/belt-foundry/ui/fixture';
-import { present, piece } from '../src/games/belt-foundry/ui/presentation';
-import { Designs } from '../src/games/belt-foundry/ui/designs';
-import { PartsReview, stockForBuild } from '../src/games/belt-foundry/ui/parts';
-import { construction, type Live } from '../src/games/belt-foundry/ui/match';
-import type { Bridge } from '../src/games/belt-foundry/ui/bridge';
-import { STARTER, type OwnShipView } from '../src/games/belt-foundry/shared';
+import { sample } from './belt-foundry-fixture';
+import { initial } from '../src/games/belt-foundry/ui/editor';
+import { Plan, validate, suggested, installed, rotated } from '../src/games/belt-foundry/ui/plan';
+import { roomAt } from '../src/games/belt-foundry/ui/belt';
+import {
+  toWorld,
+  centreOf,
+  inspect,
+  TURN,
+  STARTER,
+  PRACTICE_STARTER,
+  type OwnShipView,
+} from '../src/games/belt-foundry/shared';
+import { Lesson } from '../src/games/belt-foundry/ui/lesson';
 
-it('keeps drawing and preview separate across seats, hulls and matches', () => {
-  const items = new Map<string, string>();
+const s = sample.ships[1] as OwnShipView;
+it('offers valid starting designs for ships and stations', () => {
+  const ship = initial('ship', s),
+    station = initial('station', s);
+  expect(validate(ship, 'ship').problem).toBe('');
+  expect(validate(station, 'station').problem).toBe('');
+  expect(validate(station, 'ship').problem).toMatch(/thruster/);
+  expect(inspect(station).operational).toBe(true);
+  const next = suggested('fab1', installed(s));
+  expect(inspect([...installed(s), next]).operational).toBe(true);
+});
+it('selects the same room at every rotated hull pose', () => {
+  for (const heading of [0, TURN / 4, 23127, 50000]) {
+    const pose = { x: 1500, y: -12700, heading };
+    for (const [key, m] of Object.entries(s.modules)) {
+      expect(roomAt(s, pose, toWorld(pose, s.pivot, centreOf(m)))).toBe(+key);
+    }
+  }
+});
+it('does not charge for a rotated room or count its contents as a new cost', () => {
+  const base = installed(s),
+    p = new Plan(sample, 1, 'refit', base);
+  p.edit(base.map((m) => (m.type === 'storage' ? rotated(m) : m)));
+  expect(p.cost(sample)).toEqual({});
+  expect(p.change.move).toHaveLength(1);
+  const changed = structuredClone(s);
+  delete changed.modules[1];
+  expect(p.stale(changed)).toBe(true);
+});
+it('rejects unbounded rotation and keeps the installed hull when local storage is corrupt', () => {
   vi.stubGlobal('localStorage', {
-    getItem: (k: string) => items.get(k),
-    setItem: (k: string, v: string) => items.set(k, v),
-    removeItem: (k: string) => items.delete(k),
+    getItem: () => JSON.stringify({ pieces: [{ type: 'drill', x: 0, y: 0, rot: 10001 }], original: [] }),
   });
   try {
-    const cache = new Designs(sample),
-      { parts } = present(sample);
-    const b = cache.open('1', parts);
-    b.draft.pieces = STARTER.modules.map(piece);
-    b.draft.ghost = b.draft.pieces[2];
-    b.newHull = true;
-    b.port = 42;
-    cache.remember('1', b);
-    for (const opts of [{ seat: 1 }, { match: 'other' }])
-      expect(new Designs({ ...sample, ...opts }).open('1', parts).draft.pieces).toEqual([]);
-    expect(cache.open('2', parts).draft.pieces).toEqual([]);
-    expect(new Designs(sample).open('1', parts)).toMatchObject({
-      newHull: true,
-      port: 42,
-      draft: { pieces: b.draft.pieces, ghost: b.draft.ghost },
-    });
+    const p = new Plan(sample, 1, 'refit', installed(s));
+    expect(p.saved).toContain('Cannot');
+    expect(p.pieces).toEqual(installed(s));
   } finally {
     vi.unstubAllGlobals();
   }
 });
-
-it('accepts an operational stationary hull with no thruster', () => {
-  const all = STARTER.modules.filter((m) => m.type !== 'thruster').map(piece);
-  const one = all.pop()!;
-  const result = construction({
-    build: { newHull: false },
-    draft: { pieces: [one] },
-    ship: { blocks: all, own: sample.ships[1] },
-    view: sample,
-  } as unknown as Bridge);
-  expect(result.report.mobile).toBe(false);
-  expect(result.valid).toBe(true);
-});
-
-it('separates ownership and access without counting reservations, open buys or both ends of a haul', () => {
+it('advances practice on deliveries, a selected recipe and real production, never elapsed time', () => {
   const v = structuredClone(sample),
     s = v.ships[1] as OwnShipView,
-    t = v.ships[2] as OwnShipView;
-  s.docked = [2];
-  s.cargo = { ...s.cargo, stock: { steel: 7 }, held: { steel: 1 }, unreachable: { steel: 2 } };
-  t.cargo = { ...t.cargo, stock: { steel: 5 }, held: { steel: 2 } };
-  v.me.depot.stock = { steel: 6 };
-  v.me.depot.held = { steel: 1 };
-  v.me.orders = {
-    1: {
-      good: 'steel',
-      state: 'open',
-      side: 'buy',
-      qty: 3,
-      filled: 1,
-      kind: 'limit',
-      placed: 0,
-      limit: 100,
-      cash: 100,
-      stop: null,
-    },
-  };
-  s.work = t.work = [
-    {
-      good: 'steel',
-      task: 'transfer',
-      step: 'carrying',
-      worker: 2,
-      n: 1,
-      to: { ship: 1, module: 3 },
-      from: { ship: 2, module: 1 },
-      blocked: null,
-      urgent: false,
-      priority: 1,
-      since: 1,
-    },
-  ];
-  s.depotInReach = false;
-  const line = () => stockForBuild(v, s, 'steel', 19, true);
-  expect(line()).toMatchObject({ available: 4, owned: 15, missing: 4, buy: 2 });
-  s.depotInReach = true;
-  expect(line()).toMatchObject({ available: 9, owned: 15, missing: 4 });
-  s.workers = {};
-  expect(line().available).toBe(0);
-});
-
-it('caps stale prices and quantities and reports partial fills without a second order or any draft change', async () => {
-  const view = structuredClone(sample);
-  view.market.steel.asks = [
-    [100, 1],
-    [200, 2],
-  ];
-  const draft = { pieces: STARTER.modules.map(piece) };
-  const original = structuredClone(draft);
-  const send = vi.fn(async () => ({ ok: true, made: { type: 'order', filled: 1, cash: 100 } }));
-  const live = {
-    ship: 1,
-    view,
-    ui: { view, space: 10, panel: 'parts', render: vi.fn(), draft },
-    parts: () => [{ good: 'steel', buy: 4 }],
-    session: { mode: 'solo' },
-    signal: new AbortController().signal,
-    send,
-  } as unknown as Live;
-  const r = (live.review = new PartsReview(live, false));
-  expect(r.html().footer).toContain('Max 6 cr');
-  expect(send).not.toHaveBeenCalled();
-  view.market.steel.asks = [
-    [100, 1],
-    [300, 7],
-  ];
-  await Promise.all([r.confirm(), r.confirm()]);
-  expect(send).toHaveBeenCalledTimes(1);
-  expect(send).toHaveBeenCalledWith(
-    expect.objectContaining({ qty: 3, limit: 200, maxSpend: 600 }),
-    undefined,
-    true,
-  );
-  expect(r.html().body).toContain('Partial 1/4');
-  expect(draft).toEqual(original);
+    l = new Lesson(v, s);
+  v.piles = {};
+  for (let i = 0; i < 9; i++) l.next();
+  expect(l.phase).toBe('drill');
+  expect(inspect([...PRACTICE_STARTER.modules, l.suggested!]).operational).toBe(true);
+  l.update(v, s);
+  expect(l.phase).toBe('mining');
+  v.tick += 1234;
+  l.update(v, s);
+  expect(l.phase).toBe('mining');
+  v.piles = sample.piles;
+  l.update(v, s);
+  expect(l.phase).toBe('collect');
+  s.cargo.stock.iron = 4;
+  l.update(v, s);
+  expect(l.phase).toBe('fab');
+  expect(inspect([...STARTER.modules, l.suggested!]).operational).toBe(true);
+  const fab = { good: null, limit: 20, batch: null, have: 0, rate: 0, bestRate: 0 };
+  s.modules[44] = { ...s.modules[1], ...l.suggested!, fab };
+  l.update(v, s);
+  expect(l.phase).toBe('recipe');
+  s.modules[44].fab!.good = 'steel';
+  l.update(v, s);
+  expect(l.phase).toBe('output');
+  s.modules[44].output = { steel: 6 };
+  l.update(v, s);
+  expect(l.phase).toBe('done');
+  expect(l.html(s, false)).not.toMatch(/market/i);
 });

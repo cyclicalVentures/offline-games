@@ -19,7 +19,7 @@
   height: 100dvh;
   color: #f5faff;
   font:
-    700 clamp(16px, 2.1vw, 19px)/1.15 Tail,
+    700 clamp(16px, 2.1vw, 19px) / 1.15 Tail,
     sans-serif;
   font-variant-numeric: tabular-nums;
   background: #06112b;
@@ -48,7 +48,7 @@
 }
 .bf h2 {
   font:
-    400 clamp(20px, 3.3vw, 29px)/1.05 Deck,
+    400 clamp(20px, 3.3vw, 29px) / 1.05 Deck,
     sans-serif;
   letter-spacing: -0.02em;
 }
@@ -58,7 +58,7 @@
 }
 .bf p {
   font:
-    500 clamp(14px, 1.8vw, 16px)/1.42 system-ui,
+    500 clamp(14px, 1.8vw, 16px) / 1.42 system-ui,
     sans-serif;
   color: #c9ddf7;
   max-width: 62ch;
@@ -329,7 +329,7 @@
 }
 .bf .home h1 {
   font:
-    400 clamp(45px, min(7.5vw, 14dvh), 86px)/0.87 Deck,
+    400 clamp(45px, min(7.5vw, 14dvh), 86px) / 0.87 Deck,
     sans-serif;
   letter-spacing: -0.034em;
   color: #f3f8ff;
