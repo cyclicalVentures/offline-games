@@ -51,3 +51,26 @@ it('joins fast swipes, ignores occupied cells and undoes a stroke in one step', 
     vi.unstubAllGlobals();
   }
 });
+
+import { Exchange, sweep } from '../src/games/belt-foundry/ui/exchange';
+import { present } from '../src/games/belt-foundry/ui/presentation';
+import { sample } from '../src/games/belt-foundry/ui/fixture';
+
+it('quotes full market depth in cents until the explicit total budget is exhausted', () => {
+  const item = present(sample).instruments[0];
+  item.book = {
+    ...item.book,
+    asks: [
+      [600, 4],
+      [800, 3],
+    ],
+  };
+  expect(sweep(item, true, 8, 60)).toMatchObject({ size: 7, cost: 48, reason: 'no offers' });
+  expect(sweep(item, true, 8, 32)).toMatchObject({ size: 5, cost: 32, reason: 'budget reached' });
+  const market = new Exchange();
+  market.open(item, 'ticket', true, 8, 60);
+  market.budget = 32;
+  expect(market.command(item)).toMatchObject({ maxSpend: 3200, kind: 'market' });
+  expect(market.ticket(item, 60, 8)).toContain('5/8');
+  expect(market.ticket(item, 60, 8)).not.toContain('Cap each');
+});

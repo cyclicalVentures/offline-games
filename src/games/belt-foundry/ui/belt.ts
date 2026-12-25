@@ -1,0 +1,419 @@
+import {
+  CELL,
+  TICK_RATE,
+  boxOf,
+  toHull,
+  toRadians,
+  clamp,
+  type ShipView,
+  type Pose,
+  type View,
+  type BeltSession,
+  type DepositView,
+  type WorkerView,
+  type OwnShipView,
+  GOOD_INFO,
+} from '../shared';
+import {
+  bot,
+  box,
+  disc,
+  line,
+  poly,
+  print,
+  packet,
+  hue,
+  ink,
+  brass,
+  mint,
+  frost,
+  coral,
+  trim,
+  stockKinds,
+  type Pen,
+} from './atlas';
+import { shell, room, doors, readout, statePin, surface, hullPoint, outline } from './cutaway';
+import { Camera, distance, type Point } from './gestures';
+import { position } from './presentation';
+import { contains } from './plan';
+
+export type Picked =
+  | { kind: 'ship'; id: number; module?: number }
+  | { kind: 'site'; id: number }
+  | { kind: 'depot' };
+export type Course = Point & { heading: number | null };
+export interface SceneState {
+  ship: number;
+  focus?: Picked;
+  goal?: Course;
+  queue: boolean;
+  follow: boolean;
+}
+const TAU = Math.PI * 2;
+function ring(c: Pen, p: Point, r: number, color: string, fill?: string) {
+  c.beginPath();
+  c.arc(p.x, p.y, r, 0, TAU);
+  if (fill) {
+    c.fillStyle = fill;
+    c.fill();
+  }
+  c.lineWidth = 1.3;
+  c.strokeStyle = color;
+  c.stroke();
+}
+function onScreen(cam: Camera, p: Point, r: number) {
+  return p.x + r >= 0 && p.x - r <= cam.width && p.y + r >= 0 && p.y - r <= cam.height;
+}
+
+export function atDeposit(d: DepositView, tick: number) {
+  const dt = d.live ? clamp((tick - d.at) / TICK_RATE, 0, 1) : 0;
+  return { x: d.x + d.vx * dt, y: d.y + d.vy * dt };
+}
+
+function ground(c: Pen, cam: Camera, v: View) {
+  const { depot, zones, fog, radius } = v.map;
+  const s = cam.scale;
+  const corner = cam.project({ x: -radius, y: -radius }),
+    size = fog.tile * s;
+  for (
+    let y = Math.max(0, Math.floor(-corner.y / size));
+    y < fog.seen.length && corner.y + y * size <= cam.height;
+    y++
+  )
+    for (const r of fog.seen[y].matchAll(/0+/g))
+      box(
+        c,
+        corner.x + r.index! * size,
+        corner.y + y * size,
+        r[0].length * size + 0.5,
+        size + 0.5,
+        '#030918bd',
+      );
+  c.setLineDash([8, 7]);
+  for (const [id, z] of Object.entries(zones)) {
+    const center = cam.project(z);
+    const color = +id === v.seat ? mint : coral;
+    ring(c, center, z.radius * s, color + '80', color + '08');
+    if (z.radius * s >= 50 && z.radius * s < cam.height)
+      print(
+        c,
+        center.x,
+        center.y - z.radius * s + 14,
+        +id === v.seat ? 'Protected zone' : v.corps[+id].name,
+        color,
+        12,
+      );
+  }
+  ring(c, cam.project(depot), (depot.radius + depot.reach) * s, '#82eaf868');
+  ring(c, cam.project({ x: 0, y: 0 }), radius * s, '#e3e5f2c4');
+  c.setLineDash([]);
+}
+function depotArt(c: Pen, x: number, y: number, r: number) {
+  c.save();
+  c.translate(x, y);
+  c.scale(r / 100, r / 100);
+  for (let i = 0; i < 8; i++) {
+    c.rotate(TAU / 8);
+    box(c, -7, 0, 14, 90, ink);
+    box(c, -4, 0, 8, 90, '#426279');
+    box(c, -33, -94, 66, 32, ink, 6);
+    box(c, -29, -91, 58, 25, trim, 5);
+    box(c, -26, -84, 52, 11, '#335067');
+    for (let j = -24; j < 23; j += 9) box(c, j, -81, 6, 4, i % 2 ? brass : frost);
+    box(c, -14, -98, 28, 8, brass);
+  }
+  for (const [i, color] of [ink, trim, '#32405a', ink, frost].entries()) disc(c, 0, 0, 47 - i * 7, color);
+  poly(c, ink, -12, -4, 0, -12, 12, -4, 12, 9, -12, 9);
+  c.restore();
+}
+
+function asteroid(c: Pen, d: DepositView, p: Point, r: number) {
+  const kinds = stockKinds(d.stock);
+  const g = kinds[0];
+  if (d.kind === 'debris' && g) {
+    packet(c, g, p.x, p.y, clamp(r * 2, 9, 32));
+    return;
+  }
+  c.save();
+  c.translate(p.x, p.y);
+  if (!d.live) c.globalAlpha = 0.52;
+  disc(c, 0, 0, r, '#465069');
+  if (g) packet(c, g, 0, 0, clamp(r, 7, 24));
+  c.restore();
+}
+
+function path(c: Pen, cam: Camera, p: Point, end: Point, color: string) {
+  const a = cam.project(p),
+    b = cam.project(end);
+  c.setLineDash([9, 5]);
+  line(c, ink, 4, a.x, a.y, b.x, b.y);
+  line(c, color, 2, a.x, a.y, b.x, b.y);
+  c.setLineDash([]);
+}
+function ghost(c: Pen, cam: Camera, s: OwnShipView, t: Course, index: number, prev: Point, active: boolean) {
+  const color = active ? brass : frost;
+  path(c, cam, prev, t, color);
+  const angle = t.heading === null ? Math.atan2(t.y - prev.y, t.x - prev.x) : toRadians(t.heading);
+  const center = cam.project(t),
+    px = cam.scale * CELL;
+  const r = clamp(cam.scale * s.radius, 15, Math.hypot(cam.width, cam.height));
+  if (!onScreen(cam, center, r + 24)) return;
+  c.save();
+  c.translate(center.x, center.y);
+  c.rotate(angle);
+  if (px >= 2 && (active || r > 22)) {
+    c.save();
+    c.translate(-s.pivot.x * cam.scale, -s.pivot.y * cam.scale);
+    for (const m of Object.values(s.modules)) {
+      const b = boxOf(m);
+      box(c, m.x * px, m.y * px, b.w * px, b.h * px, color + '33');
+      outline(c, m, px, color, true);
+    }
+    c.restore();
+  }
+  const tip = clamp(r + 6, 26, 80);
+  line(c, color, 3, 0, 0, tip, 0, tip - 7, 6);
+  line(c, color, 3, tip, 0, tip - 7, -6);
+  c.restore();
+  disc(c, center.x, center.y, 11, ink);
+  ring(c, center, 11, color);
+  print(c, center.x, center.y, String(index), color, 13);
+}
+
+function effects(c: Pen, cam: Camera, v: View, tick: number) {
+  for (const shot of Object.values(v.shots)) {
+    if (tick > shot.lands + 3 || tick < shot.fired) continue;
+    const k = shot.fired === shot.lands ? 1 : clamp((tick - shot.fired) / (shot.lands - shot.fired), 0, 1);
+    const from = cam.project(shot.from),
+      to = cam.project(shot.to);
+    const at = (n: number) => [from.x + (to.x - from.x) * n, from.y + (to.y - from.y) * n];
+    const segment = [...at(shot.fired === shot.lands ? 0 : Math.max(0, k - 0.14)), ...at(k)];
+    line(c, shot.result === 'shielded' ? frost : coral, 5, ...segment);
+    line(c, '#fff7bb', 2, ...segment);
+    if (k === 1 && shot.result === 'hit') {
+      const r = 5 + (tick - shot.lands) * 3;
+      disc(c, to.x, to.y, r, '#ffc226ad');
+      for (let i = 0; i < 7; i++)
+        line(c, brass, 2, to.x, to.y, to.x + Math.cos(i) * r * 1.7, to.y + Math.sin(i) * r * 1.7);
+    }
+  }
+}
+
+export function roomAt(s: ShipView, pose: Pose, p: Point) {
+  const local = toHull(pose, s.pivot, p);
+  const hit = Object.entries(s.modules).find(([, m]) =>
+    contains(m, { x: local.x / CELL, y: local.y / CELL }),
+  );
+  return hit ? +hit[0] : undefined;
+}
+
+export class Belt {
+  readonly cam = new Camera();
+  private hits: { p: Point; r: number; pick: Picked; pose?: Pose }[] = [];
+  private labels: { x: number; y: number; w: number }[] = [];
+  private cameraKey: string;
+  constructor(
+    readonly el: HTMLCanvasElement,
+    private session: BeltSession,
+  ) {
+    const v = session.view!;
+    this.cameraKey = 'belt-foundry.camera.' + JSON.stringify([v.match, v.seat]);
+    this.resize();
+  }
+  resize() {
+    const { cam, el } = this;
+    cam.width = el.clientWidth;
+    cam.height = el.clientHeight;
+    cam.min = Math.min(cam.width, cam.height) / (this.session.view!.map.radius * 2.25);
+    cam.max = 180 / CELL;
+  }
+  save(id: number, follow: boolean) {
+    const { scale, center } = this.cam;
+    try {
+      localStorage.setItem(this.cameraKey, JSON.stringify({ id, follow, scale, center }));
+    } catch {}
+  }
+  restore(state: SceneState) {
+    try {
+      const { id, follow, scale, center } = JSON.parse(localStorage.getItem(this.cameraKey) ?? 'null');
+      if (!this.session.view!.ships[id]?.own || ![scale, center.x, center.y].every(Number.isFinite))
+        return false;
+      this.cam.scale = clamp(scale, this.cam.min, this.cam.max);
+      this.cam.center = center;
+      state.ship = id;
+      state.follow = !!follow;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  fit(s?: ShipView) {
+    const cam = this.cam;
+    cam.scale = cam.min;
+    cam.center = { x: 0, y: 0 };
+    if (!s) return;
+    cam.center = { x: s.x, y: s.y };
+    cam.scale = clamp(Math.min(cam.width * 0.64, cam.height * 0.86) / (s.radius * 2), cam.min, cam.max);
+  }
+  pick(p: Point): Picked | undefined {
+    const v = this.session.view!;
+    let best: Picked | undefined,
+      dist = Infinity;
+    for (const h of this.hits) {
+      const d = distance(p, h.p);
+      if (d > Math.max(22, h.r)) continue;
+      if (h.pick.kind === 'ship' && h.pose && v.ships[h.pick.id] && this.cam.scale * CELL > 13) {
+        const module = roomAt(v.ships[h.pick.id], h.pose, this.cam.world(p));
+        if (module !== undefined) return { ...h.pick, module };
+        if (d > 22) continue;
+      }
+      if (d < dist) {
+        best = h.pick;
+        dist = d;
+      }
+    }
+    return best;
+  }
+  private tag(c: Pen, p: Point, r: number, text: string, color: string) {
+    const w = text.length * 3.9 + 5;
+    const x = p.x,
+      y = p.y + r + 11;
+    if (
+      x - w < 0 ||
+      x + w > this.cam.width ||
+      y > this.cam.height - 7 ||
+      this.labels.some((b) => Math.abs(b.x - x) < b.w + w && Math.abs(b.y - y) < 17)
+    )
+      return;
+    this.labels.push({ x, y, w });
+    print(c, x, y, text, color, 12);
+  }
+  draw(state: SceneState, now: number) {
+    const { cam, session } = this;
+    const c = surface(this.el, cam);
+    const v = session.view!;
+    this.hits = [];
+    this.labels = [];
+    const tick = session.pause ? v.tick : clamp(session.poses.time(now), v.tick - 3, v.tick + 1);
+    const pose = (id: number) => (session.pause ? v.ships[id] : (session.poses.at(id, now) ?? v.ships[id]));
+    const selected = v.ships[state.ship];
+    const pilot = selected?.own ? selected : undefined;
+    if (selected && state.follow) {
+      const { x, y } = pose(state.ship);
+      cam.center = { x, y };
+    }
+    ground(c, cam, v);
+    const depot = cam.project(v.map.depot),
+      r = Math.max(7, v.map.depot.radius * cam.scale);
+    if (onScreen(cam, depot, r)) {
+      depotArt(c, depot.x, depot.y, r);
+      this.tag(c, depot, r, 'Depot', brass);
+      this.hits.push({ p: depot, r, pick: { kind: 'depot' } });
+    }
+    for (const [id, d] of Object.entries(v.deposits)) {
+      const p = cam.project(atDeposit(d, tick)),
+        r = Math.max(3, d.radius * cam.scale);
+      if (!onScreen(cam, p, r + 16)) continue;
+      asteroid(c, d, p, r);
+      this.hits.push({ p, r, pick: { kind: 'site', id: +id } });
+      const chosen = state.focus?.kind === 'site' && state.focus.id === +id;
+      if (chosen) ring(c, p, r + 4, brass);
+      if (chosen || (d.kind !== 'debris' && cam.scale * CELL > 0.35)) {
+        const g = stockKinds(d.stock)[0];
+        this.tag(
+          c,
+          p,
+          r,
+          g
+            ? GOOD_INFO[g].name + (d.live ? ' · ' + d.stock[g] : ' ?')
+            : d.kind === 'wreck'
+              ? 'Wreck'
+              : 'Rock',
+          g && d.live ? hue(g) : trim,
+        );
+      }
+    }
+    for (const [id, contact] of Object.entries(v.contacts))
+      if (!v.ships[+id]) {
+        const p = cam.project(contact);
+        c.setLineDash([3, 4]);
+        ring(c, p, 8, trim);
+        c.setLineDash([]);
+        this.tag(c, p, 8, contact.name + ' ?', trim);
+      }
+    if (pilot) {
+      let prev = pose(state.ship) as Point;
+      pilot.route.forEach((t, i) => {
+        ghost(c, cam, pilot, t, i + 1, prev, false);
+        prev = t;
+      });
+      if (state.goal)
+        ghost(
+          c,
+          cam,
+          pilot,
+          state.goal,
+          state.queue ? pilot.route.length + 1 : 1,
+          state.queue ? prev : pose(state.ship),
+          true,
+        );
+    }
+    const bots: WorkerView[] = [...Object.values(v.me.outside)];
+    for (const s of Object.values(v.ships)) if (s.own) bots.push(...Object.values(s.workers));
+    const px = cam.scale * CELL;
+    for (const [key, ship] of Object.entries(v.ships)) {
+      const id = +key,
+        where = pose(id),
+        p = cam.project(where),
+        rad = ship.radius * cam.scale;
+      if (!onScreen(cam, p, rad + 35)) continue;
+      this.hits.push({ p, r: rad, pick: { kind: 'ship', id }, pose: where });
+      const active = state.ship === id,
+        color = active ? mint : ship.own ? frost : coral;
+      const angle = toRadians(where.heading);
+      const pieces = Object.values(ship.modules);
+      c.save();
+      c.translate(p.x, p.y);
+      c.rotate(angle);
+      if (rad < 8) {
+        poly(c, color, 8, 0, -6, -6, -4, 0, -6, 6);
+      } else {
+        c.translate(-ship.pivot.x * cam.scale, -ship.pivot.y * cam.scale);
+        shell(c, pieces, px, color);
+        for (const [mid, m] of Object.entries(ship.modules)) {
+          const focused =
+            state.focus?.kind === 'ship' && state.focus.id === id && state.focus.module === +mid;
+          room(c, m, px, m, focused);
+        }
+        doors(
+          c,
+          pieces.filter((m) => m.built),
+          px,
+        );
+        if (ship.own && px >= 12) {
+          for (const m of Object.values(ship.modules)) readout(c, m, px, angle);
+          for (const w of bots) {
+            if (!('ship' in w.at) || w.at.ship !== id) continue;
+            const b = hullPoint(position(w.at, tick), px);
+            c.save();
+            c.translate(b.x, b.y);
+            c.rotate(-angle);
+            bot(c, w, 0, 0, clamp(px * 0.36, 7, 34));
+            c.restore();
+          }
+          for (const m of Object.values(ship.modules)) statePin(c, m, px, angle);
+        }
+      }
+      c.restore();
+      if (active && px < 10) ring(c, p, Math.max(12, rad + 5), color);
+      if (px < 23) this.tag(c, p, Math.max(11, rad), ship.name, color);
+    }
+    if (px >= 2)
+      for (const w of bots) {
+        if (!('space' in w.at)) continue;
+        const p = cam.project(position(w.at, tick));
+        bot(c, w, p.x, p.y, clamp(px * 0.4, 6, 34));
+      }
+    effects(c, cam, v, tick);
+  }
+}

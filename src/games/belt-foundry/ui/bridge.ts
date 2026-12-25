@@ -417,7 +417,7 @@ export class Bridge {
     const previous = parent.firstElementChild?.getAttribute('data-key');
     const sheetTitle =
       this.panel === 'digits'
-        ? { qty: 'Quantity', price: m.resting ? 'Limit price' : m.buy ? 'Cap' : 'Floor', trigger: 'Trigger' }[
+        ? { qty: 'Quantity', budget: 'Total budget', price: m.resting ? 'Limit price' : m.buy ? 'Cap' : 'Floor', trigger: 'Trigger' }[
             m.field
           ]
         : this.live && this.panel === 'guide'
