@@ -1,6 +1,58 @@
 # Belt Foundry frontend handoff
 
-**For Fenix and Mercury** · The isolated private branch `belt-foundry/integration` contains the signed candidate **0.8.0 (2026-12-25 07:36 UTC)** at `8d3557387250c2b3543c3c4974b11a4b5309850c`. Later commits add verification and evidence only. No publish, deployment or main update. Mercury’s final rival tuning remains pending.
+## 0.8.1 (2026-12-25 08:23 UTC)
+
+**Private integration candidate for Kenneth and Fenix.** The branch is `belt-foundry/integration`. Only the source branch has been pushed. The static snapshot is local, pending separate approval. Main and the published channel are unchanged.
+
+| Record | Exact revision |
+|---|---|
+| Preserved previous candidate | `b223e6ad98f134652e32a890c5ea69deaaf73ccf` |
+| Mercury code, rules 6 | `311883e691afae2b4272adedd9572a55012a5fd9` |
+| Mercury final head with [handoff](backend-handoff.md) | `2171152c0180719b80e9d8e3eb287b4e70af987f` |
+| Conflict-free merge | `f2a0835c912e899450de276def38356fb7e49df4` |
+| Source and public release lock | `ba253684945661c3764a7d9c1e4c4d5297d45eb5` |
+| Local asset commit in `/tmp/belt-foundry-assets-0.8.1` | `ec4480797a3fcffe5472ab6c23aae677a23dfabe` |
+| Unchanged published 0.7.0 parent | `7343a6beb2ba677c29cd0439d19958aff69d09d4` |
+
+The backend-owned files and tests match Mercury byte for byte. No balance adjustments, game features or dependency changes were added. Subsequent integration commits cover browser tests, evidence and handoff only.
+
+### Checks on the final revision
+
+- **Build and identity.** All 436 tests in 45 files passed in 107.69 seconds. TypeScript and production build passed. A fresh archive of the committed source with offline dependencies, an empty home and no signing variable reproduced all 69 files exactly. The detached asset tree adds only the empty `.nojekyll`. The lock digest is `6f8aa7a0264819949fda21736597539297084817d69c3bf5852f758ec8d1a08b`. The signed peer manifest SHA-256 is `4e90ba8e36529f3c11b6d1bdb949535feee2b144ab584ca8e580a0b6ed099407`.
+- **Same-version rejection.** The public locks verified the original 0.7.0, 0.8.0 and 0.8.1 archives. Each rejected a changed index in a temporary copy under the same version. A later timestamp alone could not advance any of them. Numeric ordering, including 0.10.0 above 0.9.999, and rollback refusal passed. Visible version text was checked against the numeric version and UTC label.
+- **Real purchase and recovery, two passes.** Two Chromium seats on WebRTC, seed 7, 130 cells out. Guest bought one iron at 6.50 and two at 6.75. One 20-credit debit, unchanged initial cargo, three in the guest depot, no host inventory change. Pickup waited. The full lot moved from depot to bot to storage room at 18 cells. Every frame preserved custody and capacity. Both views passed privacy checks. Exact replay after cold reopening returned the original receipt without another debit, revision or journal change. A separate withheld acknowledgement automatically retried and cleared. Protocol and catalog mismatches told both seats to update.
+- **Timing regression.** The test waits up to ten seconds per condition for the matching command ID and sequence, actual trade and both views, then the durable journal. It checks the receipt tick against the action and trade, and the publication tick against the first host view. All intervening entries must be contiguous time markers with no action. In the normal run, receipt tick 40 published at 40.5. With 1.2 seconds of real IndexedDB contention, the same order at tick 40 published at 51.6, crossing one marker. Both showed guest revision 19 → 20. Replays left the host at 348.37 and 362.39 respectively and the guest at revision 1.
+- **Signed offline play.** Chromium and WebKit paired in Games. With the HTTP origin closed they cancelled, requeued, saved and [reopened](screenshots/0.8.1/webkit-568-restored.png) the pending pickup without another pairing code. Three arrived, with 330 guest credits and 350 host credits.
+- **One online seat.** Only the WebKit sender had a reachable server. An installed Chromium 0.8.0 receiver staged the signed 0.8.1 update over the shared lobby. Its active Belt Foundry tab retained the same navigation and build, accepted another order and saved before returning to Games. Offline restart preserved both scratch slots and local drawings. The clean save resumed with Hold and the exact corridor drawing. A second tab that lost its script before shutdown left an old-rules command journal. Its slot was disabled with a version explanation, and its journal remained unchanged. Use Save & exit on old builds before upgrading.
+- **Legacy upgrade.** Chromium and WebKit upgraded on the same origin from the exact signed 0.7.0 archive. Both retained player and remembered phone identities, six-player Catan boards and Fleet 18 saves, then played another round offline with Fleet 19 records. The active Last Light match continued during download. A separate interrupted signed peer update resumed at byte 88 over Wi-Fi and all four games reopened offline.
+- **Competitive finish.** Two scripted human seats on Chromium and WebKit mined and changed stances against two normal rivals on seed 7. The dev test accelerated the host’s ordinary simulation from tick 14 to a saved checkpoint at 20,000. After rejoining, both seats played the last 17 ticks at normal speed over WebRTC. Both reported [Solar Forge winning at 33:21](screenshots/0.8.1/race-guest.png), with [9/9, 12/12 and 12/12 online](screenshots/0.8.1/standings-host.png). No resources, winner or game state were injected.
+- **Mobile.** [60 checks](screenshots/0.8.1/measurements.json) passed on Chromium and WebKit. The nominal 956×440 standalone viewport used 62 px on either side for the cutout and 21 px at the bottom. All 1,064 measured targets were at least 44 CSS px per axis. Primary actions were visible with no recorded overflow or label collisions. [Left cutout](screenshots/0.8.1/webkit-956-left-map.png) · [Right cutout](screenshots/0.8.1/chromium-956-right-builder.png) · [Portrait and return](screenshots/0.8.1/webkit-956-right-portrait.png) · [Simulated keyboard](screenshots/0.8.1/webkit-956-left-keyboard.png)
+
+**Estimated transfer.** The 69 static files total 3,964,061 bytes. The two additional cached Catan packages bring a fresh offline install to approximately 4.71 MB raw, or 3.76 MB with estimated gzip on text. Comparing unique missing chunks in the service worker plans gives approximately 1.38 MB from 0.7.0 or 0.34 MB from 0.8.0 before worker and transport overhead. Actual download depends on compression, cache and range support.
+
+**Limits.** Browser automation used simulated insets and keyboard, QR image input and local WebRTC. Physical iPhones, the ship network, a real camera scan and a full wall-clock competitive match remain unverified. The earlier WebKit case where a rapid Fleet tap can close when Mine is acknowledged remains a known UI edge case.
+
+### Repeat the final verification
+
+Use Node 22 and the committed lock. Build the previous candidate separately at `b223e6a` to obtain `$previous`, the absolute path to its dist directory. Supply the published 0.7.0 archive as `$old`. Run heavy checks one at a time.
+
+```sh
+npm ci
+npm test
+npm run build
+node_modules/.bin/tsx scripts/e2e-belt-foundry-wifi.ts
+node_modules/.bin/tsx scripts/e2e-belt-foundry-wifi.ts --delayed-storage
+node_modules/.bin/tsx scripts/e2e-belt-foundry-wifi.ts --production --lobby --webkit --mobile
+node_modules/.bin/tsx scripts/e2e-belt-foundry-wifi.ts --lobby --race --webkit
+npm run test:release -- --from="$old"
+npm run test:peer-update -- --from="$old" --webkit-receiver
+node_modules/.bin/tsx scripts/e2e-belt-foundry-upgrade.ts --from="$previous"
+node_modules/.bin/tsx scripts/e2e-belt-foundry-mobile.ts --standalone
+```
+
+## Archived 0.8.0 checkpoint
+
+The signed predecessor **0.8.0 (2026-12-25 07:36 UTC)** was built at `8d3557387250c2b3543c3c4974b11a4b5309850c`. The following sections describe that checkpoint and earlier development.
 
 ## Candidate inputs
 

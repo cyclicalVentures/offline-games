@@ -14,6 +14,8 @@ if (shots) await mkdir(shots, { recursive: true });
 const preview = process.argv.includes('--production');
 const sharedLobby = process.argv.includes('--lobby');
 const race = process.argv.includes('--race');
+const delayed = process.argv.includes('--delayed-storage');
+if (delayed) assert(!preview && !race, 'Storage contention is for the direct receipt regression only');
 if (race) assert(sharedLobby && !preview, 'Use --race --lobby against Vite for accelerated play');
 if (sharedLobby) assert(preview || race, '--lobby requires --production or --race');
 const mobile = process.argv.includes('--mobile');
@@ -192,12 +194,44 @@ async function buy(qty: number) {
   await ticket(qty);
   const count = await guest.evaluate(() => window.bfProbe.commands.length);
   if (qty === 3) assert.equal(count, 0);
+  if (delayed) {
+    // Real IndexedDB contention. Queue only reads in a short exclusive
+    // transaction, leaving the game's own write and its receipt untouched.
+    await host.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const req = indexedDB.open('offline-games.belt-foundry');
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      const tx = db.transaction('journal', 'readwrite');
+      const store = tx.objectStore('journal');
+      const until = performance.now() + 1200;
+      const keepOpen = () => {
+        if (performance.now() < until) store.get(0).onsuccess = keepOpen;
+      };
+      tx.oncomplete = tx.onabort = () => db.close();
+      keepOpen();
+    });
+  }
   await tap(guest, 'submit');
-  await guest.waitForFunction((n) => window.bfProbe.receipts.length > n, count);
-  return guest.evaluate(
-    (n) => ({ envelope: window.bfProbe.commands[n], ...window.bfProbe.receipts[n] }),
+  await guest.waitForFunction(
+    (n) => {
+      const { commands, receipts } = window.bfProbe;
+      const command = commands[n];
+      return (
+        command && receipts.some(({ receipt }) => receipt.id === command.id && receipt.seq === command.seq)
+      );
+    },
     count,
+    { timeout: 10000 },
   );
+  const { envelope, answers } = await guest.evaluate((n) => {
+    const { commands, receipts } = window.bfProbe;
+    const envelope = commands[n];
+    return { envelope, answers: receipts.filter(({ receipt }) => receipt.id === envelope.id) };
+  }, count);
+  assert.equal(answers.length, 1);
+  return { envelope, ...answers[0] };
 }
 async function trade() {
   await start();
@@ -255,13 +289,53 @@ async function trade() {
     ok: true,
     made: { type: 'order', order: null, filled: 3, cash: 2000, open: 0 },
   });
-  await guest.waitForFunction(() => window.bfProbe.current().depot === 3);
+  await Promise.all([
+    guest.waitForFunction(
+      (tick) => {
+        const v = window.bfProbe.current();
+        return v.depot === 3 && v.trade?.tick === tick && v.volume === 3;
+      },
+      receipt.tick,
+      { timeout: 10000 },
+    ),
+    host.waitForFunction(
+      (tick) => window.bfProbe.views.some((v) => v.volume === 3 && v.trade?.tick === tick && v.published),
+      receipt.tick,
+      { timeout: 10000 },
+    ),
+  ]);
+  const visible = await host.evaluate(() => window.bfProbe.views.find((v) => v.volume === 3)!);
+  // The receipt and exchange print identify the trade tick. Publication uses
+  // the current tick after storage completes, possibly across a journal mark.
+  assert.equal(visible.trade?.tick, receipt.tick);
+  assert(visible.tick >= receipt.tick);
+  if (delayed) assert(visible.tick > receipt.tick, 'Expected storage to delay publication');
+  const stamp = visible.published;
+  assert(stamp);
+  const entry = Number(stamp.split('.')[1]);
+  assert(Number.isSafeInteger(entry) && entry > 0);
+  assert.equal(stamp, visible.tick + '.' + entry);
+  await host.waitForFunction(
+    async (n) => (await window.bfProbe.journal()).entries.some((e) => e.n === n),
+    entry,
+    { timeout: 10000 },
+  );
   const row = await journal(host);
   const actions = row.entries.filter((e) => e.action);
   assert.equal(actions.length, 1);
   assert.deepEqual(actions[0].action, { envelope, receipt });
-  const stamp = await host.evaluate(() => window.bfProbe.views.find((v) => v.volume === 3)?.published);
-  assert.equal(stamp, receipt.tick + '.' + actions[0].n);
+  const action = actions[0];
+  assert.equal(action.tick, receipt.tick);
+  assert(entry >= action.n);
+  const marks = row.entries.filter((e) => e.n > action.n && e.n <= entry);
+  assert.equal(marks.length, entry - action.n);
+  for (const [i, mark] of marks.entries()) {
+    assert.equal(mark.n, action.n + i + 1);
+    assert.equal(mark.action, null);
+    assert(mark.tick > receipt.tick && mark.tick <= visible.tick);
+  }
+  assert.equal(row.entries.filter((e) => e.tick <= visible.tick).at(-1)?.n, entry);
+  assert.deepEqual(await guest.evaluate(() => window.bfProbe.receipts), [{ receipt, rev }]);
   const [last, first] = await guest.evaluate(() => {
     const f = window.bfProbe.frames,
       i = f.findIndex((s) => s.volume === 3);
@@ -635,8 +709,8 @@ async function raceFinish() {
       await tap(p, 'find');
       await p.locator('[data-do^="site:"]').filter({ hasText: /Iron/i }).first().tap();
       await tap(p, 'mine');
-      await p.locator('.toast').filter({hasText:'Order confirmed'}).waitFor()
-      await button(p,'route').waitFor()
+      await p.locator('.toast').filter({ hasText: 'Order confirmed' }).waitFor();
+      await button(p, 'route').waitFor();
       await p.locator('.sheet').waitFor({ state: 'hidden' });
       await tap(p, 'fleet');
       await tap(p, 'stance:hold');
