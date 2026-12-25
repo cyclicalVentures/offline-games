@@ -71,7 +71,7 @@ export function perform(state: State, seat: number, command: Command): Answer {
       }
       if (!find) return no('noTarget');
       const rock = rockOf(state, find.rock);
-      const spot = rock ? mineSpot(hull!, rock) : { x: find.x, y: find.y, heading: hull!.heading };
+      const spot = rock ? mineSpot(state, hull!, rock) : { x: find.x, y: find.y, heading: hull!.heading };
       head(hull!, { kind: 'mine', ...spot, target: find.rock }, command.queue);
       return done;
     }

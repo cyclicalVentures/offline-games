@@ -1,15 +1,14 @@
 /**
  * Plays many matches between rivals and sums them up.
  *
- *   npx tsx tests/belt-foundry/balance.ts --seeds 1-32 --seats 5 --minutes 75
+ *   npx tsx tests/belt-foundry/balance.ts --seeds 1-24 --seats 2 --minutes 75
  *
- * `--rotate` gives every seat every style in turn. `--jobs` sets how many matches
- * run at once and `--json file` keeps every report.
+ * `--jobs` sets how many matches run at once, `--brief` leaves out the line for
+ * each match and `--json file` keeps every report.
  */
 import { writeFileSync } from 'node:fs';
-import { STYLE_NAMES } from '../../src/games/belt-foundry/core/bots/styles';
-import type { Skill } from '../../src/games/belt-foundry/shared';
-import { clock, type MatchReport } from './matches';
+import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
+import { clock, projectDone, type CorpReport, type MatchReport } from './matches';
 import { playAll } from './pool';
 
 const option = (name: string, fallback: string) => {
@@ -22,66 +21,47 @@ const seeds = option('seeds', '1-8')
     const [from, to = from] = range.split('-').map(Number);
     return Array.from({ length: to - from + 1 }, (_, i) => from + i);
   });
-const seats = Number(option('seats', '1'));
-const minutes = Number(option('minutes', '60'));
-const skill = option('skill', 'normal') as Skill;
-const rotate = process.argv.includes('--rotate');
+const seats = Number(option('seats', '2'));
+const minutes = Number(option('minutes', '75'));
+const brief = process.argv.includes('--brief');
+const percent = (n: number) => Math.round(100 * n) + '%';
 
 function line(r: MatchReport): string {
-  const best = r.corps.map((c) => c.project.map((t) => (t === null ? '.' : 'X')).join('')).join(' ');
-  const end = r.winners.length
-    ? `won by ${r.winners.map((w) => w + 1).join(' and ')} at ${clock(r.tick)}`
-    : `open at ${clock(r.tick)}`;
-  const still = r.stalls.map(
-    (s) =>
-      `\n    ${s.kind} stall, rival ${s.seat + 1}, ${clock(s.from)} for ${clock(s.to - s.from)}: ${s.what}`,
-  );
-  const wrong = r.audit.map((p) => '\n    AUDIT ' + p);
-  return `seed ${String(r.seed).padStart(3)}: ${end.padEnd(22)} ${best}  ${r.trades} units traded, ${r.mean.toFixed(2)} ms a tick${still.join('')}${wrong.join('')}`;
+  const end = r.winners.length ? `won by ${r.winners.map((w) => w + 1).join(' and ')} at ${clock(r.tick)}` : `open at ${clock(r.tick)}`;
+  const steps = r.corps.map((c) => `${c.steps.filter((t) => t !== null).length}/${GROWTH.length}`).join(' ');
+  const lost = r.corps.reduce((n, c) => n + c.lost, 0);
+  return [
+    `seed ${String(r.seed).padStart(3)}: ${end.padEnd(20)} steps ${steps}, ${r.shots} shots, ${lost} modules lost, ${r.mean.toFixed(2)} ms a tick`,
+    ...r.stalls.map((s) => `    rival ${s.seat + 1} stood still at ${clock(s.from)} for ${clock(s.to - s.from)}: ${s.what}`),
+    ...r.audit.map((p) => '    AUDIT ' + p),
+  ].join('\n');
 }
 
 const started = performance.now();
-const reports = await playAll(
-  { seeds, seats, skill, minutes, rotate, jobs: Number(option('jobs', '4')) },
-  (r) => console.log(line(r)),
-);
+const reports = await playAll({ seeds, seats, minutes, jobs: Number(option('jobs', '4')) }, (r) => brief || console.log(line(r)));
 const file = option('json', '');
 if (file) writeFileSync(file, JSON.stringify(reports));
 
-const times = reports.map((r) => (r.winners.length ? r.tick : Infinity)).sort((a, b) => a - b);
-const at = (share: number) => times[Math.min(times.length - 1, Math.floor(times.length * share))];
-const show = (t: number) => (t === Infinity ? 'open' : clock(t));
-const share = (limit: number) =>
-  Math.round((100 * times.filter((t) => t <= limit * 600).length) / times.length) + '%';
-const count = (kind: string) =>
-  reports.reduce((sum, r) => sum + r.stalls.filter((s) => s.kind === kind).length, 0);
-const wins = Array.from({ length: seats }, (_, i) => reports.filter((r) => r.winners.includes(i)).length);
-/** Where the true share lies nineteen times out of twenty, after `won` of `played`. */
-function likely(won: number, played: number): string {
-  const z = 1.96,
-    p = won / played,
-    room = 1 + (z * z) / played;
-  const middle = (p + (z * z) / (2 * played)) / room;
-  const off = (z / room) * Math.sqrt((p * (1 - p)) / played + (z * z) / (4 * played * played));
-  return `${Math.round(100 * (middle - off))} to ${Math.round(100 * (middle + off))}%`;
-}
-const styles = STYLE_NAMES.map((style) => {
-  const played = reports.flatMap((r) =>
-    r.corps.flatMap((c, i) => (c.style === style ? [{ c, won: r.winners.includes(i) }] : [])),
-  );
-  if (!played.length) return '';
-  const won = played.filter((m) => m.won).length;
-  const mean = (read: (m: (typeof played)[number]) => number) =>
-    played.reduce((sum, m) => sum + read(m), 0) / played.length;
-  const done = mean((m) => m.c.project.filter((t) => t !== null).length).toFixed(1);
-  const trade = `${mean((m) => m.c.bought).toFixed(0)} bought, ${mean((m) => m.c.sold).toFixed(0)} sold`;
-  return `  ${style.padEnd(11)} won ${String(won).padStart(2)} of ${played.length} (${likely(won, played.length)}), ${done} of 3 project modules, ${trade}`;
-}).filter(Boolean);
+const corps = reports.flatMap((r) => r.corps);
+const middle = (list: number[], share = 0.5) => {
+  const sorted = [...list].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))];
+};
+const show = (t: number) => (Number.isFinite(t) ? clock(t) : 'open');
+const mean = (read: (c: CorpReport) => number) => corps.reduce((sum, c) => sum + read(c), 0) / corps.length;
+const times = reports.map((r) => (r.winners.length ? r.tick : Infinity));
+const within = (from: number, to: number) => percent(times.filter((t) => t >= from * 600 && t <= to * 600).length / times.length);
+/** How far the last one was behind when somebody won, in steps of the plan. */
+const behind = reports.filter((r) => r.winners.length).map((r) => GROWTH.length - Math.min(...r.corps.map((c) => c.steps.filter((t) => t !== null).length)));
 console.log(`
-${reports.length} matches, ${seats} rivals, ${skill}, ${((performance.now() - started) / 1000).toFixed(0)} s
-finish: quarter ${show(at(0.25))}, half ${show(at(0.5))}, three quarters ${show(at(0.75))}; done by 45 min ${share(45)}, by 60 min ${share(60)}
-wins by seat: ${wins.join(' ')}
-wins by style:
-${styles.join('\n')}
-stalls: ${count('simulation')} simulation, ${count('policy')} policy; audit problems: ${reports.reduce((n, r) => n + r.audit.length, 0)}
-work: ${(reports.reduce((n, r) => n + r.mean, 0) / reports.length).toFixed(2)} ms a tick, worst single tick ${Math.max(...reports.map((r) => r.worst)).toFixed(0)} ms`);
+${reports.length} matches, ${seats} rivals each, ${((performance.now() - started) / 1000).toFixed(0)} s
+length: shortest ${show(middle(times, 0))}, quarter ${show(middle(times, 0.25))}, half ${show(middle(times))}, three quarters ${show(middle(times, 0.75))}, longest ${show(middle(times, 1))}
+from 30 to 45 minutes: ${within(30, 45)}, open: ${percent(times.filter((t) => t === Infinity).length / times.length)}
+wins by seat: ${Array.from({ length: seats }, (_, i) => reports.filter((r) => r.winners.includes(i)).length).join(' ')}
+steps the last one still had to do: ${behind.length ? middle(behind) : '-'} (half), project modules built by the losers: ${(reports.flatMap((r) => r.corps.filter((_, i) => !r.winners.includes(i))).reduce((n, c) => n + projectDone(c), 0) / Math.max(1, corps.length - reports.length)).toFixed(1)}
+bots: ${percent(mean((c) => c.bots.posts))} at posts, ${percent(mean((c) => c.bots.carrying))} carrying, ${percent(mean((c) => c.bots.resting))} resting; fabricators busy ${percent(mean((c) => c.fabs))}
+ship: ${percent(mean((c) => c.cutting))} cutting, ${percent(mean((c) => c.flying))} flying; modules without energy ${percent(mean((c) => c.empty))}
+trade: ${mean((c) => c.bought).toFixed(0)} bought, ${mean((c) => c.sold).toFixed(0)} sold a company; ${mean((c) => c.lost).toFixed(1)} modules lost
+steps: ${GROWTH.map(({ name }, i) => `${name} ${show(middle(corps.map((c) => c.steps[i] ?? Infinity)))}`).join(', ')}
+stood still: ${reports.reduce((n, r) => n + r.stalls.length, 0)} times; audit problems: ${reports.reduce((n, r) => n + r.audit.length, 0)}
+work: ${(reports.reduce((n, r) => n + r.mean, 0) / reports.length).toFixed(2)} ms a tick, slowest tick ${Math.max(...reports.map((r) => r.worst)).toFixed(0)} ms`);

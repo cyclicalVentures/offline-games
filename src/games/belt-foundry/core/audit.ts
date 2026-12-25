@@ -23,9 +23,17 @@ export function inventory(state: State): Bag {
   return sum;
 }
 
+/** Places in the state that a saved match would lose or change, because JSON cannot hold them. */
+function unsaved(value: unknown, path: string, list: string[]) {
+  if (value === undefined || (typeof value === 'number' && !Number.isFinite(value))) list.push(path + ' is ' + value);
+  else if (typeof value === 'object' && value !== null)
+    for (const [key, inner] of Object.entries(value)) unsaved(inner, path + '.' + key, list);
+}
+
 /** Checks the whole match against its ledger and its own rules. An empty list means all is well. */
 export function problems(state: State): string[] {
   const list = marketProblems(state);
+  unsaved(state, 'state', list);
   const { ledger } = state;
   const have = inventory(state);
   for (let g = 0; g < KINDS; g++) {

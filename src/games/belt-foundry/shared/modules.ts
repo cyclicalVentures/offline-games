@@ -76,6 +76,8 @@ export interface ModuleDef {
   };
   /** Push away from the nozzle, and what it can angle to either side. In mass units times cells a second squared. */
   thrust?: { main: number; side: number };
+  /** Flywheels that turn the ship without pushing it anywhere. In mass units times cells squared a second squared. */
+  gyro?: number;
   sight?: number;
   weapon?: Weapon;
   shield?: { radius: number; energyPerDamage: number };
@@ -152,7 +154,7 @@ const catalogue = {
   },
   command: {
     name: 'Command module',
-    about: 'A bot flies the ship from here. Every ship needs one.',
+    about: 'A bot flies the ship from here. Its flywheels turn the ship on the spot. Every ship needs one.',
     group: 'command',
     w: 2,
     h: 2,
@@ -162,6 +164,7 @@ const catalogue = {
     floor: 'room',
     posts: [{ x: 1.4, y: 1 }],
     energy: { store: 300, use: 3 },
+    gyro: 600,
     sight: cells(110),
   },
   radar: {

@@ -8,6 +8,9 @@ import { ARRIVALS, FIELDS, HOME, HOME_RADIUS, HOME_RING, MAP_RADIUS, RARE, WRECK
 import { discover } from './sight';
 import type { Arrival, Rock, State, World } from './state';
 
+/** Cells left between two rocks of a field, so that a grown ship fits through. */
+const GAP = 22;
+
 interface Layout {
   homes: { angle: number; x: number; y: number }[];
   rocks: Rock[];
@@ -106,11 +109,11 @@ function draft(streams: Streams, seats: number, world: World): Layout {
       let spot = centre;
       for (let t = 0; t < 40; t++) {
         const a = below(streams, S, TURN);
-        const far = between(streams, S, 0, 25 + count * 6) * CELL;
+        const far = between(streams, S, 0, 35 + count * 9) * CELL;
         spot = { x: centre.x + cosine(a) * far, y: centre.y + sine(a) * far };
-        if (clear(spot.x, spot.y, (size * 1.3 + 9) * CELL)) break;
+        if (clear(spot.x, spot.y, (size * 1.3 + GAP) * CELL)) break;
       }
-      if (clear(spot.x, spot.y, (size * 1.3 + 2) * CELL))
+      if (clear(spot.x, spot.y, (size * 1.3 + GAP / 2) * CELL))
         rocks.push(makeAsteroid(streams, S, 0, spot.x, spot.y, size, share, ore));
     }
   });

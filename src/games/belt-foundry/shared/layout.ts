@@ -326,9 +326,9 @@ export interface Handling {
 }
 
 /**
- * How a hull flies with these working thrusters. Every thruster pushes mostly
+ * How a hull flies with the modules that run. Every thruster pushes mostly
  * away from its nozzle and a little every other way, so where they point and
- * where they sit both matter.
+ * where they sit both matter. The flywheels in a command module only turn it.
  */
 export function handlingOf(
   modules: readonly Placed[],
@@ -358,7 +358,8 @@ export function handlingOf(
   const push = [0, 0, 0, 0];
   let twist = 0;
   modules.forEach((m, i) => {
-    const { thrust } = MODULES[m.type] as ModuleDef;
+    const { thrust, gyro } = MODULES[m.type] as ModuleDef;
+    if (gyro && runs(i)) twist += gyro;
     if (!thrust || !runs(i)) return;
     // It pushes the ship the way opposite to its nozzle.
     push[(m.rot + 2) % 4] += thrust.main;
