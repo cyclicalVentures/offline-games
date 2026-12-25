@@ -18,6 +18,3 @@ export function assemble(
   inventory: Inventory,
   read: (offset: number, size: number, hash: string) => Promise<Uint8Array>,
 ): Promise<Uint8Array>;
-
-type Build = { built: number; version: string };
-export function canAdvance(current: Build, next: Build): boolean;

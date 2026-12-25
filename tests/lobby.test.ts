@@ -3,7 +3,7 @@ import { MatchPort, frame, gameFrame, unpack, updateFrame } from '../src/lobby/s
 import { newest } from '../src/lobby/updates';
 import type { PeerSession } from '../src/transport/wifi/peer';
 import type { PairOptions } from '../src/transport/wifi/identity';
-import { canAdvance } from '../src/peer-update/delta.js';
+import { canAdvance } from '../src/pwa/version.js';
 
 beforeEach(() => {
   vi.stubGlobal('localStorage', { getItem: () => null });
@@ -142,6 +142,7 @@ it('elects the latest compatible signed inventory and rejects rollback, collisio
     build(10, '0.7.0-b'),
     build(13, '0.6.0-z'),
     build(14, current.version),
+    build(15, '0.6.1-different'),
     build(15, '1.0.0-a'),
   ];
   for (const c of candidates) expect(canAdvance(current, c)).toBe(false);

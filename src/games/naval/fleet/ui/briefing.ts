@@ -97,7 +97,7 @@ export function overlay(
     body = `<nav class="fl-menu-rows">${kind === 'host' || kind === 'crew' ? '<button data-action="connections">' + icon('radio') + ' Connections ' + icon('next') + '</button>' : ''}<button data-action="guide">${icon('book')} How to play ${icon('next')}</button>${live ? `<button data-action="battle-report">${icon('book')} Battle report ${icon('next')}</button>` : ''}
       <button data-action="mute" aria-pressed="${options.muted}">${icon(options.muted ? 'mute' : 'sound')} Sound ${options.muted ? 'off' : 'on'}</button>
       ${kind === 'host' && live ? '<button data-action="stand-ins">Stand in</button>' : ''}${kind === 'crew' && live ? '<button data-action="update">Request update</button>' : ''}
-      ${kind === 'setup' ? '<button data-action="share-update">Share update</button>' : ''}<a href="./?radio=1">${icon('radio')} Audio check ${icon('next')}</a>${live || kind !== 'setup' ? '<button data-action="leave-game">Leave game</button>' : ''}</nav><app-update></app-update><small class="fl-version" data-testid="fleet-version">Build ${escape(version)}</small>`;
+      ${kind === 'setup' ? '<button data-action="share-update">Share update</button>' : ''}<a href="./?radio=1">${icon('radio')} Audio check ${icon('next')}</a>${live || kind !== 'setup' ? '<button data-action="leave-game">Leave game</button>' : ''}</nav><app-update></app-update><small class="fl-version" data-testid="fleet-version">${escape(version)}</small>`;
   }
   if (view === 'connections') {
     heading = 'Connections';

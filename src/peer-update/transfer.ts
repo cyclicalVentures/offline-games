@@ -1,9 +1,9 @@
+import { canAdvance, versionLabel } from '../pwa/version.js';
 import type { Link } from '../net/link';
 import { PeerRate } from '../net/rate-control';
 import { controlFor, profileId, profileFromId, type WireMode } from '../modem/params';
 import {
   assemble,
-  canAdvance,
   describeFile,
   decodeParts,
   encodeParts,
@@ -132,8 +132,10 @@ export async function sendBuild(
     serving = false;
   progress({
     text: prepared
-      ? 'Sharing ' + source.release.version + ' with a lobby phone.'
-      : 'Ready to send ' + source.release.version + '. Open Receive on the other phone.',
+      ? 'Sharing ' + versionLabel(source.release.version, source.release.built) + ' with a lobby phone.'
+      : 'Ready to send ' +
+        versionLabel(source.release.version, source.release.built) +
+        '. Open Receive on the other phone.',
   });
   link.listen(channels(link));
   return new Promise<void>((resolve, reject) => {
@@ -325,7 +327,9 @@ export async function receiveBuild(
       await db.finishRelease(id);
       await confirm();
       progress({
-        text: ready ? 'Build ' + ready + ' is ready offline.' : 'Both phones already have ' + version + '.',
+        text: ready
+          ? versionLabel(ready) + ' is ready offline.'
+          : 'Both phones already have ' + versionLabel(version, existing[0].built) + '.',
         version: ready,
       });
     }
@@ -383,12 +387,8 @@ export async function receiveBuild(
       await db.remove(id + '/' + MANIFEST);
       throw error;
     }
-    if (stageOnly && !canAdvance(existing[0], release)) throw Error('Older or incompatible update.');
-    if (existing[0] && existing[0].built >= release.built) {
-      if (existing[0].version !== release.version) throw new Error('This phone already has a newer build.');
-      await alreadyInstalled(release.version);
-      return;
-    }
+    if (existing[0] && !canAdvance(existing[0], release))
+      throw Error('This phone already has a newer build, or the update is incompatible.');
     // A worker-owned cache survives WebKit closing the last window. The original
     // sharing worker acknowledges this request with just its installed version.
     const workerCache = (await updateWorker({ operation: 'stage', id })).cache;
@@ -453,7 +453,11 @@ export async function receiveBuild(
         throw Error('The offline worker did not verify the update.');
       await db.finishRelease(id);
       await confirm();
-      progress({ text: 'Verified ' + release.version + '. Ready after the game.', done: total, total });
+      progress({
+        text: 'Verified ' + versionLabel(release.version, release.built) + '. Ready after the game.',
+        done: total,
+        total,
+      });
       return;
     }
     if (!workerCache) {
@@ -471,7 +475,11 @@ export async function receiveBuild(
     await db.finishRelease(id);
     await confirm();
     progress({
-      text: 'Build ' + ready + ' is ready offline. Received ' + volume(receivedBytes) + ' of game files.',
+      text:
+        versionLabel(ready, release.built) +
+        ' is ready offline. Received ' +
+        volume(receivedBytes) +
+        ' of game files.',
       done: total,
       total,
       version: ready,

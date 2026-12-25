@@ -1,7 +1,9 @@
 /** Two independent signed installations, no HTTP origin after boot. */
+import { versionLabel } from '../src/pwa/version.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { generateKeyPairSync } from 'node:crypto';
+import { cp, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
@@ -12,8 +14,36 @@ import { FLEET_GAME_ID, FLEET_RULES } from '../src/games/naval/fleet/orders';
 import type { Table } from '../src/library/saves';
 
 const temp = await mkdtemp(join(tmpdir(), 'offline-games-lobby-'));
-const older = resolve(process.env.LOBBY_FROM ?? 'dist');
-const newer = process.env.LOBBY_FROM ? resolve('dist') : temp;
+const older = process.env.LOBBY_FROM ? resolve(process.env.LOBBY_FROM) : join(temp, 'older');
+const newer = process.env.LOBBY_FROM ? resolve('dist') : join(temp, 'newer');
+// Both test releases share a disposable trust root. Never issue a release
+// with the publisher's credentials just to exercise version skew.
+async function fixtures() {
+  const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  for (const path of ['src', 'scripts', 'docs', 'public', 'index.html', 'vite.config.ts', 'tsconfig.json'])
+    await cp(path, join(temp, path), { recursive: true });
+  await symlink(resolve('node_modules'), join(temp, 'node_modules'), 'dir');
+  await writeFile(
+    join(temp, 'src/peer-update/publisher.json'),
+    JSON.stringify(publicKey.export({ format: 'jwk' })),
+  );
+  await writeFile(join(temp, 'release-lock.json'), JSON.stringify({ version: '0.0.0', built: 1 }));
+  const pkg = JSON.parse(await readFile('package.json', 'utf8'));
+  for (const [i, dir] of [older, newer].entries()) {
+    await writeFile(join(temp, 'package.json'), JSON.stringify({ ...pkg, version: '0.7.' + i }));
+    execFileSync(
+      resolve('node_modules/.bin/vite'),
+      ['build', '--mode', 'release', '--outDir', dir, '--logLevel', 'error'],
+      {
+        cwd: temp,
+        env: {
+          ...process.env,
+          LAST_LIGHT_SIGNING_KEY: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+        },
+      },
+    );
+  }
+}
 let dist = older,
   online = true;
 const types: Record<string, string> = {
@@ -105,10 +135,7 @@ const waitMarker = async (p: Page, path: string) => {
 const version = async (dir: string) =>
   JSON.parse(await readFile(join(dir, 'version.json'), 'utf8')).version as string;
 try {
-  if (newer === temp)
-    execFileSync('node_modules/.bin/vite', ['build', '--outDir', temp, '--logLevel', 'error'], {
-      env: { ...process.env, GITHUB_SHA: 'lobby02' },
-    });
+  if (!process.env.LOBBY_FROM) await fixtures();
   const target = await version(newer);
   assert.notEqual(target, await version(older));
   for (const dir of [older, newer]) await readFile(join(dir, 'peer-release.bin'));
@@ -354,7 +381,7 @@ try {
   await resume(true);
   await neighbor
     .locator('[data-lobby-update]')
-    .filter({ hasText: 'Installed ' + target })
+    .filter({ hasText: 'Installed ' + versionLabel(target) })
     .waitFor();
   assert.equal(await marker(neighbor, '.offline-complete'), true);
   assert.equal(await neighbor.evaluate(() => document.documentElement.dataset.leak), undefined);
@@ -430,7 +457,12 @@ try {
   });
   await all((p) => p.locator('.lib-lobby[data-connected]').waitFor({ state: 'detached', timeout: 40000 }));
   await all((p) => p.reload());
-  await all((p) => p.getByTestId('fleet-version').filter({ hasText: target }).waitFor());
+  await all((p) =>
+    p
+      .getByTestId('fleet-version')
+      .filter({ hasText: versionLabel(target) })
+      .waitFor(),
+  );
   await pair();
   await all(async (p, i) =>
     assert.deepEqual(

@@ -1,5 +1,5 @@
 import type { Link } from '../net/link';
-import { canAdvance } from '../peer-update/delta.js';
+import { canAdvance, compareVersion, versionLabel } from '../pwa/version.js';
 import {
   cachePrefix,
   digest,
@@ -48,7 +48,12 @@ const message = (e: unknown) => (e instanceof Error ? e.message : 'Could not sha
 export function newest<T extends Offer>(current: Release, offers: T[]) {
   return offers
     .filter((o) => canAdvance(current, o.release))
-    .sort((a, b) => b.release.built - a.release.built || a.hash.localeCompare(b.hash))[0];
+    .sort(
+      (a, b) =>
+        compareVersion(b.release.version, a.release.version) ||
+        b.release.built - a.release.built ||
+        a.hash.localeCompare(b.hash),
+    )[0];
 }
 
 // One transfer per document, independent of the current game. The signed
@@ -99,7 +104,10 @@ export class Updates {
     const changed = this.source?.hash !== source.hash;
     this.source = source;
     this.staged = source.release !== local.release;
-    if (this.staged) this.report('Verified ' + source.release.version + ' · ready in Games');
+    if (this.staged)
+      this.report(
+        'Verified ' + versionLabel(source.release.version, source.release.built) + ' · ready in Games',
+      );
     else if (!this.task && this.status.startsWith('Install a build')) this.report('');
     if (changed) for (const phone of this.peers.keys()) this.advertise(phone);
     this.schedule();
@@ -142,7 +150,9 @@ export class Updates {
           throw Error('Check the installed version before restarting.');
         if (this.source?.hash === source.hash) this.staged = false;
         this.installedVersion = reply.version;
-        this.report('Installed ' + reply.version + ' · restart when ready');
+        this.report(
+          'Installed ' + versionLabel(reply.version, source.release.built) + ' · restart when ready',
+        );
       })
       .catch((e) => this.report(message(e)))
       .finally(() => {
@@ -185,7 +195,8 @@ export class Updates {
     this.schedule();
   }
   version(phone: Phone) {
-    return this.peers.get(phone)?.offer?.release.version;
+    const release = this.peers.get(phone)?.offer?.release;
+    return release && versionLabel(release.version, release.built);
   }
   advertise(phone: Phone) {
     if (!this.source || !phone.ready) return;
@@ -252,7 +263,10 @@ export class Updates {
         offer &&
         this.task.hash !== offer.hash &&
         (!this.task.receiving ||
-          offer.release.built > (this.peers.get(this.task.phone)?.offer?.release.built ?? 0))
+          compareVersion(
+            offer.release.version,
+            this.peers.get(this.task.phone)?.offer?.release.version ?? '0.0.0',
+          ) > 0)
       )
         this.task.abort.abort(Error('Switching to a newer verified update.'));
       return;

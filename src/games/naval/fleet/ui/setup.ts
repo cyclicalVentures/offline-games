@@ -1,8 +1,9 @@
+import { versionLabel } from '../../../../pwa/version.js';
 import { CAPTAINS, HULLS, LENGTHS, type Hull, type Length } from '../model';
 import { HULL_PATH, UPGRADES } from '../upgrades';
 import { art, backButton, escape, flag, hullLines, icon, iconButton, piece, title } from './visuals';
 
-export const version = globalThis.document?.querySelector<HTMLMetaElement>('meta[name="last-light-build"]')?.content ?? 'local';
+export const version = versionLabel(globalThis.document?.querySelector<HTMLMetaElement>('meta[name="last-light-build"]')?.content ?? 'local');
 export interface Setup {
   step: 'cover' | 'table' | 'captain' | 'sound';
   transport: 'wifi' | 'sound';
@@ -48,7 +49,7 @@ export function setupScreen(
       <button class="fl-secondary" data-action="new-sound" data-testid="fleet-nearby">${icon('radio')} Play over sound ${icon('next')}</button>
       <button class="fl-secondary" data-action="new-wifi">${icon('people')} Play over Wi-Fi ${icon('next')}</button>
       <nav class="fl-cover-nav"><a href="./" class="fl-library-link">${icon('back')} Games</a><button data-action="guide">${icon('book')} How to play</button><button data-action="menu">${icon('menu')} Menu</button></nav>
-      <app-update></app-update><small class="fl-version" data-testid="fleet-version">Build ${escape(version)}</small>
+      <app-update></app-update><small class="fl-version" data-testid="fleet-version">${escape(version)}</small>
     </div></main>`;
   if (s.step === 'sound')
     return `<main class="fl-prep"><div class="fl-prep-art" style="--cover-image:url('${art.cover}')"></div><section class="fl-paper fl-form">

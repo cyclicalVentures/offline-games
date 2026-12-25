@@ -1,3 +1,4 @@
+import { versionLabel } from '../src/pwa/version.js';
 /** Real service workers and HTTP responses. Pass --from=/path/to/an/installed/build to test a previous release. */
 import { updateFixture } from './update-fixture';
 import assert from 'node:assert/strict';
@@ -10,7 +11,7 @@ import { chromium, webkit } from 'playwright-core';
 const dist = resolve(process.env.PWA_DIST || 'dist');
 const before = process.argv.find(a => a.startsWith('--from='))?.slice(7);
 const {version} = JSON.parse(await readFile(join(dist,'version.json'),'utf8')) as {version:string};
-const next = '99.0.0-b0101.0001.test';
+const next = '99.0.0-b20300101.0001.test';
 const fixture = await updateFixture(dist,version,next,false);
 const mime: Record<string,string> = {'.html':'text/html','.js':'application/javascript','.json':'application/json','.css':'text/css','.wasm':'application/wasm','.png':'image/png','.webp':'image/webp','.woff2':'font/woff2','.md':'text/plain','.svg':'image/svg+xml'};
 // The older installed shell has no status listener. Its on-foreground update
@@ -121,7 +122,7 @@ for (const engine of [webkit, chromium]) {
     await status('failed').waitFor(wait);
     failAsset=false;
     await status('failed').getByRole('button',{name:'Retry'}).click();
-    await page.getByTestId('fleet-version').filter({hasText:version}).waitFor(wait);
+    await page.getByTestId('fleet-version').filter({hasText:versionLabel(version)}).waitFor(wait);
     await status('current').waitFor(wait);
     assert.match(await status('current').innerText(),/Ready offline/);
     assert.equal(requests.get('index.html'),mainRequests,'A retry should reuse the verified shell');
@@ -157,13 +158,13 @@ for (const engine of [webkit, chromium]) {
     assert.deepEqual(rangeRequests, fixture.ranges);
     console.log(engine.name(),'online update fetched only edited ranges',rangeRequests,'of',fixture.target.size);
     rangeRequests=[];
-    assert.match(await status('ready').innerText(),/Update 99.0.0 is ready/);
-    assert.match(await page.getByTestId('fleet-version').innerText(),new RegExp(version.replaceAll('.','\\.')));
+    assert.match(await status('ready').innerText(),/Update 99\.0\.0 \(2030-01-01 00:01 UTC\) is ready/);
+    assert.equal(await page.getByTestId('fleet-version').innerText(),versionLabel(version));
     await status('ready').getByRole('button',{name:'Restart'}).click();
     await page.getByTestId('fleet-handoff-open').waitFor(wait);
     await page.getByTestId('fleet-handoff-open').click();
     await page.locator('[data-action="menu"]').first().click();
-    assert.match(await page.getByTestId('fleet-version').innerText(),/99\.0\.0-b0101/);
+    assert.match(await page.getByTestId('fleet-version').innerText(),/^99\.0\.0 \(2030-01-01 00:01 UTC\)$/);
     assert.equal(await page.getByRole('link',{name:/earlier rules|previous fleet/i}).count(),0);
     assert.deepEqual(errors,[]);
     const fresh = await engine.launch();
@@ -171,7 +172,7 @@ for (const engine of [webkit, chromium]) {
       const first = await fresh.newPage();
       await first.goto(url+'update.html');
       await first.locator('app-update[data-phase=current]').waitFor(wait);
-      assert.match(await first.getByTestId('fleet-version').innerText(),/99\.0\.0-b0101/);
+      assert.match(await first.getByTestId('fleet-version').innerText(),/^99\.0\.0 \(2030-01-01 00:01 UTC\)$/);
       await first.context().setOffline(true);
       await first.reload();
       await first.getByTestId('open-last-light').waitFor(wait);

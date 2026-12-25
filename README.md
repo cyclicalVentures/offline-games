@@ -75,13 +75,13 @@ To go back to the cover, choose **Menu → Leave game → Save and leave**. **Di
 
 Open Offline Games from its Home Screen icon while online. The cover checks for a new build on launch and when you return to the game. **Check for updates** is also in **Menu**. The text shows how many files are saved. If a file fails, **Retry** continues the download. Finish an active match before choosing **Restart** for a rules update. Before starting a new table, check that every phone shows the same build and says **Ready offline**.
 
-Fleet rules 18 change combat. Ships defending their own port, outpost or lighthouse fire first when both sides act on the same turn. A damaged flagship keeps its rubies. The shooter earns titanium for each system disabled and takes the full cargo of any vessel it sinks. Start a fresh match after updating all phones.
+Fleet rules 18 change combat. Ships defending their own port, outpost or lighthouse fire first when both sides act on the same turn. A damaged flagship keeps its rubies. The shooter earns titanium for each system disabled and takes the full cargo of any vessel it sinks. When upgrading from 0.6.1 to 0.7.0, save and exit, update both phones, then resume the same match. Both releases use Fleet rules 18.
 
 A phone still showing 0.2.0 can use the standalone update page while online. It uses the same address on iPhone and Android. [Open the updater](https://cyclicalventures.github.io/offline-games/update.html)
 
 ### Automatic lobby updates
 
-With a signed offline install on each phone, the Wi-Fi lobby verifies publisher-signed release lists and requests the newest compatible build available from connected phones. The signed timestamp must increase and the release label must change. The numeric version must stay the same or increase within the same major version. A verified receiver can pass the release along to other paired phones. Only game files transfer. No saves, orders, player hands or device keys are part of an update.
+With a signed offline install on each phone, the Wi-Fi lobby verifies publisher-signed release lists and requests the newest compatible build available from connected phones. Both the signed timestamp and the numeric version must increase. Peer updates must stay within the same major version. A verified receiver can pass the release along to other paired phones. Only game files transfer. No saves, orders, player hands or device keys are part of an update.
 
 The app requests one chunk at a time while running, yielding to game traffic. It can reuse saved chunks after reconnecting. The worker checks all files before staging and again before selecting a release at **Games**. Return all game tabs to the launcher. Choose **Restart** when everyone is ready. Restarting ends live links. The version printed at the bottom shows what this document is running. Automatic staging needs a service worker with lobby support, installed from the original site. Use **Share update** for manual transfers on older installations.
 
@@ -96,7 +96,7 @@ The receiver checks each file by content, so renamed files count too. For a chan
 
 On **0.5.1**, open **Last Light → Menu → Share a game update** to receive your first library update. That receiver still asks for whole changed files. From **0.6.0**, the receiver can request individual chunks.
 
-Both phones need the peer updater from **0.3.1** or later, installed online once. Offline sharing transfers the signed game and assets. The browser installs the service worker itself from the original site. For a shareable release, the publisher builds with the matching P-256 private key in `LAST_LIGHT_SIGNING_KEY_FILE`, `LAST_LIGHT_SIGNING_KEY`, or the publishing account’s `~/.config/last-light/release-signing.pem`. Only the public verification key is in the repository. Builds without the key still support the normal online updater and receiving signed releases.
+Both phones need the peer updater from **0.3.1** or later, installed online once. Offline sharing transfers the signed game and assets. The browser installs the service worker itself from the original site. For a shareable release, the publisher builds with the matching P-256 private key in `LAST_LIGHT_SIGNING_KEY_FILE`, `LAST_LIGHT_SIGNING_KEY`, or the publishing account’s `~/.config/last-light/release-signing.pem`. The repository contains a public verification key and a signed release record. Anyone can reproduce a locked release with `npm run build`. Changed release files require a higher version and a new publisher signature. See the [shared lobby release notes](docs/shared-lobby-release.md).
 
 ## Pick a game length
 
@@ -222,7 +222,8 @@ node --import tsx scripts/e2e-fleet.ts http://localhost:4173/ --wifi --players=2
 npm run test:recovery # Offline Catan browser recovery with a running preview
 npm run test:catan-actions # Interrupted guest rolls, 201 rounds and a restored 10-point win
 npm run test:recovery -- --sound # Also exercise modem signaling with virtual microphones
-npm run test:lobby # Signed dist and signing key. Builds a second local fixture and tests offline relay.
+npm run test:lobby # Builds two fixtures with a disposable key and tests offline relay.
+npm run test:release -- --from=/path/to/archived-0.6.1 # Uses signed dist and the original Pages files.
 npm run test:peer-update # Uses a publisher-signed dist
 npm run test:peer-update -- --finish-over-sound
 npm run test:peer-update -- --webkit-receiver

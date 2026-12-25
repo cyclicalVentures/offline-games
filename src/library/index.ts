@@ -1,3 +1,4 @@
+import { versionLabel } from '../pwa/version.js';
 import { defaultPlayerName, playerNameError } from '../player';
 import { loadPlayerId, loadPlayerName, savePlayerName } from '../settings';
 import { escape, icon, symbols } from '../games/naval/fleet/ui/visuals';
@@ -5,7 +6,7 @@ import { partner } from './packages';
 import { mountLobby } from '../lobby/view';
 import './library.css';
 
-const version = document.querySelector<HTMLMetaElement>('meta[name=last-light-build]')?.content ?? 'local';
+const version = versionLabel(document.querySelector<HTMLMetaElement>('meta[name=last-light-build]')?.content ?? 'local');
 export function playerName() {
   return loadPlayerName() || defaultPlayerName(loadPlayerId());
 }
@@ -87,7 +88,7 @@ export async function mountLibrary(root: HTMLElement, game: string | null) {
           <path d="M3 7h17m-5-5 5 5-5 5m6 5H4m5 5-5-5 5-5"/>
         </svg>Share update
       </button>
-      <small><span data-testid="fleet-version">Build ${escape(version)}</span> · <a href="?phones=1">Remembered phones</a></small>
+      <small><span data-testid="fleet-version">${escape(version)}</span> · <a href="?phones=1">Remembered phones</a></small>
       <p class="lib-error" role="alert"></p>
     </footer></main>`;
   const unmount = mountLobby(table.querySelector('.lib-lobby')!, playerName);

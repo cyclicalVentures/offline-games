@@ -2,6 +2,7 @@
 const VERSION = '__VERSION__';
 const ASSETS = __ASSETS__;
 const PLAN = __RELEASE_PLAN__;
+__VERSION_LOGIC__
 __DELTA_LOGIC__
 const BUILT = __BUILT__;
 const PUBLISHER = __PUBLISHER__;
@@ -36,7 +37,10 @@ async function installedCaches() {
 function lastComplete() {
   if (readyCache) return Promise.resolve(readyCache);
   return previous ??= installedCaches().then(found => {
-    peerRelease = found[0]?.peer && found[0].built > BUILT ? found[0] : undefined;
+    const newest = found[0];
+    // A stale online worker must never replace a newer complete cache.
+    peerRelease = newest?.version && newest.version !== VERSION &&
+      (newest.built >= BUILT || compareVersion(newest.version, VERSION) >= 0) ? newest : undefined;
     const name = peerRelease?.name ?? (found.some(c => c.name === CACHE) ? CACHE : found[0]?.name);
     fallbackAvailable = Boolean(name && name !== CACHE);
     if (name === CACHE || peerRelease) readyCache = name;
