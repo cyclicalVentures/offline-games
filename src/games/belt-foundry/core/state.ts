@@ -36,6 +36,8 @@ export interface State {
   accounts: Account[];
   hulls: Hull[];
   links: Link[];
+  /** Goes up with every change to a hull's parts or a link. */
+  topology: number;
   deposits: Deposit[];
   nextDeposit: number;
   /** Drifting rocks still to come. Never sent to anyone. */
@@ -67,7 +69,7 @@ export interface Corp {
   nextWorker: number;
   nextTransfer: number;
   workers: Worker[];
-  /** When each waiting request first appeared, for ageing. */
+  /** When each request still waiting for a robot first appeared. */
   waits: Record<string, Tick>;
   /** One string per row of fog tiles. */
   fog: string[];
@@ -103,6 +105,8 @@ export interface Contact {
   /** Goes up each time the hull comes back into sight. */
   sighting: number;
   live: boolean;
+  /** False once this corporation has looked where the ship was and found nothing. */
+  marked: boolean;
   owner: number;
   name: string;
   x: number;
@@ -116,13 +120,14 @@ export interface Entry {
   tick: Tick;
   code: NoticeCode;
   urgent: boolean;
-  hull?: number;
+  /** Ship and deposit numbers as this player knows them. */
+  ship?: number;
   module?: number;
   good?: number;
   n?: number;
   price?: number;
   seat?: number;
-  find?: number;
+  deposit?: number;
 }
 
 export interface Hull {
@@ -138,7 +143,7 @@ export interface Hull {
   vy: number;
   pivot: Cell;
   parts: Part[];
-  /** Goes up when anything changes where robots can walk. */
+  /** Goes up when its parts change. */
   revision: number;
   route: Waypoint[];
   mining: number | null;
@@ -150,7 +155,7 @@ export interface Hull {
   priorities: Partial<Record<Task, Priority>>;
   rules: { good: number; min: number | null; max: number | null }[];
   transfers: Transfer[];
-  /** Set while robots clear the airlocks before parting. */
+  /** Set while it waits for its robots before parting or flying off. */
   leaving: Tick | null;
   /** True until its first complete, working layout. */
   building: boolean;
@@ -236,10 +241,14 @@ export interface Worker {
   /** The hull and cell it is walking to. Same as above when standing. */
   toHull: number;
   toCell: number;
+  /** Which of its cell's five passages it is in. */
+  way: number;
   /** Ticks left in this step. */
   step: number;
   /** World position while outside. */
   out: { x: number; y: number } | null;
+  /** The airlock it is flying to, or null when it heads for the depot. */
+  door: { hull: number; part: number } | null;
   atDepot: boolean;
   good: number | null;
   n: number;
@@ -251,19 +260,23 @@ export interface Worker {
 
 export type Spot = { hull: number; part: number } | 'depot';
 export interface Job {
+  kind: 'goods' | 'energy' | 'labour';
   task: Task;
   /** Null for energy and labour. */
   good: number | null;
+  /** Units of the good, or energy. */
   n: number;
+  /** Null for labour, and for a load that was already in hand. */
   from: Spot | null;
   to: Spot;
   step: 'toSource' | 'loading' | 'carrying' | 'unloading' | 'working';
+  /** Ticks left to load or unload. */
   wait: number;
   priority: number;
   urgent: boolean;
   since: Tick;
-  /** The transfer it counts towards. */
-  transfer: number | null;
+  /** The transfer it counts towards, and which side of it. */
+  transfer: { id: number; load: boolean } | null;
 }
 
 export interface Deposit {
@@ -351,6 +364,7 @@ export interface Contract {
   qty: number;
   filled: number;
   price: number;
+  spent: number;
   announced: Tick;
   opens: Tick;
   closes: Tick;

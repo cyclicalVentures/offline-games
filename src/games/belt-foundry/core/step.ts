@@ -1,0 +1,49 @@
+import { PROJECT } from '../shared';
+import { runCrew } from './crew';
+import { runFlight } from './flight';
+import { defOf, hasCommand, numberOf, planOf, sound, working } from './hull';
+import { runIndustry } from './industry';
+import { notify } from './notices';
+import { runSight } from './sight';
+import type { State } from './state';
+import { runTraders } from './traders';
+import { runWorld } from './world';
+
+/** Moves the whole match on by one tick. */
+export function step(state: State) {
+  if (state.result) return;
+  state.tick++;
+  runWorld(state);
+  runFlight(state);
+  runSight(state);
+  runIndustry(state);
+  runCrew(state);
+  runTraders(state);
+  launch(state);
+  finishLine(state);
+}
+
+/** Tells the owner when a new hull first works on its own. */
+function launch(state: State) {
+  if (state.tick % 5) return;
+  for (const hull of state.hulls) {
+    if (!hull.building || !hasCommand(hull)) continue;
+    const { thrusters } = planOf(hull);
+    const crew = state.corps[hull.owner].workers.some((w) => w.home === hull.id);
+    if (!crew || !hull.parts.some((p) => defOf(p).reactor && sound(p)) || (hull.parts.some((p) => defOf(p).thrust) && !thrusters.length)) continue;
+    hull.building = false;
+    notify(state, hull.owner, { code: 'shipReady', urgent: false, ship: numberOf(hull) });
+  }
+}
+
+/** The first hull with all three project modules running at once wins. A shared tick is a shared win. */
+function finishLine(state: State) {
+  const winners = new Set<number>();
+  for (const hull of state.hulls) {
+    if (state.corps[hull.owner].conceded) continue;
+    if (PROJECT.every((type) => hull.parts.some((p) => p.type === type && working(p) && p.energy > 0))) winners.add(hull.owner);
+  }
+  if (!winners.size) return;
+  state.result = { tick: state.tick, winners: [...winners].sort((a, b) => a - b), reason: 'project' };
+  for (const corp of state.corps) notify(state, corp.seat, { code: 'over', urgent: true });
+}

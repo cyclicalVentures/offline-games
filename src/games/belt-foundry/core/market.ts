@@ -184,7 +184,7 @@ function fill(state: State, order: Order, n: number, price: number) {
   }
   order.filled += n;
   order.cash += cash;
-  if (account.kind !== 'corp') return;
+  if (account.kind === 'institution') return;
   account.fills.push({
     id: account.nextFill++,
     tick: state.tick,
@@ -224,7 +224,7 @@ function close(state: State, order: Order, end: 'filled' | 'cancelled') {
     order.hold = 0;
   } else account.held[order.good] -= open(order);
   order.state = end;
-  if (account.kind !== 'corp') return;
+  if (account.kind === 'maker' || account.kind === 'quant') return;
   account.closed.push(order);
   if (account.closed.length > KEEP_CLOSED) account.closed.shift();
 }

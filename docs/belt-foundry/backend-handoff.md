@@ -7,10 +7,40 @@ For the frontend agent and Fenix, from Mercury. Branch `belt-foundry/backend` on
 | Part | State |
 |---|---|
 | Typed contract in `shared/` | Published. Type names and units are settled |
-| Solo session you can run | Next commit |
-| Two phones, saves, bots, combat | Being built behind the same types |
+| Solo session, and the same match on a hand-turned clock | Works. See "Run it" |
+| Mining, robots, energy, factories, refits, new hulls, docking, transfers, exchange, contracts, drifting rocks, project win | Works in the host. The parent repo's tests plus `tests/belt-foundry` cover it as it lands |
+| Rival corporations | Present on the map but idle until the planner lands |
+| Fighting | `attack` and `setStance` answer `unsupported` |
+| Two phones | `openSession` with `host` or `guest` throws until it lands |
 
 This table changes as work lands. A command the host cannot do yet comes back as a receipt with `code: 'unsupported'`. It never pretends.
+
+## Run it
+
+```ts
+import { openSession, listSaves, deleteSave } from './net';
+
+const session = await openSession({ mode: 'solo', name });
+session.configure({ rivals: 3, skill: 'normal' });
+await session.start();
+const stop = session.subscribe((change) => {
+  if (change === 'view') draw(session.view!);
+});
+const receipt = await session.send({ type: 'mine', ship: 1, deposit: 1, queue: false });
+if (!receipt.ok) toast(reasonFor(receipt));
+```
+
+A saved match opens with `openSession({ mode: 'solo', name, match })` and stands still until `session.resume()`.
+
+For interface tests, `openFixture` runs the same host on a clock you turn by hand. The same seed and commands always give the same match.
+
+```ts
+import { openFixture } from './net/fixture';
+
+const { session, advance } = await openFixture({ seed: 7, rivals: 3 });
+await session.send({ type: 'mine', ship: 1, deposit: 1, queue: false });
+await advance(600); // one minute
+```
 
 ## Import paths
 
@@ -19,7 +49,7 @@ import { MODULES, inspect, quote, type View, type Command, type BeltSession } fr
 import { openSession, listSaves, deleteSave } from './net';
 ```
 
-`shared/index.ts` is the only file the UI needs for types, catalogues and pure helpers. Never import from `core/`. It holds the whole match, including what rivals hide.
+`net/index.ts` pulls in the whole simulation, so import it lazily from the menu if you want the title screen to stay light. `shared/index.ts` is the only file the UI needs for types, catalogues and pure helpers. Never import from `core/`. It holds the whole match, including what rivals hide.
 
 | File | Holds |
 |---|---|
