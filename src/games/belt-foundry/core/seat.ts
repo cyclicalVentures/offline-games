@@ -656,6 +656,7 @@ function shots(state: State, corp: Corp): View['shots'] {
         list[s.id].ship = s.struck.hull;
         list[s.id].module = s.struck.part;
       }
+      if (s.rock !== undefined && corp.finds.some((f) => f.live && f.rock === s.rock)) list[s.id].rock = s.rock;
     }
   return list;
 }

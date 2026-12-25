@@ -179,7 +179,7 @@ export function doorstep(hull: Hull, airlock: Part): Cell {
   return toWorld(hull, hull.pivot, { x: (front.x + 0.5) * CELL, y: (front.y + 0.5) * CELL });
 }
 /** Where a gun or a drill reaches out from: the middle of its front edge. */
-export function muzzle(hull: Hull, part: Part): Cell {
+export function muzzle(hull: Pick<Hull, 'x' | 'y' | 'heading' | 'pivot'>, part: Part): Cell {
   const { w, h } = defOf(part);
   const at = spotIn(part, { x: w, y: h / 2 });
   return toWorld(hull, hull.pivot, { x: at.x * CELL, y: at.y * CELL });

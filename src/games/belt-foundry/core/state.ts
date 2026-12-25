@@ -192,6 +192,8 @@ export interface Waypoint {
   way?: { x: number; y: number }[];
   /** Since when it has been sliding away from something it lay beside. */
   off?: Tick;
+  /** For an attack from behind a rock: where to stand instead, seen from the target. */
+  spot?: { x: number; y: number };
 }
 
 export type Stacks = ([good: number, n: number] | null)[];
@@ -416,8 +418,10 @@ export interface Shot {
   fired: Tick;
   lands: Tick;
   damage: number;
-  result: 'flying' | 'hit' | 'shielded' | 'intercepted' | 'missed';
+  result: 'flying' | 'hit' | 'shielded' | 'intercepted' | 'blocked' | 'missed';
   struck?: { hull: number; part: number };
+  /** The rock or wreck that stopped it. */
+  rock?: number;
 }
 
 /** Everything that ever entered or left the match. The audit checks it against the state. */
