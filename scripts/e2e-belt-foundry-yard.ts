@@ -2,6 +2,7 @@
  * No imported model, injected session or observation of private game state. */
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
+import { film } from './belt-foundry-film';
 import { action, tap } from './belt-foundry-input';
 import { site, launch, mode, shot, solo } from './belt-foundry-play';
 
@@ -75,6 +76,7 @@ try {
       .waitFor();
   }
   await snap('hauling');
+  if (mode === 'production') await film(p, 'transfer', 7, 180);
   for (const [g, n] of totals)
     await units(g)
       .filter({ hasText: n + ' · 0' })
@@ -123,6 +125,7 @@ try {
   await key('out');
   await key('out');
   await snap('both');
+  if (mode === 'production') await film(p, 'build', 13, 180);
   await p.locator('.orders [data-do="build"]').waitFor({ timeout: 150000 });
   await key('center');
   await snap('commissioned');

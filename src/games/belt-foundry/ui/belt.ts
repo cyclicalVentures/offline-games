@@ -38,7 +38,7 @@ import {
 } from './atlas';
 import { DeckLayer, skinFor, underbody, rim, doors } from './hull-skin';
 import { actuate, siteMark } from './motion';
-import { room, readout, statePin, surface, outline, CanvasResolution } from './cutaway';
+import { BayChanges, room, readout, statePin, surface, outline, CanvasResolution } from './cutaway';
 import { Camera, distance, type Point } from './gestures';
 import { crew, drawBot } from './crew-art';
 import { asteroid } from './rocks';
@@ -178,6 +178,7 @@ export class Belt {
   private labels: { x: number; y: number; w: number }[] = [];
   readonly resolution = new CanvasResolution();
   private deck = new DeckLayer();
+  private bays = new BayChanges();
   private cameraKey: string;
   private centered = false;
   private offset: Point = { x: 0, y: 0 };
@@ -307,6 +308,7 @@ export class Belt {
     this.labels = [];
     const tick = session.pause ? v.tick : clamp(session.poses.time(now), v.tick - 3, v.tick + 1);
     const pose = (id: number) => (!session.pause && session.poses.at(id, now)) || v.ships[id] || v.rocks[id];
+    this.bays.sample(v);
     const selected = v.ships[state.ship];
     const pilot = selected?.own ? selected : undefined;
     if (selected && state.follow) {
@@ -446,11 +448,14 @@ export class Belt {
           for (const [key, m] of Object.entries(ship.modules)) {
             actuate(c, m, px, tick, aboard, hot.get(+key));
             const scorch = hit.get(+key);
-            if (scorch?.ship === id) hitMetal(c, m, px, scorch.strength, scorch.shield);
+            if (scorch?.ship === id) {
+              if (scorch.strength) hitMetal(c, m, px, scorch.strength, false);
+              if (scorch.shield) hitMetal(c, m, px, scorch.shield, true);
+            }
           }
         if (ship.own) {
-          for (const m of Object.values(ship.modules)) {
-            readout(c, m, px, angle, tick);
+          for (const [mid, m] of Object.entries(ship.modules)) {
+            readout(c, m, px, angle, tick, this.bays.get(+mid));
             if (m.moveTo) outline(c, { ...m, ...m.moveTo }, px, brass, true);
           }
           for (const m of Object.values(ship.ghosts)) {

@@ -30,9 +30,9 @@ Read each row together with the phase and load tables. A bot has no individual h
 | outside | Thruster pair during travel. Hold position at arrival. Hidden inside the depot. |
 | rerouted or interrupted | Follow the current path and retained load. No completion animation carried across jobs. |
 | lost | Remove absent crew immediately. Only confirmed losses can leave transient debris. |
-| rival | Chassis, owner trim, travel and EVA only. Jobs and goods are private. |
+| rival | Chassis, opposing trim, travel and EVA. The loaded flag closes the hands around an opaque crate. Jobs and contents stay private. |
 
-The assignment field good is never a held sprite. The carrying field supplies the type and amount. A larger load fills the clamps, reaching full size at CARRY. Power is a single packet. The storage, market and physical cargo share silhouettes.
+For working poses, use act.do only during the active interval from act.start up to act.end. An open-ended post lasts until the bot moves or loses that act. Elapsed or cancelled actions cannot move items, continue welding or finish later. The assignment field good is never a held sprite. The carrying field supplies the type and amount. A larger load fills the clamps, reaching full size at CARRY. Power is a single packet. The storage, market and physical cargo share silhouettes.
 
 | Type | Top view | Type | Top view |
 | --- | --- | --- | --- |
@@ -49,7 +49,7 @@ The assignment field good is never a held sprite. The carrying field supplies th
 
 ## Installed modules
 
-Every type inherits the damage, disconnection and refit rows below wherever the host reports those conditions. The running state of a passive room describes availability. Passive structure never gets a fictitious motor. The same stays true of a fully charged machine that has no work to do.
+Every type inherits the damage, disconnection and editing rows below wherever the host reports those conditions. The running state of a passive room describes availability. Passive structure never gets a fictitious motor. The same stays true of a fully charged machine that has no work to do.
 
 | Type | Available, idle or passive | Actual action and gate |
 | --- | --- | --- |
@@ -83,17 +83,36 @@ Every type inherits the damage, disconnection and refit rows below wherever the 
 | energy, staff | Actual segmented reserve and occupied sockets. Operators on the way leave sockets empty. |
 | input, output, storage, incoming | Differentiate actual stock from a lit receiving rail. Never increment stock for a promise. Recipe symbols describe a process. |
 | noEnergy, noMaterial | Dark power bus or intake with the missing pack or ingredient. |
+| rockInWay, shipInWay | A rock seam or hull pointer at the muzzle and the specific reason in Systems. Hold fire until the host sends a shot. |
 | noOperator | Empty control sockets and the post warning. |
 | none, waiting, coming, noRoute | Keep exact reasons in the inspector. Incoming gets a receiving cue, no route a broken link. |
 | off, noRecipe | Closed switch or blank feed, stopped tools. |
 | unreachable, noCommand | Broken connection or disconnected controls. |
 | outputFull | Stopped exit gate and output warning. |
+| ready on a weapon | Charge strip counts down to the reported reload tick. A visible gun identity starts recoil. |
 | damaged | 100 intact, 75–99 scuffs, 50–74 first split, 30–49 branching rupture, 25–29 disabled and scorched, 1–24 deep break. Use the host status to stop mechanisms. |
 | repairing | Work at the real bot's tool. Restore the surface only at the health reported by the host. |
 | moveTo, leaving | Reserved footprint or dismantling marks. Keep the existing structure until it moves or disappears. |
 | ghost | Dashed plan. Separate delivered and inbound material. Distinguish waiting for materials, support, space or a stop. |
-| destroyed | Drop the part from the skin. Brief debris only for confirmed destruction. Refits, a split and loss of sight do not imply a blast. |
+| destroyed | Drop the part from the skin. Brief debris only for confirmed destruction. Editing, separation and loss of sight do not imply a blast. |
 | rival | Visible health, running, aim and burn only. No private cause, recipe, input, stock, post or target inferred. |
 
 The first blocker sets the compact pin. A room can have several simultaneous reasons. Its inspector keeps the ordered list. Ore and wreck cells use the same live grid as collision. A dot is open space. Out-of-sight cells have no mineral art.
 
+
+## Contacts, change and evidence
+
+- The host sends a gun, a firing tick, a path and a result. A flying tracer covers only a short travelled segment. Interception stops it. A miss gets no hit mark. Rock, wreckage and protected hulls stop light without a damage mark. The shared cell traversal trims the visible line against the current poses. A shield produces a blue ring and actual hull damage produces amber. Both cues survive partial absorption on the same part.
+- The shot's ship and module identify the actual victim. Its aimed-at module can be elsewhere. A shot outside sight never supplies a guessed victim. The hull health and events continue to control actual wear and destruction.
+- Built and repaired modules get a settling outline. Moves also mark the old location. Removal contracts a dashed frame. Separation leaves a cut mark and the projected piece or wreck. Only a destruction event scatters sparks. The events expire after eight ticks. Lost crew leave with their quarters. No corpse or dropped goods are created by the renderer.
+- On the rack a close grip aligns with the next adjacent receiving or withdrawing slot. A bot can stop at the rack's service point when the changing slot is too far to reach. Each changed bay then lights for eleven ticks, mint on receipt and gold on withdrawal. This uses consecutive visible stack counts, including split deliveries, and never colors an unfulfilled reservation as stock. A bot may briefly cover the rail. Cargo and Systems always show the quantities.
+- Tiny moving parts are suppressed below 15 CSS pixels per cell. The deck keeps colored stock marks from 6 to 14 pixels. Count rails start at 28 pixels. At large scales berth and hand detail return. A bot that shares a service point with other technicians faces the same tool point from a spread stance.
+
+The room artwork uses the hull camera and a local quarter turn. Grid and small world numerals share the discrete deck lettering scale. The control scale is defined once in base.css for body, control, heading, section and metadata text, plus the library title. At 956 × 440 those roles use 16, 16, 24, 18 and 14 CSS pixels. At 568 × 320 they use 14, 14, 20, 16 and 13. Inputs keep the mobile 16-pixel minimum. The editor says Edit Ship and the opening button says Build.
+
+### Verification boundaries
+
+- The overhead tests exercise geometry, resource silhouettes, job timing, cancellation, handoff selection, bay deltas, wear thresholds and actual impacts.
+- The pixels script uses isolated drawing inputs in Chromium and WebKit. It compares passive and working mechanisms at all turns, all six damage levels, all blocker reasons, six event types, distant gait and every load. It checks recipe alignment from painted rows and columns. These inputs never enter player sessions.
+- The handling and overhead scripts go through the library. The first-run and shipyard scripts record normal play when BELT_FILM points at a local directory. The encounter script observes two real browser players. Capture timestamps are wall-clock offsets. In development, a nearby host view annotates each sample. An update can land between observing the view and taking the screenshot. Installed production captures have no observer.
+- Gameplay sequences are examples of reachable play. Rare project mechanisms, every possible blocker, all 19 products in hand and every health value have not each been filmed in a live match.
