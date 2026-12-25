@@ -218,6 +218,8 @@ export interface Factory {
   limit: number | null;
   /** Ticks left on the running batch, or 0. */
   left: number;
+  /** How many batches run together. Large factories take what they have, up to their scale. */
+  runs: number;
   retool: number;
   /** Units finished in each of the last twelve ten-second spans. */
   recent: number[];

@@ -1,0 +1,49 @@
+import type { Command, Skill, View } from '../../shared';
+import { perform } from '../orders';
+import { roll } from '../random';
+import { viewFor } from '../seat';
+import type { State } from '../state';
+import { builds, errand, ordersFor, recipes } from './foreman';
+import { newMind, type Mind } from './mind';
+import { think } from './planner';
+import { outlookOf, survey, watchCrew } from './survey';
+import { trade } from './trader';
+
+/** Skill changes how often a rival looks, how many ideas it weighs and how well it guesses. Nothing else. */
+const SKILLS: Record<Skill, { every: number; tries: number; noise: number }> = {
+  easy: { every: 3, tries: 4, noise: 0.12 },
+  normal: { every: 1, tries: 12, noise: 0.03 },
+  hard: { every: 1, tries: 40, noise: 0 },
+};
+
+/** Lets every rival look at its own view and give orders, each on its own tick. */
+export function runBots(state: State) {
+  for (const corp of state.corps) {
+    if (corp.human || corp.conceded || (state.tick + corp.seat * 3) % 10) continue;
+    const { every } = SKILLS[state.skill];
+    if (Math.floor(state.tick / 10) % every) continue;
+    const mind = (corp.bot ??= newMind()) as Mind;
+    const stream = 'bot' + corp.seat;
+    const commands = decide(viewFor(state, corp.seat), mind, () => roll(state.streams, stream), state.skill);
+    for (const command of commands) perform(state, corp.seat, command);
+  }
+}
+
+/** All of a rival's judgement. It gets its own view, its own memory and its own dice, and nothing else. */
+export function decide(view: View, mind: Mind, dice: () => number, skill: Skill): Command[] {
+  const { tries, noise } = SKILLS[skill];
+  mind.looks++;
+  const s = survey(view, mind);
+  if (!s || !s.means.robots) return [];
+  mind.ship = s.id;
+  watchCrew(s, mind);
+  const outlook = outlookOf(s, mind);
+  think(outlook, mind, tries, () => (noise ? 1 + (dice() * 2 - 1) * noise : 1));
+  const orders = ordersFor(s, mind);
+  return [
+    ...recipes(s, mind, orders),
+    ...builds(s, mind, orders),
+    ...errand(s, mind, orders),
+    ...trade(s, mind, orders, outlook),
+  ];
+}

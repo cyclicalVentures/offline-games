@@ -39,7 +39,7 @@ import {
   type Walkways,
 } from './paths';
 import { AGEING, BATCHES_KEPT, HANDLE, MAX_AGEING, OUTSIDE, WALK } from './rules';
-import type { Corp, Hull, Job, Part, Spot, State, Worker } from './state';
+import type { Corp, Factory, Hull, Job, Part, Spot, State, Worker } from './state';
 
 /** Something robots could do now, before anyone has taken it. */
 export interface Need {
@@ -887,9 +887,17 @@ export function prepare(part: Part) {
   if (def.hold) part.hold ??= bag();
   if (def.factory || def.weapon?.bin) part.input ??= bag();
   if (def.factory || def.mining) part.output ??= bag();
-  if (def.factory)
-    part.factory ??= { good: null, next: null, limit: null, left: 0, retool: 0, recent: Array(12).fill(0) };
+  if (def.factory) part.factory ??= newFactory();
 }
+export const newFactory = (): Factory => ({
+  good: null,
+  next: null,
+  limit: null,
+  left: 0,
+  runs: 1,
+  retool: 0,
+  recent: Array(12).fill(0),
+});
 
 /** Exactly as many robots as the quarters hold. Robots that lost their quarters here move in first. */
 function staff(state: State, hull: Hull, bed: Part, count: number) {

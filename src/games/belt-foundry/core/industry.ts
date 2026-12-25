@@ -53,10 +53,11 @@ function produce(state: State, hull: Hull, part: Part) {
   if (factory.left) {
     if (!draw(state, hull, part, perTick(use, state.tick)) || --factory.left) return;
     const batch = BATCHES[factory.good!]!;
-    for (let g = 0; g < KINDS; g++) state.ledger.consumed[g] += batch.inputs[g] * scale;
-    state.ledger.produced[batch.good] += batch.output * scale;
-    part.output![batch.good] += batch.output * scale;
-    factory.recent[0] += batch.output * scale;
+    const made = batch.output * factory.runs;
+    for (let g = 0; g < KINDS; g++) state.ledger.consumed[g] += batch.inputs[g] * factory.runs;
+    state.ledger.produced[batch.good] += made;
+    part.output![batch.good] += made;
+    factory.recent[0] += made;
   }
   if (factory.next) {
     factory.good = factory.next.good;
@@ -71,11 +72,20 @@ function produce(state: State, hull: Hull, part: Part) {
   const batch = BATCHES[factory.good]!;
   const made = batch.output * scale;
   if (total(part.output!) + made > made * BATCHES_KEPT) return;
-  for (let g = 0; g < KINDS; g++) if (part.input![g] < batch.inputs[g] * scale) return;
-  if (part.energy < use) return;
+  const runs = batchesReady(part);
+  if (!runs || part.energy < use) return;
   // The ingredients stay inside the running batch until it finishes.
-  for (let g = 0; g < KINDS; g++) part.input![g] -= batch.inputs[g] * scale;
+  for (let g = 0; g < KINDS; g++) part.input![g] -= batch.inputs[g] * runs;
+  factory.runs = runs;
   factory.left = batch.ticks;
+}
+/** Batches a factory could start with what is in its bins, up to its scale. */
+function batchesReady(part: Part): number {
+  let runs = defOf(part).factory!.scale;
+  BATCHES[part.factory!.good!]!.inputs.forEach((n, g) => {
+    if (n) runs = Math.min(runs, Math.floor(part.input![g] / n));
+  });
+  return runs;
 }
 
 export const inRange = (hull: Hull, part: Part, deposit: Deposit) => {
@@ -132,7 +142,7 @@ export function statusOf(state: State, hull: Hull, part: Part): ModuleStatus {
     const batch = BATCHES[good]!;
     const made = batch.output * def.factory!.scale;
     if (total(part.output!) + made > made * BATCHES_KEPT) return 'outputFull';
-    if (batch.inputs.some((n, g) => part.input![g] < n * def.factory!.scale)) return 'noInput';
+    if (!batchesReady(part)) return 'noInput';
     return part.energy < def.energy!.use ? 'noEnergy' : 'working';
   }
   if (def.mining) {

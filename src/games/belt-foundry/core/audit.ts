@@ -1,6 +1,6 @@
 import { GOODS, MODULES, canonical, hashText } from '../shared';
 import { BATCHES, KINDS, bag, pour, type Bag } from './bag';
-import { defOf, hullOf, partOf, planOf } from './hull';
+import { hullOf, partOf, planOf } from './hull';
 import { marketProblems } from './market';
 import type { State } from './state';
 
@@ -11,7 +11,7 @@ export function inventory(state: State): Bag {
     for (const part of hull.parts) {
       pour(sum, part.made);
       for (const bin of [part.hold, part.input, part.output]) if (bin) pour(sum, bin);
-      if (part.factory?.left) pour(sum, BATCHES[part.factory.good!]!.inputs, defOf(part).factory!.scale);
+      if (part.factory?.left) pour(sum, BATCHES[part.factory.good!]!.inputs, part.factory.runs);
     }
   for (const corp of state.corps) for (const w of corp.workers) if (w.n) sum[w.good!] += w.n;
   for (const account of state.accounts) pour(sum, account.stock);

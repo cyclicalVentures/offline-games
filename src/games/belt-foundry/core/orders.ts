@@ -28,6 +28,7 @@ import { newHull, newPart } from './match';
 import { notify } from './notices';
 import { EXPANSIONS, MAX_ROUTE, MAX_SHIPS, MAX_TRANSFERS } from './rules';
 import type { Hull, Part, State, Waypoint } from './state';
+import { newFactory } from './crew';
 import { scatter, scrap } from './debris';
 
 export type Answer = { ok: true; made: Outcome | null } | { ok: false; code: RejectCode; module?: number };
@@ -186,7 +187,7 @@ export function perform(state: State, seat: number, command: Command): Answer {
       const good = command.good === null ? null : indexOf[command.good];
       if (good !== null && BATCHES[good]!.sector !== factory.sector) return no('wrongFactory');
       // A recipe picked before the factory is finished waits for it.
-      part.factory ??= { good: null, next: null, limit: null, left: 0, retool: 0, recent: Array(12).fill(0) };
+      part.factory ??= newFactory();
       part.factory.limit = command.limit;
       if (
         part.phase === 'planned' ||
@@ -449,7 +450,7 @@ function drop(hull: Hull, part: Part) {
   if (part.factory?.left) {
     // A running batch falls back into its ingredients.
     const batch = BATCHES[part.factory.good!]!;
-    batch.inputs.forEach((n, g) => (part.input![g] += n * defOf(part).factory!.scale));
+    batch.inputs.forEach((n, g) => (part.input![g] += n * part.factory!.runs));
     part.factory.left = 0;
   }
 }
