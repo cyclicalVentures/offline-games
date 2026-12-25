@@ -38,7 +38,7 @@ import { Contact, Haul, owned, project, ready, stances, transfers, weapon } from
 import { cells, bots, roomInfo, filterList, ghostInfo, systems, stocks, production } from './inspection';
 import { Lesson } from './lesson';
 import { displayTime, contents, words, instruments } from './presentation';
-import { bill } from './parts';
+import { bill, outstanding } from './parts';
 import type { Kind } from './plan';
 
 type Sheet = { title: string; body: string; foot?: string; wide?: boolean };
@@ -149,7 +149,7 @@ export class Bridge {
       },
     );
     const observer = new ResizeObserver(() => {
-      this.scene.resize();
+      this.scene.resize(this.state);
       this.draw();
     });
     observer.observe(surface);
@@ -425,6 +425,7 @@ export class Bridge {
     this.panel = '';
     this.positioning = true;
     this.state.blueprint = e.pieces;
+    this.state.blueprintName = e.plan.name;
     this.state.follow = false;
     this.scene.cam.center = { x: s.x, y: s.y };
     this.scene.cam.scale = (Math.min(this.scene.cam.height, this.scene.cam.width) * 0.43) / BOT_RANGE;
@@ -610,7 +611,7 @@ export class Bridge {
       this.scene.fit();
       this.panel = '';
     } else if (key === 'in' || key === 'out') {
-      this.scene.cam.zoom(key === 'in' ? 1.6 : 1 / 1.6);
+      this.scene.zoom(key === 'in' ? 1.6 : 1 / 1.6);
     } else if (key === 'center') this.choose(ship);
     else if (key === 'choose') this.choose(+arg);
     else if (key === 'collapse') this.collapsed = !this.collapsed;
@@ -867,6 +868,7 @@ export class Bridge {
           return {
             title: t ? MODULES[t].name : 'Construction parts',
             body: this.editor.panel(t),
+            foot: t ? button('use:' + t, 'Choose ' + MODULES[t].name, 'plus', 'go') : undefined,
             wide: true,
           };
         }
@@ -914,7 +916,7 @@ export class Bridge {
           title: 'Construction',
           wide: true,
           body: `
-        ${bill(v, id, s.shortfall, v.practice)}
+        ${bill(v, id, outstanding(s), v.practice)}
         ${Object.entries(s.ghosts)
           .map(([k, m]) => button('module:' + k, MODULES[m.type].name + ' · ' + contents(m.wanting)))
           .join('')}
@@ -1029,7 +1031,7 @@ export class Bridge {
           : words(this.session.link.state);
     return `${tool('menu', 'Menu', 'menu', 'plain')}
       ${s ? `<button class="vessel" data-do="ships">${icon('ship')}<span class="cut">${esc(s.name)}</span>${icon('next')}</button>` : ''}
-      ${s && !v.practice ? '<button class="new-ship" aria-label="New Ship" data-do="newShip">' + icon('plus') + '<span>New Ship</span></button>' : ''}
+      ${s && (!v.practice || this.mission?.phase === 'done') ? '<button class="new-ship" aria-label="New Ship" data-do="newShip">' + icon('plus') + '<span>New Ship</span></button>' : ''}
       <span class="grow"></span>
       ${
         s
@@ -1048,13 +1050,13 @@ export class Bridge {
     if (this.moving || this.positioning)
       return `
       ${button('cancel', 'Cancel', 'close')}
-      <span class="instruction">${this.positioning ? 'Place within ' + BOT_RANGE / CELL + ' cells' : 'Tap to set course'} · Drag to turn</span>
+      <span class="instruction">${this.positioning ? 'Within ' + BOT_RANGE / CELL + ' cells' + (this.editor?.missing ? ' · ' + this.editor.missing + ' parts pending' : '') : 'Tap to set course'} · Drag to turn</span>
       ${this.positioning ? '' : button('queue', 'Queue', 'route', this.state.queue ? 'active' : '')}
-      ${button('confirm', this.positioning ? 'Build here' : 'Confirm', 'check', 'hot', !this.state.goal || this.busy)}`;
+      ${button('confirm', this.positioning ? (this.editor?.missing ? 'Plan here' : 'Build here') : 'Confirm', 'check', 'hot', !this.state.goal || this.busy)}`;
     if (this.collapsed) return tool('collapse', 'Show ship controls', 'ship');
     const queued = Object.keys(s.ghosts).length;
     return `${tool('collapse', 'Hide ship controls', 'back', 'plain')}
-      <button data-do="systems" class="systems"><b>${words(s.activity)}</b><small>${s.crew.staffed}/${s.crew.posts} staffed</small></button>
+      <button data-do="systems" class="systems"><b>Systems</b><small>${words(s.activity)} · ${s.crew.staffed}/${s.crew.posts} posts</small></button>
       ${button('move', 'Move', 'move', 'go', !ready(s))}
       ${!s.still || s.route.length ? button('stop', 'Stop', 'pause', 'danger') : ''}
       ${button(queued ? 'construction' : 'build', queued ? queued + ' planned' : 'Build', 'build', queued ? 'warn' : '')}
@@ -1087,7 +1089,7 @@ export class Bridge {
       paint(this.query('.hud'), this.hud(s));
       paint(
         this.query('.tools'),
-        `${tool('center', 'Center ship', 'focus')}${tool('fit', 'Show belt', 'map')}${tool('in', 'Zoom in', 'plus')}${tool('out', 'Zoom out', 'minus')}${button('find', 'Ore', 'ore')}`,
+        `${tool('center', 'Center and zoom to ship', 'focus')}${tool('fit', 'Show belt', 'map')}${tool('in', 'Zoom in', 'plus')}${tool('out', 'Zoom out', 'minus')}${button('find', 'Ore', 'ore')}`,
       );
       const actions = this.query('.orders');
       actions.classList.toggle('collapsed', this.collapsed && !this.moving && !positioning);

@@ -118,13 +118,13 @@ export function dragGrid(
     }
     const cell = floor(cam.world(p));
     const next = { ...held, x: cell.x - g.anchor.x, y: cell.y - g.anchor.y };
-    const painting = !original && brush(held.type);
+    const painting = !original && !g.fromTree && brush(held.type);
     let pieces: Piece[];
     if (painting) {
       const end = g.track.at(-1);
       if (!end) g.track.push(cell);
       else if (cell.x !== end.x || cell.y !== end.y) g.track.push(...hitLine(end, cell).slice(1));
-      pieces = paintTiles(edit.pieces, g.track, held.type);
+      pieces = paintTiles(edit.pieces, g.track, held.type, held.rot);
     } else pieces = original ? edit.pieces.map((m) => (m === original ? next : m)) : [...edit.pieces, next];
     if (last) edit.commit(pieces, painting ? undefined : next, painting);
     else edit.show(pieces, next);

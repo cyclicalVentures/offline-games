@@ -15,7 +15,7 @@ export function sweep(item: Instrument, buy: boolean, qty: number, budget: numbe
     cost: q.cash / CREDIT,
     worst: (q.worst ?? 0) / CREDIT,
     avg: q.filled ? q.cash / CREDIT / q.filled : undefined,
-    reason: q.why ? UNFILLED_WORDS[q.why] : '',
+    reason: q.why === 'budget' ? 'Budget is too low.' : q.why ? UNFILLED_WORDS[q.why] : '',
   };
 }
 
@@ -178,7 +178,7 @@ export class Exchange {
     const diff = p.avg === undefined ? 0 : Math.abs(p.avg / side[0][0] - 1) * 100;
     const summary =
       market && !this.stop
-        ? `Estimated fill ${p.size}/${this.qty} · ${fmt(p.cost)} cr${walk.reason ? ' · ' + (this.qty - p.size) + ' unfilled, ' + walk.reason : ''}`
+        ? `Estimated fill ${p.size}/${this.qty} · ${fmt(p.cost)} cr${walk.reason ? ' · ' + (this.qty - p.size) + ' unfilled. ' + walk.reason : ''}`
         : this.stop
           ? 'Waits for a trade to cross ' + fmt(this.trigger) + '. Quotes cannot trigger it.'
           : !p.size

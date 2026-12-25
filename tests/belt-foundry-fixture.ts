@@ -69,6 +69,7 @@ parts.forEach((p, i) => {
     }
   }
 });
+const operators = slot;
 bots[++slot] = {
   home: { ship: 1, module: home },
   place: {
@@ -123,7 +124,7 @@ const ship: OwnShipView = {
   modules,
   ghosts: {},
   shortfall: {},
-  crew: { bots: 10, resting: 6, staffed: slot, posts: slot },
+  crew: { bots: slot, resting: slot - operators - 1, staffed: operators, posts: operators },
   cargo: { stock, held: {}, incoming: {}, used: 5, slots: 12, size: 20 },
   energy: { stored: 240, capacity: 400, output: 20, used: 11 },
 };

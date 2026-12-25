@@ -61,7 +61,7 @@ export function facts(t: ModuleType) {
     d.storage && d.storage.slots * d.storage.size + ' storage',
     d.reactor && d.reactor.output + ' energy/s',
     d.energy && d.energy.use + ' energy/s · ' + d.energy.store + ' capacity',
-    d.posts && d.posts.length + ' operators',
+    d.posts && d.posts.length + (d.posts.length === 1 ? ' operator' : ' operators'),
     d.thrust && d.thrust.main + ' thrust',
     d.drill && d.drill.range / CELL + ' cells reach',
     d.sight && d.sight / CELL + ' cells sight',
@@ -91,7 +91,8 @@ export class Editor {
   private hover?: Piece;
   private tip = '';
   private choice?: Piece;
-  private opened = 'Structure';
+  private opened = '';
+  private treeKey = '';
   private observer: ResizeObserver;
   private controller = new AbortController();
   private folded = false;
@@ -303,10 +304,11 @@ export class Editor {
       <p>${move.length} moved at no cost · ${remove.length} removed. Parts and stock that won’t fit float beside the hull.</p>
       `) +
       bill(view, this.id, data, this.practice) +
-      (t
-        ? button('use:' + t, 'Choose ' + MODULES[t].name, 'plus', 'go')
-        : button('resetPlan', 'Reset draft', 'clear', 'danger'))
+      (t ? '' : button('resetPlan', 'Reset draft', 'clear', 'danger'))
     );
+  }
+  get missing() {
+    return materialsFor(this.view, this.id, this.plan.cost(this.view)).reduce((sum, r) => sum + r.missing, 0);
   }
   refresh(view: View, busy = false) {
     this.view = view;
@@ -315,37 +317,40 @@ export class Editor {
     const changed = !!(delta.move.length || delta.add.length || delta.remove.length);
     const issue = this.issue;
     this.el.firstElementChild!.classList.toggle('folded', this.folded);
-    const tab = Object.keys(groups)
-      .map((group) => {
-        const expanded = group === this.opened;
-        return (
-          `<button class="branch ${expanded ? 'active' : ''}" data-do="category:${group}" aria-expanded="${expanded}">${icon(groups[group])}<span>${group}</span>${icon('next')}</button>` +
-          (expanded
-            ? parts
-                .filter((t) => category(t) === group)
-                .map((t) => {
-                  const d = MODULES[t],
-                    cost = bomOf(t, view.project);
-                  return `<div class="partrow"><button type="button" data-part="${t}" data-do="part:${t}" class="${ghost?.type === t ? 'active' : ''}">${thumbnail(t)}<span>${esc(d.name)}
+    const treeKey = [this.opened, ghost?.type, view.project.variant].join('/');
+    if (treeKey !== this.treeKey) {
+      this.treeKey = treeKey;
+      const tab = Object.keys(groups)
+        .map((group) => {
+          const expanded = group === this.opened;
+          return (
+            `<button class="branch ${expanded ? 'active' : ''}" data-do="category:${group}" aria-expanded="${expanded}">${icon(groups[group])}<span>${group}</span>${icon('next')}</button>` +
+            (expanded
+              ? parts
+                  .filter((t) => category(t) === group)
+                  .map((t) => {
+                    const d = MODULES[t],
+                      cost = bomOf(t, view.project);
+                    return `<div class="partrow"><button type="button" data-part="${t}" data-do="part:${t}" class="${ghost?.type === t ? 'active' : ''}">${thumbnail(t)}<span>${esc(d.name)}
             <small>${d.w} × ${d.h} · ${stockKinds(cost)
               .map((g) => badge(g) + cost[g])
               .join(' ')}</small></span></button>
             ${tool('partInfo:' + t, 'About ' + d.name, 'info', 'plain')}</div>`;
-                })
-                .join('')
-            : '')
-        );
-      })
-      .join('');
-    const cost = plan.cost(view);
-    const missing = materialsFor(view, this.id, cost).reduce((sum, r) => sum + r.missing, 0);
-    paint(this.el.querySelector('aside')!, tab);
+                  })
+                  .join('')
+              : '')
+          );
+        })
+        .join('');
+      paint(this.el.querySelector('aside')!, tab);
+    }
+    const missing = this.missing;
     paint(
       this.el.querySelector('header')!,
       `${tool('fold', this.folded ? 'Show parts' : 'Hide parts', 'layers')}
       <div class="grow cut"><b>${this.kind === 'refit' ? 'Refit · ' + esc(this.ship.name) : this.kind === 'ship' ? 'New ship' : 'New station'}</b><small>${plan.saved || 'Drag parts to the grid'}</small></div>
       ${button('materials', missing ? missing + ' missing' : 'Parts', 'cargo', missing ? 'warn' : '')}
-      ${button('leaveGrid', 'Back', 'back')}${button('apply', this.kind === 'refit' ? 'Apply' : 'Position', 'check', 'hot', !!issue || !changed || !!ghost || busy)}`,
+      ${!this.ship.still && this.kind === 'refit' ? button('stop', 'Stop', 'pause', 'danger') : ''}${button('leaveGrid', 'Back', 'back')}${button('apply', this.kind === 'refit' ? 'Apply' : 'Position', 'check', 'hot', !!issue || !changed || !!ghost || busy)}`,
     );
     paint(
       this.el.querySelector('footer')!,
@@ -353,7 +358,7 @@ export class Editor {
       ${tool('undo', 'Undo', 'undo', '', !plan.undo.length)}${tool('redo', 'Redo', 'redo', '', !plan.redo.length)}
       ${tool('fitGrid', 'Fit hull', 'fit')}${tool('outGrid', 'Zoom out', 'minus')}${tool('inGrid', 'Zoom in', 'plus')}
       ${tool('pan', 'Pan', 'move', this.pan ? 'active' : '')}<span class="grow cut">${m ? esc(MODULES[m.type].name) : 'Drag to move'}</span>
-      ${m ? tool('partInfo:' + m.type, 'Part info', 'info') + tool('rotate', 'Rotate', 'rotate') + (ghost ? tool('clearTool', 'Cancel placement', 'close') + button('place', 'Place', 'check', 'go') : tool('erase', 'Remove', 'clear', 'danger')) : ''}`,
+      ${m ? tool('partInfo:' + m.type, 'Part info', 'info') + tool('rotate', 'Rotate', 'rotate') + (ghost ? (brush(ghost.type) ? button('clearTool', 'Done', 'check', 'go') : tool('clearTool', 'Cancel placement', 'close')) + button('place', 'Place', 'check', brush(ghost.type) ? '' : 'go') : tool('erase', 'Remove', 'clear', 'danger')) : ''}`,
     );
     this.camera();
   }
@@ -400,7 +405,7 @@ export class Editor {
       warning ||
       (ghost
         ? brush(ghost.type)
-          ? 'Drag to paint · Cancel to finish'
+          ? 'Drag to paint · Tap Done to finish'
           : 'Tap a cell or use Place'
         : this.pan
           ? 'Drag to pan'

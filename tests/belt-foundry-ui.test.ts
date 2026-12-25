@@ -78,3 +78,16 @@ it('keeps full-sized quantity keys integral and caps prices at cents without pla
   expect(m.digits).toBe('10.05');
   expect(m.review).toBe(false);
 });
+
+it('counts occupied operating posts separately from the courier and resting bots', () => {
+  const s = sample.ships[1];
+  if (!s.own) throw Error('Fixture missing player ship');
+  const all = Object.values(sample.bots);
+  const occupied = Object.values(s.modules).reduce((n, m) => n + (m.staff?.have ?? 0), 0);
+  expect(s.crew.bots).toBe(all.length);
+  expect(s.crew.resting).toBe(all.filter((b) => b.step === 'resting').length);
+  expect(s.crew.staffed).toBe(occupied);
+  expect(occupied).toBe(all.filter((b) => b.task === 'operate' && b.step === 'working').length);
+  expect(occupied).toBeLessThan(s.crew.bots);
+  expect(s.crew.posts).toBe(Object.values(s.modules).reduce((n, m) => n + (m.staff?.need ?? 0), 0));
+});

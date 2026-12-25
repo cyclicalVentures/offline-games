@@ -66,7 +66,7 @@
 .bf .console .partrow [data-part] {
   justify-content: flex-start;
   text-align: left;
-  touch-action: none;
+
   font-size: clamp(15px, 1.85vw, 18px);
   padding: 7px 3px;
   gap: 4px;
@@ -174,4 +174,14 @@
     width: 23px;
     height: 23px;
   }
+}
+
+/* The library shell sets manipulation on #table buttons. A horizontal drag
+   belongs to the editor while vertical gestures still scroll the catalog. */
+#table .bf .console .partrow [data-part],
+.bf .console .partrow [data-part] {
+  touch-action: pan-y;
+}
+.bf .console .partrow [data-part] * {
+  pointer-events: none;
 }

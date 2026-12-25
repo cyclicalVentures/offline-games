@@ -3,6 +3,7 @@ import {
   botAt,
   pileAt,
   BOT_RANGE,
+  boundsOf,
   centreOf,
   toWorld,
   pivotOf,
@@ -50,6 +51,7 @@ export interface SceneState {
   focus?: Picked;
   goal?: Course;
   blueprint?: Placed[];
+  blueprintName?: string;
   queue: boolean;
   follow: boolean;
 }
@@ -196,6 +198,8 @@ export class Belt {
   private hits: { p: Point; r: number; pick: Picked; pose?: Pose }[] = [];
   private labels: { x: number; y: number; w: number }[] = [];
   private cameraKey: string;
+  private centered = false;
+  private offset: Point = { x: 0, y: 0 };
   constructor(
     readonly el: HTMLCanvasElement,
     private session: BeltSession,
@@ -204,40 +208,65 @@ export class Belt {
     this.cameraKey = 'belt-foundry.camera.' + JSON.stringify([v.match, v.seat]);
     this.resize();
   }
-  resize() {
+  resize(state?: SceneState) {
     const { cam, el } = this;
     cam.width = el.clientWidth;
     cam.height = el.clientHeight;
     cam.min = Math.min(cam.width, cam.height) / (this.session.view!.map.radius * 2.25);
     cam.max = 180 / CELL;
+    if (this.centered && state?.follow) this.fit(this.session.view!.ships[state.ship]);
+    else cam.scale = clamp(cam.scale, cam.min, cam.max);
   }
   save(id: number, follow: boolean) {
     const { scale, center } = this.cam;
     try {
-      localStorage.setItem(this.cameraKey, JSON.stringify({ id, follow, scale, center }));
+      localStorage.setItem(
+        this.cameraKey,
+        JSON.stringify({ id, follow, scale, center, centered: this.centered }),
+      );
     } catch {}
   }
   restore(state: SceneState) {
     try {
-      const { id, follow, scale, center } = JSON.parse(localStorage.getItem(this.cameraKey) ?? 'null');
+      const { id, follow, scale, center, centered } = JSON.parse(
+        localStorage.getItem(this.cameraKey) ?? 'null',
+      );
       if (!this.session.view!.ships[id]?.own || ![scale, center.x, center.y].every(Number.isFinite))
         return false;
       this.cam.scale = clamp(scale, this.cam.min, this.cam.max);
       this.cam.center = center;
       state.ship = id;
       state.follow = !!follow;
+      if (follow && centered) this.fit(this.session.view!.ships[id]);
       return true;
     } catch {
       return false;
     }
   }
+  zoom(factor: number) {
+    this.centered = false;
+    this.cam.zoom(factor);
+  }
   fit(s?: ShipView) {
+    this.centered = !!s;
     const cam = this.cam;
     cam.scale = cam.min;
     cam.center = { x: 0, y: 0 };
     if (!s) return;
-    cam.center = { x: s.x, y: s.y };
-    cam.scale = clamp(Math.min(cam.width * 0.64, cam.height * 0.86) / (s.radius * 2), cam.min, cam.max);
+    const parts = [...Object.values(s.modules), ...(s.own ? Object.values(s.ghosts) : [])];
+    // A ship can be long and narrow or have grown away from its original pivot.
+    const { w, h } = boundsOf(parts);
+    this.offset = parts.length ? pivotOf(parts) : s.pivot;
+    cam.center = toWorld(s, s.pivot, this.offset);
+    const angle = toRadians(s.heading);
+    const c = Math.abs(Math.cos(angle)),
+      d = Math.abs(Math.sin(angle));
+    const size = Math.min(
+      74,
+      (cam.width * 0.73) / (w * c + h * d + 1),
+      (cam.height * 0.88) / (w * d + h * c + 0.6),
+    );
+    cam.scale = clamp(size / CELL, cam.min, cam.max);
   }
   pick(p: Point): Picked | undefined {
     const v = this.session.view!;
@@ -283,8 +312,8 @@ export class Belt {
     const selected = v.ships[state.ship];
     const pilot = selected?.own ? selected : undefined;
     if (selected && state.follow) {
-      const { x, y } = pose(state.ship);
-      cam.center = { x, y };
+      const ship = pose(state.ship);
+      cam.center = this.centered ? toWorld(ship, selected.pivot, this.offset) : { x: ship.x, y: ship.y };
     }
     ground(c, cam, v);
     const depot = cam.project(v.map.depot),
@@ -310,7 +339,7 @@ export class Belt {
         for (const [i, g] of d.ores.slice(0, 3).entries())
           packet(c, g, p.x + (i - (Math.min(3, d.ores.length) - 1) * 0.5) * 9, p.y, d.live ? 12 : 10);
       }
-      if (chosen || r >= 9) {
+      if (!state.blueprint && (chosen || r >= 9)) {
         const names = d.ores.map(
           (g) =>
             (r > 24 ? GOOD_INFO[g].name : GOOD_INFO[g].ticker) +
@@ -357,12 +386,19 @@ export class Belt {
           c.translate(p.x, p.y);
           c.rotate(toRadians(state.goal.heading ?? pilot.heading));
           c.translate(-pivot.x * cam.scale, -pivot.y * cam.scale);
-          c.globalAlpha = 0.72;
+          c.globalAlpha = 0.88;
           for (const m of state.blueprint) {
             room(c, m, px);
             outline(c, m, px, brass, true);
           }
           c.restore();
+          const { w, h } = boundsOf(state.blueprint);
+          const radius = (Math.hypot(w, h) * px) / 2 + 4;
+          c.setLineDash([6, 4]);
+          ring(c, p, radius, brass);
+          c.setLineDash([]);
+          const y = p.y + radius + 13 > cam.height - 9 ? p.y - radius - 13 : p.y + radius + 13;
+          print(c, p.x, y, state.blueprintName || 'New hull', brass, 14);
         }
       } else if (state.goal)
         ghost(

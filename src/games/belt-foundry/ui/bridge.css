@@ -216,7 +216,7 @@
 }
 .bf .console .orders {
   position: absolute;
-  left: 50%;
+  left: calc((100% + var(--leftPad) - var(--rightPad)) / 2);
   bottom: var(--bottomPad);
   transform: translateX(-50%);
   width: max-content;
@@ -520,12 +520,11 @@
   .bf .console.training {
     --lesson: 102px;
   }
-  .bf .console .hud .new-ship span,
   .bf .console .hud button[data-do='exchange'] span {
     display: none;
   }
   .bf .console .hud .vessel {
-    max-width: 30%;
+    max-width: 25%;
   }
   .bf .console .orders:not(.collapsed) {
     width: 100%;
@@ -575,4 +574,10 @@
 }
 .bf.keyboard .trading-floor {
   grid-template-rows: minmax(0, 1fr);
+}
+
+@media (max-width: 366px) {
+  .bf .console .hud .new-ship span {
+    display: none;
+  }
 }

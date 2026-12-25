@@ -102,11 +102,11 @@ export function hitLine(a: Cell, b: Cell) {
   return path;
 }
 
-export function paintTiles(pieces: Piece[], path: Cell[], type: ModuleType) {
+export function paintTiles(pieces: Piece[], path: Cell[], type: ModuleType, rot: Rot = 0) {
   const next = pieces.slice();
   for (const { x, y } of path) {
     if (next.length >= MAX_BLUEPRINT) break;
-    const tile = { x, y, type, rot: 0 as const };
+    const tile = { x, y, type, rot };
     if (!next.some((p) => intersects(p, tile))) next.push(tile);
   }
   return next;

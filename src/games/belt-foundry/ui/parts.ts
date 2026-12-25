@@ -1,4 +1,4 @@
-import { materialsFor, GOOD_INFO, type Stock, type View } from '../shared';
+import { addStock, type OwnShipView, materialsFor, GOOD_INFO, type Stock, type View } from '../shared';
 import { badge } from './atlas';
 import { button } from './icons';
 
@@ -48,4 +48,16 @@ export function bill(view: View, ship: number, stock: Stock, practice: boolean) 
             )
             .join('')
     }`;
+}
+
+// Incoming construction deliveries are already committed and excluded from owned.
+// shortfall is net of onboard stock, so passing it through materialsFor would deduct that stock twice.
+export function outstanding(s: OwnShipView) {
+  const need: Stock = {};
+  for (const g of Object.values(s.ghosts)) {
+    addStock(need, g.wanting);
+    addStock(need, g.incoming, -1);
+  }
+  for (const m of Object.values(s.modules)) if (m.lacks && !m.leaving) addStock(need, m.lacks);
+  return need;
 }

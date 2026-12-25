@@ -1,4 +1,5 @@
 /** Only this test server replaces the net entry with a typed session spy. */
+import { observe, size, exerciseEditor } from './belt-foundry-input';
 import { createServer } from 'vite';
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
@@ -33,6 +34,7 @@ try {
   const log = () => p.evaluate(() => (window as Window & { intentLog?: Command[] }).intentLog!);
   await p.goto(server.resolvedUrls!.local[0]);
   await p.getByTestId('open-belt-foundry').click();
+  await observe(p);
   await key('solo');
   await key('rivals:1');
   await key('start');
@@ -50,7 +52,19 @@ try {
   for (const [width, height] of widths) {
     await p.setViewportSize({ width, height });
     await p.waitForTimeout(230);
+    assert((await size(p)) >= Math.min(74, width / 17, height / 10), 'normal zoom ' + width);
     await snap('contract-' + width);
+    if (width === 568) {
+      const cdp = await p.context().newCDPSession(p);
+      const start = await size(p);
+      await key('fit');
+      assert((await size(p)) < start / 2);
+      await key('center');
+      assert.equal(await size(p), start);
+      await key('build');
+      await exerciseEditor(p, cdp);
+      await key('leaveGrid');
+    }
   }
   await p.setViewportSize({ width: 956, height: 440 });
   await key('move');

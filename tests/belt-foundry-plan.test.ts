@@ -66,7 +66,7 @@ it('quotes full market depth in cents until the explicit total budget is exhaust
     ],
   };
   expect(sweep(item, true, 8, 60)).toMatchObject({ size: 7, cost: 48, reason: 'No more offers.' });
-  expect(sweep(item, true, 8, 32)).toMatchObject({ size: 5, cost: 32, reason: 'Your budget ran out.' });
+  expect(sweep(item, true, 8, 32)).toMatchObject({ size: 5, cost: 32, reason: 'Budget is too low.' });
   const market = new Exchange();
   market.open(item, 'ticket', true, 8, 60);
   market.budget = 32;
