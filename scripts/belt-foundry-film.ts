@@ -32,6 +32,11 @@ export async function film(p: Page, section: string, seconds: number, interval =
                   b.carrying,
                   b.place === 'depot' ? 'depot' : 'ship' in b.place ? 'aboard' : 'eva',
                 ]),
+              hands: Object.entries(view.bots).flatMap(([id, b]) =>
+                b.act && (b.act.end === null || b.act.end > view.tick)
+                  ? [[+id, b.act.do, b.act.good, b.act.at]]
+                  : [],
+              ),
               active: modules
                 .filter((m) => m.status.state === 'running' && (m.staff || m.burn))
                 .map((m) => m.type),

@@ -4,7 +4,7 @@ import { chromium, webkit } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { MADE, GOOD_INFO, type Good } from '../src/games/belt-foundry/shared';
 import { film } from './belt-foundry-film';
-import { action, tap, observe } from './belt-foundry-input';
+import { action, tap, observe, drag, pinch } from './belt-foundry-input';
 import { PRACTICE_CARGO, START_CARGO } from '../src/games/belt-foundry/core/rules';
 import { launch, mode, site, shot, solo } from './belt-foundry-play';
 assert.notEqual(mode, 'contract', 'This test requires a real host');
@@ -168,7 +168,17 @@ try {
   else await key('close');
   if (process.env.BELT_FILM) {
     await key('center');
-    await film(p, 'factory', 22, 180);
+    if (browser.browserType().name() === 'chromium') {
+      await film(p, 'feed', 3);
+      // The lesson's first addition sits above the bridge. Pan it onto
+      // the camera axis before pinching to zoom.
+      const session = await p.context().newCDPSession(p);
+      await drag(session, { x: 470, y: 208 }, { x: 470, y: 279 });
+      await pinch(session, { x: 475, y: 235 });
+      await pinch(session, { x: 475, y: 235 });
+      await session.detach();
+    }
+    await film(p, 'factory', 18, 145);
   }
   await step('done', 90000);
   await action(p, 'newShip').waitFor();

@@ -3,6 +3,7 @@
 import { strict as assert } from 'node:assert';
 import type { Page } from 'playwright-core';
 import { CELL, MODULES } from '../src/games/belt-foundry/shared';
+import { film } from './belt-foundry-film';
 import { action, drag, tap } from './belt-foundry-input';
 
 async function move(p: Page, x: number) {
@@ -110,6 +111,7 @@ export async function encounter(
     { timeout: 55000 },
   );
   await capture(guest, 'encounter-inbound');
+  const footage = film(host, 'impact', 7, 110);
   await guest.waitForFunction(
     () => Object.values(window.watchBelt.view.shots).some((s) => s.weapon === 'cannon'),
     undefined,
@@ -133,6 +135,12 @@ export async function encounter(
   await key('route');
   await key('stance:hold');
   await guest.waitForFunction(() => window.watchBelt.ship!.target === null);
+  if (process.env.BELT_FILM) {
+    await footage;
+    await tap(host, 'center');
+    await tap(host, 'in');
+    await film(host, 'repair', 18, 170);
+  }
   await tap(host, 'menu');
   await host.locator('.sheet [data-do="alerts"]').tap();
   const notice = host.getByRole('button', { name: /attacked by/ }).first();

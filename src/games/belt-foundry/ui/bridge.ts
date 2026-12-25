@@ -1141,7 +1141,7 @@ export class Bridge {
           body: `
           <b>${cells(distance(s, rock))} away</b>
           ${rock.live && rock.stock ? stocks(rock.stock, 'Rock only · no ore') : '<p>Outside sensor range. Quantities unknown.</p>' + rock.ores.map((g) => '<span>' + badge(g) + GOOD_INFO[g].name + '</span>').join('')}
-          <p>Drills cut the nearest rock or wreck in reach. Bots bring the loose pieces through an airlock.</p>`,
+          <p>Solid rock and wreckage stop shots. Drills open gaps, and bots carry loose pieces through an airlock.</p>`,
           foot:
             queue +
             button(

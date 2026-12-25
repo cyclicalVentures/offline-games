@@ -44,7 +44,11 @@ const browsers = await Promise.all(
 const devices = await Promise.all(
   browsers.map((b, i) =>
     b.newContext({
-      viewport: i ? { width: 568, height: 320 } : { width: 844, height: 390 },
+      viewport: process.env.BELT_FILM
+        ? { width: 956, height: 440 }
+        : i
+          ? { width: 568, height: 320 }
+          : { width: 844, height: 390 },
       hasTouch: true,
       isMobile: true,
       serviceWorkers: preview ? 'allow' : 'block',

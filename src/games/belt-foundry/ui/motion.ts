@@ -282,6 +282,17 @@ function signals(c: Pen, m: OwnModuleView, d: ReturnType<typeof drive>, w: numbe
     line(c, coral, 6, x + 16, y, x + 7, y, x + 7, y + 8);
     line(c, coral, 4, x - 5, y + 11, x + 5, y - 11);
   }
+  if (has('rockInWay')) {
+    const x = w - 21,
+      y = h / 2;
+    poly(c, ink, x - 14, y, x - 6, y - 15, x + 10, y - 11, x + 15, y + 6, x, y + 14, x - 11, y + 8);
+    line(c, brass, 5, x - 7, y + 8, x + 7, y - 8);
+  }
+  if (m.ready && m.ready > tick && MODULES[m.type].weapon) {
+    const rest = Math.min(1, (m.ready - tick) / (MODULES[m.type].weapon!.reload * 10));
+    box(c, w * 0.33, 8, w * 0.37, 6, ink);
+    box(c, w * 0.33, 8, w * 0.37 * (1 - rest), 6, brass);
+  }
   if (has('noEnergy')) {
     line(c, ink, 12, w * 0.31, h - 16, w * 0.69, h - 16);
     for (const q of [-1, 1]) line(c, coral, 5, w * 0.5 + q * 7, h - 16, w * 0.5 + q * 17, h - 16);

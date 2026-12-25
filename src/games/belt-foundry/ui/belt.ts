@@ -1,10 +1,10 @@
+import { effects, flashes, hitMetal } from './effects';
 import { depotArt } from './depot';
 import {
   CELL,
   pileAt,
   BOT_RANGE,
   boundsOf,
-  centreOf,
   toWorld,
   pivotOf,
   type Placed,
@@ -162,25 +162,6 @@ function ghost(c: Pen, cam: Camera, s: OwnShipView, t: Course, index: number, pr
   disc(c, center.x, center.y, 11, ink);
   ring(c, center, 11, color);
   print(c, center.x, center.y, String(index), color, lettering.grid);
-}
-
-function effects(c: Pen, cam: Camera, v: View, tick: number) {
-  for (const shot of Object.values(v.shots)) {
-    if (tick > shot.lands + 3 || tick < shot.fired) continue;
-    const k = shot.fired === shot.lands ? 1 : clamp((tick - shot.fired) / (shot.lands - shot.fired), 0, 1);
-    const from = cam.project(shot.from),
-      to = cam.project(shot.to);
-    const at = (n: number) => [from.x + (to.x - from.x) * n, from.y + (to.y - from.y) * n];
-    const segment = [...at(shot.fired === shot.lands ? 0 : Math.max(0, k - 0.14)), ...at(k)];
-    line(c, shot.result === 'shielded' ? frost : coral, 5, ...segment);
-    line(c, '#fff7bb', 2, ...segment);
-    if (k === 1 && shot.result === 'hit') {
-      const r = 5 + (tick - shot.lands) * 3;
-      disc(c, to.x, to.y, r, '#ffc226ad');
-      for (let i = 0; i < 7; i++)
-        line(c, brass, 2, to.x, to.y, to.x + Math.cos(i) * r * 1.7, to.y + Math.sin(i) * r * 1.7);
-    }
-  }
 }
 
 export function roomAt(s: ShipView, pose: Pose, p: Point) {
@@ -428,6 +409,7 @@ export class Belt {
         );
     }
     const bots = crew(v, tick);
+    const { hit, hot } = flashes(v.shots, tick);
     for (const [key, ship] of Object.entries(v.ships)) {
       const id = +key,
         where = pose(id),
@@ -460,7 +442,12 @@ export class Belt {
           this.deck.draw(c, skin, px, paint);
         else paint(c);
         const aboard = bots.filter((a) => a.b.ship === id);
-        if (px >= 6) for (const m of pieces) actuate(c, m, px, tick, aboard);
+        if (px >= 6)
+          for (const [key, m] of Object.entries(ship.modules)) {
+            actuate(c, m, px, tick, aboard, hot.get(+key));
+            const scorch = hit.get(+key);
+            if (scorch?.ship === id) hitMetal(c, m, px, scorch.strength, scorch.shield);
+          }
         if (ship.own) {
           for (const m of Object.values(ship.modules)) {
             readout(c, m, px, angle, tick);
@@ -495,22 +482,6 @@ export class Belt {
         const p = cam.project(b);
         drawBot(c, actor, p.x, p.y, px);
       }
-    for (const [id, s] of Object.entries(v.ships)) {
-      if (!s.own) continue;
-      for (const m of Object.values(s.modules)) {
-        const target = m.drill;
-        if (!target || m.status.state !== 'running') continue;
-        const rock = v.rocks[target.rock];
-        if (!rock?.live) continue;
-        const from = cam.project(toWorld(pose(+id), s.pivot, centreOf(m)));
-        const to = cam.project(
-          toWorld(pose(target.rock), rock.pivot, { x: (target.x + 0.5) * CELL, y: (target.y + 0.5) * CELL }),
-        );
-        line(c, '#ff9a4466', 5, from.x, from.y, to.x, to.y);
-        line(c, '#fcdb85', 1.6, from.x, from.y, to.x, to.y);
-        disc(c, to.x, to.y, 3, '#fff6bb');
-      }
-    }
-    effects(c, cam, v, tick);
+    effects(c, cam, v, tick, pose);
   }
 }

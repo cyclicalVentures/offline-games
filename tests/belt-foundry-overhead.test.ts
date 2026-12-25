@@ -217,3 +217,53 @@ describe('room mechanisms', () => {
     ]);
   });
 });
+
+import { flashes, litEnd, muzzle, traceShot } from '../src/games/belt-foundry/ui/effects';
+import { type Cover, type ShotView } from '../src/games/belt-foundry/shared';
+
+describe('world effects share host geometry and actual impact identity', () => {
+  const pose = { x: 0, y: 0, heading: 0 };
+  const from = { x: -1000, y: 1500 },
+    to = { x: 5000, y: 1500 },
+    pivot = { x: 0, y: 0 };
+  const cover: Cover = { ...pose, cells: ['###', '.#.', '###'], pivot, radius: 5000 };
+  const shot: ShotView = {
+    from,
+    to,
+    weapon: 'beam',
+    gun: { ship: 1, module: 3 },
+    result: 'hit',
+    fired: 10,
+    lands: 10,
+    ship: 7,
+    module: 19,
+  };
+  it('stops at the nearest filled cell even when several bodies overlap the ray', () => {
+    expect(litEnd([{ ...cover, x: 2000 }, cover], from, to)).toEqual({ x: expect.closeTo(1000, 6), y: 1500 });
+    expect(traceShot(shot, 11, [cover])?.end).toEqual({ x: expect.closeTo(1000, 6), y: 1500 });
+    expect(traceShot(shot, 11, [{ ...cover, cells: ['###', '...', '###'] }])?.end).toEqual(to);
+    expect(muzzle(pose, pivot, { type: 'drill', rot: 1, x: 0, y: 0 })).toEqual({
+      x: expect.closeTo(1000, 6),
+      y: expect.closeTo(2000, 6),
+    });
+  });
+  it('uses only the travelled segment in flight and expires impact cues by match time', () => {
+    const shell = { ...shot, weapon: 'cannon' as const, result: 'flying' as const, lands: 20 };
+    const frame = traceShot(shell, 12, [cover])!;
+    expect(frame.end).toEqual({ x: 200, y: 1500 });
+    expect(frame.start.x).toBeGreaterThan(shell.from.x);
+    expect(frame.contact).toBeNull();
+    expect(traceShot(shot, 9, [])).toBeUndefined();
+    expect(traceShot(shot, 15, [])).toBeUndefined();
+  });
+  it('highlights the actual front room and shield only, with recoil on the firing gun', () => {
+    const cues = flashes({ 1: { ...shot, shield: 22 } }, 11);
+    expect([...cues.hot.keys()]).toEqual([3]);
+    expect([...cues.hit.keys()]).toEqual([19, 22]);
+    expect(cues.hit.get(19)).toMatchObject({ ship: 7, shield: false });
+    expect(cues.hit.get(22)).toMatchObject({ ship: 7, shield: true });
+    for (const result of ['flying', 'missed', 'intercepted', 'blocked', 'shielded'] as const)
+      expect(flashes({ 1: { ...shot, result } }, 10).hit.size).toBe(0);
+    expect(flashes({ 1: shot }, 16).hit.size).toBe(0);
+  });
+});

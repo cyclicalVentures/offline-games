@@ -10,9 +10,10 @@ import { canAdvance, versionLabel } from '../src/pwa/version.js';
 import { FLEET_GAME_ID, FLEET_RULES } from '../src/games/naval/fleet/orders';
 import { exchangeCodes } from './wifi-pair';
 import { tap } from './belt-foundry-input';
+import { SCHEMA } from '../src/games/belt-foundry/core/match';
 
 const from = process.argv.find((a) => a.startsWith('--from='))?.slice(7);
-assert(from, 'Supply --from=<preserved signed 0.8.1, 0.9.0, 0.9.1 or 0.9.2 tree>');
+assert(from, 'Supply --from=<preserved signed 0.8.1, 0.9.0, 0.9.1, 0.9.2 or 0.9.3 tree>');
 const archive = resolve(from),
   target = resolve(process.env.BELT_DIST ?? 'dist');
 const rehearsal = process.argv.includes('--rehearse');
@@ -38,6 +39,7 @@ const known = new Map([
   ['0.9.0-b20261225.1246', '3e5a2dceef65e58dfff8afce89a4c07b51acda7724779cac156b846d7f63d463'],
   ['0.9.1-b20261225.1314', '48f368ded17b2edce84aad9679f72fdf6c73d45664ce3acb35fb83b0ae2f4ebd'],
   ['0.9.2-b20261225.1322', 'faafe33729e7c109e32b0ea4965fe347bf0c5ae55857eb412606aa50c8948fdc'],
+  ['0.9.3-b20261225.1844', 'da0172c4354f81ace542a4ccde2775005d94c9745789caa89acd27eac73d09f1'],
 ]);
 if (rehearsal) {
   assert.equal(old.version, '0.8.0-b20261225.0736');
@@ -248,8 +250,10 @@ try {
   for (const i of [0, 1]) pages.push(await fresh(i));
   await each((p) => verifyInstalled(p, old, false));
   const [h, g] = pages;
-  const compatible = old.version.startsWith('0.9.2-');
-  const previous = compatible || old.version.startsWith('0.9.0-');
+  const earlierRules = /^0\.9\.[23]-/.test(old.version) ? '10.11' : '9.9';
+  const previous = /^0\.9\.[023]-/.test(old.version);
+  // Exiting solo writes a complete checkpoint without pending journal entries.
+  const compatible = earlierRules.startsWith(SCHEMA + '.');
   if (previous) {
     await h.getByTestId('open-belt-foundry').tap();
     for (const key of ['solo', 'rivals:1', 'start', 'menu', 'exit']) await tap(h, key);
@@ -257,7 +261,7 @@ try {
     await h.locator('.game-library').waitFor();
   }
   const soloSave = previous ? await beltCheckpoint(h) : null;
-  if (soloSave) assert.equal(soloSave.rules, compatible ? '10.11' : '9.9');
+  if (soloSave) assert.equal(soloSave.rules, earlierRules);
   await each(async (p, i) => {
     assert.equal(await version(p), old.version);
     await p.getByTestId('open-last-light').click();
@@ -336,7 +340,7 @@ try {
         await p.locator('canvas[data-surface=map]').waitFor();
         await tap(p, 'menu');
         await tap(p, 'exit');
-        console.log('The 0.9.2 solo checkpoint matched byte for byte and resumed offline.');
+        console.log('The earlier solo checkpoint matched byte for byte and resumed offline.');
       } else {
         assert(await prior.isDisabled());
         assert.match(await prior.innerText(), /another version/);
