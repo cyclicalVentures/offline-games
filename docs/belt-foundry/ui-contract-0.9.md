@@ -4,6 +4,16 @@ Integration base `cbf61a35`. Frontend owns `ui/`, game-facing launcher wiring,
 browser flows and UI tests. Backend owns `shared/`, `core/`, `net/`, replay,
 rules, balance and simulation tests. Keep the release channel and lobby intact.
 
+## Integrated contract
+
+The [agreed interface](overhaul-contract.md) and the TypeScript exports in
+`shared/index.ts` supersede the proposed field names below. The UI calls
+`setCollect`, `setStorage`, `setPriority` and `setRecipe` and sends the complete
+desired layout with `refit`. The same IDs name delivery sites and finished rooms.
+Bot poses come from `botAt`, hull and rock poses from `session.poses`, and
+room reasons from `status.blockers`. `materialsFor` is shared by the inspector
+and the editor. The [frontend handoff](frontend-handoff.md) lists live checks.
+
 ## First handoff
 
 Keep `BeltSession`, seat-scoped immutable `View`, `session.poses`, command and

@@ -31,10 +31,34 @@ import {
 } from './atlas';
 import type { Camera } from './gestures';
 
-export function surface(el: HTMLCanvasElement, cam: Camera) {
+/** Adapt only the world backing store on a slow device. Hit testing and the
+ * HUD stay at the same CSS coordinates. Ignore pauses and single long frames. */
+export class CanvasResolution {
+  limit = 2;
+  private previous = 0;
+  private elapsed = 0;
+  private frames = 0;
+  sample(now: number) {
+    const gap = now - this.previous;
+    this.previous = now;
+    if (gap <= 0 || gap > 250) {
+      this.frames = this.elapsed = 0;
+      return;
+    }
+    this.elapsed += gap;
+    this.frames++;
+    if (this.elapsed < (this.limit === 2 ? 1500 : 3500)) return;
+    const mean = this.elapsed / this.frames;
+    if (mean > 54) this.limit = this.limit === 2 ? 1.25 : 1;
+    else if (mean < 22) this.limit = this.limit === 1 ? 1.25 : 2;
+    this.frames = this.elapsed = 0;
+  }
+}
+
+export function surface(el: HTMLCanvasElement, cam: Camera, limit = 2) {
   const w = (cam.width = el.clientWidth),
     h = (cam.height = el.clientHeight);
-  const ratio = Math.min(2, devicePixelRatio || 1);
+  const ratio = Math.min(limit, devicePixelRatio || 1);
   if (el.width !== Math.round(w * ratio) || el.height !== Math.round(h * ratio)) {
     el.width = Math.round(w * ratio);
     el.height = Math.round(h * ratio);

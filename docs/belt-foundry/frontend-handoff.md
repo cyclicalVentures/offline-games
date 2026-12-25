@@ -1,5 +1,75 @@
 # Belt Foundry frontend handoff
 
+## 0.9 integration
+
+Source branch `belt-foundry/overhaul-frontend`, based on `cbf61a35c794e2ba2b0b3e05ddd4cc2349e6a58d`.
+The shared [contract](overhaul-contract.md) describes each player's view. The launcher opens
+the real host or guest session for every game, including local practice. No test bridge is
+imported by the shipped app.
+
+### First flight
+
+* Choose **Learn to play** for a separate solo match with no rivals. **Skip** or **Finish**
+  goes back to the title. Start **Solo game** or pair **Host** and **Join** for a new race.
+  Power all three project rooms on one hull. Tap the project counter for the bills and race.
+* Tap a ship or a room. **Systems** shows active posts. **Bots** shows jobs, the goods in
+  each bot's hands and its two endpoints. A room's own staffing line counts bots physically
+  at its stations. A powered cannon in a quiet protected area can have no operator.
+* Pinch around the point of interest or use the focus button to return to the selected hull.
+  In **Move**, tap to set a course or drag to set the final heading. Queue adds a waypoint.
+  Tap **Ore** to find an explored site. A distant site shows known types until seen again.
+* Stop before applying a refit. Drag existing parts or place from the tree. Drag a corridor
+  or plating brush across the grid, then tap **Done**. Undo removes a whole stroke. The
+  information button shows the full bill. The additional parts list keeps Missing equal to
+  Needed minus Owned, floored at zero. For 8 needed, 3 available and 6 owned, bring 3 and
+  obtain 2. A refit keeps its pending sites when edited. Dismantling returns only the parts
+  left after damage. Excess goods float near the hull.
+* **+ New Ship** starts a Courier draft. The ship chooser also offers **New Station**.
+  Position the plan inside bot range and keep supplies close. The hull starts as a plan.
+  Bots carry materials to it and completed rooms appear on delivery. Use **Transfer** to
+  move stock deliberately. **Market** trades settle at the depot. A buy requires pickup
+  or construction within reach of the depot before those goods can be used.
+
+### Repeat the checks
+
+Run with the repository's locked dependencies and local Playwright browser binaries.
+Each browser script starts its own loopback server. Set `BELT_SHOTS` to an empty directory
+outside the source tree to keep captures. Paths below are relative to `scripts/` and use
+`node_modules/.bin/tsx`. The default tests use Vite, and `--production` uses `dist`.
+
+| Script and options | Coverage |
+|---|---|
+| `e2e-belt-foundry.ts`, also `--webkit` and `--production` | Skip or finish practice, first steel batch, fresh race, pause, save, reopen |
+| `e2e-belt-foundry-mobile.ts --standalone`, also `--production` | 182 views in Chromium and WebKit, simulated cutouts, both landscape directions, portrait, keyboard |
+| `e2e-belt-foundry-drafts.ts`, also `--webkit` | Real grid input, paint and undo, restore invalid draft, free rotation, edit while a delivery site is open |
+| `e2e-belt-foundry-live.ts` | Camera, filters, priorities, flight and waypoints, loose ore, collection, budget-limited fill |
+| `e2e-belt-foundry-logistics.ts` | Buy and collect missing parts, build a second ship, transfer wafers, move independently |
+| `e2e-belt-foundry-wifi.ts --encounter` | Real two-seat encounter outside protection, powered staffed cannon, missing steel, bot delivery, shot and impact |
+| `e2e-belt-foundry-wifi.ts --delayed-storage` | Storage contention, two-seat cold resume, lost receipt, deduplication, real production on the guest, incompatible peer rejection |
+| `e2e-belt-foundry-wifi.ts --lobby --race` | Players issue orders, host advances the saved game through normal ticks, both reconnect and play the final seconds |
+| `e2e-belt-foundry-wifi.ts --production --lobby --mobile --webkit` | Paired phones, origin offline, restore, real pickup and delivery |
+| `e2e-belt-foundry-profile.ts` | Four rivals, wall time and frame sampling on a 956 by 440 emulated viewport. Draw timing excludes GPU work |
+| `e2e-belt-foundry-upgrade.ts --from=<signed 0.8.1 tree>` | Play and park Last Light on both old profiles, web update one only, close both origins, relay to the other, reopen offline and start a paired race |
+| `e2e-peer-update.ts --from=<older signed tree>` | Older shell update, interruption, continuation and offline reopening |
+
+The isolated `e2e-belt-foundry-contract.ts` and `--contract` checks exercise a typed sample
+only. They cannot verify actual play. The live browser tools read player projections for
+assertions. The receipt test deliberately withholds one answer. The race test accelerates
+the middle of a match using the host's own tick and checkpoint functions. Neither invents
+a result. Browser emulation cannot establish physical iPhone frame rates, radio range or
+reliability on a shipboard network.
+
+### Local update
+
+Keep both installed profiles and all site data. Once a signed build has been approved
+and made available on the original origin, park any active game, update one device
+online from the library, and reopen it. Pair it to the older device from the library over
+local Wi-Fi. Allow the signed transfer to finish and reopen the receiving app. Compare
+the numeric version and UTC label on both devices before starting a new Belt Foundry
+match. Old Belt Foundry saves may be listed as incompatible and are never automatically
+deleted. No old match conversion is included. Keep the previous static build for recovery.
+Returning users need a higher signed version if a correction is required.
+
 ## 0.8.1 (2026-12-25 08:23 UTC)
 
 **Private integration candidate for Kenneth and Fenix.** The branch is `belt-foundry/integration`. Only the source branch has been pushed. The static snapshot is local, pending separate approval. Main and the published channel are unchanged.

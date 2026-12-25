@@ -36,7 +36,7 @@ import {
   trim,
   type Pen,
 } from './atlas';
-import { shell, room, doors, readout, statePin, surface, outline } from './cutaway';
+import { shell, room, doors, readout, statePin, surface, outline, CanvasResolution } from './cutaway';
 import { Camera, distance, type Point } from './gestures';
 import { asteroid } from './rocks';
 import { contains } from './plan';
@@ -211,6 +211,7 @@ export class Belt {
   readonly cam = new Camera();
   private hits: { p: Point; r: number; pick: Picked; pose?: Pose }[] = [];
   private labels: { x: number; y: number; w: number }[] = [];
+  readonly resolution = new CanvasResolution();
   private cameraKey: string;
   private centered = false;
   private offset: Point = { x: 0, y: 0 };
@@ -334,7 +335,7 @@ export class Belt {
   }
   draw(state: SceneState, now: number) {
     const { cam, session } = this;
-    const c = surface(this.el, cam);
+    const c = surface(this.el, cam, this.resolution.limit);
     const v = session.view!;
     this.hits = [];
     this.labels = [];

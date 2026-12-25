@@ -44,6 +44,7 @@ const observe = {
     const seconds = (performance.now() - start) / 1000;
     times.sort((a, b) => a - b);
     return {
+      rasterScale: scene.el.width / scene.el.clientWidth,
       framesPerSecond: +((frames.size - 1) / seconds).toFixed(1),
       renderP95ms: +times[Math.floor(times.length * 0.95)].toFixed(2),
       ticksPerSecond: +((view.tick - tick) / seconds).toFixed(1),
