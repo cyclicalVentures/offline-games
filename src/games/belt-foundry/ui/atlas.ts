@@ -1,13 +1,4 @@
-import {
-  GOODS,
-  GOOD_INFO,
-  MODULES,
-  isRaw,
-  type Good,
-  type ModuleType,
-  type BotView,
-  type OtherBotView,
-} from '../shared';
+import { GOODS, GOOD_INFO, isRaw, type Good, type BotView, type OtherBotView } from '../shared';
 
 export type Pen = CanvasRenderingContext2D;
 export const ink = '#091522',
@@ -97,7 +88,7 @@ export function line(c: Pen, color: string, w: number, ...p: number[]) {
 export function print(c: Pen, x: number, y: number, text: string, color: string, size: number) {
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  c.font = 'bold ' + size + 'px system-ui, sans-serif';
+  c.font = '600 ' + size + (/^\d+$/.test(text) ? 'px "IBM Plex Mono", monospace' : 'px Saira, sans-serif');
   c.strokeStyle = ink;
   c.lineWidth = size * 0.29;
   c.lineJoin = 'round';
@@ -106,155 +97,43 @@ export function print(c: Pen, x: number, y: number, text: string, color: string,
   c.fillText(text, x, y);
 }
 
-// Machinery uses a 100-unit square with its working edge facing east.
-function machinery(c: Pen, type: ModuleType) {
-  const def = MODULES[type];
-  const rect = (x: number, y: number, w: number, h: number, color: string, r = 3) =>
-    box(c, x, y, w, h, color, r);
-  const circle = (r: number, color: string) => disc(c, 50, 50, r, color);
-  const rib = (x: number, y: number, w: number, h: number, face: string) => {
-    rect(x - 2, y - 2, w + 4, h + 5, ink, 5);
-    rect(x, y, w, h, face);
-    rect(x + 2, y + 1, w - 4, 3, '#ffffff75');
-    rect(x + 2, y + h - 5, w - 4, 4, '#11193d55');
-  };
-  const ring = (color: string, slots: number) => {
-    circle(39, ink);
-    circle(35, '#617786');
-    for (let i = 0; i < slots; i++) {
-      c.save();
-      c.translate(50, 50);
-      c.rotate((i * Math.PI * 2) / slots);
-      rect(-6, -39, 12, 16, color, 2);
-      c.restore();
-    }
-    circle(27, ink);
-    circle(22, '#354966');
-  };
-  if (type === 'corridor') {
-    rect(0, 0, 100, 100, '#64788a', 0);
-    for (const i of [8, 86]) for (const j of [8, 86]) rect(i, j, 6, 6, '#324655', 1);
-    for (const i of [36, 45, 54, 63]) rect(i, 40, 4, 20, '#4c6172', 1);
-  } else if (def.storage) {
-    rect(6, 6, 88, 88, '#162b3d');
-    for (const i of [11, 38, 65])
-      for (const j of [10, 38, 66]) {
-        rect(i, j, 24, 24, '#43576a');
-        rect(i + 1, j + 1, 22, 20, '#223747');
-      }
-    for (const x of [6, 90]) rect(x, 5, 4, 90, brass, 1);
-  } else if (type === 'wedge') {
-    poly(c, '#7d91a3', 3, 3, 97, 97, 3, 97);
-    poly(c, trim, 3, 3, 97, 97, 72, 97, 3, 28);
-    poly(c, brass, 4, 46, 56, 97, 40, 97, 4, 63);
-  } else if (type === 'plating') {
-    poly(c, '#667b90', 2, 18, 17, 2, 97, 2, 97, 80, 81, 98, 2, 98);
-    poly(c, '#c4d6dd', 2, 18, 17, 2, 97, 2, 81, 18);
-    poly(c, '#3d5569', 81, 18, 97, 2, 97, 80, 81, 98);
-    for (const y of [26, 64]) line(c, '#425469', 4, 2, y, 81, y, 97, y - 18);
-    for (const x of [14, 68]) disc(c, x, 82, 4, ink);
-    rect(2, 38, 79, 11, brass, 0);
-  } else if (type === 'airlock') {
-    rib(10, 13, 80, 74, '#758b91');
-    rect(17, 19, 65, 61, ink);
-    for (const x of [19, 73]) for (let i = 0; i < 5; i++) rect(x, 23 + i * 11, 8, 6, brass, 1);
-    for (const y of [21, 53]) rib(31, y, 38, 26, trim);
-    line(c, mint, 4, 80, 38, 91, 50, 80, 62);
-  } else if (def.bots) {
-    for (const y of [12, 59])
-      for (const x of [10, 39, 68]) {
-        rib(x, y, 22, 29, '#80aab7');
-        rect(x + 3, y + 4, 16, 15, '#20495d');
-        rect(x + 6, y + 21, 10, 4, mint);
-      }
-    rect(12, 48, 76, 4, '#436d80');
-  } else if (def.reactor) {
-    for (const i of [12, 81]) for (const j of [18, 55]) rect(i, j, 7, 27, brass);
-    ring('#fd942d', 10);
-    circle(21, '#e3641a');
-    circle(16, brass);
-    circle(10, '#fffda5');
-    packet(c, 'energy', 50, 50, 32);
-  } else if (def.thrust) {
-    for (const y of [12, 67]) rib(13, y, 55, 21, '#fa8c39');
-    poly(c, ink, 48, 29, 96, 7, 96, 93, 48, 71);
-    poly(c, '#7295ae', 50, 34, 91, 15, 91, 85, 50, 66);
-    rib(12, 31, 45, 38, '#557181');
-    for (const x of [20, 30, 40]) rect(x, 37, 5, 26, ink);
-    rect(77, 25, 10, 50, '#263c52');
-    rect(80, 32, 4, 36, frost);
-  } else if (def.drill) {
-    for (const y of [19, 68]) rib(8, y, 45, 13, brass);
-    rib(16, 32, 43, 36, '#db7029');
-    for (const i of [24, 34, 44]) rect(i, 39, 5, 23, ink);
-    poly(c, ink, 54, 15, 99, 50, 54, 85);
-    poly(c, trim, 57, 22, 95, 50, 57, 78);
-    for (const i of [55, 67, 79]) line(c, '#374754', 5, i, 113 - i, i + 8, i - 30);
-    rect(50, 19, 8, 63, brass);
-  } else if (def.weapon) {
-    ring(def.weapon.kind === 'beam' ? frost : coral, 6);
-    for (const y of def.weapon.kind === 'interceptor' ? [32, 55] : [41]) {
-      rib(46, y, 48, 14, trim);
-      rect(81, y, 13, 14, ink);
-      rect(55, y + 4, 23, 5, def.weapon.kind === 'beam' ? frost : coral);
-    }
-  } else if (def.fab) {
-    rib(9, 19, 82, 62, '#6082a3');
-    rect(16, 28, 68, 44, ink);
-    for (const i of [17, 31, 45, 59, 73]) rect(i, 32, 9, 37, '#365269');
-    for (const x of [14, 70]) for (const y of [13, 65]) rib(x, y, 16, 20, '#ff9746');
-    rect(37, 22, 26, 56, '#476a78');
-    rect(42, 29, 16, 42, '#162636');
-    rect(46, 34, 8, 32, mint);
-  } else if (type === 'command') {
-    rib(11, 12, 33, 76, '#7196ae');
-    poly(c, ink, 42, 8, 78, 12, 94, 32, 94, 68, 78, 88, 42, 92);
-    poly(c, '#2889a8', 50, 15, 75, 19, 88, 35, 88, 65, 75, 81, 50, 85);
-    for (const y of [27, 50, 73]) line(c, frost, 4, 57, y, 80, y + (50 - y) * 0.25);
-    for (const y of [22, 64]) rect(18, y, 19, 13, ink);
-    rib(24, 40, 31, 20, '#f2a036');
-  } else if (def.group === 'structure') {
-    rib(17, 17, 66, 66, trim);
-  } else {
-    const color = def.shield ? frost : def.group === 'project' ? '#deb0ff' : mint;
-    ring(color, 8);
-    circle(17, color);
-    if (type === 'warpCore') packet(c, 'core', 50, 50, 38);
-    else if (type === 'manifold') packet(c, 'truss', 50, 50, 38);
-    else if (type === 'warpGnc') packet(c, 'nav', 50, 50, 38);
-    else if (def.shield) poly(c, '#126cac', 39, 40, 61, 40, 58, 55, 50, 63, 42, 55);
-    else packet(c, 'radar', 50, 50, 40);
-  }
-}
+export { stamp } from './machinery';
 
-const stamps = new Map<ModuleType, HTMLCanvasElement>();
-export function stamp(t: ModuleType) {
-  let img = stamps.get(t);
-  if (!img) {
-    img = document.createElement('canvas');
-    img.width = img.height = 256;
-    const c = img.getContext('2d')!;
-    c.scale(2.56, 2.56);
-    machinery(c, t);
-    stamps.set(t, img);
-  }
-  return img;
-}
 export function bot(c: Pen, w: BotView | OtherBotView, x: number, y: number, size: number) {
   c.save();
   c.translate(x, y);
   c.scale(size / 24, size / 24);
   const cargo = 'carrying' in w ? w.carrying : null;
-  const shell = 'owner' in w ? coral : w.task === 'operate' && w.step === 'working' ? mint : '#fff6cc';
-  disc(c, 0, 2, 12, '#0713269c');
-  box(c, -11, -9, 22, 20, ink, 6);
-  box(c, -9, -8, 18, 16, shell, 5);
-  box(c, -7, -4, 14, 8, '#193248', 3);
-  for (const i of [-3, 3]) disc(c, i, 0, 1.6, frost);
-  for (const i of [-11, 8]) box(c, i, 0, 3, 7, brass, 1);
+  const shell = 'owner' in w ? '#ff9675' : w.task === 'operate' && w.step === 'working' ? mint : '#fff6da';
+  disc(c, 0, 3, 12, '#07132695');
+  // Little work boots, hard hat, visor and side pincers. Keep the head
+  // upright, even while the deck under its feet is turning.
+  if (size < 12) {
+    // At map scale the hard hat and two eyes are the useful silhouette.
+    box(c, -12, -11, 24, 22, ink, 7);
+    box(c, -10, -9, 20, 18, shell, 5);
+    box(c, -7, -5, 14, 10, ink, 3);
+    for (const x of [-5, 2]) box(c, x, -3, 3, 6, '#fff', 1);
+  } else {
+    for (const x of [-8, 2]) {
+      box(c, x, 5, 7, 7, ink, 2);
+      box(c, x + 1, 7, 5, 3, '#f0a241', 1);
+    }
+    box(c, -11, -10, 22, 19, ink, 7);
+    box(c, -9.3, -8.6, 18.6, 15.5, shell, 5.7);
+    box(c, -6, -8, 12, 2, '#ffffffb0', 1);
+    box(c, -8, -5, 16, 10, ink, 4);
+    box(c, -6, -4, 12, 4, '#25556a', 2);
+    for (const x of [-3.35, 3.35]) box(c, x - 1.15, -2.4, 2.3, 5, '#a7ffff', 1.15);
+    for (const x of [-12.2, 8.5]) {
+      box(c, x - 0.5, -1, 4.7, 8.6, ink, 2);
+      box(c, x + 0.35, 0, 3, 5, brass, 1);
+    }
+    box(c, -2, -10, 4, 2.8, '#f3912f', 0.8);
+  }
   if (cargo) {
-    disc(c, 8, -9, 10, ink);
-    packet(c, cargo === 'energy' ? 'energy' : cargo.good, 8, -9, 19);
+    disc(c, 10, -10, 10, ink);
+    packet(c, cargo === 'energy' ? 'energy' : cargo.good, 10, -10, 19);
   }
   c.restore();
 }

@@ -1,5 +1,19 @@
-/* Shared launcher loads Deck and Tail locally. Keep the entire console scoped. */
+/* Local faces shared with the deck canvas. The guide links both licenses. */
+@font-face {
+  font-family: Saira;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../art/type/saira.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-weight: 600;
+  font-display: swap;
+  src: url('../art/type/plex-mono.woff2') format('woff2');
+}
 .bf {
+  --type: Saira, system-ui, sans-serif;
+  --mono: 'IBM Plex Mono', monospace;
   --edge: #365476;
   --ink: #08142b;
   --sub: #b6cce7;
@@ -18,9 +32,7 @@
   height: 100vh;
   height: 100dvh;
   color: #f5faff;
-  font:
-    700 clamp(16px, 2.1vw, 19px) / 1.15 Tail,
-    sans-serif;
+  font: 600 clamp(15px, 1.85vw, 18px) / 1.24 var(--type);
   font-variant-numeric: tabular-nums;
   background: #06112b;
   isolation: isolate;
@@ -47,19 +59,15 @@
   text-wrap: balance;
 }
 .bf h2 {
-  font:
-    400 clamp(20px, 3.3vw, 29px) / 1.05 Deck,
-    sans-serif;
-  letter-spacing: -0.02em;
+  font: 680 clamp(20px, 3vw, 27px) / 1.16 var(--type);
+  letter-spacing: 0.01em;
 }
 .bf h3 {
-  font-size: 1.22em;
+  font-size: 1.1em;
   color: #fff;
 }
 .bf p {
-  font:
-    500 clamp(14px, 1.8vw, 16px) / 1.42 system-ui,
-    sans-serif;
+  font: 500 clamp(14px, 1.8vw, 16px) / 1.42 var(--type);
   color: #c9ddf7;
   max-width: 62ch;
   text-wrap: pretty;
@@ -328,16 +336,13 @@
   padding-block: 8px 3dvh;
 }
 .bf .home h1 {
-  font:
-    400 clamp(45px, min(7.5vw, 14dvh), 86px) / 0.87 Deck,
-    sans-serif;
-  letter-spacing: -0.034em;
+  font: 810 clamp(43px, min(7.5vw, 14dvh), 82px) / 0.94 var(--type);
+  letter-spacing: 0.005em;
   color: #f3f8ff;
   text-shadow:
     0 3px #5b90dc,
     0 6px #101847,
     0 9px 14px #020a32;
-  transform: rotate(-3deg);
   margin-bottom: 1.7dvh;
 }
 .bf .home h1 span {
@@ -349,13 +354,11 @@
     0 9px 14px #03021f;
 }
 .bf .home button {
-  font-size: clamp(19px, 2.5vw, 24px);
+  font-size: clamp(17px, 2.35vw, 23px);
   min-height: clamp(44px, 8dvh, 57px);
 }
 .bf .home button.hot {
-  font:
-    400 clamp(18px, 2.75vw, 26px) Deck,
-    sans-serif;
+  font: 680 clamp(18px, 2.75vw, 26px) var(--type);
 }
 .bf .home .actions > * {
   flex: 1;
@@ -373,14 +376,26 @@
   margin: auto 0;
 }
 .bf .menu-bg .home .message {
-  font:
-    500 15px/1.4 system-ui,
-    sans-serif;
+  font: 500 15px/1.4 var(--type);
 }
 .bf .guide-robot {
   background-position: 100% 100%;
   width: 64px;
   height: 64px;
+}
+@media (orientation: landscape) and (max-height: 369px) {
+  .bf .menu-bg .home {
+    padding-block: 5px;
+    gap: 5px;
+  }
+  .bf .home h1 {
+    font-size: 30px;
+    margin-bottom: 4px;
+    line-height: 1.12;
+  }
+  .bf .home h1 span {
+    display: inline;
+  }
 }
 @media (max-aspect-ratio: 1/1) {
   .bf .menu-bg {

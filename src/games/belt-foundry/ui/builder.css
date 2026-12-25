@@ -20,7 +20,7 @@
 }
 .bf .drydock header small {
   display: block;
-  font-size: 12px;
+  font-size: 13px;
 }
 .bf .drydock footer {
   grid-area: foot;
@@ -48,7 +48,9 @@
   justify-content: flex-start;
 }
 .bf .console .tree .branch.active {
-  background: #1d413e;
+  background: #16433f;
+  color: #9dffda;
+  box-shadow: inset 3px 0 var(--mint);
 }
 .bf .tree .branch svg:last-child {
   margin-left: auto;
@@ -67,7 +69,7 @@
   justify-content: flex-start;
   text-align: left;
 
-  font-size: clamp(15px, 1.85vw, 18px);
+  font-size: clamp(15px, 1.7vw, 17px);
   padding: 7px 3px;
   gap: 4px;
   background: none;
@@ -82,9 +84,24 @@
   height: 38px;
   pointer-events: none;
 }
-.bf .partrow small {
-  display: block;
-  margin-top: 3px;
+.bf .console .partrow small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  margin-top: 4px;
+  font: 600 clamp(13px, 1.45vw, 15px) / 1.24 var(--mono);
+}
+.bf .console .partrow small span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+.bf .console .partrow small span:first-child {
+  color: var(--sky);
+}
+.bf .console .partrow [data-part] > span {
+  overflow-wrap: normal;
 }
 .bf .console .partrow .packet {
   width: 17px;
@@ -122,7 +139,7 @@
   color: var(--sky);
 }
 .bf .drydock footer .grow {
-  font-size: 15px;
+  font: 600 14px/1.2 var(--mono);
   color: var(--gold);
 }
 .bf .console .drydock footer button {

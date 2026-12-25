@@ -1,3 +1,5 @@
+import sairaLicense from '../art/type/Saira-OFL.txt?url';
+import plexLicense from '../art/type/Plex-OFL.txt?url';
 import { button, tool, icon, esc } from './icons';
 export const libraryLink = `<a class="lib-back" href="./">${icon('back')} Games</a>`;
 export function home(actions: string, note = '') {
@@ -40,6 +42,7 @@ export function help(step: number, back: string) {
   return `<section class="window stack pad">
     <div class="row"><div class="line"><i class="bf-ore guide-robot"></i><h2>${title}</h2></div>${tool(back, 'Close guide', 'close')}</div>
     <p>${text}</p>
+    ${step === lessons.length - 1 ? `<div class="wrap"><small>Font licenses</small><a href="${sairaLicense}" target="_blank" rel="noopener">Saira</a><a href="${plexLicense}" target="_blank" rel="noopener">IBM Plex Mono</a></div>` : ''}
     <div class="row">${tool('lesson:' + (step - 1), 'Previous lesson', 'back', '', !step)}
       <span>${step + 1} / ${lessons.length}</span>
       ${step === lessons.length - 1 ? button(back, 'Done', 'check', 'hot') : button('lesson:' + (step + 1), 'Next', 'next', 'go')}</div></section>`;

@@ -1,5 +1,7 @@
 import {
   CELL,
+  GRID_MIN,
+  GRID_MAX,
   MODULES,
   MODULE_TYPES,
   bomOf,
@@ -26,9 +28,10 @@ import {
   type Kind,
   type Piece,
 } from './plan';
+import { skinFor, underbody, rim, doors } from './hull-skin';
 import { Camera, clamp } from './gestures';
 import { brush, dragGrid } from './manipulate';
-import { surface, shell, room, outline, doors, readout } from './cutaway';
+import { surface, room, outline, readout } from './cutaway';
 import { brass, coral, box, line, mint, frost, stamp, stockKinds, badge } from './atlas';
 import { button, tool, esc, icon, type Icon } from './icons';
 import { botText, contents } from './presentation';
@@ -58,7 +61,9 @@ export function thumbnail(t: ModuleType) {
   if (!url) {
     const img = document.createElement('canvas');
     img.width = img.height = 96;
-    img.getContext('2d')!.drawImage(stamp(t), 0, 0, 96, 96);
+    const { w, h } = MODULES[t],
+      a = 94 / Math.max(w, h);
+    img.getContext('2d')!.drawImage(stamp(t, a), 48 - (a * w) / 2, 48 - (a * h) / 2, a * w, a * h);
     thumbnails.set(t, (url = img.toDataURL()));
   }
   return `<img width="42" height="42" draggable="false" alt="" src="${url}">`;
@@ -342,8 +347,8 @@ export class Editor {
                     const d = MODULES[t],
                       cost = bomOf(t, view.project);
                     return `<div class="partrow"><button type="button" data-part="${t}" data-do="part:${t}" class="${ghost?.type === t ? 'active' : ''}">${thumbnail(t)}<span>${esc(d.name)}
-            <small>${d.w} × ${d.h} · ${stockKinds(cost)
-              .map((g) => badge(g) + cost[g])
+            <small><span>${d.w}×${d.h}</span> ${stockKinds(cost)
+              .map((g) => '<span>' + badge(g) + cost[g] + '</span>')
               .join(' ')}</small></span></button>
             ${tool('partInfo:' + t, 'About ' + d.name, 'info', 'plain')}</div>`;
                   })
@@ -377,27 +382,55 @@ export class Editor {
     const c = surface(this.canvas, cam),
       s = cam.scale;
     const origin = cam.project({ x: 0, y: 0 });
-    box(c, 0, 0, cam.width, cam.height, '#0a1a2b');
-    for (let i = -32; i <= 32; i++) {
-      const color = i === 0 ? '#4b7493' : i % 4 === 0 ? '#2c4d69' : '#18334b';
-      line(c, color, 1, origin.x + i * s, 0, origin.x + i * s, cam.height);
-      line(c, color, 1, 0, origin.y + i * s, cam.width, origin.y + i * s);
+    box(c, 0, 0, cam.width, cam.height, '#091d31');
+    c.save();
+    c.fillStyle = '#9ccbe2';
+    c.font = '600 12px "IBM Plex Mono", monospace';
+    c.textBaseline = 'top';
+    for (let i = GRID_MIN; i <= GRID_MAX + 1; i++) {
+      const major = i % 4 === 0;
+      const color = i === 0 ? '#6396b7' : major ? '#355f80' : '#1c3b57';
+      const x = origin.x + i * s,
+        y = origin.y + i * s;
+      line(c, color, 1, x, 0, x, cam.height);
+      line(c, color, 1, 0, y, cam.width, y);
     }
+    if (s >= 12)
+      for (let i = GRID_MIN; i <= GRID_MAX + 1; i += 4) {
+        const x = origin.x + i * s,
+          y = origin.y + i * s;
+        const mark = (a: number, b: number) => {
+          c.lineWidth = 4;
+          c.strokeStyle = '#091d31';
+          c.strokeText(String(i), a, b);
+          c.fillText(String(i), a, b);
+        };
+        line(c, '#8abed8', 2, x, 0, x, 6);
+        line(c, '#8abed8', 2, 0, y, 6, y);
+        if (x > 29 && x < cam.width - 26) mark(x + 4, 3);
+        if (y > 16 && y < cam.height - 18) mark(6, y + 3);
+      }
+    c.restore();
     c.save();
     c.translate(origin.x, origin.y);
 
     c.globalAlpha = 1;
     const list = preview ?? (ghost ? [...this.pieces, ghost] : this.pieces);
     const { problem, warning: warn, marked } = validate(list, this.kind);
-    shell(c, list, s, frost);
+    const skin = skinFor(list);
+    underbody(c, skin, s, frost);
     for (const p of list) {
       const part = p.id === undefined ? undefined : this.ship.modules[p.id];
       if (p === ghost || p === this.hover || (p.id !== undefined && !part)) c.globalAlpha = 0.68;
       room(c, p, s, part);
-      if (part) readout(c, { ...part, ...placed(p) }, s, 0);
       c.globalAlpha = 1;
     }
-    doors(c, list, s);
+    doors(c, skin, s);
+    rim(c, skin, s);
+    for (const p of list) {
+      const part = p.id !== undefined ? this.ship.modules[p.id] : undefined;
+      if (part) readout(c, { ...part, ...placed(p) }, s, 0);
+    }
     for (const p of list) {
       const conflict = marked.has(mark(p));
       const selected = p === (this.hover ?? this.current);

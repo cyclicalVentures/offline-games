@@ -125,6 +125,7 @@ try {
   await snap('both');
   await p.locator('.orders [data-do="build"]').waitFor({ timeout: 150000 });
   await key('center');
+  await snap('commissioned');
   await key('systems');
   await key('bots');
   await sheet

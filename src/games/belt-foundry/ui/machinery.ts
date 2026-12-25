@@ -1,0 +1,398 @@
+import { BUNK_SPOTS, MODULES, SLOT_SPOTS, type ModuleType } from '../shared';
+import { Shop, navy, shadow, slate, pale, ivory, orange, gold, turquoise, ice } from './metal';
+
+const enamel = '#e5eeea',
+  steel = '#7794a5',
+  cobalt = '#1684af',
+  violet = '#b699ff';
+
+// Each cabin is drawn once at its own aspect ratio. Its actual post is left
+// clear for the operator. In particular, there is no bot painted on a bunk.
+function bridge(p: Shop) {
+  p.conduit('M11 93H24V46H85M18 147V163H111', turquoise);
+  p.conduit('M185 141H166V169H116', orange);
+  // Wraparound pressure window with separate panes and a shaded instrument lip.
+  p.path('M46 10H148L190 47V153L148 190H46L62 159H132L156 136V64L132 41H62Z', shadow, 5);
+  p.path(
+    'M45 9H149L191 46V154L149 191H45L60 162H132L159 137V63L132 38H60Z',
+    p.ramp(12, 170, enamel, steel, pale),
+    3,
+  );
+  p.path(
+    'M69 15H144L184 50V150L144 185H69L78 169H135L166 140V60L135 31H78Z',
+    p.ramp(15, 175, '#065279', '#4ae6fe', '#1083ad', '#10345a'),
+    3,
+  );
+  p.stroke('M148 22L136 34 M183 60L166 66 M183 140L166 134 M148 178L136 166', navy, 4);
+  p.stroke('M81 20H139L156 35 M178 76V99 M86 173H131', ice, 3);
+  for (const y of [32, 125]) {
+    p.plate(12, y, 39, 41, steel, 7);
+    p.grille(18, y + 7, 27, 12, 4);
+    p.rect(19, y + 26, 21, 6, gold, 2, 2);
+  }
+  // Twin plotters flank a luminous navigation table.
+  p.plate(49, 58, 60, 84, '#7ba6b5', 15);
+  p.dot(80, 100, 27, navy, 3);
+  p.dot(80, 100, 23, p.ramp(77, 46, '#105173', '#218f9e'));
+  p.dot(80, 100, 15, '#123849', 2);
+  p.stroke('M59 100H101M80 80V120', '#4dafa9', 1.8);
+  p.path('M97 100L72 88L77 100L72 112Z', ice, 1.6);
+  p.dot(67, 87, 2.5, gold);
+  for (const y of [49, 126]) p.console(102, y, 42, 23);
+  p.plate(116, 79, 29, 40, '#e98b42', 8);
+  p.rect(111, 85, 10, 29, gold, 3, 2);
+  for (const y of [17, 175]) p.stud(54, y);
+}
+function engine(p: Shop) {
+  // Bell opens along local +X. The far end is the exhaust port.
+  p.path('M113 27L181 9L194 15V85L181 91L113 73Z', p.ramp(10, 80, slate, '#a6c6d0', slate, '#213854'), 5);
+  p.stroke('M126 36L184 25 M126 64L184 75', shadow, 7);
+  for (const x of [138, 156, 175]) {
+    const y = (177 - x) * 0.25 + 11;
+    p.plate(x, y, 9, 100 - 2 * y, x === 175 ? enamel : steel, 3, 1);
+  }
+  p.rect(185, 17, 10, 66, navy, 3, 2);
+  p.rect(188, 23, 5, 54, '#4e9fac', 2);
+  p.conduit('M27 35V16H114Q132 16 132 33 M27 66V84H114Q132 84 132 67', orange, 11);
+  for (const y of [7, 72]) {
+    p.plate(14, y, 70, 19, orange, 6, 2);
+    p.grille(25, y + 4, 36, 11, 6);
+    p.stud(72, y + 9);
+  }
+  p.plate(35, 27, 92, 46, p.ramp(27, 46, pale, steel, slate), 10, 2);
+  p.cylinder(45, 34, 77, 32, '#49bccc');
+  for (const x of [67, 79, 91]) p.rect(x, 33, 7, 34, steel, 2, 2);
+  p.plate(9, 29, 32, 41, enamel, 7, 2);
+  p.rect(19, 36, 12, 28, '#285679', 3, 2);
+  p.rect(22, 40, 6, 20, '#3e9bb5', 2);
+}
+function auger(p: Shop) {
+  p.conduit('M22 100V44Q22 24 42 24H97L118 41 M13 118H24V163L35 175H110', orange, 10);
+  p.conduit('M13 116H32V150H77 M32 86V55H69', turquoise, 5);
+  p.path(
+    'M37 36H112L148 72V128L112 164H37L53 134H82V66H53Z',
+    p.ramp(32, 140, '#ffd764', orange, '#b04c2b'),
+    5,
+  );
+  for (const y of [26, 147]) {
+    p.plate(50, y, 75, 26, gold, 5, 3);
+    p.stripe(61, y + 8, 49, 10);
+    p.stud(117, y + 12, 3);
+  }
+  p.plate(85, 61, 47, 78, slate, 7);
+  p.cylinder(93, 75, 60, 50, orange);
+  p.gear(91, 65, 21, enamel);
+  p.gear(89, 133, 16, '#feb856', 8);
+  p.plate(119, 53, 20, 94, '#ffb62c', 6, 2);
+  p.grille(124, 71, 10, 47, 1);
+  // Distinct overlapping steel flights taper to a tungsten tip.
+  p.path('M140 55L196 95V105L140 145Z', '#3a5269', 4);
+  for (let i = 2; i >= 0; i--) {
+    p.at(140 + i * 16, 100, 0, () => {
+      const scale = 1 - i * 0.26;
+      p.c.scale(scale, scale);
+      p.path('M-2 -44L27 -30L9 43L-4 49L9 8Z', p.ramp(-44, 87, enamel, '#a1c5cb', ivory, '#55738a'), 3);
+      p.stroke('M0 -40L24 -28L18 -12', '#fff8dc', 4);
+    });
+  }
+  p.console(37, 118, 34, 23, gold);
+}
+function reactor(p: Shop) {
+  p.plate(18, 22, 160, 152, '#324860', 24);
+  for (const y of [14, 156]) {
+    p.cylinder(39, y, 85, 30, orange);
+    p.plate(133, y, 37, 27, enamel, 5);
+    p.grille(139, y + 6, 25, 14, 4);
+  }
+  p.conduit('M99 18H32Q13 18 13 37V63Q13 77 44 77 M16 125V161Q16 181 36 181H86', gold, 10);
+  p.conduit('M179 41V57H188V139H166V179', turquoise, 6);
+  // Finned copper containment torus with a glass core.
+  p.dot(117, 100, 67, navy, 4);
+  p.dot(117, 100, 61, steel);
+  for (let i = 0; i < 12; i++)
+    p.at(117, 100, (i * Math.PI) / 6, () => {
+      p.plate(-12, -68, 24, 26, i % 3 ? orange : enamel, 4, 2);
+      p.rect(-8, -57, 16, 5, i % 3 ? '#b8541c' : slate, 1);
+    });
+  p.dot(117, 100, 44, navy, 3);
+  p.dot(117, 100, 38, '#995431', 3);
+  p.dot(117, 100, 32, p.ramp(68, 64, '#cc4936', '#ff983f', '#fad263'), 3);
+  p.dot(117, 100, 22, '#ffe085');
+  p.path('M122 76L100 103H114L111 124L134 96H121Z', ivory, 3);
+  p.stroke('M103 77Q115 70 129 75', '#fff9d8', 4);
+  p.console(15, 86, 36, 25);
+}
+function quarters(p: Shop) {
+  p.rect(9, 14, 282, 172, '#264055', 14, 3);
+  p.rect(11, 76, 278, 48, '#7893a0', 3);
+  for (const y of [80, 117]) p.rect(19, y, 262, 3, '#c2d1c5');
+  p.conduit('M14 31V13H286V35 M14 157V187H286V158', '#229bad', 5);
+  for (const { x: px, y: py } of BUNK_SPOTS) {
+    const x = px * 100,
+      y = py * 100;
+    p.at(x, y, py < 1 ? 0 : Math.PI, () => {
+      p.plate(-23, -26, 46, 56, '#71abae', 10, 2);
+      p.rect(-20, -20, 40, 45, '#182f43', 8, 2);
+      p.rect(-15, -16, 30, 34, p.ramp(-16, 34, '#133b4c', '#2f6671'), 7);
+      p.rect(-12, -23, 24, 5, '#a2f6e3', 3);
+      p.rect(-18, 19, 36, 9, enamel, 3, 1.5);
+      for (const i of [-21, 15]) p.rect(i, -10, 6, 20, pale, 2, 1);
+    });
+  }
+  p.grille(123, 92, 54, 14, 10);
+}
+function warehouse(p: Shop) {
+  // Racks match the twelve actual inventory slot centers, including on rotated rooms.
+  p.rect(4, 6, 292, 188, '#25384d', 8, 3);
+  p.rect(5, 63, 290, 74, '#607b8a', 4);
+  for (const y of [63, 132]) {
+    p.rect(6, y, 288, 5, navy);
+    p.stripe(17, y, 50, 5);
+    p.stripe(234, y, 50, 5);
+    p.rect(87, y + 1, 126, 3, gold, 1);
+  }
+  for (const { x, y } of SLOT_SPOTS) {
+    p.at(x * 100, y * 100, y < 1 ? 0 : Math.PI, () => {
+      p.rect(-23, -24, 46, 48, slate, 5, 3);
+      p.rect(-19, -19, 38, 37, '#183147', 4);
+      p.stroke('M-14 -13L13 13M-14 13L13 -13', '#324b5a', 3);
+      p.rect(-10, 20, 20, 4, '#aec3c1', 2);
+      for (const a of [-20, 13]) p.rect(a, -21, 7, 13, gold, 1);
+    });
+  }
+  p.rect(111, 88, 78, 24, slate, 4, 2);
+  p.grille(119, 92, 62, 16, 10);
+}
+function airlock(p: Shop) {
+  p.plate(9, 13, 79, 74, steel, 12);
+  p.rect(17, 18, 65, 64, shadow, 9, 4);
+  for (const y of [21, 53]) {
+    p.plate(22, y, 54, 25, enamel, 4, 1);
+    p.stripe(26, y + 7, 43, 10);
+  }
+  for (const x of [10, 79]) p.rect(x, 38, 9, 24, turquoise, 2, 3);
+  p.stroke('M89 35L96 50L89 65', gold, 4);
+}
+function plating(p: Shop, angled: boolean) {
+  p.rect(0, 0, 100, 100, slate);
+  p.path('M0 20L18 0H100V78L76 100H0Z', p.ramp(0, 100, '#ffffeb', '#bccfd0', '#8798ab'), 3);
+  p.stroke('M2 22L20 4H98', ivory, 5);
+  p.stroke('M6 77H66L95 50', '#435c71', 4);
+  if (angled) {
+    p.path('M0 10L90 100H63L0 37Z', orange, 2);
+    p.stroke('M8 25L73 90', gold, 5);
+  } else {
+    p.rect(0, 32, 100, 29, navy);
+    p.rect(0, 36, 100, 21, orange);
+    p.rect(0, 37, 100, 5, gold);
+  }
+  for (const x of [17, 78]) p.stud(x, 68);
+}
+
+// Fabrication tiers have different production lines: furnace, assembly belts,
+// and a precision cell with paired articulated heads.
+function factory(p: Shop, tier: number) {
+  const w = tier === 1 ? 200 : 300,
+    h = tier === 3 ? 300 : 200;
+  const accent = tier === 1 ? orange : tier === 2 ? turquoise : violet;
+  p.plate(13, 14, w - 26, h - 31, '#36516a', 13);
+  p.rect(25, 26, w - 50, h - 55, navy, 12, 2);
+  p.conduit(`M35 ${h - 16}H21V36L39 14H${w - 40}Q${w - 17} 14 ${w - 17} 39V${h - 27}`, accent, 9);
+  if (tier === 1) {
+    p.plate(58, 17, 85, 82, p.ramp(17, 80, '#ffc664', '#d45330'), 12);
+    p.rect(67, 27, 66, 62, navy, 8);
+    p.rect(73, 32, 54, 50, p.ramp(32, 50, '#723952', '#fa6d26'), 7);
+    for (const x of [82, 100, 118]) p.rect(x - 3, 37, 6, 37, '#ffcd57', 2);
+    for (const x of [38, 160]) p.gear(x, 77, 21, pale);
+    p.plate(43, 119, 113, 25, orange, 5);
+    p.stripe(53, 126, 94, 10);
+    p.console(22, 147, 44, 24);
+    p.grille(133, 150, 41, 20, 5);
+  } else if (tier === 2) {
+    for (const x of [37, 171]) {
+      p.plate(x, 22, 91, 67, steel);
+      p.gear(x + 26, 49, 23, pale);
+      p.gear(x + 61, 62, 19, gold, 8);
+      p.grille(x + 56, 30, 26, 10, 4);
+    }
+    p.plate(126, 23, 46, 140, '#197c91', 6);
+    p.rect(134, 32, 30, 110, navy, 4);
+    for (let j = 36; j <= 132; j += 11) p.rect(137, j, 24, 6, pale, 2);
+    p.console(127, 144, 47, 26);
+    for (const x of [36, 199]) p.rect(x, 127, 61, 9, accent, 3);
+  } else {
+    p.plate(90, 23, 120, 80, slate, 10);
+    p.grille(106, 37, 87, 18, 11);
+    p.console(114, 61, 72, 31, violet);
+    p.dot(150, 142, 73, '#41436e', 6);
+    p.dot(150, 142, 61, navy, 4);
+    for (const x of [0, 300])
+      p.at(x, 0, 0, () => {
+        if (x) p.c.scale(-1, 1);
+        p.plate(25, 45, 46, 161, p.ramp(45, 161, enamel, steel), 6);
+        p.grille(32, 137, 32, 50, 5);
+        p.conduit('M45 100L87 60L119 115', violet, 20);
+        p.gear(44, 100, 24, orange);
+        p.dot(87, 60, 16, pale, 3);
+        p.stud(87, 60, 7);
+        p.path('M98 103L125 89L136 126L119 130Z', pale, 4);
+        p.stripe(30, 196, 47, 10);
+      });
+    p.plate(92, 201, 116, 64, steel);
+    p.console(105, 215, 52, 34, violet);
+    p.gear(181, 231, 19, gold);
+    p.grille(104, 252, 88, 12, 10);
+  }
+  p.plate(19, h / 2 - 16, w - 38, 37, '#618696', 5);
+  p.rect(25, h / 2 - 11, w - 50, 27, navy, 5);
+  for (let i = 29; i < w - 29; i += 14) p.rect(i, h / 2 - 9, 9, 21, slate, 3);
+  for (let i = 0; i < tier; i++) p.rect(25 + i * 14, 19, 9, 12, accent, 2, 2);
+}
+type Layer = 'complete' | 'mount' | 'turret';
+function weapon(p: Shop, laser: boolean, layer: Layer = 'complete') {
+  if (layer !== 'turret') {
+    p.plate(9, 11, 114, 76, '#7b8c99', 14);
+    p.rect(19, 17, 96, 66, shadow, 10);
+    p.dot(100, 50, 40, '#485b78', 4);
+    p.dot(100, 50, 31, navy);
+    if (!laser) for (const y of [13, 70]) p.cylinder(25, y, 44, 17, gold);
+  }
+  if (layer === 'mount') return;
+  if (laser) {
+    for (const y of [20, 64]) p.plate(93, y, 94, 15, enamel, 4, 2);
+    p.cylinder(77, 35, 90, 30, '#7ef9ff');
+    for (const x of [104, 121, 138]) p.rect(x, 31, 7, 38, cobalt, 3, 2);
+    p.dot(170, 50, 16, ice, 4);
+  } else {
+    p.rect(106, 30, 75, 40, navy, 6);
+    p.cylinder(113, 36, 80, 28, steel);
+    p.plate(170, 28, 21, 44, '#ee6b43', 3);
+    p.grille(175, 38, 11, 26, 1);
+    p.plate(73, 17, 63, 64, '#d75f39', 14);
+    p.grille(81, 31, 48, 16, 6);
+    p.stripe(82, 56, 44, 10);
+  }
+}
+function instrument(p: Shop, type: 'radar' | 'shield' | 'interceptor') {
+  p.dot(50, 50, 43, '#324d6b', 4);
+  p.dot(50, 50, 33, navy, 4);
+  if (type === 'radar') {
+    p.path('M14 31L73 88Q3 99 14 31Z', p.ramp(31, 56, enamel, steel), 4);
+    p.stroke('M30 47L71 26L59 70M42 60L70 26', pale, 4);
+    p.dot(71, 26, 7, orange, 3);
+    p.stroke('M71 12Q87 12 87 28', ice, 4);
+  } else if (type === 'shield') {
+    p.path('M50 6L88 25V70L50 94L12 70V25Z', cobalt, 4);
+    p.path('M50 14L79 31V65L50 84L21 65V31Z', ice, 2);
+    p.dot(50, 50, 27, '#206192', 3);
+    for (const x of [10, 80]) p.rect(x, 38, 10, 25, enamel, 3, 2);
+  } else {
+    for (const y of [18, 66]) {
+      p.plate(26, y, 69, 16, enamel, 4, 1);
+      p.rect(77, y - 2, 13, 20, '#ff7950', 3, 3);
+    }
+    p.plate(11, 23, 30, 54, '#d6653d');
+  }
+}
+function project(p: Shop, type: 'warpCore' | 'manifold' | 'warpGnc') {
+  const w = type === 'manifold' ? 400 : 300,
+    h = type === 'warpCore' ? 300 : 200;
+  p.plate(11, 12, w - 22, h - 28, '#363d5b', 22);
+  p.rect(24, 25, w - 48, h - 50, navy, 14, 3);
+  for (let i = 0; i < 2; i++)
+    p.at(i * w, i * h, i * Math.PI, () => {
+      p.conduit('M20 112V41L41 18H164', turquoise, 10);
+      p.conduit('M31 90V51L55 30H111', violet, 6);
+      p.gear(48, 46, 18, pale);
+    });
+  if (type === 'warpCore') {
+    p.dot(150, 150, 122, slate, 6);
+    p.dot(150, 150, 99, navy, 7);
+    for (let i = 0; i < 8; i++)
+      p.at(150, 150, (i * Math.PI) / 4, () => {
+        p.plate(-23, -122, 46, 62, i % 2 ? steel : enamel, 7);
+        p.grille(-15, -106, 30, 19, 4);
+        p.rect(-13, -80, 26, 10, violet, 3, 2);
+      });
+    p.dot(150, 150, 67, '#5638a1', 4);
+    p.dot(150, 150, 52, '#142c52', 6);
+    p.path('M150 100L192 148L150 199L108 148Z', p.ramp(100, 100, ice, violet, '#fc8ce2'), 4);
+    p.path('M150 100V159L108 148Z', ice);
+    p.path('M150 159L192 148L150 199Z', '#886ad9');
+    p.console(20, 178, 52, 24);
+    p.console(228, 178, 52, 24);
+  } else if (type === 'manifold') {
+    for (const y of [49, 96]) {
+      p.cylinder(51, y, 298, 46, '#9071d4');
+      for (let i = 0; i < 8; i++) p.rect(107 + i * 24, y - 4, 12, 54, steel, 3, 3);
+    }
+    for (const x of [62, 291]) p.plate(x, 31, 47, 108, enamel, 9);
+    p.gear(200, 96, 52, violet, 14);
+    p.dot(200, 96, 29, ice, 4);
+    p.dot(200, 96, 19, '#39619c');
+    p.stripe(149, 157, 102, 11);
+  } else {
+    p.dot(150, 98, 84, '#486791', 4);
+    p.dot(150, 98, 70, '#282951', 4);
+    for (let i = 0; i < 12; i++)
+      p.at(150, 98, (i * Math.PI) / 6, () => p.rect(-4, -79, 8, 17, i % 3 ? violet : orange, 2));
+    p.path('M150 42L200 143L150 117L100 143Z', ice, 4);
+    p.path('M150 50V113L192 136Z', violet);
+    for (const x of [22, 233]) p.console(x, 84, 45, 37, violet);
+  }
+}
+
+const drawings: Record<ModuleType, (p: Shop) => void> = {
+  command: bridge,
+  reactor,
+  drill: auger,
+  thruster: engine,
+  airlock,
+  quarters,
+  storage: warehouse,
+  corridor(p) {
+    p.rect(0, 0, 100, 100, '#78929f');
+    p.rect(32, 42, 36, 17, '#a3bac4', 3);
+    p.rect(32, 40, 36, 17, '#4d687c', 3);
+    for (let x = 36; x < 66; x += 5) p.rect(x, 43, 2, 11, '#859fab', 1);
+  },
+  plating: (p) => plating(p, false),
+  wedge: (p) => plating(p, true),
+  fab1: (p) => factory(p, 1),
+  fab2: (p) => factory(p, 2),
+  fab3: (p) => factory(p, 3),
+  cannon: (p) => weapon(p, false),
+  beam: (p) => weapon(p, true),
+  radar: (p) => instrument(p, 'radar'),
+  shield: (p) => instrument(p, 'shield'),
+  interceptor: (p) => instrument(p, 'interceptor'),
+  warpCore: (p) => project(p, 'warpCore'),
+  manifold: (p) => project(p, 'manifold'),
+  warpGnc: (p) => project(p, 'warpGnc'),
+};
+
+// Downsample in powers of two. This keeps bolts and trim from flickering when
+// a ship turns and avoids rasterizing the piping on every WebKit frame.
+const stamps = new Map<string, HTMLCanvasElement>();
+export function stamp(t: ModuleType, px = 128, layer: Layer = 'complete'): HTMLCanvasElement {
+  const size = px > 64 ? 128 : px > 32 ? 64 : px > 16 ? 32 : 16;
+  const key = t + size + layer;
+  const hit = stamps.get(key);
+  if (hit) return hit;
+  const { w, h } = MODULES[t];
+  const img = document.createElement('canvas');
+  img.width = w * size;
+  img.height = h * size;
+  const c = img.getContext('2d')!;
+  if (size < 128) {
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(stamp(t, size * 2, layer), 0, 0, img.width, img.height);
+  } else {
+    c.scale(size / 100, size / 100);
+    const p = new Shop(c);
+    if (layer === 'complete') drawings[t](p);
+    else weapon(p, t === 'beam', layer);
+  }
+  stamps.set(key, img);
+  return img;
+}

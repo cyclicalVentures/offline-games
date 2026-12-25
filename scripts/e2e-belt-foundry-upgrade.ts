@@ -12,7 +12,7 @@ import { exchangeCodes } from './wifi-pair';
 import { tap } from './belt-foundry-input';
 
 const from = process.argv.find((a) => a.startsWith('--from='))?.slice(7);
-assert(from, 'Supply --from=<preserved signed 0.8.1, 0.9.0 or 0.9.1 tree>');
+assert(from, 'Supply --from=<preserved signed 0.8.1, 0.9.0, 0.9.1 or 0.9.2 tree>');
 const archive = resolve(from),
   target = resolve(process.env.BELT_DIST ?? 'dist');
 const rehearsal = process.argv.includes('--rehearse');
@@ -37,6 +37,7 @@ const known = new Map([
   ['0.8.1-b20261225.0823', '4e90ba8e36529f3c11b6d1bdb949535feee2b144ab584ca8e580a0b6ed099407'],
   ['0.9.0-b20261225.1246', '3e5a2dceef65e58dfff8afce89a4c07b51acda7724779cac156b846d7f63d463'],
   ['0.9.1-b20261225.1314', '48f368ded17b2edce84aad9679f72fdf6c73d45664ce3acb35fb83b0ae2f4ebd'],
+  ['0.9.2-b20261225.1322', 'faafe33729e7c109e32b0ea4965fe347bf0c5ae55857eb412606aa50c8948fdc'],
 ]);
 if (rehearsal) {
   assert.equal(old.version, '0.8.0-b20261225.0736');
@@ -247,7 +248,8 @@ try {
   for (const i of [0, 1]) pages.push(await fresh(i));
   await each((p) => verifyInstalled(p, old, false));
   const [h, g] = pages;
-  const previous = old.version.startsWith('0.9.0-');
+  const compatible = old.version.startsWith('0.9.2-');
+  const previous = compatible || old.version.startsWith('0.9.0-');
   if (previous) {
     await h.getByTestId('open-belt-foundry').tap();
     for (const key of ['solo', 'rivals:1', 'start', 'menu', 'exit']) await tap(h, key);
@@ -255,7 +257,7 @@ try {
     await h.locator('.game-library').waitFor();
   }
   const soloSave = previous ? await beltCheckpoint(h) : null;
-  if (soloSave) assert.equal(soloSave.rules, '9.9');
+  if (soloSave) assert.equal(soloSave.rules, compatible ? '10.11' : '9.9');
   await each(async (p, i) => {
     assert.equal(await version(p), old.version);
     await p.getByTestId('open-last-light').click();
@@ -325,11 +327,22 @@ try {
       await tap(p, 'slots');
       const prior = p.locator('[data-do="slot:0"]');
       await prior.waitFor();
-      assert(await prior.isDisabled());
-      assert.match(await prior.innerText(), /another version/);
       assert.deepEqual(await beltCheckpoint(p), soloSave);
-      console.log('The prior solo checkpoint is intact and marked incompatible.');
-      await tap(p, 'back');
+      if (compatible) {
+        assert(await prior.isEnabled());
+        await tap(p, 'slot:0');
+        await tap(p, 'resume');
+        await p.locator('.sheet').waitFor({ state: 'hidden' });
+        await p.locator('canvas[data-surface=map]').waitFor();
+        await tap(p, 'menu');
+        await tap(p, 'exit');
+        console.log('The 0.9.2 solo checkpoint matched byte for byte and resumed offline.');
+      } else {
+        assert(await prior.isDisabled());
+        assert.match(await prior.innerText(), /another version/);
+        console.log('The prior solo checkpoint is intact and marked incompatible.');
+        await tap(p, 'back');
+      }
     }
     await tap(p, rehearsal ? 'solo' : i ? 'guest' : 'host');
   });

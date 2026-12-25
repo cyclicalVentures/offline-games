@@ -36,7 +36,8 @@ import {
   trim,
   type Pen,
 } from './atlas';
-import { shell, room, doors, readout, statePin, surface, outline, CanvasResolution } from './cutaway';
+import { DeckLayer, skinFor, underbody, rim, doors } from './hull-skin';
+import { room, actuate, readout, statePin, surface, outline, CanvasResolution } from './cutaway';
 import { Camera, distance, type Point } from './gestures';
 import { asteroid } from './rocks';
 import { contains } from './plan';
@@ -212,6 +213,7 @@ export class Belt {
   private hits: { p: Point; r: number; pick: Picked; pose?: Pose }[] = [];
   private labels: { x: number; y: number; w: number }[] = [];
   readonly resolution = new CanvasResolution();
+  private deck = new DeckLayer();
   private cameraKey: string;
   private centered = false;
   private offset: Point = { x: 0, y: 0 };
@@ -465,13 +467,20 @@ export class Belt {
         poly(c, color, 8, 0, -6, -6, -4, 0, -6, 6);
       } else {
         c.translate(-ship.pivot.x * cam.scale, -ship.pivot.y * cam.scale);
-        shell(c, pieces, px, color);
-        for (const [mid, m] of Object.entries(ship.modules)) {
-          const focused =
-            state.focus?.kind === 'ship' && state.focus.id === id && state.focus.module === +mid;
-          room(c, m, px, m, focused);
-        }
-        doors(c, pieces, px);
+        const skin = skinFor(pieces);
+        const focus = state.focus?.kind === 'ship' && state.focus.id === id ? state.focus.module : undefined;
+        const paint = (pen: Pen) => {
+          underbody(pen, skin, px, color);
+          for (const [mid, m] of Object.entries(ship.modules)) room(pen, m, px, m, focus === +mid);
+          doors(pen, skin, px);
+          rim(pen, skin, px);
+        };
+        // Focus outlines, damage and aimed weapons change independently of
+        // layout. Draw directly whenever they should be visible.
+        if (active && focus === undefined && pieces.every((m) => m.health === 100 && m.aim === undefined))
+          this.deck.draw(c, skin, px, paint);
+        else paint(c);
+        if (px >= 6) for (const m of pieces) actuate(c, m, px, tick);
         if (ship.own) {
           for (const m of Object.values(ship.modules)) {
             readout(c, m, px, angle, tick);
@@ -487,16 +496,16 @@ export class Belt {
             if (px >= 16) print(c, (m.x + b.w / 2) * px, (m.y + b.h / 2) * px, '+', brass, 16);
           }
         }
+        if (ship.own) for (const m of Object.values(ship.modules)) statePin(c, m, px, angle);
         if (px >= 10)
           for (const { b, w } of bots) {
             if (!b || b.ship !== id) continue;
             c.save();
             c.translate(b.x * px, b.y * px);
             c.rotate(-angle);
-            bot(c, w, 0, 0, clamp(px * 0.41, 6, 36));
+            bot(c, w, 0, 0, clamp(px * 0.45, 6, 40));
             c.restore();
           }
-        if (ship.own) for (const m of Object.values(ship.modules)) statePin(c, m, px, angle);
       }
       c.restore();
       if (active && px < 10) ring(c, p, Math.max(12, rad + 5), color);
@@ -506,7 +515,7 @@ export class Belt {
       for (const { b, w } of bots) {
         if (b?.ship !== null) continue;
         const p = cam.project(b);
-        bot(c, w, p.x, p.y, clamp(px * 0.42, 7, 34));
+        bot(c, w, p.x, p.y, clamp(px * 0.47, 7, 36));
       }
     for (const [id, s] of Object.entries(v.ships)) {
       if (!s.own) continue;

@@ -30,15 +30,18 @@ export async function viewport(
         document.documentElement.style.setProperty('--test-inset-' + side, px + 'px');
       const visit = (rules: CSSRuleList) => {
         for (const r of rules) {
-          if (
-            r instanceof CSSStyleRule &&
-            r.selectorText.includes('.bf') &&
-            r.style.cssText.includes('safe-area-inset')
-          ) {
-            r.style.cssText = r.style.cssText.replace(
-              /env\(safe-area-inset-(left|right|top|bottom)\)/g,
-              'var(--test-inset-$1)',
-            );
+          if (r instanceof CSSStyleRule && r.selectorText.includes('.bf')) {
+            // WebKit can serialize a font shorthand with var() as empty
+            // longhands. Reassigning cssText then silently drops the font.
+            for (const name of new Set([...Array.from(r.style), 'padding'])) {
+              const value = r.style.getPropertyValue(name);
+              if (!value.includes('safe-area-inset')) continue;
+              r.style.setProperty(
+                name,
+                value.replace(/env\(safe-area-inset-(left|right|top|bottom)\)/g, 'var(--test-inset-$1)'),
+                r.style.getPropertyPriority(name),
+              );
+            }
           } else if ('cssRules' in r) visit(r.cssRules as CSSRuleList);
         }
       };

@@ -14,9 +14,7 @@
   height: 100%;
   isolation: isolate;
   background: #050f1e url('../art/sky.webp') center/cover;
-  font:
-    600 clamp(15px, 1.8vw, 18px) / 1.24 Tail,
-    sans-serif;
+  font: 600 clamp(15px, 1.7vw, 17px) / 1.24 var(--type);
   font-variant-numeric: tabular-nums;
 }
 .bf .console.training {
@@ -51,6 +49,7 @@
   border-color: #ffda89;
 }
 .bf .console button.go {
+  --trade: currentColor;
   color: #06221e;
   background: #70e9be;
   border-color: #8ff8d6;
@@ -64,9 +63,7 @@
   border-color: #cd7364;
 }
 .bf .console :is(input, select) {
-  font:
-    500 16px/1.1 system-ui,
-    sans-serif;
+  font: 500 16px/1.1 var(--type);
   background: #0a1b2a;
 }
 .bf .console select {
@@ -81,9 +78,7 @@
 }
 .bf .console :is(small, p) {
   color: var(--sub);
-  font:
-    500 clamp(13px, 1.55vw, 15px) / 1.35 system-ui,
-    sans-serif;
+  font: 500 clamp(13px, 1.55vw, 15px) / 1.35 var(--type);
 }
 .bf .console h2 {
   font-size: clamp(19px, 2.6vw, 25px);
@@ -177,6 +172,17 @@
 }
 .bf .hud .new-ship svg {
   width: 17px;
+}
+.bf .console .hud :is(.resources, .credits, [data-do='race']),
+.bf .console .materials td:not(:first-child),
+.bf .console .number-grid button,
+.bf .console input[type='number'] {
+  font-family: var(--mono);
+  font-weight: 600;
+}
+.bf .console button[data-do='maximum'] {
+  padding-inline: 4px;
+  white-space: nowrap;
 }
 .bf .hud .credits {
   display: flex;
@@ -385,9 +391,7 @@
   flex: 1;
   overflow: auto;
   max-height: 100%;
-  font:
-    500 clamp(13px, 1.75vw, 16px) / 1.27 system-ui,
-    sans-serif;
+  font: 500 clamp(13px, 1.75vw, 16px) / 1.27 var(--type);
 }
 .bf .coach b {
   color: var(--gold);
