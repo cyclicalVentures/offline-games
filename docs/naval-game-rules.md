@@ -27,13 +27,13 @@ These ten rules are the whole game. Everything else is printed on the upgrade, v
 
 **Pick a length.** The host picks one before the game. Standard is the one to play.
 
-| Length | Rubies to win | Ceasefire | If nobody has won | About |
-| --- | --- | --- | --- | --- |
-| Short | 12 | Rounds 1 and 2 | Most rubies home after round 16 | 55 minutes |
-| **Standard** | **14** | **Rounds 1 to 3** | **Most rubies home after round 20** | **70 minutes** |
-| Long | 16 | Rounds 1 to 4 | Most rubies home after round 24 | 85 minutes |
+| Length | Rubies to win | Ceasefire | About |
+| --- | --- | --- | --- |
+| Short | 12 | Rounds 1 and 2 | 55 minutes |
+| **Standard** | **14** | **Rounds 1 to 3** | **70 minutes** |
+| Long | 16 | Rounds 1 to 4 | 85 minutes |
 
-The game ends when someone gets there, not on a set round. The times are rough. The round limit is only a safety net, and it shouldn't normally be reached.
+There is no round limit. The times are estimates. Keep playing until someone finishes a round with the target in their vault.
 
 **The Reaches** grows with the table. Each captain brings a bay, a stretch of frontier, an island in the inner sea and a reef. That's 21 places for two captains, 31 for three and 41 for four. Every outpost belongs to a named **region**, like the continents in Risk. The **islands** are the ones everyone wants, because each has a ruby mine.
 
@@ -255,8 +255,6 @@ At the end of every round, after builds, check the vaults. If anyone has **14 ru
 
 Before you build, the phone warns you if spending a ruby would drop you below the target.
 
-If nobody has won by the end of round 20 (16 in a Short game, 24 in a Long one), the most rubies home wins.
-
 The scoreboard always shows every captain's vault, plus the rubies aboard each of their ships that you can see, so everyone can see a winning run coming and go after it.
 
 ## What you can see
@@ -309,7 +307,7 @@ These are the numbers to change first if something feels off at the table. The s
 
 | Knob | Starting value | Change it if |
 | --- | --- | --- |
-| Rubies to win | 14 in Standard | Reduce by 2 if most games end at the round limit. |
+| Rubies to win | 14 in Standard | Choose Short for a 12-ruby target. |
 | Island mines | 2 per staffed mine | Try 1 if hauling is too easy. |
 | The lighthouse | 1 with a miner | Try 2 if no one contests it. |
 | Reef dives | 1 per captain at each reef per round | Increase the yield if reefs sit idle. |
