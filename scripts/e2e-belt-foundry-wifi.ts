@@ -6,12 +6,16 @@ import { chromium, webkit, type Page } from 'playwright-core';
 import { createServer, preview as serveBuild } from 'vite';
 import { viewport, widths } from './belt-foundry-viewport';
 import { exchangeCodes } from './wifi-pair';
+import { clock } from '../src/games/belt-foundry/ui/icons';
+import { TICK_RATE } from '../src/games/belt-foundry/shared';
 
 const shots = process.env.BELT_SHOTS;
 if (shots) await mkdir(shots, { recursive: true });
 const preview = process.argv.includes('--production');
 const sharedLobby = process.argv.includes('--lobby');
-if (sharedLobby) assert(preview, '--lobby requires --production');
+const race = process.argv.includes('--race');
+if (race) assert(sharedLobby && !preview, 'Use --race --lobby against Vite for accelerated play');
+if (sharedLobby) assert(preview || race, '--lobby requires --production or --race');
 const mobile = process.argv.includes('--mobile');
 const before = process.argv.includes('--before');
 const loopback = { host: '127.0.0.1', port: 0 };
@@ -142,7 +146,7 @@ async function fromLibrary(resume = false) {
   console.log(
     resume
       ? 'Both returned to Games with the original connection and re-entered.'
-      : 'Both launched from a paired library, offline.',
+      : 'Both launched from a paired library.',
   );
 }
 async function pair() {
@@ -151,7 +155,8 @@ async function pair() {
 }
 async function setup() {
   await Promise.all([tap(host, 'hostMatch'), tap(guest, 'guest')]);
-  await tap(host, 'rivals:0');
+  await tap(host, race ? 'rivals:2' : 'rivals:0');
+  if (race) await tap(host, 'skill:normal');
   await host.locator('[name=seed]').fill('7');
   await inspectPair('setup', 'pair');
   await pair();
@@ -169,7 +174,7 @@ async function start() {
   for (const p of [host, guest]) {
     await p.locator('[data-surface=map]>svg').waitFor();
     if (await button(p, 'skip').count()) await tap(p, 'skip');
-    if (!preview) await p.waitForFunction(() => !!window.bfProbe.views.length);
+    if (!preview && !race) await p.waitForFunction(() => !!window.bfProbe.views.length);
   }
 }
 async function ticket(qty: number) {
@@ -409,7 +414,7 @@ async function reopen() {
   await pair();
   await inspectPair('restored', 'resume');
   for (const p of [host, guest]) {
-    if (!preview)
+    if (!preview && !race)
       await p.waitForFunction(
         () => window.bfProbe.views.length && window.bfProbe.current().pause?.reason === 'restored',
       );
@@ -621,6 +626,67 @@ async function pending() {
   );
 }
 
+async function raceFinish() {
+  await fromLibrary();
+  await start();
+  const pages = [host, guest];
+  await Promise.all(
+    pages.map(async (p) => {
+      await tap(p, 'find');
+      await p.locator('[data-do^="site:"]').filter({ hasText: /Iron/i }).first().tap();
+      await tap(p, 'mine');
+      await p.locator('.toast').filter({hasText:'Order confirmed'}).waitFor()
+      await button(p,'route').waitFor()
+      await p.locator('.sheet').waitFor({ state: 'hidden' });
+      await tap(p, 'fleet');
+      await tap(p, 'stance:hold');
+      await button(p, 'stance:hold').and(p.locator('.active')).waitFor();
+      await tap(p, 'stance:attack');
+      await button(p, 'stance:attack').and(p.locator('.active')).waitFor();
+      await tap(p, 'close');
+    }),
+  );
+  await tap(host, 'menu');
+  await tap(host, 'pause');
+  await Promise.all(pages.map((p) => button(p, 'resume').waitFor()));
+  for (const p of [guest, host]) {
+    await tap(p, 'exit');
+    await button(p, 'slots').waitFor();
+  }
+  const run = await host.evaluate(async (path) => {
+    const helper = (await import(path)) as typeof import('../tests/belt-foundry-ui-race');
+    return helper.advanceRace();
+  }, '/tests/belt-foundry-ui-race.ts');
+  console.log('Host saved match, accelerated through normal ticks', run);
+  assert(run.start < run.resume && run.resume < run.finish);
+  await reopen();
+  await tap(guest, 'resume');
+  await button(guest, 'resume').waitFor({ state: 'hidden' });
+  await tap(host, 'resume');
+  for (const [i, p] of pages.entries()) {
+    await p.getByText('Race over', { exact: true }).waitFor({ timeout: 25000 });
+    await p
+      .getByText(run.winner + ' · Project · ' + clock(run.finish / TICK_RATE), { exact: true })
+      .waitFor();
+    await capture(p, i ? 'race-guest' : 'race-host');
+    await tap(p, 'race');
+    const winner = p.locator('.sheet h3').filter({ hasText: run.winner });
+    await winner.waitFor();
+    const powered = await winner.evaluate((el) => {
+      el.scrollIntoView({ block: 'start' });
+      let next = el.nextElementSibling;
+      let count = 0;
+      while (next && next.tagName !== 'H3') {
+        if (next.textContent?.includes('· Online')) count++;
+        next = next.nextElementSibling;
+      }
+      return count;
+    });
+    assert.equal(powered, 3);
+    await capture(p, i ? 'standings-guest' : 'standings-host');
+  }
+  console.log('Both WebRTC seats finished at normal speed and showed the same project winner.');
+}
 async function production() {
   await start();
   await ticket(3);
@@ -697,7 +763,8 @@ async function production() {
 }
 try {
   [host, guest] = await Promise.all([open(0), open(1)]);
-  if (preview) {
+  if (race) await raceFinish();
+  else if (preview) {
     // Remove the web origin, keeping the local interface available to WebRTC.
     await server.close();
     offline = true;

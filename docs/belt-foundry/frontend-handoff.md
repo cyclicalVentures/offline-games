@@ -1,6 +1,78 @@
 # Belt Foundry frontend handoff
 
-**For Fenix and Mercury** · The private `belt-foundry/frontend` branch is ready for integration review. Adaptive AI and final integration are pending. No package changes, main updates or deployment.
+**For Fenix and Mercury** · The isolated private branch `belt-foundry/integration` contains the signed candidate **0.8.0 (2026-12-25 07:36 UTC)** at `8d3557387250c2b3543c3c4974b11a4b5309850c`. Later commits add verification and evidence only. No publish, deployment or main update. Mercury’s final rival tuning remains pending.
+
+## Candidate inputs
+
+| Source | Revision | Scope |
+|---|---|---|
+| Preserved frontend | `1cd76ae038e0fede9ad5a584419289ce8e481fca` | First parent of the backend merge |
+| Mercury | `6ea35e6c9ca66cf42a7f4d177cb65202f8064591` | Unchanged core, shared, net and backend tests |
+| Mercury handoff | `c22f5675116fde5b4e58de59acb50f313f6e5b0d` | Documentation only |
+| Released shared lobby source | `2145482d38e557e6c170b7e5a876996d1823ab06` | Lobby, transport, PWA and entry retained. Library listing and styles add Belt Foundry. Fleet 19 retains its migration from 18. |
+| Existing 0.7.0 installation | `7343a6beb2ba677c29cd0439d19958aff69d09d4` | Exact archived distribution used only as the old install in loopback tests |
+
+The previous 0.7.0 public lock was advanced using the project's release command. The signed file-set digest is `ca0d86e45aadd44171add7d32a1e2751e0c4adb2cb825be247371ba431b9a964`. The normal build reproduced all 69 files byte for byte. No dependencies changed. Follow the [release rule](../shared-lobby-release.md) for any later distributable with different bytes. Never overwrite the signed 0.8.0 lock with a different 0.8.0 build.
+
+## What changed for play
+
+- Open the shared lobby, pair once and enter Belt Foundry from Games. Host and Join use the same connection. Each player saves and exits, returns to Games, then selects Resume and their slot. Keep both seats connected for the resume countdown.
+- Tap a visible rival or use Fleet. Pick one [visible module](screenshots/integration/protected-module.png) and confirm. The selected ship’s attack order marks that module. Losing sight, changing the source ship, or losing the module clears the selection. Auto, Defend and Hold are separate stances.
+- Fleet counts powered command modules. A spare keeps the ship mobile. If all are out, inspect the repair needs, re-enable a switched-off module, mine in reach or send another ship to dock and deliver parts. Dismantling a whole docked hull has its own confirmation. A stationary base can still operate.
+- Blocked stops lead to the route and separated hulls to Fleet. Cargo shows goods with bots inside and outside. Materials keeps Needed, Available, Owned and Missing separate from sell depth. Storage room, Bots and Rival corporations use the agreed names.
+- The editor still saves unsubmitted geometry by match, seat, parent and hull. A disconnected layout can leave freely. Only valid submissions reach the host. Older experimental Belt Foundry saves that Mercury marks incompatible cannot resume. Deletion requires confirmation.
+
+## Candidate checks
+
+| Test | Observed result |
+|---|---|
+| TypeScript, production build, Vitest | 44 files, 413 tests passed. One crowded-depot test exceeded its time limit with simultaneous browser runs. The complete standalone rerun passed using default timeouts. |
+| Signed same-origin upgrade, Chromium and WebKit | Verified 63 old and 68 new manifest entries. Downloaded while Last Light was active and played another round before switching. Both exact Catan saves reopened. Player IDs, names, remembered phones and Fleet 18 checkpoints survived. Both seats played offline and wrote Fleet 19 records. Offline, HTTP 503, captive HTML and stale channel checks passed. |
+| Interrupted peer update | WebKit reopened offline, resumed at byte 88 over local WebRTC and opened all four games. Same-build re-offer verified. Shared lobby regression also passed with disposable test releases across Catan, Last Light and Four Fathoms. |
+| Live direct WebRTC, two Chromium profiles | Seed 7. Guest at 130 cells bought 3 iron at 6.50 + 2 × 6.75 credits. Sequence 1 at tick 43 changed guest view 19 → 20. Guest cash 350 → 330. Host cash stayed 350. Transfer waited, then custody moved depot → bot → storage room. Delivery at tick 346, 18 cells, 24 spaces free. Exact retry after cold reopen preserved the original receipt, host version 350.38 and guest revision 1. Both projections kept inventories private. A deliberately withheld sequence 4 acknowledgement replayed once on rejoin, leaving 323 credits and no pending order. Both contract and catalog mismatches gave update instructions to both seats. |
+| Production with shared lobby | Separate Chromium and WebKit profiles with the HTTP origin stopped. Cancelled an out-of-range pickup, queued it again and resumed the same waiting transfer via Games without another code exchange or page reload. Guest received three, host received zero. |
+| Production solo | Mined, delivered, sold one iron for 6.25, queued a corridor, completed first delivery and reloaded offline. The saved order and 356.25 credits agreed with the actual receipt. Rival bids can change the fill price. |
+| Editor in both engines | Invalid 90° draft, forced reload, optional named copy, corrected submission, unpaid 16-module drawing, two parent hulls, partial steel fill 8/13, inventory change and three queued modules after reload. Direct construction used 3 steel, 4 batteries and 2 wire with 270.50 credits left. |
+| Module controls | Four focused tests cover exact visible ID, stale selection, zones, truce, station, redundant commands, disabled hull and recovery. Live protected-zone selection sent no attack. |
+
+### Competitive finish
+
+The manual-clock test uses two human-seat sessions on an in-memory connection with two normal rivals. Both players ordered mining. All four started from seed 7 with the stock economy. Both projections reported Deepfield at tick 18,521 with all three project modules online.
+
+A second test used two Playwright-controlled human slots in separate Chromium and WebKit browsers. Both mined and selected Hold then Auto through the real shared lobby game. Both exited at tick 13. A dev-only test helper ran Mercury’s unchanged authority ticks on the host save and wrote ordinary periodic checkpoints, stopping saves before the result. Both browsers re-entered via Games at tick 18,500 and played the final 21 ticks at normal speed over WebRTC. Both showed [Deepfield at 30:52](screenshots/integration/race-guest.png) and [three online project modules](screenshots/integration/standings-host.png). The middle was accelerated. No competitive state, resources or result were injected. The test covers the victory path with scripted opening orders. Competitive balance and a full real-time human playthrough remain unverified.
+
+One rapid-navigation edge case surfaced in WebKit. Tapping Fleet immediately after Mine, before the order confirmation, can leave the map visible when the confirmation returns. The test waits for the mining receipt and route before opening Fleet. No order was lost. Check this interaction again when incorporating the final rival changes.
+
+### Mobile evidence
+
+[Map with left cutout](screenshots/integration/webkit-956-left-map.png) · [Builder with right cutout](screenshots/integration/chromium-956-right-builder.png) · [Confirm buy](screenshots/integration/webkit-956-right-review.png) · [Portrait](screenshots/integration/webkit-956-right-portrait.png) · [Simulated keyboard](screenshots/integration/chromium-956-left-keyboard.png) · [568 materials](screenshots/integration/webkit-tiny.png) · [568 reconnect](screenshots/integration/webkit-568-restored.png)
+
+The [measurements](screenshots/integration/measurements.json) cover 60 checks in Chromium and WebKit, 1,064 control observations, minimum 44 CSS px per axis. The nominal landscape viewport was 956×440. Insets were 62 px left or right and 21 px below, with 440×956 portrait and rotation back. A simulated 220 px visual viewport kept the focused seed field visible. A separate gesture pass at 844×390 and rotated portrait covered 34 screens and 604 control observations with the same minimum size. Chromium used CDP insets and WebKit substituted CSS inset values. Standalone display mode was simulated. The game listens for viewport changes, offers fullscreen only where supported outside standalone mode and never forces orientation. No physical iPhone, camera scan, ship network or iOS keyboard verification.
+
+### Repeat the candidate checks
+
+Use a clean worktree with the committed lock. The old install directory is temporary and stays out of source control. Run the unit suite separately from intensive browser tests.
+
+```sh
+npm ci
+npm test
+npm run build
+old=$(mktemp -d)
+git archive 7343a6beb2ba677c29cd0439d19958aff69d09d4 | tar -x -C "$old"
+npm run test:release -- --from="$old"
+npm run test:peer-update -- --from="$old" --webkit-receiver
+npm run test:lobby
+node_modules/.bin/tsx scripts/e2e-belt-foundry-mobile.ts --standalone
+node_modules/.bin/tsx scripts/e2e-belt-foundry-mobile.ts --gestures
+node_modules/.bin/tsx scripts/e2e-belt-foundry-drafts.ts
+node_modules/.bin/tsx scripts/e2e-belt-foundry-contract.ts
+node_modules/.bin/tsx scripts/e2e-belt-foundry-wifi.ts
+node_modules/.bin/tsx scripts/e2e-belt-foundry-wifi.ts --production --lobby --webkit --mobile
+node_modules/.bin/tsx scripts/belt-foundry-race.ts
+node_modules/.bin/tsx scripts/e2e-belt-foundry-wifi.ts --race --lobby --webkit
+```
+
+## Earlier frontend milestones
 
 | Milestone | Commit |
 |---|---|
@@ -64,14 +136,14 @@ Flight school is separate. It uses a fixed sample view with saved local plans. H
 
 **Live Wi-Fi match.** Choose Host and Join on the title screens. Pair on the same local network, ready both phones, then start from the host. The host keeps the match. The guest saves the seat and unconfirmed orders. Choose Resume on both title screens, select the matching slots and pair again. A restored or manually paused match needs both players to resume. An interruption can recover automatically after the countdown. Reconnect phone becomes available if recovery stalls.
 
-**Pending** · Industrial rivals are idle on this revision. Combat commands are unavailable. Keep those disclosures until Opus and Mercury publish the relevant capabilities. Final lobby integration remains with Fenix.
+The integration candidate enables rival corporations and module selection. The earlier frontend-only results below are retained for comparison.
 
 ## Integration boundary
 
-- The route and listing changes are two hunks in `src/library/index.ts` and scoped layout rules in `src/library/library.css`. Fenix, preserve your pending lobby mount, teardown and styles when combining these changes. The game exports `mountBelt(root, name)` and returns a disposer. No files were copied from the shared checkout.
+- The route and listing changes are two hunks in `src/library/index.ts` and scoped layout rules in `src/library/library.css`. The shared launcher retains its mount and teardown behavior. The game exports `mountBelt(root, name)` and returns a disposer. No files were copied from the shared checkout.
 - `ui/pair.ts` resolves the lobby's `pairGame` when present and otherwise uses the base commit's `pairWifi`. It is only used for the paired lesson. A real match delegates pairing to `BeltSession.pair()`. The launcher owns the underlying lobby connection.
 - `ui/launcher.ts` lazy-loads the session. `ui/match.ts` sends shared commands and shows receipts. `ui/presentation.ts` projects the filtered view. Session poses and worker segments drive movement. On-deck samples already include the half-cell offset in world units. The UI never imports the authoritative core.
-- The host's shortage field already accounts for stock on the hull. Materials shows stock on linked hulls, inbound work and free depot stock. Purchases open an order ticket for review. Robots and physical access still determine delivery.
+- The host's shortage field already accounts for stock on the hull. Materials shows stock on linked hulls, inbound work and free depot stock. Purchases open an order ticket for review. Bots and physical access still determine delivery.
 - `ui/fixture.ts` holds the practice view. Only the dedicated command-spy test substitutes `tests/belt-foundry-ui-session.ts` for the network entry. The live two-browser tests use the real host and guest.
 - [The interface guide](frontend/DESIGN.md) records the game-specific typography, palette and controls. Original title, star field and ore sprites are in `src/games/belt-foundry/art` with prompt sidecars. Modules, icons, charts, overlays and waypoints are drawn in code.
 
@@ -103,7 +175,9 @@ Use seed 7 with zero industrial rivals. Wait for the makers to quote iron. Revie
 
 **Production offline check.** A second run uses Chromium and WebKit with the built PWA. It shuts down the preview server after both service workers cache the app. With local WebRTC available, the players pair, buy and queue pickup, save while out of range, close both pages, reopen from cache, pair again and finish delivery. This run uses only the visible UI. It does not load the observer. The guest rotates to 390×844 and verifies the delivered hold.
 
-### Mercury follow-up
+### Earlier Mercury follow-up, resolved at 6ea35e6
+
+Both phones now show update instructions for each mismatch. The report below describes the previous backend.
 
 With `--versions-only`, vary only the contract number in the guest hello, then repeat with only the catalog digest changed. Both attempts blocked readiness and start, sent no match views and created no save. The [guest saw the update instructions](screenshots/wifi-catalog-guest.png). The [host saw a generic disconnect](screenshots/wifi-catalog-host.png) in both attempts. The backend handoff expects both players to be told to update. In `net/host.ts`, `admit` returns the version error. In `net/remote.ts`, `welcome` sends it to the guest. The host link only reported “The other phone left the table. Pair again when it returns.” The UI displays the supplied reason. Mercury owns the host-side diagnosis.
 

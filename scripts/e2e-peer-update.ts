@@ -266,7 +266,11 @@ try {
   await click(rx, '[data-role=local]');
   await rx.frameLocator('iframe').getByRole('button', { name: '6', exact: true }).waitFor();
   await rx.goto(scope);
-  console.log('Opened all three games offline.');
+  await rx.getByTestId('open-belt-foundry').click();
+  await rx.locator('.bf [data-do=solo]').waitFor();
+  await rx.locator('.bf .lib-back').click();
+  await rx.locator('.lib-lobby').waitFor();
+  console.log('Opened all four games offline.');
   // The receiver can serve the signed build to a third captain. Same builds end after the offer.
   await click(tx, '[data-peer-update] [data-close]');
   await tx.reload();

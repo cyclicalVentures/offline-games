@@ -1,4 +1,4 @@
-/** Upgrade two real 0.6.1 PWA profiles at the original path, keeping their origin and storage.
+/** Upgrade two real 0.6.1 or 0.7.0 PWA profiles at the original path, keeping their origin and storage.
  * Supply the archived Pages tree, never a rebuilt "old" bundle. --published proxies the live
  * channel read-only for the new half of the test, checking every response against dist.
  */
@@ -10,10 +10,11 @@ import { chromium, webkit, type Page } from 'playwright-core';
 import { exchangeCodes } from './wifi-pair';
 import { verifyRelease, digest } from '../src/peer-update/release';
 import { versionLabel } from '../src/pwa/version.js';
+import { FLEET_GAME_ID, FLEET_RULES } from '../src/games/naval/fleet/orders';
 import partner from '../src/library/publisher.json' with { type: 'json' };
 
 const from = process.argv.find((a) => a.startsWith('--from='))?.slice(7);
-assert.ok(from, 'Pass --from=<archive of Pages commit 040af25>');
+assert.ok(from, 'Pass --from=<archive of Pages commit 040af25 or 7343a6b>');
 const old = resolve(from),
   candidate = resolve('dist');
 const published = process.argv.includes('--published');
@@ -26,7 +27,13 @@ async function verify(dir: string) {
   const worker = await readFile(join(dir, 'sw.js'), 'utf8');
   assert.ok(worker.includes("const VERSION = '" + release.version + "';"));
   assert.ok(worker.includes('const BUILT = ' + release.built + ';'));
-  if (dir === old) {
+  if (dir === old && release.version === '0.7.0-b20261225.0657') {
+    assert.equal(await digest(envelope), '14c3f258d9928a2774955985c3d7153453b8e16f6e291c07a9dcb32c0e95758f');
+    assert.equal(
+      await digest(Buffer.from(worker)),
+      'eafe6744521fa4980da60ddedf0c0093625c8faa3174b0a5c29d3c3ce659b31b',
+    );
+  } else if (dir === old) {
     assert.equal(release.version, '0.6.1-b1224.0624.ee9d03c');
     assert.equal(await digest(envelope), 'c9cb0211381cde3cc52291c4a8ff69b778c7728e707451a99d603f4bd887061d');
     assert.equal(
@@ -53,6 +60,7 @@ async function verify(dir: string) {
 }
 const before = await verify(old),
   after = await verify(candidate);
+const shared = before.version.startsWith('0.7.0-');
 const label = versionLabel(after.version, after.built);
 const types: Record<string, string> = {
   '.js': 'text/javascript',
@@ -145,6 +153,15 @@ const round = () =>
     await next.click();
   });
 const keys = ['host.checkpoint.51', 'last-light.fleet.local.18.guest'];
+const migrated = ['host.checkpoint.' + FLEET_GAME_ID, 'last-light.fleet.local.' + FLEET_RULES + '.guest'];
+const catanPrefix = 'offline-games.catan.v1.';
+const catanKeys: string[] = [];
+const knownPhones = (p: Page) =>
+  p.evaluate(() =>
+    Object.keys(localStorage)
+      .filter((k) => k.startsWith('offline-games.phone.'))
+      .sort(),
+  );
 const identity = async (p: Page) =>
   Promise.all(['player.id', 'library.partner.client', 'player.displayName'].map((k) => read(p, k)));
 const version = async (p: Page) => {
@@ -167,11 +184,25 @@ try {
     await p.goto(origin);
     await installed(p);
     assert.equal(await build(p), before.version);
-    assert.equal(await p.locator('.lib-lobby').count(), 0);
+    assert.equal(await p.locator('.lib-lobby').count(), shared ? 1 : 0);
     await p.getByTestId('open-catan-web').click();
     await p.locator('[data-role=local]').click();
     await p.frameLocator('iframe').getByRole('button', { name: '6', exact: true }).waitFor();
-    assert.ok(await read(p, 'library.partner.client'));
+    if (shared) {
+      const board = p.frameLocator('iframe');
+      await board.getByRole('button', { name: '6', exact: true }).click();
+      await board.getByRole('button', { name: 'Start Game', exact: true }).click();
+      await board.getByText('Player 6', { exact: true }).first().waitFor();
+      await p.locator('[data-role=leave]').click();
+      await p.locator('[data-role=choose]').click();
+      await p.locator('[data-save]').first().waitFor();
+      const key = await p.evaluate(
+        (prefix) => Object.keys(localStorage).find((k) => k.startsWith(prefix)),
+        catanPrefix,
+      );
+      assert.ok(key);
+      catanKeys.push(key);
+    } else assert.ok(await read(p, 'library.partner.client'));
     await p.goto(origin);
     await p.getByTestId('open-last-light').click();
     await installed(p);
@@ -194,7 +225,11 @@ try {
   await h.getByTestId('fleet-lobby-start').click();
   await round();
   const ids = await each(identity);
-  assert.ok(ids.every(([id, client]) => id && client));
+  const phones = await each(knownPhones);
+  if (shared) assert.ok(phones.every((list) => list.length === 1));
+  const boards = shared ? await each((p, i) => read(p, catanKeys[i])) : [];
+  if (shared) assert.ok(boards.every((raw) => raw && JSON.parse(raw).table.state.gameState));
+  assert.ok(ids.every(([id, client]) => id && (shared || client)));
   console.log('Original release opened Catan and played Last Light over Wi-Fi.');
   await action(h, 'menu');
   await waitPhase(h, 'current');
@@ -217,31 +252,35 @@ try {
   }
   await version(h);
   await installed(h);
-  await h.locator('.fl-library-link').click();
+  if (await h.locator('.fl-library-link').count()) await h.locator('.fl-library-link').click();
   await version(h);
   assert.equal(await build(g), before.version);
   channel = 'down';
   // Old connections cannot bypass the new key proof or enter the authenticated lobby.
   await g.locator('.fl-library-link').click();
-  await g.getByTestId('open-four').click();
-  await g.locator('[data-role=host]').click();
-  await g.locator('[data-pair]').click();
-  await h.locator('.lib-lobby summary').click();
-  await h.locator('[data-lobby=join]').click();
-  await exchangeCodes(g, h);
-  await h
-    .locator('[data-lobby-note]')
-    .filter({ hasText: /verification|verify|different|interrupted/i })
-    .waitFor();
-  assert.equal(await h.locator('[data-connected]').count(), 0);
-  assert.equal(
-    await h.evaluate(
-      () => Object.keys(localStorage).filter((k) => k.startsWith('offline-games.phone.')).length,
-    ),
-    0,
-  );
-  console.log('Mixed versions declined unauthenticated game pairing without trusting the legacy phone.');
-  await g.locator('.lib-back').click();
+  if (!shared) {
+    await g.getByTestId('open-four').click();
+    await g.locator('[data-role=host]').click();
+    await g.locator('[data-pair]').click();
+    await h.locator('.lib-lobby summary').click();
+    await h.locator('[data-lobby=join]').click();
+    await exchangeCodes(g, h);
+    await h
+      .locator('[data-lobby-note]')
+      .filter({ hasText: /verification|verify|different|interrupted/i })
+      .waitFor();
+    assert.equal(await h.locator('[data-connected]').count(), 0);
+    assert.equal(
+      await h.evaluate(
+        () => Object.keys(localStorage).filter((k) => k.startsWith('offline-games.phone.')).length,
+      ),
+      0,
+    );
+    console.log('Mixed versions declined unauthenticated game pairing without trusting the legacy phone.');
+    await g.locator('.lib-back').click();
+  } else {
+    await update(g);
+  }
   await waitPhase(g, 'failed');
   channel = 'normal';
   await update(g);
@@ -249,7 +288,19 @@ try {
   await each(async (p, i) => {
     await installed(p);
     assert.deepEqual(await identity(p), ids[i]);
+    if (shared) assert.deepEqual(await knownPhones(p), phones[i]);
     assert.equal(await read(p, keys[i]), saves[i]);
+    if (shared) {
+      assert.equal(await read(p, catanKeys[i]), boards[i]);
+      await p.getByTestId('open-catan-web').click();
+      await p
+        .locator('[data-save="' + catanKeys[i].slice(catanPrefix.length) + '"] [data-role=resume]')
+        .click();
+      await p.frameLocator('iframe').getByText('Player 6', { exact: true }).first().waitFor();
+      await p.locator('[data-role=leave]').click();
+      await p.locator('[data-role=choose]').click();
+      await p.locator('.lib-back').click();
+    }
     await p.getByTestId('open-last-light').click();
     await version(p);
     await p.locator('.fl-library-link').click();
@@ -294,12 +345,19 @@ try {
   await action(g, 'resume-crew');
   for (const a of ['menu', 'connections', 'wifi-pair', 'close-sheet']) await action(h, a);
   await g.getByTestId('fleet-ready').waitFor();
-  const current = await each(async (p, i) => JSON.parse((await read(p, keys[i]))!));
+  const current = await each(async (p, i) =>
+    JSON.parse((await read(p, migrated[i])) ?? (await read(p, keys[i]))!),
+  );
   assert.deepEqual(current[0].gameState, JSON.parse(saves[0]!).gameState);
   for (const key of ['session', 'playerId', 'slot', 'hostId', 'hash'])
     assert.equal(current[1][key], JSON.parse(saves[1]!)[key]);
   await round();
-  assert.notEqual(JSON.parse((await read(h, keys[0]))!).gameState.round, current[0].gameState.round);
+  assert.notEqual(JSON.parse((await read(h, migrated[0]))!).gameState.round, current[0].gameState.round);
+  await each(async (p, i) => {
+    assert.equal(await read(p, keys[i]), saves[i]);
+    assert.ok(await read(p, migrated[i]));
+    if (shared) assert.deepEqual(await knownPhones(p), phones[i]);
+  });
   assert.deepEqual(failures, []);
   console.log(
     'Both resumed the same board and seats via the launcher and played another round offline.',

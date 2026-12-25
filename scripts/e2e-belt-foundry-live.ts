@@ -85,11 +85,22 @@ try {
     await tap('side:sell');
     await page.locator('[name=price]').fill('0.01');
     await tap('review');
+    const credits = () =>
+      page.locator('.credits').evaluate((el) => Number(el.textContent!.replaceAll(',', '')));
+    const starting = await credits();
     await tap('submit');
+    // Rival corporations can improve the bid before the player reaches the depot.
+    const receipt = await page
+      .locator('.toast')
+      .filter({ hasText: /Filled 1 ·/ })
+      .innerText();
+    const earned = Number(receipt.match(/Filled 1 · ([0-9.]+) cr/)?.[1]);
+    assert.ok(earned >= 0.01);
     await page
-      .getByText(/Filled 1 ·/)
-      .first()
+      .locator('.credits')
+      .filter({ hasText: String(starting + earned) })
       .waitFor();
+    assert.equal(await credits(), starting + earned);
     await shot('sale');
     await tap('page:build');
     await tap('part:corridor');
@@ -119,9 +130,11 @@ try {
     await tap('resume');
     await tip(/First delivery complete/i);
     await tap('portfolio');
+    assert.equal(await credits(), starting + earned);
     await page
-      .getByText(/Sell · 1\/1 Iron ore .*Filled · 5\.5 cr/)
-      .first()
+      .getByText('Sell · 1/1 Iron ore · Market at 0.01 · Filled · ' + earned + ' cr · Avg ' + earned, {
+        exact: true,
+      })
       .waitFor();
     await shot('settled');
     await tap('close');
