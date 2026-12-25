@@ -78,7 +78,8 @@ export const EXPANSIONS: readonly { cost: Stock; adds: number }[] = [
 // Rocks. Radius in cells, share of ore cells, and what the ore is.
 /** Rocks around every start, by distance from the middle of the zone. The same for everyone. */
 export const HOME: readonly { ore: Partial<Record<RawGood, number>>; radius: number; share: number; far: number }[] = [
-  { ore: { iron: 1 }, radius: 7, share: 0.42, far: 34 * CELL },
+  // Iron and carbon together, so that the first stop is enough for steel.
+  { ore: { iron: 3, carbon: 1 }, radius: 7.5, share: 0.44, far: 34 * CELL },
   { ore: { carbon: 1 }, radius: 6.5, share: 0.42, far: 44 * CELL },
   { ore: { copper: 2, silica: 3 }, radius: 7, share: 0.42, far: 54 * CELL },
   { ore: { iron: 3, carbon: 2 }, radius: 6.5, share: 0.38, far: 68 * CELL },
