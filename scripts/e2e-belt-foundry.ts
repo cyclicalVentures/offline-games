@@ -79,6 +79,13 @@ async function match(p: Page, w: number) {
   }
   await key('solo');
   await key('rivals:1');
+  await key('skill:normal');
+  if (w === 568) {
+    await p.locator('[name=seed]').fill('invalid');
+    await key('start');
+    await p.getByText('Use digits for the map seed.').waitFor();
+    await check('seed warning');
+  }
   await p.locator('[name=seed]').fill('7');
   await check('setup');
   await key('start');

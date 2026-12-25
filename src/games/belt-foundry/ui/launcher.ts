@@ -47,12 +47,13 @@ export class Launcher {
     this.launched = false;
     return true;
   }
-  private window(body: string) {
+  private window(body: string, actions = '', problem = '') {
     paint(
       this.el,
-      `<main class="menu-bg setup"><section class="window pad stack scroll">
+      `<main class="menu-bg setup"><section class="window pad stack">
       <div class="row"><h2>${this.seat ? 'Match setup' : 'Saved matches'}</h2>${tool('back', 'Back', 'close')}</div>
-      ${body}<div role="alert">${esc(this.error)}</div></section></main>`,
+      <div class="stack scroll">${body}</div>
+      <div role="alert">${esc(this.error || problem)}</div>${actions}</section></main>`,
     );
     this.el.onclick = (e) => {
       const action = (e.target as Element).closest<HTMLElement>('[data-do]')?.dataset.do;
@@ -129,13 +130,13 @@ export class Launcher {
       : paired
         ? `<span>${rivals} rivals${rivals ? ' · ' + words(skill) : ''}</span>`
         : '';
-    this.window(`
+    this.window(
+      `
       <div class="row"><h3>${solo ? 'Solo' : host ? 'Host over Wi-Fi' : 'Join over Wi-Fi'}</h3><span>${solo ? 'On this phone' : words(link.state)}</span></div>
       ${l.seats.map((s) => `<div class="row"><span>${esc(s.name)}${s.you ? ' · You' : ''}</span><b class="${s.ready ? 'mint' : 'sky'}">${s.ready ? 'Ready' : s.connected ? 'Connected' : 'Waiting'}</b></div>`).join('')}
       ${options}
-      ${!paired && !link.problem ? '<p>Use the same Wi-Fi or hotspot. Pair the two phones to play.</p>' : ''}
-      ${link.problem ? `<p role="alert">${esc(link.problem)}</p>` : ''}
-      <div class="actions">${
+      ${!paired && !link.problem ? '<p>Use the same Wi-Fi or hotspot. Pair the two phones to play.</p>' : ''}`,
+      `<div class="actions">${
         paired
           ? (!solo
               ? button(
@@ -148,7 +149,9 @@ export class Launcher {
               : '') +
             (host ? button('start', 'Start match', 'play', 'hot', this.busy || (!solo && !l.canStart)) : '')
           : button('pair', busyPairing ? 'Connecting…' : 'Pair phone', 'link', 'go', this.busy || busyPairing)
-      }</div>`);
+      }</div>`,
+      link.problem,
+    );
   }
   private async act(action: string) {
     if (action === 'back') {
