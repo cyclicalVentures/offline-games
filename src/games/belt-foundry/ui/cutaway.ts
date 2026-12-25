@@ -162,8 +162,6 @@ export function room(c: Pen, m: Placed, s: number, live?: RivalModuleView | OwnM
     c.restore();
   }
   c.restore();
-
-  if (selected) outline(c, m, s, brass);
 }
 
 // Draw after the skin so an exhaust plume can cross the nozzle. Time always

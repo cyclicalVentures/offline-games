@@ -496,6 +496,8 @@ export class Belt {
             if (px >= 16) print(c, (m.x + b.w / 2) * px, (m.y + b.h / 2) * px, '+', brass, 16);
           }
         }
+        // Hull trim and the room contents must not hide selection on exterior rooms.
+        if (px >= 6 && focus !== undefined && ship.modules[focus]) outline(c, ship.modules[focus], px, brass);
         if (ship.own) for (const m of Object.values(ship.modules)) statePin(c, m, px, angle);
         if (px >= 10)
           for (const { b, w } of bots) {
