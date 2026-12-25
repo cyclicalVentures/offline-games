@@ -69,15 +69,20 @@ export function traceShot(shot: ShotView, tick: number, cover: Cover[], hulls: H
 
 export function flashes(shots: View['shots'], tick: number) {
   const hot = new Map<number, number>();
-  const hit = new Map<number, { ship: number; strength: number; shield: boolean }>();
+  const hit = new Map<number, { ship: number; strength: number; shield: number }>();
   for (const s of Object.values(shots)) {
     const age = tick - s.fired,
       landed = tick - s.lands;
     if (s.gun && age >= 0 && age < 4) hot.set(s.gun.module, 1 - age / 4);
     if (landed < 0 || landed >= 5 || s.ship === undefined) continue;
-    if (s.result === 'hit' && s.module !== undefined)
-      hit.set(s.module, { ship: s.ship, strength: 1 - landed / 5, shield: false });
-    if (s.shield !== undefined) hit.set(s.shield, { ship: s.ship, strength: 1 - landed / 5, shield: true });
+    const ship = s.ship;
+    const record = (part: number, kind: 'shield' | 'strength') => {
+      const cue = hit.get(part) ?? { ship, strength: 0, shield: 0 };
+      cue[kind] = Math.max(cue[kind], 1 - landed / 5);
+      hit.set(part, cue);
+    };
+    if (s.result === 'hit' && s.module !== undefined) record(s.module, 'strength');
+    if (s.shield !== undefined) record(s.shield, 'shield');
   }
   return { hot, hit };
 }
