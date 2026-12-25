@@ -92,7 +92,7 @@ export class Exchange {
       }</div>`;
     return `<div class="row"><h3>Order book</h3><span>Spread &nbsp;${bestAsk && bestBid ? fmt(bestAsk - bestBid) : '—'}</span></div>
       <div class="depth">${side(item.bids, false)}${side(item.asks, true)}</div>
-      <small>Best price first · up to five levels per side</small>`;
+      <small>Best price first · up to five levels per side</small>${button('recipe:' + item.id, 'Production chain', 'layers')}`;
   }
   history(item: Instrument) {
     const volume = item.tape.reduce((sum, t) => sum + t[2], 0);

@@ -27,7 +27,7 @@ export async function pair(
   const load = Object.values(lobby)[0];
   const connect = load ? (await load()).pairGame : pairWifi;
   const build = document.querySelector<HTMLMetaElement>('meta[name=last-light-build]')?.content ?? 'local';
-  const game = 'belt-foundry/' + build;
+  const game = 'belt-foundry-school/' + build;
   const peer = await connect(host, signal, {
     local: { game, name, match, revision: 0, client: String(loadPlayerId()) },
     check(remote) {
@@ -43,4 +43,72 @@ export async function pair(
     throw Error('Pairing interrupted.');
   }
   return peer;
+}
+
+// Flight school only. The partner can see six checkmarks but never receives
+// drafts, orders or state. Use a separate game id from any real match.
+export function schoolPartner(
+  peer: Phone,
+  signal: AbortSignal,
+  update: (label: string, checks: number) => void,
+) {
+  let stream: Phone['channel'] = null;
+  let mine = 0,
+    checks = 0,
+    connected = false;
+  function send() {
+    if (!connected || signal.aborted || stream?.readyState !== 'open' || stream.bufferedAmount > 1024) return;
+    try {
+      stream.send(Uint8Array.of(mine));
+    } catch {
+      /* Refresh on the next channel. */
+    }
+  }
+  function refresh() {
+    if (signal.aborted) return;
+    const next = peer.channel;
+    const active =
+      !peer.stopped && !peer.remoteAway && peer.stage === 'linked' && next?.readyState === 'open';
+    const changed = next !== stream || active !== connected;
+    connected = active;
+    if (next && next !== stream) {
+      stream = next;
+      next.binaryType = 'arraybuffer';
+      next.addEventListener('message', (e) => {
+        if (
+          signal.aborted ||
+          next !== peer.channel ||
+          !(e.data instanceof ArrayBuffer) ||
+          e.data.byteLength !== 1
+        )
+          return;
+        const n = new Uint8Array(e.data)[0];
+        if (n < 64 && n !== checks) {
+          checks = n;
+          update('Wi-Fi demo', checks);
+        }
+      });
+    }
+    update(
+      connected ? 'Wi-Fi demo' : peer.stopped ? 'Offline' : peer.remoteAway ? 'Away' : 'Link lost',
+      checks,
+    );
+    if (changed) send();
+  }
+  peer.changed = refresh;
+  document.addEventListener('visibilitychange', () => peer.visibility(document.hidden), { signal });
+  const timer = setInterval(send, 2000);
+  signal.addEventListener(
+    'abort',
+    () => {
+      clearInterval(timer);
+      peer.changed = () => {};
+    },
+    { once: true },
+  );
+  refresh();
+  return (n: number) => {
+    mine = n;
+    send();
+  };
 }

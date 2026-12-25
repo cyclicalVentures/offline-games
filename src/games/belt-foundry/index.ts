@@ -5,7 +5,7 @@ import './ui/exchange.css';
 import { Bridge } from './ui/bridge';
 import { home, help } from './ui/home';
 import { button } from './ui/icons';
-import { pair, type Phone } from './ui/pair';
+import { pair, schoolPartner, type Phone } from './ui/pair';
 import { keepScreenAwake } from '../../transport/wifi/awake';
 
 export function mountBelt(root: HTMLElement, name: string) {
@@ -57,10 +57,17 @@ export function mountBelt(root: HTMLElement, name: string) {
         const game = new Bridge(el, signal, () => menu(), peer ? 'Wi-Fi demo' : 'Demo');
         if (key === 'resume') game.restore();
         if (peer) {
+          const name = peer.identity!.name;
           game.info =
-            'Paired with ' +
-            peer.identity!.name +
-            '. Each phone previews a separate sample plan. Match replication is not connected.';
+            'Flight school with ' +
+            name +
+            '. Only completed steps are shared. Plans and sample data are private.';
+          game.share = schoolPartner(peer, signal, (status, completed) => {
+            if (game.status === status && game.partner?.completed === completed) return;
+            game.status = status;
+            game.partner = { name, completed };
+            game.render();
+          });
           game.toast(game.info);
         }
       } catch (e) {

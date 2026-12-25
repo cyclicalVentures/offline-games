@@ -2,7 +2,7 @@
 import { chromium, webkit, type Page } from 'playwright-core';
 import { mkdir } from 'node:fs/promises';
 import { strict as assert } from 'node:assert';
-import { exchangeCodes } from './wifi-pair';
+import { exchangeCodes, background } from './wifi-pair';
 
 const site = process.argv.find((s) => s.startsWith('http')) ?? 'http://127.0.0.1:4249/';
 const shots = process.env.BELT_SHOTS;
@@ -68,6 +68,12 @@ async function play(p: Page, w: number) {
   const key = (s: string) => click(p, s);
   const check = (label: string, name = '') => capture(p, w + ' ' + label, name);
   await start(p);
+  // After installation all game modules and sprites must work from the local cache.
+  if (w === 568) {
+    await p.context().setOffline(true);
+    await p.reload();
+    await p.locator('.bf .home').waitFor();
+  }
   await check('cover', w === 844 ? 'cover' : '');
   await key('play');
   await p.locator('[data-surface=map]>svg').waitFor();
@@ -107,6 +113,12 @@ async function play(p: Page, w: number) {
   await check('jobs');
   await key('close');
   await key('page:build');
+  await key('overlay');
+  await key('layer:Power');
+  await p.getByText('GEN', { exact: true }).waitFor();
+  await key('overlay');
+  await key('layer:Crew');
+  assert.equal(await p.locator('[data-worker]').count(), 4);
   await key('part:Corridor');
   await check('builder', w === 844 ? 'builder' : '');
   await key('place');
@@ -122,6 +134,10 @@ async function play(p: Page, w: number) {
   await check('market');
   await key('good:Steel');
   await check('depth', w === 844 ? 'exchange' : '');
+  await key('recipe:Steel');
+  await p.getByText(/Batch of 3/).waitFor();
+  await key('recipe:Iron');
+  await key('close');
   await key('market:chart');
   await check('tape');
   await key('side:buy');
@@ -144,6 +160,10 @@ async function play(p: Page, w: number) {
   await p.reload();
   await key('resume');
   await p.locator('[data-ghost="1"]').waitFor({ state: 'attached' });
+  await key('menu');
+  await key('notes');
+  await p.getByText(/Buy 30 Steel/).waitFor();
+  await key('close');
   await key('page:build');
   await key('materials');
   await p.getByText(/1 planned/).waitFor();
@@ -198,6 +218,17 @@ if (!process.argv.includes('--single')) {
     await click(guest, 'join');
     await exchangeCodes(host, guest);
     for (const p of [host, guest]) await p.getByText('Wi-Fi demo', { exact: true }).waitFor();
+    await click(host, 'find');
+    await click(host, 'site:a0');
+    await click(host, 'mine');
+    await click(guest, 'guide');
+    await guest.locator('[data-partner]').filter({ hasText: '2 / 6' }).waitFor();
+    assert.equal(await guest.locator('[data-ghost]').count(), 0);
+    await click(guest, 'close');
+    await background(guest, true);
+    await host.getByText('Away', { exact: true }).waitFor();
+    await background(guest, false);
+    await host.getByText('Wi-Fi demo', { exact: true }).waitFor();
     await click(host, 'page:build');
     await click(guest, 'page:exchange');
     await host.locator('[data-surface=builder]').waitFor();

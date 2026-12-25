@@ -126,3 +126,38 @@ export const sample = {
   orders: ['Buy · 2 Steel at 10 · Open', 'Sell · 2 Iron at 8 · Waiting for trigger'],
   news: ['Funded demand · 24 Steel at 18 credits'],
 };
+
+/** Static inspection examples. The deck renderer receives poses, it never assigns work. */
+export const bayExample = {
+  generated: 8,
+  delivered: 5,
+  demand: 6,
+  buffers: new Map([
+    ['cabin', [3, 4, 1, 1]],
+    ['engine', [1, 4, 0, 2]],
+    ['drill', [0, 3, 1, 3]],
+    ['lock', [2, 2, 0, 1]],
+  ]),
+  crew: [
+    { x: 1.4, y: 1.48, dx: 1.8, dy: 0, task: '2 Iron · Miner to hold' },
+    { x: 4.48, y: 1.52, dx: -1.1, dy: 0, task: '1 charge · Reactor to thruster' },
+    { x: 2.05, y: 1.7, dx: 0, dy: 0, task: 'Waiting for a pickup' },
+    { x: 3.65, y: 1.28, dx: 0, dy: 0, task: 'Idle' },
+  ],
+};
+/** v0.6 §7 candidate batches shown on a read-only reference sheet. */
+export const batches: Record<string, [string, number, number, Record<string, number>]> = {
+  Steel: ['Metalworks', 3, 6, { Iron: 3, Carbon: 1 }],
+  Wire: ['Metalworks', 4, 5, { Copper: 2 }],
+  Coolant: ['Chemicals', 3, 6, { Ice: 2 }],
+  Polymer: ['Chemicals', 3, 8, { Carbon: 2, Silica: 1 }],
+  Wafer: ['Electronics', 3, 9, { Silica: 2, Carbon: 1 }],
+  Controls: ['Electronics', 2, 12, { Wire: 2, Wafer: 2, Polymer: 1 }],
+  Truss: ['Mechanical works', 2, 12, { Steel: 3, Polymer: 1 }],
+  Motor: ['Mechanical works', 2, 15, { Steel: 2, Wire: 2, Controls: 1 }],
+  Exchanger: ['Mechanical works', 2, 16, { Steel: 3, Coolant: 2, Motor: 1 }],
+  Battery: ['Advanced electronics', 2, 18, { Wire: 2, Polymer: 2, Wafer: 1, Coolant: 1 }],
+  Radar: ['Advanced electronics', 2, 20, { Wire: 2, Wafer: 3, Controls: 2, Motor: 1 }],
+  Core: ['Systems', 1, 30, { Steel: 3, Controls: 2, Exchanger: 2, Battery: 1, Stellium: 1 }],
+  Navigation: ['Systems', 1, 35, { Radar: 2, Controls: 2, Battery: 2, Stellium: 1 }],
+};
