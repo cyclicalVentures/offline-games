@@ -31,8 +31,8 @@ function snapshot(view: View) {
   const ship = Object.values(view.ships).find((s) => s.own);
   if (!ship?.own) throw Error('Starter ship missing');
   const { me } = view;
-  const hands = [...Object.values(me.outside), ...Object.values(ship.workers)].reduce(
-    (n, w) => n + (w.carrying && 'good' in w.carrying && w.carrying.good === 'iron' ? w.carrying.n : 0),
+  const hands = Object.values(view.bots).reduce(
+    (n, w) => n + (w.carrying && w.carrying !== 'energy' && w.carrying.good === 'iron' ? w.carrying.n : 0),
     0,
   );
   const depot = me.depot.stock.iron ?? 0;
@@ -60,14 +60,15 @@ function snapshot(view: View) {
             'at',
             'pivot',
             'radius',
-            'docked',
+            'derelict',
             'modules',
           ].includes(k)
         )
           leaks.push('rival.' + k);
       for (const mod of Object.values(hull.modules))
         for (const k of Object.keys(mod))
-          if (!['type', 'x', 'y', 'rot', 'built', 'health'].includes(k)) leaks.push('module.' + k);
+          if (!['type', 'x', 'y', 'rot', 'running', 'health', 'aim', 'burn'].includes(k))
+            leaks.push('module.' + k);
     }
   }
   return {
@@ -81,14 +82,18 @@ function snapshot(view: View) {
     hands,
     cargo,
     inventory: ship.cargo.stock,
-    capacity: ship.cargo.capacity,
-    room: ship.cargo.capacity - units(ship.cargo.stock) - ship.cargo.incoming,
+    capacity: ship.cargo.slots * ship.cargo.size,
+    room: ship.cargo.slots * ship.cargo.size - units(ship.cargo.stock) - units(ship.cargo.incoming),
     availablePort: Object.values(ship.modules).some(
-      (m) => m.type === 'airlock' && m.built && m.health > 0 && m.status !== 'unreachable' && m.on,
+      (m) =>
+        m.type === 'airlock' &&
+        m.health > 0 &&
+        !m.status.blockers.some((b) => b.code === 'unreachable') &&
+        m.on,
     ),
-    inRange: ship.depotInReach,
+    inRange: ship.near.depot,
     distance: Math.round(Math.hypot(ship.x - view.map.depot.x, ship.y - view.map.depot.y) / CELL),
-    transfers: Object.values(ship.transfers),
+    transfers: Object.values(me.transfers),
     orders: Object.values(me.orders),
     fills: Object.values(me.fills),
     asks: book.asks,
@@ -162,8 +167,8 @@ declare global {
 window.bfProbe = probe;
 const refresh = Bridge.prototype.refresh;
 Bridge.prototype.refresh = function () {
-  if (this.live && this.live.session !== session) {
-    const seat = (session = this.live.session);
+  if (this.session !== session) {
+    const seat = (session = this.session);
     const look = () => {
       if (seat.view && seat === session)
         probe.views.push({ ...snapshot(seat.view), published: published(seat) });

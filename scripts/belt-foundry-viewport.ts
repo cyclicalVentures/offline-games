@@ -4,6 +4,9 @@ export const widths = [
   [844, 390, 47],
   [852, 393, 59],
   [932, 430, 59],
+  [956, 440, 62, 0],
+  [956, 440, 0, 62],
+  [390, 844, 47],
 ];
 export async function viewport(
   p: Page,

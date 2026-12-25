@@ -1,4 +1,4 @@
-import { MAX_RIVALS, SKILLS, type BeltSession, type SaveSlot, type MatchOptions } from '../shared';
+import { MAX_RIVALS, type BeltSession, type SaveSlot } from '../shared';
 import { keepScreenAwake } from '../../../transport/wifi/awake';
 import { Bridge } from './bridge';
 import { button, esc, tool } from './icons';
@@ -6,7 +6,7 @@ import { displayTime, words } from './presentation';
 import { paint } from './dom';
 import { tabs } from './widgets';
 
-// The simulation stays off the title and practice screens.
+// The simulation stays off the title screen.
 const sessions = () => import('../net/index.ts');
 
 export class Launcher {
@@ -65,7 +65,7 @@ export class Launcher {
       if (input.name === 'seed') this.seed = input.value;
     };
   }
-  async enter(mode: BeltSession['mode'] | 'slots', match?: string) {
+  async enter(mode: BeltSession['mode'] | 'slots', match?: string, practice = false) {
     const scope = (this.scope = new AbortController());
     this.error = '';
     this.launched = false;
@@ -95,6 +95,13 @@ export class Launcher {
       }
       this.seat = seat;
       this.seed = String(seat.lobby.options.seed ?? '');
+      if (practice) {
+        // A repeatable lesson with the starter facing a nearby mixed ore face.
+        seat.configure({ practice: true, rivals: 0, seed: 1 });
+        seat.setReady(true);
+        await seat.start();
+        if (scope.signal.aborted) return;
+      }
       this.unsubscribe = seat.subscribe(() => this.lobby());
       keepScreenAwake(scope.signal);
       this.lobby();
@@ -114,12 +121,12 @@ export class Launcher {
       this.unsubscribe?.();
       this.unsubscribe = undefined;
       this.el.onclick = this.el.oninput = null;
-      new Bridge(this.el, scope.signal, () => void this.act('back'), session.mode, session);
+      new Bridge(this.el, scope.signal, () => void this.act('back'), session);
       return;
     }
     const { lobby: l, mode, link } = session;
     const mine = l.seats.find((s) => s.you);
-    const { rivals, skill } = l.options;
+    const { rivals } = l.options;
     const host = mode !== 'guest',
       solo = mode === 'solo';
     const paired = solo || link.state === 'connected';
@@ -127,10 +134,9 @@ export class Launcher {
     const options = host
       ? `<small>Rival corporations mine, trade and compete to power the project.</small>
       <div class="row">Rival corporations ${tabs('rivals', Object.fromEntries(Array.from({ length: MAX_RIVALS + 1 }, (_, i) => [i, String(i)])), String(rivals))}</div>
-      ${rivals ? tabs('skill', Object.fromEntries(SKILLS.map((k) => [k, words(k)])), skill) : ''}
       <label class="row">Map seed <input name="seed" inputmode="numeric" maxlength="10" placeholder="Random" value="${esc(this.seed)}"></label>`
       : paired
-        ? `<span>Rival corporations · ${rivals}${rivals ? ' · ' + words(skill) : ''}</span>`
+        ? `<span>Rival corporations · ${rivals}</span>`
         : '';
     this.window(
       `
@@ -204,7 +210,6 @@ export class Launcher {
     this.busy = true;
     this.error = '';
     try {
-      if (key === 'skill') s.configure({ skill: arg as MatchOptions['skill'] });
       if (key === 'rivals') s.configure({ rivals: Number(arg) });
       if (s.mode !== 'guest' && ['pair', 'ready', 'start'].includes(key)) {
         if (this.seed && !/^\d{1,10}$/.test(this.seed)) throw Error('Use digits for the map seed.');

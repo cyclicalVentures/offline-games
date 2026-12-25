@@ -1,75 +1,185 @@
-import type { Camera } from './gestures';
-import type { Placement } from './draft';
-import { good } from './exchange';
-import { button, esc, fmt, icon } from './icons';
-import { amber, cyan, label, picture, red, xy } from './scene';
-import { meter } from './widgets';
-import { idOf, type Display, type board, type batches, words } from './presentation';
-type Bay = ReturnType<typeof board>;
+import {
+  CELL,
+  DEFAULT_LIMIT,
+  GOOD_INFO,
+  GOODS,
+  MADE,
+  MODULES,
+  PACKET,
+  RECIPES,
+  botAt,
+  explain,
+  progressAt,
+  units,
+  type BotView,
+  type GhostView,
+  type Good,
+  type OwnModuleView,
+  type OwnShipView,
+  type Place,
+  type View,
+  type Stock,
+} from '../shared';
+import { stockKinds, badge } from './atlas';
+import { button, esc, fmt } from './icons';
+import { contents, words } from './presentation';
+import { tabs, meter } from './widgets';
+import { facts } from './editor';
+import { contains } from './plan';
 
-export function workers(cam: Camera, crew: Bay['crew'], reduced: boolean) {
-  return crew
-    .map(({ x, y, id, target, charge, carrying }) => {
-      const at = cam.project(reduced ? target : { x, y }),
-        end = cam.project(target);
-      const size = Math.max(14, Math.min(cam.scale * 0.7, 42));
-      return `${!reduced && carrying ? `<path d="M${xy(at)}L${xy(end)}" stroke="${charge ? amber : cyan}" stroke-width="3" stroke-linecap="round"/>` : ''}
-        <g transform="translate(${xy(at)})" data-worker="${id}">
-        ${picture(7, { x: 0, y: 0 }, size)}
-        ${carrying ? `<g transform="translate(${size * 0.28} ${size * 0.25}) scale(${Math.max(0.7, size / 30)})">${charge ? '<path fill="#ffdc60" stroke="#081b35" d="M1 -8L-5 1H-1L-2 7 5 -2H1Z"/>' : '<rect x="-4" y="-4" width="8" height="8" fill="#ff9952" stroke="#081b35"/>'}</g>` : ''}
-        ${cam.scale >= 48 ? label({ x: 0, y: size * 0.67 }, '#' + id, '#fff', 13) : ''}
-        </g>`;
-    })
-    .join('');
+export const label = (g: Good) => badge(g) + esc(GOOD_INFO[g].name);
+export const stocks = (stock: Stock, empty = 'Empty') =>
+  stockKinds(stock)
+    .map((g) => `<div class="row rule"><span>${label(g)}</span><b>${stock[g]}</b></div>`)
+    .join('') || `<small>${empty}</small>`;
+export const placeName = (v: View, p: Place | null) => {
+  if (!p) return '';
+  if (p === 'depot') return 'Depot';
+  if ('pile' in p) return 'Space';
+  const s = v.ships[p.ship],
+    m = s?.modules[p.module] ?? (s?.own ? s.ghosts[p.module] : undefined);
+  return m ? MODULES[m.type].name + ' #' + p.module : 'Site';
+};
+export function botRow(v: View, id: string, b: BotView) {
+  const cargo = b.carrying;
+  const item = !cargo
+    ? ''
+    : cargo === 'energy'
+      ? badge('energy') + PACKET + ' energy'
+      : badge(cargo.good) + cargo.n + ' ' + GOOD_INFO[cargo.good].name;
+  const state =
+    b.step === 'home'
+      ? 'Returning home'
+      : b.step === 'resting'
+        ? 'At home'
+        : b.task === 'operate' && b.step === 'working'
+          ? 'At post'
+          : words(b.task ?? 'idle') + ' · ' + words(b.step);
+  return `<div class="rule"><div class="row"><span>Bot ${id} · ${state}</span><b>${item}</b></div>
+    <small>${[placeName(v, b.from), placeName(v, b.to)].filter(Boolean).join(' → ') || 'Quarters #' + b.home.module}</small></div>`;
 }
-export function energyTile(piece: Placement, size: number, buffers: Bay['buffers']) {
-  const read = buffers.get(idOf(piece));
-  if (piece.glyph === 'reactor') return label({ x: (piece.w * size) / 2, y: size * 0.62 }, 'GEN', cyan, 14);
-  if (!read) return '';
-  const [local, max] = read;
-  const w = size * piece.w,
-    h = size * piece.h;
-  return `<rect x="2" y="2" width="${w - 4}" height="${h - 4}" rx="5" fill="#05122ae0"/>
-    <rect x="4" y="${h * 0.79}" width="${(Math.max(0, w - 8) * local) / Math.max(1, max)}" height="4" fill="${amber}"/>
-    ${label({ x: w / 2, y: h * 0.6 }, local + '/' + max, local ? amber : red, Math.min(size * 0.46, 19))}`;
+export function bots(v: View, id: number, m?: OwnModuleView) {
+  return (
+    Object.entries(v.bots)
+      .filter(([, b]) => {
+        const p = botAt(b.place, v.tick);
+        return m ? p?.ship === id && contains(m, p) : b.home.ship === id;
+      })
+      .map(([k, b]) => botRow(v, k, b))
+      .join('') || '<small>No bots here.</small>'
+  );
 }
-export function energyText(read?: number[]) {
-  if (!read) return '';
-  const [energy, max, idle, active] = read;
-  return `<div class="row"><span class="line">${icon('power')} Local charge</span><b>${energy} / ${max}</b></div>
-    ${meter(energy, max, 'Local charge')}<small>Incoming ${idle} · Active ${active}/s</small>
-    ${energy ? '' : '<p role="alert">Empty buffer. Check bot access and energy priority.</p>'}`;
+export function status(m: OwnModuleView) {
+  return (
+    m.status.blockers
+      .map(explain)
+      .map((b) => `<div class="reason"><b class="coral">${esc(b.label)}</b><p>${esc(b.detail)}</p></div>`)
+      .join('') || `<b class="mint">${m.status.state === 'running' ? 'Running' : 'Ready'}</b>`
+  );
 }
-export function logistics(bay: Bay) {
-  return `<div class="row"><h3>Energy per second</h3>${button('layer:Power', 'Buffers', 'power')}</div>
-    <div class="row"><span>Generated ${bay.generated}</span><span>Delivered ${bay.delivered}</span><span>Used ${bay.demand}</span></div>
-    ${meter(bay.delivered, bay.demand, 'Energy delivery')}
-    <div class="row"><h3>Bots</h3>${button('layer:Crew', 'Bot paths', 'bot')}</div>
-    ${bay.crew.map((w) => `<div class="line rule"><b>Bot #${w.id}</b> ${esc(w.task)}</div>`).join('')}`;
-}
-export function recipe(data: Display, recipes: typeof batches, key: string) {
-  const product = data.instruments.find((i) => i.id === key)!;
-  const batch = recipes[key];
-  return `<div class="line">${good(product)}<h3 class="grow">${esc(product.label)}</h3>${button('quote:' + key, 'Market', 'trade')}</div>
+
+function factory(m: OwnModuleView, limit: number | null | undefined) {
+  const f = m.fab!;
+  const tier = MODULES[m.type].fab!.tier;
+  const choices = MADE.filter((g) => RECIPES[g].tier <= tier);
+  const target = limit === undefined ? f.limit : limit;
+  const g = f.good;
+  return `<label class="stack">Recipe
+    <select name="recipe" data-key="recipe-${g}"><option value="">No recipe</option>${choices.map((k) => `<option value="${k}" ${k === g ? 'selected' : ''}>${GOOD_INFO[k].name} · ${RECIPES[k].output} per batch</option>`).join('')}</select></label>
     ${
-      batch
-        ? `<div class="row">Batch of ${batch[1]} · ${batch[2]}s <span>${fmt((batch[1] * 60) / batch[2])}/min ideal</span></div>
-      ${button('plan:' + batch[0], 'Plan ' + words(batch[0]), 'build')}
-      <p>Requires delivered power, input stock and room for the entire batch.</p>
-      <h3>Inputs per batch</h3>
-      ${Object.entries(batch[3])
-        .map(([id, n]) => {
-          const item = data.instruments.find((i) => i.id === id)!;
-          return `<button class="row" data-do="recipe:${esc(id)}"><span class="line">${good(item)}${n} ${esc(item.label)}</span><span>Ask ${item.asks[0]?.[0] ?? '—'} ${icon('next')}</span></button>`;
-        })
-        .join('')}`
-        : `<p>Raw deposit. Mine from a revealed asteroid or buy at the exchange.</p>${button('find', 'Find ore', 'mine')}`
+      g
+        ? `<p>${contents(RECIPES[g].inputs)} → ${RECIPES[g].output} ${GOOD_INFO[g].name} in ${RECIPES[g].seconds}s</p>
+    <label class="stack">Stop producing when ship has ${target ?? 'unlimited'} ${GOOD_INFO[g].name.toLowerCase()}
+      <input name="limit" type="number" min="1" max="100000" inputmode="numeric" placeholder="Unlimited" value="${target ?? ''}"></label>
+    <div class="actions">${button('limit', 'Set target', undefined, 'go', !Number.isInteger(target) || !target || target < 1 || target > 100000)}${button('unlimited', 'Unlimited', undefined, f.limit === null ? 'active' : '')}</div>
+    <small>${f.have} in stock or committed · ${fmt(f.rate)}/min · ${fmt(f.bestRate)}/min max</small>`
+        : `<small>A new recipe stops at ${DEFAULT_LIMIT} units unless you change it.</small>`
     }
-    <h3>Used to make</h3><div class="actions">
-    ${
-      Object.entries(recipes)
-        .filter(([, r]) => Object.hasOwn(r[3], key))
-        .map(([id]) => button('recipe:' + id, id))
-        .join('') || button('race', 'See project requirements', 'project')
-    }</div>`;
+    <p>Changing recipes returns the ingredients. Time and energy spent are lost.</p>`;
 }
+
+function storage(m: OwnModuleView) {
+  const s = m.storage!;
+  const stock: Stock = {};
+  for (const entry of s.stacks) if (entry) stock[entry[0]] = (stock[entry[0]] ?? 0) + entry[1];
+  const mismatch = stockKinds(stock).filter((g) => s.allow && !s.allow.includes(g));
+  return `<div class="row"><b>${units(stock)} / ${s.size * s.stacks.length} units</b>${button('filter', 'Storage filter', 'jobs')}</div>
+    <small>${s.allow ? s.allow.map((g) => GOOD_INFO[g].name).join(' · ') || 'Accepts nothing' : 'Accepts all goods'} · ${s.stacks.filter(Boolean).length}/${s.stacks.length} slots</small>
+    ${mismatch.length ? '<p class="coral">Waiting to move ' + mismatch.map((g) => GOOD_INFO[g].name).join(', ') + '. Free a compatible storage slot and a bot.</p>' : ''}
+    ${stocks(stock)}<p>Reserved · ${contents(s.held)}<br>Inbound · ${contents(s.incoming)}</p>`;
+}
+export function filterList(allow: Good[]) {
+  return `<p>Bots move other goods when compatible space opens.</p>
+  <div class="actions">${button('all', 'All goods')}${button('none', 'Clear')}</div>
+  <div class="choices">${GOODS.map((g) => `<button data-do="allow:${g}" aria-pressed="${allow.includes(g)}">${label(g)}</button>`).join('')}</div>`;
+}
+
+export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, limit?: number | null) {
+  const { staff, energy, input, output, fab } = m;
+  const d = MODULES[m.type];
+  const passive = !d.floor && !d.energy;
+  const percent = fab?.batch ? Math.floor(progressAt(fab.batch, v.tick) * 100) : 0;
+  const workers = Object.entries(v.bots).filter(([, b]) =>
+    [b.from, b.to].some(
+      (p) => p && typeof p === 'object' && 'ship' in p && p.ship === id && p.module === mid,
+    ),
+  );
+  return `${status(m)}
+    <div class="wrap readings">
+    ${staff ? `<b>${staff.have}/${staff.need} staffed</b>${staff.coming ? ` · ${staff.coming} coming` : ''}` : ''}
+    ${energy ? `<b>${badge('energy')}${energy.stored}/${energy.capacity}</b>${energy.incoming ? ' +' + energy.incoming + ' inbound' : ''}` : ''}
+    ${m.health < 100 ? `<b class="coral">${m.health}% intact</b>` : ''}</div>
+    ${m.lacks ? '<p>Auto repair needs ' + contents(m.lacks) + '</p>' : ''}
+    ${m.moveTo || m.leaving ? '<small>Waiting to ' + (m.leaving ? 'deconstruct' : 'relocate') + '</small>' : ''}
+    ${m.storage ? storage(m) : ''}
+    ${m.drill ? `<small>Cutting rock #${m.drill.rock} · ${Math.round(progressAt(m.drill.cut, v.tick) * 100)}%</small>` : ''}
+    ${fab?.batch ? meter(percent, 100, 'Batch') + '<small>Batch ' + percent + '%</small>' : ''}
+    ${fab ? factory(m, limit) : ''}
+    ${
+      input
+        ? '<h3>Loaded</h3>' +
+          stockKinds(input.want)
+            .map(
+              (g) =>
+                `<div class="row"><span>${label(g)}</span>${input.stock[g] ?? 0}/${input.want[g]}${input.incoming[g] ? ' · ' + input.incoming[g] + ' incoming' : ''}</div>`,
+            )
+            .join('')
+        : ''
+    }
+    ${output ? '<h3>Output</h3>' + stocks(output) : ''}
+    ${passive || m.type === 'corridor' ? '' : `<h3>Bot priority</h3>${tabs('priority', { high: 'High', medium: 'Medium', low: 'Low' }, m.priority)}${button('power', m.on ? 'Switch off' : 'Switch on', 'power')}`}
+    ${d.floor ? '<h3>Inside</h3>' + bots(v, id, m) : ''}
+    ${workers.length ? '<h3>Assigned here</h3>' + workers.map(([key, b]) => botRow(v, key, b)).join('') : ''}
+    ${facts(m.type)}`;
+}
+
+export function ghostInfo(g: GhostView) {
+  return `<b class="gold">${{ materials: 'Waiting for parts', support: 'Waiting for a connecting room', space: 'Waiting for clear space', stop: 'Stop the ship to finish' }[g.waits]}</b>
+    <p>On site · ${contents(g.delivered)}<br>On the way · ${contents(g.incoming)}</p><h3>Still needed</h3>${stocks(g.wanting, 'Fully supplied')}
+    ${facts(g.type)}${button('construction', 'All construction', 'build')}`;
+}
+export function systems(s: OwnShipView) {
+  return `<div class="row"><b>${s.crew.staffed}/${s.crew.posts} posts staffed</b>${button('bots', 'Bots', 'bot')}</div>
+    <p>Power · ${fmt(s.energy.output)}/s produced · ${fmt(s.energy.used)}/s used</p>
+    ${Object.entries(s.modules)
+      .filter(([, m]) => m.type !== 'corridor' && m.type !== 'plating' && m.type !== 'wedge')
+      .map(
+        ([id, m]) =>
+          `<button class="row" data-do="module:${id}"><span>${MODULES[m.type].name}</span><span class="${m.status.blockers.length ? 'coral' : 'mint'}">${m.status.blockers.length ? esc(explain(m.status.blockers[0]).label) : words(m.status.state)}</span></button>`,
+      )
+      .join('')}`;
+}
+export function production(g: Good) {
+  const recipe = Object.values(RECIPES).find((r) => r.good === g);
+  return (
+    (recipe
+      ? `<p>Fabricator ${['', 'I', 'II', 'III'][recipe.tier]} or higher · ${recipe.output} per ${recipe.seconds} seconds</p>${stocks(recipe.inputs)}`
+      : '<p>Mine from rock, then bring loose pieces through an airlock.</p>') +
+    '<h3>Used for</h3>' +
+    Object.values(RECIPES)
+      .filter((r) => r.inputs[g])
+      .map((r) => button('recipe:' + r.good, GOOD_INFO[r.good].name))
+      .join('')
+  );
+}
+export const cells = (n: number) => fmt(n / CELL) + ' cells';

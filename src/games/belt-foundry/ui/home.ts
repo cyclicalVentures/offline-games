@@ -7,28 +7,32 @@ export function home(actions: string, note = '') {
 }
 export const lessons = [
   [
-    'Find ore',
-    'Select your miner, then a revealed asteroid. Choose Mine. The ship needs to reach the deposit before bots can haul ore.',
-  ],
-  [
-    'Set a course',
-    'Choose Move, then tap a destination. Drag from that point to set the final heading. Queue adds numbered stops. Pan in browse mode or pinch with two fingers.',
-  ],
-  [
-    'Deliver a small load',
-    'Tap the exchange station to approach. Open Cargo and unload a few units. Stay within range until the bots finish. They need a clear path to an airlock.',
-  ],
-  [
-    'Sell from the depot',
-    'Open Exchange and select your ore. Check the bids, choose Sell, set a minimum price and confirm. Empty bids can leave your order unfilled.',
-  ],
-  [
-    'Refit your miner',
-    'In Build, place a corridor against an existing one. Review materials and commit. Bots bring parts from the storage room or an in-range depot.',
-  ],
-  [
     'Win the race',
-    'Open the trophy to see the common blueprint. Power a Warp Energy Core, Hyperspace Manifold and Warp GNC on one connected hull. A stationary base works too.',
+    'Run the Warp Energy Core, Hyperspace Manifold and Warp GNC on one hull. Rivals are racing too. There’s no time limit.',
+  ],
+  [
+    'Look inside',
+    'Pinch to zoom. Tap a room to check its bots, power and supplies. A red symbol marks a blocker. Open Systems to find rooms by name.',
+  ],
+  [
+    'Fly the ship',
+    'Drag to pan. Choose Move and tap a destination or drag from it to set the heading. Confirm the order. Queue adds another stop.',
+  ],
+  [
+    'Find ore',
+    'Choose Ore, then a rock and Mine here. The drill cuts nearby rock and wrecks. Auto collect sends bots through an airlock to fetch loose goods.',
+  ],
+  [
+    'Refit',
+    'Stop the ship and choose Build. Drag a room or tap its name, then Place. Swipe to paint corridors and plating. Apply a connected design.',
+  ],
+  [
+    'Make parts',
+    'Choose a recipe on a fabricator. Bots bring inputs and power. Each batch counts toward a stock target. Higher tiers can run earlier recipes.',
+  ],
+  [
+    'Expand',
+    'Use + New Ship or choose a station. Position the design near a working airlock. Use Transfer to send goods between your ships.',
   ],
 ];
 export function help(step: number, back: string) {
