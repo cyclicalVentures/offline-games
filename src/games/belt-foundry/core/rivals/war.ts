@@ -45,9 +45,9 @@ const TOGETHER = 90 * CELL;
 /** How long it holds a grudge and keeps clear of a stronger ship. */
 export const FEUD = 1800;
 
-/** On its way round a rock no harm gets done, and that is no reason to give up yet. */
-const behindRock = ({ modules }: Survey['ship']) =>
-  Object.values(modules).some((m) => m.status.blockers.some((b) => b.code === 'rockInWay'));
+/** On its way round a rock or its own other ship no harm gets done, and that is no reason to give up yet. */
+const comingRound = ({ modules }: Survey['ship']) =>
+  Object.values(modules).some((m) => m.status.blockers.some((b) => b.code === 'rockInWay' || b.code === 'shipInWay'));
 
 /** Damage a second that one shield keeps up with. */
 const SHIELD = 20;
@@ -165,7 +165,7 @@ export function war(s: Survey): Command[] {
     }
     const left = healthOf(target);
     if (left < war.mark.health - 20) war.mark = { health: left, tick: view.tick };
-    else if (view.tick - war.mark.tick > (behindRock(own.ship) ? 2 * VAIN : VAIN)) return end(PEACE.over);
+    else if (view.tick - war.mark.tick > (comingRound(own.ship) ? 2 * VAIN : VAIN)) return end(PEACE.over);
     // One project module at a time. Taking one out is enough to stay in the race.
     const module = aim(war, target, war.prize !== null && !target.modules[war.prize]);
     if (module === null) return end(PEACE.won);

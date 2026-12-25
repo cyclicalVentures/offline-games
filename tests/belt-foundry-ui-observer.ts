@@ -76,9 +76,9 @@ const observe = {
   grid(x: number, y: number) {
     return screen('builder', editor().cam.project({ x: x + 0.5, y: y + 0.5 }));
   },
-  room(type: ModuleType) {
+  room(type: ModuleType, damaged = false) {
     const s = game.ship!;
-    const m = Object.values(s.modules).find((m) => m.type === type)!;
+    const m = Object.values(s.modules).find((m) => m.type === type && (!damaged || m.health < 100))!;
     return screen('map', game.scene.cam.project(toWorld(s, s.pivot, centreOf(m))));
   },
   world(p: Cell) {

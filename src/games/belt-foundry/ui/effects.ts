@@ -4,6 +4,7 @@ import {
   clamp,
   progressAt,
   meets,
+  cross,
   toWorld,
   spotIn,
   boxOf,
@@ -11,6 +12,7 @@ import {
   type Cell,
   type Pose,
   type Cover,
+  type Bulk,
   type View,
   type ShotView,
   type EventView,
@@ -39,7 +41,8 @@ export function litEnd(cover: Cover[], from: Cell, to: Cell) {
   return end;
 }
 
-export function traceShot(shot: ShotView, tick: number, cover: Cover[]) {
+type HullMask = { id: number; body: Bulk; solid: (x: number, y: number) => boolean };
+export function traceShot(shot: ShotView, tick: number, cover: Cover[], hulls: HullMask[] = []) {
   const { fired, lands, from, to } = shot;
   if (tick < fired || tick > lands + 4) return;
   const k = fired === lands ? 1 : clamp((tick - fired) / (lands - fired), 0, 1);
@@ -48,7 +51,15 @@ export function traceShot(shot: ShotView, tick: number, cover: Cover[]) {
     fired === lands
       ? from
       : between(from, to, Math.max(0, k - Math.min(0.14, 1.8 / Math.max(1, lands - fired))));
-  const end = litEnd(cover, tail, at);
+  let end = litEnd(cover, tail, at);
+  // Use the same cell walk as the simulation while the visible hulls are
+  // between pose frames. The shooter's own deck is excluded by the host.
+  if (shot.weapon !== 'interceptor')
+    for (const hull of hulls) {
+      if (hull.id === shot.gun?.ship) continue;
+      const met = cross(hull.body, hull.solid, tail, end);
+      if (met) end = met.at;
+    }
   return {
     start: tail,
     end,
@@ -92,9 +103,19 @@ export function hitMetal(c: Pen, m: Placed, s: number, strength: number, shield:
   c.restore();
 }
 
-function shots(c: Pen, cam: Camera, view: View, tick: number, cover: Cover[]) {
+function shots(c: Pen, cam: Camera, view: View, tick: number, cover: Cover[], pose: PoseAt) {
+  if (!Object.keys(view.shots).length) return;
+  const hulls: HullMask[] = Object.entries(view.ships).map(([key, s]) => {
+    const id = +key;
+    const parts = Object.values(s.modules).map(boxOf);
+    return {
+      id,
+      body: { ...pose(id), pivot: s.pivot, radius: s.radius },
+      solid: (x, y) => parts.some((p) => x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h),
+    };
+  });
   for (const s of Object.values(view.shots)) {
-    const trace = traceShot(s, tick, cover);
+    const trace = traceShot(s, tick, cover, hulls);
     if (!trace) continue;
     const a = cam.project(trace.start),
       b = cam.project(trace.end);
@@ -259,6 +280,6 @@ export function effects(c: Pen, cam: Camera, v: View, tick: number, pose: PoseAt
     if (r.live) cover.push({ cells: r.cells, pivot: r.pivot, radius: r.radius, ...pose(+id) });
   }
   digging(c, cam, v, tick, pose, cover);
-  shots(c, cam, v, tick, cover);
+  shots(c, cam, v, tick, cover, pose);
   for (const e of Object.values(v.events)) event(c, cam, e, tick, v, pose);
 }

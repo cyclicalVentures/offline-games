@@ -1,5 +1,5 @@
 import { GOOD_INFO, type Good } from './goods';
-import type { RockId } from './units';
+import type { RockId, ShipId } from './units';
 
 /** Where help is. Never mixes up "there is none" with "nobody is free to bring it". */
 export type Supply =
@@ -31,6 +31,8 @@ export type Blocker =
   | { code: 'noTarget' }
   /** Rock or a wreck lies between a gun and what it aims at. It holds its fire. */
   | { code: 'rockInWay'; rock: RockId }
+  /** The same with your own ship, a protected one, or one it was not told to attack. */
+  | { code: 'shipInWay'; ship: ShipId }
   /** The ship has no working command module. */
   | { code: 'noCommand' };
 export type BlockerCode = Blocker['code'];
@@ -112,6 +114,11 @@ export function explain(b: Blocker): { label: string; detail: string } {
       return {
         label: 'Rock in the way',
         detail: 'Shots do not go through rock. It fires again when the line to the target is clear.',
+      };
+    case 'shipInWay':
+      return {
+        label: 'Ship in the way',
+        detail: 'A shot would hit a ship you do not want to hit. It fires again when the line to the target is clear.',
       };
     case 'noCommand':
       return { label: 'No command', detail: 'The ship has no working command module.' };

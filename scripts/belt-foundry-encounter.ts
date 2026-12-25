@@ -139,7 +139,20 @@ export async function encounter(
     await footage;
     await tap(host, 'center');
     await tap(host, 'in');
-    await film(host, 'repair', 18, 170);
+    const where = await host.evaluate(() => {
+      const broken = Object.values(window.watchBelt.ship!.modules).find((m) => m.health < 100);
+      return broken ? window.watchBelt.room(broken.type, true) : null;
+    });
+    if (where) {
+      const shift = {
+        x: Math.max(-300, Math.min(300, 430 - where.x)),
+        y: Math.max(-135, Math.min(135, 210 - where.y)),
+      };
+      const cdp = await host.context().newCDPSession(host);
+      await drag(cdp, { x: 445, y: 210 }, { x: 445 + shift.x, y: 210 + shift.y });
+      await cdp.detach();
+    }
+    await film(host, 'repair', 13, 140);
   }
   await tap(host, 'menu');
   await host.locator('.sheet [data-do="alerts"]').tap();

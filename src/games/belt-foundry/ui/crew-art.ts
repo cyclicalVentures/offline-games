@@ -191,6 +191,7 @@ export function crewPose(v: Scene, w: VisibleBot, tick: number, id = 0) {
     stride: phase * 1.6,
     clock: tick + id * 13,
     id,
+    stance: 0,
     priority: load ? 3 : b.moving ? 2 : act === 'dock' ? 0 : 1,
   };
 }
@@ -202,6 +203,21 @@ export function crew(v: View, tick: number) {
       const pose = crewPose(v, w, tick, +id);
       if (pose) bots.push(pose);
     }
+  // Several technicians may stand on one service point. Fan out their
+  // shoulders around that shared point without shifting a route or a post.
+  const repair = new Map<string, CrewPose[]>();
+  for (const p of bots)
+    if (p.act === 'mend') {
+      const k = [p.b.ship, p.b.x, p.b.y].join('/');
+      const group = repair.get(k) ?? [];
+      group.push(p);
+      repair.set(k, group);
+    }
+  for (const team of repair.values())
+    if (team.length > 1)
+      team.forEach((p, i) => {
+        p.stance = (i / (team.length - 1) - 0.5) * 1.42;
+      });
   return bots.sort((a, b) => a.priority - b.priority);
 }
 
@@ -253,6 +269,11 @@ export function drawBot(c: Pen, pose: CrewPose, x: number, y: number, px: number
           ? -16 * hand
           : 0;
   c.translate(offset, step * 2);
+  if (pose.stance) {
+    c.translate(53, 0);
+    c.rotate(pose.stance);
+    c.translate(-63, 0);
+  }
   if (eva && b.moving) {
     for (const side of [-1, 1]) {
       const y = side * 30;

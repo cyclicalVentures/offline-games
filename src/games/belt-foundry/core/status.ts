@@ -6,6 +6,7 @@ import { FAR, stepsBetween, walkTo } from './floor';
 import { cellNumbers, defOf, planOf, sound, steerable, working } from './hull';
 import { hasInputs, hasSpace, haveOf, backlog } from './industry';
 import { serviceOf } from './moves';
+import { isRock } from './physics';
 import { PILES_KEPT } from './rules';
 import { crewOf, inFight, operating, staffScore, staffed } from './staff';
 import { stored } from './store';
@@ -113,8 +114,8 @@ export function statusOf(state: State, hull: Hull, part: Part, claims: Claims): 
       else busy = true;
     }
   } else if (def.weapon) {
-    const rock = hull.target && covered(state, hull, part);
-    if (rock) blockers.push({ code: 'rockInWay', rock: rock.id });
+    const cover = hull.target && covered(state, hull, part);
+    if (cover) blockers.push(isRock(cover) ? { code: 'rockInWay', rock: cover.id } : { code: 'shipInWay', ship: cover.id });
     else if (hull.target) busy = true;
     else if (def.weapon.kind === 'interceptor' && inFight(state, hull)) busy = true;
     else quiet.push({ code: 'noTarget' });

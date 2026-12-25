@@ -247,6 +247,15 @@ describe('world effects share host geometry and actual impact identity', () => {
       y: expect.closeTo(2000, 6),
     });
   });
+  it('clips to intervening solid decks and leaves the firing deck and empty spaces clear', () => {
+    const body = { ...pose, pivot, radius: 5000 };
+    const solid = (x: number, y: number) => x === 2 && y === 1;
+    const mask = { id: 9, body, solid };
+    expect(traceShot(shot, 10, [], [mask])?.end.x).toBeCloseTo(2000, 6);
+    expect(traceShot(shot, 10, [], [{ ...mask, id: 1 }])?.end).toEqual(to);
+    expect(traceShot(shot, 10, [], [{ ...mask, solid: () => false }])?.end).toEqual(to);
+    expect(traceShot(shot, 10, [cover], [mask])?.end.x).toBeCloseTo(1000, 6);
+  });
   it('uses only the travelled segment in flight and expires impact cues by match time', () => {
     const shell = { ...shot, weapon: 'cannon' as const, result: 'flying' as const, lands: 20 };
     const frame = traceShot(shell, 12, [cover])!;

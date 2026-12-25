@@ -282,6 +282,10 @@ function signals(c: Pen, m: OwnModuleView, d: ReturnType<typeof drive>, w: numbe
     line(c, coral, 6, x + 16, y, x + 7, y, x + 7, y + 8);
     line(c, coral, 4, x - 5, y + 11, x + 5, y - 11);
   }
+  if (has('shipInWay')) {
+    poly(c, ink, w - 5, h * 0.5, w - 38, h * 0.5 - 16, w - 38, h * 0.5 + 16);
+    poly(c, coral, w - 11, h * 0.5, w - 33, h * 0.5 - 9, w - 28, h * 0.5, w - 33, h * 0.5 + 9);
+  }
   if (has('rockInWay')) {
     const x = w - 21,
       y = h / 2;

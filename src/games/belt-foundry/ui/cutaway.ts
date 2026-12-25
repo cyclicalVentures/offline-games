@@ -300,6 +300,7 @@ export function statePin(c: Pen, m: OwnModuleView, s: number, turn: number) {
         outputFull: '↑',
         noTarget: '–',
         rockInWay: '×',
+        shipInWay: '×',
         noCommand: '!',
       };
       print(

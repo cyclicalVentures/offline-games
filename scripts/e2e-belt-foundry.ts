@@ -173,7 +173,7 @@ try {
       // The lesson's first addition sits above the bridge. Pan it onto
       // the camera axis before pinching to zoom.
       const session = await p.context().newCDPSession(p);
-      await drag(session, { x: 470, y: 208 }, { x: 470, y: 279 });
+      await drag(session, { x: 470, y: 208 }, { x: 470, y: 257 });
       await pinch(session, { x: 475, y: 235 });
       await pinch(session, { x: 475, y: 235 });
       await session.detach();
