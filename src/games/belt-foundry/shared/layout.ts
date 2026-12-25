@@ -327,7 +327,8 @@ export interface Handling {
 
 /**
  * How a hull flies with these working thrusters. Every thruster pushes mostly
- * away from its nozzle, so where they point and where they sit both matter.
+ * away from its nozzle and a little every other way, so where they point and
+ * where they sit both matter.
  */
 export function handlingOf(
   modules: readonly Placed[],
@@ -363,6 +364,7 @@ export function handlingOf(
     push[(m.rot + 2) % 4] += thrust.main;
     push[(m.rot + 1) % 4] += thrust.side;
     push[(m.rot + 3) % 4] += thrust.side;
+    push[m.rot] += thrust.side;
     const way = STEPS[(m.rot + 2) % 4];
     const rx = boxes[i].x - cx,
       ry = boxes[i].y - cy;

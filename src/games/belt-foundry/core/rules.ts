@@ -49,7 +49,9 @@ export const DRILL_ARC = 0.17;
 
 // Flight
 /** Close enough to count as arrived, in world units, units a second and heading units. */
-export const ARRIVE = { near: 700, slow: 700, turned: 900 };
+export const ARRIVE = { near: 700, slow: 500, turned: 900 };
+/** Up to this far a ship keeps its heading unless it is told another. */
+export const SLIDE = 18 * CELL;
 /** A ship that has not got this far for this long, while something is in its way, gives up on its order. */
 export const HELD = { wait: ticks(12), far: 3 * CELL };
 /** Sight of a hull with no working command module. */
