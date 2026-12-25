@@ -124,7 +124,13 @@ export class Lesson {
       this.progress |= 16;
     if (
       this.next === 5 &&
-      Object.values(v.feed).some((n) => n.code === 'moduleBuilt' && n.tick >= this.start)
+      (Object.values(v.feed).some((n) => n.code === 'moduleBuilt' && n.tick >= this.start) ||
+        ships.some(([key, s]) => {
+          const prev = old.ships[+key];
+          return (
+            prev?.own && Object.entries(s.modules).some(([id, m]) => m.built && !prev.modules[+id]?.built)
+          );
+        }))
     )
       this.progress |= 32;
     if (this.next < 0) this.finish = v.tick;

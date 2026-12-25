@@ -369,7 +369,7 @@
 @media (max-width: 530px) {
   .bf .orders .tip {
     position: absolute;
-    top: calc(var(--head) + env(safe-area-inset-top) + 25px);
+    top: 10px;
     max-width: calc(100% - 114px);
     transform: translateX(-50%);
     background: #102443;
@@ -379,5 +379,50 @@
   }
   .bf .orders .tip .bf-ore {
     display: block;
+  }
+}
+
+.bf .hud .routine {
+  color: var(--mint);
+}
+.bf .hud .urgent {
+  background: #502d34;
+  box-shadow: inset 0 -3px #ff8e85;
+}
+.bf .ship-data .systems {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 13px;
+  line-height: 1;
+}
+.bf .ship-data .systems svg {
+  width: 14px;
+  height: 14px;
+}
+@media (max-width: 530px) {
+  .bf .orders .tip {
+    top: 12px;
+  }
+}
+.bf .orders .ship-data .systems {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.bf .orders button .systems .bf-icon {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+.bf .orders button[data-do='jobs'] {
+  flex: none;
+  white-space: nowrap;
+}
+@media (max-width: 690px) {
+  .bf .ship-data .ship-portrait {
+    display: none;
+  }
+  .bf .ship-data .cut {
+    max-width: 88px;
   }
 }

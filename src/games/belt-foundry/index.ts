@@ -1,4 +1,4 @@
-import { Launcher, sessions } from './ui/launcher';
+import { Launcher, multiplayer } from './ui/launcher';
 import './ui/base.css';
 import './ui/bridge.css';
 import './ui/builder.css';
@@ -24,24 +24,23 @@ export function mountBelt(root: HTMLElement, name: string) {
     peer?.close(true);
     peer = undefined;
   }
-  function menu(
-    note = sessions ? '' : 'Flight school uses sample data. No simulation or fills.',
-    practice = false,
-  ) {
+  function menu(note = '', practice = false) {
     end();
     let saved = false;
     try {
       saved = !!localStorage.getItem(Bridge.storage);
     } catch {}
     el.innerHTML = home(
-      sessions && !practice
+      !practice
         ? `${button('solo', 'Solo game', 'play', 'hot')}
-      <div class="actions">${button('hostMatch', 'Host', 'link')}${button('guest', 'Join', 'link')}</div>
+      ${multiplayer ? `<div class="actions">${button('hostMatch', 'Host', 'link')}${button('guest', 'Join', 'link')}</div>` : ''}
       <div class="actions">${button('slots', 'Resume', 'save')}${button('practice', 'Flight school', 'bot')}</div>`
         : `${button('play', 'Flight school', 'play', 'hot')}
       ${saved ? button('resume', 'Resume plan', 'save', 'go') : ''}
       <div class="actions">${button('host', 'Host demo', 'link')}${button('join', 'Join demo', 'link')}</div>`,
-      practice ? 'Sample data only · Practice plans do not affect matches.' : note,
+      practice
+        ? 'Sample data only · Practice plans do not affect matches.'
+        : note || (!multiplayer ? 'Solo available · Paired practice in Flight school.' : ''),
     );
     el.onclick = async (e) => {
       const key = (e.target as Element).closest<HTMLElement>('[data-do]')?.dataset.do;
@@ -58,7 +57,7 @@ export function mountBelt(root: HTMLElement, name: string) {
         menu('', true);
         return;
       }
-      if (sessions && ['solo', 'hostMatch', 'guest', 'slots'].includes(key)) {
+      if (['solo', 'hostMatch', 'guest', 'slots'].includes(key)) {
         await launcher.enter(key === 'hostMatch' ? 'host' : (key as 'guest' | 'solo' | 'slots'));
         return;
       }

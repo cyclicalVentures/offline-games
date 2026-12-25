@@ -158,10 +158,14 @@ export class Exchange {
     <div class="stack estimate"><div class="row"><span>${this.buy ? fmt(cash) + ' cr free' : item.stock - item.locked + ' to sell'}</span><span>${space} spaces free</span></div>
     <strong>${reserve}</strong><span>${summary}</span>
     <small>${this.resting ? 'Unfilled units stay open until canceled.' : 'Immediate or cancel on execution.'} Quotes can change. Purchases stay at the depot.</small></div>
-    <div role="alert">${problem}</div>
-    <div class="actions">
+    <div role="alert">${problem}</div></div>`;
+  }
+  private ticketActions(item: Instrument, cash: number, space: number) {
+    const label = this.buy ? 'Buy' : 'Sell';
+    const { problem } = this.preview(item, cash, space);
+    return `<div class="actions">
       ${button(this.review ? 'edit' : 'market:book', this.review ? 'Edit' : 'Back', 'back')}
-      ${button(this.review ? 'submit' : 'review', this.review ? 'Confirm ' + label.toLowerCase() : 'Review ' + label.toLowerCase(), 'check', 'hot', !!problem)}</div></div>`;
+      ${button(this.review ? 'submit' : 'review', this.review ? 'Confirm ' + label.toLowerCase() : 'Review ' + label.toLowerCase(), 'check', 'hot', !!problem)}</div>`;
   }
   html(items: Instrument[], cash: number, space: number, account: string) {
     const item = this.item(items);
@@ -182,6 +186,6 @@ export class Exchange {
     <small>Last ${last ? fmt(last[1]) + ' · ' + clock(last[0]) : '—'}</small></div>
     ${this.tab === 'ticket' ? '' : tabs('market', { book: 'Depth', chart: 'Trades', orders: 'My orders' }, this.tab)}
     <div class="scroll stack" data-key="${this.tab + this.review}">${this.tab === 'ticket' ? this.ticket(item, cash, space) : this.tab === 'chart' ? this.history(item) : this.tab === 'orders' ? account : this.depth(item)}</div>
-    ${this.tab === 'ticket' ? '' : `<div class="actions">${button('side:buy', 'Buy · ' + quote(item.asks[0]?.[0]), undefined, 'go')}${button('side:sell', 'Sell · ' + quote(item.bids[0]?.[0]))}</div>`}</section></section>`;
+    ${this.tab === 'ticket' ? this.ticketActions(item, cash, space) : `<div class="actions">${button('side:buy', 'Buy · ' + quote(item.asks[0]?.[0]), undefined, 'go')}${button('side:sell', 'Sell · ' + quote(item.bids[0]?.[0]))}</div>`}</section></section>`;
   }
 }

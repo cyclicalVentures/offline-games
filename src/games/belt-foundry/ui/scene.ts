@@ -45,6 +45,10 @@ type Tag = { p: Point; text: string; color: string; weight: number; key: string 
 export class Scene {
   private hits: Hit[] = [];
   private tags: Tag[] = [];
+  private obstacles: { p: Point; w: number; h: number }[] = [];
+  reserve(p: Point, w: number, h: number) {
+    this.obstacles.push({ p, w, h });
+  }
   private bg = '';
   private objects = '';
   private paths = '';
@@ -81,7 +85,8 @@ export class Scene {
       r = this.cam.scale * radius;
     this.bg +=
       circle(p, r, color + '7a', color + '0b', 1.5, '8 6') + circle(p, r - 3 > 0 ? r - 3 : 0, color + '32');
-    if (p.y - r > 14 || r > 130) this.bg += label({ x: p.x, y: p.y - r - 3 }, name, color, 14);
+    if (p.y - r > 17)
+      this.tags.push({ p: { x: p.x, y: p.y - r - 3 }, key: '', text: name, color, weight: 0 });
   }
   line(a: Point, b: Point, color: string, animated = false) {
     const path = 'M' + xy(this.cam.project(a)) + 'L' + xy(this.cam.project(b));
@@ -91,6 +96,7 @@ export class Scene {
     if (p.x < -size || p.y < -size || p.x > this.cam.width + size || p.y > this.cam.height + size)
       return false;
     this.hits.push({ key, p, radius: Math.max(22, size * 0.47) });
+    this.reserve(p, size * 0.39, size * 0.39);
     this.tags.push({ p: { x: p.x, y: p.y + size * 0.51 + 11 }, text: name, key, color, weight });
     return true;
   }
@@ -128,6 +134,7 @@ export class Scene {
     const p = this.cam.project(at),
       s = clamp(this.size * (active ? 1.15 : 0.82), 32, 115),
       color = active ? amber : cyan;
+    this.reserve(p, s * 0.66, s * 0.74);
     this.ghosts += `<g data-ghost="${index}" transform="translate(${xy(p)})">
     <g transform="rotate(${((angle + this.cam.rotation) * 180) / Math.PI}) scale(${s})">
     <circle r=".55" fill="${color}25" stroke="${color}" stroke-width=".03" stroke-dasharray=".12 .06"/>
@@ -137,21 +144,34 @@ export class Scene {
     ${label({ x: 0, y: -s * 0.54 + 5 }, String(index), color)}</g>`;
   }
   markup() {
-    const boxes: { x: number; y: number; w: number }[] = [];
     const tags = this.tags
       .sort((a, b) => b.weight - a.weight)
       .map(({ p, key, text, color, weight }) => {
         if (!text || (this.detail < 0.76 && weight < 3)) return '';
-        const w = text.length * 3.8 + 4;
-        if (
-          weight < 5 &&
-          (p.y > this.cam.height ||
-            boxes.some((b) => Math.abs(p.x - b.x) < w + b.w && Math.abs(p.y - b.y) < 18))
-        )
-          return '';
-        boxes.push({ ...p, w });
-        this.hits.push({ p: { x: p.x, y: p.y - 5 }, radius: 18, key });
-        return label(p, text, color, weight >= 3 ? 17 : 15);
+        const w = text.length * (weight >= 3 ? 4.2 : 3.75) + 5;
+        const hit = this.hits.find((h) => h.key === key);
+        const positions = hit
+          ? [
+              p,
+              { x: p.x, y: hit.p.y - hit.radius - 5 },
+              { x: p.x + hit.radius + w + 2, y: hit.p.y + 5 },
+              { x: p.x - hit.radius - w - 2, y: hit.p.y + 5 },
+            ]
+          : [p];
+        const pos = positions.find(
+          (q) =>
+            q.x - w > 3 &&
+            q.x + w < this.cam.width - 3 &&
+            q.y > 14 &&
+            q.y < this.cam.height - 3 &&
+            !this.obstacles.some(
+              (o) => Math.abs(o.p.x - q.x) < w + o.w && Math.abs(o.p.y - q.y + 5) < o.h + 8,
+            ),
+        );
+        if (!pos) return '';
+        this.reserve({ x: pos.x, y: pos.y - 5 }, w, 10);
+        if (key) this.hits.push({ p: { x: pos.x, y: pos.y - 5 }, radius: 22, key });
+        return label(pos, text, color, weight >= 3 ? 17 : weight === 0 ? 14 : 15);
       })
       .join('');
     return `<svg aria-hidden="true" width="100%" height="100%">${this.bg}${this.paths}${this.objects}${tags}${this.ghosts}</svg>`;

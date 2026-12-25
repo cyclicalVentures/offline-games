@@ -68,6 +68,64 @@ async function practice(p: Page) {
   await p.locator('.bf .home').waitFor();
   if (await p.locator('[data-do=practice]').count()) await click(p, 'practice');
 }
+async function match(p: Page, w: number) {
+  const key = (s: string) => click(p, s);
+  const check = (label: string, save = false) =>
+    capture(p, w + ' live ' + label, save ? 'live-' + w + '-' + label : '');
+  await start(p);
+  if (w === 568) {
+    await p.context().setOffline(true);
+    await p.reload();
+  }
+  await key('solo');
+  await key('rivals:1');
+  await p.locator('[name=seed]').fill('7');
+  await check('setup');
+  await key('start');
+  await p.locator('[data-surface=map]>svg').waitFor();
+  await check('map', true);
+  await key('skip');
+  await key('race');
+  await check('race', w === 390);
+  await key('close');
+  await key('fleet');
+  await check('fleet');
+  await key('close');
+  await key('jobs');
+  await key('job:energy');
+  await check('jobs', w === 390);
+  await key('close');
+  await key('cargo');
+  await check('cargo');
+  await key('cargoItem:steel');
+  await check('transfer', w === 390);
+  await key('close');
+  await key('page:build');
+  await key('part:corridor');
+  await key('place');
+  await key('materials');
+  await check('materials');
+  await key('close');
+  await key('page:exchange');
+  await key('good:steel');
+  await check('depth');
+  await key('side:buy');
+  await key('review');
+  await check('review');
+  await key('menu');
+  await key('pause');
+  await check('paused');
+  await key('exit');
+  await key('slots');
+  await check('saves');
+  await key('slot:0');
+  await key('resume');
+  await p.locator('[data-surface=map]>svg').waitFor();
+  await key('menu');
+  await key('exit');
+  await p.locator('.bf .home').waitFor();
+  console.log(w, 'real seat checks passed');
+}
 async function play(p: Page, w: number) {
   const key = (s: string) => click(p, s);
   const check = (label: string, name = '') => capture(p, w + ' ' + label, name);
@@ -199,7 +257,8 @@ if (!process.argv.includes('--pair-only')) {
           reducedMotion: 'reduce',
         });
         try {
-          await play(p, width);
+          if (process.argv.includes('--matches')) await match(p, width);
+          else await play(p, width);
         } catch (e) {
           console.error(await p.locator('body').innerText());
           throw e;
@@ -212,7 +271,7 @@ if (!process.argv.includes('--pair-only')) {
     }
   }
 }
-if (!process.argv.includes('--single')) {
+if (!process.argv.includes('--single') && !process.argv.includes('--matches')) {
   const browser = await chromium.launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
   try {
     const make = () =>

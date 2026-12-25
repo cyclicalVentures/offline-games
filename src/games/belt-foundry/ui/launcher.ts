@@ -1,11 +1,4 @@
-import {
-  MAX_RIVALS,
-  SKILLS,
-  type BeltSession,
-  type OpenOptions,
-  type SaveSlot,
-  type MatchOptions,
-} from '../shared';
+import { MAX_RIVALS, SKILLS, type BeltSession, type SaveSlot, type MatchOptions } from '../shared';
 import { keepScreenAwake } from '../../../transport/wifi/awake';
 import { Bridge } from './bridge';
 import { button, esc, tool } from './icons';
@@ -13,14 +6,9 @@ import { displayTime, words } from './presentation';
 import { paint } from './dom';
 import { tabs } from './widgets';
 
-/** The contract landed first. A build without the session module exposes only
- * flight school. Never substitute a synthetic session for a real save. */
-export const sessions = Object.values(
-  import.meta.glob<{
-    openSession(options: OpenOptions): Promise<BeltSession>;
-    listSaves(): Promise<SaveSlot[]>;
-  }>('../net/index.ts'),
-).at(0);
+// The simulation stays off the title and practice screens.
+const sessions = () => import('../net/index.ts');
+export const multiplayer = Object.keys(import.meta.glob('../net/guest.ts')).length > 0;
 
 export class Launcher {
   private scope?: AbortController;
@@ -82,7 +70,7 @@ export class Launcher {
     this.launched = false;
     try {
       this.window('<p>Opening…</p>');
-      if (!sessions) throw Error('Match engine unavailable.');
+
       const net = await sessions();
       if (mode === 'slots') {
         this.slots = await net.listSaves();

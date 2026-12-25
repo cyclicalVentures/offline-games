@@ -307,6 +307,13 @@ export class Bridge {
       );
       return;
     }
+    const urgent =
+      !this.live ||
+      !!this.live.latest ||
+      !!this.live.session.pause ||
+      this.ship.own.work.some((w) => !!w.blocked) ||
+      Object.keys(this.ship.own.shortage).length > 0 ||
+      ['noEnergy', 'noThrust', 'noCommand'].includes(this.ship.own.activity);
     const nav = (key: string, name: string, glyph: 'map' | 'build' | 'trade') =>
       button('page:' + key, name, glyph, this.page === key ? 'active' : '');
     paint(
@@ -315,7 +322,7 @@ export class Bridge {
       <div class="grow"></div>
       ${button('portfolio', fmt(d.cash), 'cash', 'credits')}
       ${button('race', d.stages[0] + '/3', 'project', 'project')}
-      ${button('alerts', this.issue()[0], 'alert', 'alert')}
+      ${button('alerts', this.issue()[0], urgent ? 'alert' : 'bell', urgent ? 'alert urgent' : 'alert routine')}
       <span class="signal">${icon('link')}${esc(this.status)}</span>${tool('menu', 'Menu', 'menu')}`,
     );
     const content =
@@ -357,8 +364,8 @@ export class Bridge {
       !this.panel
         ? ''
         : `<div class="shade" data-key="${esc(this.panel)}">
-      <section class="sheet" role="dialog" aria-label="${esc(titles[this.panel])}">
-        <div class="row"><h2>${esc(titles[this.panel])}</h2>${tool('close', 'Close', 'close', 'plain')}</div>
+      <section class="sheet" role="dialog" aria-label="${esc(this.live && this.panel === 'guide' ? 'First delivery' : titles[this.panel])}">
+        <div class="row"><h2>${esc(this.live && this.panel === 'guide' ? 'First delivery' : titles[this.panel])}</h2>${tool('close', 'Close', 'close', 'plain')}</div>
         <div class="scroll stack">${this.panelHtml()}</div>
       </section></div>`,
     );
@@ -386,8 +393,10 @@ export class Bridge {
   }
   fit(overview = false) {
     if (this.page === 'build') this.build.fit(this.ship.blocks);
-    else if (this.live) fitBelt(this.flight, this.view, overview);
-    else this.flight.fit({ x: 400, y: 166 }, 825, 355);
+    else if (this.live) {
+      fitBelt(this.flight, this.view, overview);
+      if (!overview && this.ship) this.flight.cam.center = { x: this.ship.x, y: this.ship.y };
+    } else this.flight.fit({ x: 400, y: 166 }, 825, 355);
   }
   draw() {
     if (!this.surface || !this.ship) return;

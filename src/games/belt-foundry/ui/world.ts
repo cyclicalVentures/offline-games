@@ -6,7 +6,12 @@ import type { Flight } from './flight';
 export function fitBelt(f: Flight, v: View, overview: boolean) {
   const z = v.map.zones[v.seat];
   const radius = overview || !z ? v.map.radius : z.radius;
-  f.fit(overview || !z ? { x: 0, y: 0 } : z, radius * 2.6, radius * 2.45);
+  const home = !overview && !!z;
+  const width = home ? radius * 1.94 : radius * 2.2;
+  const height = home ? radius * 1.74 : radius * 2.2;
+  f.fit(home ? z : { x: 0, y: 0 }, width, height);
+  if (!home) f.scale *= 4;
+  else if (f.cam.rotated) f.cam.center.x -= radius * 0.08;
   const k = Math.min(f.cam.width, f.cam.height);
   f.cam.min = k / (v.map.radius * 3);
   f.cam.max = k / 8500;

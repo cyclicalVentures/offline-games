@@ -190,7 +190,7 @@
   outline-offset: -3px;
 }
 @media (hover: hover) {
-  .bf :is(button:enabled, a, summary):hover {
+  .bf :is(button:enabled:not(.go, .hot), a, summary):hover {
     filter: brightness(1.2);
     background-color: #2f5886;
   }

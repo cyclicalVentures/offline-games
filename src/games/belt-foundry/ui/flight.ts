@@ -58,6 +58,8 @@ export class Flight {
   ) {
     const selected = this.selected(ships);
     const scene = (this.scene = new Scene(this.cam, this.scale));
+    if (this.cam.width < 530 || this.target || routes.get(selected.key)?.length)
+      scene.reserve({ x: this.cam.width / 2, y: 30 }, Math.min(this.cam.width * 0.4, 151), 29);
     decorate(scene);
     for (const site of sites)
       scene.rock(
@@ -108,6 +110,10 @@ export class Flight {
     const ship = this.selected(ships),
       site = sites.find((s) => s.key === this.target);
     const stops = routes.get(ship.key)?.length ?? 0;
+    const damage = Object.values(ship.own.modules).filter((m) => m.built && m.health < 100).length;
+    const { stored, capacity } = ship.own.energy;
+    const charge = Math.round((100 * stored) / Math.max(1, capacity));
+    const systems = `<small class="systems" aria-label="${charge}% reactor storage, ${damage} damaged modules">${icon('power')}${charge}% ${damage ? icon('build') + damage : icon('shield')}</small>`;
     const used = Object.values(ship.hold).reduce((s, n) => s + n, 0);
     const depot = this.target === 'depot';
     const armed = this.mode !== 'pan';
@@ -118,7 +124,7 @@ export class Flight {
     const context = armed
       ? `
         <div class="grow cut"><strong>${this.mode === 'formation' ? 'Draw a formation line' : 'Tap to move · Drag to face'}</strong><br>
-        <small>${stops} stops · ${this.queue ? 'Add to route' : 'Replace route'}</small></div>
+        <small>${stops} ${stops === 1 ? 'stop' : 'stops'} · ${this.queue ? 'Add to route' : 'Replace route'}</small></div>
         ${button('queue', 'Queue', 'route', this.queue ? 'active' : '')}
         ${tool('pop', 'Undo last stop', 'undo', '', !stops)}
         ${tool('clear', 'Clear route', 'clear', '', !stops)}
@@ -130,7 +136,7 @@ export class Flight {
         ${tool('browse', 'Deselect', 'close')}`
         : `
         <button class="ship-data plain" data-do="fleet">${miniature(ship.blocks)}<span><b class="cut">${esc(ship.name)}</b>
-        <small class="cut">${stops ? stops + (stops === 1 ? ' stop' : ' stops') : ship.own.activity}</small></span></button>
+        <small class="cut">${stops ? stops + (stops === 1 ? ' stop' : ' stops') : ship.own.activity}</small>${systems}</span></button>
         <button class="load plain" data-do="cargo" aria-label="Cargo">${icon('cargo')}<span>${used} / ${ship.cap}${meter(used, ship.cap, 'Cargo')}</span></button>
         <div class="grow"></div>
         ${!stops ? hint : ''}<div class="grow"></div>
