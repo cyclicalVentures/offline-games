@@ -99,6 +99,21 @@ Docking, follow, group orders, stock rules, presets and the 1 to 9 priorities ar
 
 `openSession({ mode: 'solo', name })`, then `configure({ practice: true })` and `start()`. No rivals, a rock in front, the drill not built, and materials for a drill and a Fabricator I on board. `view.practice` is true. The lesson itself is the frontend's: it watches the view for what the player did. `PRACTICE_STARTER` and `STARTER` are the two hulls.
 
+## Losing every ship
+
+A company with no ship that flies gets a new starter ship with the starting cargo in its home zone. It takes 75 seconds the first time, 75 more each further time. `me.relief` is the tick when it arrives, or `null`. Only its owner sees that. The notice `relief` says that it is there, with its number in `ship`. None comes after conceding, in practice, or to somebody who took their own last command module apart and still has a hull.
+
+## Changed since the first version of this page
+
+| Change | What it means for the interface |
+|---|---|
+| `me.relief` and the notice `relief` | New, see above. The notice needs its own words, for example "A new ship is waiting at your start" |
+| Command modules have `gyro` | Their flywheels turn a ship on the spot. `handlingOf` already counts it |
+| Flight finds its own way around rocks | `route` still holds only the stops the player set |
+| The project is about a third bigger | Always read the bills from `view.project` |
+| Rocks lie at least 22 cells apart in a field | A grown ship fits between them |
+| Fabricators share scarce ingredients | One batch for each before any gets a second. One that cannot finish a batch gives its ingredients to one that can |
+
 ## Status of the backend
 
 | Part | State |
@@ -106,5 +121,5 @@ Docking, follow, group orders, stock rules, presets and the 1 to 9 priorities ar
 | Types, catalogues, geometry, words | Ready |
 | Host simulation: flight, solid rocks, mining, bots, energy, storage, fabricators, refit, new ships, repairs, fighting, market, practice | Runs, with tests for each |
 | `openSession`, `openTable`, `openFixture` | Run on the real simulation |
-| Rival corporations | One kind, plays through its own view and normal commands, mines, makes, builds and wins. Does not trade yet and hardly fights |
-| Balance | First look only: three matches of two rivals ended after 27 to 28 minutes. All amounts can still change |
+| Rival corporations | One kind. Plays through its own view and normal commands, builds, trades a little, defends itself and wins. Never attacks first and flies one ship |
+| Balance | Measured between rivals only, see [the backend handoff](backend-handoff.md) |
