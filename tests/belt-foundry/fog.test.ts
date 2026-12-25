@@ -164,6 +164,8 @@ describe('a rock out of sight', () => {
 
     arrive();
     await table.advance(5);
+    // Drilling goes on, and the view is a moment behind it.
+    for (let i = 0; i < 6 && seen().cells.join() !== rock.rows.join(); i++) await table.advance(1);
     expect(seen()).toMatchObject({ live: true, cells: rock.rows });
     expect(Object.values(seen().stock!).reduce((a, b) => a + b, 0)).toBe(units(rock));
     expect(table.guest.view!.rocks[rock.id]).toEqual(JSON.parse(JSON.stringify(viewFor(state, 1).rocks[rock.id])));

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { CELL } from '../../src/games/belt-foundry/shared';
 import { bag, pour, total } from '../../src/games/belt-foundry/core/bag';
 import { inventory } from '../../src/games/belt-foundry/core/audit';
-import { partCentre } from '../../src/games/belt-foundry/core/hull';
+import { cellNumbers, partCentre } from '../../src/games/belt-foundry/core/hull';
+import { stand } from '../../src/games/belt-foundry/core/moves';
 import { drop, makeAsteroid, makeWreck, oreIn, spread } from '../../src/games/belt-foundry/core/rocks';
 import { PILES, PILES_KEPT } from '../../src/games/belt-foundry/core/rules';
 import { streamSeed } from '../../src/games/belt-foundry/core/random';
@@ -179,7 +180,9 @@ describe('mining', () => {
     scene.ok({ type: 'setPriority', ship: hull.id, module: drill.id, priority: 'low' });
     const { bots } = scene.state.corps[0];
     const [operator] = bots.filter((b) => b.job?.task === 'operate' && b.job.to !== 'depot' && 'part' in b.job.to && b.job.to.part === drill.id);
+    // It is back in its bunk, or it would sit down again in the same tick.
     operator.job = null;
+    stand(scene.state, operator, hull, cellNumbers(scene.part(hull, 'quarters'))[0]);
     scene.run(1);
     expect(scene.module(hull, drill).status.blockers.some((b) => b.code === 'noOperator')).toBe(true);
     scene.until(() => !scene.module(hull, drill).status.blockers.some((b) => b.code === 'noOperator'), 200);

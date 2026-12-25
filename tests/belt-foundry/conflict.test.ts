@@ -77,7 +77,9 @@ describe('a rival that meets somebody', () => {
     expect(mind().peace).toBeGreaterThan(state.tick + 1000);
     expect(b.parts.length).toBeGreaterThan(20);
     const now = inventory(state);
-    expect(now.map((n, i) => n + state.ledger.fired[i])).toEqual(all);
+    // Its machines may have run a batch meanwhile.
+    const { fired, consumed, produced } = state.ledger;
+    expect(now.map((n, i) => n + fired[i] + consumed[i] - produced[i])).toEqual(all);
   });
 
   it('leaves them alone when the odds are even or worse', () => {

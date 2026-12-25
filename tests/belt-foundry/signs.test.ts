@@ -74,7 +74,9 @@ describe('what a bot does with its hands', () => {
     scene.give(hull, { steel: 20 });
     hurt(state, hull, part, 90, partCentre(hull, part));
     const acts: string[] = [];
-    let strength = part.hp;
+    let strength = part.hp,
+      // What was seen a tick ago. A bot that is done may start on the next thing in the same tick.
+      before: { end: number | null }[] = [];
     scene.until(() => {
       const work = Object.values(scene.view().bots).flatMap((b) => (b.act?.do === 'repair' ? [b.act] : []));
       for (const b of Object.values(scene.view().bots))
@@ -87,8 +89,9 @@ describe('what a bot does with its hands', () => {
           expect(b.carrying).toBeNull();
         }
       // The strength comes when somebody is done, never before.
-      if (part.hp > strength) expect(work.some((w) => w.end === state.tick)).toBe(true);
+      if (part.hp > strength) expect(before.some((w) => w.end === state.tick)).toBe(true);
       strength = part.hp;
+      before = work;
       return events(scene.view(), 'repaired').length;
     }, 3000);
     expect(acts).toContain('pickUp steel');
