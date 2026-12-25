@@ -2,42 +2,28 @@
 
 **Not signed yet.** The code is complete and checked as far as that works without the publisher key. The key is only on the VPS. No new key was made, and nothing was published.
 
-Branch `belt-foundry/candidate-0.9.4`: Astra's `90f332c` and Mercury's `2b4a223` merged without conflicts, plus one new check and these pages. `package.json` and `release-lock.json` still say 0.9.3, because the version, the lock and the signature belong in one commit.
+Branch `belt-foundry/candidate-0.9.4-complete`. It has Astra's `90f332c`, Mercury's `2b4a223` and Astra's last files, merged without conflicts. The earlier checkpoint `23b1faa` on `belt-foundry/candidate-0.9.4` did not have the last files and stays as it is.
 
-## Missing: Astra's uncommitted files
+`package.json` says 0.9.4, as in Astra's working tree. `release-lock.json` still belongs to 0.9.3, because only signing writes it.
 
-Astra stopped in the middle of the last validation. Only commits up to `90f332c` were pushed. **Work that was not committed on the VPS is not in this branch**, and Mercury has no access to that machine. These are the files that Kenneth or Fenix named, and what this branch has instead:
+## Astra's last files
 
-| File | Here |
-|---|---|
-| `ui/cutaway.ts` | As of `73f0764` |
-| `ui/effects.ts` | As of `90f332c` |
-| `ui/belt.ts` | As of `9a7505e` |
-| `ui/inspection.ts` | As of `7af52a4`, unchanged since 0.9.2 |
-| `scripts/e2e-belt-foundry-yard.ts` | As of `0e24be8` |
-| `package.json` | Still 0.9.3. **If Astra already gave the number 0.9.4 to a signed build, take the next one** |
-| `docs/belt-foundry/overhead-animation.md` | As of `227183e` |
-| `tests/belt-foundry-overhead.test.ts` | As of `90f332c` |
-| New scripts or tests that compare pixels | Not here at all |
+Astra stopped in the middle of the last validation with 11 files that were never committed. Fenix brought them over from the VPS as one snapshot with the SHA-256 `11c1810d5ea9c9c5996aa104822489cd0a4bb0ac999423544054deb65087c856`. Every file matched its own recorded hash. They are committed unchanged as `a98bfc2` on `belt-foundry/astra-final`, on top of `90f332c`, and all 11 are byte for byte the same after the merge.
 
-Astra's 366 image comparisons and 87 tests ran on that tree, so they do not count for this branch.
+What they add:
 
-To bring the files over without losing anything, on the VPS in Astra's working tree:
-
-```sh
-git switch -c belt-foundry/astra-uncommitted
-git add -A && git status --short      # look first, no keys and no build output
-git commit -m "Save the uncommitted 0.9.4 work as it was"
-git push cv HEAD:belt-foundry/astra-uncommitted
-```
+- Storage bays light up when goods really come in or go out.
+- Recipe, steel and charge readouts turn with their machine.
+- A shield and the hull behind it can both show the same hit.
+- The bot list says what a bot really does, such as picking up, unloading or going to its post.
+- `scripts/e2e-belt-foundry-pixels.ts`: 366 comparisons of drawings in each engine.
 
 ## Sign it
 
-On the machine with the publisher key, in a fresh worktree of this branch, after Astra's files are merged:
+On the machine with the publisher key, in a fresh worktree of this branch:
 
 ```sh
 npm ci
-npm version 0.9.4 --no-git-tag-version   # the next free number if 0.9.4 is taken
 npm run release:prepare
 npm run build                            # must reproduce the same bytes
 git add package.json package-lock.json release-lock.json && git commit
@@ -57,13 +43,16 @@ Each one was built again from its own commit, without a key. The manifests have 
 | 0.9.0 | `67a506c` | `3e5a2dceef65e58dfff8afce89a4c07b51acda7724779cac156b846d7f63d463` |
 | 0.8.1 | `ba25368` | Every file equals the published tree `ec44807`, which is still what the public site serves |
 
-## Checked on this branch
+## Checked
+
+The first two rows and the graphics tests ran on the merged code. The others ran on `23b1faa`. Only graphics, the bot list and a script changed since then.
 
 Chromium 161 and WebKit 27.2, both headless on Linux.
 
 | Check | Result |
 |---|---|
-| Type check | No errors |
+| Type check | No errors, also after Astra's last files |
+| `e2e-belt-foundry-pixels.ts`, by Astra | 732 of 732 comparisons on the merged code, 366 in each engine |
 | All tests, in two halves at the same time | 421 of 421 in 62 files, first try |
 | `e2e-belt-foundry-atlas.ts`, new | Draws all 21 modules, 19 goods and energy and 13 bot actions with the real code, in both engines. All look different. Six damage levels each. Machines move only while they work. A turned room is the same picture turned, so nothing is drawn at an angle |
 | Two phones over WebRTC | 9 of 9 with each engine as host |
