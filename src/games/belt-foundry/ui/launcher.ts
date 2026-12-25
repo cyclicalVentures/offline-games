@@ -126,7 +126,8 @@ export class Launcher {
       ${l.seats.map((s) => `<div class="row"><span>${esc(s.name)}${s.you ? ' · You' : ''}</span><b class="${s.ready ? 'mint' : 'sky'}">${s.ready ? 'Ready' : s.connected ? 'Connected' : 'Waiting'}</b></div>`).join('')}
       ${
         host
-          ? `<div class="row">Industrial rivals ${tabs('rivals', Object.fromEntries(Array.from({ length: MAX_RIVALS + 1 }, (_, i) => [i, String(i)])), String(rivals))}</div>
+          ? `<small>Industrial rivals are idle in this build. Trading and production are active. Combat is unavailable.</small>
+        <div class="row">Industrial rivals ${tabs('rivals', Object.fromEntries(Array.from({ length: MAX_RIVALS + 1 }, (_, i) => [i, String(i)])), String(rivals))}</div>
         ${tabs('skill', Object.fromEntries(SKILLS.map((k) => [k, words(k)])), skill)}
         <label class="row">Map seed <input name="seed" inputmode="numeric" maxlength="10" placeholder="Random" value="${esc(this.seed)}"></label>`
           : `<span>${rivals} rivals · ${words(skill)}</span>`

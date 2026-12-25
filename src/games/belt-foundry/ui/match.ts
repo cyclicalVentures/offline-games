@@ -9,7 +9,6 @@ import {
   RECIPES,
   TASKS,
   PRESETS,
-  STANCES,
   inspect,
   frontOf,
   reasonFor,
@@ -334,7 +333,7 @@ export class Live {
   fleet() {
     const s = this.own;
     return `<div class="row">${this.field('name', 'Ship name', s.name, false)}${button('rename', 'Rename')}</div><span>Mass ${s.mass} · Speed ${cellCount(s.motion.speed)} cells/s · Brake ${cellCount(s.motion.brake)} cells/s²</span>
-      ${roster(STANCES, s.stance, 'stance')}
+      <small>Combat orders are unavailable in this build.</small>
       ${s.docked.length ? button('undock', 'Undock') : ''}
       ${this.ui.data.ships
         .filter((h) => h.own !== s)
@@ -343,10 +342,7 @@ export class Live {
             `<div class="row">${esc(h.name)}${button('dock:' + h.key, 'Dock')}${button('follow:' + h.key, 'Follow')}</div>`,
         )
         .join('')}
-      ${Object.entries(this.view.ships)
-        .filter(([, ship]) => !ship.own)
-        .map(([id, r]) => button('attack:' + id, 'Engage ' + r.name))
-        .join('')}`;
+`;
   }
   alerts() {
     return `<p>${esc(this.issue)}</p>${button('jobs', 'Work queue', 'jobs')}

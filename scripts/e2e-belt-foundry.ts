@@ -245,7 +245,12 @@ async function play(p: Page, w: number) {
   await key('market:chart');
   await check('tape');
   await key('side:buy');
-  await p.locator('[name=qty]').fill('30');
+  await key('digits:qty');
+  await key('digit:3');
+  await key('digit:0');
+  await check('keypad', w === 568 ? 'keypad' : '');
+  await key('acceptDigits');
+  assert.equal(await p.locator('[name=qty]').inputValue(), '30');
   await p.locator('[name=price]').fill('11');
   await key('review');
   await p.getByText(/Estimated 30\/30 · 310 cr/).waitFor();

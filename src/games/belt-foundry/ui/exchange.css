@@ -128,3 +128,26 @@
     padding-inline: var(--leftPad) var(--rightPad);
   }
 }
+.bf button.field-label {
+  padding-inline: 2px;
+  color: var(--sky);
+  text-align: left;
+}
+.bf .number-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr) 1.35fr;
+  grid-auto-rows: minmax(44px, 1fr);
+  gap: 5px;
+  flex: 1;
+}
+.bf .number-grid button {
+  font-size: clamp(18px, 4.6dvh, 33px);
+  padding: 3px;
+}
+.bf .number-grid [data-do='acceptDigits'] {
+  grid-row: span 2;
+  flex-direction: column;
+}
+.bf .sheet output {
+  font-size: 24px;
+}

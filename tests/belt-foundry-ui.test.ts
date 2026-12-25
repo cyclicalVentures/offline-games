@@ -1,12 +1,11 @@
 import { sample } from '../src/games/belt-foundry/ui/fixture';
-import { preview, board } from '../src/games/belt-foundry/ui/presentation';
 import { expect, it, vi } from 'vitest';
 import { Camera, heading, line, Pointers } from '../src/games/belt-foundry/ui/gestures';
 import { candles } from '../src/games/belt-foundry/ui/chart';
 import { Draft, inspectLayout, spin, overlap } from '../src/games/belt-foundry/ui/draft';
 import { Flight } from '../src/games/belt-foundry/ui/flight';
 import { Exchange } from '../src/games/belt-foundry/ui/exchange';
-import { movement, present, piece, placement } from '../src/games/belt-foundry/ui/presentation';
+import { preview, board, movement, present, piece, placement } from '../src/games/belt-foundry/ui/presentation';
 import { message } from '../src/games/belt-foundry/ui/match';
 import { parseCommand, TURN, GOODS, STARTER, frontOf, inspect } from '../src/games/belt-foundry/shared';
 import { Lesson } from '../src/games/belt-foundry/ui/lesson';
@@ -215,4 +214,15 @@ it('draws workers in local cells, halfway between successive host samples', () =
     target: { x: 2.5, y: 1.5 },
     carrying: true,
   });
+});
+it('keeps full-sized quantity keys integral and caps prices at cents without placing orders', () => {
+  const m = new Exchange();
+  for (const key of ['3', '.', '0']) m.typeDigit(key);
+  expect(m.digits).toBe('30');
+  expect(m.qty).toBe(1);
+  m.field = 'price';
+  m.replace = true;
+  for (const key of ['1', '0', '.', '0', '5', '7']) m.typeDigit(key);
+  expect(m.digits).toBe('10.05');
+  expect(m.review).toBe(false);
 });

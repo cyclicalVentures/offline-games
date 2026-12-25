@@ -87,7 +87,8 @@ try {
   await key('fleet');
   await p.locator('[name="detail.2.name"]').fill('Pioneer');
   await key('rename');
-  await key('stance:defend');
+  await key('dock:1');
+  await key('fleet');
   await key('follow:1');
   await key('cargo');
   await key('cargoItem:iron');
@@ -109,7 +110,7 @@ try {
   const more = (await log()).slice(7);
   assert.deepEqual(more.slice(0, 4), [
     { type: 'rename', ship: 2, name: 'Pioneer' },
-    { type: 'setStance', ships: [2], stance: 'defend' },
+    { type: 'dock', ship: 2, target: 1, queue: false },
     { type: 'follow', ship: 2, target: 1 },
     { type: 'setStockRule', ship: 2, good: 'iron', min: 3, max: 6 },
   ]);

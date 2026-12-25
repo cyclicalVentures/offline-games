@@ -32,6 +32,7 @@ const tips = [
 ];
 const titles: Record<string, string> = {
   menu: 'Flight menu',
+  digits: 'Enter value',
   alerts: 'Alerts',
   race: 'Project race',
   fleet: 'Fleet',
@@ -372,13 +373,21 @@ export class Bridge {
     view.inert = !!this.panel;
     const parent = this.stage.querySelector<HTMLElement>('.panels')!;
     const previous = parent.firstElementChild?.getAttribute('data-key');
+    const sheetTitle =
+      this.panel === 'digits'
+        ? { qty: 'Quantity', price: m.resting ? 'Limit price' : m.buy ? 'Cap' : 'Floor', trigger: 'Trigger' }[
+            m.field
+          ]
+        : this.live && this.panel === 'guide'
+          ? 'First delivery'
+          : titles[this.panel];
     paint(
       parent,
       !this.panel
         ? ''
         : `<div class="shade" data-key="${esc(this.panel)}">
-      <section class="sheet" role="dialog" aria-label="${esc(this.live && this.panel === 'guide' ? 'First delivery' : titles[this.panel])}">
-        <div class="row"><h2>${esc(this.live && this.panel === 'guide' ? 'First delivery' : titles[this.panel])}</h2>${tool('close', 'Close', 'close', 'plain')}</div>
+      <section class="sheet" role="dialog" aria-label="${esc(sheetTitle)}">
+        <div class="row"><h2>${esc(sheetTitle)}</h2>${this.panel === 'digits' ? `<output class="gold" aria-live="polite">${esc(m.digits) || '0'}</output>` : ''}${tool('close', 'Close', 'close', 'plain')}</div>
         <div class="scroll stack">${this.panelHtml()}</div>
       </section></div>`,
     );
@@ -532,6 +541,11 @@ export class Bridge {
       this.run(this.panel ? 'close' : 'browse', '');
       return;
     }
+    if (this.panel === 'digits' && /^[0-9.]$|^Backspace$/.test(e.key)) {
+      e.preventDefault();
+      this.run('digit', e.key === 'Backspace' ? 'back' : e.key);
+      return;
+    }
     if (!this.surface || e.target !== this.surface) return;
     const cam = this.cam;
     const delta = 45;
@@ -616,6 +630,8 @@ export class Bridge {
     const routes = this.routes.get(s.key) ?? [];
     const storage = `<div class="row"><span>Depot · ${this.deposited} + ${d.incoming} incoming</span><span>${this.space} / ${d.cap} free</span></div>${meter(this.deposited + d.incoming, d.cap, 'Depot')}`;
     switch (this.panel) {
+      case 'digits':
+        return this.market.keypad();
       case 'menu':
         if (this.live) return this.live.mission();
         return `<p>${esc(this.info)}</p>
@@ -1168,6 +1184,21 @@ export class Bridge {
           this.panel = '';
           break;
         }
+        case 'digits':
+          m.field = arg as typeof m.field;
+          m.digits = Number.isFinite(m[m.field]) ? String(m[m.field]) : '';
+          m.replace = true;
+          this.panel = 'digits';
+          break;
+        case 'digit':
+          m.typeDigit(arg);
+          break;
+        case 'acceptDigits':
+          if (Number(m.digits) > 0) {
+            m[m.field] = Number(m.digits);
+            this.panel = '';
+          }
+          break;
         case 'list':
           m.focus = false;
           break;
