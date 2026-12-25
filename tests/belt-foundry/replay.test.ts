@@ -14,9 +14,19 @@ import { MemoryStore, type Slot } from '../../src/games/belt-foundry/net/store';
 import { anyCommand } from './monkey';
 
 const fresh = (seed: number, seats = 3) =>
-  newMatch({ match: 'replay', seed, skill: 'normal', players: Array.from({ length: seats }, (_, i) => ({ name: 'S' + i, human: true })) });
+  newMatch({
+    match: 'replay',
+    seed,
+    skill: 'normal',
+    players: Array.from({ length: seats }, (_, i) => ({ name: 'S' + i, human: true })),
+  });
 /** Runs a list of commands at their ticks, optionally saving and loading along the way. */
-function play(state: State, log: { tick: number; seat: number; command: Command }[], end: number, reload = 0) {
+function play(
+  state: State,
+  log: { tick: number; seat: number; command: Command }[],
+  end: number,
+  reload = 0,
+) {
   let i = 0;
   while (state.tick < end) {
     while (log[i]?.tick === state.tick) perform(state, log[i].seat, log[i++].command);
@@ -55,20 +65,34 @@ const slot = (match: string): Slot => ({
   tick: 0,
   phase: 'playing',
   devices: [],
-  table: '',
 });
 /** One seat with ten credits facing two trusses at three credits each. */
 async function shop() {
   const state = fresh(5, 2);
   const truss = indexOf.truss;
-  state.accounts.forEach((_, owner) => [...ordersOf(state, owner)].forEach((o) => cancelOrder(state, owner, o.id)));
+  state.accounts.forEach((_, owner) =>
+    [...ordersOf(state, owner)].forEach((o) => cancelOrder(state, owner, o.id)),
+  );
   state.ledger.cashStart -= state.accounts[0].cash - 1000;
   state.accounts[0].cash = 1000;
   state.accounts[1].stock[truss] = 2;
   state.ledger.start[truss] += 2;
-  placeOrder(state, 1, { kind: 'limit', side: 'sell', good: truss, qty: 2, limit: 300, stop: null, maxSpend: null });
+  placeOrder(state, 1, {
+    kind: 'limit',
+    side: 'sell',
+    good: truss,
+    qty: 2,
+    limit: 300,
+    stop: null,
+    maxSpend: null,
+  });
   const store = new MemoryStore();
-  const authority = new Authority(state, [0, 1].map(() => ({ last: 0, receipts: [] })), slot(state.match), store);
+  const authority = new Authority(
+    state,
+    [0, 1].map(() => ({ last: 0, receipts: [] })),
+    slot(state.match),
+    store,
+  );
   await authority.flush(true);
   return { store, authority };
 }
@@ -80,7 +104,16 @@ const envelope = (seq: number, command: Command, id = 'order-' + seq): Envelope 
   hash: payloadHash(command),
   command,
 });
-const buy: Command = { type: 'placeOrder', kind: 'market', side: 'buy', good: 'truss', qty: 2, limit: 300, stop: null, maxSpend: null };
+const buy: Command = {
+  type: 'placeOrder',
+  kind: 'market',
+  side: 'buy',
+  good: 'truss',
+  qty: 2,
+  limit: 300,
+  stop: null,
+  maxSpend: null,
+};
 const holdings = ({ state }: Authority) => ({
   cash: state.accounts[0].cash,
   trusses: state.accounts[0].stock[indexOf.truss],
@@ -105,7 +138,11 @@ describe('a phone that closes in the middle of a purchase', () => {
     const back = await Authority.restore(store, 'replay');
     expect(holdings(back)).toEqual(once);
     const retry = await back.submit(0, envelope(1, buy));
-    expect(retry).toMatchObject({ ok: true, seq: 1, made: { type: 'order', order: null, filled: 2, cash: 600, open: 0 } });
+    expect(retry).toMatchObject({
+      ok: true,
+      seq: 1,
+      made: { type: 'order', order: null, filled: 2, cash: 600, open: 0 },
+    });
     expect(await back.submit(0, envelope(1, buy))).toEqual(retry);
     expect(holdings(back)).toEqual(once);
     expect(problems(back.state)).toEqual([]);
@@ -168,7 +205,12 @@ it('refuses mix-ups: another match, another seat, a reused id, old numbers and b
 
 it('replays a journal of ticks and orders to the very same match', async () => {
   const store = new MemoryStore();
-  const authority = new Authority(fresh(9), [0, 1, 2].map(() => ({ last: 0, receipts: [] })), slot('replay'), store);
+  const authority = new Authority(
+    fresh(9),
+    [0, 1, 2].map(() => ({ last: 0, receipts: [] })),
+    slot('replay'),
+    store,
+  );
   await authority.flush(true);
   const streams = { monkey: streamSeed(9, 'monkey') };
   let seq = 1;

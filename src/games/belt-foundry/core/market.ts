@@ -22,7 +22,12 @@ export interface Ticket {
 export const newBooks = (): Book[] =>
   GOODS.map(() => ({ bids: [], asks: [], stops: [], last: null, volume: 0, trades: [], candles: [] }));
 
-export function newAccount(kind: Account['kind'], cash: number, capacity: number, stock: Bag = bag()): Account {
+export function newAccount(
+  kind: Account['kind'],
+  cash: number,
+  capacity: number,
+  stock: Bag = bag(),
+): Account {
   return {
     kind,
     cash,
@@ -63,11 +68,7 @@ export const freeSpace = (state: State, owner: number) => {
 
 const open = (order: Order) => order.qty - order.filled;
 const better = (a: Order, b: Order) =>
-  a.limit === b.limit
-    ? a.sequence < b.sequence
-    : a.side === 'buy'
-      ? a.limit > b.limit
-      : a.limit < b.limit;
+  a.limit === b.limit ? a.sequence < b.sequence : a.side === 'buy' ? a.limit > b.limit : a.limit < b.limit;
 
 export function* ordersOf(state: State, owner: number): Generator<Order> {
   for (const book of state.books)
@@ -267,17 +268,23 @@ export function marketProblems(state: State): string[] {
         incoming += open(order);
       } else held[order.good] += open(order);
     }
-    if (cash !== account.cashHeld) problems.push(`account ${owner} holds ${account.cashHeld}, orders ${cash}`);
-    if (incoming !== account.incoming) problems.push(`account ${owner} space ${account.incoming}, orders ${incoming}`);
+    if (cash !== account.cashHeld)
+      problems.push(`account ${owner} holds ${account.cashHeld}, orders ${cash}`);
+    if (incoming !== account.incoming)
+      problems.push(`account ${owner} space ${account.incoming}, orders ${incoming}`);
     held.forEach((n, good) => {
-      if (n !== account.held[good]) problems.push(`account ${owner} ${GOODS[good]} held ${account.held[good]}, orders ${n}`);
-      if (n > account.stock[good]) problems.push(`account ${owner} promised more ${GOODS[good]} than it owns`);
+      if (n !== account.held[good])
+        problems.push(`account ${owner} ${GOODS[good]} held ${account.held[good]}, orders ${n}`);
+      if (n > account.stock[good])
+        problems.push(`account ${owner} promised more ${GOODS[good]} than it owns`);
     });
     if (account.cashHeld < 0 || account.cashHeld > account.cash) problems.push(`account ${owner} cash`);
-    if (total(account.stock) + account.incoming > account.capacity) problems.push(`account ${owner} is over capacity`);
+    if (total(account.stock) + account.incoming > account.capacity)
+      problems.push(`account ${owner} is over capacity`);
   });
   state.books.forEach((book, good) => {
-    if (book.bids[0] && book.asks[0] && book.bids[0].limit >= book.asks[0].limit) problems.push(`${GOODS[good]} book is crossed`);
+    if (book.bids[0] && book.asks[0] && book.bids[0].limit >= book.asks[0].limit)
+      problems.push(`${GOODS[good]} book is crossed`);
     for (const side of [book.bids, book.asks])
       for (let i = 1; i < side.length; i++)
         if (!better(side[i - 1], side[i])) problems.push(`${GOODS[good]} book is out of order`);

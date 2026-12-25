@@ -17,7 +17,22 @@ import {
 import { total } from './bag';
 import { loading } from './crew';
 import { scrap } from './debris';
-import { cellNumbers, defOf, draw, hasCommand, holdSpace, hullOf, linksOf, motionNow, numberOf, partOf, perTick, planOf, sound, working } from './hull';
+import {
+  cellNumbers,
+  defOf,
+  draw,
+  hasCommand,
+  holdSpace,
+  hullOf,
+  linksOf,
+  motionNow,
+  numberOf,
+  partOf,
+  perTick,
+  planOf,
+  sound,
+  working,
+} from './hull';
 import { notify } from './notices';
 import { ARRIVE, ORE_BIN, RECALL } from './rules';
 import type { Deposit, Hull, Part, State, Waypoint } from './state';
@@ -36,14 +51,17 @@ function crewHome(state: State, hull: Hull): boolean {
   });
 }
 const crossing = (state: State, hull: Hull) =>
-  state.corps[hull.owner].workers.some((w) => w.step > 0 && w.hull !== w.toHull && (w.hull === hull.id || w.toHull === hull.id));
+  state.corps[hull.owner].workers.some(
+    (w) => w.step > 0 && w.hull !== w.toHull && (w.hull === hull.id || w.toHull === hull.id),
+  );
 
 function advance(state: State, hull: Hull) {
   const links = linksOf(state, hull);
   const next = hull.route[0] as Waypoint | undefined;
   if (links.length) {
     hull.vx = hull.vy = 0;
-    if (next && hull.leaving === null && !(state.tick % 5) && !loading(state, hull)) hull.leaving = state.tick;
+    if (next && hull.leaving === null && !(state.tick % 5) && !loading(state, hull))
+      hull.leaving = state.tick;
     if (hull.leaving !== null) part(state, hull);
     return;
   }
@@ -67,7 +85,11 @@ function advance(state: State, hull: Hull) {
 /** Already where the waypoint wants it, so robots may keep working outside. */
 function holdsStation(state: State, hull: Hull, next: Waypoint): boolean {
   const goal = goalOf(state, hull, next);
-  return !!goal && distance(hull.x, hull.y, goal.x, goal.y) <= ARRIVE.near && Math.abs(hull.vx) + Math.abs(hull.vy) <= ARRIVE.slow;
+  return (
+    !!goal &&
+    distance(hull.x, hull.y, goal.x, goal.y) <= ARRIVE.near &&
+    Math.abs(hull.vx) + Math.abs(hull.vy) <= ARRIVE.slow
+  );
 }
 
 /** Lets go once robots are back on their own side, or after waiting long enough. */
@@ -114,8 +136,10 @@ export function goalOf(state: State, hull: Hull, point: Waypoint): Pose | null {
   if (point.kind === 'attack') return null;
   const far = distance(hull.x, hull.y, other.x, other.y);
   // Trail the leader, or stay put when already close behind it.
-  if (far <= gap + 2 * CELL && far >= gap - 2 * CELL && !other.vx && !other.vy) return { x: hull.x, y: hull.y, heading: hull.heading };
-  const back = far > 1 ? headingTo(hull.x - other.x, hull.y - other.y) : wrapHeading(other.heading + TURN / 2);
+  if (far <= gap + 2 * CELL && far >= gap - 2 * CELL && !other.vx && !other.vy)
+    return { x: hull.x, y: hull.y, heading: hull.heading };
+  const back =
+    far > 1 ? headingTo(hull.x - other.x, hull.y - other.y) : wrapHeading(other.heading + TURN / 2);
   return {
     x: Math.round(other.x + cosine(back) * gap),
     y: Math.round(other.y + sine(back) * gap),
@@ -127,7 +151,8 @@ export function goalOf(state: State, hull: Hull, point: Waypoint): Pose | null {
 export function besideDeposit(hull: Hull, deposit: Deposit, from: Cell): Pose {
   const { radius, miners } = planOf(hull);
   const gap = deposit.radius + radius + CELL;
-  const away = from.x === deposit.x && from.y === deposit.y ? 0 : headingTo(from.x - deposit.x, from.y - deposit.y);
+  const away =
+    from.x === deposit.x && from.y === deposit.y ? 0 : headingTo(from.x - deposit.x, from.y - deposit.y);
   const arm = miners.find(working) ?? miners[0];
   return {
     x: Math.round(deposit.x + cosine(away) * gap),
@@ -268,7 +293,10 @@ export function dockPose(target: Hull, theirs: Part, hull: Hull, mine: Part): Po
   const quarter = (theirs.rot + 2 - mine.rot + 4) % 4;
   const heading = wrapHeading(target.heading + quarter * (TURN / 4));
   const [front] = frontOf(theirs);
-  const at = turnPoint(target.heading, { x: (front.x + 0.5) * CELL - target.pivot.x, y: (front.y + 0.5) * CELL - target.pivot.y });
+  const at = turnPoint(target.heading, {
+    x: (front.x + 0.5) * CELL - target.pivot.x,
+    y: (front.y + 0.5) * CELL - target.pivot.y,
+  });
   const own = centreOf(mine);
   const offset = turnPoint(heading, { x: own.x - hull.pivot.x, y: own.y - hull.pivot.y });
   return { x: Math.round(target.x + at.x - offset.x), y: Math.round(target.y + at.y - offset.y), heading };
@@ -295,8 +323,16 @@ function placedCells(theirs: Part, hull: Pick<Hull, 'parts'>, mine: Part): numbe
   );
 }
 /** True when nothing already at the target is in the way. */
-export function fitsBeside(state: State, target: Hull, theirs: Part, hull: Pick<Hull, 'parts'>, mine: Part): boolean {
-  const taken = new Set(target.parts.flatMap((p) => cellNumbers(p).map((n) => key(cellOf(n).x, cellOf(n).y))));
+export function fitsBeside(
+  state: State,
+  target: Hull,
+  theirs: Part,
+  hull: Pick<Hull, 'parts'>,
+  mine: Part,
+): boolean {
+  const taken = new Set(
+    target.parts.flatMap((p) => cellNumbers(p).map((n) => key(cellOf(n).x, cellOf(n).y))),
+  );
   for (const { a, b } of state.links)
     for (const [here, there] of [
       [a, b],
@@ -315,10 +351,16 @@ export const freeAirlocks = (state: State, hull: Hull) =>
     (p) =>
       p.type === 'airlock' &&
       sound(p) &&
-      !state.links.some((l) => (l.a.hull === hull.id && l.a.part === p.id) || (l.b.hull === hull.id && l.b.part === p.id)),
+      !state.links.some(
+        (l) => (l.a.hull === hull.id && l.a.part === p.id) || (l.b.hull === hull.id && l.b.part === p.id),
+      ),
   );
 /** The nearest pair of free airlocks that lets two hulls meet. */
-export function pairing(state: State, hull: Hull, target: Hull): { airlocks: [number, number]; pose: Pose } | null {
+export function pairing(
+  state: State,
+  hull: Hull,
+  target: Hull,
+): { airlocks: [number, number]; pose: Pose } | null {
   let best: { airlocks: [number, number]; pose: Pose } | null = null,
     near = Infinity;
   for (const theirs of freeAirlocks(state, target))
@@ -342,13 +384,22 @@ function dockWith(state: State, hull: Hull, next: Waypoint, goal: Pose) {
   // Line up a few cells out, then slide straight in.
   const out = wrapHeading(target.heading + theirs.rot * (TURN / 4));
   const side = (hull.x - goal.x) * -sine(out) + (hull.y - goal.y) * cosine(out);
-  const lined = Math.abs(side) < CELL / 2 && Math.abs(turnBetween(hull.heading, goal.heading)) < ARRIVE.turned * 2;
+  const lined =
+    Math.abs(side) < CELL / 2 && Math.abs(turnBetween(hull.heading, goal.heading)) < ARRIVE.turned * 2;
   const approach = lined
     ? goal
-    : { x: Math.round(goal.x + cosine(out) * 4 * CELL), y: Math.round(goal.y + sine(out) * 4 * CELL), heading: goal.heading };
+    : {
+        x: Math.round(goal.x + cosine(out) * 4 * CELL),
+        y: Math.round(goal.y + sine(out) * 4 * CELL),
+        heading: goal.heading,
+      };
   if (!steer(state, hull, approach, true) || !lined) return;
   if (target.vx || target.vy) return;
-  if (!freeAirlocks(state, target).includes(theirs) || !freeAirlocks(state, hull).includes(mine) || !fitsBeside(state, target, theirs, hull, mine)) {
+  if (
+    !freeAirlocks(state, target).includes(theirs) ||
+    !freeAirlocks(state, hull).includes(mine) ||
+    !fitsBeside(state, target, theirs, hull, mine)
+  ) {
     const other = pairing(state, hull, target);
     if (other) next.airlocks = other.airlocks;
     else hull.route.shift();

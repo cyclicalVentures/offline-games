@@ -73,7 +73,15 @@ export function viewFor(state: State, seat: number): View {
       const hull = state.hulls.find((h) => h.id === c.hull);
       if (hull) ships[c.id] = rivalShip(state, corp, hull, c.sighting);
     } else if (c.marked)
-      contacts[c.id] = { owner: c.owner, name: c.name, x: c.x, y: c.y, heading: c.heading, radius: c.radius, seen: c.seen };
+      contacts[c.id] = {
+        owner: c.owner,
+        name: c.name,
+        x: c.x,
+        y: c.y,
+        heading: c.heading,
+        radius: c.radius,
+        seen: c.seen,
+      };
   }
   const deposits: View['deposits'] = {};
   for (const f of corp.finds)
@@ -93,9 +101,18 @@ export function viewFor(state: State, seat: number): View {
   const news: View['news'] = {};
   for (const c of state.contracts)
     if (c.state !== 'hidden')
-      news[c.id] = { good: GOODS[c.good], qty: c.qty, filled: c.filled, price: c.price, opens: c.opens, closes: c.closes, state: c.state };
+      news[c.id] = {
+        good: GOODS[c.good],
+        qty: c.qty,
+        filled: c.filled,
+        price: c.price,
+        opens: c.opens,
+        closes: c.closes,
+        state: c.state,
+      };
   const feed: View['feed'] = {};
-  for (const { id, good, ...line } of corp.notices) feed[id] = good === undefined ? line : { ...line, good: GOODS[good] };
+  for (const { id, good, ...line } of corp.notices)
+    feed[id] = good === undefined ? line : { ...line, good: GOODS[good] };
   return {
     contract: CONTRACT,
     match: state.match,
@@ -125,23 +142,42 @@ export function viewFor(state: State, seat: number): View {
 function corpView(state: State, corp: Corp): CorpView {
   let best = -1;
   let project = Object.fromEntries(
-    PROJECT.map((type) => [type, { installed: 0, needed: total(bag(state.project.bom[type])), online: false }]),
+    PROJECT.map((type) => [
+      type,
+      { installed: 0, needed: total(bag(state.project.bom[type])), online: false },
+    ]),
   ) as CorpView['project'];
   for (const hull of hullsOf(state, corp.seat)) {
     const found = Object.fromEntries(
       PROJECT.map((type) => {
         const part = hull.parts.find((p) => p.type === type);
         const needed = total(bag(state.project.bom[type]));
-        return [type, { installed: part ? total(part.made) : 0, needed, online: !!part && working(part) && part.energy > 0 }];
+        return [
+          type,
+          {
+            installed: part ? total(part.made) : 0,
+            needed,
+            online: !!part && working(part) && part.energy > 0,
+          },
+        ];
       }),
     ) as Record<ProjectModule, CorpView['project'][ProjectModule]>;
-    const score = PROJECT.reduce((sum, type) => sum + found[type].installed + (found[type].online ? 1000 : 0), 0);
+    const score = PROJECT.reduce(
+      (sum, type) => sum + found[type].installed + (found[type].online ? 1000 : 0),
+      0,
+    );
     if (score > best) {
       best = score;
       project = found;
     }
   }
-  return { name: corp.name, human: corp.human, project, conceded: corp.conceded, offersDraw: corp.offersDraw };
+  return {
+    name: corp.name,
+    human: corp.human,
+    project,
+    conceded: corp.conceded,
+    offersDraw: corp.offersDraw,
+  };
 }
 
 function account(state: State, corp: Corp): View['me'] {
@@ -151,7 +187,8 @@ function account(state: State, corp: Corp): View['me'] {
   const orders: View['me']['orders'] = {};
   for (const order of [...mine.closed, ...ordersOf(state, corp.seat)]) orders[order.id] = orderView(order);
   const outside: View['me']['outside'] = {};
-  for (const worker of corp.workers) if (!worker.hull) outside[worker.id] = workerView(state, corp.seat, worker);
+  for (const worker of corp.workers)
+    if (!worker.hull) outside[worker.id] = workerView(state, corp.seat, worker);
   return {
     cash: mine.cash,
     cashHeld: mine.cashHeld,
@@ -164,7 +201,10 @@ function account(state: State, corp: Corp): View['me'] {
     },
     orders,
     fills: Object.fromEntries(
-      mine.fills.map((f) => [f.id, { tick: f.tick, order: f.order, side: f.side, good: GOODS[f.good], qty: f.qty, price: f.price }]),
+      mine.fills.map((f) => [
+        f.id,
+        { tick: f.tick, order: f.order, side: f.side, good: GOODS[f.good], qty: f.qty, price: f.price },
+      ]),
     ),
     outside,
   };
@@ -217,7 +257,14 @@ function rivalShip(state: State, corp: Corp, hull: Hull, sighting: number): Riva
   for (const part of hull.parts)
     // A plan nobody has started on is invisible to others.
     if (part.phase !== 'planned' || total(part.made))
-      modules[part.id] = { type: part.type, x: part.x, y: part.y, rot: part.rot, built: part.phase === 'built', health: health(part) };
+      modules[part.id] = {
+        type: part.type,
+        x: part.x,
+        y: part.y,
+        rot: part.rot,
+        built: part.phase === 'built',
+        health: health(part),
+      };
   return { own: false, ...base(hull, sighting, docked), at: state.tick, modules };
 }
 
@@ -257,7 +304,8 @@ function ownShip(state: State, corp: Corp, hull: Hull, claims: Claims): OwnShipV
   const modules: Record<ModuleId, OwnModuleView> = {};
   for (const part of hull.parts) modules[part.id] = ownModule(state, hull, part, claims);
   const workers: OwnShipView['workers'] = {};
-  for (const worker of corp.workers) if (worker.hull === hull.id) workers[worker.id] = workerView(state, corp.seat, worker);
+  for (const worker of corp.workers)
+    if (worker.hull === hull.id) workers[worker.id] = workerView(state, corp.seat, worker);
   const deposit = corp.finds.find((f) => f.deposit === hull.mining);
   const target = hull.target && corp.contacts.find((c) => c.hull === hull.target!.hull);
   return {
@@ -281,7 +329,13 @@ function ownShip(state: State, corp: Corp, hull: Hull, claims: Claims): OwnShipV
       TASKS.map((t) => [t, hull.priorities[t] ?? PRESET_PRIORITIES[hull.preset][t]]),
     ) as Record<Task, number>,
     modules,
-    cargo: { capacity, stock: toStock(stock), held: toStock(held), incoming, unreachable: toStock(unreachable) },
+    cargo: {
+      capacity,
+      stock: toStock(stock),
+      held: toStock(held),
+      incoming,
+      unreachable: toStock(unreachable),
+    },
     energy: {
       output,
       delivered: Math.round(delivered.reduce((a, b) => a + b, 0) / 10),
@@ -365,12 +419,23 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims): OwnMod
   if (part.hold) view.output = toStock(part.hold);
   else if (part.output) view.output = toStock(part.output);
   if (def.factory) {
-    const { good, limit, left, retool, recent } = part.factory ?? { good: null, limit: null, left: 0, retool: 0, recent: [] };
+    const { good, limit, left, retool, recent } = part.factory ?? {
+      good: null,
+      limit: null,
+      left: 0,
+      retool: 0,
+      recent: [],
+    };
     const batch = good === null ? null : BATCHES[good]!;
     view.factory = {
       good: good === null ? null : (GOODS[good] as MadeGood),
       limit,
-      progress: left && batch ? Math.round(((batch.ticks - left) * 100) / batch.ticks) : retool ? Math.round(((RETOOL - retool) * 100) / RETOOL) : 0,
+      progress:
+        left && batch
+          ? Math.round(((batch.ticks - left) * 100) / batch.ticks)
+          : retool
+            ? Math.round(((RETOOL - retool) * 100) / RETOOL)
+            : 0,
       rate: recent.reduce((a, b) => a + b, 0) / 2,
       bestRate: batch ? (batch.output * def.factory.scale * 60 * TICK_RATE) / batch.ticks : 0,
     };
@@ -380,7 +445,10 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims): OwnMod
     view.site = {
       delivered: toStock(part.made),
       missing: part.phase === 'removing' ? {} : toStock(bom.map((n, g) => Math.max(0, n - part.made[g]))),
-      progress: part.phase === 'built' ? health(part) : Math.min(100, Math.round((part.work * 100) / (def.work * (part.phase === 'removing' ? 5 : 10)))),
+      progress:
+        part.phase === 'built'
+          ? health(part)
+          : Math.min(100, Math.round((part.work * 100) / (def.work * (part.phase === 'removing' ? 5 : 10)))),
     };
   }
   return view;
@@ -410,21 +478,45 @@ function workerView(state: State, owner: number, worker: Worker): WorkerView {
     const door = worker.door && spotPart(state, worker.door);
     const goal = door ? doorstep(door.hull, door.part) : state.world.depot;
     const far = distance(from.x, from.y, goal.x, goal.y);
-    at = { space: true, from, to: { x: Math.round(goal.x), y: Math.round(goal.y) }, start: state.tick, end: state.tick + Math.max(1, Math.ceil(far / OUTSIDE)) };
+    at = {
+      space: true,
+      from,
+      to: { x: Math.round(goal.x), y: Math.round(goal.y) },
+      start: state.tick,
+      end: state.tick + Math.max(1, Math.ceil(far / OUTSIDE)),
+    };
   } else if (worker.step && worker.hull === worker.toHull)
-    at = { ship: worker.hull % HULLS_EACH, from: middle(worker.cell), to: middle(worker.toCell), start: state.tick - (WALK - worker.step), end: state.tick + worker.step };
-  else at = { ship: worker.hull % HULLS_EACH, from: middle(worker.cell), to: middle(worker.cell), start: state.tick, end: state.tick };
+    at = {
+      ship: worker.hull % HULLS_EACH,
+      from: middle(worker.cell),
+      to: middle(worker.toCell),
+      start: state.tick - (WALK - worker.step),
+      end: state.tick + worker.step,
+    };
+  else
+    at = {
+      ship: worker.hull % HULLS_EACH,
+      from: middle(worker.cell),
+      to: middle(worker.cell),
+      start: state.tick,
+      end: state.tick,
+    };
   return {
     home: worker.home % HULLS_EACH,
     at,
-    carrying: worker.n ? { good: GOODS[worker.good!], n: worker.n } : worker.packet ? { energy: worker.packet } : null,
+    carrying: worker.n
+      ? { good: GOODS[worker.good!], n: worker.n }
+      : worker.packet
+        ? { energy: worker.packet }
+        : null,
     task: job?.task ?? null,
     step: job?.step ?? null,
     stranded: !worker.hull && !worker.door && !hullsOf(state, owner).some((h) => inReach(state, h)),
   };
 }
 
-const place = (spot: Spot): Place => (spot === 'depot' ? 'depot' : { ship: spot.hull % HULLS_EACH, module: spot.part });
+const place = (spot: Spot): Place =>
+  spot === 'depot' ? 'depot' : { ship: spot.hull % HULLS_EACH, module: spot.part };
 
 function work(state: State, corp: Corp, hull: Hull, ways: Walkways, claims: Claims): WorkView[] {
   const list: WorkView[] = [];
@@ -455,7 +547,9 @@ function work(state: State, corp: Corp, hull: Hull, ways: Walkways, claims: Clai
       good: need.good === null ? null : GOODS[need.good],
       n: need.n,
       from: need.from && place(need.from),
-      to: need.to ? place(need.to) : place({ hull: (need.toHull ?? hull).id, part: planOf(need.toHull ?? hull).holds[0]?.id ?? 0 }),
+      to: need.to
+        ? place(need.to)
+        : place({ hull: (need.toHull ?? hull).id, part: planOf(need.toHull ?? hull).holds[0]?.id ?? 0 }),
       priority: need.priority,
       urgent: need.urgent,
       since: need.since,
@@ -480,7 +574,13 @@ function transfers(state: State, corp: Corp, hull: Hull, ways: Walkways, claims:
       if (stuck.length && stuck.every((s) => s === 'noStock')) status = 'noStock';
       else if (stuck.length && stuck.every((s) => s === 'noRoom' || s === 'noStock')) status = 'noRoom';
     }
-    list[t.id] = { with: t.with === 'depot' ? 'depot' : t.with % HULLS_EACH, load: toStock(t.load), unload: toStock(t.unload), moved: t.moved, state: status };
+    list[t.id] = {
+      with: t.with === 'depot' ? 'depot' : t.with % HULLS_EACH,
+      load: toStock(t.load),
+      unload: toStock(t.unload),
+      moved: t.moved,
+      state: status,
+    };
   }
   return list;
 }
@@ -492,7 +592,14 @@ function shots(state: State, corp: Corp): View['shots'] {
   const list: View['shots'] = {};
   for (const s of state.shots)
     if (seen(s.from.hull) || seen(s.target.hull))
-      list[s.id] = { weapon: s.weapon, from: { x: s.from.x, y: s.from.y }, to: { x: s.x, y: s.y }, fired: s.fired, lands: s.lands, result: s.result };
+      list[s.id] = {
+        weapon: s.weapon,
+        from: { x: s.from.x, y: s.from.y },
+        to: { x: s.x, y: s.y },
+        fired: s.fired,
+        lands: s.lands,
+        result: s.result,
+      };
   return list;
 }
 

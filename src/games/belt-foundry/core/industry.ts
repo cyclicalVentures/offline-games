@@ -1,7 +1,18 @@
 import { distance, isProject, type ModuleStatus } from '../shared';
 import { BATCHES, KINDS, STEEL, total } from './bag';
 import { limited, taken } from './crew';
-import { accessOf, defOf, draw, hasCommand, meter, numberOf, partCentre, perTick, sound, working } from './hull';
+import {
+  accessOf,
+  defOf,
+  draw,
+  hasCommand,
+  meter,
+  numberOf,
+  partCentre,
+  perTick,
+  sound,
+  working,
+} from './hull';
 import { notify } from './notices';
 import { BATCHES_KEPT, DEBRIS_SPEED, ORE_BIN, RETOOL } from './rules';
 import type { Deposit, Hull, Part, State } from './state';
@@ -96,7 +107,12 @@ export function exhausted(state: State, deposit: Deposit) {
     if (hull.mining === deposit.id) {
       hull.mining = null;
       const find = state.corps[hull.owner].finds.find((f) => f.deposit === deposit.id);
-      notify(state, hull.owner, { code: 'depositEmpty', urgent: false, ship: numberOf(hull), deposit: find?.id });
+      notify(state, hull.owner, {
+        code: 'depositEmpty',
+        urgent: false,
+        ship: numberOf(hull),
+        deposit: find?.id,
+      });
     }
 }
 
@@ -125,7 +141,8 @@ export function statusOf(state: State, hull: Hull, part: Part): ModuleStatus {
     if (total(part.output!) >= ORE_BIN) return 'outputFull';
     return part.energy >= def.energy!.use / 10 ? 'working' : 'noEnergy';
   }
-  if (def.thrust) return !part.energy ? 'noEnergy' : hull.route.length && hasCommand(hull) ? 'working' : 'idle';
+  if (def.thrust)
+    return !part.energy ? 'noEnergy' : hull.route.length && hasCommand(hull) ? 'working' : 'idle';
   if (def.weapon) {
     if (part.energy < def.weapon.energy) return 'noEnergy';
     if (def.weapon.steel && part.input![STEEL] < def.weapon.steel) return 'noInput';

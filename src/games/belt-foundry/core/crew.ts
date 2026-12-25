@@ -106,7 +106,8 @@ function claim(claims: Claims, job: Job) {
   } else {
     const good = job.good!;
     if (before && job.from === 'depot') claims.depotOut[good] += job.n;
-    else if (before && job.from) bagIn(claims.out, at(job.from as { hull: number; part: number }))[good] += job.n;
+    else if (before && job.from)
+      bagIn(claims.out, at(job.from as { hull: number; part: number }))[good] += job.n;
     if (job.to === 'depot') claims.depotIn += job.n;
     else bagIn(claims.into, at(job.to))[good] += job.n;
     if (job.transfer) {
@@ -193,7 +194,8 @@ export function needsOf(state: State, corp: Corp, ways: Walkways, claims: Claims
       to: null,
       fromHull: null,
       toHull: null,
-      priority: priorityOf(hull, task, part) + Math.min(MAX_AGEING, Math.floor((state.tick - since) / AGEING)),
+      priority:
+        priorityOf(hull, task, part) + Math.min(MAX_AGEING, Math.floor((state.tick - since) / AGEING)),
       urgent: false,
       since,
       transfer: null,
@@ -208,7 +210,8 @@ export function needsOf(state: State, corp: Corp, ways: Walkways, claims: Claims
   for (const hull of ways.hulls)
     for (const part of hull.parts) {
       if (part.phase === 'built' && part.hold)
-        for (let g = 0; g < KINDS; g++) spare[g] += part.hold[g] - (claims.out.get(at({ hull: hull.id, part: part.id }))?.[g] ?? 0);
+        for (let g = 0; g < KINDS; g++)
+          spare[g] += part.hold[g] - (claims.out.get(at({ hull: hull.id, part: part.id }))?.[g] ?? 0);
       if (part.phase === 'planned' || part.hp < defOf(part).integrity) sites = true;
     }
   if (sites && nearDepot)
@@ -266,7 +269,8 @@ export function needsOf(state: State, corp: Corp, ways: Walkways, claims: Claims
       }
       if (def.weapon?.bin && part.on) {
         const short = def.weapon.bin - part.input![STEEL] - into[STEEL];
-        if (short >= Math.min(STACK, def.weapon.bin / 2)) add(hull, 'ammo', 'goods', STEEL, short, { part, to: spot });
+        if (short >= Math.min(STACK, def.weapon.bin / 2))
+          add(hull, 'ammo', 'goods', STEEL, short, { part, to: spot });
       }
       if (part.factory) {
         const { good, left, next, retool } = part.factory;
@@ -342,7 +346,14 @@ function shipments(
   hull: Hull,
   claims: Claims,
   nearDepot: boolean,
-  add: (h: Hull, t: Task, k: Job['kind'], g: number, n: number, rest: Partial<Need> & { id?: string }) => void,
+  add: (
+    h: Hull,
+    t: Task,
+    k: Job['kind'],
+    g: number,
+    n: number,
+    rest: Partial<Need> & { id?: string },
+  ) => void,
 ) {
   for (const transfer of hull.transfers) {
     const other = transfer.with === 'depot' ? null : hullOf(state, transfer.with);
@@ -417,7 +428,8 @@ export function choose(
   const account = state.accounts[corp.seat];
   const spare = (hull: Hull, part: Part, good: number) =>
     takeable(part, good) - (claims.out.get(nodeKey(hull.id, part.id))?.[good] ?? 0);
-  const room = (hull: Hull, part: Part) => holdSpace(part) - total(claims.into.get(nodeKey(hull.id, part.id)) ?? none);
+  const room = (hull: Hull, part: Part) =>
+    holdSpace(part) - total(claims.into.get(nodeKey(hull.id, part.id)) ?? none);
 
   // Where it can end up.
   const targets: { spot: Spot; steps: Int32Array; most: number }[] = [];
@@ -434,14 +446,23 @@ export function choose(
       if (!sound(part)) continue;
       const most = room(need.toHull!, part);
       if (most > 0)
-        targets.push({ spot: { hull: need.toHull!.id, part: part.id }, steps: stepsTo(state, ways, need.toHull!, part), most });
+        targets.push({
+          spot: { hull: need.toHull!.id, part: part.id },
+          steps: stepsTo(state, ways, need.toHull!, part),
+          most,
+        });
     }
     if (!targets.length) return 'noRoom';
   }
 
   let best: Choice | null = null;
   let reason: Blocked = need.kind === 'energy' ? 'noEnergy' : 'noStock';
-  const consider = (from: Spot | null, amount: number, reach: (w: Worker) => number, onward: (steps: Int32Array) => number) => {
+  const consider = (
+    from: Spot | null,
+    amount: number,
+    reach: (w: Worker) => number,
+    onward: (steps: Int32Array) => number,
+  ) => {
     let to: (typeof targets)[number] | null = null,
       far = FAR;
     for (const target of targets) {
@@ -469,7 +490,8 @@ export function choose(
       return;
     }
     const n = Math.min(amount, to.most, need.n, need.kind === 'energy' ? PACKET : STACK);
-    if (n > 0 && (!best || near + far < best.cost)) best = { worker: who, from, to: to.spot, n, cost: near + far };
+    if (n > 0 && (!best || near + far < best.cost))
+      best = { worker: who, from, to: to.spot, n, cost: near + far };
   };
   const walk = (steps: Int32Array) => (w: Worker) => {
     if (w.atDepot) return FAR;
@@ -547,16 +569,22 @@ export function choose(
 function assign(state: State, corp: Corp, ways: Walkways, claims: Claims) {
   const near = depotWays(state, ways).exits.length > 0;
   const here = (hull: number) => ways.hulls.some((h) => h.id === hull);
-  const crew = corp.workers.filter((w) => (w.atDepot ? near && (!w.home || here(w.home)) : !w.out && here(w.hull)));
+  const crew = corp.workers.filter((w) =>
+    w.atDepot ? near && (!w.home || here(w.home)) : !w.out && here(w.hull),
+  );
   let idle = crew.filter((w) => !w.job && !w.step && !w.n && !w.packet && !recalled(state, w));
   // Without a free robot, requests still need to age now and then.
   if (!idle.length && (state.tick + ways.hulls[0].id) % 10) return;
   const needs = needsOf(state, corp, ways, claims);
   const waiting = new Set(needs);
   needs.sort((a, b) => Number(b.urgent) - Number(a.urgent) || b.priority - a.priority || a.since - b.since);
-  for (let start = 0; start < needs.length && idle.length; ) {
+  for (let start = 0; start < needs.length && idle.length;) {
     let end = start;
-    while (end < needs.length && needs[end].urgent === needs[start].urgent && needs[end].priority === needs[start].priority)
+    while (
+      end < needs.length &&
+      needs[end].urgent === needs[start].urgent &&
+      needs[end].priority === needs[start].priority
+    )
       end++;
     const tier = needs.slice(start, end);
     start = end;
@@ -603,7 +631,8 @@ function assign(state: State, corp: Corp, ways: Walkways, claims: Claims) {
     }
   }
   const prefix = new Set(ways.hulls.map((h) => String(h.id)));
-  for (const key of Object.keys(corp.waits)) if (prefix.has(key.slice(0, key.search(/[a-z]/)))) delete corp.waits[key];
+  for (const key of Object.keys(corp.waits))
+    if (prefix.has(key.slice(0, key.search(/[a-z]/)))) delete corp.waits[key];
   for (const need of waiting) corp.waits[need.key] = need.since;
 }
 
@@ -615,7 +644,12 @@ function recalled(state: State, worker: Worker): boolean {
   return !!here && here.leaving !== null && here !== home && !!home && worker.hull !== worker.home;
 }
 
-const moveSteps = (worker: Worker, ways: Walkways, steps: Int32Array, busy: Uint8Array): 'there' | 'walking' | 'waiting' | 'lost' => {
+const moveSteps = (
+  worker: Worker,
+  ways: Walkways,
+  steps: Int32Array,
+  busy: Uint8Array,
+): 'there' | 'walking' | 'waiting' | 'lost' => {
   const node = nodeOf(ways, worker.hull, worker.cell);
   if (node === undefined || steps[node] >= FAR) return 'lost';
   const left = steps[node];
@@ -683,7 +717,10 @@ function aboard(state: State, corp: Corp, worker: Worker, ways: Walkways, busy: 
     if (recalled(state, worker)) goHome(state, worker, ways, busy);
     return;
   }
-  const goal = job.kind === 'labour' || job.step === 'carrying' || job.step === 'unloading' || job.step === 'working' ? job.to : job.from!;
+  const goal =
+    job.kind === 'labour' || job.step === 'carrying' || job.step === 'unloading' || job.step === 'working'
+      ? job.to
+      : job.from!;
   if (goal === 'depot') {
     const { steps, exits } = depotWays(state, ways);
     const node = nodeOf(ways, worker.hull, worker.cell)!;
@@ -766,7 +803,10 @@ function deliver(state: State, corp: Corp, worker: Worker, hull: Hull, part: Par
   if (job.task === 'build' || job.task === 'repair') {
     if (part.phase === 'removing') n = 0;
     else {
-      n = Math.min(worker.n, Math.max(0, (bomOf(part.type, state.project)[GOODS[good]] ?? 0) - part.made[good]));
+      n = Math.min(
+        worker.n,
+        Math.max(0, (bomOf(part.type, state.project)[GOODS[good]] ?? 0) - part.made[good]),
+      );
       part.made[good] += n;
       if (!n && part.hold) n = stow(part, good, worker.n);
     }
@@ -797,7 +837,8 @@ function handOver(corp: Corp, state: State, worker: Worker, n: number) {
       const counted = Math.min(n, list[good!]);
       list[good!] -= counted;
       entry.moved += counted;
-      if (!total(entry.load) && !total(entry.unload)) hull.transfers = hull.transfers.filter((t) => t !== entry);
+      if (!total(entry.load) && !total(entry.unload))
+        hull.transfers = hull.transfers.filter((t) => t !== entry);
     }
   quit(worker);
 }
@@ -812,7 +853,10 @@ const labourLeft = (state: State, part: Part) =>
 function labour(state: State, worker: Worker, hull: Hull, part: Part) {
   const def = defOf(part);
   if (part.phase === 'built') {
-    part.hp = Math.min(repairable(state, part), part.hp + Math.max(1, Math.round(def.integrity / (def.work * 10))));
+    part.hp = Math.min(
+      repairable(state, part),
+      part.hp + Math.max(1, Math.round(def.integrity / (def.work * 10))),
+    );
     if (!labourLeft(state, part)) quit(worker);
     return;
   }
@@ -843,7 +887,8 @@ export function prepare(part: Part) {
   if (def.hold) part.hold ??= bag();
   if (def.factory || def.weapon?.bin) part.input ??= bag();
   if (def.factory || def.mining) part.output ??= bag();
-  if (def.factory) part.factory ??= { good: null, next: null, limit: null, left: 0, retool: 0, recent: Array(12).fill(0) };
+  if (def.factory)
+    part.factory ??= { good: null, next: null, limit: null, left: 0, retool: 0, recent: Array(12).fill(0) };
 }
 
 /** Exactly as many robots as the quarters hold. Robots that lost their quarters here move in first. */
@@ -853,7 +898,8 @@ function staff(state: State, hull: Hull, bed: Part, count: number) {
   const lost = corp.workers.filter((w) => !w.home && !w.retiring);
   const near = lost.filter((w) => ways.hulls.some((h) => h.id === w.hull)).slice(0, count);
   for (const worker of near) Object.assign(worker, { home: hull.id, bed: bed.id });
-  for (const worker of lost.filter((w) => !near.includes(w)).slice(0, count - near.length)) worker.retiring = true;
+  for (const worker of lost.filter((w) => !near.includes(w)).slice(0, count - near.length))
+    worker.retiring = true;
   const [cell] = accessOf(hull, bed);
   if (cell === undefined) return;
   for (let i = near.length; i < count; i++)
@@ -880,11 +926,19 @@ function staff(state: State, hull: Hull, bed: Part, count: number) {
 
 /** Clears away a part once robots have carried everything off it. */
 function dismantled(state: State, hull: Hull, part: Part) {
-  if (!taken(part) || total(part.made) || total(part.hold ?? none) || total(part.input ?? none) || total(part.output ?? none)) return;
+  if (
+    !taken(part) ||
+    total(part.made) ||
+    total(part.hold ?? none) ||
+    total(part.input ?? none) ||
+    total(part.output ?? none)
+  )
+    return;
   state.ledger.energyLost += part.energy;
   hull.parts = hull.parts.filter((p) => p !== part);
   for (const worker of state.corps[hull.owner].workers)
-    if (worker.home === hull.id && worker.bed === part.id) Object.assign(worker, { home: 0, bed: 0, retiring: true });
+    if (worker.home === hull.id && worker.bed === part.id)
+      Object.assign(worker, { home: 0, bed: 0, retiring: true });
   changed(state, hull);
 }
 
@@ -909,12 +963,19 @@ function unburden(state: State, corp: Corp, ways: Walkways, claims: Claims) {
         const def = defOf(part);
         const key = nodeKey(hull.id, part.id);
         const fits = worker.packet
-          ? (def.energy?.store ?? def.capacitor?.store ?? def.reactor?.store ?? 0) - part.energy - (claims.packetsIn.get(key) ?? 0) >= worker.packet
+          ? (def.energy?.store ?? def.capacitor?.store ?? def.reactor?.store ?? 0) -
+              part.energy -
+              (claims.packetsIn.get(key) ?? 0) >=
+            worker.packet
           : !!part.hold && holdSpace(part) - total(claims.into.get(key) ?? none) > 0;
         if (fits) consider({ hull: hull.id, part: part.id }, stepsTo(state, ways, hull, part)[node]);
       }
     const account = state.accounts[corp.seat];
-    if (!to && worker.n && account.capacity - total(account.stock) - account.incoming - claims.depotIn >= worker.n)
+    if (
+      !to &&
+      worker.n &&
+      account.capacity - total(account.stock) - account.incoming - claims.depotIn >= worker.n
+    )
       consider('depot', depotWays(state, ways).steps[node]);
     if (!to) continue;
     worker.job = {
@@ -945,7 +1006,10 @@ function goHome(state: State, worker: Worker, ways: Walkways, busy: Uint8Array) 
 /** The best airlock to come back through, for a job aboard or just to get home. */
 function doorFor(state: State, worker: Worker, where: Map<number, Walkways>) {
   const { job } = worker;
-  const inside = job && job.to !== 'depot' && job.step !== 'toSource' && job.step !== 'loading' ? spotPart(state, job.to) : null;
+  const inside =
+    job && job.to !== 'depot' && job.step !== 'toSource' && job.step !== 'loading'
+      ? spotPart(state, job.to)
+      : null;
   const home = worker.home ? hullOf(state, worker.home) : undefined;
   const wanted = inside?.hull ?? home;
   const from = worker.out ?? state.world.depot;
@@ -957,7 +1021,8 @@ function doorFor(state: State, worker: Worker, where: Map<number, Walkways>) {
     const steps = inside && stepsTo(state, ways, inside.hull, inside.part);
     for (const exit of depotWays(state, ways).exits) {
       const door = doorstep(exit.hull, exit.part);
-      const far = Math.ceil(distance(from.x, from.y, door.x, door.y) / OUTSIDE / WALK) + (steps ? steps[exit.node] : 0);
+      const far =
+        Math.ceil(distance(from.x, from.y, door.x, door.y) / OUTSIDE / WALK) + (steps ? steps[exit.node] : 0);
       if (far < near) {
         near = far;
         best = { hull: exit.hull.id, part: exit.part.id };
@@ -1091,15 +1156,44 @@ export function loading(state: State, hull: Hull): boolean {
   if (!hull.transfers.length && !hull.rules.length) return false;
   const corp = state.corps[hull.owner];
   const own = new Set(hull.transfers.map((t) => t.id));
-  if (corp.workers.some(({ job, home, hull: on }) => job?.task === 'transfer' && (job.transfer ? own.has(job.transfer.id) : home === hull.id || on === hull.id)))
+  if (
+    corp.workers.some(
+      ({ job, home, hull: on }) =>
+        job?.task === 'transfer' &&
+        (job.transfer ? own.has(job.transfer.id) : home === hull.id || on === hull.id),
+    )
+  )
     return true;
   const ways = walkwaysOf(state).find((w) => w.hulls.includes(hull))!;
   const claims = claimsOf(corp);
   const needs: Need[] = [];
-  shipments(state, ways, hull, claims, depotWays(state, ways).exits.length > 0, (h, task, kind, good, n, rest) => {
-    if (n > 0)
-      needs.push({ key: '', kind, task, hull: h, good, n, from: null, to: null, fromHull: null, toHull: null, priority: 0, urgent: false, since: 0, transfer: null, ...rest });
-  });
+  shipments(
+    state,
+    ways,
+    hull,
+    claims,
+    depotWays(state, ways).exits.length > 0,
+    (h, task, kind, good, n, rest) => {
+      if (n > 0)
+        needs.push({
+          key: '',
+          kind,
+          task,
+          hull: h,
+          good,
+          n,
+          from: null,
+          to: null,
+          fromHull: null,
+          toHull: null,
+          priority: 0,
+          urgent: false,
+          since: 0,
+          transfer: null,
+          ...rest,
+        });
+    },
+  );
   return needs.some((need) => {
     const found = choose(state, corp, ways, claims, need, []);
     return found === 'noRobot';

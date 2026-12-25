@@ -47,7 +47,12 @@ describe('robots', () => {
     t.order(0, { type: 'transfer', ship: 2, with: 'depot', load: {}, unload: { copper: 24 } });
     t.run(ticks(20));
     expect(t.stock(0, 'copper')).toBe(0);
-    expect(t.ship(0, 2).work.filter((w) => w.task === 'transfer').map((w) => w.blocked)).toEqual(['unreachable']);
+    expect(
+      t
+        .ship(0, 2)
+        .work.filter((w) => w.task === 'transfer')
+        .map((w) => w.blocked),
+    ).toEqual(['unreachable']);
     t.order(0, { type: 'build', ship: 2, modules: [put('corridor', 5, 5)] });
     // The steel of the old floor is still on board.
     t.until(() => t.stock(0, 'copper') === 24);
@@ -110,7 +115,11 @@ describe('robots', () => {
     t.run(ticks(40));
     expect(t.stock(0, 'copper')).toBe(10);
     expect(t.ship(0).cargo.stock.copper).toBe(10);
-    expect(Object.values(t.ship(0).transfers)[0]).toMatchObject({ unload: { copper: 10 }, moved: 10, state: 'noRoom' });
+    expect(Object.values(t.ship(0).transfers)[0]).toMatchObject({
+      unload: { copper: 10 },
+      moved: 10,
+      state: 'noRoom',
+    });
   });
 
   it('stay with exactly one owner and one load when their ship leaves in a hurry', () => {
@@ -161,10 +170,22 @@ describe('robots', () => {
     const [first] = t.ship(0, 2).work;
     expect(first).toMatchObject({ task: 'energy', urgent: true, to: { module: cabin.id } });
     t.order(0, { type: 'setTaskPriority', ship: 2, task: 'supply', priority: 1 });
-    t.order(0, { type: 'setActive', ship: 2, module: hull.parts.find((p) => p.type === 'quarters')!.id, on: true });
+    t.order(0, {
+      type: 'setActive',
+      ship: 2,
+      module: hull.parts.find((p) => p.type === 'quarters')!.id,
+      on: true,
+    });
     for (const worker of t.crew(0)) if (worker.home === hull.id) worker.job = null;
     t.run(1);
-    expect(Math.max(...t.ship(0, 2).work.filter((w) => w.task === 'supply').map((w) => w.priority))).toBeLessThanOrEqual(3);
+    expect(
+      Math.max(
+        ...t
+          .ship(0, 2)
+          .work.filter((w) => w.task === 'supply')
+          .map((w) => w.priority),
+      ),
+    ).toBeLessThanOrEqual(3);
   });
 });
 
@@ -219,11 +240,21 @@ it('starts every corporation alike', () => {
   for (const view of views) {
     expect(view.me.cash).toBe(views[0].me.cash);
     const ship = t.ship(view.seat);
-    expect(Object.values(ship.modules).map((m) => m.type).sort()).toEqual(STARTER.modules.map((m) => m.type).sort());
+    expect(
+      Object.values(ship.modules)
+        .map((m) => m.type)
+        .sort(),
+    ).toEqual(STARTER.modules.map((m) => m.type).sort());
     expect(ship.cargo.stock).toEqual(t.ship(0).cargo.stock);
     const known = (v: typeof view) =>
       Object.values(v.deposits)
-        .map((d) => JSON.stringify(d.stock) + Math.round(Math.hypot(d.x - t.state.world.zones[v.seat].x, d.y - t.state.world.zones[v.seat].y) / 100))
+        .map(
+          (d) =>
+            JSON.stringify(d.stock) +
+            Math.round(
+              Math.hypot(d.x - t.state.world.zones[v.seat].x, d.y - t.state.world.zones[v.seat].y) / 100,
+            ),
+        )
         .sort();
     expect(known(view)).toEqual(known(views[0]));
   }

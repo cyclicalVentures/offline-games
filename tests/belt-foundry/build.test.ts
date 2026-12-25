@@ -9,7 +9,16 @@ const top = moduleId(5, 0),
 const connect = STARTER.modules.findIndex((m) => m.type === 'airlock' && m.rot === 1);
 const bill = STARTER.modules.reduce((sum, m) => sum + units(MODULES[m.type].bom), 0);
 /** Everything one more starter needs. */
-const kit: Stock = { steel: 32, polymer: 5, coolant: 1, control: 8, motor: 7, wire: 3, exchanger: 1, battery: 4 };
+const kit: Stock = {
+  steel: 32,
+  polymer: 5,
+  coolant: 1,
+  control: 8,
+  motor: 7,
+  wire: 3,
+  exchanger: 1,
+  battery: 4,
+};
 
 const beside = () => {
   const t = table();
@@ -53,7 +62,12 @@ describe('refits', () => {
     expect(build(put('armor', -1, 1))).toBe('badLayout');
     expect(t.refuse(0, { type: 'remove', ship: 1, modules: [moduleId(3, 2)] })).toBe('lastQuarters');
     expect(t.hull(0).parts).toHaveLength(STARTER.modules.length);
-    const hull = t.spawn(0, { name: 'Dumbbell', modules: [...walk(0, 0, 4), put('smallHold', 0, 1), put('smallHold', 3, 1)] }, 0, 60_000);
+    const hull = t.spawn(
+      0,
+      { name: 'Dumbbell', modules: [...walk(0, 0, 4), put('smallHold', 0, 1), put('smallHold', 3, 1)] },
+      0,
+      60_000,
+    );
     expect(t.refuse(0, { type: 'remove', ship: 2, modules: [moduleId(2, 0)] })).toBe('keepsHull');
     expect(hull.parts.every((p) => p.phase === 'built')).toBe(true);
   });
@@ -83,7 +97,13 @@ describe('new hulls', () => {
     const t = beside();
     t.order(0, { type: 'jettison', ship: 1, stock: t.ship(0).cargo.stock });
     t.give(0, stock);
-    const made = t.order(0, { type: 'buildShip', parent: 1, airlock: top, blueprint: { ...STARTER, name: 'Second' }, connect });
+    const made = t.order(0, {
+      type: 'buildShip',
+      parent: 1,
+      airlock: top,
+      blueprint: { ...STARTER, name: 'Second' },
+      connect,
+    });
     expect(made).toEqual({ type: 'ship', ship: 2 });
     return t;
   };
@@ -110,7 +130,10 @@ describe('new hulls', () => {
     }
   });
   const hasPower = (t: ReturnType<typeof table>) =>
-    t.hull(0, 2).parts.filter((p) => p.type === 'cabin' || p.type === 'thruster').every((p) => p.energy > 200);
+    t
+      .hull(0, 2)
+      .parts.filter((p) => p.type === 'cabin' || p.type === 'thruster')
+      .every((p) => p.energy > 200);
 
   it('are never complete on purchase alone and wait for what is missing', () => {
     const t = start({ ...kit, wire: 1 });
@@ -118,7 +141,9 @@ describe('new hulls', () => {
     const ship = t.ship(0, 2);
     expect(ship.activity).toBe('underConstruction');
     expect(ship.shortage.wire).toBe(2);
-    expect(t.refuse(0, { type: 'move', moves: [{ ship: 2, x: 0, y: 0, heading: null }], queue: false })).toBe('unfinished');
+    expect(t.refuse(0, { type: 'move', moves: [{ ship: 2, x: 0, y: 0, heading: null }], queue: false })).toBe(
+      'unfinished',
+    );
   });
 
   it('fall apart into loose cargo when dropped before the first airlock stands', () => {
@@ -133,8 +158,12 @@ describe('new hulls', () => {
 
   it('cannot start where another hull is in the way', () => {
     const t = start();
-    expect(t.refuse(0, { type: 'buildShip', parent: 1, airlock: top, blueprint: STARTER, connect })).toBe('noAirlock');
-    expect(t.refuse(0, { type: 'buildShip', parent: 1, airlock: bottom, blueprint: STARTER, connect: 0 })).toBe('noAirlock');
+    expect(t.refuse(0, { type: 'buildShip', parent: 1, airlock: top, blueprint: STARTER, connect })).toBe(
+      'noAirlock',
+    );
+    expect(
+      t.refuse(0, { type: 'buildShip', parent: 1, airlock: bottom, blueprint: STARTER, connect: 0 }),
+    ).toBe('noAirlock');
   });
 });
 
@@ -185,7 +214,13 @@ describe('the project', () => {
     t.give(0, bom.warpGnc, b);
     t.order(0, { type: 'build', ship: 2, modules: project.slice(0, 2) });
     t.order(0, { type: 'build', ship: 3, modules: project.slice(2) });
-    t.until(() => [a, b].every((h) => h.parts.every((p) => p.phase === 'built' && (p.energy > 0 || !MODULES[p.type].energy))), 12_000);
+    t.until(
+      () =>
+        [a, b].every((h) =>
+          h.parts.every((p) => p.phase === 'built' && (p.energy > 0 || !MODULES[p.type].energy)),
+        ),
+      12_000,
+    );
     t.run(ticks(20));
     expect(t.state.result).toBeNull();
   });
@@ -193,7 +228,12 @@ describe('the project', () => {
   it('shares the win when two corporations finish in the same tick', () => {
     const t = table();
     for (const seat of [0, 1]) {
-      const hull = t.spawn(seat, { ...yard, modules: [...yard.modules, ...project] }, seat ? 60_000 : -60_000, 80_000);
+      const hull = t.spawn(
+        seat,
+        { ...yard, modules: [...yard.modules, ...project] },
+        seat ? 60_000 : -60_000,
+        80_000,
+      );
       for (const part of hull.parts)
         if (project.some((m) => m.type === part.type)) {
           t.state.ledger.energyUsed += part.energy;

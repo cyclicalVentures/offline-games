@@ -1,4 +1,13 @@
-import type { Blueprint, Command, Good, ModuleType, OwnShipView, Placed, Rot, Stock } from '../../src/games/belt-foundry/shared';
+import type {
+  Blueprint,
+  Command,
+  Good,
+  ModuleType,
+  OwnShipView,
+  Placed,
+  Rot,
+  Stock,
+} from '../../src/games/belt-foundry/shared';
 import { problems } from '../../src/games/belt-foundry/core/audit';
 import { bag, indexOf } from '../../src/games/belt-foundry/core/bag';
 import { holdSpace, hullOf, planOf } from '../../src/games/belt-foundry/core/hull';

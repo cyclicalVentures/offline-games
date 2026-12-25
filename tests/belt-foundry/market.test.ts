@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { GOODS, type Good, type OrderKind, type Side } from '../../src/games/belt-foundry/shared';
 import { indexOf, total } from '../../src/games/belt-foundry/core/bag';
-import { cancelOrder, freeCash, marketProblems, newAccount, newBooks, placeOrder } from '../../src/games/belt-foundry/core/market';
+import {
+  cancelOrder,
+  freeCash,
+  marketProblems,
+  newAccount,
+  newBooks,
+  placeOrder,
+} from '../../src/games/belt-foundry/core/market';
 import { roll, streamSeed } from '../../src/games/belt-foundry/core/random';
 import type { State } from '../../src/games/belt-foundry/core/state';
 
@@ -17,7 +24,13 @@ function exchange(...cash: number[]) {
     books: newBooks(),
   } as unknown as State;
   const give = (owner: number, good: Good, n: number) => (state.accounts[owner].stock[indexOf[good]] += n);
-  const order = (owner: number, side: Side, qty: number, price: number, rest: { kind?: OrderKind; stop?: number; maxSpend?: number; good?: Good } = {}) =>
+  const order = (
+    owner: number,
+    side: Side,
+    qty: number,
+    price: number,
+    rest: { kind?: OrderKind; stop?: number; maxSpend?: number; good?: Good } = {},
+  ) =>
     placeOrder(state, owner, {
       kind: rest.kind ?? 'limit',
       side,
@@ -112,7 +125,11 @@ describe('order book', () => {
     give(1, 'steel', 40);
     placed(1, 'sell', 20, 10);
     placed(1, 'sell', 20, 11);
-    expect(placed(0, 'buy', 30, 11, { kind: 'market', maxSpend: 205 })).toMatchObject({ state: 'cancelled', filled: 20, cash: credits(200) });
+    expect(placed(0, 'buy', 30, 11, { kind: 'market', maxSpend: 205 })).toMatchObject({
+      state: 'cancelled',
+      filled: 20,
+      cash: credits(200),
+    });
     expect(placed(0, 'buy', 5, 10, { kind: 'market' })).toMatchObject({ state: 'cancelled', filled: 0 });
     expect(steel().bids).toEqual([]);
     expect(state.accounts[0].cashHeld).toBe(0);
@@ -168,7 +185,8 @@ describe('order book', () => {
     const { state, give, check } = exchange(900, 900, 900, 900, 900);
     const streams = { r: streamSeed(11, 'market') };
     const pick = (n: number) => Math.floor(roll(streams, 'r') * n);
-    for (let owner = 0; owner < 5; owner++) for (const good of ['iron', 'steel', 'wire'] as const) give(owner, good, 30);
+    for (let owner = 0; owner < 5; owner++)
+      for (const good of ['iron', 'steel', 'wire'] as const) give(owner, good, 30);
     const goods = [indexOf.iron, indexOf.steel, indexOf.wire];
     const cash = state.accounts.reduce((sum, a) => sum + a.cash, 0);
     const kinds: OrderKind[] = ['limit', 'limit', 'limit', 'market', 'stop', 'stopLimit'];

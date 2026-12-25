@@ -142,8 +142,7 @@ export function occupancy(modules: readonly Placed[]): Map<number, number> {
   return taken;
 }
 
-const around = (cells: readonly Cell[]) =>
-  cells.flatMap((c) => STEPS.map((s) => key(c.x + s.x, c.y + s.y)));
+const around = (cells: readonly Cell[]) => cells.flatMap((c) => STEPS.map((s) => key(c.x + s.x, c.y + s.y)));
 
 /** Splits a hull into the pieces that still touch each other. */
 export function pieces(modules: readonly Placed[]): number[][] {

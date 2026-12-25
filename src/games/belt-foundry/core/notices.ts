@@ -18,7 +18,8 @@ export function notify(state: State, seat: number, entry: Omit<Entry, 'id' | 'ti
   if (corp.notices.some((n) => state.tick - n.tick < REPEAT && same(n))) return;
   const line: Entry = { id: corp.nextNotice++, tick: state.tick, code: entry.code, urgent: entry.urgent };
   // Leave absent fields out, so a saved match stays plain JSON.
-  for (const [key, value] of Object.entries(entry)) if (value !== undefined) (line as unknown as Record<string, unknown>)[key] = value;
+  for (const [key, value] of Object.entries(entry))
+    if (value !== undefined) (line as unknown as Record<string, unknown>)[key] = value;
   corp.notices.push(line);
   if (corp.notices.length > KEEP) corp.notices.shift();
 }
