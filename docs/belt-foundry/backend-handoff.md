@@ -4,7 +4,70 @@ For Astra, Fenix and Kenneth, from Mercury. I own `src/games/belt-foundry/core/`
 
 Nothing is released from here. Versions, signing and `npm run release:prepare` belong to the release step. The signed candidates 0.9.0 to 0.9.3 stay as they are.
 
-## Newest: what shots hit, and what bots do
+## Newest: heavy modules, the parts tree, signs on rooms and bots that go at once
+
+Branch `belt-foundry/heavy-and-tree` on the `cyclicalVentures` fork. It contains the whole 0.9.4 source from `belt-foundry/candidate-0.9.4-complete`, with Astra's last graphics changes, and everything here on top. It is not signed and not released. `package.json` says 0.10.0, because new modules are a new feature. No branch and no signed build used that number before. `release-lock.json` still belongs to 0.9.3, because only signing writes it. To sign it, follow [the steps for 0.9.4](candidate-0.9.4.md#sign-it) on this branch.
+
+What was decided, all values and the open questions are in [decisions.md](decisions.md).
+
+| Commit | What it does |
+|---|---|
+| `081f306`, `bdd9779` | A bot that is done gets its next job in the same tick |
+| `b2e221c` | The complete 0.9.4 source merged in |
+| `d5cebf4` | Light and heavy cannons, beams and shields, arcs drawn from the rules, the parts list as a file tree, signs on every room that lacks something |
+| `20a268d` | An empty shield says so. The test of what the way to a shield does to a fight |
+| `95f4a2b` | Taps in the parts list work in WebKit. Reasons are drawn once, not twice. Version 0.10.0 |
+
+`CONTRACT` is 6, because views name the new modules, and `RULES_VERSION` is 14. A match saved by 0.9.2 to 0.9.4 goes on. Its cannons, beams and shields are the light ones, and a cannon now turns all the way round and reaches 45 cells, not 50.
+
+What bots do between two jobs, old and new code on the same ships:
+
+| | Small ship | Full ship | Four ships |
+|---|---|---|---|
+| Ticks a job waits for a free bot, before | 0.42 | 0.93 | 0.93 |
+| After | 0.03 | 0.00 | 0.00 |
+| Host work in a tick, before | 0.034 ms while quiet | 0.062 ms | 0.24 ms |
+| After | 0.025 ms | 0.068 ms | about 0.35 ms |
+
+A whole match with four rivals went from 0.90 to 0.93 ms a tick. A tick may take 100 ms. Measured with `tests/belt-foundry/crew-bench.ts` on this computer, not on a phone.
+
+Matches between rivals, on the same seeds as before. The rules for light cannons changed, so fights go differently:
+
+| Matches | Shortest | Half done by | Longest | In 30 to 45 minutes | Wins by seat | Standstills | With shots |
+|---|---|---|---|---|---|---|---|
+| 24 with 2 rivals, seeds 801 to 824 | 29:17 | 34:48 | 46:15 | 88% | 11, 13 | 1 | 13% |
+| 8 with 4 rivals, seeds 701 to 708 | 30:29 | 34:16 | 35:35 | 100% | 2, 1, 2, 3 | 1 | 88%, before 50% |
+| 12 with 2 rivals, market never used, seeds 701 to 712 | 30:13 | 31:48 | 36:06 | 100% | 5, 7 | 0 | none |
+
+All 44 finish and the audit found nothing wrong. Eight matches with four rivals are too few to say if there really are more fights. Rivals build light guns only, so these matches say nothing about heavy ones.
+
+**An old problem that is fixed here only.** In WebKit a tap on a part in the builder's list did nothing. "Use" on its info page worked. The untouched 0.9.4 source has it too, and the code was the same since 0.8. No check ever tapped a part in WebKit. If Safari on an iPhone does the same as this WebKit, 0.9.4 needs `manipulate.ts` from here before it goes to phones.
+
+Checked on this branch:
+
+| Check | Result |
+|---|---|
+| Type check | No errors |
+| All tests | 454 of 454 in 66 files, in one go |
+| Every Belt Foundry browser check, 29 runs, most of them in Chromium and WebKit | All pass on `95f4a2b`: practice, fresh race, save and reopen, builder, drafts, logistics, a replacement ship, 196 phone layouts, two players over WebRTC with a landed shot, and a whole race to its winner |
+| `e2e-belt-foundry-pixels.ts`, by Astra | 732 of 732 on the complete 0.9.4. Here 810 of 810, because there are three more modules. One import changed, since the signs moved to `signs.ts` |
+| `e2e-belt-foundry-atlas.ts` | 24 modules, 19 goods and energy and 13 bot actions, all told apart, in both engines |
+| `e2e-belt-foundry-tree.ts`, new | The folders, every part reachable, touch sizes and no cut text on three phone sizes, a tap on every gun and shield, in both engines |
+| `e2e-belt-foundry-shortage.ts`, new | On a phone every room that lacks something shows it at the zoom the game starts with, healthy rooms show nothing, and a tap on each of 6 and 18 rooms gives the exact reasons, in both engines |
+| `supply-line.test.ts`, new | The way to a shield decides when the hull is first hit. See [decisions.md](decisions.md#the-way-to-a-module-decides-a-fight) |
+| Matches played for 22 minutes by the signed 0.9.2 and 0.9.3 code | Go on with this code to their end, nothing wrong in the audit. So does a fight saved by 0.9.3 with a shell in the air |
+| Bundled for production, without signature or offline install | Starts in both engines |
+
+Not checked: anything that needs a signature, such as the offline install and updating an installed app. No physical phone. WebKit on Linux is not Safari. Dragging a part out of the list was tried with touches in Chromium, but in WebKit only with a mouse.
+
+What is weak or unknown here:
+
+- **Heavy guns are not balanced.** No person and no rival has fought with them. Their values come from the 0.6 catalogue.
+- **Rivals count a heavy shield like a light one.** They may start a fight they do not win, and then break it off after 40 seconds without harm done.
+- **A ship with light and heavy guns goes as close as its shortest gun needs.** The heavy one could fire from farther away.
+- **Two neighbouring rooms of one cell can have their signs almost on top of each other** when the ship is very small on the screen. Then only the first is drawn. Zooming in shows both.
+
+## Before that: what shots hit, and what bots do
 
 Branch `belt-foundry/rock-cover` on the `cyclicalVentures` fork, from `39d458b`, with Astra's work up to `6d2ddec` merged. It is not in any signed candidate.
 
