@@ -559,9 +559,9 @@ export interface ShotView {
   to: Cell;
   fired: Tick;
   lands: Tick;
-  /** `blocked`: rock or a wreck stopped it. `to` is the spot where it did. */
+  /** `blocked`: rock, a wreck or a protected ship stopped it, and nothing was harmed. */
   result: 'flying' | 'hit' | 'shielded' | 'intercepted' | 'blocked' | 'missed';
-  /** The ship and module it struck, once it has. */
+  /** The ship and module it really struck, whatever it was aimed at. Missing while that ship is out of sight. */
   ship?: ShipId;
   module?: ModuleId;
   /** The shield module that took all of it (`shielded`) or a part of it (`hit`). */

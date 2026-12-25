@@ -1,21 +1,16 @@
 import {
   ARC,
   CELL,
-  GRID_MAX,
-  GRID_MIN,
   TICK_RATE,
   TURN,
-  cellNumber,
   distance,
   headingTo,
-  toHull,
-  toWorld,
   turnBetween,
   wrapHeading,
   type Cell,
 } from '../shared';
 import { STEEL } from './bag';
-import { inViewOf, rockOnLine } from './cover';
+import { firstOnLine, inViewOf, spares, type Contact } from './cover';
 import { hurt } from './damage';
 import {
   atPeace,
@@ -63,9 +58,9 @@ export function runCombat(state: State) {
     if (target && piloted(state, hull) && !atPeace(state, hull) && !atPeace(state, target))
       for (const gun of guns) fire(state, hull, gun, target);
   }
-  for (const shot of state.shots) if (shot.result === 'flying') travel(state, shot);
+  // The same goes for interceptors.
   for (const shot of state.shots) if (shot.result === 'flying') intercept(state, shot);
-  for (const shot of state.shots) if (shot.result === 'flying' && shot.lands <= state.tick) land(state, shot);
+  for (const shot of state.shots) if (shot.result === 'flying') travel(state, shot);
   state.shots = state.shots.filter((s) => s.result === 'flying' || state.tick - s.lands < TRACE);
 }
 
@@ -74,7 +69,7 @@ const inSight = (state: State, hull: Hull, target: number) =>
 
 /**
  * The module it was ordered to attack, or the nearest rival in range that its
- * stance lets it fire at. One behind a rock only when there is nobody else.
+ * stance lets it fire at. One behind cover only when there is nobody else.
  */
 function pickTarget(state: State, hull: Hull): Hull['target'] {
   const [order] = hull.route;
@@ -100,7 +95,7 @@ function pickTarget(state: State, hull: Hull): Hull['target'] {
   const inTheOpen = ({ rival }: { rival: Hull }) =>
     planOf(hull).guns.some((gun) => {
       const line = lineTo(state, hull, gun, rival, null);
-      return line && !line.rock;
+      return line && !line.cover;
     });
   const { rival } = (list.length > 1 && list.find(inTheOpen)) || list[0];
   return { hull: rival.id, part: null };
@@ -113,17 +108,19 @@ interface Line {
   /** Where the shot goes, and how many seconds it takes. */
   to: Cell;
   flight: number;
-  /** What lies in between. */
-  rock: Rock | null;
+  /** What lies in between and makes the gunner hold fire: rock, or a ship that should not get hurt. */
+  cover: Rock | Hull | null;
 }
 /**
  * The module a gun would fire at. An order names one, and nothing else will do.
- * Without one it takes the closest, or the closest with no rock in between.
+ * Without one it takes the closest, or the closest without cover.
  */
 function lineTo(state: State, hull: Hull, gun: Part, target: Hull, aim: number | null): Line | null {
   const weapon = defOf(gun).weapon!;
   const from = muzzle(hull, gun);
-  const seen = inViewOf(state, hull.owner);
+  const counts = inViewOf(state, hull.owner);
+  const spared = spares(state, hull, target, aim !== null);
+  const around = bodiesFor(state, hull.id);
   const line = (part: Part): Line | null => {
     const at = partCentre(target, part);
     const far = distance(from.x, from.y, at.x, at.y);
@@ -131,7 +128,9 @@ function lineTo(state: State, hull: Hull, gun: Part, target: Hull, aim: number |
     // Projectiles aim at where the target will be if it keeps going the same way.
     const flight = weapon.speed ? far / weapon.speed : 0;
     const to = { x: Math.round(at.x + target.vx * flight), y: Math.round(at.y + target.vy * flight) };
-    return { part, from, to, flight, rock: rockOnLine(state.rocks, from, to, seen)?.rock ?? null };
+    const first = firstOnLine(around, from, to, { counts });
+    const cover = first?.rock ?? (first?.hull && spared(first.hull) ? first.hull : null);
+    return { part, from, to, flight, cover };
   };
   if (aim !== null) {
     const part = partOf(target, aim);
@@ -139,7 +138,7 @@ function lineTo(state: State, hull: Hull, gun: Part, target: Hull, aim: number |
   }
   const near = nearest(target, from);
   const first = near && line(near);
-  if (!first?.rock) return first;
+  if (!first?.cover) return first;
   const far = (part: Part) => {
     const at = partCentre(target, part);
     return distance(from.x, from.y, at.x, at.y);
@@ -147,15 +146,17 @@ function lineTo(state: State, hull: Hull, gun: Part, target: Hull, aim: number |
   const rest = target.parts.map((part) => ({ part, far: far(part) })).sort((a, b) => a.far - b.far);
   for (const { part } of rest) {
     const other = line(part);
-    if (other && !other.rock) return other;
+    if (other && !other.cover) return other;
   }
   return first;
 }
-/** The rock that keeps a gun from firing at the ship's target, if one does. */
-export function covered(state: State, hull: Hull, gun: Part): Rock | null {
+/** Everything a shot from this ship can hit. It leaves over the ship's own deck. */
+const bodiesFor = (state: State, shooter: number) => [...state.hulls.filter((h) => h.id !== shooter), ...state.rocks];
+/** The rock or the ship that keeps a gun from firing at the ship's target, if there is one. */
+export function covered(state: State, hull: Hull, gun: Part): Rock | Hull | null {
   const target = hull.target && hullOf(state, hull.target.hull);
   if (!target || !defOf(gun).weapon!.damage) return null;
-  return lineTo(state, hull, gun, target, hull.target!.part)?.rock ?? null;
+  return lineTo(state, hull, gun, target, hull.target!.part)?.cover ?? null;
 }
 
 function fire(state: State, hull: Hull, gun: Part, target: Hull) {
@@ -163,8 +164,8 @@ function fire(state: State, hull: Hull, gun: Part, target: Hull) {
   if (gun.timer || !manned(state, gun) || gun.energy < weapon.energy) return;
   if (gun.input && gun.input[STEEL] < weapon.steel) return;
   const line = lineTo(state, hull, gun, target, hull.target!.part);
-  // Nobody wastes a shot on a rock they can see.
-  if (!line || line.rock) return;
+  // Nobody wastes a shot on a rock they can see, or fires into a friend.
+  if (!line || line.cover) return;
   const { part, from, to, flight } = line;
   spend(state, hull, gun);
   state.shots.push({
@@ -218,35 +219,48 @@ function placeAt(shot: Shot, tick: number): Cell {
     y: Math.round(shot.from.y + (shot.y - shot.from.y) * share),
   };
 }
-/** Rock stops a projectile wherever it is by now, also one that drifted into its way. */
-function travel(state: State, shot: Shot) {
-  if (shot.lands <= shot.fired) return;
-  const met = rockOnLine(state.rocks, placeAt(shot, state.tick - 1), placeAt(shot, state.tick));
-  if (met) block(state, shot, met);
+const isBeam = (shot: Shot) => shot.lands <= shot.fired;
+/**
+ * What stops a shot in this tick, if anything does. It is the first solid thing
+ * on its way, whatever it was aimed at. A beam goes all the way at once, and a
+ * projectile that arrives flies on a little.
+ */
+function contact(state: State, shot: Shot): Contact | null {
+  const moving = !isBeam(shot);
+  if (moving && shot.fired === state.tick) return null;
+  const start = moving ? placeAt(shot, state.tick - 1) : shot.from;
+  const end = shot.lands <= state.tick ? beyond(shot) : placeAt(shot, state.tick);
+  return firstOnLine(bodiesFor(state, shot.from.hull), start, end, { moving });
 }
-/** The end of a shot that hit a rock or a wreck. Nothing happens to the rock. */
-function block(state: State, shot: Shot, { at, rock }: { at: Cell; rock: Rock }) {
-  Object.assign(shot, { x: Math.round(at.x), y: Math.round(at.y), lands: state.tick, result: 'blocked', rock: rock.id });
-  const target = hullOf(state, shot.target.hull);
-  if (target && !atPeace(state, target)) provoke(state, target, shot);
+/** How far a shot that hits nothing still goes. */
+function beyond({ from, x, y }: Shot): Cell {
+  const far = Math.max(1, distance(from.x, from.y, x, y));
+  return { x: x + ((x - from.x) / far) * PAST, y: y + ((y - from.y) / far) * PAST };
 }
 
-/** An interceptor on the target's side spends one steel to stop a projectile on its way. */
+/**
+ * An interceptor spends one steel to stop a projectile on its way to a ship of
+ * its company, or just before it hits one that got in between.
+ */
 function intercept(state: State, shot: Shot) {
-  const target = hullOf(state, shot.target.hull);
   // Beams arrive at once, so there is nothing to stop.
-  if (!target || shot.lands <= shot.fired) return;
-  const { x, y } = placeAt(shot, state.tick);
+  if (isBeam(shot)) return;
+  const met = contact(state, shot);
+  if (met?.rock) return;
+  const at = met?.at ?? placeAt(shot, state.tick);
+  const x = Math.round(at.x),
+    y = Math.round(at.y);
+  const owners = [hullOf(state, shot.target.hull)?.owner, met?.hull.owner];
   for (const hull of state.hulls) {
-    if (hull.owner !== target.owner) continue;
+    if (hull.owner === shot.owner || !owners.includes(hull.owner)) continue;
     for (const part of planOf(hull).interceptors) {
       const { range, energy, steel } = defOf(part).weapon!;
       if (part.timer || !manned(state, part) || part.energy < energy || part.input![STEEL] < steel) continue;
       const from = partCentre(hull, part);
-      if (distance(from.x, from.y, x, y) > range || rockOnLine(state.rocks, from, { x, y })) continue;
+      if (distance(from.x, from.y, x, y) > range || firstOnLine(state.rocks, from, { x, y })) continue;
       spend(state, hull, part);
       Object.assign(shot, { x, y, lands: state.tick, result: 'intercepted' });
-      provoke(state, target, shot);
+      blame(state, shot, met?.hull);
       state.shots.push({
         ...shot,
         id: state.nextShot++,
@@ -263,65 +277,47 @@ function intercept(state: State, shot: Shot) {
   }
 }
 
-function land(state: State, shot: Shot) {
-  const target = hullOf(state, shot.target.hull);
-  // It got away into a protected zone, or somebody else was faster.
-  const open = target && !atPeace(state, target);
-  const hit = open ? firstHit(target, shot.from, shot) : null;
-  // A beam comes all the way from the gun. A projectile has come as far as it was aimed.
-  const beam = shot.lands <= shot.fired;
-  const start = beam ? shot.from : shot;
-  const end = hit?.at ?? beyond(shot);
-  const met = (beam || further(shot, end)) && rockOnLine(state.rocks, start, end);
-  if (met) return block(state, shot, met);
-  shot.result = 'missed';
-  if (!open) return;
-  provoke(state, target, shot);
-  if (!hit) return;
-  const { at, part } = hit;
-  const left = absorb(state, target, at, shot);
+/** Takes a shot on by one tick. Whatever it meets ends it, so it never hits twice. */
+function travel(state: State, shot: Shot) {
+  const met = contact(state, shot);
+  if (!met) {
+    if (shot.lands > state.tick) return;
+    shot.result = 'missed';
+    blame(state, shot);
+    return;
+  }
+  const { at, hull } = met;
+  Object.assign(shot, { x: Math.round(at.x), y: Math.round(at.y), lands: state.tick });
+  if (!hull) {
+    // Nothing happens to the rock.
+    Object.assign(shot, { result: 'blocked', rock: met.rock.id });
+    blame(state, shot);
+    return;
+  }
+  const { part } = met;
+  shot.struck = { hull: hull.id, part: part.id };
+  blame(state, shot, hull);
+  if (atPeace(state, hull)) {
+    shot.result = 'blocked';
+    return;
+  }
+  const left = absorb(state, hull, at, shot);
   shot.result = left ? 'hit' : 'shielded';
-  shot.x = Math.round(at.x);
-  shot.y = Math.round(at.y);
-  shot.struck = { hull: target.id, part: part.id };
   if (!left) return;
   const far = Math.max(1, distance(shot.from.x, shot.from.y, at.x, at.y));
   const back = Math.min(far, FLOAT) / far;
-  hurt(state, target, part, left, {
+  hurt(state, hull, part, left, {
     x: at.x + (shot.from.x - at.x) * back,
     y: at.y + (shot.from.y - at.y) * back,
   });
 }
-/** How far a shot that hits nothing still goes. */
-function beyond({ from, x, y }: Shot): Cell {
-  const far = Math.max(1, distance(from.x, from.y, x, y));
-  return { x: x + ((x - from.x) / far) * PAST, y: y + ((y - from.y) / far) * PAST };
-}
-const further = ({ from, x, y }: Shot, at: Cell) =>
-  distance(from.x, from.y, at.x, at.y) > distance(from.x, from.y, x, y);
-function provoke(state: State, hull: Hull, shot: Shot) {
-  hull.provoked = { hull: shot.from.hull, tick: state.tick };
-  notify(state, hull.owner, { code: 'attacked', urgent: true, ship: hull.id, seat: shot.owner });
-}
-
-/** The first solid part on a straight line, so plating protects whatever is behind it. */
-function firstHit(hull: Hull, from: Cell, to: Cell): { part: Part; at: Cell } | null {
-  const plan = planOf(hull);
-  const a = toHull(hull, hull.pivot, from),
-    b = toHull(hull, hull.pivot, to);
-  const far = Math.max(1, distance(a.x, a.y, b.x, b.y));
-  const dx = (b.x - a.x) / far,
-    dy = (b.y - a.y) / far;
-  const start = Math.max(0, distance(a.x, a.y, hull.pivot.x, hull.pivot.y) - plan.radius - CELL);
-  for (let d = start; d <= far + PAST; d += CELL / 4) {
-    const point = { x: a.x + dx * d, y: a.y + dy * d };
-    const x = Math.floor(point.x / CELL),
-      y = Math.floor(point.y / CELL);
-    if (x < GRID_MIN || y < GRID_MIN || x > GRID_MAX || y > GRID_MAX) continue;
-    const part = plan.at.get(cellNumber(x, y));
-    if (part) return { part, at: toWorld(hull, hull.pivot, point) };
+/** The ship it was meant for and the one it came down on both hold it against the shooter. */
+function blame(state: State, shot: Shot, struck?: Hull) {
+  for (const hull of new Set([hullOf(state, shot.target.hull), struck])) {
+    if (!hull || hull.owner === shot.owner || atPeace(state, hull)) continue;
+    hull.provoked = { hull: shot.from.hull, tick: state.tick };
+    notify(state, hull.owner, { code: 'attacked', urgent: true, ship: hull.id, seat: shot.owner });
   }
-  return null;
 }
 
 /** Shields that cover the spot soak up what their stored energy allows. Returns the damage left. */

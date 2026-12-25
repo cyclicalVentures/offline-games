@@ -65,8 +65,10 @@ A module that goes without an event went out of sight. Draw no effect for it.
 | `from`, `gun` | Where it left, and the gun, if that ship is in sight |
 | `to`, `lands` | While `flying`: where it is aimed and when it would arrive. Afterwards: where and when it ended |
 | `result` | `hit`, `shielded`, `blocked`, `intercepted` or `missed` |
-| `ship`, `module` | What it really struck, whatever it was aimed at |
+| `ship`, `module` | What it really struck, whatever it was aimed at. With `hit` and no `ship`, it struck something out of your sight: draw the flash at `to` and nothing else |
 | `shield` | The shield that took all of it, or a part when the result is `hit` |
 | `rock` | The rock or wreck that stopped it |
+
+`blocked` means no harm to anything: sparks on the rock, or on a protected ship when `ship` is there. `hit` always means damage to exactly that module, in exactly that tick. A shot ends once, so it never strikes twice.
 
 Never draw a line from a flying shot to `to`. Its place is `from + (to - from) * (tick - fired) / (lands - fired)`.

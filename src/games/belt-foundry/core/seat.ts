@@ -669,13 +669,13 @@ function events(state: State, corp: Corp, sees: (x: number, y: number) => boolea
   return list;
 }
 
-/** Shots this seat could see at either end. */
+/** Shots this seat could see at either end, wherever that turned out to be. */
 function shots(state: State, corp: Corp): View['shots'] {
   const seen = (hull: number) =>
     hullOf(state, hull)?.owner === corp.seat || corp.contacts.some((c) => c.hull === hull && c.live);
   const list: View['shots'] = {};
   for (const s of state.shots)
-    if (seen(s.from.hull) || seen(s.target.hull)) {
+    if (seen(s.from.hull) || seen(s.target.hull) || (s.struck && seen(s.struck.hull))) {
       list[s.id] = {
         weapon: s.weapon,
         from: { x: s.from.x, y: s.from.y },

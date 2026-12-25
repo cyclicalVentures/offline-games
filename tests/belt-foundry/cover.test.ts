@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CELL, STARTER, TURN, explain, meets, toWorld, type Cell, type Command, type Placed } from '../../src/games/belt-foundry/shared';
 import { hashOf, inventory } from '../../src/games/belt-foundry/core/audit';
 import { pour } from '../../src/games/belt-foundry/core/bag';
-import { rockOnLine } from '../../src/games/belt-foundry/core/cover';
+import { firstOnLine } from '../../src/games/belt-foundry/core/cover';
 import { partCentre } from '../../src/games/belt-foundry/core/hull';
 import { streamSeed } from '../../src/games/belt-foundry/core/random';
 import { cut, makeAsteroid, makeWreck, oreIn, rockCell } from '../../src/games/belt-foundry/core/rocks';
@@ -126,7 +126,7 @@ describe('rock between two ships', () => {
       // Drilled through where the shots go, it does.
       const muzzle = partCentre(a, part),
         aim = partCentre(b, scene.part(b, 'plating'));
-      for (let met; (met = rockOnLine(state.rocks, muzzle, aim)); ) cut(state, met.rock, rockCell(met.x, met.y), a);
+      for (let met; (met = firstOnLine(state.rocks, muzzle, aim)); ) cut(state, met.rock!, rockCell(met.x, met.y), a);
       scene.until(() => state.shots.some((s) => s.result === 'hit'), 300);
       expect(strength(b)).toBeLessThan(whole);
       scene.check();

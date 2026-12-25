@@ -21,7 +21,7 @@ import {
   type Handling,
   type Pose,
 } from '../shared';
-import { inViewOf, rockOnLine } from './cover';
+import { firstOnLine, inViewOf, spares } from './cover';
 import { defOf, hullOf, loadOf, muzzle, partCentre, partOf, planOf, sip, working } from './hull';
 import { digging } from './industry';
 import { notify } from './notices';
@@ -549,14 +549,19 @@ function pursue(state: State, hull: Hull, point: Waypoint): boolean {
     : { x: Math.round(at.x + (dx / far) * stand), y: Math.round(at.y + (dy / far) * stand) };
   Object.assign(point, place, { heading });
   if (!contact.live) delete point.spot;
-  else comeRound(state, hull, point, guns.filter((g) => g.rot === face.rot), at, range);
+  else if (target) comeRound(state, hull, target, point, guns.filter((g) => g.rot === face.rot), at, range);
   return false;
 }
-/** Sends an attacker with a rock in its line of fire to the nearest place without one. */
-function comeRound(state: State, hull: Hull, point: Waypoint, guns: readonly Part[], at: Cell, range: number) {
+/** Sends an attacker with a rock or a friend in its line of fire to the nearest place without one. */
+function comeRound(state: State, hull: Hull, target: Hull, point: Waypoint, guns: readonly Part[], at: Cell, range: number) {
   const seen = inViewOf(state, hull.owner);
   const own = planOf(hull).radius;
-  const rocks = state.rocks.filter((r) => distance(r.x, r.y, at.x, at.y) < range + own + rockShape(r).radius && seen(r));
+  const near = (body: Hull | Rock, radius: number) => distance(body.x, body.y, at.x, at.y) < range + own + radius && seen(body);
+  const spared = spares(state, hull, target, true);
+  const cover = [
+    ...state.rocks.filter((r) => near(r, rockShape(r).radius)),
+    ...state.hulls.filter((h) => h !== hull && h !== target && spared(h) && near(h, planOf(h).radius)),
+  ];
   /** Whether all guns see the target from a place. `spare` asks for some room beside the line. */
   const open = (x: number, y: number, spare: number) => {
     const heading = wrapHeading(headingTo(at.x - x, at.y - y) - (guns[0].rot * TURN) / 4);
@@ -565,7 +570,7 @@ function comeRound(state: State, hull: Hull, point: Waypoint, guns: readonly Par
       sy = ((at.x - x) / far) * spare;
     return guns.every((gun) => {
       const from = muzzle({ x, y, heading, pivot: hull.pivot }, gun);
-      return (spare ? [-1, 1] : [0]).every((side) => !rockOnLine(rocks, { x: from.x + sx * side, y: from.y + sy * side }, at));
+      return (spare ? [-1, 1] : [0]).every((side) => !firstOnLine(cover, { x: from.x + sx * side, y: from.y + sy * side }, at));
     });
   };
   const { spot } = point;

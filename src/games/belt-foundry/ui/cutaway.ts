@@ -336,6 +336,7 @@ export function statePin(c: Pen, m: OwnModuleView, s: number, turn: number) {
         outputFull: '↑',
         noTarget: '–',
         rockInWay: '×',
+        shipInWay: '×',
         noCommand: '!',
       };
       print(c, 0, 0, marks[b.code], color, size * 0.8);

@@ -122,7 +122,11 @@ A company with no ship that flies gets a new starter ship with the starting carg
 | Guns hold their fire while a rock they can see is in the way | A new blocker on guns, `rockInWay`, with `rock`. `explain()` has the words |
 | `meets(rock, from, to)` in `shared/cover.ts` | The host's own geometry. Pass a `RockView` with its pose from `session.poses`, and it returns the first solid cell on the line, or null. Good for showing cover while aiming |
 | A ship with an attack order flies to where its guns have a clear line | `route` stays the same single stop, its `x` and `y` move |
-| `CONTRACT` is 4 | Both phones need the same version. Matches saved by 0.9.2 and 0.9.3 go on |
+| **The first thing on the line takes the hit.** The module a player picks is only where the gun aims. A module in front of it, another ship or a rock gets hit instead, and the damage goes there | `ShotView.ship` and `module` are what was really struck, `to` and `lands` where and when. Compare them with the order if you want to say "Hit the plating in front of it". Never assume that the picked module was hit |
+| Shots pass over the ship that fired them, and stop at any other, also at another ship of the same company | A gun holds its fire while the first thing on its line is its own company's ship, a protected ship, or a third company's ship it was not told to attack. The new blocker is `shipInWay` with `ship`. A ship that gets in the way of a shell already flying is hit |
+| A protected ship stops shots and takes no harm | `result` is `blocked` with `ship` and `module` instead of `rock` |
+| Whoever is struck by accident may hold it against the shooter | They get the notice `attacked` like the ship that was aimed at |
+| `CONTRACT` is 5 | Both phones need the same version. Matches saved by 0.9.2 and 0.9.3 go on |
 
 ## Status of the backend
 
