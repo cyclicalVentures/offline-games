@@ -13,24 +13,24 @@ export interface ProjectSpec {
 // tests check.
 export const BLUEPRINTS: readonly ProjectSpec['bom'][] = [
   {
-    warpCore: { core: 6, exchanger: 6, battery: 6, control: 8 },
-    manifold: { truss: 24, core: 2, exchanger: 6, motor: 10 },
-    warpGnc: { nav: 6, radar: 6, control: 10, battery: 6 },
+    warpCore: { core: 8, exchanger: 8, battery: 8, control: 10 },
+    manifold: { truss: 32, core: 2, exchanger: 8, motor: 12 },
+    warpGnc: { nav: 8, radar: 8, control: 12, battery: 8 },
   },
   {
-    warpCore: { core: 6, exchanger: 4, battery: 10, control: 10 },
-    manifold: { truss: 28, core: 2, exchanger: 6, motor: 8 },
-    warpGnc: { nav: 6, radar: 6, control: 8, battery: 6 },
+    warpCore: { core: 8, exchanger: 6, battery: 12, control: 12 },
+    manifold: { truss: 36, core: 2, exchanger: 8, motor: 10 },
+    warpGnc: { nav: 8, radar: 8, control: 10, battery: 8 },
   },
   {
-    warpCore: { core: 6, exchanger: 8, battery: 6, control: 6 },
-    manifold: { truss: 24, core: 2, exchanger: 4, motor: 12 },
-    warpGnc: { nav: 6, radar: 8, control: 8, battery: 6 },
+    warpCore: { core: 8, exchanger: 10, battery: 8, control: 8 },
+    manifold: { truss: 32, core: 2, exchanger: 6, motor: 16 },
+    warpGnc: { nav: 8, radar: 10, control: 10, battery: 8 },
   },
   {
-    warpCore: { core: 6, exchanger: 6, battery: 8, control: 6 },
-    manifold: { truss: 20, core: 2, exchanger: 6, motor: 14 },
-    warpGnc: { nav: 6, radar: 8, control: 6, battery: 8 },
+    warpCore: { core: 8, exchanger: 8, battery: 10, control: 8 },
+    manifold: { truss: 28, core: 2, exchanger: 8, motor: 18 },
+    warpGnc: { nav: 8, radar: 10, control: 8, battery: 10 },
   },
 ];
 

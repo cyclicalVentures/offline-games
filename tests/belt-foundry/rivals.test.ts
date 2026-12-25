@@ -1,0 +1,80 @@
+import { expect, it, vi } from 'vitest';
+import { BLUEPRINTS, GOODS, STARTER, inspect, projectWork, units, type OwnShipView } from '../../src/games/belt-foundry/shared';
+import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
+import { newMatch } from '../../src/games/belt-foundry/core/match';
+import { decide, newMind } from '../../src/games/belt-foundry/core/rivals';
+import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
+import { viewFor } from '../../src/games/belt-foundry/core/seat';
+import type { State } from '../../src/games/belt-foundry/core/state';
+import { step } from '../../src/games/belt-foundry/core/step';
+
+// These play minutes of a match, which takes a while on a busy computer.
+vi.setConfig({ testTimeout: 60_000 });
+
+const race = (seed: number, humans = [false, false]) =>
+  newMatch({ match: 'race', seed, players: humans.map((human, i) => ({ name: 'R' + i, human })) });
+
+it('gives every version of the project about the same amount of work', () => {
+  const work = BLUEPRINTS.map(projectWork);
+  for (const read of [(w: (typeof work)[number]) => units(w.raw), (w: (typeof work)[number]) => w.machineSeconds]) {
+    const all = work.map(read);
+    expect(Math.max(...all) / Math.min(...all)).toBeLessThan(1.07);
+  }
+});
+
+it('starts a rival with exactly what a player gets', () => {
+  const state = race(4, [true, false]);
+  const [player, rival] = [0, 1].map((seat) => {
+    const { cargo, modules, crew } = Object.values(viewFor(state, seat).ships).find((s) => s.own) as OwnShipView;
+    return {
+      cargo: cargo.stock,
+      bots: crew.bots,
+      modules: Object.values(modules).map(({ type, x, y, rot, health }) => ({ type, x, y, rot, health })),
+      cash: state.accounts[seat].cash,
+      known: Object.values(viewFor(state, seat).rocks).map((r) => r.ores.join() + ' ' + units(r.stock ?? {})).sort(),
+    };
+  });
+  expect(rival).toEqual(player);
+});
+
+it('decides from its own view alone, and leaves that view as it was', () => {
+  const state = race(5);
+  while (state.tick < 1200) step(state);
+  const view = JSON.parse(JSON.stringify(viewFor(state, 0))) as ReturnType<typeof viewFor>;
+  const mind = JSON.stringify(state.corps[0].mind ?? newMind());
+  const before = JSON.stringify(view);
+  const first = decide(view, JSON.parse(mind));
+  expect(JSON.stringify(view)).toBe(before);
+  // What the other side does out of its sight makes no difference.
+  const hidden = JSON.parse(JSON.stringify(state)) as State;
+  hidden.accounts[1].cash = 1;
+  hidden.corps[1].bots = [];
+  const other = JSON.parse(JSON.stringify(viewFor(hidden, 0))) as ReturnType<typeof viewFor>;
+  expect(decide(other, JSON.parse(mind))).toEqual(first);
+});
+
+it('plans a ship that stays valid at every step', () => {
+  const project = { variant: 0, bom: BLUEPRINTS[0] };
+  let modules = [...STARTER.modules];
+  for (const { name, modules: more } of GROWTH) {
+    modules = [...modules, ...more];
+    const design = inspect(modules, project);
+    expect([name, design.buildable, design.issues]).toEqual([name, true, []]);
+  }
+});
+
+it('builds up with what it mined itself, and goes on the same way after saving', () => {
+  const a = race(6);
+  let b = race(6);
+  const size = (s: State) => s.hulls.filter((h) => h.owner === 0).reduce((n, h) => n + h.parts.length, 0);
+  const before = size(a);
+  while (a.tick < 3000) {
+    step(a);
+    if (b.tick % 311 === 310) b = JSON.parse(JSON.stringify(b)) as State;
+    step(b);
+    if (a.tick % 500 === 0) expect(problems(a)).toEqual([]);
+  }
+  expect(hashOf(b)).toBe(hashOf(a));
+  expect(size(a)).toBeGreaterThan(before + 6);
+  expect(a.ledger.produced[GOODS.indexOf('steel')]).toBeGreaterThan(40);
+});

@@ -7,6 +7,8 @@ export interface Plan {
   seeds: readonly number[];
   seats?: number;
   minutes?: number;
+  scale?: number;
+  noTrade?: boolean;
   /** How many matches run at once. */
   jobs?: number;
 }

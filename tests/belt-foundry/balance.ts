@@ -23,6 +23,8 @@ const seeds = option('seeds', '1-8')
   });
 const seats = Number(option('seats', '2'));
 const minutes = Number(option('minutes', '75'));
+const scale = Number(option('scale', '1'));
+const noTrade = process.argv.includes('--no-trade');
 const brief = process.argv.includes('--brief');
 const percent = (n: number) => Math.round(100 * n) + '%';
 
@@ -38,7 +40,7 @@ function line(r: MatchReport): string {
 }
 
 const started = performance.now();
-const reports = await playAll({ seeds, seats, minutes, jobs: Number(option('jobs', '4')) }, (r) => brief || console.log(line(r)));
+const reports = await playAll({ seeds, seats, minutes, scale, noTrade, jobs: Number(option('jobs', '4')) }, (r) => brief || console.log(line(r)));
 const file = option('json', '');
 if (file) writeFileSync(file, JSON.stringify(reports));
 
@@ -54,7 +56,7 @@ const within = (from: number, to: number) => percent(times.filter((t) => t >= fr
 /** How far the last one was behind when somebody won, in steps of the plan. */
 const behind = reports.filter((r) => r.winners.length).map((r) => GROWTH.length - Math.min(...r.corps.map((c) => c.steps.filter((t) => t !== null).length)));
 console.log(`
-${reports.length} matches, ${seats} rivals each, ${((performance.now() - started) / 1000).toFixed(0)} s
+${reports.length} matches, ${seats} rivals each${scale === 1 ? '' : ', project times ' + scale}${noTrade ? ', nobody trades' : ''}, ${((performance.now() - started) / 1000).toFixed(0)} s
 length: shortest ${show(middle(times, 0))}, quarter ${show(middle(times, 0.25))}, half ${show(middle(times))}, three quarters ${show(middle(times, 0.75))}, longest ${show(middle(times, 1))}
 from 30 to 45 minutes: ${within(30, 45)}, open: ${percent(times.filter((t) => t === Infinity).length / times.length)}
 wins by seat: ${Array.from({ length: seats }, (_, i) => reports.filter((r) => r.winners.includes(i)).length).join(' ')}

@@ -95,6 +95,7 @@ export function takeable(part: Part, good: number): number {
 /** True for steel in a gun and for the ingredients of the chosen recipe. */
 export function wantsInput(part: Part, good: number): boolean {
   if (defOf(part).weapon) return good === STEEL;
+  if (part.fab?.gives) return false;
   const recipe = part.fab?.good;
   return recipe !== null && recipe !== undefined && BATCHES[recipe]!.inputs[good] > 0;
 }

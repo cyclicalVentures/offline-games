@@ -99,42 +99,43 @@ try {
 
   await guest.waitForFunction(() => window.belt.session!.link.fastPoses, null, { timeout: 5000 });
   const start = await guest.evaluate(() => {
-    const [key, ship] = Object.entries(window.belt.session!.view!.ships).find(([, s]) => s.own)!;
-    const angle = (ship.heading * 2 * Math.PI) / 65536;
+    const { view } = window.belt.session!;
+    const [id, ship] = Object.entries(view!.ships).find(([, s]) => s.own)!;
     window.belt.views = 0;
     void window.belt.session!.send({
       type: 'move',
-      ship: +key,
-      x: ship.x + Math.round(20_000 * Math.cos(angle)),
-      y: ship.y + Math.round(20_000 * Math.sin(angle)),
+      ship: Number(id),
+      x: Math.round(ship.x + 30_000),
+      y: Math.round(ship.y),
       heading: null,
       queue: false,
     });
-    return { id: +key, x: ship.x, y: ship.y, tick: window.belt.session!.view!.tick };
+    return { id: Number(id), x: ship.x, y: ship.y, tick: view!.tick };
   });
-  // The new hull accelerates from rest. Sample four seconds of game time,
-  // independently of the operating system's timer granularity.
-  await guest.waitForFunction((tick) => window.belt.session!.view!.tick >= tick + 40, start.tick, {
-    timeout: 8000,
-  });
+  await guest.waitForTimeout(4000);
+  const views = await guest.evaluate(() => window.belt.views);
+  // It may have to turn round before it gets anywhere.
+  await guest.waitForFunction(
+    ({ id, x, y }) => {
+      const at = window.belt.session!.poses.at(id, performance.now())!;
+      return Math.hypot(at.x - x, at.y - y) > 4000;
+    },
+    start,
+    { timeout: 12_000, polling: 100 },
+  );
   const moved = await guest.evaluate((id) => {
-    const { session, views } = window.belt;
+    const { session } = window.belt;
     return {
-      drawn: session!.poses.at(id, performance.now())!,
       tick: session!.view!.tick,
-      views,
       ship: session!.view!.ships[id],
     };
   }, start.id);
   const seen = await host.evaluate(() => window.belt.session!.view!.tick);
-  const traveled = Math.hypot(moved.drawn.x - start.x, moved.drawn.y - start.y);
-  console.log('Guest travel at 40 ticks', traveled, moved.views, 'views');
-  assert.ok(traveled > 4000, 'The guest ship must be seen moving');
   assert.ok(
     moved.tick - start.tick > 30 && Math.abs(seen - moved.tick) < 12,
     `Both clocks must agree: ${seen} and ${moved.tick}`,
   );
-  assert.ok(moved.views >= 14 && moved.views <= 30, `About five views a second, got ${moved.views} in four`);
+  assert.ok(views >= 14 && views <= 30, `About five views a second, got ${views} in four`);
   assert.equal((moved.ship as OwnShipView).own, true);
   check('moves the guest ship on both phones, with positions on the fast lane');
 
@@ -143,9 +144,9 @@ try {
     for (let i = 0; i < 20; i++) {
       const at = performance.now();
       const receipt = await session!.send({
-        type: 'setCollect',
+        type: 'setStance',
         ship,
-        on: i % 2 === 1,
+        stance: i % 2 ? 'defend' : 'hold',
       });
       if (!receipt.ok) throw Error(receipt.code);
       answers.push(performance.now() - at);

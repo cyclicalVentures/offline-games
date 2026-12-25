@@ -8,7 +8,7 @@ import { Scene, at, g } from './scene';
 function factory(types: ModuleType[]) {
   const scene = new Scene();
   const hull = scene.hull();
-  scene.give(hull, { steel: 60, wire: 20, polymer: 6 });
+  scene.give(hull, { steel: 60, wire: 20, polymer: 20, wafer: 20 });
   const row = Array.from({ length: 9 }, (_, i) => at('corridor', -5 + i, 3));
   const placed = types.map((type, i) => at(type, -5 + i * 3, 4));
   expect(scene.add(hull, ...row, ...placed)).toMatchObject({ ok: true });
@@ -37,6 +37,31 @@ describe('fabricators', () => {
     expect(ticks).toBeGreaterThan(600);
     expect(ticks).toBeLessThan(1500);
     expect(scene.stock(hull, 'iron')).toBe(0);
+  });
+
+  it('do not wait for each other when each holds half of what a batch takes', () => {
+    const { scene, hull, fabs } = factory(['fab2', 'fab2']);
+    for (const fab of fabs) recipe(scene, hull, fab.id, 'exchanger', null);
+    const load = (fab: number, stock: Partial<Record<'steel' | 'coolant' | 'motor', number>>) =>
+      Object.entries(stock).forEach(([good, n]) => {
+        fabs[fab].input![g(good as 'steel')] += n;
+        scene.state.ledger.start[g(good as 'steel')] += n;
+      });
+    // One has every bit of steel, the other everything else, and nothing is left in storage.
+    load(0, { steel: 6 });
+    load(1, { coolant: 4, motor: 2 });
+    scene.until(() => scene.stock(hull, 'exchanger') === 4, 1500);
+    scene.check();
+    expect(fabs.some((f) => f.fab!.gives)).toBe(false);
+  });
+
+  it('give each other one batch first before anybody gets a second one', () => {
+    const { scene, hull, fabs } = factory(['fab1', 'fab1']);
+    for (const fab of fabs) recipe(scene, hull, fab.id, 'steel', null);
+    // Enough for exactly two batches: both machines should run at the same time.
+    scene.give(hull, { iron: 12, carbon: 4 });
+    scene.until(() => fabs.every((f) => f.fab!.left > 0), 400);
+    scene.until(() => scene.stock(hull, 'steel') === 12, 600);
   });
 
   it('stop at the limit, start again below it, and two of them do not overshoot', () => {

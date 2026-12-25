@@ -1,6 +1,7 @@
 import { GOODS, MODULES, PROJECT, type Tick } from '../../src/games/belt-foundry/shared';
 import { problems } from '../../src/games/belt-foundry/core/audit';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
+import type { Mind } from '../../src/games/belt-foundry/core/rivals';
 import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
@@ -10,6 +11,10 @@ export interface MatchPlan {
   seats?: number;
   /** Gives up after this long. */
   minutes?: number;
+  /** Times the project's bill, for trying out another length. */
+  scale?: number;
+  /** Nobody goes near the depot. */
+  noTrade?: boolean;
   /** Has a say before each step, for trying something out. */
   meddle?: (state: State) => void;
 }
@@ -64,12 +69,18 @@ const mainOf = (state: State, seat: number) =>
     .reduce<Hull | null>((best, h) => (!best || h.parts.length > best.parts.length ? h : best), null);
 
 /** Plays one match between rivals to the end and says what happened in it. */
-export function playMatch({ seed, seats = 2, minutes = 75, meddle }: MatchPlan): MatchReport {
+export function playMatch({ seed, seats = 2, minutes = 75, scale = 1, noTrade = false, meddle }: MatchPlan): MatchReport {
   const state = newMatch({
     match: 'study',
     seed,
     players: Array.from({ length: seats }, (_, i) => ({ name: 'Rival ' + (i + 1), human: false })),
   });
+  if (scale !== 1)
+    for (const type of PROJECT)
+      state.project.bom[type] = Object.fromEntries(
+        Object.entries(state.project.bom[type]).map(([good, n]) => [good, Math.round((n * scale) / 2) * 2]),
+      );
+  if (noTrade) for (const corp of state.corps) (corp.mind as Mind).shut = 1e9;
   const tally = state.corps.map(() => ({
     steps: GROWTH.map(() => null as Tick | null),
     looks: 0,
