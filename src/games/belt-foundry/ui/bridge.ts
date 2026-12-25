@@ -1,0 +1,848 @@
+import { Builder, blueprint, totals } from './builder';
+import { Flight, type Target } from './flight';
+import { Exchange, good } from './exchange';
+import { paint } from './dom';
+import { type Placement, Draft, inspectLayout, saveSketch, sketches, spin } from './draft';
+import { bindSurface, type Gesture, local, type Point, type Pointers } from './gestures';
+import { esc, icon, button, fmt, tool } from './icons';
+import { badge, tileDefs } from './tiles';
+import { cyan, miniature } from './scene';
+import { step, stepper, tabs, meter } from './widgets';
+import { help } from './home';
+import { sample } from './fixture';
+
+const split = (s: string) => {
+  const i = s.indexOf(':');
+  return i === -1 ? [s, ''] : [s.slice(0, i), s.slice(i + 1)];
+};
+const tips = [
+  'Select your miner or a nearby asteroid',
+  'Plot a mining approach',
+  'Approach the exchange station',
+  'Preview an unload in Cargo',
+  'Review a sell order',
+  'Plan a refit and review materials',
+];
+const titles: Record<string, string> = {
+  menu: 'Flight menu',
+  alerts: 'Alerts',
+  race: 'Project race',
+  fleet: 'Fleet',
+  find: 'Resources',
+  cargo: 'Cargo & depot',
+  jobs: 'Jobs',
+  route: 'Waypoints',
+  overlay: 'Blueprint layers',
+  module: 'Module',
+  materials: 'Materials',
+  blueprints: 'Blueprints',
+  portfolio: 'Portfolio',
+  transfer: 'Transfer',
+  hull: 'Construction',
+  guide: 'Flight school',
+  help: 'How to play',
+};
+export class Bridge {
+  flight = new Flight();
+  build = new Builder();
+  market = new Exchange();
+  data = sample;
+  routes = new Map<string, Target[]>();
+  page = 'map';
+  panel = '';
+  tip = 0;
+  lesson = 0;
+  preset = 'Industrial';
+  priorities = new Map<string, number>();
+  job = '';
+  cargo = '';
+  load = false;
+  amount = 1;
+  retain = 0;
+  info = '';
+  private observer: ResizeObserver;
+  private stage: HTMLElement;
+  private surface?: HTMLElement;
+  private pointers?: Pointers;
+  private maps = new Set<string>();
+  private timer?: number;
+  private actionFocus?: HTMLElement;
+  private dragging = false;
+  get ship() {
+    return this.flight.selected(this.data.ships);
+  }
+  get used() {
+    return Object.values(this.ship.hold).reduce((a, b) => a + b, 0);
+  }
+  get deposited() {
+    return this.data.instruments.reduce((a, b) => a + b.stock, 0);
+  }
+  get space() {
+    return this.data.cap - this.deposited - this.data.incoming;
+  }
+  get screen() {
+    return this.page === 'map' ? this.flight : this.build;
+  }
+  get cam() {
+    return this.screen.cam;
+  }
+  get draft() {
+    return this.build.draft;
+  }
+  get guide() {
+    return tips[this.tip] ?? '';
+  }
+  constructor(
+    readonly el: HTMLElement,
+    signal: AbortSignal,
+    readonly exit: () => void,
+    readonly status = 'Demo',
+  ) {
+    this.flight.ship = this.data.ships[0].key;
+    this.info = 'Sample data · Plan routes, refits and orders. No simulation or fills.';
+    el.innerHTML =
+      tileDefs() +
+      '<main class="console"><header class="hud"></header><div class="stage"><div class="view"></div><div class="panels"></div><div class="toast" role="status"></div></div></main>';
+    this.stage = el.querySelector('.stage')!;
+    this.observer = new ResizeObserver(() => this.resize());
+    signal.addEventListener(
+      'abort',
+      () => {
+        this.observer.disconnect();
+        clearTimeout(this.timer);
+      },
+      { once: true },
+    );
+    el.addEventListener(
+      'click',
+      (e) => {
+        const b = (e.target as Element).closest<HTMLElement>('[data-do]');
+        if (!b || b.closest('button:disabled')) return;
+        const [key, arg] = split(b.dataset.do!);
+        if (key === 'inc' || key === 'dec') {
+          step(el, key, arg);
+          return;
+        }
+        if (!this.panel) this.actionFocus = b;
+        this.run(key, arg);
+      },
+      { signal },
+    );
+    el.addEventListener('input', (e) => this.input(e.target as HTMLInputElement), { signal });
+    el.addEventListener('keydown', (e) => this.keyboard(e), { signal });
+    el.addEventListener('pointerdown', (e) => this.drag(e), { signal });
+    this.render();
+  }
+  toast(msg: string) {
+    const t = this.stage.querySelector<HTMLElement>('.toast')!;
+    t.textContent = msg;
+    clearTimeout(this.timer);
+    this.timer = window.setTimeout(() => (t.textContent = ''), 2900);
+  }
+  render() {
+    const { data: d, market: m } = this;
+    const nav = (key: string, name: string, glyph: 'map' | 'build' | 'trade') =>
+      button('page:' + key, name, glyph, this.page === key ? 'active' : '');
+    paint(
+      this.el.querySelector('.hud')!,
+      `<nav aria-label="Game views">${nav('map', 'Map', 'map')}${nav('build', 'Build', 'build')}${nav('exchange', 'Exchange', 'trade')}</nav>
+      <div class="grow"></div>
+      ${button('portfolio', fmt(d.cash), 'cash', 'credits')}
+      ${button('race', d.stages[0] + '/3', 'project', 'project')}
+      ${button('alerts', 'Flight school', 'bell', 'alert')}
+      <span class="signal">${icon('link')}${esc(this.status)}</span>${tool('menu', 'Menu', 'menu')}`,
+    );
+    const content =
+      this.page === 'map'
+        ? this.flight.layout(d.ships, d.sites, this.routes, this.guide)
+        : this.page === 'build'
+          ? this.build.layout(d.parts, this.ship.blocks, this.used + '/' + this.ship.cap)
+          : m.html(d.instruments, d.cash, this.space, this.orders());
+    const view = this.stage.querySelector<HTMLElement>('.view')!;
+    paint(view, content);
+    const surface = view.querySelector<HTMLElement>('[data-surface]') ?? undefined;
+    if (this.surface !== surface) {
+      this.observer.disconnect();
+      this.surface = surface;
+      this.pointers?.cancel();
+      this.pointers = undefined;
+      if (surface) {
+        this.pointers = bindSurface(
+          surface,
+          this.cam,
+          () => this.mode(),
+          () => {
+            this.flight.follow = false;
+            this.draw();
+          },
+          (a, b) => this.preview(a, b),
+          (mode, a, b) => this.commitGesture(mode, a, b),
+        );
+        this.observer.observe(surface);
+        this.resize();
+      }
+    }
+    this.draw();
+    view.inert = !!this.panel;
+    const parent = this.stage.querySelector<HTMLElement>('.panels')!;
+    const previous = parent.firstElementChild?.getAttribute('data-key');
+    paint(
+      parent,
+      !this.panel
+        ? ''
+        : `<div class="shade" data-key="${esc(this.panel)}">
+      <section class="sheet" role="dialog" aria-label="${esc(titles[this.panel])}">
+        <div class="row"><h2>${esc(titles[this.panel])}</h2>${tool('close', 'Close', 'close', 'plain')}</div>
+        <div class="scroll stack">${this.panelHtml()}</div>
+      </section></div>`,
+    );
+    if (this.panel && previous !== this.panel) parent.querySelector('button')?.focus({ preventScroll: true });
+    if (!this.panel && previous) this.actionFocus?.focus({ preventScroll: true });
+    const sheet = parent.querySelector('.shade') as HTMLElement | null;
+    if (sheet)
+      sheet.onclick = (e) => {
+        if (e.target === sheet) this.run('close', '');
+      };
+  }
+  private resize() {
+    const s = this.surface;
+    if (!s) return;
+    const cam = this.cam;
+    const before = cam.width / cam.height;
+    cam.width = s.clientWidth;
+    cam.height = s.clientHeight;
+    if (cam.width < 1 || cam.height < 1) return;
+    if (!this.maps.has(this.page) || Math.abs(before - cam.width / cam.height) > 0.75) {
+      this.fit();
+      this.maps.add(this.page);
+    }
+    this.draw();
+  }
+  fit() {
+    if (this.page === 'map') this.flight.fit({ x: 400, y: 166 }, 825, 355);
+    else this.build.fit(this.ship.blocks);
+  }
+  draw() {
+    if (!this.surface) return;
+    const { ships, station, sites } = this.data;
+    const graph =
+      this.page === 'map'
+        ? this.flight.draw(ships, sites, station, this.routes, (scene) => {
+            scene.zone({ x: 224, y: 165 }, 151, cyan, 'Protected');
+            scene.zone(station, 95, '#7bf6bc', 'Bot range');
+          })
+        : this.build.draw(this.ship.blocks, () => '', '');
+    if (this.surface.innerHTML !== graph) this.surface.innerHTML = graph;
+  }
+  mode(): Gesture {
+    if (this.page === 'map') return this.flight.mode === 'pan' ? 'pan' : 'order';
+    return this.draft.ghost ? 'place' : 'pan';
+  }
+  preview(a?: Point, b?: Point) {
+    this.flight.ghost = a && b ? [a, b] : undefined;
+    this.build.hovering = b;
+    this.draw();
+  }
+  commitGesture(mode: Gesture, a: Point, b: Point) {
+    const f = this.flight;
+    if (mode === 'order') {
+      const destinations = f.destinations(a, b, this.data.ships);
+      if (f.mode === 'formation' && Math.hypot(b.x - a.x, b.y - a.y) < 15) {
+        this.toast('Drag a line to space the ships.');
+        return;
+      }
+      for (const d of destinations) this.route(d.key, d.point);
+      if (!f.queue) f.mode = 'pan';
+    } else if (mode === 'place') {
+      const err = this.draft.place(this.cam.world(b), this.ship.blocks);
+      if (err) this.toast(err);
+      else this.advance(5);
+    } else if (this.page === 'map') {
+      const key = f.scene?.pick(a);
+      if (this.data.ships.some((s) => s.key === key)) {
+        this.choose(key!);
+        this.advance(0);
+      } else {
+        f.target = key ?? '';
+        if (key && key !== 'depot') this.advance(0);
+      }
+    } else {
+      const m = this.build.pick(a, this.ship.blocks);
+      this.build.selected = m;
+      if (m && this.ship.blocks.includes(m)) this.panel = 'module';
+    }
+    this.render();
+  }
+  route(key: string, point: Target) {
+    const old = this.flight.queue ? (this.routes.get(key) ?? []) : [];
+    if (old.length >= 12) {
+      this.toast('This plan already has 12 stops.');
+      return;
+    }
+    this.routes.set(key, [...old, point]);
+  }
+  private drag(e: PointerEvent) {
+    const button = (e.target as Element).closest<HTMLElement>('[data-do^="part:"]');
+    if (!button || e.button !== 0 || this.dragging) return;
+    const id = split(button.dataset.do!)[1];
+    const s = this.surface!;
+    button.setPointerCapture(e.pointerId);
+    const inside = (p: Point) => p.x > 0 && p.y > 0 && p.x < s.clientWidth && p.y < s.clientHeight;
+    button.onpointermove = (event) => {
+      if (!button.hasPointerCapture(event.pointerId)) return;
+      const p = local(s, event);
+      if (!this.dragging && inside(p)) {
+        this.dragging = true;
+        this.build.select(this.data.parts, id, this.ship.blocks);
+      }
+      if (this.dragging) this.preview(p, p);
+    };
+    const stop = (event: PointerEvent) => {
+      button.onpointermove = button.onpointerup = button.onpointercancel = null;
+      if (!this.dragging) return;
+      this.dragging = false;
+      this.el.addEventListener('click', (ev) => ev.stopImmediatePropagation(), {
+        capture: true,
+        once: true,
+        signal: AbortSignal.timeout(80),
+      });
+      this.preview();
+      const p = local(s, event);
+      if (event.type === 'pointerup' && inside(p)) this.commitGesture('place', p, p);
+      else {
+        this.draft.ghost = undefined;
+        this.render();
+      }
+    };
+    button.onpointerup = button.onpointercancel = stop;
+  }
+  private keyboard(e: KeyboardEvent) {
+    if (e.key === 'Escape') {
+      this.run(this.panel ? 'close' : 'browse', '');
+      return;
+    }
+    if (!this.surface || e.target !== this.surface) return;
+    const cam = this.cam;
+    const delta = 45 / cam.scale;
+    const p = { x: cam.width / 2, y: cam.height / 2 };
+    if (e.key === 'ArrowUp') cam.center.y -= delta;
+    else if (e.key === 'ArrowDown') cam.center.y += delta;
+    else if (e.key === 'ArrowLeft') cam.center.x -= delta;
+    else if (e.key === 'ArrowRight') cam.center.x += delta;
+    else if (e.key === 'Enter') {
+      this.commitGesture(this.mode(), p, p);
+      return;
+    } else if (e.key === '+' || e.key === '-') cam.zoom(e.key === '+' ? 1.3 : 0.77);
+    else return;
+    e.preventDefault();
+    this.draw();
+    this.surface.insertAdjacentHTML('beforeend', '<i class="key"></i>');
+  }
+  private input(t: HTMLInputElement) {
+    const { market: m } = this;
+    switch (t.name) {
+      case 'qty':
+      case 'price':
+      case 'trigger':
+        m[t.name] = t.valueAsNumber;
+        break;
+      case 'kind':
+        m.kind = t.value as typeof m.kind;
+        break;
+      case 'group':
+        this.build.group = t.value;
+        break;
+      case 'blueprint':
+        this.draft.name = t.value;
+        return;
+      case 'amount':
+      case 'retain':
+        this[t.name] = t.valueAsNumber;
+        break;
+      default:
+        return;
+    }
+    this.render();
+  }
+  advance(i: number) {
+    if (this.tip === i) this.tip++;
+  }
+  private choose(key: string) {
+    if (this.flight.ship !== key) {
+      this.build = new Builder();
+      this.maps.delete('build');
+    }
+    this.flight.ship = key;
+    this.flight.target = '';
+  }
+  private short(id: string) {
+    return this.data.instruments.find((i) => i.id === id);
+  }
+  private orders() {
+    return (
+      this.data.orders
+        .map((row, i) => `<div class="row rule">${esc(row)}${button('cancel:' + i, 'Cancel')}</div>`)
+        .join('') || '<p>No open orders</p>'
+    );
+  }
+  private panelHtml(): string {
+    const { data: d, flight: f, ship: s, build: b, draft } = this;
+    const routes = this.routes.get(s.key) ?? [];
+    const storage = `<div class="row"><span>Depot · ${this.deposited} + ${d.incoming} incoming</span><span>${this.space} / ${d.cap} free</span></div>${meter(this.deposited + d.incoming, d.cap, 'Depot')}`;
+    switch (this.panel) {
+      case 'menu':
+        return `<p>${esc(this.info)}</p>
+        ${button('guide', 'Flight school', 'bot')}${button('help', 'How to play', 'help')}
+        ${button('motion', this.el.classList.contains('calm') ? 'Use system motion' : 'Reduce motion', 'layers')}
+        ${button('save', 'Save plan', 'save', 'go')}${button('exit', 'Back to title', 'back')}`;
+      case 'alerts':
+        return `<p>${esc(this.info)}</p>${this.guide ? button('guide', this.guide, 'help') : ''}
+        ${this.space === 0 ? button('cargo', 'Depot full · Collect stock', 'alert') : ''}
+        ${this.used >= s.cap ? button('depot', 'Hold full · Find depot', 'cargo') : ''}
+        ${draft.pieces.length ? button('materials', 'Check refit materials', 'build') : ''}${button('jobs', 'Inspect worker priorities', 'jobs')}`;
+      case 'help':
+        return help(this.lesson, 'close');
+      case 'guide':
+        return `<p>Practice on sample data. Check each plan before you start a match.</p>${tips.map((t, i) => button('guideStep:' + i, i + 1 + '. ' + t, i < this.tip ? 'check' : 'next', i === this.tip ? 'active' : '')).join('')}${button('skip', 'Dismiss tips')}`;
+      case 'race':
+        return `<p>Power all three modules on the same connected hull to win. A stationary base qualifies.</p>
+        ${d.companies.map((c, i) => `<div class="row"><span>${esc(c)}</span><span>${d.stages[i]} / 3</span></div>${meter(d.stages[i], 3, c)}`).join('')}
+        <h3>Shared blueprint</h3>
+        ${d.parts
+          .filter((p) => p.group === 'Project')
+          .map(
+            (p) =>
+              `<div class="line">${badge(p.glyph)}<span class="grow">${esc(p.label)}<br><small>${Object.entries(
+                p.bill,
+              )
+                .map(([k, v]) => v + ' ' + esc(this.short(k)?.label))
+                .join(', ')}</small></span>${button('plan:' + p.id, 'Plan')}</div>`,
+          )
+          .join('')}`;
+      case 'fleet':
+        return `${d.ships
+          .map(
+            (
+              ship,
+            ) => `<div class="line"><button class="grow ${s === ship ? 'active' : ''}" data-do="ship:${esc(ship.key)}">${miniature(ship.blocks)}${esc(ship.key)}</button>
+        ${button('group:' + ship.key, f.group.includes(ship.key) ? 'Grouped' : 'Group', 'group', f.group.includes(ship.key) ? 'active' : '')}</div>`,
+          )
+          .join('')}
+        <div class="actions">${button('formation', 'Formation', 'group', 'go', f.group.length < 2)}${button('ungroup', 'Ungroup')}</div>
+        <p>Group ships, then drag a line for their final positions.</p>${button('route', 'Waypoints', 'route')}`;
+      case 'route':
+        return `${routes.length ? routes.map((p, i) => `<div class="row rule"><b>${i + 1}</b> ${fmt(p.x)}, ${fmt(p.y)} <span>${p.angle === undefined ? 'Auto' : fmt((p.angle * 180) / Math.PI) + '°'}</span></div>`).join('') : '<p>No waypoints</p>'}
+        <div class="actions">${button('pop', 'Undo', 'undo', '', !routes.length)}${button('clear', 'Clear', 'clear', '', !routes.length)}${button('move', 'Move', 'move', 'hot')}</div>`;
+      case 'find':
+        return d.sites
+          .map((site) => button('site:' + site.key, site.label + ' · ' + site.qty + ' units', 'mine'))
+          .join('');
+      case 'portfolio':
+        return `<div class="row"><strong>${d.cash} cr available</strong><span>${d.escrow} in escrow</span></div>${storage}
+        ${button('cargo', 'Transfer goods', 'cargo')}<h3>My orders</h3>${this.orders()}<h3>News</h3>${d.news.map((news) => '<p>' + esc(news) + '</p>').join('')}`;
+      case 'cargo':
+        return `<div class="row"><h3>${esc(s.key)}</h3><span>Hold ${this.used} / ${s.cap}</span></div>${meter(this.used, s.cap, 'Hold')}${storage}
+        <p>Trades settle at the depot. Bots need transfer range and a clear airlock to deliver goods.</p>
+        ${button('approach', 'Approach depot', 'move', 'go')}
+        <div class="row"><small>Item</small><small>Hold · Depot · Held</small></div>
+        ${d.instruments
+          .filter((i) => i.stock || s.hold[i.id])
+          .map(
+            (i) =>
+              `<button class="row" data-do="cargoItem:${esc(i.id)}"><span class="line">${good(i)} ${esc(i.label)}</span><span>${s.hold[i.id] ?? 0} · ${i.stock} · ${i.locked} ${icon('next')}</span></button>`,
+          )
+          .join('')}`;
+      case 'transfer': {
+        const i = this.short(this.cargo)!;
+        const available = this.load ? i.stock - i.locked : (s.hold[i.id] ?? 0);
+        const space = this.load ? s.cap - this.used : this.space;
+        const max = Math.max(0, Math.min(available - this.retain, space));
+        return `<div class="line">${good(i)}<h3>${esc(i.label)}</h3></div>
+        ${tabs('direction', { unload: 'Unload to depot', load: 'Collect to ship' }, this.load ? 'load' : 'unload')}
+        <div class="row">${available} free at source <span>${space} spaces free</span></div>
+        <div class="row">Keep at source ${stepper('retain', 'Keep at source', this.retain, 0, available)}</div>
+        <div class="row">Units ${stepper('amount', 'Units', this.amount, 1, Math.max(1, max))}</div>
+        <div class="actions">${button('maximum', 'Max ' + max, undefined, '', !max)}
+        ${button('transfer', 'Plan transfer', 'cargo', 'go', !(Number.isSafeInteger(this.amount) && Number.isSafeInteger(this.retain) && this.retain >= 0 && this.amount > 0 && this.amount <= max))}</div>
+        <small>Requires bot range. Remain nearby until all carried stacks arrive.</small>${button('tradeItem', 'View market', 'trade')}`;
+      }
+      case 'jobs': {
+        const keys = ['Production', 'Unload', 'Energy', 'Repair', 'Combat'];
+        return `<h3>${esc(s.key)} · job priorities</h3>
+          ${tabs('preset', { Industrial: 'Industrial', Trading: 'Trading', Combat: 'Combat' }, this.preset)}
+          ${keys.map((k, i) => `<button class="row ${this.job === k ? 'active' : ''}" data-do="job:${k}"><span>${k}</span><b>${this.priorities.get(k) ?? this.defaults()[i]} / 9</b></button>`).join('')}
+          ${this.job ? this.priority(this.job) : ''}<p>Higher numbers go first. Emergency repairs take precedence. A module setting overrides its category.</p>
+          ${button('page:build', 'Inspect a module', 'build')}`;
+      }
+      case 'module': {
+        const selected = b.selected;
+        if (!selected) return '';
+        const p = d.parts.find((p) => p.id === selected.part)!;
+        const id = p.label + ' · ' + selected.x + ', ' + selected.y;
+        return `<div class="line">${badge(p.glyph)}<h3>${esc(id)}</h3></div>
+          <p>${inspectLayout(s.blocks).blocked.includes(selected) ? 'Check corridor access' : 'Connected to the walkway'}</p>
+          ${this.priority(id)}${button('layer:Crew', 'Trace crew paths', 'bot')}`;
+      }
+      case 'overlay':
+        return `${b.layers()}<p>Check the walkway to the airlock. Red marks a gap or blocked access. Dashes show planned modules.</p>`;
+      case 'hull':
+        return `${button('refit', 'Refit ' + s.key, 'build', !b.newHull ? 'active' : '')}
+        ${button('alongside', 'New hull alongside', 'ship', b.newHull ? 'active' : '')}
+        <p>Start a separate hull with an airlock beside the parent port, then extend a corridor. Switching clears the current drawing. Save a blueprint to keep it.</p>`;
+      case 'materials': {
+        const bill = totals(d.parts, draft.pieces);
+        const report = inspectLayout(b.newHull ? draft.pieces : [...s.blocks, ...draft.pieces]);
+        const paired = draft.pieces.some(
+          (m) =>
+            m.glyph === 'lock' &&
+            s.blocks.some((n) => n.glyph === 'lock' && Math.abs(m.x - n.x) + Math.abs(m.y - n.y) === 1),
+        );
+        return `<h3>${draft.pieces.length} planned · ${b.newHull ? 'New hull' : 'Refit'}</h3>
+        ${b.newHull && !paired ? '<p role="alert">Place an airlock alongside the parent port.</p>' : ''}
+        ${report.gaps.length || report.blocked.length || report.conflicts.length ? `<div role="alert">${report.gaps.length} gaps · ${report.conflicts.length} overlaps · ${report.blocked.length} without service</div>${button('layer:Access', 'Trace gaps', 'layers')}` : ''}
+        ${
+          draft.pieces.length
+            ? `<div class="bill"><small>Item</small><small>Need</small><small>Hold</small><small>Missing</small></div>
+        ${Object.entries(bill)
+          .map(([id, n]) => {
+            const i = this.short(id)!,
+              missing = n - (s.hold[id] ?? 0);
+            return `<div class="bill"><span>${esc(i.label)}</span><b>${n}</b><b>${s.hold[id] ?? 0}</b>
+          ${missing > 0 ? button('short:' + id, 'Buy ' + missing, undefined, 'go') : '<span class="mint">Ready</span>'}</div>`;
+          })
+          .join('')}`
+            : '<p>Choose a part, then tap a free cell. Touch an existing module to inspect it.</p>'
+        }
+        <p>Purchases stay in depot storage until bots deliver them.</p>
+        <div class="actions">${button('cargo', 'Cargo', 'cargo')}${button('blueprints', 'Blueprints', 'save')}</div>`;
+      }
+      case 'blueprints': {
+        let saved = '';
+        try {
+          saved = sketches()
+            .map((item, i) => button('load:' + i, item.name + ' · ' + item.plan.length + ' parts', 'layers'))
+            .join('');
+        } catch {
+          saved = '<p>Storage unavailable</p>';
+        }
+        return `<input name="blueprint" value="${esc(draft.name)}" maxlength="32" placeholder="Blueprint name" aria-label="Blueprint name">
+        ${button('saveSketch', 'Save planned modules', 'save', 'go', !draft.pieces.length)}
+        <h3>Load a copy</h3>${saved || '<p>No saved blueprints yet.</p>'}`;
+      }
+      default:
+        return '';
+    }
+  }
+  defaults() {
+    return this.preset === 'Trading'
+      ? [4, 9, 6, 5, 3]
+      : this.preset === 'Combat'
+        ? [3, 4, 8, 8, 9]
+        : [7, 5, 6, 5, 3];
+  }
+  priority(job: string) {
+    return `<h3>${esc(job)}</h3>${tabs('priority', { '2': 'Low', '5': 'Normal', '8': 'High' }, String(this.priorities.get(job)))}
+      <div class="wrap">${Array.from({ length: 9 }, (_, i) => button('priority:' + (i + 1), String(i + 1), undefined, this.priorities.get(job) === i + 1 ? 'active' : '')).join('')}</div>`;
+  }
+  run(key: string, arg: string) {
+    const { flight: f, build: b, market: m, data: d, ship: s, draft } = this;
+    const item = m.item(d.instruments);
+    try {
+      switch (key) {
+        case 'close':
+          this.panel = '';
+          break;
+        case 'menu':
+        case 'guide':
+        case 'race':
+        case 'route':
+        case 'overlay':
+        case 'module':
+        case 'jobs':
+        case 'cargo':
+        case 'hull':
+        case 'blueprints':
+        case 'portfolio':
+        case 'fleet':
+        case 'alerts':
+        case 'find':
+        case 'help':
+        case 'materials':
+          this.panel = key;
+          break;
+        case 'motion':
+          this.el.classList.toggle('calm');
+          break;
+        case 'lesson':
+          this.lesson = Number(arg);
+          break;
+        case 'skip':
+          this.tip = tips.length;
+          this.panel = '';
+          break;
+        case 'guideStep':
+          this.tip = Number(arg);
+          this.panel = '';
+          this.page = this.tip === 5 ? 'build' : this.tip === 4 ? 'exchange' : 'map';
+          break;
+        case 'save':
+          this.save();
+          this.toast('Plan saved on this device.');
+          break;
+        case 'exit':
+          this.exit();
+          return;
+        case 'page':
+          this.page = arg;
+          this.panel = '';
+          break;
+        case 'zoom':
+          this.cam.zoom(1.3);
+          break;
+        case 'out':
+          this.cam.zoom(0.77);
+          break;
+        case 'fit':
+          this.fit();
+          break;
+        case 'center':
+          f.follow = !f.follow;
+          f.cam.center = { x: s.x, y: s.y };
+          f.cam.scale = Math.max(f.scale * 1.5, f.cam.scale);
+          break;
+        case 'ship':
+          this.choose(arg);
+          this.page = 'map';
+          this.panel = '';
+          f.cam.center = { x: this.ship.x, y: this.ship.y };
+          this.advance(0);
+          break;
+        case 'group':
+          f.group = f.group.includes(arg) ? f.group.filter((k) => k !== arg) : [...f.group, arg];
+          break;
+        case 'ungroup':
+          f.group = [];
+          f.mode = 'pan';
+          break;
+        case 'formation':
+        case 'move':
+          f.mode = key;
+          f.target = '';
+          this.panel = '';
+          this.page = 'map';
+          break;
+        case 'browse':
+          f.mode = 'pan';
+          f.target = '';
+          draft.ghost = undefined;
+          break;
+        case 'queue':
+          f.queue = !f.queue;
+          break;
+        case 'pop':
+          this.routes.get(s.key)?.pop();
+          break;
+        case 'clear':
+          this.routes.delete(s.key);
+          break;
+        case 'site':
+        case 'depot': {
+          f.mode = 'pan';
+          this.page = 'map';
+          this.panel = '';
+          f.target = arg || 'depot';
+          const p = d.sites.find((a) => a.key === arg) ?? d.station;
+          f.cam.center = { x: p.x, y: p.y };
+          if (key === 'site') this.advance(0);
+          break;
+        }
+        case 'mine':
+        case 'approach': {
+          const p = d.sites.find((a) => key === 'mine' && a.key === f.target) ?? d.station;
+          this.route(s.key, { x: p.x - 45, y: p.y + 15 });
+          this.advance(key === 'mine' ? 1 : 2);
+          this.page = 'map';
+          f.target = '';
+          this.panel = '';
+          this.toast('Approach plotted · Demo only');
+          break;
+        }
+        case 'preset':
+          this.preset = arg;
+          this.priorities.clear();
+          break;
+        case 'job':
+          this.job = arg;
+          break;
+        case 'priority': {
+          const n = b.selected;
+          const id =
+            this.panel === 'module' && n
+              ? d.parts.find((p) => p.id === n.part)!.label + ' · ' + n.x + ', ' + n.y
+              : this.job;
+          this.priorities.set(id, Number(arg));
+          break;
+        }
+        case 'cargoItem':
+          this.panel = 'transfer';
+          this.cargo = arg;
+          this.amount = 1;
+          this.retain = 0;
+          this.load = !s.hold[arg];
+          break;
+        case 'direction':
+          this.load = arg === 'load';
+          this.amount = 1;
+          this.retain = 0;
+          break;
+        case 'maximum': {
+          const i = this.short(this.cargo)!;
+          this.amount = Math.min(
+            (this.load ? i.stock - i.locked : s.hold[i.id]) - this.retain,
+            this.load ? s.cap - this.used : this.space,
+          );
+          break;
+        }
+        case 'transfer':
+          if (!this.load) this.advance(3);
+          this.toast('Transfer preview only · No goods moved');
+          this.panel = 'cargo';
+          break;
+        case 'groupSelect':
+          b.group = arg;
+          break;
+        case 'plan':
+          this.page = 'build';
+          b.group = 'Project';
+          this.panel = '';
+          b.select(d.parts, arg, s.blocks);
+          break;
+        case 'part':
+          b.select(d.parts, arg, s.blocks);
+          break;
+        case 'undo':
+        case 'redo':
+          draft.history(key === 'undo');
+          b.selected = undefined;
+          break;
+        case 'rotate': {
+          if (draft.ghost) draft.ghost = spin(draft.ghost);
+          else if (b.selected) {
+            const next = spin(b.selected);
+            draft.update(draft.pieces.map((n) => (n === b.selected ? next : n)));
+            b.selected = next;
+          }
+          break;
+        }
+        case 'erase':
+          if (draft.ghost) draft.ghost = undefined;
+          else if (b.selected) {
+            draft.update(draft.pieces.filter((n) => n !== b.selected));
+            b.selected = undefined;
+          }
+          break;
+        case 'place':
+          if (draft.ghost) {
+            const err = draft.place(draft.ghost, s.blocks);
+            if (err) throw Error(err);
+            this.advance(5);
+          }
+          break;
+        case 'layer':
+          b.overlay = arg;
+          this.panel = '';
+          break;
+        case 'alongside':
+        case 'refit':
+          b.newHull = key === 'alongside';
+          b.draft = new Draft();
+          b.selected = undefined;
+          this.panel = '';
+          if (b.newHull) {
+            const lock = d.parts.find((p) => p.glyph === 'lock')!;
+            b.select(d.parts, lock.id, s.blocks);
+          }
+          break;
+        case 'saveSketch':
+          saveSketch(draft.name.trim(), draft.pieces);
+          this.toast('Blueprint saved');
+          break;
+        case 'load': {
+          const copy = sketches()[Number(arg)];
+          draft.update(copy.plan.map((p) => blueprint(d.parts, p.part, p.x, p.y, p.turn)));
+          draft.name = copy.name + ' copy';
+          draft.ghost = b.selected = undefined;
+          this.panel = '';
+          this.fit();
+          break;
+        }
+        case 'tradeItem':
+          m.open(this.short(this.cargo)!, 'ticket', false);
+          this.page = 'exchange';
+          this.panel = '';
+          break;
+        case 'short':
+          m.open(this.short(arg)!, 'ticket', true, totals(d.parts, draft.pieces)[arg] - (s.hold[arg] ?? 0));
+          this.page = 'exchange';
+          this.panel = '';
+          break;
+        case 'list':
+          m.focus = false;
+          break;
+        case 'market':
+          m.tab = arg;
+          m.review = false;
+          break;
+        case 'good':
+          m.open(this.short(arg)!);
+          break;
+        case 'side':
+          m.open(item, 'ticket', arg === 'buy');
+          break;
+        case 'review':
+          m.review = true;
+          if (!m.buy) this.advance(4);
+          break;
+        case 'edit':
+          m.review = false;
+          break;
+        case 'submit':
+        case 'cancel':
+          this.toast('Demo only · No order changed or filled.');
+          m.review = false;
+          break;
+      }
+    } catch (e) {
+      this.toast(e instanceof Error ? e.message : 'Cannot complete action.');
+    }
+    this.render();
+  }
+  static storage = 'belt-foundry.preview.1';
+  save() {
+    localStorage.setItem(
+      Bridge.storage,
+      JSON.stringify({
+        routes: [...this.routes],
+        draft: this.draft.pieces,
+        tip: this.tip,
+        preset: this.preset,
+        priorities: [...this.priorities],
+        newHull: this.build.newHull,
+        ship: this.flight.ship,
+      }),
+    );
+  }
+  restore() {
+    const plan = JSON.parse(localStorage.getItem(Bridge.storage)!);
+    this.routes = new Map(plan.routes);
+    this.draft.pieces = plan.draft.map((m: Placement) =>
+      blueprint(this.data.parts, m.part, m.x, m.y, m.turn),
+    );
+    this.tip = plan.tip;
+    this.priorities = new Map(plan.priorities);
+    this.preset = plan.preset;
+    this.build.newHull = plan.newHull;
+    this.flight.ship = plan.ship;
+    this.render();
+  }
+}

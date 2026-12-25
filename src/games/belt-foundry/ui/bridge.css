@@ -1,0 +1,339 @@
+.bf .console {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  padding-top: env(safe-area-inset-top);
+  background: #0b1933;
+}
+.bf .hud {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: var(--head);
+  background: #102444;
+  border-bottom: 1px solid #46668d;
+  padding: 0 var(--rightPad) 0 var(--leftPad);
+}
+.bf .hud nav {
+  display: flex;
+  align-self: stretch;
+  gap: 2px;
+}
+.bf .hud button {
+  border-radius: 0;
+  padding: 3px clamp(5px, 1.2vw, 20px);
+  box-shadow: none;
+  font-size: clamp(16px, 2.3vw, 22px);
+  background: none;
+  border: 0;
+}
+.bf .hud nav button {
+  color: var(--sub);
+}
+.bf .hud nav button.active {
+  background: #214d85;
+  color: white;
+  box-shadow: inset 0 -4px var(--sky);
+}
+.bf .hud .alert {
+  color: var(--gold);
+  max-width: 23vw;
+}
+.bf .hud .alert span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bf .hud .credits {
+  color: #ffda69;
+}
+.bf .hud .signal {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--mint);
+  font-size: 16px;
+  white-space: nowrap;
+  padding-inline: 5px;
+}
+.bf .stage,
+.bf .space {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+.bf .stage {
+  background: #061330;
+}
+.bf .space {
+  background: url('../art/sky.webp') center/cover;
+}
+.bf .mapview {
+  height: 100%;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.bf .surface {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  cursor: grab;
+  overflow: hidden;
+}
+.bf .surface.armed,
+.bf [data-surface='builder'] {
+  cursor: crosshair;
+}
+.bf .surface > svg {
+  display: block;
+  pointer-events: none;
+}
+.bf .vertical {
+  position: absolute;
+  top: 6px;
+  right: var(--rightPad);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: calc(100% - 10px);
+  overflow: auto;
+  scrollbar-width: none;
+}
+.bf .vertical button {
+  background-color: #122846ed;
+}
+.bf .vertical button.active {
+  background: #0956aa;
+}
+.bf .vertical.left {
+  left: var(--leftPad);
+  right: auto;
+}
+.bf .orders {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px var(--rightPad) var(--bottomPad) var(--leftPad);
+  background: #102444;
+  border-top: 1px solid #4e698c;
+  min-height: 58px;
+}
+.bf .orders .hot {
+  min-width: clamp(88px, 16vw, 180px);
+  font-size: 1.15em;
+}
+.bf .orders button.plain {
+  padding: 2px 8px;
+}
+.bf .orders .load {
+  gap: 6px;
+}
+.bf .load .meter {
+  margin-top: 3px;
+}
+.bf .orders .ship-data {
+  text-align: left;
+  max-width: 35%;
+  gap: 8px;
+}
+.bf .ship-data span > * {
+  display: block;
+}
+.bf .ship-portrait {
+  width: 60px;
+  max-height: 50px;
+  flex: none;
+}
+.bf .tip {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 120px);
+  background: #122643f5;
+  border-radius: 10px;
+  box-shadow: 0 5px 15px #02091d99;
+  padding-left: 6px;
+  border: 1px solid #547499;
+}
+.bf .tip button {
+  padding: 2px;
+}
+.bf .tip .bf-ore {
+  width: 41px;
+  height: 41px;
+}
+.bf .shade {
+  position: absolute;
+  inset: 0;
+  background: #030b1ea6;
+  z-index: 3;
+  display: flex;
+  justify-content: flex-end;
+}
+.bf .sheet {
+  width: min(440px, 100%);
+  height: 100%;
+  background: var(--deep);
+  box-shadow: -7px 0 22px #030b1e66;
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--rightPad) var(--bottomPad) var(--leftPad);
+  overflow-wrap: anywhere;
+}
+.bf .sheet > .row {
+  min-height: 48px;
+  flex: none;
+  border-bottom: 1px solid var(--edge);
+}
+.bf .sheet > .scroll {
+  padding: 10px 4px;
+}
+.bf .sheet h2 {
+  font-size: clamp(19px, 2.8vw, 25px);
+}
+.bf .toast {
+  position: absolute;
+  bottom: calc(58px + var(--bottomPad));
+  left: 50%;
+  transform: translateX(-50%);
+  background: #102442f7;
+  border: 1px solid #70bded;
+  color: #fff;
+  padding: 10px 15px;
+  max-width: min(96%, 500px);
+  width: max-content;
+  pointer-events: none;
+  border-radius: 9px;
+  z-index: 5;
+}
+.bf .toast:empty {
+  display: none;
+}
+.bf .travel {
+  animation: bf-travel 0.75s linear infinite;
+}
+@keyframes bf-travel {
+  to {
+    stroke-dashoffset: -26;
+  }
+}
+.bf .key {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 19px;
+  height: 19px;
+  border: 2px dashed white;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+@media (max-width: 980px) {
+  .bf .hud button {
+    padding-inline: 6px;
+  }
+  .bf .hud .alert span,
+  .bf .hud .time {
+    display: none;
+  }
+}
+@media (max-width: 710px) {
+  .bf .hud nav button {
+    flex-direction: column;
+    gap: 0;
+    font-size: 14px;
+    min-width: 52px;
+    padding: 0 4px;
+  }
+  .bf .hud .signal {
+    font-size: 14px;
+  }
+  .bf .hud .bf-icon {
+    width: 20px;
+    height: 20px;
+  }
+  .bf .orders button {
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 520px) {
+  .bf .hud .signal svg,
+  .bf .ship-data .ship-portrait,
+  .bf .orders .load svg {
+    display: none;
+  }
+  .bf .hud .signal {
+    position: absolute;
+    top: calc(env(safe-area-inset-top) + var(--head));
+    right: 6px;
+    z-index: 2;
+    background: #0b1933;
+    border-radius: 0 0 5px 5px;
+  }
+  .bf .vertical {
+    top: 20px;
+  }
+  .bf .hud {
+    gap: 0;
+  }
+  .bf .hud button {
+    padding-inline: 1px;
+    gap: 2px;
+    font-size: 15px;
+  }
+  .bf .orders {
+    gap: 3px;
+  }
+  .bf .orders .hot {
+    min-width: 65px;
+  }
+  .bf .orders button,
+  .bf .orders button.plain {
+    padding-inline: 3px;
+    gap: 3px;
+  }
+  .bf .orders .grow.cut {
+    white-space: normal;
+    font-size: 14px;
+  }
+  .bf .tip {
+    font-size: 14px;
+  }
+}
+@media (max-width: 380px) {
+  .bf .hud nav button {
+    min-width: 44px;
+    font-size: 13px;
+  }
+  .bf .hud .bf-icon {
+    width: 16px;
+    height: 16px;
+  }
+  .bf .hud button {
+    font-size: 14px;
+  }
+  .bf .hud button.project .bf-icon {
+    display: none;
+  }
+  .bf .orders button .bf-icon {
+    display: none;
+  }
+  .bf .orders button[title] .bf-icon {
+    display: block;
+  }
+}
+.bf .view {
+  height: 100%;
+}
+.bf .palette button {
+  touch-action: pan-y;
+}
+@media (max-width: 535px) {
+  .bf .palette button {
+    touch-action: pan-x;
+  }
+}

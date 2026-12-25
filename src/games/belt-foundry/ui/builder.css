@@ -1,0 +1,129 @@
+.bf .designer {
+  display: grid;
+  grid-template-columns: clamp(142px, 22%, 242px) 1fr;
+  height: 100%;
+  padding-left: var(--leftPad);
+  background: var(--deep);
+}
+.bf .palette {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 5px 6px var(--bottomPad) 0;
+}
+.bf .palette select {
+  width: 100%;
+  padding-inline: 6px;
+}
+.bf .palette .scroll {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 5px;
+}
+.bf .palette button {
+  padding: 5px;
+  text-align: left;
+  justify-content: flex-start;
+  min-height: 52px;
+}
+.bf .palette small {
+  display: block;
+  margin-top: 3px;
+}
+.bf .palette .bf-badge {
+  width: clamp(29px, 4vw, 56px);
+  height: auto;
+}
+.bf .drydock {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 0;
+  background: #10294a;
+}
+.bf .grid-space {
+  position: relative;
+  min-height: 0;
+  background: #0b2040;
+}
+.bf .tools,
+.bf .buildbar {
+  display: flex;
+  align-items: center;
+  padding: 4px var(--rightPad) 4px 5px;
+  gap: 4px;
+}
+.bf .tools {
+  justify-content: center;
+  padding-bottom: var(--bottomPad);
+}
+.bf .tools button {
+  width: clamp(44px, 10vw, 76px);
+}
+.bf .selected-tile {
+  position: absolute;
+  pointer-events: none;
+  left: 6px;
+  bottom: 4px;
+  background: #061126cc;
+  border-radius: 5px;
+  padding: 4px 7px;
+  color: #ffda7c;
+  font-size: 15px;
+}
+.bf .bill {
+  display: grid;
+  grid-template-columns: 1.3fr 0.75fr 0.75fr 1fr;
+  gap: 5px;
+  align-items: center;
+}
+.bf .bill button {
+  padding: 5px;
+}
+@media (max-height: 360px) {
+  .bf .tools,
+  .bf .buildbar {
+    padding-top: 1px;
+    padding-bottom: 2px;
+  }
+  .bf .tools {
+    padding-bottom: var(--bottomPad);
+  }
+}
+@media (max-width: 765px) {
+  .bf .room {
+    display: none;
+  }
+}
+@media (max-width: 535px) {
+  .bf .designer {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+  }
+  .bf .drydock {
+    flex: 1;
+  }
+  .bf .palette {
+    order: 1;
+    padding: 4px var(--rightPad) var(--bottomPad) var(--leftPad);
+    flex-direction: row;
+  }
+  .bf .palette select {
+    width: 99px;
+    flex: none;
+    font-size: 16px;
+  }
+  .bf .palette .scroll {
+    display: flex;
+  }
+  .bf .palette button {
+    min-width: 90px;
+    flex-direction: column;
+    text-align: center;
+    font-size: 15px;
+  }
+  .bf .palette small {
+    display: none;
+  }
+}

@@ -1,0 +1,414 @@
+/* Shared launcher loads Deck and Tail locally. Keep the entire console scoped. */
+.bf {
+  --edge: #365476;
+  --ink: #08142b;
+  --sub: #b6cce7;
+  --gold: #ffcd51;
+  --sky: #71e3ff;
+  --mint: #66f4c0;
+  --coral: #ff9c82;
+  --steel: #223d65;
+  --deep: #0d1e39;
+  --head: clamp(46px, 8dvh, 64px);
+  --leftPad: max(env(safe-area-inset-left), 6px);
+  --rightPad: max(env(safe-area-inset-right), 6px);
+  --bottomPad: max(env(safe-area-inset-bottom), 5px);
+  position: fixed;
+  inset: 0;
+  height: 100vh;
+  height: 100dvh;
+  color: #f5faff;
+  font:
+    700 clamp(16px, 2.1vw, 19px)/1.15 Tail,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  background: #06112b;
+  isolation: isolate;
+  overscroll-behavior: none;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  scrollbar-color: #52779e var(--deep);
+  scrollbar-width: thin;
+}
+.bf ::selection {
+  background: #075fb3;
+  color: white;
+}
+.bf * {
+  min-width: 0;
+  box-sizing: border-box;
+}
+.bf :is(h1, h2, h3, p) {
+  margin: 0;
+}
+.bf :is(h1, h2, h3) {
+  text-wrap: balance;
+}
+.bf h2 {
+  font:
+    400 clamp(20px, 3.3vw, 29px)/1.05 Deck,
+    sans-serif;
+  letter-spacing: -0.02em;
+}
+.bf h3 {
+  font-size: 1.22em;
+  color: #fff;
+}
+.bf p {
+  font:
+    500 clamp(14px, 1.8vw, 16px)/1.42 system-ui,
+    sans-serif;
+  color: #c9ddf7;
+  max-width: 62ch;
+  text-wrap: pretty;
+}
+.bf small,
+.bf .bf-mute {
+  color: var(--sub);
+  font-size: max(14px, 0.88em);
+}
+.bf b,
+.bf strong {
+  font-weight: 700;
+}
+.bf strong,
+.bf .gold {
+  color: var(--gold);
+}
+.bf .mint {
+  color: var(--mint);
+}
+.bf .coral,
+.bf [role='alert'] {
+  color: var(--coral);
+}
+.bf .sky {
+  color: var(--sky);
+}
+.bf [hidden],
+.bf [role='alert']:empty {
+  display: none !important;
+}
+.bf :is(button, a, summary, input, select) {
+  min-height: 44px;
+  min-width: 44px;
+  touch-action: manipulation;
+  font: inherit;
+  cursor: pointer;
+}
+.bf :is(button, a, input, select) {
+  color: inherit;
+  background: #1c385f;
+  border: 1px solid #476893;
+  border-radius: 9px;
+  padding: 6px 12px;
+}
+.bf :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+  line-height: 1.03;
+  box-shadow:
+    inset 0 2px #ffffff19,
+    inset 0 -3px #02143370;
+  text-decoration: none;
+  position: relative;
+  transition:
+    background-color 0.14s,
+    transform 0.14s;
+}
+.bf :is(button, a).plain {
+  background: none;
+  box-shadow: none;
+  border-color: transparent;
+}
+.bf button:disabled {
+  cursor: default;
+}
+.bf button.active,
+.bf button[aria-pressed='true'] {
+  color: white;
+  background: #1156aa;
+  border-color: #5cd3ff;
+  box-shadow:
+    inset 0 -3px #57d8ff,
+    inset 0 2px #ffffff20;
+}
+.bf button.hot {
+  background: #ffb728;
+  color: #301c0c;
+  border-color: #ffc451;
+  box-shadow:
+    inset 0 2px #ffeb87,
+    inset 0 -4px #d67613;
+}
+.bf button.go {
+  background: #1972df;
+  color: white;
+  border-color: #5dbaff;
+  box-shadow:
+    inset 0 2px #72bcff,
+    inset 0 -4px #0849ae;
+}
+.bf button.danger {
+  background: #8b3541;
+  border-color: #f2817b;
+}
+.bf :is(input, select) {
+  max-width: 100%;
+  background: var(--ink);
+  color: #fff;
+  caret-color: var(--gold);
+  font-size: 18px;
+  user-select: auto;
+  -webkit-user-select: auto;
+}
+.bf input::placeholder {
+  color: #a9c4df;
+}
+.bf input[type='number'] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+  text-align: center;
+}
+.bf input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.bf summary {
+  line-height: 44px;
+  color: var(--sky);
+}
+.bf details {
+  border-block-start: 1px solid var(--edge);
+}
+.bf :focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: -3px;
+}
+@media (hover: hover) {
+  .bf :is(button:enabled, a, summary):hover {
+    filter: brightness(1.2);
+    background-color: #2f5886;
+  }
+  .bf button:is(.hot, .go):hover {
+    filter: brightness(1.12);
+  }
+}
+.bf :is(button:enabled, a):active {
+  transform: translateY(2px);
+  filter: brightness(0.95);
+}
+.bf-icon {
+  width: 1.26em;
+  height: 1.26em;
+  flex: none;
+  pointer-events: none;
+}
+.bf-badge,
+.bf-ore {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  vertical-align: middle;
+}
+.bf-ore {
+  display: inline-block;
+  background: url('../art/belt.webp') no-repeat;
+  background-size: 400% 200%;
+}
+.bf .line,
+.bf .row,
+.bf .wrap,
+.bf .actions,
+.bf .tabs {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.bf .row {
+  justify-content: space-between;
+}
+.bf .wrap,
+.bf .actions {
+  flex-wrap: wrap;
+}
+.bf .stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bf .stack > * {
+  flex-shrink: 0;
+}
+.bf .grow {
+  flex: 1;
+}
+.bf .actions > button,
+.bf .actions > a {
+  flex: 1 0 auto;
+}
+.bf .tabs {
+  overflow: auto;
+  scrollbar-width: none;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.bf .tabs button {
+  flex: 1 0 auto;
+  border-radius: 6px;
+}
+.bf .cut {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bf .scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  scroll-padding: 8px;
+}
+.bf .rule {
+  border-bottom: 1px solid var(--edge);
+  padding-block: 7px;
+}
+.bf .pad {
+  padding: clamp(9px, 1.6vw, 18px);
+}
+.bf .step {
+  display: grid;
+  grid-template-columns: 44px minmax(53px, 1fr) 44px;
+  align-items: center;
+  gap: 3px;
+}
+.bf .step input {
+  width: 100%;
+  padding: 4px;
+}
+.bf button[title] {
+  padding: 4px;
+}
+.bf .meter {
+  height: 8px;
+  background: #071328;
+  border-radius: 4px;
+  overflow: hidden;
+  min-width: 40px;
+}
+.bf .meter i {
+  display: block;
+  background: var(--sky);
+  height: 100%;
+  border-top: 2px solid #fff6;
+}
+.bf .menu-bg {
+  height: 100%;
+  overflow: auto;
+  background:
+    linear-gradient(90deg, #02092796, transparent 60%),
+    url('../art/cover.webp') 65% center/cover;
+  padding: calc(env(safe-area-inset-top) + 4px) max(5vw, var(--rightPad)) var(--bottomPad)
+    max(5vw, var(--leftPad));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.bf .menu-bg > .row {
+  width: 100%;
+  flex: none;
+}
+.bf .menu-bg .home {
+  width: clamp(234px, 38vw, 410px);
+  margin-block: auto;
+  gap: clamp(7px, 1.6dvh, 18px);
+  padding-block: 8px 3dvh;
+}
+.bf .home h1 {
+  font:
+    400 clamp(45px, min(7.5vw, 14dvh), 86px)/0.87 Deck,
+    sans-serif;
+  letter-spacing: -0.034em;
+  color: #f3f8ff;
+  text-shadow:
+    0 3px #5b90dc,
+    0 6px #101847,
+    0 9px 14px #020a32;
+  transform: rotate(-3deg);
+  margin-bottom: 1.7dvh;
+}
+.bf .home h1 span {
+  display: block;
+  color: #ffcb38;
+  text-shadow:
+    0 3px #ed7014,
+    0 6px #441729,
+    0 9px 14px #03021f;
+}
+.bf .home button {
+  font-size: clamp(19px, 2.5vw, 24px);
+  min-height: clamp(44px, 8dvh, 57px);
+}
+.bf .home button.hot {
+  font:
+    400 clamp(18px, 2.75vw, 26px) Deck,
+    sans-serif;
+}
+.bf .home .actions > * {
+  flex: 1;
+}
+.bf .window {
+  width: min(100%, 480px);
+  background: #0e203ef7;
+  border: 1px solid #53739d;
+  border-radius: 14px;
+  box-shadow: 0 12px 45px #010818ad;
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.bf .menu-bg .window {
+  margin: auto 0;
+}
+.bf .menu-bg .home .message {
+  font:
+    500 15px/1.4 system-ui,
+    sans-serif;
+}
+.bf .guide-robot {
+  background-position: 100% 100%;
+  width: 64px;
+  height: 64px;
+}
+@media (max-aspect-ratio: 1/1) {
+  .bf .menu-bg {
+    background:
+      linear-gradient(180deg, transparent 21%, #040d2a 58%),
+      url('../art/cover.webp') 91% 0 / auto 56% no-repeat #040d2a;
+  }
+  .bf .menu-bg .home {
+    margin: auto auto 5dvh;
+    width: min(100%, 380px);
+  }
+  .bf .home h1 {
+    font-size: clamp(49px, 12.8vw, 73px);
+  }
+  .bf .menu-bg > .row {
+    margin-bottom: 20dvh;
+  }
+  .bf .menu-bg .window {
+    margin: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bf * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.bf.calm * {
+  animation: none !important;
+  transition: none !important;
+}

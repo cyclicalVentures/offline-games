@@ -66,3 +66,23 @@ it('buckets actual trades in sequence and invents no volume during gaps', () => 
     { index: 23, open: 9, low: 9, high: 9, close: 9, volume: 1 },
   ]);
 });
+
+import { Draft, inspectLayout, spin } from '../src/games/belt-foundry/ui/draft';
+it('distinguishes structural joins, service and double placement, and supports undo before commit', () => {
+  const a = { x: 0, y: 0, w: 1, h: 1, glyph: 'lock', turn: 0, part: 'a' };
+  const plate = { ...a, x: 1, glyph: 'armor' };
+  const hold = { ...a, x: 2, glyph: 'hold', w: 2 };
+  const result = inspectLayout([a, plate, hold]);
+  expect(result.gaps).toHaveLength(0);
+  expect(result.blocked).toEqual([hold]);
+  expect(inspectLayout([a, { ...plate, glyph: 'walkway' }, hold]).blocked).toHaveLength(0);
+  const draft = new Draft();
+  draft.ghost = spin(hold);
+  expect(draft.place({ x: 0, y: 0 }, [a])).toContain('occupied');
+  draft.place({ x: 2.2, y: 0.3 }, [a]);
+  expect(draft.pieces[0]).toMatchObject({ x: 2, y: 0, w: 1, h: 2, turn: 90 });
+  draft.history(true);
+  expect(draft.pieces).toHaveLength(0);
+  draft.history(false);
+  expect(draft.pieces).toHaveLength(1);
+});

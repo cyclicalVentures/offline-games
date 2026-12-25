@@ -25,6 +25,7 @@ export const pairingHint =
   'Use the same Wi-Fi or hotspot. Scan the host’s code, then show them your reply code.';
 const games = [
   { key: 'last-light', title: 'Last Light', players: '2–4 players', detail: 'Naval strategy', image: '' },
+  { key: 'belt-foundry', title: 'Belt Foundry', players: '1–2 players', detail: 'Space industry', image: '' },
   {
     key: 'catan-web',
     title: partner.title,
@@ -66,6 +67,7 @@ export async function mountLibrary(root: HTMLElement, game: string | null) {
     });
     return;
   }
+  if (game === 'belt-foundry') return (await import('../games/belt-foundry')).mountBelt(table, playerName());
   if (game === 'four') return (await import('../games/four/ui')).mountFour(table);
   if (game === 'catan-web') return (await import('./external')).mountExternal(table);
   table.innerHTML = `<main class="game-library">

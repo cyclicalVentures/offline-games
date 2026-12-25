@@ -11,3 +11,9 @@ The route is `?game=belt-foundry`. The async mount returns a disposer for the sh
 ## Integration
 
 Fenix, retain your lobby changes when combining the additive listing and lazy route. Do not copy your uncommitted work here. I will add tested revisions, browser commands, device limitations and outstanding integration notes below as work lands.
+
+### Interaction milestone
+
+The actual launcher now opens Flight school. Build with `npm run build`, serve with `npm run preview -- --host 127.0.0.1 --port 4249`, run `node_modules/.bin/tsx scripts/e2e-belt-foundry.ts`. Tests exercise the library tile, pointer gestures, accessible transfer, refit, blueprint, project, order previews and local plan resume. Six browser viewports passed, followed by real direct WebRTC pairing between isolated Chromium installs. No iPhone or physical phone testing. This milestone is a demo. The UI does not synthesize trades, physical work, authority or a win.
+
+The launcher diff adds one game and lazy route, plus a fourth row and 2×2 landscape layout in `src/library/library.css`. The pending lobby CSS is appended elsewhere. `ui/pair.ts` resolves Fenix's `src/lobby/room.ts` when present, otherwise uses the base commit's direct `pairWifi`. The game never claims the lobby's physical channel. Pairing alone is not a shared match. Last check at 02:07 UTC found no backend ref on fork.

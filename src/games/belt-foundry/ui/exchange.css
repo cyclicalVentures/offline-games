@@ -1,0 +1,130 @@
+.bf .exchange {
+  height: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #0b1930;
+  max-width: 1320px;
+  margin: auto;
+}
+.bf :is(.listing, .detail) {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-height: 0;
+  padding: 7px clamp(9px, 1.6vw, 20px) var(--bottomPad);
+}
+.bf .listing {
+  padding-left: var(--leftPad);
+}
+.bf .detail {
+  padding-right: var(--rightPad);
+  background: var(--deep);
+}
+.bf .detail > .row,
+.bf .listing > .row {
+  min-height: 44px;
+  flex: none;
+}
+.bf .exchange .scroll {
+  flex: 1;
+}
+.bf .listing :is(.stockhead, .instrument) {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) 1fr 0.61fr 0.61fr 1fr;
+  gap: 3px;
+  align-items: center;
+  text-align: right;
+  padding: 3px 7px;
+}
+.bf .listing .instrument {
+  width: 100%;
+  min-height: 49px;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+  border-bottom: 1px solid #284160;
+}
+.bf .listing .instrument.active {
+  background: #1c4578;
+}
+.bf .stockhead {
+  font-size: 15px;
+  color: var(--sub);
+}
+.bf .stockhead span:first-child {
+  text-align: left;
+}
+.bf .listing .spark {
+  width: 100%;
+  max-width: 78px;
+  justify-self: end;
+}
+.bf .instrument .bf-ore,
+.bf .instrument .bf-badge {
+  width: 29px;
+  height: 29px;
+}
+.bf .depth {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.bf .level {
+  height: clamp(26px, 5dvh, 38px);
+  position: relative;
+  padding-inline: 4px;
+  margin-top: 3px;
+}
+.bf .level i {
+  background: currentColor;
+  opacity: 0.14;
+  position: absolute;
+  inset: 0 auto 0 0;
+}
+.bf .bf-chart {
+  width: 100%;
+  max-height: 235px;
+  font-size: 15px;
+  background: #0b1830;
+  border-radius: 6px;
+}
+.bf .estimate {
+  background: #0b1930;
+  padding: 12px;
+  border-radius: 8px;
+}
+.bf .step {
+  width: min(64%, 241px);
+}
+.bf .list-back {
+  display: none;
+}
+.bf .detail > .actions {
+  flex: none;
+}
+.bf .detail > .actions button {
+  flex: 1;
+}
+@media (max-width: 960px) {
+  .bf .listing :is(.stockhead, .instrument) {
+    grid-template-columns: 1.75fr 1fr 0.53fr 0.53fr 0.7fr;
+    font-size: 15px;
+    padding-inline: 2px;
+  }
+}
+@media (max-width: 765px) {
+  .bf .exchange {
+    grid-template-columns: 1fr;
+  }
+  .bf .exchange.focused .listing,
+  .bf .exchange:not(.focused) .detail {
+    display: none;
+  }
+  .bf .list-back {
+    display: block;
+  }
+  .bf .exchange > section {
+    padding-inline: var(--leftPad) var(--rightPad);
+  }
+}
