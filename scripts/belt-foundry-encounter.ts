@@ -121,11 +121,24 @@ export async function encounter(
     undefined,
     { timeout: 18000 },
   );
+  const alert = await host.evaluate(() => {
+    const { view, ship } = window.watchBelt;
+    const attack = Object.values(view.feed).find((n) => n.code === 'attacked');
+    if (!ship || attack?.seat === undefined) throw Error('No attacking seat');
+    return ship.name + ' attacked by ' + view.corps[attack.seat].name;
+  });
+  assert.equal(await host.locator('.toast').innerText(), alert);
   await capture(host, 'encounter-impact');
   await key('close');
   await key('route');
   await key('stance:hold');
   await guest.waitForFunction(() => window.watchBelt.ship!.target === null);
+  await tap(host, 'menu');
+  await host.locator('.sheet [data-do="alerts"]').tap();
+  const notice = host.getByRole('button', { name: /attacked by/ }).first();
+  assert((await notice.innerText()).includes(alert));
+  await notice.tap();
+  await host.locator('.sheet h2').filter({ hasText: 'Systems' }).waitFor();
   console.log(
     'PASS staffed powered empty cannon, inbound steel, fired shot, visible damage on other seat, Hold cleared target',
   );

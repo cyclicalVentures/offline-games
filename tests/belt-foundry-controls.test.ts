@@ -1,7 +1,7 @@
 import { it, expect } from 'vitest';
 import { Contact, ready, Haul, spaceFor } from '../src/games/belt-foundry/ui/controls';
 import { status, roomInfo } from '../src/games/belt-foundry/ui/inspection';
-import { message } from '../src/games/belt-foundry/ui/match';
+import { message, newAttack, noticeText } from '../src/games/belt-foundry/ui/match';
 import {
   type OwnModuleView,
   type OwnShipView,
@@ -127,4 +127,18 @@ it('reports fills separately from the unfilled portion and exact cancellation re
   });
   expect(text).toContain('Filled 5 · 32 cr');
   expect(text).toContain('3 unfilled. Your budget ran out.');
+});
+
+it('names both sides of a new attack from the private event only, without replaying stale toasts', () => {
+  const { v, s } = combat();
+  const previous = structuredClone(v);
+  s.name = 'Courier';
+  v.feed[512] = { tick: v.tick, code: 'attacked', ship: 1, seat: 1, urgent: true };
+  const attack = newAttack(previous, v)!;
+  expect(noticeText(attack, v)).toBe('Courier attacked by ' + v.corps[1].name);
+  expect(newAttack(v, structuredClone(v))).toBeUndefined();
+  v.tick += 300;
+  expect(newAttack(previous, v)).toBeUndefined();
+  delete v.ships[1];
+  expect(noticeText(attack, v)).toBe('Your ship attacked by ' + v.corps[1].name);
 });

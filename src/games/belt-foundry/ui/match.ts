@@ -19,8 +19,26 @@ export function replacement(previous: View, v: View) {
     (n) => n.code === 'relief' && n.tick > previous.tick && n.ship !== undefined && v.ships[n.ship]?.own,
   );
 }
-function title(code: Notice['code']) {
+// Only the host's attack notice reveals who fired. A visible projectile
+// alone must never identify an unseen rival or disclose its position.
+export function newAttack(previous: View, v: View) {
+  if (v.result || v.feed === previous.feed) return;
+  const event = Object.entries(v.feed)
+    .reverse()
+    .find(([id, n]) => !previous.feed[+id] && n.code === 'attacked' && v.tick - n.tick < 5 * TICK_RATE);
+  return event?.[1];
+}
+function title(n: Notice, v?: View) {
+  const { code } = n;
   switch (code) {
+    case 'attacked': {
+      const ship = n.ship !== undefined && v?.ships[n.ship];
+      const rival = n.seat !== undefined && v?.corps[n.seat];
+      return (
+        (ship && ship.own ? ship.name : 'Your ship') +
+        (rival ? ' attacked by ' + rival.name : ' under attack')
+      );
+    }
     case 'relief':
       return 'Replacement ship arrived in your starting zone';
     case 'blocked':
@@ -33,9 +51,9 @@ function title(code: Notice['code']) {
       return words(code).replace('No energy', 'Power low');
   }
 }
-export const noticeText = (n: Notice) =>
+export const noticeText = (n: Notice, v?: View) =>
   [
-    title(n.code),
+    title(n, v),
     n.code === 'brokeOff' && n.n ? n.n + ' modules' : n.n,
     n.good && GOOD_INFO[n.good].name,
     n.price && fmt(n.price / CREDIT) + ' cr',

@@ -34,7 +34,7 @@ import { Belt, type SceneState, type Picked } from './belt';
 import { Exchange, orders } from './exchange';
 import { Editor } from './editor';
 import { step, stepper } from './widgets';
-import { message, noticeText, reliefTime, replacement } from './match';
+import { message, newAttack, noticeText, reliefTime, replacement } from './match';
 import { Contact, Haul, owned, project, ready, stances, transfers, weapon } from './controls';
 import { cells, bots, roomInfo, filterList, ghostInfo, systems, stocks, production } from './inspection';
 import { Lesson, nextBatch } from './lesson';
@@ -303,6 +303,7 @@ export class Bridge {
     const v = this.session.view;
     if (!v || this.signal.aborted) return;
     const arrival = replacement(this.view, v);
+    const attack = newAttack(this.view, v);
     this.view = v;
     if (!this.ship) {
       if (this.editor) this.leaveGrid();
@@ -318,7 +319,7 @@ export class Bridge {
     if (arrival?.ship !== undefined) {
       if (!this.editor && !this.trading && !this.session.pause) this.choose(arrival.ship);
       this.toast(noticeText(arrival));
-    }
+    } else if (attack) this.toast(noticeText(attack, v));
     if (this.contact && !this.contact.visible(v, this.id)) {
       this.contact = undefined;
       if (this.panel === 'contact') {
@@ -959,7 +960,7 @@ export class Bridge {
             .map(([key, n]) =>
               button(
                 'notice:' + key,
-                displayTime(n.tick) + ' · ' + noticeText(n),
+                displayTime(n.tick) + ' · ' + noticeText(n, v),
                 n.urgent ? 'alert' : undefined,
                 'plain',
               ),
