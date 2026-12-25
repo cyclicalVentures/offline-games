@@ -40,7 +40,7 @@ const titles: Record<string, string> = {
   fleet: 'Fleet',
   find: 'Resources',
   cargo: 'Cargo & depot',
-  jobs: 'Jobs',
+  jobs: 'Bot priorities',
   route: 'Waypoints',
   overlay: 'Blueprint layers',
   module: 'Module',
@@ -697,10 +697,10 @@ export class Bridge {
       case 'alerts':
         if (this.live) return this.live.alerts();
         return `${button(this.issue()[1], this.ship.name + ' · ' + this.issue()[0], 'alert', 'go')}
-        ${button('systems', 'Energy and crew', 'power')}<p>${esc(this.info)}</p>${this.guide ? button('guide', this.guide, 'help') : ''}
+        ${button('systems', 'Energy and bots', 'power')}<p>${esc(this.info)}</p>${this.guide ? button('guide', this.guide, 'help') : ''}
         ${this.space === 0 ? button('cargo', 'Depot full · Collect stock', 'alert') : ''}
         ${this.used >= s.cap ? button('depot', 'Hold full · Find depot', 'cargo') : ''}
-        ${draft.pieces.length ? button('materials', 'Check refit materials', 'build') : ''}${button('jobs', 'Inspect worker priorities', 'jobs')}`;
+        ${draft.pieces.length ? button('materials', 'Check refit materials', 'build') : ''}${button('jobs', 'Bot priorities', 'jobs')}`;
       case 'help':
         return help(this.lesson, 'close');
       case 'recipe':
@@ -823,7 +823,7 @@ export class Bridge {
       case 'jobs': {
         if (this.live) return this.live.jobs();
         const keys = ['Production', 'Unload', 'Energy', 'Repair', 'Combat'];
-        return `<div class="row"><h3>${esc(s.name)} · job priorities</h3>${button('systems', '2 busy · 2 idle', 'bot')}</div>
+        return `<div class="row"><h3>${esc(s.name)} · Bot priorities</h3>${button('systems', '2 busy · 2 idle', 'bot')}</div>
           ${tabs('preset', { Industrial: 'Industrial', Trading: 'Trading', Combat: 'Combat' }, this.preset)}
           ${keys.map((k, i) => `<button class="row ${this.job === k ? 'active' : ''}" data-do="job:${k}"><span>${k}</span><b>${this.priorities.get(k) ?? this.defaults()[i]} / 9</b></button>`).join('')}
           ${this.job ? this.priority(this.job) : ''}<p>Higher numbers go first. Emergency repairs take precedence. A module setting overrides its category.</p>
@@ -838,7 +838,7 @@ export class Bridge {
         return `<div class="line">${badge(p.glyph)}<h3>${esc(id)}</h3></div>
           ${energyText(this.bay.buffers.get(idOf(selected)))}
           <p>${inspectLayout(s.blocks).blocked.includes(selected) ? 'Check corridor access' : 'Connected to the walkway'}</p>
-          ${this.priority(id)}${button('layer:Crew', 'Trace crew paths', 'bot')}`;
+          ${this.priority(id)}${button('layer:Crew', 'Bot paths', 'bot')}`;
       }
       case 'overlay':
         return `${b.layers()}<p>Check the walkway to the airlock. Red marks a gap or blocked access. Dashes show planned modules.</p>${logistics(this.bay)}`;
@@ -846,7 +846,7 @@ export class Bridge {
         const locks = s.blocks.filter((m) => m.part === 'airlock' && s.own.modules[idOf(m)]?.built);
         return `${button('refit', 'Refit ' + s.name, 'build', !b.newHull ? 'active' : '')}
         <h3>Build alongside</h3>
-        ${locks.length ? '<p>Choose the parent airlock. Robots cross at this port until the new hull can launch.</p>' : '<p>Finish an airlock on the parent first.</p>'}
+        ${locks.length ? '<p>Choose the parent airlock. Bots cross at this port until the new hull can launch.</p>' : '<p>Finish an airlock on the parent first.</p>'}
         <div class="wrap">${locks.map((m) => button('port:' + idOf(m), ['Right', 'Bottom', 'Left', 'Top'][m.turn / 90] + ' · ' + m.x + ', ' + m.y, 'link', m === b.lock(s.blocks) ? 'active' : '')).join('')}</div>
         ${button('alongside', 'Start with one airlock', 'ship', '', !locks.length)}
         ${button('starter', 'Use Prospector layout', 'ship', 'go', !locks.length)}

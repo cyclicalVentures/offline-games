@@ -125,12 +125,12 @@ export class Launcher {
     const paired = solo || link.state === 'connected';
     const busyPairing = link.state === 'pairing' || link.state === 'syncing';
     const options = host
-      ? `<small>Industrial rivals are idle. Trading and production are active. Combat is unavailable.</small>
-      <div class="row">Industrial rivals ${tabs('rivals', Object.fromEntries(Array.from({ length: MAX_RIVALS + 1 }, (_, i) => [i, String(i)])), String(rivals))}</div>
+      ? `<small>Rival corporations are idle. Trading and production are active. Combat is unavailable.</small>
+      <div class="row">Rival corporations ${tabs('rivals', Object.fromEntries(Array.from({ length: MAX_RIVALS + 1 }, (_, i) => [i, String(i)])), String(rivals))}</div>
       ${rivals ? tabs('skill', Object.fromEntries(SKILLS.map((k) => [k, words(k)])), skill) : ''}
       <label class="row">Map seed <input name="seed" inputmode="numeric" maxlength="10" placeholder="Random" value="${esc(this.seed)}"></label>`
       : paired
-        ? `<span>${rivals} rivals${rivals ? ' · ' + words(skill) : ''}</span>`
+        ? `<span>Rival corporations · ${rivals}${rivals ? ' · ' + words(skill) : ''}</span>`
         : '';
     this.window(
       `

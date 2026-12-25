@@ -140,7 +140,7 @@ export class Builder {
       ${button('materials', 'Review', undefined, 'hot')}</div>
       <div class="grid-space">
         <div data-surface="builder" tabindex="0" role="application" aria-label="Ship grid. Tap to place. Arrows move, Enter selects." class="surface"></div>
-        <div class="vertical">${tool('fit', 'Fit hull', 'fit')}${tool('overlay', this.overlay + ' layers', 'layers', this.overlay === 'Deck' ? '' : 'active')}</div>
+        <div class="vertical">${tool('fit', 'Fit hull', 'fit')}${tool('overlay', this.overlay === 'Crew'?'Bot paths':this.overlay + ' layers', 'layers', this.overlay === 'Deck' ? '' : 'active')}</div>
         ${this.current ? `<div class="selected-tile">${esc(parts.find((m) => m.id === this.current?.part)?.label)} · ${this.current.w} × ${this.current.h}${d.ghost ? ' · Tap a cell' : ''}</div>` : ''}
       </div>
       <div class="tools">
@@ -155,7 +155,7 @@ export class Builder {
   layers() {
     return tabs(
       'layer',
-      { Deck: 'Deck', Crew: 'Crew paths', Power: 'Power', Access: 'Access' },
+      { Deck: 'Deck', Crew: 'Bot paths', Power: 'Power', Access: 'Access' },
       this.overlay,
     );
   }

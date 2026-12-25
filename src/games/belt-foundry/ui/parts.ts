@@ -1,5 +1,6 @@
 import { CREDIT, GOOD_INFO, quote, reasonFor, type Good, type OwnShipView, type View } from '../shared';
 import { button, esc, fmt } from './icons';
+import { botText } from './presentation';
 import type { Live } from './match';
 
 const money = (cents: number) => fmt(cents / CREDIT) + ' cr';
@@ -213,7 +214,7 @@ export class PartsReview {
           break;
         }
         if (!receipt.ok) {
-          row.result = reasonFor(receipt);
+          row.result = botText(reasonFor(receipt));
           continue;
         }
         if (receipt.made?.type !== 'order') {

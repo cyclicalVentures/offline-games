@@ -8,7 +8,7 @@ export function home(actions: string, note = '') {
 export const lessons = [
   [
     'Find ore',
-    'Select your miner, then a revealed asteroid. Choose Mine. The ship needs to reach the deposit before workers can haul ore.',
+    'Select your miner, then a revealed asteroid. Choose Mine. The ship needs to reach the deposit before bots can haul ore.',
   ],
   [
     'Set a course',
@@ -16,7 +16,7 @@ export const lessons = [
   ],
   [
     'Deliver a small load',
-    'Tap the exchange station to approach. Open Cargo and unload a few units. Stay within range until the robots finish. They need a clear path to an airlock.',
+    'Tap the exchange station to approach. Open Cargo and unload a few units. Stay within range until the bots finish. They need a clear path to an airlock.',
   ],
   [
     'Sell from the depot',
@@ -24,7 +24,7 @@ export const lessons = [
   ],
   [
     'Refit your miner',
-    'In Build, place a corridor against an existing one. Review materials and commit. Crew deliver parts from the hold. Collect purchases from the depot first.',
+    'In Build, place a corridor against an existing one. Review materials and commit. Bots bring parts from the hold or an in-range depot.',
   ],
   [
     'Win the race',

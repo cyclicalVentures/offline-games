@@ -26,6 +26,7 @@ async function run(p: Page, browser: string, width: number, height: number, edge
   await p.locator('app-update[data-offline-ready=true]').waitFor({ state: 'attached', timeout: 18000 });
   await p.getByTestId('open-belt-foundry').tap();
   await tap('solo');
+  if (!baseline) await p.locator('.setup .row').filter({ hasText: 'Rival corporations' }).first().waitFor();
   await tap('rivals:0');
   await p.locator('[name=seed]').fill('7');
   await tap('start');
@@ -171,7 +172,9 @@ async function run(p: Page, browser: string, width: number, height: number, edge
   await tap('alerts');
   await shot('alerts', 'close');
   await tap('close');
+  if (!baseline) assert.equal(await control(p, 'jobs').innerText(), 'Bots');
   await tap('jobs');
+  if (!baseline) assert.equal(await p.locator('.sheet h2').innerText(), 'Bot priorities');
   await tap('job:energy');
   await shot('job', 'priority:9');
   await tap('priority:9');
@@ -183,6 +186,17 @@ async function run(p: Page, browser: string, width: number, height: number, edge
   await tap('close');
   await tap('page:build');
   await shot('builder', 'materials');
+  if (!baseline && width === 844) {
+    await tap('overlay');
+    assert.match(await p.locator('.sheet').innerText(), /Bot paths/);
+    await shot('paths', 'close');
+    await tap('close');
+    const reactor = (await p.locator('[data-module=reactor]').first().boundingBox())!;
+    await p.touchscreen.tap(reactor.x + reactor.width / 2, reactor.y + reactor.height / 2);
+    assert.match(await p.locator('.sheet').innerText(), /Bots carry/);
+    await shot('reactor', 'close');
+    await tap('close');
+  }
   await tap('part:corridor');
   await shot('preview', 'place');
   await tap('place');

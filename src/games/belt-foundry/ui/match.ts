@@ -30,7 +30,7 @@ import {
 import { overlap } from './draft';
 import type { Bridge } from './bridge';
 import { button, esc, fmt } from './icons';
-import { cents, contents, displayTime, words, placement, idOf, cellCount } from './presentation';
+import { botText, cents, contents, displayTime, words, placement, idOf, cellCount } from './presentation';
 import { meter, tabs } from './widgets';
 import { badge } from './tiles';
 
@@ -40,7 +40,7 @@ const noticeText = (n: Notice) =>
     .filter(Boolean)
     .join(' · ');
 export function message(receipt: Receipt) {
-  if (!receipt.ok) return reasonFor(receipt);
+  if (!receipt.ok) return botText(reasonFor(receipt));
   const r = receipt.made;
   if (!r) return 'Order confirmed';
   if (r.type === 'order')
@@ -82,7 +82,7 @@ export function construction(ui: Bridge) {
           noAccess: 'Add a corridor beside the isolated module.',
           cutOff: 'Join the separated walkways.',
           noCommand: 'Add a command cabin or bridge.',
-          noQuarters: 'Add quarters for the crew.',
+          noQuarters: 'Add quarters for the bots.',
           noReactor: 'Add a reactor for power.',
           noAirlock: 'Add an airlock.',
         }[issue.code]
@@ -347,7 +347,7 @@ export class Live {
       this.parts(true)
         .map(({ good: k, needed: n, linked, inbound, depot, buy, open, take }) => {
           return `<div class="row"><span>${n} ${GOOD_INFO[k as Good].name}<br><small>${linked} linked · ${inbound} inbound · ${depot} depot${open ? ' · ' + open + ' on order' : ''}</small></span>
-          ${buy ? button('restock:' + k, 'Buy ' + buy, 'trade') : open ? button('portfolio', 'Orders') : take && !s.depotInReach ? button('collect:' + k, 'Collect ' + take, 'cargo') : button('jobs', 'Check jobs', 'jobs')}</div>`;
+          ${buy ? button('restock:' + k, 'Buy ' + buy, 'trade') : open ? button('portfolio', 'Orders') : take && !s.depotInReach ? button('collect:' + k, 'Collect ' + take, 'cargo') : button('jobs', 'Check bots', 'jobs')}</div>`;
         })
         .join('')
     );
@@ -369,7 +369,7 @@ export class Live {
     const s = this.own,
       job = this.ui.job as Task;
     if (job)
-      return `<div class="row">${button('job:', 'All jobs', 'back')}<small>9 runs first</small></div>
+      return `<div class="row">${button('job:', 'Bot priorities', 'back')}<small>9 runs first</small></div>
       ${this.ui.priority(title(job), s.priorities[job])}
       ${button('priority:reset', 'Use preset')}`;
     return `<div class="row"><h3>${esc(s.name)}</h3>${button('systems', s.robots.total - s.robots.idle + ' busy · ' + s.robots.idle + ' idle', 'bot')}</div>
@@ -394,7 +394,7 @@ export class Live {
     const def = MODULES[m.type],
       factory = m.factory;
     return `<div class="line">${badge(p!.glyph)}<h3 class="grow">${def.name}</h3><span>${title(m.status)}</span></div>
-      <p>${def.about}</p>
+      <p>${botText(def.about)}</p>
       <div class="row"><span>Integrity ${m.health}%</span>${button('power', m.on ? 'Switch off' : 'Switch on', 'power')}</div>
       ${m.energy ? `<span>Charge ${m.energy.stored}/${m.energy.capacity} · ${m.energy.incoming} inbound · ${def.energy?.use ?? 0}/s active</span>` : ''}
       ${m.site ? `<span>Site ${m.site.progress}% · Delivered ${contents(m.site.delivered)} · Need ${contents(m.site.missing)}</span>${meter(m.site.progress, 100, 'Construction')}` : ''}
@@ -438,7 +438,7 @@ export class Live {
     return `<div class="row"><h3>${esc(ship.name)}</h3><span class="sky">${esc(this.issue)}</span></div>
       ${waiting ? `<div class="row rule"><span>Transfer waiting<br><small>Outside bot range</small></span>${button('approach', 'Approach depot', 'move', 'go')}</div>` : ''}
       ${blocked ? '<p>' + title(blocked.task) + ' · ' + title(blocked.blocked!) + '</p>' : ''}
-      <div class="actions">${button('jobs', 'Work queue', 'jobs')}${button('cargo', 'Cargo', 'cargo')}</div>
+      <div class="actions">${button('jobs', 'Bot priorities', 'jobs')}${button('cargo', 'Cargo', 'cargo')}</div>
       ${!count && !waiting && !blocked ? '<small>No new alerts.</small>' : ''}
       ${units(this.own.shortage) ? '<p>Shortage · ' + contents(this.own.shortage) + '</p>' + button('cargo', 'Check depot', 'depot') : ''}
       ${Object.entries(this.view.feed)
@@ -597,7 +597,7 @@ export class Live {
           limit: null,
         });
       case 'dismantle':
-        if (confirm('Remove this module? The crew must carry its parts back.'))
+        if (confirm('Remove this module? Bots must carry its parts back.'))
           return cmd(
             { type: own.modules[module].built ? 'remove' : 'cancelBuild', ship, modules: [module] },
             () => {

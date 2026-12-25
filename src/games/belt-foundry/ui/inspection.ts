@@ -38,14 +38,14 @@ export function energyText(read?: number[]) {
   const [energy, max, idle, active] = read;
   return `<div class="row"><span class="line">${icon('power')} Local charge</span><b>${energy} / ${max}</b></div>
     ${meter(energy, max, 'Local charge')}<small>Incoming ${idle} · Active ${active}/s</small>
-    ${energy ? '' : '<p role="alert">Empty buffer. Check worker access and energy priority.</p>'}`;
+    ${energy ? '' : '<p role="alert">Empty buffer. Check bot access and energy priority.</p>'}`;
 }
 export function logistics(bay: Bay) {
   return `<div class="row"><h3>Energy per second</h3>${button('layer:Power', 'Buffers', 'power')}</div>
     <div class="row"><span>Generated ${bay.generated}</span><span>Delivered ${bay.delivered}</span><span>Used ${bay.demand}</span></div>
     ${meter(bay.delivered, bay.demand, 'Energy delivery')}
-    <div class="row"><h3>Worker tasks</h3>${button('layer:Crew', 'Paths', 'bot')}</div>
-    ${bay.crew.map((w) => `<div class="line rule"><b>#${w.id}</b> ${esc(w.task)}</div>`).join('')}`;
+    <div class="row"><h3>Bots</h3>${button('layer:Crew', 'Bot paths', 'bot')}</div>
+    ${bay.crew.map((w) => `<div class="line rule"><b>Bot #${w.id}</b> ${esc(w.task)}</div>`).join('')}`;
 }
 export function recipe(data: Display, recipes: typeof batches, key: string) {
   const product = data.instruments.find((i) => i.id === key)!;

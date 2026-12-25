@@ -147,7 +147,7 @@ export class Flight {
         <div class="grow"></div>
         ${!stops ? hint : ''}<div class="grow"></div>
         ${stops ? tool('route', 'Route details', 'route') : ''}
-        ${button('jobs', 'Jobs', 'bot')}
+        ${button('jobs', 'Bots', 'bot')}
         ${button('move', 'Move', 'move', 'hot')}`;
     return `<div data-key="map" class="mapview">
       <div class="space">
