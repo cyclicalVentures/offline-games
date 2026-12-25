@@ -173,7 +173,7 @@ export interface Waypoint {
   target: number | null;
   /** For docking: this hull's airlock and the other one's. */
   airlocks?: [number, number];
-  /** For an attack: the part to aim at. Any part when missing. */
+  /** For an attack: the part to aim at. */
   aim?: number;
 }
 

@@ -6,10 +6,13 @@ import {
   centreOf,
   cosine,
   distance,
+  headingTo,
   sine,
   ticks,
   toWorld,
   turnBetween,
+  wrapHeading,
+  type Blueprint,
   type Placed,
 } from '../../src/games/belt-foundry/shared';
 import { total } from '../../src/games/belt-foundry/core/bag';
@@ -129,6 +132,23 @@ describe('flight orders', () => {
     expect(t.ship(0).activity).toBe('mining');
   });
 
+  it('say how long a flight takes, near or far, loaded or not, whichever way the ship points', () => {
+    for (const load of [0, 20])
+      for (const far of [15, 120])
+        for (const heading of [0, TURN / 4, TURN / 2]) {
+          const t = table({ seats: 1 });
+          const hull = t.hull(0);
+          if (load) t.give(0, { iron: load }, hull);
+          Object.assign(hull, { x: 0, y: -100_000, heading });
+          const x = far * CELL;
+          t.order(0, { type: 'move', moves: [{ ship: 1, x, y: -100_000, heading: null }], queue: false });
+          const [{ eta }] = t.ship(0).route;
+          const time = t.until(() => !hull.route.length);
+          expect(time / eta).toBeGreaterThan(0.85);
+          expect(time / eta).toBeLessThan(1.1);
+        }
+  });
+
   it('go on to the depot by themselves only when the player queued it', () => {
     const t = table();
     const hull = t.hull(0);
@@ -146,6 +166,85 @@ describe('flight orders', () => {
     expect(t.ship(0).depotInReach).toBe(true);
     t.run(ticks(20));
     expect(t.view(0).me.depot.stock).toEqual({});
+  });
+});
+
+describe('a flight to a drifting rock', () => {
+  const HEAVY = {
+    name: 'Heavy',
+    modules: [
+      ...STARTER.modules,
+      ...walk(2, -8, -3),
+      put('largeHold', -8, 3),
+      put('largeHold', -8, -2),
+      put('largeHold', -4, 3),
+    ],
+  };
+  /** A ship so many cells from a drifting rock, on the side the rock drifts to, or turned away from that. */
+  const scene = (blueprint: Blueprint, far: number, side: number) => {
+    const t = table({ seats: 1 });
+    t.until(() => t.state.deposits.some((d) => d.vx || d.vy));
+    const rock = t.state.deposits.find((d) => d.vx || d.vy)!;
+    const hull = t.spawn(0, blueprint, rock.x + 15 * CELL, rock.y);
+    t.run(2);
+    const id = Number(Object.entries(t.view(0).deposits).find(([, d]) => d.leaves !== null)![0]);
+    const away = wrapHeading(headingTo(rock.vx, rock.vy) + side);
+    const x = Math.round(rock.x + cosine(away) * far * CELL),
+      y = Math.round(rock.y + sine(away) * far * CELL);
+    Object.assign(hull, { x, y, vx: 0, vy: 0 });
+    const mine = (queue: boolean) => t.order(0, { type: 'mine', ship: 2, deposit: id, queue });
+    return { t, rock, hull, mine, stops: () => t.ship(0, 2).route };
+  };
+  const drift = (rock: { vx: number; vy: number }) => distance(0, 0, rock.vx, rock.vy);
+
+  it('goes to where the two will meet, at no more than its own top speed, as shown from the start', () => {
+    for (const blueprint of [STARTER, HEAVY])
+      for (const side of [0, TURN / 4, TURN / 2]) {
+        const { t, rock, hull, mine, stops } = scene(blueprint, 70, side);
+        mine(false);
+        const [{ x, y, eta }] = stops();
+        const { speed } = t.ship(0, 2).motion;
+        expect(speed).toBeGreaterThan(drift(rock));
+        const time = t.until(() => {
+          if (hull.mining === null)
+            expect(distance(0, 0, hull.vx, hull.vy)).toBeLessThanOrEqual(t.ship(0, 2).motion.speed + 2);
+          return hull.mining !== null;
+        });
+        expect(time / eta).toBeGreaterThan(0.85);
+        expect(time / eta).toBeLessThan(1.15);
+        expect(distance(x, y, hull.x, hull.y)).toBeLessThan(5 * CELL);
+      }
+  });
+
+  it('shows the meeting place for a stop later in the route as well', () => {
+    const { t, rock, hull, mine, stops } = scene(STARTER, 40, TURN / 4);
+    // A little towards the middle, so the stop is on the map wherever the rock came in.
+    const [x, y] = [hull.x, hull.y].map((n) => Math.round(n * 0.85));
+    t.order(0, { type: 'move', moves: [{ ship: 2, x, y, heading: null }], queue: false });
+    mine(true);
+    const [first, second] = stops();
+    t.run(50);
+    // Nothing changed its mind on the way, so the place still holds.
+    expect(distance(stops()[1].x, stops()[1].y, second.x, second.y)).toBeLessThan(5 * CELL);
+    const time = 50 + t.until(() => hull.mining !== null);
+    expect(time / (first.eta + second.eta)).toBeGreaterThan(0.8);
+    expect(time / (first.eta + second.eta)).toBeLessThan(1.2);
+    expect(distance(second.x, second.y, hull.x, hull.y)).toBeLessThan(6 * CELL);
+    expect(rock.vx || rock.vy).toBeTruthy();
+  });
+
+  it('takes until the rock leaves when that is too fast to catch', () => {
+    const { t, rock, hull, mine, stops } = scene(HEAVY, 70, TURN / 2);
+    t.give(0, { iron: 100 }, hull);
+    Object.assign(rock, { vx: rock.vx * 3, vy: rock.vy * 3 });
+    t.state.corps[0].finds.forEach((f) => {
+      if (f.deposit === rock.id) Object.assign(f, { vx: rock.vx, vy: rock.vy });
+    });
+    mine(false);
+    expect(t.ship(0, 2).motion.speed).toBeLessThan(drift(rock));
+    expect(stops()[0].eta).toBe(rock.leaves! - t.state.tick);
+    t.run(ticks(20));
+    expect(distance(0, 0, hull.vx, hull.vy)).toBeLessThanOrEqual(t.ship(0, 2).motion.speed + 2);
   });
 });
 
@@ -304,7 +403,8 @@ describe('ships that share a place', () => {
       expect(apart(x, y)).toBeGreaterThanOrEqual(0);
 
     Object.assign(b, { x: a.x, y: a.y });
-    t.order(0, { type: 'attack', ships: [3, 4], target: 1001, module: null });
+    const { id: module } = target.parts.find((p) => p.type === 'quarters')!;
+    t.order(0, { type: 'attack', ships: [3, 4], target: 1001, module });
     t.run(ticks(10));
     expect(t.state.hulls).toContain(target);
     expect([a.route[0].kind, b.route[0].kind]).toEqual(['attack', 'attack']);

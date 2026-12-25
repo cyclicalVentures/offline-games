@@ -18,9 +18,15 @@ import {
   type Rot,
 } from '../shared';
 import { cellNumbers, hullOf, partOf, planOf, sound, working } from './hull';
-import type { Hull, Part, State } from './state';
+import type { Find, Hull, Part, State } from './state';
 
 /** Where ships stop: beside a rock, at the depot and airlock to airlock. */
+
+/** Where a deposit should be by now, going by when its finder last saw it. */
+export function whereabouts({ x, y, vx, vy, at, radius }: Find, tick: number) {
+  const passed = (tick - at) / 10;
+  return { x: x + vx * passed, y: y + vy * passed, vx, vy, radius };
+}
 
 const turnPoint = (heading: number, p: Cell): Cell => {
   const cos = cosine(heading),

@@ -11,8 +11,8 @@ import {
   type Cell,
 } from '../shared';
 import { BATCHES, bag, pour, total } from './bag';
-import { newFactory, settle } from './crew';
-import { remove, spill } from './debris';
+import { dissolve, newFactory, stay } from './crew';
+import { spill } from './debris';
 import {
   asPlaced,
   cellNumbers,
@@ -157,21 +157,10 @@ function partWith(state: State, hull: Hull, parts: Part[]) {
   changed(state, hull);
   changed(state, piece);
 }
-/** The way ahead is gone, so a robot stays on the cell it was leaving. */
-function stay(worker: State['corps'][number]['workers'][number]) {
-  worker.step = 0;
-  worker.toHull = worker.hull;
-  worker.toCell = worker.cell;
-}
 
 /** Nothing solid is left. The robots float free and look for another way in. */
 function lose(state: State, hull: Hull) {
-  const corp = state.corps[hull.owner];
   for (const part of hull.parts) release(state, hull, part, partCentre(hull, part));
-  for (const worker of corp.workers) {
-    if (worker.toHull === hull.id) stay(worker);
-    if (worker.hull === hull.id) settle(state, worker);
-  }
-  remove(state, hull);
+  dissolve(state, hull);
   notify(state, hull.owner, { code: 'shipLost', urgent: true, ship: numberOf(hull) });
 }

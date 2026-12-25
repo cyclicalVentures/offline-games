@@ -131,7 +131,8 @@ describe('guns', () => {
     t.stance(0, 'attack');
     t.run(ticks(6), t.note);
     expect(t.view(0).ships[1002]).toBeDefined();
-    expect(t.refuse(0, { type: 'attack', ships: [2], target: 1002, module: null })).toBe('noTarget');
+    const [{ id: module }] = site.parts;
+    expect(t.refuse(0, { type: 'attack', ships: [2], target: 1002, module })).toBe('noModule');
     expect(t.results()).toEqual(['hit', 'hit']);
     expect(t.a.target?.hull).toBe(t.b.id);
   });
@@ -148,7 +149,7 @@ describe('guns', () => {
         y: Math.round(zone.y + sine(out) * far * CELL),
       });
     const inside = zone.radius / CELL - 1;
-    const attack: Command = { type: 'attack', ships: [2], target: 1001, module: null };
+    const attack: Command = { type: 'attack', ships: [2], target: 1001, module: find(t.b, 'cabin').id };
     for (const [mine, theirs] of [
       [inside + 20, inside],
       [inside, inside - 20],
@@ -230,16 +231,6 @@ describe('guns', () => {
       });
       expect(t.results()).toEqual([dodges ? 'missed' : 'hit']);
     }
-  });
-
-  it('aim at the chosen module first, and anywhere once it is gone', () => {
-    const t = duel({ mine: [BEAM] });
-    const cabin = find(t.b, 'cabin');
-    t.order(0, { type: 'attack', ships: [2], target: 1001, module: cabin.id });
-    t.volley(ticks(9));
-    expect(partOf(t.b, cabin.id)?.phase).toBe('planned');
-    expect(t.fired(t.a).map((s) => s.target.part)).toEqual([cabin.id, cabin.id, expect.any(Number)]);
-    expect(t.fired(t.a)[2].target.part).not.toBe(cabin.id);
   });
 });
 
@@ -467,8 +458,8 @@ describe('recovery', () => {
     const hunter = t.spawn(0, armed('Hunter', BEAM), -15 * CELL, SPACE, 0);
     t.run(2);
     const cabin = find(ship, 'cabin');
-    const attack: Command = { type: 'attack', ships: [2], target: 1001, module: null };
-    t.order(0, { ...attack, module: cabin.id });
+    const attack: Command = { type: 'attack', ships: [2], target: 1001, module: cabin.id };
+    t.order(0, attack);
     t.until(() => !hasCommand(ship), 300);
     t.run(5);
     expect(t.ship(1).activity).toBe('noCommand');
@@ -535,7 +526,7 @@ describe('attack orders', () => {
       });
     t.run(2);
     const start = { x: t.a.x, y: t.a.y };
-    t.order(0, { type: 'attack', ships: [2], target: 1001, module: null });
+    t.order(0, { type: 'attack', ships: [2], target: 1001, module: find(t.b, 'quarters').id });
     t.order(1, { type: 'move', moves: [{ ship: 2, x: home.x, y: home.y, heading: null }], queue: false });
     const { range } = MODULES.lightBeam.weapon!;
     t.until(() => {
@@ -550,10 +541,33 @@ describe('attack orders', () => {
     expect(t.a.target).toBeNull();
   });
 
+  it('let a faster ship get away and hold on to a slower one', () => {
+    const ballast = [...walk(2, -8, -3), put('largeHold', -8, 3), put('largeHold', -8, -2)];
+    const gap = (mine: Placed[], theirs: Placed[]) => {
+      const t = duel({ mine: [put('lightBeam', 7, 1), ...mine], theirs, gap: 40 });
+      t.order(0, { type: 'attack', ships: [2], target: 1001, module: find(t.b, 'quarters').id });
+      // Straight away from the hunter, along the outer belt.
+      t.order(1, {
+        type: 'move',
+        moves: [{ ship: 2, x: 230 * CELL, y: SPACE, heading: null }],
+        queue: false,
+      });
+      const gaps: number[] = [];
+      t.run(ticks(25), () => {
+        const { speed } = t.ship(0, 2).motion;
+        expect(distance(0, 0, t.a.vx, t.a.vy)).toBeLessThanOrEqual(speed + 2);
+        gaps.push(distance(t.a.x, t.a.y, t.b.x, t.b.y) / CELL);
+      });
+      return gaps.at(-1)!;
+    };
+    expect(gap(ballast, [])).toBeGreaterThan(80);
+    expect(gap([], ballast)).toBeLessThan(45);
+  });
+
   it('end with a look at the place where the target was last seen', () => {
     // At this distance it sees the hull's edge, but not the spot where its middle is.
     const t = duel({ mine: [CANNON], gap: 48 });
-    t.order(0, { type: 'attack', ships: [2], target: 1001, module: null });
+    t.order(0, { type: 'attack', ships: [2], target: 1001, module: find(t.b, 'cabin').id });
     const seen = { x: t.b.x, y: t.b.y };
     Object.assign(t.b, { x: 0, y: -SPACE });
     t.run(4);
@@ -564,7 +578,7 @@ describe('attack orders', () => {
 
   it('are refused with a reason', () => {
     const t = duel({ mine: [CANNON] });
-    const attack = (ships: number[], target: number, module: number | null = null) =>
+    const attack = (ships: number[], target: number, module = find(t.b, 'cabin').id) =>
       t.refuse(0, { type: 'attack', ships, target, module });
     expect(attack([9], 1001)).toBe('noShip');
     expect(attack([1], 1001)).toBe('noWeapon');

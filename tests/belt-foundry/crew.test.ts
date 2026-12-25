@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { STARTER, ticks, type Blueprint } from '../../src/games/belt-foundry/shared';
-import { indexOf } from '../../src/games/belt-foundry/core/bag';
-import { partOf } from '../../src/games/belt-foundry/core/hull';
+import { bag, indexOf, total } from '../../src/games/belt-foundry/core/bag';
+import { spill } from '../../src/games/belt-foundry/core/debris';
+import { cargoOf, partOf } from '../../src/games/belt-foundry/core/hull';
 import { moduleId } from '../../src/games/belt-foundry/shared';
 import { put, table, walk } from './table';
 
@@ -218,6 +219,22 @@ describe('factories', () => {
     expect(t.state.ledger.produced[indexOf.steel]).toBe(3);
     expect(works.factory!.retool).toBeGreaterThan(ticks(10));
     expect(t.ship(0, 2).modules[works.id].status).toBe('retooling');
+  });
+
+  it('empty an arm that is full of a little of everything', () => {
+    const t = table({ seats: 1 });
+    const tug = t.spawn(0, STARTER, 0, 200_000);
+    // Two of each fill the arm's bin without a full load of anything.
+    const scrap = bag({ steel: 5, wire: 5, battery: 5, stellium: 5 });
+    spill(t.state, 'debris', { x: 0, y: 215_000 }, scrap);
+    scrap.forEach((n, g) => (t.state.ledger.start[g] += n));
+    const pile = t.state.deposits.at(-1)!;
+    t.run(4);
+    const [id] = Object.entries(t.view(0).deposits).find(([, d]) => d.kind === 'debris')!;
+    t.order(0, { type: 'mine', ship: 2, deposit: Number(id), queue: false });
+    t.until(() => total(cargoOf(tug)) === total(scrap), 1800);
+    expect(cargoOf(tug)).toEqual(scrap);
+    expect(t.state.deposits).not.toContain(pile);
   });
 
   it('stop at the limit a player sets', () => {

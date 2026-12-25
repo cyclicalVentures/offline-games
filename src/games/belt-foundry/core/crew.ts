@@ -12,7 +12,8 @@ import {
   isProject,
   type Task,
 } from '../shared';
-import { BATCHES, KINDS, STEEL, bag, total, type Bag } from './bag';
+import { BATCHES, KINDS, STEEL, bag, pour, total, type Bag } from './bag';
+import { jettison, remove } from './debris';
 import {
   accessOf,
   beside,
@@ -24,6 +25,7 @@ import {
   holdSpace,
   hullOf,
   isCommand,
+  linksOf,
   meter,
   numberOf,
   partOf,
@@ -46,7 +48,7 @@ import {
   walkwaysOf,
   type Walkways,
 } from './paths';
-import { AGEING, BATCHES_KEPT, ENGAGED, HANDLE, MAX_AGEING, OUTSIDE, SUPPORT, WALK } from './rules';
+import { AGEING, BATCHES_KEPT, ENGAGED, HANDLE, MAX_AGEING, ORE_BIN, OUTSIDE, SUPPORT, WALK } from './rules';
 import type { Corp, Factory, Hull, Job, Part, Spot, State, Worker } from './state';
 
 /** Something robots could do now, before anyone has taken it. */
@@ -250,7 +252,7 @@ export function needsOf(state: State, corp: Corp, ways: Walkways, claims: Claims
           left += n;
           add(hull, 'build', 'goods', g, n - out[g], { part, from: spot, toHull: hull });
         }
-        if (!taken(part) && !left && !claims.labour.has(key) && detachable(hull, part))
+        if (!taken(part) && !left && !claims.labour.has(key) && detachable(state, hull, part))
           add(hull, 'build', 'labour', null, 1, { part, to: spot });
         continue;
       }
@@ -301,12 +303,15 @@ export function needsOf(state: State, corp: Corp, ways: Walkways, claims: Claims
             add(hull, 'clear', 'goods', g, ready, { part, from: spot, toHull: hull });
         }
       }
-      if (def.mining)
+      if (def.mining) {
+        // A wreck gives a little of everything, so a full bin may hold no full load of anything.
+        const rest = total(part.output!) >= ORE_BIN || !digging(state, hull, part);
         for (let g = 0; g < KINDS; g++) {
           const ready = takeable(part, g) - out[g];
-          if (ready >= STACK || (ready > 0 && !digging(state, hull, part)))
+          if (ready >= STACK || (ready > 0 && rest))
             add(hull, 'clear', 'goods', g, ready, { part, from: spot, toHull: hull });
         }
+      }
     }
 
     // Nothing matters more to a ship that lost its command module.
@@ -340,11 +345,14 @@ export function needsOf(state: State, corp: Corp, ways: Walkways, claims: Claims
  * Walkways come apart after everything they serve, from the outside in, so a
  * larger dismantling job never cuts itself off half way.
  */
-function detachable(hull: Hull, part: Part): boolean {
+function detachable(state: State, hull: Hull, part: Part): boolean {
   if (!defOf(part).walk) return true;
   const others = hull.parts.filter((p) => p.phase === 'removing' && p !== part);
   if (!others.length) return true;
   if (others.some((p) => !defOf(p).walk)) return false;
+  // The airlock a foundation hangs on goes last of all, from the other side.
+  const moored = linksOf(state, hull).map((l) => (l.a.hull === hull.id ? l.a.part : l.b.part));
+  if (moored.includes(part.id)) return false;
   // The largest walkway left must still touch every other part that has to go.
   const rest = new Set(planOf(hull).walk.filter((cell) => cell !== part.id));
   let main = new Set<number>();
@@ -355,7 +363,9 @@ function detachable(hull: Hull, part: Part): boolean {
     if (found.size > main.size) main = found;
     for (const cell of found) rest.delete(cell);
   }
-  return others.every((p) => accessOf(hull, p).some((cell) => main.has(cell)));
+  return others.every(
+    (p) => (moored.includes(p.id) && main.has(p.id)) || accessOf(hull, p).some((cell) => main.has(cell)),
+  );
 }
 
 /** Transfers and standing cargo rules. */
@@ -452,24 +462,32 @@ export function choose(
 
   // Where it can end up.
   const targets: { spot: Spot; steps: Int32Array; most: number }[] = [];
+  const depotRoom = account.capacity - total(account.stock) - account.incoming - claims.depotIn;
   if (need.to === 'depot') {
-    const space = account.capacity - total(account.stock) - account.incoming - claims.depotIn;
-    if (space <= 0) return 'noRoom';
-    targets.push({ spot: 'depot', steps: depot.steps, most: space });
+    if (depotRoom <= 0) return 'noRoom';
+    targets.push({ spot: 'depot', steps: depot.steps, most: depotRoom });
   } else if (need.to) {
     const spot = spotPart(state, need.to);
     if (!spot) return 'unreachable';
     targets.push({ spot: need.to, steps: stepsTo(state, ways, spot.hull, spot.part), most: need.n });
   } else {
-    for (const part of planOf(need.toHull!).holds) {
-      if (!sound(part)) continue;
-      const most = room(need.toHull!, part);
-      if (most > 0)
-        targets.push({
-          spot: { hull: need.toHull!.id, part: part.id },
-          steps: stepsTo(state, ways, need.toHull!, part),
-          most,
-        });
+    const holdsOf = (hull: Hull) => {
+      for (const part of planOf(hull).holds) {
+        const most = sound(part) ? room(hull, part) : 0;
+        if (most > 0)
+          targets.push({
+            spot: { hull: hull.id, part: part.id },
+            steps: stepsTo(state, ways, hull, part),
+            most,
+          });
+      }
+    };
+    holdsOf(need.toHull!);
+    // What comes off a module goes next door, or to the depot, when its own ship has no room for it.
+    if (!targets.length && need.task === 'build') {
+      for (const hull of ways.hulls) if (hull !== need.toHull) holdsOf(hull);
+      if (!targets.length && depot.exits.length && depotRoom > 0)
+        targets.push({ spot: 'depot', steps: depot.steps, most: depotRoom });
     }
     if (!targets.length) return 'noRoom';
   }
@@ -1024,6 +1042,35 @@ function dismantled(state: State, hull: Hull, part: Part) {
     if (worker.home === hull.id && worker.bed === part.id)
       Object.assign(worker, { home: 0, bed: 0, retiring: true });
   changed(state, hull);
+  if (!hull.parts.length) dissolve(state, hull);
+}
+
+/** Breaks up a foundation without a single finished part. Its materials float free. */
+export function scrap(state: State, hull: Hull) {
+  const loose = bag();
+  for (const part of hull.parts) {
+    for (const bin of [part.made, part.hold, part.input, part.output]) if (bin) pour(loose, bin);
+    state.ledger.energyLost += part.energy;
+  }
+  jettison(state, hull, loose);
+  hull.parts = [];
+  changed(state, hull);
+  dissolve(state, hull);
+}
+/** Takes a hull out of the match. Robots still aboard float free and look for another way in. */
+export function dissolve(state: State, hull: Hull) {
+  for (const worker of state.corps[hull.owner].workers) {
+    if (worker.home === hull.id) worker.home = worker.bed = 0;
+    if (worker.toHull === hull.id) stay(worker);
+    if (worker.hull === hull.id) settle(state, worker);
+  }
+  remove(state, hull);
+}
+/** The way ahead is gone, so a robot stays on the cell it was leaving. */
+export function stay(worker: Worker) {
+  worker.step = 0;
+  worker.toHull = worker.hull;
+  worker.toCell = worker.cell;
 }
 
 /** Finds a place for whatever a robot still holds after its job fell through. */

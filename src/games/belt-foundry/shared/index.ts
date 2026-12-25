@@ -10,6 +10,8 @@ export * from './commands';
 export * from './receipts';
 export * from './view';
 export * from './zones';
+export * from './aim';
+export * from './travel';
 export * from './quotes';
 export * from './poses';
 export * from './session';

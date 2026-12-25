@@ -1,6 +1,8 @@
 import {
+  BRAKING,
   CELL,
   TURN,
+  closingSpeed,
   cosine,
   distance,
   headingTo,
@@ -11,8 +13,7 @@ import {
   type Pose,
 } from '../shared';
 import { total } from './bag';
-import { loading } from './crew';
-import { scrap } from './debris';
+import { loading, scrap } from './crew';
 import {
   defOf,
   draw,
@@ -30,7 +31,17 @@ import {
 } from './hull';
 import { inRange } from './industry';
 import { notify } from './notices';
-import { around, berth, besideDeposit, dockPose, fitsBeside, freeAirlocks, pairing, roomFor } from './places';
+import {
+  around,
+  berth,
+  besideDeposit,
+  dockPose,
+  fitsBeside,
+  freeAirlocks,
+  pairing,
+  roomFor,
+  whereabouts,
+} from './places';
 import { ARRIVE, ORE_BIN, RECALL } from './rules';
 import type { Hull, State, Waypoint } from './state';
 
@@ -53,6 +64,7 @@ const crossing = (state: State, hull: Hull) =>
   );
 
 function advance(state: State, hull: Hull) {
+  drift(state, hull);
   const links = linksOf(state, hull);
   const next = hull.route[0] as Waypoint | undefined;
   if (links.length) {
@@ -100,7 +112,7 @@ function part(state: State, hull: Hull) {
   state.links = state.links.filter((l) => l.a.hull !== hull.id && l.b.hull !== hull.id);
   state.topology++;
   // A foundation without a single finished part does not hold together.
-  for (const h of [hull, ...others]) if (h.parts.every((p) => p.phase === 'planned')) scrap(state, h);
+  for (const h of [hull, ...others]) if (h.parts.every((p) => p.phase !== 'built')) scrap(state, h);
   if (!state.hulls.includes(hull)) return;
   if (hull.route.length || !lock) return;
   // Back off a little so the two hulls stop touching.
@@ -122,10 +134,17 @@ function rockFor(state: State, hull: Hull, point: Waypoint) {
   const deposit = state.deposits.find((d) => d.id === point.target);
   if (deposit) return deposit;
   const find = state.corps[hull.owner].finds.find((f) => f.deposit === point.target);
-  if (!find) return null;
-  const { vx, vy, radius } = find;
-  const passed = (state.tick - find.at) / 10;
-  return { x: find.x + vx * passed, y: find.y + vy * passed, vx, vy, radius };
+  return find ? whereabouts(find, state.tick) : null;
+}
+/** Stops beside a drifting rock drift along with it. */
+function drift(state: State, hull: Hull) {
+  for (const point of hull.route) {
+    if (point.kind !== 'mine') continue;
+    const rock = rockFor(state, hull, point);
+    if (!rock) continue;
+    point.x += rock.vx / 10;
+    point.y += rock.vy / 10;
+  }
 }
 
 /** Where a waypoint wants the ship right now. Null when its target is gone. */
@@ -210,15 +229,16 @@ function follow(state: State, hull: Hull, next: Waypoint) {
       done();
       return;
     }
-    // It keeps the side it was given beside a rock that stays put, unless someone took it.
+    // It keeps the side it was given, unless someone took it. A drifting rock
+    // may show it another one until it gets close.
     const parked = !!deposit && hull.mining === deposit.id;
-    const drifts = !!(rock.vx || rock.vy);
     const free = roomFor(state, hull);
-    if (!parked && !drifts && !(state.tick % 10) && free(next) < 0)
+    const early = !!(rock.vx || rock.vy) && distance(hull.x, hull.y, next.x, next.y) > SETTLED;
+    if (!parked && (early || (!(state.tick % 10) && free(next) < 0)))
       Object.assign(next, besideDeposit(hull, rock, hull, free));
-    const goal = parked || !drifts ? besideDeposit(hull, rock, next) : besideDeposit(hull, rock, hull, free);
-    // Keep the side it arrived on while a drifting rock carries it along.
-    if ((steer(state, hull, goal, true, rock) || hull.mining === deposit?.id) && deposit) {
+    // Its arms hold on to the rock and let it carry the ship along.
+    const there = steer(state, hull, besideDeposit(hull, rock, next), true, rock, true);
+    if ((there || hull.mining === deposit?.id) && deposit) {
       if (hull.mining !== deposit.id) {
         hull.mining = deposit.id;
         hull.leaving = null;
@@ -243,6 +263,16 @@ function follow(state: State, hull: Hull, next: Waypoint) {
   // Someone may have taken the berth it was heading for.
   if (next.kind === 'depot' && !(state.tick % 10) && roomFor(state, hull)(next) < 0)
     Object.assign(next, berth(state, hull));
+  if (next.kind === 'attack') {
+    const seen = state.corps[hull.owner].contacts.some((c) => c.hull === next.target && c.live);
+    const aim = seen && hullOf(state, next.target!);
+    // The order was for one module. What comes next is up to the player.
+    if (aim && (partOf(aim, next.aim!)?.phase ?? 'planned') === 'planned') {
+      notify(state, hull.owner, { code: 'targetGone', urgent: false, ship: numberOf(hull) });
+      done();
+      return;
+    }
+  }
   const goal = goalOf(state, hull, next);
   if (!goal) {
     done();
@@ -281,45 +311,76 @@ export function isFull(hull: Hull): boolean {
   return miners.every((p) => !working(p) || total(p.output!) >= ORE_BIN);
 }
 
-/** Moves one tick towards a pose. True once the ship has settled there. */
+/** Closer to a drifting rock than this, a ship keeps the side it is on. */
+const SETTLED = 25 * CELL;
+interface Speed {
+  vx: number;
+  vy: number;
+}
+const STILL: Speed = { vx: 0, vy: 0 };
+
+/**
+ * Moves one tick towards a pose. True once the ship has settled there. When the
+ * pose moves, the ship steers for the point where the two meet. `grip` lets it
+ * hold on to something faster than itself once it is there.
+ */
 function steer(
   state: State,
   hull: Hull,
   goal: Pose,
   stop: boolean,
-  moving?: { vx: number; vy: number },
+  moving: Speed = STILL,
+  grip = moving === STILL,
 ): boolean {
   const motion = motionNow(hull);
   const dx = goal.x - hull.x,
     dy = goal.y - hull.y;
   const far = Math.sqrt(dx * dx + dy * dy);
-  const carry = { x: moving?.vx ?? 0, y: moving?.vy ?? 0 };
-  const slow = Math.abs(hull.vx - carry.x) + Math.abs(hull.vy - carry.y) <= ARRIVE.slow;
-  if (stop && far <= ARRIVE.near && slow) {
+  const slow = Math.abs(hull.vx - moving.vx) + Math.abs(hull.vy - moving.vy) <= ARRIVE.slow;
+  const there = stop && far <= ARRIVE.near && slow;
+  if (there && grip) {
     hull.x = goal.x;
     hull.y = goal.y;
-    hull.vx = carry.x;
-    hull.vy = carry.y;
+    hull.vx = moving.vx;
+    hull.vy = moving.vy;
     return face(state, hull, goal.heading, motion.turn);
   }
   if (!stop && far <= 2.5 * CELL) return true;
-  const travel = far ? headingTo(dx, dy) : hull.heading;
-  face(state, hull, far > 4 * CELL ? travel : goal.heading, motion.turn);
-  const limit = Math.min(motion.speed, stop ? Math.sqrt(2 * motion.brake * far * 0.8) : Infinity);
-  push(state, hull, (dx / Math.max(1, far)) * limit + carry.x, (dy / Math.max(1, far)) * limit + carry.y);
-  return false;
+  const pace = closingSpeed(motion.speed, dx, dy, moving.vx, moving.vy);
+  const limit = Math.min(pace, stop ? Math.sqrt(2 * motion.brake * far * BRAKING) : Infinity);
+  let vx = (dx / Math.max(1, far)) * limit + moving.vx,
+    vy = (dy / Math.max(1, far)) * limit + moving.vy;
+  if (!pace && far) {
+    // Too fast to catch, so it follows as well as it can.
+    vx = (dx / far) * motion.speed;
+    vy = (dy / far) * motion.speed;
+  } else if (!grip) {
+    const over = Math.sqrt(vx * vx + vy * vy) / Math.max(1, motion.speed);
+    if (over > 1) {
+      vx /= over;
+      vy /= over;
+    }
+  }
+  // It can slow down facing any way, so it turns for its stop as soon as it does.
+  const nearing = ((hull.vx - moving.vx) * dx + (hull.vy - moving.vy) * dy) / Math.max(1, far);
+  const slowing = stop && limit < pace && nearing >= limit * 0.9;
+  const facing = there || slowing || far <= 4 * CELL || (!vx && !vy) ? goal.heading : headingTo(vx, vy);
+  const lined = face(state, hull, facing, motion.turn);
+  push(state, hull, vx, vy, moving);
+  return there && lined;
 }
 
 /** Changes velocity as far as the thrusters allow in one tick, then moves. */
-function push(state: State, hull: Hull, vx: number, vy: number) {
+function push(state: State, hull: Hull, vx: number, vy: number, beside: Speed = STILL) {
   const motion = motionNow(hull);
   const ax = vx - hull.vx,
     ay = vy - hull.vy;
   const change = Math.sqrt(ax * ax + ay * ay);
   if (change > 0 && motion.accel > 0) {
-    const slowing = ax * hull.vx + ay * hull.vy < 0;
+    // Every ship can slow down facing any way, seen from whatever it stops beside.
+    const slowing = ax * (hull.vx - beside.vx) + ay * (hull.vy - beside.vy) < 0;
     const lined = Math.max(0.35, cosine(turnBetween(hull.heading, headingTo(ax, ay))));
-    const most = Math.max(1, (slowing ? motion.brake : motion.accel * lined) / 10);
+    const most = Math.max(1, Math.max(slowing ? motion.brake : 0, motion.accel * lined) / 10);
     const part = Math.min(1, most / change);
     hull.vx = Math.round(hull.vx + ax * part);
     hull.vy = Math.round(hull.vy + ay * part);

@@ -146,7 +146,7 @@ export function anyCommand(view: View, streams: Streams): Command {
       if (target === undefined || maybe(0.4))
         return { type: 'setStance', ships: own.length ? own : [1], stance: one(STANCES) };
       const parts = Object.keys(view.ships[target].modules).map(Number);
-      return { type: 'attack', ships: [ship], target, module: maybe(0.4) ? (one(parts) ?? 0) : null };
+      return { type: 'attack', ships: [ship], target, module: maybe(0.9) ? (one(parts) ?? 0) : 5 };
     }
     default: {
       const kind = one(['market', 'limit', 'limit', 'stop', 'stopLimit'] as const);

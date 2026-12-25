@@ -9,11 +9,13 @@ import {
   bomOf,
   cellOf,
   distance,
+  flightTime,
   type BookView,
   type CorpView,
   type Good,
   type MadeGood,
   type ModuleId,
+  type Motion,
   type OwnModuleView,
   type OwnShipView,
   type Place,
@@ -323,7 +325,7 @@ function ownShip(state: State, corp: Corp, hull: Hull, claims: Claims): OwnShipV
       linksOf(state, hull).map((l) => (l.a.hull === hull.id ? l.b.hull : l.a.hull) % HULLS_EACH),
     ),
     at: state.tick,
-    route: route(corp, hull, motion.speed),
+    route: route(state, corp, hull, motion),
     activity: activity(state, hull),
     motion,
     mass: hull.parts.reduce((sum, p) => sum + (p.phase === 'planned' ? 0 : defOf(p).mass), 0) + loadOf(hull),
@@ -388,21 +390,33 @@ function activity(state: State, hull: Hull): ShipActivity {
   return 'holding';
 }
 
-function route(corp: Corp, hull: Hull, speed: number): WaypointView[] {
-  let from = { x: hull.x, y: hull.y };
+/** The stops ahead. One beside a drifting rock is shown where the ship will meet it. */
+function route(state: State, corp: Corp, hull: Hull, motion: Motion): WaypointView[] {
+  let { x, y } = hull,
+    passed = 0;
   return hull.route.map((point) => {
-    const { kind, x, y, heading } = point;
+    const { kind, heading } = point;
+    const find = kind === 'mine' ? corp.finds.find((f) => f.deposit === point.target) : undefined;
     const target =
       kind === 'mine'
-        ? (corp.finds.find((f) => f.deposit === point.target)?.id ?? null)
+        ? (find?.id ?? null)
         : kind === 'attack'
           ? (corp.contacts.find((c) => c.hull === point.target)?.id ?? null)
           : point.target === null
             ? null
             : point.target % HULLS_EACH;
-    const eta = speed ? Math.round((distance(from.x, from.y, x, y) / speed) * TICK_RATE) + 20 : 0;
-    from = { x, y };
-    return { kind, x, y, heading, target, eta };
+    const { vx, vy } = find ?? { vx: 0, vy: 0 };
+    const to = { x: point.x + vx * passed, y: point.y + vy * passed };
+    // It gives up on a rock it cannot catch when that leaves the belt.
+    const time =
+      flightTime(motion, to.x - x, to.y - y, vx, vy) ??
+      (find?.leaves ? Math.max(0, (find.leaves - state.tick) / TICK_RATE - passed) : 0);
+    passed += time;
+    x = Math.round(to.x + vx * time);
+    y = Math.round(to.y + vy * time);
+    const view: WaypointView = { kind, x, y, heading, target, eta: Math.round(time * TICK_RATE) };
+    if (point.aim !== undefined) view.module = point.aim;
+    return view;
   });
 }
 

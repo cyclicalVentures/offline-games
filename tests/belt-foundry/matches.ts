@@ -12,11 +12,18 @@ import { ordersFor } from '../../src/games/belt-foundry/core/bots/foreman';
 import type { Mind } from '../../src/games/belt-foundry/core/bots/mind';
 import { survey } from '../../src/games/belt-foundry/core/bots/survey';
 import { choose, claimsOf, needsOf } from '../../src/games/belt-foundry/core/crew';
-import { hasCommand, linksOf, planOf, working } from '../../src/games/belt-foundry/core/hull';
+import {
+  hasCommand,
+  holdSpace,
+  linksOf,
+  planOf,
+  sound,
+  working,
+} from '../../src/games/belt-foundry/core/hull';
 import { inRange } from '../../src/games/belt-foundry/core/industry';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import { inReach, walkwaysOf } from '../../src/games/belt-foundry/core/paths';
-import { RECALL } from '../../src/games/belt-foundry/core/rules';
+import { ORE_BIN, RECALL } from '../../src/games/belt-foundry/core/rules';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
@@ -35,7 +42,7 @@ export interface Stall {
 }
 
 /** Ticks each kind of standstill may last before it counts. */
-const PATIENCE = { fly: 200, arm: 50, berth: 0, job: 100, lost: 600, work: 1500 };
+const PATIENCE = { fly: 200, arm: 50, bin: 300, berth: 0, job: 100, lost: 600, work: 1500 };
 const EVERY = 10;
 
 /** Looks at a running match once a second and notes everything that stands still. */
@@ -79,13 +86,19 @@ export class Watch {
 
   private ship(hull: Hull, hold: (key: string, seat: number, what: string) => void) {
     const { state } = this;
-    const { miners, thrusters } = planOf(hull);
+    const { holds, miners, thrusters } = planOf(hull);
     const next = hull.route[0];
     const name = `ship ${hull.id % 1000}`;
     if (hull.mining !== null) {
       const rock = state.deposits.find((d) => d.id === hull.mining);
       if (rock && !miners.some((m) => inRange(hull, m, rock)))
         hold('arm' + hull.id, hull.owner, `${name} sits at a rock no arm can reach`);
+      const room = holds.some((h) => sound(h) && holdSpace(h) > 0);
+      const idle = state.corps[hull.owner].workers.some((w) => w.home === hull.id && !w.job && !w.step);
+      if (room && idle)
+        for (const m of miners)
+          if (working(m) && total(m.output!) >= ORE_BIN)
+            hold('bin' + hull.id + '.' + m.id, hull.owner, `robots leave a full arm on ${name} alone`);
     } else if (
       next &&
       !hull.vx &&

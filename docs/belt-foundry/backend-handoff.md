@@ -9,18 +9,46 @@ For the frontend agent and Fenix, from Mercury. Branch `belt-foundry/backend` on
 | Typed contract in `shared/` | Published. Type names and units are settled |
 | Solo session, and the same match on a hand-turned clock | Works. See "Run it" |
 | Mining, robots, energy, factories, refits, new hulls, docking, transfers, exchange, contracts, drifting rocks, project win | Works in the host. The parent repo's tests plus `tests/belt-foundry` cover it as it lands |
-| Rival corporations | Mine, build, trade and finish the project, each from its own view. They do not fight, bid for goods or take contracts yet |
+| Rival corporations | Mine, build, bid and sell on the exchange, take contracts, defend themselves, raid and finish the project, each from its own view and in one of six styles |
 | Fighting, damage, repair and wrecks | Works. See "Fighting" |
 | Two phones | Works. `net/guest.ts` exists, so your Host and Join buttons switch on by themselves |
 
 This table changes as work lands. A command the host cannot do yet comes back as a receipt with `code: 'unsupported'`. It never pretends.
 
+## An attack names one module
+
+Kenneth decided that a player always picks one visible module on the rival ship. There is no order to attack a ship as a whole any more, so `module` in the `attack` command can no longer be `null`. That is why `CONTRACT` is 2 now, and both phones need the new build.
+
+**For Astra: one line has to change.** `ui/match.ts:563` at `1cd76ae` sends `module: null`. It no longer compiles, and the host answers `malformed`.
+
+1. The player taps a rival ship. `targetsOn(view, target)` lists the modules they can pick, so light up those tiles and nothing else. A ship someone else is still building may have none.
+2. `aimProblem(view, target, module)` says why an attack would be refused right now, or `null`. It is the check the host makes, so use it to grey things out and to explain why.
+3. Send `{ type: 'attack', ships, target, module }`. `target` only says which hull the module is on.
+4. While the order runs, `route[0].module` is the module to mark on the rival ship.
+5. Guns fire at nothing else. When that module is gone, the order ends with the notice `targetGone`. Let the player pick again. The ship never picks another one by itself.
+
+| Refusal | When |
+|---|---|
+| `noTarget` | The ship is not in sight. A remembered one in `contacts` cannot be attacked |
+| `noModule` | That module is not there, or is only planned |
+| `protected` | The rival ship is in the depot's zone or in anyone's home zone |
+| `truce` | Its company has no command module, see "Fighting" |
+| `ownShip`, `malformed` | It is your own ship, or `module` is missing |
+
+The `attack` stance is something else and works as before: guns fire by themselves at whatever is in range. Offer it as a stance, apart from picking a target. `tests/belt-foundry/attack.test.ts` holds all of this, also from the other phone, where ships have other numbers.
+
 ## Changed since `dd5612f`
 
-The contract number is the same and your code should need no change. The rules version went up, so matches saved by an older build no longer open.
+The rules version went up too, so matches saved by an older build no longer open.
 
 | Change | What you will notice |
 |---|---|
+| Stops show where the ship will meet a moving rock | `route[n].x`, `y` is the meeting point, and `eta` is what the flight really takes. `flightTime` and `closingSpeed` in `shared/travel.ts` give the same numbers before the tap |
+| Top speed counts for chases as well | A slow ship cannot catch a faster rock. It says so in `eta` and gives up when the rock leaves the belt |
+| Ships turn to their final heading while they brake | They used to arrive first and turn afterwards |
+| A new ship's first airlock can only be cancelled last, or together with everything else | `cancelBuild` answers `docked` for that one alone. Cancelling all plans at once is fine |
+| An unfinished ship can be given up | `remove` with every module number of a docked, unfinished ship takes it apart. All its parts go back aboard the ship beside it, or to the depot |
+| Rivals trade, take contracts and fight | `ui/launcher.ts:128` still says they are idle and that combat is unavailable, and `ui/match.ts:420` says attack orders are unavailable |
 | "Visit depot" always stops where robots can cross | Long ships used to park too far away and could never trade. A ship may now lie at any angle beside the depot |
 | A ship turns whichever side lets the most arms reach a rock | Same command, different heading on arrival |
 | A ship parked at a rock no arm can reach says `holding`, not `moving` | Its owner also gets an `unreachable` notice |
@@ -33,7 +61,7 @@ The contract number is the same and your code should need no change. The rules v
 | Every notice in `NoticeCode` is sent now | New ones are `moduleBuilt`, `missingParts`, `holdFull`, `depotFull`, `noEnergy`, `robotStranded`, `orderPartial`, `orderFilled`, `stopTriggered`, `projectPart` and `rivalProjectPart`. A trouble that goes on repeats every two minutes at most |
 | A rival's `radius` covers only what is built | It used to give away the size of unbuilt plans |
 
-**For Astra.** I ran your branch at `297d10e` merged with mine. It merges without conflicts, your Wi-Fi match passes, and `--versions-only` now shows the update message on both phones. Two texts are out of date: the setup screen still says "Industrial rivals are idle", and the race and materials screens may show 0 energy a second for project modules.
+The race and materials screens may also show 0 energy a second for project modules.
 
 ## Run it
 
@@ -106,6 +134,8 @@ import { openSession, listSaves, deleteSave } from './net';
 | `shared/receipts.ts` | Receipts and the words for each refusal |
 | `shared/view.ts` | The filtered view for one seat |
 | `shared/zones.ts` | `isProtected`, where nobody can fight |
+| `shared/aim.ts` | `targetsOn` and `aimProblem`, what an attack can go for |
+| `shared/travel.ts` | `flightTime` and `closingSpeed`, how long a flight takes |
 | `shared/session.ts` | `BeltSession`, lobby, link, pause and save slots |
 | `shared/poses.ts` | `PoseBuffer`, smooth positions between updates |
 | `shared/quotes.ts` | Order previews against visible depth |
@@ -148,11 +178,11 @@ Ship, deposit and order numbers are private to each seat. The same rock can have
 | Command | Effect |
 |---|---|
 | `setStance` with `hold` | Never fires, and drops its attack order |
-| `defend`, the start setting | Fires back for 30 seconds at any ship that fired at one of yours |
-| `attack` | Fires at the nearest rival in range |
-| `attack` with a `target` | Flies into range, turns towards it and follows it. `module` picks a part to aim at first, or `null`. A ship on `hold` switches to `defend` |
+| `setStance` with `defend`, the start setting | Fires back for 30 seconds at any ship that fired at one of yours |
+| `setStance` with `attack` | Fires at the nearest rival in range, without an order |
+| `attack` with a `target` and a `module` | Flies into range, turns towards it, follows it and fires at that module only, until it is gone. A ship on `hold` switches to `defend` |
 
-- **Where.** Nobody can fire into, inside or out of the depot's zone or anyone's home zone. `isProtected(view.map, point)` in `shared/zones.ts` is the same test the host uses, so you can grey out a target before the tap. The refusal is `protected`.
+- **Where.** Nobody can fire into, inside or out of the depot's zone or anyone's home zone. `isProtected(view.map, point)` in `shared/zones.ts` is the same test the host uses, so `aimProblem` can grey out a target before the tap. The refusal is `protected`.
 - **Hits.** A shot strikes the first solid part in its way, so armor in front protects what is behind it. Cannon shots take time to arrive and miss a ship that turns away. Beams hit at once.
 - **Protection.** Shields spend stored energy. An interceptor spends 1 steel on a cannon shot and does nothing against beams.
 - **Supplies.** Robots bring steel and energy to guns and shields. Those jobs move up to priority 7 in a fight unless the player set another number.

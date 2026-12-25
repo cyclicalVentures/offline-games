@@ -36,7 +36,11 @@ export const PRESET_PRIORITIES: Readonly<Record<Preset, Readonly<Record<Task, Pr
 };
 
 export const STANCES = ['hold', 'defend', 'attack'] as const;
-/** Hold never fires. Defend answers attackers. Attack fires on any rival in range. */
+/**
+ * What guns do by themselves. Hold never fires. Defend answers attackers.
+ * Attack fires on any rival in range. An order to attack is something else: it
+ * names one module, and the guns fire at nothing else until that is gone.
+ */
 export type Stance = (typeof STANCES)[number];
 
 export interface MoveTo {
@@ -103,8 +107,11 @@ export type Command =
   /** Spends goods from your depot account on more storage there. */
   | { type: 'expandDepot' }
   | { type: 'setStance'; ships: ShipId[]; stance: Stance }
-  /** Close to range and fire. A null module aims at the nearest part of the hull. */
-  | { type: 'attack'; ships: ShipId[]; target: ShipId; module: ModuleId | null }
+  /**
+   * Close to range and fire at one module of a rival ship in sight. `target`
+   * only says which hull it is on. The order ends when the module is gone.
+   */
+  | { type: 'attack'; ships: ShipId[]; target: ShipId; module: ModuleId }
   | {
       type: 'placeOrder';
       kind: OrderKind;
@@ -220,7 +227,7 @@ const checks: Checks = {
   buildShip: { parent: id, airlock: id, blueprint, connect: (v) => whole(v, 0, MAX_BLUEPRINT - 1) },
   expandDepot: {},
   setStance: { ships: (v) => list(v, 64, id) && unique(v), stance: oneOf(STANCES) },
-  attack: { ships: (v) => list(v, 64, id) && unique(v), target: id, module: (v) => orNull(v, id) },
+  attack: { ships: (v) => list(v, 64, id) && unique(v), target: id, module: id },
   placeOrder: {
     kind: oneOf(ORDER_KINDS),
     side: oneOf(['buy', 'sell']),

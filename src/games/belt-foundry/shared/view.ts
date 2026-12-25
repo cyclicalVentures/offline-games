@@ -186,6 +186,8 @@ export interface WaypointView {
   heading: number;
   /** The deposit or ship it refers to. */
   target: number | null;
+  /** For an attack: the module it goes for. */
+  module?: ModuleId;
   /** Rough travel time from the previous stop, in ticks. */
   eta: number;
 }
@@ -404,6 +406,8 @@ export type NoticeCode =
   | 'shipReady'
   | 'arrived'
   | 'attacked'
+  /** The module your ship was told to attack is gone, and so is the order. */
+  | 'targetGone'
   | 'moduleLost'
   | 'shipLost'
   | 'robotStranded'

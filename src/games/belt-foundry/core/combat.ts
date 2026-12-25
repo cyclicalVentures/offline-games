@@ -69,11 +69,11 @@ const inSight = (state: State, hull: Hull, target: number) =>
   state.corps[hull.owner].contacts.some((c) => c.hull === target && c.live);
 const solid = (part: Part | undefined): part is Part => !!part && part.phase !== 'planned';
 
-/** Whoever it was ordered to attack, or the nearest rival in range that its stance lets it fire at. */
+/** The module it was ordered to attack, or the nearest rival in range that its stance lets it fire at. */
 function pickTarget(state: State, hull: Hull): Hull['target'] {
   const [order] = hull.route;
   if (order?.kind === 'attack' && inSight(state, hull, order.target!))
-    return { hull: order.target!, part: order.aim ?? null };
+    return { hull: order.target!, part: order.aim! };
   if (hull.stance === 'hold' || atPeace(state, hull)) return null;
   const range = Math.max(...planOf(hull).guns.map((gun) => defOf(gun).weapon!.range));
   const grudges = new Set(
@@ -101,9 +101,10 @@ function fire(state: State, hull: Hull, gun: Part, target: Hull) {
   if (gun.timer || !working(gun) || gun.energy < weapon.energy) return;
   if (gun.input && gun.input[STEEL] < weapon.steel) return;
   const from = partCentre(hull, gun);
-  const wish = hull.target!.part === null ? undefined : partOf(target, hull.target!.part);
-  const part = solid(wish) ? wish : nearest(target, from);
-  if (!part) return;
+  // An order names one module, and nothing else will do. Without one it takes whatever is closest.
+  const { part: aim } = hull.target!;
+  const part = aim === null ? (nearest(target, from) ?? undefined) : partOf(target, aim);
+  if (!solid(part)) return;
   const at = partCentre(target, part);
   const far = distance(from.x, from.y, at.x, at.y);
   if (far > weapon.range) return;

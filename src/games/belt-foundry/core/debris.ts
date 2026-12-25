@@ -1,5 +1,5 @@
 import { CELL, distance, type Cell } from '../shared';
-import { bag, pour, total, type Bag } from './bag';
+import { pour, total, type Bag } from './bag';
 import { planOf } from './hull';
 import type { Deposit, Hull, State } from './state';
 import { deposit } from './world';
@@ -20,13 +20,6 @@ export function jettison(state: State, hull: Hull, stock: Bag) {
   spill(state, 'debris', { x: hull.x + radius + 1.5 * CELL, y: hull.y }, stock, 2 * radius + PILE);
 }
 
-/** Removes a foundation that never got a finished part. Its materials float free. */
-export function scrap(state: State, hull: Hull) {
-  const loose = bag();
-  for (const part of hull.parts) pour(loose, part.made);
-  jettison(state, hull, loose);
-  remove(state, hull);
-}
 export function remove(state: State, hull: Hull) {
   const { waits } = state.corps[hull.owner];
   for (const key of Object.keys(waits))
