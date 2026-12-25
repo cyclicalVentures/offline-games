@@ -19,7 +19,7 @@ import {
 } from '../../shared';
 import { far, homeward, isSafe, type Mind, type Survey } from './survey';
 import { unseen } from './travel';
-import { FEUD, healthOf, progress } from './war';
+import { AMMO, FEUD, healthOf, progress } from './war';
 
 /**
  * A rival's second ship: the one everybody starts with, plus a gun and a shield.
@@ -36,8 +36,8 @@ const MOST = 2;
 const AGAIN = 6000;
 /** A half built one is given up after this long. */
 const PATIENCE = 2400;
-/** Steel it wants aboard the second ship. */
-const STEEL = 40;
+/** Steel its bots bring the second ship, whenever that has less than it needs for a fight. */
+export const STEEL = 60;
 /** How far it lets the main ship get away, and how close it goes. */
 const LEASH = 75 * CELL;
 
@@ -121,8 +121,8 @@ export function escort(s: Survey): Command[] {
     }
     if (units(goods)) return [...list, { type: 'transfer', from: me, to: id, goods }];
   }
-  const free = (ship.cargo.stock.steel ?? 0) - (ship.cargo.held.steel ?? 0) - (s.steps[0]?.bill.steel ?? 0);
-  if (beside && !flows.length && steel < STEEL / 2 && free >= 20 && !s.scarce.length)
+  const free = (ship.cargo.stock.steel ?? 0) - (ship.cargo.held.steel ?? 0);
+  if (beside && !flows.length && steel < AMMO && free >= 10 && !s.scarce.length)
     list.push({ type: 'transfer', from: id, to: me, goods: { steel: Math.min(free, STEEL - steel) } });
 
   const hurt = Object.keys(own.modules).length < GUARD.modules.length || Object.values(own.modules).some((m) => m.health < 80);
@@ -131,7 +131,7 @@ export function escort(s: Survey): Command[] {
   if (weak && !isSafe(s, own) && Object.values(mind.feuds).some((t) => view.tick - t < 600))
     return own.route.length ? list : [...list, homeward(s, me)];
   // Ore that nobody knows a place for: it looks for some, as long as nobody is after them.
-  if (s.scarce.length && !hurt && steel >= STEEL / 2 && !Object.values(mind.feuds).some((t) => view.tick - t < FEUD)) {
+  if (s.scarce.length && !hurt && steel >= 20 && !Object.values(mind.feuds).some((t) => view.tick - t < FEUD)) {
     if (own.route.length) return list;
     const spot = unseen(view, own);
     if (spot) return go(spot);

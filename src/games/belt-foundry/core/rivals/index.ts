@@ -38,18 +38,19 @@ export function runRivals(state: State) {
 export function decide(view: View, mind: Mind): Command[] {
   const s = survey(view, mind);
   if (!s) return [];
+  const off = scrap(s);
   // The main ship goes on with its work unless it is the one that fights.
   const fight = war(s);
   const busy = mind.war?.ship === s.id;
-  if (busy) mind.strength = healthOf(s.ship);
+  if (busy && !off) mind.strength = healthOf(s.ship);
   return [
     ...settings(s),
     ...recipes(s),
     ...build(s),
-    ...scrap(s),
+    ...(off ?? []),
     ...layOut(s),
     ...fight,
-    ...(busy ? [] : travel(s)),
+    ...(busy || off ? [] : travel(s)),
     ...escort(s),
   ];
 }

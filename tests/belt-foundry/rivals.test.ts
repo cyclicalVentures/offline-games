@@ -3,7 +3,8 @@ import { BLUEPRINTS, GOODS, STARTER, inspect, projectWork, units, type OwnShipVi
 import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import { decide, newMind } from '../../src/games/belt-foundry/core/rivals';
-import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
+import { GROWTH, SECOND_GUN } from '../../src/games/belt-foundry/core/rivals/growth';
+import { GUARD } from '../../src/games/belt-foundry/core/rivals/guard';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
@@ -55,11 +56,15 @@ it('decides from its own view alone, and leaves that view as it was', () => {
 
 it('plans a ship that stays valid at every step', () => {
   const project = { variant: 0, bom: BLUEPRINTS[0] };
-  let modules = [...STARTER.modules];
-  for (const { name, modules: more } of GROWTH) {
-    modules = [...modules, ...more];
-    const design = inspect(modules, project);
-    expect([name, design.buildable, design.issues]).toEqual([name, true, []]);
+  // The second ship may have to go on as the main one, with its extra gun and shield.
+  for (const start of [STARTER.modules, GUARD.modules]) {
+    let modules = [...start];
+    const armed = modules.some((m) => m.type === 'cannon');
+    for (const { name, modules: more } of armed ? GROWTH : [...GROWTH.slice(0, 13), SECOND_GUN, ...GROWTH.slice(13)]) {
+      modules = [...modules, ...more];
+      const design = inspect(modules, project);
+      expect([name, design.buildable, design.issues]).toEqual([name, true, []]);
+    }
   }
 });
 

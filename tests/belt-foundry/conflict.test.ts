@@ -1,0 +1,147 @@
+import { describe, expect, it, vi } from 'vitest';
+import { CELL, STARTER, type Command, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
+import { inventory } from '../../src/games/belt-foundry/core/audit';
+import { pour } from '../../src/games/belt-foundry/core/bag';
+import { decide, newMind, type Mind } from '../../src/games/belt-foundry/core/rivals';
+import { GROWTH, SECOND_GUN } from '../../src/games/belt-foundry/core/rivals/growth';
+import { makeAsteroid, oreIn } from '../../src/games/belt-foundry/core/rocks';
+import { streamSeed } from '../../src/games/belt-foundry/core/random';
+import type { Hull } from '../../src/games/belt-foundry/core/state';
+import { Scene, at, g } from './scene';
+
+vi.setConfig({ testTimeout: 30_000 });
+
+/** The ship a rival has after so many steps of its plan. */
+const grown = (steps: number, ...more: Placed[]) => [...STARTER.modules, ...GROWTH.slice(0, steps).flatMap((s) => s.modules), ...more];
+const ARMED = 13;
+const total = (hull: Hull) => hull.parts.reduce((n, p) => n + p.hp, 0);
+
+/**
+ * A rival in seat 0 and somebody else in seat 1 at one rock in the open. Nothing
+ * tells the rival what to do. It sees its own view and gives ordinary commands.
+ */
+function meeting(mine: Placed[], theirs: Placed[], { steel = 100, other = 60, far = 24 } = {}) {
+  const scene = new Scene({ players: 2 });
+  const { state } = scene;
+  const streams = { rock: streamSeed(7, 'rock') };
+  const place = (x: number, y: number, radius: number, ore: Stock) => {
+    const rock = makeAsteroid(streams, 'rock', state.nextBody++, x * CELL, y * CELL, radius, 0.5, ore);
+    state.rocks.push(rock);
+    pour(state.ledger.start, oreIn(rock));
+    return rock;
+  };
+  const rock = place(0, 330, 9, { iron: 3, copper: 2, silica: 2 });
+  const spare = place(-170, 330, 8, { iron: 3, carbon: 2 });
+  const first = [...state.hulls];
+  const add = (seat: number, modules: Placed[], x: number, heading: number, cargo: Stock) => {
+    const hull = scene.ship(modules, { seat, cargo });
+    Object.assign(hull, { x: x * CELL, y: 330 * CELL, heading });
+    return hull;
+  };
+  const a = add(0, mine, -far, 0, { steel, wire: 10 });
+  const b = add(1, theirs, far, 32768, { steel: other });
+  // The ships they started with are not needed.
+  for (const hull of first) {
+    scene.strip(hull);
+    for (const part of hull.parts) {
+      pour(state.ledger.start, part.made, -1);
+      scene.drain(part);
+    }
+    state.hulls = state.hulls.filter((h) => h !== hull);
+    state.corps[hull.owner].bots = state.corps[hull.owner].bots.filter((x) => x.home !== hull.id);
+  }
+  // From here on seat 0 plays by itself, without a thought for the depot.
+  state.corps[0].human = false;
+  state.corps[0].mind = { ...newMind(), shut: 1e9 };
+  scene.run(2);
+  scene.ok({ type: 'mine', ship: b.id, rock: rock.id, queue: false }, 1);
+  return { scene, state, a, b, rock, spare, mind: () => state.corps[0].mind as Mind };
+}
+
+describe('a rival that meets somebody', () => {
+  it('goes for whoever drills at its rock when the odds are good, with an ordinary attack order', () => {
+    const { scene, state, a, b, mind } = meeting(grown(ARMED, ...SECOND_GUN.modules), grown(8));
+    const all = inventory(state);
+    const drills = b.parts.filter((p) => p.type === 'drill').map((p) => p.id);
+    scene.until(() => mind()?.war, 1500);
+    expect(mind().war).toMatchObject({ why: 'ore', ship: a.id, target: b.id });
+    scene.until(() => a.route[0]?.kind === 'attack', 30);
+    expect(drills).toContain(a.route[0].aim);
+    scene.until(() => state.shots.some((s) => s.owner === 0 && s.result === 'hit'), 900);
+    // Every shot costs it steel of its own.
+    expect(state.ledger.fired[g('steel')]).toBeGreaterThan(0);
+    // It stops when nobody drills there any more, and does not start again at once.
+    scene.until(() => !mind().war, 1800);
+    expect(b.parts.filter((p) => p.type === 'drill' && p.hp >= 60)).toEqual([]);
+    expect(mind().peace).toBeGreaterThan(state.tick + 1000);
+    expect(b.parts.length).toBeGreaterThan(20);
+    const now = inventory(state);
+    expect(now.map((n, i) => n + state.ledger.fired[i])).toEqual(all);
+  });
+
+  it('leaves them alone when the odds are even or worse', () => {
+    const even = grown(ARMED);
+    const { scene, state, mind } = meeting(even, grown(ARMED, ...SECOND_GUN.modules));
+    scene.run(1200);
+    expect(state.nextShot).toBe(1);
+    expect(mind().war).toBeNull();
+    expect(mind().errand.kind).toBe('mine');
+  });
+
+  it('does not start anything with a hurt ship or without steel for its guns', () => {
+    const { scene, state, mind } = meeting(grown(ARMED, ...SECOND_GUN.modules), grown(8), { steel: 0 });
+    scene.run(600);
+    expect(state.nextShot).toBe(1);
+    expect(mind().war).toBeNull();
+  });
+
+  it('runs home from somebody stronger who shoots, stays away from them, and repairs with real goods', () => {
+    const { scene, state, a, b, rock, mind } = meeting(grown(ARMED), grown(ARMED, ...SECOND_GUN.modules, at('cannon', 2, 5)), { steel: 100, other: 200 });
+    scene.run(100);
+    const target = a.parts.find((p) => p.type === 'cannon')!;
+    scene.ok({ type: 'attack', ship: b.id, target: a.id, module: target.id } as Command, 1);
+    scene.until(() => mind().errand.kind === 'home', 2400);
+    const home = state.world.zones[0];
+    scene.until(() => Math.hypot(a.x - home.x, a.y - home.y) < home.radius, 2400);
+    const hurt = total(a);
+    // Home is safe, so nobody follows it there.
+    scene.until(() => !b.route.some((w) => w.kind === 'attack'), 400);
+    expect(mind().skip[rock.id]).toBeGreaterThan(state.tick);
+    expect(mind().war).toBeNull();
+    const made = a.parts.reduce((n, p) => n + p.made.reduce((x, y) => x + y, 0), 0);
+    scene.until(() => total(a) > hurt + 30, 2400);
+    expect(a.parts.reduce((n, p) => n + p.made.reduce((x, y) => x + y, 0), 0)).toBeGreaterThan(made);
+  });
+
+  it('strikes at the project of whoever is far ahead, and picks up what falls out', () => {
+    const { scene, a, b, mind } = meeting(grown(ARMED, ...SECOND_GUN.modules), grown(14), { other: 0 });
+    const project = b.parts.find((p) => p.type === 'warpGnc')!;
+    const lead = () => scene.view(0).corps[1].project.warpGnc.installed;
+    const had = lead();
+    scene.until(() => mind()?.war?.why === 'lead', 1500);
+    scene.until(() => !b.parts.includes(project) || lead() < had * 0.7, 3000);
+    const radar = () => scene.stock(a, 'radar') + scene.stock(a, 'nav') + scene.stock(a, 'control') + scene.stock(a, 'battery');
+    const before = radar();
+    scene.until(() => radar() > before, 3000);
+  });
+
+  it('decides on nothing but its own view', () => {
+    const { scene, state, a, mind } = meeting(grown(ARMED, ...SECOND_GUN.modules), grown(8));
+    let before = '';
+    scene.until(() => {
+      if (mind()?.war) return true;
+      before = JSON.stringify(mind());
+      return false;
+    }, 1500);
+    // The same moment once more, with what it knew right before.
+    a.route = [];
+    const view = JSON.parse(JSON.stringify(scene.view(0)));
+    const thought = () => JSON.parse(before) as Mind;
+    const first = decide(view, thought());
+    expect(first.some((c) => c.type === 'attack')).toBe(true);
+    // Money, goods and energy of the other side are none of its business.
+    state.accounts[1].cash = 5;
+    for (const part of state.hulls[1].parts) if (part.store) part.store = part.store.map(() => null);
+    expect(decide(JSON.parse(JSON.stringify(scene.view(0))), thought())).toEqual(first);
+  });
+});
