@@ -21,6 +21,7 @@ import {
 import { KINDS, bag, pour, total, type Bag } from './bag';
 import { claimsOf, freeAboard, freeIn, sources, wanting } from './claims';
 import { letGo, takeFrom } from './crew';
+import { record } from './events';
 import {
   asPlaced,
   cellNumbers,
@@ -296,6 +297,7 @@ function apply(state: State, hull: Hull, going: Set<Part>, moving: Set<Part>): b
 
   const ground = groundOf(hull);
   const loose: { stock: Bag; at: Cell }[] = [];
+  for (const part of going) record(state, 'removed', hull, part);
   for (const part of going) loose.push({ stock: takeApart(state, hull, part), at: partCentre(hull, part) });
   // What was just taken apart pays first, then the storage rooms.
   for (const ghost of fill) {
@@ -311,7 +313,9 @@ function apply(state: State, hull: Hull, going: Set<Part>, moving: Set<Part>): b
   }
   hull.parts = rest;
   for (const part of moving) {
+    const { x, y, rot } = part;
     Object.assign(part, part.move);
+    record(state, 'moved', hull, part, { was: { x, y, rot } });
     part.move = null;
     part.dig = null;
   }
@@ -434,6 +438,7 @@ function become(state: State, hull: Hull, ghost: Ghost): { part: Part; over: Bag
   if (part.fab && ghost.fab) Object.assign(part.fab, ghost.fab);
   if (part.store && ghost.allow) part.allow = [...ghost.allow];
   hull.parts.push(part);
+  record(state, 'built', hull, part);
   return { part, over: ghost.made.map((n, g) => n - part.made[g]) };
 }
 /** Bots move in, and everybody concerned hears of it. */

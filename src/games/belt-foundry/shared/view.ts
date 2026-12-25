@@ -43,6 +43,8 @@ export interface View {
   news: Record<number, ContractView>;
   /** Shots in flight and beams from the last second that you could see. */
   shots: Record<number, ShotView>;
+  /** What happened to modules in the last three seconds, by rising number. */
+  events: Record<number, EventView>;
   /** Your last 40 notices, by rising number. */
   feed: Record<number, Notice>;
   result: ResultView | null;
@@ -286,6 +288,8 @@ export interface OwnModuleView {
   burn?: [push: number, side: number];
   /** On guns: the heading it points at, on the hull (0 is where the hull faces), or absent. */
   aim?: number;
+  /** On guns and interceptors after a shot: the tick they can fire again. */
+  ready?: Tick;
   /** Materials it lost to damage and still lacks. Bots bring them when there are any. */
   lacks?: Stock;
   /** A new place it will move to as soon as that is possible. */
@@ -367,16 +371,65 @@ export interface BotView {
   carrying: { good: Good; n: number } | 'energy' | null;
   /** Null while it rests or walks home. */
   task: Task | null;
-  /** `working` at a post, repairing, loading or unloading. */
+  /** `working` at a post, repairing, loading or unloading. `act.do` says which. */
   step: 'toSource' | 'toTarget' | 'working' | 'home' | 'resting';
   /** The good this job is about, also before it has picked it up. */
   good: Good | null;
   from: Place | null;
   to: Place | null;
+  /** What it does with its hands right now, or did last. Null before its first job and after a job that failed. */
+  act: ActView | null;
+}
+/**
+ * One thing a bot does while it stands still. It goes on at tick `t` when
+ * `start <= t` and `end` is null or later than `t`. After that it stays here
+ * until the bot does something else, so that a view that came late still tells.
+ */
+export interface ActView {
+  /**
+   * `pickUp`: its hands are empty until `end`. `putDown`: they are full until
+   * `end`. `repair`: the material went in at `start`, the strength comes at
+   * `end`. `operate`: it stands at a post, and `end` is null.
+   */
+  do: 'pickUp' | 'putDown' | 'repair' | 'operate';
+  /** What it handles. Null for work with bare hands. */
+  good: Good | 'energy' | null;
+  /** Units, or energy. What it means to move while it goes on, what it really moved once it is over. 0 when nothing fitted. */
+  n: number;
+  at: Place;
+  start: Tick;
+  end: Tick | null;
 }
 export interface OtherBotView {
   owner: Seat;
   place: BotPlace;
+  /** It carries something. Nobody but its owner knows what. */
+  loaded: boolean;
+}
+
+/** Something that happened to a module. Nothing in a view comes or goes without one of these, except by sight. */
+export interface EventView {
+  tick: Tick;
+  /**
+   * `removed`: taken apart by its owner. `destroyed`: shot away. `brokeOff`: `n`
+   * modules lost touch with the ship, and drift as the wreck `rock`, fell to
+   * pieces when there is none, or fly on as a ship. `repaired`: whole again.
+   */
+  what: 'built' | 'moved' | 'removed' | 'destroyed' | 'brokeOff' | 'repaired';
+  ship: ShipId;
+  /** Of a piece that broke off, one of its modules. */
+  module: ModuleId;
+  type: ModuleType;
+  /** Its place on the hull, after a move the new one. */
+  x: number;
+  y: number;
+  rot: Rot;
+  /** Its middle in the world at that moment, for when the ship is gone. */
+  at: Cell;
+  /** Where it was before it moved. */
+  was?: { x: number; y: number; rot: Rot };
+  n?: number;
+  rock?: RockId;
 }
 
 export interface ContactView {
@@ -500,6 +553,8 @@ export interface ContractView {
 
 export interface ShotView {
   weapon: ModuleType;
+  /** The gun or interceptor it came from, while that ship is in sight. */
+  gun?: { ship: ShipId; module: ModuleId };
   from: Cell;
   to: Cell;
   fired: Tick;
@@ -509,6 +564,8 @@ export interface ShotView {
   /** The ship and module it struck, once it has. */
   ship?: ShipId;
   module?: ModuleId;
+  /** The shield module that took all of it (`shielded`) or a part of it (`hit`). */
+  shield?: ModuleId;
   /** The rock or wreck that stopped it, while that is in sight. */
   rock?: RockId;
 }

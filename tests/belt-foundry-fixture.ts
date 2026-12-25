@@ -65,6 +65,7 @@ parts.forEach((p, i) => {
         good: null,
         from: null,
         to: { ship: 1, module: i + 1 },
+        act: { do: 'operate', good: null, n: 0, at: { ship: 1, module: i + 1 }, start: 0, end: null },
       };
     }
   }
@@ -86,6 +87,7 @@ bots[++slot] = {
   good: null,
   from: null,
   to: null,
+  act: null,
 };
 while (slot < 10) {
   const point = spotIn(modules[home], BUNK_SPOTS[slot]);
@@ -98,6 +100,7 @@ while (slot < 10) {
     good: null,
     from: null,
     to: null,
+    act: null,
   };
 }
 const stock = { steel: 38, wire: 10, wafer: 4, coolant: 7, polymer: 6 };
@@ -183,6 +186,7 @@ export const sample: View = {
   news: {},
   feed: {},
   shots: {},
+  events: {},
   result: null,
   market: Object.fromEntries(
     GOODS.map((g) => [

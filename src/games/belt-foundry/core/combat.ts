@@ -171,7 +171,7 @@ function fire(state: State, hull: Hull, gun: Part, target: Hull) {
     id: state.nextShot++,
     weapon: gun.type,
     owner: hull.owner,
-    from: { hull: hull.id, x: Math.round(from.x), y: Math.round(from.y) },
+    from: { hull: hull.id, part: gun.id, x: Math.round(from.x), y: Math.round(from.y) },
     target: { hull: target.id, part: part.id },
     x: to.x,
     y: to.y,
@@ -252,7 +252,7 @@ function intercept(state: State, shot: Shot) {
         id: state.nextShot++,
         weapon: part.type,
         owner: hull.owner,
-        from: { hull: hull.id, x: Math.round(from.x), y: Math.round(from.y) },
+        from: { hull: hull.id, part: part.id, x: Math.round(from.x), y: Math.round(from.y) },
         target: { hull: shot.from.hull, part: 0 },
         fired: state.tick,
         damage: 0,
@@ -279,7 +279,7 @@ function land(state: State, shot: Shot) {
   provoke(state, target, shot);
   if (!hit) return;
   const { at, part } = hit;
-  const left = absorb(state, target, at, shot.damage);
+  const left = absorb(state, target, at, shot);
   shot.result = left ? 'hit' : 'shielded';
   shot.x = Math.round(at.x);
   shot.y = Math.round(at.y);
@@ -325,13 +325,15 @@ function firstHit(hull: Hull, from: Cell, to: Cell): { part: Part; at: Cell } | 
 }
 
 /** Shields that cover the spot soak up what their stored energy allows. Returns the damage left. */
-function absorb(state: State, hull: Hull, at: Cell, damage: number): number {
+function absorb(state: State, hull: Hull, at: Cell, shot: Shot): number {
+  let { damage } = shot;
   for (const part of planOf(hull).shields) {
     if (!damage || !manned(state, part)) continue;
     const { radius, energyPerDamage } = defOf(part).shield!;
     const centre = partCentre(hull, part);
     if (distance(centre.x, centre.y, at.x, at.y) > radius) continue;
     const n = Math.min(damage, Math.floor(part.energy / energyPerDamage));
+    if (n) shot.shield ??= part.id;
     draw(state, hull, part, n * energyPerDamage);
     damage -= n;
   }
