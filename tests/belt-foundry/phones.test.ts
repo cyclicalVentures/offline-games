@@ -6,7 +6,8 @@ import { cancelOrder, ordersOf, placeOrder } from '../../src/games/belt-foundry/
 import { streamSeed } from '../../src/games/belt-foundry/core/random';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { State } from '../../src/games/belt-foundry/core/state';
-import type { Authority } from '../../src/games/belt-foundry/net/authority';
+import { savesIn } from '../../src/games/belt-foundry/net';
+import { RULES, type Authority } from '../../src/games/belt-foundry/net/authority';
 import { openTable } from '../../src/games/belt-foundry/net/fixture';
 import { decode, encode, type GuestMessage, type HostMessage } from '../../src/games/belt-foundry/net/wire';
 import { anyCommand } from './monkey';
@@ -455,20 +456,93 @@ describe('seats', () => {
     expect(bought(table)).toEqual(ONCE);
   });
 
-  it('need the same rules on both phones, and say so', async () => {
-    const table = openTable();
-    table.road.watch = (_, message) => {
-      const inside = decode(message);
-      if (!('value' in inside) || (inside.value as GuestMessage).t !== 'hello') return true;
-      return encode({ ...(inside.value as GuestMessage & { t: 'hello' }), version: '1.old' });
+  describe('need the same rules on both phones', () => {
+    /** Makes the guest introduce itself as another build, and notes all the host tells it. */
+    const outdated = (table: Table, old: (version: string[]) => string[]) => {
+      const { heard } = tap(table);
+      const { watch } = table.road;
+      table.road.watch = (from, message, fast) => {
+        const inside = decode(message);
+        if (!('value' in inside) || (inside.value as GuestMessage).t !== 'hello')
+          return watch(from, message, fast);
+        const hello = inside.value as GuestMessage & { t: 'hello' };
+        return encode({ ...hello, version: old(hello.version.split('.')).join('.') });
+      };
+      return heard;
     };
-    await table.pair();
-    await table.advance(3);
-    expect(table.guest.link).toMatchObject({
-      state: 'lost',
-      problem: expect.stringContaining('different versions'),
+    const UPDATE = { state: 'lost', problem: expect.stringMatching(/different versions.*Update both/) };
+
+    it.each([
+      ['contract', ([, ...rest]: string[]) => ['0', ...rest]],
+      ['rules', ([contract, , , catalog]: string[]) => [contract, '1', '1', catalog]],
+      ['catalogue', (version: string[]) => [...version.slice(0, -1), 'other']],
+    ])('and tell both players when the %s differs', async (_, old) => {
+      const table = openTable();
+      const heard = outdated(table, old);
+      await table.pair();
+      await table.advance(30);
+      expect(table.host.link).toMatchObject(UPDATE);
+      expect(table.guest.link).toMatchObject(UPDATE);
+      expect(table.host.lobby).toMatchObject({ canStart: false, seats: [{}, { connected: false }] });
+      // Nothing about the match leaves the host, and nothing is saved.
+      expect([...new Set(heard.map((m) => m.t))].sort()).toEqual(['again', 'refused']);
+      for (const { store } of [table.phones.host, table.phones.guest]) expect(await store.list()).toEqual([]);
     });
-    expect(table.host.lobby.canStart).toBe(false);
+
+    it('also in a saved match, which goes on once both are updated', async () => {
+      const table = openTable();
+      await table.start({ rivals: 0 }, shop);
+      const cash = table.guest.view!.me.cash;
+      const { watch } = table.road;
+      table.road.lose();
+      await table.advance(2);
+      outdated(table, (version) => [...version.slice(0, -1), 'other']);
+      await table.pair();
+      await table.advance(30);
+      expect(table.host.link).toMatchObject(UPDATE);
+      expect(table.guest.link).toMatchObject(UPDATE);
+      expect(table.host.pause).toMatchObject({ reason: 'disconnected', waitingFor: [1] });
+      table.road.watch = watch;
+      await table.pair();
+      await table.advance(40);
+      expect([table.host.link, table.guest.link]).toMatchObject([
+        { state: 'connected', problem: '' },
+        { state: 'connected', problem: '' },
+      ]);
+      expect(table.host.pause).toBeNull();
+      expect(table.guest.view!.me.cash).toBe(cash);
+    });
+  });
+
+  it('say why they cannot be opened when the rules have changed', async () => {
+    const table = openTable();
+    await table.start();
+    await table.advance(20);
+    await table.host.close();
+    const { store } = table.phones.host;
+    const saved = (await store.load('table'))!;
+    const [schema, rules] = RULES.split('.').map(Number);
+    /** Puts the match back as another version would have left it. */
+    const leave = async (rules: string, journal = saved.journal) => {
+      await store.remove('table');
+      await store.commit('table', {
+        slot: { ...saved.slot, rules },
+        checkpoint: { ...saved.checkpoint!, rules },
+        journal,
+      });
+      return (await savesIn(store))[0];
+    };
+    const order = { n: saved.checkpoint!.after + 1, tick: saved.checkpoint!.tick + 1, action: null };
+    const problem = 'That match was saved by another version of the game.';
+    expect(await leave(RULES, [order])).toMatchObject({ match: 'table', problem: '' });
+    // Another shape of match never opens. A complete copy from other rules does, unless orders came after it.
+    for (const slot of [await leave(schema - 1 + '.' + rules), await leave(schema + '.0', [order])]) {
+      expect(slot).toMatchObject({ match: 'table', problem });
+      await expect(table.reopenHost()).rejects.toThrow(problem);
+    }
+    expect(await leave(schema + '.0', [])).toMatchObject({ match: 'table', problem: '' });
+    await table.reopenHost();
+    expect(table.host.phase).toBe('playing');
   });
 
   it('open in one window at a time', async () => {

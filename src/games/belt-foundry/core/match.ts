@@ -10,10 +10,12 @@ import {
   type Skill,
 } from '../shared';
 import { bag, total, type Bag } from './bag';
+import { newMind } from './bots/mind';
+import { STYLE_NAMES, type StyleName } from './bots/styles';
 import { finish, prepare } from './crew';
 import { changed, defOf } from './hull';
 import { newAccount, newBooks } from './market';
-import { below, streamSeed } from './random';
+import { below, shuffle, streamSeed } from './random';
 import { CONTRACTS, DEPOT, DEPOT_CAPACITY, HOME_RADIUS, MAP_RADIUS, START_CARGO, START_CASH } from './rules';
 import { fogRows, runSight } from './sight';
 import type { Corp, Hull, Ledger, Part, State } from './state';
@@ -21,14 +23,14 @@ import { contractFor, traderAccounts } from './traders';
 import { makeWorld, nextArrival } from './world';
 
 /** Bump when a saved match from an older build can no longer continue. */
-export const SCHEMA = 1;
+export const SCHEMA = 5;
 
 export interface Setup {
   match: string;
   seed: number;
   skill: Skill;
   /** By seat. */
-  players: { name: string; human: boolean }[];
+  players: { name: string; human: boolean; style?: StyleName }[];
 }
 
 export const newPart = ({ type, x, y, rot }: Placed): Part => ({
@@ -49,7 +51,6 @@ export const newPart = ({ type, x, y, rot }: Placed): Part => ({
   hold: null,
   factory: null,
   timer: 0,
-  idle: 0,
 });
 
 export function newHull(corp: Corp, name: string, modules: readonly Placed[]): Hull {
@@ -75,6 +76,7 @@ export function newHull(corp: Corp, name: string, modules: readonly Placed[]): H
     rules: [],
     transfers: [],
     leaving: null,
+    touched: null,
     building: true,
     meter: { delivered: Array(10).fill(0), used: Array(10).fill(0) },
   };
@@ -82,7 +84,7 @@ export function newHull(corp: Corp, name: string, modules: readonly Placed[]): H
 
 export function newMatch({ match, seed, skill, players }: Setup): State {
   const streams = Object.fromEntries(
-    ['map', 'arrivals', 'contracts', 'project', ...players.map((_, i) => 'bot' + i)].map((name) => [
+    ['map', 'arrivals', 'contracts', 'project', 'styles', ...players.map((_, i) => 'bot' + i)].map((name) => [
       name,
       streamSeed(seed, name),
     ]),
@@ -106,6 +108,8 @@ export function newMatch({ match, seed, skill, players }: Setup): State {
     energyUsed: 0,
     energyLost: 0,
   };
+  // Every table gets another mix of rivals, and no two alike while there are styles left.
+  const styles = shuffle(streams, 'styles', [...STYLE_NAMES]);
   const state: State = {
     schema: SCHEMA,
     match,
@@ -115,12 +119,14 @@ export function newMatch({ match, seed, skill, players }: Setup): State {
     streams,
     project: { variant, bom: structuredClone(BLUEPRINTS[variant]) },
     world,
-    corps: players.map(({ name, human }, seat) => ({
+    corps: players.map(({ name, human, style }, seat) => ({
       seat,
       name,
       human,
       conceded: false,
       offersDraw: false,
+      truce: 0,
+      exposed: false,
       nextHull: 1,
       nextWorker: 1,
       nextTransfer: 1,
@@ -133,7 +139,7 @@ export function newMatch({ match, seed, skill, players }: Setup): State {
       nextContact: 0,
       notices: [],
       nextNotice: 1,
-      bot: null,
+      bot: human ? null : newMind(style ?? styles[seat % styles.length]),
     })),
     accounts: [...players.map(() => newAccount('corp', START_CASH, DEPOT_CAPACITY)), ...traderAccounts()],
     hulls: [],

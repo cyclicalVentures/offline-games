@@ -6,7 +6,7 @@ export type ModuleGroup = (typeof GROUPS)[number];
 
 /** One robot carries this many units of a single good, or one energy packet. */
 export const STACK = 4;
-export const PACKET = 240;
+export const PACKET = 480;
 
 /**
  * Game balance for one buildable part. Every number here is a first-playtest
@@ -137,7 +137,7 @@ const catalogue = {
     mass: 8,
     integrity: 100,
     work: 6,
-    energy: { store: 240, use: 2 },
+    energy: { store: 480, use: 2 },
     sight: cells(45),
   },
   bridge: {
@@ -150,7 +150,7 @@ const catalogue = {
     mass: 20,
     integrity: 280,
     work: 14,
-    energy: { store: 240, use: 4 },
+    energy: { store: 480, use: 4 },
     sight: cells(80),
   },
   smallQuarters: {
@@ -199,7 +199,7 @@ const catalogue = {
     mass: 10,
     integrity: 110,
     work: 10,
-    reactor: { output: 100, store: 960 },
+    reactor: { output: 100, store: 1920 },
   },
   advancedReactor: {
     name: 'Advanced reactor',
@@ -211,7 +211,7 @@ const catalogue = {
     mass: 24,
     integrity: 260,
     work: 20,
-    reactor: { output: 300, store: 2400 },
+    reactor: { output: 300, store: 4800 },
   },
   capacitor: {
     name: 'Capacitor',
@@ -223,7 +223,7 @@ const catalogue = {
     mass: 5,
     integrity: 60,
     work: 4,
-    capacitor: { store: 1920 },
+    capacitor: { store: 3840 },
   },
   smallThruster: {
     name: 'Small thruster',
@@ -236,7 +236,7 @@ const catalogue = {
     integrity: 60,
     work: 4,
     open: true,
-    energy: { store: 480, use: 20 },
+    energy: { store: 960, use: 20 },
     thrust: 55,
   },
   thruster: {
@@ -250,7 +250,7 @@ const catalogue = {
     integrity: 110,
     work: 6,
     open: true,
-    energy: { store: 720, use: 40 },
+    energy: { store: 1440, use: 40 },
     thrust: 120,
   },
   heavyThruster: {
@@ -264,7 +264,7 @@ const catalogue = {
     integrity: 220,
     work: 12,
     open: true,
-    energy: { store: 1440, use: 90 },
+    energy: { store: 2880, use: 90 },
     thrust: 300,
   },
   miner: {
@@ -278,11 +278,11 @@ const catalogue = {
     integrity: 90,
     work: 6,
     open: true,
-    energy: { store: 480, use: 20 },
+    energy: { store: 960, use: 20 },
     mining: { range: cells(14), seconds: 3 },
   },
   smallHold: {
-    name: 'Small hold',
+    name: 'Storage room',
     about: 'Stores 32 units of anything.',
     group: 'industry',
     w: 2,
@@ -294,7 +294,7 @@ const catalogue = {
     hold: 32,
   },
   largeHold: {
-    name: 'Large hold',
+    name: 'Large storage room',
     about: 'Stores 120 units of anything.',
     group: 'industry',
     w: 3,
@@ -315,7 +315,7 @@ const catalogue = {
     mass: 4,
     integrity: 60,
     work: 4,
-    energy: { store: 240, use: 5 },
+    energy: { store: 480, use: 5 },
     assist: true,
   },
   metalworks: {
@@ -328,7 +328,7 @@ const catalogue = {
     mass: 14,
     integrity: 180,
     work: 10,
-    energy: { store: 480, use: 30 },
+    energy: { store: 960, use: 30 },
     factory: { sector: 'metalworks', scale: 1 },
   },
   chemical: {
@@ -341,7 +341,7 @@ const catalogue = {
     mass: 14,
     integrity: 180,
     work: 10,
-    energy: { store: 480, use: 30 },
+    energy: { store: 960, use: 30 },
     factory: { sector: 'chemical', scale: 1 },
   },
   electronics: {
@@ -354,7 +354,7 @@ const catalogue = {
     mass: 14,
     integrity: 180,
     work: 10,
-    energy: { store: 480, use: 30 },
+    energy: { store: 960, use: 30 },
     factory: { sector: 'electronics', scale: 1 },
   },
   mechanical: {
@@ -367,7 +367,7 @@ const catalogue = {
     mass: 20,
     integrity: 240,
     work: 14,
-    energy: { store: 480, use: 40 },
+    energy: { store: 960, use: 40 },
     factory: { sector: 'mechanical', scale: 1 },
   },
   advancedElectronics: {
@@ -380,7 +380,7 @@ const catalogue = {
     mass: 20,
     integrity: 240,
     work: 14,
-    energy: { store: 480, use: 40 },
+    energy: { store: 960, use: 40 },
     factory: { sector: 'advancedElectronics', scale: 1 },
   },
   systems: {
@@ -393,7 +393,7 @@ const catalogue = {
     mass: 28,
     integrity: 320,
     work: 18,
-    energy: { store: 720, use: 50 },
+    energy: { store: 1440, use: 50 },
     factory: { sector: 'systems', scale: 1 },
   },
   largeMetalworks: {
@@ -406,7 +406,7 @@ const catalogue = {
     mass: 22,
     integrity: 260,
     work: 15,
-    energy: { store: 720, use: 50 },
+    energy: { store: 1440, use: 50 },
     factory: { sector: 'metalworks', scale: 2 },
   },
   largeChemical: {
@@ -419,7 +419,7 @@ const catalogue = {
     mass: 22,
     integrity: 260,
     work: 15,
-    energy: { store: 720, use: 50 },
+    energy: { store: 1440, use: 50 },
     factory: { sector: 'chemical', scale: 2 },
   },
   largeElectronics: {
@@ -432,7 +432,7 @@ const catalogue = {
     mass: 22,
     integrity: 260,
     work: 15,
-    energy: { store: 720, use: 50 },
+    energy: { store: 1440, use: 50 },
     factory: { sector: 'electronics', scale: 2 },
   },
   largeMechanical: {
@@ -445,7 +445,7 @@ const catalogue = {
     mass: 30,
     integrity: 340,
     work: 21,
-    energy: { store: 960, use: 70 },
+    energy: { store: 1920, use: 70 },
     factory: { sector: 'mechanical', scale: 2 },
   },
   largeAdvancedElectronics: {
@@ -458,7 +458,7 @@ const catalogue = {
     mass: 30,
     integrity: 340,
     work: 21,
-    energy: { store: 960, use: 70 },
+    energy: { store: 1920, use: 70 },
     factory: { sector: 'advancedElectronics', scale: 2 },
   },
   largeSystems: {
@@ -471,7 +471,7 @@ const catalogue = {
     mass: 42,
     integrity: 440,
     work: 27,
-    energy: { store: 960, use: 90 },
+    energy: { store: 1920, use: 90 },
     factory: { sector: 'systems', scale: 2 },
   },
   smallRadar: {
@@ -484,7 +484,7 @@ const catalogue = {
     mass: 4,
     integrity: 60,
     work: 5,
-    energy: { store: 240, use: 10 },
+    energy: { store: 480, use: 10 },
     sight: cells(110),
   },
   advancedRadar: {
@@ -497,7 +497,7 @@ const catalogue = {
     mass: 14,
     integrity: 160,
     work: 12,
-    energy: { store: 480, use: 30 },
+    energy: { store: 960, use: 30 },
     sight: cells(200),
   },
   lightCannon: {
@@ -511,7 +511,7 @@ const catalogue = {
     integrity: 100,
     work: 6,
     open: true,
-    energy: { store: 240, use: 0 },
+    energy: { store: 480, use: 0 },
     weapon: {
       kind: 'projectile',
       range: cells(45),
@@ -534,7 +534,7 @@ const catalogue = {
     integrity: 280,
     work: 16,
     open: true,
-    energy: { store: 240, use: 0 },
+    energy: { store: 480, use: 0 },
     weapon: {
       kind: 'projectile',
       range: cells(70),
@@ -557,7 +557,7 @@ const catalogue = {
     integrity: 90,
     work: 7,
     open: true,
-    energy: { store: 480, use: 0 },
+    energy: { store: 960, use: 0 },
     weapon: { kind: 'beam', range: cells(35), damage: 14, reload: 2, steel: 0, energy: 40 },
   },
   heavyBeam: {
@@ -571,7 +571,7 @@ const catalogue = {
     integrity: 240,
     work: 16,
     open: true,
-    energy: { store: 1440, use: 0 },
+    energy: { store: 2880, use: 0 },
     weapon: { kind: 'beam', range: cells(50), damage: 70, reload: 4, steel: 0, energy: 180 },
   },
   interceptor: {
@@ -584,7 +584,7 @@ const catalogue = {
     mass: 6,
     integrity: 80,
     work: 7,
-    energy: { store: 240, use: 0 },
+    energy: { store: 480, use: 0 },
     weapon: {
       kind: 'interceptor',
       range: cells(12),
@@ -605,8 +605,8 @@ const catalogue = {
     mass: 6,
     integrity: 70,
     work: 7,
-    energy: { store: 960, use: 0 },
-    shield: { radius: cells(5), energyPerDamage: 6 },
+    energy: { store: 1920, use: 0 },
+    shield: { radius: cells(5), energyPerDamage: 8 },
   },
   heavyShield: {
     name: 'Heavy shield',
@@ -618,12 +618,12 @@ const catalogue = {
     mass: 20,
     integrity: 180,
     work: 14,
-    energy: { store: 2880, use: 0 },
-    shield: { radius: cells(10), energyPerDamage: 5 },
+    energy: { store: 5760, use: 0 },
+    shield: { radius: cells(10), energyPerDamage: 7 },
   },
   warpCore: {
     name: 'Warp energy core',
-    about: 'One of the three project modules.',
+    about: 'One of the three project modules. One load of energy keeps it ready.',
     group: 'project',
     w: 3,
     h: 3,
@@ -631,11 +631,11 @@ const catalogue = {
     mass: 60,
     integrity: 600,
     work: 45,
-    energy: { store: 480, use: 30 },
+    energy: { store: 480, use: 0 },
   },
   manifold: {
     name: 'Hyperspace manifold',
-    about: 'One of the three project modules.',
+    about: 'One of the three project modules. One load of energy keeps it ready.',
     group: 'project',
     w: 4,
     h: 2,
@@ -643,11 +643,12 @@ const catalogue = {
     mass: 60,
     integrity: 600,
     work: 45,
-    energy: { store: 480, use: 30 },
+    energy: { store: 480, use: 0 },
   },
   warpGnc: {
     name: 'Warp GNC',
-    about: 'Guidance, navigation and control. One of the three project modules.',
+    about:
+      'Guidance, navigation and control. One of the three project modules. One load of energy keeps it ready.',
     group: 'project',
     w: 3,
     h: 2,
@@ -655,7 +656,7 @@ const catalogue = {
     mass: 50,
     integrity: 500,
     work: 45,
-    energy: { store: 480, use: 30 },
+    energy: { store: 480, use: 0 },
   },
 } satisfies Record<string, ModuleDef>;
 

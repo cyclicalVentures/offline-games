@@ -52,6 +52,8 @@ export const REASONS = {
   // Fighting
   noWeapon: 'That ship has no weapon.',
   ownShip: 'That is your own ship.',
+  protected: 'Nobody can fight in a protected zone.',
+  truce: 'That company has just lost its last command module. Nobody can fire at it yet.',
 } as const;
 export type RejectCode = keyof typeof REASONS;
 

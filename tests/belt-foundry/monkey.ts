@@ -140,10 +140,14 @@ export function anyCommand(view: View, streams: Streams): Command {
       const connect = STARTER.modules.findIndex((m) => m.type === 'airlock' && m.rot === rot);
       return { type: 'buildShip', parent: ship, airlock: one(locks) ?? 0, blueprint: STARTER, connect };
     }
-    case 27:
-      return maybe(0.2)
-        ? { type: 'expandDepot' }
-        : { type: 'setStance', ships: own.length ? own : [1], stance: one(STANCES) };
+    case 27: {
+      if (maybe(0.2)) return { type: 'expandDepot' };
+      const target = one(ships.filter((id) => !view.ships[id].own));
+      if (target === undefined || maybe(0.4))
+        return { type: 'setStance', ships: own.length ? own : [1], stance: one(STANCES) };
+      const parts = Object.keys(view.ships[target].modules).map(Number);
+      return { type: 'attack', ships: [ship], target, module: maybe(0.9) ? (one(parts) ?? 0) : 5 };
+    }
     default: {
       const kind = one(['market', 'limit', 'limit', 'stop', 'stopLimit'] as const);
       const side = one(['buy', 'sell'] as const);

@@ -1,6 +1,8 @@
 import { distance } from '../shared';
+import { total } from './bag';
 import { defOf, planOf, working } from './hull';
 import { notify } from './notices';
+import { whereabouts } from './places';
 import { BARE_SIGHT, FOG_TILE, MAP_RADIUS } from './rules';
 import type { Corp, Deposit, Hull, State } from './state';
 
@@ -31,10 +33,11 @@ export function runSight(state: State, all = false) {
 
     for (const hull of state.hulls) {
       if (hull.owner === corp.seat) continue;
-      const { radius } = planOf(hull);
-      // The exchange is public, so everyone sees who is there.
+      const radius = planOf(hull).shell;
+      // The exchange is public, so everyone sees who is there. Nobody sees a mere plan.
       const visible =
-        distance(hull.x, hull.y, depot.x, depot.y) <= depot.safe || sees(hull.x, hull.y, radius);
+        (distance(hull.x, hull.y, depot.x, depot.y) <= depot.safe || sees(hull.x, hull.y, radius)) &&
+        hull.parts.some((p) => p.phase !== 'planned' || total(p.made));
       let contact = corp.contacts.find((c) => c.hull === hull.id);
       if (!visible) {
         if (contact) contact.live = false;
@@ -93,9 +96,7 @@ export function runSight(state: State, all = false) {
       if (state.deposits.some((d) => d.id === find.deposit)) return true;
       if (find.live) return false;
       // The rock is gone, but this player has not looked yet.
-      const passed = (state.tick - find.at) / 10;
-      const x = find.x + find.vx * passed,
-        y = find.y + find.vy * passed;
+      const { x, y } = whereabouts(find, state.tick);
       return !(find.leaves !== null && state.tick >= find.leaves) && !sees(x, y, 0);
     });
   }

@@ -1,5 +1,6 @@
 import { GOODS, TICK_RATE, type OrderKind, type RejectCode, type Side } from '../shared';
 import { bag, total, type Bag } from './bag';
+import { notify } from './notices';
 import type { Account, Book, Order, State } from './state';
 
 const MAX_OPEN = 40;
@@ -125,11 +126,13 @@ export function placeOrder(
 function settle(state: State, queue: Order[]) {
   for (let order = queue.shift(); order; order = queue.shift()) {
     const book = state.books[order.good];
-    if (order.state === 'waiting') {
+    const woken = order.state === 'waiting';
+    if (woken) {
       order.state = 'open';
       order.sequence = state.sequence++;
     }
     const met = match(state, book, order, queue);
+    if (woken && order.filled) report(state, order);
     if (!open(order)) close(state, order, 'filled');
     else if (met || order.kind === 'market' || order.kind === 'stop') close(state, order, 'cancelled');
     else {
@@ -138,6 +141,17 @@ function settle(state: State, queue: Order[]) {
       side.splice(at < 0 ? side.length : at, 0, order);
     }
   }
+}
+
+/** Tells the owner about a trade that happened while the order was waiting: its first units, and its end. */
+function report(state: State, order: Order) {
+  notify(state, order.owner, {
+    code: open(order) ? 'orderPartial' : 'orderFilled',
+    urgent: false,
+    good: order.good,
+    n: order.filled,
+    price: Math.round(order.cash / order.filled),
+  });
 }
 
 /** Returns true if the order stopped because it met its owner's own order. */
@@ -152,9 +166,11 @@ function match(state: State, book: Book, order: Order, queue: Order[]): boolean 
       n = Math.min(n, Math.floor(order.hold / resting.limit));
     if (!n) break;
     const price = resting.limit;
+    const untouched = !resting.filled;
     fill(state, order, n, price);
     fill(state, resting, n, price);
     record(state, book, order.side, n, price);
+    if (untouched || !open(resting)) report(state, resting);
     if (!open(resting)) {
       others.shift();
       close(state, resting, 'filled');
@@ -162,6 +178,8 @@ function match(state: State, book: Book, order: Order, queue: Order[]): boolean 
     const woken = book.stops.filter((s) => (s.side === 'buy' ? price >= s.stop! : price <= s.stop!));
     if (woken.length) {
       book.stops = book.stops.filter((s) => !woken.includes(s));
+      for (const { owner, good, stop } of woken)
+        notify(state, owner, { code: 'stopTriggered', urgent: false, good, price: stop! });
       queue.push(...woken);
     }
   }

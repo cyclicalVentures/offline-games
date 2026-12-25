@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { MODULES, STARTER, moduleId, ticks, units, type Stock } from '../../src/games/belt-foundry/shared';
+import {
+  MODULES,
+  STARTER,
+  moduleId,
+  ticks,
+  units,
+  type Command,
+  type Stock,
+} from '../../src/games/belt-foundry/shared';
 import { indexOf, total } from '../../src/games/belt-foundry/core/bag';
 import { cargoOf, partOf } from '../../src/games/belt-foundry/core/hull';
 import { put, table, walk } from './table';
@@ -154,6 +162,90 @@ describe('new hulls', () => {
     t.run(ticks(20));
     expect(t.hull(0, 2)).toBeUndefined();
     expect(t.state.deposits.some((d) => d.kind === 'debris')).toBe(true);
+  });
+
+  /** Everything of ours that is aboard, in robots' hands or at the depot. */
+  const owned = (t: ReturnType<typeof table>) => {
+    const sum = t.state.accounts[0].stock.map((n, g) => n + cargoOf(t.hull(0))[g]);
+    for (const w of t.crew(0)) if (w.n) sum[w.good!] += w.n;
+    return sum;
+  };
+  const planned = (t: ReturnType<typeof table>) =>
+    t
+      .hull(0, 2)
+      .parts.filter((p) => p.phase === 'planned')
+      .map((p) => p.id);
+
+  it('hang on their first airlock, so that one is cancelled last or with all the rest', () => {
+    const t = start();
+    const [lock, ...rest] = planned(t);
+    expect(t.refuse(0, { type: 'cancelBuild', ship: 2, modules: [lock] })).toBe('docked');
+    t.order(0, { type: 'cancelBuild', ship: 2, modules: rest });
+    t.order(0, { type: 'cancelBuild', ship: 2, modules: [lock] });
+    expect(t.hull(0, 2)).toBeUndefined();
+    expect(t.state.links).toEqual([]);
+    // The airlock beside it is free again.
+    t.order(0, { type: 'buildShip', parent: 1, airlock: top, blueprint: STARTER, connect });
+  });
+
+  it.each([
+    ['the hold next door', 0],
+    ['the depot when that hold is full', 64],
+  ])('hand back what they had when cancelled half way, to %s', (_, ice) => {
+    const t = start({ steel: 2 });
+    t.give(0, { ice }, t.hull(0));
+    // Two of the three parts of an airlock, and nobody has anything left to do.
+    t.until(() => total(t.hull(0, 2).parts[0].made) === 2 && t.crew(0).every((w) => !w.job));
+    t.order(0, { type: 'cancelBuild', ship: 2, modules: planned(t) });
+    t.until(() => !t.hull(0, 2));
+    t.until(() => t.crew(0).every((w) => !w.job && !w.n));
+    expect(cargoOf(t.hull(0))[indexOf.steel]).toBe(ice ? 0 : 2);
+    expect(t.stock(0, 'steel')).toBe(ice ? 2 : 0);
+    expect(t.state.links).toEqual([]);
+  });
+
+  it('can be given up altogether before they fly, and cost nothing but time', () => {
+    const t = start();
+    const before = owned(t);
+    t.until(() => t.hull(0, 2).parts.filter((p) => p.phase === 'built').length > 9);
+    const all = t.hull(0, 2).parts.map((p) => p.id);
+    const [lock] = all;
+    expect(t.refuse(0, { type: 'remove', ship: 2, modules: [lock] })).toBe('docked');
+    t.order(0, { type: 'remove', ship: 2, modules: all });
+    t.until(() => !t.hull(0, 2) && t.crew(0).every((w) => !w.job && !w.n));
+    expect(owned(t)).toEqual(before);
+    t.run(ticks(30));
+    const { id } = t.hull(0);
+    expect(t.crew(0).map((w) => [w.home, w.hull])).toEqual(Array(4).fill([id, id]));
+  });
+
+  it('come apart when the parent leaves before the last piece is back', () => {
+    const t = start();
+    t.until(() => t.hull(0, 2).parts.some((p) => total(p.made) > 0));
+    t.order(0, { type: 'cancelBuild', ship: 2, modules: planned(t) });
+    expect(t.hull(0, 2).parts.map((p) => p.phase)).toEqual(['removing']);
+    t.order(0, { type: 'undock', ship: 1 });
+    t.until(() => !t.state.links.length);
+    expect(t.hull(0, 2)).toBeUndefined();
+  });
+
+  it('can be taken apart as a whole later too, but only from a ship beside them that stays', () => {
+    const t = start();
+    t.until(() => !t.hull(0, 2).building && t.hull(0, 2).parts.every((p) => p.phase === 'built'));
+    const all = (ship: number): Command => ({
+      type: 'remove',
+      ship,
+      modules: t.hull(0, ship).parts.map((p) => p.id),
+    });
+    const other = table({ state: structuredClone(t.state) });
+    other.order(0, { type: 'undock', ship: 1 });
+    other.until(() => !other.state.links.length);
+    expect(other.refuse(0, all(2))).toBe('keepsHull');
+    // One of the two has to stay, because someone has to do the work.
+    t.order(0, all(2));
+    expect(t.refuse(0, all(1))).toBe('keepsHull');
+    t.until(() => !t.hull(0, 2), ticks(300));
+    expect(t.hull(0).parts.every((p) => p.phase === 'built')).toBe(true);
   });
 
   it('cannot start where another hull is in the way', () => {

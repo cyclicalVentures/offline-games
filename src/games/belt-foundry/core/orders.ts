@@ -3,6 +3,7 @@ import {
   distance,
   headingTo,
   inspect,
+  isProtected,
   type Command,
   type Outcome,
   type Placed,
@@ -10,6 +11,7 @@ import {
 } from '../shared';
 import { BATCHES, KINDS, bag, indexOf, total, type Bag } from './bag';
 import {
+  asPlaced,
   cargoOf,
   changed,
   defOf,
@@ -20,15 +22,28 @@ import {
   numberOf,
   partOf,
   planOf,
+  steerable,
+  working,
   HULLS_EACH,
 } from './hull';
-import { berth, besideDeposit, dockPose, fitsBeside, freeAirlocks, pairing } from './flight';
+import { inRange } from './industry';
 import { cancelOrder, freeGoods, placeOrder } from './market';
 import { newHull, newPart } from './match';
 import { notify } from './notices';
+import {
+  berth,
+  besideDeposit,
+  dockPose,
+  fitsBeside,
+  freeAirlocks,
+  pairing,
+  roomFor,
+  whereabouts,
+} from './places';
 import { EXPANSIONS, MAX_ROUTE, MAX_SHIPS, MAX_TRANSFERS } from './rules';
 import type { Hull, Part, State, Waypoint } from './state';
-import { scatter, scrap } from './debris';
+import { newFactory, scrap } from './crew';
+import { jettison } from './debris';
 
 export type Answer = { ok: true; made: Outcome | null } | { ok: false; code: RejectCode; module?: number };
 const done: Answer = { ok: true, made: null };
@@ -73,12 +88,20 @@ export function perform(state: State, seat: number, command: Command): Answer {
     case 'mine': {
       const hull = own(command.ship);
       const problem = grounded(hull) ?? full(hull!, command.queue);
-      if (problem) return no(problem);
-      if (!planOf(hull!).miners.length) return no('noMiner');
       const find = corp.finds.find((f) => f.id === command.deposit);
+      if (problem) {
+        // Arms need no pilot and no engine for what already lies in their reach.
+        const idle = !command.queue && (problem === 'noCommand' || problem === 'noThrust');
+        if (!idle || !find || !reaches(state, hull!, find.deposit)) return no(problem);
+        hull!.route = [];
+        hull!.leaving = null;
+        hull!.mining = find.deposit;
+        return done;
+      }
+      if (!planOf(hull!).miners.length) return no('noMiner');
       if (!find) return no('noTarget');
       const from = (command.queue ? hull!.route.at(-1) : undefined) ?? hull!;
-      const spot = besideDeposit(hull!, { ...find, stock: [] }, from);
+      const spot = besideDeposit(hull!, whereabouts(find, state.tick), from, roomFor(state, hull!));
       head(hull!, { kind: 'mine', ...spot, target: find.deposit }, command.queue);
       return done;
     }
@@ -186,7 +209,7 @@ export function perform(state: State, seat: number, command: Command): Answer {
       const good = command.good === null ? null : indexOf[command.good];
       if (good !== null && BATCHES[good]!.sector !== factory.sector) return no('wrongFactory');
       // A recipe picked before the factory is finished waits for it.
-      part.factory ??= { good: null, next: null, limit: null, left: 0, retool: 0, recent: Array(12).fill(0) };
+      part.factory ??= newFactory();
       part.factory.limit = command.limit;
       if (
         part.phase === 'planned' ||
@@ -261,7 +284,7 @@ export function perform(state: State, seat: number, command: Command): Answer {
           want[g] -= n;
           loose[g] += n;
         }
-      scatter(state, hull.x, hull.y, planOf(hull).radius, loose);
+      jettison(state, hull, loose);
       return done;
     }
     case 'build': {
@@ -283,15 +306,22 @@ export function perform(state: State, seat: number, command: Command): Answer {
       if (parts.some((p) => !p)) return no('noModule');
       const going = new Set(parts as Part[]);
       const rest = hull.parts.filter((p) => !going.has(p) && p.phase !== 'removing');
-      if (!rest.some((p) => p.phase === 'built')) return no('keepsHull');
-      if (inspect(rest.map(asPlaced), state.project).issues.some((i) => i.code === 'detached'))
-        return no('keepsHull');
-      const linked = linksOf(state, hull).map((l) => (l.a.hull === hull.id ? l.a.part : l.b.part));
-      if (parts.some((p) => linked.includes(p!.id))) return no('docked');
+      const linked = linksOf(state, hull).map((l) => (l.a.hull === hull.id ? [l.a, l.b] : [l.b, l.a]));
+      const stays = ({ hull, part }: { hull: number; part: number }) =>
+        partOf(hullOf(state, hull)!, part)?.phase === 'built';
+      // A docked ship may be taken apart altogether, by robots from the one beside it.
+      if (rest.length || !linked.some(([, other]) => stays(other))) {
+        if (!rest.some((p) => p.phase === 'built')) return no('keepsHull');
+        if (inspect(rest.map(asPlaced), state.project).issues.some((i) => i.code === 'detached'))
+          return no('keepsHull');
+        if (parts.some((p) => linked.some(([own]) => own.part === p!.id))) return no('docked');
+      }
       const beds = (h: Hull) =>
         h.parts.some((p) => p.phase === 'built' && !!defOf(p).robots && !going.has(p));
       if (parts.some((p) => defOf(p!).robots) && !hullsOf(state, seat).some(beds)) return no('lastQuarters');
+      const able = hullsOf(state, seat).some(steerable);
       for (const part of going) drop(hull, part);
+      if (able && !hullsOf(state, seat).some(steerable)) corp.exposed = true;
       changed(state, hull);
       return done;
     }
@@ -301,6 +331,10 @@ export function perform(state: State, seat: number, command: Command): Answer {
       const parts = command.modules.map((id) => partOf(hull, id));
       if (parts.some((p) => !p)) return no('noModule');
       if (parts.some((p) => p!.phase !== 'planned')) return no('notPlanned');
+      // A foundation hangs on the airlock it started from, so that one goes last or with all the rest.
+      const stays = hull.parts.some((p) => !parts.includes(p) && p.phase !== 'removing');
+      const linked = linksOf(state, hull).map((l) => (l.a.hull === hull.id ? l.a.part : l.b.part));
+      if (stays && parts.some((p) => linked.includes(p!.id))) return no('docked');
       for (const part of parts) drop(hull, part!);
       changed(state, hull);
       if (!hull.parts.length) scrap(state, hull);
@@ -385,14 +419,56 @@ export function perform(state: State, seat: number, command: Command): Answer {
         state.result = { tick: state.tick, winners: [], reason: 'draw' };
       return done;
     }
-    case 'setStance':
-    case 'attack':
-      return no('unsupported');
+    case 'setStance': {
+      const ships = command.ships.map(own);
+      if (ships.some((h) => !h)) return no('noShip');
+      for (const hull of ships as Hull[]) {
+        hull.stance = command.stance;
+        if (command.stance !== 'hold') continue;
+        hull.route = hull.route.filter((w) => w.kind !== 'attack');
+        hull.target = null;
+      }
+      return done;
+    }
+    case 'attack': {
+      for (const n of command.ships) {
+        const problem = grounded(own(n));
+        // A station has no thrusters, but its guns still take a target.
+        if (problem && problem !== 'noThrust') return no(problem);
+        if (!planOf(own(n)!).guns.length) return no('noWeapon');
+      }
+      if (own(command.target)) return no('ownShip');
+      // Only what the player can see right now can be picked.
+      const contact = corp.contacts.find((c) => c.id === command.target && c.live);
+      const target = contact && hullOf(state, contact.hull);
+      if (!contact || !target) return no('noTarget');
+      if (isProtected(state.world, contact)) return no('protected');
+      if (state.tick < state.corps[contact.owner].truce) return no('truce');
+      const part = partOf(target, command.module);
+      if (!part || part.phase === 'planned') return no('noModule');
+      for (const n of command.ships) {
+        const hull = own(n)!;
+        // Someone who orders an attack wants the guns to fire.
+        if (hull.stance === 'hold') hull.stance = 'defend';
+        const point: Waypoint = {
+          kind: 'attack',
+          x: contact.x,
+          y: contact.y,
+          heading: headingTo(contact.x - hull.x, contact.y - hull.y),
+          target: contact.hull,
+          aim: part.id,
+        };
+        head(hull, point, false);
+      }
+      return done;
+    }
   }
 }
 
-export const asPlaced = ({ type, x, y, rot }: Part): Placed => ({ type, x, y, rot });
-
+const reaches = (state: State, hull: Hull, id: number) => {
+  const deposit = state.deposits.find((d) => d.id === id);
+  return !!deposit && planOf(hull).miners.some((arm) => working(arm) && inRange(hull, arm, deposit));
+};
 /** Why a ship cannot take flight orders, or null. */
 function grounded(hull: Hull | undefined): RejectCode | null {
   if (!hull) return 'noShip';
@@ -449,7 +525,7 @@ function drop(hull: Hull, part: Part) {
   if (part.factory?.left) {
     // A running batch falls back into its ingredients.
     const batch = BATCHES[part.factory.good!]!;
-    batch.inputs.forEach((n, g) => (part.input![g] += n * defOf(part).factory!.scale));
+    batch.inputs.forEach((n, g) => (part.input![g] += n * part.factory!.runs));
     part.factory.left = 0;
   }
 }

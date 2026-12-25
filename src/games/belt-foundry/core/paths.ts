@@ -1,4 +1,4 @@
-import { distance } from '../shared';
+import { distance, type Cell } from '../shared';
 import { accessOf, beside, defOf, doorstep, partOf, planOf, sound } from './hull';
 import { OUTSIDE, WALK } from './rules';
 import type { Hull, Part, State } from './state';
@@ -163,6 +163,25 @@ export function depotWays(state: State, ways: Walkways): { steps: Int32Array; ex
     ),
   };
   return ways.depot;
+}
+/** Working airlocks a robot floating in space can fly to by itself. */
+export function doorsNear(state: State, ways: Walkways, { x, y }: Cell): Exit[] {
+  const { reach } = state.world.depot;
+  const doors: Exit[] = [];
+  for (const hull of ways.hulls) {
+    if (distance(hull.x, hull.y, x, y) - planOf(hull).radius > reach) continue;
+    for (const part of hull.parts) {
+      if (part.type !== 'airlock' || !sound(part)) continue;
+      const linked = ({ a, b }: State['links'][number]) =>
+        [a, b].some((end) => end.hull === hull.id && end.part === part.id);
+      const at = doorstep(hull, part);
+      const gap = distance(at.x, at.y, x, y);
+      if (gap > reach || state.links.some(linked)) continue;
+      const node = ways.index.get(nodeKey(hull.id, part.id))!;
+      doors.push({ node, hull, part, steps: Math.max(1, Math.ceil(gap / OUTSIDE / WALK)) });
+    }
+  }
+  return doors;
 }
 export const inReach = (state: State, hull: Hull) => {
   const ways = walkwaysAt(state, hull.id);

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { CELL } from '../../src/games/belt-foundry/shared';
+import { CELL, STARTER, moduleId } from '../../src/games/belt-foundry/shared';
 import { bag, indexOf } from '../../src/games/belt-foundry/core/bag';
+import { planOf } from '../../src/games/belt-foundry/core/hull';
 import { posesFor, viewFor } from '../../src/games/belt-foundry/core/seat';
-import { table } from './table';
+import { table, walk } from './table';
 
 describe('what a seat can see', () => {
   it('stays the same whatever changes out of its sight', () => {
@@ -33,6 +34,28 @@ describe('what a seat can see', () => {
     state.accounts.at(-1)!.cash += 1;
     for (const account of state.accounts) if (account.kind !== 'corp') account.memory = { secret: 'anchor' };
     expect(JSON.stringify(viewFor(state, 0))).toBe(before);
+  });
+
+  it('hides what a rival plans until robots bring the first part', () => {
+    const t = table({ seats: 2 });
+    Object.assign(t.hull(0), { x: 150_000, y: 150_000 });
+    Object.assign(t.hull(1), { x: 180_000, y: 150_000 });
+    t.run(20);
+    // Leave it nothing to build with.
+    const spare = t.hull(1).parts.filter((p) => p.hold);
+    for (const { hold } of spare) hold!.forEach((n, g) => (t.state.ledger.start[g] -= n));
+    for (const { hold } of spare) hold!.fill(0);
+    const before = JSON.stringify(viewFor(t.state, 0));
+    t.order(1, { type: 'build', ship: 1, modules: walk(4, -12, 4) });
+    t.order(1, { type: 'buildShip', parent: 1, airlock: moduleId(5, 0), blueprint: STARTER, connect: 7 });
+    expect(JSON.stringify(viewFor(t.state, 0))).toBe(before);
+    t.run(4);
+    expect(Object.keys(t.view(0).ships)).toEqual(['1', '1001']);
+    t.give(1, { steel: 6, polymer: 1 }, t.hull(1));
+    t.until(() => Object.keys(t.view(0).ships).length > 2, 600);
+    const site = t.view(0).ships[1002];
+    expect(Object.values(site.modules)).toHaveLength(1);
+    expect(site.radius).toBeLessThan(planOf(t.hull(1, 2)).radius);
   });
 
   it('never names seeds, plans, other orders or unseen ships anywhere in what is sent', () => {

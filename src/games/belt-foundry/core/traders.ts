@@ -1,5 +1,5 @@
-import { GOODS, GOOD_INFO, clamp, exponential, type Good } from '../shared';
-import { KINDS, bag, indexOf } from './bag';
+import { GOODS, clamp, exponential, type Good } from '../shared';
+import { KINDS, REFERENCE as reference, bag, indexOf } from './bag';
 import { cancelOrder, freeCash, freeGoods, freeSpace, newAccount, ordersOf, placeOrder } from './market';
 import { notify } from './notices';
 import { below, between } from './random';
@@ -22,7 +22,6 @@ interface QuantMemory {
   bought: number[];
   margin: number;
 }
-const reference = GOODS.map((good) => GOOD_INFO[good].reference);
 
 /** Prices a trader would write down: about one twentieth of the value. */
 const STEPS = [5, 10, 25, 50, 100, 250, 500, 1000, 2500];

@@ -9,11 +9,13 @@ import {
   bomOf,
   cellOf,
   distance,
+  flightTime,
   type BookView,
   type CorpView,
   type Good,
   type MadeGood,
   type ModuleId,
+  type Motion,
   type OwnModuleView,
   type OwnShipView,
   type Place,
@@ -31,7 +33,7 @@ import {
   type WorkView,
 } from '../shared';
 import { BATCHES, KINDS, bag, pour, toStock, total, type Bag } from './bag';
-import { choose, claimsOf, needsOf, type Claims } from './crew';
+import { choose, claimsOf, needsOf, stranded, type Claims } from './crew';
 import {
   HULLS_EACH,
   cargoOf,
@@ -40,7 +42,7 @@ import {
   hasCommand,
   hullsOf,
   linksOf,
-  loadOf,
+  massOf,
   motionNow,
   numberOf,
   planOf,
@@ -49,7 +51,7 @@ import {
 } from './hull';
 import { inRange, statusOf } from './industry';
 import { depth, ordersOf, robotClaims } from './market';
-import { FAR, depotWays, inReach, nodeKey, spotPart, stepsTo, walkwaysAt, type Walkways } from './paths';
+import { FAR, depotWays, nodeKey, spotPart, stepsTo, walkwaysAt, type Walkways } from './paths';
 import { EXPANSIONS, FOG_TILE, OUTSIDE, RETOOL, WALK } from './rules';
 import type { Corp, Hull, Order, Part, Spot, State, Worker } from './state';
 
@@ -177,6 +179,7 @@ function corpView(state: State, corp: Corp): CorpView {
     project,
     conceded: corp.conceded,
     offersDraw: corp.offersDraw,
+    truce: state.tick < corp.truce ? corp.truce : null,
   };
 }
 
@@ -265,7 +268,13 @@ function rivalShip(state: State, corp: Corp, hull: Hull, sighting: number): Riva
         built: part.phase === 'built',
         health: health(part),
       };
-  return { own: false, ...base(hull, sighting, docked), at: state.tick, modules };
+  return {
+    own: false,
+    ...base(hull, sighting, docked),
+    radius: planOf(hull).shell,
+    at: state.tick,
+    modules,
+  };
 }
 
 function ownShip(state: State, corp: Corp, hull: Hull, claims: Claims): OwnShipView {
@@ -316,10 +325,10 @@ function ownShip(state: State, corp: Corp, hull: Hull, claims: Claims): OwnShipV
       linksOf(state, hull).map((l) => (l.a.hull === hull.id ? l.b.hull : l.a.hull) % HULLS_EACH),
     ),
     at: state.tick,
-    route: route(corp, hull, motion.speed),
+    route: route(state, corp, hull, motion),
     activity: activity(state, hull),
     motion,
-    mass: hull.parts.reduce((sum, p) => sum + (p.phase === 'planned' ? 0 : defOf(p).mass), 0) + loadOf(hull),
+    mass: massOf(hull),
     depotInReach: near,
     mining: deposit?.id ?? null,
     stance: hull.stance,
@@ -366,13 +375,14 @@ function activity(state: State, hull: Hull): ShipActivity {
   if (linked) return hull.leaving !== null ? 'undocking' : hull.building ? 'underConstruction' : 'docked';
   if (hull.building) return 'underConstruction';
   if (!hasCommand(hull)) return 'noCommand';
+  if (hull.target) return 'fighting';
   const { thrusters, miners } = planOf(hull);
+  if (hull.mining !== null) {
+    const deposit = state.deposits.find((d) => d.id === hull.mining);
+    return deposit && miners.some((p) => inRange(hull, p, deposit)) ? 'mining' : 'holding';
+  }
   const [next] = hull.route;
   if (next || hull.vx || hull.vy) {
-    if (hull.mining !== null) {
-      const deposit = state.deposits.find((d) => d.id === hull.mining);
-      if (deposit && miners.some((p) => inRange(hull, p, deposit))) return 'mining';
-    }
     if (!thrusters.some(sound)) return 'noThrust';
     if (!thrusters.some((p) => working(p) && p.energy > 0)) return 'noEnergy';
     return next?.kind === 'dock' ? 'docking' : 'moving';
@@ -380,21 +390,33 @@ function activity(state: State, hull: Hull): ShipActivity {
   return 'holding';
 }
 
-function route(corp: Corp, hull: Hull, speed: number): WaypointView[] {
-  let from = { x: hull.x, y: hull.y };
+/** The stops ahead. One beside a drifting rock is shown where the ship will meet it. */
+function route(state: State, corp: Corp, hull: Hull, motion: Motion): WaypointView[] {
+  let { x, y } = hull,
+    passed = 0;
   return hull.route.map((point) => {
-    const { kind, x, y, heading } = point;
+    const { kind, heading } = point;
+    const find = kind === 'mine' ? corp.finds.find((f) => f.deposit === point.target) : undefined;
     const target =
       kind === 'mine'
-        ? (corp.finds.find((f) => f.deposit === point.target)?.id ?? null)
+        ? (find?.id ?? null)
         : kind === 'attack'
           ? (corp.contacts.find((c) => c.hull === point.target)?.id ?? null)
           : point.target === null
             ? null
             : point.target % HULLS_EACH;
-    const eta = speed ? Math.round((distance(from.x, from.y, x, y) / speed) * TICK_RATE) + 20 : 0;
-    from = { x, y };
-    return { kind, x, y, heading, target, eta };
+    const { vx, vy } = find ?? { vx: 0, vy: 0 };
+    const to = { x: point.x + vx * passed, y: point.y + vy * passed };
+    // It gives up on a rock it cannot catch when that leaves the belt.
+    const time =
+      flightTime(motion, to.x - x, to.y - y, vx, vy) ??
+      (find?.leaves ? Math.max(0, (find.leaves - state.tick) / TICK_RATE - passed) : 0);
+    passed += time;
+    x = Math.round(to.x + vx * time);
+    y = Math.round(to.y + vy * time);
+    const view: WaypointView = { kind, x, y, heading, target, eta: Math.round(time * TICK_RATE) };
+    if (point.aim !== undefined) view.module = point.aim;
+    return view;
   });
 }
 
@@ -511,7 +533,7 @@ function workerView(state: State, owner: number, worker: Worker): WorkerView {
         : null,
     task: job?.task ?? null,
     step: job?.step ?? null,
-    stranded: !worker.hull && !worker.door && !hullsOf(state, owner).some((h) => inReach(state, h)),
+    stranded: stranded(state, owner, worker),
   };
 }
 

@@ -65,6 +65,10 @@ export interface Corp {
   human: boolean;
   conceded: boolean;
   offersDraw: boolean;
+  /** Nobody can fire at its ships before this tick, nor they at anyone. */
+  truce: Tick;
+  /** It took its last working command module apart itself, so it gets no truce for that. */
+  exposed: boolean;
   nextHull: number;
   nextWorker: number;
   nextTransfer: number;
@@ -149,7 +153,7 @@ export interface Hull {
   mining: number | null;
   stance: Stance;
   target: { hull: number; part: number | null } | null;
-  /** Rivals that hit this hull lately. */
+  /** The last rival that fired at this hull. */
   provoked: { hull: number; tick: Tick } | null;
   preset: Preset;
   priorities: Partial<Record<Task, Priority>>;
@@ -157,6 +161,8 @@ export interface Hull {
   transfers: Transfer[];
   /** Set while it waits for its robots before parting or flying off. */
   leaving: Tick | null;
+  /** When it last touched another ship. */
+  touched: Tick | null;
   /** True until its first complete, working layout. */
   building: boolean;
   /** Ten one-second buckets of energy delivered and used. */
@@ -171,6 +177,10 @@ export interface Waypoint {
   target: number | null;
   /** For docking: this hull's airlock and the other one's. */
   airlocks?: [number, number];
+  /** For an attack: the part to aim at. */
+  aim?: number;
+  /** While the ship touches others on its way there: since when, and where it was then. */
+  held?: { since: Tick; x: number; y: number };
 }
 
 export interface Transfer {
@@ -208,8 +218,6 @@ export interface Part {
   factory: Factory | null;
   /** Mining progress or weapon cooldown, in ticks. */
   timer: number;
-  /** Ticks since a shield last absorbed a hit, and similar short memories. */
-  idle: number;
 }
 export interface Factory {
   good: number | null;
@@ -218,6 +226,8 @@ export interface Factory {
   limit: number | null;
   /** Ticks left on the running batch, or 0. */
   left: number;
+  /** How many batches run together. Large factories take what they have, up to their scale. */
+  runs: number;
   retool: number;
   /** Units finished in each of the last twelve ten-second spans. */
   recent: number[];

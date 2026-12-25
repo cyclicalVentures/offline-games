@@ -67,6 +67,11 @@ export interface CorpView {
   project: Record<ProjectModule, { installed: number; needed: number; online: boolean }>;
   conceded: boolean;
   offersDraw: boolean;
+  /**
+   * Until this tick nobody can fire at its ships, nor they at anyone. Lasts
+   * while none of them has a working command module, and a minute longer.
+   */
+  truce: Tick | null;
 }
 
 export interface OwnCorpView {
@@ -163,6 +168,8 @@ export type ShipActivity =
   | 'mining'
   | 'docking'
   | 'docked'
+  /** Has a target. Its guns fire as soon as it is in range. */
+  | 'fighting'
   /** Waiting for robots to come home before parting. */
   | 'undocking'
   /** A new hull that cannot fly yet. */
@@ -179,6 +186,8 @@ export interface WaypointView {
   heading: number;
   /** The deposit or ship it refers to. */
   target: number | null;
+  /** For an attack: the module it goes for. */
+  module?: ModuleId;
   /** Rough travel time from the previous stop, in ticks. */
   eta: number;
 }
@@ -396,8 +405,14 @@ export type NoticeCode =
   | 'moduleBuilt'
   | 'shipReady'
   | 'arrived'
+  /** Other ships are in the way, and yours gave up on that stop. */
+  | 'blocked'
   | 'attacked'
+  /** The module your ship was told to attack is gone, and so is the order. */
+  | 'targetGone'
   | 'moduleLost'
+  /** Damage cut a part of this ship off, with `n` modules in it. */
+  | 'brokeOff'
   | 'shipLost'
   | 'robotStranded'
   | 'orderFilled'
