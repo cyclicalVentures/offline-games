@@ -112,6 +112,10 @@ A company with no ship that flies gets a new starter ship with the starting carg
 | Flight finds its own way around rocks | `route` still holds only the stops the player set |
 | The project is about a third bigger | Always read the bills from `view.project` |
 | Rocks lie at least 22 cells apart in a field | A grown ship fits between them |
+| A shield spends 6 energy for each point of damage, before it was 2 | One cannon is held off only while two reactors feed the shield. Two cannons break it. Read the number from the catalogue |
+| Drills go on past ore that no storage room takes | It lies in a few heaps, so a pile in `view.piles` can hold hundreds of units. `outputFull` on a drill now always names a good that the ship would take |
+| There are never more than 500 loose piles on the map | Beyond that the two closest of a kind become one. A pile can disappear while the other one grows |
+| Rivals attack, retreat, sell leftovers and may fly a second ship called Warden | Nothing new to draw. They use the ordinary commands |
 | Fabricators share scarce ingredients | One batch for each before any gets a second. One that cannot finish a batch gives its ingredients to one that can |
 
 ## Status of the backend
@@ -121,5 +125,5 @@ A company with no ship that flies gets a new starter ship with the starting carg
 | Types, catalogues, geometry, words | Ready |
 | Host simulation: flight, solid rocks, mining, bots, energy, storage, fabricators, refit, new ships, repairs, fighting, market, practice | Runs, with tests for each |
 | `openSession`, `openTable`, `openFixture` | Run on the real simulation |
-| Rival corporations | One kind. Plays through its own view and normal commands, builds, trades a little, defends itself and wins. Never attacks first and flies one ship |
+| Rival corporations | One kind. Plays through its own view and normal commands, builds, trades, picks fights when the odds are good, retreats when they are not, and wins. May build a second ship |
 | Balance | Measured between rivals only, see [the backend handoff](backend-handoff.md) |
