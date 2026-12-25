@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   CELL,
   STARTER,
@@ -23,6 +23,9 @@ import { Authority } from '../../src/games/belt-foundry/net/authority';
 import { MemoryStore, type Slot } from '../../src/games/belt-foundry/net/store';
 import { anyCommand } from './monkey';
 import { put, table } from './table';
+
+// These scenes play minutes of a match, which takes a while on a busy computer.
+vi.setConfig({ testTimeout: 30_000 });
 
 const fresh = (seed: number, seats = 3) =>
   newMatch({

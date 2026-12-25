@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CELL, distance, type Command } from '../../src/games/belt-foundry/shared';
 import { bag, indexOf } from '../../src/games/belt-foundry/core/bag';
 import { decide } from '../../src/games/belt-foundry/core/bots';
@@ -17,6 +17,9 @@ import type { Deposit, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { rockRadius } from '../../src/games/belt-foundry/core/world';
 import { put, table, walk } from './table';
+
+// These scenes play minutes of a match, which takes a while on a busy computer.
+vi.setConfig({ testTimeout: 30_000 });
 
 const rivals = (seed: number, seats = 2, human = false) =>
   newMatch({

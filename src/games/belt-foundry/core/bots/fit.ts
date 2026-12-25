@@ -126,22 +126,31 @@ export function fit(
   ship: Pick<OwnShipView, 'modules' | 'pivot'>,
   type: ModuleType,
   project: ProjectSpec,
+  /** The most corridors it may add. */
+  walk = REACH,
 ): Placed[] | null {
   const parts = Object.values(ship.modules).map(({ type, x, y, rot }): Placed => ({ type, x, y, rot }));
   /** Project modules that still need a place after this one. */
   const later = PROJECT.filter((t) => t !== type && !parts.some((p) => p.type === t));
   let cramped = 0;
   const search = (arms: boolean) =>
-    find(parts, ship.pivot, type, project, { grow: !isProject(type) || later.length > 0, arms }, (grown) => {
-      let hull = grown;
-      for (const [i, next] of later.entries()) {
-        const rules = { grow: i < later.length - 1, arms: false };
-        const modules = find(hull, ship.pivot, next, project, rules, () => true);
-        if (!modules) return ++cramped >= CRAMPED ? null : false;
-        hull = [...hull, ...modules];
-      }
-      return true;
-    });
+    find(
+      parts,
+      ship.pivot,
+      type,
+      project,
+      { grow: !isProject(type) || later.length > 0, arms, walk },
+      (grown) => {
+        let hull = grown;
+        for (const [i, next] of later.entries()) {
+          const rules = { grow: i < later.length - 1, arms: false, walk: REACH };
+          const modules = find(hull, ship.pivot, next, project, rules, () => true);
+          if (!modules) return ++cramped >= CRAMPED ? null : false;
+          hull = [...hull, ...modules];
+        }
+        return true;
+      },
+    );
   // The project comes before everything else, so at the end it may cost an arm.
   return search(true) ?? (isProject(type) ? search(false) : null);
 }
@@ -150,6 +159,8 @@ export function fit(
 interface Rules {
   grow: boolean;
   arms: boolean;
+  /** Corridors it may add at most. */
+  walk: number;
 }
 /** The best place for one module. `accept` has the last word, and ends the search with null. */
 function find(
@@ -175,7 +186,7 @@ function find(
     root[cell] = cell;
   }
   for (const cell of queue) {
-    if (steps[cell] >= REACH) continue;
+    if (steps[cell] >= rules.walk) continue;
     around(cell, (next) => {
       const near = steps[cell] + 1;
       if (use[next] || steps[next] < near) return;

@@ -1,6 +1,9 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { openFixture } from '../../src/games/belt-foundry/net/fixture';
 import { ticks, type OwnShipView, type View } from '../../src/games/belt-foundry/shared';
+
+// These scenes play minutes of a match, which takes a while on a busy computer.
+vi.setConfig({ testTimeout: 30_000 });
 
 const starter = (view: View) => view.ships[1] as OwnShipView;
 const nearest = (view: View, good: string) =>

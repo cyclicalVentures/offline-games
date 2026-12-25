@@ -19,13 +19,21 @@ export function unseen(view: View, outer: boolean): { x: number; y: number }[] {
   return tiles;
 }
 
+/** Seconds until something new drifts in, when there is nothing left to find. */
+const WAIT = 400;
 /** Seconds it should take to find a new rock of each kind, sweeping the dark part of the belt. */
 export function searchTimes(view: View, sight: number, speed: number): number[] {
-  const area = (view.map.fog.tile / 1000) * (view.map.fog.tile / 1000);
+  const tile = view.map.fog.tile / 1000,
+    radius = view.map.radius / 1000;
+  const time = (outer: boolean, rocks: number) => {
+    const area = unseen(view, outer).length * tile * tile;
+    const all = 3.14 * radius * radius * (outer ? 1 - OUTER * OUTER : 1);
+    // As many as should lie in the dark. With less than one, there may be nothing at all.
+    const hidden = Math.min(1, area / all) * rocks;
+    return Math.min(WAIT, 20 + area / (2 * sight * speed) / (hidden + 1) + Math.max(0, 1 - hidden) * WAIT);
+  };
   // Every map has three fields of each ordinary ore and at least four lone rocks of Stellium.
-  const time = (tiles: number, rocks: number) =>
-    Math.min(400, 20 + (tiles * area) / (2 * sight * speed) / (rocks + 1));
-  const any = time(unseen(view, false).length, 3),
-    rare = time(unseen(view, true).length, 4);
+  const any = time(false, 3),
+    rare = time(true, 4);
   return RAW.map((_, g) => (g === STELLIUM ? rare : any));
 }

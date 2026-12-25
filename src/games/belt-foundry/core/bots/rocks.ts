@@ -1,5 +1,5 @@
 import type { DepositView, View } from '../../shared';
-import { bag, total } from '../bag';
+import { bag, total, type Bag } from '../bag';
 import type { Mind } from './mind';
 
 /**
@@ -29,7 +29,7 @@ export function watchRocks(view: View, mind: Mind) {
 }
 
 /** The part of a deposit that should still be there after so many seconds. */
-export function remaining(view: View, mind: Mind, deposit: DepositView, seconds: number): number {
+function remaining(view: View, mind: Mind, deposit: DepositView, seconds: number): number {
   const others = Object.values(view.corps).filter((c) => !c.conceded).length - 1;
   const units = total(bag(deposit.stock));
   if (others <= 0 || !units) return 1;
@@ -39,4 +39,9 @@ export function remaining(view: View, mind: Mind, deposit: DepositView, seconds:
   const rate = (guess * others + taken) / (over + watched);
   const away = seconds + (deposit.live ? 0 : (view.tick - deposit.seen) / 10);
   return Math.max(0, 1 - (rate * away) / units);
+}
+/** Units of each good that should still be there after so many seconds. Less than half a unit is as good as none. */
+export function expected(view: View, mind: Mind, deposit: DepositView, seconds: number): Bag {
+  const left = remaining(view, mind, deposit, seconds);
+  return bag(deposit.stock).map((n) => (n * left < 0.5 ? 0 : n * left));
 }

@@ -9,6 +9,7 @@ export interface Plan {
   seats?: number;
   skill?: Skill;
   minutes?: number;
+  rotate?: boolean;
   /** How many matches run at once. */
   jobs?: number;
 }

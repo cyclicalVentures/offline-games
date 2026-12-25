@@ -131,7 +131,8 @@ export function think(
   mind: Mind,
   tick: number,
   tries: number,
-  noise: () => number,
+  /** How far it misjudges a plan. One is right. */
+  guess: (plan: readonly ModuleType[]) => number,
   likes: Style['likes'] = {},
 ) {
   const before = mind.plan.join();
@@ -139,7 +140,8 @@ export function think(
   const menu = [...MENU, ...(Object.keys(likes) as ModuleType[]).filter((t) => !MENU.includes(t))];
   mind.plan = complete(outlook, mind.plan);
   let best = forecast(outlook, mind.plan),
-    joy = pleasure(mind.plan, likes);
+    joy = pleasure(mind.plan, likes),
+    cost = best.finish * guess(mind.plan) - joy;
   const options: { name: string; score: number }[] = [];
   for (let i = 0; i < tries; i++) {
     const other = variation(mind.plan, mind.looks * tries + i, menu);
@@ -151,10 +153,12 @@ export function think(
     // A shorter plan is worth having even when it only ties.
     const gain = plan.length < mind.plan.length ? 0 : Math.max(5, best.finish * 0.005);
     if (trace.listen) options.push({ name: plan.join(' ') || 'nothing more', score: more - next.finish });
-    if (next.finish * noise() - more < best.finish - gain) {
+    const price = next.finish * guess(plan) - more - joy;
+    if (price < cost - gain) {
       mind.plan = plan;
       best = next;
       joy += more;
+      cost = price;
     }
   }
   mind.finish = Math.round(best.finish);

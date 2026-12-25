@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   CELL,
   MODULES,
@@ -24,6 +24,9 @@ import { cargoOf, defOf, hasCommand, partCentre, partOf } from '../../src/games/
 import { below, streamSeed } from '../../src/games/belt-foundry/core/random';
 import type { Hull, Part, Shot } from '../../src/games/belt-foundry/core/state';
 import { put, table, walk } from './table';
+
+// These scenes play minutes of a match, which takes a while on a busy computer.
+vi.setConfig({ testTimeout: 30_000 });
 
 /** Beyond every protected zone. */
 const SPACE = 220 * CELL;

@@ -2,6 +2,7 @@ import {
   GOODS,
   MODULES,
   PROJECT,
+  distance,
   type ModuleType,
   type Skill,
   type Tick,
@@ -10,8 +11,10 @@ import { problems } from '../../src/games/belt-foundry/core/audit';
 import { bag, pour, total } from '../../src/games/belt-foundry/core/bag';
 import { ordersFor } from '../../src/games/belt-foundry/core/bots/foreman';
 import type { Mind } from '../../src/games/belt-foundry/core/bots/mind';
+import { STYLE_NAMES, type StyleName } from '../../src/games/belt-foundry/core/bots/styles';
 import { survey } from '../../src/games/belt-foundry/core/bots/survey';
 import { choose, claimsOf, needsOf } from '../../src/games/belt-foundry/core/crew';
+import { goalOf } from '../../src/games/belt-foundry/core/flight';
 import {
   hasCommand,
   holdSpace,
@@ -23,7 +26,7 @@ import {
 import { inRange } from '../../src/games/belt-foundry/core/industry';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import { inReach, walkwaysOf } from '../../src/games/belt-foundry/core/paths';
-import { ORE_BIN, RECALL } from '../../src/games/belt-foundry/core/rules';
+import { ARRIVE, ORE_BIN, RECALL } from '../../src/games/belt-foundry/core/rules';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
@@ -88,6 +91,7 @@ export class Watch {
     const { state } = this;
     const { holds, miners, thrusters } = planOf(hull);
     const next = hull.route[0];
+    const goal = next && goalOf(state, hull, next);
     const name = `ship ${hull.id % 1000}`;
     if (hull.mining !== null) {
       const rock = state.deposits.find((d) => d.id === hull.mining);
@@ -101,6 +105,8 @@ export class Watch {
             hold('bin' + hull.id + '.' + m.id, hull.owner, `robots leave a full arm on ${name} alone`);
     } else if (
       next &&
+      // An order to be where it already is needs no flight, however often it is given.
+      !(goal && distance(hull.x, hull.y, goal.x, goal.y) <= ARRIVE.near) &&
       !hull.vx &&
       !hull.vy &&
       !linksOf(state, hull).length &&
@@ -190,6 +196,7 @@ export function thoughts(state: State, seat: number): string {
 }
 
 export interface CorpReport {
+  style: StyleName;
   /** Tick each project module was first seen working, or null. */
   project: (Tick | null)[];
   modules: ModuleType[];
@@ -220,19 +227,26 @@ export function playMatch({
   seats = 1,
   skill = 'normal',
   minutes = 60,
+  rotate = false,
   each,
 }: {
   seed: number;
   seats?: number;
   skill?: Skill;
   minutes?: number;
+  /** Deals the styles out by seed, so that over six seeds every seat plays every style once. */
+  rotate?: boolean;
   each?: (state: State) => void;
 }): MatchReport {
   const state = newMatch({
     match: 'rivals-' + seed,
     seed,
     skill,
-    players: Array.from({ length: seats }, (_, i) => ({ name: 'Rival ' + (i + 1), human: false })),
+    players: Array.from({ length: seats }, (_, i) => ({
+      name: 'Rival ' + (i + 1),
+      human: false,
+      ...(rotate && { style: STYLE_NAMES[(seed + i) % STYLE_NAMES.length] }),
+    })),
   });
   const watch = new Watch(state);
   const project = state.corps.map(() => PROJECT.map((): Tick | null => null));
@@ -269,10 +283,11 @@ export function playMatch({
     skill,
     tick: state.tick,
     winners: state.result?.winners ?? [],
-    corps: state.corps.map(({ seat, workers }) => {
+    corps: state.corps.map(({ seat, workers, bot }) => {
       const hulls = state.hulls.filter((h) => h.owner === seat);
       const { bought, sold } = traded[seat];
       return {
+        style: (bot as Mind).style,
         project: project[seat],
         modules: hulls.flatMap((h) =>
           h.parts.filter((p) => p.phase === 'built' && !MODULES[p.type].walk).map((p) => p.type),

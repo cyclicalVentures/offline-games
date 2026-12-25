@@ -42,6 +42,8 @@ export interface Mind {
   changed: Record<ModuleId, Tick>;
   /** Since when its factories have been holding what others lack. */
   jam: Tick | null;
+  /** Colours what it thinks of each plan until then, so that it is wrong in a steady way and does not waver. */
+  mood?: { seed: number; until: Tick };
 }
 export type Errand =
   | { kind: 'idle'; since: number }

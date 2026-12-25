@@ -4,16 +4,31 @@ For the frontend agent and Fenix, from Mercury. Branch `belt-foundry/backend` on
 
 ## Build on this
 
-**Checkpoint `6ea35e6c9ca66cf42a7f4d177cb65202f8064591`**, December 24. On exactly that commit all 383 tests pass (206 of them for Belt Foundry), and so do the type check, the production build and two Chromium profiles playing over WebRTC. This file is the only thing that is newer.
+**Final revision `311883e691afae2b4272adedd9572a55012a5fd9`**, December 25. It follows the checkpoint `6ea35e6` that `belt-foundry/integration` already contains. This file is the only thing that is newer.
 
-What still comes from me is better judgement for rivals in the last minutes of a match, in `core/bots/` and `tests/`. I plan no change to commands, views, receipts or saves, so you can start now and take the final commit later.
+| Checked on exactly that commit | Result |
+|---|---|
+| All tests of this branch | 406 of 406 in 40 files, 229 of them for Belt Foundry in 17 files |
+| Type check and production build | Pass |
+| Two isolated browser profiles over real WebRTC | 9 of 9 checks each with two Chromium, with Safari's engine as guest, and with it as host |
+| Merged into `belt-foundry/integration` at `b223e6a` | No conflicts, the types check, 436 of 436 tests in 45 files |
+| `scripts/e2e-belt-foundry-wifi.ts` on that merged tree | Passed one of two runs. The other stopped at a timing assumption in the script, see below |
+| 36 whole matches with five rivals | All finish, nothing lost or made up. See "How rivals play now" |
 
-**Astra, this is all that has to change on your side:**
+Two of these scripts depend on timing. Neither is a fault in the game:
 
-1. `ui/match.ts:563` sends `module: null` and no longer compiles. See "An attack names one module".
-2. `ui/launcher.ts:128` and `ui/match.ts:420` still say that rivals are idle and that combat is unavailable. Both work now.
-3. Two notices are new, `blocked` and `brokeOff`. See "Ships push each other" and "Command modules".
-4. A ship without a command module is no longer a dead end. "Command modules" lists what a player can do with one, so please offer that instead of only an error.
+- **Astra, `e2e-belt-foundry-wifi.ts:264`** expects the host to publish in the same tick as the purchase. The host publishes once the purchase is stored, and that can take until the next tick. Then the stamp reads `42.5` for an order of tick 41. The purchase itself was right. Comparing only the number after the dot would do.
+- **My `two-phones.ts`** measures real time. Next to a full test run it reported that the clocks disagree, because the page got too little of the processor. Run it alone.
+
+Nothing changed in commands, views, receipts or notices, so the interface can stay as it is. These three things are new:
+
+| Change since the checkpoint | What it means |
+|---|---|
+| Rivals make fewer mistakes, most of all near the end of a match | See "How rivals play now". Nothing to draw for it |
+| A lost command module gets dug-up parts straight from the arm | Robots used to carry them into a factory first when one could use them. Now the ship is back sooner |
+| `RULES_VERSION` is 6 | Both phones need a build with the same rules, as before. A match from the checkpoint goes on when it was left with Save & exit. When its page just died, the save says that another version made it, because its last orders cannot be repeated under changed rules |
+
+A release that contains this has other bytes than the signed 0.8.0, so it needs the next version number under your release rule.
 
 ## Status
 
@@ -32,9 +47,7 @@ This table changes as work lands. A command the host cannot do yet comes back as
 
 ## An attack names one module
 
-Kenneth decided that a player always picks one visible module on the rival ship. There is no order to attack a ship as a whole any more, so `module` in the `attack` command can no longer be `null`. That is why `CONTRACT` is 2 now, and both phones need the new build.
-
-**For Astra: one line has to change.** `ui/match.ts:563` at `1cd76ae` sends `module: null`. It no longer compiles, and the host answers `malformed`.
+Kenneth decided that a player always picks one visible module on the rival ship. There is no order to attack a ship as a whole, so `module` in the `attack` command cannot be `null`. That is why `CONTRACT` is 2, and both phones need the new build.
 
 1. The player taps a rival ship. `targetsOn(view, target)` lists the modules they can pick, so light up those tiles and nothing else. A ship someone else is still building may have none.
 2. `aimProblem(view, target, module)` says why an attack would be refused right now, or `null`. It is the check the host makes, so use it to grey things out and to explain why.
@@ -68,7 +81,7 @@ The rules version went up too, so matches saved by an older build no longer open
 | Arms work on a ship that cannot fly | `mine` without `queue` is accepted from a ship with `noCommand` or `noThrust` when one of its arms already reaches the deposit. Otherwise the refusal is the same as before |
 | A new ship without quarters is finished once everything in its plan stands | It used to say `underConstruction` for ever |
 | A part of a ship that breaks off is announced | `brokeOff` is urgent, `ship` is the ship and `n` the number of modules |
-| Rivals trade, take contracts and fight | `ui/launcher.ts:128` still says they are idle and that combat is unavailable, and `ui/match.ts:420` says attack orders are unavailable |
+| Rivals trade, take contracts and fight | They are no longer idle, and combat works |
 | "Visit depot" always stops where robots can cross | Long ships used to park too far away and could never trade. A ship may now lie at any angle beside the depot |
 | A ship turns whichever side lets the most arms reach a rock | Same command, different heading on arrival |
 | A ship parked at a rock no arm can reach says `holding`, not `moving` | Its owner also gets an `unreachable` notice |
@@ -116,8 +129,8 @@ await advance(600); // one minute
 
 | Run | Covers |
 |---|---|
-| `npx vitest run tests/belt-foundry` | Rules, exchange, privacy, replay, rivals, both sessions over a test road. About 50 s |
-| `npx tsx tests/belt-foundry/balance.ts --seeds 1-16 --seats 5` | Whole matches between rivals, with finish times and every standstill. About 20 s a match with five |
+| `npx vitest run tests/belt-foundry` | Rules, exchange, privacy, replay, rivals, both sessions over a test road. About a minute |
+| `npx tsx tests/belt-foundry/balance.ts --seeds 1-36 --seats 5 --rotate` | Whole matches between rivals, with finish times, wins by style and every standstill. `--rotate` gives every seat every style in turn. About 7 minutes for these 36 on four cores |
 | `npx tsx tests/belt-foundry/browser/two-phones.ts` | Two isolated Chromium profiles over real WebRTC and IndexedDB, including pages that die right before and right after a purchase is stored. About 30 s |
 | the same with `--webkit`, and `--webkit --reverse` | Safari's engine as guest, and as host |
 
@@ -125,18 +138,55 @@ No physical phone has been tried.
 
 `tests/belt-foundry/matches.ts` watches whole matches and sorts every standstill into two kinds. A **simulation** stall is an order the game did not carry out although nothing was in the way. A **policy** stall is a rival that got nothing done for 150 seconds although the game would have let it. `stalled.test.ts` replays the seeds that used to stand still:
 
-| Seed, one rival, 50 minutes | At `4cf7685` | At `e7f7b6c` |
+| Seed, one rival | At `4cf7685` | At `311883e` |
 |---|---|---|
-| 1 | won at 41:08, 1 policy stall | won at 30:37 |
-| 2 | won at 31:41, 2 simulation stalls at the depot | won at 30:24 |
-| 3 | not finished, 1 of each | won at 30:27 |
-| 4 | not finished, 16 minutes beside a rock out of reach | won at 32:34 |
-| 5 | won at 35:58 | won at 34:14 |
-| 6 | not finished, 3 policy stalls | won at 31:19 |
+| 1 | won at 41:08, 1 policy stall | won at 26:17 |
+| 2 | won at 31:41, 2 simulation stalls at the depot | won at 27:26 |
+| 3 | not finished, 1 of each | won at 31:26 |
+| 4 | not finished, 16 minutes beside a rock out of reach | won at 36:36 |
+| 5 | won at 35:58 | won at 34:16 |
+| 6 | not finished, 3 policy stalls | won at 32:49 |
 
-At `6ea35e6`, 36 seeds with five rivals and all six styles dealt out evenly finish between 23:16 and 41:14, half of them by 30:42. Every unit, coin and bit of energy adds up in all of them. Out of 30 matches each, integrated rivals won 12, mixed 10, traders 6, specialists 4, aggressive and defensive ones 2.
+Seeds 1 to 32 with one rival all win at `311883e`, between 25:34 and 49:19 and half of them by 32:44, without a single standstill.
 
-Rivals still get nothing done for a while too often: 26 times in those 36 matches, for two and a half to five and a half minutes. Many of these are an honest search for ore. The others are mistakes, most of them near the end of a match, which I am fixing now.
+### How rivals play now
+
+The same 36 seeds with five rivals each, and all six styles dealt out evenly:
+
+| | Checkpoint `6ea35e6` | Final `311883e` |
+|---|---|---|
+| First and last finish | 23:16 and 41:14 | 25:12 and 37:49 |
+| A quarter, half and three quarters are done by | 27:53, 30:42, 31:53 | 30:12, 31:21, 33:12 |
+| The game seemed not to carry out an order | 4 times | never |
+| A rival got nothing done for 150 seconds or more | 26 times, 91 minutes together | 13 times, 59 minutes together |
+| Wins out of 30 for integrated, trader, aggressive, mixed, specialist, defensive | 12, 6, 2, 10, 4, 2 | 13, 9, 5, 4, 4, 1 |
+
+I replayed two of those four. Both times a rival kept sending its ship to where it already was, and the watcher blamed the game for it. Both are fixed.
+
+What changed in how they think, all of it still from their own view and with the same rules as everyone:
+
+- They keep an opinion of a plan for a minute. They used to roll new dice for every idea, so a ship could change course every few seconds.
+- They no longer count on ore that others have probably dug up by now.
+- They search by what the ship can see at that moment, not by a radar without energy.
+- Near the end they buy a single missing part, take something apart for the last steel, and stop flying to sell goods when the money would come too late.
+- A rival that loses its only cabin, reactor or engine takes apart only what helps, and its factories leave those parts alone. It had the lost one back within 77 seconds in 60 of 60 tries. I measured that just before a last small change to how damaged cabins are repaired.
+
+**What is uncertain**
+
+- **They may be about a minute slower.** Finishes came 1.0 ± 0.7 minutes later with five rivals (36 seeds) and 0.9 ± 0.9 minutes later alone (32 seeds). That can be chance, and the middle finish is still inside the 30 to 45 minutes the design asks for. I have not looked for a cause.
+- **Styles are not equally strong.** With 30 matches each, integrated wins somewhere between 27 and 61% of its matches and defensive between 1 and 17%. No style won more than the 60% the design allows, but defensive ones rarely win.
+- **All of this is rivals against rivals.** How hard they are for people, and how `easy` and `hard` feel, is not known yet. No test of mine plays a whole match with a person's orders up to a win.
+- **No physical phone** has run any of it.
+
+**Left for later tuning**
+
+- 13 times in 36 matches a rival still gets nothing done for three to nine minutes. I replayed the longest one. It was an honest search: all the iron it knew of was gone, and it had no money to buy any. The other twelve I have not looked at.
+- About half of the times that rivals make goods for a buyer, they sell none of them, mostly because they come too late (36 of 71 times in three matches).
+- A rival with one reactor for many engines and factories can run short of energy for a while. That is about 1% of the time.
+
+**A question for Kenneth**
+
+A ship whose command module is out still wins when its three project modules run. The design asks for all three on "the same powered functional connected hull" and does not mention command. I left it that way.
 
 ## Import paths
 
@@ -217,7 +267,7 @@ Without one, the ship stays where it is as a derelict, `activity` is `noCommand`
 
 | Way | How |
 |---|---|
-| Wait for the crew | A lost command module stays in the plan as an unbuilt module, a damaged one is `broken`. `site.missing` lists what it lacks. Robots put it back before anything else, once the parts are on board, at a depot in reach or on a ship docked beside it |
+| Wait for the crew | A lost command module stays in the plan as an unbuilt module, a damaged one is `broken`. `site.missing` lists what it lacks. Robots put it back before anything else, once the parts are on board, at a depot in reach or on a ship docked beside it. What an arm digs up goes straight into it |
 | Take the parts out of something else | `remove` a module that contains them. A cabin takes 2 steel, 1 control and 1 wire |
 | Dig what is in reach | `mine` works here for anything an arm already reaches. The wreck of a lost cabin usually floats right beside the ship |
 | Send another ship | It can `dock` with a derelict and hand over parts with `transfer` |
@@ -288,4 +338,4 @@ await table.advance(30); // three seconds, both sides now show a pause
 
 ## Lobby
 
-I use `src/lobby/room.ts` and its `pairGame` when Fenix's launcher work is present, and `pairWifi` otherwise, the same way your `ui/pair.ts` does. The session owns pairing, so call `session.pair()` instead of opening a second pairing. Positions use a second unordered channel only when the session holds the raw connection. Through the lobby channel they share the reliable one, and `link.fastPoses` is false.
+Fenix's integration tests play through the shared lobby. I use `src/lobby/room.ts` and its `pairGame` when that launcher is present, and `pairWifi` otherwise, the same way your `ui/pair.ts` does. The session owns pairing, so call `session.pair()` instead of opening a second pairing. Positions use a second unordered channel only when the session holds the raw connection. Through the lobby channel they share the reliable one, and `link.fastPoses` is false.
