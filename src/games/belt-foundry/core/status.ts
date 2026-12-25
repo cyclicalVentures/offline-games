@@ -10,7 +10,8 @@ import { crewOf, inFight, operating, staffScore, staffed } from './staff';
 import { stored } from './store';
 import type { Hull, Part, State } from './state';
 
-export const health = (part: Part) => Math.max(1, Math.ceil((part.hp * 100) / defOf(part).integrity));
+/** Only a fully repaired room can be shown as movable in the builder. */
+export const health = (part: Part) => Math.max(1, Math.floor((part.hp * 100) / defOf(part).integrity));
 
 /** Whether anyone who lives on the hull can walk to a part. */
 export function reachable(hull: Hull, part: Part): boolean {

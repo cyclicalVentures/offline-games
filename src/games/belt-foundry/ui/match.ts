@@ -1,16 +1,59 @@
-import { UNFILLED_WORDS, CREDIT, GOOD_INFO, reasonFor, type Notice, type Receipt } from '../shared';
+import {
+  TICK_RATE,
+  type View,
+  UNFILLED_WORDS,
+  CREDIT,
+  GOOD_INFO,
+  reasonFor,
+  type Notice,
+  type Receipt,
+} from '../shared';
 import { botText, words } from './presentation';
-import { fmt } from './icons';
-const title = (s: string) => words(s).replace('No energy', 'Power low');
-export const noticeText = (n: Notice) =>
+import { clock, fmt } from './icons';
+export const reliefTime = (v: View) =>
+  v.me.relief == null || v.result ? '' : clock(Math.ceil(Math.max(0, v.me.relief - v.tick) / TICK_RATE));
+
+export function replacement(previous: View, v: View) {
+  if (previous.me.relief == null || v.me.relief != null || v.result) return;
+  return Object.values(v.feed).find(
+    (n) => n.code === 'relief' && n.tick > previous.tick && n.ship !== undefined && v.ships[n.ship]?.own,
+  );
+}
+// Only the host's attack notice reveals who fired. A visible projectile
+// alone must never identify an unseen rival or disclose its position.
+export function newAttack(previous: View, v: View) {
+  if (v.result || v.feed === previous.feed) return;
+  const event = Object.entries(v.feed)
+    .reverse()
+    .find(([id, n]) => !previous.feed[+id] && n.code === 'attacked' && v.tick - n.tick < 5 * TICK_RATE);
+  return event?.[1];
+}
+function title(n: Notice, v?: View) {
+  const { code } = n;
+  switch (code) {
+    case 'attacked': {
+      const ship = n.ship !== undefined && v?.ships[n.ship];
+      const rival = n.seat !== undefined && v?.corps[n.seat];
+      return (
+        (ship && ship.own ? ship.name : 'Your ship') +
+        (rival ? ' attacked by ' + rival.name : ' under attack')
+      );
+    }
+    case 'relief':
+      return 'Replacement ship arrived in your starting zone';
+    case 'blocked':
+      return 'Route blocked · Choose a stop around the traffic';
+    case 'targetGone':
+      return 'Target lost · Order cleared';
+    case 'brokeOff':
+      return 'Hull separated';
+    default:
+      return words(code).replace('No energy', 'Power low');
+  }
+}
+export const noticeText = (n: Notice, v?: View) =>
   [
-    n.code === 'blocked'
-      ? 'Route blocked · Choose a stop around the traffic'
-      : n.code === 'targetGone'
-        ? 'Target lost · Order cleared'
-        : n.code === 'brokeOff'
-          ? 'Hull separated'
-          : title(n.code),
+    title(n, v),
     n.code === 'brokeOff' && n.n ? n.n + ' modules' : n.n,
     n.good && GOOD_INFO[n.good].name,
     n.price && fmt(n.price / CREDIT) + ' cr',

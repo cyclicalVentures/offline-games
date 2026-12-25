@@ -41,7 +41,7 @@ import { contractFor, traderAccounts } from './traders';
 import { makeWorld, nextArrival } from './world';
 
 /** Bump when a saved match from an older build can no longer continue. */
-export const SCHEMA = 9;
+export const SCHEMA = 10;
 
 export interface Setup {
   match: string;

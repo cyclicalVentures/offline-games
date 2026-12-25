@@ -12,7 +12,7 @@ import { exchangeCodes } from './wifi-pair';
 import { tap } from './belt-foundry-input';
 
 const from = process.argv.find((a) => a.startsWith('--from='))?.slice(7);
-assert(from, 'Supply --from=<preserved signed 0.8.1 tree>');
+assert(from, 'Supply --from=<preserved signed 0.8.1 or 0.9.0 tree>');
 const archive = resolve(from),
   target = resolve(process.env.BELT_DIST ?? 'dist');
 const rehearsal = process.argv.includes('--rehearse');
@@ -33,13 +33,16 @@ async function release(root: string) {
 }
 const old = await release(archive),
   next = await release(target);
-const shipped = '0.8.1-b20261225.0823';
-assert.equal(old.version, rehearsal ? '0.8.0-b20261225.0736' : shipped);
-if (rehearsal) assert.equal(next.version, shipped);
-assert.equal(
-  (rehearsal ? next : old).hash,
-  '4e90ba8e36529f3c11b6d1bdb949535feee2b144ab584ca8e580a0b6ed099407',
-);
+const known = new Map([
+  ['0.8.1-b20261225.0823', '4e90ba8e36529f3c11b6d1bdb949535feee2b144ab584ca8e580a0b6ed099407'],
+  ['0.9.0-b20261225.1246', '3e5a2dceef65e58dfff8afce89a4c07b51acda7724779cac156b846d7f63d463'],
+]);
+if (rehearsal) {
+  assert.equal(old.version, '0.8.0-b20261225.0736');
+  assert.equal(next.version, '0.8.1-b20261225.0823');
+}
+const reference = rehearsal ? next : old;
+assert.equal(reference.hash, known.get(reference.version), 'Use the exact preserved signed archive');
 assert(canAdvance(old, next));
 const label = versionLabel(next.version, next.built);
 const types: Record<string, string> = {
@@ -141,6 +144,56 @@ const fresh = async (i: number) => {
   await installed(p);
   return p;
 };
+// Read the committed cache used by this profile. A correct version label or a
+// verified copy on disk alone would miss stale chunks on the receiving phone.
+async function verifyInstalled(p: Page, release: typeof next, expectRelay: boolean) {
+  const proof = await p.evaluate(
+    async ({ version, built, files, hash, expectRelay }) => {
+      const scope = (await navigator.serviceWorker.ready).scope;
+      const prefix = 'last-light:' + scope + ':';
+      const names = (await caches.keys()).filter((name) => name.startsWith(prefix));
+      const url = (path: string) => new URL(path, scope).href;
+      const expected = [...files, { path: 'peer-release.bin', size: undefined, hash }];
+      for (const name of names) {
+        const cache = await caches.open(name);
+        const marker = await cache.match(url('.offline-complete'));
+        if (!marker) continue;
+        const stamp = await marker.json();
+        if (stamp.version !== version || stamp.built !== built) continue;
+        if (!!stamp.peer !== expectRelay) throw Error('Unexpected update route');
+        let bytes = 0;
+        for (const f of expected) {
+          const response = await cache.match(url(f.path));
+          if (!response) throw Error('Missing installed ' + f.path);
+          const body = await response.arrayBuffer();
+          const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', body)), (n) =>
+            n.toString(16).padStart(2, '0'),
+          ).join('');
+          if (digest !== f.hash || (f.size !== undefined && body.byteLength !== f.size))
+            throw Error('Installed bytes differ for ' + f.path);
+          bytes += body.byteLength;
+        }
+        const authorized = new Set([...expected.map((f) => url(f.path)), url('.offline-complete')]);
+        const unexpected = (await cache.keys()).filter((request) => !authorized.has(request.url));
+        if (unexpected.length) throw Error('Unexpected installed file ' + unexpected[0].url);
+        return { version, route: stamp.peer ? 'relay' : 'web', files: expected.length, bytes };
+      }
+      throw Error('Missing completed cache for ' + version);
+    },
+    {
+      version: release.version,
+      built: release.built,
+      hash: release.hash,
+      files: release.files.map(({ path, size, hash }) => ({ path, size, hash })),
+      expectRelay,
+    },
+  );
+  console.log(
+    'All signed entries and envelope matched in',
+    p.context().browser()?.browserType().name(),
+    proof,
+  );
+}
 const checkpoint = (p: Page, i: number) =>
   p.evaluate(
     (key) => {
@@ -154,6 +207,31 @@ const checkpoint = (p: Page, i: number) =>
     },
     i ? 'last-light.fleet.local.' + FLEET_RULES + '.guest' : 'host.checkpoint.' + FLEET_GAME_ID,
   );
+// Read the entire saved solo checkpoint through IndexedDB. No test writes.
+const beltCheckpoint = (p: Page) =>
+  p.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open('offline-games.belt-foundry');
+      open.onupgradeneeded = () => open.transaction!.abort();
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => resolve(open.result);
+    });
+    try {
+      const checkpoints = await new Promise<{ rules: string; state: string }[]>((resolve, reject) => {
+        const query = db.transaction('checkpoints').objectStore('checkpoints').getAll();
+        query.onerror = () => reject(query.error);
+        query.onsuccess = () => resolve(query.result);
+      });
+      if (checkpoints.length !== 1) throw Error('Expected one solo save');
+      const bytes = new TextEncoder().encode(JSON.stringify(checkpoints));
+      return {
+        rules: checkpoints[0].rules,
+        hash: Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))),
+      };
+    } finally {
+      db.close();
+    }
+  });
 async function pairLobby() {
   await each(async (p, i) => {
     const panel = p.locator('.lib-lobby');
@@ -166,7 +244,17 @@ async function pairLobby() {
 }
 try {
   for (const i of [0, 1]) pages.push(await fresh(i));
+  await each((p) => verifyInstalled(p, old, false));
   const [h, g] = pages;
+  const previous = old.version.startsWith('0.9.0-');
+  if (previous) {
+    await h.getByTestId('open-belt-foundry').tap();
+    for (const key of ['solo', 'rivals:1', 'start', 'menu', 'exit']) await tap(h, key);
+    await h.locator('.lib-back').click();
+    await h.locator('.game-library').waitFor();
+  }
+  const soloSave = previous ? await beltCheckpoint(h) : null;
+  if (soloSave) assert.equal(soloSave.rules, '9.9');
   await each(async (p, i) => {
     assert.equal(await version(p), old.version);
     await p.getByTestId('open-last-light').click();
@@ -226,11 +314,22 @@ try {
   await each(async (p, i) => {
     assert.equal(await version(p), next.version);
     assert.equal(await p.getByTestId('fleet-version').first().innerText(), label);
+    await verifyInstalled(p, next, i === 1);
     assert.deepEqual(await checkpoint(p, i), saved[i]);
   });
   await pairLobby();
   await each(async (p, i) => {
     await p.getByTestId('open-belt-foundry').tap();
+    if (!i && soloSave) {
+      await tap(p, 'slots');
+      const prior = p.locator('[data-do="slot:0"]');
+      await prior.waitFor();
+      assert(await prior.isDisabled());
+      assert.match(await prior.innerText(), /another version/);
+      assert.deepEqual(await beltCheckpoint(p), soloSave);
+      console.log('The prior solo checkpoint is intact and marked incompatible.');
+      await tap(p, 'back');
+    }
     await tap(p, rehearsal ? 'solo' : i ? 'guest' : 'host');
   });
   if (rehearsal) {

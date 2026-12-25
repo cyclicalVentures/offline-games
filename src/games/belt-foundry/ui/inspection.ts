@@ -11,6 +11,7 @@ import {
   explain,
   progressAt,
   units,
+  type Blocker,
   type BotView,
   type GhostView,
   type Good,
@@ -69,10 +70,23 @@ export function bots(v: View, id: number, m?: OwnModuleView) {
       .join('') || '<small>No bots here.</small>'
   );
 }
-export function status(m: OwnModuleView) {
+function roomReason(m: OwnModuleView, blocker: Blocker, ship?: OwnShipView) {
+  if (m.type !== 'drill' || blocker.code !== 'outputFull') return explain(blocker);
+  // Drill output floats beside the ship. There is no internal bin to unload.
+  const label = 'Loose goods nearby';
+  const advice =
+    ship && !ship.collect
+      ? 'Turn on Auto collect or move to another rock.'
+      : ship && !Object.values(ship.modules).some((r) => r.type === 'airlock')
+        ? 'Build an airlock so bots can bring goods inside.'
+        : 'Check storage filters and free space for pickup, or move to another rock.';
+  return { label, detail: 'The drill paused until bots clear some space. ' + advice };
+}
+
+export function status(m: OwnModuleView, ship?: OwnShipView) {
   return (
     m.status.blockers
-      .map(explain)
+      .map((b) => roomReason(m, b, ship))
       .map((b) => `<div class="reason"><b class="coral">${esc(b.label)}</b><p>${esc(b.detail)}</p></div>`)
       .join('') || `<b class="mint">${m.status.state === 'running' ? 'Running' : 'Ready'}</b>`
   );
@@ -136,7 +150,7 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
   const reactors = ship?.own ? Object.values(ship.modules).filter((m) => MODULES[m.type].reactor) : [];
   const off =
     m.status.blockers.some((b) => b.code === 'noEnergy') && reactors.length && reactors.every((r) => !r.on);
-  return `${status(m)}
+  return `${status(m, ship?.own ? ship : undefined)}
     ${off ? '<p>Switch on a reactor to restore power.</p>' : ''}
     <div class="wrap readings">
     ${staff ? `<b>${staff.have}/${staff.need} staffed</b>${staff.coming ? ` · ${staff.coming} coming` : ''}` : ''}
@@ -178,7 +192,7 @@ export function systems(s: OwnShipView) {
       .filter(([, m]) => m.type !== 'corridor' && m.type !== 'plating' && m.type !== 'wedge')
       .map(
         ([id, m]) =>
-          `<button class="row" data-do="module:${id}"><span>${MODULES[m.type].name}</span><span class="${m.status.blockers.length ? 'coral' : 'mint'}">${m.status.blockers.length ? esc(explain(m.status.blockers[0]).label) : words(m.status.state)}</span></button>`,
+          `<button class="row" data-do="module:${id}"><span>${MODULES[m.type].name}</span><span class="${m.status.blockers.length ? 'coral' : 'mint'}">${m.status.blockers.length ? esc(roomReason(m, m.status.blockers[0], s).label) : words(m.status.state)}</span></button>`,
       )
       .join('')}`;
 }

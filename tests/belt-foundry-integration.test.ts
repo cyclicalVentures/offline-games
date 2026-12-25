@@ -1,13 +1,16 @@
 /** Check the evidence a player actually sees, using the host and its real projection. */
 import { expect, it } from 'vitest';
+import { HostSession } from '../src/games/belt-foundry/net/host';
+import { MemoryStore } from '../src/games/belt-foundry/net/store';
 import { Scene } from './belt-foundry/scene';
 import { hurt } from '../src/games/belt-foundry/core/damage';
 import { partCentre } from '../src/games/belt-foundry/core/hull';
 import { toStock } from '../src/games/belt-foundry/core/bag';
-import { botAt, MODULES, spotIn, STARTER } from '../src/games/belt-foundry/shared';
+import { botAt, CELL, TURN, MODULES, spotIn, STARTER } from '../src/games/belt-foundry/shared';
 import {
   installed,
   intended,
+  nearbySite,
   changes,
   Plan,
   recoverable,
@@ -15,7 +18,8 @@ import {
   rotated,
 } from '../src/games/belt-foundry/ui/plan';
 import { roomInfo, systems } from '../src/games/belt-foundry/ui/inspection';
-import { Editor } from '../src/games/belt-foundry/ui/editor';
+import { noticeText, replacement, reliefTime } from '../src/games/belt-foundry/ui/match';
+import { Editor, initial } from '../src/games/belt-foundry/ui/editor';
 
 it('keeps staff at real posts distinct from other bots through real operator and energy deliveries', () => {
   const c = new Scene({ practice: true, empty: false }),
@@ -109,3 +113,120 @@ it('keeps pending deliveries when applying a different move in a staged design',
   expect(c.part(h, 'reactor').rot).toBe(1);
   c.check();
 });
+
+it('counts down to a host replacement and only offers to follow a new arrival once', () => {
+  const c = new Scene({ players: 2, empty: false }),
+    h = c.hull();
+  const initial = c.view();
+  expect(reliefTime(initial)).toBe('');
+  for (let i = 0; i < 40 && c.state.hulls.includes(h) && h.parts.length; i++)
+    for (const part of [...h.parts])
+      if (h.parts.includes(part)) hurt(c.state, h, part, 999, partCentre(h, part));
+  c.run(12);
+  const waiting = c.view();
+  expect(reliefTime(waiting)).toBe('1:15');
+  expect(reliefTime(c.view(1))).toBe('');
+  c.run(waiting.me.relief! - c.state.tick - 1);
+  const pending = c.view();
+  expect(reliefTime(pending)).toBe('0:01');
+  c.run(4);
+  const arrived = c.view(),
+    notice = replacement(pending, arrived)!;
+  expect(reliefTime(arrived)).toBe('');
+  expect(notice.ship).toBe(c.hull().id);
+  expect(noticeText(notice)).toContain('Replacement ship arrived');
+  expect(replacement(arrived, arrived)).toBeUndefined();
+  c.check();
+});
+
+it('keeps a drill at 199 of 200 locked in the editor until the last repair', () => {
+  const c = new Scene(),
+    h = c.hull(),
+    drill = c.part(h, 'drill');
+  const piece = installed(c.own(h)).find((m) => m.id === drill.id)!;
+  hurt(c.state, h, drill, 1, partCentre(h, drill));
+  const ship = c.own(h);
+  expect(drill.hp).toBe(199);
+  expect(ship.modules[drill.id].health).toBeLessThan(100);
+  expect(Editor.prototype.lock.call({ ship }, piece)).toMatch(/Repair to 100%/);
+  c.until(() => drill.hp === 200, 300);
+  expect(Editor.prototype.lock.call({ ship: c.own(h) }, piece)).toBe('');
+  c.check();
+});
+
+it('keeps the HUD clock at ten ticks a second through browser timer jitter and ignores sleep', async () => {
+  let time = 0,
+    beat: () => void;
+  const host = new HostSession('solo', 'timing', 'Pilot', {
+    store: new MemoryStore(),
+    clock: {
+      now: () => time,
+      every: (_ms, cb) => {
+        beat = cb;
+        return () => {};
+      },
+    },
+    page: { hidden: false, watch: () => () => {} },
+    pair: async () => {
+      throw Error('Solo');
+    },
+  });
+  host.configure({ seed: 7, rivals: 0 });
+  await host.start();
+  try {
+    for (let i = 1; i <= 100; i++) {
+      time = i * 100 + [0, 2, 1, 0][i % 4];
+      beat!();
+    }
+    await host.save();
+    expect(host.view!.tick).toBe(100);
+    time += 30000;
+    beat!();
+    time += 100;
+    beat!();
+    await host.save();
+    expect(host.view!.tick).toBe(102);
+  } finally {
+    await host.close();
+  }
+});
+
+it('explains a drill blocked by loose ore and clears the warning once the bots collect it', () => {
+  const c = new Scene({ empty: false, seed: 1 });
+  const h = c.hull(),
+    drill = c.part(h, 'drill');
+  const [rock] = Object.entries(c.view().rocks).sort(
+    ([, a], [, b]) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y),
+  )[0];
+  c.ok({ type: 'setCollect', ship: h.id, on: false });
+  c.ok({ type: 'mine', ship: h.id, rock: Number(rock), queue: false });
+  c.until(() => c.module(h, drill).status.blockers.some((b) => b.code === 'outputFull'), 4000);
+  const info = () => roomInfo(c.view(), h.id, drill.id, c.module(h, drill));
+  expect(info()).toContain('Turn on Auto collect');
+  expect(systems(c.own(h))).toContain('Loose goods nearby');
+  const loose = c.state.piles.length;
+  c.ok({ type: 'setCollect', ship: h.id, on: true });
+  expect(info()).not.toContain('Turn on Auto collect');
+  c.until(() => c.state.piles.length < loose && c.module(h, drill).status.state === 'running', 900);
+  expect(info()).not.toContain('Loose goods nearby');
+  c.check();
+}, 15000);
+
+it.each(['ship', 'station'] as const)(
+  'offers a clear %s site at a crowded depot and leaves collision checks to the host',
+  (kind) => {
+    const c = new Scene(),
+      h = c.hull();
+    // The first flank points straight into the protected depot.
+    Object.assign(h, { x: -37 * CELL, y: 0, heading: (3 * TURN) / 4 });
+    const s = c.own(h),
+      blueprint = { name: 'Courier', modules: initial(kind, s) };
+    const build = { type: 'buildShip' as const, near: h.id, blueprint };
+    const obstructed = { x: h.x + s.radius + 9 * CELL, y: 0, heading: s.heading };
+    expect(c.do({ ...build, ...obstructed })).toMatchObject({ ok: false, code: 'obstructed' });
+    const pose = nearbySite(c.view(), s, blueprint.modules);
+    expect(pose.x).toBeLessThan(h.x);
+    expect(c.do({ ...build, ...pose })).toMatchObject({ ok: true, made: { type: 'ship' } });
+    c.check();
+  },
+);

@@ -2,6 +2,13 @@ import {
   addStock,
   bomOf,
   boxOf,
+  boundsOf,
+  BOT_RANGE,
+  CELL,
+  frontOf,
+  toRadians,
+  toWorld,
+  type Pose,
   GRID_MIN,
   GRID_MAX,
   inspect,
@@ -74,6 +81,41 @@ export function changes(base: Piece[], plan: Piece[]) {
     else if (moved(m, next)) move.push(next);
   }
   return { remove, move, add: plan.filter((m) => m.id === undefined).map(placed) };
+}
+
+/**
+ * Prefer an empty area off either flank. Use only the player's current sightings
+ * and leave exact shape checks to the host, including for manual placements.
+ */
+export function nearbySite(v: View, ship: OwnShipView, pieces: Placed[]): Pose {
+  const { w, h } = boundsOf(pieces);
+  const radius = Math.ceil((Math.hypot(w, h) / 2) * CELL);
+  const obstacles = [v.map.depot, ...Object.values(v.ships), ...Object.values(v.rocks).filter((r) => r.live)];
+  const locks = Object.values(ship.modules)
+    .filter((m) => m.type === 'airlock' && m.health >= 30)
+    .map((m) => {
+      const [c] = frontOf(m);
+      return toWorld(ship, ship.pivot, { x: (c.x + 0.5) * CELL, y: (c.y + 0.5) * CELL });
+    });
+  const place = (gap: number, offset: number) => {
+    const angle = toRadians(ship.heading) + (offset * Math.PI) / 8;
+    return {
+      x: Math.round(ship.x + gap * Math.cos(angle)),
+      y: Math.round(ship.y + gap * Math.sin(angle)),
+      heading: ship.heading,
+    };
+  };
+  const gap = ship.radius + Math.max(9 * CELL, radius + 3 * CELL);
+  for (const far of [gap, gap + 8 * CELL, gap + 16 * CELL]) {
+    for (const i of [4, -4, 0, 8, 2, -2, 6, -6, 1, -1, 3, -3, 5, -5, 7, -7]) {
+      const p = place(far, i);
+      if (Math.hypot(p.x, p.y) + radius > v.map.radius) continue;
+      const distance = (q: Cell) => Math.hypot(q.x - p.x, q.y - p.y);
+      if (locks.length && !locks.some((q) => distance(q) + radius <= BOT_RANGE)) continue;
+      if (obstacles.every((q) => distance(q) > q.radius + radius + CELL)) return p;
+    }
+  }
+  return place(gap, 4);
 }
 
 export const issues: Record<LayoutCode, string> = {
