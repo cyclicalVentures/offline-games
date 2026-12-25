@@ -2,6 +2,7 @@ import { PROJECT } from '../shared';
 import { runCombat } from './combat';
 import { runCrew } from './crew';
 import { forsake } from './damage';
+import { forget } from './events';
 import { runFlight } from './flight';
 import { runIndustry } from './industry';
 import { notify } from './notices';
@@ -20,6 +21,7 @@ export function step(state: State) {
   if (state.result) return;
   state.tick++;
   countPosts(state);
+  forget(state);
   runWorld(state);
   runFlight(state);
   runPhysics(state);

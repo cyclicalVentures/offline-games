@@ -1,6 +1,7 @@
 import { GOODS, PACKET, isProject, type Blocker, type Status, type Supply } from '../shared';
 import { BATCHES, KINDS, STEEL } from './bag';
 import { bestStore, freeIn, sources, takeable, type Claims } from './claims';
+import { covered } from './combat';
 import { FAR, stepsBetween, walkTo } from './floor';
 import { cellNumbers, defOf, planOf, sound, steerable, working } from './hull';
 import { hasInputs, hasSpace, haveOf, backlog } from './industry';
@@ -112,7 +113,9 @@ export function statusOf(state: State, hull: Hull, part: Part, claims: Claims): 
       else busy = true;
     }
   } else if (def.weapon) {
-    if (hull.target) busy = true;
+    const rock = hull.target && covered(state, hull, part);
+    if (rock) blockers.push({ code: 'rockInWay', rock: rock.id });
+    else if (hull.target) busy = true;
     else if (def.weapon.kind === 'interceptor' && inFight(state, hull)) busy = true;
     else quiet.push({ code: 'noTarget' });
   } else if (def.shield) busy = inFight(state, hull);

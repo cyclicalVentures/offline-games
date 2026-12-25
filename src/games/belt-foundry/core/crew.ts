@@ -12,6 +12,7 @@ import {
   wantsInput,
   type Claims,
 } from './claims';
+import { record } from './events';
 import { FAR, postSpot, slotSpot } from './floor';
 import { defOf, hullOf, partOf, planOf, sound } from './hull';
 import { cellUnder, find, goTo, halt, restSpot, timeTo, waysIn, worldOf } from './moves';
@@ -20,7 +21,7 @@ import { drop } from './rocks';
 import { AGEING, BATCHES_KEPT, HANDLE, HAULERS, MENDED_AT_ONCE, MENDING } from './rules';
 import { crewOf, staffScore, vital } from './staff';
 import { accepts, put, roomFor, stackOf, take } from './store';
-import type { Bot, Corp, Hull, Job, Part, Spot, State, Transfer } from './state';
+import type { Act, Bot, Corp, Hull, Job, Part, Spot, State, Transfer } from './state';
 import { notify } from './notices';
 
 /** Ticks between two looks for something to do. */
@@ -52,11 +53,17 @@ function act(state: State, corp: Corp, bot: Bot) {
     if (went === 'there') {
       job.step = 'loading';
       bot.due = state.tick + HANDLE;
+      bot.act = { do: 'pickUp', good: job.good, n: job.n, at: from, start: state.tick, end: bot.due };
     }
     return;
   }
   if (job.step === 'loading') {
-    if (!load(state, corp, bot, job)) return quit(state, bot);
+    if (!load(state, corp, bot, job)) {
+      // Somebody else took the last of it.
+      delete bot.act;
+      return quit(state, bot);
+    }
+    if (bot.act) bot.act.n = bot.packet || bot.n;
     job.step = 'toTarget';
   }
   if (job.step === 'toTarget') {
@@ -66,7 +73,14 @@ function act(state: State, corp: Corp, bot: Bot) {
     if (went === 'there') {
       job.step = 'working';
       bot.due = state.tick + (job.task === 'operate' ? 20 : HANDLE);
-      if (job.task === 'repair') mend(state, bot, job);
+      const act = (what: Act['do'], n: number) =>
+        (bot.act = { do: what, good: job.good, n, at: job.to, start: state.tick, end: what === 'operate' ? null : bot.due });
+      if (job.task === 'repair') {
+        const had = bot.n;
+        mend(state, bot, job);
+        act('repair', had - bot.n);
+      } else if (job.task === 'operate') act('operate', 0);
+      else act('putDown', bot.packet || bot.n);
     }
     return;
   }
@@ -79,7 +93,11 @@ function act(state: State, corp: Corp, bot: Bot) {
     return;
   }
   if (job.task === 'repair') heal(state, job);
-  else deliver(state, corp, bot, job);
+  else {
+    const had = bot.packet || bot.n;
+    deliver(state, corp, bot, job);
+    if (bot.act) bot.act.n = had - (bot.packet || bot.n);
+  }
   reroute(state, corp, bot);
 }
 
@@ -246,7 +264,9 @@ export function heal(state: State, job: Job) {
   if (!to || to === 'depot' || !('part' in to) || !to.part) return;
   const { part, hull } = to;
   const before = sound(part);
-  part.hp += mendable(state, part);
+  const more = mendable(state, part);
+  part.hp += more;
+  if (more && part.hp >= defOf(part).integrity) record(state, 'repaired', hull, part);
   if (before !== sound(part)) hull.revision++;
 }
 

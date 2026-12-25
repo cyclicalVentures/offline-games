@@ -120,6 +120,7 @@ export function newMatch({ match, seed, players, practice = false }: Setup): Sta
     contracts: [],
     shots: [],
     nextShot: 1,
+    events: { next: 1, list: [] },
     ledger,
     result: null,
   };

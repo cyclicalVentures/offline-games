@@ -299,6 +299,7 @@ export function statePin(c: Pen, m: OwnModuleView, s: number, turn: number) {
         stockTarget: '✓',
         outputFull: '↑',
         noTarget: '–',
+        rockInWay: '×',
         noCommand: '!',
       };
       print(

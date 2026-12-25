@@ -1,5 +1,7 @@
 import type {
+  ActView,
   Cell,
+  EventView,
   ModuleType,
   NoticeCode,
   OrderKind,
@@ -48,6 +50,8 @@ export interface State {
   sequence: number;
   contracts: Contract[];
   shots: Shot[];
+  /** What happened to modules lately. For drawing only. */
+  events?: { next: number; list: Happening[] };
   nextShot: number;
   ledger: Ledger;
   result: ResultView | null;
@@ -192,6 +196,8 @@ export interface Waypoint {
   way?: { x: number; y: number }[];
   /** Since when it has been sliding away from something it lay beside. */
   off?: Tick;
+  /** For an attack from behind a rock: where to stand instead, seen from the target. */
+  spot?: { x: number; y: number };
 }
 
 export type Stacks = ([good: number, n: number] | null)[];
@@ -315,6 +321,18 @@ export interface Bot {
   /** Energy in its hands. */
   packet: number;
   job: Job | null;
+  /** What it did with its hands last, or does now. For drawing only. */
+  act?: Act;
+}
+export interface Act {
+  do: ActView['do'];
+  good: number | null;
+  /** Units of the good, or energy when there is no good. */
+  n: number;
+  at: Spot;
+  start: Tick;
+  /** Null while it stays at a post. */
+  end: Tick | null;
 }
 export interface Job {
   task: Task;
@@ -408,7 +426,7 @@ export interface Shot {
   id: number;
   weapon: ModuleType;
   owner: number;
-  from: { hull: number; x: number; y: number };
+  from: { hull: number; part?: number; x: number; y: number };
   /** The hull and the part it was aimed at. */
   target: { hull: number; part: number };
   x: number;
@@ -416,8 +434,30 @@ export interface Shot {
   fired: Tick;
   lands: Tick;
   damage: number;
-  result: 'flying' | 'hit' | 'shielded' | 'intercepted' | 'missed';
+  result: 'flying' | 'hit' | 'shielded' | 'intercepted' | 'blocked' | 'missed';
   struck?: { hull: number; part: number };
+  /** The rock or wreck that stopped it. */
+  rock?: number;
+  /** The shield that took some or all of it. */
+  shield?: number;
+}
+
+/** Something that happened to a module, see `EventView`. */
+export interface Happening {
+  id: number;
+  tick: Tick;
+  what: EventView['what'];
+  owner: number;
+  hull: number;
+  part: number;
+  type: ModuleType;
+  x: number;
+  y: number;
+  rot: Rot;
+  at: Cell;
+  was?: { x: number; y: number; rot: Rot };
+  n?: number;
+  rock?: number;
 }
 
 /** Everything that ever entered or left the match. The audit checks it against the state. */

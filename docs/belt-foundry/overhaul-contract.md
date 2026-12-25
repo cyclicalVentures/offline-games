@@ -118,6 +118,12 @@ A company with no ship that flies gets a new starter ship with the starting carg
 | Rivals attack, retreat, sell leftovers and may fly a second ship called Warden | Nothing new to draw. They use the ordinary commands |
 | Fabricators share scarce ingredients | One batch for each before any gets a second. One that cannot finish a batch gives its ingredients to one that can |
 
+| **Rock stops shots.** Shells and beams end at the first solid cell of an asteroid or a wreck. They go through holes that were drilled | `ShotView.result` can be `blocked`. `to` is then the spot on the rock, `lands` the tick, and `rock` its number while you see that rock. The rock is not damaged |
+| Guns hold their fire while a rock they can see is in the way | A new blocker on guns, `rockInWay`, with `rock`. `explain()` has the words |
+| `meets(rock, from, to)` in `shared/cover.ts` | The host's own geometry. Pass a `RockView` with its pose from `session.poses`, and it returns the first solid cell on the line, or null. Good for showing cover while aiming |
+| A ship with an attack order flies to where its guns have a clear line | `route` stays the same single stop, its `x` and `y` move |
+| `CONTRACT` is 4 | Both phones need the same version. Matches saved by 0.9.2 and 0.9.3 go on |
+
 ## Status of the backend
 
 | Part | State |

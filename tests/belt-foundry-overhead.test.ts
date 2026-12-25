@@ -64,6 +64,7 @@ describe('hands follow the host projection', () => {
   };
   const w: BotView = {
     task: 'transfer',
+    act: { do: 'pickUp', good: 'steel', at: { ship: 1, module: 6 }, start: 0, end: 4, n: 5 },
     good: 'steel',
     carrying: null,
     from: { ship: 1, module: 6 },
@@ -75,7 +76,9 @@ describe('hands follow the host projection', () => {
   const pose = (part: Partial<BotView>, tick = 2) => crewPose(v, { ...w, ...part }, tick);
   const load = { good: 'steel' as const, n: 5 };
   it('distinguishes expected goods, all physical loads, and aborted work', () => {
-    expect(pose({})).toMatchObject({ act: 'lift', load: null });
+    expect(pose({})).toMatchObject({ act: 'lift', load: null, reach: 0.5 });
+    expect(pose({}, 4)?.act).toBe('wait');
+    expect(pose({ act: null })?.act).toBe('wait');
     const symbols = new Set<string>();
     for (const good of [...GOODS, 'energy'] as const) {
       const carrying = good === 'energy' ? good : { good, n: 2 };
@@ -103,12 +106,17 @@ describe('hands follow the host projection', () => {
       expect(
         pose({
           task: task as Task,
+          act: { ...w.act!, at: w.to!, do: task === 'repair' || task === 'operate' ? task : 'putDown' },
           carrying: task === 'repair' || task === 'operate' ? null : task === 'energy' ? 'energy' : load,
         })?.act,
       ).toBe(act);
     expect(pose({ task: 'repair', place: { ship: 1, path: [[3, 0]], start: 0 } })?.act).toBe('lift');
-    expect(pose({ task: 'repair', from: null })?.act).toBe('mend');
-    expect(pose({ task: 'operate', to: null })?.act).toBe('watch');
+    expect(pose({ task: 'repair', from: null, act: { ...w.act!, at: w.to!, do: 'repair' } })?.act).toBe(
+      'mend',
+    );
+    expect(pose({ task: 'operate', to: null, act: { ...w.act!, at: 'depot', do: 'operate' } })?.act).toBe(
+      'watch',
+    );
     expect(pose({ task: null, step: 'resting' })?.act).toBe('dock');
     const walking: BotView['place'] = {
       ship: 1,
@@ -123,7 +131,7 @@ describe('hands follow the host projection', () => {
       face: Math.PI / 2,
     });
     expect(pose({ step: 'toSource', place: walking })?.act).toBe('seek');
-    expect(crewPose(v, { owner: 2, place: walking }, 1)).toMatchObject({
+    expect(crewPose(v, { owner: 2, place: walking, loaded: false }, 1)).toMatchObject({
       act: 'travel',
       load: null,
       rival: true,

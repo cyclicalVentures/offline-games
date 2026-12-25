@@ -1,4 +1,5 @@
 import { GOOD_INFO, type Good } from './goods';
+import type { RockId } from './units';
 
 /** Where help is. Never mixes up "there is none" with "nobody is free to bring it". */
 export type Supply =
@@ -28,6 +29,8 @@ export type Blocker =
   | { code: 'noRecipe' }
   /** A drill with nothing solid in range, or a gun with nobody to fire at. */
   | { code: 'noTarget' }
+  /** Rock or a wreck lies between a gun and what it aims at. It holds its fire. */
+  | { code: 'rockInWay'; rock: RockId }
   /** The ship has no working command module. */
   | { code: 'noCommand' };
 export type BlockerCode = Blocker['code'];
@@ -105,6 +108,11 @@ export function explain(b: Blocker): { label: string; detail: string } {
       return { label: 'No recipe', detail: 'Choose what it should make.' };
     case 'noTarget':
       return { label: 'Nothing in range', detail: 'There is nothing within its reach.' };
+    case 'rockInWay':
+      return {
+        label: 'Rock in the way',
+        detail: 'Shots do not go through rock. It fires again when the line to the target is clear.',
+      };
     case 'noCommand':
       return { label: 'No command', detail: 'The ship has no working command module.' };
   }

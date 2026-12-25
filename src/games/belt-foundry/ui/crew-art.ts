@@ -44,27 +44,33 @@ const inside = (b: BotSpot, m: Parameters<typeof boxOf>[0]) => {
   const { x, y, w, h } = boxOf(m);
   return b.x >= x && b.x < x + w && b.y >= y && b.y < y + h;
 };
-function action(v: Scene, w: VisibleBot, b: BotSpot, age: number): Action {
-  if (!('task' in w)) return b.moving ? 'travel' : 'wait';
-  if (b.moving || w.step !== 'working') {
-    if (w.carrying) return 'haul';
-    if (b.moving) return !w.task ? 'return' : w.step === 'toSource' ? 'seek' : 'travel';
-    return w.step === 'resting' ? 'dock' : 'wait';
+function action(v: Scene, w: VisibleBot, b: BotSpot, tick: number): Action {
+  if (!('task' in w)) return w.loaded ? 'haul' : b.moving ? 'travel' : 'wait';
+  if (
+    !b.moving &&
+    w.step === 'working' &&
+    w.act &&
+    tick >= w.act.start &&
+    (w.act.end === null || tick < w.act.end)
+  ) {
+    const dest = aboard(v, w.act.at, b);
+    switch (w.act.do) {
+      case 'pickUp':
+        if (!w.carrying) return 'lift';
+        break;
+      case 'putDown':
+        if (w.carrying) return w.task === 'build' ? 'install' : 'place';
+        break;
+      case 'repair':
+        if (dest && dest.health < 100) return 'mend';
+        break;
+      case 'operate':
+        return dest && drive(dest, tick).active ? 'operate' : 'watch';
+    }
   }
-  const target = aboard(v, w.to, b);
-  if (w.task === 'operate') return target && drive(target, 0).active ? 'operate' : 'watch';
-  // The view uses "working" for both loading (empty) and mending (a
-  // material may already be incorporated). Never weld at the supply rack.
-  if (w.task === 'repair') {
-    const source = aboard(v, w.from, b);
-    const fetching =
-      w.from && !w.carrying && (!target || (source && inside(b, source) && (!inside(b, target) || age <= 4)));
-    if (fetching) return 'lift';
-    if (target && target.health < 100) return 'mend';
-    return w.carrying ? 'haul' : 'wait';
-  }
-  if (w.carrying) return w.task === 'build' ? 'install' : 'place';
-  return w.from ? 'lift' : 'wait';
+  if (w.carrying) return 'haul';
+  if (b.moving) return !w.task ? 'return' : w.step === 'toSource' ? 'seek' : 'travel';
+  return w.step === 'resting' ? 'dock' : 'wait';
 }
 
 function direction(v: Scene, w: VisibleBot, b: BotSpot, act: Action) {
@@ -76,7 +82,7 @@ function direction(v: Scene, w: VisibleBot, b: BotSpot, act: Action) {
     return before ? Math.atan2(b.y - before[1], b.x - before[0]) : 0;
   };
   if (!('task' in w)) return last();
-  const site = act === 'dock' ? w.home : act === 'lift' ? w.from : w.to;
+  const site = act === 'dock' ? w.home : w.step === 'working' ? w.act?.at : w.to;
   if (!site || site === 'depot') return last();
   if ('pile' in site) {
     const p = v.piles[site.pile];
@@ -120,17 +126,18 @@ export function crewPose(v: Scene, w: VisibleBot, tick: number, id = 0) {
   const b = botAt(w.place, tick),
     p = w.place;
   if (!b || p === 'depot') return null;
-  const age = tick - ('ship' in p ? p.start + PACE * (p.path.length - 1) : p.end);
-  const act = action(v, w, b, age);
-  const load = 'carrying' in w ? w.carrying : null;
+  const act = action(v, w, b, tick);
+  const task = 'act' in w ? w.act : null;
+  const reach = task?.end ? clamp((tick - task.start) / Math.max(1, task.end - task.start), 0, 1) : 0;
+  const load: BotView['carrying'] | 'crate' = 'carrying' in w ? w.carrying : w.loaded ? 'crate' : null;
   const phase = Math.max(0, tick - p.start);
   // Round the chassis turn on a path corner without rounding off the
   // authoritative path itself. Keep the last heading when approaching a pile.
   let face = b.moving ? Math.atan2(b.dy, b.dx) : direction(v, w, b, act);
-  const station = 'task' in w ? aboard(v, act === 'lift' ? w.from : w.to, b) : undefined;
+  const station = task ? aboard(v, task.at, b) : undefined;
   let contact: number | undefined;
   if ('task' in w && (act === 'lift' || act === 'place')) {
-    const g = load && load !== 'energy' ? load.good : w.good;
+    const g = load && typeof load === 'object' ? load.good : w.good;
     if (station?.storage && g) {
       const slot = SLOT_SPOTS[handlingSlot(station.storage, g, act === 'lift')];
       if (slot) {
@@ -168,7 +175,7 @@ export function crewPose(v: Scene, w: VisibleBot, tick: number, id = 0) {
   }
   // Rotate about the pile on release from a collection stop, then
   // settle into the flight grip. The payload cannot lead the pickup.
-  const flyBack = b.ship === null && load && 'task' in w && w.task === 'collect' && phase < 1.5;
+  const flyBack = b.ship === null && load && task?.do === 'pickUp' && task.end === p.start && phase < 1.5;
   if (flyBack) {
     face += Math.PI * (1 - phase / 1.5);
     contact = 0.35 * (phase / 1.5);
@@ -180,7 +187,7 @@ export function crewPose(v: Scene, w: VisibleBot, tick: number, id = 0) {
     contact,
     rival: 'owner' in w,
     face,
-    reach: clamp(age / 4, 0, 1),
+    reach,
     stride: phase * 1.6,
     clock: tick + id * 13,
     id,
@@ -228,7 +235,7 @@ export function drawBot(c: Pen, pose: CrewPose, x: number, y: number, px: number
   c.scale(size / 100, size / 100);
   c.lineJoin = 'round';
   c.lineCap = 'round';
-  const full = load === 'energy' ? 1 : load ? clamp(load.n / CARRY, 0, 1) : 0;
+  const full = typeof load === 'string' ? 1 : load ? clamp(load.n / CARRY, 0, 1) : 0;
   const movingOut = act === 'place' || act === 'install';
   const hand = movingOut ? reach : act === 'lift' ? Math.sin(reach * Math.PI * 0.8) : 0;
   const span = load ? 51 + full * 8 + hand * 4 : act === 'lift' ? 54 - 12 * reach : 32;
@@ -336,7 +343,12 @@ export function drawBot(c: Pen, pose: CrewPose, x: number, y: number, px: number
     c.save();
     c.translate(hold, 0);
     c.rotate(Math.PI / 2);
-    packet(c, load === 'energy' ? 'energy' : load.good, 0, 0, scale);
+    if (load === 'crate') {
+      box(c, -50, -48, 100, 96, ink, 10);
+      box(c, -42, -40, 84, 80, '#c98b59', 6);
+      for (const x of [-22, 22]) box(c, x - 6, -40, 12, 80, '#ffe3aa');
+      box(c, -40, -7, 80, 14, ink);
+    } else packet(c, load === 'energy' ? 'energy' : load.good, 0, 0, scale);
     c.restore();
   }
   if (!tiny && (load || act === 'lift')) {

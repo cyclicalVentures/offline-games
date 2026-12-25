@@ -11,6 +11,7 @@ import {
   distance,
   handlingOf,
   headingTo,
+  isProtected,
   sine,
   spotIn,
   toWorld,
@@ -20,7 +21,8 @@ import {
   type Handling,
   type Pose,
 } from '../shared';
-import { defOf, hullOf, loadOf, partCentre, partOf, planOf, sip, working } from './hull';
+import { inViewOf, rockOnLine } from './cover';
+import { defOf, hullOf, loadOf, muzzle, partCentre, partOf, planOf, sip, working } from './hull';
 import { digging } from './industry';
 import { notify } from './notices';
 import { rockShape, shove } from './physics';
@@ -37,6 +39,12 @@ const CARE = 0.7;
 const MARGINS = [5 * CELL, 1.5 * CELL];
 /** Ticks between two looks for the best way. */
 const LOOK = 5;
+/** Places around a target that an attacker considers. */
+const SPOTS = 24;
+/** Room beside the line of fire: to pick a place, to stop on the way there, and to stay with it when things move. */
+const SPARE = { pick: 3 * CELL, stop: 1.5 * CELL, keep: 0.5 * CELL };
+/** Turning right round takes a ship about as long as flying this far. */
+const ABOUT = 40 * CELL;
 
 export const running = (part: Part) => working(part) && part.energy > 0;
 
@@ -534,14 +542,72 @@ function pursue(state: State, hull: Hull, point: Waypoint): boolean {
   const far = Math.max(1, Math.sqrt(dx * dx + dy * dy));
   const heading = wrapHeading(headingTo(-dx, -dy) - (face.rot * TURN) / 4);
   // Close in to range, and back off only when far too close.
+  const near = contact.live && far <= range && far >= range * 0.55;
   const stand = contact.live ? clamp(far, range * 0.55, range) : 0;
-  point.heading = heading;
-  if (contact.live && far <= range && far >= range * 0.55) {
-    point.x = Math.round(hull.x);
-    point.y = Math.round(hull.y);
-  } else {
-    point.x = Math.round(at.x + (dx / far) * stand);
-    point.y = Math.round(at.y + (dy / far) * stand);
-  }
+  const place = near
+    ? { x: Math.round(hull.x), y: Math.round(hull.y) }
+    : { x: Math.round(at.x + (dx / far) * stand), y: Math.round(at.y + (dy / far) * stand) };
+  Object.assign(point, place, { heading });
+  if (!contact.live) delete point.spot;
+  else comeRound(state, hull, point, guns.filter((g) => g.rot === face.rot), at, range);
   return false;
+}
+/** Sends an attacker with a rock in its line of fire to the nearest place without one. */
+function comeRound(state: State, hull: Hull, point: Waypoint, guns: readonly Part[], at: Cell, range: number) {
+  const seen = inViewOf(state, hull.owner);
+  const own = planOf(hull).radius;
+  const rocks = state.rocks.filter((r) => distance(r.x, r.y, at.x, at.y) < range + own + rockShape(r).radius && seen(r));
+  /** Whether all guns see the target from a place. `spare` asks for some room beside the line. */
+  const open = (x: number, y: number, spare: number) => {
+    const heading = wrapHeading(headingTo(at.x - x, at.y - y) - (guns[0].rot * TURN) / 4);
+    const far = Math.max(1, distance(x, y, at.x, at.y));
+    const sx = (-(at.y - y) / far) * spare,
+      sy = ((at.x - x) / far) * spare;
+    return guns.every((gun) => {
+      const from = muzzle({ x, y, heading, pivot: hull.pivot }, gun);
+      return (spare ? [-1, 1] : [0]).every((side) => !rockOnLine(rocks, { x: from.x + sx * side, y: from.y + sy * side }, at));
+    });
+  };
+  const { spot } = point;
+  if (open(point.x, point.y, spot ? SPARE.stop : 0)) {
+    delete point.spot;
+    return;
+  }
+  const take = ({ x, y }: Cell) => {
+    point.x = Math.round(at.x + x);
+    point.y = Math.round(at.y + y);
+    point.heading = wrapHeading(headingTo(-x, -y) - (guns[0].rot * TURN) / 4);
+  };
+  const look = state.tick % LOOK === hull.id % LOOK;
+  if (spot && (!look || open(at.x + spot.x, at.y + spot.y, SPARE.keep))) return take(spot);
+  if (!look) return;
+  const taken = solids(state, hull, MARGINS[1]);
+  const free: { x: number; y: number; far: number }[] = [];
+  for (const share of [0.95, 0.75, 0.55])
+    for (let i = 0; i < SPOTS; i++) {
+      const angle = (i * TURN) / SPOTS;
+      const x = at.x + cosine(angle) * range * share,
+        y = at.y + sine(angle) * range * share;
+      if (isProtected(state.world, { x, y }) || distance(x, y, 0, 0) > state.world.radius) continue;
+      if (taken.some((o) => distance(x, y, o.x, o.y) < o.r) || !open(x, y, SPARE.pick)) continue;
+      free.push({ x, y, far: distance(x, y, hull.x, hull.y) });
+    }
+  // The one it gets to soonest, around whatever lies in between and without turning back.
+  free.sort((a, b) => a.far - b.far);
+  let best: Cell | null = null,
+    least = Infinity;
+  for (const { x, y, far } of free) {
+    if (far >= least) break;
+    const way = wayAround(hull, { x, y }, taken, state.world.radius);
+    if (!way) continue;
+    let long = (Math.abs(turnBetween(hull.heading, headingTo(way[0].x - hull.x, way[0].y - hull.y))) * 2 * ABOUT) / TURN;
+    way.forEach((p, i) => (long += distance(p.x, p.y, (way[i - 1] ?? hull).x, (way[i - 1] ?? hull).y)));
+    if (long >= least) continue;
+    least = long;
+    best = { x: Math.round(x - at.x), y: Math.round(y - at.y) };
+  }
+  // With no such place it stays, and waits for the target to come out.
+  if (!best) return void delete point.spot;
+  point.spot = best;
+  take(best);
 }

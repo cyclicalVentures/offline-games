@@ -1,6 +1,7 @@
 import { CELL, MAX_NAME, bomOf, cellsOf, cosine, headingTo, pieces, pivotOf, sine, toWorld, type Cell } from '../shared';
 import { bag, pour, total } from './bag';
 import { letGo } from './crew';
+import { record } from './events';
 import {
   asPlaced,
   cellNumbers,
@@ -62,6 +63,7 @@ function release(state: State, hull: Hull, part: Part, to: Cell, made = true) {
 
 function shatter(state: State, hull: Hull, part: Part, at: Cell) {
   const ground = groundOf(hull);
+  record(state, 'destroyed', hull, part);
   release(state, hull, part, at);
   hull.parts = hull.parts.filter((p) => p !== part);
   if (!part.leaving) {
@@ -128,12 +130,13 @@ function partWith(state: State, hull: Hull, parts: Part[]) {
     collect: hull.collect,
   });
   state.hulls.push(piece);
+  record(state, 'brokeOff', hull, parts[0], { n: parts.length });
   const cells = new Set(parts.flatMap(cellNumbers));
   const ids = new Set(parts.map((p) => p.id));
   for (const bot of corp.bots) {
     if (bot.at.on === 'hull' && bot.at.hull === hull.id && cells.has(cellUnder(bot.at))) bot.at.hull = piece.id;
     if (ids.has(bot.bed)) bot.home = piece.id;
-    for (const spot of [bot.job?.from, bot.job?.to] as (Spot | null | undefined)[])
+    for (const spot of [bot.job?.from, bot.job?.to, bot.act?.at] as (Spot | null | undefined)[])
       if (spot && spot !== 'depot' && 'part' in spot && ids.has(spot.part)) spot.hull = piece.id;
   }
   changed(hull);
@@ -154,12 +157,16 @@ function toWreck(state: State, hull: Hull, parts: Part[]) {
     const [x, y] = bot.at.path.at(-1)!;
     adrift(state, bot, toWorld(hull, hull.pivot, { x: x * CELL, y: y * CELL }));
   }
+  const more = { n: parts.length };
   if (cells.length < 5) {
+    record(state, 'brokeOff', hull, parts[0], more);
     for (const { x, y, stock } of cells)
       spill(state, toWorld(hull, hull.pivot, { x: (x + 0.5) * CELL, y: (y + 0.5) * CELL }), stock);
     return;
   }
-  state.rocks.push(makeWreck(state.nextBody++, cells, hull, hull.pivot));
+  const wreck = makeWreck(state.nextBody++, cells, hull, hull.pivot);
+  state.rocks.push(wreck);
+  record(state, 'brokeOff', hull, parts[0], { ...more, rock: wreck.id });
 }
 
 /** Turns every hull that nobody can steer and nobody lives on into a wreck. */

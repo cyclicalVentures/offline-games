@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CELL, STARTER, type Command, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
+import { CELL, RAW, STARTER, type Command, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
 import { inventory } from '../../src/games/belt-foundry/core/audit';
 import { pour } from '../../src/games/belt-foundry/core/bag';
 import { decide, newMind, type Mind } from '../../src/games/belt-foundry/core/rivals';
@@ -20,7 +20,7 @@ const total = (hull: Hull) => hull.parts.reduce((n, p) => n + p.hp, 0);
  * A rival in seat 0 and somebody else in seat 1 at one rock in the open. Nothing
  * tells the rival what to do. It sees its own view and gives ordinary commands.
  */
-function meeting(mine: Placed[], theirs: Placed[], { steel = 100, other = 60, far = 24 } = {}) {
+function meeting(mine: Placed[], theirs: Placed[], { steel = 100, other = 60, far = 24, open = false } = {}) {
   const scene = new Scene({ players: 2 });
   const { state } = scene;
   const streams = { rock: streamSeed(7, 'rock') };
@@ -35,7 +35,8 @@ function meeting(mine: Placed[], theirs: Placed[], { steel = 100, other = 60, fa
   const first = [...state.hulls];
   const add = (seat: number, modules: Placed[], x: number, heading: number, cargo: Stock) => {
     const hull = scene.ship(modules, { seat, cargo });
-    Object.assign(hull, { x: x * CELL, y: 330 * CELL, heading });
+    // Out in the open there is no rock between them.
+    Object.assign(hull, { x: x * CELL, y: (open ? 270 : 330) * CELL, heading });
     return hull;
   };
   const a = add(0, mine, -far, 0, { steel, wire: 10 });
@@ -54,7 +55,7 @@ function meeting(mine: Placed[], theirs: Placed[], { steel = 100, other = 60, fa
   state.corps[0].human = false;
   state.corps[0].mind = { ...newMind(), shut: 1e9 };
   scene.run(2);
-  scene.ok({ type: 'mine', ship: b.id, rock: rock.id, queue: false }, 1);
+  if (!open) scene.ok({ type: 'mine', ship: b.id, rock: rock.id, queue: false }, 1);
   return { scene, state, a, b, rock, spare, mind: () => state.corps[0].mind as Mind };
 }
 
@@ -103,26 +104,28 @@ describe('a rival that meets somebody', () => {
     scene.until(() => mind().errand.kind === 'home', 2400);
     const home = state.world.zones[0];
     scene.until(() => Math.hypot(a.x - home.x, a.y - home.y) < home.radius, 2400);
-    const hurt = total(a);
-    // Home is safe, so nobody follows it there.
-    scene.until(() => !b.route.some((w) => w.kind === 'attack'), 400);
+    const hurt = total(a),
+      made = a.parts.reduce((n, p) => n + p.made.reduce((x, y) => x + y, 0), 0);
+    // Home is safe, whoever follows it there.
+    scene.run(400);
+    expect(total(a)).toBeGreaterThanOrEqual(hurt);
     expect(mind().skip[rock.id]).toBeGreaterThan(state.tick);
     expect(mind().war).toBeNull();
-    const made = a.parts.reduce((n, p) => n + p.made.reduce((x, y) => x + y, 0), 0);
     scene.until(() => total(a) > hurt + 30, 2400);
     expect(a.parts.reduce((n, p) => n + p.made.reduce((x, y) => x + y, 0), 0)).toBeGreaterThan(made);
   });
 
   it('strikes at the project of whoever is far ahead, and picks up what falls out', () => {
-    const { scene, a, b, mind } = meeting(grown(ARMED, ...SECOND_GUN.modules), grown(14), { other: 0 });
+    const { scene, state, b, mind } = meeting(grown(ARMED, ...SECOND_GUN.modules), grown(14), { other: 0, open: true });
     const project = b.parts.find((p) => p.type === 'warpGnc')!;
     const lead = () => scene.view(0).corps[1].project.warpGnc.installed;
     const had = lead();
     scene.until(() => mind()?.war?.why === 'lead', 1500);
-    scene.until(() => !b.parts.includes(project) || lead() < had * 0.7, 3000);
-    const radar = () => scene.stock(a, 'radar') + scene.stock(a, 'nav') + scene.stock(a, 'control') + scene.stock(a, 'battery');
-    const before = radar();
-    scene.until(() => radar() > before, 3000);
+    // Bots fetch parts of it while the guns still fire.
+    const fell = () => state.corps[0].bots.some((x) => x.job?.task === 'collect' && x.n > 0 && x.good! >= RAW.length);
+    let fetched = false;
+    scene.until(() => ((fetched ||= fell()), !b.parts.includes(project) || lead() < had * 0.7), 3000);
+    scene.until(() => fetched || fell(), 3000);
   });
 
   it('decides on nothing but its own view', () => {

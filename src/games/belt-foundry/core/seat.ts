@@ -7,10 +7,12 @@ import {
   flightTime,
   headingTo,
   wrapHeading,
+  type ActView,
   type BookView,
   type BotPlace,
   type BotView,
   type CorpView,
+  type EventView,
   type Good,
   type GhostView,
   type MadeGood,
@@ -134,6 +136,7 @@ export function viewFor(state: State, seat: number): View {
     market: Object.fromEntries(GOODS.map((good, g) => [good, book(state, g)])) as Record<Good, BookView>,
     news,
     shots: shots(state, corp),
+    events: events(state, corp, sees),
     feed,
     result: state.result && { ...state.result, winners: [...state.result.winners] },
   };
@@ -579,6 +582,7 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims): OwnMod
   if (def.weapon) {
     const aim = aimOf(state, hull, part);
     if (aim !== undefined) view.aim = aim;
+    if (part.timer) view.ready = state.tick + part.timer;
   }
   if (part.hp < def.integrity) {
     const gone = lacks(state, part);
@@ -619,7 +623,17 @@ function botView(state: State, bot: Bot): BotView {
     good: job && job.good !== null ? GOODS[job.good] : null,
     from: spotView(job?.from),
     to: spotView(job?.to),
+    act: actView(state, bot),
   };
+}
+/** What it does with its hands, or did last. Nothing when it was called away in the middle. */
+function actView(state: State, { act, job }: Bot): ActView | null {
+  if (!act) return null;
+  const { good, n, start, end } = act;
+  const on = job?.step === (act.do === 'pickUp' ? 'loading' : 'working');
+  if (!on && (end === null || end > state.tick)) return null;
+  const at = spotView(act.at)!;
+  return { do: act.do, good: good === null ? (n && act.do !== 'operate' ? 'energy' : null) : GOODS[good], n, at, start, end };
 }
 /** Rival bots on ships in sight, and outside where this seat can see. */
 function others(state: State, corp: Corp, sees: (x: number, y: number) => boolean): View['others'] {
@@ -631,8 +645,26 @@ function others(state: State, corp: Corp, sees: (x: number, y: number) => boolea
       const { at } = bot;
       if (at.on === 'depot') continue;
       if (at.on === 'hull' ? !live.has(at.hull) : !sees(at.x, at.y)) continue;
-      list[bot.id] = { owner: other.seat, place: placeOf(at) };
+      list[bot.id] = { owner: other.seat, place: placeOf(at), loaded: !!(bot.n || bot.packet) };
     }
+  }
+  return list;
+}
+
+/** What happened to modules of its own ships and of ships in sight. */
+function events(state: State, corp: Corp, sees: (x: number, y: number) => boolean): View['events'] {
+  const list: View['events'] = {};
+  for (const e of state.events?.list ?? []) {
+    const contact = corp.contacts.find((c) => c.hull === e.hull);
+    // The ship itself may be gone by now.
+    const seen = e.owner === corp.seat || (hullOf(state, e.hull) ? contact?.live : sees(e.at.x, e.at.y));
+    if (!seen) continue;
+    const { tick, what, hull: ship, part: module, type, x, y, rot, at } = e;
+    const view: EventView = { tick, what, ship, module, type, x, y, rot, at: { ...at } };
+    if (e.was) view.was = { ...e.was };
+    if (e.n !== undefined) view.n = e.n;
+    if (e.rock !== undefined) view.rock = e.rock;
+    list[e.id] = view;
   }
   return list;
 }
@@ -652,10 +684,13 @@ function shots(state: State, corp: Corp): View['shots'] {
         lands: s.lands,
         result: s.result,
       };
+      if (s.from.part !== undefined && seen(s.from.hull)) list[s.id].gun = { ship: s.from.hull, module: s.from.part };
       if (s.struck && seen(s.struck.hull)) {
         list[s.id].ship = s.struck.hull;
         list[s.id].module = s.struck.part;
+        if (s.shield !== undefined) list[s.id].shield = s.shield;
       }
+      if (s.rock !== undefined && corp.finds.some((f) => f.live && f.rock === s.rock)) list[s.id].rock = s.rock;
     }
   return list;
 }
