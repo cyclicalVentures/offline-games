@@ -65,7 +65,7 @@ const order: Command = {
   side: 'buy',
   good: 'steel',
   qty: 2,
-  limit: 100_000,
+  limit: null,
   stop: null,
   maxSpend: null,
 };
@@ -99,27 +99,37 @@ try {
 
   await guest.waitForFunction(() => window.belt.session!.link.fastPoses, null, { timeout: 5000 });
   const start = await guest.evaluate(() => {
-    const ship = window.belt.session!.view!.ships[1];
+    const [key, ship] = Object.entries(window.belt.session!.view!.ships).find(([, s]) => s.own)!;
+    const angle = (ship.heading * 2 * Math.PI) / 65536;
     window.belt.views = 0;
     void window.belt.session!.send({
       type: 'move',
-      moves: [{ ship: 1, x: ship.x + 20_000, y: ship.y, heading: null }],
+      ship: +key,
+      x: ship.x + Math.round(20_000 * Math.cos(angle)),
+      y: ship.y + Math.round(20_000 * Math.sin(angle)),
+      heading: null,
       queue: false,
     });
-    return { x: ship.x, tick: window.belt.session!.view!.tick };
+    return { id: +key, x: ship.x, y: ship.y, tick: window.belt.session!.view!.tick };
   });
-  await guest.waitForTimeout(4000);
-  const moved = await guest.evaluate(() => {
+  // The new hull accelerates from rest. Sample four seconds of game time,
+  // independently of the operating system's timer granularity.
+  await guest.waitForFunction((tick) => window.belt.session!.view!.tick >= tick + 40, start.tick, {
+    timeout: 8000,
+  });
+  const moved = await guest.evaluate((id) => {
     const { session, views } = window.belt;
     return {
-      drawn: session!.poses.at(1, performance.now())!.x,
+      drawn: session!.poses.at(id, performance.now())!,
       tick: session!.view!.tick,
       views,
-      ship: session!.view!.ships[1],
+      ship: session!.view!.ships[id],
     };
-  });
+  }, start.id);
   const seen = await host.evaluate(() => window.belt.session!.view!.tick);
-  assert.ok(moved.drawn > start.x + 4000, 'The guest ship must be seen moving');
+  const traveled = Math.hypot(moved.drawn.x - start.x, moved.drawn.y - start.y);
+  console.log('Guest travel at 40 ticks', traveled, moved.views, 'views');
+  assert.ok(traveled > 4000, 'The guest ship must be seen moving');
   assert.ok(
     moved.tick - start.tick > 30 && Math.abs(seen - moved.tick) < 12,
     `Both clocks must agree: ${seen} and ${moved.tick}`,
@@ -128,20 +138,20 @@ try {
   assert.equal((moved.ship as OwnShipView).own, true);
   check('moves the guest ship on both phones, with positions on the fast lane');
 
-  const times = await guest.evaluate(async () => {
+  const times = await guest.evaluate(async (ship) => {
     const { session, answers } = window.belt;
     for (let i = 0; i < 20; i++) {
       const at = performance.now();
       const receipt = await session!.send({
-        type: 'setPreset',
-        ship: 1,
-        preset: i % 2 ? 'trading' : 'industrial',
+        type: 'setCollect',
+        ship,
+        on: i % 2 === 1,
       });
       if (!receipt.ok) throw Error(receipt.code);
       answers.push(performance.now() - at);
     }
     return answers.sort((a, b) => a - b).map((n) => Math.round(n));
-  });
+  }, start.id);
   check(`answers a guest's order in ${times[10]} ms, ${times[18]} ms at worst but one`);
 
   // The guest's page goes to the background and comes back.

@@ -71,6 +71,19 @@ function onScreen(cam: Camera, p: Point, r: number) {
   return p.x + r >= 0 && p.x - r <= cam.width && p.y + r >= 0 && p.y - r <= cam.height;
 }
 
+// Outer rings can span hundreds of thousands of dashed pixels at room scale.
+// Skip a wholly invisible arc before sending it to the canvas rasterizer.
+function boundary(c: Pen, cam: Camera, p: Point, r: number, color: string, fill?: string) {
+  const x = Math.abs(p.x - cam.width / 2),
+    y = Math.abs(p.y - cam.height / 2);
+  if (Math.hypot(Math.max(0, x - cam.width / 2), Math.max(0, y - cam.height / 2)) > r + 2) return;
+  if (Math.hypot(x + cam.width / 2, y + cam.height / 2) < r - 2) {
+    if (fill) box(c, 0, 0, cam.width, cam.height, fill);
+    return;
+  }
+  ring(c, p, r, color, fill);
+}
+
 function ground(c: Pen, cam: Camera, v: View) {
   const { depot, zones, fog, radius } = v.map;
   const s = cam.scale;
@@ -94,7 +107,7 @@ function ground(c: Pen, cam: Camera, v: View) {
   for (const [id, z] of Object.entries(zones)) {
     const center = cam.project(z);
     const color = +id === v.seat ? mint : coral;
-    ring(c, center, z.radius * s, color + '80', color + '08');
+    boundary(c, cam, center, z.radius * s, color + '80', color + '08');
     if (z.radius * s >= 50 && z.radius * s < cam.height)
       print(
         c,
@@ -105,8 +118,9 @@ function ground(c: Pen, cam: Camera, v: View) {
         12,
       );
   }
-  ring(c, cam.project(depot), (depot.radius + BOT_RANGE) * s, '#82eaf868');
-  ring(c, cam.project({ x: 0, y: 0 }), radius * s, '#e3e5f2c4');
+  boundary(c, cam, cam.project(depot), (depot.radius + BOT_RANGE) * s, '#82eaf868');
+  boundary(c, cam, cam.project(depot), depot.safe * s, mint + '80');
+  boundary(c, cam, cam.project({ x: 0, y: 0 }), radius * s, '#e3e5f2c4');
   c.setLineDash([]);
 }
 function depotArt(c: Pen, x: number, y: number, r: number) {
