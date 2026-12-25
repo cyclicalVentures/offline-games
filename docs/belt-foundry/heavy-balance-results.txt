@@ -1,0 +1,256 @@
+
+### What is in the catalogue
+
+| Gun | Damage | Seconds | Damage/s | Steel, energy a shot | Damage per steel | Damage per energy | Range | Arc | Strength | Cells | Posts | Value | Damage/s per 100 value | per cell | per operator |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Light cannon | 40 | 2 | 20.0 | 1, 5 | 40 | 8.00 | 45 | 360° | 160 | 2 | 1 | 336 | 6.0 | 10.0 | 20.0 |
+| Heavy cannon | 150 | 4 | 37.5 | 3, 15 | 50 | 10.00 | 70 | 225° | 450 | 6 | 2 | 976 | 3.8 | 6.3 | 18.8 |
+| Light beam | 24 | 1.5 | 16.0 | 0, 25 | – | 0.96 | 38 | 160° | 140 | 2 | 1 | 312 | 5.1 | 8.0 | 16.0 |
+| Heavy beam | 120 | 3 | 40.0 | 0, 110 | – | 1.09 | 54 | 160° | 370 | 6 | 2 | 740 | 5.4 | 6.7 | 20.0 |
+
+| Shield | Stores | Energy per damage | Takes when full | Radius | Strength | Cells | Posts | Value | Takes per 100 value | per cell |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Light shield | 800 | 6 | 133 | 6 | 110 | 1 | 1 | 198 | 67 | 133 |
+| Heavy shield | 2400 | 5 | 480 | 12 | 280 | 4 | 1 | 536 | 90 | 120 |
+
+The hull all ships in the duels share is worth 2642 without guns, shields and interceptors. An interceptor is worth 222.
+
+### Hits to stop a module, and to destroy it
+A module stops working below 30% strength. What a hit has left over is lost.
+
+| Module | Strength | Light cannon, 40 | Heavy cannon, 150 | Light beam, 24 | Heavy beam, 120 |
+| --- | --- | --- | --- | --- | --- |
+| Corridor | 60 | 2 / 2 | 1 / 1 | 2 / 3 | 1 / 1 |
+| Armor plating | 200 | 4 / 5 | 1 / 2 | 6 / 9 | 2 / 2 |
+| Light cannon | 160 | 3 / 4 | 1 / 2 | 5 / 7 | 1 / 2 |
+| Heavy cannon | 450 | 8 / 12 | 3 / 3 | 14 / 19 | 3 / 4 |
+| Light beam | 140 | 3 / 4 | 1 / 1 | 5 / 6 | 1 / 2 |
+| Heavy beam | 370 | 7 / 10 | 2 / 3 | 11 / 16 | 3 / 4 |
+| Light shield | 110 | 2 / 3 | 1 / 1 | 4 / 5 | 1 / 1 |
+| Heavy shield | 280 | 5 / 7 | 2 / 2 | 9 / 12 | 2 / 3 |
+| Command module | 220 | 4 / 6 | 2 / 2 | 7 / 10 | 2 / 2 |
+| Reactor | 260 | 5 / 7 | 2 / 2 | 8 / 11 | 2 / 3 |
+| Quarters | 260 | 5 / 7 | 2 / 2 | 8 / 11 | 2 / 3 |
+| Storage room | 200 | 4 / 5 | 1 / 2 | 6 / 9 | 2 / 2 |
+| Thruster | 130 | 3 / 4 | 1 / 1 | 4 / 6 | 1 / 2 |
+| Warp energy core | 700 | 13 / 18 | 4 / 5 | 21 / 30 | 5 / 6 |
+
+### Duels
+Same hull, crew, reactors and orders on both sides. Each line is 24 duels: 30, 45, 60, 80 cells apart, facing each other, sideways and turned away, and both sides swapped. It ends when one has no working gun or cabin, or after 5 minutes.
+
+**Light against heavy, nothing else**
+
+| First : second | Won | Nobody | Half ended by | Hits of shots | Left of the winner | Gun and shield value | A rival’s odds | Rival right |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 light cannon : 1 heavy | 0 : 24 | 0 | 10 s | 90% : 100% | 98% | 336 : 976 | 0.49 | 24 of 24 |
+| 2 light cannons : 1 heavy | 1 : 23 | 0 | 13 s | 87% : 98% | 96% | 672 : 976 | 1.03 | 1 of 24 |
+| 3 light cannons : 1 heavy | 7 : 17 | 0 | 17 s | 94% : 96% | 92% | 1008 : 976 | 1.61 | 7 of 24 |
+| 4 light cannons : 2 heavy | 2 : 22 | 0 | 21 s | 98% : 97% | 90% | 1344 : 1952 | 1.00 | 2 of 24 |
+| 6 light cannons : 2 heavy | 22 : 2 | 0 | 16 s | 98% : 96% | 90% | 2016 : 1952 | 1.62 | 22 of 24 |
+| 8 light cannons : 4 heavy | 15 : 9 | 0 | 27 s | 99% : 93% | 80% | 2688 : 3904 | 0.96 | 9 of 24 |
+| 1 light beam : 1 heavy | 0 : 24 | 0 | 7 s | 100% : 100% | 100% | 312 : 740 | 0.38 | 24 of 24 |
+| 2 light beams : 1 heavy | 0 : 24 | 0 | 10 s | 100% : 100% | 98% | 624 : 740 | 0.78 | 24 of 24 |
+| 3 light beams : 1 heavy | 3 : 21 | 0 | 14 s | 100% : 100% | 95% | 936 : 740 | 1.22 | 3 of 24 |
+| 4 light beams : 2 heavy | 0 : 24 | 0 | 14 s | 100% : 100% | 95% | 1248 : 1480 | 0.77 | 24 of 24 |
+| 6 light beams : 2 heavy | 16 : 8 | 0 | 18 s | 100% : 100% | 90% | 1872 : 1480 | 1.23 | 16 of 24 |
+| 8 light beams : 4 heavy | 0 : 24 | 0 | 19 s | 100% : 100% | 89% | 2496 : 2960 | 0.74 | 24 of 24 |
+
+**Same width of guns, same protection**
+
+| First : second | Won | Nobody | Half ended by | Hits of shots | Left of the winner | Gun and shield value | A rival’s odds | Rival right |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 4 light cannons : 2 heavy, a light shield each | 0 : 24 | 0 | 21 s | 50% : 100% | 95% | 1542 : 2150 | 1.02 | 0 of 24 |
+| 4 light cannons : 2 heavy, a heavy shield each | 0 : 24 | 0 | 41 s | 16% : 52% | 96% | 1880 : 2488 | 1.02 | 0 of 24 |
+| 4 light cannons : 2 heavy, an interceptor each | 15 : 9 | 0 | 24 s | 63% : 41% | 96% | 1566 : 2174 | 1.00 | 15 of 24 |
+| 4 light cannons : 2 heavy, a light shield and an interceptor each | 13 : 10 | 1 | 46 s | 40% : 42% | 97% | 1764 : 2372 | 1.02 | 13 of 23 |
+| 4 light cannons : 2 heavy, two interceptors each | 24 : 0 | 0 | 43 s | 39% : 8% | 98% | 1788 : 2396 | 1.01 | 24 of 24 |
+| 4 light beams : 2 heavy, a light shield each | 0 : 24 | 0 | 19 s | 29% : 82% | 99% | 1446 : 1678 | 0.73 | 24 of 24 |
+| 4 light beams : 2 heavy, a heavy shield each | 0 : 24 | 0 | 34 s | 0% : 50% | 100% | 1784 : 2016 | 0.73 | 24 of 24 |
+
+**Same money in guns, same protection**
+
+| First : second | Won | Nobody | Half ended by | Hits of shots | Left of the winner | Gun and shield value | A rival’s odds | Rival right |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 6 light cannons : 2 heavy, nothing else | 22 : 2 | 0 | 16 s | 98% : 96% | 90% | 2016 : 1952 | 1.62 | 22 of 24 |
+| 6 light cannons : 2 heavy, a light shield each | 15 : 9 | 0 | 26 s | 72% : 96% | 90% | 2214 : 2150 | 1.76 | 15 of 24 |
+| 6 light cannons : 2 heavy, a heavy shield each | 24 : 0 | 0 | 30 s | 39% : 31% | 96% | 2552 : 2488 | 1.76 | 24 of 24 |
+| 6 light cannons : 2 heavy, a light shield and an interceptor each | 24 : 0 | 0 | 22 s | 61% : 32% | 96% | 2436 : 2372 | 1.76 | 24 of 24 |
+| 5 light beams : 2 heavy, nothing else | 0 : 19 | 5 | 19 s | 100% : 100% | 92% | 1560 : 1480 | 0.99 | 19 of 19 |
+| 5 light beams : 2 heavy, a light shield each | 0 : 24 | 0 | 25 s | 38% : 89% | 96% | 1758 : 1678 | 0.99 | 24 of 24 |
+| 5 light beams : 2 heavy, a heavy shield each | 0 : 24 | 0 | 37 s | 18% : 54% | 97% | 2096 : 2016 | 0.99 | 24 of 24 |
+| 5 light beams : 2 heavy, a light shield and an interceptor each | 0 : 24 | 0 | 25 s | 35% : 89% | 97% | 1980 : 1900 | 0.99 | 24 of 24 |
+
+**A quarter more money in light beams**
+
+| First : second | Won | Nobody | Half ended by | Hits of shots | Left of the winner | Gun and shield value | A rival’s odds | Rival right |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 6 light beams : 2 heavy, a light shield each | 12 : 12 | 0 | 29 s | 55% : 89% | 93% | 2070 : 1678 | 1.27 | 12 of 24 |
+| 6 light beams : 2 heavy, a heavy shield each | 14 : 10 | 0 | 38 s | 36% : 51% | 93% | 2408 : 2016 | 1.27 | 14 of 24 |
+
+**A rival’s main ship against heavy cannons**
+
+| First : second | Won | Nobody | Half ended by | Hits of shots | Left of the winner | Gun and shield value | A rival’s odds | Rival right |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 light cannon : 1 heavy, a light shield each | 0 : 24 | 0 | 12 s | 5% : 100% | 100% | 534 : 1174 | 0.38 | 24 of 24 |
+| 2 light cannons : 1 heavy, a light shield each | 1 : 23 | 0 | 36 s | 36% : 100% | 98% | 870 : 1174 | 1.06 | 1 of 24 |
+| 2 light cannons : 2 heavy, a light shield each | 0 : 24 | 0 | 13 s | 15% : 99% | 99% | 870 : 2150 | 0.39 | 24 of 24 |
+
+**One side stays put**
+
+| First : second | Won | Nobody | Half ended by | Hits of shots | Left of the winner | Gun and shield value | A rival’s odds | Rival right |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 4 light cannons (parked) : 2 heavy | 2 : 22 | 0 | 21 s | 97% : 94% | 97% | 1344 : 1952 | 1.00 | 2 of 24 |
+| 4 light cannons : 2 heavy (parked) | 22 : 2 | 0 | 25 s | 99% : 96% | 95% | 1344 : 1952 | 1.00 | 22 of 24 |
+| 6 light cannons (parked) : 2 heavy | 6 : 18 | 0 | 29 s | 98% : 97% | 96% | 2016 : 1952 | 1.62 | 6 of 24 |
+| 6 light cannons : 2 heavy (parked) | 24 : 0 | 0 | 17 s | 97% : 83% | 97% | 2016 : 1952 | 1.62 | 24 of 24 |
+| 4 light beams (parked) : 2 heavy | 0 : 24 | 0 | 17 s | 100% : 100% | 99% | 1248 : 1480 | 0.77 | 24 of 24 |
+| 4 light beams : 2 heavy (parked) | 16 : 8 | 0 | 22 s | 100% : 100% | 97% | 1248 : 1480 | 0.77 | 8 of 24 |
+| 6 light beams (parked) : 2 heavy | 0 : 24 | 0 | 22 s | 100% : 100% | 97% | 1872 : 1480 | 1.23 | 0 of 24 |
+| 6 light beams : 2 heavy (parked) | 24 : 0 | 0 | 17 s | 100% : 100% | 99% | 1872 : 1480 | 1.23 | 24 of 24 |
+
+**Cannons against beams, same width**
+
+| First : second | Won | Nobody | Half ended by | Hits of shots | Left of the winner | Gun and shield value | A rival’s odds | Rival right |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 4 light cannons : 4 light beams | 20 : 4 | 0 | 17 s | 98% : 100% | 92% | 1344 : 1248 | 1.27 | 20 of 24 |
+| 4 light cannons : 4 light beams, a light shield each | 24 : 0 | 0 | 23 s | 70% : 38% | 97% | 1542 : 1446 | 1.34 | 24 of 24 |
+| 4 light cannons : 4 light beams, light shield and interceptor each | 17 : 7 | 0 | 31 s | 44% : 45% | 98% | 1764 : 1668 | 1.34 | 17 of 24 |
+| 4 light cannons : 2 heavy beams | 3 : 21 | 0 | 18 s | 98% : 100% | 92% | 1344 : 1480 | 0.98 | 21 of 24 |
+| 4 light cannons : 2 heavy beams, a light shield each | 7 : 17 | 0 | 22 s | 62% : 88% | 94% | 1542 : 1678 | 0.98 | 17 of 24 |
+| 4 light cannons : 2 heavy beams, light shield and interceptor each | 0 : 24 | 0 | 21 s | 28% : 89% | 97% | 1764 : 1900 | 0.98 | 24 of 24 |
+| 2 heavy cannons : 4 light beams | 24 : 0 | 0 | 20 s | 95% : 100% | 92% | 1952 : 1248 | 1.27 | 24 of 24 |
+| 2 heavy cannons : 4 light beams, a light shield each | 24 : 0 | 0 | 21 s | 100% : 31% | 98% | 2150 : 1446 | 1.31 | 24 of 24 |
+| 2 heavy cannons : 4 light beams, light shield and interceptor each | 9 : 15 | 0 | 40 s | 41% : 51% | 97% | 2372 : 1668 | 1.31 | 9 of 24 |
+| 2 heavy cannons : 2 heavy beams | 16 : 8 | 0 | 16 s | 95% : 100% | 89% | 1952 : 1480 | 0.97 | 8 of 24 |
+| 2 heavy cannons : 2 heavy beams, a light shield each | 14 : 10 | 0 | 24 s | 96% : 89% | 92% | 2150 : 1678 | 0.96 | 10 of 24 |
+| 2 heavy cannons : 2 heavy beams, light shield and interceptor each | 0 : 24 | 0 | 22 s | 29% : 89% | 98% | 2372 : 1900 | 0.96 | 24 of 24 |
+
+**Shields, with the same guns**
+
+| First : second | Won | Nobody | Half ended by | Hits of shots | Left of the winner | Gun and shield value | A rival’s odds | Rival right |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 3 light shields : 1 heavy, 4 light cannons each | 0 : 24 | 0 | 30 s | 2% : 50% | 100% | 1938 : 1880 | 1.42 | 0 of 24 |
+| 3 light shields : 1 heavy, 2 heavy cannons each | 0 : 24 | 0 | 29 s | 10% : 74% | 99% | 2546 : 2488 | 1.44 | 0 of 24 |
+| 3 light shields : 1 heavy, 2 heavy beams each | 0 : 24 | 0 | 23 s | 6% : 64% | 100% | 2074 : 2016 | 1.42 | 0 of 24 |
+| 4 light shields : 1 heavy, 4 light cannons each | 0 : 24 | 0 | 31 s | 4% : 46% | 100% | 2136 : 1880 | 1.66 | 0 of 24 |
+| 4 light shields : 1 heavy, 2 heavy cannons each | 0 : 24 | 0 | 33 s | 22% : 69% | 97% | 2744 : 2488 | 1.69 | 0 of 24 |
+| 4 light shields : 1 heavy, 2 heavy beams each | 0 : 24 | 0 | 26 s | 16% : 61% | 99% | 2272 : 2016 | 1.66 | 0 of 24 |
+
+**Where the fight starts** (wins of the light side out of 2 per field, then the seconds until the first hit by light and by heavy)
+
+| First : second | 30 cells apart, facing | 45 cells apart, facing | 60 cells apart, facing | 80 cells apart, facing | Sideways, all distances | Turned away, all distances |
+| --- | --- | --- | --- | --- | --- | --- |
+| 4 light cannons : 2 heavy | 0 of 2; 6 s, 5 s | 0 of 2; 6 s, 6 s | 0 of 2; 7 s, 8 s | 0 of 2; 9 s, 9 s | 0 of 8; 8 s, 7 s | 2 of 8; 10 s, 10 s |
+| 6 light cannons : 2 heavy | 2 of 2; 6 s, 5 s | 2 of 2; 6 s, 6 s | 2 of 2; 7 s, 8 s | 2 of 2; 9 s, 9 s | 8 of 8; 9 s, 7 s | 6 of 8; 11 s, 10 s |
+| 4 light beams : 2 heavy | 0 of 2; 4 s, 4 s | 0 of 2; 4 s, 4 s | 0 of 2; 7 s, 6 s | 0 of 2; 8 s, 7 s | 0 of 8; 8 s, 6 s | 0 of 8; 10 s, 10 s |
+| 6 light beams : 2 heavy | 2 of 2; 4 s, 4 s | 2 of 2; 4 s, 4 s | 0 of 2; 7 s, 6 s | 0 of 2; 8 s, 7 s | 6 of 8; 8 s, 6 s | 6 of 8; 10 s, 10 s |
+| 4 light cannons (parked) : 2 heavy | 0 of 2; 7 s, 5 s | 0 of 2; 8 s, 6 s | 0 of 2; never, 9 s | 0 of 2; never, 9 s | 0 of 8; 7 s, 8 s | 2 of 8; 10 s, 11 s |
+| 4 light cannons : 2 heavy (parked) | 2 of 2; 6 s, 8 s | 0 of 2; 6 s, 7 s | 2 of 2; 7 s, 10 s | 2 of 2; 10 s, 14 s | 8 of 8; 9 s, 12 s | 8 of 8; 11 s, never |
+| 6 light cannons (parked) : 2 heavy | 2 of 2; 7 s, 5 s | 2 of 2; 7 s, 6 s | 0 of 2; never, 9 s | 0 of 2; never, 9 s | 2 of 8; 7 s, 8 s | 0 of 8; 9 s, 11 s |
+| 6 light cannons : 2 heavy (parked) | 2 of 2; 6 s, 7 s | 2 of 2; 6 s, 8 s | 2 of 2; 7 s, 11 s | 2 of 2; 10 s, 14 s | 8 of 8; 9 s, 13 s | 8 of 8; 11 s, never |
+| 4 light beams (parked) : 2 heavy | 0 of 2; 6 s, 4 s | 0 of 2; 6 s, 4 s | 0 of 2; 9 s, 6 s | 0 of 2; 12 s, 8 s | 0 of 8; never, 7 s | 0 of 8; never, 11 s |
+| 4 light beams : 2 heavy (parked) | 0 of 2; 4 s, 6 s | 0 of 2; 4 s, 6 s | 0 of 2; 7 s, 9 s | 0 of 2; 10 s, 12 s | 8 of 8; 9 s, 11 s | 8 of 8; 12 s, never |
+| 6 light beams (parked) : 2 heavy | 0 of 2; 6 s, 4 s | 0 of 2; 6 s, 4 s | 0 of 2; 9 s, 6 s | 0 of 2; 12 s, 8 s | 0 of 8; 13 s, 7 s | 0 of 8; never, 11 s |
+| 6 light beams : 2 heavy (parked) | 2 of 2; 4 s, 7 s | 2 of 2; 4 s, 7 s | 2 of 2; 7 s, 10 s | 2 of 2; 10 s, 13 s | 8 of 8; 9 s, 11 s | 8 of 8; 12 s, never |
+
+1392 duels, audit problems in 0.
+
+### Shields under fire
+The ship behind the shield has one reactor and 20 bots, everything full, and does not shoot. 60 seconds from the first shot.
+
+| Guns | Damage/s | 1 light shield: first hit through, damage let through | 3 light shields: first hit through, damage let through | 1 heavy shield: first hit through, damage let through | 1 interceptor: first hit through, damage let through | 2 interceptors: first hit through, damage let through |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2 light cannons | 40 | 3 s, after 3, 51% | 23 s, after 22, 41% | 29 s, after 29, 28% | 1 s, after 1, 50% | never, 0% |
+| 1 heavy cannon | 38 | 1 s, after 0, 50% | 21 s, after 5, 39% | 29 s, after 7, 25% | never, 0% | never, 0% |
+| 4 light cannons | 80 | 1 s, after 3, 75% | 7 s, after 13, 71% | 11 s, after 22, 64% | 1 s, after 1, 75% | 1 s, after 2, 50% |
+| 2 heavy cannons | 75 | 1 s, after 0, 75% | 5 s, after 2, 69% | 9 s, after 5, 62% | 1 s, after 1, 50% | never, 0% |
+| 2 light beams | 32 | 5 s, after 6, 38% | 32 s, after 43, 26% | 47 s, after 62, 9% | 0 s, after 0, 100% | 0 s, after 0, 100% |
+| 1 heavy beam | 40 | 3 s, after 1, 52% | 18 s, after 6, 42% | 27 s, after 9, 30% | 0 s, after 0, 100% | 0 s, after 0, 100% |
+| 4 light beams | 64 | 2 s, after 5, 69% | 11 s, after 30, 63% | 15 s, after 40, 55% | 0 s, after 0, 100% | 0 s, after 0, 100% |
+| 2 heavy beams | 80 | 1 s, after 1, 76% | 4 s, after 3, 71% | 10 s, after 7, 64% | 0 s, after 0, 100% | 0 s, after 0, 100% |
+
+### How much of its fire a ship can keep up
+Shots in 3 minutes against a target that never breaks, next to what the reload time allows. The storage room never runs out of steel.
+
+| Guns | Damage/s on paper | Energy/s, steel/min wanted | 2 reactors, 20 bots, short way | 1 reactor, 10 bots, short way | 1 reactor, 10 bots, 12 cells farther |
+| --- | --- | --- | --- | --- | --- |
+| 2 light cannons | 40 | 5, 60 | 100% | 100% | 100% |
+| 1 heavy cannon | 38 | 4, 45 | 100% | 100% | 100% |
+| 4 light cannons | 80 | 10, 120 | 100% | 100% | 76% |
+| 2 heavy cannons | 75 | 8, 90 | 100% | 100% | 92% |
+| 8 light cannons | 160 | 20, 240 | 100% | 55% | 24% |
+| 4 heavy cannons | 150 | 15, 180 | 99% | 50% | 39% |
+| 2 light beams | 32 | 33, 0 | 100% | 100% | 100% |
+| 1 heavy beam | 40 | 37, 0 | 100% | 100% | 100% |
+| 4 light beams | 64 | 67, 0 | 100% | 100% | 67% |
+| 2 heavy beams | 80 | 73, 0 | 99% | 99% | 69% |
+| 8 light beams | 128 | 133, 0 | 99% | 62% | 28% |
+| 4 heavy beams | 160 | 147, 0 | 100% | 50% | 34% |
+
+### A target beside or behind
+Seconds from the order to the first shot, target 30 cells away and standing still. The guns have two reactors and full stores.
+
+| Guns | In front | 60° off | 100° off | Behind |
+| --- | --- | --- | --- | --- |
+| 4 light cannons | 2.5 | 2.5 | 2.5 | 2.5 |
+| 2 heavy cannons | 2.8 | 2.8 | 2.8 | 5.9 |
+| 4 light beams | 2.5 | 2.5 | 2.5 | 5.3 |
+| 2 heavy beams | 2.8 | 2.8 | 2.8 | 6.0 |
+
+### Whole matches between four rivals
+
+| Guns | Matches | Half over by | Won by light : heavy | Shots a match | Company | Modules lost | Fights over ore, leader, answer | Second ship | Most guns at once | First gun by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| half and half | 32 | 34:24 | 21 : 11 | 21 | light | 3.1 | 0.1, 0.2, 0.0 | 6% | 1.9 | 12:00 |
+| half and half | 32 | 34:24 | 21 : 11 | 21 | heavy | 0.8 | 0.2, 0.3, 0.1 | 2% | 1.8 | 12:30 |
+
+32 matches, audit problems 0, standstills 3, open at the end 0.
+
+| Guns | Matches | Half over by | Won by light : heavy | Shots a match | Company | Modules lost | Fights over ore, leader, answer | Second ship | Most guns at once | First gun by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| all light | 8 | 33:19 | 8 : 0 | 51 | light | 1.3 | 0.1, 0.3, 0.1 | 13% | 1.8 | 12:20 |
+| all heavy | 8 | 38:19 | 0 : 8 | 8 | heavy | 1.0 | 0.0, 0.3, 0.0 | 3% | 1.8 | 12:20 |
+
+16 matches, audit problems 0, standstills 1, open at the end 0.
+
+### With other values, first side : second side won
+c0, b0, s0 are the game as it is. The other columns are explained in heavy-balance-study.md.
+
+| setup | c0 | c1 | c2 | c3 | c4 |
+| 1 light cannon : 1 heavy | 0:24 | 0:24 | 0:24 | 0:24 | 0:24 |
+| 1 light cannon : 1 heavy, a light shield each | 0:24 | 0:24 | 0:24 | 0:24 | 0:24 |
+| 2 light cannons : 1 heavy | 1:23 | 15:9 | 6:18 | 15:9 | 1:23 |
+| 2 light cannons : 1 heavy, a light shield each | 1:23 | 9:15 | 8:16 | 24:0 | 1:23 |
+| 2 light cannons : 2 heavy, a light shield each | 0:24 | 0:24 | 0:24 | 0:24 | 0:24 |
+| 3 light cannons : 1 heavy | 7:17 | 24:0 | 24:0 | 24:0 | 7:17 |
+| 4 light cannons : 2 heavy | 2:22 | 11:13 | 5:19 | 11:13 | 2:22 |
+| 4 light cannons : 2 heavy, a heavy shield each | 0:24 | 2:22 | 3:21 | 23:1 | 0:24 |
+| 4 light cannons : 2 heavy, a light shield and an interceptor each | 13:10 | 19:3 | 18:5 | 23:1 | 5:19 |
+| 4 light cannons : 2 heavy, a light shield each | 0:24 | 3:21 | 1:23 | 8:16 | 0:24 |
+| 4 light cannons : 2 heavy, an interceptor each | 15:9 | 21:3 | 16:8 | 21:3 | 4:20 |
+| 4 light cannons : 2 heavy, two interceptors each | 24:0 | 24:0 | 24:0 | 24:0 | 0:24 |
+| 6 light cannons : 2 heavy | 22:2 | 24:0 | 24:0 | 24:0 | 22:2 |
+| 6 light cannons : 2 heavy, a heavy shield each | 24:0 | 24:0 | 24:0 | 24:0 | 24:0 |
+| 6 light cannons : 2 heavy, a light shield and an interceptor each | 24:0 | 24:0 | 24:0 | 24:0 | 21:3 |
+| 6 light cannons : 2 heavy, a light shield each | 15:9 | 24:0 | 24:0 | 24:0 | 15:9 |
+| 6 light cannons : 2 heavy, nothing else | 22:2 | 24:0 | 24:0 | 24:0 | 22:2 |
+| 8 light cannons : 4 heavy | 15:9 | 22:2 | 18:6 | 24:0 | 15:9 |
+| setup | b0 | b1 | b2 | b3 | b4 |
+| 1 light beam : 1 heavy | 0:24 | 0:24 | 0:24 | 0:24 | 0:24 |
+| 2 light beams : 1 heavy | 0:24 | 3:21 | 0:24 | 0:24 | 0:24 |
+| 3 light beams : 1 heavy | 3:21 | 24:0 | 20:4 | 5:19 | 4:20 |
+| 4 light beams : 2 heavy | 0:24 | 0:24 | 0:24 | 0:24 | 0:24 |
+| 4 light beams : 2 heavy, a heavy shield each | 0:24 | 0:24 | 0:24 | 0:24 | 0:24 |
+| 4 light beams : 2 heavy, a light shield each | 0:24 | 0:24 | 0:24 | 0:24 | 0:24 |
+| 5 light beams : 2 heavy, a heavy shield each | 0:24 | 5:19 | 0:24 | 4:20 | 15:9 |
+| 5 light beams : 2 heavy, a light shield and an interceptor each | 0:24 | 4:20 | 0:24 | 0:24 | 0:24 |
+| 5 light beams : 2 heavy, a light shield each | 0:24 | 0:24 | 0:24 | 0:24 | 0:24 |
+| 5 light beams : 2 heavy, nothing else | 0:19 | 9:15 | 2:22 | 7:17 | 9:15 |
+| 6 light beams : 2 heavy | 16:8 | 24:0 | 17:7 | 22:2 | 24:0 |
+| 6 light beams : 2 heavy, a heavy shield each | 14:10 | 23:1 | 20:4 | 24:0 | 24:0 |
+| 6 light beams : 2 heavy, a light shield each | 12:12 | 22:2 | 13:11 | 10:14 | 21:3 |
+| 8 light beams : 4 heavy | 0:24 | 4:20 | 0:24 | 2:22 | 1:23 |
+| setup | s0 | s1 | s2 | s3 |
+| 3 light shields : 1 heavy, 2 heavy beams each | 0:24 | 0:24 | 0:24 | 22:2 |
+| 3 light shields : 1 heavy, 2 heavy cannons each | 0:24 | 0:24 | 0:24 | 23:1 |
+| 3 light shields : 1 heavy, 4 light cannons each | 0:24 | 0:24 | 0:24 | 24:0 |

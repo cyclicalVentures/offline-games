@@ -1,11 +1,12 @@
 /**
  * Light against heavy, with the game's own catalogue and simulation. It changes nothing in the game.
  *
- *   npx tsx tests/belt-foundry/heavy-study.mts            all bench parts, about a minute
- *   npx tsx tests/belt-foundry/heavy-study.mts duels      only one part: numbers, duels, shields, supply, turning
+ *   npx tsx tests/belt-foundry/heavy-study.mts            everything, about 3 minutes on 4 cores
+ *   npx tsx tests/belt-foundry/heavy-study.mts duels      only one part: numbers, duels, shields, supply, turning, or check for whether all ships can be built
  *
  * `--setups pattern` takes only the duels whose group or name fits it. `--json file` keeps every duel. `--change '{"heavyCannon":{"weapon":{"damage":120}}}'` tries other values
- * in this process only, to see what a change would do.
+ * in this process only, to see what a change would do. `--tough` tries a rule the game does not have:
+ * intercepting a heavy shell takes half its damage, and only a second time stops it.
  */
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
@@ -46,6 +47,20 @@ function apply(patch: Record<string, Record<string, unknown>>) {
 }
 if (change) apply(JSON.parse(change));
 
+const tough = args.includes('--tough');
+/** One step of the game. With `--tough`, a heavy shell flies on with half its damage after it was intercepted the first time. */
+const cracked = new WeakSet<object>();
+function advance(state: State) {
+  if (!tough) return step(state);
+  const flying = state.shots.filter((s) => s.weapon === 'heavyCannon' && s.result === 'flying' && !cracked.has(s)).map((s) => ({ s, x: s.x, y: s.y, lands: s.lands }));
+  step(state);
+  for (const { s, ...was } of flying)
+    if (s.result === 'intercepted') {
+      cracked.add(s);
+      Object.assign(s, was, { result: 'flying', damage: s.damage / 2 });
+    }
+}
+
 const def = (t: ModuleType) => MODULES[t] as ModuleDef;
 const cost = (t: ModuleType) =>
   Math.round(Object.entries(def(t).bom).reduce((sum, [g, n]) => sum + GOOD_INFO[g as Good].reference * n!, 0) / 100);
@@ -67,10 +82,9 @@ function warship({ guns, shield = 0, heavyShield = 0, interceptor = 0 }: Fit, re
   const list: Placed[] = [
     ...row(2, -4, 10, 0, 1),
     ...row(-5, 0, 7, 1, 0),
-    at('corridor', -5, -1),
-    at('corridor', -5, -2),
+    ...row(-5, -4, 4, 0, 1),
     at('quarters', -4, -2),
-    at('quarters', -1, -2),
+    at('quarters', -4, -4),
     ...[at('reactor', 0, 1), at('reactor', -2, 1)].slice(0, reactors),
     at('storage', -5, 1),
     at('command', 0, 3),
@@ -84,9 +98,9 @@ function warship({ guns, shield = 0, heavyShield = 0, interceptor = 0 }: Fit, re
     list.push(at(t, 3, y));
     y += def(t).h;
   }
-  const spots = heavyShield ? [[1, 5], [2, -5]] : [[1, -4], [1, -3], [1, 5], [2, -5]];
-  if (heavyShield) list.push(at('heavyShield', 0, -4));
-  for (const [x, y] of spots.slice(0, shield)) list.push(at('shield', x, y));
+  if (heavyShield) list.push(at('heavyShield', 0, -2));
+  // Right behind the guns: a light shield reaches only 6 cells, and all of them have to cover every gun.
+  for (const y of [-1, -2, -3, -4].slice(0, shield)) list.push(at('shield', 1, y));
   for (const [x, y] of [[3, -4], [3, 5]].slice(0, interceptor)) list.push(at('interceptor', x, y));
   return list;
 }
@@ -174,7 +188,7 @@ function duel({ name, a, b, holds }: Setup, far: number, turned: number[], swap:
       if (first !== still) command(state, first, second);
       if (second !== still) command(state, second, first);
     }
-    step(state);
+    advance(state);
     for (const s of state.shots) {
       if (s.weapon === 'interceptor') continue;
       const i = s.owner === one.owner ? 0 : 1;
@@ -230,6 +244,11 @@ for (const [light, n, heavy, word] of [
     ['a light shield and an interceptor each', { shield: 1, interceptor: 1 }],
   ] as const)
     setups.push({ group: 'Same money in guns, same protection', name: `${n} light ${word}s : 2 heavy, ${what}`, a: { ...guns(light, n), ...extra }, b: { ...guns(heavy, 2), ...extra } });
+for (const [what, extra] of [['a light shield each', { shield: 1 }], ['a heavy shield each', { heavyShield: 1 }]] as const)
+  setups.push({ group: 'A quarter more money in light beams', name: `6 light beams : 2 heavy, ${what}`, a: { ...guns('beam', 6), ...extra }, b: { ...guns('heavyBeam', 2), ...extra } });
+// What a rival builds: one or two light cannons and a light shield.
+for (const [n, m] of [[1, 1], [2, 1], [2, 2]])
+  setups.push({ group: 'A rival’s main ship against heavy cannons', name: `${n} light cannon${n > 1 ? 's' : ''} : ${m} heavy, a light shield each`, a: { ...guns('cannon', n), shield: 1 }, b: { ...guns('heavyCannon', m), shield: 1 } });
 const PARKED: Setup[] = ([
   ['cannon', 4, 'heavyCannon', 'cannon'],
   ['cannon', 6, 'heavyCannon', 'cannon'],
@@ -246,9 +265,10 @@ for (const [i, s] of GUNS.entries())
     for (const [what, extra] of [['', {}], [', a light shield each', { shield: 1 }], [', light shield and interceptor each', { shield: 1, interceptor: 1 }]] as const)
       setups.push({ group: 'Cannons against beams, same width', name: `${FULL[s]} ${def(s).name.toLowerCase()}s : ${FULL[t]} ${def(t).name.toLowerCase()}s${what}`, a: { ...guns(s, FULL[s]), ...extra }, b: { ...guns(t, FULL[t]), ...extra } });
   }
-// The same money in shields, on ships with the same guns.
-for (const t of ['cannon', 'heavyCannon', 'heavyBeam'] as const)
-  setups.push({ group: 'Shields, with the same guns', name: `3 light shields : 1 heavy, ${FULL[t]} ${def(t).name.toLowerCase()}s each`, a: { ...guns(t, FULL[t]), shield: 3 }, b: { ...guns(t, FULL[t]), heavyShield: 1 } });
+// About the same money in shields and then half as much again, on ships with the same guns.
+for (const n of [3, 4])
+  for (const t of ['cannon', 'heavyCannon', 'heavyBeam'] as const)
+    setups.push({ group: 'Shields, with the same guns', name: `${n} light shields : 1 heavy, ${FULL[t]} ${def(t).name.toLowerCase()}s each`, a: { ...guns(t, FULL[t]), shield: n }, b: { ...guns(t, FULL[t]), heavyShield: 1 } });
 
 // --- One gun crew against a target that never breaks ---
 
@@ -262,7 +282,7 @@ function range(gun: Fit, target: Fit, { reactors = 2, long = 0, crews = 2, secon
     modules = modules.map((m) => (m.x >= 3 ? { ...m, x: m.x + long } : m));
     modules.push(...row(3, 0, long, 1, 0), ...row(2 + long, -4, 10, 0, 1).filter((c) => c.y !== 0));
   }
-  if (crews === 1) modules = modules.filter((m) => m.type !== 'quarters' || m.x !== -4);
+  if (crews === 1) modules = modules.filter((m) => m.type !== 'quarters' || m.y !== -4);
   // It waits far away until the target is ready, or it would open fire by itself.
   const a = place(scene, 0, modules, 0, 0);
   a.y -= 240 * CELL;
@@ -295,7 +315,7 @@ function range(gun: Fit, target: Fit, { reactors = 2, long = 0, crews = 2, secon
     // The store never runs dry, so only carrying can hold the guns up.
     for (const p of a.parts) if (p.store) put(p, STEEL, Math.max(0, 100 - stored(p, STEEL)));
     const was = full.reduce((n, f) => n + f.part.hp, 0);
-    step(state);
+    advance(state);
     for (const s of state.shots) {
       if (s.owner !== 0) continue;
       if (!seen.has(s.id)) {
@@ -464,6 +484,7 @@ if (args[0] === 'work') {
 } else {
   const only = args[0] && !args[0].startsWith('--') ? args[0] : '';
   const wants = (name: string) => !only || only === name;
+  if (tough) console.log('With a rule the game does not have: intercepting a heavy shell takes half its damage, and only a second time stops it');
   if (change) console.log('With other values: ' + change);
   if (only === 'check') await check();
   if (wants('numbers')) numbers();
@@ -472,7 +493,7 @@ if (args[0] === 'work') {
     const results: Duel[] = [];
     await Promise.all(
       Array.from({ length: Math.max(1, cpus().length - 1) }, async () => {
-        const child = spawn(process.execPath, ['--import', 'tsx', fileURLToPath(import.meta.url), 'work', ...(change ? ['--change', change] : [])], { stdio: ['pipe', 'pipe', 'inherit'] });
+        const child = spawn(process.execPath, ['--import', 'tsx', fileURLToPath(import.meta.url), 'work', ...(change ? ['--change', change] : []), ...(tough ? ['--tough'] : [])], { stdio: ['pipe', 'pipe', 'inherit'] });
         const answers = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
         for (let job = queue.shift(); job; job = queue.shift()) {
           child.stdin.write(JSON.stringify(job) + '\n');
