@@ -562,6 +562,15 @@
     display: none;
   }
 }
+/* Keep the ore finder fully visible below the lesson. Pinch remains available. */
+@media (max-height: 440px) {
+  .bf .console.training .tools button:is([data-do='in'], [data-do='out']) {
+    display: none;
+  }
+  .bf .console.training .tools {
+    gap: 2px;
+  }
+}
 @media (max-height: 370px) {
   .bf .console .tools button:is([data-do='in'], [data-do='out']) {
     display: none;

@@ -5,6 +5,8 @@ import { mkdir } from 'node:fs/promises';
 import { chromium, webkit, type Page } from 'playwright-core';
 import { createServer, preview as serveBuild } from 'vite';
 import { viewport, widths } from './belt-foundry-viewport';
+import { observe } from './belt-foundry-input';
+import { encounter } from './belt-foundry-encounter';
 import { exchangeCodes } from './wifi-pair';
 import { clock } from '../src/games/belt-foundry/ui/icons';
 import { TICK_RATE, quote } from '../src/games/belt-foundry/shared';
@@ -178,13 +180,13 @@ async function start() {
     if (!preview && !race) await p.waitForFunction(() => !!window.bfProbe.views.length);
   }
 }
-async function ticket(qty: number) {
+async function ticket(qty: number, good = 'iron', budget = 60) {
   await tap(guest, 'exchange');
-  await tap(guest, 'good:iron');
+  await tap(guest, 'good:' + good);
   await button(guest, 'side:buy').filter({ hasText: /[0-9]/ }).waitFor();
   await tap(guest, 'side:buy');
   await guest.locator('[name=qty]').fill(String(qty));
-  await guest.locator('[name=budget]').fill('60');
+  await guest.locator('[name=budget]').fill(String(budget));
   await tap(guest, 'review');
   await button(guest, 'submit').waitFor();
   if (qty === 7) await capture(guest, 'wifi-review');
@@ -608,6 +610,80 @@ async function pending() {
   );
 }
 
+async function fabrication() {
+  await resume();
+  const key = (name: string) => tap(guest, name);
+  for (const p of [guest, host]) {
+    if (await button(p, 'stop').count()) await tap(p, 'stop');
+  }
+  await guest.waitForFunction(() => window.bfProbe.workshop().still, undefined, { timeout: 30000 });
+  // The drill may have passed a carbon vein on the way to the depot.
+  // Use the player's cargo controls to ensure an actual shortage.
+  const carbon = (await now(guest)).inventory.carbon ?? 0;
+  if (carbon) {
+    console.log('Releasing', carbon, 'incidental carbon before requesting the recipe');
+    await key('cargo');
+    await key('jettison');
+    await guest.locator('[name=discardKind]').selectOption('carbon');
+    await guest.locator('[name=discard]').fill(String(carbon));
+    guest.once('dialog', (d) => d.accept());
+    await key('releaseCargo');
+    await guest.waitForFunction(() => !window.bfProbe.current().inventory.carbon);
+  }
+  for (const k of ['build', 'category:Industry', 'part:fab1', 'place', 'apply']) await key(k);
+  await guest.waitForFunction(() => !!window.bfProbe.workshop().room);
+  const installed = await guest.evaluate(() => window.bfProbe.workshop());
+  const inspect = async () => {
+    await key('systems');
+    await guest
+      .getByRole('button', { name: /Fabricator I/ })
+      .first()
+      .tap();
+  };
+  await inspect();
+  await guest.locator('[name=recipe]').selectOption('steel');
+  await key('unlimited');
+  await guest.waitForFunction(() => {
+    const m = window.bfProbe.workshop().room!;
+    return (
+      m.fab?.limit === null &&
+      m.status.blockers.some(
+        (b) => b.code === 'noMaterial' && b.good === 'carbon' && !b.have && b.supply === 'none',
+      )
+    );
+  });
+  await guest
+    .locator('.sheet')
+    .getByText(/No carbon/)
+    .first()
+    .waitFor();
+  await capture(guest, 'wifi-no-carbon');
+  await key('close');
+  await ticket(2, 'carbon');
+  await key('submit');
+  await key('pickup:carbon');
+  await key('sendTransfer');
+  await key('close');
+  await inspect();
+  await guest.waitForFunction(
+    () => {
+      const m = window.bfProbe.workshop().room!;
+      return (
+        m.status.state === 'running' && m.fab?.batch && m.energy?.stored && m.staff?.have === m.staff?.need
+      );
+    },
+    undefined,
+    { timeout: 60000 },
+  );
+  const working = await guest.evaluate(() => window.bfProbe.workshop().room!);
+  assert(working.staff && working.staff.have > 0);
+  await capture(guest, 'wifi-making-steel');
+  await guest.waitForFunction((n) => window.bfProbe.workshop().steel === n, installed.steel + 6, {
+    timeout: 30000,
+  });
+  await checkPrivacy();
+  console.log('Guest built Fab I, saw 0 carbon, transferred 2 and stored 6 steel. Staff', working.staff);
+}
 async function raceFinish() {
   await fromLibrary();
   await start();
@@ -715,7 +791,13 @@ async function production() {
 }
 try {
   [host, guest] = await Promise.all([open(0), open(1)]);
-  if (race) await raceFinish();
+  if (process.argv.includes('--encounter')) {
+    assert(!sharedLobby && !preview && !race && !process.argv.includes('--webkit'));
+    await Promise.all([host, guest].map(observe));
+    await start();
+    await encounter(host, guest, ticket, capture);
+    await checkPrivacy();
+  } else if (race) await raceFinish();
   else if (preview) {
     // Remove the web origin, keeping the local interface available to WebRTC.
     await server.close();
@@ -725,8 +807,13 @@ try {
   } else {
     if (!process.argv.includes('--versions-only')) {
       const purchase = await trade();
+      console.log(
+        'Guest game frames through delivery',
+        await guest.evaluate(() => window.bfProbe.downlink()),
+      );
       await replay(purchase);
       await pending();
+      await fabrication();
       await fresh();
     }
     await mismatch('protocol');

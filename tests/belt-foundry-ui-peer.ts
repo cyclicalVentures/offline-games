@@ -27,6 +27,10 @@ let session: BeltSession | undefined;
 let epoch = 0,
   rev = 0;
 let channel: RTCDataChannel | undefined, wireView: View | undefined;
+let firstByte = 0,
+  lastByte = 0,
+  totalBytes = 0,
+  largestFrame = 0;
 function snapshot(view: View) {
   const ship = Object.values(view.ships).find((s) => s.own);
   if (!ship?.own) throw Error('Starter ship missing');
@@ -124,8 +128,27 @@ const probe = {
   frames: [] as (ReturnType<typeof snapshot> & { rev: number })[],
   views: [] as (ReturnType<typeof snapshot> & { published: string | null })[],
   failures: [] as string[],
+  downlink() {
+    const seconds = (lastByte - firstByte) / 1000;
+    return {
+      seconds,
+      totalBytes,
+      largestFrame,
+      bytesPerSecond: Math.round(totalBytes / seconds),
+      views: this.frames.length,
+    };
+  },
   async saveIds() {
     return (await store.list()).map((s) => s.match).sort();
+  },
+  workshop() {
+    const view = session!.view!;
+    const ship = Object.values(view.ships).find((s) => s.own)!;
+    return {
+      still: ship.still,
+      room: Object.values(ship.modules).find((m) => m.type === 'fab1'),
+      steel: ship.cargo.stock.steel ?? 0,
+    };
   },
   current() {
     if (!session?.view) throw Error('No live session');
@@ -191,6 +214,10 @@ function watch(c: RTCDataChannel) {
       if (!(event.data instanceof ArrayBuffer)) return;
       const frame = new Uint8Array(event.data);
       if (frame[0] !== 0xbf) return;
+      lastByte = performance.now();
+      firstByte ||= lastByte;
+      totalBytes += frame.byteLength;
+      largestFrame = Math.max(largestFrame, frame.byteLength);
       const full = input.add(frame);
       if (!full) return;
       const data = decode(full);

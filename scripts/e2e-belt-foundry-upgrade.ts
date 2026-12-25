@@ -231,9 +231,21 @@ try {
   await pairLobby();
   await each(async (p, i) => {
     await p.getByTestId('open-belt-foundry').tap();
-    await tap(p, 'solo');
-    await tap(p, 'rivals:1');
-    await tap(p, 'start');
+    await tap(p, rehearsal ? 'solo' : i ? 'guest' : 'host');
+  });
+  if (rehearsal) {
+    await each(async (p) => {
+      await tap(p, 'rivals:1');
+      await tap(p, 'start');
+    });
+  } else {
+    // Reuse the authenticated library connection for one fresh two-player race.
+    await tap(pages[0], 'rivals:1');
+    await each((p) => tap(p, 'pair'));
+    await each((p) => tap(p, 'ready'));
+    await tap(pages[0], 'start');
+  }
+  await each(async (p, i) => {
     await p.locator(rehearsal ? '[data-surface=map]>svg' : 'canvas[data-surface=map]').waitFor();
     if (!rehearsal) {
       await tap(p, 'systems');
@@ -242,6 +254,15 @@ try {
     }
     assert.deepEqual(await checkpoint(p, i), saved[i]);
   });
+  if (!rehearsal) {
+    await tap(pages[1], 'menu');
+    await tap(pages[1], 'pause');
+    await each(async (p, i) => {
+      await p.locator('[data-do="resume"]').waitFor();
+      assert.deepEqual(await checkpoint(p, i), saved[i]);
+    });
+    console.log('Both seats opened the same new race and observed the guest pause while offline.');
+  }
   assert.deepEqual(errors, []);
   console.log(
     'PASS',
