@@ -13,9 +13,10 @@
     <link rel="icon" type="image/png" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <title>Offline Games</title>
-    <script type="module" crossorigin src="./assets/index-66jD_uAl.js"></script>
+    <script type="module" crossorigin src="./assets/index-CIn1gH0C.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/modulepreload-polyfill-BonPLR5H.js">
-  <meta name="last-light-build" content="0.6.1-b1224.0624.ee9d03c"><meta name="last-light-scope" content="./"><style>app-update { display: flex; align-items: center; justify-content: space-between; gap: .65rem; min-width:0; text-align:left; }
+    <link rel="stylesheet" crossorigin href="./assets/index-DxTPALgO.css">
+  <meta name="last-light-build" content="0.7.0-b20261225.0657"><meta name="last-light-scope" content="./"><style>app-update { display: flex; align-items: center; justify-content: space-between; gap: .65rem; min-width:0; text-align:left; }
 app-update .pwa-detail { flex:1; min-width:0; }
 app-update [role=status] { display:block; font: 500 13px/1.25 system-ui,sans-serif; overflow-wrap: anywhere; }
 app-update progress { display:block; width:100%; height:4px; margin-top:5px; accent-color:#ecb969; }
@@ -42,7 +43,43 @@ body[data-update-page] app-update button { justify-self:start; min-height:44px; 
   const build = document.querySelector('meta[name="last-light-build"]').content;
   const scope = new URL(document.querySelector('meta[name="last-light-scope"]').content, document.baseURI);
   const recovery = () => document.body?.hasAttribute('data-update-page');
-  const short = version => version.split('-')[0];
+  // One numeric order for the launcher, peer receiver and service worker.
+// Legacy phones still require a suffix on the wire and in the cache key.
+function numericVersion(version) {
+  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[\w.-]{1,64})?$/.exec(version);
+  const parts = match?.slice(1).map(Number);
+  return parts?.every(Number.isSafeInteger) ? parts : undefined;
+}
+function compareVersion(a, b) {
+  const left = numericVersion(a),
+    right = numericVersion(b);
+  if (!left || !right) return NaN;
+  return left[0] - right[0] || left[1] - right[1] || left[2] - right[2];
+}
+function canAdvance(current, next) {
+  return (
+    !!current &&
+    Number.isSafeInteger(current.built) &&
+    Number.isSafeInteger(next.built) &&
+    next.built > current.built &&
+    compareVersion(next.version, current.version) > 0 &&
+    numericVersion(next.version)[0] === numericVersion(current.version)[0]
+  );
+}
+function versionLabel(version, built) {
+  const parts = numericVersion(version);
+  if (!parts) return 'Development';
+  const core = parts.join('.');
+  // New IDs carry the full UTC date. An old MMDD stamp alone has no year.
+  const stamp = /-b(\d{4})(\d\d)(\d\d)\.(\d\d)(\d\d)(?:\.|$)/.exec(version);
+  const date = stamp
+    ? stamp[1] + '-' + stamp[2] + '-' + stamp[3] + ' ' + stamp[4] + ':' + stamp[5]
+    : Number.isSafeInteger(built) && built > 0 && built <= 8640000000000000
+      ? new Date(built).toISOString().slice(0, 16).replace('T', ' ')
+      : '';
+  return date ? core + ' (' + date + ' UTC)' : core;
+}
+
   let sw, registration, latest, received, offlineCopy = false, offlineFallback = false;
   let checking, attaching, serverFailed = false, didCheck = false, stall, restartTimer, preparing = '';
   let staleWorker = false;
@@ -64,6 +101,7 @@ body[data-update-page] app-update button { justify-self:start; min-height:44px; 
     },45000);
   }
   function offline() {
+    didCheck = false;
     if (!received && sw?.controller) {
       set('checking','Offline. Checking saved files…','Checking…',true);
       watchdog();
@@ -78,7 +116,7 @@ body[data-update-page] app-update button { justify-self:start; min-height:44px; 
   }
   function displayReady(version) {
     if (version !== build && !recovery()) {
-      set('ready','Update ' + short(version) + ' is ready.', 'Restart');
+      set('ready','Update ' + versionLabel(version) + ' is ready.', 'Restart');
       // A captain writing orders chooses when to restart in Menu.
       if (document.querySelector('.fl-cover, .game-library') && !document.querySelector('[role="dialog"]')) restartSoon(version);
     } else if (recovery()) {
@@ -86,7 +124,7 @@ body[data-update-page] app-update button { justify-self:start; min-height:44px; 
       restartSoon(version);
     } else if (!navigator.onLine) offline();
     else if (serverFailed) cannotCheck();
-    else if (didCheck) set('current', justUpdated() ? 'Updated to ' + short(build) + '. Ready offline.' : 'Up to date. Ready offline.');
+    else if (didCheck && latest === build) set('current', justUpdated() ? 'Updated to ' + versionLabel(build) + '. Ready offline.' : 'Up to date. Ready offline.');
     else set('checking','Offline copy ready. Checking for updates…','Check for updates',true);
   }
   function openGame(version, fallback = false) {
@@ -104,7 +142,8 @@ body[data-update-page] app-update button { justify-self:start; min-height:44px; 
   function restartSoon(version) {
     clearTimeout(restartTimer);
     restartTimer = setTimeout(() => {
-      if (recovery() || document.querySelector('.fl-cover, .game-library') && !document.querySelector('[role="dialog"]')) openGame(version);
+      if (recovery() || (!received?.peer && !document.documentElement.hasAttribute('data-wifi-lobby') &&
+          document.querySelector('.fl-cover, .game-library') && !document.querySelector('[role="dialog"],dialog[open]'))) openGame(version);
     },900);
   }
   function send(type) {
@@ -137,18 +176,18 @@ body[data-update-page] app-update button { justify-self:start; min-height:44px; 
       return;
     }
     if (m.phase === 'ready') {
-      if (m.peer) latest = m.version;
+      // A ready message proves local availability, never server currency.
       preparing = '';
       offlineCopy = m.version === build || recovery();
       displayReady(m.version);
     } else if (m.phase === 'downloading') {
       preparing = m.version;
       watchdog();
-      set('downloading', 'Downloading ' + short(m.version) + ' · ' + m.done + ' of ' + m.total + ' files.', 'Downloading…', true, m.done, m.total);
+      set('downloading', 'Downloading ' + versionLabel(m.version) + ' · ' + m.done + ' of ' + m.total + ' files.', 'Downloading…', true, m.done, m.total);
     } else if (m.phase === 'failed') {
       preparing = '';
       if (!navigator.onLine) offline();
-      else set('failed', 'Couldn’t save ' + m.file.split('/').pop() + '. ' + m.done + ' of ' + m.total + ' files saved.', 'Retry');
+      else set('failed', 'Couldn’t save ' + (m.file.startsWith('assets/') ? 'a game file' : m.file.split('/').pop()) + '. ' + m.done + ' of ' + m.total + ' files saved.', 'Retry');
     } else if (m.phase === 'available' && !checking && !serverFailed) requestFiles(m.version);
   }
   function watch(reg) {
@@ -175,6 +214,8 @@ body[data-update-page] app-update button { justify-self:start; min-height:44px; 
       clearTimeout(restartTimer);
       preparing = '';
       serverFailed = false;
+      didCheck = false;
+      latest = undefined;
       if (!navigator.onLine) { offline(); send('last-light-status'); return; }
       set('checking','Checking for updates…','Checking…',true);
       watchdog();
@@ -186,6 +227,13 @@ body[data-update-page] app-update button { justify-self:start; min-height:44px; 
         if (!response.ok) throw new Error('Version check failed');
         const release = await response.json();
         if (typeof release.version !== 'string' || !/^\d+[.]\d+[.]\d+-[\w.-]+$/.test(release.version)) throw new Error('Version check failed');
+        if (!numericVersion(release.version)) throw Error('Invalid release version');
+        if (release.version !== build && !(compareVersion(release.version, build) > 0)) {
+          // A stale CDN response must not install an older worker or claim success.
+          serverFailed = true;
+          set('failed','The update channel is behind this copy. Your games are still available.','Retry');
+          return;
+        }
         latest = release.version;
         didCheck = true;
         if (received?.version === latest && sw.controller) {
@@ -208,10 +256,11 @@ body[data-update-page] app-update button { justify-self:start; min-height:44px; 
           // A failed or interrupted attempt resumes from the files already saved.
           requestFiles(latest);
         } else {
-          set('checking','Starting the ' + short(latest) + ' update…','Starting…',true);
+          set('checking','Starting the ' + versionLabel(latest) + ' update…','Starting…',true);
           watchdog();
         }
       } catch {
+        didCheck = false;
         serverFailed = true;
         cannotCheck();
         send('last-light-status');
