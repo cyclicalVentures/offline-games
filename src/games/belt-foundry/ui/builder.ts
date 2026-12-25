@@ -1,5 +1,5 @@
 import { frontOf } from '../shared';
-import { placement } from './presentation';
+import { idOf, placement } from './presentation';
 import { type Placement, Draft, inspectLayout, overlap, spin, contains } from './draft';
 import { Camera, clamp, type Point } from './gestures';
 import { button, esc, tool } from './icons';
@@ -25,7 +25,28 @@ export function totals(parts: Palette, pieces: Placement[]) {
   }
   return bill;
 }
+// Move a full drawing as a rigid grid shape. Rotate rectangles about the grid
+// origin first, then translate the chosen port to the parent's outward cell.
+export function alongside(parent: Placement, plan: Placement[]) {
+  const front = frontOf(placement(parent))[0];
+  const facing = (parent.turn + 180) % 360;
+  let index = plan.findIndex((p) => p.part === 'airlock' && p.turn === facing);
+  if (index === -1) index = plan.findIndex((p) => p.part === 'airlock');
+  if (index === -1) throw Error('This drawing needs an airlock to pair with the parent.');
+  let out = plan;
+  for (let i = 0; i < 3 && out[index].turn !== facing; i++) {
+    out = out.map((m) => ({ ...spin(m), x: -m.y - m.h, y: m.x }));
+  }
+  const dx = front.x - out[index].x,
+    dy = front.y - out[index].y;
+  return out.map((m) => ({ ...m, x: m.x + dx, y: m.y + dy }));
+}
 export class Builder {
+  port?: number;
+  lock(parent: Placement[]) {
+    const ports = parent.filter((m) => m.part === 'airlock');
+    return ports.find((m) => idOf(m) === this.port) ?? ports[0];
+  }
   cam = new Camera();
   draft = new Draft();
   group = '';
@@ -44,10 +65,10 @@ export class Builder {
     this.cam.scale = clamp(Math.min(this.cam.width / (dims.w + 3), this.cam.height / (dims.h + 2)), 5, 78);
   }
   select(parts: Palette, id: string, existing: Placement[]) {
-    const p = existing.find((m) => m.glyph === 'lock') ?? existing.at(-1);
+    const p = this.lock(existing) ?? existing.at(-1);
     const candidate = blueprint(parts, id, p ? p.x + p.w : 0, p?.y ?? 0);
     const all = [...existing, ...this.draft.pieces];
-    if (this.newHull && p && p.part === 'airlock') {
+    if (this.newHull && p && p.part === 'airlock' && !this.draft.pieces.length) {
       const at = frontOf(placement(p))[0];
       candidate.x = at.x;
       candidate.y = at.y;
@@ -55,11 +76,15 @@ export class Builder {
       while (all.some((n) => overlap(candidate, n))) candidate.y++;
     } else {
       const attached = all
-        .filter((m) => m.glyph === 'walkway')
+        .filter((m) =>
+          this.newHull
+            ? this.draft.pieces.includes(m) && (m.glyph === 'walkway' || m.glyph === 'lock')
+            : m.glyph === 'walkway',
+        )
         .flatMap((m) => [
           { ...candidate, x: m.x, y: m.y - candidate.h },
           { ...candidate, x: m.x, y: m.y + 1 },
-          { ...candidate, x: m.x - 1, y: m.y },
+          { ...candidate, x: m.x - candidate.w, y: m.y },
           { ...candidate, x: m.x + 1, y: m.y },
         ])
         .find((m) => !all.some((n) => overlap(m, n)));
@@ -151,7 +176,8 @@ export class Builder {
         (report.blocked.includes(m) && this.overlay === 'Access') ||
         report.conflicts.includes(m) ||
         report.gaps.includes(m) ||
-        (pending && all.some((n) => overlap(m, n)));
+        (pending && all.some((n) => overlap(m, n))) ||
+        (this.newHull && plan && parent.some((n) => overlap(m, n)));
       const stroke = problem ? red : pending || m === this.selected ? amber : plan ? cyan : '';
       return `<g transform="translate(${xy(p)})" opacity="${dim ? 0.45 : pending ? 0.65 : 1}">
         ${tile(m.glyph, 0, 0, w, h, m.turn)}

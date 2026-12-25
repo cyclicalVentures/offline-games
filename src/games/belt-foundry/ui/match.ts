@@ -26,6 +26,7 @@ import {
   type OwnShipView,
   type Stock,
 } from '../shared';
+import { overlap } from './draft';
 import type { Bridge } from './bridge';
 import { button, esc, fmt } from './icons';
 import { cents, contents, displayTime, words, placement, idOf, cellCount } from './presentation';
@@ -65,8 +66,9 @@ export function construction(ui: Bridge) {
         (m) => m.type === 'airlock' && frontOf(placement(parent)).some((c) => c.x === m.x && c.y === m.y),
       )
     : -1;
-  const valid = modules.length > 0 && report.buildable && (!ui.build.newHull || connect >= 0);
-  return { modules, report, parent, connect, valid };
+  const clash = ui.build.newHull && ui.draft.pieces.some((m) => ui.ship.blocks.some((p) => overlap(m, p)));
+  const valid = modules.length > 0 && report.buildable && (!ui.build.newHull || (connect >= 0 && !clash));
+  return { modules, report, parent, connect, valid, clash };
 }
 export function orderTicket(ui: Bridge): Command {
   const m = ui.market;
@@ -89,12 +91,13 @@ function cargoFree(ship: OwnShipView, k: Good) {
   return Math.max(0, (c.stock[k] ?? 0) - (c.held[k] ?? 0) - (c.unreachable[k] ?? 0));
 }
 export function buildSummary(ui: Bridge) {
-  const { valid, report: r, connect } = construction(ui);
+  const { valid, report: r, connect, clash } = construction(ui);
   const { draft } = ui;
   if (!draft.pieces.length) return '';
   return `<div class="row"><span>${r.mobile ? 'Ship' : 'Station'} · ${r.mass} mass</span><span>${r.robots} bots · ${r.hold} capacity</span></div>
     <small>Generation ${r.output}/s · Demand ${r.demand}/s · ${r.operational ? 'Operational layout' : 'Incomplete layout'}</small>
     ${r.issues.length ? `<div role="alert">${[...new Set(r.issues.map((i) => title(i.code)))].join(' · ')}</div>` : ''}
+    ${clash ? '<p role="alert">The new layout overlaps the parent hull. Choose a different port.</p>' : ''}
     ${ui.build.newHull && connect < 0 ? '<p role="alert">Place the new airlock directly opposite the parent port, facing back toward it.</p>' : ''}
     ${ui.live ? button('construct', ui.build.newHull ? 'Start new hull' : 'Queue construction', 'build', 'hot', !valid || ui.live.busy) : ''}`;
 }
@@ -239,19 +242,32 @@ export class Live {
   free(g: Good) {
     return cargoFree(this.own, g);
   }
+  // The host has already subtracted this hull's stores from shortage.
+  // Linked holds and the depot may also supply parts, subject to access.
+  private supply(g: Good) {
+    const partners = this.own.docked.flatMap((id) => {
+      const s = this.view.ships[id];
+      return s?.own ? [s] : [];
+    });
+    const linked = partners.reduce((sum, h) => sum + cargoFree(h, g), 0);
+    const inbound = this.own.work
+      .filter((w) => w.good === g && w.task === 'build' && ['carrying', 'unloading'].includes(w.step))
+      .reduce((n, w) => n + w.n, 0);
+    const need = Math.max(0, (this.own.shortage[g] ?? 0) - linked - inbound);
+    const d = this.view.me.depot,
+      depot = (d.stock[g] ?? 0) - (d.held[g] ?? 0);
+    return { linked, inbound, need, depot, buy: Math.max(0, need - depot) };
+  }
   shortages() {
     const s = this.own;
     if (!units(s.shortage)) return '';
     return (
-      '<h3>Parts still needed on site</h3>' +
+      '<h3>Parts still needed on site</h3><small>After stock on this hull. Check access to linked holds before buying.</small>' +
       Object.entries(s.shortage)
         .map(([k, n]) => {
-          const item = this.ui.data.instruments.find((i) => i.id === k)!;
-          const count = Math.max(0, n - this.free(item.id));
-          const inDepot = item.stock - item.locked;
-          const missing = count - inDepot;
-          return `<div class="row"><span>${n} ${item.label} · ${this.free(item.id)} free</span>
-        ${missing > 0 ? button('restock:' + k, 'Buy ' + missing, 'trade') : count > 0 ? button('collect:' + k, 'Collect ' + count, 'cargo') : button('jobs', 'Check jobs', 'jobs')}</div>`;
+          const { linked, inbound, need, depot, buy } = this.supply(k as Good);
+          return `<div class="row"><span>${n} ${GOOD_INFO[k as Good].name}<br><small>${linked} linked · ${inbound} inbound · ${depot} depot</small></span>
+          ${buy ? button('restock:' + k, 'Buy ' + buy, 'trade') : need && !s.depotInReach ? button('collect:' + k, 'Collect ' + need, 'cargo') : button('jobs', 'Check jobs', 'jobs')}</div>`;
         })
         .join('')
     );
@@ -274,7 +290,7 @@ export class Live {
       job = this.ui.job as Task;
     return `<div class="row"><h3>${esc(s.name)}</h3>${button('systems', s.robots.total - s.robots.idle + ' busy · ' + s.robots.idle + ' idle', 'bot')}</div>
       ${roster(PRESETS, s.preset, 'preset')}
-      ${job ? this.ui.priority(job, s.priorities[job]) + button('priority:reset', 'Use preset') : ''}
+      ${job ? this.ui.priority(title(job), s.priorities[job]) + button('priority:reset', 'Use preset') : ''}
       ${TASKS.map((k) => `<button class="row ${job === k ? 'active' : ''}" data-do="job:${k}"><span>${title(k)}</span><b>${s.priorities[k]} / 9</b></button>`).join('')}
       <h3>Pending work</h3>
       ${
@@ -494,12 +510,7 @@ export class Live {
         return true;
       case 'restock': {
         const item = ui.data.instruments.find((i) => i.id === arg)!;
-        m.open(
-          item,
-          'ticket',
-          true,
-          Math.max(1, (own.shortage[item.id] ?? 0) - this.free(item.id) - item.stock + item.locked),
-        );
+        m.open(item, 'ticket', true, Math.max(1, this.supply(item.id).buy));
         ui.page = 'exchange';
         ui.panel = '';
         return true;
@@ -509,7 +520,7 @@ export class Live {
         ui.cargo = arg;
         ui.load = true;
         ui.retain = 0;
-        ui.amount = Math.max(1, (own.shortage[arg as Good] ?? 0) - this.free(arg as Good));
+        ui.amount = Math.max(1, this.supply(arg as Good).need);
         ui.panel = 'transfer';
         return true;
       }

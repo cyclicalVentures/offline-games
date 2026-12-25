@@ -141,15 +141,17 @@ export function position(w: Exclude<WorkerView['at'], { depot: true }>, tick: nu
   return { x: w.from.x + k * (w.to.x - w.from.x), y: w.from.y + k * (w.to.y - w.from.y) };
 }
 export function board(ship: OwnShipView, tick: number) {
-  const crew = Object.values(ship.workers).flatMap((w) => {
+  const crew = Object.entries(ship.workers).flatMap(([id, w]) => {
     if (!('ship' in w.at)) return [];
     const p = position(w.at, tick);
     return [
       {
-        x: p.x + 0.5,
-        y: p.y + 0.5,
-        dx: 0,
-        dy: 0,
+        id: Number(id),
+        x: p.x / CELL,
+        y: p.y / CELL,
+        target: { x: w.at.to.x / CELL, y: w.at.to.y / CELL },
+        charge: w.carrying && 'energy' in w.carrying,
+        carrying: !!w.carrying,
         task:
           (w.task ? words(w.task) : 'Idle') +
           ' · ' +

@@ -9,16 +9,16 @@ type Bay = ReturnType<typeof board>;
 
 export function workers(cam: Camera, crew: Bay['crew'], reduced: boolean) {
   return crew
-    .map(({ x, y, dx, dy }, i) => {
-      const at = cam.project({ x, y });
+    .map(({ x, y, id, target, charge, carrying }) => {
+      const at = cam.project(reduced ? target : { x, y }),
+        end = cam.project(target);
       const size = Math.max(14, Math.min(cam.scale * 0.7, 42));
-      const start = xy(at),
-        end = xy(cam.project({ x: x + dx, y: y + dy }));
-      return `<g transform="translate(${start})" data-worker="${i}">
-      ${!reduced && (dx || dy) ? `<animateTransform attributeName="transform" type="translate" values="${start};${end};${end};${start};${start}" keyTimes="0;.35;.5;.85;1" dur="${3 + i}s" repeatCount="indefinite"/>` : ''}
-      ${picture(7, { x: 0, y: 0 }, size)}
-      ${cam.scale >= 48 ? label({ x: 0, y: size * 0.67 }, '#' + (i + 1), '#fff', 13) : ''}
-    </g>`;
+      return `${!reduced && carrying ? `<path d="M${xy(at)}L${xy(end)}" stroke="${charge ? amber : cyan}" stroke-width="3" stroke-linecap="round"/>` : ''}
+        <g transform="translate(${xy(at)})" data-worker="${id}">
+        ${picture(7, { x: 0, y: 0 }, size)}
+        ${carrying ? `<g transform="translate(${size * 0.28} ${size * 0.25}) scale(${Math.max(0.7, size / 30)})">${charge ? '<path fill="#ffdc60" stroke="#081b35" d="M1 -8L-5 1H-1L-2 7 5 -2H1Z"/>' : '<rect x="-4" y="-4" width="8" height="8" fill="#ff9952" stroke="#081b35"/>'}</g>` : ''}
+        ${cam.scale >= 48 ? label({ x: 0, y: size * 0.67 }, '#' + id, '#fff', 13) : ''}
+        </g>`;
     })
     .join('');
 }
@@ -30,7 +30,7 @@ export function energyTile(piece: Placement, size: number, buffers: Bay['buffers
   const w = size * piece.w,
     h = size * piece.h;
   return `<rect x="2" y="2" width="${w - 4}" height="${h - 4}" rx="5" fill="#05122ae0"/>
-    <rect x="4" y="${h * 0.79}" width="${((w - 8) * local) / max}" height="4" fill="${amber}"/>
+    <rect x="4" y="${h * 0.79}" width="${(Math.max(0, w - 8) * local) / Math.max(1, max)}" height="4" fill="${amber}"/>
     ${label({ x: w / 2, y: h * 0.6 }, local + '/' + max, local ? amber : red, Math.min(size * 0.46, 19))}`;
 }
 export function energyText(read?: number[]) {
@@ -45,7 +45,7 @@ export function logistics(bay: Bay) {
     <div class="row"><span>Generated ${bay.generated}</span><span>Delivered ${bay.delivered}</span><span>Used ${bay.demand}</span></div>
     ${meter(bay.delivered, bay.demand, 'Energy delivery')}
     <div class="row"><h3>Worker tasks</h3>${button('layer:Crew', 'Paths', 'bot')}</div>
-    ${bay.crew.map((w, i) => `<div class="line rule"><b>#${i + 1}</b> ${esc(w.task)}</div>`).join('')}`;
+    ${bay.crew.map((w) => `<div class="line rule"><b>#${w.id}</b> ${esc(w.task)}</div>`).join('')}`;
 }
 export function recipe(data: Display, recipes: typeof batches, key: string) {
   const product = data.instruments.find((i) => i.id === key)!;

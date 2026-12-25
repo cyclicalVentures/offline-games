@@ -1,7 +1,16 @@
 import { sample } from '../src/games/belt-foundry/ui/fixture';
-import { preview } from '../src/games/belt-foundry/ui/presentation';
+import { preview, board } from '../src/games/belt-foundry/ui/presentation';
 import { expect, it, vi } from 'vitest';
 import { Camera, heading, line, Pointers } from '../src/games/belt-foundry/ui/gestures';
+import { candles } from '../src/games/belt-foundry/ui/chart';
+import { Draft, inspectLayout, spin, overlap } from '../src/games/belt-foundry/ui/draft';
+import { Flight } from '../src/games/belt-foundry/ui/flight';
+import { Exchange } from '../src/games/belt-foundry/ui/exchange';
+import { movement, present, piece, placement } from '../src/games/belt-foundry/ui/presentation';
+import { message } from '../src/games/belt-foundry/ui/match';
+import { parseCommand, TURN, GOODS, STARTER, frontOf, inspect } from '../src/games/belt-foundry/shared';
+import { Lesson } from '../src/games/belt-foundry/ui/lesson';
+import { blueprint, alongside } from '../src/games/belt-foundry/ui/builder';
 const a = { x: 42, y: 120 },
   b = { x: 42, y: 180 };
 it('anchors a pose at first touch and tolerates imprecise taps', () => {
@@ -44,7 +53,6 @@ it('pan, pinch and pointer cancellation cannot commit pending orders', () => {
   expect(cam.project(before).y).toBeCloseTo(a.y);
 });
 
-import { candles } from '../src/games/belt-foundry/ui/chart';
 it('previews 30 steel across the canonical ladder, partial depth, a floor and no asks', () => {
   const book = sample.market.steel;
   expect(preview(book, true, 30, 11)).toEqual({ cost: 310, size: 30, worst: 11, avg: 310 / 30 });
@@ -66,7 +74,6 @@ it('buckets actual trades in sequence and invents no volume during gaps', () => 
   ]);
 });
 
-import { Draft, inspectLayout, spin } from '../src/games/belt-foundry/ui/draft';
 it('distinguishes structural joins, service and double placement, and supports undo before commit', () => {
   const a = { x: 0, y: 0, w: 1, h: 1, glyph: 'lock', turn: 180, part: 'airlock' };
   const plate = { ...a, x: 1, glyph: 'armor', part: 'armor', turn: 0 };
@@ -86,11 +93,6 @@ it('distinguishes structural joins, service and double placement, and supports u
   expect(draft.pieces).toHaveLength(1);
 });
 
-import { Flight } from '../src/games/belt-foundry/ui/flight';
-import { Exchange } from '../src/games/belt-foundry/ui/exchange';
-import { movement, present } from '../src/games/belt-foundry/ui/presentation';
-import { message } from '../src/games/belt-foundry/ui/match';
-import { parseCommand, TURN, GOODS } from '../src/games/belt-foundry/shared';
 it('rotates the camera in portrait while preserving world coordinates and pose heading', () => {
   const f = new Flight(),
     fleet = present(sample).ships;
@@ -134,8 +136,6 @@ it('takes stock from the owned account and previews stops without inventing fill
   ).toContain('Avg 10.33');
 });
 
-import { Lesson } from '../src/games/belt-foundry/ui/lesson';
-import { blueprint } from '../src/games/belt-foundry/ui/builder';
 it('keeps first delivery progress on resume and requires actual cargo, sell fill and completed construction', () => {
   const mem = new Map<string, string>();
   vi.stubGlobal('localStorage', {
@@ -182,4 +182,37 @@ it('keeps first delivery progress on resume and requires actual cargo, sell fill
 });
 it('rejects unbounded rotations from a corrupt saved plan', () => {
   expect(() => blueprint(present(sample).parts, 'corridor', 0, 0, 1e12)).toThrow('Invalid blueprint');
+});
+
+it('mates the starter drawing to either parent port without moving the parent or splitting a module', () => {
+  const blocks = STARTER.modules.map(piece);
+  const locks = blocks.filter((m) => m.part === 'airlock');
+  expect(locks).toHaveLength(2);
+  for (const lock of locks) {
+    const front = frontOf(placement(lock))[0];
+    const child = alongside(lock, blocks);
+    expect(child.find((m) => m.x === front.x && m.y === front.y)).toMatchObject({
+      part: 'airlock',
+      turn: (lock.turn + 180) % 360,
+    });
+    expect(child.every((m) => !blocks.some((n) => overlap(m, n)))).toBe(true);
+    expect(inspect(child.map(placement)).operational).toBe(true);
+    expect(blocks).toEqual(STARTER.modules.map(piece));
+  }
+  const custom = alongside({ ...locks[0], turn: 0 }, blocks);
+  expect(inspect(custom.map(placement)).buildable).toBe(true);
+});
+
+it('draws workers in local cells, halfway between successive host samples', () => {
+  const v = structuredClone(sample),
+    s = v.ships[1];
+  if (!s.own) throw Error('Missing starter');
+  s.workers[1].at = { ship: 1, from: { x: 1500, y: 1500 }, to: { x: 2500, y: 1500 }, start: 30, end: 40 };
+  expect(board(s, 35).crew[0]).toMatchObject({
+    id: 1,
+    x: 2,
+    y: 1.5,
+    target: { x: 2.5, y: 1.5 },
+    carrying: true,
+  });
 });

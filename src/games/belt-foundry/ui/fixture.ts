@@ -2,6 +2,7 @@
 import {
   BLUEPRINTS,
   CONTRACT,
+  CELL,
   GOOD_INFO,
   GOODS,
   PROJECT,
@@ -72,7 +73,13 @@ function ship(name: string, x: number, y: number, angle: number, stock: Stock): 
           task: id === 1 ? 'clear' : id === 2 ? 'energy' : null,
           step: id < 3 ? 'carrying' : null,
           stranded: false,
-          at: { ship: 1, from: { x: id, y: 1 }, to: { x: id, y: 1 }, start: 0, end: 0 },
+          at: {
+            ship: 1,
+            from: { x: (id + 0.5) * CELL, y: 1.5 * CELL },
+            to: { x: (id + 0.5) * CELL, y: 1.5 * CELL },
+            start: 0,
+            end: 0,
+          },
         },
       ]),
     ),

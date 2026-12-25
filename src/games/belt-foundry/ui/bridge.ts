@@ -1,9 +1,9 @@
 import { goals, Lesson } from './lesson';
 import { fitBelt, world } from './world';
 import { Live, buildSummary } from './match';
-import { type BeltSession, type View, toRadians, inspect } from '../shared';
-import { movement, poses, placement, displayTime, words, contents } from './presentation';
-import { Builder, blueprint, totals } from './builder';
+import { type BeltSession, type View, toRadians, inspect, STARTER } from '../shared';
+import { movement, poses, piece, placement, displayTime, words, contents } from './presentation';
+import { Builder, blueprint, totals, alongside } from './builder';
 import { Flight, type Target } from './flight';
 import { Exchange, good } from './exchange';
 import { paint } from './dom';
@@ -206,6 +206,19 @@ export class Bridge {
     el.addEventListener('keydown', (e) => this.keyboard(e), { signal });
     el.addEventListener('pointerdown', (e) => this.drag(e), { signal });
     if (session) {
+      if (session.mode === 'solo')
+        document.addEventListener(
+          'visibilitychange',
+          () => {
+            if (document.hidden && session.phase === 'playing' && !session.pause) {
+              session.askPause();
+              void session.save().catch((e) => {
+                if (!signal.aborted) this.toast(String(e));
+              });
+            }
+          },
+          { signal },
+        );
       let frame = 0,
         previous = 0,
         lastView = 0;
@@ -738,10 +751,18 @@ export class Bridge {
       }
       case 'overlay':
         return `${b.layers()}<p>Check the walkway to the airlock. Red marks a gap or blocked access. Dashes show planned modules.</p>${logistics(this.bay)}`;
-      case 'hull':
+      case 'hull': {
+        const locks = s.blocks.filter((m) => m.part === 'airlock' && s.own.modules[idOf(m)]?.built);
         return `${button('refit', 'Refit ' + s.name, 'build', !b.newHull ? 'active' : '')}
-        ${button('alongside', 'New hull alongside', 'ship', b.newHull ? 'active' : '')}
-        <p>Start a separate hull with an airlock beside the parent port, then extend a corridor. Switching clears the current drawing. Save a blueprint to keep it.</p>`;
+        <h3>Build alongside</h3>
+        ${locks.length ? '<p>Choose the parent airlock. Robots cross at this port until the new hull can launch.</p>' : '<p>Finish an airlock on the parent first.</p>'}
+        <div class="wrap">${locks.map((m) => button('port:' + idOf(m), ['Right', 'Bottom', 'Left', 'Top'][m.turn / 90] + ' · ' + m.x + ', ' + m.y, 'link', m === b.lock(s.blocks) ? 'active' : '')).join('')}</div>
+        ${button('alongside', 'Start with one airlock', 'ship', '', !locks.length)}
+        ${button('starter', 'Use Prospector layout', 'ship', 'go', !locks.length)}
+        ${button('sister', 'Copy ' + s.name, 'layers', '', !locks.length)}
+        <small>Changing the layout replaces your draft. Save a blueprint to keep it.</small>
+        ${button('blueprints', 'Blueprints', 'save')}`;
+      }
       case 'materials': {
         const bill = totals(d.parts, draft.pieces);
         const report = inspectLayout(b.newHull ? draft.pieces : [...s.blocks, ...draft.pieces]);
@@ -750,7 +771,7 @@ export class Bridge {
             m.glyph === 'lock' &&
             s.blocks.some((n) => n.glyph === 'lock' && Math.abs(m.x - n.x) + Math.abs(m.y - n.y) === 1),
         );
-        return `<h3>${draft.pieces.length} planned · ${b.newHull ? 'New hull' : 'Refit'}</h3>
+        return `<h3>${draft.pieces.length ? draft.pieces.length + ' planned · ' + (b.newHull ? 'New hull' : 'Refit') : esc(s.name) + ' · ' + words(s.own.activity)}</h3>
         ${buildSummary(this)}
         ${this.live?.shortages() ?? ''}
         ${!this.live && b.newHull && !paired ? '<p role="alert">Place an airlock alongside the parent port.</p>' : ''}
@@ -785,7 +806,7 @@ export class Bridge {
         } catch {
           saved = '<p>Storage unavailable</p>';
         }
-        return `<input name="blueprint" value="${esc(draft.name)}" maxlength="32" placeholder="Blueprint name" aria-label="Blueprint name">
+        return `<input name="blueprint" value="${esc(draft.name)}" maxlength="24" placeholder="Blueprint name" aria-label="Blueprint name">
         ${button('saveSketch', 'Save planned modules', 'save', 'go', !draft.pieces.length)}
         <h3>Load a copy</h3>${saved || '<p>No saved blueprints yet.</p>'}`;
       }
@@ -1070,8 +1091,35 @@ export class Bridge {
           b.overlay = arg;
           this.panel = '';
           break;
+        case 'port': {
+          const lock = s.blocks.find((m) => m.part === 'airlock' && idOf(m) === +arg);
+          if (!lock) break;
+          if (b.newHull && draft.pieces.some((m) => m.part === 'airlock'))
+            draft.update(alongside(lock, draft.pieces));
+          b.port = +arg;
+          if (b.newHull && draft.ghost?.part === 'airlock') b.select(d.parts, 'airlock', s.blocks);
+          if (b.newHull) this.fit();
+          break;
+        }
+        case 'starter':
+        case 'sister': {
+          const parent = b.lock(s.blocks);
+          if (!parent) break;
+          const plan = key === 'starter' ? STARTER.modules.map(piece) : s.blocks;
+          const layout = alongside(parent, plan);
+          if (draft.pieces.length && !confirm('Replace the current drawing?')) break;
+          b.newHull = true;
+          b.draft = new Draft();
+          b.draft.name = (key === 'starter' ? STARTER.name : s.name).slice(0, 19) + ' II';
+          b.draft.update(layout);
+          b.selected = undefined;
+          this.panel = '';
+          this.fit();
+          break;
+        }
         case 'alongside':
         case 'refit':
+          if (draft.pieces.length && !confirm('Replace the current drawing?')) break;
           b.newHull = key === 'alongside';
           b.draft = new Draft();
           b.selected = undefined;
@@ -1087,7 +1135,11 @@ export class Bridge {
           break;
         case 'load': {
           const copy = sketches()[Number(arg)];
-          draft.update(copy.plan.map((p) => blueprint(d.parts, p.part, p.x, p.y, p.turn)));
+          const plan = copy.plan.map((p) => blueprint(d.parts, p.part, p.x, p.y, p.turn));
+          const parent = b.lock(s.blocks);
+          draft.update(
+            b.newHull && parent && plan.some((p) => p.part === 'airlock') ? alongside(parent, plan) : plan,
+          );
           draft.name = copy.name + ' copy';
           draft.ghost = b.selected = undefined;
           this.panel = '';

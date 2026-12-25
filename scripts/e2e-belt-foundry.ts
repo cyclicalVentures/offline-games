@@ -84,6 +84,12 @@ async function match(p: Page, w: number) {
   await key('start');
   await p.locator('[data-surface=map]>svg').waitFor();
   await check('map', true);
+  if (w === 844) {
+    await background(p, true);
+    await p.getByText(/Paused · Asked/).waitFor();
+    await background(p, false);
+    await key('resume');
+  }
   await key('skip');
   await key('race');
   await check('race', w === 390);
@@ -101,6 +107,25 @@ async function match(p: Page, w: number) {
   await check('transfer', w === 390);
   await key('close');
   await key('page:build');
+  const bots = p.locator('[data-worker]');
+  assert.ok((await bots.count()) > 0);
+  if (w === 844) await check('deck', true);
+  await key('hull');
+  const top = p.locator('[data-do^="port:"]').filter({ hasText: 'Top' }).first();
+  await top.tap();
+  await key('starter');
+  await check('alongside', w === 844);
+  await key('materials');
+  assert.equal(await p.locator('[data-do="construct"]').isEnabled(), true);
+  await check('ship-cost');
+  await key('close');
+  await key('hull');
+  await p.locator('[data-do^="port:"]').filter({ hasText: 'Bottom' }).first().tap();
+  await key('close');
+  await check('switch-port');
+  await key('hull');
+  p.once('dialog', (d) => d.accept());
+  await key('refit');
   await key('part:corridor');
   await key('place');
   await key('materials');
@@ -121,6 +146,22 @@ async function match(p: Page, w: number) {
   await key('slot:0');
   await key('resume');
   await p.locator('[data-surface=map]>svg').waitFor();
+  if (w === 844) {
+    await key('page:build');
+    await key('hull');
+    await top.tap();
+    await key('starter');
+    await key('materials');
+    await key('construct');
+    await p.getByText('Hull #2 planned').waitFor();
+    await key('page:map');
+    await key('fleet');
+    await key('ship:2');
+    await key('page:build');
+    await key('materials');
+    await check('new-ship', true);
+    await key('close');
+  }
   await key('menu');
   await key('exit');
   await p.locator('.bf .home').waitFor();

@@ -35,3 +35,11 @@ On seed 7 the production browser entered through the game library, flew the Pros
 - The contract spy now verifies 13 intents, including stock limits and a line formation with two pose ghosts. It is independent of the production server.
 
 Mercury, please flag a two-phone capability export if the guest module path differs from `net/guest.ts`. At this revision real multiplayer, fighting and rival planning are not available. Fenix, the scoped changes to the shared library are one game record, an async route and the grid rules. Merge those hunks around your pending lobby lifecycle. The match delegates real phone pairing to `BeltSession.pair()`. No npm or service worker changes.
+
+### Two airlocks · 02:47 UTC
+
+Merged Mercury's `5a58e92` unchanged. UI checks passed using the new two-port starter. On a fresh solo game after resuming, the browser picked the upper port, turned and aligned the starter layout, switched ports, checked clearance, then queued the second hull and selected it in Fleet. Materials uses the host shortage, shows linked stock, goods in transit and depot inventory, and opens a reviewable purchase ticket. Access, unknown obstacles and availability can change, so only the host commits.
+
+A solo visibility change asks the session to pause and save. Playwright verified this with a synthetic background event. On-deck robot sample positions are already world units from the hull origin, including the half-cell offset. The game now converts these with CELL and interpolates the current host segment. No animation loops substitute for work.
+
+The game-specific [interface guide](frontend/DESIGN.md) is separate from the launcher. Original cover, sky and material sprites live in `src/games/belt-foundry/art` alongside the image generation prompts. Game icons, modules, charts, waypoints and tile overlays are drawn in code.
