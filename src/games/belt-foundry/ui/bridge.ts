@@ -36,7 +36,17 @@ import { Editor } from './editor';
 import { step, stepper } from './widgets';
 import { message, newAttack, noticeText, reliefTime, replacement } from './match';
 import { Contact, Haul, owned, project, ready, stances, transfers, weapon } from './controls';
-import { cells, bots, roomInfo, filterList, ghostInfo, systems, stocks, production } from './inspection';
+import {
+  cells,
+  bots,
+  roomInfo,
+  filterList,
+  ghostInfo,
+  plannedRoom,
+  systems,
+  stocks,
+  production,
+} from './inspection';
 import { Lesson, nextBatch } from './lesson';
 import { displayTime, contents, words, instruments } from './presentation';
 import { bill, outstanding } from './parts';
@@ -1038,7 +1048,7 @@ export class Bridge {
           body: `
         ${bill(v, id, outstanding(s), v.practice)}
         ${Object.entries(s.ghosts)
-          .map(([k, m]) => button('module:' + k, MODULES[m.type].name + ' · ' + contents(m.wanting)))
+          .map(([k, m]) => button('module:' + k, plannedRoom(m)))
           .join('')}
         ${Object.values(s.modules)
           .filter((m) => m.leaving || m.moveTo)

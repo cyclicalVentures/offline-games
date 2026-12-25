@@ -180,8 +180,20 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
     ${facts(m.type)}`;
 }
 
+function waitReason(g: GhostView) {
+  return {
+    materials: units(g.wanting) ? 'Waiting for parts' : 'All parts on site',
+    support: 'Waiting for a connecting room',
+    space: 'Waiting for clear space',
+    stop: 'Stop the ship to finish',
+  }[g.waits];
+}
+export function plannedRoom(g: GhostView) {
+  const detail = g.waits === 'materials' && units(g.wanting) ? contents(g.wanting) : waitReason(g);
+  return MODULES[g.type].name + ' · ' + detail;
+}
 export function ghostInfo(g: GhostView) {
-  return `<b class="gold">${{ materials: 'Waiting for parts', support: 'Waiting for a connecting room', space: 'Waiting for clear space', stop: 'Stop the ship to finish' }[g.waits]}</b>
+  return `<b class="gold">${waitReason(g)}</b>
     <p>On site · ${contents(g.delivered)}<br>On the way · ${contents(g.incoming)}</p><h3>Still needed</h3>${stocks(g.wanting, 'Fully supplied')}
     ${facts(g.type)}${button('construction', 'All construction', 'build')}`;
 }
