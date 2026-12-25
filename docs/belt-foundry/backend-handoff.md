@@ -152,7 +152,7 @@ await session.start(); // host, once lobby.canStart
 - Only the phone that started the match can take its seat again, from Saved matches or from Join. The host cannot swap guests mid-match.
 - A second window on the same save is turned away with a message.
 - The guest never learns the map seed. `lobby.options.seed` is null there.
-- Both phones need the same parts, prices and rules. If they differ, both are told to update. Different builds with the same rules can play.
+- Both phones need the same parts, prices and rules. If they differ, `link.state` becomes `lost` on both, and `link.problem` tells both players to update. Different builds with the same rules can play. A saved match goes on once both are updated.
 - `close()` rejects once if the phone cannot save. Calling it again leaves anyway.
 
 `openTable()` in `net/fixture.ts` gives you both phones on one hand-turned clock, with a road you can cut:

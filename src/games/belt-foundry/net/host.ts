@@ -260,6 +260,8 @@ export class HostSession implements BeltSession {
       line,
       {
         admit: (hello) => this.admit(hello),
+        // Hanging up first keeps the reason. The guest's own goodbye would replace it.
+        refused: (problem) => this.leave(problem),
         command: (envelope) => this.command(envelope),
         ready: (on) => {
           if (this.phase !== 'lobby') return;

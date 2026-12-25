@@ -47,6 +47,7 @@ class TestLine implements Line {
   async close() {
     this.lost = true;
     this.up = false;
+    this.road.leave(this.other);
   }
 }
 
@@ -96,6 +97,16 @@ export class Road {
     this.cut();
     this.ends![who === 'host' ? 1 : 0].away = true;
     this.each(() => {});
+  }
+  /** One phone hung up. The other hears of it after everything sent before, in the words of the real link. */
+  leave(other: TestLine) {
+    this.clock.after(this.delay, () => {
+      if (other.lost) return;
+      other.up = false;
+      other.lost = true;
+      other.problem = 'The other phone left the table. Pair again when it returns.';
+      other.changed();
+    });
   }
   /** The road is gone for good. */
   lose() {

@@ -31,6 +31,8 @@ export interface Desk {
     version: string;
     name: string;
   }): { match: string; seat: Seat; next: number; table: Table } | string;
+  /** This phone was turned away. The player here has to hear the reason as well. */
+  refused(problem: string): void;
   command(envelope: unknown): Promise<Receipt> | null;
   ready(on: boolean): void;
   askPause(): void;
@@ -144,7 +146,10 @@ export class Remote {
     if (token === this.token && this.epoch) return;
     this.token = token;
     const seat = this.desk.admit({ version, name });
-    if (typeof seat === 'string') return this.send({ t: 'refused', token, problem: seat });
+    if (typeof seat === 'string') {
+      this.send({ t: 'refused', token, problem: seat });
+      return this.desk.refused(seat);
+    }
     this.epoch = crypto.getRandomValues(new Uint32Array(1))[0] || 1;
     this.view = null;
     this.version = '';

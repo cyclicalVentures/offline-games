@@ -455,20 +455,62 @@ describe('seats', () => {
     expect(bought(table)).toEqual(ONCE);
   });
 
-  it('need the same rules on both phones, and say so', async () => {
-    const table = openTable();
-    table.road.watch = (_, message) => {
-      const inside = decode(message);
-      if (!('value' in inside) || (inside.value as GuestMessage).t !== 'hello') return true;
-      return encode({ ...(inside.value as GuestMessage & { t: 'hello' }), version: '1.old' });
+  describe('need the same rules on both phones', () => {
+    /** Makes the guest introduce itself as another build, and notes all the host tells it. */
+    const outdated = (table: Table, old: (version: string[]) => string[]) => {
+      const { heard } = tap(table);
+      const { watch } = table.road;
+      table.road.watch = (from, message, fast) => {
+        const inside = decode(message);
+        if (!('value' in inside) || (inside.value as GuestMessage).t !== 'hello')
+          return watch(from, message, fast);
+        const hello = inside.value as GuestMessage & { t: 'hello' };
+        return encode({ ...hello, version: old(hello.version.split('.')).join('.') });
+      };
+      return heard;
     };
-    await table.pair();
-    await table.advance(3);
-    expect(table.guest.link).toMatchObject({
-      state: 'lost',
-      problem: expect.stringContaining('different versions'),
+    const UPDATE = { state: 'lost', problem: expect.stringMatching(/different versions.*Update both/) };
+
+    it.each([
+      ['contract', ([, ...rest]: string[]) => ['0', ...rest]],
+      ['rules', ([contract, , , catalog]: string[]) => [contract, '1', '1', catalog]],
+      ['catalogue', (version: string[]) => [...version.slice(0, -1), 'other']],
+    ])('and tell both players when the %s differs', async (_, old) => {
+      const table = openTable();
+      const heard = outdated(table, old);
+      await table.pair();
+      await table.advance(30);
+      expect(table.host.link).toMatchObject(UPDATE);
+      expect(table.guest.link).toMatchObject(UPDATE);
+      expect(table.host.lobby).toMatchObject({ canStart: false, seats: [{}, { connected: false }] });
+      // Nothing about the match leaves the host, and nothing is saved.
+      expect([...new Set(heard.map((m) => m.t))].sort()).toEqual(['again', 'refused']);
+      for (const { store } of [table.phones.host, table.phones.guest]) expect(await store.list()).toEqual([]);
     });
-    expect(table.host.lobby.canStart).toBe(false);
+
+    it('also in a saved match, which goes on once both are updated', async () => {
+      const table = openTable();
+      await table.start({ rivals: 0 }, shop);
+      const cash = table.guest.view!.me.cash;
+      const { watch } = table.road;
+      table.road.lose();
+      await table.advance(2);
+      outdated(table, (version) => [...version.slice(0, -1), 'other']);
+      await table.pair();
+      await table.advance(30);
+      expect(table.host.link).toMatchObject(UPDATE);
+      expect(table.guest.link).toMatchObject(UPDATE);
+      expect(table.host.pause).toMatchObject({ reason: 'disconnected', waitingFor: [1] });
+      table.road.watch = watch;
+      await table.pair();
+      await table.advance(40);
+      expect([table.host.link, table.guest.link]).toMatchObject([
+        { state: 'connected', problem: '' },
+        { state: 'connected', problem: '' },
+      ]);
+      expect(table.host.pause).toBeNull();
+      expect(table.guest.view!.me.cash).toBe(cash);
+    });
   });
 
   it('open in one window at a time', async () => {
