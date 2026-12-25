@@ -1,21 +1,45 @@
 import { RAW, distance, type Command } from '../../shared';
-import { STELLIUM, unseen } from './fog';
+import { STELLIUM, searchTimes, unseen } from './fog';
 import type { Orders } from './foreman';
 import type { Mind } from './mind';
 import { flight, reach, type Survey } from './survey';
 
-/** Ore it needs that no rock it knows of holds. */
-export function uncharted(s: Survey, { needs }: Orders): number[] {
+/** Credits a second a search is worth once missing ore holds everything up. About as much as fair digging. */
+const URGENT = 8;
+
+/** Ore on resting rocks it knows of. */
+export function charted({ view }: Survey): number[] {
   const known = RAW.map(() => 0);
-  for (const deposit of Object.values(s.view.deposits))
+  for (const deposit of Object.values(view.deposits))
     if (deposit.leaves === null) RAW.forEach((good, g) => (known[g] += deposit.stock[good] ?? 0));
-  return RAW.flatMap((_, g) => (needs.short[g] > known[g] ? [g] : []));
+  return known;
 }
+
+/**
+ * Ore that holds everything up and that no rock it knows of has, by kind. A
+ * search takes a while, so a kind it has never found counts some time before the
+ * end of the project depends on it.
+ */
+export function dearth(s: Survey, mind: Mind, { needs, soon }: Orders): number[] {
+  const known = charted(s);
+  const times = searchTimes(s.view, s.means.sight, s.motion.speed / 1000);
+  return RAW.map((_, g) => {
+    const now = Math.max(0, soon.short[g] - known[g]);
+    return now || known[g] || mind.finish >= 2 * times[g] ? now : needs.short[g];
+  });
+}
+
+/**
+ * What looking for more ore is worth now, in credits a second. Digging what it
+ * knows comes first, because a good find often turns up on the way.
+ */
+export const searchValue = (s: Survey, mind: Mind, orders: Orders) =>
+  dearth(s, mind, orders).some((n) => n > 0) ? URGENT : 0;
 
 /** Flies to where it can lift the most fog for the time that takes. */
 export function scout(s: Survey, mind: Mind, orders: Orders): Command[] {
-  if (s.ship.route.length) return [];
-  const missing = uncharted(s, orders);
+  const known = charted(s);
+  const missing = RAW.flatMap((_, g) => (orders.needs.short[g] > known[g] ? [g] : []));
   if (!missing.length) return [];
   const { radius } = s.view.map;
   const dark = unseen(

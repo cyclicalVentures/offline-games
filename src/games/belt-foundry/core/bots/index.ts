@@ -3,10 +3,14 @@ import { perform } from '../orders';
 import { roll } from '../random';
 import { viewFor } from '../seat';
 import type { State } from '../state';
+import { bargain } from './deals';
 import { builds, errand, finale, ordersFor, recipes, wake } from './foreman';
+import { guard, wishes } from './guard';
 import { newMind, type Mind } from './mind';
 import { think } from './planner';
+import { watchRocks } from './rocks';
 import { outlookOf, survey, watchCrew } from './survey';
+import { trace } from './trace';
 import { trade } from './trader';
 
 /** Skill changes how often a rival looks, how many ideas it weighs and how well it guesses. Nothing else. */
@@ -33,6 +37,7 @@ export function runBots(state: State) {
 export function decide(view: View, mind: Mind, dice: () => number, skill: Skill): Command[] {
   const { tries, noise } = SKILLS[skill];
   mind.looks++;
+  watchRocks(view, mind);
   const s = survey(view, mind);
   if (!s || !s.means.robots) return [];
   mind.ship = s.id;
@@ -40,13 +45,16 @@ export function decide(view: View, mind: Mind, dice: () => number, skill: Skill)
   const last = finale(s);
   if (last) return last;
   const outlook = outlookOf(s, mind);
-  think(outlook, mind, tries, () => (noise ? 1 + (dice() * 2 - 1) * noise : 1));
+  const guess = () => (noise ? 1 + (dice() * 2 - 1) * noise : 1);
+  const idea = think(outlook, mind, s.tick, tries, guess, wishes(s, mind));
+  trace.listen?.({ seat: view.seat, tick: s.tick, about: 'plan', ...idea });
+  bargain(s, mind, outlook);
   const orders = ordersFor(s, mind);
   return [
     ...wake(s),
     ...recipes(s, mind, orders),
     ...builds(s, mind, orders),
-    ...errand(s, mind, orders),
+    ...(guard(s, mind) ?? errand(s, mind, orders)),
     ...trade(s, mind, orders, outlook),
   ];
 }

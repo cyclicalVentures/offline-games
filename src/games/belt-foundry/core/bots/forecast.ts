@@ -66,6 +66,10 @@ export interface Forecast {
 }
 
 export const HORIZON = 5400;
+/** Goods flow in fractions here, so this much too little still counts as enough. */
+const ENOUGH = 1e-4;
+/** Ore it digs beyond what it lacks, while it is there. */
+const SPARE = 5;
 /** Robots rarely have full hands. */
 const LOAD = 3;
 /** Seconds to install a project module once its parts are there. */
@@ -138,6 +142,9 @@ export function forecast(outlook: Outlook, plan: readonly ModuleType[], limit = 
   /** The site each good comes from now, and what is left there. */
   const site = outlook.ore.map(() => 0);
   const ore = Float64Array.from(outlook.ore, (sites) => sites[0]?.units ?? 0);
+  /** Seconds of flight before it can dig there, and the units it can dig before it has to fly again. */
+  const way = Float64Array.from(outlook.ore, (sites) => sites[0]?.travel ?? 0),
+    haul = new Float64Array(RAWS);
   const types = [...outlook.sites.map((s) => s.type), ...plan];
   const parts = [...outlook.sites.map((s) => s.missing), ...plan.map(partsFor)];
   /** When each module is finished. -1 while it waits for parts, 0 once it works. */
@@ -153,12 +160,18 @@ export function forecast(outlook: Outlook, plan: readonly ModuleType[], limit = 
     free = new Float64Array(KINDS),
     runs = new Float64Array(COUNT),
     busy = new Float64Array(SECTORS.length),
-    dig = new Float64Array(RAWS);
+    dig = new Float64Array(RAWS),
+    lack = new Float64Array(RAWS);
   let supply = outlook.supply;
-  let left = 0;
+  let left = 0,
+    before = 0,
+    pace = 0;
 
   for (let time = 0, step = 10; time < limit; time += step) {
     if (time >= 120) step = 20;
+    // Seconds of work done in the last step, and what was left after it.
+    pace = before - left;
+    before = left;
     if (supply && time >= supply.in) {
       for (let g = 0; g < KINDS; g++) stock[g] += supply.goods[g];
       supply = null;
@@ -179,7 +192,7 @@ export function forecast(outlook: Outlook, plan: readonly ModuleType[], limit = 
         if (due[i] === 0) continue;
         const need = parts[i];
         let ready = passed < 3;
-        for (let g = 0; g < KINDS && ready; g++) ready = free[g] >= need[g] - 1e-9;
+        for (let g = 0; g < KINDS && ready; g++) ready = free[g] >= need[g] - ENOUGH;
         if (ready) {
           for (let g = 0; g < KINDS; g++) {
             stock[g] -= need[g];
@@ -226,10 +239,16 @@ export function forecast(outlook: Outlook, plan: readonly ModuleType[], limit = 
       left += short * 3;
       // Dig for whatever runs out first.
       if (ore[g] <= 0) continue;
+      lack[g] = short;
       need += dig[g] = short / (2 + stock[g]);
       kinds++;
     }
-    if (!open) return { finish: time + INSTALL, late: false };
+    // Shares of a crumb never quite reach zero, so the last half second of work counts as done.
+    if (!open || (left < 0.5 && !waiting && !building)) {
+      // It was done somewhere within the last step.
+      const spare = pace > before ? step * (1 - before / pace) : 0;
+      return { finish: time - spare + INSTALL, late: false };
+    }
 
     // Factories that compete for a good or a machine share it by what is still needed.
     busy.fill(0);
@@ -257,37 +276,50 @@ export function forecast(outlook: Outlook, plan: readonly ModuleType[], limit = 
       const load = Math.max(8, (means.hold * 0.6) / kinds);
       for (let g = 0; g < RAWS; g++) {
         if (!dig[g]) continue;
-        const { travel, units } = outlook.ore[g][site[g]];
-        // Better sensors shorten a search, not a flight.
-        const search = site[g] === outlook.ore[g].length - 1 ? outlook.means.sight / means.sight : 1;
-        const hop = (travel * slower * search) / Math.min(load, units);
-        dig[g] = Math.min((step * dig[g]) / need / (3 / means.arms + hop), ore[g]);
+        let time = (step * dig[g]) / need;
+        dig[g] = 0;
+        if (way[g] > 0) {
+          // Better sensors shorten a search, not a flight.
+          const search = site[g] === outlook.ore[g].length - 1 ? outlook.means.sight / means.sight : 1;
+          const hop = Math.min(time, way[g] * slower * search);
+          way[g] -= hop / (slower * search);
+          time -= hop;
+          flown += hop;
+          if (way[g] > 1e-6) continue;
+          way[g] = 0;
+          haul[g] = load;
+        }
+        dig[g] = Math.min((time * means.arms) / 3, ore[g], haul[g], lack[g] + SPARE);
         mined += dig[g];
-        flown += dig[g] * hop;
       }
     }
     const space = Math.max(0, means.hold - held);
     const fits = mined > space ? space / mined : 1;
     // At full power engines burn a third of what they push. Most of a flight is coasting.
-    const burnt = (flown * fits * means.thrust) / 8;
+    const burnt = (flown * means.thrust) / 8;
     trips += mined * fits * 0.5 + burnt / PACKET;
     energy += mined * fits * 60 + burnt;
 
     // Robots and reactors serve everyone, so a shortage slows everything alike.
     const crew = ((Math.max(0.5, means.robots - building) * step) / trip) * 0.9;
-    const pace = Math.min(1, crew / Math.max(1e-9, trips), (means.output * step) / Math.max(1e-9, energy));
+    const share = Math.min(1, crew / Math.max(1e-9, trips), (means.output * step) / Math.max(1e-9, energy));
     for (let i = 0; i < COUNT; i++) {
-      const batches = runs[i] * pace;
+      const batches = runs[i] * share;
       if (!batches) continue;
       for (let k = FIRST[i]; k < FIRST[i + 1]; k++) stock[USED[k]] -= batches * AMOUNT[k];
       stock[GOOD[i]] += batches * OUTPUT[i];
     }
     if (mined)
       for (let g = 0; g < RAWS; g++) {
-        const n = dig[g] * fits * pace;
+        const n = dig[g] * fits * share;
         stock[g] += n;
         ore[g] -= n;
-        if (ore[g] < 0.01 && site[g] + 1 < outlook.ore[g].length) ore[g] = outlook.ore[g][++site[g]].units;
+        haul[g] -= n;
+        if (ore[g] < 0.01 && site[g] + 1 < outlook.ore[g].length) {
+          ore[g] = outlook.ore[g][++site[g]].units;
+          haul[g] = 0;
+        }
+        if (n && haul[g] < 0.01) way[g] = outlook.ore[g][site[g]].travel;
       }
   }
   return { finish: HORIZON + left, late: true };

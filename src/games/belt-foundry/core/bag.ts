@@ -1,10 +1,12 @@
-import { GOODS, MADE, RECIPES, type Good, type MadeGood, type Stock } from '../shared';
+import { GOODS, GOOD_INFO, MADE, RECIPES, type Good, type MadeGood, type Stock } from '../shared';
 
 /** Whole units by position in `GOODS`. The simulation's own form of a `Stock`. */
 export type Bag = number[];
 export const KINDS = GOODS.length;
 export const indexOf = Object.fromEntries(GOODS.map((good, i) => [good, i])) as Record<Good, number>;
 export const STEEL = indexOf.steel;
+/** What each good is worth, in cents, before anyone has traded it. */
+export const REFERENCE = GOODS.map((good) => GOOD_INFO[good].reference);
 
 export const bag = (stock: Stock = {}): Bag => GOODS.map((good) => stock[good] ?? 0);
 export function total(b: Bag): number {

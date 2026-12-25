@@ -3,9 +3,11 @@ import {
   GRID_MAX,
   GRID_MIN,
   MODULES,
+  PROJECT,
   cellsOf,
   frontOf,
   inspect,
+  isProject,
   type Cell,
   type ModuleType,
   type OwnShipView,
@@ -21,8 +23,9 @@ const inside = (x: number, y: number) => x >= GRID_MIN && y >= GRID_MIN && x <= 
 /** Longest walkway to add for one module. */
 const REACH = 5;
 const FAR = 99;
-/** How many of the best places get the full check. */
-const CHECKED = 30;
+/** How many of the best places get the full check, and how many may fail it for lack of room for the project. */
+const CHECKED = 30,
+  CRAMPED = 6;
 /** Rocks measure two to four cells from the middle to the edge, large wrecks up to seven. */
 const ROCKS = [2, 3, 4.2, 7].map((n) => n * CELL);
 const reachable = (parts: readonly Placed[], pivot: Cell) => {
@@ -117,7 +120,7 @@ interface Spot {
 /**
  * Finds a place for a module on a hull, with any walkway it needs. Prefers a
  * short walk to energy and cargo, little extra corridor and a compact ship,
- * and always leaves a way to keep growing. Null when nothing fits.
+ * and always leaves room for the rest of the project. Null when nothing fits.
  */
 export function fit(
   ship: Pick<OwnShipView, 'modules' | 'pivot'>,
@@ -125,6 +128,38 @@ export function fit(
   project: ProjectSpec,
 ): Placed[] | null {
   const parts = Object.values(ship.modules).map(({ type, x, y, rot }): Placed => ({ type, x, y, rot }));
+  /** Project modules that still need a place after this one. */
+  const later = PROJECT.filter((t) => t !== type && !parts.some((p) => p.type === t));
+  let cramped = 0;
+  const search = (arms: boolean) =>
+    find(parts, ship.pivot, type, project, { grow: !isProject(type) || later.length > 0, arms }, (grown) => {
+      let hull = grown;
+      for (const [i, next] of later.entries()) {
+        const rules = { grow: i < later.length - 1, arms: false };
+        const modules = find(hull, ship.pivot, next, project, rules, () => true);
+        if (!modules) return ++cramped >= CRAMPED ? null : false;
+        hull = [...hull, ...modules];
+      }
+      return true;
+    });
+  // The project comes before everything else, so at the end it may cost an arm.
+  return search(true) ?? (isProject(type) ? search(false) : null);
+}
+
+/** Whether a way to keep growing has to stay open, and every arm has to go on reaching its rock. */
+interface Rules {
+  grow: boolean;
+  arms: boolean;
+}
+/** The best place for one module. `accept` has the last word, and ends the search with null. */
+function find(
+  parts: readonly Placed[],
+  pivot: Cell,
+  type: ModuleType,
+  project: ProjectSpec,
+  rules: Rules,
+  accept: (grown: Placed[]) => boolean | null,
+): Placed[] | null {
   const deck = deckOf(parts);
   const { use } = deck;
   // Free cells a new corridor could reach, with the way back to the walkway.
@@ -153,10 +188,9 @@ export function fit(
   }
 
   const def = MODULES[type];
-  const px = ship.pivot.x / CELL,
-    py = ship.pivot.y / CELL;
-  const outward = !!(def.mining || def.weapon);
-  const rots: Rot[] = def.thrust ? [2] : outward || def.w === def.h ? [0] : [0, 1];
+  const px = pivot.x / CELL,
+    py = pivot.y / CELL;
+  const rots: Rot[] = def.thrust ? [2] : def.mining || def.weapon || def.w === def.h ? [0] : [0, 1];
   const spots: Spot[] = [];
   for (const cell of queue) {
     const cx = (cell % SIZE) + GRID_MIN,
@@ -181,7 +215,7 @@ export function fit(
           let score = base + Math.sqrt(mx * mx + my * my) * 0.8;
           if (def.reactor || def.hold) score += works * 1.2;
           // Arms and engines belong on the outside, facing the way the ship flies.
-          if (outward) score -= mx * 0.8;
+          if (def.mining) score -= mx * 0.8;
           if (def.thrust) score += mx * 0.5;
           spots.push({ score, cell, x, y, rot });
         }
@@ -189,7 +223,7 @@ export function fit(
   }
   spots.sort((a, b) => a.score - b.score || a.cell - b.cell || a.x - b.x || a.y - b.y || a.rot - b.rot);
   const before = inspect(parts, project).issues.length;
-  const arms = reachable(parts, ship.pivot) + (def.mining ? 1 : 0);
+  const arms = rules.arms ? reachable(parts, pivot) + (def.mining ? 1 : 0) : 0;
   let tried = 0;
   for (const spot of spots) {
     if (tried++ >= CHECKED) break;
@@ -202,7 +236,7 @@ export function fit(
     const path: number[] = [];
     for (let step = spot.cell; steps[step] > 0; step = back[step]) path.unshift(step);
     if (path.some((c) => body.has(c) || ahead.has(c))) continue;
-    if (!canGrow(deck, body, ahead, path)) continue;
+    if (rules.grow && !canGrow(deck, body, ahead, path)) continue;
     const modules = [
       ...path.map((c): Placed => ({
         type: 'corridor',
@@ -216,7 +250,10 @@ export function fit(
     const layout = inspect(grown, project);
     if (!layout.buildable || layout.issues.length > before) continue;
     // Never build so far out that a mining arm can no longer reach its rock.
-    if (reachable(grown, ship.pivot) >= arms) return modules;
+    if (arms && reachable(grown, pivot) < arms) continue;
+    const verdict = accept(grown);
+    if (verdict === null) return null;
+    if (verdict) return modules;
   }
   return null;
 }

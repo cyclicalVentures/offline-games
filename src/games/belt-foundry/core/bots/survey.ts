@@ -5,19 +5,24 @@ import {
   RAW,
   bomOf,
   distance,
+  flightTime,
   type DepositView,
   type ModuleDef,
   type ModuleId,
+  type Motion,
   type OwnModuleView,
   type OwnShipView,
+  type Sector,
   type ShipId,
   type View,
 } from '../../shared';
 import { BATCHES, bag, indexOf, pour, total, type Bag } from '../bag';
 import { BARE_SIGHT } from '../rules';
+import { owing, withDeal } from './deals';
 import { searchTimes } from './fog';
-import { SECTORS, add, type Means, type Outlook } from './forecast';
+import { BASIC, SECTORS, add, partsFor, type Means, type Outlook } from './forecast';
 import type { Mind } from './mind';
+import { remaining } from './rocks';
 
 export interface Fitted {
   id: ModuleId;
@@ -39,13 +44,17 @@ export interface Survey {
   space: number;
   /** Own goods at the depot that no order or robot has claimed. */
   depot: Bag;
+  /** Own goods at the depot in open sell orders. */
+  offered: Bag;
   /** Parts that modules on the way still lack. */
   sites: { id: ModuleId; type: OwnModuleView['type']; missing: Bag; work: number }[];
   /** Parts for project modules that have not been started. */
   project: Bag;
   means: Means;
-  /** Cells the ship covers in a second with its present load. */
-  speed: number;
+  /** Sectors it can work in, by position in `SECTORS`: it has a factory, or all it takes to get one. */
+  able: boolean[];
+  /** How the ship handles with its present load. */
+  motion: Motion;
 }
 
 export const reach = (from: { x: number; y: number }, to: { x: number; y: number }) =>
@@ -85,7 +94,8 @@ export function survey(view: View, mind: Mind): Survey | null {
     sight: BARE_SIGHT / CELL,
   };
   for (const { id, module, def } of parts) {
-    if (module.input) pour(aboard, bag(module.input));
+    // What a gun has loaded stays there.
+    if (module.input && !def.weapon) pour(aboard, bag(module.input));
     if (module.output && !def.hold) pour(aboard, bag(module.output));
     if (!module.built) {
       if (module.status !== 'removing')
@@ -116,6 +126,9 @@ export function survey(view: View, mind: Mind): Survey | null {
   pour(loose, bag(ship.cargo.held), -1);
   const depot = bag(view.me.depot.stock);
   pour(depot, bag(view.me.depot.held), -1);
+  const offered = bag();
+  for (const { side, state, good, qty, filled } of Object.values(view.me.orders))
+    if (side === 'sell' && (state === 'open' || state === 'waiting')) offered[indexOf[good]] += qty - filled;
   return {
     view,
     tick: view.tick,
@@ -126,31 +139,71 @@ export function survey(view: View, mind: Mind): Survey | null {
     loose,
     space: ship.cargo.capacity - total(bag(ship.cargo.stock)) - ship.cargo.incoming,
     depot,
+    offered,
     sites,
     project,
     means,
-    speed: Math.max(0.3, ship.motion.speed / 1000),
+    able: sectorsFor(
+      means,
+      sites,
+      aboard.map((n, g) => n + depot[g]),
+    ),
+    motion: ship.motion.speed ? ship.motion : CREEP,
   };
 }
 
-/** Seconds to fly this many cells, with time to turn, brake and line up. */
-export const flight = (survey: Survey, cells: number) => (cells < 3 ? 0 : 5 + cells / survey.speed);
+const sectorOf = (good: number) => SECTORS.indexOf(BATCHES[good]!.sector as Sector);
+/** Sectors with a factory, and those that will have one as soon as robots get round to it. */
+function sectorsFor(means: Means, sites: Survey['sites'], have: Bag): boolean[] {
+  const able = SECTORS.map(
+    (sector, i) =>
+      means.lines[i] > 0 ||
+      sites.some(({ type, missing }) => MODULES[type].factory?.sector === sector && !total(missing)),
+  );
+  const left = [...have];
+  for (let i = 0; i < SECTORS.length; i++) {
+    if (able[i]) continue;
+    const parts = partsFor(BASIC[SECTORS[i]]);
+    if (!parts.every((n, g) => n <= Math.max(0, left[g]) || (BATCHES[g] && able[sectorOf(g)]))) continue;
+    pour(left, parts, -1);
+    able[i] = true;
+    // This one may make what an earlier one lacks.
+    i = -1;
+  }
+  return able;
+}
+/** True for ore and for goods from a sector it can work in. */
+export const canMake = (s: Pick<Survey, 'able'>, good: number) => !BATCHES[good] || s.able[sectorOf(good)];
+
+/** What it counts on while its thrusters are out of energy. */
+const CREEP: Motion = { speed: 300, accel: 60, brake: 40, turn: 1000 };
+/** Seconds to fly this many cells and stop there. */
+export const flight = (s: Survey, cells: number) => (cells < 3 ? 0 : flightTime(s.motion, cells * CELL, 0)!);
+/** Seconds until its arms could reach a deposit. Infinity when that drifts away too fast. */
+export function toRock(s: Survey, deposit: DepositView): number {
+  const { x, y } = placeOf(deposit, s.tick);
+  const far = distance(s.ship.x, s.ship.y, x, y);
+  // It stops beside the rock, not on top of it.
+  const way = Math.max(0, far - s.ship.radius - deposit.radius) / Math.max(1, far);
+  return flightTime(s.motion, (x - s.ship.x) * way, (y - s.ship.y) * way, deposit.vx, deposit.vy) ?? Infinity;
+}
 
 /** The forecast's view of the match: own means, own goods and the ore it knows about. */
 export function outlookOf(s: Survey, mind: Mind): Outlook {
   const { view } = s;
   const ore: Outlook['ore'] = RAW.map(() => []);
   for (const deposit of Object.values(view.deposits)) {
-    const travel = flight(s, reach(s.ship, placeOf(deposit, s.tick)));
+    const travel = toRock(s, deposit);
     // A drifting rock counts only while there is time to work it.
     if (deposit.leaves !== null && s.tick + (travel + 20) * 10 > deposit.leaves) continue;
+    const left = remaining(view, mind, deposit, travel);
     RAW.forEach((good, g) => {
-      const units = deposit.stock[good] ?? 0;
-      if (units) ore[g].push({ units, travel: Math.max(6, travel) });
+      const units = (deposit.stock[good] ?? 0) * left;
+      if (units >= 1) ore[g].push({ units, travel: Math.max(6, travel) });
     });
   }
   // What it has not found yet should turn up after a search.
-  const search = searchTimes(view, s.means.sight, s.speed);
+  const search = searchTimes(view, s.means.sight, s.motion.speed / CELL);
   ore.forEach((sites, g) => {
     sites.sort((a, b) => a.travel - b.travel);
     sites.splice(6);
@@ -159,7 +212,7 @@ export function outlookOf(s: Survey, mind: Mind): Outlook {
   return {
     means: s.means,
     stock: s.aboard,
-    project: s.project,
+    project: withDeal(s.project, owing(s, mind.deal)),
     sites: s.sites,
     ore,
     trip: tripOf(mind),

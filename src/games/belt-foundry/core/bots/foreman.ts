@@ -1,11 +1,11 @@
 import {
   GOODS,
-  GOOD_INFO,
   MODULES,
   PROJECT,
   RAW,
   bomOf,
   isProject,
+  quote,
   type Command,
   type MadeGood,
   type ModuleId,
@@ -13,16 +13,19 @@ import {
   type Placed,
   type Stock,
 } from '../../shared';
-import { BATCHES, KINDS, STEEL, bag, indexOf, pour, total, type Bag } from '../bag';
+import { BATCHES, KINDS, REFERENCE, STEEL, bag, indexOf, pour, total, type Bag } from '../bag';
+import { owing, type Deal } from './deals';
 import { SECTORS, partsFor } from './forecast';
 import { fit } from './fit';
 import { hold, waits, type Errand, type Mind } from './mind';
 import { workBack, type Needs } from './needs';
-import { scout } from './scout';
-import { flight, placeOf, reach, type Survey } from './survey';
+import { remaining } from './rocks';
+import { scout, searchValue } from './scout';
+import { canMake, flight, placeOf, reach, toRock, type Survey } from './survey';
+import { trace } from './trace';
 
 const RAWS = RAW.length;
-const worth = GOODS.map((good) => GOOD_INFO[good].reference / 100);
+const worth = REFERENCE.map((cents) => cents / 100);
 
 /** What the works is after right now. Worked out once a look and shared by every decision. */
 export interface Orders {
@@ -42,11 +45,15 @@ export interface Orders {
   stuck: Bag;
   /** Goods to sell for that, even though it could use them later. */
   raise: Bag;
+  /** Goods it still has to bring to the exchange for a buyer. */
+  due: Bag;
 }
 
 /** How much of the plan it gathers parts for. The rest may still change. */
 const AHEAD = 3;
 const RESERVE = 5;
+/** The most it pays for something it cannot do without, next to the usual price. */
+export const DESPERATE = 3;
 /** Units aboard to aim for, round by round, until the holds are spoken for. */
 const ROUNDS: readonly { raw: number; basic: number; advanced: number }[] = [
   { raw: 6, basic: 4, advanced: 2 },
@@ -60,7 +67,13 @@ const LAST_BASIC = indexOf.wafer;
 
 export function ordersFor(s: Survey, mind: Mind): Orders {
   const bill = [...s.project],
-    next = bag();
+    next = bag(),
+    due = bag();
+  const lot = owing(s, mind.deal);
+  if (lot) {
+    due[lot.good] = lot.n;
+    bill[lot.good] += lot.n;
+  }
   // Project modules need a walkway too.
   if (total(s.project)) bill[STEEL] += 3;
   for (const site of s.sites) {
@@ -101,27 +114,27 @@ export function ordersFor(s: Survey, mind: Mind): Orders {
   for (let g = RAWS; g < KINDS; g++) {
     if (canMake(s, g) || soon.want[g] <= s.aboard[g] + s.depot[g]) continue;
     stuck[g] = Math.ceil(soon.want[g] - s.aboard[g] - s.depot[g]);
-    price += stuck[g] * worth[g] * 1.6;
+    const now = quote(s.view.market[GOODS[g]], 'buy', stuck[g], REFERENCE[g] * DESPERATE);
+    price += now.cash / 100 + (stuck[g] - now.filled) * worth[g] * 1.3;
   }
   const raise = bag();
-  let owed = price - (s.view.me.cash - s.view.me.cashHeld) / 100;
-  // Part with whatever it has the most of.
-  const rich = Array.from({ length: KINDS }, (_, g) => g).sort((a, b) => value(s, b) - value(s, a) || a - b);
+  // Money in its own bids is there for the same parts.
+  let owed = price - s.view.me.cash / 100;
+  // Part with whatever it has the most of, but not with anything that it needs right away.
+  const spares = Array.from({ length: KINDS }, (_, g) =>
+    stuck[g] ? 0 : Math.max(0, s.aboard[g] + s.depot[g] - Math.max(next[g], soon.want[g])),
+  );
+  const rich = spares.map((_, g) => g).sort((a, b) => spares[b] * worth[b] - spares[a] * worth[a] || a - b);
   for (const g of rich.slice(0, 5)) {
     if (owed <= 0) break;
-    const n = Math.min(
-      Math.floor((s.aboard[g] + s.depot[g] - next[g]) / 2),
-      Math.ceil(owed / (worth[g] * 0.6)),
-      24,
-    );
+    const n = Math.min(Math.floor(spares[g] / 2), Math.ceil(owed / (worth[g] * 0.6)), 24);
     if (n <= 0) continue;
     raise[g] = n;
     keep[g] = Math.max(0, Math.min(keep[g], s.aboard[g] - Math.max(0, n - s.depot[g])));
     owed -= n * worth[g] * 0.6;
   }
-  return { bill, needs, next, soon, reserve, keep, stuck, raise };
+  return { bill, needs, next, soon, reserve, keep, stuck, raise, due };
 }
-const value = (s: Survey, g: number) => (s.aboard[g] + s.depot[g]) * worth[g];
 /** A factory for a sector it cannot work in yet. */
 const firstOfItsKind = (s: Survey, type: ModuleType) => {
   const { factory } = MODULES[type];
@@ -240,8 +253,6 @@ function jammed(s: Survey, mind: Mind): ModuleId[] {
     return [id];
   });
 }
-const canMake = (s: Survey, good: number) =>
-  good < RAWS || s.means.lines[SECTORS.indexOf(BATCHES[good]!.sector as (typeof SECTORS)[number])] > 0;
 /** What the stock limit of a recipe counts: this ship and the depot account. */
 function counted(s: Survey, good: number): number {
   const name = GOODS[good];
@@ -250,6 +261,8 @@ function counted(s: Survey, good: number): number {
   return n;
 }
 
+/** Ticks before it looks again for a place for something that fits nowhere. */
+const NO_ROOM = 3000;
 /** Orders modules whose parts are all there. Robots do the rest. */
 export function builds(s: Survey, mind: Mind, { needs }: Orders): Command[] {
   const near = s.ship.depotInReach;
@@ -262,6 +275,7 @@ export function builds(s: Survey, mind: Mind, { needs }: Orders): Command[] {
     if (modules && covers(partsOf(modules, s, whole ? null : type)))
       return [{ type: 'build', ship: s.id, modules }];
     hold(mind, type, s.tick + 100);
+    if (!modules) hold(mind, 'room' + type, s.tick + NO_ROOM);
     return null;
   };
 
@@ -277,7 +291,12 @@ export function builds(s: Survey, mind: Mind, { needs }: Orders): Command[] {
   }
   if (s.sites.length >= Math.max(3, Math.floor(s.means.robots / 2))) return [];
   for (const [i, type] of mind.plan.slice(0, 4).entries()) {
-    if (!covers(partsFor(type))) continue;
+    const parts = partsFor(type);
+    if (!covers(parts)) {
+      // Later modules may go first, but not with parts that this one waits for.
+      if (!i || firstOfItsKind(s, type)) pour(free, parts, -1);
+      continue;
+    }
     const done = place(type, true);
     if (!done) continue;
     mind.plan.splice(i, 1);
@@ -340,12 +359,13 @@ export function errand(s: Survey, mind: Mind, orders: Orders): Command[] {
     const id = Number(key);
     if (waits(mind, 'rock' + id, s.tick)) return [];
     const at = placeOf(deposit, s.tick);
-    const travel = ship.mining === id ? 0 : flight(s, reach(ship, at));
+    const travel = ship.mining === id ? 0 : toRock(s, deposit);
     if (deposit.leaves !== null && s.tick + (travel + 15) * 10 > deposit.leaves) return [];
+    const left = remaining(view, mind, deposit, travel);
     let units = 0,
       value = 0;
     for (let g = 0; g < KINDS; g++) {
-      const lies = deposit.stock[GOODS[g]] ?? 0;
+      const lies = Math.floor((deposit.stock[GOODS[g]] ?? 0) * left);
       const n = Math.min(lies, useful(g));
       const more = n > 0 || ship.mining === id ? Math.max(0, Math.min(lies, spare(g)) - n) : 0;
       units += n + more;
@@ -389,29 +409,54 @@ export function errand(s: Survey, mind: Mind, orders: Orders): Command[] {
     hold(mind, 'depot', s.tick + 450);
     mind.errand = { kind: 'idle', since: s.tick };
   }
-  const trip = depotTrip(s, orders);
-  if (trip > (mining?.rate ?? rock?.rate ?? 0) * 0.8 && !waits(mind, 'depot', s.tick))
-    return go(
-      { kind: 'depot', since: s.tick, loading: false },
-      { type: 'visitDepot', ship: s.id, queue: false },
+  const trip = waits(mind, 'depot', s.tick) ? 0 : depotTrip(s, orders, mind.deal);
+  const search = searchValue(s, mind, orders);
+  const best = rock?.rate ?? 0;
+  const decide = (choice: string | null, commands: Command[]) => {
+    trace.listen?.({
+      seat: view.seat,
+      tick: s.tick,
+      about: 'errand',
+      options: [
+        ...rocks.slice(0, 4).map((r) => ({ name: 'mine ' + r.id, score: r.rate })),
+        { name: 'depot', score: trip },
+        { name: 'scout', score: search },
+      ],
+      choice,
+    });
+    return commands;
+  };
+  if (trip > Math.max(mining?.rate ?? best, search) * 0.8)
+    return decide(
+      'depot',
+      go({ kind: 'depot', since: s.tick, loading: false }, { type: 'visitDepot', ship: s.id, queue: false }),
     );
 
-  if (errand.kind === 'scout' && ship.route.length && (!rock || rock.rate < 6)) return [];
-  if (mining && ship.route.length && mining.rate * 1.6 >= rock!.rate) return [];
+  // It changes its mind on the way only for something clearly better.
+  const under = ship.route.length > 0;
+  if (errand.kind === 'scout' && under && best < Math.max(6, search * 1.6)) return decide(null, []);
+  if (mining && under && mining.rate * 1.6 >= Math.max(best, search)) return decide(null, []);
+  if (search > best || !rock) {
+    // Factories work off the hold while it looks for more.
+    const away = scout(s, mind, orders);
+    if (away.length) return decide('scout', away);
+  }
   if (rock)
-    return go(
-      { kind: 'mine', deposit: rock.id, since: s.tick },
-      { type: 'mine', ship: s.id, deposit: rock.id, queue: false },
+    return decide(
+      'mine ' + rock.id,
+      go(
+        { kind: 'mine', deposit: rock.id, since: s.tick },
+        { type: 'mine', ship: s.id, deposit: rock.id, queue: false },
+      ),
     );
-  if (errand.kind === 'mine' && ship.route.length)
-    return go({ kind: 'idle', since: s.tick }, { type: 'stop', ship: s.id });
-  // With nothing worth digging in reach it looks for more, while the factories work off the hold.
-  return scout(s, mind, orders);
+  if (errand.kind === 'mine' && under)
+    return decide('stop', go({ kind: 'idle', since: s.tick }, { type: 'stop', ship: s.id }));
+  return decide(null, []);
 }
 
 /** Goods to carry both ways on this visit. */
 function swap(s: Survey, orders: Orders): Command[] {
-  const { keep } = orders;
+  const { keep, next, due } = orders;
   const { stock, incoming, capacity } = s.view.me.depot;
   const load = bag(),
     unload = bag();
@@ -421,22 +466,18 @@ function swap(s: Survey, orders: Orders): Command[] {
   const full = s.space < 10;
   for (let g = KINDS - 1; g >= 0; g--) {
     const over = s.aboard[g] - keep[g];
-    const n = Math.min(
-      full ? over : Math.min(over, surplus(s, orders, g) + orders.raise[g]),
-      s.loose[g],
-      shelf,
-    );
+    const spare = full ? over : Math.min(over, surplus(s, orders, g) + orders.raise[g]);
+    const n = Math.min(Math.max(spare, deliverable(s, orders, g)), s.loose[g], shelf);
     if (n <= 0) continue;
     unload[g] = n;
     room += n;
     shelf -= n;
   }
   const order = Array.from({ length: KINDS }, (_, g) => g).sort(
-    (a, b) =>
-      Number(orders.next[b] > s.aboard[b]) - Number(orders.next[a] > s.aboard[a]) || worth[b] - worth[a],
+    (a, b) => Number(next[b] > s.aboard[b]) - Number(next[a] > s.aboard[a]) || worth[b] - worth[a],
   );
   for (const g of order) {
-    const n = Math.min(s.depot[g], keep[g] - s.aboard[g], room);
+    const n = Math.min(s.depot[g] - due[g], keep[g] - s.aboard[g], room);
     if (n <= 0) continue;
     load[g] = n;
     room -= n;
@@ -447,18 +488,26 @@ function swap(s: Survey, orders: Orders): Command[] {
 const stockOf = (b: Bag): Stock =>
   Object.fromEntries(b.flatMap((n, g): [string, number][] => (n > 0 ? [[GOODS[g], n]] : [])));
 
+/** Goods on board that a buyer is waiting for. The next modules go first. */
+const deliverable = (s: Survey, { due, next, soon }: Orders, g: number) =>
+  Math.max(0, Math.min(due[g] - s.depot[g], s.aboard[g] - Math.max(next[g], soon.want[g])));
+
+/** Credits it is worth to get a part that it cannot make and that holds up the next module. */
+const VITAL = 1200;
 /** What a visit to the depot is worth, in credits a second. */
-function depotTrip(s: Survey, orders: Orders): number {
-  const { keep, next, soon } = orders;
+function depotTrip(s: Survey, orders: Orders, deal: Deal | null): number {
+  const { keep, next, soon, due } = orders;
   const { view } = s;
   let value = 0;
   for (let g = 0; g < KINDS; g++) {
     // Goods to fetch, first of all those the next module or product waits for.
-    const fetch = Math.min(s.depot[g], Math.max(0, keep[g] - s.aboard[g]));
-    const waiting = Math.min(s.depot[g], Math.max(0, Math.max(next[g], soon.want[g]) - s.aboard[g]));
+    const there = Math.max(0, s.depot[g] - due[g]);
+    const fetch = Math.min(there, Math.max(0, keep[g] - s.aboard[g]));
+    const waiting = Math.min(there, Math.max(0, Math.max(next[g], soon.want[g]) - s.aboard[g]));
     value += fetch * worth[g] * 0.5 + waiting * worth[g] * 2;
-    if (waiting) value += 60;
-    if (orders.raise[g] > s.depot[g]) value += 120;
+    if (waiting) value += canMake(s, g) ? 60 : VITAL;
+    // Goods to sell for a part that holds everything up.
+    if (Math.min(orders.raise[g], s.loose[g]) > s.depot[g]) value += VITAL;
     const over = Math.min(s.loose[g], Math.max(0, s.aboard[g] - keep[g]));
     // A full ship cannot take in what it needs, so room is worth a trip as well.
     if (s.space < 8) value += over * 10;
@@ -468,6 +517,11 @@ function depotTrip(s: Survey, orders: Orders): number {
       value += (Math.min(extra, n) * price) / 100;
       extra -= n;
     }
+  }
+  if (deal) {
+    // One visit with everything beats several with a little.
+    const n = deliverable(s, orders, deal.good);
+    if (n && n >= Math.min(due[deal.good], 12)) value += (n * deal.price) / 100;
   }
   if (!value) return 0;
   const away = flight(s, Math.max(0, reach(s.ship, view.map.depot) - 20));

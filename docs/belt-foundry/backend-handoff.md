@@ -107,12 +107,14 @@ No physical phone has been tried.
 
 | Seed, one rival, 50 minutes | At `4cf7685` | Now |
 |---|---|---|
-| 1 | won at 41:08, 1 policy stall | won at 27:40 |
-| 2 | won at 31:41, 2 simulation stalls at the depot | won at 49:00 |
-| 3 | not finished, 1 of each | won at 35:03 |
-| 4 | not finished, 16 minutes beside a rock out of reach | won at 31:19 |
-| 5 | won at 35:58 | won at 40:02 |
-| 6 | not finished, 3 policy stalls | won at 42:12 |
+| 1 | won at 41:08, 1 policy stall | won at 30:37 |
+| 2 | won at 31:41, 2 simulation stalls at the depot | won at 30:24 |
+| 3 | not finished, 1 of each | won at 30:27 |
+| 4 | not finished, 16 minutes beside a rock out of reach | won at 32:34 |
+| 5 | won at 35:58 | won at 34:14 |
+| 6 | not finished, 3 policy stalls | won at 31:19 |
+
+Sixteen seeds with one rival finish between 24:10 and 43:34, half of them by 32:34. Eight seeds with five rivals finish between 30:40 and 37:09, half by 32:49. Those 24 matches have no simulation stall and 8 policy stalls, and every unit, coin and bit of energy adds up in all of them. That is too few to judge balance. A longer run is still to come.
 
 ## Import paths
 
