@@ -6,8 +6,10 @@ import {
   GOODS,
   bomOf,
   distance,
+  ticks,
   toWorld,
   cellOf,
+  isProject,
   type Task,
 } from '../shared';
 import { BATCHES, KINDS, STEEL, bag, total, type Bag } from './bag';
@@ -23,15 +25,18 @@ import {
   hullOf,
   isCommand,
   meter,
+  numberOf,
   partOf,
   planOf,
   sound,
 } from './hull';
+import { notify } from './notices';
 import {
   FAR,
   accessNodes,
   depotWays,
   doorsNear,
+  inReach,
   nodeKey,
   nodeOf,
   spotPart,
@@ -608,6 +613,7 @@ function assign(state: State, corp: Corp, ways: Walkways, claims: Claims) {
       for (let i = tier.length - 1; i >= 0; i--) {
         const found = choose(state, corp, ways, claims, tier[i], idle);
         if (typeof found === 'string') {
+          complain(state, tier[i], found);
           // Nothing assigned later in this pass frees up what it lacks.
           tier.splice(i, 1);
           pick--;
@@ -644,11 +650,50 @@ function assign(state: State, corp: Corp, ways: Walkways, claims: Claims) {
       }
     }
   }
+  if (idle.length) for (const hull of ways.hulls) lacking(state, hull, claims);
   const prefix = new Set(ways.hulls.map((h) => String(h.id)));
   for (const key of Object.keys(corp.waits))
     if (prefix.has(key.slice(0, key.search(/[a-z]/)))) delete corp.waits[key];
   for (const need of waiting) corp.waits[need.key] = need.since;
 }
+
+/** How long the same ship stays quiet about the same trouble. */
+const QUIET = ticks(120);
+/** A module that waits this long for energy will not get it by itself. */
+const STARVED = ticks(30);
+/** Tells the owner why work cannot go on, when only the owner can change that. */
+function complain(state: State, need: Need, why: Blocked) {
+  const { owner } = need.hull;
+  const ship = numberOf(need.hull);
+  if (why === 'noRoom' && need.to === 'depot')
+    notify(state, owner, { code: 'depotFull', urgent: false }, QUIET);
+  else if (why === 'noRoom') notify(state, owner, { code: 'holdFull', urgent: false, ship }, QUIET);
+  else if (why === 'noEnergy' && need.to && need.to !== 'depot' && state.tick - need.since > STARVED)
+    notify(state, owner, { code: 'noEnergy', urgent: false, ship, module: need.to.part }, QUIET);
+}
+/** Robots stand idle while a planned module lacks parts that nobody is bringing. */
+function lacking(state: State, hull: Hull, claims: Claims) {
+  if (state.tick % 50) return;
+  const need = bag();
+  for (const part of hull.parts) {
+    if (part.phase !== 'planned') continue;
+    const into = claims.into.get(nodeKey(hull.id, part.id)) ?? none;
+    const bom = bag(bomOf(part.type, state.project));
+    for (let g = 0; g < KINDS; g++) need[g] += Math.max(0, bom[g] - part.made[g] - into[g]);
+  }
+  const n = Math.max(...need);
+  if (n)
+    notify(
+      state,
+      hull.owner,
+      { code: 'missingParts', urgent: false, ship: numberOf(hull), good: need.indexOf(n), n },
+      QUIET,
+    );
+}
+
+/** Outside with no way back in, out of reach of every ship at the depot. */
+export const stranded = (state: State, owner: number, worker: Worker) =>
+  !worker.hull && !worker.door && !state.hulls.some((h) => h.owner === owner && inReach(state, h));
 
 /** Its ship is about to leave without it. */
 function recalled(state: State, worker: Worker): boolean {
@@ -713,6 +758,9 @@ export function runCrew(state: State) {
       assign(state, corp, ways, claims);
     }
     corp.workers = corp.workers.filter((w) => !(w.retiring && !w.job && !w.n && !w.packet));
+    if (state.tick % 20) continue;
+    const lost = corp.workers.filter((w) => w.out && stranded(state, corp.seat, w)).length;
+    if (lost) notify(state, corp.seat, { code: 'robotStranded', urgent: false, n: lost }, QUIET);
   }
 }
 
@@ -879,6 +927,7 @@ function labour(state: State, worker: Worker, hull: Hull, part: Part) {
   part.work++;
   if (part.phase === 'planned' && part.work >= def.work * 10) {
     finish(state, hull, part);
+    announce(state, hull, part);
     quit(worker);
   } else if (taken(part)) {
     dismantled(state, hull, part);
@@ -886,6 +935,17 @@ function labour(state: State, worker: Worker, hull: Hull, part: Part) {
   }
 }
 
+function announce(state: State, hull: Hull, part: Part) {
+  const at = { urgent: false, ship: numberOf(hull), module: part.id };
+  if (!isProject(part.type)) {
+    if (defOf(part).group !== 'structure') notify(state, hull.owner, { code: 'moduleBuilt', ...at });
+    return;
+  }
+  notify(state, hull.owner, { code: 'projectPart', ...at });
+  for (const { seat } of state.corps)
+    if (seat !== hull.owner)
+      notify(state, seat, { code: 'rivalProjectPart', urgent: true, seat: hull.owner });
+}
 /** Turns a finished site into a working module. */
 export function finish(state: State, hull: Hull, part: Part) {
   const def = defOf(part);

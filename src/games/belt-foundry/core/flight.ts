@@ -30,7 +30,7 @@ import {
 } from './hull';
 import { inRange } from './industry';
 import { notify } from './notices';
-import { berth, berthFree, besideDeposit, dockPose, fitsBeside, freeAirlocks, pairing } from './places';
+import { around, berth, besideDeposit, dockPose, fitsBeside, freeAirlocks, pairing, roomFor } from './places';
 import { ARRIVE, ORE_BIN, RECALL } from './rules';
 import type { Hull, State, Waypoint } from './state';
 
@@ -147,15 +147,21 @@ export function goalOf(state: State, hull: Hull, point: Waypoint): Pose | null {
   const gap = planOf(hull).radius + planOf(other).radius + 3 * CELL;
   const far = distance(hull.x, hull.y, other.x, other.y);
   // Trail the leader, or stay put when already close behind it.
-  if (far <= gap + 2 * CELL && far >= gap - 2 * CELL && !other.vx && !other.vy)
+  if (
+    far <= gap + 2 * CELL &&
+    far >= gap - 2 * CELL &&
+    !other.vx &&
+    !other.vy &&
+    roomFor(state, hull)(hull) >= 0
+  )
     return { x: hull.x, y: hull.y, heading: hull.heading };
   const back =
     far > 1 ? headingTo(hull.x - other.x, hull.y - other.y) : wrapHeading(other.heading + TURN / 2);
-  return {
-    x: Math.round(other.x + cosine(back) * gap),
-    y: Math.round(other.y + sine(back) * gap),
+  return around(back, roomFor(state, hull), (away) => ({
+    x: Math.round(other.x + cosine(away) * gap),
+    y: Math.round(other.y + sine(away) * gap),
     heading: other.heading,
-  };
+  })).spot;
 }
 
 /**
@@ -179,10 +185,14 @@ function standOff(state: State, hull: Hull, point: Waypoint): Pose | null {
   const far = distance(x, y, hull.x, hull.y);
   // Guns stay silent in a protected zone, so it comes out first.
   const hiding = isProtected(state.world, hull);
-  if (far <= reach && far >= room && !hiding) return { x: hull.x, y: hull.y, heading };
-  const back = wrapHeading(heading + TURN / 2);
+  const free = roomFor(state, hull);
+  if (far <= reach && far >= room && !hiding && free(hull) >= 0) return { x: hull.x, y: hull.y, heading };
   const stop = hiding ? room : Math.max(room, reach * 0.85);
-  return { x: Math.round(x + cosine(back) * stop), y: Math.round(y + sine(back) * stop), heading };
+  return around(wrapHeading(heading + TURN / 2), free, (away) => ({
+    x: Math.round(x + cosine(away) * stop),
+    y: Math.round(y + sine(away) * stop),
+    heading,
+  })).spot;
 }
 
 function follow(state: State, hull: Hull, next: Waypoint) {
@@ -200,7 +210,13 @@ function follow(state: State, hull: Hull, next: Waypoint) {
       done();
       return;
     }
-    const goal = besideDeposit(hull, rock, deposit && hull.mining === deposit.id ? next : hull);
+    // It keeps the side it was given beside a rock that stays put, unless someone took it.
+    const parked = !!deposit && hull.mining === deposit.id;
+    const drifts = !!(rock.vx || rock.vy);
+    const free = roomFor(state, hull);
+    if (!parked && !drifts && !(state.tick % 10) && free(next) < 0)
+      Object.assign(next, besideDeposit(hull, rock, hull, free));
+    const goal = parked || !drifts ? besideDeposit(hull, rock, next) : besideDeposit(hull, rock, hull, free);
     // Keep the side it arrived on while a drifting rock carries it along.
     if ((steer(state, hull, goal, true, rock) || hull.mining === deposit?.id) && deposit) {
       if (hull.mining !== deposit.id) {
@@ -225,7 +241,7 @@ function follow(state: State, hull: Hull, next: Waypoint) {
   }
   if (hull.mining !== null) hull.mining = null;
   // Someone may have taken the berth it was heading for.
-  if (next.kind === 'depot' && !(state.tick % 10) && !berthFree(state, hull, next))
+  if (next.kind === 'depot' && !(state.tick % 10) && roomFor(state, hull)(next) < 0)
     Object.assign(next, berth(state, hull));
   const goal = goalOf(state, hull, next);
   if (!goal) {
@@ -237,10 +253,12 @@ function follow(state: State, hull: Hull, next: Waypoint) {
     dockWith(state, hull, next, goal);
     return;
   }
-  if (next.kind === 'attack') {
-    const seen = state.corps[hull.owner].contacts.some((c) => c.hull === next.target && c.live);
+  if (next.kind === 'attack' || next.kind === 'follow') {
     next.x = goal.x;
     next.y = goal.y;
+  }
+  if (next.kind === 'attack') {
+    const seen = state.corps[hull.owner].contacts.some((c) => c.hull === next.target && c.live);
     // It keeps up with a target in sight. At an empty spot the hunt is over.
     if (steer(state, hull, goal, true, seen ? hullOf(state, next.target!) : undefined)) {
       hull.leaving = null;

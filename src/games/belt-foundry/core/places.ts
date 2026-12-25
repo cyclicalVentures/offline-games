@@ -113,11 +113,12 @@ export function mineFrom(
   return best!;
 }
 const stations = new WeakMap<Hull, { key: string; approach: Approach }>();
-/** Stops just short of a deposit with its arms in range. */
+/** Stops just short of a deposit with its arms in range, on a side where there is room. */
 export function besideDeposit(
   hull: Hull,
   deposit: { x: number; y: number; radius: number },
   from: Cell,
+  room: Room = () => 0,
 ): Pose {
   const { miners, revision } = planOf(hull);
   const arms = miners.some(working) ? miners.filter(working) : miners;
@@ -127,23 +128,44 @@ export function besideDeposit(
   if (known?.key !== key)
     stations.set(hull, (known = { key, approach: mineFrom(hull, arms, deposit.radius).approach }));
   const { approach } = known;
-  return approach.pose(approach.side(from, deposit), deposit);
+  return around(approach.side(from, deposit), room, (away) => approach.pose(away, deposit)).spot;
 }
 
-/** How far apart a spot and the nearest other ship would be. Negative where they overlap. */
-function roomFor(state: State, hull: Hull): (spot: Cell) => number {
+/** How far a spot is from overlapping the nearest other ship. Negative where they overlap, never above 0. */
+type Room = (spot: Cell) => number;
+/**
+ * Leaves the spots its own fleet is in or flies to, and those of rivals in
+ * sight. Rivals out of sight count for nothing, or parking would give them away.
+ */
+export function roomFor(state: State, hull: Hull): Room {
   const own = planOf(hull).radius;
-  const others = state.hulls.flatMap((h) => {
-    if (h === hull) return [];
-    // Leave the spots its own fleet is already flying to.
-    const stop = h.owner === hull.owner ? h.route.find((w) => w.kind === 'depot') : undefined;
-    const { x, y } = stop ?? h;
-    return [{ x, y, clear: own + planOf(h).radius }];
-  });
+  const others: { x: number; y: number; clear: number }[] = [];
+  for (const h of state.hulls) {
+    if (h.owner !== hull.owner || h === hull) continue;
+    const clear = own + planOf(h).radius;
+    const stops = h.route.filter((w, i) => w.kind !== 'move' || i === h.route.length - 1);
+    for (const { x, y } of stops.length ? stops : [h]) others.push({ x, y, clear });
+  }
+  for (const { live, x, y, radius } of state.corps[hull.owner].contacts)
+    if (live) others.push({ x, y, clear: own + radius });
   return ({ x, y }) => others.reduce((least, o) => Math.min(least, distance(o.x, o.y, x, y) - o.clear), 0);
 }
-/** True while nobody is in the way of a berth picked earlier. */
-export const berthFree = (state: State, hull: Hull, spot: Cell) => roomFor(state, hull)(spot) >= 0;
+/** The free spot nearest to one direction from something round. The emptiest one when all are taken. */
+export function around(
+  start: number,
+  room: Room,
+  pose: (away: number) => Pose,
+): { spot: Pose; free: number } {
+  let best: { spot: Pose; free: number } | null = null;
+  for (let i = 0; i < 48; i++) {
+    const turn = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (TURN / 48);
+    const spot = pose(wrapHeading(start + Math.round(turn)));
+    const free = room(spot);
+    if (!best || free > best.free) best = { spot, free };
+    if (free >= 0) break;
+  }
+  return best!;
+}
 
 /** Extra space ships may leave between themselves and the depot when it is crowded there. */
 const SPARE = [0, 5, 10, 14].map((n) => n * CELL);
@@ -163,22 +185,14 @@ export function berth(state: State, hull: Hull, from: Cell = hull): Pose {
     })
     .reduce<Approach | null>((best, a) => (best && best.near <= a.near ? best : a), null);
   const { side, pose, near } = approach ?? facing(hull, hull.pivot, 0, depot.radius);
-  let best: Pose | null = null,
-    most = -Infinity;
+  let best: { spot: Pose; free: number } | null = null;
   for (const spare of SPARE) {
     if (spare && near + spare > depot.radius + depot.reach - CELL) break;
-    const start = side(from, depot, spare);
-    for (let i = 0; i < 48; i++) {
-      const turn = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (TURN / 48);
-      const spot = pose(wrapHeading(start + Math.round(turn)), depot, spare);
-      const free = room(spot);
-      if (free >= 0) return spot;
-      if (free <= most) continue;
-      most = free;
-      best = spot;
-    }
+    const found = around(side(from, depot, spare), room, (away) => pose(away, depot, spare));
+    if (!best || found.free > best.free) best = found;
+    if (best.free >= 0) break;
   }
-  return best!;
+  return best!.spot;
 }
 
 /** Exact pose that puts one airlock against another. */

@@ -28,6 +28,9 @@ export function scrap(state: State, hull: Hull) {
   remove(state, hull);
 }
 export function remove(state: State, hull: Hull) {
+  const { waits } = state.corps[hull.owner];
+  for (const key of Object.keys(waits))
+    if (key.slice(0, key.search(/[a-z]/)) === String(hull.id)) delete waits[key];
   state.hulls = state.hulls.filter((h) => h !== hull);
   state.links = state.links.filter((l) => l.a.hull !== hull.id && l.b.hull !== hull.id);
   state.topology++;

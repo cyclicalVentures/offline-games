@@ -27,7 +27,7 @@ import {
 import { cancelOrder, freeGoods, placeOrder } from './market';
 import { newHull, newPart } from './match';
 import { notify } from './notices';
-import { berth, besideDeposit, dockPose, fitsBeside, freeAirlocks, pairing } from './places';
+import { berth, besideDeposit, dockPose, fitsBeside, freeAirlocks, pairing, roomFor } from './places';
 import { EXPANSIONS, MAX_ROUTE, MAX_SHIPS, MAX_TRANSFERS } from './rules';
 import type { Hull, Part, State, Waypoint } from './state';
 import { newFactory } from './crew';
@@ -81,7 +81,7 @@ export function perform(state: State, seat: number, command: Command): Answer {
       const find = corp.finds.find((f) => f.id === command.deposit);
       if (!find) return no('noTarget');
       const from = (command.queue ? hull!.route.at(-1) : undefined) ?? hull!;
-      const spot = besideDeposit(hull!, find, from);
+      const spot = besideDeposit(hull!, find, from, roomFor(state, hull!));
       head(hull!, { kind: 'mine', ...spot, target: find.deposit }, command.queue);
       return done;
     }

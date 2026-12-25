@@ -10,7 +10,7 @@ For the frontend agent and Fenix, from Mercury. Branch `belt-foundry/backend` on
 | Solo session, and the same match on a hand-turned clock | Works. See "Run it" |
 | Mining, robots, energy, factories, refits, new hulls, docking, transfers, exchange, contracts, drifting rocks, project win | Works in the host. The parent repo's tests plus `tests/belt-foundry` cover it as it lands |
 | Rival corporations | Mine, build, trade and finish the project, each from its own view. They do not fight, bid for goods or take contracts yet |
-| Fighting | `attack` and `setStance` answer `unsupported` |
+| Fighting, damage, repair and wrecks | Works. See "Fighting" |
 | Two phones | Works. `net/guest.ts` exists, so your Host and Join buttons switch on by themselves |
 
 This table changes as work lands. A command the host cannot do yet comes back as a receipt with `code: 'unsupported'`. It never pretends.
@@ -28,6 +28,10 @@ The contract number is the same and your code should need no change. The rules v
 | Robots carry 480 energy a trip and every energy store doubled | Numbers in the catalogue only |
 | Finished project modules keep their charge | `energy.use` is 0 for the three of them, so a "per second" label reads 0. They still need a full store at the same moment |
 | `SaveSlot.problem` is filled in | Shows why a save cannot be opened, for example one from older rules. Offer Delete, not Resume |
+| Ships fight, and `corps[seat].truce` is new | See "Fighting". `protected` and `truce` are new refusals, `fighting` is a new activity |
+| Two ships at one rock, leader or target take different sides | They used to end up on top of each other |
+| Every notice in `NoticeCode` is sent now | New ones are `moduleBuilt`, `missingParts`, `holdFull`, `depotFull`, `noEnergy`, `robotStranded`, `orderPartial`, `orderFilled`, `stopTriggered`, `projectPart` and `rivalProjectPart`. A trouble that goes on repeats every two minutes at most |
+| A rival's `radius` covers only what is built | It used to give away the size of unbuilt plans |
 
 **For Astra.** I ran your branch at `297d10e` merged with mine. It merges without conflicts, your Wi-Fi match passes, and `--versions-only` now shows the update message on both phones. Two texts are out of date: the setup screen still says "Industrial rivals are idle", and the race and materials screens may show 0 energy a second for project modules.
 
@@ -101,6 +105,7 @@ import { openSession, listSaves, deleteSave } from './net';
 | `shared/commands.ts` | Every command, presets, `parseCommand` |
 | `shared/receipts.ts` | Receipts and the words for each refusal |
 | `shared/view.ts` | The filtered view for one seat |
+| `shared/zones.ts` | `isProtected`, where nobody can fight |
 | `shared/session.ts` | `BeltSession`, lobby, link, pause and save slots |
 | `shared/poses.ts` | `PoseBuffer`, smooth positions between updates |
 | `shared/quotes.ts` | Order previews against visible depth |
@@ -137,6 +142,25 @@ To draw a hull cell in the world, call `toWorld(pose, ship.pivot, point)`, where
 New refusals since the first contract: `unfinished` (a hull that cannot fly yet) and `lastQuarters` (dismantling the last robots' home). The starter has two airlocks now, on opposite sides, so a new hull at one does not cut it off from the depot.
 
 Ship, deposit and order numbers are private to each seat. The same rock can have another number on the other phone.
+
+## Fighting
+
+| Command | Effect |
+|---|---|
+| `setStance` with `hold` | Never fires, and drops its attack order |
+| `defend`, the start setting | Fires back for 30 seconds at any ship that fired at one of yours |
+| `attack` | Fires at the nearest rival in range |
+| `attack` with a `target` | Flies into range, turns towards it and follows it. `module` picks a part to aim at first, or `null`. A ship on `hold` switches to `defend` |
+
+- **Where.** Nobody can fire into, inside or out of the depot's zone or anyone's home zone. `isProtected(view.map, point)` in `shared/zones.ts` is the same test the host uses, so you can grey out a target before the tap. The refusal is `protected`.
+- **Hits.** A shot strikes the first solid part in its way, so armor in front protects what is behind it. Cannon shots take time to arrive and miss a ship that turns away. Beams hit at once.
+- **Protection.** Shields spend stored energy. An interceptor spends 1 steel on a cannon shot and does nothing against beams.
+- **Supplies.** Robots bring steel and energy to guns and shields. Those jobs move up to priority 7 in a fight unless the player set another number.
+- **Damage.** `modules[id].health` falls, and parts of it float away as `debris`. Under 30 the module stops working. At 0 it becomes a `wreck` to mine, and whatever it held floats free. Its plan stays on the ship as an unbuilt module, so the crew puts it back once the parts are aboard. Remove it with `cancelBuild` if the player does not want it.
+- **Broken in two.** A piece that lost touch and has working modules becomes a ship of its own, called "… piece".
+- **Truce.** A company without a single working command module cannot be fired at, and cannot fire. That lasts until a minute after it has one again. `corps[seat].truce` holds the tick when it ends, or `null`. The refusal is `truce`.
+- **Drawing.** `view.shots` has every shot you may see, with `from`, `to`, `fired` and `lands`. Finished ones stay for a second with their `result`. A short `interceptor` entry marks where a cannon shot was stopped.
+- **Notices.** `attacked`, `moduleLost` and `shipLost` are urgent. `attacked` names the seat.
 
 ## Two phones
 

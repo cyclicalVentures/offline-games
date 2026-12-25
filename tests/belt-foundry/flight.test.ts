@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CELL,
+  STARTER,
   TURN,
   centreOf,
   cosine,
@@ -13,6 +14,7 @@ import {
 } from '../../src/games/belt-foundry/shared';
 import { total } from '../../src/games/belt-foundry/core/bag';
 import { planOf } from '../../src/games/belt-foundry/core/hull';
+import type { Hull } from '../../src/games/belt-foundry/core/state';
 import { put, table, walk } from './table';
 
 const at = (hull: { x: number; y: number }) => ({ x: hull.x, y: hull.y });
@@ -256,3 +258,78 @@ const tug = [
   { type: 'quarters' as const, x: 3, y: 2, rot: 0 as const },
   { type: 'smallHold' as const, x: 3, y: 0, rot: 0 as const },
 ];
+
+describe('ships that share a place', () => {
+  const SPACE = 220 * CELL;
+  const apart = (a: Hull, b: Hull) => distance(a.x, a.y, b.x, b.y) - planOf(a).radius - planOf(b).radius;
+  /** A rock far from every start, and where ships coming from one side would all stop. */
+  const rockIn = (t: ReturnType<typeof table>) => {
+    const rock = t.state.deposits.find(
+      (d) => distance(d.x, d.y, 0, 0) > 200 * CELL && d.kind === 'asteroid',
+    )!;
+    const find = (seat: number) => t.state.corps[seat].finds.find((f) => f.deposit === rock.id)!.id;
+    return { rock, find };
+  };
+
+  it('take different sides of a rock and all get to mine it', () => {
+    const t = table();
+    const { rock, find } = rockIn(t);
+    const ships = [0, 1, 2].map((i) => t.spawn(0, STARTER, rock.x - 24 * CELL, rock.y + i * 200));
+    t.run(2);
+    for (const n of [2, 3, 4]) t.order(0, { type: 'mine', ship: n, deposit: find(0), queue: false });
+    t.until(() => ships.every((h) => h.parts.some((p) => p.output?.some((n) => n > 0))), 600);
+    for (const [a, b] of [
+      [0, 1],
+      [0, 2],
+      [1, 2],
+    ])
+      expect(apart(ships[a], ships[b])).toBeGreaterThanOrEqual(0);
+  });
+
+  it('do not end up on top of each other behind a leader or around a target', () => {
+    const t = table();
+    const gunner = {
+      name: 'Gunner',
+      modules: [...STARTER.modules.filter((m) => m.type !== 'miner'), put('lightCannon', 7, 1)],
+    };
+    const [lead, a, b] = [0, 1, 2].map((i) => t.spawn(0, gunner, i * 100, SPACE + i * 20 * CELL));
+    const target = t.spawn(1, STARTER, 40 * CELL, SPACE + 20 * CELL);
+    for (const ship of [3, 4]) t.order(0, { type: 'follow', ship, target: 2 });
+    t.run(ticks(20));
+    for (const [x, y] of [
+      [lead, a],
+      [lead, b],
+      [a, b],
+    ])
+      expect(apart(x, y)).toBeGreaterThanOrEqual(0);
+
+    Object.assign(b, { x: a.x, y: a.y });
+    t.order(0, { type: 'attack', ships: [3, 4], target: 1001, module: null });
+    t.run(ticks(10));
+    expect(t.state.hulls).toContain(target);
+    expect([a.route[0].kind, b.route[0].kind]).toEqual(['attack', 'attack']);
+    expect(apart(a, b)).toBeGreaterThanOrEqual(0);
+  });
+
+  it('never park differently because of a rival they cannot see', () => {
+    const spot = (rival: boolean) => {
+      const t = table();
+      const { rock, find } = rockIn(t);
+      const ship = t.hull(0);
+      Object.assign(ship, { x: rock.x - 20 * CELL, y: rock.y });
+      t.run(2);
+      const id = find(0);
+      Object.assign(ship, { x: 0, y: -SPACE });
+      t.run(2);
+      t.order(0, { type: 'mine', ship: 1, deposit: id, queue: false });
+      const [{ x, y }] = t.ship(0).route;
+      if (!rival) return { x, y };
+      Object.assign(t.hull(1), { x, y });
+      t.run(2);
+      t.order(0, { type: 'mine', ship: 1, deposit: id, queue: false });
+      const [again] = t.ship(0).route;
+      return { x: again.x, y: again.y };
+    };
+    expect(spot(true)).toEqual(spot(false));
+  });
+});

@@ -31,7 +31,7 @@ import {
   type WorkView,
 } from '../shared';
 import { BATCHES, KINDS, bag, pour, toStock, total, type Bag } from './bag';
-import { choose, claimsOf, needsOf, type Claims } from './crew';
+import { choose, claimsOf, needsOf, stranded, type Claims } from './crew';
 import {
   HULLS_EACH,
   cargoOf,
@@ -49,7 +49,7 @@ import {
 } from './hull';
 import { inRange, statusOf } from './industry';
 import { depth, ordersOf, robotClaims } from './market';
-import { FAR, depotWays, inReach, nodeKey, spotPart, stepsTo, walkwaysAt, type Walkways } from './paths';
+import { FAR, depotWays, nodeKey, spotPart, stepsTo, walkwaysAt, type Walkways } from './paths';
 import { EXPANSIONS, FOG_TILE, OUTSIDE, RETOOL, WALK } from './rules';
 import type { Corp, Hull, Order, Part, Spot, State, Worker } from './state';
 
@@ -519,7 +519,7 @@ function workerView(state: State, owner: number, worker: Worker): WorkerView {
         : null,
     task: job?.task ?? null,
     step: job?.step ?? null,
-    stranded: !worker.hull && !worker.door && !hullsOf(state, owner).some((h) => inReach(state, h)),
+    stranded: stranded(state, owner, worker),
   };
 }
 

@@ -172,8 +172,6 @@ function lose(state: State, hull: Hull) {
     if (worker.toHull === hull.id) stay(worker);
     if (worker.hull === hull.id) settle(state, worker);
   }
-  for (const key of Object.keys(corp.waits))
-    if (key.slice(0, key.search(/[a-z]/)) === String(hull.id)) delete corp.waits[key];
   remove(state, hull);
   notify(state, hull.owner, { code: 'shipLost', urgent: true, ship: numberOf(hull) });
 }
