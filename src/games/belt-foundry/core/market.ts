@@ -1,5 +1,6 @@
-import { GOODS, TICK_RATE, type OrderKind, type RejectCode, type Side } from '../shared';
+import { GOODS, TICK_RATE, type OrderKind, type RejectCode, type Side, type Unfilled } from '../shared';
 import { bag, total, type Bag } from './bag';
+import { claimsOf } from './claims';
 import { notify } from './notices';
 import type { Account, Book, Order, State } from './state';
 
@@ -15,7 +16,8 @@ export interface Ticket {
   side: Side;
   good: number;
   qty: number;
-  limit: number;
+  /** Null takes any price. */
+  limit: number | null;
   stop: number | null;
   maxSpend: number | null;
 }
@@ -46,30 +48,26 @@ export function newAccount(
   };
 }
 
-/** Depot stock and space that robots already on a job will take or fill. */
-export function robotClaims(state: State, owner: number): { out: Bag; space: number } {
-  const out = bag();
-  let space = 0;
-  for (const { job } of state.corps[owner]?.workers ?? []) {
-    if (!job || job.good === null) continue;
-    if (job.from === 'depot' && (job.step === 'toSource' || job.step === 'loading')) out[job.good] += job.n;
-    if (job.to === 'depot') space += job.n;
-  }
-  return { out, space };
+/** Depot stock and space that bots already on a job will take or fill. */
+export function botClaims(state: State, owner: number): { out: Bag; space: number } {
+  const corp = state.corps[owner];
+  if (!corp) return { out: bag(), space: 0 };
+  const { depotOut, depotIn } = claimsOf(corp);
+  return { out: depotOut, space: depotIn };
 }
 export const freeCash = (account: Account) => account.cash - account.cashHeld;
 export const freeGoods = (state: State, owner: number, good: number) => {
   const { stock, held } = state.accounts[owner];
-  return stock[good] - held[good] - robotClaims(state, owner).out[good];
+  return stock[good] - held[good] - botClaims(state, owner).out[good];
 };
 export const freeSpace = (state: State, owner: number) => {
   const { capacity, stock, incoming } = state.accounts[owner];
-  return capacity - total(stock) - incoming - robotClaims(state, owner).space;
+  return capacity - total(stock) - incoming - botClaims(state, owner).space;
 };
 
 const open = (order: Order) => order.qty - order.filled;
 const better = (a: Order, b: Order) =>
-  a.limit === b.limit ? a.sequence < b.sequence : a.side === 'buy' ? a.limit > b.limit : a.limit < b.limit;
+  a.limit === b.limit ? a.sequence < b.sequence : a.side === 'buy' ? a.limit! > b.limit! : a.limit! < b.limit!;
 
 export function* ordersOf(state: State, owner: number): Generator<Order> {
   for (const book of state.books)
@@ -90,9 +88,9 @@ export function placeOrder(
   let hold = 0;
   if (side === 'buy') {
     const free = freeCash(account);
-    // A market order never spends past its price limit or its budget. Holding
-    // only what it can afford keeps a generous limit from being refused.
-    hold = kind === 'market' ? Math.min(qty * limit, maxSpend ?? free) : qty * limit;
+    // An order without a price limit holds its budget. A stop without a budget holds
+    // nothing until it wakes up, or it would tie up all the cash.
+    hold = limit !== null ? qty * limit : (maxSpend ?? (stop === null ? free : 0));
     if (hold > free || free <= 0) return { ok: false, code: 'noCash' };
     if (freeSpace(state, owner) < qty) return { ok: false, code: 'depotFull' };
     account.cashHeld += hold;
@@ -111,11 +109,13 @@ export function placeOrder(
     filled: 0,
     limit,
     stop,
+    maxSpend,
     hold,
     cash: 0,
     placed: state.tick,
     sequence: state.sequence++,
     state: stop === null ? 'open' : 'waiting',
+    why: null,
   };
   if (stop !== null) state.books[good].stops.push(order);
   else settle(state, [order]);
@@ -130,12 +130,21 @@ function settle(state: State, queue: Order[]) {
     if (woken) {
       order.state = 'open';
       order.sequence = state.sequence++;
+      if (order.side === 'buy' && order.limit === null && order.maxSpend === null) {
+        const account = state.accounts[order.owner];
+        order.hold = Math.max(0, freeCash(account));
+        account.cashHeld += order.hold;
+      }
     }
-    const met = match(state, book, order, queue);
+    const why = match(state, book, order, queue);
     if (woken && order.filled) report(state, order);
     if (!open(order)) close(state, order, 'filled');
-    else if (met || order.kind === 'market' || order.kind === 'stop') close(state, order, 'cancelled');
-    else {
+    else if (order.limit === null || why === 'ownOrder') {
+      // Nothing without a price of its own waits on the book.
+      if (woken)
+        notify(state, order.owner, { code: 'orderCut', urgent: false, good: order.good, n: open(order) });
+      close(state, order, 'cancelled', why);
+    } else {
       const side = order.side === 'buy' ? book.bids : book.asks;
       const at = side.findIndex((other) => better(order, other));
       side.splice(at < 0 ? side.length : at, 0, order);
@@ -154,18 +163,19 @@ function report(state: State, order: Order) {
   });
 }
 
-/** Returns true if the order stopped because it met its owner's own order. */
-function match(state: State, book: Book, order: Order, queue: Order[]): boolean {
+/** Trades with the best offers for as long as it can, and returns what stopped it. */
+function match(state: State, book: Book, order: Order, queue: Order[]): Unfilled | null {
   const others = order.side === 'buy' ? book.asks : book.bids;
-  while (open(order) && others.length) {
-    const resting = others[0];
-    if (order.side === 'buy' ? resting.limit > order.limit : resting.limit < order.limit) break;
-    if (resting.owner === order.owner) return true;
+  while (open(order)) {
+    const resting = others[0] as Order | undefined;
+    if (!resting) return 'noOffers';
+    const price = resting.limit!;
+    if (order.limit !== null && (order.side === 'buy' ? price > order.limit : price < order.limit))
+      return 'price';
+    if (resting.owner === order.owner) return 'ownOrder';
     let n = Math.min(open(order), open(resting));
-    if (order.kind === 'market' && order.side === 'buy')
-      n = Math.min(n, Math.floor(order.hold / resting.limit));
-    if (!n) break;
-    const price = resting.limit;
+    if (order.limit === null && order.side === 'buy') n = Math.min(n, Math.floor(order.hold / price));
+    if (!n) return 'budget';
     const untouched = !resting.filled;
     fill(state, order, n, price);
     fill(state, resting, n, price);
@@ -183,14 +193,14 @@ function match(state: State, book: Book, order: Order, queue: Order[]): boolean 
       queue.push(...woken);
     }
   }
-  return false;
+  return null;
 }
 
 function fill(state: State, order: Order, n: number, price: number) {
   const account = state.accounts[order.owner];
   const cash = n * price;
   if (order.side === 'buy') {
-    const release = order.kind === 'market' ? cash : n * order.limit;
+    const release = order.limit === null ? cash : n * order.limit;
     order.hold -= release;
     account.cashHeld -= release;
     account.cash -= cash;
@@ -235,7 +245,7 @@ function record(state: State, book: Book, side: Side, qty: number, price: number
 }
 
 /** Gives back whatever the unfilled part still holds. */
-function close(state: State, order: Order, end: 'filled' | 'cancelled') {
+function close(state: State, order: Order, end: 'filled' | 'cancelled', why: Unfilled | null = null) {
   const account = state.accounts[order.owner];
   if (order.side === 'buy') {
     account.cashHeld -= order.hold;
@@ -243,6 +253,7 @@ function close(state: State, order: Order, end: 'filled' | 'cancelled') {
     order.hold = 0;
   } else account.held[order.good] -= open(order);
   order.state = end;
+  order.why = end === 'filled' ? null : why;
   if (account.kind === 'maker' || account.kind === 'quant') return;
   account.closed.push(order);
   if (account.closed.length > KEEP_CLOSED) account.closed.shift();
@@ -254,7 +265,7 @@ export function cancelOrder(state: State, owner: number, id: number): boolean {
       const order = book[side].find((o) => o.owner === owner && o.id === id);
       if (!order) continue;
       book[side] = book[side].filter((o) => o !== order);
-      close(state, order, 'cancelled');
+      close(state, order, 'cancelled', 'cancelled');
       return true;
     }
   return false;
@@ -267,10 +278,13 @@ export function depth(orders: readonly Order[], levels: number): [price: number,
     const level = found.at(-1);
     if (level?.[0] === order.limit) level[1] += open(order);
     else if (found.length === levels) break;
-    else found.push([order.limit, open(order)]);
+    else found.push([order.limit!, open(order)]);
   }
   return found;
 }
+
+/** All units on one side of a book. */
+export const depthOf = (orders: readonly Order[]) => orders.reduce((sum, o) => sum + open(o), 0);
 
 /** Every held cent, unit and space must belong to an open order. For tests and diagnostics. */
 export function marketProblems(state: State): string[] {
@@ -301,7 +315,7 @@ export function marketProblems(state: State): string[] {
       problems.push(`account ${owner} is over capacity`);
   });
   state.books.forEach((book, good) => {
-    if (book.bids[0] && book.asks[0] && book.bids[0].limit >= book.asks[0].limit)
+    if (book.bids[0] && book.asks[0] && book.bids[0].limit! >= book.asks[0].limit!)
       problems.push(`${GOODS[good]} book is crossed`);
     for (const side of [book.bids, book.asks])
       for (let i = 1; i < side.length; i++)

@@ -1,26 +1,37 @@
 import { CELL, CREDIT, ticks, type MadeGood, type RawGood, type Stock } from '../shared';
 
 /**
- * Host-side balance numbers. All of them are first-playtest values. Numbers a
- * player can look up live in the shared catalogue instead.
+ * Host-side balance numbers. Numbers a player can look up live in the shared
+ * catalogue instead.
  */
 
-// Robots
-/** Ticks to walk one cell. */
-export const WALK = 5;
-/** Ticks to pick up or put down a load. Halved beside a powered manipulator. */
-export const HANDLE = 5;
-/** World units a robot flies outside in one tick. */
-export const OUTSIDE = 500;
-/** A waiting request gains one priority each time this passes, twice at most. */
-export const AGEING = ticks(10);
-export const MAX_AGEING = 2;
-/** How long a ship waits for its robots before it parts or leaves the depot. */
-export const RECALL = ticks(20);
+// Bots
+/** Ticks to pick up or put down a load. */
+export const HANDLE = 4;
+/** World units a bot flies outside in a second, on top of the speed of the ship it goes to. */
+export const FLIGHT = 9 * CELL;
+/** A leg outside is aimed again after this long, because ships move. */
+export const LEG = ticks(1.5);
+/** What a step in priority is worth against everything else that matters. */
+export const RANK = { low: -300, medium: 0, high: 300 } as const;
+/** A request that waits gains this much each second, up to a point. */
+export const AGEING = { each: 12, most: 420 };
+/** At least this many bots, and this share of them, stay free to carry things. */
+export const HAULERS = { least: 2, share: 0.35 };
+/** Operators stay this long after their module last had something to do. */
+export const LINGER = ticks(8);
+/** Ticks of work to put one unit of material back into a damaged module. */
+export const MENDING = 10;
+
+// Building
+/** Slower than this a ship counts as stopped, in world units and heading units a second. */
+export const STILL = { speed: 600, spin: 900 };
+export const MAX_SHIPS = 12;
+/** All ships of all corporations together, which keeps the host phone quick. */
+export const MAX_ROUTE = 16;
+export const MAX_TRANSFERS = 8;
 
 // Fighting
-/** Lowest priority of energy and steel for guns and shields while a ship is in a fight. */
-export const SUPPORT = 7;
 /** A ship counts as in a fight this long after someone fired at it. */
 export const ENGAGED = ticks(20);
 /** Defending ships answer whoever fired at their company this recently. */
@@ -29,156 +40,146 @@ export const GRUDGE = ticks(30);
 export const TRUCE = ticks(60);
 
 // Industry
-/** Ore an arm holds before robots must clear it. */
-export const ORE_BIN = 8;
-/** Factories keep this many batches of ingredients and finished goods. */
+/** Fabricators keep this many batches of ingredients and finished goods. */
 export const BATCHES_KEPT = 2;
-export const RETOOL = ticks(12);
-/** Loose cargo is already broken up, so an arm collects it faster than ore. */
-export const DEBRIS_SPEED = 3;
+/** Drills pause when this many loose piles already float around their ship. */
+export const PILES_KEPT = 24;
+/** Drills reach this far to either side of straight ahead, as a cosine. */
+export const DRILL_ARC = 0.17;
 
-// Ships
-export const MAX_SHIPS = 24;
-export const MAX_ROUTE = 24;
-export const MAX_TRANSFERS = 8;
+// Flight
 /** Close enough to count as arrived, in world units, units a second and heading units. */
-export const ARRIVE = { near: 250, slow: 600, turned: 364 };
-/** A ship that touches others and has not got this far for this long gives up on its order. */
-export const HELD = { wait: ticks(10), far: 2 * CELL };
-/**
- * How hard a ship holds its place while others push it, in world units a second
- * each second. The same for every ship, so weight decides who can move whom.
- */
-export const HOLD = 0.6 * CELL;
+export const ARRIVE = { near: 700, slow: 700, turned: 900 };
+/** A ship that has not got this far for this long, while something is in its way, gives up on its order. */
+export const HELD = { wait: ticks(12), far: 3 * CELL };
 /** Sight of a hull with no working command module. */
-export const BARE_SIGHT = 18 * CELL;
+export const BARE_SIGHT = 45 * CELL;
 
 // World
-export const MAP_RADIUS = 320 * CELL;
-export const HOME_RING = 130 * CELL;
-export const HOME_RADIUS = 48 * CELL;
-export const DEPOT = { x: 0, y: 0, radius: 14 * CELL, reach: 18 * CELL, safe: 46 * CELL };
-export const FOG_TILE = 20 * CELL;
+export const MAP_RADIUS = 1000 * CELL;
+export const HOME_RING = 600 * CELL;
+export const HOME_RADIUS = 110 * CELL;
+export const DEPOT = { x: 0, y: 0, radius: 22 * CELL, safe: 100 * CELL };
+export const FOG_TILE = 50 * CELL;
 
 // Exchange
-export const START_CASH = 350 * CREDIT;
-export const DEPOT_CAPACITY = 180;
-/** Aboard every starting ship. Enough for a first refit without buying anything. */
-export const START_CARGO: Stock = {
-  steel: 19,
-  polymer: 4,
-  motor: 4,
-  control: 6,
-  wire: 1,
-  battery: 2,
-  exchanger: 1,
-};
+export const START_CASH = 600 * CREDIT;
+export const DEPOT_CAPACITY = 400;
+/** Aboard every starting ship. Enough for a first fabricator without buying anything. */
+export const START_CARGO: Stock = { steel: 40, wire: 20, polymer: 10, wafer: 8 };
+/** The same for the lesson: a drill, a Fabricator I and some corridor to reach it. */
+export const PRACTICE_CARGO: Stock = { steel: 48, wire: 20 };
 export const EXPANSIONS: readonly { cost: Stock; adds: number }[] = [
-  { cost: { steel: 8, polymer: 2 }, adds: 90 },
-  { cost: { steel: 12, truss: 3 }, adds: 150 },
-  { cost: { steel: 16, truss: 6, control: 2 }, adds: 240 },
+  { cost: { steel: 20, polymer: 8 }, adds: 200 },
+  { cost: { steel: 40, truss: 8 }, adds: 400 },
+  { cost: { steel: 60, truss: 16, control: 6 }, adds: 800 },
 ];
 
-// Resources. Amounts are for a table of five corporations and scale with the table.
-/** Rocks around every start, in units and distance from the middle of the zone. */
-export const HOME: readonly { good: RawGood; n: number; far: number }[] = [
-  { good: 'iron', n: 40, far: 22 * CELL },
-  { good: 'carbon', n: 34, far: 30 * CELL },
-  { good: 'copper', n: 26, far: 26 * CELL },
-  { good: 'silica', n: 30, far: 32 * CELL },
-  { good: 'ice', n: 12, far: 24 * CELL },
+// Rocks. Radius in cells, share of ore cells, and what the ore is.
+/** Rocks around every start, by distance from the middle of the zone. The same for everyone. */
+export const HOME: readonly { ore: Partial<Record<RawGood, number>>; radius: number; share: number; far: number }[] = [
+  { ore: { iron: 1 }, radius: 7, share: 0.42, far: 34 * CELL },
+  { ore: { carbon: 1 }, radius: 6.5, share: 0.42, far: 44 * CELL },
+  { ore: { copper: 2, silica: 3 }, radius: 7, share: 0.42, far: 54 * CELL },
+  { ore: { iron: 3, carbon: 2 }, radius: 6.5, share: 0.38, far: 68 * CELL },
+  { ore: { ice: 1 }, radius: 4.5, share: 0.4, far: 60 * CELL },
+  { ore: { silica: 1, copper: 1 }, radius: 6, share: 0.36, far: 80 * CELL },
 ];
-/** Rich regions, each with two poorer copies elsewhere. */
-export const FIELDS: readonly { goods: Stock }[] = [
-  { goods: { iron: 300, carbon: 300 } },
-  { goods: { copper: 220, silica: 280 } },
-  { goods: { ice: 120, carbon: 90, iron: 60 } },
+/** Rich regions. Every match has each of them `copies` times, scaled with the table. */
+export const FIELDS: readonly {
+  ore: Partial<Record<RawGood, number>>;
+  rocks: number;
+  radius: [number, number];
+  share: number;
+  /** Distance from the middle of the belt, as a share of its radius. */
+  ring: [number, number];
+}[] = [
+  { ore: { iron: 5, carbon: 2 }, rocks: 7, radius: [7, 12], share: 0.42, ring: [0.68, 0.9] },
+  { ore: { copper: 5, silica: 3 }, rocks: 7, radius: [6, 11], share: 0.42, ring: [0.68, 0.9] },
+  { ore: { carbon: 4, silica: 3, ice: 1 }, rocks: 7, radius: [6, 11], share: 0.4, ring: [0.62, 0.88] },
+  { ore: { ice: 5, copper: 1 }, rocks: 5, radius: [5, 9], share: 0.4, ring: [0.3, 0.55] },
+  { ore: { iron: 3, copper: 2, silica: 2, carbon: 2 }, rocks: 6, radius: [5, 9], share: 0.34, ring: [0.2, 0.42] },
 ];
+/** Stellium lies on its own, in the middle of ordinary rock. */
+export const RARE = { rocks: 6, radius: [6, 8] as [number, number], share: 0.12, ring: [0.45, 0.85] as [number, number] };
 export const WRECKS: readonly Stock[] = [
-  { steel: 10, control: 4, motor: 3 },
-  { steel: 8, wire: 6, battery: 3 },
-  { steel: 8, polymer: 6, exchanger: 2 },
-  { steel: 12, truss: 3, control: 2 },
+  { steel: 40, control: 12, motor: 8 },
+  { steel: 30, wire: 24, battery: 8 },
+  { steel: 30, polymer: 24, exchanger: 6 },
+  { steel: 40, truss: 12, control: 8 },
 ];
 export const ARRIVALS = {
-  wait: ticks(180),
-  stay: ticks(330),
-  /** World units a second. */
-  slow: 1100,
-  fast: 2000,
-  kinds: [
-    { good: 'iron', n: 44 },
-    { good: 'carbon', n: 44 },
-    { good: 'silica', n: 40 },
-    { good: 'copper', n: 36 },
-    { good: 'ice', n: 24 },
-    { good: 'stellium', n: 8 },
-  ] as { good: RawGood; n: number }[],
+  wait: ticks(240),
+  /** World units a second when it comes in. It slows down by itself and stays. */
+  fast: 26 * CELL,
+  radius: 8,
+  share: 0.62,
+  kinds: ['iron', 'carbon', 'silica', 'copper', 'ice', 'stellium'] as RawGood[],
 };
 
 // Market traders. They start with real stock and money, and get no more.
 export const MAKERS: readonly { cash: number; capacity: number; spread: number; stock: Stock }[] = [
   {
-    cash: 900 * CREDIT,
-    capacity: 260,
+    cash: 4500 * CREDIT,
+    capacity: 1400,
     spread: 0.06,
     stock: {
-      iron: 18,
-      copper: 18,
-      silica: 18,
-      ice: 18,
-      carbon: 18,
-      stellium: 3,
-      steel: 12,
-      wire: 12,
-      coolant: 12,
-      polymer: 12,
-      wafer: 12,
+      iron: 90,
+      copper: 90,
+      silica: 90,
+      ice: 90,
+      carbon: 90,
+      stellium: 12,
+      steel: 60,
+      wire: 60,
+      coolant: 60,
+      polymer: 60,
+      wafer: 60,
     },
   },
   {
-    cash: 900 * CREDIT,
-    capacity: 160,
+    cash: 4500 * CREDIT,
+    capacity: 900,
     spread: 0.08,
     stock: {
-      steel: 8,
-      wire: 8,
-      polymer: 8,
-      wafer: 8,
-      truss: 3,
-      control: 5,
-      motor: 4,
-      battery: 3,
-      radar: 2,
-      exchanger: 3,
+      steel: 40,
+      wire: 40,
+      polymer: 40,
+      wafer: 40,
+      truss: 14,
+      control: 24,
+      motor: 18,
+      battery: 14,
+      radar: 8,
+      exchanger: 14,
     },
   },
 ];
 export const QUANTS: readonly { cash: number; capacity: number; margin: number }[] = [
-  { cash: 300 * CREDIT, capacity: 60, margin: 0.12 },
-  { cash: 300 * CREDIT, capacity: 60, margin: 0.2 },
+  { cash: 1200 * CREDIT, capacity: 240, margin: 0.12 },
+  { cash: 1200 * CREDIT, capacity: 240, margin: 0.2 },
 ];
 /** Funded outside demand. The first three are the same in every match, so players can plan. */
 export const CONTRACTS = {
   opening: [
-    { good: 'steel', n: 24, over: 1.65, opens: ticks(300) },
-    { good: 'control', n: 12, over: 1.6, opens: ticks(840) },
-    { good: 'battery', n: 8, over: 1.6, opens: ticks(1440) },
+    { good: 'steel', n: 80, over: 1.6, opens: ticks(300) },
+    { good: 'control', n: 40, over: 1.55, opens: ticks(840) },
+    { good: 'battery', n: 28, over: 1.55, opens: ticks(1440) },
   ] as { good: MadeGood; n: number; over: number; opens: number }[],
   notice: ticks(120),
   open: ticks(840),
   wait: ticks(480),
   kinds: [
-    { good: 'steel', n: 24 },
-    { good: 'wire', n: 30 },
-    { good: 'polymer', n: 24 },
-    { good: 'wafer', n: 20 },
-    { good: 'control', n: 10 },
-    { good: 'truss', n: 10 },
-    { good: 'motor', n: 7 },
-    { good: 'battery', n: 8 },
+    { good: 'steel', n: 80 },
+    { good: 'wire', n: 100 },
+    { good: 'polymer', n: 80 },
+    { good: 'wafer', n: 70 },
+    { good: 'control', n: 36 },
+    { good: 'truss', n: 36 },
+    { good: 'motor', n: 26 },
+    { good: 'battery', n: 28 },
   ] as { good: MadeGood; n: number }[],
 };
 
 /** Bump with any change that makes the same commands lead to another match. */
-export const RULES_VERSION = 6;
+export const RULES_VERSION = 9;

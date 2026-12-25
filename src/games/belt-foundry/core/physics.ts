@@ -1,0 +1,404 @@
+import {
+  CARGO_MASS,
+  CELL,
+  DRAG,
+  GRID_MAX,
+  GRID_MIN,
+  SPIN_DRAG,
+  TOP_SPIN,
+  TURN,
+  cellNumber,
+  cosine,
+  sine,
+  toWorld,
+  wrapHeading,
+  type Cell,
+} from '../shared';
+import { loadOf, planOf } from './hull';
+import type { Body, Hull, Rock, State } from './state';
+
+/**
+ * Ships, stations, rocks and wrecks are solid. They have weight and turning
+ * weight, they push and turn each other where they touch, and nothing ever
+ * breaks from it. The depot does not move at all.
+ */
+
+const PI = 3.141592653589793;
+/** Parts of a tick that bodies move and touch in, so that fast ships do not jump through anything. */
+const PARTS = 3;
+const DT = 0.1 / PARTS;
+/** Bodies may overlap by this much, so that two lying side by side stay at rest. */
+const SLACK = CELL / 12;
+/** Rubbing makes things turn a little. More of it would make them stick. */
+const RUB = 0.15;
+/** Rocks lose their speed slower than ships do, in seconds. */
+const ROCK_DRAG = 20;
+/** Weight of a cell of rock, next to the masses in the catalogue. */
+export const ROCK_MASS = 7;
+/** Slower than this, a body that nothing pushes comes to rest. */
+const REST = 25,
+  REST_SPIN = 20;
+
+export const isRock = (body: Body): body is Rock => 'rows' in body;
+
+/** What the contact code needs to know about a body. */
+export interface Shape {
+  radius: number;
+  mass: number;
+  /** In mass units times world units squared. */
+  inertia: number;
+  /** Centre of mass, in its own points. */
+  centre: Cell;
+  pivot: Cell;
+  rim: readonly Cell[];
+  solid(x: number, y: number): boolean;
+}
+
+interface RockShape extends Shape {
+  revision: number;
+}
+const rocks = new WeakMap<Rock, RockShape>();
+export function rockShape(rock: Rock): RockShape {
+  const known = rocks.get(rock);
+  if (known?.revision === rock.revision) return known;
+  const { rows, pivot } = rock;
+  const solid = (x: number, y: number) => {
+    const row = rows[y] as string | undefined;
+    return row !== undefined && x >= 0 && x < row.length && row.charCodeAt(x) !== 46;
+  };
+  const rim: Cell[] = [];
+  let count = 0,
+    far = 0,
+    spread = 0,
+    sx = 0,
+    sy = 0;
+  rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      if (row.charCodeAt(x) === 46) continue;
+      count++;
+      const px = (x + 0.5) * CELL,
+        py = (y + 0.5) * CELL;
+      sx += px;
+      sy += py;
+      const d = (px - pivot.x) ** 2 + (py - pivot.y) ** 2;
+      spread += d;
+      far = Math.max(far, d);
+      if (!solid(x - 1, y) || !solid(x + 1, y) || !solid(x, y - 1) || !solid(x, y + 1))
+        rim.push({ x: px, y: py });
+    }
+  });
+  // It is held where it always was, but turns around the middle of what is left.
+  const centre = count ? { x: sx / count, y: sy / count } : pivot;
+  const off = (centre.x - pivot.x) ** 2 + (centre.y - pivot.y) ** 2;
+  const shape: RockShape = {
+    revision: rock.revision,
+    radius: Math.ceil(Math.sqrt(far) + CELL * 0.71),
+    mass: Math.max(1, count * ROCK_MASS),
+    inertia: Math.max(1, (spread - count * off) * ROCK_MASS + (count * ROCK_MASS * CELL * CELL) / 6),
+    centre,
+    pivot,
+    rim,
+    solid,
+  };
+  rocks.set(rock, shape);
+  return shape;
+}
+/** Plans change only when a module does, so cargo is added on top each time. */
+export function hullShape(hull: Hull): Shape {
+  const plan = planOf(hull);
+  const { frame } = plan;
+  const mass = frame.mass + loadOf(hull) * CARGO_MASS;
+  return {
+    radius: plan.radius,
+    mass,
+    inertia: (frame.inertia * mass * CELL * CELL) / Math.max(1, frame.mass),
+    centre: { x: frame.centre.x * CELL, y: frame.centre.y * CELL },
+    pivot: hull.pivot,
+    rim: plan.rim,
+    solid: (x, y) =>
+      x >= GRID_MIN && y >= GRID_MIN && x <= GRID_MAX && y <= GRID_MAX && !!plan.solid[cellNumber(x, y)],
+  };
+}
+export const shapeOf = (body: Body): Shape => (isRock(body) ? rockShape(body) : hullShape(body as Hull));
+
+const radians = (spin: number) => (spin * 2 * PI) / TURN;
+const units = (rad: number) => (rad * TURN) / (2 * PI);
+
+interface Live {
+  body: Body;
+  shape: Shape;
+  /** World place of its centre of mass. */
+  cx: number;
+  cy: number;
+  awake: boolean;
+}
+
+/** Moves everything by one tick and keeps it from overlapping. */
+export function runPhysics(state: State) {
+  const all: Live[] = [];
+  for (const body of [...state.hulls, ...state.rocks]) {
+    if (!isRock(body) && !(body as Hull).parts.length) continue;
+    const shape = shapeOf(body);
+    const drag = isRock(body) ? ROCK_DRAG : DRAG;
+    body.vx *= 1 - 0.1 / drag;
+    body.vy *= 1 - 0.1 / drag;
+    body.spin *= 1 - 0.1 / (isRock(body) ? ROCK_DRAG / 2 : SPIN_DRAG);
+    if (Math.abs(body.vx) + Math.abs(body.vy) < REST) body.vx = body.vy = 0;
+    if (Math.abs(body.spin) < REST_SPIN) body.spin = 0;
+    const { x, y } = toWorld(body, shape.pivot, shape.centre);
+    all.push({ body, shape, cx: x, cy: y, awake: !!(body.vx || body.vy || body.spin) });
+  }
+  for (let i = 0; i < PARTS; i++) {
+    for (const live of all) if (live.awake) advance(state, live);
+    // Everything meets everything once, in the same order every time.
+    for (let a = 0; a < all.length; a++) {
+      const one = all[a];
+      for (let b = a + 1; b < all.length; b++) {
+        const other = all[b];
+        if (!one.awake && !other.awake) continue;
+        const reach = one.shape.radius + other.shape.radius;
+        const dx = other.body.x - one.body.x,
+          dy = other.body.y - one.body.y;
+        if (Math.abs(dx) > reach || Math.abs(dy) > reach || dx * dx + dy * dy > reach * reach) continue;
+        const touch = overlap(one, other);
+        if (touch) part(state, one, other, touch);
+      }
+      if (one.awake) keepOff(state, one);
+    }
+  }
+  for (const { body, awake } of all) if (awake) body.moved = state.tick;
+}
+
+function advance(state: State, live: Live) {
+  const { body } = live;
+  body.spin = Math.max(-TOP_SPIN, Math.min(TOP_SPIN, body.spin));
+  live.cx += body.vx * DT;
+  live.cy += body.vy * DT;
+  // Nothing leaves the belt.
+  const far = Math.sqrt(live.cx * live.cx + live.cy * live.cy);
+  const edge = state.world.radius;
+  if (far > edge) {
+    live.cx *= edge / far;
+    live.cy *= edge / far;
+    const out = (body.vx * live.cx + body.vy * live.cy) / edge;
+    if (out > 0) {
+      body.vx -= (out * live.cx) / edge;
+      body.vy -= (out * live.cy) / edge;
+    }
+  }
+  if (body.spin) body.heading = wrapHeading(body.heading + body.spin * DT);
+  settle(live);
+}
+/** Puts the pivot where it belongs around the centre of mass. */
+function settle({ body, shape, cx, cy }: Live) {
+  const cos = cosine(body.heading),
+    sin = sine(body.heading);
+  const dx = shape.pivot.x - shape.centre.x,
+    dy = shape.pivot.y - shape.centre.y;
+  body.x = cx + dx * cos - dy * sin;
+  body.y = cy + dx * sin + dy * cos;
+}
+
+interface Touch {
+  /** The way the second body gives, one unit long. */
+  x: number;
+  y: number;
+  /** How far the two overlap along it. */
+  depth: number;
+  /** Where they touch. */
+  px: number;
+  py: number;
+}
+
+/** Cells of both edges that reach into the other body, one of them as its outline and one as round cells. */
+function overlap(a: Live, b: Live): Touch | null {
+  const [grid, probe] = a.shape.rim.length >= b.shape.rim.length ? [a, b] : [b, a];
+  const g = grid.body,
+    p = probe.body;
+  const gc = cosine(g.heading),
+    gs = sine(g.heading);
+  const pc = cosine(p.heading),
+    ps = sine(p.heading);
+  const { solid, pivot, radius } = grid.shape;
+  const round = CELL / 2;
+  const most = (radius + round) * (radius + round);
+  // From the middle of one to the middle of the other, for cells so deep that nothing else tells the way out.
+  let ox = p.x - g.x,
+    oy = p.y - g.y;
+  const long = Math.sqrt(ox * ox + oy * oy);
+  if (long) {
+    ox /= long;
+    oy /= long;
+  } else ox = 1;
+  let nx = 0,
+    ny = 0,
+    px = 0,
+    py = 0,
+    sum = 0,
+    depth = 0;
+  for (const c of probe.shape.rim) {
+    const lx = c.x - probe.shape.pivot.x,
+      ly = c.y - probe.shape.pivot.y;
+    const wx = p.x + lx * pc - ly * ps,
+      wy = p.y + lx * ps + ly * pc;
+    const rx = wx - g.x,
+      ry = wy - g.y;
+    if (rx * rx + ry * ry > most) continue;
+    const x = pivot.x + rx * gc + ry * gs,
+      y = pivot.y - rx * gs + ry * gc;
+    const x0 = Math.floor((x - round) / CELL),
+      x1 = Math.floor((x + round) / CELL),
+      y0 = Math.floor((y - round) / CELL),
+      y1 = Math.floor((y + round) / CELL);
+    for (let cx = x0; cx <= x1; cx++)
+      for (let cy = y0; cy <= y1; cy++) {
+        if (!solid(cx, cy)) continue;
+        const dx = x - Math.max(cx * CELL, Math.min((cx + 1) * CELL, x)),
+          dy = y - Math.max(cy * CELL, Math.min((cy + 1) * CELL, y));
+        const far = Math.sqrt(dx * dx + dy * dy);
+        if (far >= round) continue;
+        const deep = far ? round - far : CELL * 0.75;
+        if (far) {
+          nx += ((dx * gc - dy * gs) / far) * deep;
+          ny += ((dx * gs + dy * gc) / far) * deep;
+        } else {
+          nx += ox * deep;
+          ny += oy * deep;
+        }
+        px += wx * deep;
+        py += wy * deep;
+        sum += deep;
+        depth = Math.max(depth, deep);
+      }
+  }
+  if (!sum) return null;
+  let length = Math.sqrt(nx * nx + ny * ny);
+  if (length < sum / 10) {
+    nx = ox;
+    ny = oy;
+    length = 1;
+  }
+  const sign = (grid === a ? 1 : -1) / length;
+  return { x: nx * sign, y: ny * sign, depth, px: px / sum, py: py / sum };
+}
+
+/** Stops two bodies from moving into each other and shifts them apart, each by its weight. */
+function part(state: State, a: Live, b: Live, { x, y, depth, px, py }: Touch) {
+  const ma = 1 / a.shape.mass,
+    mb = 1 / b.shape.mass;
+  const ia = 1 / a.shape.inertia,
+    ib = 1 / b.shape.inertia;
+  const ax = px - a.cx,
+    ay = py - a.cy,
+    bx = px - b.cx,
+    by = py - b.cy;
+  const push = (nx: number, ny: number, most: number): number => {
+    const wa = radians(a.body.spin),
+      wb = radians(b.body.spin);
+    const rx = b.body.vx - wb * by - a.body.vx + wa * ay,
+      ry = b.body.vy + wb * bx - a.body.vy - wa * ax;
+    const closing = rx * nx + ry * ny;
+    const ca = ax * ny - ay * nx,
+      cb = bx * ny - by * nx;
+    const j = Math.min(most, -closing / (ma + mb + ca * ca * ia + cb * cb * ib));
+    if (j <= 0) return 0;
+    a.body.vx -= j * nx * ma;
+    a.body.vy -= j * ny * ma;
+    b.body.vx += j * nx * mb;
+    b.body.vy += j * ny * mb;
+    a.body.spin -= units(j * ca * ia);
+    b.body.spin += units(j * cb * ib);
+    return j;
+  };
+  const j = push(x, y, Infinity);
+  if (j) {
+    const wa = radians(a.body.spin),
+      wb = radians(b.body.spin);
+    const rx = b.body.vx - wb * by - a.body.vx + wa * ay,
+      ry = b.body.vy + wb * bx - a.body.vy - wa * ax;
+    const slide = rx * -y + ry * x;
+    if (slide > 0) push(y, -x, j * RUB);
+    else push(-y, x, j * RUB);
+  }
+  const move = Math.min(CELL, (depth - SLACK) * 0.7);
+  if (move > 0) {
+    const share = move / (ma + mb);
+    a.cx -= x * share * ma;
+    a.cy -= y * share * ma;
+    b.cx += x * share * mb;
+    b.cy += y * share * mb;
+    settle(a);
+    settle(b);
+  }
+  a.awake = b.awake = true;
+  for (const { body } of [a, b]) if (!isRock(body)) (body as Hull).touched = state.tick;
+}
+
+/** The depot is a round wall that never gives. */
+function keepOff(state: State, live: Live) {
+  const { depot } = state.world;
+  const { body, shape } = live;
+  const far = (body.x - depot.x) ** 2 + (body.y - depot.y) ** 2;
+  if (far > (depot.radius + shape.radius) ** 2) return;
+  const cos = cosine(body.heading),
+    sin = sine(body.heading);
+  let deepest = 0,
+    px = 0,
+    py = 0;
+  for (const c of shape.rim) {
+    const lx = c.x - shape.pivot.x,
+      ly = c.y - shape.pivot.y;
+    const x = body.x + lx * cos - ly * sin,
+      y = body.y + lx * sin + ly * cos;
+    const deep = depot.radius + CELL / 2 - Math.sqrt((x - depot.x) ** 2 + (y - depot.y) ** 2);
+    if (deep > deepest) {
+      deepest = deep;
+      px = x;
+      py = y;
+    }
+  }
+  if (!deepest) return;
+  const long = Math.max(1, Math.sqrt((px - depot.x) ** 2 + (py - depot.y) ** 2));
+  const nx = (px - depot.x) / long,
+    ny = (py - depot.y) / long;
+  const rx = px - live.cx,
+    ry = py - live.cy;
+  const w = radians(body.spin);
+  const closing = (body.vx - w * ry) * nx + (body.vy + w * rx) * ny;
+  if (closing < 0) {
+    const c = rx * ny - ry * nx;
+    const j = -closing / (1 / shape.mass + (c * c) / shape.inertia);
+    body.vx += (j * nx) / shape.mass;
+    body.vy += (j * ny) / shape.mass;
+    body.spin += units((j * c) / shape.inertia);
+  }
+  const move = (deepest - SLACK) * 0.8;
+  if (move > 0) {
+    live.cx += nx * move;
+    live.cy += ny * move;
+    settle(live);
+  }
+  if (!isRock(body)) (body as Hull).touched = state.tick;
+}
+
+/** True when a hull or a rock laid out like this would overlap something solid. For placing new ships. */
+export function blockedAt(state: State, body: Body, shape: Shape, but?: Body): boolean {
+  const { x, y } = toWorld(body, shape.pivot, shape.centre);
+  const live: Live = { body, shape, cx: x, cy: y, awake: false };
+  const { depot } = state.world;
+  if ((body.x - depot.x) ** 2 + (body.y - depot.y) ** 2 < (depot.radius + shape.radius) ** 2) return true;
+  for (const other of [...state.hulls, ...state.rocks]) {
+    if (other === body || other === but || (!isRock(other) && !(other as Hull).parts.length)) continue;
+    const there = shapeOf(other);
+    if ((other.x - body.x) ** 2 + (other.y - body.y) ** 2 > (there.radius + shape.radius) ** 2) continue;
+    const centre = toWorld(other, there.pivot, there.centre);
+    if (overlap(live, { body: other, shape: there, cx: centre.x, cy: centre.y, awake: false })) return true;
+  }
+  return false;
+}
+/** Changes the speed and spin of a body as a push at its centre of mass and a twist would. */
+export function shove(body: Body, ax: number, ay: number, turn: number) {
+  body.vx += ax * 0.1;
+  body.vy += ay * 0.1;
+  body.spin += turn * 0.1;
+}

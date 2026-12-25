@@ -1,105 +1,100 @@
 import {
-  CELL,
   CONTRACT,
   GOODS,
-  PRESET_PRIORITIES,
   PROJECT,
-  TASKS,
   TICK_RATE,
-  bomOf,
-  cellOf,
   distance,
   flightTime,
+  headingTo,
+  wrapHeading,
   type BookView,
+  type BotPlace,
+  type BotView,
   type CorpView,
   type Good,
+  type GhostView,
   type MadeGood,
   type ModuleId,
-  type Motion,
   type OwnModuleView,
   type OwnShipView,
   type Place,
   type PoseFrame,
+  type Progress,
   type ProjectModule,
   type RivalShipView,
+  type RockView,
   type ShipActivity,
   type ShipView,
   type Stock,
-  type Task,
   type TransferView,
   type View,
   type WaypointView,
-  type WorkerView,
-  type WorkView,
 } from '../shared';
 import { BATCHES, KINDS, bag, pour, toStock, total, type Bag } from './bag';
-import { choose, claimsOf, needsOf, stranded, type Claims } from './crew';
 import {
-  HULLS_EACH,
-  cargoOf,
-  defOf,
-  doorstep,
-  hasCommand,
-  hullsOf,
-  linksOf,
-  massOf,
-  motionNow,
-  numberOf,
-  planOf,
-  sound,
-  working,
-} from './hull';
-import { inRange, statusOf } from './industry';
-import { depth, ordersOf, robotClaims } from './market';
-import { FAR, depotWays, nodeKey, spotPart, stepsTo, walkwaysAt, type Walkways } from './paths';
-import { EXPANSIONS, FOG_TILE, OUTSIDE, RETOOL, WALK } from './rules';
-import type { Corp, Hull, Order, Part, Spot, State, Worker } from './state';
+  atDepot,
+  bestStore,
+  claimsOf,
+  freeAboard,
+  freeIn,
+  lacks,
+  neighbours,
+  sources,
+  wanting,
+  wantsInput,
+  type Claims,
+} from './claims';
+import { handlingNow, running } from './flight';
+import { cellNumbers, defOf, hullOf, hullsOf, partCentre, partOf, planOf, sound, steerable } from './hull';
+import { digging, haveOf } from './industry';
+import { cellUnder } from './moves';
+import { botClaims, depth, depthOf, ordersOf } from './market';
+import { isStill } from './refit';
+import { goodIn, oreIn } from './rocks';
+import { BATCHES_KEPT, EXPANSIONS, FOG_TILE } from './rules';
+import { eyesOf } from './sight';
+import { countPosts, crewOf, operating, piloted, staffScore, staffed } from './staff';
+import { health, looksBusy, statusOf } from './status';
+import type { Bot, Corp, Find, Hull, Order, Part, Position, Rock, Spot, State } from './state';
 
-const LEVELS = 5;
-const MOST_WORK = 40;
+const LEVELS = 10;
 
 /**
  * Everything one seat may know, copied out field by field. Nothing reaches a
- * player, a guest's phone or a bot except through here.
+ * player, a guest's phone or a rival except through here.
  */
 export function viewFor(state: State, seat: number): View {
+  countPosts(state);
   const corp = state.corps[seat];
   const { world } = state;
   const claims = claimsOf(corp);
+  const eyes = eyesOf(state, corp);
   const ships: Record<number, ShipView> = {};
-  const own = hullsOf(state, seat);
-  for (const hull of own) ships[numberOf(hull)] = ownShip(state, corp, hull, claims);
+  for (const hull of hullsOf(state, seat)) ships[hull.id] = ownShip(state, hull, claims);
   const contacts: View['contacts'] = {};
   for (const c of corp.contacts) {
     if (c.live) {
-      const hull = state.hulls.find((h) => h.id === c.hull);
-      if (hull) ships[c.id] = rivalShip(state, corp, hull, c.sighting);
+      const hull = hullOf(state, c.hull);
+      if (hull) ships[c.hull] = rivalShip(state, hull, c.sighting);
     } else if (c.marked)
-      contacts[c.id] = {
+      contacts[c.hull] = {
         owner: c.owner,
         name: c.name,
-        x: c.x,
-        y: c.y,
-        heading: c.heading,
+        x: Math.round(c.x),
+        y: Math.round(c.y),
+        heading: Math.round(c.heading),
         radius: c.radius,
         seen: c.seen,
       };
   }
-  const deposits: View['deposits'] = {};
-  for (const f of corp.finds)
-    deposits[f.id] = {
-      kind: f.kind,
-      x: Math.round(f.x),
-      y: Math.round(f.y),
-      vx: f.vx,
-      vy: f.vy,
-      at: f.at,
-      radius: f.radius,
-      stock: toStock(f.stock),
-      seen: f.seen,
-      live: f.live,
-      leaves: f.leaves,
-    };
+  const rocks: View['rocks'] = {};
+  const solid = new Map(state.rocks.map((r) => [r.id, r]));
+  for (const find of corp.finds) rocks[find.rock] = rockView(state, find, solid.get(find.rock));
+  const sees = (x: number, y: number) => eyes.some((e) => distance(e.x, e.y, x, y) <= e.range);
+  const piles: View['piles'] = {};
+  for (const p of state.piles)
+    if (sees(p.x, p.y))
+      piles[p.id] = { good: GOODS[p.good], n: p.n, from: p.from, x: p.x, y: p.y, start: p.start, end: p.end };
   const news: View['news'] = {};
   for (const c of state.contracts)
     if (c.state !== 'hidden')
@@ -120,6 +115,7 @@ export function viewFor(state: State, seat: number): View {
     match: state.match,
     seat,
     tick: state.tick,
+    practice: state.practice,
     map: {
       radius: world.radius,
       depot: { ...world.depot },
@@ -128,10 +124,13 @@ export function viewFor(state: State, seat: number): View {
     },
     project: { variant: state.project.variant, bom: state.project.bom },
     corps: Object.fromEntries(state.corps.map((c) => [c.seat, corpView(state, c)])),
-    me: account(state, corp),
+    me: account(state, corp, claims),
     ships,
     contacts,
-    deposits,
+    rocks,
+    piles,
+    bots: Object.fromEntries(corp.bots.map((b) => [b.id, botView(state, b)])),
+    others: others(state, corp, sees),
     market: Object.fromEntries(GOODS.map((good, g) => [good, book(state, g)])) as Record<Good, BookView>,
     news,
     shots: shots(state, corp),
@@ -146,28 +145,25 @@ function corpView(state: State, corp: Corp): CorpView {
   let project = Object.fromEntries(
     PROJECT.map((type) => [
       type,
-      { installed: 0, needed: total(bag(state.project.bom[type])), online: false },
+      { installed: 0, needed: total(bag(state.project.bom[type])), built: false, running: false },
     ]),
   ) as CorpView['project'];
   for (const hull of hullsOf(state, corp.seat)) {
-    const found = Object.fromEntries(
-      PROJECT.map((type) => {
-        const part = hull.parts.find((p) => p.type === type);
-        const needed = total(bag(state.project.bom[type]));
-        return [
-          type,
-          {
-            installed: part ? total(part.made) : 0,
-            needed,
-            online: !!part && working(part) && part.energy > 0,
-          },
-        ];
-      }),
-    ) as Record<ProjectModule, CorpView['project'][ProjectModule]>;
-    const score = PROJECT.reduce(
-      (sum, type) => sum + found[type].installed + (found[type].online ? 1000 : 0),
-      0,
-    );
+    let score = 0;
+    const found = {} as Record<ProjectModule, CorpView['project'][ProjectModule]>;
+    for (const type of PROJECT) {
+      const part = hull.parts.find((p) => p.type === type);
+      const ghost = part ? undefined : hull.ghosts.find((g) => g.type === type);
+      const runs = !!part && operating(state, part);
+      const installed = total(part?.made ?? ghost?.made ?? bag());
+      found[type] = {
+        installed,
+        needed: total(bag(state.project.bom[type])),
+        built: !!part,
+        running: runs,
+      };
+      score += installed + (part ? 1000 : 0) + (runs ? 1000 : 0);
+    }
     if (score > best) {
       best = score;
       project = found;
@@ -183,18 +179,40 @@ function corpView(state: State, corp: Corp): CorpView {
   };
 }
 
-function account(state: State, corp: Corp): View['me'] {
+/** Bots with one of these jobs keep the goods in the company's free stock. */
+const KEEPS = ['store', 'collect', 'sort', 'transfer'];
+/** Every free unit a corporation has, each counted once. */
+export function ownedBy(state: State, corp: Corp, claims: Claims): Bag {
+  const sum = bag();
+  const { stock, held } = state.accounts[corp.seat];
+  for (let g = 0; g < KINDS; g++) sum[g] += Math.max(0, stock[g] - held[g] - claims.depotOut[g]);
+  for (const hull of state.hulls)
+    if (hull.owner === corp.seat)
+      for (const part of sources(hull)) for (let g = 0; g < KINDS; g++) sum[g] += freeIn(claims, part, g);
+  for (const { job, good, n } of corp.bots) {
+    if (!job) {
+      if (good !== null) sum[good] += n;
+      continue;
+    }
+    if (!KEEPS.includes(job.task) || job.good === null) continue;
+    if (n) sum[job.good] += n;
+    // Still where it was, but promised to this bot. Loose goods are nobody's until picked up.
+    else if (job.step !== 'toTarget' && job.step !== 'working' && job.from && (job.from === 'depot' || 'part' in job.from))
+      sum[job.good] += job.n;
+  }
+  return sum;
+}
+
+function account(state: State, corp: Corp, claims: Claims): View['me'] {
   const mine = state.accounts[corp.seat];
-  const { out, space } = robotClaims(state, corp.seat);
+  const { out, space } = botClaims(state, corp.seat);
   const next = EXPANSIONS[mine.level];
   const orders: View['me']['orders'] = {};
   for (const order of [...mine.closed, ...ordersOf(state, corp.seat)]) orders[order.id] = orderView(order);
-  const outside: View['me']['outside'] = {};
-  for (const worker of corp.workers)
-    if (!worker.hull) outside[worker.id] = workerView(state, corp.seat, worker);
   return {
     cash: mine.cash,
     cashHeld: mine.cashHeld,
+    owned: toStock(ownedBy(state, corp, claims)),
     depot: {
       stock: toStock(mine.stock),
       held: toStock(pour([...mine.held], out)),
@@ -209,7 +227,7 @@ function account(state: State, corp: Corp): View['me'] {
         { tick: f.tick, order: f.order, side: f.side, good: GOODS[f.good], qty: f.qty, price: f.price },
       ]),
     ),
-    outside,
+    transfers: transfers(state, corp, claims),
   };
 }
 const orderView = (o: Order) => ({
@@ -220,16 +238,52 @@ const orderView = (o: Order) => ({
   filled: o.filled,
   limit: o.limit,
   stop: o.stop,
+  maxSpend: o.maxSpend,
   cash: o.cash,
   placed: o.placed,
   state: o.state,
+  why: o.why,
 });
+function transfers(state: State, corp: Corp, claims: Claims): View['me']['transfers'] {
+  const list: Record<number, TransferView> = {};
+  for (const { id, from, to, left, moved } of corp.transfers) {
+    const source = from === 'depot' ? null : hullOf(state, from),
+      target = to === 'depot' ? null : hullOf(state, to);
+    const ship = source ?? target;
+    let how: TransferView['state'] = 'moving';
+    if (ship && !claims.fetching.has(id) && !claims.carried.has(id)) {
+      const reach = source && target ? neighbours(state, source).includes(target) : atDepot(state, ship);
+      const goods = left.flatMap((n, g) => (n ? [g] : []));
+      const has = (g: number) =>
+        source
+          ? sources(source).some((p) => freeIn(claims, p, g) > 0)
+          : state.accounts[corp.seat].stock[g] > state.accounts[corp.seat].held[g];
+      const fits = (g: number) => (target ? !!bestStore(target, claims, g) : true);
+      if (![source, target].some((h) => h && planOf(h).airlocks.some(sound))) how = 'noAirlock';
+      else if (!reach) how = 'outOfRange';
+      else if (![source, target].some((h) => h && crewOf(state, h).length)) how = 'noBots';
+      else if (!goods.some(has)) how = 'noStock';
+      else if (!goods.some(fits)) how = 'noRoom';
+    }
+    list[id] = {
+      from,
+      to,
+      left: toStock(left),
+      carried: toStock(claims.carried.get(id) ?? none),
+      moved,
+      state: how,
+    };
+  }
+  return list;
+}
+const none = bag();
 
 function book(state: State, good: number): BookView {
   const { bids, asks, last, volume, trades, candles } = state.books[good];
   return {
     bids: depth(bids, LEVELS),
     asks: depth(asks, LEVELS),
+    depth: { bids: depthOf(bids), asks: depthOf(asks) },
     last: last && { ...last },
     volume,
     trades: trades.map((t) => [...t]),
@@ -237,372 +291,347 @@ function book(state: State, good: number): BookView {
   };
 }
 
-function base(hull: Hull, sighting: number, docked: number[]) {
+// --- Rocks ---
+
+const ores = new WeakMap<Rock, { revision: number; stock: Stock; ores: Good[] }>();
+function contentsOf(rock: Rock) {
+  const known = ores.get(rock);
+  if (known?.revision === rock.revision) return known;
+  const stock = toStock(oreIn(rock));
+  const found = { revision: rock.revision, stock, ores: Object.keys(stock) as Good[] };
+  ores.set(rock, found);
+  return found;
+}
+function rockView(state: State, find: Find, rock: Rock | undefined): RockView {
+  const live = find.live && !!rock;
+  const now = live ? rock : null;
+  const inside = now && contentsOf(now);
+  return {
+    kind: find.kind,
+    x: Math.round(now?.x ?? find.x),
+    y: Math.round(now?.y ?? find.y),
+    heading: wrapHeading(Math.round(now?.heading ?? find.heading)),
+    sighting: find.sighting,
+    at: now?.moved ?? find.seen,
+    pivot: find.pivot,
+    radius: find.radius,
+    cells: now?.rows ?? find.shape ?? [],
+    ores: inside?.ores ?? find.ores.map((g) => GOODS[g]),
+    stock: inside?.stock ?? null,
+    // Good to ten seconds while it is in sight, so that it does not change all the time.
+    seen: live ? state.tick - (state.tick % 100) : find.seen,
+    live,
+  };
+}
+
+// --- Ships ---
+
+function base(hull: Hull, sighting: number) {
   return {
     owner: hull.owner,
     name: hull.name,
     sighting,
-    x: hull.x,
-    y: hull.y,
-    heading: hull.heading,
-    pivot: { ...hull.pivot },
+    x: Math.round(hull.x),
+    y: Math.round(hull.y),
+    heading: wrapHeading(Math.round(hull.heading)),
+    at: hull.moved,
+    pivot: hull.pivot,
     radius: planOf(hull).radius,
-    docked,
+    derelict: hull.parts.length > 0 && !steerable(hull),
   };
 }
-const health = (part: Part) => Math.ceil((part.hp * 100) / defOf(part).integrity);
-
-function rivalShip(state: State, corp: Corp, hull: Hull, sighting: number): RivalShipView {
-  const docked = linksOf(state, hull)
-    .map((l) => (l.a.hull === hull.id ? l.b.hull : l.a.hull))
-    .flatMap((other) => corp.contacts.filter((c) => c.hull === other && c.live).map((c) => c.id));
+function rivalShip(state: State, hull: Hull, sighting: number): RivalShipView {
   const modules: RivalShipView['modules'] = {};
-  for (const part of hull.parts)
-    // A plan nobody has started on is invisible to others.
-    if (part.phase !== 'planned' || total(part.made))
-      modules[part.id] = {
-        type: part.type,
-        x: part.x,
-        y: part.y,
-        rot: part.rot,
-        built: part.phase === 'built',
-        health: health(part),
-      };
-  return {
-    own: false,
-    ...base(hull, sighting, docked),
-    radius: planOf(hull).shell,
-    at: state.tick,
-    modules,
-  };
+  for (const part of hull.parts) {
+    const { type, x, y, rot } = part;
+    modules[part.id] = { type, x, y, rot, health: health(part), running: looksBusy(state, hull, part) };
+    if (defOf(part).thrust) modules[part.id].burn = burn(part);
+    if (defOf(part).weapon) {
+      const aim = aimOf(state, hull, part);
+      if (aim !== undefined) modules[part.id].aim = aim;
+    }
+  }
+  return { own: false, ...base(hull, sighting), modules };
+}
+const burn = ({ push, swing }: Part): [number, number] => [
+  push ? Math.max(1, Math.round(push * 3)) : 0,
+  Math.abs(swing) < 0.2 ? 0 : swing > 0 ? 1 : -1,
+];
+/** The heading a gun points at, on the hull. */
+function aimOf(state: State, hull: Hull, gun: Part): number | undefined {
+  const target = hull.target && hullOf(state, hull.target.hull);
+  if (!target) return undefined;
+  const part = hull.target!.part === null ? undefined : partOf(target, hull.target!.part!);
+  const at = part ? partCentre(target, part) : target;
+  const from = partCentre(hull, gun);
+  // Steps of a few degrees, so that it does not change with every tick.
+  return wrapHeading(Math.round(headingTo(at.x - from.x, at.y - from.y) - hull.heading) & ~511);
 }
 
-function ownShip(state: State, corp: Corp, hull: Hull, claims: Claims): OwnShipView {
-  const ways = walkwaysAt(state, hull.id)!;
-  const motion = motionNow(hull);
-  const near = depotWays(state, ways).exits.some((e) => e.hull === hull);
+function ownShip(state: State, hull: Hull, claims: Claims): OwnShipView {
+  const plan = planOf(hull);
   const stock = bag(),
     held = bag(),
-    unreachable = bag();
-  let capacity = 0,
-    incoming = 0;
-  const crew = corp.workers.filter((w) => w.home === hull.id);
-  const reach = crew.filter((w) => w.hull && ways.hulls.some((h) => h.id === w.hull));
-  for (const part of hull.parts) {
-    const key = nodeKey(hull.id, part.id);
-    if (part.hold) {
-      if (part.phase === 'built') capacity += defOf(part).hold!;
-      incoming += total(claims.into.get(key) ?? none);
-      pour(stock, part.hold);
-      if (reach.length && !connected(state, ways, hull, part, reach)) pour(unreachable, part.hold);
-    }
-    const out = claims.out.get(key);
-    if (out && part.hold) pour(held, out);
+    incoming = bag();
+  let used = 0,
+    slots = 0;
+  for (const part of plan.stores) {
+    slots += part.store!.length;
+    for (const stack of part.store!) if (stack) used++;
+    for (const stack of part.store!) if (stack) stock[stack[0]] += stack[1];
+    pour(held, claims.out.get(part.id) ?? none);
+    pour(incoming, claims.into.get(part.id) ?? none);
   }
-  const { delivered, used } = hull.meter;
   let output = 0,
     stored = 0,
-    most = 0;
-  for (const part of hull.parts) {
-    const { reactor, capacitor } = defOf(part);
-    if (!(reactor || capacitor) || part.phase !== 'built') continue;
-    if (reactor && working(part)) output += reactor.output;
+    capacity = 0;
+  for (const part of plan.reactors) {
+    if (staffed(state, part) && sound(part) && part.on) output += defOf(part).reactor!.output;
     stored += part.energy;
-    most += reactor?.store ?? capacitor!.store;
+    capacity += defOf(part).reactor!.store;
+  }
+  const crew = crewOf(state, hull);
+  let posts = 0,
+    manned = 0;
+  for (const part of plan.posts) {
+    if (staffScore(state, hull, part) === null) continue;
+    posts += defOf(part).posts!.length;
+    manned += Math.min(defOf(part).posts!.length, staffed(state, part));
   }
   const modules: Record<ModuleId, OwnModuleView> = {};
   for (const part of hull.parts) modules[part.id] = ownModule(state, hull, part, claims);
-  const workers: OwnShipView['workers'] = {};
-  for (const worker of corp.workers)
-    if (worker.hull === hull.id) workers[worker.id] = workerView(state, corp.seat, worker);
-  const deposit = corp.finds.find((f) => f.deposit === hull.mining);
-  const target = hull.target && corp.contacts.find((c) => c.hull === hull.target!.hull);
+  const pool = freeAboard(hull, claims);
+  const ghosts = ghostViews(state, hull, claims, pool);
+  const near = hull.parts.length ? neighbours(state, hull).map((h) => h.id) : [];
   return {
     own: true,
-    ...base(
-      hull,
-      1,
-      linksOf(state, hull).map((l) => (l.a.hull === hull.id ? l.b.hull : l.a.hull) % HULLS_EACH),
-    ),
-    at: state.tick,
-    route: route(state, corp, hull, motion),
+    ...base(hull, 1),
+    route: route(hull),
     activity: activity(state, hull),
-    motion,
-    mass: massOf(hull),
-    depotInReach: near,
-    mining: deposit?.id ?? null,
+    handling: handlingNow(hull),
+    still: isStill(hull),
     stance: hull.stance,
-    target: target?.id ?? null,
-    preset: hull.preset,
-    priorities: Object.fromEntries(
-      TASKS.map((t) => [t, hull.priorities[t] ?? PRESET_PRIORITIES[hull.preset][t]]),
-    ) as Record<Task, number>,
+    target: hull.target?.hull ?? null,
+    collect: hull.collect,
+    near: { ships: near, depot: hull.parts.length > 0 && atDepot(state, hull) },
     modules,
-    cargo: {
-      capacity,
-      stock: toStock(stock),
-      held: toStock(held),
-      incoming,
-      unreachable: toStock(unreachable),
-    },
+    ghosts,
+    cargo: { stock: toStock(stock), held: toStock(held), incoming: toStock(incoming), used, slots, size: 20 },
     energy: {
       output,
-      delivered: Math.round(delivered.reduce((a, b) => a + b, 0) / 10),
-      used: Math.round(used.reduce((a, b) => a + b, 0) / 10),
-      stored,
-      capacity: most,
+      used: Math.round(hull.used.reduce((a, b) => a + b, 0) / 10),
+      stored: steps(stored, capacity),
+      capacity,
     },
-    robots: { total: crew.length, idle: crew.filter((w) => !w.job).length },
-    workers,
-    work: work(state, corp, hull, ways, claims),
-    transfers: transfers(state, corp, hull, ways, claims, near),
-    rules: Object.fromEntries(hull.rules.map((r) => [GOODS[r.good], { min: r.min, max: r.max }])),
-    shortage: shortage(state, hull),
+    crew: { bots: crew.length, resting: crew.filter((b) => !b.job).length, staffed: manned, posts },
+    shortfall: shortfall(state, hull, pool),
   };
 }
-const none = bag();
+/** Rounded up to a twentieth, so that a store running down does not change the view every tick. */
+const steps = (n: number, all: number) => (all ? Math.min(all, Math.ceil((n * 20) / all) * (all / 20)) : 0);
 
-const connected = (state: State, ways: Walkways, hull: Hull, part: Part, crew: readonly Worker[]) => {
-  const steps = stepsTo(state, ways, hull, part);
-  return crew.some((w) => {
-    const node = ways.index.get(nodeKey(w.hull, w.cell));
-    return node !== undefined && steps[node] < FAR;
-  });
-};
-
+function shortfall(state: State, hull: Hull, pool: Bag): Stock {
+  const need = bag();
+  for (const ghost of hull.ghosts) pour(need, wanting(state, ghost));
+  for (const part of hull.parts) if (!part.leaving) pour(need, lacks(state, part));
+  return toStock(need.map((n, g) => Math.max(0, n - pool[g])));
+}
+function ghostViews(state: State, hull: Hull, claims: Claims, pool: Bag): OwnShipView['ghosts'] {
+  const list: Record<ModuleId, GhostView> = {};
+  const { solid } = planOf(hull);
+  const left = [...pool];
+  for (const ghost of hull.ghosts) {
+    const { type, x, y, rot } = ghost;
+    const need = wanting(state, ghost);
+    const short = need.some((n, g) => n > (ghost.lost ? 0 : left[g]));
+    if (!ghost.lost) need.forEach((n, g) => (left[g] = Math.max(0, left[g] - n)));
+    const cells = cellNumbers(ghost);
+    const taken = cells.some((c) => solid[c]);
+    const joined = !hull.parts.length || cells.some((c) => solid[c - 1] || solid[c + 1] || solid[c - 64] || solid[c + 64]);
+    list[ghost.id] = {
+      type,
+      x,
+      y,
+      rot,
+      delivered: toStock(ghost.made),
+      wanting: toStock(need),
+      incoming: toStock(claims.into.get(ghost.id) ?? none),
+      waits: short ? 'materials' : taken ? 'space' : !joined ? 'support' : isStill(hull) ? 'materials' : 'stop',
+    };
+  }
+  return list;
+}
 function activity(state: State, hull: Hull): ShipActivity {
-  const linked = linksOf(state, hull).length > 0;
-  if (linked) return hull.leaving !== null ? 'undocking' : hull.building ? 'underConstruction' : 'docked';
-  if (hull.building) return 'underConstruction';
-  if (!hasCommand(hull)) return 'noCommand';
+  if (hull.foundation) return 'foundation';
+  if (!steerable(hull)) return 'noCommand';
   if (hull.target) return 'fighting';
-  const { thrusters, miners } = planOf(hull);
-  if (hull.mining !== null) {
-    const deposit = state.deposits.find((d) => d.id === hull.mining);
-    return deposit && miners.some((p) => inRange(hull, p, deposit)) ? 'mining' : 'holding';
-  }
   const [next] = hull.route;
-  if (next || hull.vx || hull.vy) {
-    if (!thrusters.some(sound)) return 'noThrust';
-    if (!thrusters.some((p) => working(p) && p.energy > 0)) return 'noEnergy';
-    return next?.kind === 'dock' ? 'docking' : 'moving';
+  const { commands, thrusters } = planOf(hull);
+  if (next || !isStill(hull)) {
+    if (next && !thrusters.some((t) => sound(t) && t.on)) return 'noThrust';
+    if (!piloted(state, hull)) return commands.some((c) => sound(c) && c.energy > 0) ? 'noPilot' : 'noEnergy';
+    if (next && !thrusters.some(running)) return 'noEnergy';
+    if (next?.kind === 'mine' && digging(hull)) return 'mining';
+    if (next || !isStill(hull)) return 'moving';
   }
-  return 'holding';
+  return digging(hull) && planOf(hull).drills.some((d) => operating(state, d)) ? 'mining' : 'holding';
 }
 
-/** The stops ahead. One beside a drifting rock is shown where the ship will meet it. */
-function route(state: State, corp: Corp, hull: Hull, motion: Motion): WaypointView[] {
-  let { x, y } = hull,
-    passed = 0;
+function route(hull: Hull): WaypointView[] {
+  const handling = handlingNow(hull);
+  let { x, y } = hull;
   return hull.route.map((point) => {
-    const { kind, heading } = point;
-    const find = kind === 'mine' ? corp.finds.find((f) => f.deposit === point.target) : undefined;
-    const target =
-      kind === 'mine'
-        ? (find?.id ?? null)
-        : kind === 'attack'
-          ? (corp.contacts.find((c) => c.hull === point.target)?.id ?? null)
-          : point.target === null
-            ? null
-            : point.target % HULLS_EACH;
-    const { vx, vy } = find ?? { vx: 0, vy: 0 };
-    const to = { x: point.x + vx * passed, y: point.y + vy * passed };
-    // It gives up on a rock it cannot catch when that leaves the belt.
-    const time =
-      flightTime(motion, to.x - x, to.y - y, vx, vy) ??
-      (find?.leaves ? Math.max(0, (find.leaves - state.tick) / TICK_RATE - passed) : 0);
-    passed += time;
-    x = Math.round(to.x + vx * time);
-    y = Math.round(to.y + vy * time);
-    const view: WaypointView = { kind, x, y, heading, target, eta: Math.round(time * TICK_RATE) };
+    const time = flightTime(handling, distance(x, y, point.x, point.y)) ?? 0;
+    ({ x, y } = point);
+    const view: WaypointView = {
+      kind: point.kind,
+      x: Math.round(point.x),
+      y: Math.round(point.y),
+      heading: wrapHeading(Math.round(point.heading ?? 0)),
+      target: point.target,
+      // Whole five seconds are enough and change rarely.
+      eta: Math.ceil(time / 5) * 5 * TICK_RATE,
+    };
     if (point.aim !== undefined) view.module = point.aim;
     return view;
   });
 }
 
+/** Work that has gone on since `done` ticks without a break looks the same in every view. */
+const progress = (state: State, done: number, all: number, runs: boolean): Progress =>
+  runs ? { done: 0, at: state.tick - done, pace: 1 / all } : { done: Math.round((done / all) * 1000) / 1000, at: 0, pace: 0 };
+
 function ownModule(state: State, hull: Hull, part: Part, claims: Claims): OwnModuleView {
   const def = defOf(part);
-  const key = nodeKey(hull.id, part.id);
   const view: OwnModuleView = {
     type: part.type,
     x: part.x,
     y: part.y,
     rot: part.rot,
-    built: part.phase === 'built',
     health: health(part),
     on: part.on,
-    status: statusOf(state, hull, part),
     priority: part.priority,
+    status: statusOf(state, hull, part, claims),
   };
-  const store = def.energy?.store ?? def.reactor?.store ?? def.capacitor?.store;
-  if (store && part.phase === 'built')
-    view.energy = { stored: part.energy, capacity: store, incoming: claims.packetsIn.get(key) ?? 0 };
-  if (part.input) view.input = toStock(part.input);
-  if (part.hold) view.output = toStock(part.hold);
-  else if (part.output) view.output = toStock(part.output);
-  if (def.factory) {
-    const { good, limit, left, retool, recent } = part.factory ?? {
-      good: null,
-      limit: null,
-      left: 0,
-      retool: 0,
-      recent: [],
+  const into = claims.into.get(part.id) ?? none;
+  if (def.posts) {
+    const have = staffed(state, part);
+    const known = claims.posts.get(part.id)?.length ?? 0;
+    view.staff = { have, need: def.posts.length, coming: Math.max(0, known - have) };
+  }
+  const store = def.energy?.store ?? def.reactor?.store;
+  if (store)
+    view.energy = {
+      stored: steps(part.energy, store),
+      capacity: store,
+      incoming: claims.packetsIn.get(part.id) ?? 0,
     };
-    const batch = good === null ? null : BATCHES[good]!;
-    view.factory = {
+  if (part.input) {
+    const batch = part.fab ? BATCHES[part.fab.good ?? -1] : null;
+    const want: Stock = def.weapon
+      ? { steel: def.weapon.bin! }
+      : batch
+        ? toStock(batch.inputs.map((n) => n * BATCHES_KEPT))
+        : {};
+    view.input = { stock: toStock(part.input), want, incoming: toStock(into) };
+  }
+  if (part.output) {
+    const out = [...part.output];
+    // Leftovers of another recipe wait to be fetched as well.
+    part.input!.forEach((n, g) => {
+      if (n && !wantsInput(part, g)) out[g] += n;
+    });
+    view.output = toStock(out);
+  }
+  if (part.fab) {
+    const { good, limit, left, recent } = part.fab;
+    const batch = BATCHES[good ?? -1] ?? null;
+    view.fab = {
       good: good === null ? null : (GOODS[good] as MadeGood),
       limit,
-      progress:
-        left && batch
-          ? Math.round(((batch.ticks - left) * 100) / batch.ticks)
-          : retool
-            ? Math.round(((RETOOL - retool) * 100) / RETOOL)
-            : 0,
+      have: good === null ? 0 : haveOf(state, hull, good),
+      batch: batch && left ? progress(state, batch.ticks - left, batch.ticks, operating(state, part)) : null,
       rate: recent.reduce((a, b) => a + b, 0) / 2,
-      bestRate: batch ? (batch.output * def.factory.scale * 60 * TICK_RATE) / batch.ticks : 0,
+      bestRate: batch ? (batch.output * 60 * TICK_RATE) / batch.ticks : 0,
     };
   }
-  if (part.phase !== 'built' || part.hp < def.integrity) {
-    const bom = bag(bomOf(part.type, state.project));
-    view.site = {
-      delivered: toStock(part.made),
-      missing: part.phase === 'removing' ? {} : toStock(bom.map((n, g) => Math.max(0, n - part.made[g]))),
-      progress:
-        part.phase === 'built'
-          ? health(part)
-          : Math.min(100, Math.round((part.work * 100) / (def.work * (part.phase === 'removing' ? 5 : 10)))),
+  if (part.store)
+    view.storage = {
+      stacks: part.store.map((s) => (s ? [GOODS[s[0]], s[1]] : null)),
+      size: def.storage!.size,
+      allow: part.allow && part.allow.map((g) => GOODS[g]),
+      held: toStock(claims.out.get(part.id) ?? none),
+      incoming: toStock(into),
     };
+  if (def.drill) {
+    const rock = part.dig && state.rocks.find((r) => r.id === part.dig!.rock);
+    if (rock && part.dig) {
+      const { cell, done } = part.dig;
+      const x = cell % 64,
+        y = Math.floor(cell / 64);
+      const ore = goodIn(rock.rows[y]?.charCodeAt(x) ?? 0) >= 0;
+      const all = ore ? def.drill.ore : def.drill.rock;
+      view.drill = { rock: rock.id, x, y, cut: progress(state, done, all, operating(state, part) && !part.timer) };
+    } else view.drill = null;
   }
+  if (def.thrust) view.burn = burn(part);
+  if (def.weapon) {
+    const aim = aimOf(state, hull, part);
+    if (aim !== undefined) view.aim = aim;
+  }
+  if (part.hp < def.integrity) {
+    const gone = lacks(state, part);
+    if (total(gone)) view.lacks = toStock(gone);
+  }
+  if (part.move) view.moveTo = { ...part.move };
+  if (part.leaving) view.leaving = true;
   return view;
 }
 
-function shortage(state: State, hull: Hull): Stock {
-  const need = bag();
-  for (const part of hull.parts) {
-    if (part.phase === 'removing') continue;
-    const bom = bag(bomOf(part.type, state.project));
-    for (let g = 0; g < KINDS; g++) need[g] += Math.max(0, bom[g] - part.made[g]);
-  }
-  const have: Bag = cargoOf(hull);
-  return toStock(need.map((n, g) => Math.max(0, n - have[g])));
-}
+// --- Bots ---
 
-const middle = (cell: number) => {
-  const { x, y } = cellOf(cell);
-  return { x: (x + 0.5) * CELL, y: (y + 0.5) * CELL };
-};
-function workerView(state: State, owner: number, worker: Worker): WorkerView {
-  const { job } = worker;
-  let at: WorkerView['at'];
-  if (worker.atDepot) at = { depot: true };
-  else if (worker.out) {
-    const from = { ...worker.out };
-    const door = worker.door && spotPart(state, worker.door);
-    const goal = door ? doorstep(door.hull, door.part) : state.world.depot;
-    const far = distance(from.x, from.y, goal.x, goal.y);
-    at = {
-      space: true,
-      from,
-      to: { x: Math.round(goal.x), y: Math.round(goal.y) },
-      start: state.tick,
-      end: state.tick + Math.max(1, Math.ceil(far / OUTSIDE)),
-    };
-  } else if (worker.step && worker.hull === worker.toHull)
-    at = {
-      ship: worker.hull % HULLS_EACH,
-      from: middle(worker.cell),
-      to: middle(worker.toCell),
-      start: state.tick - (WALK - worker.step),
-      end: state.tick + worker.step,
-    };
-  else
-    at = {
-      ship: worker.hull % HULLS_EACH,
-      from: middle(worker.cell),
-      to: middle(worker.cell),
-      start: state.tick,
-      end: state.tick,
-    };
+const placeOf = (at: Position): BotPlace =>
+  at.on === 'depot'
+    ? 'depot'
+    : at.on === 'hull'
+      ? { ship: at.hull, path: at.path, start: at.start }
+      : { from: at.from, to: at.to, start: at.start, end: at.end };
+const spotView = (spot: Spot | null | undefined): Place | null =>
+  !spot
+    ? null
+    : spot === 'depot'
+      ? 'depot'
+      : 'pile' in spot
+        ? { pile: spot.pile }
+        : { ship: spot.hull, module: 'part' in spot ? spot.part : spot.ghost };
+function botView(state: State, bot: Bot): BotView {
+  const { job } = bot;
+  const home = hullOf(state, bot.home);
+  const resting =
+    !job && home && bot.at.on === 'hull' && bot.at.hull === home.id && planOf(home).at.get(cellUnder(bot.at))?.id === bot.bed;
   return {
-    home: worker.home % HULLS_EACH,
-    at,
-    carrying: worker.n
-      ? { good: GOODS[worker.good!], n: worker.n }
-      : worker.packet
-        ? { energy: worker.packet }
-        : null,
+    home: { ship: bot.home, module: bot.bed },
+    place: placeOf(bot.at),
+    carrying: bot.packet ? 'energy' : bot.n ? { good: GOODS[bot.good!], n: bot.n } : null,
     task: job?.task ?? null,
-    step: job?.step ?? null,
-    stranded: stranded(state, owner, worker),
+    step: !job ? (resting ? 'resting' : 'home') : job.step === 'loading' ? 'working' : job.step,
+    good: job && job.good !== null ? GOODS[job.good] : null,
+    from: spotView(job?.from),
+    to: spotView(job?.to),
   };
 }
-
-const place = (spot: Spot): Place =>
-  spot === 'depot' ? 'depot' : { ship: spot.hull % HULLS_EACH, module: spot.part };
-
-function work(state: State, corp: Corp, hull: Hull, ways: Walkways, claims: Claims): WorkView[] {
-  const list: WorkView[] = [];
-  for (const { id, job } of corp.workers) {
-    if (!job) continue;
-    const here = (spot: Spot | null) => !!spot && spot !== 'depot' && spot.hull === hull.id;
-    if (!here(job.to) && !here(job.from)) continue;
-    list.push({
-      task: job.task,
-      step: job.step,
-      good: job.good === null ? null : GOODS[job.good],
-      n: job.n,
-      from: job.from && place(job.from),
-      to: place(job.to),
-      priority: job.priority,
-      urgent: job.urgent,
-      since: job.since,
-      worker: id,
-      blocked: null,
-    });
-  }
-  for (const need of needsOf(state, corp, ways, claims)) {
-    if (need.hull !== hull) continue;
-    const found = choose(state, corp, ways, claims, need, []);
-    list.push({
-      task: need.task,
-      step: 'requested',
-      good: need.good === null ? null : GOODS[need.good],
-      n: need.n,
-      from: need.from && place(need.from),
-      to: need.to
-        ? place(need.to)
-        : place({ hull: (need.toHull ?? hull).id, part: planOf(need.toHull ?? hull).holds[0]?.id ?? 0 }),
-      priority: need.priority,
-      urgent: need.urgent,
-      since: need.since,
-      worker: null,
-      blocked: typeof found === 'string' ? found : null,
-    });
-  }
-  return list
-    .sort((a, b) => Number(b.urgent) - Number(a.urgent) || b.priority - a.priority || a.since - b.since)
-    .slice(0, MOST_WORK);
-}
-
-function transfers(state: State, corp: Corp, hull: Hull, ways: Walkways, claims: Claims, near: boolean) {
-  const list: Record<number, TransferView> = {};
-  for (const t of hull.transfers) {
-    const reach = t.with === 'depot' ? near : ways.hulls.some((h) => h.id === t.with);
-    let status: TransferView['state'] = reach ? 'moving' : 'waitingForReach';
-    if (reach && !claims.transfers.has(t.id)) {
-      const stuck = needsOf(state, corp, ways, claims)
-        .filter((n) => n.transfer?.id === t.id)
-        .map((n) => choose(state, corp, ways, claims, n, []));
-      if (stuck.length && stuck.every((s) => s === 'noStock')) status = 'noStock';
-      else if (stuck.length && stuck.every((s) => s === 'noRoom' || s === 'noStock')) status = 'noRoom';
+/** Rival bots on ships in sight, and outside where this seat can see. */
+function others(state: State, corp: Corp, sees: (x: number, y: number) => boolean): View['others'] {
+  const list: View['others'] = {};
+  const live = new Set(corp.contacts.filter((c) => c.live).map((c) => c.hull));
+  for (const other of state.corps) {
+    if (other === corp) continue;
+    for (const bot of other.bots) {
+      const { at } = bot;
+      if (at.on === 'depot') continue;
+      if (at.on === 'hull' ? !live.has(at.hull) : !sees(at.x, at.y)) continue;
+      list[bot.id] = { owner: other.seat, place: placeOf(at) };
     }
-    list[t.id] = {
-      with: t.with === 'depot' ? 'depot' : t.with % HULLS_EACH,
-      load: toStock(t.load),
-      unload: toStock(t.unload),
-      moved: t.moved,
-      state: status,
-    };
   }
   return list;
 }
@@ -610,10 +639,10 @@ function transfers(state: State, corp: Corp, hull: Hull, ways: Walkways, claims:
 /** Shots this seat could see at either end. */
 function shots(state: State, corp: Corp): View['shots'] {
   const seen = (hull: number) =>
-    Math.floor(hull / HULLS_EACH) === corp.seat || corp.contacts.some((c) => c.hull === hull && c.live);
+    hullOf(state, hull)?.owner === corp.seat || corp.contacts.some((c) => c.hull === hull && c.live);
   const list: View['shots'] = {};
   for (const s of state.shots)
-    if (seen(s.from.hull) || seen(s.target.hull))
+    if (seen(s.from.hull) || seen(s.target.hull)) {
       list[s.id] = {
         weapon: s.weapon,
         from: { x: s.from.x, y: s.from.y },
@@ -622,18 +651,40 @@ function shots(state: State, corp: Corp): View['shots'] {
         lands: s.lands,
         result: s.result,
       };
+      if (s.struck && seen(s.struck.hull)) {
+        list[s.id].ship = s.struck.hull;
+        list[s.id].module = s.struck.part;
+      }
+    }
   return list;
 }
 
-/** Latest positions of moving ships in sight. Each frame stands on its own. */
+/** Latest positions of everything in sight that moves. Each frame stands on its own. */
 export function posesFor(state: State, seat: number, epoch: number): PoseFrame {
   const corp = state.corps[seat];
   const poses: PoseFrame['poses'] = [];
-  for (const hull of state.hulls)
-    if (hull.owner === seat) poses.push([numberOf(hull), 1, hull.x, hull.y, hull.heading]);
+  const add = (body: Hull | Rock, sighting: number) => {
+    if (body.moved === state.tick)
+      poses.push([
+        body.id,
+        sighting,
+        Math.round(body.x),
+        Math.round(body.y),
+        wrapHeading(Math.round(body.heading)),
+      ]);
+  };
+  for (const hull of state.hulls) if (hull.owner === seat) add(hull, 1);
   for (const c of corp.contacts) {
-    const hull = c.live && state.hulls.find((h) => h.id === c.hull);
-    if (hull) poses.push([c.id, c.sighting, hull.x, hull.y, hull.heading]);
+    const hull = c.live && hullOf(state, c.hull);
+    if (hull) add(hull, c.sighting);
+  }
+  const drifting = state.rocks.filter((r) => r.moved === state.tick);
+  if (drifting.length) {
+    const finds = new Map(corp.finds.map((f) => [f.rock, f]));
+    for (const rock of drifting) {
+      const find = finds.get(rock.id);
+      if (find?.live) add(rock, find.sighting);
+    }
   }
   return { epoch, tick: state.tick, poses };
 }

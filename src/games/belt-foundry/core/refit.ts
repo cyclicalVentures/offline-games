@@ -1,0 +1,553 @@
+import {
+  BOT_RANGE,
+  CELL,
+  GRID_MIN,
+  MAX_NAME,
+  bomOf,
+  distance,
+  inspect,
+  pieces,
+  pivotOf,
+  toHull,
+  toWorld,
+  type Blueprint,
+  type Cell,
+  type DesignPart,
+  type LayoutCode,
+  type ModuleType,
+  type Placed,
+  type RejectCode,
+} from '../shared';
+import { KINDS, bag, pour, total, type Bag } from './bag';
+import { claimsOf, freeAboard, freeIn, sources, wanting } from './claims';
+import { letGo, takeFrom } from './crew';
+import {
+  asPlaced,
+  cellNumbers,
+  changed,
+  defOf,
+  hullsOf,
+  isCommand,
+  newFab,
+  partCentre,
+  partOf,
+  planOf,
+  sound,
+} from './hull';
+import { insideOf } from './industry';
+import { groundOf, lockGap, regroup } from './moves';
+import { notify } from './notices';
+import { blockedAt, isRock, shapeOf } from './physics';
+import { spill } from './rocks';
+import { MAX_SHIPS, STILL } from './rules';
+import { emptyStacks, put, roomFor } from './store';
+import type { Bot, Corp, Ghost, Hull, Part, State } from './state';
+
+export const newPart = (id: number, { type, x, y, rot }: Placed): Part => {
+  const def = defOf({ type });
+  const part: Part = {
+    id,
+    type,
+    x,
+    y,
+    rot,
+    hp: def.integrity,
+    made: bag(),
+    on: true,
+    priority: 'medium',
+    energy: 0,
+    drain: 0,
+    input: def.fab || def.weapon?.bin ? bag() : null,
+    output: def.fab ? bag() : null,
+    store: null,
+    allow: null,
+    fab: def.fab ? newFab() : null,
+    timer: 0,
+    dig: null,
+    push: 0,
+    swing: 0,
+    busy: 0,
+    move: null,
+    leaving: false,
+  };
+  if (def.storage) part.store = emptyStacks(part);
+  return part;
+};
+export const newGhost = (id: number, { type, x, y, rot }: Placed, lost = false): Ghost => ({
+  id,
+  type,
+  x,
+  y,
+  rot,
+  made: bag(),
+  lost,
+  priority: 'medium',
+  fab: null,
+  allow: null,
+});
+export function newHull(state: State, owner: number, name: string, pivot: Cell): Hull {
+  return {
+    id: state.nextBody++,
+    owner,
+    name,
+    x: 0,
+    y: 0,
+    heading: 0,
+    vx: 0,
+    vy: 0,
+    spin: 0,
+    moved: state.tick,
+    pivot,
+    parts: [],
+    ghosts: [],
+    revision: 1,
+    route: [],
+    stance: 'defend',
+    target: null,
+    provoked: null,
+    collect: true,
+    touched: null,
+    foundation: false,
+    used: Array(10).fill(0),
+  };
+}
+/** New quarters come with their bots. */
+export function moveIn(state: State, hull: Hull, part: Part) {
+  const { bots } = defOf(part);
+  for (let bunk = 0; bunk < (bots ?? 0); bunk++) {
+    const bot: Bot = {
+      id: state.nextBot++,
+      home: hull.id,
+      bed: part.id,
+      bunk,
+      at: { on: 'hull', hull: hull.id, path: [[part.x + 0.5, part.y + 0.5]], start: state.tick },
+      due: state.tick,
+      good: null,
+      n: 0,
+      packet: 0,
+      job: null,
+    };
+    state.corps[hull.owner].bots.push(bot);
+  }
+}
+/** Quarters are gone, and their bots with them, wherever they are. What they held stays behind. */
+export function moveOut(state: State, hull: Hull, part: Part): number {
+  const corp = state.corps[hull.owner];
+  const gone = corp.bots.filter((b) => b.bed === part.id);
+  for (const bot of gone) letGo(state, bot);
+  corp.bots = corp.bots.filter((b) => b.bed !== part.id);
+  return gone.length;
+}
+
+/** Slow enough to build. */
+export const isStill = (hull: Hull) =>
+  hull.vx * hull.vx + hull.vy * hull.vy <= STILL.speed ** 2 && Math.abs(hull.spin) <= STILL.spin;
+
+export type RefitAnswer =
+  | { ok: true; built: number[]; ghosts: number[] }
+  | { ok: false; code: RejectCode; at?: number; layout?: LayoutCode; module?: number };
+
+type Where = Pick<Placed, 'x' | 'y' | 'rot'>;
+const samePlace = (a: Where, b: Where) => a.x === b.x && a.y === b.y && a.rot === b.rot;
+
+/** Takes a whole new design for a hull, or says what is wrong with it. */
+export function refit(state: State, hull: Hull, design: readonly DesignPart[]): RefitAnswer {
+  if (!isStill(hull)) return { ok: false, code: 'moving' };
+  const listed = new Map<number, number>();
+  for (let i = 0; i < design.length; i++) {
+    const { id, type } = design[i];
+    if (id === null) continue;
+    const old = partOf(hull, id) ?? hull.ghosts.find((g) => g.id === id);
+    if (!old || old.type !== type) return { ok: false, code: 'noModule', at: i, module: id };
+    listed.set(id, i);
+  }
+  const layout = inspect(design, state.project);
+  if (!layout.buildable) {
+    const issue = layout.issues.find((i) => i.fatal)!;
+    return {
+      ok: false,
+      code: 'badLayout',
+      layout: issue.code,
+      ...(issue.at === undefined ? {} : { at: issue.at }),
+    };
+  }
+  for (const part of hull.parts) {
+    const i = listed.get(part.id);
+    if (i !== undefined && part.hp < defOf(part).integrity && !samePlace(part, design[i]))
+      return { ok: false, code: 'damagedMove', at: i, module: part.id };
+  }
+  const known = new Set(planOf(hull).at.keys());
+  const wall = design.findIndex((d) => cellNumbers(d).some((c) => !known.has(c)) && walled(state, hull, d));
+  if (wall >= 0) return { ok: false, code: 'obstructed', at: wall };
+
+  let change = false;
+  for (const part of hull.parts) {
+    const i = listed.get(part.id);
+    const leaving = i === undefined;
+    const place = i === undefined || samePlace(part, design[i]) ? null : design[i];
+    if (leaving !== part.leaving || !!place !== !!part.move) change = true;
+    if (place && part.move && !samePlace(place, part.move)) change = true;
+    part.leaving = leaving;
+    part.move = place && { x: place.x, y: place.y, rot: place.rot };
+  }
+  const old = new Map(hull.ghosts.map((g) => [g.id, g]));
+  for (const ghost of hull.ghosts)
+    if (!listed.has(ghost.id)) {
+      change = true;
+      giveBack(state, hull, ghost.made, partCentre(hull, ghost));
+    }
+  const added: number[] = [];
+  hull.ghosts = design.flatMap((d) => {
+    if (d.id !== null && !old.has(d.id)) return [];
+    const ghost = d.id === null ? null : old.get(d.id)!;
+    if (ghost) {
+      if (!samePlace(ghost, d)) change = true;
+      return [Object.assign(ghost, { x: d.x, y: d.y, rot: d.rot })];
+    }
+    change = true;
+    const fresh = newGhost(state.nextModule++, d);
+    added.push(fresh.id);
+    return [fresh];
+  });
+  if (!change) return { ok: false, code: 'nothingToDo' };
+  const built = settle(state, hull);
+  return { ok: true, built, ghosts: hull.ghosts.filter((g) => added.includes(g.id)).map((g) => g.id) };
+}
+/** Something solid is where a new module would go. */
+function walled(state: State, hull: Hull, placed: Placed): boolean {
+  for (const cell of cellNumbers(placed)) {
+    const at = toWorld(hull, hull.pivot, {
+      x: ((cell % 64) + GRID_MIN + 0.5) * CELL,
+      y: (Math.floor(cell / 64) + GRID_MIN + 0.5) * CELL,
+    });
+    const { depot } = state.world;
+    if (distance(at.x, at.y, depot.x, depot.y) < depot.radius + CELL / 2) return true;
+    for (const other of [...state.hulls, ...state.rocks]) {
+      if (other === hull || (!isRock(other) && !(other as Hull).parts.length)) continue;
+      const shape = shapeOf(other);
+      if (distance(at.x, at.y, other.x, other.y) > shape.radius + CELL) continue;
+      const point = toHull(other, shape.pivot, at);
+      if (shape.solid(Math.floor(point.x / CELL), Math.floor(point.y / CELL))) return true;
+    }
+  }
+  return false;
+}
+
+/** Forgets everything that is still planned. What was brought already floats free. */
+export function cancelRefit(state: State, hull: Hull): boolean {
+  let any = hull.ghosts.length > 0;
+  for (const ghost of hull.ghosts) spill(state, partCentre(hull, ghost), ghost.made);
+  hull.ghosts = [];
+  for (const part of hull.parts) {
+    if (part.move || part.leaving) any = true;
+    part.move = null;
+    part.leaving = false;
+  }
+  return any;
+}
+
+/**
+ * Does everything that is possible of what is planned: takes modules apart,
+ * moves them, and puts in new ones whose materials are here. The hull never
+ * falls apart on the way and always keeps a command module. Returns what was built.
+ */
+export function settle(state: State, hull: Hull): number[] {
+  const built: number[] = [];
+  const steady = isStill(hull);
+  for (let i = 0; i < 80; i++) {
+    const moved = steady && rearrange(state, hull);
+    const ghost = install(state, hull, steady);
+    if (ghost !== null) built.push(ghost);
+    if (!moved && ghost === null) break;
+  }
+  return built;
+}
+export const unsettled = (hull: Hull) =>
+  hull.ghosts.length > 0 || hull.parts.some((p) => p.move !== null || p.leaving);
+
+/** Applies moves and removals, all at once if possible and otherwise one by one. */
+function rearrange(state: State, hull: Hull): boolean {
+  const going = hull.parts.filter((p) => p.leaving);
+  // A module that took damage since stays where it is until it is whole again.
+  const moving = hull.parts.filter((p) => p.move && !p.leaving && p.hp >= defOf(p).integrity);
+  if (!going.length && !moving.length) return false;
+  if (apply(state, hull, new Set(going), new Set(moving))) return true;
+  for (const part of [...moving, ...going])
+    if (apply(state, hull, new Set(part.leaving ? [part] : []), new Set(part.leaving ? [] : [part]))) return true;
+  return false;
+}
+function apply(state: State, hull: Hull, going: Set<Part>, moving: Set<Part>): boolean {
+  const rest = hull.parts.filter((p) => !going.has(p));
+  const after: Placed[] = rest.map((p) => (moving.has(p) ? { type: p.type, ...p.move! } : asPlaced(p)));
+  const seen = new Set<number>();
+  for (const placed of after)
+    for (const cell of cellNumbers(placed)) {
+      if (seen.has(cell)) return false;
+      seen.add(cell);
+    }
+  // If the hull would come apart, whatever is planned for the gaps has to go in at the same moment.
+  const fill = pieces(after).length === 1 ? [] : fillers(state, hull, going, moving, seen);
+  if (fill.length && pieces([...after, ...fill]).length !== 1) return false;
+  if (!fill.length && pieces(after).length !== 1) return false;
+  if (!rest.some(isCommand) && !fill.some(isCommand)) return false;
+  // The last working one stays until another works.
+  if (hull.parts.some((p) => isCommand(p) && sound(p)) && !rest.some((p) => isCommand(p) && sound(p)))
+    if (!fill.some(isCommand)) return false;
+
+  const ground = groundOf(hull);
+  const loose: { stock: Bag; at: Cell }[] = [];
+  for (const part of going) loose.push({ stock: takeApart(state, hull, part), at: partCentre(hull, part) });
+  // What was just taken apart pays first, then the storage rooms.
+  for (const ghost of fill) {
+    const need = wanting(state, ghost);
+    for (const { stock } of loose)
+      for (let g = 0; g < KINDS; g++) {
+        const n = Math.min(need[g], stock[g]);
+        stock[g] -= n;
+        need[g] -= n;
+        ghost.made[g] += n;
+      }
+    pay(state, hull, ghost, need, going);
+  }
+  hull.parts = rest;
+  for (const part of moving) {
+    Object.assign(part, part.move);
+    part.move = null;
+    part.dig = null;
+  }
+  const done = fill.map((ghost) => become(state, hull, ghost));
+  changed(hull);
+  regroup(state, hull, ground);
+  for (const { part, over } of done) greet(state, hull, part, over);
+  for (const { stock, at } of loose) giveBack(state, hull, stock, at);
+  return true;
+}
+/** Planned modules for the cells that become free, as far as there are materials for them. */
+function fillers(state: State, hull: Hull, going: Set<Part>, moving: Set<Part>, taken: Set<number>): Ghost[] {
+  const empty = new Set([...going, ...moving].flatMap(cellNumbers).filter((c) => !taken.has(c)));
+  const claims = claimsOf(state.corps[hull.owner]);
+  const have = bag();
+  for (const part of sources(hull))
+    if (!going.has(part)) for (let g = 0; g < KINDS; g++) have[g] += freeIn(claims, part, g);
+  for (const part of going) {
+    pour(have, part.made);
+    pour(have, insideOf(part));
+  }
+  return hull.ghosts.filter((ghost) => {
+    const cells = cellNumbers(ghost);
+    if (!cells.some((c) => empty.has(c)) || cells.some((c) => taken.has(c))) return false;
+    const need = wanting(state, ghost);
+    if (need.some((n, g) => n > (ghost.lost ? 0 : have[g]))) return false;
+    for (let g = 0; g < KINDS; g++) have[g] -= need[g];
+    return true;
+  });
+}
+/** Takes what a planned module still needs out of the storage rooms. */
+function pay(state: State, hull: Hull, ghost: Ghost, need: Bag, except?: Set<Part>) {
+  for (let g = 0; g < KINDS; g++)
+    for (const part of sources(hull)) {
+      if (!need[g]) break;
+      if (except?.has(part)) continue;
+      const got = takeFrom(part, g, Math.min(need[g], freeIn(claimsOf(state.corps[hull.owner]), part, g)));
+      need[g] -= got;
+      ghost.made[g] += got;
+    }
+}
+/** Everything physically left in a part, and nothing more. The part itself is not removed here. */
+export function takeApart(state: State, hull: Hull, part: Part): Bag {
+  const stock = insideOf(part);
+  pour(stock, part.made);
+  state.ledger.energyLost += part.energy;
+  if (defOf(part).bots) moveOut(state, hull, part);
+  return stock;
+}
+/** Into the storage rooms as far as they take it. The rest floats beside the ship. */
+export function giveBack(state: State, hull: Hull, stock: Bag, at: Cell) {
+  const left = [...stock];
+  const claims = claimsOf(state.corps[hull.owner]);
+  for (const part of planOf(hull).stores) {
+    if (!sound(part) || part.leaving) continue;
+    for (let g = 0; g < KINDS; g++) {
+      if (!left[g] || (part.allow && !part.allow.includes(g))) continue;
+      // Space that a bot on its way counts on stays free.
+      const room = roomFor(part, g, claims.into.get(part.id));
+      if (room > 0) left[g] -= put(part, g, Math.min(left[g], room));
+    }
+  }
+  if (total(left)) spill(state, at, left, beside(hull, at));
+}
+/** A spot just outside a hull, on the same side as `at`. */
+export function beside(hull: Hull, at: Cell): Cell {
+  const far = distance(at.x, at.y, hull.x, hull.y);
+  const out = planOf(hull).radius + 3 * CELL;
+  if (far < 1) return { x: hull.x + out, y: hull.y };
+  return { x: hull.x + ((at.x - hull.x) / far) * out, y: hull.y + ((at.y - hull.y) / far) * out };
+}
+
+/** Puts in the first planned module that has everything it needs. Returns its number. */
+function install(state: State, hull: Hull, steady: boolean): number | null {
+  if (!hull.ghosts.length) return null;
+  const { at } = planOf(hull);
+  let free: Bag | null = null;
+  for (const ghost of hull.ghosts) {
+    if (!ghost.lost && !steady) continue;
+    const cells = cellNumbers(ghost);
+    if (cells.some((c) => at.has(c))) continue;
+    if (hull.parts.length ? !touches(hull, cells) : !isCommand(ghost) && hull.ghosts.some(isCommand)) continue;
+    const need = wanting(state, ghost);
+    if (total(need)) {
+      // Goods aboard count at once, except for a module that was shot away.
+      if (ghost.lost) continue;
+      free ??= freeAboard(hull, claimsOf(state.corps[hull.owner]));
+      if (need.some((n, g) => n > free![g])) continue;
+      pay(state, hull, ghost, need);
+    }
+    finish(state, hull, ghost);
+    return ghost.id;
+  }
+  return null;
+}
+const touches = (hull: Hull, cells: readonly number[]) => {
+  const { solid } = planOf(hull);
+  return cells.some((c) => {
+    const x = c % 64,
+      y = Math.floor(c / 64);
+    return (
+      (x > 0 && solid[c - 1]) || (x < 63 && solid[c + 1]) || (y > 0 && solid[c - 64]) || (y < 63 && solid[c + 64])
+    );
+  });
+};
+function finish(state: State, hull: Hull, ghost: Ghost) {
+  const ground = groundOf(hull);
+  const { part, over } = become(state, hull, ghost);
+  changed(hull);
+  regroup(state, hull, ground);
+  greet(state, hull, part, over);
+}
+/** Makes a planned module real. Whatever was brought beyond its bill is returned as `over`. */
+function become(state: State, hull: Hull, ghost: Ghost): { part: Part; over: Bag } {
+  hull.ghosts = hull.ghosts.filter((g) => g !== ghost);
+  const part = newPart(ghost.id, ghost);
+  part.made = bag(bomOf(ghost.type, state.project));
+  part.priority = ghost.priority;
+  if (part.fab && ghost.fab) Object.assign(part.fab, ghost.fab);
+  if (part.store && ghost.allow) part.allow = [...ghost.allow];
+  hull.parts.push(part);
+  return { part, over: ghost.made.map((n, g) => n - part.made[g]) };
+}
+/** Bots move in, and everybody concerned hears of it. */
+function greet(state: State, hull: Hull, part: Part, over: Bag) {
+  if (total(over)) giveBack(state, hull, over, partCentre(hull, part));
+  if (defOf(part).bots) moveIn(state, hull, part);
+  if (defOf(part).group !== 'structure')
+    notify(state, hull.owner, { code: 'moduleBuilt', urgent: false, ship: hull.id, module: part.id, type: part.type });
+  if (defOf(part).group === 'project') {
+    for (const corp of state.corps)
+      notify(state, corp.seat, {
+        code: corp.seat === hull.owner ? 'projectPart' : 'rivalProjectPart',
+        urgent: corp.seat !== hull.owner,
+        seat: hull.owner,
+        type: part.type,
+      });
+  }
+}
+
+/** Looks at every hull with something planned, a few times a second. */
+export function runRefits(state: State) {
+  for (const hull of [...state.hulls]) {
+    if ((state.tick + hull.id) % 5 || !unsettled(hull)) continue;
+    settle(state, hull);
+    if (hull.foundation) launch(state, hull);
+  }
+}
+/** Tells the owner when a new hull first works on its own. */
+function launch(state: State, hull: Hull) {
+  const works = (test: (p: Part) => unknown) => hull.parts.some((p) => test(p) && sound(p));
+  const ready = works(isCommand) && works((p) => defOf(p).reactor) && works((p) => defOf(p).bots);
+  const thrusters = hull.ghosts.some((g) => g.type === 'thruster') && !works((p) => p.type === 'thruster');
+  if ((!ready || thrusters) && hull.ghosts.length) return;
+  hull.foundation = false;
+  notify(state, hull.owner, { code: 'shipReady', urgent: false, ship: hull.id });
+}
+
+/** Lays out a new hull beside one that has bots. It exists at once, but only as a plan. */
+export function buildShip(
+  state: State,
+  corp: Corp,
+  near: Hull,
+  { x, y, heading }: { x: number; y: number; heading: number },
+  { name, modules }: Blueprint,
+): { ok: true; hull: Hull } | { ok: false; code: RejectCode; at?: number; layout?: LayoutCode } {
+  if (hullsOf(state, corp.seat).length >= MAX_SHIPS) return { ok: false, code: 'tooManyShips' };
+  const layout = inspect(modules, state.project);
+  if (!layout.buildable) {
+    const issue = layout.issues.find((i) => i.fatal)!;
+    return { ok: false, code: 'badLayout', layout: issue.code, ...(issue.at === undefined ? {} : { at: issue.at }) };
+  }
+  if (distance(0, 0, x, y) > state.world.radius) return { ok: false, code: 'offMap' };
+  const pivot = pivotOf(modules);
+  const probe = { ...newHullAt(near, name, pivot), x, y, heading };
+  probe.parts = modules.map((m, i) => newPart(-1 - i, m));
+  if (lockGap(near, { x, y }) > BOT_RANGE) return { ok: false, code: 'outOfRange' };
+  if (blockedAt(state, probe, shapeOf(probe))) return { ok: false, code: 'obstructed' };
+  // Room for the other plans of this company as well.
+  for (const other of state.hulls)
+    if (!other.parts.length && distance(other.x, other.y, x, y) < planOf(probe).radius + 6 * CELL)
+      return { ok: false, code: 'obstructed' };
+  const hull = newHull(state, corp.seat, name.slice(0, MAX_NAME), pivot);
+  Object.assign(hull, { x, y, heading, foundation: true });
+  hull.ghosts = buildOrder(modules).map((m) => newGhost(state.nextModule++, m));
+  state.hulls.push(hull);
+  return { ok: true, hull };
+}
+const newHullAt = (near: Hull, name: string, pivot: Cell): Hull => ({ ...structuredClone(near), id: -1, name, pivot, revision: 1 });
+
+/** What a ship needs to work comes first, and everything in a sequence that always holds together. */
+const FIRST: readonly ModuleType[] = ['command', 'reactor', 'quarters', 'airlock', 'storage', 'thruster'];
+export function buildOrder<T extends Placed>(modules: readonly T[]): T[] {
+  const left = [...modules];
+  const order: T[] = [];
+  const reached = new Set<number>();
+  const rank = (m: T) => (FIRST.indexOf(m.type) + 1 || 20) - (m.type === 'corridor' ? 1 : 0);
+  // Wanted modules pull in whatever connects them, along the shortest chain.
+  const beside = (a: T) =>
+    cellNumbers(a).some((c) => [c - 1, c + 1, c - 64, c + 64].some((n) => reached.has(n)));
+  const add = (m: T) => {
+    left.splice(left.indexOf(m), 1);
+    order.push(m);
+    for (const c of cellNumbers(m)) reached.add(c);
+  };
+  const start = left.find((m) => m.type === 'command') ?? left[0];
+  if (start) add(start);
+  while (left.length) {
+    const goal = [...left].sort((a, b) => rank(a) - rank(b))[0];
+    let guard = 0;
+    while (left.includes(goal) && guard++ < 400) {
+      const next = beside(goal) ? goal : chain(left, reached, goal);
+      if (!next) break;
+      add(next);
+    }
+    if (left.includes(goal)) add(goal);
+  }
+  return order;
+}
+/** The first module on the shortest way from what is there to `goal`. */
+function chain<T extends Placed>(left: readonly T[], reached: ReadonlySet<number>, goal: T): T | null {
+  const owner = new Map<number, T>();
+  for (const m of left) for (const c of cellNumbers(m)) owner.set(c, m);
+  const from = new Map<T, T | null>([[goal, null]]);
+  const queue = [goal];
+  for (let i = 0; i < queue.length; i++) {
+    const m = queue[i];
+    for (const c of cellNumbers(m))
+      for (const n of [c - 1, c + 1, c - 64, c + 64]) {
+        if (reached.has(n)) return m;
+        const other = owner.get(n);
+        if (other && !from.has(other)) {
+          from.set(other, m);
+          queue.push(other);
+        }
+      }
+  }
+  return null;
+}

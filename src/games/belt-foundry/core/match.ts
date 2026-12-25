@@ -1,96 +1,61 @@
 import {
   BLUEPRINTS,
+  CELL,
+  PRACTICE_STARTER,
   STARTER,
   TURN,
   bomOf,
-  moduleId,
+  cosine,
+  distance,
   pivotOf,
+  sine,
   wrapHeading,
   type Placed,
-  type Skill,
+  type Stock,
 } from '../shared';
-import { bag, total, type Bag } from './bag';
-import { newMind } from './bots/mind';
-import { STYLE_NAMES, type StyleName } from './bots/styles';
-import { finish, prepare } from './crew';
+import { bag, pour } from './bag';
 import { changed, defOf } from './hull';
 import { newAccount, newBooks } from './market';
-import { below, shuffle, streamSeed } from './random';
-import { CONTRACTS, DEPOT, DEPOT_CAPACITY, HOME_RADIUS, MAP_RADIUS, START_CARGO, START_CASH } from './rules';
-import { fogRows, runSight } from './sight';
-import type { Corp, Hull, Ledger, Part, State } from './state';
+import { below, streamSeed } from './random';
+import { moveIn, newHull, newPart } from './refit';
+import { newMind } from './rivals';
+import { oreIn } from './rocks';
+import {
+  CONTRACTS,
+  DEPOT,
+  DEPOT_CAPACITY,
+  HOME_RADIUS,
+  MAP_RADIUS,
+  PRACTICE_CARGO,
+  START_CARGO,
+  START_CASH,
+} from './rules';
+import { discover, fogRows, runSight } from './sight';
+import type { Hull, Ledger, State } from './state';
+import { put } from './store';
 import { contractFor, traderAccounts } from './traders';
 import { makeWorld, nextArrival } from './world';
 
 /** Bump when a saved match from an older build can no longer continue. */
-export const SCHEMA = 5;
+export const SCHEMA = 9;
 
 export interface Setup {
   match: string;
   seed: number;
-  skill: Skill;
   /** By seat. */
-  players: { name: string; human: boolean; style?: StyleName }[];
+  players: { name: string; human: boolean }[];
+  practice?: boolean;
 }
 
-export const newPart = ({ type, x, y, rot }: Placed): Part => ({
-  id: moduleId(x, y),
-  type,
-  x,
-  y,
-  rot,
-  phase: 'planned',
-  hp: 0,
-  made: bag(),
-  work: 0,
-  on: true,
-  priority: null,
-  energy: 0,
-  input: null,
-  output: null,
-  hold: null,
-  factory: null,
-  timer: 0,
-});
-
-export function newHull(corp: Corp, name: string, modules: readonly Placed[]): Hull {
-  return {
-    id: corp.seat * 1000 + corp.nextHull++,
-    owner: corp.seat,
-    name,
-    x: 0,
-    y: 0,
-    heading: 0,
-    vx: 0,
-    vy: 0,
-    pivot: pivotOf(modules),
-    parts: modules.map(newPart),
-    revision: 1,
-    route: [],
-    mining: null,
-    stance: 'defend',
-    target: null,
-    provoked: null,
-    preset: 'industrial',
-    priorities: {},
-    rules: [],
-    transfers: [],
-    leaving: null,
-    touched: null,
-    building: true,
-    meter: { delivered: Array(10).fill(0), used: Array(10).fill(0) },
-  };
-}
-
-export function newMatch({ match, seed, skill, players }: Setup): State {
+export function newMatch({ match, seed, players, practice = false }: Setup): State {
   const streams = Object.fromEntries(
-    ['map', 'arrivals', 'contracts', 'project', 'styles', ...players.map((_, i) => 'bot' + i)].map((name) => [
+    ['map', 'arrivals', 'contracts', 'project', 'loose', ...players.map((_, i) => 'rival' + i)].map((name) => [
       name,
       streamSeed(seed, name),
     ]),
   );
   const world = { radius: MAP_RADIUS, depot: { ...DEPOT }, zones: [] as State['world']['zones'] };
-  const { homes, deposits } = makeWorld(streams, players.length, world);
+  const { homes, rocks } = makeWorld(streams, players.length, world);
   world.zones = homes.map(({ x, y }) => ({ x, y, radius: HOME_RADIUS }));
   const variant = below(streams, 'project', BLUEPRINTS.length);
   const ledger: Ledger = {
@@ -99,7 +64,6 @@ export function newMatch({ match, seed, skill, players }: Setup): State {
     produced: bag(),
     consumed: bag(),
     exported: bag(),
-    departed: bag(),
     fired: bag(),
     cashStart: 0,
     cashIn: 0,
@@ -108,18 +72,16 @@ export function newMatch({ match, seed, skill, players }: Setup): State {
     energyUsed: 0,
     energyLost: 0,
   };
-  // Every table gets another mix of rivals, and no two alike while there are styles left.
-  const styles = shuffle(streams, 'styles', [...STYLE_NAMES]);
   const state: State = {
     schema: SCHEMA,
     match,
     seed,
     tick: 0,
-    skill,
+    practice,
     streams,
     project: { variant, bom: structuredClone(BLUEPRINTS[variant]) },
     world,
-    corps: players.map(({ name, human, style }, seat) => ({
+    corps: players.map(({ name, human }, seat) => ({
       seat,
       name,
       human,
@@ -127,26 +89,25 @@ export function newMatch({ match, seed, skill, players }: Setup): State {
       offersDraw: false,
       truce: 0,
       exposed: false,
-      nextHull: 1,
-      nextWorker: 1,
       nextTransfer: 1,
-      workers: [],
+      transfers: [],
+      bots: [],
       waits: {},
       fog: Array.from({ length: fogRows() }, () => '0'.repeat(fogRows())),
       finds: [],
-      nextFind: 1,
       contacts: [],
-      nextContact: 0,
       notices: [],
       nextNotice: 1,
-      bot: human ? null : newMind(style ?? styles[seat % styles.length]),
+      mind: human ? null : newMind(),
     })),
     accounts: [...players.map(() => newAccount('corp', START_CASH, DEPOT_CAPACITY)), ...traderAccounts()],
     hulls: [],
-    links: [],
-    topology: 0,
-    deposits,
-    nextDeposit: deposits.length + 1,
+    rocks,
+    piles: [],
+    nextBody: rocks.length + 1,
+    nextModule: 1,
+    nextBot: 1,
+    nextPile: 1,
     arrivals: [],
     books: newBooks(),
     sequence: 1,
@@ -156,74 +117,70 @@ export function newMatch({ match, seed, skill, players }: Setup): State {
     ledger,
     result: null,
   };
-  state.arrivals.push(nextArrival(streams, 0));
+  if (!practice) state.arrivals.push(nextArrival(streams, 0));
   for (const { good, n, over, opens } of CONTRACTS.opening)
     state.contracts.push(
       contractFor(state, good, n, over, opens - CONTRACTS.notice, opens, opens + CONTRACTS.open),
     );
-  state.corps.forEach((corp, seat) => {
-    const hull = newHull(corp, STARTER.name, STARTER.modules);
+  state.corps.forEach((_, seat) => {
     const { x, y, angle } = homes[seat];
-    Object.assign(hull, { x, y, heading: wrapHeading(angle + TURN / 2), building: false });
-    state.hulls.push(hull);
-    assemble(state, hull);
-    let left = bag(START_CARGO);
-    for (const part of hull.parts) if (part.hold) left = fill(part, left);
+    const { name, modules } = practice ? PRACTICE_STARTER : STARTER;
+    const hull = assemble(state, seat, name, modules, practice ? PRACTICE_CARGO : START_CARGO);
+    // It faces the first rock, with its back to the edge of the belt.
+    Object.assign(hull, { x, y, heading: wrapHeading(angle + TURN / 2) });
+    if (practice) bringClose(state, hull);
   });
   for (const hull of state.hulls)
-    for (const part of hull.parts)
-      for (const b of [part.made, part.hold]) if (b) b.forEach((n, g) => (ledger.start[g] += n));
+    for (const part of hull.parts) {
+      pour(ledger.start, part.made);
+      if (part.store) for (const stack of part.store) if (stack) ledger.start[stack[0]] += stack[1];
+    }
   for (const account of state.accounts) {
-    account.stock.forEach((n, g) => (ledger.start[g] += n));
+    pour(ledger.start, account.stock);
     ledger.cashStart += account.cash;
   }
-  for (const d of state.deposits) d.stock.forEach((n, g) => (ledger.start[g] += n));
-  for (const corp of state.corps)
-    for (const d of state.deposits) {
-      const home = world.zones[corp.seat];
-      if ((d.x - home.x) ** 2 + (d.y - home.y) ** 2 > home.radius ** 2) continue;
-      corp.finds.push({
-        id: corp.nextFind++,
-        deposit: d.id,
-        kind: d.kind,
-        x: d.x,
-        y: d.y,
-        vx: 0,
-        vy: 0,
-        at: 0,
-        radius: d.radius,
-        stock: [...d.stock],
-        seen: 0,
-        live: true,
-        leaves: null,
-      });
-    }
+  for (const rock of state.rocks) pour(ledger.start, oreIn(rock));
+  // Everyone knows the rocks around their own start.
+  for (const corp of state.corps) {
+    const home = world.zones[corp.seat];
+    for (const rock of state.rocks)
+      if (distance(rock.x, rock.y, home.x, home.y) <= home.radius) discover(state, corp, rock, false);
+  }
   runSight(state, true);
   return state;
 }
+/** In the lesson the first rock lies right in front of the ship. */
+function bringClose(state: State, hull: Hull) {
+  const near = [...state.rocks].sort(
+    (a, b) => distance(a.x, a.y, hull.x, hull.y) - distance(b.x, b.y, hull.x, hull.y),
+  )[0];
+  near.x = Math.round(hull.x + cosine(hull.heading) * 24 * CELL);
+  near.y = Math.round(hull.y + sine(hull.heading) * 24 * CELL);
+}
 
-/** Finishes every module at once, with its materials and full energy stores. For match setup only. */
-export function assemble(state: State, hull: Hull) {
-  for (const part of hull.parts) {
+/** Puts a finished ship into the match, with full energy stores and its bots. For match setup only. */
+export function assemble(
+  state: State,
+  owner: number,
+  name: string,
+  modules: readonly Placed[],
+  cargo: Stock = {},
+): Hull {
+  const hull = newHull(state, owner, name, pivotOf(modules));
+  hull.parts = modules.map((m) => {
+    const part = newPart(state.nextModule++, m);
     part.made = bag(bomOf(part.type, state.project));
-    part.phase = 'built';
-    part.hp = defOf(part).integrity;
-    prepare(part);
-  }
-  changed(state, hull);
-  for (const part of hull.parts) {
-    const { energy, reactor, robots } = defOf(part);
+    const { energy, reactor } = defOf(part);
     part.energy = energy ? energy.store : reactor ? reactor.store / 2 : 0;
     state.ledger.energyMade += part.energy;
-    if (robots) finish(state, hull, part);
-  }
-}
-function fill(part: Part, stock: Bag): Bag {
-  let space = (defOf(part).hold ?? 0) - total(part.hold!);
-  return stock.map((n, g) => {
-    const put = Math.min(n, space);
-    part.hold![g] += put;
-    space -= put;
-    return n - put;
+    return part;
   });
+  changed(hull);
+  state.hulls.push(hull);
+  const left = bag(cargo);
+  for (const part of hull.parts) {
+    if (part.store) left.forEach((n, g) => n && (left[g] -= put(part, g, n)));
+    if (defOf(part).bots) moveIn(state, hull, part);
+  }
+  return hull;
 }

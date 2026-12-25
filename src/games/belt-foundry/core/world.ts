@@ -1,68 +1,44 @@
-import {
-  CELL,
-  GOOD_INFO,
-  GOODS,
-  TURN,
-  cosine,
-  distance,
-  sine,
-  wrapHeading,
-  type Good,
-  type Stock,
-} from '../shared';
-import { bag, indexOf, total, type Bag } from './bag';
+import { CELL, GOODS, GOOD_INFO, TURN, cosine, distance, sine, wrapHeading, type Good } from '../shared';
+import { bag, indexOf, pour } from './bag';
 import { notify } from './notices';
-import { between, below, shuffle, type Streams } from './random';
-import { ARRIVALS, FIELDS, HOME, HOME_RADIUS, HOME_RING, MAP_RADIUS, WRECKS } from './rules';
+import { blockedAt, shapeOf } from './physics';
+import { below, between, shuffle, type Streams } from './random';
+import { makeAsteroid, makeWreck, oreIn, spread } from './rocks';
+import { ARRIVALS, FIELDS, HOME, HOME_RADIUS, HOME_RING, MAP_RADIUS, RARE, WRECKS } from './rules';
 import { discover } from './sight';
-import type { Arrival, Deposit, State, World } from './state';
-
-export const rockRadius = (units: number) => Math.round((1.2 + Math.sqrt(units) * 0.35) * CELL);
-
-export function deposit(id: number, kind: Deposit['kind'], x: number, y: number, stock: Bag): Deposit {
-  return {
-    id,
-    kind,
-    x: Math.round(x),
-    y: Math.round(y),
-    vx: 0,
-    vy: 0,
-    radius: rockRadius(total(stock)),
-    stock,
-    leaves: null,
-  };
-}
+import type { Arrival, Rock, State, World } from './state';
 
 interface Layout {
   homes: { angle: number; x: number; y: number }[];
-  deposits: Deposit[];
+  rocks: Rock[];
 }
 
 /** Tries a few layouts from the seed and keeps the one that treats every start most alike. */
 export function makeWorld(streams: Streams, seats: number, world: World): Layout {
   let best: Layout | null = null,
     gap = Infinity;
-  for (let attempt = 0; attempt < 12; attempt++) {
+  for (let attempt = 0; attempt < 8; attempt++) {
     const layout = draft(streams, seats, world);
-    const scores = layout.homes.map((home) => opportunity(home, layout.deposits));
-    const spread = Math.max(...scores) / Math.min(...scores);
-    if (spread < gap) {
-      gap = spread;
+    const scores = layout.homes.map((home) => opportunity(home, layout.rocks));
+    const spreadOf = Math.max(...scores) / Math.max(1, Math.min(...scores));
+    if (spreadOf < gap) {
+      gap = spreadOf;
       best = layout;
     }
   }
+  best!.rocks.forEach((rock, i) => (rock.id = i + 1));
   return best!;
 }
 
 /** Reference value of shared ore, worth less the farther it is from a start and the depot. */
-export function opportunity(home: { x: number; y: number }, deposits: readonly Deposit[]): number {
+export function opportunity(home: { x: number; y: number }, rocks: readonly Rock[]): number {
   let sum = 0;
-  for (const d of deposits) {
-    if (distance(home.x, home.y, d.x, d.y) <= HOME_RADIUS) continue;
-    const trip = distance(home.x, home.y, d.x, d.y) + distance(d.x, d.y, 0, 0);
+  for (const rock of rocks) {
+    const far = distance(home.x, home.y, rock.x, rock.y);
+    if (far <= HOME_RADIUS) continue;
     let value = 0;
-    d.stock.forEach((n, g) => (value += n * GOOD_INFO[GOODS[g]].reference));
-    sum += value / (60 * CELL + trip);
+    oreIn(rock).forEach((n, g) => (value += n * GOOD_INFO[GOODS[g]].reference));
+    sum += value / (150 * CELL + far + distance(rock.x, rock.y, 0, 0) / 2);
   }
   return sum;
 }
@@ -76,160 +52,136 @@ function draft(streams: Streams, seats: number, world: World): Layout {
     Array.from({ length: seats }, (_, i) => i),
   );
   const homes: Layout['homes'] = [];
-  const deposits: Deposit[] = [];
-  let id = 1;
-  const put = (kind: Deposit['kind'], x: number, y: number, stock: Bag) =>
-    deposits.push(deposit(id++, kind, x, y, stock));
+  const rocks: Rock[] = [];
   order.forEach((seat, i) => {
     const angle = wrapHeading(start + Math.round((i * TURN) / seats));
     homes[seat] = { angle, x: Math.round(cosine(angle) * HOME_RING), y: Math.round(sine(angle) * HOME_RING) };
   });
-  // The same rocks at the same distances from every start.
-  const turn = below(streams, S, TURN);
-  for (const home of homes)
-    HOME.forEach(({ good, n, far }, i) => {
-      const angle = wrapHeading(home.angle + turn + Math.round((i * TURN) / HOME.length));
-      put('asteroid', home.x + cosine(angle) * far, home.y + sine(angle) * far, one(good, n));
-    });
+  // The same rocks at the same places around every start, turned with it. The first one lies
+  // straight ahead of the starting ship.
+  const side = below(streams, S, 2) ? 1 : -1;
+  HOME.forEach(({ ore, radius, share, far }, i) => {
+    const model = makeAsteroid(streams, S, 0, 0, 0, radius, share, ore);
+    const turn = side * Math.round((i * TURN * 3) / (HOME.length * 2 + 1));
+    for (const home of homes) {
+      const angle = wrapHeading(home.angle + TURN / 2 + turn);
+      rocks.push({
+        ...structuredClone(model),
+        x: Math.round(home.x + cosine(angle) * far),
+        y: Math.round(home.y + sine(angle) * far),
+        heading: wrapHeading(model.heading + home.angle),
+      });
+    }
+  });
 
   const clear = (x: number, y: number, room: number) =>
     distance(x, y, 0, 0) > world.depot.safe + room &&
     distance(x, y, 0, 0) < MAP_RADIUS - room &&
     homes.every((h) => distance(x, y, h.x, h.y) > HOME_RADIUS + room) &&
-    deposits.every((d) => distance(x, y, d.x, d.y) > d.radius + room);
-  const place = (angle: number, wide: number, low: number, high: number, room: number) => {
-    for (let i = 0; ; i++) {
-      const a = wrapHeading(angle + Math.round(between(streams, S, -wide, wide)));
-      const far = between(streams, S, low, high);
-      const x = cosine(a) * far,
-        y = sine(a) * far;
-      if (clear(x, y, room) || i > 60) return { x, y };
+    rocks.every((r) => distance(x, y, r.x, r.y) > room + shapeOf(r).radius);
+  const place = (angle: number, wide: number, [low, high]: readonly [number, number], room: number) => {
+    let spot = { x: 0, y: 0 };
+    for (let i = 0; i < 60; i++) {
+      const a = wrapHeading(angle + Math.round(between(streams, S, -wide, wide) * (1 + i / 20)));
+      const far = between(streams, S, low, high) * MAP_RADIUS;
+      spot = { x: cosine(a) * far, y: sine(a) * far };
+      if (clear(spot.x, spot.y, room)) break;
     }
+    return spot;
   };
 
-  const share = Math.max(3, seats) / 5;
-  // Each region is rich in two or three materials, with two poorer copies elsewhere.
-  const regions = shuffle(streams, S, [...FIELDS]);
+  // Every region is rich in one or two materials, so what lies nearby differs from start to start.
+  const copies = seats > 3 ? 2 : 1;
+  const regions = shuffle(
+    streams,
+    S,
+    Array.from({ length: copies }, () => FIELDS).flat(),
+  );
   const turnTo = below(streams, S, TURN);
-  regions.forEach(({ goods }, r) => {
-    const main = turnTo + Math.round((r * TURN) / regions.length);
-    [0.7, 0.15, 0.15].forEach((part, copy) => {
-      const angle = main + Math.round((copy * TURN) / 3);
-      const centre = copy
-        ? place(angle, TURN / 14, HOME_RING * 0.55, HOME_RING * 1.5, 12 * CELL)
-        : place(angle, TURN / 14, HOME_RING * 1.35, MAP_RADIUS * 0.85, 20 * CELL);
-      for (const [good, n] of Object.entries(goods) as [Good, number][]) {
-        let left = Math.round(n * part * share);
-        const rocks = Math.max(1, Math.round(left / 45));
-        for (let i = rocks; i > 0; i--) {
-          const amount = i === 1 ? left : Math.round((left / i) * between(streams, S, 0.75, 1.25));
-          left -= amount;
-          if (amount <= 0) continue;
-          let spot = centre;
-          for (let t = 0; t < 40; t++) {
-            const a = below(streams, S, TURN);
-            const far = between(streams, S, 0, copy ? 14 : 24) * CELL;
-            spot = { x: centre.x + cosine(a) * far, y: centre.y + sine(a) * far };
-            if (clear(spot.x, spot.y, 3 * CELL)) break;
-          }
-          put('asteroid', spot.x, spot.y, one(good, amount));
-        }
+  regions.forEach(({ ore, rocks: count, radius, share, ring }, r) => {
+    const angle = turnTo + Math.round((r * TURN) / regions.length);
+    const centre = place(angle, TURN / (regions.length * 3), ring, 45 * CELL);
+    for (let i = 0; i < count; i++) {
+      const size = between(streams, S, ...radius);
+      let spot = centre;
+      for (let t = 0; t < 40; t++) {
+        const a = below(streams, S, TURN);
+        const far = between(streams, S, 0, 25 + count * 6) * CELL;
+        spot = { x: centre.x + cosine(a) * far, y: centre.y + sine(a) * far };
+        if (clear(spot.x, spot.y, (size * 1.3 + 9) * CELL)) break;
       }
-    });
+      if (clear(spot.x, spot.y, (size * 1.3 + 2) * CELL))
+        rocks.push(makeAsteroid(streams, S, 0, spot.x, spot.y, size, share, ore));
+    }
   });
-  // Stellium sits far out, each deposit on its own route.
-  const rare = Math.max(4, seats);
+  const rare = Math.max(RARE.rocks, seats + 2);
   const first = below(streams, S, TURN);
   for (let i = 0; i < rare; i++) {
-    const spot = place(
-      first + Math.round((i * TURN) / rare),
-      TURN / (rare * 4),
-      MAP_RADIUS * 0.6,
-      MAP_RADIUS * 0.9,
-      10 * CELL,
-    );
-    put('asteroid', spot.x, spot.y, one('stellium', 6 + below(streams, S, 3)));
+    const spot = place(first + Math.round((i * TURN) / rare), TURN / (rare * 4), RARE.ring, 20 * CELL);
+    const size = between(streams, S, ...RARE.radius);
+    rocks.push(makeAsteroid(streams, S, 0, spot.x, spot.y, size, RARE.share, { stellium: 1 }));
   }
   WRECKS.forEach((stock, i) => {
     const spot = place(
       first + Math.round(((i + 0.5) * TURN) / WRECKS.length),
       TURN / 12,
-      HOME_RING * 0.7,
-      MAP_RADIUS * 0.8,
-      8 * CELL,
+      [0.3, 0.8],
+      14 * CELL,
     );
-    put('wreck', spot.x, spot.y, bag(stock));
+    const cells = Array.from({ length: 24 }, (_, c) => ({ x: c % 6, y: Math.floor(c / 6) }));
+    const wreck = makeWreck(
+      0,
+      spread(cells, bag(stock)).cells,
+      { id: 0, x: spot.x, y: spot.y, heading: below(streams, S, TURN), vx: 0, vy: 0, spin: 0, moved: 0 },
+      { x: 3 * CELL, y: 2 * CELL },
+    );
+    wreck.x = Math.round(wreck.x);
+    wreck.y = Math.round(wreck.y);
+    rocks.push(wreck);
   });
-  return { homes, deposits };
+  return { homes, rocks };
 }
-const one = (good: Good, n: number): Bag => bag({ [good]: n } as Stock);
 
-/** Picks the next rock that will drift through. Only the host ever knows it in advance. */
+/** Picks the next rich rock that will drift in. Only the host ever knows it in advance. */
 export function nextArrival(streams: Streams, after: number): Arrival {
   const S = 'arrivals';
-  const pick = ARRIVALS.kinds[below(streams, S, ARRIVALS.kinds.length)];
-  const tick = after + Math.round(between(streams, S, ARRIVALS.wait * 0.7, ARRIVALS.wait * 1.3));
-  const from = below(streams, S, TURN);
-  // Cross the belt off centre, so it never runs into the depot.
-  const side = below(streams, S, 2) ? 1 : -1;
-  const aim = wrapHeading(from + TURN / 2 + side * Math.round(between(streams, S, TURN / 24, TURN / 9)));
-  const speed = between(streams, S, ARRIVALS.slow, ARRIVALS.fast);
-  const edge = MAP_RADIUS * 0.98;
-  // Whole tens a second, so it stays on whole positions every tick.
-  const vx = Math.round((cosine(aim) * speed) / 10) * 10,
-    vy = Math.round((sine(aim) * speed) / 10) * 10;
+  const { kinds, wait } = ARRIVALS;
   return {
-    tick,
-    good: indexOf[pick.good],
-    n: pick.n,
-    x: Math.round(cosine(from) * edge),
-    y: Math.round(sine(from) * edge),
-    vx,
-    vy,
-    leaves: tick + ARRIVALS.stay,
+    tick: after + Math.round(between(streams, S, wait * 0.7, wait * 1.3)),
+    good: indexOf[kinds[below(streams, S, kinds.length)]],
   };
 }
 
-/** Moves drifting rocks, lets old ones go and brings in new ones. */
+/** Brings in new rocks from the edge of the belt. They slow down and stay. */
 export function runWorld(state: State) {
-  for (const d of state.deposits)
-    if (d.vx || d.vy) {
-      d.x += d.vx / 10;
-      d.y += d.vy / 10;
-    }
-  for (const d of state.deposits) {
-    if (d.leaves === null || state.tick < d.leaves) continue;
-    d.stock.forEach((n, g) => (state.ledger.departed[g] += n));
-    d.stock = bag();
-  }
-  if (state.deposits.some((d) => d.leaves !== null && state.tick >= d.leaves)) {
-    const gone = new Set(
-      state.deposits.filter((d) => d.leaves !== null && state.tick >= d.leaves).map((d) => d.id),
-    );
-    state.deposits = state.deposits.filter((d) => !gone.has(d.id));
-    for (const hull of state.hulls) if (hull.mining !== null && gone.has(hull.mining)) hull.mining = null;
-  }
   const due = state.arrivals.filter((a) => a.tick <= state.tick);
   if (!due.length) return;
   state.arrivals = state.arrivals.filter((a) => a.tick > state.tick);
-  for (const a of due) {
-    const rock = deposit(state.nextDeposit++, 'asteroid', a.x, a.y, one(GOODS[a.good], a.n));
-    rock.vx = a.vx;
-    rock.vy = a.vy;
-    rock.leaves = a.leaves;
-    state.deposits.push(rock);
-    state.ledger.arrived[a.good] += a.n;
+  const S = 'arrivals';
+  for (const { tick, good } of due) {
+    const name = GOODS[good] as Good;
+    const share = name === 'stellium' ? RARE.share * 1.6 : ARRIVALS.share;
+    const rock = makeAsteroid(state.streams, S, state.nextBody, 0, 0, ARRIVALS.radius, share, { [name]: 1 });
+    for (let i = 0; i < 20; i++) {
+      const from = below(state.streams, S, TURN);
+      rock.x = Math.round(cosine(from) * MAP_RADIUS * 0.97);
+      rock.y = Math.round(sine(from) * MAP_RADIUS * 0.97);
+      // Across the belt off centre, so that it comes to rest somewhere between the middle and the edge.
+      const aim = wrapHeading(from + TURN / 2 + Math.round(between(state.streams, S, -TURN / 10, TURN / 10)));
+      const speed = between(state.streams, S, ARRIVALS.fast * 0.7, ARRIVALS.fast);
+      rock.vx = cosine(aim) * speed;
+      rock.vy = sine(aim) * speed;
+      if (!blockedAt(state, rock, shapeOf(rock))) break;
+    }
+    rock.spin = below(state.streams, S, 1200) - 600;
+    state.nextBody++;
+    state.rocks.push(rock);
+    pour(state.ledger.arrived, oreIn(rock));
     // Everyone hears about it at the same moment.
     for (const corp of state.corps) {
-      const find = discover(state, corp, rock, false);
-      notify(state, corp.seat, {
-        code: 'rockSighted',
-        urgent: false,
-        deposit: find.id,
-        good: a.good,
-        n: a.n,
-      });
+      discover(state, corp, rock, false);
+      notify(state, corp.seat, { code: 'rockSighted', urgent: false, rock: rock.id, good });
     }
-    state.arrivals.push(nextArrival(state.streams, a.tick));
+    state.arrivals.push(nextArrival(state.streams, tick));
   }
 }

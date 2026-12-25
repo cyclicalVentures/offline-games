@@ -1,7 +1,7 @@
 import type { PoseFrame, Receipt, Seat, Tick, View } from '../shared';
 import type { Clock } from './clock';
 import type { Line } from './device';
-import { diff, type Patch } from './patch';
+import { diff, rested, type Patch } from './patch';
 import {
   decode,
   encode,
@@ -163,7 +163,7 @@ export class Remote {
   show(version: string, saved: Tick, look: () => View) {
     if (!this.connected || version === this.version) return;
     if (!this.owed && (this.rev - this.seen >= AHEAD || this.line.backlog > FULL)) return;
-    const view = look();
+    const view = rested(this.view, look());
     const patch: Patch | null = this.view ? diff(this.view, view) : [0, view];
     this.version = version;
     if (!patch) return;

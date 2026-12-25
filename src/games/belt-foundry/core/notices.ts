@@ -17,7 +17,7 @@ export function notify(state: State, seat: number, entry: Omit<Entry, 'id' | 'ti
     (quiet > 0 ||
       (n.module === entry.module &&
         n.good === entry.good &&
-        n.deposit === entry.deposit &&
+        n.rock === entry.rock &&
         n.seat === entry.seat &&
         n.n === entry.n));
   if (corp.notices.some((n) => state.tick - n.tick < (quiet || REPEAT) && same(n))) return;

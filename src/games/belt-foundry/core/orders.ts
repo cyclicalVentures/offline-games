@@ -2,107 +2,75 @@ import {
   GOODS,
   distance,
   headingTo,
-  inspect,
   isProtected,
   type Command,
+  type LayoutCode,
   type Outcome,
-  type Placed,
   type RejectCode,
 } from '../shared';
-import { BATCHES, KINDS, bag, indexOf, total, type Bag } from './bag';
-import {
-  asPlaced,
-  cargoOf,
-  changed,
-  defOf,
-  hasCommand,
-  hullOf,
-  hullsOf,
-  linksOf,
-  numberOf,
-  partOf,
-  planOf,
-  steerable,
-  working,
-  HULLS_EACH,
-} from './hull';
-import { inRange } from './industry';
+import { BATCHES, KINDS, bag, indexOf, pour, total, type Bag } from './bag';
+import { atDepot, claimsOf, freeAboard, neighbours, sources } from './claims';
+import { reroute, takeFrom } from './crew';
+import { digging, cancelBatch } from './industry';
+import { depotSpot, mineSpot } from './flight';
+import { defOf, hullOf, partCentre, partOf, planOf, sound, steerable } from './hull';
 import { cancelOrder, freeGoods, placeOrder } from './market';
-import { newHull, newPart } from './match';
+import { halt } from './moves';
 import { notify } from './notices';
-import {
-  berth,
-  besideDeposit,
-  dockPose,
-  fitsBeside,
-  freeAirlocks,
-  pairing,
-  roomFor,
-  whereabouts,
-} from './places';
-import { EXPANSIONS, MAX_ROUTE, MAX_SHIPS, MAX_TRANSFERS } from './rules';
-import type { Hull, Part, State, Waypoint } from './state';
-import { newFactory, scrap } from './crew';
-import { jettison } from './debris';
+import { beside, buildShip, cancelRefit, refit } from './refit';
+import { rockOf, spill } from './rocks';
+import { EXPANSIONS, MAX_ROUTE, MAX_TRANSFERS } from './rules';
+import type { Hull, State, Transfer, Waypoint } from './state';
 
-export type Answer = { ok: true; made: Outcome | null } | { ok: false; code: RejectCode; module?: number };
+export type Answer =
+  | { ok: true; made: Outcome | null }
+  | { ok: false; code: RejectCode; module?: number; at?: number; layout?: LayoutCode };
 const done: Answer = { ok: true, made: null };
-const no = (code: RejectCode, module?: number): Answer =>
-  module === undefined ? { ok: false, code } : { ok: false, code, module };
+const no = (code: RejectCode): Answer => ({ ok: false, code });
 
-/**
- * Applies one command for one seat, completely or not at all. Every number in it
- * is that seat's own, so nobody can name something they have not seen.
- */
+/** Applies one command for one seat, completely or not at all. */
 export function perform(state: State, seat: number, command: Command): Answer {
   const corp = state.corps[seat];
   if (state.result) return no('over');
   if (corp.conceded) return no('conceded');
-  const own = (n: number) => (n < HULLS_EACH ? hullOf(state, seat * HULLS_EACH + n) : undefined);
-  const module = (n: number, id: number) => {
-    const hull = own(n);
+  const own = (id: number) => {
+    const hull = hullOf(state, id);
+    return hull?.owner === seat ? hull : undefined;
+  };
+  const module = (ship: number, id: number) => {
+    const hull = own(ship);
     const part = hull && partOf(hull, id);
     return hull && part ? { hull, part } : null;
   };
+  /** A module that is still planned takes its settings in advance. */
+  const plan = (ship: number, id: number) => own(ship)?.ghosts.find((g) => g.id === id);
   switch (command.type) {
     case 'move': {
-      const { moves, queue } = command;
-      for (const move of moves) {
-        const problem = grounded(own(move.ship)) ?? full(own(move.ship)!, queue);
-        if (problem) return no(problem);
-        if (distance(0, 0, move.x, move.y) > state.world.radius) return no('offMap');
-      }
-      for (const { ship, x, y, heading } of moves) {
-        const hull = own(ship)!;
-        const last = queue ? hull.route.at(-1) : undefined;
-        // Without a chosen heading the ship keeps facing the way it travels.
-        const from = last ?? hull;
-        head(
-          hull,
-          { kind: 'move', x, y, heading: heading ?? travel(from, x, y, hull.heading), target: null },
-          queue,
-        );
-      }
+      const { x, y, heading, queue } = command;
+      const hull = own(command.ship);
+      const problem = grounded(hull) ?? full(hull!, queue);
+      if (problem) return no(problem);
+      if (distance(0, 0, x, y) > state.world.radius) return no('offMap');
+      const from = (queue ? hull!.route.at(-1) : undefined) ?? hull!;
+      const way = from.x === x && from.y === y ? hull!.heading : headingTo(x - from.x, y - from.y);
+      head(hull!, { kind: 'move', x, y, heading: heading ?? way, target: null }, queue);
       return done;
     }
     case 'mine': {
       const hull = own(command.ship);
       const problem = grounded(hull) ?? full(hull!, command.queue);
-      const find = corp.finds.find((f) => f.id === command.deposit);
+      // Only what the player knows about can be picked.
+      const find = corp.finds.find((f) => f.rock === command.rock);
+      if (hull && !planOf(hull).drills.length) return no('noDrill');
       if (problem) {
-        // Arms need no pilot and no engine for what already lies in their reach.
+        // Drills need no pilot and no engine for what already lies in their reach.
         const idle = !command.queue && (problem === 'noCommand' || problem === 'noThrust');
-        if (!idle || !find || !reaches(state, hull!, find.deposit)) return no(problem);
-        hull!.route = [];
-        hull!.leaving = null;
-        hull!.mining = find.deposit;
-        return done;
+        return idle && hull && digging(hull) ? done : no(problem);
       }
-      if (!planOf(hull!).miners.length) return no('noMiner');
       if (!find) return no('noTarget');
-      const from = (command.queue ? hull!.route.at(-1) : undefined) ?? hull!;
-      const spot = besideDeposit(hull!, whereabouts(find, state.tick), from, roomFor(state, hull!));
-      head(hull!, { kind: 'mine', ...spot, target: find.deposit }, command.queue);
+      const rock = rockOf(state, find.rock);
+      const spot = rock ? mineSpot(hull!, rock) : { x: find.x, y: find.y, heading: hull!.heading };
+      head(hull!, { kind: 'mine', ...spot, target: find.rock }, command.queue);
       return done;
     }
     case 'visitDepot': {
@@ -110,60 +78,20 @@ export function perform(state: State, seat: number, command: Command): Answer {
       const problem = grounded(hull) ?? full(hull!, command.queue);
       if (problem) return no(problem);
       const from = (command.queue ? hull!.route.at(-1) : undefined) ?? hull!;
-      head(hull!, { kind: 'depot', ...berth(state, hull!, from), target: null }, command.queue);
-      return done;
-    }
-    case 'dock': {
-      const hull = own(command.ship),
-        target = own(command.target);
-      const problem = grounded(hull) ?? full(hull!, command.queue);
-      if (problem) return no(problem);
-      if (!target) return no('noTarget');
-      if (target === hull) return no('cannotFollow');
-      const pair = pairing(state, hull!, target);
-      if (!pair) return no('noAirlock');
-      head(hull!, { kind: 'dock', ...pair.pose, target: target.id, airlocks: pair.airlocks }, command.queue);
-      return done;
-    }
-    case 'undock': {
-      const hull = own(command.ship);
-      if (!hull) return no('noShip');
-      if (!linksOf(state, hull).length) return no('notDocked');
-      hull.route = [];
-      hull.leaving = state.tick;
-      return done;
-    }
-    case 'follow': {
-      const hull = own(command.ship),
-        target = own(command.target);
-      const problem = grounded(hull);
-      if (problem) return no(problem);
-      if (!target) return no('noTarget');
-      if (target === hull) return no('cannotFollow');
-      head(
-        hull!,
-        { kind: 'follow', x: target.x, y: target.y, heading: target.heading, target: target.id },
-        false,
-      );
+      head(hull!, { kind: 'depot', ...depotSpot(state, hull!, from), target: null }, command.queue);
       return done;
     }
     case 'undoWaypoint': {
       const hull = own(command.ship);
       if (!hull) return no('noShip');
       if (!hull.route.length) return no('emptyRoute');
-      const last = hull.route.pop()!;
-      if (!hull.route.length) {
-        hull.leaving = null;
-        if (last.kind === 'mine') hull.mining = null;
-      }
+      hull.route.pop();
       return done;
     }
     case 'stop': {
       const hull = own(command.ship);
       if (!hull) return no('noShip');
       hull.route = [];
-      hull.mining = null;
-      hull.leaving = null;
       hull.target = null;
       return done;
     }
@@ -174,198 +102,128 @@ export function perform(state: State, seat: number, command: Command): Answer {
       return done;
     }
     case 'setPriority': {
-      const place = module(command.ship, command.module);
+      const place = module(command.ship, command.module)?.part ?? plan(command.ship, command.module);
       if (!place) return no('noModule');
-      place.part.priority = command.priority;
-      return done;
-    }
-    case 'setPreset': {
-      const hull = own(command.ship);
-      if (!hull) return no('noShip');
-      hull.preset = command.preset;
-      hull.priorities = {};
-      return done;
-    }
-    case 'setTaskPriority': {
-      const hull = own(command.ship);
-      if (!hull) return no('noShip');
-      if (command.priority === null) delete hull.priorities[command.task];
-      else hull.priorities[command.task] = command.priority;
+      place.priority = command.priority;
       return done;
     }
     case 'setActive': {
       const place = module(command.ship, command.module);
       if (!place) return no('noModule');
-      if (defOf(place.part).group === 'structure') return no('wrongModule');
+      const def = defOf(place.part);
+      if (!def.energy && !def.reactor) return no('wrongModule');
       place.part.on = command.on;
       return done;
     }
     case 'setRecipe': {
-      const place = module(command.ship, command.module);
+      const part = module(command.ship, command.module)?.part;
+      const ghost = plan(command.ship, command.module);
+      const place = part ?? ghost;
       if (!place) return no('noModule');
-      const { part } = place;
-      const { factory } = defOf(part);
-      if (!factory) return no('wrongModule');
+      const { fab } = defOf(place);
+      if (!fab) return no('wrongModule');
       const good = command.good === null ? null : indexOf[command.good];
-      if (good !== null && BATCHES[good]!.sector !== factory.sector) return no('wrongFactory');
-      // A recipe picked before the factory is finished waits for it.
-      part.factory ??= newFactory();
-      part.factory.limit = command.limit;
-      if (
-        part.phase === 'planned' ||
-        (part.factory.good === null && !part.factory.left && !part.factory.retool)
-      ) {
-        part.factory.good = good;
-        part.factory.next = null;
-      } else part.factory.next = good === part.factory.good ? null : { good };
-      return done;
-    }
-    case 'setStockRule': {
-      const hull = own(command.ship);
-      if (!hull) return no('noShip');
-      const good = indexOf[command.good];
-      hull.rules = hull.rules.filter((r) => r.good !== good);
-      if (command.min !== null || command.max !== null) {
-        hull.rules.push({ good, min: command.min, max: command.max });
-        hull.rules.sort((a, b) => a.good - b.good);
+      if (good !== null && BATCHES[good]!.tier > fab.tier) return no('wrongFab');
+      if (ghost) ghost.fab = { good, limit: command.limit };
+      if (part?.fab) {
+        if (part.fab.good !== good) {
+          cancelBatch(part);
+          part.fab.good = good;
+          part.fab.recent = part.fab.recent.map(() => 0);
+          // Bots that bring something it no longer needs turn round at once.
+          for (const bot of corp.bots) {
+            const to = bot.job?.to;
+            if (bot.job?.task !== 'supply' || !to || to === 'depot' || !('part' in to) || to.part !== part.id)
+              continue;
+            if (bot.n) {
+              halt(state, bot);
+              const { due } = bot;
+              reroute(state, corp, bot);
+              bot.due = due;
+            } else {
+              bot.job = null;
+              halt(state, bot);
+            }
+          }
+        }
+        part.fab.limit = command.limit;
       }
       return done;
     }
-    case 'transfer': {
+    case 'setStorage': {
+      const place = module(command.ship, command.module)?.part ?? plan(command.ship, command.module);
+      if (!place) return no('noModule');
+      if (!defOf(place).storage) return no('wrongModule');
+      place.allow = command.allow && command.allow.map((g) => indexOf[g]).sort((a, b) => a - b);
+      return done;
+    }
+    case 'setCollect': {
       const hull = own(command.ship);
       if (!hull) return no('noShip');
-      const load = bag(command.load),
-        unload = bag(command.unload);
-      const other = command.with === 'depot' ? null : own(command.with);
-      if (command.with !== 'depot') {
-        if (!other) return no('noTarget');
-        if (!linksOf(state, hull).some((l) => l.a.hull === other.id || l.b.hull === other.id))
-          return no('notDocked');
-      }
-      if (hull.transfers.length >= MAX_TRANSFERS) return no('tooManyTransfers');
-      const aboard = available(hull);
-      for (const t of hull.transfers) for (let g = 0; g < KINDS; g++) aboard[g] -= t.unload[g];
-      const there = other ? available(other) : GOODS.map((_, g) => freeGoods(state, seat, g));
-      for (const t of hull.transfers)
-        if (t.with === (other ? other.id : 'depot')) for (let g = 0; g < KINDS; g++) there[g] -= t.load[g];
-      for (let g = 0; g < KINDS; g++) {
-        if (unload[g] > Math.max(0, aboard[g])) return no('noCargo');
-        if (load[g] > Math.max(0, there[g])) return no(other ? 'noCargo' : 'noGoods');
-      }
-      const id = corp.nextTransfer++;
-      hull.transfers.push({ id, with: other ? other.id : 'depot', load, unload, moved: 0 });
-      return { ok: true, made: { type: 'transfer', transfer: id } };
+      hull.collect = command.on;
+      if (!command.on)
+        for (const bot of corp.bots)
+          if (bot.home === hull.id && bot.job?.task === 'collect' && !bot.n) {
+            bot.job = null;
+            halt(state, bot);
+          }
+      return done;
     }
+    case 'transfer':
+      return transfer(state, seat, command, own);
     case 'cancelTransfer': {
-      const hull = own(command.ship);
-      if (!hull) return no('noShip');
-      if (!hull.transfers.some((t) => t.id === command.transfer)) return no('noTransfer');
-      hull.transfers = hull.transfers.filter((t) => t.id !== command.transfer);
-      for (const worker of corp.workers) {
-        if (worker.job?.transfer?.id !== command.transfer) continue;
-        // Cargo already in a robot's hands is delivered. Everything else stops here.
-        if (worker.n) worker.job.transfer = null;
-        else worker.job = null;
+      if (!corp.transfers.some((t) => t.id === command.transfer)) return no('noTransfer');
+      corp.transfers = corp.transfers.filter((t) => t.id !== command.transfer);
+      for (const bot of corp.bots) {
+        if (bot.job?.transfer !== command.transfer) continue;
+        // Goods already in a bot's hands are delivered. Everything else stops here.
+        if (bot.n) delete bot.job.transfer;
+        else {
+          bot.job = null;
+          halt(state, bot);
+        }
       }
       return done;
     }
     case 'jettison': {
       const hull = own(command.ship);
       if (!hull) return no('noShip');
-      const want = bag(command.stock);
-      if (!total(want)) return no('noCargo');
-      const cargo = cargoOf(hull);
-      if (want.some((n, g) => n > cargo[g])) return no('noCargo');
+      const want = bag(command.goods);
+      const claims = claimsOf(corp);
+      const free = freeAboard(hull, claims);
+      if (want.some((n, g) => n > free[g])) return no('noCargo');
       const loose = bag();
-      for (const part of planOf(hull).holds)
+      for (const part of sources(hull))
         for (let g = 0; g < KINDS; g++) {
-          const n = Math.min(want[g], part.hold![g]);
-          part.hold![g] -= n;
-          want[g] -= n;
-          loose[g] += n;
+          if (want[g] <= loose[g]) continue;
+          loose[g] += takeFrom(part, g, want[g] - loose[g]);
         }
-      jettison(state, hull, loose);
+      const lock = planOf(hull).airlocks.find(sound);
+      const from = lock ? partCentre(hull, lock) : hull;
+      spill(state, from, loose, beside(hull, from), 5000);
+      // Otherwise its own bots would bring it straight back in.
+      hull.collect = false;
       return done;
     }
-    case 'build': {
+    case 'refit': {
       const hull = own(command.ship);
       if (!hull) return no('noShip');
-      const layout = inspect([...hull.parts.map(asPlaced), ...command.modules], state.project);
-      if (!layout.buildable)
-        return no('badLayout', layout.issues.find((i) => i.module !== undefined)?.module);
-      const added = command.modules.map(newPart);
-      if (blocked(state, hull, [...hull.parts, ...added])) return no('obstructed');
-      hull.parts.push(...added);
-      changed(state, hull);
-      return { ok: true, made: { type: 'modules', modules: added.map((p) => p.id) } };
+      const able = state.hulls.some((h) => h.owner === seat && steerable(h));
+      const answer = refit(state, hull, command.modules);
+      if (!answer.ok) return answer;
+      if (able && !state.hulls.some((h) => h.owner === seat && steerable(h))) corp.exposed = true;
+      return { ok: true, made: { type: 'refit', built: answer.built, ghosts: answer.ghosts } };
     }
-    case 'remove': {
+    case 'cancelRefit': {
       const hull = own(command.ship);
       if (!hull) return no('noShip');
-      const parts = command.modules.map((id) => partOf(hull, id));
-      if (parts.some((p) => !p)) return no('noModule');
-      const going = new Set(parts as Part[]);
-      const rest = hull.parts.filter((p) => !going.has(p) && p.phase !== 'removing');
-      const linked = linksOf(state, hull).map((l) => (l.a.hull === hull.id ? [l.a, l.b] : [l.b, l.a]));
-      const stays = ({ hull, part }: { hull: number; part: number }) =>
-        partOf(hullOf(state, hull)!, part)?.phase === 'built';
-      // A docked ship may be taken apart altogether, by robots from the one beside it.
-      if (rest.length || !linked.some(([, other]) => stays(other))) {
-        if (!rest.some((p) => p.phase === 'built')) return no('keepsHull');
-        if (inspect(rest.map(asPlaced), state.project).issues.some((i) => i.code === 'detached'))
-          return no('keepsHull');
-        if (parts.some((p) => linked.some(([own]) => own.part === p!.id))) return no('docked');
-      }
-      const beds = (h: Hull) =>
-        h.parts.some((p) => p.phase === 'built' && !!defOf(p).robots && !going.has(p));
-      if (parts.some((p) => defOf(p!).robots) && !hullsOf(state, seat).some(beds)) return no('lastQuarters');
-      const able = hullsOf(state, seat).some(steerable);
-      for (const part of going) drop(hull, part);
-      if (able && !hullsOf(state, seat).some(steerable)) corp.exposed = true;
-      changed(state, hull);
-      return done;
-    }
-    case 'cancelBuild': {
-      const hull = own(command.ship);
-      if (!hull) return no('noShip');
-      const parts = command.modules.map((id) => partOf(hull, id));
-      if (parts.some((p) => !p)) return no('noModule');
-      if (parts.some((p) => p!.phase !== 'planned')) return no('notPlanned');
-      // A foundation hangs on the airlock it started from, so that one goes last or with all the rest.
-      const stays = hull.parts.some((p) => !parts.includes(p) && p.phase !== 'removing');
-      const linked = linksOf(state, hull).map((l) => (l.a.hull === hull.id ? l.a.part : l.b.part));
-      if (stays && parts.some((p) => linked.includes(p!.id))) return no('docked');
-      for (const part of parts) drop(hull, part!);
-      changed(state, hull);
-      if (!hull.parts.length) scrap(state, hull);
-      return done;
+      return cancelRefit(state, hull) ? done : no('nothingToDo');
     }
     case 'buildShip': {
-      const parent = own(command.parent);
-      if (!parent) return no('noShip');
-      if (hullsOf(state, seat).length >= MAX_SHIPS) return no('tooManyShips');
-      const { modules, name } = command.blueprint;
-      const layout = inspect(modules, state.project);
-      if (!layout.buildable)
-        return no('badLayout', layout.issues.find((i) => i.module !== undefined)?.module);
-      const lock = modules[command.connect] as Placed | undefined;
-      const door = freeAirlocks(state, parent).find((p) => p.id === command.airlock);
-      if (!door || lock?.type !== 'airlock') return no('noAirlock');
-      const hull = newHull(corp, name, modules);
-      const lockPart = hull.parts[command.connect];
-      if (!fitsBeside(state, parent, door, hull, lockPart)) {
-        corp.nextHull--;
-        return no('obstructed');
-      }
-      // The first airlock is built before anything else, from the parent's side.
-      hull.parts = [lockPart, ...hull.parts.filter((p) => p !== lockPart)];
-      Object.assign(hull, dockPose(parent, door, hull, lockPart));
-      parent.route = [];
-      parent.leaving = null;
-      state.hulls.push(hull);
-      state.links.push({ a: { hull: parent.id, part: door.id }, b: { hull: hull.id, part: lockPart.id } });
-      state.topology++;
-      return { ok: true, made: { type: 'ship', ship: numberOf(hull) } };
+      const near = own(command.near);
+      if (!near?.parts.length) return no('noShip');
+      const built = buildShip(state, corp, near, command, command.blueprint);
+      return built.ok ? { ok: true, made: { type: 'ship', ship: built.hull.id } } : built;
     }
     case 'expandDepot': {
       const account = state.accounts[seat];
@@ -373,10 +231,8 @@ export function perform(state: State, seat: number, command: Command): Answer {
       if (!next) return no('depotMax');
       const cost = bag(next.cost);
       if (cost.some((n, g) => n > freeGoods(state, seat, g))) return no('noGoods');
-      cost.forEach((n, g) => {
-        account.stock[g] -= n;
-        state.ledger.consumed[g] += n;
-      });
+      cost.forEach((n, g) => (account.stock[g] -= n));
+      pour(state.ledger.consumed, cost);
       account.capacity += next.adds;
       account.level++;
       return done;
@@ -394,10 +250,19 @@ export function perform(state: State, seat: number, command: Command): Answer {
       });
       if (!placed.ok) return no(placed.code);
       const { order } = placed;
-      const open = order.state === 'open' || order.state === 'waiting' ? order.qty - order.filled : 0;
+      const rest = order.qty - order.filled;
+      const open = order.state === 'open' || order.state === 'waiting' ? rest : 0;
       return {
         ok: true,
-        made: { type: 'order', order: open ? order.id : null, filled: order.filled, cash: order.cash, open },
+        made: {
+          type: 'order',
+          order: open ? order.id : null,
+          filled: order.filled,
+          cash: order.cash,
+          open,
+          cut: rest - open,
+          why: open ? null : order.why,
+        },
       };
     }
     case 'cancelOrder':
@@ -420,112 +285,75 @@ export function perform(state: State, seat: number, command: Command): Answer {
       return done;
     }
     case 'setStance': {
-      const ships = command.ships.map(own);
-      if (ships.some((h) => !h)) return no('noShip');
-      for (const hull of ships as Hull[]) {
-        hull.stance = command.stance;
-        if (command.stance !== 'hold') continue;
+      const hull = own(command.ship);
+      if (!hull) return no('noShip');
+      hull.stance = command.stance;
+      if (command.stance === 'hold') {
         hull.route = hull.route.filter((w) => w.kind !== 'attack');
         hull.target = null;
       }
       return done;
     }
     case 'attack': {
-      for (const n of command.ships) {
-        const problem = grounded(own(n));
-        // A station has no thrusters, but its guns still take a target.
-        if (problem && problem !== 'noThrust') return no(problem);
-        if (!planOf(own(n)!).guns.length) return no('noWeapon');
-      }
+      const hull = own(command.ship);
+      const problem = grounded(hull);
+      // A station has no thrusters, but its guns still take a target.
+      if (problem && problem !== 'noThrust') return no(problem);
+      if (!planOf(hull!).guns.length) return no('noWeapon');
       if (own(command.target)) return no('ownShip');
       // Only what the player can see right now can be picked.
-      const contact = corp.contacts.find((c) => c.id === command.target && c.live);
+      const contact = corp.contacts.find((c) => c.hull === command.target && c.live);
       const target = contact && hullOf(state, contact.hull);
       if (!contact || !target) return no('noTarget');
       if (isProtected(state.world, contact)) return no('protected');
       if (state.tick < state.corps[contact.owner].truce) return no('truce');
-      const part = partOf(target, command.module);
-      if (!part || part.phase === 'planned') return no('noModule');
-      for (const n of command.ships) {
-        const hull = own(n)!;
-        // Someone who orders an attack wants the guns to fire.
-        if (hull.stance === 'hold') hull.stance = 'defend';
-        const point: Waypoint = {
-          kind: 'attack',
-          x: contact.x,
-          y: contact.y,
-          heading: headingTo(contact.x - hull.x, contact.y - hull.y),
-          target: contact.hull,
-          aim: part.id,
-        };
-        head(hull, point, false);
-      }
+      if (!partOf(target, command.module)) return no('noModule');
+      // Someone who orders an attack wants the guns to fire.
+      if (hull!.stance === 'hold') hull!.stance = 'defend';
+      const heading = headingTo(contact.x - hull!.x, contact.y - hull!.y);
+      const { x, y } = contact;
+      head(hull!, { kind: 'attack', x, y, heading, target: contact.hull, aim: command.module }, false);
       return done;
     }
   }
 }
 
-const reaches = (state: State, hull: Hull, id: number) => {
-  const deposit = state.deposits.find((d) => d.id === id);
-  return !!deposit && planOf(hull).miners.some((arm) => working(arm) && inRange(hull, arm, deposit));
-};
 /** Why a ship cannot take flight orders, or null. */
 function grounded(hull: Hull | undefined): RejectCode | null {
   if (!hull) return 'noShip';
-  if (hull.building) return 'unfinished';
-  if (!hasCommand(hull)) return 'noCommand';
-  return planOf(hull).thrusters.some((p) => p.on) ? null : 'noThrust';
+  if (hull.foundation) return 'unfinished';
+  if (!steerable(hull)) return 'noCommand';
+  return planOf(hull).thrusters.some((p) => p.on && sound(p)) ? null : 'noThrust';
 }
 const full = (hull: Hull, queue: boolean) => (queue && hull.route.length >= MAX_ROUTE ? 'routeFull' : null);
-
 function head(hull: Hull, point: Waypoint, queue: boolean) {
-  if (!queue) {
-    hull.route = [];
-    hull.leaving = null;
-    if (hull.mining !== null && (point.kind !== 'mine' || point.target !== hull.mining)) hull.mining = null;
-  }
+  if (!queue) hull.route = [];
   hull.route.push(point);
 }
-function travel(from: { x: number; y: number }, x: number, y: number, still: number) {
-  return from.x === x && from.y === y ? still : headingTo(x - from.x, y - from.y);
-}
 
-/** What robots could carry off a ship: holds and finished goods in its bins. */
-function available(hull: Hull): Bag {
-  const sum = cargoOf(hull);
-  for (const part of hull.parts)
-    if (part.phase === 'built' && part.output) for (let g = 0; g < KINDS; g++) sum[g] += part.output[g];
-  return sum;
-}
-
-/** True when a new outline would reach into a docked ship. */
-function blocked(state: State, hull: Hull, parts: Part[]): boolean {
-  const grown = { ...hull, parts, revision: -1 };
-  return linksOf(state, hull).some((l) => {
-    const [here, there] = l.a.hull === hull.id ? [l.a, l.b] : [l.b, l.a];
-    const other = hullOf(state, there.hull);
-    const door = partOf(hull, here.part),
-      lock = other && partOf(other, there.part);
-    if (!other || !door || !lock) return false;
-    const alone = { ...state, links: [] };
-    return !fitsBeside(alone, grown, door, other, lock);
-  });
-}
-
-/** Starts taking a part away. One that never received anything just disappears. */
-function drop(hull: Hull, part: Part) {
-  if (part.phase === 'planned' && !total(part.made)) {
-    hull.parts = hull.parts.filter((p) => p !== part);
-    return;
-  }
-  const half = part.phase === 'planned';
-  part.phase = 'removing';
-  // Nothing to take apart yet, only materials to carry back.
-  part.work = half ? defOf(part).work * 5 : 0;
-  if (part.factory?.left) {
-    // A running batch falls back into its ingredients.
-    const batch = BATCHES[part.factory.good!]!;
-    batch.inputs.forEach((n, g) => (part.input![g] += n * part.factory!.runs));
-    part.factory.left = 0;
-  }
+function transfer(
+  state: State,
+  seat: number,
+  { from, to, goods }: Extract<Command, { type: 'transfer' }>,
+  own: (id: number) => Hull | undefined,
+): Answer {
+  const corp = state.corps[seat];
+  const source = from === 'depot' ? null : own(from),
+    target = to === 'depot' ? null : own(to);
+  if ((from !== 'depot' && !source) || (to !== 'depot' && !target)) return no('noShip');
+  if (corp.transfers.length >= MAX_TRANSFERS) return no('tooManyTransfers');
+  const ship = (source ?? target)!;
+  const reach = source && target ? neighbours(state, source).includes(target) : atDepot(state, ship);
+  if (!reach) return no('outOfRange');
+  const want = bag(goods);
+  const claims = claimsOf(corp);
+  const free: Bag = source ? freeAboard(source, claims) : GOODS.map((_, g) => freeGoods(state, seat, g));
+  // What other transfers from there still have to pick up is spoken for.
+  for (const t of corp.transfers)
+    if (t.from === from) for (let g = 0; g < KINDS; g++) free[g] -= t.left[g] - (claims.fetching.get(t.id)?.[g] ?? 0);
+  if (want.some((n, g) => n > Math.max(0, free[g]))) return no(source ? 'noCargo' : 'noGoods');
+  if (!total(want)) return no('nothingToDo');
+  const made: Transfer = { id: corp.nextTransfer++, from, to, left: want, moved: 0 };
+  corp.transfers.push(made);
+  return { ok: true, made: { type: 'transfer', transfer: made.id } };
 }

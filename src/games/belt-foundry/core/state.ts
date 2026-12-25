@@ -3,16 +3,15 @@ import type {
   ModuleType,
   NoticeCode,
   OrderKind,
-  Preset,
   Priority,
   ProjectSpec,
   ResultView,
   Rot,
   Side,
-  Skill,
   Stance,
   Task,
   Tick,
+  Unfilled,
 } from '../shared';
 import type { Bag } from './bag';
 import type { Streams } from './random';
@@ -27,7 +26,7 @@ export interface State {
   match: string;
   seed: number;
   tick: Tick;
-  skill: Skill;
+  practice: boolean;
   streams: Streams;
   project: ProjectSpec;
   world: World;
@@ -35,12 +34,14 @@ export interface State {
   /** Corporations by seat, then the market's own traders. */
   accounts: Account[];
   hulls: Hull[];
-  links: Link[];
-  /** Goes up with every change to a hull's parts or a link. */
-  topology: number;
-  deposits: Deposit[];
-  nextDeposit: number;
-  /** Drifting rocks still to come. Never sent to anyone. */
+  rocks: Rock[];
+  piles: Pile[];
+  /** Hulls and rocks count from the same counter. */
+  nextBody: number;
+  nextModule: number;
+  nextBot: number;
+  nextPile: number;
+  /** Rich rocks still to drift in. Never sent to anyone. */
   arrivals: Arrival[];
   books: Book[];
   /** Time priority for the next order on any book. */
@@ -54,7 +55,7 @@ export interface State {
 
 export interface World {
   radius: number;
-  depot: { x: number; y: number; radius: number; reach: number; safe: number };
+  depot: { x: number; y: number; radius: number; safe: number };
   /** By seat. */
   zones: { x: number; y: number; radius: number }[];
 }
@@ -69,42 +70,39 @@ export interface Corp {
   truce: Tick;
   /** It took its last working command module apart itself, so it gets no truce for that. */
   exposed: boolean;
-  nextHull: number;
-  nextWorker: number;
   nextTransfer: number;
-  workers: Worker[];
-  /** When each request still waiting for a robot first appeared. */
+  transfers: Transfer[];
+  bots: Bot[];
+  /** When each request still waiting for a bot first appeared. */
   waits: Record<string, Tick>;
   /** One string per row of fog tiles. */
   fog: string[];
   finds: Find[];
-  nextFind: number;
   contacts: Contact[];
-  nextContact: number;
   notices: Entry[];
   nextNotice: number;
-  bot: unknown;
+  /** What a rival remembers. Null for people. */
+  mind: unknown;
 }
 
-/** A deposit as this corporation knows it. */
+/** A rock as this corporation knows it. */
 export interface Find {
-  id: number;
-  deposit: number;
-  kind: Deposit['kind'];
+  rock: number;
+  kind: Rock['kind'];
   x: number;
   y: number;
-  vx: number;
-  vy: number;
-  at: Tick;
+  heading: number;
+  pivot: Cell;
   radius: number;
-  stock: Bag;
+  /** The outline last seen. Null while it is in sight. */
+  shape: string[] | null;
+  ores: number[];
+  sighting: number;
   seen: Tick;
   live: boolean;
-  leaves: Tick | null;
 }
 /** A rival hull as this corporation knows it. */
 export interface Contact {
-  id: number;
   hull: number;
   /** Goes up each time the hull comes back into sight. */
   sighting: number;
@@ -124,72 +122,74 @@ export interface Entry {
   tick: Tick;
   code: NoticeCode;
   urgent: boolean;
-  /** Ship and deposit numbers as this player knows them. */
   ship?: number;
   module?: number;
+  type?: ModuleType;
   good?: number;
   n?: number;
   price?: number;
   seat?: number;
-  deposit?: number;
+  rock?: number;
 }
 
-export interface Hull {
-  /** `owner * 1000 + n`, where `n` is the number its owner sees. */
+/** Anything solid that moves. */
+export interface Body {
   id: number;
-  owner: number;
-  name: string;
+  /** World place of its pivot, and its heading. */
   x: number;
   y: number;
   heading: number;
-  /** World units a second. */
+  /** World units a second at the centre of mass, and heading units a second. */
   vx: number;
   vy: number;
+  spin: number;
+  /** The last tick its place changed. */
+  moved: Tick;
+}
+
+export interface Hull extends Body {
+  owner: number;
+  name: string;
+  /** The hull point at `x`, `y`. Fixed for good. */
   pivot: Cell;
   parts: Part[];
+  /** New modules that still lack materials or a place to hold on to. */
+  ghosts: Ghost[];
   /** Goes up when its parts change. */
   revision: number;
   route: Waypoint[];
-  mining: number | null;
   stance: Stance;
   target: { hull: number; part: number | null } | null;
   /** The last rival that fired at this hull. */
   provoked: { hull: number; tick: Tick } | null;
-  preset: Preset;
-  priorities: Partial<Record<Task, Priority>>;
-  rules: { good: number; min: number | null; max: number | null }[];
-  transfers: Transfer[];
-  /** Set while it waits for its robots before parting or flying off. */
-  leaving: Tick | null;
-  /** When it last touched another ship. */
+  /** Bots bring in loose goods. */
+  collect: boolean;
+  /** When it last touched something solid. */
   touched: Tick | null;
-  /** True until its first complete, working layout. */
-  building: boolean;
-  /** Ten one-second buckets of energy delivered and used. */
-  meter: { delivered: number[]; used: number[] };
+  /** True until everything it needs to work is there. */
+  foundation: boolean;
+  /** Ten one-second buckets of energy used. */
+  used: number[];
 }
 
 export interface Waypoint {
-  kind: 'move' | 'mine' | 'depot' | 'dock' | 'follow' | 'attack';
+  kind: 'move' | 'mine' | 'depot' | 'attack';
   x: number;
   y: number;
-  heading: number;
+  heading: number | null;
+  /** The rock or hull it is about. */
   target: number | null;
-  /** For docking: this hull's airlock and the other one's. */
-  airlocks?: [number, number];
   /** For an attack: the part to aim at. */
   aim?: number;
-  /** While the ship touches others on its way there: since when, and where it was then. */
+  /** While something is in the way: since when, and where the ship was then. */
   held?: { since: Tick; x: number; y: number };
+  /** It has turned round to brake. */
+  braking?: boolean;
+  /** A point to fly round something. */
+  via?: { x: number; y: number } | null;
 }
 
-export interface Transfer {
-  id: number;
-  with: number | 'depot';
-  load: Bag;
-  unload: Bag;
-  moved: number;
-}
+export type Stacks = ([good: number, n: number] | null)[];
 
 export interface Part {
   id: number;
@@ -197,119 +197,131 @@ export interface Part {
   x: number;
   y: number;
   rot: Rot;
-  /**
-   * Planned parts collect materials, then need work. Parts being removed need
-   * work, then robots carry their materials away.
-   */
-  phase: 'planned' | 'built' | 'removing';
   hp: number;
-  /** Materials physically in it, whether delivered so far or left after damage. */
+  /** Materials physically in it. Less than its bill after damage. */
   made: Bag;
-  /** Robot work done towards installing, repairing or removing, in ticks. */
-  work: number;
   on: boolean;
-  priority: Priority | null;
+  priority: Priority;
   energy: number;
+  /** Energy drawn in fractions of a unit, not yet taken from its store. */
+  drain: number;
   /** Ingredients or steel for shots. */
   input: Bag | null;
-  /** Finished goods or fresh ore. */
+  /** Finished goods. */
   output: Bag | null;
-  hold: Bag | null;
-  factory: Factory | null;
-  /** Mining progress or weapon cooldown, in ticks. */
+  store: Stacks | null;
+  /** Goods a storage room takes. Null for everything. */
+  allow: number[] | null;
+  fab: Fab | null;
+  /** Weapon cooldown, in ticks. */
   timer: number;
+  /** The cell a drill cuts, and ticks of work done on it. */
+  dig: { rock: number; cell: number; done: number } | null;
+  /** How hard a thruster works, from 0 to 1, and from -1 to 1 sideways. */
+  push: number;
+  swing: number;
+  /** Until when it is worth keeping operators at its posts. */
+  busy: Tick;
+  /** Where it goes as soon as that is possible. */
+  move: { x: number; y: number; rot: Rot } | null;
+  /** To be taken apart as soon as that is possible. */
+  leaving: boolean;
 }
-export interface Factory {
+export interface Fab {
   good: number | null;
-  /** The recipe to change to after this batch, or null for no change. */
-  next: { good: number | null } | null;
   limit: number | null;
-  /** Ticks left on the running batch, or 0. */
+  /** Ticks left on the running batch, or 0. Its ingredients are inside. */
   left: number;
-  /** How many batches run together. Large factories take what they have, up to their scale. */
-  runs: number;
-  retool: number;
   /** Units finished in each of the last twelve ten-second spans. */
   recent: number[];
 }
-
-/** Two hulls held together at their airlocks. */
-export interface Link {
-  a: { hull: number; part: number };
-  b: { hull: number; part: number };
+export interface Ghost {
+  id: number;
+  type: ModuleType;
+  x: number;
+  y: number;
+  rot: Rot;
+  /** Materials bots have brought. */
+  made: Bag;
+  /** It was shot away, so bots have to carry every part to it, wherever the ship is. */
+  lost: boolean;
+  /** Settings of the module it replaces, or that were chosen in advance. */
+  priority: Priority;
+  fab: { good: number | null; limit: number | null } | null;
+  allow: number[] | null;
 }
 
-export interface Worker {
+/** An asteroid or a wreck: a grid of cells that drills take away one by one. */
+export interface Rock extends Body {
+  kind: 'asteroid' | 'wreck';
+  pivot: Cell;
+  /** One string per row, one letter per cell. See `RockView.cells`. */
+  rows: string[];
+  /** Units in ore cells that hold more or less than one bot's load, by `y * 64 + x`. */
+  odd: Record<number, number>;
+  revision: number;
+}
+export interface Pile {
   id: number;
-  /** The hull whose quarters it belongs to, and those quarters. 0 when they are gone. */
+  good: number;
+  n: number;
+  x: number;
+  y: number;
+  from: Cell;
+  start: Tick;
+  end: Tick;
+}
+export interface Arrival {
+  tick: Tick;
+  good: number;
+}
+
+/** Moves goods between two of a corporation's hulls, or one and its account. */
+export interface Transfer {
+  id: number;
+  from: number | 'depot';
+  to: number | 'depot';
+  left: Bag;
+  moved: number;
+}
+
+export type Spot = { hull: number; part: number } | { hull: number; ghost: number } | { pile: number } | 'depot';
+
+/** Where a bot is. It only needs attention once `due` has come. */
+export type Position =
+  /** Points along the way, in cells. The last one is where it stands. */
+  | { on: 'hull'; hull: number; path: [x: number, y: number][]; start: Tick }
+  | { on: 'space'; x: number; y: number; from: Cell; to: Cell; start: Tick; end: Tick }
+  | { on: 'depot' };
+
+export interface Bot {
+  id: number;
+  /** The hull and the quarters it lives in. */
   home: number;
   bed: number;
-  /** The hull it is on, or 0 outside. */
-  hull: number;
-  /** The walkable cell it stands on or is leaving. */
-  cell: number;
-  /** The hull and cell it is walking to. Same as above when standing. */
-  toHull: number;
-  toCell: number;
-  /** Which of its cell's five passages it is in. */
-  way: number;
-  /** Ticks left in this step. */
-  step: number;
-  /** World position while outside. */
-  out: { x: number; y: number } | null;
-  /** The airlock it is flying to, or null when it heads for the depot. */
-  door: { hull: number; part: number } | null;
-  atDepot: boolean;
+  bunk: number;
+  at: Position;
+  /** The tick its present step ends. */
+  due: Tick;
   good: number | null;
   n: number;
+  /** Energy in its hands. */
   packet: number;
   job: Job | null;
-  /** Leaves with its quarters once its hands are empty. */
-  retiring: boolean;
 }
-
-export type Spot = { hull: number; part: number } | 'depot';
 export interface Job {
-  kind: 'goods' | 'energy' | 'labour';
   task: Task;
   /** Null for energy and labour. */
   good: number | null;
   /** Units of the good, or energy. */
   n: number;
-  /** Null for labour, and for a load that was already in hand. */
+  /** Null when there is nothing to fetch. */
   from: Spot | null;
   to: Spot;
-  step: 'toSource' | 'loading' | 'carrying' | 'unloading' | 'working';
-  /** Ticks left to load or unload. */
-  wait: number;
-  priority: number;
-  urgent: boolean;
-  since: Tick;
-  /** The transfer it counts towards, and which side of it. */
-  transfer: { id: number; load: boolean } | null;
-}
-
-export interface Deposit {
-  id: number;
-  kind: 'asteroid' | 'wreck' | 'debris';
-  x: number;
-  y: number;
-  /** World units a second. */
-  vx: number;
-  vy: number;
-  radius: number;
-  stock: Bag;
-  leaves: Tick | null;
-}
-export interface Arrival {
-  tick: Tick;
-  good: number;
-  n: number;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  leaves: Tick;
+  step: 'toSource' | 'loading' | 'toTarget' | 'working';
+  /** The post it stands at, for `operate`. */
+  post?: number;
+  transfer?: number;
 }
 
 export interface Account {
@@ -339,14 +351,17 @@ export interface Order {
   good: number;
   qty: number;
   filled: number;
-  limit: number;
+  /** Null takes any price. */
+  limit: number | null;
   stop: number | null;
+  maxSpend: number | null;
   /** Cents still held for a buy. */
   hold: number;
   cash: number;
   placed: Tick;
   sequence: number;
   state: 'waiting' | 'open' | 'filled' | 'cancelled';
+  why: Unfilled | null;
 }
 export interface Fill {
   id: number;
@@ -395,6 +410,7 @@ export interface Shot {
   lands: Tick;
   damage: number;
   result: 'flying' | 'hit' | 'shielded' | 'intercepted' | 'missed';
+  struck?: { hull: number; part: number };
 }
 
 /** Everything that ever entered or left the match. The audit checks it against the state. */
@@ -404,7 +420,6 @@ export interface Ledger {
   produced: Bag;
   consumed: Bag;
   exported: Bag;
-  departed: Bag;
   fired: Bag;
   cashStart: number;
   cashIn: number;

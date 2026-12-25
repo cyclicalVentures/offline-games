@@ -83,7 +83,8 @@ Mark damaged modules that cannot move in the editor by `health < 100`.
 | Player does | Command |
 |---|---|
 | Move, with or without a final heading | `move` |
-| Tap a rock, "Mine here" | `mine`. A drill cuts whatever is nearest by itself, also after a plain `move` |
+| Tap a rock, "Mine here" | `mine`. A drill cuts whatever is nearest by itself, also after a plain `move`. It reaches `ARC` to either side of straight ahead, and so do cannons and beams |
+| Throw goods out | `jettison`. This also turns collecting off for that ship, or its bots would bring everything straight back in |
 | High, medium, low | `setPriority` |
 | Recipe and "Stop producing when ship has" | `setRecipe`. Start new recipes with `DEFAULT_LIMIT` |
 | Storage filter | `setStorage` |
@@ -103,4 +104,7 @@ Docking, follow, group orders, stock rules, presets and the 1 to 9 priorities ar
 | Part | State |
 |---|---|
 | Types, catalogues, geometry, words | Ready |
-| Host simulation behind them | In work. This table changes with every push |
+| Host simulation behind them: flight, solid rocks, mining, bots, energy, storage, fabricators, refit, new ships, damage, market, practice | Runs. Rooms, storage and fabricators are tested, the rest is being tested now |
+| `openSession`, `openTable`, `openFixture` | Run on the real simulation |
+| Rival corporations | Not yet. They take their seats and do nothing |
+| Balance | Not measured. All amounts can still change |
