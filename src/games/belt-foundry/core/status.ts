@@ -3,7 +3,7 @@ import { BATCHES, KINDS, STEEL } from './bag';
 import { bestStore, freeIn, sources, takeable, type Claims } from './claims';
 import { FAR, stepsBetween, walkTo } from './floor';
 import { cellNumbers, defOf, planOf, sound, steerable, working } from './hull';
-import { hasInputs, hasSpace, haveOf, pilesNear } from './industry';
+import { hasInputs, hasSpace, haveOf, backlog } from './industry';
 import { serviceOf } from './moves';
 import { PILES_KEPT } from './rules';
 import { crewOf, inFight, operating, staffScore, staffed } from './staff';
@@ -104,11 +104,12 @@ export function statusOf(state: State, hull: Hull, part: Part, claims: Claims): 
     }
   } else if (def.drill) {
     if (!part.dig) quiet.push({ code: 'noTarget' });
-    else if (part.timer && pilesNear(state, hull) >= PILES_KEPT) {
-      const pile = state.piles.find((p) => (p.x - hull.x) ** 2 + (p.y - hull.y) ** 2 < 6e8 * 4);
-      const good = pile?.good ?? 0;
-      blockers.push({ code: 'outputFull', good: GOODS[good], room: !!bestStore(hull, claims, good) });
-    } else busy = true;
+    else {
+      const { loads, good } = part.timer ? backlog(state, hull) : { loads: 0, good: 0 };
+      if (loads >= PILES_KEPT)
+        blockers.push({ code: 'outputFull', good: GOODS[good], room: !!bestStore(hull, claims, good) });
+      else busy = true;
+    }
   } else if (def.weapon) {
     if (hull.target) busy = true;
     else if (def.weapon.kind === 'interceptor' && inFight(state, hull)) busy = true;

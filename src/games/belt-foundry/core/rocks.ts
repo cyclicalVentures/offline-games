@@ -2,7 +2,8 @@ import { CARRY, CELL, GOODS, TURN, cosine, distance, sine, toHull, toWorld, type
 import { KINDS, bag, total, type Bag } from './bag';
 import { rockShape } from './physics';
 import { below, between, roll, type Streams } from './random';
-import type { Body, Rock, State } from './state';
+import { PILES } from './rules';
+import type { Body, Pile, Rock, State } from './state';
 
 export const EMPTY = '.',
   STONE = '#';
@@ -215,16 +216,17 @@ export function spill(state: State, at: Cell, stock: Bag, drift: Cell = at, wide
     }
   }
 }
-export function drop(state: State, good: number, n: number, from: Cell, to: Cell) {
+/** Leaves one load floating. `heap` puts it with others of its kind close by, which keeps the list short. */
+export function drop(state: State, good: number, n: number, from: Cell, to: Cell, heap = false) {
   if (n <= 0) return;
-  // A crowd of the same good close by becomes one pile, so that the list stays short.
-  if (state.piles.length > 300) {
-    const near = state.piles.find((p) => p.good === good && distance(p.x, p.y, to.x, to.y) < 6 * CELL);
+  if (heap || state.piles.length >= PILES.crowded) {
+    const near = state.piles.find((p) => p.good === good && distance(p.x, p.y, to.x, to.y) < PILES.near);
     if (near) {
       near.n += n;
       return;
     }
   }
+  if (state.piles.length >= PILES.most) joinClosest(state);
   const far = distance(from.x, from.y, to.x, to.y);
   state.piles.push({
     id: state.nextPile++,
@@ -238,18 +240,47 @@ export function drop(state: State, good: number, n: number, from: Cell, to: Cell
   });
 }
 
+/** Makes one pile out of the two of a kind that lie closest to each other. */
+function joinClosest(state: State) {
+  const { piles } = state;
+  let least = Infinity,
+    stays: Pile | null = null,
+    goes: Pile | null = null;
+  for (let i = 0; i < piles.length; i++)
+    for (let j = i + 1; j < piles.length; j++) {
+      if (piles[i].good !== piles[j].good) continue;
+      const x = piles[i].x - piles[j].x,
+        y = piles[i].y - piles[j].y;
+      const far = x * x + y * y;
+      if (far < least) {
+        least = far;
+        stays = piles[i];
+        goes = piles[j];
+      }
+    }
+  if (!stays || !goes) return;
+  stays.n += goes.n;
+  state.piles = piles.filter((p) => p !== goes);
+}
+
 /**
- * Takes one cell out of a rock. Ore floats free towards `pull`. What no longer
+ * Takes one cell out of a rock. Ore floats free towards `pull`, and into heaps where `unwanted` says so. What no longer
  * hangs together becomes separate rocks, and crumbs of a few cells fall to dust.
  */
-export function cut(state: State, rock: Rock, cell: number, pull: Cell): { good: number; n: number } | null {
+export function cut(
+  state: State,
+  rock: Rock,
+  cell: number,
+  pull: Cell,
+  unwanted: (good: number) => boolean = () => false,
+): { good: number; n: number } | null {
   const x = cell % 64,
     y = Math.floor(cell / 64);
   const good = goodIn(rock.rows[y].charCodeAt(x));
   const n = good >= 0 ? unitsIn(rock, cell) : 0;
-  if (good >= 0) loosen(state, rock, x, y, good, n, pull);
+  if (good >= 0) loosen(state, rock, x, y, good, n, pull, unwanted(good));
   clear(rock, x, y);
-  breakApart(state, rock, pull);
+  breakApart(state, rock, pull, unwanted);
   return good >= 0 ? { good, n } : null;
 }
 function clear(rock: Rock, x: number, y: number) {
@@ -259,19 +290,19 @@ function clear(rock: Rock, x: number, y: number) {
   delete rock.odd[rockCell(x, y)];
   rock.revision++;
 }
-function loosen(state: State, rock: Rock, x: number, y: number, good: number, n: number, pull: Cell) {
+function loosen(state: State, rock: Rock, x: number, y: number, good: number, n: number, pull: Cell, heap: boolean) {
   const from = toWorld(rock, rock.pivot, { x: (x + 0.5) * CELL, y: (y + 0.5) * CELL });
   const far = Math.max(1, distance(from.x, from.y, pull.x, pull.y));
   const go = Math.min(far * 0.6, between(state.streams, 'loose', 2.5, 5) * CELL);
   const side = between(state.streams, 'loose', -2, 2) * CELL;
   const ux = (pull.x - from.x) / far,
     uy = (pull.y - from.y) / far;
-  drop(state, good, n, from, { x: from.x + ux * go - uy * side, y: from.y + uy * go + ux * side });
+  drop(state, good, n, from, { x: from.x + ux * go - uy * side, y: from.y + uy * go + ux * side }, heap);
 }
 
 /** Fewer cells than this do not stay together. */
 const CRUMBS = 5;
-function breakApart(state: State, rock: Rock, pull: Cell) {
+function breakApart(state: State, rock: Rock, pull: Cell, unwanted: (good: number) => boolean) {
   const { rows } = rock;
   const group = rows.map((row) => Array<number>(row.length).fill(-1));
   const groups: Cell[][] = [];
@@ -297,7 +328,7 @@ function breakApart(state: State, rock: Rock, pull: Cell) {
   const crumble = (cells: Cell[]) => {
     for (const { x, y } of cells) {
       const good = goodIn(rock.rows[y].charCodeAt(x));
-      if (good >= 0) loosen(state, rock, x, y, good, unitsIn(rock, rockCell(x, y)), pull);
+      if (good >= 0) loosen(state, rock, x, y, good, unitsIn(rock, rockCell(x, y)), pull, unwanted(good));
     }
   };
   if (!groups.length || groups[0].length < CRUMBS) {

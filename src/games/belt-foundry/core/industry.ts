@@ -1,4 +1,4 @@
-import { CELL, TICK_RATE, distance, isProject, toWorld } from '../shared';
+import { CARRY, CELL, TICK_RATE, distance, isProject, toWorld } from '../shared';
 import { BATCHES, bag, pour, total, type Bag } from './bag';
 import { cargoOf, defOf, muzzle, planOf, sip, working } from './hull';
 import { notify } from './notices';
@@ -7,6 +7,7 @@ import { cut, goodIn, nearestCell, rockOf } from './rocks';
 import { BATCHES_KEPT, DRILL_ARC, LINGER, PILES_KEPT } from './rules';
 import { crewOf, manned, operating } from './staff';
 import type { Hull, Part, State } from './state';
+import { accepts } from './store';
 
 export function runIndustry(state: State) {
   for (const hull of state.hulls) {
@@ -101,12 +102,22 @@ export function insideOf(part: Part, into: Bag = bag()): Bag {
   return into;
 }
 
-/** Loose goods close to a hull, whoever they belong to. */
-export function pilesNear(state: State, hull: Hull): number {
+const takes = (hull: Hull, good: number) => planOf(hull).stores.some((part) => accepts(part, good));
+/**
+ * Loads that float close to a hull and that its storage rooms would take, and the
+ * first good among them. What every room turns away does not count: no bot will ever
+ * fetch it, so waiting for that would be for good.
+ */
+export function backlog(state: State, hull: Hull): { loads: number; good: number } {
   const reach = planOf(hull).radius + 24 * CELL;
-  let n = 0;
-  for (const pile of state.piles) if (distance(pile.x, pile.y, hull.x, hull.y) < reach) n++;
-  return n;
+  let loads = 0,
+    good = -1;
+  for (const pile of state.piles) {
+    if (distance(pile.x, pile.y, hull.x, hull.y) >= reach || !takes(hull, pile.good)) continue;
+    loads += Math.ceil(pile.n / CARRY);
+    if (good < 0) good = pile.good;
+  }
+  return { loads, good };
 }
 /** True when the drill could reach something, whether or not it works right now. */
 export function runDrill(state: State, hull: Hull, part: Part) {
@@ -131,7 +142,7 @@ export function runDrill(state: State, hull: Hull, part: Part) {
   }
   part.busy = state.tick + LINGER;
   if (!operating(state, part) || !rock) return;
-  if ((state.tick + part.id) % 10 === 0 && pilesNear(state, hull) >= PILES_KEPT) {
+  if ((state.tick + part.id) % 10 === 0 && backlog(state, hull).loads >= PILES_KEPT) {
     part.timer = 10;
   }
   if (part.timer) {
@@ -143,7 +154,7 @@ export function runDrill(state: State, hull: Hull, part: Part) {
   const good = goodIn(rock.rows[Math.floor(cell / 64)].charCodeAt(cell % 64));
   if (++part.dig.done < (good >= 0 ? slower : slow)) return;
   part.dig = null;
-  cut(state, rock, cell, from);
+  cut(state, rock, cell, from, (g) => !takes(hull, g));
   part.dig = findCell(state, hull, part);
   if (!part.dig)
     notify(state, hull.owner, { code: 'rockEmpty', urgent: false, ship: hull.id, module: part.id }, 600);
