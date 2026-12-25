@@ -1,0 +1,357 @@
+import { BOT_RANGE, CARRY, CELL, PACKET, type Task } from '../shared';
+import { BATCHES, KINDS, STEEL, bag, total, type Bag } from './bag';
+import {
+  atDepot,
+  bestStore,
+  calm,
+  freeAboard,
+  freeIn,
+  lacks,
+  neighbours,
+  sources,
+  wanting,
+  type Claims,
+} from './claims';
+import { defOf, hullOf, planOf, sound, steerable, working } from './hull';
+import { hasInputs, underLimit } from './industry';
+import { lockGap } from './moves';
+import { BATCHES_KEPT, RANK } from './rules';
+import { inFight } from './staff';
+import { accepts } from './store';
+import type { Corp, Hull, Part, Spot, State } from './state';
+
+/** One bot's worth of work that nobody does yet. */
+export interface Need {
+  /** The same need has the same key from one look to the next, so that it can age. */
+  key: string;
+  task: Task;
+  score: number;
+  good: number | null;
+  n: number;
+  /** Where it has to come from. Null lets the bot take the nearest. */
+  from: Spot | null;
+  to: Spot;
+  /** Parts, or the depot, that have the good. Only when `from` is null. */
+  sources?: Spot[];
+  transfer?: number;
+}
+const at = (hull: Hull, part: Part): Spot => ({ hull: hull.id, part: part.id });
+
+/** Everything waiting to be carried or mended on a hull, and in new hulls beside it. Unsorted. */
+export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): Need[] {
+  const list: Need[] = [];
+  const plan = planOf(hull);
+  const fight = inFight(state, hull);
+  const still = calm(hull);
+  const pool = freeAboard(hull, claims);
+  const near = still ? neighbours(state, hull) : [];
+  const depot = still && atDepot(state, hull);
+  /** Parts aboard with some of a good free to take. */
+  const aboard = (good: number, but?: Part) =>
+    sources(hull)
+      .filter((p) => p !== but && freeIn(claims, p, good) > 0)
+      .map((p) => at(hull, p));
+  const outside = (good: number): Spot[] => [
+    ...near.flatMap((h) =>
+      sources(h)
+        .filter((p) => freeIn(claims, p, good) > 0)
+        .map((p) => at(h, p)),
+    ),
+    ...(depot && freeAtDepot(state, corp, claims, good) > 0 ? (['depot'] as const) : []),
+  ];
+
+  // Energy
+  for (const part of plan.powered) {
+    if (!working(part)) continue;
+    if (part.fab && part.fab.good === null) continue;
+    const { store } = defOf(part).energy!;
+    let level = part.energy + (claims.packetsIn.get(part.id) ?? 0);
+    const wants = Math.floor((store - level) / PACKET);
+    if (wants <= 0) continue;
+    const idle = (part.type === 'thruster' && !hull.route.length) || (!!defOf(part).weapon && !fight);
+    for (let i = 0; i < Math.min(3, wants); i++) {
+      const share = level / store;
+      let score = 420 + 380 * (1 - share) + RANK[part.priority] - (idle ? 150 : 0);
+      if (part.type === 'command' && share < 0.5) score += 1500;
+      if (part.type === 'thruster' && hull.route.length && share < 0.6) score += 500;
+      if (fight && (defOf(part).weapon || defOf(part).shield)) score += 700;
+      list.push({
+        key: `e${part.id}.${i}`,
+        task: 'energy',
+        score,
+        good: null,
+        n: PACKET,
+        from: null,
+        to: at(hull, part),
+        sources: plan.reactors
+          .filter((r) => r.energy - (claims.packetsOut.get(r.id) ?? 0) >= PACKET)
+          .map((r) => at(hull, r)),
+      });
+      level += PACKET;
+    }
+  }
+
+  // What the ghosts of this hull still wait for stays out of the machines, except out of
+  // those that work towards a ghost themselves.
+  const { reserve, serves } = planned(state, hull, pool);
+  for (const part of plan.fabs) {
+    const good = part.fab!.good;
+    // Finished goods, and ingredients it no longer uses.
+    for (let g = 0; g < KINDS; g++) {
+      const n = freeIn(claims, part, g);
+      if (!n) continue;
+      const batch = good === null ? null : BATCHES[good]!;
+      // Wait for a full load while more is coming.
+      if (g === good && n < CARRY && part.fab!.left) continue;
+      const room = bestStore(hull, claims, g);
+      if (!room) continue;
+      const crowded = batch && g === good && total(part.output!) + batch.output > BATCHES_KEPT * batch.output;
+      for (let i = 0; i * CARRY < n; i++)
+        list.push({
+          key: `o${part.id}.${g}.${i}`,
+          task: 'store',
+          score: 420 + RANK[part.priority] + (crowded ? 200 : 0) - i * 40,
+          good: g,
+          n: Math.min(CARRY, n - i * CARRY),
+          from: at(hull, part),
+          to: at(hull, room.part),
+        });
+    }
+    if (good === null || !working(part)) continue;
+    if (!part.fab!.left && !underLimit(state, hull, part)) continue;
+    const batch = BATCHES[good]!;
+    const starved = !hasInputs(part);
+    for (let g = 0; g < KINDS; g++) {
+      if (!batch.inputs[g]) continue;
+      const loaded = part.input![g] + (claims.into.get(part.id)?.[g] ?? 0);
+      let want = batch.inputs[g] * BATCHES_KEPT - loaded;
+      // Half a load is only worth the walk when the next batch needs it.
+      if (want <= 0 || (loaded >= batch.inputs[g] && want < Math.min(CARRY, batch.inputs[g]))) continue;
+      const spare = pool[g] - (serves[good] ? 0 : reserve[g]);
+      if (spare <= 0) continue;
+      want = Math.min(want, spare);
+      const from = aboard(g, part);
+      if (!from.length) continue;
+      for (let i = 0; i * CARRY < want; i++)
+        list.push({
+          key: `s${part.id}.${g}.${i}`,
+          task: 'supply',
+          score: 430 + RANK[part.priority] + (starved && loaded < batch.inputs[g] ? 160 : 0) - i * 50,
+          good: g,
+          n: Math.min(CARRY, want - i * CARRY),
+          from: null,
+          to: at(hull, part),
+          sources: from,
+        });
+    }
+  }
+  for (const part of [...plan.guns, ...plan.interceptors]) {
+    const bin = defOf(part).weapon!.bin;
+    if (!bin || !working(part)) continue;
+    const loaded = part.input![STEEL] + (claims.into.get(part.id)?.[STEEL] ?? 0);
+    const spare = pool[STEEL] - (fight ? 0 : reserve[STEEL]);
+    const want = Math.min(bin - loaded, spare);
+    if (want <= 0 || (bin - loaded < CARRY && loaded > 0)) continue;
+    const from = aboard(STEEL, part);
+    for (let i = 0; i * CARRY < want && from.length; i++)
+      list.push({
+        key: `s${part.id}.${STEEL}.${i}`,
+        task: 'supply',
+        score: 380 + RANK[part.priority] + (loaded + i * CARRY < CARRY ? 150 : 0) + (fight ? 700 : 0) - i * 50,
+        good: STEEL,
+        n: Math.min(CARRY, want - i * CARRY),
+        from: null,
+        to: at(hull, part),
+        sources: from,
+      });
+  }
+
+  // Goods a storage room no longer takes, and everything in one that is damaged beyond use.
+  for (const part of plan.stores) {
+    if (!part.allow) continue;
+    for (let g = 0; g < KINDS; g++) {
+      const n = accepts(part, g) ? 0 : freeIn(claims, part, g);
+      if (!n) continue;
+      const room = bestStore(hull, claims, g, part);
+      if (!room) continue;
+      for (let i = 0; i * CARRY < Math.min(n, room.room, CARRY * 4); i++)
+        list.push({
+          key: `m${part.id}.${g}.${i}`,
+          task: 'sort',
+          score: 260 - i * 30,
+          good: g,
+          n: Math.min(CARRY, n - i * CARRY, room.room - i * CARRY),
+          from: at(hull, part),
+          to: at(hull, room.part),
+        });
+    }
+  }
+
+  // Loose goods
+  if (hull.collect && still && plan.airlocks.some(sound)) {
+    const rooms = new Map<number, ReturnType<typeof bestStore>>();
+    for (const pile of state.piles) {
+      const x = pile.x - hull.x,
+        y = pile.y - hull.y;
+      const reach = BOT_RANGE + plan.radius;
+      if (Math.abs(x) > reach || Math.abs(y) > reach) continue;
+      const left = pile.n - (claims.piles.get(pile.id) ?? 0);
+      if (left <= 0) continue;
+      const gap = lockGap(hull, pile);
+      if (gap > BOT_RANGE) continue;
+      if (!rooms.has(pile.good)) rooms.set(pile.good, bestStore(hull, claims, pile.good));
+      const room = rooms.get(pile.good);
+      if (!room) continue;
+      for (let i = 0; i * CARRY < Math.min(left, CARRY * 4); i++)
+        list.push({
+          key: `p${pile.id}.${i}`,
+          task: 'collect',
+          score: 400 - (gap / CELL) * 4 - i * 20,
+          good: pile.good,
+          n: Math.min(CARRY, left - i * CARRY),
+          from: { pile: pile.id },
+          to: at(hull, room.part),
+        });
+    }
+  }
+
+  // Repairs
+  for (const part of hull.parts) {
+    const max = defOf(part).integrity;
+    if (part.hp >= max || part.leaving) continue;
+    if ((claims.menders.get(part.id) ?? 0) >= 3) continue;
+    const gone = lacks(state, part);
+    const score =
+      470 + RANK[part.priority] + (steerable(hull) ? 0 : part.type === 'command' ? 1500 : 0) + (sound(part) ? 0 : 120);
+    let some = false;
+    for (let g = 0; g < KINDS; g++) {
+      const want = gone[g] - (claims.into.get(part.id)?.[g] ?? 0);
+      if (gone[g]) some = true;
+      if (want <= 0) continue;
+      const from = aboard(g);
+      if (!from.length) from.push(...outside(g));
+      if (from.length)
+        list.push({
+          key: `r${part.id}.${g}`,
+          task: 'repair',
+          score,
+          good: g,
+          n: Math.min(CARRY, want),
+          from: null,
+          to: at(hull, part),
+          sources: from,
+        });
+    }
+    if (!some && !claims.menders.get(part.id))
+      list.push({ key: `r${part.id}`, task: 'repair', score, good: null, n: 0, from: null, to: at(hull, part) });
+  }
+
+  // Building: on this hull, and on new hulls beside it that have no bots yet.
+  const sites = [hull, ...near.filter((h) => h.ghosts.length && !corp.bots.some((b) => b.home === h.id))];
+  for (const site of sites) {
+    const here = site === hull ? pool : freeAboard(site, claims);
+    const stock = [...here];
+    let open = 0;
+    for (const ghost of site.ghosts) {
+      const need = wanting(state, ghost);
+      const coming = claims.into.get(ghost.id);
+      let short = false;
+      for (let g = 0; g < KINDS; g++) {
+        let want = need[g] - (coming?.[g] ?? 0);
+        // What lies free on board already counts and needs no carrying, unless the module was shot away.
+        if (!ghost.lost) {
+          const has = Math.min(need[g], stock[g]);
+          stock[g] -= has;
+          want -= has;
+        }
+        if (want <= 0) continue;
+        short = true;
+        if (open >= 4) continue;
+        const from = ghost.lost ? aboard(g) : [];
+        if (!from.length) from.push(...(site === hull ? outside(g) : [...aboard(g), ...outside(g)]));
+        if (!from.length) continue;
+        for (let i = 0; i < 4 && i * CARRY < want; i++)
+          list.push({
+            key: `g${ghost.id}.${g}.${i}`,
+            task: 'build',
+            score: 450 + RANK[ghost.priority] - open * 30 - i * 15 + (site.parts.length ? 0 : 60),
+            good: g,
+            n: Math.min(CARRY, want - i * CARRY),
+            from: null,
+            to: { hull: site.id, ghost: ghost.id },
+            sources: from,
+          });
+      }
+      if (short) open++;
+    }
+  }
+
+  // Transfers the player asked for. The bots of the ship that has the goods carry them, or the other one's.
+  for (const transfer of corp.transfers) {
+    const { from, to, id, left } = transfer;
+    const carrier = [from, to].find((end) => end !== 'depot' && corp.bots.some((b) => b.home === end));
+    if (carrier !== hull.id) continue;
+    const source = from === 'depot' ? null : hullOf(state, from);
+    const target = to === 'depot' ? null : hullOf(state, to);
+    const other = source === hull ? target : source;
+    if (other ? !near.includes(other) : !depot) continue;
+    const going = claims.fetching.get(id);
+    for (let g = 0; g < KINDS; g++) {
+      const want = left[g] - (going?.[g] ?? 0);
+      if (want <= 0) continue;
+      const from: Spot[] = source
+        ? sources(source)
+            .filter((p) => freeIn(claims, p, g) > 0)
+            .map((p) => at(source, p))
+        : freeAtDepot(state, corp, claims, g) > 0
+          ? ['depot']
+          : [];
+      if (!from.length) continue;
+      const room = target ? bestStore(target, claims, g) : null;
+      const space = target ? (room?.room ?? 0) : freeSpaceAt(state, corp, claims);
+      if (space <= 0) continue;
+      for (let i = 0; i < 6 && i * CARRY < Math.min(want, space); i++)
+        list.push({
+          key: `t${id}.${g}.${i}`,
+          task: 'transfer',
+          score: 440 - i * 10,
+          good: g,
+          n: Math.min(CARRY, want - i * CARRY),
+          from: null,
+          to: target ? at(target, room!.part) : 'depot',
+          sources: from,
+          transfer: id,
+        });
+    }
+  }
+  return list;
+}
+
+/**
+ * Goods set aside for the ghosts of a hull, and the goods whose production helps
+ * to finish them. Machines that make one of those may use what is set aside.
+ */
+export function planned(state: State, hull: Hull, pool: Bag): { reserve: Bag; serves: boolean[] } {
+  const reserve = bag();
+  const serves = Array<boolean>(KINDS).fill(false);
+  if (!hull.ghosts.length) return { reserve, serves };
+  for (const ghost of hull.ghosts) wanting(state, ghost).forEach((n, g) => (reserve[g] += n));
+  const need = [...reserve];
+  for (let g = KINDS - 1; g >= 0; g--) {
+    const batch = BATCHES[g];
+    if (!batch || need[g] <= pool[g]) continue;
+    serves[g] = true;
+    const runs = Math.ceil((need[g] - pool[g]) / batch.output);
+    batch.inputs.forEach((n, i) => (need[i] += n * runs));
+  }
+  return { reserve, serves };
+}
+
+export const freeAtDepot = (state: State, corp: Corp, claims: Claims, good: number) => {
+  const { stock, held } = state.accounts[corp.seat];
+  return stock[good] - held[good] - claims.depotOut[good];
+};
+export const freeSpaceAt = (state: State, corp: Corp, claims: Claims) => {
+  const { capacity, stock, incoming } = state.accounts[corp.seat];
+  return capacity - total(stock) - incoming - claims.depotIn;
+};

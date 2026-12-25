@@ -1,0 +1,57 @@
+import { isProject } from '../shared';
+import { defOf, hullOf, planOf, working } from './hull';
+import { ENGAGED, RANK } from './rules';
+import type { Bot, Hull, Part, State } from './state';
+
+/** Bots standing at their posts, by part. Counted once at the start of every step. */
+const counts = new WeakMap<State, { tick: number; at: Map<number, number> }>();
+export function countPosts(state: State) {
+  const at = new Map<number, number>();
+  for (const corp of state.corps)
+    for (const { job } of corp.bots)
+      if (job?.task === 'operate' && job.step === 'working' && job.to !== 'depot' && 'part' in job.to)
+        at.set(job.to.part, (at.get(job.to.part) ?? 0) + 1);
+  counts.set(state, { tick: state.tick, at });
+}
+export function staffed(state: State, part: Part): number {
+  let known = counts.get(state);
+  if (known?.tick !== state.tick) {
+    countPosts(state);
+    known = counts.get(state)!;
+  }
+  return known.at.get(part.id) ?? 0;
+}
+/** Whole, switched on and with a bot at every post. A bot on its way does not count. */
+export const manned = (state: State, part: Part) =>
+  working(part) && staffed(state, part) >= (defOf(part).posts?.length ?? 0);
+/** Manned and with energy left in its store. */
+export const operating = (state: State, part: Part) => manned(state, part) && part.energy > 0;
+
+export const inFight = (state: State, hull: Hull) =>
+  hull.target !== null || (!!hull.provoked && state.tick - hull.provoked.tick < ENGAGED);
+/** The ship takes orders: someone sits at a working command module that has energy. */
+export const piloted = (state: State, hull: Hull) => planOf(hull).commands.some((c) => operating(state, c));
+
+/** Bots at a post must not be sent away from these for anything else. */
+export const vital = (part: Part) => part.type === 'command' || !!defOf(part).reactor;
+
+/** How much a module needs its operators now. Null when they would have nothing to do. */
+export function staffScore(state: State, hull: Hull, part: Part): number | null {
+  if (!working(part)) return null;
+  const def = defOf(part);
+  const rank = RANK[part.priority];
+  if (part.type === 'command') return 5000;
+  if (def.reactor) return 4000 + rank;
+  if (def.weapon || def.shield) return inFight(state, hull) ? 3500 + rank : null;
+  if (isProject(part.type)) return 3000 + rank;
+  if (def.sight) return 600 + rank;
+  const has = part.energy > 0;
+  if (def.drill) return has && (part.dig || part.busy > state.tick) ? 1000 + rank : null;
+  if (def.fab) return has && (part.fab!.left > 0 || part.busy > state.tick) ? 1000 + rank : null;
+  return 500 + rank;
+}
+
+/** Bots that live on a hull. */
+export const crewOf = (state: State, hull: Hull): Bot[] =>
+  state.corps[hull.owner].bots.filter((b) => b.home === hull.id);
+export const homeOf = (state: State, bot: Bot) => hullOf(state, bot.home);

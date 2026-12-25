@@ -106,12 +106,14 @@ function quote(state: State, owner: number, account: Account, good: number) {
   learn(state, account, memory, good);
   const mine = [...ordersOf(state, owner)].filter((o) => o.good === good);
   const held = account.stock[good];
-  const asks = ladder(memory, good, held, 'sell', Math.min(held, 10));
+  /** How many units it quotes on each side. */
+  const wide = Math.max(10, Math.round(memory.target[good] * 0.6));
+  const asks = ladder(memory, good, held, 'sell', Math.min(held, wide));
   // Spread the money over everything it deals in.
   const budget = account.cash / 6;
   const bids: [number, number][] = [];
   let spend = 0;
-  for (const [price, qty] of ladder(memory, good, held, 'buy', 10)) {
+  for (const [price, qty] of ladder(memory, good, held, 'buy', wide)) {
     const n = Math.min(qty, Math.floor((budget - spend) / price));
     if (n <= 0) break;
     spend += n * price;
@@ -186,38 +188,29 @@ function speculate(state: State, owner: number, account: Account, good: number) 
   if (held > 0 && bid && bid.owner !== owner) {
     const old = state.tick - memory.bought[good] > 3000;
     const profit =
-      bid.limit >= memory.paid[good] * (1 + memory.margin) ||
-      (news?.state === 'open' && bid.limit > memory.paid[good]);
-    if (profit || (old && bid.limit >= memory.paid[good] * 0.8)) {
-      placeOrder(state, owner, {
-        kind: 'market',
-        side: 'sell',
-        good,
-        qty: Math.min(held, 4),
-        limit: bid.limit,
-        stop: null,
-        maxSpend: null,
-      });
+      bid.limit! >= memory.paid[good] * (1 + memory.margin) ||
+      (news?.state === 'open' && bid.limit! > memory.paid[good]);
+    if (profit || (old && bid.limit! >= memory.paid[good] * 0.8)) {
+      hit(state, owner, 'sell', good, Math.min(held, 12), bid.limit!);
       return;
     }
   }
-  if (!ask || ask.owner === owner || ask.limit > fair * (1 - memory.margin)) return;
-  const most = Math.min(4, freeSpace(state, owner), Math.floor(freeCash(account) / 3 / ask.limit));
-  if (most <= 0 || held >= 8) return;
+  if (!ask || ask.owner === owner || ask.limit! > fair * (1 - memory.margin)) return;
+  const most = Math.min(12, freeSpace(state, owner), Math.floor(freeCash(account) / 3 / ask.limit!));
+  if (most <= 0 || held >= 36) return;
   const limit = Math.floor(fair * (1 - memory.margin));
-  const placed = placeOrder(state, owner, {
-    kind: 'market',
-    side: 'buy',
-    good,
-    qty: most,
-    limit,
-    stop: null,
-    maxSpend: null,
-  });
-  if (!placed.ok || !placed.order.filled) return;
-  const { filled, cash } = placed.order;
+  const { filled, cash } = hit(state, owner, 'buy', good, most, limit);
+  if (!filled) return;
   memory.paid[good] = Math.round((memory.paid[good] * held + cash) / (held + filled));
   memory.bought[good] = state.tick;
+}
+
+/** Trades at once up to a price and leaves nothing on the book. */
+function hit(state: State, owner: number, side: 'buy' | 'sell', good: number, qty: number, limit: number) {
+  const placed = placeOrder(state, owner, { kind: 'limit', side, good, qty, limit, stop: null, maxSpend: null });
+  if (!placed.ok) return { filled: 0, cash: 0 };
+  if (placed.order.state === 'open') cancelOrder(state, owner, placed.order.id);
+  return placed.order;
 }
 
 /** Outside buyers with a real, finite budget. */

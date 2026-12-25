@@ -1,0 +1,147 @@
+import { BOT_RANGE, CELL, PACKET, bomOf } from '../shared';
+import { BATCHES, KINDS, STEEL, bag, type Bag } from './bag';
+import { defOf, hullsOf, planOf, sound } from './hull';
+import { depotGap, hullsReach } from './moves';
+import { accepts, roomFor, stored } from './store';
+import type { Bot, Corp, Ghost, Hull, Part, State } from './state';
+
+/** Everything the bots of one corporation have promised to do. Worked out from their jobs, never stored. */
+export interface Claims {
+  /** Units to be taken from a part, by part number. */
+  out: Map<number, Bag>;
+  /** Units on their way to a part or a ghost, still at the source or in hands. */
+  into: Map<number, Bag>;
+  /** The part of `into` that is in hands already. */
+  hands: Map<number, Bag>;
+  packetsOut: Map<number, number>;
+  packetsIn: Map<number, number>;
+  piles: Map<number, number>;
+  depotOut: Bag;
+  depotIn: number;
+  /** Operators by part, on the way or there. */
+  posts: Map<number, Bot[]>;
+  menders: Map<number, number>;
+  /** Units of a transfer that bots are on their way to pick up, and units in their hands. */
+  fetching: Map<number, Bag>;
+  carried: Map<number, Bag>;
+}
+const more = (map: Map<number, Bag>, key: number, good: number, n: number) => {
+  let sum = map.get(key);
+  if (!sum) map.set(key, (sum = bag()));
+  sum[good] += n;
+};
+const count = (map: Map<number, number>, key: number, n: number) => map.set(key, (map.get(key) ?? 0) + n);
+
+export const noClaims = (): Claims => ({
+  out: new Map(),
+  into: new Map(),
+  hands: new Map(),
+  packetsOut: new Map(),
+  packetsIn: new Map(),
+  piles: new Map(),
+  depotOut: bag(),
+  depotIn: 0,
+  posts: new Map(),
+  menders: new Map(),
+  fetching: new Map(),
+  carried: new Map(),
+});
+export function claimsOf(corp: Corp): Claims {
+  const claims = noClaims();
+  for (const bot of corp.bots) claim(claims, bot);
+  return claims;
+}
+export function claim(claims: Claims, bot: Bot) {
+  const { job } = bot;
+  if (!job) return;
+  const { task, good, from, to } = job;
+  const fetching = job.step === 'toSource' || job.step === 'loading';
+  const target = to === 'depot' || 'pile' in to ? null : 'part' in to ? to.part : to.ghost;
+  if (task === 'operate') {
+    const list = claims.posts.get(target!);
+    if (list) list.push(bot);
+    else claims.posts.set(target!, [bot]);
+    return;
+  }
+  if (task === 'energy') {
+    if (fetching && from && from !== 'depot' && 'part' in from) count(claims.packetsOut, from.part, PACKET);
+    if (target !== null) count(claims.packetsIn, target, PACKET);
+    return;
+  }
+  if (task === 'repair' && target !== null) count(claims.menders, target, 1);
+  if (good === null) return;
+  const n = fetching ? job.n : bot.n;
+  if (!n) return;
+  if (fetching && from) {
+    if (from === 'depot') claims.depotOut[good] += n;
+    else if ('pile' in from) count(claims.piles, from.pile, n);
+    else if ('part' in from) more(claims.out, from.part, good, n);
+  }
+  if (to === 'depot') claims.depotIn += n;
+  else if (target !== null) {
+    more(claims.into, target, good, n);
+    if (!fetching) more(claims.hands, target, good, n);
+  }
+  if (job.transfer !== undefined) more(fetching ? claims.fetching : claims.carried, job.transfer, good, n);
+}
+
+/** What bots may carry away from a part: stored goods, finished goods, and ingredients it has no use for. */
+export function takeable(part: Part, good: number): number {
+  if (part.store) return stored(part, good);
+  let n = part.output?.[good] ?? 0;
+  if (part.input && !wantsInput(part, good)) n += part.input[good];
+  return n;
+}
+/** True for steel in a gun and for the ingredients of the chosen recipe. */
+export function wantsInput(part: Part, good: number): boolean {
+  if (defOf(part).weapon) return good === STEEL;
+  const recipe = part.fab?.good;
+  return recipe !== null && recipe !== undefined && BATCHES[recipe]!.inputs[good] > 0;
+}
+export const freeIn = (claims: Claims, part: Part, good: number) =>
+  Math.max(0, takeable(part, good) - (claims.out.get(part.id)?.[good] ?? 0));
+
+/** Parts goods can come from: storage rooms first, then fabricators. */
+export const sources = (hull: Hull) => {
+  const { stores, fabs } = planOf(hull);
+  return [...stores, ...fabs];
+};
+/** Everything aboard that no bot has been promised. */
+export function freeAboard(hull: Hull, claims: Claims): Bag {
+  const sum = bag();
+  for (const part of sources(hull)) for (let g = 0; g < KINDS; g++) sum[g] += freeIn(claims, part, g);
+  return sum;
+}
+
+/** Slower than this, bots may leave the ship. */
+export const calm = (hull: Hull) => hull.vx * hull.vx + hull.vy * hull.vy < (2.5 * CELL) ** 2;
+/** Own hulls whose bots or goods can cross to this one now. */
+export const neighbours = (state: State, hull: Hull) =>
+  hullsOf(state, hull.owner).filter((h) => h !== hull && (hullsReach(hull, h) || hullsReach(h, hull)));
+export const atDepot = (state: State, hull: Hull) => depotGap(state, hull) <= BOT_RANGE;
+
+/** What a ghost still lacks, beyond what is in it. */
+export function wanting(state: State, ghost: Ghost): Bag {
+  return bag(bomOf(ghost.type, state.project)).map((n, g) => Math.max(0, n - ghost.made[g]));
+}
+/** What damage has taken out of a part. */
+export function lacks(state: State, part: Part): Bag {
+  return bag(bomOf(part.type, state.project)).map((n, g) => Math.max(0, n - part.made[g]));
+}
+
+/** The storage room that suits a good best: one set aside for it, then one that has some, then the first with room. */
+export function bestStore(hull: Hull, claims: Claims, good: number, but?: Part): { part: Part; room: number } | null {
+  let best: { part: Part; room: number } | null = null,
+    most = -1;
+  for (const part of planOf(hull).stores) {
+    if (part === but || !sound(part) || !accepts(part, good)) continue;
+    const room = roomFor(part, good, claims.into.get(part.id) ?? bag());
+    if (room <= 0) continue;
+    const score = (part.allow ? 4 : 0) + (stored(part, good) ? 2 : 0) + (part.priority === 'high' ? 1 : 0);
+    if (score > most) {
+      most = score;
+      best = { part, room };
+    }
+  }
+  return best;
+}

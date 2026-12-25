@@ -1,21 +1,25 @@
-import { GOODS, MODULES, canonical, hashText } from '../shared';
-import { BATCHES, KINDS, bag, pour, type Bag } from './bag';
+import { GOODS, MODULES, canonical, hashText, type ModuleDef } from '../shared';
+import { KINDS, bag, pour, type Bag } from './bag';
 import { hullOf, partOf, planOf } from './hull';
+import { insideOf } from './industry';
 import { marketProblems } from './market';
+import { oreIn } from './rocks';
 import type { State } from './state';
 
 /** Every unit of every good that physically exists in the match. */
 export function inventory(state: State): Bag {
   const sum = bag();
-  for (const hull of state.hulls)
+  for (const hull of state.hulls) {
     for (const part of hull.parts) {
       pour(sum, part.made);
-      for (const bin of [part.hold, part.input, part.output]) if (bin) pour(sum, bin);
-      if (part.factory?.left) pour(sum, BATCHES[part.factory.good!]!.inputs, part.factory.runs);
+      insideOf(part, sum);
     }
-  for (const corp of state.corps) for (const w of corp.workers) if (w.n) sum[w.good!] += w.n;
+    for (const ghost of hull.ghosts) pour(sum, ghost.made);
+  }
+  for (const corp of state.corps) for (const bot of corp.bots) if (bot.n) sum[bot.good!] += bot.n;
   for (const account of state.accounts) pour(sum, account.stock);
-  for (const deposit of state.deposits) pour(sum, deposit.stock);
+  for (const rock of state.rocks) oreIn(rock, sum);
+  for (const pile of state.piles) sum[pile.good] += pile.n;
   return sum;
 }
 
@@ -31,7 +35,6 @@ export function problems(state: State): string[] {
       ledger.produced[g] -
       ledger.consumed[g] -
       ledger.exported[g] -
-      ledger.departed[g] -
       ledger.fired[g];
     if (have[g] !== should) list.push(`${GOODS[g]}: ${have[g]} exist, the ledger says ${should}`);
   }
@@ -39,53 +42,60 @@ export function problems(state: State): string[] {
   if (cash !== ledger.cashStart + ledger.cashIn - ledger.cashOut) list.push(`cash is ${cash}`);
   let energy = 0;
   for (const hull of state.hulls) for (const part of hull.parts) energy += part.energy;
-  for (const corp of state.corps) for (const w of corp.workers) energy += w.packet;
-  if (energy !== ledger.energyMade - ledger.energyUsed - ledger.energyLost)
-    list.push(
-      `energy is ${energy}, the ledger says ${ledger.energyMade - ledger.energyUsed - ledger.energyLost}`,
-    );
+  for (const corp of state.corps) for (const bot of corp.bots) energy += bot.packet;
+  const made = ledger.energyMade - ledger.energyUsed - ledger.energyLost;
+  if (energy !== made) list.push(`energy is ${energy}, the ledger says ${made}`);
 
+  const bodies = [...state.hulls, ...state.rocks];
+  if (new Set(bodies.map((b) => b.id)).size !== bodies.length) list.push('two bodies share a number');
+  const modules = new Set<number>();
   for (const hull of state.hulls) {
-    if (planOf(hull).byId.size !== hull.parts.length)
-      list.push(`hull ${hull.id} has two parts with one number`);
+    for (const part of [...hull.parts, ...hull.ghosts]) {
+      if (modules.has(part.id)) list.push(`module ${part.id} exists twice`);
+      modules.add(part.id);
+    }
+    if (planOf(hull).at.size !== hull.parts.reduce((n, p) => n + MODULES[p.type].w * MODULES[p.type].h, 0))
+      list.push(`hull ${hull.id} has parts on top of each other`);
     for (const part of hull.parts) {
-      const def = MODULES[part.type];
-      const bins = [part.made, part.hold, part.input, part.output].filter((b) => b !== null);
+      const def = MODULES[part.type] as ModuleDef;
+      const bins = [part.made, part.input, part.output].filter((b) => b !== null);
       if (bins.some((b) => b.some((n) => n < 0 || !Number.isInteger(n))))
         list.push(`hull ${hull.id} part ${part.id} has a bad count`);
-      if (part.hold && part.hold.reduce((a, b) => a + b, 0) > (def.hold ?? 0))
-        list.push(`hull ${hull.id} hold ${part.id} is over full`);
-      const store = def.energy?.store ?? def.reactor?.store ?? def.capacitor?.store ?? 0;
+      if (part.store) {
+        const { slots, size } = def.storage!;
+        if (part.store.length !== slots || part.store.some((s) => s && (s[1] <= 0 || s[1] > size)))
+          list.push(`hull ${hull.id} storage ${part.id} has a bad stack`);
+      }
+      const store = def.energy?.store ?? def.reactor?.store ?? 0;
       if (part.energy < 0 || part.energy > store || !Number.isInteger(part.energy))
         list.push(`hull ${hull.id} part ${part.id} energy ${part.energy}`);
     }
   }
   for (const corp of state.corps) {
-    const ids = new Set(corp.workers.map((w) => w.id));
-    if (ids.size !== corp.workers.length) list.push(`seat ${corp.seat} has two robots with one number`);
-    for (const w of corp.workers) {
-      const places = Number(w.hull > 0) + Number(!!w.out) + Number(w.atDepot);
-      if (places !== 1) list.push(`robot ${w.id} of seat ${corp.seat} is in ${places} places`);
-      if (w.hull && !hullOf(state, w.hull)) list.push(`robot ${w.id} is on a hull that is gone`);
-      if (w.n && w.packet) list.push(`robot ${w.id} carries two things`);
-      if (w.n && w.good === null) list.push(`robot ${w.id} carries nothing it can name`);
+    const posts = new Set<string>();
+    for (const bot of corp.bots) {
+      const home = hullOf(state, bot.home);
+      if (!home || !partOf(home, bot.bed)) list.push(`bot ${bot.id} has no home`);
+      if (bot.at.on === 'hull' && !hullOf(state, bot.at.hull)) list.push(`bot ${bot.id} is on a hull that is gone`);
+      if (bot.n && bot.packet) list.push(`bot ${bot.id} carries two things`);
+      if (bot.n && bot.good === null) list.push(`bot ${bot.id} carries nothing it can name`);
+      const { job } = bot;
+      if (job?.task === 'operate' && job.to !== 'depot' && 'part' in job.to) {
+        const key = `${job.to.part}.${job.post}`;
+        if (posts.has(key)) list.push(`two bots at post ${key}`);
+        posts.add(key);
+      }
     }
     for (const hull of state.hulls) {
       if (hull.owner !== corp.seat) continue;
       for (const part of hull.parts) {
-        const beds = MODULES[part.type].robots;
-        if (!beds || part.phase !== 'built') continue;
-        const living = corp.workers.filter((w) => w.home === hull.id && w.bed === part.id).length;
-        if (living !== beds) list.push(`quarters ${part.id} on hull ${hull.id} have ${living} robots`);
+        const { bots } = MODULES[part.type] as ModuleDef;
+        if (!bots) continue;
+        const living = corp.bots.filter((b) => b.home === hull.id && b.bed === part.id).length;
+        if (living !== bots) list.push(`quarters ${part.id} on hull ${hull.id} have ${living} bots`);
       }
     }
   }
-  for (const { a, b } of state.links)
-    for (const end of [a, b]) {
-      const hull = hullOf(state, end.hull);
-      if (!hull || !partOf(hull, end.part))
-        list.push(`a link points at a missing airlock on hull ${end.hull}`);
-    }
   return list;
 }
 

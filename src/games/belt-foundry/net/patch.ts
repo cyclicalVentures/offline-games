@@ -1,3 +1,5 @@
+import type { View } from '../shared';
+
 /**
  * Changes between two views. A list starts with 0 for a new value, 1 for changed
  * and removed fields, or 2 for changed positions in a list of the same length.
@@ -67,5 +69,20 @@ export function applyPatch(prev: unknown, patch: Patch): unknown {
     next[key] = applyPatch(prev[key], change);
   }
   if (patch[0] === 1) for (const key of patch[2] ?? []) delete next[key];
+  return next;
+}
+
+/** Ticks between the poses a view carries for something that keeps moving. The fast lane has the rest. */
+const POSE = 10;
+/** Keeps the last pose of everything that moves on, so that views do not change only because of that. */
+export function rested(prev: View | null, next: View): View {
+  if (!prev) return next;
+  for (const key of ['ships', 'rocks'] as const)
+    for (const [id, body] of Object.entries(next[key])) {
+      const old = prev[key][Number(id)] as typeof body | undefined;
+      if (!old || old.sighting !== body.sighting || body.at !== next.tick || body.at - old.at >= POSE) continue;
+      const { x, y, heading, at } = old;
+      Object.assign(body, { x, y, heading, at });
+    }
   return next;
 }

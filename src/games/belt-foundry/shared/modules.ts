@@ -1,5 +1,5 @@
 import type { Stock, Tier } from './goods';
-import { CELL } from './units';
+import { CELL, TURN } from './units';
 
 export const GROUPS = [
   'structure',
@@ -95,6 +95,9 @@ export interface Weapon {
   /** Units of steel its bin holds. */
   bin?: number;
 }
+
+/** Drills, cannons and beams reach this far to either side of where their front faces, in heading units. */
+export const ARC = Math.round((80 * TURN) / 360);
 
 /** What one unit of cargo weighs, next to the masses below. */
 export const CARGO_MASS = 0.1;
@@ -290,7 +293,7 @@ const catalogue = {
   },
   cannon: {
     name: 'Cannon',
-    about: 'Each shot uses 1 steel. Interceptors can stop it.',
+    about: 'Each shot uses 1 steel. Interceptors can stop it. Fires forwards and to the sides, never back.',
     group: 'combat',
     w: 2,
     h: 1,
@@ -314,7 +317,7 @@ const catalogue = {
   },
   beam: {
     name: 'Beam',
-    about: 'Runs on energy alone and hits at once. Nothing can stop it but shields.',
+    about: 'Runs on energy alone and hits at once. Nothing can stop it but shields. Fires forwards and to the sides.',
     group: 'combat',
     w: 2,
     h: 1,

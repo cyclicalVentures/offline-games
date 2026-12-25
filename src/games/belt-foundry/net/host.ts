@@ -21,7 +21,7 @@ import type { State } from '../core/state';
 import { Authority } from './authority';
 import type { Device, Line, Partner } from './device';
 import { Holds } from './holds';
-import { share } from './patch';
+import { rested, share } from './patch';
 import { Remote } from './remote';
 import type { Slot } from './store';
 import { VERSION, type Table } from './wire';
@@ -224,7 +224,9 @@ export class HostSession implements BeltSession {
   configure(options: Partial<MatchOptions>) {
     if (this.phase !== 'lobby') return;
     const next = { ...this.options, ...options };
-    this.options = { ...next, rivals: Math.max(0, Math.min(MAX_RIVALS, Math.round(next.rivals))) };
+    // The lesson is for one player on their own.
+    const practice = next.practice && this.mode === 'solo';
+    this.options = { ...next, practice, rivals: Math.max(0, Math.min(MAX_RIVALS, Math.round(next.rivals))) };
     this.update();
   }
   setReady(on: boolean) {
@@ -309,16 +311,16 @@ export class HostSession implements BeltSession {
     if (this.phase !== 'lobby' || this.starting) return;
     if (!this.lobby.canStart) throw Error('Both players have to be ready first.');
     this.starting = true;
-    const { seed, rivals, skill } = this.options;
+    const { seed, rivals, practice } = this.options;
     const players = [
       { name: this.name, human: true },
       ...(this.mode === 'host' ? [{ name: this.guestName, human: true }] : []),
-      ...RIVALS.slice(0, rivals).map((name) => ({ name, human: false })),
+      ...RIVALS.slice(0, practice ? 0 : rivals).map((name) => ({ name, human: false })),
     ];
     const state = newMatch({
       match: this.match,
       seed: seed ?? crypto.getRandomValues(new Uint32Array(1))[0],
-      skill,
+      practice,
       players,
     });
     prepare?.(state);
@@ -405,7 +407,7 @@ export class HostSession implements BeltSession {
     const { state, version, savedTick } = authority;
     if (version !== this.shown) {
       this.shown = version;
-      const next = share(this.view, viewFor(state, this.seat));
+      const next = share(this.view, rested(this.view, viewFor(state, this.seat)));
       if (next !== this.view) {
         this.view = next;
         this.poses.sync(next, this.device.clock.now());

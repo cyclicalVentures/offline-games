@@ -1,164 +1,203 @@
-import { distance, isProject, type ModuleStatus } from '../shared';
-import { BATCHES, KINDS, STEEL, total } from './bag';
-import { limited } from './crew';
-import {
-  accessOf,
-  defOf,
-  draw,
-  hasCommand,
-  meter,
-  numberOf,
-  partCentre,
-  perTick,
-  sound,
-  working,
-} from './hull';
+import { CELL, TICK_RATE, distance, isProject, toWorld } from '../shared';
+import { BATCHES, bag, pour, total, type Bag } from './bag';
+import { cargoOf, defOf, muzzle, planOf, sip, working } from './hull';
 import { notify } from './notices';
-import { BATCHES_KEPT, DEBRIS_SPEED, ORE_BIN, RETOOL } from './rules';
-import type { Deposit, Hull, Part, State } from './state';
+import { rockShape } from './physics';
+import { cut, goodIn, nearestCell, rockOf } from './rocks';
+import { BATCHES_KEPT, DRILL_ARC, LINGER, PILES_KEPT } from './rules';
+import { crewOf, manned, operating } from './staff';
+import type { Hull, Part, State } from './state';
 
 export function runIndustry(state: State) {
-  const slot = Math.floor(state.tick / 10) % 10;
   for (const hull of state.hulls) {
-    if (state.tick % 10 === 0) hull.meter.delivered[slot] = hull.meter.used[slot] = 0;
-    for (const part of hull.parts) {
-      if (part.phase !== 'built') continue;
-      const def = defOf(part);
-      if (part.factory && state.tick % 100 === 0) {
-        part.factory.recent.pop();
-        part.factory.recent.unshift(0);
-      }
-      if (!working(part)) continue;
-      if (def.reactor) {
-        const made = Math.min(perTick(def.reactor.output, state.tick), def.reactor.store - part.energy);
-        part.energy += made;
-        state.ledger.energyMade += made;
-      } else if (part.factory) produce(state, hull, part);
-      else if (def.mining) dig(state, hull, part);
-      else if (def.energy?.use && !def.thrust) {
-        // Command, sensors, manipulators and the project run all the time.
-        const n = Math.min(part.energy, perTick(def.energy.use, state.tick));
-        part.energy -= n;
-        state.ledger.energyUsed += n;
-        meter(hull, state.tick, 'used', n);
-      }
+    const plan = planOf(hull);
+    for (const part of plan.reactors) {
+      const { output, store } = defOf(part).reactor!;
+      if (!manned(state, part)) continue;
+      const n = Math.min(output / TICK_RATE, store - part.energy);
+      part.energy += n;
+      state.ledger.energyMade += n;
     }
+    // What runs all the time as long as someone is there.
+    for (const part of plan.powered) {
+      const { energy, sight } = defOf(part);
+      if ((sight || isProject(part.type)) && operating(state, part)) sip(state, hull, part, energy!.use);
+    }
+    for (const part of plan.fabs) runFab(state, hull, part);
+    for (const part of plan.drills) runDrill(state, hull, part);
+    hull.used[Math.floor((state.tick + 1) / 10) % 10] =
+      (state.tick + 1) % 10 ? hull.used[Math.floor((state.tick + 1) / 10) % 10] : 0;
   }
 }
 
-function produce(state: State, hull: Hull, part: Part) {
-  const factory = part.factory!;
-  const { use } = defOf(part).energy!;
-  const { scale } = defOf(part).factory!;
-  if (factory.left) {
-    if (!draw(state, hull, part, perTick(use, state.tick)) || --factory.left) return;
-    const batch = BATCHES[factory.good!]!;
-    const made = batch.output * factory.runs;
-    for (let g = 0; g < KINDS; g++) state.ledger.consumed[g] += batch.inputs[g] * factory.runs;
-    state.ledger.produced[batch.good] += made;
-    part.output![batch.good] += made;
-    factory.recent[0] += made;
+/** Units of a good that count towards a fabricator's limit: on the ship, in bots' hands and in every running batch. */
+export function haveOf(state: State, hull: Hull, good: number): number {
+  let n = cargoOf(hull)[good];
+  for (const { output, fab } of planOf(hull).fabs) {
+    n += output![good];
+    if (fab!.left && fab!.good === good) n += BATCHES[good]!.output;
   }
-  if (factory.next) {
-    factory.good = factory.next.good;
-    factory.next = null;
-    factory.retool = RETOOL;
+  for (const bot of crewOf(state, hull)) {
+    const { job } = bot;
+    if (bot.good !== good || !bot.n || !job) continue;
+    // On its way out of the ship, or into a machine, it is spent already.
+    if (job.task === 'store' || job.task === 'collect' || job.task === 'sort') n += bot.n;
   }
-  if (factory.retool) {
-    factory.retool--;
-    return;
-  }
-  if (factory.good === null || limited(state, hull, part)) return;
-  const batch = BATCHES[factory.good]!;
-  const made = batch.output * scale;
-  if (total(part.output!) + made > made * BATCHES_KEPT) return;
-  const runs = batchesReady(part);
-  if (!runs || part.energy < use) return;
-  // The ingredients stay inside the running batch until it finishes.
-  for (let g = 0; g < KINDS; g++) part.input![g] -= batch.inputs[g] * runs;
-  factory.runs = runs;
-  factory.left = batch.ticks;
+  return n;
 }
-/** Batches a factory could start with what is in its bins, up to its scale. */
-function batchesReady(part: Part): number {
-  let runs = defOf(part).factory!.scale;
-  BATCHES[part.factory!.good!]!.inputs.forEach((n, g) => {
-    if (n) runs = Math.min(runs, Math.floor(part.input![g] / n));
-  });
-  return runs;
-}
-
-export const inRange = (hull: Hull, part: Part, deposit: Deposit) => {
-  const at = partCentre(hull, part);
-  return distance(at.x, at.y, deposit.x, deposit.y) - deposit.radius <= defOf(part).mining!.range;
+export const underLimit = (state: State, hull: Hull, part: Part) => {
+  const { good, limit } = part.fab!;
+  return good !== null && (limit === null || haveOf(state, hull, good) < limit);
+};
+export const hasInputs = (part: Part) => {
+  const batch = BATCHES[part.fab!.good ?? -1];
+  return !!batch && batch.inputs.every((n, g) => part.input![g] >= n);
+};
+export const hasSpace = (part: Part) => {
+  const good = part.fab!.good;
+  return good !== null && total(part.output!) + BATCHES[good]!.output <= BATCHES_KEPT * BATCHES[good]!.output;
 };
 
-function dig(state: State, hull: Hull, part: Part) {
-  if (hull.mining === null || total(part.output!) >= ORE_BIN) return;
-  const deposit = state.deposits.find((d) => d.id === hull.mining);
-  if (!deposit || !inRange(hull, part, deposit)) return;
-  const { energy, mining } = defOf(part);
-  if (!draw(state, hull, part, perTick(energy!.use, state.tick))) return;
-  part.timer += deposit.kind === 'debris' ? DEBRIS_SPEED : 1;
-  if (part.timer < mining!.seconds * 10) return;
-  part.timer = 0;
-  let good = 0;
-  for (let g = 1; g < KINDS; g++) if (deposit.stock[g] > deposit.stock[good]) good = g;
-  if (!deposit.stock[good]) return;
-  deposit.stock[good]--;
-  part.output![good]++;
-  if (!total(deposit.stock)) exhausted(state, deposit);
+function runFab(state: State, hull: Hull, part: Part) {
+  const fab = part.fab!;
+  if (!(state.tick % 100)) {
+    fab.recent.push(0);
+    fab.recent.shift();
+  }
+  if (!working(part)) return;
+  const batch = BATCHES[fab.good ?? -1];
+  if (!batch) return;
+  if (!fab.left) {
+    if ((state.tick + part.id) % 3 || !hasInputs(part) || !hasSpace(part) || !underLimit(state, hull, part))
+      return;
+    // Worth having operators for, even before they are there.
+    part.busy = state.tick + LINGER;
+    if (!operating(state, part)) return;
+    fab.left = batch.ticks;
+    batch.inputs.forEach((n, g) => (part.input![g] -= n));
+  }
+  if (!operating(state, part)) return;
+  part.busy = state.tick + LINGER;
+  sip(state, hull, part, defOf(part).energy!.use);
+  if (--fab.left) return;
+  part.output![batch.good] += batch.output;
+  fab.recent[fab.recent.length - 1] += batch.output;
+  pour(state.ledger.consumed, batch.inputs);
+  state.ledger.produced[batch.good] += batch.output;
+}
+/** Stops a running batch and puts its ingredients back in the bin. */
+export function cancelBatch(part: Part) {
+  const fab = part.fab;
+  if (!fab?.left) return;
+  pour(part.input!, BATCHES[fab.good!]!.inputs);
+  fab.left = 0;
+}
+/** Everything loose inside a part, a running batch included. */
+export function insideOf(part: Part, into: Bag = bag()): Bag {
+  if (part.store) for (const stack of part.store) if (stack) into[stack[0]] += stack[1];
+  if (part.input) pour(into, part.input);
+  if (part.output) pour(into, part.output);
+  if (part.fab?.left) pour(into, BATCHES[part.fab.good!]!.inputs);
+  return into;
 }
 
-/** Removes an empty deposit and tells everyone who was working on it. */
-export function exhausted(state: State, deposit: Deposit) {
-  state.deposits = state.deposits.filter((d) => d !== deposit);
-  for (const hull of state.hulls)
-    if (hull.mining === deposit.id) {
-      hull.mining = null;
-      const find = state.corps[hull.owner].finds.find((f) => f.deposit === deposit.id);
-      notify(state, hull.owner, {
-        code: 'depositEmpty',
-        urgent: false,
-        ship: numberOf(hull),
-        deposit: find?.id,
-      });
-    }
+/** Loose goods close to a hull, whoever they belong to. */
+export function pilesNear(state: State, hull: Hull): number {
+  const reach = planOf(hull).radius + 24 * CELL;
+  let n = 0;
+  for (const pile of state.piles) if (distance(pile.x, pile.y, hull.x, hull.y) < reach) n++;
+  return n;
 }
-
-export function statusOf(state: State, hull: Hull, part: Part): ModuleStatus {
+/** True when the drill could reach something, whether or not it works right now. */
+export function runDrill(state: State, hull: Hull, part: Part) {
   const def = defOf(part);
-  if (part.phase === 'planned') return part.work ? 'building' : 'planned';
-  if (part.phase === 'removing') return 'removing';
-  if (!sound(part)) return 'broken';
-  if (!part.on) return 'off';
-  if (def.group !== 'structure' && !accessOf(hull, part).length) return 'unreachable';
-  if (part.factory) {
-    const { good, left, next, retool } = part.factory;
-    if (left) return part.energy >= perTick(def.energy!.use, state.tick) ? 'working' : 'noEnergy';
-    if (retool || next) return 'retooling';
-    if (good === null) return 'noRecipe';
-    if (limited(state, hull, part)) return 'limitReached';
-    const batch = BATCHES[good]!;
-    const made = batch.output * def.factory!.scale;
-    if (total(part.output!) + made > made * BATCHES_KEPT) return 'outputFull';
-    if (!batchesReady(part)) return 'noInput';
-    return part.energy < def.energy!.use ? 'noEnergy' : 'working';
+  const { range, rock: slow, ore: slower } = def.drill!;
+  if (!working(part)) {
+    part.dig = null;
+    return;
   }
-  if (def.mining) {
-    const deposit = state.deposits.find((d) => d.id === hull.mining);
-    if (!deposit || !inRange(hull, part, deposit)) return 'noTarget';
-    if (total(part.output!) >= ORE_BIN) return 'outputFull';
-    return part.energy >= def.energy!.use / 10 ? 'working' : 'noEnergy';
+  const from = muzzle(hull, part);
+  let rock = part.dig && rockOf(state, part.dig.rock);
+  if (part.dig && !(rock && stillThere(part, from))) {
+    // Work already done on a cell counts if the ship only drifted a little.
+    part.dig = null;
+    rock = undefined;
   }
-  if (def.thrust)
-    return !part.energy ? 'noEnergy' : hull.route.length && hasCommand(hull) ? 'working' : 'idle';
-  if (def.weapon) {
-    if (part.energy < def.weapon.energy) return 'noEnergy';
-    if (def.weapon.steel && part.input![STEEL] < def.weapon.steel) return 'noInput';
-    return hull.target ? 'working' : 'idle';
+  if (!part.dig) {
+    if ((state.tick + part.id) % 4) return;
+    part.dig = findCell(state, hull, part);
+    if (!part.dig) return;
+    rock = rockOf(state, part.dig.rock);
   }
-  if (def.shield) return part.energy ? 'idle' : 'noEnergy';
-  if (def.energy && !part.energy) return 'noEnergy';
-  return def.energy?.use || def.reactor || isProject(part.type) ? 'working' : 'idle';
+  part.busy = state.tick + LINGER;
+  if (!operating(state, part) || !rock) return;
+  if ((state.tick + part.id) % 10 === 0 && pilesNear(state, hull) >= PILES_KEPT) {
+    part.timer = 10;
+  }
+  if (part.timer) {
+    part.timer--;
+    return;
+  }
+  sip(state, hull, part, def.energy!.use);
+  const { cell } = part.dig;
+  const good = goodIn(rock.rows[Math.floor(cell / 64)].charCodeAt(cell % 64));
+  if (++part.dig.done < (good >= 0 ? slower : slow)) return;
+  part.dig = null;
+  cut(state, rock, cell, from);
+  part.dig = findCell(state, hull, part);
+  if (!part.dig)
+    notify(state, hull.owner, { code: 'rockEmpty', urgent: false, ship: hull.id, module: part.id }, 600);
+
+  function stillThere(part: Part, from: { x: number; y: number }) {
+    const { rock: id, cell } = part.dig!;
+    const target = rockOf(state, id)!;
+    const x = cell % 64,
+      y = Math.floor(cell / 64);
+    const letter = target.rows[y]?.[x];
+    if (letter === undefined || letter === '.') return false;
+    if ((state.tick + part.id) % 5) return true;
+    const at = toWorld(target, target.pivot, { x: (x + 0.5) * CELL, y: (y + 0.5) * CELL });
+    return distance(from.x, from.y, at.x, at.y) <= range + 2 * CELL;
+  }
 }
+function findCell(state: State, hull: Hull, part: Part): Part['dig'] {
+  const { range } = defOf(part).drill!;
+  const from = muzzle(hull, part);
+  // The way its front faces, from a point one cell behind it.
+  const { x: bx, y: by } = toWorld(hull, hull.pivot, behind(part));
+  const fx = (from.x - bx) / CELL,
+    fy = (from.y - by) / CELL;
+  let best: Part['dig'] = null,
+    least = Infinity;
+  for (const rock of state.rocks) {
+    const reach = range + rockShape(rock).radius + CELL;
+    if (Math.abs(rock.x - from.x) > reach || Math.abs(rock.y - from.y) > reach) continue;
+    const found = nearestCell(
+      rock,
+      from,
+      range,
+      (dx, dy, far) => far < 1.2 * CELL || (dx * fx + dy * fy) / far >= DRILL_ARC,
+    );
+    if (found && found.far < least) {
+      least = found.far;
+      best = { rock: rock.id, cell: found.cell, done: 0 };
+    }
+  }
+  return best;
+}
+/** One cell back from the middle of a part's front edge, in hull points. */
+function behind(part: Part) {
+  const { w, h } = defOf(part);
+  const flip = part.rot % 2;
+  const cx = part.x + (flip ? h : w) / 2,
+    cy = part.y + (flip ? w : h) / 2;
+  const step = [
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+    [0, -1],
+  ][part.rot];
+  return { x: (cx + step[0] * (w / 2 - 1)) * CELL, y: (cy + step[1] * (w / 2 - 1)) * CELL };
+}
+/** Drills with a rock in front of them. */
+export const digging = (hull: Hull) => planOf(hull).drills.some((d) => d.dig);

@@ -1,0 +1,377 @@
+import { CARRY, CELL, GOODS, TURN, cosine, distance, sine, toHull, toWorld, type Cell } from '../shared';
+import { KINDS, bag, total, type Bag } from './bag';
+import { rockShape } from './physics';
+import { below, between, roll, type Streams } from './random';
+import type { Body, Rock, State } from './state';
+
+export const EMPTY = '.',
+  STONE = '#';
+const FIRST = 97;
+export const letterOf = (good: number) => String.fromCharCode(FIRST + good);
+/** The good in a cell, or -1 for bare rock and nothing. */
+export const goodIn = (code: number) => (code >= FIRST ? code - FIRST : -1);
+/** One number for a cell of a rock's own grid. */
+export const rockCell = (x: number, y: number) => y * 64 + x;
+export const unitsIn = (rock: Rock, cell: number) => rock.odd[cell] ?? CARRY;
+
+/** Every unit of ore still in a rock. */
+export function oreIn({ rows, odd }: Pick<Rock, 'rows' | 'odd'>, into: Bag = bag()): Bag {
+  rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      const good = goodIn(row.charCodeAt(x));
+      if (good >= 0) into[good] += odd[rockCell(x, y)] ?? CARRY;
+    }
+  });
+  return into;
+}
+export const oresIn = (rock: Rock) => {
+  const ore = oreIn(rock);
+  return GOODS.flatMap((_, g) => (ore[g] ? [g] : []));
+};
+
+/** Cuts off empty rows and columns. Returns how far the corner moved. */
+function trim(grid: string[][]): { rows: string[]; dx: number; dy: number } {
+  const full = (row: string[]) => row.some((c) => c !== EMPTY);
+  const top = grid.findIndex(full);
+  let bottom = grid.length - 1;
+  while (bottom > top && !full(grid[bottom])) bottom--;
+  const kept = grid.slice(top, bottom + 1);
+  const wide = Math.max(...kept.map((r) => r.length));
+  let left = 0,
+    right = wide - 1;
+  const used = (x: number) => kept.some((r) => (r[x] ?? EMPTY) !== EMPTY);
+  while (left < right && !used(left)) left++;
+  while (right > left && !used(right)) right--;
+  return {
+    rows: kept.map((r) => Array.from({ length: right - left + 1 }, (_, i) => r[left + i] ?? EMPTY).join('')),
+    dx: left,
+    dy: top,
+  };
+}
+/** The point a new rock is held by: the middle of its solid cells. It stays there when cells go. */
+function middleOf(rows: readonly string[]): Cell {
+  let n = 0,
+    sx = 0,
+    sy = 0;
+  rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++)
+      if (row[x] !== EMPTY) {
+        n++;
+        sx += x + 0.5;
+        sy += y + 0.5;
+      }
+  });
+  return { x: Math.round((sx / n) * CELL), y: Math.round((sy / n) * CELL) };
+}
+const bare = (id: number, kind: Rock['kind'], x: number, y: number, rows: string[]): Rock => ({
+  id,
+  kind,
+  x: Math.round(x),
+  y: Math.round(y),
+  heading: 0,
+  vx: 0,
+  vy: 0,
+  spin: 0,
+  moved: 0,
+  pivot: middleOf(rows),
+  rows,
+  odd: {},
+  revision: 1,
+});
+
+/** An irregular rock with ore grown in veins, not sprinkled evenly. */
+export function makeAsteroid(
+  streams: Streams,
+  stream: string,
+  id: number,
+  x: number,
+  y: number,
+  radius: number,
+  share: number,
+  ore: Partial<Record<string, number>>,
+): Rock {
+  const size = Math.ceil(radius * 1.35) * 2 + 1;
+  const mid = size / 2;
+  // A few waves around the edge make every outline its own.
+  const waves = [2, 3, 5].map((n) => ({
+    n,
+    high: between(streams, stream, 0.05, 0.16),
+    at: below(streams, stream, TURN),
+  }));
+  const grid: string[][] = [];
+  const cells: Cell[] = [];
+  for (let gy = 0; gy < size; gy++) {
+    const row: string[] = [];
+    for (let gx = 0; gx < size; gx++) {
+      const dx = gx + 0.5 - mid,
+        dy = gy + 0.5 - mid;
+      const far = Math.sqrt(dx * dx + dy * dy);
+      let edge = radius;
+      if (far > 0.5) {
+        // cos(n·angle) from the unit vector, by repeated turning, so no trigonometry is needed.
+        const ux = dx / far,
+          uy = dy / far;
+        for (const { n, high, at } of waves) {
+          let c = 1,
+            s = 0;
+          for (let i = 0; i < n; i++) [c, s] = [c * ux - s * uy, s * ux + c * uy];
+          edge += radius * high * (c * cosine(at) + s * sine(at));
+        }
+      }
+      const inside = far <= edge;
+      row.push(inside ? STONE : EMPTY);
+      if (inside) cells.push({ x: gx, y: gy });
+    }
+    grid.push(row);
+  }
+  const kinds = Object.entries(ore) as [string, number][];
+  const weight = kinds.reduce((sum, [, w]) => sum + w, 0);
+  let left = Math.round(cells.length * share);
+  for (const [good, w] of kinds) {
+    let n = Math.max(1, Math.round((cells.length * share * w) / weight));
+    n = Math.min(n, left);
+    left -= n;
+    const letter = letterOf(GOODS.indexOf(good as (typeof GOODS)[number]));
+    while (n > 0) {
+      const seed = cells[below(streams, stream, cells.length)];
+      const vein = [seed];
+      let grow = Math.min(n, 3 + below(streams, stream, 6));
+      for (let i = 0; i < vein.length && grow > 0; i++) {
+        const c = vein[i];
+        if (grid[c.y]?.[c.x] === STONE) {
+          grid[c.y][c.x] = letter;
+          grow--;
+          n--;
+        }
+        for (const [sx, sy] of [[1, 0], [0, 1], [-1, 0], [0, -1]])
+          if (grid[c.y + sy]?.[c.x + sx] === STONE && roll(streams, stream) < 0.7 && vein.length < 40)
+            vein.push({ x: c.x + sx, y: c.y + sy });
+      }
+    }
+  }
+  const rock = bare(id, 'asteroid', x, y, trim(grid).rows);
+  rock.heading = below(streams, stream, TURN);
+  return rock;
+}
+
+/** Scrap in the shape of the hull cells it used to be. Goods go into those cells, the rest is bare metal. */
+export function makeWreck(id: number, cells: readonly { x: number; y: number; stock: Bag }[], pose: Body, pivot: Cell): Rock {
+  const left = Math.min(...cells.map((c) => c.x)),
+    top = Math.min(...cells.map((c) => c.y));
+  const wide = Math.max(...cells.map((c) => c.x)) - left + 1,
+    high = Math.max(...cells.map((c) => c.y)) - top + 1;
+  const grid = Array.from({ length: high }, () => Array<string>(wide).fill(EMPTY));
+  const odd: Rock['odd'] = {};
+  for (const { x, y, stock } of cells) {
+    const good = stock.findIndex((n) => n > 0);
+    grid[y - top][x - left] = good < 0 ? STONE : letterOf(good);
+    if (good >= 0 && stock[good] !== CARRY) odd[rockCell(x - left, y - top)] = stock[good];
+  }
+  const rows = grid.map((r) => r.join(''));
+  const middle = middleOf(rows);
+  const at = toWorld(pose, pivot, { x: middle.x + left * CELL, y: middle.y + top * CELL });
+  const rock = bare(id, 'wreck', at.x, at.y, rows);
+  rock.odd = odd;
+  rock.heading = pose.heading;
+  rock.vx = pose.vx;
+  rock.vy = pose.vy;
+  rock.spin = pose.spin;
+  rock.moved = pose.moved;
+  return rock;
+}
+/** Spreads materials over cells, one kind to a cell. What finds no cell comes back as `rest`. */
+export function spread(cells: readonly Cell[], stock: Bag) {
+  const loads: Bag[] = [];
+  const kinds = stock.flatMap((n, g) => (n ? [g] : []));
+  // Every kind gets a cell, then the largest shares are split while there are cells left.
+  const parts = kinds.map((good) => ({ good, n: stock[good], cells: 1 }));
+  for (let spare = cells.length - parts.length; spare > 0 && parts.length; spare--) {
+    const most = parts.reduce((a, b) => (b.n / b.cells > a.n / a.cells ? b : a));
+    if (most.n / most.cells <= CARRY) break;
+    most.cells++;
+  }
+  for (const { good, n, cells: count } of parts)
+    for (let i = 0; i < count; i++) {
+      const load = bag();
+      load[good] = Math.floor(n / count) + (i < n % count ? 1 : 0);
+      loads.push(load);
+    }
+  const rest = bag();
+  for (const load of loads.slice(cells.length)) load.forEach((n, g) => (rest[g] += n));
+  return { cells: cells.map(({ x, y }, i) => ({ x, y, stock: loads[i] ?? bag() })), rest };
+}
+
+/** Leaves goods floating. Every pile is at most a few loads, so that several bots can share the work. */
+export function spill(state: State, at: Cell, stock: Bag, drift: Cell = at, wide = 1.5 * CELL) {
+  for (let good = 0; good < KINDS; good++) {
+    let left = stock[good];
+    while (left > 0) {
+      const n = Math.min(left, left > CARRY * 8 ? CARRY * 4 : CARRY);
+      left -= n;
+      drop(state, good, n, at, {
+        x: drift.x + between(state.streams, 'loose', -wide, wide),
+        y: drift.y + between(state.streams, 'loose', -wide, wide),
+      });
+    }
+  }
+}
+export function drop(state: State, good: number, n: number, from: Cell, to: Cell) {
+  if (n <= 0) return;
+  // A crowd of the same good close by becomes one pile, so that the list stays short.
+  if (state.piles.length > 300) {
+    const near = state.piles.find((p) => p.good === good && distance(p.x, p.y, to.x, to.y) < 6 * CELL);
+    if (near) {
+      near.n += n;
+      return;
+    }
+  }
+  const far = distance(from.x, from.y, to.x, to.y);
+  state.piles.push({
+    id: state.nextPile++,
+    good,
+    n,
+    x: Math.round(to.x),
+    y: Math.round(to.y),
+    from: { x: Math.round(from.x), y: Math.round(from.y) },
+    start: state.tick,
+    end: state.tick + Math.max(5, Math.min(30, Math.round((far / CELL) * 4))),
+  });
+}
+
+/**
+ * Takes one cell out of a rock. Ore floats free towards `pull`. What no longer
+ * hangs together becomes separate rocks, and crumbs of a few cells fall to dust.
+ */
+export function cut(state: State, rock: Rock, cell: number, pull: Cell): { good: number; n: number } | null {
+  const x = cell % 64,
+    y = Math.floor(cell / 64);
+  const good = goodIn(rock.rows[y].charCodeAt(x));
+  const n = good >= 0 ? unitsIn(rock, cell) : 0;
+  if (good >= 0) loosen(state, rock, x, y, good, n, pull);
+  clear(rock, x, y);
+  breakApart(state, rock, pull);
+  return good >= 0 ? { good, n } : null;
+}
+function clear(rock: Rock, x: number, y: number) {
+  const row = rock.rows[y];
+  // The rows are shared with views, so they are replaced and never edited.
+  rock.rows = rock.rows.map((r, i) => (i === y ? row.slice(0, x) + EMPTY + row.slice(x + 1) : r));
+  delete rock.odd[rockCell(x, y)];
+  rock.revision++;
+}
+function loosen(state: State, rock: Rock, x: number, y: number, good: number, n: number, pull: Cell) {
+  const from = toWorld(rock, rock.pivot, { x: (x + 0.5) * CELL, y: (y + 0.5) * CELL });
+  const far = Math.max(1, distance(from.x, from.y, pull.x, pull.y));
+  const go = Math.min(far * 0.6, between(state.streams, 'loose', 2.5, 5) * CELL);
+  const side = between(state.streams, 'loose', -2, 2) * CELL;
+  const ux = (pull.x - from.x) / far,
+    uy = (pull.y - from.y) / far;
+  drop(state, good, n, from, { x: from.x + ux * go - uy * side, y: from.y + uy * go + ux * side });
+}
+
+/** Fewer cells than this do not stay together. */
+const CRUMBS = 5;
+function breakApart(state: State, rock: Rock, pull: Cell) {
+  const { rows } = rock;
+  const group = rows.map((row) => Array<number>(row.length).fill(-1));
+  const groups: Cell[][] = [];
+  for (let y = 0; y < rows.length; y++)
+    for (let x = 0; x < rows[y].length; x++) {
+      if (rows[y][x] === EMPTY || group[y][x] >= 0) continue;
+      const cells = [{ x, y }];
+      group[y][x] = groups.length;
+      for (let i = 0; i < cells.length; i++) {
+        const c = cells[i];
+        for (const [sx, sy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+          const nx = c.x + sx,
+            ny = c.y + sy;
+          if (group[ny]?.[nx] !== -1 || rows[ny][nx] === EMPTY) continue;
+          group[ny][nx] = groups.length;
+          cells.push({ x: nx, y: ny });
+        }
+      }
+      groups.push(cells);
+    }
+  if (groups.length === 1 && groups[0].length >= CRUMBS) return;
+  groups.sort((a, b) => b.length - a.length);
+  const crumble = (cells: Cell[]) => {
+    for (const { x, y } of cells) {
+      const good = goodIn(rock.rows[y].charCodeAt(x));
+      if (good >= 0) loosen(state, rock, x, y, good, unitsIn(rock, rockCell(x, y)), pull);
+    }
+  };
+  if (!groups.length || groups[0].length < CRUMBS) {
+    for (const cells of groups) crumble(cells);
+    state.rocks = state.rocks.filter((r) => r !== rock);
+    return;
+  }
+  // The largest piece keeps its number and its place.
+  const [main, ...rest] = groups;
+  const mass = rockShape(rock).mass;
+  for (const cells of rest) {
+    if (cells.length < CRUMBS) {
+      crumble(cells);
+      continue;
+    }
+    const grid = rows.map((row) => Array<string>(row.length).fill(EMPTY));
+    for (const { x, y } of cells) grid[y][x] = rows[y][x];
+    const { rows: shape, dx, dy } = trim(grid);
+    const middle = middleOf(shape);
+    const at = toWorld(rock, rock.pivot, { x: middle.x + dx * CELL, y: middle.y + dy * CELL });
+    const piece = bare(state.nextBody++, rock.kind, at.x, at.y, shape);
+    piece.heading = rock.heading;
+    // It drifts off a little, heavier ones less.
+    const far = Math.max(1, distance(at.x, at.y, rock.x, rock.y));
+    const push = Math.min(900, (900 * 40) / cells.length) * Math.min(1, mass / 400);
+    piece.vx = rock.vx + ((at.x - rock.x) / far) * push;
+    piece.vy = rock.vy + ((at.y - rock.y) / far) * push;
+    piece.spin = rock.spin;
+    piece.moved = state.tick;
+    for (const { x, y } of cells) {
+      const units = rock.odd[rockCell(x, y)];
+      if (units !== undefined) piece.odd[rockCell(x - dx, y - dy)] = units;
+    }
+    state.rocks.push(piece);
+  }
+  const keep = new Set(main.map((c) => rockCell(c.x, c.y)));
+  rock.rows = rows.map((row, y) =>
+    [...row].map((c, x) => (keep.has(rockCell(x, y)) ? c : EMPTY)).join(''),
+  );
+  for (const key of Object.keys(rock.odd)) if (!keep.has(Number(key))) delete rock.odd[Number(key)];
+  rock.revision++;
+}
+
+/** The closest cell of a rock to a point that `allowed` lets through, ore counting as a little closer. */
+export function nearestCell(
+  rock: Rock,
+  from: Cell,
+  range: number,
+  allowed: (dx: number, dy: number, far: number) => boolean,
+): { cell: number; far: number } | null {
+  const shape = rockShape(rock);
+  const reach = distance(from.x, from.y, rock.x, rock.y) - shape.radius;
+  if (reach > range) return null;
+  const at = toHull(rock, rock.pivot, from);
+  const cos = cosine(rock.heading),
+    sin = sine(rock.heading);
+  let best = -1,
+    least = Infinity;
+  for (const c of shape.rim) {
+    const lx = c.x - at.x,
+      ly = c.y - at.y;
+    const far = Math.sqrt(lx * lx + ly * ly);
+    if (far > range + CELL / 2) continue;
+    const x = Math.floor(c.x / CELL),
+      y = Math.floor(c.y / CELL);
+    const ore = goodIn(rock.rows[y].charCodeAt(x)) >= 0;
+    const score = ore ? far * 0.7 : far;
+    if (score >= least) continue;
+    if (!allowed(lx * cos - ly * sin, lx * sin + ly * cos, far)) continue;
+    least = score;
+    best = rockCell(x, y);
+  }
+  return best < 0 ? null : { cell: best, far: least };
+}
+export const rockOf = (state: State, id: number | null) =>
+  id === null ? undefined : state.rocks.find((r) => r.id === id);
+export const hasOre = (rock: Rock) => total(oreIn(rock)) > 0;

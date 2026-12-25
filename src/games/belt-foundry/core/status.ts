@@ -1,0 +1,145 @@
+import { GOODS, PACKET, isProject, type Blocker, type Status, type Supply } from '../shared';
+import { BATCHES, KINDS, STEEL } from './bag';
+import { bestStore, freeIn, sources, takeable, type Claims } from './claims';
+import { FAR, stepsBetween, walkTo } from './floor';
+import { cellNumbers, defOf, planOf, sound, steerable, working } from './hull';
+import { hasInputs, hasSpace, haveOf, pilesNear } from './industry';
+import { serviceOf } from './moves';
+import { PILES_KEPT } from './rules';
+import { crewOf, inFight, operating, staffScore, staffed } from './staff';
+import { stored } from './store';
+import type { Hull, Part, State } from './state';
+
+export const health = (part: Part) => Math.max(1, Math.ceil((part.hp * 100) / defOf(part).integrity));
+
+/** Whether anyone who lives on the hull can walk to a part. */
+export function reachable(hull: Hull, part: Part): boolean {
+  const goal = serviceOf(hull, part);
+  if (!goal) return false;
+  const homes = planOf(hull).quarters;
+  if (!homes.length) return true;
+  const steps = walkTo(hull, goal);
+  return homes.some((q) => cellNumbers(q).some((c) => steps[c] < FAR));
+}
+const linked = (hull: Hull, from: Part, to: Part) => {
+  const goal = serviceOf(hull, to);
+  return !!goal && stepsBetween(hull, from, goal) < FAR;
+};
+
+/** Where the next packet of energy for a part is. */
+export function energySupply(hull: Hull, part: Part, claims: Claims): Supply {
+  if (claims.packetsIn.get(part.id)) return 'coming';
+  const full = planOf(hull).reactors.filter((r) => r.energy >= PACKET);
+  if (!full.length) return 'none';
+  return full.some((r) => linked(hull, r, part)) ? 'waiting' : 'noRoute';
+}
+/** Where more of a good for a part is. */
+export function goodSupply(hull: Hull, part: Part, good: number, claims: Claims): Supply {
+  if (claims.into.get(part.id)?.[good]) return 'coming';
+  const having = sources(hull).filter((p) => p !== part && takeable(p, good) > 0);
+  if (!having.length) return 'none';
+  return having.some((p) => linked(hull, p, part)) ? 'waiting' : 'noRoute';
+}
+
+/** What a module is doing, and everything that keeps it from working, worst first. */
+export function statusOf(state: State, hull: Hull, part: Part, claims: Claims): Status {
+  const def = defOf(part);
+  const blockers: Blocker[] = [];
+  const active = !!(def.energy || def.reactor || def.posts);
+  if (!sound(part)) blockers.push({ code: 'damaged', health: health(part) });
+  if (!part.on) blockers.push({ code: 'off' });
+  if ((active || def.storage) && !reachable(hull, part)) blockers.push({ code: 'unreachable' });
+  if (part.type === 'thruster' && !steerable(hull)) blockers.push({ code: 'noCommand' });
+
+  if (def.posts && staffScore(state, hull, part) !== null) {
+    const have = staffed(state, part);
+    if (have < def.posts.length) {
+      const known = claims.posts.get(part.id)?.length ?? 0;
+      const crew = crewOf(state, hull).length;
+      const bot =
+        known > have ? 'coming' : !crew ? 'none' : reachable(hull, part) ? 'waiting' : 'noRoute';
+      blockers.push({ code: 'noOperator', have, need: def.posts.length, bot });
+    }
+  }
+  const recipe = part.fab ? part.fab.good : null;
+  if (def.energy && (!part.fab || recipe !== null)) {
+    const need = Math.max(1, def.weapon?.energy ?? 1);
+    if (part.energy < need)
+      blockers.push({ code: 'noEnergy', stored: part.energy, need, supply: energySupply(hull, part, claims) });
+  }
+  if (def.weapon?.steel && part.input![STEEL] < def.weapon.steel)
+    blockers.push({
+      code: 'noMaterial',
+      good: 'steel',
+      have: part.input![STEEL],
+      need: def.weapon.steel,
+      supply: goodSupply(hull, part, STEEL, claims),
+    });
+
+  // Reasons that are no trouble: there is simply nothing to do.
+  const quiet: Blocker[] = [];
+  let busy = false;
+  if (part.fab) {
+    const { limit, left } = part.fab;
+    if (recipe === null) blockers.push({ code: 'noRecipe' });
+    else if (left) busy = true;
+    else {
+      const have = haveOf(state, hull, recipe);
+      if (limit !== null && have >= limit) quiet.push({ code: 'stockTarget', good: GOODS[recipe], have, limit });
+      if (!hasSpace(part))
+        blockers.push({ code: 'outputFull', good: GOODS[recipe], room: !!bestStore(hull, claims, recipe) });
+      if (!quiet.length && !hasInputs(part)) {
+        const { inputs } = BATCHES[recipe]!;
+        for (let g = 0; g < KINDS; g++)
+          if (part.input![g] < inputs[g])
+            blockers.push({
+              code: 'noMaterial',
+              good: GOODS[g],
+              have: part.input![g],
+              need: inputs[g],
+              supply: goodSupply(hull, part, g, claims),
+            });
+      }
+      busy = !quiet.length && !blockers.length;
+    }
+  } else if (def.drill) {
+    if (!part.dig) quiet.push({ code: 'noTarget' });
+    else if (part.timer && pilesNear(state, hull) >= PILES_KEPT) {
+      const pile = state.piles.find((p) => (p.x - hull.x) ** 2 + (p.y - hull.y) ** 2 < 6e8 * 4);
+      const good = pile?.good ?? 0;
+      blockers.push({ code: 'outputFull', good: GOODS[good], room: !!bestStore(hull, claims, good) });
+    } else busy = true;
+  } else if (def.weapon) {
+    if (hull.target) busy = true;
+    else if (def.weapon.kind === 'interceptor' && inFight(state, hull)) busy = true;
+    else quiet.push({ code: 'noTarget' });
+  } else if (def.shield) busy = inFight(state, hull);
+  else if (def.thrust) busy = part.push > 0 || part.swing !== 0;
+  else if (part.store && part.allow) {
+    // Goods it should no longer hold, and nowhere to put them.
+    for (let g = 0; g < KINDS; g++)
+      if (!part.allow.includes(g) && stored(part, g) && !bestStore(hull, claims, g, part) && freeIn(claims, part, g))
+        blockers.push({ code: 'outputFull', good: GOODS[g], room: false });
+    busy = true;
+  } else busy = true;
+
+  const all = [...blockers, ...quiet];
+  if (blockers.length) return { state: 'blocked', blockers: all };
+  if (busy && active && def.posts && !operates(state, part)) busy = false;
+  return { state: busy ? 'running' : 'ready', blockers: all };
+}
+const operates = (state: State, part: Part) =>
+  defOf(part).reactor ? staffed(state, part) > 0 && working(part) : operating(state, part);
+/** For everybody who can see the ship: whether a module is at work. */
+export function looksBusy(state: State, hull: Hull, part: Part): boolean {
+  const def = defOf(part);
+  if (!working(part)) return false;
+  if (def.reactor) return staffed(state, part) > 0;
+  if (def.thrust) return part.push > 0 || part.swing !== 0;
+  if (!def.posts) return true;
+  if (!operating(state, part)) return false;
+  if (part.fab) return part.fab.left > 0;
+  if (def.drill) return part.dig !== null;
+  if (def.weapon || def.shield) return inFight(state, hull);
+  return isProject(part.type) || !!def.sight;
+}

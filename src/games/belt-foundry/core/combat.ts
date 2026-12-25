@@ -1,12 +1,17 @@
 import {
+  ARC,
   CELL,
   GRID_MAX,
   GRID_MIN,
   TICK_RATE,
+  TURN,
+  cellNumber,
   distance,
-  moduleId,
+  headingTo,
   toHull,
   toWorld,
+  turnBetween,
+  wrapHeading,
   type Cell,
 } from '../shared';
 import { STEEL } from './bag';
@@ -15,17 +20,16 @@ import {
   atPeace,
   defOf,
   draw,
-  hasCommand,
   hullOf,
-  numberOf,
+  muzzle,
   partCentre,
   partOf,
   planOf,
   steerable,
-  working,
 } from './hull';
 import { notify } from './notices';
 import { GRUDGE, TRUCE } from './rules';
+import { manned, piloted } from './staff';
 import type { Hull, Part, Shot, State } from './state';
 
 /** Ticks between two looks for a target. */
@@ -55,7 +59,7 @@ export function runCombat(state: State) {
     if (hull.target && !inSight(state, hull, hull.target.hull)) hull.target = null;
     if (!(state.tick % LOOK)) hull.target = pickTarget(state, hull);
     const target = hull.target && hullOf(state, hull.target.hull);
-    if (target && hasCommand(hull) && !atPeace(state, hull) && !atPeace(state, target))
+    if (target && piloted(state, hull) && !atPeace(state, hull) && !atPeace(state, target))
       for (const gun of guns) fire(state, hull, gun, target);
   }
   for (const shot of state.shots) if (shot.result === 'flying') intercept(state, shot);
@@ -65,7 +69,6 @@ export function runCombat(state: State) {
 
 const inSight = (state: State, hull: Hull, target: number) =>
   state.corps[hull.owner].contacts.some((c) => c.hull === target && c.live);
-const solid = (part: Part | undefined): part is Part => !!part && part.phase !== 'planned';
 
 /** The module it was ordered to attack, or the nearest rival in range that its stance lets it fire at. */
 function pickTarget(state: State, hull: Hull): Hull['target'] {
@@ -86,8 +89,7 @@ function pickTarget(state: State, hull: Hull): Hull['target'] {
     const far = distance(hull.x, hull.y, contact.x, contact.y);
     if (far >= near || far > range + planOf(hull).radius + contact.radius) continue;
     const rival = hullOf(state, contact.hull);
-    // A foundation without a finished part would only draw fire that can never hit it.
-    if (!rival?.parts.some(solid) || atPeace(state, rival)) continue;
+    if (!rival?.parts.length || atPeace(state, rival)) continue;
     near = far;
     best = rival;
   }
@@ -96,16 +98,16 @@ function pickTarget(state: State, hull: Hull): Hull['target'] {
 
 function fire(state: State, hull: Hull, gun: Part, target: Hull) {
   const weapon = defOf(gun).weapon!;
-  if (gun.timer || !working(gun) || gun.energy < weapon.energy) return;
+  if (gun.timer || !manned(state, gun) || gun.energy < weapon.energy) return;
   if (gun.input && gun.input[STEEL] < weapon.steel) return;
-  const from = partCentre(hull, gun);
+  const from = muzzle(hull, gun);
   // An order names one module, and nothing else will do. Without one it takes whatever is closest.
   const { part: aim } = hull.target!;
   const part = aim === null ? (nearest(target, from) ?? undefined) : partOf(target, aim);
-  if (!solid(part)) return;
+  if (!part) return;
   const at = partCentre(target, part);
   const far = distance(from.x, from.y, at.x, at.y);
-  if (far > weapon.range) return;
+  if (far > weapon.range || !bears(hull, gun, from, at)) return;
   spend(state, hull, gun);
   // Projectiles aim at where the target will be if it keeps going the same way.
   const flight = weapon.speed ? far / weapon.speed : 0;
@@ -123,6 +125,11 @@ function fire(state: State, hull: Hull, gun: Part, target: Hull) {
     result: 'flying',
   });
 }
+/** Guns turn up to `ARC` to either side of where their front faces. */
+export function bears(hull: Hull, gun: Part, from: Cell, at: Cell): boolean {
+  const facing = wrapHeading(hull.heading + (gun.rot * TURN) / 4);
+  return Math.abs(turnBetween(facing, headingTo(at.x - from.x, at.y - from.y))) <= ARC;
+}
 /** One shot's energy and steel, and the wait for the next one. */
 function spend(state: State, hull: Hull, gun: Part) {
   const { energy, steel, reload } = defOf(gun).weapon!;
@@ -137,7 +144,6 @@ function nearest(hull: Hull, from: Cell): Part | null {
   let best: Part | null = null,
     near = Infinity;
   for (const part of hull.parts) {
-    if (!solid(part)) continue;
     const at = partCentre(hull, part);
     const far = distance(from.x, from.y, at.x, at.y);
     if (far < near) {
@@ -160,7 +166,7 @@ function intercept(state: State, shot: Shot) {
     if (hull.owner !== target.owner) continue;
     for (const part of planOf(hull).interceptors) {
       const { range, energy, steel } = defOf(part).weapon!;
-      if (part.timer || !working(part) || part.energy < energy || part.input![STEEL] < steel) continue;
+      if (part.timer || !manned(state, part) || part.energy < energy || part.input![STEEL] < steel) continue;
       const from = partCentre(hull, part);
       if (distance(from.x, from.y, x, y) > range) continue;
       spend(state, hull, part);
@@ -195,6 +201,7 @@ function land(state: State, shot: Shot) {
   shot.result = left ? 'hit' : 'shielded';
   shot.x = Math.round(at.x);
   shot.y = Math.round(at.y);
+  shot.struck = { hull: target.id, part: part.id };
   if (!left) return;
   const far = Math.max(1, distance(shot.from.x, shot.from.y, at.x, at.y));
   const back = Math.min(far, FLOAT) / far;
@@ -205,7 +212,7 @@ function land(state: State, shot: Shot) {
 }
 function provoke(state: State, hull: Hull, shot: Shot) {
   hull.provoked = { hull: shot.from.hull, tick: state.tick };
-  notify(state, hull.owner, { code: 'attacked', urgent: true, ship: numberOf(hull), seat: shot.owner });
+  notify(state, hull.owner, { code: 'attacked', urgent: true, ship: hull.id, seat: shot.owner });
 }
 
 /** The first solid part on a straight line, so plating protects whatever is behind it. */
@@ -222,8 +229,8 @@ function firstHit(hull: Hull, from: Cell, to: Cell): { part: Part; at: Cell } | 
     const x = Math.floor(point.x / CELL),
       y = Math.floor(point.y / CELL);
     if (x < GRID_MIN || y < GRID_MIN || x > GRID_MAX || y > GRID_MAX) continue;
-    const part = plan.at.get(moduleId(x, y));
-    if (solid(part)) return { part, at: toWorld(hull, hull.pivot, point) };
+    const part = plan.at.get(cellNumber(x, y));
+    if (part) return { part, at: toWorld(hull, hull.pivot, point) };
   }
   return null;
 }
@@ -231,7 +238,7 @@ function firstHit(hull: Hull, from: Cell, to: Cell): { part: Part; at: Cell } | 
 /** Shields that cover the spot soak up what their stored energy allows. Returns the damage left. */
 function absorb(state: State, hull: Hull, at: Cell, damage: number): number {
   for (const part of planOf(hull).shields) {
-    if (!damage || !working(part)) continue;
+    if (!damage || !manned(state, part)) continue;
     const { radius, energyPerDamage } = defOf(part).shield!;
     const centre = partCentre(hull, part);
     if (distance(centre.x, centre.y, at.x, at.y) > radius) continue;
