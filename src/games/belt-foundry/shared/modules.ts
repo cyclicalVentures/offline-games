@@ -282,7 +282,7 @@ const catalogue = {
     mining: { range: cells(14), seconds: 3 },
   },
   smallHold: {
-    name: 'Small hold',
+    name: 'Storage room',
     about: 'Stores 32 units of anything.',
     group: 'industry',
     w: 2,
@@ -294,7 +294,7 @@ const catalogue = {
     hold: 32,
   },
   largeHold: {
-    name: 'Large hold',
+    name: 'Large storage room',
     about: 'Stores 120 units of anything.',
     group: 'industry',
     w: 3,

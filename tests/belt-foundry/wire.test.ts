@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PoseBuffer, type PoseFrame, type ShipView } from '../../src/games/belt-foundry/shared';
+import { MODULES, PoseBuffer, type PoseFrame, type ShipView } from '../../src/games/belt-foundry/shared';
 import { below, streamSeed } from '../../src/games/belt-foundry/core/random';
 import { Holds } from '../../src/games/belt-foundry/net/holds';
 import { applyPatch, diff, share, type Patch } from '../../src/games/belt-foundry/net/patch';
@@ -10,6 +10,7 @@ import {
   decodePoses,
   encode,
   encodePoses,
+  fingerprint,
   readGuest,
   readHost,
   type HostMessage,
@@ -224,6 +225,26 @@ describe('positions', () => {
       last = x;
     }
     expect(last).toBeGreaterThan(2600);
+  });
+});
+
+describe('the version both phones compare', () => {
+  it('stays the same under another name, and changes with anything that decides a match', () => {
+    const before = fingerprint(MODULES);
+    const change = (fields: object) =>
+      fingerprint({ ...MODULES, smallHold: { ...MODULES.smallHold, ...fields } });
+    expect(change({ name: 'Cargo bay', about: 'Keeps things.' })).toBe(before);
+    for (const fields of [{ hold: 33 }, { bom: { steel: 4 } }, { mass: 6 }, { w: 1 }, { walk: true }])
+      expect(change(fields)).not.toBe(before);
+  });
+
+  it('knows storage rooms by the ids and parts they always had', () => {
+    expect(MODULES.smallHold).toMatchObject({ name: 'Storage room', bom: { steel: 3 }, hold: 32 });
+    expect(MODULES.largeHold).toMatchObject({
+      name: 'Large storage room',
+      bom: { steel: 5, truss: 2 },
+      hold: 120,
+    });
   });
 });
 

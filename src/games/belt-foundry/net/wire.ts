@@ -20,14 +20,25 @@ import {
 import { RULES } from './authority';
 import type { Patch } from './patch';
 
+/** A short text for everything in a catalogue that decides a match. Names and descriptions do not. */
+export const fingerprint = (catalogue: unknown) =>
+  hashText(
+    canonical(
+      JSON.parse(
+        JSON.stringify(catalogue, (key, value: unknown) =>
+          key === 'name' || key === 'about' ? undefined : value,
+        ),
+      ),
+    ),
+  );
 /**
  * Both phones must agree on this before they play. It changes by itself with
- * any price, part or recipe, so two builds never mix.
+ * any price, part or recipe, so two builds never mix. Wording may differ.
  */
 export const VERSION = [
   CONTRACT,
   RULES,
-  hashText(canonical([TICK_RATE, GOODS, RECIPES, MODULES, BLUEPRINTS, PRESET_PRIORITIES])),
+  fingerprint([TICK_RATE, GOODS, RECIPES, MODULES, BLUEPRINTS, PRESET_PRIORITIES]),
 ].join('.');
 
 /** What the whole table can see besides the match itself. */
