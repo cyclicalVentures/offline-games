@@ -5,12 +5,17 @@ import {
   RAW,
   RECIPES,
   addStock,
+  bomOf,
   expand,
+  inspect,
+  isProject,
+  units,
   type Command,
   type DesignPart,
   type Good,
   type MadeGood,
   type ModuleDef,
+  type ModuleType,
 } from '../../shared';
 import { bills, type Survey } from './survey';
 
@@ -30,9 +35,13 @@ export function settings(s: Survey): Command[] {
   return list;
 }
 /** Ore it has enough of, or that would take the room of ore it needs first. */
-function turnedAway({ mind, stock, soon, wants, whole, slots }: Survey, good: Good): boolean {
+function turnedAway({ view, mind, stock, soon, wants, whole, slots }: Survey, good: Good): boolean {
   const already = mind.refuse.includes(good);
-  if (!whole[good]) return stock[good] > (already ? 5 : 20);
+  // With room to spare it keeps some to sell, if anybody buys that.
+  if (!whole[good]) {
+    const most = slots >= 10 && view.market[good].bids.length ? 60 : 20;
+    return stock[good] > (already ? most - 15 : most);
+  }
   if (soon[good]) return false;
   if (already) return slots < 9;
   return stock[good] >= 20 && slots < (wants[good] ? 4 : 6);
@@ -83,6 +92,37 @@ export function recipes(s: Survey): Command[] {
       list.push({ type: 'setRecipe', ship: id, module, good, limit });
   }
   return list;
+}
+
+/** What it can do without at the very end, least important first. */
+const TRIM: readonly ModuleType[] = ['plating', 'wedge', 'radar', 'shield', 'drill', 'cannon'];
+/** It takes something apart for the last few units of ore, not for hundreds. */
+const FEW = 60;
+
+/**
+ * Only the project is left, and it lacks a little ore that is in no rock it knows.
+ * Then it takes parts off its ship that hold what it needs.
+ */
+export function scrap({ view, mind, ship, id, steps, use, wants, whole, scarce, site }: Survey): Command[] {
+  const [next] = steps;
+  if (!next || !isProject(next.step.name as ModuleType) || !ship.still || site) return [];
+  if (!scarce.length || RAW.some((g) => wants[g] && !scarce.includes(g)) || units(whole) > FEW) return [];
+  if (Object.keys(ship.ghosts).length) return [];
+  const all = Object.entries(ship.modules).map(([key, { type, x, y, rot, health }]) => ({ id: Number(key), type, x, y, rot, health }));
+  const drills = all.filter((m) => m.type === 'drill');
+  for (const type of TRIM)
+    for (const part of all) {
+      if (part.type !== type || (type === 'drill' && drills.length < 2)) continue;
+      const bom = bomOf(type, view.project);
+      // Something in it is short, or is made from the ore that is.
+      const helps = (Object.keys(bom) as Good[]).some((g) => use[g] && scarce.some((ore) => expand({ [g]: 12 }).raw[ore]));
+      if (!helps) continue;
+      const rest = all.filter((m) => m !== part).map(({ health, ...m }): DesignPart => (void health, m));
+      if (!inspect(rest, view.project).buildable) continue;
+      mind.scrapped.push(`${part.type} ${part.x} ${part.y}`);
+      return [{ type: 'refit', ship: id, modules: rest }];
+    }
+  return [];
 }
 
 /** Adds the next step as soon as everything for it is aboard. */

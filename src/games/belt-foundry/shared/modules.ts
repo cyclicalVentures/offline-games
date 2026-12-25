@@ -357,7 +357,7 @@ const catalogue = {
   },
   shield: {
     name: 'Shield',
-    about: 'Spends stored energy to soak up damage near it.',
+    about: 'Spends stored energy to soak up damage near it. It takes two reactors to keep one going against a cannon.',
     group: 'combat',
     w: 1,
     h: 1,
@@ -367,7 +367,7 @@ const catalogue = {
     floor: 'machine',
     posts: [{ x: 0.5, y: 0.5 }],
     energy: { store: 800, use: 0 },
-    shield: { radius: cells(6), energyPerDamage: 2 },
+    shield: { radius: cells(6), energyPerDamage: 6 },
   },
   warpCore: {
     name: 'Warp energy core',
