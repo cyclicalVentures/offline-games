@@ -11,6 +11,8 @@ import type { Palette } from './presentation';
 export function blueprint(parts: Palette, id: string, x: number, y: number, turn = 0) {
   const def = parts.find((m) => m.id === id);
   if (!def) throw Error('This module is unavailable in this version.');
+  if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y) || ![0, 90, 180, 270].includes(turn))
+    throw Error('Invalid blueprint placement.');
   let m: Placement = { x, y, part: id, glyph: def.glyph, w: def.w, h: def.h, turn: 0 };
   for (let i = 0; i < turn; i += 90) m = spin(m);
   return m;

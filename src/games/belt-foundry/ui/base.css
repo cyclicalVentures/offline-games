@@ -427,3 +427,15 @@
 .bf .setup .tabs button {
   padding-inline: 7px;
 }
+.bf input.detail-field {
+  width: clamp(98px, 26vw, 155px);
+}
+.bf .sheet .row > span,
+.bf .setup .row > span,
+.bf button span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bf .sheet .row > label {
+  min-width: 0;
+}

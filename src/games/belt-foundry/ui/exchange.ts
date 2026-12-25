@@ -94,8 +94,8 @@ export class Exchange {
       <small>Best price first · up to five levels per side</small>${button('recipe:' + item.id, 'Production chain', 'layers')}`;
   }
   history(item: Instrument) {
-    const volume = item.tape.reduce((sum, t) => sum + t[2], 0);
-    return `<div class="row">Recent trades <span>${fmt(volume)} units</span></div>${chart(item.tape)}
+    const volume = item.book.volume;
+    return `<div class="row">${item.history.length ? 'Minute candles' : 'Recent trades'} <span>${fmt(volume)} units traded</span></div>${chart(item.tape, item.history)}
     <div class="row"><small>Time</small><small>Price</small><small>Units</small></div>
     ${item.tape
       .slice(-20)
@@ -111,9 +111,10 @@ export class Exchange {
     const p = preview(item.book, this.buy, this.qty, this.price);
     const locked = (cents(this.price) * this.qty) / 100;
     const valid =
+      this.qty <= 100_000 &&
       [this.price, ...(this.stop ? [this.trigger] : [])].every((x) => Math.abs(cents(x) - x * 100) < 1e-7) &&
       [cents(this.price), this.qty, ...(this.stop ? [cents(this.trigger)] : [])].every(
-        (n) => Number.isSafeInteger(n) && n > 0 && n <= 999999,
+        (n) => Number.isSafeInteger(n) && n > 0 && n <= 100_000_000,
       );
     const problem = !valid
       ? 'Use whole units and positive prices in credits, up to two decimals.'
@@ -139,7 +140,7 @@ export class Exchange {
   ticket(item: Instrument, cash: number, space: number) {
     const label = this.buy ? 'Buy' : 'Sell';
     const field = (name: string, title: string, value: number) =>
-      `<label class="row">${title}${stepper(name, title, value, name === 'qty' ? 1 : 0.01, name === 'qty' ? 999999 : 9999.99)}</label>`;
+      `<label class="row">${title}${stepper(name, title, value, name === 'qty' ? 1 : 0.01, name === 'qty' ? 100000 : 1000000)}</label>`;
     const { problem, summary, reserve } = this.preview(item, cash, space);
     return `<div class="stack" data-key="ticket">
     ${

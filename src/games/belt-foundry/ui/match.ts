@@ -1,5 +1,7 @@
 import {
   CREDIT,
+  MAX_NAME,
+  parseCommand,
   GOOD_INFO,
   MADE,
   MODULES,
@@ -97,7 +99,35 @@ export function buildSummary(ui: Bridge) {
     ${ui.live ? button('construct', ui.build.newHull ? 'Start new hull' : 'Queue construction', 'build', 'hot', !valid || ui.live.busy) : ''}`;
 }
 export class Live {
-  busy = false;
+  private pending = 0;
+  get busy() {
+    return this.pending > 0;
+  }
+  private values = new Map<string, string>();
+  input(input: HTMLInputElement) {
+    if (input.name.startsWith('detail.')) this.values.set(input.name, input.value);
+  }
+  private field(key: string, label: string, value: string | number | null, numeric = true) {
+    const name = 'detail.' + this.ship + '.' + key;
+    return `<label class="row">${label}<input class="detail-field" ${numeric ? 'type="number" min="0" max="100000" inputmode="numeric" placeholder="No limit"' : 'maxlength="' + MAX_NAME + '"'} name="${name}" value="${esc(this.values.get(name) ?? value ?? '')}"></label>`;
+  }
+  private read(key: string) {
+    return this.ui.el
+      .querySelector<HTMLInputElement>('.sheet input[name="detail.' + this.ship + '.' + key + '"]')!
+      .value.trim();
+  }
+  private limit(key: string) {
+    const raw = this.read(key);
+    return raw === '' ? null : Number(raw);
+  }
+  stockRules(g: Good) {
+    const rule = this.own.rules[g];
+    return `<h3>Automatic depot transfers</h3><small>Bots collect up to the minimum and unload above the maximum while in range. Leave either blank to remove that limit.</small>
+    ${this.field(g + '.min', 'Ship minimum', rule?.min ?? null)}
+    ${this.field(g + '.max', 'Ship maximum', rule?.max ?? null)}
+    ${button('rule', 'Save stock rule', 'check', 'go')}
+    ${!this.ui.load ? button('dropStock', 'Jettison ' + (this.ui.amount || 0) + '…', undefined, 'danger', !(this.ui.amount > 0 && this.ui.amount <= this.free(g))) : ''}`;
+  }
   target: 'depot' | number = 'depot';
   constructor(
     readonly ui: Bridge,
@@ -105,18 +135,19 @@ export class Live {
     readonly signal: AbortSignal,
   ) {}
   get ship() {
-    return Number(this.ui.ship.key);
+    return Number(this.ui.ship?.key);
   }
   get own() {
-    return this.ui.ship.own;
+    return this.ui.ship?.own;
   }
   get view() {
     return this.ui.view;
   }
+  readThrough = -1;
   get latest() {
-    return Object.values(this.view.feed)
+    return Object.entries(this.view.feed)
       .reverse()
-      .find((n) => n.urgent);
+      .find(([id, n]) => n.urgent && +id > this.readThrough)?.[1];
   }
   get issue() {
     if (this.session.pause) return 'Paused';
@@ -128,17 +159,26 @@ export class Live {
     return title(s.activity);
   }
   async send(cmd: Command, accepted?: (r: Receipt) => void) {
-    if (this.busy || this.signal.aborted) return;
-    this.busy = true;
+    if (this.signal.aborted) return;
+    if (!parseCommand(cmd)) {
+      this.ui.toast('Check the amounts, name or selected position.');
+      return;
+    }
+    if (this.busy && cmd.type !== 'move') {
+      this.ui.toast('Awaiting confirmation. Try again shortly.');
+      return;
+    }
+    this.pending++;
     try {
       const r = await this.session.send(cmd);
       if (this.signal.aborted) return;
       if (r.ok) accepted?.(r);
+      if (!r.ok) this.ui.lessonState?.interrupt(message(r));
       this.ui.toast(message(r));
     } catch (err) {
       if (!this.signal.aborted) this.ui.toast(String(err));
     } finally {
-      this.busy = false;
+      this.pending--;
       if (!this.signal.aborted) this.ui.refresh();
     }
   }
@@ -171,7 +211,7 @@ export class Live {
       ${['unpaired', 'lost'].includes(s.link.state) ? button('pair', 'Reconnect phone', 'link', 'go') : ''}
       ${pause ? button('resume', 'Resume', 'play', 'go') : button('pause', 'Pause', 'pause')}
       <div class="actions">${button('save', 'Save', 'save')}${button('exit', 'Save & exit', 'back', 'go')}</div>
-      ${button('help', 'How to play', 'help')}${button('motion', this.ui.el.classList.contains('calm') ? 'Use system motion' : 'Reduce motion', 'layers')}
+      ${button('guide', 'First delivery', 'bot')}${button('help', 'How to play', 'help')}${button('motion', this.ui.el.classList.contains('calm') ? 'Use system motion' : 'Reduce motion', 'layers')}
       ${button('draw', v.corps[v.seat].offersDraw ? 'Withdraw draw offer' : 'Offer draw')}
       ${button('concede', 'Concede…', undefined, 'danger')}`;
   }
@@ -195,6 +235,26 @@ export class Live {
       .join('')}
     ${units(s.cargo.unreachable) ? '<p role="alert">Unreachable · ' + contents(s.cargo.unreachable) + '</p>' + button('layer:Access', 'Trace access', 'layers') : ''}
     ${d.expansion ? button('expand', 'Expand +' + d.expansion.adds + ' · ' + contents(d.expansion.cost), 'depot') : ''}`;
+  }
+  free(g: Good) {
+    return cargoFree(this.own, g);
+  }
+  shortages() {
+    const s = this.own;
+    if (!units(s.shortage)) return '';
+    return (
+      '<h3>Parts still needed on site</h3>' +
+      Object.entries(s.shortage)
+        .map(([k, n]) => {
+          const item = this.ui.data.instruments.find((i) => i.id === k)!;
+          const count = Math.max(0, n - this.free(item.id));
+          const inDepot = item.stock - item.locked;
+          const missing = count - inDepot;
+          return `<div class="row"><span>${n} ${item.label} · ${this.free(item.id)} free</span>
+        ${missing > 0 ? button('restock:' + k, 'Buy ' + missing, 'trade') : count > 0 ? button('collect:' + k, 'Collect ' + count, 'cargo') : button('jobs', 'Check jobs', 'jobs')}</div>`;
+        })
+        .join('')
+    );
   }
   amount(g: Good) {
     const s = this.own,
@@ -249,7 +309,7 @@ export class Live {
             button('produce:' + k, GOOD_INFO[k].name, undefined, factory.good === k ? 'active' : ''),
           )
           .join('')}
-        ${factory.good ? button('recipe:' + factory.good, 'Recipe', 'layers') + button('produce:off', 'Stop production') : ''}`
+        ${factory.good ? button('recipe:' + factory.good, 'Recipe', 'layers') + this.field('cap.' + idOf(p!), 'Stop at stock', factory.limit) + button('cap', 'Apply production limit', 'check') + button('produce:off', 'Stop production') : ''}`
           : ''
       }
       ${this.ui.priority('Priority', m.priority ?? undefined)}
@@ -257,7 +317,7 @@ export class Live {
   }
   fleet() {
     const s = this.own;
-    return `<span>Mass ${s.mass} · Speed ${cellCount(s.motion.speed)} cells/s · Brake ${cellCount(s.motion.brake)} cells/s²</span>
+    return `<div class="row">${this.field('name', 'Ship name', s.name, false)}${button('rename', 'Rename')}</div><span>Mass ${s.mass} · Speed ${cellCount(s.motion.speed)} cells/s · Brake ${cellCount(s.motion.brake)} cells/s²</span>
       ${roster(STANCES, s.stance, 'stance')}
       ${s.docked.length ? button('undock', 'Undock') : ''}
       ${this.ui.data.ships
@@ -340,13 +400,10 @@ export class Live {
         return true;
       case 'notice': {
         const n = view.feed[+arg];
+        this.readThrough = Math.max(+arg, this.readThrough);
         if (!n) return true;
         if (n.ship && view.ships[n.ship]?.own) ui.choose(String(n.ship));
-        if (n.module !== undefined)
-          b.selected = b.pick(
-            b.cam.project({ x: own.modules[n.module]?.x, y: own.modules[n.module]?.y }),
-            ui.ship.blocks,
-          );
+        if (n.module !== undefined) ui.build.selected = ui.ship.blocks.find((m) => idOf(m) === n.module);
         if (n.code === 'noEnergy' || n.code === 'unreachable') {
           ui.page = 'build';
           ui.build.overlay = n.code === 'noEnergy' ? 'Power' : 'Access';
@@ -390,6 +447,23 @@ export class Live {
         return cmd({ type: 'setStance', ships: [ship], stance: arg as Stance });
       case 'attack':
         return cmd({ type: 'attack', ships: [ship], target: +arg, module: null }, done);
+      case 'rename':
+        return cmd({ type: 'rename', ship, name: this.read('name') });
+      case 'cap': {
+        const good = own.modules[module]?.factory?.good;
+        if (good) return cmd({ type: 'setRecipe', ship, module, good, limit: this.limit('cap.' + module) });
+        return true;
+      }
+      case 'dropStock':
+        if (
+          confirm(
+            'Jettison ' + ui.amount + ' ' + GOOD_INFO[ui.cargo as Good].name + '? Any ship can collect it.',
+          )
+        )
+          return cmd({ type: 'jettison', ship, stock: { [ui.cargo]: ui.amount } }, () => {
+            ui.panel = 'cargo';
+          });
+        return true;
       case 'preset':
         return cmd({ type: 'setPreset', ship, preset: arg as Preset });
       case 'priority': {
@@ -418,6 +492,27 @@ export class Live {
             },
           );
         return true;
+      case 'restock': {
+        const item = ui.data.instruments.find((i) => i.id === arg)!;
+        m.open(
+          item,
+          'ticket',
+          true,
+          Math.max(1, (own.shortage[item.id] ?? 0) - this.free(item.id) - item.stock + item.locked),
+        );
+        ui.page = 'exchange';
+        ui.panel = '';
+        return true;
+      }
+      case 'collect': {
+        this.target = 'depot';
+        ui.cargo = arg;
+        ui.load = true;
+        ui.retain = 0;
+        ui.amount = Math.max(1, (own.shortage[arg as Good] ?? 0) - this.free(arg as Good));
+        ui.panel = 'transfer';
+        return true;
+      }
       case 'partner':
         this.target = arg === 'depot' ? 'depot' : +arg;
         return true;
@@ -447,8 +542,8 @@ export class Live {
           type: 'setStockRule',
           ship,
           good: ui.cargo as Good,
-          min: arg === 'clear' ? null : ui.retain,
-          max: null,
+          min: this.limit(ui.cargo + '.min'),
+          max: this.limit(ui.cargo + '.max'),
         });
       case 'cancelTransfer':
         return cmd({ type: 'cancelTransfer', ship, transfer: +arg });

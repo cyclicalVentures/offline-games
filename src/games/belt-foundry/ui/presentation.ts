@@ -191,6 +191,14 @@ function instrument(id: Good, view: View, icon: number) {
     locked: depot.held[id] ?? 0,
     bids: levels(book.bids),
     asks: levels(book.asks),
+    history: book.candles.map(([time, open, high, low, close, volume]) => ({
+      index: (time - book.candles[0][0]) / (60 * TICK_RATE),
+      open: open / CREDIT,
+      high: high / CREDIT,
+      low: low / CREDIT,
+      close: close / CREDIT,
+      volume,
+    })),
     tape: book.trades.map(([t, p, n]): Print => [t / TICK_RATE, p / CREDIT, n]),
   };
 }
@@ -225,7 +233,7 @@ export function present(view: View) {
     return {
       x: a.x,
       y: a.y,
-      index: GOODS.indexOf(good),
+      index: Math.min(GOODS.indexOf(good), 5),
       key: 'a' + id,
       label: a.kind !== 'asteroid' ? words(a.kind) : GOOD_INFO[good].name.replace(' ore', ''),
       qty: units(a.stock),
@@ -261,6 +269,14 @@ export type Display = ReturnType<typeof present>;
 export type Fleet = Display['ships'];
 export type Instrument = Display['instruments'][number];
 export function poses(data: Display, session: BeltSession, now: number) {
+  const tick = session.pause ? session.view!.tick : session.poses.time(now);
+  for (const site of data.sites) {
+    const a = site.deposit;
+    if (!a.live) continue;
+    const dt = Math.max(0, tick - a.at) / TICK_RATE;
+    site.x = a.x + a.vx * dt;
+    site.y = a.y + a.vy * dt;
+  }
   for (const s of data.ships) {
     const p = session.poses.at(Number(s.key), now);
     if (p) {

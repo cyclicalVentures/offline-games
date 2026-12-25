@@ -133,3 +133,53 @@ it('takes stock from the owned account and previews stops without inventing fill
     }),
   ).toContain('Avg 10.33');
 });
+
+import { Lesson } from '../src/games/belt-foundry/ui/lesson';
+import { blueprint } from '../src/games/belt-foundry/ui/builder';
+it('keeps first delivery progress on resume and requires actual cargo, sell fill and completed construction', () => {
+  const mem = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => mem.get(k),
+    setItem: (k: string, v: string) => mem.set(k, v),
+  });
+  try {
+    const v = structuredClone(sample),
+      s = v.ships[1];
+    if (!s.own) throw Error('Missing test ship');
+    s.cargo.stock.iron = 0;
+    s.depotInReach = false;
+    v.me.fills = {};
+    let lesson = new Lesson(v);
+    s.mining = 1;
+    s.activity = 'mining';
+    lesson.update(v, v);
+    expect(lesson.next).toBe(1);
+    s.cargo.stock.iron = 4;
+    v.tick += 10;
+    lesson.update(v, v);
+    expect(lesson.next).toBe(2);
+    s.depotInReach = true;
+    lesson.update(v, v);
+    v.me.depot.stock.iron = 12;
+    lesson.update(v, v);
+    expect(lesson.next).toBe(3);
+    s.cargo.stock.iron = 1;
+    lesson.update(v, v);
+    lesson = new Lesson(v);
+    expect(lesson.next).toBe(4);
+    v.me.fills[1] = { order: 1, side: 'buy', qty: 1, price: 20, tick: v.tick, good: 'iron' };
+    lesson.update(v, v);
+    expect(lesson.next).toBe(4);
+    v.me.fills[1].side = 'sell';
+    lesson.update(v, v);
+    expect(lesson.next).toBe(5);
+    v.feed[55] = { tick: v.tick, code: 'moduleBuilt', urgent: false, ship: 1 };
+    lesson.update(v, v);
+    expect(lesson.completed).toBe(63);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+it('rejects unbounded rotations from a corrupt saved plan', () => {
+  expect(() => blueprint(present(sample).parts, 'corridor', 0, 0, 1e12)).toThrow('Invalid blueprint');
+});

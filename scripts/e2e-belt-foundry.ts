@@ -64,6 +64,10 @@ async function capture(p: Page, where: string, name = '') {
   if (problems.length) failures.push(where + ' ' + problems.join(', '));
   if (shots && name) await p.screenshot({ path: shots + '/' + name + '.png', animations: 'disabled' });
 }
+async function practice(p: Page) {
+  await p.locator('.bf .home').waitFor();
+  if (await p.locator('[data-do=practice]').count()) await click(p, 'practice');
+}
 async function play(p: Page, w: number) {
   const key = (s: string) => click(p, s);
   const check = (label: string, name = '') => capture(p, w + ' ' + label, name);
@@ -75,6 +79,7 @@ async function play(p: Page, w: number) {
     await p.locator('.bf .home').waitFor();
   }
   await check('cover', w === 844 ? 'cover' : '');
+  await practice(p);
   await key('play');
   await p.locator('[data-surface=map]>svg').waitFor();
   await p.waitForTimeout(150);
@@ -158,6 +163,7 @@ async function play(p: Page, w: number) {
   await key('menu');
   await key('save');
   await p.reload();
+  await practice(p);
   await key('resume');
   await p.locator('[data-ghost="1"]').waitFor({ state: 'attached' });
   await key('menu');
@@ -214,6 +220,7 @@ if (!process.argv.includes('--single')) {
     const [host, guest] = await Promise.all([make(), make()]);
     await Promise.all([start(host), start(guest)]);
     for (const p of [host, guest]) p.setDefaultTimeout(18000);
+    await Promise.all([practice(host), practice(guest)]);
     await click(host, 'host');
     await click(guest, 'join');
     await exchangeCodes(host, guest);

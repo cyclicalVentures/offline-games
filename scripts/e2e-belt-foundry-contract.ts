@@ -81,6 +81,47 @@ try {
     stop: null,
     side: 'buy',
   });
+  await key('page:map');
+  await key('fleet');
+  await key('ship:2');
+  await key('fleet');
+  await p.locator('[name="detail.2.name"]').fill('Pioneer');
+  await key('rename');
+  await key('stance:defend');
+  await key('follow:1');
+  await key('cargo');
+  await key('cargoItem:iron');
+  await p.locator('[name="detail.2.iron.min"]').fill('3');
+  await p.locator('[name="detail.2.iron.max"]').fill('6');
+  await key('rule');
+  await key('close');
+  await key('fleet');
+  await key('group:1');
+  await key('group:2');
+  await key('formation');
+  await p.mouse.move(300, 200);
+  await p.mouse.down();
+  await p.mouse.move(475, 200, { steps: 5 });
+  assert.equal(await p.locator('[data-ghost]').count(), 2);
+  await p.mouse.up();
+  await key('portfolio');
+  await key('cancel:1');
+  const more = (await log()).slice(7);
+  assert.deepEqual(more.slice(0, 4), [
+    { type: 'rename', ship: 2, name: 'Pioneer' },
+    { type: 'setStance', ships: [2], stance: 'defend' },
+    { type: 'follow', ship: 2, target: 1 },
+    { type: 'setStockRule', ship: 2, good: 'iron', min: 3, max: 6 },
+  ]);
+  const group = more[4];
+  assert.ok(group.type === 'move' && !group.queue);
+  assert.deepEqual(
+    group.moves.map((m) => m.ship),
+    [1, 2],
+  );
+  assert.ok(group.moves[0].x < group.moves[1].x);
+  assert.deepEqual(more[5], { type: 'cancelOrder', order: 1 });
+  await key('close');
   await key('menu');
   await key('pause');
   await key('resume');
@@ -89,7 +130,7 @@ try {
   await p.locator('.bf .home').waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    'Launcher, seven typed intents, explicit order confirmation, refusal, pause, resume and exit passed.',
+    'Launcher, thirteen typed intents, explicit order confirmation, refusal, pause, resume and exit passed.',
   );
 } finally {
   await browser.close();

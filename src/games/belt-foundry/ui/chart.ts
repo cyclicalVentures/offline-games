@@ -30,9 +30,10 @@ export function spark(tape: Print[]) {
     last = points.at(-1)!;
   return `<svg aria-hidden="true" viewBox="0 0 80 24" class="spark"><polyline stroke="${last === points[0] ? '#aec7ec' : last > points[0] ? '#42ebba' : '#ff9275'}" stroke-width="2.5" fill="none" points="${points.map((p, i) => [1 + (78 * i) / (points.length - 1), lo === hi ? 12 : 21 - ((p - lo) * 18) / (hi - lo)]).join(' ')}"/></svg>`;
 }
-export function chart(tape: Print[]) {
-  if (!tape.length) return '<p>No executions yet. Price history starts at the first trade.</p>';
-  const rows = candles(tape);
+export function chart(tape: Print[], history: ReturnType<typeof candles> = []) {
+  if (!tape.length && !history.length)
+    return '<p>No executions yet. Price history starts at the first trade.</p>';
+  const rows = history.length ? history : candles(tape);
   const high = Math.max(...rows.map((r) => r.high)),
     low = Math.min(...rows.map((r) => r.low));
   const volume = Math.max(...rows.map((r) => r.volume), 1);
