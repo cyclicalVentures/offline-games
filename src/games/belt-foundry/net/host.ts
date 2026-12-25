@@ -368,15 +368,19 @@ export class HostSession implements BeltSession {
       return;
     }
     let due = Math.floor((now - this.last) / TICK);
-    if (due > STALL) due = 1;
-    this.last = due === 1 ? now : this.last + due * TICK;
-    if (!due) return;
+    if (due <= 0) return;
+    // Keep the unused fraction of a tick across normal browser timer jitter.
+    if (due > STALL) {
+      this.last = now;
+      due = 1;
+    } else this.last += due * TICK;
+    const show = due >= SHOW || (authority.state.tick + due) % SHOW === 0;
     for (; due > 0; due--) authority.tick();
     const { state } = authority;
     this.poses.accept(posesFor(state, this.seat, 1), now);
     remote?.move(state.tick, (epoch) => posesFor(state, GUEST, epoch));
     if (state.result) void this.finish();
-    else if (state.tick % SHOW === 0) {
+    else if (show) {
       this.refresh();
       void this.store();
     }

@@ -1,5 +1,7 @@
 /** Check the evidence a player actually sees, using the host and its real projection. */
 import { expect, it } from 'vitest';
+import { HostSession } from '../src/games/belt-foundry/net/host';
+import { MemoryStore } from '../src/games/belt-foundry/net/store';
 import { Scene } from './belt-foundry/scene';
 import { hurt } from '../src/games/belt-foundry/core/damage';
 import { partCentre } from '../src/games/belt-foundry/core/hull';
@@ -134,4 +136,56 @@ it('counts down to a host replacement and only offers to follow a new arrival on
   expect(noticeText(notice)).toContain('Replacement ship arrived');
   expect(replacement(arrived, arrived)).toBeUndefined();
   c.check();
+});
+
+it('keeps a drill at 199 of 200 locked in the editor until the last repair', () => {
+  const c = new Scene(),
+    h = c.hull(),
+    drill = c.part(h, 'drill');
+  const piece = installed(c.own(h)).find((m) => m.id === drill.id)!;
+  hurt(c.state, h, drill, 1, partCentre(h, drill));
+  const ship = c.own(h);
+  expect(drill.hp).toBe(199);
+  expect(ship.modules[drill.id].health).toBeLessThan(100);
+  expect(Editor.prototype.lock.call({ ship }, piece)).toMatch(/Repair to 100%/);
+  c.until(() => drill.hp === 200, 300);
+  expect(Editor.prototype.lock.call({ ship: c.own(h) }, piece)).toBe('');
+  c.check();
+});
+
+it('keeps the HUD clock at ten ticks a second through browser timer jitter and ignores sleep', async () => {
+  let time = 0,
+    beat: () => void;
+  const host = new HostSession('solo', 'timing', 'Pilot', {
+    store: new MemoryStore(),
+    clock: {
+      now: () => time,
+      every: (_ms, cb) => {
+        beat = cb;
+        return () => {};
+      },
+    },
+    page: { hidden: false, watch: () => () => {} },
+    pair: async () => {
+      throw Error('Solo');
+    },
+  });
+  host.configure({ seed: 7, rivals: 0 });
+  await host.start();
+  try {
+    for (let i = 1; i <= 100; i++) {
+      time = i * 100 + [0, 2, 1, 0][i % 4];
+      beat!();
+    }
+    await host.save();
+    expect(host.view!.tick).toBe(100);
+    time += 30000;
+    beat!();
+    time += 100;
+    beat!();
+    await host.save();
+    expect(host.view!.tick).toBe(102);
+  } finally {
+    await host.close();
+  }
 });
