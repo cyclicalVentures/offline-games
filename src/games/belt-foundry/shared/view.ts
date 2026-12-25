@@ -91,6 +91,13 @@ export interface OwnCorpView {
   cash: number;
   /** Held for open buy orders. */
   cashHeld: number;
+  /**
+   * Every unit that is free to use, wherever it is, each counted once: in storage
+   * rooms, finished in fabricators, in the hands of bots that store or move it,
+   * and in the depot account. Not what is loaded in machines, built into modules,
+   * promised to a sell order or on its way into a machine or a building site.
+   */
+  owned: Stock;
   depot: {
     stock: Stock;
     /** The part of `stock` promised to open sell orders and bots on their way. */
@@ -173,8 +180,8 @@ export interface OwnShipView extends ShipBase {
   energy: EnergyView;
   /** Bots that live here, how many of them rest, and how many posts are staffed out of those wanted. */
   crew: { bots: number; resting: number; staffed: number; posts: number };
-  /** Materials its ghosts and damaged modules lack, beyond what is on board. */
-  missing: Stock;
+  /** Materials its ghosts and damaged modules still need, beyond what is free on board. */
+  shortfall: Stock;
 }
 
 export type ShipActivity =
@@ -304,9 +311,9 @@ export interface GhostView {
   rot: Rot;
   /** Already brought here from another ship or the depot. */
   delivered: Stock;
-  /** Still to come, whether or not anybody has it. */
-  missing: Stock;
-  /** The part of `missing` bots are carrying here now. */
+  /** Still to come, whether or not anybody has it. `materialsFor(view, ship, wanting)` says where it is. */
+  wanting: Stock;
+  /** The part of `wanting` bots are carrying here now. */
   incoming: Stock;
   /** What holds it up. `support` waits for the module that will connect it. */
   waits: 'materials' | 'support' | 'space' | 'stop';
