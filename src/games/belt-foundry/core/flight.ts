@@ -16,6 +16,7 @@ import {
 } from '../shared';
 import { total } from './bag';
 import { loading } from './crew';
+import { scrap } from './debris';
 import { cellNumbers, defOf, draw, hasCommand, holdSpace, hullOf, linksOf, motionNow, numberOf, partOf, perTick, planOf, sound, working } from './hull';
 import { notify } from './notices';
 import { ARRIVE, ORE_BIN, RECALL } from './rules';
@@ -76,8 +77,12 @@ function part(state: State, hull: Hull) {
   const [link] = linksOf(state, hull);
   const own = link.a.hull === hull.id ? link.a : link.b;
   const lock = partOf(hull, own.part);
+  const others = linksOf(state, hull).map((l) => hullOf(state, l.a.hull === hull.id ? l.b.hull : l.a.hull)!);
   state.links = state.links.filter((l) => l.a.hull !== hull.id && l.b.hull !== hull.id);
   state.topology++;
+  // A foundation without a single finished part does not hold together.
+  for (const h of [hull, ...others]) if (h.parts.every((p) => p.phase === 'planned')) scrap(state, h);
+  if (!state.hulls.includes(hull)) return;
   if (hull.route.length || !lock) return;
   // Back off a little so the two hulls stop touching.
   const away = wrapHeading(hull.heading + lock.rot * (TURN / 4));
@@ -369,7 +374,7 @@ export function berth(state: State, hull: Hull, from: Cell = hull): Pose {
       const stop = h.owner === hull.owner ? h.route.find((w) => w.kind === 'depot') : undefined;
       return !!stop && distance(stop.x, stop.y, x, y) < clear;
     });
-  const lock = hull.parts.find((p) => p.type === 'airlock' && sound(p));
+  const lock = freeAirlocks(state, hull)[0];
   const start = from.x === depot.x && from.y === depot.y ? 0 : headingTo(from.x - depot.x, from.y - depot.y);
   let pose: Pose | null = null;
   for (let ring = 0; ring < 3 && !pose; ring++)
