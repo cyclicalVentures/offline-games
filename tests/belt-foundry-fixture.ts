@@ -151,6 +151,7 @@ export const sample: View = {
   me: {
     cash: 35000,
     cashHeld: 0,
+    relief: null,
     owned: stock,
     depot: { stock: {}, held: {}, incoming: 0, capacity: 100, expansion: null },
     orders: {},

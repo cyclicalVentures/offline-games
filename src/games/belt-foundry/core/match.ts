@@ -7,6 +7,7 @@ import {
   bomOf,
   cosine,
   distance,
+  headingTo,
   pivotOf,
   sine,
   wrapHeading,
@@ -14,8 +15,10 @@ import {
   type Stock,
 } from '../shared';
 import { bag, pour } from './bag';
-import { changed, defOf } from './hull';
+import { changed, defOf, steerable } from './hull';
 import { newAccount, newBooks } from './market';
+import { notify } from './notices';
+import { blockedAt, shapeOf } from './physics';
 import { below, streamSeed } from './random';
 import { moveIn, newHull, newPart } from './refit';
 import { newMind } from './rivals';
@@ -27,6 +30,7 @@ import {
   HOME_RADIUS,
   MAP_RADIUS,
   PRACTICE_CARGO,
+  RELIEF,
   START_CARGO,
   START_CASH,
 } from './rules';
@@ -89,6 +93,8 @@ export function newMatch({ match, seed, players, practice = false }: Setup): Sta
       offersDraw: false,
       truce: 0,
       exposed: false,
+      reliefs: 0,
+      relief: null,
       nextTransfer: 1,
       transfers: [],
       bots: [],
@@ -148,6 +154,46 @@ export function newMatch({ match, seed, players, practice = false }: Setup): Sta
   }
   runSight(state, true);
   return state;
+}
+/**
+ * Nobody is out of the race for having lost every ship. The new one is the same
+ * that everybody started with, and arrives in the middle of the safe zone.
+ */
+export function runRelief(state: State) {
+  if (state.tick % 10 || state.practice) return;
+  for (const corp of state.corps) {
+    const own = state.hulls.filter((h) => h.owner === corp.seat);
+    // Whoever took the last command module apart still has everything it takes to build one.
+    if (corp.conceded || own.some(steerable) || (corp.exposed && own.length)) {
+      corp.relief = null;
+      continue;
+    }
+    corp.relief ??= state.tick + RELIEF * (corp.reliefs + 1);
+    if (state.tick < corp.relief) continue;
+    const home = state.world.zones[corp.seat];
+    const hull = assemble(state, corp.seat, STARTER.name, STARTER.modules, START_CARGO);
+    const heading = headingTo(-home.x, -home.y);
+    const shape = shapeOf(hull);
+    // Outwards from the middle until nothing is in the way.
+    for (let i = 0; i < 60; i++) {
+      const angle = wrapHeading(i * 11_000);
+      const far = i * 3 * CELL;
+      Object.assign(hull, {
+        x: Math.round(home.x + cosine(angle) * far),
+        y: Math.round(home.y + sine(angle) * far),
+        heading,
+        moved: state.tick,
+      });
+      if (!blockedAt(state, hull, shape)) break;
+    }
+    for (const part of hull.parts) {
+      pour(state.ledger.arrived, part.made);
+      if (part.store) for (const stack of part.store) if (stack) state.ledger.arrived[stack[0]] += stack[1];
+    }
+    corp.reliefs++;
+    corp.relief = null;
+    notify(state, corp.seat, { code: 'relief', urgent: true, ship: hull.id });
+  }
 }
 /** In the lesson the first rock lies right in front of the ship. */
 function bringClose(state: State, hull: Hull) {
