@@ -37,8 +37,7 @@ export function headingTo(dx: number, dy: number): number {
   let angle = (r * (0.9724 - 0.1919 * r * r) * (TURN / 2)) / PI;
   if (ay > ax) angle = QUARTER - angle;
   const length = Math.sqrt(ax * ax + ay * ay);
-  for (let i = 0; i < 2; i++)
-    angle += (((ay * cosine(angle) - ax * sine(angle)) / length) * (TURN / 2)) / PI;
+  for (let i = 0; i < 2; i++) angle += (((ay * cosine(angle) - ax * sine(angle)) / length) * (TURN / 2)) / PI;
   if (dx < 0) angle = TURN / 2 - angle;
   if (dy < 0) angle = TURN - angle;
   return wrapHeading(Math.round(angle));

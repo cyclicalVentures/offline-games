@@ -32,7 +32,8 @@ import { scatter, scrap } from './debris';
 
 export type Answer = { ok: true; made: Outcome | null } | { ok: false; code: RejectCode; module?: number };
 const done: Answer = { ok: true, made: null };
-const no = (code: RejectCode, module?: number): Answer => (module === undefined ? { ok: false, code } : { ok: false, code, module });
+const no = (code: RejectCode, module?: number): Answer =>
+  module === undefined ? { ok: false, code } : { ok: false, code, module };
 
 /**
  * Applies one command for one seat, completely or not at all. Every number in it
@@ -61,7 +62,11 @@ export function perform(state: State, seat: number, command: Command): Answer {
         const last = queue ? hull.route.at(-1) : undefined;
         // Without a chosen heading the ship keeps facing the way it travels.
         const from = last ?? hull;
-        head(hull, { kind: 'move', x, y, heading: heading ?? travel(from, x, y, hull.heading), target: null }, queue);
+        head(
+          hull,
+          { kind: 'move', x, y, heading: heading ?? travel(from, x, y, hull.heading), target: null },
+          queue,
+        );
       }
       return done;
     }
@@ -112,7 +117,11 @@ export function perform(state: State, seat: number, command: Command): Answer {
       if (problem) return no(problem);
       if (!target) return no('noTarget');
       if (target === hull) return no('cannotFollow');
-      head(hull!, { kind: 'follow', x: target.x, y: target.y, heading: target.heading, target: target.id }, false);
+      head(
+        hull!,
+        { kind: 'follow', x: target.x, y: target.y, heading: target.heading, target: target.id },
+        false,
+      );
       return done;
     }
     case 'undoWaypoint': {
@@ -179,7 +188,10 @@ export function perform(state: State, seat: number, command: Command): Answer {
       // A recipe picked before the factory is finished waits for it.
       part.factory ??= { good: null, next: null, limit: null, left: 0, retool: 0, recent: Array(12).fill(0) };
       part.factory.limit = command.limit;
-      if (part.phase === 'planned' || (part.factory.good === null && !part.factory.left && !part.factory.retool)) {
+      if (
+        part.phase === 'planned' ||
+        (part.factory.good === null && !part.factory.left && !part.factory.retool)
+      ) {
         part.factory.good = good;
         part.factory.next = null;
       } else part.factory.next = good === part.factory.good ? null : { good };
@@ -204,7 +216,8 @@ export function perform(state: State, seat: number, command: Command): Answer {
       const other = command.with === 'depot' ? null : own(command.with);
       if (command.with !== 'depot') {
         if (!other) return no('noTarget');
-        if (!linksOf(state, hull).some((l) => l.a.hull === other.id || l.b.hull === other.id)) return no('notDocked');
+        if (!linksOf(state, hull).some((l) => l.a.hull === other.id || l.b.hull === other.id))
+          return no('notDocked');
       }
       if (hull.transfers.length >= MAX_TRANSFERS) return no('tooManyTransfers');
       const aboard = available(hull);
@@ -255,7 +268,8 @@ export function perform(state: State, seat: number, command: Command): Answer {
       const hull = own(command.ship);
       if (!hull) return no('noShip');
       const layout = inspect([...hull.parts.map(asPlaced), ...command.modules], state.project);
-      if (!layout.buildable) return no('badLayout', layout.issues.find((i) => i.module !== undefined)?.module);
+      if (!layout.buildable)
+        return no('badLayout', layout.issues.find((i) => i.module !== undefined)?.module);
       const added = command.modules.map(newPart);
       if (blocked(state, hull, [...hull.parts, ...added])) return no('obstructed');
       hull.parts.push(...added);
@@ -270,10 +284,12 @@ export function perform(state: State, seat: number, command: Command): Answer {
       const going = new Set(parts as Part[]);
       const rest = hull.parts.filter((p) => !going.has(p) && p.phase !== 'removing');
       if (!rest.some((p) => p.phase === 'built')) return no('keepsHull');
-      if (inspect(rest.map(asPlaced), state.project).issues.some((i) => i.code === 'detached')) return no('keepsHull');
+      if (inspect(rest.map(asPlaced), state.project).issues.some((i) => i.code === 'detached'))
+        return no('keepsHull');
       const linked = linksOf(state, hull).map((l) => (l.a.hull === hull.id ? l.a.part : l.b.part));
       if (parts.some((p) => linked.includes(p!.id))) return no('docked');
-      const beds = (h: Hull) => h.parts.some((p) => p.phase === 'built' && !!defOf(p).robots && !going.has(p));
+      const beds = (h: Hull) =>
+        h.parts.some((p) => p.phase === 'built' && !!defOf(p).robots && !going.has(p));
       if (parts.some((p) => defOf(p!).robots) && !hullsOf(state, seat).some(beds)) return no('lastQuarters');
       for (const part of going) drop(hull, part);
       changed(state, hull);
@@ -296,7 +312,8 @@ export function perform(state: State, seat: number, command: Command): Answer {
       if (hullsOf(state, seat).length >= MAX_SHIPS) return no('tooManyShips');
       const { modules, name } = command.blueprint;
       const layout = inspect(modules, state.project);
-      if (!layout.buildable) return no('badLayout', layout.issues.find((i) => i.module !== undefined)?.module);
+      if (!layout.buildable)
+        return no('badLayout', layout.issues.find((i) => i.module !== undefined)?.module);
       const lock = modules[command.connect] as Placed | undefined;
       const door = freeAirlocks(state, parent).find((p) => p.id === command.airlock);
       if (!door || lock?.type !== 'airlock') return no('noAirlock');
@@ -332,17 +349,29 @@ export function perform(state: State, seat: number, command: Command): Answer {
     }
     case 'placeOrder': {
       const { kind, side, qty, limit, stop, maxSpend } = command;
-      const placed = placeOrder(state, seat, { kind, side, good: indexOf[command.good], qty, limit, stop, maxSpend });
+      const placed = placeOrder(state, seat, {
+        kind,
+        side,
+        good: indexOf[command.good],
+        qty,
+        limit,
+        stop,
+        maxSpend,
+      });
       if (!placed.ok) return no(placed.code);
       const { order } = placed;
       const open = order.state === 'open' || order.state === 'waiting' ? order.qty - order.filled : 0;
-      return { ok: true, made: { type: 'order', order: open ? order.id : null, filled: order.filled, cash: order.cash, open } };
+      return {
+        ok: true,
+        made: { type: 'order', order: open ? order.id : null, filled: order.filled, cash: order.cash, open },
+      };
     }
     case 'cancelOrder':
       return cancelOrder(state, seat, command.order) ? done : no('noOrder');
     case 'concede': {
       corp.conceded = true;
-      for (const other of state.corps) if (other !== corp) notify(state, other.seat, { code: 'conceded', urgent: false, seat });
+      for (const other of state.corps)
+        if (other !== corp) notify(state, other.seat, { code: 'conceded', urgent: false, seat });
       const racing = state.corps.filter((c) => !c.conceded);
       if (!racing.some((c) => c.human)) state.result = { tick: state.tick, winners: [], reason: 'conceded' };
       return done;
@@ -350,8 +379,10 @@ export function perform(state: State, seat: number, command: Command): Answer {
     case 'offerDraw': {
       corp.offersDraw = command.on;
       if (command.on)
-        for (const other of state.corps) if (other !== corp) notify(state, other.seat, { code: 'drawOffered', urgent: false, seat });
-      if (state.corps.every((c) => c.conceded || c.offersDraw)) state.result = { tick: state.tick, winners: [], reason: 'draw' };
+        for (const other of state.corps)
+          if (other !== corp) notify(state, other.seat, { code: 'drawOffered', urgent: false, seat });
+      if (state.corps.every((c) => c.conceded || c.offersDraw))
+        state.result = { tick: state.tick, winners: [], reason: 'draw' };
       return done;
     }
     case 'setStance':

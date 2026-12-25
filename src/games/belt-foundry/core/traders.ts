@@ -31,7 +31,12 @@ export const priceStep = (good: number) => STEPS.filter((s) => s <= reference[go
 export function traderAccounts(): Account[] {
   const makers = MAKERS.map(({ cash, capacity, stock, spread }) => {
     const account = newAccount('maker', cash, capacity, bag(stock));
-    const memory: MakerMemory = { anchor: [...reference], target: bag(stock), seen: GOODS.map(() => 0), spread };
+    const memory: MakerMemory = {
+      anchor: [...reference],
+      target: bag(stock),
+      seen: GOODS.map(() => 0),
+      spread,
+    };
     account.memory = memory;
     return account;
   });
@@ -69,11 +74,21 @@ export const marginal = (anchor: number, target: number, held: number) =>
  * One price per unit, so buying several units and selling them straight back
  * always costs money. Every quote is a real order with cash or stock behind it.
  */
-export function ladder(memory: MakerMemory, good: number, held: number, side: 'buy' | 'sell', most: number): [price: number, qty: number][] {
+export function ladder(
+  memory: MakerMemory,
+  good: number,
+  held: number,
+  side: 'buy' | 'sell',
+  most: number,
+): [price: number, qty: number][] {
   const step = priceStep(good);
   const levels: [number, number][] = [];
   for (let i = 1; i <= most; i++) {
-    const at = marginal(memory.anchor[good], memory.target[good], side === 'sell' ? held - i + 0.5 : held + i - 0.5);
+    const at = marginal(
+      memory.anchor[good],
+      memory.target[good],
+      side === 'sell' ? held - i + 0.5 : held + i - 0.5,
+    );
     const price =
       side === 'sell'
         ? Math.ceil((at * (1 + memory.spread)) / step) * step
@@ -106,14 +121,27 @@ function quote(state: State, owner: number, account: Account, good: number) {
   }
   const same = (side: 'buy' | 'sell', wanted: [number, number][]) => {
     const now = mine.filter((o) => o.side === side);
-    return now.length === wanted.length && now.every((o, i) => o.limit === wanted[i][0] && o.qty - o.filled === wanted[i][1]);
+    return (
+      now.length === wanted.length &&
+      now.every((o, i) => o.limit === wanted[i][0] && o.qty - o.filled === wanted[i][1])
+    );
   };
   if (same('sell', asks) && same('buy', bids)) return;
   for (const order of mine) cancelOrder(state, owner, order.id);
-  for (const [limit, qty] of asks) placeOrder(state, owner, { kind: 'limit', side: 'sell', good, qty, limit, stop: null, maxSpend: null });
+  for (const [limit, qty] of asks)
+    placeOrder(state, owner, { kind: 'limit', side: 'sell', good, qty, limit, stop: null, maxSpend: null });
   for (const [limit, qty] of bids) {
     const n = Math.min(qty, freeSpace(state, owner), Math.floor(freeCash(account) / limit));
-    if (n > 0) placeOrder(state, owner, { kind: 'limit', side: 'buy', good, qty: n, limit, stop: null, maxSpend: null });
+    if (n > 0)
+      placeOrder(state, owner, {
+        kind: 'limit',
+        side: 'buy',
+        good,
+        qty: n,
+        limit,
+        stop: null,
+        maxSpend: null,
+      });
   }
 }
 
@@ -144,16 +172,23 @@ function speculate(state: State, owner: number, account: Account, good: number) 
   const memory = account.memory as QuantMemory;
   const book = state.books[good];
   for (const [tick, price, qty] of book.trades)
-    if (tick > memory.seen[good]) memory.fair[good] = Math.round(memory.fair[good] + (price - memory.fair[good]) * Math.min(0.25, qty * 0.02));
+    if (tick > memory.seen[good])
+      memory.fair[good] = Math.round(
+        memory.fair[good] + (price - memory.fair[good]) * Math.min(0.25, qty * 0.02),
+      );
   memory.seen[good] = state.tick;
-  const news = state.contracts.find((c) => c.good === good && (c.state === 'announced' || c.state === 'open') && c.filled < c.qty);
+  const news = state.contracts.find(
+    (c) => c.good === good && (c.state === 'announced' || c.state === 'open') && c.filled < c.qty,
+  );
   const fair = news ? Math.max(memory.fair[good], Math.round(news.price * 0.9)) : memory.fair[good];
   const held = freeGoods(state, owner, good);
   const [bid] = book.bids,
     [ask] = book.asks;
   if (held > 0 && bid && bid.owner !== owner) {
     const old = state.tick - memory.bought[good] > 3000;
-    const profit = bid.limit >= memory.paid[good] * (1 + memory.margin) || (news?.state === 'open' && bid.limit > memory.paid[good]);
+    const profit =
+      bid.limit >= memory.paid[good] * (1 + memory.margin) ||
+      (news?.state === 'open' && bid.limit > memory.paid[good]);
     if (profit || (old && bid.limit >= memory.paid[good] * 0.8)) {
       placeOrder(state, owner, {
         kind: 'market',
@@ -171,7 +206,15 @@ function speculate(state: State, owner: number, account: Account, good: number) 
   const most = Math.min(4, freeSpace(state, owner), Math.floor(freeCash(account) / 3 / ask.limit));
   if (most <= 0 || held >= 8) return;
   const limit = Math.floor(fair * (1 - memory.margin));
-  const placed = placeOrder(state, owner, { kind: 'market', side: 'buy', good, qty: most, limit, stop: null, maxSpend: null });
+  const placed = placeOrder(state, owner, {
+    kind: 'market',
+    side: 'buy',
+    good,
+    qty: most,
+    limit,
+    stop: null,
+    maxSpend: null,
+  });
   if (!placed.ok || !placed.order.filled) return;
   const { filled, cash } = placed.order;
   memory.paid[good] = Math.round((memory.paid[good] * held + cash) / (held + filled));
@@ -186,7 +229,13 @@ function runContracts(state: State) {
     if (contract.state === 'hidden' && state.tick >= contract.announced) {
       contract.state = 'announced';
       for (const corp of state.corps)
-        notify(state, corp.seat, { code: 'contractPosted', urgent: false, good: contract.good, n: contract.qty, price: contract.price });
+        notify(state, corp.seat, {
+          code: 'contractPosted',
+          urgent: false,
+          good: contract.good,
+          n: contract.qty,
+          price: contract.price,
+        });
     }
     if (contract.state === 'announced' && state.tick >= contract.opens) {
       const budget = contract.qty * contract.price;
@@ -232,9 +281,17 @@ function runContracts(state: State) {
     contract.order = null;
     contract.state = contract.filled >= contract.qty ? 'filled' : 'closed';
     if (contract.state === 'filled')
-      for (const corp of state.corps) notify(state, corp.seat, { code: 'contractFilled', urgent: false, good: contract.good, n: contract.qty });
+      for (const corp of state.corps)
+        notify(state, corp.seat, {
+          code: 'contractFilled',
+          urgent: false,
+          good: contract.good,
+          n: contract.qty,
+        });
   }
-  state.contracts = state.contracts.filter((c) => (c.state !== 'filled' && c.state !== 'closed') || state.tick - c.closes < 6000);
+  state.contracts = state.contracts.filter(
+    (c) => (c.state !== 'filled' && c.state !== 'closed') || state.tick - c.closes < 6000,
+  );
   if (!state.contracts.some((c) => c.state === 'hidden')) state.contracts.push(nextContract(state));
 }
 function nextContract(state: State): Contract {
@@ -243,9 +300,25 @@ function nextContract(state: State): Contract {
   const { kinds, wait, notice, open } = CONTRACTS;
   const { good, n } = kinds[below(state.streams, S, kinds.length)];
   const announced = last + Math.round(between(state.streams, S, wait * 0.75, wait * 1.25));
-  return contractFor(state, good, n, between(state.streams, S, 1.4, 1.65), announced, announced + notice, announced + notice + open);
+  return contractFor(
+    state,
+    good,
+    n,
+    between(state.streams, S, 1.4, 1.65),
+    announced,
+    announced + notice,
+    announced + notice + open,
+  );
 }
-export function contractFor(state: { contracts: Contract[] }, good: Good, qty: number, over: number, announced: number, opens: number, closes: number): Contract {
+export function contractFor(
+  state: { contracts: Contract[] },
+  good: Good,
+  qty: number,
+  over: number,
+  announced: number,
+  opens: number,
+  closes: number,
+): Contract {
   const g = indexOf[good];
   const step = priceStep(g);
   return {

@@ -1,15 +1,7 @@
 import type { Sector, Stock } from './goods';
 import { CELL } from './units';
 
-export const GROUPS = [
-  'structure',
-  'core',
-  'movement',
-  'industry',
-  'sensors',
-  'combat',
-  'project',
-] as const;
+export const GROUPS = ['structure', 'core', 'movement', 'industry', 'sensors', 'combat', 'project'] as const;
 export type ModuleGroup = (typeof GROUPS)[number];
 
 /** One robot carries this many units of a single good, or one energy packet. */

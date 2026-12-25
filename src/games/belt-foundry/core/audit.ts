@@ -26,7 +26,13 @@ export function problems(state: State): string[] {
   const have = inventory(state);
   for (let g = 0; g < KINDS; g++) {
     const should =
-      ledger.start[g] + ledger.arrived[g] + ledger.produced[g] - ledger.consumed[g] - ledger.exported[g] - ledger.departed[g] - ledger.fired[g];
+      ledger.start[g] +
+      ledger.arrived[g] +
+      ledger.produced[g] -
+      ledger.consumed[g] -
+      ledger.exported[g] -
+      ledger.departed[g] -
+      ledger.fired[g];
     if (have[g] !== should) list.push(`${GOODS[g]}: ${have[g]} exist, the ledger says ${should}`);
   }
   const cash = state.accounts.reduce((sum, a) => sum + a.cash, 0);
@@ -35,17 +41,23 @@ export function problems(state: State): string[] {
   for (const hull of state.hulls) for (const part of hull.parts) energy += part.energy;
   for (const corp of state.corps) for (const w of corp.workers) energy += w.packet;
   if (energy !== ledger.energyMade - ledger.energyUsed - ledger.energyLost)
-    list.push(`energy is ${energy}, the ledger says ${ledger.energyMade - ledger.energyUsed - ledger.energyLost}`);
+    list.push(
+      `energy is ${energy}, the ledger says ${ledger.energyMade - ledger.energyUsed - ledger.energyLost}`,
+    );
 
   for (const hull of state.hulls) {
-    if (planOf(hull).byId.size !== hull.parts.length) list.push(`hull ${hull.id} has two parts with one number`);
+    if (planOf(hull).byId.size !== hull.parts.length)
+      list.push(`hull ${hull.id} has two parts with one number`);
     for (const part of hull.parts) {
       const def = MODULES[part.type];
       const bins = [part.made, part.hold, part.input, part.output].filter((b) => b !== null);
-      if (bins.some((b) => b.some((n) => n < 0 || !Number.isInteger(n)))) list.push(`hull ${hull.id} part ${part.id} has a bad count`);
-      if (part.hold && part.hold.reduce((a, b) => a + b, 0) > (def.hold ?? 0)) list.push(`hull ${hull.id} hold ${part.id} is over full`);
+      if (bins.some((b) => b.some((n) => n < 0 || !Number.isInteger(n))))
+        list.push(`hull ${hull.id} part ${part.id} has a bad count`);
+      if (part.hold && part.hold.reduce((a, b) => a + b, 0) > (def.hold ?? 0))
+        list.push(`hull ${hull.id} hold ${part.id} is over full`);
       const store = def.energy?.store ?? def.reactor?.store ?? def.capacitor?.store ?? 0;
-      if (part.energy < 0 || part.energy > store || !Number.isInteger(part.energy)) list.push(`hull ${hull.id} part ${part.id} energy ${part.energy}`);
+      if (part.energy < 0 || part.energy > store || !Number.isInteger(part.energy))
+        list.push(`hull ${hull.id} part ${part.id} energy ${part.energy}`);
     }
   }
   for (const corp of state.corps) {
@@ -71,7 +83,8 @@ export function problems(state: State): string[] {
   for (const { a, b } of state.links)
     for (const end of [a, b]) {
       const hull = hullOf(state, end.hull);
-      if (!hull || !partOf(hull, end.part)) list.push(`a link points at a missing airlock on hull ${end.hull}`);
+      if (!hull || !partOf(hull, end.part))
+        list.push(`a link points at a missing airlock on hull ${end.hull}`);
     }
   return list;
 }

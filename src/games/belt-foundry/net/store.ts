@@ -26,12 +26,11 @@ export interface Checkpoint {
 export interface Slot extends Omit<SaveSlot, 'problem'> {
   /** The other phone's verified identity by seat, so nobody else can take its place. */
   devices: (string | null)[];
-  /** Whatever the session needs back besides the match itself. */
-  table: string;
 }
-/** A guest's unanswered commands and the newest view, never a full match. */
+/** What a guest keeps: orders the host has not answered. Never a match. */
 export interface GuestNotes {
   pending: Envelope[];
+  /** The number for the next order. */
   next: number;
 }
 
@@ -46,13 +45,26 @@ export interface Write {
 export interface Store {
   commit(match: string, write: Write): Promise<void>;
   list(): Promise<Slot[]>;
-  load(match: string): Promise<{ slot: Slot; checkpoint: Checkpoint | null; journal: Entry[]; guest: GuestNotes | null } | null>;
+  load(
+    match: string,
+  ): Promise<{
+    slot: Slot;
+    checkpoint: Checkpoint | null;
+    journal: Entry[];
+    guest: GuestNotes | null;
+  } | null>;
   remove(match: string): Promise<void>;
+  /** Claims a match for this page until the returned function is called. Throws if another page has it. */
+  hold(match: string): Promise<() => void>;
 }
+const TAKEN = 'That match is already open in another window.';
 
 /** Forgets everything when the page closes. For tests and private browsing. */
 export class MemoryStore implements Store {
-  private rows = new Map<string, { slot?: Slot; checkpoint?: Checkpoint; journal: Entry[]; guest?: GuestNotes }>();
+  private rows = new Map<
+    string,
+    { slot?: Slot; checkpoint?: Checkpoint; journal: Entry[]; guest?: GuestNotes }
+  >();
   /** Tests set this to fail or delay a commit at an exact moment. */
   before: ((match: string, write: Write) => Promise<void> | void) | null = null;
   after: ((match: string, write: Write) => Promise<void> | void) | null = null;
@@ -67,7 +79,8 @@ export class MemoryStore implements Store {
       row.checkpoint = copy.checkpoint;
       row.journal = row.journal.filter((e) => e.n > copy.checkpoint!.after);
     }
-    for (const entry of copy.journal ?? []) if (entry.n > (row.checkpoint?.after ?? 0)) row.journal.push(entry);
+    for (const entry of copy.journal ?? [])
+      if (entry.n > (row.checkpoint?.after ?? 0)) row.journal.push(entry);
     this.rows.set(match, row);
     await this.after?.(match, copy);
   }
@@ -77,10 +90,21 @@ export class MemoryStore implements Store {
   async load(match: string) {
     const row = this.rows.get(match);
     if (!row?.slot) return null;
-    return structuredClone({ slot: row.slot, checkpoint: row.checkpoint ?? null, journal: row.journal, guest: row.guest ?? null });
+    return structuredClone({
+      slot: row.slot,
+      checkpoint: row.checkpoint ?? null,
+      journal: row.journal,
+      guest: row.guest ?? null,
+    });
   }
   async remove(match: string) {
     this.rows.delete(match);
+  }
+  private held = new Set<string>();
+  async hold(match: string) {
+    if (this.held.has(match)) throw Error(TAKEN);
+    this.held.add(match);
+    return () => void this.held.delete(match);
   }
 }
 
@@ -117,10 +141,17 @@ export class BrowserStore implements Store {
     }));
   }
   private async run<T>(mode: IDBTransactionMode, work: (t: IDBTransaction) => () => T): Promise<T> {
-    const db = await this.open();
-    return new Promise((resolve, reject) => {
+    const begin = async () => {
+      const db = await this.open();
       const stores = ['slots', 'checkpoints', 'guests', 'journal'];
-      const t = db.transaction(stores, mode, mode === 'readwrite' ? { durability: 'strict' } : {});
+      return db.transaction(stores, mode, mode === 'readwrite' ? { durability: 'strict' } : {});
+    };
+    const t = await begin().catch(() => {
+      // A phone can cut the connection to its database while the app sleeps.
+      this.opening = null;
+      return begin();
+    });
+    return new Promise((resolve, reject) => {
       const read = work(t);
       t.oncomplete = () => resolve(read());
       t.onerror = t.onabort = () => reject(t.error ?? Error('This phone could not save.'));
@@ -170,6 +201,16 @@ export class BrowserStore implements Store {
       t.objectStore('guests').delete(match);
       t.objectStore('journal').delete(IDBKeyRange.bound([match, 0], [match, Infinity]));
       return () => undefined;
+    });
+  }
+  hold(match: string): Promise<() => void> {
+    if (!navigator.locks) return Promise.resolve(() => {});
+    return new Promise((resolve, reject) => {
+      // A page that is just closing lets go within a moment.
+      const signal = AbortSignal.timeout(2000);
+      navigator.locks
+        .request(`${NAME}:${match}`, { signal }, () => new Promise<void>((release) => resolve(release)))
+        .catch(() => reject(Error(TAKEN)));
     });
   }
 }

@@ -21,7 +21,8 @@ export function share<T>(prev: unknown, next: T): T {
   for (const key of keys) {
     const old = prev[key];
     const value = share(old, next[key]);
-    if (value !== next[key]) (copy ??= (Array.isArray(next) ? [...next] : { ...next }) as Fields)[key] = value;
+    if (value !== next[key])
+      (copy ??= (Array.isArray(next) ? [...next] : { ...next }) as Fields)[key] = value;
     if (value !== old || !Object.hasOwn(prev, key)) same = false;
   }
   return (same ? prev : (copy ?? next)) as T;
@@ -58,7 +59,8 @@ export function diff(prev: unknown, next: unknown): Patch | null {
 /** Builds the next view. Never changes the old one. */
 export function applyPatch(prev: unknown, patch: Patch): unknown {
   if (patch[0] === 0) return patch[1];
-  if (!isObject(prev) || Array.isArray(prev) !== (patch[0] === 2)) throw Error('A change does not fit the last view.');
+  if (!isObject(prev) || Array.isArray(prev) !== (patch[0] === 2))
+    throw Error('A change does not fit the last view.');
   const next = (Array.isArray(prev) ? [...prev] : { ...prev }) as Fields;
   for (const [key, change] of Object.entries(patch[1])) {
     if (change[0] !== 0 && !Object.hasOwn(prev, key)) throw Error('A change does not fit the last view.');

@@ -24,9 +24,11 @@ export class Authority {
   private entry = 0;
   private copied = 0;
   private wantCopy = true;
-  private writing: Promise<void> | null = null;
-  private waiting: { n: number; resolve: (receipt: Receipt) => void; receipt: Receipt }[] = [];
   private changedSlot = false;
+  private writing: Promise<void> = Promise.resolve();
+  /** The next round of writing, while it has not begun. */
+  private queued: Promise<void> | null = null;
+  private waiting: { resolve: (receipt: Receipt) => void; receipt: Receipt }[] = [];
   /** Set while the phone cannot store the match. Play must stand still. */
   failure = '';
   savedTick = 0;
@@ -36,18 +38,18 @@ export class Authority {
     readonly seats: SeatLog[],
     private slot: Slot,
     private readonly store: Store,
-    /** Called after every commit, with the answers that are now safe to send. */
-    private readonly committed: () => void = () => {},
+    /** Called once every order so far is stored, right before the answers go out. */
+    public committed: () => void = () => {},
   ) {}
 
-  static async restore(store: Store, match: string, committed?: () => void): Promise<Authority> {
+  static async restore(store: Store, match: string): Promise<Authority> {
     const row = await store.load(match);
     if (!row?.checkpoint) throw Error('That match is not saved on this phone.');
     const { slot, checkpoint, journal } = row;
     if (checkpoint.rules !== RULES && (journal.length || !checkpoint.rules.startsWith(SCHEMA + '.')))
       throw Error('That match was saved by another version of the game.');
     const state = JSON.parse(checkpoint.state) as State;
-    const authority = new Authority(state, checkpoint.seats, slot, store, committed);
+    const authority = new Authority(state, checkpoint.seats, slot, store);
     authority.entry = checkpoint.after;
     // The same steps and commands in the same order lead to the same match.
     for (const { n, tick, action } of journal) {
@@ -55,7 +57,8 @@ export class Authority {
       if (action) {
         const { envelope, receipt } = action;
         const again = authority.apply(envelope);
-        if (JSON.stringify(again) !== JSON.stringify(receipt)) throw Error('The saved match does not add up.');
+        if (JSON.stringify(again) !== JSON.stringify(receipt))
+          throw Error('The saved match does not add up.');
       }
       authority.entry = n;
     }
@@ -88,13 +91,13 @@ export class Authority {
     if (known) {
       if (known.hash !== hash) return Promise.resolve(refuse('idReused'));
       // The first answer may still be on its way to storage.
-      const pending = this.waiting.find((w) => w.receipt.id === id);
-      return pending ? new Promise((resolve) => this.waiting.push({ ...pending, resolve })) : Promise.resolve(known.receipt);
+      if (!this.waiting.some((w) => w.receipt.id === id)) return Promise.resolve(known.receipt);
+      return new Promise((resolve) => this.waiting.push({ resolve, receipt: known.receipt }));
     }
     if (seq <= log.last) return Promise.resolve(refuse('expired'));
     const receipt = this.apply(envelope);
     this.log({ envelope, receipt });
-    return new Promise((resolve) => this.waiting.push({ n: this.entry, resolve, receipt }));
+    return new Promise((resolve) => this.waiting.push({ resolve, receipt }));
   }
   /** The sequence number a seat should use next. */
   next = (seat: number) => this.seats[seat].last + 1;
@@ -123,42 +126,69 @@ export class Authority {
     return this.slot;
   }
 
-  /** Stores everything that is waiting. One write runs at a time. */
-  async flush(exact = false): Promise<void> {
+  /** Different whenever there may be something new to show. */
+  get version() {
+    return this.state.tick + '.' + this.entry;
+  }
+  /** True while an order has changed the match but is not stored yet. Nobody may see it. */
+  get unsaved() {
+    return this.queue.some((e) => e.action);
+  }
+
+  /**
+   * Stores everything that is waiting. One write runs at a time, and orders that
+   * arrive meanwhile go into the next one before anything is shown or answered.
+   */
+  flush(exact = false): Promise<void> {
     if (exact) this.wantCopy = true;
-    while (this.writing) await this.writing.catch(() => {});
-    if (!this.queue.length && !this.wantCopy && !this.changedSlot) return;
+    // Everyone who asks during a write shares the one after it.
+    this.queued ??= this.writing = this.writing
+      .catch(() => {})
+      .then(async () => {
+        this.queued = null;
+        while (this.queue.length || this.wantCopy || this.changedSlot) {
+          await this.write();
+          if (!this.unsaved) break;
+        }
+      });
+    return this.queued;
+  }
+
+  private async write() {
     const journal = this.queue;
-    const tick = this.state.tick;
+    const { tick } = this.state;
     const write: Write = { journal };
     if (this.wantCopy) {
       write.checkpoint = this.copy();
       write.journal = [];
     }
     if (this.wantCopy || this.changedSlot)
-      write.slot = this.slot = { ...this.slot, tick, updated: Date.now(), phase: this.state.result ? 'over' : 'playing' };
+      write.slot = this.slot = {
+        ...this.slot,
+        tick,
+        updated: Date.now(),
+        phase: this.state.result ? 'over' : 'playing',
+      };
     const upTo = this.entry;
-    this.writing = this.store.commit(this.state.match, write);
+    this.wantCopy = this.changedSlot = false;
     try {
-      await this.writing;
+      await this.store.commit(this.state.match, write);
     } catch (error) {
+      this.wantCopy ||= !!write.checkpoint;
+      this.changedSlot ||= !!write.slot;
       this.failure = error instanceof Error && error.message ? error.message : 'This phone could not save.';
       throw error;
-    } finally {
-      this.writing = null;
     }
     this.failure = '';
     this.queue = this.queue.filter((e) => e.n > upTo);
-    if (write.checkpoint) {
-      this.wantCopy = false;
-      this.copied = tick;
-    }
-    this.changedSlot = false;
+    if (write.checkpoint) this.copied = tick;
     this.savedTick = write.checkpoint ? tick : (journal.at(-1)?.tick ?? this.savedTick);
-    const safe = this.waiting.filter((w) => w.n <= upTo);
-    this.waiting = this.waiting.filter((w) => w.n > upTo);
-    for (const { resolve, receipt } of safe) resolve(receipt);
+    if (this.unsaved) return;
+    // Show the result first, so an answer never arrives before what it talks about.
     this.committed();
+    const answers = this.waiting;
+    this.waiting = [];
+    for (const { resolve, receipt } of answers) resolve(receipt);
   }
 
   private copy(): Checkpoint {

@@ -43,7 +43,11 @@ export function anyCommand(view: View, streams: Streams): Command {
   };
   switch (n(34)) {
     case 0:
-      return { type: 'move', moves: [{ ship, x: spot(), y: spot(), heading: maybe(0.5) ? n(TURN) : null }], queue };
+      return {
+        type: 'move',
+        moves: [{ ship, x: spot(), y: spot(), heading: maybe(0.5) ? n(TURN) : null }],
+        queue,
+      };
     case 1:
       return { type: 'move', moves: own.map((id) => ({ ship: id, ...near(), heading: null })), queue };
     case 2:
@@ -75,7 +79,13 @@ export function anyCommand(view: View, streams: Streams): Command {
     case 15:
     case 16: {
       const works = modules.filter((id) => mine!.modules[id].factory);
-      return { type: 'setRecipe', ship, module: one(works) ?? module, good: maybe(0.1) ? null : one(MADE), limit: maybe(0.3) ? 1 + n(20) : null };
+      return {
+        type: 'setRecipe',
+        ship,
+        module: one(works) ?? module,
+        good: maybe(0.1) ? null : one(MADE),
+        limit: maybe(0.3) ? 1 + n(20) : null,
+      };
     }
     case 17: {
       const min = maybe(0.5) ? n(12) : null;
@@ -85,12 +95,24 @@ export function anyCommand(view: View, streams: Streams): Command {
     case 19: {
       const other = mine?.docked.length && maybe(0.5) ? one(mine.docked) : ('depot' as const);
       const load = maybe(0.6) ? some(view.me.depot.stock) : {};
-      return { type: 'transfer', ship, with: other, load, unload: maybe(0.6) || !Object.keys(load).length ? some(mine?.cargo.stock ?? {}) : {} };
+      return {
+        type: 'transfer',
+        ship,
+        with: other,
+        load,
+        unload: maybe(0.6) || !Object.keys(load).length ? some(mine?.cargo.stock ?? {}) : {},
+      };
     }
     case 20:
-      return { type: 'cancelTransfer', ship, transfer: one(Object.keys(mine?.transfers ?? {}).map(Number)) ?? n(20) };
+      return {
+        type: 'cancelTransfer',
+        ship,
+        transfer: one(Object.keys(mine?.transfers ?? {}).map(Number)) ?? n(20),
+      };
     case 21:
-      return maybe(0.3) ? { type: 'jettison', ship, stock: some(mine?.cargo.stock ?? {}) } : { type: 'cancelOrder', order: n(60) };
+      return maybe(0.3)
+        ? { type: 'jettison', ship, stock: some(mine?.cargo.stock ?? {}) }
+        : { type: 'cancelOrder', order: n(60) };
     case 22:
     case 23: {
       const anchor = mine?.modules[module];
@@ -119,7 +141,9 @@ export function anyCommand(view: View, streams: Streams): Command {
       return { type: 'buildShip', parent: ship, airlock: one(locks) ?? 0, blueprint: STARTER, connect };
     }
     case 27:
-      return maybe(0.2) ? { type: 'expandDepot' } : { type: 'setStance', ships: own.length ? own : [1], stance: one(STANCES) };
+      return maybe(0.2)
+        ? { type: 'expandDepot' }
+        : { type: 'setStance', ships: own.length ? own : [1], stance: one(STANCES) };
     default: {
       const kind = one(['market', 'limit', 'limit', 'stop', 'stopLimit'] as const);
       const side = one(['buy', 'sell'] as const);
@@ -134,7 +158,9 @@ export function anyCommand(view: View, streams: Streams): Command {
         good: what,
         qty: 1 + n(8),
         limit: Math.max(1, Math.round(price * (0.8 + roll(streams, 'monkey') * 0.5))),
-        stop: kind.startsWith('stop') ? Math.max(1, Math.round(price * (0.9 + roll(streams, 'monkey') * 0.2))) : null,
+        stop: kind.startsWith('stop')
+          ? Math.max(1, Math.round(price * (0.9 + roll(streams, 'monkey') * 0.2)))
+          : null,
         maxSpend: null,
       };
     }

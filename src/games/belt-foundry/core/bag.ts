@@ -32,11 +32,13 @@ export interface Batch {
 }
 export const BATCHES: readonly (Batch | null)[] = GOODS.map((good, i) => {
   const recipe = (MADE as readonly Good[]).includes(good) ? RECIPES[good as MadeGood] : null;
-  return recipe && {
-    good: i,
-    inputs: bag(recipe.inputs),
-    output: recipe.output,
-    ticks: recipe.seconds * 10,
-    sector: recipe.sector,
-  };
+  return (
+    recipe && {
+      good: i,
+      inputs: bag(recipe.inputs),
+      output: recipe.output,
+      ticks: recipe.seconds * 10,
+      sector: recipe.sector,
+    }
+  );
 });

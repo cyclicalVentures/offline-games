@@ -137,7 +137,9 @@ export function depotWays(state: State, ways: Walkways): { steps: Int32Array; ex
   const pose = ways.hulls.map((h) => h.x + ',' + h.y + ',' + h.heading).join();
   if (ways.depot?.pose === pose) return ways.depot;
   const { depot } = state.world;
-  const linked = new Set(state.links.flatMap(({ a, b }) => [nodeKey(a.hull, a.part), nodeKey(b.hull, b.part)]));
+  const linked = new Set(
+    state.links.flatMap(({ a, b }) => [nodeKey(a.hull, a.part), nodeKey(b.hull, b.part)]),
+  );
   const exits: Exit[] = [];
   for (const hull of ways.hulls) {
     const far = distance(hull.x, hull.y, depot.x, depot.y) - planOf(hull).radius;
@@ -170,7 +172,12 @@ export const inReach = (state: State, hull: Hull) => {
 export const nodeOf = (ways: Walkways, hull: number, cell: number) => ways.index.get(nodeKey(hull, cell));
 
 /** Shortest walk between two parts, or `FAR`. */
-export function stepsBetween(state: State, ways: Walkways, from: { hull: Hull; part: Part }, steps: Int32Array) {
+export function stepsBetween(
+  state: State,
+  ways: Walkways,
+  from: { hull: Hull; part: Part },
+  steps: Int32Array,
+) {
   let best = FAR;
   for (const node of accessNodes(state, ways, from.hull, from.part)) best = Math.min(best, steps[node]);
   return best;
@@ -186,7 +193,8 @@ export const touchesAssist = (hull: Hull, part: Part) => {
     if (plan.at.get(cell) !== part) continue;
     for (let d = 0; d < 4; d++) {
       const other = plan.at.get(beside(cell, d));
-      if (other && other !== part && defOf(other).assist && sound(other) && other.on && other.energy > 0) return other;
+      if (other && other !== part && defOf(other).assist && sound(other) && other.on && other.energy > 0)
+        return other;
     }
   }
   return null;

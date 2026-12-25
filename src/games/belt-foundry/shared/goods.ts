@@ -36,13 +36,13 @@ export interface Recipe {
   sector: Sector;
 }
 
-const recipe = (
-  good: MadeGood,
-  sector: Sector,
-  output: number,
-  seconds: number,
-  inputs: Stock,
-): Recipe => ({ good, inputs, output, seconds, sector });
+const recipe = (good: MadeGood, sector: Sector, output: number, seconds: number, inputs: Stock): Recipe => ({
+  good,
+  inputs,
+  output,
+  seconds,
+  sector,
+});
 
 export const RECIPES: Readonly<Record<MadeGood, Recipe>> = {
   steel: recipe('steel', 'metalworks', 3, 6, { iron: 3, carbon: 1 }),

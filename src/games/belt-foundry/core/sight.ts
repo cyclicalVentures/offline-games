@@ -22,15 +22,19 @@ export function runSight(state: State, all = false) {
   if (state.tick % 2 && !all) return;
   const { depot } = state.world;
   for (const corp of state.corps) {
-    const eyes = state.hulls.filter((h) => h.owner === corp.seat).map((h) => ({ x: h.x, y: h.y, range: sightOf(h) }));
-    const sees = (x: number, y: number, radius: number) => eyes.some((e) => distance(e.x, e.y, x, y) <= e.range + radius);
+    const eyes = state.hulls
+      .filter((h) => h.owner === corp.seat)
+      .map((h) => ({ x: h.x, y: h.y, range: sightOf(h) }));
+    const sees = (x: number, y: number, radius: number) =>
+      eyes.some((e) => distance(e.x, e.y, x, y) <= e.range + radius);
     if (all || state.tick % 10 === 0) lift(corp, eyes);
 
     for (const hull of state.hulls) {
       if (hull.owner === corp.seat) continue;
       const { radius } = planOf(hull);
       // The exchange is public, so everyone sees who is there.
-      const visible = distance(hull.x, hull.y, depot.x, depot.y) <= depot.safe || sees(hull.x, hull.y, radius);
+      const visible =
+        distance(hull.x, hull.y, depot.x, depot.y) <= depot.safe || sees(hull.x, hull.y, radius);
       let contact = corp.contacts.find((c) => c.hull === hull.id);
       if (!visible) {
         if (contact) contact.live = false;
@@ -56,7 +60,12 @@ export function runSight(state: State, all = false) {
       if (!contact.live) {
         contact.sighting++;
         if (state.tick - contact.seen >= FORGET && state.tick > 0)
-          notify(state, corp.seat, { code: 'rivalSighted', urgent: false, ship: contact.id, seat: hull.owner });
+          notify(state, corp.seat, {
+            code: 'rivalSighted',
+            urgent: false,
+            ship: contact.id,
+            seat: hull.owner,
+          });
       }
       Object.assign(contact, {
         live: true,
@@ -70,7 +79,8 @@ export function runSight(state: State, all = false) {
       });
     }
     for (const contact of corp.contacts) {
-      if (contact.live && !state.hulls.some((h) => h.id === contact.hull)) contact.live = contact.marked = false;
+      if (contact.live && !state.hulls.some((h) => h.id === contact.hull))
+        contact.live = contact.marked = false;
       if (!contact.live && contact.marked && sees(contact.x, contact.y, 0)) contact.marked = false;
     }
 
@@ -136,7 +146,8 @@ function lift(corp: Corp, eyes: { x: number; y: number; range: number }[]) {
     let line = '';
     for (let column = 0; column < size; column++) {
       const x = middle(column);
-      line += corp.fog[row][column] === '1' || near.some((e) => distance(e.x, e.y, x, y) <= e.range) ? '1' : '0';
+      line +=
+        corp.fog[row][column] === '1' || near.some((e) => distance(e.x, e.y, x, y) <= e.range) ? '1' : '0';
     }
     corp.fog[row] = line;
   }

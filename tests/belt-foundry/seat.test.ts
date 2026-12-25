@@ -27,7 +27,9 @@ describe('what a seat can see', () => {
     state.seed ^= 99;
     state.arrivals[0].tick += 50;
     state.contracts.filter((c) => c.state === 'hidden').forEach((c) => (c.price += 100));
-    state.deposits.filter((d) => !state.corps[0].finds.some((f) => f.deposit === d.id)).forEach((d) => (d.stock[0] += 3));
+    state.deposits
+      .filter((d) => !state.corps[0].finds.some((f) => f.deposit === d.id))
+      .forEach((d) => (d.stock[0] += 3));
     state.accounts.at(-1)!.cash += 1;
     for (const account of state.accounts) if (account.kind !== 'corp') account.memory = { secret: 'anchor' };
     expect(JSON.stringify(viewFor(state, 0))).toBe(before);
@@ -36,12 +38,32 @@ describe('what a seat can see', () => {
   it('never names seeds, plans, other orders or unseen ships anywhere in what is sent', () => {
     const t = table({ seats: 2 });
     t.give(1, { radar: 7 });
-    t.order(1, { type: 'placeOrder', kind: 'stop', side: 'sell', good: 'radar', qty: 7, limit: 4321, stop: 4322, maxSpend: null });
+    t.order(1, {
+      type: 'placeOrder',
+      kind: 'stop',
+      side: 'sell',
+      good: 'radar',
+      qty: 7,
+      limit: 4321,
+      stop: 4322,
+      maxSpend: null,
+    });
     t.order(1, { type: 'rename', ship: 1, name: 'CanaryShip' });
     t.state.corps[1].bot = 'CanaryPlan';
     t.run(50);
     const sent = JSON.stringify([viewFor(t.state, 0), posesFor(t.state, 0, 1)]);
-    for (const secret of ['Canary', '4321', '4322', 'streams', 'seed', 'arrivals', 'sequence', 'memory', 'anchor', '"bot"'])
+    for (const secret of [
+      'Canary',
+      '4321',
+      '4322',
+      'streams',
+      'seed',
+      'arrivals',
+      'sequence',
+      'memory',
+      'anchor',
+      '"bot"',
+    ])
       expect(sent).not.toContain(secret);
     const view = viewFor(t.state, 0);
     expect(Object.keys(view.ships)).toEqual(['1']);
@@ -60,9 +82,29 @@ describe('what a seat can see', () => {
     const ship = t.view(0).ships[1001];
     expect(ship).toMatchObject({ own: false, sighting: 1, owner: 1 });
     expect(Object.keys(ship).sort()).toEqual(
-      ['at', 'docked', 'heading', 'modules', 'name', 'own', 'owner', 'pivot', 'radius', 'sighting', 'x', 'y'].sort(),
+      [
+        'at',
+        'docked',
+        'heading',
+        'modules',
+        'name',
+        'own',
+        'owner',
+        'pivot',
+        'radius',
+        'sighting',
+        'x',
+        'y',
+      ].sort(),
     );
-    expect(Object.keys(Object.values(ship.modules)[0]).sort()).toEqual(['built', 'health', 'rot', 'type', 'x', 'y']);
+    expect(Object.keys(Object.values(ship.modules)[0]).sort()).toEqual([
+      'built',
+      'health',
+      'rot',
+      'type',
+      'x',
+      'y',
+    ]);
 
     // Looking away leaves a marker where the ship was last seen. It does not follow the ship.
     mine.x = 100_000;

@@ -13,6 +13,20 @@ export const browserClock: Clock = {
   },
 };
 
+/** Lets stored work and messages finish, like the gap between two timers on a real page. */
+function breathe(): Promise<void> {
+  const { setImmediate } = globalThis as { setImmediate?: (call: () => void) => void };
+  if (setImmediate) return new Promise((resolve) => setImmediate(resolve));
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      resolve();
+    };
+    port2.postMessage(0);
+  });
+}
+
 /** Moves only when told to. Makes a session run the same way every time. */
 export class ManualClock implements Clock {
   private time = 0;
@@ -25,16 +39,24 @@ export class ManualClock implements Clock {
     this.timers.add(timer);
     return () => void this.timers.delete(timer);
   }
-  /** Lets stored work finish between timers, like a real page would. */
+  /** Calls back once. */
+  after(ms: number, call: () => void) {
+    const stop = this.every(ms, () => {
+      stop();
+      call();
+    });
+    return stop;
+  }
   async advance(ms: number) {
     const end = this.time + ms;
     for (;;) {
-      const [due] = [...this.timers].filter((t) => t.next <= end).sort((a, b) => a.next - b.next);
+      let due: { ms: number; next: number; call: () => void } | null = null;
+      for (const t of this.timers) if (t.next <= end && (!due || t.next < due.next)) due = t;
       if (!due) break;
       this.time = due.next;
       due.next += due.ms;
       due.call();
-      await new Promise<void>((resolve) => setTimeout(resolve));
+      await breathe();
     }
     this.time = end;
   }

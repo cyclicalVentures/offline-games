@@ -1,15 +1,7 @@
 import { GOODS, MADE, isGood, type Good, type MadeGood, type Stock } from './goods';
 import type { Blueprint, Placed } from './layout';
 import { isModuleType } from './modules';
-import {
-  GRID_MAX,
-  GRID_MIN,
-  TURN,
-  type DepositId,
-  type ModuleId,
-  type OrderId,
-  type ShipId,
-} from './units';
+import { GRID_MAX, GRID_MIN, TURN, type DepositId, type ModuleId, type OrderId, type ShipId } from './units';
 
 export type Side = 'buy' | 'sell';
 export const ORDER_KINDS = ['market', 'limit', 'stop', 'stopLimit'] as const;
@@ -184,7 +176,11 @@ const moveTo = (v: unknown) =>
   orNull(v.heading, (h) => whole(h, 0, TURN - 1)) &&
   Object.keys(v).length === 4;
 
-type Checks = { [T in CommandType]: { [K in Exclude<keyof Extract<Command, { type: T }>, 'type'>]: (v: unknown) => boolean } };
+type Checks = {
+  [T in CommandType]: {
+    [K in Exclude<keyof Extract<Command, { type: T }>, 'type'>]: (v: unknown) => boolean;
+  };
+};
 const oneOf = (values: readonly unknown[]) => (v: unknown) => values.includes(v);
 const checks: Checks = {
   move: {
@@ -248,8 +244,10 @@ export function parseCommand(value: unknown): Command | null {
   const c = value as Command;
   if (c.type === 'setStockRule' && c.min !== null && c.max !== null && c.max < c.min) return null;
   if (c.type === 'transfer' && !Object.keys(c.load).length && !Object.keys(c.unload).length) return null;
-  if (c.type === 'placeOrder' && (c.stop !== null) !== (c.kind === 'stop' || c.kind === 'stopLimit')) return null;
-  if (c.type === 'placeOrder' && c.maxSpend !== null && (c.kind !== 'market' || c.side !== 'buy')) return null;
+  if (c.type === 'placeOrder' && (c.stop !== null) !== (c.kind === 'stop' || c.kind === 'stopLimit'))
+    return null;
+  if (c.type === 'placeOrder' && c.maxSpend !== null && (c.kind !== 'market' || c.side !== 'buy'))
+    return null;
   return c;
 }
 

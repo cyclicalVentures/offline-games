@@ -1,0 +1,62 @@
+import type { Clock } from './clock';
+import type { Store } from './store';
+
+/** The other phone, as its own key proved it. */
+export interface Partner {
+  /** Never changes for one installation. */
+  id: string;
+  name: string;
+  /** The match it has open, or empty. */
+  match: string;
+}
+
+/** The road to the other phone. It can drop and come back without pairing again. */
+export interface Line {
+  readonly partner: Partner;
+  /** Messages get through right now. */
+  readonly up: boolean;
+  /** The other phone has its page hidden and will come back. */
+  readonly away: boolean;
+  /** Only pairing again helps. */
+  readonly lost: boolean;
+  /** Words for the player once it is lost. */
+  readonly problem: string;
+  /** Rises whenever messages may have gone missing. Both ends then start over. */
+  readonly route: number;
+  /** A second lane for positions is open. */
+  readonly fast: boolean;
+  /** Bytes still waiting to leave. */
+  readonly backlog: number;
+  /** Arrives complete and in order, or the route changes. */
+  send(message: Uint8Array): void;
+  /** May be lost or overtaken. */
+  sendFast(message: Uint8Array): void;
+  /** `fast` tells which lane it came over. */
+  receive: (message: Uint8Array, fast: boolean) => void;
+  changed: () => void;
+  /** Lets waiting messages leave first. */
+  close(): Promise<void>;
+}
+
+export interface PairRequest {
+  host: boolean;
+  name: string;
+  match: string;
+  /** Throws with words for the player when this is the wrong phone. */
+  check(partner: Partner): void;
+  signal: AbortSignal;
+}
+
+/** Whether the player is looking. Phones may stop a hidden page at any moment. */
+export interface Page {
+  readonly hidden: boolean;
+  watch(change: () => void): () => void;
+}
+
+/** Everything a session needs from the phone it runs on. Tests bring their own. */
+export interface Device {
+  store: Store;
+  clock: Clock;
+  page: Page;
+  pair(request: PairRequest): Promise<Line>;
+}

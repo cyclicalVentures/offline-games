@@ -1,4 +1,14 @@
-import { BLUEPRINTS, STARTER, TURN, bomOf, moduleId, pivotOf, wrapHeading, type Placed, type Skill } from '../shared';
+import {
+  BLUEPRINTS,
+  STARTER,
+  TURN,
+  bomOf,
+  moduleId,
+  pivotOf,
+  wrapHeading,
+  type Placed,
+  type Skill,
+} from '../shared';
 import { bag, total, type Bag } from './bag';
 import { finish, prepare } from './crew';
 import { changed, defOf } from './hull';
@@ -72,7 +82,10 @@ export function newHull(corp: Corp, name: string, modules: readonly Placed[]): H
 
 export function newMatch({ match, seed, skill, players }: Setup): State {
   const streams = Object.fromEntries(
-    ['map', 'arrivals', 'contracts', 'project', ...players.map((_, i) => 'bot' + i)].map((name) => [name, streamSeed(seed, name)]),
+    ['map', 'arrivals', 'contracts', 'project', ...players.map((_, i) => 'bot' + i)].map((name) => [
+      name,
+      streamSeed(seed, name),
+    ]),
   );
   const world = { radius: MAP_RADIUS, depot: { ...DEPOT }, zones: [] as State['world']['zones'] };
   const { homes, deposits } = makeWorld(streams, players.length, world);
@@ -139,7 +152,9 @@ export function newMatch({ match, seed, skill, players }: Setup): State {
   };
   state.arrivals.push(nextArrival(streams, 0));
   for (const { good, n, over, opens } of CONTRACTS.opening)
-    state.contracts.push(contractFor(state, good, n, over, opens - CONTRACTS.notice, opens, opens + CONTRACTS.open));
+    state.contracts.push(
+      contractFor(state, good, n, over, opens - CONTRACTS.notice, opens, opens + CONTRACTS.open),
+    );
   state.corps.forEach((corp, seat) => {
     const hull = newHull(corp, STARTER.name, STARTER.modules);
     const { x, y, angle } = homes[seat];

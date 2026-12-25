@@ -30,7 +30,12 @@ function launch(state: State) {
     if (!hull.building || !hasCommand(hull)) continue;
     const { thrusters } = planOf(hull);
     const crew = state.corps[hull.owner].workers.some((w) => w.home === hull.id);
-    if (!crew || !hull.parts.some((p) => defOf(p).reactor && sound(p)) || (hull.parts.some((p) => defOf(p).thrust) && !thrusters.length)) continue;
+    if (
+      !crew ||
+      !hull.parts.some((p) => defOf(p).reactor && sound(p)) ||
+      (hull.parts.some((p) => defOf(p).thrust) && !thrusters.length)
+    )
+      continue;
     hull.building = false;
     notify(state, hull.owner, { code: 'shipReady', urgent: false, ship: numberOf(hull) });
   }
@@ -41,7 +46,8 @@ function finishLine(state: State) {
   const winners = new Set<number>();
   for (const hull of state.hulls) {
     if (state.corps[hull.owner].conceded) continue;
-    if (PROJECT.every((type) => hull.parts.some((p) => p.type === type && working(p) && p.energy > 0))) winners.add(hull.owner);
+    if (PROJECT.every((type) => hull.parts.some((p) => p.type === type && working(p) && p.energy > 0)))
+      winners.add(hull.owner);
   }
   if (!winners.size) return;
   state.result = { tick: state.tick, winners: [...winners].sort((a, b) => a - b), reason: 'project' };

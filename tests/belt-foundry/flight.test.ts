@@ -55,7 +55,9 @@ describe('flight orders', () => {
   it('refuse a formation as a whole when one ship cannot take part', () => {
     const t = table();
     const move = (x: number, ship: number) => ({ ship, x, y: 0, heading: null });
-    expect(t.refuse(0, { type: 'move', moves: [move(50_000, 1), move(50_000, 2)], queue: false })).toBe('noShip');
+    expect(t.refuse(0, { type: 'move', moves: [move(50_000, 1), move(50_000, 2)], queue: false })).toBe(
+      'noShip',
+    );
     expect(t.refuse(0, { type: 'move', moves: [move(500_000, 1)], queue: false })).toBe('offMap');
     // Another corporation's ship has no number a player could use.
     expect(t.refuse(0, { type: 'move', moves: [move(0, 1001)], queue: false })).toBe('noShip');
@@ -152,9 +154,16 @@ describe('docking', () => {
     t.until(() => t.ship(0, 1).cargo.stock.copper === 4);
     t.order(0, { type: 'undock', ship: 2 });
     t.until(() => !t.state.links.length && !other.route.length);
-    expect(t.crew(0).filter((w) => w.home === target.id).every((w) => w.hull === target.id)).toBe(true);
+    expect(
+      t
+        .crew(0)
+        .filter((w) => w.home === target.id)
+        .every((w) => w.hull === target.id),
+    ).toBe(true);
     expect(t.refuse(0, { type: 'undock', ship: 2 })).toBe('notDocked');
-    expect(t.refuse(0, { type: 'transfer', ship: 2, with: 1, load: { copper: 1 }, unload: {} })).toBe('notDocked');
+    expect(t.refuse(0, { type: 'transfer', ship: 2, with: 1, load: { copper: 1 }, unload: {} })).toBe(
+      'notDocked',
+    );
   });
 });
 const tug = [

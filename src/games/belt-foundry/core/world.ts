@@ -20,7 +20,17 @@ import type { Arrival, Deposit, State, World } from './state';
 export const rockRadius = (units: number) => Math.round((1.2 + Math.sqrt(units) * 0.35) * CELL);
 
 export function deposit(id: number, kind: Deposit['kind'], x: number, y: number, stock: Bag): Deposit {
-  return { id, kind, x: Math.round(x), y: Math.round(y), vx: 0, vy: 0, radius: rockRadius(total(stock)), stock, leaves: null };
+  return {
+    id,
+    kind,
+    x: Math.round(x),
+    y: Math.round(y),
+    vx: 0,
+    vy: 0,
+    radius: rockRadius(total(stock)),
+    stock,
+    leaves: null,
+  };
 }
 
 interface Layout {
@@ -68,7 +78,8 @@ function draft(streams: Streams, seats: number, world: World): Layout {
   const homes: Layout['homes'] = [];
   const deposits: Deposit[] = [];
   let id = 1;
-  const put = (kind: Deposit['kind'], x: number, y: number, stock: Bag) => deposits.push(deposit(id++, kind, x, y, stock));
+  const put = (kind: Deposit['kind'], x: number, y: number, stock: Bag) =>
+    deposits.push(deposit(id++, kind, x, y, stock));
   order.forEach((seat, i) => {
     const angle = wrapHeading(start + Math.round((i * TURN) / seats));
     homes[seat] = { angle, x: Math.round(cosine(angle) * HOME_RING), y: Math.round(sine(angle) * HOME_RING) };
@@ -130,11 +141,23 @@ function draft(streams: Streams, seats: number, world: World): Layout {
   const rare = Math.max(4, seats);
   const first = below(streams, S, TURN);
   for (let i = 0; i < rare; i++) {
-    const spot = place(first + Math.round((i * TURN) / rare), TURN / (rare * 4), MAP_RADIUS * 0.6, MAP_RADIUS * 0.9, 10 * CELL);
+    const spot = place(
+      first + Math.round((i * TURN) / rare),
+      TURN / (rare * 4),
+      MAP_RADIUS * 0.6,
+      MAP_RADIUS * 0.9,
+      10 * CELL,
+    );
     put('asteroid', spot.x, spot.y, one('stellium', 6 + below(streams, S, 3)));
   }
   WRECKS.forEach((stock, i) => {
-    const spot = place(first + Math.round(((i + 0.5) * TURN) / WRECKS.length), TURN / 12, HOME_RING * 0.7, MAP_RADIUS * 0.8, 8 * CELL);
+    const spot = place(
+      first + Math.round(((i + 0.5) * TURN) / WRECKS.length),
+      TURN / 12,
+      HOME_RING * 0.7,
+      MAP_RADIUS * 0.8,
+      8 * CELL,
+    );
     put('wreck', spot.x, spot.y, bag(stock));
   });
   return { homes, deposits };
@@ -180,7 +203,9 @@ export function runWorld(state: State) {
     d.stock = bag();
   }
   if (state.deposits.some((d) => d.leaves !== null && state.tick >= d.leaves)) {
-    const gone = new Set(state.deposits.filter((d) => d.leaves !== null && state.tick >= d.leaves).map((d) => d.id));
+    const gone = new Set(
+      state.deposits.filter((d) => d.leaves !== null && state.tick >= d.leaves).map((d) => d.id),
+    );
     state.deposits = state.deposits.filter((d) => !gone.has(d.id));
     for (const hull of state.hulls) if (hull.mining !== null && gone.has(hull.mining)) hull.mining = null;
   }
@@ -197,7 +222,13 @@ export function runWorld(state: State) {
     // Everyone hears about it at the same moment.
     for (const corp of state.corps) {
       const find = discover(state, corp, rock, false);
-      notify(state, corp.seat, { code: 'rockSighted', urgent: false, deposit: find.id, good: a.good, n: a.n });
+      notify(state, corp.seat, {
+        code: 'rockSighted',
+        urgent: false,
+        deposit: find.id,
+        good: a.good,
+        n: a.n,
+      });
     }
     state.arrivals.push(nextArrival(state.streams, a.tick));
   }

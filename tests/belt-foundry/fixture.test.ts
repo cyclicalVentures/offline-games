@@ -12,7 +12,9 @@ it('mines, hauls, sells real stock and refits, the same way every time', async (
     const { view } = session;
     expect(starter(view!).robots.total).toBe(4);
     expect(view!.me).toMatchObject({ cash: 35_000, depot: { stock: {}, capacity: 180 } });
-    expect(await session.send({ type: 'mine', ship: 1, deposit: nearest(view!, 'iron'), queue: false })).toMatchObject({ ok: true });
+    expect(
+      await session.send({ type: 'mine', ship: 1, deposit: nearest(view!, 'iron'), queue: false }),
+    ).toMatchObject({ ok: true });
     await advance(ticks(60));
     expect(starter(session.view!).cargo.stock.iron).toBeGreaterThan(8);
     expect(starter(session.view!).activity).toBe('mining');

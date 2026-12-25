@@ -21,7 +21,9 @@ export function scrap(state: State, hull: Hull) {
 /** Leaves cargo floating beside a hull, joined with any pile already there. */
 export function scatter(state: State, x: number, y: number, radius: number, stock: Bag) {
   if (!total(stock)) return;
-  const pile = state.deposits.find((d) => d.kind === 'debris' && distance(d.x, d.y, x, y) <= radius + 4 * CELL);
+  const pile = state.deposits.find(
+    (d) => d.kind === 'debris' && distance(d.x, d.y, x, y) <= radius + 4 * CELL,
+  );
   if (pile) {
     stock.forEach((n, g) => (pile.stock[g] += n));
     return;
