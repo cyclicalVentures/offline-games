@@ -1,3 +1,4 @@
+import { damage } from './motion';
 import {
   spotIn,
   SLOT_SPOTS,
@@ -14,7 +15,6 @@ import {
 import {
   box,
   disc,
-  line,
   poly,
   packet,
   stamp,
@@ -149,75 +149,10 @@ export function room(c: Pen, m: Placed, s: number, live?: RivalModuleView | OwnM
     }
   } else c.drawImage(stamp(m.type, resolution), -width / 2, -height / 2, width, height);
   c.restore();
-  if (live && live.health < 100) {
-    c.save();
-    c.scale(w / 100, h / 100);
-    if (live.health < 55) box(c, 0, 0, 100, 100, '#4e1b2388');
-    for (const color of ['#ffba68', ink]) {
-      const width = color === ink ? 3 : 5;
-      line(c, color, width, 8, 0, 37, 30, 30, 40, 60, 45, 43, 60, 64, 82);
-      line(c, color, width, 43, 60, 27, 67, 20, 87);
-      if (live.health < 65) line(c, color, width, 96, 20, 79, 31, 89, 43, 63, 66, 95, 88);
-      if (live.health < 30) line(c, color, width, 6, 76, 32, 81, 56, 73, 87, 99);
-    }
-    c.restore();
-  }
+  if (live && live.health < 100) damage(c, live.health, w, h);
   c.restore();
 }
 
-// Draw after the skin so an exhaust plume can cross the nozzle. Time always
-// comes from the interpolated host tick, and freezes at the paused snapshot.
-export function actuate(c: Pen, m: OwnModuleView | RivalModuleView, s: number, tick: number) {
-  const running = 'status' in m ? m.status.state === 'running' : m.running;
-  const d = MODULES[m.type];
-  if (!running && !m.burn?.[0]) return;
-  if (!d.thrust && !d.reactor && !d.drill && !d.fab && d.group !== 'project') return;
-  const b = boxOf(m);
-  c.save();
-  c.translate((b.x + b.w / 2) * s, (b.y + b.h / 2) * s);
-  c.rotate((m.rot * Math.PI) / 2);
-  c.scale(s, s);
-  if (m.burn?.[0]) {
-    const [push, side] = m.burn;
-    c.translate(d.w / 2 - 0.07, 0);
-    c.rotate(side * 0.28);
-    const reach = push * (0.51 + 0.045 * Math.sin(tick * 2));
-    poly(c, '#2cc9ff85', 0, -0.32, reach * 0.48, -0.21, reach + 0.1, 0, reach * 0.48, 0.21, 0, 0.32);
-    poly(c, '#45deff', 0, -0.25, reach * 0.74, 0, 0, 0.25);
-    poly(c, '#e1ffff', 0, -0.16, reach * 0.51, 0, 0, 0.16);
-  } else if (running && s >= 18) {
-    if (d.reactor || d.group === 'project') {
-      if (d.reactor) c.translate(0.17, 0);
-      const r = d.reactor ? 0.366 : m.type === 'manifold' ? 0.23 : 0.52;
-      for (let i = 0; i < 3; i++) {
-        c.beginPath();
-        c.arc(0, 0, r, tick * 0.122 + i * 2.094, tick * 0.122 + i * 2.094 + 0.75);
-        c.lineWidth = 0.045;
-        c.strokeStyle = d.reactor ? '#fff8bd' : frost;
-        c.stroke();
-      }
-    } else if (d.drill) {
-      const phase = 'drill' in m && m.drill ? progressAt(m.drill.cut, tick) : tick * 0.08;
-      for (let i = 0; i < 3; i++) {
-        const y = ((phase * 3 + i / 3) % 1) - 0.5;
-        line(
-          c,
-          '#fffbc5',
-          0.04,
-          0.42 + i * 0.145,
-          y * (0.83 - i * 0.23),
-          0.53 + i * 0.145,
-          y * (0.67 - i * 0.23),
-        );
-      }
-    } else if (d.fab) {
-      const phase = 'fab' in m && m.fab?.batch ? progressAt(m.fab.batch, tick) : tick * 0.08;
-      const x = ((phase % 1) - 0.5) * (d.w - 0.72);
-      line(c, mint, 0.067, x, -0.13, x, 0.1);
-    }
-  }
-  c.restore();
-}
 function bins(c: Pen, m: OwnModuleView, s: number, turn: number) {
   const size = 0.43 * s;
   m.storage?.stacks.forEach((stack, i) => {
@@ -258,8 +193,20 @@ function bins(c: Pen, m: OwnModuleView, s: number, turn: number) {
     }
   });
 }
-function binRow(c: Pen, items: Good[], x: number, y: number, size: number) {
-  for (const [i, g] of items.entries()) packet(c, g, x + i * size, y, size);
+function binRow(c: Pen, m: OwnModuleView, items: Good[], x: number, y: number, size: number) {
+  for (const [i, g] of items.entries()) {
+    packet(c, g, x + i * size, y, size);
+    const loaded = m.input?.stock[g] ?? 0;
+    const incoming = m.input?.incoming[g] ?? 0;
+    box(
+      c,
+      x + (i - 0.32) * size,
+      y + 0.45 * size,
+      0.64 * size,
+      size * 0.1,
+      loaded ? mint : incoming ? frost : '#6c7285',
+    );
+  }
 }
 export function readout(c: Pen, m: OwnModuleView, s: number, turn: number, tick = 0) {
   if (s < 14) {
@@ -291,13 +238,14 @@ export function readout(c: Pen, m: OwnModuleView, s: number, turn: number, tick 
     const f = m.fab,
       g = m.fab.good;
     const inputs = stockKinds(RECIPES[g].inputs),
-      k = Math.min(w / (inputs.length + 3), h * 0.26, 27);
+      k = Math.min(w / (inputs.length + 3), h * 0.196, 24);
     const row = (inputs.length + 2) * k;
     box(c, (w - row) / 2, h * 0.5 - k * 0.65, row, k * 1.3, ink, 3);
-    binRow(c, inputs, (w - row + k) / 2, h * 0.5, k);
+    binRow(c, m, inputs, (w - row + k) / 2, h * 0.5, k);
     const x = (w + row) / 2 - k * 1.35;
     poly(c, mint, x - k * 0.35, h * 0.5 - k * 0.23, x, h * 0.5, x - k * 0.35, h * 0.5 + k * 0.23);
     packet(c, g, (w + row - k) / 2, h * 0.5, k);
+    if (m.output?.[g]) box(c, (w + row) / 2 - k * 0.86, h * 0.5 + k * 0.45, 0.7 * k, 0.1 * k, mint);
     box(c, (w - row) / 2, h * 0.5 + k * 0.61, row, k * 0.14, ink);
     box(c, (w - row) / 2, h * 0.5 + k * 0.61, f.batch ? row * progressAt(f.batch, tick) : 0, k * 0.14, mint);
   }

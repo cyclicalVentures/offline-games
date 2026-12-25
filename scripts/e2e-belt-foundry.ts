@@ -3,6 +3,7 @@
 import { chromium, webkit } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { MADE, GOOD_INFO, type Good } from '../src/games/belt-foundry/shared';
+import { film } from './belt-foundry-film';
 import { action, tap, observe } from './belt-foundry-input';
 import { PRACTICE_CARGO, START_CARGO } from '../src/games/belt-foundry/core/rules';
 import { launch, mode, site, shot, solo } from './belt-foundry-play';
@@ -142,6 +143,11 @@ try {
       await step('mining');
       await key('lessonMine');
       await step('collect', 90000);
+      if (process.env.BELT_FILM) {
+        await film(p, 'dig', 5);
+        await key('center');
+        await film(p, 'ores', 10);
+      }
     }
     await step(next, 90000);
   }
@@ -160,6 +166,10 @@ try {
   assert.equal(await p.locator('[name=limit]').inputValue(), '20');
   if (await action(p, 'lessonTarget').isVisible()) await key('lessonTarget');
   else await key('close');
+  if (process.env.BELT_FILM) {
+    await key('center');
+    await film(p, 'factory', 22, 180);
+  }
   await step('done', 90000);
   await action(p, 'newShip').waitFor();
   await key('skip');

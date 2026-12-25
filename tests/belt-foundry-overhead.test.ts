@@ -143,3 +143,69 @@ describe('hands follow the host projection', () => {
     expect(handlingSlot(storage, 'wire', true)).toBe(-1);
   });
 });
+
+import { drive, damageLevel } from '../src/games/belt-foundry/ui/motion';
+import { MODULE_TYPES } from '../src/games/belt-foundry/shared';
+import { readFileSync } from 'node:fs';
+
+describe('room mechanisms', () => {
+  const m: OwnModuleView = {
+    type: 'drill',
+    health: 100,
+    on: true,
+    x: 0,
+    y: 0,
+    rot: 0,
+    priority: 'medium',
+    status: { state: 'running', blockers: [] },
+  };
+  const progress = { done: 0.3, at: 30, pace: 0.04 };
+  it('covers the catalogue and every material in the player reading guide', () => {
+    const matrix = readFileSync('docs/belt-foundry/overhead-animation.md', 'utf8');
+    for (const item of [...MODULE_TYPES, ...GOODS, 'energy']) expect(matrix).toContain('| ' + item + ' |');
+  });
+  it('holds the drill and all three fabrication tools when the host stops the cycle', () => {
+    const drill = { rock: 17, x: 2, y: 2, cut: progress };
+    expect(drive(m, 35).active).toBe(false);
+    expect(drive({ ...m, drill }, 35)).toMatchObject({ active: true, phase: 0.5 });
+    for (const type of ['fab1', 'fab2', 'fab3'] as const) {
+      const fab: NonNullable<OwnModuleView['fab']> = {
+        good: 'steel',
+        batch: progress,
+        limit: null,
+        have: 0,
+        rate: 0,
+        bestRate: 60,
+      };
+      expect(drive({ ...m, type, fab }, 35)).toMatchObject({ active: true, phase: 0.5 });
+      expect(drive({ ...m, type, fab: { ...fab, batch: { ...progress, pace: 0 } } }, 50)).toMatchObject({
+        active: false,
+        phase: 0.3,
+      });
+    }
+    expect(
+      drive({ ...m, type: 'reactor', energy: { stored: 100, capacity: 100, incoming: 0 } }, 40).active,
+    ).toBe(false);
+  });
+  it('shows interrupted supply, arrival and disconnection independently of work', () => {
+    const room: OwnModuleView = {
+      ...m,
+      energy: { capacity: 300, stored: 0, incoming: 1 },
+      status: {
+        state: 'blocked',
+        blockers: [{ code: 'noEnergy', need: 1, stored: 0, supply: 'coming' }, { code: 'unreachable' }],
+      },
+    };
+    expect(drive(room, 100)).toMatchObject({
+      powered: false,
+      receiving: true,
+      disconnected: true,
+      active: false,
+    });
+  });
+  it('changes wear exactly at the projected thresholds', () => {
+    expect([100, 99, 75, 74, 50, 49, 30, 29, 25, 24, 1].map(damageLevel)).toEqual([
+      0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5,
+    ]);
+  });
+});

@@ -1,3 +1,4 @@
+import { drive } from './motion';
 import {
   botAt,
   SLOT_SPOTS,
@@ -51,7 +52,7 @@ function action(v: Scene, w: VisibleBot, b: BotSpot, age: number): Action {
     return w.step === 'resting' ? 'dock' : 'wait';
   }
   const target = aboard(v, w.to, b);
-  if (w.task === 'operate') return target?.status.state === 'running' ? 'operate' : 'watch';
+  if (w.task === 'operate') return target && drive(target, 0).active ? 'operate' : 'watch';
   // The view uses "working" for both loading (empty) and mending (a
   // material may already be incorporated). Never weld at the supply rack.
   if (w.task === 'repair') {

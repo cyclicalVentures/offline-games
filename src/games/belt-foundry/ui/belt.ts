@@ -37,7 +37,8 @@ import {
   type Pen,
 } from './atlas';
 import { DeckLayer, skinFor, underbody, rim, doors } from './hull-skin';
-import { room, actuate, readout, statePin, surface, outline, CanvasResolution } from './cutaway';
+import { actuate, siteMark } from './motion';
+import { room, readout, statePin, surface, outline, CanvasResolution } from './cutaway';
 import { Camera, distance, type Point } from './gestures';
 import { crew, drawBot } from './crew-art';
 import { asteroid } from './rocks';
@@ -458,7 +459,8 @@ export class Belt {
         if (active && focus === undefined && pieces.every((m) => m.health === 100 && m.aim === undefined))
           this.deck.draw(c, skin, px, paint);
         else paint(c);
-        if (px >= 6) for (const m of pieces) actuate(c, m, px, tick);
+        const aboard = bots.filter((a) => a.b.ship === id);
+        if (px >= 6) for (const m of pieces) actuate(c, m, px, tick, aboard);
         if (ship.own) {
           for (const m of Object.values(ship.modules)) {
             readout(c, m, px, angle, tick);
@@ -470,18 +472,16 @@ export class Belt {
             room(c, m, px);
             c.restore();
             outline(c, m, px, brass, true);
-            const b = boxOf(m);
-            if (px >= 16)
-              print(c, (m.x + b.w / 2) * px, (m.y + b.h / 2) * px, '+', brass, lettering.emphasis);
+            if (px >= 16) siteMark(c, m, px, tick, angle);
           }
         }
         // Hull trim and the room contents must not hide selection on exterior rooms.
         if (px >= 6 && focus !== undefined && ship.modules[focus]) outline(c, ship.modules[focus], px, brass);
         if (ship.own) for (const m of Object.values(ship.modules)) statePin(c, m, px, angle);
         if (px >= 10)
-          for (const actor of bots) {
+          for (const actor of aboard) {
             const { b } = actor;
-            if (b.ship === id) drawBot(c, actor, b.x * px, b.y * px, px);
+            drawBot(c, actor, b.x * px, b.y * px, px);
           }
       }
       c.restore();
