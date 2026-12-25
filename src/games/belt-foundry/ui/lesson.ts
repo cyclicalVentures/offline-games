@@ -30,7 +30,8 @@ const walk: [ModuleType, string][] = [
   ['storage', 'These stacks pay for new rooms. Bots also bring ingredients from here.'],
   ['airlock', 'Bots leave through this hatch to fetch floating ore. Keep Auto collect on.'],
 ];
-type Phase = 'intro' | 'tour' | 'drill' | 'mining' | 'collect' | 'fab' | 'recipe' | 'output' | 'done';
+const phases = ['intro', 'tour', 'drill', 'mining', 'collect', 'fab', 'recipe', 'output', 'done'] as const;
+type Phase = (typeof phases)[number];
 export function firstRecipe(stock: Stock, includeAtTarget = false) {
   return MADE.find((k) => {
     const r = RECIPES[k];
@@ -62,7 +63,16 @@ export class Lesson {
     this.startOre = this.ores(ship);
     try {
       const saved = JSON.parse(localStorage.getItem(this.key) ?? 'null');
-      if (saved && walk[saved.index]) {
+      if (
+        saved &&
+        Number.isInteger(saved.index) &&
+        walk[saved.index] &&
+        phases.includes(saved.phase) &&
+        Number.isSafeInteger(saved.startOre) &&
+        saved.startOre >= 0 &&
+        typeof saved.mined === 'boolean' &&
+        typeof saved.collected === 'boolean'
+      ) {
         this.phase = saved.phase;
         this.index = saved.index;
         this.startOre = saved.startOre;
@@ -162,7 +172,7 @@ export class Lesson {
             : 'Open Build to add a fabricator. It turns ore into parts.',
       ],
       recipe: [
-        'Choose a recipe',
+        suggestion ? 'Choose a recipe' : 'Gather ingredients',
         suggestion
           ? 'Tap Fabricator I and select ' +
             GOOD_INFO[suggestion].name +

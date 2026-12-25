@@ -89,7 +89,7 @@ function factory(m: OwnModuleView, limit: number | null | undefined) {
     ${
       g
         ? `<p>${contents(RECIPES[g].inputs)} → ${RECIPES[g].output} ${GOOD_INFO[g].name} in ${RECIPES[g].seconds}s</p>
-    <label class="stack">Stop producing when ship has ${target ?? 'unlimited'} ${GOOD_INFO[g].name.toLowerCase()}
+    <label class="stack">${target === null ? 'No stock limit · ' + GOOD_INFO[g].name : 'Stop producing when ship has ' + (Number.isInteger(target) ? target : '…') + ' ' + GOOD_INFO[g].name.toLowerCase()}
       <input name="limit" type="number" min="1" max="100000" inputmode="numeric" placeholder="Unlimited" value="${target ?? ''}"></label>
     <div class="actions">${button('limit', 'Set target', undefined, 'go', !Number.isInteger(target) || !target || target < 1 || target > 100000)}${button('unlimited', 'Unlimited', undefined, f.limit === null ? 'active' : '')}</div>
     <small>${f.have} in stock or committed · ${fmt(f.rate)}/min · ${fmt(f.bestRate)}/min max</small>`
@@ -98,13 +98,21 @@ function factory(m: OwnModuleView, limit: number | null | undefined) {
     <p>Changing recipes returns the ingredients. Time and energy spent are lost.</p>`;
 }
 
+function filterSummary(allowed: Good[] | null) {
+  if (!allowed || allowed.length === GOODS.length) return 'Accepts all goods';
+  if (!allowed.length) return 'Accepts nothing';
+  const excluded = GOODS.filter((g) => !allowed.includes(g));
+  const list = (goods: Good[]) => goods.map((g) => GOOD_INFO[g].name).join(' · ');
+  return excluded.length < allowed.length ? 'All except ' + list(excluded) : list(allowed);
+}
+
 function storage(m: OwnModuleView) {
   const s = m.storage!;
   const stock: Stock = {};
   for (const entry of s.stacks) if (entry) stock[entry[0]] = (stock[entry[0]] ?? 0) + entry[1];
   const mismatch = stockKinds(stock).filter((g) => s.allow && !s.allow.includes(g));
   return `<div class="row"><b>${units(stock)} / ${s.size * s.stacks.length} units</b>${button('filter', 'Storage filter', 'jobs')}</div>
-    <small>${s.allow ? s.allow.map((g) => GOOD_INFO[g].name).join(' · ') || 'Accepts nothing' : 'Accepts all goods'} · ${s.stacks.filter(Boolean).length}/${s.stacks.length} slots</small>
+    <small>${filterSummary(s.allow)} · ${s.stacks.filter(Boolean).length}/${s.stacks.length} slots</small>
     ${mismatch.length ? '<p class="coral">Waiting to move ' + mismatch.map((g) => GOOD_INFO[g].name).join(', ') + '. Free a compatible storage slot and a bot.</p>' : ''}
     ${stocks(stock)}<p>Reserved · ${contents(s.held)}<br>Inbound · ${contents(s.incoming)}</p>`;
 }
@@ -124,7 +132,12 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
       (p) => p && typeof p === 'object' && 'ship' in p && p.ship === id && p.module === mid,
     ),
   );
+  const ship = v.ships[id];
+  const reactors = ship?.own ? Object.values(ship.modules).filter((m) => MODULES[m.type].reactor) : [];
+  const off =
+    m.status.blockers.some((b) => b.code === 'noEnergy') && reactors.length && reactors.every((r) => !r.on);
   return `${status(m)}
+    ${off ? '<p>Switch on a reactor to restore power.</p>' : ''}
     <div class="wrap readings">
     ${staff ? `<b>${staff.have}/${staff.need} staffed</b>${staff.coming ? ` · ${staff.coming} coming` : ''}` : ''}
     ${energy ? `<b>${badge('energy')}${energy.stored}/${energy.capacity}</b>${energy.incoming ? ' +' + energy.incoming + ' inbound' : ''}` : ''}
@@ -132,7 +145,7 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
     ${m.lacks ? '<p>Auto repair needs ' + contents(m.lacks) + '</p>' : ''}
     ${m.moveTo || m.leaving ? '<small>Waiting to ' + (m.leaving ? 'deconstruct' : 'relocate') + '</small>' : ''}
     ${m.storage ? storage(m) : ''}
-    ${m.drill ? `<small>Cutting rock #${m.drill.rock} · ${Math.round(progressAt(m.drill.cut, v.tick) * 100)}%</small>` : ''}
+    ${m.drill ? `<small>${m.status.state === 'running' ? 'Cutting rock #' + m.drill.rock + ' · ' : 'Paused at '}${Math.round(progressAt(m.drill.cut, v.tick) * 100)}%</small>` : ''}
     ${fab?.batch ? meter(percent, 100, 'Batch') + '<small>Batch ' + percent + '%</small>' : ''}
     ${fab ? factory(m, limit) : ''}
     ${

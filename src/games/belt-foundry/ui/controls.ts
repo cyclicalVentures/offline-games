@@ -108,7 +108,24 @@ type Endpoint = number | 'depot';
 function title(v: View, id: Endpoint) {
   return id === 'depot' ? 'Depot' : esc(v.ships[id]?.name ?? 'Lost ship');
 }
-function store(v: View, id: Endpoint) {
+/** One stack accepts one kind. Reserve enough stacks for everything already on
+ * the way, including other kinds that will occupy a currently empty stack. */
+export function spaceFor(ship: OwnShipView, good: Good) {
+  let space = 0;
+  for (const m of Object.values(ship.modules)) {
+    const bins = m.storage;
+    if (!bins || m.leaving || m.health < 30 || (bins.allow && !bins.allow.includes(good))) continue;
+    const counts: Stock = { ...bins.incoming };
+    for (const stack of bins.stacks) {
+      if (stack) counts[stack[0]] = (counts[stack[0]] ?? 0) + stack[1];
+    }
+    let slots = bins.stacks.length;
+    for (const other of GOODS) if (other !== good) slots -= Math.ceil((counts[other] ?? 0) / bins.size);
+    space += Math.max(0, slots * bins.size - (counts[good] ?? 0));
+  }
+  return space;
+}
+function store(v: View, id: Endpoint, good: Good) {
   if (id === 'depot') {
     const d = v.me.depot;
     return { ...d, incoming: d.incoming, free: d.capacity - usedDepot(d), size: d.capacity };
@@ -119,7 +136,7 @@ function store(v: View, id: Endpoint) {
   return {
     ...a,
     incoming: units(a.incoming),
-    free: a.slots * a.size - units(a.stock) - units(a.incoming),
+    free: spaceFor(s, good),
     size: a.slots * a.size,
   };
 }
@@ -132,8 +149,8 @@ export class Haul {
   n = 1;
   maximum(v: View, id: number) {
     const [from, to] = this.receive
-      ? [store(v, this.peer), store(v, id)]
-      : [store(v, id), store(v, this.peer)];
+      ? [store(v, this.peer, this.good), store(v, id, this.good)]
+      : [store(v, id, this.good), store(v, this.peer, this.good)];
     return from && to ? Math.max(0, Math.min(100000, free(from, this.good), to.free)) : 0;
   }
   command(id: number): Command {
@@ -142,8 +159,8 @@ export class Haul {
   }
   html(v: View, id: number, ship: OwnShipView) {
     const other = this.peer;
-    const a = store(v, id)!,
-      b = store(v, other);
+    const a = store(v, id, this.good)!,
+      b = store(v, other, this.good);
     const near = other === 'depot' ? ship.near.depot : ship.near.ships.includes(other);
     const controls = `<label class="stack">Transfer with<select name="peer" data-key="peer-${other}">
       <option value="depot" ${other === 'depot' ? 'selected' : ''}>Depot · ${ship.near.depot ? 'in range' : 'out of range'}</option>
@@ -158,10 +175,11 @@ export class Haul {
     if (!b) return controls + '<p>Pick a destination.</p>';
     const [from, to] = this.receive ? [b, a] : [a, b];
     const available = free(from, this.good);
-    const valid = Number.isInteger(this.n) && this.n > 0 && this.n <= Math.min(100000, available, to.free);
+    const valid =
+      near && Number.isInteger(this.n) && this.n > 0 && this.n <= Math.min(100000, available, to.free);
     return (
       controls +
-      `<small class="${near ? 'mint' : 'coral'}">${near ? 'In range' : 'Out of range · deliveries will wait'} · ${cells(BOT_RANGE)} from airlock</small>
+      `<small class="${near ? 'mint' : 'coral'}">${near ? 'In range' : 'Out of range · move closer to transfer'} · ${cells(BOT_RANGE)} from airlock</small>
       ${tabs('direction', { send: 'Send', receive: 'Receive' }, this.receive ? 'receive' : 'send')}
       <div class="row"><b>${title(v, id)}</b><b>${title(v, other)}</b></div>
       <div class="row">${[a, b].map((d) => `<small>${units(d.stock)}/${d.size} · ${d.incoming} in</small>`).join('')}</div>
@@ -173,7 +191,7 @@ export class Haul {
         )
         .join('')}
       <div class="row">${label(this.good)}${stepper('amount', 'Quantity', this.n, 1, 100000)}</div>
-      <div class="row"><p>${available} free · ${to.free} spaces before filters and stack limits</p>${button('maximum', 'Max', undefined, '', !this.maximum(v, id))}</div>
+      <div class="row"><p>${available} free · ${to.free ? 'Room for ' + to.free : 'No compatible space'} at destination</p>${button('maximum', 'Max', undefined, '', !this.maximum(v, id))}</div>
       ${button('sendTransfer', (this.receive ? 'Receive ' : 'Send ') + this.n + ' ' + GOOD_INFO[this.good].name, 'trade', 'go', !valid)}
       ${this.peer === 'depot' && !near ? button('approach', 'Fly to depot', 'move') : ''}
       ${transfers(v)}`
@@ -184,7 +202,7 @@ export function transfers(v: View) {
   return Object.entries(v.me.transfers)
     .map(
       ([id, t]) =>
-        `<div class="rule"><div class="row"><b>${title(v, t.from)} → ${title(v, t.to)}</b>${tool('cancelTransfer:' + id, 'Cancel transfer', 'close')}</div><p>${words(t.state)} · ${t.moved} delivered<br>Carrying · ${contents(t.carried)}<br>Left · ${contents(t.left)}</p></div>`,
+        `<div class="rule"><div class="row"><b>${title(v, t.from)} → ${title(v, t.to)}</b>${tool('cancelTransfer:' + id, 'Cancel transfer', 'close')}</div><p>${!units(t.carried) && !units(t.left) ? 'Complete' : words(t.state)} · ${t.moved} delivered<br>Carrying · ${contents(t.carried)}<br>Left · ${contents(t.left)}</p></div>`,
     )
     .join('');
 }

@@ -10,6 +10,7 @@ import {
   fromRadians,
   parseCommand,
   units,
+  stockAboard,
   usedDepot,
   clamp,
   type BeltSession,
@@ -32,7 +33,7 @@ import { bindSurface, heading, distance, type Point, type Pointers } from './ges
 import { Belt, type SceneState, type Picked } from './belt';
 import { Exchange, orders } from './exchange';
 import { Editor } from './editor';
-import { step } from './widgets';
+import { step, stepper } from './widgets';
 import { message, noticeText } from './match';
 import { Contact, Haul, owned, project, ready, stances, transfers, weapon } from './controls';
 import { cells, bots, roomInfo, filterList, ghostInfo, systems, stocks, production } from './inspection';
@@ -57,6 +58,7 @@ export class Bridge {
   private market = new Exchange();
   private trading = false;
   private haul = new Haul();
+  private eject: { good: Good; amount: number } = { good: 'steel', amount: 1 };
   private mission?: Lesson;
   private contact?: Contact;
   private recipe: Good = 'steel';
@@ -138,7 +140,8 @@ export class Bridge {
       surface,
       cam,
       () => {
-        prior = this.state.goal;
+        // The second contact cancels the entire preview, including the first contact.
+        if (!this.pointers.active) prior = this.state.goal;
         if (this.moving || this.positioning) this.state.follow = false;
         return this.moving || this.positioning ? 'order' : 'pan';
       },
@@ -167,7 +170,10 @@ export class Bridge {
         const b = (e.target as Element).closest<HTMLElement>('[data-do]');
         if (!b || b.closest(':disabled,[inert]')) return;
         if (b.hasAttribute('data-part') && (e as MouseEvent).detail > 0) return;
-        if (!this.panel) this.original = b;
+        if (!this.panel) {
+          this.original = b;
+          this.query('.toast').textContent = '';
+        }
         this.run(b.dataset.do!);
       },
       { signal },
@@ -180,6 +186,7 @@ export class Bridge {
         const m = this.market;
         if (t.name === 'name') this.rename = t.value;
         if (t.name === 'limit') this.limit = t.valueAsNumber;
+        if (t.name === 'discard') this.eject.amount = t.valueAsNumber;
         if (t.name === 'amount') this.haul.n = Number(t.value);
         if (t.name === 'qty' || t.name === 'price' || t.name === 'budget' || t.name === 'trigger')
           m[t.name] = Number(t.value);
@@ -194,6 +201,7 @@ export class Bridge {
         const { name, value } = e.target;
         if (name === 'kind') this.market.kind = value as OrderKind;
         if (name === 'recipe') this.run('setRecipe:' + value);
+        if (name === 'discardKind') this.eject = { good: value as Good, amount: 1 };
         if (name === 'peer') this.haul.peer = value === 'depot' ? 'depot' : +value;
         this.render();
       },
@@ -366,7 +374,13 @@ export class Bridge {
       const receipt = await this.session.send(command);
       if (this.signal.aborted) return;
       if (this.session.view) this.view = this.session.view;
-      if (receipt.ok) accepted?.(receipt.made);
+      if (receipt.ok) {
+        accepted?.(receipt.made);
+        // After a recipe or target change, put the new operating reason back in
+        // view. Ordinary simulation updates must preserve the player's scroll.
+        if (command.type === 'setRecipe' && this.panel === 'module' && this.moduleId === command.module)
+          this.scrollKey = '';
+      }
       const note = message(receipt);
       if (note !== 'Order confirmed') this.toast(note);
     } catch (e) {
@@ -379,6 +393,7 @@ export class Bridge {
   private choose(id: number) {
     const s = this.view.ships[id];
     if (!s?.own) return;
+    if (id !== this.id) this.haul = new Haul();
     this.state.ship = id;
     this.state.follow = true;
     this.state.focus = select(id);
@@ -387,7 +402,6 @@ export class Bridge {
     this.moving = false;
     this.contact = undefined;
     this.collapsed = false;
-    this.haul = new Haul();
     this.scene.fit(s);
     this.panel = '';
   }
@@ -426,6 +440,7 @@ export class Bridge {
     this.panel = '';
     this.moving = false;
     this.pointers.cancel();
+    this.query('.toast').textContent = '';
     const target = this.query('.workshop');
     target.hidden = false;
     this.editor = new Editor(target, this.view, this.id, kind, this.view.practice, this.mission?.suggested);
@@ -476,7 +491,9 @@ export class Bridge {
       !confirm(
         'Dismantle ' +
           e.plan.change.remove.length +
-          ' rooms? Excess parts and contents will float beside the ship.',
+          ' rooms or plans? Parts recovered · ' +
+          e.returns +
+          '. Excess parts and contents will float beside the ship.',
       )
     )
       return;
@@ -645,8 +662,12 @@ export class Bridge {
       this.panel = '';
     } else if (key === 'in' || key === 'out') {
       this.scene.zoom(key === 'in' ? 1.6 : 1 / 1.6);
-    } else if (key === 'center') this.choose(ship);
-    else if (key === 'choose') this.choose(+arg);
+    } else if (key === 'center') {
+      if (this.positioning && s) {
+        this.scene.cam.center = { x: s.x, y: s.y };
+        this.scene.cam.scale = (Math.min(this.scene.cam.width, this.scene.cam.height) * 0.43) / BOT_RANGE;
+      } else this.choose(ship);
+    } else if (key === 'choose') this.choose(+arg);
     else if (key === 'collapse') this.collapsed = !this.collapsed;
     else if (key === 'notice') {
       const a = v.feed[+arg];
@@ -712,8 +733,16 @@ export class Bridge {
           break;
         }
         case 'mine':
-          if (state.focus?.kind === 'site')
-            send({ type: 'mine', ship, rock: state.focus.id, queue: state.queue }, done);
+          if (state.focus?.kind === 'site') {
+            const rock = this.site;
+            send({ type: 'mine', ship, rock: state.focus.id, queue: state.queue }, () => {
+              if (rock && !state.queue && ship === this.id) {
+                state.follow = false;
+                this.scene.frameWork(s, rock);
+              }
+              done();
+            });
+          }
           break;
         case 'approach':
           send({ type: 'visitDepot', ship, queue: state.queue }, done);
@@ -765,8 +794,28 @@ export class Bridge {
         case 'nameShip':
           send({ type: 'rename', ship, name: this.rename.trim() }, done);
           break;
+        case 'jettison': {
+          const [good] = stockKinds(stockAboard(v, ship));
+          if (good) {
+            this.eject = { good, amount: 1 };
+            this.panel = key;
+          }
+          break;
+        }
+        case 'releaseCargo': {
+          const { good, amount } = this.eject;
+          if (
+            amount > 0 &&
+            amount <= (stockAboard(v, ship)[good] ?? 0) &&
+            confirm(
+              'Release ' + amount + ' ' + GOOD_INFO[good].name + ' into space and turn off auto collect?',
+            )
+          )
+            send({ type: 'jettison', ship, goods: { [good]: amount } }, done);
+          break;
+        }
         case 'cancelRefit':
-          if (confirm('Cancel unfinished construction? Delivered parts will float beside the hull.'))
+          if (confirm('Cancel unfinished construction? Excess parts will float beside the hull.'))
             send({ type: 'cancelRefit', ship }, done);
           break;
         case 'all':
@@ -980,7 +1029,7 @@ export class Bridge {
           )
           .join('')}`,
           foot:
-            button('build', 'Build', 'build') +
+            button('build', Object.keys(s.ghosts).length ? 'Edit plan' : 'Build', 'build') +
             (Object.keys(s.ghosts).length || Object.values(s.modules).some((m) => m.leaving || m.moveTo)
               ? button('cancelRefit', 'Cancel refit', undefined, 'danger')
               : ''),
@@ -1001,9 +1050,36 @@ export class Bridge {
           .filter(([, m]) => m.storage)
           .map(([k]) => button('module:' + k, 'Storage room #' + k, 'cargo'))
           .join('')}
-        ${transfers(v)}`,
+        ${transfers(v)}
+        ${v.practice ? '' : button('jettison', 'Jettison cargo…', undefined, '', !units(stockAboard(v, id)))}`,
           foot: button('transfer', 'Transfer', 'trade', 'go') + button('construction', 'Parts', 'build'),
         };
+      case 'jettison': {
+        const { good, amount } = this.eject;
+        const stock = stockAboard(v, id);
+        const free = stock[good] ?? 0;
+        const options = GOODS.filter((g) => g === good || stock[g])
+          .map(
+            (g) =>
+              `<option value="${g}" ${g === good ? 'selected' : ''}>${GOOD_INFO[g].name} · ${stock[g] ?? 0} free</option>`,
+          )
+          .join('');
+        return {
+          title: 'Jettison cargo',
+          body: `<label class="stack">Unreserved cargo<select name="discardKind">${options}</select></label>
+            <p>Amount · ${free} available</p>${stepper('discard', 'Amount to release', amount, 1, Math.max(1, free))}
+            <p>This ship turns off auto collect. Other ships can pick up the goods.</p>`,
+          foot:
+            button('cargo', 'Back', 'back') +
+            button(
+              'releaseCargo',
+              'Jettison…',
+              undefined,
+              'danger',
+              this.busy || !Number.isInteger(amount) || amount < 1 || amount > free,
+            ),
+        };
+      }
       case 'transfer':
         return { title: 'Transfer', body: this.haul.html(v, id, s) };
       case 'route':
@@ -1081,6 +1157,9 @@ export class Bridge {
         : this.session.mode === 'solo'
           ? 'Solo'
           : words(this.session.link.state);
+    if (this.positioning)
+      return `${tool('menu', 'Menu', 'menu', 'plain')}
+      <b>Place ${esc(this.editor!.plan.name)}</b><span class="grow"></span>`;
     return `${tool('menu', 'Menu', 'menu', 'plain')}
       ${s ? `<button class="vessel" data-do="ships">${icon('ship')}<span class="cut">${esc(s.name)}</span>${icon('next')}</button>` : ''}
       ${s && (!v.practice || this.mission?.phase === 'done') ? '<button class="new-ship" aria-label="New Ship" data-do="newShip">' + icon('plus') + '<span>New Ship</span></button>' : ''}
@@ -1106,9 +1185,14 @@ export class Bridge {
       ${this.positioning ? '' : button('queue', 'Queue', 'route', this.state.queue ? 'active' : '')}
       ${button('confirm', this.positioning ? (this.editor?.missing ? 'Plan here' : 'Build here') : 'Confirm', 'check', 'hot', !this.state.goal || this.busy)}`;
     if (this.collapsed) return tool('collapse', 'Show ship controls', 'ship');
+    const drills = Object.values(s.modules).filter((m) => m.type === 'drill');
+    const activity =
+      s.activity === 'mining' && drills.length && drills.every((m) => m.status.state === 'blocked')
+        ? 'Drill paused'
+        : words(s.activity);
     const queued = Object.keys(s.ghosts).length;
     return `${tool('collapse', 'Hide ship controls', 'back', 'plain')}
-      <button data-do="systems" class="systems"><b>Systems</b><small>${words(s.activity)} · ${s.crew.staffed}/${s.crew.posts} posts</small></button>
+      <button data-do="systems" class="systems"><b>Systems</b><small>${activity} · ${s.crew.staffed}/${s.crew.posts} posts</small></button>
       ${button('move', 'Move', 'move', 'go', !ready(s))}
       ${!s.still || s.route.length ? button('stop', 'Stop', 'pause', 'danger') : ''}
       ${button(queued ? 'construction' : 'build', queued ? queued + ' planned' : 'Build', 'build', queued ? 'warn' : '')}
@@ -1141,7 +1225,7 @@ export class Bridge {
       paint(this.query('.hud'), this.hud(s));
       paint(
         this.query('.tools'),
-        `${tool('center', 'Center and zoom to ship', 'focus')}${tool('fit', 'Show belt', 'map')}${tool('in', 'Zoom in', 'plus')}${tool('out', 'Zoom out', 'minus')}${button('find', 'Ore', 'ore')}`,
+        `${tool('center', 'Center and zoom to ship', 'focus')}${tool('fit', 'Show belt', 'map')}${tool('in', 'Zoom in', 'plus')}${tool('out', 'Zoom out', 'minus')}${positioning ? '' : button('find', 'Ore', 'ore')}`,
       );
       const actions = this.query('.orders');
       actions.classList.toggle('collapsed', this.collapsed && !this.moving && !positioning);

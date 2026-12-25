@@ -5,7 +5,15 @@ import { hurt } from '../src/games/belt-foundry/core/damage';
 import { partCentre } from '../src/games/belt-foundry/core/hull';
 import { toStock } from '../src/games/belt-foundry/core/bag';
 import { botAt, MODULES, spotIn, STARTER } from '../src/games/belt-foundry/shared';
-import { installed, changes } from '../src/games/belt-foundry/ui/plan';
+import {
+  installed,
+  intended,
+  changes,
+  Plan,
+  recoverable,
+  suggested,
+  rotated,
+} from '../src/games/belt-foundry/ui/plan';
 import { roomInfo, systems } from '../src/games/belt-foundry/ui/inspection';
 import { Editor } from '../src/games/belt-foundry/ui/editor';
 
@@ -57,6 +65,7 @@ it('forbids damaged rotation and relocation, and only dismantles the material st
   const before = installed(s);
   const p = before.find((m) => m.type === 'drill')!;
   const left = toStock(part.made);
+  expect(recoverable(s, c.view().project, [part.id])).toEqual(left);
   const dropped = c.view().piles;
   expect(Object.keys(dropped).length).toBeGreaterThan(0);
   expect(left.steel).toBeLessThan(MODULES.drill.bom.steel!);
@@ -76,5 +85,27 @@ it('forbids damaged rotation and relocation, and only dismantles the material st
   c.ok({ type: 'refit', ship: h.id, modules: c.design(h).filter((m) => m.id !== part.id) });
   expect(c.own(h).cargo.stock).toEqual(left);
   expect(c.view().piles).toEqual(dropped);
+  c.check();
+});
+
+it('keeps pending deliveries when applying a different move in a staged design', () => {
+  const c = new Scene(),
+    h = c.hull();
+  c.strip(h);
+  const design = installed(c.own(h));
+  const site = suggested('fab3', design);
+  expect(c.add(h, site)).toMatchObject({ ok: true });
+  const s = c.own(h);
+  const [id] = Object.keys(s.ghosts).map(Number);
+  expect(s.ghosts[id].type).toBe('fab3');
+  const plan = new Plan(c.view(), h.id, 'refit', intended(s));
+  plan.edit(plan.pieces.map((p) => (p.type === 'reactor' ? rotated(p) : p)));
+  expect(plan.stale(s)).toBe(false);
+  expect(plan.change.add).toEqual([]);
+  expect(plan.change.remove).toEqual([]);
+  expect(plan.cost(c.view())).toEqual(s.ghosts[id].wanting);
+  c.ok({ type: 'refit', ship: h.id, modules: plan.pieces.map((m) => ({ ...m, id: m.id! })) });
+  expect(c.own(h).ghosts).toEqual(s.ghosts);
+  expect(c.part(h, 'reactor').rot).toBe(1);
   c.check();
 });

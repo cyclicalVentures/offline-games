@@ -438,13 +438,23 @@
 }
 @media (max-width: 1040px) {
   .bf .console .hud .resources {
-    display: none;
+    font-size: 14px;
+    gap: 3px;
+  }
+  .bf .console .hud .resources .packet {
+    width: 18px;
+    height: 18px;
   }
   .bf .console .orders button {
     padding-inline: 7px;
   }
   .bf .console .orders {
     gap: 3px;
+  }
+}
+@media (max-width: 931px) {
+  .bf .console .hud .resources {
+    display: none;
   }
 }
 @media (max-width: 875px) {
@@ -550,6 +560,15 @@
   }
   .bf .console .materials .packet {
     display: none;
+  }
+}
+/* Keep the ore finder fully visible below the lesson. Pinch remains available. */
+@media (max-height: 440px) {
+  .bf .console.training .tools button:is([data-do='in'], [data-do='out']) {
+    display: none;
+  }
+  .bf .console.training .tools {
+    gap: 2px;
   }
 }
 @media (max-height: 370px) {

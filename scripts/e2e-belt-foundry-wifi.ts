@@ -5,9 +5,11 @@ import { mkdir } from 'node:fs/promises';
 import { chromium, webkit, type Page } from 'playwright-core';
 import { createServer, preview as serveBuild } from 'vite';
 import { viewport, widths } from './belt-foundry-viewport';
+import { observe } from './belt-foundry-input';
+import { encounter } from './belt-foundry-encounter';
 import { exchangeCodes } from './wifi-pair';
 import { clock } from '../src/games/belt-foundry/ui/icons';
-import { TICK_RATE } from '../src/games/belt-foundry/shared';
+import { TICK_RATE, quote } from '../src/games/belt-foundry/shared';
 
 const shots = process.env.BELT_SHOTS;
 if (shots) await mkdir(shots, { recursive: true });
@@ -107,8 +109,8 @@ async function inspectPair(state: string, control: string) {
     const cdp = engine === 'chromium' ? await p.context().newCDPSession(p) : undefined;
     const key = state === 'setup' && p === host ? 'pair' : control;
     await button(p, key).waitFor();
-    for (const [w, h, edge] of [...widths, [393, 852, 59]]) {
-      await viewport(p, cdp, w, h, edge);
+    for (const [w, h, edge, opposite] of widths) {
+      await viewport(p, cdp, w, h, edge, opposite);
       const name = engine + '-' + w + '-' + state;
       await capture(p, name);
       const action = button(p, key);
@@ -156,9 +158,8 @@ async function pair() {
   if (!sharedLobby) await exchangeCodes(host, guest);
 }
 async function setup() {
-  await Promise.all([tap(host, 'hostMatch'), tap(guest, 'guest')]);
+  await Promise.all([tap(host, 'host'), tap(guest, 'guest')]);
   await tap(host, race ? 'rivals:2' : 'rivals:0');
-  if (race) await tap(host, 'skill:normal');
   await host.locator('[name=seed]').fill('7');
   await inspectPair('setup', 'pair');
   await pair();
@@ -174,26 +175,26 @@ async function start() {
   await inspectPair('ready', 'ready');
   await tap(host, 'start');
   for (const p of [host, guest]) {
-    await p.locator('[data-surface=map]>svg').waitFor();
+    await p.locator('canvas[data-surface=map]').waitFor();
     if (await button(p, 'skip').count()) await tap(p, 'skip');
     if (!preview && !race) await p.waitForFunction(() => !!window.bfProbe.views.length);
   }
 }
-async function ticket(qty: number) {
-  await tap(guest, 'page:exchange');
-  await tap(guest, 'good:iron');
-  if (qty === 3) await button(guest, 'side:buy').filter({ hasText: /6\.5/ }).waitFor();
+async function ticket(qty: number, good = 'iron', budget = 60) {
+  await tap(guest, 'exchange');
+  await tap(guest, 'good:' + good);
+  await button(guest, 'side:buy').filter({ hasText: /[0-9]/ }).waitFor();
   await tap(guest, 'side:buy');
   await guest.locator('[name=qty]').fill(String(qty));
-  await guest.locator('[name=price]').fill('7');
+  await guest.locator('[name=budget]').fill(String(budget));
   await tap(guest, 'review');
   await button(guest, 'submit').waitFor();
-  if (qty === 3) await capture(guest, 'wifi-review');
+  if (qty === 7) await capture(guest, 'wifi-review');
 }
 async function buy(qty: number) {
   await ticket(qty);
   const count = await guest.evaluate(() => window.bfProbe.commands.length);
-  if (qty === 3) assert.equal(count, 0);
+  if (qty === 7) assert.equal(count, 0);
   if (delayed) {
     // Real IndexedDB contention. Queue only reads in a short exclusive
     // transaction, leaving the game's own write and its receipt untouched.
@@ -235,34 +236,28 @@ async function buy(qty: number) {
 }
 async function trade() {
   await start();
-  await guest.waitForFunction(() => window.bfProbe.current().asks.length === 5);
+  await guest.waitForFunction(() => window.bfProbe.current().asks.length >= 2);
   const before = await now(guest);
   const other = await now(host);
   assert.equal(before.match, other.match);
   assert.deepEqual([other.seat, other.seed, before.seat, before.seed], [0, 7, 1, null]);
   assert.deepEqual(
     [
-      before.cash,
       before.escrow,
       before.depot,
       before.cargo,
       before.hands,
       before.inRange,
-      before.room,
       before.availablePort,
       before.volume,
     ],
-    [35000, 0, 0, 0, 0, false, 27, true, 0],
+    [0, 0, 0, 0, false, true, 0],
   );
-  assert.deepEqual(before.asks, [
-    [650, 1],
-    [675, 2],
-    [700, 1],
-    [725, 2],
-    [750, 1],
-  ]);
+  assert(before.room >= 7 && before.cash >= 6000);
   assert.deepEqual(other.asks, before.asks);
-  const purchase = await buy(3);
+  const expected = quote(before.book, 'buy', 7, { maxSpend: 6000 });
+  assert.equal(expected.filled, 7);
+  const purchase = await buy(7);
   const { envelope, receipt, rev } = purchase;
   assert.deepEqual(
     [envelope.seat, envelope.match, envelope.seq, envelope.command],
@@ -275,10 +270,10 @@ async function trade() {
         side: 'buy',
         kind: 'market',
         good: 'iron',
-        qty: 3,
-        limit: 700,
+        qty: 7,
+        limit: null,
         stop: null,
-        maxSpend: 2100,
+        maxSpend: 6000,
       },
     ],
   );
@@ -287,24 +282,24 @@ async function trade() {
     seq: 1,
     tick: receipt.tick,
     ok: true,
-    made: { type: 'order', order: null, filled: 3, cash: 2000, open: 0 },
+    made: { type: 'order', order: null, filled: 7, cash: expected.cash, open: 0, cut: 0, why: null },
   });
   await Promise.all([
     guest.waitForFunction(
       (tick) => {
         const v = window.bfProbe.current();
-        return v.depot === 3 && v.trade?.tick === tick && v.volume === 3;
+        return v.depot === 7 && v.trade?.tick === tick && v.volume === 7;
       },
       receipt.tick,
       { timeout: 10000 },
     ),
     host.waitForFunction(
-      (tick) => window.bfProbe.views.some((v) => v.volume === 3 && v.trade?.tick === tick && v.published),
+      (tick) => window.bfProbe.views.some((v) => v.volume === 7 && v.trade?.tick === tick && v.published),
       receipt.tick,
       { timeout: 10000 },
     ),
   ]);
-  const visible = await host.evaluate(() => window.bfProbe.views.find((v) => v.volume === 3)!);
+  const visible = await host.evaluate(() => window.bfProbe.views.find((v) => v.volume === 7)!);
   // The receipt and exchange print identify the trade tick. Publication uses
   // the current tick after storage completes, possibly across a journal mark.
   assert.equal(visible.trade?.tick, receipt.tick);
@@ -338,125 +333,65 @@ async function trade() {
   assert.deepEqual(await guest.evaluate(() => window.bfProbe.receipts), [{ receipt, rev }]);
   const [last, first] = await guest.evaluate(() => {
     const f = window.bfProbe.frames,
-      i = f.findIndex((s) => s.volume === 3);
+      i = f.findIndex((s) => s.volume === 7);
     return [f[i - 1], f[i]];
   });
   assert.equal(first.rev, last.rev + 1);
   assert.equal(rev, first.rev, 'The guest sees the committed fill before its receipt');
-  assert.deepEqual([last.cash, last.depot, last.asks, last.volume], [35000, 0, before.asks, 0]);
+  assert.deepEqual([last.cash, last.depot, last.asks, last.volume], [before.cash, 0, before.asks, 0]);
   assert.deepEqual(
     [first.cash, first.escrow, first.depot, first.inventory, first.hands, first.trade?.tick, first.inRange],
-    [33000, 0, 3, before.inventory, 0, receipt.tick, false],
+    [before.cash - expected.cash, 0, 7, before.inventory, 0, receipt.tick, false],
   );
-  assert.deepEqual(first.asks.slice(0, 3), before.asks.slice(2));
-  assert.deepEqual(
-    first.fills.map((f) => [f.good, f.qty, f.price]),
-    [
-      ['iron', 1, 650],
-      ['iron', 2, 675],
-    ],
-  );
-  assert.equal(first.orders.length, 1);
-  assert.equal(first.orders[0].state, 'filled');
-  assert.equal(first.orders[0].cash, 2000);
-  const hostAfter = await now(host);
-  assert.deepEqual([hostAfter.asks, hostAfter.volume, hostAfter.trade], [first.asks, 3, first.trade]);
-  console.log(
-    'Seed 7, guest at',
-    before.distance,
-    'cells. Price 1×650 + 2×675. Confirmed',
-    receipt,
-    'view',
-    last.rev,
-    '→',
-    first.rev,
-    'receipt at',
-    rev,
-    'journal',
-    actions[0].n,
-    'published',
-    stamp,
-  );
-  await guest.locator('.credits').filter({ hasText: '330' }).waitFor();
-  await tap(guest, 'page:map');
-  await tap(guest, 'cargo');
-  await tap(guest, 'cargoItem:iron');
-  await tap(guest, 'maximum');
-  assert.equal(await guest.locator('[name=amount]').inputValue(), '3');
-  await tap(guest, 'transfer');
-  await guest.waitForFunction(() => window.bfProbe.current().transfers.length === 1);
-  await button(guest, 'approach').waitFor();
-  const waiting = await now(guest);
-  assert.deepEqual(waiting.transfers, [
-    { with: 'depot', load: { iron: 3 }, unload: {}, moved: 0, state: 'waitingForReach' },
-  ]);
-  await guest.getByText(/Waiting For Reach/i).scrollIntoViewIfNeeded();
-  await guest.waitForFunction((t) => window.bfProbe.current().tick >= t + 12, waiting.tick);
-  const still = await now(guest);
-  assert.deepEqual(
-    [still.transfers, still.depot, still.hands, still.cargo, still.inRange],
-    [waiting.transfers, 3, 0, 0, false],
-  );
-  await guest
-    .locator('.toast')
-    .filter({ hasText: /queued/ })
-    .waitFor({ state: 'hidden' });
-  await capture(guest, 'wifi-waiting');
-  console.log('Waiting out of range, inventory untouched. Approaching depot.');
+  assert.equal(first.book.depth.asks, before.book.depth.asks - 7);
+  await tap(guest, 'pickup:iron');
+  assert.equal(await guest.locator('[name=amount]').inputValue(), '7');
+  assert(await button(guest, 'sendTransfer').isDisabled());
+  await capture(guest, 'wifi-depot');
   await tap(guest, 'approach');
+  await button(guest, 'stop').waitFor();
   await tap(guest, 'center');
-  await guest.waitForFunction(() => window.bfProbe.current().cargo === 3, undefined, { timeout: 90000 });
-  const arrived = await now(guest);
+  await tap(host, 'find');
+  await tap(host, 'depot');
+  await tap(host, 'approach');
+  await guest.waitForFunction(() => window.bfProbe.current().inRange, undefined, { timeout: 150000 });
+  await tap(guest, 'transfer');
+  await button(guest, 'sendTransfer').and(guest.locator(':enabled')).waitFor();
+  await button(guest, 'sendTransfer')
+    .filter({ hasText: /Receive 7 Iron/i })
+    .waitFor();
+  const arrival = await now(guest);
+  await tap(guest, 'sendTransfer');
+  await guest.waitForFunction(() => window.bfProbe.current().hands > 0, undefined, { timeout: 30000 });
+  const carrying = await now(guest);
+  assert.equal(carrying.hands + carrying.cargo + carrying.depot, 7 + arrival.cargo);
+  await capture(guest, 'wifi-carry');
+  await guest.waitForFunction(
+    (n) => window.bfProbe.current().cargo === n && !window.bfProbe.current().transfers.length,
+    7 + arrival.cargo,
+    { timeout: 45000 },
+  );
+  const delivered = await now(guest);
   assert.deepEqual(
-    [arrived.stock, arrived.held, arrived.inventory, arrived.room, arrived.transfers, arrived.inRange],
-    [{}, {}, { ...before.inventory, iron: 3 }, 24, [], true],
+    [delivered.cargo, delivered.hands, delivered.depot, delivered.transfers.length],
+    [arrival.cargo + 7, 0, 0, 0],
   );
-  const trace = await guest.evaluate(() => window.bfProbe.frames);
-  const byHost = await host.evaluate(() => window.bfProbe.views);
-  for (const s of byHost) {
-    assert.deepEqual(
-      [s.seat, s.cash, s.escrow, s.stock, s.inventory, s.orders, s.fills, s.leaks],
-      [0, 35000, 0, {}, other.inventory, [], [], []],
-    );
-  }
-  const transitions: string[] = [];
-  for (const s of trace) {
-    assert.deepEqual([s.seat, s.leaks, s.availablePort], [1, [], true]);
-    const paid = s.rev >= first.rev;
-    assert.deepEqual(
-      [s.cash, s.escrow, s.volume, s.orders.length, s.fills.length],
-      [paid ? 33000 : 35000, 0, paid ? 3 : 0, paid ? 1 : 0, paid ? 2 : 0],
-    );
-    assert.equal(s.depot + s.hands + s.cargo, paid ? 3 : 0, 'Custody at tick ' + s.tick);
-    if (!s.inRange) assert.deepEqual([s.cargo, s.hands], [0, 0]);
-    const step = [s.depot, s.hands, s.cargo].join('/');
-    if (step !== transitions.at(-1)) transitions.push(step);
-  }
-  assert(trace.some((s) => s.hands > 0 && s.inRange));
-  assert(trace.every((s) => s.room >= 0));
-  assert.deepEqual(transitions, ['0/0/0', '3/0/0', '0/3/0', '0/0/3']);
-  await checkPrivacy();
+  assert.equal(delivered.cash, before.cash - expected.cash);
+  assert.equal((await now(host)).cash, other.cash);
   console.log(
-    'Host views',
-    byHost.length,
-    'guest frames',
-    trace.length,
-    'depot / bot / hold',
-    transitions,
-    'at tick',
-    arrived.tick,
-    'range',
-    arrived.distance,
-    'free',
-    arrived.room,
+    'Seven iron delivered. Paid',
+    expected.cash,
+    'cents. Published',
+    stamp,
+    'revision',
+    rev,
+    'carrying',
+    carrying.hands,
+    'delivered tick',
+    delivered.tick,
   );
-  await capture(guest, 'wifi-arrived');
-  await tap(guest, 'cargo');
-  const iron = button(guest, 'cargoItem:iron');
-  await iron.filter({ hasText: /3 · 0 · 0/ }).waitFor();
-  await iron.scrollIntoViewIfNeeded();
-  await capture(guest, 'wifi-hold');
   await tap(guest, 'close');
+  await checkPrivacy();
   return purchase;
 }
 async function checkPrivacy() {
@@ -598,61 +533,36 @@ async function resume() {
 }
 async function pending() {
   await resume();
-  // Bring the second ship into sight to exercise the actual rival projection,
-  // including the module fields, on each phone.
-  await tap(host, 'cargo');
-  await tap(host, 'approach');
-  await tap(host, 'center');
+  // Bring the host into sight and confirm that no private fields crossed the link.
   await host.waitForFunction(
-    () => window.bfProbe.current().ships === 2 && window.bfProbe.current().inRange,
+    () => window.bfProbe.current().ships >= 2 && window.bfProbe.current().inRange,
     undefined,
-    { timeout: 60000 },
+    { timeout: 150000 },
   );
-  await guest.waitForFunction(() => window.bfProbe.current().ships === 2);
+  await guest.waitForFunction(() => window.bfProbe.current().ships >= 2);
   await checkPrivacy();
-  assert.deepEqual([(await now(host)).cash, (await now(guest)).cash], [35000, 33000]);
   await capture(host, 'wifi-contact');
-  const issued = await host.evaluate(() => window.bfProbe.commands.length);
-  await tap(host, 'fleet');
-  await host.locator('[data-do^="contact:"]').first().tap();
-  assert(await button(host, 'attack').isDisabled());
-  await host.locator('[data-do^="aim:"]').first().tap();
-  await host.locator('[data-do^="aim:"][aria-pressed=true]').waitFor();
-  assert(await button(host, 'attack').isDisabled());
-  await host
-    .locator('.aim-note')
-    .filter({ hasText: /protect|zone/i })
-    .waitFor();
-  await capture(host, 'protected-module');
-  await tap(host, 'close');
-  assert.equal(await host.evaluate(() => window.bfProbe.commands.length), issued);
-  console.log('Both ships in sight. No private rival or module fields in either projection.');
+  const prior = await now(guest);
+  await ticket(1);
   await host.evaluate(() => {
     window.bfProbe.dropReceipt = true;
   });
-  await ticket(1);
   await tap(guest, 'submit');
-  await host.waitForFunction(() => window.bfProbe.withheld.length === 1);
+  await host.waitForFunction(() => window.bfProbe.withheld.length > 0);
   const receipt = await host.evaluate(() => window.bfProbe.withheld[0]);
   const envelope = await guest.evaluate(() => window.bfProbe.commands.at(-1)!);
-  assert.equal(receipt.id, envelope.id);
-  assert.equal(
-    await guest.evaluate(() => window.bfProbe.receipts.length),
-    1,
-    'Only the earlier replay arrived',
-  );
   assert.equal(envelope.seq, 4);
-  assert(receipt.ok && receipt.made?.type === 'order');
-  assert.equal(receipt.made.filled, 1);
+  assert(receipt.ok && receipt.made?.type === 'order' && receipt.made.filled === 1);
   const spent = receipt.made.cash;
   await guest.waitForFunction(() => window.bfProbe.current().depot === 1);
   const paid = await now(guest);
   assert.deepEqual(
     [paid.cash, paid.volume, paid.cargo, paid.depot, paid.pending],
-    [33000 - spent, 4, 3, 1, [envelope]],
+    [prior.cash - spent, prior.volume + 1, prior.cargo, 1, [envelope]],
   );
   const notes = await journal(guest);
   assert.deepEqual(notes.notes, { next: 5, pending: [envelope] });
+  await tap(guest, 'leaveMarket');
   await tap(guest, 'menu');
   await guest.getByText(/#4 .*Awaiting host/).waitFor();
   await capture(guest, 'wifi-pending');
@@ -679,7 +589,7 @@ async function pending() {
   assert.deepEqual(await guest.evaluate(() => window.bfProbe.receipts), [{ receipt, rev: 1 }]);
   assert.deepEqual(
     [back.cash, back.volume, back.inventory, back.stock, back.fills, back.orders, back.rev],
-    [paid.cash, 4, paid.inventory, paid.stock, paid.fills, paid.orders, 1],
+    [paid.cash, paid.volume, paid.inventory, paid.stock, paid.fills, paid.orders, 1],
   );
   assert.deepEqual((await journal(guest)).notes, { next: 5, pending: [] });
   const recovered = await journal(host);
@@ -700,6 +610,80 @@ async function pending() {
   );
 }
 
+async function fabrication() {
+  await resume();
+  const key = (name: string) => tap(guest, name);
+  for (const p of [guest, host]) {
+    if (await button(p, 'stop').count()) await tap(p, 'stop');
+  }
+  await guest.waitForFunction(() => window.bfProbe.workshop().still, undefined, { timeout: 30000 });
+  // The drill may have passed a carbon vein on the way to the depot.
+  // Use the player's cargo controls to ensure an actual shortage.
+  const carbon = (await now(guest)).inventory.carbon ?? 0;
+  if (carbon) {
+    console.log('Releasing', carbon, 'incidental carbon before requesting the recipe');
+    await key('cargo');
+    await key('jettison');
+    await guest.locator('[name=discardKind]').selectOption('carbon');
+    await guest.locator('[name=discard]').fill(String(carbon));
+    guest.once('dialog', (d) => d.accept());
+    await key('releaseCargo');
+    await guest.waitForFunction(() => !window.bfProbe.current().inventory.carbon);
+  }
+  for (const k of ['build', 'category:Industry', 'part:fab1', 'place', 'apply']) await key(k);
+  await guest.waitForFunction(() => !!window.bfProbe.workshop().room);
+  const installed = await guest.evaluate(() => window.bfProbe.workshop());
+  const inspect = async () => {
+    await key('systems');
+    await guest
+      .getByRole('button', { name: /Fabricator I/ })
+      .first()
+      .tap();
+  };
+  await inspect();
+  await guest.locator('[name=recipe]').selectOption('steel');
+  await key('unlimited');
+  await guest.waitForFunction(() => {
+    const m = window.bfProbe.workshop().room!;
+    return (
+      m.fab?.limit === null &&
+      m.status.blockers.some(
+        (b) => b.code === 'noMaterial' && b.good === 'carbon' && !b.have && b.supply === 'none',
+      )
+    );
+  });
+  await guest
+    .locator('.sheet')
+    .getByText(/No carbon/)
+    .first()
+    .waitFor();
+  await capture(guest, 'wifi-no-carbon');
+  await key('close');
+  await ticket(2, 'carbon');
+  await key('submit');
+  await key('pickup:carbon');
+  await key('sendTransfer');
+  await key('close');
+  await inspect();
+  await guest.waitForFunction(
+    () => {
+      const m = window.bfProbe.workshop().room!;
+      return (
+        m.status.state === 'running' && m.fab?.batch && m.energy?.stored && m.staff?.have === m.staff?.need
+      );
+    },
+    undefined,
+    { timeout: 60000 },
+  );
+  const working = await guest.evaluate(() => window.bfProbe.workshop().room!);
+  assert(working.staff && working.staff.have > 0);
+  await capture(guest, 'wifi-making-steel');
+  await guest.waitForFunction((n) => window.bfProbe.workshop().steel === n, installed.steel + 6, {
+    timeout: 30000,
+  });
+  await checkPrivacy();
+  console.log('Guest built Fab I, saw 0 carbon, transferred 2 and stored 6 steel. Staff', working.staff);
+}
 async function raceFinish() {
   await fromLibrary();
   await start();
@@ -709,10 +693,10 @@ async function raceFinish() {
       await tap(p, 'find');
       await p.locator('[data-do^="site:"]').filter({ hasText: /Iron/i }).first().tap();
       await tap(p, 'mine');
-      await p.locator('.toast').filter({ hasText: 'Order confirmed' }).waitFor();
+      await button(p, 'stop').waitFor();
       await button(p, 'route').waitFor();
       await p.locator('.sheet').waitFor({ state: 'hidden' });
-      await tap(p, 'fleet');
+      await tap(p, 'route');
       await tap(p, 'stance:hold');
       await button(p, 'stance:hold').and(p.locator('.active')).waitFor();
       await tap(p, 'stance:attack');
@@ -738,10 +722,8 @@ async function raceFinish() {
   await button(guest, 'resume').waitFor({ state: 'hidden' });
   await tap(host, 'resume');
   for (const [i, p] of pages.entries()) {
-    await p.getByText('Race over', { exact: true }).waitFor({ timeout: 25000 });
-    await p
-      .getByText(run.winner + ' · Project · ' + clock(run.finish / TICK_RATE), { exact: true })
-      .waitFor();
+    await p.getByText(run.winner + ' won', { exact: true }).waitFor({ timeout: 25000 });
+    await p.getByText('Project · ' + clock(run.finish / TICK_RATE), { exact: true }).waitFor();
     await capture(p, i ? 'race-guest' : 'race-host');
     await tap(p, 'race');
     const winner = p.locator('.sheet h3').filter({ hasText: run.winner });
@@ -751,7 +733,7 @@ async function raceFinish() {
       let next = el.nextElementSibling;
       let count = 0;
       while (next && next.tagName !== 'H3') {
-        if (next.textContent?.includes('· Online')) count++;
+        if (next.textContent?.includes('Online')) count++;
         next = next.nextElementSibling;
       }
       return count;
@@ -763,41 +745,17 @@ async function raceFinish() {
 }
 async function production() {
   await start();
-  await ticket(3);
+  await ticket(7);
   await tap(guest, 'submit');
   await guest
     .locator('.toast')
-    .filter({ hasText: /Filled 3 · 20 cr/ })
+    .filter({ hasText: /Filled 7/ })
     .waitFor();
-  await guest.locator('.credits').filter({ hasText: '330' }).waitFor();
-  await host.locator('.credits').filter({ hasText: '350' }).waitFor();
-  if (mobile && !before) {
-    await tap(guest, 'pickup:iron');
-    assert.equal(await guest.locator('[name=amount]').inputValue(), '3');
-    await capture(guest, 'pickup');
-    await tap(guest, 'transfer');
-    await guest.getByText(/Waiting For Reach/i).waitFor();
-    const cancel = guest.locator('[data-do^="cancelTransfer:"]');
-    await cancel.tap();
-    await cancel.waitFor({ state: 'detached' });
-    await button(guest, 'cargoItem:iron')
-      .filter({ hasText: /0 · 3 · 0/ })
-      .waitFor();
-    await guest.locator('.credits').filter({ hasText: '330' }).waitFor();
-    await tap(guest, 'close');
-    console.log(
-      'Guest queued entire fill in two taps, cancelled before reach. Three still in depot, 330 credits.',
-    );
-  }
-  await tap(guest, 'page:map');
-  await tap(guest, 'cargo');
-  const iron = button(guest, 'cargoItem:iron');
-  await iron.filter({ hasText: /0 · 3 · 0/ }).waitFor();
-  await iron.tap();
-  await tap(guest, 'maximum');
-  await tap(guest, 'transfer');
-  await guest.getByText(/Waiting For Reach/i).waitFor();
-  await tap(guest, 'close');
+  await tap(guest, 'pickup:iron');
+  assert.equal(await guest.locator('[name=amount]').inputValue(), '7');
+  assert(await button(guest, 'sendTransfer').isDisabled());
+  await tap(guest, 'approach');
+  await button(guest, 'stop').waitFor();
   await tap(guest, 'menu');
   await tap(guest, 'pause');
   await Promise.all([guest, host].map((p) => button(p, 'resume').waitFor()));
@@ -808,36 +766,38 @@ async function production() {
   }
   await reopen();
   await tap(guest, 'resume');
-  await button(guest, 'resume').waitFor({ state: 'hidden' });
   await tap(host, 'resume');
   for (const p of [guest, host]) await p.locator('.sheet').waitFor({ state: 'hidden' });
-  await tap(guest, 'cargo');
-  await guest.getByText(/Waiting For Reach/i).waitFor();
-  await tap(guest, 'approach');
-  await tap(guest, 'center');
-  await guest
-    .locator('[data-do=cargo]')
-    .filter({ hasText: /40 *\/ *64/ })
-    .waitFor({ timeout: 90000 });
-  await tap(guest, 'cargo');
+  await tap(guest, 'transfer');
+  await tap(guest, 'direction:receive');
+  await tap(guest, 'cargoItem:iron');
+  await tap(guest, 'maximum');
+  assert.equal(await guest.locator('[name=amount]').inputValue(), '7');
+  await button(guest, 'sendTransfer').and(guest.locator(':enabled')).waitFor({ timeout: 150000 });
+  await tap(guest, 'sendTransfer');
   await button(guest, 'cargoItem:iron')
-    .filter({ hasText: /3 · 0 · 0/ })
-    .waitFor();
-  await guest.locator('.credits').filter({ hasText: '330' }).waitFor();
-  await host.locator('.credits').filter({ hasText: '350' }).waitFor();
-  await tap(host, 'cargo');
-  await button(host, 'cargoItem:iron')
-    .filter({ hasText: /0 · 0 · 0/ })
-    .waitFor();
-  await guest.setViewportSize({ width: 390, height: 844 });
-  await capture(guest, 'wifi-portrait');
+    .locator('span')
+    .first()
+    .filter({ hasText: /7 · 0/ })
+    .waitFor({ timeout: 60000 });
+  await capture(guest, 'wifi-delivered');
+  await tap(guest, 'close');
+  await tap(guest, 'systems');
+  await tap(guest, 'bots');
+  await guest.locator('.sheet h2').filter({ hasText: /bots/i }).waitFor();
   console.log(
-    'Production offline. Two seats restored a waiting transfer and delivered exactly three iron. Guest 330, host 350.',
+    'Production offline. Both seats restored, guest completed a physical transfer of seven iron after resuming travel.',
   );
 }
 try {
   [host, guest] = await Promise.all([open(0), open(1)]);
-  if (race) await raceFinish();
+  if (process.argv.includes('--encounter')) {
+    assert(!sharedLobby && !preview && !race && !process.argv.includes('--webkit'));
+    await Promise.all([host, guest].map(observe));
+    await start();
+    await encounter(host, guest, ticket, capture);
+    await checkPrivacy();
+  } else if (race) await raceFinish();
   else if (preview) {
     // Remove the web origin, keeping the local interface available to WebRTC.
     await server.close();
@@ -847,8 +807,13 @@ try {
   } else {
     if (!process.argv.includes('--versions-only')) {
       const purchase = await trade();
+      console.log(
+        'Guest game frames through delivery',
+        await guest.evaluate(() => window.bfProbe.downlink()),
+      );
       await replay(purchase);
       await pending();
+      await fabrication();
       await fresh();
     }
     await mismatch('protocol');

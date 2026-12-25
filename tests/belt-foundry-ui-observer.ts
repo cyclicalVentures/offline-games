@@ -16,6 +16,44 @@ function screen(surface: string, { x, y }: Cell) {
   return { x: x + rect.left, y: y + rect.top };
 }
 const observe = {
+  async profile(duration: number) {
+    const { scene, session } = game;
+    const draw = scene.draw;
+    const times: number[] = [];
+    const frames = new Set<number>();
+    const start = performance.now();
+    const tick = session.view!.tick;
+    scene.draw = function (s, now) {
+      const t = performance.now();
+      draw.call(scene, s, now);
+      times.push(performance.now() - t);
+    };
+    try {
+      await new Promise<void>((resolve) => {
+        const sample = (now: number) => {
+          frames.add(times.length);
+          if (now - start < duration) requestAnimationFrame(sample);
+          else resolve();
+        };
+        requestAnimationFrame(sample);
+      });
+    } finally {
+      scene.draw = draw;
+    }
+    const view = session.view!;
+    const seconds = (performance.now() - start) / 1000;
+    times.sort((a, b) => a - b);
+    return {
+      framesPerSecond: +((frames.size - 1) / seconds).toFixed(1),
+      renderP95ms: +times[Math.floor(times.length * 0.95)].toFixed(2),
+      ticksPerSecond: +((view.tick - tick) / seconds).toFixed(1),
+      ships: Object.keys(view.ships).length,
+      rooms: Object.values(view.ships).reduce((n, s) => n + Object.keys(s.modules).length, 0),
+      rocks: Object.keys(view.rocks).length,
+      bots: Object.keys(view.bots).length,
+      corps: Object.keys(view.corps).length,
+    };
+  },
   get view() {
     return game.view;
   },

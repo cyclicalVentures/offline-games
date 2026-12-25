@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { Contact, ready, Haul } from '../src/games/belt-foundry/ui/controls';
+import { Contact, ready, Haul, spaceFor } from '../src/games/belt-foundry/ui/controls';
 import { status, roomInfo } from '../src/games/belt-foundry/ui/inspection';
 import { message } from '../src/games/belt-foundry/ui/match';
 import {
@@ -99,6 +99,23 @@ it('sends physical transfers in both directions, never an automatic balancing ru
   h.receive = true;
   h.peer = 'depot';
   expect(parseCommand(h.command(1))).toEqual({ type: 'transfer', from: 'depot', to: 1, goods: { steel: 5 } });
+});
+it('computes transferable units from permitted stacks including space already promised to bots', () => {
+  const { v, s } = combat();
+  const storage = Object.values(s.modules).find((m) => m.storage)!.storage!;
+  storage.size = 20;
+  storage.stacks = [['steel', 16], ['wire', 20], null];
+  storage.incoming = { steel: 2, wire: 1 };
+  storage.allow = ['steel', 'wire'];
+  expect(spaceFor(s, 'steel')).toBe(2);
+  expect(spaceFor(s, 'wire')).toBe(19);
+  expect(spaceFor(s, 'iron')).toBe(0);
+  const h = new Haul();
+  v.me.depot.stock = { steel: 12 };
+  h.receive = true;
+  expect(h.maximum(v, 1)).toBe(2);
+  storage.allow = [];
+  expect(h.maximum(v, 1)).toBe(0);
 });
 it('reports fills separately from the unfilled portion and exact cancellation reason', () => {
   const text = message({

@@ -47,6 +47,8 @@ async function audit(p: Page, area: Insets, name: string, primary = '', save = f
         if (e.scrollWidth > e.clientWidth + 1)
           bad.add(e.className + ' clipped ' + (e.scrollWidth - e.clientWidth) + 'px');
       }
+      const tools = root.querySelector<HTMLElement>('.tools');
+      if (tools && tools.scrollHeight > tools.clientHeight + 1) bad.add('camera controls clipped');
       return [...bad];
     },
     { area, primary },
@@ -75,6 +77,18 @@ try {
         await launch(p, server.resolvedUrls!.local[0], errors, standalone);
         if (standalone) assert.equal(await p.locator('[data-fullscreen]').count(), 0);
         await viewport(p, cdp, 956, 440, 62, 0);
+        if (mode !== 'contract') {
+          await tap(p, 'practice');
+          await action(p, 'nextLesson').waitFor();
+          for (const [w, h, edge, other] of widths) {
+            if (process.env.WIDTH && Number(process.env.WIDTH) !== w) continue;
+            const area = await viewport(p, cdp, w, h, edge, other);
+            await audit(p, area, [mode, engine.name(), w, edge, 'lesson'].join('-'), 'find', w === 844);
+          }
+          await tap(p, 'skip');
+          await action(p, 'solo').waitFor();
+          await viewport(p, cdp, 956, 440, 62, 0);
+        }
         await solo(p);
         for (const [w, h, edge, other] of widths) {
           if (process.env.WIDTH && Number(process.env.WIDTH) !== w) continue;

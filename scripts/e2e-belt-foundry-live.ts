@@ -1,161 +1,162 @@
-/** Full production launcher with Mercury's real clock, seat, receipts and IndexedDB. */
+/** Vite on purpose: observe the player's public projection. No session or authority replacement. */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
-const base = process.argv.find((s) => s.startsWith('http')) ?? 'http://127.0.0.1:4249/';
-const folder = process.env.BELT_SHOTS;
-if (folder) await mkdir(folder, { recursive: true });
+import { site, launch, mode, shot, solo } from './belt-foundry-play';
+import { action, drag, observe, pinch, size, tap } from './belt-foundry-input';
+import { viewport } from './belt-foundry-viewport';
+import { CELL, quote } from '../src/games/belt-foundry/shared';
+assert.equal(mode, 'dev');
+const server = await site();
 const browser = await chromium.launch();
+const p = await browser.newPage({
+  viewport: { width: 956, height: 440 },
+  hasTouch: true,
+  isMobile: true,
+  serviceWorkers: 'block',
+});
+const cdp = await p.context().newCDPSession(p);
 const errors: string[] = [];
+const key = (k: string) => tap(p, k),
+  snap = (name: string) => shot(p, 'play-' + name);
+const state = () => p.evaluate(() => window.watchBelt.ship!);
 try {
-  const page = await browser.newPage({
-    viewport: { width: 844, height: 390 },
-    isMobile: true,
-    hasTouch: true,
+  await launch(p, server.resolvedUrls!.local[0], errors);
+  await viewport(p, cdp, 956, 440, 62, 0);
+  await observe(p);
+  await solo(p, 7);
+  await p.waitForFunction(() => window.watchBelt.ship?.crew.staffed === 2);
+  const s = await state();
+  const start = await size(p);
+  assert(start >= 30);
+  await snap('ship');
+  await pinch(cdp, { x: 480, y: 220 });
+  assert((await size(p)) > start * 1.65);
+  await snap('close');
+  await drag(cdp, { x: 470, y: 220 }, { x: 345, y: 150 });
+  assert.notDeepEqual(await p.evaluate(() => window.watchBelt.camera), { x: s.x, y: s.y });
+  await key('fit');
+  await snap('map');
+  await key('center');
+  assert(Math.abs((await size(p)) - start) < 1);
+  const bin = await p.evaluate(() => window.watchBelt.room('storage'));
+  await p.touchscreen.tap(bin.x, bin.y);
+  await action(p, 'filter').waitFor();
+  await key('filter');
+  await key('allow:ice');
+  await key('setFilter');
+  await p.getByText(/All except Ice/).waitFor();
+  await key('priority:high');
+  await p.locator('[data-do="priority:high"].active').waitFor();
+  await snap('bins');
+  await key('close');
+  await key('move');
+  await pinch(cdp, { x: 500, y: 208 });
+  assert(await action(p, 'confirm').isDisabled());
+  await key('cancel');
+  assert.equal((await state()).route.length, 0);
+  await key('center');
+  await key('out');
+  await key('out');
+  await key('move');
+  await drag(cdp, { x: 300, y: 166 }, { x: 395, y: 208 });
+  await snap('ghost');
+  assert.equal((await state()).route.length, 0);
+  await key('confirm');
+  await p.waitForFunction(() => window.watchBelt.ship!.route.length === 1);
+  const order = (await state()).route[0];
+  assert(order.kind === 'move' && order.heading !== null);
+  await key('move');
+  await key('queue');
+  await p.touchscreen.tap(302, 255);
+  await key('confirm');
+  await p.waitForFunction(() => window.watchBelt.ship!.route.length === 2);
+  await key('route');
+  await snap('queue');
+  await key('pop');
+  await p.waitForFunction(() => window.watchBelt.ship!.route.length === 1);
+  await key('close');
+  await p.waitForFunction(() => Object.values(window.watchBelt.ship!.modules).some((m) => m.burn?.[0]));
+  await key('center');
+  await snap('thrust');
+  await key('stop');
+  await p.waitForFunction(
+    () => window.watchBelt.ship?.still && !window.watchBelt.ship.route.length,
+    undefined,
+    { timeout: 30000 },
+  );
+  await key('collect');
+  await p.waitForFunction(() => window.watchBelt.ship?.collect === false);
+  await key('find');
+  await p
+    .locator('[data-do^="site:"]')
+    .filter({ hasText: /Iron ore/ })
+    .first()
+    .tap();
+  await snap('ore');
+  await key('mine');
+  await p.waitForFunction(() => Object.keys(window.watchBelt.view.piles).length > 0, undefined, {
+    timeout: 80000,
   });
-  page.setDefaultTimeout(6000);
-  page.on('pageerror', (e) => {
-    console.error('Page error', e);
-    errors.push(e.message);
-  });
-  const action = (key: string) => page.locator('[data-do="' + key + '"]:not([inert] *):visible').first();
-  const tap = (key: string) => action(key).tap();
-  const shot = async (name: string) => {
-    await page.waitForTimeout(350);
-    if (folder) await page.screenshot({ path: folder + '/' + name + '.png', animations: 'disabled' });
-    const problems = await page.evaluate(() => {
-      const bad: string[] = [];
-      if (
-        document.documentElement.scrollWidth > innerWidth ||
-        document.documentElement.scrollHeight > innerHeight
-      )
-        bad.push('page');
-      for (const el of document.querySelectorAll<HTMLElement>(
-        '.bf .hud,.bf .orders,.bf button,.bf select,.bf input,.bf .sheet,.bf .actions',
-      )) {
-        if (el.closest('[inert]')) continue;
-        const r = el.getBoundingClientRect();
-        if (!r.width || !r.height) continue;
-        if (el.matches('button,select,input') && (r.width < 43.95 || r.height < 43.95))
-          bad.push('Target ' + el.dataset.do);
-        if (!el.closest('.tabs,.palette') && (r.left < -1 || r.right > innerWidth + 1))
-          bad.push('Bounds ' + el.dataset.do);
-      }
-      return bad;
-    });
-    errors.push(...problems.map((p) => name + ' ' + p));
-    console.log(name, (await page.locator('.bf').innerText()).replace(/\s+/g, ' ').slice(0, 165));
-  };
-  const tip = (text: RegExp) => action('guide').filter({ hasText: text }).waitFor({ timeout: 80000 });
-  try {
-    await page.goto(base);
-    await page
-      .locator('app-update')
-      .filter({ hasText: /ready offline/i })
-      .first()
-      .waitFor({ state: 'attached', timeout: 18000 });
-    await page.getByTestId('open-belt-foundry').tap();
-    await action('solo').waitFor();
-    await shot('title');
-    await tap('solo');
-    await tap('rivals:1');
-    await page.locator('[name=seed]').fill('7');
-    await shot('solo');
-    await tap('start');
-    await page.locator('[data-surface=map]>svg').waitFor();
-    await shot('prospector');
-    await tap('find');
-    await page.locator('[data-do^="site:"]').filter({ hasText: /Iron/i }).first().tap();
-    await tap('mine');
-    await shot('approach');
-    await tip(/approach the exchange/i);
-    await shot('mining');
-    await tap('depot');
-    await tap('approach');
-    await tip(/unload/i);
-    await tap('cargo');
-    await shot('depot');
-    await tap('cargoItem:iron');
-    await tap('transfer');
-    await tap('close');
-    await tip(/sell/i);
-    await tap('page:exchange');
-    await tap('good:iron');
-    await shot('book');
-    await tap('side:sell');
-    await page.locator('[name=price]').fill('0.01');
-    await tap('review');
-    const credits = () =>
-      page.locator('.credits').evaluate((el) => Number(el.textContent!.replaceAll(',', '')));
-    const starting = await credits();
-    await tap('submit');
-    // Rival corporations can improve the bid before the player reaches the depot.
-    const receipt = await page
-      .locator('.toast')
-      .filter({ hasText: /Filled 1 ·/ })
-      .innerText();
-    const earned = Number(receipt.match(/Filled 1 · ([0-9.]+) cr/)?.[1]);
-    assert.ok(earned >= 0.01);
-    await page
-      .locator('.credits')
-      .filter({ hasText: String(starting + earned) })
-      .waitFor();
-    assert.equal(await credits(), starting + earned);
-    await shot('sale');
-    await tap('page:build');
-    await tap('part:corridor');
-    await tap('place');
-    await tap('materials');
-    await shot('cost');
-    await tap('construct');
-    await page.locator('.sheet').waitFor({ state: 'hidden' });
-    await tap('page:map');
-    await tip(/First delivery complete/i);
-    await tap('guide');
-    await shot('first-delivery');
-    await tap('close');
-    await tap('menu');
-    await tap('save');
-    await page
-      .getByText(/^Saved at [0-9]+:[0-9]+$/)
-      .first()
-      .waitFor();
-    await tap('exit');
-    await action('slots').waitFor();
-    await page.context().setOffline(true);
-    await page.reload();
-    await tap('slots');
-    await tap('slot:0');
-    await shot('restored');
-    await tap('resume');
-    await tip(/First delivery complete/i);
-    await tap('portfolio');
-    assert.equal(await credits(), starting + earned);
-    await page
-      .getByText('Sell · 1/1 Iron ore · Market at 0.01 · Filled · ' + earned + ' cr · Avg ' + earned, {
-        exact: true,
-      })
-      .waitFor();
-    await shot('settled');
-    await tap('close');
-    await tap('menu');
-    await tap('exit');
-    await action('solo').waitFor();
-    assert.deepEqual(errors, []);
-    console.log('Real delivery, sale, construction and offline save/resume passed.');
-  } catch (e) {
-    console.error(
-      (
-        await page
-          .locator('.bf')
-          .innerText({ timeout: 1000 })
-          .catch(() => '')
-      ).slice(-750),
-      errors,
-    );
-    if (folder) await page.screenshot({ path: folder + '/blocked.png' });
-    throw e;
-  }
+  await key('center');
+  await snap('loose');
+  const stock = (await state()).cargo.stock;
+  await key('collect');
+  await p.waitForFunction(
+    () => Object.values(window.watchBelt.view.bots).some((b) => b.task === 'collect' && b.carrying),
+    undefined,
+    { timeout: 25000 },
+  );
+  const carried = await p.evaluate(
+    () => Object.values(window.watchBelt.view.bots).find((b) => b.task === 'collect' && b.carrying)?.carrying,
+  );
+  await snap('return');
+  assert(carried && carried !== 'energy');
+  await p.waitForFunction(
+    ({ g, n }) => (window.watchBelt.ship!.cargo.stock[g] ?? 0) > n,
+    { g: carried.good, n: stock[carried.good] ?? 0 },
+    { timeout: 30000 },
+  );
+  await key('center');
+  await snap('unloaded');
+  await key('systems');
+  await key('bots');
+  await snap('assignments');
+  await key('close');
+  const v = await p.evaluate(() => window.watchBelt.view);
+  const book = v.market.iron;
+  assert(book.asks.length > 1);
+  const budget = book.asks[0][0] * book.asks[0][1] + book.asks[1][0];
+  const qty = book.asks[0][1] + 3;
+  const q = quote(book, 'buy', qty, { maxSpend: budget });
+  assert.equal(q.left, 2);
+  await key('exchange');
+  await key('good:iron');
+  await snap('depth');
+  await key('side:buy');
+  assert.equal(await p.locator('[name=price]').count(), 0);
+  await p.locator('[name=qty]').fill(String(qty));
+  await p.locator('[name=budget]').fill(String(budget / 100));
+  await key('review');
+  await snap('budget');
+  await key('submit');
+  await p
+    .locator('.toast')
+    .filter({ hasText: /2 unfilled.*budget/i })
+    .waitFor();
+  await snap('fill');
+  const after = await p.evaluate(() => window.watchBelt.view);
+  assert.equal(after.me.cash, v.me.cash - q.cash);
+  assert.equal(after.me.depot.stock.iron, q.filled);
+  assert.equal((await state()).near.depot, false);
+  await key('leaveMarket');
+  const distance = Math.floor(Math.hypot(s.x - (await state()).x, s.y - (await state()).y) / CELL);
+  console.log('PASS real world', { start, distance, carried, orders: q, stock: (await state()).cargo.stock });
+  assert.deepEqual(errors, []);
+} catch (e) {
+  console.error(errors, (await p.locator('body').innerText()).slice(-600));
+  await snap('failure');
+  throw e;
 } finally {
   await browser.close();
+  await server.close();
 }

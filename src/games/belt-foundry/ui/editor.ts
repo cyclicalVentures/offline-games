@@ -14,7 +14,18 @@ import {
   type View,
   type Placed,
 } from '../shared';
-import { Plan, installed, rotated, validate, mark, suggested, placed, type Kind, type Piece } from './plan';
+import {
+  Plan,
+  intended,
+  recoverable,
+  rotated,
+  validate,
+  mark,
+  suggested,
+  placed,
+  type Kind,
+  type Piece,
+} from './plan';
 import { Camera, clamp } from './gestures';
 import { brush, dragGrid } from './manipulate';
 import { surface, shell, room, outline, doors, readout } from './cutaway';
@@ -72,7 +83,7 @@ export function facts(t: ModuleType) {
 }
 
 export function initial(kind: Kind, s: OwnShipView): Piece[] {
-  if (kind === 'refit') return installed(s);
+  if (kind === 'refit') return intended(s);
   return [
     { type: 'command', x: 0, y: -2, rot: 0 },
     { type: 'quarters', x: -3, y: -2, rot: 0 },
@@ -152,11 +163,6 @@ export class Editor {
     if (invalid) return invalid;
     const { move } = plan.change;
     for (const m of move) if (this.lock(m)) return this.lock(m);
-    if (
-      this.kind === 'refit' &&
-      (Object.keys(s.ghosts).length || Object.values(s.modules).some((m) => m.moveTo || m.leaving))
-    )
-      return 'Finish or cancel the current refit first.';
     return '';
   }
   command(location?: Pose): Command | undefined {
@@ -301,11 +307,15 @@ export class Editor {
         ? facts(t)
         : `<h3>${esc(plan.name)}</h3>
       <div>${d.mass} mass · ${d.bots} bots · ${d.storage} storage · ${d.output} energy/s</div>
-      <p>${move.length} moved at no cost · ${remove.length} removed. Parts and stock that won’t fit float beside the hull.</p>
+      <p>${move.length} moved at no cost · ${remove.length} removed.</p>
+      ${remove.length ? `<p>Parts recovered · ${this.returns}<br>Parts and stock that won’t fit float beside the hull.</p>` : ''}
       `) +
       bill(view, this.id, data, this.practice) +
       (t ? '' : button('resetPlan', 'Reset draft', 'clear', 'danger'))
     );
+  }
+  get returns() {
+    return contents(recoverable(this.ship, this.view.project, this.plan.change.remove));
   }
   get missing() {
     return materialsFor(this.view, this.id, this.plan.cost(this.view)).reduce((sum, r) => sum + r.missing, 0);
@@ -382,7 +392,7 @@ export class Editor {
     shell(c, list, s, frost);
     for (const p of list) {
       const part = p.id === undefined ? undefined : this.ship.modules[p.id];
-      if (p === ghost || p === this.hover) c.globalAlpha = 0.68;
+      if (p === ghost || p === this.hover || (p.id !== undefined && !part)) c.globalAlpha = 0.68;
       room(c, p, s, part);
       if (part) readout(c, { ...part, ...placed(p) }, s, 0);
       c.globalAlpha = 1;
@@ -391,7 +401,7 @@ export class Editor {
     for (const p of list) {
       const conflict = marked.has(mark(p));
       const selected = p === (this.hover ?? this.current);
-      if (conflict || selected || p.id === undefined) {
+      if (conflict || selected || p.id === undefined || this.ship.ghosts[p.id]) {
         const color = conflict ? coral : selected ? brass : mint;
         outline(c, p, s, color, !selected && !conflict);
         if (conflict || selected) box(c, p.x * s, p.y * s, boxOf(p).w * s, boxOf(p).h * s, color + '30');
