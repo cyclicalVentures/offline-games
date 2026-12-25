@@ -66,6 +66,26 @@ repair. The HUD counts down to the replacement ship and follows it on arrival.
   this baseline defend, rarely sell, fly one hull and never initiated combat in the sample.
   Twenty-four nearby loose piles can stop a drill even when its storage rejects the goods.
 
+### Starter scale
+
+| Measurement | 0.8.1 | 0.9.0 |
+|---|---|---|
+| Map radius and start distance from the center, in hull cells | 320 and 130 | 1,000 and 600 |
+| Starting credits and depot capacity | 350 and 180 | 600 and 400 |
+| Starting goods and maximum storage units | 37 of 64 | 78 of 240 in 12 typed stacks |
+| Thrusters, bots and handheld load | 1, 4 and 4 goods | 2, 10 and 5 goods |
+| Starter reactor storage and maximum rate, in packets | 4 and 0.208/s | 15 and 0.9/s |
+| Energy units per packet | 480 | 100 |
+| Nearby home ore in four-player games | 142 in five deposits | 1,600–1,615 in six destructible rocks |
+| Steel in one six-second base batch | 3 from 3 iron and 1 carbon | 6 from 6 iron and 2 carbon |
+
+The old values come from `cbf61a3`. The new ore totals count all cells in the home
+zone of seat zero on seeds 1, 7, 61 and 81 at tick zero. The nearest mixed face
+held 295–300 iron and 95–100 carbon. Players see current totals only within sight.
+Smaller energy units per trip let more bots carry packets at once. A room still needs a
+bot at its post, with energy and ingredients on hand. The listed rates assume continuous
+operation.
+
 ## 0.9 integration
 
 Source branch `belt-foundry/overhaul-frontend`, based on `cbf61a35c794e2ba2b0b3e05ddd4cc2349e6a58d`.
@@ -110,6 +130,7 @@ outside the source tree to keep captures. Paths below are relative to `scripts/`
 | `e2e-belt-foundry-drafts.ts`, also `--webkit` | Real grid input, paint and undo, restore invalid draft, free rotation, edit while a delivery site is open |
 | `e2e-belt-foundry-relief.ts --webkit` | Wreck a new solo ship with host damage code, reopen the save and watch a replacement arrive |
 | `e2e-belt-foundry-live.ts` | Camera, filters, priorities, flight and waypoints, loose ore, collection, budget-limited fill |
+| `e2e-belt-foundry-yard.ts --production --webkit` | Signed offline app only. Buy from the draft, pick up supplies, commission a Courier and move it separately |
 | `e2e-belt-foundry-logistics.ts` | Buy and collect missing parts, build a second ship, transfer wafers, move independently |
 | `e2e-belt-foundry-wifi.ts --encounter` | Real two-seat encounter outside protection, powered staffed cannon, missing steel, bot delivery, shot and impact |
 | `e2e-belt-foundry-wifi.ts --delayed-storage` | Storage contention, two-seat cold resume, lost receipt, deduplication, real production on the guest, incompatible peer rejection |

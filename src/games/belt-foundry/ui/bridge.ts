@@ -40,7 +40,7 @@ import { cells, bots, roomInfo, filterList, ghostInfo, systems, stocks, producti
 import { Lesson, nextBatch } from './lesson';
 import { displayTime, contents, words, instruments } from './presentation';
 import { bill, outstanding } from './parts';
-import type { Kind } from './plan';
+import { nearbySite, type Kind } from './plan';
 
 type Sheet = { title: string; body: string; foot?: string; wide?: boolean };
 const select = (id: number): Picked => ({ kind: 'ship', id });
@@ -393,7 +393,10 @@ export class Bridge {
         if (command.type === 'setRecipe' && this.panel === 'module' && this.moduleId === command.module)
           this.scrollKey = '';
       }
-      const note = message(receipt);
+      const note =
+        command.type === 'buildShip' && !receipt.ok && receipt.code === 'obstructed'
+          ? 'Something is in the way. Tap open space inside the circle and try again.'
+          : message(receipt);
       if (note !== 'Order confirmed') this.toast(note);
     } catch (e) {
       if (!this.signal.aborted) this.toast(String(e));
@@ -478,13 +481,7 @@ export class Bridge {
     this.state.follow = false;
     this.scene.cam.center = { x: s.x, y: s.y };
     this.scene.cam.scale = (Math.min(this.scene.cam.height, this.scene.cam.width) * 0.43) / BOT_RANGE;
-    const angle = (s.heading * 2 * Math.PI) / 65536 + Math.PI / 2;
-    const away = s.radius + 9 * CELL;
-    this.state.goal = {
-      x: Math.round(s.x + away * Math.cos(angle)),
-      y: Math.round(s.y + away * Math.sin(angle)),
-      heading: s.heading,
-    };
+    this.state.goal = nearbySite(this.view, s, e.pieces);
   }
   private apply() {
     const e = this.editor;

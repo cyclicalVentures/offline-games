@@ -6,10 +6,11 @@ import { Scene } from './belt-foundry/scene';
 import { hurt } from '../src/games/belt-foundry/core/damage';
 import { partCentre } from '../src/games/belt-foundry/core/hull';
 import { toStock } from '../src/games/belt-foundry/core/bag';
-import { botAt, MODULES, spotIn, STARTER } from '../src/games/belt-foundry/shared';
+import { botAt, CELL, TURN, MODULES, spotIn, STARTER } from '../src/games/belt-foundry/shared';
 import {
   installed,
   intended,
+  nearbySite,
   changes,
   Plan,
   recoverable,
@@ -18,7 +19,7 @@ import {
 } from '../src/games/belt-foundry/ui/plan';
 import { roomInfo, systems } from '../src/games/belt-foundry/ui/inspection';
 import { noticeText, replacement, reliefTime } from '../src/games/belt-foundry/ui/match';
-import { Editor } from '../src/games/belt-foundry/ui/editor';
+import { Editor, initial } from '../src/games/belt-foundry/ui/editor';
 
 it('keeps staff at real posts distinct from other bots through real operator and energy deliveries', () => {
   const c = new Scene({ practice: true, empty: false }),
@@ -210,3 +211,22 @@ it('explains a drill blocked by loose ore and clears the warning once the bots c
   expect(info()).not.toContain('Loose goods nearby');
   c.check();
 }, 15000);
+
+it.each(['ship', 'station'] as const)(
+  'offers a clear %s site at a crowded depot and leaves collision checks to the host',
+  (kind) => {
+    const c = new Scene(),
+      h = c.hull();
+    // The first flank points straight into the protected depot.
+    Object.assign(h, { x: -37 * CELL, y: 0, heading: (3 * TURN) / 4 });
+    const s = c.own(h),
+      blueprint = { name: 'Courier', modules: initial(kind, s) };
+    const build = { type: 'buildShip' as const, near: h.id, blueprint };
+    const obstructed = { x: h.x + s.radius + 9 * CELL, y: 0, heading: s.heading };
+    expect(c.do({ ...build, ...obstructed })).toMatchObject({ ok: false, code: 'obstructed' });
+    const pose = nearbySite(c.view(), s, blueprint.modules);
+    expect(pose.x).toBeLessThan(h.x);
+    expect(c.do({ ...build, ...pose })).toMatchObject({ ok: true, made: { type: 'ship' } });
+    c.check();
+  },
+);
