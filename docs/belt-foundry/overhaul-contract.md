@@ -104,7 +104,7 @@ Docking, follow, group orders, stock rules, presets and the 1 to 9 priorities ar
 | Part | State |
 |---|---|
 | Types, catalogues, geometry, words | Ready |
-| Host simulation behind them: flight, solid rocks, mining, bots, energy, storage, fabricators, refit, new ships, damage, market, practice | Runs. Rooms, storage and fabricators are tested, the rest is being tested now |
+| Host simulation: flight, solid rocks, mining, bots, energy, storage, fabricators, refit, new ships, repairs, fighting, market, practice | Runs, with tests for each |
 | `openSession`, `openTable`, `openFixture` | Run on the real simulation |
-| Rival corporations | Not yet. They take their seats and do nothing |
-| Balance | Not measured. All amounts can still change |
+| Rival corporations | One kind, plays through its own view and normal commands, mines, makes, builds and wins. Does not trade yet and hardly fights |
+| Balance | First look only: three matches of two rivals ended after 27 to 28 minutes. All amounts can still change |
