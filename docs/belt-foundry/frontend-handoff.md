@@ -1,5 +1,146 @@
 # Belt Foundry frontend handoff
 
+## Signed local candidate 0.9.2 (2026-12-25 13:22 UTC)
+
+The source branch is `belt-foundry/overhaul-frontend`. This build is staged for review.
+The live site and original checkout have not changed. Publish only with separate approval.
+
+| Record | Revision or SHA-256 |
+|---|---|
+| Backend decisions | `7c7ed0444158324c9b40b2975f60b30a2508c13e` |
+| Backend handoff, identical game code and tests | `6374fe0125480828f2085650de373c7478a108d9` |
+| Merge of the final game code | `7b30e6cdf4dfdee78abfc8e4b9bc9fac6081b34d` |
+| Source and public release lock | `5ab4eb08b881f6aee266dc9e6bf0c2a1d65f55ab` |
+| Detached static snapshot | `4f72046d8662c6d8989214e93e880c472d96243d` |
+| Signed manifest | `faafe33729e7c109e32b0ea4965fe347bf0c5ae55857eb412606aa50c8948fdc` |
+| Release lock file-set digest | `d51daf1e81b3e78d52fee1177fe7e9a093dbadb8d96cdb05e83b205a9744deda` |
+| Local ZIP, 3,018,203 bytes | `1ed7529bc29741d9564cad09b51985015c52a7f339a78c3f0b21d3f1e8b00a04` |
+
+The build ID is `0.9.2-b20261225.1322`, signed at `2026-12-25T13:22:40.876Z`. A fresh source archive with
+locked offline dependencies, empty home and no publisher key reproduced all 69 static
+files byte for byte. They total 3,947,256 bytes. The local ZIP adds an empty `.nojekyll`.
+Source changes from `cbf61a3` affect 190 files, adding 19,279 lines and removing
+20,748. The signed assets and screenshots stay outside the source branch.
+
+### What changed
+
+* Rivals weigh visible opposition, their own supplies and damage before challenging a
+  rival at a rock, defending themselves or attacking a leader. They can retreat, repair,
+  resupply a second ship using bots and sell surplus at the depot. When a rare material
+  is no longer available and only the project remains, they can stop and deconstruct
+  a spare part that contains it.
+* Storage filters no longer stop a drill over loose goods that no room will accept.
+  The drill pauses at 24 loads its storage would accept. The map combines nearby loose
+  goods of the same kind at high counts and caps the number of piles at 500.
+* An old rival save without its new memory could crash on the first decision. Schema
+  10 leaves those slots intact and marks them incompatible. Rules 11 keep pending
+  orders from replaying under different decisions. A complete 0.9.1 checkpoint
+  without a pending journal still shares this schema. Start a fresh Belt Foundry race.
+  An installed room still shows 99% at most until it is fully repaired. The host
+  retains fractional ticks during normal timer jitter.
+* The construction list uses the host's reason for a pending room that has all its
+  materials, including one waiting for its connection. This addresses the ambiguous
+  “None” seen during independent review of 0.9.1.
+
+### Release checks
+
+* All 370 tests in 56 files passed on the clean source archive in 132.19 seconds,
+  including 183 Belt Foundry tests. TypeScript and the signed build passed. During a previous parallel
+  run the unchanged BPSK test took 5.16 seconds on a five-second limit. The complete
+  modem file passed separately without changing the timeout. The runtime does not
+  include a player test bridge.
+* Preserved installations of 0.8.1, 0.9.0 and 0.9.1 each played and parked a Last
+  Light round on two phones. Only Chromium received a web update. WebKit installed
+  via the remembered pair after both HTTP origins closed. After cold reopening,
+  each profile matched all 69 cache entries and the expected update route, totaling
+  4,582,923 bytes per profile. Both retained the previous game's exact checkpoints,
+  identities and remembered pair. They entered one fresh offline race, inspected the
+  drills and observed guest pause. An old 0.9.0 solo checkpoint also matched its
+  previous digest and was visibly incompatible. The 0.6.1 and 0.7.0 signed peer
+  transfers resumed at byte 88 and all four games opened offline. Both older
+  routes booted twice.
+* The installed game passed 196 mobile layout checks. On Chromium and WebKit both
+  skipping and finishing practice led to separate competitive starts with a new clock,
+  a drill, 40 steel, 20 wire, ten polymer and eight wafers. Practice reached steel
+  production. The competitive game saved, closed and reopened. A narrow 568 by 320
+  transfer panel can wrap the Max label, and the control worked in that run.
+* Independent review used the installed build on touch Chromium at 844 by 390 with
+  the server stopped. The tester bought 30 steel and six wire, started a Courier,
+  saw all 12 steel on site in a storage room that needed a connection, and delivered
+  six coolant. Five planned rooms fell to two. Four more polymer completed the
+  Courier. The tester saw both ships and moved the Courier with two posts staffed.
+  A separate WebKit run bought every shortage from the draft, used the first suggested
+  site, commissioned ten bots, transferred two wafers and moved only the Courier.
+* The paired installed build resumed flight and delivered seven iron offline on the
+  guest. The integrated source passed nine WebRTC checks with a WebKit host. Those
+  included page suspension, reconnect and loss of a host just before or after storing
+  an order. The development server reported a closed page during deliberate termination.
+  Both browsers finished without page errors. Two player seats mined in a shared race
+  against two rivals, then saved. Advancing normal host ticks from 21 to 18,700 and
+  reconnecting both seats produced a shared Solar Forge win at 18,736 (31:13.6).
+  The winner and resources came from the simulation.
+
+### Balance on these rules
+
+Three rival corporations, seeds 1, 7, 61 and 81. No simulated winner was forced.
+The no-trade comparison disabled depot visits for all three companies.
+
+| Seed | Trading | No trading | Shots with and without trade |
+|---|---|---|---|
+| 1 | 37:43 | 35:09 | 13 and 19 |
+| 7 | 37:15 | 36:21 | 0 and 0 |
+| 61 | 43:04 | 34:56 | 52 and 45 |
+| 81 | 33:53 | 32:45 | 0 and 0 |
+
+All eight finished without a recorded stall or audit error. Trading games saw
+660 units bought and 82 sold. The market was optional and these four trading
+runs took longer than their no-trade counterparts. In 926,120 one-second bot samples,
+44.0–44.9% were at posts, 2.0–2.2% going to work there, 25.6–25.8% carrying goods
+or energy, 23.3–23.4% doing other work and 3.8–4.9% without a job. These eight games
+had one active hull per company. In four five-rival runs (seeds 101–104), three of 20 companies
+laid out a second ship. All four games had shots, totaling 279. Rivals started three
+fights over ore, ten to stop a leader and one in response. No audit errors or stalls were
+recorded. The games lasted 29:53–38:09, with one ending seven seconds below the 30–45 minute target.
+
+The separate [backend study](backend-handoff.md) reports 84 finishes in 29:22–47:47
+and three matching replays. Five stalls lasted 2:33–3:51. Opponents ignore contracts,
+and shots can pass over rocks. Human combat balance remains unmeasured.
+
+Browser tests used emulated viewports. This work does not measure a physical iPhone,
+the ship's network or a full human match. The library still needs its two existing
+pinned Catan packages for a fresh web install. Leave both profiles installed and use
+the [local update procedure](#local-update) after approval.
+
+## Preserved fallback 0.9.1 (2026-12-25 13:14 UTC)
+
+The first revision with rival combat and second ships also keeps a visible Pause control
+on narrow phones. The ship builder suggests a spot clear of visible obstacles within
+bot range, and reports a blocked placement with instructions for moving it. The host
+makes the final collision check. In 0.9.0 the suggested point could overlap the depot.
+The 0.9.1 WebKit playthrough bought 30 steel, 6 wire, 6 coolant and 4 polymer, collected
+them, placed the Courier on the first try, received two wafers and flew it independently.
+
+| Record | Revision or SHA-256 |
+|---|---|
+| Backend | `664614f50a2bc15da400d7ac456f6423d4ed2ba6` |
+| Source and public lock | `391b67c49533e433dbc4044b98d4aeb06cb1301e` |
+| Detached static snapshot | `5c773ef9501ef072175180850bc99387107b8d41` |
+| Signed manifest | `48f368ded17b2edce84aad9679f72fdf6c73d45664ce3acb35fb83b0ae2f4ebd` |
+| Local ZIP, 3,017,904 bytes | `33a5d5f3941d7f5b512297f24daefe77b1ee7d2cd3e9d335ae1f48160057b85f` |
+
+The clean rebuild matched 69 static files totaling 3,946,654 bytes. Both profiles verified
+4,582,541 installed bytes when upgrading from 0.8.1 and from 0.9.0. Both older relay
+routes passed. The 196 layout checks and both offline practice paths passed. Independent
+Chromium review on the installed build restored the paused 0:20 save with 83 stored and
+15 iron inbound. The same bots carried five iron and 100 energy. Delivery resumed at 88
+stored and ten inbound. Fabricator I then cost 16 steel and eight wire.
+
+The integrated simulation passed 358 tests. Eight three-rival runs finished in 32:45–38:31,
+four with shots. Four five-rival runs finished in 30:19–33:43. Rivals fought over ore,
+challenged a leader and returned fire. The two replays on seeds 61 and 81 matched straight
+runs through ticks 21,190 and 23,097 with a reload every 113 ticks. These are fallback
+results. Preserve the archive for comparison. The updater refuses a downgrade.
+
 ## Signed local candidate 0.9.0 (2026-12-25 12:46 UTC)
 
 The source and release lock are on `belt-foundry/overhaul-frontend`. The static files and
@@ -138,7 +279,7 @@ outside the source tree to keep captures. Paths below are relative to `scripts/`
 | `e2e-belt-foundry-wifi.ts --production --lobby --mobile --webkit` | Paired phones, origin offline, restore, real pickup and delivery |
 | `belt-foundry-watch.ts 1 7 61 81`, also `--no-trade` | Whole simulated games, shots, hull counts, orders, sales, work at posts and actual cargo in hand |
 | `e2e-belt-foundry-profile.ts` | Four rivals, wall time and frame sampling on a 956 by 440 emulated viewport. Draw timing excludes GPU work |
-| `e2e-belt-foundry-upgrade.ts --from=<signed 0.8.1 or 0.9.0 tree>` | Play and park Last Light on both old profiles, web update one only, close both origins, relay to the other, reopen offline and start a paired race |
+| `e2e-belt-foundry-upgrade.ts --from=<signed 0.8.1, 0.9.0 or 0.9.1 tree>` | Play and park Last Light on both old profiles, web update one only, close both origins, relay to the other, reopen offline and start a paired race |
 | `e2e-peer-update.ts --from=<older signed tree>` | Older shell update, interruption, continuation and offline reopening |
 
 The isolated `e2e-belt-foundry-contract.ts` and `--contract` checks exercise a typed sample
