@@ -145,3 +145,10 @@ export function bestStore(hull: Hull, claims: Claims, good: number, but?: Part):
   }
   return best;
 }
+/** A part can get as strong as the material in it allows. */
+export function strengthOf(state: State, part: Part): number {
+  const max = defOf(part).integrity;
+  const gone = lacks(state, part).reduce((a, b) => a + b, 0);
+  const all = gone + part.made.reduce((a, b) => a + b, 0);
+  return gone ? Math.min(max - 1, Math.floor(max * (1 - (2 * gone) / all))) : max;
+}
