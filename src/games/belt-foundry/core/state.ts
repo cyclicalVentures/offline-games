@@ -164,6 +164,8 @@ export interface Hull extends Body {
   ghosts: Ghost[];
   /** Goes up when its parts change. */
   revision: number;
+  /** What its bots had to go by when they last got their jobs. See `looks.ts`. */
+  seen?: number;
   route: Waypoint[];
   stance: Stance;
   target: { hull: number; part: number | null } | null;

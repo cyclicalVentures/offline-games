@@ -1,0 +1,90 @@
+import { BOT_RANGE, PACKET } from '../shared';
+import { STEEL, total } from './bag';
+import { calm } from './claims';
+import { defOf, planOf } from './hull';
+import { inFight, staffScore } from './staff';
+import { usedSlots } from './store';
+import type { Bot, Corp, Hull, State } from './state';
+
+/** Ticks after which a hull is looked at again even if nothing seems to have changed. */
+export const SAFETY = 10;
+
+/** Nothing to do and nothing in its hands. */
+export const isFree = (bot: Bot) => !bot.job && !bot.n && !bot.packet;
+
+/**
+ * One number for everything that makes new work for a hull's bots: who is free,
+ * what ran low, came out of a machine, got damaged, was ordered or floats
+ * beside it. The jobs are only worked out again when it changes. A bot that
+ * just does its job changes nothing for the others, so that is left out.
+ * Whatever this misses, such as a depot that comes into reach, waits for the
+ * look that comes anyway.
+ */
+export function signOf(state: State, corp: Corp, hull: Hull, crew: readonly Bot[]): number {
+  const plan = planOf(hull);
+  let sign = 17;
+  const mix = (n: number | boolean) => {
+    sign = (Math.imul(sign, 31) + Number(n)) | 0;
+  };
+  let free = 0,
+    packets = 0;
+  for (const bot of crew) {
+    const { job } = bot;
+    if (isFree(bot)) free++;
+    else if (job?.task === 'energy' && (job.step === 'toSource' || job.step === 'loading')) packets--;
+  }
+  mix(hull.revision);
+  mix(free);
+  for (const part of plan.posts) mix(staffScore(state, hull, part) ?? -1);
+  // With everybody at work there is nobody to send, whatever happens.
+  if (!free) return sign;
+  const still = calm(hull);
+  mix(still);
+  mix(hull.route.length > 0);
+  mix(inFight(state, hull));
+  mix(hull.collect);
+  for (const part of hull.parts) {
+    mix(part.hp);
+    mix(part.priority.length + (part.on ? 16 : 0) + (part.leaving ? 32 : 0));
+  }
+  for (const part of plan.powered) {
+    mix(part.energy > 0);
+    // Changes when it has space for one more packet.
+    mix(Math.floor((defOf(part).energy!.store - part.energy) / PACKET));
+  }
+  // Packets nobody is on the way to fetch. Many or very many makes no difference.
+  for (const part of plan.reactors) packets += Math.floor(part.energy / PACKET);
+  mix(Math.max(0, Math.min(4, packets)));
+  for (const part of plan.fabs) {
+    const { good, limit, left, gives } = part.fab!;
+    mix(good ?? -1);
+    mix(limit ?? -1);
+    mix((left ? 1 : 0) + (gives ? 2 : 0));
+    mix(total(part.output!));
+  }
+  for (const list of [plan.guns, plan.interceptors]) for (const part of list) if (part.input) mix(part.input[STEEL]);
+  for (const part of plan.stores) {
+    mix(usedSlots(part));
+    if (part.allow) for (const good of part.allow) mix(good);
+  }
+  for (const ghost of hull.ghosts) {
+    mix(ghost.id);
+    mix(ghost.priority.length);
+    mix(total(ghost.made));
+  }
+  for (const { id, left } of corp.transfers) {
+    mix(id);
+    mix(total(left));
+  }
+  if (still) {
+    const { stock, held } = state.accounts[corp.seat];
+    mix(total(stock));
+    mix(total(held));
+    if (hull.collect) {
+      const reach = BOT_RANGE + plan.radius;
+      for (const pile of state.piles)
+        if (Math.abs(pile.x - hull.x) <= reach && Math.abs(pile.y - hull.y) <= reach) mix(pile.id * 64 + pile.n);
+    }
+  }
+  return sign;
+}

@@ -15,6 +15,7 @@ import {
 import { record } from './events';
 import { FAR, postSpot, slotSpot } from './floor';
 import { defOf, hullOf, partOf, planOf, sound } from './hull';
+import { SAFETY, isFree, signOf } from './looks';
 import { cellUnder, find, goTo, halt, restSpot, timeTo, waysIn, worldOf } from './moves';
 import { needsOf, type Need } from './needs';
 import { drop } from './rocks';
@@ -24,17 +25,29 @@ import { accepts, put, roomFor, stackOf, take } from './store';
 import type { Act, Bot, Corp, Hull, Job, Part, Spot, State, Transfer } from './state';
 import { notify } from './notices';
 
-/** Ticks between two looks for something to do. */
-const LOOK = 3;
-
-/** Bots walk, carry and work. Then those with nothing to do are sent to what matters most. */
+/**
+ * Bots walk, carry and work. A bot that is done with its job gets the next one
+ * in the same tick, and one that rests is called as soon as there is work.
+ */
 export function runCrew(state: State) {
   for (const corp of state.corps) {
     for (const bot of corp.bots) if (bot.due <= state.tick) act(state, corp, bot);
-    for (const hull of state.hulls)
-      if (hull.owner === corp.seat && (state.tick + hull.id) % LOOK === 0) assign(state, corp, hull);
+    for (const hull of state.hulls) if (hull.owner === corp.seat) look(state, corp, hull);
     if (state.tick % 10 === 0) finishTransfers(state, corp);
   }
+}
+
+/** Hands out jobs on a hull if anything has changed since the last time, and now and then anyway. */
+function look(state: State, corp: Corp, hull: Hull) {
+  const crew = crewOf(state, hull);
+  if (!crew.length) return;
+  if ((state.tick + hull.id) % SAFETY && hull.seen === signOf(state, corp, hull, crew)) return;
+  const before = crew.map((bot) => bot.job);
+  assign(state, corp, hull, crew);
+  crew.forEach((bot, i) => {
+    if (bot.job && bot.job !== before[i] && bot.due <= state.tick) act(state, corp, bot);
+  });
+  hull.seen = signOf(state, corp, hull, crew);
 }
 
 // --- What a bot does when its present step is over ---
@@ -361,10 +374,8 @@ function rest(state: State, corp: Corp, bot: Bot) {
 
 // --- Who does what ---
 
-function assign(state: State, corp: Corp, hull: Hull) {
-  const crew = crewOf(state, hull);
-  if (!crew.length) return;
-  const idle = crew.filter((b) => !b.job && !b.n && !b.packet);
+export function assign(state: State, corp: Corp, hull: Hull, crew: Bot[]) {
+  const idle = crew.filter(isFree);
   const claims = claimsOf(corp);
   staffPosts(state, hull, crew, idle, claims);
   if (!idle.length) return;
