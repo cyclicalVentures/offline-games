@@ -366,9 +366,9 @@ export class Belt {
       if (!onScreen(cam, p, r + 20)) continue;
       this.hits.push({ p, r, pick: { kind: 'site', id }, pose: body });
       const chosen = state.focus?.kind === 'site' && state.focus.id === id;
-      if (r >= 5) asteroid(c, d, p, body, px);
+      if (r >= 5) asteroid(c, d, p, body, px, chosen);
       else disc(c, p.x, p.y, Math.max(2, r), d.live ? '#8e8398' : '#5d6079');
-      if (chosen) ring(c, p, r + 4, brass);
+      if (chosen && (px < 3 || r < 5)) ring(c, p, r + 4, brass);
       if (d.ores.length && r < 25) {
         for (const [i, g] of d.ores.slice(0, 3).entries())
           packet(c, g, p.x + (i - (Math.min(3, d.ores.length) - 1) * 0.5) * 9, p.y, d.live ? 12 : 10);
