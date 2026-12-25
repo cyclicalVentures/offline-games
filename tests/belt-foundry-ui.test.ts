@@ -91,3 +91,24 @@ it('counts occupied operating posts separately from the courier and resting bots
   expect(occupied).toBeLessThan(s.crew.bots);
   expect(s.crew.posts).toBe(Object.values(s.modules).reduce((n, m) => n + (m.staff?.need ?? 0), 0));
 });
+
+import { CanvasResolution } from '../src/games/belt-foundry/ui/cutaway';
+
+it('adapts the world canvas only after sustained frame pressure, ignoring suspended tabs', () => {
+  const scale = new CanvasResolution();
+  let now = 1000;
+  const frames = (n: number, gap: number) => {
+    for (let i = 0; i < n; i++) scale.sample((now += gap));
+  };
+  frames(60, 17);
+  frames(1, 100);
+  frames(1, 30000);
+  frames(21, 65);
+  expect(scale.limit).toBe(2);
+  frames(10, 65);
+  expect(scale.limit).toBe(1.25);
+  frames(100, 39);
+  expect(scale.limit).toBe(1.25);
+  frames(450, 16);
+  expect(scale.limit).toBe(2);
+});

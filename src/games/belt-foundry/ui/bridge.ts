@@ -260,9 +260,10 @@ export class Bridge {
     const loop = (now: number) => {
       if (signal.aborted) return;
       if (!document.hidden) {
+        if (!this.trading && !this.editor && !session.pause) this.scene.resolution.sample(now);
         if (now - refresh >= 145 && this.view !== session.view) {
           this.refresh();
-          refresh = now;
+          painted = refresh = now;
         }
         if (now - painted >= 30 && !session.pause) {
           this.draw(now);

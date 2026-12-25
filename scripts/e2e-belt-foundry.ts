@@ -2,9 +2,9 @@
  * No session instrumentation or clock override. --production uses dist offline. */
 import { chromium, webkit } from 'playwright-core';
 import assert from 'node:assert/strict';
-import { MADE, GOOD_INFO } from '../src/games/belt-foundry/shared';
+import { MADE, GOOD_INFO, type Good } from '../src/games/belt-foundry/shared';
 import { action, tap, observe } from './belt-foundry-input';
-import { START_CARGO } from '../src/games/belt-foundry/core/rules';
+import { PRACTICE_CARGO, START_CARGO } from '../src/games/belt-foundry/core/rules';
 import { launch, mode, site, shot, solo } from './belt-foundry-play';
 assert.notEqual(mode, 'contract', 'This test requires a real host');
 const server = await site();
@@ -30,7 +30,45 @@ const step = async (k: string, timeout = 15000) => {
 const seen = new Set<string>();
 async function checkFresh(practice: boolean) {
   await p.locator('.hud').waitFor();
-  if (mode === 'production') return;
+  const expected = practice ? PRACTICE_CARGO : START_CARGO;
+  if (mode === 'production') {
+    const sheet = p.locator('.sheet');
+    await key('menu');
+    assert.match(await sheet.innerText(), /Solo · 0:0[0-4] · On this phone/);
+    await key('close');
+    await key('cargo');
+    const cargo = await sheet
+      .locator('.row.rule')
+      .evaluateAll((rows) =>
+        Object.fromEntries(
+          rows.map((row) => [
+            row.querySelector('span')!.textContent,
+            Number(row.querySelector('b')!.textContent),
+          ]),
+        ),
+      );
+    assert.deepEqual(
+      cargo,
+      Object.fromEntries(Object.entries(expected).map(([k, n]) => [GOOD_INFO[k as Good].name, n])),
+    );
+    await capture(practice ? 'practice-cargo' : 'competitive-cargo');
+    await key('close');
+    await key('systems');
+    const rooms = await sheet.innerText();
+    assert.equal(/Drill/.test(rooms), !practice);
+    assert.doesNotMatch(rooms, /Fabricator/);
+    await key('close');
+    await key('race');
+    assert.equal(await sheet.locator('h3').count(), practice ? 1 : 2);
+    await key('close');
+    console.log(
+      'Fresh',
+      practice ? 'practice' : 'competitive',
+      'clock, rooms and cargo through the offline controls',
+      cargo,
+    );
+    return;
+  }
   const state = await p.evaluate(() => {
     const { ship, view } = window.watchBelt;
     if (!ship) throw Error('No player ship');
@@ -51,7 +89,8 @@ async function checkFresh(practice: boolean) {
   assert(state.tick < 50, 'New session must start on a fresh clock');
   assert.equal(state.rooms.includes('drill'), !practice);
   assert(!state.rooms.includes('fab1'));
-  if (!practice) assert.deepEqual(state.stock, START_CARGO);
+  assert.deepEqual(state.stock, expected);
+  assert.equal(state.bots, 10);
   console.log(
     practice ? 'Practice' : 'Race',
     state.tick,

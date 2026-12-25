@@ -9,12 +9,13 @@ assert.equal(mode, 'dev');
 const server = await site();
 try {
   for (const engine of [chromium, webkit]) {
+    if (process.env.ENGINE && process.env.ENGINE !== engine.name()) continue;
     const browser = await engine.launch();
     try {
       const page = await browser.newPage({
         isMobile: true,
         hasTouch: true,
-        deviceScaleFactor: 2,
+        deviceScaleFactor: Number(process.env.DPR || 2),
         viewport: { width: 956, height: 440 },
         serviceWorkers: 'block',
       });
