@@ -10,7 +10,7 @@ import {
   type ModuleDef,
   type ModuleType,
 } from '../../shared';
-import { bag, total, type Bag } from '../bag';
+import { bag, indexOf, pour, total, type Bag } from '../bag';
 import { fit } from './fit';
 import { hold, waits, type Mind } from './mind';
 import { placeOf, type Fitted, type Survey } from './survey';
@@ -34,9 +34,10 @@ const works = ({ module }: Fitted) => module.built && module.status !== 'broken'
  * Gets a ship going again that lost its only command module, reactor or
  * thruster. The crew puts that back by itself once the parts are aboard, so it
  * finds them: where an arm already reaches, or in modules it can do without.
- * Null when nothing of the kind is missing.
+ * Null when nothing of the kind is missing. Otherwise also says what the crew
+ * still needs for it, so that nothing else uses that up.
  */
-export function revive(s: Survey, mind: Mind): Command[] | null {
+export function revive(s: Survey, mind: Mind): { commands: Command[]; missing: Bag } | null {
   const kind = VITAL.find(({ is }) => !s.parts.some((p) => is(p.def) && works(p)));
   if (!kind) {
     delete mind.wait.vital;
@@ -46,22 +47,29 @@ export function revive(s: Survey, mind: Mind): Command[] | null {
     const modules = fit(s.ship, kind.type, s.view.project);
     return modules ? [{ type: 'build', ship: s.id, modules }] : [];
   };
+  // Robots also bring what an arm has just dug up, and what one of them has in its hands. What
+  // they have been promised from a hold is most likely for this.
+  const ready = bag(s.ship.cargo.stock);
+  for (const { module, def } of s.parts) if (module.output && !def.hold) pour(ready, bag(module.output));
+  for (const { carrying } of Object.values(s.ship.workers))
+    if (carrying && 'good' in carrying) ready[indexOf[carrying.good]] += carrying.n;
   // The one that takes the least to finish or to mend.
   const [lost] = s.parts
     .filter(({ module, def }) => kind.is(def) && module.status !== 'removing')
     .map(({ id, module }) => {
       const missing = bag(module.site?.missing);
-      return { id, module, missing, lacks: missing.map((n, g) => Math.max(0, n - s.loose[g])) };
+      return { id, module, missing, lacks: missing.map((n, g) => Math.max(0, n - ready[g])) };
     })
     .sort((a, b) => total(a.lacks) - total(b.lacks));
-  if (!(lost as unknown)) return plain();
+  if (!(lost as unknown)) return { commands: plain(), missing: bag(bomOf(kind.type, s.view.project)) };
   const { missing, lacks } = lost;
+  const commands: Command[] = [];
+  const answer = { commands, missing };
   if (!('vital' in mind.wait)) hold(mind, 'vital', s.tick + PATIENCE);
-  if (!total(lacks) || waits(mind, 'vital', s.tick)) return [];
-  if (s.parts.some(({ module }) => module.status === 'removing')) return [];
+  if (!total(lacks) || waits(mind, 'vital', s.tick)) return answer;
+  if (s.parts.some(({ module }) => module.status === 'removing')) return answer;
   hold(mind, 'vital', s.tick + PATIENCE);
 
-  const commands: Command[] = [];
   if (s.space < ROOM) {
     // Everything it throws out floats beside the ship, where it can pick it up again later.
     const spare = s.loose.map((n, g) => (missing[g] ? 0 : n));
@@ -72,16 +80,19 @@ export function revive(s: Survey, mind: Mind): Command[] | null {
   const find = inReach(s, lacks);
   if (find !== null) {
     if (s.ship.mining !== find) commands.push({ type: 'mine', ship: s.id, deposit: find, queue: false });
-    return commands;
+    return answer;
+  }
+  // Taking things apart is no use when none of them has one of the parts.
+  if (lacks.some((n, g) => n && !expendable(s, bag({ [GOODS[g]]: n })))) {
+    // Something simpler may do instead. What is there already helps with that.
+    const give = lost.module.built ? 'remove' : 'cancelBuild';
+    if (lost.module.type !== kind.type)
+      commands.push({ type: give, ship: s.id, modules: [lost.id] }, ...plain());
+    return answer;
   }
   const spare = expendable(s, lacks);
   if (spare) commands.push({ type: 'remove', ship: s.id, modules: [spare.id] });
-  // Nothing on board has it, so something simpler has to do. What is there already helps with that.
-  else if (lost.module.type !== kind.type) {
-    const give = lost.module.built ? 'remove' : 'cancelBuild';
-    commands.push({ type: give, ship: s.id, modules: [lost.id] }, ...plain());
-  }
-  return commands;
+  return answer;
 }
 
 /** A wreck or loose cargo in sight with something that is missing, close enough for an arm that stays where it is. */
@@ -106,12 +117,13 @@ function inReach(s: Survey, lacks: Bag): number | null {
 }
 
 /** The module it misses least among those with something it needs now. All of its parts come back. */
-function expendable(s: Survey, lacks: Bag): Fitted | null {
+export function expendable(s: Survey, lacks: Bag): Fitted | null {
   const others = (p: Fitted) => s.parts.filter((q) => q !== p && q.module.type === p.module.type && works(q));
   const rank = (p: Fitted): number => {
     const { def, module } = p;
     if (def.group === 'structure') return def.walk ? Infinity : 0;
-    if (def.robots || VITAL.some(({ is }) => is(def) && !others(p).length)) return Infinity;
+    if (def.robots) return Infinity;
+    if (VITAL.some(({ is }) => is(def))) return others(p).length ? 5 : Infinity;
     // What a hold carries has to fit into the others.
     if (def.hold) return s.space >= def.hold ? 3 : Infinity;
     if (def.group === 'combat') return 1;

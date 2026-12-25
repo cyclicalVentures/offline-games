@@ -133,6 +133,26 @@ const speedOf = (means: Means, load: number) =>
   Math.max(0.2, Math.min(12, (means.thrust / (means.mass + load)) * 8));
 
 /**
+ * The project's parts, and with them what the last batch of each good makes too
+ * much. Goods flow in fractions below, but a factory only makes whole batches,
+ * and near the end that decides what is worth buying.
+ */
+function inBatches({ project, stock, supply }: Outlook, parts: readonly Bag[]): Bag {
+  const goal = [...project],
+    want = [...project];
+  for (const need of parts) for (let g = 0; g < KINDS; g++) want[g] += need[g];
+  for (let i = 0; i < COUNT; i++) {
+    const g = GOOD[i];
+    const missing = want[g] - stock[g] - (supply?.goods[g] ?? 0);
+    if (missing <= ENOUGH) continue;
+    const batches = Math.ceil((missing - ENOUGH) / OUTPUT[i]);
+    goal[g] += batches * OUTPUT[i] - missing;
+    for (let k = FIRST[i]; k < FIRST[i + 1]; k++) want[USED[k]] += batches * AMOUNT[k];
+  }
+  return goal;
+}
+
+/**
  * How long the project takes if these modules are built first, in this order.
  * Gives up at `limit`, because a plan slower than the best one needs no exact number.
  */
@@ -147,6 +167,7 @@ export function forecast(outlook: Outlook, plan: readonly ModuleType[], limit = 
     haul = new Float64Array(RAWS);
   const types = [...outlook.sites.map((s) => s.type), ...plan];
   const parts = [...outlook.sites.map((s) => s.missing), ...plan.map(partsFor)];
+  const goal = inBatches(outlook, parts);
   /** When each module is finished. -1 while it waits for parts, 0 once it works. */
   const due = types.map(() => -1);
   let waiting = types.length,
@@ -177,7 +198,7 @@ export function forecast(outlook: Outlook, plan: readonly ModuleType[], limit = 
       supply = null;
     }
     // Start whatever has all its parts. Later modules may overtake the first few that wait.
-    want.set(outlook.project);
+    want.set(goal);
     free.set(stock);
     if (waiting || building) {
       let passed = 0;

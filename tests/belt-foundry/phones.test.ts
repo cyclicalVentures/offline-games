@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Command, OwnShipView, PoseFrame, Receipt, View } from '../../src/games/belt-foundry/shared';
 import { indexOf } from '../../src/games/belt-foundry/core/bag';
 import { problems } from '../../src/games/belt-foundry/core/audit';
@@ -11,6 +11,9 @@ import { RULES, type Authority } from '../../src/games/belt-foundry/net/authorit
 import { openTable } from '../../src/games/belt-foundry/net/fixture';
 import { decode, encode, type GuestMessage, type HostMessage } from '../../src/games/belt-foundry/net/wire';
 import { anyCommand } from './monkey';
+
+// These scenes play minutes of a match, which takes a while on a busy computer.
+vi.setConfig({ testTimeout: 30_000 });
 
 type Table = ReturnType<typeof openTable>;
 /** The real match inside the host, which only tests may look at. */

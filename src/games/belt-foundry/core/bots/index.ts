@@ -1,6 +1,6 @@
-import type { Command, Skill, View } from '../../shared';
+import type { Command, ModuleType, Skill, View } from '../../shared';
 import { perform } from '../orders';
-import { roll } from '../random';
+import { roll, streamSeed } from '../random';
 import { viewFor } from '../seat';
 import type { State } from '../state';
 import { bargain } from './deals';
@@ -20,6 +20,9 @@ const SKILLS: Record<Skill, { every: number; tries: number; noise: number }> = {
   normal: { every: 1, tries: 12, noise: 0.03 },
   hard: { every: 1, tries: 40, noise: 0 },
 };
+
+/** Ticks a rival sticks to its opinion of a plan. */
+const STEADY = 600;
 
 /** Lets every rival look at its own view and give orders, each on its own tick. */
 export function runBots(state: State) {
@@ -47,16 +50,20 @@ export function decide(view: View, mind: Mind, dice: () => number, skill: Skill)
   const last = repairs ? null : finale(s);
   if (last) return last;
   const outlook = outlookOf(s, mind);
-  const guess = () => (noise ? 1 + (dice() * 2 - 1) * noise : 1);
+  if (!mind.mood || s.tick >= mind.mood.until)
+    mind.mood = { seed: Math.floor(dice() * 4294967296), until: s.tick + STEADY };
+  const { seed } = mind.mood;
+  const guess = (plan: readonly ModuleType[]) =>
+    1 + ((streamSeed(seed, plan.join()) / 4294967296) * 2 - 1) * noise;
   const idea = think(outlook, mind, s.tick, tries, guess, wishes(s, mind));
   trace.listen?.({ seat: view.seat, tick: s.tick, about: 'plan', ...idea });
   bargain(s, mind, outlook);
   const orders = ordersFor(s, mind);
   return [
     ...wake(s),
-    ...recipes(s, mind, orders),
+    ...recipes(s, mind, orders, repairs?.missing),
     // A ship that gets nowhere has no use for anything new.
-    ...(repairs ?? builds(s, mind, orders)),
+    ...(repairs?.commands ?? builds(s, mind, orders)),
     ...(guard(s, mind) ?? errand(s, mind, orders)),
     ...trade(s, mind, orders, outlook),
   ];

@@ -16,13 +16,13 @@ import {
   type ShipId,
   type View,
 } from '../../shared';
-import { BATCHES, bag, indexOf, pour, total, type Bag } from '../bag';
+import { BATCHES, STEEL, bag, indexOf, pour, total, type Bag } from '../bag';
 import { BARE_SIGHT } from '../rules';
 import { owing, withDeal } from './deals';
 import { searchTimes } from './fog';
 import { BASIC, SECTORS, add, partsFor, type Means, type Outlook } from './forecast';
 import type { Mind } from './mind';
-import { remaining } from './rocks';
+import { expected } from './rocks';
 
 export interface Fitted {
   id: ModuleId;
@@ -51,6 +51,8 @@ export interface Survey {
   /** Parts for project modules that have not been started. */
   project: Bag;
   means: Means;
+  /** Cells it can see right now. `means.sight` is what it sees once every sensor has energy. */
+  sight: number;
   /** Sectors it can work in, by position in `SECTORS`: it has a factory, or all it takes to get one. */
   able: boolean[];
   /** How the ship handles with its present load. */
@@ -93,6 +95,7 @@ export function survey(view: View, mind: Mind): Survey | null {
     mass: 0,
     sight: BARE_SIGHT / CELL,
   };
+  let { sight } = means;
   for (const { id, module, def } of parts) {
     // What a gun has loaded stays there.
     if (module.input && !def.weapon) pour(aboard, bag(module.input));
@@ -109,6 +112,7 @@ export function survey(view: View, mind: Mind): Survey | null {
     }
     means.mass += def.mass;
     if (module.status === 'broken') continue;
+    if (def.sight && module.on && module.energy?.stored) sight = Math.max(sight, def.sight / CELL);
     const { factory } = module;
     if (factory?.good && factory.progress && (module.status === 'working' || module.status === 'noEnergy'))
       aboard[indexOf[factory.good]] += BATCHES[indexOf[factory.good]]!.output * def.factory!.scale;
@@ -143,6 +147,7 @@ export function survey(view: View, mind: Mind): Survey | null {
     sites,
     project,
     means,
+    sight,
     able: sectorsFor(
       means,
       sites,
@@ -150,6 +155,15 @@ export function survey(view: View, mind: Mind): Survey | null {
     ),
     motion: ship.motion.speed ? ship.motion : CREEP,
   };
+}
+
+/** Steel for the walkway that project modules usually need. */
+const WALKWAY = 3;
+/** Parts for everything the project still lacks. */
+export function billOf({ project }: Pick<Survey, 'project'>): Bag {
+  const bill = [...project];
+  if (total(project)) bill[STEEL] += WALKWAY;
+  return bill;
 }
 
 const sectorOf = (good: number) => SECTORS.indexOf(BATCHES[good]!.sector as Sector);
@@ -196,10 +210,9 @@ export function outlookOf(s: Survey, mind: Mind): Outlook {
     const travel = toRock(s, deposit);
     // A drifting rock counts only while there is time to work it.
     if (deposit.leaves !== null && s.tick + (travel + 20) * 10 > deposit.leaves) continue;
-    const left = remaining(view, mind, deposit, travel);
-    RAW.forEach((good, g) => {
-      const units = (deposit.stock[good] ?? 0) * left;
-      if (units >= 1) ore[g].push({ units, travel: Math.max(6, travel) });
+    const lies = expected(view, mind, deposit, travel);
+    ore.forEach((sites, g) => {
+      if (lies[g]) sites.push({ units: lies[g], travel: Math.max(6, travel) });
     });
   }
   // What it has not found yet should turn up after a search.
@@ -212,7 +225,7 @@ export function outlookOf(s: Survey, mind: Mind): Outlook {
   return {
     means: s.means,
     stock: s.aboard,
-    project: withDeal(s.project, owing(s, mind.deal)),
+    project: withDeal(billOf(s), owing(s, mind.deal)),
     sites: s.sites,
     ore,
     trip: tripOf(mind),

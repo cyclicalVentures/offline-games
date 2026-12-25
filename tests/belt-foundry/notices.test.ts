@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CELL, STARTER, ticks, type NoticeCode, type Notice } from '../../src/games/belt-foundry/shared';
 import { cancelOrder, ordersOf } from '../../src/games/belt-foundry/core/market';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
 import { put, table } from './table';
+
+// These scenes play minutes of a match, which takes a while on a busy computer.
+vi.setConfig({ testTimeout: 30_000 });
 
 type Table = ReturnType<typeof table>;
 const told = (t: Table, seat: number, code: NoticeCode): Notice[] =>

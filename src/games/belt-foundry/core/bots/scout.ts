@@ -1,17 +1,21 @@
 import { RAW, distance, type Command } from '../../shared';
 import { STELLIUM, searchTimes, unseen } from './fog';
 import type { Orders } from './foreman';
-import type { Mind } from './mind';
-import { flight, reach, type Survey } from './survey';
+import { waits, type Mind } from './mind';
+import { expected } from './rocks';
+import { flight, reach, toRock, type Survey } from './survey';
 
 /** Credits a second a search is worth once missing ore holds everything up. About as much as fair digging. */
 const URGENT = 8;
 
-/** Ore on resting rocks it knows of. */
-export function charted({ view }: Survey): number[] {
+/** Ore it can count on: what should still be on the resting rocks it knows of when it gets there. */
+export function charted(s: Survey, mind: Mind): number[] {
   const known = RAW.map(() => 0);
-  for (const deposit of Object.values(view.deposits))
-    if (deposit.leaves === null) RAW.forEach((good, g) => (known[g] += deposit.stock[good] ?? 0));
+  for (const [id, deposit] of Object.entries(s.view.deposits)) {
+    if (deposit.leaves !== null || waits(mind, 'rock' + id, s.tick)) continue;
+    const lies = expected(s.view, mind, deposit, toRock(s, deposit));
+    known.forEach((n, g) => (known[g] = n + lies[g]));
+  }
   return known;
 }
 
@@ -21,10 +25,10 @@ export function charted({ view }: Survey): number[] {
  * end of the project depends on it.
  */
 export function dearth(s: Survey, mind: Mind, { needs, soon }: Orders): number[] {
-  const known = charted(s);
+  const known = charted(s, mind);
   const times = searchTimes(s.view, s.means.sight, s.motion.speed / 1000);
   return RAW.map((_, g) => {
-    const now = Math.max(0, soon.short[g] - known[g]);
+    const now = Math.max(0, Math.round(soon.short[g] - s.depot[g] - known[g]));
     return now || known[g] || mind.finish >= 2 * times[g] ? now : needs.short[g];
   });
 }
@@ -38,15 +42,16 @@ export const searchValue = (s: Survey, mind: Mind, orders: Orders) =>
 
 /** Flies to where it can lift the most fog for the time that takes. */
 export function scout(s: Survey, mind: Mind, orders: Orders): Command[] {
-  const known = charted(s);
-  const missing = RAW.flatMap((_, g) => (orders.needs.short[g] > known[g] ? [g] : []));
+  const known = charted(s, mind);
+  const missing = RAW.flatMap((_, g) => (Math.round(orders.needs.short[g] - known[g]) > 0 ? [g] : []));
   if (!missing.length) return [];
   const { radius } = s.view.map;
   const dark = unseen(
     s.view,
     missing.every((g) => g === STELLIUM),
   );
-  const { sight } = s.means;
+  // A radar without energy sees nothing, so this goes by what the ship can see right now.
+  const { sight } = s;
   let best: { x: number; y: number } | null = null,
     most = 0;
   const step = 40,

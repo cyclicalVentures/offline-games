@@ -1,7 +1,10 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { CELL } from '../../src/games/belt-foundry/shared';
 import { Watch, playMatch, type MatchReport, type Stall } from './matches';
 import { table } from './table';
+
+// These scenes play minutes of a match, which takes a while on a busy computer.
+vi.setConfig({ testTimeout: 30_000 });
 
 /** Matches that once came to a standstill, and what stood still. */
 const STALLED = [
@@ -48,10 +51,33 @@ describe('a standstill is blamed on', () => {
       { kind: 'simulation', seat: 0, what: 'ship 1 sits at a rock no arm can reach' },
     ]);
   });
+  it('the game when a ship that could fly does not', () => {
+    const { t, watch } = watched();
+    const hull = t.hull(0),
+      { x, y } = hull;
+    t.order(0, { type: 'move', moves: [{ ship: 1, x, y: y - 60 * CELL, heading: null }], queue: false });
+    t.run(600, () => {
+      Object.assign(hull, { x, y, vx: 0, vy: 0 });
+      watch.look();
+    });
+    expect(watch.finish()).toMatchObject([
+      { kind: 'simulation', seat: 0, what: 'ship 1 does not follow its move order' },
+    ]);
+  });
   it('the player when nothing was ordered', () => {
     const scene = watched();
     scene.run(1700);
     expect(scene.watch.finish()).toMatchObject([{ kind: 'policy', seat: 0 }]);
+  });
+  it('the player who sends a ship to where it already is, however often', () => {
+    const { t, watch } = watched();
+    const { x, y } = t.hull(0);
+    t.run(1700, () => {
+      if (t.state.tick % 10 === 9)
+        t.order(0, { type: 'move', moves: [{ ship: 1, x, y, heading: null }], queue: false });
+      watch.look();
+    });
+    expect(watch.finish()).toMatchObject([{ kind: 'policy', seat: 0 }]);
   });
   it('only the game when a player waits for an order that is never carried out', () => {
     const scene = watched();

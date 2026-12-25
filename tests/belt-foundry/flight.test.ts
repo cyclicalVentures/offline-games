@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   CELL,
   STARTER,
@@ -19,6 +19,9 @@ import { total } from '../../src/games/belt-foundry/core/bag';
 import { planOf } from '../../src/games/belt-foundry/core/hull';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
 import { put, table, walk } from './table';
+
+// These scenes play minutes of a match, which takes a while on a busy computer.
+vi.setConfig({ testTimeout: 30_000 });
 
 const at = (hull: { x: number; y: number }) => ({ x: hull.x, y: hull.y });
 

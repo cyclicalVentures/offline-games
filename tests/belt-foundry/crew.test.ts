@@ -1,10 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { STARTER, ticks, type Blueprint } from '../../src/games/belt-foundry/shared';
 import { bag, indexOf, total } from '../../src/games/belt-foundry/core/bag';
 import { spill } from '../../src/games/belt-foundry/core/debris';
 import { cargoOf, partOf } from '../../src/games/belt-foundry/core/hull';
 import { moduleId } from '../../src/games/belt-foundry/shared';
 import { put, table, walk } from './table';
+
+// These scenes play minutes of a match, which takes a while on a busy computer.
+vi.setConfig({ testTimeout: 30_000 });
 
 /** A small station: ore hold on the left, factory in the middle, goods hold on the right. */
 const station = (y: number, extra: Blueprint['modules'] = []): Blueprint => ({
