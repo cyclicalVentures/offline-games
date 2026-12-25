@@ -9,7 +9,6 @@ export function bill(view: View, ship: number, stock: Stock, practice: boolean) 
       .reduce((s, o) => s + o.qty - o.filled, 0);
     return {
       ...r,
-      bring: Math.max(0, Math.min(r.needed, r.owned) - r.available),
       buy: Math.max(0, r.missing - open),
     };
   });

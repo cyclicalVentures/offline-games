@@ -25,45 +25,30 @@ export function stockInReach(view: View, ship: ShipId): Stock {
   if (own.near.depot) addStock(sum, less(view.me.depot.stock, view.me.depot.held));
   return sum;
 }
-/** Free stock plus goods in transit to storage. A reservation is not a second
- * copy of the stack. A transfer's carried goods are also in the bot projection,
- * so only add those in one place. Exclude committed machine and site inputs. */
-export function stockOwned(view: View): Stock {
-  const sum = less(view.me.depot.stock, view.me.depot.held);
-  for (const [id, ship] of Object.entries(view.ships)) if (ship.own) addStock(sum, stockAboard(view, Number(id)));
-  for (const transfer of Object.values(view.me.transfers)) {
-    if (transfer.to === 'depot' || view.ships[transfer.to]?.own) addStock(sum, transfer.carried);
-  }
-  for (const bot of Object.values(view.bots)) {
-    if (!bot.carrying || bot.carrying === 'energy' || bot.task === 'transfer') continue;
-    const to = bot.to;
-    if (!to || typeof to !== 'object' || !('ship' in to)) continue;
-    const target = view.ships[to.ship];
-    if (target?.own && target.modules[to.module]?.storage)
-      addStock(sum, { [bot.carrying.good]: bot.carrying.n });
-  }
-  return sum;
-}
-
 export interface Material {
   good: Good;
   needed: number;
-  /** Bots of this ship can get to it now. */
+  /** The part of `owned` that bots of this ship can get to right now. */
   available: number;
-  /** Everywhere. */
+  /** Everywhere, see `View.me.owned`. */
   owned: number;
-  /** Needed beyond what is owned. */
+  /** Needed minus owned. This much has to be mined, made or bought. */
   missing: number;
+  /** Needed and owned, but out of reach. This much only has to be brought here. */
+  bring: number;
 }
-/** The one table every build screen shows for a bill of materials. */
+/**
+ * The one table every build screen shows for a bill of materials. Needing 8 with
+ * 3 available and 6 owned means 2 missing, and 3 to bring from somewhere else.
+ */
 export function materialsFor(view: View, ship: ShipId, bill: Stock): Material[] {
-  const near = stockInReach(view, ship),
-    all = stockOwned(view);
-  return GOODS.filter((good) => bill[good]).map((good) => ({
-    good,
-    needed: bill[good]!,
-    available: near[good] ?? 0,
-    owned: all[good] ?? 0,
-    missing: Math.max(0, bill[good]! - (all[good] ?? 0)),
-  }));
+  const near = stockInReach(view, ship);
+  return GOODS.filter((good) => bill[good]).map((good) => {
+    const needed = bill[good]!;
+    const available = near[good] ?? 0;
+    // Goods in reach are always owned as well.
+    const owned = Math.max(available, view.me.owned[good] ?? 0);
+    const missing = Math.max(0, needed - owned);
+    return { good, needed, available, owned, missing, bring: Math.max(0, needed - available) - missing };
+  });
 }

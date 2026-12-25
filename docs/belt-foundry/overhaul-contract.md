@@ -67,12 +67,14 @@ There are no health bars. `health` goes from 100 to 1. Draw cracks from it. Unde
 | Step | How |
 |---|---|
 | Check a draft | `inspect(modules, view.project)`. `buildable` means it can be applied. Each issue has a `code`, `LAYOUT_WORDS[code]` and `at`, its place in the list |
-| Materials | `materialsFor(view, ship, bill)` gives Needed, Available (the ship's bots can get to it now), Owned (free stock anywhere plus usable goods in transit, counted once) and Missing (max of zero and Needed minus Owned) |
+| Materials | `materialsFor(view, ship, bill)` gives Needed, Available, Owned and Missing, and `bring`. See below |
 | Apply | `refit` with the whole design. Modules that stay keep their `id`, also when they moved or turned. New ones have `id: null`. Leaving one out takes it apart |
 | What happens | Everything whose materials are on board happens at once. New modules that lack something stay as `ship.ghosts` and pop in by themselves when the last piece arrives |
 | New ship or station | `buildShip` with a blueprint, a place and a heading within bot range of one of your ships. It appears as a ship with only ghosts. Its activity is `foundation` until it works. Without thrusters it is a station |
 
-`refit` answers `moving` while the ship is not still (`ship.still`), `damagedMove` with `at` when a damaged module should move or turn, and `badLayout` with `layout` and `at`. Moving a module costs nothing and keeps what is in it. Taking one apart gives back everything in it, and what does not fit floats beside the ship.
+**Needed, Available, Owned, Missing.** Owned is every free unit the player has anywhere, each counted once (`view.me.owned`). Available is the part of it that this ship's bots can get to now. **Missing is Needed minus Owned**, never Needed minus Available. What is owned but out of reach is `bring`, a separate hint. Needed 8, Available 3, Owned 6: Missing 2, "Bring 3, make or buy 2". `tests/belt-foundry/materials.test.ts` holds this.
+
+`refit` answers `moving` while the ship is not still (`ship.still`), `damagedMove` with `at` when a damaged module should move or turn, and `badLayout` with `layout` and `at`. Moving a module costs nothing and keeps what is in it. Taking one apart gives back what is still in it, and what does not fit floats beside the ship. Materials a damaged module has already shed are gone from it, so they never come back twice.
 
 Mark damaged modules that cannot move in the editor by `health < 100`.
 
