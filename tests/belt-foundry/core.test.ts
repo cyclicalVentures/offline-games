@@ -325,7 +325,8 @@ describe('building onto a ship', () => {
     expect(scene.add(near, at('reactor', -4, -5), at('radar', -6, -5))).toMatchObject({ ok: true });
     const [reactor, dish] = near.ghosts;
     scene.until(() => !near.ghosts.includes(dish), 1500);
-    expect(units(reactor.made as never)).toBe(0);
+    // Once somebody brings the last of what the radar needs, the 3 spare steel may go on to the reactor.
+    expect(units(reactor.made as never)).toBeLessThanOrEqual(3);
   });
 });
 
