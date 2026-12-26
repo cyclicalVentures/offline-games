@@ -17,7 +17,8 @@ It is not signed and not published. `package.json` says 0.10.1. `release-lock.js
 | Saved matches have names and can be renamed. Closing everything and opening it again goes on at the same tick | [Save and resume](#save-and-resume) |
 | Blueprints: save designs on every phone, also ones that cannot be built yet, and build without a match | [Blueprints](#blueprints) |
 | Drag parts and rooms, a request to turn an upright phone, lists and questions drawn by the game, the most important first in every panel | [controls.md](controls.md) |
-| Clear walls and doors, where bots can walk, storage rooms that show what they hold | [room-edges.md](room-edges.md) |
+| Clear walls, doors that lie along the wall, where bots can walk, storage rooms that show what they hold | [room-edges.md](room-edges.md) |
+| Bots and Power above the grid of the ship builder: what a ship has against about what is good to have | [Bots and power](#bots-and-power) |
 | One page for resources and market, recipes with their cost in ore, damage, power and crew on the cards, grey for what cannot be paid | [decisions.md](decisions.md) |
 
 `CONTRACT` is 7, so phones with 0.10.0 and 0.10.1 refuse each other with a message that asks for the update. `RULES_VERSION` stays 14 and `SCHEMA` 10, so matches saved by 0.10.0 go on.
@@ -96,6 +97,25 @@ Checked with a host and three guests in both engines, each with their own design
 
 They are kept in the browser's storage of each phone. Deleting the data of the web app deletes them.
 
+## Bots and power
+
+![The line above the grid, and what a tap on it opens](screenshots/room-edges/meters.png)
+
+Two bars on one line above the grid, in a match and in the builder without a match. The bar is what the ship has, the mark is about what is good to have. A part in the hand counts already. A tap shows where the advice comes from.
+
+It is only advice. It never decides what can be saved or built, and the simulation does not know it. What a ship has is exact. The advice is worked out from the rooms, the ways between them, average recipes, an average rock and what a ship does at the same time: mining, flying or fighting.
+
+| Compared with running ships | Advice | Measured |
+|---|---|---|
+| Energy for mining, first ship | 18/s | 18.0/s |
+| Energy on a long way, first ship | 43/s | within 3/s |
+| Energy of factories with 2 and 4 fabricators | the upper limit | 85 to 100% of it |
+| Bots busy carrying in these factories and at a drill | the estimate | the estimate is 0.75 to 1.35 times that |
+
+- Shields are not counted, because what they take depends on the enemy. The panel says so. Stored energy is given as an amount, apart from energy each second.
+- Rooms that bots cannot get to are named apart from the two meters.
+- **Not in this version:** Kenneth wants no bots kept back for carrying. The rule of the match still keeps 35 percent of the bots on each ship, and at least two, away from posts, as in 0.10.0. Only the meters are new here. The rule goes in the next small version, with a comparison of its own.
+
 ## Sign it
 
 On the machine with the publisher key, in a fresh worktree of the commit in the report:
@@ -115,7 +135,7 @@ Then the checks that need a signed build: `e2e-belt-foundry-upgrade.ts` from 0.9
 - How sound works between real phones, in a cabin and on deck with engine and wind noise. The tests use simulated air with a little noise.
 - How long a phone keeps the connection of an app in the background. The browsers here were stopped for 3 to 63 s.
 - Touch: dragging out of the parts list on a real iPhone, and whether everything can be reached with thumbs.
-- Battery and heat with four people. The numbers above are from a computer.
+- Battery and heat with four people. All numbers here are from a computer.
 
 ## Known and not changed
 
@@ -123,4 +143,4 @@ Then the checks that need a signed build: `e2e-belt-foundry-upgrade.ts` from 0.9
 - What a damaged room still needs for its repair is not set aside in the numbers on the cards of the builder.
 - The explanation of the bot paths covers a corner of the ship on the smallest phone, 568 × 320.
 - Seats go in the order in which phones open the match.
-- Heavy guns, rivals and prices play as in 0.10.0. Better rivals come in their own version.
+- Guns, rivals, prices and the work of bots play as in 0.10.0. Without a fixed share of bots for carrying, with a battery room, with stronger cannons and with better rivals come versions of their own.
