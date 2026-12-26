@@ -76,7 +76,8 @@ describe('a rock out of sight', () => {
     expect(solid(last.cells)).toBe(first.solid);
 
     scene.ok({ type: 'mine', ship: miner.id, rock: rock.id, queue: false }, 0);
-    for (let i = 0; i < 24; i++) {
+    // One minute. In two, nothing would be left of a rock this size.
+    for (let i = 0; i < 12; i++) {
       scene.run(50);
       // Not one byte about it changes, whatever happens there.
       expect(seen()).toEqual(last);
