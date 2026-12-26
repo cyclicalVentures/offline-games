@@ -1,5 +1,5 @@
 import { boundsOf, inspect, type Placed, type Rot, type ShipView } from '../../../src/games/belt-foundry/shared';
-import { foresee } from './foresee';
+import { foresee } from '../../../src/games/belt-foundry/core/rivals/foresee';
 import { def } from './ships';
 
 /**
@@ -80,6 +80,6 @@ export const onPaper = (foes: readonly Placed[][]) => {
   const views = foes.map((f) => seen(f, 40_000));
   return (modules: readonly Placed[]) => {
     const me = seen(modules);
-    return views.reduce((n, foe) => n + foresee(me, foe).score, 0) / views.length - ways(modules) * 0.004;
+    return views.reduce((n, foe) => n + foresee([me], [foe]).score, 0) / views.length - ways(modules) * 0.004;
   };
 };

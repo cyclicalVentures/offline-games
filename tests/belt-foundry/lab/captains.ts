@@ -1,8 +1,10 @@
 import { MODULES, isProtected, type Command, type ModuleDef, type OwnShipView, type RivalShipView } from '../../../src/games/belt-foundry/shared';
 import { homeward, isSafe, newMind, survey } from '../../../src/games/belt-foundry/core/rivals/first/survey';
 import { dangers, healthOf, war } from '../../../src/games/belt-foundry/core/rivals/first/war';
+import * as survey2 from '../../../src/games/belt-foundry/core/rivals/survey';
+import * as war2 from '../../../src/games/belt-foundry/core/rivals/war';
 import type { Captain } from './duel';
-import { TUNING, foresee, type Tuning } from './foresee';
+import { TUNING, foresee, type Tuning } from '../../../src/games/belt-foundry/core/rivals/foresee';
 
 /** Ways to lead one ship through a fight. All of them know only the view of their seat and answer with commands. */
 
@@ -25,6 +27,28 @@ export const today = (): Captain => {
     if (hit && !mind.war && !isSafe(s, s.ship) && view.tick - fled > 600 && dangers(s).length && !list.length) {
       fled = view.tick;
       return [homeward(s, me)];
+    }
+    return list;
+  };
+};
+
+/** The present rival, as if it had just decided to attack: the game's own code, not a copy of it. */
+export const present = (): Captain => {
+  const mind = survey2.newMind();
+  let strength = -1,
+    fled = -1e9;
+  return (view, me, them) => {
+    const s = survey2.survey(view, mind);
+    if (!s || !view.ships[me]) return [];
+    if (strength < 0)
+      mind.war = { ship: me, target: them, why: 'lead', since: view.tick, health: war2.healthOf(s.ship), prize: null, mark: { health: 1e9, tick: view.tick }, aimed: -1e9, looks: 0, bad: 0, foes: 0 };
+    const hit = strength >= 0 && war2.healthOf(s.ship) < strength - 30;
+    strength = war2.healthOf(s.ship);
+    const list = [...war2.war(s)];
+    list.unshift(...war2.stations(s, !!mind.war));
+    if (hit && !mind.war && !survey2.isSafe(s, s.ship) && view.tick - fled > 600 && war2.dangers(s).length && !list.some((c) => c.type === 'move')) {
+      fled = view.tick;
+      return [...list, survey2.homeward(s, me)];
     }
     return list;
   };
@@ -75,7 +99,7 @@ export const better =
         if (!last || isProtected(view.map, last) || ship.route.length) return list;
         return [...list, { type: 'move', ship: me, x: last.x, y: last.y, heading: null, queue: false }];
       }
-      const guess = foresee(ship, foe, tuning);
+      const guess = foresee([ship], [foe], tuning);
       if ((off === 'today' || off === 'once') && healthOf(ship) < memory.whole * 0.6) return leave();
       if (off === 'forecast' || (off === 'once' && memory.looks++ < 3)) {
         // Twice in a row, so that one bad look does not end a good fight.
@@ -85,7 +109,7 @@ export const better =
       const works = Object.entries(foe.modules).filter(([, m]) => m.health >= 30);
       const guns = works.filter(([, m]) => defOf(m.type).weapon?.damage);
       const cabin = works.find(([, m]) => m.type === 'command');
-      const pick = aim === 'cabin' ? cabin : aim === 'list' ? (guns[0] ?? cabin) : (works.find(([id]) => Number(id) === guess.aim) ?? guns[0] ?? cabin);
+      const pick = aim === 'cabin' ? cabin : aim === 'list' ? (guns[0] ?? cabin) : (works.find(([id]) => Number(id) === guess.aim?.module) ?? guns[0] ?? cabin);
       if (!pick) return list;
       const [now] = ship.route;
       const old = now?.kind === 'attack' && now.target === them ? foe.modules[now.module!] : undefined;

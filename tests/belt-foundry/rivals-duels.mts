@@ -11,7 +11,8 @@
  */
 import { fileURLToPath } from 'node:url';
 import type { Placed } from '../../src/games/belt-foundry/shared';
-import { better, today, type Ways } from './lab/captains';
+import { TUNING } from '../../src/games/belt-foundry/core/rivals/foresee';
+import { better, present, today, type Ways } from './lab/captains';
 import { dice, duel, type Captain, type DuelReport } from './lab/duel';
 import { interval, option, range, runAll, table, work } from './lab/pool';
 import { MAIN, MAIN_BOW, MAIN_HEAVY, MAIN_HEAVY_BOW, MAIN_HEAVY_NEW, MAIN_NEW, WARDEN, WARDEN_BOW, WARDEN_NEW } from './lab/ships';
@@ -25,13 +26,15 @@ const SETS: Record<string, Record<string, Placed[]>> = {
 };
 const way = (w: Partial<Ways>): (() => Captain) => better({ ready: false, aim: 'list', off: 'today', ...w });
 /**
- * `today` is the game's own code. The others change one thing at a time. `best` was the first guess at all of them together,
+ * `today` is the rival of 0.13.0 and `present` the one in the game now, both the game's own code. The others change one thing at a time. `best` was the first guess at all of them together,
  * and breaks off when the forecast is bad. `firm` came after that one failed: it stays until 40% of the ship is gone.
  * `hopeless` stays too, unless the forecast says that it would do next to nothing before it falls silent.
+ * `sooner` goes for the cabin as soon as the forecast finds that quicker, and the others only when it is much quicker.
  * `once` asks the forecast that only when the fight begins, and is `firm` after that.
  */
 const WAYS: Record<string, () => Captain> = {
   today,
+  present,
   list: way({}),
   ready: way({ ready: true }),
   cabin: way({ aim: 'cabin' }),
@@ -40,6 +43,7 @@ const WAYS: Record<string, () => Captain> = {
   never: way({ off: 'never' }),
   best: way({ ready: true, aim: 'soonest', off: 'forecast' }),
   firm: way({ ready: true, aim: 'soonest' }),
+  sooner: way({ ready: true, aim: 'soonest', tuning: { ...TUNING, cabin: 1 } }),
   hopeless: way({ ready: true, aim: 'soonest', off: 'forecast', limit: -0.8 }),
   once: way({ ready: true, aim: 'soonest', off: 'once', limit: -0.8 }),
 };

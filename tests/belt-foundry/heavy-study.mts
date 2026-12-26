@@ -27,7 +27,7 @@ import {
 import { problems } from '../../src/games/belt-foundry/core/audit';
 import { defOf, planOf, steerable, working } from '../../src/games/belt-foundry/core/hull';
 import { perform } from '../../src/games/belt-foundry/core/orders';
-import { force } from '../../src/games/belt-foundry/core/rivals/war';
+import { force } from '../../src/games/belt-foundry/core/rivals/first/war';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 import { put, stored } from '../../src/games/belt-foundry/core/store';

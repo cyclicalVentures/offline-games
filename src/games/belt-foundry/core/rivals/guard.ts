@@ -19,7 +19,7 @@ import {
 import { GROWTH, shipAfter, type Step } from './growth';
 import { far, homeward, isSafe, type Mind, type Survey } from './survey';
 import { unseen } from './travel';
-import { AMMO, FEUD, healthOf, progress } from './war';
+import { AMMO, FEUD, healthOf, progress, stations } from './war';
 
 /**
  * A rival's second ship: the first one with a gun and a shield, and everything where the main ship has it too, so
@@ -103,6 +103,7 @@ export function escort(s: Survey): Command[] {
   const { ship: own, id: me } = guard;
   const list: Command[] = [];
   if (own.collect) list.push({ type: 'setCollect', ship: me, on: false });
+  list.push(...stations(guard, mind.war?.ship === me));
   if (mind.war?.ship === me) return list;
   const go = (at: Cell): Command[] => [
     ...list,

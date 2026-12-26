@@ -2,7 +2,7 @@
 
 This goes on from [the study](rivals-combat-study.md), which was made on the rules of `6a8c5f6` and stays as it is. Nothing here is compared with numbers from there: other rules, other ships.
 
-Everything is measured on the public game `2f536d1`. No number of the game was changed.
+Everything is measured on the rules of the public game `2f536d1`, with one fix after it: `6217aa4` lets every new ship get finished. No number of the game was changed.
 
 ## What was fixed before measuring
 
@@ -75,3 +75,53 @@ Each duel is played twice, the second time with seats, places and headings swapp
 ### Opponents in matches
 
 `r` the rival of 0.13.0. `n` the new one. Three scripted players that plan for combat and lead their fights well: `H` with two heavy cannons and two light shields, `B` with two heavy beams, a heavy and a light shield and a third reactor, `E` with two light cannons as early as possible. They play by the same rules and see only the view of their seat. `P` a rival of 0.13.0 that builds no guns and picks no fights.
+
+## Results on the choosing seeds
+
+These are for choosing. The lists for the very end are still untouched.
+
+### B. The ship, with the same deciding
+
+Both sides are led by the rival of 0.13.0. Seeds 12101 to 12148, each twice, rules 10.19.
+
+| Ship | New : 0.13.0, nobody | Share for the new one (95%) | Value lost | First module lost, half by |
+| --- | --- | --- | --- | --- |
+| Main, light | 95 : 1, 0 | 99% (97 to 100) | 114 : 1358 | none : 9 s |
+| Main, heavy | 74 : 6, 16 | 85% (80 to 91) | 1044 : 1840 | 15 s : 8 s |
+| Second ship | 96 : 0, 0 | 100% (100 to 100) | 2 : 564 | none : 16 s |
+
+Kept. The parts are the same, and so is the money, apart from the corridor pieces named above.
+
+### A. Deciding, on the same ship
+
+The first side is led by the new `war.ts`, exactly as in the game, the second by the rival of 0.13.0. Same seeds.
+
+| Both fly | New : 0.13.0, nobody | Share for the new one (95%) | Value lost |
+| --- | --- | --- | --- |
+| New arrangement, light | 74 : 18, 4 | 79% (71 to 86) | 261 : 719 |
+| New arrangement, heavy | 63 : 30, 3 | 67% (58 to 76) | 1715 : 2402 |
+| New arrangement, second ship | 70 : 26, 0 | 73% (66 to 80) | 212 : 355 |
+| Ship of 0.13.0, light | 63 : 33, 0 | 66% (58 to 73) | 656 : 963 |
+| Ship of 0.13.0, heavy | 67 : 27, 2 | 71% (63 to 79) | 1230 : 2409 |
+| Second ship of 0.13.0 | 69 : 27, 0 | 72% (64 to 80) | 450 : 571 |
+
+Kept. What it does differently: machines rest and bots go to guns, shields and the cabin first; it stays until 40% of the ship is gone, unless the fight looks hopeless in the first looks; it aims at what falls silent soonest; and once nobody shoots back it goes on to the cabin, because bots mend a silent gun in under a minute.
+
+Tried on the seeds for trying out and dropped:
+
+- **Going for the cabin as soon as that looks quicker.** Worse with heavy guns on the ship of 0.13.0 (49% against 65% without it). Shots at the cabin meet more on the way than the forecast thinks. It now has to look four times as quick.
+- **A search over several aims, one forecast each.** No better than the plain order: 71%, 54% and 69% against 71%, 68% and 71% on the new ships. It costs up to five forecasts in place of one, so it is out.
+- **Breaking off when the own guns are silent.** No difference found. It stays, because bots may mend them.
+
+### C. The guess at who wins
+
+240 random pairs of ships, seeds 12101 to 12340, both stay until one is silent. 228 were decided.
+
+| Guess | Right at the start | Right when guns and shields cost about the same | Right after 20 s |
+| --- | --- | --- | --- |
+| Odds of 0.13.0 | 69% (64 to 75) | 52% (42 to 62) | 88% (83 to 93) |
+| Only the value of guns and shields | 72% (67 to 79) | 47% (37 to 58) | 82% (76 to 88) |
+| New forecast | 85% (80 to 89) | 71% (61 to 80) | 92% (88 to 97) |
+
+At the start it is right 16 points more often than the odds (9 to 22). Kept. After 20 seconds no difference was found (4 points, -1 to 10).
+

@@ -10,7 +10,7 @@ import { survey } from '../../src/games/belt-foundry/core/rivals/survey';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { dice } from './lab/duel';
-import { foresee } from './lab/foresee';
+import { foresee } from '../../src/games/belt-foundry/core/rivals/foresee';
 import { option, table } from './lab/pool';
 import { MAIN, MAIN_HEAVY, MAIN_NEW } from './lab/ships';
 import { onPaper, seen, shuffle, ways } from './lab/shuffle';
@@ -41,7 +41,7 @@ const more = Array.from({ length: 220 }, (_, i) => mind(i));
 time('Everything a rival decides at one look', 200, (i) => decide(views[i % seats], more[i]));
 const a = seen(MAIN) as RivalShipView,
   b = seen(MAIN_HEAVY, 40_000) as RivalShipView;
-time('One forecast of a fight, 240 half seconds at most', 500, () => foresee(a, b));
+time('One forecast of a fight, 240 half seconds at most', 500, () => foresee([a], [b]));
 time('Checking one design (inspect)', 500, () => inspect(MAIN_NEW, state.project));
 time('Ways of the bots in one design', 500, () => ways(MAIN_NEW));
 const judge = onPaper([MAIN]);

@@ -26,7 +26,7 @@ import { viewFor } from '../../../src/games/belt-foundry/core/seat';
 import type { State } from '../../../src/games/belt-foundry/core/state';
 import { better } from './captains';
 import type { Captain } from './duel';
-import { foresee } from './foresee';
+import { foresee } from '../../../src/games/belt-foundry/core/rivals/foresee';
 
 /**
  * Opponents that plan for combat, the way a person might. They mine, build and trade with the code of the rivals of 0.13.0, but
@@ -171,7 +171,7 @@ export function think(view: View, p: Player): Command[] {
   // The race comes first once only the last module is missing.
   const nearly = plan.steps.filter((s) => s.modules.some((m) => isProject(m.type) && !done.has(`${m.type} ${m.x} ${m.y}`))).length <= 1;
   const fair = (s: { x: number; y: number }, owner: number) => !isProtected(view.map, s) && view.corps[owner].truce === null && !view.corps[owner].conceded;
-  const seen = Object.entries(view.ships).flatMap(([k, s]) => (!s.own && !s.derelict && fair(s, s.owner) ? [{ id: Number(k), ship: s as RivalShipView, score: foresee(ship, s).score }] : []));
+  const seen = Object.entries(view.ships).flatMap(([k, s]) => (!s.own && !s.derelict && fair(s, s.owner) ? [{ id: Number(k), ship: s as RivalShipView, score: foresee([ship], [s]).score }] : []));
   if (p.mode === 'work') {
     // Somebody easy close by is worth stopping work for.
     const easy = steel >= 10 && !isProtected(view.map, ship) && seen.some((s) => s.score > 0.3 && distance(s.ship.x, s.ship.y, ship.x, ship.y) < 120 * CELL);

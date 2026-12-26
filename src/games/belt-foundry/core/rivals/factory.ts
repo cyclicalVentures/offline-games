@@ -22,6 +22,7 @@ import {
 } from '../../shared';
 import { designOf, withStep } from './growth';
 import { bills, type Survey } from './survey';
+import { stations } from './war';
 
 /** Switches, stance and collecting, whenever they are not as they should be. */
 export function settings(s: Survey): Command[] {
@@ -32,8 +33,8 @@ export function settings(s: Survey): Command[] {
   for (const [module, m] of Object.entries(ship.modules)) {
     if (m.storage && String(m.storage.allow) !== String(allow))
       list.push({ type: 'setStorage', ship: id, module: Number(module), allow });
-    if (!m.on) list.push({ type: 'setActive', ship: id, module: Number(module), on: true });
   }
+  list.push(...stations(s, mind.war?.ship === id));
   if (!ship.collect) list.push({ type: 'setCollect', ship: id, on: true });
   if (ship.stance !== 'defend') list.push({ type: 'setStance', ship: id, stance: 'defend' });
   return list;

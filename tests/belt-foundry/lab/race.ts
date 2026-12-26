@@ -10,7 +10,7 @@ import { viewFor } from '../../../src/games/belt-foundry/core/seat';
 import type { Hull, State } from '../../../src/games/belt-foundry/core/state';
 import { playMatch, type MatchReport } from '../matches';
 import { Watch } from './duel';
-import { foresee } from './foresee';
+import { foresee } from '../../../src/games/belt-foundry/core/rivals/foresee';
 import { PEACEFUL, PLANS, newPlayer, seatPlayer, type Player } from './players';
 import { cost } from './ships';
 
@@ -200,7 +200,7 @@ export function race({ seed, lineup: seated, minutes }: RaceJob): RaceReport {
           const [x, y] = [force([a]), force([b])];
           const through = (hits: number, shields: number) => (hits * hits) / Math.max(1, hits + 20 * shields);
           fight.odds = (through(x.hits, y.shields) * x.takes) / Math.max(1, through(y.hits, x.shields) * y.takes);
-          fight.score = foresee(a, b).score;
+          fight.score = foresee([a], [b]).score;
         }
         fights.push(fight);
         open.set(seat, { fight, mine: new Watch(state, mine), other: new Watch(state, foe), since: war.since });

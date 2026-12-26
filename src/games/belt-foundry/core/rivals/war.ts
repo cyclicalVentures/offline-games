@@ -9,10 +9,12 @@ import {
   type CorpView,
   type ModuleDef,
   type ModuleId,
+  type OwnShipView,
   type RivalShipView,
   type ShipView,
   type View,
 } from '../../shared';
+import { foresee, type Forecast, type Look } from './foresee';
 import { far, homeward, type Survey } from './survey';
 
 /** The fight a rival picked. */
@@ -29,12 +31,24 @@ export interface War {
   prize: ModuleId | null;
   /** The least strength it has seen the target with, and when that was. */
   mark: { health: number; tick: number };
+  /** Since when it has been aiming at the module it aims at. */
+  aimed: number;
+  /** Looks it took at the odds, how many of them in a row were hopeless, and the most ships it was up against. */
+  looks: number;
+  bad: number;
+  foes: number;
 }
 
-/** Only worth it from these odds on. Whoever is about to lose the race takes more of a risk. */
-const ODDS = { ore: 1.3, scarce: 1.1, lead: 1.1, late: 0.8, answer: 0.9 };
-/** Odds at which it breaks a fight off, and how much of its ship it risks. */
-const ENOUGH = { odds: 0.55, health: 0.6 };
+/**
+ * What the forecast has to say before it starts a fight, from -1, lost without doing any harm, to 1, won without a
+ * scratch. Whoever is about to lose the race takes more of a risk, and so does whoever is shot at.
+ */
+const LEAST = { ore: 0.25, scarce: 0.15, lead: 0.1, late: -0.1, answer: -0.2 };
+/** Below this a fight is hopeless. It asks that in its first looks only: whoever doubts every even fight loses it. */
+const HOPELESS = -0.8;
+const FIRST = 3;
+/** Share of its ship it risks before it breaks off. */
+const RISKS = 0.4;
 /** Ticks one fight lasts at most, and the peace after one that went well and one that did not. */
 const LASTS = 1800;
 const PEACE = { won: 3600, over: 2400 };
@@ -44,13 +58,15 @@ export const AMMO = 40;
 const TOGETHER = 90 * CELL;
 /** How long it holds a grudge and keeps clear of a stronger ship. */
 export const FEUD = 1800;
+/** A module it aims at stays its aim for this long, unless that falls silent. */
+const STEADY = 60;
+/** It looks this many ships over in one go, nearest first. */
+const MOST = 4;
 
 /** On its way round a rock or its own other ship no harm gets done, and that is no reason to give up yet. */
 const comingRound = ({ modules }: Survey['ship']) =>
   Object.values(modules).some((m) => m.status.blockers.some((b) => b.code === 'rockInWay' || b.code === 'shipInWay'));
 
-/** Damage a second that one shield keeps up with. */
-const SHIELD = 20;
 /** Without any harm done for this long an attack is no use. */
 const VAIN = 400;
 
@@ -58,59 +74,63 @@ const defOf = (type: keyof typeof MODULES): ModuleDef => MODULES[type];
 /** Below this a module does not work. */
 const WORKS = 30;
 
-export const healthOf = (ship: ShipView) =>
+export const healthOf = (ship: Pick<ShipView, 'modules'>) =>
   Object.values(ship.modules).reduce((n, m) => n + (m.health * defOf(m.type).integrity) / 100, 0);
-/** What these ships can do together: damage a second, damage they can take, and shields. Anybody can see that much. */
-export function force(ships: readonly ShipView[]) {
-  let hits = 0,
-    takes = 0,
-    shields = 0;
-  for (const ship of ships) {
-    const steel = !ship.own || (ship.cargo.stock.steel ?? 0) > 0;
-    for (const m of Object.values(ship.modules)) {
-      const { integrity, weapon, shield } = defOf(m.type);
-      takes += (m.health * integrity) / 100;
-      if (m.health < WORKS) continue;
-      if (weapon?.damage && (steel || !weapon.steel)) hits += weapon.damage / weapon.reload;
-      if (shield) shields++;
-    }
-  }
-  return { hits, takes, shields };
+/** Damage a second that a ship can do. Its own guns need steel aboard, and nobody can tell that of others. */
+export function firepower(ship: ShipView): number {
+  const steel = !ship.own || (ship.cargo.stock.steel ?? 0) > 0;
+  return Object.values(ship.modules).reduce((n, m) => {
+    const { weapon } = defOf(m.type);
+    return m.health >= WORKS && weapon?.damage && (steel || !weapon.steel || loaded(m)) ? n + weapon.damage / weapon.reload : n;
+  }, 0);
 }
-export const armed = (ship: ShipView) => force([ship]).hits > 0;
-/** One gun gets little through one shield, two get most of it through. */
-const through = (hits: number, shields: number) => (hits * hits) / Math.max(1, hits + SHIELD * shields);
-const others = ({ view }: Survey) =>
+const loaded = (m: ShipView['modules'][number]) => 'input' in m && (m.input?.stock.steel ?? 0) > 0;
+export const armed = (ship: ShipView) => firepower(ship) > 0;
+
+interface Foe {
+  id: number;
+  ship: RivalShipView;
+}
+const others = ({ view }: Survey): Foe[] =>
   Object.entries(view.ships).flatMap(([id, ship]) => (ship.own || ship.derelict ? [] : [{ id: Number(id), ship }]));
 export const inTheOpen = (view: View, id: number) => {
   const ship = view.ships[id];
   const [first] = Object.keys(ship?.modules ?? {});
   return first !== undefined && aimProblem(view, id, Number(first)) === null;
 };
-/** How a fight around a place would go. 1 is even, more is better for this company. */
-function oddsAt(s: Survey, target: RivalShipView, fighter: ShipView): number {
+
+/** How it would go if it fought around a ship with everything that is near, and against whom. */
+interface Outlook extends Forecast {
+  foes: Foe[];
+}
+/** What its own guns look like when some of them have nothing to shoot with. */
+function asSeen(ship: OwnShipView): Look {
+  if ((ship.cargo.stock.steel ?? 0) > 0) return ship;
+  const modules = Object.fromEntries(
+    Object.entries(ship.modules).map(([id, m]) => [id, defOf(m.type).weapon?.steel && !loaded(m) ? { ...m, health: 1 } : m]),
+  );
+  return { ...ship, modules };
+}
+export function outlook(s: Survey, target: RivalShipView, fighter: OwnShipView): Outlook {
   const with_ = [s.ship, ...(s.guard ? [s.guard.ship] : [])].filter((o) => o === fighter || far(o, target) < TOGETHER);
-  const against = others(s).filter(({ ship }) => ship.owner === target.owner && far(ship, target) < TOGETHER);
-  const we = force(with_),
-    they = force(against.map(({ ship }) => ship));
-  return (through(we.hits, they.shields) * we.takes) / Math.max(1, through(they.hits, we.shields) * they.takes);
+  const foes = others(s).filter(({ ship }) => ship === target || (ship.owner === target.owner && far(ship, target) < TOGETHER));
+  return { ...foresee(with_.map(asSeen), foes.map((f) => f.ship)), foes };
 }
 /** How much of the project a company has, from 0 to 3. Everybody knows that of everybody. */
 export const progress = ({ project }: CorpView) =>
   PROJECT.reduce((n, type) => n + project[type].installed / Math.max(1, project[type].needed), 0);
 
-/** The module to go for: whatever shoots back first, then what the fight is about. Null when that is done. */
-function aim({ why }: War, { modules }: RivalShipView, project: boolean): ModuleId | null {
+/**
+ * Once nobody shoots back: the module the fight is about. Null when that is done. Its bots mend a silent gun within
+ * a minute, so whoever shot first loses the cabin as well, and with it the way back into the fight.
+ */
+function spoils({ why }: War, { modules }: RivalShipView, project: boolean): ModuleId | null {
   const list = Object.entries(modules).map(([id, m]) => ({ id: Number(id), ...m }));
-  const working = (test: (def: ModuleDef) => unknown) => list.find((m) => m.health >= WORKS && test(defOf(m.type)));
-  const gun = working((d) => d.weapon?.damage);
-  if (gun) return gun.id;
-  if (why === 'ore') return working((d) => d.drill)?.id ?? null;
-  if (why === 'lead' && !project) {
-    const [best] = list.filter((m) => isProject(m.type)).sort((a, b) => a.health - b.health || a.id - b.id);
-    return best?.id ?? null;
-  }
-  return null;
+  const working = (test: (m: (typeof list)[0]) => unknown) => list.find((m) => m.health >= WORKS && test(m))?.id ?? null;
+  if (why === 'ore') return working((m) => defOf(m.type).drill);
+  const parts = list.filter((m) => isProject(m.type)).sort((a, b) => a.health - b.health || a.id - b.id);
+  if (why === 'lead' && project) return null;
+  return (why === 'lead' ? parts[0]?.id : undefined) ?? working((m) => m.type === 'command');
 }
 
 /** Reads the news for who shot at it. */
@@ -126,101 +146,152 @@ export const inFeud = ({ view, mind }: Survey, owner: number, within = FEUD) =>
 
 /** Armed ships in sight that shot at this company lately and are too strong to stay near. */
 export const dangers = (s: Survey): RivalShipView[] =>
-  others(s).flatMap(({ id, ship }) =>
-    inFeud(s, ship.owner) && inTheOpen(s.view, id) && armed(ship) && oddsAt(s, ship, s.ship) < ODDS.answer ? [ship] : [],
-  );
+  others(s)
+    .filter(({ id, ship }) => inFeud(s, ship.owner) && inTheOpen(s.view, id) && armed(ship))
+    .sort((a, b) => far(a.ship, s.ship) - far(b.ship, s.ship) || a.id - b.id)
+    .slice(0, MOST)
+    .flatMap(({ ship }) => (outlook(s, ship, s.ship).score < LEAST.answer ? [ship] : []));
+
+/** In a fight these only take bots and energy away from guns and shields. */
+const RESTING = new Set<string>(['fab1', 'fab2', 'fab3', 'drill', 'radar']);
+/** Gets a ship ready for a fight, and back to work after it. */
+export function stations({ id, ship }: { id: number; ship: OwnShipView }, fights: boolean): Command[] {
+  const list: Command[] = [];
+  for (const [key, m] of Object.entries(ship.modules)) {
+    const module = Number(key);
+    const on = !(fights && RESTING.has(m.type));
+    if (m.on !== on) list.push({ type: 'setActive', ship: id, module, on });
+    const { weapon, shield } = defOf(m.type);
+    if (!weapon && !shield && m.type !== 'command') continue;
+    const priority = fights ? 'high' : 'medium';
+    if (m.priority !== priority) list.push({ type: 'setPriority', ship: id, module, priority });
+  }
+  return list;
+}
 
 /**
  * Whether to fight, whom and how long. It fights with its second ship if it has
  * one, and else with the main ship. Returns the orders for that ship.
  */
 export function war(s: Survey): Command[] {
-  const { view, mind, id, ship } = s;
   listen(s);
-  const fighter = s.guard ?? { id, ship };
-  if (mind.war) {
-    const { war } = mind;
-    const own = war.ship === fighter.id ? fighter : null;
-    const target = view.ships[war.target];
-    const end = (peace: number): Command[] => {
-      mind.war = null;
-      mind.peace = view.tick + peace;
-      return own && own.ship.route[0]?.kind === 'attack' ? [{ type: 'stop', ship: own.id }] : [];
-    };
-    if (!own || view.tick - war.since > LASTS) return end(PEACE.over);
-    if (!target || target.own) {
-      // Out of sight it follows to where they were last seen, while they are ahead.
-      const last = view.contacts[war.target];
-      if (war.why !== 'lead' || !last || isProtected(view.map, last)) return end(PEACE.over);
-      if (own.ship.route.length) return [];
-      return [{ type: 'move', ship: own.id, x: last.x, y: last.y, heading: null, queue: false }];
-    }
-    if (target.derelict || !inTheOpen(view, war.target)) return end(PEACE.over);
-    // Empty guns end it as well, but nobody has to run from somebody without any.
-    if (!armed(own.ship) && !armed(target)) return end(PEACE.over);
-    if (oddsAt(s, target, own.ship) < ENOUGH.odds || healthOf(own.ship) < war.health * ENOUGH.health) {
-      end(PEACE.over);
-      if (own.id === id) mind.errand = { kind: 'home', target: 0, since: view.tick };
-      return [homeward(s, own.id)];
-    }
-    const left = healthOf(target);
-    if (left < war.mark.health - 20) war.mark = { health: left, tick: view.tick };
-    else if (view.tick - war.mark.tick > (comingRound(own.ship) ? 2 * VAIN : VAIN)) return end(PEACE.over);
-    // One project module at a time. Taking one out is enough to stay in the race.
-    const module = aim(war, target, war.prize !== null && !target.modules[war.prize]);
-    if (module === null) return end(PEACE.won);
-    if (isProject(target.modules[module].type)) war.prize = module;
-    const [now] = own.ship.route;
-    if (now?.kind === 'attack' && now.target === war.target && now.module === module) return [];
-    return [{ type: 'attack', ship: own.id, target: war.target, module }];
-  }
-  return start(s, fighter);
+  const fighter = s.guard ?? { id: s.id, ship: s.ship };
+  return s.mind.war ? lead(s, s.mind.war, fighter) : start(s, fighter);
 }
 
-function start(s: Survey, fighter: { id: number; ship: Survey['ship'] }): Command[] {
+type Fighter = NonNullable<Survey['guard']>;
+function lead(s: Survey, war: War, fighter: Fighter): Command[] {
+  const { view, mind, id } = s;
+  const own = war.ship === fighter.id ? fighter : null;
+  const target = view.ships[war.target];
+  const end = (peace: number): Command[] => {
+    mind.war = null;
+    mind.peace = view.tick + peace;
+    return own && own.ship.route[0]?.kind === 'attack' ? [{ type: 'stop', ship: own.id }] : [];
+  };
+  if (!own || view.tick - war.since > LASTS) return end(PEACE.over);
+  if (!target || target.own) {
+    // Out of sight it follows to where they were last seen, while they are ahead.
+    const last = view.contacts[war.target];
+    if (war.why !== 'lead' || !last || isProtected(view.map, last)) return end(PEACE.over);
+    if (own.ship.route.length) return [];
+    return [{ type: 'move', ship: own.id, x: last.x, y: last.y, heading: null, queue: false }];
+  }
+  if (target.derelict || !inTheOpen(view, war.target)) return end(PEACE.over);
+  const guess = outlook(s, target, own.ship);
+  const theirs = guess.foes.filter(({ ship }) => armed(ship));
+  // Empty guns end it as well, but nobody has to run from somebody without any.
+  if (!armed(own.ship) && !theirs.length) return end(PEACE.over);
+  // One more of them is a new fight to think about.
+  if (theirs.length > war.foes) Object.assign(war, { looks: 0, bad: 0, foes: theirs.length });
+  if (war.looks < FIRST) {
+    war.looks++;
+    war.bad = guess.score < HOPELESS ? war.bad + 1 : 0;
+  }
+  if (war.bad >= 2 || healthOf(own.ship) < war.health * (1 - RISKS)) {
+    end(PEACE.over);
+    if (own.id === id) mind.errand = { kind: 'home', target: 0, since: view.tick };
+    return [homeward(s, own.id)];
+  }
+  const left = guess.foes.reduce((n, { ship }) => n + healthOf(ship), 0);
+  if (left < war.mark.health - 20) war.mark = { health: left, tick: view.tick };
+  else if (view.tick - war.mark.tick > (comingRound(own.ship) ? 2 * VAIN : VAIN)) return end(PEACE.over);
+
+  const attack = (at: number, module: number): Command[] => {
+    const [now] = own.ship.route;
+    if (now?.kind === 'attack' && now.target === at && now.module === module) return [];
+    war.aimed = view.tick;
+    return [{ type: 'attack', ship: own.id, target: at, module }];
+  };
+  // First whatever makes them fall silent soonest. It stays with one module until that is done or it knows clearly better.
+  if (theirs.length && guess.aim) {
+    const [now] = own.ship.route;
+    const old = now?.kind === 'attack' ? guess.foes.find((f) => f.id === now.target)?.ship.modules[now.module!] : undefined;
+    if (old && old.health >= WORKS && view.tick - war.aimed < STEADY) return [];
+    return attack(guess.foes[guess.aim.ship].id, guess.aim.module);
+  }
+  // One project module at a time. Taking one out is enough to stay in the race.
+  const module = spoils(war, target, war.prize !== null && !target.modules[war.prize]);
+  if (module === null) return end(PEACE.won);
+  if (isProject(target.modules[module].type)) war.prize = module;
+  return attack(war.target, module);
+}
+
+function start(s: Survey, fighter: Fighter): Command[] {
   const { view, mind, id, ship } = s;
   const { tick, corps, seat } = view;
   const begin = (target: number, why: War['why']) => {
-    mind.war = { ship: fighter.id, target, why, since: tick, health: healthOf(fighter.ship), prize: null, mark: { health: 1e9, tick } };
+    mind.war = {
+      ship: fighter.id,
+      target,
+      why,
+      since: tick,
+      health: healthOf(fighter.ship),
+      prize: null,
+      mark: { health: 1e9, tick },
+      aimed: tick - STEADY,
+      looks: 0,
+      bad: 0,
+      foes: 0,
+    };
     // The rock it was at is still good afterwards.
     if (fighter.id === id) mind.errand = { kind: 'idle', target: 0, since: tick };
-    return war(s);
+    return lead(s, mind.war, fighter);
   };
-  // Not with a ship that is hurt, unarmed or out of steel, nor from where nobody can shoot.
-  const ready =
-    armed(fighter.ship) &&
-    corps[seat].truce === null &&
-    (fighter.ship.cargo.stock.steel ?? 0) >= AMMO &&
-    Object.values(fighter.ship.modules).every((m) => m.health >= 60);
-  if (!ready || isProtected(view.map, fighter.ship)) return [];
+  if (!armed(fighter.ship) || corps[seat].truce !== null || isProtected(view.map, fighter.ship)) return [];
+  // It starts nothing with a ship that is hurt or out of steel. Whoever is shot at cannot choose.
+  const ready = (fighter.ship.cargo.stock.steel ?? 0) >= AMMO && Object.values(fighter.ship.modules).every((m) => m.health >= 60);
   const mine = progress(corps[seat]);
   const rock = mind.errand.kind === 'mine' ? view.rocks[mind.errand.target] : undefined;
   const scarce = !!rock?.ores.some((g) => s.soon[g] && Object.values(view.rocks).filter((r) => r.ores.includes(g)).length < 2);
   const best: { target: number; why: War['why']; worth: number } = { target: 0, why: 'ore', worth: 0 };
-  const offer = (target: number, why: War['why'], odds: number, least: number) => {
-    if (odds < least) return;
-    const worth = (why === 'answer' ? 3 : why === 'lead' ? 2 : 1) + Math.min(odds, 4) / 5;
-    if (worth > best.worth) Object.assign(best, { target, why, worth });
-  };
-  for (const { id: other, ship: them } of others(s)) {
-    if (!inTheOpen(view, other) || far(them, fighter.ship) > 220 * CELL) continue;
-    const odds = oddsAt(s, them, fighter.ship);
-    if (inFeud(s, them.owner, 150) && far(them, ship) < TOGETHER && armed(them)) offer(other, 'answer', odds, ODDS.answer);
-    if (tick < mind.peace) continue;
-    const drills = Object.values(them.modules).some((m) => m.running && defOf(m.type).drill);
-    if (rock && drills && far(them, rock) < rock.radius + 45 * CELL) offer(other, 'ore', odds, scarce ? ODDS.scarce : ODDS.ore);
-    const lead = progress(corps[them.owner]);
-    if (lead - mine >= 0.9 && Object.values(them.modules).some((m) => isProject(m.type)))
-      offer(other, 'lead', odds, lead >= 2 ? ODDS.late : ODDS.lead);
+  const near = others(s)
+    .filter((o) => far(o.ship, fighter.ship) <= 220 * CELL && inTheOpen(view, o.id))
+    .sort((a, b) => far(a.ship, fighter.ship) - far(b.ship, fighter.ship) || a.id - b.id)
+    .slice(0, MOST);
+  for (const { id: other, ship: them } of near) {
+    const reasons: { why: War['why']; least: number; worth: number }[] = [];
+    if (inFeud(s, them.owner, 150) && far(them, ship) < TOGETHER && armed(them)) reasons.push({ why: 'answer', least: LEAST.answer, worth: 3 });
+    if (ready && tick >= mind.peace) {
+      const lead = progress(corps[them.owner]);
+      if (lead - mine >= 0.9 && Object.values(them.modules).some((m) => isProject(m.type)))
+        reasons.push({ why: 'lead', least: lead >= 2 ? LEAST.late : LEAST.lead, worth: 2 });
+      const drills = Object.values(them.modules).some((m) => m.running && defOf(m.type).drill);
+      if (rock && drills && far(them, rock) < rock.radius + 45 * CELL) reasons.push({ why: 'ore', least: scarce ? LEAST.scarce : LEAST.ore, worth: 1 });
+    }
+    if (!reasons.length) continue;
+    const { score } = outlook(s, them, fighter.ship);
+    for (const { why, least, worth } of reasons)
+      if (score >= least && worth + score / 2 > best.worth) Object.assign(best, { target: other, why, worth: worth + score / 2 });
   }
   if (best.worth) return begin(best.target, best.why);
   // Somebody is well ahead, and it knows where they were a moment ago.
-  if (tick < mind.peace) return [];
+  if (!ready || tick < mind.peace) return [];
   for (const [other, c] of Object.entries(view.contacts)) {
     const lead = progress(corps[c.owner]);
     if (lead < 1 || lead - mine < 0.9 || corps[c.owner].truce !== null) continue;
     if (tick - c.seen > 2400 || isProtected(view.map, c) || far(c, fighter.ship) > 450 * CELL) continue;
-    if (fighter.id === id && force([ship]).hits < 30) continue;
+    if (fighter.id === id && firepower(ship) < 30) continue;
     return begin(Number(other), 'lead');
   }
   return [];

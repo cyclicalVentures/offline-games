@@ -12,7 +12,7 @@ import { GROWTH } from '../../src/games/belt-foundry/core/rivals/first/growth';
 import { force } from '../../src/games/belt-foundry/core/rivals/first/war';
 import { better, today } from './lab/captains';
 import { dice, duel, type Captain, type DuelReport, type Side } from './lab/duel';
-import { TUNING, foresee, type Tuning } from './lab/foresee';
+import { TUNING, foresee, type Tuning } from '../../src/games/belt-foundry/core/rivals/foresee';
 import { named, outfit, type Mix } from './lab/mixes';
 import { PLANS } from './lab/players';
 import { interval, option, range, runAll, table, work } from './lab/pool';
@@ -118,7 +118,7 @@ else {
     const { mean, low, high } = interval(right.map((r) => [r ? 1 : 0]));
     return `${percent(mean)} (${percent(low)} to ${percent(high)}) of ${right.length}`;
   };
-  const guess = (t: Tuning) => (l: Answer['looks'][0]) => foresee(l.we as ShipView, l.they as ShipView, t).score;
+  const guess = (t: Tuning) => (l: Answer['looks'][0]) => foresee([l.we], [l.they], t).score;
   const rows: string[][] = [];
   const value = (l: Answer['looks'][0]) => Math.log((arms(Object.values(l.we.modules)) + 1) / (arms(Object.values(l.they.modules)) + 1));
   /** Right with the first guess and with the second, on the same fights: the difference and its interval. */

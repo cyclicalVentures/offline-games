@@ -13,7 +13,7 @@ import {
   type Cell,
   type ModuleDef,
   type ShipView,
-} from '../../../src/games/belt-foundry/shared';
+} from '../../shared';
 
 /**
  * A guess at how a fight between ships in sight would go, from nothing but what anybody can see of them.
@@ -22,7 +22,7 @@ import {
  * counted in steps, never in time, and there is no chance in it, so every phone gets the same answer.
  */
 
-type Look = Pick<ShipView, 'x' | 'y' | 'pivot' | 'heading' | 'modules'>;
+export type Look = Pick<ShipView, 'x' | 'y' | 'pivot' | 'heading' | 'modules'>;
 type Module = ShipView['modules'][number];
 const defOf = (type: Module['type']) => MODULES[type] as ModuleDef;
 /** Below this share of its strength a module does not work. */
@@ -39,8 +39,10 @@ export interface Tuning {
   steps: number;
   /** Bots that have to be left to carry things before more guns find somebody to man them. */
   carry: number;
+  /** How much sooner the cabin has to fall than the guns are worth one by one. Shots at it meet more than one thinks. */
+  cabin: number;
 }
-export const TUNING: Tuning = { haul: 70, stored: 0.8, steps: 240, carry: 2 };
+export const TUNING: Tuning = { haul: 40, stored: 0.8, steps: 240, carry: 2, cabin: 4 };
 
 interface Gun {
   /** Of one shot, or of a beam in half a second. */
@@ -60,9 +62,12 @@ interface Layer {
   hp: number;
   shields: Shield[];
 }
+/** Something worth aiming at. */
 interface Mark {
-  /** The gun that falls silent with it, or null for the cabin. */
-  gun: Gun | null;
+  /** What falls silent with it: one gun, or all of a ship with its cabin. */
+  guns: Gun[];
+  cabin: boolean;
+  ship: number;
   module: number;
   /** Everything a shot meets first, and at the end the module itself down to where it stops. */
   layers: Layer[];
@@ -70,11 +75,9 @@ interface Mark {
 interface Force {
   guns: Gun[];
   marks: Mark[];
-  shields: Shield[];
   interceptors: number[];
-  /** Energy waiting in reactors and battery rooms, and made in half a second. */
-  pool: number;
-  output: number;
+  /** By ship: its shields, the energy waiting in reactors and battery rooms, and what they make in half a second. */
+  ships: { shields: Shield[]; pool: number; output: number }[];
 }
 
 const middle = (m: Module): Cell => {
@@ -112,16 +115,15 @@ const powerOf = (g: Gun) => (g.beam ? g.damage / HALF : g.damage / g.reload);
 const secondsFor = (layers: readonly Layer[], guns: readonly Gun[]) =>
   layers.reduce((sum, { hp }) => sum + hp / Math.max(0.01, guns.reduce((n, g) => n + (g.up ? (g.beam ? powerOf(g) : Math.min(g.damage, hp) / g.reload) : 0), 0)), 0);
 
-function forceOf(ship: Look, foe: Look, t: Tuning): Force {
+function add(force: Force, ship: Look, foe: Cell, index: number, t: Tuning) {
   const list = Object.entries(ship.modules).map(([id, m]) => ({ id: Number(id), m, def: defOf(m.type), hp: (m.health * defOf(m.type).integrity) / 100 }));
   const works = list.filter(({ m }) => m.health >= WORKS * 100);
   const reactors = works.filter(({ def }) => def.reactor);
+  const cabin = works.find(({ m }) => m.type === 'command');
   // Somebody flies the ship and somebody sits at every reactor before anybody mans a gun, and a few always carry.
-  let posts = works.reduce((n, { def }) => n + (def.bots ?? 0), 0) - 1 - reactors.length - t.carry;
-  const guns: Gun[] = [];
-  const of = new Map<number, Gun>();
+  let posts = cabin ? works.reduce((n, { def }) => n + (def.bots ?? 0), 0) - 1 - reactors.length - t.carry : 0;
+  const guns = new Map<number, Gun>();
   const shields: (Shield & { at: Cell; radius: number; facing: number; arc: number })[] = [];
-  const interceptors: number[] = [];
   for (const { id, m, def } of works) {
     const { weapon, shield } = def;
     if (!weapon && !shield) continue;
@@ -129,78 +131,92 @@ function forceOf(ship: Look, foe: Look, t: Tuning): Force {
     if (posts < 0) break;
     if (weapon?.damage) {
       const beam = weapon.kind === 'beam';
-      const gun = { damage: beam ? (weapon.damage / weapon.reload) * HALF : weapon.damage, reload: beam ? HALF : weapon.reload, beam, timer: 0, up: true };
-      guns.push(gun);
-      of.set(id, gun);
-    } else if (weapon) interceptors.push(0);
+      guns.set(id, { damage: beam ? (weapon.damage / weapon.reload) * HALF : weapon.damage, reload: beam ? HALF : weapon.reload, beam, timer: 0, up: true });
+    } else if (weapon) force.interceptors.push(0);
     else shields.push({ energy: def.energy!.store, most: def.energy!.store, each: shield!.energyPerDamage, at: middle(m), radius: shield!.radius / CELL, facing: (m.rot * TURN) / 4, arc: shield!.arc });
   }
   const at = new Map<number, number>();
   for (const { id, m } of list) for (const c of cellsOf(m)) at.set(cellNumber(c.x, c.y), id);
   const out = sideOf(ship, foe);
   const byId = new Map(list.map((e) => [e.id, e]));
-  /** Shields whose edge a shot crosses on its way to something. The numbers are cells, times 100 so that rounding does no harm. */
+  /** Shields whose edge a shot crosses on its way to something. Cells times 100, so that rounding does no harm. */
   const over = (to: Cell) => {
     const big = (c: Cell) => ({ x: c.x * 100, y: c.y * 100 });
     const from = { x: to.x + out.x * 40, y: to.y + out.y * 40 };
     return shields.filter((s) => crossesArc(big(from), big(to), big(s.at), s.radius * 100, s.facing, s.arc));
   };
-  const mark = (id: number, gun: Gun | null): Mark => {
+  const mark = (id: number, silences: Gun[], isCabin: boolean): Mark => {
     const { m, hp, def } = byId.get(id)!;
     const before = layersTo(ship, at, id, out).map((o) => byId.get(o)!);
     return {
-      gun,
+      guns: silences,
+      cabin: isCabin,
+      ship: index,
       module: id,
       layers: [...before.map((b) => ({ hp: b.hp, shields: over(middle(b.m)) })), { hp: Math.max(1, hp - def.integrity * WORKS), shields: over(middle(m)) }],
     };
   };
-  const marks = [...of].map(([id, gun]) => mark(id, gun));
-  const cabin = works.find(({ m }) => m.type === 'command');
-  if (cabin) marks.push(mark(cabin.id, null));
+  for (const [id, gun] of guns) force.marks.push(mark(id, [gun], false));
+  if (cabin) force.marks.push(mark(cabin.id, [...guns.values()], true));
+  force.guns.push(...guns.values());
   const stores = works.reduce((n, { def }) => n + (def.reactor?.store ?? def.battery?.store ?? 0), 0);
-  return { guns, marks, shields, interceptors, pool: stores * t.stored, output: reactors.reduce((n, { def }) => n + def.reactor!.output * HALF, 0) };
+  force.ships.push({ shields, pool: stores * t.stored, output: reactors.reduce((n, { def }) => n + def.reactor!.output * HALF, 0) });
+}
+function forceOf(ships: readonly Look[], foes: readonly Look[], t: Tuning): Force {
+  const force: Force = { guns: [], marks: [], interceptors: [], ships: [] };
+  ships.forEach((ship, i) => add(force, ship, foes[0], i, t));
+  return force;
 }
 
-/** The order in which guns fall silent soonest: the cabin alone, or one gun after the other. Returns marks still to do. */
-function orderOf(target: Force, guns: readonly Gun[]): Mark[] {
-  const open = target.marks.filter((m) => m.gun?.up !== false);
-  const cabin = open.find((m) => !m.gun);
-  const rest = open.filter((m) => m.gun).map((m) => ({ m, time: secondsFor(m.layers, guns), hits: powerOf(m.gun!) }));
-  rest.sort((a, b) => b.hits / b.time - a.hits / a.time || a.m.module - b.m.module);
-  let at = 0,
-    harm = 0;
-  for (const r of rest) {
-    at += r.time;
-    harm += r.hits * at;
-  }
-  const all = rest.reduce((n, r) => n + r.hits, 0);
-  if (cabin && (!rest.length || secondsFor(cabin.layers, guns) * all <= harm)) return [cabin];
-  return rest.map((r) => r.m);
+/** What to shoot at, in the order in which most fire stops soonest: of each ship its cabin, or one gun after the other. */
+function orderOf(target: Force, guns: readonly Gun[], t: Tuning): Mark[] {
+  const jobs: { m: Mark; time: number; hits: number }[] = [];
+  const job = (m: Mark) => ({ m, time: secondsFor(m.layers, guns), hits: m.guns.reduce((n, g) => n + (g.up ? powerOf(g) : 0), 0) });
+  const worth = (j: (typeof jobs)[0]) => j.hits / Math.max(0.01, j.time);
+  const sort = (list: typeof jobs) => list.sort((a, b) => worth(b) - worth(a) || a.m.ship - b.m.ship || a.m.module - b.m.module);
+  target.ships.forEach((_, ship) => {
+    const own = target.marks.filter((m) => m.ship === ship && m.layers.length && (m.cabin || m.guns[0].up));
+    const cabin = own.find((m) => m.cabin);
+    const rest = sort(own.filter((m) => !m.cabin).map(job));
+    let at = 0,
+      harm = 0;
+    for (const r of rest) {
+      at += r.time;
+      harm += r.hits * at;
+    }
+    const all = cabin && job(cabin);
+    if (all && (!rest.length || (all.hits && all.time * all.hits * t.cabin <= harm))) jobs.push(all);
+    else jobs.push(...rest);
+  });
+  return sort(jobs).map((j) => j.m);
 }
 
 export interface Forecast {
   /** From -1, they win without a scratch, to 1, we do. 0 when nobody does. */
   score: number;
   seconds: number;
-  /** The module of theirs to go for first. */
-  aim: number | null;
+  /** What to go for first: which of their ships, and the module. */
+  aim: { ship: number; module: number } | null;
 }
 const RELOAD = MODULES.interceptor.weapon!.reload;
-export function foresee(we: Look, they: Look, t: Tuning = TUNING): Forecast {
+export function foresee(we: readonly Look[], they: readonly Look[], t: Tuning = TUNING): Forecast {
   const sides = [forceOf(we, they, t), forceOf(they, we, t)];
-  const plan = [orderOf(sides[1], sides[0].guns), orderOf(sides[0], sides[1].guns)];
-  const aim = plan[0][0]?.module ?? null;
+  const plan = [orderOf(sides[1], sides[0].guns, t), orderOf(sides[0], sides[1].guns, t)];
+  const aim = plan[0][0] ? { ship: plan[0][0].ship, module: plan[0][0].module } : null;
   const work = plan.map((marks) => marks.reduce((n, m) => n + m.layers.reduce((x, l) => x + l.hp, 0), 0));
   const done = [0, 0];
-  const over = [false, false];
+  const over = sides.map((s) => !s.guns.length);
+  if (over[0] && over[1]) return { score: 0, seconds: 0, aim };
   let step = 0;
   for (; step < t.steps && !over[0] && !over[1]; step++) {
     for (const f of sides) {
-      f.pool += f.output;
-      for (const s of f.shields) {
-        const n = Math.min(t.haul * HALF, s.most - s.energy, f.pool);
-        s.energy += n;
-        f.pool -= n;
+      for (const ship of f.ships) {
+        ship.pool += ship.output;
+        for (const s of ship.shields) {
+          const n = Math.min(t.haul * HALF, s.most - s.energy, ship.pool);
+          s.energy += n;
+          ship.pool -= n;
+        }
       }
       for (let i = 0; i < f.interceptors.length; i++) f.interceptors[i] -= HALF;
     }
@@ -240,15 +256,13 @@ export function foresee(we: Look, they: Look, t: Tuning = TUNING): Forecast {
         if (layer.hp > 0) continue;
         mark.layers.shift();
         if (mark.layers.length) continue;
-        plan[i].shift();
-        if (mark.gun) mark.gun.up = false;
-        if (!mark.gun || !plan[i].length) over[1 - i] = true;
-        else plan[i] = orderOf(foe, sides[i].guns);
+        for (const g of mark.guns) g.up = false;
+        over[1 - i] = !foe.guns.some((g) => g.up);
+        plan[i] = orderOf(foe, sides[i].guns, t);
       }
     }
   }
   const seconds = step * HALF;
-  if (!sides[0].guns.length && !sides[1].guns.length) return { score: 0, seconds, aim };
   const left = [1 - done[1] / Math.max(1, work[1]), 1 - done[0] / Math.max(1, work[0])].map((n) => Math.max(0.02, n));
   const score = over[0] === over[1] ? (over[0] ? 0 : Math.max(-0.2, Math.min(0.2, left[0] - left[1]))) : over[1] ? left[0] : -left[1];
   return { score, seconds, aim };
