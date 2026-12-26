@@ -39,3 +39,7 @@ The storage and battery rooms of others look the same, full or empty. **It was o
 ## Lines around the hull
 
 The line, the edge of what is planned and the mark of what is chosen follow the slope of angled plating in all four directions. The line around the hull is open where a nozzle is. Hits are the same as before.
+
+## One fault of 0.11.0
+
+With a panel open at the side, turning the phone upright and back left the view a little to the side: 1.5 points on a phone 844 wide, more on a narrow one. The upright check found it after 0.11.0 was out. Nothing in a match or a save was touched, and the button that centers the ship puts it right. It is corrected here.
