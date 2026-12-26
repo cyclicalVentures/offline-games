@@ -182,19 +182,24 @@ export const dangers = (s: Survey): RivalShipView[] =>
 
 /** In a fight these only take bots and energy away from guns and shields. */
 const RESTING = new Set<string>(['fab1', 'fab2', 'fab3', 'drill', 'radar']);
-/** Gets a ship ready for a fight, and back to work after it. */
+/**
+ * Gets a ship ready for a fight, and back to work after it. The first ones matter most, for there may not be orders left
+ * for all at once: shields and guns before a fight, and the machines after it.
+ */
 export function stations({ id, ship }: { id: number; ship: OwnShipView }, fights: boolean): Command[] {
-  const list: Command[] = [];
+  const first: Command[] = [],
+    rest: Command[] = [],
+    switches: Command[] = [];
   for (const [key, m] of Object.entries(ship.modules)) {
     const module = Number(key);
     const on = !(fights && RESTING.has(m.type));
-    if (m.on !== on) list.push({ type: 'setActive', ship: id, module, on });
+    if (m.on !== on) switches.push({ type: 'setActive', ship: id, module, on });
     const { weapon, shield } = defOf(m.type);
     if (!weapon && !shield && m.type !== 'command') continue;
     const priority = fights ? 'high' : 'medium';
-    if (m.priority !== priority) list.push({ type: 'setPriority', ship: id, module, priority });
+    if (m.priority !== priority) (weapon || shield ? first : rest).push({ type: 'setPriority', ship: id, module, priority });
   }
-  return list;
+  return fights ? [...first, ...switches, ...rest] : [...switches, ...first, ...rest];
 }
 
 /**

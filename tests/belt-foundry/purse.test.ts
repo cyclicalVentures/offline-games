@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { Command, OwnShipView } from '../../src/games/belt-foundry/shared';
+import { MODULES, type Command, type OwnShipView } from '../../src/games/belt-foundry/shared';
 import { decide, newMind, type Mind } from '../../src/games/belt-foundry/core/rivals';
+import { shipWith } from '../../src/games/belt-foundry/core/rivals/design';
+import { stations } from '../../src/games/belt-foundry/core/rivals/war';
 import { PACE, give, left, newPurse, refill } from '../../src/games/belt-foundry/core/rivals/purse';
 import { perform } from '../../src/games/belt-foundry/core/orders';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
@@ -122,6 +124,32 @@ describe('the orders a rival can give', () => {
     expect(shut()).toEqual([]);
     expect(state.tick).toBeGreaterThan(100);
     expect(mind.purse.late).toBe(0);
+  });
+
+  it('go to shields and guns first in a fight, and to machines first after it', () => {
+    const scene = new Scene();
+    const hull = scene.ship(shipWith(1));
+    const seen = () => {
+      const ship = scene.view().ships[hull.id] as OwnShipView;
+      const say = (fights: boolean) => stations({ id: hull.id, ship }, fights) as { type: string; module: number }[];
+      return { say, kinds: (list: { module: number }[]) => list.map((c) => ship.modules[c.module].type) };
+    };
+    const { say, kinds } = seen();
+    const before = say(true);
+    const guns = kinds(before).filter((t) => 'shield' in MODULES[t] || 'weapon' in MODULES[t]);
+    expect(guns).toContain('shield');
+    expect(guns.length).toBeGreaterThan(1);
+    expect(kinds(before).slice(0, guns.length)).toEqual(guns);
+    // The same orders as ever, only in another order, and none of them twice.
+    expect(new Set(before.map((c) => c.type + c.module)).size).toBe(before.length);
+    for (const c of before) scene.ok(c as Command, 0);
+    const later = seen();
+    expect(later.say(true)).toEqual([]);
+    const after = later.say(false);
+    expect(after).toHaveLength(before.length);
+    const machines = after.filter((c) => c.type === 'setActive');
+    expect(machines.length).toBeGreaterThan(1);
+    expect(after.slice(0, machines.length)).toEqual(machines);
   });
 
   it('are not full again only because it lost its ship', () => {

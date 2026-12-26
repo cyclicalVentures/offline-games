@@ -3,6 +3,7 @@ import { homeward, isSafe, newMind, survey } from '../../../src/games/belt-found
 import { dangers, healthOf, war } from '../../../src/games/belt-foundry/core/rivals/first/war';
 import * as survey2 from '../../../src/games/belt-foundry/core/rivals/survey';
 import * as war2 from '../../../src/games/belt-foundry/core/rivals/war';
+import { PACE } from '../../../src/games/belt-foundry/core/rivals/purse';
 import type { Captain } from './duel';
 import { TUNING, foresee, type Tuning } from '../../../src/games/belt-foundry/core/rivals/foresee';
 
@@ -118,6 +119,28 @@ export const better =
       if (keep || (old && now.module === Number(pick[0]))) return list;
       memory.since = view.tick;
       return [...list, { type: 'attack', ship: me, target: them, module: Number(pick[0]) }];
+    };
+  };
+/**
+ * The same with no more orders than a rival has in the game. Attacks and ways come first. What is left goes to the rooms, in
+ * the order in which the game's own code names them, or room after room in the order they were built.
+ */
+export const limited =
+  (ways: Ways, order: 'as named' | 'as built') =>
+  (): Captain => {
+    const lead = better({ ...ways, ready: false })();
+    let have = PACE.each * PACE.room,
+      tick = -1;
+    return (view, me, them) => {
+      if (tick >= 0) have = Math.min(PACE.each * PACE.room, have + view.tick - tick);
+      tick = view.tick;
+      const list = lead(view, me, them);
+      const ship = view.ships[me];
+      const rooms = ship?.own ? war2.stations({ id: me, ship }, true) : [];
+      if (order === 'as built') rooms.sort((a, b) => (a as { module: number }).module - (b as { module: number }).module);
+      const all = [...list, ...rooms.slice(0, Math.max(0, Math.floor(have / PACE.each) - list.length))];
+      have -= all.length * PACE.each;
+      return all;
     };
   };
 export const idle = (): Captain => () => [];

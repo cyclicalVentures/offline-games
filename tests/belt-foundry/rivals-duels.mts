@@ -12,7 +12,7 @@
 import { fileURLToPath } from 'node:url';
 import type { Placed } from '../../src/games/belt-foundry/shared';
 import { TUNING } from '../../src/games/belt-foundry/core/rivals/foresee';
-import { better, present, today, type Ways } from './lab/captains';
+import { better, limited, present, today, type Ways } from './lab/captains';
 import { dice, duel, type Captain, type DuelReport } from './lab/duel';
 import { interval, option, range, runAll, table, work } from './lab/pool';
 import { MAIN, MAIN_BOW, MAIN_HEAVY, MAIN_HEAVY_BOW, MAIN_HEAVY_NEW, MAIN_NEW, WARDEN, WARDEN_BOW, WARDEN_NEW } from './lab/ships';
@@ -31,6 +31,7 @@ const way = (w: Partial<Ways>): (() => Captain) => better({ ready: false, aim: '
  * `hopeless` stays too, unless the forecast says that it would do next to nothing before it falls silent.
  * `sooner` goes for the cabin as soon as the forecast finds that quicker, and the others only when it is much quicker.
  * `once` asks the forecast that only when the fight begins, and is `firm` after that.
+ * `built` and `named` are `firm` with 15 orders a minute: rooms get theirs as they were built, or shields and guns first.
  */
 const WAYS: Record<string, () => Captain> = {
   today,
@@ -46,6 +47,8 @@ const WAYS: Record<string, () => Captain> = {
   sooner: way({ ready: true, aim: 'soonest', tuning: { ...TUNING, cabin: 1 } }),
   hopeless: way({ ready: true, aim: 'soonest', off: 'forecast', limit: -0.8 }),
   once: way({ ready: true, aim: 'soonest', off: 'once', limit: -0.8 }),
+  built: limited({ ready: true, aim: 'soonest', off: 'today' }, 'as built'),
+  named: limited({ ready: true, aim: 'soonest', off: 'today' }, 'as named'),
 };
 interface Job {
   set: string;
