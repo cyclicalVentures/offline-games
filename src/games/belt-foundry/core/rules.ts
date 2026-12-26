@@ -310,4 +310,4 @@ export const CONTRACTS = {
 };
 
 /** Bump with any change that makes the same commands lead to another match. */
-export const RULES_VERSION = 23;
+export const RULES_VERSION = 24;

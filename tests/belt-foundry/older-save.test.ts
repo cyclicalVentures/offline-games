@@ -85,7 +85,7 @@ describe('a match saved by version 0.15.1', () => {
     expect(RULES).toMatch(/^11\./);
   });
 
-  it.each(['10.20', '10.21', '10.22', '10b.21'])('opens with the mark %s too, with and without orders after the last full copy', async (rules) => {
+  it.each(['10.20', '10.21', '10.22', '10.23', '10b.21'])('opens with the mark %s too, with and without orders after the last full copy', async (rules) => {
     const row = saved();
     const { tick, after } = row.checkpoint!;
     const order = { n: after + 1, tick: tick + 40, action: null };
