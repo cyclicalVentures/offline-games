@@ -6,6 +6,18 @@ const KEY = 'belt-foundry.stores';
 /** Milliseconds between two changes of the order, so that rows do not jump under the eye. */
 const SETTLE = 3000;
 
+/** One word is enough beside the picture where there is little room. */
+const BRIEF: Partial<Record<Good, string>> = {
+  iron: 'Iron',
+  copper: 'Copper',
+  control: 'Control',
+  truss: 'Truss',
+  exchanger: 'Exchanger',
+  core: 'Core',
+  nav: 'Nav array',
+};
+export const brief = (g: Good) => BRIEF[g] ?? GOOD_INFO[g].name;
+
 /** What the player owns, most first, in a corner of the map. Folds away to just the money. */
 export class Stores {
   open = true;
@@ -42,18 +54,19 @@ export class Stores {
     const { cash, cashHeld, owned } = view.me;
     const money = view.practice ? 'Goods' : fmt(Math.floor((cash - cashHeld) / CREDIT));
     const rows = this.open ? this.rows(view, now, held) : [];
+    const scope = view.practice ? 'On your ship' : 'Ships + depot';
     return `<button type="button" data-do="stores" aria-expanded="${this.open}" aria-label="${this.open ? 'Hide' : 'Show'} what you own${view.practice ? '' : '. ' + money + ' credits free'}">
-      ${icon(view.practice ? 'cargo' : 'cash')}<b>${esc(money)}</b>${icon('next')}</button>
+      ${icon(view.practice ? 'cargo' : 'cash')}<b>${esc(money)}</b>${icon('next')}${this.open ? `<small>${scope}</small>` : ''}</button>
       ${
         this.open
-          ? `<button type="button" class="stock" data-do="resources" aria-label="All resources">${
+          ? `<button type="button" class="stock" data-do="resources" aria-label="All resources. ${scope}">${
               rows
                 .map(
                   (g) =>
-                    `<span data-key="${g}">${badge(g)}<span class="full">${esc(GOOD_INFO[g].name)}</span><span class="short">${GOOD_INFO[g].ticker}</span><b>${owned[g]}</b></span>`,
+                    `<span data-key="${g}">${badge(g)}<span class="full">${esc(GOOD_INFO[g].name)}</span><span class="short">${esc(brief(g))}</span><b>${owned[g]}</b></span>`,
                 )
                 .join('') || '<small>Nothing yet</small>'
-            }<small><span class="scope">${view.practice ? 'On your ship' : 'Ships + depot'}</span>All${icon('next')}</small></button>`
+            }</button>`
           : ''
       }`;
   }

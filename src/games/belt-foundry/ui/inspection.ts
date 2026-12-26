@@ -19,6 +19,7 @@ import {
   type OwnModuleView,
   type OwnShipView,
   type Place,
+  type RockView,
   type View,
   type Stock,
 } from '../shared';
@@ -36,6 +37,19 @@ export const stocks = (stock: Stock, empty = 'Empty') =>
   stockKinds(stock)
     .map((g) => `<div class="row rule"><span>${label(g)}</span><b>${stock[g]}</b></div>`)
     .join('') || `<small>${empty}</small>`;
+/** What is in a rock. In sight the units are exact, out of sight only the kinds are known. */
+export function ores(rock: RockView) {
+  const { live, stock } = rock;
+  const kinds = live && stock ? stockKinds(stock) : rock.ores;
+  return `<h3>${rock.kind === 'wreck' ? 'In the wreck' : 'In the rock'}</h3>${
+    kinds
+      .map(
+        (g) =>
+          `<button type="button" class="ore" data-do="resource:${g}" aria-label="${esc(GOOD_INFO[g].name)}, ${live && stock ? stock[g] + ' units' : 'amount unknown'}"><span>${label(g)}</span><b>${live && stock ? stock[g] : '?'}</b></button>`,
+      )
+      .join('') || '<p>Rock only, no ore.</p>'
+  }${live ? '' : '<small>Out of sight. Fly closer to see how much there is.</small>'}`;
+}
 export const placeName = (v: View, p: Place | null) => {
   if (!p) return '';
   if (p === 'depot') return 'Depot';

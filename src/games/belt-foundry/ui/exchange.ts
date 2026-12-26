@@ -252,7 +252,7 @@ export class Exchange {
     const last = item.tape.at(-1);
     const ticket = this.tab === 'ticket';
     return `<section class="exchange ${this.focus ? 'focused' : ''} ${ticket ? 'trading' : ''}" data-key="trade">
-    <section class="listing"><div class="row"><h2>Exchange</h2>${button('portfolio', 'Portfolio', 'cargo')}</div>
+    <section class="listing"><div class="row"><h2>At the depot</h2>${button('portfolio', 'Your account', 'cargo')}</div>
     <div class="stockhead"><span>Resource</span><span>Stock · Held</span><span>Bid</span><span>Ask</span><span>Trades</span></div>
     <div class="scroll">${items
       .map(

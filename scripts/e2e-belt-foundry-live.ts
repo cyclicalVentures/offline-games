@@ -86,12 +86,9 @@ try {
   );
   await key('collect');
   await p.waitForFunction(() => window.watchBelt.ship?.collect === false);
-  await key('find');
-  await p
-    .locator('[data-do^="site:"]')
-    .filter({ hasText: /Iron ore/ })
-    .first()
-    .tap();
+  await key('resources');
+  await key('resource:iron');
+  await p.locator('[data-do^="site:"]').first().tap();
   await snap('ore');
   await key('mine');
   await p.waitForFunction(() => Object.keys(window.watchBelt.view.piles).length > 0, undefined, {
@@ -129,7 +126,8 @@ try {
   const qty = book.asks[0][1] + 3;
   const q = quote(book, 'buy', qty, { maxSpend: budget });
   assert.equal(q.left, 2);
-  await key('exchange');
+  await key('resources');
+  await key('floor:market');
   await key('good:iron');
   await snap('depth');
   await key('side:buy');

@@ -50,8 +50,8 @@ try {
       .filter({ hasText: 'Filled ' + n + ' ·' })
       .waitFor();
     orders.set(good, +n);
+    // It comes back to the panel it was opened from.
     await key('leaveMarket');
-    await key('materials');
     await sheet.locator('.materials').waitFor();
   }
   assert(orders.size > 0);

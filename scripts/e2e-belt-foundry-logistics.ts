@@ -35,8 +35,9 @@ async function acquire(needed: Stock) {
       { good, n },
       { timeout: 30000 },
     );
-    await key('exchange');
-    await key('good:' + good);
+    await key('resources');
+    await key('resource:' + good);
+    await key('exchange:' + good);
     await key('side:buy');
     await p.locator('[name=qty]').fill(String(n));
     await key('review');

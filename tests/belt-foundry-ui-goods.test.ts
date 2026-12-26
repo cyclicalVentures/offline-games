@@ -18,7 +18,7 @@ import {
   type Stock,
 } from '../src/games/belt-foundry/shared';
 import { FIELDS, HOME, RARE } from '../src/games/belt-foundry/core/rules';
-import { ABOUT, GROUPS, goodPage, goodsList, recipesWith, roomsWith, shotWith, whereabouts } from '../src/games/belt-foundry/ui/goods';
+import { ABOUT, GROUPS, goodPage, goodsList, inventory, recipesWith, roomsWith, shotWith, sources, whereabouts } from '../src/games/belt-foundry/ui/goods';
 import { Scene } from './belt-foundry/scene';
 
 describe('ore in a made good', () => {
@@ -141,5 +141,38 @@ describe('the pages about resources', () => {
     expect(rooms('motor')).toContain('cannon');
     expect(rooms('coolant')).toContain('shield');
     expect(rooms('battery')).toEqual(expect.arrayContaining(['beam', 'shield']));
+  });
+  it('list the rocks with an ore, nearest first, and never how much is out of sight', () => {
+    const wide = new Scene({ empty: false });
+    wide.run(1);
+    const v = wide.view();
+    const ship = Object.values(v.ships).find((s) => s.own)!;
+    let hidden = 0;
+    for (const g of RAW) {
+      const found = sources(v, g, ship);
+      expect(found.map(({ id }) => id).sort()).toEqual(
+        Object.entries(v.rocks).filter(([, r]) => r.ores.includes(g)).map(([id]) => +id).sort(),
+      );
+      found.slice(1).forEach(({ far }, i) => expect(far).toBeGreaterThanOrEqual(found[i].far));
+      const page = goodPage(v, g, 1, ship);
+      for (const { id, rock } of found.slice(0, 5)) {
+        const label = page.match(new RegExp(`data-do="site:${id}" aria-label="(.*?)"`))![1];
+        if (rock.live) expect(label).toContain(`, ${rock.stock![g]} units, `);
+        else {
+          hidden++;
+          expect(rock.stock).toBeNull();
+          expect(label).toContain('amount unknown');
+        }
+      }
+      if (!found.length) expect(page).toContain('No known rock has it.');
+    }
+    expect(hidden).toBeGreaterThan(0);
+  });
+  it('lead to the market in a match, but not in the lesson', () => {
+    const page = (v: ReturnType<typeof view>) => inventory(v, 'steel', { craft: 1, opened: true, map: true });
+    const lesson = new Scene({ practice: true });
+    expect(page(view())).toContain('data-do="exchange:steel"');
+    expect(page(lesson.view())).not.toContain('exchange:');
+    expect(page(lesson.view())).not.toContain('data-do="depot"');
   });
 });

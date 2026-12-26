@@ -208,12 +208,6 @@
   background: #102433ed;
   width: 46px;
 }
-.bf .console .tools button[data-do='find'] {
-  flex-direction: column;
-  gap: 1px;
-  padding: 3px;
-  font-size: var(--size-meta);
-}
 .bf .console .orders {
   position: absolute;
   left: calc((100% + var(--leftPad) - var(--rightPad)) / 2);
@@ -352,6 +346,11 @@
 .bf .console .exchange {
   width: 100%;
   min-height: 0;
+}
+/* The lesson stays in sight under the header. */
+.bf .console.training .trading-floor .exchange {
+  margin-top: var(--lesson);
+  height: auto;
 }
 .bf .console .instrument {
   border-width: 0 0 1px;
@@ -516,9 +515,6 @@
   .bf .console.training {
     --lesson: 102px;
   }
-  .bf .console .hud button[data-do='exchange'] span {
-    display: none;
-  }
   .bf .console .hud .vessel {
     max-width: 25%;
   }
@@ -545,7 +541,7 @@
     display: none;
   }
 }
-/* Keep the ore finder fully visible below the lesson. Pinch remains available. */
+/* The lesson needs the room. Pinch remains available. */
 @media (max-height: 440px) {
   .bf .console.training .tools button:is([data-do='in'], [data-do='out']) {
     display: none;
@@ -604,9 +600,11 @@
 }
 .bf .console .stores > [data-do='stores'] {
   flex: none;
+  flex-wrap: wrap;
+  align-content: center;
   justify-content: flex-start;
-  gap: 5px;
-  padding: 0 6px;
+  gap: 0 5px;
+  padding: 3px 6px 3px 7px;
   border: 0;
   border-radius: 0;
   background: none;
@@ -617,11 +615,11 @@
   flex: 1;
   text-align: left;
 }
-.bf .console .stores > [data-do='stores'] svg:last-child {
+.bf .console .stores > [data-do='stores'] b + svg {
   width: 14px;
   transform: rotate(-90deg);
 }
-.bf .console .stores > [data-do='stores'][aria-expanded='false'] svg:last-child {
+.bf .console .stores > [data-do='stores'][aria-expanded='false'] b + svg {
   transform: rotate(90deg);
 }
 .bf .console .stores .stock {
@@ -665,17 +663,22 @@
 .bf .console.broad .stores {
   display: none;
 }
-.bf .console .stores small {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 2px 5px 4px 7px;
+/* What the numbers count. It belongs to the header, so that it never scrolls away. */
+.bf .console .stores [data-do='stores'] small {
+  flex: 1 0 100%;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--sub);
+  font: 600 var(--size-meta) / 1.15 var(--type);
 }
-.bf .console .stores small svg {
-  width: 13px;
-  height: 13px;
+.bf .console .stores .stock > small {
+  display: block;
+  padding: 4px 7px;
 }
 @media (max-width: 875px) {
+  .bf .console .stores {
+    width: max(19vw, 127px);
+  }
   .bf .stores .short {
     display: block;
   }
@@ -687,8 +690,7 @@
   .bf .console.inspecting .stores {
     display: none;
   }
-  .bf .console .hud [data-do='resources'] span,
-  .bf .stores .scope {
+  .bf .console .hud [data-do='resources'] span {
     display: none;
   }
 }
@@ -721,21 +723,60 @@
   filter: grayscale(1);
   opacity: 0.6;
 }
-.bf .good-head {
+.bf .console .goods .active {
+  border-color: var(--gold);
+}
+.bf .trading-floor .funds {
+  color: var(--gold);
+  font: 600 var(--size-body) / 1.1 var(--mono);
+  white-space: nowrap;
+}
+.bf .trading-floor .trade-head > .sub {
+  color: var(--sub);
+}
+.bf .inventory .listing > .actions button,
+.bf .inventory .detail > .actions button {
+  width: 100%;
+}
+.bf .where {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  color: var(--sub);
+  font-size: var(--size-meta);
+}
+.bf .where b {
+  color: #f5faff;
+  font-family: var(--mono);
+}
+.bf .console .ore {
   display: flex;
   align-items: center;
-  gap: 12px;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 3px 10px;
+  text-align: left;
 }
-.bf .console .good-head .packet {
-  width: 46px;
-  height: 46px;
+.bf .console .ore > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
 }
-.bf .good-head > div {
-  display: grid;
-  gap: 2px;
+.bf .console .ore b {
+  font-family: var(--mono);
 }
-.bf .good-head b {
-  font-size: var(--size-section);
+.bf .console .ore small {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.bf .console .ore > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--mint);
 }
 .bf .formula {
   display: inline-flex;
@@ -762,19 +803,20 @@
 }
 .bf .console .formula.made {
   font-size: var(--size-section);
-  gap: 9px;
-  padding: 8px 10px;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  padding: 6px 8px;
   border-radius: 7px;
   background: #0a1b2a;
 }
 .bf .console .formula.made .packet {
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
 }
-.bf .parts-of {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+.bf .console .formula.made button {
+  gap: 5px;
+  padding: 3px 9px;
+  font-size: var(--size-body);
 }
 .bf .console .use {
   justify-content: space-between;

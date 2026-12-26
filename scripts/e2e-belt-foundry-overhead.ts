@@ -34,12 +34,9 @@ try {
     }
   };
   const iron = async () => {
-    await key('find');
-    await p
-      .locator('[data-do^="site:"]')
-      .filter({ hasText: /Iron ore/ })
-      .first()
-      .tap();
+    await key('resources');
+    await key('resource:iron');
+    await p.locator('[data-do^="site:"]').first().tap();
   };
   await launch(p, server.resolvedUrls!.local[0], errors, true);
   if (mode === 'production') await p.context().setOffline(true);

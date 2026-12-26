@@ -30,13 +30,13 @@ import {
   RECIPES,
 } from '../shared';
 import { button, esc, fmt, icon, tool } from './icons';
-import { stockKinds, badge } from './atlas';
+import { stockKinds } from './atlas';
 import { paint } from './dom';
 import { bindSurface, heading, distance, type Point, type Pointers } from './gestures';
 import { Belt, type SceneState, type Picked } from './belt';
 import { Exchange, orders } from './exchange';
 import { Editor } from './editor';
-import { sheet, step, stepper, type SheetData } from './widgets';
+import { sheet, step, stepper, tabs, type SheetData } from './widgets';
 import { message, newAttack, noticeText, reliefTime, replacement } from './match';
 import { Contact, Haul, owned, project, ready, stances, transfers, weapon } from './controls';
 import {
@@ -45,6 +45,7 @@ import {
   roomInfo,
   filterList,
   ghostInfo,
+  ores,
   plannedRoom,
   systems,
   stocks,
@@ -56,7 +57,7 @@ import { bill, outstanding } from './parts';
 import { nearbySite, type Kind } from './plan';
 import { Stores } from './stores';
 import { Shelf } from './shelf';
-import { goodPage, goodsList } from './goods';
+import { inventory } from './goods';
 
 const select = (id: number): Picked => ({ kind: 'ship', id });
 
@@ -71,7 +72,10 @@ export class Bridge {
   private editor?: Editor;
   private positioning = false;
   private market = new Exchange();
-  private trading = false;
+  /** The Resources page over the map or the builder, and which half of it is open. */
+  private floor: '' | 'inventory' | 'market' = '';
+  /** The panel that was open before it, to come back to. */
+  private under = '';
   private haul = new Haul();
   private stores = new Stores();
   private shelf = new Shelf();
@@ -80,6 +84,8 @@ export class Bridge {
   private contact?: Contact;
   private resource: Good = 'steel';
   private craft = 1;
+  /** On a narrow phone: one resource instead of the list. */
+  private opened = false;
   private info?: ModuleType;
   private allowed: Good[] = [];
   private limit?: number | null;
@@ -251,7 +257,7 @@ export class Bridge {
               ? 'close'
               : this.moving || this.positioning
                 ? 'cancel'
-                : this.trading
+                : this.floor
                   ? 'leaveMarket'
                   : this.editor
                     ? 'leaveGrid'
@@ -285,7 +291,7 @@ export class Bridge {
     const loop = (now: number) => {
       if (signal.aborted) return;
       if (!document.hidden) {
-        if (!this.trading && !this.editor && !session.pause) this.scene.resolution.sample(now);
+        if (!this.floor && !this.editor && !session.pause) this.scene.resolution.sample(now);
         if (now - refresh >= 145 && this.view !== session.view) {
           this.refresh();
           painted = refresh = now;
@@ -333,7 +339,7 @@ export class Bridge {
     if (!this.ship) {
       if (this.editor) this.leaveGrid();
       const first = owned(v)[0];
-      if (first && !arrival && !this.trading && !this.session.pause && !v.result) this.choose(first.id);
+      if (first && !arrival && !this.floor && !this.session.pause && !v.result) this.choose(first.id);
       else {
         this.state.ship = first?.id ?? -1;
         this.state.focus = undefined;
@@ -342,7 +348,7 @@ export class Bridge {
       }
     }
     if (arrival?.ship !== undefined) {
-      if (!this.editor && !this.trading && !this.session.pause) this.choose(arrival.ship);
+      if (!this.editor && !this.floor && !this.session.pause) this.choose(arrival.ship);
       this.toast(noticeText(arrival));
     } else if (attack) this.toast(noticeText(attack, v));
     if (this.contact && !this.contact.visible(v, this.id)) {
@@ -378,7 +384,7 @@ export class Bridge {
     this.render();
   }
   private draw(now = performance.now()) {
-    if (!this.trading && (!this.editor || this.positioning)) {
+    if (!this.floor && (!this.editor || this.positioning)) {
       const state = this.state;
       if (this.mission?.focus && !this.panel && this.ship) {
         const item = Object.entries(this.ship.modules).find(([, m]) => m.type === this.mission?.focus);
@@ -575,15 +581,31 @@ export class Bridge {
     this.panel = this.panel === 'filter' ? 'module' : '';
     if (!this.panel) this.original?.focus({ preventScroll: true });
   }
-  private enterMarket(g?: Good, n = 1) {
-    if (this.view.practice) return;
+  /** Opens Resources: the inventory, or the market that the depot runs. */
+  private enter(floor: 'inventory' | 'market') {
+    if (!this.floor) this.under = this.panel;
     this.panel = '';
-    this.trading = true;
-    this.market = new Exchange();
-    if (g) {
-      const item = instruments(this.view).find((i) => i.id === g)!;
-      this.market.open(item, 'ticket', true, n, this.cash);
-    }
+    this.floor = floor;
+  }
+  private leaveFloor(back = true) {
+    this.floor = '';
+    this.panel = back ? this.under : '';
+    this.under = '';
+  }
+  private inspect(g: Good) {
+    if (g !== this.resource) this.craft = isRaw(g) ? 1 : RECIPES[g].output;
+    this.resource = g;
+    this.opened = true;
+    this.enter('inventory');
+  }
+  /** The market list, the book of one resource, or an order for some of it. */
+  private enterMarket(g?: Good, tab = 'book', n = 1) {
+    if (this.view.practice) return;
+    this.enter('market');
+    this.market.focus = false;
+    if (!g) return;
+    this.resource = g;
+    this.market.open(instruments(this.view).find((i) => i.id === g)!, tab, true, n, this.cash);
   }
   private trade(key: string, arg: string) {
     const m = this.market,
@@ -591,14 +613,34 @@ export class Bridge {
       item = m.item(items);
     switch (key) {
       case 'good':
-        m.open(items.find((i) => i.id === arg)!, 'book', true, 1, this.cash);
+        this.enterMarket(arg as Good);
+        break;
+      case 'floor':
+        // The same resource stays in front on both sides, and an order that was begun stays too.
+        if (arg === 'inventory') {
+          const { focus } = m;
+          this.inspect(m.selected as Good);
+          this.opened = focus;
+        } else {
+          const { opened } = this;
+          if (m.selected !== this.resource) this.enterMarket(this.resource);
+          else this.enter('market');
+          m.focus = opened;
+        }
+        break;
+      case 'depot':
+      case 'site':
+        // Both are places on the map.
+        if (this.editor) break;
+        this.leaveFloor(false);
+        this.run(arg ? key + ':' + arg : key);
         break;
       case 'market':
         m.tab = arg;
         m.review = false;
         break;
       case 'list':
-        m.focus = false;
+        m.focus = this.opened = false;
         break;
       case 'side':
         if (m.tab !== 'ticket') m.open(item, 'ticket', arg === 'buy', 1, this.cash);
@@ -635,7 +677,7 @@ export class Bridge {
         break;
       case 'pickup': {
         if (!this.ship || this.editor) break;
-        this.trading = false;
+        this.leaveFloor(false);
         this.panel = 'transfer';
         this.haul = new Haul();
         this.haul.good = arg as Good;
@@ -647,8 +689,7 @@ export class Bridge {
         this.panel = 'portfolio';
         break;
       case 'leaveMarket':
-        this.trading = false;
-        this.panel = '';
+        this.leaveFloor();
         break;
     }
   }
@@ -688,17 +729,16 @@ export class Bridge {
       if (confirm('Concede this race?')) send({ type: 'concede' });
     } else if (key === 'draw') send({ type: 'offerDraw', on: !v.corps[v.seat].offersDraw });
     else if (key === 'expandDepot') send({ type: 'expandDepot' });
-    else if (key === 'short') this.enterMarket(arg as Good, +n);
-    else if (key === 'resource' && isGood(arg)) {
-      this.resource = arg;
-      this.craft = isRaw(arg) ? 1 : RECIPES[arg].output;
-      this.panel = key;
-      this.scrollKey = '';
-    } else if (key === 'resources') this.panel = key;
+    else if (key === 'short') this.enterMarket(arg as Good, 'ticket', +n);
+    else if (key === 'resource' && isGood(arg)) this.inspect(arg);
+    else if (key === 'resources') {
+      this.opened = false;
+      this.enter('inventory');
+    } else if (key === 'exchange') this.enterMarket(isGood(arg) ? arg : undefined);
     else if (key === 'menu' || key === 'race' || key === 'alerts' || key === 'result') {
       this.panel = key;
       if (key === 'alerts') this.lastAlert = Math.max(0, ...Object.keys(v.feed).map(Number));
-    } else if (this.trading) this.trade(key, arg);
+    } else if (this.floor) this.trade(key, arg);
     else if (key === 'apply') this.apply();
     else if (key === 'leaveGrid') {
       e?.plan.save();
@@ -732,8 +772,7 @@ export class Bridge {
         }
         e.act(key, arg);
       }
-    } else if (key === 'exchange') this.enterMarket();
-    else if (key === 'relief') {
+    } else if (key === 'relief') {
       state.follow = false;
       this.scene.fit();
       const { cam } = this.scene;
@@ -918,7 +957,6 @@ export class Bridge {
         case 'cargo':
         case 'bots':
         case 'systems':
-        case 'find':
         case 'depot':
         case 'ships':
         case 'route':
@@ -1007,7 +1045,7 @@ export class Bridge {
       ${link === 'lost' || link === 'reconnecting' || link === 'unpaired' ? button('pair', 'Pair again', 'link') : ''}
       ${session.link.problem ? '<p class="coral">' + esc(session.link.problem) + '</p>' : ''}
       ${reliefTime(v) ? '<p>Replacement ship due in your starting zone in ' + reliefTime(v) + '.</p>' : ''}
-      ${button('race', 'How to win', 'project')}${button('resources', 'Resources', 'cargo')}${button('alerts', 'Alerts', 'bell')}
+      ${button('race', 'How to win', 'project')}${button('alerts', 'Alerts', 'bell')}
       ${!result && !v.practice ? `${button('draw', me.offersDraw ? 'Withdraw draw' : 'Offer draw')}${button('concede', 'Concede', 'clear', 'danger')}` : ''}
       ${button('save', 'Save now', 'save')}<small>${displayTime(v.tick)} played · saved at ${displayTime(session.savedTick)}</small>
       ${session.pending.map((e) => '<small>#' + e.seq + ' · ' + words(e.command.type) + ' · Awaiting host</small>').join('')}`,
@@ -1033,21 +1071,6 @@ export class Bridge {
       };
     if (this.panel === 'digits')
       return { title: words(m.field), body: `<output>${esc(m.digits)}</output>${m.keypad()}` };
-    if (this.panel === 'resources')
-      return {
-        title: 'Resources',
-        body: goodsList(v) + '<small>Everything free to use on your ships, in the depot and with your bots. Tap one to see what it is.</small>',
-        wide: true,
-      };
-    if (this.panel === 'resource')
-      return {
-        title: GOOD_INFO[this.resource].name,
-        body: goodPage(v, this.resource, this.craft),
-        foot:
-          button('resources', 'All resources', 'back') +
-          (v.practice || this.editor ? '' : button('short:' + this.resource + ':1', 'Buy at depot…', 'trade')),
-        wide: true,
-      };
     if (this.panel === 'portfolio')
       return {
         title: 'Depot account',
@@ -1194,19 +1217,6 @@ export class Bridge {
         ${stances(s)}`,
           foot: queue + button('move', 'Move', 'move', 'go', !ready(s)) + stop,
         };
-      case 'find':
-        return {
-          title: 'Known resources',
-          body:
-            Object.entries(v.rocks)
-              .sort((a, b) => distance(s, a[1]) - distance(s, b[1]))
-              .map(
-                ([id, d]) =>
-                  `<button class="row" data-do="site:${id}"><span>${d.ores.map((k) => badge(k) + GOOD_INFO[k].name + (d.live && d.stock ? ' ' + (d.stock[k] ?? 0) : ' ?')).join(' ') || words(d.kind)}</span><small>${cells(distance(s, d))}</small></button>`,
-              )
-              .join('') || 'No known rocks.',
-          foot: button('depot', 'Depot', 'depot'),
-        };
       case 'site': {
         const rock = this.site;
         if (!rock) return { title: 'Rock gone', body: 'Select another rock.' };
@@ -1214,7 +1224,7 @@ export class Bridge {
           title: words(rock.kind),
           body: `
           <b>${cells(distance(s, rock))} away</b>
-          ${rock.live && rock.stock ? stocks(rock.stock, 'Rock only · no ore') : '<p>Outside sensor range. Quantities unknown.</p>' + rock.ores.map((g) => '<span>' + badge(g) + GOOD_INFO[g].name + '</span>').join('')}
+          ${ores(rock)}
           <p>Solid rock and wreckage stop shots. Drills open gaps, and bots carry loose pieces through an airlock.</p>`,
           foot:
             queue +
@@ -1268,7 +1278,7 @@ export class Bridge {
       ${s ? `<button class="vessel" data-do="ships">${icon('ship')}<span class="cut">${esc(s.name)}</span>${icon('next')}</button>` : ''}
       ${s && (!v.practice || this.mission?.phase === 'done') ? '<button class="new-ship" aria-label="New Ship" data-do="newShip">' + icon('plus') + '<span>New Ship</span></button>' : ''}
       <span class="grow"></span>
-      ${button('resources', 'Resources', 'cargo', 'plain')}${!v.practice ? button('exchange', 'Market', 'trade', 'plain') : ''}
+      ${button('resources', 'Resources', 'cargo', 'plain')}
       ${button('race', n + '/3', 'project', 'plain')}${tool('alerts', count ? count + ' alerts' : 'Alerts', 'bell', count ? 'warn' : 'plain')}
       ${this.busy ? '<span class="link-state" role="img" aria-label="Sending"><i></i></span>' : ''}`;
   }
@@ -1306,28 +1316,31 @@ export class Bridge {
   }
   render() {
     if (this.signal.aborted) return;
-    const { ship: s, editor: e, market: m, trading, positioning } = this;
+    const { ship: s, editor: e, market: m, floor: open, positioning, view: v } = this;
     const workshop = this.query('.workshop'),
       floor = this.query('.trading-floor');
-    const editing = !!e && !positioning && !trading;
-    this.query('.flight-ui').hidden = editing || trading;
+    const editing = !!e && !positioning && !open;
+    this.query('.flight-ui').hidden = editing || !!open;
     workshop.hidden = !editing;
-    floor.hidden = !trading;
+    floor.hidden = !open;
     const coach = this.query('.practice');
     paint(coach, this.mission && s ? this.mission.html(s, editing) : '');
     this.query('.console').classList.toggle('training', !!this.mission);
     if (editing) e.refresh(this.view, this.busy);
-    else if (trading)
+    else if (open)
+      // Lessons are about the ship. The market comes with a real match.
       paint(
         floor,
-        `<header>${button('leaveMarket', e ? 'Builder' : 'World', 'back')}<b>Market</b><span class="grow"></span>${fmt(this.cash)} cr free</header>` +
-          m.html(instruments(this.view), this.cash, this.free, orders(this.view, !e && !!s), this.busy),
+        `<header>${button('leaveMarket', e ? 'Builder' : 'Map', 'back')}${v.practice ? '<b>Resources</b>' : tabs('floor', { inventory: 'Inventory', market: 'Market' }, open)}<span class="grow"></span>${v.practice ? '' : `<span class="funds">${fmt(this.cash)} cr free</span>`}</header>` +
+          (open === 'market'
+            ? m.html(instruments(v), this.cash, this.free, orders(v, !e && !!s), this.busy)
+            : inventory(v, this.resource, { craft: this.craft, opened: this.opened, from: s, map: !e })),
       );
     else {
       paint(this.query('.hud'), this.hud(s));
       paint(
         this.query('.tools'),
-        `${s ? tool('center', 'Center and zoom to ship', 'focus') : ''}${tool('fit', 'Show belt', 'map')}${tool('in', 'Zoom in', 'plus')}${tool('out', 'Zoom out', 'minus')}${positioning || !s ? '' : button('find', 'Ore', 'ore')}`,
+        `${s ? tool('center', 'Center and zoom to ship', 'focus') : ''}${tool('fit', 'Show belt', 'map')}${tool('in', 'Zoom in', 'plus')}${tool('out', 'Zoom out', 'minus')}`,
       );
       const stores = this.query('.stores');
       paint(stores, this.stores.html(this.view, performance.now(), stores.matches(':active')));
@@ -1346,12 +1359,12 @@ export class Bridge {
     );
     paint(
       this.query('.holding'),
-      this.session.pause && !this.peeking && !this.view.result ? holdCard(this.session, this.view, editing || trading) : '',
+      this.session.pause && !this.peeking && !this.view.result ? holdCard(this.session, this.view, editing || !!open) : '',
     );
     if (data && this.scrollKey !== key) panel.querySelector('.scroll')!.scrollTop = 0;
     this.scrollKey = key;
     const { classList } = this.query('.console');
-    classList.toggle('inspecting', !!data && !editing && !trading);
+    classList.toggle('inspecting', !!data && !editing && !open);
     classList.toggle('broad', !!data?.wide);
     this.draw();
   }

@@ -1,4 +1,5 @@
 import {
+  CREDIT,
   GOODS,
   GOOD_INFO,
   MODULES,
@@ -14,6 +15,7 @@ import {
   stockAboard,
   times,
   units,
+  type BookView,
   type Good,
   type MadeGood,
   type Recipe,
@@ -21,7 +23,9 @@ import {
   type View,
 } from '../shared';
 import { badge, stockKinds } from './atlas';
-import { button, esc, fmt, icon } from './icons';
+import { distance } from './gestures';
+import { button, esc, fmt, icon, tool } from './icons';
+import { cells } from './inspection';
 import { contents } from './presentation';
 import { stepper } from './widgets';
 
@@ -91,13 +95,13 @@ export const GROUPS: readonly { name: string; goods: readonly Good[] }[] = [
   })),
 ];
 /** Every good there is, always in the same place. What the player has none of is grey, and can still be opened. */
-export function goodsList(v: View) {
+export function goodsList(v: View, open?: Good) {
   return GROUPS.map(
     ({ name, goods }) =>
       `<h3>${name}</h3><div class="goods">${goods
         .map((g) => {
           const n = v.me.owned[g] ?? 0;
-          return `<button type="button" data-key="${g}" data-do="resource:${g}" class="${n ? '' : 'none'}" aria-label="${esc(GOOD_INFO[g].name)}, ${n ? n + ' owned' : 'none'}">${badge(g)}<span>${esc(GOOD_INFO[g].name)}</span><b>${n}</b></button>`;
+          return `<button type="button" data-key="${g}" data-do="resource:${g}" class="${[n ? '' : 'none', g === open ? 'active' : ''].join(' ').trim()}" aria-label="${esc(GOOD_INFO[g].name)}, ${n ? n + ' owned' : 'none'}">${badge(g)}<span>${esc(GOOD_INFO[g].name)}</span><b>${n}</b></button>`;
         })
         .join('')}</div>`,
   ).join('');
@@ -129,25 +133,71 @@ function oreTable(g: MadeGood, craft: number) {
     } The average counts on using up what is left.</small>`;
 }
 
-/** Everything about one good: how many, what it is, how to get it, what it is for. */
-export function goodPage(v: View, g: Good, craft: number) {
+/** Rocks and wrecks that are known to hold it, nearest first. */
+export const sources = (v: View, g: Good, from: { x: number; y: number }) =>
+  Object.entries(v.rocks)
+    .filter(([, r]) => r.ores.includes(g))
+    .map(([id, rock]) => ({ id: +id, rock, far: distance(from, rock) }))
+    .sort((a, b) => a.far - b.far);
+/** This many are enough to choose from. The map shows the rest. */
+const NEAREST = 5;
+function sourceRows(v: View, g: Good, from: { x: number; y: number } | undefined, map: boolean) {
+  const all = sources(v, g, from ?? v.map.depot);
+  if (!all.length) return isRaw(g) ? '<h3>Where it is</h3><p>No known rock has it. Fly farther out to find some.</p>' : '';
+  return `<h3>Where it is</h3>${all
+    .slice(0, NEAREST)
+    .map(({ id, rock, far }) => {
+      const n = rock.live && rock.stock ? String(rock.stock[g] ?? 0) : '?';
+      const others = rock.ores.filter((o) => o !== g);
+      const text = `<span>${rock.kind === 'wreck' ? 'Wreck' : 'Rock'} <b>${n}</b>${others.length ? '<small>with ' + others.map((o) => badge(o)).join('') + '</small>' : ''}</span><small>${cells(far)} from ${from ? 'your ship' : 'the depot'}</small>`;
+      return map
+        ? `<button type="button" class="ore" data-key="${id}" data-do="site:${id}" aria-label="${rock.kind === 'wreck' ? 'Wreck' : 'Rock'}, ${n === '?' ? 'amount unknown' : n + ' units'}, ${cells(far)} away. Show on the map.">${text}${icon('next')}</button>`
+        : `<div class="ore" data-key="${id}">${text}</div>`;
+    })
+    .join('')}
+    <small>${all.length > NEAREST ? all.length - NEAREST + ' more are farther away. ' : ''}${
+      all.slice(0, NEAREST).some(({ rock }) => !rock.live) ? 'A ? means out of sight: fly closer to see how much there is.' : ''
+    }</small>`;
+}
+
+/** The inventory half of the Resources page: every good on the left, one of them on the right. */
+export function inventory(
+  v: View,
+  g: Good,
+  { craft, opened, from, map }: { craft: number; opened: boolean; from?: { x: number; y: number }; map: boolean },
+) {
   const n = v.me.owned[g] ?? 0;
+  const { depot } = v.me;
+  const price = (word: string, rows: BookView['asks']) => (rows.length ? ` · ${word} ${fmt(rows[0][0] / CREDIT)}` : '');
+  return `<section class="exchange inventory ${opened ? 'focused' : ''}" data-key="inventory">
+    <section class="listing"><div class="scroll stack">${goodsList(v, g)}
+      <small>${v.practice ? 'Everything free to use on your ship and with your bots.' : 'Everything free to use on your ships, in the depot and with your bots.'}</small></div>
+      ${v.practice || !map ? '' : `<div class="actions">${button('depot', `Depot · ${units(depot.stock)}/${depot.capacity} stored${from ? ' · ' + cells(distance(from, v.map.depot)) + ' away' : ''}`, 'depot')}</div>`}</section>
+    <section class="detail" data-key="${g}"><div class="row trade-head"><div class="line"><span class="list-back">${tool('list', 'All resources', 'back')}</span>${badge(g)}<h3>${esc(GOOD_INFO[g].name)}</h3></div><b class="${n ? '' : 'sub'}">${n ? 'You have ' + n : 'You have none'}</b></div>
+      <div class="scroll stack">${goodPage(v, g, craft, from, map)}</div>
+      ${v.practice ? '' : `<div class="actions">${button('exchange:' + g, 'Market' + price('buy', v.market[g].asks) + price('sell', v.market[g].bids), 'trade', 'go')}</div>`}</section></section>`;
+}
+
+/** Everything about one good: where it is, what it is, how to get it, what it is for. */
+export function goodPage(v: View, g: Good, craft: number, from?: { x: number; y: number }, map = true) {
   const where = whereabouts(v, g);
   const recipe = isRaw(g) ? undefined : RECIPES[g];
   const makes = recipesWith(g);
   const rooms = roomsWith(g, v.project);
   const shots = shotWith(g);
-  return `<div class="good-head${n ? '' : ' none'}">${badge(g)}<div><b>${n ? 'You have ' + n : 'You have none'}</b><small>${where
-    .map((p) => esc(p.place) + ' ' + p.n)
-    .join(' · ')}</small></div></div>
+  return `${where.length ? `<div class="where">${where.map((p) => `<span>${esc(p.place)} <b>${p.n}</b></span>`).join('')}</div>` : ''}
     ${
       recipe
-        ? `<h3>Recipe</h3><div class="formula made">${formula(recipe)}</div><small>One batch · ${recipe.seconds} seconds · ${fabFor(recipe.tier)}</small>
-      <p>${ABOUT[g]}</p><div class="parts-of">${stockKinds(recipe.inputs)
-        .map((i) => button('resource:' + i, recipe.inputs[i] + ' ' + GOOD_INFO[i].name))
-        .join('')}</div>${oreTable(recipe.good, craft)}`
+        ? `<h3>Recipe</h3><div class="formula made">${stockKinds(recipe.inputs)
+            .map(
+              (i) =>
+                `<button type="button" data-do="resource:${i}">${badge(i)}<b>${recipe.inputs[i]}</b> ${esc(GOOD_INFO[i].name)}</button>`,
+            )
+            .join('<i>+</i>')}${icon('next')}${amount(g, recipe.output)}</div><small>One batch · ${recipe.seconds} seconds · ${fabFor(recipe.tier)}</small>
+      <p>${ABOUT[g]}</p>${oreTable(recipe.good, craft)}`
         : `<h3>Mined</h3><p>${ABOUT[g]}</p><p>A drill cuts it out of rock. Bots fetch the loose pieces through an airlock.</p>`
     }
+    ${sourceRows(v, g, from, map)}
     <h3>Used to make</h3>${
       makes
         .map(

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CREDIT, type Good, type View } from '../src/games/belt-foundry/shared';
-import { Stores } from '../src/games/belt-foundry/ui/stores';
+import { CREDIT, GOODS, GOOD_INFO, type Good, type View } from '../src/games/belt-foundry/shared';
+import { Stores, brief } from '../src/games/belt-foundry/ui/stores';
 
 const saved = new Map<string, string>();
 beforeEach(() => {
@@ -53,5 +53,21 @@ describe('the list of what a player owns', () => {
     expect(folded).toContain('<b>450</b>');
     expect(folded).not.toContain('role="list"');
     expect(new Stores().open).toBe(false);
+  });
+  it('says in the header what it counts, outside the part that scrolls', () => {
+    const html = new Stores().html(view({ steel: 3 }), 0);
+    const [header, rows] = html.split('</button>');
+    expect(header).toContain('<small>Ships + depot</small>');
+    expect(rows).toContain('Steel');
+    expect(rows).not.toContain('<small>');
+  });
+  it('names every good with a word of its own, never with letters to guess', () => {
+    const names = GOODS.map(brief);
+    expect(new Set(names).size).toBe(GOODS.length);
+    for (const [i, g] of GOODS.entries()) {
+      expect(names[i].length).toBeLessThanOrEqual(9);
+      expect(names[i]).not.toBe(GOOD_INFO[g].ticker);
+      expect(names[i]).toMatch(/^[A-Z][a-z]+( [a-z]+)?$/);
+    }
   });
 });
