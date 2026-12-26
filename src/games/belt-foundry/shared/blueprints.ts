@@ -31,6 +31,57 @@ export const STARTER: Blueprint = {
     put('wedge', -6, 1, 2),
   ],
 };
+/**
+ * Neutral factories. They work, but nobody thought about the ways. In this one ore comes in at one end, the machines stand
+ * at the other, and the only reactor is beside the airlock.
+ */
+export const SMELTER: Blueprint = {
+  name: 'Harrow Smelters',
+  modules: [
+    put('airlock', -15, 0, 2),
+    ...walk(0, -14, 13),
+    put('storage', -14, -2),
+    put('reactor', -14, 1, 2),
+    put('quarters', -8, -2),
+    put('command', -4, -2),
+    put('fab1', 8, -2),
+    put('fab1', 10, -2),
+    put('fab1', 12, -2),
+    put('thruster', 14, 0),
+  ],
+};
+/** Everything goes all the way round a corner twice, and there is one storage room for six kinds of goods. */
+export const COMPONENTS: Blueprint = {
+  name: 'Lowell Components',
+  modules: [
+    put('airlock', -13, 0, 2),
+    ...walk(0, -12, 6),
+    ...[1, 2, 3, 4, 5, 6, 7].map((y) => put('corridor', 6, y)),
+    ...walk(8, -6, 6),
+    put('storage', -12, -2),
+    put('quarters', -2, -2),
+    put('command', 3, -2),
+    put('reactor', 7, 1),
+    put('fab2', -6, 6),
+    put('fab2', -2, 6),
+    put('thruster', 7, 0),
+  ],
+};
+/** The reactor stands at the wrong end, and trusses go to the storage room by the airlock and all the way back. */
+export const POWERWORKS: Blueprint = {
+  name: 'Vesper Power Works',
+  modules: [
+    put('airlock', -14, 0, 2),
+    ...walk(0, -13, 12),
+    put('storage', -13, -2),
+    put('reactor', -13, 1, 2),
+    put('quarters', -7, -2),
+    put('command', -3, -2),
+    put('fab2', 5, -2),
+    put('fab3', 10, -3),
+    put('thruster', 13, 0),
+  ],
+};
 /** The same ship without its drill, for the practice game. The player adds that first. */
 export const PRACTICE_STARTER: Blueprint = {
   name: STARTER.name,

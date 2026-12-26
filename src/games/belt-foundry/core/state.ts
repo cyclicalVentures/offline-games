@@ -60,6 +60,8 @@ export interface State {
   /** What happened to modules lately. For drawing only. */
   events?: { next: number; list: Happening[] };
   nextShot: number;
+  /** Neutral factories beside the stations. Matches from before there were any have none. */
+  firms?: Firm[];
   ledger: Ledger;
   result: ResultView | null;
 }
@@ -439,8 +441,27 @@ export interface Job {
   noWay?: Tick;
 }
 
+/**
+ * A neutral factory. Its ship, its bots and what they drop are kept here and not with those of the companies, so that
+ * nothing that is about the race, sight or fights can come across them. See `firms.ts`.
+ */
+export interface Firm {
+  name: string;
+  /** Its account among all of them. It trades like everybody. */
+  account: number;
+  /** The station it lies at. */
+  station: number;
+  /** Its bots and transfers. A company of its own, always with the seat 0. */
+  corp: Corp;
+  hull: Hull;
+  piles: Pile[];
+  nextPile: number;
+  /** It decides for itself what to buy, carry and sell. Without this somebody else gives the orders, as a test does. */
+  decides: boolean;
+}
+
 export interface Account {
-  kind: 'corp' | 'maker' | 'quant' | 'institution';
+  kind: 'corp' | 'maker' | 'quant' | 'institution' | 'firm';
   cash: number;
   cashHeld: number;
   /** What lies at each station, in the order of `world.stations`. Only bots, trades, contracts and freighters change it. */

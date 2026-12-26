@@ -19,6 +19,7 @@ import {
 } from '../shared';
 import { complete, goesOn } from './adrift';
 import { bag, pour, type Bag } from './bag';
+import { addFirms, belongings } from './firms';
 import { changed, defOf, steerable } from './hull';
 import { insideOf } from './industry';
 import { joinBooks, newAccount, newBooks } from './market';
@@ -200,6 +201,8 @@ export function newMatch({ match, seed, players, practice = false }: Setup, plan
     if (practice) bringClose(state, hull);
   });
   if (practice) placeTarget(state, state.hulls[0], players.length);
+  if (plan.firms) addFirms(state, plan.firms, players.length);
+  pour(ledger.start, belongings(state));
   for (const hull of state.hulls)
     for (const part of hull.parts) {
       pour(ledger.start, part.made);

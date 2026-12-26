@@ -27,6 +27,8 @@ export interface View {
   /** The shared bills for the three megaproject modules. */
   project: ProjectSpec;
   corps: Record<Seat, CorpView>;
+  /** Neutral factories beside the stations. Everybody knows them, and nobody can reach them with a ship or a shot. */
+  factories?: Record<number, FactoryView>;
   me: OwnCorpView;
   /** Your ships and stations, and rival ones inside your sight right now. */
   ships: Record<ShipId, ShipView>;
@@ -701,4 +703,17 @@ export interface PoseFrame {
   epoch: number;
   tick: Tick;
   poses: [body: ShipId | RockId, sighting: number, x: number, y: number, heading: number][];
+}
+
+/** A neutral factory. Nothing of it changes during a match, but for which of its fabricators run. */
+export interface FactoryView {
+  name: string;
+  x: number;
+  y: number;
+  heading: number;
+  /** The hull point at `x`, `y`, and the distance from it to the farthest corner. */
+  pivot: Cell;
+  radius: number;
+  makes: Good[];
+  modules: Record<ModuleId, RivalModuleView>;
 }

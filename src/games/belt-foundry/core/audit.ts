@@ -11,6 +11,14 @@ import type { State } from './state';
 /** Every unit of every good that physically exists in the match. */
 export function inventory(state: State): Bag {
   const sum = bag();
+  for (const { corp, hull, piles } of state.firms ?? []) {
+    for (const part of hull.parts) {
+      pour(sum, part.made);
+      insideOf(part, sum);
+    }
+    for (const bot of corp.bots) if (bot.n) sum[bot.good!] += bot.n;
+    for (const pile of piles) sum[pile.good] += pile.n;
+  }
   for (const hull of state.hulls) {
     for (const part of hull.parts) {
       pour(sum, part.made);
@@ -91,6 +99,10 @@ export function problems(state: State): string[] {
   let energy = 0;
   for (const hull of state.hulls) for (const part of hull.parts) energy += part.energy;
   for (const corp of state.corps) for (const bot of corp.bots) energy += bot.packet;
+  for (const { hull, corp } of state.firms ?? []) {
+    for (const part of hull.parts) energy += part.energy;
+    for (const bot of corp.bots) energy += bot.packet;
+  }
   const made = ledger.energyMade - ledger.energyUsed - ledger.energyLost;
   if (energy !== made) list.push(`energy is ${energy}, the ledger says ${made}`);
 

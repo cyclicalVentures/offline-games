@@ -53,7 +53,7 @@ export function newAccount(
 
 /** Stock at each station and space that bots already on a job will take or fill. */
 export function botClaims(state: State, owner: number): { out: ReadonlyMap<number, Bag>; space: number } {
-  const corp = state.corps[owner];
+  const corp = state.corps[owner] ?? state.firms?.find((f) => f.account === owner)?.corp;
   if (!corp) return { out: new Map(), space: 0 };
   const { depotOut, depotIn } = claimsOf(corp);
   return { out: depotOut, space: depotIn };
@@ -300,7 +300,7 @@ function close(state: State, order: Order, end: 'filled' | 'cancelled', why: Unf
   } else account.held[order.station][order.good] -= open(order);
   order.state = end;
   order.why = end === 'filled' ? null : why;
-  if (account.kind === 'maker' || account.kind === 'quant') return;
+  if (account.kind !== 'corp' && account.kind !== 'institution') return;
   account.closed.push(order);
   if (account.closed.length > KEEP_CLOSED) account.closed.shift();
 }

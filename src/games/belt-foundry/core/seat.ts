@@ -54,6 +54,7 @@ import { freightersOf, loadsOf } from './freight';
 import { cellNumbers, defOf, energyRoom, hullOf, hullsOf, partCentre, partOf, planOf, sound, steerable } from './hull';
 import { digging, haveOf, insideOf } from './industry';
 import { carriedIn, cellUnder } from './moves';
+import { factoriesOf } from './firms';
 import { botClaims, depth, depthOf, ordersOf } from './market';
 import { atStation, reservedFor, type Reserved } from './building';
 import { isStill } from './refit';
@@ -137,6 +138,7 @@ export function viewFor(state: State, seat: number): View {
     },
     project: { ...state.project },
     corps: Object.fromEntries(state.corps.map((c) => [c.seat, corpView(state, c)])),
+    ...(state.firms && { factories: factoriesOf(state) }),
     me: account(state, corp, claims, saved),
     ships,
     contacts,
