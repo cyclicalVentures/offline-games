@@ -246,8 +246,49 @@ const three: Workshop = {
   bins: [0, 1, 2, 3, 4].map((i) => ({ x: 0.42 + i * 0.5, y: 1.85 })),
 };
 
-export const workshops = { fab1: one, fab2: two, fab3: three };
+// III as it was until 0.15, in a square room: two arms over a round table, with one belt across.
+const before: Workshop = {
+  still(p) {
+    p.plate(13, 14, 274, 269, '#36516a', 13);
+    p.rect(25, 26, 250, 245, navy, 12, 2);
+    p.conduit('M35 284H21V36L39 14H260Q283 14 283 39V273', violet, 9);
+    p.plate(90, 23, 120, 80, slate, 10);
+    p.grille(106, 37, 87, 18, 11);
+    p.console(114, 61, 72, 31, violet);
+    p.dot(150, 142, 73, '#41436e', 6);
+    p.dot(150, 142, 61, navy, 4);
+    for (const x of [0, 300])
+      p.at(x, 0, 0, () => {
+        if (x) p.c.scale(-1, 1);
+        p.plate(25, 45, 46, 161, p.ramp(45, 161, enamel, steel), 6);
+        p.grille(32, 137, 32, 50, 5);
+        p.conduit('M45 100L87 60L119 115', violet, 20);
+        p.dot(87, 60, 16, pale, 3);
+        p.stud(87, 60, 7);
+        p.path('M98 103L125 89L136 126L119 130Z', pale, 4);
+        p.stripe(30, 196, 47, 10);
+      });
+    p.plate(92, 201, 116, 64, steel);
+    p.plate(19, 134, 262, 37, '#618696', 5);
+    for (let i = 0; i < 3; i++) p.rect(25 + i * 14, 19, 9, 12, violet, 2, 2);
+    tray(p, before.product, violet);
+  },
+  parts(p, phase, active) {
+    belt(p, 25, 139, 250, 27, phase * 480);
+    const a = phase * 3 * tau;
+    for (const x of [44, 256]) p.at(x, 100, x < 100 ? a : -a, () => p.gear(0, 0, 24, orange));
+    const x = 150 + Math.sin(a) * 43;
+    p.plate(x - 13, 99, 26, 27, pale, 5, 2);
+    if (active) p.dot(x, 131, 7, white);
+  },
+  product: { x: 1.5, y: 2.34 },
+  sign: { x: 1.5, y: 0.82 },
+  gauge: { x: 1.5, y: 2.81 },
+  lamps: { x: 1.5, y: 1.88 },
+  bins: [0, 1, 2, 3, 4].map((i) => ({ x: 0.5 + i * 0.5, y: 1.53 })),
+};
+
 /** Rooms with a drawing of this kind. The others are in `machinery.ts` and `motion.ts`. */
-export const looks = { fab1: one, fab2: two, drill };
+export const looks = { fab1: one, fab2: two, fab3: three, oldFab3: before, drill };
 export type Drawn = keyof typeof looks;
 export const lookOf = (type: ModuleType) => (looks as Partial<Record<ModuleType, Look & Partial<Workshop>>>)[type];

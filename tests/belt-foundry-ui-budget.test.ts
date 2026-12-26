@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { CELL, GOODS, MODULES, MODULE_TYPES, bomOf, type Good, type ModuleType, type Stock } from '../src/games/belt-foundry/shared';
+import { CELL, GOODS, MODULES, BUILDABLE, bomOf, type Good, type ModuleType, type Stock } from '../src/games/belt-foundry/shared';
 import { cargoOf } from '../src/games/belt-foundry/core/hull';
 import { put } from '../src/games/belt-foundry/core/store';
 import { budget, fundsOf, lacking } from '../src/games/belt-foundry/ui/parts';
@@ -107,8 +107,8 @@ describe('the parts list', () => {
     const { spare } = budget(v, h.id, plan());
     const html = tree(v, everything, undefined, spare);
     const all = cards(html);
-    expect(Object.keys(all)).toHaveLength(MODULE_TYPES.length);
-    for (const t of MODULE_TYPES) {
+    expect(Object.keys(all)).toHaveLength(BUILDABLE.length);
+    for (const t of BUILDABLE) {
       const need: Stock = bomOf(t, v.project);
       const lack = GOODS.filter((x) => (need[x] ?? 0) > (spare.near[x] ?? 0));
       expect([t, all[t].short]).toEqual([t, lack.length > 0]);

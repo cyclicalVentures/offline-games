@@ -57,7 +57,7 @@ export function wantsGuard(view: View, mind: Mind, ship: OwnShipView, left: numb
   const { tick, corps, seat } = view;
   if (mind.guards >= MOST || tick - mind.laid < AGAIN) return false;
   // First a ship that can make everything itself, and not any more when the project is nearly done.
-  if (!Object.values(ship.modules).some((m) => m.type === 'fab3') || left <= 2) return false;
+  if (!Object.values(ship.modules).some((m) => MODULES[m.type].fab?.tier === 3) || left <= 2) return false;
   if (ship.cargo.slots - ship.cargo.used < 6) return false;
   if (Object.values(mind.feuds).some((t) => tick - t < FEUD * 3)) return true;
   if (search) return true;

@@ -243,63 +243,6 @@ function plating(p: Shop, angled: boolean) {
 
 // Fabrication tiers have different production lines: furnace, assembly belts,
 // and a precision cell with paired articulated heads.
-function factory(p: Shop, tier: number) {
-  const w = tier === 1 ? 200 : 300,
-    h = tier === 3 ? 300 : 200;
-  const accent = tier === 1 ? orange : tier === 2 ? turquoise : violet;
-  p.plate(13, 14, w - 26, h - 31, '#36516a', 13);
-  p.rect(25, 26, w - 50, h - 55, navy, 12, 2);
-  p.conduit(`M35 ${h - 16}H21V36L39 14H${w - 40}Q${w - 17} 14 ${w - 17} 39V${h - 27}`, accent, 9);
-  if (tier === 1) {
-    p.plate(58, 17, 85, 82, p.ramp(17, 80, '#ffc664', '#d45330'), 12);
-    p.rect(67, 27, 66, 62, navy, 8);
-    p.rect(73, 32, 54, 50, p.ramp(32, 50, '#723952', '#fa6d26'), 7);
-    for (const x of [82, 100, 118]) p.rect(x - 3, 37, 6, 37, '#ffcd57', 2);
-    for (const x of [38, 160]) p.gear(x, 77, 21, pale);
-    p.plate(43, 119, 113, 25, orange, 5);
-    p.stripe(53, 126, 94, 10);
-    p.console(22, 147, 44, 24);
-    p.grille(133, 150, 41, 20, 5);
-  } else if (tier === 2) {
-    for (const x of [37, 171]) {
-      p.plate(x, 22, 91, 67, steel);
-      p.gear(x + 26, 49, 23, pale);
-      p.gear(x + 61, 62, 19, gold, 8);
-      p.grille(x + 56, 30, 26, 10, 4);
-    }
-    p.plate(126, 23, 46, 140, '#197c91', 6);
-    p.rect(134, 32, 30, 110, navy, 4);
-    for (let j = 36; j <= 132; j += 11) p.rect(137, j, 24, 6, pale, 2);
-    p.console(127, 144, 47, 26);
-    for (const x of [36, 199]) p.rect(x, 127, 61, 9, accent, 3);
-  } else {
-    p.plate(90, 23, 120, 80, slate, 10);
-    p.grille(106, 37, 87, 18, 11);
-    p.console(114, 61, 72, 31, violet);
-    p.dot(150, 142, 73, '#41436e', 6);
-    p.dot(150, 142, 61, navy, 4);
-    for (const x of [0, 300])
-      p.at(x, 0, 0, () => {
-        if (x) p.c.scale(-1, 1);
-        p.plate(25, 45, 46, 161, p.ramp(45, 161, enamel, steel), 6);
-        p.grille(32, 137, 32, 50, 5);
-        p.conduit('M45 100L87 60L119 115', violet, 20);
-        p.gear(44, 100, 24, orange);
-        p.dot(87, 60, 16, pale, 3);
-        p.stud(87, 60, 7);
-        p.path('M98 103L125 89L136 126L119 130Z', pale, 4);
-        p.stripe(30, 196, 47, 10);
-      });
-    p.plate(92, 201, 116, 64, steel);
-    p.console(105, 215, 52, 34, violet);
-    p.gear(181, 231, 19, gold);
-    p.grille(104, 252, 88, 12, 10);
-  }
-  p.plate(19, h / 2 - 16, w - 38, 37, '#618696', 5);
-  p.rect(25, h / 2 - 11, w - 50, 27, navy, 5);
-  for (let i = 29; i < w - 29; i += 14) p.rect(i, h / 2 - 9, 9, 21, slate, 3);
-  for (let i = 0; i < tier; i++) p.rect(25 + i * 14, 19, 9, 12, accent, 2, 2);
-}
 /** `sealed`: a room of somebody else, where nobody can see what is inside. */
 type Layer = 'complete' | 'mount' | 'turret' | 'sealed' | 'still';
 function weapon(p: Shop, laser: boolean, layer: Layer = 'complete') {
@@ -464,7 +407,6 @@ const drawings: Record<Exclude<ModuleType, Drawn>, (p: Shop) => void> = {
   },
   plating: (p) => plating(p, false),
   wedge: (p) => plating(p, true),
-  fab3: (p) => factory(p, 3),
   cannon: (p) => weapon(p, false),
   heavyCannon: (p) => heavyWeapon(p, false),
   beam: (p) => weapon(p, true),

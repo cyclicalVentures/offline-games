@@ -1,4 +1,4 @@
-import { parseCommand, payloadHash, type Envelope, type Receipt, type RejectCode } from '../shared';
+import { OLD_ROOMS, parseCommand, payloadHash, type Envelope, type Receipt, type RejectCode } from '../shared';
 import { SCHEMA } from '../core/match';
 import { perform } from '../core/orders';
 import { RULES_VERSION } from '../core/rules';
@@ -14,12 +14,25 @@ const CHECKPOINT = 150;
 
 export const RULES = SCHEMA + '.' + RULES_VERSION;
 /**
- * Rooms that 0.14 and older versions do not know. They open every match whose mark begins with their own schema, so a
- * match with such a room gets an extra letter in it, and they say that it is from another version.
+ * Rooms that older versions do not know, or know in another size. They open every match whose mark begins with their own
+ * schema, so a match with such a room gets an extra letter in it, and they say that it is from another version. 0.14 and
+ * older ones stop at any letter, 0.15 at every one but `b`.
  */
-const NEWER = /"type":"(?:medium|large)Thruster"/;
-const markOf = (state: string) => (NEWER.test(state) ? RULES.replace('.', 'b.') : RULES);
-const rulesOf = (checkpoint: Checkpoint | null) => checkpoint?.rules.replace('b.', '.');
+const NEWER: readonly (readonly [letter: string, rooms: readonly string[]])[] = [
+  ['c', Object.entries(OLD_ROOMS).flatMap(([old, { now }]) => [old, now])],
+  ['b', ['mediumThruster', 'largeThruster']],
+];
+const markOf = (state: string) => {
+  const letter = NEWER.find(([, rooms]) => rooms.some((room) => state.includes(`"type":"${room}"`)))?.[0] ?? '';
+  return RULES.replace('.', letter + '.');
+};
+const rulesOf = (checkpoint: Checkpoint | null) => checkpoint?.rules.replace(/[bc]\./, '.');
+/** Rooms that got another size since keep the one they have. Every room of a match says what it is as `"type":"…"`, and no name that a player typed can look like that. */
+export function keepSizes(state: string, rules: number) {
+  for (const [old, { now, until }] of Object.entries(OLD_ROOMS))
+    if (rules <= until) state = state.replaceAll(`"type":"${now}"`, `"type":"${old}"`);
+  return state;
+}
 
 /**
  * Holds the one real match. Each command changes the state once, and its answer
@@ -55,7 +68,7 @@ export class Authority {
     const { slot, checkpoint, journal } = row;
     const problem = problemOf(row);
     if (problem) throw Error(problem);
-    const state = JSON.parse(checkpoint.state) as State;
+    const state = JSON.parse(keepSizes(checkpoint.state, Number(rulesOf(checkpoint)!.split('.')[1]))) as State;
     const authority = new Authority(state, checkpoint.seats, slot, store);
     authority.entry = checkpoint.after;
     // Under other rules the orders after the full copy would lead somewhere else. The match goes on from the copy, and

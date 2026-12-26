@@ -20,7 +20,6 @@ import {
 import {
   box,
   disc,
-  poly,
   packet,
   stamp,
   stockKinds,
@@ -312,26 +311,10 @@ export function readout(
     }
   const look = lookOf(m.type);
   if (m.fab?.good && look?.product && s >= 16) work(c, m, m.fab.good, look as Workshop, s, turn, tick);
-  // Sockets above used spotIn. Recipe, ammo and charge are mounted on
-  // the machinery itself and follow its own quarter turn.
+  // Ammo and charge are mounted on the machinery itself and follow its own quarter turn.
   c.translate((b.w * s) / 2, (b.h * s) / 2);
   c.rotate((m.rot * Math.PI) / 2);
   c.translate(-w / 2, -h / 2);
-  if (m.fab?.good && !look) {
-    const f = m.fab,
-      g = m.fab.good;
-    const inputs = stockKinds(RECIPES[g].inputs),
-      k = Math.min(w / (inputs.length + 3), h * 0.196, 24);
-    const row = (inputs.length + 2) * k;
-    box(c, (w - row) / 2, h * 0.5 - k * 0.65, row, k * 1.3, ink, 3);
-    binRow(c, m, inputs, (w - row + k) / 2, h * 0.5, k);
-    const x = (w + row) / 2 - k * 1.35;
-    poly(c, mint, x - k * 0.35, h * 0.5 - k * 0.23, x, h * 0.5, x - k * 0.35, h * 0.5 + k * 0.23);
-    packet(c, g, (w + row - k) / 2, h * 0.5, k);
-    if (m.output?.[g]) box(c, (w + row) / 2 - k * 0.86, h * 0.5 + k * 0.45, 0.7 * k, 0.1 * k, mint);
-    box(c, (w - row) / 2, h * 0.5 + k * 0.61, row, k * 0.14, ink);
-    box(c, (w - row) / 2, h * 0.5 + k * 0.61, f.batch ? row * progressAt(f.batch, tick) : 0, k * 0.14, mint);
-  }
   if (d.weapon?.steel && m.input?.stock.steel) packet(c, 'steel', w * 0.25, h * 0.72, 0.32 * s);
   if (d.battery) drawCells(c, m, s, turn);
   else if (m.energy) {

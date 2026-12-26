@@ -106,37 +106,6 @@ export function drive(m: Room, tick: number) {
 }
 
 type Cue = { p: Shop; c: Pen; t: number; phase: number; pass: number; flash: number; m: Room };
-function factory({ p, c, phase, m }: Cue) {
-  const w = MODULES[m.type].w * 100,
-    h = MODULES[m.type].h * 100;
-  const a = phase * tau * 3;
-  // Positive batch progress is the only drive for the press, feeders and tools.
-  for (let x = 30 + ((phase * 140) % 14); x < w - 32; x += 14) box(c, x, h / 2 - 8, 5, 18, '#8aaabd', 2);
-  if (m.type === 'fab1') {
-    for (const x of [38, 160]) wheel(p, x, 77, 21, x === 38 ? a : -a);
-    const y = 29 + (1 - Math.cos(a)) * 15;
-    p.rect(79, 24, 9, y - 11, pale, 2, 2);
-    p.rect(111, 24, 9, y - 11, pale, 2, 2);
-    p.plate(72, y, 56, 15, orange, 4, 2);
-    if (Math.cos(a) < -0.5) line(c, white, 6, 78, 77, 122, 77);
-  } else if (m.type === 'fab2') {
-    for (const x of [37, 171]) {
-      wheel(p, x + 26, 49, 23, a);
-      wheel(p, x + 61, 62, 19, -a * 1.25, gold, 8);
-    }
-    p.plate(130, 49 + 20 * Math.sin(a), 39, 19, '#30cfcd', 4, 2);
-  } else {
-    const x = 150 + Math.sin(a) * 43;
-    for (const j of [44, 256]) wheel(p, j, 100, 24, j < 100 ? a : -a, orange);
-    p.stroke('M93 114H207', navy, 14);
-    box(c, 91, 111, 118, 5, iris);
-    p.plate(x - 13, 99, 26, 27, pale, 5, 2);
-    line(c, iris, 6, x, 125, x, 184);
-    disc(c, x, 184, 7, white);
-    wheel(p, 181, 231, 19, a * 1.1, gold);
-  }
-}
-
 function gun({ p, c, m, t, flash }: Cue) {
   const a = m.aim !== undefined ? toRadians(m.aim) - (m.rot * Math.PI) / 2 : 0;
   const { w, h, weapon, size } = MODULES[m.type];
@@ -228,7 +197,6 @@ const mechanism: Record<Exclude<ModuleType, Drawn>, (e: Cue) => void> = {
     for (let i = 0; i < 3; i++) arc(c, 146, 150, 42, t * 0.18 + (i * tau) / 3, 1, white, 7);
     for (let i = 0; i < 3; i++) for (const y of [26, 266]) box(c, 34 + ((t * 7 + i * 46) % 138), y, 14, 7, white, 2);
   },
-  fab3: factory,
   cannon: gun,
   beam: gun,
   heavyCannon: gun,

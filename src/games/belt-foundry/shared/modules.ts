@@ -338,6 +338,24 @@ const catalogue = {
     name: 'Fabricator III',
     about: 'Makes radar, reactor cores and navigation arrays for the warp drive, and everything below that.',
     group: 'industry',
+    w: 4,
+    h: 3,
+    bom: { steel: 12, truss: 12, control: 12, motor: 8 },
+    mass: 45,
+    integrity: 560,
+    floor: 'machine',
+    posts: [
+      { x: 1, y: 2.55 },
+      { x: 2.2, y: 2.55 },
+    ],
+    energy: { store: 500, use: 25 },
+    fab: { tier: 3 },
+  },
+  /** As it was until 0.15, see `OLD_ROOMS`. */
+  oldFab3: {
+    name: 'Fabricator III',
+    about: 'Makes radar, reactor cores and navigation arrays for the warp drive, and everything below that.',
+    group: 'industry',
     w: 3,
     h: 3,
     bom: { steel: 12, truss: 12, control: 12, motor: 8 },
@@ -567,6 +585,20 @@ const catalogue = {
 export type ModuleType = keyof typeof catalogue;
 export const MODULES: Readonly<Record<ModuleType, ModuleDef>> = catalogue;
 export const MODULE_TYPES = Object.keys(catalogue) as ModuleType[];
+/**
+ * Rooms that got another size. A match from before keeps the ones it has, planned ones too, at their old size and under a
+ * name of their own. They work, can be moved, repaired and built again after a hit, but nobody can order a new one.
+ * To add one: give it its former values under a new name in the catalogue, and name it here with the last `RULES_VERSION`
+ * that knew it at its old size. Saved matches are put right as they are opened, see `keepSizes`.
+ */
+export const OLD_ROOMS: Readonly<Partial<Record<ModuleType, { now: ModuleType; until: number }>>> = {
+  oldFab3: { now: 'fab3', until: 20 },
+};
+export const isOld = (type: ModuleType) => !!OLD_ROOMS[type];
+/** The same room as it is built today. */
+export const nowadays = (type: ModuleType): ModuleType => OLD_ROOMS[type]?.now ?? type;
+/** Everything that can be ordered. */
+export const BUILDABLE: readonly ModuleType[] = MODULE_TYPES.filter((t) => !isOld(t));
 export const isModuleType = (value: unknown): value is ModuleType =>
   typeof value === 'string' && Object.hasOwn(catalogue, value);
 

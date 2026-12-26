@@ -34,6 +34,7 @@ describe('what a card says about a room', () => {
       fab1: ['12 energy/s while it works', '1 operator, only while it works'],
       fab2: ['18 energy/s while it works', '2 operators, only while it works'],
       fab3: ['25 energy/s while it works', '2 operators, only while it works'],
+      oldFab3: ['25 energy/s while it works', '2 operators, only while it works'],
       cannon: ['5 energy a shot', '1 operator, only in a fight'],
       heavyCannon: ['15 energy a shot', '2 operators, only in a fight'],
       beam: ['16.7 energy/s while it fires', '1 operator, only in a fight'],

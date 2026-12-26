@@ -3,6 +3,8 @@ import {
   GRID_MIN,
   GRID_MAX,
   MODULES,
+  isOld,
+  nowadays,
   MAX_BLUEPRINT,
   addStock,
   bomOf,
@@ -28,6 +30,7 @@ import {
   layOver,
   recoverable,
   refusal,
+  renew,
   rotated,
   validate,
   mark,
@@ -64,8 +67,10 @@ const HOME = { project: { variant: 0, bom: BLUEPRINTS[0] } };
 export function facts(t: ModuleType, about = true) {
   const d = MODULES[t];
   const gun = 'weapon' in d && d.weapon!.damage > 0;
+  const size = MODULES[nowadays(t)];
   return `<div class="line">${thumbnail(t)}<b class="does">${effect(t)}</b></div>
     ${about ? `<p>${esc(botText(d.about))}</p>` : ''}
+    ${isOld(t) ? `<small>This one still has its old size. New ones take ${size.w} by ${size.h} cells.</small>` : ''}
     <dl class="stats">${statRows(t)
       .map(([name, value]) => `<dt>${name}</dt><dd>${value}</dd>`)
       .join('')}</dl>
@@ -367,7 +372,7 @@ export class Editor {
   get unsaved() {
     const { plan } = this;
     const saved = plan.design === undefined ? undefined : readDesign(plan.design);
-    return !saved || saved.name !== plan.name || !sameRooms(saved.pieces, plan.pieces);
+    return !saved || saved.name !== plan.name || !sameRooms(saved.pieces, renew(plan.pieces));
   }
   choose(p?: Piece) {
     this.ghost = undefined;
