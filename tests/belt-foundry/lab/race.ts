@@ -10,6 +10,7 @@ import { perform } from '../../../src/games/belt-foundry/core/orders';
 import { viewFor } from '../../../src/games/belt-foundry/core/seat';
 import type { Hull, State } from '../../../src/games/belt-foundry/core/state';
 import { playMatch, type MatchReport } from '../matches';
+import { lead, type Tried } from './arranged';
 import { Watch } from './duel';
 import { foresee } from './foresee';
 import { PEACEFUL, PLANS, newPlayer, seatPlayer, type Player } from './players';
@@ -17,7 +18,8 @@ import { cost } from './ships';
 
 /**
  * One whole match on the game's own rules, with a letter for each seat: `r` today's rival, `H` raider with heavy
- * cannons, `B` heavy beams and shield, `E` early rush, `P` a rival that has no guns and never fights.
+ * cannons, `B` heavy beams and shield, `E` early rush, `P` a rival that has no guns and never fights, `N` today's rival
+ * with nothing but its ship arranged anew, and `G` the same with heavy cannons.
  */
 
 export interface Fight {
@@ -68,6 +70,9 @@ export interface RaceReport extends MatchReport {
     /** Project modules it had at the end, and the most it ever had. */
     project: number;
     waits: Waits;
+    /** When `N` or `G` arranged its ship anew, and why the game refused it if it did. */
+    arranged: number | null;
+    refused: string[];
     /** Average share of bots that rest while the first step waits for machines. */
     resting: number;
   }[];
@@ -77,15 +82,20 @@ export interface RaceJob {
   lineup: string;
   minutes?: number;
 }
+/** Who sits where goes round with the seed, so that nobody always has the first seat. */
+const turned = (lineup: string, seed: number) => lineup.slice(seed % lineup.length) + lineup.slice(0, seed % lineup.length);
 const SCRIPTS: Record<string, keyof typeof PLANS> = { H: 'raider', B: 'beams', E: 'rush' };
+/** Seats whose fights are led by the game's own code. */
+const OWN = new Set(['r', 'N', 'G']);
 const typeCost = (t: ModuleType) => cost(t);
 
-export function race({ seed, lineup, minutes }: RaceJob): RaceReport {
+export function race({ seed, lineup: seated, minutes }: RaceJob): RaceReport {
+  const lineup = turned(seated, seed);
   const players = new Map<number, Player>();
   [...lineup].forEach((c, seat) => {
     if (SCRIPTS[c]) players.set(seat, newPlayer(PLANS[SCRIPTS[c]]));
   });
-  const each = [...lineup].map(() => ({ destroyed: 0, value: 0, silenced: 0, back: [] as number[], open: 0, steel: 0, crippled: 0, reliefs: 0, second: 0, raids: 0, guns: 0, firstGun: null as number | null, project: 0, waits: {} as Waits, resting: 0 }));
+  const each = [...lineup].map(() => ({ destroyed: 0, value: 0, silenced: 0, back: [] as number[], open: 0, steel: 0, crippled: 0, reliefs: 0, second: 0, raids: 0, guns: 0, firstGun: null as number | null, project: 0, waits: {} as Waits, resting: 0, arranged: null as number | null, refused: [] as string[] }));
   const fights: Fight[] = [];
   const open = new Map<number, { fight: Fight; mine: Watch; other: Watch; since: number }>();
   const could = [...lineup].map(() => false);
@@ -167,6 +177,7 @@ export function race({ seed, lineup, minutes }: RaceJob): RaceReport {
         });
       for (const [seat, p] of players) seatPlayer(state, seat, p);
       [...lineup].forEach((c, seat) => {
+        if (c === 'N' || c === 'G') lead(state, seat, c === 'G', each[seat] as Tried);
         if (c !== 'P') return;
         const corp = state.corps[seat];
         corp.human = true;
@@ -183,7 +194,7 @@ export function race({ seed, lineup, minutes }: RaceJob): RaceReport {
       });
       // Fights that rivals picked in the last step.
       state.corps.forEach((corp, seat) => {
-        const war = lineup[seat] === 'r' ? (corp.mind as Mind).war : null;
+        const war = OWN.has(lineup[seat]) ? (corp.mind as Mind).war : null;
         if (!war || open.has(seat)) return;
         const mine = state.hulls.find((h) => h.id === war.ship),
           foe = state.hulls.find((h) => h.id === war.target);

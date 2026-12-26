@@ -24,7 +24,7 @@ export interface Tuning {
   /** Repairs, in points of strength a second for the module under fire. */
   mend: number;
 }
-export const TUNING: Tuning = { haul: 100, stored: 0.7, steps: 240, open: 3, reach: 0.04, mend: 0 };
+export const TUNING: Tuning = { haul: 70, stored: 0.8, steps: 240, open: 3, reach: 0.04, mend: 0 };
 
 interface Gun {
   damage: number;

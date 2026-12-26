@@ -9,6 +9,9 @@ import { def } from './ships';
 const BILLS = { bom: { warpCore: {}, manifold: {}, warpGnc: {} } };
 export function shuffle(start: readonly Placed[], roll: () => number, rounds: number, judge: ((modules: readonly Placed[]) => number) | null, box = { w: 16, h: 16 }): Placed[] {
   let now = start.map((m) => ({ ...m }));
+  // It may always be as large as it was, or nothing would ever change.
+  const old = boundsOf(now);
+  const room = { w: Math.max(box.w, old.w), h: Math.max(box.h, old.h) };
   let score = judge ? judge(now) : 0;
   let best = now,
     most = score;
@@ -33,7 +36,7 @@ export function shuffle(start: readonly Placed[], roll: () => number, rounds: nu
       a.y += Math.floor(roll() * 3) - 1;
     }
     const size = boundsOf(next);
-    if (size.w > box.w || size.h > box.h || !inspect(next, BILLS).operational) continue;
+    if (size.w > room.w || size.h > room.h || !inspect(next, BILLS).operational) continue;
     if (!judge) {
       now = best = next;
       continue;

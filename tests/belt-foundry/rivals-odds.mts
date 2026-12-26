@@ -1,7 +1,7 @@
 /**
  * How often a rival's guess at who wins a fight is right, on ships it never saw. Changes nothing in the game.
  *
- *   npx tsx tests/belt-foundry/rivals-odds.mts --seeds 101-340 [--ways today|best] [--fit]
+ *   npx tsx tests/belt-foundry/rivals-odds.mts --seeds 101-340 [--ways stay|today|best] [--fit]
  *
  * Each seed makes two random ships and one duel. The guesses are made from the view of one seat, at the start and
  * after 20 seconds. `--fit` tries other values for the forecast on these seeds. Never use it on seeds kept back.
@@ -20,7 +20,11 @@ import { MAIN, MAIN_HEAVY, MAIN_HEAVY_NEW, MAIN_NEW, WARDEN, WARDEN_NEW, cost } 
 
 interface Job {
   seed: number;
-  ways: 'today' | 'best';
+  /**
+   * `stay`: both shoot until one is silent, so no guess has a hand in the result. With `today` and `best`
+   * a ship breaks off when its own guess is bad, and that makes the guess right.
+   */
+  ways: 'stay' | 'today' | 'best';
 }
 type Look = Pick<ShipView, 'x' | 'y' | 'pivot' | 'heading' | 'modules'>;
 interface Answer extends DuelReport {
@@ -81,7 +85,7 @@ function play({ seed, ways }: Job): Answer {
     b = someShip(roll);
   for (let i = 0; i < 50 && (arms(a.modules) / arms(b.modules) > 2.5 || arms(a.modules) / arms(b.modules) < 0.4); i++) (a = someShip(roll)), (b = someShip(roll));
   const looks: Answer['looks'] = [];
-  const lead = ways === 'today' ? today : better({ ready: true, aim: 'soonest', off: 'forecast' });
+  const lead = ways === 'today' ? today : ways === 'stay' ? better({ ready: false, aim: 'list', off: 'never' }) : better({ ready: true, aim: 'soonest', off: 'forecast' });
   const trim = ({ x, y, pivot, heading, modules }: ShipView): Look => ({ x, y, pivot, heading, modules: Object.fromEntries(Object.entries(modules).map(([id, m]) => [id, { type: m.type, x: m.x, y: m.y, rot: m.rot, health: m.health }])) as Look['modules'] });
   const watched = (): Captain => {
     const captain = lead();
@@ -101,7 +105,7 @@ function play({ seed, ways }: Job): Answer {
 if (process.argv[2] === 'work') await work(play);
 else {
   const seeds = range(option('seeds', '101-340'));
-  const ways = option('ways', 'best') as Job['ways'];
+  const ways = option('ways', 'stay') as Job['ways'];
   const jobs = seeds.map((seed): Job => ({ seed, ways }));
   const answers = await runAll<Job, Answer>(fileURLToPath(import.meta.url), jobs, option('out', '/tmp/lab/rivals/odds.jsonl'), { at: Number(option('jobs', '2')) });
   const all = jobs.map((j) => answers.get(JSON.stringify(j))!);
@@ -113,20 +117,30 @@ else {
   };
   const guess = (t: Tuning) => (l: Answer['looks'][0]) => foresee(l.we as ShipView, l.they as ShipView, t).score;
   const rows: string[][] = [];
+  const value = (l: Answer['looks'][0]) => Math.log((arms(Object.values(l.we.modules)) + 1) / (arms(Object.values(l.they.modules)) + 1));
+  /** Right with the first guess and with the second, on the same fights: the difference and its interval. */
+  const against = (look: 0 | 1, one: (l: Answer['looks'][0]) => number, two: (l: Answer['looks'][0]) => number) => {
+    const list = decided.filter((r) => r.looks[look]).map((r) => [Number(one(r.looks[look]) > 0 === (r.winner === 'a')) - Number(two(r.looks[look]) > 0 === (r.winner === 'a'))]);
+    const { mean, low, high } = interval(list);
+    return `${percent(mean)} (${percent(low)} to ${percent(high)})`;
+  };
   const judge = (name: string, look: 0 | 1, read: (l: Answer['looks'][0]) => number) => {
-    const list = decided.filter((r) => r.looks[look]).map((r) => ({ score: read(r.looks[look]), won: r.winner === 'a' }));
+    const list = decided.filter((r) => r.looks[look]).map((r) => ({ score: read(r.looks[look]), won: r.winner === 'a', close: Math.abs(value(r.looks[look])) < Math.log(4 / 3) }));
+    const close = list.filter((l) => l.close);
     const sure = [...list].sort((a, b) => Math.abs(b.score) - Math.abs(a.score)).slice(0, Math.floor(list.length / 2));
     // Of the fights it would take, how many does it win? And how many good ones does it let go?
     const takes = list.filter((l) => l.score > 0);
-    rows.push([name, look ? 'after 20 s' : 'at the start', show(list.map((l) => l.score > 0 === l.won)), show(sure.map((l) => l.score > 0 === l.won)), `${takes.filter((l) => l.won).length} of ${takes.length}`, `${list.filter((l) => l.won && l.score <= 0).length} of ${list.filter((l) => l.won).length}`]);
+    rows.push([name, look ? 'after 20 s' : 'at the start', show(list.map((l) => l.score > 0 === l.won)), show(sure.map((l) => l.score > 0 === l.won)), show(close.map((l) => l.score > 0 === l.won)), `${takes.filter((l) => l.won).length} of ${takes.length}`, `${list.filter((l) => l.won && l.score <= 0).length} of ${list.filter((l) => l.won).length}`]);
   };
   console.log(`${all.length} duels, ${decided.length} decided: ${decided.filter((r) => r.winner === 'a').length} by the first ship. Nobody won in ${all.length - decided.length}, no shot in ${all.filter((r) => !r.sides[0].shots && !r.sides[1].shots).length}, audit ${all.filter((r) => r.audit).length}.\n`);
   for (const look of [0, 1] as const) {
     judge("today's odds", look, (l) => Math.log(l.odds + 1e-9));
-    judge('value of guns and shields only', look, (l) => Math.log((arms(Object.values(l.we.modules)) + 1) / (arms(Object.values(l.they.modules)) + 1)));
+    judge('value of guns and shields only', look, value);
     judge('forecast', look, guess(TUNING));
   }
-  table(['Guess', 'When', 'Right', 'Right in the half it is surest about', 'Wins of the fights it would take', 'Wins it lets go'], rows);
+  table(['Guess', 'When', 'Right', 'Right in the half it is surest about', 'Right when guns and shields cost about the same', 'Wins of the fights it would take', 'Wins it lets go'], rows);
+  const odds = (l: Answer['looks'][0]) => Math.log(l.odds + 1e-9);
+  for (const look of [0, 1] as const) console.log(`Forecast more often right than today's odds ${look ? 'after 20 s' : 'at the start'}: ${against(look, guess(TUNING), odds)}`);
   if (process.argv.includes('--fit')) {
     const results: { t: Tuning; right: number }[] = [];
     const tries: Tuning[] = [];
