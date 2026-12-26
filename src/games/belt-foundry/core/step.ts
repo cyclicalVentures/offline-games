@@ -5,6 +5,7 @@ import { runCrew } from './crew';
 import { forsake } from './damage';
 import { forget } from './events';
 import { runFlight } from './flight';
+import { runFreight } from './freight';
 import { runIndustry } from './industry';
 import { notify } from './notices';
 import { runPhysics } from './physics';
@@ -25,6 +26,7 @@ export function step(state: State) {
   countPosts(state);
   forget(state);
   runWorld(state);
+  runFreight(state);
   runFlight(state);
   runPhysics(state);
   runSight(state);

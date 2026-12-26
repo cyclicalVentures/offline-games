@@ -79,7 +79,7 @@ export function upgrade(state: State) {
     for (const entry of [...account.closed, ...account.fills]) entry.station = 0;
   }
   state.ledger.stations = [{ start: all, brought: bag(), taken: bag() }];
-  for (const contract of state.contracts) contract.station = 0;
+  state.freight = { next: 1, trips: [] };
   for (const book of state.books) {
     for (const order of [...book.bids, ...book.asks, ...book.stops]) order.station = 0;
     book.trades = book.trades.map(([tick, price, qty, side]) => [tick, price, qty, side, 0]);
@@ -174,6 +174,7 @@ export function newMatch({ match, seed, players, practice = false }: Setup, plan
     books: newBooks(),
     sequence: 1,
     contracts: [],
+    freight: { next: 1, trips: [] },
     shots: [],
     nextShot: 1,
     events: { next: 1, list: [] },

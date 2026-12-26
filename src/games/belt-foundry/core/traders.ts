@@ -4,7 +4,7 @@ import { cancelOrder, freeCash, freeGoods, freeSpace, newAccount, ordersOf, plac
 import { notify } from './notices';
 import { below, between } from './random';
 import { CONTRACTS, MAKERS, QUANTS } from './rules';
-import type { Account, Contract, Order, State } from './state';
+import type { Account, Contract, State } from './state';
 
 /** What a market maker believes a good is worth, and the last public trade it learned from. */
 interface MakerMemory {
@@ -85,14 +85,13 @@ export function ladder(
   held: number,
   side: 'buy' | 'sell',
   most: number,
-  target = memory.target[good],
 ): [price: number, qty: number][] {
   const step = priceStep(good);
   const levels: [number, number][] = [];
   for (let i = 1; i <= most; i++) {
     const at = marginal(
       memory.anchor[good],
-      target,
+      memory.target[good],
       side === 'sell' ? held - i + 0.5 : held + i - 0.5,
     );
     const price =
@@ -107,47 +106,59 @@ export function ladder(
   return levels;
 }
 
-/** Quotes one good at every station, for the goods that lie there. */
+/** Units at a price and the station where they lie. */
+type Offer = [price: number, qty: number, station: number];
+/** Each price gets goods from every station, as much as lies there compared to the others. */
+function spread(levels: [price: number, qty: number][], stock: readonly number[]): Offer[] {
+  const used = stock.map(() => 0);
+  return levels.flatMap(([price, qty]) => {
+    const from = stock.map(() => 0);
+    for (let i = 0; i < qty; i++) {
+      let best = 0;
+      stock.forEach((n, s) => {
+        if (n / (used[s] + 1) > stock[best] / (used[best] + 1)) best = s;
+      });
+      used[best]++;
+      from[best]++;
+    }
+    return from.map((n, station): Offer => [price, n, station]).filter(([, n]) => n);
+  });
+}
+/** Quotes one good: the same prices for everybody, wherever the goods lie. */
 function offer(state: State, owner: number, account: Account, good: number) {
   const memory = account.memory as MakerMemory;
-  if (!memory.target[good]) return;
+  const target = memory.target[good];
+  if (!target) return;
   learn(state, account, memory, good);
-  const orders = [...ordersOf(state, owner)].filter((o) => o.good === good);
-  account.stock.forEach((_, station) =>
-    quote(state, owner, account, good, station, orders.filter((o) => o.station === station)),
-  );
-}
-function quote(state: State, owner: number, account: Account, good: number, station: number, mine: Order[]) {
-  const memory = account.memory as MakerMemory;
-  const stations = account.stock.length;
-  const target = shareOf(memory.target[good], good, station, stations);
-  const held = account.stock[station][good];
+  const mine = [...ordersOf(state, owner)].filter((o) => o.good === good);
+  const there = account.stock.map((here) => here[good]);
+  const held = there.reduce((sum, n) => sum + n, 0);
   /** How many units it quotes on each side. */
-  const wide = Math.max(Math.ceil(10 / stations), Math.round(target * 0.6));
-  const asks = ladder(memory, good, held, 'sell', Math.min(held, wide), target);
-  // Spread the money over everything it deals in, everywhere.
-  const budget = account.cash / 6 / stations;
-  const bids: [number, number][] = [];
+  const wide = Math.max(10, Math.round(target * 0.6));
+  const asks = spread(ladder(memory, good, held, 'sell', Math.min(held, wide)), there);
+  // Spread the money over everything it deals in.
+  const budget = account.cash / 6;
+  const bids: Offer[] = [];
   let spend = 0;
-  for (const [price, qty] of ladder(memory, good, held, 'buy', wide, target)) {
+  for (const [price, qty] of ladder(memory, good, held, 'buy', wide)) {
     const n = Math.min(qty, Math.floor((budget - spend) / price));
     if (n <= 0) break;
     spend += n * price;
-    bids.push([price, n]);
+    bids.push([price, n, 0]);
     if (n < qty) break;
   }
-  const same = (side: 'buy' | 'sell', wanted: [number, number][]) => {
+  const same = (side: 'buy' | 'sell', wanted: Offer[]) => {
     const now = mine.filter((o) => o.side === side);
     return (
       now.length === wanted.length &&
-      now.every((o, i) => o.limit === wanted[i][0] && o.qty - o.filled === wanted[i][1])
+      now.every((o, i) => o.limit === wanted[i][0] && o.qty - o.filled === wanted[i][1] && o.station === wanted[i][2])
     );
   };
   if (same('sell', asks) && same('buy', bids)) return;
   for (const order of mine) cancelOrder(state, owner, order.id);
-  for (const [limit, qty] of asks)
+  for (const [limit, qty, station] of asks)
     placeOrder(state, owner, { kind: 'limit', side: 'sell', good, station, qty, limit, stop: null, maxSpend: null });
-  for (const [limit, qty] of bids) {
+  for (const [limit, qty, station] of bids) {
     const n = Math.min(qty, freeSpace(state, owner), Math.floor(freeCash(account) / limit));
     if (n > 0)
       placeOrder(state, owner, {
@@ -199,18 +210,18 @@ function speculate(state: State, owner: number, account: Account, good: number) 
     (c) => c.good === good && (c.state === 'announced' || c.state === 'open') && c.filled < c.qty,
   );
   const fair = news ? Math.max(memory.fair[good], Math.round(news.price * 0.9)) : memory.fair[good];
-  // It sells where its goods lie, and buys at the station with the cheapest offer.
-  const free = account.stock.map((_, station) => Math.max(0, freeGoods(state, owner, station, good)));
+  const free = account.stock.map((_, station) => freeGoods(state, owner, station, good));
   const held = free.reduce((sum, n) => sum + n, 0);
-  const bid = book.bids.find((o) => free[o.station] > 0),
+  const [bid] = book.bids,
     [ask] = book.asks;
-  if (bid && bid.owner !== owner) {
+  if (bid && held > 0 && bid.owner !== owner) {
     const old = state.tick - memory.bought[good] > 3000;
     const profit =
       bid.limit! >= memory.paid[good] * (1 + memory.margin) ||
       (news?.state === 'open' && bid.limit! > memory.paid[good]);
     if (profit || (old && bid.limit! >= memory.paid[good] * 0.8)) {
-      hit(state, owner, 'sell', good, bid.station, Math.min(free[bid.station], 12), bid.limit!);
+      const most = Math.max(...free);
+      hit(state, owner, 'sell', good, free.indexOf(most), Math.min(most, 12), bid.limit!);
       return;
     }
   }
@@ -257,7 +268,7 @@ function runContracts(state: State) {
         kind: 'limit',
         side: 'buy',
         good: contract.good,
-        station: contract.station,
+        station: 0,
         qty: contract.qty,
         limit: contract.price,
         stop: null,
@@ -283,11 +294,14 @@ function runContracts(state: State) {
       cancelOrder(state, owner, order.id);
     }
     // Goods leave the belt and unspent money returns to the buyer.
-    const here = account.stock[contract.station];
-    const n = Math.min(contract.filled, here[contract.good]);
-    here[contract.good] -= n;
-    state.ledger.exported[contract.good] += n;
-    state.ledger.stations[contract.station].taken[contract.good] += n;
+    let rest = contract.filled;
+    account.stock.forEach((here, station) => {
+      const n = Math.min(rest, here[contract.good]);
+      rest -= n;
+      here[contract.good] -= n;
+      state.ledger.exported[contract.good] += n;
+      state.ledger.stations[station].taken[contract.good] += n;
+    });
     account.capacity -= contract.qty;
     const back = contract.qty * contract.price - contract.spent;
     account.cash -= back;
@@ -325,7 +339,7 @@ function nextContract(state: State): Contract {
   );
 }
 export function contractFor(
-  state: Pick<State, 'contracts' | 'world'>,
+  state: Pick<State, 'contracts'>,
   good: Good,
   qty: number,
   over: number,
@@ -335,12 +349,9 @@ export function contractFor(
 ): Contract {
   const g = indexOf[good];
   const step = priceStep(g);
-  const id = Math.max(0, ...state.contracts.map((c) => c.id)) + 1;
   return {
-    id,
+    id: Math.max(0, ...state.contracts.map((c) => c.id)) + 1,
     good: g,
-    // Each buyer comes to one station, by turns.
-    station: id % state.world.stations.length,
     qty,
     filled: 0,
     price: Math.round((reference[g] * over) / step) * step,

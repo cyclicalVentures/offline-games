@@ -131,8 +131,8 @@ describe('goods at several stations', () => {
     expect(asks.map(([p]) => p)).toEqual([...asks.map(([p]) => p)].sort((a, b) => a - b));
     expect([...new Set(asks.map(([, , s]) => s))].sort()).toEqual([0, 1]);
     expect(depth.asks).toHaveLength(2);
-    const here = quote({ ...viewFor(state, 0).market.iron }, 'buy', 1, 1e4);
-    expect(here.filled).toBe(depth.asks[1]);
+    const all = quote({ ...viewFor(state, 0).market.iron }, 'buy', 1, 1e4);
+    expect(all).toMatchObject({ filled: depth.asks[0] + depth.asks[1], apart: depth.asks[0] });
   });
 
   it('a match with stations is not changed by what brings older ones into shape', () => {

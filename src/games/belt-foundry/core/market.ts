@@ -1,6 +1,7 @@
-import { GOODS, TICK_RATE, type OrderKind, type RejectCode, type Side, type Unfilled } from '../shared';
+import { GOODS, TICK_RATE, type Level, type OrderKind, type RejectCode, type Side, type Unfilled } from '../shared';
 import { bag, total, type Bag } from './bag';
 import { claimsOf } from './claims';
+import { send, underWay } from './freight';
 import { notify } from './notices';
 import { countTrade } from './tally';
 import type { Account, Book, Order, State } from './state';
@@ -168,11 +169,22 @@ function report(state: State, order: Order) {
   });
 }
 
-/** Trades with the best offers at its station for as long as it can, and returns what stopped it. */
+/** The best offer, wherever it lies. At the same price a company gets first what lies where it wants to fetch it. */
+function bestFor(state: State, order: Order, others: readonly Order[]): Order | undefined {
+  const [best] = others;
+  if (order.side === 'buy' && state.corps[order.owner])
+    for (const other of others) {
+      if (other.limit !== best.limit) break;
+      if (other.station === order.station) return other;
+    }
+  return best;
+}
+
+/** Trades with the best offers for as long as it can, and returns what stopped it. */
 function match(state: State, book: Book, order: Order, queue: Order[]): Unfilled | null {
   const others = order.side === 'buy' ? book.asks : book.bids;
   while (open(order)) {
-    const resting = others.find((o) => o.station === order.station);
+    const resting = bestFor(state, order, others);
     if (!resting) return 'noOffers';
     const price = resting.limit!;
     if (order.limit !== null && (order.side === 'buy' ? price > order.limit : price < order.limit))
@@ -184,13 +196,13 @@ function match(state: State, book: Book, order: Order, queue: Order[]): Unfilled
     const untouched = !resting.filled;
     fill(state, order, resting, n, price);
     fill(state, resting, order, n, price);
-    record(state, book, order, n, price);
+    record(state, book, order.side, order.side === 'buy' ? resting.station : order.station, n, price);
     if (untouched || !open(resting)) report(state, resting);
     if (!open(resting)) {
       others.splice(others.indexOf(resting), 1);
       close(state, resting, 'filled');
     }
-    const woken = book.stops.filter((s) => s.station === order.station && (s.side === 'buy' ? price >= s.stop! : price <= s.stop!));
+    const woken = book.stops.filter((s) => (s.side === 'buy' ? price >= s.stop! : price <= s.stop!));
     if (woken.length) {
       book.stops = book.stops.filter((s) => !woken.includes(s));
       for (const { owner, good, stop } of woken)
@@ -201,8 +213,12 @@ function match(state: State, book: Book, order: Order, queue: Order[]): Unfilled
   return null;
 }
 
+/** The only place where goods and money change hands. Both sides of a trade go through it, one after the other. */
 function fill(state: State, order: Order, other: Order, n: number, price: number) {
-  countTrade(state, order, other.owner, n, price);
+  const [buyer, seller] = order.side === 'buy' ? [order, other] : [other, order];
+  const from = seller.station,
+    to = state.corps[buyer.owner] ? buyer.station : from;
+  countTrade(state, order.owner, other.owner, order.side === 'buy', { good: order.good, n, price, from, to });
   const account = state.accounts[order.owner];
   const cash = n * price;
   if (order.side === 'buy') {
@@ -210,11 +226,13 @@ function fill(state: State, order: Order, other: Order, n: number, price: number
     order.hold -= release;
     account.cashHeld -= release;
     account.cash -= cash;
-    account.incoming -= n;
-    account.stock[order.station][order.good] += n;
+    if (from === to) {
+      account.incoming -= n;
+      account.stock[to][order.good] += n;
+    } else send(state, order.owner, order.good, n, from, to);
   } else {
-    account.held[order.station][order.good] -= n;
-    account.stock[order.station][order.good] -= n;
+    account.held[from][order.good] -= n;
+    account.stock[from][order.good] -= n;
     account.cash += cash;
   }
   order.filled += n;
@@ -233,7 +251,7 @@ function fill(state: State, order: Order, other: Order, n: number, price: number
   if (account.fills.length > KEEP_FILLS) account.fills.shift();
 }
 
-function record(state: State, book: Book, { side, station }: Order, qty: number, price: number) {
+function record(state: State, book: Book, side: Side, station: number, qty: number, price: number) {
   book.last = { price, qty, tick: state.tick };
   book.volume += qty;
   book.trades.push([state.tick, price, qty, side, station]);
@@ -278,26 +296,31 @@ export function cancelOrder(state: State, owner: number, id: number): boolean {
   return false;
 }
 
-/** Total units at each price and station, best first, with up to `levels` prices for every station. */
-export function depth(orders: readonly Order[], levels: number): [price: number, qty: number, station: number][] {
-  const found: [number, number, number][] = [];
-  const last: [number, number, number][] = [];
-  const count: number[] = [];
+/** Total units at the best `levels` prices, best first. What is on offer is told apart by the station where it lies. */
+export function depth(orders: readonly Order[], levels: number): Level[] {
+  const found: Level[] = [];
+  let same: Level[] = [];
   for (const order of orders) {
-    const { station } = order;
-    if (last[station]?.[0] === order.limit) last[station][1] += open(order);
-    else if ((count[station] ?? 0) < levels) {
-      found.push((last[station] = [order.limit!, open(order), station]));
-      count[station] = (count[station] ?? 0) + 1;
+    const { side, limit, station } = order;
+    if (same[0]?.[0] !== limit) {
+      if (!levels--) break;
+      same = [];
+    }
+    const row = same.find((l) => side === 'buy' || l[2] === station);
+    if (row) row[1] += open(order);
+    else {
+      const level: Level = side === 'buy' ? [limit!, open(order)] : [limit!, open(order), station];
+      same.push(level);
+      found.push(level);
     }
   }
   return found;
 }
 
-/** All units on one side of a book, for each station. */
+/** All units that are wanted, in one number, or that are on offer at each station. */
 export function depthOf(orders: readonly Order[], stations: number): number[] {
-  const sum = Array<number>(stations).fill(0);
-  for (const order of orders) sum[order.station] += open(order);
+  const sum = Array<number>(orders[0]?.side === 'buy' ? 1 : stations).fill(0);
+  for (const order of orders) sum[order.side === 'buy' ? 0 : order.station] += open(order);
   return sum;
 }
 
@@ -315,6 +338,7 @@ export function marketProblems(state: State): string[] {
         incoming += open(order);
       } else held[order.station][order.good] += open(order);
     }
+    for (const { n } of underWay(state, owner)) incoming += n;
     if (cash !== account.cashHeld)
       problems.push(`account ${owner} holds ${account.cashHeld}, orders ${cash}`);
     if (incoming !== account.incoming)
@@ -333,9 +357,7 @@ export function marketProblems(state: State): string[] {
       problems.push(`account ${owner} is over capacity`);
   });
   state.books.forEach((book, good) => {
-    for (const { station, limit } of book.bids)
-      if (limit! >= (book.asks.find((o) => o.station === station)?.limit ?? Infinity))
-        problems.push(`${GOODS[good]} book is crossed at station ${station}`);
+    if ((book.bids[0]?.limit ?? -1) >= (book.asks[0]?.limit ?? Infinity)) problems.push(`${GOODS[good]} book is crossed`);
     for (const side of [book.bids, book.asks])
       for (let i = 1; i < side.length; i++)
         if (!better(side[i - 1], side[i])) problems.push(`${GOODS[good]} book is out of order`);

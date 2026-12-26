@@ -52,6 +52,8 @@ export interface State {
   /** Time priority for the next order on any book. */
   sequence: number;
   contracts: Contract[];
+  /** Only used with more than one station. */
+  freight: { next: number; trips: Trip[] };
   shots: Shot[];
   /** Only with a quasar. */
   bolts?: Bolt[];
@@ -440,11 +442,11 @@ export interface Account {
   kind: 'corp' | 'maker' | 'quant' | 'institution';
   cash: number;
   cashHeld: number;
-  /** What lies at each station, in the order of `world.stations`. Only bots, trades and contracts at a station change it. */
+  /** What lies at each station, in the order of `world.stations`. Only bots, trades, contracts and freighters change it. */
   stock: Bag[];
   /** Promised to open sell orders there. */
   held: Bag[];
-  /** Space kept for open buy orders. */
+  /** Space kept for open buy orders and for what freighters bring. */
   incoming: number;
   /** For the goods at all stations together. */
   capacity: number;
@@ -463,7 +465,7 @@ export interface Order {
   kind: OrderKind;
   side: Side;
   good: number;
-  /** The station where the goods lie and stay. It only trades with orders there. */
+  /** Where the goods of a sale lie, and where a company fetches what it buys. Traders take what they buy where it lies. */
   station: number;
   qty: number;
   filled: number;
@@ -500,11 +502,20 @@ export interface Book {
   trades: [tick: Tick, price: number, qty: number, side: Side, station: number][];
   candles: [start: Tick, open: number, high: number, low: number, close: number, volume: number][];
 }
+/** A freighter from one station to the other, from when it begins to load. It belongs to nobody, and nothing can touch it. */
+export interface Trip {
+  id: number;
+  from: number;
+  to: number;
+  left: Tick;
+  due: Tick;
+  /** Everything it carried is in the depot. */
+  landed?: true;
+  loads: { owner: number; good: number; n: number }[];
+}
 export interface Contract {
   id: number;
   good: number;
-  /** Where it buys. */
-  station: number;
   qty: number;
   filled: number;
   price: number;
@@ -568,6 +579,6 @@ export interface Ledger {
   energyMade: number;
   energyUsed: number;
   energyLost: number;
-  /** What lay at each station when the match began, and what was brought there and taken away since. Trades change none of it. */
+  /** What lay at each station when the match began, and what was brought there and taken away since, by bots or freighters. */
   stations: { start: Bag; brought: Bag; taken: Bag }[];
 }
