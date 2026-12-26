@@ -28,6 +28,7 @@
   justify-content: center;
   gap: 4px;
   padding: 4px 0;
+  container-type: inline-size;
 }
 .bf .drydock footer .grow {
   max-width: 350px;
@@ -317,6 +318,20 @@
 .bf .console .drydock footer button {
   flex: none;
 }
+/* Icons stand above the words where there is less room. */
+@media (max-width: 740px) {
+  .bf .console .drydock footer button:not([title]) {
+    flex-direction: column;
+    gap: 0;
+    padding: 2px 6px;
+  }
+}
+/* Two fingers zoom as well, so these go first. */
+@container (max-width: 540px) {
+  .bf .drydock footer button:is([data-do='outGrid'], [data-do='inGrid']) {
+    display: none;
+  }
+}
 @media (max-width: 675px) {
   .bf .drydock {
     grid-template-columns: 181px minmax(0, 1fr);
@@ -326,9 +341,6 @@
   }
   .bf .console .drydock :is(header, footer) button {
     padding-inline: 6px;
-  }
-  .bf .drydock footer button:not([title]) svg {
-    display: none;
   }
   .bf .console .partrow [data-part] img {
     width: 30px;
