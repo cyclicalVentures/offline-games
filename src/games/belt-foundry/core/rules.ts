@@ -148,10 +148,59 @@ export interface MapPlan {
   zone: number;
   home: readonly HomeRock[];
   fields: readonly Field[];
+  /** Room between a protected area and every rock but those of a start. These rocks keep it for good, whatever pushes them. */
+  off?: number;
+  /** Layouts are compared by the shared ore this near to each start. Without it, by all of it. */
+  near?: number;
+  /** Ground everybody wants, between each start and its neighbours, beside the way to the depot. */
+  between?: {
+    /** For every start: those on one side of it, and those on the other. */
+    rocks: readonly [readonly Omit<HomeRock, 'far'>[], readonly Omit<HomeRock, 'far'>[]];
+    /** From the straight way to the depot to the middle of a group. */
+    beside: number;
+    /** A group is at least this far from the depot, and this wide. */
+    out: number;
+    wide: number;
+  };
 }
+/**
+ * From the border of a protected area to the nearest edge of a rock from outside: the longest reach of a
+ * drill and half of a large ship, so that nobody digs out there from where they cannot be shot at.
+ */
+export const KEEP_OFF = 40 * CELL;
 /** The practice game, and every match that began under rules 20 or older. */
 export const FIRST_MAP: MapPlan = { radius: 1000 * CELL, ring: 600 * CELL, zone: 110 * CELL, home: FIRST_HOME, fields: FIELDS };
-export const MAP: MapPlan = { ...FIRST_MAP };
+/** Rocks around every start since rules 21: enough for a first factory and a radar, not for the project. */
+const HOME: readonly HomeRock[] = [
+  { ore: { iron: 3, carbon: 1 }, radius: 5.8, share: 0.41, far: 30 * CELL },
+  { ore: { carbon: 3, ice: 1 }, radius: 4.6, share: 0.4, far: 40 * CELL },
+  { ore: { copper: 2, silica: 3 }, radius: 5.2, share: 0.42, far: 48 * CELL },
+];
+export const MAP: MapPlan = {
+  radius: 750 * CELL,
+  ring: 450 * CELL,
+  zone: 75 * CELL,
+  home: HOME,
+  fields: FIELDS,
+  off: KEEP_OFF,
+  near: 350 * CELL,
+  // What used to lie in the zones.
+  between: {
+    rocks: [
+      [
+        { ore: { iron: 3, carbon: 1 }, radius: 7.5, share: 0.44 },
+        { ore: { carbon: 1 }, radius: 5, share: 0.42 },
+      ],
+      [
+        { ore: { copper: 1, silica: 1 }, radius: 7.2, share: 0.44 },
+        { ore: { carbon: 1, ice: 1 }, radius: 5.2, share: 0.44 },
+      ],
+    ],
+    beside: 115 * CELL,
+    out: 185 * CELL,
+    wide: 34 * CELL,
+  },
+};
 /** Stellium lies on its own, in the middle of ordinary rock. */
 export const RARE = { rocks: 6, radius: [6, 8] as [number, number], share: 0.12, ring: [0.45, 0.85] as [number, number] };
 export const WRECKS: readonly Stock[] = [

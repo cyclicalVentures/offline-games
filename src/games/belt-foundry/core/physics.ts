@@ -15,7 +15,8 @@ import {
   type Cell,
 } from '../shared';
 import { loadOf, planOf } from './hull';
-import type { Body, Hull, Rock, State } from './state';
+import { KEEP_OFF } from './rules';
+import type { Body, Hull, Rock, State, World } from './state';
 
 /**
  * Ships, stations, rocks and wrecks are solid. They have weight and turning
@@ -40,6 +41,9 @@ const REST = 25,
   REST_SPIN = 20;
 
 export const isRock = (body: Body): body is Rock => 'rows' in body;
+const roams = (body: Body) => isRock(body) && !!body.roams;
+/** What `driftOf` needs to know of a rock. */
+export const sizeOf = (rock: Rock) => (rock.roams ? rockShape(rock).radius : 0);
 
 /** What the contact code needs to know about a body. */
 export interface Shape {
@@ -171,45 +175,55 @@ export function runPhysics(state: State) {
   for (const { body, awake } of all) if (awake) body.moved = state.tick;
 }
 
-/** Where a drifting rock comes to rest if nothing touches it, and after how many ticks. */
-export function driftOf(from: Cell, vx: number, vy: number, edge: number): Cell & { ticks: number } {
-  let { x, y } = from,
-    ticks = 0;
-  for (;;) {
-    vx *= 1 - 0.1 / ROCK_DRAG;
-    vy *= 1 - 0.1 / ROCK_DRAG;
-    if (Math.abs(vx) + Math.abs(vy) < REST) return { x, y, ticks };
-    ticks++;
-    x += vx * 0.1;
-    y += vy * 0.1;
-    const far = Math.sqrt(x * x + y * y);
-    if (far <= edge) continue;
-    x *= edge / far;
-    y *= edge / far;
-    const out = (vx * x + vy * y) / edge;
-    if (out <= 0) continue;
-    vx -= (out * x) / edge;
-    vy -= (out * y) / edge;
+/**
+ * Where a drifting rock comes to rest if nothing touches it, and after how many ticks.
+ * `size` is its radius if it belongs to no start, and 0 if it may lie in a protected area.
+ */
+export function driftOf(world: World, from: Cell, vx: number, vy: number, size: number): Cell & { ticks: number } {
+  const at = { x: from.x, y: from.y, vx, vy };
+  for (let ticks = 0; ; ticks++) {
+    at.vx *= 1 - 0.1 / ROCK_DRAG;
+    at.vy *= 1 - 0.1 / ROCK_DRAG;
+    if (Math.abs(at.vx) + Math.abs(at.vy) < REST) return { x: at.x, y: at.y, ticks };
+    at.x += at.vx * 0.1;
+    at.y += at.vy * 0.1;
+    confine(world, at, size);
   }
 }
 
-function advance(state: State, live: Live) {
-  const { body } = live;
+type Motion = Cell & { vx: number; vy: number };
+/** Nothing leaves the belt, and a rock that belongs to no start slides off the protected areas. */
+function confine({ radius, depot, zones }: World, at: Motion, size: number) {
+  slide(at, 0, 0, radius, 1);
+  if (!size) return;
+  slide(at, depot.x, depot.y, depot.safe + KEEP_OFF + size, -1);
+  for (const zone of zones) slide(at, zone.x, zone.y, zone.radius + KEEP_OFF + size, -1);
+}
+/** Keeps a point inside a circle (1) or outside it (-1) and takes away what speed it has across the line. */
+function slide(at: Motion, x: number, y: number, radius: number, side: 1 | -1) {
+  let dx = at.x - x,
+    dy = at.y - y;
+  const far = Math.sqrt(dx * dx + dy * dy);
+  if (side * (far - radius) <= 0 || !far) return;
+  dx *= radius / far;
+  dy *= radius / far;
+  at.x = x + dx;
+  at.y = y + dy;
+  const across = (at.vx * dx + at.vy * dy) / radius;
+  if (side * across <= 0) return;
+  at.vx -= (across * dx) / radius;
+  at.vy -= (across * dy) / radius;
+}
+
+function advance({ world }: State, live: Live) {
+  const { body, shape } = live;
   body.spin = Math.max(-TOP_SPIN, Math.min(TOP_SPIN, body.spin));
-  live.cx += body.vx * DT;
-  live.cy += body.vy * DT;
-  // Nothing leaves the belt.
-  const far = Math.sqrt(live.cx * live.cx + live.cy * live.cy);
-  const edge = state.world.radius;
-  if (far > edge) {
-    live.cx *= edge / far;
-    live.cy *= edge / far;
-    const out = (body.vx * live.cx + body.vy * live.cy) / edge;
-    if (out > 0) {
-      body.vx -= (out * live.cx) / edge;
-      body.vy -= (out * live.cy) / edge;
-    }
-  }
+  const at = { x: live.cx + body.vx * DT, y: live.cy + body.vy * DT, vx: body.vx, vy: body.vy };
+  confine(world, at, roams(body) ? shape.radius : 0);
+  live.cx = at.x;
+  live.cy = at.y;
+  body.vx = at.vx;
+  body.vy = at.vy;
   if (body.spin) body.heading = wrapHeading(body.heading + body.spin * DT);
   settle(live);
 }

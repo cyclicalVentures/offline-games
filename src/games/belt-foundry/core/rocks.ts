@@ -354,6 +354,7 @@ function breakApart(state: State, rock: Rock, pull: Cell, unwanted: (good: numbe
     const middle = middleOf(shape);
     const at = toWorld(rock, rock.pivot, { x: middle.x + dx * CELL, y: middle.y + dy * CELL });
     const piece = bare(state.nextBody++, rock.kind, at.x, at.y, shape);
+    if (rock.roams) piece.roams = true;
     piece.heading = rock.heading;
     // It drifts off a little, heavier ones less.
     const far = Math.max(1, distance(at.x, at.y, rock.x, rock.y));

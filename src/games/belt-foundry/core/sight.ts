@@ -1,7 +1,7 @@
 import { BARE_SIGHT, distance, sightBy } from '../shared';
 import { planOf, working } from './hull';
 import { notify } from './notices';
-import { driftOf, rockShape } from './physics';
+import { driftOf, rockShape, sizeOf } from './physics';
 import { oresIn, rockOf } from './rocks';
 import { FOG_TILE } from './rules';
 import { operating } from './staff';
@@ -150,7 +150,7 @@ export function discover(state: State, corp: Corp, rock: Rock, live: boolean): F
   delete find.due;
   if (rock.vx || rock.vy) find.drift = [rock.vx, rock.vy];
   else delete find.drift;
-  if (!live) expect(state, find);
+  if (!live) expect(state, find, rock);
   return find;
 }
 /** The last look at a rock, before it goes out of sight. */
@@ -158,12 +158,12 @@ function lose(state: State, find: Find, rock: Rock) {
   find.live = false;
   find.ores = oresIn(rock);
   find.shape = masked(rock.rows);
-  expect(state, find);
+  expect(state, find, rock);
 }
 /** From here on the mark stands where the rock should come to rest, going by the last look and nothing else. */
-function expect(state: State, find: Find) {
+function expect(state: State, find: Find, rock: Rock) {
   if (!find.drift) return;
-  const { x, y, ticks } = driftOf(find, ...find.drift, state.world.radius);
+  const { x, y, ticks } = driftOf(state.world, find, ...find.drift, sizeOf(rock));
   delete find.drift;
   Object.assign(find, { x, y, due: find.seen + ticks });
 }

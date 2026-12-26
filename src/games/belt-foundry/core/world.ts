@@ -16,13 +16,16 @@ interface Layout {
   rocks: Rock[];
 }
 
-/** Tries a few layouts from the seed and keeps the one that treats every start most alike. */
+/** Tries some layouts from the seed and keeps the one that treats every start most alike. */
 export function makeWorld(streams: Streams, seats: number, world: World, people = 0, plan: MapPlan = MAP): Layout {
   let best: Layout | null = null,
     gap = Infinity;
-  for (let attempt = 0; attempt < 8; attempt++) {
+  const { near, zone } = plan;
+  // One start is even by itself. With two or three there are few regions to go round, so it takes more tries.
+  const tries = !near ? 8 : seats === 1 ? 1 : seats < 4 ? 24 : 8;
+  for (let attempt = 0; attempt < tries; attempt++) {
     const layout = draft(streams, seats, world, people, plan);
-    const scores = layout.homes.map((home) => opportunity(home, layout.rocks, plan.zone));
+    const scores = layout.homes.map((home) => (near ? nearby(home, layout.rocks, zone, near) : opportunity(home, layout.rocks, zone)));
     const spreadOf = Math.max(...scores) / Math.max(1, Math.min(...scores));
     if (spreadOf < gap) {
       gap = spreadOf;
@@ -31,6 +34,19 @@ export function makeWorld(streams: Streams, seats: number, world: World, people 
   }
   best!.rocks.forEach((rock, i) => (rock.id = i + 1));
   return best!;
+}
+
+/** Reference value of the shared ore within `near` of a start. What is next to it counts in full, what is that far off not at all. */
+function nearby(home: { x: number; y: number }, rocks: readonly Rock[], zone: number, near: number): number {
+  let sum = 0;
+  for (const rock of rocks) {
+    const far = distance(home.x, home.y, rock.x, rock.y);
+    if (far <= zone || far >= near) continue;
+    let value = 0;
+    oreIn(rock).forEach((n, g) => (value += n * GOOD_INFO[GOODS[g]].reference));
+    sum += value * (1 - far / near);
+  }
+  return sum;
 }
 
 /** Reference value of shared ore, worth less the farther it is from a start and the depot. */
@@ -89,10 +105,11 @@ function draft(streams: Streams, seats: number, world: World, people: number, pl
     }
   });
 
+  const { off = 0 } = plan;
   const clear = (x: number, y: number, room: number) =>
-    distance(x, y, 0, 0) > world.depot.safe + room &&
+    distance(x, y, 0, 0) > world.depot.safe + off + room &&
     distance(x, y, 0, 0) < plan.radius - room &&
-    homes.every((h) => distance(x, y, h.x, h.y) > plan.zone + room) &&
+    homes.every((h) => distance(x, y, h.x, h.y) > plan.zone + off + room) &&
     rocks.every((r) => distance(x, y, r.x, r.y) > room + shapeOf(r).radius);
   const place = (angle: number, wide: number, [low, high]: readonly [number, number], room: number) => {
     let spot = { x: 0, y: 0 };
@@ -104,6 +121,44 @@ function draft(streams: Streams, seats: number, world: World, people: number, pl
     }
     return spot;
   };
+
+  if (plan.between) {
+    const { rocks: groups, beside, out, wide } = plan.between;
+    // Halfway to the next start, so that it is as far for both, unless that is off the way to the depot.
+    const off = Math.min(Math.round(TURN / 2 / seats), Math.round((TURN * 5) / 36));
+    const middle = Math.max(out, beside / sine(off));
+    groups.forEach((group, half) => {
+      const turn = half ? -side * off : side * off;
+      for (const { ore, radius, share } of group) {
+        const model = makeAsteroid(streams, S, 0, 0, 0, radius, share, ore);
+        const at = (home: { angle: number }, x: number, y: number) => {
+          const c = cosine(home.angle),
+            s = sine(home.angle);
+          return { x: x * c - y * s, y: x * s + y * c };
+        };
+        let x = 0,
+          y = 0;
+        for (let i = 0; i < 60; i++) {
+          const a = below(streams, S, TURN);
+          const far = between(streams, S, 0, wide * (1 + i / 20));
+          x = cosine(turn) * middle + cosine(a) * far;
+          y = sine(turn) * middle + sine(a) * far;
+          const spot = at(homes[0], x, y);
+          if (clear(spot.x, spot.y, (radius * 1.3 + GAP) * CELL)) break;
+        }
+        // The same for every start, turned with it.
+        for (const home of homes) {
+          const spot = at(home, x, y);
+          rocks.push({
+            ...structuredClone(model),
+            x: Math.round(spot.x),
+            y: Math.round(spot.y),
+            heading: wrapHeading(model.heading + home.angle),
+          });
+        }
+      }
+    });
+  }
 
   // Every region is rich in one or two materials, so what lies nearby differs from start to start.
   // There is one more of each region for every three companies, so that a full table finds enough.
@@ -155,6 +210,7 @@ function draft(streams: Streams, seats: number, world: World, people: number, pl
     wreck.y = Math.round(wreck.y);
     rocks.push(wreck);
   });
+  if (off) for (const rock of rocks.slice(homes.length * plan.home.length)) rock.roams = true;
   return { homes, rocks };
 }
 
@@ -179,11 +235,13 @@ export function runWorld(state: State) {
     const name = GOODS[good] as Good;
     const share = name === 'stellium' ? RARE.share * 1.6 : ARRIVALS.share;
     const rock = makeAsteroid(state.streams, S, state.nextBody, 0, 0, ARRIVALS.radius, share, { [name]: 1 });
+    rock.roams = true;
     for (let i = 0; i < 20; i++) {
       const from = below(state.streams, S, TURN);
       rock.x = Math.round(cosine(from) * radius * 0.97);
       rock.y = Math.round(sine(from) * radius * 0.97);
       // Across the belt off centre, so that it comes to rest somewhere between the middle and the edge.
+      // It slides off the depot's surroundings and every start, so it never stops there.
       const aim = wrapHeading(from + TURN / 2 + Math.round(between(state.streams, S, -TURN / 10, TURN / 10)));
       const speed = between(state.streams, S, ARRIVALS.fast * 0.7, ARRIVALS.fast);
       rock.vx = cosine(aim) * speed;

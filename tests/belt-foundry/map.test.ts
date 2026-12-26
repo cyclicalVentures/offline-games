@@ -1,0 +1,292 @@
+import { createHash } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  BLUEPRINTS,
+  CELL,
+  GOODS,
+  MODULES,
+  RAW,
+  TURN,
+  addStock,
+  bomOf,
+  distance,
+  expand,
+  isProtected,
+  projectTotal,
+  type ModuleDef,
+  type ModuleType,
+  type Stock,
+} from '../../src/games/belt-foundry/shared';
+import { newMatch } from '../../src/games/belt-foundry/core/match';
+import { rockShape, runPhysics } from '../../src/games/belt-foundry/core/physics';
+import { oreIn } from '../../src/games/belt-foundry/core/rocks';
+import { DEPOT, FIRST_MAP, MAP, START_CARGO } from '../../src/games/belt-foundry/core/rules';
+import type { Rock, State } from '../../src/games/belt-foundry/core/state';
+import { step } from '../../src/games/belt-foundry/core/step';
+import { problems } from '../../src/games/belt-foundry/core/audit';
+import type { Authority } from '../../src/games/belt-foundry/net/authority';
+import { openTable } from '../../src/games/belt-foundry/net/fixture';
+import { runWorld } from '../../src/games/belt-foundry/core/world';
+import { Scene, UNARMED, at } from './scene';
+
+vi.setConfig({ testTimeout: 180_000 });
+
+const setup = (seed: number, people: number, rivals: number, practice = false) => ({
+  match: 'm',
+  seed,
+  practice,
+  players: Array.from({ length: people + rivals }, (_, i) => ({ name: 'C' + i, human: i < people })),
+});
+const apart = (a: { x: number; y: number }, b: { x: number; y: number }) => distance(a.x, a.y, b.x, b.y) / CELL;
+const ore = (rocks: readonly Rock[]) => {
+  const sum: Stock = {};
+  for (const rock of rocks) oreIn(rock).forEach((n, g) => n && (sum[GOODS[g]] = (sum[GOODS[g]] ?? 0) + n));
+  return sum;
+};
+const home = (s: State, seat: number) => s.rocks.filter((r) => apart(r, s.world.zones[seat]) <= s.world.zones[seat].radius / CELL);
+const shared = (s: State) => s.rocks.filter((r) => r.kind === 'asteroid' && s.world.zones.every((z) => apart(r, z) > z.radius / CELL));
+const tables: [people: number, rivals: number][] = [[1, 0], [2, 0], [1, 2], [4, 0], [2, 3], [3, 3], [4, 3], [4, 4]];
+
+describe.each(tables)('the map for %i people and %i rivals', (people, rivals) => {
+  const seats = people + rivals;
+  const matches = [20001, 20002, 20003].map((seed) => newMatch(setup(seed, people, rivals)));
+
+  it('is a quarter smaller, with zones that touch neither each other nor the depot', () => {
+    for (const { world } of matches) {
+      expect(world.radius).toBe(0.75 * FIRST_MAP.radius);
+      expect(world.depot).toEqual(DEPOT);
+      world.zones.forEach((zone, i) => {
+        expect(zone.radius).toBe(MAP.zone);
+        expect(apart(zone, DEPOT)).toBeCloseTo(MAP.ring / CELL, 0);
+        expect(apart(zone, DEPOT)).toBeGreaterThan((zone.radius + DEPOT.safe) / CELL + 200);
+        for (const other of world.zones.slice(0, i)) expect(apart(zone, other)).toBeGreaterThan((2 * zone.radius) / CELL + 180);
+      });
+    }
+  });
+
+  it('keeps every rock in the belt, off the depot and on one side of each zone, with room to fly between them', () => {
+    for (const { world, rocks } of matches)
+      for (const [i, rock] of rocks.entries()) {
+        const { radius } = rockShape(rock);
+        expect(distance(rock.x, rock.y, 0, 0) + radius).toBeLessThan(world.radius);
+        expect(distance(rock.x, rock.y, 0, 0) - radius).toBeGreaterThan(DEPOT.safe);
+        for (const zone of world.zones) expect(Math.abs(distance(rock.x, rock.y, zone.x, zone.y) - zone.radius)).toBeGreaterThan(radius);
+        for (const other of rocks.slice(0, i))
+          expect(distance(rock.x, rock.y, other.x, other.y) - radius - rockShape(other).radius, `${rock.id} and ${other.id}`).toBeGreaterThan(8 * CELL);
+      }
+  });
+
+  it('gives every start the same at home: enough to begin with, too little for the project, and no stellium', () => {
+    const list = (types: ModuleType[]) => types.reduce((sum, t) => addStock(sum, bomOf(t, { bom: BLUEPRINTS[0] })), {} as Stock);
+    const begin = list(['fab1', 'reactor', 'command', 'airlock', 'radar', 'fab2']);
+    const ship = list(['quarters', 'storage', 'drill', 'thruster', 'thruster', 'corridor', 'corridor', 'corridor', 'corridor', 'corridor', 'corridor']);
+    const first = expand(begin, START_CARGO).raw,
+      both = expand(addStock({ ...begin }, ship), START_CARGO).raw;
+    for (const s of matches) {
+      const [mine, ...others] = s.world.zones.map((_, seat) => ore(home(s, seat)));
+      for (const other of others) expect(other).toEqual(mine);
+      expect(mine.stellium).toBeUndefined();
+      for (const g of RAW) {
+        if (first[g]) expect(mine[g], 'to begin: ' + g).toBeGreaterThanOrEqual(3 * first[g]!);
+        if (both[g]) expect(mine[g], 'with a second ship: ' + g).toBeGreaterThanOrEqual(1.4 * both[g]!);
+        for (const bom of BLUEPRINTS) expect(mine[g] ?? 0, 'for the project: ' + g).toBeLessThan(expand(projectTotal(bom)).raw[g]!);
+      }
+    }
+  });
+
+  it('has as much ore as before, now outside, and some beside the way to the depot as far for one start as for the next', () => {
+    let now = 0,
+      before = 0;
+    const units = (stock: Stock) => Object.values(stock).reduce((a, b) => a + b, 0);
+    matches.forEach((s, i) => {
+      now += units(ore(s.rocks));
+      before += units(ore(newMatch(setup(20001 + i, people, rivals), FIRST_MAP).rocks));
+      const free = shared(s);
+      const sight = MODULES.command.sight! / CELL;
+      // The ground between the starts: the same rocks once for each of them, at the same distances.
+      const between = free.filter((r) => free.filter((o) => o.rows.join() === r.rows.join()).length === seats);
+      if (seats > 1) expect(between).toHaveLength(4 * seats);
+      const far = s.world.zones.map((zone) => {
+        // Straight to the depot with nothing but a command module.
+        const seen = free.filter((r) => {
+          const along = Math.max(0, Math.min(1, 1 - (r.x * zone.x + r.y * zone.y) / (zone.x ** 2 + zone.y ** 2)));
+          return apart(r, { x: zone.x * (1 - along), y: zone.y * (1 - along) }) <= sight;
+        });
+        expect(seen.length).toBeGreaterThan(0);
+        return between.map((r) => apart(r, zone)).sort((a, b) => a - b);
+      });
+      for (const other of far) other.forEach((d, k) => expect(d).toBeCloseTo(far[0][k], 1));
+    });
+    expect(now / before).toBeGreaterThan(0.93);
+    expect(now / before).toBeLessThan(1.12);
+  });
+
+  it('comes out the same from the same seed', () => {
+    expect(newMatch(setup(20001, people, rivals))).toEqual(matches[0]);
+  });
+});
+
+describe('the edge of a protected zone', () => {
+  it.each([
+    [-1, false],
+    [1, true],
+  ])('%i cells beyond it a ship can be shot at: %s', (beyond, open) => {
+    const scene = new Scene({ players: 2 });
+    const { state } = scene;
+    const zone = state.world.zones[1];
+    expect(zone.radius).toBe(75 * CELL);
+    // Both on the same circle around the zone, beside each other.
+    const front = [...UNARMED.modules.filter((m) => m.type !== 'drill'), at('corridor', 2, 0), at('corridor', 2, -1), at('cannon', 3, 0)];
+    const gunner = scene.ship(front, { seat: 0, cargo: { steel: 40 } }),
+      target = scene.ship(UNARMED.modules, { seat: 1 });
+    const far = zone.radius + beyond * CELL;
+    Object.assign(target, { x: zone.x + far, y: zone.y, heading: TURN / 4 });
+    Object.assign(gunner, { x: zone.x + zone.radius + 20 * CELL, y: zone.y + 22 * CELL, heading: 0 });
+    for (const hull of state.hulls) hull.stance = 'hold';
+    scene.run(80);
+    expect([isProtected(state.world, target), isProtected(state.world, gunner)]).toEqual([!open, false]);
+    const order = { type: 'attack', ship: gunner.id, target: target.id, module: target.parts.find((p) => p.type === 'storage')!.id } as const;
+    expect(scene.do(order)).toMatchObject(open ? { ok: true } : { ok: false, code: 'protected' });
+    // And nobody fires out of a zone either.
+    Object.assign(gunner, { x: zone.x + zone.radius - 3 * CELL, y: zone.y, route: [], target: null, vx: 0, vy: 0 });
+    Object.assign(target, { x: zone.x + zone.radius + 24 * CELL, y: zone.y, vx: 0, vy: 0 });
+    scene.run(4);
+    const { fired } = structuredClone(state.ledger);
+    scene.do(order);
+    for (let i = 0; i < 60 && isProtected(state.world, gunner); i++) {
+      scene.run(1);
+      if (isProtected(state.world, gunner)) expect(state.ledger.fired).toEqual(fired);
+    }
+  });
+});
+
+describe('a match from before rules 21', () => {
+  const hash = (s: State) => createHash('sha256').update(JSON.stringify([s.world, s.rocks])).digest('hex').slice(0, 16);
+  it('would be laid out as 0.15.0 did, and the practice game still is', () => {
+    // Worked out with the code of 0.15.0 (e37830b).
+    expect(hash(newMatch(setup(20001, 1, 0), FIRST_MAP))).toBe('61373eac24ae1a01');
+    expect(hash(newMatch(setup(20002, 2, 1), FIRST_MAP))).toBe('2a29dbebcedd9f8d');
+    expect(hash(newMatch(setup(20003, 4, 4), FIRST_MAP))).toBe('e59c1319b4adef44');
+    expect(hash(newMatch(setup(1, 1, 0, true)))).toBe('26dafc6c80491d71');
+    expect(hash(newMatch(setup(20001, 1, 0, true)))).toBe('1d4f133c8090ca99');
+  });
+
+  it('keeps its size, zones, rocks and explored places, also for a guest, and rocks still come in at its own edge', async () => {
+    const table = openTable();
+    await table.start({ seed: 20002, rivals: 1 }, (state) => {
+      const { match } = state;
+      Object.assign(state, newMatch({ ...setup(20002, 2, 1), match }, FIRST_MAP), { match });
+    });
+    const state = () => (table.host as unknown as { authority: Authority }).authority.state;
+    await table.advance(600);
+    await table.host.close();
+    const { store } = table.phones.host;
+    const saved = (await store.load('table'))!;
+    await store.remove('table');
+    await store.commit('table', { slot: { ...saved.slot, rules: '10.20' }, checkpoint: { ...saved.checkpoint!, rules: '10.20' }, journal: saved.journal });
+    const old = JSON.parse(saved.checkpoint!.state) as State;
+    expect(old.world.radius).toBe(1000 * CELL);
+    expect(old.corps[0].fog).toHaveLength(40);
+    await table.reopenHost();
+    expect(state()).toEqual(old);
+    await table.guest.close();
+    await table.advance(3);
+    await table.reopenGuest();
+    await Promise.all([table.host.pair(), table.guest.pair(), table.advance(400)]);
+    for (const view of [table.host.view!, table.guest.view!]) {
+      expect(view.map).toMatchObject({ radius: 1000 * CELL, zones: { ...old.world.zones } });
+      expect(view.map.fog.seen).toHaveLength(40);
+      expect(view.map.fog.tile * view.map.fog.seen.length).toBe(2 * view.map.radius);
+    }
+    const s = state();
+    s.arrivals = [{ tick: s.tick + 1, good: 0 }, ...s.arrivals];
+    step(s);
+    expect(apart(s.rocks.at(-1)!, { x: 0, y: 0 })).toBeGreaterThan(950);
+    for (let i = 0; i < 1500; i++) step(s);
+    expect(problems(s)).toEqual([]);
+    expect(s.world).toEqual(old.world);
+    const lost = old.rocks.filter((r) => !s.rocks.some((k) => k.id === r.id));
+    expect(lost).toEqual([]);
+    s.corps.forEach((corp, i) =>
+      corp.fog.forEach((row, y) => [...row].forEach((v, x) => expect(+v).toBeGreaterThanOrEqual(+old.corps[i].fog[y][x]))),
+    );
+    const now = JSON.stringify(s);
+    await table.host.close();
+    await table.reopenHost();
+    expect(JSON.stringify(state())).toBe(now);
+  });
+});
+
+/** From the nearest edge of a rock to the nearest border of a protected area, in cells. */
+const room = (s: State, rock: Rock) => {
+  const { depot, zones } = s.world;
+  return Math.min(apart(rock, depot) - depot.safe / CELL, ...zones.map((z) => apart(rock, z) - z.radius / CELL)) - rockShape(rock).radius / CELL;
+};
+/** The longest reach of any drill there is, and half of a large ship. */
+const REACH = Math.max(...Object.values(MODULES).map((m) => (m as ModuleDef).drill?.range ?? 0)) / CELL + 16;
+
+describe('ore from outside, seen from under protection', () => {
+  it.each([1, 2, 3, 4, 5, 6, 8])('is out of reach of every drill at the start, with %i companies', (seats) => {
+    for (let seed = 20001; seed <= 20012; seed++) {
+      const s = newMatch(setup(seed, 1, seats - 1));
+      const own = new Set(s.world.zones.flatMap((_, seat) => home(s, seat)));
+      expect(own.size).toBe(MAP.home.length * seats);
+      for (const rock of s.rocks) if (!own.has(rock)) expect(room(s, rock), `seed ${seed}, rock ${rock.id}`).toBeGreaterThan(REACH);
+    }
+  });
+
+  it.each([1, 2, 3, 4, 6, 8])('stays so when it drifts in and is pushed at a start or the depot, with %i companies', (seats) => {
+    for (let seed = 20001; seed <= 20004; seed++) {
+      const s = newMatch(setup(seed, 1, seats - 1));
+      const own = new Set(s.rocks.filter((r) => !r.roams));
+      for (let i = 0; i < 6; i++) {
+        s.arrivals = [{ tick: s.tick, good: i }];
+        runWorld(s);
+        const rock = s.rocks.at(-1)!;
+        // Straight at a start or at the depot, from wherever it is by then.
+        const aim = i % 2 ? s.world.zones[i % seats] : DEPOT;
+        let t = 0;
+        for (; t < 300 || rock.vx || rock.vy; t++) {
+          s.tick++;
+          if (t === 300 && i > 1) {
+            const far = distance(rock.x, rock.y, aim.x, aim.y);
+            rock.vx = ((aim.x - rock.x) / far) * 24 * CELL;
+            rock.vy = ((aim.y - rock.y) / far) * 24 * CELL;
+          }
+          runPhysics(s);
+          if (t % 50 === 0) for (const r of s.rocks) if (!own.has(r)) expect(room(s, r)).toBeGreaterThan(REACH - 1);
+          expect(t).toBeLessThan(4000);
+        }
+      }
+    }
+  });
+
+  it('comes to rest where the mark says, also when it has to slide off a start', () => {
+    for (let seed = 20001; seed <= 20040; seed++) {
+      const s = newMatch(setup(seed, 1, 3));
+      s.rocks = [];
+      s.arrivals = [{ tick: 0, good: 0 }];
+      runWorld(s);
+      const [rock] = s.rocks,
+        find = s.corps[0].finds.at(-1)!;
+      expect(find.rock).toBe(rock.id);
+      while (rock.vx || rock.vy) runPhysics(s);
+      expect(apart(rock, find)).toBeLessThan(3);
+    }
+  });
+
+  it('in a match from before, a rock already on its way keeps its course, and the next one stays out', () => {
+    const s = newMatch(setup(20005, 1, 1), FIRST_MAP);
+    const zone = s.world.zones[0];
+    const old = s.rocks.at(-1)!;
+    expect(old.roams).toBeUndefined();
+    s.rocks = [old];
+    Object.assign(old, { x: zone.x, y: zone.y + zone.radius + 20 * CELL, vx: 0, vy: -5 * CELL });
+    const next = structuredClone(old);
+    for (let t = 0; t < 1500; t++) runPhysics(s);
+    expect(isProtected(s.world, old)).toBe(true);
+    s.rocks = [Object.assign(next, { roams: true })];
+    for (let t = 0; t < 1500; t++) runPhysics(s);
+    expect(isProtected(s.world, next)).toBe(false);
+  });
+});

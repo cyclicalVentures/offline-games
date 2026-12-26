@@ -284,6 +284,8 @@ export interface Rock extends Body {
   /** Units in ore cells that hold more or less than one bot's load, by `y * 64 + x`. */
   odd: Record<number, number>;
   revision: number;
+  /** It belongs to no start, and slides off protected areas as it does off the edge of the belt. */
+  roams?: true;
 }
 export interface Pile {
   id: number;
