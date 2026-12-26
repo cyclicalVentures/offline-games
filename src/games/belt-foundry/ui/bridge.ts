@@ -38,6 +38,7 @@ import { paint } from './dom';
 import { bindSurface, heading, distance, type Point, type Pointers } from './gestures';
 import { Belt, type SceneState, type Picked } from './belt';
 import { Exchange, orders } from './exchange';
+import { isPage, outcome, type Page } from './outcome';
 import { Editor } from './editor';
 import { sheet, step, stepper, tabs, type SheetData } from './widgets';
 import { Picker, freshMenus, pick } from './picker';
@@ -83,6 +84,8 @@ export class Bridge {
   private market = new Exchange();
   /** The Resources page over the map or the builder, and which half of it is open. */
   private floor: '' | 'inventory' | 'market' = '';
+  /** The page about the end of the match that is open over everything else. */
+  private page: Page | '' = '';
   /** The panel that was open before it, to come back to. */
   private under = '';
   private haul = new Haul();
@@ -159,7 +162,7 @@ export class Bridge {
     el.innerHTML = `<main class="console">
       <div class="sky-field"><canvas data-surface="map" aria-label="Belt. Drag to pan, pinch to zoom, tap to inspect." tabindex="0"></canvas></div><div class="view-field"></div>
       <div class="flight-ui"><header class="hud"></header><div class="tools"></div><div class="paths-key"></div><div class="stores"></div><div class="orders"></div></div>
-      <div class="workshop" hidden></div><div class="trading-floor" hidden></div>
+      <div class="workshop" hidden></div><div class="trading-floor" hidden></div><div class="outcome" hidden></div>
       <div class="panels"></div><div class="holding"></div><div class="practice"></div><div class="chooser"></div><div class="toast" role="status"></div></main>`;
     this.picker = new Picker(this.query('.chooser'), (name, value) => this.picked(name, value), signal);
     const surface = this.query<HTMLCanvasElement>('canvas');
@@ -388,7 +391,10 @@ export class Bridge {
       }
     }
     if (v.result && !this.ended) {
-      this.panel = 'result';
+      // Whatever was open is about a match that goes on.
+      this.panel = '';
+      this.floor = '';
+      this.page = 'overall';
       this.ended = true;
     }
     if (this.session.pause && !this.shownPause) {
@@ -399,7 +405,7 @@ export class Bridge {
     this.render();
   }
   private draw(now = performance.now()) {
-    if (!this.floor && (!this.editor || this.positioning)) {
+    if (!this.floor && !this.page && (!this.editor || this.positioning)) {
       const state = this.state;
       state.mark = this.marking ?? (this.ship && aimedAt(this.ship));
       if (this.mission?.focus && !this.panel && this.ship) {
@@ -857,7 +863,12 @@ export class Bridge {
       this.opened = false;
       this.enter('inventory');
     } else if (key === 'exchange') this.enterMarket(isGood(arg) ? arg : undefined);
-    else if (key === 'menu' || key === 'race' || key === 'alerts' || key === 'result') {
+    else if (key === 'result') {
+      this.panel = '';
+      this.page = 'overall';
+    } else if (key === 'page' && isPage(arg)) this.page = arg;
+    else if (key === 'seeMap') this.page = '';
+    else if (key === 'menu' || key === 'race' || key === 'alerts') {
       this.panel = key;
       if (key === 'alerts') this.lastAlert = Math.max(0, ...Object.keys(v.feed).map(Number));
     } else if (this.floor) this.trade(key, arg);
@@ -1174,14 +1185,6 @@ export class Bridge {
     const queue = button('queue', 'Queue', 'route', this.state.queue ? 'active' : '');
     const link = session.link.state;
     const result = v.result;
-    if (this.panel === 'result' && result) {
-      const winner = result.winners.map((i) => esc(v.corps[i].name)).join(' & ');
-      return {
-        title: winner ? winner + ' won' : 'Draw',
-        body: `<p>${result.reason === 'project' ? 'Warp drive running' : words(result.reason)} · ${displayTime(result.tick)}</p>${project(v)}`,
-        foot: button('exit', 'Return to title'),
-      };
-    }
     if (this.panel === 'menu') {
       const wait = session.pause;
       const hold = holdOf(session, v);
@@ -1482,6 +1485,9 @@ export class Bridge {
     this.query('.flight-ui').hidden = editing || !!open;
     workshop.hidden = !editing;
     floor.hidden = !open;
+    const end = this.query('.outcome');
+    end.hidden = !this.page || !v.result;
+    if (this.page && v.result) paint(end, outcome(v, this.page));
     const coach = this.query('.practice');
     paint(coach, this.mission && s ? this.mission.html(v, s, editing) : '');
     this.query('.console').classList.toggle('training', !!this.mission);

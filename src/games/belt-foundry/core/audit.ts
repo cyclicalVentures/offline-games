@@ -4,7 +4,7 @@ import { energyRoom, hullOf, partOf, planOf } from './hull';
 import { insideOf } from './industry';
 import { marketProblems } from './market';
 import { oreIn } from './rocks';
-import { holdings, takeStock } from './tally';
+import { openLots, takeStock } from './tally';
 import type { State } from './state';
 
 /** Every unit of every good that physically exists in the match. */
@@ -37,10 +37,10 @@ export function tallyProblems(state: State): string[] {
   for (const corp of state.corps) {
     if (!corp.tally) continue;
     const tally = structuredClone(corp.tally);
-    const odd = takeStock(tally, holdings(state, corp));
+    const odd = takeStock(state, corp, tally);
     odd.forEach((n, g) => n && list.push(`${corp.name} has ${n} ${GOODS[g]} that nobody counted`));
     tally.paid.forEach((paid, g) => {
-      const open = tally.lots[g].reduce((sum, [n, cost]) => sum + n * (cost ?? 0), 0);
+      const open = openLots(tally, g).reduce((sum, [n, cost]) => sum + n * cost!, 0);
       const known = tally.basis[g] + tally.used[g] + open;
       if (paid !== known) list.push(`${corp.name} paid ${paid} for ${GOODS[g]}, but ${known} is accounted for`);
     });

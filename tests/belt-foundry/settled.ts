@@ -3,25 +3,14 @@
  * of it, sell 30 at 14. The same case is meant for the screen at the end of a match and for the study of the balance.
  */
 import { indexOf } from '../../src/games/belt-foundry/core/bag';
-import { cancelOrder } from '../../src/games/belt-foundry/core/market';
 import type { State } from '../../src/games/belt-foundry/core/state';
 import type { Good, Side } from '../../src/games/belt-foundry/shared';
+import { quiet } from './quiet';
 import { Scene } from './scene';
 
+export { quiet };
+
 export const credits = (n: number) => n * 100;
-/** Nobody but the companies trades from here on. */
-export function quiet(state: State) {
-  const { accounts, corps, books, ledger } = state;
-  accounts.forEach((account, owner) => {
-    if (owner < corps.length) return;
-    for (const book of books) for (const o of [...book.bids, ...book.asks, ...book.stops]) if (o.owner === owner) cancelOrder(state, owner, o.id);
-    account.stock.forEach((n, g) => (ledger.start[g] -= n));
-    account.stock.fill(0);
-    ledger.cashStart -= account.cash;
-    account.cash = 0;
-  });
-  state.contracts = [];
-}
 /** Units that a company has at the depot as if they had always been there. */
 export function endow(state: State, seat: number, good: Good, n: number) {
   state.accounts[seat].stock[indexOf[good]] += n;

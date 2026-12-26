@@ -57,6 +57,14 @@ describe('trades', () => {
     const { tally } = over(s.state).companies[0];
     expect(tally).toMatchObject({ sold: { steel: 20 }, earned: { steel: credits(280) }, resold: {}, basis: {}, proceeds: {} });
   });
+  it('what lies at the depot is what is sold, also with older goods of the same kind aboard', () => {
+    const { s, change } = settledDeal((s) => s.give(s.hull(), { steel: 12 }));
+    expect(change).toBe(credits(-380));
+    // Given by hand, so nobody counted those.
+    expect(tallyProblems(s.state)).toEqual([]);
+    const { tally } = over(s.state).companies[0];
+    expect(tally).toMatchObject({ basis: { steel: credits(300) }, proceeds: { steel: credits(420) }, openCost: { steel: credits(500) } });
+  });
   it('the units that came first go first, and bought units that were used up are neither sold nor still there', () => {
     const s = new Scene({ players: 2 });
     quiet(s.state);
