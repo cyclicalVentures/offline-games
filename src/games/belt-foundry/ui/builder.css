@@ -210,7 +210,8 @@
   background: #071424df;
   border-radius: 4px;
 }
-/* Bots and power of the draft, on one line above the grid. A finger may miss it and touch the ruler below. */
+/* Bots and power of the draft, on one line above the grid. It never reaches over the grid, where it would
+ * take rooms from the finger. The same page opens from a row in Parts that has the full height for a finger. */
 .bf .console .capacity button {
   position: absolute;
   z-index: 1;
@@ -218,12 +219,12 @@
   display: grid;
   grid-template-columns: minmax(min-content, 5fr) minmax(min-content, 6fr);
   gap: 14px;
-  height: 44px;
+  height: 24px;
   min-height: 0;
-  padding: 0 8px 20px 10px;
+  padding: 0 8px 0 10px;
   border: 0;
   border-radius: 0;
-  background: linear-gradient(#10283e 24px, #0000 0);
+  background: #10283e;
   box-shadow: none;
   color: #dcecf2;
 }

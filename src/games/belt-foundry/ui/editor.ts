@@ -350,9 +350,8 @@ export class Editor {
       (t
         ? facts(t)
         : `<h3>${esc(plan.name)}</h3>
-      <dl class="stats"><dt>Power</dt><dd class="${lowPower(has) ? 'gold' : ''}">${powerLine(has)}</dd>
-      <dt>Crew</dt><dd class="${fewBots(has) ? 'gold' : ''}">${botsLine(has)}</dd>
-      <dt>Size</dt><dd>${d.mass} mass · ${d.storage} storage</dd></dl>`) +
+      <button type="button" class="row" data-do="capacity"><span><span class="${fewBots(has) ? 'gold' : ''}">${botsLine(has)}</span><br><span class="${lowPower(has) ? 'gold' : ''}">${powerLine(has)}</span></span>${icon('next')}</button>
+      <dl class="stats"><dt>Size</dt><dd>${d.mass} mass · ${d.storage} storage</dd></dl>`) +
       (view
         ? bill(view, this.id, data, this.practice, budget(view, this.id, plan)[t ? 'spare' : 'funds']) +
           (t && plan.change.add.length ? '<p>The rooms you already put on the grid are taken off first.</p>' : '')
