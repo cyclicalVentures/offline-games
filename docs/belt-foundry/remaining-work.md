@@ -1,16 +1,16 @@
 # Belt Foundry: what is left
 
-Kept up to date with every candidate. Last changed on 2026-12-26 with the 0.16.0 candidate.
+Kept up to date with every candidate. Last changed on 2026-12-26 with the 0.16.1 candidate.
 
 No real phone was used for any number here. Numbers for rules that are not published come from matches between rivals and from test ships without a screen.
 
 ## Published
 
-0.15.6 is live, signed `72fcdd0`. Its notes are in [candidate-0.15.6.md](candidate-0.15.6.md).
+0.16.0, the map release, is live, signed `2cfacf4`. Its notes are in [candidate-0.16.0.md](candidate-0.16.0.md).
 
-## 0.16.0, the map release
+## 0.16.1, the end of a match over the whole screen
 
-Built on the signed 0.15.6. `RULES_VERSION` 25, `SCHEMA` 11, `CONTRACT` 11. See [candidate-0.16.0.md](candidate-0.16.0.md). Open: signature, signed build and update from 0.15.6, with whoever signs.
+Built on the signed 0.16.0, with the same `RULES_VERSION` 25, `SCHEMA` 11 and `CONTRACT` 11. See [candidate-0.16.1.md](candidate-0.16.1.md). Open: signature, signed build and update from 0.16.0, with whoever signs.
 
 ## Next, in this order
 
@@ -18,7 +18,6 @@ Kenneth, 2026-12-26: the map comes first, with a basic balance only. Deeper bala
 
 | Version | What | State |
 |---|---|---|
-| next | The end of a match over the whole screen: winner, ships, goods, trade, fights | Built and checked on `belt-foundry/match-summary`, has to be joined with 0.16.0 |
 | next | An abandoned ship can be taken over by a bot, by anybody | Built on `belt-foundry/claim-wrecks`, has to be joined, checks not complete |
 | next | Length of matches: back to about 30 to 45 minutes. More use for a second and third Fabricator III. Rivals that also use the middle | Measured in 0.16.0, nothing tried yet |
 | later | One order book for both stations, neutral freighters bring bought goods to the one you choose | Half written on `belt-foundry/freight`, not tested |
