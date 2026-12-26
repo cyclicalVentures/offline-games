@@ -56,7 +56,7 @@ Each comes when it is checked, and every checked version can be downloaded.
 | Hits | "Projectile weapons should do bursts of damage while beam weapons should deal continuous damage (and the animations need to match)" |
 | Pictures of shots | "Cannons need a satisfying shooting animation and shells need a satisfying hit animation. Damage can release poofs of smoke" |
 | Cost of heavy guns | "Heavy cannon/beam should be pretty expensive to make." The goal is about 3 to 3.5 times the light one, counted in ingredients. No made-up price and no technology lock |
-| Shields | They cover only an arc, light 120° and heavy 180° to start with, turned with the module and the ship. The game and the builder show it, with overlaps and open sides |
+| Shields | They cover only an arc, light 180° and heavy 120° to start with, turned with the module and the ship. The game and the builder show it, with overlaps and open sides |
 | Third meter | "For the ship building meters we want thrust to weight ratio as well" |
 
 ## How long bots take
