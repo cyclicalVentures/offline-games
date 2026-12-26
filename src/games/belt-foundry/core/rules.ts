@@ -223,8 +223,11 @@ export const MAP: MapPlan = {
     wide: 34 * CELL,
   },
 };
-/** Bolts from the quasar: the chance of one in every tick, what it does, and how fast it flies. */
-export const BOLT = { chance: 0.4, damage: 20, speed: 30 * CELL, bend: 0 };
+/**
+ * Bolts from the quasar: the chance of one in every tick, what it does to the room it strikes and to each room beside
+ * that one, its speed, and how far it may turn on its way, in heading units a cell.
+ */
+export const BOLT = { chance: 0.7, damage: 40, leap: 28, speed: 30 * CELL, bend: 150 };
 /** Shields are manned and filled this far before the first bolt can come. */
 export const BRACE = 45 * CELL;
 /** Stellium lies on its own, in the middle of ordinary rock. */
