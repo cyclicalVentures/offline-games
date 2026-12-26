@@ -15,7 +15,16 @@ const url = server.resolvedUrls!.local[0];
 const engine = process.argv.includes('--webkit') ? webkit : chromium;
 const browser = await engine.launch();
 const errors: string[] = [];
-const settle = (p: Page) => p.waitForTimeout(250);
+/** Until the panels are open and the map has glided to where it belongs. How long that takes depends on the computer. */
+async function settle(p: Page) {
+  let last = '';
+  for (let i = 0; i < 30; i++) {
+    await p.waitForTimeout(250);
+    const now = await p.evaluate(() => (window.watchBelt ? JSON.stringify(window.watchBelt.camera) : ''));
+    if (now === last || !now) return;
+    last = now;
+  }
+}
 /** The map, the part of it that is framed, the bar, and every room of the ship on the screen. */
 const look = (p: Page) =>
   p.evaluate(() => {
