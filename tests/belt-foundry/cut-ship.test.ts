@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { CELL, GOODS, inspect, type Good, type Placed } from '../../src/games/belt-foundry/shared';
+import { hashOf } from '../../src/games/belt-foundry/core/audit';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
 import { partCentre } from '../../src/games/belt-foundry/core/hull';
 import { drop } from '../../src/games/belt-foundry/core/rocks';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
+import { step } from '../../src/games/belt-foundry/core/step';
 import { stored } from '../../src/games/belt-foundry/core/store';
 import { Scene, at, g } from './scene';
 
@@ -16,14 +18,16 @@ const LONG: Placed[] = [
   at('quarters', 1, -2), at('storage', 4, -2), at('storage', 1, 1), at('reactor', 4, 1),
 ];
 const WEST = 0, EAST = 2;
+/** The same, but everybody lives in the west. */
+const ONE_CREW = LONG.map((m) => (m.type === 'quarters' && m.x === 1 ? at('storage', 1, -2) : m)).filter((m) => !(m.type === 'storage' && m.x === 4));
 const hallAt = (hull: Hull, x: number) => hull.parts.find((p) => p.type === 'corridor' && p.x === x && p.y === 0);
 const room = (hull: Hull, nth: number) => hull.parts.filter((p) => p.type === 'storage')[nth];
 
 /** The ship with its middle corridor shot away, and goods put into single rooms. What broke off is gone. */
-function cut(rooms: [nth: number, good: Good, n: number][], { collect = false, gaps = [0] } = {}) {
+function cut(rooms: [nth: number, good: Good, n: number][], { collect = false, gaps = [0], modules = LONG } = {}) {
   const scene = new Scene();
   const { state } = scene;
-  const hull = scene.ship(LONG);
+  const hull = scene.ship(modules);
   Object.assign(hull, { x: 0, y: 330 * CELL, heading: 0, collect });
   scene.strip(hull);
   for (const [nth, good, n] of rooms) {
@@ -87,6 +91,62 @@ describe('a ship that was shot in two', () => {
     // What is left of it has a way into the far rooms now.
     scene.until(() => scene.stock(hull, 'steel') === 3, 1500);
     expect(state.piles).toEqual([]);
+  });
+  it('takes the steel aboard before anything loose', () => {
+    for (const gaps of [[0], [7]]) {
+      // At 7 the ship only loses its end and stays in one piece.
+      const { scene, state, hull } = cut([[WEST, 'steel', 20], [EAST, 'steel', 20]], { collect: true, gaps });
+      for (const nth of [0, 1, 2, 3]) if (room(hull, nth)) room(hull, nth).allow = [];
+      hull.revision++;
+      float(state, hull, 'steel', 5);
+      scene.until(() => hallAt(hull, gaps[0]), 600);
+      expect(state.piles.map((p) => p.n), `gap ${gaps}`).toEqual([5]);
+    }
+  });
+  it('is joined again from a ship beside it when nobody gets to the steel aboard', () => {
+    const { scene, hull } = cut([[EAST, 'steel', 20]], { modules: ONE_CREW });
+    expect(inspect(ONE_CREW).issues).toEqual([]);
+    scene.run(600);
+    expect(hallAt(hull, 0)).toBeUndefined();
+    const other = scene.ship(LONG, { cargo: { steel: 20 } });
+    Object.assign(other, { x: 0, y: 342 * CELL, heading: 0, collect: false });
+    expect(scene.until(() => hallAt(hull, 0), 900)).toBeLessThan(600);
+  });
+  it('is joined again at the depot when nobody gets to the steel aboard', () => {
+    const { scene, state, hull } = cut([[EAST, 'steel', 20]], { modules: ONE_CREW });
+    state.accounts[0].stock[g('steel')] += 10;
+    state.ledger.start[g('steel')] += 10;
+    scene.run(600);
+    expect(hallAt(hull, 0), 'too far away').toBeUndefined();
+    Object.assign(hull, { x: state.world.depot.x, y: state.world.depot.y + 30 * CELL });
+    expect(scene.until(() => hallAt(hull, 0), 900)).toBeLessThan(600);
+  });
+  it('is joined again when it breaks under bots that carry something to the other half', () => {
+    const { scene, state, hull } = cut([[WEST, 'steel', 20], [WEST + 1, 'copper', 200]], { gaps: [], collect: true });
+    // Copper has to go to the far half.
+    room(hull, 1).allow = [g('steel')];
+    room(hull, 0).allow = [g('steel')];
+    hull.revision++;
+    const middle = hallAt(hull, 0)!;
+    scene.until(() => state.corps[0].bots.some((b) => b.n && b.good === g('copper') && b.job?.task === 'sort'), 600);
+    hurt(state, hull, middle, 999, partCentre(hull, middle));
+    sweep(state);
+    expect(state.corps[0].bots.filter((b) => b.n).length).toBeGreaterThan(1);
+    scene.until(() => hallAt(hull, 0), 900);
+    // What they had to put down on the way is fetched again.
+    scene.until(() => stored(room(hull, 2), g('copper')) + stored(room(hull, 3), g('copper')) === 200 && state.corps[0].bots.every((b) => !b.n), 3000);
+    scene.check();
+  });
+  it('goes on the same when it is saved while it is mended', () => {
+    const { scene, state, hull } = cut([[WEST, 'steel', 20], [EAST, 'copper', 40]], { gaps: [-1, 0, 1], collect: true });
+    float(state, hull, 'steel', 5);
+    for (const wait of [30, 60, 90]) {
+      scene.run(wait);
+      const saved: State = JSON.parse(JSON.stringify(state)), copy: State = JSON.parse(JSON.stringify(state));
+      for (let i = 0; i < 300; i++) step(saved);
+      for (let i = 0; i < 300; i++) step(copy);
+      expect(hashOf(saved)).toBe(hashOf(copy));
+    }
   });
   it('leaves loose goods alone that it was told not to collect', () => {
     const { scene, state, hull } = cut([[0, 'iron', 240], [1, 'iron', 240]]);

@@ -1,12 +1,17 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CELL, TURN, distance, turnBetween, type Command } from '../../src/games/belt-foundry/shared';
+import { hashOf } from '../../src/games/belt-foundry/core/audit';
+import { pour } from '../../src/games/belt-foundry/core/bag';
 import { cleanOf, handlingNow } from '../../src/games/belt-foundry/core/flight';
 import { planOf } from '../../src/games/belt-foundry/core/hull';
 import { perform } from '../../src/games/belt-foundry/core/orders';
+import { oreIn } from '../../src/games/belt-foundry/core/rocks';
 import { PASS, REST } from '../../src/games/belt-foundry/core/rules';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { LOPSIDED, SHIPS, WAYS, middle, settle, still, type Leg } from './flight-lab';
+import { Scene } from './scene';
 
 /** Short hops, slides, a turn on the spot, half turns and long flights. */
 const ORDERS: Leg[] = [
@@ -74,6 +79,56 @@ describe('a ship that hardly flies straight or hardly turns', () => {
       expect(flight.off, `${kind}, ${name}`).toBeLessThanOrEqual(0.36);
       expect(flight.passed, `${kind}, ${name}`).toHaveLength(legs.length);
     }
+  });
+});
+
+describe('a ship between rocks', () => {
+  const start = () => {
+    const { ship, goal, rocks } = JSON.parse(readFileSync(new URL('./cases/between-rocks.json', import.meta.url), 'utf8'));
+    const scene = new Scene();
+    const { state } = scene;
+    const hull = scene.ship(ship.modules);
+    Object.assign(hull, { x: ship.x, y: ship.y, heading: ship.heading, stance: 'hold' });
+    for (const rock of rocks) {
+      state.rocks.push({ ...rock, id: state.nextBody++ });
+      pour(state.ledger.start, oreIn(rock));
+    }
+    scene.ok({ type: 'move', ship: hull.id, ...goal, heading: null, queue: false });
+    return { state, hull, goal };
+  };
+  it('takes one way out and keeps to it, although the one with more room comes and goes', () => {
+    const { state, hull, goal } = start();
+    let least = Infinity,
+      longer = 0;
+    for (let tick = 0; tick < 900 && hull.route.length; tick++) {
+      step(state);
+      let left = 0,
+        from = { x: hull.x, y: hull.y };
+      for (const bend of hull.route[0]?.way ?? []) {
+        left += distance(from.x, from.y, bend.x, bend.y) / CELL;
+        from = bend;
+      }
+      if (!left) continue;
+      least = Math.min(least, left);
+      longer = Math.max(longer, left - least);
+    }
+    expect(hull.route).toEqual([]);
+    expect(distance(hull.x, hull.y, goal.x, goal.y)).toBeLessThan(CELL);
+    // What is left to fly never grows again by more than it swings out in a bend.
+    expect(longer).toBeLessThan(10);
+    expect(told(state, 'arrived')).toBe(1);
+  });
+  it('goes on the same when it is saved on the way with little room', () => {
+    const { state, hull } = start();
+    while (!hull.route[0].tight) step(state);
+    const saved: State = JSON.parse(JSON.stringify(state));
+    for (let tick = 0; tick < 900; tick++) {
+      step(state);
+      step(saved);
+      if (tick % 100 === 0) expect(hashOf(saved)).toBe(hashOf(state));
+    }
+    expect(hull.route).toEqual([]);
+    expect(hashOf(saved)).toBe(hashOf(state));
   });
 });
 

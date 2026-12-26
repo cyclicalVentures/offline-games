@@ -637,7 +637,7 @@ export class Editor {
       ${ghost ? '' : `<button type="button" data-do="erase" class="danger" aria-label="Delete${chosen > 1 ? ` ${chosen} rooms` : ''}" ${chosen ? '' : 'disabled'}>${icon('clear')}<span>Delete</span></button>`}
       ${tool('fitGrid', 'Fit hull', 'fit')}${tool('outGrid', 'Zoom out', 'minus')}${tool('inGrid', 'Zoom in', 'plus')}
       ${tool('pan', 'Pan', 'move', this.pan ? 'active' : '')}${tool('select', 'Select several', 'select', this.select ? 'active' : '')}
-      ${m ? tool('partInfo:' + m.type, 'Part info', 'info') + tool('rotate', 'Rotate', 'rotate') : ''}<span class="grow cut">${m ? esc(MODULES[m.type].name) : this.select ? chosen + ' selected' : 'Drag to move'}</span>
+      ${m ? tool('partInfo:' + m.type, 'Part info', 'info') + tool('rotate', 'Rotate', 'rotate') : ''}<span class="grow">${m ? esc(MODULES[m.type].name) : this.select ? chosen + ' selected' : 'Drag to move'}</span>
       ${this.select ? tool('clearGroup', 'Select none', 'close', '', !chosen) + button('select', 'Done', 'check', 'go') : ''}
       ${ghost ? (brush(ghost.type) || this.laid ? button('clearTool', 'Done', 'check', 'go') : tool('clearTool', 'Cancel placement', 'close')) + (this.laid ? '' : button('place', 'Place', 'check', brush(ghost.type) ? '' : 'go')) : ''}`,
     );

@@ -311,9 +311,12 @@
 .bf .drydock .tree [data-do^='partInfo'] {
   color: var(--sky);
 }
+/* The name of the chosen room. Its end tells the sizes apart, so it takes two lines before anything is cut off. */
 .bf .drydock footer .grow {
   font: 600 var(--size-meta) / 1.2 var(--mono);
   color: var(--gold);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 .bf .console .drydock footer button {
   flex: none;
@@ -324,6 +327,18 @@
     flex-direction: column;
     gap: 0;
     padding: 2px 6px;
+  }
+}
+/* The longest word of a name has room in these letters, and not in the wider ones. */
+@container (max-width: 700px) {
+  .bf .drydock footer .grow {
+    font-family: var(--type);
+  }
+}
+/* With a part in the hand a drag moves the view, and these two would only put the part away. Done and the cross do that. */
+@container (max-width: 620px) {
+  .bf .drydock footer:has([data-do='clearTool']) button:is([data-do='pan'], [data-do='select']) {
+    display: none;
   }
 }
 /* Two fingers zoom as well, so these go first. */

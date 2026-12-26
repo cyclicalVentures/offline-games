@@ -30,13 +30,12 @@ describe('a match of rivals that is closed and opened again in the middle of thi
 
 describe('a match that began with the rivals of 0.15.0', () => {
   /**
-   * Played with nothing of the new rivals in the tree, 0.15.3 (f0ad3b9) with 13b7d8d, and written down: the whole match,
-   * every memory in it, as one number. The second one, without a shot, is the same in 0.15.0, e37830b. The first has
-   * fights, and since then bots mend ships that were cut in two and do not wait in a fight.
+   * Played with nothing of the new rivals in the tree, 0.15.5 (f8d7a09), and written down: the whole match, every memory
+   * in it, as one number. The rules of a ship that is cut in two changed since 0.15.0, so these are not the numbers of then.
    */
   it.each([
-    [42, 26078, 'f8bb0f64e2ab91a3', 'b6cf6ab910b6f4dc'],
-    [7, 23304, '367799ed429e6513', '55fd58bac74d89b2'],
+    [42, 23411, '0ace1fb3917b582e', '457cc70da493cb5b'],
+    [7, 23304, '367799ed429e6513', 'a07fd3d95f8b15ee'],
   ])('goes on with them as it would have there, seed %i', (seed, end, half, last) => {
     const state = begin('rr', seed);
     while (state.tick < 12_000) step(state);

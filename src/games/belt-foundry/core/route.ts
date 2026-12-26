@@ -43,7 +43,7 @@ function firstHit(way: readonly Cell[], solid: readonly Solid[], but: readonly S
   }
   return null;
 }
-const lengthOf = (way: readonly Cell[]) => {
+export const lengthOf = (way: readonly Cell[]) => {
   let sum = 0;
   for (let i = 1; i < way.length; i++) sum += distance(way[i - 1].x, way[i - 1].y, way[i].x, way[i].y);
   return sum;
