@@ -22,6 +22,16 @@ Based on `6a8c5f6`. No game source is changed on this branch. Nothing here is pu
 | Random ships for the guess at who wins | 101 to 340 | 5101 to 5340 | 7101 to 7340 |
 | Whole matches | 801 to 816 with 2, 701 to 708 with 4 | 9001 to 9012 | 9501 to 9540 |
 
+**Seeds and opponents for phase 2**, fixed now, before any measurement. Tuning happens on a computer only.
+
+| | Seeds | Opponents | What for |
+| --- | --- | --- | --- |
+| Tuning | matches 10001 to 10400, duels 11001 to 11400. Each round takes the next ones, so nothing is played twice until all are used | Today's rivals, raider with heavy cannons, ship with shields and beams, early rush, a rival that never fights, and the best three of earlier rounds. Each counts the same | Changing weights and templates |
+| Choosing | matches 12001 to 12040, duels 12101 to 12148 | The same ones, and mixes of them at one table | Picking one of the last few candidates. Never used to change one |
+| Final | matches 9501 to 9540, duels 7001 to 7064, random ships 7101 to 7340 | The same ones, and one scripted opponent that is written only after tuning has ended | Looked at once, for the report. A failure is reported, not tuned away |
+
+A candidate is measured by its worst result against any opponent first and by its average second, so that it does not only learn to beat itself. A match counts for it only if the race keeps its length: half of the matches over by 30 to 45 minutes, and no more standstills than today.
+
 **A duel.** The seed picks a real map, a place in the open near rocks, a distance from 35 to 105 cells and a heading for each ship. Each seed is played twice, and the ships swap seat, place and heading. Both have the same stock and full batteries. It ends when
 
 - one ship has no working gun, or no working cabin, for 5 seconds: it lost,
