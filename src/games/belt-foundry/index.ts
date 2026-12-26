@@ -1,4 +1,5 @@
 import { offerFullscreen, watchViewport } from './ui/viewport';
+import { askToTurn } from './ui/turn';
 import { Launcher } from './ui/launcher';
 import './ui/base.css';
 import './ui/bridge.css';
@@ -8,12 +9,13 @@ import { home, help } from './ui/home';
 import { button } from './ui/icons';
 
 export function mountBelt(root: HTMLElement, name: string) {
-  const el = document.createElement('div');
-  root.replaceChildren(el);
-  el.className = 'bf';
+  const shell = document.createElement('div');
+  root.replaceChildren(shell);
+  shell.className = 'bf';
   document.title = 'Belt Foundry · Offline Games';
   const life = new AbortController();
-  watchViewport(el, life.signal);
+  const el = askToTurn(shell, life.signal);
+  watchViewport(shell, life.signal);
   const launcher = new Launcher(el, name, menu);
   function menu(note = '') {
     el.innerHTML = home(
@@ -22,7 +24,7 @@ export function mountBelt(root: HTMLElement, name: string) {
     ${button('slots', 'Resume', 'save')}`,
       note,
     );
-    offerFullscreen(el);
+    offerFullscreen(shell);
     el.onclick = (e) => {
       const key = (e.target as Element).closest<HTMLElement>('[data-do]')?.dataset.do;
       if (!key) return;
@@ -37,8 +39,7 @@ export function mountBelt(root: HTMLElement, name: string) {
   menu();
   function close() {
     life.abort();
-
-    el.remove();
+    shell.remove();
     return launcher.close().then(() => {});
   }
   window.addEventListener(

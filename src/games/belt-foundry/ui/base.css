@@ -48,6 +48,7 @@
   isolation: isolate;
   overscroll-behavior: none;
   overflow: hidden;
+  overflow: clip;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
@@ -430,26 +431,6 @@
     display: inline;
   }
 }
-@media (max-aspect-ratio: 1/1) {
-  .bf .menu-bg {
-    background:
-      linear-gradient(180deg, transparent 21%, #040d2a 58%),
-      url('../art/cover.webp') 91% 0 / auto 56% no-repeat #040d2a;
-  }
-  .bf .menu-bg .home {
-    margin: auto auto 5dvh;
-    width: min(100%, 380px);
-  }
-  .bf {
-    --size-title: clamp(49px, 12.8vw, 73px);
-  }
-  .bf .menu-bg > .row {
-    margin-bottom: 20dvh;
-  }
-  .bf .menu-bg .window {
-    margin: auto;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .bf * {
     animation: none !important;
@@ -522,6 +503,59 @@
   border-width: 0 3px 3px 0;
   transform: rotate(45deg);
   pointer-events: none;
+}
+/* The game, and the request to turn an upright phone. See ui/turn.ts. */
+.bf .stage {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+  height: 100%;
+}
+.bf .turn {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+    max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  background: #06112b;
+  text-align: center;
+}
+.bf .turn svg {
+  width: 132px;
+  height: 132px;
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.bf .turn rect {
+  fill: #1c4578;
+  stroke: #f3f8ff;
+  transform-origin: 60px 60px;
+  animation: turn-phone 2.6s ease-in-out infinite;
+}
+@keyframes turn-phone {
+  0%,
+  25% {
+    transform: none;
+  }
+  55%,
+  90% {
+    transform: rotate(90deg);
+  }
+}
+.bf .turn h2 {
+  font-size: 28px;
+}
+.bf .turn p {
+  color: var(--gold);
+  font-size: 18px;
 }
 .bf.keyboard {
   --bottomPad: 4px;

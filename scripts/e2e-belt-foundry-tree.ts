@@ -40,7 +40,7 @@ try {
   for (const [width, height] of [
     [844, 390],
     [568, 320],
-    [390, 844],
+    [667, 375],
   ]) {
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
     const p = await context.newPage();
@@ -79,7 +79,7 @@ try {
     for (const t of ['cannon', 'heavyCannon', 'beam', 'heavyBeam', 'shield', 'heavyShield'] as const) {
       await tap(p, 'part:' + t);
       await action(p, 'clearTool').waitFor();
-      assert.match(await p.locator('.drydock footer').innerText(), width > 535 ? new RegExp(MODULES[t].name.slice(0, 8)) : /Place/);
+      assert.match(await p.locator('.drydock footer').innerText(), new RegExp(MODULES[t].name.slice(0, 8)));
       await shot(p, name(t));
       await tap(p, 'clearTool');
     }

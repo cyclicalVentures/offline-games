@@ -188,32 +188,6 @@
     margin-right: 4px;
   }
 }
-@media (max-width: 535px) {
-  .bf .drydock header button:not([title]) svg,
-  .bf .drydock header .grow,
-  .bf .drydock footer .grow {
-    display: none;
-  }
-  .bf .drydock header {
-    justify-content: space-between;
-  }
-  .bf .console .drydock footer {
-    flex-wrap: wrap;
-  }
-  .bf .console .drydock footer button {
-    flex: 1;
-  }
-  .bf .drydock {
-    grid-template-columns: min(46vw, 187px) minmax(0, 1fr);
-  }
-  .bf .drydock.folded {
-    grid-template-columns: 0 1fr;
-  }
-  .bf .console .tree .branch {
-    padding-inline: 4px;
-  }
-}
-
 /* The editor moves the list itself, so that a drag that began up or down can still take a part out.
    See ui/manipulate.ts. The library shell sets manipulation on #table buttons, hence the id. */
 #table .bf .console .tree,

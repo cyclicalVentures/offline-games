@@ -520,43 +520,6 @@
     display: none;
   }
 }
-@media (orientation: portrait) {
-  .bf .console {
-    --side: calc(100% - var(--leftPad) - var(--rightPad));
-    --foot: calc(103px + var(--bottomPad));
-  }
-  .bf .console.training {
-    --lesson: 102px;
-  }
-  .bf .console .hud button[data-do='exchange'] span {
-    display: none;
-  }
-  .bf .console .hud .vessel {
-    max-width: 25%;
-  }
-  .bf .console .orders:not(.collapsed) {
-    width: 100%;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 3px;
-  }
-  .bf .console.inspecting .sky-field {
-    right: 0;
-  }
-  .bf .console .sheet {
-    top: max(30%, var(--upper) + 46px + var(--lesson));
-  }
-  .bf .console .coach {
-    padding-inline: 5px;
-    gap: 2px;
-  }
-  .bf .console .coach button {
-    padding-inline: 5px;
-  }
-  .bf .console .materials .packet {
-    display: none;
-  }
-}
 /* Keep the ore finder fully visible below the lesson. Pinch remains available. */
 @media (max-height: 440px) {
   .bf .console.training .tools button:is([data-do='in'], [data-do='out']) {
@@ -588,10 +551,4 @@
 }
 .bf.keyboard .trading-floor {
   grid-template-rows: minmax(0, 1fr);
-}
-
-@media (max-width: 366px) {
-  .bf .console .hud .new-ship span {
-    display: none;
-  }
 }
