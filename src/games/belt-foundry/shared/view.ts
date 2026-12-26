@@ -472,6 +472,11 @@ export interface RockView {
   seen: Tick;
   /** Inside your sight right now. */
   live: boolean;
+  /**
+   * It was drifting when it was last seen or announced. `x`, `y` is where it should come to rest by
+   * that, at this tick. Nobody has looked since.
+   */
+  due?: Tick;
 }
 export const rockGood = (letter: string): number | null =>
   letter === '.' || letter === '#' ? null : letter.charCodeAt(0) - 97;

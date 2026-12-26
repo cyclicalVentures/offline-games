@@ -27,9 +27,10 @@ import { defOf, hullOf, loadOf, muzzle, partCentre, partOf, planOf, sip, working
 import { digging } from './industry';
 import { notify } from './notices';
 import { rockShape, shove } from './physics';
-import { goodIn, rockOf } from './rocks';
+import { goodIn } from './rocks';
 import { bendSpeed, wayAround, type Round } from './route';
 import { ARRIVE, HELD, PASS, REST, SLIDE } from './rules';
+import { knownRock } from './sight';
 import { piloted } from './staff';
 import type { Hull, Part, Rock, State, Waypoint } from './state';
 
@@ -333,7 +334,8 @@ const middleOf = (hull: Hull, pose: Pose, { centre }: Handling) =>
 
 function follow(state: State, hull: Hull, point: Waypoint, handling: Handling): Wish | null {
   if (point.kind === 'mine') {
-    const rock = rockOf(state, point.target);
+    // Only what its company can see leads it, never where the rock really is.
+    const rock = knownRock(state, hull.owner, point.target);
     if (!rock) return next(state, hull);
     // It stays where it is for as long as its drills have something to cut.
     if (digging(hull) && closeTo(hull, point)) {
@@ -378,7 +380,7 @@ function follow(state: State, hull: Hull, point: Waypoint, handling: Handling): 
     // Good enough when it cannot get any closer without a lot of fuss.
     if ((far < ARRIVE.near && turned < ARRIVE.turned) || (waited > 40 && turned < ARRIVE.turned * 3)) {
       if (point.kind === 'mine') {
-        const rock = rockOf(state, point.target)!;
+        const rock = knownRock(state, hull.owner, point.target)!;
         if (!digging(hull) && !(state.tick % 10) && waited > 40 && !reachable(hull, rock)) return next(state, hull);
         point.held ??= { since: state.tick, x: hull.x, y: hull.y };
       }
@@ -625,7 +627,7 @@ export function mineSpot(state: State, hull: Hull, rock: Rock): Pose {
   const middle = toWorld(rock, shape.pivot, shape.centre);
   const near: Round[] = [];
   for (const other of [...state.rocks, ...state.hulls]) {
-    if (other === rock || other === hull) continue;
+    if (other.id === rock.id || other === hull) continue;
     const r = 'rows' in other ? rockShape(other).radius : other.parts.length ? planOf(other).radius : 0;
     if (r && distance(other.x, other.y, rock.x, rock.y) < shape.radius + 2 * radius + r) near.push({ x: other.x, y: other.y, r: r + radius });
   }

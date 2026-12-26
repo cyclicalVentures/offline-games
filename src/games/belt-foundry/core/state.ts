@@ -107,6 +107,13 @@ export interface Find {
   sighting: number;
   seen: Tick;
   live: boolean;
+  /** Its speed at the last look, while it drifts in sight. */
+  drift?: [vx: number, vy: number];
+  /**
+   * It was drifting when it was last seen or announced. The place is then where it comes to rest if
+   * nothing pushes it, worked out from that look alone, and this is when.
+   */
+  due?: Tick;
 }
 /** A rival hull as this corporation knows it. */
 export interface Contact {

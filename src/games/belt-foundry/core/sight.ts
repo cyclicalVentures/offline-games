@@ -1,8 +1,8 @@
 import { BARE_SIGHT, distance } from '../shared';
 import { defOf, planOf } from './hull';
 import { notify } from './notices';
-import { rockShape } from './physics';
-import { oresIn } from './rocks';
+import { driftOf, rockShape } from './physics';
+import { oresIn, rockOf } from './rocks';
 import { FOG_TILE } from './rules';
 import { operating } from './staff';
 import type { Corp, Find, Hull, Rock, State } from './state';
@@ -100,13 +100,17 @@ export function runSight(state: State, all = false) {
       if (sees(rock.x, rock.y, rockShape(rock).radius)) discover(state, corp, rock, true);
       else {
         const find = corp.finds.find((f) => f.rock === rock.id);
-        if (find?.live) lose(find, rock);
+        if (find?.live) lose(state, find, rock);
       }
     }
     corp.finds = corp.finds.filter((find) => {
-      if (state.rocks.some((r) => r.id === find.rock)) return true;
-      // The rock is gone, but this player may not have looked yet.
-      return !find.live && !sees(find.x, find.y, 0);
+      if (find.live) return state.rocks.some((r) => r.id === find.rock);
+      // Whatever became of it, this player only learns that it is not there by looking, and not before it can be.
+      if (!sees(find.x, find.y, 0) || state.tick < (find.due ?? 0)) return true;
+      for (const hull of state.hulls)
+        if (hull.owner === corp.seat && hull.route.some((w) => w.kind === 'mine' && w.target === find.rock))
+          notify(state, corp.seat, { code: 'targetGone', urgent: false, ship: hull.id });
+      return false;
     });
   }
 }
@@ -145,13 +149,33 @@ export function discover(state: State, corp: Corp, rock: Rock, live: boolean): F
   find.seen = state.tick;
   find.live = live;
   find.shape = live ? null : masked(rock.rows);
+  delete find.due;
+  if (rock.vx || rock.vy) find.drift = [rock.vx, rock.vy];
+  else delete find.drift;
+  if (!live) expect(state, find);
   return find;
 }
 /** The last look at a rock, before it goes out of sight. */
-function lose(find: Find, rock: Rock) {
+function lose(state: State, find: Find, rock: Rock) {
   find.live = false;
   find.ores = oresIn(rock);
   find.shape = masked(rock.rows);
+  expect(state, find);
+}
+/** From here on the mark stands where the rock should come to rest, going by the last look and nothing else. */
+function expect(state: State, find: Find) {
+  if (!find.drift) return;
+  const { x, y, ticks } = driftOf(find, ...find.drift, state.world.radius);
+  delete find.drift;
+  Object.assign(find, { x, y, due: find.seen + ticks });
+}
+
+/** A rock as this company knows it: the real one while it is in sight, and otherwise the last look at the marked place. */
+export function knownRock(state: State, seat: number, id: number | null): Rock | undefined {
+  const find = state.corps[seat].finds.find((f) => f.rock === id);
+  if (!find || find.live) return find && rockOf(state, find.rock);
+  const { rock, kind, x, y, heading, pivot, shape } = find;
+  return { id: rock, kind, x, y, heading, vx: 0, vy: 0, spin: 0, moved: find.seen, pivot, rows: shape ?? [], odd: {}, revision: 0 };
 }
 
 /** Lifts the fog from tiles whose middle is in sight. */

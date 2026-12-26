@@ -27,7 +27,7 @@ import {
 import { stockKinds, badge } from './atlas';
 import { button, esc, fmt, icon } from './icons';
 import { hopeOf, quiet, type Hope } from './signs';
-import { botText, contents, words } from './presentation';
+import { botText, contents, displayTime, words } from './presentation';
 import { advanced, tabs, meter } from './widgets';
 import { pick, type Option } from './picker';
 import { facts } from './editor';
@@ -50,7 +50,11 @@ export function ores(rock: RockView) {
           `<button type="button" class="ore" data-do="resource:${g}" aria-label="${esc(GOOD_INFO[g].name)}, ${live && stock ? stock[g] + ' units' : 'amount unknown'}"><span>${label(g)}</span><b>${live && stock ? stock[g] : '?'}</b></button>`,
       )
       .join('') || '<p>Rock only, no ore.</p>'
-  }${live ? '' : '<small>Out of sight. Fly closer to see how much there is.</small>'}`;
+  }${
+    live
+      ? ''
+      : `<small>${rock.due === undefined ? 'Out of sight.' : `It was drifting. Expected to rest here from ${displayTime(rock.due)} on, unless something pushes it.`} Fly closer to see how much there is.</small>`
+  }`;
 }
 export const placeName = (v: View, p: Place | null) => {
   if (!p) return '';

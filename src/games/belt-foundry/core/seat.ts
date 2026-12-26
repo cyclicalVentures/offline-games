@@ -329,6 +329,7 @@ function rockView(state: State, find: Find, rock: Rock | undefined): RockView {
     // Good to ten seconds while it is in sight, so that it does not change all the time.
     seen: live ? state.tick - (state.tick % 100) : find.seen,
     live,
+    ...(!live && find.due !== undefined && { due: find.due }),
   };
 }
 

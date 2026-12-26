@@ -19,7 +19,8 @@ import { cancelOrder, freeGoods, placeOrder } from './market';
 import { halt } from './moves';
 import { notify } from './notices';
 import { beside, buildShip, cancelRefit, refit } from './refit';
-import { rockOf, spill } from './rocks';
+import { spill } from './rocks';
+import { knownRock } from './sight';
 import { EXPANSIONS, MAX_ROUTE, MAX_TRANSFERS, SLIDE } from './rules';
 import type { Corp, Hull, State, Transfer, Waypoint } from './state';
 
@@ -62,18 +63,15 @@ export function perform(state: State, seat: number, command: Command): Answer {
     case 'mine': {
       const hull = own(command.ship);
       const problem = grounded(hull) ?? full(hull!, command.queue);
-      // Only what the player knows about can be picked.
-      const find = corp.finds.find((f) => f.rock === command.rock);
       if (hull && !planOf(hull).drills.length) return no('noDrill');
       if (problem) {
         // Drills need no pilot and no engine for what already lies in their reach.
         const idle = !command.queue && (problem === 'noCommand' || problem === 'noThrust');
         return idle && hull && digging(hull) ? done : no(problem);
       }
-      if (!find) return no('noTarget');
-      const rock = rockOf(state, find.rock);
-      const spot = rock ? mineSpot(state, hull!, rock) : { x: find.x, y: find.y, heading: hull!.heading };
-      head(hull!, { kind: 'mine', ...spot, target: find.rock }, command.queue);
+      const rock = knownRock(state, seat, command.rock);
+      if (!rock) return no('noTarget');
+      head(hull!, { kind: 'mine', ...mineSpot(state, hull!, rock), target: rock.id }, command.queue);
       return done;
     }
     case 'visitDepot': {

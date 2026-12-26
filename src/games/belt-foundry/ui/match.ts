@@ -7,6 +7,7 @@ import {
   reasonFor,
   type Notice,
   type Receipt,
+  type RockView,
 } from '../shared';
 import { botText, words } from './presentation';
 import { clock, fmt } from './icons';
@@ -43,6 +44,12 @@ function title(n: Notice, v?: View) {
       return 'Replacement ship arrived in your starting zone';
     case 'blocked':
       return 'Route blocked · Choose a stop around the traffic';
+    case 'rockSighted': {
+      if (n.rock === undefined || !v) return 'Rock sighted';
+      const rock = v.rocks[n.rock] as RockView | undefined;
+      if (!rock) return 'Rock not there any more';
+      return rock.live ? 'Rock in sight' : rock.due === undefined ? 'Rock last seen here' : 'Rock expected here';
+    }
     case 'targetGone':
       return 'Target lost · Order cleared';
     case 'brokeOff':

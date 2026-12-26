@@ -171,6 +171,28 @@ export function runPhysics(state: State) {
   for (const { body, awake } of all) if (awake) body.moved = state.tick;
 }
 
+/** Where a drifting rock comes to rest if nothing touches it, and after how many ticks. */
+export function driftOf(from: Cell, vx: number, vy: number, edge: number): Cell & { ticks: number } {
+  let { x, y } = from,
+    ticks = 0;
+  for (;;) {
+    vx *= 1 - 0.1 / ROCK_DRAG;
+    vy *= 1 - 0.1 / ROCK_DRAG;
+    if (Math.abs(vx) + Math.abs(vy) < REST) return { x, y, ticks };
+    ticks++;
+    x += vx * 0.1;
+    y += vy * 0.1;
+    const far = Math.sqrt(x * x + y * y);
+    if (far <= edge) continue;
+    x *= edge / far;
+    y *= edge / far;
+    const out = (vx * x + vy * y) / edge;
+    if (out <= 0) continue;
+    vx -= (out * x) / edge;
+    vy -= (out * y) / edge;
+  }
+}
+
 function advance(state: State, live: Live) {
   const { body } = live;
   body.spin = Math.max(-TOP_SPIN, Math.min(TOP_SPIN, body.spin));

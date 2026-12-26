@@ -400,7 +400,7 @@ export class Belt {
           c,
           p,
           r,
-          names.join(' · ') || (d.kind === 'wreck' ? 'Wreck' : 'Rock'),
+          (names.join(' · ') || (d.kind === 'wreck' ? 'Wreck' : 'Rock')) + (d.due === undefined ? '' : ' · expected here'),
           d.ores.length && d.live ? hue(d.ores[0]) : trim,
         );
       }
