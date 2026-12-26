@@ -32,6 +32,12 @@ export function suppliers(view: View, ship: ShipId): { ships: ShipId[]; stations
   ships.delete(ship);
   return { ships: [...ships], stations: [...stations].filter((s) => s !== null) };
 }
+/** What freighters bring to a station and nobody can use yet. */
+export function comingTo({ me }: Pick<View, 'me'>, station: number): Stock {
+  const sum: Stock = {};
+  for (const { good, qty, to, ready } of Object.values(me.freight ?? {})) if (to === station && !ready) sum[good] = (sum[good] ?? 0) + qty;
+  return sum;
+}
 /** Your goods at a station that no order and no bot has been promised. */
 export function freeAt({ me }: Pick<View, 'me'>, station: number): Stock {
   const { stock, held } = me.depot.stations[station];

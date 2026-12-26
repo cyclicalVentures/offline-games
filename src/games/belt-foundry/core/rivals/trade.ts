@@ -1,4 +1,4 @@
-import { GOODS, GOOD_INFO, RAW, distance, flightTime, freeAt, quote, units, usedDepot, type Command, type Good, type Stock } from '../../shared';
+import { FREIGHT, GOODS, GOOD_INFO, RAW, comingTo, distance, flightTime, freeAt, quote, units, usedDepot, TICK_RATE, type Command, type Good, type Stock } from '../../shared';
 import { left } from './purse';
 import type { Survey } from './survey';
 
@@ -15,22 +15,23 @@ const CARRY = 2.5;
 const LATER = 0.5;
 
 /** What it would buy at a station right now, most urgent first. */
-function shopping({ view, wants, soon, scarce, slots }: Survey, station: number): { good: Good; n: number; cash: number }[] {
+function shopping({ view, wants, soon, scarce, slots }: Survey, station: number): { good: Good; n: number; cash: number; apart: number }[] {
   const { me, market } = view;
+  const coming = comingTo(view, station);
   let cash = me.cash - me.cashHeld;
   let room = Math.min(me.depot.capacity / 2, Math.max(0, slots - 2) * 20);
   const urgent = (g: Good) => (scarce.includes(g) ? 2 : 0) + (soon[g] ? 1 : 0);
   return [...RAW]
     .sort((a, b) => urgent(b) - urgent(a))
     .flatMap((good) => {
-      const n = Math.min(room, (wants[good] ?? 0) - (me.depot.stations[station].stock[good] ?? 0));
+      const n = Math.min(room, (wants[good] ?? 0) - (me.depot.stations[station].stock[good] ?? 0) - (coming[good] ?? 0));
       if (n <= 0) return [];
       const limit = GOOD_INFO[good].reference * (scarce.includes(good) ? PAY.rare : PAY.other);
       const q = quote(market[good], 'buy', station, n, { limit, maxSpend: cash });
       if (!q.filled) return [];
       cash -= q.cash;
       room -= q.filled;
-      return [{ good, n: q.filled, cash: q.cash }];
+      return [{ good, n: q.filled, cash: q.cash, apart: q.apart }];
     });
 }
 
@@ -71,7 +72,9 @@ function stationWorth(s: Survey, station: number): number {
   value += Math.min(cash / GOOD_INFO.iron.reference / PAY.other, units(whole)) * LATER;
   amount += units(goods);
   const trip = flightTime(ship.handling, Math.max(0, distance(ship.x, ship.y, x, y) - 40_000)) ?? 1e4;
-  return value / (trip + 25 + amount / CARRY);
+  // It orders when it is there, and then waits for the freighter.
+  const wait = list.some((l) => l.apart) ? (FREIGHT.load + FREIGHT.trip) / TICK_RATE : 0;
+  return value / (trip + 25 + wait + amount / CARRY);
 }
 
 /** Alongside a station: sells what it will never need, buys ore and has its bots carry everything over. */
@@ -119,5 +122,5 @@ export function trade(s: Survey, station: number): Command[] {
     for (const good of GOODS) if (whole[good] && free(good) > 0) goods[good] = Math.min(free(good), whole[good]!);
     if (units(goods)) order({ type: 'transfer', from: 'depot', to: id, goods });
   }
-  return list.length || moving.length || waiting ? list : leave();
+  return list.length || moving.length || waiting || units(comingTo(view, station)) ? list : leave();
 }

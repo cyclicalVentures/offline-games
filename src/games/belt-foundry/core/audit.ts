@@ -1,10 +1,11 @@
 import { GOODS, MODULES, canonical, hashText, type ModuleDef } from '../shared';
 import { KINDS, bag, pour, type Bag } from './bag';
+import { underWay } from './freight';
 import { hullOf, mostEnergy, partOf, planOf } from './hull';
 import { insideOf } from './industry';
 import { marketProblems } from './market';
 import { oreIn } from './rocks';
-import { openLots, takeStock } from './tally';
+import { inLots, openLots, takeStock } from './tally';
 import type { State } from './state';
 
 /** Every unit of every good that physically exists in the match. */
@@ -19,6 +20,7 @@ export function inventory(state: State): Bag {
   }
   for (const corp of state.corps) for (const bot of corp.bots) if (bot.n) sum[bot.good!] += bot.n;
   for (const account of state.accounts) for (const here of account.stock) pour(sum, here);
+  for (const { good, n } of underWay(state)) sum[good] += n;
   for (const rock of state.rocks) oreIn(rock, sum);
   for (const pile of state.piles) sum[pile.good] += pile.n;
   return sum;
@@ -39,6 +41,14 @@ export function tallyProblems(state: State): string[] {
     const tally = structuredClone(corp.tally);
     const odd = takeStock(state, corp, tally);
     odd.forEach((n, g) => n && list.push(`${corp.name} has ${n} ${GOODS[g]} that nobody counted`));
+    const way = state.world.stations.map(() => bag());
+    for (const { good, n, to } of underWay(state, corp.seat)) way[to][good] += n;
+    way.forEach((goods, to) =>
+      goods.forEach((n, g) => {
+        const known = inLots(tally.way[to][g]);
+        if (n !== known) list.push(`${corp.name} has ${n} ${GOODS[g]} on the way to station ${to}, but ${known} are counted`);
+      }),
+    );
     tally.paid.forEach((paid, g) => {
       const open = openLots(tally, g).reduce((sum, [n, cost]) => sum + n * cost!, 0);
       const known = tally.basis[g] + tally.used[g] + open;
@@ -64,7 +74,7 @@ export function problems(state: State): string[] {
       ledger.fired[g];
     if (have[g] !== should) list.push(`${GOODS[g]}: ${have[g]} exist, the ledger says ${should}`);
   }
-  // Goods never get from one station to another by themselves. Trades there only change whose they are.
+  // Goods get from one station to another only aboard a ship or on a freighter. Any other trade just changes whose they are.
   ledger.stations.forEach(({ start, brought, taken }, station) => {
     const there = bag();
     for (const account of state.accounts) pour(there, account.stock[station]);

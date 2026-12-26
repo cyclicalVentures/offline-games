@@ -49,6 +49,7 @@ import {
   type Claims,
 } from './claims';
 import { handlingNow, running } from './flight';
+import { freightersOf, loadsOf } from './freight';
 import { cellNumbers, defOf, energyRoom, hullOf, hullsOf, partCentre, partOf, planOf, sound, steerable } from './hull';
 import { digging, haveOf } from './industry';
 import { carriedIn, cellUnder } from './moves';
@@ -114,6 +115,7 @@ export function viewFor(state: State, seat: number): View {
         closes: c.closes,
         state: c.state,
       };
+  const freighters = freightersOf(state);
   const feed: View['feed'] = {};
   for (const { id, good, ...line } of corp.notices)
     feed[id] = good === undefined ? line : { ...line, good: GOODS[good] };
@@ -141,6 +143,7 @@ export function viewFor(state: State, seat: number): View {
     others: others(state, corp, sees),
     market: Object.fromEntries(GOODS.map((good, g) => [good, book(state, g)])) as Record<Good, BookView>,
     news,
+    ...(freighters.length && { freighters: Object.fromEntries(freighters) }),
     shots: shots(state, corp),
     ...(state.bolts && { bolts: bolts(state, corp) }),
     events: events(state, corp, sees),
@@ -223,6 +226,7 @@ function account(state: State, corp: Corp, claims: Claims, saved: Reserved): Vie
   const next = EXPANSIONS[mine.level];
   const orders: View['me']['orders'] = {};
   for (const order of [...mine.closed, ...ordersOf(state, corp.seat)]) orders[order.id] = orderView(order);
+  const loads = loadsOf(state, corp.seat).map(({ id, good, n, to, due, landed }) => [id, { good: GOODS[good], qty: n, to, due, ...(landed && { ready: landed }) }]);
   return {
     cash: mine.cash,
     cashHeld: mine.cashHeld,
@@ -239,6 +243,7 @@ function account(state: State, corp: Corp, claims: Claims, saved: Reserved): Vie
       expansion: next ? { cost: next.cost, adds: next.adds } : null,
     },
     orders,
+    ...(loads.length && { freight: Object.fromEntries(loads) }),
     fills: Object.fromEntries(
       mine.fills.map((f) => [
         f.id,

@@ -1,5 +1,6 @@
 import { MODULE_TYPES, isProject, type CompanyReport, type FleetShip, type MatchReport, type Placed } from '../shared';
 import { KINDS, REFERENCE, bag, pour, toStock, type Bag } from './bag';
+import { underWay } from './freight';
 import { defOf, hullsOf } from './hull';
 import { insideOf } from './industry';
 import type { Corp, Hull, State } from './state';
@@ -30,6 +31,8 @@ export interface Tally {
   /** What it holds of each good, oldest first: aboard its ships, and at each station, where alone goods are bought and sold. */
   aboard: Lot[][];
   depot: Lot[][][];
+  /** The same for what freighters bring to each station. */
+  way: Lot[][][];
   /** Units that came in without a trade since the lots were last brought up to date. */
   fresh: Bag;
   /** Strength taken from rooms of others, and lost by its own. */
@@ -64,6 +67,7 @@ const newTally = (stations: number): Tally => ({
   used: bag(),
   aboard: noLots(),
   depot: Array.from({ length: stations }, noLots),
+  way: Array.from({ length: stations }, noLots),
   fresh: bag(),
   dealt: 0,
   taken: 0,
@@ -86,8 +90,13 @@ function carried(state: State, corp: Corp): Bag {
   for (const bot of corp.bots) if (bot.n) sum[bot.good!] += bot.n;
   return sum;
 }
-/** The same with what lies at the stations. */
-export const holdings = (state: State, corp: Corp): Bag => state.accounts[corp.seat].stock.reduce((sum, here) => pour(sum, here), carried(state, corp));
+/** The same with what lies at the stations or is on the way to one. */
+export function holdings(state: State, corp: Corp): Bag {
+  const sum = carried(state, corp);
+  for (const here of state.accounts[corp.seat].stock) pour(sum, here);
+  for (const { good, n } of underWay(state, corp.seat)) sum[good] += n;
+  return sum;
+}
 
 function add(lots: Lot[], units: number, cost: number | null) {
   const last = lots.at(-1);
@@ -105,7 +114,7 @@ function* oldest(lots: Lot[], units: number): Generator<Lot> {
     yield [n, cost];
   }
 }
-const inLots = (lots: Lot[]) => lots.reduce((sum, [n]) => sum + n, 0);
+export const inLots = (lots: Lot[]) => lots.reduce((sum, [n]) => sum + n, 0);
 /**
  * Brings the lots in line with what is really there. What came in is known. What a station has more or less was carried
  * there or away, the oldest first. Everything else that is missing was built in, used up, shot or thrown away. Returns
@@ -140,16 +149,18 @@ export function takeStock(state: State, corp: Corp, tally: Tally): Bag {
   return odd;
 }
 /** Bought units that are still there. */
-export const openLots = (tally: Tally, g: number): Lot[] => [tally.aboard, ...tally.depot].flatMap((lots) => lots[g]).filter(([, cost]) => cost !== null);
+export const openLots = (tally: Tally, g: number): Lot[] => [tally.aboard, ...tally.depot, ...tally.way].flatMap((lots) => lots[g]).filter(([, cost]) => cost !== null);
 
 interface Deal {
   good: number;
   n: number;
   price: number;
-  station: number;
+  /** Where they lie, and where the buyer gets them. */
+  from: number;
+  to: number;
 }
 /** Before the units and the money change hands. */
-export function countTrade(state: State, owner: number, other: number, buys: boolean, { good: g, n, price, station }: Deal) {
+export function countTrade(state: State, owner: number, other: number, buys: boolean, { good: g, n, price, from, to }: Deal) {
   const corp = state.corps[owner];
   const tally = corp?.tally;
   if (!tally) return;
@@ -162,17 +173,24 @@ export function countTrade(state: State, owner: number, other: number, buys: boo
   if (buys) {
     tally.bought[g] += n;
     tally.paid[g] += cash;
-    add(tally.depot[station][g], n, price);
+    add((from === to ? tally.depot : tally.way)[to][g], n, price);
     return;
   }
   tally.sold[g] += n;
   tally.earned[g] += cash;
-  for (const [units, cost] of oldest(tally.depot[station][g], n)) {
+  for (const [units, cost] of oldest(tally.depot[from][g], n)) {
     if (cost === null) continue;
     tally.resold[g] += units;
     tally.basis[g] += units * cost;
     tally.proceeds[g] += units * price;
   }
+}
+/** Before a freighter unloads. They arrive in the order in which they were bought. */
+export function countLanding(state: State, owner: number, station: number, g: number, n: number) {
+  const corp = state.corps[owner];
+  if (!corp?.tally) return;
+  takeStock(state, corp, corp.tally);
+  for (const [units, cost] of oldest(corp.tally.way[station][g], n)) add(corp.tally.depot[station][g], units, cost);
 }
 /** Units that came in some other way than by a trade. */
 export function countIn(corp: Corp, how: 'gathered' | 'made' | 'returned', g: number, n: number) {

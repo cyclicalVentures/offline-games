@@ -1,5 +1,6 @@
 import type { Side } from './commands';
 import { GOODS, units, type Good, type Stock } from './goods';
+import { TICK_RATE, type Tick } from './units';
 import type { BookView, Unfilled, View } from './view';
 
 export interface Quote {
@@ -67,6 +68,20 @@ export function quoteStock(view: Pick<View, 'market'>, station: number, stock: S
     if (q.filled < qty) missing[good] = qty - q.filled;
   }
   return { cash, missing };
+}
+
+/**
+ * Neutral freighters between two stations, for goods that were bought at one to be fetched at the other: units in the hold
+ * of one, ticks to load it and to fly, and how long its goods are still named after they arrived.
+ */
+export const FREIGHT = { hold: 40, load: 10 * TICK_RATE, trip: 30 * TICK_RATE, shown: 60 * TICK_RATE };
+/**
+ * About when the last of these units would be at a station if they were bought now and lay at the other one. They leave
+ * one after the other. One that is loading already may have room left, then it is up to ten seconds sooner.
+ */
+export function freightDue({ tick, freighters = {} }: Pick<View, 'tick' | 'freighters'>, to: number, qty: number): Tick {
+  const last = Math.max(tick, ...Object.values(freighters).filter((f) => f.to === to).map((f) => f.left));
+  return last + Math.ceil(qty / FREIGHT.hold) * FREIGHT.load + FREIGHT.trip;
 }
 
 /** Units at all stations, and the space kept for more. */
