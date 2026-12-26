@@ -2,8 +2,10 @@
  * changing its view or sending commands. All input goes through the player UI. */
 import { Bridge } from '../src/games/belt-foundry/ui/bridge';
 import type { Editor } from '../src/games/belt-foundry/ui/editor';
+import { Workshop } from '../src/games/belt-foundry/ui/workshop';
+import { LIFT } from '../src/games/belt-foundry/ui/manipulate';
 import { signsOf } from '../src/games/belt-foundry/ui/signs';
-import { CELL, boxOf, centreOf, explain, toWorld, type Cell, type ModuleType } from '../src/games/belt-foundry/shared';
+import { CELL, MODULES, boxOf, centreOf, explain, toWorld, type Cell, type ModuleType } from '../src/games/belt-foundry/shared';
 
 let game: Bridge;
 const refresh = Bridge.prototype.refresh;
@@ -11,9 +13,18 @@ Bridge.prototype.refresh = function () {
   game = this;
   return refresh.call(this);
 };
-const editor = () => Reflect.get(game, 'editor') as Editor;
+/** The builder without a match, while it is open. */
+let home: Workshop | undefined;
+const { edit } = Workshop.prototype as unknown as { edit(design: unknown): void };
+Object.assign(Workshop.prototype, {
+  edit(this: Workshop, design: unknown) {
+    home = this;
+    return edit.call(this, design);
+  },
+});
+const editor = () => ((home && Reflect.get(home, 'editor')) ?? Reflect.get(game, 'editor')) as Editor;
 function screen(surface: string, { x, y }: Cell) {
-  const rect = game.el.querySelector('[data-surface="' + surface + '"]')!.getBoundingClientRect();
+  const rect = document.querySelector('.bf [data-surface="' + surface + '"]')!.getBoundingClientRect();
   return { x: x + rect.left, y: y + rect.top };
 }
 const observe = {
@@ -59,6 +70,9 @@ const observe = {
   get view() {
     return game.view;
   },
+  get paused() {
+    return !!game.session.pause;
+  },
   get ship() {
     return game.ship;
   },
@@ -67,6 +81,14 @@ const observe = {
   },
   get pieces() {
     return editor().pieces;
+  },
+  get history() {
+    const { undo, redo } = editor().plan;
+    return [undo.length, redo.length];
+  },
+  /** What the draft still costs. */
+  get bill() {
+    return editor().plan.cost(game.view);
   },
   get draft() {
     return editor().plan.saved;
@@ -80,6 +102,12 @@ const observe = {
   },
   grid(x: number, y: number) {
     return screen('builder', editor().cam.project({ x: x + 0.5, y: y + 0.5 }));
+  },
+  above(type: ModuleType, x: number, y: number) {
+    const { cam } = editor();
+    const { w, h } = MODULES[type];
+    const at = screen('builder', cam.project({ x: x + w / 2, y: y + h / 2 }));
+    return { x: at.x, y: at.y + LIFT + (h * cam.scale) / 2 };
   },
   room(type: ModuleType, damaged = false) {
     const s = game.ship!;
@@ -101,6 +129,61 @@ const observe = {
         ...screen('map', game.scene.cam.project(toWorld(s, s.pivot, { x: centre.x * CELL, y: centre.y * CELL }))),
       };
     });
+  },
+  /** The nearest rival ship in sight, with every room where it is on the screen now, and pixels to a cell. */
+  get rival() {
+    const own = game.ship!;
+    const [entry] = Object.entries(game.view.ships)
+      .filter(([, s]) => !s.own)
+      .sort(([, a], [, b]) => Math.hypot(a.x - own.x, a.y - own.y) - Math.hypot(b.x - own.x, b.y - own.y));
+    if (!entry) return;
+    const [id, s] = entry;
+    const rooms = Object.entries(s.modules).map(([id, m]) => {
+      const { x, y, w, h } = boxOf(m);
+      return { id: +id, type: m.type, ...screen('map', game.scene.cam.project(toWorld(s, s.pivot, { x: (x + w / 2) * CELL, y: (y + h / 2) * CELL }))) };
+    });
+    return { id: +id, px: this.cellSize, rooms };
+  },
+  get focus() {
+    const { focus } = game.state;
+    return focus?.kind === 'ship' ? focus : undefined;
+  },
+  /** Puts a ship in the middle, or the own one, at so many pixels a cell. */
+  lookAt(id: number | undefined, px: number) {
+    const s = id === undefined ? game.ship! : game.view.ships[id];
+    const { cam } = game.scene;
+    game.state.follow = false;
+    cam.center = { x: s.x, y: s.y };
+    cam.scale = px / CELL;
+    game.scene.draw(game.state, performance.now());
+  },
+  lookAtRoom(id: number, px: number) {
+    const s = game.ship!;
+    this.lookAt(undefined, px);
+    game.state.focus = { kind: 'ship', id: game.id, module: id };
+    game.scene.cam.center = toWorld(s, s.pivot, centreOf(s.modules[id]));
+    game.scene.draw(game.state, performance.now());
+  },
+  unfocus() {
+    game.state.focus = undefined;
+  },
+  /** Everything drawn in rooms of some kinds, as text to compare. */
+  picture(id: number, types: ModuleType[]) {
+    const s = game.view.ships[id];
+    const { el, cam } = game.scene;
+    const k = el.width / el.clientWidth;
+    return Object.values(s.modules)
+      .filter((m) => types.includes(m.type))
+      .map((m) => {
+        const { w, h } = boxOf(m);
+        const colors: number[] = [];
+        for (let x = 0.1; x < w; x += 0.1)
+          for (let y = 0.1; y < h; y += 0.1) {
+            const at = cam.project(toWorld(s, s.pivot, { x: (m.x + x) * CELL, y: (m.y + y) * CELL }));
+            colors.push(...el.getContext('2d')!.getImageData(Math.round(at.x * k), Math.round(at.y * k), 1, 1).data);
+          }
+        return colors.join();
+      });
   },
   world(p: Cell) {
     return screen('map', game.scene.cam.project(p));

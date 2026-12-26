@@ -4,7 +4,8 @@
  *
  *   npx tsx tests/belt-foundry/crew-bench.ts [--minutes 6]
  */
-import { CELL, GOODS, MADE, RECIPES, STARTER, type Good, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
+import { UNARMED } from './unarmed';
+import { CELL, GOODS, MADE, RECIPES, type Good, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
 import { assemble, newMatch } from '../../src/games/belt-foundry/core/match';
 import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
 import type { Bot, Job, State } from '../../src/games/belt-foundry/core/state';
@@ -16,7 +17,7 @@ const option = (name: string, fallback: number) => {
   return i < 0 ? fallback : Number(process.argv[i + 1]);
 };
 const minutes = option('minutes', 6);
-const grown = (steps: number): Placed[] => [...STARTER.modules, ...GROWTH.slice(0, steps).flatMap((s) => s.modules)];
+const grown = (steps: number): Placed[] => [...UNARMED.modules, ...GROWTH.slice(0, steps).flatMap((s) => s.modules)];
 const ORE: Stock = { iron: 200, copper: 120, silica: 100, ice: 60, carbon: 100 };
 const LITTLE: Stock = { iron: 80, copper: 40, silica: 20, ice: 20, carbon: 40 };
 
@@ -31,7 +32,7 @@ interface Plan {
   fly?: boolean;
 }
 const plans: Plan[] = [
-  { name: 'starting ship, nothing to do', ships: 1, modules: [...STARTER.modules], cargo: {}, refill: false },
+  { name: 'starting ship, nothing to do', ships: 1, modules: [...UNARMED.modules], cargo: {}, refill: false },
   { name: 'small ship, 2 fabricators', ships: 1, modules: grown(3), cargo: LITTLE, refill: true },
   { name: 'full ship, 4 fabricators', ships: 1, modules: grown(13), cargo: ORE, refill: true },
   { name: 'full ship, nothing to do', ships: 1, modules: grown(13), cargo: {}, refill: false },

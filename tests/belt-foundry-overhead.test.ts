@@ -267,8 +267,9 @@ describe('world effects share host geometry and actual impact identity', () => {
     expect(traceShot(shot, 15, [])).toBeUndefined();
   });
   it('highlights the actual front room and shield only, with recoil on the firing gun', () => {
-    const cues = flashes({ 1: { ...shot, shield: 22 } }, 11);
-    expect(flashes({ 1: { ...shot, shield: 19 } }, 11).hit.get(19)).toMatchObject({
+    const shell = { ...shot, weapon: 'cannon' as const };
+    const cues = flashes({ 1: { ...shell, shield: 22 } }, 11);
+    expect(flashes({ 1: { ...shell, shield: 19 } }, 11).hit.get(19)).toMatchObject({
       ship: 7,
       strength: 0.8,
       shield: 0.8,
@@ -278,8 +279,17 @@ describe('world effects share host geometry and actual impact identity', () => {
     expect(cues.hit.get(19)).toMatchObject({ ship: 7, shield: 0, strength: 0.8 });
     expect(cues.hit.get(22)).toMatchObject({ ship: 7, shield: 0.8, strength: 0 });
     for (const result of ['flying', 'missed', 'intercepted', 'blocked', 'shielded'] as const)
-      expect(flashes({ 1: { ...shot, result } }, 10).hit.size).toBe(0);
-    expect(flashes({ 1: shot }, 16).hit.size).toBe(0);
+      expect(flashes({ 1: { ...shell, result } }, 10).hit.size).toBe(0);
+    expect(flashes({ 1: shell }, 16).hit.size).toBe(0);
+  });
+  it('lets a beam glow at both ends for as long as it shines, and a moment longer', () => {
+    const long = { ...shot, weapon: 'beam' as const, fired: 10, lands: 60 };
+    for (const tick of [10, 25, 44, 60, 61]) {
+      const { hot, hit } = flashes({ 1: long }, tick);
+      expect(hot.get(3), String(tick)).toBeGreaterThan(0.3);
+      expect(hit.get(19)!.strength, String(tick)).toBeGreaterThan(0.2);
+    }
+    for (const tick of [9, 65]) expect(flashes({ 1: long }, tick)).toEqual({ hot: new Map(), hit: new Map() });
   });
 });
 

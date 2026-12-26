@@ -14,12 +14,13 @@ import {
 } from './claims';
 import { record } from './events';
 import { FAR, postSpot, slotSpot } from './floor';
-import { defOf, hullOf, partOf, planOf, sound } from './hull';
+import { defOf, energyRoom, hullOf, partOf, planOf, sound } from './hull';
 import { SAFETY, isFree, signOf } from './looks';
 import { cellUnder, find, goTo, halt, restSpot, timeTo, waysIn, worldOf } from './moves';
+import { hasInputs } from './industry';
 import { needsOf, type Need } from './needs';
 import { drop } from './rocks';
-import { AGEING, BATCHES_KEPT, HANDLE, HAULERS, MENDED_AT_ONCE, MENDING } from './rules';
+import { AGEING, BATCHES_KEPT, HANDLE, MENDED_AT_ONCE, MENDING, PATIENCE } from './rules';
 import { crewOf, staffScore, vital } from './staff';
 import { accepts, put, roomFor, stackOf, take } from './store';
 import type { Act, Bot, Corp, Hull, Job, Part, Spot, State, Transfer } from './state';
@@ -240,8 +241,7 @@ function deliver(state: State, corp: Corp, bot: Bot, job: Job) {
   }
   const { part } = to;
   if (job.task === 'energy') {
-    const { energy, reactor } = defOf(part);
-    const n = Math.min(bot.packet, (energy?.store ?? reactor?.store ?? 0) - part.energy);
+    const n = Math.min(bot.packet, energyRoom(part) - part.energy);
     part.energy += n;
     state.ledger.energyLost += bot.packet - n;
     bot.packet = 0;
@@ -306,9 +306,8 @@ export function reroute(state: State, corp: Corp, bot: Bot) {
   if (bot.packet) {
     for (const hull of places) {
       const plan = planOf(hull);
-      const goals = [...plan.powered, ...plan.reactors].filter((p) => {
-        const { energy, reactor } = defOf(p);
-        const room = (energy?.store ?? reactor!.store) - p.energy - (claims.packetsIn.get(p.id) ?? 0);
+      const goals = [...plan.powered, ...plan.batteries, ...plan.reactors].filter((p) => {
+        const room = energyRoom(p) - p.energy - (claims.packetsIn.get(p.id) ?? 0);
         return room >= PACKET && timeTo(state, bot.at, spotOf(hull, p)) < FAR;
       });
       const [goal] = goals;
@@ -377,15 +376,27 @@ function rest(state: State, corp: Corp, bot: Bot) {
 export function assign(state: State, corp: Corp, hull: Hull, crew: Bot[]) {
   const idle = crew.filter(isFree);
   const claims = claimsOf(corp);
-  staffPosts(state, hull, crew, idle, claims);
-  if (!idle.length) return;
   const prefix = hull.id + ':';
   const since = (key: string) => corp.waits[prefix + key];
   const needs = needsOf(state, corp, hull, claims);
+  const urgent = needs.filter(
+    (n) => n.urgent && (!n.sources || n.sources.length) && state.tick - (since(n.key) ?? state.tick) >= PATIENCE,
+  );
+  staffPosts(state, hull, crew, idle, claims, needs.length, urgent);
+  if (!idle.length) {
+    // Nobody is free. What is missing still counts how long it has been waiting.
+    const open = new Set(needs.map((n) => prefix + n.key));
+    for (const key of Object.keys(corp.waits)) if (key.startsWith(prefix) && !open.has(key)) delete corp.waits[key];
+    for (const key of open) corp.waits[key] ??= state.tick;
+    return;
+  }
   for (const need of needs) {
     const from = since(need.key);
     if (from !== undefined) need.score += Math.min(AGEING.most, ((state.tick - from) / 10) * AGEING.each);
   }
+  // Filling a battery room never gets ahead of a module that is about to run dry, however long it waits.
+  const dry = Math.min(...needs.filter((n) => n.task === 'energy' && n.urgent && n.sources!.length).map((n) => n.score));
+  for (const need of needs) if (need.refill) need.score = Math.min(need.score, dry - 1);
   needs.sort((a, b) => b.score - a.score || (a.key < b.key ? -1 : 1));
   const open = new Set<string>();
   for (const need of needs) {
@@ -446,6 +457,11 @@ function match(
     need.n = Math.min(need.n, room);
   }
   if (need.from) {
+    // The same goes for goods that two needs were after.
+    if (need.good !== null) {
+      need.n = Math.min(need.n, freeAt(state, corp, claims, need.from, need.good));
+      if (need.n <= 0) return null;
+    }
     const found = quickest(need.from);
     if (!found) return null;
     if (timeTo(state, found.bot.at, need.to) >= FAR && need.task !== 'collect') return null;
@@ -457,7 +473,9 @@ function match(
   }
   let best: { bot: Bot; from: Spot; n: number } | null = null,
     least = Infinity;
-  for (const from of need.sources) {
+  for (const [i, from] of need.sources.entries()) {
+    // One of the sources that come first will do. The others are for when none of those can be used.
+    if (best && i === need.first) break;
     const n = need.good === null ? PACKET : freeAt(state, corp, claims, from, need.good);
     if (n <= 0) continue;
     if (need.good === null && energyFree(state, claims, from) < PACKET) continue;
@@ -508,23 +526,37 @@ function between(state: State, from: Spot, to: Spot): number {
   );
 }
 
-/** Fills the posts that matter most and frees bots whose post has nothing to do. */
-function staffPosts(state: State, hull: Hull, crew: Bot[], idle: Bot[], claims: Claims) {
+/**
+ * Fills the posts that matter most and frees bots whose post has nothing to do. Nobody is kept back for
+ * carrying. When there are not enough bots, what rooms urgently wait for counts like a post. A machine
+ * keeps its operators until its batch is done, and another one starts only when nothing urgent is left lying.
+ */
+function staffPosts(state: State, hull: Hull, crew: Bot[], idle: Bot[], claims: Claims, open: number, urgent: Need[]) {
   const wants: { part: Part; score: number }[] = [];
   for (const part of planOf(hull).posts) {
     const score = staffScore(state, hull, part);
     if (score !== null) wants.push({ part, score });
   }
   wants.sort((a, b) => b.score - a.score || a.part.id - b.part.id);
-  const most = crew.length - Math.max(HAULERS.least, Math.floor(crew.length * HAULERS.share));
-  let used = 0;
+  const waitsFor = (part: Part) => urgent.filter((n) => n.urgent === part).length;
+  const hasSomebody = (part: Part) => !!claims.posts.get(part.id)?.some((b) => b.job?.task === 'operate');
+  /** Working, about to start, and standing still for want of something. */
+  const turn = ({ part }: { part: Part }) =>
+    !part.fab || (part.fab.left && hasSomebody(part)) ? 0 : part.fab.left || hasInputs(part) ? 1 : 2;
+  const loads = [0, urgent.filter((n) => n.urgent!.fab).length, open];
+  let left = idle.length + crew.filter((b) => b.job?.task === 'operate').length;
+  left -= urgent.filter((n) => !defOf(n.urgent!).posts).length;
   const kept = new Set<number>();
-  for (const { part } of wants) {
-    const posts = defOf(part).posts!.length;
-    if (used + posts > most && !vital(part)) continue;
-    used += posts;
-    kept.add(part.id);
-  }
+  for (const now of [0, 1, 2])
+    for (const want of wants) {
+      const { part } = want;
+      if (turn(want) !== now) continue;
+      const posts = defOf(part).posts!.length;
+      if (posts > left - loads[now] && !vital(part)) continue;
+      left -= posts;
+      if (!part.fab) left -= waitsFor(part);
+      kept.add(part.id);
+    }
   for (const bot of crew) {
     const { job } = bot;
     if (job?.task !== 'operate') continue;

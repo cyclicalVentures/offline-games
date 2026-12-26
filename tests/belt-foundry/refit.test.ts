@@ -3,8 +3,8 @@ import { inventory } from '../../src/games/belt-foundry/core/audit';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
 import { partCentre } from '../../src/games/belt-foundry/core/hull';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
-import { CELL, STARTER } from '../../src/games/belt-foundry/shared';
-import { Scene, at, g } from './scene';
+import { CELL, } from '../../src/games/belt-foundry/shared';
+import { Scene, at, g, UNARMED } from './scene';
 
 const floating = (scene: Scene, good: Parameters<typeof g>[0]) =>
   scene.state.piles.filter((p) => p.good === g(good)).reduce((n, p) => n + p.n, 0);
@@ -256,7 +256,7 @@ describe('another ship', () => {
       x: hull.x,
       y: hull.y + 24 * CELL,
       heading: 0,
-      blueprint: { name: 'Second', modules: STARTER.modules },
+      blueprint: { name: 'Second', modules: UNARMED.modules },
     });
     const id = (made as { ship: number }).ship;
     const second = scene.state.hulls.find((h) => h.id === id)!;
@@ -264,7 +264,7 @@ describe('another ship', () => {
     expect(second.parts).toHaveLength(0);
     const ticks = scene.until(() => !second.ghosts.length, 6000);
     console.log('second ship took', ticks / 10, 's');
-    expect(second.parts).toHaveLength(STARTER.modules.length);
+    expect(second.parts).toHaveLength(UNARMED.modules.length);
     expect(scene.state.corps[0].bots).toHaveLength(20);
     // It starts on its own: the reactor charges from nothing and the ship flies.
     scene.ok({ type: 'move', ship: id, x: second.x + 60 * CELL, y: second.y, heading: null, queue: false });

@@ -39,6 +39,7 @@ export function cardOf({ phones, host, ask, step, done }: Mending): Card {
     listening: false,
     choices: [{ key: 'skip', label: 'Not now' }],
   };
+  const code = { key: 'code', label: 'Use a code' } as const;
   if (done) return { ...card, phase: 'done', title: `${who} ${all.length > 1 ? 'are' : 'is'} back`, text: '', progress: null, choices: [] };
   if (ask)
     return {
@@ -49,13 +50,15 @@ export function cardOf({ phones, host, ask, step, done }: Mending): Card {
       progress: null,
       choices: [
         { key: 'allow', label: 'Find by sound' },
-        { key: 'code', label: 'Use a code' },
+        code,
         ...card.choices,
       ],
     };
+  // The microphone of the other phone may be blocked. Only this one can show the code it needs then.
+  const busy: Card = { ...card, choices: [code, ...card.choices] };
   if (phones.every((p) => p.away) && step?.phase === 'listening')
     return {
-      ...card,
+      ...busy,
       title: `${who} ${all.length > 1 ? 'are' : 'is'} in another app`,
       text: `Hold the phones next to each other when ${all.length > 1 ? 'they are' : who + ' is'} back. This phone listens until then.`,
       progress: null,
@@ -68,7 +71,7 @@ export function cardOf({ phones, host, ask, step, done }: Mending): Card {
         phase: 'tap',
         text: 'The browser wants a tap before it opens the microphone.',
         progress: null,
-        choices: [{ key: 'allow', label: 'Find by sound' }, { key: 'code', label: 'Use a code' }, ...card.choices],
+        choices: [{ key: 'allow', label: 'Find by sound' }, code, ...card.choices],
       };
     case 'failed':
       return {
@@ -77,19 +80,19 @@ export function cardOf({ phones, host, ask, step, done }: Mending): Card {
         title: `${who} ${all.length > 1 ? 'are' : 'is'} still missing`,
         text: step.problem,
         progress: null,
-        choices: [{ key: 'retry', label: 'Try again' }, { key: 'code', label: 'Use a code' }, ...card.choices],
+        choices: [{ key: 'retry', label: 'Try again' }, code, ...card.choices],
       };
     case 'joining':
       return { ...card, title: `Found ${now}`, text: 'Connecting over Wi-Fi…', listening: true };
     case 'sending':
-      return { ...card, text: host ? `Calling ${now}…` : `Telling ${now} that you are here…`, listening: true };
+      return { ...busy, text: host ? `Calling ${now}…` : `Telling ${now} that you are here…`, listening: true };
     case 'waiting':
-      if (!step.progress) return { ...card, text: 'Something else uses the microphone right now.', progress: null };
-      return { ...card, text: `No answer from ${now} yet. Trying again in a moment.`, listening: true };
+      if (!step.progress) return { ...busy, text: 'Something else uses the microphone right now.', progress: null };
+      return { ...busy, text: `No answer from ${now} yet. Trying again in a moment.`, listening: true };
     case 'listening':
-      return { ...card, text: `Listening for ${now}…`, listening: true };
+      return { ...busy, text: `Listening for ${now}…`, listening: true };
     default:
-      return { ...card, text: 'Getting ready…' };
+      return { ...busy, text: 'Getting ready…' };
   }
 }
 
@@ -115,7 +118,7 @@ export function mountMending(signal: AbortSignal) {
       <h2>${escape(card.title)}</h2>${card.text ? `<p>${escape(card.text)}</p>` : ''}
       ${card.progress === null ? '' : '<div class="bar"><i></i></div>'}
       ${card.phase === 'busy' ? `<div class="mic${card.listening ? ' on' : ''}">${microphone}${card.listening ? 'Microphone on. Nothing is recorded.' : 'Microphone off'}</div>` : ''}</div>
-      <div class="choices">${card.choices.map(({ key, label }, i) => button(key, label, i === 0 && key !== 'skip')).join('')}</div></div>`;
+      <div class="choices">${card.choices.map(({ key, label }, i) => button(key, label, i === 0 && card.phase !== 'busy')).join('')}</div></div>`;
     // The bar and the waves keep moving while only the numbers change.
     if (html !== shape) root.innerHTML = shape = html;
     const bar = root.querySelector<HTMLElement>('.bar i');

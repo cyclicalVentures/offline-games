@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CELL, PACKET, STARTER, botAt } from '../../src/games/belt-foundry/shared';
-import { Scene, at, g } from './scene';
+import { CELL, PACKET, botAt } from '../../src/games/belt-foundry/shared';
+import { Scene, at, g, UNARMED } from './scene';
 
 describe('bots', () => {
   it('only ever move at walking speed along floor, from one place to the next', () => {
@@ -101,7 +101,7 @@ describe('moving goods', () => {
     const hull = scene.hull();
     scene.strip(hull);
     scene.give(hull, { steel: 50, wire: 12 });
-    const other = scene.ship(STARTER.modules, { dy: 14 });
+    const other = scene.ship(UNARMED.modules, { dy: 14 });
     scene.strip(other);
     scene.run(5);
     expect(scene.own(hull).near.ships).toEqual([other.id]);

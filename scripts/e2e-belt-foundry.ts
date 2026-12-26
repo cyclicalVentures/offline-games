@@ -4,7 +4,7 @@ import { chromium, webkit } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { MADE, GOOD_INFO, type Good } from '../src/games/belt-foundry/shared';
 import { film } from './belt-foundry-film';
-import { action, tap, observe, drag, pinch } from './belt-foundry-input';
+import { action, choose, drag, observe, pinch, tap } from './belt-foundry-input';
 import { PRACTICE_CARGO, START_CARGO } from '../src/games/belt-foundry/core/rules';
 import { launch, mode, site, shot, solo } from './belt-foundry-play';
 assert.notEqual(mode, 'contract', 'This test requires a real host');
@@ -160,7 +160,7 @@ try {
     .getByRole('button', { name: /Fabricator I/ })
     .first()
     .tap();
-  await p.locator('select[name=recipe]').selectOption(good);
+  await choose(p, 'recipe', good);
   await step('output');
   await p.locator('[name=limit]').waitFor();
   assert.equal(await p.locator('[name=limit]').inputValue(), '20');

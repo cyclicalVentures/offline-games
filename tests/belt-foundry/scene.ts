@@ -2,7 +2,6 @@ import { expect } from 'vitest';
 import {
   CELL,
   GOODS,
-  STARTER,
   type Command,
   type DesignPart,
   type Good,
@@ -13,6 +12,7 @@ import {
   type Stock,
   type View,
 } from '../../src/games/belt-foundry/shared';
+import { UNARMED } from './unarmed';
 import { problems } from '../../src/games/belt-foundry/core/audit';
 import { bag, pour } from '../../src/games/belt-foundry/core/bag';
 import { assign } from '../../src/games/belt-foundry/core/crew';
@@ -29,6 +29,7 @@ import { put } from '../../src/games/belt-foundry/core/store';
 export const at = (type: ModuleType, x: number, y: number, rot: Placed['rot'] = 0): Placed => ({ type, x, y, rot });
 export const g = (good: Good) => GOODS.indexOf(good);
 
+export { UNARMED };
 /** A match with nothing in the way, for trying out one rule at a time. */
 export class Scene {
   readonly state: State;
@@ -58,7 +59,7 @@ export class Scene {
     return this.state.hulls.find((h) => h.owner === seat)!;
   }
   /** Another finished ship, placed in cells relative to the first one of that seat. */
-  ship(modules: readonly Placed[] = STARTER.modules, { seat = 0, dx = 0, dy = 30, heading = 0, cargo = {} as Stock } = {}) {
+  ship(modules: readonly Placed[] = UNARMED.modules, { seat = 0, dx = 0, dy = 30, heading = 0, cargo = {} as Stock } = {}) {
     const near = this.hull(seat);
     const hull = assemble(this.state, seat, 'Extra', modules, cargo);
     hull.x = near.x + dx * CELL;

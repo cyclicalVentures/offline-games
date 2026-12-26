@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { chromium, webkit, type Page } from 'playwright-core';
 import { createServer, preview as serveBuild } from 'vite';
 import { viewport, widths } from './belt-foundry-viewport';
-import { observe, reveal } from './belt-foundry-input';
+import { choose, observe, reveal } from './belt-foundry-input';
 import { encounter } from './belt-foundry-encounter';
 import { exchangeCodes } from './wifi-pair';
 import { clock } from '../src/games/belt-foundry/ui/icons';
@@ -68,7 +68,7 @@ async function capture(p: Page, name: string) {
       document.documentElement.scrollHeight > innerHeight
     )
       issues.push('overflow');
-    for (const elem of document.querySelectorAll<HTMLElement>('.bf button,.bf a,.bf input,.bf select')) {
+    for (const elem of document.querySelectorAll<HTMLElement>('.bf button,.bf a,.bf input,.bf [role=option]')) {
       const r = elem.getBoundingClientRect();
       if (!r.width || !r.height || elem.closest('[inert]')) continue;
       if (
@@ -157,15 +157,25 @@ async function fromLibrary(resume = false) {
       : 'Both launched from a paired library.',
   );
 }
+/** Phones in the lobby find each other alone. Others show one code each. */
 async function pair() {
-  await Promise.all([host, guest].map((p) => tap(p, 'pair')));
-  if (!sharedLobby) await exchangeCodes(host, guest);
+  if (sharedLobby) return;
+  for (const p of [host, guest])
+    // A phone that is missed in a saved match asks for it on a card of its own.
+    await p.locator('[data-mend=code]:visible, .setup [data-do=pair]:visible').last().tap();
+  await exchangeCodes(host, guest);
+}
+/** The menu stays in reach while everybody waits. */
+async function fromMenu(p: Page, action: 'save' | 'exit') {
+  await tap(p, 'menu');
+  await tap(p, action);
+  if (action === 'exit') await button(p, 'slots').waitFor();
 }
 async function setup() {
   await Promise.all([tap(host, 'host'), tap(guest, 'guest')]);
   await tap(host, race ? 'rivals:2' : 'rivals:0');
   await host.locator('[name=seed]').fill('7');
-  await inspectPair('setup', 'pair');
+  if (!sharedLobby) await inspectPair('setup', 'pair');
   await pair();
 }
 async function start() {
@@ -424,7 +434,6 @@ async function reopen() {
     await tap(p, 'slots');
     await tap(p, 'slot:0');
   }
-  await inspectPair('reconnect', 'pair');
   await pair();
   await inspectPair('restored', 'resume');
   for (const p of [host, guest]) {
@@ -436,21 +445,18 @@ async function reopen() {
   }
 }
 async function replay({ envelope, receipt }: Awaited<ReturnType<typeof trade>>) {
-  await tap(guest, 'menu');
   await tap(guest, 'pause');
   for (const p of [guest, host]) {
     await button(p, 'resume').waitFor();
-    await tap(p, 'save');
+    await fromMenu(p, 'save');
     await p.locator('.toast').filter({ hasText: /Saved/ }).waitFor();
+    await tap(p, 'close');
   }
   const stored = await journal(host);
   assert.equal(stored.logs![1].last, 3);
   assert.deepEqual(stored.logs![1].receipts[0], { hash: envelope.hash, receipt });
   const prior = await now(guest);
-  for (const p of [guest, host]) {
-    await tap(p, 'exit');
-    await button(p, 'slots').waitFor();
-  }
+  for (const p of [guest, host]) await fromMenu(p, 'exit');
   await reopen();
   const restored = await now(guest),
     hostRestored = await now(host);
@@ -498,18 +504,25 @@ async function mismatch(mode: 'protocol' | 'catalog') {
   await guest.evaluate((mode) => (window.bfProbe.incompatible = mode), mode);
   await setup();
   await guest.getByText(/different versions of Belt Foundry/i).waitFor();
-  await host.getByText('Lost', { exact: true }).waitFor();
-  await button(host, 'pair').waitFor();
+  await host.getByText(/different versions of Belt Foundry/i).waitFor();
   for (const p of [host, guest]) {
     const alert = p.locator('.setup [role=alert]');
-    const box = await alert.boundingBox();
-    const pair = await button(p, 'pair').boundingBox();
-    assert(box && pair && box.y >= 0 && box.y + box.height <= pair.y, 'Readable refusal above Pair phone');
-    console.log(mode, p === host ? 'host' : 'guest', await alert.innerText());
-    assert.equal(await button(p, 'start').count(), 0);
-    assert.equal(await button(p, 'ready').count(), 0);
-    assert.equal(await p.evaluate(() => window.bfProbe.views.length + window.bfProbe.frames.length), 0);
     await capture(p, 'wifi-' + mode + '-' + (p === host ? 'host' : 'guest'));
+    const readable = await alert.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return (
+        r.height > 0 &&
+        r.top >= 0 &&
+        r.bottom <= innerHeight &&
+        [r.top + 2, r.bottom - 2].every((y) => el.contains(document.elementFromPoint(r.left + 20, y)))
+      );
+    });
+    assert(readable, 'The refusal is in sight and nothing covers it');
+    console.log(mode, p === host ? 'host' : 'guest', await alert.innerText());
+    // Nobody sat down, so there is nothing to start.
+    assert.equal(await button(p, 'start').and(p.locator(':enabled')).count(), 0);
+    assert.equal(await button(p, 'ready').count(), p === host ? 1 : 0);
+    assert.equal(await p.evaluate(() => window.bfProbe.views.length + window.bfProbe.frames.length), 0);
     await tap(p, 'back');
     await button(p, 'slots').waitFor();
   }
@@ -527,11 +540,11 @@ async function resume() {
   assert.deepEqual(held.pause?.waitingFor, [0]);
   await tap(host, 'resume');
   for (const p of [host, guest]) {
-    await p.getByText(/Resuming in/).waitFor();
+    await p.locator('.hold .count').waitFor();
     assert.equal((await now(p)).tick, held.tick);
   }
   for (const p of [host, guest]) {
-    await p.locator('.sheet').waitFor({ state: 'hidden' });
+    await p.locator('.hold').waitFor({ state: 'hidden' });
     await p.waitForFunction((t) => window.bfProbe.current().tick > t, held.tick);
     if (await button(p, 'skip').count()) await tap(p, 'skip');
   }
@@ -577,8 +590,9 @@ async function pending() {
   await host.waitForFunction(() => window.bfProbe.current().pause?.reason === 'disconnected', undefined, {
     timeout: 20000,
   });
-  await button(host, 'pair').waitFor();
-  await tap(host, 'save');
+  await host.locator('.mend').waitFor();
+  await host.locator('[data-mend=skip]').tap();
+  await fromMenu(host, 'save');
   await host.locator('.toast').filter({ hasText: /Saved/ }).waitFor();
   const saved = await journal(host);
   assert.equal(saved.logs![1].last, 4);
@@ -629,10 +643,10 @@ async function fabrication() {
     console.log('Releasing', carbon, 'incidental carbon before requesting the recipe');
     await key('cargo');
     await key('jettison');
-    await guest.locator('[name=discardKind]').selectOption('carbon');
+    await choose(guest, 'discardKind', 'carbon');
     await guest.locator('[name=discard]').fill(String(carbon));
-    guest.once('dialog', (d) => d.accept());
     await key('releaseCargo');
+    await key('yes');
     await guest.waitForFunction(() => !window.bfProbe.current().inventory.carbon);
   }
   await key('build');
@@ -648,7 +662,7 @@ async function fabrication() {
       .tap();
   };
   await inspect();
-  await guest.locator('[name=recipe]').selectOption('steel');
+  await choose(guest, 'recipe', 'steel');
   await key('unlimited');
   await guest.waitForFunction(() => {
     const m = window.bfProbe.workshop().room!;
@@ -712,13 +726,9 @@ async function raceFinish() {
       await tap(p, 'close');
     }),
   );
-  await tap(host, 'menu');
-  await tap(host, 'pause');
+  await tap(guest, 'pause');
   await Promise.all(pages.map((p) => button(p, 'resume').waitFor()));
-  for (const p of [guest, host]) {
-    await tap(p, 'exit');
-    await button(p, 'slots').waitFor();
-  }
+  for (const p of [guest, host]) await fromMenu(p, 'exit');
   const run = await host.evaluate(async (path) => {
     const helper = (await import(path)) as typeof import('../tests/belt-foundry-ui-race');
     return helper.advanceRace();
@@ -764,18 +774,14 @@ async function production() {
   assert(await button(guest, 'sendTransfer').isDisabled());
   await tap(guest, 'approach');
   await button(guest, 'stop').waitFor();
-  await tap(guest, 'menu');
   await tap(guest, 'pause');
   await Promise.all([guest, host].map((p) => button(p, 'resume').waitFor()));
   await inspectPair('paused', 'resume');
-  for (const p of [guest, host]) {
-    await tap(p, 'exit');
-    await button(p, 'slots').waitFor();
-  }
+  for (const p of [guest, host]) await fromMenu(p, 'exit');
   await reopen();
   await tap(guest, 'resume');
   await tap(host, 'resume');
-  for (const p of [guest, host]) await p.locator('.sheet').waitFor({ state: 'hidden' });
+  for (const p of [guest, host]) await p.locator('.hold').waitFor({ state: 'hidden' });
   await tap(guest, 'transfer');
   await tap(guest, 'direction:receive');
   await tap(guest, 'cargoItem:iron');

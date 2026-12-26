@@ -13,7 +13,9 @@ export const navy = '#0a1727',
 /** What bots walk on, in halls and in rooms, and the ground under solid modules. */
 export const HALL = '#8ba6b2',
   FLOOR = '#76929f',
-  BASE = '#34495b';
+  BASE = '#34495b',
+  /** Darker than every way to walk along, so that a store reads as one room and its goods stand out. */
+  STORE = '#53697a';
 
 export class Shop {
   constructor(readonly c: CanvasRenderingContext2D) {

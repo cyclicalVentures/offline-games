@@ -50,15 +50,31 @@ export function cellsOf(placed: Placed): Cell[] {
   const { x, y, w, h } = boxOf(placed);
   return Array.from({ length: w * h }, (_, i) => ({ x: x + (i % w), y: y + Math.floor(i / w) }));
 }
-/** The empty cells an airlock, nozzle, drill or gun looks out on. */
+/** The cells an airlock, nozzle, drill or gun needs empty in front of it, the nearest ones first. */
 export function frontOf(placed: Placed): Cell[] {
   const { x, y, w, h } = boxOf(placed);
   const step = STEPS[placed.rot];
-  return cellsOf(placed)
-    .filter((c) =>
-      step.x > 0 ? c.x === x + w - 1 : step.x < 0 ? c.x === x : step.y > 0 ? c.y === y + h - 1 : c.y === y,
-    )
-    .map((c) => ({ x: c.x + step.x, y: c.y + step.y }));
+  const edge = cellsOf(placed).filter((c) =>
+    step.x > 0 ? c.x === x + w - 1 : step.x < 0 ? c.x === x : step.y > 0 ? c.y === y + h - 1 : c.y === y,
+  );
+  const { clear = 0 } = MODULES[placed.type] as ModuleDef;
+  return Array.from({ length: clear }, (_, i) =>
+    edge.map((c) => ({ x: c.x + step.x * (i + 1), y: c.y + step.y * (i + 1) })),
+  ).flat();
+}
+/** Which of the cells that a module needs empty have something of the same ship on them. */
+export function inTheWay(placed: Placed, taken: ReadonlyMap<number, unknown>): Cell[] {
+  return frontOf(placed).filter((c) => taken.has(cellNumber(c.x, c.y)));
+}
+/** Thrusters with something behind the nozzle, by position in the list. They give no push. */
+export function choked(modules: readonly Placed[]): Set<number> {
+  const found = new Set<number>();
+  if (!modules.some((m) => (MODULES[m.type] as ModuleDef).thrust)) return found;
+  const taken = occupancy(modules);
+  modules.forEach((m, i) => {
+    if ((MODULES[m.type] as ModuleDef).thrust && inTheWay(m, taken).length) found.add(i);
+  });
+  return found;
 }
 /**
  * Where a spot inside a module lies on the hull grid once the module is placed
@@ -96,16 +112,19 @@ export function reachOf(placed: Placed): Reach | null {
   if (weapon) return { from: muzzleOf(placed), radius: weapon.range / CELL, heading, arc: weapon.arc };
   if (!shield) return null;
   const { x, y, w, h } = boxOf(placed);
-  return { from: { x: x + w / 2, y: y + h / 2 }, radius: shield.radius / CELL, heading, arc: ALL_ROUND };
+  return { from: { x: x + w / 2, y: y + h / 2 }, radius: shield.radius / CELL, heading, arc: shield.arc };
 }
 
+/** Hallways. Only these let bots through to somewhere else. */
+export const isHall = (placed: Pick<Placed, 'type'>) => placed.type === 'corridor';
 /**
- * A way through between two modules that touch. Doors place themselves: one for
- * each pair, in the middle of the wall they share. Corridors have none between
- * them, their floor simply joins up.
+ * A way through between a corridor and a module that touches it. Doors place
+ * themselves: one for each pair, in the middle of the wall they share. Corridors
+ * have none between them, their floor simply joins up. Two rooms side by side
+ * never have a door, so every way through a ship leads along its corridors.
  */
 export interface Door {
-  /** Positions in the list of modules. `a` always has floor to walk on. */
+  /** Positions in the list of modules. `a` is always a corridor. */
   a: number;
   b: number;
   /** The cell on the side of `a`, and the way from there to `b`. */
@@ -113,7 +132,7 @@ export interface Door {
   y: number;
   side: Rot;
   /**
-   * `open`: joined floor without a door. `door`: bots walk through. `hatch`:
+   * `open`: joined corridors without a door. `door`: bots walk through. `hatch`:
    * `b` is solid, so bots hand things in from the cell on the side of `a`.
    */
   kind: 'open' | 'door' | 'hatch';
@@ -122,15 +141,14 @@ export function doorsOf(modules: readonly Placed[]): Door[] {
   const taken = occupancy(modules);
   const shared = new Map<number, { a: number; b: number; x: number; y: number; side: Rot }[]>();
   modules.forEach((m, i) => {
-    const def = MODULES[m.type] as ModuleDef;
-    if (def.floor !== 'room') return;
+    if (!isHall(m)) return;
     for (const { x, y } of cellsOf(m))
       STEPS.forEach((step, side) => {
         const j = taken.get(cellNumber(x + step.x, y + step.y));
         if (j === undefined || j === i) return;
         const other = MODULES[modules[j].type] as ModuleDef;
-        // Two rooms share one door, so only the first of them lists it.
-        if (other.floor === 'room' ? j < i : !other.floor && !other.energy) return;
+        // Two corridors join once, so only the first of them lists it.
+        if (isHall(modules[j]) ? j < i : !other.floor && !other.energy) return;
         const key = i * 1024 + j;
         const edges = shared.get(key) ?? [];
         edges.push({ a: i, b: j, x, y, side: side as Rot });
@@ -139,10 +157,40 @@ export function doorsOf(modules: readonly Placed[]): Door[] {
   });
   return [...shared.values()].map((edges) => {
     const edge = edges[Math.floor((edges.length - 1) / 2)];
-    const plain = modules[edge.a].type === 'corridor' && modules[edge.b].type === 'corridor';
     const solid = !(MODULES[modules[edge.b].type] as ModuleDef).floor;
-    return { ...edge, kind: plain ? 'open' : solid ? 'hatch' : 'door' };
+    return { ...edge, kind: isHall(modules[edge.b]) ? 'open' : solid ? 'hatch' : 'door' };
   });
+}
+
+/** Corridors that hang together, and every module with a door to them. */
+export interface Hallway {
+  /** Positions in the list of modules. */
+  halls: number[];
+  /** Everything beside them. A room between two hallways belongs to both, because it lets nobody through. */
+  rooms: number[];
+  /** The one that leads to the bunks. */
+  main: boolean;
+}
+/** Splits a design into hallways, the main one first. Rooms without a door are in none of them. */
+export function hallwaysOf(modules: readonly Placed[], doors: readonly Door[] = doorsOf(modules)): Hallway[] {
+  const next = modules.map((): number[] => []);
+  for (const { a, b, kind } of doors) {
+    next[a].push(b);
+    if (kind === 'open') next[b].push(a);
+  }
+  const lead = (h: Hallway) => h.rooms.some((i) => (MODULES[modules[i].type] as ModuleDef).bots);
+  const list = groups(modules.length, (i) => next[i].filter((j) => isHall(modules[j])))
+    .filter(([i]) => isHall(modules[i]))
+    .map((halls): Hallway => ({
+      halls: halls.sort((a, b) => a - b),
+      rooms: [...new Set(halls.flatMap((i) => next[i].filter((j) => !isHall(modules[j]))))].sort((a, b) => a - b),
+      main: false,
+    }));
+  // Bots live in quarters, so whatever they can walk to from there is the main part.
+  const main = list.find(lead) ?? list[0];
+  if (!main) return list;
+  main.main = true;
+  return [main, ...list.filter((h) => h !== main)];
 }
 
 export type LayoutCode =
@@ -162,13 +210,13 @@ export const LAYOUT_WORDS: Readonly<Record<LayoutCode, string>> = {
   overlap: 'Two modules are in the same place.',
   outside: 'This is outside the building area.',
   detached: 'This is not attached to the rest of the ship.',
-  blockedFront: 'Something is in front of it. This side has to face open space.',
+  blockedFront: 'Something of the ship is too close in front of an open side, or behind a thruster.',
   noCommand: 'The ship needs a command module.',
   noQuarters: 'The ship needs quarters for its bots.',
   noReactor: 'The ship needs a reactor.',
   noAirlock: 'The ship needs an airlock.',
-  noAccess: 'No room or corridor touches this, so bots cannot reach it.',
-  cutOff: 'Bots cannot walk here from the rest of the ship.',
+  noAccess: 'No corridor touches this, so bots cannot get in.',
+  cutOff: 'No corridor leads here from the rest of the ship.',
 };
 const WARNINGS: readonly LayoutCode[] = ['noAccess', 'cutOff'];
 export interface LayoutIssue {
@@ -279,7 +327,7 @@ export function inspect(modules: readonly Placed[], project?: Pick<ProjectSpec, 
   const [, ...loose] = pieces(modules);
   for (const group of loose) for (const i of group) flag('detached', i);
   modules.forEach((m, i) => {
-    if (defs[i].open && frontOf(m).some((c) => taken.has(cellNumber(c.x, c.y)))) flag('blockedFront', i);
+    if (inTheWay(m, taken).length) flag('blockedFront', i);
   });
   if (!modules.some((m) => m.type === 'command')) flag('noCommand');
   if (!defs.some((d) => d.bots)) flag('noQuarters');
@@ -287,21 +335,13 @@ export function inspect(modules: readonly Placed[], project?: Pick<ProjectSpec, 
   if (!modules.some((m) => m.type === 'airlock')) flag('noAirlock');
 
   const doors = doorsOf(modules);
-  const next = modules.map((): number[] => []);
-  for (const { a, b } of doors) {
-    next[a].push(b);
-    if (defs[b].floor === 'room') next[b].push(a);
-  }
-  const rooms = groups(modules.length, (i) => (defs[i].floor === 'room' ? next[i] : [])).filter((g) =>
-    g.some((i) => defs[i].floor === 'room'),
-  );
-  // Bots live in quarters, so whatever they can walk to from there is the main part.
-  const main = new Set(rooms.find((g) => g.some((i) => defs[i].bots)) ?? rooms[0] ?? []);
-  // A machine between two parts counts for the one that has the bots.
-  for (const { a, b } of doors) if (main.has(a) && defs[a].floor === 'room') main.add(b);
+  const hallways = hallwaysOf(modules, doors);
+  const [main] = hallways;
+  const reached = new Set(main ? [...main.halls, ...main.rooms] : []);
+  const other = new Set(hallways.slice(1).flatMap((h) => [...h.halls, ...h.rooms]));
   modules.forEach((_, i) => {
-    if (main.has(i)) return;
-    if (defs[i].floor === 'room') flag('cutOff', i);
+    if (reached.has(i)) return;
+    if (other.has(i)) flag('cutOff', i);
     else if (defs[i].floor || defs[i].energy) flag('noAccess', i);
   });
 
@@ -327,6 +367,28 @@ export function inspect(modules: readonly Placed[], project?: Pick<ProjectSpec, 
     ),
     handling: handlingOf(modules, 0),
   };
+}
+
+/**
+ * What keeps a design from being applied, if anything does. Ships from before a rule
+ * about open sides existed can have modules that break it. Those may stay as they
+ * are, so that the rest can still be changed, but nothing new gets in their way.
+ * `before` is the ship as it is and as it was planned.
+ */
+export function objection(
+  { issues }: Pick<Layout, 'issues'>,
+  design: readonly (Placed & { id?: ModuleId | null })[],
+  before: readonly (Placed & { id?: ModuleId | null })[] = [],
+): LayoutIssue | undefined {
+  let now: Map<number, number>;
+  return issues.find(({ code, at, fatal }) => {
+    if (!fatal || code !== 'blockedFront' || at === undefined) return fatal;
+    const m = design[at];
+    if (m.id === undefined || m.id === null) return true;
+    if (!before.some((o) => o.id === m.id && o.x === m.x && o.y === m.y && o.rot === m.rot)) return true;
+    const old = new Set(before.flatMap((o) => (o.id === m.id ? [] : cellsOf(o).map((c) => cellNumber(c.x, c.y)))));
+    return inTheWay(m, (now ??= occupancy(design))).some((c) => !old.has(cellNumber(c.x, c.y)));
+  });
 }
 
 /** Speed is lost by itself this fast, in seconds, so ships have a top speed and come to rest. */
@@ -358,6 +420,7 @@ export interface Handling {
  * How a hull flies with the modules that run. Every thruster pushes mostly
  * away from its nozzle and a little every other way, so where they point and
  * where they sit both matter. The flywheels in a command module only turn it.
+ * One with something right behind its nozzle never pushes.
  */
 export function handlingOf(
   modules: readonly Placed[],
@@ -386,10 +449,11 @@ export function handlingOf(
   const inertia = Math.max(1, (spread * all) / mass);
   const push = [0, 0, 0, 0];
   let twist = 0;
+  const shut = choked(modules);
   modules.forEach((m, i) => {
     const { thrust, gyro } = MODULES[m.type] as ModuleDef;
     if (gyro && runs(i)) twist += gyro;
-    if (!thrust || !runs(i)) return;
+    if (!thrust || shut.has(i) || !runs(i)) return;
     // It pushes the ship the way opposite to its nozzle.
     push[(m.rot + 2) % 4] += thrust.main;
     push[(m.rot + 1) % 4] += thrust.side;

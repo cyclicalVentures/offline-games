@@ -20,7 +20,7 @@
 .bf .console.training {
   --lesson: 65px;
 }
-.bf .console :is(button, input, select) {
+.bf .console :is(button, input) {
   padding: 6px 11px;
   border: 1px solid #42596a;
   background: #20394b;
@@ -62,18 +62,23 @@
   background: #7b2e34;
   border-color: #cd7364;
 }
-.bf .console :is(input, select) {
+.bf .console button.fire {
+  color: #fff3ec;
+  background: #c4432d;
+  border-color: #ff9c82;
+}
+/* It has a target already. */
+.bf .console button.fire.active {
+  box-shadow: inset 0 0 0 2px #ffdc86;
+}
+.bf .console .orders .tabs {
+  flex: none;
+}
+.bf .console :is(input, .pick) {
   font: 500 var(--size-input) / 1.1 var(--type);
   background: #0a1b2a;
 }
-.bf .console select {
-  appearance: auto;
-  -webkit-appearance: menulist;
-}
-.bf .console .choice:after {
-  display: none;
-}
-.bf .console :is(button, select):focus-visible {
+.bf .console button:focus-visible {
   outline-offset: -3px;
 }
 .bf .console :is(small, p) {
@@ -115,8 +120,20 @@
 }
 .bf .sky-field {
   position: absolute;
+  inset: calc(var(--upper) + 45px + var(--lesson)) 0 0;
+}
+/* The map goes on under the controls. This is the part they leave free, where the view is framed. */
+.bf .view-field {
+  position: absolute;
   inset: calc(var(--upper) + 45px + var(--lesson)) 0 var(--foot);
-  background: #030b17a3;
+  pointer-events: none;
+  visibility: hidden;
+}
+.bf .console.slim .view-field {
+  bottom: 0;
+}
+.bf .console.slim .sheet {
+  bottom: var(--bottomPad);
 }
 .bf .console:before {
   content: '';
@@ -125,10 +142,7 @@
   z-index: -1;
   background: #030b17a3;
 }
-.bf .sky-field {
-  background: none;
-}
-.bf .console.inspecting .sky-field {
+.bf .console.inspecting .view-field {
   right: calc(var(--side) + var(--rightPad));
 }
 .bf .console :is(header, footer, .orders, .tools) {
@@ -286,19 +300,44 @@
   justify-content: space-between;
   text-align: left;
 }
+.bf .sheet .reason,
 .bf .sheet .reason p {
-  padding-top: 3px;
+  font-size: var(--size-meta);
+  line-height: 1.35;
 }
-.bf .readings {
-  font-size: var(--size-section);
+.bf .sheet .reason :is(b, p) {
+  display: inline;
+}
+.bf .sheet .reason b {
+  font-size: var(--size-body);
+  margin-right: 5px;
+}
+.bf .sheet .reason .packet {
+  width: 1.3em;
+  height: 1.3em;
+  vertical-align: -0.28em;
+}
+.bf .sheet .advanced {
+  margin-top: 4px;
+  padding-top: 9px;
+  border-top: 1px solid var(--edge);
+}
+.bf .sheet .advanced h3 {
+  color: var(--sub);
+  font-size: var(--size-meta);
+  font-weight: 600;
 }
 .bf .readings {
   gap: 4px 14px;
+  font-size: var(--size-section);
 }
-.bf .readings b {
+.bf .readings :is(span, b) {
   display: inline-flex;
   align-items: center;
   gap: 3px;
+}
+.bf .readings > span {
+  gap: 5px;
 }
 .bf .readings:empty {
   display: none;
@@ -507,40 +546,6 @@
     display: none;
   }
 }
-@media (orientation: portrait) {
-  .bf .console {
-    --side: calc(100% - var(--leftPad) - var(--rightPad));
-    --foot: calc(103px + var(--bottomPad));
-  }
-  .bf .console.training {
-    --lesson: 102px;
-  }
-  .bf .console .hud .vessel {
-    max-width: 25%;
-  }
-  .bf .console .orders:not(.collapsed) {
-    width: 100%;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 3px;
-  }
-  .bf .console.inspecting .sky-field {
-    right: 0;
-  }
-  .bf .console .sheet {
-    top: max(30%, var(--upper) + 46px + var(--lesson));
-  }
-  .bf .console .coach {
-    padding-inline: 5px;
-    gap: 2px;
-  }
-  .bf .console .coach button {
-    padding-inline: 5px;
-  }
-  .bf .console .materials .packet {
-    display: none;
-  }
-}
 /* The lesson needs the room. Pinch remains available. */
 @media (max-height: 440px) {
   .bf .console.training .tools button:is([data-do='in'], [data-do='out']) {
@@ -572,12 +577,6 @@
 }
 .bf.keyboard .trading-floor {
   grid-template-rows: minmax(0, 1fr);
-}
-
-@media (max-width: 366px) {
-  .bf .console .hud .new-ship span {
-    display: none;
-  }
 }
 
 /* What the player owns. A narrow strip in the corner that scrolls by itself. */
@@ -827,6 +826,14 @@
   padding: 3px 9px;
   font-size: var(--size-body);
 }
+.bf .use .cut small {
+  display: block;
+  font-size: var(--size-meta);
+  opacity: 0.85;
+}
+.bf .maker {
+  color: var(--gold);
+}
 .bf .console .use {
   justify-content: space-between;
   gap: 8px;
@@ -881,6 +888,21 @@
   pointer-events: none;
   z-index: 7;
 }
+/* An open panel keeps its place. The reason for the pause stands beside it. */
+.bf .console.inspecting .holding {
+  right: calc(var(--side) + var(--rightPad) + 5px);
+  left: calc(var(--leftPad) + 51px);
+}
+/* On the Resources page it fits between the tabs and the money. */
+.bf .console.stocktaking .holding {
+  inset: var(--upper) calc(var(--rightPad) + 112px) auto calc(var(--leftPad) + 243px);
+  height: 46px;
+}
+.bf .console .hold.slim h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .bf .console .hold {
   pointer-events: auto;
   width: min(360px, 92%);
@@ -900,6 +922,13 @@
 }
 .bf .console .hold h2 {
   color: var(--gold);
+}
+.bf .console .hold:not(.slim) header {
+  height: auto;
+  padding-block: 6px;
+}
+.bf .console .hold:not(.slim) h2 {
+  line-height: 1.15;
 }
 .bf .console .hold p {
   margin-bottom: 8px;
@@ -947,6 +976,14 @@
 .bf .console .hold.slim .count {
   font-size: var(--size-heading);
   padding: 0;
+}
+.bf .console.stocktaking .hold.slim {
+  max-width: 100%;
+  padding: 0 1px 0 7px;
+  gap: 7px;
+}
+.bf .console.stocktaking .hold.slim h2 {
+  font-size: var(--size-section);
 }
 /* The lobby's own card says more about a lost phone. */
 html[data-mending] .bf .console .holding {

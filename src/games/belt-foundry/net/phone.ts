@@ -86,6 +86,13 @@ export function keepPhones(host: boolean, who: () => readonly { id: string; name
 }
 
 let asleep = false;
+// For as long as the page lives. A link can end while the page sleeps, and the next one has to know that it woke up.
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => (asleep = true));
+  window.addEventListener('pageshow', () => (asleep = false));
+  // Some phones wake a page without telling it so.
+  document.addEventListener('visibilitychange', () => (asleep &&= document.hidden));
+}
 export const browserPage: Page = {
   get hidden() {
     return document.hidden || asleep;
@@ -93,13 +100,9 @@ export const browserPage: Page = {
   watch(change) {
     const life = new AbortController();
     const { signal } = life;
-    const sleep = (on: boolean) => () => {
-      asleep = on;
-      change();
-    };
     document.addEventListener('visibilitychange', change, { signal });
-    window.addEventListener('pagehide', sleep(true), { signal });
-    window.addEventListener('pageshow', sleep(false), { signal });
+    window.addEventListener('pagehide', change, { signal });
+    window.addEventListener('pageshow', change, { signal });
     return () => life.abort();
   },
 };

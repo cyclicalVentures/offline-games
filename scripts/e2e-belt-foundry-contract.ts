@@ -33,7 +33,7 @@ try {
   const widths = [
     [956, 440],
     [568, 320],
-    [390, 844],
+    [667, 375],
     [1280, 800],
   ];
   for (const [width, height] of widths) {

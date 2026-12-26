@@ -3,6 +3,7 @@ import { begun, designs, freeName, newId, readDesign, readDraft, sameRooms, type
 import { paint } from './dom';
 import { Editor } from './editor';
 import { button, esc, tool } from './icons';
+import { switchCoverage } from './coverage';
 import { switchPaths } from './paths';
 import { Shelf, card, cardAction } from './shelf';
 import { sheet, type SheetData } from './widgets';
@@ -104,6 +105,7 @@ export class Workshop {
   private sheet(e: Editor): SheetData | undefined {
     if (this.panel === 'designs') return { title: 'My blueprints', body: this.shelf.html(e, true), wide: true };
     if (this.panel === 'materials') return { title: 'Parts for this blueprint', body: e.panel(), wide: true };
+    if (this.panel === 'capacity') return { title: 'Bots, power and thrust', body: e.capacity(), wide: true };
     if (this.panel === 'partInfo' && this.info)
       return {
         title: MODULES[this.info].name,
@@ -159,7 +161,7 @@ export class Workshop {
       const done = this.shelf.act('saveDesign', '', e, true)!;
       if (done.close) this.toast(done.note);
       else this.panel = 'designs';
-    } else if (key === 'materials') this.panel = key;
+    } else if (key === 'materials' || key === 'capacity') this.panel = key;
     else if (key === 'partInfo') {
       this.info = arg as ModuleType;
       this.panel = key;
@@ -168,6 +170,9 @@ export class Workshop {
       e.pickPart(arg as ModuleType, false);
     } else if (key === 'paths') {
       switchPaths();
+      e.refresh();
+    } else if (key === 'coverage') {
+      switchCoverage();
       e.refresh();
     } else {
       if (key === 'resetPlan') this.panel = '';

@@ -44,12 +44,12 @@ describe('the parts tree', () => {
 
   it('tells range, arc and what a shield covers from the catalogue, and names every part in full', () => {
     const spans: Partial<Record<ModuleType, string>> = {
-      cannon: '45 cells · 360°',
-      heavyCannon: '70 cells · 225°',
-      beam: '38 cells · 160°',
-      heavyBeam: '54 cells · 160°',
-      shield: 'covers 6 cells',
-      heavyShield: 'covers 12 cells',
+      cannon: '55 cells · 360°',
+      heavyCannon: '55 cells · 225°',
+      beam: '50 cells · 160°',
+      heavyBeam: '50 cells · 160°',
+      shield: 'covers 6 cells · 180°',
+      heavyShield: 'covers 12 cells · 120°',
       storage: '',
     };
     for (const [t, text] of Object.entries(spans)) expect(span(t as ModuleType)).toBe(text);

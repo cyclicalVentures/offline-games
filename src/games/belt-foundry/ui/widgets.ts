@@ -21,6 +21,9 @@ export function tabs(key: string, entries: Record<string, string>, selected: str
     .map(([k, v]) => button(key + ':' + k, v, undefined, selected === k ? 'active' : ''))
     .join('')}</div>`;
 }
+/** Settings that most players never need. They come last in a panel, after everything else. */
+export const advanced = (html: string) =>
+  html.trim() && `<section class="advanced stack"><h3>Advanced</h3>${html}</section>`;
 /** A panel beside the map or over the builder: what matters first in the body, what to do in the foot. */
 export interface SheetData {
   title: string;

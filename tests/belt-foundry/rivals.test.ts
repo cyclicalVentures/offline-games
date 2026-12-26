@@ -1,5 +1,6 @@
+import { UNARMED } from './unarmed';
 import { expect, it, vi } from 'vitest';
-import { BLUEPRINTS, GOODS, STARTER, inspect, projectWork, units, type OwnShipView } from '../../src/games/belt-foundry/shared';
+import { BLUEPRINTS, GOODS, inspect, projectWork, units, type OwnShipView } from '../../src/games/belt-foundry/shared';
 import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import { decide, newMind } from '../../src/games/belt-foundry/core/rivals';
@@ -57,11 +58,12 @@ it('decides from its own view alone, and leaves that view as it was', () => {
 it('plans a ship that stays valid at every step', () => {
   const project = { variant: 0, bom: BLUEPRINTS[0] };
   // The second ship may have to go on as the main one, with its extra gun and shield.
-  for (const start of [STARTER.modules, GUARD.modules]) {
+  for (const start of [UNARMED.modules, GUARD.modules]) {
     let modules = [...start];
     const armed = modules.some((m) => m.type === 'cannon');
     for (const { name, modules: more } of armed ? GROWTH : [...GROWTH.slice(0, 13), SECOND_GUN, ...GROWTH.slice(13)]) {
-      modules = [...modules, ...more];
+      // Like the rival itself, which never builds what is there already.
+      modules = [...modules, ...more.filter((m) => !modules.some((o) => o.type === m.type && o.x === m.x && o.y === m.y))];
       const design = inspect(modules, project);
       expect([name, design.buildable, design.issues]).toEqual([name, true, []]);
     }

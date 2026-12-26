@@ -15,7 +15,7 @@ import {
   type Stock,
   type View,
 } from '../../shared';
-import { GROWTH, SECOND_GUN, type Step } from './growth';
+import { GROWTH, MOVED, SECOND_GUN, type Step } from './growth';
 import { GUARD, STEEL, wantsGuard } from './guard';
 import { AMMO, armed, inTheOpen, type War } from './war';
 
@@ -151,6 +151,9 @@ export function survey(view: View, mind: Mind): Survey | null {
   const there = new Set(
     [...Object.values(ship.modules), ...Object.values(ship.ghosts)].map((m) => `${m.type} ${m.x} ${m.y}`),
   );
+  for (const gone of mind.scrapped) there.add(gone);
+  // What still stands where it used to be put is not built a second time.
+  for (const { type, from, to } of MOVED) if (there.has(`${type} ${from.join(' ')}`)) there.add(`${type} ${to[0]} ${to[1]}`);
   if (Object.entries(view.ships).some(([k, o]) => !o.own && !o.derelict && armed(o) && inTheOpen(view, Number(k)))) mind.met = view.tick;
   // Whoever was shot at or met somebody armed lately wants more than one gun.
   const wary = view.tick - Math.max(mind.met, ...Object.values(mind.feuds)) < WARY;
@@ -163,7 +166,6 @@ export function survey(view: View, mind: Mind): Survey | null {
     return RAW.every((g) => !needs[g] || known(view, mind, g) >= raw[g]!);
   };
   const plan = wary && affordable(bomOf('cannon', view.project)) ? [...GROWTH.slice(0, first), SECOND_GUN, ...GROWTH.slice(first)] : GROWTH;
-  for (const gone of mind.scrapped) there.add(gone);
   const steps = plan.flatMap((step) => {
     const modules = step.modules.filter((m) => !there.has(`${m.type} ${m.x} ${m.y}`));
     if (!modules.length) return [];

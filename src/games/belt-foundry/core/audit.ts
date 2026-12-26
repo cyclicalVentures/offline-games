@@ -1,6 +1,6 @@
 import { GOODS, MODULES, canonical, hashText, type ModuleDef } from '../shared';
 import { KINDS, bag, pour, type Bag } from './bag';
-import { hullOf, partOf, planOf } from './hull';
+import { energyRoom, hullOf, partOf, planOf } from './hull';
 import { insideOf } from './industry';
 import { marketProblems } from './market';
 import { oreIn } from './rocks';
@@ -74,7 +74,7 @@ export function problems(state: State): string[] {
         if (part.store.length !== slots || part.store.some((s) => s && (s[1] <= 0 || s[1] > size)))
           list.push(`hull ${hull.id} storage ${part.id} has a bad stack`);
       }
-      const store = def.energy?.store ?? def.reactor?.store ?? 0;
+      const store = energyRoom(part);
       if (part.energy < 0 || part.energy > store || !Number.isInteger(part.energy))
         list.push(`hull ${hull.id} part ${part.id} energy ${part.energy}`);
     }

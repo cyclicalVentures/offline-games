@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
-import { observe, tap } from './belt-foundry-input';
+import { choose, observe, tap } from './belt-foundry-input';
 import { freeze, launch, mode, site, solo, unfreeze } from './belt-foundry-play';
 import { viewport } from './belt-foundry-viewport';
 import { film } from './belt-foundry-film';
@@ -41,10 +41,10 @@ try {
     if (i === 3) await key('out');
     await key('cargo');
     await key('jettison');
-    await p.locator('[name=discardKind]').selectOption(g);
+    await choose(p, 'discardKind', g);
     await p.locator('[name=discard]').fill(String(i === 2 ? 2 : 5));
-    p.once('dialog', (d) => d.accept());
     await key('releaseCargo');
+    await key('yes');
     await key('collect');
     await film(p, g, 10);
   }

@@ -23,11 +23,18 @@ import { AMMO, FEUD, healthOf, progress } from './war';
 
 /**
  * A rival's second ship: the one everybody starts with, plus a gun and a shield.
- * It keeps the drill, so that it can go on as the main ship if that is lost.
+ * It keeps the drill, so that it can go on as the main ship if that is lost. Nothing is in the
+ * way of what the main ship builds later.
  */
 export const GUARD: Blueprint = {
   name: 'Warden',
-  modules: [...STARTER.modules, { type: 'cannon', x: 0, y: 3, rot: 0 }, { type: 'shield', x: -6, y: 0, rot: 0 }],
+  modules: [
+    ...STARTER.modules,
+    { type: 'corridor', x: -5, y: 3, rot: 0 },
+    { type: 'corridor', x: -5, y: 4, rot: 0 },
+    { type: 'cannon', x: -7, y: 4, rot: 2 },
+    { type: 'shield', x: -6, y: 0, rot: 0 },
+  ],
 };
 /** Strength of all its modules together when it is new. */
 const WHOLE = GUARD.modules.reduce((n, m) => n + MODULES[m.type].integrity, 0);

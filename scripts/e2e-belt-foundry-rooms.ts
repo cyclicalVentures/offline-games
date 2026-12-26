@@ -7,7 +7,7 @@ import { chromium, webkit, type BrowserContext, type Page } from 'playwright-cor
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { action, grid, observe, pieces, tap } from './belt-foundry-input';
-import { launch, mode, site, shot, solo } from './belt-foundry-play';
+import { freeze, launch, mode, site, shot, solo } from './belt-foundry-play';
 
 assert.equal(mode, 'dev');
 const server = await site();
@@ -16,12 +16,6 @@ const engine = process.argv.includes('--webkit') ? webkit : chromium;
 const browser = await engine.launch();
 const errors: string[] = [];
 const settle = (p: Page) => p.waitForTimeout(300);
-/** Nothing changes any more, so that pictures of two builds show the same moment. */
-async function freeze(p: Page) {
-  await tap(p, 'menu');
-  await tap(p, 'pause');
-  await tap(p, 'close');
-}
 /** Continues the saved match in a new tab. */
 async function reopen(context: BrowserContext) {
   const p = await context.newPage();
@@ -151,11 +145,8 @@ try {
     } else await tap(p, 'close');
     // Counts in the room are small, or gone from far away. The panel of the room has every number.
     await tap(p, 'systems');
-    await p
-      .locator('.sheet')
-      .getByRole('button', { name: /Storage room/ })
-      .first()
-      .tap();
+    const room = await p.evaluate(() => Object.entries(window.watchBelt.ship!.modules).find(([, m]) => m.storage)![0]);
+    await tap(p, 'module:' + room);
     await p.locator('.sheet h2').filter({ hasText: 'Storage room' }).waitFor();
     const { total, kinds } = await p.evaluate(() => {
       const { stacks, size } = Object.values(window.watchBelt.ship!.modules).find((m) => m.storage)!.storage!;

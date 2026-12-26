@@ -16,7 +16,11 @@ import {
   MAX_BLUEPRINT,
   cellNumber,
   type Cell,
+  objection,
+  MODULES,
   type LayoutCode,
+  type LayoutIssue,
+  type ModuleDef,
   type ModuleType,
   type OwnShipView,
   type Placed,
@@ -161,32 +165,38 @@ export const issues: Record<LayoutCode, string> = {
   overlap: 'Rooms overlap. Drag one clear.',
   outside: 'Move inside the grid.',
   detached: 'Join the hull along an edge.',
-  blockedFront: 'Clear the striped edge or rotate the room.',
-  noAccess: 'Give every room a walkable entrance.',
-  cutOff: 'Reconnect the floor to the rest of the ship.',
+  blockedFront: 'Clear the striped cells or rotate the room.',
+  noAccess: 'Put a corridor beside every room. Rooms have no doors to each other.',
+  cutOff: 'Join this corridor to the rest of the ship.',
   noCommand: 'Add a command room.',
   noQuarters: 'Add bot quarters.',
   noReactor: 'Add a reactor.',
   noAirlock: 'Fit an airlock on the hull edge.',
 };
 
-export function validate(pieces: Piece[], kind: Kind) {
+/** What is wrong, for the kind of room it is wrong with. */
+function words({ code, at }: LayoutIssue, pieces: readonly Piece[]) {
+  const def = at === undefined ? undefined : (MODULES[pieces[at].type] as ModuleDef);
+  return code === 'blockedFront' && def?.thrust ? `Keep ${def.clear} cells behind the thruster free, or turn it.` : issues[code];
+}
+/** `before` is the ship that is changed. What was in the way of an open side there already may stay. */
+export function validate(pieces: Piece[], kind: Kind, before: readonly Piece[] = []) {
   const report = inspect(pieces);
   const marked = new Set(report.issues.flatMap((i) => (i.at === undefined ? [] : [mark(pieces[i.at])])));
-  const issue = report.issues.find((i) => i.fatal);
+  const issue = objection(report, pieces, before);
   const problem =
     pieces.length > MAX_BLUEPRINT
       ? 'Too many modules.'
       : !pieces.length
         ? 'Add a command room.'
         : issue
-          ? issues[issue.code]
+          ? words(issue, pieces)
           : kind === 'ship' && !report.mobile
             ? 'Ships need a thruster.'
             : kind === 'station' && report.mobile
               ? 'Remove thrusters to build a station.'
               : '';
-  return { report, marked, problem, warning: report.issues.length ? issues[report.issues[0].code] : '' };
+  return { report, marked, problem, warning: report.issues.length ? words(report.issues[0], pieces) : '' };
 }
 
 export function hitLine(a: Cell, b: Cell) {

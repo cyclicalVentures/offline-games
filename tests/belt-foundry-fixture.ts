@@ -1,9 +1,9 @@
 /** Projection for isolated controls and gesture tests only. No production imports. */
+import { UNARMED } from './belt-foundry/unarmed';
 import {
   CONTRACT,
   BLUEPRINTS,
-  STARTER,
-  GOODS,
+    GOODS,
   MODULES,
   PROJECT,
   inspect,
@@ -18,7 +18,7 @@ import {
 
 const modules: Record<number, OwnModuleView> = {};
 const bots: Record<number, BotView> = {};
-const parts = STARTER.modules;
+const parts = UNARMED.modules;
 const home = parts.findIndex((p) => p.type === 'quarters') + 1;
 let slot = 0;
 parts.forEach((p, i) => {

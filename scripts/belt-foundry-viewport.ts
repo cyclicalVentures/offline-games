@@ -6,6 +6,7 @@ export const widths = [
   [932, 430, 59],
   [956, 440, 62, 0],
   [956, 440, 0, 62],
+  // Upright: only the request to turn the phone.
   [390, 844, 47],
 ];
 export async function viewport(
@@ -47,11 +48,12 @@ export async function viewport(
       };
       for (const sheet of document.styleSheets) visit(sheet.cssRules);
     }, insets);
-  if (await p.locator('.bf .hud').count())
+  // Behind another page WebKit may keep an old style for it.
+  if (await p.locator('.bf .hud:visible').count())
     await p.waitForFunction(
       (v) =>
         parseFloat(getComputedStyle(document.querySelector('.bf .hud')!).paddingLeft) ===
-        Math.max(v, innerWidth <= 355 ? 0 : 6),
+        Math.max(v, 6),
       insets.left,
     );
   return insets;
@@ -92,7 +94,9 @@ export async function flaws(p: Page, area: Awaited<ReturnType<typeof viewport>>,
         if (!r.width || !r.height || e.closest('[inert]') || getComputedStyle(e).visibility === 'hidden')
           continue;
         const id = e.dataset.do ?? e.getAttribute('name') ?? e.tagName;
-        if (r.width < 43.9 || r.height < 43.9)
+        // The line above the grid may not cover any of it. A row under Parts opens the same page, see the capacity test.
+        const tall = id === 'capacity' && e.closest('.capacity') ? 23.9 : 43.9;
+        if (r.width < 43.9 || r.height < tall)
           bad.add(id + ' ' + Math.floor(r.width) + '×' + Math.floor(r.height));
         if (r.left < area.left - 1 || r.right > innerWidth - area.right + 1)
           bad.add(id + ' outside x ' + Math.floor(r.left) + '…' + Math.ceil(r.right));

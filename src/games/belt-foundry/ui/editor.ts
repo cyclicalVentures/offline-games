@@ -14,6 +14,9 @@ import {
   type Command,
   type View,
   type Placed,
+  CELL,
+  pivotOf,
+  reachOf,
 } from '../shared';
 import {
   Plan,
@@ -31,15 +34,17 @@ import {
 import { skinFor, underbody, rim, doors } from './hull-skin';
 import { Camera, clamp } from './gestures';
 import { brush, dragGrid } from './manipulate';
-import { surface, room, outline, readout } from './cutaway';
+import { surface, room, outline, readout, tint } from './cutaway';
 import { brass, coral, box, line, mint, frost, lettering, deckFont } from './atlas';
 import { button, icon, tool, esc } from './icons';
 import { botText, contents } from './presentation';
 import { paint } from './dom';
 import { bill, budget, needs } from './parts';
 import { DRAFT, readDesign, sameRooms, type Design } from './designs';
+import { coverageOn, drawCoverage } from './coverage';
 import { drawPaths, hasCutOff, pathsKey, pathsOn } from './paths';
-import { drawReach } from './reach';
+import { botsLine, capacityOf, capacityPanel, cargoIn, fewBots, lowPower, meters, powerLine, thrustLine, thrustOf, type Capacity, type Making } from './capacity';
+import { drawClearance, drawReach } from './reach';
 import { effect, holds, operators, statRows } from './stats';
 import { pathTo, thumbnail, tree } from './tree';
 
@@ -48,29 +53,33 @@ const opened = new Set<string>();
 /** Outside of a match nobody knows yet which parts the project will ask for. */
 const HOME = { project: { variant: 0, bom: BLUEPRINTS[0] } };
 /** What a room does, needs and withstands. Guns name what they do with steel, energy and operators at hand. */
-export function facts(t: ModuleType) {
+export function facts(t: ModuleType, about = true) {
   const d = MODULES[t];
   const gun = 'weapon' in d && d.weapon!.damage > 0;
   return `<div class="line">${thumbnail(t)}<b class="does">${effect(t)}</b></div>
+    ${about ? `<p>${esc(botText(d.about))}</p>` : ''}
     <dl class="stats">${statRows(t)
       .map(([name, value]) => `<dt>${name}</dt><dd>${value}</dd>`)
       .join('')}</dl>
     ${gun ? '<small>DPS is damage a second with steel, energy and operators at hand.</small>' : ''}
-    ${operators(t) || holds(t) ? '<small>Other bots carry energy and goods to it. They are not counted as operators.</small>' : ''}
-    <p>${esc(botText(d.about))}</p>`;
+    ${operators(t) || holds(t) ? '<small>Other bots carry energy and goods to it. They are not counted as operators.</small>' : ''}`;
 }
 
 export function initial(kind: Kind, s?: OwnShipView): Piece[] {
   if (kind === 'refit') return intended(s!);
   return [
-    { type: 'command', x: 0, y: -2, rot: 0 },
-    { type: 'quarters', x: -3, y: -2, rot: 0 },
-    { type: 'storage', x: -3, y: 0, rot: 0 },
-    { type: 'reactor', x: 0, y: 0, rot: 0 },
-    { type: 'airlock', x: -1, y: 2, rot: 1 },
-    ...(kind !== 'station' ? [{ type: 'thruster' as const, x: -5, y: 0, rot: 2 as const }] : []),
+    // Everything around two corridors, which is as cheap as it gets.
+    { type: 'corridor', x: 0, y: 0, rot: 0 },
+    { type: 'corridor', x: 1, y: 0, rot: 0 },
+    { type: 'command', x: -1, y: -2, rot: 0 },
+    { type: 'quarters', x: 1, y: -2, rot: 0 },
+    { type: 'storage', x: -2, y: 1, rot: 0 },
+    { type: 'reactor', x: 1, y: 1, rot: 0 },
+    { type: 'airlock', x: 2, y: 0, rot: 0 },
+    ...(kind !== 'station' ? [{ type: 'thruster' as const, x: -2, y: 0, rot: 2 as const }] : []),
   ];
 }
+const numbers = ({ bots, output, advised }: Capacity) => [bots, output, advised.bots, advised.power].join();
 /** The real room behind a piece on the grid. */
 const live = (p: Piece, ship?: OwnShipView) => (p.id === undefined ? undefined : ship?.modules[p.id]);
 
@@ -82,8 +91,12 @@ export class Editor {
   private preview?: Piece[];
   private hover?: Piece;
   private tip = '';
+  private hint = '';
+  /** Picture of the part in the hand, for as long as it is not on the grid or a finger hides it. */
+  private hand: HTMLElement;
   private choice?: Piece;
   private treeKey = '';
+  private metersKey = '';
   private observer: ResizeObserver;
   private controller = new AbortController();
   private folded = false;
@@ -113,7 +126,8 @@ export class Editor {
     this.plan = new Plan(view ?? DRAFT + design!.id, id, kind, design?.pieces?.map(placed) ?? initial(kind, this.ship));
     if (design) this.plan.design = design.id;
     this.plan.name ||= design?.name ?? (kind === 'ship' ? 'Courier' : kind === 'station' ? 'Foundry' : this.ship!.name);
-    el.innerHTML = `<div class="drydock"><header></header><aside class="tree"></aside><div class="drawing"><canvas tabindex="0" data-surface="builder" aria-label="Edit Ship. Drag rooms to move them or drag a part here."></canvas><div class="paths-key"></div><output></output></div><footer></footer></div>`;
+    el.innerHTML = `<div class="drydock"><header></header><aside class="tree"></aside><div class="drawing"><canvas tabindex="0" data-surface="builder" aria-label="Edit Ship. Drag rooms to move them or drag a part here."></canvas><div class="capacity"></div><div class="paths-key"></div><output></output></div><footer></footer><div class="in-hand" hidden></div></div>`;
+    this.hand = el.querySelector('.in-hand')!;
     this.canvas = el.querySelector('canvas')!;
     const aside = el.querySelector<HTMLElement>('aside')!;
     dragGrid(this.canvas, aside, this.cam, this, this.controller.signal);
@@ -143,7 +157,7 @@ export class Editor {
     const { plan, ship: s } = this;
     if (s && plan.stale(s)) return 'Hull changed. Reset the draft to get current rooms.';
     if (s && !s.still && this.kind === 'refit') return 'Stop this ship to apply changes.';
-    const invalid = validate(this.pieces, this.kind).problem;
+    const invalid = validate(this.pieces, this.kind, this.plan.original).problem;
     if (invalid) return invalid;
     const { move } = plan.change;
     for (const m of move) if (this.lock(m)) return this.lock(m);
@@ -172,11 +186,27 @@ export class Editor {
       ? 'Repair to 100% before moving or rotating. Bots repair with replacement parts.'
       : '';
   }
-  show(next?: Piece[], focus?: Piece, note = '') {
+  show(next?: Piece[], focus?: Piece, note = '', hint = '') {
+    this.hint = hint;
     this.preview = next;
     this.hover = focus;
     this.tip = note;
     this.camera();
+  }
+  carry(p?: Piece, at?: { x: number; y: number }) {
+    const { hand } = this;
+    hand.hidden = !p;
+    if (!p || !at) return;
+    const { w, h } = MODULES[p.type];
+    const s = clamp(this.cam.scale, 34 / Math.min(w, h), 150 / Math.max(w, h));
+    if (hand.dataset.type !== p.type) {
+      hand.dataset.type = p.type;
+      hand.innerHTML = thumbnail(p.type);
+    }
+    // The picture is square, with the longer side of the part from edge to edge.
+    hand.style.width = hand.style.height = Math.max(w, h) * s + 'px';
+    const { left, top } = this.el.getBoundingClientRect();
+    hand.style.transform = `translate(${at.x - left}px,${at.y - top}px) translate(-50%,-50%) rotate(${p.rot * 90}deg)`;
   }
   commit(next: Piece[], focus?: Piece, keepBrush = false) {
     if (keepBrush && next.length === this.pieces.length) {
@@ -320,18 +350,15 @@ export class Editor {
     const { view, plan } = this;
     const { project } = view ?? HOME;
     const data = t ? bomOf(t, project) : plan.cost(view ?? HOME);
-    const d = validate(this.pieces, this.kind).report;
+    const d = validate(this.pieces, this.kind, this.plan.original).report;
+    const has = capacityOf(this.pieces, this.making(this.pieces));
     const { move, remove } = plan.change;
     return (
       (t
         ? facts(t)
         : `<h3>${esc(plan.name)}</h3>
-      <dl class="stats"><dt>Power</dt><dd class="${d.output < d.demand ? 'coral' : ''}">Makes ${d.output}/s · uses up to ${d.demand}/s${this.pieces.some((p) => 'weapon' in MODULES[p.type] || 'shield' in MODULES[p.type]) ? ', and more in a fight' : ''}</dd>
-      <dt>Crew</dt><dd class="${d.bots < d.posts ? 'coral' : ''}">${d.bots} bots · ${d.posts} operators if everything works at once</dd>
-      <dt>Size</dt><dd>${d.mass} mass · ${d.storage} storage</dd></dl>
-      ${this.kind === 'refit' ? `<p>${move.length} moved at no cost · ${remove.length} removed.</p>` : ''}
-      ${remove.length ? `<p>Parts recovered · ${this.returns}<br>Parts and stock that won’t fit float beside the hull.</p>` : ''}
-      `) +
+      <button type="button" class="row" data-do="capacity"><span><span class="${fewBots(has) ? 'gold' : ''}">${botsLine(has)}</span><br><span class="${lowPower(has) ? 'gold' : ''}">${powerLine(has)}</span></span>${icon('next')}</button>
+      <dl class="stats"><dt>Size</dt><dd>${d.mass} mass · ${d.storage} storage</dd></dl>`) +
       (view
         ? bill(view, this.id, data, this.practice, budget(view, this.id, plan)[t ? 'spare' : 'funds']) +
           (t && plan.change.add.length ? '<p>The rooms you already put on the grid are taken off first.</p>' : '')
@@ -339,7 +366,26 @@ export class Editor {
       (!view && (t ? isProject(t) : this.pieces.some((p) => isProject(p.type)))
         ? '<p>The warp modules take different parts in every match.</p>'
         : '') +
+      (t || !(move.length + remove.length) ? '' : `<p>${move.length} moved at no cost · ${remove.length} removed.</p>`) +
+      (t || !remove.length ? '' : `<p>Parts recovered · ${this.returns}<br>Parts and stock that won’t fit float beside the hull.</p>`) +
       (t ? '' : button('resetPlan', view ? 'Reset draft' : 'Undo all changes', 'clear', 'danger'))
+    );
+  }
+  /** Bots, power and thrust of what is on the grid, in full. */
+  capacity() {
+    return capacityPanel(this.pieces, this.making(this.pieces), this.cargo());
+  }
+  /** Units aboard the ship that is changed here. A new ship and a blueprint have none. */
+  private cargo() {
+    const { ship } = this;
+    return ship ? cargoIn(Object.values(ship.modules), ship.handling.mass) : undefined;
+  }
+  private making(list: readonly Piece[]): Making {
+    return new Map(
+      list.flatMap((p, i) => {
+        const good = live(p, this.ship)?.fab?.good;
+        return good ? [[i, good] as const] : [];
+      }),
     );
   }
   get returns() {
@@ -372,6 +418,7 @@ export class Editor {
       this.el.querySelector('header')!,
       `${tool('fold', this.folded ? 'Show parts' : 'Hide parts', 'layers')}
       <button type="button" data-do="paths" aria-pressed="${pathsOn()}" aria-label="Bot paths" title="Bot paths">${icon('paths')}</button>
+      <button type="button" data-do="coverage" aria-pressed="${coverageOn()}" aria-label="Ranges and sight" title="Ranges and sight">${icon('coverage')}</button>
       <div class="grow cut"><b>${this.kind === 'refit' ? 'Edit Ship · ' + esc(this.ship!.name) : home ? esc(plan.name) : this.kind === 'ship' ? 'New ship' : 'New station'}</b><small>${esc(home && !unsaved ? 'Saved on this phone' : plan.saved || (home ? 'Not saved yet' : 'Drag parts to the grid'))}</small></div>
       ${button('materials', missing ? missing + ' missing' : 'Parts', 'cargo', missing ? 'warn' : '')}
       ${this.practice ? '' : tool('designs', home ? 'Name and blueprints' : 'My blueprints', 'design')}
@@ -430,10 +477,13 @@ export class Editor {
 
     c.globalAlpha = 1;
     const list = preview ?? (ghost ? [...this.pieces, ghost] : this.pieces);
-    const { problem, warning: warn, marked } = validate(list, this.kind);
+    const { problem, warning: warn, marked, report } = validate(list, this.kind, this.plan.original);
+    const shut = new Set(report.issues.flatMap((i) => (i.code === 'blockedFront' ? [list[i.at!]] : [])));
     const skin = skinFor(list);
     underbody(c, skin, s, frost);
-    for (const p of list) {
+    // What is being moved or chosen lies on top, also where rooms overlap.
+    const front = this.hover ?? this.current;
+    for (const p of front ? [...list.filter((m) => m !== front), ...list.filter((m) => m === front)] : list) {
       const part = live(p, this.ship);
       if (p === ghost || p === this.hover || (p.id !== undefined && !part)) c.globalAlpha = 0.68;
       room(c, p, s, part);
@@ -442,28 +492,53 @@ export class Editor {
     doors(c, skin, s);
     rim(c, skin, s);
     if (pathsOn()) drawPaths(c, skin, s);
+    // A part in the hand counts already, so that what it changes is seen before it is placed.
+    const making = this.making(list);
+    const cargo = this.cargo();
+    const key = JSON.stringify([list.map(placed), [...making], list.length > this.pieces.length, cargo]);
+    if (key !== this.metersKey) {
+      this.metersKey = key;
+      const has = capacityOf(list, making);
+      const held = list.length > this.pieces.length ? front?.type : undefined;
+      const thrust = thrustOf(list, cargo);
+      const same =
+        !!held &&
+        numbers(has) === numbers(capacityOf(this.pieces, making)) &&
+        thrustLine(thrust) === thrustLine(thrustOf(this.pieces, cargo));
+      paint(this.el.querySelector('.capacity')!, meters(has, thrust, same ? undefined : held));
+    }
     paint(this.el.querySelector('.paths-key')!, pathsOn() ? pathsKey(hasCutOff(skin)) : '');
     for (const p of list) {
       const part = live(p, this.ship);
       if (part) readout(c, { ...part, ...placed(p) }, s, 0);
     }
-    const aimed = this.hover ?? this.current;
-    if (aimed) drawReach(c, aimed, s, MODULES[aimed.type].shield ? frost : brass);
+    // What has to stay free, for the part in the hand and for every one with something in the way.
+    for (const p of list) if (p === front || shut.has(p)) drawClearance(c, p, s, list);
+    if (front && reachOf(front)) drawReach(c, front, s, MODULES[front.type].shield ? frost : brass);
+    else if (coverageOn() && list.length) {
+      const { x, y } = pivotOf(list);
+      drawCoverage(c, list.map((p) => ({ ...live(p, this.ship), ...placed(p) })), { x: x / CELL, y: y / CELL }, s, 0);
+    }
     for (const p of list) {
       const conflict = marked.has(mark(p));
-      const selected = p === (this.hover ?? this.current);
+      const selected = p === front;
       if (conflict || selected || (p.id === undefined ? this.view : this.ship?.ghosts[p.id])) {
         const color = conflict ? coral : selected ? brass : mint;
-        outline(c, p, s, color, !selected && !conflict);
-        if (conflict || selected) box(c, p.x * s, p.y * s, boxOf(p).w * s, boxOf(p).h * s, color + '30');
+        outline(c, p, s, color, !selected && !conflict, list);
+        if (conflict || selected) tint(c, p, s, color + (conflict && selected ? '70' : '30'), list);
       }
     }
     c.restore();
+    this.hand.classList.toggle('bad', !!front && marked.has(mark(front)));
     const output = this.el.querySelector('output')!;
-    const warning = this.tip || problem || this.issue || warn;
+    const warning = this.tip || problem || (this.hint ? warn : this.issue || warn);
     output.classList.toggle('error', !!warning);
+    // The text gives way to a part that is dragged to where it is.
+    const { hover } = this;
+    output.classList.toggle('high', !!hover && cam.project({ x: 0, y: hover.y + boxOf(hover).h }).y > cam.height - 44);
     output.textContent =
       warning ||
+      this.hint ||
       (ghost
         ? brush(ghost.type)
           ? 'Drag to paint · Tap Done to finish'

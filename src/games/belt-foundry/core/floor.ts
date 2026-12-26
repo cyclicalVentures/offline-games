@@ -1,4 +1,4 @@
-import { BUNK_SPOTS, SLOT_SPOTS, cellNumber, cellOf, spotIn, type Cell } from '../shared';
+import { BUNK_SPOTS, SLOT_SPOTS, cellNumber, cellOf, hallwaysOf, isHall, spotIn, type Cell } from '../shared';
 import { SIZE, beside, cellNumbers, defOf, planOf, type Plan } from './hull';
 import type { Hull, Part } from './state';
 
@@ -6,9 +6,9 @@ import type { Hull, Part } from './state';
 export const FAR = 9999;
 
 /**
- * Steps from every cell of a hull to a part. Bots walk through rooms and stop
- * in machines, because nothing leads out of those on the other side. A solid
- * part is served from the floor in front of its hatch.
+ * Steps from every cell of a hull to a part. Bots get about along corridors.
+ * They go into rooms and machines and come out again, but never through them.
+ * A solid part is served from the corridor in front of its hatch.
  */
 export function walkTo(hull: Hull, part: Part): Int16Array {
   const plan = planOf(hull);
@@ -27,8 +27,8 @@ export function walkTo(hull: Hull, part: Part): Int16Array {
   for (let i = 0; i < queue.length; i++) {
     const cell = queue[i];
     const here = plan.at.get(cell)!;
-    // The way leads into a machine but not on from there.
-    if (here !== part && defOf(here).floor === 'machine') {
+    // The way leads out of a room but not on through it.
+    if (here !== part && !isHall(here)) {
       for (let d = 0; d < 4; d++) {
         const to = beside(cell, d);
         if (plan.at.get(to) === here) reach(to, steps[cell] + 1);
@@ -44,6 +44,8 @@ export function walkTo(hull: Hull, part: Part): Int16Array {
 interface Floor {
   /** Cells next to each other that a bot can step between. */
   links: Map<number, number[]>;
+  /** Corridors that bots get to from their bunks, or all of them if they get to none. Null without any. */
+  halls: Set<Part> | null;
 }
 const floors = new WeakMap<Plan, Floor>();
 function floorOf(plan: Plan): Floor {
@@ -67,10 +69,15 @@ function floorOf(plan: Plan): Floor {
       join(from, to);
       join(to, from);
     }
-  const floor = { links };
+  const hallways = hallwaysOf(plan.parts);
+  const lived = hallways.filter((h) => h.rooms.some((i) => defOf(plan.parts[i]).bots));
+  const halls = (lived.length ? lived : hallways).flatMap((h) => h.halls.map((i) => plan.parts[i]));
+  const floor = { links, halls: halls.length ? new Set(halls) : null };
   floors.set(plan, floor);
   return floor;
 }
+
+const hallsOf = (plan: Plan) => floorOf(plan).halls;
 
 export const cellAt = ({ x, y }: Cell) => cellNumber(Math.floor(x), Math.floor(y));
 
@@ -78,10 +85,17 @@ export const cellAt = ({ x, y }: Cell) => cellNumber(Math.floor(x), Math.floor(y
 export function wayTo(hull: Hull, from: number, part: Part): number[] | null {
   const steps = walkTo(hull, part);
   if (steps[from] >= FAR) return null;
-  const { links } = floorOf(planOf(hull));
+  const plan = planOf(hull);
+  const { links } = floorOf(plan);
   const way = [from];
   for (let cell = from; steps[cell] > 0;) {
-    const next = (links.get(cell) ?? []).find((to) => steps[to] === steps[cell] - 1);
+    const here = plan.at.get(cell);
+    // Never a short cut through a room, even if it takes no longer.
+    const next = (links.get(cell) ?? []).find((to) => {
+      if (steps[to] !== steps[cell] - 1) return false;
+      const there = plan.at.get(to)!;
+      return isHall(there) || there === part || there === here;
+    });
     if (next === undefined) return null;
     way.push(next);
     cell = next;
@@ -133,14 +147,18 @@ export const postSpot = (part: Part, post: number) => spotIn(part, defOf(part).p
 export const slotSpot = (part: Part, slot: number) => spotIn(part, SLOT_SPOTS[slot % SLOT_SPOTS.length]);
 export const bunkSpot = (part: Part, bunk: number) => spotIn(part, BUNK_SPOTS[bunk % BUNK_SPOTS.length]);
 
-/** The floor cell closest to a cell, for parts no door leads to, such as armor plating. */
+/**
+ * The corridor closest to a cell, for places no door leads to, such as armor
+ * plating. Only one that bots can walk to from their bunks, if there is any.
+ */
 export function floorNear(hull: Hull, cells: readonly number[]): Part | null {
   const plan = planOf(hull);
   let best: Part | null = null,
     near = Infinity;
   const spots = cells.map(cellOf);
+  const halls = hallsOf(plan);
   for (const [cell, part] of plan.at) {
-    if (defOf(part).floor !== 'room') continue;
+    if (halls ? !halls.has(part) : defOf(part).floor !== 'room') continue;
     const { x, y } = cellOf(cell);
     for (const s of spots) {
       const far = Math.abs(s.x - x) + Math.abs(s.y - y);

@@ -6,6 +6,7 @@ import dice from './dice.js?raw';
 import rollEffects from './roll-feedback.js?raw';
 import rollStyles from './roll-feedback.css?raw';
 import { escape, icon } from '../games/naval/fleet/ui/visuals';
+import { askName, sure } from './sure';
 import { deviceKey, phones, revoke, unblock } from '../transport/wifi/identity';
 import { diagnostics, recordWifi } from '../transport/wifi/diagnostics';
 import {
@@ -77,10 +78,10 @@ export function remembered() {
     }
     </details><details><summary>Wi-Fi history · UTC</summary><pre>${escape(diagnostics().slice().reverse().join('\n') || 'No connections yet.')}</pre></details>`;
 }
-export function phoneAction(b: HTMLButtonElement) {
+export async function phoneAction(b: HTMLButtonElement) {
   const id = b.closest<HTMLElement>('[data-phone]')!.dataset.phone!;
   if (b.dataset.role === 'allow') unblock(id);
-  else if (confirm('Forget and block this phone for all games here?')) revoke(id);
+  else if (await sure('Forget this phone?', 'It is blocked in all games here until you allow it again.', 'Forget')) revoke(id);
   else return;
   const details = b.closest('details')!;
   const next = document.createElement('template');
@@ -353,8 +354,10 @@ export async function mountExternal(root: HTMLElement) {
         const id = b.closest<HTMLElement>('[data-save]')!.dataset.save!;
         if (role === 'delete') {
           if (
-            confirm(
-              'Permanently delete this saved game from this phone? This may prevent everyone from resuming.',
+            await sure(
+              'Delete this saved game?',
+              'It is gone from this phone for good, and the others may not be able to go on.',
+              'Delete',
             )
           ) {
             removeTable(id);
@@ -364,16 +367,16 @@ export async function mountExternal(root: HTMLElement) {
           const t = loadTable(id);
           if (role === 'resume') await open(t);
           else {
-            const name = prompt('Name this saved game on this phone', t.title);
-            if (name !== null) {
-              t.title = name.trim().slice(0, 48);
+            const name = await askName('Name this saved game', t.title, 48);
+            if (name !== undefined) {
+              t.title = name;
               commit(t, t.state, t.revision);
               await choose();
             }
           }
         }
       } else if (role === 'forget' || role === 'allow') {
-        phoneAction(b);
+        await phoneAction(b);
       } else if (role === 'choose') {
         if (failed || !started || !app || current?.role === 'guest') await choose();
         else {

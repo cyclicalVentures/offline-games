@@ -94,11 +94,11 @@ export function makeAsteroid(
   const size = Math.ceil(radius * 1.35) * 2 + 1;
   const mid = size / 2;
   // A few waves around the edge make every outline its own.
-  const waves = [2, 3, 5].map((n) => ({
-    n,
-    high: between(streams, stream, 0.05, 0.16),
-    at: below(streams, stream, TURN),
-  }));
+  const waves = [2, 3, 5].map((n) => {
+    const high = between(streams, stream, 0.05, 0.16);
+    const at = below(streams, stream, TURN);
+    return { n, high, cos: cosine(at), sin: sine(at) };
+  });
   const grid: string[][] = [];
   const cells: Cell[] = [];
   for (let gy = 0; gy < size; gy++) {
@@ -112,11 +112,15 @@ export function makeAsteroid(
         // cos(n·angle) from the unit vector, by repeated turning, so no trigonometry is needed.
         const ux = dx / far,
           uy = dy / far;
-        for (const { n, high, at } of waves) {
+        for (const { n, high, cos, sin } of waves) {
           let c = 1,
             s = 0;
-          for (let i = 0; i < n; i++) [c, s] = [c * ux - s * uy, s * ux + c * uy];
-          edge += radius * high * (c * cosine(at) + s * sine(at));
+          for (let i = 0; i < n; i++) {
+            const next = c * ux - s * uy;
+            s = s * ux + c * uy;
+            c = next;
+          }
+          edge += radius * high * (c * cos + s * sin);
         }
       }
       const inside = far <= edge;

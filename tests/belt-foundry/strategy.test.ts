@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CELL, STARTER, addStock, bomOf, isProject, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
+import { CELL, addStock, bomOf, isProject, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
 import { pour } from '../../src/games/belt-foundry/core/bag';
 import { newMind, type Mind } from '../../src/games/belt-foundry/core/rivals';
 import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
@@ -8,10 +8,10 @@ import { makeAsteroid, oreIn } from '../../src/games/belt-foundry/core/rocks';
 import { streamSeed } from '../../src/games/belt-foundry/core/random';
 import { hullsOf } from '../../src/games/belt-foundry/core/hull';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
-import { Scene } from './scene';
+import { Scene, UNARMED } from './scene';
 
 vi.setConfig({ testTimeout: 30_000 });
-const grown = (steps: number): Placed[] => [...STARTER.modules, ...GROWTH.slice(0, steps).flatMap((s) => s.modules)];
+const grown = (steps: number): Placed[] => [...UNARMED.modules, ...GROWTH.slice(0, steps).flatMap((s) => s.modules)];
 
 /** A rival alone in the open with one ship of this design, and the rocks it is given. */
 function alone(modules: Placed[], cargo: Stock, rocks: { x: number; y: number; ore: Stock; radius?: number }[] = [], y = 330) {

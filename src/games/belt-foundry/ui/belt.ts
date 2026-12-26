@@ -5,10 +5,10 @@ import {
   pileAt,
   BOT_RANGE,
   boundsOf,
+  boxOf,
   toWorld,
   pivotOf,
   type Placed,
-  boxOf,
   toHull,
   toRadians,
   clamp,
@@ -19,6 +19,7 @@ import {
   type OwnShipView,
   GOOD_INFO,
   MODULES,
+  reachOf,
 } from '../shared';
 import {
   box,
@@ -39,11 +40,13 @@ import {
 } from './atlas';
 import { DeckLayer, skinFor, underbody, rim, doors } from './hull-skin';
 import { actuate, siteMark } from './motion';
-import { BayChanges, room, readout, surface, outline, CanvasResolution } from './cutaway';
+import { BayChanges, room, readout, surface, outline, tint, CanvasResolution } from './cutaway';
 import { Camera, distance, type Point } from './gestures';
 import { crew, drawBot } from './crew-art';
+import { coverageOn, drawCoverage } from './coverage';
 import { drawPaths, pathsOn } from './paths';
-import { drawReach } from './reach';
+import { drawClearance, drawReach } from './reach';
+import { cellsIn, traceWedge } from './wedge';
 import { asteroid } from './rocks';
 import { drawSigns } from './signs';
 import { contains } from './plan';
@@ -61,6 +64,12 @@ export interface SceneState {
   blueprintName?: string;
   queue: boolean;
   follow: boolean;
+  /** Choosing what to attack: every room of a rival ship shows that it can be tapped. */
+  aiming?: boolean;
+  /** The rival ship that stays in the middle meanwhile. */
+  watch?: number;
+  /** The room under attack. */
+  mark?: { ship: number; module: number };
 }
 const TAU = Math.PI * 2;
 function ring(c: Pen, p: Point, r: number, color: string, fill?: string) {
@@ -152,10 +161,10 @@ function ghost(c: Pen, cam: Camera, s: OwnShipView, t: Course, index: number, pr
   if (px >= 2 && (active || r > 22)) {
     c.save();
     c.translate(-s.pivot.x * cam.scale, -s.pivot.y * cam.scale);
-    for (const m of Object.values(s.modules)) {
-      const b = boxOf(m);
-      box(c, m.x * px, m.y * px, b.w * px, b.h * px, color + '33');
-      outline(c, m, px, color, true);
+    const all = Object.values(s.modules);
+    for (const m of all) {
+      tint(c, m, px, color + '33', all);
+      outline(c, m, px, color, true, all);
     }
     c.restore();
   }
@@ -176,6 +185,27 @@ export function roomAt(s: ShipView, pose: Pose, p: Point) {
   return hit ? +hit[0] : undefined;
 }
 
+/** Pixels to a cell from which a finger finds single rooms. */
+const TAP = 13;
+/** Over the room that a ship has orders to attack. */
+function crosshair(c: Pen, m: Placed, px: number, among: readonly Placed[]) {
+  const { x, y, w, h } = boxOf(m);
+  outline(c, m, px, coral, false, among);
+  const p = { x: (x + w / 2) * px, y: (y + h / 2) * px },
+    r = clamp((Math.min(w, h) * px) / 2, 7, 22);
+  for (const [color, width] of [['#1a0d12', 4.5], [coral, 2]] as const) {
+    c.strokeStyle = color;
+    c.lineWidth = width;
+    c.beginPath();
+    c.arc(p.x, p.y, r * 0.6, 0, TAU);
+    for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+      c.moveTo(p.x + dx * r * 0.35, p.y + dy * r * 0.35);
+      c.lineTo(p.x + dx * r, p.y + dy * r);
+    }
+    c.stroke();
+  }
+}
+
 export class Belt {
   readonly cam = new Camera();
   private hits: { p: Point; r: number; pick: Picked; pose?: Pose }[] = [];
@@ -189,6 +219,8 @@ export class Belt {
   constructor(
     readonly el: HTMLCanvasElement,
     private session: BeltSession,
+    /** Covers what the controls leave free. It has the size, and nothing in it. */
+    private free?: HTMLElement,
   ) {
     const v = session.view!;
     this.cameraKey = 'belt-foundry.camera.' + JSON.stringify([v.match, v.seat]);
@@ -198,7 +230,9 @@ export class Belt {
     const { cam, el } = this;
     cam.width = el.clientWidth;
     cam.height = el.clientHeight;
-    cam.min = Math.min(cam.width, cam.height) / (this.session.view!.map.radius * 2.25);
+    const { free } = this;
+    if (free) cam.cover(Math.max(0, cam.width - free.clientWidth), Math.max(0, cam.height - free.clientHeight));
+    cam.min = Math.min(cam.wide, cam.high) / (this.session.view!.map.radius * 2.25);
     cam.max = 180 / CELL;
     if (this.centered && state?.follow) this.fit(this.session.view!.ships[state.ship]);
     else cam.scale = clamp(cam.scale, cam.min, cam.max);
@@ -249,10 +283,21 @@ export class Belt {
       d = Math.abs(Math.sin(angle));
     const size = Math.min(
       74,
-      (cam.width * 0.73) / (w * c + h * d + 1),
-      (cam.height * 0.88) / (w * d + h * c + 0.6),
+      (cam.wide * 0.73) / (w * c + h * d + 1),
+      (cam.high * 0.88) / (w * d + h * c + 0.6),
     );
     cam.scale = clamp(size / CELL, cam.min, cam.max);
+  }
+  /** Whether a finger can find the rooms of this ship on the screen as it is. */
+  reachable(s: ShipView) {
+    const { x, y } = this.cam.project(s);
+    return this.cam.scale * CELL > TAP && x > 0 && x < this.cam.wide && y > 0 && y < this.cam.high;
+  }
+  /** Brings a ship so close that a finger finds its rooms, even one that is larger than the screen. */
+  close(s: ShipView) {
+    this.fit(s);
+    this.centered = false;
+    this.cam.scale = Math.max(this.cam.scale, (TAP + 5) / CELL);
   }
   /** Fit the working side of a rock and the hull, including the EVA path. */
   frameWork(s: ShipView, rock: Point & { radius: number }) {
@@ -264,8 +309,8 @@ export class Belt {
     cam.center = { x: s.x + dx * edge * 0.5, y: s.y + dy * edge * 0.5 };
     cam.scale = clamp(
       Math.min(
-        (cam.width * 0.83) / (Math.abs(dx) * edge + 2 * s.radius),
-        (cam.height * 0.95) / (Math.abs(dy) * edge + 1.1 * s.radius),
+        (cam.wide * 0.83) / (Math.abs(dx) * edge + 2 * s.radius),
+        (cam.high * 0.95) / (Math.abs(dy) * edge + 1.1 * s.radius),
       ),
       cam.min,
       cam.max,
@@ -278,7 +323,7 @@ export class Belt {
     for (const h of this.hits) {
       const d = distance(p, h.p);
       if (d > Math.max(22, h.r)) continue;
-      if (h.pick.kind === 'ship' && h.pose && v.ships[h.pick.id] && this.cam.scale * CELL > 13) {
+      if (h.pick.kind === 'ship' && h.pose && v.ships[h.pick.id] && this.cam.scale * CELL > TAP) {
         const module = roomAt(v.ships[h.pick.id], h.pose, this.cam.world(p));
         if (module !== undefined) return { ...h.pick, module };
         if (d > 22) continue;
@@ -296,8 +341,8 @@ export class Belt {
       y = p.y + r + 11;
     if (
       x - w < 0 ||
-      x + w > this.cam.width ||
-      y > this.cam.height - 7 ||
+      x + w > this.cam.wide ||
+      y > this.cam.high - 7 ||
       this.labels.some((b) => Math.abs(b.x - x) < b.w + w && Math.abs(b.y - y) < 17)
     )
       return;
@@ -315,7 +360,9 @@ export class Belt {
     this.bays.sample(v);
     const selected = v.ships[state.ship];
     const pilot = selected?.own ? selected : undefined;
-    if (selected && state.follow) {
+    const watched = state.watch === undefined ? undefined : v.ships[state.watch];
+    if (watched) cam.center = toWorld(pose(state.watch!), watched.pivot, this.offset);
+    else if (selected && state.follow) {
       const ship = pose(state.ship);
       cam.center = this.centered ? toWorld(ship, selected.pivot, this.offset) : { x: ship.x, y: ship.y };
     }
@@ -346,7 +393,7 @@ export class Belt {
       if (!state.blueprint && (chosen || r >= 9)) {
         const names = d.ores.map(
           (g) =>
-            (r > 24 ? GOOD_INFO[g].name : GOOD_INFO[g].ticker) +
+            GOOD_INFO[g].name.replace(r > 24 ? '' : ' ore', '') +
             (d.live && d.stock ? ' ' + (d.stock[g] ?? 0) : ' ?'),
         );
         this.tag(
@@ -392,14 +439,14 @@ export class Belt {
           c.globalAlpha = 0.88;
           for (const m of state.blueprint) room(c, m, px);
           doors(c, skinFor(state.blueprint), px);
-          for (const m of state.blueprint) outline(c, m, px, brass, true);
+          for (const m of state.blueprint) outline(c, m, px, brass, true, state.blueprint);
           c.restore();
           const { w, h } = boundsOf(state.blueprint);
           const radius = (Math.hypot(w, h) * px) / 2 + 4;
           c.setLineDash([6, 4]);
           ring(c, p, radius, brass);
           c.setLineDash([]);
-          const y = p.y + radius + 13 > cam.height - 9 ? p.y - radius - 13 : p.y + radius + 13;
+          const y = p.y + radius + 13 > cam.high - 9 ? p.y - radius - 13 : p.y + radius + 13;
           print(c, p.x, y, state.blueprintName || 'New hull', brass, lettering.label);
         }
       } else if (state.goal)
@@ -412,6 +459,21 @@ export class Belt {
           state.queue ? prev : pose(state.ship),
           true,
         );
+    }
+    // Around the ship, or around where it is about to be sent. One chosen gun shows its own reach instead.
+    const chosen = pilot && state.focus?.kind === 'ship' && state.focus.id === state.ship ? pilot.modules[state.focus.module ?? -1] : undefined;
+    if (pilot && !state.blueprint && coverageOn() && px >= 0.4 && !(chosen && reachOf(chosen))) {
+      const { goal } = state;
+      const now = pose(state.ship);
+      const start = goal && state.queue ? (pilot.route.at(-1) ?? now) : now;
+      const turn = !goal ? toRadians(now.heading) : goal.heading === null ? Math.atan2(goal.y - start.y, goal.x - start.x) : toRadians(goal.heading);
+      const at = cam.project(goal ?? now);
+      c.save();
+      c.translate(at.x, at.y);
+      c.rotate(turn);
+      c.translate(-pilot.pivot.x * cam.scale, -pilot.pivot.y * cam.scale);
+      drawCoverage(c, Object.values(pilot.modules), { x: pilot.pivot.x / CELL, y: pilot.pivot.y / CELL }, px, turn);
+      c.restore();
     }
     const bots = crew(v, tick);
     const { hit, hot } = flashes(v.shots, tick);
@@ -459,23 +521,33 @@ export class Belt {
         // Under goods, bots and signs, which stay as clear as before.
         if (active && ship.own && px >= 3 && pathsOn()) drawPaths(c, skin, px);
         if (ship.own) {
+          const planned = [...pieces, ...Object.values(ship.ghosts)];
           for (const [mid, m] of Object.entries(ship.modules)) {
             readout(c, m, px, angle, tick, this.bays.get(+mid));
-            if (m.moveTo) outline(c, { ...m, ...m.moveTo }, px, brass, true);
+            if (m.moveTo) outline(c, { ...m, ...m.moveTo }, px, brass, true, planned);
           }
           for (const m of Object.values(ship.ghosts)) {
             c.save();
             c.globalAlpha = 0.4;
+            // Not part of the hull yet, whose trim gives a wedge its slope.
+            if (m.type === 'wedge') {
+              traceWedge(c, m, px, cellsIn(planned));
+              c.clip();
+            }
             room(c, m, px);
             c.restore();
-            outline(c, m, px, brass, true);
+            outline(c, m, px, brass, true, planned);
             if (px >= 16) siteMark(c, m, px, tick, angle);
           }
         }
         // Hull trim and the room contents must not hide selection on exterior rooms.
         const picked = focus === undefined ? undefined : ship.modules[focus];
         if (picked && ship.own) drawReach(c, picked, px, MODULES[picked.type].shield ? frost : brass, angle);
-        if (px >= 6 && picked) outline(c, picked, px, brass);
+        if (picked && ship.own) drawClearance(c, picked, px, pieces);
+        if (px >= 6 && picked) outline(c, picked, px, brass, false, pieces);
+        if (state.aiming && !ship.own && px > TAP) for (const m of pieces) outline(c, m, px, coral, true, pieces);
+        const target = state.mark?.ship === id ? ship.modules[state.mark.module] : undefined;
+        if (target) crosshair(c, target, px, pieces);
         if (px >= 10)
           for (const actor of aboard) {
             const { b } = actor;

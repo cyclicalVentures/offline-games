@@ -3,14 +3,17 @@ import {
   GRID_MAX,
   GRID_MIN,
   MODULES,
+  TICK_RATE,
   cellNumber,
   cellOf,
   cellsOf,
   centreOf,
+  choked,
   doorsOf,
   frontOf,
   boxOf,
   handlingOf,
+  isBeam,
   isProtected,
   muzzleOf,
   toWorld,
@@ -18,6 +21,7 @@ import {
   type Door,
   type Handling,
   type ModuleDef,
+  type ModuleType,
   type Placed,
 } from '../shared';
 import { KINDS, bag, total, type Bag } from './bag';
@@ -47,6 +51,7 @@ export const asPlaced = ({ type, x, y, rot }: Placed): Placed => ({ type, x, y, 
 /** Lookups worked out from a hull's parts. Rebuilt when `revision` moves. */
 export interface Plan {
   revision: number;
+  parts: readonly Part[];
   byId: Map<number, Part>;
   /** The part on each cell. */
   at: Map<number, Part>;
@@ -56,8 +61,12 @@ export interface Plan {
   stores: Part[];
   drills: Part[];
   fabs: Part[];
+  /** Those that can push. The others have something right behind the nozzle. */
   thrusters: Part[];
+  choked: Part[];
   reactors: Part[];
+  /** Rooms that keep energy for the modules. */
+  batteries: Part[];
   quarters: Part[];
   airlocks: Part[];
   commands: Part[];
@@ -87,9 +96,11 @@ export function planOf(hull: Hull): Plan {
   const known = plans.get(hull);
   if (known?.revision === hull.revision) return known;
   const { parts, pivot } = hull;
+  const shut = choked(parts);
   const having = (test: (def: ModuleDef) => unknown) => parts.filter((p) => test(defOf(p)));
   const plan: Plan = {
     revision: hull.revision,
+    parts,
     byId: new Map(parts.map((p) => [p.id, p])),
     at: new Map(),
     solid: new Uint8Array(SIZE * SIZE),
@@ -100,8 +111,10 @@ export function planOf(hull: Hull): Plan {
     stores: having((d) => d.storage),
     drills: having((d) => d.drill),
     fabs: having((d) => d.fab),
-    thrusters: having((d) => d.thrust),
+    thrusters: having((d) => d.thrust).filter((p) => !shut.has(parts.indexOf(p))),
+    choked: [...shut].map((i) => parts[i]),
     reactors: having((d) => d.reactor),
+    batteries: having((d) => d.battery),
     quarters: having((d) => d.bots),
     airlocks: parts.filter((p) => p.type === 'airlock'),
     commands: parts.filter(isCommand),
@@ -191,6 +204,16 @@ export function draw(state: State, hull: Hull, part: Part, amount: number): bool
   state.ledger.energyUsed += amount;
   hull.used[Math.floor(state.tick / 10) % 10] += amount;
   return true;
+}
+/** The most energy a part can hold. */
+export const energyRoom = (part: Part): number => {
+  const { energy, reactor, battery } = defOf(part);
+  return energy?.store ?? reactor?.store ?? battery?.store ?? 0;
+};
+/** The least energy with which a gun does anything: one shot, or a moment of a beam. */
+export function shotEnergy(type: ModuleType): number {
+  const { energy, reload } = MODULES[type].weapon!;
+  return isBeam(type) ? Math.ceil(energy / (reload * TICK_RATE)) : energy;
 }
 /** Draws energy by the second. Fractions add up until they make a whole unit. */
 export function sip(state: State, hull: Hull, part: Part, perSecond: number): boolean {

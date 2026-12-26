@@ -3,13 +3,13 @@ import type { Hull } from '../../src/games/belt-foundry/core/state';
 import { inspect, type Blocker } from '../../src/games/belt-foundry/shared';
 import { Scene, at, g } from './scene';
 
-/** The starter with a cannon in front and a corridor to it. */
+/** The starter with a cannon in front instead of its beam, and a corridor to it. */
 function armed(scene: Scene) {
   const hull = scene.hull();
   scene.give(hull, { motor: 4 });
-  // A corridor takes the place of the corner piece, and the cannon stands on top of that.
+  // A corridor takes the place of the beam, and the cannon stands on top of that.
   const answer = scene.refit(hull, (d) => [
-    ...d.filter((m) => !(m.type === 'wedge' && m.x === 1)),
+    ...d.filter((m) => m.type !== 'beam' && m.type !== 'plating'),
     { id: null, ...at('corridor', 1, -2) },
     { id: null, ...at('cannon', 1, -3) },
   ]);

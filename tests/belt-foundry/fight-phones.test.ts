@@ -1,18 +1,18 @@
 import { expect, it, vi } from 'vitest';
-import { CELL, STARTER, TURN, type Placed, type ShotView, type View } from '../../src/games/belt-foundry/shared';
+import { CELL, TURN, type Placed, type ShotView, type View } from '../../src/games/belt-foundry/shared';
 import { bag, pour } from '../../src/games/belt-foundry/core/bag';
 import { assemble } from '../../src/games/belt-foundry/core/match';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 import type { Authority } from '../../src/games/belt-foundry/net/authority';
 import { openTable } from '../../src/games/belt-foundry/net/fixture';
-import { at } from './scene';
+import { at, UNARMED } from './scene';
 
 vi.setConfig({ testTimeout: 30_000 });
 
 type Table = ReturnType<typeof openTable>;
 const matchOf = (table: Table) => (table.host as unknown as { authority: Authority }).authority.state;
-const PLAIN = STARTER.modules.filter((m) => m.type !== 'drill');
+const PLAIN = UNARMED.modules.filter((m) => m.type !== 'drill');
 const GUNS: Placed[] = [...PLAIN, at('corridor', 2, 0), at('corridor', 2, -1), at('cannon', 3, 0)];
 
 /** The host's ship fires at the guest's, and a ship of a third company sits in between. */

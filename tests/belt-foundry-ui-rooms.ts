@@ -1,22 +1,25 @@
 /** Test profile only. Puts one middle-sized ship with every kind of join, armor,
  * a damaged room and a part no bot can walk to into a saved solo match, and a
  * rival's ship beside it. The game goes on from there by itself. */
+import { UNARMED } from './belt-foundry/unarmed';
 import { GROWTH } from '../src/games/belt-foundry/core/rivals/growth';
 import { GUARD } from '../src/games/belt-foundry/core/rivals/guard';
 import { assemble } from '../src/games/belt-foundry/core/match';
 import { defOf } from '../src/games/belt-foundry/core/hull';
 import { Authority } from '../src/games/belt-foundry/net/authority';
 import { BrowserStore } from '../src/games/belt-foundry/net/store';
-import { CELL, GOODS, STARTER, type Good, type Placed } from '../src/games/belt-foundry/shared';
+import { CELL, GOODS, type Good, type Placed } from '../src/games/belt-foundry/shared';
 
 const at = (type: Placed['type'], x: number, y: number, rot: Placed['rot'] = 0): Placed => ({ type, x, y, rot });
 
 /** Only armor leads to the storage room and the shield at the front, so no bot gets there. */
 export const ROOMY: readonly Placed[] = [
-  ...STARTER.modules.filter((m) => m.type !== 'wedge' || m.x !== 2),
+  ...UNARMED.modules.filter((m) => m.type !== 'wedge' || m.x !== 2),
   ...GROWTH.slice(0, 7).flatMap((s) => s.modules),
-  at('corridor', 2, 1),
-  at('cannon', 3, 1),
+  at('corridor', -1, 5),
+  at('corridor', 0, 5),
+  at('corridor', 0, 4),
+  at('cannon', 0, 3),
   at('plating', -7, -1),
   at('plating', -7, 1),
   at('plating', 2, -2),
@@ -64,6 +67,47 @@ export async function saveRooms() {
     full.store = kinds.map((good) => stack(good, 20));
     empty.store = empty.store!.map(() => null);
     turned.store = kinds.map((good, i) => (i % 4 === 3 ? null : stack(good, i * 2 + 1)));
+    await game.flush(true);
+  } finally {
+    unlock();
+  }
+}
+
+/** The first ship with a thruster in every direction, an angled plate in every corner, and a storage room. */
+export const EDGES: readonly Placed[] = [
+  ...UNARMED.modules,
+  ...[-5, -4, -3, -2].map((x) => at('corridor', x, 3)),
+  at('corridor', -5, -3),
+  at('thruster', -1, 3),
+  at('thruster', -4, 4, 1),
+  at('thruster', -4, -4, 3),
+  // Something to fix a room to that is in the way of the first of these.
+  at('plating', 0, 4),
+  at('plating', 1, 4),
+];
+/** What a rival has aboard here must not show. The two ships differ in nothing else. */
+export const VISITOR: readonly Placed[] = [
+  ...GUARD.modules.filter((m) => m.type !== 'thruster'),
+  at('batteryRoom', -4, 3),
+];
+/** The same ship at an odd angle, with a rival's beside it whose stores are full or empty. */
+export async function saveEdges(full: boolean) {
+  const store = new BrowserStore();
+  const [slot] = await store.list();
+  const unlock = await store.hold(slot.match);
+  try {
+    const game = await Authority.restore(store, slot.match);
+    const { state } = game;
+    const old = state.hulls.filter((h) => h.owner < 2);
+    const first = old.find((h) => h.owner === 0)!;
+    const hull = assemble(state, 0, 'Prospector', EDGES, { iron: 60, copper: 25, steel: 17 });
+    Object.assign(hull, { x: first.x, y: first.y, heading: 6700, collect: false });
+    const visitor = assemble(state, 1, 'Warden', VISITOR, full ? { steel: 100, nav: 20, core: 7, iron: 80 } : {});
+    Object.assign(visitor, { x: first.x + 3 * CELL, y: first.y - 19 * CELL, heading: 9000 });
+    for (const p of visitor.parts) if (p.type === 'batteryRoom') p.energy = full ? 3000 : 0;
+    state.hulls = state.hulls.filter((h) => !old.includes(h));
+    // Nor bots of the visitor, who would walk through the picture.
+    for (const corp of state.corps) corp.bots = corp.bots.filter((b) => b.home !== visitor.id && !old.some((h) => h.id === b.home));
     await game.flush(true);
   } finally {
     unlock();

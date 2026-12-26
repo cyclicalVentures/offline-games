@@ -427,7 +427,8 @@ class Search {
         quietFrom = 0;
         await this.ring(id, near.has(id), Math.min(n, total - 1) / total, 1 / total);
       }
-      const rest = 1000 * between(0.8, 1.2) * this.rests[this.attempt - 1];
+      // Once one phone has answered the others are most likely in the room too.
+      const rest = this.joining.size ? 300 : 1000 * between(0.8, 1.2) * this.rests[this.attempt - 1];
       const until = called.size ? Date.now() + rest : Infinity;
       let woken = false;
       while (!woken && (this.joining.size || Date.now() < until)) {
@@ -546,6 +547,8 @@ class Search {
     let next = 0,
       quietFrom = 0,
       mine = '';
+    // Both phones notice a lost link at about the same time. Leave the first word to the host.
+    let patience = () => between(1000, 1600);
     for (this.attempt = 0; this.unfinished; ) {
       const hosts = this.wanted;
       const awake = hosts.filter((id) => !this.request.away?.(id));
@@ -559,12 +562,18 @@ class Search {
       if (awake.length && Date.now() >= next) {
         if (this.attempt >= this.rests.length) return this.fail();
         // Several phones may be looking for the same host. Do not all speak at once.
-        if (await this.turns.quiet(between(200, 900))) {
+        if (await this.turns.quiet(patience())) {
+          patience = () => between(150, 700);
           const rest = this.rests[this.attempt++];
           mine = awake[(this.attempt - 1) % awake.length];
           this.step('sending', mine, 0.15);
           await this.turns.say(await hereMessage(this.me, mine), modeFor(undefined, this.attempt % 3 ? 0 : 1));
-          next = Date.now() + 1000 * rest * between(0.85, 1.15);
+          next = Date.now() + 1000 * rest * between(0.75, 1.25);
+          if (await this.turns.clashed()) {
+            // Most likely that was the host's call. Say it again when the host listens for its answer.
+            next = 0;
+            this.attempt--;
+          }
         }
       }
       const joining = [...this.joining.keys()][0];
@@ -573,8 +582,8 @@ class Search {
       const heard = await this.turns.hear(awake.length ? Math.min(300, Math.max(0, next - Date.now())) : 300);
       if (!heard) continue;
       if (await answers.answered(heard, hosts)) next = Date.now() + 3500;
-      // Somebody else is being called. Leave room for that answer.
-      else if (kindOf(heard.data)) next = Math.max(next, Date.now() + between(1800, 2800));
+      // The host is most likely calling one after the other. Stay silent while that goes on.
+      else if (kindOf(heard.data)) next = Math.max(next, Date.now() + between(3000, 4000));
     }
   }
 }

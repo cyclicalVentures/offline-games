@@ -2,7 +2,7 @@
 import { chromium, webkit, type Page } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { site, launch, mode, solo, shot } from './belt-foundry-play';
-import { action, drag, exerciseEditor, grid, observe, pieces, tap, reveal } from './belt-foundry-input';
+import { action, choose, drag, exerciseEditor, grid, observe, pieces, reveal, tap } from './belt-foundry-input';
 assert.equal(mode, 'dev', 'Draft geometry inspection needs the real Vite session');
 const server = await site();
 const engine = process.argv.includes('--webkit') ? webkit : chromium;
@@ -20,7 +20,6 @@ const boot = async () => {
   p = await context.newPage();
   await launch(p, server.resolvedUrls!.local[0], errors);
   await observe(p);
-  p.on('dialog', (dialog) => dialog.accept());
 };
 const sweep = async (ax: number, ay: number, bx: number, by: number) => {
   const a = await grid(p, ax, ay),
@@ -67,6 +66,7 @@ try {
   assert(await action(p, 'apply').isDisabled());
   await key('materials');
   await key('resetPlan');
+  await key('yes');
   assert.deepEqual(await pieces(p), baseline);
   // Rotating a square reactor is a free refit that must keep ID and location.
   await sweep(-4, 1, -4, 1);
@@ -105,6 +105,7 @@ try {
   assert.deepEqual((await state()).ghosts, staged.ghosts);
   await key('construction');
   await key('cancelRefit');
+  await key('yes');
   await p.waitForFunction(() => !Object.keys(window.watchBelt.ship!.ghosts).length);
   await key('newShip');
   await key('apply');
@@ -118,9 +119,10 @@ try {
     .tap();
   await snap('courier');
   await key('transfer');
-  const select = p.locator('select[name=peer]');
-  assert.equal(await select.locator('option').count(), 2);
-  await select.selectOption({ index: 1 });
+  await key('pick:peer');
+  assert.equal(await p.locator('.picker [role=option]').count(), 2);
+  await key('unpick');
+  await choose(p, 'peer', 1);
   await snap('between-ships');
   await key('close');
   await p.waitForFunction(

@@ -16,8 +16,10 @@ export const LEG = ticks(1.5);
 export const RANK = { low: -300, medium: 0, high: 300 } as const;
 /** A request that waits gains this much each second, up to a point. */
 export const AGEING = { each: 12, most: 420 };
-/** At least this many bots, and this share of them, stay free to carry things. */
-export const HAULERS = { least: 2, share: 0.35 };
+/** After this long, what a room is about to run out of counts like a post that has to be filled. */
+export const PATIENCE = ticks(3);
+/** Below this share of its store a room is about to run out of energy. */
+export const LOW = 0.25;
 /** Operators stay this long after their module last had something to do. */
 export const LINGER = ticks(8);
 /** Ticks of work for each point of strength a bot gives back to a damaged module, and how many in one go. */
@@ -63,14 +65,20 @@ export const PILES = { crowded: 300, most: 500, near: 6 * CELL };
 export const DRILL_ARC = 0.17;
 
 // Flight
-/** Close enough to count as arrived, in world units, units a second and heading units. */
+/** Close enough to a rock or a target to start work, in world units, units a second and heading units. */
 export const ARRIVE = { near: 700, slow: 500, turned: 900 };
+/** A place it was sent to counts as reached this near, this slow and this well turned: a third of a cell and 2 degrees. */
+export const REST = { near: 350, slow: 150, turned: 364, spin: 270 };
+/** Points on the way are only passed, no further off than this. */
+export const PASS = { near: 4 * CELL, missed: 12 * CELL };
 /** Up to this far a ship keeps its heading unless it is told another. */
 export const SLIDE = 18 * CELL;
-/** A ship that has not got this far for this long, while something is in its way, gives up on its order. */
-export const HELD = { wait: ticks(12), far: 3 * CELL };
-/** Sight of a hull with no working command module. */
-export const BARE_SIGHT = 45 * CELL;
+/**
+ * A ship that has not got this far for this long, while something is in its
+ * way, gives up on its order. So does one that lies still for even longer
+ * short of its place.
+ */
+export const HELD = { wait: ticks(12), far: 3 * CELL, still: ticks(20) };
 
 // World
 export const MAP_RADIUS = 1000 * CELL;
@@ -200,4 +208,4 @@ export const CONTRACTS = {
 };
 
 /** Bump with any change that makes the same commands lead to another match. */
-export const RULES_VERSION = 14;
+export const RULES_VERSION = 18;

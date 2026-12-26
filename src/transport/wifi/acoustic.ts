@@ -91,6 +91,7 @@ export class Turns {
   private readonly inbox: Heard[] = [];
   private wake?: () => void;
   private lastEnd = 0;
+  private clash = false;
   constructor(
     private readonly link: Air,
     private readonly signal: AbortSignal,
@@ -153,6 +154,14 @@ export class Turns {
       await this.pause(30);
     }
     return !this.inbox.length;
+  }
+  /** Right after a short message: whether someone else was speaking at the same time and still is.
+   * Only once in a row, because plain noise looks the same. */
+  async clashed() {
+    // The microphone is off for a fifth of a second after our own sound.
+    await this.pause(320);
+    this.clash = !this.clash && !this.inbox.length && this.link.loud(0) && !this.link.arriving(0);
+    return this.clash;
   }
   async say(message: Uint8Array, mode: WireMode) {
     const wait = this.lastEnd + turnMs - Date.now();
@@ -248,6 +257,10 @@ export interface Talk {
   /** This phone, and the phones it already knows. */
   me: string;
   known: readonly string[];
+  /** One of them may be on a version that only knows the older form. */
+  older: boolean;
+  /** One of them surely knows the short form. */
+  newer: boolean;
   show(text: string, progress: number): void;
 }
 const nearby = 'Keep the phones close together, with the volume up.';
@@ -255,7 +268,7 @@ const unknown = 'A phone nearby has not met this one yet. Those two need the cod
 
 /** Host with the pairing screen open: calls until a phone answers, in the short form and in the older one. */
 export async function callBySound(
-  { turns, me, known, show }: Talk,
+  { turns, me, known, older, show }: Talk,
   mine: Prepared,
   accept: (answer: PairCode, from?: string) => void,
 ) {
@@ -310,7 +323,7 @@ export async function callBySound(
         result = await tell(call, modeFor(snrDb, n), answerMs);
       if (result === 'accepted') return;
     }
-    if (!parts.length || Date.now() < newer) continue;
+    if (!parts.length || Date.now() < newer || !(older || round % 4 === 3)) continue;
     const result = await tell(parts[0], 'qpsk-600', olderMs);
     if (result === 'accepted') return;
     if (result === 'received' && (await tellOlderGuest(turns, parts, mine.id, show, accept))) return;
@@ -367,7 +380,7 @@ function receiptFor(part: Uint8Array) {
 
 /** Guest with the pairing screen open: says that it is here, then answers whichever form it is called in. */
 export async function answerBySound(
-  { turns, me, known, show }: Talk,
+  { turns, me, known, newer, show }: Talk,
   prepare: (offer: PairCode, from?: string) => Promise<Prepared>,
 ) {
   const answers = new Answers(
@@ -380,7 +393,9 @@ export async function answerBySound(
     () => show('Found it. Answering…', 0.6),
   );
   let hint = nearby,
-    stranger = 0;
+    stranger = 0,
+    // An older host does not know this sign, and it could drown that phone's first message.
+    greet = newer;
   const listening = () => show('Listening for the host… ' + hint, 0.15);
   const here = await hereMessage(me);
   let next = 0,
@@ -388,15 +403,15 @@ export async function answerBySound(
     old: { id: string; got: number[][] } | undefined;
   listening();
   for (;;) {
-    if (known.length && Date.now() >= next) {
+    if (greet && Date.now() >= next) {
       if (await turns.quiet(between(250, 700))) {
         await turns.say(here, pause > 9000 ? 'qpsk' : 'qpsk-600');
-        next = Date.now() + pause;
+        next = (await turns.clashed()) ? 0 : Date.now() + pause;
         // An older host does not know this sign and may start to speak at any moment.
         pause = Math.min(20000, pause * 2);
       }
     }
-    const heard = await turns.hear(known.length ? Math.max(0, next - Date.now()) : 1000);
+    const heard = await turns.hear(greet ? Math.max(0, next - Date.now()) : 1000);
     if (!heard) continue;
     if (await answers.answered(heard, known)) {
       show('Answered. Connecting…', 0.8);
@@ -419,6 +434,7 @@ export async function answerBySound(
     if (part?.kind !== offer || Date.now() < stranger) continue;
     if (await hasMark(part.id, known)) {
       // The caller knows the short form too and only has not heard us yet.
+      greet = true;
       next = 0;
       continue;
     }

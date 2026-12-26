@@ -3,7 +3,7 @@ import { BATCHES, KINDS, STEEL } from './bag';
 import { bestStore, freeIn, sources, takeable, type Claims } from './claims';
 import { covered } from './combat';
 import { FAR, stepsBetween, walkTo } from './floor';
-import { cellNumbers, defOf, planOf, sound, steerable, working } from './hull';
+import { cellNumbers, defOf, planOf, shotEnergy, sound, steerable, working } from './hull';
 import { hasInputs, hasSpace, haveOf, backlog } from './industry';
 import { serviceOf } from './moves';
 import { isRock } from './physics';
@@ -32,7 +32,9 @@ const linked = (hull: Hull, from: Part, to: Part) => {
 /** Where the next packet of energy for a part is. */
 export function energySupply(hull: Hull, part: Part, claims: Claims): Supply {
   if (claims.packetsIn.get(part.id)) return 'coming';
-  const full = planOf(hull).reactors.filter((r) => r.energy >= PACKET);
+  const { reactors, batteries } = planOf(hull);
+  // Nobody moves energy from one battery room to another.
+  const full = [...(defOf(part).battery ? [] : batteries), ...reactors].filter((r) => r.energy >= PACKET);
   if (!full.length) return 'none';
   return full.some((r) => linked(hull, r, part)) ? 'waiting' : 'noRoute';
 }
@@ -51,7 +53,10 @@ export function statusOf(state: State, hull: Hull, part: Part, claims: Claims): 
   const active = !!(def.energy || def.reactor || def.posts);
   if (!sound(part)) blockers.push({ code: 'damaged', health: health(part) });
   if (!part.on) blockers.push({ code: 'off' });
-  if ((active || def.storage) && !reachable(hull, part)) blockers.push({ code: 'unreachable' });
+  // Quarters without a door keep their own bots in.
+  const shut = def.bots ? !planOf(hull).doors.some((d) => d.b === part) : !reachable(hull, part);
+  if ((active || def.storage || def.battery || def.bots || part.type === 'airlock') && shut) blockers.push({ code: 'unreachable' });
+  if (def.thrust && planOf(hull).choked.includes(part)) blockers.push({ code: 'choked', clear: def.clear! });
   if (part.type === 'thruster' && !steerable(hull)) blockers.push({ code: 'noCommand' });
 
   if (def.posts && staffScore(state, hull, part) !== null) {
@@ -67,7 +72,7 @@ export function statusOf(state: State, hull: Hull, part: Part, claims: Claims): 
   const recipe = part.fab ? part.fab.good : null;
   if (def.energy && (!part.fab || recipe !== null)) {
     // What one shot takes, or soaking up one point of damage. A little less than that is of no use.
-    const need = Math.max(1, def.weapon?.energy ?? def.shield?.energyPerDamage ?? 1);
+    const need = Math.max(1, (def.weapon && shotEnergy(part.type)) ?? def.shield?.energyPerDamage ?? 1);
     if (part.energy < need)
       blockers.push({ code: 'noEnergy', stored: part.energy, need, supply: energySupply(hull, part, claims) });
   }

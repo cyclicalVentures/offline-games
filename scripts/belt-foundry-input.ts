@@ -1,13 +1,45 @@
 import assert from 'node:assert/strict';
 import type { CDPSession, Page, Locator } from 'playwright-core';
-import type { Cell } from '../src/games/belt-foundry/shared';
+import type { Cell, ModuleType } from '../src/games/belt-foundry/shared';
 
 export async function observe(p: Page) {
   await p.evaluate((path) => import(path), '/tests/belt-foundry-ui-observer.ts');
 }
 export const action = (p: Page, key: string) =>
   p.locator('[data-do="' + key + '"]:not([inert] *):visible').first();
-export const tap = (p: Page, key: string) => action(p, key).tap();
+/** What came of a tap: the click it is for, or a long press if this computer was too busy to lift the
+ * finger in time. */
+const outcome = (p: Page) =>
+  p
+    .evaluate(
+      () =>
+        new Promise<string>((done) => {
+          const life = new AbortController();
+          const end = (what: string) => (life.abort(), requestAnimationFrame(() => done(what)));
+          for (const type of ['click', 'contextmenu'])
+            window.addEventListener(type, () => end(type), { capture: true, signal: life.signal });
+          setTimeout(end, 700, 'nothing');
+        }),
+    )
+    .catch(() => 'click');
+export async function tap(p: Page, key: string) {
+  for (;;) {
+    const el = action(p, key);
+    await el.waitFor();
+    const result = outcome(p);
+    await el.tap();
+    if ((await result) !== 'contextmenu') return;
+    console.log('The computer was slow, so that a tap on', key, 'became a long press. Again.');
+  }
+}
+/** Opens a list (ui/picker.ts) and takes the value, or the one at that place in the list. */
+export async function choose(p: Page, name: string, value: string | number) {
+  await tap(p, 'pick:' + name);
+  const options = p.locator('.picker [role=option]');
+  await options.first().waitFor();
+  await (typeof value === 'number' ? options.nth(value) : p.locator('.picker [role=option][data-value="' + value + '"]')).tap();
+  await options.first().waitFor({ state: 'hidden' });
+}
 /** Opens folders of the parts list, outermost first. Those that are open already stay open. */
 export async function reveal(p: Page, ...folders: string[]) {
   for (const folder of folders) {
@@ -17,6 +49,9 @@ export async function reveal(p: Page, ...folders: string[]) {
 }
 export const grid = (p: Page, x: number, y: number) =>
   p.evaluate(([x, y]) => window.watchBelt.grid(x, y), [x, y]);
+/** Where a finger has to be so that the new part above it covers the cell (x, y) and those after it. */
+export const above = (p: Page, type: ModuleType, x: number, y: number) =>
+  p.evaluate(([type, x, y]) => window.watchBelt.above(type, x, y), [type, x, y] as const);
 export const pieces = (p: Page) => p.evaluate(() => window.watchBelt.pieces);
 export const size = (p: Page) => p.evaluate(() => window.watchBelt.cellSize);
 export async function middle(el: Locator) {
@@ -56,7 +91,7 @@ export async function exerciseEditor(p: Page, session: CDPSession) {
   await reveal(p, 'category:Structure');
   const row = action(p, 'part:corridor');
   const from = await middle(row);
-  await drag(session, from, await grid(p, -6, 0));
+  await drag(session, from, await above(p, 'corridor', -6, 0));
   const after = await pieces(p);
   assert.deepEqual(
     after.slice(baseline.length),

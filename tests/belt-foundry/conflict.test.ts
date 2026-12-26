@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CELL, RAW, STARTER, type Command, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
+import { CELL, RAW, type Command, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
 import { inventory } from '../../src/games/belt-foundry/core/audit';
 import { pour } from '../../src/games/belt-foundry/core/bag';
 import { decide, newMind, type Mind } from '../../src/games/belt-foundry/core/rivals';
@@ -7,12 +7,12 @@ import { GROWTH, SECOND_GUN } from '../../src/games/belt-foundry/core/rivals/gro
 import { makeAsteroid, oreIn } from '../../src/games/belt-foundry/core/rocks';
 import { streamSeed } from '../../src/games/belt-foundry/core/random';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
-import { Scene, at, g } from './scene';
+import { Scene, at, g, UNARMED } from './scene';
 
 vi.setConfig({ testTimeout: 30_000 });
 
 /** The ship a rival has after so many steps of its plan. */
-const grown = (steps: number, ...more: Placed[]) => [...STARTER.modules, ...GROWTH.slice(0, steps).flatMap((s) => s.modules), ...more];
+const grown = (steps: number, ...more: Placed[]) => [...UNARMED.modules, ...GROWTH.slice(0, steps).flatMap((s) => s.modules), ...more];
 const ARMED = 13;
 const total = (hull: Hull) => hull.parts.reduce((n, p) => n + p.hp, 0);
 
@@ -105,16 +105,24 @@ describe('a rival that meets somebody', () => {
     scene.ok({ type: 'attack', ship: b.id, target: a.id, module: target.id } as Command, 1);
     scene.until(() => mind().errand.kind === 'home', 2400);
     const home = state.world.zones[0];
-    scene.until(() => Math.hypot(a.x - home.x, a.y - home.y) < home.radius, 2400);
-    const hurt = total(a),
-      made = a.parts.reduce((n, p) => n + p.made.reduce((x, y) => x + y, 0), 0);
+    const material = () => a.parts.reduce((n, p) => n + p.made.reduce((x, y) => x + y, 0), 0);
+    // Its bots start mending on the way, so the worst of it is over before it is home.
+    let hurt = total(a),
+      made = material();
+    scene.until(() => {
+      hurt = Math.min(hurt, total(a));
+      made = Math.min(made, material());
+      return Math.hypot(a.x - home.x, a.y - home.y) < home.radius;
+    }, 2400);
+    const arrived = total(a);
     // Home is safe, whoever follows it there.
     scene.run(400);
-    expect(total(a)).toBeGreaterThanOrEqual(hurt);
+    expect(total(a)).toBeGreaterThanOrEqual(arrived);
     expect(mind().skip[rock.id]).toBeGreaterThan(state.tick);
     expect(mind().war).toBeNull();
     scene.until(() => total(a) > hurt + 30, 2400);
-    expect(a.parts.reduce((n, p) => n + p.made.reduce((x, y) => x + y, 0), 0)).toBeGreaterThan(made);
+    // The first scratches cost nothing, holes do.
+    scene.until(() => material() > made, 2400);
   });
 
   it('strikes at the project of whoever is far ahead, and picks up what falls out', () => {

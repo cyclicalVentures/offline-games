@@ -57,6 +57,11 @@ export interface Store {
   /** Claims a match for this page until the returned function is called. Throws if another page has it. */
   hold(match: string): Promise<() => void>;
 }
+/** A name for a new match that no other match on this phone has. */
+export async function newTitle(store: Store): Promise<string> {
+  const taken = (await store.list()).map(({ title }) => Number(/^Match (\d+)$/.exec(title)?.[1] ?? 0));
+  return `Match ${Math.max(0, ...taken) + 1}`;
+}
 const TAKEN = 'That match is already open in another window.';
 
 /** Forgets everything when the page closes. For tests and private browsing. */

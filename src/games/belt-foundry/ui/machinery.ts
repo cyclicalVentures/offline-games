@@ -1,6 +1,6 @@
-import { BUNK_SPOTS, MODULES, type ModuleType } from '../shared';
+import { BUNK_SPOTS, CELL_SPOTS, MODULES, type ModuleType } from '../shared';
 import { BAYS } from './stacks';
-import { Shop, FLOOR, HALL, navy, shadow, slate, pale, ivory, orange, gold, turquoise, ice } from './metal';
+import { Shop, FLOOR, HALL, STORE, navy, shadow, slate, pale, ivory, orange, gold, turquoise, ice } from './metal';
 
 const enamel = '#e5eeea',
   steel = '#7794a5',
@@ -144,17 +144,47 @@ function quarters(p: Shop) {
 }
 function warehouse(p: Shop) {
   // Bays painted on the floor, one around each slot. The goods come on top, see `stacks.ts`.
-  p.rect(0, 0, 300, 200, FLOOR);
+  p.rect(0, 0, 300, 200, STORE);
   for (const { x, y, w, h } of BAYS) {
     const [l, t, r, b] = [x * 100, y * 100, (x + w) * 100, (y + h) * 100];
-    p.rect(l, t, w * 100, h * 100, '#678492', 4);
+    p.rect(l, t, w * 100, h * 100, '#42566a', 4);
     const q = 9;
     p.stroke(
       `M${l + 2} ${t + q}V${t + 2}H${l + q} M${r - q} ${t + 2}H${r - 2}V${t + q} M${r - 2} ${b - q}V${b - 2}H${r - q} M${l + q} ${b - 2}H${l + 2}V${b - q}`,
-      '#b9cbd0',
+      '#8ea4b0',
       2.4,
     );
   }
+}
+function accumulator(p: Shop) {
+  // Racks of cells along two walls and a free way through the middle. How full each one is comes on top, see `cells.ts`.
+  p.rect(0, 0, 200, 200, STORE);
+  p.rect(9, 80, 182, 40, FLOOR, 5);
+  p.path('M107 84L88 103H99L95 116L112 97H101Z', '#53697a');
+  for (const [y, bus] of [[10, 74], [138, 126]] as const) {
+    p.plate(8, y, 184, 52, slate, 6, 2);
+    p.conduit(`M14 ${bus}H186`, orange, 4);
+  }
+  for (const { x, y } of CELL_SPOTS) {
+    const [cx, cy] = [x * 100, y * 100];
+    p.rect(cx - 15, cy - 23, 30, 46, p.ramp(cy - 23, 46, '#39536a', '#1b2f42'), 5, 3);
+    p.rect(cx - 7, y < 1 ? cy + 21 : cy - 27, 14, 6, gold, 2, 2);
+    for (let i = 0; i < 3; i++) p.rect(cx - 10, cy - 18 + i * 13, 20, 9, '#0e1d2b', 2);
+  }
+}
+/**
+ * A storage or battery room of somebody else. The same closed covers and the same
+ * mark on every one of them, whatever is inside, so that it looks neither full nor empty.
+ */
+function covered(p: Shop, w: number) {
+  p.rect(0, 0, w, 200, STORE);
+  for (const y of [12, 106]) {
+    p.plate(12, y, w - 24, 82, '#4b6072', 6, 2);
+    for (let x = 24; x < w - 30; x += 21) p.rect(x, y + 9, 13, 64, '#3f5365', 3);
+  }
+  p.dot(w / 2, 100, 31, '#22374a', 4);
+  p.stroke(`M${w / 2 - 11} 90Q${w / 2 - 10} 79 ${w / 2} 79Q${w / 2 + 12} 80 ${w / 2 + 11} 91Q${w / 2 + 9} 99 ${w / 2} 101V107`, '#a9bcc6', 7);
+  p.dot(w / 2, 119, 4.5, '#a9bcc6');
 }
 function airlock(p: Shop) {
   p.plate(9, 13, 79, 74, steel, 12);
@@ -241,7 +271,8 @@ function factory(p: Shop, tier: number) {
   for (let i = 29; i < w - 29; i += 14) p.rect(i, h / 2 - 9, 9, 21, slate, 3);
   for (let i = 0; i < tier; i++) p.rect(25 + i * 14, 19, 9, 12, accent, 2, 2);
 }
-type Layer = 'complete' | 'mount' | 'turret';
+/** `sealed`: a room of somebody else, where nobody can see what is inside. */
+type Layer = 'complete' | 'mount' | 'turret' | 'sealed';
 function weapon(p: Shop, laser: boolean, layer: Layer = 'complete') {
   if (layer !== 'turret') {
     p.plate(9, 11, 114, 76, '#7b8c99', 14);
@@ -394,6 +425,7 @@ const drawings: Record<ModuleType, (p: Shop) => void> = {
   airlock,
   quarters,
   storage: warehouse,
+  batteryRoom: accumulator,
   corridor(p) {
     p.rect(0, 0, 100, 100, HALL);
     p.rect(32, 42, 36, 17, '#a3bac4', 3);
@@ -437,7 +469,8 @@ export function stamp(t: ModuleType, px = 128, layer: Layer = 'complete'): HTMLC
   } else {
     c.scale(size / 100, size / 100);
     const p = new Shop(c);
-    if (layer === 'complete') drawings[t](p);
+    if (layer === 'sealed') covered(p, w * 100);
+    else if (layer === 'complete') drawings[t](p);
     else (MODULES[t].size === 'Heavy' ? heavyWeapon : weapon)(p, MODULES[t].weapon!.kind === 'beam', layer);
   }
   stamps.set(key, img);

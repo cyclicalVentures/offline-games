@@ -47,7 +47,8 @@ export async function deviceKey() {
   const key = encode(await crypto.subtle.exportKey('raw', pair.publicKey));
   return { pair, key, id: await digest(key) };
 }
-export type Phone = { id: string; name: string; seen: number; revoked?: boolean };
+/** `sound: 1` means that the phone knows the short form of pairing by sound. */
+export type Phone = { id: string; name: string; seen: number; revoked?: boolean; sound?: 1 };
 export function phones(): Phone[] {
   try {
     return Object.keys(localStorage)
@@ -99,7 +100,8 @@ export const blocked = 'This phone was forgotten. Allow pairing in Remembered ph
 export function checkPhone(id: string) {
   if (JSON.parse(localStorage.getItem(prefix + id) ?? 'null')?.revoked) throw Error(blocked);
 }
-type Hello = { key: string; nonce: string; claim: Claim };
+// Phones sign the hello as they got it, so older ones carry `sound` along without knowing it.
+type Hello = { key: string; nonce: string; claim: Claim; sound?: 1 };
 export function proofInput(offer: Hello, answer: Hello, fingerprints: string[], host: boolean) {
   return new TextEncoder().encode(JSON.stringify(['Offline Games v1', offer, answer, fingerprints, host]));
 }
@@ -123,7 +125,7 @@ export async function authenticate(
   };
   const fingerprints = [fp(peer.pc.localDescription?.sdp), fp(peer.pc.remoteDescription?.sdp)];
   if (!host) fingerprints.reverse();
-  const mine: Hello = { key: local.key, nonce: crypto.randomUUID(), claim: options.local };
+  const mine: Hello = { key: local.key, nonce: crypto.randomUUID(), claim: options.local, sound: 1 };
   let other: Hello | undefined,
     proof = '',
     verified: Verified | undefined,
@@ -205,7 +207,12 @@ export async function authenticate(
         checkPhone(verified.id);
         localStorage.setItem(
           prefix + verified.id,
-          JSON.stringify({ id: verified.id, name: verified.name, seen: Date.now() }),
+          JSON.stringify({
+            id: verified.id,
+            name: verified.name,
+            seen: Date.now(),
+            ...(other?.sound === 1 && { sound: 1 }),
+          }),
         );
         finish();
       }

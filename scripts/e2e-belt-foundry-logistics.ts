@@ -2,7 +2,7 @@
 import { chromium, webkit } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { site, launch, mode, shot, solo } from './belt-foundry-play';
-import { action, observe, tap, reveal } from './belt-foundry-input';
+import { action, choose, observe, reveal, tap } from './belt-foundry-input';
 import { CELL, MODULES, inspect, type Good, type Stock } from '../src/games/belt-foundry/shared';
 import { initial } from '../src/games/belt-foundry/ui/editor';
 
@@ -18,7 +18,6 @@ const p = await browser.newPage({
   serviceWorkers: 'block',
 });
 const errors: string[] = [];
-p.on('dialog', (d) => d.accept());
 const key = (name: string) => tap(p, name);
 const snap = (scene: string) => shot(p, engine.name() + '-logistics-' + scene);
 const state = () => p.evaluate(() => window.watchBelt.ship!);
@@ -42,7 +41,12 @@ async function acquire(needed: Stock) {
     await p.locator('[name=qty]').fill(String(n));
     await key('review');
     await key('submit');
-    await p.waitForFunction(({ good, n }) => window.watchBelt.view.me.depot.stock[good] === n, { good, n });
+    await p
+      .waitForFunction(({ good, n }) => window.watchBelt.view.me.depot.stock[good] === n, { good, n })
+      .catch(async (e) => {
+        const left = await p.evaluate((g) => ({ got: window.watchBelt.view.me.depot.stock[g], cash: window.watchBelt.view.me.cash, orders: window.watchBelt.view.me.orders }), good);
+        throw Error(`Wanted ${n} ${good}: ${JSON.stringify(left)}`, { cause: e });
+      });
     await key('leaveMarket');
   }
   await p.waitForFunction(() => window.watchBelt.ship!.near.depot, undefined, { timeout: 150000 });
@@ -80,7 +84,8 @@ async function acquire(needed: Stock) {
 }
 async function testHull() {
   const start = await state();
-  const bom = inspect(initial('ship', start)).bom;
+  const suggested = initial('ship', start);
+  const { bom } = inspect(suggested);
   await acquire(bom);
   const parent = await state();
   await key('newShip');
@@ -106,11 +111,11 @@ async function testHull() {
   });
   const child = await state();
   assert.equal(child.crew.bots, 10);
-  assert.equal(Object.keys(child.modules).length, 6);
+  assert.equal(Object.keys(child.modules).length, suggested.length);
   await key('center');
   await snap('built');
   await key('transfer');
-  await p.locator('[name=peer]').selectOption({ index: 1 });
+  await choose(p, 'peer', 1);
   await key('direction:receive');
   await key('cargoItem:wafer');
   await p.locator('[name=amount]').fill('2');
@@ -148,10 +153,11 @@ async function testCannon() {
   const spare = (await state()).cargo.stock.steel! - MODULES.cannon.bom.steel!;
   await key('cargo');
   await key('jettison');
-  await p.locator('[name=discardKind]').selectOption('steel');
+  await choose(p, 'discardKind', 'steel');
   await p.locator('[name=discard]').fill(String(spare));
   await snap('release');
   await key('releaseCargo');
+  await key('yes');
   await p.waitForFunction(() => !window.watchBelt.ship!.collect);
   await key('build');
   await reveal(p, 'category:Combat', 'family:Cannons');

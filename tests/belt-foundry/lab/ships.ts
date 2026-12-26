@@ -26,6 +26,7 @@ export const LETTERS: Record<ModuleType, string> = {
   radar: 'r',
   quarters: 'Q',
   reactor: 'R',
+  batteryRoom: 'E',
   thruster: 'T',
   drill: 'D',
   fab1: '1',

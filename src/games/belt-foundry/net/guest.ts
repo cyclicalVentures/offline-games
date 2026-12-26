@@ -18,10 +18,10 @@ import {
   type View,
 } from '../shared';
 import type { Device, Line, Partner } from './device';
-import { TITLE, cleanName } from './host';
+import { cleanName } from './host';
 import { applyPatch, share, type Patch } from './patch';
 import { BEAT, SILENCE } from './remote';
-import type { Slot } from './store';
+import { newTitle, type Slot } from './store';
 import { VERSION, decode, encode, readHost, type GuestMessage, type HostMessage, type Table } from './wire';
 
 const HOST = 0;
@@ -59,6 +59,8 @@ export class GuestSession implements BeltSession {
 
   /** What the host last said about the table around the match. */
   private table: Table | null = null;
+  /** What this phone calls the match on its list. */
+  private title = '';
   private route = -1;
   private token = '';
   /** Names the current connection. Zero until the host gave us our seat on it. */
@@ -150,6 +152,7 @@ export class GuestSession implements BeltSession {
       throw Error('This phone hosts that match. Open it from the saved matches.');
     this.match = match;
     if (!row) return false;
+    this.title = row.slot.title;
     this.hostId = row.slot.devices[HOST];
     this.hostName = row.slot.names[HOST];
     this.savedTick = row.slot.tick;
@@ -487,7 +490,7 @@ export class GuestSession implements BeltSession {
     const names = Object.values(view.corps).map((c) => c.name);
     const slot: Slot = {
       match: this.match,
-      title: TITLE,
+      title: (this.title ||= await newTitle(this.device.store).catch(() => 'Match')),
       mode: this.mode,
       names,
       updated: Date.now(),

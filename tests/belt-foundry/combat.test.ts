@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { CELL, STARTER, TURN, type Command, type Placed } from '../../src/games/belt-foundry/shared';
+import { CELL, TURN, type Command, type Placed } from '../../src/games/belt-foundry/shared';
 import { inventory } from '../../src/games/belt-foundry/core/audit';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
 import { partCentre } from '../../src/games/belt-foundry/core/hull';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
-import { Scene, at, g } from './scene';
+import { Scene, at, g, UNARMED } from './scene';
 
-const front = STARTER.modules.filter((m) => m.type !== 'drill');
+const front = UNARMED.modules.filter((m) => m.type !== 'drill');
 const armed = (...guns: Placed[]) => [...front, at('corridor', 2, 0), at('corridor', 2, -1), ...guns];
 
 /** Two ships nose to nose in open space, `far` cells apart. */
-function duel(mine: Placed[], theirs: Placed[] = STARTER.modules, far = 26) {
+function duel(mine: Placed[], theirs: Placed[] = UNARMED.modules, far = 26) {
   const scene = new Scene({ players: 2 });
   const { state } = scene;
   // The first ships stay out of it.

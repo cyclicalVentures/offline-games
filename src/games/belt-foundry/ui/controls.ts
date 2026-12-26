@@ -16,10 +16,13 @@ import {
   type Good,
   type Stock,
 } from '../shared';
-import { button, esc, tool } from './icons';
+import { button, esc, icon, tool } from './icons';
 import { tabs, stepper, meter } from './widgets';
+import { pick } from './picker';
 import { contents, words } from './presentation';
+import { hidden } from './cutaway';
 import { cells, label } from './inspection';
+import { distance } from './gestures';
 import { objective } from './lesson';
 
 export const owned = (v: View) =>
@@ -28,8 +31,9 @@ export const ready = (s: OwnShipView) =>
   !s.derelict && s.activity !== 'foundation' && Object.values(s.modules).some((m) => MODULES[m.type].thrust);
 export const weapon = (s: OwnShipView) =>
   Object.values(s.modules).some((m) => MODULES[m.type].weapon && m.type !== 'interceptor');
+export const stanceTabs = (s: OwnShipView) => tabs('stance', { attack: 'Auto', defend: 'Defend', hold: 'Hold' }, s.stance);
 export const stances = (s: OwnShipView) =>
-  tabs('stance', { attack: 'Auto', defend: 'Defend', hold: 'Hold' }, s.stance) +
+  stanceTabs(s) +
   '<p>' +
   {
     attack: 'Auto engages nearby rivals.',
@@ -62,11 +66,13 @@ export class Contact {
     if (!weapon(s)) return { problem: REASONS.noWeapon };
     return { problem: '', order: { type: 'attack', ship: id, target: this.target, module } };
   }
-  body(v: View) {
+  /** `problem` says why it cannot attack yet, so it stands above the list. */
+  body(v: View, problem = '') {
     const t = v.ships[this.target];
     if (!this.visible(v, this.source)) return 'Contact lost.';
     return (
       `<b>${esc(t.name)} · ${esc(v.corps[t.owner].name)}</b>` +
+      (problem ? `<p class="gold">${esc(problem)}</p>` : '') +
       targetsOn(v, this.target)
         .map((id) => {
           const m = t.modules[id];
@@ -77,10 +83,33 @@ export class Contact {
             this.module === id ? 'active' : '',
           );
         })
-        .join('')
+        .join('') +
+      (this.module !== undefined && hidden(t.modules[this.module]?.type ?? 'corridor', t.modules[this.module]) ? '<small>Nobody but its owner sees what is inside.</small>' : '')
     );
   }
 }
+/** Rival ships this one can attack now, the nearest first. Without any, `problem` says what is in the way. */
+export function rivalsFor(v: View, id: number) {
+  const s = v.ships[id];
+  const near = Object.entries(v.ships)
+    .filter(([, t]) => !t.own)
+    .sort(([, a], [, b]) => distance(s, a) - distance(s, b));
+  const open: number[] = [];
+  let problem = near.length ? '' : 'No rival ship in sight. Fly closer to one.';
+  for (const [key, t] of near) {
+    const contact = new Contact(+key, t.sighting, id);
+    [contact.module] = targetsOn(v, +key);
+    const { problem: why, order } = contact.review(v, id);
+    if (order) open.push(+key);
+    problem ||= why;
+  }
+  return { open, problem: open.length ? '' : problem };
+}
+/** The room this ship has orders to attack. */
+export const aimedAt = (s: OwnShipView) => {
+  const w = s.route.find((w) => w.kind === 'attack');
+  return w && w.target !== null && w.module !== undefined ? { ship: w.target, module: w.module } : undefined;
+};
 export function project(v: View) {
   return (
     `<p>${objective}</p>` +
@@ -162,25 +191,32 @@ export class Haul {
     const a = store(v, id, this.good)!,
       b = store(v, other, this.good);
     const near = other === 'depot' ? ship.near.depot : ship.near.ships.includes(other);
-    const controls = `<label class="stack">Transfer with<select name="peer" data-key="peer-${other}">
-      <option value="depot" ${other === 'depot' ? 'selected' : ''}>Depot · ${ship.near.depot ? 'in range' : 'out of range'}</option>
-      ${owned(v)
-        .filter((o) => o.id !== id)
-        .map(
-          (o) =>
-            `<option value="${o.id}" ${other === o.id ? 'selected' : ''}>${title(v, o.id)} · ${ship.near.ships.includes(o.id) ? 'in range' : 'out of range'}</option>`,
-        )
-        .join('')}
-    </select></label>`;
+    const range = (near: boolean) => `<small class="${near ? 'mint' : 'coral'}">${near ? 'In range' : 'Out of range'}</small>`;
+    const controls = `<div class="row field"><span>With</span>${pick(
+      'peer',
+      'Transfer with',
+      [
+        { value: 'depot', label: 'Depot', icon: icon('depot'), note: range(ship.near.depot) },
+        ...owned(v)
+          .filter((o) => o.id !== id)
+          .map((o) => ({
+            value: String(o.id),
+            label: o.s.name,
+            icon: icon('ship'),
+            note: range(ship.near.ships.includes(o.id)),
+          })),
+      ],
+      String(other),
+    )}</div>`;
     if (!b) return controls + '<p>Pick a destination.</p>';
     const [from, to] = this.receive ? [b, a] : [a, b];
     const available = free(from, this.good);
-    const valid =
-      near && Number.isInteger(this.n) && this.n > 0 && this.n <= Math.min(100000, available, to.free);
     return (
       controls +
       `<small class="${near ? 'mint' : 'coral'}">${near ? 'In range' : 'Out of range · move closer to transfer'} · ${cells(BOT_RANGE)} from airlock</small>
       ${tabs('direction', { send: 'Send', receive: 'Receive' }, this.receive ? 'receive' : 'send')}
+      <div class="row">${label(this.good)}${stepper('amount', 'Quantity', this.n, 1, 100000)}</div>
+      <div class="row"><p>${available} free · ${to.free ? 'Room for ' + to.free : 'No compatible space'} at destination</p>${button('maximum', 'Max', undefined, '', !this.maximum(v, id))}</div>
       <div class="row"><b>${title(v, id)}</b><b>${title(v, other)}</b></div>
       <div class="row">${[a, b].map((d) => `<small>${units(d.stock)}/${d.size} · ${d.incoming} in</small>`).join('')}</div>
       <small>Free units · reserved</small>
@@ -190,11 +226,17 @@ export class Haul {
             `<button class="stock-pair ${this.good === g ? 'active' : ''}" data-do="cargoItem:${g}"><span>${free(a, g)} · ${a.held[g] ?? 0}</span><span>${label(g)}</span><span>${free(b, g)} · ${b.held[g] ?? 0}</span></button>`,
         )
         .join('')}
-      <div class="row">${label(this.good)}${stepper('amount', 'Quantity', this.n, 1, 100000)}</div>
-      <div class="row"><p>${available} free · ${to.free ? 'Room for ' + to.free : 'No compatible space'} at destination</p>${button('maximum', 'Max', undefined, '', !this.maximum(v, id))}</div>
-      ${button('sendTransfer', (this.receive ? 'Receive ' : 'Send ') + this.n + ' ' + GOOD_INFO[this.good].name, 'trade', 'go', !valid)}
-      ${this.peer === 'depot' && !near ? button('approach', 'Fly to depot', 'move') : ''}
       ${transfers(v)}`
+    );
+  }
+  /** What to do next. It stays in sight, however long the list of goods is. */
+  foot(v: View, id: number, ship: OwnShipView) {
+    const near = this.peer === 'depot' ? ship.near.depot : ship.near.ships.includes(this.peer);
+    const most = Math.min(100000, this.maximum(v, id));
+    const valid = near && Number.isInteger(this.n) && this.n > 0 && this.n <= most;
+    return (
+      (this.peer === 'depot' && !near ? button('approach', 'Fly to depot', 'move', 'go', !ready(ship)) : '') +
+      button('sendTransfer', (this.receive ? 'Receive ' : 'Send ') + this.n + ' ' + GOOD_INFO[this.good].name, 'trade', near ? 'go' : '', !valid)
     );
   }
 }

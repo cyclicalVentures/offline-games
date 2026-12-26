@@ -77,13 +77,16 @@ export function waysIn(hull: Hull): { part: Part; at: Cell }[] {
     .map((part) => ({ part, at: toWorld(hull, hull.pivot, centreOf(part)) }));
 }
 export const ghostAt = (hull: Hull, ghost: Ghost) => toWorld(hull, hull.pivot, centreOf(ghost));
-/** The room from which bots reach a place no door leads to. */
+/** The corridor from which bots reach a place no door leads to. */
 export function besideGhost(hull: Hull, ghost: Ghost): Part | null {
   return hull.parts.length ? floorNear(hull, cellNumbers(ghost)) : null;
 }
-/** The part a bot walks to for a job there. Armor has no floor in front of it, so the nearest room does. */
+/**
+ * The part a bot walks to for a job there. Armor has no floor in front of it, so the nearest
+ * corridor does. Nobody gets at a solid module that needs energy without a hatch.
+ */
 export function serviceOf(hull: Hull, part: Part): Part | null {
-  if (defOf(part).floor || planOf(hull).doors.some((d) => d.b === part)) return part;
+  if (defOf(part).floor || defOf(part).energy) return part;
   return floorNear(hull, cellNumbers(part));
 }
 

@@ -5,6 +5,7 @@ import { button, esc, tool } from './icons';
 import { displayTime, words } from './presentation';
 import { paint } from './dom';
 import { tabs } from './widgets';
+import { ask, askName } from './ask';
 
 const place = (s: LobbySeat) =>
   s.presence === 'away'
@@ -93,9 +94,9 @@ export class Launcher {
         this.window(
           this.slots
             .map(
-              (s, i) => `<button class="row" data-do="slot:${i}" ${s.problem ? 'disabled' : ''}>
+              (s, i) => `<div class="save"><button class="row" data-do="slot:${i}" ${s.problem ? 'disabled' : ''}>
           <span>${esc(s.title)} · ${words(s.mode)}<br><small>${esc(s.names.join(' · '))}</small></span>
-          <span>${displayTime(s.tick)}<br><small>${esc(s.problem || new Date(s.updated).toLocaleString())}</small></span></button>${s.problem ? button('deleteSlot:' + i, 'Delete incompatible save…', undefined, 'danger') : ''}`,
+          <span>${displayTime(s.tick)}<br><small>${esc(s.problem || new Date(s.updated).toLocaleString())}</small></span></button>${button('renameSlot:' + i, 'Rename')}</div>${s.problem ? button('deleteSlot:' + i, 'Delete incompatible save…', undefined, 'danger') : ''}`,
             )
             .join('') || '<p>No matches saved on this phone.</p>',
         );
@@ -152,7 +153,7 @@ export class Launcher {
       `<div class="row"><span class="cut">${esc(name)}</span><b class="${tone}">${esc(note)}</b></div>`;
     const seats = l.seats.filter((s) => s.you || s.host || s.presence !== 'gone' || this.restoredGuest);
     const free = MAX_HUMANS - 1 - guests.length;
-    const hint = solo
+    const hint = solo || link.problem
       ? ''
       : centre && !guests.length
         ? `This phone joined ${centre.name}’s lobby. If more people play, ${centre.name} should host.`
@@ -231,14 +232,36 @@ export class Launcher {
     const [key, arg] = action.split(':');
     if (key === 'deleteSlot') {
       const slot = this.slots[+arg];
-      if (!slot?.problem || !confirm('Delete the saved match “' + slot.title + '” on this device?')) return;
+      if (!slot?.problem) return;
       this.busy = true;
+      if (!(await ask(this.el, { title: 'Delete this saved match?', text: slot.title, yes: 'Delete' }, this.scope?.signal))) {
+        this.busy = false;
+        return;
+      }
       try {
         await (await sessions()).deleteSave(slot.match);
         this.scope?.abort();
         await this.enter('slots');
       } catch {
         this.error = 'Unable to delete this save.';
+        await this.enter('slots');
+      } finally {
+        this.busy = false;
+      }
+      return;
+    }
+    if (key === 'renameSlot') {
+      const slot = this.slots[+arg];
+      const { scope } = this;
+      this.busy = true;
+      try {
+        const title = await askName(this.el, slot.title, { title: 'Rename this match', text: 'Name', yes: 'Save' }, scope?.signal);
+        if (!title || scope?.signal.aborted) return;
+        await (await sessions()).renameSave(slot.match, title);
+        scope?.abort();
+        await this.enter('slots');
+      } catch {
+        this.error = 'This phone could not save the name.';
         await this.enter('slots');
       } finally {
         this.busy = false;

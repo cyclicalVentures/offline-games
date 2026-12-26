@@ -5,6 +5,7 @@ import {
   TICK_RATE,
   distance,
   flightTime,
+  isBeam,
   headingTo,
   wrapHeading,
   type ActView,
@@ -47,7 +48,7 @@ import {
   type Claims,
 } from './claims';
 import { handlingNow, running } from './flight';
-import { cellNumbers, defOf, hullOf, hullsOf, partCentre, partOf, planOf, sound, steerable } from './hull';
+import { cellNumbers, defOf, energyRoom, hullOf, hullsOf, partCentre, partOf, planOf, sound, steerable } from './hull';
 import { digging, haveOf } from './industry';
 import { cellUnder } from './moves';
 import { botClaims, depth, depthOf, ordersOf } from './market';
@@ -394,6 +395,11 @@ function ownShip(state: State, hull: Hull, claims: Claims): OwnShipView {
     stored += part.energy;
     capacity += defOf(part).reactor!.store;
   }
+  const kept = { stored: 0, capacity: 0 };
+  for (const part of plan.batteries) {
+    kept.stored += part.energy;
+    kept.capacity += energyRoom(part);
+  }
   const crew = crewOf(state, hull);
   let posts = 0,
     manned = 0;
@@ -426,6 +432,7 @@ function ownShip(state: State, hull: Hull, claims: Claims): OwnShipView {
       used: Math.round(hull.used.reduce((a, b) => a + b, 0) / 10),
       stored: steps(stored, capacity),
       capacity,
+      ...(kept.capacity ? { kept } : {}),
     },
     crew: { bots: crew.length, resting: crew.filter((b) => !b.job).length, staffed: manned, posts },
     shortfall: shortfall(state, hull, pool),
@@ -523,10 +530,10 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims): OwnMod
     const known = claims.posts.get(part.id)?.length ?? 0;
     view.staff = { have, need: def.posts.length, coming: Math.max(0, known - have) };
   }
-  const store = def.energy?.store ?? def.reactor?.store;
+  const store = energyRoom(part);
   if (store)
     view.energy = {
-      stored: steps(part.energy, store),
+      stored: def.battery ? part.energy : steps(part.energy, store),
       capacity: store,
       incoming: claims.packetsIn.get(part.id) ?? 0,
     };
@@ -582,7 +589,7 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims): OwnMod
   if (def.weapon) {
     const aim = aimOf(state, hull, part);
     if (aim !== undefined) view.aim = aim;
-    if (part.timer) view.ready = state.tick + part.timer;
+    if (part.timer && !isBeam(part.type)) view.ready = state.tick + part.timer;
   }
   if (part.hp < def.integrity) {
     const gone = lacks(state, part);

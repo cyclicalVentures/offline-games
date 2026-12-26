@@ -51,7 +51,7 @@ function onHull(hull: Hull, from: Cell, to: Cell): Contact | null {
   return met && { ...met, hull, part: partAt(met.x, met.y)! };
 }
 /** Where a point beside a body would be now, had it moved and turned along with it for the last tick. */
-function carried(body: Hull | Rock, point: Cell): Cell {
+export function carried(body: Hull | Rock, point: Cell): Cell {
   const { vx, vy, spin, heading } = body;
   if (!vx && !vy && !spin) return point;
   const { pivot, centre } = shapeOf(body);

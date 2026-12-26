@@ -3,6 +3,7 @@
   padding: var(--upper) var(--rightPad) var(--bottomPad) var(--leftPad);
 }
 .bf .drydock {
+  position: relative;
   display: grid;
   height: 100%;
   grid-template-columns: clamp(201px, 26vw, 276px) minmax(0, 1fr);
@@ -191,7 +192,8 @@
 }
 .bf .drawing canvas {
   position: absolute;
-  inset: 0;
+  inset: 24px 0 0;
+  height: calc(100% - 24px);
 }
 .bf .drawing output {
   pointer-events: none;
@@ -207,6 +209,99 @@
   color: #cce6ef;
   background: #071424df;
   border-radius: 4px;
+}
+/* Bots and power of the draft, on one line above the grid. It never reaches over the grid, where it would
+ * take rooms from the finger. The same page opens from a row in Parts that has the full height for a finger. */
+.bf .console .capacity button {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  display: grid;
+  grid-template-columns: minmax(min-content, 5fr) minmax(min-content, 6fr) auto;
+  gap: 14px;
+  height: 24px;
+  min-height: 0;
+  padding: 0 8px 0 10px;
+  border: 0;
+  border-radius: 0;
+  background: #10283e;
+  box-shadow: none;
+  color: #dcecf2;
+}
+.bf .capacity .line {
+  display: grid;
+  grid-template-columns: 16px minmax(18px, 1fr) auto 14px;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.bf .capacity .line > .bf-icon {
+  width: 16px;
+  height: 16px;
+}
+.bf .capacity .line > .bf-icon:last-child {
+  width: 14px;
+  height: 14px;
+  color: var(--mint);
+}
+.bf .capacity .line.push {
+  grid-template-columns: 16px auto;
+}
+.bf .capacity .line.push > .bf-icon {
+  color: inherit;
+}
+/* Three numbers and their words do not fit on a small phone. The bars and the signs do. */
+@media (max-width: 700px) {
+  .bf .capacity .line .word {
+    display: none;
+  }
+}
+.bf .capacity b {
+  font: 600 var(--size-meta) / 1 var(--type);
+  white-space: nowrap;
+}
+.bf .capacity .low b {
+  color: var(--gold);
+}
+/* Counts a part that is still in the hand. */
+.bf .capacity .next b {
+  text-decoration: underline dashed 1px;
+  text-underline-offset: 3px;
+}
+.bf .gauge {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.bf .gauge .lack {
+  fill: #7d3527;
+}
+.bf .gauge .full {
+  fill: #4f9ec4;
+}
+.bf .gauge path {
+  fill: #fff;
+  stroke: #071424;
+  stroke-width: 1;
+  paint-order: stroke;
+}
+.bf .gauge .post {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.6;
+}
+.bf .capacity-panel h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bf .capacity-panel h3 .bf-icon {
+  width: 20px;
+  height: 20px;
+}
+.bf .drawing output.high {
+  top: 46px;
+  bottom: auto;
 }
 .bf .drawing output.error {
   color: #ffe3bc;
@@ -241,37 +336,13 @@
     margin-right: 4px;
   }
 }
-@media (max-width: 535px) {
-  .bf .drydock header button:not([title]) svg,
-  .bf .drydock header .grow,
-  .bf .drydock footer .grow {
-    display: none;
-  }
-  .bf .drydock header {
-    justify-content: space-between;
-  }
-  .bf .console .drydock footer {
-    flex-wrap: wrap;
-  }
-  .bf .console .drydock footer button {
-    flex: 1;
-  }
-  .bf .drydock {
-    grid-template-columns: min(46vw, 187px) minmax(0, 1fr);
-  }
-  .bf .drydock.folded {
-    grid-template-columns: 0 1fr;
-  }
-  .bf .console .tree .branch {
-    padding-inline: 4px;
-  }
-}
-
-/* The library shell sets manipulation on #table buttons. A horizontal drag
-   belongs to the editor while vertical gestures still scroll the catalog. */
-#table .bf .console .partrow [data-part],
-.bf .console .partrow [data-part] {
-  touch-action: pan-y;
+/* The editor moves the list itself, so that a drag that began up or down can still take a part out.
+   See ui/manipulate.ts. The library shell sets manipulation on #table buttons, hence the id. */
+#table .bf .console .tree,
+.bf .console .tree,
+#table .bf .console .tree *,
+.bf .console .tree * {
+  touch-action: none;
 }
 .bf .console .partrow [data-part] * {
   pointer-events: none;
@@ -325,4 +396,20 @@
 }
 .bf .console.studio {
   --foot: var(--bottomPad);
+}
+.bf .in-hand {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 5px 7px #000b);
+}
+.bf .in-hand.bad {
+  filter: drop-shadow(0 0 3px #ff896a) drop-shadow(0 0 5px #ff896a);
+}
+.bf .in-hand img {
+  display: block;
+  width: 100%;
+  height: 100%;
 }

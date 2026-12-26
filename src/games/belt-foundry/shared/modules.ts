@@ -53,18 +53,23 @@ export interface ModuleDef {
   mass: number;
   integrity: number;
   /**
-   * `room`: bots walk in and through it. `machine`: bots go in to work there, but
-   * not through. Absent: solid, bots serve it from the floor beside it.
+   * `room`: open floor that bots walk about on. `machine`: they go in to work there.
+   * Absent: solid, bots serve it from the corridor beside it. Only corridors lead on.
    */
   floor?: 'room' | 'machine';
   /** Where its operators stand. It works only while a bot stands on every one of them. */
   posts?: readonly Spot[];
-  /** The cells in front of its front edge must stay empty. */
-  open?: true;
+  /**
+   * So many cells in front of its front edge must stay empty, over its whole width: before a
+   * drill, a gun or an airlock, and behind the nozzle of a thruster. A bigger one needs more.
+   */
+  clear?: number;
   /** Energy it stores itself, and what it draws each second while working. */
   energy?: { store: number; use: number };
   /** Free energy generated each second, kept as packets for bots to collect. */
   reactor?: { output: number; store: number };
+  /** Keeps energy that bots brought from the reactors, for them to take to the modules. It makes none itself. */
+  battery?: { store: number };
   /** Bots that live here. */
   bots?: number;
   /** Each slot holds one good. */
@@ -83,7 +88,11 @@ export interface ModuleDef {
   gyro?: number;
   sight?: number;
   weapon?: Weapon;
-  shield?: { radius: number; energyPerDamage: number };
+  /**
+   * Stops shots that cross its edge from outside. `arc` is how far it covers to either side of where its
+   * front faces, in heading units.
+   */
+  shield?: { radius: number; arc: number; energyPerDamage: number };
 }
 
 /** Game roles only. Projectiles use steel from the module's own bin, beams use its stored energy. */
@@ -92,6 +101,7 @@ export interface Weapon {
   range: number;
   /** How far it turns to either side of where its front faces, in heading units. Half a turn is all the way round. */
   arc: number;
+  /** Of one shot. A beam has no shots: it does this much, and takes `energy`, spread evenly over `reload`. */
   damage: number;
   /** Seconds between shots. */
   reload: number;
@@ -103,10 +113,14 @@ export interface Weapon {
   bin?: number;
 }
 
+/** Whether a gun shines without a break instead of firing shots. */
+export const isBeam = (t: ModuleType) => MODULES[t].weapon?.kind === 'beam';
 /** From degrees in total to heading units on either side. */
 const sweep = (degrees: number) => Math.round((degrees * TURN) / 720);
 /** Once round. */
 export const ALL_ROUND = TURN / 2;
+/** How far a ship sees without a working radar or command module. */
+export const BARE_SIGHT = 45 * CELL;
 
 /** What one unit of cargo weighs, next to the masses below. */
 export const CARGO_MASS = 0.1;
@@ -118,7 +132,7 @@ const grid = (xs: readonly number[], ys: readonly number[]): Spot[] =>
 const catalogue = {
   corridor: {
     name: 'Corridor',
-    about: 'Floor for bots. Corridors beside each other join up, and every room beside one gets a door.',
+    about: 'The way through the ship. Corridors beside each other join up, and every room beside one gets a door. Rooms have no doors to each other.',
     group: 'structure',
     w: 1,
     h: 1,
@@ -157,7 +171,7 @@ const catalogue = {
     mass: 4,
     integrity: 100,
     floor: 'room',
-    open: true,
+    clear: 1,
   },
   command: {
     name: 'Command module',
@@ -213,16 +227,28 @@ const catalogue = {
     posts: [{ x: 0.6, y: 1 }],
     reactor: { output: 90, store: 1500 },
   },
+  batteryRoom: {
+    name: 'Battery room',
+    about: 'Keeps energy close to the modules that need it. Bots fill it from the reactors and take from it first. It makes none itself.',
+    group: 'power',
+    w: 2,
+    h: 2,
+    bom: { steel: 8, battery: 4 },
+    mass: 10,
+    integrity: 180,
+    floor: 'room',
+    battery: { store: 3000 },
+  },
   thruster: {
     name: 'Thruster',
-    about: 'Pushes the ship away from its nozzle and a little to the side. Point some in every direction to handle better.',
+    about: 'Pushes the ship away from its nozzle and a little to the side. Nothing of the ship may be right behind the nozzle. Point some in every direction to handle better.',
     group: 'propulsion',
     w: 2,
     h: 1,
     bom: { steel: 8, wire: 6 },
     mass: 6,
     integrity: 130,
-    open: true,
+    clear: 2,
     energy: { store: 300, use: 20 },
     thrust: { main: 130, side: 50 },
   },
@@ -237,7 +263,7 @@ const catalogue = {
     integrity: 200,
     floor: 'machine',
     posts: [{ x: 0.6, y: 1 }],
-    open: true,
+    clear: 1,
     energy: { store: 300, use: 15 },
     drill: { range: cells(14), rock: 6, ore: 18 },
   },
@@ -315,11 +341,11 @@ const catalogue = {
     integrity: 160,
     floor: 'machine',
     posts: [{ x: 0.4, y: 0.5 }],
-    open: true,
+    clear: 1,
     energy: { store: 200, use: 0 },
     weapon: {
       kind: 'projectile',
-      range: cells(45),
+      range: cells(55),
       arc: ALL_ROUND,
       damage: 40,
       reload: 2,
@@ -331,13 +357,13 @@ const catalogue = {
   },
   heavyCannon: {
     name: 'Heavy cannon',
-    about: 'Reaches much farther, but not behind itself. Each shot uses 3 steel. Interceptors can stop it.',
+    about: 'Hits much harder, but cannot aim behind itself. Each shot uses 3 steel. Interceptors can stop it.',
     group: 'combat',
     family: 'Cannons',
     size: 'Heavy',
     w: 3,
     h: 2,
-    bom: { steel: 40, truss: 8, motor: 8 },
+    bom: { steel: 40, truss: 8, motor: 12 },
     mass: 28,
     integrity: 450,
     floor: 'machine',
@@ -345,13 +371,13 @@ const catalogue = {
       { x: 0.4, y: 0.4 },
       { x: 0.4, y: 1.6 },
     ],
-    open: true,
+    clear: 1,
     energy: { store: 200, use: 0 },
     weapon: {
       kind: 'projectile',
-      range: cells(70),
+      range: cells(55),
       arc: sweep(225),
-      damage: 150,
+      damage: 180,
       reload: 4,
       steel: 3,
       energy: 15,
@@ -361,7 +387,7 @@ const catalogue = {
   },
   beam: {
     name: 'Light beam',
-    about: 'Runs on energy alone and hits at once. Nothing can stop it but shields. Fires forwards and to the sides.',
+    about: 'A lasting ray that runs on energy alone. Nothing can stop it but shields. Fires forwards and to the sides.',
     group: 'combat',
     family: 'Beams',
     size: 'Light',
@@ -372,19 +398,19 @@ const catalogue = {
     integrity: 140,
     floor: 'machine',
     posts: [{ x: 0.4, y: 0.5 }],
-    open: true,
+    clear: 1,
     energy: { store: 400, use: 0 },
-    weapon: { kind: 'beam', range: cells(38), arc: sweep(160), damage: 24, reload: 1.5, steel: 0, energy: 25 },
+    weapon: { kind: 'beam', range: cells(50), arc: sweep(160), damage: 24, reload: 1.5, steel: 0, energy: 25 },
   },
   heavyBeam: {
     name: 'Heavy beam',
-    about: 'Strong and hungry: each shot takes more than one packet of energy. Fires forwards and to the sides.',
+    about: 'A strong and hungry ray: it burns a packet of energy in less than three seconds. Fires forwards and to the sides.',
     group: 'combat',
     family: 'Beams',
     size: 'Heavy',
     w: 3,
     h: 2,
-    bom: { steel: 16, control: 8, battery: 12 },
+    bom: { steel: 16, control: 12, battery: 20 },
     mass: 24,
     integrity: 370,
     floor: 'machine',
@@ -392,9 +418,9 @@ const catalogue = {
       { x: 0.4, y: 0.4 },
       { x: 0.4, y: 1.6 },
     ],
-    open: true,
+    clear: 1,
     energy: { store: 1200, use: 0 },
-    weapon: { kind: 'beam', range: cells(54), arc: sweep(160), damage: 120, reload: 3, steel: 0, energy: 110 },
+    weapon: { kind: 'beam', range: cells(50), arc: sweep(160), damage: 120, reload: 3, steel: 0, energy: 110 },
   },
   interceptor: {
     name: 'Interceptor',
@@ -410,10 +436,10 @@ const catalogue = {
     energy: { store: 200, use: 0 },
     weapon: {
       kind: 'interceptor',
-      range: cells(14),
+      range: cells(47),
       arc: ALL_ROUND,
       damage: 0,
-      reload: 1.5,
+      reload: 2.5,
       steel: 1,
       energy: 5,
       bin: 20,
@@ -421,7 +447,7 @@ const catalogue = {
   },
   shield: {
     name: 'Light shield',
-    about: 'Spends stored energy to soak up damage near it. It takes two reactors to keep one going against a cannon.',
+    about: 'Spends stored energy to stop shots that come from the side it faces. It takes two reactors to keep one going against a cannon.',
     group: 'combat',
     family: 'Shields',
     size: 'Light',
@@ -433,23 +459,23 @@ const catalogue = {
     floor: 'machine',
     posts: [{ x: 0.5, y: 0.5 }],
     energy: { store: 800, use: 0 },
-    shield: { radius: cells(6), energyPerDamage: 6 },
+    shield: { radius: cells(6), arc: sweep(180), energyPerDamage: 6 },
   },
   heavyShield: {
     name: 'Heavy shield',
-    about: 'Covers most of a large ship, stores three times as much and uses a little less energy for the same damage.',
+    about: 'Reaches twice as far and stores three times as much, but covers less to the sides. Point it at the enemy.',
     group: 'combat',
     family: 'Shields',
     size: 'Heavy',
     w: 2,
     h: 2,
-    bom: { steel: 18, coolant: 12, battery: 10 },
+    bom: { steel: 18, coolant: 12, battery: 14 },
     mass: 20,
     integrity: 280,
     floor: 'machine',
     posts: [{ x: 0.4, y: 1 }],
     energy: { store: 2400, use: 0 },
-    shield: { radius: cells(12), energyPerDamage: 5 },
+    shield: { radius: cells(12), arc: sweep(120), energyPerDamage: 6 },
   },
   warpCore: {
     name: 'Warp energy core',
@@ -521,4 +547,6 @@ export const isProject = (type: ModuleType): type is ProjectModule =>
  * Storage stacks line both long walls and leave the aisle free. Bunks do the same.
  */
 export const SLOT_SPOTS: readonly Spot[] = grid([0.25, 0.75, 1.25, 1.75, 2.25, 2.75], [0.35, 1.65]);
+/** Middles of the cells in a battery room. They line two walls, and each shows an equal share of what it can keep. */
+export const CELL_SPOTS: readonly Spot[] = grid([0.28, 0.64, 1, 1.36, 1.72], [0.36, 1.64]);
 export const BUNK_SPOTS: readonly Spot[] = grid([0.3, 0.9, 1.5, 2.1, 2.7], [0.4, 1.6]);

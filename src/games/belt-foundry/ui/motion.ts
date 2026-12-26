@@ -188,6 +188,8 @@ const mechanism: Record<ModuleType, (e: Cue) => void> = {
   storage({ c, pass }) {
     if (pass) for (const x of [16, 256]) box(c, x, 97, 28, 6, mint, 2);
   },
+  // Its cells light up one by one with what is really in them, see `cells.ts`.
+  batteryRoom() {},
   command({ c, t }) {
     arc(c, 80, 100, 21, t * 0.11, 1.35, mint, 5);
     for (const y of [54, 131]) box(c, 107 + (Math.floor(t * 0.36) % 4) * 6, y, 6, 6, frost);
@@ -295,9 +297,9 @@ function signals(c: Pen, m: OwnModuleView, d: ReturnType<typeof drive>, w: numbe
   }
   if (d.receiving || m.staff?.coming) {
     // In a storage room the lights are in the line between the two rows of goods.
-    const y = m.storage ? 100 : h - 31;
+    const y = m.storage || m.type === 'batteryRoom' ? 100 : h - 31;
     const x = w * 0.5 - 28;
-    const high = m.storage ? 5 : 6;
+    const high = y === 100 ? 5 : 6;
     box(c, x, y - high, 56, high * 2, ink, 4);
     const color = d.receiving ? frost : mint;
     for (let i = 0; i < 3; i++)

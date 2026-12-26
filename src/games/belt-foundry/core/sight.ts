@@ -1,9 +1,9 @@
-import { distance } from '../shared';
+import { BARE_SIGHT, distance } from '../shared';
 import { defOf, planOf } from './hull';
 import { notify } from './notices';
 import { rockShape } from './physics';
 import { oresIn } from './rocks';
-import { BARE_SIGHT, FOG_TILE, MAP_RADIUS } from './rules';
+import { FOG_TILE, MAP_RADIUS } from './rules';
 import { operating } from './staff';
 import type { Corp, Find, Hull, Rock, State } from './state';
 
