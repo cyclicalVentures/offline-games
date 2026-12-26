@@ -24,7 +24,7 @@ export async function saveFabricators(before: boolean) {
     const { state } = game;
     const old = state.hulls.find((h) => h.owner === 0)!;
     // Enough for a new Fabricator III, however long the others work before it is ordered, and for several batches in all.
-    const cargo = { iron: 30, carbon: 10, steel: 60, truss: 12, wire: 60, control: 60, wafer: 60, motor: 20 };
+    const cargo = { iron: 30, carbon: 10, steel: 60, truss: 28, wire: 60, control: 60, wafer: 60, motor: 20, exchanger: 8 };
     const hall = [...[3, 4, 5].map((y) => at('corridor', -5, y)), ...Array.from({ length: 12 }, (_, i) => at('corridor', -4 + i, 5))];
     const hull = assemble(
       state,
