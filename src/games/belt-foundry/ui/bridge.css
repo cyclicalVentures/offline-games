@@ -687,6 +687,10 @@
   .bf .console .stores {
     width: max(19vw, 127px);
   }
+  /* A panel leaves too little of the map for both. */
+  .bf .console.inspecting .stores {
+    display: none;
+  }
   .bf .stores .short {
     display: block;
   }
@@ -695,9 +699,6 @@
   }
 }
 @media (max-width: 740px) {
-  .bf .console.inspecting .stores {
-    display: none;
-  }
   .bf .console .hud [data-do='resources'] span {
     display: none;
   }
