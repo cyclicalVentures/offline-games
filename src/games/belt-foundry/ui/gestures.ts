@@ -19,21 +19,46 @@ export class Camera {
   max = 128;
   width = 1;
   height = 1;
+  /** What panels and controls cover at the right and at the bottom. The view is framed in the rest. */
+  right = 0;
+  bottom = 0;
   rotated = false;
+  /** The part nothing lies on. */
+  get wide() {
+    return Math.max(1, this.width - this.right);
+  }
+  get high() {
+    return Math.max(1, this.height - this.bottom);
+  }
+  /** Where `center` is on the screen. */
+  get middle(): Point {
+    return { x: this.wide / 2, y: this.high / 2 };
+  }
+  /** Something covers more or less of it than before. The world stays where it is under the finger. */
+  cover(right: number, bottom: number) {
+    const at = { x: 0, y: 0 };
+    const before = this.world(at);
+    this.right = right;
+    this.bottom = bottom;
+    const after = this.world(at);
+    this.center = { x: this.center.x + before.x - after.x, y: this.center.y + before.y - after.y };
+  }
   get rotation() {
     return this.rotated ? Math.PI / 2 : 0;
   }
   project(p: Point) {
     const dx = (p.x - this.center.x) * this.scale,
       dy = (p.y - this.center.y) * this.scale;
-    return { x: this.width / 2 + (this.rotated ? -dy : dx), y: this.height / 2 + (this.rotated ? dx : dy) };
+    const { x, y } = this.middle;
+    return { x: x + (this.rotated ? -dy : dx), y: y + (this.rotated ? dx : dy) };
   }
   world(p: Point) {
-    const dx = (p.x - this.width / 2) / this.scale,
-      dy = (p.y - this.height / 2) / this.scale;
+    const { x, y } = this.middle;
+    const dx = (p.x - x) / this.scale,
+      dy = (p.y - y) / this.scale;
     return { x: this.center.x + (this.rotated ? dy : dx), y: this.center.y + (this.rotated ? -dx : dy) };
   }
-  zoom(factor: number, at: Point = { x: this.width / 2, y: this.height / 2 }, to = at) {
+  zoom(factor: number, at: Point = this.middle, to = at) {
     const before = this.world(at);
     this.scale = clamp(factor * this.scale, this.min, this.max);
     const after = this.world(to);

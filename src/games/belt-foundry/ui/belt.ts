@@ -189,6 +189,8 @@ export class Belt {
   constructor(
     readonly el: HTMLCanvasElement,
     private session: BeltSession,
+    /** Covers what the controls leave free. It has the size, and nothing in it. */
+    private free?: HTMLElement,
   ) {
     const v = session.view!;
     this.cameraKey = 'belt-foundry.camera.' + JSON.stringify([v.match, v.seat]);
@@ -198,7 +200,9 @@ export class Belt {
     const { cam, el } = this;
     cam.width = el.clientWidth;
     cam.height = el.clientHeight;
-    cam.min = Math.min(cam.width, cam.height) / (this.session.view!.map.radius * 2.25);
+    const { free } = this;
+    if (free) cam.cover(Math.max(0, cam.width - free.clientWidth), Math.max(0, cam.height - free.clientHeight));
+    cam.min = Math.min(cam.wide, cam.high) / (this.session.view!.map.radius * 2.25);
     cam.max = 180 / CELL;
     if (this.centered && state?.follow) this.fit(this.session.view!.ships[state.ship]);
     else cam.scale = clamp(cam.scale, cam.min, cam.max);
@@ -249,8 +253,8 @@ export class Belt {
       d = Math.abs(Math.sin(angle));
     const size = Math.min(
       74,
-      (cam.width * 0.73) / (w * c + h * d + 1),
-      (cam.height * 0.88) / (w * d + h * c + 0.6),
+      (cam.wide * 0.73) / (w * c + h * d + 1),
+      (cam.high * 0.88) / (w * d + h * c + 0.6),
     );
     cam.scale = clamp(size / CELL, cam.min, cam.max);
   }
@@ -264,8 +268,8 @@ export class Belt {
     cam.center = { x: s.x + dx * edge * 0.5, y: s.y + dy * edge * 0.5 };
     cam.scale = clamp(
       Math.min(
-        (cam.width * 0.83) / (Math.abs(dx) * edge + 2 * s.radius),
-        (cam.height * 0.95) / (Math.abs(dy) * edge + 1.1 * s.radius),
+        (cam.wide * 0.83) / (Math.abs(dx) * edge + 2 * s.radius),
+        (cam.high * 0.95) / (Math.abs(dy) * edge + 1.1 * s.radius),
       ),
       cam.min,
       cam.max,
@@ -296,8 +300,8 @@ export class Belt {
       y = p.y + r + 11;
     if (
       x - w < 0 ||
-      x + w > this.cam.width ||
-      y > this.cam.height - 7 ||
+      x + w > this.cam.wide ||
+      y > this.cam.high - 7 ||
       this.labels.some((b) => Math.abs(b.x - x) < b.w + w && Math.abs(b.y - y) < 17)
     )
       return;
@@ -399,7 +403,7 @@ export class Belt {
           c.setLineDash([6, 4]);
           ring(c, p, radius, brass);
           c.setLineDash([]);
-          const y = p.y + radius + 13 > cam.height - 9 ? p.y - radius - 13 : p.y + radius + 13;
+          const y = p.y + radius + 13 > cam.high - 9 ? p.y - radius - 13 : p.y + radius + 13;
           print(c, p.x, y, state.blueprintName || 'New hull', brass, lettering.label);
         }
       } else if (state.goal)
