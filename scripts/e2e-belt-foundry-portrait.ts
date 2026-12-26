@@ -174,8 +174,7 @@ async function play(p: Page, name: string, [width, height, edge]: number[]) {
   await tap(p, 'resources');
   await tap(p, 'resource:steel');
   await twice('resources', async () => (await p.locator('.inventory .detail').innerText()).replace(/\d+/g, ''));
-  await tap(p, 'floor:market');
-  await tap(p, 'good:steel');
+  await tap(p, 'exchange:steel');
   await tap(p, 'side:buy');
   await p.locator('[name=qty]').fill('12');
   await p.locator('[name=qty]').focus();
