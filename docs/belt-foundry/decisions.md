@@ -55,8 +55,12 @@ Each comes when it is checked, and every checked version can be downloaded.
 | Cannons and beams | "Since they use resources to shoot they should do more damage than beams." The smallest change that makes both cannons stronger than the beam of the same size, a shot and a second. Shields stay |
 | Hits | "Projectile weapons should do bursts of damage while beam weapons should deal continuous damage (and the animations need to match)" |
 | Pictures of shots | "Cannons need a satisfying shooting animation and shells need a satisfying hit animation. Damage can release poofs of smoke" |
+| Beams | "The laser beams should pulse in width and intensity as an attack animation." Only the picture pulses, the damage goes on without gaps |
 | Cost of heavy guns | "Heavy cannon/beam should be pretty expensive to make." The goal is about 3 to 3.5 times the light one, counted in ingredients. No made-up price and no technology lock |
 | Shields | They cover only an arc, light 180° and heavy 120° to start with, turned with the module and the ship. The game and the builder show it, with overlaps and open sides |
+| Ranges | "Projectiles should have slightly longer range than beams. Projectiles should have travel time." To start with: both cannons 55 cells, both beams 50, the interceptor 47, shields 6 and 12 as now. Whether 47 is too much for an interceptor that stops whole shots gets its own test |
+| Coverage on the map | While flying, the selected own ship shows where its guns can fire, what its shields cover and how far it sees, as thin lines with one switch. A module that is empty or off looks different. While Move is dragged the lines lie around the ghost and turn with it. Nothing about ships of others |
+| First ship | "Intro / starter ship should start with a small beam weapon as well." The same light beam for every seat and in practice, with a short target to try it on that can be skipped. Old saves keep the ships they have |
 | Third meter | "For the ship building meters we want thrust to weight ratio as well" |
 
 ## How long bots take
@@ -79,7 +83,7 @@ The match runs at 10 ticks a second. These numbers are unchanged since 0.9.0.
 - Until 0.9.4 every ship handed out jobs every 3 ticks, whether anything had changed or not. A bot that was done waited for that, and often set off for its bunk first.
 - Now a ship does it in the very tick in which something makes new work: a bot is free, a store has space for another packet, a reactor has one ready, a batch is done, something is damaged, ordered or floats beside it. The bot sets off in the same tick. See `core/looks.ts`.
 - If nothing changed, nothing is worked out again. Every ship still looks once a second anyway, in case something was missed.
-- What matters most, the ageing of requests, the share of bots kept for carrying and all reservations are the same as before.
+- What matters most, the ageing of requests and all reservations are the same as before. Until 0.10.1 a fixed share of the bots was kept for carrying, 35 percent and at least two. Since 0.11.0 none is, see [candidate-0.11.0.md](candidate-0.11.0.md#bots-go-where-they-are-needed).
 
 ## Light and heavy
 
