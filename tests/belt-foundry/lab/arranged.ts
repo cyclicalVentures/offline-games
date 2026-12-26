@@ -10,8 +10,10 @@ import { MAIN_HEAVY_NEW, MAIN_NEW, WARDEN_NEW } from './ships';
 /**
  * Today's rival with every decision as it is, but its ship arranged anew once it has all its parts: one ordinary
  * `refit` order that moves modules about. That shows in whole matches what the arrangement is worth on its own.
- * `light` keeps the two light cannons, `heavy` builds heavy ones in their place and pays for them.
+ * `light` keeps the two light cannons, `heavy` builds heavy ones in their place and pays for them. `none` arranges
+ * nothing, and has to give exactly the match that the game's own rivals play.
  */
+export type Kind = 'light' | 'heavy' | 'none';
 
 const BILLS = { bom: { warpCore: {}, manifold: {}, warpGnc: {} } };
 const legal = (modules: readonly Placed[]) => inspect(modules, BILLS).operational;
@@ -98,18 +100,18 @@ export interface Tried {
   arranged: number | null;
   refused: string[];
 }
-/** One look of such a rival, in place of the game's own. */
-export function lead(state: State, seat: number, heavy: boolean, tried: Tried) {
+/** One look of such a rival, in place of the game's own. Call it before a step: the game looks at the end of the step before. */
+export function lead(state: State, seat: number, kind: Kind, tried: Tried) {
   const corp = state.corps[seat];
   corp.human = true;
-  if (corp.conceded || (state.tick + 1 + seat * 7) % 20) return;
-  const k = kitOf(heavy);
+  if (corp.conceded || !state.tick || (state.tick + seat * 7) % 20) return;
+  const k = kitOf(kind === 'heavy');
   const mind = corp.mind as Mind;
   const view: View = viewFor(state, seat);
   const ship = view.ships[mind.ship] as OwnShipView | undefined;
   const cabin = k.after[0].modules.find((m) => m.type === 'command')!;
   const done = !!ship?.own && Object.values(ship.modules).some((m) => key(m) === key(cabin));
-  if (ship?.own && !done) {
+  if (ship?.own && !done && kind !== 'none') {
     const modules = arrange(ship, k);
     if (modules) {
       const answer = perform(state, seat, { type: 'refit', ship: mind.ship, modules });
@@ -122,7 +124,7 @@ export function lead(state: State, seat: number, heavy: boolean, tried: Tried) {
   }
   fill(GROWTH, done ? k.after : k.before);
   fill(SECOND_GUN.modules, done ? k.gunAfter : k.gunBefore);
-  fill(GUARD.modules, WARDEN_NEW);
+  if (kind !== 'none') fill(GUARD.modules, WARDEN_NEW);
   try {
     for (const command of decide(view, mind)) {
       const answer = perform(state, seat, command);

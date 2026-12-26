@@ -6,7 +6,8 @@
  *
  * One letter for each seat: r today's rival, H raider with heavy cannons, B heavy beams and shields, E early rush with
  * light cannons, P a rival without guns that never fights, N today's rival with its ship
- * arranged anew, G the same with heavy cannons. Who has
+ * arranged anew, G the same with heavy cannons, O the same test rival
+ * without arranging anything as a control. Who has
  * which seat goes round with the seed. Every match is kept in the file `--out`.
  */
 import { fileURLToPath } from 'node:url';
@@ -25,7 +26,7 @@ else {
   const length: (string | number)[][] = [],
     seats: (string | number)[][] = [],
     fights: (string | number)[][] = [];
-  const NAMES: Record<string, string> = { r: 'rival', H: 'raider', B: 'beams', E: 'rush', P: 'never fights', N: 'new arrangement', G: 'new, heavy guns' };
+  const NAMES: Record<string, string> = { r: 'rival', H: 'raider', B: 'beams', E: 'rush', P: 'never fights', N: 'new arrangement', G: 'new, heavy guns', O: 'control' };
   for (const lineup of lineups) {
     const all = seeds.map((seed) => answers.get(JSON.stringify({ seed, lineup }))!);
     const times = all.map((r) => (r.winners.length ? r.tick : Infinity));

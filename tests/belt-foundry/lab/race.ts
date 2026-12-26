@@ -19,7 +19,8 @@ import { cost } from './ships';
 /**
  * One whole match on the game's own rules, with a letter for each seat: `r` today's rival, `H` raider with heavy
  * cannons, `B` heavy beams and shield, `E` early rush, `P` a rival that has no guns and never fights, `N` today's rival
- * with nothing but its ship arranged anew, and `G` the same with heavy cannons.
+ * with nothing but its ship arranged anew, `G` the same with heavy cannons, and `O` the way
+ * these two are played but without arranging anything, which has to give the same match as `r`.
  */
 
 export interface Fight {
@@ -86,7 +87,7 @@ export interface RaceJob {
 const turned = (lineup: string, seed: number) => lineup.slice(seed % lineup.length) + lineup.slice(0, seed % lineup.length);
 const SCRIPTS: Record<string, keyof typeof PLANS> = { H: 'raider', B: 'beams', E: 'rush' };
 /** Seats whose fights are led by the game's own code. */
-const OWN = new Set(['r', 'N', 'G']);
+const OWN = new Set(['r', 'N', 'G', 'O']);
 const typeCost = (t: ModuleType) => cost(t);
 
 export function race({ seed, lineup: seated, minutes }: RaceJob): RaceReport {
@@ -177,11 +178,12 @@ export function race({ seed, lineup: seated, minutes }: RaceJob): RaceReport {
         });
       for (const [seat, p] of players) seatPlayer(state, seat, p);
       [...lineup].forEach((c, seat) => {
-        if (c === 'N' || c === 'G') lead(state, seat, c === 'G', each[seat] as Tried);
+        const kind = ({ N: 'light', G: 'heavy', O: 'none' } as const)[c];
+        if (kind) lead(state, seat, kind, each[seat] as Tried);
         if (c !== 'P') return;
         const corp = state.corps[seat];
         corp.human = true;
-        if (corp.conceded || (state.tick + 1 + seat * 7) % 20) return;
+        if (corp.conceded || !state.tick || (state.tick + seat * 7) % 20) return;
         const list = GROWTH as Step[];
         const was = list.splice(0, list.length, ...PEACEFUL);
         const mind = corp.mind as Mind;

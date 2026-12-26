@@ -258,7 +258,7 @@ export function seatPlayer(state: State, seat: number, p: Player) {
   const corp = state.corps[seat];
   corp.human = true;
   corp.mind = p.mind;
-  if (corp.conceded || (state.tick + 1 + seat * 7) % 20) return;
+  if (corp.conceded || !state.tick || (state.tick + seat * 7) % 20) return;
   for (const command of think(viewFor(state, seat), p)) {
     if (!parseCommand(JSON.parse(JSON.stringify(command)))) throw Error('A person could not send ' + JSON.stringify(command));
     const answer = perform(state, seat, command);
