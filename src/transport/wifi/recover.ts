@@ -14,6 +14,7 @@ import {
   type Heard,
 } from './acoustic';
 import { Kind, kindOf, seal, shrink } from './acoustic-message';
+import { loadRadioSettings } from '../../settings';
 import { recordWifi } from './diagnostics';
 import { authenticate, deviceKey, trusted, type PairOptions } from './identity';
 import { PeerSession } from './peer';
@@ -84,7 +85,10 @@ async function lookUp() {
     // This browser does not say. Trust the last time the microphone opened on this page.
   }
 }
+const muted = () => !loadRadioSettings().audio.volume;
 async function learn(error: unknown) {
+  // Turned off by the player. That says nothing about the microphone.
+  if (muted()) return;
   if (error instanceof NeedsTap) needsTap = true;
   else {
     permission = undefined;
@@ -164,6 +168,8 @@ if (typeof localStorage !== 'undefined' && remembered()) void lookUp().then(tell
 export interface World {
   listen: typeof openMicrophone;
   me(): Promise<string>;
+  /** The player turned the app's sound off, so nobody would hear it. */
+  muted?(): boolean;
   trusted(id: string): boolean;
   peer(role: 'host' | 'join', offer: PairCode | null): PeerSession;
   prove: typeof authenticate;
@@ -177,6 +183,7 @@ export interface World {
 const browser: World = {
   listen: openMicrophone,
   me: async () => (await deviceKey()).id,
+  muted,
   trusted,
   peer: (role, offer) => new PeerSession(role, offer, () => {}, recordWifi),
   prove: authenticate,
@@ -203,6 +210,7 @@ const words = {
   link: 'The phones hear each other but get no Wi-Fi link. Put both on the same Wi-Fi or hotspot and try again.',
   network: 'This phone has no Wi-Fi. Join the same Wi-Fi or hotspot as the others and try again.',
   blocked: 'The microphone is blocked for this game. Allow it in the browser settings, or pair with the code.',
+  muted: 'Sound is turned off on this phone. Tap Use a code: there you can turn it up again.',
   microphone: 'The microphone could not be opened. Try again, or pair with the code.',
 };
 
@@ -306,6 +314,7 @@ class Search {
       await permission.look();
       if (signal.aborted) return;
       const { state } = permission;
+      if (state !== 'off' && this.world.muted?.()) return this.step('failed', null, 0, words.muted);
       // Taken back while this was running.
       if (state === 'off' && began) return;
       if (state === 'blocked') return this.step('failed', null, 0, words.blocked);

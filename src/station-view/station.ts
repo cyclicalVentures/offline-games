@@ -111,7 +111,7 @@ export function mountStation(root: HTMLElement): () => void {
               <label class="radio-label" for="station-name">Name</label>
               <input class="player-name-input" id="station-name" data-ui="name" type="text" autocomplete="nickname" spellcheck="false" placeholder="Use an automatic name" aria-describedby="station-name-error">
               <p id="station-name-error" data-ui="name-error" class="radio-form-error" hidden></p>
-              <p class="radio-instruction">One person hosts. Everyone else joins. Allow microphone access when prompted.</p>
+              <p class="radio-instruction">One person hosts. Everyone else joins. Allow microphone access when prompted. This only checks sound: phones pair for a game in the Wi-Fi lobby on the <a href="./">Games page</a>.</p>
               <div class="radio-actions">
                 <button data-ui="host" type="button" class="key key-amber">${icon('flag')}<span>Host a table</span></button>
                 <button data-ui="join" type="button" class="key key-paper">${icon('join')}<span>Join a table</span></button>

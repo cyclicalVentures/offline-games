@@ -296,11 +296,21 @@ try {
     const all = busy(s).slice(0, count);
     return all.every((c) => c.working && c.building) && all[0].batches > 0 && all.at(-1)!.legs > 0 && all.filter((c) => c.batches).length >= Math.ceil(count / 2);
   }, 3);
-  const spare = await host.evaluate(() => {
-    const [cargo] = Object.values(window.beltTable.view.ships).flatMap((s) => (s.own ? [s.cargo] : []));
-    return Object.fromEntries(Object.entries(cargo.stock).flatMap(([g, n]) => (n > (Reflect.get(cargo.held, g) ?? 0) ? [[g, n - (Reflect.get(cargo.held, g) ?? 0)]] : [])));
-  });
-  await must(host, { type: 'transfer', from: ids[0], to: 'depot', goods: spare });
+  // Bots may take some of it between looking and ordering. Then look again.
+  const sent = await host.evaluate(async (from) => {
+    const tries: unknown[] = [];
+    for (let n = 0; n < 8; n++) {
+      const [cargo] = Object.values(window.beltTable.view.ships).flatMap((s) => (s.own ? [s.cargo] : []));
+      const goods = Object.fromEntries(
+        Object.entries(cargo.stock).flatMap(([g, n]) => (n > (Reflect.get(cargo.held, g) ?? 0) ? [[g, n - (Reflect.get(cargo.held, g) ?? 0)]] : [])),
+      );
+      const receipt = await window.beltTable.order({ type: 'transfer', from, to: 'depot', goods });
+      tries.push(receipt);
+      if (receipt.ok || receipt.code !== 'noCargo') break;
+    }
+    return tries;
+  }, ids[0]);
+  assert((sent.at(-1) as { ok: boolean }).ok, 'transfer: ' + JSON.stringify(sent));
   await by('A delivery', 100, (s) => !!busy(s)[0].deliveries && busy(s).slice(0, count).some((c) => c.carrying) && s.tick % 10 === 7, 1);
 
   const before = await pause();
