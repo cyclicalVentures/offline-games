@@ -13,6 +13,7 @@ import { Watch } from './duel';
 import { Meetings, type Contacts } from './meetings';
 import { Exposure, type Exposures } from './exposure';
 import { Orders, type OrderReport } from './orders';
+import { Spoils, type Account } from './spoils';
 import { PACE } from '../../../src/games/belt-foundry/core/rivals/purse';
 import { Supplies, atHome, type Arm, type Supply } from './supplies';
 import * as present from '../../../src/games/belt-foundry/core/rivals';
@@ -44,6 +45,8 @@ export interface Fight {
   armed: boolean;
   silenced: boolean;
   gone: boolean;
+  /** Gain and loss for whoever picked the fight. */
+  account: Account;
 }
 /** What the next step still waits for, by the step. In looks of 20 seconds. */
 export type Waits = Record<string, { ore: number; machines: number; room: number; motion: number; place: number }>;
@@ -131,6 +134,7 @@ export function race({ seed, lineup: seated, minutes, arm, pace, spare, peek }: 
   let end: State | null = null;
   const meetings = new Meetings(lineup.length);
   const exposure = new Exposure(lineup.length);
+  const spoils = new Spoils();
   PACE.each = pace === undefined ? 40 : pace ? Math.round(600 / pace) : 0;
   const orders = pace === undefined ? null : new Orders(lineup.length);
   const tested = arm ? seed % lineup.length : -1;
@@ -206,6 +210,7 @@ export function race({ seed, lineup: seated, minutes, arm, pace, spare, peek }: 
       peek?.(state);
       meetings.look(state);
       exposure.look(state);
+      spoils.look(state);
       supplies?.look(state);
       // What happened in the last step.
       for (const e of state.events?.list ?? []) {
@@ -227,6 +232,7 @@ export function race({ seed, lineup: seated, minutes, arm, pace, spare, peek }: 
         fight.seconds = (state.tick - fight.tick) / 10;
         Object.assign(fight, { shots: a.shots, lost: Math.round(a.value), theirs: Math.round(b.value), gone: !state.hulls.includes(foe) });
         fight.silenced = fight.armed && (fight.gone || !steerable(foe) || !planOf(foe).guns.some(working));
+        spoils.over(state, seat);
         open.delete(seat);
       }
       if (state.tick % 10 === 0) {
@@ -320,7 +326,7 @@ export function race({ seed, lineup: seated, minutes, arm, pace, spare, peek }: 
         if (!mine || !foe) return;
         const view = viewFor(state, seat);
         const [a, b] = [view.ships[war.ship], view.ships[war.target]];
-        const fight: Fight = { seat, against: foe.owner, why: war.why, second: mine !== main(state, seat), tick: state.tick, seconds: 0, odds: -1, score: 0, shots: 0, lost: 0, theirs: 0, armed: planOf(foe).guns.some(working), silenced: false, gone: false };
+        const fight: Fight = { seat, against: foe.owner, why: war.why, second: mine !== main(state, seat), tick: state.tick, seconds: 0, odds: -1, score: 0, shots: 0, lost: 0, theirs: 0, armed: planOf(foe).guns.some(working), silenced: false, gone: false, account: spoils.begin(state, mine, foe) };
         if (a && b) {
           const [x, y] = [force([a]), force([b])];
           const through = (hits: number, shields: number) => (hits * hits) / Math.max(1, hits + 20 * shields);
