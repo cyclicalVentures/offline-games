@@ -17,7 +17,8 @@ import {
   times,
   units,
   usedDepot,
-  nearestStation,
+  quote,
+  quoteStock,
   type BookView,
   type Good,
   type MadeGood,
@@ -30,7 +31,7 @@ import { distance } from './gestures';
 import { button, esc, fmt, icon, tool } from './icons';
 import { cells } from './inspection';
 import { contents } from './presentation';
-import { stationNear } from './station';
+import { stationName, stationNear } from './station';
 import { stepper } from './widgets';
 
 /** What a good is and where it matters. The tests hold these lines against the catalogue. */
@@ -38,10 +39,10 @@ export const ABOUT: Readonly<Record<Good, string>> = {
   iron: 'Heavy rust-red ore. All steel starts here. There is some near every start and much more farther out.',
   copper: 'Ore that carries current. All wire comes from it. There is some near every start.',
   silica: 'Glassy sand in the rock. It goes into wafers and polymer. There is some near every start.',
-  ice: 'Frozen water, for coolant. One small rock near every start has it. More lies closer to the depot.',
+  ice: 'Frozen water, for coolant. One small rock near every start has it. More lies farther away.',
   carbon: 'Dark and light. It hardens steel and goes into polymer and wafers. There is some near every start.',
   stellium:
-    'A rare violet crystal. Only reactor cores and navigation arrays need it. There is none near a start: look inside ordinary rock farther out.',
+    'A rare violet crystal. Only reactor cores and navigation arrays need it. There is none near a start: look inside rock farther away.',
   steel: 'Strong plate and beams. Almost every room is built from it, and cannons fire it.',
   wire: 'Drawn copper for electronics, motors and batteries.',
   coolant: 'Keeps hot machines cool. Heat exchangers, batteries and shields need it.',
@@ -81,7 +82,7 @@ export function whereabouts(v: View, g: Good): { place: string; n: number }[] {
   const places = [
     ...Object.entries(v.ships).flatMap(([id, s]) => (s.own ? [{ place: s.name, n: stockAboard(v, +id)[g] ?? 0 }] : [])),
     ...depot.stations.map(({ stock, held }, i) => ({
-      place: depot.stations.length > 1 ? `Depot ${i + 1}` : 'Depot',
+      place: stationName(v, i),
       n: Math.max(0, (stock[g] ?? 0) - (held[g] ?? 0)),
     })),
   ];
@@ -90,8 +91,12 @@ export function whereabouts(v: View, g: Good): { place: string; n: number }[] {
   return [...places, { place: 'In machines and with bots', n: rest }].filter((p) => p.n > 0);
 }
 
+/** What is said about a good in this match. Older matches go on with the map they began with, without a quasar. */
+export const about = (v: Pick<View, 'map'>, g: Good) =>
+  ABOUT[g] + (v.map.quasar && (g === 'stellium' || g === 'copper' || g === 'silica') ? ' The richest rocks lie in the middle, within reach of the quasar.' : '');
+
 /** Two digits are enough to compare. Whole numbers stay whole. */
-const about = (n: number) => fmt(Math.round(n * 100) / 100);
+const rounded = (n: number) => fmt(Math.round(n * 100) / 100);
 const amount = (g: Good, n: number, mark = false) => `<span class="${mark ? 'marked' : ''}">${badge(g)}<b>${n}</b></span>`;
 const formula = (r: Recipe, mark?: Good) =>
   stockKinds(r.inputs)
@@ -133,8 +138,8 @@ function oreTable(g: MadeGood, craft: number) {
     <table class="ore-cost"><thead><tr><td></td>${kinds.map((r) => `<th scope="col">${badge(r)}<small>${esc(GOOD_INFO[r].name.replace(' ore', ''))}</small></th>`).join('')}</tr></thead><tbody>
     ${
       each
-        ? line('1 on average', (r) => (each[r] ? about(times(each[r], 1)) : '–')) +
-          line(output + ' on average', (r) => (each[r] ? about(times(each[r], output)) : '–'))
+        ? line('1 on average', (r) => (each[r] ? rounded(times(each[r], 1)) : '–')) +
+          line(output + ' on average', (r) => (each[r] ? rounded(times(each[r], output)) : '–'))
         : ''
     }
     ${line(craft + ' from scratch', (r) => String(plan.raw[r] ?? '–'))}</tbody></table>
@@ -144,6 +149,36 @@ function oreTable(g: MadeGood, craft: number) {
         ? `Every batch runs whole, so ${craft} from scratch also leaves ${contents(left)}.`
         : `Every batch runs whole. For ${craft} nothing is left over.`
     } The average counts on using up what is left.</small>`;
+}
+
+/**
+ * One batch at a station right now, in cents: bought ready, bought as ingredients, and sold. Null where there are not
+ * enough offers. It says nothing about the time and the energy of the fabricator.
+ */
+export function makeOrBuy(v: Pick<View, 'market'>, { good, inputs, output }: Recipe, station: number) {
+  const all = (side: 'buy' | 'sell') => {
+    const q = quote(v.market[good], side, station, output);
+    return q.left ? null : q.cash;
+  };
+  const parts = quoteStock(v, station, inputs);
+  return { buy: all('buy'), make: units(parts.missing) ? null : parts.cash, sell: all('sell'), missing: parts.missing };
+}
+function deal(v: View, recipe: Recipe, station: number) {
+  const { buy, make, sell, missing } = makeOrBuy(v, recipe, station);
+  const n = recipe.output,
+    name = GOOD_INFO[recipe.good].name.toLowerCase(),
+    place = stationName(v, station);
+  const cost = (cents: number | null, none: string) => (cents === null ? `<small>${none}</small>` : `<b>${fmt(cents / CREDIT)} cr</b>`);
+  const than = (a: number, b: number, more: string, less: string) => (a === b ? 'the same' : `${fmt(Math.abs(a - b) / CREDIT)} cr ${a > b ? more : less}`);
+  const said = [
+    buy !== null && make !== null ? (buy === make ? 'Making them costs as much as buying them.' : `Making them ${buy > make ? 'saves' : 'costs'} ${than(buy, make, '', 'more')}.`) : '',
+    sell !== null && make !== null ? (sell === make ? 'Sold here, they bring back what the ingredients cost.' : `Sold here, they bring ${than(sell, make, 'more', 'less')} than the ingredients cost.`) : '',
+  ].filter(Boolean);
+  return `<h3>Make or buy</h3><div class="deal">
+      <div class="row"><span>Buy ${n} ${name}</span>${cost(buy, 'not enough on sale')}</div>
+      <div class="row"><span>Buy the ingredients for ${n}</span>${cost(make, 'no ' + contents(missing) + ' on sale')}</div>
+      <div class="row"><span>Sell ${n} ${name}</span>${cost(sell, 'not enough wanted')}</div>
+    </div>${said.length ? `<p>${said.join(' ').replace(/ \./g, '.')}</p>` : ''}<small>At ${place === 'Depot' ? 'the depot' : place} now. Without the energy and the time it takes.</small>`;
 }
 
 /** Rocks and wrecks that are known to hold it, nearest first. */
@@ -177,22 +212,25 @@ function sourceRows(v: View, g: Good, from: { x: number; y: number } | undefined
 export function inventory(
   v: View,
   g: Good,
-  { craft, opened, from, map }: { craft: number; opened: boolean; from?: { x: number; y: number }; map: boolean },
+  { craft, opened, from, map, station = stationNear(v) }: { craft: number; opened: boolean; from?: { x: number; y: number }; map: boolean; station?: number },
 ) {
   const n = v.me.owned[g] ?? 0;
   const { depot } = v.me;
-  const price = (word: string, rows: BookView['asks']) => (rows.length ? ` · ${word} ${fmt(rows[0][0] / CREDIT)}` : '');
+  const price = (word: string, rows: BookView['asks']) => {
+    const best = rows.find(([, , at]) => at === station);
+    return best ? ` · ${word} ${fmt(best[0] / CREDIT)}` : '';
+  };
   return `<section class="exchange inventory ${opened ? 'focused' : ''}" data-key="inventory">
     <section class="listing"><div class="scroll stack">${goodsList(v, g)}
       <small>${v.practice ? 'Everything free to use on your ship and with your bots.' : 'Everything free to use on your ships, in the depot and with your bots.'}</small></div>
-      ${v.practice || !map ? '' : `<div class="actions">${button('depot', `Depot · ${usedDepot(depot) - depot.incoming}/${depot.capacity} stored${from ? ' · ' + cells(distance(from, nearestStation(v.map, from))) + ' away' : ''}`, 'depot')}</div>`}</section>
+      ${v.practice || !map ? '' : `<div class="actions">${button('depot', `${stationName(v, station)} · ${usedDepot(depot) - depot.incoming}/${depot.capacity} stored${from ? ' · ' + cells(distance(from, v.map.stations[station])) + ' away' : ''}`, 'depot')}</div>`}</section>
     <section class="detail" data-key="${g}"><div class="row trade-head"><div class="line"><span class="list-back">${tool('list', 'All resources', 'back')}</span>${badge(g)}<h3>${esc(GOOD_INFO[g].name)}</h3></div><b class="${n ? '' : 'sub'}">${n ? 'You have ' + n : 'You have none'}</b></div>
-      <div class="scroll stack">${goodPage(v, g, craft, from, map)}</div>
+      <div class="scroll stack">${goodPage(v, g, craft, from, map, station)}</div>
       ${v.practice ? '' : `<div class="actions">${button('exchange:' + g, 'Market' + price('buy', v.market[g].asks) + price('sell', v.market[g].bids), 'trade', 'go')}</div>`}</section></section>`;
 }
 
 /** Everything about one good: where it is, what it is, how to get it, what it is for. */
-export function goodPage(v: View, g: Good, craft: number, from?: { x: number; y: number }, map = true) {
+export function goodPage(v: View, g: Good, craft: number, from?: { x: number; y: number }, map = true, station = stationNear(v)) {
   const where = whereabouts(v, g);
   const recipe = isRaw(g) ? undefined : RECIPES[g];
   const makes = recipesWith(g);
@@ -209,8 +247,8 @@ export function goodPage(v: View, g: Good, craft: number, from?: { x: number; y:
                 `<button type="button" data-do="resource:${i}">${badge(i)}<b>${recipe.inputs[i]}</b> ${esc(GOOD_INFO[i].name)}</button>`,
             )
             .join('<i>+</i>')}${icon('next')}${amount(g, recipe.output)}</div><small><b class="maker">${esc(fabFor(recipe.tier))}</b> · ${recipe.seconds} seconds for one batch</small>
-      <p>${ABOUT[g]}</p>`
-        : `${near}<h3>Mined</h3><p>${ABOUT[g]}</p><p>A drill cuts it out of rock. Bots fetch the loose pieces through an airlock.</p>`
+      <p>${about(v, g)}</p>${v.practice ? '' : deal(v, recipe, station)}`
+        : `${near}<h3>Mined</h3><p>${about(v, g)}</p><p>A drill cuts it out of rock. Bots fetch the loose pieces through an airlock.</p>`
     }
     <h3>Used to make</h3>${
       makes

@@ -280,3 +280,49 @@
 .bf .more-depth button {
   width: 100%;
 }
+/* Which depot, and what it costs at the others. */
+.bf .stations {
+  display: flex;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+}
+.bf .stations button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  padding: 3px 6px;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.1;
+}
+.bf .stations small,
+.bf .elsewhere small {
+  color: var(--sub);
+  font-weight: 400;
+  white-space: nowrap;
+}
+.bf .elsewhere {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) 1fr 1fr;
+  gap: 8px;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 4px;
+}
+.bf .elsewhere > span {
+  justify-self: start;
+}
+.bf .elsewhere b + small {
+  display: block;
+}
+.bf .deal {
+  background: #0b1930;
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+.bf .deal .row {
+  min-height: 26px;
+}

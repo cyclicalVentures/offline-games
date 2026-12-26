@@ -135,8 +135,16 @@ describe('the pages about resources', () => {
     const near = (g: Good) => MAP.home.some(({ ore }) => ore[g as 'iron']);
     for (const g of RAW) expect(near(g), g).toBe(g !== 'stellium');
     expect(MAP.home.filter(({ ore }) => ore.ice)).toHaveLength(1);
+    // More ice lies farther away, and the best of three ores in the middle.
     const ice = MAP.fields.find(({ ore }) => (ore.ice ?? 0) >= 5)!;
-    expect(ice.ring[1]).toBeLessThan(0.6);
+    expect(ice.rocks).toBeGreaterThan(1);
+    const { reach, fields, rare } = MAP.middle!;
+    for (const { ore, share } of fields) {
+      expect(ore).toMatchObject({ stellium: expect.any(Number), copper: expect.any(Number), silica: expect.any(Number) });
+      for (const other of MAP.fields) expect(share).toBeGreaterThan(other.share);
+    }
+    expect(rare).toBeGreaterThan(0.5);
+    expect(reach).toBeLessThanOrEqual(MAP.quasar!.reach);
     expect(RARE.share).toBeLessThan(0.2);
     expect(recipesWith('stellium').map((r) => r.good)).toEqual(['core', 'nav']);
     const rooms = (g: MadeGood) => roomsWith(g, view().project).map((r) => r.type);

@@ -49,11 +49,12 @@ import { cellsIn, traceWedge } from './wedge';
 import { asteroid } from './rocks';
 import { drawSigns } from './signs';
 import { contains } from './plan';
+import { stationName } from './station';
 
 export type Picked =
   | { kind: 'ship'; id: number; module?: number }
   | { kind: 'site'; id: number }
-  | { kind: 'depot' };
+  | { kind: 'depot'; station: number };
 export type Course = Point & { heading: number | null };
 export interface SceneState {
   ship: number;
@@ -373,8 +374,9 @@ export class Belt {
         r = Math.max(7, station.radius * cam.scale);
       if (!onScreen(cam, depot, r)) return;
       depotArt(c, depot.x, depot.y, r);
-      this.tag(c, depot, r, v.map.stations.length > 1 ? `Depot ${i + 1}` : 'Depot', brass);
-      this.hits.push({ p: depot, r, pick: { kind: 'depot' } });
+      if (state.focus?.kind === 'depot' && state.focus.station === i) ring(c, depot, r + 4, brass);
+      this.tag(c, depot, r, stationName(v, i), brass);
+      this.hits.push({ p: depot, r, pick: { kind: 'depot', station: i } });
     });
     const px = cam.scale * CELL;
     for (const [key, d] of Object.entries(v.rocks)) {

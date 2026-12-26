@@ -1,3 +1,4 @@
+import { cells } from './inspection';
 import { distance, type Cell, type ShipId, type Stock, type View } from '../shared';
 
 /** The number of the station closest to a ship, to the first ship of the player, or to where the player starts. */
@@ -10,3 +11,19 @@ export function stationNear(v: View, ship?: ShipId): number {
 export const depotAt = ({ me }: View, station: number): { stock: Stock; held: Stock } => me.depot.stations[station];
 /** A number only where there is more than one. It is the same on the map, on every page and for everybody. */
 export const stationName = ({ map }: Pick<View, 'map'>, station: number) => (map.stations.length > 1 ? `Depot ${station + 1}` : 'Depot');
+/** The stations to choose from, as the player reads them. */
+export interface Stop {
+  station: number;
+  name: string;
+  /** From the ship. Empty without one. */
+  far: string;
+}
+export const stops = (v: View, ship?: ShipId): Stop[] => {
+  const s = ship === undefined ? undefined : v.ships[ship];
+  const near = s?.own ? s.near.station : null;
+  return v.map.stations.map((at, station) => ({
+    station,
+    name: stationName(v, station),
+    far: near === station ? 'in reach' : s ? cells(distance(s.x, s.y, at.x, at.y)) : '',
+  }));
+};
