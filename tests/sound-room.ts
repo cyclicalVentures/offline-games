@@ -32,6 +32,8 @@ export interface RoomOptions {
   hears?: (from: Speaker, to: Speaker) => boolean;
   /** Send real waveforms through the real receiver. */
   real?: { snrDb: number; walls?: boolean };
+  /** Clatter that never stops, on top of the messages. */
+  din?: boolean;
 }
 export class Room {
   readonly speakers: Speaker[] = [];
@@ -105,6 +107,7 @@ export class Speaker implements Air {
   }
   loud() {
     if (this.listener) return this.listener.active.bandPower > 6 * this.listener.active.noiseFloor;
+    if (this.room.options.din) return true;
     const now = Date.now();
     return this.room.sounds.some((s) => this.audible(s) && now > s.start + 60 && now < s.end + 40);
   }

@@ -91,6 +91,7 @@ export class Turns {
   private readonly inbox: Heard[] = [];
   private wake?: () => void;
   private lastEnd = 0;
+  private clash = false;
   constructor(
     private readonly link: Air,
     private readonly signal: AbortSignal,
@@ -154,11 +155,13 @@ export class Turns {
     }
     return !this.inbox.length;
   }
-  /** Right after a short message: whether someone else was speaking at the same time and still is. */
+  /** Right after a short message: whether someone else was speaking at the same time and still is.
+   * Only once in a row, because plain noise looks the same. */
   async clashed() {
     // The microphone is off for a fifth of a second after our own sound.
     await this.pause(320);
-    return !this.inbox.length && this.link.loud(0) && !this.link.arriving(0);
+    this.clash = !this.clash && !this.inbox.length && this.link.loud(0) && !this.link.arriving(0);
+    return this.clash;
   }
   async say(message: Uint8Array, mode: WireMode) {
     const wait = this.lastEnd + turnMs - Date.now();

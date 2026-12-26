@@ -568,8 +568,12 @@ class Search {
           mine = awake[(this.attempt - 1) % awake.length];
           this.step('sending', mine, 0.15);
           await this.turns.say(await hereMessage(this.me, mine), modeFor(undefined, this.attempt % 3 ? 0 : 1));
-          // Most likely that was the host's call. Say it again when the host listens for its answer.
-          next = (await this.turns.clashed()) ? 0 : Date.now() + 1000 * rest * between(0.75, 1.25);
+          next = Date.now() + 1000 * rest * between(0.75, 1.25);
+          if (await this.turns.clashed()) {
+            // Most likely that was the host's call. Say it again when the host listens for its answer.
+            next = 0;
+            this.attempt--;
+          }
         }
       }
       const joining = [...this.joining.keys()][0];

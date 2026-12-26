@@ -342,20 +342,23 @@ describe('finding a lost phone', () => {
     expect(net.peers.every((p) => p.stopped)).toBe(true);
     expect(phones.some((p) => p.open)).toBe(false);
   });
-  it('gives up after a bounded number of tries with longer and longer rests', async () => {
+  it.each([false, true])('gives up after a bounded number of tries with longer and longer rests (clatter %s)', async (din) => {
     for (const isHost of [true, false]) {
-      const { phones } = friends(['host', 'guest']);
+      const { phones } = friends(['host', 'guest'], { din });
       const [host] = phones;
       const start = Date.now();
       await pass(host.recover(isHost, [phones[1].id]));
       const last = host.steps.at(-1)!;
       expect(last.phase).toBe('failed');
       expect(last.problem).toMatch(/No answer by sound/);
-      expect(host.said.length).toBe(last.attempts);
-      const rests = host.said.slice(1).map((s, i) => s.at - host.said[i].at);
-      expect(rests.at(-1)).toBeGreaterThan(5 * rests[0]);
+      if (din) expect(host.said.length).toBeLessThanOrEqual(2 * last.attempts);
+      else {
+        expect(host.said.length).toBe(last.attempts);
+        const rests = host.said.slice(1).map((s, i) => s.at - host.said[i].at);
+        expect(rests.at(-1)).toBeGreaterThan(5 * rests[0]);
+      }
       expect(Date.now() - start).toBeGreaterThan(180000);
-      expect(Date.now() - start).toBeLessThan(330000);
+      expect(Date.now() - start).toBeLessThan(din ? 400000 : 330000);
       expect(host.open).toBe(false);
     }
   });
