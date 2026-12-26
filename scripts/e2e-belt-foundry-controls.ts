@@ -249,6 +249,44 @@ async function play(p: Page, name: string) {
   await key('exit');
   await action(p, 'solo').waitFor();
 
+  // Another name for a saved match, with the keyboard of an iPhone over half of the screen.
+  await key('slots');
+  await key('renameSlot:0');
+  const title = p.locator('.ask [name=answer]');
+  await title.fill('Not this one');
+  await look('match-name');
+  await ringed(p, 'match-name');
+  await title.focus();
+  await p.evaluate(() => {
+    Object.defineProperty(visualViewport!, 'height', { value: Math.round(innerHeight * 0.53), configurable: true });
+    visualViewport!.dispatchEvent(new Event('resize'));
+  });
+  await p.locator('.bf.keyboard').waitFor();
+  assert.deepEqual(
+    await p.locator('.ask').evaluate((el) =>
+      ['[name=answer]', '[data-do=no]', '[data-do=yes]'].filter((q) => {
+        const r = el.querySelector(q)!.getBoundingClientRect();
+        const box = el.firstElementChild!.getBoundingClientRect();
+        return r.top < Math.max(0, box.top) || r.bottom > Math.min(visualViewport!.height, box.bottom);
+      }),
+    ),
+    [],
+    'above the keyboard',
+  );
+  await shot(p, name + '-match-name-keyboard');
+  await p.evaluate(() => {
+    delete (visualViewport as unknown as { height?: number }).height;
+    visualViewport!.dispatchEvent(new Event('resize'));
+  });
+  await key('no');
+  assert.equal(await p.locator('.save', { hasText: 'Not this one' }).count(), 0);
+  await key('renameSlot:0');
+  await title.fill('Quiet game');
+  await key('yes');
+  await p.locator('.save', { hasText: 'Quiet game' }).waitFor();
+  await look('save-names');
+  await key('back');
+
   // A saved match that no longer fits.
   await p.evaluate(
     () =>
