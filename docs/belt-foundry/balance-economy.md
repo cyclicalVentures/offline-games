@@ -51,7 +51,7 @@ All other recipes are as they were.
 
 One core and one array take less in all than before, because the common parts of a batch now make four and not two. What each of them takes more of is stellium. A batch that was begun in an older version still makes two.
 
-Every ship starts with 120 steel instead of 40, also the one that comes after a loss. Wire, polymer and wafers stay at 20, 10 and 8. By the same step-by-step model as below, but in the order in which rivals build, the first Fabricator III then stands after 15 to 17 minutes instead of 19 to 22 (calculated).
+Every ship starts with 80 steel instead of 40, also the one that comes after a loss. More would leave its storage room nearly full. Wire, polymer and wafers stay at 20, 10 and 8. By the same step-by-step model as below, but in the order in which rivals build, the first Fabricator III then stands after 17 to 19 minutes instead of 19 to 22 (calculated).
 
 ## Another recipe takes time
 
@@ -88,7 +88,7 @@ One reactor makes 75,000 energy in 14 minutes, a Power core in a little over 5.
 
 A second one pays, a third hardly, and more of them cost more time than they save. With the 90 s for two of an earlier try it was different: 53, 36, 34 and 32 minutes with one to four of them. That try was dropped, because rivals then did not finish in 75 minutes.
 
-The two right columns come from a small model that builds the factory step by step and assumes machines run 80 % of the time. It leaves out the start cargo, flying to far rocks and fights, so real matches take a good deal longer: two rivals needed 52 to 65 minutes in the last matches played for 0.16.0. It is good for comparing the rows, not for promising an end time.
+The two right columns come from a small model that builds the factory step by step and assumes machines run 80 % of the time. It leaves out the start cargo, flying to far rocks and fights, so real matches take a good deal longer: two rivals needed 52 to 65 minutes in matches with these numbers but 120 steel at the start. It is good for comparing the rows, not for promising an end time.
 
 How much of the time Fabricators III run on one finished ship that makes reactor cores, rooms close together, 30 bots, four minutes each after a minute to get going. This was with batches of 90 s and not of 60 s:
 
