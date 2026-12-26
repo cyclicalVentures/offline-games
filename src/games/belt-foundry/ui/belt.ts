@@ -18,7 +18,6 @@ import {
   type BeltSession,
   type OwnShipView,
   GOOD_INFO,
-  MODULES,
   reachOf,
 } from '../shared';
 import {
@@ -542,7 +541,7 @@ export class Belt {
         }
         // Hull trim and the room contents must not hide selection on exterior rooms.
         const picked = focus === undefined ? undefined : ship.modules[focus];
-        if (picked && ship.own) drawReach(c, picked, px, MODULES[picked.type].shield ? frost : brass, angle);
+        if (picked && ship.own) drawReach(c, picked, px, angle);
         if (picked && ship.own) drawClearance(c, picked, px, pieces);
         if (px >= 6 && picked) outline(c, picked, px, brass, false, pieces);
         if (state.aiming && !ship.own && px > TAP) for (const m of pieces) outline(c, m, px, coral, true, pieces);

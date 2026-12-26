@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest';
-import { CELL, TURN, type Placed, type ShotView, type View } from '../../src/games/belt-foundry/shared';
+import { CELL, TURN, toRadians, type Placed, type ShotView, type View } from '../../src/games/belt-foundry/shared';
 import { bag, pour } from '../../src/games/belt-foundry/core/bag';
 import { assemble } from '../../src/games/belt-foundry/core/match';
+import { manned } from '../../src/games/belt-foundry/core/staff';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 import type { Authority } from '../../src/games/belt-foundry/net/authority';
@@ -111,4 +112,82 @@ it('freezes on a break, and tells a phone that comes back exactly what it missed
   await table.advance(5);
   expect(parts(table.guest.view!)).toEqual(parts(real()));
   expect(Object.values(table.guest.view!.shots).some((s) => s.ship === ships.c && s.result === 'hit')).toBe(true);
+});
+
+it('stops shots at the front edge of a shield only, the same on both phones and after a break', async () => {
+  const table = openTable();
+  const ids = { front: 0, side: 0, b: 0 };
+  // The shield of the guest's ship looks along a boom, with a corridor at the end of it four cells away.
+  const boom = [2, 3, 4, 5, 6, 7, 8].map((x) => at('corridor', x, 1));
+  await table.start({ rivals: 0, seed: 7 }, (state: State) => {
+    const place = (seat: number, modules: readonly Placed[], x: number, y: number, degrees: number) => {
+      const hull = assemble(state, seat, 'Extra', modules, { steel: 40 });
+      for (const part of hull.parts) {
+        pour(state.ledger.start, part.made);
+        if (part.type === 'thruster') part.on = false;
+      }
+      pour(state.ledger.start, bag({ steel: 40 }));
+      return Object.assign(hull, {
+        x: Math.round(x * CELL),
+        y: Math.round((330 + y) * CELL),
+        heading: Math.round((((degrees + 360) % 360) * TURN) / 360),
+        stance: 'hold' as const,
+      });
+    };
+    const b = place(1, [...PLAIN, at('corridor', 2, 0), ...boom, at('shield', 4, 0), at('corridor', 8, 0)], 0, 0, 0);
+    // One gun looks at the front, the other over the shoulder of the shield: 130 degrees to the side of where it faces.
+    const from = (degrees: number) => {
+      const a = toRadians((degrees * TURN) / 360);
+      return place(0, GUNS, 8 + 30 * Math.cos(a), 30 * Math.sin(a), degrees + 180);
+    };
+    Object.assign(ids, { b: b.id, front: from(0).id, side: from(-130).id });
+  });
+  await table.advance(60);
+  const target = Object.entries(table.guest.view!.ships[ids.b].modules);
+  const [shield] = target.find(([, m]) => m.type === 'shield')!;
+  const [aim] = target.find(([, m]) => m.x === 8 && m.y === 0)!;
+  const attack = async (ship: number) => {
+    const answer = table.host.send({ type: 'attack', ship, target: ids.b, module: Number(aim) });
+    await table.advance(2);
+    expect(await answer).toMatchObject({ ok: true });
+  };
+  const seen = { host: new Map<string, ShotView>(), guest: new Map<string, ShotView>() };
+  const watch = async (ticks: number) => {
+    for (let i = 0; i < ticks; i++) {
+      await table.advance(1);
+      for (const who of ['host', 'guest'] as const) for (const [id, shot] of landed(table[who].view)) if (shot.ship === ids.b) seen[who].set(id, shot);
+    }
+  };
+  const guarded = () => matchOf(table).hulls.find((h) => h.id === ids.b)!;
+  const part = () => guarded().parts.find((p) => p.id === Number(shield))!;
+  const energy = () => part().energy;
+  // Somebody only goes to the shield when there is trouble.
+  for (let i = 0; i < 600 && !manned(matchOf(table), part()); i++) {
+    guarded().provoked = { hull: ids.front, tick: matchOf(table).tick };
+    await table.advance(1);
+  }
+  expect(manned(matchOf(table), part())).toBe(true);
+  await attack(ids.front);
+  await watch(160);
+  expect([...seen.guest.values()].map((s) => [s.result, s.shield])).toEqual([...seen.guest.values()].map(() => ['shielded', Number(shield)]));
+  expect(seen.guest.size).toBeGreaterThan(1);
+  expect([...seen.guest.keys()]).toEqual([...seen.host.keys()]);
+  // Now only the other one fires, after the guest was away for a moment.
+  const answer = table.host.send({ type: 'stop', ship: ids.front });
+  await table.advance(30);
+  await answer;
+  table.road.cut();
+  await table.advance(20);
+  table.road.mend();
+  for (let i = 0; i < 100 && table.host.pause; i++) await table.advance(1);
+  await watch(1);
+  seen.host.clear();
+  seen.guest.clear();
+  const before = energy();
+  await attack(ids.side);
+  for (let i = 0; i < 20 && !seen.guest.size; i++) await watch(10);
+  expect(seen.guest.size).toBeGreaterThan(0);
+  for (const who of ['host', 'guest'] as const) for (const shot of seen[who].values()) expect(shot).toMatchObject({ result: 'hit', module: Number(aim) });
+  for (const shot of seen.guest.values()) expect(shot.shield).toBeUndefined();
+  expect(energy()).toBeGreaterThanOrEqual(before);
 });
