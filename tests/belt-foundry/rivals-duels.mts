@@ -1,0 +1,84 @@
+/**
+ * How rivals fight: the same parts arranged in two ways, times two ways to lead the fight. Changes nothing in the game.
+ *
+ *   npx tsx tests/belt-foundry/rivals-duels.mts --sets light,heavy,second --seeds 1-24
+ *   npx tsx tests/belt-foundry/rivals-duels.mts --sets light --pairs 'new+list:now+today' --seeds 1-8
+ *
+ * A pair is `layout+way:layout+way`. Two processes at most, each duel is kept in the file `--out`,
+ * and a second run goes on where the first one stopped.
+ */
+import { fileURLToPath } from 'node:url';
+import type { Placed } from '../../src/games/belt-foundry/shared';
+import { better, today, type Ways } from './lab/captains';
+import { duel, type Captain, type DuelReport } from './lab/duel';
+import { interval, option, range, runAll, table, work } from './lab/pool';
+import { MAIN, MAIN_HEAVY, MAIN_HEAVY_NEW, MAIN_NEW, WARDEN, WARDEN_NEW } from './lab/ships';
+
+const SETS: Record<string, { now: Placed[]; new: Placed[] }> = {
+  light: { now: MAIN, new: MAIN_NEW },
+  heavy: { now: MAIN_HEAVY, new: MAIN_HEAVY_NEW },
+  second: { now: WARDEN, new: WARDEN_NEW },
+};
+const way = (w: Partial<Ways>): (() => Captain) => better({ ready: false, aim: 'list', off: 'today', ...w });
+/** `today` is the game's own code. The others change one thing at a time, and `best` changes all of them. */
+const WAYS: Record<string, () => Captain> = {
+  today,
+  list: way({}),
+  ready: way({ ready: true }),
+  cabin: way({ aim: 'cabin' }),
+  soonest: way({ aim: 'soonest' }),
+  forecast: way({ off: 'forecast' }),
+  never: way({ off: 'never' }),
+  best: way({ ready: true, aim: 'soonest', off: 'forecast' }),
+};
+interface Job {
+  set: string;
+  a: string;
+  b: string;
+  seed: number;
+  swap: boolean;
+  seats?: boolean;
+}
+const side = (set: string, text: string) => {
+  const [layout, lead] = text.split('+');
+  return { modules: SETS[set][layout as 'now' | 'new'], captain: WAYS[lead] };
+};
+if (process.argv[2] === 'work') await work<Job, DuelReport>(({ set, a, b, ...rest }) => duel({ ...rest, a: side(set, a), b: side(set, b) }));
+else {
+  const sets = option('sets', 'light,heavy,second').split(',');
+  const seeds = range(option('seeds', '1-24'));
+  const pairs = option('pairs', 'new+today:now+today,now+best:now+today,new+best:now+today,new+best:new+today,new+best:now+best,new+today:now+best').split(',').map((p) => p.split(':'));
+  const seats = process.argv.includes('--seats');
+  const jobs: Job[] = seeds.flatMap((seed) => sets.flatMap((set) => pairs.flatMap(([a, b]) => (seats ? [false, true] : [undefined]).flatMap((s) => [false, true].map((swap): Job => ({ set, a, b, seed, swap, ...(s ? { seats: true } : {}) }))))));
+  const answers = await runAll<Job, DuelReport>(fileURLToPath(import.meta.url), jobs, option('out', '/tmp/lab/rivals/duels.jsonl'), { at: Number(option('jobs', '2')) });
+  const rows: (string | number)[][] = [];
+  for (const set of sets)
+    for (const [a, b] of pairs) {
+      const mine = jobs.filter((j) => j.set === set && j.a === a && j.b === b);
+      const all = mine.map((j) => answers.get(JSON.stringify(j))!);
+      const groups = seeds.map((seed) => mine.filter((j) => j.seed === seed).map((j) => answers.get(JSON.stringify(j))!));
+      const { mean, low, high } = interval(groups.map((g) => g.map((r) => (r.winner === 'a' ? 1 : r.winner === 'b' ? 0 : 0.5))));
+      const n = (test: (r: DuelReport) => boolean) => all.filter(test).length;
+      const avg = (i: 0 | 1, read: (s: DuelReport['sides'][0]) => number) => all.reduce((x, r) => x + read(r.sides[i]), 0) / all.length;
+      const both = (read: (s: DuelReport['sides'][0]) => number, digits = 0) => `${avg(0, read).toFixed(digits)} : ${avg(1, read).toFixed(digits)}`;
+      const percent = (x: number) => Math.round(100 * x) + '%';
+      const times = all.map((r) => r.seconds).sort((x, y) => x - y);
+      rows.push([
+        set,
+        `${a} : ${b}`,
+        `${n((r) => r.winner === 'a')} : ${n((r) => r.winner === 'b')}, ${n((r) => r.winner === 'none')}`,
+        `${percent(mean)} (${percent(low)} to ${percent(high)})`,
+        `${n((r) => r.how === 'guns')}, ${n((r) => r.how === 'cabin')}, ${n((r) => r.how === 'away')}, ${n((r) => r.how === 'time')}`,
+        times[Math.floor(times.length / 2)].toFixed(0),
+        both((s) => s.value),
+        `${percent(avg(0, (s) => s.shots) / Math.max(1, avg(0, (s) => s.possible)))} : ${percent(avg(1, (s) => s.shots) / Math.max(1, avg(1, (s) => s.possible)))}`,
+        `${percent(avg(0, (s) => s.hits) / Math.max(1, avg(0, (s) => s.shots)))} : ${percent(avg(1, (s) => s.hits) / Math.max(1, avg(1, (s) => s.shots)))}`,
+        both((s) => s.dealt),
+        both((s) => s.soaked),
+        `${percent(avg(0, (s) => s.posts))} : ${percent(avg(1, (s) => s.posts))}`,
+        `${percent(avg(0, (s) => s.dry))} : ${percent(avg(1, (s) => s.dry))}`,
+        `${n((r) => !r.sides[0].shots && !r.sides[1].shots)}, ${n((r) => r.audit > 0)}`,
+      ]);
+    }
+  table(['Ship', 'First : second', 'Won, nobody', 'Share for the first (95%)', 'Ended by guns, cabin, got away, time', 'Half over by, s', 'Value lost', 'Shots of possible', 'Hits of shots', 'Damage done', 'Taken by own shields', 'Posts manned', 'Gun or shield dry', 'No shot, audit'], rows);
+}

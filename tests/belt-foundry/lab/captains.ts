@@ -1,0 +1,96 @@
+import { MODULES, isProtected, type Command, type ModuleDef, type OwnShipView, type RivalShipView } from '../../../src/games/belt-foundry/shared';
+import { homeward, isSafe, newMind, survey } from '../../../src/games/belt-foundry/core/rivals/survey';
+import { dangers, healthOf, war } from '../../../src/games/belt-foundry/core/rivals/war';
+import type { Captain } from './duel';
+import { TUNING, foresee, type Tuning } from './foresee';
+
+/** Ways to lead one ship through a fight. All of them know only the view of their seat and answer with commands. */
+
+const defOf = (type: keyof typeof MODULES): ModuleDef => MODULES[type];
+
+/** The game's own rival, as if it had just decided to attack. After that it is on its own, break-off and way home included. */
+export const today = (): Captain => {
+  const mind = newMind();
+  let strength = -1,
+    fled = -1e9;
+  return (view, me, them) => {
+    const s = survey(view, mind);
+    if (!s || !view.ships[me]) return [];
+    if (strength < 0)
+      mind.war = { ship: me, target: them, why: 'lead', since: view.tick, health: healthOf(s.ship), prize: null, mark: { health: 1e9, tick: view.tick } };
+    const hit = strength >= 0 && healthOf(s.ship) < strength - 30;
+    strength = healthOf(s.ship);
+    const list = war(s);
+    // From travel.ts: hurt, with somebody stronger about, it goes home.
+    if (hit && !mind.war && !isSafe(s, s.ship) && view.tick - fled > 600 && dangers(s).length && !list.length) {
+      fled = view.tick;
+      return [homeward(s, me)];
+    }
+    return list;
+  };
+};
+
+export interface Ways {
+  /** Machines that do not help in a fight rest, and guns, shields and the cabin get their goods first. */
+  ready: boolean;
+  /** What it goes for: guns in the order of the list, the cabin, or whatever silences them soonest. */
+  aim: 'list' | 'cabin' | 'soonest';
+  /** When it breaks off: never, by today's rule, or when the forecast says that it loses clearly. */
+  off: 'never' | 'today' | 'forecast';
+  /** Below this forecast it breaks off. */
+  limit?: number;
+  tuning?: Tuning;
+}
+const RESTING = new Set(['fab1', 'fab2', 'fab3', 'drill', 'radar']);
+
+export const better =
+  ({ ready, aim, off, limit = -0.35, tuning = TUNING }: Ways) =>
+  (): Captain => {
+    const memory = { prepared: false, aim: -1, since: -1, away: false, whole: 0, bad: 0 };
+    return (view, me, them) => {
+      const ship = view.ships[me] as OwnShipView | undefined;
+      const foe = view.ships[them] as RivalShipView | undefined;
+      if (!ship?.own) return [];
+      const list: Command[] = [];
+      memory.whole ||= healthOf(ship);
+      if (ready && !memory.prepared) {
+        memory.prepared = true;
+        for (const [id, m] of Object.entries(ship.modules)) {
+          const { weapon, shield } = defOf(m.type);
+          if (weapon || shield || m.type === 'command') list.push({ type: 'setPriority', ship: me, module: Number(id), priority: 'high' });
+          else if (RESTING.has(m.type) && m.on) list.push({ type: 'setActive', ship: me, module: Number(id), on: false });
+        }
+      }
+      if (memory.away) return list;
+      const home = view.map.zones[view.seat];
+      const leave = (): Command[] => {
+        memory.away = true;
+        return [...list, { type: 'move', ship: me, x: Math.round(home.x), y: Math.round(home.y), heading: null, queue: false }];
+      };
+      if (!foe || foe.own) {
+        const last = view.contacts[them];
+        if (!last || isProtected(view.map, last) || ship.route.length) return list;
+        return [...list, { type: 'move', ship: me, x: last.x, y: last.y, heading: null, queue: false }];
+      }
+      const guess = foresee(ship, foe, tuning);
+      if (off === 'today' && healthOf(ship) < memory.whole * 0.6) return leave();
+      if (off === 'forecast') {
+        // Twice in a row, so that one bad look does not end a good fight.
+        memory.bad = guess.score < limit ? memory.bad + 1 : 0;
+        if (memory.bad >= 2) return leave();
+      }
+      const works = Object.entries(foe.modules).filter(([, m]) => m.health >= 30);
+      const guns = works.filter(([, m]) => defOf(m.type).weapon?.damage);
+      const cabin = works.find(([, m]) => m.type === 'command');
+      const pick = aim === 'cabin' ? cabin : aim === 'list' ? (guns[0] ?? cabin) : (works.find(([id]) => Number(id) === guess.aim) ?? guns[0] ?? cabin);
+      if (!pick) return list;
+      const [now] = ship.route;
+      const old = now?.kind === 'attack' && now.target === them ? foe.modules[now.module!] : undefined;
+      // It stays with what it has begun until that is silent, unless there is something clearly better for a while.
+      const keep = old && old.health >= 30 && (aim !== 'soonest' || view.tick - memory.since < 60);
+      if (keep || (old && now.module === Number(pick[0]))) return list;
+      memory.since = view.tick;
+      return [...list, { type: 'attack', ship: me, target: them, module: Number(pick[0]) }];
+    };
+  };
+export const idle = (): Captain => () => [];
