@@ -613,7 +613,7 @@ export class Editor {
     paint(
       this.el.querySelector('footer')!,
       `
-      ${this.kind === 'refit' && plan.touched && !plan.undo.length ? tool('resetPlan', 'Reset draft', 'clear', 'danger') : tool('undo', 'Undo', 'undo', '', !plan.undo.length)}${tool('redo', 'Redo', 'redo', '', !plan.redo.length)}
+      ${this.kind === 'refit' && plan.touched && !plan.undo.length ? tool('resetPlan', 'Reset draft', 'undo', 'danger') : tool('undo', 'Undo', 'undo', '', !plan.undo.length)}${tool('redo', 'Redo', 'redo', '', !plan.redo.length)}
       ${tool('fitGrid', 'Fit hull', 'fit')}${tool('outGrid', 'Zoom out', 'minus')}${tool('inGrid', 'Zoom in', 'plus')}
       ${tool('pan', 'Pan', 'move', this.pan ? 'active' : '')}${tool('select', 'Select several', 'select', this.select ? 'active' : '')}<span class="grow cut">${m ? esc(MODULES[m.type].name) : this.select ? this.group.size + ' selected' : 'Drag to move'}</span>
       ${this.select ? tool('clearGroup', 'Select none', 'close', '', !this.group.size) + button('select', 'Done', 'check', 'go') : ''}
