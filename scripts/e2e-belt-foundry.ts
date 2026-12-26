@@ -128,7 +128,7 @@ try {
   await capture('practice-race');
   // The tracker opens from here and says the same.
   await marked.tap();
-  assert.match(await p.locator('.sheet').innerText(), /warp drive[^]*all three run at the same time[^]*Warp energy core[^]*Hyperspace manifold[^]*Warp GNC/i);
+  assert.match(await p.locator('.sheet').innerText(), /warp drive[^]*one ship[^]*all three running at the same time[^]*Warp energy core[^]*Hyperspace manifold[^]*Warp GNC/i);
   await capture('practice-tracker');
   await key('close');
   await key('nextLesson');

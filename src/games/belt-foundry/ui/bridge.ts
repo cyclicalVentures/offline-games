@@ -586,7 +586,6 @@ export class Bridge {
     this.panel = '';
     this.state.focus = hit;
     if (!hit) return;
-    this.scene.tap(hit);
     if (hit.kind === 'ship' && hit.id === this.id) this.resume();
     else this.scene.suspend(this.state, 'selection');
     if (hit.kind === 'depot') {

@@ -50,13 +50,13 @@ try {
     // The guide says the same, first of all.
     await tap(p, 'help');
     const guide = await p.locator('.window').innerText();
-    for (const part of [/build a warp drive/i, /Warp Energy Core.*Hyperspace Manifold.*Warp GNC/i, /same time/, /0\/3/]) assert.match(guide, part);
+    for (const part of [/build a warp drive/i, /one ship.*Warp Energy Core.*Hyperspace Manifold.*Warp GNC/i, /energy and 2 bots/, /same time.*first company/i, /0\/3/]) assert.match(guide, part);
     await shot(p, name('guide'));
     await p.getByRole('button', { name: 'Close guide' }).tap();
 
     await tap(p, 'practice');
     await coach().waitFor();
-    assert.match(await read('first'), /warp drive.*first.*wins.*one ship.*Warp Energy Core.*Hyperspace Manifold.*Warp GNC/i);
+    assert.match(await read('first'), /warp drive.*one ship.*Warp Energy Core.*Hyperspace Manifold.*Warp GNC.*energy and 2 bots.*same time.*first.*wins/i);
     assert.equal(await marked().count(), 0);
     await tap(p, 'nextLesson');
     await marked().waitFor();
@@ -79,7 +79,7 @@ try {
 
     await marked().tap();
     const sheet = await p.locator('.sheet').innerText();
-    for (const part of [/race to a warp drive/i, /all three run at the same time/, /Warp energy core/i, /Hyperspace manifold/i, /Warp GNC/i]) assert.match(sheet, part);
+    for (const part of [/race to a warp drive/i, /how to win/i, /one ship/, /all three running at the same time/i, /Warp energy core/i, /Hyperspace manifold/i, /Warp GNC/i, /8\s*Reactor core/i]) assert.match(sheet, part);
     await shot(p, name('tracker'));
     await tap(p, 'close');
     await tap(p, 'nextLesson');
