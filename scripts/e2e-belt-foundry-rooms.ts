@@ -149,6 +149,26 @@ try {
         await tap(p, 'center');
       }
     } else await tap(p, 'close');
+    // Counts in the room are small, or gone from far away. The panel of the room has every number.
+    await tap(p, 'systems');
+    await p
+      .locator('.sheet')
+      .getByRole('button', { name: /Storage room/ })
+      .first()
+      .tap();
+    await p.locator('.sheet h2').filter({ hasText: 'Storage room' }).waitFor();
+    const { total, kinds } = await p.evaluate(() => {
+      const { stacks, size } = Object.values(window.watchBelt.ship!.modules).find((m) => m.storage)!.storage!;
+      const held = stacks.filter((s) => !!s);
+      const kinds: Record<string, number> = {};
+      for (const [good, n] of held) kinds[good] = (kinds[good] ?? 0) + n;
+      return { total: `${held.reduce((sum, [, n]) => sum + n, 0)} / ${size * stacks.length} units`, kinds: Object.values(kinds) };
+    });
+    const said = await p.locator('.sheet').innerText();
+    assert(said.includes(total), said);
+    for (const n of kinds) assert.match(said, new RegExp(`\\b${n}\\b`));
+    await shot(p, name('stock'));
+    await tap(p, 'close');
     await tap(p, 'build');
     await settle(p);
     if (await action(p, 'paths').count()) {
