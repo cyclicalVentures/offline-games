@@ -12,8 +12,9 @@ import { writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import type { ModuleType, Placed } from '../../src/games/belt-foundry/shared';
-import { GROWTH, SECOND_GUN } from '../../src/games/belt-foundry/core/rivals/growth';
-import { GUARD } from '../../src/games/belt-foundry/core/rivals/guard';
+import { newMind } from '../../src/games/belt-foundry/core/rivals/first';
+import { GROWTH, SECOND_GUN } from '../../src/games/belt-foundry/core/rivals/first/growth';
+import { GUARD } from '../../src/games/belt-foundry/core/rivals/first/guard';
 import { clock, playMatch, type CorpReport } from './matches';
 
 const option = (name: string, fallback: string) =>
@@ -49,6 +50,8 @@ function play({ seed, lineup }: Job): Report {
     seed,
     seats: lineup.length,
     meddle: (state) => {
+      // It is about the rivals of 0.13.0, whose plan is swapped here.
+      if (!state.tick) for (const corp of state.corps) corp.mind = newMind();
       // The same turn order as in core/rivals: one seat at a time, every 20 ticks.
       const seat = [...lineup].findIndex((_, i) => (state.tick + 1 + i * 7) % 20 === 0);
       if (seat >= 0) plan(lineup[seat]);

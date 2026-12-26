@@ -2,10 +2,11 @@ import {
   CELL,
   GOODS,
   MODULES,
-  STARTER,
   TURN,
+  coreBill,
   cosine,
   distance,
+  isProject,
   headingTo,
   sine,
   units,
@@ -17,25 +18,24 @@ import {
   type Stock,
   type View,
 } from '../../shared';
+import { FRONTS } from './design';
+import { frontOf } from './goals';
+import { GROWTH, shipAfter, type Step } from './growth';
+import { helm, type Branches } from './helm';
 import { far, homeward, isSafe, type Mind, type Survey } from './survey';
 import { unseen } from './travel';
-import { AMMO, FEUD, healthOf, progress } from './war';
+import { AMMO, FEUD, healthOf, stations } from './war';
 
 /**
- * A rival's second ship: the one everybody starts with, plus a gun and a shield.
- * It keeps the drill, so that it can go on as the main ship if that is lost. Nothing is in the
- * way of what the main ship builds later.
+ * A rival's second ship: the first one with a gun and a shield, and everything where the main ship has it too, so
+ * that it can go on as the main ship if that is lost.
  */
-export const GUARD: Blueprint = {
-  name: 'Warden',
-  modules: [
-    ...STARTER.modules,
-    { type: 'corridor', x: -5, y: 3, rot: 0 },
-    { type: 'corridor', x: -5, y: 4, rot: 0 },
-    { type: 'cannon', x: -7, y: 4, rot: 2 },
-    { type: 'shield', x: -6, y: 0, rot: 0 },
-  ],
-};
+const ARMED: readonly Step[] = [
+  GROWTH[0],
+  { name: 'way to the gun', modules: [{ type: 'corridor', x: 2, y: -2, rot: 0 }] },
+  ...GROWTH.filter((s) => s.name === 'a gun' || s.name === 'a shield'),
+];
+export const GUARD: Blueprint = { name: 'Warden', modules: shipAfter(ARMED) };
 /** Strength of all its modules together when it is new. */
 const WHOLE = GUARD.modules.reduce((n, m) => n + MODULES[m.type].integrity, 0);
 /** It builds no more than this many in a match, and waits this long after the last one. */
@@ -45,24 +45,19 @@ const AGAIN = 6000;
 const PATIENCE = 2400;
 /** Steel its bots bring the second ship, whenever that has less than it needs for a fight. */
 export const STEEL = 60;
-/** How far it lets the main ship get away, and how close it goes. */
+/** How far it lets the main ship get away. As long as it is not finished, bots have to get across. */
 const LEASH = 75 * CELL;
+const SHORT = 45 * CELL;
 
 /**
- * Whether a second ship is worth its price now: somebody shot at it, somebody armed
- * and as far as itself is about, or it needs ore that is nowhere to be seen, and two
- * ships search better than one.
+ * Whether a second ship is worth its price now: somebody shoots at it, and its own ship has every gun, shield and plate
+ * there is a place for. As long as there is one left, that does more for less. And not any more once it builds the project.
  */
-export function wantsGuard(view: View, mind: Mind, ship: OwnShipView, left: number, wary: boolean, search: boolean): boolean {
-  const { tick, corps, seat } = view;
+export function wantsGuard(view: View, mind: Mind, ship: OwnShipView): boolean {
+  const { tick } = view;
   if (mind.guards >= MOST || tick - mind.laid < AGAIN) return false;
-  // First a ship that can make everything itself, and not any more when the project is nearly done.
-  if (!Object.values(ship.modules).some((m) => MODULES[m.type].fab?.tier === 3) || left <= 2) return false;
-  if (ship.cargo.slots - ship.cargo.used < 6) return false;
-  if (Object.values(mind.feuds).some((t) => tick - t < FEUD * 3)) return true;
-  if (search) return true;
-  const mine = progress(corps[seat]);
-  return wary && Object.values(corps).some((c, i) => i !== seat && !c.conceded && progress(c) >= mine);
+  if (ship.cargo.slots - ship.cargo.used < 6 || Object.values(ship.modules).some((m) => isProject(m.type))) return false;
+  return frontOf(ship) === FRONTS.length - 1 && Object.values(mind.feuds).some((t) => tick - t < FEUD * 3);
 }
 
 /** Free places around a ship, `out` world units from its middle, the first one away from what is nearest. */
@@ -77,7 +72,10 @@ function* around({ view }: Survey, ship: OwnShipView, out: number, room: number)
   }
 }
 
-/** Lays the second ship out as soon as everything for it is aboard, and gives up on one that gets nowhere. */
+/** What has to be in reach before anybody may lay this ship out: its cabin, an airlock, quarters, a reactor, a thruster and the ways between them. */
+export const coreOfGuard = (project: View['project']): Stock => coreBill(GUARD.modules, project);
+
+/** Lays the second ship out as soon as its core is aboard. The rest comes while it is built. Gives up on one that gets nowhere. */
 export function layOut(s: Survey): Command[] {
   const { view, mind, id, ship, site, guard, steps, stock } = s;
   if (site) {
@@ -91,6 +89,7 @@ export function layOut(s: Survey): Command[] {
   if (guard || next?.step.name !== 'second ship' || ship.route.some((w) => w.kind !== 'mine')) return [];
   // Bots cannot build while the ship flies off.
   if (!ship.still) return [];
+  // What is still in the machines or in hands does not count, so it would be turned down and asked for again.
   const has = (Object.entries(next.bill) as [Good, number][]).every(
     ([g, n]) => (ship.cargo.stock[g] ?? 0) - (ship.cargo.held[g] ?? 0) >= n,
   );
@@ -101,52 +100,75 @@ export function layOut(s: Survey): Command[] {
   return [{ type: 'buildShip', near: id, x, y, heading: ship.heading, blueprint: GUARD }];
 }
 
+/** Somebody shot at this company within so many ticks. */
+const hunted = ({ mind, view }: Survey, within: number) => Object.values(mind.feuds).some((t) => view.tick - t < within);
+interface Escort extends Survey {
+  me: number;
+  own: OwnShipView;
+  /** Beside the main ship, where bots cross. */
+  beside: boolean;
+}
+const underWay = (s: Escort) => s.own.route.length > 0;
+const flyTo = ({ me }: Escort, at: Cell): Command[] => [{ type: 'move', ship: me, x: Math.round(at.x), y: Math.round(at.y), heading: null, queue: false }];
+
 /** What the second ship does while it is not fighting. */
+const DUTY: Branches<Escort> = {
+  /** Towards the end it is worth more in goods than as a ship: what the main ship is short of goes over. */
+  'hand over goods': ({ view, own, me, id, beside, scarce, slots, use }) => {
+    if (!beside || !scarce.length || slots <= 1 || Object.values(view.me.transfers).some((t) => t.from === me)) return null;
+    const goods: Stock = {};
+    for (const good of GOODS) {
+      const n = Math.min((own.cargo.stock[good] ?? 0) - (own.cargo.held[good] ?? 0), use[good] ?? 0);
+      if (n > 0) goods[good] = n;
+    }
+    return units(goods) ? [{ type: 'transfer', from: me, to: id, goods }] : null;
+  },
+  /** Badly hurt and hunted it goes where nobody can shoot. */
+  flee: (s) => {
+    if (healthOf(s.own) >= WHOLE * 0.6 || isSafe(s, s.own) || !hunted(s, 600)) return null;
+    return underWay(s) ? [] : [homeward(s, s.me)];
+  },
+  /** Ore that nobody knows a place for: it looks for some, as long as nobody is after them. */
+  'look around': (s) => {
+    const { own } = s;
+    const hurt = Object.keys(own.modules).length < GUARD.modules.length || Object.values(own.modules).some((m) => m.health < 80);
+    if (!s.scarce.length || hurt || (own.cargo.stock.steel ?? 0) < 20 || hunted(s, FEUD)) return null;
+    if (underWay(s)) return [];
+    const spot = unseen(s.view, own);
+    return spot && flyTo(s, spot);
+  },
+  follow: (s) => {
+    const { ship, own } = s;
+    const stop = ship.route.at(-1);
+    const anchor = stop ? { x: stop.x, y: stop.y } : ship;
+    const goal = own.route.at(-1) ?? own;
+    if (distance(goal.x, goal.y, anchor.x, anchor.y) < (Object.keys(own.ghosts).length ? SHORT : LEASH)) return [];
+    const [spot] = around(s, { ...ship, ...anchor }, ship.radius + 26 * CELL, own.radius + 5 * CELL);
+    return flyTo(s, spot ?? { x: anchor.x + 40 * CELL, y: anchor.y });
+  },
+};
+
 export function escort(s: Survey): Command[] {
   const { view, mind, guard, ship, id } = s;
   if (!guard) return [];
   const { ship: own, id: me } = guard;
   const list: Command[] = [];
   if (own.collect) list.push({ type: 'setCollect', ship: me, on: false });
-  if (mind.war?.ship === me) return list;
-  const go = (at: Cell): Command[] => [
-    ...list,
-    { type: 'move', ship: me, x: Math.round(at.x), y: Math.round(at.y), heading: null, queue: false },
-  ];
+  list.push(...stations(guard, mind.war?.ship === me));
+  if (mind.war?.ship === me) {
+    mind.duty.second = 'fight';
+    return list;
+  }
   const beside = own.near.ships.includes(id);
   // Steel for its gun and for repairs, whenever the main ship can spare some.
-  const steel = own.cargo.stock.steel ?? 0;
   const flows = Object.entries(view.me.transfers).filter(([, t]) => t.from === id && t.to === me);
   for (const [key, t] of flows)
     if (t.state !== 'moving' && t.state !== 'outOfRange') list.push({ type: 'cancelTransfer', transfer: Number(key) });
-  // Towards the end it is worth more in goods than as a ship: what the main ship is short of goes over.
-  if (beside && s.scarce.length && s.slots > 1 && !Object.values(view.me.transfers).some((t) => t.from === me)) {
-    const goods: Stock = {};
-    for (const good of GOODS) {
-      const n = Math.min((own.cargo.stock[good] ?? 0) - (own.cargo.held[good] ?? 0), s.use[good] ?? 0);
-      if (n > 0) goods[good] = n;
-    }
-    if (units(goods)) return [...list, { type: 'transfer', from: me, to: id, goods }];
-  }
+  const steel = own.cargo.stock.steel ?? 0;
   const free = (ship.cargo.stock.steel ?? 0) - (ship.cargo.held.steel ?? 0);
-  if (beside && !flows.length && steel < AMMO && free >= 10 && !s.scarce.length)
-    list.push({ type: 'transfer', from: id, to: me, goods: { steel: Math.min(free, STEEL - steel) } });
-
-  const hurt = Object.keys(own.modules).length < GUARD.modules.length || Object.values(own.modules).some((m) => m.health < 80);
-  // Badly hurt and hunted it goes where nobody can shoot.
-  const weak = healthOf(own) < WHOLE * 0.6;
-  if (weak && !isSafe(s, own) && Object.values(mind.feuds).some((t) => view.tick - t < 600))
-    return own.route.length ? list : [...list, homeward(s, me)];
-  // Ore that nobody knows a place for: it looks for some, as long as nobody is after them.
-  if (s.scarce.length && !hurt && steel >= 20 && !Object.values(mind.feuds).some((t) => view.tick - t < FEUD)) {
-    if (own.route.length) return list;
-    const spot = unseen(view, own);
-    if (spot) return go(spot);
-  }
-  const stop = ship.route.at(-1);
-  const anchor = stop ? { x: stop.x, y: stop.y } : ship;
-  const goal = own.route.at(-1) ?? own;
-  if (distance(goal.x, goal.y, anchor.x, anchor.y) < LEASH) return list;
-  const [spot] = around(s, { ...ship, ...anchor }, ship.radius + 26 * CELL, own.radius + 5 * CELL);
-  return go(spot ?? { x: anchor.x + 40 * CELL, y: anchor.y });
+  const supply: Command[] =
+    beside && !flows.length && steel < AMMO && free >= 10 && !s.scarce.length
+      ? [{ type: 'transfer', from: id, to: me, goods: { steel: Math.min(free, STEEL - steel) } }]
+      : [];
+  return [...list, ...supply, ...helm({ ...s, me, own, beside }, 'second', DUTY)];
 }

@@ -1,6 +1,7 @@
-import { CELL, MODULES, PROJECT, distance, flightTime, isProtected, type ModuleDef } from '../../../src/games/belt-foundry/shared';
+import { CELL, MODULES, PROJECT, distance, flightTime, isProtected, type ModuleDef, type ShipView } from '../../../src/games/belt-foundry/shared';
 import { total } from '../../../src/games/belt-foundry/core/bag';
 import { defOf, planOf, steerable, working } from '../../../src/games/belt-foundry/core/hull';
+import { foresee } from '../../../src/games/belt-foundry/core/rivals/foresee';
 import { oreIn } from '../../../src/games/belt-foundry/core/rocks';
 import { viewFor } from '../../../src/games/belt-foundry/core/seat';
 import type { Hull, Rock, State } from '../../../src/games/belt-foundry/core/state';
@@ -20,6 +21,8 @@ const PLACE = 60 * CELL;
 const CLOSE = 80 * CELL;
 /** This near to the leader somebody has come. */
 const CAME = 150 * CELL;
+/** Rooms it needs at least of the other's strength before it could have come. */
+const COULD = 0.1;
 
 export interface Meeting {
   /** Who fired first, and at whom. */
@@ -272,7 +275,7 @@ export class Meetings {
         else if (free && !could) {
           view = viewFor(state, h.owner);
           const we = view.ships[h.id];
-          could = !!we?.own && (flightTime(we.handling, far) ?? 1e9) < 60;
+          if (we?.own && (flightTime(we.handling, far) ?? 1e9) < 60) could = foresee([we], [viewFor(state, seat).ships[ship.id] as ShipView]).score >= COULD;
         }
       }
       if (could) l.could += 100;
