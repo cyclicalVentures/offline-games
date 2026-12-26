@@ -4,7 +4,17 @@ import { Bridge } from '../src/games/belt-foundry/ui/bridge';
 import { Authority } from '../src/games/belt-foundry/net/authority';
 import { GuestSession } from '../src/games/belt-foundry/net/guest';
 import { BrowserStore } from '../src/games/belt-foundry/net/store';
-import type { BeltSession, Command, Envelope } from '../src/games/belt-foundry/shared';
+import {
+  GOODS,
+  GOOD_INFO,
+  bomOf,
+  type BeltSession,
+  type Command,
+  type Envelope,
+  type Good,
+  type ModuleType,
+  type Stock,
+} from '../src/games/belt-foundry/shared';
 
 let session: BeltSession | undefined;
 let guest: GuestSession | undefined;
@@ -86,6 +96,47 @@ const table = {
   },
   applied,
   sent,
+  /** What each room would lack, worked out here only from the goods this player has and the prices. */
+  affordable(plan: readonly { type: ModuleType; id?: number }[]) {
+    const view = session!.view!;
+    const [, ship] = Object.entries(view.ships).find(([, s]) => s.own)!;
+    if (!ship.own) throw Error('No own ship');
+    const near: Stock = {};
+    const all: Stock = {};
+    const put = (to: Stock, from: Stock, sign = 1) => {
+      for (const [g, n] of Object.entries(from) as [Good, number][]) to[g] = (to[g] ?? 0) + sign * n;
+    };
+    put(near, ship.cargo.stock);
+    if (ship.near.depot) put(near, view.me.depot.stock);
+    for (const s of Object.values(view.ships)) if (s.own) put(all, s.cargo.stock);
+    put(all, view.me.depot.stock);
+    for (const p of plan)
+      if (p.id === undefined) for (const s of [near, all]) put(s, bomOf(p.type, view.project), -1);
+    const short = (cost: Stock, have: Stock) =>
+      Object.fromEntries((Object.entries(cost) as [Good, number][]).flatMap(([g, n]) => (n > Math.max(0, have[g] ?? 0) ? [[g, n - Math.max(0, have[g] ?? 0)]] : [])));
+    const parts = [...document.querySelectorAll<HTMLElement>('.drydock [data-part]')].map((e) => e.dataset.part as ModuleType);
+    return Object.fromEntries(
+      parts.map((t) => {
+        const cost = bomOf(t, view.project);
+        const missing = short(cost, all);
+        const away = short(cost, near);
+        const names = (s: Stock) =>
+          Object.fromEntries(GOODS.flatMap((g) => (s[g] ? [[GOOD_INFO[g].name, s[g]]] : [])));
+        const bring = Object.fromEntries((Object.entries(away) as [Good, number][]).flatMap(([g, n]) => (n > (missing[g] ?? 0) ? [[g, n - (missing[g] ?? 0)]] : [])));
+        return [t, { grey: !!Object.keys(away).length, missing: names(missing), bring: names(bring) }];
+      }),
+    );
+  },
+  /** Two rooms that this player can pay one of, but not both. */
+  pair(): [ModuleType, ModuleType] {
+    const start = this.affordable([]);
+    const can = Object.keys(start).filter((t) => !start[t].grey) as ModuleType[];
+    for (const a of can) {
+      const after = this.affordable([{ type: a }]);
+      for (const b of can) if (a !== b && after[b].grey) return [a, b];
+    }
+    throw Error('Everything can be paid together');
+  },
   /** All text that this phone keeps or was given: its storage, its copy of the match and every saved match. */
   async everything() {
     const store = new BrowserStore();

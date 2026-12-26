@@ -7,6 +7,7 @@
  *   orders  orders sent twice, late, in the wrong order and at the same time
  *   again   leaving a match and coming back, and a second match, all with the same lobby
  *   blueprints  everybody's own blueprints: before the match, in it, without a link, after a reload and in the next one
+ *   afford  what the parts list says about every room is what this player really has
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
@@ -439,6 +440,93 @@ const parts: Record<string, () => Promise<void>> = {
     );
     await shot('next-match');
     good('the same blueprints in the next match, ready to build');
+  },
+  async afford() {
+    // Read from the page, and worked out here from what the player has.
+    const list = (p: Page) =>
+      p.evaluate(() =>
+        Object.fromEntries(
+          [...document.querySelectorAll<HTMLElement>('.drydock .partrow')].map((row) => {
+            const b = row.querySelector<HTMLElement>('[data-part]')!;
+            const count = (word: string) => {
+              const text = new RegExp(word + ' ([^.]*)').exec(b.ariaLabel!)?.[1] ?? '';
+              return Object.fromEntries(text ? text.split(', ').map((t) => [t.slice(t.indexOf(' ') + 1), parseInt(t)]) : []);
+            };
+            return [b.dataset.part!, { grey: row.classList.contains('short'), missing: count('Missing'), bring: count('Bring') }];
+          }),
+        ),
+      );
+    const wanted = (p: Page) => p.evaluate(() => window.beltTable.affordable(window.watchBelt.pieces));
+    const agree = async (what: string) => {
+      const seen = await Promise.all(
+        pages.map(async (p) => {
+          await until(what, async () => JSON.stringify(await list(p)) === JSON.stringify(await wanted(p)), 5000).catch(async (e) => {
+            assert.deepEqual(await list(p), await wanted(p), what);
+            throw e;
+          });
+          return list(p);
+        }),
+      );
+      return seen;
+    };
+    const unfold = async (p: Page) => {
+      for (;;) {
+        const shut = p.locator('.drydock .branch[aria-expanded=false]').first();
+        if (!(await shut.count())) return;
+        await shut.evaluate((e) => (e as HTMLElement).click());
+      }
+    };
+    for (const p of pages) {
+      await tap(p, 'build');
+      await unfold(p);
+    }
+    const first = await agree('At the start');
+    const n = Object.keys(first[0]).length;
+    const grey = Object.values(first[0]).filter((r) => r.grey).length;
+    assert(n > 20 && grey > 0 && grey < n);
+    await shot('afford-start');
+    good(`${n} parts, ${grey} of them grey: each says exactly what is missing, on every phone`);
+    // Two rooms that each could be paid alone, but not together.
+    const [guest] = pages.slice(1);
+    const cheap = await guest.evaluate(() => window.beltTable.pair());
+    for (const t of cheap) assert(!first[1][t].grey, t);
+    await key(guest, 'part:' + cheap[0]).scrollIntoViewIfNeeded();
+    await tap(guest, 'part:' + cheap[0]);
+    await tap(guest, 'place');
+    const [same, less] = await agree('With one room on the grid');
+    assert.deepEqual(same, first[0], 'what a guest plans changes nothing for the host');
+    assert(less[cheap[1]].grey, `${cheap[1]} cannot be paid on top of ${cheap[0]}`);
+    await key(guest, 'part:' + cheap[1]).scrollIntoViewIfNeeded();
+    await shot('afford-planned', [guest]);
+    good(`${cheap.join(' and ')} could be paid one at a time; with the first on the grid the second turns grey`);
+    await tap(guest, 'undo');
+    assert.deepEqual((await agree('After undo'))[1], first[1]);
+    // The stock changes while the list is open.
+    for (const [i, p] of pages.entries()) {
+      const answer = await p.evaluate((n) => {
+        const { order, ship } = window.beltTable;
+        return order({ type: 'jettison', ship, goods: { steel: n } });
+      }, 25 + i);
+      assert(answer.ok, JSON.stringify(answer));
+    }
+    const later = await agree('After steel left the ship');
+    assert.notDeepEqual(later[0], later[1], 'both have another number of steel');
+    assert(Object.values(later[1]).filter((r) => r.grey).length > grey);
+    await shot('afford-less');
+    good('steel left both ships while the list was open: every number followed, each phone its own');
+    // Building something that lacks parts is allowed. It waits, and the host says so.
+    const dear = Object.entries(later[1]).find(([t, r]) => r.grey && t.startsWith('storage'))?.[0] ?? Object.entries(later[1]).find(([, r]) => r.grey)![0];
+    await key(guest, 'part:' + dear).scrollIntoViewIfNeeded();
+    await tap(guest, 'part:' + dear);
+    await tap(guest, 'place');
+    assert.match(await key(guest, 'materials').innerText(), /\d+ missing/);
+    await tap(guest, 'apply');
+    await guest.locator('.workshop').waitFor({ state: 'hidden' });
+    await guest.waitForFunction(() => Object.keys(window.watchBelt.ship!.ghosts).length === 1);
+    const done = await host.evaluate(() => window.beltTable.applied.filter((a) => a.type === 'refit'));
+    assert.deepEqual(done.map((a) => [a.seat, a.ok]), [[1, true]]);
+    await shot('afford-waiting', [guest]);
+    good(`${dear} without enough parts: one order, accepted, and the room waits for its parts`);
   },
 };
 /** Leaves the match over its menu, back to the title. */
