@@ -30,13 +30,14 @@ describe('a match of rivals that is closed and opened again in the middle of thi
 
 describe('a match that began with the rivals of 0.15.0', () => {
   /**
-   * Played with nothing of the new rivals in the tree, 0.15.5 (f8d7a09), and written down: the whole match, every memory
-   * in it, as one number. The rules of a ship that is cut in two changed since 0.15.0, so these are not the numbers of then.
+   * Played under the rules and on the map of 0.16.0 (8d456d4) in a tree where a new rival that thinks ends the run with an
+   * error, and written down: the whole match, every memory in it, as one number. Every change of the rules or of the map
+   * makes other numbers. Then they are played like this again.
    */
   it.each([
-    [42, 23411, '0ace1fb3917b582e', '457cc70da493cb5b'],
-    [7, 23304, '367799ed429e6513', 'a07fd3d95f8b15ee'],
-  ])('goes on with them as it would have there, seed %i', (seed, end, half, last) => {
+    [42, 33458, '7aac89743af99d8e', '7c107ef8969da749'],
+    [7, 35937, '2e2e23e005911415', 'e770da6a2b88a9a3'],
+  ])('goes on with them as without the new ones, seed %i', (seed, end, half, last) => {
     const state = begin('rr', seed);
     while (state.tick < 12_000) step(state);
     expect(hashOf(state)).toBe(half);
