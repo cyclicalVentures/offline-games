@@ -11,6 +11,7 @@ import type { Hull, State } from '../../../src/games/belt-foundry/core/state';
 import { playMatch, type MatchReport } from '../matches';
 import { Watch } from './duel';
 import { Meetings, type Contacts } from './meetings';
+import { Exposure, type Exposures } from './exposure';
 import { Supplies, atHome, type Arm, type Supply } from './supplies';
 import * as present from '../../../src/games/belt-foundry/core/rivals';
 import { foresee } from '../../../src/games/belt-foundry/core/rivals/foresee';
@@ -47,6 +48,7 @@ export type Waits = Record<string, { ore: number; machines: number; room: number
 export interface RaceReport extends MatchReport {
   lineup: string;
   contacts: Contacts;
+  exposure: Exposures;
   /** The seat that was held to an arm, and where everybody got their ore. Only in matches with an arm. */
   tested?: number;
   supply?: Supply;
@@ -120,6 +122,7 @@ export function race({ seed, lineup: seated, minutes, arm, peek }: RaceJob): Rac
     looks = 0;
   let end: State | null = null;
   const meetings = new Meetings(lineup.length);
+  const exposure = new Exposure(lineup.length);
   const tested = arm ? seed % lineup.length : -1;
   const views = (state: State, seat: number) => (seat === tested && arm !== 'C' ? atHome(viewFor(state, seat)) : viewFor(state, seat));
   const supplies = arm ? new Supplies(lineup.length, views) : null;
@@ -186,6 +189,7 @@ export function race({ seed, lineup: seated, minutes, arm, peek }: RaceJob): Rac
       end = state;
       peek?.(state);
       meetings.look(state);
+      exposure.look(state);
       supplies?.look(state);
       // What happened in the last step.
       for (const e of state.events?.list ?? []) {
@@ -319,5 +323,5 @@ export function race({ seed, lineup: seated, minutes, arm, peek }: RaceJob): Rac
       e.raids = players.get(seat)?.raids ?? 0;
       e.value = Math.round(e.value);
     });
-  return { ...report, lineup, fights, each, contacts: meetings.end(state!), ...(supplies && { tested, supply: supplies.end(state!) }) };
+  return { ...report, lineup, fights, each, contacts: meetings.end(state!), exposure: exposure.end(state!), ...(supplies && { tested, supply: supplies.end(state!) }) };
 }
