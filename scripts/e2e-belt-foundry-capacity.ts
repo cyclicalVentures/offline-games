@@ -92,7 +92,7 @@ async function play(p: Page, name: string, match: boolean) {
         button = box(document.querySelector('.capacity button')!);
       const bad: string[] = [];
       if (canvas.top - drawing.top < 24 || Math.abs(canvas.bottom - drawing.bottom) > 1) bad.push('grid ' + [canvas.top, canvas.bottom, drawing.top, drawing.bottom]);
-      if (button.height < 44 || button.width < 200) bad.push('too small for a finger');
+      if (button.height < 24 || button.width < 300 || button.bottom > canvas.top + 0.5) bad.push('line ' + [button.width, button.height, button.bottom, canvas.top]);
       let last = drawing.left;
       for (const e of document.querySelectorAll('.capacity .line > *')) {
         const r = box(e);
@@ -109,7 +109,14 @@ async function play(p: Page, name: string, match: boolean) {
   await p.locator('.capacity b').evaluateAll((all, old) => old.forEach((t, i) => (all[i].textContent = t)), old);
 
   // What it is made of. Rates, amounts and the estimate are told apart.
+  // It opens from the line, and from a row in Parts that is high enough for any finger.
   await tap(p, 'capacity');
+  await p.locator('.capacity-panel').waitFor();
+  await tap(p, 'close');
+  await tap(p, 'materials');
+  const row = p.locator('.sheet [data-do=capacity]');
+  assert((await row.boundingBox())!.height >= 44);
+  await row.tap();
   const panel = p.locator('.sheet');
   await panel.locator('.capacity-panel').waitFor();
   const said = (await panel.innerText()).replace(/\s+/g, ' ');

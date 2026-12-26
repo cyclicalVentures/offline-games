@@ -11,7 +11,11 @@ This only changes the drawing. Rules, walking, storage slots and capacity are as
 Every edge between two modules has a dark wall. It opens in two cases:
 
 - Two corridors side by side have no wall at all, so a hall is one floor.
-- A door is a gap 0.6 cells wide with lit wall ends and a pale sill. A module that is served from outside has a closed hatch in the wall: a dark plate with a yellow slot.
+- A door is a gap 0.6 cells wide. Everything about it runs along the wall: a sill as wide as the wall, a thin dark line on both faces and one bright threshold in the middle. A door in a part that is cut off has a grey threshold. A module that is served from outside has a closed hatch in the wall: a dark plate with one yellow bar.
+
+Kenneth on 0.10.0: "Need to be able to distinguish modules better like in cosmoteer. And doorways should be collinear to the wall not perpendicular. Like cosmoteer." The first version of these walls still had a bright mark at each end of a door, across the wall. Those marks are gone. Left is that version, right the present one, near and at the usual distance:
+
+![Doors along the wall and darker stores, before and after](screenshots/room-edges/doors.png)
 
 Bots cross at the middle of an edge. Along 209 different walks with 1,132 crossings they never came more than 0.28 cells to the side of it, so they stay inside the gap.
 
@@ -19,19 +23,17 @@ A room along a hall joins it on every cell, so it has a door on every cell. That
 
 Where it comes from: `doorsOf` in `shared/layout.ts` lists every join, and bots walk by the same list. `ui/partitions.ts` turns it into walls and gaps, `ui/hull-skin.ts` draws them. There is one drawing for the builder, the live game, new ships before they are placed and rival ships.
 
-The hull and its bright edge are as they were. Corridors are a little lighter than rooms. Floor that nobody can walk to from the bunks is dark.
+The hull and its bright edge are as they were. Corridors are lighter than rooms. Storage rooms have a floor of their own, darker than every way to walk along, so each reads as one shape and its goods stand out. Floor that nobody can walk to from the bunks is dark.
 
 | Pixels per cell | What shows |
 | --- | --- |
 | under 3 | nothing inside |
 | 3 to 6 | walls, thinner as the ship gets smaller |
 | from 6 | dark floor in parts that are cut off |
-| from 10 | sills, lit door ends, hatches |
-| from 14 | the yellow slot in a hatch |
-| from 16 | a light edge along the walls |
-| from 20 | the line a door slides along |
+| from 8 | sills, thresholds, hatches with their yellow bar |
+| from 16 | a light edge along the walls, the dark lines on both faces of a door |
 
-Walls are 0.17 cells wide and at least 1.4 pixels from 7 pixels per cell on.
+Walls are 0.2 cells wide and at least 1.4 pixels from 7 pixels per cell on.
 
 Contrast of the wall against the floor beside it:
 
@@ -40,6 +42,7 @@ Contrast of the wall against the floor beside it:
 | corridor | 7.2 : 1 | 4.1 : 1 |
 | room | 5.6 : 1 | 3.4 : 1 |
 | selected room | 8.7 : 1 | |
+| storage room | 3.2 : 1 | |
 
 The goal was 3 : 1. These are worked out from the colors. In between two plates of armor the wall is seen against the plates, whose base is as dark as 2.0 : 1. The light edge beside the wall helps from 16 pixels on.
 
@@ -78,6 +81,7 @@ The twelve slots now fill the room from wall to wall. Each has its own bay round
 - `tests/belt-foundry/stacks.test.ts`: the drawn stacks are the slots of the view, for full, mixed, empty and turned rooms. Bots at work in a store are drawn exactly where the simulation has them. At least four in five of them stand at a slot, and the others were in the room already.
 - `scripts/e2e-belt-foundry-rooms.ts`: plays both at 956 × 440 and 568 × 320 in Chromium and WebKit, takes pictures, drags a corridor with bot paths on, opens the game again to see that the switch is remembered, compares the numbers in the storage panel with the match, and waits for real bots at a store.
 - No expectation in an older test had to change.
+- The contrast of the storage floor is tested too. The drawing times below are from before the change of the doors and the storage floor. A door now takes fewer pieces than before.
 
 ## Drawing time
 
@@ -101,7 +105,7 @@ Walls, doors and areas are worked out once per layout and kept with the hull out
 
 - Nothing was tried on a real phone.
 - At 568 × 320 the key to the bot paths covers a corner of the drawing in the builder. Touches go through it.
-- On a large ship at 568 × 320 a cell is about 13 pixels, so a gap is about 8 pixels wide. Doors are easy to see there only up close or with bot paths on.
+- On a large ship at 568 × 320 a cell is about 13 pixels, so a gap is about 8 pixels wide and its threshold a line of 1.3 pixels.
 - Two faults in `shared/layout.ts`, left alone because it is shared with the simulation:
   - `inspect` says that bots cannot reach a machine when a room that is cut off also touches it and comes first in the list. The builder then outlines the machine in red.
   - A module at the right end of the grid (x = 31) counts as a neighbour of one at the left end (x = -32) a row further. Only a ship as wide as the whole grid can have that.

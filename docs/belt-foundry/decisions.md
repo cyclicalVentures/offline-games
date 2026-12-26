@@ -40,8 +40,24 @@ Later the same day. What came of it is in [candidate-0.10.1.md](candidate-0.10.1
 | Panels | The most important comes first, what few players need last. No lists or windows of the browser |
 | Resources | One page with what there is and the market. No page for ore alone. A small list in the corner of the map can be folded away. Recipes show what they cost in ore |
 | Cards | Damage a shot and a second, power and crew. What cannot be paid is grey and says what is missing |
-| Rooms | Walls and doors are easy to see, where bots can walk can be shown, and storage rooms look like the ones in Cosmoteer |
+| Rooms | Walls and doors are easy to see, doors lie along the wall and never across it, modules are easy to tell apart, where bots can walk can be shown, and storage rooms look like the ones in Cosmoteer |
+| Bots and Power | The builder shows both, what a ship has against about what is good to have. Advice only: "The meter should be recommendation we only need power and bots" |
 | Rivals | They shall be formidable in combat by better decisions and better ships, not by bonuses, secrets or other rules. That comes in its own version |
+
+## For the versions after 0.10.1
+
+Each comes when it is checked, and every checked version can be downloaded.
+
+| Topic | Decision |
+|---|---|
+| Carrying | "Don't explicitly reserve bots for hauling." The rule that keeps 35 percent of the bots free goes, and no other fixed number takes its place |
+| Battery room | One optional room that keeps energy near the modules. Bots fill and empty it. "Make sure bots draw from it with priority", so a reactor is used only when no charged battery room can be reached. Filling it comes after supplying modules |
+| Cannons and beams | "Since they use resources to shoot they should do more damage than beams." The smallest change that makes both cannons stronger than the beam of the same size, a shot and a second. Shields stay |
+| Hits | "Projectile weapons should do bursts of damage while beam weapons should deal continuous damage (and the animations need to match)" |
+| Pictures of shots | "Cannons need a satisfying shooting animation and shells need a satisfying hit animation. Damage can release poofs of smoke" |
+| Cost of heavy guns | "Heavy cannon/beam should be pretty expensive to make." The goal is about 3 to 3.5 times the light one, counted in ingredients. No made-up price and no technology lock |
+| Shields | They cover only an arc, light 180° and heavy 120° to start with, turned with the module and the ship. The game and the builder show it, with overlaps and open sides |
+| Third meter | "For the ship building meters we want thrust to weight ratio as well" |
 
 ## How long bots take
 
