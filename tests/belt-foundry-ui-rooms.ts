@@ -71,3 +71,40 @@ export async function saveRooms() {
     unlock();
   }
 }
+
+/** The first ship with a thruster in every direction, an angled plate in every corner, and a storage room. */
+export const EDGES: readonly Placed[] = [
+  ...STARTER.modules,
+  ...[-5, -4, -3, -2].map((x) => at('corridor', x, 3)),
+  at('corridor', -5, -3),
+  at('thruster', -1, 3),
+  at('thruster', -4, 4, 1),
+  at('thruster', -4, -4, 3),
+];
+/** What a rival has aboard here must not show. The two ships differ in nothing else. */
+export const VISITOR: readonly Placed[] = [
+  ...GUARD.modules.filter((m) => m.type !== 'thruster'),
+  at('batteryRoom', -4, 3),
+];
+/** The same ship at an odd angle, with a rival's beside it whose stores are full or empty. */
+export async function saveEdges(full: boolean) {
+  const store = new BrowserStore();
+  const [slot] = await store.list();
+  const unlock = await store.hold(slot.match);
+  try {
+    const game = await Authority.restore(store, slot.match);
+    const { state } = game;
+    const old = state.hulls.filter((h) => h.owner < 2);
+    const first = old.find((h) => h.owner === 0)!;
+    const hull = assemble(state, 0, 'Prospector', EDGES, { iron: 60, copper: 25, steel: 17 });
+    Object.assign(hull, { x: first.x, y: first.y, heading: 6700, collect: false });
+    const visitor = assemble(state, 1, 'Warden', VISITOR, full ? { steel: 100, nav: 20, core: 7, iron: 80 } : {});
+    Object.assign(visitor, { x: first.x + 3 * CELL, y: first.y - 19 * CELL, heading: 9000 });
+    for (const p of visitor.parts) if (p.type === 'batteryRoom') p.energy = full ? 3000 : 0;
+    state.hulls = state.hulls.filter((h) => !old.includes(h));
+    for (const corp of state.corps) corp.bots = corp.bots.filter((b) => !old.some((h) => h.id === b.home));
+    await game.flush(true);
+  } finally {
+    unlock();
+  }
+}

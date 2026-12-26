@@ -130,6 +130,47 @@ const observe = {
       };
     });
   },
+  get focus() {
+    const { focus } = game.state;
+    return focus?.kind === 'ship' ? focus : undefined;
+  },
+  /** Puts a ship in the middle, or the own one, at so many pixels a cell. */
+  lookAt(id: number | undefined, px: number) {
+    const s = id === undefined ? game.ship! : game.view.ships[id];
+    const { cam } = game.scene;
+    game.state.follow = false;
+    cam.center = { x: s.x, y: s.y };
+    cam.scale = px / CELL;
+    game.scene.draw(game.state, performance.now());
+  },
+  lookAtRoom(id: number, px: number) {
+    const s = game.ship!;
+    this.lookAt(undefined, px);
+    game.state.focus = { kind: 'ship', id: game.id, module: id };
+    game.scene.cam.center = toWorld(s, s.pivot, centreOf(s.modules[id]));
+    game.scene.draw(game.state, performance.now());
+  },
+  unfocus() {
+    game.state.focus = undefined;
+  },
+  /** Everything drawn in rooms of some kinds, as text to compare. */
+  picture(id: number, types: ModuleType[]) {
+    const s = game.view.ships[id];
+    const { el, cam } = game.scene;
+    const k = el.width / el.clientWidth;
+    return Object.values(s.modules)
+      .filter((m) => types.includes(m.type))
+      .map((m) => {
+        const { w, h } = boxOf(m);
+        const colors: number[] = [];
+        for (let x = 0.1; x < w; x += 0.1)
+          for (let y = 0.1; y < h; y += 0.1) {
+            const at = cam.project(toWorld(s, s.pivot, { x: (m.x + x) * CELL, y: (m.y + y) * CELL }));
+            colors.push(...el.getContext('2d')!.getImageData(Math.round(at.x * k), Math.round(at.y * k), 1, 1).data);
+          }
+        return colors.join();
+      });
+  },
   world(p: Cell) {
     return screen('map', game.scene.cam.project(p));
   },
