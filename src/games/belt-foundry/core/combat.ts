@@ -2,14 +2,16 @@ import {
   CELL,
   TICK_RATE,
   TURN,
+  crossesArc,
   distance,
   headingTo,
+  isBeam,
   turnBetween,
   wrapHeading,
   type Cell,
 } from '../shared';
 import { STEEL } from './bag';
-import { firstOnLine, inViewOf, spares, type Contact } from './cover';
+import { carried, firstOnLine, inViewOf, spares, type Contact } from './cover';
 import { hurt } from './damage';
 import {
   atPeace,
@@ -20,6 +22,7 @@ import {
   partCentre,
   partOf,
   planOf,
+  shotEnergy,
   steerable,
 } from './hull';
 import { notify } from './notices';
@@ -46,7 +49,7 @@ export function runCombat(state: State) {
   }
   for (const hull of state.hulls) {
     const { guns, interceptors } = planOf(hull);
-    for (const list of [guns, interceptors]) for (const part of list) if (part.timer) part.timer--;
+    for (const list of [guns, interceptors]) for (const part of list) if (part.timer && !isBeam(part.type)) part.timer--;
     if (!guns.length) {
       hull.target = null;
       continue;
@@ -55,7 +58,7 @@ export function runCombat(state: State) {
     if (!(state.tick % LOOK)) hull.target = pickTarget(state, hull);
     const target = hull.target && hullOf(state, hull.target.hull);
     if (target && piloted(state, hull) && !atPeace(state, hull) && !atPeace(state, target))
-      for (const gun of guns) fire(state, hull, gun, target);
+      for (const gun of guns) (isBeam(gun.type) ? shine : fire)(state, hull, gun, target);
   }
   // The same goes for interceptors.
   for (const shot of state.shots) if (shot.result === 'flying') intercept(state, shot);
@@ -181,6 +184,42 @@ function fire(state: State, hull: Hull, gun: Part, target: Hull) {
     result: 'flying',
   });
 }
+/**
+ * A beam shines on for as long as it has a target, energy, somebody at it and nothing in the way. It
+ * stays one shot in the list all that time. What it does and what it takes are spread evenly over
+ * `reload`: after n ticks exactly the nth part of it is done, in whole units. `timer` remembers n, so
+ * going out and coming back on neither wins nor loses anything.
+ */
+function shine(state: State, hull: Hull, gun: Part, target: Hull) {
+  const weapon = defOf(gun).weapon!;
+  if (!manned(state, gun) || gun.energy < shotEnergy(gun.type)) return;
+  const line = lineTo(state, hull, gun, target, hull.target!.part);
+  if (!line || line.cover) return;
+  const all = weapon.reload * TICK_RATE,
+    n = gun.timer % all;
+  const now = (whole: number) => Math.floor(((n + 1) * whole) / all) - Math.floor((n * whole) / all);
+  draw(state, hull, gun, now(weapon.energy));
+  gun.timer = (n + 1) % all;
+  const { part, from, to } = line;
+  let shot = state.shots.find(
+    (s) => s.from.part === gun.id && s.from.hull === hull.id && s.lands === state.tick - 1 && isBeam(s.weapon),
+  );
+  if (!shot) {
+    shot = { id: state.nextShot++, weapon: gun.type, owner: hull.owner, fired: state.tick } as Shot;
+    state.shots.push(shot);
+  }
+  delete shot.struck;
+  delete shot.rock;
+  delete shot.shield;
+  Object.assign(shot, {
+    from: { hull: hull.id, part: gun.id, x: Math.round(from.x), y: Math.round(from.y) },
+    target: { hull: target.id, part: part.id },
+    ...to,
+    lands: state.tick,
+    damage: now(weapon.damage),
+    result: 'flying',
+  } satisfies Partial<Shot>);
+}
 /** Whether a gun can turn far enough from where its front faces. */
 export function bears(hull: Hull, gun: Part, from: Cell, at: Cell): boolean {
   const facing = wrapHeading(hull.heading + (gun.rot * TURN) / 4);
@@ -218,18 +257,20 @@ function placeAt(shot: Shot, tick: number): Cell {
     y: Math.round(shot.from.y + (shot.y - shot.from.y) * share),
   };
 }
-const isBeam = (shot: Shot) => shot.lands <= shot.fired;
-/**
- * What stops a shot in this tick, if anything does. It is the first solid thing
- * on its way, whatever it was aimed at. A beam goes all the way at once, and a
- * projectile that arrives flies on a little.
- */
-function contact(state: State, shot: Shot): Contact | null {
-  const moving = !isBeam(shot);
+/** What a shot covers in this tick. A beam goes all the way at once, and a projectile that arrives flies on a little. */
+function pathOf(state: State, shot: Shot) {
+  const moving = !isBeam(shot.weapon);
   if (moving && shot.fired === state.tick) return null;
-  const start = moving ? placeAt(shot, state.tick - 1) : shot.from;
-  const end = shot.lands <= state.tick ? beyond(shot) : placeAt(shot, state.tick);
-  return firstOnLine(bodiesFor(state, shot.from.hull), start, end, { moving });
+  return {
+    start: moving ? placeAt(shot, state.tick - 1) : shot.from,
+    end: shot.lands <= state.tick ? beyond(shot) : placeAt(shot, state.tick),
+    moving,
+  };
+}
+/** The first solid thing on its way in this tick, whatever it was aimed at. */
+function contact(state: State, shot: Shot): Contact | null {
+  const path = pathOf(state, shot);
+  return path && firstOnLine(bodiesFor(state, shot.from.hull), path.start, path.end, { moving: path.moving });
 }
 /** How far a shot that hits nothing still goes. */
 function beyond({ from, x, y }: Shot): Cell {
@@ -243,7 +284,7 @@ function beyond({ from, x, y }: Shot): Cell {
  */
 function intercept(state: State, shot: Shot) {
   // Beams arrive at once, so there is nothing to stop.
-  if (isBeam(shot)) return;
+  if (isBeam(shot.weapon)) return;
   const met = contact(state, shot);
   if (met?.rock) return;
   const at = met?.at ?? placeAt(shot, state.tick);
@@ -279,8 +320,14 @@ function intercept(state: State, shot: Shot) {
 /** Takes a shot on by one tick. Whatever it meets ends it, so it never hits twice. */
 function travel(state: State, shot: Shot) {
   const met = contact(state, shot);
+  if (soaked(state, shot, met)) return;
   if (!met) {
     if (shot.lands > state.tick) return;
+    // A beam is seen for as far as it goes.
+    if (isBeam(shot.weapon)) {
+      const { x, y } = beyond(shot);
+      Object.assign(shot, { x: Math.round(x), y: Math.round(y) });
+    }
     shot.result = 'missed';
     blame(state, shot);
     return;
@@ -300,12 +347,10 @@ function travel(state: State, shot: Shot) {
     shot.result = 'blocked';
     return;
   }
-  const left = absorb(state, hull, at, shot);
-  shot.result = left ? 'hit' : 'shielded';
-  if (!left) return;
+  shot.result = 'hit';
   const far = Math.max(1, distance(shot.from.x, shot.from.y, at.x, at.y));
   const back = Math.min(far, FLOAT) / far;
-  hurt(state, hull, part, left, {
+  hurt(state, hull, part, shot.damage, {
     x: at.x + (shot.from.x - at.x) * back,
     y: at.y + (shot.from.y - at.y) * back,
   });
@@ -319,18 +364,42 @@ function blame(state: State, shot: Shot, struck?: Hull) {
   }
 }
 
-/** Shields that cover the spot soak up what their stored energy allows. Returns the damage left. */
-function absorb(state: State, hull: Hull, at: Cell, shot: Shot): number {
-  let { damage } = shot;
-  for (const part of planOf(hull).shields) {
-    if (!damage || !manned(state, part)) continue;
-    const { radius, energyPerDamage } = defOf(part).shield!;
-    const centre = partCentre(hull, part);
-    if (distance(centre.x, centre.y, at.x, at.y) > radius) continue;
-    const n = Math.min(damage, Math.floor(part.energy / energyPerDamage));
-    if (n) shot.shield ??= part.id;
-    draw(state, hull, part, n * energyPerDamage);
-    damage -= n;
+/**
+ * Shields stop what crosses their edge from outside, one after the other in the order in which the shot
+ * meets them. Each takes only what is left, as far as its stored energy goes. Only the shields of the
+ * ship it is meant for and of the one it is about to strike count, never those of a bystander. True
+ * when nothing of the shot is left.
+ */
+function soaked(state: State, shot: Shot, met: Contact | null): boolean {
+  const path = pathOf(state, shot);
+  if (!path) return false;
+  const target = hullOf(state, shot.target.hull);
+  for (const hull of new Set([target, met?.hull])) {
+    if (!hull || hull.owner === shot.owner || atPeace(state, hull)) continue;
+    const { shields } = planOf(hull);
+    if (!shields.length) continue;
+    // It was not followed on its way to a ship that only got in between, so that one looks back along the line.
+    const from = hull !== target ? shot.from : path.moving ? carried(hull, path.start) : path.start;
+    const to = met ? met.at : path.end;
+    const edges = shields.flatMap((part) => {
+      const { radius, arc } = defOf(part).shield!;
+      const edge = crossesArc(from, to, partCentre(hull, part), radius, hull.heading + (part.rot * TURN) / 4, arc);
+      return edge ? [{ part, ...edge }] : [];
+    });
+    edges.sort((a, b) => a.share - b.share || a.part.id - b.part.id);
+    for (const { part, at } of edges) {
+      const { energyPerDamage } = defOf(part).shield!;
+      const n = manned(state, part) ? Math.min(shot.damage, Math.floor(part.energy / energyPerDamage)) : 0;
+      if (!n) continue;
+      shot.shield ??= part.id;
+      draw(state, hull, part, n * energyPerDamage);
+      shot.damage -= n;
+      if (shot.damage) continue;
+      Object.assign(shot, { x: Math.round(at.x), y: Math.round(at.y), lands: state.tick, result: 'shielded' });
+      shot.struck = { hull: hull.id, part: part.id };
+      blame(state, shot, hull);
+      return true;
+    }
   }
-  return damage;
+  return false;
 }

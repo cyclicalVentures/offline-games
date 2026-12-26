@@ -3,6 +3,7 @@ import {
   GRID_MAX,
   GRID_MIN,
   MODULES,
+  TICK_RATE,
   cellNumber,
   cellOf,
   cellsOf,
@@ -11,6 +12,7 @@ import {
   frontOf,
   boxOf,
   handlingOf,
+  isBeam,
   isProtected,
   muzzleOf,
   toWorld,
@@ -18,6 +20,7 @@ import {
   type Door,
   type Handling,
   type ModuleDef,
+  type ModuleType,
   type Placed,
 } from '../shared';
 import { KINDS, bag, total, type Bag } from './bag';
@@ -200,6 +203,11 @@ export const energyRoom = (part: Part): number => {
   const { energy, reactor, battery } = defOf(part);
   return energy?.store ?? reactor?.store ?? battery?.store ?? 0;
 };
+/** The least energy with which a gun does anything: one shot, or a moment of a beam. */
+export function shotEnergy(type: ModuleType): number {
+  const { energy, reload } = MODULES[type].weapon!;
+  return isBeam(type) ? Math.ceil(energy / (reload * TICK_RATE)) : energy;
+}
 /** Draws energy by the second. Fractions add up until they make a whole unit. */
 export function sip(state: State, hull: Hull, part: Part, perSecond: number): boolean {
   if (part.energy <= 0) return false;

@@ -96,7 +96,7 @@ export function reachOf(placed: Placed): Reach | null {
   if (weapon) return { from: muzzleOf(placed), radius: weapon.range / CELL, heading, arc: weapon.arc };
   if (!shield) return null;
   const { x, y, w, h } = boxOf(placed);
-  return { from: { x: x + w / 2, y: y + h / 2 }, radius: shield.radius / CELL, heading, arc: ALL_ROUND };
+  return { from: { x: x + w / 2, y: y + h / 2 }, radius: shield.radius / CELL, heading, arc: shield.arc };
 }
 
 /**

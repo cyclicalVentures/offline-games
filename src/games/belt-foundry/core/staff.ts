@@ -1,6 +1,6 @@
 import { isProject } from '../shared';
 import { STEEL } from './bag';
-import { defOf, hullOf, planOf, working } from './hull';
+import { defOf, hullOf, planOf, shotEnergy, working } from './hull';
 import { ENGAGED, RANK } from './rules';
 import type { Bot, Hull, Part, State } from './state';
 
@@ -46,8 +46,8 @@ export function staffScore(state: State, hull: Hull, part: Part): number | null 
   if (def.weapon || def.shield) {
     if (!inFight(state, hull)) return null;
     // An empty gun has no use for its operator until somebody brings what it needs.
-    const { energy = 1, steel = 0 } = def.weapon ?? {};
-    return part.energy >= energy && (!steel || part.input![STEEL] >= steel) ? 3500 + rank : 1000 + rank;
+    const steel = def.weapon?.steel ?? 0;
+    return part.energy >= (def.weapon ? shotEnergy(part.type) : 1) && (!steel || part.input![STEEL] >= steel) ? 3500 + rank : 1000 + rank;
   }
   if (isProject(part.type)) return 3000 + rank;
   if (def.sight) return 600 + rank;

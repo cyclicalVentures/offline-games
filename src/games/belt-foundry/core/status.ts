@@ -3,7 +3,7 @@ import { BATCHES, KINDS, STEEL } from './bag';
 import { bestStore, freeIn, sources, takeable, type Claims } from './claims';
 import { covered } from './combat';
 import { FAR, stepsBetween, walkTo } from './floor';
-import { cellNumbers, defOf, planOf, sound, steerable, working } from './hull';
+import { cellNumbers, defOf, planOf, shotEnergy, sound, steerable, working } from './hull';
 import { hasInputs, hasSpace, haveOf, backlog } from './industry';
 import { serviceOf } from './moves';
 import { isRock } from './physics';
@@ -69,7 +69,7 @@ export function statusOf(state: State, hull: Hull, part: Part, claims: Claims): 
   const recipe = part.fab ? part.fab.good : null;
   if (def.energy && (!part.fab || recipe !== null)) {
     // What one shot takes, or soaking up one point of damage. A little less than that is of no use.
-    const need = Math.max(1, def.weapon?.energy ?? def.shield?.energyPerDamage ?? 1);
+    const need = Math.max(1, (def.weapon && shotEnergy(part.type)) ?? def.shield?.energyPerDamage ?? 1);
     if (part.energy < need)
       blockers.push({ code: 'noEnergy', stored: part.energy, need, supply: energySupply(hull, part, claims) });
   }

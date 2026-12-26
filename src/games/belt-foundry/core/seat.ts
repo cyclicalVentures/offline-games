@@ -5,6 +5,7 @@ import {
   TICK_RATE,
   distance,
   flightTime,
+  isBeam,
   headingTo,
   wrapHeading,
   type ActView,
@@ -588,7 +589,7 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims): OwnMod
   if (def.weapon) {
     const aim = aimOf(state, hull, part);
     if (aim !== undefined) view.aim = aim;
-    if (part.timer) view.ready = state.tick + part.timer;
+    if (part.timer && !isBeam(part.type)) view.ready = state.tick + part.timer;
   }
   if (part.hp < def.integrity) {
     const gone = lacks(state, part);
