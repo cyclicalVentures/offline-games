@@ -16,6 +16,7 @@ import {
 } from './claims';
 import { defOf, energyRoom, hullOf, planOf, sound, steerable, working } from './hull';
 import { hasInputs, underLimit } from './industry';
+import { inPieces } from './floor';
 import { carriedFrom, carriedIn, lockGap } from './moves';
 import { BATCHES_KEPT, LOW, RANK, TOGETHER, TRIP } from './rules';
 import { inFight } from './staff';
@@ -369,13 +370,15 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
         want.forEach((n, g) => {
           if (n <= 0) return;
           let from = ghost.lost && site === hull ? aboard(g) : [];
-          if (!from.length) {
-            from = (ghost.lost ? [site, ...others] : others)
-              .filter((h) => inHull(h, g, core))
-              .flatMap((h) => sources(h).filter((p) => freeIn(claims, p, g) > 0).map((p) => at(h, p)));
+          let first = from.length;
+          // In a ship in pieces, what is aboard may lie where nobody gets to it.
+          if (!first || inPieces(planOf(hull))) {
+            for (const h of ghost.lost ? [site, ...others] : others)
+              if ((h !== hull || !first) && inHull(h, g, core)) from.push(...sources(h).filter((p) => freeIn(claims, p, g) > 0).map((p) => at(h, p)));
             if (inDepot(g, core)) from.push('depot');
           }
-          // A ship in pieces may have no room for them that anybody gets to, but the gap can be closed with them.
+          first ||= from.length;
+          // Loose goods come last. A ship in pieces may have no room for them that anybody gets to, but they can close the gap.
           if (ghost.lost && site === hull) from.push(...loose.filter((l) => l.pile.good === g).map((l) => ({ pile: l.pile.id })));
           if (!from.length) return;
           for (let i = 0; i < 4 && i * CARRY < n; i++)
@@ -388,6 +391,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
               from: null,
               to: { hull: site.id, ghost: ghost.id },
               sources: from,
+              ...(first && first < from.length ? { first } : {}),
             });
         });
         begun++;
