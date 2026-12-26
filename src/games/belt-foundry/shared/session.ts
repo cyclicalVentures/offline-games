@@ -142,6 +142,8 @@ export interface SaveSlot {
   phase: SessionPhase;
   /** Set when the slot cannot be opened, with the reason in words. */
   problem: string;
+  /** What to know before opening it, or empty. */
+  note: string;
 }
 
 export interface OpenOptions {

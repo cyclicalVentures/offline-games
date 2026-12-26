@@ -558,14 +558,86 @@ describe('seats', () => {
     const order = { n: saved.checkpoint!.after + 1, tick: saved.checkpoint!.tick + 1, action: null };
     const problem = 'That match was saved by another version of the game.';
     expect(await leave(RULES, [order])).toMatchObject({ match: 'table', problem: '' });
-    // Another shape of match never opens. A complete copy from other rules does, unless orders came after it.
-    for (const slot of [await leave(schema - 1 + '.' + rules), await leave(schema + '.0', [order])]) {
-      expect(slot).toMatchObject({ match: 'table', problem });
-      await expect(table.reopenHost()).rejects.toThrow(problem);
-    }
-    expect(await leave(schema + '.0', [])).toMatchObject({ match: 'table', problem: '' });
+    // Another shape of match never opens. A complete copy from other rules does.
+    expect(await leave(schema - 1 + '.' + rules)).toMatchObject({ match: 'table', problem, note: '' });
+    await expect(table.reopenHost()).rejects.toThrow(problem);
+    expect(await leave(schema + '.0', [order])).toMatchObject({ problem: '', note: expect.stringMatching(/^Goes back 1 s,/) });
+    expect(await leave(schema + '.0', [])).toMatchObject({ match: 'table', problem: '', note: '' });
     await table.reopenHost();
     expect(table.host.phase).toBe('playing');
+  });
+
+  it('go back to the last full copy when the app was ended in the middle of play and then updated', async () => {
+    const table = openTable();
+    await table.start();
+    const { store } = table.phones.host;
+    const name = async (who: 'host' | 'guest', name: string) => {
+      const phone = table[who];
+      const answer = follow(phone.send({ type: 'rename', ship: first(phone.view), name }));
+      await table.advance(5);
+      expect(answer.value).toMatchObject({ ok: true });
+    };
+    const names = () => Object.values(matchOf(table).hulls).map((h) => h.name).slice(0, 2);
+    /** The page is gone without a word, as when somebody swipes the app away. */
+    const die = async () => {
+      const row = (await store.load('table'))!;
+      (table.host as unknown as { stops: (() => void)[] }).stops.forEach((stop) => stop());
+      table.road.lose();
+      await table.advance(3);
+      // A page that is gone does not write a full copy because of the lost connection.
+      await store.remove('table');
+      await store.commit('table', { slot: row.slot, checkpoint: row.checkpoint!, journal: row.journal });
+    };
+    const back = async () => {
+      await table.reopenHost();
+      await table.pair();
+      await table.advance(3);
+      table.host.resume();
+      table.guest.resume();
+      await table.advance(60);
+      expect([table.host.pause, table.guest.pause]).toEqual([null, null]);
+    };
+    await name('guest', 'Before');
+    // Full copies come every 15 seconds.
+    const copied = async () => (await store.load('table'))!.checkpoint!;
+    const old = await copied();
+    while ((await copied()).tick === old.tick) await table.advance(10);
+    await table.advance(70);
+    await name('guest', 'After');
+    await name('host', 'Later');
+    await die();
+    const row = (await store.load('table'))!;
+    const { tick } = row.checkpoint!;
+    const lost = row.journal.at(-1)!.tick - tick;
+    expect(row.journal.filter((e) => e.action)).toHaveLength(2);
+    expect(lost).toBeGreaterThan(60);
+    expect(lost).toBeLessThanOrEqual(150);
+    const rules = RULES.split('.')[0] + '.0';
+    await store.commit('table', { slot: { ...row.slot, rules }, checkpoint: { ...row.checkpoint!, rules } });
+    const [slot] = await savesIn(store);
+    expect(slot).toMatchObject({ problem: '', note: `Goes back ${Math.ceil(lost / 10)} s, to the last full save before the update` });
+
+    await table.reopenHost();
+    expect(matchOf(table).tick).toBe(tick);
+    // What came after the copy never happened, for everybody.
+    expect(names()[1]).toBe('Before');
+    await table.pair();
+    await table.advance(3);
+    expect(table.guest.view!.ships[first(table.guest.view)].name).toBe('Before');
+    expect(table.guest.pending).toEqual([]);
+    // Nothing of the old orders is left over: a second end of the app loses nothing any more.
+    table.host.resume();
+    table.guest.resume();
+    await table.advance(60);
+    await name('guest', 'Once more');
+    await name('host', 'Me too');
+    const now = JSON.stringify(matchOf(table).hulls.map((h) => [h.id, h.name]));
+    await die();
+    expect((await savesIn(store))[0]).toMatchObject({ problem: '', note: '' });
+    await back();
+    expect(JSON.stringify(matchOf(table).hulls.map((h) => [h.id, h.name]))).toBe(now);
+    await name('guest', 'And on');
+    await settled(table);
   });
 
   it('open in one window at a time', async () => {

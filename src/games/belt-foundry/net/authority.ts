@@ -51,8 +51,12 @@ export class Authority {
     const state = JSON.parse(checkpoint.state) as State;
     const authority = new Authority(state, checkpoint.seats, slot, store);
     authority.entry = checkpoint.after;
+    // Under other rules the orders after the full copy would lead somewhere else. The match goes on from the copy, and
+    // the next one takes the place of those orders, so their numbers are used up.
+    const old = goesBack(row) > 0;
+    if (old) authority.entry = journal.at(-1)!.n;
     // The same steps and commands in the same order lead to the same match.
-    for (const { n, tick, action } of journal) {
+    else for (const { n, tick, action } of journal) {
       while (state.tick < tick) step(state);
       if (action) {
         const { envelope, receipt } = action;
@@ -203,17 +207,22 @@ export class Authority {
   }
 }
 
+interface Saved {
+  checkpoint: Checkpoint | null;
+  journal: readonly Entry[];
+}
+/** Why this build cannot open a saved match, or nothing. A full copy of the same shape keeps working under changed rules. */
+export function problemOf({ checkpoint }: Saved): string {
+  const rules = checkpoint?.rules;
+  return !rules || rules === RULES || rules.startsWith(SCHEMA + '.') ? '' : 'That match was saved by another version of the game.';
+}
 /**
- * Why this build cannot open a saved match, or nothing. A full copy keeps
- * working under changed rules, but orders stored after it would no longer lead
- * to the same match.
+ * Ticks of play that opening this match leaves out, at most one distance between full copies. That happens only when the
+ * app was ended in the middle of play and then updated: whoever leaves, pauses or goes to another app writes a full copy.
  */
-export function problemOf(row: { checkpoint: Checkpoint | null; journal: readonly Entry[] }): string {
-  const rules = row.checkpoint?.rules;
-  if (!rules || rules === RULES) return '';
-  return row.journal.length || !rules.startsWith(SCHEMA + '.')
-    ? 'That match was saved by another version of the game.'
-    : '';
+export function goesBack({ checkpoint, journal }: Saved): number {
+  if (!checkpoint?.rules || checkpoint.rules === RULES || !journal.length) return 0;
+  return Math.max(1, journal.at(-1)!.tick - checkpoint.tick);
 }
 
 /** Checks everything about a command that does not depend on the match. */
