@@ -359,7 +359,7 @@ async function trade() {
     [before.cash - expected.cash, 0, 7, before.inventory, 0, receipt.tick, false],
   );
   assert.equal(first.book.depth.asks[0], before.book.depth.asks[0] - 7);
-  await tap(guest, 'pickup:iron');
+  await guest.locator('[data-do^="pickup:iron:"]').first().tap();
   assert.equal(await guest.locator('[name=amount]').inputValue(), '7');
   assert(await button(guest, 'sendTransfer').isDisabled());
   await capture(guest, 'wifi-depot');
@@ -682,7 +682,7 @@ async function fabrication() {
   await key('close');
   await ticket(2, 'carbon');
   await key('submit');
-  await key('pickup:carbon');
+  await guest.locator('[data-do^="pickup:carbon:"]').first().tap();
   await key('sendTransfer');
   await key('close');
   await inspect();
@@ -769,7 +769,7 @@ async function production() {
     .locator('.toast')
     .filter({ hasText: /Filled 7/ })
     .waitFor();
-  await tap(guest, 'pickup:iron');
+  await guest.locator('[data-do^="pickup:iron:"]').first().tap();
   assert.equal(await guest.locator('[name=amount]').inputValue(), '7');
   assert(await button(guest, 'sendTransfer').isDisabled());
   await tap(guest, 'approach');

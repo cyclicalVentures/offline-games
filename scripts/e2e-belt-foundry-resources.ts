@@ -211,7 +211,7 @@ try {
     await key('floor:inventory');
     const now = await p.evaluate(() => window.watchBelt.view.me);
     assert.match(await text('.inventory .trade-head'), new RegExp('You have ' + now.owned.iron + '$'));
-    assert.match(await text('.where'), new RegExp('Depot ' + now.depot.stations[0].stock.iron));
+    assert.match(await text('.where'), new RegExp('Depot 1\\s+' + now.depot.stations[0].stock.iron));
     assert(now.cash < before.cash);
 
     // Where the ore is: nearest first, exact in sight, only the kind out of sight.

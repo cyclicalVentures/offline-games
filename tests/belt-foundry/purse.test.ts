@@ -102,8 +102,11 @@ describe('the orders a rival can give', () => {
     // Two looks later there is one order, and that is the most important one: where to go.
     while (state.tick < 60) step(state);
     const list = decide(viewFor(state, 0), mind);
-    expect(list.map((c) => c.type)).toEqual(['mine']);
-    expect(mind.errand).toMatchObject({ kind: 'mine', target: (list[0] as { rock: number }).rock });
+    expect(list).toHaveLength(1);
+    const [order] = list;
+    // With enough steel for its first rooms it may look for other ore first.
+    if (order.type === 'mine') expect(mind.errand).toMatchObject({ kind: 'mine', target: order.rock });
+    else expect([order.type, mind.errand.kind]).toEqual(['move', 'scout']);
   });
 
   it('do not let anything wait for ever, also when there are never more than two left', () => {
@@ -169,7 +172,8 @@ describe('the orders a rival can give', () => {
     const [hull] = state.hulls;
     const { x, y } = state.world.stations[0];
     Object.assign(hull, { x: x + 90_000, y, route: [], vx: 0, vy: 0 });
-    scene.give(hull, { ice: 110 });
+    scene.strip(hull);
+    scene.give(hull, { steel: 40, wire: 20, polymer: 10, wafer: 8, ice: 110 });
     scene.ok({ type: 'visitDepot', ship: hull.id, station: null, queue: false }, 0);
     const mind = newMind();
     Object.assign(mind, { ship: hull.id, errand: { kind: 'depot', target: 0, since: state.tick }, purse: { have: 40, tick: state.tick, late: 0 } });
