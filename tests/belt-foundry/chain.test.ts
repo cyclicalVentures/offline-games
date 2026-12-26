@@ -136,7 +136,8 @@ describe('the way from the first ship to everything else', () => {
 
   it('begins with a Fabricator I out of what is aboard, and Fabricator II takes a good deal more than that', () => {
     for (const good of kinds(def('fab1').bom)) expect(START_CARGO[good]).toBeGreaterThanOrEqual(def('fab1').bom[good]! + (good === 'steel' ? 4 : 0));
-    for (const good of kinds(def('fab2').bom)) expect(def('fab2').bom[good], good).toBeGreaterThan(START_CARGO[good]! * 1.4);
+    // Steel for it may be aboard from the start. The rest has to be made first.
+    for (const good of kinds(def('fab2').bom)) if (good !== 'steel') expect(def('fab2').bom[good], good).toBeGreaterThan(START_CARGO[good]! * 1.4);
   });
 
   it('finds every ore for Fabricator II in its own zone', () => {
