@@ -157,6 +157,14 @@ describe('moving several rooms', () => {
     { type: 'quarters', x: 3, y: 0, rot: 3 },
   ];
   const some = new Set([ship[1], ship[2], ship[4]]);
+  it('may stand loose or behind a nozzle for now, which is said and cannot be applied', () => {
+    const short = ship.slice(0, 4);
+    const behind = shift(short, new Set([short[1]]), { x: -4, y: 0 });
+    expect(behind.problem).toBe('');
+    expect(validate(behind.next, 'refit', short).problem).toMatch(/^Keep 2 cells behind the thruster free/);
+    const loose = shift(ship, some, { x: 4, y: 6 });
+    expect(validate(loose.next, 'refit', ship).problem).toMatch(/Join/);
+  });
   it('keeps every room, its turn, its place in the group and its order', () => {
     const { next, moved, problem } = shift(ship, some, { x: 4, y: 6 });
     expect(problem).toBe('');

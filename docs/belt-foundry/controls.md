@@ -26,7 +26,8 @@ Since 0.15.0 every part can be painted, not only corridors and plating.
 
 - The button with the dashed frame turns it on, and **Done** turns it off. Then a tap adds a room or takes it out, and a drag over empty cells draws a box around rooms. They get a frame together.
 - Drag one of them and all move by the same cells. They keep their numbers, how they are turned and what is in them, and cost nothing again.
-- It is all or none. If one would lie on another room, leave the grid, block a nozzle or is damaged, none moves, and the line below says which one and why.
+- It is all or none. If one would lie on another room, would leave the grid, or is damaged, none moves, and the line below says which one and why.
+- Rooms that come loose from the corridors, or stand in front of a nozzle, may be put down, as with a single room. They are red, the line says what is wrong, and Apply stays off until it is put right.
 - The whole move is one step of Undo, and what was selected stays selected.
 
 ![A new part above the grid](screenshots/controls/drag.webp)
