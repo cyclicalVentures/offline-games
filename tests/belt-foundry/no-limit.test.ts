@@ -11,7 +11,7 @@ import { Scene, at, g } from './scene';
 function factory() {
   const scene = new Scene();
   const hull = scene.hull();
-  scene.give(hull, { steel: 60, wire: 20, polymer: 20, wafer: 20 });
+  scene.give(hull, { wire: 20, polymer: 20, wafer: 20 });
   const row = Array.from({ length: 9 }, (_, i) => at('corridor', -5 + i, 3));
   expect(scene.add(hull, ...row, at('fab1', -5, 4))).toMatchObject({ ok: true });
   scene.strip(hull);

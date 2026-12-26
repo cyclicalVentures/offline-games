@@ -71,8 +71,10 @@ describe('how far a ship sees', () => {
     state.corps[1].mind = null;
     const [mine, theirs] = [scene.hull(0), scene.hull(1)];
     scene.run(100);
-    const { radius } = scene.view(1).ships[theirs.id];
+    // The rival has built something by now, so its ship is the larger one.
+    const size = (which: 'min' | 'max') => Math[which](scene.view(0).ships[mine.id].radius, scene.view(1).ships[theirs.id].radius);
     const far = (cells: number) => {
+      const radius = size(cells > 150 ? 'max' : 'min');
       put(state, mine, 0, 400 * CELL);
       put(state, theirs, cells * CELL + radius, 400 * CELL);
       scene.run(2);

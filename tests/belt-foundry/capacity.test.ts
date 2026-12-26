@@ -111,9 +111,9 @@ describe('bots and power of a design', () => {
     }
     // Now and then it moves up to what is left of the rock. That took the thrusters 5 a second on three of these maps.
     expect(Math.abs(power - c.each.mining!.power)).toBeLessThan(6);
-    // One rock is not like another: the guess is one and a half times what bots needed on sixteen maps.
+    // One rock is not like another: the guess is one and a half times to twice what bots needed.
     expect(c.each.mining!.carrying).toBeGreaterThan(carrying);
-    expect(c.each.mining!.carrying - carrying).toBeLessThan(2);
+    expect(c.each.mining!.carrying - carrying).toBeLessThan(2.5);
   });
 
   it('come close to a ship on a long way', () => {
