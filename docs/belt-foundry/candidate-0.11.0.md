@@ -1,4 +1,4 @@
-# Belt Foundry 0.10.2, candidate
+# Belt Foundry 0.11.0, candidate
 
 For Kenneth, Fenix and whoever signs it. Branch `belt-foundry/crew-and-battery` on the `cyclicalVentures` fork. It starts from the frozen 0.10.1 (`a944e5e`), which stays as it is. The commit to sign is in the report that comes with this page.
 
@@ -12,7 +12,7 @@ For Kenneth, Fenix and whoever signs it. Branch `belt-foundry/crew-and-battery` 
 | A battery room that keeps energy close to where it is used | [The battery room](#the-battery-room) |
 | Thrust to weight as a third number above the grid of the ship builder | [Three numbers in the builder](#three-numbers-in-the-builder) |
 
-`CONTRACT` is 8 and `RULES_VERSION` 15, so phones with 0.10.1 and 0.10.2 refuse each other with a message that asks for the update. Saved matches of 0.10.x open and go on, from then on with the new rules.
+`CONTRACT` is 8 and `RULES_VERSION` 15, so phones with 0.10.1 and 0.11.0 refuse each other with a message that asks for the update. Saved matches of 0.10.x open and go on, from then on with the new rules.
 
 ## Bots go where they are needed
 
@@ -57,7 +57,7 @@ The same ships did the same work with the old and the new rule:
 - It makes nothing. Bots fill it from reactors and take from it.
 - "Make sure bots draw from it with priority": whoever needs energy gets it from the nearest charged battery room that can be reached. Only when there is none, a reactor is used.
 - It is filled last, with what modules do not need right now, and never from another battery room.
-- If it is destroyed, the energy in it is gone, like in a reactor. Damaged ones still give and take.
+- If it is destroyed, the energy in it is gone, like in a reactor. One that is switched off or badly damaged still gives what it holds, but is not filled.
 - The panel of a ship says what the battery rooms hold apart from what the reactors make each second.
 
 What it is worth, in a long ship with one reactor and 20 bots at the back and the guns 18 cells in front. Shots in a fight of 90 s:

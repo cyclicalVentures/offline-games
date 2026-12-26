@@ -83,7 +83,7 @@ The match runs at 10 ticks a second. These numbers are unchanged since 0.9.0.
 - Until 0.9.4 every ship handed out jobs every 3 ticks, whether anything had changed or not. A bot that was done waited for that, and often set off for its bunk first.
 - Now a ship does it in the very tick in which something makes new work: a bot is free, a store has space for another packet, a reactor has one ready, a batch is done, something is damaged, ordered or floats beside it. The bot sets off in the same tick. See `core/looks.ts`.
 - If nothing changed, nothing is worked out again. Every ship still looks once a second anyway, in case something was missed.
-- What matters most, the ageing of requests and all reservations are the same as before. Until 0.10.1 a fixed share of the bots was kept for carrying, 35 percent and at least two. Since 0.10.2 none is, see [candidate-0.10.2.md](candidate-0.10.2.md#bots-go-where-they-are-needed).
+- What matters most, the ageing of requests and all reservations are the same as before. Until 0.10.1 a fixed share of the bots was kept for carrying, 35 percent and at least two. Since 0.11.0 none is, see [candidate-0.11.0.md](candidate-0.11.0.md#bots-go-where-they-are-needed).
 
 ## Light and heavy
 
