@@ -50,7 +50,7 @@ import {
 import { handlingNow, running } from './flight';
 import { cellNumbers, defOf, energyRoom, hullOf, hullsOf, partCentre, partOf, planOf, sound, steerable } from './hull';
 import { digging, haveOf } from './industry';
-import { cellUnder } from './moves';
+import { carriedIn, cellUnder } from './moves';
 import { botClaims, depth, depthOf, ordersOf } from './market';
 import { reservedFor, type Reserved } from './building';
 import { isStill } from './refit';
@@ -266,7 +266,7 @@ function transfers(state: State, corp: Corp, claims: Claims): View['me']['transf
         source
           ? sources(source).some((p) => freeIn(claims, p, g) > 0)
           : state.accounts[corp.seat].stock[g] > state.accounts[corp.seat].held[g];
-      const fits = (g: number) => (target ? !!bestStore(target, claims, g) : true);
+      const fits = (g: number) => (target ? !!bestStore(target, claims, g, carriedIn(target)) : true);
       if (![source, target].some((h) => h && planOf(h).airlocks.some(sound))) how = 'noAirlock';
       else if (!reach) how = 'outOfRange';
       else if (![source, target].some((h) => h && crewOf(state, h).length)) how = 'noBots';
