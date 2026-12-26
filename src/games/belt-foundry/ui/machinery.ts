@@ -147,7 +147,7 @@ function warehouse(p: Shop) {
   p.rect(0, 0, 300, 200, STORE);
   for (const { x, y, w, h } of BAYS) {
     const [l, t, r, b] = [x * 100, y * 100, (x + w) * 100, (y + h) * 100];
-    p.rect(l, t, w * 100, h * 100, '#3a4c5c', 4);
+    p.rect(l, t, w * 100, h * 100, '#42566a', 4);
     const q = 9;
     p.stroke(
       `M${l + 2} ${t + q}V${t + 2}H${l + q} M${r - q} ${t + 2}H${r - 2}V${t + q} M${r - 2} ${b - q}V${b - 2}H${r - q} M${l + q} ${b - 2}H${l + 2}V${b - q}`,

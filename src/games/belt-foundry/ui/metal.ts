@@ -15,7 +15,7 @@ export const HALL = '#8ba6b2',
   FLOOR = '#76929f',
   BASE = '#34495b',
   /** Darker than every way to walk along, so that a store reads as one room and its goods stand out. */
-  STORE = '#46596a';
+  STORE = '#53697a';
 
 export class Shop {
   constructor(readonly c: CanvasRenderingContext2D) {

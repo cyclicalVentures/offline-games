@@ -3,13 +3,6 @@ import type { ShipId } from './units';
 import { PACE } from './units';
 import type { BotPlace } from './view';
 
-/** Ticks to pick up or put down a load. */
-export const HANDLE = 4;
-/** At least this many bots, and this share of them, stay free to carry things. */
-export const HAULERS = { least: 2, share: 0.35 };
-/** How many bots of a crew may stand at posts at once. Someone always flies the ship and minds the reactor, even beyond that. */
-export const operatorsFrom = (crew: number) => Math.max(0, crew - Math.max(HAULERS.least, Math.floor(crew * HAULERS.share)));
-
 /** Where to draw a bot. `x`, `y` are cells on the hull grid aboard a ship, and world units outside. */
 export interface BotSpot extends Cell {
   ship: ShipId | null;

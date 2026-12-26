@@ -22,7 +22,7 @@ import { GUARD } from '../../src/games/belt-foundry/core/rivals/guard';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { ink } from '../../src/games/belt-foundry/ui/atlas';
-import { FLOOR, HALL } from '../../src/games/belt-foundry/ui/metal';
+import { FLOOR, HALL, STORE } from '../../src/games/belt-foundry/ui/metal';
 import { GAP, areasOf, doorway, partitions, type Wall } from '../../src/games/belt-foundry/ui/partitions';
 import { hasCutOff, regionsOf } from '../../src/games/belt-foundry/ui/paths';
 import { ROOMY } from '../belt-foundry-ui-rooms';
@@ -140,7 +140,11 @@ describe('walls and doors', () => {
       });
       return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };
-    for (const floor of [HALL, FLOOR]) expect((light(floor) + 0.05) / (light(ink) + 0.05)).toBeGreaterThan(5);
+    const contrast = (a: string, b: string) => (light(a) + 0.05) / (light(b) + 0.05);
+    for (const floor of [HALL, FLOOR]) expect(contrast(floor, ink)).toBeGreaterThan(5);
+    // A store is darker than what leads to it, and its walls still show.
+    expect(contrast(STORE, ink)).toBeGreaterThan(3);
+    expect(contrast(HALL, STORE)).toBeGreaterThan(2);
   });
 });
 

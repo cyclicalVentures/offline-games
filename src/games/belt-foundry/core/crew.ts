@@ -1,4 +1,4 @@
-import { CARRY, CELL, HANDLE, PACKET, operatorsFrom } from '../shared';
+import { CARRY, CELL, PACKET } from '../shared';
 import { BATCHES, KINDS, bag, type Bag } from './bag';
 import {
   bestStore,
@@ -19,7 +19,7 @@ import { SAFETY, isFree, signOf } from './looks';
 import { cellUnder, find, goTo, halt, restSpot, timeTo, waysIn, worldOf } from './moves';
 import { needsOf, type Need } from './needs';
 import { drop } from './rocks';
-import { AGEING, BATCHES_KEPT, MENDED_AT_ONCE, MENDING } from './rules';
+import { AGEING, BATCHES_KEPT, HANDLE, HAULERS, MENDED_AT_ONCE, MENDING } from './rules';
 import { crewOf, staffScore, vital } from './staff';
 import { accepts, put, roomFor, stackOf, take } from './store';
 import type { Act, Bot, Corp, Hull, Job, Part, Spot, State, Transfer } from './state';
@@ -516,7 +516,7 @@ function staffPosts(state: State, hull: Hull, crew: Bot[], idle: Bot[], claims: 
     if (score !== null) wants.push({ part, score });
   }
   wants.sort((a, b) => b.score - a.score || a.part.id - b.part.id);
-  const most = operatorsFrom(crew.length);
+  const most = crew.length - Math.max(HAULERS.least, Math.floor(crew.length * HAULERS.share));
   let used = 0;
   const kept = new Set<number>();
   for (const { part } of wants) {

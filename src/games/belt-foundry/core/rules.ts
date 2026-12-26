@@ -6,6 +6,8 @@ import { CELL, CREDIT, ticks, type MadeGood, type RawGood, type Stock } from '..
  */
 
 // Bots
+/** Ticks to pick up or put down a load. */
+export const HANDLE = 4;
 /** World units a bot flies outside in a second, on top of the speed of the ship it goes to. */
 export const FLIGHT = 9 * CELL;
 /** A leg outside is aimed again after this long, because ships move. */
@@ -14,6 +16,8 @@ export const LEG = ticks(1.5);
 export const RANK = { low: -300, medium: 0, high: 300 } as const;
 /** A request that waits gains this much each second, up to a point. */
 export const AGEING = { each: 12, most: 420 };
+/** At least this many bots, and this share of them, stay free to carry things. */
+export const HAULERS = { least: 2, share: 0.35 };
 /** Operators stay this long after their module last had something to do. */
 export const LINGER = ticks(8);
 /** Ticks of work for each point of strength a bot gives back to a damaged module, and how many in one go. */
