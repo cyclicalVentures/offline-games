@@ -114,7 +114,9 @@ export class AudioIO {
     if (this.ctx !== ctx || !this.stream) throw new Error('Microphone start cancelled.');
     // Without a tap a browser may hold playback back until the microphone is open, or altogether.
     if (ctx.state !== 'running') {
-      await Promise.race([ctx.resume(), new Promise(resolve => setTimeout(resolve, 1500))]);
+      // After a tap it is only slow, for instance with a Bluetooth speaker.
+      const patience = navigator.userActivation?.hasBeenActive === false ? 1500 : 3000;
+      await Promise.race([ctx.resume(), new Promise(resolve => setTimeout(resolve, patience))]);
       if (this.ctx !== ctx) throw new Error('Microphone start cancelled.');
       if ((ctx.state as AudioContextState) !== 'running') throw new NeedsTap('Tap to start the sound.');
     }
