@@ -68,6 +68,13 @@ What firing takes, next to what a ship makes and uses anyway:
 - While Move is dragged, the same lines lie around the ghost at the target, turned the way the ship will face there. It is only drawn: the order that is sent, collisions and the host stay as they are.
 - Nothing is shown for ships of others.
 
+**A light beam on the first ship.** Kenneth: "Intro / starter ship should start with a small beam weapon as well."
+
+- The same light beam at the same place on every ship a match starts with, for people and rivals and in solo practice. It takes one bot and about 17 energy a second, but only while it fires.
+- It is part of the first ship like the drill is, so nobody pays for it and it counts in the balance of goods from tick 0.
+- The tutorial keeps its order: mine, make parts, build, how to win. A target to practice on comes as an extra that can be skipped. It belongs to practice only, gives nothing, takes nothing from the match, and shows how a bot walks to the gun and others bring energy.
+- Saved matches keep the ships they have. Only new matches start with it.
+
 ## To test
 
 - Equal money, equal width, equal crew, each gun against each, with and without shields and interceptors, at four distances, three headings and both sides.
@@ -77,3 +84,4 @@ What firing takes, next to what a ship makes and uses anyway:
 - Whole matches for pace: when heavy guns appear, how long a race takes, how much steel goes into firing.
 - Saves in the middle of a beam, guests, pause, coming back, tick time and bytes.
 - Coverage on the map: pictures at several zooms on both phone sizes, the angles measured in the picture against `bears` and the shield rule, a drag by touch with the ghost turned, the order that is sent compared with the switch on and off, and the time it takes to draw.
+- The first ship with a beam: joined, staffed and supplied, the same for all seats, the first ten minutes and whole matches against the start without it, early attacks by rivals, old saves unchanged, practice target used and skipped, saved and resumed in the middle.
