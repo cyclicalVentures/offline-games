@@ -149,7 +149,10 @@ export function survey(view: View, mind: Mind): Survey | null {
   // A rival from before it kept these has nothing to remember.
   mind.hauls ??= {};
   mind.sizes ??= {};
-  const own = Object.entries(view.ships).filter((e): e is [string, OwnShipView] => e[1].own && !e[1].derelict && e[1].activity !== 'foundation');
+  const mine = Object.entries(view.ships).filter((e): e is [string, OwnShipView] => e[1].own && !e[1].derelict && e[1].activity !== 'foundation');
+  // Without a crew a ship does nothing any more, however big it is, as long as there is another one that has some.
+  const manned = mine.filter(([, ship]) => ship.crew.bots);
+  const own = manned.length ? manned : mine;
   if (!own.length) return null;
   const size = (ship: OwnShipView) => Object.keys(ship.modules).length;
   const [key, ship] = own.reduce((a, b) => (Number(b[0]) === mind.ship || size(b[1]) > size(a[1]) + 6 ? b : a));
