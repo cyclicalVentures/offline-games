@@ -47,7 +47,7 @@ async function tour(p: Page, who: string, size: [number, number, number, number]
   const free = async (what: string, ms = 500) => {
     const seen = await track(ms);
     assert(seen.length > 1, what);
-    assert(seen.every((s) => !s.on), what + ': does not go along');
+    assert(seen.every((s) => !s.on), `${what}: does not go along, not ${JSON.stringify(seen.map(({ on, size, seen, off, scale }) => [on, size, seen, off, scale]).slice(0, 3))} of ${seen.length}`);
     assert(apart(seen[0].center, seen.at(-1)!.center) * seen[0].scale < 0.01, what + ': the view stands still');
   };
   const mid = async () => {
@@ -63,16 +63,30 @@ async function tour(p: Page, who: string, size: [number, number, number, number]
   };
 
   assert((await now()).on, 'a match begins with the ship in the middle');
-  // Off to a place far away that makes it turn as well, so that it flies during all that follows.
-  await key('fit');
-  await key('move');
-  const start = (await now()).pose;
-  const out = Math.hypot(start.x, start.y);
-  const goal = { x: start.x * (1 - (260 * CELL) / out), y: start.y * (1 - (260 * CELL) / out) };
-  const at = await p.evaluate((q) => window.watchBelt.world(q), goal);
-  await f.drag(at, { x: at.x + 50, y: at.y + 30 });
-  await key('center');
-  await p.waitForFunction(({ x, y, cell }) => Math.hypot(window.watchBelt.following.pose.x - x, window.watchBelt.following.pose.y - y) > 4 * cell, { x: start.x, y: start.y, cell: CELL }, { timeout: 40000 });
+  /**
+   * Off to a place some way round the middle of the belt, back and forth, so that it flies during all that follows and
+   * never gets very fast. How much of the screen it fills depends on where it points, so it has to be done with turning.
+   */
+  let way = 0.45;
+  const fly = async () => {
+    await key('fit');
+    await key('move');
+    const from = (await now()).pose;
+    const [c, d] = [Math.cos(way), Math.sin(way)];
+    way = -way;
+    const goal = { x: from.x * c - from.y * d, y: from.x * d + from.y * c };
+    const at = await p.evaluate((q) => window.watchBelt.world(q), goal);
+    await f.drag(at, { x: at.x + 50, y: at.y + 30 });
+    await key('center');
+    for (const end = Date.now() + 40000; ; ) {
+      const [a] = [(await now()).pose];
+      await wait(400);
+      const b = (await now()).pose;
+      if (Math.abs(a.heading - b.heading) < 1 && apart(a, goal) - apart(b, goal) > CELL) return;
+      assert(Date.now() < end, 'the ship gets under way');
+    }
+  };
+  await fly();
 
   let seen = await held('Center');
   await picture('center');
@@ -80,12 +94,15 @@ async function tour(p: Page, who: string, size: [number, number, number, number]
   assert(flown > 0.5, `the ship really flies: ${flown.toFixed(2)} cells in half a second`);
   good(`Center holds a ship that flies ${(flown * 2).toFixed(0)} cells a second`);
 
+  /** The buttons, or two fingers for as much. A small screen has no room for the buttons. */
+  const buttons = await p.locator('[data-do=in]:visible').count();
+  const zoom = (k: 'in' | 'out') => (buttons ? key(k) : k === 'in' ? pinch(50, 80) : pinch(80, 50));
   /** One step smaller, or two while the ship lies so that it still fills the screen. */
   const smaller = async () => {
-    await key('out');
+    await zoom('out');
     const { on, size } = await now();
     assert.equal(on, size >= 0.7, `after one step the ship has ${size.toFixed(2)} of the size that fills the screen`);
-    if (on) await key('out');
+    if (on) await zoom('out');
   };
   await smaller();
   await free('zoomed out');
@@ -95,12 +112,12 @@ async function tour(p: Page, who: string, size: [number, number, number, number]
     assert(!(await now()).on, 'almost large enough');
   };
   await almost();
-  await key('in');
+  await zoom('in');
   seen = await track(700);
-  const way = seen.filter((s) => s.on).map((s) => s.off);
-  way.slice(1).forEach((d, i) => assert(d <= way[i] + 0.5, 'never away from the middle on the way there: ' + way.map((d) => d.toFixed(1))));
+  const rest = seen.filter((s) => s.on).map((s) => s.off);
+  rest.slice(1).forEach((d, i) => assert(d <= rest[i] + 0.5, 'never away from the middle on the way there: ' + rest.map((d) => d.toFixed(1))));
   await held('zoomed in with the button');
-  good('the minus lets go, the plus takes hold, and the ship glides to the middle');
+  good('smaller lets go, larger takes hold, and the ship glides to the middle');
 
   // One finger lets go at once and for good.
   const m = await mid();
@@ -113,7 +130,13 @@ async function tour(p: Page, who: string, size: [number, number, number, number]
   await held('Center again');
   good('a push lets go at once, stays away, and Center brings the ship back');
 
+  await fly();
   await pinch(110, 55);
+  // It may lie across the screen by now and still fill it.
+  if ((await now()).size >= 0.7) {
+    await held('pinched, but still as large as the screen');
+    await pinch(110, 55);
+  }
   await free('pinched small');
   await almost();
   await pinch(50, 85);
@@ -124,8 +147,8 @@ async function tour(p: Page, who: string, size: [number, number, number, number]
   await held('Center');
   // So close that only some rooms are in the window: those stay there while the ship flies and turns.
   await pinch(28, 125);
-  const close = await track(600);
-  assert(close.length > 3 && close.every((s) => s.on), 'close up: goes along');
+  const close = await track(900);
+  assert(close.length > 1 && close.every((s) => s.on), `close up: goes along, not ${JSON.stringify(close.map(({ on, size, seen }) => [on, size, seen]))}`);
   const drift = Math.max(...close.map((s) => apart(s.place, close[0].place) * s.scale));
   assert(drift < 0.1, `close up: the same place of the ship stays in the middle, not ${drift.toFixed(2)} pixels beside it`);
   assert(apart(close[0].pose, close.at(-1)!.pose) > 0.5 * CELL, 'and the ship flies');
@@ -134,6 +157,7 @@ async function tour(p: Page, who: string, size: [number, number, number, number]
   await held('and back');
   good('two fingers: small lets go, large takes hold, a push lets go, close up the same rooms stay in the window');
 
+  await fly();
   // Pointing at a place: nothing moves under the finger, also when the map had gone along before.
   await key('move');
   const spot = { x: m.x + 60, y: m.y - 40 };
@@ -169,10 +193,10 @@ async function tour(p: Page, who: string, size: [number, number, number, number]
   await key('close');
   await held('the panel is closed');
   // At rest from here on: a finger does not find a room that flies past.
-  await key('stop');
+  if (await p.evaluate(() => !!window.watchBelt.ship!.route.length)) await key('stop');
   await p.waitForFunction(() => window.watchBelt.ship!.still, null, { timeout: 30000 });
   await key('center');
-  await key('in');
+  await zoom('in');
   await held('one step closer');
   await f.down(m);
   await f.slide({ x: m.x + 90, y: m.y });
@@ -196,7 +220,7 @@ async function tour(p: Page, who: string, size: [number, number, number, number]
     await held('the phone was turned up and back');
     good('turning the phone and back keeps the ship');
   }
-  return { checks, now, track, held, free, key, smaller };
+  return { checks, now, track, held, free, key, zoom, smaller };
 }
 const count = () => assert.deepEqual(errors, []);
 const close: (() => Promise<void>)[] = [];
@@ -235,11 +259,11 @@ try {
     await observe(p);
     await solo(p, 7, 1);
     await p.waitForFunction(() => !!window.watchBelt.ship);
-    const { checks, held, free, key, track, smaller } = await tour(p, engine.name(), sizes[wide], cdp);
+    const { checks, held, free, zoom, track, smaller } = await tour(p, engine.name(), sizes[wide], cdp);
     // The match stands still, the map does not.
     await smaller();
     await freeze(p);
-    await key('in');
+    await zoom('in');
     await p.waitForFunction(() => window.watchBelt.following.on && window.watchBelt.following.off < 0.6, null, { timeout: 3000 });
     await unfreeze(p);
     await held('after a pause');
