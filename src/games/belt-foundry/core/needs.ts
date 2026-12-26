@@ -16,11 +16,12 @@ import {
 } from './claims';
 import { defOf, energyRoom, hullOf, planOf, sound, steerable, working } from './hull';
 import { hasInputs, underLimit } from './industry';
-import { lockGap } from './moves';
+import { inPieces } from './floor';
+import { carriedFrom, carriedIn, lockGap } from './moves';
 import { BATCHES_KEPT, LOW, RANK, TRIP } from './rules';
 import { inFight } from './staff';
 import { accepts } from './store';
-import type { Corp, Ghost, Hull, Part, Spot, State } from './state';
+import type { Corp, Ghost, Hull, Part, Pile, Spot, State } from './state';
 
 /** One bot's worth of work that nobody does yet. */
 export interface Need {
@@ -205,7 +206,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
       const batch = good === null ? null : BATCHES[good]!;
       // Wait for a full load while more is coming.
       if (g === good && n < CARRY && part.fab!.left) continue;
-      const room = bestStore(hull, claims, g);
+      const room = bestStore(hull, claims, g, carriedFrom(hull, part));
       if (!room) continue;
       const crowded = batch && g === good && total(part.output!) + batch.output > BATCHES_KEPT * batch.output;
       for (let i = 0; i * CARRY < n; i++)
@@ -274,7 +275,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
     for (let g = 0; g < KINDS; g++) {
       const n = accepts(part, g) ? 0 : freeIn(claims, part, g);
       if (!n) continue;
-      const room = bestStore(hull, claims, g, part);
+      const room = bestStore(hull, claims, g, carriedFrom(hull, part), part);
       if (!room) continue;
       for (let i = 0; i * CARRY < Math.min(n, room.room, CARRY * 4); i++)
         list.push({
@@ -290,6 +291,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
   }
 
   // Loose goods
+  const loose: { pile: Pile; left: number }[] = [];
   if (hull.collect && still && plan.airlocks.some(sound)) {
     const rooms = new Map<number, ReturnType<typeof bestStore>>();
     for (const pile of state.piles) {
@@ -301,7 +303,8 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
       if (left <= 0) continue;
       const gap = lockGap(hull, pile);
       if (gap > BOT_RANGE) continue;
-      if (!rooms.has(pile.good)) rooms.set(pile.good, bestStore(hull, claims, pile.good));
+      loose.push({ pile, left });
+      if (!rooms.has(pile.good)) rooms.set(pile.good, bestStore(hull, claims, pile.good, carriedIn(hull)));
       const room = rooms.get(pile.good);
       if (!room) continue;
       for (let i = 0; i * CARRY < Math.min(left, CARRY * 4); i++)
@@ -367,12 +370,16 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
         want.forEach((n, g) => {
           if (n <= 0) return;
           let from = ghost.lost && site === hull ? aboard(g) : [];
-          if (!from.length) {
-            from = (ghost.lost ? [site, ...others] : others)
-              .filter((h) => inHull(h, g, core))
-              .flatMap((h) => sources(h).filter((p) => freeIn(claims, p, g) > 0).map((p) => at(h, p)));
+          let first = from.length;
+          // In a ship in pieces, what is aboard may lie where nobody gets to it.
+          if (!first || inPieces(planOf(hull))) {
+            for (const h of ghost.lost ? [site, ...others] : others)
+              if ((h !== hull || !first) && inHull(h, g, core)) from.push(...sources(h).filter((p) => freeIn(claims, p, g) > 0).map((p) => at(h, p)));
             if (inDepot(g, core)) from.push('depot');
           }
+          first ||= from.length;
+          // Loose goods come last. A ship in pieces may have no room for them that anybody gets to, but they can close the gap.
+          if (ghost.lost && site === hull) from.push(...loose.filter((l) => l.pile.good === g).map((l) => ({ pile: l.pile.id })));
           if (!from.length) return;
           for (let i = 0; i < 4 && i * CARRY < n; i++)
             list.push({
@@ -384,6 +391,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
               from: null,
               to: { hull: site.id, ghost: ghost.id },
               sources: from,
+              ...(first && first < from.length ? { first } : {}),
             });
         });
         begun++;
@@ -432,7 +440,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
           ? ['depot']
           : [];
       if (!from.length) continue;
-      const room = target ? bestStore(target, claims, g) : null;
+      const room = target ? bestStore(target, claims, g, carriedIn(target)) : null;
       const space = target ? (room?.room ?? 0) : freeSpaceAt(state, corp, claims);
       if (space <= 0) continue;
       for (let i = 0; i < 6 && i * CARRY < Math.min(want, space); i++)
