@@ -52,6 +52,7 @@ import { Lesson, nextBatch } from './lesson';
 import { displayTime, contents, words, instruments } from './presentation';
 import { bill, outstanding } from './parts';
 import { nearbySite, type Kind } from './plan';
+import { Stores } from './stores';
 
 type Sheet = { title: string; body: string; foot?: string; wide?: boolean };
 const select = (id: number): Picked => ({ kind: 'ship', id });
@@ -69,6 +70,7 @@ export class Bridge {
   private market = new Exchange();
   private trading = false;
   private haul = new Haul();
+  private stores = new Stores();
   private eject: { good: Good; amount: number } = { good: 'steel', amount: 1 };
   private mission?: Lesson;
   private contact?: Contact;
@@ -132,7 +134,7 @@ export class Bridge {
     if (this.view.practice && first) this.mission = new Lesson(this.view, first.s);
     el.innerHTML = `<main class="console">
       <div class="sky-field"><canvas data-surface="map" aria-label="Belt. Drag to pan, pinch to zoom, tap to inspect." tabindex="0"></canvas></div>
-      <div class="flight-ui"><header class="hud"></header><div class="tools"></div><div class="orders"></div></div>
+      <div class="flight-ui"><header class="hud"></header><div class="tools"></div><div class="stores"></div><div class="orders"></div></div>
       <div class="workshop" hidden></div><div class="trading-floor" hidden></div>
       <div class="panels"></div><div class="holding"></div><div class="practice"></div><div class="toast" role="status"></div></main>`;
     const surface = this.query<HTMLCanvasElement>('canvas');
@@ -650,6 +652,7 @@ export class Bridge {
       return;
     }
     if (key === 'close') this.closePanel();
+    else if (key === 'stores') this.stores.toggle();
     else if (key === 'hide' || key === 'hold') this.peeking = key === 'hide';
     else if (key === 'skip' || key === 'exit') {
       this.exit();
@@ -1224,15 +1227,7 @@ export class Bridge {
       ${s ? `<button class="vessel" data-do="ships">${icon('ship')}<span class="cut">${esc(s.name)}</span>${icon('next')}</button>` : ''}
       ${s && (!v.practice || this.mission?.phase === 'done') ? '<button class="new-ship" aria-label="New Ship" data-do="newShip">' + icon('plus') + '<span>New Ship</span></button>' : ''}
       <span class="grow"></span>
-      ${
-        s
-          ? `<button class="resources plain" data-do="cargo">${stockKinds(s.cargo.stock)
-              .slice(0, 3)
-              .map((g) => badge(g) + s.cargo.stock[g])
-              .join('')}</button>`
-          : ''
-      }
-      ${!v.practice ? `<span class="credits">${icon('cash')}${fmt(this.cash)}</span>${button('exchange', 'Market', 'trade', 'plain')}` : ''}
+      ${!v.practice ? button('exchange', 'Market', 'trade', 'plain') : ''}
       ${button('race', n + '/3', 'project', 'plain')}${tool('alerts', count ? count + ' alerts' : 'Alerts', 'bell', count ? 'warn' : 'plain')}
       ${this.busy ? '<span class="link-state" role="img" aria-label="Sending"><i></i></span>' : ''}`;
   }
@@ -1293,6 +1288,8 @@ export class Bridge {
         this.query('.tools'),
         `${s ? tool('center', 'Center and zoom to ship', 'focus') : ''}${tool('fit', 'Show belt', 'map')}${tool('in', 'Zoom in', 'plus')}${tool('out', 'Zoom out', 'minus')}${positioning || !s ? '' : button('find', 'Ore', 'ore')}`,
       );
+      const stores = this.query('.stores');
+      paint(stores, this.stores.html(this.view, performance.now(), stores.matches(':active')));
       const actions = this.query('.orders');
       actions.classList.toggle('collapsed', this.collapsed && !this.moving && !positioning);
       paint(actions, this.actions(s));
