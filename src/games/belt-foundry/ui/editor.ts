@@ -102,6 +102,7 @@ export class Editor {
   private hint = '';
   /** Picture of the part in the hand, for as long as it is not on the grid or a finger hides it. */
   private hand: HTMLElement;
+  private holding: () => boolean;
   private choice?: Piece;
   private treeKey = '';
   private metersKey = '';
@@ -154,7 +155,7 @@ export class Editor {
     this.hand = el.querySelector('.in-hand')!;
     this.canvas = el.querySelector('canvas')!;
     const aside = el.querySelector<HTMLElement>('aside')!;
-    dragGrid(this.canvas, aside, this.cam, this, this.controller.signal);
+    this.holding = dragGrid(this.canvas, aside, this.cam, this, this.controller.signal);
     this.observer = new ResizeObserver(() => this.camera());
     this.observer.observe(this.canvas);
     if (preferred) for (const key of pathTo(preferred.type)) opened.add(key);
@@ -191,7 +192,8 @@ export class Editor {
   }
   get issue() {
     const { plan, ship: s } = this;
-    if (s && plan.stale(s)) return 'Hull changed. Reset the draft to get current rooms.';
+    // Only while the hand is on something. It takes over the present rooms when it lets go.
+    if (s && plan.stale(s)) return 'The ship just changed.';
     if (s && !s.still && this.kind === 'refit') return 'Stop this ship to apply changes.';
     const { problem, warning } = validate(this.pieces, this.kind, this.plan.original);
     if (problem) return problem;
@@ -564,8 +566,22 @@ export class Editor {
     const { near, all } = budget(view, this.id, this.plan).funds;
     return materials(this.plan.cost(view), near, all).reduce((sum, r) => sum + r.missing, 0);
   }
+  /** The ship changed under the draft. Rooms that are chosen stay chosen, unless they are gone. */
+  private follow() {
+    const { plan, ship } = this;
+    const kept = ship && !this.holding() && plan.follow(ship);
+    if (!kept) return;
+    const still = (p: Piece) => {
+      const now = kept.get(p) ?? p;
+      return plan.pieces.includes(now) ? [now] : [];
+    };
+    if (this.choice) this.choice = still(this.choice)[0];
+    this.group = new Set([...this.group].flatMap(still));
+    this.show();
+  }
   refresh(view = this.view, busy = false) {
     this.view = view;
+    this.follow();
     const { plan, ghost, current: m } = this,
       delta = plan.change;
     const changed = !!(delta.move.length || delta.add.length || delta.remove.length);
@@ -597,7 +613,7 @@ export class Editor {
     paint(
       this.el.querySelector('footer')!,
       `
-      ${tool('undo', 'Undo', 'undo', '', !plan.undo.length)}${tool('redo', 'Redo', 'redo', '', !plan.redo.length)}
+      ${this.kind === 'refit' && plan.touched && !plan.undo.length ? tool('resetPlan', 'Reset draft', 'clear', 'danger') : tool('undo', 'Undo', 'undo', '', !plan.undo.length)}${tool('redo', 'Redo', 'redo', '', !plan.redo.length)}
       ${tool('fitGrid', 'Fit hull', 'fit')}${tool('outGrid', 'Zoom out', 'minus')}${tool('inGrid', 'Zoom in', 'plus')}
       ${tool('pan', 'Pan', 'move', this.pan ? 'active' : '')}${tool('select', 'Select several', 'select', this.select ? 'active' : '')}<span class="grow cut">${m ? esc(MODULES[m.type].name) : this.select ? this.group.size + ' selected' : 'Drag to move'}</span>
       ${this.select ? tool('clearGroup', 'Select none', 'close', '', !this.group.size) + button('select', 'Done', 'check', 'go') : ''}

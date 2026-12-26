@@ -8,6 +8,7 @@
  *   again   leaving a match and coming back, and a second match, all with the same lobby
  *   blueprints  everybody's own blueprints: before the match, in it, without a link, after a reload and in the next one
  *   sound  a phone whose connection is really dead comes back by sound, to its seat, and the host's pause stays
+ *   draft  the ship changes while somebody draws: nothing has to be reset, and work that is not applied stays
  *   afford  what the parts list says about every room is what this player really has
  */
 import assert from 'node:assert/strict';
@@ -16,6 +17,7 @@ import type { Page } from 'playwright-core';
 import { NAMES, home, joinLobby, key, openBelt, phones, tap, type Seat } from './belt-foundry-party';
 import { connectAir } from './sound-air';
 import { exchangeCodes } from './wifi-pair';
+import type { Command } from '../src/games/belt-foundry/shared';
 import { grid, observe, pieces as onGrid, reveal } from './belt-foundry-input';
 import { fingers } from './belt-foundry-touch';
 
@@ -462,6 +464,129 @@ const parts: Record<string, () => Promise<void>> = {
     );
     await shot('next-match');
     good('the same blueprints in the next match, ready to build');
+  },
+  async draft() {
+    const says = (p: Page) => p.locator('.drawing output').innerText();
+    const stored = (p: Page) => p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('belt-foundry.plan.2.')));
+    const live = (p: Page) =>
+      p.evaluate(() => {
+        const s = window.watchBelt.ship!;
+        return { rooms: Object.keys(s.modules).map(Number), plans: Object.entries(s.ghosts).map(([id, g]) => ({ id: +id, type: g.type })) };
+      });
+    const planned = (p: Page, type: string, on = true) =>
+      until(`${type} should ${on ? '' : 'not '}be planned`, async () => (await live(p)).plans.some((g) => g.type === type) === on);
+    const lay = async (p: Page, type: string) => {
+      await reveal(p, 'category:Industry');
+      await tap(p, 'part:' + type);
+      await tap(p, 'place');
+    };
+    const edit = async (p: Page) => {
+      if (!(await key(p, 'build').count())) await tap(p, 'construction');
+      await tap(p, 'build');
+      await p.locator('.drydock canvas').waitFor();
+    };
+    const order = (p: Page, command: Command) => p.evaluate((c) => window.beltTable.order(c), command);
+    /** Every room that the ship has or gets is on the grid once, under its number, and nothing else has one. */
+    const whole = async (p: Page, extra: string[]) => {
+      const list = await until('The grid should show the ship as it is', async () => {
+        const [list, now] = [await onGrid(p), await live(p)];
+        const numbers = list.flatMap((m) => m.id ?? []).sort((a, b) => a - b);
+        return String(numbers) === String([...now.rooms, ...now.plans.map((g) => g.id)].sort((a, b) => a - b)) && list;
+      });
+      assert.deepEqual(list.filter((m) => m.id === undefined).map((m) => m.type), extra);
+      assert.doesNotMatch(await says(p), /changed|reset/i);
+    };
+    await Promise.all(
+      pages.map(async (p, i) => {
+        const ship = await p.evaluate(() => window.beltTable.ship);
+        // A room that takes a while: the bots bring what there is, the rest is missing.
+        await edit(p);
+        await lay(p, 'fab3');
+        await tap(p, 'apply');
+        await p.locator('.workshop').waitFor({ state: 'hidden' });
+        await planned(p, 'fab3');
+        // Only a look. In 0.15.0 this left a draft that no longer fitted after the next line.
+        await edit(p);
+        await tap(p, 'leaveGrid');
+        assert.deepEqual(await stored(p), []);
+        assert((await order(p, { type: 'cancelRefit', ship })).ok);
+        await planned(p, 'fab3', false);
+        await edit(p);
+        await whole(p, []);
+        good(`${NAMES[i]} looked at the ship, the plan was cancelled, and there is nothing to reset`);
+        // The same while the builder is open and there is work in it.
+        await lay(p, 'fab3');
+        await tap(p, 'apply');
+        await p.locator('.workshop').waitFor({ state: 'hidden' });
+        await planned(p, 'fab3');
+        await edit(p);
+        await lay(p, 'fab1');
+        await whole(p, ['fab1']);
+        assert((await order(p, { type: 'cancelRefit', ship })).ok);
+        await planned(p, 'fab3', false);
+        await whole(p, ['fab1']);
+        assert(await key(p, 'apply').isEnabled());
+        good(`${NAMES[i]} drew while the ship changed: the ship is up to date, the work is still there and can be applied`);
+        await tap(p, 'leaveGrid');
+        // A draft as 0.15.0 kept it, made on a ship with one more room.
+        await p.evaluate(() => {
+          const k = Object.keys(localStorage).find((k) => k.startsWith('belt-foundry.plan.2.'))!;
+          const d = JSON.parse(localStorage.getItem(k)!);
+          const extra = { type: 'radar', x: 20, y: 20, rot: 0, id: 99999 };
+          localStorage.setItem(k, JSON.stringify({ ...d, pieces: [...d.pieces, extra], original: [...d.original, extra] }));
+        });
+      }),
+    );
+    // Everybody closes the game and comes back.
+    await Promise.all(pages.map((p) => p.reload()));
+    for (const p of pages) {
+      await p.locator('.bf .home').waitFor();
+      await watchAll(p);
+      await tap(p, 'slots');
+      await tap(p, 'slot:0');
+    }
+    for (const q of pages.slice(1)) {
+      for (const phone of [host, q]) await phone.locator('[data-mend=code]').tap();
+      await exchangeCodes(host, q);
+    }
+    await together();
+    await Promise.all(
+      pages.map(async (p, i) => {
+        await edit(p);
+        await whole(p, ['fab1']);
+        // Nothing to undo after a reload, so the way out is on the screen.
+        await key(p, 'resetPlan').waitFor();
+        await shot('restored', [p]);
+        const before = await live(p);
+        await tap(p, 'apply');
+        await p.locator('.workshop').waitFor({ state: 'hidden' });
+        await until('The room should be there or planned', async () => {
+          const now = await live(p);
+          return now.rooms.length + now.plans.length === before.rooms.length + before.plans.length + 1;
+        });
+        const now = await live(p);
+        for (const id of [...before.rooms, ...before.plans.map((g) => g.id)]) assert(now.rooms.includes(id) || now.plans.some((g) => g.id === id), `room ${id}`);
+        assert.deepEqual(await stored(p), []);
+        // What the host really has.
+        const { state: match } = await host.evaluate(() => window.beltTable.real());
+        const hull = (JSON.parse(match) as { hulls: { owner: number; parts: { id: number }[]; ghosts: { id: number }[] }[] }).hulls.find((h) => h.owner === i && h.parts.length)!;
+        const ids = [...hull.parts, ...hull.ghosts].map((m) => m.id);
+        assert.equal(new Set(ids).size, ids.length);
+        assert.deepEqual(ids.sort((a, b) => a - b), [...now.rooms, ...now.plans.map((g) => g.id)].sort((a, b) => a - b));
+        good(`${NAMES[i]} came back to the draft from before, applied it, and every room kept its number`);
+        // Reset without a detour.
+        await edit(p);
+        await lay(p, 'fab1');
+        await tap(p, 'leaveGrid');
+        await edit(p);
+        await tap(p, 'resetPlan');
+        await tap(p, 'yes');
+        await whole(p, []);
+        assert.deepEqual(await stored(p), []);
+        await key(p, 'undo').waitFor();
+      }),
+    );
+    good('Reset is on the screen when nothing can be undone');
   },
   async afford() {
     // Read from the page, and worked out here from what the player has.

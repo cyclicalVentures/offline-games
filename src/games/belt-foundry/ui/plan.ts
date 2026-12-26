@@ -138,6 +138,29 @@ export function changes(base: Piece[], plan: Piece[]) {
 }
 
 /**
+ * The ship went on while somebody drew. Takes what they changed on `base`, which is rooms added, moved and taken away, and
+ * does the same to `live`, the ship as it is now. Everything goes by the numbers of the rooms. What nobody touched is as it
+ * is on the ship, and a room that is gone from it does not come back. `kept` makes every room the same piece in all lists.
+ */
+export function rebase(base: readonly Piece[], mine: readonly Piece[], live: readonly Piece[], kept = new Map<Piece, Piece>()): Piece[] {
+  const from = new Map(base.map((p) => [p.id, p]));
+  const now = new Map(live.map((p) => [p.id, p]));
+  const here = new Set(mine.map((p) => p.id));
+  const fresh = live.filter((p) => !from.has(p.id) && !here.has(p.id));
+  const next = mine.flatMap((p) => {
+    // An order that went through without an answer. The room has its number now.
+    if (p.id === undefined) return fresh.some((l) => l.type === p.type && !moved(l, p)) ? [] : [p];
+    const l = now.get(p.id);
+    if (!l || l.type !== p.type) return [];
+    const was = from.get(p.id);
+    if (!moved(p, l) || (was && moved(was, p))) return [p];
+    if (!kept.has(p)) kept.set(p, l);
+    return [kept.get(p)!];
+  });
+  return [...next, ...fresh];
+}
+
+/**
  * Prefer an empty area off either flank. Use only the player's current sightings
  * and leave exact shape checks to the host, including for manual placements.
  */
@@ -462,7 +485,17 @@ export class Plan {
       this.saved = 'Cannot read draft';
     }
   }
+  /** Is there anything on the grid that the ship does not have? */
+  get touched() {
+    const { move, add, remove } = this.change;
+    return !!(move.length || add.length || remove.length);
+  }
   save() {
+    // A look at the ship is no draft. Kept, it would only grow old.
+    if (this.kind === 'refit' && !this.touched && !this.design) {
+      this.saved = '';
+      return this.discard();
+    }
     try {
       const { name, pieces, original, design } = this;
       localStorage.setItem(this.key, JSON.stringify({ name, pieces, original, design }));
@@ -494,6 +527,28 @@ export class Plan {
     to.push(this.pieces);
     this.pieces = next;
     this.save();
+  }
+  /**
+   * Goes on from the ship as it is now. What was changed here stays, also in Undo and Redo. Returns the pieces that
+   * others took the place of, or nothing if the ship is still the same.
+   */
+  follow(s: OwnShipView): Map<Piece, Piece> | undefined {
+    if (!this.stale(s)) return;
+    const live = intended(s),
+      kept = new Map<Piece, Piece>();
+    const onto = (list: readonly Piece[]) => rebase(this.original, list, live, kept);
+    const same = (a: readonly Piece[], b: readonly Piece[] | undefined) => !!b && a.length === b.length && a.every((p, i) => p === b[i]);
+    const pieces = onto(this.pieces);
+    for (const past of [this.undo, this.redo]) {
+      const steps = past.map(onto);
+      // A step that only brought back what is gone now does nothing any more.
+      past.splice(0, Infinity, ...steps.filter((list, i) => !same(list, steps[i + 1] ?? pieces)));
+    }
+    this.pieces = pieces;
+    this.original = live;
+    this.save();
+    if (this.touched) this.saved = 'Ship changed · your draft is kept';
+    return kept;
   }
   stale(s: OwnShipView) {
     if (this.kind !== 'refit') return false;
