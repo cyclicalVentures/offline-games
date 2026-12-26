@@ -1,6 +1,6 @@
 /** Painting rooms and moving several together in the ship builder, with real touch points in both engines.
  * See belt-foundry-touch.ts for what these touches prove and what they do not: no real phone was used.
- * BELT_SHOTS keeps pictures. ENGINE=webkit, WIDTH=568 or PART=paint,select,damaged,kept runs a part of it. */
+ * BELT_SHOTS keeps pictures. ENGINE=webkit, WIDTH=568 or PART=paint,select,damaged,kept,big runs a part of it. */
 import { chromium, webkit, type Page } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { boxOf, choked, type ModuleType } from '../src/games/belt-foundry/shared';
@@ -136,6 +136,99 @@ async function paint(p: Page, name: string) {
   assert(await action(p, 'clearTool').count(), 'the corridor is still in the hand');
   await tap(p, 'clearTool');
   await tap(p, 'fitGrid');
+}
+
+/** The largest design there can be, and a slow phone as far as Chromium can play one. A touch that ends badly while the
+ * picture is still being worked out must leave nothing behind, not even a moment later. */
+async function big(p: Page, name: string) {
+  // Smaller, so that the spot is not under the meters.
+  await tap(p, 'outGrid');
+  await tap(p, 'outGrid');
+  await tap(p, 'part:corridor');
+  await fingers(p).then(async (f) => f.drag(await grid(p, -5, -4)));
+  await tap(p, 'leaveGrid');
+  await p.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith('belt-foundry.plan.2.'))!;
+    const draft = JSON.parse(localStorage.getItem(key)!);
+    // Rows of plating below the ship.
+    for (let i = 0; draft.pieces.length < 380; i++) draft.pieces.push({ type: 'plating', x: (i % 40) - 20, y: 6 + Math.floor(i / 40), rot: 0 });
+    localStorage.setItem(key, JSON.stringify(draft));
+  });
+  await tap(p, 'build');
+  const base = await pieces(p);
+  assert.equal(base.length, 380);
+  const session = p.context().browser()!.browserType().name() === 'chromium' ? await p.context().newCDPSession(p) : undefined;
+  await session?.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+  await tap(p, 'fitGrid');
+  const f = await fingers(p);
+  const same = async (why: string) => {
+    for (const ms of [50, 900]) {
+      await wait(ms);
+      assert.equal(JSON.stringify(await pieces(p)), JSON.stringify(base), why);
+      assert.deepEqual(await history(p), [0, 0], why);
+    }
+  };
+  /** Every way in which a touch ends badly, while `go` is under way. */
+  const spoil = async (go: () => Promise<void>, what: string) => {
+    await go();
+    await f.lose();
+    await same(what + ', the phone took the touch away');
+    await go();
+    await background(p, true);
+    await background(p, false);
+    await f.up();
+    await same(what + ', another app opened');
+    await go();
+    await f.up();
+  };
+  const [a, b] = [await grid(p, -19, 2), await grid(p, 19, 4)];
+  await tap(p, 'part:corridor');
+  const began = Date.now();
+  await spoil(async () => {
+    await f.down(a);
+    await f.slide(b, 6);
+  }, 'painting');
+  await wait(300);
+  const { length } = await pieces(p);
+  assert(length > base.length && length <= 400, 'and a stroke that ends well is laid: ' + length);
+  await tap(p, 'clearTool');
+  await tap(p, 'undo');
+  await tap(p, 'select');
+  const corners = [await grid(p, -21, 5), await grid(p, 20, 15)];
+  await f.down(corners[0]);
+  await f.slide(corners[1], 4);
+  await f.up();
+  await wait(300);
+  const some = await chosen(p);
+  assert.match(some, /^3\d\d selected$/);
+  const from = await grid(p, 0, 8);
+  const go = async () => {
+    await f.down(from);
+    await f.slide({ x: from.x, y: from.y + 2 * (await cell(p)) }, 6);
+  };
+  const plain = JSON.stringify(await pieces(p));
+  for (const how of ['lost', 'away'] as const) {
+    await go();
+    if (how === 'lost') await f.lose();
+    else {
+      await background(p, true);
+      await background(p, false);
+      await f.up();
+    }
+    for (const ms of [50, 900]) {
+      await wait(ms);
+      assert.equal(JSON.stringify(await pieces(p)), plain, 'moving 300 rooms, ' + how);
+      assert.equal(await chosen(p), some, 'they stay selected');
+    }
+  }
+  await go();
+  await f.up();
+  await wait(300);
+  assert.notEqual(JSON.stringify(await pieces(p)), plain, 'and a move that ends well is done');
+  assert.equal(await chosen(p), some);
+  await shot(p, name + '-paint-big');
+  console.log('380 rooms, all of it in', ((Date.now() - began) / 1000).toFixed(1), 's');
+  await session?.send('Emulation.setCPUThrottlingRate', { rate: 1 });
 }
 
 async function select(p: Page, name: string) {
@@ -311,6 +404,7 @@ try {
           if (wants('paint')) await paint(p, name);
           if (wants('select')) await select(p, name);
           if (wants('kept')) await kept(p);
+          if (wants('big')) await big(p, name);
           if (wants('damaged')) {
             await tap(p, 'leaveGrid');
             await tap(p, 'menu');
