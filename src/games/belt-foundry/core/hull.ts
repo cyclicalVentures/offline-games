@@ -7,6 +7,7 @@ import {
   cellOf,
   cellsOf,
   centreOf,
+  choked,
   doorsOf,
   frontOf,
   boxOf,
@@ -47,6 +48,7 @@ export const asPlaced = ({ type, x, y, rot }: Placed): Placed => ({ type, x, y, 
 /** Lookups worked out from a hull's parts. Rebuilt when `revision` moves. */
 export interface Plan {
   revision: number;
+  parts: readonly Part[];
   byId: Map<number, Part>;
   /** The part on each cell. */
   at: Map<number, Part>;
@@ -56,7 +58,9 @@ export interface Plan {
   stores: Part[];
   drills: Part[];
   fabs: Part[];
+  /** Those that can push. The others have something right behind the nozzle. */
   thrusters: Part[];
+  choked: Part[];
   reactors: Part[];
   /** Rooms that keep energy for the modules. */
   batteries: Part[];
@@ -89,9 +93,11 @@ export function planOf(hull: Hull): Plan {
   const known = plans.get(hull);
   if (known?.revision === hull.revision) return known;
   const { parts, pivot } = hull;
+  const shut = choked(parts);
   const having = (test: (def: ModuleDef) => unknown) => parts.filter((p) => test(defOf(p)));
   const plan: Plan = {
     revision: hull.revision,
+    parts,
     byId: new Map(parts.map((p) => [p.id, p])),
     at: new Map(),
     solid: new Uint8Array(SIZE * SIZE),
@@ -102,7 +108,8 @@ export function planOf(hull: Hull): Plan {
     stores: having((d) => d.storage),
     drills: having((d) => d.drill),
     fabs: having((d) => d.fab),
-    thrusters: having((d) => d.thrust),
+    thrusters: having((d) => d.thrust).filter((p) => !shut.has(parts.indexOf(p))),
+    choked: [...shut].map((i) => parts[i]),
     reactors: having((d) => d.reactor),
     batteries: having((d) => d.battery),
     quarters: having((d) => d.bots),

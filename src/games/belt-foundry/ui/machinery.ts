@@ -172,6 +172,20 @@ function accumulator(p: Shop) {
     for (let i = 0; i < 3; i++) p.rect(cx - 10, cy - 18 + i * 13, 20, 9, '#0e1d2b', 2);
   }
 }
+/**
+ * A storage or battery room of somebody else. The same closed covers and the same
+ * mark on every one of them, whatever is inside, so that it looks neither full nor empty.
+ */
+function covered(p: Shop, w: number) {
+  p.rect(0, 0, w, 200, STORE);
+  for (const y of [12, 106]) {
+    p.plate(12, y, w - 24, 82, '#4b6072', 6, 2);
+    for (let x = 24; x < w - 30; x += 21) p.rect(x, y + 9, 13, 64, '#3f5365', 3);
+  }
+  p.dot(w / 2, 100, 31, '#22374a', 4);
+  p.stroke(`M${w / 2 - 11} 90Q${w / 2 - 10} 79 ${w / 2} 79Q${w / 2 + 12} 80 ${w / 2 + 11} 91Q${w / 2 + 9} 99 ${w / 2} 101V107`, '#a9bcc6', 7);
+  p.dot(w / 2, 119, 4.5, '#a9bcc6');
+}
 function airlock(p: Shop) {
   p.plate(9, 13, 79, 74, steel, 12);
   p.rect(17, 18, 65, 64, shadow, 9, 4);
@@ -257,7 +271,8 @@ function factory(p: Shop, tier: number) {
   for (let i = 29; i < w - 29; i += 14) p.rect(i, h / 2 - 9, 9, 21, slate, 3);
   for (let i = 0; i < tier; i++) p.rect(25 + i * 14, 19, 9, 12, accent, 2, 2);
 }
-type Layer = 'complete' | 'mount' | 'turret';
+/** `sealed`: a room of somebody else, where nobody can see what is inside. */
+type Layer = 'complete' | 'mount' | 'turret' | 'sealed';
 function weapon(p: Shop, laser: boolean, layer: Layer = 'complete') {
   if (layer !== 'turret') {
     p.plate(9, 11, 114, 76, '#7b8c99', 14);
@@ -454,7 +469,8 @@ export function stamp(t: ModuleType, px = 128, layer: Layer = 'complete'): HTMLC
   } else {
     c.scale(size / 100, size / 100);
     const p = new Shop(c);
-    if (layer === 'complete') drawings[t](p);
+    if (layer === 'sealed') covered(p, w * 100);
+    else if (layer === 'complete') drawings[t](p);
     else (MODULES[t].size === 'Heavy' ? heavyWeapon : weapon)(p, MODULES[t].weapon!.kind === 'beam', layer);
   }
   stamps.set(key, img);

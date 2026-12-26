@@ -34,7 +34,9 @@ export type Blocker =
   /** The same with your own ship, a protected one, or one it was not told to attack. */
   | { code: 'shipInWay'; ship: ShipId }
   /** The ship has no working command module. */
-  | { code: 'noCommand' };
+  | { code: 'noCommand' }
+  /** Something of the ship is right behind the nozzle of a thruster. */
+  | { code: 'choked'; clear: number };
 export type BlockerCode = Blocker['code'];
 
 export interface Status {
@@ -122,5 +124,10 @@ export function explain(b: Blocker): { label: string; detail: string } {
       };
     case 'noCommand':
       return { label: 'No command', detail: 'The ship has no working command module.' };
+    case 'choked':
+      return {
+        label: 'Exhaust blocked',
+        detail: `Part of the ship is right behind its nozzle, so it gives no push. It needs ${b.clear} empty cells there.`,
+      };
   }
 }

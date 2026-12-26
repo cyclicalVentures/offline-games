@@ -171,7 +171,8 @@ function most(acts: readonly Act[], x: number, y: number, t: number): number {
 export function runFlight(state: State) {
   for (const hull of state.hulls) {
     if (!hull.parts.length) continue;
-    const { thrusters } = planOf(hull);
+    const { thrusters, choked } = planOf(hull);
+    for (const t of choked) t.push = t.swing = 0;
     if (!thrusters.length) {
       if (hull.route[0]?.kind !== 'attack') hull.route = hull.route.filter((w) => w.kind === 'attack');
       continue;

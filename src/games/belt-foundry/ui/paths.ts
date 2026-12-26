@@ -34,7 +34,7 @@ export interface Region {
 /** The cells each area covers. Solid modules are no floor, so they only show when nobody gets to them. */
 export function regionsOf({ areas, pieces }: Pick<HullSkin, 'areas' | 'pieces'>): Region[] {
   const main = areas.filter((a) => a.main).flatMap((a) => a.modules);
-  // A machine between two areas has the look of the main one, or of the first that gets to it.
+  // A room between two areas has the look of the main one, or of the first that gets to it.
   const taken = new Set(main);
   const region = (main: boolean, modules: number[]) => ({ main, cells: modules.flatMap((i) => cellsOf(pieces[i])) });
   return [

@@ -64,8 +64,8 @@ describe('A battery room', () => {
     const with_ = inspect(ship(at('batteryRoom', 11, -2)));
     expect(with_.issues).toEqual([]);
     expect(with_.output).toBe(MODULES.reactor.reactor!.output);
-    // Bots walk through it like through any other room.
-    expect(inspect([...ship(at('batteryRoom', 16, 0)), at('radar', 18, 0)]).issues).toEqual([]);
+    // Nobody walks through it, as through no other room.
+    expect(inspect([...ship(at('batteryRoom', 16, 0)), at('radar', 18, 0)]).issues).toMatchObject([{ code: 'noAccess' }]);
   });
 
   it('is filled from the reactor by bots, packet by packet, and never overfilled', () => {

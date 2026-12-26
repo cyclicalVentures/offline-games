@@ -53,14 +53,17 @@ export interface ModuleDef {
   mass: number;
   integrity: number;
   /**
-   * `room`: bots walk in and through it. `machine`: bots go in to work there, but
-   * not through. Absent: solid, bots serve it from the floor beside it.
+   * `room`: open floor that bots walk about on. `machine`: they go in to work there.
+   * Absent: solid, bots serve it from the corridor beside it. Only corridors lead on.
    */
   floor?: 'room' | 'machine';
   /** Where its operators stand. It works only while a bot stands on every one of them. */
   posts?: readonly Spot[];
-  /** The cells in front of its front edge must stay empty. */
-  open?: true;
+  /**
+   * So many cells in front of its front edge must stay empty, over its whole width: before a
+   * drill, a gun or an airlock, and behind the nozzle of a thruster. A bigger one needs more.
+   */
+  clear?: number;
   /** Energy it stores itself, and what it draws each second while working. */
   energy?: { store: number; use: number };
   /** Free energy generated each second, kept as packets for bots to collect. */
@@ -120,7 +123,7 @@ const grid = (xs: readonly number[], ys: readonly number[]): Spot[] =>
 const catalogue = {
   corridor: {
     name: 'Corridor',
-    about: 'Floor for bots. Corridors beside each other join up, and every room beside one gets a door.',
+    about: 'The way through the ship. Corridors beside each other join up, and every room beside one gets a door. Rooms have no doors to each other.',
     group: 'structure',
     w: 1,
     h: 1,
@@ -159,7 +162,7 @@ const catalogue = {
     mass: 4,
     integrity: 100,
     floor: 'room',
-    open: true,
+    clear: 1,
   },
   command: {
     name: 'Command module',
@@ -229,14 +232,14 @@ const catalogue = {
   },
   thruster: {
     name: 'Thruster',
-    about: 'Pushes the ship away from its nozzle and a little to the side. Point some in every direction to handle better.',
+    about: 'Pushes the ship away from its nozzle and a little to the side. Nothing of the ship may be right behind the nozzle. Point some in every direction to handle better.',
     group: 'propulsion',
     w: 2,
     h: 1,
     bom: { steel: 8, wire: 6 },
     mass: 6,
     integrity: 130,
-    open: true,
+    clear: 2,
     energy: { store: 300, use: 20 },
     thrust: { main: 130, side: 50 },
   },
@@ -251,7 +254,7 @@ const catalogue = {
     integrity: 200,
     floor: 'machine',
     posts: [{ x: 0.6, y: 1 }],
-    open: true,
+    clear: 1,
     energy: { store: 300, use: 15 },
     drill: { range: cells(14), rock: 6, ore: 18 },
   },
@@ -329,7 +332,7 @@ const catalogue = {
     integrity: 160,
     floor: 'machine',
     posts: [{ x: 0.4, y: 0.5 }],
-    open: true,
+    clear: 1,
     energy: { store: 200, use: 0 },
     weapon: {
       kind: 'projectile',
@@ -359,7 +362,7 @@ const catalogue = {
       { x: 0.4, y: 0.4 },
       { x: 0.4, y: 1.6 },
     ],
-    open: true,
+    clear: 1,
     energy: { store: 200, use: 0 },
     weapon: {
       kind: 'projectile',
@@ -386,7 +389,7 @@ const catalogue = {
     integrity: 140,
     floor: 'machine',
     posts: [{ x: 0.4, y: 0.5 }],
-    open: true,
+    clear: 1,
     energy: { store: 400, use: 0 },
     weapon: { kind: 'beam', range: cells(38), arc: sweep(160), damage: 24, reload: 1.5, steel: 0, energy: 25 },
   },
@@ -406,7 +409,7 @@ const catalogue = {
       { x: 0.4, y: 0.4 },
       { x: 0.4, y: 1.6 },
     ],
-    open: true,
+    clear: 1,
     energy: { store: 1200, use: 0 },
     weapon: { kind: 'beam', range: cells(54), arc: sweep(160), damage: 120, reload: 3, steel: 0, energy: 110 },
   },

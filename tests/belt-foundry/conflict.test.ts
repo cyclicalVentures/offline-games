@@ -114,7 +114,8 @@ describe('a rival that meets somebody', () => {
     expect(mind().skip[rock.id]).toBeGreaterThan(state.tick);
     expect(mind().war).toBeNull();
     scene.until(() => total(a) > hurt + 30, 2400);
-    expect(a.parts.reduce((n, p) => n + p.made.reduce((x, y) => x + y, 0), 0)).toBeGreaterThan(made);
+    // The first scratches cost nothing, holes do.
+    scene.until(() => a.parts.reduce((n, p) => n + p.made.reduce((x, y) => x + y, 0), 0) > made, 2400);
   });
 
   it('strikes at the project of whoever is far ahead, and picks up what falls out', () => {

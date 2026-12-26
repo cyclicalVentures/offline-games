@@ -108,8 +108,20 @@
 }
 .bf .sky-field {
   position: absolute;
+  inset: calc(var(--upper) + 45px + var(--lesson)) 0 0;
+}
+/* The map goes on under the controls. This is the part they leave free, where the view is framed. */
+.bf .view-field {
+  position: absolute;
   inset: calc(var(--upper) + 45px + var(--lesson)) 0 var(--foot);
-  background: #030b17a3;
+  pointer-events: none;
+  visibility: hidden;
+}
+.bf .console.slim .view-field {
+  bottom: 0;
+}
+.bf .console.slim .sheet {
+  bottom: var(--bottomPad);
 }
 .bf .console:before {
   content: '';
@@ -118,10 +130,7 @@
   z-index: -1;
   background: #030b17a3;
 }
-.bf .sky-field {
-  background: none;
-}
-.bf .console.inspecting .sky-field {
+.bf .console.inspecting .view-field {
   right: calc(var(--side) + var(--rightPad));
 }
 .bf .console :is(header, footer, .orders, .tools) {
@@ -804,6 +813,14 @@
   gap: 5px;
   padding: 3px 9px;
   font-size: var(--size-body);
+}
+.bf .use .cut small {
+  display: block;
+  font-size: var(--size-meta);
+  opacity: 0.85;
+}
+.bf .maker {
+  color: var(--gold);
 }
 .bf .console .use {
   justify-content: space-between;

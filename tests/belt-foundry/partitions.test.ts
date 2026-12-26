@@ -15,8 +15,8 @@ import {
   type ModuleDef,
   type Placed,
 } from '../../src/games/belt-foundry/shared';
-import { FAR, isFloor, walkTo } from '../../src/games/belt-foundry/core/floor';
-import { cellNumbers } from '../../src/games/belt-foundry/core/hull';
+import { FAR, isFloor, walkTo, wayTo } from '../../src/games/belt-foundry/core/floor';
+import { cellNumbers, planOf } from '../../src/games/belt-foundry/core/hull';
 import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
 import { GUARD } from '../../src/games/belt-foundry/core/rivals/guard';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
@@ -215,7 +215,7 @@ function walkable(name: string, modules: readonly Placed[]) {
     }
     const steps = walkTo(hull, hull.parts[j]);
     modules.forEach((from, i) => {
-      if (defOf(from).floor !== 'room') return;
+      if (!defOf(from).floor) return;
       const real = cellNumbers(hull.parts[i]).map((c) => steps[c] < FAR);
       // Every cell of one room is as good as any other.
       expect(new Set(real).size).toBe(1);
@@ -223,15 +223,17 @@ function walkable(name: string, modules: readonly Placed[]) {
       expect([name, i, from.type, j, to.type, drawn]).toEqual([name, i, from.type, j, to.type, real[0]]);
     });
   });
-  // Every room is in one area only, and the main one is what the builder does not complain about.
-  const cutOff = inspect(modules).issues.flatMap((e) => (e.code === 'cutOff' ? [e.at] : []));
+  // Every corridor is in one area only, and the main one is what the builder does not complain about.
+  const apart = new Map(inspect(modules).issues.flatMap((e) => (e.code === 'cutOff' || e.code === 'noAccess' ? [[e.at, e.code]] : [])));
   modules.forEach((m, i) => {
     const mine = areas.filter((a) => a.modules.includes(i));
-    if (defOf(m).floor === 'room') {
-      expect(mine.length).toBe(1);
-      expect(mine[0].main).toBe(!cutOff.includes(i));
-    } else expect(mine.length > 0).toBe(!!(defOf(m).floor || defOf(m).energy));
+    const beside = cellsOf(m).some((c) => STEPS.some((s) => modules.some((o, j) => j !== i && o.type === 'corridor' && o.x === c.x + s.x && o.y === c.y + s.y)));
+    if (m.type === 'corridor') expect(mine.length).toBe(1);
+    if (!defOf(m).floor && !defOf(m).energy) return expect([mine.length, apart.get(i)]).toEqual([0, undefined]);
+    expect([name, i, m.type, mine.some((a) => a.main) ? undefined : beside || m.type === 'corridor' ? 'cutOff' : 'noAccess']).toEqual([name, i, m.type, apart.get(i)]);
   });
+  // A room has doors to corridors and to nothing else.
+  for (const d of doorsOf(modules)) expect([modules[d.a].type, d.kind === 'open']).toEqual(['corridor', modules[d.b].type === 'corridor']);
   overlay(name, modules, hull);
   return areas;
 }
@@ -247,7 +249,7 @@ function overlay(name: string, modules: readonly Placed[], hull: Hull) {
       expect([name, cell, colored.has(cell)]).toEqual([name, cell, false]);
       colored.set(cell, main);
     }
-  const start = areas.find((a) => a.main)?.modules.find((i) => defOf(modules[i]).floor === 'room');
+  const start = areas.find((a) => a.main)?.modules.find((i) => modules[i].type === 'corridor');
   modules.forEach((m, i) => {
     const { floor, energy } = defOf(m);
     const cells = cellNumbers(hull.parts[i]);
@@ -284,12 +286,32 @@ describe('areas bots can walk about in', () => {
       [false, [2, 3, 4]],
     ]);
   });
-  it('leave out a machine that only touches another machine', () => {
-    const areas = walkable('no door', [at('quarters', 0, 0), at('fab1', 3, 0), at('fab1', 5, 0), at('thruster', 7, 0)]);
+  it('leave out every room that only touches another room', () => {
+    const row = [at('quarters', 0, 0), at('storage', 3, 0), at('storage', 6, 0), at('thruster', 9, 0)];
+    expect(walkable('no door', row).map((a) => [a.main, a.modules])).toEqual([0, 1, 2, 3].map((i) => [false, [i]]));
+    // A corridor along the first two gives those a door.
+    const areas = walkable('one corridor', [...row, ...[2, 3].map((x) => at('corridor', x, 2))]);
     expect(areas.map((a) => [a.main, a.modules])).toEqual([
-      [true, [0, 1]],
+      [true, [0, 1, 4, 5]],
       [false, [2]],
       [false, [3]],
     ]);
+  });
+  it('never lead through a room, not even when that is no longer than the corridor', () => {
+    // Two corridors around the corner of a small room, and one bed at each end.
+    const modules = [at('quarters', 0, 2), at('corridor', 0, 1), at('corridor', 0, 0), at('corridor', 1, 0), at('airlock', 1, 1, 1), at('corridor', 2, 0), at('corridor', 2, 1), at('storage', 3, 0)];
+    for (const list of [modules, ...KNOWN.map(([, m]) => m), ...TRIES.map((seed) => scatter(seed, false))]) {
+      const hull = hullFrom(list);
+      const { at: under } = planOf(hull);
+      for (const to of hull.parts)
+        for (const from of hull.parts) {
+          if (!defOf(from).floor) continue;
+          const way = wayTo(hull, cellNumbers(from)[0], to);
+          for (const cell of way ?? []) {
+            const part = under.get(cell)!;
+            if (part !== from && part !== to) expect(part.type).toBe('corridor');
+          }
+        }
+    }
   });
 });

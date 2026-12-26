@@ -154,13 +154,14 @@ export class Bridge {
     this.state = { ship: first?.id ?? -1, queue: false, follow: true };
     if (this.view.practice && first) this.mission = new Lesson(this.view, first.s);
     el.innerHTML = `<main class="console">
-      <div class="sky-field"><canvas data-surface="map" aria-label="Belt. Drag to pan, pinch to zoom, tap to inspect." tabindex="0"></canvas></div>
+      <div class="sky-field"><canvas data-surface="map" aria-label="Belt. Drag to pan, pinch to zoom, tap to inspect." tabindex="0"></canvas></div><div class="view-field"></div>
       <div class="flight-ui"><header class="hud"></header><div class="tools"></div><div class="paths-key"></div><div class="stores"></div><div class="orders"></div></div>
       <div class="workshop" hidden></div><div class="trading-floor" hidden></div>
       <div class="panels"></div><div class="holding"></div><div class="practice"></div><div class="chooser"></div><div class="toast" role="status"></div></main>`;
     this.picker = new Picker(this.query('.chooser'), (name, value) => this.picked(name, value), signal);
     const surface = this.query<HTMLCanvasElement>('canvas');
-    this.scene = new Belt(surface, session);
+    const free = this.query('.view-field');
+    this.scene = new Belt(surface, session, free);
     if (!this.scene.restore(this.state)) this.scene.fit(first?.s);
     const { cam } = this.scene;
     const course = (a: Point, b: Point) => {
@@ -204,6 +205,12 @@ export class Bridge {
       this.draw();
     });
     observer.observe(surface);
+    // The same for the part that the controls leave free.
+    const covered = new ResizeObserver(() => {
+      this.scene.resize(this.state);
+      this.draw();
+    });
+    covered.observe(free);
     // Turning the phone does not always change the map's own size.
     matchMedia('(orientation: portrait)').addEventListener('change', () => this.pointers.cancel(), { signal });
     el.addEventListener(
@@ -320,6 +327,7 @@ export class Bridge {
         cancelAnimationFrame(frame);
         unsubscribe();
         observer.disconnect();
+        covered.disconnect();
         clearTimeout(this.dismiss);
         this.editor?.close();
       },
@@ -558,7 +566,7 @@ export class Bridge {
     this.state.blueprintName = e.plan.name;
     this.state.follow = false;
     this.scene.cam.center = { x: s.x, y: s.y };
-    this.scene.cam.scale = (Math.min(this.scene.cam.height, this.scene.cam.width) * 0.43) / BOT_RANGE;
+    this.scene.cam.scale = (Math.min(this.scene.cam.high, this.scene.cam.wide) * 0.43) / BOT_RANGE;
     this.state.goal = nearbySite(this.view, s, e.pieces);
   }
   private apply() {
@@ -805,7 +813,7 @@ export class Bridge {
       const { cam } = this.scene;
       const home = v.map.zones[v.seat];
       cam.center = { x: home.x, y: home.y };
-      cam.scale = clamp(Math.min(cam.width, cam.height) / (home.radius * 2.6), cam.min, cam.max);
+      cam.scale = clamp(Math.min(cam.wide, cam.high) / (home.radius * 2.6), cam.min, cam.max);
       this.panel = '';
       this.toast('A replacement ship is heading to your starting zone.');
     } else if (key === 'fit') {
@@ -817,7 +825,7 @@ export class Bridge {
     } else if (key === 'center') {
       if (this.positioning && s) {
         this.scene.cam.center = { x: s.x, y: s.y };
-        this.scene.cam.scale = (Math.min(this.scene.cam.width, this.scene.cam.height) * 0.43) / BOT_RANGE;
+        this.scene.cam.scale = (Math.min(this.scene.cam.wide, this.scene.cam.high) * 0.43) / BOT_RANGE;
       } else this.choose(ship);
     } else if (key === 'choose') this.choose(+arg);
     else if (key === 'collapse') this.collapsed = !this.collapsed;
@@ -862,7 +870,7 @@ export class Bridge {
             state.follow = false;
             this.scene.cam.center = { x: (s.x + d.x) / 2, y: (s.y + d.y) / 2 };
             this.scene.cam.scale = clamp(
-              Math.min(this.scene.cam.width * 0.54, this.scene.cam.height * 0.77) /
+              Math.min(this.scene.cam.wide * 0.54, this.scene.cam.high * 0.77) /
                 (distance(s, d) + 2 * d.radius),
               this.scene.cam.min,
               this.scene.cam.max,
@@ -1369,6 +1377,8 @@ export class Bridge {
     const coach = this.query('.practice');
     paint(coach, this.mission && s ? this.mission.html(s, editing) : '');
     this.query('.console').classList.toggle('training', !!this.mission);
+    // Without the bar the map has the whole height.
+    this.query('.console').classList.toggle('slim', this.collapsed && !this.moving && !positioning && !editing && !open);
     if (editing) e.refresh(this.view, this.busy);
     else if (open)
       // Lessons are about the ship. The market comes with a real match.
@@ -1388,7 +1398,8 @@ export class Bridge {
       const stores = this.query('.stores');
       paint(stores, this.stores.html(this.view, performance.now(), stores.matches(':active')));
       const actions = this.query('.orders');
-      actions.classList.toggle('collapsed', this.collapsed && !this.moving && !positioning);
+      const slim = this.collapsed && !this.moving && !positioning;
+      actions.classList.toggle('collapsed', slim);
       paint(actions, this.actions(s));
       const walks = !!s && !positioning && pathsOn();
       paint(this.query('.flight-ui .paths-key'), walks ? pathsKey(hasCutOff(skinFor(Object.values(s.modules)))) : '');

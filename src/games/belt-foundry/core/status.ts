@@ -53,7 +53,10 @@ export function statusOf(state: State, hull: Hull, part: Part, claims: Claims): 
   const active = !!(def.energy || def.reactor || def.posts);
   if (!sound(part)) blockers.push({ code: 'damaged', health: health(part) });
   if (!part.on) blockers.push({ code: 'off' });
-  if ((active || def.storage || def.battery) && !reachable(hull, part)) blockers.push({ code: 'unreachable' });
+  // Quarters without a door keep their own bots in.
+  const shut = def.bots ? !planOf(hull).doors.some((d) => d.b === part) : !reachable(hull, part);
+  if ((active || def.storage || def.battery || def.bots || part.type === 'airlock') && shut) blockers.push({ code: 'unreachable' });
+  if (def.thrust && planOf(hull).choked.includes(part)) blockers.push({ code: 'choked', clear: def.clear! });
   if (part.type === 'thruster' && !steerable(hull)) blockers.push({ code: 'noCommand' });
 
   if (def.posts && staffScore(state, hull, part) !== null) {

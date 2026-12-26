@@ -20,6 +20,7 @@ import { button, esc, icon, tool } from './icons';
 import { tabs, stepper, meter } from './widgets';
 import { pick } from './picker';
 import { contents, words } from './presentation';
+import { hidden } from './cutaway';
 import { cells, label } from './inspection';
 import { objective } from './lesson';
 
@@ -80,7 +81,8 @@ export class Contact {
             this.module === id ? 'active' : '',
           );
         })
-        .join('')
+        .join('') +
+      (this.module !== undefined && hidden(t.modules[this.module]?.type ?? 'corridor', t.modules[this.module]) ? '<small>Nobody but its owner sees what is inside.</small>' : '')
     );
   }
 }

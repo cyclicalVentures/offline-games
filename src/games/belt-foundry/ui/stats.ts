@@ -77,6 +77,7 @@ export function statRows(t: ModuleType): [name: string, value: string][] {
     ['Reload', d.weapon && `${one(d.weapon.reload)} s`],
     ['Ammunition', d.weapon && (d.weapon.steel ? `${d.weapon.steel} steel a shot · holds ${d.weapon.bin}` : 'None, only energy')],
     ['Sideways', d.thrust && `${d.thrust.side} push`],
+    ['Keep free', !!d.clear && `${plural(d.clear, 'cell')} ${d.thrust ? 'behind its nozzle' : 'in front of it'}, as wide as it is`],
     ['Stacks', d.storage && `${d.storage.slots} of up to ${d.storage.size}`],
     ['Size', `${d.w} × ${d.h} cells · ${d.mass} mass`],
     ['Strength', `${d.integrity} damage to destroy it`],

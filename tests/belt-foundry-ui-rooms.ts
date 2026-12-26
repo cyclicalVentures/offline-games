@@ -15,8 +15,10 @@ const at = (type: Placed['type'], x: number, y: number, rot: Placed['rot'] = 0):
 export const ROOMY: readonly Placed[] = [
   ...STARTER.modules.filter((m) => m.type !== 'wedge' || m.x !== 2),
   ...GROWTH.slice(0, 7).flatMap((s) => s.modules),
-  at('corridor', 2, 1),
-  at('cannon', 3, 1),
+  at('corridor', -1, 5),
+  at('corridor', 0, 5),
+  at('corridor', 0, 4),
+  at('cannon', 0, 3),
   at('plating', -7, -1),
   at('plating', -7, 1),
   at('plating', 2, -2),

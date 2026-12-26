@@ -1,3 +1,4 @@
+import { cellsIn, traceWedge } from './wedge';
 import { drawCells } from './cells';
 import { damage } from './motion';
 import { drawStacks } from './stacks';
@@ -71,15 +72,32 @@ export function surface(el: HTMLCanvasElement, cam: Camera, limit = 2) {
   return c;
 }
 
-export function outline(c: Pen, m: Placed, s: number, color: string, planned = false) {
+/** `among` is the whole ship. A wedge follows its slope, and which corner slopes depends on what is beside it. */
+export function outline(c: Pen, m: Placed, s: number, color: string, planned = false, among: readonly Placed[] = []) {
   const { x, y, w, h } = boxOf(m);
   c.save();
   c.lineWidth = Math.min(3, s * 0.09);
   c.strokeStyle = color;
   if (planned) c.setLineDash([5, 3]);
-  c.strokeRect(x * s + 1, y * s + 1, w * s - 2, h * s - 2);
+  if (m.type === 'wedge') {
+    c.lineJoin = 'round';
+    traceWedge(c, m, s, cellsIn(among), 1);
+    c.stroke();
+  } else c.strokeRect(x * s + 1, y * s + 1, w * s - 2, h * s - 2);
   c.restore();
 }
+/** A tint over a whole module, in the same shape. */
+export function tint(c: Pen, m: Placed, s: number, color: string, among: readonly Placed[] = []) {
+  const { x, y, w, h } = boxOf(m);
+  if (m.type !== 'wedge') return box(c, x * s, y * s, w * s, h * s, color);
+  traceWedge(c, m, s, cellsIn(among));
+  c.fillStyle = color;
+  c.fill();
+}
+
+/** Only its owner sees what is in a room that keeps goods or energy. To everybody else they all look the same. */
+export const hidden = (type: Placed['type'], live?: RivalModuleView | OwnModuleView) =>
+  !!live && !('status' in live) && !!(MODULES[type].storage || MODULES[type].battery);
 
 export function room(c: Pen, m: Placed, s: number, live?: RivalModuleView | OwnModuleView, selected = false) {
   const d = MODULES[m.type],
@@ -149,7 +167,7 @@ export function room(c: Pen, m: Placed, s: number, live?: RivalModuleView | OwnM
     if (s >= 23) {
       for (const y of [-0.07, 0.07]) box(c, -s * 0.11, y * s, 0.22 * s, 0.035 * s, '#607e90');
     }
-  } else c.drawImage(stamp(m.type, resolution), -width / 2, -height / 2, width, height);
+  } else c.drawImage(stamp(m.type, resolution, hidden(m.type, live) ? 'sealed' : 'complete'), -width / 2, -height / 2, width, height);
   c.restore();
   // Goods lie on top of the floor of a storage room, and the damage on top of the goods.
   if (live && live.health < 100 && !('storage' in live && live.storage)) damage(c, live.health, w, h);

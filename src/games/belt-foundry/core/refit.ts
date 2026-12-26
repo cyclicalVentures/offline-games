@@ -6,6 +6,7 @@ import {
   bomOf,
   distance,
   inspect,
+  objection,
   pieces,
   pivotOf,
   toHull,
@@ -163,15 +164,10 @@ export function refit(state: State, hull: Hull, design: readonly DesignPart[]): 
     listed.set(id, i);
   }
   const layout = inspect(design, state.project);
-  if (!layout.buildable) {
-    const issue = layout.issues.find((i) => i.fatal)!;
-    return {
-      ok: false,
-      code: 'badLayout',
-      layout: issue.code,
-      ...(issue.at === undefined ? {} : { at: issue.at }),
-    };
-  }
+  const before = [...hull.parts, ...hull.parts.flatMap((p) => (p.move ? [{ ...asPlaced(p), id: p.id, ...p.move }] : [])), ...hull.ghosts];
+  const issue = design.length ? objection(layout, design, before) : layout.issues.find((i) => i.fatal);
+  if (issue)
+    return { ok: false, code: 'badLayout', layout: issue.code, ...(issue.at === undefined ? {} : { at: issue.at }) };
   for (const part of hull.parts) {
     const i = listed.get(part.id);
     if (i !== undefined && part.hp < defOf(part).integrity && !samePlace(part, design[i]))

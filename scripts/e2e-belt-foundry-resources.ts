@@ -121,7 +121,7 @@ try {
     // From a recipe to an ingredient, then to the market of the same thing and back.
     if (narrow) await key('list');
     await key('resource:control');
-    assert.match(await text('.detail'), /Recipe.*One batch · 10 seconds · Fabricator II or higher.*Ore it takes/);
+    assert.match(await text('.detail'), /Recipe.*Fabricator II or higher · 10 seconds for one batch.*Used to make.*Fabricator III.*Ore it takes/);
     await look('control', 'exchange:control');
     await key('exchange:control');
     assert.equal(await title(), GOOD_INFO.control.name);

@@ -7,9 +7,10 @@ import { Scene, at, g } from './scene';
 function armed(scene: Scene) {
   const hull = scene.hull();
   scene.give(hull, { motor: 4 });
-  // A corridor takes the place of the corner piece, and the cannon stands on top of that.
+  // Corridors take the place of the armor and the corner piece, and the cannon stands on top of that.
   const answer = scene.refit(hull, (d) => [
-    ...d.filter((m) => !(m.type === 'wedge' && m.x === 1)),
+    ...d.filter((m) => !(m.type === 'wedge' && m.x === 1) && m.type !== 'plating'),
+    { id: null, ...at('corridor', 1, -1) },
     { id: null, ...at('corridor', 1, -2) },
     { id: null, ...at('cannon', 1, -3) },
   ]);
