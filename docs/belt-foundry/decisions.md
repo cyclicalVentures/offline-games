@@ -53,6 +53,10 @@ Each comes when it is checked, and every checked version can be downloaded.
 | Carrying | "Don't explicitly reserve bots for hauling." The rule that keeps 35 percent of the bots free goes, and no other fixed number takes its place |
 | Battery room | One optional room that keeps energy near the modules. Bots fill and empty it. "Make sure bots draw from it with priority", so a reactor is used only when no charged battery room can be reached. Filling it comes after supplying modules |
 | Cannons and beams | "Since they use resources to shoot they should do more damage than beams." The smallest change that makes both cannons stronger than the beam of the same size, a shot and a second. Shields stay |
+| Hits | "Projectile weapons should do bursts of damage while beam weapons should deal continuous damage (and the animations need to match)" |
+| Pictures of shots | "Cannons need a satisfying shooting animation and shells need a satisfying hit animation. Damage can release poofs of smoke" |
+| Cost of heavy guns | "Heavy cannon/beam should be pretty expensive to make." The goal is about 3 to 3.5 times the light one, counted in ingredients. No made-up price and no technology lock |
+| Third meter | "For the ship building meters we want thrust to weight ratio as well" |
 
 ## How long bots take
 
