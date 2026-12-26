@@ -834,6 +834,21 @@
   pointer-events: none;
   z-index: 7;
 }
+/* An open panel keeps its place. The reason for the pause stands beside it. */
+.bf .console.inspecting .holding {
+  right: calc(var(--side) + var(--rightPad) + 5px);
+  left: calc(var(--leftPad) + 51px);
+}
+/* On the Resources page it fits between the tabs and the money. */
+.bf .console.stocktaking .holding {
+  inset: var(--upper) calc(var(--rightPad) + 112px) auto calc(var(--leftPad) + 243px);
+  height: 46px;
+}
+.bf .console .hold.slim h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .bf .console .hold {
   pointer-events: auto;
   width: min(360px, 92%);
@@ -900,6 +915,14 @@
 .bf .console .hold.slim .count {
   font-size: var(--size-heading);
   padding: 0;
+}
+.bf .console.stocktaking .hold.slim {
+  max-width: 100%;
+  padding: 0 1px 0 7px;
+  gap: 7px;
+}
+.bf .console.stocktaking .hold.slim h2 {
+  font-size: var(--size-section);
 }
 /* The lobby's own card says more about a lost phone. */
 html[data-mending] .bf .console .holding {

@@ -3,15 +3,9 @@
  * transport. Neither the session nor its storage is replaced or written here. */
 import { Bridge } from '../src/games/belt-foundry/ui/bridge';
 import { BrowserStore } from '../src/games/belt-foundry/net/store';
-import {
-  chunks,
-  decode,
-  encode,
-  Joiner,
-  readGuest,
-  readHost,
-  VERSION,
-} from '../src/games/belt-foundry/net/wire';
+import { GuestSession } from '../src/games/belt-foundry/net/guest';
+import { Remote } from '../src/games/belt-foundry/net/remote';
+import { decode, readHost, VERSION, type GuestMessage, type HostMessage } from '../src/games/belt-foundry/net/wire';
 import { applyPatch } from '../src/games/belt-foundry/net/patch';
 import {
   CELL,
@@ -26,7 +20,7 @@ const store = new BrowserStore();
 let session: BeltSession | undefined;
 let epoch = 0,
   rev = 0;
-let channel: RTCDataChannel | undefined, wireView: View | undefined;
+let speaker: Reading | undefined, wireView: View | undefined;
 let firstByte = 0,
   lastByte = 0,
   totalBytes = 0,
@@ -179,8 +173,9 @@ const probe = {
   // A normal send() creates a new intent. A transport retry must instead
   // carry the original unmodified envelope inside the current connection.
   retry(envelope: Envelope) {
-    if (!channel || channel.readyState !== 'open' || !epoch) throw Error('No paired channel');
-    for (const frame of chunks(encode({ t: 'command', epoch, envelope }))) channel.send(frame);
+    if (!speaker || !epoch) throw Error('No paired host');
+    say.call(speaker, { t: 'command', epoch, envelope });
+    probe.commands.push(envelope);
   },
 };
 declare global {
@@ -205,76 +200,54 @@ Bridge.prototype.refresh = function () {
   return refresh.call(this);
 };
 
-const joiners = new WeakMap<RTCDataChannel, Joiner>();
-function watch(c: RTCDataChannel) {
-  const input = new Joiner();
-  c.addEventListener(
-    'message',
-    (event) => {
-      if (!(event.data instanceof ArrayBuffer)) return;
-      const frame = new Uint8Array(event.data);
-      if (frame[0] !== 0xbf) return;
-      lastByte = performance.now();
-      firstByte ||= lastByte;
-      totalBytes += frame.byteLength;
-      largestFrame = Math.max(largestFrame, frame.byteLength);
-      const full = input.add(frame);
-      if (!full) return;
-      const data = decode(full);
-      if (!('value' in data)) return;
-      const m = readHost(data.value);
-      if (!m) return;
-      if (m.t === 'welcome') {
-        channel = c;
-        epoch = m.epoch;
-        rev = 0;
-        wireView = undefined;
-      }
-      if ('table' in m && m.table.lobby.options.seed !== null) probe.failures.push('seed sent to guest');
-      if (!('epoch' in m) || m.epoch !== epoch) return;
-      if (m.t === 'view') {
-        if (m.rev !== rev + 1) probe.failures.push('non-contiguous revision ' + m.rev);
-        rev = m.rev;
-        wireView = applyPatch(wireView, m.patch) as View;
-        probe.frames.push({ ...snapshot(wireView), rev });
-      }
-      if (m.t === 'receipt') {
-        probe.receipts.push({ receipt: m.receipt, rev });
-      }
-    },
-    true,
-  );
+// Observe only the messages of the game, where they leave and enter a seat. Pairing, identity, the
+// lobby and its channels run normally. Negative tests vary the hello alone.
+type Reading = { read(bytes: Uint8Array, fast: boolean): void; say(message: GuestMessage): void };
+const guests = GuestSession.prototype as unknown as Reading;
+const { read, say } = guests;
+guests.read = function (bytes, fast) {
+  speaker = this;
+  lastByte = performance.now();
+  firstByte ||= lastByte;
+  totalBytes += bytes.byteLength;
+  largestFrame = Math.max(largestFrame, bytes.byteLength);
+  if (!fast) note(bytes);
+  return read.call(this, bytes, fast);
+};
+function note(bytes: Uint8Array) {
+  const data = decode(bytes);
+  if (!('value' in data)) return;
+  const m = readHost(data.value);
+  if (!m) return;
+  if (m.t === 'welcome') {
+    epoch = m.epoch;
+    rev = 0;
+    wireView = undefined;
+  }
+  if ('table' in m && m.table.lobby.options.seed !== null) probe.failures.push('seed sent to guest');
+  if (!('epoch' in m) || m.epoch !== epoch) return;
+  if (m.t === 'view') {
+    if (m.rev !== rev + 1) probe.failures.push('non-contiguous revision ' + m.rev);
+    rev = m.rev;
+    wireView = applyPatch(wireView, m.patch) as View;
+    probe.frames.push({ ...snapshot(wireView), rev });
+  }
+  if (m.t === 'receipt') probe.receipts.push({ receipt: m.receipt, rev });
 }
-// Observe only the game frames. Pairing, identity, authentication and all
-// data-channel handshakes run normally. Negative tests vary the hello alone.
-const send = RTCDataChannel.prototype.send;
-RTCDataChannel.prototype.send = function (this: RTCDataChannel, bytes: unknown) {
-  const forward = (value: unknown) => Reflect.apply(send, this, [value]);
-  if (!(bytes instanceof Uint8Array) || bytes[0] !== 0xbf) return forward(bytes);
-  let joiner = joiners.get(this);
-  if (!joiner) {
-    joiner = new Joiner();
-    joiners.set(this, joiner);
-    watch(this);
+guests.say = function (message) {
+  speaker = this;
+  if (message.t === 'command') probe.commands.push(message.envelope as Envelope);
+  if (message.t === 'hello' && probe.incompatible) {
+    const pieces = message.version.split('.');
+    pieces[probe.incompatible === 'protocol' ? 0 : pieces.length - 1] = 'different';
+    message = { ...message, version: pieces.join('.') };
   }
-  const message = joiner.add(bytes);
-  if (message) {
-    const data = decode(message);
-    if (probe.dropReceipt && 'value' in data) {
-      const answer = readHost(data.value);
-      if (answer?.t === 'receipt') {
-        probe.withheld.push(answer.receipt);
-        return;
-      }
-    }
-    const m = 'value' in data ? readGuest(data.value) : null;
-    if (m?.t === 'command') probe.commands.push(m.envelope as Envelope);
-    if (m?.t === 'hello' && probe.incompatible) {
-      const pieces = m.version.split('.');
-      pieces[probe.incompatible === 'protocol' ? 0 : pieces.length - 1] = 'different';
-      for (const frame of chunks(encode({ ...m, version: pieces.join('.') }))) forward(frame);
-      return;
-    }
-  }
-  return forward(bytes);
+  return say.call(this, message);
+};
+type Speaking = { send(message: HostMessage): void };
+const remotes = Remote.prototype as unknown as Speaking;
+const { send } = remotes;
+remotes.send = function (message) {
+  if (probe.dropReceipt && message.t === 'receipt') probe.withheld.push(message.receipt);
+  else send.call(this, message);
 };

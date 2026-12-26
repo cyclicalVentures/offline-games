@@ -153,7 +153,7 @@ export class Launcher {
       `<div class="row"><span class="cut">${esc(name)}</span><b class="${tone}">${esc(note)}</b></div>`;
     const seats = l.seats.filter((s) => s.you || s.host || s.presence !== 'gone' || this.restoredGuest);
     const free = MAX_HUMANS - 1 - guests.length;
-    const hint = solo
+    const hint = solo || link.problem
       ? ''
       : centre && !guests.length
         ? `This phone joined ${centre.name}’s lobby. If more people play, ${centre.name} should host.`

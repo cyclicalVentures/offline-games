@@ -59,7 +59,7 @@ export function newMatch({ match, seed, players, practice = false }: Setup): Sta
     ]),
   );
   const world = { radius: MAP_RADIUS, depot: { ...DEPOT }, zones: [] as State['world']['zones'] };
-  const { homes, rocks } = makeWorld(streams, players.length, world);
+  const { homes, rocks } = makeWorld(streams, players.length, world, players.filter((p) => p.human).length);
   world.zones = homes.map(({ x, y }) => ({ x, y, radius: HOME_RADIUS }));
   const variant = below(streams, 'project', BLUEPRINTS.length);
   const ledger: Ledger = {
