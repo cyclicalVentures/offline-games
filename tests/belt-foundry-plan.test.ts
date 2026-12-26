@@ -67,15 +67,13 @@ import { instruments } from '../src/games/belt-foundry/ui/presentation';
 import { sample } from './belt-foundry-fixture';
 
 it('quotes full market depth in cents until the explicit total budget is exhausted', () => {
-  const item = instruments(sample)[0];
-  item.book = {
-    ...item.book,
-    depth: { ...item.book.depth, asks: [7] },
-    asks: [
-      [600, 4, 0],
-      [800, 3, 0],
-    ],
-  };
+  const good = instruments(sample)[0].id,
+    book = sample.market[good];
+  const asks: typeof book.asks = [
+    [600, 4, 0],
+    [800, 3, 0],
+  ];
+  const [item] = instruments({ ...sample, market: { ...sample.market, [good]: { ...book, asks, depth: { ...book.depth, asks: [7] } } } });
   expect(sweep(item, true, 8, 60)).toMatchObject({ size: 7, cost: 48, reason: 'No more offers.' });
   expect(sweep(item, true, 8, 32)).toMatchObject({ size: 5, cost: 32, reason: 'Budget is too low.' });
   const market = new Exchange();

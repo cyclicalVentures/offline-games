@@ -42,9 +42,9 @@ async function look(name: string, primary = '') {
   );
   assert.deepEqual(wide, [], tag);
 }
-/** The best price of a good, wherever it is, as the page writes it. */
-const best = async (good: 'iron' | 'steel', side: 'bids' | 'asks') => {
-  const prices = await p.evaluate(([good, side]) => window.watchBelt.view.market[good][side].map(([price]) => price), [good, side] as const);
+/** The best price of a good at one station, as the page writes it. */
+const best = async (good: 'iron' | 'steel', side: 'bids' | 'asks', at: number) => {
+  const prices = await p.evaluate(([good, side, at]) => window.watchBelt.view.market[good][side].filter((row) => row[2] === at).map(([price]) => price), [good, side, at] as const);
   return prices.length ? fmt(Math[side === 'asks' ? 'min' : 'max'](...prices) / CREDIT) : '—';
 };
 try {
@@ -70,8 +70,13 @@ try {
     assert.equal(await p.locator('.listing [aria-pressed]').count(), 0, 'one market, nothing to choose a depot by');
     await look('list', 'portfolio');
     await key('good:iron');
-    const offer = async () => assert.match(await text('.detail > .actions'), new RegExp(`Buy · ${await best('iron', 'asks')}`.replace('.', '\\.')));
-    await offer();
+    const offer = async (at: number) => assert.match(await text('.detail > .actions'), new RegExp(`Buy · ${await best('iron', 'asks', at)}`.replace('.', '\\.')));
+    // The book shows one station, the nearest until another one is chosen.
+    assert.match(await text('.places'), /^Offers at Depot 1 [\d,.]+ cells Depot 2 [\d,.]+ cells$/);
+    await offer(near);
+    await key('fetch:' + other);
+    await offer(other);
+    await key('fetch:' + near);
     await look('depth', 'side:buy');
     await key('side:buy');
     // The nearest depot is chosen already, and each says how far it is.
