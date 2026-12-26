@@ -57,7 +57,7 @@ export function statusOf(state: State, hull: Hull, part: Part, claims: Claims): 
   const shut = def.bots ? !planOf(hull).doors.some((d) => d.b === part) : !reachable(hull, part);
   if ((active || def.storage || def.battery || def.bots || part.type === 'airlock') && shut) blockers.push({ code: 'unreachable' });
   if (def.thrust && planOf(hull).choked.includes(part)) blockers.push({ code: 'choked', clear: def.clear! });
-  if (part.type === 'thruster' && !steerable(hull)) blockers.push({ code: 'noCommand' });
+  if (def.thrust && !steerable(hull)) blockers.push({ code: 'noCommand' });
 
   if (def.posts && staffScore(state, hull, part) !== null) {
     const have = staffed(state, part);

@@ -6,7 +6,7 @@ import { Scene, UNARMED } from './belt-foundry/scene';
 import { hurt } from '../src/games/belt-foundry/core/damage';
 import { partCentre } from '../src/games/belt-foundry/core/hull';
 import { toStock } from '../src/games/belt-foundry/core/bag';
-import { botAt, CELL, TURN, MODULES, spotIn, } from '../src/games/belt-foundry/shared';
+import { botAt, CELL, TURN, MODULES, coreBill, spotIn, } from '../src/games/belt-foundry/shared';
 import {
   installed,
   intended,
@@ -240,6 +240,8 @@ it.each(['ship', 'station'] as const)(
       blueprint = { name: 'Courier', modules: initial(kind, s) };
     const build = { type: 'buildShip' as const, near: h.id, blueprint };
     const obstructed = { x: h.x + s.radius + 9 * CELL, y: 0, heading: s.heading };
+    c.strip(h);
+    c.give(h, coreBill(blueprint.modules, { bom: {} as never }));
     expect(c.do({ ...build, ...obstructed })).toMatchObject({ ok: false, code: 'obstructed' });
     const pose = nearbySite(c.view(), s, blueprint.modules);
     expect(pose.x).toBeLessThan(h.x);

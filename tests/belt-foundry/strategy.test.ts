@@ -94,6 +94,8 @@ describe('a second ship', () => {
     expect(mind().guards).toBe(1);
     scene.until(() => scene.stock(guard, 'steel') >= 20, 1800);
     scene.run(1200);
+    // On a long flight they come apart for a while, since the second ship is quicker.
+    scene.until(() => !ship.route.length && !guard.route.length, 1500);
     expect(Math.hypot(guard.x - ship.x, guard.y - ship.y)).toBeLessThan(130 * CELL);
     expect(others(scene, ship)).toEqual([guard]);
   });

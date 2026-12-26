@@ -2,7 +2,8 @@
 import { chromium, webkit, type Page } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { site, launch, mode, solo, shot } from './belt-foundry-play';
-import { action, choose, drag, exerciseEditor, grid, observe, pieces, reveal, tap } from './belt-foundry-input';
+import { placed } from '../src/games/belt-foundry/ui/plan';
+import { action, drag, exerciseEditor, grid, observe, pieces, reveal, tap } from './belt-foundry-input';
 assert.equal(mode, 'dev', 'Draft geometry inspection needs the real Vite session');
 const server = await site();
 const engine = process.argv.includes('--webkit') ? webkit : chromium;
@@ -107,35 +108,47 @@ try {
   await key('cancelRefit');
   await key('yes');
   await p.waitForFunction(() => !Object.keys(window.watchBelt.ship!.ghosts).length);
+
+  // A new ship can be drawn without the parts for it. To place it, those of its core have to be in reach.
+  const stock = (await state()).cargo.stock;
   await key('newShip');
+  await p.locator('.drawing output').filter({ hasText: /To place it, bots still need \d+ steel/ }).waitFor();
+  const courier = await pieces(p);
   await key('apply');
-  await snap('position');
-  await key('confirm');
-  await p.waitForFunction(() => Object.values(window.watchBelt.view.ships).filter((s) => s.own).length === 2);
-  await key('ships');
-  await p
-    .getByRole('button', { name: /Courier/ })
-    .first()
-    .tap();
-  await snap('courier');
-  await key('transfer');
-  await key('pick:peer');
-  assert.equal(await p.locator('.picker [role=option]').count(), 2);
-  await key('unpick');
-  await choose(p, 'peer', 1);
-  await snap('between-ships');
-  await key('close');
-  await p.waitForFunction(
-    () => Object.values(window.watchBelt.view.bots).some((b) => b.task === 'build' && b.carrying),
-    undefined,
-    { timeout: 30000 },
+  await p.locator('.sheet [data-part=core]').filter({ hasText: 'Not yet' }).waitFor();
+  const needed = await p.locator('.sheet .materials').evaluateAll((tables) =>
+    tables.map((t) => Object.fromEntries([...t.querySelectorAll('tbody tr')].map((r) => [r.children[0].textContent!, Number(r.children[1].textContent)]))),
   );
-  await snap('carrying');
+  assert.equal(needed.length, 2, 'the core and the whole ship');
+  assert(needed[0].Steel < needed[1].Steel, JSON.stringify(needed));
+  for (const [good, n] of Object.entries(needed[0])) assert(n <= needed[1][good], good);
+  await snap('core-short');
+  await key('close');
+  assert.deepEqual(await pieces(p), courier, 'the design stays as it was');
+  assert.equal(await p.evaluate(() => Object.values(window.watchBelt.view.ships).filter((s) => s.own).length), 1);
+  assert.deepEqual((await state()).cargo.stock, stock);
+  // Without the corridors nothing joins the rooms of the core. The design can still be kept.
+  for (const m of courier.filter((m) => m.type === 'corridor')) {
+    const at = await grid(p, m.x, m.y);
+    await p.touchscreen.tap(at.x, at.y);
+    await key('erase');
+  }
+  const apart = await pieces(p);
+  assert.equal(apart.length, courier.length - 2);
+  assert(await action(p, 'apply').isDisabled());
+  console.log(await p.locator('.drawing output').innerText());
+  await key('materials');
+  await p.locator('.sheet').filter({ hasText: 'Corridors must join' }).waitFor();
+  await snap('core-apart');
+  await key('close');
+  await key('leaveGrid');
+  await key('newShip');
+  assert.deepEqual((await pieces(p)).map(placed), apart.map(placed), 'and it is still there');
   assert.deepEqual(errors, []);
   console.log(
     'PASS',
     engine.name(),
-    'invalid rotated draft restored, free move kept ID, mixed instant and pending rooms, second hull and construction bot',
+    'invalid rotated draft restored, free move kept ID, mixed instant and pending rooms, a new ship without parts for its core stays a design',
   );
 } catch (e) {
   if (p && !p.isClosed()) {

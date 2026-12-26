@@ -10,6 +10,7 @@ import {
 import { indexOf } from '../../src/games/belt-foundry/core/bag';
 import { problems } from '../../src/games/belt-foundry/core/audit';
 import { cancelOrder, ordersOf, placeOrder } from '../../src/games/belt-foundry/core/market';
+import { perform } from '../../src/games/belt-foundry/core/orders';
 import { streamSeed } from '../../src/games/belt-foundry/core/random';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { State } from '../../src/games/belt-foundry/core/state';
@@ -565,6 +566,28 @@ describe('seats', () => {
     expect(await leave(schema + '.0', [])).toMatchObject({ match: 'table', problem: '', note: '' });
     await table.reopenHost();
     expect(table.host.phase).toBe('playing');
+  });
+
+  it('are marked when they have a bigger thruster, so that versions without it say so and do not fail on it', async () => {
+    const table = openTable();
+    await table.start();
+    const { store } = table.phones.host;
+    const mark = async () => (await store.load('table'))!.checkpoint!.rules;
+    await table.advance(20);
+    await table.host.close();
+    expect(await mark()).toBe(RULES);
+    await table.reopenHost();
+    const hull = matchOf(table).hulls.find((h) => h.owner === 0)!;
+    // Its plan is enough. Nothing has to stand yet.
+    const { x, y } = hull.parts.find((p) => p.type === 'thruster')!;
+    expect(perform(matchOf(table), 0, { type: 'refit', ship: hull.id, modules: [...hull.parts.map(({ id, type, x, y, rot }) => ({ id, type, x, y, rot })), { id: null, type: 'mediumThruster', x: x - 1, y: y + 5, rot: 2 }] })).toMatchObject({ ok: true });
+    await table.host.close();
+    const [schema] = RULES.split('.');
+    // What versions up to 0.14 look at.
+    expect((await mark()).startsWith(schema + '.')).toBe(false);
+    expect((await savesIn(store))[0]).toMatchObject({ problem: '', note: '' });
+    await table.reopenHost();
+    expect(matchOf(table).hulls.flatMap((h) => h.ghosts).map((g) => g.type)).toContain('mediumThruster');
   });
 
   it('go back to the last full copy when the app was ended in the middle of play and then updated', async () => {

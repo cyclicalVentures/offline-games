@@ -52,6 +52,7 @@ import { cellNumbers, defOf, energyRoom, hullOf, hullsOf, partCentre, partOf, pl
 import { digging, haveOf } from './industry';
 import { cellUnder } from './moves';
 import { botClaims, depth, depthOf, ordersOf } from './market';
+import { reservedFor, type Reserved } from './building';
 import { isStill } from './refit';
 import { goodIn, oreIn } from './rocks';
 import { BATCHES_KEPT, EXPANSIONS, FOG_TILE } from './rules';
@@ -71,9 +72,10 @@ export function viewFor(state: State, seat: number): View {
   const corp = state.corps[seat];
   const { world } = state;
   const claims = claimsOf(corp);
+  const saved = reservedFor(state, corp, claims);
   const eyes = eyesOf(state, corp);
   const ships: Record<number, ShipView> = {};
-  for (const hull of hullsOf(state, seat)) ships[hull.id] = ownShip(state, hull, claims);
+  for (const hull of hullsOf(state, seat)) ships[hull.id] = ownShip(state, hull, claims, saved);
   const contacts: View['contacts'] = {};
   for (const c of corp.contacts) {
     if (c.live) {
@@ -127,7 +129,7 @@ export function viewFor(state: State, seat: number): View {
     },
     project: { variant: state.project.variant, bom: state.project.bom },
     corps: Object.fromEntries(state.corps.map((c) => [c.seat, corpView(state, c)])),
-    me: account(state, corp, claims),
+    me: account(state, corp, claims, saved),
     ships,
     contacts,
     rocks,
@@ -207,7 +209,7 @@ export function ownedBy(state: State, corp: Corp, claims: Claims): Bag {
   return sum;
 }
 
-function account(state: State, corp: Corp, claims: Claims): View['me'] {
+function account(state: State, corp: Corp, claims: Claims, saved: Reserved): View['me'] {
   const mine = state.accounts[corp.seat];
   const { out, space } = botClaims(state, corp.seat);
   const next = EXPANSIONS[mine.level];
@@ -217,10 +219,11 @@ function account(state: State, corp: Corp, claims: Claims): View['me'] {
     cash: mine.cash,
     cashHeld: mine.cashHeld,
     relief: corp.relief,
-    owned: toStock(ownedBy(state, corp, claims)),
+    // What is set aside for the core of a new ship is spent already.
+    owned: toStock([...saved.values()].reduce((sum, held) => sum.map((n, g) => Math.max(0, n - held[g])), ownedBy(state, corp, claims))),
     depot: {
       stock: toStock(mine.stock),
-      held: toStock(pour([...mine.held], out)),
+      held: toStock(pour(pour([...mine.held], out), saved.get('depot') ?? none)),
       incoming: mine.incoming + space,
       capacity: mine.capacity,
       expansion: next ? { cost: next.cost, adds: next.adds } : null,
@@ -373,7 +376,7 @@ function aimOf(state: State, hull: Hull, gun: Part): number | undefined {
   return wrapHeading(Math.round(headingTo(at.x - from.x, at.y - from.y) - hull.heading) & ~511);
 }
 
-function ownShip(state: State, hull: Hull, claims: Claims): OwnShipView {
+function ownShip(state: State, hull: Hull, claims: Claims, saved: Reserved): OwnShipView {
   const plan = planOf(hull);
   const stock = bag(),
     held = bag(),
@@ -410,8 +413,10 @@ function ownShip(state: State, hull: Hull, claims: Claims): OwnShipView {
   }
   const modules: Record<ModuleId, OwnModuleView> = {};
   for (const part of hull.parts) modules[part.id] = ownModule(state, hull, part, claims);
-  const pool = freeAboard(hull, claims);
-  const ghosts = ghostViews(state, hull, claims, pool);
+  const set = saved.get(hull.id);
+  if (set) set.forEach((n, g) => (held[g] = Math.min(stock[g], held[g] + n)));
+  const pool = freeAboard(hull, claims).map((n, g) => (hull.foundation ? n : Math.max(0, n - (set?.[g] ?? 0))));
+  const ghosts = ghostViews(state, hull, claims, pool, saved);
   const near = hull.parts.length ? neighbours(state, hull).map((h) => h.id) : [];
   return {
     own: true,
@@ -447,7 +452,7 @@ function shortfall(state: State, hull: Hull, pool: Bag): Stock {
   for (const part of hull.parts) if (!part.leaving) pour(need, lacks(state, part));
   return toStock(need.map((n, g) => Math.max(0, n - pool[g])));
 }
-function ghostViews(state: State, hull: Hull, claims: Claims, pool: Bag): OwnShipView['ghosts'] {
+function ghostViews(state: State, hull: Hull, claims: Claims, pool: Bag, saved: Reserved): OwnShipView['ghosts'] {
   const list: Record<ModuleId, GhostView> = {};
   const { solid } = planOf(hull);
   const left = [...pool];
@@ -467,6 +472,7 @@ function ghostViews(state: State, hull: Hull, claims: Claims, pool: Bag): OwnShi
       delivered: toStock(ghost.made),
       wanting: toStock(need),
       incoming: toStock(claims.into.get(ghost.id) ?? none),
+      ...(saved.rooms.has(ghost.id) ? { core: toStock(saved.rooms.get(ghost.id)!) } : {}),
       waits: short ? 'materials' : taken ? 'space' : !joined ? 'support' : isStill(hull) ? 'materials' : 'stop',
     };
   }

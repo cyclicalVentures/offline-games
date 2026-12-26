@@ -115,6 +115,8 @@ export interface Clean {
   push: readonly number[];
   /** Heading units a second squared. */
   turn: number;
+  /** The same when it may be pushed to the side meanwhile, but not ahead or astern. */
+  swerve: number;
 }
 const cleans = new WeakMap<Hull, { revision: number; by: Map<string, Clean> }>();
 export function cleanOf(hull: Hull, { mass }: Handling): Clean {
@@ -128,14 +130,15 @@ export function cleanOf(hull: Hull, { mass }: Handling): Clean {
     // Worked out for the empty ship, so that it does not matter when that happens. Cargo makes all of it weaker by the same share.
     const empty = handlingOf(hull.parts, 0, (i) => running(hull.parts[i]));
     const acts = actsOf(hull, empty);
-    const turn = Math.min(most(acts, 0, 0, 1), most(acts, 0, 0, -1)) / armOf(empty);
+    const turn = (acts: Act[]) => ((Math.min(most(acts, 0, 0, 1), most(acts, 0, 0, -1)) / armOf(empty)) * TURN) / (2 * PI);
     clean = {
       push: [most(acts, 1, 0, 0), most(acts, 0, 1, 0), most(acts, -1, 0, 0), most(acts, 0, -1, 0)].map((n) => n * CELL * empty.mass),
-      turn: ((turn * TURN) / (2 * PI)) * empty.mass,
+      turn: turn(acts) * empty.mass,
+      swerve: turn(acts.map((a) => ({ ...a, y: 0 }))) * empty.mass,
     };
     old.by.set(key, clean);
   }
-  return { push: clean.push.map((n) => n / mass), turn: clean.turn / mass };
+  return { push: clean.push.map((n) => n / mass), turn: clean.turn / mass, swerve: clean.swerve / mass };
 }
 /**
  * The most that all of them together give in one direction (push ahead, push
@@ -195,6 +198,8 @@ interface Wish {
   heading: number;
   /** Being in the right place matters, so it turns no harder than it can without moving. */
   careful?: boolean;
+  /** It turns as hard as it can without a push ahead or astern, and drifts aside meanwhile. */
+  swerve?: boolean;
 }
 
 function steer(state: State, hull: Hull, thrusters: Part[]) {
@@ -222,9 +227,11 @@ function steer(state: State, hull: Hull, thrusters: Part[]) {
       ay /= share;
     }
   }
+  if (wish?.swerve) turn = cleanOf(hull, handling).swerve;
   const twist = turnFor(hull, wish?.heading ?? hull.heading, turn);
+  // Asked for more than it has, it would also use what turns it a little and pushes it a lot.
   const most = turn + Math.abs(hull.spin) / SPIN_DRAG;
-  drive(state, hull, thrusters, handling, ax, ay, wish?.careful ? clamp(twist, -most, most) : twist, wish?.careful ? 0.2 : 8);
+  drive(state, hull, thrusters, handling, ax, ay, wish?.careful || wish?.swerve ? clamp(twist, -most, most) : twist, wish?.careful ? 0.2 : 8);
 }
 /** With nothing to do, a ship that still moves brakes until it lies still. */
 function settleDown(hull: Hull): Wish | null {
@@ -420,6 +427,7 @@ function follow(state: State, hull: Hull, point: Waypoint, handling: Handling): 
 function bendsAhead(hull: Hull, now: Cell, way: readonly Cell[], handling: Handling): number {
   // A few points of the route are enough: by then it could stop.
   const points = [now, ...way, ...hull.route.slice(1, 4)];
+  const bend = (clumsy(hull, handling) ? handling.astern : handling.ahead) * 0.5;
   const ends = hull.route.length <= 4 || hull.route.slice(0, 4).some((w) => w.kind !== 'move');
   let until = ends ? 0 : Infinity;
   for (let i = points.length - 2; i > 0; i--) {
@@ -427,7 +435,7 @@ function bendsAhead(hull: Hull, now: Cell, way: readonly Cell[], handling: Handl
       then = points[i + 1];
     const push = i === points.length - 2 && ends ? handling.ahead * 0.5 : Math.max(200, handling.astern * CARE);
     until = Math.min(
-      bendSpeed(points[i - 1], here, then, handling.ahead * 0.5, 4 * CELL),
+      bendSpeed(points[i - 1], here, then, bend, 4 * CELL),
       Math.sqrt(until * until + 2 * push * distance(here.x, here.y, then.x, then.y)),
     );
   }
@@ -446,6 +454,9 @@ function slideBrake(hull: Hull, now: Cell, goal: Cell, handling: Handling): numb
   const { push } = cleanOf(hull, handling);
   return REACH.brake / (Math.abs(bx) / Math.max(20, push[bx > 0 ? 0 : 2]) + Math.abs(by) / Math.max(20, push[by > 0 ? 1 : 3]));
 }
+
+/** Whether it hardly turns without moving, like with a single big thruster at the back. */
+const clumsy = (hull: Hull, handling: Handling) => cleanOf(hull, handling).turn < handling.turn * 0.4;
 
 /** Flies towards a point as fast as it can while it still gets there no faster than `arrive`. */
 function cruise(
@@ -469,7 +480,11 @@ function cruise(
   const top = Math.max(CELL, Math.min(TOP_SPEED, ahead * DRAG) * 0.96);
   const room = Math.max(0, far - (arrive ? 1 : 3) * CELL);
   // Either slow down with the weak push backwards, or turn round first and use the strong one.
-  const flip = turn ? 2 * Math.sqrt(TURN / 2 / (turn * 0.55)) : 0;
+  const round = (turn: number) => (turn ? 2 * Math.sqrt(TURN / 2 / (turn * 0.55)) : 0);
+  const flip = round(turn);
+  const slow = clumsy(hull, handling);
+  // It drifts to a stop sooner than it gets round.
+  if (slow && round(cleanOf(hull, handling).swerve) > DRAG * 1.2) mayFlip = false;
   const weak = Math.max(100, astern * REACH.brake);
   const gently = arrive ? Math.sqrt(arrive * arrive + 2 * Math.max(200, astern * CARE) * room) : easing(far, weak, REACH.keen);
   const hard = mayFlip
@@ -492,6 +507,11 @@ function cruise(
     heading = final;
   // Turning hard also pushes. With the nose far off that would carry it further the wrong way.
   const off = Math.abs(turnBetween(hull.heading, heading));
+  // It turns first and pushes then.
+  if (slow && off > TURN / 12) {
+    const share = Math.min(1, astern / Math.max(1, distance(0, 0, ax, ay)));
+    return { ax: ax * share, ay: ay * share, heading, swerve: true };
+  }
   return { ax, ay, heading, careful: (final !== null && !point.braking && !arrive && far < 25 * CELL) || off > TURN / 12 };
 }
 /** Stays at its place against anything that pushes it. */

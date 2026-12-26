@@ -323,6 +323,8 @@ export interface GhostView {
   wanting: Stock;
   /** The part of `wanting` bots are carrying here now. */
   incoming: Stock;
+  /** Only on rooms that a new ship cannot do without: the part of `wanting` that is set aside for it and not on the way yet. */
+  core?: Stock;
   /** What holds it up. `support` waits for the module that will connect it. */
   waits: 'materials' | 'support' | 'space' | 'stop';
 }

@@ -64,6 +64,8 @@ Every type inherits the damage, disconnection and editing rows below wherever th
 | reactor | Containment collar and reserve | Rotor and current collectors with operator, quiet at capacity |
 | batteryRoom | Ten cells along two walls, one light for every packet, the amount in the middle from near | Lights go on and off as bots bring and take packets |
 | thruster | Dry nozzle and charge | Injectors and plume length and deflection from burn |
+| mediumThruster | One wide bell between two pumps, and charge | As the small one, with a wider and longer plume |
+| largeThruster | One bell over four cells of edge, four pumps, a braced frame and charge | As the small one, with the widest and longest plume |
 | drill | Parked auger | Coupled gears, moving flutes and cutting at a live assigned cell with positive pace |
 | fab1 | Recipe and feed | Mechanical press and gear driven by batch progress |
 | fab2 | Recipe and feed | Rotating tooling and shuttle driven by batch progress |

@@ -67,6 +67,65 @@ function engine(p: Shop) {
   p.rect(19, 36, 12, 28, '#285679', 3, 2);
   p.rect(22, 40, 6, 20, '#3e9bb5', 2);
 }
+/** Twin tanks and a turbine feed one bell that is two cells wide. */
+function mediumEngine(p: Shop) {
+  const lip = 294;
+  p.path(`M176 66L268 17L${lip} 13V187L268 183L176 134Z`, p.ramp(13, 174, slate, '#a6c6d0', '#6d8c9c', slate, '#213854'), 5);
+  p.stroke('M190 72L272 30 M190 128L272 170', shadow, 8);
+  for (const x of [190, 214, 238, 262]) {
+    const y = 66 - (x - 176) * 0.51;
+    p.plate(x, y, 11, 200 - 2 * y, x === 262 ? enamel : steel, 4, 1);
+  }
+  p.rect(281, 25, 13, 150, navy, 4, 2);
+  p.rect(285, 33, 6, 134, '#4e9fac', 2);
+  for (const y of [8, 154]) {
+    p.cylinder(16, y, 142, 38, cobalt);
+    for (const x of [54, 88, 122]) p.rect(x, y - 1, 9, 40, steel, 2, 2);
+    p.stud(166, y + 19, 4);
+  }
+  p.conduit('M150 27H172Q184 27 184 44V70 M150 173H172Q184 173 184 156V130', orange, 11);
+  p.plate(86, 60, 104, 78, p.ramp(60, 78, pale, steel, slate), 12, 3);
+  p.cylinder(100, 72, 78, 54, '#49bccc');
+  for (const x of [120, 138, 156]) p.rect(x, 70, 8, 58, steel, 2, 2);
+  p.conduit('M36 62V84 M36 138V116', turquoise, 8);
+  p.plate(10, 66, 72, 66, enamel, 14);
+  p.dot(46, 99, 29, navy, 3);
+  p.gear(46, 99, 26, gold, 12);
+}
+/** A burning ring behind armor, four tanks, and a bell as wide as the whole module. */
+function largeEngine(p: Shop) {
+  const lip = 394;
+  p.path(`M220 94L352 20L${lip} 13V287L352 280L220 206Z`, p.ramp(13, 274, slate, '#a6c6d0', '#6d8c9c', '#8fb0bd', slate, '#213854'), 6);
+  p.stroke('M238 98L356 34 M238 202L356 266', shadow, 10);
+  // Coolant runs along the bell, which small ones do without.
+  p.conduit('M232 128L372 92 M232 150H372 M232 172L372 208', violet, 7);
+  for (const x of [240, 272, 304, 336, 366]) {
+    const y = 94 - (x - 220) * 0.52;
+    p.plate(x, y, 13, 300 - 2 * y, x === 366 ? enamel : x === 304 ? orange : steel, 4, 2);
+  }
+  p.rect(379, 27, 15, 246, navy, 4, 2);
+  p.rect(384, 37, 6, 226, '#fa9a5b', 2);
+  for (const y of [10, 52, 208, 250]) {
+    p.cylinder(20, y, 164, 38, y === 10 || y === 250 ? '#d75f39' : cobalt);
+    for (const x of [62, 104, 146]) p.rect(x, y - 1, 9, 40, steel, 2, 2);
+  }
+  p.conduit('M180 29H204Q222 29 222 48V100 M180 271H204Q222 271 222 252V200', orange, 13);
+  p.plate(10, 94, 60, 110, enamel, 10);
+  p.stripe(18, 102, 44, 13);
+  p.stripe(18, 180, 44, 13);
+  p.grille(18, 122, 44, 50, 5);
+  p.dot(146, 150, 76, navy, 4);
+  p.dot(146, 150, 70, steel);
+  for (let i = 0; i < 10; i++)
+    p.at(146, 150, (i * Math.PI) / 5, () => {
+      p.plate(-14, -76, 28, 26, i % 2 ? enamel : '#51708a', 5, 2);
+      p.stud(0, -63, 4);
+    });
+  p.dot(146, 150, 49, navy, 3);
+  p.dot(146, 150, 42, '#995431', 3);
+  p.dot(146, 150, 34, p.ramp(116, 68, '#cc4936', '#ff983f', '#fad263'), 3);
+  p.dot(146, 150, 17, '#fff1b2', 3);
+}
 function auger(p: Shop) {
   p.conduit('M22 100V44Q22 24 42 24H97L118 41 M13 118H24V163L35 175H110', orange, 10);
   p.conduit('M13 116H32V150H77 M32 86V55H69', turquoise, 5);
@@ -422,6 +481,8 @@ const drawings: Record<ModuleType, (p: Shop) => void> = {
   reactor,
   drill: auger,
   thruster: engine,
+  mediumThruster: mediumEngine,
+  largeThruster: largeEngine,
   airlock,
   quarters,
   storage: warehouse,

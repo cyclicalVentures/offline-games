@@ -1,5 +1,6 @@
 import { BOT_RANGE, CARRY, CELL, PACKET, type Task } from '../shared';
 import { BATCHES, KINDS, STEEL, bag, total, type Bag } from './bag';
+import { freeAtDepot, open, queueOf, reservedFor } from './building';
 import {
   atDepot,
   bestStore,
@@ -16,11 +17,10 @@ import {
 import { defOf, energyRoom, hullOf, planOf, sound, steerable, working } from './hull';
 import { hasInputs, underLimit } from './industry';
 import { lockGap } from './moves';
-import { BATCHES_KEPT, LOW, RANK } from './rules';
+import { BATCHES_KEPT, LOW, RANK, TRIP } from './rules';
 import { inFight } from './staff';
-import { reachable } from './status';
 import { accepts } from './store';
-import type { Corp, Hull, Part, Spot, State } from './state';
+import type { Corp, Ghost, Hull, Part, Spot, State } from './state';
 
 /** One bot's worth of work that nobody does yet. */
 export interface Need {
@@ -52,7 +52,7 @@ const ORDER = { high: 0, medium: 1, low: 2 } as const;
  * batch takes would wait for each other for good, so the one that matters less
  * gives its share up. Returns how much each may still fetch.
  */
-function shareOut(state: State, hull: Hull, claims: Claims): Map<Part, Bag> {
+function shareOut(state: State, hull: Hull, claims: Claims, held?: Bag): Map<Part, Bag> {
   const { fabs } = planOf(hull);
   const batchOf = (part: Part) => BATCHES[part.fab!.good!]!;
   const loaded = (part: Part, g: number) => part.input![g] + (claims.into.get(part.id)?.[g] ?? 0);
@@ -67,7 +67,7 @@ function shareOut(state: State, hull: Hull, claims: Claims): Map<Part, Bag> {
   }
   const takers = asking.filter((p) => !p.fab!.gives);
   let pool = freeAboard(hull, claims);
-  let { reserve, serves } = planned(state, hull, pool);
+  let { reserve, serves } = planned(state, hull, pool, held);
   const free = (part: Part, g: number) => Math.max(0, pool[g] - (serves[part.fab!.good!] ? 0 : reserve[g]));
   const share = new Map<Part, Bag>();
   const short: Part[] = [];
@@ -97,7 +97,7 @@ function shareOut(state: State, hull: Hull, claims: Claims): Map<Part, Bag> {
       if (other.input!.some((n, g) => n && need(part, g) > free(part, g))) other.fab!.gives = true;
     pool = freeAboard(hull, claims);
     for (const more of share.values()) more.forEach((n, g) => (pool[g] -= n));
-    ({ reserve, serves } = planned(state, hull, pool));
+    ({ reserve, serves } = planned(state, hull, pool, held));
     fetch(part, 1);
   });
   // What is left goes to those that wait for something else, and then into second batches.
@@ -106,16 +106,15 @@ function shareOut(state: State, hull: Hull, claims: Claims): Map<Part, Bag> {
   return share;
 }
 
-/** Whether anyone who lives on a hull can leave it. On a new one, corridors may still be missing between the quarters and the airlock. */
-const open = (hull: Hull) => planOf(hull).airlocks.some((a) => sound(a) && reachable(hull, a));
-
 /** Everything waiting to be carried or mended on a hull, and in new hulls beside it. Unsorted. */
 export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): Need[] {
   const list: Need[] = [];
   const plan = planOf(hull);
   const fight = inFight(state, hull);
   const still = calm(hull);
-  const shares = shareOut(state, hull, claims);
+  const saved = reservedFor(state, corp, claims);
+  const held = saved.get(hull.id);
+  const shares = shareOut(state, hull, claims, held);
   const pool = freeAboard(hull, claims);
   const near = still ? neighbours(state, hull) : [];
   const depot = still && atDepot(state, hull);
@@ -142,16 +141,18 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
   for (const part of plan.powered) {
     if (!working(part)) continue;
     if (part.fab && part.fab.good === null) continue;
-    const { store } = defOf(part).energy!;
+    const { store, use } = defOf(part).energy!;
     let level = part.energy + (claims.packetsIn.get(part.id) ?? 0);
     const wants = Math.floor((store - level) / PACKET);
     if (wants <= 0) continue;
-    const idle = (part.type === 'thruster' && !hull.route.length) || (!!defOf(part).weapon && !fight);
-    for (let i = 0; i < Math.min(3, wants); i++) {
+    const idle = (!!defOf(part).thrust && !hull.route.length) || (!!defOf(part).weapon && !fight);
+    // Three on the way are enough for most. A big thruster would run dry in the time that they take.
+    const together = Math.max(3, Math.ceil((use * TRIP) / PACKET));
+    for (let i = 0; i < Math.min(together, wants); i++) {
       const share = level / store;
       let score = 420 + 380 * (1 - share) + RANK[part.priority] - (idle ? 150 : 0);
       if (part.type === 'command' && share < 0.5) score += 1500;
-      if (part.type === 'thruster' && hull.route.length && share < 0.6) score += 500;
+      if (defOf(part).thrust && hull.route.length && share < 0.6) score += 500;
       if (fight && (defOf(part).weapon || defOf(part).shield)) score += 700;
       list.push({
         key: `e${part.id}.${i}`,
@@ -194,7 +195,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
 
   // What the ghosts of this hull still wait for stays out of the machines, except out of
   // those that work towards a ghost themselves.
-  const { reserve } = planned(state, hull, pool);
+  const { reserve } = planned(state, hull, pool, held);
   for (const part of plan.fabs) {
     const good = part.fab!.good;
     // Finished goods, and ingredients it no longer uses.
@@ -348,41 +349,65 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
 
   // Building: on this hull, and on new hulls beside it until bots of their own can fetch things.
   const sites = [hull, ...near.filter((h) => h.ghosts.length && !(corp.bots.some((b) => b.home === h.id) && open(h)))];
-  for (const site of sites) {
-    const here = site === hull ? pool : freeAboard(site, claims);
-    const stock = [...here];
-    let begun = 0;
-    for (const ghost of site.ghosts) {
-      const need = wanting(state, ghost);
-      const coming = claims.into.get(ghost.id);
-      let short = false;
-      for (let g = 0; g < KINDS; g++) {
-        let want = need[g] - (coming?.[g] ?? 0);
-        // What lies free on board already counts and needs no carrying, unless the module was shot away.
-        if (!ghost.lost) {
-          const has = Math.min(need[g], stock[g]);
-          stock[g] -= has;
-          want -= has;
+  if (sites.some((h) => h.ghosts.length)) {
+    /** What may be fetched from outside a site. The core of a new ship may also take what is held for it. */
+    const freeOf = new Map(near.map((h) => [h.id, freeAboard(h, claims)]));
+    const spare = (key: number | 'depot', free: number, g: number, core: boolean) => Math.max(0, free - (core ? 0 : (saved.get(key)?.[g] ?? 0)));
+    const inHull = (h: Hull, g: number, core: boolean) => spare(h.id, h === hull ? pool[g] : freeOf.get(h.id)![g], g, core);
+    const inDepot = (g: number, core: boolean) => (depot ? spare('depot', freeAtDepot(state, corp, claims, g), g, core) : 0);
+    for (const site of sites) {
+      const core = site.foundation;
+      const others = [hull, ...near].filter((h) => h !== site);
+      const here = site === hull ? pool : freeOf.get(site.id)!;
+      // What lies free on board already counts and needs no carrying, unless the module was shot away.
+      const stock = here.map((n, g) => spare(site.id, n, g, core));
+      const reach = stock.map((_, g) => others.reduce((n, h) => n + inHull(h, g, core), inDepot(g, core)));
+      let begun = 0;
+      const bring = (ghost: Ghost, want: Bag) => {
+        want.forEach((n, g) => {
+          if (n <= 0) return;
+          let from = ghost.lost && site === hull ? aboard(g) : [];
+          if (!from.length) {
+            from = (ghost.lost ? [site, ...others] : others)
+              .filter((h) => inHull(h, g, core))
+              .flatMap((h) => sources(h).filter((p) => freeIn(claims, p, g) > 0).map((p) => at(h, p)));
+            if (inDepot(g, core)) from.push('depot');
+          }
+          if (!from.length) return;
+          for (let i = 0; i < 4 && i * CARRY < n; i++)
+            list.push({
+              key: `g${ghost.id}.${g}.${i}`,
+              task: 'build',
+              score: 450 + RANK[ghost.priority] - begun * 30 - i * 15 + (site.parts.length ? 0 : 60),
+              good: g,
+              n: Math.min(CARRY, n - i * CARRY),
+              from: null,
+              to: { hull: site.id, ghost: ghost.id },
+              sources: from,
+            });
+        });
+        begun++;
+      };
+      // Bots finish one room after the other, from what stands outwards. A room that cannot be finished with what is
+      // in reach waits, and gets something only when no other one can be finished either.
+      let waits: { ghost: Ghost; want: Bag } | null = null;
+      for (const ghost of queueOf(site)) {
+        if (begun >= 4) break;
+        const coming = claims.into.get(ghost.id);
+        const all = wanting(state, ghost).map((n, g) => Math.max(0, n - (coming?.[g] ?? 0)));
+        if (!total(all)) continue;
+        const has = all.map((n, g) => (ghost.lost ? 0 : Math.min(n, stock[g])));
+        const want = all.map((n, g) => n - has[g]);
+        const more = (g: number) => reach[g] + (ghost.lost ? here[g] : 0);
+        if (want.some((n, g) => n > more(g))) {
+          waits ??= { ghost, want };
+          continue;
         }
-        if (want <= 0) continue;
-        short = true;
-        if (begun >= 4) continue;
-        const from = ghost.lost ? aboard(g) : [];
-        if (!from.length) from.push(...(site === hull ? outside(g) : [...aboard(g), ...outside(g)]));
-        if (!from.length) continue;
-        for (let i = 0; i < 4 && i * CARRY < want; i++)
-          list.push({
-            key: `g${ghost.id}.${g}.${i}`,
-            task: 'build',
-            score: 450 + RANK[ghost.priority] - begun * 30 - i * 15 + (site.parts.length ? 0 : 60),
-            good: g,
-            n: Math.min(CARRY, want - i * CARRY),
-            from: null,
-            to: { hull: site.id, ghost: ghost.id },
-            sources: from,
-          });
+        has.forEach((n, g) => (stock[g] -= n));
+        want.forEach((n, g) => (reach[g] -= n));
+        if (total(want)) bring(ghost, want);
       }
-      if (short) begun++;
+      if (!begun && waits) bring(waits.ghost, waits.want);
     }
   }
 
@@ -428,12 +453,13 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
 }
 
 /**
- * Goods set aside for the ghosts of a hull, and the goods whose production helps
- * to finish them. Machines that make one of those may use what is set aside.
+ * Goods set aside for the ghosts of a hull and for the core of a new ship beside it, and the goods
+ * whose production helps to finish them. Machines that make one of those may use what is set aside.
  */
-export function planned(state: State, hull: Hull, pool: Bag): { reserve: Bag; serves: boolean[] } {
+function planned(state: State, hull: Hull, pool: Bag, held?: Bag): { reserve: Bag; serves: boolean[] } {
   const reserve = bag();
   const serves = Array<boolean>(KINDS).fill(false);
+  held?.forEach((n, g) => (reserve[g] += n));
   if (!hull.ghosts.length) return { reserve, serves };
   for (const ghost of hull.ghosts) wanting(state, ghost).forEach((n, g) => (reserve[g] += n));
   const need = [...reserve];
@@ -447,10 +473,6 @@ export function planned(state: State, hull: Hull, pool: Bag): { reserve: Bag; se
   return { reserve, serves };
 }
 
-export const freeAtDepot = (state: State, corp: Corp, claims: Claims, good: number) => {
-  const { stock, held } = state.accounts[corp.seat];
-  return stock[good] - held[good] - claims.depotOut[good];
-};
 export const freeSpaceAt = (state: State, corp: Corp, claims: Claims) => {
   const { capacity, stock, incoming } = state.accounts[corp.seat];
   return capacity - total(stock) - incoming - claims.depotIn;

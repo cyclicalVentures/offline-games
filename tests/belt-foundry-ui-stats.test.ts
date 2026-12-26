@@ -28,6 +28,8 @@ describe('what a card says about a room', () => {
       radar: ['6 energy/s all the time', '1 operator, all the time'],
       reactor: ['Makes 90 energy/s and uses none', '1 operator, all the time'],
       thruster: ['20 energy/s at full push', 'Needs no operator'],
+      mediumThruster: ['100 energy/s at full push', 'Needs no operator'],
+      largeThruster: ['280 energy/s at full push', 'Needs no operator'],
       drill: ['15 energy/s while it works', '1 operator, only while it works'],
       fab1: ['12 energy/s while it works', '1 operator, only while it works'],
       fab2: ['18 energy/s while it works', '2 operators, only while it works'],

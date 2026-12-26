@@ -3,10 +3,13 @@ import {
   GRID_MIN,
   GRID_MAX,
   MODULES,
+  MAX_BLUEPRINT,
+  addStock,
   bomOf,
   boundsOf,
   isProject,
   boxOf,
+  REASONS,
   materials,
   type Pose,
   type ModuleType,
@@ -21,25 +24,30 @@ import {
 import {
   Plan,
   intended,
+  guarding,
   layOver,
   recoverable,
+  refusal,
   rotated,
   validate,
   mark,
+  shift,
   suggested,
   placed,
+  touched,
   type Kind,
   type Piece,
+  type Stroke,
 } from './plan';
 import { skinFor, underbody, rim, doors } from './hull-skin';
-import { Camera, clamp } from './gestures';
+import { Camera, clamp, type Point } from './gestures';
 import { brush, dragGrid } from './manipulate';
 import { surface, room, outline, readout, tint } from './cutaway';
 import { brass, coral, box, line, mint, frost, lettering, deckFont } from './atlas';
 import { button, icon, tool, esc } from './icons';
 import { botText, contents } from './presentation';
 import { paint } from './dom';
-import { bill, budget, needs } from './parts';
+import { bill, budget, lacking, launchBill, launchNeeds, launchOf, needs, shortOf, type Funds, type Launch } from './parts';
 import { DRAFT, readDesign, sameRooms, type Design } from './designs';
 import { coverageOn, drawCoverage } from './coverage';
 import { drawPaths, hasCutOff, pathsKey, pathsOn } from './paths';
@@ -100,9 +108,25 @@ export class Editor {
   private observer: ResizeObserver;
   private controller = new AbortController();
   private folded = false;
+  /** Places that a stroke leaves out, or rooms that hold up the group. */
+  private marks: readonly Piece[] = [];
+  /** The box that is drawn, as two corners on the grid. */
+  private drawn?: [Point, Point];
+  /** Rooms that a drawn box or a moving group shows instead of the group. */
+  private seen?: ReadonlySet<Piece>;
+  /** The hand is in the middle of something. The rest of the design is judged when it lets go. */
+  private busy = false;
+  /** Something was laid with the chosen part. It waits for the next stroke and is not on the grid itself. */
+  private laid = false;
+  /** What is there to lay with, for as long as the design stays the same. */
+  private purse?: { pieces: Piece[]; view: View; spare: Funds };
+  /** The core of a new ship, for as long as the design stays the same. */
+  private launch?: { pieces: Piece[]; core: Launch | null };
   info?: ModuleType;
   ghost?: Piece;
   pan = false;
+  select = false;
+  group: ReadonlySet<Piece> = new Set();
   get pieces() {
     return this.plan.pieces;
   }
@@ -153,18 +177,31 @@ export class Editor {
     cam.center = { x: x + w / 2, y: y + h / 2 + 0.3 };
     this.camera();
   }
+  /** What a new ship cannot work without. A ship that stands already has none to pay for. */
+  private get core() {
+    if (this.kind === 'refit') return null;
+    if (this.launch?.pieces !== this.pieces) this.launch = { pieces: this.pieces, core: launchOf(this.pieces, (this.view ?? HOME).project) };
+    return this.launch.core;
+  }
+  /** What the core still lacks in reach, in words. Nothing if the ship can be placed. */
+  get short() {
+    const { view, core } = this;
+    const lack = view && core ? shortOf(view, this.id, core) : {};
+    return Object.keys(lack).length ? contents(lack) : '';
+  }
   get issue() {
     const { plan, ship: s } = this;
     if (s && plan.stale(s)) return 'Hull changed. Reset the draft to get current rooms.';
     if (s && !s.still && this.kind === 'refit') return 'Stop this ship to apply changes.';
-    const invalid = validate(this.pieces, this.kind, this.plan.original).problem;
-    if (invalid) return invalid;
+    const { problem, warning } = validate(this.pieces, this.kind, this.plan.original);
+    if (problem) return problem;
+    if (this.view && this.kind !== 'refit' && this.pieces.length && !this.core) return warning || REASONS.coreApart;
     const { move } = plan.change;
     for (const m of move) if (this.lock(m)) return this.lock(m);
     return '';
   }
   command(location?: Pose): Command | undefined {
-    if (this.issue || this.ghost) return;
+    if (this.issue || (this.ghost && !this.laid)) return;
     if (this.kind !== 'refit')
       return (
         location && {
@@ -191,6 +228,95 @@ export class Editor {
     this.preview = next;
     this.hover = focus;
     this.tip = note;
+    this.marks = [];
+    this.drawn = this.seen = undefined;
+    this.busy = false;
+    this.camera();
+  }
+  /** How much a stroke lays, what that takes and what of it nobody owns yet. */
+  private tally({ added, skipped, full }: Stroke) {
+    const { view, plan, ghost } = this;
+    const { type } = ghost!;
+    const cost = bomOf(type, (view ?? HOME).project);
+    const all = addStock({}, cost, added.length);
+    if (view && (this.purse?.pieces !== plan.pieces || this.purse.view !== view))
+      this.purse = { pieces: plan.pieces, view, spare: budget(view, this.id, plan).spare };
+    const short = view ? lacking(all, this.purse!.spare).missing : [];
+    return [
+      `${added.length} × ${MODULES[type].name}`,
+      added.length ? contents(all) : '',
+      short.length ? 'Missing: ' + contents(Object.fromEntries(short)).replaceAll(' · ', ', ') : '',
+      skipped.length ? skipped.length + ' left out' : '',
+      full ? `${MAX_BLUEPRINT} rooms is the most` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
+  stroke(s: Stroke, end = false) {
+    const text = this.tally(s);
+    if (!end) {
+      this.show(s.next, s.added.at(-1), '', text);
+      this.busy = true;
+    } else if (s.added.length) {
+      this.plan.edit(s.next);
+      this.laid = true;
+      this.show(undefined, undefined, '', text);
+      this.refresh();
+    } else
+      this.show(
+        undefined,
+        undefined,
+        s.full
+          ? `A design can have ${MAX_BLUEPRINT} rooms at most.`
+          : s.skipped.length
+            ? refusal(this.pieces, s.skipped[0])
+            : 'That is there already. Go on where it is empty.',
+      );
+    this.marks = s.skipped;
+    this.camera();
+  }
+  toggle(p: Piece) {
+    const group = new Set(this.group);
+    if (!group.delete(p)) group.add(p);
+    this.group = group;
+    this.show();
+    this.refresh();
+  }
+  frame(a: Point, b: Point, end = false) {
+    const group = new Set([...this.group, ...touched(this.pieces, a, b)]);
+    this.show();
+    if (end) {
+      this.group = group;
+      this.refresh();
+      return;
+    }
+    this.drawn = [a, b];
+    this.seen = group;
+    this.busy = true;
+    this.hint = group.size === 1 ? '1 room' : group.size + ' rooms';
+    this.camera();
+  }
+  shiftBy(by: Point, end = false) {
+    const { next, moved, problem, blockers } = shift(this.pieces, this.group, by, (p) => !!this.lock(p));
+    const still = !by.x && !by.y;
+    if (still || (end && problem)) {
+      this.show(undefined, undefined, still ? '' : problem + ' Nothing was moved.');
+      if (!still) this.marks = blockers;
+      this.camera();
+      return;
+    }
+    if (end) {
+      this.plan.edit(next);
+      this.group = moved;
+      this.show();
+      this.refresh();
+      return;
+    }
+    // A room that has to be repaired first holds the whole group where it is.
+    const stuck = blockers.some((p) => this.group.has(p));
+    this.show(stuck ? undefined : next, undefined, problem, 'Let go to place them');
+    if (!stuck) this.seen = moved;
+    this.marks = blockers;
     this.camera();
   }
   carry(p?: Piece, at?: { x: number; y: number }) {
@@ -208,14 +334,10 @@ export class Editor {
     const { left, top } = this.el.getBoundingClientRect();
     hand.style.transform = `translate(${at.x - left}px,${at.y - top}px) translate(-50%,-50%) rotate(${p.rot * 90}deg)`;
   }
-  commit(next: Piece[], focus?: Piece, keepBrush = false) {
-    if (keepBrush && next.length === this.pieces.length) {
-      this.show(undefined, undefined, 'Paint empty cells along the hull.');
-      return;
-    }
+  commit(next: Piece[], focus?: Piece) {
     this.plan.edit(next);
     this.choice = focus;
-    if (!keepBrush) this.ghost = undefined;
+    this.ghost = undefined;
     this.show();
     this.refresh();
   }
@@ -248,15 +370,19 @@ export class Editor {
   choose(p?: Piece) {
     this.ghost = undefined;
     this.choice = p;
-    this.pan = false;
+    this.pan = this.select = false;
+    this.group = new Set();
     this.show();
     this.refresh();
   }
   pickPart(t: ModuleType, drag: boolean) {
     const piece = suggested(t, this.pieces, this.preferred?.type === t ? this.preferred : undefined);
+    this.select = false;
+    this.group = new Set();
     if (!drag) {
       this.choice = undefined;
       this.pan = false;
+      this.laid = false;
       this.ghost = piece;
       this.show();
       this.refresh();
@@ -270,6 +396,23 @@ export class Editor {
         this.fit();
     }
     return piece;
+  }
+  /** One step back or forth. The part to lay and the group stay in the hand. */
+  private step(back: boolean) {
+    const { pieces, group, select, ghost, laid } = this;
+    this.plan.history(back);
+    this.choose();
+    const now = this.pieces;
+    if (select) {
+      this.select = true;
+      // Moving keeps the order. After anything else only the rooms that are still the same count.
+      const same = now.length === pieces.length && now.every((p, i) => p.type === pieces[i].type);
+      this.group = new Set(same ? now.filter((_, i) => group.has(pieces[i])) : now.filter((p) => group.has(p)));
+    } else if (ghost && laid) {
+      this.ghost = ghost;
+      this.laid = true;
+    }
+    this.show();
   }
   act(key: string, arg: string) {
     const m = this.current;
@@ -288,7 +431,23 @@ export class Editor {
         break;
       case 'pan':
         this.pan = !this.pan;
+        this.select = false;
+        this.group = new Set();
         this.ghost = this.choice = undefined;
+        break;
+      case 'select':
+        if (this.select) this.choose();
+        else {
+          // A room that was chosen before is the first of the group.
+          const { choice } = this;
+          this.choose();
+          this.select = true;
+          if (choice && this.pieces.includes(choice)) this.group = new Set([choice]);
+        }
+        break;
+      case 'clearGroup':
+        this.group = new Set();
+        this.show();
         break;
       case 'clearTool':
         this.choose();
@@ -300,8 +459,12 @@ export class Editor {
             return;
           }
           const next = rotated(m);
-          if (this.ghost) this.ghost = next;
-          else
+          if (this.ghost) {
+            // On the grid again, to show how it lies now.
+            this.ghost = this.laid ? { ...suggested(m.type, this.pieces), rot: next.rot } : next;
+            this.laid = false;
+            this.show();
+          } else
             this.commit(
               this.pieces.map((p) => (p === m ? next : p)),
               next,
@@ -316,8 +479,7 @@ export class Editor {
         break;
       case 'undo':
       case 'redo':
-        this.plan.history(key === 'undo');
-        this.choose();
+        this.step(key === 'undo');
         break;
       case 'resetPlan':
         this.plan.discard();
@@ -353,22 +515,26 @@ export class Editor {
     const d = validate(this.pieces, this.kind, this.plan.original).report;
     const has = capacityOf(this.pieces, this.making(this.pieces));
     const { move, remove } = plan.change;
-    return (
-      (t
-        ? facts(t)
-        : `<h3>${esc(plan.name)}</h3>
+    const about = `<h3>${esc(plan.name)}</h3>
       <button type="button" class="row" data-do="capacity"><span><span class="${fewBots(has) ? 'gold' : ''}">${botsLine(has)}</span><br><span class="${lowPower(has) ? 'gold' : ''}">${powerLine(has)}</span></span>${icon('next')}</button>
-      <dl class="stats"><dt>Size</dt><dd>${d.mass} mass · ${d.storage} storage</dd></dl>`) +
+      <dl class="stats"><dt>Size</dt><dd>${d.mass} mass · ${d.storage} storage</dd></dl>`;
+    const warp = !view && (t ? isProject(t) : this.pieces.some((p) => isProject(p.type)));
+    const varies = warp ? '<p>The warp modules take different parts in every match.</p>' : '';
+    if (!t && this.kind !== 'refit') {
+      // What it takes to place it is what one comes here for.
+      const list = view ? launchBill(view, this.id, this.core, data, budget(view, this.id, plan).funds) : launchNeeds(this.core, data);
+      return list + varies + about + button('resetPlan', view ? 'Reset draft' : 'Undo all changes', 'clear', 'danger');
+    }
+    return (
+      (t ? facts(t) : about) +
       (view
-        ? bill(view, this.id, data, this.practice, budget(view, this.id, plan)[t ? 'spare' : 'funds']) +
+        ? bill(view, this.id, data, budget(view, this.id, plan)[t ? 'spare' : 'funds']) +
           (t && plan.change.add.length ? '<p>The rooms you already put on the grid are taken off first.</p>' : '')
         : needs(data)) +
-      (!view && (t ? isProject(t) : this.pieces.some((p) => isProject(p.type)))
-        ? '<p>The warp modules take different parts in every match.</p>'
-        : '') +
+      varies +
       (t || !(move.length + remove.length) ? '' : `<p>${move.length} moved at no cost · ${remove.length} removed.</p>`) +
       (t || !remove.length ? '' : `<p>Parts recovered · ${this.returns}<br>Parts and stock that won’t fit float beside the hull.</p>`) +
-      (t ? '' : button('resetPlan', view ? 'Reset draft' : 'Undo all changes', 'clear', 'danger'))
+      (t ? '' : button('resetPlan', 'Reset draft', 'clear', 'danger'))
     );
   }
   /** Bots, power and thrust of what is on the grid, in full. */
@@ -424,8 +590,8 @@ export class Editor {
       ${this.practice ? '' : tool('designs', home ? 'Name and blueprints' : 'My blueprints', 'design')}
       ${this.ship && !this.ship.still && this.kind === 'refit' ? button('stop', 'Stop', 'pause', 'danger') : ''}${button('leaveGrid', 'Back', 'back')}${
         home
-          ? button('apply', 'Save', 'save', 'hot', !unsaved || !!ghost)
-          : button('apply', this.kind === 'refit' ? 'Apply' : 'Position', 'check', 'hot', !!issue || !changed || !!ghost || busy)
+          ? button('apply', 'Save', 'save', 'hot', !unsaved || (!!ghost && !this.laid))
+          : button('apply', this.kind === 'refit' ? 'Apply' : 'Position', 'check', this.short ? 'warn' : 'hot', !!issue || !changed || (!!ghost && !this.laid) || busy)
       }`,
     );
     paint(
@@ -433,13 +599,16 @@ export class Editor {
       `
       ${tool('undo', 'Undo', 'undo', '', !plan.undo.length)}${tool('redo', 'Redo', 'redo', '', !plan.redo.length)}
       ${tool('fitGrid', 'Fit hull', 'fit')}${tool('outGrid', 'Zoom out', 'minus')}${tool('inGrid', 'Zoom in', 'plus')}
-      ${tool('pan', 'Pan', 'move', this.pan ? 'active' : '')}<span class="grow cut">${m ? esc(MODULES[m.type].name) : 'Drag to move'}</span>
-      ${m ? tool('partInfo:' + m.type, 'Part info', 'info') + tool('rotate', 'Rotate', 'rotate') + (ghost ? (brush(ghost.type) ? button('clearTool', 'Done', 'check', 'go') : tool('clearTool', 'Cancel placement', 'close')) + button('place', 'Place', 'check', brush(ghost.type) ? '' : 'go') : tool('erase', 'Remove', 'clear', 'danger')) : ''}`,
+      ${tool('pan', 'Pan', 'move', this.pan ? 'active' : '')}${tool('select', 'Select several', 'select', this.select ? 'active' : '')}<span class="grow cut">${m ? esc(MODULES[m.type].name) : this.select ? this.group.size + ' selected' : 'Drag to move'}</span>
+      ${this.select ? tool('clearGroup', 'Select none', 'close', '', !this.group.size) + button('select', 'Done', 'check', 'go') : ''}
+      ${m ? tool('partInfo:' + m.type, 'Part info', 'info') + tool('rotate', 'Rotate', 'rotate') + (ghost ? (brush(ghost.type) || this.laid ? button('clearTool', 'Done', 'check', 'go') : tool('clearTool', 'Cancel placement', 'close')) + (this.laid ? '' : button('place', 'Place', 'check', brush(ghost.type) ? '' : 'go')) : tool('erase', 'Remove', 'clear', 'danger')) : ''}`,
     );
     this.camera();
   }
   camera() {
-    const { cam, preview, ghost } = this;
+    const { cam, preview } = this;
+    // A part that already laid something is in the hand, not on the grid.
+    const ghost = this.laid ? undefined : this.ghost;
     const c = surface(this.canvas, cam),
       s = cam.scale;
     const origin = cam.project({ x: 0, y: 0 });
@@ -482,10 +651,12 @@ export class Editor {
     const skin = skinFor(list);
     underbody(c, skin, s, frost);
     // What is being moved or chosen lies on top, also where rooms overlap.
-    const front = this.hover ?? this.current;
-    for (const p of front ? [...list.filter((m) => m !== front), ...list.filter((m) => m === front)] : list) {
+    const front = this.hover ?? (this.laid && this.ghost ? undefined : this.current);
+    const chosen = this.seen ?? this.group;
+    const above = (p: Piece) => +(p === front || chosen.has(p));
+    for (const p of list.slice().sort((a, b) => above(a) - above(b))) {
       const part = live(p, this.ship);
-      if (p === ghost || p === this.hover || (p.id !== undefined && !part)) c.globalAlpha = 0.68;
+      if (p === ghost || p === this.hover || (this.preview && chosen.has(p)) || (p.id !== undefined && !part)) c.globalAlpha = 0.68;
       room(c, p, s, part);
       c.globalAlpha = 1;
     }
@@ -513,7 +684,8 @@ export class Editor {
       if (part) readout(c, { ...part, ...placed(p) }, s, 0);
     }
     // What has to stay free, for the part in the hand and for every one with something in the way.
-    for (const p of list) if (p === front || shut.has(p)) drawClearance(c, p, s, list);
+    const refused = new Set(this.marks.flatMap((m) => guarding(list, m)));
+    for (const p of list) if (p === front || shut.has(p) || refused.has(p)) drawClearance(c, p, s, list);
     if (front && reachOf(front)) drawReach(c, front, s, MODULES[front.type].shield ? frost : brass);
     else if (coverageOn() && list.length) {
       const { x, y } = pivotOf(list);
@@ -521,17 +693,40 @@ export class Editor {
     }
     for (const p of list) {
       const conflict = marked.has(mark(p));
-      const selected = p === front;
+      const selected = p === front || chosen.has(p);
       if (conflict || selected || (p.id === undefined ? this.view : this.ship?.ghosts[p.id])) {
         const color = conflict ? coral : selected ? brass : mint;
         outline(c, p, s, color, !selected && !conflict, list);
         if (conflict || selected) tint(c, p, s, color + (conflict && selected ? '70' : '30'), list);
       }
     }
+    for (const p of this.marks) {
+      tint(c, p, s, coral + '55', list);
+      outline(c, p, s, coral, true, list);
+    }
+    const around = (x: number, y: number, w: number, h: number, color: string, fill: string, gap: number) => {
+      c.save();
+      c.setLineDash([8, 5]);
+      c.lineWidth = 2;
+      c.strokeStyle = color;
+      c.fillStyle = fill;
+      c.fillRect(x * s - gap, y * s - gap, w * s + 2 * gap, h * s + 2 * gap);
+      c.strokeRect(x * s - gap, y * s - gap, w * s + 2 * gap, h * s + 2 * gap);
+      c.restore();
+    };
+    if (chosen.size > 1 && !this.drawn) {
+      const { x, y, w, h } = boundsOf([...chosen]);
+      around(x, y, w, h, brass, 'transparent', 5);
+    }
+    if (this.drawn) {
+      const [a, b] = this.drawn;
+      around(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(a.x - b.x), Math.abs(a.y - b.y), frost, frost + '22', 0);
+    }
     c.restore();
     this.hand.classList.toggle('bad', !!front && marked.has(mark(front)));
     const output = this.el.querySelector('output')!;
-    const warning = this.tip || problem || (this.hint ? warn : this.issue || warn);
+    const warning = this.tip || (this.busy ? '' : problem || (this.hint ? warn : this.issue || warn));
+    const short = warning || this.hint || this.current || this.select ? '' : this.short;
     output.classList.toggle('error', !!warning);
     // The text gives way to a part that is dragged to where it is.
     const { hover } = this;
@@ -542,10 +737,18 @@ export class Editor {
       (ghost
         ? brush(ghost.type)
           ? 'Drag to paint · Tap Done to finish'
-          : 'Tap a cell or use Place'
-        : this.pan
-          ? 'Drag to pan'
-          : 'Drag a room · Pinch to zoom');
+          : 'Tap a cell, or drag for several'
+        : this.ghost
+          ? 'Drag to lay more · Tap Done to finish'
+          : this.select
+            ? this.group.size
+              ? 'Drag a selected room to move all of them'
+              : 'Tap rooms or draw a box around them'
+            : short
+              ? 'To place it, bots still need ' + short.replaceAll(' · ', ', ')
+              : this.pan
+                ? 'Drag to pan'
+                : 'Drag a room · Pinch to zoom');
     if (ghost) output.title = contents(bomOf(ghost.type, (this.view ?? HOME).project));
   }
 }

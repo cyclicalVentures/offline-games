@@ -87,6 +87,14 @@ Everything else in a browser's description is always the same and is filled in o
 
 Nobody answers a message whose last four bytes do not fit, so strangers and forgotten phones get no sound back. One exception is left from 0.10.0: with the pairing window open a guest answers anyone who calls in the older form, and the proof then turns strangers away.
 
+## Which channel
+
+Everybody pairs on 18.5 kHz. Up to 0.13.0 a phone used the channel that Audio check had saved for playing by sound, and two phones with different ones never heard each other, without any message about it.
+
+A phone with another channel saved listens on both and takes turns between them until it hears somebody. Then it stays where the other phone was heard. So it reaches phones that are still on an older version. One case is left: an older phone with another channel saved, and a new one without. They need the code, or the same channel in Audio check, until the older one is updated.
+
+What Audio check saved is only read here, never changed. The one exception is **Turn sound up** in the pairing window: it sets the volume to the usual 65%, after a tap.
+
 ## Speeds
 
 | Mode | 65 bytes | Used when |
@@ -96,6 +104,23 @@ Nobody answers a message whose last four bytes do not fit, so strangers and forg
 | `qpsk` | 2.4 s | the last one was faint (below 7 dB), or two were missed. Without any answer every third call |
 
 The receiver understands all of them without being told. In the simulation `8psk-600` lost nothing down to -3 dB with a light echo, but more than half of its messages in a room with strong echo. `qpsk-600` lost nothing down to -6 dB in either.
+
+## What the pairing window offers
+
+The sound choice is always there, on every phone and before anything was allowed. Up to 0.13.0 it was missing without a word on a phone that remembered nobody, and on a host whose browser could not make a code.
+
+| This phone | The window |
+|---|---|
+| remembers nobody yet | **Set up sound** asks for the microphone, and the text says that the first meeting needs the code. A phone that comes from 0.6.1 starts here, because that version remembered no phones |
+| remembers somebody | **Use sound**, with the names of the phones it can find that way |
+| has its sound off or below 20% | says so, with **Turn sound up** |
+| may not use the microphone | says where to allow it, and the code stays |
+| could not make a code | **Use sound** stays. With the microphone on some browsers give the address that was missing |
+| has heard nobody for 20 s | says what to look at |
+
+Strangers still need the code the first time. That rule did not change.
+
+**Audio check** has its own **Host a table** and **Join a table**. That is the older way to play by sound without Wi-Fi. Phones that meet there do not remember each other, and Belt Foundry cannot be played over it.
 
 ## Older versions
 
@@ -127,6 +152,8 @@ SOUND_TIMES=60 SOUND_TIMES_FILE=times.txt npx vitest run tests/sound-pairing-tim
 npx tsx scripts/e2e-sound.ts --runs=10
 npx tsx scripts/e2e-sound.ts --runs=10 --guests=3 --only=find --noise=0.034
 npx tsx scripts/e2e-sound.ts --webkit
+npx tsx scripts/e2e-sound-choice.ts                        # the window itself, also with --webkit
+npx tsx scripts/e2e-sound-choice.ts --old=../older-version  # the other phone still runs that folder
 ```
 
 `tests/sound-room.ts` is the simulated room. `tests/sound-pairing-0.10.0.ts` is the pairing code of 0.10.0, kept to test against. `scripts/sound-air.ts` connects real pages by sound, also of different browsers. It can add noise, lose messages, refuse the microphone or keep asking for it, and counts how often each page wanted it.

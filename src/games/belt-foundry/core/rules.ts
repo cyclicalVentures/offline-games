@@ -20,6 +20,8 @@ export const AGEING = { each: 12, most: 420 };
 export const PATIENCE = ticks(3);
 /** Below this share of its store a room is about to run out of energy. */
 export const LOW = 0.25;
+/** Seconds that a packet of energy is on its way, more or less. What a room uses in that time may be on its way at once. */
+export const TRIP = 6;
 /** Operators stay this long after their module last had something to do. */
 export const LINGER = ticks(8);
 /** Ticks of work for each point of strength a bot gives back to a damaged module, and how many in one go. */
@@ -211,4 +213,4 @@ export const CONTRACTS = {
 };
 
 /** Bump with any change that makes the same commands lead to another match. */
-export const RULES_VERSION = 19;
+export const RULES_VERSION = 20;

@@ -70,12 +70,17 @@ const running = (of = pages, limit = 15000) =>
     },
     limit,
   );
-/** Nobody's clock moves. */
+/** The match itself, which only the host has. */
+const real = () => host.evaluate(() => window.beltTable.real().tick);
+/** Nobody's clock moves. The host shows its last step once that is stored, so the phones may still have to catch up with it. */
 async function still(of: Page[], ms = 900) {
+  const at = of.includes(host) ? await real() : null;
+  if (at !== null) await until('Everybody should see the last moment', async () => (await states(of)).every((s) => s.tick === at), 5000);
   const a = await states(of);
   await wait(ms);
   const b = await states(of);
   assert.deepEqual(b.map((s) => s.tick), a.map((s) => s.tick), 'time stands still for everybody');
+  if (at !== null) assert.equal(await real(), at, 'the match itself stands still');
   return b[0].tick;
 }
 const shot = (name: string, of = pages) =>

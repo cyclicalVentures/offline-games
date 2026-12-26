@@ -14,15 +14,33 @@ export function stockAboard(view: View, ship: ShipId): Stock {
   return own?.own ? less(own.cargo.stock, own.cargo.held) : {};
 }
 /**
- * Free goods the bots of a ship can use for building right now: on board, on
+ * Where the parts for a ship come from right now: your other ships within bot range, and the depot. Bots of the ships
+ * beside it build a new one, so everything that those can get to counts there.
+ */
+export function suppliers(view: View, ship: ShipId): { ships: ShipId[]; depot: boolean } {
+  const own = view.ships[ship];
+  if (!own?.own) return { ships: [], depot: false };
+  const ships = new Set(own.near.ships);
+  let { depot } = own.near;
+  if (own.activity === 'foundation')
+    for (const [id, other] of Object.entries(view.ships)) {
+      if (!other.own || other.activity === 'foundation' || !other.near.ships.includes(ship)) continue;
+      ships.add(+id);
+      for (const more of other.near.ships) ships.add(more);
+      depot ||= other.near.depot;
+    }
+  ships.delete(ship);
+  return { ships: [...ships], depot };
+}
+/**
+ * Free goods that bots can use to build on a ship right now: on board, on
  * your other ships within bot range, and in your depot account when it is near.
  */
 export function stockInReach(view: View, ship: ShipId): Stock {
-  const own = view.ships[ship];
-  if (!own?.own) return {};
   const sum = stockAboard(view, ship);
-  for (const other of own.near.ships) addStock(sum, stockAboard(view, other));
-  if (own.near.depot) addStock(sum, less(view.me.depot.stock, view.me.depot.held));
+  const { ships, depot } = suppliers(view, ship);
+  for (const other of ships) addStock(sum, stockAboard(view, other));
+  if (depot) addStock(sum, less(view.me.depot.stock, view.me.depot.held));
   return sum;
 }
 export interface Material {
