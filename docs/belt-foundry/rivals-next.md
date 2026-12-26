@@ -159,3 +159,62 @@ One seat is held to an arm, the other plays as always. Both are rivals of 0.15.0
 - B could be shot at during 5 to 13% of the match, on the way to the station. Nobody did.
 - In C somebody waited for stellium 21 times, half of them longer than 4 minutes. Others had bought it first in 3 of the 21. The rest is the time to find a rock and get there. Outside there is plenty: 7 rocks a match with 113 each.
 - One hole, closed on the new map: a rock that drifts in could come to rest inside a start. In seed 10002, from the list for trying out, one with 195 stellium did, and B won without buying any.
+
+## Going out to fight, on the new map, rules 21
+
+The new rivals rob ships of two storage rooms when the odds are good, fight for ore that few rocks have, and wait outside the start of whoever is about to win (`46d1f7b`). Tried on the map candidate `9b881c0`: 1500 cells wide, starts far from the station, small protected starts. Seeds 10041 to 10046, from the list for trying out. Two companies, six matches a row.
+
+| | New against 0.15.0 | Two new ones | Two of 0.15.0 |
+| --- | --- | --- | --- |
+| Half over by | 31:26 | 35:21 | 41:34 |
+| Shortest, longest | 29:34, 39:26 | 29:58, 48:35 | 32:58, 50:34 |
+| Under 30 min, over 45 | 1, 0 | 1, 1 | 0, 1 |
+| No shot in the match | 0 | 3 | 3 |
+| First shot, half by | 18:08 | 32:19 | 33:09 |
+| Fights a match | 1.3 | 0.8 | 0.8 |
+| Ore dug outside | new 73%, old 79% | 81% | 81% |
+| Rooms lost a company | new 0.3, old 8.3 | 3.9 | 2.8 |
+| Winner never open to attack after its second warp part | 1 of 6 | 0 of 6 | 0 of 6 |
+
+- The new one won 6 of 6 against that of 0.15.0. With six matches the true share is somewhere between 61% and 100%.
+- 12 raids against 0.15.0, 8 of them with shots. Those cost 10 in value and took 1030.
+- Between two new ones there are no more fights than between two old ones. What is gained so far is gained against the old ones.
+- The map does more than the rivals to keep a winner in the open. On the old map 7 of 11 winners could not be shot at from their second part on (rules 20, other seeds).
+- Two of the new ones found no ore for 160 seconds (seeds 10044 and 10045). They were not stuck: they flew to the nearest place they had not seen, stopped there, and only then thought of the next.
+
+## At most so many orders a minute
+
+Each company has one count of orders in `mind`. It fills by one every so many ticks up to 4, one gesture of a player costs one, and what does not fit waits and is thought out again at the next look. Own ship in danger goes first, then fight, travel, building, factory, trade, housekeeping. Without a limit the decisions are the same as in `46d1f7b`, every order at every look in four matches. Seeds 10041 to 10046, six matches a row, the map and rules as above.
+
+| Allowed a minute | Given, two new ones | Given, new against 0.15.0 | Longest wait, any order | Half over by | Under 30 min |
+| --- | --- | --- | --- | --- | --- |
+| any number | 20.1 | 21.2 | – | 35:47 / 31:29 | 1 / 1 |
+| 30 | 15.0 | 16.7 | 108 s | 34:09 / 33:53 | 0 / 1 |
+| 20 | 13.5 | 13.8 | 120 s | 37:58 / 35:27 | 0 / 0 |
+| 15 | 12.0 | 12.4 | 160 s | 35:01 / 40:14 | 0 / 0 |
+| 10 | 9.3 | 9.5 | 252 s | 35:08 / 38:52 | 0 / 0 |
+
+- Attack, move and stop never waited longer than 2 seconds at 15. What waits in a fight is switching rooms on, off and first: 28 seconds on average.
+- Only at 10 a difference in length is clear: 7.3 minutes longer against 0.15.0 (4.0 to 10.7, same seeds).
+- Most orders are recipes and storage filters, and 4 to 12 a minute of them are taken back before they did anything.
+
+**Fewer recipe and filter orders: tried and rejected.** A version that changes a recipe only for a reason gives 7.3 orders a minute without any limit. But three of six matches between two of them were still open after 75 minutes, and it won 3 of 6 against 0.15.0 in place of 6. In seed 10041 both Fabricators I rest, Fabricator II waits for coolant and Fabricator III waits with half of its parts inside. Each holds what another needs, and nobody changes the recipe. The many changes look wasteful, but they are what gets a factory out of that.
+
+**What switching rooms in a fight is worth.** The game itself sends bots to guns and shields first. Duels 11001 to 11024, both ways round, without those orders against with them: light ship 9 to 39, heavy ship 20 to 26, second ship 21 to 26. So it counts for light ships, and no difference is shown for the others.
+
+## Why nobody shoots at a company that is about to win
+
+Two new ones, seeds 10041 to 10052, no limit on orders. Counted is every look (one in 2 seconds) at which the other one has two or more warp parts, can be shot at, and is within 150 cells: 1190 looks.
+
+| What it does | Looks |
+| --- | --- |
+| Fights it | 455 |
+| Leaves it in peace after its last fight | 318 |
+| Does not count it as ahead, both have as many parts | 151 |
+| Has less than 40 steel | 122 |
+| Is where nobody may shoot | 94 |
+| Has no gun that works, or no steel | 34 |
+| Judges itself too weak | 7 |
+| Has no ship, or would begin now | 9 |
+
+Farther away it is mostly the steel, the peace after the last fight, and that it does not see the other one. Fights that begin often end because 40 seconds went by without harm.
