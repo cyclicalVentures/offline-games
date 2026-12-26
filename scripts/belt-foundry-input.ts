@@ -67,8 +67,10 @@ async function touch(session: CDPSession, type: 'touchStart' | 'touchMove' | 'to
     touchPoints: points.map(({ x, y }, id) => ({ x, y, id })),
   });
 }
-export async function drag(session: CDPSession, start: Cell, end: Cell) {
+/** `rest` is how long the finger lies still first, in milliseconds. */
+export async function drag(session: CDPSession, start: Cell, end: Cell, rest = 0) {
   await touch(session, 'touchStart', [start]);
+  if (rest) await new Promise((resolve) => setTimeout(resolve, rest));
   for (let i = 1; i <= 12; i++)
     await touch(session, 'touchMove', [
       { x: start.x + ((end.x - start.x) * i) / 12, y: start.y + ((end.y - start.y) * i) / 12 },
@@ -107,7 +109,9 @@ export async function exerciseEditor(p: Page, session: CDPSession) {
   await row.tap();
   await key('outGrid');
   await drag(session, await grid(p, -4, -3), await grid(p, 0, -3));
-  assert.equal((await pieces(p)).length, baseline.length + 5, 'paint interpolates all five cells');
+  assert.deepEqual(await pieces(p), baseline, 'a drag without a rest only moves the view');
+  await drag(session, await grid(p, -4, -3), await grid(p, 0, -3), 500);
+  assert.equal((await pieces(p)).length, baseline.length + 5, 'after a rest it paints all five cells');
   await key('clearTool');
   await key('undo');
   assert.deepEqual(await pieces(p), baseline, 'one undo removes the stroke');
