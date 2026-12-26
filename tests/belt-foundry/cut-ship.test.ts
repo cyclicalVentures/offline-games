@@ -112,6 +112,15 @@ describe('a ship that was shot in two', () => {
     Object.assign(other, { x: 0, y: 342 * CELL, heading: 0, collect: false });
     expect(scene.until(() => hallAt(hull, 0), 900)).toBeLessThan(600);
   });
+  it('is joined again at the depot when nobody gets to the steel aboard', () => {
+    const { scene, state, hull } = cut([[EAST, 'steel', 20]], { modules: ONE_CREW });
+    state.accounts[0].stock[g('steel')] += 10;
+    state.ledger.start[g('steel')] += 10;
+    scene.run(600);
+    expect(hallAt(hull, 0), 'too far away').toBeUndefined();
+    Object.assign(hull, { x: state.world.depot.x, y: state.world.depot.y + 30 * CELL });
+    expect(scene.until(() => hallAt(hull, 0), 900)).toBeLessThan(600);
+  });
   it('is joined again when it breaks under bots that carry something to the other half', () => {
     const { scene, state, hull } = cut([[WEST, 'steel', 20], [WEST + 1, 'copper', 200]], { gaps: [], collect: true });
     // Copper has to go to the far half.
