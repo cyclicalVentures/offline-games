@@ -7,7 +7,7 @@
  * BELT_SHOTS keeps pictures. --webkit runs it in WebKit. */
 import { chromium, webkit, type Page } from 'playwright-core';
 import assert from 'node:assert/strict';
-import { MODULES, MODULE_TYPES, type ModuleType } from '../src/games/belt-foundry/shared';
+import { MODULES, MODULE_TYPES, PAINTED, type ModuleType } from '../src/games/belt-foundry/shared';
 import { action, grid, middle, observe, pieces, reveal, tap } from './belt-foundry-input';
 import { launch, shot, site } from './belt-foundry-play';
 import { wait } from './belt-foundry-touch';
@@ -87,14 +87,13 @@ const faults = (want: string[], names: string[] = []) =>
     label.textContent = own;
     return bad;
   }, [want, names] as const);
-const NAMES = MODULE_TYPES.map((t) => MODULES[t].name);
-/** With `room` the row names one, and any other could be there as well. */
-const everywhere = async (scene: string, want: string[], room = false) => {
+/** `rooms` are all that the row could name in this scene. */
+const everywhere = async (scene: string, want: string[], rooms: readonly ModuleType[] = []) => {
   for (const [w, h, left, right] of screens) {
     await viewport(p, cdp, w, h, left, right);
     await drawn(p);
     const name = [w, h, left ? 'notch' + left + (right ? '' : 'left') : '', scene, engine.name()].filter(Boolean).join('-');
-    for (const fault of await faults(want, room ? NAMES : [])) wrong.push(name + ': ' + fault);
+    for (const fault of await faults(want, rooms.map((t) => MODULES[t].name))) wrong.push(name + ': ' + fault);
     await shot(p, name);
   }
   await viewport(p, cdp, W, H, 0);
@@ -147,7 +146,7 @@ try {
   await room('storage');
   await called('Delete');
   assert.match(await p.locator('.drydock footer .grow').innerText(), new RegExp(MODULES.storage.name));
-  await everywhere('one', ['erase', 'undo', 'redo', 'rotate'], true);
+  await everywhere('one', ['erase', 'undo', 'redo', 'rotate'], MODULE_TYPES);
   await twice('erase');
   await back(base, base.filter((m) => m.type !== 'storage'), 1);
 
@@ -220,7 +219,7 @@ try {
   assert.equal(await action(p, 'erase').count(), 0, 'a new part is not there to delete yet');
   await action(p, 'clearTool').waitFor();
   await tap(p, 'fold');
-  await everywhere('new', ['undo', 'redo', 'rotate', 'clearTool', 'place'], true);
+  await everywhere('new', ['undo', 'redo', 'rotate', 'clearTool', 'place'], MODULE_TYPES);
   await twice('place');
   const more = await pieces(p);
   assert.equal(more.length, base.length + 1, 'it is there once');
@@ -233,7 +232,7 @@ try {
   await reveal(p, 'category:Structure');
   await tap(p, 'part:corridor');
   await tap(p, 'fold');
-  await everywhere('corridor', ['undo', 'redo', 'rotate', 'clearTool', 'place'], true);
+  await everywhere('corridor', ['undo', 'redo', 'rotate', 'clearTool', 'place'], PAINTED);
   await twice('clearTool');
   await room('storage');
   await tap(p, 'select');
