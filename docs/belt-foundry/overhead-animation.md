@@ -62,6 +62,7 @@ Every type inherits the damage, disconnection and editing rows below wherever th
 | command | Bridge console, empty post or pilot | Instrument sweep and console keys while running |
 | radar | Parked scanner | Rotating sweep on the outer ring while running |
 | reactor | Containment collar and reserve | Rotor and current collectors with operator, quiet at capacity |
+| batteryRoom | Ten cells along two walls, one light for every packet, the amount in the middle from near | Lights go on and off as bots bring and take packets |
 | thruster | Dry nozzle and charge | Injectors and plume length and deflection from burn |
 | drill | Parked auger | Coupled gears, moving flutes and cutting at a live assigned cell with positive pace |
 | fab1 | Recipe and feed | Mechanical press and gear driven by batch progress |
