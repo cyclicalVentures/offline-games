@@ -361,7 +361,7 @@ export class Belt {
     return { x, y };
   }
   /** Everybody knows where it is and how far its bolts go, long before they see one. Returns what comes over the rocks, and what over everything. */
-  private quasar(c: Pen, v: View, tick: number): (() => void)[] {
+  private quasar(c: Pen, v: View, tick: number): [overRocks?: () => void, overAll?: () => void] {
     const { quasar } = v.map;
     if (!quasar) return [];
     const { cam } = this;

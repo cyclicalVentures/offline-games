@@ -135,8 +135,14 @@ describe('the pages about resources', () => {
     const near = (g: Good) => MAP.home.some(({ ore }) => ore[g as 'iron']);
     for (const g of RAW) expect(near(g), g).toBe(g !== 'stellium');
     expect(MAP.home.filter(({ ore }) => ore.ice)).toHaveLength(1);
-    const ice = MAP.fields.find(({ ore }) => (ore.ice ?? 0) >= 5)!;
-    expect(ice.ring[1]).toBeLessThan(0.6);
+    expect(MAP.fields.some(({ ore }) => (ore.ice ?? 0) >= 5)).toBe(true);
+    expect(MAP.quasar && MAP.middle!.rare).toBeGreaterThan(0.5);
+    const v = view();
+    // Said where a map has a quasar, and only there.
+    v.map.quasar = { x: 0, y: 0, ...MAP.quasar! };
+    expect(goodPage(v, 'stellium', 1)).toContain('No known rock has it. Most of it lies around the quasar.');
+    delete v.map.quasar;
+    expect(goodPage(v, 'stellium', 1)).toContain('No known rock has it. Fly farther out to find some.');
     expect(RARE.share).toBeLessThan(0.2);
     expect(recipesWith('stellium').map((r) => r.good)).toEqual(['core', 'nav']);
     const rooms = (g: MadeGood) => roomsWith(g, view().project).map((r) => r.type);

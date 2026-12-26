@@ -35,13 +35,13 @@ import { stepper } from './widgets';
 
 /** What a good is and where it matters. The tests hold these lines against the catalogue. */
 export const ABOUT: Readonly<Record<Good, string>> = {
-  iron: 'Heavy rust-red ore. All steel starts here. There is some near every start and much more farther out.',
+  iron: 'Heavy rust-red ore. All steel starts here. There is some near every start and much more farther away.',
   copper: 'Ore that carries current. All wire comes from it. There is some near every start.',
   silica: 'Glassy sand in the rock. It goes into wafers and polymer. There is some near every start.',
-  ice: 'Frozen water, for coolant. One small rock near every start has it. More lies closer to the depot.',
+  ice: 'Frozen water, for coolant. One small rock near every start has it. More lies farther away.',
   carbon: 'Dark and light. It hardens steel and goes into polymer and wafers. There is some near every start.',
   stellium:
-    'A rare violet crystal. Only reactor cores and navigation arrays need it. There is none near a start: look inside ordinary rock farther out.',
+    'A rare violet crystal. Only reactor cores and navigation arrays need it. There is none near a start, and it sits deep inside ordinary rock.',
   steel: 'Strong plate and beams. Almost every room is built from it, and cannons fire it.',
   wire: 'Drawn copper for electronics, motors and batteries.',
   coolant: 'Keeps hot machines cool. Heat exchangers, batteries and shields need it.',
@@ -156,7 +156,8 @@ export const sources = (v: View, g: Good, from: { x: number; y: number }) =>
 const NEAREST = 5;
 function sourceRows(v: View, g: Good, from: { x: number; y: number } | undefined, map: boolean) {
   const all = sources(v, g, from ?? v.map.stations[stationNear(v)]);
-  if (!all.length) return isRaw(g) ? '<h3>Where it is</h3><p>No known rock has it. Fly farther out to find some.</p>' : '';
+  const hint = g === 'stellium' && v.map.quasar ? 'Most of it lies around the quasar.' : 'Fly farther out to find some.';
+  if (!all.length) return isRaw(g) ? `<h3>Where it is</h3><p>No known rock has it. ${hint}</p>` : '';
   return `<h3>Where it is</h3>${all
     .slice(0, NEAREST)
     .map(({ id, rock, far }) => {

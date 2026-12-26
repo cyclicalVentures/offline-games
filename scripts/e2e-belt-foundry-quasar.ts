@@ -198,23 +198,30 @@ try {
         ['on the quasar', () => p.evaluate((at) => window.watchBelt.lookAtPlace(at, 13), quasar)],
         ['the whole belt', () => tap(p, 'fit')],
       ] as const;
-      for (const [what, go] of views)
-        for (const on of [true, false, true, false]) {
-          await go();
-          await p.evaluate(
-            async ([on, bolts, belt]) => {
-              const { Bolts } = (await import(bolts)) as typeof import('../src/games/belt-foundry/ui/bolts');
-              const { Belt } = (await import(belt)) as typeof import('../src/games/belt-foundry/ui/belt');
-              const kept = ((window as unknown as { kept?: unknown[] }).kept ??= [Bolts.prototype.draw, Reflect.get(Belt.prototype, 'quasar')]);
-              Reflect.set(Bolts.prototype, 'draw', on ? kept[0] : () => {});
-              Reflect.set(Belt.prototype, 'quasar', on ? kept[1] : () => []);
-            },
-            [on, '/src/games/belt-foundry/ui/bolts.ts', '/src/games/belt-foundry/ui/belt.ts'] as const,
-          );
-          const cost = await p.evaluate(() => window.watchBelt.profile(4000));
-          const bolts = await p.evaluate(() => Object.keys(window.watchBelt.view.bolts ?? {}).length);
-          console.log(engine.name(), width, what, on ? 'with' : 'without', bolts + ' bolts', JSON.stringify(cost));
-        }
+      for (const [what, go] of views) {
+        // With the picture held still, so that both draw the same.
+        await go();
+        await strike(p, 'rock', 'Miner');
+        const cost = await p.evaluate(
+          async ([bolts, belt]) => {
+            const { Bolts } = (await import(bolts)) as typeof import('../src/games/belt-foundry/ui/bolts');
+            const { Belt } = (await import(belt)) as typeof import('../src/games/belt-foundry/ui/belt');
+            const [draw, ground] = [Bolts.prototype.draw, Reflect.get(Belt.prototype, 'quasar')];
+            const { watchBelt } = window;
+            return {
+              bolts: Object.keys(watchBelt.view.bolts ?? {}).length,
+              ...watchBelt.compare((on) => {
+                Bolts.prototype.draw = on ? draw : () => {};
+                Reflect.set(Belt.prototype, 'quasar', on ? ground : () => []);
+              }),
+            };
+          },
+          ['/src/games/belt-foundry/ui/bolts.ts', '/src/games/belt-foundry/ui/belt.ts'] as const,
+        );
+        await onward(p);
+        const { framesPerSecond, renderP95ms, ticksPerSecond } = await p.evaluate(() => window.watchBelt.profile(4000));
+        console.log(engine.name(), width, what, JSON.stringify({ ...cost, framesPerSecond, renderP95ms, ticksPerSecond }));
+      }
     }
     await context.close();
     console.log(`PASS ${engine.name()} ${width}x${height}`);
