@@ -546,7 +546,7 @@ const catalogue = {
   },
   shield: {
     name: 'Light shield',
-    about: 'Spends stored energy to stop shots that come from the side it faces. It takes two reactors to keep one going against a cannon.',
+    about: 'Spends stored energy to stop shots that come from the side it faces. Against a cannon it uses about all that one reactor makes.',
     group: 'combat',
     family: 'Shields',
     size: 'Light',
