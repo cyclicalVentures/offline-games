@@ -70,7 +70,10 @@ export function local(el: Element, e: Point) {
   return { x: e.x - b.left, y: e.y - b.top };
 }
 export type Gesture = 'pan' | 'order' | 'place';
-/** How fingers or a wheel changed the view. The end of a pinch or of turning the wheel is told as well. */
+/**
+ * How fingers or a wheel changed the view. The end of a pinch or of turning the wheel is told as well, with the pixels
+ * that both fingers moved together.
+ */
 export type Change = 'pan' | 'zoom' | 'end';
 export class Pointers {
   private points = new Map<number, Point>();
@@ -78,10 +81,11 @@ export class Pointers {
   private mode: Gesture = 'pan';
   private moved = false;
   private cancelled = false;
-  private pinching = false;
+  /** Two fingers changed the view, and moved so far together. */
+  private pinching?: Point;
   constructor(
     private camera: Camera,
-    private render: (change: Change) => void,
+    private render: (change: Change, moved?: number) => void,
     private preview: (a?: Point, b?: Point) => void,
     private finish: (mode: Gesture, a: Point, b: Point) => void,
   ) {}
@@ -99,9 +103,9 @@ export class Pointers {
     this.release();
   }
   private release() {
-    if (!this.pinching) return;
-    this.pinching = false;
-    this.render('end');
+    const { pinching } = this;
+    this.pinching = undefined;
+    if (pinching) this.render('end', Math.hypot(pinching.x, pinching.y));
   }
   down(id: number, p: Point, mode: Gesture) {
     this.points.set(id, p);
@@ -123,7 +127,8 @@ export class Pointers {
       if (this.points.size === 2) {
         const q = [...this.points].find(([other]) => other !== id)![1];
         this.camera.zoom(distance(q, p) / Math.max(1, distance(q, prev)), middle(q, prev), middle(q, p));
-        this.pinching = true;
+        const { x, y } = this.pinching ?? { x: 0, y: 0 };
+        this.pinching = { x: x + (p.x - prev.x) / 2, y: y + (p.y - prev.y) / 2 };
         this.render('zoom');
       }
       return;
@@ -154,7 +159,7 @@ export function bindSurface(
   el: HTMLElement,
   cam: Camera,
   mode: () => Gesture,
-  render: (change: Change) => void,
+  render: (change: Change, moved?: number) => void,
   preview: (a?: Point, b?: Point) => void,
   finish: (mode: Gesture, a: Point, b: Point) => void,
 ) {

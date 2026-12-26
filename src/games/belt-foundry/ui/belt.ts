@@ -50,7 +50,7 @@ import { cellsIn, traceWedge } from './wedge';
 import { asteroid } from './rocks';
 import { drawSigns } from './signs';
 import { contains } from './plan';
-import { THERE, Tracking, ahead, partsOf, subjectOf, wholeScale, type Subject } from './tracking';
+import { THERE, Tracking, ahead, frameOf, partsOf, subjectOf, wholeScale, type Subject } from './tracking';
 
 export type Picked =
   | { kind: 'ship'; id: number; module?: number }
@@ -308,14 +308,14 @@ export class Belt {
   resizing(state: SceneState) {
     this.aside = undefined;
     this.centered = false;
-    this.tracking.resizing(state, this.subject(state));
+    this.tracking.resizing(state, this.subject(state), !state.steady);
   }
-  settle(state: SceneState) {
-    this.tracking.settle(state, this.subject(state), !state.steady);
+  settle(state: SceneState, moved?: number) {
+    this.tracking.settle(state, this.subject(state), moved);
   }
   /** Something other than the ship is selected, or an order is pointed at. */
-  suspend(state: SceneState) {
-    this.tracking.suspend(state);
+  suspend(state: SceneState, why: 'selection' | 'order') {
+    this.tracking.suspend(state, why);
   }
   /** Back to the ship, unless the player pushed the map away meanwhile. */
   back(state: SceneState) {
@@ -347,10 +347,17 @@ export class Belt {
       return false;
     }
   }
+  /** One step of a button, around the middle. A ship that was in sight before is meant, even if this step pushes it out. */
   zoom(factor: number, state: SceneState) {
-    this.cam.zoom(factor);
-    this.resizing(state);
-    this.settle(state);
+    const { cam, tracking } = this;
+    const subject = this.subject(state);
+    const sight = subject && frameOf(cam, subject).seen;
+    const center = subject && (state.follow ? tracking.middleOf(subject) : subject.middle);
+    cam.zoom(factor);
+    this.aside = undefined;
+    this.centered = false;
+    tracking.resizing(state, subject, !state.steady, sight);
+    tracking.settle(state, subject, 0, center);
   }
   fit(s?: ShipView) {
     this.centered = !!s;
@@ -430,7 +437,8 @@ export class Belt {
   private look(state: SceneState, watched: Point | undefined, now: number) {
     const { cam, tracking, aside } = this;
     if (watched) cam.center = watched;
-    let middle = !watched && state.follow ? this.subject(state, now)?.middle : undefined;
+    const subject = !watched && state.follow ? this.subject(state, now) : undefined;
+    let middle = subject && tracking.middleOf(subject);
     const { focus } = state;
     if (middle && state.beside && focus?.kind === 'ship' && focus.id === state.ship && focus.module !== undefined) {
       const room = this.placeOf(focus, now);

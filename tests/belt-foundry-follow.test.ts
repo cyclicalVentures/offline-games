@@ -1,7 +1,7 @@
 /** When the map goes along with the ship by itself, and when it lets go. Without a browser: the camera and what a player does to it. */
 import { describe, expect, it } from 'vitest';
 import { sample } from './belt-foundry-fixture';
-import { CELL, PRACTICE_TARGET, STARTER, TURN, pivotOf, type ModuleType, type OwnShipView, type Placed, type Pose } from '../src/games/belt-foundry/shared';
+import { CELL, PRACTICE_TARGET, STARTER, TURN, pivotOf, toHull, type ModuleType, type OwnShipView, type Placed, type Pose } from '../src/games/belt-foundry/shared';
 import { GUARD } from '../src/games/belt-foundry/core/rivals/guard';
 import { UNARMED } from './belt-foundry/unarmed';
 import { Camera, distance, type Point } from '../src/games/belt-foundry/ui/gestures';
@@ -36,6 +36,8 @@ class Player {
   pose: Pose = { x: 12345, y: -6789, heading: 0 };
   now = 1000;
   steady = false;
+  /** What the ship does in the time of one picture. */
+  fly = () => {};
   constructor(readonly ship: OwnShipView, [wide, high]: readonly [number, number] = screens[1], heading = 0) {
     Object.assign(this.cam, { width: wide, height: high, min: 1e-6, max: 1e6 });
     this.pose.heading = heading;
@@ -65,10 +67,11 @@ class Player {
     const factor = ((size * this.whole) / this.cam.scale) ** 0.1;
     for (let i = 0; i < 10; i++) {
       this.cam.zoom(factor, { x: at.x + (move.x * i) / 10, y: at.y + (move.y * i) / 10 }, { x: at.x + (move.x * (i + 1)) / 10, y: at.y + (move.y * (i + 1)) / 10 });
-      this.tracking.resizing(this.state, this.subject);
+      this.tracking.resizing(this.state, this.subject, !this.steady);
+      this.fly();
       this.draw(16);
     }
-    this.tracking.settle(this.state, this.subject, !this.steady);
+    this.tracking.settle(this.state, this.subject, Math.hypot(move.x, move.y));
     return this;
   }
   /** One finger. */
@@ -127,9 +130,10 @@ describe('the map goes along with a ship that fills the screen', () => {
     for (const [name, ship] of ships) {
       const p = new Player(ship);
       const press = (factor: number) => {
+        const { seen } = frameOf(p.cam, p.subject);
         p.cam.zoom(factor);
-        p.tracking.resizing(p.state, p.subject);
-        p.tracking.settle(p.state, p.subject, true);
+        p.tracking.resizing(p.state, p.subject, true, seen);
+        p.tracking.settle(p.state, p.subject, 0, p.subject.middle);
         p.wait(60);
         return p.on;
       };
@@ -172,6 +176,18 @@ describe('the map goes along with a ship that fills the screen', () => {
     expect(p.tracking.gliding).toBe(false);
   });
 
+  it('does not lose a fast ship under slow fingers', () => {
+    const p = new Player(ships[0][1]).at(0.85);
+    p.fly = () => void (p.pose.x += 0.6 * CELL);
+    p.pinch(1.5);
+    expect(p.on).toBe(true);
+    // Until they let go of the map the ship stays where it was between them.
+    expect(p.off).toBeGreaterThan(5);
+    p.fly = () => {};
+    p.wait();
+    expect(p.off).toBeLessThan(1e-6);
+  });
+
   it('trembling fingers at the edge do not make it take hold and let go again and again', () => {
     for (const size of [0.7, 0.8, 0.9]) {
       const p = new Player(ships[0][1]).at(size);
@@ -207,17 +223,44 @@ describe('the map lets go', () => {
   });
   it('when two fingers push without changing the size', () => {
     expect(held().pinch(1.01, { x: 80, y: 0 }).on).toBe(false);
+    expect(held().pinch(1.1, { x: 90, y: 0 }).on, 'fingers never keep their distance exactly').toBe(false);
     expect(held().pinch(1.01, { x: 5, y: 0 }).on).toBe(true);
+    expect(held().pinch(1.6, { x: 60, y: 0 }).on, 'fingers never stay in one place either').toBe(true);
   });
-  it('when too little of the ship is in the window, and takes hold again on the way back', () => {
-    const p = held();
-    p.pinch(4);
+  it('when the window shows little of the ship and much space, and takes hold again on the way back', () => {
+    // The middle of a corner is empty.
+    const corner = ships.find(([name]) => name === 'corner')![1];
+    const p = new Player(corner).at(0.8).pinch(1).wait();
+    expect(p.on).toBe(true);
+    p.pinch(2.5);
     expect(p.on).toBe(false);
-    p.pinch(1.2);
+    p.pinch(1.05);
     expect(p.on).toBe(true);
     // Not if the player pushed the map meanwhile.
-    p.pinch(4).push(10).pinch(1.2);
+    p.wait().pinch(2.5).push(10).pinch(1.05);
     expect(p.on).toBe(false);
+  });
+  it('but not close up: it holds the place the player zoomed to, while the ship flies and turns', () => {
+    for (const [name, ship] of ships.filter(([name]) => !['corner', 'cross', 'small'].includes(name)))
+      for (const beside of [{ x: 0, y: 0 }, { x: 60, y: -30 }]) {
+        const p = new Player(ship).at(0.8).pinch(1).wait();
+        const { middle } = p.cam;
+        p.pinch(4, { x: 0, y: 0 }, { x: middle.x + beside.x, y: middle.y + beside.y });
+        expect(p.on, name).toBe(true);
+        const place = () => toHull(p.pose, ship.pivot, p.cam.center);
+        p.wait(); // It may lie just outside of the hull.
+        const before = place();
+        for (let i = 0; i < 100; i++) {
+          p.pose = { x: p.pose.x - 0.8 * CELL, y: p.pose.y + 0.5 * CELL, heading: (p.pose.heading + 11) % TURN };
+          p.draw();
+          expect(distance(place(), before) * p.cam.scale).toBeLessThan(0.01);
+        }
+        // Wide enough again, the ship itself belongs in the middle.
+        p.pinch(1).wait();
+        expect(p.off).toBeLessThan(1e-6);
+        p.pinch(4).push(20);
+        expect(p.on, 'a push lets go there as well').toBe(false);
+      }
   });
   it('never takes hold of a ship that is mostly out of sight', () => {
     const p = new Player(ships[0][1]);
@@ -227,15 +270,38 @@ describe('the map lets go', () => {
   });
   it('while something else is selected, and takes hold again when the ship is', () => {
     const p = held();
-    p.tracking.suspend(p.state);
+    p.tracking.suspend(p.state, 'selection');
     p.wait(90).screen(600).screen(956);
     expect(p.on).toBe(false);
     p.tracking.back(p.state, p.subject);
     expect(p.on).toBe(true);
-    p.tracking.suspend(p.state);
+    p.tracking.suspend(p.state, 'selection');
     p.push(40);
     p.tracking.back(p.state, p.subject);
     expect(p.on).toBe(false);
+  });
+  it('while an order is given, and brings the ship back after that, even if it flew out of the window', () => {
+    const p = held();
+    const order = (meanwhile: () => void) => {
+      p.tracking.suspend(p.state, 'order');
+      p.steady = true;
+      const { center } = p.cam;
+      p.fly = () => {};
+      p.pose.x += 60 * CELL;
+      p.wait(300);
+      expect(p.on).toBe(false);
+      expect(p.cam.center, 'nothing moves under the finger').toEqual(center);
+      meanwhile();
+      p.steady = false;
+      p.tracking.back(p.state, p.subject);
+      p.wait(1200);
+      return p.on;
+    };
+    expect(order(() => {})).toBe(true);
+    expect(p.off).toBeLessThan(1e-6);
+    expect(order(() => p.pinch(0.5)), 'made small meanwhile').toBe(false);
+    p.at(0.8).pinch(1).wait();
+    expect(order(() => p.push(50)), 'pushed meanwhile').toBe(false);
   });
   it('and never takes hold while the player points at a place or a target', () => {
     const p = new Player(ships[0][1]).at(0.8);

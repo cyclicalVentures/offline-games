@@ -183,15 +183,15 @@ export class Bridge {
       () => {
         // The second contact cancels the entire preview, including the first contact.
         if (!this.pointers.active) prior = this.state.goal;
-        if (this.moving || this.positioning) this.scene.suspend(this.state);
+        if (this.moving || this.positioning) this.scene.suspend(this.state, 'order');
         return this.moving || this.positioning ? 'order' : 'pan';
       },
-      (change) => {
+      (change, moved) => {
         if (signal.aborted) return;
         if (change !== 'end') this.state.watch = undefined;
         if (change === 'pan') this.scene.pushed(this.state);
         else if (change === 'zoom') this.scene.resizing(this.state);
-        else this.scene.settle(this.state);
+        else this.scene.settle(this.state, moved);
         this.draw();
       },
       (a, b) => {
@@ -506,7 +506,7 @@ export class Bridge {
     this.moving = false;
     state.goal = undefined;
     state.focus = undefined;
-    this.scene.suspend(state);
+    this.scene.suspend(state, 'order');
     state.aiming = true;
     const { open } = rivalsFor(v, this.id);
     // The one it attacks already, or the nearest. A ship that is in view and large enough stays where it is.
@@ -588,7 +588,7 @@ export class Bridge {
     if (!hit) return;
     this.scene.tap(hit);
     if (hit.kind === 'ship' && hit.id === this.id) this.resume();
-    else this.scene.suspend(this.state);
+    else this.scene.suspend(this.state, 'selection');
     if (hit.kind === 'depot') {
       this.panel = 'depot';
       return;
@@ -945,7 +945,7 @@ export class Bridge {
           this.panel = '';
           this.sheathe();
           this.moving = true;
-          this.scene.suspend(state);
+          this.scene.suspend(state, 'order');
           state.goal = undefined;
           break;
         case 'takeAim':

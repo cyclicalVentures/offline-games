@@ -3,9 +3,10 @@
 import { Bridge } from '../src/games/belt-foundry/ui/bridge';
 import type { Editor } from '../src/games/belt-foundry/ui/editor';
 import { Workshop } from '../src/games/belt-foundry/ui/workshop';
+import { frameOf } from '../src/games/belt-foundry/ui/tracking';
 import { LIFT } from '../src/games/belt-foundry/ui/manipulate';
 import { signsOf } from '../src/games/belt-foundry/ui/signs';
-import { CELL, MODULES, boxOf, centreOf, explain, pivotOf, toWorld, type Cell, type ModuleType } from '../src/games/belt-foundry/shared';
+import { CELL, MODULES, boxOf, centreOf, explain, pivotOf, toHull, toWorld, type Cell, type ModuleType } from '../src/games/belt-foundry/shared';
 
 let game: Bridge;
 const refresh = Bridge.prototype.refresh;
@@ -26,6 +27,30 @@ const editor = () => ((home && Reflect.get(home, 'editor')) ?? Reflect.get(game,
 function screen(surface: string, { x, y }: Cell) {
   const rect = document.querySelector('.bf [data-surface="' + surface + '"]')!.getBoundingClientRect();
   return { x: x + rect.left, y: y + rect.top };
+}
+/** Where the own ship is drawn at this moment. The view itself can be up to a second old. */
+const drawn = (now = performance.now()) => (!game.session.pause && game.session.poses.at(game.id, now)) || game.ship!;
+/** The view in the picture that was made for this moment. */
+function look(now: number) {
+  const { scene, state } = game;
+  const { cam } = scene;
+  const s = game.ship!;
+  const pose = drawn(now);
+  const hull = pivotOf([...Object.values(s.modules), ...Object.values(s.ghosts)]);
+  const { x, y } = cam.project(toWorld(pose, s.pivot, hull));
+  return {
+    on: state.follow,
+    x: x - cam.middle.x,
+    y: y - cam.middle.y,
+    off: Math.hypot(x - cam.middle.x, y - cam.middle.y),
+    scale: cam.scale,
+    ...frameOf(cam, { ship: s, pose, middle: cam.center }),
+    center: { ...cam.center },
+    pose: { x: pose.x, y: pose.y, heading: pose.heading },
+    /** What is in the middle, on the hull. */
+    place: toHull(pose, s.pivot, cam.center),
+    free: { x: cam.wide, y: cam.high },
+  };
 }
 const observe = {
   async profile(duration: number) {
@@ -100,12 +125,22 @@ const observe = {
   get camera() {
     return game.scene.cam.center;
   },
-  /** Whether the map goes along with the own ship, where the middle of that is on the screen, and the middle of the free part. */
+  /** Whether the map goes along with the own ship, and how far the middle of that is from the middle of the free part, in pixels. */
   get following() {
-    const { scene, state } = game;
-    const s = game.ship!;
-    const { x, y } = scene.cam.project(toWorld(s, s.pivot, pivotOf([...Object.values(s.modules), ...Object.values(s.ghosts)])));
-    return { on: state.follow, ship: screen('map', { x, y }), middle: screen('map', scene.cam.middle), scale: scene.cam.scale, heading: s.heading };
+    return look(performance.now());
+  },
+  /** The same after every picture for some time. */
+  async track(ms: number) {
+    const { scene } = game;
+    const { draw } = scene;
+    const seen: ReturnType<typeof look>[] = [];
+    scene.draw = function (state, now) {
+      draw.call(scene, state, now);
+      seen.push(look(now));
+    };
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    scene.draw = draw;
+    return seen;
   },
   grid(x: number, y: number) {
     return screen('builder', editor().cam.project({ x: x + 0.5, y: y + 0.5 }));
@@ -133,7 +168,7 @@ const observe = {
         state: m.status.state,
         signs: signsOf(m),
         reasons: m.status.blockers.map((b) => ({ ...b, ...explain(b) })),
-        ...screen('map', game.scene.cam.project(toWorld(s, s.pivot, { x: centre.x * CELL, y: centre.y * CELL }))),
+        ...screen('map', game.scene.cam.project(toWorld(drawn(), s.pivot, { x: centre.x * CELL, y: centre.y * CELL }))),
       };
     });
   },
@@ -163,6 +198,15 @@ const observe = {
     cam.center = { x: s.x, y: s.y };
     cam.scale = px / CELL;
     game.scene.draw(game.state, performance.now());
+  },
+  /** The own ship at this size, 1 is all of it, where it will be in so many milliseconds. */
+  lookAhead(size: number, ms: number) {
+    const now = performance.now();
+    const [a, b] = [drawn(now - 150), drawn(now)];
+    this.lookAt(undefined, (this.cellSize * size) / look(now).size);
+    const { cam } = game.scene;
+    cam.center = { x: b.x + ((b.x - a.x) * ms) / 150, y: b.y + ((b.y - a.y) * ms) / 150 };
+    game.scene.draw(game.state, now);
   },
   lookAtRoom(id: number, px: number) {
     const s = game.ship!;

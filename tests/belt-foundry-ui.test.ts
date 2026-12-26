@@ -45,6 +45,34 @@ it('keeps the view where it was after a phone was turned up and back, whatever c
   }
 });
 
+it('tells a push from a pinch, says when that is over, and how far both fingers moved together', () => {
+  const told = vi.fn();
+  const p = new Pointers(new Camera(), told, vi.fn(), vi.fn());
+  p.down(1, a, 'pan');
+  p.move(1, b);
+  expect(told.mock.calls).toEqual([['pan']]);
+  p.up(1, b);
+  told.mockClear();
+  p.down(1, a, 'pan');
+  p.down(2, b, 'pan');
+  expect(told).not.toHaveBeenCalled();
+  p.move(1, { x: a.x + 30, y: a.y });
+  p.move(2, { x: b.x + 30, y: b.y });
+  expect(told.mock.calls).toEqual([['zoom'], ['zoom']]);
+  p.up(2, b);
+  expect(told).toHaveBeenLastCalledWith('end', 30);
+  // The finger that is left does nothing any more.
+  p.move(1, b);
+  p.up(1, b);
+  expect(told).toHaveBeenCalledTimes(3);
+  // A phone that takes the fingers away ends it too.
+  p.down(1, a, 'pan');
+  p.down(2, b, 'pan');
+  p.move(2, { x: 42, y: 240 });
+  p.cancel();
+  expect(told).toHaveBeenLastCalledWith('end', 30);
+});
+
 it('pan, pinch and pointer cancellation cannot commit pending orders', () => {
   const cam = new Camera(),
     finish = vi.fn();
