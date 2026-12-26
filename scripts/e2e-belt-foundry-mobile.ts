@@ -47,7 +47,7 @@ async function audit(p: Page, area: Insets, name: string, primary = '', save = f
         document.documentElement.scrollHeight > innerHeight + 1
       )
         bad.add('document overflow');
-      for (const e of root.querySelectorAll<HTMLElement>('button,input,select,a')) {
+      for (const e of root.querySelectorAll<HTMLElement>('button,input,a,[role=option]')) {
         const r = e.getBoundingClientRect();
         if (!r.width || !r.height || e.closest('[inert]') || getComputedStyle(e).visibility === 'hidden')
           continue;

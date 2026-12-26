@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { chromium, webkit, type Page } from 'playwright-core';
 import { createServer, preview as serveBuild } from 'vite';
 import { viewport, widths } from './belt-foundry-viewport';
-import { observe, reveal } from './belt-foundry-input';
+import { choose, observe, reveal } from './belt-foundry-input';
 import { encounter } from './belt-foundry-encounter';
 import { exchangeCodes } from './wifi-pair';
 import { clock } from '../src/games/belt-foundry/ui/icons';
@@ -68,7 +68,7 @@ async function capture(p: Page, name: string) {
       document.documentElement.scrollHeight > innerHeight
     )
       issues.push('overflow');
-    for (const elem of document.querySelectorAll<HTMLElement>('.bf button,.bf a,.bf input,.bf select')) {
+    for (const elem of document.querySelectorAll<HTMLElement>('.bf button,.bf a,.bf input,.bf [role=option]')) {
       const r = elem.getBoundingClientRect();
       if (!r.width || !r.height || elem.closest('[inert]')) continue;
       if (
@@ -628,10 +628,10 @@ async function fabrication() {
     console.log('Releasing', carbon, 'incidental carbon before requesting the recipe');
     await key('cargo');
     await key('jettison');
-    await guest.locator('[name=discardKind]').selectOption('carbon');
+    await choose(guest, 'discardKind', 'carbon');
     await guest.locator('[name=discard]').fill(String(carbon));
-    guest.once('dialog', (d) => d.accept());
     await key('releaseCargo');
+    await key('yes');
     await guest.waitForFunction(() => !window.bfProbe.current().inventory.carbon);
   }
   await key('build');
@@ -647,7 +647,7 @@ async function fabrication() {
       .tap();
   };
   await inspect();
-  await guest.locator('[name=recipe]').selectOption('steel');
+  await choose(guest, 'recipe', 'steel');
   await key('unlimited');
   await guest.waitForFunction(() => {
     const m = window.bfProbe.workshop().room!;

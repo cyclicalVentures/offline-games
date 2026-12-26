@@ -58,11 +58,11 @@ export async function mountLibrary(root: HTMLElement, game: string | null) {
     const { remembered, phoneAction } = await import('./external');
     table.innerHTML = `<main class="lib-page"><div class="lib-bar">${back}</div><section class="lib-card"><h1>Wi-Fi</h1>${remembered()}<div role="status"></div></section></main>`;
     table.querySelector('details')!.open = true;
-    table.addEventListener('click', (e) => {
+    table.addEventListener('click', async (e) => {
       const b = (e.target as Element).closest<HTMLButtonElement>('[data-phone] button');
       if (b)
         try {
-          phoneAction(b);
+          await phoneAction(b);
         } catch {
           table.querySelector('[role=status]')!.textContent = 'Phone settings could not be saved.';
         }

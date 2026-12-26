@@ -32,6 +32,14 @@ export async function tap(p: Page, key: string) {
     console.log('The computer was slow, so that a tap on', key, 'became a long press. Again.');
   }
 }
+/** Opens a list (ui/picker.ts) and takes the value, or the one at that place in the list. */
+export async function choose(p: Page, name: string, value: string | number) {
+  await tap(p, 'pick:' + name);
+  const options = p.locator('.picker [role=option]');
+  await options.first().waitFor();
+  await (typeof value === 'number' ? options.nth(value) : p.locator('.picker [role=option][data-value="' + value + '"]')).tap();
+  await options.first().waitFor({ state: 'hidden' });
+}
 /** Opens folders of the parts list, outermost first. Those that are open already stay open. */
 export async function reveal(p: Page, ...folders: string[]) {
   for (const folder of folders) {

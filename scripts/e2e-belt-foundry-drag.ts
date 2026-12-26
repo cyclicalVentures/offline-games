@@ -55,7 +55,7 @@ async function play(p: Page, name: string) {
   const clean = async () => {
     await tap(p, 'materials');
     await tap(p, 'resetPlan');
-    if (await action(p, 'yes').count()) await tap(p, 'yes');
+    await tap(p, 'yes');
     await same('reset');
     await top();
   };
@@ -174,9 +174,8 @@ async function play(p: Page, name: string) {
   await f.down(a);
   await f.slide({ x: goal.x + 40, y: goal.y });
   await f.slide({ x: box.x + 6, y: goal.y });
-  await wait(1000);
+  await p.waitForFunction((x) => window.watchBelt.grid(0, 0).x > x + 30, before.x);
   await f.up();
-  assert((await grid(p, 0, 0)).x > before.x + 30, 'the view moved');
   assert((await added())[0].x < -8, 'far left of the ship');
   await clean();
   await tap(p, 'fitGrid');
@@ -260,7 +259,6 @@ try {
         let p = await context.newPage();
         try {
           await launch(p, url, errors);
-          p.on('dialog', (d) => d.accept());
           await observe(p);
           await solo(p, 7, 0);
           await tap(p, 'build');

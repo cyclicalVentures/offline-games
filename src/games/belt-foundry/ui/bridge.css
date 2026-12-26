@@ -20,7 +20,7 @@
 .bf .console.training {
   --lesson: 65px;
 }
-.bf .console :is(button, input, select) {
+.bf .console :is(button, input) {
   padding: 6px 11px;
   border: 1px solid #42596a;
   background: #20394b;
@@ -62,18 +62,11 @@
   background: #7b2e34;
   border-color: #cd7364;
 }
-.bf .console :is(input, select) {
+.bf .console :is(input, .pick) {
   font: 500 var(--size-input) / 1.1 var(--type);
   background: #0a1b2a;
 }
-.bf .console select {
-  appearance: auto;
-  -webkit-appearance: menulist;
-}
-.bf .console .choice:after {
-  display: none;
-}
-.bf .console :is(button, select):focus-visible {
+.bf .console button:focus-visible {
   outline-offset: -3px;
 }
 .bf .console :is(small, p) {
@@ -552,3 +545,4 @@
 .bf.keyboard .trading-floor {
   grid-template-rows: minmax(0, 1fr);
 }
+

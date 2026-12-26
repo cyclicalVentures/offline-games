@@ -77,7 +77,8 @@ async function play(p: Page, name: string, [width, height, edge]: number[]) {
 
   // The match runs on, the camera, the panel and the canvas stay.
   const f = await fingers(p);
-  await tap(p, 'out');
+  // The smallest phones have no buttons to zoom.
+  if (await action(p, 'out').isVisible()) await tap(p, 'out');
   await f.drag({ x: width * 0.6, y: height * 0.4 }, { x: width * 0.5, y: height * 0.5 });
   await tap(p, 'route');
   const world = () =>

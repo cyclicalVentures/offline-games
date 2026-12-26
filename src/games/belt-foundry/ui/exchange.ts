@@ -1,6 +1,7 @@
 import { chart, spark } from './chart';
 import { button, clock, esc, fmt, tool } from './icons';
 import { stepper, tabs } from './widgets';
+import { pick } from './picker';
 import { preview, type Instrument, cents } from './presentation';
 
 import { badge } from './atlas';
@@ -62,6 +63,12 @@ export function orders(v: View, collect = false) {
   );
 }
 const types = { market: 'Market', limit: 'Limit', stop: 'Stop market', stopLimit: 'Stop limit' };
+const meanings = {
+  market: 'Now, at the best offers',
+  limit: 'Waits for your price',
+  stop: 'Starts at a trigger price',
+  stopLimit: 'Starts at a trigger, then waits for your price',
+};
 export class Exchange {
   selected = 'steel';
   field: 'qty' | 'price' | 'trigger' | 'budget' = 'qty';
@@ -234,9 +241,16 @@ export class Exchange {
   private ticketOptions() {
     return `<div class="trade-options">
       ${tabs('side', { buy: 'Buy', sell: 'Sell' }, this.buy ? 'buy' : 'sell')}
-      <span class="choice"><select name="kind" aria-label="Order type">${Object.entries(types)
-        .map(([k, v]) => `<option value="${k}" ${this.kind === k ? 'selected' : ''}>${v}</option>`)
-        .join('')}</select></span></div>`;
+      ${pick(
+        'kind',
+        'Order type',
+        Object.entries(types).map(([value, label]) => ({
+          value,
+          label,
+          note: `<small>${meanings[value as keyof typeof types]}</small>`,
+        })),
+        this.kind,
+      )}</div>`;
   }
   private ticketActions(item: Instrument, cash: number, space: number, pending: boolean) {
     const label = this.buy ? 'Buy' : 'Sell';

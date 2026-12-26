@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
 import { film } from './belt-foundry-film';
-import { action, tap } from './belt-foundry-input';
+import { action, choose, tap } from './belt-foundry-input';
 import { site, launch, mode, shot, solo } from './belt-foundry-play';
 
 assert.notEqual(mode, 'contract', 'This run requires a real host.');
@@ -138,7 +138,7 @@ try {
   await snap('crew');
   await key('close');
   await key('transfer');
-  await p.locator('[name=peer]').selectOption({ index: 1 });
+  await choose(p, 'peer', 1);
   await key('direction:receive');
   await key('cargoItem:wafer');
   await p.locator('[name=amount]').fill('2');

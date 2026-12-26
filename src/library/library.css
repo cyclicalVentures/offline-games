@@ -49,7 +49,8 @@ body.has-library {
   touch-action: manipulation;
   cursor: pointer;
 }
-.has-library #table :focus-visible {
+/* Belt Foundry draws its ring inside the control, where scrolling lists do not cut it. */
+.has-library #table :focus-visible:not(.bf *) {
   outline: 3px solid #ffe690;
   outline-offset: 2px;
 }
@@ -419,12 +420,37 @@ body.has-library {
   padding: 0 14px;
   font-size: 14px;
 }
-.lib-lobby summary {
+.lib-lobby summary,
+.lib-page summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
   cursor: pointer;
-  font: 700 20px/44px Tail;
+  font: 700 20px/1.1 Tail;
+  list-style: none;
+}
+.lib-lobby summary::-webkit-details-marker,
+.lib-page summary::-webkit-details-marker {
+  display: none;
+}
+.lib-lobby summary::before,
+.lib-page summary::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-left: 3px;
+  border: solid var(--gold);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+.lib-lobby[open] > summary::before,
+.lib-page [open] > summary::before {
+  transform: rotate(45deg);
 }
 .lib-lobby summary span {
-  float: right;
+  margin-left: auto;
   color: var(--gold);
   font-size: 17px;
 }

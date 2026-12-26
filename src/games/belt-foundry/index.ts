@@ -12,6 +12,7 @@ export function mountBelt(root: HTMLElement, name: string) {
   const shell = document.createElement('div');
   root.replaceChildren(shell);
   shell.className = 'bf';
+  document.documentElement.classList.add('in-belt');
   document.title = 'Belt Foundry · Offline Games';
   const life = new AbortController();
   const el = askToTurn(shell, life.signal);
@@ -40,6 +41,7 @@ export function mountBelt(root: HTMLElement, name: string) {
   function close() {
     life.abort();
     shell.remove();
+    document.documentElement.classList.remove('in-belt');
     return launcher.close().then(() => {});
   }
   window.addEventListener(

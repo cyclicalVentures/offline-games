@@ -5,6 +5,7 @@ import { button, esc, tool } from './icons';
 import { displayTime, words } from './presentation';
 import { paint } from './dom';
 import { tabs } from './widgets';
+import { ask } from './ask';
 
 // The simulation stays off the title screen.
 const sessions = () => import('../net/index.ts');
@@ -185,8 +186,12 @@ export class Launcher {
     const [key, arg] = action.split(':');
     if (key === 'deleteSlot') {
       const slot = this.slots[+arg];
-      if (!slot?.problem || !confirm('Delete the saved match “' + slot.title + '” on this device?')) return;
+      if (!slot?.problem) return;
       this.busy = true;
+      if (!(await ask(this.el, { title: 'Delete this saved match?', text: slot.title, yes: 'Delete' }, this.scope?.signal))) {
+        this.busy = false;
+        return;
+      }
       try {
         await (await sessions()).deleteSave(slot.match);
         this.scope?.abort();

@@ -3,7 +3,7 @@
  * BELT_DIST=<static tree> BELT_SHOTS=<output> tsx scripts/e2e-belt-foundry-cutaway.ts --production */
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
-import { tap, reveal } from './belt-foundry-input';
+import { choose, reveal, tap } from './belt-foundry-input';
 import { site, launch, mode, shot, solo } from './belt-foundry-play';
 import { viewport } from './belt-foundry-viewport';
 
@@ -107,7 +107,7 @@ try {
     .getByRole('button', { name: /Fabricator I/ })
     .first()
     .tap();
-  await p.locator('select[name=recipe]').selectOption('steel');
+  await choose(p, 'recipe', 'steel');
   await snap('fabricator');
   await key('close');
   await key('newShip');

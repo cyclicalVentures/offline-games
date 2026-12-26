@@ -158,8 +158,8 @@
   align-items: center;
   gap: 10px;
 }
-.bf .trade-options select {
-  width: 147px;
+.bf .trade-options .pick {
+  width: 152px;
 }
 .bf .trade-options .tabs button {
   padding-inline: 13px;
@@ -242,8 +242,8 @@
   .bf .ticket-body {
     gap: 8px;
   }
-  .bf .trade-options select {
-    width: 133px;
+  .bf .trade-options .pick {
+    width: 138px;
   }
   .bf .trade-options {
     gap: 5px;
