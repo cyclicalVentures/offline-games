@@ -1,6 +1,7 @@
 /** The market page with two stations: one list of offers for both, where to fetch the goods, what lies where, and what to make or buy. */
 import { describe, expect, it } from 'vitest';
 import { CREDIT, GOODS, MADE, RECIPES, type View } from '../src/games/belt-foundry/shared';
+import { indexOf } from '../src/games/belt-foundry/core/bag';
 import { newMatch } from '../src/games/belt-foundry/core/match';
 import { viewFor } from '../src/games/belt-foundry/core/seat';
 import { perform } from '../src/games/belt-foundry/core/orders';
@@ -15,17 +16,17 @@ import { instruments, oneBook } from '../src/games/belt-foundry/ui/presentation'
 import { stationNear, stops } from '../src/games/belt-foundry/ui/station';
 
 /** Four companies have two stations between them. Somebody bought at one of them, so the offers there are not the same as at the other. */
-function match(plan?: MapPlan): View {
+function begin(plan?: MapPlan) {
   const state = newMatch({ match: 'm', seed: 5, practice: false, players: Array.from({ length: 4 }, (_, i) => ({ name: 'P' + i, human: true })) }, plan);
   for (let i = 0; i < 60; i++) step(state);
   for (const good of ['iron', 'copper', 'carbon', 'silica', 'steel', 'wire', 'wafer', 'polymer'] as const)
     for (const [seat, side] of [[1, 'buy'], [2, 'buy']] as const)
       perform(state, seat, { type: 'placeOrder', kind: 'market', side, good, station: 0, qty: 12, limit: null, stop: null, maxSpend: 6000 });
   step(state);
-  return viewFor(state, 0);
+  return state;
 }
-const v = match();
-const one = match(ONE_STATION);
+const v = viewFor(begin(), 0);
+const one = viewFor(begin(ONE_STATION), 0);
 const ship = +Object.entries(v.ships).find(([, s]) => s.own)![0];
 const near = stationNear(v, ship),
   far = 1 - near;
@@ -52,7 +53,7 @@ const holding = (a: object, b: object): View => {
 };
 
 describe('one market for two stations', () => {
-  it('shows every offer of both in one list, and nothing to choose a station by', () => {
+  it('compares prices of both in the list, and shows the offers of one station in the book', () => {
     expect(v.map.stations).toHaveLength(2);
     for (const good of GOODS) {
       const book = v.market[good],
@@ -64,11 +65,18 @@ describe('one market for two stations', () => {
         expect(prices, 'one row for a price, best first').toEqual([...new Set(prices)].sort((a, b) => (side === 'asks' ? a - b : b - a)));
         expect(all.depth[side][0]).toBe(book.depth[side].reduce((a, b) => a + b, 0));
       }
-      const html = page(v, (m) => ((m.selected = good), (m.focus = true)));
-      const shown = (row?: readonly number[]) => (row ? fmt(row[0] / CREDIT) : '—');
-      expect(html).toContain(`Buy · ${shown(all.asks[0])}`);
-      expect(html).toContain(`Sell · ${shown(all.bids[0])}`);
-      expect(html).not.toMatch(/station:|fetch:|Depot \d/);
+      const best = (rows: typeof book.asks) => (rows[0] ? fmt(rows[0][0] / CREDIT) : '—');
+      const list = (html: string) => text(html.split('<section class="detail"')[0]);
+      for (const at of [undefined, near, far]) {
+        const html = page(v, (m) => Object.assign(m, { selected: good, focus: true, at }));
+        const row = (rows: typeof book.asks) => rows.filter(([, , station]) => station === (at ?? near));
+        expect(html).toContain(`Buy · ${best(row(book.asks))}`);
+        expect(html).toContain(`Sell · ${best(row(book.bids))}`);
+        expect(text(html)).toContain(`Asks ${book.depth.asks[at ?? near]} units`);
+        expect(text(html)).toContain(`Bids ${book.depth.bids[at ?? near]} units`);
+        expect(pressed(html)).toEqual([at ?? near]);
+        expect(list(html)).toContain(best(all.asks));
+      }
     }
   });
   it('a buyer fetches at the nearest station, or with one tap at the other', () => {
@@ -85,6 +93,57 @@ describe('one market for two stations', () => {
     expect(text(html())).toContain(`Your bots fetch them at Depot ${far + 1}.`);
     m.review = true;
     expect(text(html())).toContain(`Fetch at Depot ${far + 1} · `);
+  });
+  // An order trades only at the station you choose. What the ticket says before the tap is what the match then does.
+  for (const buy of [true, false])
+    for (const kind of ['market', 'limit'] as const)
+      for (const at of [near, far])
+        it(`keeps its promise: ${kind} order to ${buy ? 'buy' : 'sell'} at the ${at === near ? 'nearest' : 'other'} station`, () => {
+          for (const more of [false, true]) {
+            const state = begin();
+            const [account] = state.accounts;
+            account.cash += 1e7;
+            account.capacity = 1000;
+            account.stock[at][indexOf.steel] += 400;
+            const view = viewFor(state, 0),
+              item = instruments(view).find((i) => i.id === 'steel')!,
+              all = stops(view, ship),
+              side = buy ? 'asks' : 'bids',
+              rows = view.market.steel[side].filter(([, , station]) => station === at);
+            const there = view.market.steel.depth[side][at];
+            const m = new Exchange();
+            m.at = at;
+            m.open(item, 'ticket', buy, more ? there + 25 : 9, 9000, all);
+            m.kind = kind;
+            // For a limit order the third price that somebody offers there.
+            expect(m.price).toBe(rows[0][0] / CREDIT);
+            if (kind === 'limit') m.price = rows[2][0] / CREDIT;
+            const { p, summary, problem } = m.preview(item, 9000, 400, all);
+            expect(problem).toBe('');
+            expect(perform(state, 0, m.command(item, all))).toMatchObject({ ok: true });
+            const { orders, fills } = viewFor(state, 0).me;
+            const order = Object.values(orders).at(-1)!;
+            expect(order.station).toBe(at);
+            expect({ units: order.filled, cash: order.cash }).toEqual({ units: p.size, cash: Math.round(p.cost * CREDIT) });
+            expect(Object.values(fills).at(-1)!.price).toBe(Math.round(p.worst * CREDIT));
+            expect(summary).toContain(`${p.size}/${m.qty} · ${fmt(order.cash / CREDIT)} cr`);
+            if (!more) expect(p.size).toBe(kind === 'market' ? 9 : p.size);
+            else {
+              expect(p.size).toBe(kind === 'market' ? there : rows.slice(0, 3).reduce((n, row) => n + row[1], 0));
+              expect(p.size, 'the other station has more').toBeLessThan(item.book.depth[side][0]);
+            }
+          }
+        });
+  it('says in a few words that the other station has a better price', () => {
+    const price = (station: number, side: 'asks' | 'bids') => v.market.steel[side].find((row) => row[2] === station)![0];
+    // Somebody bought and sold at station 0.
+    expect(price(0, 'asks')).not.toBe(price(1, 'asks'));
+    const [good, bad] = price(near, 'asks') < price(far, 'asks') ? [near, far] : [far, near];
+    const { m, html } = ticket(v, true);
+    m.at = bad;
+    expect(text(html())).toContain(`Your bots fetch them at Depot ${bad + 1}. Depot ${good + 1} sells from ${fmt(price(good, 'asks') / CREDIT)} cr.`);
+    m.at = good;
+    expect(text(html())).not.toContain('sells from');
   });
   it('one station needs no choice', () => {
     expect(one.map.stations).toHaveLength(1);
