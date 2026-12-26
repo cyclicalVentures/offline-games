@@ -158,8 +158,10 @@ describe('a rival that meets somebody', () => {
   });
 
   it('leaves the reach of the quasar when its reactor is nearly gone, has it mended outside, and comes back', () => {
-    const { scene, state, a, rock, mind } = meeting(ONE_GUN, theirs(7));
+    const { scene, state, a, rock, spare, mind } = meeting(ONE_GUN, theirs(7));
     mind().peace = 1e9;
+    // Where no bolt comes there is another rock, and it would rather work there. This is about the one it has to come back to.
+    mind().skip[spare.id] = 1e9;
     scene.until(() => mind().errand.kind === 'mine' && mind().errand.target === rock.id, 1200);
     // The rock lies at the edge of its reach. Every bolt is taken away as soon as it is fired, so only one room is hurt.
     const quasar = { x: 0, y: 180 * CELL, radius: 0, reach: 170 * CELL };
