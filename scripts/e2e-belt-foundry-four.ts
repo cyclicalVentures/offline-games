@@ -5,13 +5,16 @@
  *   reload  each page is closed and opened again, the host's too, and pairs once more
  *   pause   the host pauses while guests come and go
  *   orders  orders sent twice, late, in the wrong order and at the same time
- *   again   a second match with the same lobby, with other players' things kept apart
+ *   again   leaving a match and coming back, and a second match, all with the same lobby
+ *   blueprints  everybody's own blueprints: before the match, in it, without a link, after a reload and in the next one
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import type { Page } from 'playwright-core';
 import { NAMES, home, joinLobby, key, openBelt, phones, tap, type Seat } from './belt-foundry-party';
 import { exchangeCodes } from './wifi-pair';
+import { grid, observe, pieces as onGrid, reveal } from './belt-foundry-input';
+import { fingers } from './belt-foundry-touch';
 
 const arg = (name: string, other: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1] ?? other;
 const part = arg('part', 'away');
@@ -73,8 +76,14 @@ const shot = (name: string, of = pages) =>
   process.env.BELT_SHOTS
     ? Promise.all(of.map((p) => p.screenshot({ path: `${process.env.BELT_SHOTS}/${engine}-${part}-${name}-${NAMES[pages.indexOf(p)]}.png` })))
     : null;
-const watch = (p: Page) => p.evaluate((path) => import(path), '/tests/belt-foundry-ui-table.ts');
-async function seated() {
+const watch = (p: Page): Promise<unknown> => p.evaluate((path) => import(path), '/tests/belt-foundry-ui-table.ts');
+/** What is on the grid, as it would be stored. */
+const pieces = async (p: Page) => JSON.parse(JSON.stringify(await onGrid(p))) as Awaited<ReturnType<typeof onGrid>>;
+const watchAll = async (p: Page) => {
+  await watch(p);
+  await observe(p);
+};
+async function seated(first?: () => Promise<void>) {
   for (const p of pages) {
     await p.addInitScript(() => {
       window.microphoneOpened = 0;
@@ -88,11 +97,12 @@ async function seated() {
     });
   }
   await Promise.all(table.map((s) => home(s.page, origin, s.name)));
+  await first?.();
   await joinLobby(host, pages.slice(1));
   // Places go to whoever comes first.
   for (const [i, p] of pages.entries()) {
     await openBelt(p, i ? 'guest' : 'host');
-    await watch(p);
+    await watchAll(p);
     await key(p, 'ready').waitFor();
   }
   await play();
@@ -255,13 +265,12 @@ const parts: Record<string, () => Promise<void>> = {
       const tick = await still(rest);
       // The page opens the game again by itself. The match is on the list.
       await p.locator('.bf .home').waitFor();
-      await watch(p);
+      await watchAll(p);
       await tap(p, 'slots');
       await tap(p, 'slot:0');
       if (i) await shot('rejoin', [p]);
       for (const q of i ? [p] : rest) {
-        await tap(host, 'pair');
-        await tap(q, 'pair');
+        for (const phone of [host, q]) await phone.locator('[data-mend=code]').tap();
         await exchangeCodes(host, q);
       }
       await until('All should be connected again', async () => {
@@ -278,9 +287,227 @@ const parts: Record<string, () => Promise<void>> = {
     }
     assert.equal(new Set((await states()).map((s) => s.match)).size, 1);
   },
+  async again() {
+    const lobby = () => Promise.all(pages.map((p) => p.evaluate(() => document.documentElement.hasAttribute('data-wifi-lobby'))));
+    const [{ match }] = await states();
+    // In and out three times, and once more while the last goodbye is still on its way.
+    for (const [n, i] of [1, count - 1, 1, 1].entries()) {
+      const p = pages[i];
+      const [before] = await states([p]);
+      await exit(p);
+      await until(`Everybody should wait for ${NAMES[i]}`, async () => (await states(others(i))).every((s) => s.pause?.waitingFor.includes(i)));
+      if (n < 3) await wait(500 * n);
+      await tap(p, 'slots');
+      await tap(p, 'slot:0');
+      await together();
+      same(before, (await states())[i], NAMES[i]);
+    }
+    good('guests left the match and took their seat again four times without any code');
+    await exit(host);
+    await tap(host, 'slots');
+    await tap(host, 'slot:0');
+    await together();
+    assert.equal((await states())[0].match, match);
+    good('the host too');
+    for (const p of [...pages].reverse()) await exit(p);
+    assert.deepEqual(await lobby(), pages.map(() => true), 'leaving a match does not end the lobby');
+    for (const [i, p] of pages.entries()) {
+      await tap(p, i ? 'guest' : 'host');
+      await key(p, 'ready').waitFor();
+    }
+    await play();
+    const next = (await states())[0].match;
+    assert.notEqual(next, match);
+    const saves = await Promise.all(pages.map((p) => p.evaluate(() => window.beltTable.saves())));
+    saves.forEach((list, i) => {
+      assert.deepEqual(list.map((s) => s.match).sort(), [match, next].sort(), NAMES[i]);
+      assert(list.every((s) => s.mode === (i ? 'guest' : 'host')));
+    });
+    assert.deepEqual(await opened(), pages.map(() => 0));
+    good('a second match with the same lobby and no code; both matches are on every phone');
+  },
+  async blueprints() {
+    const before = await libraries();
+    assert.deepEqual(before.map((l) => l.map((d) => d.name)), pages.map((_, i) => ['Solo ' + NAMES[i]]));
+    good('blueprints made before any match are there in it');
+    // Everybody at the same time, each with something else.
+    const work = await Promise.all(
+      pages.map(async (p, i) => {
+        await tap(p, 'build');
+        await corridors(p, i + 1);
+        await keep(p, NAMES[i] + ' good');
+        const right = await pieces(p);
+        await tap(p, 'part:corridor');
+        const f = await fingers(p);
+        await tap(p, 'outGrid');
+        await f.drag(await grid(p, -8 - i, -5), await grid(p, -7 - i, -5));
+        await tap(p, 'clearTool');
+        assert(await key(p, 'apply').isDisabled(), 'a loose piece cannot be built');
+        await keep(p, NAMES[i] + ' bad');
+        const wrong = await pieces(p);
+        assert(wrong.length > right.length);
+        // More work that nobody saves.
+        await tap(p, 'undo');
+        await corridors(p, 1);
+        const draft = await pieces(p);
+        await tap(p, 'leaveGrid');
+        await tap(p, 'build');
+        assert.deepEqual(await pieces(p), draft, 'the draft is still there');
+        return { right, wrong, draft };
+      }),
+    );
+    const plain = (list: readonly { type: string; x: number; y: number; rot: number }[]) => list.map(({ type, x, y, rot }) => ({ type, x, y, rot }));
+    const check = async (extra: string[]) => {
+      const all = await libraries();
+      all.forEach((list, i) => {
+        const me = NAMES[i];
+        assert.deepEqual(list.map((d) => d.name).sort(), ['Solo ' + me, me + ' good', me + ' bad', ...(extra.length ? [me + extra[0]] : [])].sort());
+        assert.deepEqual(plain(list.find((d) => d.name === me + ' good')!.pieces), plain(work[i].right));
+        assert.deepEqual(plain(list.find((d) => d.name === me + ' bad')!.pieces), plain(work[i].wrong));
+        assert.deepEqual(list.find((d) => d.name === 'Solo ' + me), before[i][0]);
+      });
+      return all;
+    };
+    await check([]);
+    await shot('builder');
+    good('host and guests saved one that can be built and one that cannot; unsaved work stayed beside them');
+    // The host's phone sleeps. Saving needs nobody.
+    await leave(0);
+    await until('The guests should be waiting', async () => (await states(others(0))).every((s) => s.pause));
+    await Promise.all(pages.slice(1).map((p, i) => keep(p, NAMES[i + 1] + ' alone')));
+    await comeBack(0);
+    await keep(host, NAMES[0] + ' alone');
+    await running();
+    const full = await check([' alone']);
+    good('saved while the link to the host was down');
+    // Nothing of it on any other phone, in what it shows, stores or was sent.
+    for (const [i, p] of pages.entries()) {
+      const text = await p.evaluate(() => window.beltTable.everything());
+      for (const other of NAMES.slice(0, count))
+        if (other !== NAMES[i]) for (const tail of ['good', 'bad', 'alone']) assert(!text.includes(`${other} ${tail}`), `${NAMES[i]} has a blueprint of ${other}`);
+      assert(text.includes(NAMES[i] + ' good'));
+    }
+    good('no phone knows a blueprint of somebody else');
+    await Promise.all(pages.map((p) => p.reload()));
+    for (const p of pages) {
+      await p.locator('.bf .home').waitFor();
+      await watchAll(p);
+      await tap(p, 'slots');
+      await tap(p, 'slot:0');
+    }
+    for (const q of pages.slice(1)) {
+      for (const phone of [host, q]) await phone.locator('[data-mend=code]').tap();
+      await exchangeCodes(host, q);
+    }
+    await together();
+    assert.deepEqual(await libraries(), full, 'exactly the same after a reload');
+    for (const [i, p] of pages.entries()) {
+      await tap(p, 'build');
+      assert.deepEqual(await pieces(p), work[i].draft, 'unsaved work too');
+    }
+    good('all four pages closed and opened: same seats, same blueprints, same unsaved work');
+    await Promise.all(
+      pages.map(async (p, i) => {
+        await take(p, NAMES[i] + ' bad');
+        assert.deepEqual(plain(await pieces(p)), plain(work[i].wrong));
+        assert(await key(p, 'apply').isDisabled());
+        await take(p, NAMES[i] + ' good');
+        assert.deepEqual(plain(await pieces(p)), plain(work[i].right));
+        await tap(p, 'apply');
+        await p.locator('.workshop').waitFor({ state: 'hidden' });
+      }),
+    );
+    await until('The host should have done one refit for each', async () => {
+      const done = await host.evaluate(() => window.beltTable.applied.filter((a) => a.type === 'refit' && a.ok).map((a) => a.seat));
+      return String(done.sort()) === String(pages.map((_, i) => i));
+    });
+    good('the wrong one cannot be applied; each good one was built by exactly one order at the host');
+    for (const p of [...pages].reverse()) await exit(p);
+    for (const [i, p] of pages.entries()) {
+      await tap(p, i ? 'guest' : 'host');
+      await key(p, 'ready').waitFor();
+    }
+    await play();
+    assert.deepEqual(await libraries(), full);
+    await Promise.all(
+      pages.map(async (p, i) => {
+        await tap(p, 'build');
+        await take(p, NAMES[i] + ' good');
+        assert.deepEqual(plain(await pieces(p)), plain(work[i].right));
+        assert(!(await key(p, 'apply').isDisabled()));
+      }),
+    );
+    await shot('next-match');
+    good('the same blueprints in the next match, ready to build');
+  },
 };
+/** Leaves the match over its menu, back to the title. */
+async function exit(p: Page) {
+  if (await p.locator('.drydock').count()) await tap(p, 'leaveGrid');
+  await tap(p, 'menu');
+  await tap(p, 'exit');
+  await key(p, 'slots').waitFor();
+}
+/** Connected again. Whoever is asked agrees to go on. */
+async function together() {
+  await until('All should be connected again', async () => (await states()).every((s) => s && s.link === 'connected'));
+  for (const q of pages) if (await key(q, 'resume').count()) await tap(q, 'resume');
+  await running();
+}
+const libraries = () =>
+  Promise.all(
+    pages.map((p) =>
+      p.evaluate(async (path) => ((await import(path)) as typeof import('../src/games/belt-foundry/ui/designs')).designs(), '/src/games/belt-foundry/ui/designs.ts'),
+    ),
+  );
+async function corridors(p: Page, n: number) {
+  await reveal(p, 'category:Structure');
+  await tap(p, 'part:corridor');
+  for (let i = 0; i < n; i++) {
+    if (!(await key(p, 'place').count())) await tap(p, 'part:corridor');
+    await tap(p, 'place');
+  }
+  if (await key(p, 'clearTool').count()) await tap(p, 'clearTool');
+}
+/** Saves what is on the grid under a name. */
+async function keep(p: Page, name: string) {
+  await tap(p, 'designs');
+  await p.locator('input[name=designName]').fill(name);
+  await tap(p, 'saveNew');
+  await p.locator('.sheet').waitFor({ state: 'hidden' });
+}
+/** Puts a saved one on the grid. */
+async function take(p: Page, name: string) {
+  await tap(p, 'designs');
+  await p.locator(`[aria-label="Open ${name}"]`).tap();
+  await p.locator('.sheet').waitFor({ state: 'hidden' });
+}
+/** Everybody makes one in the title menu, before there is a lobby, without a network. */
+async function solo() {
+  await Promise.all(
+    pages.map(async (p, i) => {
+      await openBelt(p);
+      await observe(p);
+      await tap(p, 'workshop');
+      await tap(p, 'newDesign');
+      await p.locator('.drydock canvas').waitFor();
+      await p.context().setOffline(true);
+      await corridors(p, i + 1);
+      await tap(p, 'apply');
+      await p.locator('input[name=designName]').fill('Solo ' + NAMES[i]);
+      await tap(p, 'saveDesign');
+      await p.locator('.sheet').waitFor({ state: 'hidden' });
+      await tap(p, 'leaveGrid');
+      await p.locator(`[aria-label="Open Solo ${NAMES[i]}"]`).waitFor();
+      await p.context().setOffline(false);
+      await tap(p, 'home');
+      await p.locator('.lib-back').tap();
+      await p.locator('.lib-lobby').waitFor();
+    }),
+  );
+}
 try {
-  await seated();
+  await seated(part === 'blueprints' ? solo : undefined);
   good(`${count} phones in one match with ${rivals} rivals, one pairing each`);
   await parts[part]();
   assert.deepEqual(errors, []);

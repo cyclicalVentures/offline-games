@@ -297,6 +297,8 @@ export function inspect(modules: readonly Placed[], project?: Pick<ProjectSpec, 
   );
   // Bots live in quarters, so whatever they can walk to from there is the main part.
   const main = new Set(rooms.find((g) => g.some((i) => defs[i].bots)) ?? rooms[0] ?? []);
+  // A machine between two parts counts for the one that has the bots.
+  for (const { a, b } of doors) if (main.has(a) && defs[a].floor === 'room') main.add(b);
   modules.forEach((_, i) => {
     if (main.has(i)) return;
     if (defs[i].floor === 'room') flag('cutOff', i);

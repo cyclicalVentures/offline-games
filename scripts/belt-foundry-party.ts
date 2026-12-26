@@ -31,14 +31,16 @@ export async function phones(count: number, errors: string[], engines: string[] 
   return Promise.all(
     NAMES.slice(0, count).map(async (name, i) => {
       const engine = engines[i] === 'webkit' ? webkit : chromium;
-      const program = await engine.launchServer(
+      const browser = await engine.launch(
         engine === chromium ? { args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] } : {},
       );
-      const browser = await engine.connect(program.wsEndpoint());
-      const close = browser.close.bind(browser);
-      browser.close = () => close().finally(() => program.close());
+      // Playwright keeps the program behind a browser to itself.
+      const inside = browser as unknown as {
+        _connection: { toImpl(b: Browser): { options: { browserProcess: { process: { pid: number } } } } };
+      };
+      const { pid } = inside._connection.toImpl(browser).options.browserProcess.process;
       const stop = (on: boolean) => {
-        for (const pid of family(program.process().pid!)) process.kill(pid, on ? 'SIGSTOP' : 'SIGCONT');
+        for (const p of family(pid)) process.kill(p, on ? 'SIGSTOP' : 'SIGCONT');
       };
       const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
       const page = await context.newPage();

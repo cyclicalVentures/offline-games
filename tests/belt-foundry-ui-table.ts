@@ -86,6 +86,12 @@ const table = {
   },
   applied,
   sent,
+  /** All text that this phone keeps or was given: its storage, its copy of the match and every saved match. */
+  async everything() {
+    const store = new BrowserStore();
+    const rows = await Promise.all((await store.list()).map((s) => store.load(s.match)));
+    return JSON.stringify([{ ...localStorage }, session?.view, session?.lobby, rows]);
+  },
   saves: async () => (await new BrowserStore().list()).map((s) => ({ match: s.match, mode: s.mode, names: s.names })),
 };
 declare global {
