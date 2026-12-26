@@ -119,11 +119,16 @@ try {
   await snap('assignments');
   await key('close');
   const v = await p.evaluate(() => window.watchBelt.view);
+  const here = await state();
   const book = v.market.iron;
-  assert(book.asks.length > 1);
-  const budget = book.asks[0][0] * book.asks[0][1] + book.asks[1][0];
-  const qty = book.asks[0][1] + 3;
-  const q = quote(book, 'buy', 0, qty, { maxSpend: budget });
+  // The ticket opens for the station that is nearest.
+  const ways = v.map.stations.map(({ x, y }: { x: number; y: number }) => Math.hypot(x - here.x, y - here.y));
+  const where = ways.indexOf(Math.min(...ways));
+  const asks = book.asks.filter(([, , at]: number[]) => at === where);
+  assert(asks.length > 1);
+  const budget = asks[0][0] * asks[0][1] + asks[1][0];
+  const qty = asks[0][1] + 3;
+  const q = quote(book, 'buy', where, qty, { maxSpend: budget });
   assert.equal(q.left, 2);
   await key('resources');
   await key('floor:market');
@@ -143,7 +148,7 @@ try {
   await snap('fill');
   const after = await p.evaluate(() => window.watchBelt.view);
   assert.equal(after.me.cash, v.me.cash - q.cash);
-  assert.equal(after.me.depot.stations[0].stock.iron, q.filled);
+  assert.equal(after.me.depot.stations[where].stock.iron, q.filled);
   assert.equal((await state()).near.station, null);
   await key('leaveMarket');
   const distance = Math.floor(Math.hypot(s.x - (await state()).x, s.y - (await state()).y) / CELL);
