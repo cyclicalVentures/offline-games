@@ -34,12 +34,18 @@ describe('a match that began with the rivals of 0.15.0', () => {
    * Played under the rules and on the map of 0.16.0 (171bf2d) in a tree where a new rival that thinks ends the run with an
    * error, and written down: the whole match, every memory in it, as one number. Every change of the rules or of the map
    * makes other numbers. Then they are played like this again. What is only counted for the end of the match, since 0.16.1,
-   * is left out.
+   * is left out, and so is the sign of what bots last went by, which covers claims since 0.17.0. The numbers without them
+   * are those of 0.16.1 (a1b7717).
    */
-  const played = (state: State) => hashOf({ ...state, corps: state.corps.map(({ tally: _, ...corp }) => corp) });
+  const played = (state: State) =>
+    hashOf({
+      ...state,
+      corps: state.corps.map(({ tally: _, ...corp }) => corp),
+      hulls: state.hulls.map(({ seen: _, ...hull }) => hull),
+    });
   it.each([
-    [42, 35556, '67cf8ba36ea4878c', '6ddadc44c9bfcf81'],
-    [7, 32445, 'cacc36d2cb2097bf', 'c14ae6f3a759ddc1'],
+    [42, 35556, '89fb0e36b91b0f07', '0efd41c6d198b490'],
+    [7, 32445, 'cfab94db4e0ff9bb', '91c86f70f63ed091'],
   ])('goes on with them as without the new ones, seed %i', (seed, end, half, last) => {
     const state = begin('rr', seed);
     while (state.tick < 12_000) step(state);
