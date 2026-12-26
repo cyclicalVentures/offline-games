@@ -110,7 +110,9 @@ First what is going on and what is wrong, then the thing a player opens the pane
 | Flight menu | New order: Pause first | What is wrong with the connection stands above Pair again. The rest is fine |
 | A phone is missing | New | Fine: who, what to do, how far it is, the buttons |
 | Lobby of a match | Who is there, what is missing, rivals, map seed | Fine: Ready and Start stay in sight, the map seed is last |
-| Solo setup, saved matches, guide, title | The start button, the match, the lesson | Fine as it was |
+| Solo setup, guide, title | The start button, the lesson | Fine as it was |
+| Saved matches | New: each has a name and Rename beside it | Fine: the newest first, with its name, who plays and when it was. Rename is beside it. Delete only appears below a match that can no longer be opened |
+| Rename a saved match | New | Fine: one field and two buttons, above the keyboard too |
 | Practice card | The next step | Fine as it was |
 | Match result | Who won and why | Fine as it was |
 | Buttons of a ship at the bottom | Systems, Move, Stop, Build, Cargo, Transfer, then Auto collect and combat | Fine as it was |
