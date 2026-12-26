@@ -87,6 +87,9 @@ describe('a fabricator that reached its limit', () => {
     const bot: Blocker = { code: 'noOperator', have: 0, need: 1, bot: 'waiting' };
     const full: Blocker = { code: 'outputFull', good: 'steel', room: false };
     expect(marks(room(energy, bot, limit))).toEqual(['limit']);
+    // Long numbers would cover the room. There the sign gives only what the ship has.
+    const note = (have: number, most: number) => signsOf(room({ ...limit, have, limit: most }))[0].note;
+    expect([note(999, 999), note(999, 1000), note(1200, 1200), note(1004, 900)]).toEqual(['999/999', '999', '1200', '1004']);
     expect(marks(room(energy))).toEqual(['energy']);
     expect(marks(room(full, limit))).toEqual(['limit', { good: 'steel', full: true }]);
     expect(marks(room(full))).toEqual([{ good: 'steel', full: true }]);

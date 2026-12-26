@@ -160,7 +160,7 @@ const two: Workshop = {
     tray(p, two.product, turquoise);
   },
   product: { x: 1.5, y: 0.88 },
-  sign: { x: 2.44, y: 0.78, down: true },
+  sign: { x: 2.34, y: 0.79, down: true },
   bins: [
     { x: 0.33, y: 0.33 },
     { x: 2.67, y: 0.33 },
