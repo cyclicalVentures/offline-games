@@ -18,11 +18,14 @@ describe('a freighter', () => {
   const there: Trip = { from: 0, to: 1, left: 1000, due: 2000 },
     back: Trip = { from: 1, to: 0, left: 1000, due: 2000 };
   it('flies from station to station around the middle, forwards, and passes another one on the other side', () => {
-    expect(far(placeOf(there, v.map, 1000), a)).toBeLessThan(1);
-    expect(far(placeOf(there, v.map, 2000), b)).toBeLessThan(1);
-    // It stays there when it is late, and does not start early.
-    expect(far(placeOf(there, v.map, 2100), b)).toBeLessThan(1);
-    expect(far(placeOf(there, v.map, 900), a)).toBeLessThan(1);
+    const [begin, end] = [1000, 2000].map((tick) => placeOf(there, v.map, tick));
+    for (const [place, station] of [[begin, a], [end, b]] as const) {
+      expect(far(place, station), 'beside it').toBeGreaterThan(station.radius);
+      expect(far(place, station)).toBeLessThan(station.radius + 12000);
+    }
+    // It stays there when it is late, and while it is loading.
+    expect(placeOf(there, v.map, 2100)).toEqual(end);
+    expect(placeOf(there, v.map, 900)).toEqual(begin);
     let last = placeOf(there, v.map, 1000);
     for (let tick = 1010; tick <= 2000; tick += 10) {
       const now = placeOf(there, v.map, tick);
@@ -38,6 +41,8 @@ describe('a freighter', () => {
     expect(text(said)).toContain('Depot 1 to Depot 2 1:40');
     expect(text(said)).toContain('Nobody can attack it.');
     expect(said).not.toContain('data-do=');
+    expect(text(said)).not.toContain('loading');
+    expect(text(freighterInfo(v, { ...there, left: 1200 }))).toContain('It is still loading. It leaves in 0:20.');
   });
 });
 
