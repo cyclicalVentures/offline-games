@@ -1,8 +1,8 @@
 import { CELL, MODULES, boltAt, boxOf, clamp, reachOf, toHull, toRadians, toWorld, type Cell, type OwnShipView, type Placed, type Pose, type View } from '../shared';
 import { hold } from './effects';
 import { distance, type Camera } from './gestures';
-import type { Pen } from './atlas';
-import { STRIKE, drawBolt, drawCore, drawStrike } from './quasar';
+import { disc, type Pen } from './atlas';
+import { STRIKE, WORDS, drawBolt, drawCore, drawStrike, rose } from './quasar';
 
 /** Where a bolt came down: the ship, its place on it, and the shield that took it. */
 interface Struck {
@@ -50,6 +50,9 @@ export class Bolts {
     for (const id of this.struck.keys()) if (!bolts[id]) this.struck.delete(id);
     const px = cam.scale * CELL,
       reach = quasar.reach - quasar.radius;
+    // On a map of the whole belt fifty bolts share a ring no larger than a thumb. There each is a short stroke.
+    const tiny = quasar.reach * cam.scale < WORDS,
+      strokes = new Path2D();
     const shown = ({ x, y }: Cell, r: number) => x > -r && y > -r && x < cam.width + r && y < cam.height + r;
     for (const [key, bolt] of Object.entries(bolts)) {
       const id = +key,
@@ -62,7 +65,10 @@ export class Bolts {
       const { end } = bolt;
       if (!end || far < distance(quasar, end)) {
         const at = cam.project(now);
-        if (shown(at, 90)) drawBolt(c, at, angle, px, { id, age, left: 1 - (far - quasar.radius) / reach });
+        if (tiny) {
+          strokes.moveTo(at.x, at.y);
+          strokes.lineTo(at.x - 4 * Math.cos(angle), at.y - 4 * Math.sin(angle));
+        } else if (shown(at, 90)) drawBolt(c, at, angle, px, { id, age, left: 1 - (far - quasar.radius) / reach });
         continue;
       }
       // It got there during the step before.
@@ -74,9 +80,18 @@ export class Bolts {
       const place = ship ? toWorld(pose(met.ship), ship.pivot, met.at) : end;
       const at = cam.project(place);
       if (!shown(at, 90)) continue;
+      if (tiny) {
+        disc(c, at.x, at.y, 2.6 * (1 - since / STRIKE), '#fff');
+        continue;
+      }
       if (met?.shield !== undefined && ship)
         hold(c, cam, v, { ship: met.ship, shield: met.shield, result: 'shielded', from: quasar, to: place }, pose, 1 - since / STRIKE);
       drawStrike(c, at, px, { id, age: since, back: angle + Math.PI, on: end.on === 'ship' ? 'hull' : end.on });
+    }
+    if (tiny) {
+      c.strokeStyle = rose;
+      c.lineWidth = 1.3;
+      c.stroke(strokes);
     }
     const middle = cam.project(quasar),
       size = quasar.radius * cam.scale;

@@ -12,6 +12,8 @@ import { roll } from './gunfire';
 const tau = Math.PI * 2;
 /** For words beside it. */
 export const rose = '#ffb4e4';
+/** From this radius of the danger ring on, in points, there is room for words in it and for bolts as they are. */
+export const WORDS = 70;
 const hot = '#ff6bc8',
   deep = '#8a3df0',
   white = '#fff8ff';

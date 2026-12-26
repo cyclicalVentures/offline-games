@@ -44,7 +44,7 @@ function title(n: Notice, v?: View) {
     }
     case 'quasarHit': {
       const ship = n.ship !== undefined && v?.ships[n.ship];
-      return (ship && ship.own ? ship.name : 'Your ship') + ' hit by a bolt from the quasar';
+      return (ship && ship.own ? ship.name : 'Your ship') + ' hit by a quasar bolt';
     }
     case 'relief':
       return 'Replacement ship arrived in your starting zone';

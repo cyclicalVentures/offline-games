@@ -1220,7 +1220,7 @@ export class Bridge {
     if (!s) return;
     const warned = (...places: (Point | undefined)[]) => {
       const text = boltWarning(v, s, ...places.filter((p) => p !== undefined));
-      return text && `<p class="gold">${text}</p>`;
+      return text && `<b class="gold">${text}</b>`;
     };
     const mid = this.moduleId,
       mod = mid !== undefined ? s.modules[mid] : undefined;

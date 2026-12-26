@@ -148,6 +148,18 @@ const observe = {
     const { focus } = game.state;
     return focus?.kind === 'ship' ? focus : undefined;
   },
+  /** Where a place of the belt is on the screen. */
+  place(p: Cell) {
+    return screen('map', game.scene.cam.project(p));
+  },
+  /** Puts a place of the belt in the middle, at so many pixels a cell. */
+  lookAtPlace({ x, y }: Cell, px: number) {
+    const { cam } = game.scene;
+    game.state.follow = false;
+    cam.center = { x, y };
+    cam.scale = px / CELL;
+    game.scene.draw(game.state, performance.now());
+  },
   /** Puts a ship in the middle, or the own one, at so many pixels a cell. */
   lookAt(id: number | undefined, px: number) {
     const s = id === undefined ? game.ship! : game.view.ships[id];

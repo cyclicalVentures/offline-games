@@ -45,7 +45,7 @@ import { crew, drawBot } from './crew-art';
 import { coverageOn, drawCoverage } from './coverage';
 import { drawPaths, pathsOn } from './paths';
 import { Bolts } from './bolts';
-import { LEAST, drawDanger, drawDisc, rose } from './quasar';
+import { LEAST, WORDS, drawDanger, drawDisc, rose } from './quasar';
 import { drawClearance, drawReach } from './reach';
 import { cellsIn, traceWedge } from './wedge';
 import { asteroid } from './rocks';
@@ -73,6 +73,8 @@ export interface SceneState {
   mark?: { ship: number; module: number };
 }
 const TAU = Math.PI * 2;
+/** Half the width of a name on the map, about. */
+const textWidth = (text: string) => text.length * 3.9 + 5;
 function ring(c: Pen, p: Point, r: number, color: string, fill?: string) {
   c.beginPath();
   c.arc(p.x, p.y, r, 0, TAU);
@@ -340,7 +342,12 @@ export class Belt {
     return best;
   }
   private tag(c: Pen, p: Point, r: number, text: string, color: string) {
-    const w = text.length * 3.9 + 5;
+    const at = this.label(p, r, text);
+    if (at) print(c, at.x, at.y, text, color, lettering.grid);
+  }
+  /** Keeps the place for a name under something, unless another name is there or it is not on the screen. */
+  private label(p: Point, r: number, text: string): Point | undefined {
+    const w = textWidth(text);
     const x = p.x,
       y = p.y + r + 11;
     if (
@@ -351,27 +358,44 @@ export class Belt {
     )
       return;
     this.labels.push({ x, y, w });
-    print(c, x, y, text, color, lettering.grid);
+    return { x, y };
   }
-  /** Everybody knows where it is and how far its bolts go, long before they see one. */
-  private quasar(c: Pen, v: View, tick: number) {
+  /** Everybody knows where it is and how far its bolts go, long before they see one. Returns what comes over the rocks, and what over everything. */
+  private quasar(c: Pen, v: View, tick: number): (() => void)[] {
     const { quasar } = v.map;
-    if (!quasar) return;
+    if (!quasar) return [];
     const { cam } = this;
     const at = cam.project(quasar),
       size = Math.max(LEAST, quasar.radius * cam.scale),
       r = quasar.reach * cam.scale;
-    drawDanger(c, at, r, cam.width, cam.height);
+    const danger = () => drawDanger(c, at, r, cam.width, cam.height);
+    // From far away there is no room for words inside. They go beside the ring, where no station or ship is.
+    const small = r < WORDS,
+      text = small ? 'Quasar bolts' : 'Bolts reach this far',
+      half = textWidth(text);
+    if (!small) danger();
     if (onScreen(cam, at, size)) drawDisc(c, at, size, tick);
-    // From far away there is no room for words inside.
-    if (r < 70) return this.tag(c, at, r, 'Quasar bolts', rose);
-    this.tag(c, at, size, 'Quasar', rose);
-    // On the ring, where it is nearest to the middle of the view, or at its top.
-    const { x, y } = cam.middle;
+    const [w, h] = small ? [r + half, r + 11] : [r - half - 12, r - 20];
     const far = distance(at, cam.middle);
-    const [u, w] = far < r / 2 ? [0, -1] : [(x - at.x) / far, (y - at.y) / far];
-    const p = { x: at.x + u * (r - 62 * Math.abs(u) - 12), y: at.y + w * (r - 20) };
-    if (p.x > 62 && p.x < cam.wide - 62 && p.y > 12 && p.y < cam.high - 12) print(c, p.x, p.y, 'Bolts reach this far', rose, lettering.grid);
+    // On a large ring first where it is nearest to the middle of the view.
+    const sides = [...(small || far < r / 2 ? [] : [[(cam.middle.x - at.x) / far, (cam.middle.y - at.y) / far]]), [0, 1], [0, -1], ...(small ? [[1, 0], [-1, 0]] : [[-1, 0], [1, 0]])];
+    const others = small ? [...v.map.stations, ...Object.values(v.ships)].map((o) => cam.project(o)) : [];
+    const free = (p: Point) => Math.min(20, ...others.map((o) => Math.hypot(Math.max(0, Math.abs(o.x - p.x) - half), o.y - p.y)));
+    const [first, ...more] = sides
+      .map(([x, y]) => ({ x: at.x + x * w, y: at.y + y * h }))
+      .filter(({ x, y }) => x > half && x < cam.wide - half && y > 10 && y < cam.high - 10);
+    const name = small ? undefined : this.label(at, size, 'Quasar');
+    const best = first && more.reduce((a, b) => (free(b) > free(a) ? b : a), first);
+    const words = best && this.label({ x: best.x, y: best.y - 11 }, 0, text);
+    const write = (p: Point | undefined, text: string) => p && print(c, p.x, p.y, text, rose, lettering.grid);
+    return [
+      () => {
+        // There the marks of the ore are larger than the rocks, and would hide the ring.
+        if (small) danger();
+        write(words, text);
+      },
+      () => write(name, 'Quasar'),
+    ];
   }
   draw(state: SceneState, now: number) {
     const { cam, session } = this;
@@ -391,7 +415,7 @@ export class Belt {
       cam.center = this.centered ? toWorld(ship, selected.pivot, this.offset) : { x: ship.x, y: ship.y };
     }
     ground(c, cam, v);
-    this.quasar(c, v, tick);
+    const [overRocks, overAll] = this.quasar(c, v, tick);
     v.map.stations.forEach((station, i) => {
       const depot = cam.project(station),
         r = Math.max(7, station.radius * cam.scale);
@@ -431,6 +455,7 @@ export class Belt {
         );
       }
     }
+    overRocks?.();
     for (const pile of Object.values(v.piles)) {
       const p = cam.project(pileAt(pile, tick));
       if (px < 0.6 || !onScreen(cam, p, 20)) continue;
@@ -594,5 +619,6 @@ export class Belt {
       }
     effects(c, cam, v, tick, pose);
     this.bolts.draw(c, cam, v, tick, pose);
+    overAll?.();
   }
 }

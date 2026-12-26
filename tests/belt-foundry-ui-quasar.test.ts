@@ -43,6 +43,7 @@ function drawn(v: View, tick: number, bolts = new Bolts()) {
 
 beforeEach(() => {
   BOLT.rate = 0;
+  vi.stubGlobal('Path2D', class {});
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen().c }) });
 });
 afterEach(() => {
@@ -108,7 +109,7 @@ it('tells about a hit once, after an attack, and names the ship', () => {
   const v = scene.view(),
     notice = newAttack(before, v)!;
   expect(notice).toMatchObject({ code: 'quasarHit', ship: ship.id, urgent: true });
-  expect(noticeText(notice, v)).toBe(v.ships[ship.id].name + ' hit by a bolt from the quasar');
+  expect(noticeText(notice, v)).toBe(v.ships[ship.id].name + ' hit by a quasar bolt');
   expect(newAttack(v, v)).toBeUndefined();
   v.feed[99999] = { tick: v.tick, code: 'attacked', ship: ship.id, urgent: true };
   v.feed[99998] = { ...notice };
