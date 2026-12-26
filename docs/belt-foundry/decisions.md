@@ -68,7 +68,7 @@ Each comes when it is checked, and every checked version can be downloaded.
 | Thruster sizes | The other sizes come back: "Let's do it". Bigger ones push more for each cell they take, but steer worse, cost and use more, and need more room behind them. Ships in saved matches stay as they are. Values and comparison in [thrusters.md](thrusters.md) |
 | A new ship | "I must have the material available for the required modules of the ship in order to place it down". The rest of it may come later. See [below](#a-new-ship-and-its-core) |
 | What bots build first | "Bots should prioritize completing entire modules" and "Completing connected segments of the ship" |
-| Painting | "Tap and drag corridor to lay corridor in a path. Same for any other component" |
+| Painting | "Tap and drag corridor to lay corridor in a path. Same for any other component". Since 0.15.2 only after a hold: "It needs to wait for a hold". A plain drag moves the view |
 | Several rooms | "Selection mode where I can select and bulk move", in the ship editor |
 | Stores of others | They never show what is in them, or that they are empty. A plain cover with a question mark stands in their place. The other phones never got to know it, the picture only looked as if |
 | Angled plating | The line around it follows its slope, on the map and in the builder. What hits it stays the same |

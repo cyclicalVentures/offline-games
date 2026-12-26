@@ -17,7 +17,10 @@ What changed in how Belt Foundry is held, touched and read after 0.10.0. The rul
 
 Since 0.15.0 every part can be painted, not only corridors and plating.
 
-- Choose a part. A tap lays one. A drag lays one after the other along the way of the finger, edge to edge and turned as chosen, without holes however quick it is.
+- Choose a part. **A tap lays one. A drag moves the view**, with a part in the hand as without one.
+- **Hold still for a third of a second, then drag, to paint.** A gold ring around the finger says that it paints now, and an Android phone gives a short buzz. The parts lie one after the other along the way of the finger, edge to edge and turned as chosen, without holes however quick it is.
+- Lifting the finger ends it. The next drag moves the view again, there is no switch that stays on.
+- A finger that moved before the ring came stays a drag, also when it rests later. A second finger, another app, a lost touch or turning the phone ends everything, and nothing is laid.
 - Places that are taken, outside of the grid, or in front of a nozzle, a muzzle or an airlock are left out and shown in red. If nothing at all fits, the line below says why.
 - That line also counts what the stroke lays, what it takes, and what nobody owns yet.
 - One stroke is one step of Undo. Nothing is spent before Apply.
