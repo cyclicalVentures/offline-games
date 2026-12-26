@@ -227,7 +227,7 @@ export class Editor {
     return [
       `${added.length} × ${MODULES[type].name}`,
       added.length ? contents(all) : '',
-      short.length ? contents(Object.fromEntries(short)) + ' missing' : '',
+      short.length ? 'Missing: ' + contents(Object.fromEntries(short)).replaceAll(' · ', ', ') : '',
       skipped.length ? skipped.length + ' left out' : '',
       full ? `${MAX_BLUEPRINT} rooms is the most` : '',
     ]

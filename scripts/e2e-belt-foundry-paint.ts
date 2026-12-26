@@ -244,9 +244,11 @@ async function select(p: Page, name: string) {
 async function kept(p: Page) {
   const { f, base } = await setUp(p);
   await tap(p, 'outGrid');
+  await tap(p, 'outGrid');
   await tap(p, 'part:corridor');
   await f.drag(await grid(p, -8, -5), await grid(p, -5, -4));
   await tap(p, 'clearTool');
+  assert.equal((await pieces(p)).length, base.length + 5);
   await tap(p, 'select');
   const i = base.findIndex((m) => m.type === 'storage');
   const from = await grid(p, base[i].x, base[i].y);
@@ -257,7 +259,9 @@ async function kept(p: Page) {
   assert(await action(p, 'apply').isDisabled(), 'loose rooms cannot be built');
   await tap(p, 'leaveGrid');
   await tap(p, 'build');
-  assert.deepEqual(await pieces(p), now, 'the same after closing the builder');
+  // New rooms have no number yet, before and after.
+  const plain = (list: Piece[]) => JSON.parse(JSON.stringify(list));
+  assert.deepEqual(plain(await pieces(p)), plain(now), 'the same after closing the builder');
   await tap(p, 'materials');
   await tap(p, 'resetPlan');
   await tap(p, 'yes');
