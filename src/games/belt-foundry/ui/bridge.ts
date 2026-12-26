@@ -773,8 +773,7 @@ export class Bridge {
     this.market.focus = false;
     if (!g) return;
     this.resource = g;
-    this.market.at = undefined;
-    this.market.open(instruments(this.view).find((i) => i.id === g)!, tab, true, n, this.cash, this.stops);
+    this.market.open(instruments(this.view).find((i) => i.id === g)!, tab, true, n, this.cash);
   }
   private trade(key: string, arg: string, at?: string) {
     const m = this.market,
@@ -819,7 +818,7 @@ export class Bridge {
         m.focus = this.opened = false;
         break;
       case 'side':
-        if (m.tab !== 'ticket') m.open(item, 'ticket', arg === 'buy', 1, this.cash, stops);
+        if (m.tab !== 'ticket') m.open(item, 'ticket', arg === 'buy', 1, this.cash);
         else m.buy = arg === 'buy';
         break;
       case 'review':

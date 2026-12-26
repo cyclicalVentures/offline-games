@@ -30,13 +30,9 @@ export function preview(book: BookView, buy: boolean, n: number, price?: number)
     avg: q.filled ? cost / q.filled : undefined,
   };
 }
-/** Only what is offered and wanted at one station. An order trades with nobody else. */
-export function bookAt(book: BookView, station: number): BookView {
-  const { bids, asks, depth } = book;
-  const here = (rows: BookView['asks']) => rows.filter((row) => row[2] === station);
-  return oneBook({ ...book, bids: here(bids), asks: here(asks), depth: { bids: [depth.bids[station]], asks: [depth.asks[station]] } });
-}
-/** The offers of both stations as one list, best first, to compare prices. */
+/**
+ * The offers of both stations as one list, best first. There is one market, and a buyer only says where to fetch the goods.
+ */
 export function oneBook(book: BookView): BookView {
   const side = (rows: BookView['asks'], up: number) => {
     const all = new Map<number, number>();
@@ -46,23 +42,21 @@ export function oneBook(book: BookView): BookView {
   const sum = (all: number[]) => [all.reduce((a, b) => a + b, 0)];
   return { ...book, bids: side(book.bids, -1), asks: side(book.asks, 1), depth: { bids: sum(book.depth.bids), asks: sum(book.depth.asks) } };
 }
-const priced = (book: BookView) => {
-  const levels = (rows: BookView['asks']) => rows.map(([p, n]): [number, number] => [p / CREDIT, n]);
-  return { book, bids: levels(book.bids), asks: levels(book.asks) };
-};
 function instrument(id: Good, view: View, icon: number) {
   const book = oneBook(view.market[id]);
+  const levels = (rows: BookView['asks']) => rows.map(([p, n]): [number, number] => [p / CREDIT, n]);
   const { stations } = view.me.depot;
   return {
     id,
     label: GOOD_INFO[id].name,
     icon,
-    ...priced(book),
-    at: view.map.stations.map((_, station) => priced(bookAt(view.market[id], station))),
+    book,
     /** At both stations together, and what can still be sold at each. */
     stock: stations.reduce((n, { stock }) => n + (stock[id] ?? 0), 0),
     locked: stations.reduce((n, { held }) => n + (held[id] ?? 0), 0),
     free: stations.map(({ stock, held }) => (stock[id] ?? 0) - (held[id] ?? 0)),
+    bids: levels(book.bids),
+    asks: levels(book.asks),
     history: book.candles.map(([time, open, high, low, close, volume]) => ({
       index: (time - book.candles[0][0]) / (60 * TICK_RATE),
       open: open / CREDIT,
