@@ -16,6 +16,8 @@ import {
   stockAboard,
   times,
   units,
+  usedDepot,
+  nearestStation,
   type BookView,
   type Good,
   type MadeGood,
@@ -28,6 +30,7 @@ import { distance } from './gestures';
 import { button, esc, fmt, icon, tool } from './icons';
 import { cells } from './inspection';
 import { contents } from './presentation';
+import { stationNear } from './station';
 import { stepper } from './widgets';
 
 /** What a good is and where it matters. The tests hold these lines against the catalogue. */
@@ -77,7 +80,10 @@ export function whereabouts(v: View, g: Good): { place: string; n: number }[] {
   const { owned, depot } = v.me;
   const places = [
     ...Object.entries(v.ships).flatMap(([id, s]) => (s.own ? [{ place: s.name, n: stockAboard(v, +id)[g] ?? 0 }] : [])),
-    { place: 'Depot', n: Math.max(0, (depot.stock[g] ?? 0) - (depot.held[g] ?? 0)) },
+    ...depot.stations.map(({ stock, held }, i) => ({
+      place: depot.stations.length > 1 ? `Depot ${i + 1}` : 'Depot',
+      n: Math.max(0, (stock[g] ?? 0) - (held[g] ?? 0)),
+    })),
   ];
   const rest = (owned[g] ?? 0) - places.reduce((sum, p) => sum + p.n, 0);
   // Finished in a fabricator, or in the hands of a bot that puts it away.
@@ -149,7 +155,7 @@ export const sources = (v: View, g: Good, from: { x: number; y: number }) =>
 /** This many are enough to choose from. The map shows the rest. */
 const NEAREST = 5;
 function sourceRows(v: View, g: Good, from: { x: number; y: number } | undefined, map: boolean) {
-  const all = sources(v, g, from ?? v.map.depot);
+  const all = sources(v, g, from ?? v.map.stations[stationNear(v)]);
   if (!all.length) return isRaw(g) ? '<h3>Where it is</h3><p>No known rock has it. Fly farther out to find some.</p>' : '';
   return `<h3>Where it is</h3>${all
     .slice(0, NEAREST)
@@ -179,7 +185,7 @@ export function inventory(
   return `<section class="exchange inventory ${opened ? 'focused' : ''}" data-key="inventory">
     <section class="listing"><div class="scroll stack">${goodsList(v, g)}
       <small>${v.practice ? 'Everything free to use on your ship and with your bots.' : 'Everything free to use on your ships, in the depot and with your bots.'}</small></div>
-      ${v.practice || !map ? '' : `<div class="actions">${button('depot', `Depot · ${units(depot.stock)}/${depot.capacity} stored${from ? ' · ' + cells(distance(from, v.map.depot)) + ' away' : ''}`, 'depot')}</div>`}</section>
+      ${v.practice || !map ? '' : `<div class="actions">${button('depot', `Depot · ${usedDepot(depot) - depot.incoming}/${depot.capacity} stored${from ? ' · ' + cells(distance(from, nearestStation(v.map, from))) + ' away' : ''}`, 'depot')}</div>`}</section>
     <section class="detail" data-key="${g}"><div class="row trade-head"><div class="line"><span class="list-back">${tool('list', 'All resources', 'back')}</span>${badge(g)}<h3>${esc(GOOD_INFO[g].name)}</h3></div><b class="${n ? '' : 'sub'}">${n ? 'You have ' + n : 'You have none'}</b></div>
       <div class="scroll stack">${goodPage(v, g, craft, from, map)}</div>
       ${v.practice ? '' : `<div class="actions">${button('exchange:' + g, 'Market' + price('buy', v.market[g].asks) + price('sell', v.market[g].bids), 'trade', 'go')}</div>`}</section></section>`;

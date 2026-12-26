@@ -212,7 +212,7 @@ describe('one phone after the other drops out', () => {
     const guest = party.guests[1];
     // The answers of the host never arrive.
     guest.road.watch = (from) => from === 'guest';
-    void guest.session.send({ type: 'expandDepot' }).catch(() => {});
+    void guest.session.send({ type: 'expandDepot', station: 0 }).catch(() => {});
     await party.advance(3);
     const [asked] = guest.session.pending;
     const cash = matchOf(party).accounts[2].cash;
@@ -362,7 +362,7 @@ describe('orders of several guests', () => {
       return true;
     };
     const cash = matchOf(party).accounts.map((a) => a.cash);
-    const answers = [follow(ben.session.send({ type: 'expandDepot' })), follow(ben.session.send(rename(ben.session, 'Two')))];
+    const answers = [follow(ben.session.send({ type: 'expandDepot', station: 0 })), follow(ben.session.send(rename(ben.session, 'Two')))];
     await party.advance(5);
     const receipts = answers.map((a) => a.value as Receipt);
     const { accounts } = matchOf(party);
@@ -412,8 +412,9 @@ it('tells no guest anything that another seat hides', async () => {
     for (const [i, seat] of [0, 3].entries()) {
       state.accounts[seat].cash += 77_777;
       state.ledger.cashStart += 77_777;
-      state.accounts[seat].stock[indexOf.stellium] += 31;
+      state.accounts[seat].stock[0][indexOf.stellium] += 31;
       state.ledger.start[indexOf.stellium] += 31;
+      state.ledger.stations[0].start[indexOf.stellium] += 31;
       state.hulls.find((h) => h.owner === seat)!.name = words[i];
       state.corps[seat].notices.push({ id: 999, tick: 0, code: 'arrived', urgent: true, ship: 1 });
     }

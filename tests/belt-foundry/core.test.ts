@@ -114,16 +114,17 @@ describe('laying down a new ship', () => {
     expect(state.accounts[0].cash).toBe(cash);
 
     const far = yard(less(core, { steel: 40 }));
-    far.state.accounts[0].stock[g('steel')] += 40;
+    far.state.accounts[0].stock[0][g('steel')] += 40;
     far.state.ledger.start[g('steel')] += 40;
+    far.state.ledger.stations[0].start[g('steel')] += 40;
     expect(far.scene.do(order(far.near, UNARMED.modules))).toEqual({ ok: false, code: 'coreShort' });
-    const { depot } = far.state.world;
+    const [depot] = far.state.world.stations;
     Object.assign(far.near, { x: depot.x + depot.radius + 20 * CELL, y: depot.y });
     const before = far.scene.view().me.owned.steel!;
     lay(far.scene, far.near);
     // Held where it lies, half here and half there, and not free any more anywhere.
     const view = far.scene.view();
-    expect(view.me.depot.held.steel).toBe(40);
+    expect(view.me.depot.stations[0].held.steel).toBe(40);
     expect(before - (view.me.owned.steel ?? 0)).toBe(core.steel);
   });
   it('shows the phone the same goods in reach as the match counts', () => {

@@ -17,7 +17,7 @@ it('goes on the same way after saving in the middle of any flight', () => {
   const log: Entry[] = state.hulls.flatMap(({ id, owner }) => [
     { tick: 0, seat: owner, command: { type: 'move', ship: id, x: Math.round(rock.x), y: Math.round(rock.y), heading: 0, queue: false } },
     { tick: 500, seat: owner, command: { type: 'mine', ship: id, rock: Number(Object.keys(viewFor(state, owner).rocks)[0]), queue: false } },
-    { tick: 700, seat: owner, command: { type: 'visitDepot', ship: id, queue: true } },
+    { tick: 700, seat: owner, command: { type: 'visitDepot', ship: id, station: null, queue: true } },
   ]);
   log.sort((a, b) => a.tick - b.tick);
   const end = play(fresh(6), log, 1400);

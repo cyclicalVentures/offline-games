@@ -18,7 +18,8 @@ import {
   type ModuleDef,
   type Stock,
 } from '../src/games/belt-foundry/shared';
-import { FIELDS, HOME, RARE } from '../src/games/belt-foundry/core/rules';
+import { MAP, RARE } from '../src/games/belt-foundry/core/rules';
+import { discover } from '../src/games/belt-foundry/core/sight';
 import { ABOUT, GROUPS, goodPage, goodsList, inventory, recipesWith, roomsWith, shotWith, sources, whereabouts } from '../src/games/belt-foundry/ui/goods';
 import { Scene } from './belt-foundry/scene';
 
@@ -131,10 +132,10 @@ describe('the pages about resources', () => {
     expect(JSON.stringify(whereabouts(view(), 'steel'))).not.toContain('Rival');
   });
   it('hold only what is true in this version', () => {
-    const near = (g: Good) => HOME.some(({ ore }) => ore[g as 'iron']);
+    const near = (g: Good) => MAP.home.some(({ ore }) => ore[g as 'iron']);
     for (const g of RAW) expect(near(g), g).toBe(g !== 'stellium');
-    expect(HOME.filter(({ ore }) => ore.ice)).toHaveLength(1);
-    const ice = FIELDS.find(({ ore }) => (ore.ice ?? 0) >= 5)!;
+    expect(MAP.home.filter(({ ore }) => ore.ice)).toHaveLength(1);
+    const ice = MAP.fields.find(({ ore }) => (ore.ice ?? 0) >= 5)!;
     expect(ice.ring[1]).toBeLessThan(0.6);
     expect(RARE.share).toBeLessThan(0.2);
     expect(recipesWith('stellium').map((r) => r.good)).toEqual(['core', 'nav']);
@@ -157,6 +158,9 @@ describe('the pages about resources', () => {
   it('list the rocks with an ore, nearest first, and never how much is out of sight', () => {
     const wide = new Scene({ empty: false });
     wide.run(1);
+    // Every rock of a start is in sight from the beginning, so one is announced that nobody has looked at.
+    const { rocks, corps } = wide.state;
+    discover(wide.state, corps[0], rocks.find((r) => r.roams && !corps[0].finds.some((f) => f.rock === r.id))!, false);
     const v = wide.view();
     const ship = Object.values(v.ships).find((s) => s.own)!;
     let hidden = 0;

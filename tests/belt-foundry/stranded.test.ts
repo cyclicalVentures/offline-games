@@ -135,13 +135,13 @@ describe('a company whose only ship is adrift', () => {
     expect(relief).toBeNull();
   });
 
-  it('gets none beside the depot, where it can buy what is missing', () => {
+  it('gets none at a station, where it can buy what is missing', () => {
     const s = crippled({ rooms: ['reactor'], cargo: START });
-    const { depot } = s.state.world;
+    const [depot] = s.state.world.stations;
     Object.assign(s.ship, { x: depot.x, y: depot.y + 30 * CELL });
     expect(wait(s, 3 * RELIEF)).toEqual({ flies: null, relief: null });
     for (const [good, qty] of Object.entries({ coolant: 6 }) as [Good, number][])
-      s.scene.ok({ type: 'placeOrder', kind: 'market', side: 'buy', good, qty, limit: null, stop: null, maxSpend: null });
+      s.scene.ok({ type: 'placeOrder', kind: 'market', side: 'buy', good, station: 0, qty, limit: null, stop: null, maxSpend: null });
     expect(wait(s, MINUTE).flies).not.toBeNull();
   });
 

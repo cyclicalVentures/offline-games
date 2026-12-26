@@ -29,7 +29,7 @@ One plane, in world units. 1000 units are one hull cell, so ships, rocks, bots a
 
 `tick` for drawing is `session.poses.time(performance.now())`, a fraction, so bots, piles, shots and progress run smoothly on the same clock as the ships.
 
-**Rocks.** A row of `cells` is a string: `.` empty, `#` rock, a letter from `a` an ore chunk of `GOODS[code - 97]` (`rockGood(letter)`). Drills remove one cell at a time, so the shape really changes. Rock is waste. An ore chunk leaves as a pile. A rock that is cut in two becomes two rocks. Out of sight, `live` is false, `stock` is null and every solid cell is `#`. `ores` stays, so the ore badges can stay on the map.
+**Rocks.** A row of `cells` is a string: `.` empty, `#` rock, a letter from `a` an ore chunk of `GOODS[code - 97]` (`rockGood(letter)`). Drills remove one cell at a time, so the shape really changes. Rock is waste. An ore chunk leaves as a pile. A rock that is cut in two becomes two rocks. Out of sight, `live` is false, `stock` is null and every solid cell is `#`. `ores` stays, so the ore badges can stay on the map. A rock that was drifting when it was last seen, or that is announced as it comes in, has `due`: `x`, `y` is then where it should come to rest by that last look, at that tick. It is never read from the rock itself, so a push nobody saw does not show. A mark goes once its place is in sight, not before `due`, and nothing is there. A mine order for a rock out of sight goes to the mark.
 
 **Sizes to expect.** The belt is about 1000 cells to the edge. A starter ship is 11 by 5 cells. Rocks are 8 to 26 cells across. A trip to the next cluster takes most of a minute.
 

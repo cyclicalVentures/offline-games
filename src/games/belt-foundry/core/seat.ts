@@ -3,6 +3,7 @@ import {
   GOODS,
   PROJECT,
   TICK_RATE,
+  boltAt,
   distance,
   flightTime,
   isBeam,
@@ -35,7 +36,6 @@ import {
 } from '../shared';
 import { BATCHES, KINDS, bag, pour, toStock, total, type Bag } from './bag';
 import {
-  atDepot,
   bestStore,
   claimsOf,
   freeAboard,
@@ -43,6 +43,7 @@ import {
   lacks,
   neighbours,
   sources,
+  stationBy,
   wanting,
   wantsInput,
   type Claims,
@@ -52,7 +53,7 @@ import { cellNumbers, defOf, energyRoom, hullOf, hullsOf, partCentre, partOf, pl
 import { digging, haveOf } from './industry';
 import { carriedIn, cellUnder } from './moves';
 import { botClaims, depth, depthOf, ordersOf } from './market';
-import { reservedFor, type Reserved } from './building';
+import { atStation, reservedFor, type Reserved } from './building';
 import { isStill } from './refit';
 import { goodIn, oreIn } from './rocks';
 import { BATCHES_KEPT, EXPANSIONS, FOG_TILE } from './rules';
@@ -105,6 +106,7 @@ export function viewFor(state: State, seat: number): View {
     if (c.state !== 'hidden')
       news[c.id] = {
         good: GOODS[c.good],
+        station: c.station,
         qty: c.qty,
         filled: c.filled,
         price: c.price,
@@ -123,7 +125,8 @@ export function viewFor(state: State, seat: number): View {
     practice: state.practice,
     map: {
       radius: world.radius,
-      depot: { ...world.depot },
+      stations: world.stations.map((s) => ({ ...s })),
+      ...(world.quasar && { quasar: { ...world.quasar } }),
       zones: Object.fromEntries(world.zones.map((z, i) => [i, { ...z }])),
       fog: { tile: FOG_TILE, seen: [...corp.fog] },
     },
@@ -139,6 +142,7 @@ export function viewFor(state: State, seat: number): View {
     market: Object.fromEntries(GOODS.map((good, g) => [good, book(state, g)])) as Record<Good, BookView>,
     news,
     shots: shots(state, corp),
+    ...(state.bolts && { bolts: bolts(state, corp) }),
     events: events(state, corp, sees),
     feed,
     result: state.result && { ...state.result, winners: [...state.result.winners] },
@@ -191,7 +195,10 @@ const KEEPS = ['store', 'collect', 'sort', 'transfer'];
 export function ownedBy(state: State, corp: Corp, claims: Claims): Bag {
   const sum = bag();
   const { stock, held } = state.accounts[corp.seat];
-  for (let g = 0; g < KINDS; g++) sum[g] += Math.max(0, stock[g] - held[g] - claims.depotOut[g]);
+  stock.forEach((here, station) => {
+    const out = claims.depotOut.get(station);
+    for (let g = 0; g < KINDS; g++) sum[g] += Math.max(0, here[g] - held[station][g] - (out?.[g] ?? 0));
+  });
   for (const hull of state.hulls)
     if (hull.owner === corp.seat)
       for (const part of sources(hull)) for (let g = 0; g < KINDS; g++) sum[g] += freeIn(claims, part, g);
@@ -203,7 +210,7 @@ export function ownedBy(state: State, corp: Corp, claims: Claims): Bag {
     if (!KEEPS.includes(job.task) || job.good === null) continue;
     if (n) sum[job.good] += n;
     // Still where it was, but promised to this bot. Loose goods are nobody's until picked up.
-    else if (job.step !== 'toTarget' && job.step !== 'working' && job.from && (job.from === 'depot' || 'part' in job.from))
+    else if (job.step !== 'toTarget' && job.step !== 'working' && job.from && ('station' in job.from || 'part' in job.from))
       sum[job.good] += job.n;
   }
   return sum;
@@ -222,8 +229,10 @@ function account(state: State, corp: Corp, claims: Claims, saved: Reserved): Vie
     // What is set aside for the core of a new ship is spent already.
     owned: toStock([...saved.values()].reduce((sum, held) => sum.map((n, g) => Math.max(0, n - held[g])), ownedBy(state, corp, claims))),
     depot: {
-      stock: toStock(mine.stock),
-      held: toStock(pour(pour([...mine.held], out), saved.get('depot') ?? none)),
+      stations: mine.stock.map((here, station) => ({
+        stock: toStock(here),
+        held: toStock(pour(pour([...mine.held[station]], out.get(station) ?? none), saved.get(atStation(station)) ?? none)),
+      })),
       incoming: mine.incoming + space,
       capacity: mine.capacity,
       expansion: next ? { cost: next.cost, adds: next.adds } : null,
@@ -232,7 +241,7 @@ function account(state: State, corp: Corp, claims: Claims, saved: Reserved): Vie
     fills: Object.fromEntries(
       mine.fills.map((f) => [
         f.id,
-        { tick: f.tick, order: f.order, side: f.side, good: GOODS[f.good], qty: f.qty, price: f.price },
+        { tick: f.tick, order: f.order, side: f.side, good: GOODS[f.good], station: f.station, qty: f.qty, price: f.price },
       ]),
     ),
     transfers: transfers(state, corp, claims),
@@ -242,6 +251,7 @@ const orderView = (o: Order) => ({
   kind: o.kind,
   side: o.side,
   good: GOODS[o.good],
+  station: o.station,
   qty: o.qty,
   filled: o.filled,
   limit: o.limit,
@@ -254,18 +264,18 @@ const orderView = (o: Order) => ({
 });
 function transfers(state: State, corp: Corp, claims: Claims): View['me']['transfers'] {
   const list: Record<number, TransferView> = {};
-  for (const { id, from, to, left, moved } of corp.transfers) {
+  for (const { id, station, from, to, left, moved } of corp.transfers) {
     const source = from === 'depot' ? null : hullOf(state, from),
       target = to === 'depot' ? null : hullOf(state, to);
     const ship = source ?? target;
     let how: TransferView['state'] = 'moving';
     if (ship && !claims.fetching.has(id) && !claims.carried.has(id)) {
-      const reach = source && target ? neighbours(state, source).includes(target) : atDepot(state, ship);
+      const reach = source && target ? neighbours(state, source).includes(target) : stationBy(state, ship) === station;
       const goods = left.flatMap((n, g) => (n ? [g] : []));
       const has = (g: number) =>
         source
           ? sources(source).some((p) => freeIn(claims, p, g) > 0)
-          : state.accounts[corp.seat].stock[g] > state.accounts[corp.seat].held[g];
+          : state.accounts[corp.seat].stock[station!][g] > state.accounts[corp.seat].held[station!][g];
       const fits = (g: number) => (target ? !!bestStore(target, claims, g, carriedIn(target)) : true);
       if (![source, target].some((h) => h && planOf(h).airlocks.some(sound))) how = 'noAirlock';
       else if (!reach) how = 'outOfRange';
@@ -274,6 +284,7 @@ function transfers(state: State, corp: Corp, claims: Claims): View['me']['transf
       else if (!goods.some(fits)) how = 'noRoom';
     }
     list[id] = {
+      ...(station === undefined ? {} : { station }),
       from,
       to,
       left: toStock(left),
@@ -287,11 +298,12 @@ function transfers(state: State, corp: Corp, claims: Claims): View['me']['transf
 const none = bag();
 
 function book(state: State, good: number): BookView {
+  const stations = state.world.stations.length;
   const { bids, asks, last, volume, trades, candles } = state.books[good];
   return {
     bids: depth(bids, LEVELS),
     asks: depth(asks, LEVELS),
-    depth: { bids: depthOf(bids), asks: depthOf(asks) },
+    depth: { bids: depthOf(bids, stations), asks: depthOf(asks, stations) },
     last: last && { ...last },
     volume,
     trades: trades.map((t) => [...t]),
@@ -329,6 +341,7 @@ function rockView(state: State, find: Find, rock: Rock | undefined): RockView {
     // Good to ten seconds while it is in sight, so that it does not change all the time.
     seen: live ? state.tick - (state.tick % 100) : find.seen,
     live,
+    ...(!live && find.due !== undefined && { due: find.due }),
   };
 }
 
@@ -428,7 +441,7 @@ function ownShip(state: State, hull: Hull, claims: Claims, saved: Reserved): Own
     stance: hull.stance,
     target: hull.target?.hull ?? null,
     collect: hull.collect,
-    near: { ships: near, depot: hull.parts.length > 0 && atDepot(state, hull) },
+    near: { ships: near, station: hull.parts.length ? stationBy(state, hull) : null },
     modules,
     ghosts,
     cargo: { stock: toStock(stock), held: toStock(held), incoming: toStock(incoming), used, slots, size: 20 },
@@ -617,7 +630,7 @@ const placeOf = (at: Position): BotPlace =>
 const spotView = (spot: Spot | null | undefined): Place | null =>
   !spot
     ? null
-    : spot === 'depot'
+    : 'station' in spot
       ? 'depot'
       : 'pile' in spot
         ? { pile: spot.pile }
@@ -678,6 +691,22 @@ function events(state: State, corp: Corp, sees: (x: number, y: number) => boolea
     if (e.n !== undefined) view.n = e.n;
     if (e.rock !== undefined) view.rock = e.rock;
     list[e.id] = view;
+  }
+  return list;
+}
+
+/** Bolts of the quasar in sight of this company. */
+function bolts(state: State, corp: Corp): NonNullable<View['bolts']> {
+  const { quasar } = state.world;
+  const list: NonNullable<View['bolts']> = {};
+  if (!quasar || !state.bolts?.length) return list;
+  const eyes = eyesOf(state, corp).filter((e) => distance(e.x, e.y, quasar.x, quasar.y) < e.range + quasar.reach);
+  if (!eyes.length) return list;
+  for (const { id, heading, fired, end } of state.bolts) {
+    const at = end ?? boltAt(quasar, { heading, fired }, state.tick);
+    if (!eyes.some((e) => distance(e.x, e.y, at.x, at.y) <= e.range)) continue;
+    list[id] = { heading, fired };
+    if (end) list[id].end = { x: end.x, y: end.y, tick: end.tick, on: end.rock !== undefined ? 'rock' : end.shield !== undefined ? 'shield' : 'ship' };
   }
   return list;
 }

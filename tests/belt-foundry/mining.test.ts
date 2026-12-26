@@ -179,7 +179,7 @@ describe('mining', () => {
     // Everybody is needed elsewhere: more posts than bots, and the drill comes last.
     scene.ok({ type: 'setPriority', ship: hull.id, module: drill.id, priority: 'low' });
     const { bots } = scene.state.corps[0];
-    const [operator] = bots.filter((b) => b.job?.task === 'operate' && b.job.to !== 'depot' && 'part' in b.job.to && b.job.to.part === drill.id);
+    const [operator] = bots.filter((b) => b.job?.task === 'operate' && 'part' in b.job.to && b.job.to.part === drill.id);
     // It is back in its bunk, or it would sit down again in the same tick.
     operator.job = null;
     stand(scene.state, operator, hull, cellNumbers(scene.part(hull, 'quarters'))[0]);

@@ -137,7 +137,7 @@ function partWith(state: State, hull: Hull, parts: Part[]) {
     if (bot.at.on === 'hull' && bot.at.hull === hull.id && cells.has(cellUnder(bot.at))) bot.at.hull = piece.id;
     if (ids.has(bot.bed)) bot.home = piece.id;
     for (const spot of [bot.job?.from, bot.job?.to, bot.act?.at] as (Spot | null | undefined)[])
-      if (spot && spot !== 'depot' && 'part' in spot && ids.has(spot.part)) spot.hull = piece.id;
+      if (spot && 'part' in spot && ids.has(spot.part)) spot.hull = piece.id;
   }
   changed(hull);
   changed(piece);

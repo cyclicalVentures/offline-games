@@ -14,7 +14,7 @@ import {
   type View,
 } from '../../shared';
 import { far, homeward, isSafe, type Mind, type Survey } from './survey';
-import { depotWorth, trade } from './trade';
+import { bestStation, trade } from './trade';
 import { dangers, healthOf } from './war';
 
 /** Units a drill cuts a second out of ordinary rock, for guessing how long a stop takes. */
@@ -66,8 +66,8 @@ export function travel(s: Survey): Command[] {
 
   if (errand.kind === 'depot') {
     if (ship.route.length) return [];
-    if (ship.near.depot) {
-      const list = trade(s);
+    if (ship.near.station !== null) {
+      const list = trade(s, ship.near.station);
       if (list.length || errand === mind.errand) return list;
     }
   }
@@ -105,11 +105,12 @@ export function travel(s: Survey): Command[] {
   }
   const { rock, worth } = bestRock(s);
   const loose = litter(s);
-  if (loose && loose.worth > Math.max(worth, depotWorth(s)))
+  const market = bestStation(s);
+  if (loose && loose.worth > Math.max(worth, market.worth))
     return go('gather', 0, { type: 'move', ship: id, x: loose.x, y: loose.y, heading: null, queue: false });
-  if (depotWorth(s) > worth) {
+  if (market.worth > worth) {
     mind.offered = false;
-    return go('depot', 0, { type: 'visitDepot', ship: id, queue: false });
+    return go('depot', market.station, { type: 'visitDepot', ship: id, station: market.station, queue: false });
   }
   if (rock !== null) {
     if (errand.kind === 'mine' && errand.target === rock && ship.route.length) return [];

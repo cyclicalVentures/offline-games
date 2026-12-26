@@ -13,6 +13,7 @@ import {
   handlingOf,
   headingTo,
   isProtected,
+  nearestStation,
   sine,
   spotIn,
   toWorld,
@@ -26,10 +27,11 @@ import { firstOnLine, inViewOf, spares } from './cover';
 import { defOf, hullOf, loadOf, muzzle, partCentre, partOf, planOf, sip, working } from './hull';
 import { digging } from './industry';
 import { notify } from './notices';
-import { rockShape, shove } from './physics';
-import { goodIn, rockOf } from './rocks';
+import { rockShape, shove, wallsOf } from './physics';
+import { goodIn } from './rocks';
 import { bendSpeed, lengthOf, wayAround, type Round } from './route';
 import { ARRIVE, HELD, PASS, REST, SLIDE } from './rules';
+import { knownRock } from './sight';
 import { piloted } from './staff';
 import type { Hull, Part, Rock, State, Waypoint } from './state';
 
@@ -368,7 +370,8 @@ const middleOf = (hull: Hull, pose: Pose, { centre }: Handling) =>
 
 function follow(state: State, hull: Hull, point: Waypoint, handling: Handling): Wish | null {
   if (point.kind === 'mine') {
-    const rock = rockOf(state, point.target);
+    // Only what its company can see leads it, never where the rock really is.
+    const rock = knownRock(state, hull.owner, point.target);
     if (!rock) return next(state, hull);
     // It stays where it is for as long as its drills have something to cut.
     if (digging(hull) && closeTo(hull, point)) {
@@ -413,7 +416,7 @@ function follow(state: State, hull: Hull, point: Waypoint, handling: Handling): 
     // Good enough when it cannot get any closer without a lot of fuss.
     if ((far < ARRIVE.near && turned < ARRIVE.turned) || (waited > 40 && turned < ARRIVE.turned * 3)) {
       if (point.kind === 'mine') {
-        const rock = rockOf(state, point.target)!;
+        const rock = knownRock(state, hull.owner, point.target)!;
         if (!digging(hull) && !(state.tick % 10) && waited > 40 && !reachable(hull, rock)) return next(state, hull);
         point.held ??= { since: state.tick, x: hull.x, y: hull.y };
       }
@@ -595,8 +598,7 @@ function stuck(state: State, hull: Hull, point: Waypoint, far: number): boolean 
 /** Everything solid that a ship has to keep clear of, as circles its middle must not enter. */
 function solids(state: State, hull: Hull, margin: number): Round[] {
   const own = planOf(hull).radius + margin;
-  const { depot } = state.world;
-  const list: Round[] = [{ x: depot.x, y: depot.y, r: depot.radius + own }];
+  const list: Round[] = wallsOf(state.world).map(({ x, y, radius }) => ({ x, y, r: radius + own }));
   for (const rock of state.rocks) list.push({ x: rock.x, y: rock.y, r: rockShape(rock).radius + own });
   for (const other of state.hulls)
     if (other !== hull && other.parts.length) list.push({ x: other.x, y: other.y, r: planOf(other).radius + own });
@@ -613,7 +615,11 @@ const DETOUR = { take: 1.5, change: 0.8 };
  * fro between two ways and never leave.
  */
 function findWay(state: State, hull: Hull, point: Waypoint, now: Cell, goal: Cell): Cell[] {
-  const find = (margin: number, before?: Cell[]) => wayAround(now, goal, solids(state, hull, margin), state.world.radius, before);
+  // Nobody flies through the bolts of the quasar who has no business there.
+  const { quasar } = state.world;
+  const round = quasar && { x: quasar.x, y: quasar.y, r: quasar.reach + planOf(hull).radius };
+  const avoid = round && [now, goal].every((p) => distance(p.x, p.y, round.x, round.y) > round.r) ? [round] : [];
+  const find = (margin: number, before?: Cell[]) => wayAround(now, goal, [...solids(state, hull, margin), ...avoid], state.world.radius, before);
   const long = (way: Cell[]) => lengthOf([now, ...way]);
   const wide = find(MARGINS[0], point.tight ? undefined : point.way);
   let way = wide;
@@ -684,7 +690,7 @@ export function mineSpot(state: State, hull: Hull, rock: Rock): Pose {
   const middle = toWorld(rock, shape.pivot, shape.centre);
   const near: Round[] = [];
   for (const other of [...state.rocks, ...state.hulls]) {
-    if (other === rock || other === hull) continue;
+    if (other.id === rock.id || other === hull) continue;
     const r = 'rows' in other ? rockShape(other).radius : other.parts.length ? planOf(other).radius : 0;
     if (r && distance(other.x, other.y, rock.x, rock.y) < shape.radius + 2 * radius + r) near.push({ x: other.x, y: other.y, r: r + radius });
   }
@@ -737,9 +743,9 @@ function reachable(hull: Hull, rock: Rock) {
   return planOf(hull).drills.some(working) && rockShape(rock).rim.length > 0;
 }
 
-/** A free place at the depot, where bots can cross over. */
-export function depotSpot(state: State, hull: Hull, from: Cell): Pose {
-  const { depot } = state.world;
+/** A free place at a station, where bots can cross over. Null takes the nearest. */
+export function depotSpot(state: State, hull: Hull, from: Cell, station: number | null): Pose {
+  const depot = station === null ? nearestStation(state.world, from) : state.world.stations[station];
   const r = planOf(hull).radius;
   const far = depot.radius + r + 8 * CELL;
   const first = headingTo(from.x - depot.x, from.y - depot.y);

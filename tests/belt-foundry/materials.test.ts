@@ -6,10 +6,10 @@ function view({ aboard, held = {}, owned, far = {} }: { aboard: Stock; held?: St
   const ship = (stock: Stock, promised: Stock) => ({
     own: true,
     cargo: { stock, held: promised },
-    near: { ships: [], depot: false },
+    near: { ships: [], station: null },
   });
   return {
-    me: { owned, depot: { stock: far, held: {} } },
+    me: { owned, depot: { stations: [{ stock: far, held: {} }] } },
     ships: { 1: ship(aboard, held), 2: ship(far, {}) },
   } as unknown as View;
 }

@@ -11,6 +11,7 @@ import {
 } from '../shared';
 import { clock } from './icons';
 import type { Print } from './chart';
+import { depotAt, stationNear } from './station';
 export const botText = (s: string) => s.replace(/robots?/gi, (word) => word.slice(2));
 export const words = (s: string) =>
   s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (x) => x.toUpperCase());
@@ -20,8 +21,8 @@ export const contents = (s?: Stock) =>
   GOODS.filter((k) => s?.[k])
     .map((k) => s![k] + ' ' + GOOD_INFO[k].name.toLowerCase())
     .join(' · ') || 'None';
-export function preview(book: BookView, buy: boolean, n: number, price?: number) {
-  const q = quote(book, buy ? 'buy' : 'sell', n, { limit: price === undefined ? null : cents(price) });
+export function preview(book: BookView, station: number, buy: boolean, n: number, price?: number) {
+  const q = quote(book, buy ? 'buy' : 'sell', station, n, { limit: price === undefined ? null : cents(price) });
   const cost = q.cash / CREDIT;
   return {
     cost,
@@ -30,15 +31,17 @@ export function preview(book: BookView, buy: boolean, n: number, price?: number)
     avg: q.filled ? cost / q.filled : undefined,
   };
 }
-function instrument(id: Good, view: View, icon: number) {
+function instrument(id: Good, view: View, icon: number, station: number) {
   const book = view.market[id],
-    depot = view.me.depot;
-  const levels = (rows: BookView['asks']) => rows.map(([p, n]): [number, number] => [p / CREDIT, n]);
+    depot = depotAt(view, station);
+  const levels = (rows: BookView['asks']) => rows.filter(([, , at]) => at === station).map(([p, n]): [number, number] => [p / CREDIT, n]);
   return {
     id,
     label: GOOD_INFO[id].name,
     icon,
     book,
+    /** Where it is bought and sold. */
+    station,
     stock: depot.stock[id] ?? 0,
     locked: depot.held[id] ?? 0,
     bids: levels(book.bids),
@@ -55,5 +58,5 @@ function instrument(id: Good, view: View, icon: number) {
   };
 }
 
-export const instruments = (v: View) => GOODS.map((g, i) => instrument(g, v, i));
+export const instruments = (v: View, station = stationNear(v)) => GOODS.map((g, i) => instrument(g, v, i, station));
 export type Instrument = ReturnType<typeof instrument>;
