@@ -466,7 +466,7 @@ export function runRefits(state: State) {
 function launch(state: State, hull: Hull) {
   const works = (test: (p: Part) => unknown) => hull.parts.some((p) => test(p) && sound(p));
   const ready = works(isCommand) && works((p) => defOf(p).reactor) && works((p) => defOf(p).bots);
-  const thrusters = hull.ghosts.some((g) => g.type === 'thruster') && !works((p) => p.type === 'thruster');
+  const thrusters = hull.ghosts.some((g) => defOf(g).thrust) && !works((p) => defOf(p).thrust);
   if ((!ready || thrusters) && hull.ghosts.length) return;
   hull.foundation = false;
   notify(state, hull.owner, { code: 'shipReady', urgent: false, ship: hull.id });
@@ -505,7 +505,7 @@ export function buildShip(
 const newHullAt = (near: Hull, name: string, pivot: Cell): Hull => ({ ...structuredClone(near), id: -1, name, pivot, revision: 1 });
 
 /** What a ship needs to work comes first, and everything in a sequence that always holds together. */
-const FIRST: readonly ModuleType[] = ['command', 'reactor', 'quarters', 'airlock', 'storage', 'thruster'];
+const FIRST: readonly ModuleType[] = ['command', 'reactor', 'quarters', 'airlock', 'storage', 'thruster', 'mediumThruster', 'largeThruster'];
 export function buildOrder<T extends Placed>(modules: readonly T[]): T[] {
   const left = [...modules];
   const order: T[] = [];

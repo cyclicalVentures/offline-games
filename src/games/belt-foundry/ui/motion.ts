@@ -215,6 +215,18 @@ const mechanism: Record<ModuleType, (e: Cue) => void> = {
     const push = m.burn?.[0];
     if (push) for (let i = 0; i < 2; i++) box(c, 46 + ((t * 6 + i * 35) % 66), 39, 5, 22, white);
   },
+  mediumThruster({ p, c, t, m }) {
+    const push = m.burn?.[0];
+    if (!push) return;
+    wheel(p, 46, 99, 24, t * 0.4, gold, 12);
+    for (let i = 0; i < 2; i++) box(c, 104 + ((t * 6 + i * 35) % 66), 88, 6, 22, white);
+  },
+  largeThruster({ c, t, m }) {
+    const push = m.burn?.[0];
+    if (!push) return;
+    for (let i = 0; i < 3; i++) arc(c, 146, 150, 42, t * 0.18 + (i * tau) / 3, 1, white, 7);
+    for (let i = 0; i < 3; i++) for (const y of [26, 266]) box(c, 34 + ((t * 7 + i * 46) % 138), y, 14, 7, white, 2);
+  },
   drill({ p, c, phase }) {
     const a = phase * tau;
     wheel(p, 91, 65, 21, a);
@@ -346,6 +358,8 @@ export function actuate(c: Pen, m: Room, s: number, tick: number, bots: readonly
     c.save();
     c.translate(d.w * 50 - 7, 0);
     c.rotate(side * 0.28);
+    // As wide as its nozzle, and longer with it.
+    c.scale(d.h, d.h);
     const r = (push || 0.62) * (51 + (s >= 15 ? 4.5 * Math.sin(tick * 1.67) : 0));
     poly(c, '#2cc9ff85', 0, -32, r * 0.48, -21, r + 10, 0, r * 0.48, 21, 0, 32);
     poly(c, '#45deff', 0, -25, r * 0.74, 0, 0, 25);

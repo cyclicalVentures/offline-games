@@ -3,7 +3,7 @@
  *   npx tsx tests/belt-foundry/flight-lab.ts [--ship name] [--trace name:order]
  */
 import { UNARMED } from './unarmed';
-import { CELL, TURN, distance, toWorld, turnBetween, type Placed, type Pose } from '../../src/games/belt-foundry/shared';
+import { CELL, MODULES, TURN, distance, toWorld, turnBetween, type Placed, type Pose } from '../../src/games/belt-foundry/shared';
 import { newMatch, assemble } from '../../src/games/belt-foundry/core/match';
 import { perform } from '../../src/games/belt-foundry/core/orders';
 import { step } from '../../src/games/belt-foundry/core/step';
@@ -15,6 +15,11 @@ const without = (x: number, y: number) => UNARMED.modules.filter((m) => !(m.x ==
 
 /** Ships that fly differently: as built, lopsided, weak, loaded, and with a thruster that runs dry. */
 const grown = [...UNARMED.modules, ...GROWTH.filter((s) => !/^(warp|manifold)/.test(s.name)).flatMap((s) => s.modules)];
+const bare = (modules: readonly Placed[]) => modules.filter((m) => m.type !== 'thruster' && (m.type !== 'wedge' || m.x !== -6));
+const medium: Placed[] = [...bare(UNARMED.modules), { type: 'mediumThruster', x: -8, y: -1, rot: 2 }];
+/** Its shield stands where the big one goes. */
+const open = grown.filter((m) => m.type !== 'shield' && (m.type !== 'wedge' || m.x !== -6));
+const large: Placed[] = [...bare(open), { type: 'largeThruster', x: -9, y: -1, rot: 2 }];
 export const SHIPS: Record<string, { modules: readonly Placed[]; load?: number; poor?: boolean }> = {
   starter: { modules: UNARMED.modules },
   loaded: { modules: UNARMED.modules, load: 1 },
@@ -25,6 +30,16 @@ export const SHIPS: Record<string, { modules: readonly Placed[]; load?: number; 
   grown: { modules: grown },
   'grown weak': { modules: grown.filter((m) => m.type !== 'thruster' || m.y === 3), load: 1 },
   'poor left': { modules: without(-7, 2), poor: true },
+  // Bigger thrusters, on their own and beside small ones.
+  medium: { modules: medium },
+  'medium loaded': { modules: medium, load: 1 },
+  'medium poor': { modules: medium, poor: true },
+  'medium off center': { modules: [...bare(UNARMED.modules), { type: 'mediumThruster', x: -8, y: 1, rot: 2 }] },
+  'two medium': { modules: [...bare(grown), { type: 'mediumThruster', x: -8, y: -3, rot: 2 }, { type: 'mediumThruster', x: -8, y: 2, rot: 2 }] },
+  large: { modules: large },
+  'large loaded': { modules: large, load: 1 },
+  'large and small': { modules: [...open, { type: 'largeThruster', x: -9, y: -1, rot: 2 }] },
+  'large sideways': { modules: [...grown, { type: 'largeThruster', x: 2, y: 2, rot: 1 }] },
 };
 
 export interface Leg {
@@ -116,7 +131,7 @@ export function settle(kind: string, legs: readonly Leg[], { most = 120, trace =
   let at = { off: 0, turned: 0, speed: 0, spin: 0 };
   const speed = () => distance(0, 0, hull.vx, hull.vy) / CELL;
   for (let tick = 1; tick <= most * 10; tick++) {
-    if (poor && tick % 40 === 0) for (const p of hull.parts) if (p.type === 'thruster') p.energy = Math.min(p.energy, 6);
+    if (poor && tick % 40 === 0) for (const p of hull.parts) if (MODULES[p.type].thrust) p.energy = Math.min(p.energy, 6);
     step(state);
     heading = hull.route.at(-1)?.heading ?? heading;
     const d = off(),
@@ -157,7 +172,7 @@ export function settle(kind: string, legs: readonly Leg[], { most = 120, trace =
         }
       }
       for (const p of hull.parts)
-        if (p.type === 'thruster')
+        if (MODULES[p.type].thrust)
           for (const [n, u] of [p.push, p.swing].entries()) {
             const key = p.id * 2 + n;
             if (Math.abs(u) < 0.05) continue;
@@ -167,7 +182,7 @@ export function settle(kind: string, legs: readonly Leg[], { most = 120, trace =
     }
     if (trace)
       console.log(
-        [tick / 10, left, d.toFixed(2), turned().toFixed(1), speed().toFixed(2), degrees(hull.spin).toFixed(1), ...hull.parts.filter((p) => p.type === 'thruster').flatMap((p) => [p.push.toFixed(2), p.swing.toFixed(2)])].join('\t'),
+        [tick / 10, left, d.toFixed(2), turned().toFixed(1), speed().toFixed(2), degrees(hull.spin).toFixed(1), ...hull.parts.filter((p) => MODULES[p.type].thrust).flatMap((p) => [p.push.toFixed(2), p.swing.toFixed(2)])].join('\t'),
       );
     if (!hull.route.length) {
       time = tick / 10;

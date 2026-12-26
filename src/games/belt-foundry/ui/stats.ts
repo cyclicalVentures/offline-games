@@ -9,9 +9,10 @@ const plural = (n: number, word: string) => n + ' ' + word + (n === 1 ? '' : 's'
 
 /** Both sides together, in degrees. */
 const wide = (arc: number) => Math.round((arc * 720) / TURN) + '°';
-/** How far a gun reaches and turns, or what a shield covers. In a few characters. */
+/** How far a gun reaches and turns, what a shield covers, or the room a thruster needs behind it. In a few characters. */
 export function span(t: ModuleType) {
-  const { weapon, shield } = def(t);
+  const { weapon, shield, thrust, clear } = def(t);
+  if (thrust) return `${clear} cells free behind`;
   if (weapon) return `${weapon.range / CELL} cells · ${wide(weapon.arc)}`;
   return shield ? `covers ${shield.radius / CELL} cells · ${wide(shield.arc)}` : '';
 }
@@ -31,7 +32,7 @@ export function effect(t: ModuleType): string {
   if (battery) return `Keeps up to ${fmt(battery.store)} energy`;
   if (bots) return `Home for ${bots} bots`;
   if (storage) return `Holds ${storage.slots * storage.size} units`;
-  if (thrust) return `${thrust.main} push`;
+  if (thrust) return `${fmt(thrust.main)} push (${thrust.side} to the side)`;
   if (drill) return `Reaches ${drill.range / CELL} cells`;
   if (fab) return `Makes ${Object.values(RECIPES).filter((r) => r.tier <= fab.tier).length} kinds of parts`;
   if (sight) return `Sees ${sight / CELL} cells`;
@@ -83,7 +84,8 @@ export function statRows(t: ModuleType): [name: string, value: string][] {
     ['Covers', d.shield && `${d.shield.radius / CELL} cells, ${wide(d.shield.arc)} to where it faces`],
     ['Reload', d.weapon && !isBeam(t) && `${one(d.weapon.reload)} s`],
     ['Ammunition', d.weapon && (d.weapon.steel ? `${d.weapon.steel} steel a shot · holds ${d.weapon.bin}` : 'None, only energy')],
-    ['Sideways', d.thrust && `${d.thrust.side} push`],
+    ['Sideways', d.thrust && `${d.thrust.side} push, ${Math.round((100 * d.thrust.side) / d.thrust.main)}% of its full push`],
+    ['For its size', d.thrust && `${Math.round(d.thrust.main / (d.w * d.h))} push for each cell it takes`],
     ['Keep free', !!d.clear && `${plural(d.clear, 'cell')} ${d.thrust ? 'behind its nozzle' : 'in front of it'}, as wide as it is`],
     ['Stacks', d.storage && `${d.storage.slots} of up to ${d.storage.size}`],
     ['Size', `${d.w} × ${d.h} cells · ${d.mass} mass`],

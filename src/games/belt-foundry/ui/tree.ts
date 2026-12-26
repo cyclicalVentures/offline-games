@@ -28,7 +28,9 @@ interface Folder {
 }
 export const folders: readonly Folder[] = GROUPS.map((group) => {
   const parts = MODULE_TYPES.filter((t) => MODULES[t].group === group);
-  const families = [...new Set(parts.flatMap((t) => MODULES[t].family ?? []))] as Family[];
+  const all = [...new Set(parts.flatMap((t) => MODULES[t].family ?? []))] as Family[];
+  // A family that fills its group on its own would only be one more tap.
+  const families = all.length === 1 && parts.every((t) => MODULES[t].family) ? [] : all;
   return {
     key: 'category:' + GROUP_NAMES[group],
     name: GROUP_NAMES[group],
@@ -39,7 +41,7 @@ export const folders: readonly Folder[] = GROUPS.map((group) => {
       folders: [],
       parts: parts.filter((t) => MODULES[t].family === name),
     })),
-    parts: parts.filter((t) => !MODULES[t].family),
+    parts: families.length ? parts.filter((t) => !MODULES[t].family) : parts,
   };
 });
 /** The folders to open to see a part, outermost first. */
@@ -73,7 +75,8 @@ const spoken = (word: string, list: [Good, number][]) =>
   list.length ? '. ' + word + ' ' + list.map(([g, n]) => n + ' ' + GOOD_INFO[g].name).join(', ') : '';
 /** A narrow list may break the line before a bracket, not inside it. */
 const together = (text: string) => text.replace(/\(.*?\)/g, (part) => part.replaceAll(' ', '\u00a0'));
-function leaf(t: ModuleType, view: Pick<View, 'project'>, active: boolean, spare?: Funds) {
+/** Inside a family its name is above it already, and the size is enough. */
+function leaf(t: ModuleType, view: Pick<View, 'project'>, active: boolean, inFamily: boolean, spare?: Funds) {
   const { name, size, w, h } = MODULES[t];
   const cost = bomOf(t, view.project);
   const goods = stockKinds(cost)
@@ -82,14 +85,14 @@ function leaf(t: ModuleType, view: Pick<View, 'project'>, active: boolean, spare
   const [does, reach] = [effect(t), span(t)];
   const { missing, bring } = spare ? lacking(cost, spare) : { missing: [], bring: [] };
   const short = !!(missing.length || bring.length);
-  return `<div class="partrow${short ? ' short' : ''}"><button type="button" data-part="${t}" data-do="part:${t}" aria-label="${esc(name + spoken('Missing', missing) + spoken('Bring', bring))}" class="${active ? 'active' : ''}">${thumbnail(t)}<b>${esc(size ?? name)}</b> <small>${w}×${h}</small>${does ? ` <small class="does">${together(does)}</small>` : ''}<span class="cost runs">${needsLine(t)}${reach ? `<span>${reach}</span>` : ''}</span><span class="cost">${goods}</span>${short ? `<span class="cost lacks">${amounts('Missing', missing)}${amounts('Bring', bring)}</span>` : ''}</button>
+  return `<div class="partrow${short ? ' short' : ''}"><button type="button" data-part="${t}" data-do="part:${t}" aria-label="${esc(name + spoken('Missing', missing) + spoken('Bring', bring))}" class="${active ? 'active' : ''}">${thumbnail(t)}<b>${esc(inFamily ? size! : name)}</b> <small>${w}×${h}</small>${does ? ` <small class="does">${together(does)}</small>` : ''}<span class="cost runs">${needsLine(t)}${reach ? `<span>${reach}</span>` : ''}</span><span class="cost">${goods}</span>${short ? `<span class="cost lacks">${amounts('Missing', missing)}${amounts('Bring', bring)}</span>` : ''}</button>
       ${tool('partInfo:' + t, 'About ' + name, 'info', 'plain')}</div>`;
 }
 function branch(f: Folder, view: Pick<View, 'project'>, opened: ReadonlySet<string>, active?: ModuleType, spare?: Funds): string {
   const open = opened.has(f.key);
   const sizes = f.parts.map((t) => MODULES[t].size).filter(Boolean);
   const inside = open
-    ? f.folders.map((k) => branch(k, view, opened, active, spare)).join('') + f.parts.map((t) => leaf(t, view, t === active, spare)).join('')
+    ? f.folders.map((k) => branch(k, view, opened, active, spare)).join('') + f.parts.map((t) => leaf(t, view, t === active, f.key.startsWith('family:'), spare)).join('')
     : '';
   return `<div class="limb" data-key="${f.key}"><button type="button" class="branch ${open ? 'active' : ''}" data-do="${f.key}" aria-expanded="${open}">${icon('next')}${
     f.icon ? icon(f.icon) : thumbnail(f.parts[0])

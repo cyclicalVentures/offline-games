@@ -14,7 +14,7 @@ export const GROUPS = [
   'project',
 ] as const;
 export type ModuleGroup = (typeof GROUPS)[number];
-export type Family = 'Cannons' | 'Beams' | 'Shields';
+export type Family = 'Cannons' | 'Beams' | 'Shields' | 'Thrusters';
 export const GROUP_NAMES: Readonly<Record<ModuleGroup, string>> = {
   structure: 'Structure',
   command: 'Command',
@@ -41,9 +41,9 @@ export interface ModuleDef {
   name: string;
   about: string;
   group: ModuleGroup;
-  /** Modules that come in two sizes stand together in the list of parts. */
+  /** Modules that come in several sizes stand together in the list of parts. */
   family?: Family;
-  size?: 'Light' | 'Heavy';
+  size?: 'Light' | 'Heavy' | 'Small' | 'Medium' | 'Large';
   /** Cells along the direction the front faces, then across it. Swapped by odd rotations. */
   w: number;
   h: number;
@@ -239,10 +239,16 @@ const catalogue = {
     floor: 'room',
     battery: { store: 3000 },
   },
+  /**
+   * For the same push, a bigger thruster takes fewer cells and less of the hull's edge. It costs
+   * more, uses more energy, needs more free cells behind it and pushes less to the side.
+   */
   thruster: {
-    name: 'Thruster',
-    about: 'Pushes the ship away from its nozzle and a little to the side. Nothing of the ship may be right behind the nozzle. Point some in every direction to handle better.',
+    name: 'Small thruster',
+    about: 'Pushes the ship away from its nozzle and a little to the side. The cheapest push, and the best for fine moves. Nothing of the ship may be right behind the nozzle. Point some in every direction to handle better.',
     group: 'propulsion',
+    family: 'Thrusters',
+    size: 'Small',
     w: 2,
     h: 1,
     bom: { steel: 8, wire: 6 },
@@ -251,6 +257,36 @@ const catalogue = {
     clear: 2,
     energy: { store: 300, use: 20 },
     thrust: { main: 130, side: 50 },
+  },
+  mediumThruster: {
+    name: 'Medium thruster',
+    about: 'Pushes harder for its size than a small one, but less to the side. Bots have to bring it almost a packet of energy each second at full push.',
+    group: 'propulsion',
+    family: 'Thrusters',
+    size: 'Medium',
+    w: 3,
+    h: 2,
+    bom: { steel: 32, wire: 20, motor: 4 },
+    mass: 26,
+    integrity: 360,
+    clear: 3,
+    energy: { store: 1500, use: 100 },
+    thrust: { main: 600, side: 140 },
+  },
+  largeThruster: {
+    name: 'Large thruster',
+    about: 'The most push for the room it takes, for big ships that go straight ahead. It hardly pushes to the side, and at full push it uses more energy than two reactors make.',
+    group: 'propulsion',
+    family: 'Thrusters',
+    size: 'Large',
+    w: 4,
+    h: 3,
+    bom: { steel: 64, wire: 32, truss: 16, motor: 12 },
+    mass: 64,
+    integrity: 700,
+    clear: 4,
+    energy: { store: 3600, use: 280 },
+    thrust: { main: 1560, side: 240 },
   },
   drill: {
     name: 'Drill',

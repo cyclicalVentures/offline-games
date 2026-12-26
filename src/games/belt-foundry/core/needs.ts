@@ -16,7 +16,7 @@ import {
 import { defOf, energyRoom, hullOf, planOf, sound, steerable, working } from './hull';
 import { hasInputs, underLimit } from './industry';
 import { lockGap } from './moves';
-import { BATCHES_KEPT, LOW, RANK } from './rules';
+import { BATCHES_KEPT, LOW, RANK, TRIP } from './rules';
 import { inFight } from './staff';
 import { accepts } from './store';
 import type { Corp, Hull, Part, Spot, State } from './state';
@@ -138,16 +138,18 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
   for (const part of plan.powered) {
     if (!working(part)) continue;
     if (part.fab && part.fab.good === null) continue;
-    const { store } = defOf(part).energy!;
+    const { store, use } = defOf(part).energy!;
     let level = part.energy + (claims.packetsIn.get(part.id) ?? 0);
     const wants = Math.floor((store - level) / PACKET);
     if (wants <= 0) continue;
-    const idle = (part.type === 'thruster' && !hull.route.length) || (!!defOf(part).weapon && !fight);
-    for (let i = 0; i < Math.min(3, wants); i++) {
+    const idle = (!!defOf(part).thrust && !hull.route.length) || (!!defOf(part).weapon && !fight);
+    // Three on the way are enough for most. A big thruster would run dry in the time that they take.
+    const together = Math.max(3, Math.ceil((use * TRIP) / PACKET));
+    for (let i = 0; i < Math.min(together, wants); i++) {
       const share = level / store;
       let score = 420 + 380 * (1 - share) + RANK[part.priority] - (idle ? 150 : 0);
       if (part.type === 'command' && share < 0.5) score += 1500;
-      if (part.type === 'thruster' && hull.route.length && share < 0.6) score += 500;
+      if (defOf(part).thrust && hull.route.length && share < 0.6) score += 500;
       if (fight && (defOf(part).weapon || defOf(part).shield)) score += 700;
       list.push({
         key: `e${part.id}.${i}`,
