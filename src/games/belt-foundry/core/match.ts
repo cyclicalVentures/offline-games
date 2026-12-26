@@ -16,6 +16,7 @@ import {
   type Placed,
   type Stock,
 } from '../shared';
+import { complete, goesOn } from './adrift';
 import { bag, pour } from './bag';
 import { changed, defOf, steerable } from './hull';
 import { newAccount, newBooks } from './market';
@@ -165,14 +166,17 @@ export function newMatch({ match, seed, players, practice = false }: Setup): Sta
 }
 /**
  * Nobody is out of the race for having lost every ship. The new one is the same
- * that everybody started with, and arrives in the middle of the safe zone.
+ * that everybody started with, and arrives in the middle of the safe zone. A ship that
+ * will never fly again counts as lost, unless its company made it so. It stays where it is.
  */
 export function runRelief(state: State) {
   if (state.tick % 10 || state.practice) return;
   for (const corp of state.corps) {
     const own = state.hulls.filter((h) => h.owner === corp.seat);
     // Whoever took the last command module apart still has everything it takes to build one.
-    if (corp.conceded || own.some(steerable) || (corp.exposed && own.length)) {
+    if (corp.stripped && own.some(complete)) delete corp.stripped;
+    const flies = own.some((h) => steerable(h) && (corp.stripped || goesOn(state, h)));
+    if (corp.conceded || flies || (corp.exposed && own.length)) {
       corp.relief = null;
       continue;
     }
