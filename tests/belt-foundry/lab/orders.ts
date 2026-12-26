@@ -23,6 +23,8 @@ export interface OrderReport {
   vain: { recipe: number; filter: number; way: number };
   /** Orders that had to wait and were given later, those it did not want any more by then, and how long that took in ticks. */
   waited: { given: number; dropped: number; ticks: number; longest: number };
+  /** The most orders that waited at the same moment. */
+  waiting: number;
   /** The same for orders to attack, to run home and to get a ship ready while it fights. */
   fight: { given: number; dropped: number; ticks: number; longest: number };
   /** How long orders of each kind waited in all, and the longest time, in ticks. */
@@ -43,7 +45,7 @@ export class Orders {
   private readonly ways = new Map<string, number>();
   private readonly waits: Map<string, { since: number; fight: boolean; kind: string }>[];
   constructor(seats: number) {
-    this.out = Array.from({ length: seats }, () => ({ by: {}, minutes: [], most: 0, refused: {}, vain: { recipe: 0, filter: 0, way: 0 }, waited: { given: 0, dropped: 0, ticks: 0, longest: 0 }, fight: { given: 0, dropped: 0, ticks: 0, longest: 0 }, kinds: {}, looks: 0, ms: 0 }));
+    this.out = Array.from({ length: seats }, () => ({ by: {}, minutes: [], most: 0, refused: {}, vain: { recipe: 0, filter: 0, way: 0 }, waited: { given: 0, dropped: 0, ticks: 0, longest: 0 }, fight: { given: 0, dropped: 0, ticks: 0, longest: 0 }, waiting: 0, kinds: {}, looks: 0, ms: 0 }));
     this.waits = Array.from({ length: seats }, () => new Map());
   }
 
@@ -70,6 +72,7 @@ export class Orders {
       if (answer.ok) Object.assign(mind, { guards: mind.guards + 1, laid: state.tick, tries: 0 });
       else mind.tries++;
     }
+    out.waiting = Math.max(out.waiting, this.waits[seat].size);
     for (let i = 0; i <= minute; i++) out.minutes[i] ??= 0;
   }
 

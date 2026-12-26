@@ -15,7 +15,7 @@ else {
   const lineups = option('lineups', 'nn').split(',');
   const paces = option('paces', '0,30,20,15,10').split(',').map(Number);
   const jobs = seeds.flatMap((seed) => lineups.flatMap((lineup) => paces.map((pace): RaceJob => ({ seed, lineup, pace }))));
-  const answers = await runAll<RaceJob, RaceReport>(fileURLToPath(import.meta.url), jobs, option('out', '/tmp/orders.jsonl'), { at: 1 });
+  const answers = await runAll<RaceJob, RaceReport>(fileURLToPath(import.meta.url), jobs, option('out', '/tmp/orders.jsonl'), { at: Number(option('jobs', '1')) });
   const middle = (list: number[], share = 0.5) => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * share))] ?? 0;
   const percent = (x: number) => Math.round(100 * x) + '%';
   const given: (string | number)[][] = [],
