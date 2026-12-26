@@ -10,7 +10,7 @@ import { hurt } from '../src/games/belt-foundry/core/damage';
 import { insideOf } from '../src/games/belt-foundry/core/industry';
 import { assemble } from '../src/games/belt-foundry/core/match';
 import { perform } from '../src/games/belt-foundry/core/orders';
-import { GROWTH } from '../src/games/belt-foundry/core/rivals/growth';
+import { GROWTH, shipAfter } from '../src/games/belt-foundry/core/rivals/growth';
 import { quiet } from './belt-foundry/quiet';
 import { UNARMED } from './belt-foundry/unarmed';
 
@@ -52,7 +52,7 @@ export async function saveFinale({ winner = 0, ticks = 3000, counted = true } = 
     const deal = [order(1, 'sell', 80, 10), order(0, 'buy', 80, 10), order(1, 'buy', 30, 14), order(0, 'sell', 30, 14)].map((a) => a.ok);
     const lost = gift(1 - winner, 'Lantern', UNARMED.modules);
     for (const part of [...lost.parts]) if (lost.parts.includes(part)) hurt(state, lost, part, 1e6, lost, winner);
-    const jump = gift(winner, 'Farsight', [...UNARMED.modules, ...GROWTH.flatMap((s) => s.modules)].filter((m, i, all) => all.findIndex((o) => o.x === m.x && o.y === m.y) === i), { steel: 60 });
+    const jump = gift(winner, 'Farsight', shipAfter(GROWTH), { steel: 60 });
     for (const part of jump.parts) if (part.type === 'warpCore' || part.type === 'manifold' || part.type === 'warpGnc') part.energy = 500;
     if (!counted) for (const corp of state.corps) delete corp.tally;
     await game.flush(true);
