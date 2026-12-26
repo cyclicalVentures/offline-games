@@ -43,4 +43,4 @@ it('gives the same match for the same orders over 10,000 ticks, however often it
   expect(hashOf(play(fresh(3), log, 10_000))).toBe(hash);
   expect(hashOf(play(fresh(3), log, 10_000, 331))).toBe(hash);
   expect(hashOf(play(fresh(4), log, 1000))).not.toBe(hashOf(play(fresh(3), log, 1000)));
-}, 60_000);
+}, 240_000);

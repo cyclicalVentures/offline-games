@@ -157,7 +157,7 @@ describe('a rival that meets somebody', () => {
     expect(mind().errand).toEqual({ kind: 'mine', target: rock.id, since });
   });
 
-  it('leaves the reach of the quasar when its reactor is nearly gone, has it mended outside, and comes back', () => {
+  it('leaves the reach of the quasar when its reactor is nearly gone, has it mended outside, and goes on mining', () => {
     const { scene, state, a, rock, mind } = meeting(ONE_GUN, theirs(7));
     mind().peace = 1e9;
     scene.until(() => mind().errand.kind === 'mine' && mind().errand.target === rock.id, 1200);
@@ -171,7 +171,8 @@ describe('a rival that meets somebody', () => {
     scene.until(quiet(() => mind().errand.kind === 'aside'), 60);
     scene.until(quiet(() => Math.hypot(a.x - quasar.x, a.y - quasar.y) > quasar.reach + 20 * CELL), 1200);
     expect(mind().fled).toBeLessThanOrEqual(0);
-    scene.until(quiet(() => mind().errand.kind === 'mine' && mind().errand.target === rock.id), 1500);
+    // A rock outside of the reach comes first now, and the old one only when that has nothing more.
+    scene.until(quiet(() => mind().errand.kind === 'mine' && reactor.hp > whole * 0.9), 1500);
     expect(reactor.hp).toBeGreaterThan(whole * 0.4);
   });
 
