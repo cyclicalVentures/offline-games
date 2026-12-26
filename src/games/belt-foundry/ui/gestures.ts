@@ -64,6 +64,7 @@ export class Pointers {
     return this.points.has(id);
   }
   cancel() {
+    if (!this.active) return;
     this.points.clear();
     this.origin = undefined;
     this.preview();

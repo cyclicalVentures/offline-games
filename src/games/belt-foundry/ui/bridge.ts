@@ -47,6 +47,7 @@ import {
   stocks,
   production,
 } from './inspection';
+import { holdCard, holdOf, roster } from './hold';
 import { Lesson, nextBatch } from './lesson';
 import { displayTime, contents, words, instruments } from './presentation';
 import { bill, outstanding } from './parts';
@@ -84,6 +85,8 @@ export class Bridge {
   private scrollKey = '';
   private ended = false;
   private shownPause = false;
+  /** The player put the pause card away to look at the map. */
+  private peeking = false;
   private framedMine = false;
   private get nearestOre() {
     const s = this.ship;
@@ -131,7 +134,7 @@ export class Bridge {
       <div class="sky-field"><canvas data-surface="map" aria-label="Belt. Drag to pan, pinch to zoom, tap to inspect." tabindex="0"></canvas></div>
       <div class="flight-ui"><header class="hud"></header><div class="tools"></div><div class="orders"></div></div>
       <div class="workshop" hidden></div><div class="trading-floor" hidden></div>
-      <div class="panels"></div><div class="practice"></div><div class="toast" role="status"></div></main>`;
+      <div class="panels"></div><div class="holding"></div><div class="practice"></div><div class="toast" role="status"></div></main>`;
     const surface = this.query<HTMLCanvasElement>('canvas');
     this.scene = new Belt(surface, session);
     if (!this.scene.restore(this.state)) this.scene.fit(first?.s);
@@ -165,11 +168,14 @@ export class Bridge {
       },
       (mode, a, b) => {
         if (mode === 'pan') this.pick(this.scene.pick(a));
+        else if (this.moving) this.fly(course(a, b));
         else this.state.goal = course(a, b);
         this.render();
       },
     );
     const observer = new ResizeObserver(() => {
+      // A finger that was down when the phone turned did not mean this place.
+      this.pointers.cancel();
       this.scene.resize(this.state);
       this.draw();
     });
@@ -355,8 +361,10 @@ export class Bridge {
       this.panel = 'result';
       this.ended = true;
     }
-    if (this.session.pause && !this.shownPause) this.panel = 'menu';
-    if (!this.session.pause && this.shownPause && this.panel === 'menu') this.panel = '';
+    if (this.session.pause && !this.shownPause) {
+      this.peeking = false;
+      if (this.panel === 'menu') this.panel = '';
+    }
     this.shownPause = !!this.session.pause;
     this.render();
   }
@@ -378,7 +386,7 @@ export class Bridge {
   }
   private async send(command: Command, accepted?: (made: Outcome | null) => void) {
     if (this.session.pause) {
-      this.panel = 'menu';
+      this.peeking = false;
       this.render();
       return;
     }
@@ -414,6 +422,28 @@ export class Bridge {
       this.sending = false;
       if (!this.signal.aborted) this.refresh();
     }
+  }
+  /**
+   * Sends the ship off as soon as the finger lifts. This does not wait for earlier
+   * orders, because in a fight the newest one counts. Appending stops goes on until Done.
+   */
+  private fly(goal: Pose | { x: number; y: number; heading: number | null }) {
+    const { state, id: ship, session } = this;
+    if (session.pause) {
+      this.peeking = false;
+      return;
+    }
+    if (!state.queue) this.moving = false;
+    state.goal = goal;
+    const settle = (note: string) => {
+      if (this.signal.aborted) return;
+      if (state.goal === goal) state.goal = undefined;
+      if (note !== 'Order confirmed') this.toast(note);
+      this.refresh();
+    };
+    void session
+      .send({ type: 'move', ship, ...goal, queue: state.queue })
+      .then((receipt) => settle(message(receipt)), (error) => settle(String(error)));
   }
   private choose(id: number) {
     const s = this.view.ships[id];
@@ -620,6 +650,7 @@ export class Bridge {
       return;
     }
     if (key === 'close') this.closePanel();
+    else if (key === 'hide' || key === 'hold') this.peeking = key === 'hide';
     else if (key === 'skip' || key === 'exit') {
       this.exit();
       return;
@@ -633,7 +664,7 @@ export class Bridge {
     else if (key === 'pause') session.askPause();
     else if (key === 'resume') {
       session.resume();
-      if (!session.pause) this.panel = '';
+      if (this.panel === 'menu') this.panel = '';
     } else if (key === 'concede') {
       if (confirm('Concede this race?')) send({ type: 'concede' });
     } else if (key === 'draw') send({ type: 'offerDraw', on: !v.corps[v.seat].offersDraw });
@@ -727,7 +758,6 @@ export class Bridge {
           break;
         case 'confirm':
           if (this.positioning) this.apply();
-          else if (state.goal) send({ type: 'move', ship, ...state.goal, queue: state.queue }, done);
           break;
         case 'pop':
           send({ type: 'undoWaypoint', ship });
@@ -940,20 +970,20 @@ export class Bridge {
     }
     if (this.panel === 'menu') {
       const wait = session.pause;
-      const accepted = wait && wait.reason !== 'saveFailed' && !wait.waitingFor.includes(v.seat);
+      const hold = holdOf(session, v);
+      const solo = session.mode === 'solo';
       return {
-        title: wait ? 'Match paused' : 'Flight menu',
+        title: 'Flight menu',
         body: `
-      <p>${words(session.mode)} · ${displayTime(v.tick)} · ${session.mode === 'solo' ? 'On this phone' : words(link)}</p>
-      ${reliefTime(v) ? '<p>Replacement ship due in your starting zone in ' + reliefTime(v) + '.</p>' : ''}
-      ${wait ? '<p>' + words(wait.reason) + ' · ' + (wait.resumesIn !== null ? 'Resuming in ' + Math.ceil(wait.resumesIn / 1000) + 's' : wait.waitingFor.map((k) => esc(v.corps[k]?.name)).join(' · ')) + '</p>' : ''}
+      ${result ? button('result', 'Match result', 'project', 'go') : wait ? (hold?.resume ? button('resume', 'Resume', 'play', 'go') : `<p>${esc(hold?.title)}</p>`) : button('pause', 'Pause', 'pause', 'go')}
+      ${solo ? '' : roster(session)}
+      ${link === 'lost' || link === 'reconnecting' || link === 'unpaired' ? button('pair', 'Pair again', 'link') : ''}
       ${session.link.problem ? '<p class="coral">' + esc(session.link.problem) + '</p>' : ''}
-      ${link === 'lost' || link === 'reconnecting' || link === 'unpaired' ? button('pair', 'Reconnect', 'link', 'go') : ''}
-      ${result ? button('result', 'Match result', 'project') : accepted ? '<p>Waiting for all players</p>' : button(wait ? 'resume' : 'pause', wait ? 'Resume' : 'Pause', wait ? 'play' : 'pause', 'go')}
-      ${button('save', 'Save', 'save')}<small>Saved at ${displayTime(session.savedTick)} · ${session.pending.length} awaiting confirmation</small>
-      ${session.pending.map((e) => '<small>#' + e.seq + ' · ' + words(e.command.type) + ' · Awaiting host</small>').join('')}
+      ${reliefTime(v) ? '<p>Replacement ship due in your starting zone in ' + reliefTime(v) + '.</p>' : ''}
       ${button('race', 'How to win', 'project')}${button('alerts', 'Alerts', 'bell')}
-      ${!result && !v.practice ? `${button('draw', me.offersDraw ? 'Withdraw draw' : 'Offer draw')}${button('concede', 'Concede', 'clear', 'danger')}` : ''}`,
+      ${!result && !v.practice ? `${button('draw', me.offersDraw ? 'Withdraw draw' : 'Offer draw')}${button('concede', 'Concede', 'clear', 'danger')}` : ''}
+      ${button('save', 'Save now', 'save')}<small>${displayTime(v.tick)} played · saved at ${displayTime(session.savedTick)}</small>
+      ${session.pending.map((e) => '<small>#' + e.seq + ' · ' + words(e.command.type) + ' · Awaiting host</small>').join('')}`,
         foot: button('exit', 'Save & exit', 'back'),
       };
     }
@@ -1179,14 +1209,14 @@ export class Bridge {
       corp = v.corps[v.seat],
       n = PROJECT.filter((t) => corp.project[t].running).length;
     const count = Object.entries(v.feed).filter(([k, a]) => +k > this.lastAlert && a.urgent).length;
-    const menu = this.session.pause
-      ? button('menu', 'Paused', 'pause', 'warn')
-      : tool('menu', 'Menu', 'menu', 'plain');
-    const status = this.busy
-      ? 'Sending'
-      : this.session.mode === 'solo'
-        ? 'Solo'
-        : words(this.session.link.state);
+    const { pause, phase } = this.session;
+    const menu =
+      tool('menu', 'Menu', 'menu', 'plain') +
+      (phase !== 'playing'
+        ? ''
+        : pause
+          ? button('hold', 'Paused', 'pause', 'warn')
+          : tool('pause', 'Pause', 'pause', 'plain'));
     if (this.positioning)
       return `${menu}
       <b>Place ${esc(this.editor!.plan.name)}</b><span class="grow"></span>`;
@@ -1204,7 +1234,7 @@ export class Bridge {
       }
       ${!v.practice ? `<span class="credits">${icon('cash')}${fmt(this.cash)}</span>${button('exchange', 'Market', 'trade', 'plain')}` : ''}
       ${button('race', n + '/3', 'project', 'plain')}${tool('alerts', count ? count + ' alerts' : 'Alerts', 'bell', count ? 'warn' : 'plain')}
-      ${this.session.pause ? '' : '<button class="link-state plain" data-do="menu" aria-label="' + esc(status) + '"><i></i><span>' + esc(status) + '</span></button>'}`;
+      ${this.busy ? '<span class="link-state" role="img" aria-label="Sending"><i></i></span>' : ''}`;
   }
   private actions(s?: OwnShipView) {
     const eta = reliefTime(this.view);
@@ -1212,10 +1242,14 @@ export class Bridge {
     if (!s) return relief || button('menu', 'Menu', 'menu');
     if (this.moving || this.positioning)
       return `
-      ${button('cancel', 'Cancel', 'close')}
-      <span class="instruction">${this.positioning ? 'Within ' + BOT_RANGE / CELL + ' cells' + (this.editor?.missing ? ' · ' + this.editor.missing + ' parts pending' : '') : 'Tap to set course'} · Drag to turn</span>
-      ${this.positioning ? '' : button('queue', 'Queue', 'route', this.state.queue ? 'active' : '')}
-      ${button('confirm', this.positioning ? (this.editor?.missing ? 'Plan here' : 'Build here') : 'Confirm', 'check', 'hot', !this.state.goal || this.busy)}`;
+      ${this.moving && this.state.queue ? button('cancel', 'Done', 'check', 'go') : button('cancel', 'Cancel', 'close')}
+      <span class="instruction">${this.positioning ? 'Within ' + BOT_RANGE / CELL + ' cells' + (this.editor?.missing ? ' · ' + this.editor.missing + ' parts pending' : '') : this.state.queue ? 'Tap each stop' : 'Tap where to go'} · Drag to turn</span>
+      ${
+        this.positioning
+          ? button('confirm', this.editor?.missing ? 'Plan here' : 'Build here', 'check', 'hot', !this.state.goal || this.busy)
+          : button('queue', 'Queue', 'route', this.state.queue ? 'active' : '') +
+            (this.state.queue && s.route.length ? button('pop', 'Undo', 'undo') : '')
+      }`;
     if (this.collapsed) return tool('collapse', 'Show ship controls', 'ship');
     const drills = Object.values(s.modules).filter((m) => m.type === 'drill');
     const activity =
@@ -1271,6 +1305,10 @@ export class Bridge {
       data
         ? `<section data-key="${esc(key)}" class="sheet${data.wide ? ' wide' : ''}" aria-label="${esc(data.title)}"><header><h2>${esc(data.title)}</h2>${tool('close', 'Close', 'close', 'plain')}</header><div class="scroll stack">${data.body}</div>${data.foot ? '<footer class="actions">' + data.foot + '</footer>' : ''}</section>`
         : '',
+    );
+    paint(
+      this.query('.holding'),
+      this.session.pause && !this.peeking && !this.view.result ? holdCard(this.session, this.view, editing || trading) : '',
     );
     if (data && this.scrollKey !== key) panel.querySelector('.scroll')!.scrollTop = 0;
     this.scrollKey = key;
