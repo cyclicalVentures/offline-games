@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CELL, GOODS, STARTER, addStock, bomOf, coreBill, coreOf, inspect, stockInReach, type Good, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
+import { CELL, GOODS, STARTER, addStock, bomOf, coreBill, coreOf, inspect, materialsFor, stockInReach, type Good, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
 import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
 import { queueOf } from '../../src/games/belt-foundry/core/building';
+import { hurt } from '../../src/games/belt-foundry/core/damage';
 import { hullsOf } from '../../src/games/belt-foundry/core/hull';
 import { perform } from '../../src/games/belt-foundry/core/orders';
 import { GUARD } from '../../src/games/belt-foundry/core/rivals/guard';
@@ -210,6 +211,80 @@ describe('the core of a ship that is laid down', () => {
   });
 });
 
+describe('a whole launch with nothing to spare', () => {
+  // The mother ship has exactly the core, a cannon of its own is planned that wants the same steel, and the rest of
+  // what the company owns lies on a ship that is too far away.
+  const setting = (cargo: Stock) => {
+    const made = yard({});
+    const { scene, near } = made;
+    const far = scene.ship(YARD);
+    Object.assign(far, { x: near.x - 260 * CELL, y: near.y, collect: false });
+    scene.give(far, addStock({ steel: 60 }, full));
+    expect(scene.add(near, at('cannon', -1, -5, 3))).toMatchObject({ ok: true });
+    scene.give(near, cargo);
+    return { ...made, far };
+  };
+  const plain = (state: State) => JSON.stringify(state);
+
+  it('is refused for one missing unit, and nothing changes', () => {
+    for (const good of Object.keys(core) as Good[]) {
+      const { scene, state, near } = setting({ ...core, [good]: core[good]! - 1 });
+      const before = plain(state);
+      expect(scene.do(order(near, UNARMED.modules))).toEqual({ ok: false, code: 'coreShort' });
+      expect(plain(state)).toBe(before);
+      // The table on the phone names the same unit. It is owned, so it only has to be brought.
+      const rows = materialsFor(scene.view(), near.id, core).filter((r) => r.available < r.needed);
+      expect(rows).toEqual([expect.objectContaining({ good, available: core[good]! - 1, missing: 0, bring: 1 })]);
+    }
+  });
+  it('sets the exact stock aside once, and brings the core to its end before anything else, also from a save', () => {
+    const { scene, state, near, far } = setting(core);
+    const cash = state.accounts[0].cash;
+    const [cannon] = near.ghosts;
+    const fresh = lay(scene, near);
+    expect(state.accounts[0].cash).toBe(cash);
+    expect(stockInReach(scene.view(), near.id)).toEqual({});
+    const refused = plain(state);
+    expect(scene.do(order(near, UNARMED.modules, -34))).toEqual({ ok: false, code: 'coreShort' });
+    expect(plain(state)).toBe(refused);
+
+    // The phone knows which rooms are the core, that nothing is missing for them, and what the others still take.
+    const wanted = new Set(coreOf(fresh.ghosts)!.map((i) => fresh.ghosts[i].id));
+    const { ghosts } = scene.own(fresh);
+    expect(Object.keys(ghosts).filter((k) => ghosts[+k].core).map(Number).sort()).toEqual([...wanted].sort());
+    for (const k of wanted) expect(ghosts[k].core).toEqual(ghosts[k].wanting);
+
+    // Saved in the middle of a delivery and taken up again, it goes on the same.
+    scene.until(() => fresh.parts.length > 2 && state.corps[0].bots.some((b) => b.n && b.job?.task === 'build'), 3000);
+    const carried = Object.values(scene.own(fresh).ghosts).filter((h) => h.core && units(h.incoming));
+    expect(carried.length).toBeGreaterThan(0);
+    for (const h of carried) expect(addStock(addStock({}, h.incoming), h.core!)).toEqual(h.wanting);
+    const saved = JSON.parse(JSON.stringify(state)) as State;
+    for (let i = 0; i < 6000 && saved.hulls.find((h) => h.id === fresh.id)!.foundation; i++) {
+      step(saved);
+      step(state);
+      const mine = saved.hulls.find((h) => h.id === near.id)!;
+      expect(mine.ghosts.map((h) => [h.id, units(h.made as never)])).toEqual([[cannon.id, 0]]);
+    }
+    expect(hashOf(saved)).toBe(hashOf(state));
+    expect(fresh.foundation).toBeFalsy();
+    expect(fresh.parts.map((p) => p.id).sort()).toEqual([...wanted].sort());
+    expect(problems(saved)).toEqual([]);
+    // Every unit went into the core. The cannon and the other rooms follow when the far ship comes close to both.
+    expect(units(scene.own(near).cargo.stock)).toBe(0);
+    scene.give(far, bomOf('cannon', project));
+    Object.assign(far, { x: near.x + 17 * CELL, y: near.y + 30 * CELL });
+    scene.until(() => !near.ghosts.length && !fresh.ghosts.length, 9000);
+    scene.check();
+  });
+  it('shows what builders can reach on the sheet of the new ship', () => {
+    const { scene, near } = yard(addStock({ steel: 10 }, core));
+    const fresh = lay(scene, near);
+    expect(fresh.parts).toHaveLength(0);
+    expect(stockInReach(scene.view(), fresh.id)).toEqual({ steel: 10 });
+  });
+});
+
 describe('building onto a ship', () => {
   it('goes outwards from what stands and brings all of a room before the next one', () => {
     const scene = new Scene();
@@ -218,6 +293,19 @@ describe('building onto a ship', () => {
     const hall = [-3, -4, -5, -6].map((y) => at('corridor', -5, y)).reverse();
     scene.refit(hull, (now) => [...now, { ...at('radar', -4, -6), id: null }, ...hall.map((h) => ({ ...h, id: null }))]);
     expect(queueOf(hull).map((h) => h.type + h.y)).toEqual(['corridor-3', 'corridor-4', 'corridor-5', 'corridor-6', 'radar-6']);
+  });
+  it('puts a room back once each time it is shot away', () => {
+    const scene = new Scene();
+    const hull = scene.ship(UNARMED.modules);
+    scene.give(hull, { steel: 60 });
+    const id = scene.part(hull, 'plating').id;
+    for (let i = 0; i < 4; i++) {
+      hurt(scene.state, hull, hull.parts.find((p) => p.id === id)!, 1e6, { x: hull.x, y: hull.y });
+      expect(hull.parts.some((p) => p.id === id)).toBe(false);
+      expect(hull.ghosts.map((h) => h.id)).toEqual([id]);
+      scene.until(() => hull.parts.some((p) => p.id === id), 2000);
+      expect(hull.ghosts).toEqual([]);
+    }
   });
   it('finishes the room that can be finished, and leaves the others alone', () => {
     const scene = new Scene();

@@ -23,6 +23,8 @@ export async function openSession(options: OpenOptions): Promise<BeltSession> {
   const poses = new PoseBuffer();
   const fixture = structuredClone(sample);
   fixture.map.zones[0].radius = 250;
+  // Enough for the core of a second ship.
+  for (const s of Object.values(fixture.ships)) if (s.own) Object.assign(s.cargo.stock, { steel: 80, wire: 40, polymer: 20 });
   poses.sync(fixture, performance.now());
   const session: BeltSession = {
     mode: options.mode,

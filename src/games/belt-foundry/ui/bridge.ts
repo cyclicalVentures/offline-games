@@ -60,7 +60,7 @@ import {
 import { holdCard, holdOf, roster } from './hold';
 import { Lesson, firingSpot, nextBatch } from './lesson';
 import { displayTime, contents, words, instruments } from './presentation';
-import { bill, outstanding } from './parts';
+import { siteBill } from './parts';
 import { nearbySite, type Kind } from './plan';
 import { Stores } from './stores';
 import { Shelf } from './shelf';
@@ -643,7 +643,9 @@ export class Bridge {
     const e = this.editor;
     if (!e || !this.ship || this.busy) return;
     if (e.kind !== 'refit' && !this.positioning) {
-      this.placeHull();
+      // What is not in reach yet is on the list of parts.
+      if (e.short) this.panel = 'materials';
+      else this.placeHull();
       return;
     }
     const g = this.state.goal;
@@ -1275,7 +1277,7 @@ export class Bridge {
           title: 'Construction',
           wide: true,
           body: `
-        ${bill(v, id, outstanding(s), v.practice)}
+        ${siteBill(v, id, s)}
         ${Object.entries(s.ghosts)
           .map(([k, m]) => button('module:' + k, plannedRoom(m)))
           .join('')}
@@ -1420,10 +1422,10 @@ export class Bridge {
     if (this.moving || this.positioning)
       return `
       ${this.moving && this.state.queue ? button('cancel', 'Done', 'check', 'go') : button('cancel', 'Cancel', 'close')}
-      <span class="instruction">${this.positioning ? 'Within ' + BOT_RANGE / CELL + ' cells' + (this.editor?.missing ? ' · ' + this.editor.missing + ' parts pending' : '') : this.state.queue ? 'Tap each stop' : 'Tap where to go'} · Drag to turn</span>
+      <span class="instruction">${this.positioning ? 'Within ' + BOT_RANGE / CELL + ' cells' + (this.editor?.short ? ' · Parts for the core are out of reach' : this.editor?.missing ? ' · ' + this.editor.missing + ' parts can come later' : '') : this.state.queue ? 'Tap each stop' : 'Tap where to go'} · Drag to turn</span>
       ${
         this.positioning
-          ? button('confirm', this.editor?.missing ? 'Plan here' : 'Build here', 'check', 'hot', !this.state.goal || this.busy)
+          ? button('confirm', this.editor?.missing ? 'Plan here' : 'Build here', 'check', 'hot', !this.state.goal || this.busy || !!this.editor?.short)
           : button('queue', 'Queue', 'route', this.state.queue ? 'active' : '') +
             (this.state.queue && s.route.length ? button('pop', 'Undo', 'undo') : '')
       }`;

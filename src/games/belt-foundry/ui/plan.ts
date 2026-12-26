@@ -17,6 +17,7 @@ import {
   MAX_BLUEPRINT,
   cellNumber,
   type Cell,
+  type GhostView,
   objection,
   MODULES,
   type LayoutCode,
@@ -63,6 +64,11 @@ export function intended(s: OwnShipView): Piece[] {
   ];
 }
 
+/** What a planned room still takes that nobody brings and that is not set aside for it either. */
+export const wantedBy = (g: GhostView) => {
+  const left = addStock(addStock({}, g.wanting), g.incoming, -1);
+  return g.core ? addStock(left, g.core, -1) : left;
+};
 /** A damaged room has already shed part of its original bill. Goods inside
  * are handled separately. A canceled site only gives back delivered goods. */
 export function recoverable(s: OwnShipView, project: View['project'], remove: number[]) {
@@ -458,8 +464,7 @@ export class Plan {
       for (const { id } of this.pieces) {
         const g = id === undefined ? undefined : s.ghosts[id];
         if (!g) continue;
-        addStock(bill, g.wanting);
-        addStock(bill, g.incoming, -1);
+        addStock(bill, wantedBy(g));
       }
     }
     return bill;

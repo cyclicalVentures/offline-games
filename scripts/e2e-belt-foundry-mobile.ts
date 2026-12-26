@@ -108,8 +108,15 @@ try {
           await key('newShip');
           await check('yard', 'apply');
           await key('apply');
-          await check('position', 'confirm');
-          await key('cancel');
+          if (mode === 'contract') {
+            await check('position', 'confirm');
+            await key('cancel');
+          } else {
+            // The first ship does not carry enough for the core of a second one, so this is the list of parts.
+            await p.locator('.sheet [data-part=core]').waitFor();
+            await check('core', 'close', w === 568 || w === 844);
+            await key('close');
+          }
           await key('leaveGrid');
           await key('resources');
           await check('inventory', 'leaveMarket', w === 568 || w === 844);

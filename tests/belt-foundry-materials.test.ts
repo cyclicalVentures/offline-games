@@ -21,11 +21,11 @@ it('separates the distance to usable stock from what still has to be made', () =
   expect(materialsFor(view, 1, { steel: 8 })).toEqual([
     { good: 'steel', needed: 8, available: 3, owned: 6, missing: 2, bring: 3 },
   ]);
-  const html = bill(view, 1, { steel: 8 }, false);
+  const html = bill(view, 1, { steel: 8 });
   expect(html).toContain('Bring 3 · Buy or make 2');
   expect(html).toContain('short:steel:2');
   expect(materialsFor(view, 1, { steel: 5 })[0].missing).toBe(0);
-  expect(bill(view, 1, { steel: 5 }, false)).not.toContain('short:');
+  expect(bill(view, 1, { steel: 5 })).not.toContain('short:');
 });
 
 it('counts each inbound construction delivery once before looking for free stock', () => {

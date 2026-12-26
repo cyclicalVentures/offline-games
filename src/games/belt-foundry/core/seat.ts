@@ -416,7 +416,7 @@ function ownShip(state: State, hull: Hull, claims: Claims, saved: Reserved): Own
   const set = saved.get(hull.id);
   if (set) set.forEach((n, g) => (held[g] = Math.min(stock[g], held[g] + n)));
   const pool = freeAboard(hull, claims).map((n, g) => (hull.foundation ? n : Math.max(0, n - (set?.[g] ?? 0))));
-  const ghosts = ghostViews(state, hull, claims, pool);
+  const ghosts = ghostViews(state, hull, claims, pool, saved);
   const near = hull.parts.length ? neighbours(state, hull).map((h) => h.id) : [];
   return {
     own: true,
@@ -452,7 +452,7 @@ function shortfall(state: State, hull: Hull, pool: Bag): Stock {
   for (const part of hull.parts) if (!part.leaving) pour(need, lacks(state, part));
   return toStock(need.map((n, g) => Math.max(0, n - pool[g])));
 }
-function ghostViews(state: State, hull: Hull, claims: Claims, pool: Bag): OwnShipView['ghosts'] {
+function ghostViews(state: State, hull: Hull, claims: Claims, pool: Bag, saved: Reserved): OwnShipView['ghosts'] {
   const list: Record<ModuleId, GhostView> = {};
   const { solid } = planOf(hull);
   const left = [...pool];
@@ -472,6 +472,7 @@ function ghostViews(state: State, hull: Hull, claims: Claims, pool: Bag): OwnShi
       delivered: toStock(ghost.made),
       wanting: toStock(need),
       incoming: toStock(claims.into.get(ghost.id) ?? none),
+      ...(saved.rooms.has(ghost.id) ? { core: toStock(saved.rooms.get(ghost.id)!) } : {}),
       waits: short ? 'materials' : taken ? 'space' : !joined ? 'support' : isStill(hull) ? 'materials' : 'stop',
     };
   }

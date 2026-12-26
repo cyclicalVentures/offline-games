@@ -16,6 +16,39 @@ const key = (name: string) => tap(p, name);
 const snap = (name: string) => shot(p, 'installed-' + engine.name() + '-yard-' + name);
 const sheet = p.locator('.sheet');
 const shortage = sheet.locator('[data-do^="short:"]');
+/** Buys what the first button on the list of parts offers, at the depot. */
+async function buy() {
+  const [, good, n] = (await shortage.first().getAttribute('data-do'))!.split(':');
+  await shortage.first().tap();
+  assert.equal(await p.locator('[name=qty]').inputValue(), n);
+  await p
+    .locator('.estimate')
+    .filter({ hasText: 'Estimated fill ' + n + '/' + n })
+    .waitFor({ timeout: 45000 });
+  await key('review');
+  await key('submit');
+  await p
+    .locator('.toast')
+    .filter({ hasText: 'Filled ' + n + ' ·' })
+    .waitFor();
+  // It comes back to the panel it was opened from.
+  await key('leaveMarket');
+  await sheet.locator('h2').filter({ hasText: /parts|Construction/ }).waitFor();
+  return [good, +n] as const;
+}
+const core = sheet.locator('[data-part=core]');
+/** Needed, available, owned and missing of each part, for every table on the sheet. */
+const tables = () =>
+  sheet.locator('.materials').evaluateAll((list) =>
+    list.map((t) =>
+      Object.fromEntries(
+        [...t.querySelectorAll('tbody tr')].map((r) => {
+          const [name, ...cells] = [...r.children].map((c) => c.textContent!);
+          return [name.toLowerCase(), cells.map(Number)];
+        }),
+      ),
+    ),
+  );
 const units = (kind: string) =>
   action(p, 'cargoItem:' + kind)
     .locator('span')
@@ -27,81 +60,41 @@ try {
   await key('transfer');
   await key('approach');
   await key('newShip');
-  await key('materials');
+  // Not in reach, so this does not go on to a place for it. It says what the core lacks, and what the whole ship takes.
+  await key('apply');
+  await core.filter({ hasText: 'Not yet' }).waitFor();
   await shortage.first().waitFor();
   await snap('missing');
-  const initial = await sheet.locator('.materials').innerText();
-  console.log(initial);
-  const orders = new Map<string, number>();
-  while (await shortage.count()) {
-    const [, good, n] = (await shortage.first().getAttribute('data-do'))!.split(':');
-    assert(!orders.has(good), 'The first order should cover the shortage');
-    const item = shortage.first();
-    await item.tap();
-    assert.equal(await p.locator('[name=qty]').inputValue(), n);
-    await p
-      .locator('.estimate')
-      .filter({ hasText: 'Estimated fill ' + n + '/' + n })
-      .waitFor({ timeout: 45000 });
-    await key('review');
-    await key('submit');
-    await p
-      .locator('.toast')
-      .filter({ hasText: 'Filled ' + n + ' ·' })
-      .waitFor();
-    orders.set(good, +n);
-    // It comes back to the panel it was opened from.
-    await key('leaveMarket');
-    await sheet.locator('.materials').waitFor();
+  const needs = await tables();
+  assert.equal(needs.length, 2);
+  console.log('Core', needs[0], 'Whole ship', needs[1]);
+  const cost = (t: number) => Object.fromEntries(Object.entries(needs[t]).map(([good, [n]]) => [good, n]));
+  assert(cost(0).steel < cost(1).steel);
+  // Only what the core lacks. Everything else can wait.
+  const bought = new Map<string, number>();
+  for (const [good, [, , , missing]] of Object.entries(needs[0])) {
+    if (!missing) continue;
+    const [what, n] = await buy();
+    assert.deepEqual([what, n], [good, missing]);
+    bought.set(good, n);
   }
-  assert(orders.size > 0);
-  console.log('Bought through the draft', Object.fromEntries(orders));
+  assert(bought.size > 0);
+  console.log('Bought through the draft', Object.fromEntries(bought));
   await snap('owned');
-  await key('close');
-  await key('leaveGrid');
-  await key('transfer');
-  await key('direction:receive');
-  const totals = new Map<string, number>();
-  for (const [g, n] of orders) {
-    await key('cargoItem:' + g);
-    totals.set(g, Number.parseInt(await units(g).innerText()) + n);
-    await key('maximum');
-    assert.equal(await p.locator('[name=amount]').inputValue(), String(n));
-    await action(p, 'sendTransfer').and(p.locator(':enabled')).waitFor({ timeout: 150000 });
-    await key('sendTransfer');
-    await action(p, 'cargoItem:' + g)
-      .locator('span')
-      .last()
-      .filter({ hasText: /^0 ·/ })
-      .waitFor();
-  }
-  await snap('hauling');
-  if (mode === 'production') await film(p, 'transfer', 7, 180);
-  for (const [g, n] of totals)
-    await units(g)
-      .filter({ hasText: n + ' · 0' })
-      .waitFor({ timeout: 120000 });
-  await key('close');
-  if (await action(p, 'stop').isVisible()) await key('stop');
-  await key('newShip');
-  await key('materials');
-  await sheet.locator('.materials').waitFor();
-  const rows = await sheet.locator('.materials tbody tr').evaluateAll((rows) =>
-    rows.map((row) =>
-      Array.from(row.querySelectorAll('td'))
-        .slice(1)
-        .map((x) => Number(x.innerText)),
-    ),
-  );
-  assert(
-    rows.length > 0 &&
-      rows.every(
-        ([need, available, owned, missing]) => need <= available && available <= owned && missing === 0,
-      ),
-  );
+  // The depot is close, so its goods are in reach of bots as well.
+  await core.filter({ hasText: /Ready/ }).waitFor({ timeout: 150000 });
+  const now = await tables();
+  for (const [good, [need, available, owned, missing]] of Object.entries(now[0]))
+    assert(need <= available && available <= owned && missing === 0, good);
+  const later = Object.values(now[1]).reduce((sum, [, , , missing]) => sum + missing, 0);
+  assert(later > 0, 'the rest is still missing');
   await snap('available');
   await key('close');
+  await key('leaveGrid');
+  if (await action(p, 'stop').isVisible()) await key('stop');
+  await key('newShip');
   await key('apply');
+  await p.locator('.orders').filter({ hasText: later + ' parts can come later' }).waitFor();
   await snap('place');
   await key('confirm');
   const selected = action(p, 'ships').filter({ hasText: 'Courier' });
@@ -119,12 +112,28 @@ try {
   }
   await selected.waitFor();
   await key('construction');
+  await core.filter({ hasText: /\d+ rooms to go/ }).waitFor();
+  await sheet.filter({ hasText: 'All its parts are set aside' }).waitFor();
   await snap('building');
   await key('close');
+  // They are spoken for. Another ship needs its own.
+  await key('newShip');
+  await p.locator('.drawing output').filter({ hasText: /To place it, bots still need/ }).waitFor();
+  await key('leaveGrid');
   await key('out');
   await key('out');
   await key('out');
   await snap('both');
+  // The core is done, and the ship is there. What is left of it waits for steel that nobody has bought yet.
+  await p.locator('.systems').filter({ hasNotText: 'Foundation' }).waitFor({ timeout: 150000 });
+  await key('construction');
+  assert.equal(await core.count(), 0);
+  const rest = new Map<string, number>();
+  while (await shortage.count()) rest.set(...(await buy()));
+  assert.equal([...rest.values()].reduce((a, b) => a + b, 0), later);
+  await snap('rest');
+  await key('close');
+  // The depot is within reach here, so bots go and get it.
   if (mode === 'production') await film(p, 'build', 13, 180);
   await p.locator('.orders [data-do="build"]').waitFor({ timeout: 150000 });
   await key('center');

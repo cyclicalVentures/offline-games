@@ -94,16 +94,17 @@ function sequence(hull: Hull): Ghost[] {
   }
   return order;
 }
-const known = new WeakMap<Hull, { key: string; list: Ghost[] }>();
+/** A room that is shot away twice leaves two plans that look the same, so the plans themselves are compared too. */
+const known = new WeakMap<Hull, { key: string; ghosts: Ghost[]; list: Ghost[] }>();
 /** What is planned on a hull, in the order in which bots finish it. Of a new ship only the core, for as long as that lacks something. */
 export function queueOf(hull: Hull): Ghost[] {
   if (!hull.ghosts.length) return [];
   const key = [hull.foundation, ...[...hull.parts, ...hull.ghosts].map((m) => `${m.id}.${m.x}.${m.y}.${m.rot}.${m.priority}`), hull.parts.length].join();
   const old = known.get(hull);
-  if (old?.key === key) return old.list;
+  if (old?.key === key && old.ghosts.every((g, i) => g === hull.ghosts[i])) return old.list;
   const core = coreLeft(hull);
   const list = core?.length ? core : sequence(hull);
-  known.set(hull, { key, list });
+  known.set(hull, { key, ghosts: [...hull.ghosts], list });
   return list;
 }
 
@@ -114,23 +115,32 @@ export const freeAtDepot = (state: State, corp: Corp, claims: Claims, good: numb
 };
 
 /** Goods that are spoken for, by the hull they lie in, or at the depot. */
-export type Reserved = ReadonlyMap<number | 'depot', Bag>;
-const NONE: Reserved = new Map();
+export interface Reserved {
+  get(place: number | 'depot'): Bag | undefined;
+  values(): Iterable<Bag>;
+  /** What is set aside for each room of a core, by the number of the room. */
+  rooms: ReadonlyMap<number, Bag>;
+}
+const NONE: Reserved = Object.assign(new Map<number | 'depot', Bag>(), { rooms: new Map() });
 /**
  * What new ships still need for their core and nothing else may use. Every unit is held once, where it lies. It is
  * worked out from the plans and the stores each time, so it ends with the plan and there is nothing to save.
  */
 export function reservedFor(state: State, corp: Corp, claims: Claims): Reserved {
   let held: Map<number | 'depot', Bag> | null = null;
+  const rooms = new Map<number, Bag>();
   const hulls = hullsOf(state, corp.seat);
   for (const site of hulls) {
     const core = site.foundation && coreLeft(site);
     if (!core || !core.length) continue;
     const need = bag();
-    for (const ghost of core) {
+    const wants = core.map((ghost) => {
       const coming = claims.into.get(ghost.id);
-      wanting(state, ghost).forEach((n, g) => (need[g] += Math.max(0, n - (coming?.[g] ?? 0))));
-    }
+      const want = wanting(state, ghost).map((n, g) => Math.max(0, n - (coming?.[g] ?? 0)));
+      want.forEach((n, g) => (need[g] += n));
+      return want;
+    });
+    const all = [...need];
     const builders = neighbours(state, site).filter((h) => h.parts.length && calm(h));
     const from = new Set([site, ...builders, ...builders.flatMap((h) => neighbours(state, h))]);
     held ??= new Map();
@@ -149,8 +159,14 @@ export function reservedFor(state: State, corp: Corp, claims: Claims): Reserved 
       take(hull.id, (g) => free[g]);
     }
     if (builders.some((h) => atDepot(state, h))) take('depot', (g) => freeAtDepot(state, corp, claims, g));
+    const got = all.map((n, g) => n - need[g]);
+    core.forEach((ghost, i) => {
+      const mine = wants[i].map((n, g) => Math.min(n, got[g]));
+      mine.forEach((n, g) => (got[g] -= n));
+      rooms.set(ghost.id, mine);
+    });
   }
-  return held ?? NONE;
+  return held ? Object.assign(held, { rooms }) : NONE;
 }
 
 /** What bots of a hull may use to build something new: free goods aboard, in own ships beside it, and at the depot. */

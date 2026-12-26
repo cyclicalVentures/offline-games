@@ -9,6 +9,7 @@ import {
   boundsOf,
   isProject,
   boxOf,
+  REASONS,
   materials,
   type Pose,
   type ModuleType,
@@ -44,7 +45,7 @@ import { brass, coral, box, line, mint, frost, lettering, deckFont } from './atl
 import { button, icon, tool, esc } from './icons';
 import { botText, contents } from './presentation';
 import { paint } from './dom';
-import { bill, budget, lacking, needs, type Funds } from './parts';
+import { bill, budget, lacking, launchBill, launchNeeds, launchOf, needs, shortOf, type Funds, type Launch } from './parts';
 import { DRAFT, readDesign, sameRooms, type Design } from './designs';
 import { coverageOn, drawCoverage } from './coverage';
 import { drawPaths, hasCutOff, pathsKey, pathsOn } from './paths';
@@ -117,6 +118,8 @@ export class Editor {
   private laid = false;
   /** What is there to lay with, for as long as the design stays the same. */
   private purse?: { pieces: Piece[]; view: View; spare: Funds };
+  /** The core of a new ship, for as long as the design stays the same. */
+  private launch?: { pieces: Piece[]; core: Launch | null };
   info?: ModuleType;
   ghost?: Piece;
   pan = false;
@@ -172,12 +175,25 @@ export class Editor {
     cam.center = { x: x + w / 2, y: y + h / 2 + 0.3 };
     this.camera();
   }
+  /** What a new ship cannot work without. A ship that stands already has none to pay for. */
+  private get core() {
+    if (this.kind === 'refit') return null;
+    if (this.launch?.pieces !== this.pieces) this.launch = { pieces: this.pieces, core: launchOf(this.pieces, (this.view ?? HOME).project) };
+    return this.launch.core;
+  }
+  /** What the core still lacks in reach, in words. Nothing if the ship can be placed. */
+  get short() {
+    const { view, core } = this;
+    const lack = view && core ? shortOf(view, this.id, core) : {};
+    return Object.keys(lack).length ? contents(lack) : '';
+  }
   get issue() {
     const { plan, ship: s } = this;
     if (s && plan.stale(s)) return 'Hull changed. Reset the draft to get current rooms.';
     if (s && !s.still && this.kind === 'refit') return 'Stop this ship to apply changes.';
-    const invalid = validate(this.pieces, this.kind, this.plan.original).problem;
-    if (invalid) return invalid;
+    const { problem, warning } = validate(this.pieces, this.kind, this.plan.original);
+    if (problem) return problem;
+    if (this.view && this.kind !== 'refit' && this.pieces.length && !this.core) return warning || REASONS.coreApart;
     const { move } = plan.change;
     for (const m of move) if (this.lock(m)) return this.lock(m);
     return '';
@@ -497,22 +513,26 @@ export class Editor {
     const d = validate(this.pieces, this.kind, this.plan.original).report;
     const has = capacityOf(this.pieces, this.making(this.pieces));
     const { move, remove } = plan.change;
-    return (
-      (t
-        ? facts(t)
-        : `<h3>${esc(plan.name)}</h3>
+    const about = `<h3>${esc(plan.name)}</h3>
       <button type="button" class="row" data-do="capacity"><span><span class="${fewBots(has) ? 'gold' : ''}">${botsLine(has)}</span><br><span class="${lowPower(has) ? 'gold' : ''}">${powerLine(has)}</span></span>${icon('next')}</button>
-      <dl class="stats"><dt>Size</dt><dd>${d.mass} mass · ${d.storage} storage</dd></dl>`) +
+      <dl class="stats"><dt>Size</dt><dd>${d.mass} mass · ${d.storage} storage</dd></dl>`;
+    const warp = !view && (t ? isProject(t) : this.pieces.some((p) => isProject(p.type)));
+    const varies = warp ? '<p>The warp modules take different parts in every match.</p>' : '';
+    if (!t && this.kind !== 'refit') {
+      // What it takes to place it is what one comes here for.
+      const list = view ? launchBill(view, this.id, this.core, data, budget(view, this.id, plan).funds) : launchNeeds(this.core, data);
+      return list + varies + about + button('resetPlan', view ? 'Reset draft' : 'Undo all changes', 'clear', 'danger');
+    }
+    return (
+      (t ? facts(t) : about) +
       (view
-        ? bill(view, this.id, data, this.practice, budget(view, this.id, plan)[t ? 'spare' : 'funds']) +
+        ? bill(view, this.id, data, budget(view, this.id, plan)[t ? 'spare' : 'funds']) +
           (t && plan.change.add.length ? '<p>The rooms you already put on the grid are taken off first.</p>' : '')
         : needs(data)) +
-      (!view && (t ? isProject(t) : this.pieces.some((p) => isProject(p.type)))
-        ? '<p>The warp modules take different parts in every match.</p>'
-        : '') +
+      varies +
       (t || !(move.length + remove.length) ? '' : `<p>${move.length} moved at no cost · ${remove.length} removed.</p>`) +
       (t || !remove.length ? '' : `<p>Parts recovered · ${this.returns}<br>Parts and stock that won’t fit float beside the hull.</p>`) +
-      (t ? '' : button('resetPlan', view ? 'Reset draft' : 'Undo all changes', 'clear', 'danger'))
+      (t ? '' : button('resetPlan', 'Reset draft', 'clear', 'danger'))
     );
   }
   /** Bots, power and thrust of what is on the grid, in full. */
@@ -569,7 +589,7 @@ export class Editor {
       ${this.ship && !this.ship.still && this.kind === 'refit' ? button('stop', 'Stop', 'pause', 'danger') : ''}${button('leaveGrid', 'Back', 'back')}${
         home
           ? button('apply', 'Save', 'save', 'hot', !unsaved || (!!ghost && !this.laid))
-          : button('apply', this.kind === 'refit' ? 'Apply' : 'Position', 'check', 'hot', !!issue || !changed || (!!ghost && !this.laid) || busy)
+          : button('apply', this.kind === 'refit' ? 'Apply' : 'Position', 'check', this.short ? 'warn' : 'hot', !!issue || !changed || (!!ghost && !this.laid) || busy)
       }`,
     );
     paint(
@@ -703,6 +723,7 @@ export class Editor {
     this.hand.classList.toggle('bad', !!front && marked.has(mark(front)));
     const output = this.el.querySelector('output')!;
     const warning = this.tip || (this.busy ? '' : problem || (this.hint ? warn : this.issue || warn));
+    const short = warning || this.hint || this.current || this.select ? '' : this.short;
     output.classList.toggle('error', !!warning);
     // The text gives way to a part that is dragged to where it is.
     const { hover } = this;
@@ -720,9 +741,11 @@ export class Editor {
             ? this.group.size
               ? 'Drag a selected room to move all of them'
               : 'Tap rooms or draw a box around them'
-            : this.pan
-              ? 'Drag to pan'
-              : 'Drag a room · Pinch to zoom');
+            : short
+              ? 'To place it, bots still need ' + short.replaceAll(' · ', ', ')
+              : this.pan
+                ? 'Drag to pan'
+                : 'Drag a room · Pinch to zoom');
     if (ghost) output.title = contents(bomOf(ghost.type, (this.view ?? HOME).project));
   }
 }
