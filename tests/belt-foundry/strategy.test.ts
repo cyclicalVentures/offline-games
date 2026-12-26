@@ -90,7 +90,8 @@ describe('a second ship', () => {
     const [guard] = others(scene, ship);
     // It begins as a plan, and every piece of it comes out of the first ship.
     expect(guard.foundation || guard.parts.length < GUARD.modules.length).toBe(true);
-    scene.until(() => !guard.foundation && guard.parts.length === GUARD.modules.length, 2400);
+    scene.until(() => !guard.foundation && !guard.ghosts.length, 2400);
+    expect(guard.parts.length).toBe(GUARD.modules.length);
     expect(mind().guards).toBe(1);
     scene.until(() => scene.stock(guard, 'steel') >= 20, 1800);
     scene.run(1200);

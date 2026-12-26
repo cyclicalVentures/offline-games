@@ -20,7 +20,7 @@ import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
 import { hullsOf, planOf } from '../../src/games/belt-foundry/core/hull';
 import { perform } from '../../src/games/belt-foundry/core/orders';
 import { step } from '../../src/games/belt-foundry/core/step';
-import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
+import { GROWTH } from '../../src/games/belt-foundry/core/rivals/first/growth';
 import { crewOf } from '../../src/games/belt-foundry/core/staff';
 import type { Hull, Part, State } from '../../src/games/belt-foundry/core/state';
 import { SHIPS } from './flight-lab';

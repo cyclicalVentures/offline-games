@@ -3,6 +3,7 @@ import {
   GOODS,
   MODULES,
   TURN,
+  coreBill,
   cosine,
   distance,
   isProject,
@@ -44,8 +45,9 @@ const AGAIN = 6000;
 const PATIENCE = 2400;
 /** Steel its bots bring the second ship, whenever that has less than it needs for a fight. */
 export const STEEL = 60;
-/** How far it lets the main ship get away, and how close it goes. */
+/** How far it lets the main ship get away. As long as it is not finished, bots have to get across. */
 const LEASH = 75 * CELL;
+const SHORT = 45 * CELL;
 
 /**
  * Whether a second ship is worth its price now: somebody shoots at it, and its own ship has every gun, shield and plate
@@ -70,7 +72,10 @@ function* around({ view }: Survey, ship: OwnShipView, out: number, room: number)
   }
 }
 
-/** Lays the second ship out as soon as everything for it is aboard, and gives up on one that gets nowhere. */
+/** What has to be in reach before anybody may lay this ship out: its cabin, an airlock, quarters, a reactor, a thruster and the ways between them. */
+export const coreOfGuard = (project: View['project']): Stock => coreBill(GUARD.modules, project);
+
+/** Lays the second ship out as soon as its core is aboard. The rest comes while it is built. Gives up on one that gets nowhere. */
 export function layOut(s: Survey): Command[] {
   const { view, mind, id, ship, site, guard, steps, stock } = s;
   if (site) {
@@ -84,6 +89,7 @@ export function layOut(s: Survey): Command[] {
   if (guard || next?.step.name !== 'second ship' || ship.route.some((w) => w.kind !== 'mine')) return [];
   // Bots cannot build while the ship flies off.
   if (!ship.still) return [];
+  // What is still in the machines or in hands does not count, so it would be turned down and asked for again.
   const has = (Object.entries(next.bill) as [Good, number][]).every(
     ([g, n]) => (ship.cargo.stock[g] ?? 0) - (ship.cargo.held[g] ?? 0) >= n,
   );
@@ -136,7 +142,7 @@ const DUTY: Branches<Escort> = {
     const stop = ship.route.at(-1);
     const anchor = stop ? { x: stop.x, y: stop.y } : ship;
     const goal = own.route.at(-1) ?? own;
-    if (distance(goal.x, goal.y, anchor.x, anchor.y) < LEASH) return [];
+    if (distance(goal.x, goal.y, anchor.x, anchor.y) < (Object.keys(own.ghosts).length ? SHORT : LEASH)) return [];
     const [spot] = around(s, { ...ship, ...anchor }, ship.radius + 26 * CELL, own.radius + 5 * CELL);
     return flyTo(s, spot ?? { x: anchor.x + 40 * CELL, y: anchor.y });
   },

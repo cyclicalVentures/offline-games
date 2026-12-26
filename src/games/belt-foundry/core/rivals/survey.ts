@@ -17,7 +17,7 @@ import {
 } from '../../shared';
 import { choose, newGoal, type Goal } from './goals';
 import { designOf, fit, type Fit, type Step } from './growth';
-import { GUARD, STEEL, wantsGuard } from './guard';
+import { GUARD, STEEL, coreOfGuard, wantsGuard } from './guard';
 import { look, type Sight } from './sights';
 import { AMMO, armed, inTheOpen, type War } from './war';
 
@@ -181,18 +181,26 @@ export function survey(view: View, mind: Mind): Survey | null {
     step: { ...step, modules },
     bill: modules.reduce((sum, m) => addStock(sum, bomOf(m.type, view.project)), {} as Stock),
   }));
-  // A second ship when there is a reason for one, and first of all what a half built one still lacks.
+  // A second ship when there is a reason for one, and first of all what a half built one still lacks: its core, then the rest.
+  const second = (core: Stock, rest: Stock) => {
+    if (units(rest)) steps.unshift({ step: { name: 'rest of the second ship', modules: [] }, bill: rest });
+    if (units(core)) steps.unshift({ step: { name: 'second ship', modules: [] }, bill: core });
+  };
   if (site) {
-    const bill: Stock = {};
+    const core: Stock = {},
+      rest: Stock = {};
     for (const ghost of Object.values(site.ship.ghosts)) {
+      const bill = ghost.core ? core : rest;
       addStock(bill, ghost.wanting);
       addStock(bill, ghost.incoming, -1);
     }
-    steps.unshift({ step: { name: 'second ship', modules: [] }, bill });
-  } else if (!guard && wantsGuard(view, mind, ship)) {
+    second(core, rest);
+  } else if (guard && Object.keys(guard.ship.ghosts).length) second({}, guard.ship.shortfall);
+  else if (!guard && wantsGuard(view, mind, ship)) {
     const bill = GUARD.modules.reduce((sum, m) => addStock(sum, bomOf(m.type, view.project)), { steel: AMMO } as Stock);
     if (affordable(bill, steps.reduce((sum, more) => addStock(sum, more.bill), {} as Stock))) {
-      steps.unshift({ step: { name: 'second ship', modules: [] }, bill });
+      const core = coreOfGuard(view.project);
+      second(core, addStock({ ...bill }, core, -1));
       mind.wish ||= view.tick;
       // It takes too long. The project cannot wait for it.
       if (view.tick - mind.wish > 1800) Object.assign(mind, { laid: view.tick, wish: 0 });

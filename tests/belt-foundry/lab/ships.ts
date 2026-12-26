@@ -28,6 +28,8 @@ export const LETTERS: Record<ModuleType, string> = {
   reactor: 'R',
   batteryRoom: 'E',
   thruster: 'T',
+  mediumThruster: 't',
+  largeThruster: 'U',
   drill: 'D',
   fab1: '1',
   fab2: '2',

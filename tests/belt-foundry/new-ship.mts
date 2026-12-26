@@ -11,7 +11,7 @@ import { problems } from '../../src/games/belt-foundry/core/audit';
 import { hullsOf } from '../../src/games/belt-foundry/core/hull';
 import { perform } from '../../src/games/belt-foundry/core/orders';
 import { step } from '../../src/games/belt-foundry/core/step';
-import { GUARD } from '../../src/games/belt-foundry/core/rivals/guard';
+import { GUARD } from '../../src/games/belt-foundry/core/rivals/first/guard';
 import { MAIN, MAIN_BOW, WARDEN, WARDEN_BOW, draw, wrong } from './lab/ships';
 import { Scene } from './scene';
 

@@ -1,4 +1,4 @@
-import { MODULES, PROJECT, RAW, expand, isProtected, units, type ModuleType, type OwnShipView, type Stock } from '../../../src/games/belt-foundry/shared';
+import { GOODS, MODULES, PROJECT, RAW, bomOf, expand, isProtected, units, type Good, type ModuleType, type OwnShipView, type Stock } from '../../../src/games/belt-foundry/shared';
 import { cargoOf, defOf, planOf, steerable, working } from '../../../src/games/belt-foundry/core/hull';
 import { STEEL } from '../../../src/games/belt-foundry/core/bag';
 import { decide, newMind, type Mind } from '../../../src/games/belt-foundry/core/rivals/first';
@@ -68,6 +68,14 @@ export interface RaceReport extends MatchReport {
     /** Project modules it had at the end, and the most it ever had. */
     project: number;
     waits: Waits;
+    /** When it first had a machine, a gun, a module of the project and so on, in ticks. */
+    stages: Record<string, number>;
+    /** Every 5 minutes: all it owns in units of ore, how much of that is in the project and how much in arms. */
+    wealth: { all: number; project: number; arms: number }[];
+    /** By 10 minutes: share of the time its fabricators ran, its drills cut, and its ship flew. */
+    phases: { looks: number; fabs: number; running: number; cutting: number; flying: number }[];
+    /** Seconds in which a second ship was next and still lacked something for its core, and the same split of what went on meanwhile. */
+    company: { waited: number; running: number; fabs: number; cutting: number; flying: number; still: number };
   }[];
 }
 export interface RaceJob {
@@ -83,6 +91,10 @@ const SCRIPTS: Record<string, keyof typeof PLANS> = { H: 'raider', B: 'beams', E
 /** Seats whose fights are led by the game's own code. */
 const OWN = new Set(['r', 'n']);
 const typeCost = (t: ModuleType) => cost(t);
+/** Ore that goes into one unit of a good. Twelve at a time, so that no part of a batch gets lost. */
+const IN_ORE = Object.fromEntries(GOODS.map((g) => [g, units(expand({ [g]: 12 }).raw) / 12])) as Record<Good, number>;
+const inOre = (stock: Stock) => (Object.entries(stock) as [Good, number][]).reduce((n, [g, k]) => n + k * IN_ORE[g], 0);
+const ARMS = new Set<string>(['cannon', 'heavyCannon', 'beam', 'heavyBeam', 'shield', 'heavyShield', 'interceptor', 'plating', 'wedge']);
 
 export function race({ seed, lineup: seated, minutes, peek }: RaceJob): RaceReport {
   const lineup = turned(seated, seed);
@@ -90,7 +102,7 @@ export function race({ seed, lineup: seated, minutes, peek }: RaceJob): RaceRepo
   [...lineup].forEach((c, seat) => {
     if (SCRIPTS[c]) players.set(seat, newPlayer(PLANS[SCRIPTS[c]]));
   });
-  const each = [...lineup].map(() => ({ destroyed: 0, value: 0, silenced: 0, back: [] as number[], open: 0, steel: 0, crippled: 0, reliefs: 0, second: 0, raids: 0, guns: 0, firstGun: null as number | null, project: 0, waits: {} as Waits }));
+  const each = [...lineup].map(() => ({ destroyed: 0, value: 0, silenced: 0, back: [] as number[], open: 0, steel: 0, crippled: 0, reliefs: 0, second: 0, raids: 0, guns: 0, firstGun: null as number | null, project: 0, waits: {} as Waits, stages: {} as Record<string, number>, wealth: [] as RaceReport['each'][number]['wealth'], phases: [] as RaceReport['each'][number]['phases'], company: { waited: 0, running: 0, fabs: 0, cutting: 0, flying: 0, still: 0 } }));
   const fights: Fight[] = [];
   const open = new Map<number, { fight: Fight; mine: Watch; other: Watch; since: number }>();
   const could = [...lineup].map(() => false);
@@ -100,6 +112,59 @@ export function race({ seed, lineup: seated, minutes, peek }: RaceJob): RaceRepo
   let end: State | null = null;
   const main = (state: State, seat: number) =>
     state.hulls.filter((h) => h.owner === seat && h.parts.length).reduce<Hull | null>((best, h) => (!best || h.parts.length > best.parts.length ? h : best), null);
+  /** How far one of them has come. */
+  const stage = (state: State, seat: number, e: (typeof each)[0]) => {
+    const own = state.hulls.filter((h) => h.owner === seat && h.parts.length);
+    const best = main(state, seat);
+    const count = new Map<string, number>();
+    for (const p of best?.parts ?? []) count.set(p.type, (count.get(p.type) ?? 0) + 1);
+    const has = (t: string) => count.get(t) ?? 0;
+    const first = (name: string, is: unknown) => is && (e.stages[name] ??= state.tick);
+    const project = PROJECT.filter((t) => has(t)).length;
+    first('first fabricator', has('fab1'));
+    first('fabricator II', has('fab2'));
+    first('fabricator III', has('fab3'));
+    first('4 fabricators', has('fab1') + has('fab2') + has('fab3') >= 4);
+    first('second reactor', has('reactor') >= 2);
+    first('20 bots', has('quarters') >= 2);
+    first('second drill', has('drill') >= 2);
+    first('gun and shield', (has('cannon') || has('heavyCannon')) && has('shield'));
+    first('armor and two guns', has('cannon') + has('heavyCannon') >= 2 && has('plating') >= 8);
+    first('second ship', own.filter((h) => !h.foundation).length > 1);
+    for (const n of [1, 2, 3]) first(`project ${n}`, project >= n);
+    const phase = (e.phases[Math.floor(state.tick / 6000)] ??= { looks: 0, fabs: 0, running: 0, cutting: 0, flying: 0 });
+    const fabs = best?.parts.filter((p) => p.fab) ?? [];
+    const running = fabs.filter((p) => p.fab!.left).length;
+    const cutting = best?.parts.some((p) => p.type === 'drill' && p.dig) ? 1 : 0;
+    const flying = !cutting && best?.route.length ? 1 : 0;
+    const add = (to: { fabs: number; running: number; cutting: number; flying: number }) => {
+      to.fabs += fabs.length;
+      to.running += running;
+      to.cutting += cutting;
+      to.flying += flying;
+    };
+    phase.looks++;
+    add(phase);
+    const { wish } = (state.corps[seat].mind ?? {}) as { wish?: number };
+    if (wish) {
+      e.company.waited++;
+      add(e.company);
+      if (!cutting && !flying) e.company.still++;
+    }
+    if (state.tick % 3000 && !state.result) return;
+    const worth = { all: 0, project: 0, arms: 0 };
+    for (const h of own) {
+      const cargo = cargoOf(h);
+      worth.all += inOre(Object.fromEntries(GOODS.map((g, i) => [g, cargo[i]])));
+      for (const p of h.parts) {
+        const n = inOre(bomOf(p.type, state.project));
+        worth.all += n;
+        if (PROJECT.includes(p.type as never)) worth.project += n;
+        if (ARMS.has(p.type)) worth.arms += n;
+      }
+    }
+    e.wealth.push({ all: Math.round(worth.all), project: Math.round(worth.project), arms: Math.round(worth.arms) });
+  };
   const report = playMatch({
     seed,
     seats: lineup.length,
@@ -154,6 +219,7 @@ export function race({ seed, lineup: seated, minutes, peek }: RaceJob): RaceRepo
           if (best && !isProtected(state.world, best)) e.open++;
           if (best) e.steel += cargoOf(best)[STEEL];
           could[seat] = can;
+          stage(state, seat, e);
         });
       }
       // Every 20 seconds: what does the next step wait for?
