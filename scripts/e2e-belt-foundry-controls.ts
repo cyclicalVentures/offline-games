@@ -38,7 +38,7 @@ async function play(p: Page, name: string) {
   await solo(p, 7, 0);
   await observe(p);
   for (const panel of ['systems', 'cargo', 'ships', 'route', 'race', 'alerts', 'menu', 'depot']) {
-    if (panel === 'depot') await key('find');
+    if (panel === 'depot') await key('resources');
     // The smallest phones have it in the menu.
     if (panel === 'alerts' && !(await action(p, panel).first().isVisible())) await key('menu');
     await key(panel);
@@ -50,6 +50,17 @@ async function play(p: Page, name: string) {
   await key('rename');
   await look('rename', false);
   await key('close');
+  await key('resources');
+  await look('resources');
+  await key('resource:steel');
+  await look('good', false);
+  await ringed(p, 'good');
+  await key('leaveMarket');
+  await key('pause');
+  await look('paused');
+  await ringed(p, 'paused', 2);
+  await key('resume');
+  await p.locator('.holding .hold').waitFor({ state: 'hidden' });
 
   // A fabricator, and what it can make.
   await key('build');
@@ -208,7 +219,8 @@ async function play(p: Page, name: string) {
   await key('leaveGrid');
 
   // The market. Each type of order shows its own fields.
-  await key('exchange');
+  await key('resources');
+  await key('floor:market');
   await key('good:steel');
   await key('side:buy');
   await look('ticket');
@@ -270,6 +282,27 @@ async function play(p: Page, name: string) {
   await action(p, 'deleteSlot:0').waitFor({ state: 'hidden' });
   await key('back');
 
+  // Blueprints without a match: the builder, a name, the list and its question.
+  await key('workshop');
+  await look('blueprints-empty', false);
+  await key('newDesign');
+  await look('workshop');
+  await key('designs');
+  await p.locator('[name=designName]').fill('Mole');
+  await look('blueprint-name');
+  await ringed(p, 'blueprint-name');
+  await key('saveDesign');
+  await key('materials');
+  await look('blueprint-parts', false);
+  await key('close');
+  await key('leaveGrid');
+  await look('blueprints');
+  await p.locator('[data-do^=dropDesign]').first().tap();
+  await look('blueprint-question');
+  await key('keepDesign');
+  await p.locator('[data-do^=openDesign]').first().waitFor();
+  await key('home');
+
   // Pairing, from the game and from the lobby on the game picker.
   const dialog = p.locator('dialog.ll-pair[open]');
   const cancel = dialog.getByRole('button', { name: 'Cancel' });
@@ -322,6 +355,49 @@ async function play(p: Page, name: string) {
   await p.locator('[data-role=forget]').tap();
   await dialog.getByRole('button', { name: 'Forget' }).tap();
   await p.locator('[data-role=allow]').waitFor();
+
+  // A saved game of the other app: another name, and away with it. Its own program is not needed here.
+  await p.route('**/src/library/packages.ts*', async (route) => {
+    const answer = await route.fetch();
+    const body = (await answer.text()).replace('export async function installed(', 'export const installed = async () => true;\nasync function unused(');
+    await route.fulfill({ response: answer, body });
+  });
+  await p.goto(url);
+  await p.evaluate(async (path) => {
+    const { newTable, commit } = (await import(path)) as typeof import('../src/library/saves');
+    const ann = { id: 'a', name: 'Ann', isHost: true, isBot: false, isConnected: true };
+    const gameState = {
+      roomCode: 'LOCAL', status: 'playing', players: [ann], phase: 'ROLL', currentPlayerId: 'a', turnOrder: ['a'],
+      hexes: [1], vertices: {}, edges: {}, devCardDeckCount: 0, log: [],
+    };
+    const state = { gameState, onlineLobby: null, onlineRole: null, localPlayerId: 'a', gameMode: 'hotseat', devCardDeckOrder: [], chatMessages: [] };
+    commit(newTable('local', '', ''), state, 1);
+  }, '/src/library/saves.ts');
+  await p.goto(url + '?game=catan-web');
+  const saved = p.locator('[data-save]');
+  await saved.waitFor();
+  await styled(p, 'saved games');
+  await p.locator('[data-role=rename]').tap();
+  await dialog.locator('input').fill('Never mind');
+  await styled(p, 'name');
+  await cancel.tap();
+  await dialog.waitFor({ state: 'hidden' });
+  assert.match(await saved.innerText(), /^Catan/);
+  await p.locator('[data-role=rename]').tap();
+  await dialog.locator('input').fill('First voyage');
+  await shot(p, name + '-name');
+  await p.keyboard.press('Enter');
+  await saved.getByText('First voyage').waitFor();
+  await p.locator('[data-role=delete]').tap();
+  await dialog.waitFor();
+  await styled(p, 'delete a saved game');
+  await shot(p, name + '-delete-saved');
+  await cancel.tap();
+  await dialog.waitFor({ state: 'hidden' });
+  assert.equal(await saved.count(), 1);
+  await p.locator('[data-role=delete]').tap();
+  await dialog.getByRole('button', { name: 'Delete' }).tap();
+  await saved.waitFor({ state: 'detached' });
 }
 
 const errors: string[] = [];
