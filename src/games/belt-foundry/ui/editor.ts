@@ -397,7 +397,9 @@ export class Editor {
     this.show();
     this.refresh();
   }
-  pickPart(t: ModuleType, drag: boolean) {
+  pickPart(kind: ModuleType, drag: boolean) {
+    // From the page of a room with an old size as well. What is built now has the present one.
+    const t = nowadays(kind);
     const piece = suggested(t, this.pieces, this.preferred?.type === t ? this.preferred : undefined);
     this.select = false;
     this.group = new Set();
