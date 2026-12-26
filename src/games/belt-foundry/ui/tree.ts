@@ -1,5 +1,8 @@
-import { CELL, GROUPS, GROUP_NAMES, MODULES, MODULE_TYPES, TURN, bomOf, type Family, type ModuleGroup, type ModuleType, type View } from '../shared';
+import { GOOD_INFO, GROUPS, GROUP_NAMES, MODULES, MODULE_TYPES, bomOf, type Family, type Good, type ModuleGroup, type ModuleType, type View } from '../shared';
 import { badge, stamp, stockKinds } from './atlas';
+import { lacking, type Funds } from './parts';
+import { effect, needsLine, span } from './stats';
+export { span } from './stats';
 import { esc, icon, tool, type Icon } from './icons';
 
 const icons: Record<ModuleGroup, Icon> = {
@@ -64,32 +67,34 @@ export function thumbnail(t: ModuleType) {
   return `<img width="42" height="42" draggable="false" alt="" src="${url}">`;
 }
 
-/** How far a gun reaches and turns, or what a shield covers. In a few characters. */
-export function span(t: ModuleType) {
-  const { weapon, shield } = MODULES[t];
-  if (weapon) return `${weapon.range / CELL} cells · ${Math.round((weapon.arc * 720) / TURN)}°`;
-  return shield ? `covers ${shield.radius / CELL} cells` : '';
-}
-
-function leaf(t: ModuleType, view: View, active: boolean) {
+const amounts = (word: string, list: [Good, number][]) =>
+  list.length ? `<i>${word}</i>${list.map(([g, n]) => `<span>${badge(g)}${n}</span>`).join('')}` : '';
+const spoken = (word: string, list: [Good, number][]) =>
+  list.length ? '. ' + word + ' ' + list.map(([g, n]) => n + ' ' + GOOD_INFO[g].name).join(', ') : '';
+/** A narrow list may break the line before a bracket, not inside it. */
+const together = (text: string) => text.replace(/\(.*?\)/g, (part) => part.replaceAll(' ', '\u00a0'));
+function leaf(t: ModuleType, view: Pick<View, 'project'>, active: boolean, spare?: Funds) {
   const { name, size, w, h } = MODULES[t];
   const cost = bomOf(t, view.project);
   const goods = stockKinds(cost)
     .map((g) => '<span>' + badge(g) + cost[g] + '</span>')
     .join(' ');
-  const reach = span(t);
-  return `<div class="partrow"><button type="button" data-part="${t}" data-do="part:${t}" aria-label="${esc(name)}" class="${active ? 'active' : ''}">${thumbnail(t)}<b>${esc(size ?? name)}</b> <small>${w}×${h}</small>${reach ? ` <small class="span">${reach}</small>` : ''}<span class="cost">${goods}</span></button>
+  const [does, reach] = [effect(t), span(t)];
+  const { missing, bring } = spare ? lacking(cost, spare) : { missing: [], bring: [] };
+  const short = !!(missing.length || bring.length);
+  return `<div class="partrow${short ? ' short' : ''}"><button type="button" data-part="${t}" data-do="part:${t}" aria-label="${esc(name + spoken('Missing', missing) + spoken('Bring', bring))}" class="${active ? 'active' : ''}">${thumbnail(t)}<b>${esc(size ?? name)}</b> <small>${w}×${h}</small>${does ? ` <small class="does">${together(does)}</small>` : ''}<span class="cost runs">${needsLine(t)}${reach ? `<span>${reach}</span>` : ''}</span><span class="cost">${goods}</span>${short ? `<span class="cost lacks">${amounts('Missing', missing)}${amounts('Bring', bring)}</span>` : ''}</button>
       ${tool('partInfo:' + t, 'About ' + name, 'info', 'plain')}</div>`;
 }
-function branch(f: Folder, view: View, opened: ReadonlySet<string>, active?: ModuleType): string {
+function branch(f: Folder, view: Pick<View, 'project'>, opened: ReadonlySet<string>, active?: ModuleType, spare?: Funds): string {
   const open = opened.has(f.key);
   const sizes = f.parts.map((t) => MODULES[t].size).filter(Boolean);
   const inside = open
-    ? f.folders.map((k) => branch(k, view, opened, active)).join('') + f.parts.map((t) => leaf(t, view, t === active)).join('')
+    ? f.folders.map((k) => branch(k, view, opened, active, spare)).join('') + f.parts.map((t) => leaf(t, view, t === active, spare)).join('')
     : '';
   return `<div class="limb" data-key="${f.key}"><button type="button" class="branch ${open ? 'active' : ''}" data-do="${f.key}" aria-expanded="${open}">${icon('next')}${
     f.icon ? icon(f.icon) : thumbnail(f.parts[0])
   }<span>${f.name}${sizes.length && !open ? `<small>${sizes.join(' · ')}</small>` : ''}</span></button>${open ? `<div class="twigs">${inside}</div>` : ''}</div>`;
 }
-export const tree = (view: View, opened: ReadonlySet<string>, active?: ModuleType) =>
-  folders.map((f) => branch(f, view, opened, active)).join('');
+/** `spare` is what is left to build with. Without it, as outside of a match, nothing is marked as too dear. */
+export const tree = (view: Pick<View, 'project'>, opened: ReadonlySet<string>, active?: ModuleType, spare?: Funds) =>
+  folders.map((f) => branch(f, view, opened, active, spare)).join('');

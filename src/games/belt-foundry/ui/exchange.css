@@ -117,8 +117,8 @@
   .bf .exchange {
     grid-template-columns: 1fr;
   }
-  .bf .exchange.focused .listing,
-  .bf .exchange:not(.focused) .detail {
+  .bf .exchange.focused > section.listing,
+  .bf .exchange:not(.focused) > section.detail {
     display: none;
   }
   .bf .list-back {

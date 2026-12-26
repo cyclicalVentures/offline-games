@@ -153,7 +153,7 @@ export class Exchange {
       }</div>`;
     return `<div class="row book-title"><h3>Order book</h3><span>Spread &nbsp;${bestAsk && bestBid ? fmt(bestAsk - bestBid) : '—'}</span></div>
       <div class="depth">${side(item.bids, false)}${side(item.asks, true)}</div>
-      <div class="more-depth">${button('recipe:' + item.id, 'Production chain', 'layers')}</div>`;
+      <div class="more-depth">${button('resource:' + item.id, 'What it is and how to make it', 'info')}</div>`;
   }
   history(item: Instrument) {
     const volume = item.book.volume;
@@ -266,7 +266,7 @@ export class Exchange {
     const last = item.tape.at(-1);
     const ticket = this.tab === 'ticket';
     return `<section class="exchange ${this.focus ? 'focused' : ''} ${ticket ? 'trading' : ''}" data-key="trade">
-    <section class="listing"><div class="row"><h2>Exchange</h2>${button('portfolio', 'Portfolio', 'cargo')}</div>
+    <section class="listing"><div class="row"><h2>At the depot</h2>${button('portfolio', 'Your account', 'cargo')}</div>
     <div class="stockhead"><span>Resource</span><span>Stock · Held</span><span>Bid</span><span>Ask</span><span>Trades</span></div>
     <div class="scroll">${items
       .map(

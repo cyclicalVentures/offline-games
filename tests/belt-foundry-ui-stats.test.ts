@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest';
+import { CELL, MODULES, MODULE_TYPES, RECIPES, STARTER, TICK_RATE, TURN, type ModuleDef, type ModuleType, type Placed } from '../src/games/belt-foundry/shared';
+import { manned } from '../src/games/belt-foundry/core/staff';
+import { batchEnergy, crew, dps, effect, holds, needsLine, operators, power, statRows } from '../src/games/belt-foundry/ui/stats';
+import { facts } from '../src/games/belt-foundry/ui/editor';
+import { Scene, at } from './belt-foundry/scene';
+
+const def = (t: ModuleType) => MODULES[t] as ModuleDef;
+const row = (t: ModuleType, name: string) => statRows(t).find(([n]) => n === name)?.[1];
+
+describe('what a card says about a room', () => {
+  it('names damage for each shot and for each second, light and heavy', () => {
+    expect(effect('cannon')).toBe('40 damage/shot (20 DPS)');
+    expect(effect('heavyCannon')).toBe('150 damage/shot (37.5 DPS)');
+    expect(effect('beam')).toBe('24 damage/shot (16 DPS)');
+    expect(effect('heavyBeam')).toBe('120 damage/shot (40 DPS)');
+  });
+  it('does not call a defence a weapon', () => {
+    expect(effect('interceptor')).toBe('Stops a cannon shot every 1.5 s');
+    expect(effect('shield')).toBe('Soaks up 133 damage when full');
+    expect(effect('heavyShield')).toBe('Soaks up 480 damage when full');
+    for (const t of ['interceptor', 'shield', 'heavyShield'] as const) expect(facts(t)).not.toContain('DPS');
+    for (const t of ['cannon', 'heavyCannon', 'beam', 'heavyBeam'] as const) expect(facts(t)).toContain('DPS is damage a second');
+  });
+  it('tells power by what really uses it', () => {
+    const lines: Partial<Record<ModuleType, [string, string]>> = {
+      command: ['3 energy/s all the time', '1 operator, all the time'],
+      radar: ['6 energy/s all the time', '1 operator, all the time'],
+      reactor: ['Makes 90 energy/s and uses none', '1 operator, all the time'],
+      thruster: ['20 energy/s at full push', 'Needs no operator'],
+      drill: ['15 energy/s while it works', '1 operator, only while it works'],
+      fab1: ['12 energy/s while it works', '1 operator, only while it works'],
+      fab2: ['18 energy/s while it works', '2 operators, only while it works'],
+      fab3: ['25 energy/s while it works', '2 operators, only while it works'],
+      cannon: ['5 energy a shot', '1 operator, only in a fight'],
+      heavyCannon: ['15 energy a shot', '2 operators, only in a fight'],
+      beam: ['25 energy a shot', '1 operator, only in a fight'],
+      heavyBeam: ['110 energy a shot', '2 operators, only in a fight'],
+      interceptor: ['5 energy a shot', '1 operator, only in a fight'],
+      shield: ['6 energy for each damage it takes', '1 operator, only in a fight'],
+      heavyShield: ['5 energy for each damage it takes', '1 operator, only in a fight'],
+      warpCore: ['10 energy/s all the time', '2 operators, all the time'],
+      manifold: ['10 energy/s all the time', '2 operators, all the time'],
+      warpGnc: ['10 energy/s all the time', '2 operators, all the time'],
+    };
+    for (const t of MODULE_TYPES) expect([t, power(t), crew(t)]).toEqual([t, ...(lines[t] ?? ['Needs no power', 'Needs no operator'])]);
+  });
+  it('agrees with the catalogue for every room, and says so where nothing is needed', () => {
+    for (const t of MODULE_TYPES) {
+      const d = def(t);
+      expect(operators(t)).toBe(d.posts?.length ?? 0);
+      expect(holds(t)).toBe(d.energy?.store ?? d.reactor?.store ?? 0);
+      if (d.weapon) expect(dps(t)).toBe(d.weapon.damage / d.weapon.reload);
+      if (!d.energy && !d.reactor && !d.posts) expect(needsLine(t)).toBe('<span>No power, no operator</span>');
+      expect(row(t, 'Size')).toBe(`${d.w} × ${d.h} cells · ${d.mass} mass`);
+      expect(facts(t)).not.toMatch(/undefined|NaN/);
+    }
+    expect(effect('quarters')).toBe('Home for 10 bots');
+    expect(effect('storage')).toBe('Holds 240 units');
+    expect(row('cannon', 'Ammunition')).toBe('1 steel a shot · holds 20');
+    expect(row('beam', 'Ammunition')).toBe('None, only energy');
+    expect(batchEnergy('fab1', 'steel')).toBe('72');
+    expect(batchEnergy('fab3', 'steel')).toBe('150');
+  });
+});
+
+describe('the same numbers in a running match', () => {
+  const front = STARTER.modules.filter((m) => m.type !== 'drill');
+  const guns = ['cannon', 'heavyCannon', 'beam', 'heavyBeam'] as const;
+  it.each(guns)('come out of a %s that has all it needs', (type) => {
+    const s = new Scene({ players: 2 });
+    for (const hull of s.state.hulls) hull.stance = 'hold';
+    const mine: Placed[] = [...front, at('corridor', 2, 0), at('corridor', 2, -1), at(type, 3, 0)];
+    const a = s.ship(mine, { cargo: { steel: 40 } });
+    Object.assign(a, { x: 0, y: 300 * CELL, heading: 0, stance: 'hold' });
+    const wall = Array.from({ length: 6 }, (_, y) => at('plating', 3, y - 3));
+    const b = s.ship([...front, ...wall], { seat: 1 });
+    Object.assign(b, { x: 26 * CELL, y: 300 * CELL, heading: TURN / 2, stance: 'hold' });
+    s.run(80);
+    s.ok({ type: 'attack', ship: a.id, target: b.id, module: s.part(b, 'plating').id });
+    const gun = s.part(a, type);
+    const w = def(type).weapon!;
+    s.until(() => manned(s.state, gun), 600);
+    const fired: number[] = [];
+    let last = 0;
+    s.until(() => {
+      // Nothing may run out: the card promises what it does with everything at hand.
+      s.state.ledger.energyMade += def(type).energy!.store - gun.energy;
+      gun.energy = def(type).energy!.store;
+      for (const hurt of b.parts) hurt.hp = def(hurt.type).integrity;
+      for (const shot of s.state.shots)
+        if (shot.owner === 0 && shot.id > last) {
+          last = shot.id;
+          fired.push(shot.fired);
+          expect(shot.damage).toBe(w.damage);
+        }
+      return fired.length >= 5;
+    }, 900);
+    const gaps = fired.slice(1).map((t, i) => t - fired[i]);
+    expect(gaps).toEqual(gaps.map(() => w.reload * TICK_RATE));
+    expect((w.damage * TICK_RATE) / gaps[0]).toBeCloseTo(dps(type), 9);
+  });
+  it('batches draw what the page says', () => {
+    expect(RECIPES.steel.seconds * def('fab1').energy!.use).toBe(72);
+  });
+});

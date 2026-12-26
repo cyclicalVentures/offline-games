@@ -1,4 +1,4 @@
-import { MAX_RIVALS, type BeltSession, type SaveSlot } from '../shared';
+import { MAX_HUMANS, MAX_RIVALS, type BeltSession, type LobbySeat, type SaveSlot } from '../shared';
 import { keepScreenAwake } from '../../../transport/wifi/awake';
 import { Bridge } from './bridge';
 import { button, esc, tool } from './icons';
@@ -6,6 +6,19 @@ import { displayTime, words } from './presentation';
 import { paint } from './dom';
 import { tabs } from './widgets';
 import { ask } from './ask';
+
+const place = (s: LobbySeat) =>
+  s.presence === 'away'
+    ? 'In another app'
+    : s.presence === 'joining'
+      ? 'Connecting…'
+      : !s.connected
+        ? 'Waiting'
+        : s.ready
+          ? 'Ready'
+          : s.host && !s.you
+            ? 'Host'
+            : 'Not ready yet';
 
 // The simulation stays off the title screen.
 const sessions = () => import('../net/index.ts');
@@ -53,7 +66,7 @@ export class Launcher {
     paint(
       this.el,
       `<main class="menu-bg setup"><section class="window pad stack">
-      <div class="row"><h2>${this.restoredGuest ? 'Rejoin match' : this.seat ? 'Match setup' : 'Saved matches'}</h2>${tool('back', 'Back', 'close')}</div>
+      <div class="row"><h2>${this.restoredGuest ? 'Rejoin match' : this.seat ? { solo: 'Solo game', host: 'Host a match', guest: 'Join a match' }[this.seat.mode] : 'Saved matches'}</h2>${tool('back', 'Back', 'close')}</div>
       <div class="stack scroll">${body}</div>
       <div role="alert">${esc(this.error || problem)}</div>${actions}</section></main>`,
     );
@@ -131,39 +144,72 @@ export class Launcher {
     const host = mode !== 'guest',
       solo = mode === 'solo';
     const paired = solo || link.state === 'connected';
-    const busyPairing = link.state === 'pairing' || link.state === 'syncing';
+    const pairing = link.state === 'pairing';
+    const guests = l.seats.filter((s) => !s.host && s.presence !== 'gone');
+    const { nearby } = link;
+    // Everybody else is connected to that phone and not to this one.
+    const centre = host && !solo ? nearby.find((n) => n.centre) : undefined;
+    const row = (name: string, note: string, tone: string) =>
+      `<div class="row"><span class="cut">${esc(name)}</span><b class="${tone}">${esc(note)}</b></div>`;
+    const seats = l.seats.filter((s) => s.you || s.host || s.presence !== 'gone' || this.restoredGuest);
+    const free = MAX_HUMANS - 1 - guests.length;
+    const hint = solo
+      ? ''
+      : centre && !guests.length
+        ? `This phone joined ${centre.name}’s lobby. If more people play, ${centre.name} should host.`
+        : host
+          ? nearby.length
+            ? 'They only need to open Belt Foundry and tap Join.'
+            : guests.length
+              ? ''
+              : 'Up to three friends can join. Add their phones here or in the Wi-Fi lobby.'
+          : paired
+            ? ''
+            : nearby.length
+              ? `Connected to ${nearby[0].name}. Waiting for them to ${this.restoredGuest ? 'open this match' : 'host'}.`
+              : 'Pair with the host’s phone. Both need the same Wi-Fi or hotspot.';
     const options = host
-      ? `<small>Rival corporations mine, trade and compete to power the project.</small>
-      <div class="row">Rival corporations ${tabs('rivals', Object.fromEntries(Array.from({ length: MAX_RIVALS + 1 }, (_, i) => [i, String(i)])), String(rivals))}</div>
+      ? `<div class="row">Rivals ${tabs('rivals', Object.fromEntries(Array.from({ length: MAX_RIVALS + 1 }, (_, i) => [i, String(i)])), String(rivals))}</div>
       <label class="row">Map seed <input name="seed" inputmode="numeric" maxlength="10" placeholder="Random" value="${esc(this.seed)}"></label>`
       : paired
-        ? `<span>Rival corporations · ${rivals}</span>`
+        ? `<span>Rivals · ${rivals}</span>`
         : '';
+    const adding = host && !solo && free > nearby.length;
+    // Why it cannot start yet, and who everybody waits for.
+    const late = l.seats.filter((s) => !s.you && s.presence !== 'gone' && !(s.ready && s.connected)).map((s) => s.name);
+    const wait =
+      !host || solo
+        ? paired && !solo && mine?.ready
+          ? 'Waiting for the host to start.'
+          : ''
+        : !guests.length
+          ? 'Waiting for a friend to join.'
+          : late.length
+            ? `Waiting for ${late.length > 1 ? late.slice(0, -1).join(', ') + ' and ' : ''}${late[late.length - 1]}.`
+            : mine?.ready
+              ? ''
+              : 'Everybody else is ready.';
+    const add = (label: string, tone: string) =>
+      button('pair', pairing ? 'Pairing…' : label, 'link', tone, this.busy || pairing);
     this.window(
       `
-      <div class="row"><h3>${solo ? 'Solo' : host ? 'Host over Wi-Fi' : this.restoredGuest ? 'Your saved seat' : 'Join over Wi-Fi'}</h3><span>${solo ? 'On this phone' : words(link.state)}</span></div>
-      ${l.seats.map((s) => `<div class="row"><span>${esc(s.name)}${s.you ? ' · You' : ''}</span><b class="${s.ready ? 'mint' : 'sky'}">${s.ready ? 'Ready' : s.connected ? 'Connected' : 'Waiting'}</b></div>`).join('')}
+      ${solo ? '' : seats.map((s) => row(s.name + (s.you ? ' · You' : ''), place(s), s.ready ? 'mint' : 'sky')).join('')}
+      ${host && !solo ? nearby.map((n) => row(n.name, 'In the lobby', 'sky')).join('') : ''}
+      ${hint ? `<p>${esc(hint)}</p>` : ''}
+      ${adding && !guests.length && !nearby.length ? add('Add a phone', '') : ''}
       ${options}
-      ${!paired && !link.problem ? '<p>' + (this.restoredGuest ? 'Have the host reopen this match, then pair again.' : 'Connect both phones to the same Wi-Fi or hotspot.') + '</p>' : ''}`,
-      `<div class="actions">${
-        paired
-          ? (!solo
-              ? button(
-                  'ready',
-                  mine?.ready ? 'Unready' : 'Ready',
-                  'check',
-                  mine?.ready ? 'active' : 'go',
-                  this.busy,
-                )
+      ${adding && (guests.length || nearby.length) ? add('Add another phone', '') : ''}`,
+      `${wait ? `<small class="wait" role="status">${esc(wait)}</small>` : ''}<div class="actions">${
+        solo
+          ? button('start', 'Start match', 'play', 'hot', this.busy)
+          : (host || paired
+              ? button('ready', mine?.ready ? 'Not ready' : 'Ready', 'check', mine?.ready ? 'active' : 'go', this.busy)
               : '') +
-            (host ? button('start', 'Start match', 'play', 'hot', this.busy || (!solo && !l.canStart)) : '')
-          : button(
-              'pair',
-              busyPairing ? 'Connecting…' : this.restoredGuest ? 'Reconnect to host' : 'Pair phone',
-              'link',
-              'go',
-              this.busy || busyPairing,
-            )
+            (host
+              ? button('start', 'Start match', 'play', 'hot', this.busy || !guests.length || !l.canStart)
+              : paired
+                ? ''
+                : add(nearby.length ? 'Pair another phone' : 'Pair phone', nearby.length ? '' : 'go'))
       }</div>`,
       link.problem,
     );

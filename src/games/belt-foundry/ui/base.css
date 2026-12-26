@@ -482,6 +482,14 @@
   max-height: 28dvh;
   overflow: auto;
 }
+.bf .setup .wait {
+  flex: none;
+  color: var(--gold);
+}
+.bf .setup .window > .actions {
+  flex: none;
+  flex-wrap: nowrap;
+}
 .bf .setup .tabs button {
   padding-inline: 7px;
 }

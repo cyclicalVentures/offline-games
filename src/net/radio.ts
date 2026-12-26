@@ -11,6 +11,23 @@ import { modulate } from '../modem/modulator';
 import { assertCarrierFits, ModemParams, type WireMode } from '../modem/params';
 import { loadRadioSettings, RadioSettings, saveRadioSettings } from '../settings';
 
+/** Every radio that holds the microphone now. Finding lost phones by sound keeps out of the way of the others. */
+const inUse = new Set<Radio>();
+const watchers = new Set<() => void>();
+function use(radio: Radio, on: boolean) {
+  if (inUse.has(radio) === on) return;
+  if (on) inUse.add(radio);
+  else inUse.delete(radio);
+  for (const changed of [...watchers]) changed();
+}
+export const microphone = {
+  get busy() { return [...inUse].some(r => !r.givesWay); },
+  subscribe(changed: () => void) {
+    watchers.add(changed);
+    return () => { watchers.delete(changed); };
+  },
+};
+
 export type FrameListener = (f: FrameResult, carrierHz: number) => void;
 
 export class Radio {
@@ -29,6 +46,8 @@ export class Radio {
   private txListeners = new Set<(tx: boolean) => void>();
   private starting: Promise<void> | null = null;
   onInterrupted: (() => void) | null = null;
+  /** Set while it only looks for lost phones. Anything else that needs sound goes first. */
+  givesWay = false;
 
   get started(): boolean {
     return !!this.io?.ctx && !this.starting;
@@ -47,6 +66,7 @@ export class Radio {
       this.starting = (async () => {
         const io = new AudioIO(this.settings.audio);
         this.io = io;
+        use(this, true);
         io.onInterrupted = () => { if (this.io === io) this.onInterrupted?.(); };
         try {
           const worker = new Worker(new URL('../modem/receiver-worker.ts', import.meta.url), {type:'module'});
@@ -114,6 +134,7 @@ export class Radio {
       io.onInterrupted = null;
       await io.stop();
     }
+    if (!this.io) use(this, false);
   }
 
   onFrame(l: FrameListener): () => void {

@@ -34,8 +34,9 @@ async function acquire(needed: Stock) {
       { good, n },
       { timeout: 30000 },
     );
-    await key('exchange');
-    await key('good:' + good);
+    await key('resources');
+    await key('resource:' + good);
+    await key('exchange:' + good);
     await key('side:buy');
     await p.locator('[name=qty]').fill(String(n));
     await key('review');
@@ -123,7 +124,6 @@ async function testHull() {
   await key('out');
   await key('move');
   await p.touchscreen.tap(745, 160);
-  await key('confirm');
   await p.waitForFunction(
     ({ x, y, cell }) => Math.hypot(window.watchBelt.ship!.x - x, window.watchBelt.ship!.y - y) > 2 * cell,
     { x: child.x, y: child.y, cell: CELL },

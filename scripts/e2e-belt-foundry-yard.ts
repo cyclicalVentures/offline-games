@@ -50,8 +50,8 @@ try {
       .filter({ hasText: 'Filled ' + n + ' ·' })
       .waitFor();
     orders.set(good, +n);
+    // It comes back to the panel it was opened from.
     await key('leaveMarket');
-    await key('materials');
     await sheet.locator('.materials').waitFor();
   }
   assert(orders.size > 0);
@@ -153,7 +153,6 @@ try {
   await key('out');
   await key('move');
   await p.touchscreen.tap(745, 160);
-  await key('confirm');
   await key('ships');
   await sheet.getByRole('button', { name: /Courier · Moving/i }).waitFor({ timeout: 20000 });
   assert.match(await sheet.innerText(), /Prospector · Holding/i);

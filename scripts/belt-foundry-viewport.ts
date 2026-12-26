@@ -57,3 +57,67 @@ export async function viewport(
     );
   return insets;
 }
+
+/** What is wrong with the layout right now: small, hidden, clipped or off-screen controls and odd text sizes. */
+export async function flaws(p: Page, area: Awaited<ReturnType<typeof viewport>>, primary = ''): Promise<string[]> {
+  return p.evaluate(
+    ({ area, primary }) => {
+      const bad = new Set<string>();
+      const root = document.querySelector<HTMLElement>('.bf')!;
+      const labels = [...root.querySelectorAll('[title],[aria-label],[alt],[placeholder]')].flatMap((el) =>
+        ['title', 'aria-label', 'alt', 'placeholder'].map((k) => el.getAttribute(k)),
+      );
+      if (/refit/i.test([root.innerText, document.title, ...labels].join(' ')))
+        bad.add('obsolete editing label');
+      const theme = getComputedStyle(root);
+      const sizes = ['heading', 'section', 'body', 'meta', 'control'].map((k) =>
+        theme.getPropertyValue('--size-' + k).trim(),
+      );
+      sizes.push('16px');
+      for (const node of root.querySelectorAll<HTMLElement>('.console *')) {
+        if (
+          !node.getClientRects().length ||
+          ![...node.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim())
+        )
+          continue;
+        const size = getComputedStyle(node).fontSize;
+        if (!sizes.includes(size)) bad.add('off-scale ' + node.tagName + ' ' + size);
+      }
+      if (
+        document.documentElement.scrollWidth > innerWidth + 1 ||
+        document.documentElement.scrollHeight > innerHeight + 1
+      )
+        bad.add('document overflow');
+      for (const e of root.querySelectorAll<HTMLElement>('button,input,select,a')) {
+        const r = e.getBoundingClientRect();
+        if (!r.width || !r.height || e.closest('[inert]') || getComputedStyle(e).visibility === 'hidden')
+          continue;
+        const id = e.dataset.do ?? e.getAttribute('name') ?? e.tagName;
+        if (r.width < 43.9 || r.height < 43.9)
+          bad.add(id + ' ' + Math.floor(r.width) + '×' + Math.floor(r.height));
+        if (r.left < area.left - 1 || r.right > innerWidth - area.right + 1)
+          bad.add(id + ' outside x ' + Math.floor(r.left) + '…' + Math.ceil(r.right));
+        if (
+          !e.closest('.scroll,.tree,.tools,.listing,.detail') &&
+          (r.top < area.top - 1 || r.bottom > innerHeight - area.bottom + 1)
+        )
+          bad.add(id + ' outside y');
+        if (
+          id === primary &&
+          !e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))
+        )
+          bad.add(id + ' obscured');
+      }
+      for (const e of root.querySelectorAll<HTMLElement>(
+        '.hud,.orders,.sheet,.drydock,.trading-floor,.sheet>.scroll,.coach',
+      )) {
+        if (e.scrollWidth > e.clientWidth + 1)
+          bad.add(e.className + ' clipped ' + (e.scrollWidth - e.clientWidth) + 'px');
+      }
+      const tools = root.querySelector<HTMLElement>('.tools');
+      if (tools && tools.scrollHeight > tools.clientHeight + 1) bad.add('camera controls clipped');
+      return [...bad];
+    },
+    { area, primary },
+  );
+}

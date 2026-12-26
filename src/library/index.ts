@@ -28,7 +28,7 @@ export const pairingHint =
   'Use the Wi-Fi lobby or scan the host’s code and show them your reply code.';
 const games = [
   { key: 'last-light', title: 'Last Light', players: '2–4 players', detail: 'Naval strategy', image: '' },
-  { key: 'belt-foundry', title: 'Belt Foundry', players: '1–2 players', detail: 'Space industry', image: '' },
+  { key: 'belt-foundry', title: 'Belt Foundry', players: '1–4 players', detail: 'Space industry', image: '' },
   {
     key: 'catan-web',
     title: partner.title,

@@ -1,0 +1,179 @@
+/* Two phones that lost each other. In front of any game, but only as large as it needs to be. */
+.mend {
+  position: fixed;
+  z-index: 2147483000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  pointer-events: none;
+  color: #f4f8fb;
+  font:
+    600 16px/1.3 Saira,
+    'Trebuchet MS',
+    system-ui,
+    sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.mend[hidden] {
+  display: none;
+}
+.mend-card {
+  pointer-events: auto;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 18px;
+  width: min(100%, 520px);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 14px 18px;
+  border: 1px solid #ffcd51;
+  border-radius: 14px;
+  background: #0d2230f7;
+  box-shadow: 0 10px 44px #000b;
+}
+.mend-card h2 {
+  margin: 0;
+  color: #ffcd51;
+  font: inherit;
+  font-size: 21px;
+  line-height: 1.15;
+}
+.mend-card p {
+  margin: 6px 0 0;
+}
+.mend-card .bar {
+  height: 6px;
+  margin-top: 10px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #ffffff24;
+}
+.mend-card .bar i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 3px;
+  background: #66f4c0;
+  transform-origin: left;
+  transition: transform 0.4s ease-out;
+}
+.mend-card .mic {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  color: #b6cce7;
+  font-size: 14px;
+}
+.mend-card .mic svg {
+  flex: none;
+  width: 15px;
+  height: 18px;
+}
+.mend-card .mic.on svg {
+  color: #ff9c82;
+}
+.mend-card .choices {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.mend-card .choices:empty {
+  display: none;
+}
+.mend-card button {
+  flex: 1 0 auto;
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 1px solid #365476;
+  border-radius: 9px;
+  color: inherit;
+  background: #1d3950;
+  font: inherit;
+  touch-action: manipulation;
+}
+.mend-card button.first {
+  color: #08241c;
+  border-color: #66f4c0;
+  background: #66f4c0;
+}
+.mend-card button:focus-visible {
+  outline: 3px solid #71e3ff;
+  outline-offset: 2px;
+}
+.mend-art {
+  width: 132px;
+  height: 104px;
+}
+.mend-art .wave {
+  animation: mend-wave 1.6s ease-out infinite;
+  opacity: 0;
+}
+.mend-art .wave + .wave {
+  animation-delay: 0.35s;
+}
+.mend[data-phase='done'] .wave,
+.mend[data-phase='failed'] .wave,
+.mend[data-phase='ask'] .wave {
+  animation: none;
+}
+.mend[data-phase='done'] .mend-card {
+  grid-template-columns: auto minmax(0, 1fr);
+  width: auto;
+  border-color: #66f4c0;
+}
+.mend[data-phase='done'] h2 {
+  color: #66f4c0;
+}
+.mend[data-phase='done'] .mend-art {
+  width: 44px;
+  height: 44px;
+}
+@keyframes mend-wave {
+  0% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (max-width: 460px) {
+  .mend-card {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    text-align: center;
+  }
+  .mend-card > div:not(.choices) {
+    width: 100%;
+  }
+  .mend-card .mic {
+    justify-content: center;
+  }
+}
+@media (max-height: 340px) {
+  .mend-card {
+    padding: 10px 14px;
+  }
+  .mend-card h2 {
+    font-size: 19px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mend-art .wave {
+    animation: none;
+    opacity: 0.8;
+  }
+  .mend-card .bar i {
+    transition: none;
+  }
+}

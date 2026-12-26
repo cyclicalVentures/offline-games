@@ -6,6 +6,7 @@ export class PeerSession {
     changed: () => void,
     log: (text: string) => void,
   );
+  readonly role: 'host' | 'join';
   pc: RTCPeerConnection;
   identity?: import('./identity').Verified;
   remoteAway: boolean;

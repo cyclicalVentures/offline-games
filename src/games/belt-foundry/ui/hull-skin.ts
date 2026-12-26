@@ -1,5 +1,6 @@
 import { boundsOf, cellsOf, doorsOf, STEPS, type Placed, type Cell } from '../shared';
-import { box, ink, line, mint, type Pen } from './atlas';
+import { ink, mint, type Pen } from './atlas';
+import { areasOf, doorway, GAP, partitions } from './partitions';
 
 import { boundaries, index, key } from './perimeter';
 export type Point = [number, number];
@@ -34,6 +35,68 @@ export function contours(modules: readonly Placed[]) {
     loops.push(path);
   }
   return loops;
+}
+
+/** The thickness of a wall close up, in cells. */
+const WALL = 0.17;
+/** Walls, door frames, sills and hatches of a whole ship, each as one path. */
+function inside(pieces: Placed[]) {
+  const walls = new Path2D(),
+    corners = new Path2D(),
+    sills = new Path2D(),
+    tracks = new Path2D(),
+    lamps = new Path2D(),
+    darkLamps = new Path2D(),
+    hatches = new Path2D(),
+    slots = new Path2D(),
+    unlit = new Path2D();
+  const doors = doorsOf(pieces);
+  const areas = areasOf(pieces, doors);
+  const lit = new Set(areas.flatMap((a) => (a.main ? a.modules : [])));
+  // Nobody lives there and nobody gets there, so the lights are off. Bots with
+  // bunks of their own keep them on, even when they are cut off from the rest.
+  const dead = new Set(
+    areas
+      .filter((a) => !a.main && !a.modules.some((i) => pieces[i].type === 'quarters'))
+      .flatMap((a) => a.modules.filter((i) => !lit.has(i))),
+  );
+  for (const i of dead) for (const { x, y } of cellsOf(pieces[i])) unlit.rect(x, y, 1, 1);
+  for (const { x1, y1, x2, y2 } of partitions(pieces, doors)) {
+    walls.moveTo(x1, y1);
+    walls.lineTo(x2, y2);
+    // A dot with square ends fills the corner where two walls meet. Ends at doors stay clear.
+    for (const [x, y] of [
+      [x1, y1],
+      [x2, y2],
+    ])
+      if (Number.isInteger(x) && Number.isInteger(y)) {
+        corners.moveTo(x - 0.001, y);
+        corners.lineTo(x + 0.001, y);
+      }
+  }
+  for (const door of doors) {
+    if (door.kind === 'open') continue;
+    const at = doorway(door),
+      way = STEPS[door.side];
+    // `along` runs through the door, `across` runs along the wall.
+    const rect = (path: Path2D, along: number, across: number, deep: number, wide: number) => {
+      const x = at.x + way.x * along - way.y * across,
+        y = at.y + way.y * along + way.x * across;
+      const w = Math.abs(way.x) * deep + Math.abs(way.y) * wide,
+        h = Math.abs(way.y) * deep + Math.abs(way.x) * wide;
+      path.rect(x - w / 2, y - h / 2, w, h);
+    };
+    if (door.kind === 'hatch') {
+      rect(hatches, -0.045, 0, 0.2, 0.52);
+      for (const across of [-0.165, 0, 0.165]) rect(slots, -0.055, across, 0.105, 0.1);
+      continue;
+    }
+    rect(sills, 0, 0, WALL, GAP * 2);
+    for (const along of [-WALL / 2, WALL / 2]) rect(tracks, along, 0, 0.022, GAP * 2);
+    for (const across of [-GAP - 0.035, GAP + 0.035])
+      rect(dead.has(door.a) ? darkLamps : lamps, 0, across, WALL + 0.05, 0.07);
+  }
+  return { walls, corners, sills, tracks, lamps, darkLamps, hatches, slots, unlit, areas };
 }
 
 function geometry(pieces: Placed[]) {
@@ -73,7 +136,7 @@ function geometry(pieces: Placed[]) {
     }
     rim.closePath();
   }
-  return { rim, facets, joints, pads, links: doorsOf(pieces), bounds: boundsOf(pieces) };
+  return { pieces, rim, facets, joints, pads, ...inside(pieces), bounds: boundsOf(pieces) };
 }
 export type HullSkin = ReturnType<typeof geometry>;
 const cache = new Map<string, HullSkin>();
@@ -129,33 +192,41 @@ export function rim(c: Pen, skin: HullSkin, s: number) {
   c.restore();
 }
 
-// Open connections erase wall seams. Hatches are service points, with no
-// traversable deck behind the yellow bars. Only real doors get mint jambs.
+/** How wide a wall is drawn, in cells. Far away it stays a fine line and never swallows the room. */
+export const wallWidth = (s: number) => Math.min(0.24, Math.max(WALL, 1.4 / s)) * Math.min(1, s / 7);
+
+/**
+ * The walls between modules and the ways through them. A wall is the same dark
+ * line everywhere, with a light lip on either side, so that it stands out from
+ * dark machines as well as from the floor. Only real doors leave a gap.
+ */
 export function doors(c: Pen, skin: HullSkin, s: number) {
-  if (s < 10) return;
-  for (const d of skin.links) {
-    c.save();
-    c.translate((d.x + 0.5) * s, (d.y + 0.5) * s);
-    c.rotate((d.side * Math.PI) / 2);
-    c.scale(s, s);
-    c.translate(0.5, 0);
-    if (d.kind === 'open') {
-      box(c, -0.17, -0.44, 0.34, 0.88, '#78929f');
-      for (const y of [-0.45, 0.41]) box(c, -0.41, y, 0.82, 0.04, '#abc3c9');
-    } else if (d.kind === 'hatch') {
-      box(c, -0.145, -0.25, 0.23, 0.5, ink, 0.03);
-      for (const y of [-0.2, -0.05, 0.1]) box(c, -0.09, y, 0.12, 0.097, '#ffb940');
-    } else {
-      box(c, -0.164, -0.254, 0.328, 0.508, '#7c9ca9');
-      for (const y of [-0.34, 0.224]) {
-        box(c, -0.163, y, 0.326, 0.116, ink, 0.025);
-        box(c, -0.116, y + 0.021, 0.232, 0.065, mint, 0.016);
-      }
-      for (const x of [-0.088, 0.088]) line(c, '#a6c4ca', 0.027, x, -0.22, x, 0.22);
-      for (const y of [-0.175, -0.04, 0.095]) box(c, -0.022, y, 0.044, 0.077, '#deecdb');
-    }
-    c.restore();
+  if (s < 3) return;
+  const width = wallWidth(s);
+  const fill = (p: Path2D, color: string) => {
+    c.fillStyle = color;
+    c.fill(p);
+  };
+  c.save();
+  c.scale(s, s);
+  if (s >= 6) fill(skin.unlit, '#0a1728a8');
+  const wall = (wide: number, color: string) => {
+    c.lineCap = 'butt';
+    edge(c, skin.walls, wide, color);
+    c.lineCap = 'square';
+    edge(c, skin.corners, wide, color);
+  };
+  if (s >= 16) wall(width + 0.11, '#b4cad2');
+  wall(width, ink);
+  if (s >= 10) {
+    fill(skin.sills, '#b7cbd1');
+    if (s >= 20) fill(skin.tracks, '#2f4a5c');
+    fill(skin.lamps, mint);
+    fill(skin.darkLamps, '#7f8f99');
+    fill(skin.hatches, ink);
+    if (s >= 14) fill(skin.slots, '#ffb940');
   }
+  c.restore();
 }
 
 // One deck per scene, bounded to 8 MB. Quantize only the backing raster,

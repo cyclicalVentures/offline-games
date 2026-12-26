@@ -4,24 +4,31 @@ import { browserClock } from './clock';
 import type { Device } from './device';
 import { GuestSession } from './guest';
 import { HostSession } from './host';
-import { browserPage, pairPhone } from './phone';
+import { browserPage, keepPhones, meetPhones, pairPhone } from './phone';
 import { BrowserStore, type Store } from './store';
 
 let device: Device | null = null;
 const here = () =>
-  (device ??= { store: new BrowserStore(), clock: browserClock, page: browserPage, pair: pairPhone });
+  (device ??= {
+    store: new BrowserStore(),
+    clock: browserClock,
+    page: browserPage,
+    pair: pairPhone,
+    meet: meetPhones,
+    keep: keepPhones,
+  });
 
-/** Opens a new or saved match, alone or with another phone. */
+/** Opens a new or saved match, alone or with other phones. */
 export async function openSession({ mode, name, match, signal }: OpenOptions): Promise<BeltSession> {
   signal?.throwIfAborted();
   const session =
     mode === 'guest'
       ? match
         ? await GuestSession.resume(match, name, here())
-        : new GuestSession(name, here())
+        : GuestSession.open(name, here())
       : match
         ? await HostSession.resume(mode, match, name, here())
-        : new HostSession(mode, crypto.randomUUID(), name, here());
+        : HostSession.open(mode, crypto.randomUUID(), name, here());
   const leave = () => void session.close().catch(() => session.close());
   if (signal?.aborted) leave();
   signal?.addEventListener('abort', leave, { once: true });

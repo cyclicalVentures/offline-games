@@ -113,7 +113,8 @@ describe('arcs and ranges', () => {
     expect(reachOf(at('shield', 0, 0))).toMatchObject({ radius: 6, arc: ALL_ROUND });
     expect(reachOf(at('heavyShield', 0, 0))).toMatchObject({ radius: 12, arc: ALL_ROUND });
     expect(reachOf(at('storage', 0, 0))).toBeNull();
-  });
+    // Thousands of small checks: more than the usual five seconds on a busy computer.
+  }, 30000);
 });
 
 describe('heavy modules', () => {

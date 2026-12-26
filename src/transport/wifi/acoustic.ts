@@ -1,163 +1,469 @@
-import { Radio } from '../../net/radio';
 import { AcousticLink } from '../../net/acoustic-link';
-import { fromBase32, toBase32, readCode, type PairCode } from './signaling';
+import type { Link } from '../../net/link';
+import { Radio } from '../../net/radio';
+import type { WireMode } from '../../modem/params';
+import {
+  Kind,
+  answer,
+  bodyOf,
+  fragments,
+  grow,
+  hasMark,
+  kindOf,
+  offer,
+  oldHeader,
+  parseFragment,
+  receipt,
+  same,
+  seal,
+  sealedFor,
+  shrink,
+} from './acoustic-message';
+import { newId, readCode, toBase32, type PairCode } from './signaling';
+export { fragments, parseFragment } from './acoustic-message';
 
-// The existing modem supplies error detection and coding. Carry the same
-// short-lived compressed descriptions as QR, with a stop-and-wait receipt.
-// No names, game state, keys or credentials for resuming a seat travel here.
-const header = 13,
-  size = 192,
-  limit = 8;
-const offer = 1,
-  answer = 2,
-  receipt = 128;
-const mode = 'qpsk-600';
-export function fragments(code: string, id: string, kind: number) {
-  const raw = fromBase32(code.slice(4));
-  const count = Math.ceil(raw.length / size);
-  if (!count || count > limit) throw Error('Too many Wi-Fi addresses for sound. Use QR.');
-  return Array.from({ length: count }, (_, i) => {
-    const data = raw.subarray(i * size, (i + 1) * size);
-    const frame = new Uint8Array(header + data.length);
-    frame.set([0x44, 0x31, kind, i, count, ...id.match(/../g)!.map((x) => parseInt(x, 16))]);
-    frame.set(data, header);
-    return frame;
-  });
-}
-export function parseFragment(b: Uint8Array) {
-  const kind = b[2],
-    index = b[3],
-    total = b[4];
-  if (
-    b[0] !== 0x44 ||
-    b[1] !== 0x31 ||
-    ![offer, answer, offer | receipt, answer | receipt].includes(kind) ||
-    total > limit ||
-    index >= total ||
-    b.length < header ||
-    b.length > header + size ||
-    (kind & receipt
-      ? b.length !== header
-      : b.length === header || (index !== total - 1 && b.length !== header + size))
-  )
-    return;
-  const id = Array.from(b.slice(5, header), (v) => v.toString(16).padStart(2, '0')).join('');
-  return { kind, index, total, id };
+// Pairing by sound. The host calls with one short message, the guest answers
+// with one, and the Wi-Fi link that opens is the receipt for both. Whoever
+// hears nothing back says its message again. See docs/sound-pairing.md.
+
+/** Leaves the other phone time to listen again after its own message. */
+const turnMs = 150;
+/** How long a called phone may take to start its answer. */
+export const answerMs = 1500;
+/** Older phones wait half a second before every message. */
+const olderMs = 1900;
+const longestMs = 6000;
+// Measured with tests/sound-room.ts: from here up the quickest mode lost nothing,
+// and below the lower one the slower mode still got through.
+const clear = 13,
+  faint = 7;
+
+/** Quick when the last message came in clearly, slower when it was faint or this one was missed before. */
+export function modeFor(snrDb: number | undefined, missed = 0): WireMode {
+  if (missed > 1 || (snrDb ?? faint) < faint) return 'qpsk';
+  return !missed && (snrDb ?? 0) >= clear ? '8psk-600' : 'qpsk-600';
 }
 
-export async function signalBySound(
-  host: { id: string; code: string } | undefined,
-  controller: AbortController,
-  answerOffer: (offer: PairCode) => Promise<string>,
-  status: (text: string) => void,
-) {
-  const { signal } = controller;
+/** What pairing needs from the microphone and the speaker. */
+export type Air = Pick<Link, 'send' | 'listen' | 'onFrame'> & {
+  /** A message is coming in. */
+  arriving(channel: number): boolean;
+  /** Somebody or something is making sound. */
+  loud(channel: number): boolean;
+};
+export interface Ear {
+  link: Air;
+  close(): Promise<void>;
+}
+export type Listen = (signal: AbortSignal, interrupted: () => void, givesWay?: boolean) => Promise<Ear>;
+/** Opens the microphone until the signal aborts. It asks the browser at once, so a tap counts for it. */
+export const openMicrophone: Listen = async (signal, interrupted, givesWay = false) => {
   const radio = new Radio();
+  radio.givesWay = givesWay;
+  if (!radio.settings.audio.volume)
+    throw Error('The sound volume is zero. Raise it in Audio check, or use the code.');
   let link: AcousticLink | undefined;
-  const interrupted = () => controller.abort(Error('Sound was interrupted.'));
-  const deadline = setTimeout(() => controller.abort(Error('Sound timed out.')), 90000);
-  const stop = () => {
+  const close = async () => {
+    signal.removeEventListener('abort', close);
+    radio.onInterrupted = null;
     link?.close();
-    void radio.stop();
+    await radio.stop();
   };
-  signal.addEventListener('abort', stop, { once: true });
-  document.addEventListener('visibilitychange', interrupted, { once: true });
-  window.addEventListener('pagehide', interrupted, { once: true });
-  radio.onInterrupted = interrupted;
-  const wait = async (ms: number) => {
-    await new Promise((resolve) => setTimeout(resolve, ms));
-    signal.throwIfAborted();
-  };
+  signal.addEventListener('abort', close);
   try {
-    // Called synchronously from the Sound button so mobile browsers can
-    // unlock playback and ask for microphone permission in this gesture.
+    radio.onInterrupted = interrupted;
     await radio.start();
     signal.throwIfAborted();
-    const modem = (link = new AcousticLink(radio));
-    const incoming: Uint8Array[] = [];
-    modem.onFrame = (b) => {
-      if (incoming.length < 8 && parseFragment(b)) incoming.push(b);
-    };
-    modem.listen([0]);
-    let id = host?.id;
-    const send = async (code: string, kind: number) => {
-      for (const data of fragments(code, id!, kind)) {
-        let received = false;
-        for (let n = 1; n <= 3 && !received; n++) {
-          status(
-            'Sending ' +
-              (host ? 'offer' : 'reply') +
-              ' ' +
-              (data[3] + 1) +
-              ' of ' +
-              data[4] +
-              (n > 1 ? ' · retry ' + (n - 1) : '') +
-              '…',
-          );
-          await wait(520);
-          await modem.send(data, 0, undefined, mode);
-          const lastOffer = kind === offer && data[3] === data[4] - 1;
-          const until =
-            Date.now() +
-            modem.airtimeMs(header, mode) +
-            2400 +
-            (lastOffer ? modem.airtimeMs(header + size, mode) + 1000 : 0);
-          while (Date.now() < until && !received) {
-            await wait(60);
-            const b = incoming.shift();
-            if (!b) continue;
-            const m = parseFragment(b)!;
-            // The first answer also proves receipt of our last offer part.
-            if (lastOffer && m.kind === answer && m.id === id && m.index === 0) {
-              incoming.unshift(b);
-              return;
-            }
-            received =
-              m.kind === (kind | receipt) && m.id === id && m.index === data[3] && m.total === data[4];
-          }
-        }
-        if (!received) throw Error('No sound receipt. Keep the phones close with speakers on.');
-      }
-    };
-    const receive = async (kind: number) => {
-      const parts: number[] = [];
-      let next = 0,
-        count = 0;
-      status(host ? 'Listening for the guest’s reply…' : 'Listening. Tap Use sound on the host now.');
-      while (!count || next < count) {
-        await wait(60);
-        const b = incoming.shift();
-        if (!b) continue;
-        const m = parseFragment(b)!;
-        if (m.kind !== kind || (id && m.id !== id) || (count && count !== m.total) || m.index > next)
-          continue;
-        count = m.total;
-        id = m.id;
-        if (m.index === next) {
-          parts.push(...b.subarray(header));
-          ++next;
-        }
-        status('Received ' + next + ' of ' + count + '…');
-        const ack = b.slice(0, header);
-        ack[2] |= receipt;
-        await wait(520);
-        await modem.send(ack, 0, undefined, mode);
-      }
-      return readCode('DL1-' + toBase32(Uint8Array.from(parts)), host ? 'answer' : 'offer', id);
-    };
-    if (host) {
-      await send(host.code, offer);
-      return await receive(answer);
-    }
-    const packet = await receive(offer);
-    const code = await answerOffer(packet);
-    signal.throwIfAborted();
-    await send(code, answer);
-  } finally {
-    clearTimeout(deadline);
-    signal.removeEventListener('abort', stop);
-    document.removeEventListener('visibilitychange', interrupted);
-    window.removeEventListener('pagehide', interrupted);
-    stop();
+  } catch (error) {
+    await close();
+    throw signal.aborted ? signal.reason : error;
   }
+  link = new AcousticLink(radio);
+  return { link, close };
+};
+
+export interface Heard {
+  data: Uint8Array;
+  snrDb?: number;
+}
+/** One phone's side of the talk: it hears, waits its turn and speaks. */
+export class Turns {
+  private readonly inbox: Heard[] = [];
+  private wake?: () => void;
+  private lastEnd = 0;
+  private clash = false;
+  constructor(
+    private readonly link: Air,
+    private readonly signal: AbortSignal,
+  ) {
+    link.onFrame = (data, _channel, _mode, reading) => {
+      if (this.inbox.length >= 8) return;
+      this.inbox.push({ data, snrDb: reading?.snrDb });
+      this.lastEnd = Date.now();
+      this.wake?.();
+    };
+    link.listen([0]);
+    signal.addEventListener('abort', () => this.wake?.(), { once: true });
+  }
+  private async pause(ms: number) {
+    this.signal.throwIfAborted();
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, ms);
+      this.wake = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
+    this.wake = undefined;
+    this.signal.throwIfAborted();
+  }
+  /** The next message, or nothing after this long. A message that has begun may finish. */
+  async hear(ms: number): Promise<Heard | undefined> {
+    const until = Date.now() + ms;
+    for (;;) {
+      this.signal.throwIfAborted();
+      const got = this.inbox.shift();
+      if (got) return got;
+      const left = until - Date.now();
+      if (left <= 0 && (!this.link.arriving(0) || left < -longestMs)) return;
+      await this.pause(left > 0 ? left : 40);
+    }
+  }
+  /** Listens until something useful arrives or the time is up. */
+  async hearFor<T>(ms: number, useful: (heard: Heard) => T | undefined | Promise<T | undefined>) {
+    const until = Date.now() + ms;
+    for (;;) {
+      const heard = await this.hear(Math.max(0, until - Date.now()));
+      if (!heard) return;
+      const result = await useful(heard);
+      if (result !== undefined) return result;
+    }
+  }
+  /** Deals with what has come in already, without waiting for more. */
+  async catchUp(read: (heard: Heard) => unknown) {
+    for (let heard = this.inbox.shift(); heard; heard = this.inbox.shift()) await read(heard);
+  }
+  /** Waits for this much silence. False when a message came in instead. */
+  async quiet(ms: number) {
+    const limit = Date.now() + ms + 2500;
+    let since = Date.now();
+    while (Date.now() - since < ms) {
+      if (this.inbox.length) return false;
+      // Other noise may go on for ever, but a message always ends.
+      if (this.link.arriving(0) || (this.link.loud(0) && Date.now() < limit)) since = Date.now();
+      await this.pause(30);
+    }
+    return !this.inbox.length;
+  }
+  /** Right after a short message: whether someone else was speaking at the same time and still is.
+   * Only once in a row, because plain noise looks the same. */
+  async clashed() {
+    // The microphone is off for a fifth of a second after our own sound.
+    await this.pause(320);
+    this.clash = !this.clash && !this.inbox.length && this.link.loud(0) && !this.link.arriving(0);
+    return this.clash;
+  }
+  async say(message: Uint8Array, mode: WireMode) {
+    const wait = this.lastEnd + turnMs - Date.now();
+    for (let left = wait; left > 0; left = this.lastEnd + turnMs - Date.now()) await sleep(left, this.signal);
+    this.signal.throwIfAborted();
+    await this.link.send(message, 0, undefined, mode);
+    this.lastEnd = Date.now();
+    this.signal.throwIfAborted();
+  }
+}
+export async function sleep(ms: number, signal: AbortSignal) {
+  signal.throwIfAborted();
+  await new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal.addEventListener('abort', done);
+  });
+  signal.throwIfAborted();
+}
+const between = (low: number, high: number) => low + Math.random() * (high - low);
+
+/** A short sign that this phone is listening. Its host then calls at once. */
+export async function hereMessage(guest: string, host?: string) {
+  return seal(Kind.here, crypto.getRandomValues(new Uint8Array(3)), { host, guest });
+}
+export async function whoIsHere(message: Uint8Array, host: string, guests: readonly string[]) {
+  if (kindOf(message) !== Kind.here) return;
+  const pairs = guests.flatMap((guest) => [{ host, guest }, { guest }]);
+  return (await sealedFor(message, pairs))?.guest;
+}
+
+/** The guest's half of a short exchange. It answers a repeated call with the same reply, only slower. */
+export class Answers {
+  private last?: { call: Uint8Array; message: Uint8Array; missed: number };
+  constructor(
+    private readonly turns: Turns,
+    private readonly me: string,
+    /** Prepares this phone's side of the connection. Nothing means this form does not fit. */
+    private readonly prepare: (offer: PairCode, host: string) => Promise<RTCSessionDescriptionInit | undefined>,
+    private readonly sending: (host: string) => void = () => {},
+    /** Whether the side that was prepared for the last call still waits for its link. */
+    private readonly waiting: (host: string) => boolean = () => true,
+  ) {}
+  /** The host that called this phone, when it is one of these. Anyone else gets no sound back. */
+  async answered(heard: Heard, hosts: readonly string[]): Promise<string | undefined> {
+    const kind = kindOf(heard.data);
+    if (kind !== Kind.call && kind !== Kind.open) return;
+    const guest = this.me;
+    const pairs = hosts.map((host) => (kind === Kind.call ? { host, guest } : { host, guest: undefined }));
+    const host = (await sealedFor(heard.data, pairs))?.host;
+    if (!host) return;
+    const call = heard.data;
+    if (this.last && same(this.last.call, call) && this.waiting(host)) {
+      this.last.missed++;
+      // Two phones may have answered an open call together. Do not do so again.
+      if (kind === Kind.open && !(await this.turns.quiet(between(50, 1100)))) return host;
+    } else {
+      this.last = undefined;
+      const body = grow(bodyOf(call), 'offer');
+      const reply = body && (await this.prepare({ id: newId(), description: body }, host));
+      const short = reply && shrink(reply);
+      if (!short) return;
+      this.last = { call, message: await seal(Kind.answer, short, { host, guest, call }), missed: 0 };
+    }
+    this.sending(host);
+    await this.turns.say(this.last.message, modeFor(heard.snrDb, this.last.missed));
+    return host;
+  }
+}
+/** Reads the answer to one particular call. */
+export async function readAnswer(message: Uint8Array, call: Uint8Array, host: string, guests: readonly string[]) {
+  if (kindOf(message) !== Kind.answer) return;
+  const from = await sealedFor(
+    message,
+    guests.map((guest) => ({ host, guest, call })),
+  );
+  const description = from && grow(bodyOf(message), 'answer');
+  return description && { from: from.guest, description };
+}
+
+export interface Prepared {
+  id: string;
+  code: string;
+  description: RTCSessionDescriptionInit;
+}
+/** What the pairing screen lends to the talk. Everything runs until it aborts. */
+export interface Talk {
+  turns: Turns;
+  /** This phone, and the phones it already knows. */
+  me: string;
+  known: readonly string[];
+  show(text: string, progress: number): void;
+}
+const nearby = 'Keep the phones close together, with the volume up.';
+const unknown = 'A phone nearby has not met this one yet. Those two need the code the first time.';
+
+/** Host with the pairing screen open: calls until a phone answers, in the short form and in the older one. */
+export async function callBySound(
+  { turns, me, known, show }: Talk,
+  mine: Prepared,
+  accept: (answer: PairCode, from?: string) => void,
+) {
+  const short = shrink(mine.description);
+  const call = short && (await seal(Kind.open, short, { host: me }));
+  let parts: Uint8Array[] = [];
+  try {
+    parts = fragments(mine.code, mine.id, offer);
+  } catch (error) {
+    if (!call) throw error;
+  }
+  type Reply = 'again' | 'received' | 'accepted';
+  let hint = nearby,
+    // A phone that said it is here knows the short form. The long one would only be in its way.
+    newer = 0,
+    snrDb: number | undefined;
+  const reply = async (heard: Heard): Promise<Reply | undefined> => {
+    const { data } = heard;
+    const found = call && (await readAnswer(data, call, me, known));
+    if (found) {
+      show('Found it. Connecting…', 0.8);
+      accept({ id: mine.id, description: found.description }, found.from);
+      return 'accepted';
+    }
+    if (kindOf(data) === Kind.here) {
+      if (await whoIsHere(data, me, known)) {
+        snrDb = heard.snrDb;
+        newer = Date.now() + 25000;
+        return 'again';
+      }
+      hint = unknown;
+    }
+    const part = parseFragment(data);
+    if (part?.id === mine.id && part.index === 0 && part.kind === (offer | receipt)) return 'received';
+  };
+  const tell = async (message: Uint8Array, mode: WireMode, ms: number) => {
+    show('Calling the other phone… ' + hint, 0.2);
+    // What was said before this call is no answer to it.
+    let early: Reply | undefined;
+    if (!(await turns.quiet(120))) await turns.catchUp(async (heard) => (early = (await reply(heard)) ?? early));
+    if (early === 'accepted') return early;
+    await turns.say(message, mode);
+    show('Listening for the other phone… ' + hint, 0.4);
+    return turns.hearFor(ms, reply);
+  };
+  for (let round = 0; ; round++) {
+    if (call) {
+      // Both may have spoken at once in the beginning. The guest then tries again a little later.
+      let result = await tell(call, round % 3 === 2 ? 'qpsk' : 'qpsk-600', answerMs + (round ? 0 : 900));
+      // A phone that just said it is here gets its call straight away.
+      for (let n = 0; result === 'again' && n < 3; n++)
+        result = await tell(call, modeFor(snrDb, n), answerMs);
+      if (result === 'accepted') return;
+    }
+    if (!parts.length || Date.now() < newer) continue;
+    const result = await tell(parts[0], 'qpsk-600', olderMs);
+    if (result === 'accepted') return;
+    if (result === 'received' && (await tellOlderGuest(turns, parts, mine.id, show, accept))) return;
+  }
+}
+
+/** An older guest has the first part. Send the rest, then collect its reply. */
+async function tellOlderGuest(
+  turns: Turns,
+  parts: Uint8Array[],
+  id: string,
+  show: Talk['show'],
+  accept: (answer: PairCode) => void,
+) {
+  const got: number[][] = [];
+  const reading = (heard: Heard, sent: number) => {
+    const m = parseFragment(heard.data);
+    if (m?.id !== id) return;
+    if (m.kind === (offer | receipt) && m.index === sent) return heard;
+    // Its first part of the reply also says that it has all of ours.
+    if (m.kind === answer && sent === parts.length - 1) return heard;
+  };
+  let heard: Heard | undefined;
+  for (let i = 1; i < parts.length; i++) {
+    for (let tries = 0; !heard; tries++) {
+      if (tries === 4) return false;
+      show(`Sending part ${i + 1} of ${parts.length}…`, 0.3 + (0.3 * i) / parts.length);
+      await turns.say(parts[i], 'qpsk-600');
+      heard = await turns.hearFor(olderMs, (h) => reading(h, i));
+    }
+    if (i < parts.length - 1) heard = undefined;
+  }
+  if (heard && parseFragment(heard.data)!.kind !== answer) heard = undefined;
+  for (;;) {
+    heard ??= await turns.hearFor(9000, (h) => reading(h, parts.length - 1));
+    if (!heard) return false;
+    const m = parseFragment(heard.data)!;
+    const data = heard.data;
+    heard = undefined;
+    if (m.kind !== answer) continue;
+    got[m.index] = [...data.subarray(oldHeader)];
+    show(`Received part ${m.index + 1} of ${m.total}…`, 0.6 + (0.3 * (m.index + 1)) / m.total);
+    const complete = Array.from({ length: m.total }, (_, i) => got[i]).every(Boolean);
+    if (complete) accept(readCode('DL1-' + toBase32(Uint8Array.from(got.flat())), 'answer', id));
+    await turns.say(receiptFor(data), 'qpsk-600');
+    if (complete) return true;
+  }
+}
+function receiptFor(part: Uint8Array) {
+  const ack = part.slice(0, oldHeader);
+  ack[2] |= receipt;
+  return ack;
+}
+
+/** Guest with the pairing screen open: says that it is here, then answers whichever form it is called in. */
+export async function answerBySound(
+  { turns, me, known, show }: Talk,
+  prepare: (offer: PairCode, from?: string) => Promise<Prepared>,
+) {
+  const answers = new Answers(
+    turns,
+    me,
+    async (offered, host) => {
+      show('Found it. Answering…', 0.5);
+      return (await prepare(offered, host)).description;
+    },
+    () => show('Found it. Answering…', 0.6),
+  );
+  let hint = nearby,
+    stranger = 0;
+  const listening = () => show('Listening for the host… ' + hint, 0.15);
+  const here = await hereMessage(me);
+  let next = 0,
+    pause = 1200,
+    old: { id: string; got: number[][] } | undefined;
+  listening();
+  for (;;) {
+    if (known.length && Date.now() >= next) {
+      if (await turns.quiet(between(250, 700))) {
+        await turns.say(here, pause > 9000 ? 'qpsk' : 'qpsk-600');
+        next = (await turns.clashed()) ? 0 : Date.now() + pause;
+        // An older host does not know this sign and may start to speak at any moment.
+        pause = Math.min(20000, pause * 2);
+      }
+    }
+    const heard = await turns.hear(known.length ? Math.max(0, next - Date.now()) : 1000);
+    if (!heard) continue;
+    if (await answers.answered(heard, known)) {
+      show('Answered. Connecting…', 0.8);
+      next = Date.now() + 3500;
+      continue;
+    }
+    const kind = kindOf(heard.data);
+    if (kind) {
+      // Someone else's turn. Leave room for the answer.
+      next = Math.max(next, Date.now() + between(2200, 3200));
+      if (kind === Kind.open) {
+        hint = unknown;
+        stranger = Date.now() + 12000;
+        listening();
+      }
+      continue;
+    }
+    const part = parseFragment(heard.data);
+    // A phone that has not met this one repeats its call in the older form.
+    if (part?.kind !== offer || Date.now() < stranger) continue;
+    if (await hasMark(part.id, known)) {
+      // The caller knows the short form too and only has not heard us yet.
+      next = 0;
+      continue;
+    }
+    next = Date.now() + 9000;
+    if (old?.id !== part.id) old = { id: part.id, got: [] };
+    old.got[part.index] = [...heard.data.subarray(oldHeader)];
+    show(`Received part ${part.index + 1} of ${part.total}…`, 0.2 + (0.3 * (part.index + 1)) / part.total);
+    if (!Array.from({ length: part.total }, (_, i) => old!.got[i]).every(Boolean)) {
+      await turns.say(receiptFor(heard.data), 'qpsk-600');
+      continue;
+    }
+    const packet = readCode('DL1-' + toBase32(Uint8Array.from(old.got.flat())), 'offer', part.id);
+    old = undefined;
+    await tellOlderHost(turns, await prepare(packet), part.id, show);
+    next = Date.now() + 9000;
+    listening();
+  }
+}
+/** The first part of the reply doubles as the receipt for the older host's last part.
+ * Always in the mode that phone counts with: a slower one would run into its own repeats. */
+async function tellOlderHost(turns: Turns, mine: Prepared, id: string, show: Talk['show']) {
+  const parts = fragments(mine.code, id, answer);
+  for (const [i, part] of parts.entries()) {
+    let received = false;
+    for (let tries = 0; !received; tries++) {
+      if (tries === 5) return;
+      show(`Sending part ${i + 1} of ${parts.length}…`, 0.55 + (0.35 * i) / parts.length);
+      await turns.say(part, 'qpsk-600');
+      // Without our first part it asks again by itself after a while. Let it.
+      received = !!(await turns.hearFor(i ? olderMs : 6000, ({ data }) => {
+        const m = parseFragment(data);
+        if (m?.id !== id) return;
+        if (m.kind === (answer | receipt) && m.index === i) return 1;
+        if (m.kind === offer && i === 0) return 0;
+      }));
+    }
+  }
+  show('Connecting…', 0.9);
 }

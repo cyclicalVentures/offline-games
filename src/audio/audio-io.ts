@@ -41,6 +41,9 @@ function audioSession(): AudioSession | undefined {
   return (navigator as Navigator & { audioSession?: AudioSession }).audioSession;
 }
 
+/** The browser only lets this page play sound after a tap. */
+export class NeedsTap extends Error {}
+
 export class AudioIO {
   ctx: AudioContext | null = null;
   onTxState: ((tx: boolean) => void) | null = null;
@@ -97,7 +100,8 @@ export class AudioIO {
     this.ctx = ctx;
     // Unlock in this gesture. Asking for unprocessed audio keeps the high band out
     // of the speech filters. The hardware may still pick a different input rate.
-    await Promise.all([ctx.resume(), navigator.mediaDevices.getUserMedia({
+    void ctx.resume().catch(() => {});
+    await navigator.mediaDevices.getUserMedia({
       audio: { channelCount: 1, sampleRate: { ideal: 48000 }, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
       video: false,
     }).then(stream => {
@@ -106,8 +110,14 @@ export class AudioIO {
         throw new Error('Microphone start cancelled.');
       }
       this.stream = stream;
-    })]);
+    });
     if (this.ctx !== ctx || !this.stream) throw new Error('Microphone start cancelled.');
+    // Without a tap a browser may hold playback back until the microphone is open, or altogether.
+    if (ctx.state !== 'running') {
+      await Promise.race([ctx.resume(), new Promise(resolve => setTimeout(resolve, 1500))]);
+      if (this.ctx !== ctx) throw new Error('Microphone start cancelled.');
+      if ((ctx.state as AudioContextState) !== 'running') throw new NeedsTap('Tap to start the sound.');
+    }
 
     this.sink = ctx.createGain();
     this.sink.gain.value = 0;

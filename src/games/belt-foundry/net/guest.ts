@@ -8,6 +8,7 @@ import {
   type LinkState,
   type LinkView,
   type LobbyView,
+  type Neighbour,
   type PauseView,
   type Receipt,
   type Seat,
@@ -24,7 +25,6 @@ import type { Slot } from './store';
 import { VERSION, decode, encode, readHost, type GuestMessage, type HostMessage, type Table } from './wire';
 
 const HOST = 0;
-const GUEST = 1;
 const TICK = 100;
 const HELLO_AGAIN = 750;
 
@@ -38,7 +38,7 @@ export class GuestSession implements BeltSession {
   match = '';
   seat: Seat | null = null;
   phase: SessionPhase = 'lobby';
-  link: LinkView = { state: 'unpaired', problem: '', fastPoses: false };
+  link: LinkView = { state: 'unpaired', problem: '', fastPoses: false, nearby: [] };
   lobby: LobbyView;
   pause: PauseView | null = null;
   view: View | null = null;
@@ -54,6 +54,8 @@ export class GuestSession implements BeltSession {
   private line: Line | null = null;
   private pairing: AbortController | null = null;
   private problem = '';
+  private nearby: Neighbour[] = [];
+  private stopMeeting: (() => void) | null = null;
 
   /** What the host last said about the table around the match. */
   private table: Table | null = null;
@@ -89,6 +91,41 @@ export class GuestSession implements BeltSession {
     this.looked = device.clock.now();
     this.stops.push(device.clock.every(TICK, () => this.beat()));
   }
+  /** Somebody who wants to join whatever a linked phone hosts. */
+  static open(name: string, device: Device) {
+    const session = new GuestSession(name, device);
+    session.meet();
+    session.keep();
+    return session;
+  }
+  /** Looks for the host among the linked phones for as long as there is no road to it. */
+  private meet() {
+    if (this.stopMeeting || this.line || this.phase === 'closed') return;
+    this.stopMeeting = this.device.meet({
+      host: false,
+      name: this.name,
+      match: this.match,
+      check: (partner) => this.check(partner),
+      got: (line) => {
+        this.stopMeeting?.();
+        this.stopMeeting = null;
+        if (this.line || this.phase === 'closed') return void line.close();
+        this.take(line).catch((error: Error) => this.leave(error.message));
+      },
+      nearby: (phones, problem) => {
+        this.nearby = phones;
+        if (problem) this.problem = problem;
+        this.update();
+      },
+    });
+  }
+
+  /** Without the host there is no match. */
+  private keep() {
+    const missed = () => (this.hostId && this.phase !== 'over' ? [{ id: this.hostId, name: this.hostName }] : []);
+    const stop = this.device.keep?.(false, missed);
+    if (stop) this.stops.push(stop);
+  }
 
   /** Opens the seat again after the page was closed. Unanswered orders are still here. */
   static async resume(match: string, name: string, device: Device) {
@@ -99,6 +136,8 @@ export class GuestSession implements BeltSession {
       session.stop();
       throw error;
     }
+    session.meet();
+    session.keep();
     session.update();
     return session;
   }
@@ -143,10 +182,27 @@ export class GuestSession implements BeltSession {
     return {
       seats: table?.lobby.seats.map((s) => ({
         ...s,
-        connected: s.seat === HOST ? here : s.you || s.connected,
+        connected: s.seat === HOST ? here : s.you || (here && s.connected),
+        presence: s.seat === HOST ? (here ? 'here' : this.line?.away ? 'away' : 'gone') : s.presence,
       })) ?? [
-        { seat: HOST, name: this.hostName, you: false, host: true, connected: here, ready: false },
-        { seat: GUEST, name: this.name, you: true, host: false, connected: true, ready: false },
+        {
+          seat: HOST,
+          name: this.hostName,
+          you: false,
+          host: true,
+          connected: here,
+          ready: false,
+          presence: here ? 'here' : 'gone',
+        },
+        {
+          seat: this.seat ?? 1,
+          name: this.name,
+          you: true,
+          host: false,
+          connected: true,
+          ready: false,
+          presence: 'here',
+        },
       ],
       options: table?.lobby.options ?? DEFAULT_OPTIONS,
       canStart: false,
@@ -164,7 +220,12 @@ export class GuestSession implements BeltSession {
     };
     const { table, line } = this;
     const state = this.state();
-    set('link', { state, problem: this.problem, fastPoses: state === 'connected' && !!line?.fast });
+    set('link', {
+      state,
+      problem: this.problem,
+      fastPoses: state === 'connected' && !!line?.fast,
+      nearby: line ? [] : this.nearby,
+    });
     if (table) set('phase', table.phase);
     set('lobby', this.describe());
     if (this.phase !== 'playing') set('pause', null);
@@ -177,34 +238,41 @@ export class GuestSession implements BeltSession {
     if (this.pairing) throw Error('Pairing is already open.');
     if (this.link.state === 'connected') throw Error('This phone is already connected.');
     const { signal } = (this.pairing = new AbortController());
+    this.problem = '';
     this.update();
-    let line: Line;
     try {
-      line = await this.device.pair({
+      const line = await this.device.pair({
         host: false,
         name: this.name,
         match: this.match,
         check: (partner) => this.check(partner),
         signal,
       });
-      const { match } = line.partner;
-      try {
-        if (!this.match) {
-          await this.adopt(match);
-          this.check(line.partner);
-        }
-        signal.throwIfAborted();
-      } catch (error) {
-        void line.close();
-        throw error;
-      }
+      if (line) await this.take(line, signal);
     } finally {
       this.pairing = null;
       this.update();
     }
+  }
+  /** Sits down at the other end of this road. */
+  private async take(line: Line, signal?: AbortSignal) {
+    try {
+      if (!this.match) {
+        await this.adopt(line.partner.match);
+        this.check(line.partner);
+      }
+      signal?.throwIfAborted();
+      if (this.phase === 'closed') throw Error('The match was closed.');
+    } catch (error) {
+      void line.close();
+      throw error;
+    }
+    this.stopMeeting?.();
+    this.stopMeeting = null;
     void this.line?.close();
     this.line = line;
     this.problem = '';
+    this.nearby = [];
     this.route = -1;
     this.epoch = 0;
     this.hostId = line.partner.id;
@@ -228,6 +296,7 @@ export class GuestSession implements BeltSession {
       void line.close();
     }
     this.update();
+    this.meet();
   }
 
   /** The road changed. Introduce ourselves again before anything else. */
@@ -332,6 +401,8 @@ export class GuestSession implements BeltSession {
   private hear(table: Table) {
     const before = this.table?.phase;
     this.table = table;
+    // Places move up while people come and go before the start.
+    this.seat = table.lobby.seats.find((s) => s.you)?.seat ?? this.seat;
     this.savedTick = table.saved;
     if (this.view && before !== table.phase) void this.remember();
   }
@@ -454,6 +525,7 @@ export class GuestSession implements BeltSession {
     if (this.phase === 'closed') return;
     await this.remember();
     this.phase = 'closed';
+    this.stopMeeting?.();
     this.pairing?.abort();
     this.say({ t: 'bye' });
     this.stop();

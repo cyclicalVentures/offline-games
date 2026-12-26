@@ -170,6 +170,7 @@ it('keeps the HUD clock at ten ticks a second through browser timer jitter and i
     pair: async () => {
       throw Error('Solo');
     },
+    meet: () => () => {},
   });
   host.configure({ seed: 7, rivals: 0 });
   await host.start();

@@ -1,3 +1,4 @@
+import type { Neighbour } from '../shared';
 import type { Clock } from './clock';
 import type { Store } from './store';
 
@@ -47,6 +48,19 @@ export interface PairRequest {
   signal: AbortSignal;
 }
 
+/** How phones that already have a live link find each other at the same match. */
+export interface Meeting {
+  host: boolean;
+  name: string;
+  match: string;
+  /** Throws with words for the player when this phone does not belong at the table. */
+  check(partner: Partner): void;
+  /** Somebody opened the same match. Nobody had to tap anything for it. */
+  got(line: Line): void;
+  /** Phones with a live link that are not at the table, and what went wrong with one of them last. */
+  nearby(phones: Neighbour[], problem: string): void;
+}
+
 /** Whether the player is looking. Phones may stop a hidden page at any moment. */
 export interface Page {
   readonly hidden: boolean;
@@ -58,5 +72,10 @@ export interface Device {
   store: Store;
   clock: Clock;
   page: Page;
-  pair(request: PairRequest): Promise<Line>;
+  /** Shows the pairing screen. Null when the phone it found comes through `meet`. */
+  pair(request: PairRequest): Promise<Line | null>;
+  /** Looks for linked phones that open the same match, until the returned function is called. */
+  meet(meeting: Meeting): () => void;
+  /** Brings these phones back whenever their link is gone, until the returned function is called. */
+  keep?(host: boolean, phones: () => readonly { id: string; name: string }[]): () => void;
 }

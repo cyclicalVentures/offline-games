@@ -1,12 +1,13 @@
 import {
-  CELL,
+  BLUEPRINTS,
   GRID_MIN,
   GRID_MAX,
   MODULES,
   bomOf,
   boundsOf,
+  isProject,
   boxOf,
-  materialsFor,
+  materials,
   type Pose,
   type ModuleType,
   type OwnShipView,
@@ -17,6 +18,7 @@ import {
 import {
   Plan,
   intended,
+  layOver,
   recoverable,
   rotated,
   validate,
@@ -31,45 +33,47 @@ import { Camera, clamp } from './gestures';
 import { brush, dragGrid } from './manipulate';
 import { surface, room, outline, readout } from './cutaway';
 import { brass, coral, box, line, mint, frost, lettering, deckFont } from './atlas';
-import { button, tool, esc } from './icons';
+import { button, icon, tool, esc } from './icons';
 import { botText, contents } from './presentation';
 import { paint } from './dom';
-import { bill } from './parts';
+import { bill, budget, needs } from './parts';
+import { DRAFT, readDesign, sameRooms, type Design } from './designs';
+import { drawPaths, hasCutOff, pathsKey, pathsOn } from './paths';
 import { drawReach } from './reach';
-import { pathTo, span, thumbnail, tree } from './tree';
+import { effect, holds, operators, statRows } from './stats';
+import { pathTo, thumbnail, tree } from './tree';
 
 /** Folders of the parts list that are open. They stay open when the builder closes. */
 const opened = new Set<string>();
+/** Outside of a match nobody knows yet which parts the project will ask for. */
+const HOME = { project: { variant: 0, bom: BLUEPRINTS[0] } };
+/** What a room does, needs and withstands. Guns name what they do with steel, energy and operators at hand. */
 export function facts(t: ModuleType, about = true) {
   const d = MODULES[t];
-  const lines = [
-    d.w + ' × ' + d.h + ' cells',
-    d.mass + ' mass',
-    d.bots && d.bots + ' bots',
-    d.storage && d.storage.slots * d.storage.size + ' storage',
-    d.reactor && d.reactor.output + ' energy/s',
-    d.energy && d.energy.use + ' energy/s · ' + d.energy.store + ' capacity',
-    d.posts && d.posts.length + (d.posts.length === 1 ? ' operator' : ' operators'),
-    d.thrust && d.thrust.main + ' thrust',
-    d.drill && d.drill.range / CELL + ' cells reach',
-    d.sight && d.sight / CELL + ' cells sight',
-    span(t),
-    d.weapon?.steel && d.weapon.steel + ' steel per shot',
-  ];
-  return `<div class="line">${thumbnail(t)}<b>${lines.filter(Boolean).join(' · ')}</b></div>${about ? `<p>${esc(botText(d.about))}</p>` : ''}`;
+  const gun = 'weapon' in d && d.weapon!.damage > 0;
+  return `<div class="line">${thumbnail(t)}<b class="does">${effect(t)}</b></div>
+    <dl class="stats">${statRows(t)
+      .map(([name, value]) => `<dt>${name}</dt><dd>${value}</dd>`)
+      .join('')}</dl>
+    ${gun ? '<small>DPS is damage a second with steel, energy and operators at hand.</small>' : ''}
+    ${operators(t) || holds(t) ? '<small>Other bots carry energy and goods to it. They are not counted as operators.</small>' : ''}
+    ${about ? `<p>${esc(botText(d.about))}</p>` : ''}`;
 }
 
-export function initial(kind: Kind, s: OwnShipView): Piece[] {
-  if (kind === 'refit') return intended(s);
+export function initial(kind: Kind, s?: OwnShipView): Piece[] {
+  if (kind === 'refit') return intended(s!);
   return [
     { type: 'command', x: 0, y: -2, rot: 0 },
     { type: 'quarters', x: -3, y: -2, rot: 0 },
     { type: 'storage', x: -3, y: 0, rot: 0 },
     { type: 'reactor', x: 0, y: 0, rot: 0 },
     { type: 'airlock', x: -1, y: 2, rot: 1 },
-    ...(kind === 'ship' ? [{ type: 'thruster' as const, x: -5, y: 0, rot: 2 as const }] : []),
+    ...(kind !== 'station' ? [{ type: 'thruster' as const, x: -5, y: 0, rot: 2 as const }] : []),
   ];
 }
+/** The real room behind a piece on the grid. */
+const live = (p: Piece, ship?: OwnShipView) => (p.id === undefined ? undefined : ship?.modules[p.id]);
+
 export class Editor {
   readonly cam = new Camera();
   readonly plan: Plan;
@@ -95,20 +99,24 @@ export class Editor {
   get current() {
     return this.ghost ?? this.choice;
   }
+  /** The ship that is edited or builds. A design outside of a match has none. */
   get ship() {
-    return this.view.ships[this.id] as OwnShipView;
+    return this.view?.ships[this.id] as OwnShipView | undefined;
   }
   constructor(
     private el: HTMLElement,
-    private view: View,
+    private view: View | undefined,
     readonly id: number,
     readonly kind: Kind,
     private practice: boolean,
     private preferred?: Placed,
+    /** What to work on when there is no match. */
+    design?: Pick<Design, 'id' | 'name'> & Partial<Design>,
   ) {
-    this.plan = new Plan(view, id, kind, initial(kind, this.ship));
-    this.plan.name ||= kind === 'ship' ? 'Courier' : kind === 'station' ? 'Foundry' : this.ship.name;
-    el.innerHTML = `<div class="drydock"><header></header><aside class="tree"></aside><div class="drawing"><canvas tabindex="0" data-surface="builder" aria-label="Edit Ship. Drag rooms to move them or drag a part here."></canvas><output></output></div><footer></footer><div class="in-hand" hidden></div></div>`;
+    this.plan = new Plan(view ?? DRAFT + design!.id, id, kind, design?.pieces?.map(placed) ?? initial(kind, this.ship));
+    if (design) this.plan.design = design.id;
+    this.plan.name ||= design?.name ?? (kind === 'ship' ? 'Courier' : kind === 'station' ? 'Foundry' : this.ship!.name);
+    el.innerHTML = `<div class="drydock"><header></header><aside class="tree"></aside><div class="drawing"><canvas tabindex="0" data-surface="builder" aria-label="Edit Ship. Drag rooms to move them or drag a part here."></canvas><div class="paths-key"></div><output></output></div><footer></footer><div class="in-hand" hidden></div></div>`;
     this.hand = el.querySelector('.in-hand')!;
     this.canvas = el.querySelector('canvas')!;
     const aside = el.querySelector<HTMLElement>('aside')!;
@@ -137,8 +145,8 @@ export class Editor {
   }
   get issue() {
     const { plan, ship: s } = this;
-    if (plan.stale(s)) return 'Hull changed. Reset the draft to get current rooms.';
-    if (!s.still && this.kind === 'refit') return 'Stop this ship to apply changes.';
+    if (s && plan.stale(s)) return 'Hull changed. Reset the draft to get current rooms.';
+    if (s && !s.still && this.kind === 'refit') return 'Stop this ship to apply changes.';
     const invalid = validate(this.pieces, this.kind).problem;
     if (invalid) return invalid;
     const { move } = plan.change;
@@ -163,7 +171,7 @@ export class Editor {
     };
   }
   lock(m: Piece) {
-    const part = m.id === undefined ? undefined : this.ship.modules[m.id];
+    const part = live(m, this.ship);
     return part && part.health < 100
       ? 'Repair to 100% before moving or rotating. Bots repair with replacement parts.'
       : '';
@@ -199,14 +207,40 @@ export class Editor {
     this.choice = focus;
     if (!keepBrush) this.ghost = undefined;
     this.show();
-    this.refresh(this.view);
+    this.refresh();
+  }
+  /** Puts a saved design on the grid. Undo brings back what was there. */
+  load(d: Design) {
+    const { plan } = this;
+    plan.design = d.id;
+    if (this.kind !== 'refit') plan.name = d.name;
+    plan.edit(this.kind === 'refit' ? layOver(plan.original, d.pieces) : d.pieces.map(placed));
+    this.choose();
+    this.fit();
+  }
+  /** This work is now the saved design. */
+  keep(d: Design) {
+    const { plan } = this;
+    plan.design = d.id;
+    if (this.kind === 'design') {
+      plan.name = d.name;
+      plan.discard();
+    } else plan.save();
+    plan.saved = 'Saved as “' + d.name + '”';
+    this.refresh();
+  }
+  /** Is there anything on the grid that the saved design does not have? */
+  get unsaved() {
+    const { plan } = this;
+    const saved = plan.design === undefined ? undefined : readDesign(plan.design);
+    return !saved || saved.name !== plan.name || !sameRooms(saved.pieces, plan.pieces);
   }
   choose(p?: Piece) {
     this.ghost = undefined;
     this.choice = p;
     this.pan = false;
     this.show();
-    this.refresh(this.view);
+    this.refresh();
   }
   pickPart(t: ModuleType, drag: boolean) {
     const piece = suggested(t, this.pieces, this.preferred?.type === t ? this.preferred : undefined);
@@ -215,7 +249,7 @@ export class Editor {
       this.pan = false;
       this.ghost = piece;
       this.show();
-      this.refresh(this.view);
+      this.refresh();
       const p = this.cam.project(piece);
       if (
         p.x < 10 ||
@@ -277,7 +311,9 @@ export class Editor {
         break;
       case 'resetPlan':
         this.plan.discard();
-        this.plan.pieces = initial(this.kind, this.ship);
+        this.plan.pieces =
+          (this.kind === 'design' ? readDesign(this.plan.design!)?.pieces.map(placed) : undefined) ?? initial(this.kind, this.ship);
+        if (this.kind === 'design') this.plan.name = readDesign(this.plan.design!)?.name ?? this.plan.name;
         this.plan.original = this.kind === 'refit' ? this.pieces : [];
         this.plan.undo.length = this.plan.redo.length = 0;
         this.plan.saved = '';
@@ -292,7 +328,7 @@ export class Editor {
         this.cam.zoom(key === 'inGrid' ? 1.35 : 1 / 1.35);
         break;
     }
-    this.refresh(this.view);
+    this.refresh();
     // Bring in what a folder holds, as far as there is space, but never lose the folder itself.
     if (opened.has(key + ':' + arg)) {
       const limb = this.el.querySelector(`[data-key="${key}:${arg}"]`);
@@ -302,46 +338,68 @@ export class Editor {
   }
   panel(t?: ModuleType) {
     const { view, plan } = this;
-    const data = t ? bomOf(t, view.project) : plan.cost(view);
+    const { project } = view ?? HOME;
+    const data = t ? bomOf(t, project) : plan.cost(view ?? HOME);
     const d = validate(this.pieces, this.kind).report;
     const { move, remove } = plan.change;
     return (
       (t
         ? facts(t)
         : `<h3>${esc(plan.name)}</h3>
-      <div>${d.mass} mass · ${d.bots} bots · ${d.storage} storage · ${d.output} energy/s</div>
-      <p>${move.length} moved at no cost · ${remove.length} removed.</p>
+      <dl class="stats"><dt>Power</dt><dd class="${d.output < d.demand ? 'coral' : ''}">Makes ${d.output}/s · uses up to ${d.demand}/s${this.pieces.some((p) => 'weapon' in MODULES[p.type] || 'shield' in MODULES[p.type]) ? ', and more in a fight' : ''}</dd>
+      <dt>Crew</dt><dd class="${d.bots < d.posts ? 'coral' : ''}">${d.bots} bots · ${d.posts} operators if everything works at once</dd>
+      <dt>Size</dt><dd>${d.mass} mass · ${d.storage} storage</dd></dl>
+      ${this.kind === 'refit' ? `<p>${move.length} moved at no cost · ${remove.length} removed.</p>` : ''}
       ${remove.length ? `<p>Parts recovered · ${this.returns}<br>Parts and stock that won’t fit float beside the hull.</p>` : ''}
       `) +
-      bill(view, this.id, data, this.practice) +
-      (t ? '' : button('resetPlan', 'Reset draft', 'clear', 'danger'))
+      (view
+        ? bill(view, this.id, data, this.practice, budget(view, this.id, plan)[t ? 'spare' : 'funds']) +
+          (t && plan.change.add.length ? '<p>The rooms you already put on the grid are taken off first.</p>' : '')
+        : needs(data)) +
+      (!view && (t ? isProject(t) : this.pieces.some((p) => isProject(p.type)))
+        ? '<p>The warp modules take different parts in every match.</p>'
+        : '') +
+      (t ? '' : button('resetPlan', view ? 'Reset draft' : 'Undo all changes', 'clear', 'danger'))
     );
   }
   get returns() {
-    return contents(recoverable(this.ship, this.view.project, this.plan.change.remove));
+    const { ship, view } = this;
+    return ship && view ? contents(recoverable(ship, view.project, this.plan.change.remove)) : '';
   }
   get missing() {
-    return materialsFor(this.view, this.id, this.plan.cost(this.view)).reduce((sum, r) => sum + r.missing, 0);
+    const { view } = this;
+    if (!view) return 0;
+    const { near, all } = budget(view, this.id, this.plan).funds;
+    return materials(this.plan.cost(view), near, all).reduce((sum, r) => sum + r.missing, 0);
   }
-  refresh(view: View, busy = false) {
+  refresh(view = this.view, busy = false) {
     this.view = view;
     const { plan, ghost, current: m } = this,
       delta = plan.change;
     const changed = !!(delta.move.length || delta.add.length || delta.remove.length);
     const issue = this.issue;
     this.el.firstElementChild!.classList.toggle('folded', this.folded);
-    const treeKey = [...opened, ghost?.type, view.project.variant].join('/');
+    const spare = view && budget(view, this.id, plan).spare;
+    const treeKey = [...opened, ghost?.type, view?.project.variant, JSON.stringify(spare)].join('/');
     if (treeKey !== this.treeKey) {
       this.treeKey = treeKey;
-      paint(this.el.querySelector('aside')!, tree(view, opened, ghost?.type));
+      paint(this.el.querySelector('aside')!, tree(view ?? HOME, opened, ghost?.type, spare));
     }
     const missing = this.missing;
+    const home = this.kind === 'design',
+      unsaved = home && this.unsaved;
     paint(
       this.el.querySelector('header')!,
       `${tool('fold', this.folded ? 'Show parts' : 'Hide parts', 'layers')}
-      <div class="grow cut"><b>${this.kind === 'refit' ? 'Edit Ship · ' + esc(this.ship.name) : this.kind === 'ship' ? 'New ship' : 'New station'}</b><small>${plan.saved || 'Drag parts to the grid'}</small></div>
+      <button type="button" data-do="paths" aria-pressed="${pathsOn()}" aria-label="Bot paths" title="Bot paths">${icon('paths')}</button>
+      <div class="grow cut"><b>${this.kind === 'refit' ? 'Edit Ship · ' + esc(this.ship!.name) : home ? esc(plan.name) : this.kind === 'ship' ? 'New ship' : 'New station'}</b><small>${esc(home && !unsaved ? 'Saved on this phone' : plan.saved || (home ? 'Not saved yet' : 'Drag parts to the grid'))}</small></div>
       ${button('materials', missing ? missing + ' missing' : 'Parts', 'cargo', missing ? 'warn' : '')}
-      ${!this.ship.still && this.kind === 'refit' ? button('stop', 'Stop', 'pause', 'danger') : ''}${button('leaveGrid', 'Back', 'back')}${button('apply', this.kind === 'refit' ? 'Apply' : 'Position', 'check', 'hot', !!issue || !changed || !!ghost || busy)}`,
+      ${this.practice ? '' : tool('designs', home ? 'Name and blueprints' : 'My blueprints', 'design')}
+      ${this.ship && !this.ship.still && this.kind === 'refit' ? button('stop', 'Stop', 'pause', 'danger') : ''}${button('leaveGrid', 'Back', 'back')}${
+        home
+          ? button('apply', 'Save', 'save', 'hot', !unsaved || !!ghost)
+          : button('apply', this.kind === 'refit' ? 'Apply' : 'Position', 'check', 'hot', !!issue || !changed || !!ghost || busy)
+      }`,
     );
     paint(
       this.el.querySelector('footer')!,
@@ -398,22 +456,24 @@ export class Editor {
     // What is being moved or chosen lies on top, also where rooms overlap.
     const front = this.hover ?? this.current;
     for (const p of front ? [...list.filter((m) => m !== front), ...list.filter((m) => m === front)] : list) {
-      const part = p.id === undefined ? undefined : this.ship.modules[p.id];
+      const part = live(p, this.ship);
       if (p === ghost || p === this.hover || (p.id !== undefined && !part)) c.globalAlpha = 0.68;
       room(c, p, s, part);
       c.globalAlpha = 1;
     }
     doors(c, skin, s);
     rim(c, skin, s);
+    if (pathsOn()) drawPaths(c, skin, s);
+    paint(this.el.querySelector('.paths-key')!, pathsOn() ? pathsKey(hasCutOff(skin)) : '');
     for (const p of list) {
-      const part = p.id !== undefined ? this.ship.modules[p.id] : undefined;
+      const part = live(p, this.ship);
       if (part) readout(c, { ...part, ...placed(p) }, s, 0);
     }
     if (front) drawReach(c, front, s, MODULES[front.type].shield ? frost : brass);
     for (const p of list) {
       const conflict = marked.has(mark(p));
       const selected = p === front;
-      if (conflict || selected || p.id === undefined || this.ship.ghosts[p.id]) {
+      if (conflict || selected || (p.id === undefined ? this.view : this.ship?.ghosts[p.id])) {
         const color = conflict ? coral : selected ? brass : mint;
         outline(c, p, s, color, !selected && !conflict);
         if (conflict || selected)
@@ -438,6 +498,6 @@ export class Editor {
         : this.pan
           ? 'Drag to pan'
           : 'Drag a room · Pinch to zoom');
-    if (ghost) output.title = contents(bomOf(ghost.type, this.view.project));
+    if (ghost) output.title = contents(bomOf(ghost.type, (this.view ?? HOME).project));
   }
 }

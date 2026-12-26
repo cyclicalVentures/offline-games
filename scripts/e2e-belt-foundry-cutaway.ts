@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
 import { choose, reveal, tap } from './belt-foundry-input';
-import { site, launch, mode, shot, solo } from './belt-foundry-play';
+import { freeze, launch, mode, shot, site, solo, unfreeze } from './belt-foundry-play';
 import { viewport } from './belt-foundry-viewport';
 
 assert.notEqual(mode, 'contract');
@@ -68,9 +68,7 @@ try {
   };
   await resize(956, 440, 62, 0);
   await p.waitForTimeout(3200);
-  await key('menu');
-  await key('pause');
-  await key('close');
+  await freeze(p);
   await snap('normal');
   await key('in');
   await snap('close');
@@ -87,8 +85,7 @@ try {
   await key('cargo');
   await snap('cargo');
   await key('close');
-  await key('menu');
-  await key('resume');
+  await unfreeze(p);
   await key('build');
   await reveal(p, 'category:Industry');
   await snap('builder');

@@ -55,10 +55,10 @@ try {
   }
   await p.setViewportSize({ width: 956, height: 440 });
   await key('move');
-  await p.touchscreen.tap(600, 200);
   assert.deepEqual(await log(), []);
-  await key('confirm');
-  await key('find');
+  await p.touchscreen.tap(600, 200);
+  await key('resources');
+  await key('resource:iron');
   await key('site:2');
   await key('mine');
   await key('collect');
@@ -88,7 +88,8 @@ try {
   await key('apply');
   await snap('contract-launch');
   await key('confirm');
-  await key('exchange');
+  await key('resources');
+  await key('floor:market');
   await key('good:steel');
   await snap('contract-market');
   await key('side:buy');

@@ -42,6 +42,7 @@ import { actuate, siteMark } from './motion';
 import { BayChanges, room, readout, surface, outline, CanvasResolution } from './cutaway';
 import { Camera, distance, type Point } from './gestures';
 import { crew, drawBot } from './crew-art';
+import { drawPaths, pathsOn } from './paths';
 import { drawReach } from './reach';
 import { asteroid } from './rocks';
 import { drawSigns } from './signs';
@@ -389,10 +390,9 @@ export class Belt {
           c.rotate(toRadians(state.goal.heading ?? pilot.heading));
           c.translate(-pivot.x * cam.scale, -pivot.y * cam.scale);
           c.globalAlpha = 0.88;
-          for (const m of state.blueprint) {
-            room(c, m, px);
-            outline(c, m, px, brass, true);
-          }
+          for (const m of state.blueprint) room(c, m, px);
+          doors(c, skinFor(state.blueprint), px);
+          for (const m of state.blueprint) outline(c, m, px, brass, true);
           c.restore();
           const { w, h } = boundsOf(state.blueprint);
           const radius = (Math.hypot(w, h) * px) / 2 + 4;
@@ -456,6 +456,8 @@ export class Belt {
               if (scorch.shield) hitMetal(c, m, px, scorch.shield, true);
             }
           }
+        // Under goods, bots and signs, which stay as clear as before.
+        if (active && ship.own && px >= 3 && pathsOn()) drawPaths(c, skin, px);
         if (ship.own) {
           for (const [mid, m] of Object.entries(ship.modules)) {
             readout(c, m, px, angle, tick, this.bays.get(+mid));

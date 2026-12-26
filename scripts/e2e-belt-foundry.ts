@@ -199,9 +199,9 @@ try {
   await key('stance:hold');
   await p.locator('[data-do="stance:hold"].active').waitFor();
   await key('close');
-  await key('menu');
   await key('pause');
   await action(p, 'resume').waitFor();
+  await key('menu');
   await key('save');
   await p.locator('.toast').filter({ hasText: /Saved/ }).waitFor();
   await key('exit');

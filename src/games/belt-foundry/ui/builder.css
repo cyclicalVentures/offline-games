@@ -127,6 +127,64 @@
   width: 17px;
   height: 17px;
 }
+.bf .console .partrow .does {
+  display: block;
+  color: var(--gold);
+  white-space: normal;
+}
+.bf .console .partrow .runs {
+  color: #cfe3ef;
+  font-family: var(--type);
+}
+.bf .console .partrow .runs span {
+  min-width: 0;
+  white-space: normal;
+}
+.bf .partrow .runs svg.bf-icon {
+  width: 16px;
+  height: 16px;
+}
+.bf .stats {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 5px 12px;
+  margin: 0;
+}
+.bf .stats dt {
+  color: var(--sub);
+}
+.bf .stats dd {
+  margin: 0;
+}
+.bf b.does {
+  color: var(--gold);
+  font-size: var(--size-section);
+}
+/* Too dear right now. It can still be planned, so it only steps back. */
+.bf .console .partrow.short [data-part] {
+  color: #91a5b2;
+}
+.bf .partrow.short [data-part] img,
+.bf .partrow.short .cost:not(.lacks) .packet {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+.bf .console .partrow.short .cost:not(.lacks) {
+  color: #91a5b2;
+}
+.bf .console .partrow .lacks {
+  align-items: center;
+  color: var(--coral);
+}
+.bf .partrow .lacks i {
+  font: 600 var(--size-meta) / 1.2 var(--type);
+}
+.bf .partrow .lacks span + i {
+  color: var(--gold);
+}
+.bf .partrow .lacks span + i ~ span {
+  color: var(--gold);
+}
 .bf .drawing {
   position: relative;
   grid-area: drawing;
@@ -198,6 +256,56 @@
 }
 .bf .console .partrow [data-part] * {
   pointer-events: none;
+}
+
+/* Designs that are kept on this phone, in the workshop and beside the builder. */
+.bf .menu-bg .window.designs {
+  width: min(100%, 560px);
+}
+.bf .design {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 66px;
+  padding-right: 4px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: #0b1c2bd9;
+}
+.bf .design[data-key^='ask-'] {
+  padding: 4px 8px 4px 12px;
+}
+.bf .design > button:first-child:not([title]) {
+  flex: 1;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 64px;
+  padding: 3px 6px 3px 4px;
+  text-align: left;
+}
+.bf .design img {
+  flex: none;
+  width: 88px;
+  height: 58px;
+}
+.bf .design span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.bf .design small {
+  line-height: 1.2;
+}
+.bf .design-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bf .design-name input {
+  flex: 1;
+}
+.bf .console.studio {
+  --foot: var(--bottomPad);
 }
 .bf .in-hand {
   position: absolute;

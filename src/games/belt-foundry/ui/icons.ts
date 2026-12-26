@@ -20,6 +20,7 @@ const paths = {
     '<path d="m12 2 9 3v6q0 6-9 11-9-5-9-11V5Z" fill="#2184d2" stroke="#7ee2ff"/><path d="m8 11 3 3 5-6"/>',
   ship: '<path d="M22 12 3 3l4 9-4 9Z" fill="#308dff"/><path d="M9 12h5"/>',
   move: '<path d="M21 3 3 10l8 3 3 8Z" fill="currentColor"/>',
+  paths: '<path d="M12 3v5m0 8v5M3 3h18v18H3Z"/><path d="M6 12h12" stroke-width="2.6" stroke-dasharray="2.6 2.1" stroke="#8fe0ff" stroke-linecap="butt"/>',
   route:
     '<circle cx="5" cy="18" r="3"/><circle cx="19" cy="5" r="3"/><path d="M8 18h9a3 3 0 000-6H7a3.5 3.5 0 010-7h9"/>',
   group:
@@ -41,6 +42,9 @@ const paths = {
   redo: '<path d="M21 9H10a6 6 0 0 0 0 12h5M16 4l5 5-5 5"/>',
   rotate: '<path d="M20 9a8 8 0 1 0 0 6M14 9h6V3"/>',
   layers: '<path d="M3 3h13v13H3Zm6 17h12V8"/>',
+  copy: '<rect x="3" y="3" width="12" height="12" rx="2"/><path d="M9 19v2h12V9h-2"/>',
+  design:
+    '<path d="M3 4h18v16H3Z" fill="#1d5a96" stroke="#8fd4ff"/><path d="M7 9h6v6H7Zm6 1h4v4h-4" stroke="#fff"/>',
   save: '<path d="M3 3h14l4 4v14H3ZM8 3v6h8V3m-9 18v-7h10v7"/>',
   check: '<path d="m3 13 6 6L21 5" stroke-width="3"/>',
   next: '<path d="m9 5 7 7-7 7"/>',

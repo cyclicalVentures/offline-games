@@ -18,15 +18,15 @@ export const lessons = [
   ],
   [
     'Fly the ship',
-    'Drag to pan. Choose Move and tap a destination or drag from it to set the heading. Confirm the order. Queue adds another stop.',
+    'Drag to pan. Choose Move and tap where to go, or drag from there to set the heading. The ship goes when you lift your finger. Queue adds another stop.',
   ],
   [
     'Find ore',
-    'Choose Ore, then a rock and Mine here. The drill cuts nearby rock and wrecks. Auto collect sends bots through an airlock to fetch loose goods.',
+    'Tap a rock on the map, then Mine here. Resources lists the nearest rocks for each ore. The drill cuts nearby rock and wrecks. Auto collect sends bots through an airlock to fetch loose goods.',
   ],
   [
     'Edit Ship',
-    'Stop the ship and choose Build. Drag a room or tap its name, then Place. Swipe to paint corridors and plating. Apply a connected design.',
+    'Stop the ship and choose Build. Drag a room or tap its name, then Place. Swipe to paint corridors and plating. Apply a connected design. Save it as a blueprint to use it in every match.',
   ],
   [
     'Make parts',

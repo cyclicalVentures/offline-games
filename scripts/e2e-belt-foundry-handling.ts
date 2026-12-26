@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
 import { choose, observe, tap } from './belt-foundry-input';
-import { launch, site, mode, solo } from './belt-foundry-play';
+import { freeze, launch, mode, site, solo, unfreeze } from './belt-foundry-play';
 import { viewport } from './belt-foundry-viewport';
 import { film } from './belt-foundry-film';
 assert.notEqual(mode, 'contract');
@@ -26,9 +26,7 @@ try {
   await viewport(p, cdp, 956, 440, 62, 0);
   await key('center');
   await film(p, 'startup', 4);
-  await key('menu');
-  await key('pause');
-  await key('close');
+  await freeze(p);
   await p.waitForTimeout(550);
   const scene = () =>
     p.locator('canvas[data-surface=map]').evaluate((el) => (el as HTMLCanvasElement).toDataURL());
@@ -36,8 +34,7 @@ try {
   await p.waitForTimeout(800);
   assert((await scene()) === paused, 'The paused world must hold exactly still');
   console.log('PASS paused pixel comparison');
-  await key('menu');
-  await key('resume');
+  await unfreeze(p);
   for (const [i, g] of ['steel', 'wire', 'polymer', 'wafer'].entries()) {
     await key('center');
     if (i === 2) await key('in');

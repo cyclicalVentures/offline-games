@@ -14,7 +14,6 @@ async function move(p: Page, x: number) {
   const session = await p.context().newCDPSession(p);
   await drag(session, where, { x: where.x + 62, y: where.y });
   await session.detach();
-  await tap(p, 'confirm');
   await p.waitForFunction(
     ({ x, cell }) => {
       const s = window.watchBelt.ship!;

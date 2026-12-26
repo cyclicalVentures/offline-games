@@ -172,7 +172,7 @@ const mechanism: Record<ModuleType, (e: Cue) => void> = {
   wedge() {},
   quarters() {},
   corridor({ c, pass }) {
-    if (pass) for (const y of [7, 89]) box(c, 34, y, 32, 4, mint, 2);
+    if (pass) for (const y of [16, 80]) box(c, 34, y, 32, 4, mint, 2);
   },
   airlock({ p, pass }) {
     if (!pass) return;
@@ -186,7 +186,7 @@ const mechanism: Record<ModuleType, (e: Cue) => void> = {
     }
   },
   storage({ c, pass }) {
-    if (pass) for (const y of [64, 131]) for (const x of [23, 255]) box(c, x, y, 22, 5, mint);
+    if (pass) for (const x of [16, 256]) box(c, x, 97, 28, 6, mint, 2);
   },
   command({ c, t }) {
     arc(c, 80, 100, 21, t * 0.11, 1.35, mint, 5);
@@ -294,9 +294,11 @@ function signals(c: Pen, m: OwnModuleView, d: ReturnType<typeof drive>, w: numbe
       line(c, coral, 6, w - 23, h * 0.5 + i * 12 - 4, w - 11, h * 0.5 + i * 12 + 4);
   }
   if (d.receiving || m.staff?.coming) {
+    // In a storage room the lights are in the line between the two rows of goods.
     const y = m.storage ? 100 : h - 31;
-    const x = m.storage ? 108 : w * 0.5 - 28;
-    box(c, x, y - 6, 56, 12, ink, 4);
+    const x = w * 0.5 - 28;
+    const high = m.storage ? 5 : 6;
+    box(c, x, y - high, 56, high * 2, ink, 4);
     const color = d.receiving ? frost : mint;
     for (let i = 0; i < 3; i++)
       box(c, x + 5 + i * 16, y - 3, 12, 6, i === Math.floor(tick * 0.35) % 3 ? color : '#426b88', 1);

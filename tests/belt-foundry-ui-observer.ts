@@ -83,6 +83,10 @@ const observe = {
   get draft() {
     return editor().plan.saved;
   },
+  /** Where the finger would send the ship right now. */
+  get goal() {
+    return game.state.goal;
+  },
   get camera() {
     return game.scene.cam.center;
   },

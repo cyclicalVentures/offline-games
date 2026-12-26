@@ -169,7 +169,7 @@
 .bf .hud .new-ship svg {
   width: 17px;
 }
-.bf .console .hud :is(.resources, .credits, [data-do='race']),
+.bf .console .hud [data-do='race'],
 .bf .console .materials td:not(:first-child),
 .bf .console .number-grid button,
 .bf .console input[type='number'] {
@@ -179,12 +179,6 @@
 .bf .console button[data-do='maximum'] {
   padding-inline: 4px;
   white-space: nowrap;
-}
-.bf .hud .credits {
-  display: flex;
-  align-items: center;
-  color: var(--gold);
-  gap: 4px;
 }
 .bf .link-state i {
   width: 9px;
@@ -206,12 +200,6 @@
   flex: none;
   background: #102433ed;
   width: 46px;
-}
-.bf .console .tools button[data-do='find'] {
-  flex-direction: column;
-  gap: 1px;
-  padding: 3px;
-  font-size: var(--size-meta);
 }
 .bf .console .orders {
   position: absolute;
@@ -321,6 +309,14 @@
 .bf .readings {
   font-size: var(--size-section);
 }
+.bf .readings {
+  gap: 4px 14px;
+}
+.bf .readings b {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
 .bf .readings:empty {
   display: none;
 }
@@ -367,6 +363,11 @@
 .bf .console .exchange {
   width: 100%;
   min-height: 0;
+}
+/* The lesson stays in sight under the header. */
+.bf .console.training .trading-floor .exchange {
+  margin-top: var(--lesson);
+  height: auto;
 }
 .bf .console .instrument {
   border-width: 0 0 1px;
@@ -458,24 +459,11 @@
   }
 }
 @media (max-width: 1040px) {
-  .bf .console .hud .resources {
-    font-size: var(--size-meta);
-    gap: 3px;
-  }
-  .bf .console .hud .resources .packet {
-    width: 18px;
-    height: 18px;
-  }
   .bf .console .orders button {
     padding-inline: 7px;
   }
   .bf .console .orders {
     gap: 3px;
-  }
-}
-@media (max-width: 931px) {
-  .bf .console .hud .resources {
-    display: none;
   }
 }
 @media (max-width: 875px) {
@@ -494,7 +482,6 @@
   .bf .console {
     --side: min(315px, 51vw);
   }
-  .bf .console .credits,
   .bf .console .hud [data-do='alerts'],
   .bf .hud .vessel svg:first-child {
     display: none;
@@ -537,7 +524,7 @@
     display: none;
   }
 }
-/* Keep the ore finder fully visible below the lesson. Pinch remains available. */
+/* The lesson needs the room. Pinch remains available. */
 @media (max-height: 440px) {
   .bf .console.training .tools button:is([data-do='in'], [data-do='out']) {
     display: none;
@@ -570,3 +557,375 @@
   grid-template-rows: minmax(0, 1fr);
 }
 
+/* What the player owns. A narrow strip in the corner that scrolls by itself. */
+.bf .console .stores {
+  position: absolute;
+  top: calc(var(--upper) + 51px + var(--lesson));
+  right: var(--rightPad);
+  width: min(164px, 19vw);
+  max-height: 45dvh;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: #0d1f2ee0;
+  overflow: hidden;
+  font: 600 var(--size-meta) / 1.2 var(--type);
+}
+.bf .console.inspecting .stores {
+  right: calc(var(--side) + var(--rightPad) + 5px);
+}
+.bf .console .stores > [data-do='stores'] {
+  flex: none;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: flex-start;
+  gap: 0 5px;
+  padding: 3px 6px 3px 7px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--gold);
+  font: 600 var(--size-body) / 1.1 var(--mono);
+}
+.bf .console .stores > [data-do='stores'] b {
+  flex: 1;
+  text-align: left;
+}
+.bf .console .stores > [data-do='stores'] b + svg {
+  width: 14px;
+  transform: rotate(-90deg);
+}
+.bf .console .stores > [data-do='stores'][aria-expanded='false'] b + svg {
+  transform: rotate(90deg);
+}
+.bf .console .stores .stock {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  border-top: 1px solid var(--edge);
+  scrollbar-width: none;
+}
+.bf .stores .stock > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+}
+.bf .console .stores .packet {
+  width: 17px;
+  height: 17px;
+}
+.bf .stores .stock > span > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--sub);
+}
+.bf .stores .stock b {
+  font-family: var(--mono);
+}
+.bf .stores .short {
+  display: none;
+}
+.bf .console.broad .stores {
+  display: none;
+}
+/* What the numbers count. It belongs to the header, so that it never scrolls away. */
+.bf .console .stores [data-do='stores'] small {
+  flex: 1 0 100%;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--sub);
+  font: 600 var(--size-meta) / 1.15 var(--type);
+}
+.bf .console .stores .stock > small {
+  display: block;
+  padding: 4px 7px;
+}
+/* While choosing a place the whole map counts, also the part behind the list. */
+.bf .console.steering .stores,
+.bf .console.steering .stores * {
+  pointer-events: none;
+}
+.bf .console.steering .stores {
+  opacity: 0.4;
+}
+@media (max-width: 875px) {
+  .bf .console .stores {
+    width: max(19vw, 127px);
+  }
+  /* A panel leaves too little of the map for both. */
+  .bf .console.inspecting .stores {
+    display: none;
+  }
+  .bf .stores .short {
+    display: block;
+  }
+  .bf .stores .full {
+    display: none;
+  }
+}
+@media (max-width: 740px) {
+  .bf .console .hud [data-do='resources'] span {
+    display: none;
+  }
+}
+
+/* Every good there is, and the page about one. */
+.bf .goods {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(142px, 1fr));
+  gap: 4px;
+}
+.bf .console .goods button {
+  justify-content: flex-start;
+  gap: 7px;
+  padding: 3px 8px;
+  text-align: left;
+  line-height: 1.1;
+}
+.bf .goods button span {
+  flex: 1;
+}
+.bf .goods button b {
+  font: 600 var(--size-control) / 1 var(--mono);
+}
+.bf .console .goods .none {
+  background: #14232f;
+  border-color: #2b3f4e;
+  color: #9fb1bd;
+}
+.bf .console .none .packet {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+.bf .console .goods .active {
+  border-color: var(--gold);
+}
+.bf .trading-floor .funds {
+  color: var(--gold);
+  font: 600 var(--size-body) / 1.1 var(--mono);
+  white-space: nowrap;
+}
+.bf .trading-floor .trade-head > .sub {
+  color: var(--sub);
+}
+.bf .inventory .listing > .actions button,
+.bf .inventory .detail > .actions button {
+  width: 100%;
+}
+.bf .where {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  color: var(--sub);
+  font-size: var(--size-meta);
+}
+.bf .where b {
+  color: #f5faff;
+  font-family: var(--mono);
+}
+.bf .console .ore {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 3px 10px;
+  text-align: left;
+}
+.bf .console .ore > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+}
+.bf .console .ore b {
+  font-family: var(--mono);
+}
+.bf .console .ore small {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.bf .console .ore > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--mint);
+}
+.bf .formula {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.bf .formula span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-family: var(--mono);
+}
+.bf .formula i {
+  color: var(--sub);
+  font-style: normal;
+}
+.bf .formula .marked b {
+  color: var(--gold);
+}
+.bf .formula > svg:not(.packet) {
+  color: var(--mint);
+  width: 17px;
+  height: 17px;
+}
+.bf .console .formula.made {
+  font-size: var(--size-section);
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: #0a1b2a;
+}
+.bf .console .formula.made .packet {
+  width: 26px;
+  height: 26px;
+}
+.bf .console .formula.made button {
+  gap: 5px;
+  padding: 3px 9px;
+  font-size: var(--size-body);
+}
+.bf .console .use {
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+}
+.bf .ore-cost {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--size-meta);
+}
+.bf .ore-cost :is(td, th) {
+  padding: 5px 3px;
+  text-align: right;
+  border-bottom: 1px solid var(--edge);
+}
+.bf .ore-cost thead th small {
+  display: block;
+}
+.bf .ore-cost tbody th {
+  text-align: left;
+  font-weight: 600;
+}
+.bf .ore-cost td {
+  font-family: var(--mono);
+}
+.bf .ore-cost tbody tr:last-child {
+  color: var(--gold);
+}
+.bf .rooms-with {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0 14px;
+  font-size: var(--size-meta);
+}
+.bf .rooms-with span {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--edge);
+}
+.bf .rooms-with b {
+  font-family: var(--mono);
+}
+
+/* Why the match stands still. In front of everything else, but the map stays in sight. */
+.bf .console .holding {
+  position: absolute;
+  inset: calc(var(--upper) + 50px) var(--rightPad) calc(var(--bottomPad) + 6px) var(--leftPad);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  z-index: 7;
+}
+.bf .console .hold {
+  pointer-events: auto;
+  width: min(360px, 92%);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 0 14px 12px;
+  border: 1px solid var(--gold);
+  border-radius: 10px;
+  background: #0f2232f7;
+  box-shadow: 0 6px 30px #000a;
+}
+.bf .console .hold header {
+  justify-content: space-between;
+  background: none;
+  border: 0;
+  min-height: 46px;
+}
+.bf .console .hold h2 {
+  color: var(--gold);
+}
+.bf .console .hold p {
+  margin-bottom: 8px;
+}
+.bf .console .hold .count {
+  display: block;
+  text-align: center;
+  font: 700 44px / 1.1 var(--mono);
+  color: var(--mint);
+  padding-bottom: 6px;
+}
+.bf .console .hold .actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.bf .console .hold .actions button {
+  flex: 1;
+}
+.bf .console .seat {
+  justify-content: space-between;
+  min-height: 26px;
+}
+.bf .console .seat small.here {
+  color: var(--mint);
+}
+.bf .console .seat small:is(.away, .joining) {
+  color: var(--gold);
+}
+.bf .console .seat small.gone {
+  color: var(--coral);
+}
+.bf .console .hold.slim {
+  width: max-content;
+  max-width: 100%;
+  align-self: start;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 10px;
+}
+.bf .console .hold.slim .actions {
+  margin: 0;
+}
+.bf .console .hold.slim .count {
+  font-size: var(--size-heading);
+  padding: 0;
+}
+/* The lobby's own card says more about a lost phone. */
+html[data-mending] .bf .console .holding {
+  visibility: hidden;
+}

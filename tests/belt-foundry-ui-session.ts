@@ -39,11 +39,11 @@ export async function openSession(options: OpenOptions): Promise<BeltSession> {
     },
     poses,
     pending: [],
-    link: { state: 'none', problem: '', fastPoses: false },
+    link: { state: 'none', problem: '', fastPoses: false, nearby: [] },
     savedTick: 0,
     lobby: {
       options: DEFAULT_OPTIONS,
-      seats: [{ seat: 0, name: options.name, ready: true, you: true, connected: true, host: true }],
+      seats: [{ seat: 0, name: options.name, ready: true, you: true, connected: true, host: true, presence: 'here' }],
       canStart: true,
     },
     async start() {

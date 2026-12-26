@@ -164,6 +164,25 @@
   background: var(--pair-press);
   outline: 2px solid var(--pair-focus);
 }
+.ll-pair-progress {
+  height: 8px;
+  margin: 8px 3px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #677c6b66;
+}
+.ll-pair-progress i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: #24574c;
+  transition: width 0.4s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ll-pair-progress i {
+    transition: none;
+  }
+}
 .ll-pair progress {
   appearance: none;
   -webkit-appearance: none;

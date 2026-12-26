@@ -185,7 +185,8 @@ async function start() {
   }
 }
 async function ticket(qty: number, good = 'iron', budget = 60) {
-  await tap(guest, 'exchange');
+  await tap(guest, 'resources');
+  await tap(guest, 'floor:market');
   await tap(guest, 'good:' + good);
   await button(guest, 'side:buy').filter({ hasText: /[0-9]/ }).waitFor();
   await tap(guest, 'side:buy');
@@ -355,7 +356,7 @@ async function trade() {
   await tap(guest, 'approach');
   await button(guest, 'stop').waitFor();
   await tap(guest, 'center');
-  await tap(host, 'find');
+  await tap(host, 'resources');
   await tap(host, 'depot');
   await tap(host, 'approach');
   await guest.waitForFunction(() => window.bfProbe.current().inRange, undefined, { timeout: 150000 });
@@ -696,8 +697,9 @@ async function raceFinish() {
   const pages = [host, guest];
   await Promise.all(
     pages.map(async (p) => {
-      await tap(p, 'find');
-      await p.locator('[data-do^="site:"]').filter({ hasText: /Iron/i }).first().tap();
+      await tap(p, 'resources');
+      await tap(p, 'resource:iron');
+      await p.locator('[data-do^="site:"]').first().tap();
       await tap(p, 'mine');
       await button(p, 'stop').waitFor();
       await button(p, 'route').waitFor();

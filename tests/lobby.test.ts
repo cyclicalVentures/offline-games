@@ -116,7 +116,8 @@ it('runs seat admission on a lobby connection and never accepts a claimed key', 
     return false;
   });
   await expect(pending[0]).rejects.toThrow('wrong save');
-  await expect(pending[1]).rejects.toThrow('declined');
+  // The other player reads the reason as well.
+  await expect(pending[1]).rejects.toThrow('wrong save');
   expect(ports.every((p) => !p.busy)).toBe(true);
 });
 it('rejects revoked keys even if a claim is already in flight', async () => {

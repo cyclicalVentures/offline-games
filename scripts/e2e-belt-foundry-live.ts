@@ -51,7 +51,8 @@ try {
   await key('close');
   await key('move');
   await pinch(cdp, { x: 500, y: 208 });
-  assert(await action(p, 'confirm').isDisabled());
+  // Two fingers look around. They never send the ship anywhere.
+  assert.equal(await action(p, 'confirm').count(), 0);
   await key('cancel');
   assert.equal((await state()).route.length, 0);
   await key('center');
@@ -60,16 +61,14 @@ try {
   await key('move');
   await drag(cdp, { x: 300, y: 166 }, { x: 395, y: 208 });
   await snap('ghost');
-  assert.equal((await state()).route.length, 0);
-  await key('confirm');
   await p.waitForFunction(() => window.watchBelt.ship!.route.length === 1);
   const order = (await state()).route[0];
   assert(order.kind === 'move' && order.heading !== null);
   await key('move');
   await key('queue');
   await p.touchscreen.tap(302, 255);
-  await key('confirm');
   await p.waitForFunction(() => window.watchBelt.ship!.route.length === 2);
+  await key('cancel');
   await key('route');
   await snap('queue');
   await key('pop');
@@ -86,12 +85,9 @@ try {
   );
   await key('collect');
   await p.waitForFunction(() => window.watchBelt.ship?.collect === false);
-  await key('find');
-  await p
-    .locator('[data-do^="site:"]')
-    .filter({ hasText: /Iron ore/ })
-    .first()
-    .tap();
+  await key('resources');
+  await key('resource:iron');
+  await p.locator('[data-do^="site:"]').first().tap();
   await snap('ore');
   await key('mine');
   await p.waitForFunction(() => Object.keys(window.watchBelt.view.piles).length > 0, undefined, {
@@ -129,7 +125,8 @@ try {
   const qty = book.asks[0][1] + 3;
   const q = quote(book, 'buy', qty, { maxSpend: budget });
   assert.equal(q.left, 2);
-  await key('exchange');
+  await key('resources');
+  await key('floor:market');
   await key('good:iron');
   await snap('depth');
   await key('side:buy');

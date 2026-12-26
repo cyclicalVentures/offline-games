@@ -1,0 +1,178 @@
+import { describe, expect, it } from 'vitest';
+import {
+  GOODS,
+  GOOD_INFO,
+  MADE,
+  MODULES,
+  MODULE_TYPES,
+  RAW,
+  RECIPES,
+  bomOf,
+  expand,
+  isRaw,
+  leftovers,
+  rawIn,
+  times,
+  type Good,
+  type MadeGood,
+  type Stock,
+} from '../src/games/belt-foundry/shared';
+import { FIELDS, HOME, RARE } from '../src/games/belt-foundry/core/rules';
+import { ABOUT, GROUPS, goodPage, goodsList, inventory, recipesWith, roomsWith, shotWith, sources, whereabouts } from '../src/games/belt-foundry/ui/goods';
+import { Scene } from './belt-foundry/scene';
+
+describe('ore in a made good', () => {
+  it('is what the recipes say, worked out by hand', () => {
+    expect(rawIn('iron')).toEqual({ iron: [1, 1] });
+    // 6 iron and 2 carbon make 6.
+    expect(rawIn('steel')).toEqual({ iron: [1, 1], carbon: [1, 3] });
+    // 4 copper make 8.
+    expect(rawIn('wire')).toEqual({ copper: [1, 2] });
+    // 4 wire, 4 wafer and 2 polymer make 4.
+    expect(rawIn('control')).toEqual({ copper: [1, 2], silica: [5, 6], carbon: [2, 3] });
+    // 4 steel, 4 wire and 2 control make 4.
+    expect(rawIn('motor')).toEqual({ iron: [1, 1], copper: [3, 4], silica: [5, 12], carbon: [2, 3] });
+    // 4 wire, 6 wafer, 4 control and 2 motor make 4.
+    const radar = rawIn('radar')!;
+    expect(times(radar.copper!, 4)).toBe(5.5);
+    expect(times(radar.silica!, 4)).toBeCloseTo(49 / 6, 12);
+    expect(times(radar.carbon!, 4)).toBe(6);
+    expect(times(radar.iron!, 4)).toBe(2);
+    expect(rawIn('nav')!.stellium).toEqual([1, 1]);
+  });
+  it('takes whole batches when nothing is there, and says what they leave', () => {
+    const plan = expand({ control: 4 });
+    expect(plan.raw).toEqual({ copper: 4, silica: 6, carbon: 6 });
+    expect(leftovers({ control: 4 }, plan)).toEqual({ wire: 4, polymer: 4, wafer: 2 });
+    // One is as dear as a batch, and leaves the other three.
+    expect(leftovers({ control: 1 }, expand({ control: 1 }))).toEqual({ wire: 4, polymer: 4, wafer: 2, control: 3 });
+  });
+  it('is the same both ways: what whole batches take is in the goods and in what is left', () => {
+    const ore = (stock: Stock) =>
+      RAW.map((raw) => GOODS.reduce((sum, g) => sum + (stock[g] ? times(rawIn(g)![raw] ?? [0, 1], stock[g]!) : 0), 0));
+    for (const g of MADE)
+      for (const n of [1, RECIPES[g].output, 7, 100]) {
+        const plan = expand({ [g]: n });
+        const [bill, left] = [ore({ [g]: n }), ore(leftovers({ [g]: n }, plan))];
+        RAW.forEach((raw, i) => expect(bill[i] + left[i], g + n + raw).toBeCloseTo(plan.raw[raw] ?? 0, 9));
+      }
+  });
+  it('is not guessed when recipes run in a circle or an ingredient has none', () => {
+    expect(
+      rawIn('wire', {
+        wire: { inputs: { steel: 1 }, output: 1 },
+        steel: { inputs: { wire: 1, iron: 1 }, output: 2 },
+      }),
+    ).toBeNull();
+    expect(rawIn('wire', { wire: { inputs: { polymer: 1 }, output: 1 } })).toBeNull();
+    expect(rawIn('wire', { wire: { inputs: { copper: 1 }, output: 0 } })).toBeNull();
+    // Every good has one recipe at most, and it is filed under what it makes.
+    for (const g of MADE) expect(RECIPES[g].good).toBe(g);
+  });
+});
+
+describe('the pages about resources', () => {
+  const c = new Scene({ empty: false, players: 2 });
+  const view = () => c.view(0);
+  const text = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+
+  it('list every good once, in the same place whatever the player has, and grey out what is not there', () => {
+    const shown = GROUPS.flatMap((x) => x.goods);
+    expect(shown).toHaveLength(GOODS.length);
+    expect(new Set(shown)).toEqual(new Set(GOODS));
+    const v = view();
+    const html = goodsList(v);
+    for (const g of GOODS) {
+      const [, look, label] = html.match(new RegExp(`data-do="resource:${g}" class="(.*?)" aria-label="(.*?)"`))!;
+      const n = v.me.owned[g] ?? 0;
+      expect(look).toBe(n ? '' : 'none');
+      expect(label).toBe(`${GOOD_INFO[g].name}, ${n ? n + ' owned' : 'none'}`);
+    }
+    expect(html).not.toContain('disabled');
+  });
+  it('say how to get each good and everything it is for', () => {
+    const v = view();
+    for (const g of GOODS) {
+      const page = goodPage(v, g, 1);
+      expect(page).toContain(ABOUT[g]);
+      expect(page.includes('<h3>Recipe</h3>')).toBe(!isRaw(g));
+      expect(page.includes('<h3>Mined</h3>')).toBe(isRaw(g));
+      for (const r of recipesWith(g)) expect(page).toContain(`data-do="resource:${r.good}"`);
+      for (const t of MODULE_TYPES)
+        if (bomOf(t, v.project)[g]) expect(text(page)).toContain(`${MODULES[t].name} ${bomOf(t, v.project)[g]}`);
+    }
+    const control = text(goodPage(v, 'control', 4));
+    expect(control).toContain('10 seconds · Fabricator II or higher');
+    expect(control).toContain('1 on average 0.5 0.83 0.67');
+    expect(control).toContain('4 on average 2 3.33 2.67');
+    expect(control).toContain('4 from scratch 4 6 6');
+    expect(control).toContain('4 from scratch also leaves');
+  });
+  it('count every unit once, wherever it is, and nothing of anybody else', () => {
+    for (let i = 0; i < 12; i++) {
+      c.run(50);
+      const v = view();
+      for (const g of GOODS)
+        expect(whereabouts(v, g).reduce((sum, p) => sum + p.n, 0), g).toBe(v.me.owned[g] ?? 0);
+    }
+    c.hull(1).name = 'Rival';
+    expect(JSON.stringify(whereabouts(view(), 'steel'))).not.toContain('Rival');
+  });
+  it('hold only what is true in this version', () => {
+    const near = (g: Good) => HOME.some(({ ore }) => ore[g as 'iron']);
+    for (const g of RAW) expect(near(g), g).toBe(g !== 'stellium');
+    expect(HOME.filter(({ ore }) => ore.ice)).toHaveLength(1);
+    const ice = FIELDS.find(({ ore }) => (ore.ice ?? 0) >= 5)!;
+    expect(ice.ring[1]).toBeLessThan(0.6);
+    expect(RARE.share).toBeLessThan(0.2);
+    expect(recipesWith('stellium').map((r) => r.good)).toEqual(['core', 'nav']);
+    const rooms = (g: MadeGood) => roomsWith(g, view().project).map((r) => r.type);
+    expect(rooms('nav')).toEqual(['warpGnc']);
+    expect(rooms('core')).toEqual(['warpCore', 'manifold']);
+    expect(rooms('steel').length).toBeGreaterThan(MODULE_TYPES.length * 0.75);
+    expect(shotWith('steel')).toEqual(['cannon', 'heavyCannon', 'interceptor']);
+    for (const [g, by] of [
+      ['motor', ['exchanger', 'radar']],
+      ['coolant', ['exchanger', 'battery']],
+      ['wafer', ['control', 'battery', 'radar']],
+      ['radar', ['nav']],
+    ] as const)
+      expect(recipesWith(g).map((r) => r.good)).toEqual(by);
+    expect(rooms('motor')).toContain('cannon');
+    expect(rooms('coolant')).toContain('shield');
+    expect(rooms('battery')).toEqual(expect.arrayContaining(['beam', 'shield']));
+  });
+  it('list the rocks with an ore, nearest first, and never how much is out of sight', () => {
+    const wide = new Scene({ empty: false });
+    wide.run(1);
+    const v = wide.view();
+    const ship = Object.values(v.ships).find((s) => s.own)!;
+    let hidden = 0;
+    for (const g of RAW) {
+      const found = sources(v, g, ship);
+      expect(found.map(({ id }) => id).sort()).toEqual(
+        Object.entries(v.rocks).filter(([, r]) => r.ores.includes(g)).map(([id]) => +id).sort(),
+      );
+      found.slice(1).forEach(({ far }, i) => expect(far).toBeGreaterThanOrEqual(found[i].far));
+      const page = goodPage(v, g, 1, ship);
+      for (const { id, rock } of found.slice(0, 5)) {
+        const label = page.match(new RegExp(`data-do="site:${id}" aria-label="(.*?)"`))![1];
+        if (rock.live) expect(label).toContain(`, ${rock.stock![g]} units, `);
+        else {
+          hidden++;
+          expect(rock.stock).toBeNull();
+          expect(label).toContain('amount unknown');
+        }
+      }
+      if (!found.length) expect(page).toContain('No known rock has it.');
+    }
+    expect(hidden).toBeGreaterThan(0);
+  });
+  it('lead to the market in a match, but not in the lesson', () => {
+    const page = (v: ReturnType<typeof view>) => inventory(v, 'steel', { craft: 1, opened: true, map: true });
+    const lesson = new Scene({ practice: true });
+    expect(page(view())).toContain('data-do="exchange:steel"');
+    expect(page(lesson.view())).not.toContain('exchange:');
+    expect(page(lesson.view())).not.toContain('data-do="depot"');
+  });
+});

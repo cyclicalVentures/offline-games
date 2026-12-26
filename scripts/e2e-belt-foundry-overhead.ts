@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
 import { tap, drag, pinch, reveal } from './belt-foundry-input';
-import { site, launch, mode, shot, solo } from './belt-foundry-play';
+import { freeze, launch, mode, shot, site, solo, unfreeze } from './belt-foundry-play';
 import { viewport } from './belt-foundry-viewport';
 assert.notEqual(mode, 'contract');
 assert(process.env.BELT_SHOTS);
@@ -34,21 +34,16 @@ try {
     }
   };
   const iron = async () => {
-    await key('find');
-    await p
-      .locator('[data-do^="site:"]')
-      .filter({ hasText: /Iron ore/ })
-      .first()
-      .tap();
+    await key('resources');
+    await key('resource:iron');
+    await p.locator('[data-do^="site:"]').first().tap();
   };
   await launch(p, server.resolvedUrls!.local[0], errors, true);
   if (mode === 'production') await p.context().setOffline(true);
   await solo(p, 7, 1);
   await viewport(p, cdp, 956, 440, 62, 0);
   await p.waitForTimeout(3000);
-  await key('menu');
-  await key('pause');
-  await key('close');
+  await freeze(p);
   await key('center');
   await snap('hull');
   await iron();
@@ -65,8 +60,7 @@ try {
   await key('fit');
   for (let i = 0; i < 7; i++) await key('in');
   await snap('depot');
-  await key('menu');
-  await key('resume');
+  await unfreeze(p);
   await iron();
   await key('mine');
   await p

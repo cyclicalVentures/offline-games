@@ -77,6 +77,16 @@ export class AcousticLink implements Link {
     return state === 'header' || state === 'payload';
   }
 
+  /** A message whose start was read without a mistake. Noise alone hardly ever gets this far. */
+  arriving(channel: number) {
+    return this.radio.demodFor(this.freqs[channel])?.receiveState === 'payload';
+  }
+  /** Much louder than a moment ago, whatever it is. */
+  loud(channel: number) {
+    const reading = this.radio.demodFor(this.freqs[channel]);
+    return !!reading && reading.bandPower > 6 * reading.noiseFloor;
+  }
+
   isBusy(channel: number): boolean {
     return this.radio.isBusy(this.freqs[channel]);
   }

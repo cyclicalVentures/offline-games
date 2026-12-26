@@ -3,7 +3,8 @@ import { recordWifi } from '../../../transport/wifi/diagnostics';
 import { onRevocation, trusted, type PairOptions } from '../../../transport/wifi/identity';
 import { pairWifi } from '../../../transport/wifi/pair';
 import type { PeerSession } from '../../../transport/wifi/peer';
-import type { Line, Page, PairRequest, Partner } from './device';
+import type { Neighbour } from '../shared';
+import type { Line, Meeting, Page, PairRequest, Partner } from './device';
 import { Joiner, chunks } from './wire';
 
 const GAME = 'belt-foundry';
@@ -19,27 +20,69 @@ type Phone = Pick<
   'identity' | 'stage' | 'stopped' | 'problem' | 'remoteAway' | 'changed' | 'visibility' | 'close'
 > & {
   channel: Stream | null;
-  /** Missing when the lobby lends us a channel and keeps the connection to itself. */
+  /** The lobby keeps the connection to itself, but lets a match open its second lane on it. */
   pc?: RTCPeerConnection | null;
 };
-const lobby = import.meta.glob<{
-  pairGame(host: boolean, signal: AbortSignal, options: PairOptions): Promise<Phone>;
-}>('../../../lobby/room.ts');
+interface Lobby {
+  addPhone(host: boolean, name: string, signal: AbortSignal): Promise<void>;
+  meetGame(meeting: {
+    host: boolean;
+    options: PairOptions;
+    signal: AbortSignal;
+    got(phone: Phone): void;
+    nearby(phones: Neighbour[], problem: string): void;
+  }): void;
+  keepTogether(host: boolean, who: () => readonly { id: string; name: string }[], signal: AbortSignal): void;
+}
+const [load] = Object.values(import.meta.glob<Lobby>('../../../lobby/room.ts'));
 
-/** Opens the shared pairing screen and waits for the other phone to prove who it is. */
-export async function pairPhone({ host, name, match, check, signal }: PairRequest): Promise<Line> {
-  const load = Object.values(lobby)[0];
-  const connect = load ? (await load()).pairGame : pairWifi;
-  const phone: Phone = await connect(host, signal, {
-    local: { game: GAME, name, match, revision: 0, client: String(loadPlayerId()) },
-    check: (other) => check({ id: other.id, name: other.name, match: other.match }),
-    sound: (other) => trusted(other.id),
-  });
+const claim = ({ name, match, check }: Pick<PairRequest, 'name' | 'match' | 'check'>): PairOptions => ({
+  local: { game: GAME, name, match, revision: 0, client: String(loadPlayerId()) },
+  check: (other) => check({ id: other.id, name: other.name, match: other.match }),
+  sound: (other) => trusted(other.id),
+});
+
+/**
+ * Opens the shared pairing screen for a phone without a live link. It joins the
+ * lobby, where it stays when the match ends, and `meetPhones` brings it here.
+ */
+export async function pairPhone(request: PairRequest): Promise<Line | null> {
+  const { host, name, signal } = request;
+  if (load) {
+    await (await load()).addPhone(host, name, signal);
+    return null;
+  }
+  const phone: Phone = await pairWifi(host, signal, claim(request));
   if (!phone.identity || signal.aborted) {
     phone.close();
     throw Error('Pairing was interrupted. Try again.');
   }
   return new PhoneLine(phone, phone.identity);
+}
+
+/** Finds the phones that are connected in the lobby and open the same match. Nobody has to pair for it. */
+export function meetPhones({ got, nearby, ...meeting }: Meeting): () => void {
+  const life = new AbortController();
+  const { signal } = life;
+  void load?.().then(
+    (lobby) =>
+      !signal.aborted &&
+      lobby.meetGame({
+        host: meeting.host,
+        options: claim(meeting),
+        signal,
+        got: (phone) => got(new PhoneLine(phone, phone.identity!)),
+        nearby,
+      }),
+  );
+  return () => life.abort();
+}
+
+/** Asks the lobby to look for these phones whenever they are gone. */
+export function keepPhones(host: boolean, who: () => readonly { id: string; name: string }[]): () => void {
+  const life = new AbortController();
+  void load?.().then((lobby) => !life.signal.aborted && lobby.keepTogether(host, who, life.signal));
+  return () => life.abort();
 }
 
 let asleep = false;
