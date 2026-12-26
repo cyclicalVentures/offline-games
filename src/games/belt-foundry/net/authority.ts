@@ -13,6 +13,13 @@ const MARK = 10;
 const CHECKPOINT = 150;
 
 export const RULES = SCHEMA + '.' + RULES_VERSION;
+/**
+ * Rooms that 0.14 and older versions do not know. They open every match whose mark begins with their own schema, so a
+ * match with such a room gets an extra letter in it, and they say that it is from another version.
+ */
+const NEWER = /"type":"(?:medium|large)Thruster"/;
+const markOf = (state: string) => (NEWER.test(state) ? RULES.replace('.', 'b.') : RULES);
+const rulesOf = (checkpoint: Checkpoint | null) => checkpoint?.rules.replace('b.', '.');
 
 /**
  * Holds the one real match. Each command changes the state once, and its answer
@@ -197,13 +204,8 @@ export class Authority {
   }
 
   private copy(): Checkpoint {
-    return {
-      state: JSON.stringify(this.state),
-      tick: this.state.tick,
-      after: this.entry,
-      seats: structuredClone(this.seats),
-      rules: RULES,
-    };
+    const state = JSON.stringify(this.state);
+    return { state, tick: this.state.tick, after: this.entry, seats: structuredClone(this.seats), rules: markOf(state) };
   }
 }
 
@@ -213,7 +215,7 @@ interface Saved {
 }
 /** Why this build cannot open a saved match, or nothing. A full copy of the same shape keeps working under changed rules. */
 export function problemOf({ checkpoint }: Saved): string {
-  const rules = checkpoint?.rules;
+  const rules = rulesOf(checkpoint);
   return !rules || rules === RULES || rules.startsWith(SCHEMA + '.') ? '' : 'That match was saved by another version of the game.';
 }
 /**
@@ -221,7 +223,8 @@ export function problemOf({ checkpoint }: Saved): string {
  * app was ended in the middle of play and then updated: whoever leaves, pauses or goes to another app writes a full copy.
  */
 export function goesBack({ checkpoint, journal }: Saved): number {
-  if (!checkpoint?.rules || checkpoint.rules === RULES || !journal.length) return 0;
+  const rules = rulesOf(checkpoint);
+  if (!checkpoint || !rules || rules === RULES || !journal.length) return 0;
   return Math.max(1, journal.at(-1)!.tick - checkpoint.tick);
 }
 
