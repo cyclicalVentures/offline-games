@@ -1,4 +1,6 @@
 import { MODULES, boxOf, quiet, reasonsOf, type Blocker, type Good, type OwnModuleView } from '../shared';
+import { changingUntil } from './changeover';
+import { countdown } from './freight';
 import { box, brass, coral, deckFont, disc, frost, ink, lettering, line, mint, packet, poly, print, trim, type Pen } from './atlas';
 
 /** Help is on the way, waits for a free bot, or there is none. The same colors in the world and in the text. */
@@ -21,16 +23,25 @@ type Mark =
   | 'command'
   | 'exhaust'
   | 'limit'
+  | 'change'
   | { good: Good; full?: true };
 export interface Sign {
   mark: Mark;
   color: string;
-  /** Written below the sign close up. */
+  /** Written on the edge of the sign close up. */
   note?: string;
+  /** Written as soon as there is a sign. */
+  always?: true;
 }
-/** What a room lacks, or that it made as much as you asked for. Nothing for a room that runs or could run. */
-export function signsOf(m: OwnModuleView): Sign[] {
+/**
+ * What a room lacks, that it made as much as you asked for, or how long it still gets ready for another recipe.
+ * Nothing for a room that runs or could run.
+ */
+export function signsOf(m: OwnModuleView, tick = 0): Sign[] {
   const list = new Map<string, Sign>();
+  const until = changingUntil(m);
+  // The first one. What else is missing can come meanwhile.
+  if (until !== undefined && until > tick) list.set('change', { mark: 'change', color: frost, note: countdown(until, tick), always: true });
   const add = (mark: Mark, color: string) => {
     const key = typeof mark === 'string' ? mark : mark.good + (mark.full ?? '');
     if (!list.has(key)) list.set(key, { mark, color });
@@ -112,6 +123,20 @@ function symbol(c: Pen, mark: Mark, color: string) {
     case 'ship':
       poly(c, '#7fd0ff', 0.4, 0, -0.32, -0.32, -0.16, 0, -0.32, 0.32);
       break;
+    case 'change':
+      // Two arrows after each other in a circle: one thing out, another one in.
+      for (const a of [0, Math.PI]) {
+        c.save();
+        c.rotate(a);
+        c.beginPath();
+        c.arc(0, 0, 0.29, -Math.PI * 0.86, -Math.PI * 0.2);
+        c.lineWidth = 0.14;
+        c.strokeStyle = '#f2fffb';
+        c.stroke();
+        poly(c, '#f2fffb', 0.44, -0.2, 0.06, -0.16, 0.3, 0.12);
+        c.restore();
+      }
+      break;
     case 'limit':
       // As much as was asked for: a tick right under the line.
       line(c, color, 0.13, -0.4, -0.36, 0.4, -0.36);
@@ -138,7 +163,7 @@ export function drawSigns(c: Pen, rooms: Iterable<OwnModuleView>, s: number, tur
   const size = Math.max(12, Math.min(25, 5.5 + s * 0.62));
   const taken: { x: number; y: number }[] = [];
   for (const m of rooms) {
-    const signs = signsOf(m);
+    const signs = signsOf(m, tick);
     const b = boxOf(m);
     let x = (b.x + b.w / 2) * s,
       y = (b.y + b.h / 2) * s;
@@ -163,7 +188,7 @@ export function drawSigns(c: Pen, rooms: Iterable<OwnModuleView>, s: number, tur
     const step = size * 1.16;
     const most = Math.max(1, Math.min(3, Math.floor((Math.sqrt(b.w * b.h) * s * 1.15) / step)));
     const shown = signs.slice(0, most);
-    const note = s >= 30 && shown.find((sign) => sign.note)?.note;
+    const noted = shown.find(({ note, always }) => note && (always || s >= 30));
     c.save();
     c.translate(x, y);
     c.rotate(-turn);
@@ -189,12 +214,13 @@ export function drawSigns(c: Pen, rooms: Iterable<OwnModuleView>, s: number, tur
       symbol(c, mark, color);
       c.restore();
     });
-    if (note) {
+    if (noted) {
+      const { note = '', color } = noted;
       // On the upper edge of the sign, away from the recipe below it.
       c.font = deckFont(lettering.compact);
       const w = c.measureText(note).width + 8;
       box(c, -w / 2, -size * 0.66 - 9, w, 13, ink, 4);
-      print(c, 0, -size * 0.66 - 2.5, note, mint, lettering.compact);
+      print(c, 0, -size * 0.66 - 2.5, note, color, lettering.compact);
     }
     c.restore();
   }

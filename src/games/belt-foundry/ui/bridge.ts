@@ -38,6 +38,8 @@ import { badge, stockKinds } from './atlas';
 import { paint } from './dom';
 import { bindSurface, heading, distance, type Point, type Pointers } from './gestures';
 import { Belt, type SceneState, type Picked } from './belt';
+import { factoryInfo, freighterInfo, onTheWay, tripsOf } from './freight';
+import { factoriesOf } from './neutral';
 import { Exchange, orders } from './exchange';
 import { Editor } from './editor';
 import { sheet, step, stepper, tabs, type SheetData } from './widgets';
@@ -547,6 +549,7 @@ export class Bridge {
       this.peeking = false;
       return;
     }
+    if (hit?.kind === 'freighter' || hit?.kind === 'factory') return this.toast('It belongs to no company. Nobody can attack it.');
     const { id: target, module } = hit?.kind === 'ship' ? hit : { id: -1 };
     const t = v.ships[target];
     if (!t || t.own) return this.toast(rivalsFor(v, ship).problem || 'Tap a room of a rival ship.');
@@ -615,6 +618,10 @@ export class Bridge {
     }
     if (hit.kind === 'site') {
       this.panel = 'site';
+      return;
+    }
+    if (hit.kind === 'freighter' || hit.kind === 'factory') {
+      this.panel = 'neutral';
       return;
     }
     const s = this.view.ships[hit.id];
@@ -1260,7 +1267,7 @@ export class Bridge {
       <p>${usedDepot(d) - d.incoming}/${d.capacity} stored${many ? ' at both depots together' : ''} · ${d.incoming} incoming</p>${
         many ? d.stations.map((one, i) => `<h3>${stationName(v, i)}</h3>${units(one.stock) ? stocks(one.stock) : '<small>Nothing there.</small>'}`).join('') : stocks(here.stock)
       }
-      ${orders(v)}
+      ${onTheWay(v)}${orders(v)}
       ${d.expansion ? button('expandDepot', 'Add ' + d.expansion.adds + ' capacity · ' + contents(d.expansion.cost) + (many ? ' from ' + stationName(v, this.payer) : '')) : ''}`,
       };
     if (!s) return;
@@ -1427,12 +1434,20 @@ export class Bridge {
         return {
           title: stationName(v, station),
           body: `<div class="row"><b>${s.near.station === station ? 'Within bot range' : cells(distance(s, v.map.stations[station])) + ' away'}</b>${market}</div>
-        <p>${usedDepot(d) - d.incoming}/${d.capacity} units${many ? ' at both depots together' : ''} · ${d.incoming} incoming</p>${stocks(here.stock)}`,
+        <p>${usedDepot(d) - d.incoming}/${d.capacity} units${many ? ' at both depots together' : ''} · ${d.incoming} incoming</p>${onTheWay(v, station)}${stocks(here.stock)}`,
           // Only what helps from here stands out.
           foot:
             button('approach', 'Approach', 'move', s.near.station === station ? '' : 'go', !ready(s)) +
             button('transfer:depot', 'Transfer', 'trade', s.near.station === station ? 'go' : ''),
         };
+      case 'neutral': {
+        const { focus } = this.state;
+        const works = focus?.kind === 'factory' && factoriesOf(v).find((f) => f.id === focus.id);
+        if (works) return { title: works.name, body: factoryInfo(v, works) };
+        const trip = focus?.kind === 'freighter' && tripsOf(v).find((t) => t.id === focus.id);
+        // It has arrived meanwhile.
+        return trip ? { title: 'Freighter', body: freighterInfo(v, trip) } : undefined;
+      }
       case 'contact':
         if (this.contact) {
           const r = this.contact.review(v, id);
@@ -1528,7 +1543,7 @@ export class Bridge {
         floor,
         `<header>${button('leaveMarket', e ? 'Builder' : 'Map', 'back')}${v.practice ? '<b>Resources</b>' : tabs('floor', { inventory: 'Inventory', market: 'Market' }, open)}<span class="grow"></span>${v.practice ? '' : `<span class="funds">${fmt(this.cash)} cr free</span>`}</header>` +
           (open === 'market'
-            ? m.html(instruments(v), this.cash, this.free, orders(v, !e && !!s), this.busy, this.stops)
+            ? m.html(instruments(v), this.cash, this.free, onTheWay(v) + orders(v, !e && !!s), this.busy, this.stops)
             : inventory(v, this.resource, { craft: this.craft, opened: this.opened, from: s, map: !e, station: this.station })),
       );
     else {
