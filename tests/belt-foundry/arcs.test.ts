@@ -21,12 +21,12 @@ import { Scene, at } from './scene';
 const PLAIN = STARTER.modules.filter((m) => m.type !== 'drill');
 const armed = (...guns: Placed[]) => [...PLAIN, at('corridor', 2, 0), at('corridor', 2, -1), ...guns];
 const Y = 330;
-/** Total degrees and cells, as Kenneth asked for the cannons and as they were for the beams. */
+/** Total degrees and cells. Kenneth chose the ranges: shells fly a little farther than beams reach. */
 const GUNS = {
-  cannon: [360, 45],
-  heavyCannon: [225, 70],
-  beam: [160, 38],
-  heavyBeam: [160, 54],
+  cannon: [360, 55],
+  heavyCannon: [225, 55],
+  beam: [160, 50],
+  heavyBeam: [160, 50],
 } as const;
 type Gun = keyof typeof GUNS;
 
@@ -87,12 +87,16 @@ describe('arcs and ranges', () => {
     for (const angle of [118, 180, -118]) expect(fires('heavyCannon', angle, 25), angle + ' heavy').toBe(false);
   }, 20000);
 
-  it('let the heavy ones reach farther than the light ones', () => {
-    expect(fires('cannon', 0, 44)).toBe(true);
-    expect(fires('cannon', 0, 48)).toBe(false);
-    expect(fires('heavyBeam', 0, 48)).toBe(true);
-    expect(fires('beam', 0, 48)).toBe(false);
-  });
+  it('let cannons reach a little farther than beams, light and heavy alike', () => {
+    for (const gun of ['cannon', 'heavyCannon'] as const) {
+      expect(fires(gun, 0, 54), gun).toBe(true);
+      expect(fires(gun, 0, 57), gun).toBe(false);
+    }
+    for (const gun of ['beam', 'heavyBeam'] as const) {
+      expect(fires(gun, 0, 49), gun).toBe(true);
+      expect(fires(gun, 0, 52), gun).toBe(false);
+    }
+  }, 20000);
 
   it('are what the picture shows, for every way a gun can point', () => {
     for (const gun of Object.keys(GUNS) as Gun[])
@@ -110,8 +114,10 @@ describe('arcs and ranges', () => {
           expect(bears(hull, part, { x: 0, y: 0 }, target), `${gun} ${rot} ${i}`).toBe(off <= arc);
         }
       }
-    expect(reachOf(at('shield', 0, 0))).toMatchObject({ radius: 6, arc: ALL_ROUND });
-    expect(reachOf(at('heavyShield', 0, 0))).toMatchObject({ radius: 12, arc: ALL_ROUND });
+    // To either side of the front: half a circle for the light one, a third for the heavy one.
+    expect(reachOf(at('shield', 0, 0))).toMatchObject({ radius: 6, arc: TURN / 4 });
+    expect(reachOf(at('heavyShield', 0, 0))).toMatchObject({ radius: 12, arc: Math.round(TURN / 6) });
+    expect(reachOf(at('interceptor', 0, 0))).toMatchObject({ radius: 47, arc: ALL_ROUND });
     expect(reachOf(at('storage', 0, 0))).toBeNull();
     // Thousands of small checks: more than the usual five seconds on a busy computer.
   }, 30000);
@@ -119,12 +125,12 @@ describe('arcs and ranges', () => {
 
 describe('heavy modules', () => {
   it('hit harder, use steel and energy from the bots, and need two operators', () => {
-    const { scene: s, state, a, b } = scene('heavyCannon', 0, 60);
+    const { scene: s, state, a, b } = scene('heavyCannon', 0, 50);
     const gun = s.part(a, 'heavyCannon');
     s.ok(attack(a, b));
     s.until(() => state.shots.some((x) => x.result === 'hit'), 900);
     const shot = state.shots.find((x) => x.weapon === 'heavyCannon')!;
-    expect(shot).toMatchObject({ damage: 150 });
+    expect(shot).toMatchObject({ damage: 180 });
     expect(s.module(a, gun).staff).toMatchObject({ have: 2, need: 2 });
     const { steel, energy } = MODULES.heavyCannon.weapon!;
     expect(steel).toBe(3);

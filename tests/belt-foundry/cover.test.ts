@@ -180,14 +180,14 @@ describe('rock between two ships', () => {
     const { scene, state, a, b } = duel(armed(BEAM));
     scene.ok(attack(a, b, 'plating'));
     const beam = scene.part(a, 'beam');
-    scene.until(() => state.shots.some((s) => s.result === 'hit'), 400);
+    const now = () => state.shots.find((s) => s.weapon === 'beam' && s.lands === state.tick);
     const whole = () => strength(b);
     // Ships look around on even ticks, so a rock that turns up now is news to the gunner.
-    scene.until(() => beam.timer === 1 && state.tick % 2 === 0 && beam.energy >= 25, 600);
+    scene.until(() => now()?.result === 'hit' && state.tick % 2 === 0 && beam.energy >= 50, 600);
     const had = whole();
     const rock = slab(scene, 17, Y, 3, 13);
     step(state);
-    const shot = state.shots.find((s) => s.fired === state.tick)!;
+    const shot = now()!;
     expect(shot).toMatchObject({ result: 'blocked', rock: rock.id });
     expect(whole()).toBe(had);
     // The other seats only hear about rocks that they see themselves.
