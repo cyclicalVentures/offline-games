@@ -1,10 +1,12 @@
-import { signalBySound } from './acoustic';
+import { Turns, answerBySound, callBySound, openMicrophone, sleep, type Ear, type Talk } from './acoustic';
+import { markedId } from './acoustic-message';
 import markup from './reader.html?raw';
 import { PeerSession } from './peer';
 import { drawQr, sizeQr, type PairCode } from './signaling';
 import './pair.css';
-import { authenticate, type PairOptions } from './identity';
+import { authenticate, deviceKey, phones, trusted, type PairOptions } from './identity';
 import { recordWifi } from './diagnostics';
+import { soundRecovery, soundWasAllowed } from './recover';
 
 // The reader owns its camera and keeps one dialog outside the game's rendering root.
 async function reader() {
@@ -25,8 +27,10 @@ export async function pairWifi(
   d.setAttribute('aria-labelledby', 'll-pair-title');
   d.innerHTML = `<h2 id="ll-pair-title">${host ? 'Pair a phone' : 'Join over Wi-Fi'}</h2><p data-note role="status"></p><canvas hidden aria-label="Wi-Fi pairing code"></canvas>
     <div class="ll-pair-actions"><button data-read>Scan code</button><button data-paste>Paste code</button></div>
-    <div data-mic hidden><button data-sound>Use sound · microphone</button>
-    <small>Experimental. Tap on the guest first, then the host. Keep speakers on and phones close. Shares local connection details by sound.</small></div>
+    <div data-mic hidden><p data-heard role="status" hidden></p>
+    <div class="ll-pair-progress" role="progressbar" aria-label="Finding the other phone" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
+    <button data-sound></button>
+    <small>For phones that have met before. The microphone is used now, and again when a link is lost. Nothing is recorded.</small></div>
     <details hidden><summary>Show pairing code</summary><textarea readonly aria-label="Outgoing pairing code"></textarea><button data-copy>Copy code</button></details>
     <button data-retry hidden>Try again with camera access</button><button data-cancel>Cancel</button>`;
   document.body.append(d);
@@ -36,7 +40,12 @@ export async function pairWifi(
     canvas = el<HTMLCanvasElement>('canvas'),
     details = el<HTMLDetailsElement>('details'),
     outgoing = el<HTMLTextAreaElement>('textarea');
+  const heard = el('[data-heard]'),
+    bar = el('.ll-pair-progress');
+  // Only phones that met before can find each other by sound.
+  const known = options?.sound ? phones().flatMap((p) => (trusted(p.id) ? [p.id] : [])) : [];
   let acoustic = false,
+    caller: string | undefined,
     sound: AbortController | undefined,
     verifying = false,
     peer: PeerSession | undefined,
@@ -68,8 +77,16 @@ export async function pairWifi(
         if (verifying) return;
         verifying = true;
         note.textContent = 'Checking the other phone…';
+        heard.textContent = '';
+        tell('', 1);
+        sound?.abort();
         const current = peer;
-        void authenticate(current, host, options, signal, acoustic)
+        const from = caller;
+        const allowed: PairOptions = {
+          ...options,
+          sound: (phone) => (!from || phone.id === from) && !!options.sound?.(phone),
+        };
+        void authenticate(current, host, allowed, signal, acoustic)
           .then((identity) => {
             if (finished) return;
             current.identity = identity;
@@ -81,18 +98,24 @@ export async function pairWifi(
           });
         return;
       }
-      if (sound) return;
       const canRead = host ? stage === 'offer' : !peer;
       el('[data-read]').hidden = el('[data-paste]').hidden = !canRead;
-      el('[data-mic]').hidden = !canRead || !options?.sound;
+      el('[data-mic]').hidden = !(sound || canRead) || !known.length;
+      el('[data-sound]').textContent = sound ? 'Turn sound off' : 'Use sound';
+      heard.hidden = bar.hidden = !sound;
       const code = peer?.code ?? '';
       if (code && outgoing.value !== code) {
         outgoing.value = code;
         drawQr(canvas, code);
         sizeQr(canvas);
       }
-      details.hidden = canvas.hidden = !code;
+      // Once a phone has answered by sound there is nothing left to scan.
+      details.hidden = canvas.hidden = !code || acoustic;
       el('[data-retry]').hidden = !peer?.needCamera;
+      if (sound && (acoustic || stage === 'failed')) {
+        note.textContent = '';
+        return;
+      }
       note.textContent =
         stage === 'failed'
           ? peer!.problem
@@ -106,64 +129,100 @@ export async function pairWifi(
                   : 'Show this reply to the host. Keep it open until both phones connect.'
                 : 'Opening the local connection…';
     }
-    function start(camera = false) {
+    function tell(text: string, progress: number) {
+      if (text) heard.textContent = text;
+      const percent = Math.round(progress * 100);
+      bar.querySelector('i')!.style.width = percent + '%';
+      bar.setAttribute('aria-valuenow', String(percent));
+    }
+    function start(camera = false, id?: string) {
       verifying = false;
       peer?.close();
       peer = new PeerSession(host ? 'host' : 'join', host ? null : incoming, draw, recordWifi);
+      if (id) peer.id = id;
       return peer.start(camera);
     }
     async function read(mode: 'camera' | 'paste') {
+      // The camera and the microphone get in each other's way on some phones.
+      sound?.abort();
       const packet = await scan.openReader(host ? 'answer' : 'offer', mode, host ? peer?.id : undefined);
       if (!packet || finished) return;
       incoming = packet;
       if (host) await peer?.acceptAnswer(packet);
       else start();
     }
-    async function listen() {
-      if (sound || !options?.sound || finished || (host ? peer?.stage !== 'offer' : !!peer)) return;
+    // Back from another app: carry on without another tap.
+    const back = () => {
+      if (soundRecovery.state === 'ready') void listen(false);
+    };
+    async function listen(tapped: boolean) {
+      if (sound || !known.length || finished || (host ? peer && peer.stage !== 'offer' : !!peer)) return;
       const attempt = (sound = new AbortController());
-      acoustic = true;
-      el('[data-read]').hidden =
-        el('[data-paste]').hidden =
-        el('[data-mic]').hidden =
-        details.hidden =
-        canvas.hidden =
-          true;
-      note.textContent = 'Starting microphone…';
+      let ear: Ear | undefined, limit: ReturnType<typeof setTimeout> | undefined;
+      draw();
+      tell('Starting the microphone…', 0.05);
       try {
-        const packet = await signalBySound(
-          host ? { id: peer!.id, code: peer!.code } : undefined,
-          attempt,
-          async (offer) => {
+        ear = await openMicrophone(attempt.signal, () => {
+          attempt.abort(Error('Sound was interrupted.'));
+          if (document.hidden) document.addEventListener('visibilitychange', back, { once: true });
+        });
+        if (tapped) soundWasAllowed();
+        limit = setTimeout(() => attempt.abort(Error('No phone answered by sound.')), 180000);
+        const me = (await deviceKey()).id;
+        const talk: Talk = { turns: new Turns(ear.link, attempt.signal), me, known, show: tell };
+        const prepared = () => {
+          if (!peer?.code) throw Error(peer?.problem || 'Could not prepare the Wi-Fi link.');
+          return { id: peer.id, code: peer.code, description: peer.pc.localDescription! };
+        };
+        if (!host)
+          await answerBySound(talk, async (offer, from) => {
             incoming = offer;
+            acoustic = true;
+            caller = from;
             await start();
-            if (!peer?.code) throw Error(peer?.problem || 'Could not prepare a Wi-Fi reply.');
-            return peer.code;
-          },
-          (text) => {
-            if (!verifying) note.textContent = text;
-          },
-        );
-        if (finished || verifying) return;
-        sound = undefined;
-        if (packet) await peer?.acceptAnswer(packet);
-        else draw();
+            return prepared();
+          });
+        for (;;) {
+          // With the microphone open the browser gives plain addresses, which work on more networks.
+          acoustic = false;
+          await start(false, await markedId(me));
+          await callBySound(talk, prepared(), (answer, from) => {
+            acoustic = true;
+            caller = from;
+            void peer?.acceptAnswer(answer);
+          });
+          await sleep(10000, attempt.signal);
+          tell('They hear each other but get no Wi-Fi link. Trying again…', 0.1);
+        }
       } catch (error) {
         if (finished || verifying) return;
+        const stopped = attempt.signal.aborted;
+        const reason = stopped ? attempt.signal.reason : error;
         sound = undefined;
-        acoustic = false;
         recordWifi('Sound negotiation interrupted or unavailable');
-        peer?.close();
-        peer = undefined;
-        incoming = null;
-        if (host) await start();
+        // A code that is on the screen stays good. Anything half done starts over.
+        if (acoustic || (host && peer?.stage !== 'offer')) {
+          acoustic = false;
+          peer?.close();
+          peer = undefined;
+          incoming = null;
+        }
+        if (host && !peer) await start();
         else draw();
-        const reason =
-          error instanceof Error && error.name === 'Error' ? error.message : 'Microphone unavailable.';
-        if (!finished) note.textContent = reason + ' Use QR or try sound again.';
+        if (finished || (stopped && !(reason instanceof Error && reason.name === 'Error'))) return;
+        note.textContent =
+          (reason instanceof Error && reason.name === 'Error' ? reason.message : 'Microphone unavailable.') +
+          ' Use QR or try sound again.';
+      } finally {
+        clearTimeout(limit);
+        await ear?.close();
       }
     }
-    el('[data-sound]').onclick = () => void listen();
+    el('[data-sound]').onclick = () => {
+      if (!sound) return void listen(true);
+      soundRecovery.forbid();
+      sound.abort();
+    };
     el('[data-read]').onclick = () => void read('camera');
     el('[data-paste]').onclick = () => void read('paste');
     el('[data-retry]').onclick = () => start(true);
@@ -175,7 +234,8 @@ export async function pairWifi(
       cancel();
     };
     signal.addEventListener('abort', cancel, { once: true });
-    if (host) start();
+    if (known.length && soundRecovery.state === 'ready') void listen(false);
+    else if (host) void start();
     else draw();
   });
 }
