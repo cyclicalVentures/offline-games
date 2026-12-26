@@ -101,7 +101,7 @@ async function play(p: Page, name: string, use: boolean, small: boolean) {
     { name: 'ticket', open: async () => (await market(), await key('good:steel'), await key('side:buy')), see: ['[name=qty]', '[name=budget]', doing('review')], root: '.trading-floor' },
     { name: 'builder-blueprints', open: async () => (await key('construction'), await key('build'), await key('designs')), see: ['[name=designName]', doing('saveNew')] },
     { name: 'builder-parts', open: async () => (await key('construction'), await key('build'), await key('materials')), see: ['.stats', '.materials thead'], order: ['.stats', '.materials', '[data-do^=short]', 'text=/^Available is/', doing('resetPlan')] },
-    { name: 'builder-capacity', open: async () => (await key('construction'), await key('build'), await key('capacity')), see: ['.capacity-panel .gauge', 'text=/at most/', 'text=/Stay free/'], order: ['text=/at most/', 'text=/Carrying/', 'text=/energy each second, with/', 'text=/This is an amount/'] },
+    { name: 'builder-capacity', open: async () => (await key('construction'), await key('build'), await key('capacity')), see: ['.capacity-panel .gauge', 'text=/live here, about/'], order: ['text=/live here, about/', 'text=/energy each second, about/', 'text=/when everything is full/', 'text=/You can build with less/'] },
     { name: 'builder-part', open: async () => (await key('construction'), await key('build'), await reveal(p, 'category:Industry'), await key('partInfo:fab1')), see: ['.does', '.stats', doing('use:fab1')], order: ['.does', '.stats', '.materials'] },
   ];
   const wrong: string[] = [];

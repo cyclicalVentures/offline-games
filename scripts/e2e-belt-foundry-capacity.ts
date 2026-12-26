@@ -1,8 +1,10 @@
 /** Bots and power above the grid of the ship builder: in a match and in the blueprint workshop, with real
  * touch, on two phone sizes and turned upright. They follow every change at once, cover nothing on the grid
- * and never decide what can be saved or applied. --webkit runs it in WebKit. BELT_SHOTS keeps pictures. */
+ * and are only advice: they never decide what can be saved or applied. --webkit runs it in WebKit. BELT_SHOTS keeps pictures. */
 import { chromium, webkit, type Page } from 'playwright-core';
 import assert from 'node:assert/strict';
+import type { Piece } from '../src/games/belt-foundry/ui/plan';
+import { capacityOf } from '../src/games/belt-foundry/ui/capacity';
 import { above, action, middle, observe, pieces, reveal, tap } from './belt-foundry-input';
 import { launch, mode, shot, site, solo } from './belt-foundry-play';
 import { fingers } from './belt-foundry-touch';
@@ -13,55 +15,73 @@ const engine = process.argv.includes('--webkit') ? webkit : chromium;
 const browser = await engine.launch();
 const errors: string[] = [];
 
-async function play(p: Page, name: string, match: boolean, first: string[]) {
+async function play(p: Page, name: string, match: boolean) {
   const f = await fingers(p);
   const strip = action(p, 'capacity');
   const says = () => p.locator('.capacity b').allInnerTexts();
-  const short = () => p.locator('.capacity .line').evaluateAll((all) => all.map((e) => e.classList.contains('short')));
-  const [bots, work, push] = first.map(Number);
-  const text = (posts: number, more: number, mark = '') => [`${mark}${posts} of 7`, `${mark}${work + more}–${push + more} of 90/s`];
-  assert.deepEqual(await says(), text(bots, 0));
+  const low = () => p.locator('.capacity .line').evaluateAll((all) => all.map((e) => e.classList.contains('low')));
+  /** What it should say about these rooms. The numbers themselves are tested in tests/belt-foundry/capacity.test.ts. */
+  const about = (list: Piece[]) => {
+    const { bots, output, advised } = capacityOf(list);
+    return [`${bots} · ${advised.bots} advised`, `${output}/s · ${advised.power} advised`];
+  };
+  const base = await pieces(p);
+  const first = await says();
+  assert.deepEqual(first, about(base));
+  assert.deepEqual(first, match ? ['10 · 7 advised', '90/s · 43 advised'] : ['10 · 3 advised', '90/s · 23 advised']);
+  assert.deepEqual(await low(), [false, false]);
 
   // A drill in the hand counts already, and is gone again when it is not dropped on the grid.
   await reveal(p, 'category:Mining');
   await f.down(await middle(action(p, 'part:drill')));
-  const goal = await above(p, 'drill', 0, 0);
-  await f.slide(goal);
-  assert.deepEqual(await says(), text(bots + 1, 15, '→ '));
-  assert.match((await strip.getAttribute('aria-label'))!, /^Bots and power with Drill\. 10 bots at most, 7 can stand at posts · /);
+  await f.slide(await above(p, 'drill', 0, 0));
+  const held = await says();
+  assert.notEqual(held[0], first[0]);
+  assert.match((await strip.getAttribute('aria-label'))!, /^Bots and power with Drill\. 10 bots · about \d+ advised\. Makes 90\/s · about \d+\/s advised\.$/);
   await shot(p, name + '-held');
   await f.lose();
-  assert.deepEqual(await says(), text(bots, 0));
+  assert.deepEqual(await says(), first);
 
-  // Placed, turned, undone, brought back and removed.
+  // Placed, turned, undone, brought back and removed. It follows at once.
+  const right = async () => assert.deepEqual(await says(), about(await pieces(p)));
   await tap(p, 'part:drill');
-  assert.deepEqual(await says(), text(bots + 1, 15, '→ '));
+  assert.notDeepEqual(await says(), first);
   await tap(p, 'place');
-  assert.deepEqual(await says(), text(bots + 1, 15));
+  await right();
+  assert.notDeepEqual(await says(), first);
   await tap(p, 'rotate');
-  assert.deepEqual(await says(), text(bots + 1, 15));
+  await right();
+  await tap(p, 'erase');
+  assert.deepEqual(await says(), first);
+  await tap(p, 'undo');
+  await right();
   await tap(p, 'undo');
   await tap(p, 'undo');
-  assert.deepEqual(await says(), text(bots, 0));
+  assert.deepEqual(await says(), first);
   await tap(p, 'redo');
-  assert.deepEqual(await says(), text(bots + 1, 15));
+  await right();
   await tap(p, 'undo');
-  assert.deepEqual(await short(), [false, false]);
+  await reveal(p, 'category:Bots');
+  await tap(p, 'part:quarters');
+  await tap(p, 'place');
+  assert.match((await says())[0], /^20 · /);
+  await tap(p, 'undo');
+  assert.deepEqual(await says(), first);
 
-  // More fabricators than bots, in the blueprint also more than power. It says so, with a sign as well as a
-  // colour, and stops nobody.
+  // Fewer bots and less power than advised. It says so, with a sign as well as a colour,
+  // and stops nobody.
   const fabs = match ? 5 : 8;
   await reveal(p, 'category:Industry');
   for (let i = 0; i < fabs; i++) {
     await tap(p, 'part:fab1');
     await tap(p, 'place');
   }
-  assert.deepEqual(await says(), text(bots + fabs, 12 * fabs));
-  assert.deepEqual(await short(), [true, !match]);
+  await right();
+  assert.deepEqual(await low(), [true, true]);
   assert.equal((await pieces(p)).filter((m) => m.type === 'fab1').length, fabs);
   if (await action(p, 'clearTool').isVisible()) await tap(p, 'clearTool');
-  await shot(p, name + '-short');
-  assert.equal(await action(p, 'apply').isEnabled(), true, 'a short ship can still be used: ' + (await p.locator('.drawing output').innerText()));
+  await shot(p, name + '-low');
+  assert.equal(await action(p, 'apply').isEnabled(), true, 'only advice: ' + (await p.locator('.drawing output').innerText()));
 
   // Everything has its place, also with the longest numbers, and the line lies above the grid.
   const layout = () =>
@@ -77,14 +97,14 @@ async function play(p: Page, name: string, match: boolean, first: string[]) {
       for (const e of document.querySelectorAll('.capacity .line > *')) {
         const r = box(e);
         if (r.left < last - 1 || r.right > drawing.right + 1 || r.bottom > canvas.top + 1 || r.top < drawing.top - 1) bad.push(e.tagName + ' ' + [r.left, r.right, r.top, r.bottom].map(Math.round));
-        if (e.classList.contains('gauge') && r.width < 23) bad.push('bar ' + r.width);
+        if (e.classList.contains('gauge') && r.width < 17) bad.push('bar ' + r.width);
         last = r.right;
       }
       return bad;
     });
   assert.deepEqual(await layout(), []);
   const old = await says();
-  await p.locator('.capacity b').evaluateAll((all) => ['→ 24–38 of 26', '→ 442–1,157+ of 1,080/s'].forEach((t, i) => (all[i].textContent = t)));
+  await p.locator('.capacity b').evaluateAll((all) => ['140 · 152 advised', '1.1k/s · 1.2k advised'].forEach((t, i) => (all[i].textContent = t)));
   assert.deepEqual(await layout(), []);
   await p.locator('.capacity b').evaluateAll((all, old) => old.forEach((t, i) => (all[i].textContent = t)), old);
 
@@ -93,7 +113,7 @@ async function play(p: Page, name: string, match: boolean, first: string[]) {
   const panel = p.locator('.sheet');
   await panel.locator('.capacity-panel').waitFor();
   const said = (await panel.innerText()).replace(/\s+/g, ' ');
-  for (const part of ['10 at most', 'Not every room can work at once.', '(estimate)', 'Not a rule', '90 energy each second', 'This is an amount, not energy each second.', match ? 'Enough power at work.' : 'Not enough power for all rooms'])
+  for (const part of ['10 live here, about', 'With fewer bots the ship still works', 'Makes 90 energy each second', 'Flying up to', 'You can build with less.'])
     assert(said.includes(part), part + ' in ' + said);
   assert.equal(await panel.locator('.scroll').evaluate((e) => e.scrollWidth <= e.clientWidth + 1), true);
   await shot(p, name + '-panel');
@@ -113,7 +133,8 @@ async function play(p: Page, name: string, match: boolean, first: string[]) {
   await tap(p, 'materials');
   await tap(p, 'resetPlan');
   if (match) await tap(p, 'yes');
-  assert.deepEqual(await says(), text(bots, 0));
+  assert.deepEqual(await says(), first);
+  assert.deepEqual(await pieces(p), base);
 }
 try {
   await Promise.all(
@@ -128,12 +149,12 @@ try {
       await observe(p);
       await tap(p, 'workshop');
       await tap(p, 'newDesign');
-      await play(p, name + '-blueprint', false, ['2', '3', '23']);
+      await play(p, name + '-blueprint', false);
       await tap(p, 'leaveGrid');
       await tap(p, 'home');
       await solo(p, 7, 0);
       await tap(p, 'build');
-      await play(p, name + '-match', true, ['3', '18', '58']);
+      await play(p, name + '-match', true);
       await context.close();
     }),
   );

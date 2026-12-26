@@ -39,7 +39,7 @@ import { paint } from './dom';
 import { bill, budget, needs } from './parts';
 import { DRAFT, readDesign, sameRooms, type Design } from './designs';
 import { drawPaths, hasCutOff, pathsKey, pathsOn } from './paths';
-import { botsLine, botsShort, capacityOf, carriers, type Making, capacityPanel, meters, powerLine, powerShort } from './capacity';
+import { botsLine, capacityOf, capacityPanel, fewBots, lowPower, meters, powerLine, type Capacity, type Making } from './capacity';
 import { drawReach } from './reach';
 import { effect, holds, operators, statRows } from './stats';
 import { pathTo, thumbnail, tree } from './tree';
@@ -72,7 +72,7 @@ export function initial(kind: Kind, s?: OwnShipView): Piece[] {
     ...(kind !== 'station' ? [{ type: 'thruster' as const, x: -5, y: 0, rot: 2 as const }] : []),
   ];
 }
-const numbers = ({ hands, posts, output, draw, shields }: ReturnType<typeof capacityOf>) => [hands, posts, output, draw, shields];
+const numbers = ({ bots, output, advised }: Capacity) => [bots, output, advised.bots, advised.power].join();
 /** The real room behind a piece on the grid. */
 const live = (p: Piece, ship?: OwnShipView) => (p.id === undefined ? undefined : ship?.modules[p.id]);
 
@@ -344,14 +344,14 @@ export class Editor {
     const { project } = view ?? HOME;
     const data = t ? bomOf(t, project) : plan.cost(view ?? HOME);
     const d = validate(this.pieces, this.kind).report;
-    const has = capacityOf(this.pieces);
+    const has = capacityOf(this.pieces, this.making(this.pieces));
     const { move, remove } = plan.change;
     return (
       (t
         ? facts(t)
         : `<h3>${esc(plan.name)}</h3>
-      <dl class="stats"><dt>Power</dt><dd class="${powerShort(has) ? 'coral' : ''}">${powerLine(has)}</dd>
-      <dt>Crew</dt><dd class="${botsShort(has) ? 'coral' : ''}">${botsLine(has)}</dd>
+      <dl class="stats"><dt>Power</dt><dd class="${lowPower(has) ? 'gold' : ''}">${powerLine(has)}</dd>
+      <dt>Crew</dt><dd class="${fewBots(has) ? 'gold' : ''}">${botsLine(has)}</dd>
       <dt>Size</dt><dd>${d.mass} mass · ${d.storage} storage</dd></dl>`) +
       (view
         ? bill(view, this.id, data, this.practice, budget(view, this.id, plan)[t ? 'spare' : 'funds']) +
@@ -484,10 +484,10 @@ export class Editor {
     const key = JSON.stringify([list.map(placed), [...making], list.length > this.pieces.length]);
     if (key !== this.metersKey) {
       this.metersKey = key;
-      const has = capacityOf(list);
+      const has = capacityOf(list, making);
       const held = list.length > this.pieces.length ? front?.type : undefined;
-      const same = !!held && JSON.stringify(numbers(has)) === JSON.stringify(numbers(capacityOf(this.pieces)));
-      paint(this.el.querySelector('.capacity')!, meters(has, carriers(list, making), same ? undefined : held));
+      const same = !!held && numbers(has) === numbers(capacityOf(this.pieces, making));
+      paint(this.el.querySelector('.capacity')!, meters(has, same ? undefined : held));
     }
     paint(this.el.querySelector('.paths-key')!, pathsOn() ? pathsKey(hasCutOff(skin)) : '');
     for (const p of list) {

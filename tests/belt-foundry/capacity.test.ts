@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { MODULES, RECIPES, STARTER, inspect, operatorsFrom, type MadeGood, type ModuleType, type Placed } from '../../src/games/belt-foundry/shared';
-import { crewOf, staffed } from '../../src/games/belt-foundry/core/staff';
-import { botsLine, botsShort, capacityOf, capacityPanel, carriers, meters, powerLine, powerShort } from '../../src/games/belt-foundry/ui/capacity';
+import { CELL, MODULES, RECIPES, STARTER, TICK_RATE, distance, inspect, type MadeGood, type Placed } from '../../src/games/belt-foundry/shared';
+import { FLIGHT, HANDLE } from '../../src/games/belt-foundry/core/rules';
+import { crewOf } from '../../src/games/belt-foundry/core/staff';
+import type { Hull } from '../../src/games/belt-foundry/core/state';
+import { FLYING, HANDLING, ORE, botsLine, capacityOf, capacityPanel, fewBots, lowPower, meters, powerLine } from '../../src/games/belt-foundry/ui/capacity';
 import { Scene, at } from './scene';
 
 /** A corridor with rooms on both sides: as many fabricators and quarters as asked for, enough storage and power. */
@@ -15,61 +17,55 @@ function factory(fabs: number, quarters: number, type: 'fab1' | 'fab2' = 'fab1')
   rooms.push(at('reactor', (x += 3), -2));
   return [...rooms, ...Array.from({ length: x + 2 }, (_, i) => at('corridor', i, 0))];
 }
-/** Runs it with everything it wants and measures from when all is under way. */
-function measure(design: Placed[], good: MadeGood) {
-  const scene = new Scene();
-  const fabs = design.filter((p) => p.type.startsWith('fab')).length;
-  const { inputs, seconds } = RECIPES[good];
-  const batches = Math.ceil(fabs * (37 / seconds + 2));
-  const cargo = Object.fromEntries(Object.entries(inputs).map(([g, n]) => [g, n! * batches]));
-  const hull = scene.ship(design, { cargo });
-  for (const part of hull.parts) if (part.fab) scene.ok({ type: 'setRecipe', ship: hull.id, module: part.id, good, limit: null });
-  scene.run(150);
+/** Runs for a while. Gives back energy a second and how many bots were busy with something else than a post. */
+function watch(scene: Scene, hull: Hull, ticks: number) {
   const before = scene.state.ledger.energyUsed;
-  let posts = 0,
-    carrying = 0;
-  for (let i = 0; i < 220; i++) {
+  let carrying = 0;
+  for (let i = 0; i < ticks; i++) {
     scene.run(1);
-    posts = Math.max(posts, hull.parts.reduce((sum, p) => sum + staffed(scene.state, p), 0));
-    carrying += crewOf(scene.state, hull).filter((b) => b.job && b.job.task !== 'operate').length / 220;
+    carrying += crewOf(scene.state, hull).filter((b) => b.job && b.job.task !== 'operate').length / ticks;
   }
-  // The first ship of the match flies nowhere and only runs its command module.
-  const used = (scene.state.ledger.energyUsed - before) / 22 - MODULES.command.energy!.use;
-  return { posts, used, carrying };
+  const others = scene.state.hulls.length - 1;
+  return { carrying, power: ((scene.state.ledger.energyUsed - before) * TICK_RATE) / ticks - others * MODULES.command.energy!.use };
 }
+const near = (guess: number, real: number) => {
+  expect(guess / real).toBeGreaterThan(0.75);
+  expect(guess / real).toBeLessThan(1.35);
+};
 
 describe('bots and power of a design', () => {
   it('match the catalogue for the first ship', () => {
     const c = capacityOf(STARTER.modules);
-    expect(c).toMatchObject({
-      bots: 10,
-      hands: 7,
-      posts: { work: 3, most: 3 },
-      output: 90,
-      draw: { work: 18, push: 58, most: 58 },
-      stored: { reactors: 1500, rooms: 1200 },
-      shields: [],
-    });
-    expect([botsShort(c), powerShort(c)]).toEqual([false, false]);
-    expect(botsLine(c)).toBe('10 bots at most, 7 can stand at posts · 3 posts at work');
-    expect(powerLine(c)).toBe('Makes 90/s · uses up to 18/s at work, 58/s at full push');
+    expect(c).toMatchObject({ bots: 10, output: 90, stored: { reactors: 1500, rooms: 1200 }, shields: [] });
+    expect(c.each).toMatchObject({ work: { posts: 2, power: 3 }, mining: { posts: 3, power: 18 }, flying: { posts: 2, power: 43 } });
+    expect(c.each.fight).toBeUndefined();
+    expect(c.advised.power).toBe(43);
+    expect([fewBots(c), lowPower(c)]).toEqual([false, false]);
+    expect(botsLine(c)).toBe(`10 bots · about ${c.advised.bots} advised`);
+    expect(powerLine(c)).toBe('Makes 90/s · about 43/s advised');
   });
 
-  it('count guns at their real rate of fire, and leave shields out of a total nobody can know', () => {
-    const with_ = (...types: ModuleType[]) => capacityOf([...STARTER.modules, ...types.map((type) => ({ type }))]);
-    expect(with_('cannon').draw.most).toBeCloseTo(58 + 5 / 2);
-    expect(with_('heavyBeam').draw.most).toBeCloseTo(58 + 110 / 3);
-    const shielded = with_('shield', 'heavyShield', 'shield');
-    expect(shielded.draw).toEqual(capacityOf(STARTER.modules).draw);
+  it('use the numbers of the simulation', () => {
+    expect(HANDLING).toBe((2 * HANDLE) / TICK_RATE);
+    expect(FLYING).toBe(FLIGHT / CELL);
+    const shares = [1, 2, 3].flatMap((seed) =>
+      new Scene({ seed, empty: false }).state.rocks.map(({ rows }) => {
+        const cells = rows.join('').replaceAll('.', '');
+        return cells.replace(/[^a-z]/g, '').length / cells.length;
+      }),
+    );
+    expect(shares.sort((a, b) => a - b)[shares.length >> 1]).toBeCloseTo(ORE, 1);
+  });
+
+  it('count guns at their real rate of fire, and leave shields out because nobody can know', () => {
+    const armed = (...more: Placed[]) => capacityOf([...STARTER.modules, ...more]);
+    expect(armed(at('cannon', 0, 9), at('heavyBeam', 0, 11)).each.fight!.power).toBe(Math.round(3 + 5 / 2 + 110 / 3));
+    const shielded = armed(at('shield', 0, 9), at('heavyShield', 0, 11), at('shield', 1, 9));
+    expect(shielded.each.fight).toMatchObject({ posts: 5, power: 3 });
+    expect(shielded.advised.power).toBe(43);
     expect(shielded.shields).toEqual([5, 6]);
-    expect(shielded.posts).toEqual({ work: 3, most: 6 });
-    expect(powerLine(shielded)).toMatch(/and more when shields take damage$/);
-    expect(meters(shielded, 1)).toContain('18–58+ of 90/s');
     expect(shielded.stored.rooms).toBe(1200 + 800 + 2400 + 800);
-  });
-
-  it('keep some bots free to carry things, as the ship itself does', () => {
-    expect([0, 1, 2, 5, 10, 20, 30].map(operatorsFrom)).toEqual([0, 0, 0, 3, 7, 13, 20]);
+    expect(capacityPanel([...STARTER.modules, at('shield', 0, 9)])).toContain('take 6 energy for each damage');
   });
 
   it.each([
@@ -77,51 +73,77 @@ describe('bots and power of a design', () => {
     [4, 3, 'fab1', 'wire'],
     [2, 2, 'fab2', 'truss'],
     [4, 3, 'fab2', 'control'],
-  ] as const)('are what a real ship does: %i fabricators, %i quarters, %s, %s', (fabs, quarters, type, good) => {
+  ] as const)('come close to a real factory: %i fabricators, %i quarters, %s, %s', (fabs, quarters, type, good) => {
     const design = factory(fabs, quarters, type);
     expect(inspect(design).issues).toEqual([]);
-    const c = capacityOf(design);
-    expect([botsShort(c), powerShort(c)]).toEqual([false, false]);
-    const { posts, used, carrying } = measure(design, good);
-    // Exact, or an upper limit: between two batches a fabricator looks around for a moment.
-    expect(posts).toBe(c.posts.work);
-    expect(used).toBeLessThanOrEqual(c.draw.work + 1);
-    expect(used).toBeGreaterThan(c.draw.work * 0.85);
-    // Only an estimate.
-    const guess = carriers(design, new Map(design.flatMap((p, i) => (p.type === type ? [[i, good] as const] : []))));
-    expect(guess / carrying).toBeGreaterThan(0.8);
-    expect(guess / carrying).toBeLessThan(1.25);
+    const c = capacityOf(design, new Map(design.flatMap((p, i) => (p.type === type ? [[i, good] as const] : []))));
+    expect(fewBots(c)).toBe(false);
+    const scene = new Scene();
+    const { inputs, seconds } = RECIPES[good as MadeGood];
+    const batches = Math.ceil(fabs * (37 / seconds + 2));
+    const hull = scene.ship(design, { cargo: Object.fromEntries(Object.entries(inputs).map(([g, n]) => [g, n! * batches])) });
+    for (const part of hull.parts) if (part.fab) scene.ok({ type: 'setRecipe', ship: hull.id, module: part.id, good, limit: null });
+    scene.run(150);
+    const real = watch(scene, hull, 220);
+    near(c.each.work!.carrying, real.carrying);
+    // The upper limit: between two batches a fabricator looks around for a moment.
+    expect(real.power).toBeLessThanOrEqual(c.each.work!.power + 1);
+    expect(real.power).toBeGreaterThan(c.each.work!.power * 0.85);
   });
 
-  it('say so when there are more posts than bots to stand at them', () => {
+  it('come close to a ship that mines', () => {
+    const c = capacityOf(STARTER.modules);
+    const scene = new Scene({ seed: 5, empty: false });
+    const hull = scene.hull();
+    scene.ok({ type: 'setCollect', ship: hull.id, on: true });
+    const [rock] = scene.state.rocks.map((r) => ({ id: r.id, far: distance(r.x, r.y, hull.x, hull.y) })).sort((a, b) => a.far - b.far);
+    scene.ok({ type: 'mine', ship: hull.id, rock: rock.id, queue: false });
+    scene.until(() => hull.parts.some((p) => p.dig));
+    scene.run(100);
+    const real = watch(scene, hull, 600);
+    near(c.each.mining!.carrying, real.carrying);
+    expect(real.power).toBeCloseTo(c.each.mining!.power, 0);
+  });
+
+  it('come close to a ship on a long way', () => {
+    const c = capacityOf(STARTER.modules);
+    const scene = new Scene();
+    const hull = scene.hull();
+    scene.ok({ type: 'move', ship: hull.id, x: hull.x - 500 * CELL, y: hull.y, heading: null, queue: false });
+    scene.run(100);
+    const real = watch(scene, hull, 200);
+    expect(hull.route.length).toBe(1);
+    expect(Math.abs(real.power - c.each.flying!.power)).toBeLessThan(3);
+  });
+
+  it('say so when a ship has fewer than advised, and only as advice', () => {
     const design = factory(8, 1);
-    expect(inspect(design).issues).toEqual([]);
     const c = capacityOf(design);
-    expect(c.posts.work).toBe(11);
     expect(c.bots).toBe(10);
-    expect(botsShort(c)).toBe(true);
-    expect(measure(design, 'wire').posts).toBe(c.hands);
+    expect(fewBots(c)).toBe(true);
+    expect(meters(c)).toMatch(/class="line low">.*10 · \d+ advised/s);
     const text = capacityPanel(design);
-    expect(text).toContain('Not every room can work at once.');
-    expect(text).toMatch(/busy carrying while everything works \(estimate\)\. Rooms will often wait/);
-  });
-
-  it('say so when power does not last', () => {
-    const c = capacityOf([...STARTER.modules, ...Array.from({ length: 7 }, () => ({ type: 'fab1' as const }))]);
-    expect(c.draw.work).toBe(18 + 7 * 12);
-    expect(powerShort(c)).toBe(true);
-    expect(meters(c, 1)).toMatch(/class="line short">.*102–142 of 90\/s/s);
+    expect(text).toContain('With fewer bots the ship still works');
+    expect(text).toContain('You can build with less.');
+    const weak = capacityOf([...STARTER.modules, ...Array.from({ length: 8 }, (_, i) => at('fab1', 20 + 2 * i, 20))]);
+    expect(weak.advised.power).toBe(3 + 8 * 12 + 40);
+    expect(lowPower(weak)).toBe(true);
   });
 
   it('name rooms that bots cannot get to apart from the count', () => {
-    const design = [...STARTER.modules, at('radar', 40, 0)];
     expect(capacityPanel(STARTER.modules)).not.toContain('cannot get to');
-    expect(capacityPanel(design)).toContain('Bots cannot get to Radar.');
-    expect(capacityOf(design).posts.work).toBe(4);
+    expect(capacityPanel([...STARTER.modules, at('radar', 20, 0)])).toContain('Bots cannot get to: Radar.');
   });
 
   it('tell what a batch takes when the recipe is known', () => {
     expect(capacityPanel(STARTER.modules)).not.toContain('Each batch');
-    expect(capacityPanel([...STARTER.modules, at('fab2', 20, 20)], new Map([[STARTER.modules.length, 'steel']]))).toContain('Steel in Fabricator II: 108 energy over 6 s');
+    const text = capacityPanel([...STARTER.modules, at('fab2', 20, 20)], new Map([[STARTER.modules.length, 'steel']]));
+    expect(text).toContain('Steel in Fabricator II: 108 energy over 6 s');
+  });
+
+  it('do not fall over on an empty grid', () => {
+    expect(capacityOf([]).advised).toEqual({ bots: 0, power: 0 });
+    expect(meters(capacityOf([]))).not.toContain('NaN');
+    expect(capacityPanel([])).not.toContain('NaN');
   });
 });

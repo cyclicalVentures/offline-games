@@ -229,7 +229,7 @@
 }
 .bf .capacity .line {
   display: grid;
-  grid-template-columns: 16px minmax(24px, 1fr) auto 14px;
+  grid-template-columns: 16px minmax(18px, 1fr) auto 14px;
   align-items: center;
   gap: 6px;
   min-width: 0;
@@ -247,8 +247,13 @@
   font: 600 var(--size-meta) / 1 var(--type);
   white-space: nowrap;
 }
-.bf .capacity .short b {
-  color: var(--coral);
+.bf .capacity .low b {
+  color: var(--gold);
+}
+/* Counts a part that is still in the hand. */
+.bf .capacity .next b {
+  text-decoration: underline dashed 1px;
+  text-underline-offset: 3px;
 }
 .bf .gauge {
   display: block;
@@ -258,17 +263,10 @@
 .bf .gauge .lack {
   fill: #7d3527;
 }
-.bf .gauge .has {
-  fill: #0a1c2e;
-}
 .bf .gauge .full {
   fill: #4f9ec4;
 }
-.bf .gauge .rest {
-  fill: #a9c7d6;
-}
-.bf .gauge path,
-.bf .sign path {
+.bf .gauge path {
   fill: #fff;
   stroke: #071424;
   stroke-width: 1;
@@ -278,29 +276,6 @@
   fill: none;
   stroke: #fff;
   stroke-width: 1.6;
-}
-.bf .sign.push path,
-.bf .gauge .push path:not(.post) {
-  fill: var(--sky);
-}
-/* An estimate has a hollow mark and a broken line. */
-.bf .sign.carry path,
-.bf .gauge .carry path:not(.post) {
-  fill: #071424;
-  stroke: #dcecf2;
-}
-.bf .gauge .carry .post {
-  stroke: #dcecf2;
-  stroke-dasharray: 2 1.5;
-}
-.bf .sign.fight path,
-.bf .gauge .fight path:not(.post) {
-  fill: var(--gold);
-}
-.bf .sign {
-  width: 14px;
-  height: 12px;
-  vertical-align: -1px;
 }
 .bf .capacity-panel h3 {
   display: flex;
