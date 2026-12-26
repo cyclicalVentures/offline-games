@@ -131,7 +131,8 @@ try {
   // Several stops, one order each, until Done.
   await key('move');
   await key('queue');
-  for (const [i, at] of [a, b, { x: 520, y: 190 }].entries()) {
+  // Far enough from the ship and from each other that none is reached meanwhile.
+  for (const [i, at] of [{ x: 220, y: 250 }, { x: 610, y: 250 }, { x: 230, y: 140 }].entries()) {
     await p.touchscreen.tap(at.x, at.y);
     assert.equal((await expects('stop ' + (i + 1), 1, true))[0].queue, true);
   }
