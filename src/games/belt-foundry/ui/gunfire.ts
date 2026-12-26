@@ -140,7 +140,7 @@ export function drawBlast(c: Pen, at: Cell, px: number, { id, age, heavy, back, 
       const angle = back + (roll(id, i + 20) - 0.5) * 2.8;
       const far = cell * (0.12 + (0.35 + 0.45 * roll(id, i + 30)) * Math.sqrt(life));
       const size = cell * (0.17 + 0.3 * Math.sqrt(life)) * (0.7 + 0.5 * roll(id, i + 40));
-      puff(c, { x: at.x + Math.cos(angle) * far, y: at.y + Math.sin(angle) * far }, size, 0.5 * (1 - life) ** 1.3, on === 'rock' ? '#a08c7c' : i % 2 ? '#707c86' : '#4c5660');
+      puff(c, { x: at.x + Math.cos(angle) * far, y: at.y + Math.sin(angle) * far }, size, 0.72 * (1 - life) ** 1.2, on === 'rock' ? '#b39d8b' : i % 2 ? '#a9b4bd' : '#7f8b95');
     }
   }
   const flash = 1 - age / (heavy ? 3.4 : 2.4);
@@ -225,9 +225,11 @@ export function drawSmoulder(c: Pen, at: Cell, size: number, { id, tick, health 
   if (age >= LASTS) return;
   const turn = Math.floor((tick + roll(id, 3) * every) / every),
     life = age / LASTS;
-  for (let i = 0; i < 2; i++) {
+  // Dark against the deck, with a lighter head that is also seen against space.
+  const alpha = Math.sin(Math.PI * Math.min(1, life + 0.12));
+  for (let i = 0; i < 3; i++) {
     const angle = roll(id, turn * 7 + i) * tau,
-      far = size * (0.1 + 0.5 * life) * (0.7 + 0.3 * i);
-    puff(c, { x: at.x + Math.cos(angle) * far, y: at.y + Math.sin(angle) * far }, size * (0.13 + 0.25 * life), 0.34 * Math.sin(Math.PI * Math.min(1, life + 0.15)), '#5b6670');
+      far = size * (0.08 + 0.55 * life) * (0.6 + 0.3 * i);
+    puff(c, { x: at.x + Math.cos(angle) * far, y: at.y + Math.sin(angle) * far }, size * (0.16 + 0.27 * life), (i ? 0.62 : 0.75) * alpha, i ? '#2d353d' : '#7d8891');
   }
 }

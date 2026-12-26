@@ -24,7 +24,7 @@ import {
 } from '../shared';
 import { frost, ink, disc, mint, brass, box, coral, line, poly, type Pen } from './atlas';
 import { type Camera } from './gestures';
-import { BLAST, SMOKING, drawBlast, drawBurn, drawHold, drawMuzzle, drawRay, drawShell, drawSmoulder, type Meets } from './gunfire';
+import { BLAST, SMOKING, drawBlast, drawBurn, drawHold, drawMuzzle, drawRay, drawShell, drawSmoulder, pulse, type Meets } from './gunfire';
 
 type PoseAt = (id: number) => Pose;
 const between = (a: Cell, b: Cell, t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
@@ -150,8 +150,10 @@ function shots(c: Pen, cam: Camera, view: View, tick: number, cover: Cover[], po
     const back = Math.atan2(s.from.y - s.to.y, s.from.x - s.to.x);
     const age = tick - s.fired,
       landed = tick - s.lands;
-    if (s.shield !== undefined && s.ship !== undefined && landed >= 0) hold(c, cam, view, s, pose, beam ? clamp(1.6 - landed / 2.8, 0, 1) : 1 - landed / 7);
     const trace = traceShot(s, tick, cover, hulls);
+    // The host is always a little ahead of what is drawn, so a ray that still shines has not quite landed yet.
+    if (s.shield !== undefined && s.ship !== undefined && (beam ? trace : landed >= 0))
+      hold(c, cam, view, s, pose, beam ? clamp((4.5 - landed) / 1.8, 0, 1) * (0.7 + 0.3 * pulse(age, heavy)) : 1 - landed / 7);
     if (beam) {
       if (!trace) continue;
       const left = clamp((4.5 - landed) / 1.8, 0, 1);
@@ -188,10 +190,11 @@ function hold(c: Pen, cam: Camera, view: View, s: ShotView, pose: PoseAt, streng
   const now = pose(s.ship!);
   const centre = toWorld(now, ship.pivot, { x: reach.from.x * CELL, y: reach.from.y * CELL });
   const facing = now.heading + reach.heading;
-  const met = crossesArc(s.from, s.result === 'shielded' ? centre : s.to, centre, reach.radius * CELL, facing, reach.arc);
+  // A shot that ended there ended on the line itself. One that got through crossed it on its way.
+  const met = s.result === 'shielded' ? s.to : crossesArc(s.from, s.to, centre, reach.radius * CELL, facing, reach.arc)?.at;
   const middle = toRadians(facing),
     half = toRadians(reach.arc);
-  const at = met ? Math.atan2(met.at.y - centre.y, met.at.x - centre.x) : middle;
+  const at = met ? Math.atan2(met.y - centre.y, met.x - centre.x) : middle;
   const off = Math.atan2(Math.sin(at - middle), Math.cos(at - middle));
   drawHold(c, cam.project(centre), reach.radius * CELL * cam.scale, middle - half, middle + half, middle + off, strength);
 }
@@ -201,7 +204,7 @@ function smoulder(c: Pen, cam: Camera, view: View, tick: number, pose: PoseAt) {
   if (px < 10) return;
   for (const [key, ship] of Object.entries(view.ships)) {
     const worst = Object.entries(ship.modules)
-      .filter(([, m]) => m.health < 60)
+      .filter(([, m]) => m.health < 60 && m.type !== 'corridor' && m.type !== 'plating' && m.type !== 'wedge')
       .sort(([a, x], [b, y]) => x.health - y.health || +a - +b)
       .slice(0, SMOKING);
     const now = pose(+key);
