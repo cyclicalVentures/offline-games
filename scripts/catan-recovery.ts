@@ -199,7 +199,7 @@ export async function recoverTable(host: Page, guest: Page, sound: boolean, stal
     await button(host, 'pair').click();
     assert.equal(await guest.locator('body').getAttribute('data-mic-requested'), null);
     await guest.locator('[data-sound]').click();
-    await guest.locator('[data-note]').filter({ hasText: 'Use QR' }).waitFor();
+    await guest.locator('[data-note]').filter({ hasText: 'use the code' }).waitFor();
     assert.equal(await guest.locator('body').getAttribute('data-mic-requested'), 'yes');
     await guest.locator('dialog[open] [data-read]').waitFor();
     await guest.evaluate(() => Reflect.deleteProperty(navigator.mediaDevices, 'getUserMedia'));

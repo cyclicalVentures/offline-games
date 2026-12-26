@@ -285,6 +285,36 @@ checks.alone = async () => {
   await close();
   return 'says what to try when nobody answers, and the code stays';
 };
+checks.elsewhere = async () => {
+  // Last Light and a new Catan table open the same window without the sound choice. The code pairs there as before.
+  const { pages, air, close } = await phones();
+  for (const [i, page] of pages.entries())
+    await page.evaluate(
+      async ([host, name]) => {
+        const { pairWifi } = await import(/* @vite-ignore */ '/src/transport/wifi/pair.ts' as string);
+        const here = window as unknown as { paired?: string };
+        const options = { local: { game: 'g', name, client: name, match: '', revision: 0 }, check() {} };
+        pairWifi(host, new AbortController().signal, options).then(
+          (peer: { identity: { name: string } }) => (here.paired = peer.identity.name),
+          (error: Error) => (here.paired = 'failed: ' + error.message),
+        );
+      },
+      [i === 0, 'phone ' + i] as const,
+    );
+  for (const page of pages) {
+    await page.locator(dialog).waitFor();
+    await page.locator(`${dialog} [data-why]`, { hasText: 'Here the phones need the code' }).waitFor();
+    assert.equal(await page.locator(`${dialog} [data-sound]`).isVisible(), false);
+  }
+  await exchangeCodes(pages[0], pages[1]);
+  for (const [i, page] of pages.entries()) {
+    await page.waitForFunction(() => (window as unknown as { paired?: string }).paired);
+    assert.equal(await page.evaluate(() => (window as unknown as { paired?: string }).paired), 'phone ' + (1 - i));
+    assert.equal(air.asked(page), 0);
+  }
+  await close();
+  return 'other games say that they need the code here, and it pairs';
+};
 for (const [name, ana, bo] of [
   ['mixed', undefined, undefined],
   ['mixedOwn', 17500, undefined],
