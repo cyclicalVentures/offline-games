@@ -52,6 +52,8 @@ try {
       await p.locator('canvas[data-surface=map]').waitFor();
       await p.waitForFunction(() => !!window.watchBelt?.ship);
       if (await p.locator('.holding .hold').isVisible()) await tap(p, 'resume');
+      // The visitor was put into the save. It is on the map as soon as somebody has looked.
+      await p.waitForFunction(() => Object.values(window.watchBelt.view.ships).some((s) => !s.own && s.name === 'Warden'));
       await freeze(p);
       pictures.push(await stores(p, name(full ? 'rival-full' : 'rival-empty')));
       if (!full) continue;
