@@ -36,15 +36,20 @@ Map, prices, rooms, stations and protected zones are as in 0.16.1.
 | What | Result |
 |---|---|
 | Type check | passes |
-| Unit tests | @@UNIT@@ |
+| Unit tests | 1,252 pass, 48 are left out on purpose (long studies) |
 | Saved matches from 0.10.1 to 0.15.6: open, play 3 minutes, save, open again | 72 of 72 |
-| Saved matches of 0.16.0 and 0.16.1, the same | @@SAVES@@ |
+| Saved matches of 0.16.0 and 0.16.1, the same | 14 of 14 |
 | 8 whole matches between rivals, 2 and 4 companies | all have a winner, after 47 to 57 minutes. The six that were played with 0.16.0 end at the same minute with the same winner. Goods, money and energy add up |
 | Two companies for the same wreck, a lost only ship, incomplete repair, no airlock that works, scrap, saved and opened at every moment of a claim | unit tests, all pass |
 | Browser: claim by finger from start to flight, called off, the game closed while the bot is outside, small phones, Chromium and WebKit | 5 of 5 |
 | Browser: host and guest go for the same wreck, one of them gets it | 2 of 2 |
-| Browser: airlocks, a new match, two phones, stations, quasar, shooting, phone layouts | @@BROWSER@@ |
-| 0.16.1 and 0.17.0 in one lobby, both ways round | @@MIXED@@ |
+| Browser: airlocks, a new match, two phones, stations, quasar, shooting, phone layouts | 12 of 12, two of them after the check itself was corrected, see below |
+| 0.16.1 and 0.17.0 in one lobby, both ways round | both phones say that the versions differ and that both have to be updated |
+
+Two checks failed at first, and the checks were changed, not the game:
+
+- The Wi-Fi check waited for a line that the full-screen summary of 0.16.1 no longer has. It passes with the new line.
+- The airlock check in Chromium lost a tap on a folder of the builder in 3 of 6 tries, and in 1 of 3 with the published 0.16.1. It let go of a room while the finger still moved. Chromium takes that for a flick and swallows the next tap. With a finger that rests for 0.15 seconds first, it passed 4 of 4. **The lost tap after a flick is in the published version too** and is on the list of small things.
 
 ## How much a claim gives
 
