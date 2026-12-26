@@ -191,9 +191,10 @@ const browser: World = {
 };
 
 const linkMs = 10000;
-/** Seconds to rest after each attempt. Whoever is missing may have the game closed for minutes. */
+/** Seconds to rest after each attempt. Whoever is missing may have the game closed for minutes.
+ * The first ones let the second sign of a guest fall into the pause after the host's first call. */
 const hostRests = [1.2, 3, 5, 8, 12, 18, 25, 35, 45, 60],
-  guestRests = [2.5, 3, 4, 5, 7, 10, 14, 18, 22, 26, 30, 30, 30, 30];
+  guestRests = [1.2, 3, 4, 5, 7, 10, 14, 18, 22, 26, 30, 30, 30, 30];
 /** How long to listen in silence for phones that are in another app. */
 const quietMs = 10 * 60 * 1000;
 const between = (low: number, high: number) => low + Math.random() * (high - low);
@@ -382,7 +383,7 @@ class Search {
     const entry = { peer, since: Date.now() };
     this.joining.set(id, entry);
     try {
-      await linkOf(peer, signal);
+      await linkOf(peer, entry, signal);
       const still = () => missing().includes(id) && this.world.trusted(id);
       if (!still()) throw Error('It came back by itself.');
       peer.identity = await this.world.prove(
@@ -460,7 +461,7 @@ class Search {
     const joining = this.joining.get(id);
     if (joining) {
       // It gave up on that link, so start over. A fresh link gets a moment first.
-      if (Date.now() - joining.since < 2500) return;
+      if (Date.now() - joining.since < 5000) return;
       this.joining.delete(id);
       joining.peer.close();
     }
@@ -493,7 +494,9 @@ class Search {
       const call = await this.callFor(id);
       if (!call) return;
       this.step('sending', id, from + 0.15 * share);
-      await this.turns.quiet(present ? 0 : 120);
+      // What was said before this call is no answer to it.
+      if (!(await this.turns.quiet(present ? 0 : 120))) await this.turns.catchUp((heard) => this.notice(heard));
+      present ||= this.near.delete(id);
       if (!this.free.includes(id)) return;
       // A phone that has not said anything may be far away: every third time slower and further.
       const mode = present ? modeFor(snrDb, n) : modeFor(undefined, this.attempt % 3 ? 0 : 1);
@@ -533,6 +536,12 @@ class Search {
         return peer.pc.localDescription!;
       },
       (host) => this.step('sending', host, 0.6),
+      (host) => {
+        const entry = this.joining.get(host);
+        // The host has not heard the answer yet, so the time for the link starts over.
+        if (entry) entry.since = Date.now();
+        return !!entry && !entry.peer.stopped;
+      },
     );
     let next = 0,
       quietFrom = 0,
@@ -563,17 +572,17 @@ class Search {
       else this.step('listening', awake.includes(mine) ? mine : hosts[0], awake.length ? 0.3 : 0);
       const heard = await this.turns.hear(awake.length ? Math.min(300, Math.max(0, next - Date.now())) : 300);
       if (!heard) continue;
-      if (await answers.answered(heard, hosts)) next = Date.now() + 5000;
+      if (await answers.answered(heard, hosts)) next = Date.now() + 3500;
       // Somebody else is being called. Leave room for that answer.
       else if (kindOf(heard.data)) next = Math.max(next, Date.now() + between(1800, 2800));
     }
   }
 }
 
-function linkOf(peer: PeerSession, signal: AbortSignal) {
+function linkOf(peer: PeerSession, begun: { since: number }, signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     const done = (error?: Error) => {
-      clearTimeout(timer);
+      clearInterval(timer);
       signal.removeEventListener('abort', check);
       peer.changed = () => {};
       if (error) reject(error);
@@ -583,8 +592,9 @@ function linkOf(peer: PeerSession, signal: AbortSignal) {
       if (signal.aborted) done(Error('Stopped.'));
       else if (peer.stage === 'linked') done();
       else if (peer.stopped) done(Error(peer.problem));
+      else if (Date.now() - begun.since > linkMs) done(Error('No link.'));
     };
-    const timer = setTimeout(() => done(Error('No link.')), linkMs);
+    const timer = setInterval(check, 500);
     signal.addEventListener('abort', check);
     peer.changed = check;
     check();
