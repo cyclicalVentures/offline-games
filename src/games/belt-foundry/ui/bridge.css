@@ -306,6 +306,10 @@
   justify-content: space-between;
   text-align: left;
 }
+/* Keeps the place of something that comes and goes, see inspection.ts. */
+.bf .slot {
+  display: contents;
+}
 .bf .sheet .reason,
 .bf .sheet .reason p {
   font-size: var(--size-meta);
