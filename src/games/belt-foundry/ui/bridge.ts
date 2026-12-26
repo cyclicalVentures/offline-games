@@ -625,10 +625,8 @@ export class Bridge {
   }
   /** The ship and a place, both on the map. */
   private show(s: OwnShipView, d: { x: number; y: number; radius: number }) {
-    const { cam } = this.scene;
     this.state.follow = false;
-    cam.center = { x: (s.x + d.x) / 2, y: (s.y + d.y) / 2 };
-    cam.scale = clamp(Math.min(cam.wide * 0.54, cam.high * 0.77) / (distance(s, d) + 2 * d.radius), cam.min, cam.max);
+    this.scene.both(s, d);
   }
   private edit(kind: Kind) {
     if (!this.ship) return;

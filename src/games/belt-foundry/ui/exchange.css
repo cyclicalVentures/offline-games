@@ -295,6 +295,7 @@
   flex-direction: column;
   gap: 1px;
   line-height: 1.1;
+  white-space: nowrap;
 }
 .bf .stations small,
 .bf .elsewhere small {

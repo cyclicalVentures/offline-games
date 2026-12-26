@@ -27,6 +27,20 @@ async function look(name: string, primary = '') {
   const tag = `stations-${engine.name()}-${rivals}-${p.viewportSize()!.width}-${String(++looked).padStart(2, '0')}-${name}`;
   await shot(p, tag);
   assert.deepEqual(await flaws(p, area, primary), [], tag);
+  // No words that run out of their button or into two lines.
+  const wide = await p.locator('.stations button:visible, .elsewhere:visible').evaluateAll((all) =>
+    all.flatMap((e) =>
+      [...e.querySelectorAll('b, small')]
+        .filter((t) => {
+          const range = document.createRange();
+          range.selectNodeContents(t);
+          const [box, own] = [range.getBoundingClientRect(), e.getBoundingClientRect()];
+          return box.left < own.left - 0.5 || box.right > own.right + 0.5 || box.height > 1.9 * parseFloat(getComputedStyle(t).fontSize);
+        })
+        .map((t) => t.textContent),
+    ),
+  );
+  assert.deepEqual(wide, [], tag);
 }
 /** The best price of a good at a depot, as the page writes it. */
 const best = async (good: 'iron' | 'steel', side: 'bids' | 'asks', at: number) => {
@@ -78,6 +92,7 @@ try {
     await p.waitForFunction(([at, n]) => (window.watchBelt.view.me.depot.stations[at].stock.iron ?? 0) === n, [other, (before.depot.stations[other].stock.iron ?? 0) + 2] as const);
     assert.deepEqual((await me()).depot.stations[near], before.depot.stations[near], 'nothing arrives anywhere else');
     assert.match(await text('.detail'), new RegExp(`Market · Depot ${other + 1}`), 'the order says where');
+    if (narrow) await key('list');
     await key('portfolio');
     assert.match(await text('.sheet'), /at all depots together.*Depot 1.*Depot 2/);
     await look('account', 'close');

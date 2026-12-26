@@ -295,7 +295,7 @@ export class Exchange {
             .map(({ station, name, far }) => `<button type="button" data-do="station:${station}" class="${station === item.station ? 'active' : ''}" aria-pressed="${station === item.station}"><b>${name}</b>${far ? '<small>' + far + '</small>' : ''}</button>`)
             .join('')}</div>`
         : '<h2>At the depot</h2>'
-    }${button('portfolio', 'Your account', 'cargo')}</div>
+    }${(stops.length > 2 ? tool : button)('portfolio', 'Your account', 'cargo')}</div>
     <div class="stockhead"><span>Resource</span><span>Stock · Held</span><span>Bid</span><span>Ask</span><span>Trades</span></div>
     <div class="scroll">${items
       .map(

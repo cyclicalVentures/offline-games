@@ -57,6 +57,8 @@ export type Picked =
   | { kind: 'ship'; id: number; module?: number }
   | { kind: 'site'; id: number }
   | { kind: 'depot'; station: number };
+/** A place and how far it reaches. */
+type Around = Point & { radius: number };
 export type Course = Point & { heading: number | null };
 export interface SceneState {
   ship: number;
@@ -229,6 +231,8 @@ export class Belt {
   private tapped?: Picked;
   /** The rest of the way to bring that out from under the panel. */
   private aside?: { left: Point; center: Point; at: number };
+  /** Two things that were brought into view together, and are again when a panel opens. */
+  private pair?: { of: [Around, Around]; center: Point };
   constructor(
     readonly el: HTMLCanvasElement,
     private session: BeltSession,
@@ -244,8 +248,9 @@ export class Belt {
     cam.width = el.clientWidth;
     cam.height = el.clientHeight;
     const { free } = this;
-    const { right } = cam;
+    const { right, bottom } = cam;
     const going = this.aside?.center === cam.center;
+    const pair = this.pair?.center === cam.center ? this.pair.of : undefined;
     if (free) cam.cover(Math.max(0, cam.width - free.clientWidth), Math.max(0, cam.height - free.clientHeight));
     if (going) this.aside!.center = cam.center;
     cam.min = Math.min(cam.wide, cam.high) / (this.session.view!.map.radius * 2.25);
@@ -256,6 +261,11 @@ export class Belt {
     }
     cam.scale = clamp(cam.scale, cam.min, cam.max);
     if (!state) return;
+    if (pair && !state.follow) {
+      if (cam.right > right || cam.bottom > bottom) this.both(...pair);
+      else this.pair!.center = cam.center;
+      return;
+    }
     this.tracking.covered(state, this.subject(state), !state.steady);
     if (cam.right > right && !state.follow && this.tapped) {
       const at = this.placeOf(this.tapped);
@@ -383,6 +393,17 @@ export class Belt {
     this.fit(s);
     this.centered = false;
     this.cam.scale = Math.max(this.cam.scale, (TAP + 5) / CELL);
+  }
+  /** Two things as large as the free part of the map can show them together. */
+  both(a: Around, b: Around) {
+    const { cam } = this;
+    this.aside = undefined;
+    this.centered = false;
+    const reach = a.radius + b.radius;
+    const along = (size: number, d: number) => (size - 2 * Math.min(44, size * 0.2)) / (Math.abs(d) + reach);
+    cam.center = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    cam.scale = clamp(Math.min(along(cam.wide, a.x - b.x), along(cam.high, a.y - b.y)), cam.min, cam.max);
+    this.pair = { of: [a, b], center: cam.center };
   }
   /** Fit the working side of a rock and the hull, including the EVA path. */
   frameWork(s: ShipView, rock: Point & { radius: number }) {

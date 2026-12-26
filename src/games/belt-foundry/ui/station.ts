@@ -1,5 +1,5 @@
-import { cells } from './inspection';
-import { distance, type Cell, type ShipId, type Stock, type View } from '../shared';
+import { fmt } from './icons';
+import { CELL, distance, type Cell, type ShipId, type Stock, type View } from '../shared';
 
 /** The number of the station closest to a ship, to the first ship of the player, or to where the player starts. */
 export function stationNear(v: View, ship?: ShipId): number {
@@ -24,6 +24,6 @@ export const stops = (v: View, ship?: ShipId): Stop[] => {
   return v.map.stations.map((at, station) => ({
     station,
     name: stationName(v, station),
-    far: near === station ? 'in reach' : s ? cells(distance(s.x, s.y, at.x, at.y)) : '',
+    far: near === station ? 'in reach' : s ? fmt(Math.round(distance(s.x, s.y, at.x, at.y) / CELL)) + ' cells' : '',
   }));
 };
