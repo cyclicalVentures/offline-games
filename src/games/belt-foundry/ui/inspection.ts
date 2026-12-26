@@ -1,6 +1,5 @@
 import {
   CELL,
-  DEFAULT_LIMIT,
   GOOD_INFO,
   GOODS,
   MADE,
@@ -105,6 +104,10 @@ export function bots(v: View, id: number, m?: OwnModuleView) {
   );
 }
 function roomReason(m: OwnModuleView, blocker: Blocker, ship?: OwnShipView) {
+  if (m.fab && blocker.code === 'outputFull' && !blocker.room) {
+    const { label, detail } = explain(blocker);
+    return { label, detail: detail + ' Use some goods, add storage, or set a limit under Advanced.' };
+  }
   if (m.type !== 'drill' || blocker.code !== 'outputFull') return explain(blocker);
   // Drill output floats beside the ship. There is no internal bin to unload.
   const label = 'Loose goods nearby';
@@ -159,10 +162,10 @@ function factory(m: OwnModuleView, ship?: OwnShipView) {
         ? `<p>${contents(RECIPES[g].inputs)} → ${RECIPES[g].output} ${GOOD_INFO[g].name.toLowerCase()} in ${RECIPES[g].seconds}s · ${batchEnergy(m.type, g)} energy</p>
     <small>${f.have} in stock or committed · ${fmt(f.rate)}/min · ${fmt(f.bestRate)}/min max</small>
     <small>Changing recipes returns the ingredients. Time and energy spent are lost.</small>`
-        : `<small>A new recipe stops at ${DEFAULT_LIMIT} units unless you change it.</small>`
+        : '<small>A recipe runs for as long as there are ingredients and room in storage. You can set a limit under Advanced.</small>'
     }`;
 }
-/** When a fabricator stops. It stands under Advanced, the default suits most players. */
+/** When a fabricator stops. It stands under Advanced: without a limit it goes on until storage is full. */
 function stopAt(f: NonNullable<OwnModuleView['fab']>, limit: number | null | undefined) {
   const g = f.good;
   if (!g) return '';

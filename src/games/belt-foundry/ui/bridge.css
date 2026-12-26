@@ -190,6 +190,12 @@
 .bf .hud .new-ship svg {
   width: 17px;
 }
+/* The button that the tutorial talks about. */
+.bf .console .hud .shown {
+  color: var(--gold);
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px var(--gold);
+}
 .bf .console .hud [data-do='race'],
 .bf .console .materials td:not(:first-child),
 .bf .console .number-grid button,

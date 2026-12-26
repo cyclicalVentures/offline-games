@@ -7,7 +7,6 @@ import {
   GOOD_INFO,
   MADE,
   RECIPES,
-  DEFAULT_LIMIT,
   type Stock,
   type Good,
   MODULES,
@@ -20,7 +19,22 @@ import { distance, type Point } from './gestures';
 import { button, esc } from './icons';
 
 export const objective =
-  'Power the Warp Energy Core, Hyperspace Manifold and Warp GNC on the same hull before your rivals do.';
+  'Build a working warp drive before your rivals do. It is three rooms on one ship: Warp Energy Core, Hyperspace Manifold and Warp GNC. You win as soon as all three run at the same time, with energy and bots at their posts.';
+/** What the match is about, before anything else. */
+const goal: [string, string][] = [
+  [
+    'Build a warp drive',
+    'The first with a working one wins. It is three rooms on one ship: Warp Energy Core, Hyperspace Manifold and Warp GNC.',
+  ],
+  [
+    'Follow the race',
+    '0/3 at the top counts your warp rooms that run. All three at once on one ship win. Tap it to see what they need. In a match it shows your rivals too.',
+  ],
+  [
+    'From ore to warp drive',
+    'Drill ore, make parts from it in fabricators, and your bots build the three rooms with them. First a look at your ship.',
+  ],
+];
 const walk: [ModuleType, string][] = [
   [
     'command',
@@ -36,12 +50,11 @@ const walk: [ModuleType, string][] = [
 ];
 const phases = ['intro', 'tour', 'drill', 'mining', 'collect', 'fab', 'recipe', 'output', 'done', 'target', 'finish'] as const;
 type Phase = (typeof phases)[number];
-export function firstRecipe(stock: Stock, includeAtTarget = false) {
+export function firstRecipe(stock: Stock) {
   return MADE.find((k) => {
     const r = RECIPES[k];
     return (
       r.tier === 1 &&
-      (includeAtTarget || (stock[k] ?? 0) < DEFAULT_LIMIT) &&
       Object.entries(r.inputs).every(([g, n]) => (stock[g as Good] ?? 0) >= n)
     );
   });
@@ -109,8 +122,13 @@ export class Lesson {
     return Object.entries(s.cargo.stock).reduce((n, [g, q]) => n + (isRaw(g as Good) ? q : 0), 0);
   }
   next() {
-    if (this.phase === 'intro') this.phase = 'tour';
-    else if (this.phase === 'done') this.phase = 'target';
+    if (this.phase === 'intro') {
+      if (goal[this.index + 1]) this.index++;
+      else {
+        this.phase = 'tour';
+        this.index = 0;
+      }
+    } else if (this.phase === 'done') this.phase = 'target';
     else if (this.phase === 'tour') {
       if (this.index === walk.length - 1) this.phase = 'drill';
       else this.index++;
@@ -120,6 +138,10 @@ export class Lesson {
   /** The first batch is made. What comes after that is up to the player. */
   get made() {
     return this.phase === 'done' || this.phase === 'target' || this.phase === 'finish';
+  }
+  /** The button at the top that this step talks about. */
+  get points() {
+    return this.phase === 'intro' && this.index === 1 ? 'race' : undefined;
   }
   get suggested() {
     if (this.phase === 'drill') return drill;
@@ -171,7 +193,7 @@ export class Lesson {
     const title = walk[this.index];
     const fab = Object.values(s.modules).find((m) => m.fab)?.fab;
     const drill = Object.values(s.modules).find((m) => m.type === 'drill');
-    const suggestion = firstRecipe(s.cargo.stock) ?? firstRecipe(s.cargo.stock, true);
+    const suggestion = firstRecipe(s.cargo.stock);
     const blocked = this.phase === 'output' ? nextBatch(s) : undefined;
     const approach =
       !editing &&
@@ -181,7 +203,7 @@ export class Lesson {
     const spot = this.phase === 'target' ? firingSpot(v, s) : undefined;
     const fights = s.route.some((w) => w.kind === 'attack');
     const instructions: Record<Phase, [string, string]> = {
-      intro: ['Win the race', objective],
+      intro: goal[this.index] ?? goal[0],
       tour: [MODULES[title[0]].name, title[1]],
       drill: [
         'Add a drill',
@@ -205,7 +227,7 @@ export class Lesson {
           ? 'Tap Place, then Apply.'
           : !s.still
             ? 'Let the ship stop before you build.'
-            : 'Open Build to add a fabricator. It turns ore into parts.',
+            : 'Open Build to add a fabricator. It turns ore into parts, the first step to a warp drive.',
       ],
       recipe: [
         suggestion ? 'Choose a recipe' : 'Gather ingredients',
@@ -223,7 +245,7 @@ export class Lesson {
       ],
       done: [
         'First batch complete',
-        'Use + New Ship for a second hull. Fabricators II and III make advanced parts for your three project rooms.',
+        'Next come Fabricators II and III. They make the advanced parts for the three warp drive rooms. Use + New Ship for a second ship.',
       ],
       target: fights
         ? [

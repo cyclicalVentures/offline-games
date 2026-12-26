@@ -111,7 +111,7 @@ try {
   await key('practice');
   await checkFresh(true);
   await step('intro');
-  assert.match(await phase('intro').innerText(), /Warp Energy Core.*Hyperspace Manifold.*Warp GNC/);
+  assert.match(await phase('intro').innerText(), /warp drive[^]*Warp Energy Core.*Hyperspace Manifold.*Warp GNC/i);
   await key('skip');
   await action(p, 'solo').waitFor();
   await solo(p, 7, 1);
@@ -120,6 +120,21 @@ try {
   await key('exit');
   await key('practice');
   await checkFresh(true);
+  const marked = p.locator('.hud .shown');
+  assert.equal(await marked.count(), 0);
+  await key('nextLesson');
+  await marked.waitFor();
+  assert.equal(await marked.innerText(), '0/3');
+  await capture('practice-race');
+  // The tracker opens from here and says the same.
+  await marked.tap();
+  assert.match(await p.locator('.sheet').innerText(), /warp drive[^]*all three run at the same time[^]*Warp energy core[^]*Hyperspace manifold[^]*Warp GNC/i);
+  await capture('practice-tracker');
+  await key('close');
+  await key('nextLesson');
+  assert.match(await phase('intro').innerText(), /ore[^]*fabricators/);
+  assert.equal(await marked.count(), 0);
+  await capture('practice-way');
   await key('nextLesson');
   const rooms = new Set<string>();
   for (let i = 0; i < 8; i++) {
@@ -164,7 +179,9 @@ try {
   await choose(p, 'recipe', good);
   await step('output');
   await p.locator('[name=limit]').waitFor();
-  assert.equal(await p.locator('[name=limit]').inputValue(), '20');
+  // No limit by itself, and one can still be set.
+  assert.equal(await p.locator('[name=limit]').inputValue(), '');
+  assert.match(await p.locator('.sheet').innerText(), /No stock limit/);
   if (await action(p, 'lessonTarget').isVisible()) await key('lessonTarget');
   else await key('close');
   if (process.env.BELT_FILM) {
