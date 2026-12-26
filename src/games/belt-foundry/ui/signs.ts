@@ -40,7 +40,9 @@ export function signsOf(m: OwnModuleView): Sign[] {
     if (b.code === 'noTarget') continue;
     if (b.code === 'stockTarget') {
       // Switched off by hand, it would not go on below the limit either.
-      if (m.status.blockers.every((o) => o.code !== 'off')) list.set('limit', { mark: 'limit', color: mint, note: b.have + '/' + b.limit });
+      // Four digits take the room of both numbers, so there it is only what the ship has. The panel tells both.
+      const note = Math.max(b.have, b.limit) > 999 ? String(b.have) : b.have + '/' + b.limit;
+      if (m.status.blockers.every((o) => o.code !== 'off')) list.set('limit', { mark: 'limit', color: mint, note });
       continue;
     }
     const color = b.code === 'off' ? trim : colors[hopeOf(b)];
