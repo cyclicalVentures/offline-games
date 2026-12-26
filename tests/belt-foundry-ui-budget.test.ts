@@ -26,8 +26,8 @@ const add = (p: Plan, ...types: ModuleType[]) =>
 describe('what a part still lacks', () => {
   it('is counted against free goods in reach, one card at a time', () => {
     const { h, c, plan, card } = bench();
-    // The start: 40 steel, 20 wire, 10 polymer, 8 wafer.
-    expect(fundsOf(c.view(), h.id).near).toEqual({ steel: 40, wire: 20, polymer: 10, wafer: 8 });
+    // The start: 80 steel, 20 wire, 10 polymer, 8 wafer.
+    expect(fundsOf(c.view(), h.id).near).toEqual({ steel: 80, wire: 20, polymer: 10, wafer: 8 });
     const p = plan();
     expect(card(p, 'fab1')).toEqual({ missing: [], bring: [] });
     expect(card(p, 'cannon')).toEqual({ missing: [['motor', 4]], bring: [] });
@@ -37,11 +37,11 @@ describe('what a part still lacks', () => {
     const { plan, card } = bench();
     const p = plan();
     add(p, 'fab1', 'fab1');
-    // Two take 32 of the 40 steel and 16 of the 20 wire.
-    expect(card(p, 'fab1')).toEqual({ missing: [['steel', 8], ['wire', 4]], bring: [] });
+    // Two take 32 of the 80 steel and 16 of the 20 wire.
+    expect(card(p, 'fab1')).toEqual({ missing: [['wire', 4]], bring: [] });
     add(p, 'fab1');
-    // The third is short already. The next one lacks its own 16, not the debt of the others too.
-    expect(card(p, 'fab1')).toEqual({ missing: [['steel', 16], ['wire', 8]], bring: [] });
+    // The third is short already. The next one lacks its own 8, not the debt of the others too.
+    expect(card(p, 'fab1')).toEqual({ missing: [['wire', 8]], bring: [] });
     p.history(true);
     p.history(true);
     expect(card(p, 'fab1')).toEqual({ missing: [], bring: [] });
