@@ -741,8 +741,9 @@ async function raceFinish() {
   await tap(host, 'resume');
   for (const [i, p] of pages.entries()) {
     await p.getByText(run.winner + ' won', { exact: true }).waitFor({ timeout: 25000 });
-    await p.getByText('Warp drive running · ' + clock(run.finish / TICK_RATE), { exact: true }).waitFor();
+    await p.getByText('Warp drive running after ' + clock(run.finish / TICK_RATE), { exact: true }).waitFor();
     await capture(p, i ? 'race-guest' : 'race-host');
+    await tap(p, 'seeMap');
     await tap(p, 'race');
     const winner = p.locator('.sheet h3').filter({ hasText: run.winner });
     await winner.waitFor();
