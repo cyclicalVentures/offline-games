@@ -383,7 +383,7 @@ const catalogue = {
     w: 4,
     h: 3,
     bom: { steel: 24, truss: 24, control: 20, motor: 16, exchanger: 8 },
-    mass: 45,
+    mass: 34,
     integrity: 560,
     floor: 'machine',
     posts: [

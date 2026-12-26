@@ -78,9 +78,11 @@ const same = (state: State, hull: Hull) => state.hulls.find((h) => h.id === hull
 it('gives every fabricator a size of its own, the third the largest and larger than any room of the warp drive', () => {
   expect((['fab1', 'fab2', 'fab3'] as const).map((t) => [MODULES[t].w, MODULES[t].h])).toEqual([[2, 2], [3, 2], [4, 3]]);
   for (const t of PROJECT) expect(area('fab3')).toBeGreaterThan(area(t));
-  // Larger means heavier and stronger as well, by the same share.
+  // Larger means stronger as well, by the same share.
   const { fab3, oldFab3 } = MODULES;
-  for (const key of ['mass', 'integrity'] as const) expect(fab3[key] / oldFab3[key]).toBeCloseTo(area('fab3') / area('oldFab3'), 1);
+  expect(fab3.integrity / oldFab3.integrity).toBeCloseTo(area('fab3') / area('oldFab3'), 1);
+  // Not heavier: a loaded ship with one large thruster and nothing else to push would miss a corner and go round again.
+  expect(fab3.mass).toBe(oldFab3.mass);
 });
 
 it('gives every operator a cell of its own inside the room, whichever way it is turned', () => {
