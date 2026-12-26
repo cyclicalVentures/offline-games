@@ -13,6 +13,7 @@ import {
   type Stock,
   type View,
 } from '../../shared';
+import { recover } from './recover';
 import { far, homeward, isSafe, type Mind, type Survey } from './survey';
 import { depotWorth, trade } from './trade';
 import { dangers, healthOf } from './war';
@@ -50,7 +51,7 @@ export function travel(s: Survey): Command[] {
   const { errand } = mind;
   if (errand.kind === 'home' && ship.route.length) return [];
   // Its bots carry everything over to the second ship first.
-  if (s.site && ship.route.every((w) => w.kind === 'mine')) return [];
+  if (s.site && (errand.kind === 'claim' || ship.route.every((w) => w.kind === 'mine'))) return [];
   if (errand.kind === 'aside' && ship.route.length) return [];
 
   // Something is in the way of the next step.
@@ -62,6 +63,17 @@ export function travel(s: Survey): Command[] {
     const x = ship.x + ((ship.x - (near?.x ?? 0)) / away) * back,
       y = ship.y + ((ship.y - (near?.y ?? 0)) / away) * back;
     return go('aside', 0, { type: 'move', ship: id, x: Math.round(x), y: Math.round(y), heading: ship.heading, queue: false });
+  }
+
+  if (errand.kind === 'claim') {
+    if (ship.claim !== undefined && tick - errand.since < 1500) return [];
+    // Got it, or somebody else did. It does not try for the same one all the time.
+    mind.skip[errand.target] = tick + 6000;
+  }
+  const wreck = danger.length ? null : recover(s);
+  if (wreck !== null) {
+    mind.laid = tick;
+    return go('claim', wreck, { type: 'claim', ship: id, rock: wreck });
   }
 
   if (errand.kind === 'depot') {

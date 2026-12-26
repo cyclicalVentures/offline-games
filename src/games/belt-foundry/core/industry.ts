@@ -6,7 +6,7 @@ import { rockShape } from './physics';
 import { cut, goodIn, nearestCell, rockOf } from './rocks';
 import { BATCHES_KEPT, DRILL_ARC, LINGER, PILES_KEPT } from './rules';
 import { crewOf, manned, operating } from './staff';
-import type { Hull, Part, State } from './state';
+import type { Hull, Part, Rock, State } from './state';
 import { accepts } from './store';
 import { countIn } from './tally';
 
@@ -131,7 +131,7 @@ export function runDrill(state: State, hull: Hull, part: Part) {
   }
   const from = muzzle(hull, part);
   let rock = part.dig && rockOf(state, part.dig.rock);
-  if (part.dig && !(rock && stillThere(part, from))) {
+  if (part.dig && !(rock && mayCut(hull, rock) && stillThere(part, from))) {
     // Work already done on a cell counts if the ship only drifted a little.
     part.dig = null;
     rock = undefined;
@@ -184,6 +184,7 @@ function findCell(state: State, hull: Hull, part: Part): Part['dig'] {
     least = Infinity;
   for (const rock of state.rocks) {
     const reach = range + rockShape(rock).radius + CELL;
+    if (!mayCut(hull, rock)) continue;
     if (Math.abs(rock.x - from.x) > reach || Math.abs(rock.y - from.y) > reach) continue;
     const found = nearestCell(
       rock,
@@ -198,6 +199,8 @@ function findCell(state: State, hull: Hull, part: Part): Part['dig'] {
   }
   return best;
 }
+/** Drills cut whatever is near, except for a wreck that somebody can take over: that only when they were sent to it. */
+const mayCut = ({ route: [now] }: Hull, rock: Rock) => !rock.ship || (now?.kind === 'mine' && now.target === rock.id);
 /** One cell back from the middle of a part's front edge, in hull points. */
 function behind(part: Part) {
   const { w, h } = defOf(part);

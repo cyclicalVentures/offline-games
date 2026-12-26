@@ -28,7 +28,7 @@ const WARY = 6000;
 export interface Mind {
   /** Its main ship. */
   ship: number;
-  errand: { kind: 'idle' | 'mine' | 'scout' | 'depot' | 'home' | 'aside' | 'gather'; target: number; since: number };
+  errand: { kind: 'idle' | 'mine' | 'scout' | 'depot' | 'home' | 'aside' | 'gather' | 'claim'; target: number; since: number };
   /** Rocks that were no use, and the tick when they are worth another look. */
   skip: Record<number, number>;
   /** A place for the next step was blocked this many times. */

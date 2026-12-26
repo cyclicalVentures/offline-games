@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BOT_RANGE, CELL, PROJECT, type Stock } from '../../src/games/belt-foundry/shared';
-import { hashOf, tallyProblems } from '../../src/games/belt-foundry/core/audit';
+import { BOT_RANGE, CELL, MODULES, PROJECT, STARTER, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
+import { hashOf, problems, tallyProblems } from '../../src/games/belt-foundry/core/audit';
 import { insideOf } from '../../src/games/belt-foundry/core/industry';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
 import { defOf, partCentre, planOf } from '../../src/games/belt-foundry/core/hull';
@@ -151,6 +151,24 @@ describe('taking over a wreck', () => {
     expect(state.corps[0].notices.some((n) => n.code === 'claimFailed' || n.code === 'blocked')).toBe(false);
   });
 
+  it('is left alone by drills, until they are sent to it', () => {
+    const s = lost();
+    const { scene, state, near } = s;
+    expect(near.parts.some((p) => p.type === 'drill')).toBe(true);
+    // Right in front of the drill.
+    Object.assign(near, { x: s.wreck.x - 24 * CELL, y: s.wreck.y, heading: 0 });
+    const whole = s.wreck.rows.join();
+    scene.run(400);
+    expect(s.wreck.rows.join()).toBe(whole);
+    expect(near.parts.every((p) => !p.dig)).toBe(true);
+    scene.ok({ type: 'mine', ship: near.id, rock: s.wreck.id, queue: false });
+    scene.until(() => s.wreck.rows.join() !== whole, 2500);
+    // Sent away, they stop at once.
+    scene.ok({ type: 'stop', ship: near.id });
+    scene.run(10);
+    if (state.rocks.includes(s.wreck) && s.wreck.ship) expect(near.parts.every((p) => !p.dig)).toBe(true);
+  });
+
   it('is called off when the ship is sent somewhere else, and refused to one that cannot fly there', () => {
     const s = lost();
     const { scene, state, near } = s;
@@ -205,6 +223,51 @@ describe('taking over a wreck', () => {
     // With the materials aboard they build the helm again.
     scene.give(prey, { steel: 40, control: 10, wire: 30, wafer: 10, polymer: 10 });
     scene.until(() => prey.parts.some((p) => p.type === 'command' && p.hp > 0 && p.energy > 0), 3000);
+  });
+});
+
+describe('a rival', () => {
+  /** An armed wreck at some distance from the ship of a rival, which has goods aboard. */
+  function near(cargo: Stock, design: readonly Placed[] = STARTER.modules) {
+    const scene = new Scene({ players: 3 });
+    const { state } = scene;
+    state.corps[1].human = false;
+    const own = scene.hull(1);
+    Object.assign(own, { x: 0, y: 330 * CELL });
+    // Everybody else is far away.
+    Object.assign(scene.hull(0), { x: 0, y: -330 * CELL });
+    scene.strip(own);
+    scene.give(own, cargo);
+    const prey = scene.ship(design, { seat: 2 });
+    Object.assign(prey, { x: own.x + 60 * CELL, y: own.y });
+    shoot(state, prey, 'command', 'quarters');
+    scene.until(() => !state.hulls.includes(prey), 20);
+    sweep(state);
+    return { scene, state, own, wreck: state.rocks.at(-1)! };
+  }
+  const parts: Stock = Object.fromEntries(Object.entries({ ...MODULES.command.bom }).map(([g, n]) => [g, n! + ((MODULES.quarters.bom as Stock)[g as 'steel'] ?? 0)]));
+  for (const [g, n] of Object.entries(MODULES.quarters.bom)) parts[g as 'steel'] ??= n;
+
+  it('takes over an armed wreck when it has the parts for it, and has a second ship', () => {
+    // It also goes on building its own ship meanwhile.
+    const { scene, state, own, wreck } = near(Object.fromEntries(Object.entries(parts).map(([g, n]) => [g, 3 * n!])));
+    scene.until(() => own.claim === wreck.id, 200);
+    scene.until(() => state.hulls.some((h) => h.owner === 1 && h.claimed !== undefined), 1500);
+    const ship = state.hulls.find((h) => h.owner === 1 && h !== own)!;
+    scene.until(() => !ship.foundation, 3000);
+    // It goes along with the first one.
+    Object.assign(own, { x: own.x - 150 * CELL, vx: 0, vy: 0, route: [] });
+    scene.until(() => ship.route.length > 0, 600);
+    expect(problems(state)).toEqual([]);
+    expect(tallyProblems(state)).toEqual([]);
+  });
+
+  it('leaves it alone without the parts, or when it is of no use', () => {
+    for (const { scene, state, own } of [near({ steel: 5 }), near(parts, STARTER.modules.filter((m) => m.type !== 'beam'))]) {
+      scene.run(600);
+      expect(own.claim).toBeUndefined();
+      expect(state.hulls.filter((h) => h.owner === 1)).toEqual([own]);
+    }
   });
 });
 
