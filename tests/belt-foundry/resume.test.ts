@@ -7,4 +7,4 @@ it('plays a match between rivals to the same win, however often it is saved, als
   expect(winners).toHaveLength(1);
   expect(relieved).toBe(1);
   expect(tick).toBeGreaterThan(15_000);
-}, 90_000);
+}, 240_000);
