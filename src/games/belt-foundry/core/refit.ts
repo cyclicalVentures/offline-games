@@ -4,6 +4,8 @@ import {
   GRID_MIN,
   MAX_NAME,
   bomOf,
+  coreBill,
+  coreOf,
   distance,
   inspect,
   objection,
@@ -15,11 +17,11 @@ import {
   type Cell,
   type DesignPart,
   type LayoutCode,
-  type ModuleType,
   type Placed,
   type RejectCode,
 } from '../shared';
 import { KINDS, bag, pour, total, type Bag } from './bag';
+import { chain, coreLeft, inReach, queueOf, reservedFor } from './building';
 import { claimsOf, freeAboard, freeIn, sources, wanting } from './claims';
 import { letGo, takeFrom } from './crew';
 import { record } from './events';
@@ -389,7 +391,7 @@ function install(state: State, hull: Hull, steady: boolean): number | null {
   if (!hull.ghosts.length) return null;
   const { at } = planOf(hull);
   let free: Bag | null = null;
-  for (const ghost of hull.ghosts) {
+  for (const ghost of queueOf(hull)) {
     if (!ghost.lost && !steady) continue;
     const cells = cellNumbers(ghost);
     if (cells.some((c) => at.has(c))) continue;
@@ -398,7 +400,7 @@ function install(state: State, hull: Hull, steady: boolean): number | null {
     if (total(need)) {
       // Goods aboard count at once, except for a module that was shot away.
       if (ghost.lost) continue;
-      free ??= freeAboard(hull, claimsOf(state.corps[hull.owner]));
+      free ??= unheld(state, hull);
       if (need.some((n, g) => n > free![g])) continue;
       pay(state, hull, ghost, need);
     }
@@ -406,6 +408,14 @@ function install(state: State, hull: Hull, steady: boolean): number | null {
     return ghost.id;
   }
   return null;
+}
+/** Free goods aboard for the plans of this hull, without what is held for the core of a new ship beside it. */
+function unheld(state: State, hull: Hull): Bag {
+  const corp = state.corps[hull.owner];
+  const claims = claimsOf(corp);
+  const free = freeAboard(hull, claims);
+  const held = hull.foundation ? undefined : reservedFor(state, corp, claims).get(hull.id);
+  return held ? free.map((n, g) => Math.max(0, n - held[g])) : free;
 }
 const touches = (hull: Hull, cells: readonly number[]) => {
   const { solid } = planOf(hull);
@@ -467,7 +477,7 @@ function launch(state: State, hull: Hull) {
   const works = (test: (p: Part) => unknown) => hull.parts.some((p) => test(p) && sound(p));
   const ready = works(isCommand) && works((p) => defOf(p).reactor) && works((p) => defOf(p).bots);
   const thrusters = hull.ghosts.some((g) => defOf(g).thrust) && !works((p) => defOf(p).thrust);
-  if ((!ready || thrusters) && hull.ghosts.length) return;
+  if ((!ready || thrusters || coreLeft(hull)?.length) && hull.ghosts.length) return;
   hull.foundation = false;
   notify(state, hull.owner, { code: 'shipReady', urgent: false, ship: hull.id });
 }
@@ -486,6 +496,8 @@ export function buildShip(
     const issue = layout.issues.find((i) => i.fatal)!;
     return { ok: false, code: 'badLayout', layout: issue.code, ...(issue.at === undefined ? {} : { at: issue.at }) };
   }
+  const core = coreOf(modules);
+  if (!core) return { ok: false, code: 'coreApart' };
   if (distance(0, 0, x, y) > state.world.radius) return { ok: false, code: 'offMap' };
   const pivot = pivotOf(modules);
   const probe = { ...newHullAt(near, name, pivot), x, y, heading };
@@ -496,60 +508,27 @@ export function buildShip(
   for (const other of state.hulls)
     if (!other.parts.length && distance(other.x, other.y, x, y) < planOf(probe).radius + 6 * CELL)
       return { ok: false, code: 'obstructed' };
+  // The core has to be paid for by what bots can take right now. Nothing is bought for it. The rest may come later.
+  const free = inReach(state, corp, near, claimsOf(corp));
+  if (bag(coreBill(modules, state.project, core)).some((n, g) => n > free[g])) return { ok: false, code: 'coreShort' };
   const hull = newHull(state, corp.seat, name.slice(0, MAX_NAME), pivot);
   Object.assign(hull, { x, y, heading, foundation: true });
-  hull.ghosts = buildOrder(modules).map((m) => newGhost(state.nextModule++, m));
+  hull.ghosts = buildOrder(modules, core).map((m) => newGhost(state.nextModule++, m));
   state.hulls.push(hull);
   return { ok: true, hull };
 }
 const newHullAt = (near: Hull, name: string, pivot: Cell): Hull => ({ ...structuredClone(near), id: -1, name, pivot, revision: 1 });
 
-/** What a ship needs to work comes first, and everything in a sequence that always holds together. */
-const FIRST: readonly ModuleType[] = ['command', 'reactor', 'quarters', 'airlock', 'storage', 'thruster', 'mediumThruster', 'largeThruster'];
-export function buildOrder<T extends Placed>(modules: readonly T[]): T[] {
-  const left = [...modules];
-  const order: T[] = [];
-  const reached = new Set<number>();
-  const rank = (m: T) => (FIRST.indexOf(m.type) + 1 || 20) - (m.type === 'corridor' ? 1 : 0);
-  // Wanted modules pull in whatever connects them, along the shortest chain.
-  const beside = (a: T) =>
-    cellNumbers(a).some((c) => [c - 1, c + 1, c - 64, c + 64].some((n) => reached.has(n)));
-  const add = (m: T) => {
-    left.splice(left.indexOf(m), 1);
-    order.push(m);
-    for (const c of cellNumbers(m)) reached.add(c);
-  };
-  const start = left.find((m) => m.type === 'command') ?? left[0];
-  if (start) add(start);
+/** The core comes first, and then everything else in a sequence that always holds together. */
+function buildOrder(modules: readonly Placed[], core: readonly number[]): Placed[] {
+  const order = core.map((i) => modules[i]);
+  const left = modules.filter((_, i) => !core.includes(i));
+  const reached = new Set(order.flatMap(cellNumbers));
   while (left.length) {
-    const goal = [...left].sort((a, b) => rank(a) - rank(b))[0];
-    let guard = 0;
-    while (left.includes(goal) && guard++ < 400) {
-      const next = beside(goal) ? goal : chain(left, reached, goal);
-      if (!next) break;
-      add(next);
-    }
-    if (left.includes(goal)) add(goal);
+    const next = chain(left, reached, left[0]) ?? left[0];
+    left.splice(left.indexOf(next), 1);
+    order.push(next);
+    for (const c of cellNumbers(next)) reached.add(c);
   }
   return order;
-}
-/** The first module on the shortest way from what is there to `goal`. */
-function chain<T extends Placed>(left: readonly T[], reached: ReadonlySet<number>, goal: T): T | null {
-  const owner = new Map<number, T>();
-  for (const m of left) for (const c of cellNumbers(m)) owner.set(c, m);
-  const from = new Map<T, T | null>([[goal, null]]);
-  const queue = [goal];
-  for (let i = 0; i < queue.length; i++) {
-    const m = queue[i];
-    for (const c of cellNumbers(m))
-      for (const n of [c - 1, c + 1, c - 64, c + 64]) {
-        if (reached.has(n)) return m;
-        const other = owner.get(n);
-        if (other && !from.has(other)) {
-          from.set(other, m);
-          queue.push(other);
-        }
-      }
-  }
-  return null;
 }

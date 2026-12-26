@@ -31,6 +31,7 @@ export const REASONS = {
   wrongFab: 'That needs a higher fabricator.',
   noCargo: 'There is not that much on board.',
   tooManyTransfers: 'Finish or cancel a transfer first.',
+  reserved: 'That is set aside for the core of a new ship. Cancel the new ship to use it for something else.',
   noTransfer: 'That transfer is already finished.',
   outOfRange: 'Those two are too far apart for bots. Move them closer first.',
   // Construction
@@ -38,6 +39,8 @@ export const REASONS = {
   moving: 'Stop the ship first.',
   damagedMove: 'A damaged module cannot move or turn until bots have repaired it.',
   obstructed: 'Something is in the way.',
+  coreApart: 'Join the command module, an airlock, quarters, a reactor and a thruster with corridors first.',
+  coreShort: 'The parts for the core of this ship are not in reach yet. Bring them close first.',
   tooManyShips: 'You already command as many ships as the host allows.',
   nothingToDo: 'That changes nothing.',
   depotMax: 'Your depot account cannot grow further.',

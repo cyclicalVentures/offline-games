@@ -9,6 +9,7 @@ import {
   type RejectCode,
 } from '../shared';
 import { BATCHES, KINDS, bag, indexOf, pour, total, type Bag } from './bag';
+import { reservedFor } from './building';
 import { atDepot, claimsOf, freeAboard, neighbours, sources } from './claims';
 import { reroute, takeFrom } from './crew';
 import { digging, cancelBatch } from './industry';
@@ -20,7 +21,7 @@ import { notify } from './notices';
 import { beside, buildShip, cancelRefit, refit } from './refit';
 import { rockOf, spill } from './rocks';
 import { EXPANSIONS, MAX_ROUTE, MAX_TRANSFERS, SLIDE } from './rules';
-import type { Hull, State, Transfer, Waypoint } from './state';
+import type { Corp, Hull, State, Transfer, Waypoint } from './state';
 
 export type Answer =
   | { ok: true; made: Outcome | null }
@@ -194,6 +195,8 @@ export function perform(state: State, seat: number, command: Command): Answer {
       const claims = claimsOf(corp);
       const free = freeAboard(hull, claims);
       if (want.some((n, g) => n > free[g])) return no('noCargo');
+      const held = reservedFor(state, corp, claims).get(hull.id);
+      if (held && want.some((n, g) => n > free[g] - held[g])) return no('reserved');
       const loose = bag();
       for (const part of sources(hull))
         for (let g = 0; g < KINDS; g++) {
@@ -233,6 +236,7 @@ export function perform(state: State, seat: number, command: Command): Answer {
       if (!next) return no('depotMax');
       const cost = bag(next.cost);
       if (cost.some((n, g) => n > freeGoods(state, seat, g))) return no('noGoods');
+      if (cost.some((n, g) => n && n > freeGoods(state, seat, g) - heldAtDepot(state, corp, g))) return no('reserved');
       cost.forEach((n, g) => (account.stock[g] -= n));
       pour(state.ledger.consumed, cost);
       account.capacity += next.adds;
@@ -241,6 +245,8 @@ export function perform(state: State, seat: number, command: Command): Answer {
     }
     case 'placeOrder': {
       const { kind, side, qty, limit, stop, maxSpend } = command;
+      const kept = side === 'sell' ? heldAtDepot(state, corp, indexOf[command.good]) : 0;
+      if (kept && qty <= freeGoods(state, seat, indexOf[command.good]) && qty > freeGoods(state, seat, indexOf[command.good]) - kept) return no('reserved');
       const placed = placeOrder(state, seat, {
         kind,
         side,
@@ -333,6 +339,7 @@ function head(hull: Hull, point: Waypoint, queue: boolean) {
   hull.route.push(point);
 }
 
+const heldAtDepot = (state: State, corp: Corp, good: number) => reservedFor(state, corp, claimsOf(corp)).get('depot')?.[good] ?? 0;
 function transfer(
   state: State,
   seat: number,
@@ -355,6 +362,8 @@ function transfer(
     if (t.from === from) for (let g = 0; g < KINDS; g++) free[g] -= t.left[g] - (claims.fetching.get(t.id)?.[g] ?? 0);
   if (want.some((n, g) => n > Math.max(0, free[g]))) return no(source ? 'noCargo' : 'noGoods');
   if (!total(want)) return no('nothingToDo');
+  const held = reservedFor(state, corp, claims).get(from);
+  if (held && want.some((n, g) => n && n > free[g] - held[g])) return no('reserved');
   const made: Transfer = { id: corp.nextTransfer++, from, to, left: want, moved: 0 };
   corp.transfers.push(made);
   return { ok: true, made: { type: 'transfer', transfer: made.id } };
