@@ -208,8 +208,8 @@ const HOME: readonly HomeRock[] = [
 /** Bare rock around ore, in cells: the better the ore, the more of it. */
 const SHELL = { carbon: 1, copper: 2, rich: 3, rare: 4 };
 /**
- * Basic ore outside, where the companies start, and the best ground in the middle, open to everyone and with no
- * station. The stations stand on a ring between the two, each as far from both starts beside it.
+ * Basic ore outside, where the companies start, and the best ground in the middle, around the quasar, open to everyone.
+ * The stations stand on a ring between the two, each as far from both starts beside it.
  */
 export const MAP: MapPlan = {
   radius: 750 * CELL,
@@ -229,10 +229,12 @@ export const MAP: MapPlan = {
     reach: 150 * CELL,
     rare: 0.65,
     fields: [
-      { ore: { copper: 5, silica: 3 }, rocks: 4, radius: [7, 10], share: 0.52, shell: SHELL.rich },
-      { ore: { iron: 2, copper: 3, silica: 3 }, rocks: 4, radius: [7, 10], share: 0.52, shell: SHELL.rich },
+      { ore: { copper: 5, silica: 3, stellium: 1 }, rocks: 4, radius: [7, 10], share: 0.52, shell: SHELL.rich },
+      { ore: { copper: 3, silica: 3, stellium: 1 }, rocks: 4, radius: [7, 10], share: 0.52, shell: SHELL.rich },
     ],
   },
+  // As far as the rich ground, and not as far as the stations.
+  quasar: { radius: 12 * CELL, reach: 150 * CELL },
   shells: { rare: SHELL.rare },
   // What used to lie in the zones, now on the way from each start to the stations on both sides.
   between: {
