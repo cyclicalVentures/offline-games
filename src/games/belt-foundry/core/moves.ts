@@ -103,11 +103,14 @@ export const depotGap = (state: State, hull: Hull) => {
   const { depot } = state.world;
   return lockGap(hull, depot) - depot.radius;
 };
-/** Whether bots cross between two hulls. A new hull without an airlock is reached at its middle. */
+/**
+ * Whether bots cross between two hulls. One without an airlock, or with something still to be built, is reached at its middle
+ * as well. That is where a new one was laid out within reach, and its airlock may end up on the far side.
+ */
 export function hullsReach(a: Hull, b: Hull): boolean {
   if (distance(a.x, a.y, b.x, b.y) > BOT_RANGE + 60 * CELL) return false;
   const ends = airlocksOf(b).map((part) => doorstep(b, part));
-  if (!ends.length) ends.push({ x: b.x, y: b.y });
+  if (!ends.length || b.ghosts.length) ends.push({ x: b.x, y: b.y });
   if (!airlocksOf(a).length) return false;
   return ends.some((at) => lockGap(a, at) <= BOT_RANGE);
 }
