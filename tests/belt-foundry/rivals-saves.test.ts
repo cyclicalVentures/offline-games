@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
+import type { State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { begin, playedAlong } from './lab/saves';
 
@@ -32,19 +33,21 @@ describe('a match that began with the rivals of 0.15.0', () => {
   /**
    * Played under the rules and on the map of 0.16.0 (171bf2d) in a tree where a new rival that thinks ends the run with an
    * error, and written down: the whole match, every memory in it, as one number. Every change of the rules or of the map
-   * makes other numbers. Then they are played like this again.
+   * makes other numbers. Then they are played like this again. What is only counted for the end of the match, since 0.16.1,
+   * is left out.
    */
+  const played = (state: State) => hashOf({ ...state, corps: state.corps.map(({ tally: _, ...corp }) => corp) });
   it.each([
     [42, 35556, '67cf8ba36ea4878c', '6ddadc44c9bfcf81'],
     [7, 32445, 'cacc36d2cb2097bf', 'c14ae6f3a759ddc1'],
   ])('goes on with them as without the new ones, seed %i', (seed, end, half, last) => {
     const state = begin('rr', seed);
     while (state.tick < 12_000) step(state);
-    expect(hashOf(state)).toBe(half);
+    expect(played(state)).toBe(half);
     // They stay what they are. Nobody gets a new kind of memory on the way.
     expect(state.corps.every(({ mind }) => !('brain' in (mind as object)))).toBe(true);
     while (!state.result && state.tick < end + 1000) step(state);
-    expect([state.tick, state.result?.winners.length, hashOf(state)]).toEqual([end, 1, last]);
+    expect([state.tick, state.result?.winners.length, played(state)]).toEqual([end, 1, last]);
     expect(problems(state)).toEqual([]);
   });
 });
