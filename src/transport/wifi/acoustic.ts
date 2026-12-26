@@ -257,6 +257,8 @@ export interface Talk {
   /** This phone, and the phones it already knows. */
   me: string;
   known: readonly string[];
+  /** One of them may be on a version that only knows the older form. */
+  older: boolean;
   show(text: string, progress: number): void;
 }
 const nearby = 'Keep the phones close together, with the volume up.';
@@ -264,7 +266,7 @@ const unknown = 'A phone nearby has not met this one yet. Those two need the cod
 
 /** Host with the pairing screen open: calls until a phone answers, in the short form and in the older one. */
 export async function callBySound(
-  { turns, me, known, show }: Talk,
+  { turns, me, known, older, show }: Talk,
   mine: Prepared,
   accept: (answer: PairCode, from?: string) => void,
 ) {
@@ -319,7 +321,7 @@ export async function callBySound(
         result = await tell(call, modeFor(snrDb, n), answerMs);
       if (result === 'accepted') return;
     }
-    if (!parts.length || Date.now() < newer) continue;
+    if (!parts.length || Date.now() < newer || !(older || round % 4 === 3)) continue;
     const result = await tell(parts[0], 'qpsk-600', olderMs);
     if (result === 'accepted') return;
     if (result === 'received' && (await tellOlderGuest(turns, parts, mine.id, show, accept))) return;

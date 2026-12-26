@@ -106,7 +106,7 @@ export class Speaker implements Air {
     return s.from !== this && (this.room.options.hears?.(s.from, this) ?? true);
   }
   loud() {
-    if (this.listener) return this.listener.active.bandPower > 6 * this.listener.active.noiseFloor;
+    if (this.listener) return this.listener.busy;
     if (this.room.options.din) return true;
     const now = Date.now();
     return this.room.sounds.some((s) => this.audible(s) && now > s.start + 60 && now < s.end + 40);
