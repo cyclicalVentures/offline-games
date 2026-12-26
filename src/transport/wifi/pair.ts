@@ -175,7 +175,7 @@ export async function pairWifi(
         if (tapped) soundWasAllowed();
         limit = setTimeout(() => attempt.abort(Error('No phone answered by sound.')), 180000);
         const me = (await deviceKey()).id;
-        const talk: Talk = { turns: new Turns(ear.link, attempt.signal), me, known, older: friends.some((p) => !p.sound), show: tell };
+        const talk: Talk = { turns: new Turns(ear.link, attempt.signal), me, known, older: friends.some((p) => !p.sound), newer: friends.some((p) => p.sound), show: tell };
         const prepared = () => {
           if (!peer?.code) throw Error(peer?.problem || 'Could not prepare the Wi-Fi link.');
           return { id: peer.id, code: peer.code, description: peer.pc.localDescription! };

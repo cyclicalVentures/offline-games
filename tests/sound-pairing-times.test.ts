@@ -88,6 +88,7 @@ describe.runIf(runs)('times', () => {
         await Promise.all([a, g.pair(false)]);
       }],
       ['0.10.0 host, new guest', async ([h, g]: People) => {
+        g.newer = false;
         const a = g.pair(false);
         await later(h);
         await Promise.all([a, h.pairOld(true, 5)]);

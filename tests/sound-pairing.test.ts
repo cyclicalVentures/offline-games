@@ -129,6 +129,7 @@ describe('the pairing screen', () => {
       const { phones } = friends(['host', 'guest'], { seed }, hosts && [...hosts]);
       const [host, guest] = phones;
       host.older = true;
+      guest.newer = false;
       const pair = await pass(
         Promise.all(oldHost ? [host.pairOld(true), guest.pair(false)] : [host.pair(true), guest.pairOld(false)]),
       );
@@ -147,6 +148,18 @@ describe('the pairing screen', () => {
         host.id,
         guest.id,
       );
+    }
+  });
+  it.each([0, 2000])('links two updated phones that only met on 0.10.0 (host starts after %i ms)', async (hostAt) => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const { phones } = friends(['host', 'guest'], { seed });
+      const [host, guest] = phones;
+      host.older = true;
+      guest.newer = false;
+      const start = Date.now();
+      const later = new Promise((r) => setTimeout(r, hostAt)).then(() => host.pair(true));
+      linked(await pass(Promise.all([later, guest.pair(false)])), host.id, guest.id);
+      expect(Date.now() - start - hostAt).toBeLessThan(12000);
     }
   });
   it('sorts itself out when two guests answer the same call', async () => {
