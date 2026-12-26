@@ -249,6 +249,8 @@ export interface Fab {
   limit: number | null;
   /** Ticks left on the running batch, or 0. Its ingredients are inside. */
   left: number;
+  /** Those ingredients, when the batch began in an earlier version with another recipe. */
+  inside?: Bag;
   /** It cannot finish a batch with what is aboard, so its ingredients go to a machine that can. */
   gives?: true;
   /** Units finished in each of the last twelve ten-second spans. */

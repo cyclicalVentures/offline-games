@@ -1,5 +1,6 @@
 import { OLD_ROOMS, parseCommand, payloadHash, type Envelope, type Receipt, type RejectCode } from '../shared';
 import { SCHEMA } from '../core/match';
+import { openOlder } from '../core/older';
 import { perform } from '../core/orders';
 import { RULES_VERSION } from '../core/rules';
 import { step } from '../core/step';
@@ -68,7 +69,9 @@ export class Authority {
     const { slot, checkpoint, journal } = row;
     const problem = problemOf(row);
     if (problem) throw Error(problem);
-    const state = JSON.parse(keepSizes(checkpoint.state, Number(rulesOf(checkpoint)!.split('.')[1]))) as State;
+    const rules = Number(rulesOf(checkpoint)!.split('.')[1]);
+    const state = JSON.parse(keepSizes(checkpoint.state, rules)) as State;
+    openOlder(state, rules);
     const authority = new Authority(state, checkpoint.seats, slot, store);
     authority.entry = checkpoint.after;
     // Under other rules the orders after the full copy would lead somewhere else. The match goes on from the copy, and

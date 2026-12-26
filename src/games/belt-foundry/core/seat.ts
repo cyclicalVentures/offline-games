@@ -569,7 +569,7 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims): OwnMod
       good: good === null ? null : (GOODS[good] as MadeGood),
       limit,
       have: good === null ? 0 : haveOf(state, hull, good),
-      batch: batch && left ? progress(state, batch.ticks - left, batch.ticks, +operating(state, part)) : null,
+      batch: batch && left ? progress(state, Math.max(0, batch.ticks - left), batch.ticks, +operating(state, part)) : null,
       rate: recent.reduce((a, b) => a + b, 0) / 2,
       bestRate: batch ? (batch.output * 60 * TICK_RATE) / batch.ticks : 0,
     };

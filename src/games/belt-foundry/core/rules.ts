@@ -187,6 +187,7 @@ export const MAKERS: readonly { cash: number; capacity: number; spread: number; 
       battery: 14,
       radar: 8,
       exchanger: 14,
+      powerAssembly: 8,
     },
   },
 ];

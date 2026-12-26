@@ -6,6 +6,7 @@ import {
   MODULE_TYPES,
   RAW,
   RECIPES,
+  STARTER,
   bomOf,
   isProject,
   isRaw,
@@ -27,40 +28,82 @@ const kinds = (stock: Stock) => (Object.keys(stock) as Good[]).filter((g) => sto
 const stages = (g: Good): number => (isRaw(g) ? 0 : 1 + Math.max(...kinds(RECIPES[g as MadeGood].inputs).map(stages)));
 const fabs = MODULE_TYPES.filter((t) => def(t).fab);
 
-describe('the way from the first ship to everything else', () => {
-  it('leads to every good and every room without the depot, and nothing is needed to get to itself', () => {
-    const project = new Scene().state.project;
-    const goods = new Set<Good>(RAW);
-    const rooms = new Set<ModuleType>();
-    const order: string[] = [];
-    let tier = 0;
-    for (let more = true; more; ) {
-      more = false;
-      for (const good of MADE)
-        if (!goods.has(good) && RECIPES[good].tier <= tier && kinds(RECIPES[good].inputs).every((g) => goods.has(g))) {
-          goods.add(good);
-          order.push(good);
-          more = true;
-        }
-      for (const type of MODULE_TYPES) {
-        if (rooms.has(type)) continue;
-        const bill = bomOf(type, project);
-        // Before there is a fabricator, only what is aboard counts, and only as much as there is.
-        const paid = tier ? kinds(bill).every((g) => goods.has(g)) : kinds(bill).every((g) => bill[g]! <= (START_CARGO[g] ?? 0));
-        if (!paid) continue;
-        rooms.add(type);
-        order.push(type);
-        if (tier && !def(type).fab) continue;
-        // The first round is only about the first fabricator. Everything else has to be made.
-        if (def(type).fab) tier = Math.max(tier, def(type).fab!.tier);
+/**
+ * What can be made and built, in this order, by somebody who has the first ship and what is aboard, digs every ore and never
+ * deals with the depot. `without` a good, nobody ever makes that.
+ */
+function reach(without?: Good) {
+  const project = new Scene().state.project;
+  const goods = new Set<Good>(RAW);
+  const rooms = new Set<ModuleType>();
+  const order: string[] = [];
+  let tier = 0;
+  for (let more = true; more; ) {
+    more = false;
+    for (const good of MADE)
+      if (good !== without && !goods.has(good) && RECIPES[good].tier <= tier && kinds(RECIPES[good].inputs).every((g) => goods.has(g))) {
+        goods.add(good);
+        order.push(good);
         more = true;
       }
+    for (const type of MODULE_TYPES) {
+      if (rooms.has(type)) continue;
+      const bill = bomOf(type, project);
+      // Before there is a fabricator, only what is aboard counts, and only as much as there is.
+      const paid = tier ? kinds(bill).every((g) => goods.has(g)) : kinds(bill).every((g) => bill[g]! <= (START_CARGO[g] ?? 0));
+      if (!paid) continue;
+      rooms.add(type);
+      order.push(type);
+      if (tier && !def(type).fab) continue;
+      // The first round is only about the first fabricator. Everything else has to be made.
+      if (def(type).fab) tier = Math.max(tier, def(type).fab!.tier);
+      more = true;
     }
+  }
+  return { goods, rooms, order };
+}
+
+describe('the way from the first ship to everything else', () => {
+  it('leads to every good and every room without the depot, and nothing is needed to get to itself', () => {
+    const { goods, rooms, order } = reach();
     expect(GOODS.filter((g) => !goods.has(g))).toEqual([]);
     expect(MODULE_TYPES.filter((t) => !rooms.has(t))).toEqual([]);
     expect(order.indexOf('fab1')).toBeLessThan(order.indexOf('steel'));
     expect(order.indexOf('fab2')).toBeGreaterThan(order.indexOf('wafer'));
     expect(order.indexOf('fab3')).toBeGreaterThan(order.indexOf('exchanger'));
+  });
+
+  it('runs in no circle, whichever recipe or bill it begins with', () => {
+    const project = new Scene().state.project;
+    // A good needs its ingredients and the simplest room that makes it. A room needs its parts.
+    const needs = (what: Good | ModuleType): (Good | ModuleType)[] => {
+      if (what in MODULES) return kinds(bomOf(what as ModuleType, project));
+      if (isRaw(what as Good)) return [];
+      const { inputs, tier } = RECIPES[what as MadeGood];
+      return [...kinds(inputs), fabs.find((t) => t === 'fab' + tier)!];
+    };
+    const fine = new Set<string>();
+    const walk = (what: Good | ModuleType, above: string[]) => {
+      // The one circle there has to be: a Fabricator I takes steel and wire. That is why both are aboard at the start.
+      if (fine.has(what) || (above.length && what === 'fab1')) return;
+      expect(above, [...above, what].join(' needs ')).not.toContain(what);
+      needs(what).forEach((next) => walk(next, [...above, what]));
+      fine.add(what);
+    };
+    [...MODULE_TYPES, ...GOODS].forEach((what) => walk(what, []));
+  });
+
+  it('asks for a power assembly only in heavy rooms, and never on the way to the first one or after a loss', () => {
+    const { project } = new Scene().state;
+    const users = MODULE_TYPES.filter((t) => bomOf(t, project).powerAssembly);
+    expect(users).toEqual(['bigReactor', 'largeThruster', 'bigDrill', 'heavyCannon', 'heavyBeam', 'heavyShield', 'manifold']);
+    expect(RECIPES.powerAssembly.tier).toBe(3);
+    for (const good of MADE) expect(RECIPES[good].inputs.powerAssembly).toBeUndefined();
+    const { goods, rooms } = reach('powerAssembly');
+    expect(GOODS.filter((g) => !goods.has(g))).toEqual(['powerAssembly']);
+    expect(MODULE_TYPES.filter((t) => !rooms.has(t))).toEqual(users);
+    // The ship somebody gets after losing the last one is like the first.
+    for (const { type } of STARTER.modules) expect(users).not.toContain(type);
   });
 
   it('needs only what the fabricators before it make', () => {

@@ -138,10 +138,11 @@ describe('the pages about resources', () => {
     const ice = FIELDS.find(({ ore }) => (ore.ice ?? 0) >= 5)!;
     expect(ice.ring[1]).toBeLessThan(0.6);
     expect(RARE.share).toBeLessThan(0.2);
-    expect(recipesWith('stellium').map((r) => r.good)).toEqual(['core', 'nav']);
+    expect(recipesWith('stellium').map((r) => r.good)).toEqual(['core', 'nav', 'powerAssembly']);
     const rooms = (g: MadeGood) => roomsWith(g, view().project).map((r) => r.type);
     expect(rooms('nav')).toEqual(['warpGnc']);
     expect(rooms('core')).toEqual(['warpCore', 'manifold']);
+    expect(rooms('powerAssembly').sort()).toEqual(['bigDrill', 'bigReactor', 'heavyBeam', 'heavyCannon', 'heavyShield', 'largeThruster', 'manifold']);
     expect(rooms('steel').length).toBeGreaterThan(BUILDABLE.length * 0.75);
     expect(shotWith('steel')).toEqual(['cannon', 'heavyCannon', 'interceptor']);
     for (const [g, by] of [

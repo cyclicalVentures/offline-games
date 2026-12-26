@@ -7,7 +7,7 @@ import { rockShape } from './physics';
 import { cut, goodIn, nearestCell, rockCell, rockOf } from './rocks';
 import { BATCHES_KEPT, DRILL_ARC, LINGER, PILES_KEPT } from './rules';
 import { crewOf, manned, operating, staffed } from './staff';
-import type { Hull, Part, Rock, State } from './state';
+import type { Fab, Hull, Part, Rock, State } from './state';
 import { accepts } from './store';
 
 export function runIndustry(state: State) {
@@ -84,22 +84,26 @@ function runFab(state: State, hull: Hull, part: Part) {
   if (--fab.left) return;
   part.output![batch.good] += batch.output;
   fab.recent[fab.recent.length - 1] += batch.output;
-  pour(state.ledger.consumed, batch.inputs);
+  pour(state.ledger.consumed, insideBatch(fab));
+  delete fab.inside;
   state.ledger.produced[batch.good] += batch.output;
 }
+/** What went into the running batch. */
+const insideBatch = ({ good, inside }: Fab) => inside ?? BATCHES[good!]!.inputs;
 /** Stops a running batch and puts its ingredients back in the bin. */
 export function cancelBatch(part: Part) {
   const fab = part.fab;
   if (!fab?.left) return;
-  pour(part.input!, BATCHES[fab.good!]!.inputs);
+  pour(part.input!, insideBatch(fab));
   fab.left = 0;
+  delete fab.inside;
 }
 /** Everything loose inside a part, a running batch included. */
 export function insideOf(part: Part, into: Bag = bag()): Bag {
   if (part.store) for (const stack of part.store) if (stack) into[stack[0]] += stack[1];
   if (part.input) pour(into, part.input);
   if (part.output) pour(into, part.output);
-  if (part.fab?.left) pour(into, BATCHES[part.fab.good!]!.inputs);
+  if (part.fab?.left) pour(into, insideBatch(part.fab));
   return into;
 }
 
