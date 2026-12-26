@@ -31,6 +31,8 @@ async function play(p: Page, who: string) {
     }
     await f.down(await middle(action(p, 'part:' + type)));
     await f.slide(await above(p, type, x, y));
+    // A finger that leaves while it moves is a flick, and Chromium swallows the tap after a flick.
+    await p.waitForTimeout(150);
     await f.up();
     assert((await pieces(p)).some((m) => m.type === type && m.x === x && m.y === y), `${type} at ${x}, ${y}: ${JSON.stringify((await pieces(p)).slice(-2))}`);
   };
