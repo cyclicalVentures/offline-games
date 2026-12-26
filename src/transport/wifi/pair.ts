@@ -23,18 +23,22 @@ export async function pairWifi(
   const scan = await reader();
   signal.throwIfAborted();
   const d = document.createElement('dialog');
-  d.className = 'll-pair';
+  d.className = 'll-pair ll-pairing';
   d.setAttribute('aria-labelledby', 'll-pair-title');
-  d.innerHTML = `<h2 id="ll-pair-title">${host ? 'Pair a phone' : 'Join over Wi-Fi'}</h2><p data-note role="status"></p><canvas hidden aria-label="Wi-Fi pairing code"></canvas>
-    <div class="ll-pair-actions"><button data-read>Scan code</button><button data-paste>Paste code</button></div>
-    <div data-mic hidden><p data-heard role="status" hidden></p>
+  d.innerHTML = `<div class="dialog-heading"><h2 id="ll-pair-title">${host ? 'Pair a phone' : 'Join over Wi-Fi'}</h2><button data-cancel>Cancel</button></div>
+    <div class="ll-pair-ways"><div data-mic hidden><p data-heard role="status" hidden></p>
     <div class="ll-pair-progress" role="progressbar" aria-label="Finding the other phone" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
     <button data-sound></button>
     <small>For phones that have met before. The microphone is used now, and again when a link is lost. Nothing is recorded.</small></div>
+    <p data-note role="status"></p><canvas hidden aria-label="Wi-Fi pairing code"></canvas>
+    <div class="ll-pair-actions"><button data-read>Scan code</button><button data-paste>Paste code</button></div>
     <details hidden><summary>Show pairing code</summary><textarea readonly aria-label="Outgoing pairing code"></textarea><button data-copy>Copy code</button></details>
-    <button data-retry hidden>Try again with camera access</button><button data-cancel>Cancel</button>`;
+    <button data-retry hidden>Try again with camera access</button></div>`;
   document.body.append(d);
   d.showModal();
+  // Otherwise the first button has the focus, and that one is Cancel.
+  d.tabIndex = -1;
+  d.focus();
   const el = <T extends HTMLElement>(q: string) => d.querySelector<T>(q)!;
   const note = el('[data-note]'),
     canvas = el<HTMLCanvasElement>('canvas'),
@@ -104,6 +108,7 @@ export async function pairWifi(
       el('[data-mic]').hidden = !(sound || canRead) || !known.length;
       el('[data-sound]').textContent = sound ? 'Turn sound off' : 'Use sound';
       heard.hidden = bar.hidden = !sound;
+      el('small').hidden = !!sound;
       const code = peer?.code ?? '';
       if (code && outgoing.value !== code) {
         outgoing.value = code;
