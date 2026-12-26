@@ -1,4 +1,5 @@
-import { CELL, CREDIT, ticks, type MadeGood, type RawGood, type Stock } from '../shared';
+import { CELL, CREDIT, ticks, type MadeGood, type Placed, type RawGood, type Stock } from '../shared';
+import { COMPONENTS, POWERWORKS, SMELTER } from '../shared/blueprints';
 
 /**
  * Host-side balance numbers. Numbers a player can look up live in the shared
@@ -144,6 +145,54 @@ const FIELDS: readonly Field[] = [
   { ore: { ice: 5, copper: 1 }, rocks: 5, radius: [5, 9], share: 0.4, ring: [0.3, 0.55] },
   { ore: { iron: 3, copper: 2, silica: 2, carbon: 2 }, rocks: 6, radius: [5, 9], share: 0.34, ring: [0.2, 0.42] },
 ];
+/** Neutral factories. What they begin with is all they ever get. `recipes` go to the fabricators of the ship in turn. */
+export interface FirmPlan {
+  name: string;
+  modules: readonly Placed[];
+  recipes: readonly MadeGood[];
+  cargo: Stock;
+  /** At their station. */
+  stock: Stock;
+  cash: number;
+  capacity: number;
+}
+/** Those of a match. How many of them there are depends on how many companies play. */
+export interface Firms {
+  plans: readonly FirmPlan[];
+  count: (seats: number) => number;
+}
+export const FIRMS: Firms = {
+  plans: [
+    {
+      name: SMELTER.name,
+      modules: SMELTER.modules,
+      recipes: ['steel', 'wire', 'wafer'],
+      cargo: { iron: 30, copper: 20, silica: 20, carbon: 20 },
+      stock: {},
+      cash: 900 * CREDIT,
+      capacity: 240,
+    },
+    {
+      name: COMPONENTS.name,
+      modules: COMPONENTS.modules,
+      recipes: ['control', 'motor'],
+      cargo: { steel: 20, wire: 30, wafer: 20, polymer: 10 },
+      stock: {},
+      cash: 900 * CREDIT,
+      capacity: 240,
+    },
+    {
+      name: POWERWORKS.name,
+      modules: POWERWORKS.modules,
+      recipes: ['truss', 'powerAssembly'],
+      cargo: { steel: 20, polymer: 10, wire: 20, control: 8, stellium: 4 },
+      stock: {},
+      cash: 1200 * CREDIT,
+      capacity: 240,
+    },
+  ],
+  count: (seats) => Math.min(3, Math.max(1, seats)),
+};
 /**
  * What a new match is laid out from. Nothing reads it later on: the size of the belt, the zones and
  * the rocks are part of the match, so one that is running keeps those it began with.
@@ -171,6 +220,8 @@ export interface MapPlan {
   quasar?: { radius: number; reach: number };
   /** Bare rock around stellium, in cells, also around the kind that drifts in later. */
   shells?: { rare: number };
+  /** Neutral factories beside the stations. */
+  firms?: Firms;
   /** Layouts are compared by the shared ore this near to each start. Without it, by all of it. */
   near?: number;
   /** Ground everybody wants, between each start and its neighbours, beside the way to the depot. */
@@ -237,6 +288,7 @@ export const MAP: MapPlan = {
   // As far as the rich ground, and not as far as the stations.
   quasar: { radius: 12 * CELL, reach: 150 * CELL },
   shells: { rare: SHELL.rare },
+  firms: FIRMS,
   // What used to lie in the zones, now on both sides of the way in from each start.
   between: {
     rocks: [

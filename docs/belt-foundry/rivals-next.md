@@ -290,3 +290,17 @@ P is the company that never picks a fight. It does have a beam from the start, a
 - P is still the usual target, and won none of the 24 matches with it.
 - What a lost fight costs was set from 117 fights in these matches and four of an earlier version: 12 percent of the ship, not the 40 percent at which it breaks off.
 - Left out: a rule that spares whoever was robbed, damaged or is behind. It was tried and withdrawn.
+
+## Neutral factories (set aside until after the map release)
+
+Real ships beside the stations that buy, make and sell (`core/firms.ts`). They are kept in `state.firms` and not among the
+companies, so the race, sight and fights never come across them. The code for bots, machines and transfers is the same.
+
+- The same factory with the same goods and orders makes exactly as much for a player as for a firm, for all three layouts
+  (`tests/belt-foundry/lab/yards.ts`). In 10 minutes the long layout of the smelter makes 326 units, a short one 728.
+- One firm for one company, two for two, three from three on. 900 to 1200 credits each, and nothing after that.
+- They are not solid, so ships can fly over the drawing. Ships that dock look for another place.
+- Three firms add about 0.2 ms to a tick here, on a busy machine. Not measured on a phone.
+- One match looked at closely (seed 11001, four rivals, 30 minutes): the smelter gained 918 credits and the two others lost
+  37 and 986, without counting the goods they hold. Rivals sell no ore, so there is little to work with.
+- Not done: realised and open profit through `core/tally.ts`, and the changes to the market makers.

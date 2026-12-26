@@ -234,7 +234,7 @@ function hit(state: State, owner: number, side: 'buy' | 'sell', good: number, st
 
 /** Outside buyers with a real, finite budget. */
 function runContracts(state: State) {
-  const owner = state.accounts.length - 1;
+  const owner = state.accounts.findIndex((a) => a.kind === 'institution');
   const account = state.accounts[owner];
   for (const contract of state.contracts) {
     if (contract.state === 'hidden' && state.tick >= contract.announced) {

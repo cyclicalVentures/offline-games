@@ -3,6 +3,7 @@ import { runCombat } from './combat';
 import { runCrew } from './crew';
 import { forsake } from './damage';
 import { forget } from './events';
+import { runFirms } from './firms';
 import { runFlight } from './flight';
 import { runIndustry } from './industry';
 import { notify } from './notices';
@@ -31,6 +32,7 @@ export function step(state: State) {
   runQuasar(state);
   runIndustry(state);
   runCrew(state);
+  runFirms(state);
   runRefits(state);
   if (!state.practice) {
     runTraders(state);

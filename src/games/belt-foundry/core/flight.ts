@@ -754,7 +754,9 @@ export function depotSpot(state: State, hull: Hull, from: Cell, station: number 
     const angle = wrapHeading(first + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * step);
     const x = Math.round(depot.x + cosine(angle) * far),
       y = Math.round(depot.y + sine(angle) * far);
-    const taken = state.hulls.some((h) => {
+    // Neutral factories are not solid, but nobody has to lie on top of one.
+    const factory = state.firms?.some(({ hull: f }) => distance(f.x, f.y, x, y) < r + planOf(f).radius + 2 * CELL);
+    const taken = factory || state.hulls.some((h) => {
       if (h === hull) return false;
       const [plan] = h.route.filter((w) => w.kind === 'depot');
       const room = r + planOf(h).radius + 2 * CELL;
