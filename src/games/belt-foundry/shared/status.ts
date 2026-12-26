@@ -49,6 +49,22 @@ export interface Status {
   blockers: Blocker[];
 }
 
+/** Reasons that are no trouble. The room could work, there is just nothing to do. */
+export const quiet = (b: Blocker) => b.code === 'stockTarget' || b.code === 'noTarget';
+
+/** A fabricator at its limit has no use for these before some of its goods are gone. */
+const later: Blocker['code'][] = ['noEnergy', 'noOperator', 'noMaterial'];
+/** These would keep it from working below its limit as well. */
+const first: Blocker['code'][] = ['off', 'damaged', 'unreachable'];
+/** Why a room does not work, most important first. At its limit a fabricator rests because of that and nothing else. */
+export function reasonsOf(m: { status: Status }): Blocker[] {
+  const { blockers } = m.status;
+  const limit = blockers.find((b) => b.code === 'stockTarget');
+  if (!limit) return blockers;
+  const rest = blockers.filter((b) => b !== limit && !later.includes(b.code));
+  return [...rest.filter((b) => first.includes(b.code)), limit, ...rest.filter((b) => !first.includes(b.code))];
+}
+
 const more = (supply: Supply, what: string) =>
   supply === 'coming'
     ? `A bot is bringing ${what}.`
@@ -105,8 +121,8 @@ export function explain(b: Blocker): { label: string; detail: string } {
       };
     case 'stockTarget':
       return {
-        label: 'Enough made',
-        detail: `This ship has ${b.have} ${GOOD_INFO[b.good].name.toLowerCase()}. It stops at ${b.limit}.`,
+        label: 'Production limit reached',
+        detail: `This ship has ${b.have} ${GOOD_INFO[b.good].name.toLowerCase()}, and your limit is ${b.limit}. It goes on by itself when there are fewer.`,
       };
     case 'noRecipe':
       return { label: 'No recipe', detail: 'Choose what it should make.' };

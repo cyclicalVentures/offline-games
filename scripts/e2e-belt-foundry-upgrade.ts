@@ -10,7 +10,7 @@ import { canAdvance, versionLabel } from '../src/pwa/version.js';
 import { FLEET_GAME_ID, FLEET_RULES } from '../src/games/naval/fleet/orders';
 import { exchangeCodes } from './wifi-pair';
 import { tap } from './belt-foundry-input';
-import { SCHEMA } from '../src/games/belt-foundry/core/match';
+import { OLDER, SCHEMA } from '../src/games/belt-foundry/core/match';
 
 const from = process.argv.find((a) => a.startsWith('--from='))?.slice(7);
 assert(from, 'Supply --from=<preserved signed 0.8.1, 0.9.0, 0.9.1, 0.9.2, 0.9.3, 0.10.0 or 0.10.1 tree>');
@@ -255,7 +255,7 @@ try {
   const earlierRules = /^0\.10\.[01]-/.test(old.version) ? '10.14' : /^0\.9\.[23]-/.test(old.version) ? '10.11' : '9.9';
   const previous = /^0\.(9\.[023]|10\.[01])-/.test(old.version);
   // Exiting solo writes a complete checkpoint without pending journal entries.
-  const compatible = earlierRules.startsWith(SCHEMA + '.');
+  const compatible = [SCHEMA, OLDER].some((shape) => earlierRules.startsWith(shape + '.'));
   if (previous) {
     await h.getByTestId('open-belt-foundry').tap();
     for (const key of ['solo', 'rivals:1', 'start', 'menu', 'exit']) await tap(h, key);
