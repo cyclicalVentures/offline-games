@@ -7,21 +7,21 @@ vi.setConfig({ testTimeout: 3_000_000 });
 
 describe('a match of rivals that is closed and opened again in the middle of things', () => {
   it('ends exactly like one without a break, with two new ones', async () => {
-    const { differs, winners, saves, memory } = await playedAlong('nn', 12002);
+    const { differs, winners, saves, memory } = await playedAlong('nn', 10061);
     expect(differs).toBeNull();
     expect(winners).toHaveLength(1);
-    for (const moment of ['on the way somewhere', 'a batch half made', 'at the depot']) expect(saves[moment] ?? 0, moment).toBeGreaterThan(2);
+    for (const moment of ['on the way somewhere', 'a batch half made', 'at the depot', 'no order left', 'an order waits']) expect(saves[moment] ?? 0, moment).toBeGreaterThan(2);
     // The memory of each one stays small enough to be sent and stored all the time.
     expect(memory).toBeLessThan(6000);
   });
   it('ends exactly like one without a break, with one that began in 0.15.0 against a new one', async () => {
-    const { differs, winners, saves } = await playedAlong('nr', 12009);
+    const { differs, winners, saves } = await playedAlong('nr', 10062);
     expect(differs).toBeNull();
     expect(winners).toHaveLength(1);
-    for (const moment of ['in a fight', 'shots in the air', 'on the way home', 'rooms planned']) expect(saves[moment] ?? 0, moment).toBeGreaterThan(0);
+    for (const moment of ['in a fight', 'shots in the air', 'on the way home', 'rooms planned', 'no order left', 'an order waits']) expect(saves[moment] ?? 0, moment).toBeGreaterThan(0);
   });
   it('ends exactly like one without a break, with four of both kinds', async () => {
-    const { differs, winners, saves } = await playedAlong('nnrn', 12003);
+    const { differs, winners, saves } = await playedAlong('nnrn', 10061);
     expect(differs).toBeNull();
     expect(winners).toHaveLength(1);
     expect(saves['on the way somewhere']).toBeGreaterThan(4);

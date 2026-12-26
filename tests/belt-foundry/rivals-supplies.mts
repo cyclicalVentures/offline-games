@@ -2,7 +2,7 @@
  * The same matches with one company that stays at home (A), one that stays at home and trades at the depot (B), and one
  * that does as it likes (C). The others play as always. Changes nothing in the game.
  *
- *   npx tsx tests/belt-foundry/rivals-supplies.mts --lineups rr,rrrr --seeds 12001-12008 --arms A,B,C --out /tmp/rivals-next/arms.jsonl
+ *   npx tsx tests/belt-foundry/rivals-supplies.mts --lineups rr,rrrr --seeds 10041-10048 --arms A,B,C --out /tmp/rivals-next/arms.jsonl
  *
  * Which seat is held to the arm goes round with the seed. Every match is kept in the file `--out`.
  */
@@ -15,7 +15,7 @@ import { clock } from './matches';
 
 if (process.argv[2] === 'work') await work(race);
 else {
-  const seeds = range(option('seeds', '12001-12008'));
+  const seeds = range(option('seeds', '10041-10048'));
   const lineups = option('lineups', 'rr').split(',');
   const arms = option('arms', 'A,B,C').split(',') as Arm[];
   const jobs = lineups.flatMap((lineup) => seeds.flatMap((seed) => arms.map((arm): RaceJob => ({ seed, lineup, arm }))));

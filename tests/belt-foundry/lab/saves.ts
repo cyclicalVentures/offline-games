@@ -2,6 +2,7 @@ import { hashOf } from '../../../src/games/belt-foundry/core/audit';
 import { newMatch } from '../../../src/games/belt-foundry/core/match';
 import * as first from '../../../src/games/belt-foundry/core/rivals/first';
 import type { Mind } from '../../../src/games/belt-foundry/core/rivals';
+import { PACE } from '../../../src/games/belt-foundry/core/rivals/purse';
 import type { State } from '../../../src/games/belt-foundry/core/state';
 import { step } from '../../../src/games/belt-foundry/core/step';
 import { Authority, RULES } from '../../../src/games/belt-foundry/net/authority';
@@ -24,6 +25,9 @@ export const MOMENTS: Record<string, (state: State, seat: number) => unknown> = 
   'at the depot': (s, seat) => thoughts(s, seat).errand.kind === 'depot',
   'a batch half made': (s, seat) => own(s, seat).some((h) => h.parts.some((p) => p.fab?.left)),
   'rooms planned': (s, seat) => own(s, seat).some((h) => !h.foundation && h.ghosts.length),
+  // It has said what it can for now, and more would follow. Rivals from before that have no limit.
+  'no order left': (s, seat) => thoughts(s, seat).purse?.have < PACE.each,
+  'an order waits': (s, seat) => thoughts(s, seat).purse?.late > 0,
   'a second ship half built': (s, seat) => own(s, seat).some((h) => h.foundation),
 };
 
