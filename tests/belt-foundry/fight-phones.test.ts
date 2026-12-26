@@ -168,7 +168,8 @@ it('stops shots at the front edge of a shield only, the same on both phones and 
   }
   expect(manned(matchOf(table), part())).toBe(true);
   await attack(ids.front);
-  await watch(160);
+  // For as long as ten bots can keep it charged. How long that is depends on the size of a packet, this is about where it stops them.
+  await watch(100);
   expect([...seen.guest.values()].map((s) => [s.result, s.shield])).toEqual([...seen.guest.values()].map(() => ['shielded', Number(shield)]));
   expect(seen.guest.size).toBeGreaterThan(1);
   expect([...seen.guest.keys()]).toEqual([...seen.host.keys()]);

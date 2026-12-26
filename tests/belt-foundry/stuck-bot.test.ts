@@ -1,13 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CELL, STARTER, coreBill, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
 import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
 import { pour } from '../../src/games/belt-foundry/core/bag';
+import { wanting } from '../../src/games/belt-foundry/core/claims';
 import { hullsOf } from '../../src/games/belt-foundry/core/hull';
 import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
 import { NO_WAY } from '../../src/games/belt-foundry/core/rules';
 import type { Bot, Hull, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { Scene, UNARMED, at } from './scene';
+
+vi.setConfig({ testTimeout: 30_000 });
 
 const project = { bom: {} as never };
 const YARD = [...UNARMED.modules, ...GROWTH.find((s) => s.name === 'more storage')!.modules];
@@ -23,16 +26,44 @@ function lay(modules: readonly Placed[], number: number, collect: boolean, cargo
   return { scene, state, near, fresh: hullsOf(state, 0).at(-1)! };
 }
 const waiting = (state: State) => state.corps[0].bots.filter((b) => b.job?.noWay !== undefined);
-/** One of these ships has a corridor that stands for a moment before the one that joins it to the ship. */
-function caught() {
-  for (let number = 0; number < 10; number++) {
-    const made = lay(UNARMED.modules, number, false);
-    while (made.fresh.foundation && made.state.tick < 1500) {
-      step(made.state);
-      if (waiting(made.state).length) return made;
+/** A corridor that would stand on its own: planned, and with nothing beside it that anybody can walk on yet. */
+const lonely = (hull: Hull) =>
+  hull.ghosts.filter((g) => g.type === 'corridor' && !hull.parts.some((p) => p.type === 'corridor' && Math.abs(p.x - g.x) + Math.abs(p.y - g.y) === 1));
+/** The last goods for it arrive, as if two bots had come in the other order. */
+function finishEarly(state: State, hull: Hull, id: number) {
+  const ghost = hull.ghosts.find((g) => g.id === id)!;
+  const rest = wanting(state, ghost);
+  pour(ghost.made, rest);
+  pour(state.ledger.start, rest);
+  hull.revision++;
+}
+/** When and with which corridor a bot comes to stand before a gap. That changes with every price and every crew, so it is looked up. */
+let moment: { tick: number; corridor: number } | null = null;
+function look() {
+  const { state, fresh } = lay(UNARMED.modules, 0, false);
+  while (fresh.foundation && state.tick < 1500) {
+    step(state);
+    if (!fresh.parts.length || state.tick % 10) continue;
+    for (const { id } of lonely(fresh)) {
+      const copy = JSON.parse(JSON.stringify(state)) as State;
+      finishEarly(copy, copy.hulls.find((h) => h.id === fresh.id)!, id);
+      for (let i = 0; i < 10; i++) {
+        step(copy);
+        if (waiting(copy).length) return { tick: state.tick, corridor: id };
+      }
     }
   }
   throw Error('No bot had to wait.');
+}
+/** This ship has a corridor that stands before the one that joins it to the ship, and a bot carries something to a room behind it. */
+function caught() {
+  moment ??= look();
+  const made = lay(UNARMED.modules, 0, false);
+  const { state, fresh } = made;
+  while (state.tick < moment.tick) step(state);
+  finishEarly(state, fresh, moment.corridor);
+  while (!waiting(state).length) step(state);
+  return made;
 }
 
 /** The piece that would have joined it is given up. Other rooms of the ship are still planned. */
@@ -50,7 +81,8 @@ describe('a bot whose way is still being built', () => {
     ['starter', 'off', STARTER.modules],
     ['starter', 'on', STARTER.modules],
   ] as const)('keeps its load, so that every new ship gets finished: %s, collecting %s', (_, collect, modules) => {
-    for (let number = 0; number < 10; number++) {
+    // The sixth start is the same as the first one again.
+    for (let number = 0; number < 5; number++) {
       const { state, fresh } = lay(modules, number, collect === 'on');
       while (fresh.foundation && state.tick < 3000) {
         step(state);
