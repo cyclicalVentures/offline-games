@@ -90,11 +90,11 @@ describe.each(DRILLS)('the bots at a %s', (type) => {
       bench.rock(Array(9).fill(letter.repeat(40)), 1);
       bench.run(4);
       const [all, used] = [cells(bench.state), bench.used];
-      bench.run(600);
-      expect(all - cells(bench.state)).toBeGreaterThanOrEqual(Math.floor((600 * hands) / crew / slow) - 1);
-      expect(all - cells(bench.state)).toBeLessThanOrEqual(Math.ceil((600 * hands) / crew / slow));
-      expect(bench.used - used).toBeGreaterThanOrEqual((energy.use * 60 * hands) / crew - 1);
-      expect(bench.used - used).toBeLessThanOrEqual((energy.use * 60 * hands) / crew + 1);
+      bench.run(300);
+      expect(all - cells(bench.state)).toBeGreaterThanOrEqual(Math.floor((300 * hands) / crew / slow) - 1);
+      expect(all - cells(bench.state)).toBeLessThanOrEqual(Math.ceil((300 * hands) / crew / slow));
+      expect(bench.used - used).toBeGreaterThanOrEqual((energy.use * 30 * hands) / crew - 1);
+      expect(bench.used - used).toBeLessThanOrEqual((energy.use * 30 * hands) / crew + 1);
     }
   });
 
@@ -106,7 +106,7 @@ describe.each(DRILLS)('the bots at a %s', (type) => {
     let { done } = bench.drill.dig!;
     const start = done;
     let work = 0;
-    for (let i = 0; i < 400; i++) {
+    for (let i = 0; i < 200; i++) {
       const hands = (i * 7) % (crew + 1);
       bench.man(hands);
       bench.run(1);

@@ -14,12 +14,16 @@ const CHECKPOINT = 150;
 
 export const RULES = SCHEMA + '.' + RULES_VERSION;
 /**
- * Rooms that 0.14 and older versions do not know. They open every match whose mark begins with their own schema, so a
- * match with such a room gets an extra letter in it, and they say that it is from another version.
+ * Rooms that older versions do not know, the newest first: those up to 0.15, and up to 0.14. They open every match whose
+ * mark begins with their own schema, so a match with such a room gets an extra letter in it, and they say that it is
+ * from another version.
  */
-const NEWER = /"type":"(?:medium|large)Thruster"/;
-const markOf = (state: string) => (NEWER.test(state) ? RULES.replace('.', 'b.') : RULES);
-const rulesOf = (checkpoint: Checkpoint | null) => checkpoint?.rules.replace('b.', '.');
+const NEWER = { c: /"type":"big(?:Drill|Reactor)"/, b: /"type":"(?:medium|large)Thruster"/ };
+const markOf = (state: string) => {
+  const [letter = ''] = Object.entries(NEWER).find(([, rooms]) => rooms.test(state)) ?? [];
+  return RULES.replace('.', letter + '.');
+};
+const rulesOf = (checkpoint: Checkpoint | null) => checkpoint?.rules.replace(/[bc]\./, '.');
 
 /**
  * Holds the one real match. Each command changes the state once, and its answer

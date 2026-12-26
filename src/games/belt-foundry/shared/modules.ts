@@ -14,7 +14,7 @@ export const GROUPS = [
   'project',
 ] as const;
 export type ModuleGroup = (typeof GROUPS)[number];
-export type Family = 'Cannons' | 'Beams' | 'Shields' | 'Thrusters';
+export type Family = 'Cannons' | 'Beams' | 'Shields' | 'Thrusters' | 'Drills' | 'Reactors';
 export const GROUP_NAMES: Readonly<Record<ModuleGroup, string>> = {
   structure: 'Structure',
   command: 'Command',
@@ -219,6 +219,7 @@ const catalogue = {
     name: 'Reactor',
     about: 'Makes energy for free. Bots carry it to every module that needs it.',
     group: 'power',
+    family: 'Reactors',
     w: 2,
     h: 2,
     bom: { steel: 16, wire: 8, coolant: 6 },
@@ -227,6 +228,20 @@ const catalogue = {
     floor: 'machine',
     posts: [{ x: 0.6, y: 1 }],
     reactor: { output: 90, store: 1500 },
+  },
+  bigReactor: {
+    name: 'Power core',
+    about: 'Makes more energy than two reactors in nearly the same space, with one operator. But bots fetch all of it from one place, and one hit takes all of it.',
+    group: 'power',
+    family: 'Reactors',
+    w: 3,
+    h: 3,
+    bom: { steel: 20, exchanger: 8, battery: 6, control: 6 },
+    mass: 40,
+    integrity: 480,
+    floor: 'machine',
+    posts: [{ x: 0.42, y: 0.9 }],
+    reactor: { output: 240, store: 4000 },
   },
   batteryRoom: {
     name: 'Battery room',
@@ -290,9 +305,10 @@ const catalogue = {
     thrust: { main: 1560, side: 240 },
   },
   drill: {
-    name: 'Drill',
+    name: 'Drill I',
     about: 'Cuts into the nearest rock or wreck in front of it. Ore floats out, and bots bring it in through an airlock. One bot can run it, two are twice as fast.',
     group: 'mining',
+    family: 'Drills',
     w: 2,
     h: 2,
     bom: { steel: 12, wire: 6 },
@@ -306,6 +322,28 @@ const catalogue = {
     clear: 1,
     energy: { store: 300, use: 15 },
     drill: { range: cells(14), rock: 6, ore: 18 },
+  },
+  /** Three times as fast in bare rock as the small one with twice the bots, and not quite twice as fast in ore. */
+  bigDrill: {
+    name: 'Drill II',
+    about: 'Goes through bare rock three times as fast as a Drill I and reaches farther, for ore under a thick shell. One bot can run it, and each more makes it faster, up to four.',
+    group: 'mining',
+    family: 'Drills',
+    w: 3,
+    h: 3,
+    bom: { steel: 28, truss: 8, motor: 6 },
+    mass: 34,
+    integrity: 420,
+    floor: 'machine',
+    posts: [
+      { x: 0.4, y: 0.42 },
+      { x: 0.4, y: 2.58 },
+      { x: 1.36, y: 0.42 },
+      { x: 1.36, y: 2.58 },
+    ],
+    clear: 2,
+    energy: { store: 700, use: 45 },
+    drill: { range: cells(21), rock: 2, ore: 10 },
   },
   fab1: {
     name: 'Fabricator I',

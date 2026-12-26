@@ -175,7 +175,7 @@ export class Lesson {
     const old = this.phase;
     const mods = Object.values(s.modules);
     const fab = mods.find((m) => m.fab)?.fab;
-    const drill = mods.find((m) => m.type === 'drill');
+    const drill = mods.find((m) => MODULES[m.type].drill);
     const bots = Object.values(v.bots);
     this.mined ||= Object.keys(v.piles).length > 0 || bots.some((b) => b.task === 'collect');
     this.collected ||= this.ores(s) > this.startOre;
@@ -192,7 +192,7 @@ export class Lesson {
   html(v: View, s: OwnShipView, editing: boolean) {
     const title = walk[this.index];
     const fab = Object.values(s.modules).find((m) => m.fab)?.fab;
-    const drill = Object.values(s.modules).find((m) => m.type === 'drill');
+    const drill = Object.values(s.modules).find((m) => MODULES[m.type].drill);
     const suggestion = firstRecipe(s.cargo.stock);
     const blocked = this.phase === 'output' ? nextBatch(s) : undefined;
     const approach =

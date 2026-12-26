@@ -88,7 +88,7 @@ export function drive(m: Room, tick: number) {
   const progress = own?.drill?.cut ?? own?.fab?.batch;
   const cycle = !!MODULES[m.type].drill || !!MODULES[m.type].fab;
   const powered = own?.energy ? own.energy.stored > 0 : running;
-  const full = m.type === 'reactor' && own?.energy && own.energy.stored >= own.energy.capacity;
+  const full = !!MODULES[m.type].reactor && own?.energy && own.energy.stored >= own.energy.capacity;
   const active = running && !full && (!cycle || !own || (!!progress && progress.pace > 0));
   const receiving =
     !!own &&
@@ -167,6 +167,13 @@ function gun({ p, c, m, t, flash }: Cue) {
   });
 }
 
+/** A room of three cells that moves like the one of two it is drawn after. */
+function larger(e: Cue, moves: (e: Cue) => void) {
+  e.c.save();
+  e.c.scale(1.5, 1.5);
+  moves(e);
+  e.c.restore();
+}
 const mechanism: Record<ModuleType, (e: Cue) => void> = {
   plating() {},
   wedge() {},
@@ -236,6 +243,8 @@ const mechanism: Record<ModuleType, (e: Cue) => void> = {
       line(c, white, 5, 145 + i * 15, y + 100, 155 + i * 15, y * 0.83 + 100);
     }
   },
+  bigDrill: (e) => larger(e, mechanism.drill),
+  bigReactor: (e) => larger(e, mechanism.reactor),
   fab1: factory,
   fab2: factory,
   fab3: factory,

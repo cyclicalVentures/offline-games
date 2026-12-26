@@ -479,7 +479,9 @@ function project(p: Shop, type: 'warpCore' | 'manifold' | 'warpGnc') {
 const drawings: Record<ModuleType, (p: Shop) => void> = {
   command: bridge,
   reactor,
+  bigReactor: (p) => p.at(0, 0, 0, () => (p.c.scale(1.5, 1.5), reactor(p))),
   drill: auger,
+  bigDrill: (p) => p.at(0, 0, 0, () => (p.c.scale(1.5, 1.5), auger(p))),
   thruster: engine,
   mediumThruster: mediumEngine,
   largeThruster: largeEngine,
