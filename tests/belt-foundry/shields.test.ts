@@ -24,9 +24,10 @@ const Y = 330 * CELL;
 
 /**
  * A ship with shields in the middle, and one with a gun at some angle around it, in degrees from the
- * world's east. Shields are manned and full. Nobody moves, and nobody else brings energy.
+ * world's east. Shields are manned and full. Nobody moves, and nobody else brings energy. The gun aims at
+ * the first shield, or at the room that many cells in front of it.
  */
-function siege(gun: 'beam' | 'cannon' | 'heavyCannon', shields: Placed[], { heading = 0, angle = 0, far = 30 } = {}) {
+function siege(gun: 'beam' | 'cannon' | 'heavyCannon', shields: Placed[], { heading = 0, angle = 0, far = 30, ahead = 0 } = {}) {
   const scene = new Scene({ players: 2 });
   const { state } = scene;
   for (const hull of state.hulls) hull.stance = 'hold';
@@ -35,7 +36,8 @@ function siege(gun: 'beam' | 'cannon' | 'heavyCannon', shields: Placed[], { head
   const a = scene.ship(armed(at(gun, 3, 0)), { cargo: { steel: 40 } });
   const turn = toRadians(inUnits(angle));
   const guards = b.parts.filter((p) => MODULES[p.type].shield);
-  const c = partCentre(b, guards[0]);
+  const aim = ahead ? b.parts.find((p) => p.x === guards[0].x + ahead && p.y === guards[0].y)! : guards[0];
+  const c = partCentre(b, aim);
   Object.assign(a, { heading: inUnits(angle + 180) % TURN, stance: 'hold' });
   for (const t of [...a.parts, ...b.parts].filter((p) => p.type === 'thruster')) t.on = false;
   const put = () => {
@@ -62,9 +64,9 @@ function siege(gun: 'beam' | 'cannon' | 'heavyCannon', shields: Placed[], { head
   scene.until(() => !state.corps[1].bots.some((bot) => bot.packet), 200);
   for (const s of guards) fill(s);
   fill(scene.part(a, gun));
-  // The shield itself is the target, so the shot goes for its middle from every side.
-  const attack: Command = { type: 'attack', ship: a.id, target: b.id, module: guards[0].id };
-  return { scene, state, a, b, guards, fill, attack };
+  // The shot goes for the middle of the target from every side.
+  const attack: Command = { type: 'attack', ship: a.id, target: b.id, module: aim.id };
+  return { scene, state, a, b, guards, aim, fill, attack };
 }
 /** What becomes of the first shot. */
 function first(s: ReturnType<typeof siege>) {
@@ -81,6 +83,27 @@ describe('the edge of a shield', () => {
     expect(entersCircle({ x: -10, y: 6 }, { x: 10, y: 6 }, c, 5)).toBeNull();
     expect(entersCircle({ x: -10, y: 0 }, { x: -6, y: 0 }, c, 5)).toBeNull();
     expect(entersCircle({ x: -10, y: 0 }, { x: -20, y: 0 }, c, 5)).toBeNull();
+  });
+
+  it('is only the curve in front: a line that comes in at the side or behind is not stopped, wherever it goes on to', () => {
+    const c = { x: 0, y: 0 };
+    const front = (from: [number, number], to: [number, number], degrees = 90) =>
+      !!crossesArc({ x: from[0], y: from[1] }, { x: to[0], y: to[1] }, c, 60, 0, inUnits(degrees));
+    // To a room 40 in front of the shield, which looks east.
+    expect(front([100, 0], [40, 0])).toBe(true);
+    expect(front([40, 100], [40, 0])).toBe(true);
+    expect(front([-20, 100], [40, 0]), 'in through the front, from a little behind').toBe(true);
+    expect(front([-60, 60], [40, 0]), 'in at the side').toBe(false);
+    expect(front([-100, 0], [40, 0]), 'in from behind').toBe(false);
+    // Out through the front, from inside and right through.
+    expect(front([-20, 0], [100, 0])).toBe(false);
+    expect(front([-100, 5], [100, 5])).toBe(false);
+    // From in front to a room behind the shield it still has to cross the front.
+    expect(front([100, 0], [-40, 0])).toBe(true);
+    // The heavy one covers less at the sides.
+    expect(front([40, 100], [40, 0], 60)).toBe(true);
+    expect(front([0, 100], [40, 0], 90)).toBe(true);
+    expect(front([0, 100], [40, 0], 60)).toBe(false);
   });
 
   it('covers half a circle for the light one and a third for the heavy one, whichever way it faces', () => {
@@ -122,6 +145,28 @@ describe('shields in a fight', () => {
       const covered = Math.abs(off) < limit;
       expect(shot.result, `${off}° off, heading ${heading}, turned ${rot}`).toBe(covered ? 'shielded' : 'hit');
       expect(shot.shield).toBe(covered ? s.guards[0].id : undefined);
+    }
+  }, 40000);
+
+  it('do not cover the room in front of them against shots that come in at the side, from behind or from inside', () => {
+    // A light shield that looks along a boom, with a corridor at the end of it four cells away.
+    const boom = [at('shield', 4, 0), at('corridor', 4, 1), ...[5, 6, 7, 8].map((x) => at('corridor', x, 1)), at('corridor', 8, 0)];
+    for (const [angle, far, held] of [
+      [0, 30, true],
+      [60, 30, true],
+      [-60, 30, true],
+      // Over the shoulder of the shield: in where it has no edge.
+      [-130, 30, false],
+      // The gun is already inside the edge.
+      [-90, 3.6, false],
+    ] as const) {
+      const s = siege('beam', boom, { angle, far, ahead: 4 });
+      const energy = s.guards[0].energy;
+      const shot = first(s);
+      expect([shot.result, shot.shield], `from ${angle}°, ${far} cells away`).toEqual(held ? ['shielded', s.guards[0].id] : ['hit', undefined]);
+      if (held) expect(s.guards[0].energy).toBeLessThan(energy);
+      else expect([s.guards[0].energy, s.aim.hp < MODULES.corridor.integrity]).toEqual([energy, true]);
+      s.scene.check();
     }
   }, 40000);
 

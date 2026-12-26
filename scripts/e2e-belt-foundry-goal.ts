@@ -29,10 +29,18 @@ try {
       const { text, cut, box } = await coach().evaluate((e) => {
         const words = e.querySelector('div')!;
         const { x, y, right, bottom } = e.getBoundingClientRect();
-        return { text: words.textContent!, cut: words.scrollHeight - words.clientHeight, box: { x, y, right, bottom } };
+        // The browser counts empty space of the font below the last line. Only what is drawn matters.
+        const style = getComputedStyle(words);
+        const pen = document.createElement('canvas').getContext('2d')!;
+        pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        const font = pen.measureText('Hgpqyj,');
+        const line = parseFloat(style.lineHeight);
+        const spare = (font.fontBoundingBoxAscent + font.fontBoundingBoxDescent - line) / 2;
+        const empty = Math.max(0, Math.floor(font.fontBoundingBoxDescent - font.actualBoundingBoxDescent)) && Math.ceil(Math.max(0, spare));
+        return { text: words.textContent!, cut: words.scrollHeight - words.clientHeight - empty, box: { x, y, right, bottom } };
       });
       await shot(p, name(picture));
-      assert(cut <= 1, `${width}: ${cut}px of "${text}" are cut off`);
+      assert(cut <= 0, `${width}: ${cut}px of "${text}" are cut off`);
       assert(box.x >= 0 && box.y >= 0 && box.right <= width && box.bottom <= height, JSON.stringify(box));
       assert.doesNotMatch(text, /market|depot|buy|sell/i);
       return text;

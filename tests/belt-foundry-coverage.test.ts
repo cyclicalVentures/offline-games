@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_ROUND, BARE_SIGHT, CELL, MODULES, reachOf, turnBetween, headingTo, type Cell, type Placed } from '../src/games/belt-foundry/shared';
-import { edgeOf, zonesOf, type Zone } from '../src/games/belt-foundry/ui/coverage';
+import { ALL_ROUND, BARE_SIGHT, CELL, MODULES, TURN, crossesArc, reachOf, turnBetween, headingTo, type Cell, type Placed } from '../src/games/belt-foundry/shared';
+import { edgeOf, frontsOf, zonesOf, type Zone } from '../src/games/belt-foundry/ui/coverage';
 import { at, UNARMED } from './belt-foundry/scene';
 
 const middle = { x: 0, y: 0 };
@@ -36,19 +36,48 @@ describe('the lines around a ship', () => {
         const m = at(type, 3, -2, rot);
         const [zone] = zonesOf([m], middle);
         expect(zone).toMatchObject({ name: MODULES[type].name, reaches: [reachOf(m)], down: false });
-        honest(zone);
+        if (zone.kind !== 'shield') honest(zone);
       }
   });
-  it('are one line around guns or shields that overlap, and no line inside', () => {
-    const two = zonesOf([at('shield', 0, 0), at('shield', 0, 4)], middle)[0];
+  it('show of a shield only the edge in front, exactly where the match stops shots', () => {
+    for (const type of ['shield', 'heavyShield'] as const)
+      for (const rot of [0, 1, 2, 3] as const) {
+        const m = at(type, 3, -2, rot);
+        const [zone] = zonesOf([m], middle);
+        const [{ from, radius, heading, arc }] = zone.reaches;
+        const [line, ...more] = frontsOf(zone);
+        expect(more).toEqual([]);
+        // No walls at the sides or behind: every point is as far out as the edge is.
+        for (const p of line) expect(Math.hypot(p.x - from.x, p.y - from.y)).toBeCloseTo(radius, 6);
+        // The points of the curve are four degrees apart at most.
+        const near = (p: Cell) => Math.min(...line.map((q) => Math.hypot(p.x - q.x, p.y - q.y))) < radius * 0.036;
+        for (let i = 0; i < 360; i++) {
+          const angle = ((i + 0.5) * Math.PI) / 180;
+          const out = (r: number) => ({ x: from.x + Math.cos(angle) * r, y: from.y + Math.sin(angle) * r });
+          const stopped = !!crossesArc(out(radius * 2), from, from, radius, heading, arc);
+          expect(stopped, `${type} turned ${rot}, ${i}°`).toBe(Math.abs(turnBetween(heading, Math.round((angle * TURN) / (2 * Math.PI)))) <= arc);
+          // At its very end the line may be up to two degrees off.
+          const end = Math.abs(Math.abs(turnBetween(heading, Math.round((angle * TURN) / (2 * Math.PI)))) - arc) < TURN / 180;
+          if (!end) expect(near(out(radius)), `${type} turned ${rot}, ${i}°`).toBe(stopped);
+        }
+      }
+  });
+  it('show two shields that overlap as two edges, because each one stops shots, and the same place once', () => {
+    const two = zonesOf([at('shield', 0, 0), at('shield', 0, 4), at('shield', 0, 4)], middle)[0];
+    expect(frontsOf(two)).toHaveLength(2);
+    expect(frontsOf({ reaches: [two.reaches[0]] })[0]).toEqual(frontsOf(two)[0]);
+  });
+  it('are one line around guns that overlap, and no line inside', () => {
+    const two = zonesOf([at('beam', 0, 0), at('beam', 0, 4)], middle)[0];
     expect(two.reaches).toHaveLength(2);
     const one = honest({ ...two, reaches: [two.reaches[0]] });
-    expect(honest(two)).toBeLessThan(2 * one - 6);
+    expect(honest(two)).toBeLessThan(2 * one - 40);
     // The same place twice is the same line.
     expect(honest({ ...two, reaches: [two.reaches[0], two.reaches[0]] })).toBeCloseTo(one, 6);
     // Back to back they cover everything around.
-    const both = zonesOf([at('shield', 0, 0), at('shield', 0, 0, 2)], middle)[0];
-    expect(honest(both)).toBeCloseTo(2 * Math.PI * both.radius, 0);
+    const { from, radius } = two.reaches[0];
+    const both = { ...two, reaches: [0, TURN / 2].map((heading) => ({ from, radius, heading, arc: TURN / 4 })) };
+    expect(honest(both)).toBeCloseTo(2 * Math.PI * radius, 0);
   });
   it('tell apart what a module covers now and what it only would', () => {
     const states: [object, boolean][] = [

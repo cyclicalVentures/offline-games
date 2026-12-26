@@ -1,10 +1,13 @@
 /** The map goes on under the bar with the ship controls, and to the bottom of the screen when that is put away.
  * A turned ship is not cut off there, and a finger finds the same room as the eye.
- * BELT_SHOTS keeps the pictures. --webkit runs it in WebKit, --small or --large on one phone. */
+ * Every button of the bar shows its icon and its words on phones of all widths, also in the fullest bar.
+ * BELT_SHOTS keeps the pictures. --webkit runs it in WebKit, --small or --large on one phone, --icons only
+ * looks at the buttons. */
 import { chromium, webkit, type Page } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { action, observe, tap } from './belt-foundry-input';
 import { freeze, launch, mode, site, shot, solo } from './belt-foundry-play';
+import { viewport } from './belt-foundry-viewport';
 
 assert.equal(mode, 'dev');
 const server = await site();
@@ -34,6 +37,124 @@ const painted = (p: Page, at: { x: number; y: number }) =>
   }, at);
 const near = (a: { x: number; y: number }, b: { x: number; y: number }, by: number, what: string) =>
   assert(Math.hypot(a.x - b.x, a.y - b.y) <= by, `${what}: ${JSON.stringify(a)} and ${JSON.stringify(b)}`);
+
+/** What is wrong with the buttons: an icon or words that are missing, small, cut off or on top of each other. */
+const faults = (p: Page) =>
+  p.evaluate(() => {
+    const bad: string[] = [];
+    const bar = document.querySelector<HTMLElement>('.bf .orders')!;
+    const pads = getComputedStyle(document.querySelector('.bf .hud')!);
+    const [left, right] = [parseFloat(pads.paddingLeft) - 1, innerWidth - parseFloat(pads.paddingRight) + 1];
+    const slides = innerWidth <= 620;
+    if (!slides && bar.scrollWidth > bar.clientWidth + 1) bad.push(`the bar is ${bar.scrollWidth - bar.clientWidth} too wide`);
+    if (bar.offsetHeight > 57) bad.push('the bar is ' + bar.offsetHeight + ' high');
+    for (const b of bar.querySelectorAll<HTMLElement>('button')) {
+      if (slides) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      const name = b.dataset.do!;
+      const r = b.getBoundingClientRect();
+      const about = bar.getBoundingClientRect();
+      if (r.width < 43.9 || r.height < 43.9) bad.push(name + ' is small');
+      if (r.left < Math.max(left, about.left - 1) || r.right > Math.min(right, about.right + 1) || r.bottom > innerHeight) bad.push(name + ' is off the screen');
+      const icon = b.querySelector('svg');
+      const words = b.querySelector('span, b');
+      // Systems, Auto collect and the ways to fight are words alone, the ends of the bar are icons alone.
+      const both = !b.title && !b.matches('.systems, .tabs *, [data-do=collect]');
+      if (both && b.getAttribute('aria-label') !== words?.textContent) bad.push(name + ' is called something else');
+      if (!b.title && !words) bad.push(name + ' has no words');
+      const parts = both ? [icon, words] : [b.title ? icon : words];
+      for (const e of parts) {
+        const q = e?.getBoundingClientRect();
+        const at = q && document.elementFromPoint((q.left + q.right) / 2, (q.top + q.bottom) / 2);
+        if (!q || q.width < 16 || q.height < 13) bad.push(name + ' shows no ' + (e === icon ? 'icon' : 'words'));
+        else if (q.left < r.left + 1 || q.right > r.right - 1 || q.top < r.top + 1 || q.bottom > r.bottom - 1) {
+          // Below 620 the bar slides, and Systems is a little shorter there.
+          if (!(slides && b.matches('.systems'))) bad.push(name + ' is cut off');
+        } else if (!at || !b.contains(at)) bad.push(name + ' is covered');
+      }
+      if (both && icon && words) {
+        const [i, w] = [icon, words].map((e) => e.getBoundingClientRect());
+        if (i.bottom > w.top + 1 && i.right > w.left + 1) bad.push(name + ' has its icon on the words');
+      }
+    }
+    return bad;
+  });
+/** Width, height and what a notch takes on the left and on the right. */
+const screens = [
+  [932, 430, 0, 0],
+  [932, 430, 59, 59],
+  [915, 412, 0, 0],
+  [915, 412, 40, 0],
+  [873, 393, 0, 0],
+  [852, 393, 59, 59],
+  [851, 393, 0, 0],
+  [844, 390, 0, 0],
+  [800, 360, 0, 0],
+  [780, 360, 40, 0],
+  [740, 360, 0, 0],
+  [720, 360, 0, 0],
+  [667, 375, 0, 0],
+  [640, 360, 0, 0],
+  [568, 320, 0, 0],
+];
+async function icons() {
+  const table = await site('contract');
+  const context = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  try {
+    const p = await context.newPage();
+    const cdp = engine === chromium ? await context.newCDPSession(p) : undefined;
+    await launch(p, table.resolvedUrls!.local[0], errors);
+    await observe(p);
+    await tap(p, 'solo');
+    await tap(p, 'start');
+    await p.locator('canvas[data-surface=map]').waitFor();
+    const wrong: string[] = [];
+    const everywhere = async (scene: string) => {
+      for (const [w, h, left, right] of screens) {
+        await viewport(p, cdp, w, h, left, right);
+        await p.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        const name = [w, left ? 'notch-' : '', scene, engine.name()].join('-').replace(/--+/g, '-');
+        for (const fault of await faults(p)) wrong.push(name + ': ' + fault);
+        await shot(p, name);
+      }
+      await viewport(p, cdp, 844, 390, 0);
+    };
+    await everywhere('calm');
+    // Armed, on the way, with a dozen rooms to build.
+    await p.evaluate(async (path) => {
+      const { furnish } = await import(path);
+      const { view } = window.watchBelt;
+      furnish(view);
+      const s = view.ships[1];
+      if (!s.own) return;
+      s.still = false;
+      s.activity = 'moving';
+      for (let i = 0; i < 10; i++) s.ghosts[100 + i] = { ...s.ghosts[91], x: 6 + i };
+    }, '/tests/belt-foundry-ui-panels.ts');
+    await tap(p, 'center');
+    for (const key of ['move', 'takeAim', 'stop', 'construction', 'cargo', 'transfer', 'route']) await action(p, key).waitFor();
+    await everywhere('fight');
+    await tap(p, 'move');
+    await everywhere('move');
+    await tap(p, 'queue');
+    await action(p, 'pop').waitFor();
+    await everywhere('queue');
+    await tap(p, 'cancel');
+    await tap(p, 'takeAim');
+    await everywhere('aim');
+    await tap(p, 'cancel');
+    await p.evaluate(() => {
+      const { view } = window.watchBelt;
+      view.me.relief = view.tick + 30 * 754;
+    });
+    await tap(p, 'center');
+    await action(p, 'relief').waitFor();
+    await everywhere('rescue');
+    assert.deepEqual(wrong, []);
+  } finally {
+    await context.close();
+    await table.close();
+  }
+}
 
 async function bar(p: Page, name: (n: string) => string, height: number) {
   await tap(p, 'center');
@@ -87,7 +208,9 @@ async function bar(p: Page, name: (n: string) => string, height: number) {
   near((await look(p)).middle, low.middle, 2, 'and with it');
 }
 try {
-  const phones = process.argv.includes('--small') ? [[667, 375]] : process.argv.includes('--large') ? [[956, 440]] : [[956, 440], [667, 375]];
+  const some = ['--small', '--large'].some((flag) => process.argv.includes(flag));
+  if (!some) await icons();
+  const phones = process.argv.includes('--icons') ? [] : process.argv.includes('--small') ? [[667, 375]] : process.argv.includes('--large') ? [[956, 440]] : [[956, 440], [667, 375]];
   for (const [width, height] of phones) {
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
     let p = await context.newPage();
