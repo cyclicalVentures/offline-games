@@ -8,7 +8,7 @@ import { newMatch, assemble } from '../../src/games/belt-foundry/core/match';
 import { perform } from '../../src/games/belt-foundry/core/orders';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { handlingNow } from '../../src/games/belt-foundry/core/flight';
-import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
+import { GROWTH } from '../../src/games/belt-foundry/core/rivals/first/growth';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 
 const without = (x: number, y: number) => UNARMED.modules.filter((m) => !(m.x === x && m.y === y));

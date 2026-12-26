@@ -118,9 +118,52 @@ export const WARDEN: Placed[] = GUARD.modules;
 // Two long corridors with the rooms between them. Along the front one stand the guns with the shield in their middle,
 // and right behind it reactors, storage rooms and the cabin. Every room has a door to a corridor. Part for part the
 // same as above, corridors too. Only the heavy one has one piece of corridor more, which is 2 steel.
-// The airlock opens to the front, beside the drill.
+// The cabin is behind the quarters, and the airlock at the end of the long corridor.
 
 export const MAIN_NEW = read(`
+    QQQ
+    QQQ
+   .......
+ TT.SSSRR.DD
+ TT.SSSRR.DD
+SSS.CCQQQ.gg
+SSS.CCQQQ.bb
+222.......A
+222.SSSRR.o///
+  r.SSSRR.DD
+ TT.11333.DD
+ TT.11333.gg
+   .11333
+    11`);
+export const MAIN_HEAVY_NEW = read(`
+    QQQ
+    QQQ
+   .......DD
+ TT.SSSRR.DD
+ TT.SSSRR.GGG
+SSS.CCQQQ.GGG
+SSS.CCQQQ.bb
+222.......A
+222.SSSRR.o///
+  r.SSSRR.GGG
+ TT.11333.GGG
+ TT.11333.DD
+   .11333 DD
+    11`);
+/** Three pieces of corridor more than the other one, which is 6 steel. Everything stands where the main ship has it too. */
+export const WARDEN_NEW = read(`
+TT.
+  .CCQQQ.gg
+  .CCQQQ.bb
+  .......A
+  .SSSRR.o///
+  .SSSRR.DD
+TT.      DD`);
+
+// --- The first try, with the airlock at the bow and the cabin in front. It fights a little worse, and the game does not
+// always finish such a second ship. See new-ship.mts. ---
+
+export const MAIN_BOW = read(`
     QQQ
     QQQ
    .......
@@ -135,7 +178,7 @@ SSS.QQQCC.bb
  TT.11333.gg
    .11333
     11`);
-export const MAIN_HEAVY_NEW = read(`
+export const MAIN_HEAVY_BOW = read(`
     QQQ
     QQQ
    .......DD
@@ -150,8 +193,7 @@ SSS.QQQCC.bb
  TT.11333.DD
    .11333 DD
     11`);
-/** Three pieces of corridor more than the other one, which is 6 steel. Everything stands where the main ship has it too. */
-export const WARDEN_NEW = read(`
+export const WARDEN_BOW = read(`
 TT.
   .QQQCC.gg
   .QQQCC.bb

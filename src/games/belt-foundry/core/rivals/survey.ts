@@ -15,7 +15,7 @@ import {
   type Stock,
   type View,
 } from '../../shared';
-import { GROWTH, MOVED, SECOND_GUN, type Step } from './growth';
+import { GROWTH, SECOND_GUN, designOf, fit, type Fit, type Step } from './growth';
 import { GUARD, STEEL, wantsGuard } from './guard';
 import { AMMO, armed, inTheOpen, type War } from './war';
 
@@ -105,6 +105,9 @@ export interface Survey {
   stock: Record<Good, number>;
   /** Free slots in the storage rooms. */
   slots: number;
+  /** The plan for its main ship, and how far that has come. */
+  plan: readonly Step[];
+  fit: Fit;
   /** What is still to be built, first things first, with the bill for each. */
   steps: { step: Step; bill: Stock }[];
   /** Ore still to be found for the steps it works on now, and for the first two of them. */
@@ -151,12 +154,6 @@ export function survey(view: View, mind: Mind): Survey | null {
   for (const bot of Object.values(view.bots))
     if (bot.home.ship === id && bot.carrying && bot.carrying !== 'energy' && bot.task !== 'build')
       stock[bot.carrying.good] += bot.carrying.n;
-  const there = new Set(
-    [...Object.values(ship.modules), ...Object.values(ship.ghosts)].map((m) => `${m.type} ${m.x} ${m.y}`),
-  );
-  for (const gone of mind.scrapped) there.add(gone);
-  // What still stands where it used to be put is not built a second time.
-  for (const { type, from, to } of MOVED) if (there.has(`${type} ${from.join(' ')}`)) there.add(`${type} ${to[0]} ${to[1]}`);
   if (Object.entries(view.ships).some(([k, o]) => !o.own && !o.derelict && armed(o) && inTheOpen(view, Number(k)))) mind.met = view.tick;
   // Whoever was shot at or met somebody armed lately wants more than one gun.
   const wary = view.tick - Math.max(mind.met, ...Object.values(mind.feuds)) < WARY;
@@ -169,12 +166,11 @@ export function survey(view: View, mind: Mind): Survey | null {
     return RAW.every((g) => !needs[g] || known(view, mind, g) >= raw[g]!);
   };
   const plan = wary && affordable(bomOf('cannon', view.project)) ? [...GROWTH.slice(0, first), SECOND_GUN, ...GROWTH.slice(first)] : GROWTH;
-  const steps = plan.flatMap((step) => {
-    const modules = step.modules.filter((m) => !there.has(`${m.type} ${m.x} ${m.y}`));
-    if (!modules.length) return [];
-    const bill = modules.reduce((sum, m) => addStock(sum, bomOf(m.type, view.project)), {} as Stock);
-    return [{ step: { ...step, modules }, bill }];
-  });
+  const fitted = fit(designOf(ship), plan, mind.scrapped);
+  const steps = fitted.missing.map(({ step, modules }) => ({
+    step: { ...step, modules },
+    bill: modules.reduce((sum, m) => addStock(sum, bomOf(m.type, view.project)), {} as Stock),
+  }));
   // A second ship when there is a reason for one, and first of all what a half built one still lacks.
   if (site) {
     const bill: Stock = {};
@@ -226,7 +222,7 @@ export function survey(view: View, mind: Mind): Survey | null {
     else if (more > 0) use[g] = more;
   }
   const scarce = lost.filter((g) => whole[g]);
-  return { view, mind, id, ship, guard, site, stock, slots, steps: steps.slice(0, count), wants, soon, whole, spare, use, scarce };
+  return { view, mind, id, ship, guard, site, stock, slots, plan, fit: fitted, steps: steps.slice(0, count), wants, soon, whole, spare, use, scarce };
 }
 
 /** Bills of the first steps added up, one more step each time. */

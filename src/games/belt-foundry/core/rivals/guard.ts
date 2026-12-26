@@ -2,7 +2,6 @@ import {
   CELL,
   GOODS,
   MODULES,
-  STARTER,
   TURN,
   cosine,
   distance,
@@ -17,25 +16,21 @@ import {
   type Stock,
   type View,
 } from '../../shared';
+import { GROWTH, shipAfter, type Step } from './growth';
 import { far, homeward, isSafe, type Mind, type Survey } from './survey';
 import { unseen } from './travel';
 import { AMMO, FEUD, healthOf, progress } from './war';
 
 /**
- * A rival's second ship: the one everybody starts with, plus a gun and a shield.
- * It keeps the drill, so that it can go on as the main ship if that is lost. Nothing is in the
- * way of what the main ship builds later.
+ * A rival's second ship: the first one with a gun and a shield, and everything where the main ship has it too, so
+ * that it can go on as the main ship if that is lost.
  */
-export const GUARD: Blueprint = {
-  name: 'Warden',
-  modules: [
-    ...STARTER.modules,
-    { type: 'corridor', x: -5, y: 3, rot: 0 },
-    { type: 'corridor', x: -5, y: 4, rot: 0 },
-    { type: 'cannon', x: -7, y: 4, rot: 2 },
-    { type: 'shield', x: -6, y: 0, rot: 0 },
-  ],
-};
+const ARMED: readonly Step[] = [
+  GROWTH[0],
+  { name: 'way to the gun', modules: [{ type: 'corridor', x: 2, y: -2, rot: 0 }] },
+  ...GROWTH.filter((s) => s.name === 'a gun' || s.name === 'a shield'),
+];
+export const GUARD: Blueprint = { name: 'Warden', modules: shipAfter(ARMED) };
 /** Strength of all its modules together when it is new. */
 const WHOLE = GUARD.modules.reduce((n, m) => n + MODULES[m.type].integrity, 0);
 /** It builds no more than this many in a match, and waits this long after the last one. */

@@ -2,7 +2,7 @@ import { GOODS, MODULES, PROJECT, type Tick } from '../../src/games/belt-foundry
 import { problems } from '../../src/games/belt-foundry/core/audit';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import type { Mind } from '../../src/games/belt-foundry/core/rivals';
-import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
+import { GROWTH, shipAfter } from '../../src/games/belt-foundry/core/rivals/growth';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 
@@ -75,6 +75,13 @@ const mainOf = (state: State, seat: number) =>
   state.hulls
     .filter((h) => h.owner === seat && h.parts.length)
     .reduce<Hull | null>((best, h) => (!best || h.parts.length > best.parts.length ? h : best), null);
+
+/** How many of what a ship has once a step of the plan is complete, wherever that stands. Corridors do not count. */
+const AFTER = GROWTH.map((_, i) => {
+  const n = new Map<string, number>();
+  for (const { type } of shipAfter(GROWTH.slice(0, i + 1))) if (type !== 'corridor') n.set(type, (n.get(type) ?? 0) + 1);
+  return [...n];
+});
 
 /** Plays one match between rivals to the end and says what happened in it. */
 export function playMatch({ seed, seats = 2, minutes = 75, scale = 1, noTrade = false, meddle }: MatchPlan): MatchReport {
@@ -172,9 +179,10 @@ export function playMatch({ seed, seats = 2, minutes = 75, scale = 1, noTrade = 
         const cutting = main.parts.some((p) => p.type === 'drill' && p.dig);
         if (cutting) t.cutting++;
         else if (main.route.length) t.flying++;
-        GROWTH.forEach(({ modules }, i) => {
-          if (t.steps[i] === null && modules.every((m) => main.parts.some((p) => p.type === m.type && p.x === m.x && p.y === m.y)))
-            t.steps[i] = state.tick;
+        const has = new Map<string, number>();
+        for (const { type } of main.parts) has.set(type, (has.get(type) ?? 0) + 1);
+        AFTER.forEach((all, i) => {
+          if (t.steps[i] === null && all.every(([type, n]) => (has.get(type) ?? 0) >= n)) t.steps[i] = state.tick;
         });
       }
       const { fills } = state.accounts[corp.seat];

@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { inspect, type Placed } from '../../src/games/belt-foundry/shared';
 import { problems } from '../../src/games/belt-foundry/core/audit';
-import { newMind } from '../../src/games/belt-foundry/core/rivals';
+import { newMind } from '../../src/games/belt-foundry/core/rivals/first';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
 import { Scene, at, UNARMED } from './scene';
 

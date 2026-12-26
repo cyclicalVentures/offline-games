@@ -29,10 +29,10 @@ Every room of every one of them has a door to the main corridors, so bots reach 
  r.......gg                .......
   .SSSRRDD               TT.SSSRR.DD
 TT.SSSRRDD               TT.SSSRR.DD
-TT.QQQCCbb              SSS.QQQCC.gg
- /.QQQCC.DD             SSS.QQQCC.bb
- o.......DD             222.......o///
- /.RRSSSA/              222.SSSRR.A
+TT.QQQCCbb              SSS.CCQQQ.gg
+ /.QQQCC.DD             SSS.CCQQQ.bb
+ o.......DD             222.......A
+ /.RRSSSA/              222.SSSRR.o///
 TT.RRSSS                  r.SSSRR.DD
 TT.1111gg                TT.11333.DD
   .1111.                 TT.11333.gg

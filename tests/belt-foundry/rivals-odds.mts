@@ -16,7 +16,7 @@ import { TUNING, foresee, type Tuning } from './lab/foresee';
 import { named, outfit, type Mix } from './lab/mixes';
 import { PLANS } from './lab/players';
 import { interval, option, range, runAll, table, work } from './lab/pool';
-import { MAIN, MAIN_HEAVY, MAIN_HEAVY_NEW, MAIN_NEW, WARDEN, WARDEN_NEW, cost } from './lab/ships';
+import { MAIN, MAIN_HEAVY, MAIN_HEAVY_NEW, MAIN_NEW, WARDEN, WARDEN_NEW, cost, wrong } from './lab/ships';
 
 interface Job {
   seed: number;
@@ -31,8 +31,10 @@ interface Answer extends DuelReport {
   names: [string, string];
   looks: { we: Look; they: Look; odds: number }[];
 }
-const grown = (until: string) => [...STARTER.modules, ...GROWTH.slice(0, GROWTH.findIndex((s) => s.name === until) + 1).flatMap((s) => s.modules)];
-const armedPlan = (p: (typeof PLANS)[keyof typeof PLANS]) => [...STARTER.modules, ...p.steps.slice(0, p.steps.findIndex((s) => s.name === p.armed) + 1).flatMap((s) => s.modules)];
+/** Two steps may both name a piece of corridor. It is there once. */
+const once = (modules: Placed[]) => modules.filter((m, i) => modules.findIndex((o) => o.type === m.type && o.x === m.x && o.y === m.y) === i);
+const grown = (until: string) => once([...STARTER.modules, ...GROWTH.slice(0, GROWTH.findIndex((s) => s.name === until) + 1).flatMap((s) => s.modules)]);
+const armedPlan = (p: (typeof PLANS)[keyof typeof PLANS]) => once([...STARTER.modules, ...p.steps.slice(0, p.steps.findIndex((s) => s.name === p.armed) + 1).flatMap((s) => s.modules)]);
 const READY: Record<string, Placed[]> = {
   'rival with one gun': grown('a gun'),
   'rival with a gun and a shield': grown('a shield'),
@@ -79,6 +81,7 @@ function oddsNow(a: ShipView, b: ShipView) {
   const [x, y] = [force([a]), force([b])];
   return (through(x.hits, y.shields) * x.takes) / Math.max(1, through(y.hits, x.shields) * y.takes);
 }
+for (const [name, modules] of Object.entries(READY)) if (wrong(modules).length) throw Error(`${name}: ${wrong(modules).join(', ')}`);
 function play({ seed, ways }: Job): Answer {
   const roll = dice(seed * 31 + 7);
   let a = someShip(roll),

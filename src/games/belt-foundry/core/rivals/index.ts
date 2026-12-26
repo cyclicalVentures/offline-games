@@ -2,7 +2,7 @@ import type { Command, View } from '../../shared';
 import { perform } from '../orders';
 import { viewFor } from '../seat';
 import type { State } from '../state';
-import { build, recipes, scrap, settings, tidy } from './factory';
+import { build, recipes, scrap, settings } from './factory';
 import * as first from './first';
 import { escort, layOut } from './guard';
 import { newMind, survey, type Mind } from './survey';
@@ -52,7 +52,7 @@ export function decide(view: View, mind: Mind): Command[] {
     ...settings(s),
     ...recipes(s),
     // Two designs for one ship at a time would undo each other.
-    ...(off ?? tidy(s) ?? build(s)),
+    ...(off ?? build(s)),
     ...layOut(s),
     ...fight,
     ...(busy || off ? [] : travel(s)),

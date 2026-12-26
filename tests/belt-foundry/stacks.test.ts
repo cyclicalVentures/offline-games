@@ -12,7 +12,7 @@ import {
   type OwnShipView,
   type Rot,
 } from '../../src/games/belt-foundry/shared';
-import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
+import { GROWTH } from '../../src/games/belt-foundry/core/rivals/first/growth';
 import { stackOf } from '../../src/games/belt-foundry/core/store';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { crewPose } from '../../src/games/belt-foundry/ui/crew-art';

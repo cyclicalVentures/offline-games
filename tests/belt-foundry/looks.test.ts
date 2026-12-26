@@ -4,7 +4,7 @@ import { claimsOf, takeable } from '../../src/games/belt-foundry/core/claims';
 import { crewOf } from '../../src/games/belt-foundry/core/staff';
 import { isFree } from '../../src/games/belt-foundry/core/looks';
 import { planOf } from '../../src/games/belt-foundry/core/hull';
-import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
+import { GROWTH } from '../../src/games/belt-foundry/core/rivals/first/growth';
 import type { Job, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { Scene, g, overlooked, UNARMED } from './scene';

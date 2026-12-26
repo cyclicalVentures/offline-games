@@ -7,7 +7,7 @@
 import { UNARMED } from './unarmed';
 import { CELL, GOODS, MADE, RECIPES, type Good, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
 import { assemble, newMatch } from '../../src/games/belt-foundry/core/match';
-import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
+import { GROWTH } from '../../src/games/belt-foundry/core/rivals/first/growth';
 import type { Bot, Job, State } from '../../src/games/belt-foundry/core/state';
 import { assign } from '../../src/games/belt-foundry/core/crew';
 import { step } from '../../src/games/belt-foundry/core/step';

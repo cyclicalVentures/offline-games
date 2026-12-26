@@ -2,16 +2,17 @@ import { describe, expect, it, vi } from 'vitest';
 import { CELL, addStock, bomOf, isProject, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
 import { pour } from '../../src/games/belt-foundry/core/bag';
 import { newMind, type Mind } from '../../src/games/belt-foundry/core/rivals';
-import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
+import { GROWTH, shipAfter } from '../../src/games/belt-foundry/core/rivals/growth';
 import { GUARD } from '../../src/games/belt-foundry/core/rivals/guard';
 import { makeAsteroid, oreIn } from '../../src/games/belt-foundry/core/rocks';
 import { streamSeed } from '../../src/games/belt-foundry/core/random';
 import { hullsOf } from '../../src/games/belt-foundry/core/hull';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
-import { Scene, UNARMED } from './scene';
+import { Scene } from './scene';
 
 vi.setConfig({ testTimeout: 30_000 });
-const grown = (steps: number): Placed[] => [...UNARMED.modules, ...GROWTH.slice(0, steps).flatMap((s) => s.modules)];
+/** The ship a rival has after so many steps of its plan. The first ship is not one of them. */
+const grown = (steps: number): Placed[] => shipAfter(GROWTH.slice(0, steps + 1));
 
 /** A rival alone in the open with one ship of this design, and the rocks it is given. */
 function alone(modules: Placed[], cargo: Stock, rocks: { x: number; y: number; ore: Stock; radius?: number }[] = [], y = 330) {
@@ -94,6 +95,18 @@ describe('a second ship', () => {
     expect(others(scene, ship)).toEqual([guard]);
   });
 
+  it('gets finished wherever it is laid out', () => {
+    // Its bots have to find the way out as soon as they live there, whatever was brought first.
+    for (const far of [34, 37, 40, 43]) {
+      const scene = new Scene({ players: 1 });
+      const yard = scene.ship(grown(13), { cargo: addStock({ ...bill }, { steel: 60 }) });
+      Object.assign(yard, { x: 0, y: 330 * CELL, heading: 0, collect: false });
+      scene.ok({ type: 'buildShip', near: yard.id, x: far * CELL, y: 330 * CELL, heading: 0, blueprint: GUARD });
+      const fresh = hullsOf(scene.state, 0).at(-1)!;
+      scene.until(() => !fresh.ghosts.length, 1800);
+    }
+  });
+
   it('is not built without a reason, nor when the ore for it would be missing for the project', () => {
     const calm = alone(grown(13), plenty, [...rocks, { x: 0, y: 420, ore: { ice: 5, carbon: 1 }, radius: 12 }]);
     calm.scene.run(1500);
@@ -109,15 +122,16 @@ describe('a second ship', () => {
 describe('the last few units', () => {
   it('come off the ship itself when no rock has them, and the project gets done', () => {
     const { scene, state, ship, mind } = alone(grown(15), {}, []);
-    const last = GROWTH[15].modules.find((m) => isProject(m.type))!;
+    const last = GROWTH[16].modules.find((m) => isProject(m.type))!;
     const need = addStock({}, bomOf(last.type, state.project));
-    // All of it is aboard but for the corridor to it.
+    // All of it is aboard but for two units.
+    addStock(need, { control: -2 });
     scene.give(ship, need);
     mind().shut = 1e9;
     const before = ship.parts.length;
     scene.until(() => mind().scrapped.length, 1200);
     scene.until(() => ship.parts.some((p) => p.type === last.type), 3000);
-    expect(ship.parts.length).toBeLessThan(before + GROWTH[15].modules.length);
+    expect(ship.parts.length).toBeLessThanOrEqual(before);
     scene.until(() => state.result, 1200);
     expect(state.result!.winners).toEqual([0]);
   });

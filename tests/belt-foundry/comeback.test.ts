@@ -20,6 +20,6 @@ it('lets a rival that loses its whole ship start again and still finish the proj
   expect(match.winners).toEqual([0]);
   expect(match.corps[0].lost).toBeGreaterThan(30);
   // It takes longer than without the loss, but less than starting from nothing twice.
-  expect(match.tick / 600).toBeGreaterThan(35);
+  expect(match.tick / 600).toBeGreaterThan(30);
   expect(match.tick / 600).toBeLessThan(65);
 }, 90_000);

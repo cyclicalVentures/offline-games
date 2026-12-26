@@ -14,13 +14,14 @@ import type { Placed } from '../../src/games/belt-foundry/shared';
 import { better, today, type Ways } from './lab/captains';
 import { dice, duel, type Captain, type DuelReport } from './lab/duel';
 import { interval, option, range, runAll, table, work } from './lab/pool';
-import { MAIN, MAIN_HEAVY, MAIN_HEAVY_NEW, MAIN_NEW, WARDEN, WARDEN_NEW } from './lab/ships';
+import { MAIN, MAIN_BOW, MAIN_HEAVY, MAIN_HEAVY_BOW, MAIN_HEAVY_NEW, MAIN_NEW, WARDEN, WARDEN_BOW, WARDEN_NEW } from './lab/ships';
 import { onPaper, shuffle } from './lab/shuffle';
 
 const SETS: Record<string, Record<string, Placed[]>> = {
-  light: { now: MAIN, new: MAIN_NEW },
-  heavy: { now: MAIN_HEAVY, new: MAIN_HEAVY_NEW },
-  second: { now: WARDEN, new: WARDEN_NEW },
+  // `bow` was the first try at a new arrangement.
+  light: { now: MAIN, new: MAIN_NEW, bow: MAIN_BOW },
+  heavy: { now: MAIN_HEAVY, new: MAIN_HEAVY_NEW, bow: MAIN_HEAVY_BOW },
+  second: { now: WARDEN, new: WARDEN_NEW, bow: WARDEN_BOW },
 };
 const way = (w: Partial<Ways>): (() => Captain) => better({ ready: false, aim: 'list', off: 'today', ...w });
 /**
