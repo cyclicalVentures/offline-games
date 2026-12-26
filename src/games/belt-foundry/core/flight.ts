@@ -476,7 +476,12 @@ function cruise(
   const top = Math.max(CELL, Math.min(TOP_SPEED, ahead * DRAG) * 0.96);
   const room = Math.max(0, far - (arrive ? 1 : 3) * CELL);
   // Either slow down with the weak push backwards, or turn round first and use the strong one.
-  const flip = turn ? 2 * Math.sqrt(TURN / 2 / (turn * 0.55)) : 0;
+  const round = (turn: number) => (turn ? 2 * Math.sqrt(TURN / 2 / (turn * 0.55)) : 0);
+  const flip = round(turn);
+  // One that hardly turns without moving, like with a single big thruster at the back. It drifts to a stop sooner than it gets round.
+  const clean = cleanOf(hull, handling);
+  const clumsy = clean.turn < turn * 0.4;
+  if (clumsy && round(clean.swerve) > DRAG * 1.2) mayFlip = false;
   const weak = Math.max(100, astern * REACH.brake);
   const gently = arrive ? Math.sqrt(arrive * arrive + 2 * Math.max(200, astern * CARE) * room) : easing(far, weak, REACH.keen);
   const hard = mayFlip
@@ -499,8 +504,8 @@ function cruise(
     heading = final;
   // Turning hard also pushes. With the nose far off that would carry it further the wrong way.
   const off = Math.abs(turnBetween(hull.heading, heading));
-  // One that hardly turns without moving, like with a single big thruster at the back, turns first and pushes then.
-  if (off > TURN / 12 && cleanOf(hull, handling).turn < turn * 0.4) {
+  // It turns first and pushes then.
+  if (clumsy && off > TURN / 12) {
     const share = Math.min(1, astern / Math.max(1, distance(0, 0, ax, ay)));
     return { ax: ax * share, ay: ay * share, heading, swerve: true };
   }
