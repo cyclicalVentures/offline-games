@@ -1,9 +1,11 @@
 /** Painting rooms and moving several together in the ship builder, with real touch points in both engines.
  * See belt-foundry-touch.ts for what these touches prove and what they do not: no real phone was used.
- * BELT_SHOTS keeps pictures. ENGINE=webkit, WIDTH=568 or PART=paint,select,damaged,kept,big runs a part of it. */
+ * BELT_SHOTS keeps pictures. ENGINE=webkit, WIDTH=568 or PART=hold,paint,select,damaged,kept,big runs a part of it,
+ * HAND=corridor or quarters one half of `hold`. */
 import { chromium, webkit, type Page } from 'playwright-core';
 import assert from 'node:assert/strict';
-import { boxOf, choked, type ModuleType } from '../src/games/belt-foundry/shared';
+import { boxOf, choked, type Cell, type ModuleType } from '../src/games/belt-foundry/shared';
+import { HOLD } from '../src/games/belt-foundry/ui/manipulate';
 import { intersects, type Piece } from '../src/games/belt-foundry/ui/plan';
 import { action, grid, observe, pieces, reveal, tap } from './belt-foundry-input';
 import { launch, mode, site, shot, solo } from './belt-foundry-play';
@@ -29,6 +31,194 @@ async function setUp(p: Page) {
   };
   const added = async () => (await pieces(p)).slice(base.length);
   return { f, base, settle, added };
+}
+
+/** With a part in the hand a drag moves the view. Only a finger that rests first paints, and only until it is lifted. */
+async function hold(p: Page, name: string) {
+  const { f, base, settle, added } = await setUp(p);
+  await tap(p, 'outGrid');
+  await tap(p, 'outGrid');
+  const ring = p.locator('.brush-ring');
+  const armed = () => ring.isVisible();
+  const at = (x: number, y: number) => grid(p, x, y);
+  const size = await cell(p);
+  /** The view moved by this much, nothing was laid, and nothing comes a moment later either. */
+  const only = async (what: string, from: Cell, by: Cell) => {
+    await wait(HOLD + 200);
+    const now = await at(-8, -4);
+    assert(Math.abs(now.x - from.x - by.x) < 2 && Math.abs(now.y - from.y - by.y) < 2, `${what}: moved ${now.x - from.x},${now.y - from.y} instead of ${by.x},${by.y}`);
+    await settle(base, what);
+    assert.deepEqual((await history(p))[0], 0, what);
+    assert(!(await armed()), what + ': no ring');
+  };
+  for (const type of ['corridor', 'quarters'] as const) {
+    if (process.env.HAND && process.env.HAND !== type) continue;
+    if (await action(p, 'clearTool').count()) await tap(p, 'clearTool');
+    await tap(p, 'part:' + type);
+    const stays = type === 'corridor';
+    const where = type + ' ' + name;
+
+    // Drags of every speed move the view. The second one is quicker than the first can be told from a hold.
+    for (const [steps, by] of [
+      [4, { x: 44, y: 30 }],
+      [2, { x: -44, y: -30 }],
+      [3, { x: 0, y: 40 }],
+      [1, { x: 0, y: -40 }],
+    ] as const) {
+      const from = await at(-8, -4);
+      await f.down(from);
+      await f.slide({ x: from.x + by.x, y: from.y + by.y }, steps);
+      assert(!(await armed()), where + ': a drag does not paint');
+      await f.up();
+      await only(`${where}: a drag in ${steps} steps`, from, by);
+    }
+    // Moved, then rested on the way: it stays a drag.
+    let from = await at(-8, -4);
+    await f.down(from);
+    await f.slide({ x: from.x + 30, y: from.y }, 4);
+    await wait(HOLD * 2);
+    assert(!(await armed()), where + ': resting later does not count');
+    await f.slide({ x: from.x, y: from.y }, 4);
+    await f.up();
+    await only(where + ': a drag that rests on the way', from, { x: 0, y: 0 });
+
+    // Rest, with a finger that trembles a little. The ring says that it paints now.
+    const a = await at(-8, -4);
+    await f.down(a);
+    await wait(120);
+    assert(!(await armed()), where + ': not yet');
+    await f.slide({ x: a.x + 4, y: a.y - 3 }, 3);
+    await wait(HOLD + 60);
+    assert(await armed(), where + ': now it paints');
+    await shot(p, name + '-hold-armed-' + type);
+    const b = await at(-3, -4);
+    const box = (await ring.boundingBox())!;
+    assert(Math.abs(box.x + box.width / 2 - a.x - 4) < 2 && box.width >= 80, 'around the finger, wider than it: ' + JSON.stringify([box, a]));
+    await settle(base, 'nothing is laid before letting go');
+    await f.slide(b, 3);
+    await shot(p, name + '-hold-painting-' + type);
+    await f.up();
+    assert(!(await armed()), where + ': over when the finger is lifted');
+    const laid = await added();
+    assert(laid.length >= (stays ? 6 : 2), where + ': painted ' + laid.length);
+    assert.deepEqual(await at(-3, -4), b, 'painting does not move the view');
+    // The very next drag moves the view again, and lays nothing.
+    const now = await pieces(p);
+    const c = await at(-6, -6);
+    await f.down(c);
+    await f.slide({ x: c.x + 40, y: c.y }, 8);
+    await f.slide(c, 8);
+    await f.up();
+    await wait(HOLD + 200);
+    await settle(now, where + ': a drag after painting');
+    assert.deepEqual(await history(p), [1, 0]);
+    await tap(p, 'undo');
+    await settle(base, where + ': one step');
+
+    // A tap lays one, also a slow one.
+    for (const ms of [0, 200]) {
+      if (!(await action(p, 'clearTool').count())) await tap(p, 'part:' + type);
+      await f.down(await at(-8, -4));
+      await wait(ms);
+      await f.up();
+      assert.equal((await added()).length, 1, `${where}: a tap of ${ms} ms lays one`);
+      assert.equal(await action(p, 'clearTool').count(), stays ? 1 : 0, 'corridors stay in the hand');
+      await wait(HOLD + 100);
+      assert.equal((await added()).length, 1, 'and no other one follows');
+      await tap(p, 'undo');
+      await settle(base, 'one step');
+    }
+    if (!(await action(p, 'clearTool').count())) await tap(p, 'part:' + type);
+
+    // A second finger, before and after the ring, zooms. Neither lays anything, also not when one of them stays longer.
+    for (const [when, ms] of [
+      ['before', 100],
+      ['after', HOLD + 150],
+    ] as const) {
+      const scale = await cell(p);
+      const [one, two] = [await at(-7, -4), await at(-3, -4)];
+      await f.down(one);
+      await wait(ms);
+      assert.equal(await armed(), when === 'after');
+      await f.join(two);
+      await wait(HOLD + 100);
+      assert(!(await armed()), where + ': no ring with two fingers');
+      await f.slide([{ x: one.x - 24, y: one.y }, { x: two.x + 24, y: two.y }], 6);
+      await f.lift(1);
+      await wait(HOLD + 100);
+      await f.slide({ x: one.x - 60, y: one.y }, 4);
+      await f.up();
+      await wait(HOLD + 100);
+      assert((await cell(p)) > scale, `${where}: zooms, second finger ${when} the ring`);
+      await settle(base, `${where}: second finger ${when} the ring`);
+      assert(!(await armed()));
+      await tap(p, 'fitGrid');
+      await tap(p, 'outGrid');
+      await tap(p, 'outGrid');
+    }
+
+    // A busy phone hears of the touch late. The hold still counts from when the finger came down, and a swipe is none.
+    for (const [rest, busy] of [
+      [HOLD + 150, 300],
+      [60, 180],
+    ]) {
+      const [one, two] = [await at(-8, -4), await at(-4, -4)];
+      const over = p.evaluate((ms) => {
+        const start = performance.now();
+        while (performance.now() - start < ms);
+      }, busy);
+      await wait(15);
+      const down = f.down(one);
+      await wait(rest);
+      await f.slide(two, 5);
+      await Promise.all([over, down]);
+      await f.up();
+      const held = rest > HOLD;
+      await wait(HOLD + 100);
+      assert.equal((await pieces(p)).length > base.length, held, `${where}: the page was busy, the finger rested ${rest} ms`);
+      if (held) await tap(p, 'undo');
+      await settle(base, `${where}: the page was busy, as before`);
+      await tap(p, 'fitGrid');
+      await tap(p, 'outGrid');
+      await tap(p, 'outGrid');
+      if (!(await action(p, 'clearTool').count())) await tap(p, 'part:' + type);
+    }
+
+    // The phone takes the touch away, the app goes to the back, loses the focus or turns, or a wheel scrolls.
+    const ends: [string, () => Promise<unknown>][] = [
+      ['taken away', () => f.lose()],
+      ['another app', async () => (await background(p, true), await wait(HOLD + 100), await background(p, false))],
+      ['focus lost', () => p.evaluate(() => dispatchEvent(new Event('blur')))],
+      ['turned', () => p.evaluate(() => dispatchEvent(new Event('resize')))],
+      ['a wheel', () => p.evaluate(() => document.querySelector('.drydock canvas')!.dispatchEvent(new WheelEvent('wheel', { deltaY: 0, cancelable: true, clientX: 400, clientY: 200 })))],
+    ];
+    for (const [what, end] of ends)
+      for (const ms of [100, HOLD + 150]) {
+        const one = await at(-7, -4);
+        await f.down(one);
+        await wait(ms);
+        await end();
+        assert(!(await armed()), `${where}: ${what} takes the ring away`);
+        await wait(HOLD + 100);
+        assert(!(await armed()), `${where}: ${what}, and it does not come back`);
+        if (what !== 'taken away') {
+          await f.slide({ x: one.x + 40, y: one.y }, 4);
+          await f.up();
+        }
+        await settle(base, `${where}: ${what} after ${ms} ms`);
+        assert.equal(await action(p, 'clearTool').count(), 1, 'the part is still in the hand');
+      }
+  }
+  if (await action(p, 'clearTool').count()) await tap(p, 'clearTool');
+  await tap(p, 'fitGrid');
+  // Nothing in the hand: a room moves at once, without a rest, as before.
+  const room = base.find((m) => m.type === 'storage')!;
+  const from = await at(room.x, room.y);
+  await f.drag(from, { x: from.x, y: from.y + 3 * (await cell(p)) });
+  await settle(base.map((m) => (m.type === 'storage' ? { ...m, y: m.y + 3 } : m)), 'a room is dragged at once');
+  await tap(p, 'undo');
+  await settle(base, 'and back');
+  assert(size > 0);
 }
 
 async function paint(p: Page, name: string) {
@@ -59,7 +249,7 @@ async function paint(p: Page, name: string) {
   ] as [string, number, [number, number][]][]) {
     await pick('corridor');
     const points = await Promise.all(way.map(([x, y]) => at(x, y)));
-    await f.down(points[0]);
+    await f.rest(points[0]);
     for (const next of points.slice(1)) await f.slide(next, steps);
     assert.match(await says(p), /^\d+ × Corridor · \d+ steel/, 'counts while the finger goes');
     await shot(p, name + '-paint-' + what.replaceAll(' ', '-'));
@@ -81,7 +271,7 @@ async function paint(p: Page, name: string) {
   await pick('quarters');
   await tap(p, 'rotate');
   const { w } = boxOf({ type: 'quarters', x: 0, y: 0, rot: 1 });
-  await f.down(await at(-9, -4));
+  await f.rest(await at(-9, -4));
   await f.slide(await at(-9 + 2 * w, -4), 4);
   await shot(p, name + '-paint-rooms');
   await f.up();
@@ -101,7 +291,7 @@ async function paint(p: Page, name: string) {
 
   // Across the ship: what stands there stays, and the rest is laid.
   await pick('corridor');
-  await f.down(await at(-5, 0));
+  await f.rest(await at(-5, 0));
   await f.slide(await at(5, 0), 6);
   assert.match(await says(p), /left out/);
   await shot(p, name + '-paint-across');
@@ -115,11 +305,11 @@ async function paint(p: Page, name: string) {
   // The phone takes the touch away, a second finger comes down, or another app opens: nothing is laid.
   await pick('corridor');
   const [a, b] = [await at(-8, -4), await at(-4, -4)];
-  await f.down(a);
+  await f.rest(a);
   await f.slide(b);
   await f.lose();
   await settle(base, 'the phone took the touch away');
-  await f.down(a);
+  await f.rest(a);
   await f.slide(b);
   await background(p, true);
   await wait(50);
@@ -185,7 +375,7 @@ async function big(p: Page, name: string) {
   await tap(p, 'part:corridor');
   const began = Date.now();
   await spoil(async () => {
-    await f.down(a);
+    await f.rest(a);
     await f.slide(b, 6);
   }, 'painting');
   await wait(300);
@@ -339,7 +529,7 @@ async function kept(p: Page) {
   await tap(p, 'outGrid');
   await tap(p, 'outGrid');
   await tap(p, 'part:corridor');
-  await f.drag(await grid(p, -8, -5), await grid(p, -5, -4));
+  await f.paint(await grid(p, -8, -5), await grid(p, -5, -4));
   await tap(p, 'clearTool');
   assert.equal((await pieces(p)).length, base.length + 5);
   await tap(p, 'select');
@@ -356,7 +546,7 @@ async function kept(p: Page) {
   const plain = (list: Piece[]) => JSON.parse(JSON.stringify(list));
   assert.deepEqual(plain(await pieces(p)), plain(now), 'the same after closing the builder');
   await tap(p, 'materials');
-  await tap(p, 'resetPlan');
+  await tap(p, 'resetPlan', '.panels');
   await tap(p, 'yes');
 }
 
@@ -401,6 +591,7 @@ try {
           await solo(p, 7, 0);
           await tap(p, 'build');
           await reveal(p, 'category:Structure', 'category:Bots');
+          if (wants('hold')) await hold(p, name);
           if (wants('paint')) await paint(p, name);
           if (wants('select')) await select(p, name);
           if (wants('kept')) await kept(p);

@@ -211,7 +211,7 @@ try {
   await capture('drill');
   await key('close');
   await key('race');
-  assert.match(await p.locator('.sheet').innerText(), /same hull/);
+  assert.match(await p.locator('.sheet').innerText(), /three rooms on one ship/);
   await key('close');
   await key('route');
   await key('stance:hold');

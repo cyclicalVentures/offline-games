@@ -1,6 +1,6 @@
-import { boxOf, spotIn, type Blocker, type Good, type OwnModuleView } from '../shared';
-import { box, brass, coral, disc, frost, ink, lettering, line, packet, poly, print, trim, type Pen } from './atlas';
-import { lookOf } from './workshops';
+import { MODULES, boxOf, quiet, reasonsOf, spotIn, type Blocker, type Good, type OwnModuleView, type Spot } from '../shared';
+import { box, brass, coral, deckFont, disc, frost, ink, lettering, line, mint, packet, poly, print, trim, type Pen } from './atlas';
+import { TRAY, lookOf } from './workshops';
 
 /** Help is on the way, waits for a free bot, or there is none. The same colors in the world and in the text. */
 export type Hope = 'coming' | 'waiting' | 'none';
@@ -9,9 +9,6 @@ export function hopeOf(b: Blocker): Hope {
   return help === 'coming' || help === 'waiting' ? help : 'none';
 }
 const colors: Record<Hope, string> = { coming: frost, waiting: brass, none: coral };
-
-/** Reasons that are no trouble. The room could work, there is just nothing to do. */
-export const quiet = (b: Blocker) => b.code === 'stockTarget' || b.code === 'noTarget';
 
 type Mark =
   | 'energy'
@@ -24,21 +21,28 @@ type Mark =
   | 'ship'
   | 'command'
   | 'exhaust'
+  | 'limit'
   | { good: Good; full?: true };
 export interface Sign {
   mark: Mark;
   color: string;
+  /** Written below the sign close up. */
+  note?: string;
 }
-/** What a room lacks, most important first. Nothing for a room that runs or could run. */
+/** What a room lacks, or that it made as much as you asked for. Nothing for a room that runs or could run. */
 export function signsOf(m: OwnModuleView): Sign[] {
-  if (m.status.state !== 'blocked') return [];
   const list = new Map<string, Sign>();
   const add = (mark: Mark, color: string) => {
     const key = typeof mark === 'string' ? mark : mark.good + (mark.full ?? '');
     if (!list.has(key)) list.set(key, { mark, color });
   };
-  for (const b of m.status.blockers) {
-    if (quiet(b)) continue;
+  for (const b of reasonsOf(m)) {
+    if (b.code === 'noTarget') continue;
+    if (b.code === 'stockTarget') {
+      // Switched off by hand, it would not go on below the limit either.
+      if (m.status.blockers.every((o) => o.code !== 'off')) list.set('limit', { mark: 'limit', color: mint, note: b.have + '/' + b.limit });
+      continue;
+    }
     const color = b.code === 'off' ? trim : colors[hopeOf(b)];
     if (b.code === 'noEnergy') add('energy', color);
     else if (b.code === 'noMaterial') add({ good: b.good }, color);
@@ -109,6 +113,11 @@ function symbol(c: Pen, mark: Mark, color: string) {
     case 'ship':
       poly(c, '#7fd0ff', 0.4, 0, -0.32, -0.32, -0.16, 0, -0.32, 0.32);
       break;
+    case 'limit':
+      // As much as was asked for: a tick right under the line.
+      line(c, color, 0.13, -0.4, -0.36, 0.4, -0.36);
+      line(c, '#f2fffb', 0.17, -0.31, 0.08, -0.08, 0.32, 0.34, -0.14);
+      break;
     case 'exhaust':
       // A bell with a bar right behind it.
       poly(c, '#7794a5', 0.4, -0.15, 0.4, 0.15, -0.02, 0.3, -0.02, -0.3);
@@ -118,6 +127,30 @@ function symbol(c: Pen, mark: Mark, color: string) {
       c.scale(0.05, 0.05);
       print(c, 0, 0.6, '!', color, lettering.emphasis);
   }
+}
+
+/**
+ * Where a few letters go that belong to the first of these signs: on its upper or its lower edge, wherever they cover the
+ * least of the product, the bins, the bots at work and the other signs. In points from the middle of the sign, as the
+ * screen stands. The signs are in cells of the ship, `size` and the width `w` of the letters in points.
+ */
+function beside(m: OwnModuleView, [sign, ...others]: Spot[], s: number, turn: number, size: number, w: number): [number, number] {
+  const look = lookOf(m.type);
+  const keep = [
+    ...(look?.product ? [{ at: look.product, r: TRAY / 100 }] : []),
+    ...(look?.bins ?? []).map((at) => ({ at, r: 0.21 })),
+    ...(MODULES[m.type].posts ?? []).map((at) => ({ at, r: 0.36 })),
+  ].map(({ at, r }) => ({ at: spotIn(m, at), r }));
+  for (const at of others) keep.push({ at, r: (size * 0.66) / s });
+  const around = keep.map(({ at, r }) => {
+    const [x, y] = [(at.x - sign.x) * s, (at.y - sign.y) * s];
+    return { x: x * Math.cos(turn) - y * Math.sin(turn), y: x * Math.sin(turn) + y * Math.cos(turn), r: r * s };
+  });
+  const edge = size * 0.66 + 2.5;
+  const covered = ([x, y]: [number, number]) =>
+    around.reduce((sum, k) => sum + Math.max(0, k.r - Math.hypot(Math.max(0, Math.abs(k.x - x) - w / 2), Math.max(0, Math.abs(k.y - y) - 6.5))), 0);
+  const places = [-1, 1].flatMap((side) => [0, 1, -1, 2, -2].map((aside): [number, number] => [aside * size * 0.4, side * edge]));
+  return places.reduce((best, place) => (covered(place) < covered(best) - 0.5 ? place : best));
 }
 
 /**
@@ -135,14 +168,13 @@ export function drawSigns(c: Pen, rooms: Iterable<OwnModuleView>, s: number, tur
     let x = (b.x + b.w / 2) * s,
       y = (b.y + b.h / 2) * s;
     if (!signs.length) {
-      // Close up, a small mark tells why an idle machine rests.
-      const why = s >= 44 && m.status.blockers.find(quiet);
-      if (why) {
+      // Close up, a small mark tells that an idle machine has nothing to do.
+      if (s >= 44 && m.status.blockers.some(quiet)) {
         c.save();
         c.translate((b.x + 0.24) * s, (b.y + 0.24) * s);
         c.rotate(-turn);
         disc(c, 0, 0, 9, ink + 'c0');
-        print(c, 0, 0, why.code === 'stockTarget' ? '✓' : '–', trim, lettering.label);
+        print(c, 0, 0, '–', trim, lettering.label);
         c.restore();
       }
       continue;
@@ -162,12 +194,14 @@ export function drawSigns(c: Pen, rooms: Iterable<OwnModuleView>, s: number, tur
     const step = size * 1.16;
     const most = Math.max(1, Math.min(3, Math.floor((Math.sqrt(b.w * b.h) * s * 1.15) / step)));
     const shown = signs.slice(0, most);
-    c.save();
-    c.translate(x, y);
-    shown.forEach(({ mark, color }, i) => {
+    const place = (i: number) => {
       const along = (i - (shown.length - 1) / 2) * step;
+      return { x: x + Math.cos(row) * along, y: y + Math.sin(row) * along };
+    };
+    shown.forEach(({ mark, color }, i) => {
+      const at = place(i);
       c.save();
-      c.translate(Math.cos(row) * along, Math.sin(row) * along);
+      c.translate(at.x, at.y);
       c.rotate(-turn);
       // Trouble nobody is taking care of beats a little.
       const beat = color === coral ? 1 + 0.05 * Math.sin(tick * 0.45) : 1;
@@ -188,6 +222,18 @@ export function drawSigns(c: Pen, rooms: Iterable<OwnModuleView>, s: number, tur
       symbol(c, mark, color);
       c.restore();
     });
+    const noted = shown.findIndex((sign) => sign.note),
+      note = s >= 30 && shown[noted]?.note;
+    if (!note) continue;
+    const at = place(noted);
+    c.save();
+    c.translate(at.x, at.y);
+    c.rotate(-turn);
+    c.font = deckFont(lettering.compact);
+    const w = c.measureText(note).width + 8;
+    const [left, up] = beside(m, [at, ...shown.flatMap((_, i) => (i === noted ? [] : place(i)))].map((p) => ({ x: p.x / s, y: p.y / s })), s, turn, size, w);
+    box(c, left - w / 2, up - 6.5, w, 13, ink, 4);
+    print(c, left, up, note, mint, lettering.compact);
     c.restore();
   }
 }

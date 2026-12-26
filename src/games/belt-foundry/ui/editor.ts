@@ -107,6 +107,8 @@ export class Editor {
   private hint = '';
   /** Picture of the part in the hand, for as long as it is not on the grid or a finger hides it. */
   private hand: HTMLElement;
+  /** Around the finger for as long as it paints. */
+  private ring: HTMLElement;
   private holding: () => boolean;
   private choice?: Piece;
   private treeKey = '';
@@ -139,6 +141,10 @@ export class Editor {
   get current() {
     return this.ghost ?? this.choice;
   }
+  /** What Delete takes away: the group, or the one room that was tapped. */
+  private get chosen(): ReadonlySet<Piece> {
+    return this.select ? this.group : new Set(this.choice && [this.choice]);
+  }
   /** The ship that is edited or builds. A design outside of a match has none. */
   get ship() {
     return this.view?.ships[this.id] as OwnShipView | undefined;
@@ -156,8 +162,9 @@ export class Editor {
     this.plan = new Plan(view ?? DRAFT + design!.id, id, kind, design?.pieces?.map(placed) ?? initial(kind, this.ship));
     if (design) this.plan.design = design.id;
     this.plan.name ||= design?.name ?? (kind === 'ship' ? 'Courier' : kind === 'station' ? 'Foundry' : this.ship!.name);
-    el.innerHTML = `<div class="drydock"><header></header><aside class="tree"></aside><div class="drawing"><canvas tabindex="0" data-surface="builder" aria-label="Edit Ship. Drag rooms to move them or drag a part here."></canvas><div class="capacity"></div><div class="paths-key"></div><output></output></div><footer></footer><div class="in-hand" hidden></div></div>`;
+    el.innerHTML = `<div class="drydock"><header></header><aside class="tree"></aside><div class="drawing"><canvas tabindex="0" data-surface="builder" aria-label="Edit Ship. Drag rooms to move them or drag a part here."></canvas><div class="capacity"></div><div class="paths-key"></div><output></output></div><footer></footer><div class="in-hand" hidden></div><i class="brush-ring" hidden></i></div>`;
     this.hand = el.querySelector('.in-hand')!;
+    this.ring = el.querySelector('.brush-ring')!;
     this.canvas = el.querySelector('canvas')!;
     const aside = el.querySelector<HTMLElement>('aside')!;
     this.holding = dragGrid(this.canvas, aside, this.cam, this, this.controller.signal);
@@ -338,8 +345,16 @@ export class Editor {
     }
     // The picture is square, with the longer side of the part from edge to edge.
     hand.style.width = hand.style.height = Math.max(w, h) * s + 'px';
-    const { left, top } = this.el.getBoundingClientRect();
+    // From the corner of the builder, which begins beside the camera of the phone.
+    const { left, top } = hand.offsetParent!.getBoundingClientRect();
     hand.style.transform = `translate(${at.x - left}px,${at.y - top}px) translate(-50%,-50%) rotate(${p.rot * 90}deg)`;
+  }
+  arm(at?: Point) {
+    const { ring } = this;
+    ring.hidden = !at;
+    if (!at) return;
+    const { left, top } = ring.offsetParent!.getBoundingClientRect();
+    ring.style.transform = `translate(${at.x - left}px,${at.y - top}px) translate(-50%,-50%)`;
   }
   commit(next: Piece[], focus?: Piece) {
     this.plan.edit(next);
@@ -478,9 +493,12 @@ export class Editor {
             );
         }
         break;
-      case 'erase':
-        if (this.choice) this.commit(this.pieces.filter((p) => p !== this.choice));
+      case 'erase': {
+        const gone = this.chosen;
+        this.group = new Set();
+        if (gone.size) this.commit(this.pieces.filter((p) => !gone.has(p)));
         break;
+      }
       case 'place':
         if (this.ghost) this.commit([...this.pieces, this.ghost], this.ghost);
         break;
@@ -601,6 +619,7 @@ export class Editor {
     const missing = this.missing;
     const home = this.kind === 'design',
       unsaved = home && this.unsaved;
+    const chosen = this.chosen.size;
     paint(
       this.el.querySelector('header')!,
       `${tool('fold', this.folded ? 'Show parts' : 'Hide parts', 'layers')}
@@ -615,14 +634,17 @@ export class Editor {
           : button('apply', this.kind === 'refit' ? 'Apply' : 'Position', 'check', this.short ? 'warn' : 'hot', !!issue || !changed || (!!ghost && !this.laid) || busy)
       }`,
     );
+    // Delete stays far from Place and Done, where a quick second tap would hit it.
     paint(
       this.el.querySelector('footer')!,
       `
-      ${this.kind === 'refit' && plan.touched && !plan.undo.length ? tool('resetPlan', 'Reset draft', 'clear', 'danger') : tool('undo', 'Undo', 'undo', '', !plan.undo.length)}${tool('redo', 'Redo', 'redo', '', !plan.redo.length)}
+      ${this.kind === 'refit' && plan.touched && !plan.undo.length ? tool('resetPlan', 'Reset draft', 'undo', 'danger') : tool('undo', 'Undo', 'undo', '', !plan.undo.length)}${tool('redo', 'Redo', 'redo', '', !plan.redo.length)}
+      ${ghost ? '' : `<button type="button" data-do="erase" class="danger" aria-label="Delete${chosen > 1 ? ` ${chosen} rooms` : ''}" ${chosen ? '' : 'disabled'}>${icon('clear')}<span>Delete</span></button>`}
       ${tool('fitGrid', 'Fit hull', 'fit')}${tool('outGrid', 'Zoom out', 'minus')}${tool('inGrid', 'Zoom in', 'plus')}
-      ${tool('pan', 'Pan', 'move', this.pan ? 'active' : '')}${tool('select', 'Select several', 'select', this.select ? 'active' : '')}<span class="grow cut">${m ? esc(MODULES[m.type].name) : this.select ? this.group.size + ' selected' : 'Drag to move'}</span>
-      ${this.select ? tool('clearGroup', 'Select none', 'close', '', !this.group.size) + button('select', 'Done', 'check', 'go') : ''}
-      ${m ? tool('partInfo:' + m.type, 'Part info', 'info') + tool('rotate', 'Rotate', 'rotate') + (ghost ? (brush(ghost.type) || this.laid ? button('clearTool', 'Done', 'check', 'go') : tool('clearTool', 'Cancel placement', 'close')) + (this.laid ? '' : button('place', 'Place', 'check', brush(ghost.type) ? '' : 'go')) : tool('erase', 'Remove', 'clear', 'danger')) : ''}`,
+      ${tool('pan', 'Pan', 'move', this.pan ? 'active' : '')}${tool('select', 'Select several', 'select', this.select ? 'active' : '')}
+      ${m ? tool('partInfo:' + m.type, 'Part info', 'info') + tool('rotate', 'Rotate', 'rotate') : ''}<span class="grow cut">${m ? esc(MODULES[m.type].name) : this.select ? chosen + ' selected' : 'Drag to move'}</span>
+      ${this.select ? tool('clearGroup', 'Select none', 'close', '', !chosen) + button('select', 'Done', 'check', 'go') : ''}
+      ${ghost ? (brush(ghost.type) || this.laid ? button('clearTool', 'Done', 'check', 'go') : tool('clearTool', 'Cancel placement', 'close')) + (this.laid ? '' : button('place', 'Place', 'check', brush(ghost.type) ? '' : 'go')) : ''}`,
     );
     this.camera();
   }
@@ -707,7 +729,7 @@ export class Editor {
     // What has to stay free, for the part in the hand and for every one with something in the way.
     const refused = new Set(this.marks.flatMap((m) => guarding(list, m)));
     for (const p of list) if (p === front || shut.has(p) || refused.has(p)) drawClearance(c, p, s, list);
-    if (front && reachOf(front)) drawReach(c, front, s, MODULES[front.type].shield ? frost : brass);
+    if (front && reachOf(front)) drawReach(c, front, s);
     else if (coverageOn() && list.length) {
       const { x, y } = pivotOf(list);
       drawCoverage(c, list.map((p) => ({ ...live(p, this.ship), ...placed(p) })), { x: x / CELL, y: y / CELL }, s, 0);
@@ -757,10 +779,10 @@ export class Editor {
       this.hint ||
       (ghost
         ? brush(ghost.type)
-          ? 'Drag to paint · Tap Done to finish'
-          : 'Tap a cell, or drag for several'
+          ? 'Tap to lay one · Hold, then drag to paint'
+          : 'Tap to place · Hold, then drag for several'
         : this.ghost
-          ? 'Drag to lay more · Tap Done to finish'
+          ? 'Hold, then drag to lay more · Done to finish'
           : this.select
             ? this.group.size
               ? 'Drag a selected room to move all of them'

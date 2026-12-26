@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BUILDABLE, GROUPS, GROUP_NAMES, MODULES, type Blocker, type ModuleType, type OwnModuleView } from '../src/games/belt-foundry/shared';
 import { newMatch } from '../src/games/belt-foundry/core/match';
 import { viewFor } from '../src/games/belt-foundry/core/seat';
-import { coral, brass, frost } from '../src/games/belt-foundry/ui/atlas';
+import { coral, brass, frost, mint } from '../src/games/belt-foundry/ui/atlas';
 import { hopeOf, signsOf } from '../src/games/belt-foundry/ui/signs';
 import { folders, pathTo, span, tree } from '../src/games/belt-foundry/ui/tree';
 
@@ -56,8 +56,8 @@ describe('the parts tree', () => {
       heavyCannon: '55 cells · 225°',
       beam: '50 cells · 160°',
       heavyBeam: '50 cells · 160°',
-      shield: 'covers 6 cells · 180°',
-      heavyShield: 'covers 12 cells · 120°',
+      shield: 'front 180° · 6 cells',
+      heavyShield: 'front 120° · 12 cells',
       storage: '',
     };
     for (const [t, text] of Object.entries(spans)) expect(span(t as ModuleType)).toBe(text);
@@ -74,7 +74,8 @@ describe('signs on rooms', () => {
   it('stay away from rooms that work or have nothing to do', () => {
     expect(signsOf(room('running'))).toEqual([]);
     expect(signsOf(room('ready', { code: 'noTarget' }))).toEqual([]);
-    expect(signsOf(room('ready', { code: 'stockTarget', good: 'steel', have: 20, limit: 20 }))).toEqual([]);
+    // At its limit a fabricator has nothing to do either, but you want to know that it was you who stopped it.
+    expect(signsOf(room('ready', { code: 'stockTarget', good: 'steel', have: 20, limit: 20 }))).toEqual([{ mark: 'limit', color: mint, note: '20/20' }]);
   });
 
   it('tell by their color whether help is coming, waits for a bot, or there is none', () => {
