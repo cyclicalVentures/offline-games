@@ -87,4 +87,4 @@ BELT_DIST=<signed 0.10.2> npx tsx scripts/e2e-belt-foundry-upgrade.ts --from=<pu
 PWA_DIST=<signed 0.10.2> npx tsx scripts/e2e-pwa-update.ts --from=<published 0.10.1>
 ```
 
-The first one is new. It leaves a match of 0.10.1 while a ship flies over several points, updates, closes the server, compares the saved match byte for byte, goes on and waits until the ship lies still in place. The second one now knows the published 0.10.1 by its hash.
+The first one is new. It leaves a match of 0.10.1 while a ship flies over several points, updates, closes the server, compares the saved match byte for byte, goes on and waits until the ship lies still in place. I tried it with an unsigned build that never left this computer: in both engines the update was installed and the match was the same byte for byte. The rest, from Resume to the ship at rest, has **not been seen to the end** yet. The second one now knows the published 0.10.1 by its hash.
