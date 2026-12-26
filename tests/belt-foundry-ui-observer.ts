@@ -191,7 +191,7 @@ const observe = {
         id: +id,
         type: m.type,
         state: m.status.state,
-        signs: signsOf(m),
+        signs: signsOf(m, game.view.tick),
         reasons: m.status.blockers.map((b) => ({ ...b, ...explain(b) })),
         ...screen('map', game.scene.cam.project(toWorld(pose, s.pivot, { x: centre.x * CELL, y: centre.y * CELL }))),
       };
