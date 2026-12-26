@@ -1,4 +1,5 @@
-import { BUNK_SPOTS, MODULES, SLOT_SPOTS, type ModuleType } from '../shared';
+import { BUNK_SPOTS, MODULES, type ModuleType } from '../shared';
+import { BAYS } from './stacks';
 import { Shop, FLOOR, HALL, navy, shadow, slate, pale, ivory, orange, gold, turquoise, ice } from './metal';
 
 const enamel = '#e5eeea',
@@ -142,26 +143,18 @@ function quarters(p: Shop) {
   p.grille(123, 92, 54, 14, 10);
 }
 function warehouse(p: Shop) {
-  // Racks match the twelve actual inventory slot centers, including on rotated rooms.
-  p.rect(4, 6, 292, 188, '#25384d', 8, 3);
-  p.rect(5, 63, 290, 74, FLOOR, 4);
-  for (const y of [63, 132]) {
-    p.rect(6, y, 288, 5, navy);
-    p.stripe(17, y, 50, 5);
-    p.stripe(234, y, 50, 5);
-    p.rect(87, y + 1, 126, 3, gold, 1);
+  // Bays painted on the floor, one around each slot. The goods come on top, see `stacks.ts`.
+  p.rect(0, 0, 300, 200, FLOOR);
+  for (const { x, y, w, h } of BAYS) {
+    const [l, t, r, b] = [x * 100, y * 100, (x + w) * 100, (y + h) * 100];
+    p.rect(l, t, w * 100, h * 100, '#678492', 4);
+    const q = 9;
+    p.stroke(
+      `M${l + 2} ${t + q}V${t + 2}H${l + q} M${r - q} ${t + 2}H${r - 2}V${t + q} M${r - 2} ${b - q}V${b - 2}H${r - q} M${l + q} ${b - 2}H${l + 2}V${b - q}`,
+      '#b9cbd0',
+      2.4,
+    );
   }
-  for (const { x, y } of SLOT_SPOTS) {
-    p.at(x * 100, y * 100, y < 1 ? 0 : Math.PI, () => {
-      p.rect(-23, -24, 46, 48, slate, 5, 3);
-      p.rect(-19, -19, 38, 37, '#183147', 4);
-      p.stroke('M-14 -13L13 13M-14 13L13 -13', '#324b5a', 3);
-      p.rect(-10, 20, 20, 4, '#aec3c1', 2);
-      for (const a of [-20, 13]) p.rect(a, -21, 7, 13, gold, 1);
-    });
-  }
-  p.rect(111, 88, 78, 24, slate, 4, 2);
-  p.grille(119, 92, 62, 16, 10);
 }
 function airlock(p: Shop) {
   p.plate(9, 13, 79, 74, steel, 12);

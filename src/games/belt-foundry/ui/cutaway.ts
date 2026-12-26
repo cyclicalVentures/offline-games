@@ -1,7 +1,7 @@
 import { damage } from './motion';
+import { drawStacks } from './stacks';
 import {
   spotIn,
-  SLOT_SPOTS,
   progressAt,
   toRadians,
   MODULES,
@@ -20,12 +20,9 @@ import {
   poly,
   packet,
   stamp,
-  print,
-  lettering,
   stockKinds,
   ink,
   mint,
-  hue,
   coral,
   brass,
   frost,
@@ -151,7 +148,8 @@ export function room(c: Pen, m: Placed, s: number, live?: RivalModuleView | OwnM
     }
   } else c.drawImage(stamp(m.type, resolution), -width / 2, -height / 2, width, height);
   c.restore();
-  if (live && live.health < 100) damage(c, live.health, w, h);
+  // Goods lie on top of the floor of a storage room, and the damage on top of the goods.
+  if (live && live.health < 100 && !('storage' in live && live.storage)) damage(c, live.health, w, h);
   c.restore();
 }
 
@@ -190,64 +188,6 @@ export class BayChanges {
   }
 }
 
-function bins(
-  c: Pen,
-  m: OwnModuleView,
-  s: number,
-  turn: number,
-  tick: number,
-  pulses?: (BayPulse | undefined)[],
-) {
-  const size = 0.43 * s;
-  m.storage?.stacks.forEach((stack, i) => {
-    const slot = SLOT_SPOTS[i],
-      p = spotIn(m, slot);
-    const change = pulses?.[i];
-    const elapsed = change ? tick - change.tick : Infinity;
-    const highlight = elapsed >= 0 && elapsed < 11 && change ? (change.received ? mint : brass) : null;
-    if (highlight) {
-      c.save();
-      c.strokeStyle = highlight;
-      c.lineWidth = Math.max(1, s * 0.05);
-      c.globalAlpha = Math.min(1, (11 - elapsed) / 4);
-      c.strokeRect((p.x - m.x - 0.235) * s, (p.y - m.y - 0.235) * s, 0.47 * s, 0.47 * s);
-      c.restore();
-    }
-    if (!stack) return;
-    const [g, n] = stack;
-    c.save();
-    c.translate((p.x - m.x) * s, (p.y - m.y) * s);
-    c.rotate(-turn);
-    // Leave empty sockets visible. Stacked packets have a second colored lip.
-    box(c, -size * 0.51, -size * 0.51, size * 1.02, size * 1.02, ink, size * 0.13);
-    if (n > 1) {
-      box(c, -size * 0.42, size * 0.28, size * 0.84, size * 0.12, hue(g), size * 0.05);
-      packet(c, g, -size * 0.07, 0, size * 0.78);
-    }
-    packet(c, g, n > 1 ? size * 0.07 : 0, -size * 0.074, size * 0.86);
-    c.restore();
-    if (s >= 28) {
-      // Separate rails on the aisle side keep the counts upright even when
-      // the hull turns, including when consecutive slots are vertical.
-      const rail = spotIn(m, { x: slot.x, y: slot.y < 1 ? 0.69 : 1.31 });
-      const font =
-        s >= 55
-          ? lettering.emphasis
-          : s >= 44
-            ? lettering.label
-            : s >= 36
-              ? lettering.grid
-              : lettering.compact;
-      const width = font * (n > 9 ? 1.42 : 0.94);
-      c.save();
-      c.translate((rail.x - m.x) * s, (rail.y - m.y) * s);
-      c.rotate(-turn);
-      box(c, -width / 2, -font * 0.53, width, font * 1.06, ink, font * 0.18);
-      print(c, 0, 0, String(n), highlight ?? '#fff', font);
-      c.restore();
-    }
-  });
-}
 function binRow(c: Pen, m: OwnModuleView, items: Good[], x: number, y: number, size: number) {
   for (const [i, g] of items.entries()) {
     packet(c, g, x + i * size, y, size);
@@ -271,22 +211,20 @@ export function readout(
   tick = 0,
   pulses?: (BayPulse | undefined)[],
 ) {
-  if (s < 14) {
-    if (s >= 6)
-      m.storage?.stacks.forEach((slot, i) => {
-        if (!slot) return;
-        const p = spotIn(m, SLOT_SPOTS[i]);
-        box(c, (p.x - 0.165) * s, (p.y - 0.165) * s, s * 0.33, s * 0.33, hue(slot[0]));
-      });
-    return;
-  }
+  if (m.storage)
+    drawStacks(c, m, s, turn, (slot) => {
+      const change = pulses?.[slot];
+      const elapsed = change ? tick - change.tick : -1;
+      if (!change || elapsed < 0 || elapsed >= 11) return null;
+      return { color: change.received ? mint : brass, alpha: Math.min(1, (11 - elapsed) / 4) };
+    });
+  if (s < 14) return;
   const b = boxOf(m),
     d = MODULES[m.type];
   const w = d.w * s,
     h = d.h * s;
   c.save();
   c.translate(m.x * s, m.y * s);
-  if (m.storage) bins(c, m, s, turn, tick, pulses);
   if (d.posts)
     for (const post of d.posts) {
       const p = spotIn(m, post);

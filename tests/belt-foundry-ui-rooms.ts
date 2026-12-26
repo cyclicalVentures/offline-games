@@ -24,6 +24,7 @@ export const ROOMY: readonly Placed[] = [
   at('corridor', 3, -3),
   at('storage', 3, -5),
   at('shield', 4, -3),
+  at('storage', -7, 4, 1),
 ].filter((m, i, all) => all.findIndex((o) => o.x === m.x && o.y === m.y) === i);
 
 export async function saveRooms() {
@@ -42,17 +43,27 @@ export async function saveRooms() {
     state.corps[0].bots = state.corps[0].bots.filter((b) => b.home === hull.id);
     const recipes: Good[] = ['steel', 'wire', 'polymer'];
     hull.parts.filter((p) => p.fab).forEach((p, i) => (p.fab!.good = GOODS.indexOf(recipes[i])));
-    const visitor = assemble(state, 1, 'Warden', GUARD.modules, { steel: 30 });
-    Object.assign(visitor, { x: first.x + 24 * CELL, y: first.y + 3 * CELL, heading: first.heading });
+    // Without thrusters it stays where it is.
+    const visitor = assemble(state, 1, 'Warden', GUARD.modules.filter((m) => m.type !== 'thruster'), { steel: 30 });
+    Object.assign(visitor, { x: first.x + 17 * CELL, y: first.y - 2 * CELL, heading: first.heading });
     for (let i = 0; i < 60; i++) game.tick();
-    // One room has a hole in it, another a few scratches.
-    for (const [type, part] of [
-      ['reactor', 0.35],
-      ['fab2', 0.6],
+    // One room has a hole in it, two others a few scratches.
+    for (const [type, part, turned] of [
+      ['reactor', 0.35, 0],
+      ['fab2', 0.6, 0],
+      ['storage', 0.6, 1],
     ] as const) {
-      const room = hull.parts.find((p) => p.type === type)!;
+      const room = hull.parts.find((p) => p.type === type && p.rot === turned)!;
       room.hp = Math.round(defOf(room).integrity * part);
     }
+    // A mixed hold, a full one, an empty one, and a turned one with a bit of everything.
+    const [mixed, full, empty, turned] = hull.parts.filter((p) => p.store);
+    const kinds: Good[] = ['iron', 'copper', 'silica', 'ice', 'carbon', 'steel', 'wire', 'polymer', 'wafer', 'coolant', 'truss', 'motor'];
+    const stack = (good: Good, n: number): [number, number] => [GOODS.indexOf(good), n];
+    mixed.store = [stack('iron', 20), stack('iron', 12), stack('copper', 20), null, stack('carbon', 17), stack('steel', 3), stack('silica', 9), null, null, stack('wire', 20), stack('wafer', 6), null];
+    full.store = kinds.map((good) => stack(good, 20));
+    empty.store = empty.store!.map(() => null);
+    turned.store = kinds.map((good, i) => (i % 4 === 3 ? null : stack(good, i * 2 + 1)));
     await game.flush(true);
   } finally {
     unlock();
