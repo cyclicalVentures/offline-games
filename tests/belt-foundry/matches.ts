@@ -37,7 +37,7 @@ export interface CorpReport {
   lost: number;
   ships: number;
   /** Fights it picked, by reason, second ships it laid out, and how long it had one. */
-  wars: { ore: number; lead: number; answer: number };
+  wars: { ore: number; lead: number; raid: number; answer: number };
   guards: number;
   guarded: number;
 }
@@ -117,7 +117,7 @@ export function playMatch({ seed, seats = 2, minutes = 75, scale = 1, noTrade = 
     bought: 0,
     sold: 0,
     war: -1,
-    wars: { ore: 0, lead: 0, answer: 0 },
+    wars: { ore: 0, lead: 0, raid: 0, answer: 0 },
     guarded: 0,
   }));
   const stalls: Stall[] = [];

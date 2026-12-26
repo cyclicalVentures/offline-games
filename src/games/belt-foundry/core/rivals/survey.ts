@@ -19,7 +19,7 @@ import { choose, newGoal, type Goal } from './goals';
 import { designOf, fit, type Fit, type Step } from './growth';
 import { GUARD, STEEL, coreOfGuard, wantsGuard } from './guard';
 import { look, type Sight } from './sights';
-import { AMMO, armed, inTheOpen, type War } from './war';
+import { AMMO, STRONG, armed, firepower, inTheOpen, type War } from './war';
 
 /** Ore it wants to have a use for before it stops planning further ahead. */
 const AHEAD = 160;
@@ -37,7 +37,7 @@ export interface Mind {
   sights: Record<number, Sight>;
   /** What each of its ships is at, by the name in its list of branches. */
   duty: { main: string; second: string };
-  errand: { kind: 'idle' | 'mine' | 'scout' | 'depot' | 'home' | 'aside' | 'gather'; target: number; since: number };
+  errand: { kind: 'idle' | 'mine' | 'scout' | 'depot' | 'home' | 'aside' | 'gather' | 'watch'; target: number; since: number };
   /** Rocks that were no use, and the tick when they are worth another look. */
   skip: Record<number, number>;
   /** A place for the next step was blocked this many times. */
@@ -206,11 +206,11 @@ export function survey(view: View, mind: Mind): Survey | null {
       if (view.tick - mind.wish > 1800) Object.assign(mind, { laid: view.tick, wish: 0 });
     }
   } else mind.wish = 0;
-  // Guns are no use without steel, so there is always some for a while after a meeting, and before a raid.
+  // Guns are no use without steel, so there is always some for a while after a meeting, before a raid, and as soon as it has more than one.
   // The ship that does the fighting gets it.
   const loads = (guard ?? { ship }).ship.cargo.stock.steel ?? 0;
   const more = guard ? STEEL - loads : AMMO;
-  if ((wary || mind.goal.kind === 'raid') && loads < AMMO && armed(ship) && affordable({ steel: more }))
+  if ((wary || mind.goal.kind === 'raid' || firepower(ship) >= STRONG) && loads < AMMO && armed(ship) && affordable({ steel: more }))
     steps.unshift({ step: { name: 'steel for the guns', modules: [] }, bill: { steel: more } });
   // What was planned or damaged before comes first.
   if (units(ship.shortfall)) steps.unshift({ step: { name: 'repairs', modules: [] }, bill: ship.shortfall });
@@ -265,4 +265,6 @@ export const isSafe = ({ view }: Survey, ship: { x: number; y: number }) => {
   const { x, y, radius } = view.map.zones[view.seat];
   return distance(ship.x, ship.y, x, y) < radius * 0.8;
 };
+/** The station that is the shortest way off. Everything that has to do with trade asks here where that is. */
+export const station = ({ map }: View, from: { x: number; y: number }) => [map.depot].reduce((a, b) => (far(from, b) < far(from, a) ? b : a));
 export const far = (a: { x: number; y: number }, b: { x: number; y: number }) => distance(a.x, a.y, b.x, b.y);

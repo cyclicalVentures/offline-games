@@ -3,7 +3,7 @@ import { FRONTS, oreIn, shipWith } from './design';
 import { GROWTH, WORKS, fit, planFor, type Step } from './growth';
 import { needed } from './sights';
 import type { Mind } from './survey';
-import { progress } from './war';
+import { ahead, progress } from './war';
 
 /**
  * What a rival is after, from what it sees and remembers. Every goal gets points from 0 to 1000, and the one with the
@@ -20,8 +20,10 @@ export interface Goal {
   front: number;
   early: number;
   after: number;
+  /** The company it means to stop, or null. */
+  prey: number | null;
 }
-export const newGoal = (): Goal => ({ kind: 'industry', since: 0, tick: -1e9, front: CALM, early: EARLY, after: AFTER });
+export const newGoal = (): Goal => ({ kind: 'industry', since: 0, tick: -1e9, front: CALM, early: EARLY, after: AFTER, prey: null });
 
 /** The front it builds without any reason. The first steps of that come once there are bots and energy for them. */
 const CALM = 4;
@@ -37,8 +39,6 @@ const ARMS = 1 / 3;
 /** Whoever shot at it is an enemy for this long, and it thinks this long of having been shot at just now. */
 const HOT = 9000;
 const JUST = 3000;
-/** How far ahead somebody has to be before it thinks of stopping them, in project modules. */
-const AHEAD = 0.9;
 
 const tally = (modules: readonly { type: ModuleType }[]) => {
   const n: Partial<Record<ModuleType, number>> = {};
@@ -76,7 +76,12 @@ export function choose(view: View, mind: Mind, ship: OwnShipView): Step[] {
     const need = Math.min(FRONTS.length - 1, needed(view, mind, (owner) => tick - (mind.feuds[owner] ?? -1e9) < HOT));
     const shot = tick - Math.max(-1e9, ...Object.values(mind.feuds));
     const mine = progress(corps[seat]);
-    const lead = Math.max(0, ...Object.entries(corps).map(([i, c]) => (Number(i) === seat || c.conceded ? 0 : progress(c) - mine)));
+    // Whoever is furthest of those that have to be stopped, as long as it does not know them to be much too strong.
+    const beats = (owner: number) => Object.values(mind.sights).every((s) => s.owner !== owner || s.need === null || s.need <= have + (progress(corps[owner]) >= 2 ? 2 : 0));
+    const [prey = null] = Object.keys(corps)
+      .map(Number)
+      .filter((i) => ahead(view, i) && beats(i))
+      .sort((a, b) => progress(corps[b]) - progress(corps[a]) || a - b);
     const building = modules.some((m) => PLAIN.slice(WORKS).some((s) => s.name === m.type));
     const points: Record<GoalKind, number> = {
       industry: works < WORKS ? 600 : 0,
@@ -84,11 +89,11 @@ export function choose(view: View, mind: Mind, ship: OwnShipView): Step[] {
       // Something it needs is in no rock it knows of.
       ore: works === WORKS && RAW.some((g) => !Object.values(view.rocks).some((r) => r.ores.includes(g))) ? 650 : 0,
       defence: need > have ? 420 + 40 * (need - have) + (shot < JUST ? 300 : 0) : 0,
-      raid: lead >= AHEAD && have >= 0 && have >= need ? 560 + Math.round(60 * lead) : 0,
+      raid: prey !== null && have >= 0 ? 560 + Math.round(60 * progress(corps[prey])) : 0,
     };
     const best = (Object.keys(points) as GoalKind[]).reduce((a, b) => (points[b] > points[a] ? b : a));
     if (points[best] > points[goal.kind] + MARGIN || !points[goal.kind]) Object.assign(goal, { kind: best, since: tick });
-    goal.tick = tick;
+    Object.assign(goal, { tick, prey });
     // Once it builds the project, more guns have to have a reason. What it has already it never takes back.
     goal.front = Math.max(need, have, building ? 0 : CALM);
     if (goal.kind === 'defence') {

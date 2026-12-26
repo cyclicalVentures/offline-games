@@ -1,5 +1,5 @@
-import { GOODS, GOOD_INFO, RAW, distance, flightTime, quote, units, type Command, type Good, type Stock } from '../../shared';
-import type { Survey } from './survey';
+import { GOODS, GOOD_INFO, RAW, flightTime, quote, units, type Command, type Good, type Stock } from '../../shared';
+import { far, station, type Survey } from './survey';
 
 /** Pays up to this many times the usual value for ore it knows no other way to get, and for all other ore. */
 const PAY = { rare: 3.5, other: 1.4 };
@@ -53,7 +53,7 @@ const least = (good: Good) => Math.ceil(GOOD_INFO[good].reference * TAKE);
 export function depotWorth(s: Survey): number {
   const { view, mind, ship, soon, whole, scarce } = s;
   if (mind.shut > view.tick) return 0;
-  const { depot } = view.map;
+  const depot = station(view, ship);
   const list = shopping(s);
   let value = list.reduce((sum, { good, n }) => sum + n * (scarce.includes(good) ? 8 : 1) + 3 * Math.min(n, soon[good] ?? 0), 0);
   let amount = list.reduce((sum, { n }) => sum + n, 0);
@@ -61,7 +61,7 @@ export function depotWorth(s: Survey): number {
   const { goods, cash } = surplus(s);
   value += Math.min(cash / GOOD_INFO.iron.reference / PAY.other, units(whole)) * LATER;
   amount += units(goods);
-  const trip = flightTime(ship.handling, Math.max(0, distance(ship.x, ship.y, depot.x, depot.y) - 40_000)) ?? 1e4;
+  const trip = flightTime(ship.handling, Math.max(0, far(ship, depot) - 40_000)) ?? 1e4;
   return value / (trip + 25 + amount / CARRY);
 }
 

@@ -3,6 +3,9 @@ import { CELL, RAW, type Command, type Placed, type Stock } from '../../src/game
 import { inventory } from '../../src/games/belt-foundry/core/audit';
 import { pour } from '../../src/games/belt-foundry/core/bag';
 import { decide, newMind, type Mind } from '../../src/games/belt-foundry/core/rivals';
+import { foresee } from '../../src/games/belt-foundry/core/rivals/foresee';
+import { AMMO } from '../../src/games/belt-foundry/core/rivals/war';
+import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import * as first from '../../src/games/belt-foundry/core/rivals/first/growth';
 import { shipWith } from '../../src/games/belt-foundry/core/rivals/design';
 import { GROWTH, shipAfter } from '../../src/games/belt-foundry/core/rivals/growth';
@@ -89,12 +92,17 @@ describe('a rival that meets somebody', () => {
     expect(now.map((n, i) => n + fired[i] + consumed[i] - produced[i])).toEqual(all);
   });
 
-  it('leaves them alone when the odds are even or worse', () => {
-    const { scene, state, mind } = meeting(ONE_GUN, theirs(ARMED, ...first.SECOND_GUN.modules, at('cannon', -7, 4, 2)));
-    scene.run(1200);
+  it('leaves them alone when the odds are bad, even at ore that is hardly anywhere', () => {
+    // So little steel that it cannot put on armor first, which would make the odds good.
+    const { scene, state, a, b, mind } = meeting(ONE_GUN, theirs(ARMED, ...first.SECOND_GUN.modules, at('cannon', -7, 4, 2)), { steel: AMMO, other: 200 });
+    for (let i = 0; i < 12; i++) {
+      scene.run(100);
+      const { ships } = viewFor(state, 0);
+      expect(foresee([ships[a.id]], [ships[b.id]]).score).toBeLessThan(0);
+    }
     expect(state.nextShot).toBe(1);
     expect(mind().war).toBeNull();
-    expect(mind().errand.kind).toBe('mine');
+    expect(['mine', 'scout']).toContain(mind().errand.kind);
   });
 
   it('does not start anything with a hurt ship or without steel for its guns', () => {
@@ -142,6 +150,41 @@ describe('a rival that meets somebody', () => {
     let fetched = false;
     scene.until(() => ((fetched ||= fell()), !b.parts.includes(project) || lead() < had * 0.7), 3000);
     scene.until(() => fetched || fell(), 3000);
+  });
+
+  it('robs a weaker ship that is out in the open of two storage rooms, and leaves it the rest', () => {
+    const { scene, state, a, b, mind } = meeting(TWO_GUNS, theirs(9), { open: true });
+    const rooms = () => b.parts.filter((p) => p.type === 'storage').length;
+    const had = rooms();
+    expect(had).toBeGreaterThan(2);
+    scene.give(b, { steel: 100, wire: 100, control: 40 });
+    scene.until(() => mind().war, 600);
+    expect(mind().war).toMatchObject({ why: 'raid', ship: a.id, target: b.id });
+    scene.until(() => !mind().war, 1800);
+    expect(had - rooms()).toBe(2);
+    expect(b.parts.some((p) => p.type === 'command')).toBe(true);
+    // It does not come back for more at once, and its bots fetch what fell out.
+    expect(mind().peace).toBeGreaterThan(state.tick + 3000);
+    scene.until(() => state.corps[0].bots.some((x) => x.job?.task === 'collect' && x.n > 0 && x.good! >= RAW.length), 1200);
+  });
+
+  it('waits outside for somebody who is well ahead and sits at home, wherever the edge of that is, but not for ever', () => {
+    for (const cells of [110, 70]) {
+      const { scene, state, a, b, mind } = meeting(TWO_GUNS, theirs(15), { open: true });
+      const zone = state.world.zones[1];
+      zone.radius = cells * CELL;
+      Object.assign(b, { x: zone.x, y: zone.y, route: [] });
+      // Close by, so that the test does not take long.
+      Object.assign(a, { x: zone.x * 0.6, y: zone.y * 0.6 });
+      scene.until(() => mind().errand.kind === 'watch', 1200);
+      scene.until(() => !a.route.length, 1200);
+      const far = Math.hypot(a.x - zone.x, a.y - zone.y);
+      expect(far).toBeGreaterThan(zone.radius);
+      expect(far).toBeLessThan(zone.radius + 60 * CELL);
+      expect(state.nextShot).toBe(1);
+      scene.until(() => mind().errand.kind !== 'watch', 2400);
+      expect(mind().peace).toBeGreaterThan(state.tick);
+    }
   });
 
   it('decides on nothing but its own view', () => {

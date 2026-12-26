@@ -10,7 +10,7 @@ describe('a match of rivals that is closed and opened again in the middle of thi
     const { differs, winners, saves, memory } = await playedAlong('nn', 12002);
     expect(differs).toBeNull();
     expect(winners).toHaveLength(1);
-    for (const moment of ['on the way somewhere', 'a batch half made', 'rooms planned']) expect(saves[moment]).toBeGreaterThan(2);
+    for (const moment of ['on the way somewhere', 'a batch half made', 'at the depot']) expect(saves[moment] ?? 0, moment).toBeGreaterThan(2);
     // The memory of each one stays small enough to be sent and stored all the time.
     expect(memory).toBeLessThan(6000);
   });
@@ -18,7 +18,7 @@ describe('a match of rivals that is closed and opened again in the middle of thi
     const { differs, winners, saves } = await playedAlong('nr', 12009);
     expect(differs).toBeNull();
     expect(winners).toHaveLength(1);
-    for (const moment of ['in a fight', 'shots in the air', 'rooms planned']) expect(saves[moment], moment).toBeGreaterThan(0);
+    for (const moment of ['in a fight', 'shots in the air', 'on the way home', 'rooms planned']) expect(saves[moment] ?? 0, moment).toBeGreaterThan(0);
   });
   it('ends exactly like one without a break, with four of both kinds', async () => {
     const { differs, winners, saves } = await playedAlong('nnrn', 12003);
@@ -29,9 +29,13 @@ describe('a match of rivals that is closed and opened again in the middle of thi
 });
 
 describe('a match that began with the rivals of 0.15.0', () => {
-  /** Played by 0.15.0 itself, e37830b, and written down: the whole match, every memory in it, as one number. */
+  /**
+   * Played with nothing of the new rivals in the tree, 13b7d8d, and written down: the whole match, every memory in it, as
+   * one number. The second one, without a shot, is the same in 0.15.0, e37830b. The first has fights, and since then
+   * bots mend ships that were cut in two.
+   */
   it.each([
-    [42, 26398, 'f8bb0f64e2ab91a3', '383e34971c16bb5d'],
+    [42, 24598, 'f8bb0f64e2ab91a3', '6970e8e712580419'],
     [7, 23304, '367799ed429e6513', '55fd58bac74d89b2'],
   ])('goes on with them as it would have there, seed %i', (seed, end, half, last) => {
     const state = begin('rr', seed);

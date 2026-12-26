@@ -41,7 +41,7 @@ export const present = (): Captain => {
     const s = survey2.survey(view, mind);
     if (!s || !view.ships[me]) return [];
     if (strength < 0)
-      mind.war = { ship: me, target: them, why: 'lead', since: view.tick, health: war2.healthOf(s.ship), prize: null, mark: { health: 1e9, tick: view.tick }, aimed: -1e9, looks: 0, bad: 0, foes: 0 };
+      mind.war = { ship: me, target: them, why: 'lead', since: view.tick, health: war2.healthOf(s.ship), prize: null, mark: { health: 1e9, tick: view.tick }, aimed: -1e9, looks: 0, bad: 0, foes: 0, rooms: 0 };
     const hit = strength >= 0 && war2.healthOf(s.ship) < strength - 30;
     strength = war2.healthOf(s.ship);
     const list = [...war2.war(s)];
