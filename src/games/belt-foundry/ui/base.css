@@ -367,12 +367,31 @@
   height: 100%;
   border-top: 2px solid #fff6;
 }
-/* What it takes to win, and what each of those rooms needs. */
+/* Where everybody stands, what it takes to win, and what each of those rooms needs. */
+.bf .race,
 .bf .rules,
 .bf .needs {
   list-style: none;
   margin: 0;
   padding: 0;
+}
+.bf .race {
+  display: grid;
+  gap: 4px;
+}
+.bf .race li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(24px, 1fr)) auto;
+  gap: 5px;
+  align-items: center;
+}
+.bf .race .meter {
+  min-width: 0;
+}
+.bf .race span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .bf .rules {
   display: grid;
