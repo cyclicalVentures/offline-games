@@ -1081,8 +1081,8 @@ export class Bridge {
         body: `
       ${result ? button('result', 'Match result', 'project', 'go') : wait ? (hold?.resume ? button('resume', 'Resume', 'play', 'go') : `<p>${esc(hold?.title)}</p>`) : button('pause', 'Pause', 'pause', 'go')}
       ${solo ? '' : roster(session)}
-      ${link === 'lost' || link === 'reconnecting' || link === 'unpaired' ? button('pair', 'Pair again', 'link') : ''}
       ${session.link.problem ? '<p class="coral">' + esc(session.link.problem) + '</p>' : ''}
+      ${link === 'lost' || link === 'reconnecting' || link === 'unpaired' ? button('pair', 'Pair again', 'link') : ''}
       ${reliefTime(v) ? '<p>Replacement ship due in your starting zone in ' + reliefTime(v) + '.</p>' : ''}
       ${button('race', 'How to win', 'project')}${button('alerts', 'Alerts', 'bell')}
       ${!result && !v.practice ? `${button('draw', me.offersDraw ? 'Withdraw draw' : 'Offer draw')}${button('concede', 'Concede', 'clear', 'danger')}` : ''}

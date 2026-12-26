@@ -74,13 +74,13 @@ export function bill(view: View, ship: number, stock: Stock, practice: boolean, 
     };
   });
   if (!rows.length) return '<p>No additional parts needed.</p>';
+  // What is missing and what to do about it. How to read the table comes last.
   return `<table class="materials"><thead><tr><th>Part</th><th>Needed</th><th>Available</th><th>Owned</th><th>Missing</th></tr></thead><tbody>${rows
     .map(
       (r) =>
         `<tr><td>${badge(r.good)}${GOOD_INFO[r.good].name}</td><td>${r.needed}</td><td>${r.available}</td><td>${r.owned}</td><td class="${r.missing ? 'coral' : 'mint'}">${r.missing}</td></tr>`,
     )
     .join('')}</tbody></table>
-    <p>Available is what bots can take from ${esc(reachText(view, ship))}. Owned is everything you have anywhere. Missing is what you still have to mine, make or buy.</p>
     ${rows
       .filter((r) => r.bring || r.missing)
       .map(
@@ -94,7 +94,6 @@ export function bill(view: View, ship: number, stock: Stock, practice: boolean, 
           '</div>',
       )
       .join('')}
-    ${rows.some((r) => r.available < r.needed) ? '<p>Bring materials within bot range. Each room goes online as soon as all its parts arrive and its systems are ready.</p>' : ''}
     ${
       practice
         ? ''
@@ -108,7 +107,9 @@ export function bill(view: View, ship: number, stock: Stock, practice: boolean, 
               ),
             )
             .join('')
-    }`;
+    }
+    ${rows.some((r) => r.available < r.needed) ? '<p>Bring materials within bot range. Each room goes online as soon as all its parts arrive and its systems are ready.</p>' : ''}
+    <p>Available is what bots can take from ${esc(reachText(view, ship))}. Owned is everything you have anywhere. Missing is what you still have to mine, make or buy.</p>`;
 }
 
 // Incoming construction deliveries are already committed and excluded from owned.

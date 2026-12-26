@@ -219,7 +219,7 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
     ${off ? '<p>Switch on a reactor to restore power.</p>' : ''}
     ${steered && !m.on ? toggle : ''}
     <div class="wrap readings">
-    ${does && ('weapon' in d || 'shield' in d) ? `<b class="does">${does}</b>` : ''}
+    ${does && ('weapon' in d || 'shield' in d || 'reactor' in d) ? `<b class="does">${does}</b>` : ''}
     ${staff ? `<span><b>${icon('bot')}${staff.have}/${staff.need} staffed</b>${staff.coming ? ` · ${staff.coming} coming` : ''}</span>` : passive ? '' : '<span>No operator needed</span>'}
     ${energy ? `<span><b>${badge('energy')}${energy.stored}/${energy.capacity}</b> ${power(m.type, true)}${energy.incoming ? ' · ' + energy.incoming + ' coming' : ''}</span>` : ''}
     ${m.ready && m.ready > v.tick ? `<span>Reloads in ${fmt((m.ready - v.tick) / TICK_RATE)} s</span>` : ''}

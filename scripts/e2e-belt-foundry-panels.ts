@@ -41,6 +41,11 @@ async function play(p: Page, name: string, use: boolean, small: boolean) {
     await key('systems');
     await key('module:' + ids[type]);
   };
+  const market = async () => {
+    if (old) return key('exchange');
+    await key('resources');
+    await key('floor:market');
+  };
   const recipe = old ? 'select[name=recipe]' : doing('pick:recipe');
   const tuning = ['.advanced', doing('priority:high'), doing('power')];
   const panels: Panel[] = [
@@ -48,8 +53,8 @@ async function play(p: Page, name: string, use: boolean, small: boolean) {
     { name: 'fabricator-idle', open: room('fab2'), see: ['.reason', recipe], order: ['.reason', recipe, ...tuning] },
     { name: 'fabricator-enough', open: room('fab3'), see: ['.reason', recipe], order: ['.reason', recipe, '.advanced', '[name=limit]'] },
     { name: 'drill', open: room('drill'), see: ['.readings'], order: ['.readings', 'text=Cutting rock', ...tuning] },
-    { name: 'reactor', open: room('reactor'), see: ['.readings'], order: ['.readings', ...tuning] },
-    { name: 'gun', open: room('cannon'), see: ['.reason', '.readings'], order: ['.reason', '.readings', 'text=/^Loaded$/', ...tuning] },
+    { name: 'reactor', open: room('reactor'), see: ['.readings', '.does'], order: ['.readings', ...tuning] },
+    { name: 'gun', open: room('cannon'), see: ['.reason', '.readings', '.does'], order: ['.reason', '.readings', 'text=/^Loaded$/', '.stats', ...tuning] },
     { name: 'gun-off', open: room('beam'), see: ['.reason', doing('power')], order: ['.reason', doing('power'), '.readings', '.advanced', doing('priority:high')] },
     { name: 'gun-heavy', open: room('heavyCannon'), see: ['.reason'], order: ['.reason', '.readings', ...tuning] },
     { name: 'storage', open: room('storage'), see: ['text=/units/'], order: ['text=/units/', 'text=/^Steel$/', '.advanced', doing('filter'), doing('priority:high')] },
@@ -61,7 +66,7 @@ async function play(p: Page, name: string, use: boolean, small: boolean) {
     { name: 'airlock', open: room('airlock'), order: ['text=/^Inside$/', '.advanced'] },
     { name: 'plan', open: async () => (await key('construction'), await key('module:90')), see: ['text=Waiting for parts', 'text=Still needed'], order: ['text=Waiting for parts', 'text=Still needed', 'text=/On site/', doing('construction')] },
     { name: 'systems', open: () => key('systems'), see: ['text=/posts staffed/', doing('module:' + ids.fab1), doing('construction')], order: ['text=/posts staffed/', doing('module:' + ids.fab1), doing('module:' + ids.command), doing('rename')] },
-    { name: 'construction', open: () => key('construction'), see: ['.materials', doing('build'), doing('cancelRefit')] },
+    { name: 'construction', open: () => key('construction'), see: ['.materials', doing('build'), doing('cancelRefit')], order: ['.materials', '[data-do^=short]', 'text=/^Available is/'] },
     { name: 'bots', open: async () => (await key('systems'), await key('bots')), see: ['text=/staffed/'] },
     { name: 'cargo', open: () => key('cargo'), see: ['text=/stacks/', 'text=/^Steel$/', doing('transfer')], order: ['text=/stacks/', 'text=/^Steel$/', doing('cancelTransfer:1'), doing('module:' + ids.storage), doing('jettison')] },
     { name: 'transfer-far', open: async () => (await near(false), await key('transfer')), see: ['text=/Out of range/', doing('approach'), doing('sendTransfer')] },
@@ -69,14 +74,17 @@ async function play(p: Page, name: string, use: boolean, small: boolean) {
     { name: 'jettison', open: async () => (await key('cargo'), await key('jettison')), see: [old ? 'select' : doing('pick:discardKind'), '[name=discard]', doing('releaseCargo')] },
     { name: 'filter', open: async () => (await room('storage')(), await key('filter')), see: [doing('all'), doing('allow:iron'), doing('setFilter')] },
     { name: 'waypoints', open: () => key('route'), see: ['text=/Move/', doing('move'), doing('stop')], order: ['.row', doing('pop'), doing('stance:attack')] },
-    { name: 'resources', open: () => key('find'), see: [doing('site:2')] },
-    { name: 'rock', open: async () => (await key('find'), await key('site:2')), see: ['text=/away/', doing('mine')] },
-    { name: 'depot-far', open: async () => (await near(false), await key('find'), await key('depot')), see: ['text=/away/', doing('exchange'), doing('approach')] },
-    { name: 'depot-near', open: async () => (await near(true), await key('find'), await key('depot')), see: ['text=/Within bot range/', doing('exchange'), doing('transfer:depot')] },
+    { name: 'resources', open: () => key('resources'), see: [doing('resource:iron'), doing('floor:market')], root: '.trading-floor' },
+    { name: 'good', open: async () => (await key('resources'), await key('resource:steel')), see: ['.where', '.formula', doing('exchange:steel')], order: ['.where', '.formula', '.ore-cost', '.rooms-with'], root: '.inventory .detail' },
+    { name: 'ore', open: async () => (await key('resources'), await key('resource:iron')), see: ['.where', doing('site:2')], order: ['.where', doing('site:2'), 'text=/^Used to make$/'], root: '.inventory .detail' },
+    { name: 'rock', open: async () => (await key('resources'), await key('resource:iron'), await key('site:2')), see: ['text=/away/', doing('mine')] },
+    { name: 'depot-far', open: async () => (await near(false), await key('resources'), await key('depot')), see: ['text=/away/', doing('exchange'), doing('approach')] },
+    { name: 'depot-near', open: async () => (await near(true), await key('resources'), await key('depot')), see: ['text=/Within bot range/', doing('exchange'), doing('transfer:depot')] },
     { name: 'ships', open: () => key('ships'), see: [doing('choose:3'), doing('newShip')] },
     { name: 'rename', open: async () => (await key('systems'), await key('rename')), see: ['[name=name]', doing('nameShip')] },
     { name: 'race', open: () => key('race'), see: ['.meter'] },
     { name: 'alerts', open: async () => ((await action(p, 'alerts').first().isVisible()) || (await key('menu')), await key('alerts')), see: [doing('notice:3'), doing('notice:2')] },
+    { name: 'hold', open: () => key('pause'), see: ['h2', doing('resume')], root: '.hold' },
     { name: 'menu', open: () => key('menu'), see: [doing('pause'), doing('exit')] },
     {
       name: 'target',
@@ -88,11 +96,12 @@ async function play(p: Page, name: string, use: boolean, small: boolean) {
       see: ['text=/Choose a visible module/', doing('aim:1'), doing('attack')],
       order: ['text=/Choose a visible module/', doing('aim:1')],
     },
-    { name: 'account', open: async () => (await key('exchange'), await key('portfolio')), see: ['text=/cr free ·/'], order: ['text=/cr free ·/', doing('cancelOrder:2'), doing('expandDepot')] },
-    { name: 'market', open: async () => (await key('exchange'), await key('good:steel')), see: [doing('side:buy'), doing('side:sell')], root: '.trading-floor' },
-    { name: 'ticket', open: async () => (await key('exchange'), await key('good:steel'), await key('side:buy')), see: ['[name=qty]', '[name=budget]', doing('review')], root: '.trading-floor' },
-    { name: 'builder-parts', open: async () => (await key('construction'), await key('build'), await key('materials')), see: ['.scroll'] },
-    { name: 'builder-part', open: async () => (await key('construction'), await key('build'), await reveal(p, 'category:Industry'), await key('partInfo:fab1')), see: ['.scroll', doing('use:fab1')] },
+    { name: 'account', open: async () => (await market(), await key('portfolio')), see: ['text=/cr free ·/'], order: ['text=/cr free ·/', doing('cancelOrder:2'), doing('expandDepot')] },
+    { name: 'market', open: async () => (await market(), await key('good:steel')), see: [doing('side:buy'), doing('side:sell')], root: '.trading-floor' },
+    { name: 'ticket', open: async () => (await market(), await key('good:steel'), await key('side:buy')), see: ['[name=qty]', '[name=budget]', doing('review')], root: '.trading-floor' },
+    { name: 'builder-blueprints', open: async () => (await key('construction'), await key('build'), await key('designs')), see: ['[name=designName]', doing('saveNew')] },
+    { name: 'builder-parts', open: async () => (await key('construction'), await key('build'), await key('materials')), see: ['.stats', '.materials thead'], order: ['.stats', '.materials', '[data-do^=short]', 'text=/^Available is/', doing('resetPlan')] },
+    { name: 'builder-part', open: async () => (await key('construction'), await key('build'), await reveal(p, 'category:Industry'), await key('partInfo:fab1')), see: ['.does', '.stats', doing('use:fab1')], order: ['.does', '.stats', '.materials'] },
   ];
   const wrong: string[] = [];
   for (const { name: scene, open, see = [], order = [], root = '.sheet' } of panels) {
@@ -135,6 +144,7 @@ async function play(p: Page, name: string, use: boolean, small: boolean) {
         else last = at.top;
       }
     }
+    if (scene === 'hold') await key('resume');
     for (let i = 0; i < 4; i++)
       for (const back of ['close', 'leaveMarket', 'leaveGrid']) if (await action(p, back).isVisible()) await key(back);
   }
