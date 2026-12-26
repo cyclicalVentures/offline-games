@@ -36,6 +36,8 @@ const BERTH = 40 * CELL;
 /** A rock is worth this share of itself while somebody stronger was seen there within this time. */
 const RISKY = 0.5;
 const LATELY = 1200;
+/** Whoever fired at it within this time did the damage. The news of one gunman comes every 20 s. */
+const JUST = 300;
 
 /** It waits this far outside of somebody's start, this long, and then thinks of something else for a while. */
 const OUTSIDE = 30 * CELL;
@@ -52,7 +54,8 @@ interface Trip extends Survey {
 function setOff(s: Survey): Trip {
   const { mind, ship, view } = s;
   const strength = healthOf(ship);
-  const hit = strength < mind.strength - 30;
+  // A bolt from the quasar strikes anywhere at random. That is no reason to run away from good ore.
+  const hit = strength < mind.strength - 30 && Object.values(mind.feuds).some((t) => view.tick - t < JUST);
   mind.strength = strength;
   const safe = isSafe(s, ship);
   const danger = safe ? [] : dangers(s);
