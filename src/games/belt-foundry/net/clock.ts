@@ -47,6 +47,11 @@ export class ManualClock implements Clock {
     });
     return stop;
   }
+  /** The phone stops running for a while. Whatever was due in between happens once, afterwards. */
+  nap(ms: number) {
+    this.time += ms;
+    for (const timer of this.timers) timer.next = Math.max(timer.next, this.time);
+  }
   async advance(ms: number) {
     const end = this.time + ms;
     for (;;) {

@@ -1,5 +1,6 @@
 import type { PauseView, Seat } from '../shared';
 
+const HOST = 0;
 type Missing = 'away' | 'disconnected';
 
 /**
@@ -7,7 +8,7 @@ type Missing = 'away' | 'disconnected';
  * after a short countdown when someone had to come back to the screen.
  */
 export class Holds {
-  private asked: 'asked' | 'restored' | null = null;
+  private asked: 'host' | 'asked' | 'restored' | null = null;
   private agreed = new Set<Seat>();
   private missing = new Map<Seat, Missing>();
   private failed = false;
@@ -16,18 +17,26 @@ export class Holds {
   private at: number | null = null;
 
   constructor(
-    private readonly humans: readonly Seat[],
+    /** Everybody who plays from a phone. */
+    public humans: readonly Seat[],
     private readonly countdown: number,
   ) {}
 
-  /** Someone wants a break, or a saved match was opened. Everyone has to agree to go on. */
-  ask(reason: 'asked' | 'restored') {
+  /**
+   * Someone wants a break, or a saved match was opened. After that everyone has to
+   * agree to go on. Only when the host stopped the match does the host decide alone.
+   */
+  ask(reason: 'host' | 'asked' | 'restored') {
     if (!this.asked) this.agreed.clear();
     this.asked ??= reason;
   }
   agree(seat: Seat) {
     this.agreed.add(seat);
-    if (this.humans.every((s) => this.agreed.has(s))) this.asked = null;
+    if (!this.unsure().length) this.asked = null;
+  }
+  /** Who still has to say that play may go on. */
+  private unsure(): Seat[] {
+    return this.humans.filter((s) => !this.agreed.has(s) && (this.asked !== 'host' || s === HOST));
   }
   /** Null when the player is back. */
   miss(seat: Seat, why: Missing | null) {
@@ -51,11 +60,7 @@ export class Holds {
       const seats = missing(why);
       if (seats.length) return stop(why, seats);
     }
-    if (this.asked)
-      return stop(
-        this.asked,
-        this.humans.filter((s) => !this.agreed.has(s)),
-      );
+    if (this.asked) return stop(this.asked, this.unsure());
     if (!this.reason) return null;
     // Alone, tapping resume is enough of a warning.
     if (this.humans.length === 1 && this.reason !== 'away') this.at = now;

@@ -440,11 +440,11 @@ describe('seats', () => {
     await table.guest.close();
     await table.advance(2);
     table.join('stranger', 'Mallory');
-    await expect(table.pair()).rejects.toThrow('That seat belongs to another phone.');
+    await expect(table.pair()).rejects.toThrow('That match belongs to other phones.');
     await table.host.close();
     await table.reopenHost();
     expect(table.host.lobby.seats[1].name).toBe('Fenix');
-    await expect(table.pair()).rejects.toThrow('That seat belongs to another phone.');
+    await expect(table.pair()).rejects.toThrow('That match belongs to other phones.');
     table.join('guest', 'Fenix');
     await table.pair();
     await table.advance(3);

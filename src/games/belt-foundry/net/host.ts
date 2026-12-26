@@ -1,16 +1,22 @@
 import {
   DEFAULT_OPTIONS,
+  MAX_HUMANS,
   MAX_RIVALS,
   PoseBuffer,
   payloadHash,
   type BeltSession,
   type Command,
   type Envelope,
+  type LinkState,
   type LinkView,
+  type LobbySeat,
   type LobbyView,
   type MatchOptions,
+  type Neighbour,
   type PauseView,
+  type Presence,
   type Receipt,
+  type Seat,
   type SessionChange,
   type SessionPhase,
   type View,
@@ -33,7 +39,7 @@ const STALL = 5;
 const SHOW = 2;
 const COUNTDOWN = 3000;
 const RIVALS = ['Solar Forge', 'Deepfield', 'Arc Freight', 'Kestrel Works'];
-const GUEST = 1;
+const HOST = 0;
 const OPEN_SEAT = 'Open seat';
 export const TITLE = 'Belt Foundry';
 
@@ -44,7 +50,20 @@ export const cleanName = (name: string) =>
     .trim()
     .slice(0, 24) || 'Player';
 
-/** Playing alone, or hosting for one other phone. The match runs on this phone. */
+/** The place of one other phone. */
+interface Chair {
+  /** Moves up while people come and go before the start. Fixed from then on. */
+  seat: Seat;
+  /** The phone's verified identity. Nobody else can take its place. */
+  readonly owner: string;
+  name: string;
+  ready: boolean;
+  remote: Remote | null;
+  /** Why it is gone, in words for the player. */
+  problem: string;
+}
+
+/** Playing alone, or hosting for up to three other phones. The match runs on this phone. */
 export class HostSession implements BeltSession {
   readonly seat = 0;
   readonly poses = new PoseBuffer();
@@ -65,13 +84,14 @@ export class HostSession implements BeltSession {
   /** A save on the way out failed once already. */
   private warned = false;
 
-  private remote: Remote | null = null;
+  /** Everyone else, in the order they came. */
+  private chairs: Chair[] = [];
   private pairing: AbortController | null = null;
-  /** The phone that owns the second seat once a match has started. */
-  private owner: string | null = null;
-  private guestName = '';
-  private ready: [boolean, boolean];
+  private ready: boolean;
+  /** What went wrong with somebody who has no place at the table. */
   private problem = '';
+  private nearby: Neighbour[] = [];
+  private stopMeeting = () => {};
   private readonly holds: Holds;
 
   constructor(
@@ -81,14 +101,36 @@ export class HostSession implements BeltSession {
     private readonly device: Device,
   ) {
     this.name = cleanName(name);
-    this.ready = [mode === 'solo', false];
-    this.holds = new Holds(mode === 'solo' ? [0] : [0, GUEST], COUNTDOWN);
+    this.ready = mode === 'solo';
+    this.holds = new Holds([HOST], COUNTDOWN);
     this.poses.reset(1);
     this.update();
     this.last = device.clock.now();
     this.stops.push(device.clock.every(TICK, () => this.beat()));
     this.stops.push(device.page.watch(() => this.look()));
     this.look();
+  }
+  /** From here on phones with a live link can take their place without anybody pairing again. */
+  private meet() {
+    if (this.mode === 'solo') return;
+    this.stopMeeting = this.device.meet({
+      host: true,
+      name: this.name,
+      match: this.match,
+      check: (partner) => this.check(partner),
+      got: (line) => this.welcome(line),
+      nearby: (phones, problem) => {
+        this.nearby = phones;
+        if (problem) this.problem = problem;
+        this.update();
+      },
+    });
+  }
+  /** A new match with nobody at the table yet. */
+  static open(mode: 'solo' | 'host', match: string, name: string, device: Device) {
+    const session = new HostSession(mode, match, name, device);
+    session.meet();
+    return session;
   }
 
   /** Continues a saved match, standing still until everyone is ready. */
@@ -104,15 +146,16 @@ export class HostSession implements BeltSession {
     const session = new HostSession(mode, match, name, device);
     session.stops.push(release);
     const { names, devices } = authority.row;
-    if (mode === 'host') {
-      session.owner = devices[GUEST] ?? null;
-      session.guestName = names[GUEST];
-    }
+    if (mode === 'host')
+      session.chairs = devices.flatMap((owner, seat) =>
+        owner && seat !== HOST
+          ? [{ seat, owner, name: names[seat], ready: true, remote: null, problem: '' }]
+          : [],
+      );
+    session.holds.humans = [HOST, ...session.chairs.map((c) => c.seat)];
     session.adopt(authority);
-    if (session.phase === 'playing') {
-      session.holds.ask('restored');
-      if (mode === 'host') session.holds.miss(GUEST, 'disconnected');
-    }
+    if (session.phase === 'playing') session.holds.ask('restored');
+    session.meet();
     session.update();
     return session;
   }
@@ -136,18 +179,42 @@ export class HostSession implements BeltSession {
     for (const listener of [...this.listeners]) listener(change);
   }
 
+  /** Places no longer change hands once the match begins. */
+  private get fixed() {
+    return this.starting || this.phase !== 'lobby';
+  }
+  private presence({ remote }: Chair): Presence {
+    if (!remote) return 'gone';
+    if (remote.connected) return 'here';
+    return remote.line.away ? 'away' : 'joining';
+  }
+  private linkState(): LinkState {
+    if (this.mode === 'solo') return 'none';
+    if (this.pairing) return 'pairing';
+    if (!this.chairs.length) return this.problem ? 'lost' : 'unpaired';
+    if (this.chairs.every((c) => c.remote?.connected)) return 'connected';
+    if (this.chairs.some((c) => !c.remote)) return 'lost';
+    return this.chairs.every(({ remote }) => remote!.connected || (remote!.line.up && !remote!.silent))
+      ? 'syncing'
+      : 'reconnecting';
+  }
+
   /** Works out everything that surrounds the match, and tells whoever needs to know what changed. */
   private update() {
-    const { remote, mode, holds } = this;
+    const { mode, holds } = this;
     if (this.phase === 'closed') return;
-    if (remote?.line.lost) {
-      this.leave(remote.line.problem);
-      return;
-    }
-    const here = !!remote?.connected;
-    // Behind a hidden page nobody can tell whether the other phone is there.
-    if (mode === 'host')
-      holds.miss(GUEST, here || this.device.page.hidden ? null : remote?.line.away ? 'away' : 'disconnected');
+    for (const chair of [...this.chairs])
+      if (chair.remote?.line.lost) return this.leave(chair, chair.remote.line.problem);
+    // Behind a hidden page nobody can tell whether the other phones are there.
+    for (const chair of this.chairs)
+      holds.miss(
+        chair.seat,
+        chair.remote?.connected || this.device.page.hidden
+          ? null
+          : chair.remote?.line.away
+            ? 'away'
+            : 'disconnected',
+      );
     let changed = false;
     const set = <K extends 'link' | 'lobby' | 'pause'>(key: K, value: this[K]) => {
       if (JSON.stringify(this[key]) === JSON.stringify(value)) return;
@@ -155,35 +222,42 @@ export class HostSession implements BeltSession {
       changed = true;
       this.tell(key);
     };
+    const here = this.chairs.flatMap((c) => (c.remote?.connected ? [c.remote] : []));
     set('link', {
-      state:
-        mode === 'solo'
-          ? 'none'
-          : this.pairing
-            ? 'pairing'
-            : !remote
-              ? this.problem
-                ? 'lost'
-                : 'unpaired'
-              : here
-                ? 'connected'
-                : remote.line.up && !remote.silent
-                  ? 'syncing'
-                  : 'reconnecting',
-      problem: this.problem,
-      fastPoses: here && !!remote?.line.fast,
+      state: this.linkState(),
+      problem: this.problem || (this.chairs.find((c) => !c.remote)?.problem ?? ''),
+      fastPoses: !!here.length && here.every((r) => r.line.fast),
+      nearby: this.nearby,
     });
-    const seats = [
-      { seat: 0, name: this.name, you: true, host: true, connected: true, ready: this.ready[0] },
-    ];
-    if (mode === 'host')
-      seats.push({
-        seat: GUEST,
-        name: this.guestName || OPEN_SEAT,
+    const seats: LobbySeat[] = [
+      {
+        seat: HOST,
+        name: this.name,
+        you: true,
+        host: true,
+        connected: true,
+        ready: this.ready,
+        presence: 'here',
+      },
+      ...this.chairs.map((c) => ({
+        seat: c.seat,
+        name: c.name,
         you: false,
         host: false,
-        connected: here,
-        ready: here && this.ready[1],
+        connected: !!c.remote?.connected,
+        ready: !!c.remote?.connected && c.ready,
+        presence: this.presence(c),
+      })),
+    ];
+    if (mode === 'host' && !this.chairs.length)
+      seats.push({
+        seat: 1,
+        name: OPEN_SEAT,
+        you: false,
+        host: false,
+        connected: false,
+        ready: false,
+        presence: 'gone',
       });
     set('lobby', {
       seats,
@@ -194,17 +268,17 @@ export class HostSession implements BeltSession {
     set('pause', this.phase === 'playing' ? holds.check(this.device.clock.now()) : null);
     // Whatever stopped play may also stop this page. Keep the exact moment.
     if (running && this.pause && this.pause.reason !== 'saveFailed') void this.store(true);
-    if (changed) remote?.tell(this.table());
+    if (changed) for (const { remote, seat } of this.chairs) remote?.tell(this.table(seat));
     // Someone who just arrived needs a view even while time stands still.
-    if (remote?.fresh) this.refresh();
+    if (this.chairs.some((c) => c.remote?.fresh)) this.refresh();
   }
 
-  private table(): Table {
+  private table(seat: Seat): Table {
     const { phase, lobby, pause, savedTick } = this;
     return {
       phase,
       lobby: {
-        seats: lobby.seats.map((s) => ({ ...s, you: s.seat === GUEST })),
+        seats: lobby.seats.map((s) => ({ ...s, you: s.seat === seat })),
         // The seed tells where every rock is and when the next one comes.
         options: { ...lobby.options, seed: null },
         canStart: false,
@@ -216,7 +290,7 @@ export class HostSession implements BeltSession {
 
   private look() {
     const { hidden } = this.device.page;
-    this.holds.miss(this.seat, hidden ? 'away' : null);
+    this.holds.miss(HOST, hidden ? 'away' : null);
     if (hidden) void this.store(true);
     this.update();
   }
@@ -231,17 +305,19 @@ export class HostSession implements BeltSession {
   }
   setReady(on: boolean) {
     if (this.mode === 'solo' || this.phase !== 'lobby') return;
-    this.ready[0] = on;
+    this.ready = on;
     this.update();
   }
 
   async pair() {
-    if (this.mode === 'solo') throw Error('Start a two-player match to pair a phone.');
+    if (this.mode === 'solo') throw Error('Host a match to add a phone.');
     if (this.pairing) throw Error('Pairing is already open.');
-    if (this.remote?.connected) throw Error('The other player is already here.');
+    if (this.fixed ? this.chairs.every((c) => c.remote?.connected) : this.chairs.length >= MAX_HUMANS - 1)
+      throw Error('Everyone is already here.');
     const { signal } = (this.pairing = new AbortController());
+    this.problem = '';
     this.update();
-    let line: Line;
+    let line: Line | null;
     try {
       line = await this.device.pair({
         host: true,
@@ -254,54 +330,91 @@ export class HostSession implements BeltSession {
       this.pairing = null;
       this.update();
     }
-    if (signal.aborted) return void line.close();
-    void this.remote?.line.close();
+    if (signal.aborted) return void line?.close();
+    if (line) this.welcome(line);
+  }
+  /** Before the start anybody may come. After that only the phones that started the match. */
+  private check({ id, match }: Partner) {
+    const chair = this.chairs.find((c) => c.owner === id);
+    if (match && match !== this.match) throw Error('The other phone has a different match open.');
+    if (chair?.remote?.connected) throw Error('That phone is already at the table.');
+    if (chair) return;
+    if (this.fixed) throw Error('That match belongs to other phones.');
+    if (this.chairs.length >= MAX_HUMANS - 1) throw Error('The table is full.');
+  }
+  /** A phone proved who it is and opened this match. */
+  private welcome(line: Line) {
+    const { partner } = line;
+    try {
+      if (this.phase === 'closed') throw Error('The match was closed.');
+      this.check(partner);
+    } catch {
+      return void line.close();
+    }
+    let chair = this.chairs.find((c) => c.owner === partner.id);
+    // What is left of an earlier connection of the same phone.
+    if (chair?.remote) this.hangUp(chair);
     this.problem = '';
-    if (!this.owner) this.guestName = cleanName(line.partner.name);
-    this.remote = new Remote(
+    if (!chair) {
+      const seat = this.chairs.length + 1;
+      chair = { seat, owner: partner.id, name: '', ready: false, remote: null, problem: '' };
+      this.chairs.push(chair);
+      chair.name = this.nameFor(chair, partner.name);
+    }
+    const mine = chair;
+    mine.problem = '';
+    mine.remote = new Remote(
       line,
       {
-        admit: (hello) => this.admit(hello),
+        admit: (hello) => this.admit(mine, hello),
         // Hanging up first keeps the reason. The guest's own goodbye would replace it.
-        refused: (problem) => this.leave(problem),
-        command: (envelope) => this.command(envelope),
+        refused: (problem) => this.leave(mine, problem),
+        command: (envelope) => this.command(mine, envelope),
         ready: (on) => {
           if (this.phase !== 'lobby') return;
-          this.ready[1] = on;
+          mine.ready = on;
           this.update();
         },
-        askPause: () => this.askPause(),
-        resume: () => this.agree(GUEST),
-        left: () => this.leave(`${this.guestName} left. Pair again when they are back.`),
+        askPause: () => this.hold('asked'),
+        resume: () => this.agree(mine.seat),
+        left: () => this.leave(mine, `${mine.name} left. They can come back to their place.`),
         changed: () => this.update(),
       },
       this.device.clock,
     );
     this.update();
   }
-  /** Only the phone that started the match may come back to it. */
-  private check({ id, match }: Partner) {
-    if (this.owner && id !== this.owner) throw Error('That seat belongs to another phone.');
-    if (match && match !== this.match) throw Error('The other phone has a different match open.');
-  }
-  private admit({ version, name }: { version: string; name: string }) {
-    if (version !== VERSION)
-      return 'The phones have different versions of Belt Foundry. Update both to the same one, then pair again.';
-    if (!this.owner) {
-      this.guestName = cleanName(name);
-      if (this.guestName === this.name) this.guestName = `${this.name.slice(0, 22)} 2`;
+  /** Two people may have the same name. Here they need different ones. */
+  private nameFor(chair: Chair, wanted: string) {
+    const name = cleanName(wanted);
+    const taken = [this.name, ...this.chairs.filter((c) => c !== chair).map((c) => c.name)];
+    for (let n = 1; ; n++) {
+      const option = n > 1 ? `${name.slice(0, 22)} ${n}` : name;
+      if (!taken.includes(option)) return option;
     }
-    return { match: this.match, seat: GUEST, next: this.authority?.next(GUEST) ?? 1, table: this.table() };
   }
-  private leave(problem: string) {
-    const { remote } = this;
-    this.remote = null;
-    this.ready[1] = false;
-    this.problem = problem;
-    if (this.phase === 'lobby') this.guestName = '';
-    if (remote) {
-      remote.line.receive = remote.line.changed = () => {};
-      void remote.line.close();
+  private admit(chair: Chair, { version, name }: { version: string; name: string }) {
+    if (version !== VERSION)
+      return 'The phones have different versions of Belt Foundry. Update both to the same one, then join again.';
+    if (!this.fixed) chair.name = this.nameFor(chair, name);
+    const { seat } = chair;
+    return { match: this.match, seat, next: this.authority?.next(seat) ?? 1, table: this.table(seat) };
+  }
+  private hangUp(chair: Chair) {
+    const { remote } = chair;
+    chair.remote = null;
+    if (!remote) return;
+    remote.line.receive = remote.line.changed = () => {};
+    void remote.line.close();
+  }
+  /** A phone is gone. Its place stays free for it, unless the match has not started. */
+  private leave(chair: Chair, problem: string) {
+    this.hangUp(chair);
+    chair.problem = problem;
+    if (!this.fixed) {
+      this.problem = problem;
+      this.chairs = this.chairs.filter((c) => c !== chair);
+      this.chairs.forEach((c, i) => (c.seat = i + 1));
     }
     this.update();
   }
@@ -309,12 +422,12 @@ export class HostSession implements BeltSession {
   /** `prepare` lets a test arrange the board before anyone sees it. */
   async start(prepare?: (state: State) => void) {
     if (this.phase !== 'lobby' || this.starting) return;
-    if (!this.lobby.canStart) throw Error('Both players have to be ready first.');
+    if (!this.lobby.canStart) throw Error('Everyone has to be ready first.');
     this.starting = true;
     const { seed, rivals, practice } = this.options;
     const players = [
       { name: this.name, human: true },
-      ...(this.mode === 'host' ? [{ name: this.guestName, human: true }] : []),
+      ...this.chairs.map(({ name }) => ({ name, human: true })),
       ...RIVALS.slice(0, practice ? 0 : rivals).map((name) => ({ name, human: false })),
     ];
     const state = newMatch({
@@ -324,7 +437,6 @@ export class HostSession implements BeltSession {
       players,
     });
     prepare?.(state);
-    this.owner = this.remote?.line.partner.id ?? null;
     const slot: Slot = {
       match: this.match,
       title: TITLE,
@@ -333,7 +445,7 @@ export class HostSession implements BeltSession {
       updated: Date.now(),
       tick: 0,
       phase: 'playing',
-      devices: players.map((_, seat) => (seat === GUEST ? this.owner : null)),
+      devices: players.map((_, seat) => this.chairs.find((c) => c.seat === seat)?.owner ?? null),
     };
     const authority = new Authority(
       state,
@@ -342,24 +454,23 @@ export class HostSession implements BeltSession {
       this.device.store,
     );
     try {
-      await this.hold();
+      this.stops.push(await this.device.store.hold(this.match));
       await authority.flush(true);
-    } finally {
+    } catch (error) {
       this.starting = false;
+      for (const chair of this.chairs) if (!chair.remote) this.leave(chair, chair.problem);
+      throw error;
     }
+    this.starting = false;
+    this.holds.humans = [HOST, ...this.chairs.map((c) => c.seat)];
     this.last = this.device.clock.now();
     this.adopt(authority);
     this.update();
   }
-  /** Keeps a second tab from playing the same save. */
-  private async hold() {
-    this.stops.push(await this.device.store.hold(this.match));
-  }
-
   private beat() {
-    const { authority, remote } = this;
+    const { authority } = this;
     const now = this.device.clock.now();
-    remote?.beat();
+    for (const { remote } of this.chairs) remote?.beat();
     this.update();
     if (!authority || this.phase !== 'playing' || this.closing) return;
     if (this.pause) {
@@ -377,8 +488,9 @@ export class HostSession implements BeltSession {
     const show = due >= SHOW || (authority.state.tick + due) % SHOW === 0;
     for (; due > 0; due--) authority.tick();
     const { state } = authority;
-    this.poses.accept(posesFor(state, this.seat, 1), now);
-    remote?.move(state.tick, (epoch) => posesFor(state, GUEST, epoch));
+    this.poses.accept(posesFor(state, HOST, 1), now);
+    for (const { remote, seat } of this.chairs)
+      remote?.move(state.tick, (epoch) => posesFor(state, seat, epoch));
     if (state.result) void this.finish();
     else if (show) {
       this.refresh();
@@ -406,7 +518,7 @@ export class HostSession implements BeltSession {
 
   /** Shows the match as it is, once every order in it is safely stored. */
   private refresh() {
-    const { authority, remote } = this;
+    const { authority } = this;
     if (!authority || authority.unsaved) return;
     const { state, version, savedTick } = authority;
     if (version !== this.shown) {
@@ -418,7 +530,8 @@ export class HostSession implements BeltSession {
         this.tell('view');
       }
     }
-    remote?.show(version, savedTick, () => viewFor(state, GUEST));
+    for (const { remote, seat } of this.chairs)
+      remote?.show(version, savedTick, () => viewFor(state, seat));
   }
 
   async send(command: Command): Promise<Receipt> {
@@ -443,21 +556,24 @@ export class HostSession implements BeltSession {
     this.tell('receipt');
     return receipt;
   }
-  private command(envelope: unknown) {
-    const answer = this.authority?.submit(GUEST, envelope) ?? null;
+  private command({ seat }: Chair, envelope: unknown) {
+    const answer = this.authority?.submit(seat, envelope) ?? null;
     void this.store();
     return answer;
   }
 
   askPause() {
+    this.hold(this.mode === 'host' ? 'host' : 'asked');
+  }
+  private hold(reason: 'host' | 'asked') {
     if (this.phase !== 'playing') return;
-    this.holds.ask('asked');
+    this.holds.ask(reason);
     this.update();
   }
   resume() {
-    this.agree(this.seat);
+    this.agree(HOST);
   }
-  private agree(seat: number) {
+  private agree(seat: Seat) {
     this.holds.agree(seat);
     this.update();
   }
@@ -482,9 +598,14 @@ export class HostSession implements BeltSession {
     }
     this.phase = 'closed';
     for (const stop of this.stops) stop();
+    this.stopMeeting();
     this.pairing?.abort();
-    await this.remote?.close(`${this.name} closed the match. It is saved on their phone.`);
-    this.remote = null;
+    await Promise.all(
+      this.chairs.map(({ remote }) =>
+        remote?.close(`${this.name} closed the match. It is saved on their phone.`),
+      ),
+    );
+    this.chairs = [];
     this.tell('closed');
     this.listeners.clear();
   }

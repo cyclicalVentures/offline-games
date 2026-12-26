@@ -26,6 +26,7 @@ class Connection {
     this.identity = peer.identity!;
     this.port = new MatchPort(peer, (m) => this.send(m));
     peer.changed = () => this.refresh();
+    this.port.idle = changed;
   }
   get ready() {
     return (
@@ -138,6 +139,12 @@ function start() {
 }
 export async function pairLobby(host: boolean, name: string, signal: AbortSignal) {
   if (pairing || phones.size >= 3) return;
+  await addPhone(host, name, signal).catch(() => {});
+}
+/** Shows the pairing screen for one more phone. It then stays in the lobby, whatever game is open. */
+export async function addPhone(host: boolean, name: string, signal: AbortSignal) {
+  if (pairing) throw Error('Pairing is already open.');
+  if (phones.size >= 3) throw Error('Three phones are connected already.');
   start();
   pairing = true;
   problem = '';
@@ -152,7 +159,7 @@ export async function pairLobby(host: boolean, name: string, signal: AbortSignal
     });
     if (signal.aborted || peer.stopped) {
       peer.close(true);
-      return;
+      throw Error('Pairing was interrupted. Try again.');
     }
     const c = new Connection(peer);
     phones.set(c.identity.id, c);
@@ -160,6 +167,7 @@ export async function pairLobby(host: boolean, name: string, signal: AbortSignal
     c.refresh();
   } catch (error) {
     problem = error instanceof Error ? error.message : 'Could not pair this phone.';
+    throw error;
   } finally {
     pairing = false;
     changed();
@@ -176,6 +184,71 @@ export function watchLobby(
   const show = () => render([...phones.values()], pairing, problem);
   changes.addEventListener('change', show, { signal });
   show();
+}
+
+interface Meeting {
+  host: boolean;
+  options: PairOptions;
+  signal: AbortSignal;
+  got(peer: GamePeer): void;
+  /** Linked phones that have not opened the same match, and the last thing that went wrong with one. */
+  nearby(phones: { name: string; centre: boolean }[], problem: string): void;
+}
+/** Two phones that turned each other down try again after this long, then after longer. */
+const AGAIN = 1500,
+  LONGEST = 12000;
+/**
+ * Brings phones that are already in the lobby to the same match, without a
+ * screen and without anybody tapping Pair. Goes on until the signal ends it.
+ */
+export function meetGame({ host, options, signal, got, nearby }: Meeting) {
+  const asking = new Set<Connection>();
+  /** How often in a row it did not work out with a phone, and when to try it again. */
+  const rests = new WeakMap<Connection, { times: number; until: number }>();
+  const failed = (c: Connection) => {
+    const times = (rests.get(c)?.times ?? 0) + 1;
+    rests.set(c, { times, until: Date.now() + Math.min(LONGEST, AGAIN * 2 ** (times - 1)) });
+  };
+  const ask = async (c: Connection) => {
+    asking.add(c);
+    let trouble = '';
+    try {
+      const peer = await c.port.open(host, options, signal, true);
+      const since = Date.now();
+      const { close } = peer;
+      // Somebody who only looked in for a moment is not called back at once.
+      peer.close = () => {
+        if (peer.stopped) return;
+        if (Date.now() - since < 4000) failed(c);
+        else rests.delete(c);
+        close.call(peer);
+      };
+      got(peer);
+    } catch (error) {
+      failed(c);
+      if (!c.peer.stopped && error instanceof Error)
+        trouble = error.message.replace(/^The other phone/, c.identity.name);
+    }
+    asking.delete(c);
+    look(trouble);
+  };
+  const look = (trouble = '') => {
+    if (signal.aborted) return;
+    for (const c of phones.values()) {
+      if (c.port.busy || asking.has(c) || c.peer.stopped) continue;
+      const wait = (rests.get(c)?.until ?? 0) - Date.now();
+      if (wait > 0) setTimeout(look, wait + 10);
+      else void ask(c);
+    }
+    nearby(
+      [...phones.values()]
+        .filter((c) => !c.port.playing)
+        .map((c) => ({ name: c.identity.name, centre: c.peer.role === 'join' })),
+      trouble,
+    );
+  };
+  changes.addEventListener('change', () => look(), { signal });
+  look();
 }
 
 // Preserve the direct QR/sound workflow, including the independent manual updater.

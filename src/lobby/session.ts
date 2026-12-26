@@ -14,7 +14,11 @@ export interface GameChannel {
 export type GamePeer = Pick<
   PeerSession,
   'identity' | 'stage' | 'remoteAway' | 'stopped' | 'changed' | 'visibility' | 'close' | 'problem'
-> & { channel: GameChannel | null };
+> & {
+  channel: GameChannel | null;
+  /** The connection below, for a second lane that may lose things. */
+  readonly pc?: RTCPeerConnection | null;
+};
 
 export const gameFrame = 1,
   updateFrame = 2;
@@ -79,6 +83,9 @@ class Session implements GamePeer {
   get remoteAway() {
     return this.root.remoteAway;
   }
+  get pc() {
+    return this.root.pc;
+  }
   visibility() {} // Lifecycle signals are sent once, by the owning lobby.
   close() {
     if (this.stopped) return;
@@ -100,13 +107,25 @@ interface Pending {
   phone?: Verified;
   finish: (result: Error | Session) => void;
 }
-type Control = { type: string; id: string; to?: string; game?: string; host?: boolean; claim?: Claim };
+type Control = {
+  type: string;
+  id: string;
+  to?: string;
+  game?: string;
+  host?: boolean;
+  claim?: Claim;
+  /** Why this phone turned the other one away, in words for its player. */
+  reason?: string;
+};
+const declined = 'Game declined. Check the phone, role and save.';
 
 // An invitation is not admission. Both users must open complementary roles
 // in the same title, check the other's seat, and acknowledge both nonces.
 export class MatchPort {
   private pending?: Pending;
   private session?: Session;
+  /** The port is free again. */
+  idle = () => {};
   constructor(
     private root: PeerSession,
     private send: (message: Control) => void,
@@ -114,7 +133,12 @@ export class MatchPort {
   get busy() {
     return !!(this.pending || this.session);
   }
-  open(host: boolean, options: PairOptions, signal: AbortSignal) {
+  /** A match is using it right now. */
+  get playing() {
+    return !!this.session;
+  }
+  /** A `patient` one waits for the other phone until it is called off. */
+  open(host: boolean, options: PairOptions, signal: AbortSignal, patient = false) {
     signal.throwIfAborted();
     if (this.busy) throw Error('This phone is already in a game.');
     return new Promise<GamePeer>((resolve, reject) => {
@@ -122,10 +146,12 @@ export class MatchPort {
       const id = crypto.randomUUID();
       const invite = () => this.send({ type: 'invite', id, host, game: options.local.game });
       const retry = setInterval(invite, 1200);
-      const timeout = setTimeout(
-        () => finish(Error('No game reply. Choose the same game and save on both phones.')),
-        45000,
-      );
+      const timeout = patient
+        ? undefined
+        : setTimeout(
+            () => finish(Error('No game reply. Choose the same game and save on both phones.')),
+            45000,
+          );
       const finish = (result: Error | Session) => {
         if (this.pending?.id !== id) return;
         const to = this.pending.other;
@@ -134,7 +160,7 @@ export class MatchPort {
         clearTimeout(timeout);
         signal.removeEventListener('abort', cancel);
         if (result instanceof Error) {
-          if (to) this.send({ type: 'close', id, to });
+          if (to) this.send({ type: 'close', id, to, reason: result.message.slice(0, 200) });
           reject(result);
         } else resolve(result);
       };
@@ -173,7 +199,8 @@ export class MatchPort {
     try {
       const key = this.root.identity!.id;
       checkPhone(key);
-      if (m.type === 'close') throw Error('Game declined. Check the phone, role and save.');
+      if (m.type === 'close')
+        throw Error(typeof m.reason === 'string' && m.reason ? m.reason.slice(0, 200) : declined);
       if (m.type === 'join') {
         const c = m.claim;
         if (
@@ -199,6 +226,7 @@ export class MatchPort {
         this.session = new Session(this.root, id, m.id, p.phone, () => {
           this.session = undefined;
           this.send({ type: 'close', id, to: m.id });
+          this.idle();
         });
         p.finish(this.session);
       }

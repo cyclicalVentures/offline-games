@@ -5,7 +5,8 @@ import type { Seat, Tick } from './units';
 import type { View } from './view';
 
 export const MAX_RIVALS = 4;
-export const MAX_HUMANS = 2;
+/** The phone that hosts and up to three others. */
+export const MAX_HUMANS = 4;
 
 export interface MatchOptions {
   /** Null picks a fresh map when the match starts. */
@@ -20,6 +21,15 @@ export interface MatchOptions {
 }
 export const DEFAULT_OPTIONS: MatchOptions = { seed: null, rivals: 3, practice: false };
 
+/** Where the phone of a seat is right now, as far as the host knows. */
+export type Presence =
+  | 'here'
+  /** It said that its player switched to something else. */
+  | 'away'
+  /** The connection is being set up or repaired. */
+  | 'joining'
+  /** No connection. It has to come back by itself or pair again. */
+  | 'gone';
 export interface LobbySeat {
   seat: Seat;
   name: string;
@@ -27,6 +37,7 @@ export interface LobbySeat {
   host: boolean;
   connected: boolean;
   ready: boolean;
+  presence: Presence;
 }
 export interface LobbyView {
   seats: LobbySeat[];
@@ -53,11 +64,19 @@ export interface LinkView {
   problem: string;
   /** True when positions arrive on their own unordered channel. */
   fastPoses: boolean;
+  /** Phones with a live link to this one that have not opened this match yet. */
+  nearby: readonly Neighbour[];
+}
+export interface Neighbour {
+  name: string;
+  /** This phone joined the other one, so everybody else is connected to that one and not to us. */
+  centre: boolean;
 }
 
 export interface PauseView {
-  reason: 'asked' | 'away' | 'disconnected' | 'restored' | 'saveFailed';
-  /** Seats that must return, or agree to go on when a player asked for the pause. */
+  /** `host`: the host stopped the match and goes on when they like. `asked`: a guest did, and everyone has to agree. */
+  reason: 'host' | 'asked' | 'away' | 'disconnected' | 'restored' | 'saveFailed';
+  /** Seats that must return, or say that play may go on. */
   waitingFor: Seat[];
   /** Milliseconds until play continues, or null while still waiting. */
   resumesIn: number | null;
@@ -93,13 +112,17 @@ export interface BeltSession {
   send(command: Command): Promise<Receipt>;
   subscribe(listener: (change: SessionChange) => void): () => void;
 
-  /** Opens the existing Wi-Fi pairing dialog. Used for the first link and after `lost`. */
+  /**
+   * Opens the pairing screen for one more phone. Phones that are already
+   * connected to this one through the lobby come to the table by themselves.
+   */
   pair(): Promise<void>;
   configure(options: Partial<MatchOptions>): void;
   setReady(on: boolean): void;
   start(): Promise<void>;
+  /** Stops the match for everyone at once. */
   askPause(): void;
-  /** Agrees to go on. Play continues when everyone has. */
+  /** Agrees to go on. Play continues after a short countdown when nobody is missing any more. */
   resume(): void;
   /** Stores the exact current tick. */
   save(): Promise<void>;
