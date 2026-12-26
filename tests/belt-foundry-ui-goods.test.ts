@@ -15,6 +15,7 @@ import {
   times,
   type Good,
   type MadeGood,
+  type ModuleDef,
   type Stock,
 } from '../src/games/belt-foundry/shared';
 import { FIELDS, HOME, RARE } from '../src/games/belt-foundry/core/rules';
@@ -98,11 +99,22 @@ describe('the pages about resources', () => {
       expect(page.includes('<h3>Recipe</h3>')).toBe(!isRaw(g));
       expect(page.includes('<h3>Mined</h3>')).toBe(isRaw(g));
       for (const r of recipesWith(g)) expect(page).toContain(`data-do="resource:${r.good}"`);
+      // Every recipe names the simplest room that makes it, from the catalogue, and what needs it.
+      const least = (tier: number) => Object.values(MODULES as Record<string, ModuleDef>).filter((m) => m.fab && m.fab.tier >= tier).sort((a, b) => a.fab!.tier - b.fab!.tier)[0].name;
+      if (!isRaw(g)) expect(text(page)).toMatch(new RegExp(`${least(RECIPES[g].tier)}( or higher)? · ${RECIPES[g].seconds} seconds`));
+      for (const r of recipesWith(g)) {
+        const row = page.slice(page.indexOf(`data-do="resource:${r.good}" aria-label`));
+        expect([g, r.good, row.slice(0, row.indexOf('</button>')).includes(`<small>${least(r.tier)}</small>`)]).toEqual([g, r.good, true]);
+      }
+      // The recipe first, then what it is for, and last the ore it all comes down to.
+      const order = ['<h3>Recipe</h3>', '<h3>Used to make</h3>', '<h3>Rooms built with it</h3>', '<h3>Ore it takes</h3>'].map((h) => page.indexOf(h)).filter((at) => at >= 0);
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+      if (!isRaw(g)) expect(page.slice(page.indexOf('<h3>Ore it takes</h3>') + 4)).not.toContain('<h3>');
       for (const t of MODULE_TYPES)
         if (bomOf(t, v.project)[g]) expect(text(page)).toContain(`${MODULES[t].name} ${bomOf(t, v.project)[g]}`);
     }
     const control = text(goodPage(v, 'control', 4));
-    expect(control).toContain('10 seconds · Fabricator II or higher');
+    expect(control).toContain('Fabricator II or higher · 10 seconds for one batch');
     expect(control).toContain('1 on average 0.5 0.83 0.67');
     expect(control).toContain('4 on average 2 3.33 2.67');
     expect(control).toContain('4 from scratch 4 6 6');

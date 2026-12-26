@@ -805,6 +805,14 @@
   padding: 3px 9px;
   font-size: var(--size-body);
 }
+.bf .use .cut small {
+  display: block;
+  font-size: var(--size-meta);
+  opacity: 0.85;
+}
+.bf .maker {
+  color: var(--gold);
+}
 .bf .console .use {
   justify-content: space-between;
   gap: 8px;
