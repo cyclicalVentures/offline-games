@@ -1,4 +1,5 @@
 /** Up to four real pages with their own storage, brought together the way players do it. */
+import { readFileSync, readdirSync } from 'node:fs';
 import { chromium, webkit, type Browser, type Page } from 'playwright-core';
 import { exchangeCodes } from './wifi-pair';
 
@@ -7,21 +8,44 @@ export interface Seat {
   name: string;
   page: Page;
   browser: Browser;
+  /** Stops every program of this browser, or lets them go on. That is what a phone does to an app in the background. */
+  stop(on: boolean): void;
+}
+/** A program and everything it started. */
+function family(pid: number): number[] {
+  const parents = readdirSync('/proc').flatMap((d) => {
+    if (!/^\d+$/.test(d)) return [];
+    try {
+      const stat = readFileSync(`/proc/${d}/stat`, 'utf8');
+      return [[+d, +stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]]];
+    } catch {
+      return [];
+    }
+  });
+  const all = [pid];
+  for (const p of all) for (const [child, parent] of parents) if (parent === p) all.push(child);
+  return all;
 }
 /** One browser for each phone, so that one can be stopped without the others. */
 export async function phones(count: number, errors: string[], engines: string[] = [], size = { width: 844, height: 390 }): Promise<Seat[]> {
   return Promise.all(
     NAMES.slice(0, count).map(async (name, i) => {
-      const browser =
-        engines[i] === 'webkit'
-          ? await webkit.launch()
-          : await chromium.launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
+      const engine = engines[i] === 'webkit' ? webkit : chromium;
+      const program = await engine.launchServer(
+        engine === chromium ? { args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] } : {},
+      );
+      const browser = await engine.connect(program.wsEndpoint());
+      const close = browser.close.bind(browser);
+      browser.close = () => close().finally(() => program.close());
+      const stop = (on: boolean) => {
+        for (const pid of family(program.process().pid!)) process.kill(pid, on ? 'SIGSTOP' : 'SIGCONT');
+      };
       const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
       const page = await context.newPage();
       page.setDefaultTimeout(20000);
       page.on('pageerror', (e) => errors.push(name + ': ' + e.message));
       await page.addInitScript('globalThis.__name = (f) => f');
-      return { name, page, browser };
+      return { name, page, browser, stop };
     }),
   );
 }
