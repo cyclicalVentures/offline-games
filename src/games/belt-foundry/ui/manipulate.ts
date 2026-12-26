@@ -211,6 +211,14 @@ export function dragGrid(
     edit.show();
   }
 
+  /** The hand stayed where it was until the hold was over, going by when it moved and not by when the page heard of
+   * it. A browser that does not tell the way in between could make a hold out of a quick swipe. */
+  function overdue(g: Grab, e: PointerEvent) {
+    if (!edit.ghost || g.held !== edit.ghost || !e.getCoalescedEvents) return false;
+    const moved = [...e.getCoalescedEvents(), e].find((c) => strayed(g, c.clientX, c.clientY));
+    return !!moved && moved.timeStamp >= g.began + HOLD;
+  }
+
   /** Decides what a press becomes once it moved far enough. */
   function start(g: Grab) {
     const [dx, dy] = [g.at.x - g.start.x, g.at.y - g.start.y];
@@ -247,6 +255,13 @@ export function dragGrid(
     const last = g.at;
     g.at = at;
     recheck(g, e);
+    // A busy phone has not come round to telling that the hold was over. The finger rested long enough all the same.
+    if (g.doing === 'press' && overdue(g, e)) {
+      clearTimeout(resting);
+      g.at = g.start;
+      arm();
+      g.at = at;
+    }
     if (g.doing === 'press') {
       start(g);
       // The list and the picture catch up with the finger at once.

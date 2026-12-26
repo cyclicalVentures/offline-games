@@ -10,6 +10,8 @@ import {
   botAt,
   explain,
   progressAt,
+  quiet,
+  reasonsOf,
   units,
   type Blocker,
   type BotView,
@@ -25,7 +27,7 @@ import {
 } from '../shared';
 import { stockKinds, badge } from './atlas';
 import { button, esc, fmt, icon } from './icons';
-import { hopeOf, quiet, type Hope } from './signs';
+import { hopeOf, type Hope } from './signs';
 import { botText, contents, words } from './presentation';
 import { advanced, tabs, meter } from './widgets';
 import { pick, type Option } from './picker';
@@ -125,10 +127,10 @@ const tone = (b: Blocker) => (quiet(b) ? 'mint' : tones[hopeOf(b)]);
 /** Everything a room lacks, with the same symbols and colors as on the room itself. */
 export function status(m: OwnModuleView, ship?: OwnShipView) {
   return (
-    m.status.blockers
+    reasonsOf(m)
       .map((b) => {
         const { label, detail } = roomReason(m, b, ship);
-        const good = b.code === 'noEnergy' ? 'energy' : b.code === 'noMaterial' || b.code === 'outputFull' ? b.good : null;
+        const good = b.code === 'noEnergy' ? 'energy' : b.code === 'noMaterial' || b.code === 'outputFull' || b.code === 'stockTarget' ? b.good : null;
         return `<div class="reason"><b class="${tone(b)}">${good ? badge(good) : b.code === 'noOperator' ? icon('bot') : ''}${esc(label)}</b><p>${esc(detail)}</p></div>`;
       })
       .join('') || `<b class="mint">${m.status.state === 'running' ? 'Running' : 'Ready'}</b>`
@@ -198,6 +200,12 @@ export function filterList(allow: Good[]) {
   <div class="choices">${GOODS.map((g) => `<button data-do="allow:${g}" aria-pressed="${allow.includes(g)}">${label(g)}</button>`).join('')}</div>`;
 }
 
+/**
+ * A part of a panel that comes and goes. It always keeps its place, so that the button or field below it stays the same
+ * one: a tap on it counts, and a number can be typed while a batch ends.
+ */
+const slot = (html: string) => `<div class="slot">${html}</div>`;
+
 export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, limit?: number | null) {
   const { staff, energy, input, output, fab } = m;
   const d = MODULES[m.type];
@@ -213,29 +221,27 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
   const ship = v.ships[id];
   const reactors = ship?.own ? Object.values(ship.modules).filter((m) => MODULES[m.type].reactor) : [];
   const off =
-    m.status.blockers.some((b) => b.code === 'noEnergy') && reactors.length && reactors.every((r) => !r.on);
+    reasonsOf(m).some((b) => b.code === 'noEnergy') && reactors.length && reactors.every((r) => !r.on);
   const own = ship?.own ? ship : undefined;
   const steered = !passive && m.type !== 'corridor';
   const toggle = button('power', m.on ? 'Switch off' : 'Switch on', 'power', m.on ? '' : 'go');
   // First what is going on and what to do about it, then the main control and what the room is for,
   // then what it holds and who works there. Fine tuning comes last.
-  return `${status(m, own)}
-    ${off ? '<p>Switch on a reactor to restore power.</p>' : ''}
-    ${steered && !m.on ? toggle : ''}
+  return `${slot(status(m, own) + (off ? '<p>Switch on a reactor to restore power.</p>' : ''))}
+    ${slot(steered && !m.on ? toggle : '')}
     <div class="wrap readings">
     ${does && ('weapon' in d || 'shield' in d || 'reactor' in d || 'battery' in d) ? `<b class="does">${does}</b>` : ''}
     ${staff ? `<span><b>${icon('bot')}${staff.have}/${staff.need} staffed</b>${staff.coming ? ` · ${staff.coming} coming` : ''}</span>` : passive ? '' : '<span>No operator needed</span>'}
     ${energy ? `<span><b>${badge('energy')}${fmt(energy.stored)}/${fmt(energy.capacity)}</b> ${d.battery ? '· ' + packets + (packets === 1 ? ' packet' : ' packets') : power(m.type, true)}${energy.incoming ? ' · ' + energy.incoming + ' coming' : ''}</span>` : ''}
     ${m.ready && m.ready > v.tick ? `<span>Reloads in ${fmt((m.ready - v.tick) / TICK_RATE)} s</span>` : ''}
     ${m.health < 100 ? `<b class="coral">${m.health}% intact</b>` : ''}</div>
-    ${m.lacks ? '<p>Auto repair needs ' + contents(m.lacks) + '</p>' : ''}
-    ${m.moveTo || m.leaving ? '<small>Waiting to ' + (m.leaving ? 'deconstruct' : 'relocate') + '</small>' : ''}
-    ${m.storage ? storage(m) : ''}
+    ${slot((m.lacks ? '<p>Auto repair needs ' + contents(m.lacks) + '</p>' : '') + (m.moveTo || m.leaving ? '<small>Waiting to ' + (m.leaving ? 'deconstruct' : 'relocate') + '</small>' : ''))}
+    ${slot(m.storage ? storage(m) : '')}
     ${m.drill ? `<small>${m.status.state === 'running' ? 'Cutting rock #' + m.drill.rock + ' · ' : 'Paused at '}${Math.round(progressAt(m.drill.cut, v.tick) * 100)}%</small>` : ''}
-    ${fab ? factory(m, own) : ''}
-    ${fab?.batch ? meter(percent, 100, 'Batch') + '<small>Batch ' + percent + '%</small>' : ''}
+    ${slot(fab ? factory(m, own) : '')}
+    ${slot(fab?.batch ? meter(percent, 100, 'Batch') + '<small>Batch ' + percent + '%</small>' : '')}
     <p>${esc(botText(d.about))}</p>
-    ${
+    ${slot(
       input
         ? '<h3>Loaded</h3>' +
           stockKinds(input.want)
@@ -244,11 +250,11 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
                 `<div class="row"><span>${label(g)}</span>${input.stock[g] ?? 0}/${input.want[g]}${input.incoming[g] ? ' · ' + input.incoming[g] + ' incoming' : ''}</div>`,
             )
             .join('')
-        : ''
-    }
-    ${output ? '<h3>Output</h3>' + stocks(output) : ''}
-    ${d.floor ? '<h3>Inside</h3>' + bots(v, id, m) : ''}
-    ${workers.length ? '<h3>Assigned here</h3>' + workers.map(([key, b]) => botRow(v, key, b)).join('') : ''}
+        : '',
+    )}
+    ${slot(output ? '<h3>Output</h3>' + stocks(output) : '')}
+    ${slot(d.floor ? '<h3>Inside</h3>' + bots(v, id, m) : '')}
+    ${slot(workers.length ? '<h3>Assigned here</h3>' + workers.map(([key, b]) => botRow(v, key, b)).join('') : '')}
     ${facts(m.type, false)}
     ${advanced(`${m.storage ? button('filter', 'Storage filter', 'jobs') : ''}
       ${fab ? stopAt(fab, limit) : ''}
@@ -275,7 +281,7 @@ export function ghostInfo(g: GhostView) {
 /** Rooms that nobody but the player can help. */
 export const stuckRooms = (s: OwnShipView) =>
   Object.keys(s.modules).filter((k) => {
-    const [why] = s.modules[+k].status.blockers;
+    const [why] = reasonsOf(s.modules[+k]);
     return why && tone(why) === 'coral';
   });
 /** `first` are the rooms at the top of the list. */
@@ -285,10 +291,10 @@ export function systems(s: OwnShipView, first: string[] = []) {
     ${Object.entries(s.modules)
       .filter(([, m]) => m.type !== 'corridor' && m.type !== 'plating' && m.type !== 'wedge')
       .sort(([a], [b]) => +first.includes(b) - +first.includes(a))
-      .map(
-        ([id, m]) =>
-          `<button class="row" data-do="module:${id}"><span>${MODULES[m.type].name}</span><span class="${m.status.blockers.length ? tone(m.status.blockers[0]) : 'mint'}">${m.status.blockers.length ? esc(roomReason(m, m.status.blockers[0], s).label) : words(m.status.state)}</span></button>`,
-      )
+      .map(([id, m]) => {
+        const [why] = reasonsOf(m);
+        return `<button class="row" data-do="module:${id}"><span>${MODULES[m.type].name}</span><span class="${why ? tone(why) : 'mint'}">${why ? esc(roomReason(m, why, s).label) : words(m.status.state)}</span></button>`;
+      })
       .join('')}`;
 }
 export const cells = (n: number) => fmt(n / CELL) + ' cells';

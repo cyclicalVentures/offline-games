@@ -157,6 +157,33 @@ async function hold(p: Page, name: string) {
       await tap(p, 'outGrid');
     }
 
+    // A busy phone hears of the touch late. The hold still counts from when the finger came down, and a swipe is none.
+    for (const [rest, busy] of [
+      [HOLD + 150, 300],
+      [60, 180],
+    ]) {
+      const [one, two] = [await at(-8, -4), await at(-4, -4)];
+      const over = p.evaluate((ms) => {
+        const start = performance.now();
+        while (performance.now() - start < ms);
+      }, busy);
+      await wait(15);
+      const down = f.down(one);
+      await wait(rest);
+      await f.slide(two, 5);
+      await Promise.all([over, down]);
+      await f.up();
+      const held = rest > HOLD;
+      await wait(HOLD + 100);
+      assert.equal((await pieces(p)).length > base.length, held, `${where}: the page was busy, the finger rested ${rest} ms`);
+      if (held) await tap(p, 'undo');
+      await settle(base, `${where}: the page was busy, as before`);
+      await tap(p, 'fitGrid');
+      await tap(p, 'outGrid');
+      await tap(p, 'outGrid');
+      if (!(await action(p, 'clearTool').count())) await tap(p, 'part:' + type);
+    }
+
     // The phone takes the touch away, the app goes to the back, loses the focus or turns, or a wheel scrolls.
     const ends: [string, () => Promise<unknown>][] = [
       ['taken away', () => f.lose()],
