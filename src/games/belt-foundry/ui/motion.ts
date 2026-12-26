@@ -11,6 +11,7 @@ import {
 import { ink, mint, frost, brass, coral, line, box, poly, disc, packet, stockKinds, type Pen } from './atlas';
 import { Shop, pale, gold, orange, navy } from './metal';
 import type { CrewPose } from './crew-art';
+import { lookOf, type Drawn } from './workshops';
 
 type Room = OwnModuleView | RivalModuleView;
 const tau = Math.PI * 2;
@@ -167,7 +168,7 @@ function gun({ p, c, m, t, flash }: Cue) {
   });
 }
 
-const mechanism: Record<ModuleType, (e: Cue) => void> = {
+const mechanism: Record<Exclude<ModuleType, Drawn>, (e: Cue) => void> = {
   plating() {},
   wedge() {},
   quarters() {},
@@ -227,17 +228,6 @@ const mechanism: Record<ModuleType, (e: Cue) => void> = {
     for (let i = 0; i < 3; i++) arc(c, 146, 150, 42, t * 0.18 + (i * tau) / 3, 1, white, 7);
     for (let i = 0; i < 3; i++) for (const y of [26, 266]) box(c, 34 + ((t * 7 + i * 46) % 138), y, 14, 7, white, 2);
   },
-  drill({ p, c, phase }) {
-    const a = phase * tau;
-    wheel(p, 91, 65, 21, a);
-    wheel(p, 89, 133, 16, -a * 1.25, gold, 8);
-    for (let i = 0; i < 3; i++) {
-      const y = (((phase * 3 + i / 3) % 1) - 0.5) * (78 - i * 20);
-      line(c, white, 5, 145 + i * 15, y + 100, 155 + i * 15, y * 0.83 + 100);
-    }
-  },
-  fab1: factory,
-  fab2: factory,
   fab3: factory,
   cannon: gun,
   beam: gun,
@@ -278,6 +268,9 @@ const mechanism: Record<ModuleType, (e: Cue) => void> = {
   },
 };
 
+/** From this many pixels a cell on, what turns is drawn by itself. */
+export const NEAR = 15;
+
 /** What a stopped machine looks like. The sign that names the reason comes on top, see `signs.ts`. */
 function signals(c: Pen, m: OwnModuleView, d: ReturnType<typeof drive>, w: number, h: number, tick: number) {
   const reasons = m.status.blockers;
@@ -296,8 +289,12 @@ function signals(c: Pen, m: OwnModuleView, d: ReturnType<typeof drive>, w: numbe
     box(c, w * 0.33, 8, w * 0.37 * (1 - rest), 6, brass);
   }
   if (has('noEnergy')) {
-    line(c, ink, 12, w * 0.31, h - 16, w * 0.69, h - 16);
-    for (const q of [-1, 1]) line(c, coral, 5, w * 0.5 + q * 7, h - 16, w * 0.5 + q * 17, h - 16);
+    const gauge = lookOf(m.type)?.gauge;
+    const x = gauge ? gauge.x * 100 : w * 0.5,
+      y = gauge ? gauge.y * 100 : h - 16,
+      half = Math.min(w * 0.19, 58);
+    line(c, ink, 12, x - half, y, x + half, y);
+    for (const q of [-1, 1]) line(c, coral, 5, x + q * 7, y, x + q * 17, y);
   }
   if (has('noMaterial') || has('noRecipe')) {
     box(c, 6, h * 0.5 - 20, 14, 40, ink, 3);
@@ -309,8 +306,9 @@ function signals(c: Pen, m: OwnModuleView, d: ReturnType<typeof drive>, w: numbe
   }
   if (d.receiving || m.staff?.coming) {
     // In a storage room the lights are in the line between the two rows of goods.
-    const y = m.storage || m.type === 'batteryRoom' ? 100 : h - 31;
-    const x = w * 0.5 - 28;
+    const y = m.storage || m.type === 'batteryRoom' ? 100 : (lookOf(m.type)?.lamps?.y ?? (h - 31) / 100) * 100;
+    const lamps = lookOf(m.type)?.lamps;
+    const x = (lamps ? lamps.x * 100 : w * 0.5) - 28;
     const high = y === 100 ? 5 : 6;
     box(c, x, y - high, 56, high * 2, ink, 4);
     const color = d.receiving ? frost : mint;
@@ -325,7 +323,8 @@ function signals(c: Pen, m: OwnModuleView, d: ReturnType<typeof drive>, w: numbe
 
 export function actuate(c: Pen, m: Room, s: number, tick: number, bots: readonly CrewPose[], flash = 0) {
   const [push, side] = m.burn ?? [0, 0];
-  if (s < 15 && !push && !side) return;
+  const look = lookOf(m.type);
+  if (s < NEAR && !push && !side && !look) return;
   if (m.type === 'wedge' || m.type === 'plating') return;
   const d = MODULES[m.type],
     b = boxOf(m);
@@ -360,18 +359,31 @@ export function actuate(c: Pen, m: Room, s: number, tick: number, bots: readonly
     c.rotate(side * 0.28);
     // As wide as its nozzle, and longer with it.
     c.scale(d.h, d.h);
-    const r = (push || 0.62) * (51 + (s >= 15 ? 4.5 * Math.sin(tick * 1.67) : 0));
+    const r = (push || 0.62) * (51 + (s >= NEAR ? 4.5 * Math.sin(tick * 1.67) : 0));
     poly(c, '#2cc9ff85', 0, -32, r * 0.48, -21, r + 10, 0, r * 0.48, 21, 0, 32);
     poly(c, '#45deff', 0, -25, r * 0.74, 0, 0, 25);
     poly(c, '#e1ffff', 0, -16, r * 0.51, 0, 0, 16);
     c.restore();
   }
-  if (s >= 15) {
-    const w = d.w * 100,
-      h = d.h * 100;
-    c.translate(-w / 2, -h / 2);
-    if (state.active || flash) {
-      mechanism[m.type]({ p: new Shop(c), c, t: tick, m, phase: state.phase, pass, flash });
+  const w = d.w * 100,
+    h = d.h * 100;
+  c.translate(-w / 2, -h / 2);
+  if (look) {
+    const p = new Shop(c);
+    // The fire is out in a room that does not work, and is seen from far away in one that does.
+    if (state.active) look.glow?.(p, state.phase, tick);
+    if (s >= NEAR) look.parts?.(p, state.phase, state.active);
+    // Cracks lie the same way whichever way the room is turned.
+    c.save();
+    c.translate(w / 2, h / 2);
+    c.rotate((-m.rot * Math.PI) / 2);
+    c.translate(-b.w * 50, -b.h * 50);
+    damage(c, m.health, b.w * 100, b.h * 100);
+    c.restore();
+  }
+  if (s >= NEAR) {
+    if (!look && (state.active || flash)) {
+      mechanism[m.type as Exclude<ModuleType, Drawn>]({ p: new Shop(c), c, t: tick, m, phase: state.phase, pass, flash });
     }
     if ('status' in m) signals(c, m, state, w, h, tick);
   }

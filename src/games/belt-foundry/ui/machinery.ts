@@ -1,5 +1,6 @@
 import { BUNK_SPOTS, CELL_SPOTS, MODULES, type ModuleType } from '../shared';
 import { BAYS } from './stacks';
+import { lookOf, type Drawn } from './workshops';
 import { Shop, FLOOR, HALL, STORE, navy, shadow, slate, pale, ivory, orange, gold, turquoise, ice } from './metal';
 
 const enamel = '#e5eeea',
@@ -125,37 +126,6 @@ function largeEngine(p: Shop) {
   p.dot(146, 150, 42, '#995431', 3);
   p.dot(146, 150, 34, p.ramp(116, 68, '#cc4936', '#ff983f', '#fad263'), 3);
   p.dot(146, 150, 17, '#fff1b2', 3);
-}
-function auger(p: Shop) {
-  p.conduit('M22 100V44Q22 24 42 24H97L118 41 M13 118H24V163L35 175H110', orange, 10);
-  p.conduit('M13 116H32V150H77 M32 86V55H69', turquoise, 5);
-  p.path(
-    'M37 36H112L148 72V128L112 164H37L53 134H82V66H53Z',
-    p.ramp(32, 140, '#ffd764', orange, '#b04c2b'),
-    5,
-  );
-  for (const y of [26, 147]) {
-    p.plate(50, y, 75, 26, gold, 5, 3);
-    p.stripe(61, y + 8, 49, 10);
-    p.stud(117, y + 12, 3);
-  }
-  p.plate(85, 61, 47, 78, slate, 7);
-  p.cylinder(93, 75, 60, 50, orange);
-  p.gear(91, 65, 21, enamel);
-  p.gear(89, 133, 16, '#feb856', 8);
-  p.plate(119, 53, 20, 94, '#ffb62c', 6, 2);
-  p.grille(124, 71, 10, 47, 1);
-  // Distinct overlapping steel flights taper to a tungsten tip.
-  p.path('M140 55L196 95V105L140 145Z', '#3a5269', 4);
-  for (let i = 2; i >= 0; i--) {
-    p.at(140 + i * 16, 100, 0, () => {
-      const scale = 1 - i * 0.26;
-      p.c.scale(scale, scale);
-      p.path('M-2 -44L27 -30L9 43L-4 49L9 8Z', p.ramp(-44, 87, enamel, '#a1c5cb', ivory, '#55738a'), 3);
-      p.stroke('M0 -40L24 -28L18 -12', '#fff8dc', 4);
-    });
-  }
-  p.console(37, 118, 34, 23, gold);
 }
 function reactor(p: Shop) {
   p.plate(18, 22, 160, 152, '#324860', 24);
@@ -331,7 +301,7 @@ function factory(p: Shop, tier: number) {
   for (let i = 0; i < tier; i++) p.rect(25 + i * 14, 19, 9, 12, accent, 2, 2);
 }
 /** `sealed`: a room of somebody else, where nobody can see what is inside. */
-type Layer = 'complete' | 'mount' | 'turret' | 'sealed';
+type Layer = 'complete' | 'mount' | 'turret' | 'sealed' | 'still';
 function weapon(p: Shop, laser: boolean, layer: Layer = 'complete') {
   if (layer !== 'turret') {
     p.plate(9, 11, 114, 76, '#7b8c99', 14);
@@ -476,10 +446,9 @@ function project(p: Shop, type: 'warpCore' | 'manifold' | 'warpGnc') {
   }
 }
 
-const drawings: Record<ModuleType, (p: Shop) => void> = {
+const drawings: Record<Exclude<ModuleType, Drawn>, (p: Shop) => void> = {
   command: bridge,
   reactor,
-  drill: auger,
   thruster: engine,
   mediumThruster: mediumEngine,
   largeThruster: largeEngine,
@@ -495,8 +464,6 @@ const drawings: Record<ModuleType, (p: Shop) => void> = {
   },
   plating: (p) => plating(p, false),
   wedge: (p) => plating(p, true),
-  fab1: (p) => factory(p, 1),
-  fab2: (p) => factory(p, 2),
   fab3: (p) => factory(p, 3),
   cannon: (p) => weapon(p, false),
   heavyCannon: (p) => heavyWeapon(p, false),
@@ -519,7 +486,8 @@ export function stamp(t: ModuleType, px = 128, layer: Layer = 'complete'): HTMLC
   const key = t + size + layer;
   const hit = stamps.get(key);
   if (hit) return hit;
-  const { w, h } = MODULES[t];
+  const { w, h } = MODULES[t],
+    look = lookOf(t);
   const img = document.createElement('canvas');
   img.width = w * size;
   img.height = h * size;
@@ -531,7 +499,11 @@ export function stamp(t: ModuleType, px = 128, layer: Layer = 'complete'): HTMLC
     c.scale(size / 100, size / 100);
     const p = new Shop(c);
     if (layer === 'sealed') covered(p, w * 100);
-    else if (layer === 'complete') drawings[t](p);
+    else if (look) {
+      look.still(p);
+      // Without what turns, where that is drawn on its own.
+      if (layer !== 'still') look.parts?.(p, 0, false);
+    } else if (layer === 'complete') drawings[t as Exclude<ModuleType, Drawn>](p);
     else (MODULES[t].size === 'Heavy' ? heavyWeapon : weapon)(p, MODULES[t].weapon!.kind === 'beam', layer);
   }
   stamps.set(key, img);

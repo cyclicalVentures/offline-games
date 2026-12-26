@@ -1,6 +1,6 @@
 import { cellsIn, traceWedge } from './wedge';
 import { drawCells } from './cells';
-import { damage } from './motion';
+import { damage, NEAR } from './motion';
 import { drawStacks } from './stacks';
 import {
   spotIn,
@@ -10,6 +10,7 @@ import {
   boxOf,
   RECIPES,
   type Good,
+  type MadeGood,
   type View,
   type Stack,
   type OwnModuleView,
@@ -33,6 +34,7 @@ import {
 } from './atlas';
 import type { Camera } from './gestures';
 import { BASE, FLOOR, HALL } from './metal';
+import { lookOf, TRAY, type Workshop } from './workshops';
 
 /** Adapt only the world backing store on a slow device. Hit testing and the
  * HUD stay at the same CSS coordinates. Ignore pauses and single long frames. */
@@ -99,7 +101,15 @@ export function tint(c: Pen, m: Placed, s: number, color: string, among: readonl
 export const hidden = (type: Placed['type'], live?: RivalModuleView | OwnModuleView) =>
   !!live && !('status' in live) && !!(MODULES[type].storage || MODULES[type].battery);
 
-export function room(c: Pen, m: Placed, s: number, live?: RivalModuleView | OwnModuleView, selected = false) {
+/** `moving`: `actuate` comes next and draws what turns, and then the damage, over this. */
+export function room(
+  c: Pen,
+  m: Placed,
+  s: number,
+  live?: RivalModuleView | OwnModuleView,
+  selected = false,
+  moving = false,
+) {
   const d = MODULES[m.type],
     b = boxOf(m),
     w = b.w * s,
@@ -142,6 +152,7 @@ export function room(c: Pen, m: Placed, s: number, live?: RivalModuleView | OwnM
   const width = d.w * s,
     height = d.h * s;
   const turn = live?.aim;
+  const split = moving && !!lookOf(m.type);
   const resolution = s * Math.min(2, devicePixelRatio || 1);
   if (turn !== undefined && d.weapon) {
     // Aim is hull-relative. Keep the mount, operator and feed in place.
@@ -167,10 +178,10 @@ export function room(c: Pen, m: Placed, s: number, live?: RivalModuleView | OwnM
     if (s >= 23) {
       for (const y of [-0.07, 0.07]) box(c, -s * 0.11, y * s, 0.22 * s, 0.035 * s, '#607e90');
     }
-  } else c.drawImage(stamp(m.type, resolution, hidden(m.type, live) ? 'sealed' : 'complete'), -width / 2, -height / 2, width, height);
+  } else c.drawImage(stamp(m.type, resolution, hidden(m.type, live) ? 'sealed' : split && s >= NEAR ? 'still' : 'complete'), -width / 2, -height / 2, width, height);
   c.restore();
   // Goods lie on top of the floor of a storage room, and the damage on top of the goods.
-  if (live && live.health < 100 && !('storage' in live && live.storage)) damage(c, live.health, w, h);
+  if (live && live.health < 100 && !split && !('storage' in live && live.storage)) damage(c, live.health, w, h);
   c.restore();
 }
 
@@ -224,6 +235,50 @@ function binRow(c: Pen, m: OwnModuleView, items: Good[], x: number, y: number, s
     );
   }
 }
+/** What a fabricator makes, on its tray, and close up what goes in, in its bins. Always upright. */
+function work(c: Pen, m: OwnModuleView, good: MadeGood, look: Workshop, s: number, turn: number, tick: number) {
+  const at = (spot: { x: number; y: number }, angle: number, draw: () => void) => {
+    const p = spotIn(m, spot);
+    c.save();
+    c.translate((p.x - m.x) * s, (p.y - m.y) * s);
+    c.rotate(angle);
+    draw();
+    c.restore();
+  };
+  const batch = m.fab!.batch;
+  // The rim of the tray fills up with the batch.
+  if (batch)
+    at(look.product, (m.rot * Math.PI) / 2, () => {
+      const a = (TRAY / 100 - 0.02) * s,
+        done = progressAt(batch, tick) * 8 * a;
+      c.beginPath();
+      c.moveTo(0, -a);
+      for (const [x, y] of [
+        [a, -a],
+        [a, a],
+        [-a, a],
+        [-a, -a],
+        [0, -a],
+      ])
+        c.lineTo(x, y);
+      c.lineWidth = Math.max(1.5, s * 0.055);
+      c.setLineDash([done, 8 * a]);
+      c.strokeStyle = mint;
+      c.stroke();
+    });
+  at(look.product, -turn, () => {
+    const size = Math.max(11, s * 0.5);
+    packet(c, good, 0, 0, size);
+    // Finished and not fetched yet.
+    if (m.output?.[good]) box(c, -size * 0.36, size * 0.42, size * 0.72, Math.max(1.5, size * 0.12), mint);
+  });
+  if (s < 28) return;
+  for (const [i, g] of stockKinds(RECIPES[good].inputs).entries()) {
+    const bin = look.bins[i];
+    if (bin) at(bin, -turn, () => binRow(c, m, [g], 0, -0.02 * s, 0.33 * s));
+  }
+}
+
 export function readout(
   c: Pen,
   m: OwnModuleView,
@@ -255,12 +310,14 @@ export function readout(
       disc(c, x, y, s * 0.16, '#628498');
       disc(c, x, y, s * 0.09, ink);
     }
+  const look = lookOf(m.type);
+  if (m.fab?.good && look?.product && s >= 16) work(c, m, m.fab.good, look as Workshop, s, turn, tick);
   // Sockets above used spotIn. Recipe, ammo and charge are mounted on
   // the machinery itself and follow its own quarter turn.
   c.translate((b.w * s) / 2, (b.h * s) / 2);
   c.rotate((m.rot * Math.PI) / 2);
   c.translate(-w / 2, -h / 2);
-  if (m.fab?.good) {
+  if (m.fab?.good && !look) {
     const f = m.fab,
       g = m.fab.good;
     const inputs = stockKinds(RECIPES[g].inputs),
@@ -280,8 +337,8 @@ export function readout(
   else if (m.energy) {
     const { stored, capacity } = m.energy;
     const length = Math.min(w * 0.58, 1.15 * s),
-      left = (w - length) / 2,
-      y = h - s * 0.235;
+      left = (look?.gauge ? look.gauge.x * s : w / 2) - length / 2,
+      y = look?.gauge ? (look.gauge.y - 0.045) * s : h - s * 0.235;
     box(c, left - 1, y - 1, length + 2, s * 0.09 + 2, ink);
     box(c, left, y, length, s * 0.09, '#382f33');
     box(c, left, y, (length * stored) / Math.max(capacity, 1), s * 0.09, brass);
