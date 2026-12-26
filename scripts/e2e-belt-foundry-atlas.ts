@@ -112,7 +112,7 @@ try {
       const pad = S;
       return paint(b.w * S + 2 * pad, b.h * S + 2 * pad, (c) => {
         c.translate(pad, pad);
-        room(c, m, S, m);
+        room(c, m, S, m, false, full);
         if (full) {
           readout(c, m, S, 0, tick);
           actuate(c, m, S, tick, bots, flash);

@@ -128,7 +128,7 @@ export function pixelChecks() {
         );
       }
       if (m.fab) {
-        // The straight recipe bed must run parallel to the turned conveyor.
+        // The bins and the product lie along the longer way of the room and turn with it.
         // Measure only readout paint and remove energy bars from the sample.
         clear();
         readout(c, { ...m, energy: undefined, rot }, 54, 0, 5);
@@ -141,7 +141,7 @@ export function pixelChecks() {
             col.add(k % el.width);
             row.add(Math.floor(k / el.width));
           }
-        check(rot % 2 ? row.size > col.size : col.size > row.size, type + ' conveyor alignment ' + rot);
+        check(rot % 2 ? row.size > col.size : col.size > row.size, type + ' bins and product turned ' + rot);
       }
     }
   }

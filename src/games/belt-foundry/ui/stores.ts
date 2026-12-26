@@ -15,6 +15,7 @@ const BRIEF: Partial<Record<Good, string>> = {
   exchanger: 'Exchanger',
   core: 'Core',
   nav: 'Nav array',
+  powerAssembly: 'Assembly',
 };
 export const brief = (g: Good) => BRIEF[g] ?? GOOD_INFO[g].name;
 

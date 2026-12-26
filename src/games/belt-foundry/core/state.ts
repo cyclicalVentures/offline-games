@@ -272,7 +272,7 @@ export interface Part {
   fab: Fab | null;
   /** Weapon cooldown, in ticks. */
   timer: number;
-  /** The cell a drill cuts, and ticks of work done on it. */
+  /** The cell a drill cuts, and the work done on it: one for each bot and tick. */
   dig: { rock: number; cell: number; done: number } | null;
   /** How hard a thruster works, from 0 to 1, and from -1 to 1 sideways. */
   push: number;
@@ -289,6 +289,8 @@ export interface Fab {
   limit: number | null;
   /** Ticks left on the running batch, or 0. Its ingredients are inside. */
   left: number;
+  /** Those ingredients, when the batch began in an earlier version with another recipe. */
+  inside?: Bag;
   /** It cannot finish a batch with what is aboard, so its ingredients go to a machine that can. */
   gives?: true;
   /** Units finished in each of the last twelve ten-second spans. */

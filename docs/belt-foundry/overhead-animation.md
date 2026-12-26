@@ -62,14 +62,17 @@ Every type inherits the damage, disconnection and editing rows below wherever th
 | command | Bridge console, empty post or pilot | Instrument sweep and console keys while running |
 | radar | Parked scanner | Rotating sweep on the outer ring while running |
 | reactor | Containment collar and reserve | Rotor and current collectors with operator, quiet at capacity |
+| bigReactor | Three by three cells. Four hot chambers in a square with a cold cross between them, and a rack for packets on its free side | Heat goes round from chamber to chamber while it makes energy |
 | batteryRoom | Ten cells along two walls, one light for every packet, the amount in the middle from near | Lights go on and off as bots bring and take packets |
 | thruster | Dry nozzle and charge | Injectors and plume length and deflection from burn |
 | mediumThruster | One wide bell between two pumps, and charge | As the small one, with a wider and longer plume |
 | largeThruster | One bell over four cells of edge, four pumps, a braced frame and charge | As the small one, with the widest and longest plume |
-| drill | Parked auger | Coupled gears, moving flutes and cutting at a live assigned cell with positive pace |
-| fab1 | Recipe and feed | Mechanical press and gear driven by batch progress |
-| fab2 | Recipe and feed | Rotating tooling and shuttle driven by batch progress |
-| fab3 | Recipe and feed | Moving precision head and scanner driven by batch progress |
+| drill | Parked auger between two workplaces | Turning auger and cutting at a live assigned cell, both at the pace of the real cut |
+| bigDrill | Three by three cells. A long boom that carries a toothed drum across the whole front, with two work places on each side | The drum rolls and the gear at its root turns with the cut, and stands when nobody is there |
+| fab1 | Two by two cells. One pale block, dark furnace mouth, open press, product on its tray | Fire in the mouth and three strokes of the press a batch, driven by batch progress |
+| fab2 | Three by two cells. Round table with six holders on open floor, an arm on each side | One turn of the table with six stops a batch, the arms work at every stop |
+| fab3 | Four by three cells. Dark hall with two lines, a crane across both and one tall chamber | Lines, crane and the light in the chamber driven by batch progress |
+| oldFab3 | Fabricator III of a ship from before, three by three cells: two arms and one belt under a round table. It is only on ships that already had it | Belt, gears and the piece on the table driven by batch progress |
 | cannon | Steel feed and aimed mount, all the way round | Breech recoil on fire |
 | heavyCannon | Two posts, twin feeds and a thick aimed barrel with a muzzle brake | Larger breech recoil, a thicker tracer |
 | beam | Capacitor and aimed emitter | Discharge on fire |

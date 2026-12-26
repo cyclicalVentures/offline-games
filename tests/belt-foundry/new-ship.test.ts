@@ -37,7 +37,7 @@ function yard(cargo: Stock) {
   scene.give(near, addStock({ steel: 60, wire: 20 }, cargo));
   return { scene, state: scene.state, near };
 }
-const billOf = (modules: readonly Placed[]) => modules.reduce((sum, m) => addStock(sum, bomOf(m.type, { bom: {} as never })), {} as Stock);
+const billOf = (modules: readonly Placed[]) => modules.reduce((sum, m) => addStock(sum, bomOf(m.type, { bom: {} as never, prices: 2 })), {} as Stock);
 function lay(modules: readonly Placed[], far: number, heading = 0) {
   expect(inspect(modules).operational).toBe(true);
   const { state, near } = yard(billOf(modules));

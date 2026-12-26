@@ -130,7 +130,7 @@ export function viewFor(state: State, seat: number): View {
       zones: Object.fromEntries(world.zones.map((z, i) => [i, { ...z }])),
       fog: { tile: FOG_TILE, seen: [...corp.fog] },
     },
-    project: { variant: state.project.variant, bom: state.project.bom },
+    project: { ...state.project },
     corps: Object.fromEntries(state.corps.map((c) => [c.seat, corpView(state, c)])),
     me: account(state, corp, claims, saved),
     ships,
@@ -528,8 +528,10 @@ function route(hull: Hull): WaypointView[] {
 }
 
 /** Work that has gone on since `done` ticks without a break looks the same in every view. */
-const progress = (state: State, done: number, all: number, runs: boolean): Progress =>
-  runs ? { done: 0, at: state.tick - done, pace: 1 / all } : { done: Math.round((done / all) * 1000) / 1000, at: 0, pace: 0 };
+const progress = (state: State, done: number, all: number, pace: number): Progress =>
+  pace
+    ? { done: 0, at: Math.round((state.tick - done / pace) * 100) / 100, pace: pace / all }
+    : { done: Math.round((done / all) * 1000) / 1000, at: 0, pace: 0 };
 
 function ownModule(state: State, hull: Hull, part: Part, claims: Claims): OwnModuleView {
   const def = defOf(part);
@@ -580,7 +582,7 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims): OwnMod
       good: good === null ? null : (GOODS[good] as MadeGood),
       limit,
       have: good === null ? 0 : haveOf(state, hull, good),
-      batch: batch && left ? progress(state, batch.ticks - left, batch.ticks, operating(state, part)) : null,
+      batch: batch && left ? progress(state, Math.max(0, batch.ticks - left), batch.ticks, +operating(state, part)) : null,
       rate: recent.reduce((a, b) => a + b, 0) / 2,
       bestRate: batch ? (batch.output * 60 * TICK_RATE) / batch.ticks : 0,
     };
@@ -600,8 +602,10 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims): OwnMod
       const x = cell % 64,
         y = Math.floor(cell / 64);
       const ore = goodIn(rock.rows[y]?.charCodeAt(x) ?? 0) >= 0;
-      const all = ore ? def.drill.ore : def.drill.rock;
-      view.drill = { rock: rock.id, x, y, cut: progress(state, done, all, operating(state, part) && !part.timer) };
+      const crew = def.posts!.length;
+      const all = (ore ? def.drill.ore : def.drill.rock) * crew;
+      const pace = operating(state, part) && !part.timer ? staffed(state, part) : 0;
+      view.drill = { rock: rock.id, x, y, cut: progress(state, done, all, pace) };
     } else view.drill = null;
   }
   if (def.thrust) view.burn = burn(part);

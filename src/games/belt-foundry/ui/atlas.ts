@@ -35,6 +35,7 @@ const goods: Record<Good | 'energy', [string, string]> = {
   radar: ['#b6c4ff', 'M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12 M12 3V12L19 5M15 12A3 3 0 1 1 12 9'],
   core: ['#ff8ab1', 'M2 12 7 3H17L22 12 17 21H7Z M8 9H16V15H8Z'],
   nav: ['#c7a2ff', 'M12 2 22 21 12 17 2 21Z M12 9V17'],
+  powerAssembly: ['#ffb02e', 'M2 7H22V21H2Z M5 7V3H9V7M15 7V3H19V7 M13 9 8 15H12L11 19 16 13H12Z'],
   energy: ['#ffec53', 'M4 4H8V1H16V4H20V23H4Z M15 6L8 14H12L10 20 17 11H13Z'],
 };
 export const hue = (g: Good | 'energy') => goods[g][0];

@@ -13,7 +13,7 @@ const column = (x: number, from: number, to: number) => Array.from({ length: to 
 const OLD: Placed[] = [
   ...UNARMED.modules,
   ...column(-5, -3, -3), ...column(-5, 3, 6), ...row(-5, -4, 1), ...row(5, -4, 1),
-  at('fab1', -4, 3), at('fab1', -2, 3), at('fab2', -4, 6), at('fab3', -1, 6),
+  at('fab1', -4, 3), at('fab1', -2, 3), at('fab2', -4, 6), at('oldFab3', -1, 6),
   at('storage', -4, -4), at('storage', -1, -7), at('quarters', -4, -7), at('reactor', -1, -4),
   at('thruster', -7, -3, 2), at('thruster', -7, 3, 2), at('drill', 1, -4),
   at('radar', 2, -7), at('cannon', 2, -5), at('shield', 2, -6),
