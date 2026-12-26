@@ -24,6 +24,7 @@ import {
   planOf,
   shotEnergy,
   steerable,
+  sip,
 } from './hull';
 import { notify } from './notices';
 import { GRUDGE, TRUCE } from './rules';
@@ -392,7 +393,7 @@ function soaked(state: State, shot: Shot, met: Contact | null): boolean {
       const n = manned(state, part) ? Math.min(shot.damage, Math.floor(part.energy / energyPerDamage)) : 0;
       if (!n) continue;
       shot.shield ??= part.id;
-      draw(state, hull, part, n * energyPerDamage);
+      sip(state, hull, part, 10 * n * energyPerDamage);
       shot.damage -= n;
       if (shot.damage) continue;
       Object.assign(shot, { x: Math.round(at.x), y: Math.round(at.y), lands: state.tick, result: 'shielded' });

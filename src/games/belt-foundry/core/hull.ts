@@ -218,6 +218,7 @@ const HELD_BEFORE: Partial<Record<ModuleType, number>> = {
   ...{ command: 300, radar: 200, drill: 300, fab1: 300, fab2: 400 },
   ...{ thruster: 300, mediumThruster: 1500, largeThruster: 3600 },
   ...{ warpCore: 500, manifold: 500, warpGnc: 500 },
+  ...{ shield: 800, heavyShield: 2400 },
 };
 export const mostEnergy = (part: Part) => Math.max(energyRoom(part), HELD_BEFORE[part.type] ?? 0);
 /** The least energy with which a gun does anything: one shot, or a moment of a beam. */

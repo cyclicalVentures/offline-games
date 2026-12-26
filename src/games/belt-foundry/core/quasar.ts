@@ -1,7 +1,7 @@
 import { BOLT_SPEED, CELL, TICK_RATE, TURN, boltAt, crossesArc, distance } from '../shared';
 import { carried, firstOnLine } from './cover';
 import { hurt } from './damage';
-import { defOf, draw, partCentre, planOf } from './hull';
+import { defOf, partCentre, planOf, sip } from './hull';
 import { notify } from './notices';
 import { rockShape } from './physics';
 import { below, roll } from './random';
@@ -49,7 +49,7 @@ export function runQuasar(state: State) {
         const { energyPerDamage } = defOf(part).shield!;
         const n = manned(state, part) ? Math.min(bolt.damage, Math.floor(part.energy / energyPerDamage)) : 0;
         if (!n) continue;
-        draw(state, hull, part, n * energyPerDamage);
+        sip(state, hull, part, 10 * n * energyPerDamage);
         bolt.damage -= n;
         if (bolt.damage) continue;
         bolt.end = { x: Math.round(at.x), y: Math.round(at.y), tick: state.tick, hull: hull.id, part: part.id, shield: part.id };

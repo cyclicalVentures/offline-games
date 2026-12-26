@@ -557,8 +557,8 @@ const catalogue = {
     integrity: 110,
     floor: 'machine',
     posts: [{ x: 0.5, y: 0.5 }],
-    energy: { store: 800, use: 0 },
-    shield: { radius: cells(6), arc: sweep(180), energyPerDamage: 6 },
+    energy: { store: 600, use: 0 },
+    shield: { radius: cells(6), arc: sweep(180), energyPerDamage: 4.5 },
   },
   heavyShield: {
     name: 'Heavy shield',
@@ -573,8 +573,8 @@ const catalogue = {
     integrity: 280,
     floor: 'machine',
     posts: [{ x: 0.4, y: 1 }],
-    energy: { store: 2400, use: 0 },
-    shield: { radius: cells(12), arc: sweep(120), energyPerDamage: 6 },
+    energy: { store: 1800, use: 0 },
+    shield: { radius: cells(12), arc: sweep(120), energyPerDamage: 4.5 },
   },
   warpCore: {
     name: 'Warp energy core',

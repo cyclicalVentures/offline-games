@@ -64,9 +64,9 @@ describe('bots and power of a design', () => {
     const shielded = armed(at('shield', 0, 9), at('heavyShield', 0, 11), at('shield', 1, 9));
     expect(shielded.each.fight).toMatchObject({ posts: 5, power: 3 });
     expect(shielded.advised.power).toBe(43);
-    expect(shielded.shields).toEqual([6]);
-    expect(shielded.stored.rooms).toBe(900 + 800 + 2400 + 800);
-    expect(capacityPanel([...UNARMED.modules, at('shield', 0, 9)])).toContain('take 6 energy for each damage');
+    expect(shielded.shields).toEqual([4.5]);
+    expect(shielded.stored.rooms).toBe(900 + 600 + 1800 + 600);
+    expect(capacityPanel([...UNARMED.modules, at('shield', 0, 9)])).toContain('take 4.5 energy for each damage');
   });
 
   it.each([
