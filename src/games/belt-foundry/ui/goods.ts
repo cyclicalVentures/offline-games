@@ -30,7 +30,7 @@ import { badge, stockKinds } from './atlas';
 import { distance } from './gestures';
 import { button, esc, fmt, icon, tool } from './icons';
 import { cells } from './inspection';
-import { contents } from './presentation';
+import { contents, oneBook } from './presentation';
 import { stationName, stationNear } from './station';
 import { stepper } from './widgets';
 
@@ -152,33 +152,34 @@ function oreTable(g: MadeGood, craft: number) {
 }
 
 /**
- * One batch at a station right now, in cents: bought ready, bought as ingredients, and sold. Null where there are not
+ * One batch on the market right now, in cents: bought ready, bought as ingredients, and sold. Null where there are not
  * enough offers. It says nothing about the time and the energy of the fabricator.
  */
-export function makeOrBuy(v: Pick<View, 'market'>, { good, inputs, output }: Recipe, station: number) {
+export function makeOrBuy(v: Pick<View, 'market'>, { good, inputs, output }: Recipe) {
+  const books = { ...v.market };
+  for (const g of [good, ...stockKinds(inputs)]) books[g] = oneBook(books[g]);
   const all = (side: 'buy' | 'sell') => {
-    const q = quote(v.market[good], side, station, output);
+    const q = quote(books[good], side, 0, output);
     return q.left ? null : q.cash;
   };
-  const parts = quoteStock(v, station, inputs);
+  const parts = quoteStock({ market: books }, 0, inputs);
   return { buy: all('buy'), make: units(parts.missing) ? null : parts.cash, sell: all('sell'), missing: parts.missing };
 }
-function deal(v: View, recipe: Recipe, station: number) {
-  const { buy, make, sell, missing } = makeOrBuy(v, recipe, station);
+function deal(v: View, recipe: Recipe) {
+  const { buy, make, sell, missing } = makeOrBuy(v, recipe);
   const n = recipe.output,
-    name = GOOD_INFO[recipe.good].name.toLowerCase(),
-    place = stationName(v, station);
+    name = GOOD_INFO[recipe.good].name.toLowerCase();
   const cost = (cents: number | null, none: string) => (cents === null ? `<small>${none}</small>` : `<b>${fmt(cents / CREDIT)} cr</b>`);
   const than = (a: number, b: number, more: string, less: string) => (a === b ? 'the same' : `${fmt(Math.abs(a - b) / CREDIT)} cr ${a > b ? more : less}`);
   const said = [
     buy !== null && make !== null ? (buy === make ? 'Making them costs as much as buying them.' : `Making them ${buy > make ? 'saves' : 'costs'} ${than(buy, make, '', 'more')}.`) : '',
-    sell !== null && make !== null ? (sell === make ? 'Sold here, they bring back what the ingredients cost.' : `Sold here, they bring ${than(sell, make, 'more', 'less')} than the ingredients cost.`) : '',
+    sell !== null && make !== null ? (sell === make ? 'Sold, they bring back what the ingredients cost.' : `Sold, they bring ${than(sell, make, 'more', 'less')} than the ingredients cost.`) : '',
   ].filter(Boolean);
   return `<h3>Make or buy</h3><div class="deal">
       <div class="row"><span>Buy ${n} ${name}</span>${cost(buy, 'not enough on sale')}</div>
       <div class="row"><span>Buy the ingredients for ${n}</span>${cost(make, 'no ' + contents(missing) + ' on sale')}</div>
       <div class="row"><span>Sell ${n} ${name}</span>${cost(sell, 'not enough wanted')}</div>
-    </div>${said.length ? `<p>${said.join(' ').replace(/ \./g, '.')}</p>` : ''}<small>At ${place === 'Depot' ? 'the depot' : place} now. Without the energy and the time it takes.</small>`;
+    </div>${said.length ? `<p>${said.join(' ').replace(/ \./g, '.')}</p>` : ''}<small>At the prices of right now. Without the energy and the time it takes.</small>`;
 }
 
 /** Rocks and wrecks that are known to hold it, nearest first. */
@@ -215,22 +216,22 @@ export function inventory(
   { craft, opened, from, map, station = stationNear(v) }: { craft: number; opened: boolean; from?: { x: number; y: number }; map: boolean; station?: number },
 ) {
   const n = v.me.owned[g] ?? 0;
-  const { depot } = v.me;
+  const { depot } = v.me,
+    book = oneBook(v.market[g]);
   const price = (word: string, rows: BookView['asks']) => {
-    const best = rows.find(([, , at]) => at === station);
-    return best ? ` · ${word} ${fmt(best[0] / CREDIT)}` : '';
+    return rows.length ? ` · ${word} ${fmt(rows[0][0] / CREDIT)}` : '';
   };
   return `<section class="exchange inventory ${opened ? 'focused' : ''}" data-key="inventory">
     <section class="listing"><div class="scroll stack">${goodsList(v, g)}
       <small>${v.practice ? 'Everything free to use on your ship and with your bots.' : 'Everything free to use on your ships, in the depot and with your bots.'}</small></div>
       ${v.practice || !map ? '' : `<div class="actions">${button('depot', `${stationName(v, station)} · ${usedDepot(depot) - depot.incoming}/${depot.capacity} stored${from ? ' · ' + cells(distance(from, v.map.stations[station])) + ' away' : ''}`, 'depot')}</div>`}</section>
     <section class="detail" data-key="${g}"><div class="row trade-head"><div class="line"><span class="list-back">${tool('list', 'All resources', 'back')}</span>${badge(g)}<h3>${esc(GOOD_INFO[g].name)}</h3></div><b class="${n ? '' : 'sub'}">${n ? 'You have ' + n : 'You have none'}</b></div>
-      <div class="scroll stack">${goodPage(v, g, craft, from, map, station)}</div>
-      ${v.practice ? '' : `<div class="actions">${button('exchange:' + g, 'Market' + price('buy', v.market[g].asks) + price('sell', v.market[g].bids), 'trade', 'go')}</div>`}</section></section>`;
+      <div class="scroll stack">${goodPage(v, g, craft, from, map)}</div>
+      ${v.practice ? '' : `<div class="actions">${button('exchange:' + g, 'Market' + price('buy', book.asks) + price('sell', book.bids), 'trade', 'go')}</div>`}</section></section>`;
 }
 
 /** Everything about one good: where it is, what it is, how to get it, what it is for. */
-export function goodPage(v: View, g: Good, craft: number, from?: { x: number; y: number }, map = true, station = stationNear(v)) {
+export function goodPage(v: View, g: Good, craft: number, from?: { x: number; y: number }, map = true) {
   const where = whereabouts(v, g);
   const recipe = isRaw(g) ? undefined : RECIPES[g];
   const makes = recipesWith(g);
@@ -247,7 +248,7 @@ export function goodPage(v: View, g: Good, craft: number, from?: { x: number; y:
                 `<button type="button" data-do="resource:${i}">${badge(i)}<b>${recipe.inputs[i]}</b> ${esc(GOOD_INFO[i].name)}</button>`,
             )
             .join('<i>+</i>')}${icon('next')}${amount(g, recipe.output)}</div><small><b class="maker">${esc(fabFor(recipe.tier))}</b> · ${recipe.seconds} seconds for one batch</small>
-      <p>${about(v, g)}</p>${v.practice ? '' : deal(v, recipe, station)}`
+      <p>${about(v, g)}</p>${v.practice ? '' : deal(v, recipe)}`
         : `${near}<h3>Mined</h3><p>${about(v, g)}</p><p>A drill cuts it out of rock. Bots fetch the loose pieces through an airlock.</p>`
     }
     <h3>Used to make</h3>${

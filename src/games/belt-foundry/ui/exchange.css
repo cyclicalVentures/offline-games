@@ -280,15 +280,18 @@
 .bf .more-depth button {
   width: 100%;
 }
-/* Which depot, and what it costs at the others. */
-.bf .stations {
-  display: flex;
+/* Where to fetch the goods. */
+.bf .places {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
   gap: 5px;
-  flex: 1;
-  min-width: 0;
+  align-items: center;
 }
-.bf .stations button {
-  flex: 1 1 0;
+.bf .places > span {
+  color: var(--sky);
+  padding-right: 6px;
+}
+.bf .places button {
   min-width: 0;
   min-height: 44px;
   padding: 3px 6px;
@@ -297,27 +300,9 @@
   line-height: 1.1;
   white-space: nowrap;
 }
-.bf .stations small,
-.bf .elsewhere small {
+.bf .places small {
   color: var(--sub);
   font-weight: 400;
-  white-space: nowrap;
-}
-.bf .elsewhere {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) 1fr 1fr;
-  gap: 8px;
-  align-items: center;
-  text-align: left;
-  width: 100%;
-  min-height: 44px;
-  margin-top: 4px;
-}
-.bf .elsewhere > span {
-  justify-self: start;
-}
-.bf .elsewhere b + small {
-  display: block;
 }
 .bf .deal {
   background: #0b1930;

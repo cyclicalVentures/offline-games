@@ -11,19 +11,23 @@ export function stationNear(v: View, ship?: ShipId): number {
 export const depotAt = ({ me }: View, station: number): { stock: Stock; held: Stock } => me.depot.stations[station];
 /** A number only where there is more than one. It is the same on the map, on every page and for everybody. */
 export const stationName = ({ map }: Pick<View, 'map'>, station: number) => (map.stations.length > 1 ? `Depot ${station + 1}` : 'Depot');
-/** The stations to choose from, as the player reads them. */
+/** A station as the player reads it. */
 export interface Stop {
   station: number;
   name: string;
   /** From the ship. Empty without one. */
   far: string;
+  /** The one that is closest to the ship. */
+  near: boolean;
 }
 export const stops = (v: View, ship?: ShipId): Stop[] => {
   const s = ship === undefined ? undefined : v.ships[ship];
-  const near = s?.own ? s.near.station : null;
+  const here = s?.own ? s.near.station : null,
+    near = stationNear(v, ship);
   return v.map.stations.map((at, station) => ({
     station,
     name: stationName(v, station),
-    far: near === station ? 'in reach' : s ? fmt(Math.round(distance(s.x, s.y, at.x, at.y) / CELL)) + ' cells' : '',
+    near: station === near,
+    far: here === station ? 'in reach' : s ? fmt(Math.round(distance(s.x, s.y, at.x, at.y) / CELL)) + ' cells' : '',
   }));
 };

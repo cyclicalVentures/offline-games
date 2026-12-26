@@ -86,7 +86,7 @@ export class Bridge {
   private floor: '' | 'inventory' | 'market' = '';
   /** The panel that was open before it, to come back to. */
   private under = '';
-  /** The station that was chosen, on the map or on the market page. Otherwise it is the nearest one. */
+  /** The station that was chosen on the map. Otherwise it is the nearest one. */
   private place?: number;
   private haul = new Haul();
   private stores = new Stores();
@@ -143,9 +143,20 @@ export class Bridge {
     const f = this.state.focus;
     return f?.kind === 'site' ? this.view.rocks[f.id] : undefined;
   }
-  /** The station that everything here is about. */
+  /** The station that the depot panel is about. */
   get station() {
     return this.place ?? stationNear(this.view, this.id);
+  }
+  /** The station with everything that more room costs, or else the nearest. */
+  private get payer() {
+    const { stations, expansion } = this.view.me.depot;
+    const cost = expansion?.cost ?? {};
+    const able = stations.findIndex(({ stock, held }) => stockKinds(cost).every((g) => (stock[g] ?? 0) - (held[g] ?? 0) >= cost[g]!));
+    return able < 0 ? this.station : able;
+  }
+  /** Where goods can be fetched. */
+  private get stops() {
+    return stops(this.view, this.id);
   }
   get cash() {
     return (this.view.me.cash - this.view.me.cashHeld) / CREDIT;
@@ -737,12 +748,12 @@ export class Bridge {
     this.market.focus = false;
     if (!g) return;
     this.resource = g;
-    this.market.open(instruments(this.view, this.station).find((i) => i.id === g)!, tab, true, n, this.cash);
+    this.market.open(instruments(this.view).find((i) => i.id === g)!, tab, true, n, this.cash);
   }
-  private trade(key: string, arg: string) {
+  private trade(key: string, arg: string, at?: string) {
     const m = this.market,
-      items = instruments(this.view, this.station),
-      item = m.item(items);
+      { stops } = this,
+      item = m.item(instruments(this.view));
     switch (key) {
       case 'good':
         this.enterMarket(arg as Good);
@@ -770,8 +781,8 @@ export class Bridge {
         this.run(to);
         break;
       }
-      case 'station':
-        this.place = +arg;
+      case 'fetch':
+        m.at = +arg;
         m.review = false;
         break;
       case 'market':
@@ -786,14 +797,14 @@ export class Bridge {
         else m.buy = arg === 'buy';
         break;
       case 'review':
-        if (!m.preview(item, this.cash, this.free).problem) m.review = true;
+        if (!m.preview(item, this.cash, this.free, stops).problem) m.review = true;
         break;
       case 'edit':
         m.review = false;
         break;
       case 'submit':
-        if (m.review && !m.preview(item, this.cash, this.free).problem)
-          void this.send(m.command(item), () => {
+        if (m.review && !m.preview(item, this.cash, this.free, stops).problem)
+          void this.send(m.command(item, stops), () => {
             m.review = false;
             m.tab = 'orders';
           });
@@ -816,11 +827,10 @@ export class Bridge {
         break;
       case 'pickup': {
         if (!this.ship || this.editor) break;
-        const { station } = this;
         this.leaveFloor(false);
         this.panel = 'transfer';
         this.haul = new Haul();
-        this.haul.station = station;
+        this.haul.station = Number(at);
         this.haul.good = arg as Good;
         this.haul.receive = true;
         this.haul.n = Math.max(1, this.haul.maximum(this.view, this.id));
@@ -875,7 +885,7 @@ export class Bridge {
     } else if (key === 'concede') {
       this.sure({ title: 'Concede this race?', yes: 'Concede' }, () => send({ type: 'concede' }));
     } else if (key === 'draw') send({ type: 'offerDraw', on: !v.corps[v.seat].offersDraw });
-    else if (key === 'expandDepot') send({ type: 'expandDepot', station: this.station });
+    else if (key === 'expandDepot') send({ type: 'expandDepot', station: this.payer });
     else if (key === 'short') this.enterMarket(arg as Good, 'ticket', +n);
     else if (key === 'resource' && isGood(arg)) this.inspect(arg);
     else if (key === 'resources') {
@@ -885,7 +895,7 @@ export class Bridge {
     else if (key === 'menu' || key === 'race' || key === 'alerts' || key === 'result') {
       this.panel = key;
       if (key === 'alerts') this.lastAlert = Math.max(0, ...Object.keys(v.feed).map(Number));
-    } else if (this.floor) this.trade(key, arg);
+    } else if (this.floor) this.trade(key, arg, n);
     else if (key === 'paths') switchPaths();
     else if (key === 'coverage') switchCoverage();
     else if (key === 'apply') this.apply();
@@ -1247,11 +1257,11 @@ export class Bridge {
         title: 'Depot account',
         body: `
       <b>${fmt(this.cash)} cr free · ${fmt(v.me.cashHeld / CREDIT)} reserved</b>
-      <p>${usedDepot(d) - d.incoming}/${d.capacity} stored${many ? ' at all depots together' : ''} · ${d.incoming} incoming</p>${
+      <p>${usedDepot(d) - d.incoming}/${d.capacity} stored${many ? ' at both depots together' : ''} · ${d.incoming} incoming</p>${
         many ? d.stations.map((one, i) => `<h3>${stationName(v, i)}</h3>${units(one.stock) ? stocks(one.stock) : '<small>Nothing there.</small>'}`).join('') : stocks(here.stock)
       }
-      ${orders(v, station)}
-      ${d.expansion ? button('expandDepot', 'Add ' + d.expansion.adds + ' capacity · ' + contents(d.expansion.cost) + (many ? ' from ' + stationName(v, station) : '')) : ''}`,
+      ${orders(v)}
+      ${d.expansion ? button('expandDepot', 'Add ' + d.expansion.adds + ' capacity · ' + contents(d.expansion.cost) + (many ? ' from ' + stationName(v, this.payer) : '')) : ''}`,
       };
     if (!s) return;
     const mid = this.moduleId,
@@ -1417,7 +1427,7 @@ export class Bridge {
         return {
           title: stationName(v, station),
           body: `<div class="row"><b>${s.near.station === station ? 'Within bot range' : cells(distance(s, v.map.stations[station])) + ' away'}</b>${market}</div>
-        <p>${usedDepot(d) - d.incoming}/${d.capacity} units${many ? ' at all depots together' : ''} · ${d.incoming} incoming</p>${stocks(here.stock)}`,
+        <p>${usedDepot(d) - d.incoming}/${d.capacity} units${many ? ' at both depots together' : ''} · ${d.incoming} incoming</p>${stocks(here.stock)}`,
           // Only what helps from here stands out.
           foot:
             button('approach', 'Approach', 'move', s.near.station === station ? '' : 'go', !ready(s)) +
@@ -1518,7 +1528,7 @@ export class Bridge {
         floor,
         `<header>${button('leaveMarket', e ? 'Builder' : 'Map', 'back')}${v.practice ? '<b>Resources</b>' : tabs('floor', { inventory: 'Inventory', market: 'Market' }, open)}<span class="grow"></span>${v.practice ? '' : `<span class="funds">${fmt(this.cash)} cr free</span>`}</header>` +
           (open === 'market'
-            ? m.html(instruments(v, this.station), this.cash, this.free, orders(v, this.station, !e && !!s), this.busy, stops(v, this.id))
+            ? m.html(instruments(v), this.cash, this.free, orders(v, !e && !!s), this.busy, this.stops)
             : inventory(v, this.resource, { craft: this.craft, opened: this.opened, from: s, map: !e, station: this.station })),
       );
     else {

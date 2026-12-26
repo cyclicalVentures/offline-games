@@ -1,6 +1,6 @@
 /**
- * The market with several depots, by real touch: choosing one, comparing prices, buying where the goods will lie, and
- * finding that depot on the map. Two companies have four depots, four companies have two.
+ * One market for two depots, by real touch: choosing where to fetch the goods, buying them, and finding that depot on the
+ * map. There are two depots however many companies play.
  *   npx tsx scripts/e2e-belt-foundry-stations.ts [--webkit] [--rivals=1]
  */
 import assert from 'node:assert/strict';
@@ -28,7 +28,7 @@ async function look(name: string, primary = '') {
   await shot(p, tag);
   assert.deepEqual(await flaws(p, area, primary), [], tag);
   // No words that run out of their button or into two lines.
-  const wide = await p.locator('.stations button:visible, .elsewhere:visible').evaluateAll((all) =>
+  const wide = await p.locator('.places button:visible').evaluateAll((all) =>
     all.flatMap((e) =>
       [...e.querySelectorAll('b, small')]
         .filter((t) => {
@@ -42,20 +42,19 @@ async function look(name: string, primary = '') {
   );
   assert.deepEqual(wide, [], tag);
 }
-/** The best price of a good at a depot, as the page writes it. */
-const best = async (good: 'iron' | 'steel', side: 'bids' | 'asks', at: number) => {
-  const cents = await p.evaluate(([good, side, at]) => window.watchBelt.view.market[good][side].find(([, , where]) => where === at)?.[0], [good, side, at] as const);
-  return cents === undefined ? '—' : fmt(cents / CREDIT);
+/** The best price of a good, wherever it is, as the page writes it. */
+const best = async (good: 'iron' | 'steel', side: 'bids' | 'asks') => {
+  const prices = await p.evaluate(([good, side]) => window.watchBelt.view.market[good][side].map(([price]) => price), [good, side] as const);
+  return prices.length ? fmt(Math[side === 'asks' ? 'min' : 'max'](...prices) / CREDIT) : '—';
 };
 try {
   await launch(p, server.resolvedUrls!.local[0], errors, true);
   await observe(p);
   await solo(p, 7, rivals);
   await p.waitForFunction(() => !!window.watchBelt.ship);
-  const many = await p.evaluate(() => window.watchBelt.view.map.stations.length);
-  assert.equal(many, rivals === 3 ? 2 : 4);
+  assert.equal(await p.evaluate(() => window.watchBelt.view.map.stations.length), 2);
   // The station's traders go through their goods one by one in the first seconds.
-  await p.waitForFunction((n) => new Set(window.watchBelt.view.market.iron.asks.map(([, , at]) => at)).size === n, many);
+  await p.waitForFunction(() => new Set(window.watchBelt.view.market.iron.asks.map(([, , at]) => at)).size === 2);
   const near = await p.evaluate(() => {
     const { view, ship } = window.watchBelt;
     const far = view.map.stations.map((s) => Math.hypot(s.x - ship!.x, s.y - ship!.y));
@@ -68,61 +67,59 @@ try {
     await key('resources');
     await key('floor:market');
     if (narrow && (await action(p, 'list').count())) await key('list');
-    // The nearest depot is in front, and each says how far it is.
-    assert.equal(await action(p, 'station:' + near).getAttribute('aria-pressed'), 'true');
-    assert.equal(await p.locator('.stations button').count(), many);
-    assert.match(await text('.stations'), /Depot 1 [\d,.]+ cells Depot 2 [\d,.]+ cells/);
+    assert.equal(await p.locator('.listing [aria-pressed]').count(), 0, 'one market, nothing to choose a depot by');
     await look('list', 'portfolio');
     await key('good:iron');
-    assert.match(await text('.detail > .actions'), new RegExp(`Buy · ${await best('iron', 'asks', near)}`.replace('.', '\\.')));
-    await p.locator('.elsewhere').first().scrollIntoViewIfNeeded();
-    assert.equal(await p.locator('.elsewhere').count(), many - 1);
+    const offer = async () => assert.match(await text('.detail > .actions'), new RegExp(`Buy · ${await best('iron', 'asks')}`.replace('.', '\\.')));
+    await offer();
     await look('depth', 'side:buy');
-    // From there to the other depot.
-    await key('station:' + other);
-    await p.waitForFunction((n) => document.querySelector(`[data-do="station:${n}"].elsewhere`), near);
-    assert.match(await text('.detail > .actions'), new RegExp(`Buy · ${await best('iron', 'asks', other)}`.replace('.', '\\.')));
     await key('side:buy');
+    // The nearest depot is chosen already, and each says how far it is.
+    const chosen = (at: number) => action(p, 'fetch:' + at).getAttribute('aria-pressed');
+    assert.deepEqual([await chosen(near), await chosen(other)], ['true', 'false']);
+    assert.match(await text('.places'), /^Fetch at Depot 1 [\d,.]+ cells Depot 2 [\d,.]+ cells$/);
     await p.locator('[name=qty]').fill('2');
-    assert.match(await text('.estimate'), new RegExp(`Arrives at Depot ${other + 1} \\([\\d,.]+ cells\\)\\. Transfer by bot\\.`));
+    await action(p, 'fetch:' + other).scrollIntoViewIfNeeded();
+    await key('fetch:' + other);
+    await p.waitForFunction((at) => document.querySelector(`[data-do="fetch:${at}"]`)?.getAttribute('aria-pressed') === 'true', other);
+    assert.match(await text('.estimate'), new RegExp(`Your bots fetch them at Depot ${other + 1}\\.`));
     await look('ticket', 'review');
     const before = await me();
     await key('review');
+    assert.match(await text('.trade-intent'), new RegExp(`Fetch at Depot ${other + 1} · [\\d,.]+ cells`));
+    await look('review', 'submit');
     await key('submit');
     await p.waitForFunction(([at, n]) => (window.watchBelt.view.me.depot.stations[at].stock.iron ?? 0) === n, [other, (before.depot.stations[other].stock.iron ?? 0) + 2] as const);
     assert.deepEqual((await me()).depot.stations[near], before.depot.stations[near], 'nothing arrives anywhere else');
     assert.match(await text('.detail'), new RegExp(`Market · Depot ${other + 1}`), 'the order says where');
     if (narrow) await key('list');
     await key('portfolio');
-    assert.match(await text('.sheet'), /at all depots together.*Depot 1.*Depot 2/);
+    assert.match(await text('.sheet'), /at both depots together.*Depot 1.*Depot 2/);
     await look('account', 'close');
     await key('close');
-    // The same resource in the inventory: what is dearer, making or buying, at this depot.
+    // The same resource in the inventory: what is dearer, making or buying.
     await key('floor:inventory');
-    if (narrow) await key('list');
+    if (narrow && (await action(p, 'list').count())) await key('list');
     await key('resource:steel');
     assert.match(await text('.deal'), /Buy 6 steel .*Buy the ingredients for 6 .*Sell 6 steel/);
-    assert.match(await text('.detail'), new RegExp(`At Depot ${other + 1} now`));
     await p.locator('.deal').scrollIntoViewIfNeeded();
     await look('make-or-buy', 'exchange:steel');
     if (narrow) await key('list');
-    // And on the map: the ship and that depot, both in the window, and Approach goes there.
+    // And on the map: the ship and the nearest depot, both in the window.
     await key('depot');
-    assert.match(await text('.sheet h2'), new RegExp(`Depot ${other + 1}`));
+    assert.match(await text('.sheet h2'), new RegExp(`Depot ${near + 1}`));
     const [ship, depot] = await p.evaluate((at) => {
       const { ship, view } = window.watchBelt;
       return [window.watchBelt.world(ship!), window.watchBelt.world(view.map.stations[at])];
-    }, other);
+    }, near);
     const free = await p.evaluate(() => document.querySelector('.view-field')!.getBoundingClientRect().toJSON() as DOMRect);
     for (const at of [ship, depot]) assert(at.x > free.left && at.x < free.right && at.y > free.top && at.y < free.bottom, `in the window: ${JSON.stringify([at, free])}`);
     await look('map', 'approach');
-    // A tap on the other one on the map opens that.
     await key('close');
     await key('center');
   }
   await key('resources');
   await key('depot');
-  assert.match(await text('.sheet h2'), new RegExp(`Depot ${near + 1}`), 'the nearest one again');
   await key('approach');
   await p.waitForFunction((at) => {
     const { ship, view } = window.watchBelt;
@@ -131,7 +128,7 @@ try {
     return stop?.kind === 'depot' && Math.hypot(stop.x - s.x, stop.y - s.y) < 2 * s.radius + 60000;
   }, near);
   assert.deepEqual(errors, []);
-  console.log(`PASS stations ${engine.name()} with ${many} depots, ${looked} screens`);
+  console.log(`PASS stations ${engine.name()} with ${rivals} rivals, ${looked} screens`);
 } catch (e) {
   await shot(p, 'stations-failed');
   console.log(await text('.sheet').catch(() => ''), JSON.stringify((await me().catch(() => undefined))?.depot));

@@ -81,7 +81,7 @@ it('quotes full market depth in cents until the explicit total budget is exhaust
   const market = new Exchange();
   market.open(item, 'ticket', true, 8, 60);
   market.budget = 32;
-  expect(market.command(item)).toMatchObject({ maxSpend: 3200, kind: 'market' });
+  expect(market.command(item, [])).toMatchObject({ maxSpend: 3200, kind: 'market' });
   expect(market.ticket(item, 60, 8)).toContain('5/8');
   expect(market.ticket(item, 60, 8)).not.toContain('Cap each');
 });
