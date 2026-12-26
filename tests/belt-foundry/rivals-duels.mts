@@ -6,7 +6,7 @@
  *
  *   npx tsx tests/belt-foundry/rivals-duels.mts --sets any --pairs 'light/now+firm:heavy/new+firm'
  *
- * A pair is `layout+way:layout+way`, and a ship of another set has its name in front. Two processes at most, each duel is kept in the file `--out`,
+ * A pair is `layout+way:layout+way`, and a ship of another set has its name in front. One process unless `--jobs` says otherwise, each duel is kept in the file `--out`,
  * and a second run goes on where the first one stopped.
  */
 import { fileURLToPath } from 'node:url';
@@ -14,12 +14,11 @@ import type { Placed } from '../../src/games/belt-foundry/shared';
 import { better, today, type Ways } from './lab/captains';
 import { dice, duel, type Captain, type DuelReport } from './lab/duel';
 import { interval, option, range, runAll, table, work } from './lab/pool';
-import { MAIN, MAIN_ARMOUR, MAIN_BARE, MAIN_FAR, MAIN_HEAVY, MAIN_HEAVY_NEW, MAIN_NEW, MAIN_SHIELD, WARDEN, WARDEN_NEW } from './lab/ships';
+import { MAIN, MAIN_HEAVY, MAIN_HEAVY_NEW, MAIN_NEW, WARDEN, WARDEN_NEW } from './lab/ships';
 import { onPaper, shuffle } from './lab/shuffle';
 
 const SETS: Record<string, Record<string, Placed[]>> = {
-  // The others show what makes the difference: one change at a time, everything far from the guns, nothing in front of them.
-  light: { now: MAIN, new: MAIN_NEW, shield: MAIN_SHIELD, armour: MAIN_ARMOUR, bare: MAIN_BARE, far: MAIN_FAR },
+  light: { now: MAIN, new: MAIN_NEW },
   heavy: { now: MAIN_HEAVY, new: MAIN_HEAVY_NEW },
   second: { now: WARDEN, new: WARDEN_NEW },
 };
@@ -69,7 +68,7 @@ else {
   const pairs = option('pairs', 'new+today:now+today,now+best:now+today,new+best:now+today,new+best:new+today,new+best:now+best,new+today:now+best').split(',').map((p) => p.split(':'));
   const seats = process.argv.includes('--seats');
   const jobs: Job[] = seeds.flatMap((seed) => sets.flatMap((set) => pairs.flatMap(([a, b]) => (seats ? [false, true] : [undefined]).flatMap((s) => [false, true].map((swap): Job => ({ set, a, b, seed, swap, ...(s ? { seats: true } : {}) }))))));
-  const answers = await runAll<Job, DuelReport>(fileURLToPath(import.meta.url), jobs, option('out', '/tmp/lab/rivals/duels.jsonl'), { at: Number(option('jobs', '2')) });
+  const answers = await runAll<Job, DuelReport>(fileURLToPath(import.meta.url), jobs, option('out', '/tmp/rivals-next/duels.jsonl'), { at: Number(option('jobs', '1')) });
   const rows: (string | number)[][] = [];
   for (const set of sets)
     for (const [a, b] of pairs) {

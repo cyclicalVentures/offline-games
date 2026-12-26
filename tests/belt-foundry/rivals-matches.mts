@@ -4,10 +4,8 @@
  *   npx tsx tests/belt-foundry/rivals-matches.mts --lineups rr --seeds 801-816
  *   npx tsx tests/belt-foundry/rivals-matches.mts --lineups Hrrr,Brrr,Errr --seeds 701-708
  *
- * One letter for each seat: r today's rival, H raider with heavy cannons, B heavy beams and shields, E early rush with
- * light cannons, P a rival without guns that never fights, N today's rival with its ship
- * arranged anew, G the same with heavy cannons, O the same test rival
- * without arranging anything as a control. Who has
+ * One letter for each seat: r the rival of 0.13.0, n the present one, H raider with heavy cannons, B heavy beams and
+ * shields, E early rush with light cannons, P a rival of 0.13.0 that builds no guns and never picks a fight. Who has
  * which seat goes round with the seed. Every match is kept in the file `--out`.
  */
 import { fileURLToPath } from 'node:url';
@@ -20,13 +18,13 @@ else {
   const seeds = range(option('seeds', '801-816'));
   const lineups = option('lineups', 'rr').split(',');
   const jobs = seeds.flatMap((seed) => lineups.map((lineup): RaceJob => ({ seed, lineup })));
-  const answers = await runAll<RaceJob, RaceReport>(fileURLToPath(import.meta.url), jobs, option('out', '/tmp/lab/rivals/matches.jsonl'), { at: Number(option('jobs', '2')) });
+  const answers = await runAll<RaceJob, RaceReport>(fileURLToPath(import.meta.url), jobs, option('out', '/tmp/rivals-next/matches.jsonl'), { at: Number(option('jobs', '1')) });
   const middle = (list: number[], share = 0.5) => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * share))];
   const percent = (x: number) => Math.round(100 * x) + '%';
   const length: (string | number)[][] = [],
     seats: (string | number)[][] = [],
     fights: (string | number)[][] = [];
-  const NAMES: Record<string, string> = { r: 'rival', H: 'raider', B: 'beams', E: 'rush', P: 'never fights', N: 'new arrangement', G: 'new, heavy guns', O: 'control' };
+  const NAMES: Record<string, string> = { r: '0.13.0 rival', n: 'new rival', H: 'raider', B: 'beams', E: 'rush', P: 'never fights' };
   for (const lineup of lineups) {
     const all = seeds.map((seed) => answers.get(JSON.stringify({ seed, lineup }))!);
     const times = all.map((r) => (r.winners.length ? r.tick : Infinity));

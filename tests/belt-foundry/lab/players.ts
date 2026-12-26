@@ -5,7 +5,6 @@ import {
   cosine,
   distance,
   headingTo,
-
   isProject,
   isProtected,
   parseCommand,
@@ -19,10 +18,10 @@ import {
   type View,
 } from '../../../src/games/belt-foundry/shared';
 import { perform } from '../../../src/games/belt-foundry/core/orders';
-import { decide, newMind, type Mind } from '../../../src/games/belt-foundry/core/rivals';
-import { GROWTH, type Step } from '../../../src/games/belt-foundry/core/rivals/growth';
-import { homeward, isSafe, type Survey } from '../../../src/games/belt-foundry/core/rivals/survey';
-import { healthOf } from '../../../src/games/belt-foundry/core/rivals/war';
+import { decide, newMind, type Mind } from '../../../src/games/belt-foundry/core/rivals/first';
+import { GROWTH, type Step } from '../../../src/games/belt-foundry/core/rivals/first/growth';
+import { homeward, isSafe, type Survey } from '../../../src/games/belt-foundry/core/rivals/first/survey';
+import { healthOf } from '../../../src/games/belt-foundry/core/rivals/first/war';
 import { viewFor } from '../../../src/games/belt-foundry/core/seat';
 import type { State } from '../../../src/games/belt-foundry/core/state';
 import { better } from './captains';
@@ -30,7 +29,7 @@ import type { Captain } from './duel';
 import { foresee } from './foresee';
 
 /**
- * Opponents that plan for combat, the way a person might. They mine, build and trade with the rival's own code, but
+ * Opponents that plan for combat, the way a person might. They mine, build and trade with the code of the rivals of 0.13.0, but
  * follow another building plan, and one of these scripts leads their ship to other people's. They see the view of
  * their seat and give ordinary orders, one look every 2 seconds.
  */
@@ -38,11 +37,15 @@ import { foresee } from './foresee';
 const defOf = (type: ModuleType): ModuleDef => MODULES[type];
 const at = (type: ModuleType, x: number, y: number, rot: Placed['rot'] = 0): Placed => ({ type, x, y, rot });
 const across = (y: number, from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => at('corridor', from + i, y));
+const down = (x: number, from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => at('corridor', x, from + i));
 const original = [...GROWTH];
 const old = (name: string) => original.find((s) => s.name === name)!;
 const step = (name: string, ...modules: Placed[]): Step => ({ name, modules });
 const project = original.slice(original.findIndex((s) => s.name === 'warpGnc'));
 const EYE = step('an early radar', at('radar', -6, 0));
+/** The top corridor, before the second reactor needs it, and the bottom one as far as the guns there. */
+const TOP = [...down(-5, -5, -3), ...across(-5, -4, 1)];
+const BOTTOM = across(5, -4, 1);
 
 export interface Plan {
   name: string;
@@ -57,18 +60,18 @@ export interface Plan {
 export const PLANS: Record<'raider' | 'beams' | 'rush', Plan> = {
   raider: {
     name: 'raider',
-    about: 'Two heavy cannons and a shield before the third fabricator, armour in front of the upper gun',
+    about: 'Two heavy cannons with a shield each before the third fabricator',
     steps: [
       ...['first fabricator', 'second fabricator', 'more storage', 'fabricator II', 'more thrust', 'second reactor', 'more bunks'].map(old),
       EYE,
       step('first heavy gun', at('heavyCannon', 2, -6)),
-      step('a shield', at('shield', -5, -4)),
-      step('second heavy gun', at('heavyCannon', 0, 3)),
-      step('armour', ...[2, 3, 4, 5, 6].map((x) => at('wedge', x, -7)), at('wedge', 6, -6), at('wedge', 6, -5)),
-      ...['second drill', 'third storage', 'fabricator III'].map(old),
+      step('a shield', at('shield', 1, -4)),
+      step('second heavy gun', ...BOTTOM, at('heavyCannon', 0, 3)),
+      step('second shield', at('shield', 2, 5)),
+      ...['third storage', 'fabricator III'].map(old),
       ...project,
     ],
-    armed: 'second heavy gun',
+    armed: 'second shield',
     rest: 2400,
     hunt: 2400,
   },
@@ -79,13 +82,14 @@ export const PLANS: Record<'raider' | 'beams' | 'rush', Plan> = {
       ...['first fabricator', 'second fabricator', 'more storage', 'fabricator II', 'more thrust', 'second reactor', 'more bunks'].map(old),
       EYE,
       step('first heavy beam', at('heavyBeam', 2, -6)),
-      step('a heavy shield', at('corridor', -5, -4), at('heavyShield', -7, -5)),
-      step('second heavy beam', at('heavyBeam', 0, 3)),
+      step('a heavy shield', at('heavyShield', 1, -4)),
+      step('second heavy beam', ...BOTTOM, at('heavyBeam', 0, 3)),
       step('a third reactor', at('reactor', -7, 4)),
-      ...['second drill', 'third storage', 'fabricator III'].map(old),
+      step('second shield', at('shield', 2, 5)),
+      ...['third storage', 'fabricator III'].map(old),
       ...project,
     ],
-    armed: 'second heavy beam',
+    armed: 'a third reactor',
     rest: 2400,
     hunt: 2400,
   },
@@ -93,15 +97,14 @@ export const PLANS: Record<'raider' | 'beams' | 'rush', Plan> = {
     name: 'rush',
     about: 'Two light cannons as early as possible, before anybody else has any, and a shield soon after',
     steps: [
-      ...['first fabricator', 'fabricator II'].map(old),
+      old('first fabricator'),
+      step('fabricator II', ...down(-5, 4, 5), at('corridor', -4, 5), at('fab2', -4, 6)),
       EYE,
-      step('first gun', at('cannon', 0, 3)),
+      step('first gun', ...BOTTOM, at('corridor', 0, 4), at('cannon', 0, 3)),
       ...['more storage', 'more thrust'].map(old),
-      step('second gun', ...across(-5, -4, 1), at('cannon', 2, -5)),
-      step('a shield', at('shield', -5, -4)),
-      ...['second fabricator', 'second reactor'].map(old),
-      step('more bunks', at('quarters', -4, -7)),
-      ...['second drill', 'third storage', 'fabricator III'].map(old),
+      step('second gun', ...TOP, at('cannon', 2, -5)),
+      step('a shield', at('shield', 1, -4)),
+      ...['second fabricator', 'second reactor', 'more bunks', 'third storage', 'fabricator III'].map(old),
       ...project,
     ],
     armed: 'second gun',

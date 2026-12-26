@@ -65,7 +65,7 @@ else {
   const jobs = groups.flatMap((group) => GROUPS[group].flatMap((_, a) => GROUPS[group].flatMap((__, b) => (b > a ? seeds.flatMap((seed) => [false, true].map((swap): Job => ({ group, a, b, seed, swap, ways }))) : []))));
   if (process.argv.includes('--count')) console.log(jobs.length, 'duels');
   else {
-    const answers = await runAll<Job, DuelReport>(fileURLToPath(import.meta.url), jobs, option('out', '/tmp/lab/rivals/mixes.jsonl'), { at: Number(option('jobs', '2')) });
+    const answers = await runAll<Job, DuelReport>(fileURLToPath(import.meta.url), jobs, option('out', '/tmp/rivals-next/mixes.jsonl'), { at: Number(option('jobs', '1')) });
     const percent = (x: number) => Math.round(100 * x) + '%';
     for (const group of groups) {
       const mixes = GROUPS[group];

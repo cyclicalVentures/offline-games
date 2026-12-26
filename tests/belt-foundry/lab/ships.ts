@@ -12,8 +12,8 @@ import {
   type Placed,
   type Rot,
 } from '../../../src/games/belt-foundry/shared';
-import { GROWTH, SECOND_GUN } from '../../../src/games/belt-foundry/core/rivals/growth';
-import { GUARD } from '../../../src/games/belt-foundry/core/rivals/guard';
+import { GROWTH, SECOND_GUN } from '../../../src/games/belt-foundry/core/rivals/first/growth';
+import { GUARD } from '../../../src/games/belt-foundry/core/rivals/first/guard';
 
 /** Ships for the study of rivals, drawn as text, and what they are made of. */
 
@@ -73,7 +73,7 @@ export function read(drawing: string): Placed[] {
         if (at(cell.x, cell.y) !== c || seen.has(cell.x + ',' + cell.y)) throw Error(`${type} at ${x}, ${y} does not fit in\n${drawing}`);
         seen.add(cell.x + ',' + cell.y);
       }
-      if (type === 'airlock') m.rot = ([1, 3, 0, 2] as Rot[]).find((rot) => frontOf({ ...m, rot }).every((f) => at(f.x, f.y) === ' ')) ?? 0;
+      if (type === 'airlock') m.rot = ([0, 1, 3, 2] as Rot[]).find((rot) => frontOf({ ...m, rot }).every((f) => at(f.x, f.y) === ' ')) ?? 0;
       list.push(m);
     }
   });
@@ -102,85 +102,60 @@ export function differ(a: readonly Placed[], b: readonly Placed[]) {
   return [...new Set([...Object.keys(x), ...Object.keys(y)] as ModuleType[])].flatMap((t) => (x[t] === y[t] ? [] : [`${t} ${x[t] ?? 0} : ${y[t] ?? 0}`]));
 }
 
-// --- What rivals fly today ---
+// --- What rivals fly in 0.13.0 ---
 
 const armedSteps = GROWTH.slice(0, GROWTH.findIndex((s) => s.name === 'a shield') + 1).flatMap((s) => s.modules);
-/** Their main ship once it is armed: two light cannons, a light shield, four fabricators. */
+/** Their main ship once it is armed: two light cannons, the light beam of the first ship, a light shield, four fabricators. */
 export const MAIN: Placed[] = [...STARTER.modules, ...armedSteps, ...SECOND_GUN.modules];
-/** The same with heavy cannons in the same places, as in the audit, and the shield where it still fits. */
-export const MAIN_HEAVY: Placed[] = MAIN.map((m): Placed =>
-  m.type === 'cannon' ? { type: 'heavyCannon', x: m.x, y: m.y === -5 ? -6 : m.y, rot: 0 } : m.type === 'shield' ? { ...m, x: -5, y: -4 } : m,
+/** The same with heavy cannons where they fit closest to the light ones. The lower one takes the place of a piece of corridor. */
+export const MAIN_HEAVY: Placed[] = MAIN.filter((m) => !(m.type === 'corridor' && m.x === 0 && m.y === 4)).map(
+  (m): Placed => (m.type === 'cannon' ? { type: 'heavyCannon', x: m.x, y: m.y === -5 ? -6 : m.y, rot: 0 } : m),
 );
 /** Their second ship. */
 export const WARDEN: Placed[] = GUARD.modules;
 
 // --- The same parts, arranged for a fight ---
-// Guns and shield stand together at the front with a reactor and a storage room right behind them. The little
-// armour there is hangs in front of the guns, with the free cell every gun needs in between. The cabin is deep inside.
+// Two long corridors with the rooms between them. Along the front one stand the guns with the shield in their middle,
+// and right behind it reactors, storage rooms and the cabin. Every room has a door to a corridor. Part for part the
+// same as above, corridors too. Only the heavy one has one piece of corridor more, which is 2 steel.
+// The airlock opens to the front, beside the drill.
 
 export const MAIN_NEW = read(`
-TT.QQQ.333.DD
-TT.QQQ.333.DD
-  .QQQ.333.gg /
-  .QQQ.RR .o#//
-  .....RR..gg /
-TT.11.CCRR.DD
-TT.11.CCRR.DD
-  .11.SSSSSS
-  A11.SSSSSS
-   222SSSr
-   222SSS`);
+    QQQ
+    QQQ
+   .......
+ TT.SSSRR.DD
+ TT.SSSRR.DD
+SSS.QQQCC.gg
+SSS.QQQCC.bb
+222.......o///
+222.SSSRR.A
+  r.SSSRR.DD
+ TT.11333.DD
+ TT.11333.gg
+   .11333
+    11`);
 export const MAIN_HEAVY_NEW = read(`
-TT.QQQ.333.DD
-TT.QQQ.333.DD
-  .QQQ.333.GGG
-  .QQQ.RR .GGG /
-  .....RR..o#///
-TT.11.CCRR.GGG
-TT.11.CCRR.GGG
-  .11.SSSSSSDD
-  A11.SSSSSSDD
-   222SSSr
-   222SSS`);
+    QQQ
+    QQQ
+   .......DD
+ TT.SSSRR.DD
+ TT.SSSRR.GGG
+SSS.QQQCC.GGG
+SSS.QQQCC.bb
+222.......o///
+222.SSSRR.A
+  r.SSSRR.GGG
+ TT.11333.GGG
+ TT.11333.DD
+   .11333 DD
+    11`);
+/** Three pieces of corridor more than the other one, which is 6 steel. Everything stands where the main ship has it too. */
 export const WARDEN_NEW = read(`
-TT.QQQ.DD
- /.QQQ.DD
-  ..CC.o#//
-  ..CC.gg /
-TT.RRSSS
-  ARRSSS`);
-
-// --- One change at a time, to see what makes the difference ---
-
-const move = (modules: readonly Placed[], from: string, x: number, y: number) =>
-  modules.map((m) => (`${m.type} ${m.x} ${m.y}` === from ? { ...m, x, y } : m));
-/** Today's ship with the shield and the one piece of plating swapped, so that the shield covers both guns and the cabin. */
-export const MAIN_SHIELD = move(move(MAIN, 'shield 2 -6', 1, -1), 'plating 1 -1', 2, -6);
-/** Today's ship with its armour in front of the lower gun instead of at the corners. */
-export const MAIN_ARMOUR = move(move(move(move(move(MAIN, 'wedge 2 1', 3, 1), 'wedge -6 -1', 3, 2), 'wedge -6 1', 3, 3), 'wedge 1 -2', 3, 4), 'plating 1 -1', 2, 1);
-/** The new arrangement without anything in front of the guns. */
-export const MAIN_BARE = read(`
-TT.QQQ.333.DD
-TT.QQQ.333.DD
- /.QQQ.333.gg
- /.QQQ.RR .o
- /.....RR..gg
-TT.11.CCRR.DD
-TT.11.CCRR.DD
-  .11.SSSSSS/
-  A11.SSSSSS#
-   222SSSr
-   222SSS`);
-/** The new arrangement with reactors and storage at the far end, so that everything has a long way to the guns. */
-export const MAIN_FAR = read(`
-TT.RRSSS.333.DD
-TT.RRSSS.333.DD
-  .RRSSS.333.gg /
-  .RRSSS   ..o#//
-  ...........gg /
-TT.SSS QQQ CC.DD
-TT.SSS QQQ CC.DD
-  .1111QQQr
-  A1111QQQ
-       222
-       222`);
+TT.
+  .QQQCC.gg
+  .QQQCC.bb
+  .......o///
+  .SSSRR.A
+  .SSSRR.DD
+TT.      DD`);

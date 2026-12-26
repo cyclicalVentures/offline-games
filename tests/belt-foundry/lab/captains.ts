@@ -1,6 +1,6 @@
 import { MODULES, isProtected, type Command, type ModuleDef, type OwnShipView, type RivalShipView } from '../../../src/games/belt-foundry/shared';
-import { homeward, isSafe, newMind, survey } from '../../../src/games/belt-foundry/core/rivals/survey';
-import { dangers, healthOf, war } from '../../../src/games/belt-foundry/core/rivals/war';
+import { homeward, isSafe, newMind, survey } from '../../../src/games/belt-foundry/core/rivals/first/survey';
+import { dangers, healthOf, war } from '../../../src/games/belt-foundry/core/rivals/first/war';
 import type { Captain } from './duel';
 import { TUNING, foresee, type Tuning } from './foresee';
 
@@ -8,7 +8,7 @@ import { TUNING, foresee, type Tuning } from './foresee';
 
 const defOf = (type: keyof typeof MODULES): ModuleDef => MODULES[type];
 
-/** The game's own rival, as if it had just decided to attack. After that it is on its own, break-off and way home included. */
+/** The rival of 0.13.0, as if it had just decided to attack. After that it is on its own, break-off and way home included. */
 export const today = (): Captain => {
   const mind = newMind();
   let strength = -1,

@@ -3,6 +3,7 @@ import {
   MODULES,
   TURN,
   distance,
+  isBeam,
   isProtected,
   wrapHeading,
   type Command,
@@ -14,7 +15,7 @@ import {
 import { problems } from '../../../src/games/belt-foundry/core/audit';
 import { bag, pour } from '../../../src/games/belt-foundry/core/bag';
 import { hurt } from '../../../src/games/belt-foundry/core/damage';
-import { planOf, steerable, working } from '../../../src/games/belt-foundry/core/hull';
+import { planOf, shotEnergy, steerable, working } from '../../../src/games/belt-foundry/core/hull';
 import { assemble } from '../../../src/games/belt-foundry/core/match';
 import { perform } from '../../../src/games/belt-foundry/core/orders';
 import { blockedAt, shapeOf } from '../../../src/games/belt-foundry/core/physics';
@@ -160,25 +161,29 @@ export class Watch {
     const now = (state.tick - this.begin) / 10;
     for (const s of state.shots) {
       if (s.weapon === 'interceptor' || s.from.hull !== hull.id) continue;
+      const w = defOf(s.weapon).weapon!;
+      // A beam is one shot for as long as it shines. Here every tick of it counts as its share of a full one.
+      const beam = isBeam(s.weapon);
       const was = this.seen.get(s.id);
-      if (was === undefined) {
-        const w = defOf(s.weapon).weapon!;
-        r.shots++;
-        r.steel += w.steel;
-        r.energy += w.energy;
+      if (beam && was === String(s.lands)) continue;
+      const n = beam ? 0.1 / w.reload : 1;
+      if (beam || was === undefined) {
+        r.shots += n;
+        r.steel += w.steel * n;
+        r.energy += w.energy * n;
         if (r.first < 0) r.first = now;
       }
-      if (was === s.result) continue;
-      this.seen.set(s.id, s.result);
+      if (!beam && was === s.result) continue;
+      this.seen.set(s.id, beam ? String(s.lands) : s.result);
       if (s.result === 'flying') continue;
       if (s.result === 'hit') {
-        r.hits++;
+        r.hits += n;
         if (r.firstHit < 0) r.firstHit = now;
-        if (s.struck && s.struck.part !== s.target.part) r.strays++;
-      } else if (s.result === 'shielded') r.shielded++;
-      else if (s.result === 'intercepted') r.intercepted++;
-      else if (s.result === 'blocked') r.blocked++;
-      else r.missed++;
+        if (s.struck && s.struck.part !== s.target.part) r.strays += n;
+      } else if (s.result === 'shielded') r.shielded += n;
+      else if (s.result === 'intercepted') r.intercepted += n;
+      else if (s.result === 'blocked') r.blocked += n;
+      else r.missed += n;
     }
     const alive = state.hulls.includes(hull);
     const parts = new Map(alive ? hull.parts.map((p) => [p.id, p]) : []);
@@ -200,7 +205,7 @@ export class Watch {
       this.wanted += posts!.length;
       this.stood += Math.min(posts!.length, staffed(state, part));
       this.looks++;
-      const short = weapon ? part.energy < weapon.energy || (weapon.steel > 0 && (part.input?.reduce((a, b) => a + b, 0) ?? 0) < weapon.steel) : part.energy < shield!.energyPerDamage * 20;
+      const short = weapon ? part.energy < shotEnergy(part.type) || (weapon.steel > 0 && (part.input?.reduce((a, b) => a + b, 0) ?? 0) < weapon.steel) : part.energy < shield!.energyPerDamage * 20;
       if (short) this.empty++;
     }
   }

@@ -11,6 +11,8 @@ export interface Mix {
   shield?: number;
   heavyShield?: number;
   interceptor?: number;
+  /** At most one, beside the way to the front. */
+  batteryRoom?: number;
   /** Cells of armour in front of the guns. Angled plating has the most strength for its steel. */
   wedge?: number;
   plating?: number;
@@ -18,45 +20,51 @@ export interface Mix {
 const at = (type: ModuleType, x: number, y: number, rot: Placed['rot'] = 0): Placed => ({ type, x, y, rot });
 const GUNS = ['heavyCannon', 'heavyBeam', 'cannon', 'beam'] as const;
 
-/** A big hull with 20 bots, two reactors and ten rows along the front, and a small one with 10 bots, one reactor and six rows. */
+/**
+ * A big hull with 20 bots, two reactors and ten rows along the front, and a small one with 10 bots, one reactor and
+ * six rows. The rooms stand between two long corridors, so that bots reach every one of them.
+ */
 export const HULLS = {
   big: {
     modules: read(`
-  QQQ....
-  QQQ.  .
-TT.QQQ  .
-TT.QQQ  .
-TT.......
-TT.RRRR .
-TT.RRRR .
-  SSS.CC.
-  SSS.CC.
-     A  .`),
+  .......
+TT.QQQRR.
+TT.QQQRR.
+  .     .
+  .     .
+  .......
+  .QQQRR.
+TT.QQQRR.
+TT.SSSCC.
+  .SSSCC.
+  A`),
     front: 2,
     rows: [-5, 4],
     // The first ones cover the most of the front.
-    inner: [[0, 0], [0, -2], [0, 1], [0, -3], [0, -4]],
-    heavy: [-1, -3],
+    inner: [[0, -1], [0, -2], [-1, -1], [-2, -1]],
+    heavy: [-1, -2],
+    battery: [-4, -2],
   },
   small: {
     modules: read(`
-TT.CCQQQ.
-  .CCQQQ.
+TT.QQQRR.
+  .QQQRR.
   .......
-  .RRSSS.
-TTARRSSS.
-        .`),
+  .SSSCC.
+TT.SSSCC.
+  A     .`),
     front: 2,
     rows: [-3, 2],
     inner: [],
     heavy: null,
+    battery: null,
   },
 } as const;
 
 /** The hull with as much of a mix as fits. Null when something does not. */
 export function outfit(hull: 'big' | 'small', mix: Mix): Placed[] | null {
   const list = [...(hull === 'big' ? BIG : SMALL)];
-  const { front, rows, inner, heavy } = SLOTS[hull];
+  const { front, rows, inner, heavy, battery } = SLOTS[hull];
   const sizes = GUNS.flatMap((t) => Array.from({ length: mix[t] ?? 0 }, () => t as ModuleType));
   const width = sizes.reduce((n, t) => n + def(t).h, 0);
   const extra = [...Array.from({ length: mix.interceptor ?? 0 }, () => 'interceptor' as const)];
@@ -65,6 +73,10 @@ export function outfit(hull: 'big' | 'small', mix: Mix): Placed[] | null {
   if (mix.heavyShield) {
     if (!heavy || mix.heavyShield > 1) return null;
     list.push(at('heavyShield', heavy[0], heavy[1]));
+  }
+  if (mix.batteryRoom) {
+    if (!battery || mix.batteryRoom > 1) return null;
+    list.push(at('batteryRoom', battery[0], battery[1]));
   }
   const free = inner.filter(([x, y]) => !mix.heavyShield || !(x >= heavy![0] && x < heavy![0] + 2 && y >= heavy![1] && y < heavy![1] + 2));
   for (const [x, y] of free) {
@@ -98,7 +110,7 @@ export function outfit(hull: 'big' | 'small', mix: Mix): Placed[] | null {
 }
 const BIG = HULLS.big.modules;
 const SMALL = HULLS.small.modules;
-const SLOTS: Record<'big' | 'small', { front: number; rows: readonly number[]; inner: readonly (readonly number[])[]; heavy: readonly number[] | null }> = HULLS;
+const SLOTS: Record<'big' | 'small', { front: number; rows: readonly number[]; inner: readonly (readonly number[])[]; heavy: readonly number[] | null; battery: readonly number[] | null }> = HULLS;
 
 export const worth = (mix: Mix) => Object.entries(mix).reduce((n, [t, k]) => n + cost(t as ModuleType) * k!, 0);
 export const named = (mix: Mix) => Object.entries(mix).filter(([, n]) => n).map(([t, n]) => `${n} ${def(t as ModuleType).name.toLowerCase()}`).join(', ');

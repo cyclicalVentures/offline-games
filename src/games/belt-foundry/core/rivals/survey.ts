@@ -26,6 +26,8 @@ const WARY = 6000;
 
 /** What a rival remembers between two looks. Plain JSON, like the rest of the state. */
 export interface Mind {
+  /** Which kind of rival this is. The first kind, in `first`, has no mark. */
+  brain: 2;
   /** Its main ship. */
   ship: number;
   errand: { kind: 'idle' | 'mine' | 'scout' | 'depot' | 'home' | 'aside' | 'gather'; target: number; since: number };
@@ -65,6 +67,7 @@ export interface Mind {
   picked: number;
 }
 export const newMind = (): Mind => ({
+  brain: 2,
   ship: 0,
   errand: { kind: 'idle', target: 0, since: 0 },
   skip: {},

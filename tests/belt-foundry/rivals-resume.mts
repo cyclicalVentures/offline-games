@@ -2,18 +2,16 @@
  * Saves a match of rivals at the worst moments, loads it and plays on beside the same match that was never saved.
  * Both have to stay the same to the last byte, and so does the winner. Changes nothing in the game.
  *
- *   npx tsx tests/belt-foundry/rivals-resume.mts --lineups rrrr,NNNN --seeds 701-702
+ *   npx tsx tests/belt-foundry/rivals-resume.mts --lineups rrrr,nnnn --seeds 701-702
  *
  * Moments, for each seat: a machine in the middle of a batch, a design that still waits for materials, a second ship
- * half built, the main ship in a fight, on its way home, and beside the depot. `r` is the game's own rival, `N` and `G`
- * the test rivals from lab/arranged.
+ * half built, the main ship in a fight, on its way home, and beside the depot. `r` is the rival of 0.13.0, `n` the present one.
  */
 import { hashOf } from '../../src/games/belt-foundry/core/audit';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
-import type { Mind } from '../../src/games/belt-foundry/core/rivals';
+import { newMind, type Mind } from '../../src/games/belt-foundry/core/rivals/first';
 import type { State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
-import { lead } from './lab/arranged';
 import { option, range, table } from './lab/pool';
 import { clock } from './matches';
 
@@ -25,19 +23,16 @@ const MOMENTS: Record<string, (state: State, seat: number) => unknown> = {
   'on the way home': (state, seat) => (state.corps[seat].mind as Mind).errand.kind === 'home',
   'at the depot': (state, seat) => (state.corps[seat].mind as Mind).errand.kind === 'depot',
 };
-const KINDS = { N: 'light', G: 'heavy' } as const;
 const rows: (string | number)[][] = [];
 for (const lineup of option('lineups', 'rrrr').split(','))
   for (const seed of range(option('seeds', '701'))) {
-    const start = () => newMatch({ match: 'resume', seed, players: [...lineup].map((_, i) => ({ name: 'R' + i, human: false })) });
+    const start = () => {
+      const state = newMatch({ match: 'resume', seed, players: [...lineup].map((_, i) => ({ name: 'R' + i, human: false })) });
+      [...lineup].forEach((c, seat) => c === 'r' && (state.corps[seat].mind = newMind()));
+      return state;
+    };
     const straight = start();
     let saved = start();
-    const move = (state: State) => {
-      [...lineup].forEach((c, seat) => {
-        if (c === 'N' || c === 'G') lead(state, seat, KINDS[c], { arranged: null, refused: [] });
-      });
-      step(state);
-    };
     const met: Record<string, number> = {};
     let saves = 0,
       size = 0,
@@ -54,8 +49,8 @@ for (const lineup of option('lineups', 'rrrr').split(','))
           saved = JSON.parse(JSON.stringify(saved)) as State;
           saves++;
         });
-      move(straight);
-      move(saved);
+      step(straight);
+      step(saved);
       if (straight.tick % 200) continue;
       if (hashOf(straight) !== hashOf(saved)) differs = straight.tick;
       for (const { mind } of saved.corps) size = Math.max(size, JSON.stringify(mind).length);

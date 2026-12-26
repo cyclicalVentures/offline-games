@@ -8,8 +8,8 @@
  */
 import { fileURLToPath } from 'node:url';
 import { STARTER, type Placed, type ShipView, type View } from '../../src/games/belt-foundry/shared';
-import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
-import { force } from '../../src/games/belt-foundry/core/rivals/war';
+import { GROWTH } from '../../src/games/belt-foundry/core/rivals/first/growth';
+import { force } from '../../src/games/belt-foundry/core/rivals/first/war';
 import { better, today } from './lab/captains';
 import { dice, duel, type Captain, type DuelReport, type Side } from './lab/duel';
 import { TUNING, foresee, type Tuning } from './lab/foresee';
@@ -107,7 +107,7 @@ else {
   const seeds = range(option('seeds', '101-340'));
   const ways = option('ways', 'stay') as Job['ways'];
   const jobs = seeds.map((seed): Job => ({ seed, ways }));
-  const answers = await runAll<Job, Answer>(fileURLToPath(import.meta.url), jobs, option('out', '/tmp/lab/rivals/odds.jsonl'), { at: Number(option('jobs', '2')) });
+  const answers = await runAll<Job, Answer>(fileURLToPath(import.meta.url), jobs, option('out', '/tmp/rivals-next/odds.jsonl'), { at: Number(option('jobs', '1')) });
   const all = jobs.map((j) => answers.get(JSON.stringify(j))!);
   const decided = all.filter((r) => r.winner !== 'none');
   const percent = (x: number) => Math.round(100 * x) + '%';
@@ -144,7 +144,7 @@ else {
   if (process.argv.includes('--fit')) {
     const results: { t: Tuning; right: number }[] = [];
     const tries: Tuning[] = [];
-    for (const haul of [40, 70, 100, 150, 250]) for (const stored of [0.5, 0.8, 1]) for (const open of [0, 3, 6]) for (const reach of [0, 0.04, 0.1]) tries.push({ ...TUNING, haul, stored, open, reach });
+    for (const haul of [40, 70, 100, 150, 250]) for (const stored of [0.5, 0.8, 1]) for (const carry of [0, 2, 4, 6]) tries.push({ ...TUNING, haul, stored, carry });
     for (const t of tries) {
       const read = guess(t);
       let right = 0,

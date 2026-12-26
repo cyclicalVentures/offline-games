@@ -1,0 +1,251 @@
+import {
+  BOT_RANGE,
+  GOODS,
+  RAW,
+  RECIPES,
+  addStock,
+  bomOf,
+  distance,
+  expand,
+  units,
+  type Command,
+  type Good,
+  type MadeGood,
+  type OwnShipView,
+  type Stock,
+  type View,
+} from '../../../shared';
+import { GROWTH, MOVED, SECOND_GUN, type Step } from './growth';
+import { GUARD, STEEL, wantsGuard } from './guard';
+import { AMMO, armed, inTheOpen, type War } from './war';
+
+/** Ore it wants to have a use for before it stops planning further ahead. */
+const AHEAD = 160;
+/** How long it stays wary after it met somebody armed or was shot at. */
+const WARY = 6000;
+
+/** What a rival remembers between two looks. Plain JSON, like the rest of the state. */
+export interface Mind {
+  /** Its main ship. */
+  ship: number;
+  errand: { kind: 'idle' | 'mine' | 'scout' | 'depot' | 'home' | 'aside' | 'gather'; target: number; since: number };
+  /** Rocks that were no use, and the tick when they are worth another look. */
+  skip: Record<number, number>;
+  /** A place for the next step was blocked this many times. */
+  blocked: number;
+  /** Ore a rock was last seen with. */
+  left: Record<number, Stock>;
+  /** Strength of all modules together when it last looked, to notice an attack. */
+  strength: number;
+  fled: number;
+  /** Ore its storage rooms turn away for now. */
+  refuse: Good[];
+  /** It does not think about the depot again before this tick, and has offered what it can spare on this visit. */
+  shut: number;
+  offered: boolean;
+  /** Ore aboard when it last grew at this rock, and when that was. */
+  gain: { ore: number; tick: number };
+  /** The fight it is in, and the tick before which it starts no other. */
+  war: War | null;
+  peace: number;
+  /** When each company last shot at it, and up to when it has read the news. */
+  feuds: Record<number, number>;
+  /** When it last saw an armed ship where fighting is allowed. */
+  met: number;
+  heard: number;
+  /** Second ships it has laid out, places it tried for the present one, and when it did. */
+  guards: number;
+  tries: number;
+  laid: number;
+  /** What it took apart for its materials and will not build again, as `type x y`. */
+  scrapped: string[];
+  /** Since when it has been getting goods together for one, or 0. */
+  wish: number;
+  /** No use looking for loose goods before this tick. */
+  picked: number;
+}
+export const newMind = (): Mind => ({
+  ship: 0,
+  errand: { kind: 'idle', target: 0, since: 0 },
+  skip: {},
+  blocked: 0,
+  left: {},
+  strength: 0,
+  fled: -1e9,
+  refuse: [],
+  shut: 0,
+  offered: false,
+  gain: { ore: 0, tick: 0 },
+  war: null,
+  peace: 0,
+  feuds: {},
+  met: -1e9,
+  heard: 0,
+  guards: 0,
+  tries: 0,
+  laid: -1e9,
+  scrapped: [],
+  wish: 0,
+  picked: 0,
+});
+
+/** What it knows when it decides. */
+export interface Survey {
+  view: View;
+  mind: Mind;
+  id: number;
+  ship: OwnShipView;
+  /** Its second ship once that flies, and the one it is still building. */
+  guard: { id: number; ship: OwnShipView } | null;
+  site: { id: number; ship: OwnShipView } | null;
+  /** Everything of its own that is aboard, also loaded in machines, in hands or half made. */
+  stock: Record<Good, number>;
+  /** Free slots in the storage rooms. */
+  slots: number;
+  /** What is still to be built, first things first, with the bill for each. */
+  steps: { step: Step; bill: Stock }[];
+  /** Ore still to be found for the steps it works on now, and for the first two of them. */
+  wants: Stock;
+  soon: Stock;
+  /** Ore still to be found for everything that is left to build. */
+  whole: Stock;
+  /** What it has and will never need, and what it could still use of every good. */
+  spare: Stock;
+  use: Stock;
+  /** Ores it needs that are in no rock it knows of. */
+  scarce: Good[];
+}
+
+export function survey(view: View, mind: Mind): Survey | null {
+  const own = Object.entries(view.ships).filter((e): e is [string, OwnShipView] => e[1].own && !e[1].derelict && e[1].activity !== 'foundation');
+  if (!own.length) return null;
+  const size = (ship: OwnShipView) => Object.keys(ship.modules).length;
+  const [key, ship] = own.reduce((a, b) => (Number(b[0]) === mind.ship || size(b[1]) > size(a[1]) + 6 ? b : a));
+  const id = Number(key);
+  // Another ship than before, perhaps because the old one is gone. It starts afresh.
+  if (id !== mind.ship) {
+    const { skip, left, shut, feuds, met, heard, peace, guards, laid } = mind;
+    Object.assign(mind, newMind(), { ship: id, skip, left, shut, feuds, met, heard, peace, guards, laid });
+  }
+  const other = own.find(([k]) => Number(k) !== id);
+  const guard = other ? { id: Number(other[0]), ship: other[1] } : null;
+  // Out of reach of its bots a half built ship is nothing to wait for.
+  const found = Object.entries(view.ships).find(
+    (e): e is [string, OwnShipView] =>
+      e[1].own && e[1].activity === 'foundation' && units(e[1].shortfall) > 0 && far(ship, e[1]) < BOT_RANGE + ship.radius,
+  );
+  const site = found ? { id: Number(found[0]), ship: found[1] } : null;
+  const stock = Object.fromEntries(GOODS.map((g) => [g, ship.cargo.stock[g] ?? 0])) as Record<Good, number>;
+  const add = (more: Stock | undefined, times = 1) => {
+    for (const g of GOODS) if (more?.[g]) stock[g] += more[g]! * times;
+  };
+  for (const m of Object.values(ship.modules)) {
+    add(m.output);
+    if (!m.fab) continue;
+    add(m.input?.stock);
+    if (m.fab.batch && m.fab.good) stock[m.fab.good] += RECIPES[m.fab.good].output;
+  }
+  for (const bot of Object.values(view.bots))
+    if (bot.home.ship === id && bot.carrying && bot.carrying !== 'energy' && bot.task !== 'build')
+      stock[bot.carrying.good] += bot.carrying.n;
+  const there = new Set(
+    [...Object.values(ship.modules), ...Object.values(ship.ghosts)].map((m) => `${m.type} ${m.x} ${m.y}`),
+  );
+  for (const gone of mind.scrapped) there.add(gone);
+  // What still stands where it used to be put is not built a second time.
+  for (const { type, from, to } of MOVED) if (there.has(`${type} ${from.join(' ')}`)) there.add(`${type} ${to[0]} ${to[1]}`);
+  if (Object.entries(view.ships).some(([k, o]) => !o.own && !o.derelict && armed(o) && inTheOpen(view, Number(k)))) mind.met = view.tick;
+  // Whoever was shot at or met somebody armed lately wants more than one gun.
+  const wary = view.tick - Math.max(mind.met, ...Object.values(mind.feuds)) < WARY;
+  const first = GROWTH.findIndex(({ name }) => name === 'warpGnc');
+  const lost = RAW.filter((g) => !Object.values(view.rocks).some((r) => r.ores.includes(g)));
+  /** Extras never cost ore that the project could run out of, as far as it knows. */
+  const affordable = (bill: Stock, rest: Stock = {}) => {
+    const { raw } = expand(addStock({ ...rest }, bill), stock);
+    const needs = expand(bill, stock).raw;
+    return RAW.every((g) => !needs[g] || known(view, mind, g) >= raw[g]!);
+  };
+  const plan = wary && affordable(bomOf('cannon', view.project)) ? [...GROWTH.slice(0, first), SECOND_GUN, ...GROWTH.slice(first)] : GROWTH;
+  const steps = plan.flatMap((step) => {
+    const modules = step.modules.filter((m) => !there.has(`${m.type} ${m.x} ${m.y}`));
+    if (!modules.length) return [];
+    const bill = modules.reduce((sum, m) => addStock(sum, bomOf(m.type, view.project)), {} as Stock);
+    return [{ step: { ...step, modules }, bill }];
+  });
+  // A second ship when there is a reason for one, and first of all what a half built one still lacks.
+  if (site) {
+    const bill: Stock = {};
+    for (const ghost of Object.values(site.ship.ghosts)) {
+      addStock(bill, ghost.wanting);
+      addStock(bill, ghost.incoming, -1);
+    }
+    steps.unshift({ step: { name: 'second ship', modules: [] }, bill });
+  } else if (!guard && wantsGuard(view, mind, ship, steps.length, wary, !!lost.length)) {
+    const bill = GUARD.modules.reduce((sum, m) => addStock(sum, bomOf(m.type, view.project)), { steel: AMMO } as Stock);
+    if (affordable(bill, steps.reduce((sum, more) => addStock(sum, more.bill), {} as Stock))) {
+      steps.unshift({ step: { name: 'second ship', modules: [] }, bill });
+      mind.wish ||= view.tick;
+      // It takes too long. The project cannot wait for it.
+      if (view.tick - mind.wish > 1800) Object.assign(mind, { laid: view.tick, wish: 0 });
+    }
+  } else mind.wish = 0;
+  // Guns are no use without steel, so there is always some for a while after a meeting.
+  // The ship that does the fighting gets it.
+  const loads = (guard ?? { ship }).ship.cargo.stock.steel ?? 0;
+  const more = guard ? STEEL - loads : AMMO;
+  if (wary && loads < AMMO && armed(ship) && affordable({ steel: more }))
+    steps.unshift({ step: { name: 'steel for the guns', modules: [] }, bill: { steel: more } });
+  // What was planned or damaged before comes first.
+  if (units(ship.shortfall)) steps.unshift({ step: { name: 'repairs', modules: [] }, bill: ship.shortfall });
+  for (const [rock, r] of Object.entries(view.rocks)) if (r.stock) mind.left[Number(rock)] = r.stock;
+  const slots = ship.cargo.slots - ship.cargo.used;
+  // It works on as many steps at once as there is room for the goods.
+  let count = 0,
+    wants: Stock = {},
+    soon: Stock = {};
+  for (const { all } of bills(steps)) {
+    const { raw } = expand(all, stock);
+    if (count >= 2 && units(raw) > Math.min(AHEAD, slots * 12)) break;
+    wants = raw;
+    if (count < 2) soon = raw;
+    count++;
+  }
+  const all = steps.reduce((sum, { bill }) => addStock(sum, bill), {} as Stock);
+  const { raw: whole, batches } = expand(all, stock);
+  for (const [good, n] of Object.entries(batches) as [MadeGood, number][]) addStock(all, RECIPES[good].inputs, n);
+  // Steel is never spare as a whole: guns and repairs need some.
+  addStock(all, { steel: 40 });
+  const spare: Stock = {},
+    use: Stock = {};
+  for (const g of GOODS) {
+    const more = (all[g] ?? 0) - stock[g];
+    if (more < 0) spare[g] = -more;
+    else if (more > 0) use[g] = more;
+  }
+  const scarce = lost.filter((g) => whole[g]);
+  return { view, mind, id, ship, guard, site, stock, slots, steps: steps.slice(0, count), wants, soon, whole, spare, use, scarce };
+}
+
+/** Bills of the first steps added up, one more step each time. */
+export function* bills(steps: Survey['steps']): Generator<{ all: Stock; before: Stock }> {
+  let before: Stock = {};
+  for (const { bill } of steps) {
+    const all = addStock({ ...before }, bill);
+    yield { all, before };
+    before = all;
+  }
+}
+/** Units of an ore in all the rocks it knows, as they were when it last looked. */
+function known(view: View, mind: Mind, good: Good): number {
+  return Object.entries(view.rocks).reduce((sum, [id, r]) => sum + ((r.stock ?? mind.left[Number(id)])?.[good] ?? (r.ores.includes(good) ? 60 : 0)), 0);
+}
+/** Back to its own start, where nobody can shoot. */
+export const homeward = ({ view }: Survey, ship: number): Command => {
+  const { x, y } = view.map.zones[view.seat];
+  return { type: 'move', ship, x: Math.round(x), y: Math.round(y), heading: null, queue: false };
+};
+export const isSafe = ({ view }: Survey, ship: { x: number; y: number }) => {
+  const { x, y, radius } = view.map.zones[view.seat];
+  return distance(ship.x, ship.y, x, y) < radius * 0.8;
+};
+export const far = (a: { x: number; y: number }, b: { x: number; y: number }) => distance(a.x, a.y, b.x, b.y);
