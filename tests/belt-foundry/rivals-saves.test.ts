@@ -30,13 +30,13 @@ describe('a match of rivals that is closed and opened again in the middle of thi
 
 describe('a match that began with the rivals of 0.15.0', () => {
   /**
-   * Played under the rules and on the map of 0.16.0 (8d456d4) in a tree where a new rival that thinks ends the run with an
+   * Played under the rules and on the map of 0.16.0 (171bf2d) in a tree where a new rival that thinks ends the run with an
    * error, and written down: the whole match, every memory in it, as one number. Every change of the rules or of the map
    * makes other numbers. Then they are played like this again.
    */
   it.each([
-    [42, 33458, '7aac89743af99d8e', '7c107ef8969da749'],
-    [7, 35937, '2e2e23e005911415', 'e770da6a2b88a9a3'],
+    [42, 35556, '67cf8ba36ea4878c', '6ddadc44c9bfcf81'],
+    [7, 32445, 'cacc36d2cb2097bf', 'c14ae6f3a759ddc1'],
   ])('goes on with them as without the new ones, seed %i', (seed, end, half, last) => {
     const state = begin('rr', seed);
     while (state.tick < 12_000) step(state);
