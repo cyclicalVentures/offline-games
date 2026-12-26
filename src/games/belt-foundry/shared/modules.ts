@@ -163,7 +163,7 @@ const catalogue = {
   },
   airlock: {
     name: 'Airlock',
-    about: 'The way out. Bots leave here to collect loose ore and to carry goods to other ships and the depot.',
+    about: 'The way out. Bots leave here to collect loose ore and to carry goods to other ships and the depot. If no corridor joins two parts of a ship, they fly from an airlock of the one to an airlock of the other.',
     group: 'structure',
     w: 1,
     h: 1,

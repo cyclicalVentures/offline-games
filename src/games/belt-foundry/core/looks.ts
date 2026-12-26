@@ -1,7 +1,7 @@
 import { BOT_RANGE, PACKET } from '../shared';
 import { STEEL, total } from './bag';
-import { calm } from './claims';
 import { defOf, energyRoom, planOf } from './hull';
+import { calm } from './moves';
 import { inFight, staffScore } from './staff';
 import { usedSlots } from './store';
 import type { Bot, Corp, Hull, State } from './state';

@@ -4,12 +4,12 @@ import { freeAtDepot, open, queueOf, reservedFor } from './building';
 import {
   atDepot,
   bestStore,
-  calm,
   freeAboard,
   freeIn,
   lacks,
   neighbours,
   sources,
+  storeFrom,
   strengthOf,
   wanting,
   type Claims,
@@ -17,7 +17,7 @@ import {
 import { defOf, energyRoom, hullOf, planOf, sound, steerable, working } from './hull';
 import { hasInputs, underLimit } from './industry';
 import { inPieces } from './floor';
-import { carriedFrom, carriedIn, lockGap } from './moves';
+import { calm, carriedIn, lockGap } from './moves';
 import { BATCHES_KEPT, LOW, RANK, TRIP } from './rules';
 import { inFight } from './staff';
 import { accepts } from './store';
@@ -206,7 +206,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
       const batch = good === null ? null : BATCHES[good]!;
       // Wait for a full load while more is coming.
       if (g === good && n < CARRY && part.fab!.left) continue;
-      const room = bestStore(hull, claims, g, carriedFrom(hull, part));
+      const room = storeFrom(hull, claims, g, part);
       if (!room) continue;
       const crowded = batch && g === good && total(part.output!) + batch.output > BATCHES_KEPT * batch.output;
       for (let i = 0; i * CARRY < n; i++)
@@ -275,7 +275,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
     for (let g = 0; g < KINDS; g++) {
       const n = accepts(part, g) ? 0 : freeIn(claims, part, g);
       if (!n) continue;
-      const room = bestStore(hull, claims, g, carriedFrom(hull, part), part);
+      const room = storeFrom(hull, claims, g, part, part);
       if (!room) continue;
       for (let i = 0; i * CARRY < Math.min(n, room.room, CARRY * 4); i++)
         list.push({

@@ -16,7 +16,7 @@ import { record } from './events';
 import { FAR, postSpot, slotSpot } from './floor';
 import { defOf, energyRoom, hullOf, partOf, planOf, sound } from './hull';
 import { SAFETY, isFree, signOf } from './looks';
-import { cellUnder, find, goTo, halt, restSpot, timeTo, waysIn, worldOf } from './moves';
+import { ACROSS, cellUnder, find, goTo, halt, restSpot, timeTo, waysIn, worldOf } from './moves';
 import { hasInputs } from './industry';
 import { needsOf, type Need } from './needs';
 import { drop } from './rocks';
@@ -326,11 +326,10 @@ export function reroute(state: State, corp: Corp, bot: Bot) {
   if (bot.packet) {
     for (const hull of places) {
       const plan = planOf(hull);
-      const goals = [...plan.powered, ...plan.batteries, ...plan.reactors].filter((p) => {
-        const room = energyRoom(p) - p.energy - (claims.packetsIn.get(p.id) ?? 0);
-        return room >= PACKET && timeTo(state, bot.at, spotOf(hull, p)) < FAR;
-      });
-      const [goal] = goals;
+      const open = [...plan.powered, ...plan.batteries, ...plan.reactors].filter(
+        (p) => energyRoom(p) - p.energy - (claims.packetsIn.get(p.id) ?? 0) >= PACKET,
+      );
+      const goal = nearest((most) => open.find((p) => timeTo(state, bot.at, spotOf(hull, p)) < most));
       if (!goal) continue;
       bot.job = { task: 'energy', good: null, n: PACKET, from: null, to: spotOf(hull, goal), step: 'toTarget' };
       return;
@@ -340,7 +339,7 @@ export function reroute(state: State, corp: Corp, bot: Bot) {
     return;
   }
   for (const hull of places) {
-    const room = bestStore(hull, claims, bot.good!, (part) => timeTo(state, bot.at, spotOf(hull, part)) < FAR);
+    const room = nearest((most) => bestStore(hull, claims, bot.good!, (part) => timeTo(state, bot.at, spotOf(hull, part)) < most));
     if (!room) continue;
     bot.job = {
       task: 'store',
@@ -354,6 +353,8 @@ export function reroute(state: State, corp: Corp, bot: Bot) {
   }
   letGo(state, bot);
 }
+/** What there is without crossing a gap in the ship, and only then what there is across it. */
+const nearest = <T>(find: (most: number) => T | null | undefined) => find(ACROSS) ?? find(FAR);
 const spotOf = (hull: Hull, part: Part): Spot => ({ hull: hull.id, part: part.id });
 /** What a bot holds floats out beside the ship it is on. */
 export function letGo(state: State, bot: Bot) {
@@ -492,10 +493,16 @@ function match(
     return found && { bot: found.bot, from: null };
   }
   let best: { bot: Bot; from: Spot; n: number } | null = null,
-    least = Infinity;
+    least = Infinity,
+    gap = false;
   for (const [i, from] of need.sources.entries()) {
-    // One of the sources that come first will do. The others are for when none of those can be used.
-    if (best && i === need.first) break;
+    // One of the sources that come first will do. The others are for when none of those can be used, or only
+    // across a gap in the ship, while corridors lead to another one.
+    if (best && i === need.first) {
+      if (least < ACROSS) break;
+      gap = true;
+    }
+    if (gap && !sameHull(from, need.to)) continue;
     const n = need.good === null ? PACKET : freeAt(state, corp, claims, from, need.good);
     if (n <= 0) continue;
     if (need.good === null && energyFree(state, claims, from) < PACKET) continue;
@@ -505,7 +512,7 @@ function match(
     if (across >= FAR) continue;
     // Several trips for a few units each are worse than one longer walk.
     const time = found.time + across + (need.good !== null && n < need.n ? 60 : 0);
-    if (time < least) {
+    if (time < (gap ? Math.min(least, ACROSS) : least)) {
       least = time;
       best = { bot: found.bot, from, n };
     }
@@ -515,6 +522,7 @@ function match(
   return best;
 }
 const none: Bag = bag();
+const sameHull = (a: Spot, b: Spot) => a !== 'depot' && b !== 'depot' && 'hull' in a && 'hull' in b && a.hull === b.hull;
 const fillsStore = ({ task }: Need) =>
   task === 'store' || task === 'collect' || task === 'sort' || task === 'transfer';
 function freeAt(state: State, corp: Corp, claims: Claims, spot: Spot, good: number): number {

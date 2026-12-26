@@ -1,11 +1,10 @@
 import { GOODS, PACKET, isProject, type Blocker, type Status, type Supply } from '../shared';
 import { BATCHES, KINDS, STEEL } from './bag';
-import { bestStore, freeIn, sources, takeable, type Claims } from './claims';
+import { bestStore, freeIn, sources, storeFrom, takeable, type Claims } from './claims';
 import { covered } from './combat';
-import { FAR, stepsBetween, walkTo } from './floor';
-import { cellNumbers, defOf, planOf, shotEnergy, sound, steerable, working } from './hull';
+import { defOf, planOf, shotEnergy, sound, steerable, working } from './hull';
 import { hasInputs, hasSpace, haveOf, backlog } from './industry';
-import { carriedFrom, carriedIn, serviceOf } from './moves';
+import { carriedIn, gets, serviceOf } from './moves';
 import { isRock } from './physics';
 import { PILES_KEPT } from './rules';
 import { crewOf, inFight, operating, staffScore, staffed } from './staff';
@@ -15,15 +14,15 @@ import type { Hull, Part, State } from './state';
 /** Only a fully repaired room can be shown as movable in the builder. */
 export const health = (part: Part) => Math.max(1, Math.floor((part.hp * 100) / defOf(part).integrity));
 
-/** Whether anyone who lives on the hull can walk to a part. */
+/** Whether anyone who lives on the hull gets to a part, along corridors or across a gap. */
 export function reachable(hull: Hull, part: Part): boolean {
   const goals = serviceOf(hull, part);
   if (!goals.length) return false;
   const homes = planOf(hull).quarters;
   if (!homes.length) return true;
-  return goals.some((goal) => homes.some((q) => cellNumbers(q).some((c) => walkTo(hull, goal)[c] < FAR)));
+  return homes.some((q) => gets(hull, q, goals));
 }
-const linked = (hull: Hull, from: Part, to: Part) => serviceOf(hull, to).some((goal) => stepsBetween(hull, from, goal) < FAR);
+const linked = (hull: Hull, from: Part, to: Part) => gets(hull, from, serviceOf(hull, to));
 
 /** Where the next packet of energy for a part is. */
 export function energySupply(hull: Hull, part: Part, claims: Claims): Supply {
@@ -92,7 +91,7 @@ export function statusOf(state: State, hull: Hull, part: Part, claims: Claims): 
       const have = haveOf(state, hull, recipe);
       if (limit !== null && have >= limit) quiet.push({ code: 'stockTarget', good: GOODS[recipe], have, limit });
       if (!hasSpace(part))
-        blockers.push({ code: 'outputFull', good: GOODS[recipe], room: !!bestStore(hull, claims, recipe, carriedFrom(hull, part)) });
+        blockers.push({ code: 'outputFull', good: GOODS[recipe], room: !!storeFrom(hull, claims, recipe, part) });
       if (!quiet.length && !hasInputs(part)) {
         const { inputs } = BATCHES[recipe]!;
         for (let g = 0; g < KINDS; g++)
@@ -126,7 +125,7 @@ export function statusOf(state: State, hull: Hull, part: Part, claims: Claims): 
   else if (part.store && part.allow) {
     // Goods it should no longer hold, and nowhere to put them.
     for (let g = 0; g < KINDS; g++)
-      if (!part.allow.includes(g) && stored(part, g) && !bestStore(hull, claims, g, carriedFrom(hull, part), part) && freeIn(claims, part, g))
+      if (!part.allow.includes(g) && stored(part, g) && !storeFrom(hull, claims, g, part, part) && freeIn(claims, part, g))
         blockers.push({ code: 'outputFull', good: GOODS[g], room: false });
     busy = true;
   } else busy = true;

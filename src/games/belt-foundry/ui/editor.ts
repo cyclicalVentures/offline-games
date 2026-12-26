@@ -50,7 +50,7 @@ import { paint } from './dom';
 import { bill, budget, lacking, launchBill, launchNeeds, launchOf, needs, shortOf, type Funds, type Launch } from './parts';
 import { DRAFT, readDesign, sameRooms, type Design } from './designs';
 import { coverageOn, drawCoverage } from './coverage';
-import { drawPaths, hasCutOff, pathsKey, pathsOn } from './paths';
+import { drawPaths, pathsKey, pathsOn } from './paths';
 import { botsLine, capacityOf, capacityPanel, cargoIn, fewBots, lowPower, meters, powerLine, thrustLine, thrustOf, type Capacity, type Making } from './capacity';
 import { drawClearance, drawReach } from './reach';
 import { effect, holds, operators, statRows } from './stats';
@@ -716,7 +716,7 @@ export class Editor {
         thrustLine(thrust) === thrustLine(thrustOf(this.pieces, cargo));
       paint(this.el.querySelector('.capacity')!, meters(has, thrust, same ? undefined : held));
     }
-    paint(this.el.querySelector('.paths-key')!, pathsOn() ? pathsKey(hasCutOff(skin)) : '');
+    paint(this.el.querySelector('.paths-key')!, pathsOn() ? pathsKey(skin) : '');
     for (const p of list) {
       const part = live(p, this.ship);
       if (part) readout(c, { ...part, ...placed(p) }, s, 0);

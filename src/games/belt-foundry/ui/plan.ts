@@ -202,6 +202,7 @@ export const issues: Record<LayoutCode, string> = {
   blockedFront: 'Clear the striped cells or rotate the room.',
   noAccess: 'Put a corridor beside every room. Rooms have no doors to each other.',
   cutOff: 'Join this corridor to the rest of the ship.',
+  byAirlock: 'No corridor joins this part. Bots fly from airlock to airlock, and only while the ship is slow.',
   noCommand: 'Add a command room.',
   noQuarters: 'Add bot quarters.',
   noReactor: 'Add a reactor.',

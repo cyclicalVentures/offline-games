@@ -67,7 +67,7 @@ it('shows actual cannon stock, operator, reservations and simultaneous independe
     ['none', 'none on this ship'],
     ['coming', 'bot is bringing'],
     ['waiting', 'free bot'],
-    ['noRoute', 'no way to walk'],
+    ['noRoute', 'no way to bring it here'],
   ] as const) {
     m.status = {
       state: 'blocked',

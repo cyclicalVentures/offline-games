@@ -1,7 +1,8 @@
 import { coreOf, isHall, type Placed } from '../shared';
 import { KINDS, bag, type Bag } from './bag';
-import { atDepot, calm, freeAboard, neighbours, wanting, type Claims } from './claims';
+import { atDepot, freeAboard, neighbours, wanting, type Claims } from './claims';
 import { cellNumbers, defOf, hullsOf, planOf, sound } from './hull';
+import { calm } from './moves';
 import { reachable } from './status';
 import type { Corp, Ghost, Hull, State } from './state';
 

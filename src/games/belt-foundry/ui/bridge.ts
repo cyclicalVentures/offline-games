@@ -31,7 +31,7 @@ import {
 } from '../shared';
 import { button, esc, fmt, icon, tool } from './icons';
 import { coverageOn, switchCoverage } from './coverage';
-import { hasCutOff, pathsKey, pathsOn, switchPaths } from './paths';
+import { pathsKey, pathsOn, switchPaths } from './paths';
 import { skinFor } from './hull-skin';
 import { badge, stockKinds } from './atlas';
 import { paint } from './dom';
@@ -1511,7 +1511,7 @@ export class Bridge {
       actions.classList.toggle('collapsed', slim);
       paint(actions, this.actions(s));
       const walks = !!s && !positioning && pathsOn();
-      paint(this.query('.flight-ui .paths-key'), walks ? pathsKey(hasCutOff(skinFor(Object.values(s.modules)))) : '');
+      paint(this.query('.flight-ui .paths-key'), walks ? pathsKey(skinFor(Object.values(s.modules))) : '');
     }
     const panel = this.query('.panels');
     const data = this.panels();

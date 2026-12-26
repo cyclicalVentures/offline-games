@@ -112,5 +112,8 @@ export function drawPaths(c: Pen, skin: HullSkin, s: number) {
 }
 
 /** What the tints mean, in as few words as possible. */
-export const pathsKey = (cutOff: boolean) =>
-  `<i></i><span>Bots walk here</span>${cutOff ? '<i class="cut"></i><span>Cut off</span>' : ''}`;
+export const pathsKey = ({ areas }: Pick<HullSkin, 'areas'>) => {
+  const apart = areas.filter((a) => !a.main);
+  const word = apart.every((a) => a.outside) ? 'Through airlocks' : apart.some((a) => a.outside) ? 'Cut off, or through airlocks' : 'Cut off';
+  return `<i></i><span>Bots walk here</span>${apart.length ? `<i class="cut"></i><span>${word}</span>` : ''}`;
+};

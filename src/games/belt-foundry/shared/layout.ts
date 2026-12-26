@@ -1,8 +1,8 @@
 import { addStock, type Stock } from './goods';
 import { ALL_ROUND, CARGO_MASS, MODULES, isProject, type ModuleDef, type ModuleType, type Spot } from './modules';
-import { cosine, sine } from './math';
+import { cosine, distance, sine } from './math';
 import { bomOf, type ProjectSpec } from './project';
-import { CELL, GRID_MAX, GRID_MIN, TURN, cellNumber, type ModuleId, type Rot } from './units';
+import { BOT_RANGE, CELL, GRID_MAX, GRID_MIN, TURN, cellNumber, type ModuleId, type Rot } from './units';
 
 /** `x` and `y` name the top-left cell after rotation. */
 export interface Placed {
@@ -170,6 +170,19 @@ export interface Hallway {
   rooms: number[];
   /** The one that leads to the bunks. */
   main: boolean;
+  /** Not that one, but bots get from there to here through airlocks. */
+  outside: boolean;
+}
+/** Whether bots get from one hallway to another outside, out of an airlock of the one and in at one of the other. */
+function flies(modules: readonly Placed[], a: Hallway, b: Hallway): boolean {
+  const locks = (h: Hallway) => h.rooms.filter((i) => modules[i].type === 'airlock');
+  return locks(a).some((i) =>
+    locks(b).some((j) => {
+      const [from] = frontOf(modules[i]),
+        [to] = frontOf(modules[j]);
+      return i !== j && distance(from.x, from.y, to.x, to.y) * CELL <= BOT_RANGE;
+    }),
+  );
 }
 /** Splits a design into hallways, the main one first. Rooms without a door are in none of them. */
 export function hallwaysOf(modules: readonly Placed[], doors: readonly Door[] = doorsOf(modules)): Hallway[] {
@@ -185,11 +198,13 @@ export function hallwaysOf(modules: readonly Placed[], doors: readonly Door[] = 
       halls: halls.sort((a, b) => a - b),
       rooms: [...new Set(halls.flatMap((i) => next[i].filter((j) => !isHall(modules[j]))))].sort((a, b) => a - b),
       main: false,
+      outside: false,
     }));
   // Bots live in quarters, so whatever they can walk to from there is the main part.
   const main = list.find(lead) ?? list[0];
   if (!main) return list;
   main.main = true;
+  for (const h of list) if (h !== main) h.outside = flies(modules, main, h);
   return [main, ...list.filter((h) => h !== main)];
 }
 
@@ -205,7 +220,9 @@ export type LayoutCode =
   | 'noAirlock'
   /** These are allowed, but part of the ship will not work. */
   | 'noAccess'
-  | 'cutOff';
+  | 'cutOff'
+  /** Allowed, and works while the ship is slow. */
+  | 'byAirlock';
 export const LAYOUT_WORDS: Readonly<Record<LayoutCode, string>> = {
   overlap: 'Two modules are in the same place.',
   outside: 'This is outside the building area.',
@@ -217,8 +234,9 @@ export const LAYOUT_WORDS: Readonly<Record<LayoutCode, string>> = {
   noAirlock: 'The ship needs an airlock.',
   noAccess: 'No corridor touches this, so bots cannot get in.',
   cutOff: 'No corridor leads here from the rest of the ship.',
+  byAirlock: 'No corridor leads here. Bots fly from airlock to airlock, and only while the ship is slow.',
 };
-const WARNINGS: readonly LayoutCode[] = ['noAccess', 'cutOff'];
+const WARNINGS: readonly LayoutCode[] = ['noAccess', 'cutOff', 'byAirlock'];
 export interface LayoutIssue {
   code: LayoutCode;
   /** Position in the list of modules, when one of them is at fault. */
@@ -338,10 +356,13 @@ export function inspect(modules: readonly Placed[], project?: Pick<ProjectSpec, 
   const hallways = hallwaysOf(modules, doors);
   const [main] = hallways;
   const reached = new Set(main ? [...main.halls, ...main.rooms] : []);
-  const other = new Set(hallways.slice(1).flatMap((h) => [...h.halls, ...h.rooms]));
+  const others = (outside: boolean) => new Set(hallways.slice(1).flatMap((h) => (h.outside === outside ? [...h.halls, ...h.rooms] : [])));
+  const flown = others(true),
+    other = others(false);
   modules.forEach((_, i) => {
     if (reached.has(i)) return;
-    if (other.has(i)) flag('cutOff', i);
+    if (flown.has(i)) flag('byAirlock', i);
+    else if (other.has(i)) flag('cutOff', i);
     else if (defs[i].floor || defs[i].energy) flag('noAccess', i);
   });
 
