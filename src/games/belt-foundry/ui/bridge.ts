@@ -32,7 +32,7 @@ import {
 } from '../shared';
 import { button, esc, fmt, icon, tool } from './icons';
 import { coverageOn, switchCoverage } from './coverage';
-import { hasCutOff, pathsKey, pathsOn, switchPaths } from './paths';
+import { pathsKey, pathsOn, switchPaths } from './paths';
 import { skinFor } from './hull-skin';
 import { badge, stockKinds } from './atlas';
 import { paint } from './dom';
@@ -45,6 +45,7 @@ import { Editor } from './editor';
 import { sheet, step, stepper, tabs, type SheetData } from './widgets';
 import { Picker, freshMenus, pick } from './picker';
 import { ask } from './ask';
+import { boltWarning } from './bolts';
 import { message, newAttack, noticeText, reliefTime, replacement } from './match';
 import { Contact, Haul, aimedAt, owned, project, ready, rivalsFor, stances, stanceTabs, transfers, weapon } from './controls';
 import {
@@ -505,10 +506,12 @@ export class Bridge {
       this.resume();
     }
     state.goal = goal;
+    const warning = this.ship ? boltWarning(this.view, this.ship, goal) : '';
     const settle = (note: string) => {
       if (this.signal.aborted) return;
       if (state.goal === goal) state.goal = undefined;
       if (note !== 'Order confirmed') this.toast(note);
+      else if (warning) this.toast(warning);
       this.refresh();
     };
     void session
@@ -564,6 +567,7 @@ export class Bridge {
     }
     const mark = { ship: target, module };
     const { type } = t.modules[module];
+    const warning = this.ship ? boltWarning(v, this.ship, t) : '';
     this.sheathe();
     this.resume();
     // Shown at once, and from the next view on because the ship has the order.
@@ -571,7 +575,7 @@ export class Bridge {
     const settle = (note: string) => {
       if (this.signal.aborted) return;
       if (this.marking === mark) this.marking = undefined;
-      this.toast(note === 'Order confirmed' ? `Attacking ${t.name} · ${MODULES[type].name}` : note);
+      this.toast(note === 'Order confirmed' ? [`Attacking ${t.name}`, MODULES[type].name, warning].filter(Boolean).join(' · ') : note);
       this.refresh();
     };
     // Like a course, this does not wait for earlier orders. In a fight the newest one counts.
@@ -609,7 +613,6 @@ export class Bridge {
     this.state.focus = hit;
     this.place = hit?.kind === 'depot' ? hit.station : undefined;
     if (!hit) return;
-    this.scene.tap(hit);
     if (hit.kind === 'ship' && hit.id === this.id) this.resume();
     else this.scene.suspend(this.state, 'selection');
     if (hit.kind === 'depot') {
@@ -1271,6 +1274,10 @@ export class Bridge {
       ${d.expansion ? button('expandDepot', 'Add ' + d.expansion.adds + ' capacity · ' + contents(d.expansion.cost) + (many ? ' from ' + stationName(v, this.payer) : '')) : ''}`,
       };
     if (!s) return;
+    const warned = (...places: (Point | undefined)[]) => {
+      const text = boltWarning(v, s, ...places.filter((p) => p !== undefined));
+      return text && `<b class="gold">${text}</b>`;
+    };
     const mid = this.moduleId,
       mod = mid !== undefined ? s.modules[mid] : undefined;
     const g = mid !== undefined ? s.ghosts[mid] : undefined;
@@ -1406,6 +1413,7 @@ export class Bridge {
         return {
           title: 'Flight orders',
           body: `
+        ${warned(...s.route)}
         ${s.route.map((w, i) => `<div class="row">${i + 1}. ${words(w.kind)}<small>${cells(distance(s, w))} · ${displayTime(w.eta)}</small></div>`).join('') || '<p>No waypoints.</p>'}
         ${s.route.length ? button('pop', 'Remove last', 'undo') : ''}
         ${stances(s)}`,
@@ -1418,6 +1426,7 @@ export class Bridge {
           title: words(rock.kind),
           body: `
           <b>${cells(distance(s, rock))} away</b>
+          ${warned(rock)}
           ${ores(rock)}
           <p>Solid rock and wreckage stop shots. Drills open gaps, and bots carry loose pieces through an airlock.</p>`,
           foot:
@@ -1453,7 +1462,7 @@ export class Bridge {
           const r = this.contact.review(v, id);
           return {
             title: 'Target module',
-            body: this.contact.body(v, r.problem),
+            body: warned(v.ships[this.contact.target]) + this.contact.body(v, r.problem),
             foot: button('attack', 'Attack', 'shield', 'danger', !r.order),
           };
         }
@@ -1487,10 +1496,12 @@ export class Bridge {
     const eta = reliefTime(this.view);
     const relief = eta && button('relief', (s ? 'Rescue ' : 'Replacement ship in ') + eta, 'ship', 'go');
     if (!s) return relief || button('menu', 'Menu', 'menu');
+    const { goal } = this.state;
+    const warning = this.moving && goal ? boltWarning(this.view, s, goal) : '';
     if (this.moving || this.positioning)
       return `
       ${this.moving && this.state.queue ? button('cancel', 'Done', 'check', 'go') : button('cancel', 'Cancel', 'close')}
-      <span class="instruction">${this.positioning ? 'Within ' + BOT_RANGE / CELL + ' cells' + (this.editor?.short ? ' · Parts for the core are out of reach' : this.editor?.missing ? ' · ' + this.editor.missing + ' parts can come later' : '') : this.state.queue ? 'Tap each stop' : 'Tap where to go'} · Drag to turn</span>
+      <span class="instruction">${warning || (this.positioning ? 'Within ' + BOT_RANGE / CELL + ' cells' + (this.editor?.short ? ' · Parts for the core are out of reach' : this.editor?.missing ? ' · ' + this.editor.missing + ' parts can come later' : '') : this.state.queue ? 'Tap each stop' : 'Tap where to go') + ' · Drag to turn'}</span>
       ${
         this.positioning
           ? button('confirm', this.editor?.missing ? 'Plan here' : 'Build here', 'check', 'hot', !this.state.goal || this.busy || !!this.editor?.short)
@@ -1503,7 +1514,7 @@ export class Bridge {
       <span class="instruction">${esc(rivalsFor(this.view, this.id).problem || 'Tap a room to attack')}</span>
       ${stanceTabs(s)}`;
     if (this.collapsed) return tool('collapse', 'Show ship controls', 'ship');
-    const drills = Object.values(s.modules).filter((m) => m.type === 'drill');
+    const drills = Object.values(s.modules).filter((m) => MODULES[m.type].drill);
     const activity =
       s.activity === 'mining' && drills.length && drills.every((m) => m.status.state === 'blocked')
         ? 'Drill paused'
@@ -1559,7 +1570,7 @@ export class Bridge {
       actions.classList.toggle('collapsed', slim);
       paint(actions, this.actions(s));
       const walks = !!s && !positioning && pathsOn();
-      paint(this.query('.flight-ui .paths-key'), walks ? pathsKey(hasCutOff(skinFor(Object.values(s.modules)))) : '');
+      paint(this.query('.flight-ui .paths-key'), walks ? pathsKey(skinFor(Object.values(s.modules))) : '');
     }
     const panel = this.query('.panels');
     const data = this.panels();

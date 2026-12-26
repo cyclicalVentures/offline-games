@@ -1,5 +1,5 @@
 import { BOT_RANGE, CELL, PACE, cellOf, centreOf, distance, toWorld, type Cell } from '../shared';
-import { FAR, bunkSpot, cellAt, floorNear, floorsNear, isFloor, stepsBetween, trail, walkTo, wayTo } from './floor';
+import { FAR, bunkSpot, cellAt, floorNear, floorsNear, footOf, inPieces, isFloor, stepsBetween, trail, walkTo, wayTo } from './floor';
 import { cellNumbers, defOf, doorstep, hullOf, partOf, planOf, sound } from './hull';
 import { FLIGHT, LEG } from './rules';
 import type { Bot, Ghost, Hull, Part, Pile, Position, Spot, State } from './state';
@@ -94,8 +94,46 @@ const goalsOf = (to: { hull: Hull; part: Part; ghost?: undefined } | { hull: Hul
 const closest = (hull: Hull, goals: readonly Part[], here: number): Part | undefined =>
   goals.reduce<Part | undefined>((best, goal) => (best && walkTo(hull, best)[here] <= walkTo(hull, goal)[here] ? best : goal), undefined);
 
-/** Whether bots can carry something to a part from another one, and from outside. */
-export const carriedFrom = (hull: Hull, from: Part) => (to: Part) => stepsBetween(hull, from, to) < FAR;
+/** Slower than this, bots may leave the ship. */
+export const calm = (hull: Hull) => hull.vx * hull.vx + hull.vy * hull.vy < (2.5 * CELL) ** 2;
+/**
+ * Added to the time of a way outside between two parts of one ship. However long the way along the corridors is, it
+ * takes less than this, so a bot, a source or a room that corridors lead to always comes before one across a gap.
+ */
+export const ACROSS = 4000;
+/**
+ * The way outside to a part of the same ship that no corridor leads to: out of one airlock and in at another, both
+ * whole, both reached along corridors on their own side, and within range of each other. Only from a ship that is slow.
+ * The caller makes sure that there is no way inside. Null when there is none outside either.
+ */
+function across(hull: Hull, here: number, goals: readonly Part[]): { out: Part; into: Part; time: number } | null {
+  if (!inPieces(planOf(hull)) || !calm(hull)) return null;
+  const locks = airlocksOf(hull);
+  let best: { out: Part; into: Part; time: number } | null = null;
+  for (const out of locks) {
+    const steps = walkTo(hull, out)[here];
+    if (steps >= FAR) continue;
+    const from = doorstep(hull, out);
+    for (const into of locks) {
+      const rest = goals.reduce((least, goal) => Math.min(least, walkTo(hull, goal)[cellNumbers(into)[0]]), FAR);
+      if (into === out || rest >= FAR) continue;
+      const to = doorstep(hull, into);
+      const far = distance(from.x, from.y, to.x, to.y);
+      if (far > BOT_RANGE) continue;
+      const time = (steps + rest) * PACE + far / (FLIGHT / 10);
+      if (!best || time < best.time) best = { out, into, time };
+    }
+  }
+  return best;
+}
+/** Whether bots get from one part to one of several others along corridors, and if not, across the gap outside. */
+export const walks = (hull: Hull, from: Part, goals: readonly Part[]) => goals.some((goal) => stepsBetween(hull, from, goal) < FAR);
+export function gets(hull: Hull, from: Part, goals: readonly Part[]): boolean {
+  if (walks(hull, from, goals)) return true;
+  const here = footOf(hull, from);
+  return here !== null && !!across(hull, here, goals);
+}
+/** Whether bots can carry something to a part from outside. */
 export const carriedIn = (hull: Hull) => (to: Part) => waysIn(hull).some(({ part }) => walkTo(hull, to)[cellNumbers(part)[0]] < FAR);
 
 /** World distance from a hull's nearest airlock to a point. */
@@ -212,9 +250,15 @@ export function goTo(state: State, bot: Bot, spot: Spot, end: Cell | null = null
   if (!hull) return 'stuck';
   const here = cellUnder(at);
   if ('hull' in to && to.hull === hull) {
-    const goal = closest(hull, goalsOf(to), here);
+    const goals = goalsOf(to);
+    const goal = closest(hull, goals, here);
     if (!goal) return 'stuck';
-    return walk(state, bot, hull, here, goal, end);
+    if (walkTo(hull, goal)[here] < FAR) return walk(state, bot, hull, here, goal, end);
+    const way = across(hull, here, goals);
+    if (!way) return 'stuck';
+    if (walk(state, bot, hull, here, way.out, null) === 'going') return 'going';
+    fly(state, bot, doorstep(hull, way.out), { at: doorstep(hull, way.into), vx: hull.vx, vy: hull.vy });
+    return 'going';
   }
   // Out through the airlock that makes the whole trip shortest.
   let best: Part | null = null,
@@ -290,8 +334,13 @@ export function timeTo(state: State, at: Position, spot: Spot): number {
     if (!hull) return FAR;
     const here = cellUnder(at);
     if ('hull' in to && to.hull === hull) {
-      const goal = closest(hull, goalsOf(to), here);
-      return goal ? walkTo(hull, goal)[here] * PACE : FAR;
+      const goals = goalsOf(to);
+      const goal = closest(hull, goals, here);
+      if (!goal) return FAR;
+      const steps = walkTo(hull, goal)[here];
+      if (steps < FAR) return steps * PACE;
+      const way = across(hull, here, goals);
+      return way ? ACROSS + way.time : FAR;
     }
     let least = FAR;
     for (const { part, at: door } of waysIn(hull)) {

@@ -3,7 +3,7 @@ import {
   GOODS,
   GOOD_INFO,
   MODULES,
-  MODULE_TYPES,
+  BUILDABLE,
   type ModuleDef,
   RAW,
   RECIPES,
@@ -35,14 +35,14 @@ import { stationName, stationNear } from './station';
 import { stepper } from './widgets';
 
 /** What a good is and where it matters. The tests hold these lines against the catalogue. */
-export const ABOUT: Readonly<Record<Good | 'powerAssembly', string>> = {
-  iron: 'Heavy rust-red ore. All steel starts here. There is some near every start and much more farther out.',
+export const ABOUT: Readonly<Record<Good, string>> = {
+  iron: 'Heavy rust-red ore. All steel starts here. There is some near every start and much more farther away.',
   copper: 'Ore that carries current. All wire comes from it. There is some near every start.',
   silica: 'Glassy sand in the rock. It goes into wafers and polymer. There is some near every start.',
   ice: 'Frozen water, for coolant. One small rock near every start has it. More lies farther away.',
   carbon: 'Dark and light. It hardens steel and goes into polymer and wafers. There is some near every start.',
   stellium:
-    'A rare violet crystal. Only reactor cores and navigation arrays need it. There is none near a start: look inside rock farther away.',
+    'A rare violet crystal. Only what a Fabricator III makes needs it: reactor cores, navigation arrays and power assemblies. There is none near a start, and it sits deep inside ordinary rock.',
   steel: 'Strong plate and beams. Almost every room is built from it, and cannons fire it.',
   wire: 'Drawn copper for electronics, motors and batteries.',
   coolant: 'Keeps hot machines cool. Heat exchangers, batteries and shields need it.',
@@ -53,13 +53,13 @@ export const ABOUT: Readonly<Record<Good | 'powerAssembly', string>> = {
   motor: 'Moves heavy things, such as gun mounts, pumps and radar dishes.',
   exchanger: 'Carries heat away. Reactor cores and big warp rooms need it.',
   battery: 'Holds energy for beams, shields and warp rooms.',
-  powerAssembly: 'Carries a lot of power and heat. It is for heavy and advanced rooms.',
   radar: 'Sees far and exactly. Navigation arrays and the Warp GNC need it.',
   core: 'A sealed power source for the Warp Energy Core and the Hyperspace Manifold.',
   nav: 'Finds the way through a jump. Only the Warp GNC needs it.',
+  powerAssembly: 'Heavy cables and switches in a frame, for rooms that take a lot of energy at once: big guns, shields and engines, a Drill II, a Power core and the Hyperspace Manifold.',
 };
 /** Rooms that make things, the simplest first. Each one also makes everything a simpler one does. */
-const MAKERS = MODULE_TYPES.flatMap((type) => {
+const MAKERS = BUILDABLE.flatMap((type) => {
   const { name, fab } = MODULES[type] as ModuleDef;
   return fab ? [{ name, tier: fab.tier }] : [];
 }).sort((a, b) => a.tier - b.tier);
@@ -70,12 +70,12 @@ export const fabFor = (tier: Tier) => makerOf(tier) + (tier < MAKERS.at(-1)!.tie
 export const recipesWith = (g: Good): Recipe[] => Object.values(RECIPES).filter((r) => r.inputs[g]);
 /** Rooms that are built with it, the three of the project first, then the ones that take most. */
 export const roomsWith = (g: Good, project: View['project']) =>
-  MODULE_TYPES.flatMap((type) => {
+  BUILDABLE.flatMap((type) => {
     const n = bomOf(type, project)[g];
     return n ? [{ type, n, project: isProject(type) }] : [];
   }).sort((a, b) => Number(b.project) - Number(a.project) || b.n - a.n);
 export const shotWith = (g: Good) =>
-  g === 'steel' ? MODULE_TYPES.filter((t) => 'weapon' in MODULES[t] && MODULES[t].weapon!.steel > 0) : [];
+  g === 'steel' ? BUILDABLE.filter((t) => 'weapon' in MODULES[t] && MODULES[t].weapon!.steel > 0) : [];
 
 /** Where the units are that the player owns. Together they are always exactly what is owned. */
 export function whereabouts(v: View, g: Good): { place: string; n: number }[] {
@@ -193,7 +193,8 @@ export const sources = (v: View, g: Good, from: { x: number; y: number }) =>
 const NEAREST = 5;
 function sourceRows(v: View, g: Good, from: { x: number; y: number } | undefined, map: boolean) {
   const all = sources(v, g, from ?? v.map.stations[stationNear(v)]);
-  if (!all.length) return isRaw(g) ? '<h3>Where it is</h3><p>No known rock has it. Fly farther out to find some.</p>' : '';
+  const hint = g === 'stellium' && v.map.quasar ? 'Most of it lies around the quasar.' : 'Fly farther out to find some.';
+  if (!all.length) return isRaw(g) ? `<h3>Where it is</h3><p>No known rock has it. ${hint}</p>` : '';
   return `<h3>Where it is</h3>${all
     .slice(0, NEAREST)
     .map(({ id, rock, far }) => {

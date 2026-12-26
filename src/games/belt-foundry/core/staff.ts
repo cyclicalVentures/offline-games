@@ -22,9 +22,10 @@ export function staffed(state: State, part: Part): number {
   }
   return known.at.get(part.id) ?? 0;
 }
-/** Whole, switched on and with a bot at every post. A bot on its way does not count. */
-export const manned = (state: State, part: Part) =>
-  working(part) && staffed(state, part) >= (defOf(part).posts?.length ?? 0);
+/** Bots it takes for a module to do anything. One gets a drill going, everything else waits for its whole crew. */
+export const fewest = (part: Part) => (defOf(part).drill ? 1 : (defOf(part).posts?.length ?? 0));
+/** Whole, switched on and with enough bots at its posts. A bot on its way does not count. */
+export const manned = (state: State, part: Part) => working(part) && staffed(state, part) >= fewest(part);
 /** Manned and with energy left in its store. */
 export const operating = (state: State, part: Part) => manned(state, part) && part.energy > 0;
 

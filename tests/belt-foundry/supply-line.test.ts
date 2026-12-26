@@ -127,7 +127,7 @@ describe('the way from the reactor to the shield', () => {
     expect(energy).toMatchObject({ code: 'noEnergy', supply: 'noRoute' });
     expect(cut.reactor).toBeGreaterThan(1000);
     expect(signsOf(cut.leak!).map((s) => s.mark)).toEqual(['path', 'energy']);
-    expect(explain(energy).detail).toContain('no way to walk here');
+    expect(explain(energy).detail).toContain('no way to bring it here');
     // The two do not look the same.
     expect(signsOf(detour.leak!)[0].color).not.toBe(signsOf(cut.leak!)[1].color);
   });

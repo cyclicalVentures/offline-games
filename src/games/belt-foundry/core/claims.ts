@@ -1,7 +1,7 @@
-import { BOT_RANGE, CELL, PACKET, bomOf } from '../shared';
+import { BOT_RANGE, PACKET, bomOf } from '../shared';
 import { BATCHES, KINDS, STEEL, bag, type Bag } from './bag';
 import { defOf, hullsOf, planOf, sound } from './hull';
-import { depotGap, hullsReach } from './moves';
+import { depotGap, gets, hullsReach, walks } from './moves';
 import { accepts, roomFor, stored } from './store';
 import type { Bot, Corp, Ghost, Hull, Part, State } from './state';
 
@@ -66,7 +66,7 @@ export function claim(claims: Claims, bot: Bot) {
   }
   if (task === 'energy') {
     if (fetching && from && 'part' in from) count(claims.packetsOut, from.part, PACKET);
-    if (target !== null) count(claims.packetsIn, target, PACKET);
+    if (target !== null) count(claims.packetsIn, target, bot.packet || PACKET);
     return;
   }
   if (task === 'repair' && target !== null) count(claims.menders, target, 1);
@@ -115,8 +115,6 @@ export function freeAboard(hull: Hull, claims: Claims): Bag {
   return sum;
 }
 
-/** Slower than this, bots may leave the ship. */
-export const calm = (hull: Hull) => hull.vx * hull.vx + hull.vy * hull.vy < (2.5 * CELL) ** 2;
 /** Own hulls whose bots or goods can cross to this one now. */
 export const neighbours = (state: State, hull: Hull) =>
   hullsOf(state, hull.owner).filter((h) => h !== hull && (hullsReach(hull, h) || hullsReach(h, hull)));
@@ -137,7 +135,7 @@ export function lacks(state: State, part: Part): Bag {
 
 /**
  * The storage room that suits a good best: one set aside for it, then one that has some, then the first with room.
- * Only one that bots can carry it to counts, see `carriedFrom` and `carriedIn`.
+ * Only one that bots can carry it to counts, see `storeFrom` and `carriedIn`.
  */
 export function bestStore(hull: Hull, claims: Claims, good: number, open: (part: Part) => boolean, but?: Part): { part: Part; room: number } | null {
   let best: { part: Part; room: number } | null = null,
@@ -154,6 +152,10 @@ export function bestStore(hull: Hull, claims: Claims, good: number, open: (part:
   }
   return best;
 }
+/** The same for goods that lie in a part of the ship. A room across a gap is only for what fits in none that corridors lead to. */
+export const storeFrom = (hull: Hull, claims: Claims, good: number, from: Part, but?: Part) =>
+  bestStore(hull, claims, good, (part) => walks(hull, from, [part]), but) ??
+  bestStore(hull, claims, good, (part) => gets(hull, from, [part]), but);
 /** A part can get as strong as the material in it allows. */
 export function strengthOf(state: State, part: Part): number {
   const max = defOf(part).integrity;

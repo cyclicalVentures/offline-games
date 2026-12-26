@@ -5,6 +5,7 @@ import { GOODS, type Good } from '../../src/games/belt-foundry/shared';
 import { problems } from '../../src/games/belt-foundry/core/audit';
 import { cargoOf } from '../../src/games/belt-foundry/core/hull';
 import { SCHEMA, upgrade } from '../../src/games/belt-foundry/core/match';
+import { openOlder } from '../../src/games/belt-foundry/core/older';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
@@ -37,6 +38,8 @@ const mark = async (store: Store) => (await store.load('table'))!.checkpoint!.ru
 describe('a match saved by version 0.15.1', () => {
   it('keeps its one depot, and everything that lay there or was on its way', () => {
     const old = JSON.parse(saved().checkpoint!.state);
+    // A place for goods that are new comes first, see older.test.ts.
+    openOlder(old, 21);
     const state = copy(old) as State;
     upgrade(state);
     expect([old.schema, state.schema]).toEqual([10, SCHEMA]);
@@ -55,6 +58,7 @@ describe('a match saved by version 0.15.1', () => {
 
   it('goes on: the goods arrive and the order still waits', () => {
     const state = JSON.parse(saved().checkpoint!.state) as State;
+    openOlder(state, 21);
     upgrade(state);
     const hull = state.hulls.find((h) => h.owner === 0)!;
     for (let i = 0; i < 1500; i++) {
@@ -85,7 +89,7 @@ describe('a match saved by version 0.15.1', () => {
     expect(RULES).toMatch(/^11\./);
   });
 
-  it.each(['10.20', '10.21', '10.22', '10.23', '10b.21'])('opens with the mark %s too, with and without orders after the last full copy', async (rules) => {
+  it.each(['10.20', '10.21', '10.22', '10.23', '10.24', '10b.21', '10b.24'])('opens with the mark %s too, with and without orders after the last full copy', async (rules) => {
     const row = saved();
     const { tick, after } = row.checkpoint!;
     const order = { n: after + 1, tick: tick + 40, action: null };

@@ -9,7 +9,7 @@ export type Supply =
   | 'waiting'
   /** A bot is bringing it. */
   | 'coming'
-  /** There is some, but no way for a bot to walk. */
+  /** There is some, but no way for a bot to bring it now, neither along corridors nor from airlock to airlock. */
   | 'noRoute';
 
 /** One thing that keeps a module from working. Several can hold at once. */
@@ -71,7 +71,7 @@ const more = (supply: Supply, what: string) =>
     : supply === 'waiting'
       ? `There is some on board. It waits for a free bot.`
       : supply === 'noRoute'
-        ? `There is some on board, but bots have no way to walk here with it.`
+        ? `There is some on board, but bots have no way to bring it here.`
         : `There is none on this ship.`;
 
 /** A short label for the icon, and one or two plain sentences for the panel. */
@@ -83,7 +83,7 @@ export function explain(b: Blocker): { label: string; detail: string } {
         detail: `Too damaged to work. Bots repair it once the materials are on board.`,
       };
     case 'unreachable':
-      return { label: 'No way in', detail: 'Bots cannot walk here from their quarters.' };
+      return { label: 'No way in', detail: 'Bots cannot get here from their quarters. That takes a corridor, or an airlock on both sides while the ship is slow.' };
     case 'off':
       return { label: 'Switched off', detail: 'You switched this off.' };
     case 'noOperator':
@@ -93,7 +93,7 @@ export function explain(b: Blocker): { label: string; detail: string } {
           b.bot === 'coming'
             ? 'A bot is on its way.'
             : b.bot === 'noRoute'
-              ? 'No bot can walk here.'
+              ? 'No bot can get here.'
               : b.bot === 'waiting'
                 ? 'Every bot is busy with something more important.'
                 : 'This ship has no bots.',

@@ -7,7 +7,7 @@ const KEY = 'belt-foundry.stores';
 const SETTLE = 3000;
 
 /** One word is enough beside the picture where there is little room. */
-const BRIEF: Partial<Record<Good | 'powerAssembly', string>> = {
+const BRIEF: Partial<Record<Good, string>> = {
   iron: 'Iron',
   copper: 'Copper',
   control: 'Control',

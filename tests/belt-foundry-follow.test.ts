@@ -303,6 +303,41 @@ describe('the map lets go', () => {
     p.at(0.8).pinch(1).wait();
     expect(order(() => p.push(50)), 'pushed meanwhile').toBe(false);
   });
+  it('also when the ship turned meanwhile and looks smaller for that', () => {
+    const wrong: string[] = [];
+    for (const wide of screens)
+      for (const [name, ship] of ships)
+        for (const before of [0, TURN / 8, TURN / 4])
+          for (let heading = 0; heading < TURN; heading += TURN / 24)
+            for (const why of ['order', 'selection'] as const) {
+              const p = new Player(ship, wide, before).at(0.8).pinch(1).wait();
+              p.tracking.suspend(p.state, why);
+              p.pose.heading = heading;
+              p.wait(90);
+              const { size, seen } = frameOf(p.cam, p.subject);
+              p.tracking.back(p.state, p.subject);
+              // Selected again, it has to be in sight. An order brings it back from anywhere.
+              if (!p.on && (why === 'order' || seen > 0.6)) wrong.push(`${name} from ${(before / TURN) * 360} to ${Math.round((heading / TURN) * 360)} degrees on ${wide}, ${why}: ${size.toFixed(2)}`);
+            }
+    expect(wrong).toEqual([]);
+  });
+  it('but not if the player made it small meanwhile, or something else did', () => {
+    for (const why of ['order', 'selection'] as const) {
+      const p = held();
+      p.tracking.suspend(p.state, why);
+      p.steady = true;
+      p.pinch(0.5);
+      p.steady = false;
+      p.tracking.back(p.state, p.subject);
+      expect(p.state.follow, why).toBe(false);
+      // The way to an attack shows both ships, much smaller.
+      const q = held();
+      q.tracking.suspend(q.state, why);
+      q.cam.scale *= 0.4;
+      q.tracking.back(q.state, q.subject);
+      expect(q.state.follow, why).toBe(false);
+    }
+  });
   it('and never takes hold while the player points at a place or a target', () => {
     const p = new Player(ships[0][1]).at(0.8);
     p.steady = true;

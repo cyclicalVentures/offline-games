@@ -22,9 +22,10 @@ import { tabs, stepper, meter } from './widgets';
 import { pick } from './picker';
 import { contents, words } from './presentation';
 import { hidden } from './cutaway';
+import { badge } from './atlas';
 import { cells, label } from './inspection';
 import { distance } from './gestures';
-import { objective } from './lesson';
+import { survival, winning } from './winning';
 
 export const owned = (v: View) =>
   Object.entries(v.ships).flatMap(([key, s]) => (s.own ? [{ id: Number(key), s }] : []));
@@ -111,9 +112,13 @@ export const aimedAt = (s: OwnShipView) => {
   const w = s.route.find((w) => w.kind === 'attack');
   return w && w.target !== null && w.module !== undefined ? { ship: w.target, module: w.module } : undefined;
 };
+/** What one of the three rooms takes in this match. The seed picks it. */
+const needs = (bom: Stock) =>
+  `<ul class="needs">${GOODS.filter((g) => bom[g]).map((g) => `<li>${badge(g)}<b>${bom[g]}</b> ${esc(GOOD_INFO[g].name)}</li>`).join('')}</ul>`;
+/** How far everybody is. During a match others only show how much of each room is there. */
 export function project(v: View) {
   return (
-    `<p>${objective}</p>` +
+    (v.result ? '' : `<h3>How to win</h3>${winning}${v.practice ? '' : `<small>${survival}</small>`}`) +
     [
       v.seat,
       ...Object.keys(v.corps)
@@ -128,7 +133,7 @@ export function project(v: View) {
           PROJECT.map((t) => {
             const p = c.project[t];
             return `<div class="row"><span>${MODULES[t].name}</span><span class="${p.running ? 'mint' : ''}">${p.running ? 'Online' : p.built ? 'Offline' : p.installed + '/' + p.needed}</span></div>${meter(p.installed, p.needed, t)}
-        ${seat === v.seat ? '<small>' + contents(v.project.bom[t]) + '</small>' : ''}`;
+        ${seat === v.seat ? needs(v.project.bom[t]) : ''}`;
           }).join('')
         );
       })

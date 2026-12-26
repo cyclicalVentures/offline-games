@@ -8,6 +8,7 @@ import {
   type Outcome,
   type RejectCode,
 } from '../shared';
+import { complete } from './adrift';
 import { BATCHES, KINDS, bag, indexOf, pour, total, type Bag } from './bag';
 import { atStation, reservedFor } from './building';
 import { claimsOf, freeAboard, neighbours, sources, stationBy } from './claims';
@@ -213,9 +214,11 @@ export function perform(state: State, seat: number, command: Command): Answer {
       const hull = own(command.ship);
       if (!hull) return no('noShip');
       const able = state.hulls.some((h) => h.owner === seat && steerable(h));
+      const whole = state.hulls.some((h) => h.owner === seat && complete(h));
       const answer = refit(state, hull, command.modules);
       if (!answer.ok) return answer;
       if (able && !state.hulls.some((h) => h.owner === seat && steerable(h))) corp.exposed = true;
+      if (whole && !state.hulls.some((h) => h.owner === seat && complete(h))) corp.stripped = true;
       return { ok: true, made: { type: 'refit', built: answer.built, ghosts: answer.ghosts } };
     }
     case 'cancelRefit': {

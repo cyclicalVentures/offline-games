@@ -10,7 +10,7 @@ export const ink = '#091522',
 
 // One set of silhouettes at every scale, from a vein to a packet to the order book.
 // The third entry is a second colour on top, where one is not enough to tell two goods apart.
-const goods: Record<Good | 'energy' | 'powerAssembly', [string, string, [string, string]?]> = {
+const goods: Record<Good | 'energy', [string, string, [string, string]?]> = {
   iron: ['#fa8050', 'M1 12 5 4 13 2 17 5 21 5 23 13 16 21 8 22 2 18Z M5 12L9 7 14 8M13 18L17 15'],
   copper: ['#ffb437', 'M1 15 6 5 12 8 17 2 23 13 16 22 5 20Z M3 15L10 14 16 9M16 15L21 13'],
   silica: ['#b2f692', 'M2 17V6L6 4 9 11 11 2 16 1 17 9 22 6 21 19 10 23Z M8 11V17M17 9L15 17'],

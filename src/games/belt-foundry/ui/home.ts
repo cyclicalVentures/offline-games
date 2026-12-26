@@ -1,6 +1,7 @@
 import sairaLicense from '../art/type/Saira-OFL.txt?url';
 import plexLicense from '../art/type/Plex-OFL.txt?url';
 import { button, tool, icon, esc } from './icons';
+import { winning } from './winning';
 export const libraryLink = `<a class="lib-back" href="./">${icon('back')} Games</a>`;
 export function home(actions: string, note = '') {
   return `<main class="menu-bg"><div class="row">${libraryLink}${button('help', 'How to play', 'help')}</div>
@@ -10,7 +11,7 @@ export function home(actions: string, note = '') {
 export const lessons = [
   [
     'Build a warp drive',
-    'The first with a working one wins. It is three rooms on one ship: Warp Energy Core, Hyperspace Manifold and Warp GNC. All three have to run at the same time. Tap 0/3 at the top to see what they need and how far your rivals are. There’s no time limit.',
+    'Tap 0/3 at the top to see what the rooms need in this match and how far your rivals are. There’s no time limit.',
   ],
   [
     'Look inside',
@@ -41,7 +42,7 @@ export function help(step: number, back: string) {
   const [title, text] = lessons[step];
   return `<section class="window stack pad">
     <div class="row"><div class="line"><i class="bf-ore guide-robot"></i><h2>${title}</h2></div>${tool(back, 'Close guide', 'close')}</div>
-    <p>${text}</p>
+    ${step ? '' : winning}<p>${text}</p>
     ${step === lessons.length - 1 ? `<div class="wrap"><small>Font licenses</small><a href="${sairaLicense}" target="_blank" rel="noopener">Saira</a><a href="${plexLicense}" target="_blank" rel="noopener">IBM Plex Mono</a></div>` : ''}
     <div class="row">${tool('lesson:' + (step - 1), 'Previous lesson', 'back', '', !step)}
       <span>${step + 1} / ${lessons.length}</span>

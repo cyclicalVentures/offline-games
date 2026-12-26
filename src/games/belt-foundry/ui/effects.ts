@@ -186,7 +186,7 @@ function shots(c: Pen, cam: Camera, view: View, tick: number, cover: Cover[], po
   }
 }
 /** The arc of the shield that took a shot, brightest where it came in. */
-function hold(c: Pen, cam: Camera, view: View, s: ShotView, pose: PoseAt, strength: number) {
+export function hold(c: Pen, cam: Camera, view: View, s: Pick<ShotView, 'ship' | 'shield' | 'result' | 'from' | 'to'>, pose: PoseAt, strength: number) {
   const ship = view.ships[s.ship!],
     m = ship?.modules[s.shield!],
     reach = m && reachOf(m);

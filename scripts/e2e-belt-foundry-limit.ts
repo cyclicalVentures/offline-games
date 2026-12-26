@@ -6,6 +6,7 @@ import { chromium, webkit, type Page } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { action, choose, observe, tap } from './belt-foundry-input';
 import { freeze, launch, shot, site, solo, unfreeze } from './belt-foundry-play';
+import { looks } from '../src/games/belt-foundry/ui/workshops';
 
 const server = await site();
 const url = server.resolvedUrls!.local[0];
@@ -16,15 +17,16 @@ const signs = (p: Page) => p.evaluate(() => window.watchBelt.rooms.filter((r) =>
 /** How much of the ring of the sign is mint, from 0 to 1, at the place in the room where a sign belongs. */
 const ring = (p: Page, nth: number, px: number) =>
   p.evaluate(
-    ([nth, px]) => {
+    ([nth, px, at]) => {
       const room = window.watchBelt.rooms.filter((r) => r.type === 'fab1')[nth];
       const el = document.querySelector<HTMLCanvasElement>('.bf canvas[data-surface=map]')!;
       const box = el.getBoundingClientRect(),
         k = el.width / box.width;
       const r = Math.max(12, Math.min(25, 5.5 + px * 0.62)) * 0.55 * k;
       const size = Math.ceil(2 * r + 6 * k);
-      const lift = px >= 14 ? 2 * px * 0.27 : 0;
-      const [left, top] = [Math.round((room.x - box.left) * k - size / 2), Math.round((room.y - lift - box.top) * k - size / 2)];
+      // The small fabricator has its signs a little above its middle and to the right.
+      const [x, y] = [room.x + (at.x - 1) * px, room.y + (at.y - 1) * px];
+      const [left, top] = [Math.round((x - box.left) * k - size / 2), Math.round((y - box.top) * k - size / 2)];
       const { data } = el.getContext('2d')!.getImageData(left, top, size, size);
       const mint = (x: number, y: number) => {
         const i = (Math.round(y) * size + Math.round(x)) * 4;
@@ -39,7 +41,7 @@ const ring = (p: Page, nth: number, px: number) =>
         }
       return best;
     },
-    [nth, px] as const,
+    [nth, px, looks.fab1.sign] as const,
   );
 async function open(p: Page) {
   await tap(p, 'slots');

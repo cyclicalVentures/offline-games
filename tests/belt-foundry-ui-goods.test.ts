@@ -4,7 +4,7 @@ import {
   GOOD_INFO,
   MADE,
   MODULES,
-  MODULE_TYPES,
+  BUILDABLE,
   RAW,
   RECIPES,
   bomOf,
@@ -111,7 +111,8 @@ describe('the pages about resources', () => {
       const order = ['<h3>Recipe</h3>', '<h3>Used to make</h3>', '<h3>Rooms built with it</h3>', '<h3>Ore it takes</h3>'].map((h) => page.indexOf(h)).filter((at) => at >= 0);
       expect(order).toEqual([...order].sort((a, b) => a - b));
       if (!isRaw(g)) expect(page.slice(page.indexOf('<h3>Ore it takes</h3>') + 4)).not.toContain('<h3>');
-      for (const t of MODULE_TYPES)
+      // Rooms of a former size stand in older matches only, at their former price.
+      for (const t of BUILDABLE)
         if (bomOf(t, v.project)[g]) expect(text(page)).toContain(`${MODULES[t].name} ${bomOf(t, v.project)[g]}`);
     }
     const control = text(goodPage(v, 'control', 4));
@@ -145,12 +146,19 @@ describe('the pages about resources', () => {
     }
     expect(rare).toBeGreaterThan(0.5);
     expect(reach).toBeLessThanOrEqual(MAP.quasar!.reach);
+    const v = view();
+    // Said where a map has a quasar, and only there.
+    v.map.quasar = { x: 0, y: 0, ...MAP.quasar! };
+    expect(goodPage(v, 'stellium', 1)).toContain('No known rock has it. Most of it lies around the quasar.');
+    delete v.map.quasar;
+    expect(goodPage(v, 'stellium', 1)).toContain('No known rock has it. Fly farther out to find some.');
     expect(RARE.share).toBeLessThan(0.2);
-    expect(recipesWith('stellium').map((r) => r.good)).toEqual(['core', 'nav']);
+    expect(recipesWith('stellium').map((r) => r.good)).toEqual(['core', 'nav', 'powerAssembly']);
     const rooms = (g: MadeGood) => roomsWith(g, view().project).map((r) => r.type);
     expect(rooms('nav')).toEqual(['warpGnc']);
     expect(rooms('core')).toEqual(['warpCore', 'manifold']);
-    expect(rooms('steel').length).toBeGreaterThan(MODULE_TYPES.length * 0.75);
+    expect(rooms('powerAssembly').sort()).toEqual(['bigDrill', 'bigReactor', 'heavyBeam', 'heavyCannon', 'heavyShield', 'largeThruster', 'manifold']);
+    expect(rooms('steel').length).toBeGreaterThan(BUILDABLE.length * 0.75);
     expect(shotWith('steel')).toEqual(['cannon', 'heavyCannon', 'interceptor']);
     for (const [g, by] of [
       ['motor', ['exchanger', 'radar']],

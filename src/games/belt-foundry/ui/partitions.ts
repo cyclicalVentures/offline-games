@@ -72,6 +72,8 @@ export function partitions(modules: readonly Placed[], doors: readonly Door[] = 
 export interface Area {
   /** The part of the ship its bots live in. */
   main: boolean;
+  /** Bots get here from there through airlocks. */
+  outside: boolean;
   /** Positions in the list of modules. */
   modules: number[];
 }
@@ -83,12 +85,12 @@ export interface Area {
  */
 export function areasOf(modules: readonly Placed[], doors: readonly Door[] = doorsOf(modules)): Area[] {
   const areas = hallwaysOf(modules, doors).map(
-    ({ main, halls, rooms }): Area => ({ main, modules: [...halls, ...rooms].sort((a, b) => a - b) }),
+    ({ main, outside, halls, rooms }): Area => ({ main, outside, modules: [...halls, ...rooms].sort((a, b) => a - b) }),
   );
   const seen = new Set(areas.flatMap((a) => a.modules));
   modules.forEach((m, i) => {
     const { floor, energy } = MODULES[m.type] as ModuleDef;
-    if (!seen.has(i) && (floor || energy)) areas.push({ main: false, modules: [i] });
+    if (!seen.has(i) && (floor || energy)) areas.push({ main: false, outside: false, modules: [i] });
   });
   return areas;
 }

@@ -14,15 +14,15 @@ import {
 } from './claims';
 import { record } from './events';
 import { FAR, postSpot, slotSpot } from './floor';
-import { defOf, energyRoom, hullOf, partOf, planOf, sound } from './hull';
+import { defOf, energyRoom, hullOf, mostEnergy, partOf, planOf, sound } from './hull';
 import { SAFETY, isFree, signOf } from './looks';
 import { storedBy } from './market';
-import { cellUnder, find, goTo, halt, restSpot, timeTo, waysIn, worldOf } from './moves';
+import { ACROSS, cellUnder, find, goTo, halt, restSpot, timeTo, waysIn, worldOf } from './moves';
 import { hasInputs } from './industry';
 import { needsOf, type Need } from './needs';
 import { drop } from './rocks';
 import { AGEING, BATCHES_KEPT, HANDLE, MENDED_AT_ONCE, MENDING, NO_WAY, PATIENCE } from './rules';
-import { crewOf, inFight, staffScore, vital } from './staff';
+import { crewOf, fewest, inFight, staffScore, vital } from './staff';
 import { accepts, put, roomFor, stackOf, take } from './store';
 import type { Act, Bot, Corp, Hull, Job, Part, Spot, State, Transfer } from './state';
 import { notify } from './notices';
@@ -248,7 +248,8 @@ function deliver(state: State, corp: Corp, bot: Bot, job: Job) {
   }
   const { part } = to;
   if (job.task === 'energy') {
-    const n = Math.min(bot.packet, energyRoom(part) - part.energy);
+    const room = (bot.packet > PACKET ? mostEnergy(part) : energyRoom(part)) - part.energy;
+    const n = Math.max(0, Math.min(bot.packet, room));
     part.energy += n;
     state.ledger.energyLost += bot.packet - n;
     bot.packet = 0;
@@ -327,13 +328,12 @@ export function reroute(state: State, corp: Corp, bot: Bot) {
   if (bot.packet) {
     for (const hull of places) {
       const plan = planOf(hull);
-      const goals = [...plan.powered, ...plan.batteries, ...plan.reactors].filter((p) => {
-        const room = energyRoom(p) - p.energy - (claims.packetsIn.get(p.id) ?? 0);
-        return room >= PACKET && timeTo(state, bot.at, spotOf(hull, p)) < FAR;
-      });
-      const [goal] = goals;
+      const open = [...plan.powered, ...plan.batteries, ...plan.reactors].filter(
+        (p) => energyRoom(p) - p.energy - (claims.packetsIn.get(p.id) ?? 0) >= bot.packet,
+      );
+      const goal = nearest((most) => open.find((p) => timeTo(state, bot.at, spotOf(hull, p)) < most));
       if (!goal) continue;
-      bot.job = { task: 'energy', good: null, n: PACKET, from: null, to: spotOf(hull, goal), step: 'toTarget' };
+      bot.job = { task: 'energy', good: null, n: bot.packet, from: null, to: spotOf(hull, goal), step: 'toTarget' };
       return;
     }
     state.ledger.energyLost += bot.packet;
@@ -341,7 +341,7 @@ export function reroute(state: State, corp: Corp, bot: Bot) {
     return;
   }
   for (const hull of places) {
-    const room = bestStore(hull, claims, bot.good!, (part) => timeTo(state, bot.at, spotOf(hull, part)) < FAR);
+    const room = nearest((most) => bestStore(hull, claims, bot.good!, (part) => timeTo(state, bot.at, spotOf(hull, part)) < most));
     if (!room) continue;
     bot.job = {
       task: 'store',
@@ -355,6 +355,8 @@ export function reroute(state: State, corp: Corp, bot: Bot) {
   }
   letGo(state, bot);
 }
+/** What there is without crossing a gap in the ship, and only then what there is across it. */
+const nearest = <T>(find: (most: number) => T | null | undefined) => find(ACROSS) ?? find(FAR);
 const spotOf = (hull: Hull, part: Part): Spot => ({ hull: hull.id, part: part.id });
 /** What a bot holds floats out beside the ship it is on. */
 export function letGo(state: State, bot: Bot) {
@@ -493,10 +495,16 @@ function match(
     return found && { bot: found.bot, from: null };
   }
   let best: { bot: Bot; from: Spot; n: number } | null = null,
-    least = Infinity;
+    least = Infinity,
+    gap = false;
   for (const [i, from] of need.sources.entries()) {
-    // One of the sources that come first will do. The others are for when none of those can be used.
-    if (best && i === need.first) break;
+    // One of the sources that come first will do. The others are for when none of those can be used, or only
+    // across a gap in the ship, while corridors lead to another one.
+    if (best && i === need.first) {
+      if (least < ACROSS) break;
+      gap = true;
+    }
+    if (gap && !sameHull(from, need.to)) continue;
     const n = need.good === null ? PACKET : freeAt(state, corp, claims, from, need.good);
     if (n <= 0) continue;
     if (need.good === null && energyFree(state, claims, from) < PACKET) continue;
@@ -506,7 +514,7 @@ function match(
     if (across >= FAR) continue;
     // Several trips for a few units each are worse than one longer walk.
     const time = found.time + across + (need.good !== null && n < need.n ? 60 : 0);
-    if (time < least) {
+    if (time < (gap ? Math.min(least, ACROSS) : least)) {
       least = time;
       best = { bot: found.bot, from, n };
     }
@@ -516,6 +524,7 @@ function match(
   return best;
 }
 const none: Bag = bag();
+const sameHull = (a: Spot, b: Spot) => 'hull' in a && 'hull' in b && a.hull === b.hull;
 const fillsStore = ({ task }: Need) =>
   task === 'store' || task === 'collect' || task === 'sort' || task === 'transfer';
 function freeAt(state: State, corp: Corp, claims: Claims, spot: Spot, good: number): number {
@@ -551,6 +560,7 @@ function between(state: State, from: Spot, to: Spot): number {
  * Fills the posts that matter most and frees bots whose post has nothing to do. Nobody is kept back for
  * carrying. When there are not enough bots, what rooms urgently wait for counts like a post. A machine
  * keeps its operators until its batch is done, and another one starts only when nothing urgent is left lying.
+ * A drill gets its first bot like that. More of them go there only while nobody has any other use for them.
  */
 function staffPosts(state: State, hull: Hull, crew: Bot[], idle: Bot[], claims: Claims, open: number, urgent: Need[]) {
   const wants: { part: Part; score: number }[] = [];
@@ -567,30 +577,44 @@ function staffPosts(state: State, hull: Hull, crew: Bot[], idle: Bot[], claims: 
   const loads = [0, urgent.filter((n) => n.urgent!.fab).length, open];
   let left = idle.length + crew.filter((b) => b.job?.task === 'operate').length;
   left -= urgent.filter((n) => !defOf(n.urgent!).posts).length;
-  const kept = new Set<number>();
+  /** Bots each part gets, by its number. */
+  const kept = new Map<number, number>();
   for (const now of [0, 1, 2])
     for (const want of wants) {
       const { part } = want;
       if (turn(want) !== now) continue;
-      const posts = defOf(part).posts!.length;
+      const posts = fewest(part);
       if (posts > left - loads[now] && !vital(part)) continue;
       left -= posts;
       if (!part.fab) left -= waitsFor(part);
-      kept.add(part.id);
+      kept.set(part.id, posts);
     }
-  for (const bot of crew) {
-    const { job } = bot;
-    if (job?.task !== 'operate') continue;
-    const { to } = job;
-    if ('part' in to && kept.has(to.part)) continue;
+  for (const { part } of wants) {
+    const { posts, drill } = defOf(part);
+    if (!drill || !kept.has(part.id)) continue;
+    const more = Math.min(posts!.length - 1, Math.max(0, left - open));
+    left -= more;
+    kept.set(part.id, 1 + more);
+  }
+  const there = new Map<number, number>();
+  for (const bot of crew.filter((b) => b.job?.task === 'operate').sort((a, b) => a.job!.post! - b.job!.post!)) {
+    const { to } = bot.job!;
+    if ('part' in to) {
+      const n = there.get(to.part) ?? 0;
+      if (n < (kept.get(to.part) ?? 0)) {
+        there.set(to.part, n + 1);
+        continue;
+      }
+    }
     bot.job = null;
     halt(state, bot);
     idle.push(bot);
   }
   for (const { part } of wants) {
-    if (!kept.has(part.id)) continue;
+    const wanted = kept.get(part.id) ?? 0;
     const taken = (claims.posts.get(part.id) ?? []).filter((b) => b.job?.task === 'operate').map((b) => b.job!.post);
     for (let post = 0; post < defOf(part).posts!.length; post++) {
+      if (taken.length >= wanted) break;
       if (taken.includes(post)) continue;
       const to = spotOf(hull, part);
       let best: Bot | null = null,
@@ -604,6 +628,7 @@ function staffPosts(state: State, hull: Hull, crew: Bot[], idle: Bot[], claims: 
       }
       if (!best) break;
       idle.splice(idle.indexOf(best), 1);
+      taken.push(post);
       begin(state, best, { task: 'operate', good: null, n: 0, from: null, to, step: 'toTarget', post });
     }
   }

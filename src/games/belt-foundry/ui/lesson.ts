@@ -17,15 +17,12 @@ import {
 } from '../shared';
 import { distance, type Point } from './gestures';
 import { button, esc } from './icons';
+import { winning } from './winning';
 
-export const objective =
-  'Build a working warp drive before your rivals do. It is three rooms on one ship: Warp Energy Core, Hyperspace Manifold and Warp GNC. You win as soon as all three run at the same time, with energy and bots at their posts.';
 /** What the match is about, before anything else. */
 const goal: [string, string][] = [
-  [
-    'Build a warp drive',
-    'The first with a working one wins. It is three rooms on one ship: Warp Energy Core, Hyperspace Manifold and Warp GNC.',
-  ],
+  // With the conditions themselves instead of a text.
+  ['Build a warp drive', ''],
   [
     'Follow the race',
     '0/3 at the top counts your warp rooms that run. All three at once on one ship win. Tap it to see what they need. In a match it shows your rivals too.',
@@ -175,7 +172,7 @@ export class Lesson {
     const old = this.phase;
     const mods = Object.values(s.modules);
     const fab = mods.find((m) => m.fab)?.fab;
-    const drill = mods.find((m) => m.type === 'drill');
+    const drill = mods.find((m) => MODULES[m.type].drill);
     const bots = Object.values(v.bots);
     this.mined ||= Object.keys(v.piles).length > 0 || bots.some((b) => b.task === 'collect');
     this.collected ||= this.ores(s) > this.startOre;
@@ -192,7 +189,7 @@ export class Lesson {
   html(v: View, s: OwnShipView, editing: boolean) {
     const title = walk[this.index];
     const fab = Object.values(s.modules).find((m) => m.fab)?.fab;
-    const drill = Object.values(s.modules).find((m) => m.type === 'drill');
+    const drill = Object.values(s.modules).find((m) => MODULES[m.type].drill);
     const suggestion = firstRecipe(s.cargo.stock);
     const blocked = this.phase === 'output' ? nextBatch(s) : undefined;
     const approach =
@@ -265,7 +262,7 @@ export class Lesson {
       finish: ['That room is out', 'Rival ships are attacked the same way, and they shoot back. Plating and shields protect your own rooms.'],
     };
     const [name, body] = instructions[this.phase] ?? instructions.intro;
-    return `<div class="coach" data-step="${esc(this.phase)}"><div><b>${esc(name)}</b> <span>${esc(body)}</span></div>
+    return `<div class="coach" data-step="${esc(this.phase)}"><div><b>${esc(name)}</b> ${body ? `<span>${esc(body)}</span>` : winning}</div>
       ${['intro', 'tour'].includes(this.phase) ? button('nextLesson', 'Next', 'next', 'go') : ''}
       ${approach ? button('lessonMine', 'Mine here', 'mine', 'go') : ''}
       ${blocked ? button('lessonTarget', 'Set ' + blocked.limit, undefined, 'go') : ''}

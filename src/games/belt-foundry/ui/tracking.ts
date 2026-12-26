@@ -22,9 +22,9 @@ const PUSH = 24,
 const GLIDE = 90;
 
 /** Closer than this many pixels is there. */
-export const THERE = 0.5;
+const THERE = 0.5;
 /** How much of a way is still ahead after some milliseconds. */
-export const ahead = (time: number) => Math.exp(-time / GLIDE);
+const ahead = (time: number) => Math.exp(-time / GLIDE);
 
 export const partsOf = (s: ShipView): Placed[] => [...Object.values(s.modules), ...(s.own ? Object.values(s.ghosts) : [])];
 /** The scale at which a whole ship fills what the controls leave free, turned as it is, with some room around it. */
@@ -90,6 +90,8 @@ export class Tracking {
    * over: once the window is large enough, once the ship is selected again, or once the order is given.
    */
   private paused?: 'window' | 'selection' | 'order';
+  /** The scale it had when it let go for that. */
+  private before = 0;
   constructor(
     private cam: Camera,
     private instant = false,
@@ -134,6 +136,7 @@ export class Tracking {
   }
   /** Something else is selected, or the player points at a place for an order. */
   suspend(state: Followed, why: 'selection' | 'order') {
+    if (state.follow) this.before = this.cam.scale;
     if (state.follow || (this.paused && why === 'selection')) this.paused = why;
     state.follow = false;
     this.aim = undefined;
@@ -182,6 +185,7 @@ export class Tracking {
     this.aim = this.middleOf(subject);
   }
   private lose(state: Followed) {
+    this.before = this.cam.scale;
     this.release(state);
     this.paused = 'window';
   }
@@ -194,10 +198,12 @@ export class Tracking {
   }
   /**
    * The ship is selected again, or the order is given. A view that was pushed away stays where it is. Under an order
-   * nobody but the ship moved, so it is brought back even if it flew out of the window.
+   * nobody but the ship moved, so it is brought back even if it flew out of the window. A ship that only turned meanwhile
+   * may look smaller. That is not the player who made it small.
    */
   back(state: Followed, subject?: Subject) {
     if (state.follow || !this.paused || !subject) return;
-    if (frameOf(this.cam, subject).size >= SMALL && (this.paused === 'order' || this.inSight(subject, MOSTLY))) this.engage(state, subject);
+    const { cam } = this;
+    if ((cam.scale >= this.before * 0.999 || frameOf(cam, subject).size >= SMALL) && (this.paused === 'order' || this.inSight(subject, MOSTLY))) this.engage(state, subject);
   }
 }

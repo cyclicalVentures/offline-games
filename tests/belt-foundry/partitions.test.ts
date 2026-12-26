@@ -225,13 +225,13 @@ function walkable(name: string, modules: readonly Placed[]) {
     });
   });
   // Every corridor is in one area only, and the main one is what the builder does not complain about.
-  const apart = new Map(inspect(modules).issues.flatMap((e) => (e.code === 'cutOff' || e.code === 'noAccess' ? [[e.at, e.code]] : [])));
+  const apart = new Map(inspect(modules).issues.flatMap((e) => (e.code === 'cutOff' || e.code === 'noAccess' || e.code === 'byAirlock' ? [[e.at, e.code]] : [])));
   modules.forEach((m, i) => {
     const mine = areas.filter((a) => a.modules.includes(i));
     const beside = cellsOf(m).some((c) => STEPS.some((s) => modules.some((o, j) => j !== i && o.type === 'corridor' && o.x === c.x + s.x && o.y === c.y + s.y)));
     if (m.type === 'corridor') expect(mine.length).toBe(1);
     if (!defOf(m).floor && !defOf(m).energy) return expect([mine.length, apart.get(i)]).toEqual([0, undefined]);
-    expect([name, i, m.type, mine.some((a) => a.main) ? undefined : beside || m.type === 'corridor' ? 'cutOff' : 'noAccess']).toEqual([name, i, m.type, apart.get(i)]);
+    expect([name, i, m.type, mine.some((a) => a.main) ? undefined : mine.some((a) => a.outside) ? 'byAirlock' : beside || m.type === 'corridor' ? 'cutOff' : 'noAccess']).toEqual([name, i, m.type, apart.get(i)]);
   });
   // A room has doors to corridors and to nothing else.
   for (const d of doorsOf(modules)) expect([modules[d.a].type, d.kind === 'open']).toEqual(['corridor', modules[d.b].type === 'corridor']);

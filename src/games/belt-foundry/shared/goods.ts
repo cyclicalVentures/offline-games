@@ -1,7 +1,10 @@
 import { CREDIT } from './units';
 
 export const RAW = ['iron', 'copper', 'silica', 'ice', 'carbon', 'stellium'] as const;
-/** Every recipe's inputs appear before it, so one pass in reverse expands any bill of materials. */
+/**
+ * Every recipe's inputs appear before it, so one pass in reverse expands any bill of materials. Saved matches and
+ * messages know a good by its place in this list, so a new one always goes to the end, see `addGoods`.
+ */
 export const MADE = [
   'steel',
   'wire',
@@ -16,6 +19,7 @@ export const MADE = [
   'radar',
   'core',
   'nav',
+  'powerAssembly',
 ] as const;
 export const GOODS = [...RAW, ...MADE] as const;
 export type RawGood = (typeof RAW)[number];
@@ -58,6 +62,7 @@ export const RECIPES: Readonly<Record<MadeGood, Recipe>> = {
   radar: recipe('radar', 3, 4, 16, { wire: 4, wafer: 6, control: 4, motor: 2 }),
   core: recipe('core', 3, 2, 24, { steel: 6, control: 4, exchanger: 4, battery: 2, stellium: 2 }),
   nav: recipe('nav', 3, 2, 28, { radar: 4, control: 4, battery: 4, stellium: 2 }),
+  powerAssembly: recipe('powerAssembly', 3, 4, 20, { wire: 10, truss: 4, control: 4, stellium: 2 }),
 };
 
 export interface GoodInfo {
@@ -92,6 +97,7 @@ const names: Record<Good, [name: string, ticker: string]> = {
   radar: ['Radar', 'RDR'],
   core: ['Reactor core', 'COR'],
   nav: ['Navigation array', 'NAV'],
+  powerAssembly: ['Power assembly', 'PWR'],
 };
 
 const rawReference: Record<RawGood, number> = {
