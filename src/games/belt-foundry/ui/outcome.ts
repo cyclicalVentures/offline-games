@@ -16,6 +16,8 @@ const sum = (s: Stock) => GOODS.reduce((n, g) => n + (s[g] ?? 0), 0);
 const rooms = (parts: readonly Placed[]) => parts.filter((p) => MODULES[p.type].group !== 'structure').length;
 const plural = (n: number, one: string) => `${fmt(n)} ${one}${n === 1 ? '' : 's'}`;
 
+const hull = (parts: Placed[]) => picture(JSON.stringify(parts), parts, 2.5);
+
 interface Company {
   seat: Seat;
   name: string;
@@ -49,10 +51,10 @@ function card(v: View, c: Company, place: number) {
   const share = (n: number) => `style="flex:${Math.max(0, n)}"`;
   return `<article class="card${c.won ? ' won' : ''}">
     <h3>${c.won ? icon('project') : `<i>${place}</i>`}<span class="cut">${esc(c.name)}</span>${c.own ? '<em>You</em>' : ''}${conceded ? '<em>Conceded</em>' : ''}</h3>
-    ${flagship ? `<div class="hull">${picture(JSON.stringify(flagship.parts), flagship.parts)}</div>` : '<div class="hull"><small>No ship left</small></div>'}
+    ${flagship ? `<div class="hull">${hull(flagship.parts)}</div>` : '<div class="hull"><small>No ship left</small></div>'}
     <ul class="warp">${PROJECT.map((t) => {
       const p = project[t];
-      return `<li class="${p.running ? 'on' : p.built ? 'built' : ''}"><span>${MODULES[t].name}</span><b>${p.running ? 'Running' : p.built ? 'Built' : `${p.installed}/${p.needed}`}</b></li>`;
+      return `<li class="${p.running ? 'on' : p.built ? 'built' : ''}"><span>${MODULES[t].name}</span><b>${p.running ? 'On' : p.built ? 'Built' : `${p.installed}/${p.needed}`}</b></li>`;
     }).join('')}</ul>
     ${worth ? `<div class="worth"><b>${cr(all)}</b><small>all together</small><div class="split" aria-hidden="true"><i class="cash" ${share(worth.cash)}></i><i class="stock" ${share(worth.goods)}></i><i class="built" ${share(worth.ships)}></i></div>
     <small><i class="cash"></i>Cash ${cr(worth.cash)}</small><small><i class="stock"></i>Goods ${cr(worth.goods)}</small><small><i class="built"></i>Ships ${cr(worth.ships)}</small></div>` : ''}</article>`;
@@ -138,10 +140,10 @@ function ships(v: View, list: Company[]) {
     .map(({ data, name, own }) => {
       if (!data) return '';
       const flying = data.fleet.map(
-        (s) => `<li>${picture(JSON.stringify(s.parts), s.parts)}<b class="cut">${esc(s.name)}</b><small>${plural(rooms(s.parts), 'room')} · ${s.health}% whole${s.project ? `<br>${s.project} of 3 warp rooms` : ''}</small></li>`,
+        (s) => `<li>${hull(s.parts)}<b class="cut">${esc(s.name)}</b><small>${plural(rooms(s.parts), 'room')} · ${s.health}% whole${s.project ? `<br>${s.project} of 3 warp rooms` : ''}</small></li>`,
       );
       const gone = (data.tally?.ships ?? []).map(
-        (s) => `<li class="gone">${picture(JSON.stringify(s.parts), s.parts)}<b class="cut">${esc(s.name)}</b><small>Lost at ${displayTime(s.tick)}${s.by === null ? '' : `<br>to ${esc(v.corps[s.by].name)}`}</small></li>`,
+        (s) => `<li class="gone">${hull(s.parts)}<b class="cut">${esc(s.name)}</b><small>Lost at ${displayTime(s.tick)}${s.by === null ? '' : `<br>to ${esc(v.corps[s.by].name)}`}</small></li>`,
       );
       return `<section><h3>${esc(name)}${own ? '<em>You</em>' : ''}</h3><ul class="fleet">${[...flying, ...gone].join('') || '<li><small>No ship left</small></li>'}</ul>${data.tally ? '' : '<p class="note">Lost ships were not recorded.</p>'}</section>`;
     })

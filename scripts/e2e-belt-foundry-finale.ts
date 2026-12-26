@@ -2,11 +2,13 @@
  * The end of a match over the whole screen: it comes by itself when somebody wins, every page is readable on a small
  * phone, the map is one tap away, and a finished match that is opened again shows it again.
  *   npx tsx scripts/e2e-belt-foundry-finale.ts [--webkit] [--width=568] [--rivals=3] [--lost] [--old]
+ *   ... --phones [--webkit] [--lost]   host and guest, the host wins, or with --lost the guest
  */
 import assert from 'node:assert/strict';
 import { chromium, webkit, type Page } from 'playwright-core';
 import { launch, shot, site, solo } from './belt-foundry-play';
 import { action, observe, tap } from './belt-foundry-input';
+import { home, joinLobby, openBelt, phones } from './belt-foundry-party';
 
 const flag = (name: string) => process.argv.includes('--' + name);
 const value = (name: string, or: number) => Number(process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1] ?? or);
@@ -18,9 +20,7 @@ const lost = flag('lost'),
 const server = await site('dev');
 const url = server.resolvedUrls!.local[0];
 const errors: string[] = [];
-const browser = await engine.launch();
-const good = (what: string) => console.log(`  ✓ ${what}`);
-const picture = (p: Page, what: string) => shot(p, `finale-${width}-${rivals + 1}${lost ? '-lost' : ''}${old ? '-old' : ''}-${what}-${engine.name()}`);
+const picture = (p: Page, what: string) => shot(p, `finale-${width}-${rivals + 1}${lost ? '-lost' : ''}${old ? '-old' : ''}-${what}-${engine.name()}${flag('phones') ? '-phones' : ''}`);
 /** Nothing sticks out sideways, except a table that can be pushed, and no text is cut off. */
 const faults = (p: Page) =>
   p.evaluate(() => {
@@ -38,99 +38,167 @@ const faults = (p: Page) =>
     if (page.querySelector('select, input, dialog')) bad.push('a control of the browser');
     return bad;
   });
-try {
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
-  let p = await context.newPage();
-  // A match that is over has nothing to go on with, so it opens by itself.
-  const fresh = async (over = false) => {
-    await p.close();
-    p = await context.newPage();
-    await launch(p, url, errors);
-    await observe(p);
-    await tap(p, 'slots');
-    await tap(p, 'slot:0');
-    if (!over) await tap(p, 'resume');
-    await p.locator('canvas[data-surface=map]').waitFor({ state: 'attached' });
-  };
-  await launch(p, url, errors);
-  await observe(p);
-  await solo(p, 7, rivals);
-  await p.waitForFunction(() => !!window.watchBelt.ship);
-  // Nobody sees the numbers of others before the end.
-  assert.equal(await p.evaluate(() => 'report' in window.watchBelt.view), false);
-  await tap(p, 'menu');
-  assert.equal(await action(p, 'result').count(), 0);
-  await tap(p, 'exit');
-  await action(p, 'slots').waitFor();
+/** The match goes back to its last seconds on this phone, with a deal and a lost ship of known numbers. */
+async function finish(p: Page) {
   const made = await p.evaluate(async ([path, winner, counted]) => ((await import(path as string)) as typeof import('../tests/belt-foundry-ui-finale')).saveFinale({ winner: winner as number, counted: counted as boolean }), ['/tests/belt-foundry-ui-finale.ts', lost ? 1 : 0, !old] as const);
   assert.deepEqual(made.deal, [true, true, true, true]);
-  await fresh();
-  let page = p.locator('.outcome');
-  if (await p.locator('.holding .hold').isVisible()) await tap(p, 'resume');
+}
+/** Everything one player sees and does at the end. Gives back what the overview says, to be seen again later. */
+async function read(p: Page, who: string) {
+  const good = (what: string) => console.log(`  ✓ ${who}: ${what}`);
+  const page = p.locator('.outcome');
   await page.waitFor({ timeout: 60000 });
   const { winners, names, seat } = await p.evaluate(() => {
     const { view } = window.watchBelt;
     return { winners: view.result!.winners, names: Object.values(view.corps).map((c) => c.name), seat: view.seat };
   });
   assert.deepEqual(winners, [lost ? 1 : 0]);
-  assert.equal(await page.locator('h2').innerText(), lost ? `${names[1]} won` : 'You won');
+  assert.equal(await page.locator('h2').innerText(), seat === winners[0] ? 'You won' : `${names[winners[0]]} won`);
   assert.match(await page.locator('header small').innerText(), /Warp drive running after \d+:\d\d/);
   const cover = await page.evaluate((e) => {
     const r = e.getBoundingClientRect();
     return [r.left, r.top, r.width, r.height, document.elementFromPoint(innerWidth / 2, innerHeight - 8)?.closest('.outcome') === e];
   });
   assert.deepEqual(cover, [0, 0, width, height, true], 'the whole screen');
-  assert.equal(await page.locator('.card').count(), rivals + 1, 'every company');
+  assert.equal(await page.locator('.card').count(), names.length, 'every company');
   assert.match(await page.locator('.card').first().innerText(), new RegExp(names[winners[0]].slice(0, 5)), 'the winner first');
-  assert.equal((await page.locator('.card').first().innerText()).match(/Running/g)?.length, 3);
+  assert.equal((await page.locator('.card').first().innerText()).match(/\bOn\b/g)?.length, 3);
+  const overview = await page.locator('.scroll').innerText();
+  await picture(p, who + '-overview');
   assert.deepEqual(await faults(p), []);
-  await picture(p, 'overview');
-  good(`${lost ? 'a rival' : 'the player'} wins, and the end comes by itself over the whole screen with all ${rivals + 1} companies`);
+  good(`${names[winners[0]]} wins, and the end comes by itself over the whole screen with all ${names.length} companies`);
   const text = async (which: string) => {
     await tap(p, 'page:' + which);
     await page.locator(`[data-key=page-${which}]`).waitFor();
+    await picture(p, `${who}-${which}`);
     assert.deepEqual(await faults(p), [], which);
-    await picture(p, which);
     return page.locator('.scroll').innerText();
   };
   if (old) {
-    for (const which of ['goods', 'trade', 'fights']) assert.match(await text(which), /Not recorded.*earlier version/, which);
+    for (const which of ['goods', 'trade', 'fights']) assert.match(await text(which), /Not recorded[^]*earlier version/, which);
     assert.match(await text('ships'), /Lost ships were not recorded/);
     good('a match from before says that it was not recorded, and shows no zeros');
   } else {
     assert.match(await text('goods'), /Ore brought in[^]*Iron[^]*Worth[^]*Made[^]*last price paid/);
     const trade = await text('trade');
-    const column = async (label: string) => page.locator('tr', { has: p.locator('th', { hasText: label }) }).locator('td').nth(await page.locator('thead th').evaluateAll((all) => all.findIndex((th) => th.textContent!.includes('You')))).innerText();
+    const all = await page.locator('thead th').evaluateAll((all) => all.map((th) => th.textContent!));
+    // Everybody reads the numbers of everybody.
+    const column = (label: string, seat: number) =>
+      page.locator('tr', { has: p.locator('th', { hasText: label }) }).locator('td').nth(all.findIndex((t) => t.startsWith(names[seat]))).innerText();
     assert.match(trade, /With other companies[^]*Profit from selling them again[^]*bought and sold again/);
-    // The deal with known numbers, and nothing else was traded by the player.
-    assert.match(await column('Bought'), /80 units\s*800 cr spent/);
-    assert.match(await column('Sold'), /30 units\s*420 cr earned/);
-    assert.match(await column('Earned minus spent'), /-380 cr/);
-    assert.match(await column('Profit from selling'), /\+120 cr\s*30 units: paid 300 cr, sold for 420 cr/);
+    // The deal with known numbers, and nothing else was traded by the first company.
+    assert.match(await column('Bought', 0), /80 units\s*800 cr spent/);
+    assert.match(await column('Sold', 0), /30 units\s*420 cr earned/);
+    assert.match(await column('Earned minus spent', 0), /-380 cr/);
+    assert.match(await column('Profit from selling', 0), /\+120 cr\s*30 units: paid 300 cr, sold for 420 cr/);
     good('trades: 80 bought for 800, 30 sold for 420, 120 profit, 380 less money');
     assert.match(await text('fights'), /Damage to rivals[^]*Ships lost/);
-    assert.match(await text('ships'), /Farsight[^]*3 of 3 warp rooms[^]*Lantern[^]*Lost at/);
+    assert.match(await text('ships'), /Farsight[^]*3 of 3 warp rooms/);
+    assert.match(await page.locator('.scroll').innerText(), /Lantern[^]*Lost at/);
     good('goods, trades, fights and ships are readable, with the ship that fell');
   }
+  // Held upright there is the sign to turn it, and then it is where it was.
+  await p.setViewportSize({ width: height, height: width });
+  await p.getByText('Turn your phone sideways').waitFor();
+  await p.setViewportSize({ width, height });
+  await p.getByText('Turn your phone sideways').waitFor({ state: 'hidden' });
+  await page.locator('[data-key=page-ships]').waitFor();
+  assert.deepEqual(await faults(p), [], 'after turning');
   // To the map and back.
   await tap(p, 'seeMap');
   await page.waitFor({ state: 'hidden' });
   await tap(p, 'menu');
   await tap(p, 'result');
   await page.waitFor();
-  good('the map is one tap away, and the menu leads back');
-  await fresh(true);
-  page = p.locator('.outcome');
+  good('turning the phone keeps the page, the map is one tap away, and the menu leads back');
+  await tap(p, 'page:overall');
+  return { overview, title: await page.locator('h2').innerText() };
+}
+type Read = Awaited<ReturnType<typeof read>>;
+/** A finished match that is opened again. It has nothing to go on with, so there is nobody to wait for. */
+async function again(p: Page, who: string, before: Read) {
+  await tap(p, 'slots');
+  await tap(p, 'slot:0');
+  const page = p.locator('.outcome');
   await page.waitFor({ timeout: 20000 });
-  assert.equal(await page.locator('.card').count(), rivals + 1);
-  assert.equal(await page.locator('h2').innerText(), seat === winners[0] ? 'You won' : `${names[1]} won`);
-  good('opened again from the saved matches it shows the same');
+  assert.equal(await page.locator('h2').innerText(), before.title);
+  assert.equal(await page.locator('.scroll').innerText(), before.overview);
+  console.log(`  ✓ ${who}: opened again from the saved matches it shows the same`);
+  await leave(p);
+}
+async function leave(p: Page) {
   await tap(p, 'exit');
   await action(p, 'slots').waitFor();
-  good('Leave goes back to the title');
+}
+const close: (() => Promise<void>)[] = [() => server.close()];
+try {
+  if (flag('phones')) {
+    const seats = await phones(2, errors, ['chromium', flag('webkit') ? 'webkit' : 'chromium'], { width, height });
+    for (const s of seats) close.unshift(() => s.browser.close());
+    const [host, guest] = seats.map((s) => s.page);
+    await Promise.all(seats.map((s) => home(s.page, url, s.name)));
+    await joinLobby(host, [guest]);
+    for (const [i, p] of [host, guest].entries()) {
+      await openBelt(p, i ? 'guest' : 'host');
+      await observe(p);
+      await action(p, 'ready').waitFor();
+    }
+    for (const p of [host, guest]) await tap(p, 'ready');
+    await host.locator('[data-do=start]:enabled').waitFor();
+    await tap(host, 'start');
+    const running = (p: Page) =>
+      p.waitForFunction(() => {
+        try {
+          return !!window.watchBelt.ship;
+        } catch {
+          return false;
+        }
+      });
+    for (const p of [host, guest]) await running(p);
+    assert.equal(await guest.evaluate(() => 'report' in window.watchBelt.view), false);
+    // The host leaves to its title, its save goes on to the last seconds, and both come back.
+    await tap(host, 'menu');
+    await leave(host);
+    await finish(host);
+    await tap(host, 'slots');
+    await tap(host, 'slot:0');
+    await Promise.all([host, guest].map((p) => tap(p, 'resume')));
+    const [a, b] = await Promise.all([read(host, 'host'), read(guest, 'guest')]);
+    assert.notEqual(a.title, b.title);
+    // The guest first, while the host is still there, then each one without the other.
+    for (const p of [guest, host]) await leave(p);
+    await again(guest, 'guest', b);
+    await again(host, 'host', a);
+  } else {
+    const browser = await engine.launch();
+    close.unshift(() => browser.close());
+    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    const fresh = async () => {
+      const p = await context.newPage();
+      await launch(p, url, errors);
+      await observe(p);
+      return p;
+    };
+    let p = await fresh();
+    await solo(p, 7, rivals);
+    await p.waitForFunction(() => !!window.watchBelt.ship);
+    // Nobody sees the numbers of others before the end.
+    assert.equal(await p.evaluate(() => 'report' in window.watchBelt.view), false);
+    await tap(p, 'menu');
+    assert.equal(await action(p, 'result').count(), 0);
+    await leave(p);
+    await finish(p);
+    await p.close();
+    p = await fresh();
+    await tap(p, 'slots');
+    await tap(p, 'slot:0');
+    await tap(p, 'resume');
+    const seen = await read(p, 'player');
+    await p.close();
+    await again(await fresh(), 'player', seen);
+  }
   assert.deepEqual(errors, []);
-  console.log(`PASS finale ${engine.name()} ${width} with ${rivals + 1} companies${lost ? ', lost' : ''}${old ? ', older match' : ''}`);
+  console.log(`PASS finale ${engine.name()} ${width}${flag('phones') ? ', host and guest' : ` with ${rivals + 1} companies`}${lost ? ', lost' : ''}${old ? ', older match' : ''}`);
 } finally {
-  await browser.close();
-  await server.close();
+  for (const end of close) await end();
 }

@@ -208,6 +208,9 @@
 .bf .outcome thead th.won {
   color: var(--gold);
 }
+.bf .outcome thead th {
+  white-space: nowrap;
+}
 .bf .outcome thead em {
   margin-left: 5px;
 }
@@ -215,6 +218,9 @@
   display: inline-block;
   max-width: 12ch;
   vertical-align: bottom;
+}
+.bf .outcome :is(tbody th, .deal) > .packet {
+  margin-right: 5px;
 }
 .bf .outcome tbody th {
   text-align: left;

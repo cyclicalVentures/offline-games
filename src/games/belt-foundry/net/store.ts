@@ -1,4 +1,4 @@
-import type { Envelope, Receipt, SaveSlot } from '../shared';
+import type { Envelope, Receipt, SaveSlot, View } from '../shared';
 
 /** One accepted or refused command, or a mark that the match reached a tick. */
 export interface Entry {
@@ -29,11 +29,13 @@ export interface Slot extends Omit<SaveSlot, 'problem' | 'note'> {
   /** The rules it was last saved with. */
   rules?: string;
 }
-/** What a guest keeps: orders the host has not answered. Never a match. */
+/** What a guest keeps: orders the host has not answered. Never a match that still runs. */
 export interface GuestNotes {
   pending: Envelope[];
   /** The number for the next order. */
   next: number;
+  /** What it saw last of a match that is over, to look back without the host. */
+  ended?: View;
 }
 
 export interface Write {
