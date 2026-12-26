@@ -24,6 +24,7 @@ import { AGEING, BATCHES_KEPT, HANDLE, MENDED_AT_ONCE, MENDING, NO_WAY, PATIENCE
 import { crewOf, inFight, staffScore, vital } from './staff';
 import { accepts, put, roomFor, stackOf, take } from './store';
 import { countIn } from './tally';
+import { takeOver } from './claiming';
 import type { Act, Bot, Corp, Hull, Job, Part, Spot, State, Transfer } from './state';
 import { notify } from './notices';
 
@@ -91,6 +92,12 @@ function act(state: State, corp: Corp, bot: Bot) {
       return;
     }
     delete job.noWay;
+    if (went === 'there' && job.task === 'claim') {
+      const to = find(state, job.to);
+      bot.job = null;
+      if (to && to !== 'depot' && 'rock' in to) takeOver(state, corp, bot, to.rock);
+      return;
+    }
     if (went === 'there') {
       job.step = 'working';
       bot.due = state.tick + (job.task === 'operate' ? 20 : HANDLE);
@@ -148,7 +155,7 @@ function sourceHas(state: State, corp: Corp, job: Job): boolean {
     return stock[job.good!] > held[job.good!];
   }
   if ('pile' in from) return from.pile.n > 0;
-  return !!from.part && takeable(from.part, job.good!) > 0;
+  return 'hull' in from && !!from.part && takeable(from.part, job.good!) > 0;
 }
 /** Takes what is there, up to what the job is about. */
 function load(state: State, corp: Corp, bot: Bot, job: Job): boolean {
@@ -175,7 +182,7 @@ function load(state: State, corp: Corp, bot: Bot, job: Job): boolean {
     from.pile.n -= n;
     countIn(corp, 'gathered', good, n);
     if (!from.pile.n) state.piles = state.piles.filter((p) => p !== from.pile);
-  } else n = takeFrom(from.part!, good, n);
+  } else if ('hull' in from) n = takeFrom(from.part!, good, n);
   if (n <= 0) return false;
   if (transfer) transfer.left[good] -= n;
   bot.good = good;
@@ -199,6 +206,7 @@ function wanted(state: State, bot: Bot, job: Job): boolean {
   if (!to) return false;
   if (to === 'depot') return true;
   if ('pile' in to) return false;
+  if ('rock' in to) return true;
   if (to.ghost) return wanting(state, to.ghost)[job.good!] > 0;
   const { part } = to;
   switch (job.task) {
@@ -240,7 +248,7 @@ function deliver(state: State, corp: Corp, bot: Bot, job: Job) {
     if (bot.n) notify(state, corp.seat, { code: 'depotFull', urgent: false }, 600);
     return;
   }
-  if ('pile' in to) return;
+  if (!('hull' in to)) return;
   if (to.ghost) {
     const n = Math.min(bot.n, wanting(state, to.ghost)[job.good!]);
     to.ghost.made[job.good!] += n;
@@ -535,7 +543,7 @@ function freeAt(state: State, corp: Corp, claims: Claims, spot: Spot, good: numb
     return stock[good] - held[good] - claims.depotOut[good];
   }
   if ('pile' in at) return at.pile.n - (claims.piles.get(at.pile.id) ?? 0);
-  return at.part ? freeIn(claims, at.part, good) : 0;
+  return 'hull' in at && at.part ? freeIn(claims, at.part, good) : 0;
 }
 function energyFree(state: State, claims: Claims, spot: Spot): number {
   const at = find(state, spot);
@@ -547,7 +555,7 @@ function between(state: State, from: Spot, to: Spot): number {
   const at = find(state, from);
   if (!at) return FAR;
   if (at === 'depot') return timeTo(state, { on: 'depot' }, to);
-  if ('pile' in at || !at.part) return 0;
+  if (!('hull' in at) || !at.part) return 0;
   // Goods and energy only ever come from rooms and machines, which all have floor.
   return timeTo(
     state,

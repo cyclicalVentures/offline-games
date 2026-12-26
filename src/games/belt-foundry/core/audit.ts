@@ -19,7 +19,10 @@ export function inventory(state: State): Bag {
   }
   for (const corp of state.corps) for (const bot of corp.bots) if (bot.n) sum[bot.good!] += bot.n;
   for (const account of state.accounts) pour(sum, account.stock);
-  for (const rock of state.rocks) oreIn(rock, sum);
+  for (const rock of state.rocks) {
+    oreIn(rock, sum);
+    for (const part of rock.ship?.parts ?? []) insideOf(part, pour(sum, part.made));
+  }
   for (const pile of state.piles) sum[pile.good] += pile.n;
   return sum;
 }

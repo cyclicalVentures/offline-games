@@ -470,7 +470,12 @@ function greet(state: State, hull: Hull, part: Part, over: Bag) {
 /** Looks at every hull with something planned, a few times a second. */
 export function runRefits(state: State) {
   for (const hull of [...state.hulls]) {
-    if ((state.tick + hull.id) % 5 || !unsettled(hull)) continue;
+    if ((state.tick + hull.id) % 5) continue;
+    if (!unsettled(hull)) {
+      // A wreck that was taken over may only have needed a repair.
+      if (hull.claimed !== undefined) launch(state, hull);
+      continue;
+    }
     settle(state, hull);
     if (hull.foundation) launch(state, hull);
   }
@@ -480,8 +485,9 @@ function launch(state: State, hull: Hull) {
   const works = (test: (p: Part) => unknown) => hull.parts.some((p) => test(p) && sound(p));
   const ready = works(isCommand) && works((p) => defOf(p).reactor) && works((p) => defOf(p).bots);
   const thrusters = hull.ghosts.some((g) => defOf(g).thrust) && !works((p) => defOf(p).thrust);
-  if ((!ready || thrusters || coreLeft(hull)?.length) && hull.ghosts.length) return;
+  if ((!ready || thrusters || coreLeft(hull)?.length) && (hull.ghosts.length || hull.claimed !== undefined)) return;
   hull.foundation = false;
+  delete hull.claimed;
   notify(state, hull.owner, { code: 'shipReady', urgent: false, ship: hull.id });
 }
 

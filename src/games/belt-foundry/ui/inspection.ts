@@ -57,6 +57,7 @@ export const placeName = (v: View, p: Place | null) => {
   if (!p) return '';
   if (p === 'depot') return 'Depot';
   if ('pile' in p) return 'Space';
+  if ('rock' in p) return 'Wreck';
   const s = v.ships[p.ship],
     m = s?.modules[p.module] ?? (s?.own ? s.ghosts[p.module] : undefined);
   return m ? MODULES[m.type].name + ' #' + p.module : 'Site';
@@ -88,7 +89,9 @@ export function botRow(v: View, id: string, b: BotView) {
               ? 'Going to post'
               : b.task === 'repair' && !cargo
                 ? 'Going to repair'
-                : cargo
+                : b.task === 'claim'
+                  ? 'Going to take over a wreck'
+                  : cargo
                   ? 'Carrying'
                   : words(b.task ?? 'idle');
   return `<div class="rule"><div class="row"><span>Bot ${id} · ${state}</span><b>${item}</b></div>

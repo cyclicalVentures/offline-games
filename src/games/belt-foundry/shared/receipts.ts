@@ -32,6 +32,8 @@ export const REASONS = {
   noCargo: 'There is not that much on board.',
   tooManyTransfers: 'Finish or cancel a transfer first.',
   reserved: 'That is set aside for the core of a new ship. Cancel the new ship to use it for something else.',
+  noLock: 'No bot gets in without a working airlock. Drills can still take it apart.',
+  noBots: 'No bots live on that ship.',
   noTransfer: 'That transfer is already finished.',
   outOfRange: 'Those two are too far apart for bots. Move them closer first.',
   // Construction

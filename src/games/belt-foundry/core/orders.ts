@@ -11,17 +11,20 @@ import {
 import { complete } from './adrift';
 import { BATCHES, KINDS, bag, indexOf, pour, total, type Bag } from './bag';
 import { reservedFor } from './building';
+import { inReach } from './claiming';
 import { atDepot, claimsOf, freeAboard, neighbours, sources } from './claims';
 import { reroute, takeFrom } from './crew';
 import { digging, cancelBatch } from './industry';
 import { depotSpot, mineSpot } from './flight';
-import { defOf, hullOf, partCentre, partOf, planOf, sound, steerable } from './hull';
+import { defOf, hullOf, hullsOf, partCentre, partOf, planOf, sound, steerable } from './hull';
 import { cancelOrder, freeGoods, placeOrder } from './market';
 import { halt } from './moves';
 import { notify } from './notices';
 import { beside, buildShip, cancelRefit, refit } from './refit';
+import { locksOf } from './relics';
 import { rockOf, spill } from './rocks';
-import { EXPANSIONS, MAX_ROUTE, MAX_TRANSFERS, SLIDE } from './rules';
+import { EXPANSIONS, MAX_ROUTE, MAX_SHIPS, MAX_TRANSFERS, SLIDE } from './rules';
+import { crewOf } from './staff';
 import type { Corp, Hull, State, Transfer, Waypoint } from './state';
 
 export type Answer =
@@ -171,6 +174,28 @@ export function perform(state: State, seat: number, command: Command): Answer {
             bot.job = null;
             halt(state, bot);
           }
+      return done;
+    }
+    case 'claim': {
+      const hull = own(command.ship);
+      if (!hull) return no('noShip');
+      if (command.rock === null) {
+        const { claim } = hull;
+        delete hull.claim;
+        for (const bot of corp.bots) {
+          if (claim === undefined || bot.home !== hull.id || bot.job?.task !== 'claim') continue;
+          bot.job = null;
+          halt(state, bot);
+        }
+        return done;
+      }
+      const rock = rockOf(state, command.rock);
+      if (!rock || !corp.finds.some((f) => f.live && f.rock === rock.id)) return no('noTarget');
+      if (!locksOf(rock).length) return no('noLock');
+      if (!crewOf(state, hull).length) return no('noBots');
+      if (!inReach(hull, rock)) return no('outOfRange');
+      if (hullsOf(state, seat).length >= MAX_SHIPS) return no('tooManyShips');
+      hull.claim = rock.id;
       return done;
     }
     case 'transfer':

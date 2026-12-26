@@ -2,19 +2,27 @@ import { BOT_RANGE, CELL, PACE, cellOf, centreOf, distance, toWorld, type Cell }
 import { FAR, bunkSpot, cellAt, floorNear, floorsNear, footOf, inPieces, isFloor, stepsBetween, trail, walkTo, wayTo } from './floor';
 import { cellNumbers, defOf, doorstep, hullOf, partOf, planOf, sound } from './hull';
 import { FLIGHT, LEG } from './rules';
-import type { Bot, Ghost, Hull, Part, Pile, Position, Spot, State } from './state';
+import { locksOf } from './relics';
+import { rockOf } from './rocks';
+import type { Bot, Ghost, Hull, Part, Pile, Position, Rock, Spot, State } from './state';
 
 /** A spot looked up. Null when it no longer exists. */
 export type Found =
   | { hull: Hull; part: Part; ghost?: undefined }
   | { hull: Hull; ghost: Ghost; part?: undefined }
   | { pile: Pile }
+  | { rock: Rock }
   | 'depot';
 export function find(state: State, spot: Spot): Found | null {
   if (spot === 'depot') return spot;
   if ('pile' in spot) {
     const pile = state.piles.find((p) => p.id === spot.pile);
     return pile ? { pile } : null;
+  }
+  if ('rock' in spot) {
+    // Only a wreck that somebody can get into is a place to go to.
+    const rock = rockOf(state, spot.rock);
+    return rock && locksOf(rock).length ? { rock } : null;
   }
   const hull = hullOf(state, spot.hull);
   if (!hull) return null;
@@ -180,6 +188,11 @@ function aimFor(state: State, from: Cell, to: Found): Aim | null {
     };
   }
   if ('pile' in to) return { at: { x: to.pile.x, y: to.pile.y }, vx: 0, vy: 0 };
+  if ('rock' in to) {
+    const far = ({ at }: { at: Cell }) => distance(from.x, from.y, at.x, at.y);
+    const [door] = locksOf(to.rock).sort((a, b) => far(a) - far(b));
+    return door ? { at: door.at, vx: to.rock.vx, vy: to.rock.vy } : null;
+  }
   const { hull } = to;
   let best: Aim | null = null,
     least = Infinity;
@@ -243,7 +256,7 @@ export function goTo(state: State, bot: Bot, spot: Spot, end: Cell | null = null
   const hull = hullOf(state, at.hull);
   if (!hull) return 'stuck';
   const here = cellUnder(at);
-  if (to !== 'depot' && !('pile' in to) && to.hull === hull) {
+  if (to !== 'depot' && 'hull' in to && to.hull === hull) {
     const goals = goalsOf(to);
     const goal = closest(hull, goals, here);
     if (!goal) return 'stuck';
@@ -327,7 +340,7 @@ export function timeTo(state: State, at: Position, spot: Spot): number {
     const hull = hullOf(state, at.hull);
     if (!hull) return FAR;
     const here = cellUnder(at);
-    if (to !== 'depot' && !('pile' in to) && to.hull === hull) {
+    if (to !== 'depot' && 'hull' in to && to.hull === hull) {
       const goals = goalsOf(to);
       const goal = closest(hull, goals, here);
       if (!goal) return FAR;

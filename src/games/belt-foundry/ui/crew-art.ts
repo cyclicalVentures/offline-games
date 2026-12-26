@@ -84,6 +84,7 @@ function direction(v: Scene, w: VisibleBot, b: BotSpot, act: Action) {
   if (!('task' in w)) return last();
   const site = act === 'dock' ? w.home : w.step === 'working' ? w.act?.at : w.to;
   if (!site || site === 'depot') return last();
+  if ('rock' in site) return last();
   if ('pile' in site) {
     const p = v.piles[site.pile];
     return p && b.ship === null && Math.hypot(p.x - b.x, p.y - b.y) > 10

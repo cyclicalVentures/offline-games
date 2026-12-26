@@ -2,8 +2,9 @@ import { CARRY, CELL, GOODS, TURN, cosine, distance, sine, toHull, toWorld, type
 import { KINDS, bag, total, type Bag } from './bag';
 import { rockShape } from './physics';
 import { below, between, roll, type Streams } from './random';
+import { crack, divide } from './relics';
 import { PILES } from './rules';
-import type { Body, Pile, Rock, State } from './state';
+import type { Body, Pile, Relic, Rock, State } from './state';
 
 export const EMPTY = '.',
   STONE = '#';
@@ -160,7 +161,13 @@ export function makeAsteroid(
 }
 
 /** Scrap in the shape of the hull cells it used to be. Goods go into those cells, the rest is bare metal. */
-export function makeWreck(id: number, cells: readonly { x: number; y: number; stock: Bag }[], pose: Body, pivot: Cell): Rock {
+export function makeWreck(
+  id: number,
+  cells: readonly { x: number; y: number; stock: Bag }[],
+  pose: Body,
+  pivot: Cell,
+  ship?: Omit<Relic, 'dx' | 'dy'>,
+): Rock {
   const left = Math.min(...cells.map((c) => c.x)),
     top = Math.min(...cells.map((c) => c.y));
   const wide = Math.max(...cells.map((c) => c.x)) - left + 1,
@@ -182,6 +189,7 @@ export function makeWreck(id: number, cells: readonly { x: number; y: number; st
   rock.vy = pose.vy;
   rock.spin = pose.spin;
   rock.moved = pose.moved;
+  if (ship) rock.ship = { ...ship, dx: left, dy: top };
   return rock;
 }
 /** Spreads materials over cells, one kind to a cell. What finds no cell comes back as `rest`. */
@@ -284,6 +292,7 @@ export function cut(
   const n = good >= 0 ? unitsIn(rock, cell) : 0;
   if (good >= 0) loosen(state, rock, x, y, good, n, pull, unwanted(good));
   clear(rock, x, y);
+  crack(state, rock, { x, y });
   breakApart(state, rock, pull, unwanted);
   return good >= 0 ? { good, n } : null;
 }
@@ -335,8 +344,12 @@ function breakApart(state: State, rock: Rock, pull: Cell, unwanted: (good: numbe
       if (good >= 0) loosen(state, rock, x, y, good, unitsIn(rock, rockCell(x, y)), pull, unwanted(good));
     }
   };
+  const relic = rock.ship;
   if (!groups.length || groups[0].length < CRUMBS) {
-    for (const cells of groups) crumble(cells);
+    for (const cells of groups) {
+      crumble(cells);
+      if (relic) divide(state, rock, relic, cells);
+    }
     state.rocks = state.rocks.filter((r) => r !== rock);
     return;
   }
@@ -346,6 +359,7 @@ function breakApart(state: State, rock: Rock, pull: Cell, unwanted: (good: numbe
   for (const cells of rest) {
     if (cells.length < CRUMBS) {
       crumble(cells);
+      if (relic) divide(state, rock, relic, cells);
       continue;
     }
     const grid = rows.map((row) => Array<string>(row.length).fill(EMPTY));
@@ -366,6 +380,7 @@ function breakApart(state: State, rock: Rock, pull: Cell, unwanted: (good: numbe
       const units = rock.odd[rockCell(x, y)];
       if (units !== undefined) piece.odd[rockCell(x - dx, y - dy)] = units;
     }
+    if (relic) divide(state, rock, relic, cells, { rock: piece, dx, dy });
     state.rocks.push(piece);
   }
   const keep = new Set(main.map((c) => rockCell(c.x, c.y)));
@@ -373,6 +388,7 @@ function breakApart(state: State, rock: Rock, pull: Cell, unwanted: (good: numbe
     [...row].map((c, x) => (keep.has(rockCell(x, y)) ? c : EMPTY)).join(''),
   );
   for (const key of Object.keys(rock.odd)) if (!keep.has(Number(key))) delete rock.odd[Number(key)];
+  if (relic) divide(state, rock, relic, main, { rock, dx: 0, dy: 0 });
   rock.revision++;
 }
 

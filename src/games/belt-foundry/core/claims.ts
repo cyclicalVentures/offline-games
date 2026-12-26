@@ -56,7 +56,7 @@ export function claim(claims: Claims, bot: Bot) {
   if (!job) return;
   const { task, good, from, to } = job;
   const fetching = job.step === 'toSource' || job.step === 'loading';
-  const target = to === 'depot' || 'pile' in to ? null : 'part' in to ? to.part : to.ghost;
+  const target = to === 'depot' || 'pile' in to || 'rock' in to ? null : 'part' in to ? to.part : to.ghost;
   if (task === 'operate') {
     const list = claims.posts.get(target!);
     if (list) list.push(bot);

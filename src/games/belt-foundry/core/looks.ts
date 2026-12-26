@@ -34,6 +34,7 @@ export function signOf(state: State, corp: Corp, hull: Hull, crew: readonly Bot[
     else if (job?.task === 'energy' && (job.step === 'toSource' || job.step === 'loading')) packets--;
   }
   mix(hull.revision);
+  mix(hull.claim ?? -1);
   mix(free);
   for (const part of plan.posts) mix(staffScore(state, hull, part) ?? -1);
   // With everybody at work there is nobody to send, whatever happens.

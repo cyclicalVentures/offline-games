@@ -17,6 +17,7 @@ import {
 import { defOf, energyRoom, hullOf, planOf, sound, steerable, working } from './hull';
 import { hasInputs, underLimit } from './industry';
 import { inPieces } from './floor';
+import { sent } from './claiming';
 import { calm, carriedIn, lockGap } from './moves';
 import { BATCHES_KEPT, LOW, RANK, TRIP } from './rules';
 import { inFight } from './staff';
@@ -110,6 +111,8 @@ function shareOut(state: State, hull: Hull, claims: Claims, held?: Bag): Map<Par
 /** Everything waiting to be carried or mended on a hull, and in new hulls beside it. Unsorted. */
 export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): Need[] {
   const list: Need[] = [];
+  if (hull.claim !== undefined && calm(hull) && !sent(corp, hull.claim))
+    list.push({ key: 'claim', task: 'claim', score: 1200, good: null, n: 0, from: null, to: { rock: hull.claim } });
   const plan = planOf(hull);
   const fight = inFight(state, hull);
   const still = calm(hull);

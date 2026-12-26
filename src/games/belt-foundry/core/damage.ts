@@ -1,4 +1,4 @@
-import { CELL, MAX_NAME, bomOf, cellsOf, cosine, headingTo, pieces, pivotOf, sine, toWorld, type Cell } from '../shared';
+import { CELL, MAX_NAME, bomOf, cellsOf, cosine, headingTo, pieces, pivotOf, sine, toWorld, type Cell, type Placed } from '../shared';
 import { bag, pour, total } from './bag';
 import { letGo } from './crew';
 import { record } from './events';
@@ -17,6 +17,7 @@ import { insideOf } from './industry';
 import { adrift, cellUnder, groundOf, regroup } from './moves';
 import { notify } from './notices';
 import { beside, moveOut, newGhost, newHull } from './refit';
+import { lasts, lay, settle } from './relics';
 import { makeWreck, spill, spread } from './rocks';
 import { MAX_SHIPS } from './rules';
 import { countHit, countRoom, countShip } from './tally';
@@ -147,10 +148,21 @@ function partWith(state: State, hull: Hull, parts: Part[], by?: number) {
   changed(hull);
   changed(piece);
 }
-/** Dead parts drift on as one solid piece that drills can cut up. What was in them floats free. */
-function toWreck(state: State, hull: Hull, parts: Part[]) {
+/**
+ * Dead parts drift on as one solid piece that drills can cut up. With a working airlock its rooms stay whole, so that
+ * somebody can take it over. Otherwise what was in them floats free.
+ */
+export function toWreck(state: State, hull: Hull, parts: Part[], plans: Placed[] = []) {
+  const whole = parts.some((p) => p.type === 'airlock' && sound(p)) && parts.flatMap(cellNumbers).length >= 5;
+  const kept: Part[] = [];
   const cells = parts.flatMap((part) => {
     const found = spread(cellsOf(part), part.made);
+    if (whole && lasts(part)) {
+      lay(state, part, found.rest);
+      kept.push(part);
+      return found.cells;
+    }
+    if (whole) plans.push(asPlaced(part));
     const at = partCentre(hull, part);
     release(state, hull, part, beside(hull, at), false);
     spill(state, at, found.rest);
@@ -169,7 +181,9 @@ function toWreck(state: State, hull: Hull, parts: Part[]) {
       spill(state, toWorld(hull, hull.pivot, { x: (x + 0.5) * CELL, y: (y + 0.5) * CELL }), stock);
     return;
   }
-  const wreck = makeWreck(state.nextBody++, cells, hull, hull.pivot);
+  const ship = kept.length ? { name: hull.name, owner: hull.owner, parts: kept, plans } : undefined;
+  const wreck = makeWreck(state.nextBody++, cells, hull, hull.pivot, ship);
+  settle(state, wreck);
   state.rocks.push(wreck);
   record(state, 'brokeOff', hull, parts[0], { ...more, rock: wreck.id });
 }
@@ -192,13 +206,22 @@ export function forsake(state: State) {
 /** The hull is no ship any more. */
 function lose(state: State, hull: Hull, by?: number) {
   countShip(state, hull, by);
+  dissolve(state, hull);
+  notify(state, hull.owner, { code: 'shipLost', urgent: true, ship: hull.id });
+}
+/** Nobody looked after a wreck that was taken over, so it is one again. */
+export function abandon(state: State, hull: Hull) {
+  dissolve(state, hull);
+  notify(state, hull.owner, { code: 'abandoned', urgent: false, ship: hull.id });
+}
+function dissolve(state: State, hull: Hull) {
   const parts = hull.parts;
+  const plans = hull.ghosts.filter((g) => g.lost).map(asPlaced);
   for (const ghost of hull.ghosts) spill(state, partCentre(hull, ghost), ghost.made);
   hull.ghosts = [];
-  if (parts.length) toWreck(state, hull, parts);
+  if (parts.length) toWreck(state, hull, parts, plans);
   hull.parts = [];
   remove(state, hull);
-  notify(state, hull.owner, { code: 'shipLost', urgent: true, ship: hull.id });
 }
 /** Takes a hull with nothing in it off the map. */
 export function remove(state: State, hull: Hull) {

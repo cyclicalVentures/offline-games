@@ -1,4 +1,5 @@
 import { PROJECT } from '../shared';
+import { runClaims } from './claiming';
 import { runCombat } from './combat';
 import { runCrew } from './crew';
 import { forsake } from './damage';
@@ -30,6 +31,7 @@ export function step(state: State) {
   runIndustry(state);
   runCrew(state);
   runRefits(state);
+  runClaims(state);
   if (!state.practice) {
     runTraders(state);
     runRivals(state);
@@ -44,6 +46,8 @@ function finishLine(state: State) {
   const winners = new Set<number>();
   for (const hull of state.hulls) {
     if (state.corps[hull.owner].conceded) continue;
+    // A wreck that was taken over is no ship before it has a helm again.
+    if (hull.claimed !== undefined) continue;
     if (PROJECT.every((type) => hull.parts.some((p) => p.type === type && operating(state, p))))
       winners.add(hull.owner);
   }

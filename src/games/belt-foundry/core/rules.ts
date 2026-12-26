@@ -36,6 +36,8 @@ export const REBUILT = 0.25;
 /** Slower than this a ship counts as stopped, in world units and heading units a second. */
 export const STILL = { speed: 600, spin: 900 };
 export const MAX_SHIPS = 12;
+/** A wreck that somebody took over and then left alone for this long is a wreck again, for anybody to take. */
+export const UNATTENDED = ticks(120);
 /** All ships of all corporations together, which keeps the host phone quick. */
 export const MAX_ROUTE = 16;
 export const MAX_TRANSFERS = 8;
@@ -215,4 +217,4 @@ export const CONTRACTS = {
 };
 
 /** Bump with any change that makes the same commands lead to another match. */
-export const RULES_VERSION = 24;
+export const RULES_VERSION = 25;

@@ -28,6 +28,7 @@ import {
   type RockView,
   type ShipActivity,
   type ShipView,
+  type WreckView,
   type Stock,
   type TransferView,
   type View,
@@ -49,11 +50,13 @@ import {
 } from './claims';
 import { handlingNow, running } from './flight';
 import { cellNumbers, defOf, energyRoom, hullOf, hullsOf, partCentre, partOf, planOf, sound, steerable } from './hull';
-import { digging, haveOf } from './industry';
+import { digging, haveOf, insideOf } from './industry';
 import { carriedIn, cellUnder } from './moves';
 import { botClaims, depth, depthOf, ordersOf } from './market';
 import { reservedFor, type Reserved } from './building';
 import { isStill } from './refit';
+import { inReach } from './claiming';
+import { locksOf } from './relics';
 import { goodIn, oreIn } from './rocks';
 import { BATCHES_KEPT, EXPANSIONS, FOG_TILE } from './rules';
 import { eyesOf } from './sight';
@@ -303,14 +306,24 @@ function book(state: State, good: number): BookView {
 
 // --- Rocks ---
 
-const ores = new WeakMap<Rock, { revision: number; stock: Stock; ores: Good[] }>();
+const ores = new WeakMap<Rock, { revision: number; stock: Stock; ores: Good[]; ship?: WreckView }>();
 function contentsOf(rock: Rock) {
   const known = ores.get(rock);
   if (known?.revision === rock.revision) return known;
   const stock = toStock(oreIn(rock));
-  const found = { revision: rock.revision, stock, ores: Object.keys(stock) as Good[] };
+  const ship = wreckView(rock);
+  const found = { revision: rock.revision, stock, ores: Object.keys(stock) as Good[], ...(ship ? { ship } : {}) };
   ores.set(rock, found);
   return found;
+}
+/** The rooms of a wreck that somebody can take over, and what lies in them. */
+function wreckView(rock: Rock): WreckView | undefined {
+  const { ship } = rock;
+  if (!ship || !locksOf(rock).length) return undefined;
+  const cargo = bag();
+  for (const part of ship.parts) insideOf(part, cargo);
+  const rooms = ship.parts.map((part) => ({ type: part.type, x: part.x - ship.dx, y: part.y - ship.dy, rot: part.rot, health: health(part) }));
+  return { name: ship.name, owner: ship.owner, rooms, cargo: toStock(cargo) };
 }
 function rockView(state: State, find: Find, rock: Rock | undefined): RockView {
   const live = find.live && !!rock;
@@ -331,6 +344,7 @@ function rockView(state: State, find: Find, rock: Rock | undefined): RockView {
     // Good to ten seconds while it is in sight, so that it does not change all the time.
     seen: live ? state.tick - (state.tick % 100) : find.seen,
     live,
+    ...(inside?.ship ? { ship: inside.ship } : {}),
   };
 }
 
@@ -420,6 +434,7 @@ function ownShip(state: State, hull: Hull, claims: Claims, saved: Reserved): Own
   const pool = freeAboard(hull, claims).map((n, g) => (hull.foundation ? n : Math.max(0, n - (set?.[g] ?? 0))));
   const ghosts = ghostViews(state, hull, claims, pool, saved);
   const near = hull.parts.length ? neighbours(state, hull).map((h) => h.id) : [];
+  const wrecks = state.rocks.flatMap((r) => (r.ship && inReach(hull, r) ? [r.id] : []));
   return {
     own: true,
     ...base(hull, 1),
@@ -430,7 +445,8 @@ function ownShip(state: State, hull: Hull, claims: Claims, saved: Reserved): Own
     stance: hull.stance,
     target: hull.target?.hull ?? null,
     collect: hull.collect,
-    near: { ships: near, depot: hull.parts.length > 0 && atDepot(state, hull) },
+    near: { ships: near, depot: hull.parts.length > 0 && atDepot(state, hull), ...(wrecks.length ? { wrecks } : {}) },
+    ...(hull.claim === undefined ? {} : { claim: hull.claim }),
     modules,
     ghosts,
     cargo: { stock: toStock(stock), held: toStock(held), incoming: toStock(incoming), used, slots, size: 20 },
@@ -623,6 +639,8 @@ const spotView = (spot: Spot | null | undefined): Place | null =>
       ? 'depot'
       : 'pile' in spot
         ? { pile: spot.pile }
+        : 'rock' in spot
+        ? { rock: spot.rock }
         : { ship: spot.hull, module: 'part' in spot ? spot.part : spot.ghost };
 function botView(state: State, bot: Bot): BotView {
   const { job } = bot;

@@ -5,6 +5,7 @@ import type {
   ModuleType,
   NoticeCode,
   OrderKind,
+  Placed,
   Priority,
   ProjectSpec,
   ResultView,
@@ -182,6 +183,10 @@ export interface Hull extends Body {
   touched: Tick | null;
   /** True until everything it needs to work is there. */
   foundation: boolean;
+  /** The wreck that one of its bots is to take over. */
+  claim?: number;
+  /** It was a wreck, and has no helm of its own yet. The tick when somebody of its company was last near it. */
+  claimed?: Tick;
   /** Ten one-second buckets of energy used. */
   used: number[];
 }
@@ -284,6 +289,21 @@ export interface Rock extends Body {
   /** Units in ore cells that hold more or less than one bot's load, by `y * 64 + x`. */
   odd: Record<number, number>;
   revision: number;
+  /** What is still whole in a wreck with a working airlock. Whoever gets a bot in there first takes it over. */
+  ship?: Relic;
+}
+/** The rooms of a ship that nobody runs any more, at the cells they had in it, with everything in them. */
+export interface Relic {
+  name: string;
+  /** Who ran it last. */
+  owner: number;
+  /** The cell of the ship at the corner of the wreck's grid. */
+  dx: number;
+  dy: number;
+  /** `made` only holds what found no cell. The rest of the materials is in the cells of the wreck. */
+  parts: Part[];
+  /** Rooms it had and lost. Whoever takes it over finds them planned, and pays for them. */
+  plans: Placed[];
 }
 export interface Pile {
   id: number;
@@ -309,7 +329,7 @@ export interface Transfer {
   moved: number;
 }
 
-export type Spot = { hull: number; part: number } | { hull: number; ghost: number } | { pile: number } | 'depot';
+export type Spot = { hull: number; part: number } | { hull: number; ghost: number } | { pile: number } | { rock: number } | 'depot';
 
 /** Where a bot is. It only needs attention once `due` has come. */
 export type Position =

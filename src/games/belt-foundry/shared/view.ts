@@ -1,6 +1,6 @@
 import type { OrderKind, Priority, Side, Stance } from './commands';
 import type { Good, MadeGood, Stock } from './goods';
-import type { Cell, Handling } from './layout';
+import type { Cell, Handling, Placed } from './layout';
 import type { ModuleType, ProjectModule } from './modules';
 import type { ProjectSpec } from './project';
 import type { MatchReport } from './report';
@@ -178,7 +178,9 @@ export interface OwnShipView extends ShipBase {
   /** Bots bring in loose goods floating near this ship. */
   collect: boolean;
   /** What its bots can reach through an airlock right now. */
-  near: { ships: ShipId[]; depot: boolean };
+  near: { ships: ShipId[]; depot: boolean; wrecks?: RockId[] };
+  /** The wreck that one of its bots is on the way to. */
+  claim?: RockId;
   /** Installed modules, whole or damaged. */
   modules: Record<ModuleId, OwnModuleView>;
   /** Planned modules that still wait for materials. They become modules at once when those arrive. */
@@ -342,7 +344,7 @@ export interface TransferView {
   state: 'moving' | 'outOfRange' | 'noStock' | 'noRoom' | 'noBots' | 'noAirlock';
 }
 
-export type Place = { ship: ShipId; module: ModuleId } | { pile: PileId } | 'depot';
+export type Place = { ship: ShipId; module: ModuleId } | { pile: PileId } | { rock: RockId } | 'depot';
 
 /** What bots do. */
 export type Task =
@@ -355,6 +357,8 @@ export type Task =
   | 'store'
   /** Loose goods from space. */
   | 'collect'
+  /** Taking over a wreck. */
+  | 'claim'
   | 'transfer'
   | 'build'
   | 'repair'
@@ -475,6 +479,17 @@ export interface RockView {
   seen: Tick;
   /** Inside your sight right now. */
   live: boolean;
+  /** What is still whole in a wreck, while it is in sight. Without it nobody can take the wreck over. */
+  ship?: WreckView;
+}
+export interface WreckView {
+  name: string;
+  /** Who ran it last. */
+  owner: Seat;
+  /** Its rooms, in the cells of the wreck. */
+  rooms: (Placed & { health: number })[];
+  /** Everything that lies in them. */
+  cargo: Stock;
 }
 export const rockGood = (letter: string): number | null =>
   letter === '.' || letter === '#' ? null : letter.charCodeAt(0) - 97;
@@ -586,6 +601,12 @@ export type NoticeCode =
   | 'missingParts'
   | 'moduleBuilt'
   | 'shipReady'
+  /** A bot got into a wreck first, and it is yours. */
+  | 'claimed'
+  /** Somebody else got in first, or it is gone or out of reach. */
+  | 'claimFailed'
+  /** Nobody looked after a wreck you had taken over. */
+  | 'abandoned'
   /** You had no ship left that flies, so a new one was sent to your start. */
   | 'relief'
   | 'arrived'

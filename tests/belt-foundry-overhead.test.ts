@@ -94,6 +94,7 @@ describe('hands follow the host projection', () => {
     const actions: Record<Task, string> = {
       collect: 'place',
       transfer: 'place',
+      claim: 'place',
       build: 'install',
       energy: 'place',
       supply: 'place',
