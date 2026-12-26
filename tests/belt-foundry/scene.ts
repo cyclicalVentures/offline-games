@@ -22,7 +22,7 @@ import { perform, type Answer } from '../../src/games/belt-foundry/core/orders';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import { isFree } from '../../src/games/belt-foundry/core/looks';
 import { crewOf } from '../../src/games/belt-foundry/core/staff';
-import type { MapPlan } from '../../src/games/belt-foundry/core/rules';
+import { FIRST_MAP, KEEP_OFF, MAP, type MapPlan } from '../../src/games/belt-foundry/core/rules';
 import type { Hull, Part, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { put } from '../../src/games/belt-foundry/core/store';
@@ -31,6 +31,8 @@ export const at = (type: ModuleType, x: number, y: number, rot: Placed['rot'] = 
 export const g = (good: Good) => GOODS.indexOf(good);
 
 export { UNARMED };
+/** One station in the middle of the belt and plenty of room beside it, for tests where the layout does not matter. */
+export const ONE_STATION: MapPlan = { radius: MAP.radius, ring: 450 * CELL, zone: MAP.zone, home: MAP.home, fields: FIRST_MAP.fields, off: KEEP_OFF };
 /** A match with nothing in the way, for trying out one rule at a time. */
 export class Scene {
   readonly state: State;
@@ -40,7 +42,7 @@ export class Scene {
       seed,
       practice,
       players: Array.from({ length: players }, (_, i) => ({ name: 'P' + i, human: true })),
-    }, plan);
+    }, plan ?? (practice ? FIRST_MAP : ONE_STATION));
     if (!empty) return;
     const { state } = this;
     for (const rock of state.rocks) this.forget(rock);

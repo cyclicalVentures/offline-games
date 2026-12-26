@@ -4,11 +4,11 @@ import { hashOf } from '../../src/games/belt-foundry/core/audit';
 import { pour } from '../../src/games/belt-foundry/core/bag';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import { makeAsteroid, oreIn } from '../../src/games/belt-foundry/core/rocks';
-import { BOLT, FIRST_MAP, MAP } from '../../src/games/belt-foundry/core/rules';
+import { BOLT, FIRST_MAP } from '../../src/games/belt-foundry/core/rules';
 import { manned } from '../../src/games/belt-foundry/core/staff';
 import type { State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
-import { Scene, UNARMED, at } from './scene';
+import { ONE_STATION, Scene, UNARMED, at } from './scene';
 
 /** Out in the open, away from the station and the starts. */
 const Y = 330 * CELL;
@@ -159,9 +159,23 @@ describe('the quasar', () => {
     expect(state.corps[0].notices.some((n) => n.code === 'blocked')).toBe(false);
   });
 
-  it('is not in a match on a map without one', () => {
-    for (const plan of [FIRST_MAP, MAP]) {
-      const state = newMatch({ match: 'm', seed: 20001, players: [{ name: 'A', human: true }] }, plan);
+  it('reaches no start and no station, at any table', () => {
+    for (let seats = 1; seats <= 8; seats++) {
+      const { world } = newMatch({ match: 'm', seed: 20001, players: Array.from({ length: seats }, (_, i) => ({ name: 'P' + i, human: true })) });
+      const { x, y, reach } = world.quasar!;
+      // With room for a large ship between the two.
+      for (const s of world.stations) expect(distance(x, y, s.x, s.y) - s.safe - reach).toBeGreaterThan(60 * CELL);
+      for (const z of world.zones) expect(distance(x, y, z.x, z.y) - z.radius - reach).toBeGreaterThan(60 * CELL);
+    }
+  });
+
+  it('is not in a match on a map without one, nor in the practice game', () => {
+    const player = [{ name: 'A', human: true }];
+    for (const state of [
+      newMatch({ match: 'm', seed: 20001, players: player }, FIRST_MAP),
+      newMatch({ match: 'm', seed: 20001, players: player }, ONE_STATION),
+      newMatch({ match: 'm', seed: 20001, players: player, practice: true }),
+    ]) {
       for (let i = 0; i < 20; i++) step(state);
       expect(state.world).not.toHaveProperty('quasar');
       expect(state).not.toHaveProperty('bolts');

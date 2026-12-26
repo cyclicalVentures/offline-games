@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CELL, GOODS, TURN, quote, type Command, type Good } from '../../src/games/belt-foundry/shared';
+import { CELL, GOODS, quote, type Command, type Good } from '../../src/games/belt-foundry/shared';
 import { problems } from '../../src/games/belt-foundry/core/audit';
 import { cargoOf } from '../../src/games/belt-foundry/core/hull';
 import { newMatch, upgrade } from '../../src/games/belt-foundry/core/match';
@@ -9,9 +9,11 @@ import { MAP } from '../../src/games/belt-foundry/core/rules';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
+import { ONE_STATION } from './scene';
 
 const g = (good: Good) => GOODS.indexOf(good);
-const plan = { ...MAP, ring: 540 * CELL, stations: { ring: 270 * CELL, safe: 50 * CELL, in: 'gaps' as const, turn: Math.round(TURN / 6) } };
+/** One in every gap, so that four companies have four of them. */
+const plan = { ...MAP, stations: { ...MAP.stations!, in: 'gaps' as const } };
 const setup = { match: 'm', seed: 5, practice: false, players: [0, 1, 2, 3].map((i) => ({ name: 'P' + i, human: true })) };
 const start = () => newMatch(setup, plan);
 const ok = (state: State, command: Command, seat = 0) => expect(perform(state, seat, command)).toMatchObject({ ok: true });
@@ -29,7 +31,8 @@ const run = (state: State, ticks: number) => {
 
 describe('goods at several stations', () => {
   it('traders split what they have, and have as much together as with one station', () => {
-    const one = newMatch(setup, MAP), four = start();
+    const one = newMatch(setup, ONE_STATION),
+      four = start();
     expect(four.world.stations).toHaveLength(4);
     four.accounts.forEach((account, i) => {
       expect(account.stock).toHaveLength(4);
