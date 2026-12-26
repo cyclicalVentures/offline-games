@@ -93,8 +93,8 @@ export const FOG_TILE = 50 * CELL;
 // Exchange
 export const START_CASH = 600 * CREDIT;
 export const DEPOT_CAPACITY = 400;
-/** Aboard every starting ship. Enough for a first fabricator without buying anything. */
-export const START_CARGO: Stock = { steel: 40, wire: 20, polymer: 10, wafer: 8 };
+/** Aboard every starting ship. Enough for a first fabricator without buying anything, and most of the steel for a Fabricator II. */
+export const START_CARGO: Stock = { steel: 120, wire: 20, polymer: 10, wafer: 8 };
 /** The practice game: its safe zone is small, and the target waits outside it. */
 export const PRACTICE_ZONE = 40 * CELL;
 export const PRACTICE_RANGE = 85 * CELL;
