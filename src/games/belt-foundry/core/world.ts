@@ -17,11 +17,11 @@ interface Layout {
 }
 
 /** Tries a few layouts from the seed and keeps the one that treats every start most alike. */
-export function makeWorld(streams: Streams, seats: number, world: World): Layout {
+export function makeWorld(streams: Streams, seats: number, world: World, people = 0): Layout {
   let best: Layout | null = null,
     gap = Infinity;
   for (let attempt = 0; attempt < 8; attempt++) {
-    const layout = draft(streams, seats, world);
+    const layout = draft(streams, seats, world, people);
     const scores = layout.homes.map((home) => opportunity(home, layout.rocks));
     const spreadOf = Math.max(...scores) / Math.max(1, Math.min(...scores));
     if (spreadOf < gap) {
@@ -46,7 +46,19 @@ export function opportunity(home: { x: number; y: number }, rocks: readonly Rock
   return sum;
 }
 
-function draft(streams: Streams, seats: number, world: World): Layout {
+/**
+ * Three or more people get places with the same distance between them, as far as that works out, and
+ * rivals the ones in between. Otherwise two friends could be neighbours and the third far away.
+ */
+export function placed(order: readonly number[], people: number): number[] {
+  if (people < 3) return [...order];
+  const friends = order.filter((seat) => seat < people);
+  const others = order.filter((seat) => seat >= people);
+  const theirs = new Set(friends.map((_, i) => Math.floor((i * order.length) / people)));
+  return order.map((_, i) => (theirs.has(i) ? friends : others).shift()!);
+}
+
+function draft(streams: Streams, seats: number, world: World, people: number): Layout {
   const S = 'map';
   const start = below(streams, S, TURN);
   const order = shuffle(
@@ -56,7 +68,7 @@ function draft(streams: Streams, seats: number, world: World): Layout {
   );
   const homes: Layout['homes'] = [];
   const rocks: Rock[] = [];
-  order.forEach((seat, i) => {
+  placed(order, people).forEach((seat, i) => {
     const angle = wrapHeading(start + Math.round((i * TURN) / seats));
     homes[seat] = { angle, x: Math.round(cosine(angle) * HOME_RING), y: Math.round(sine(angle) * HOME_RING) };
   });
@@ -94,7 +106,8 @@ function draft(streams: Streams, seats: number, world: World): Layout {
   };
 
   // Every region is rich in one or two materials, so what lies nearby differs from start to start.
-  const copies = seats > 3 ? 2 : 1;
+  // There is one more of each region for every three companies, so that a full table finds enough.
+  const copies = Math.ceil(seats / 3);
   const regions = shuffle(
     streams,
     S,

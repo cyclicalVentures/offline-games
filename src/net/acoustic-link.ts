@@ -81,10 +81,9 @@ export class AcousticLink implements Link {
   arriving(channel: number) {
     return this.radio.demodFor(this.freqs[channel])?.receiveState === 'payload';
   }
-  /** Much louder than a moment ago, whatever it is. */
+  /** Much louder than a moment ago, or something that looks like the start of a message. Noise may do both. */
   loud(channel: number) {
-    const reading = this.radio.demodFor(this.freqs[channel]);
-    return !!reading && reading.bandPower > 6 * reading.noiseFloor;
+    return !!this.radio.demodFor(this.freqs[channel])?.busy;
   }
 
   isBusy(channel: number): boolean {

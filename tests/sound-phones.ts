@@ -28,6 +28,8 @@ export class Phone {
   lost: string[] = [];
   away?: (id: string) => boolean;
   opened = 0;
+  /** Not sure that everybody it knows was updated. */
+  older = false;
   constructor(
     readonly room: Room,
     readonly net: Network,
@@ -123,6 +125,7 @@ export class Phone {
       turns: new Turns(ear.link, life.signal),
       me: this.id,
       known: [...this.known],
+      older: this.older,
       show: () => {},
     };
     try {

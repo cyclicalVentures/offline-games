@@ -1401,13 +1401,14 @@ export class Bridge {
     );
     paint(
       this.query('.holding'),
-      this.session.pause && !this.peeking && !this.view.result ? holdCard(this.session, this.view, editing || !!open) : '',
+      this.session.pause && !this.peeking && !this.view.result ? holdCard(this.session, this.view, editing || !!open || !!data) : '',
     );
     if (data && this.scrollKey !== key) panel.querySelector('.scroll')!.scrollTop = 0;
     this.scrollKey = key;
     const { classList } = this.query('.console');
     classList.toggle('inspecting', !!data && !editing && !open);
     classList.toggle('broad', !!data?.wide);
+    classList.toggle('stocktaking', !!open);
     classList.toggle('steering', (this.moving || positioning) && !data);
     this.picker.render();
     this.draw();
