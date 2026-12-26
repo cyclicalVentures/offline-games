@@ -2,7 +2,7 @@ import { OLD_ROOMS, parseCommand, payloadHash, type Envelope, type Receipt, type
 import { OLDER, SCHEMA, upgrade } from '../core/match';
 import { openOlder } from '../core/older';
 import { perform } from '../core/orders';
-import { RULES_VERSION } from '../core/rules';
+import { FORMER_RULES, RULES_VERSION } from '../core/rules';
 import { step } from '../core/step';
 import type { State } from '../core/state';
 import type { Checkpoint, Entry, SeatLog, Slot, Store, Write } from './store';
@@ -18,8 +18,9 @@ export const RULES = SCHEMA + '.' + RULES_VERSION;
 const rulesOf = (checkpoint: Checkpoint | null) => checkpoint?.rules.replace('b.', '.');
 /** Rooms that got another size since keep the one they have. Every room of a match says what it is as `"type":"…"`, and no name that a player typed can look like that. */
 export function keepSizes(state: string, rules: number) {
-  for (const [old, { now, until }] of Object.entries(OLD_ROOMS))
-    if (rules <= until) state = state.replaceAll(`"type":"${now}"`, `"type":"${old}"`);
+  if (rules > FORMER_RULES) return state;
+  for (const [old, { now }] of Object.entries(OLD_ROOMS))
+    state = state.replaceAll(`"type":"${now}"`, `"type":"${old}"`);
   return state;
 }
 

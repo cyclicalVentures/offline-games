@@ -65,7 +65,7 @@ describe('one market for two stations', () => {
         expect(all.depth[side][0]).toBe(book.depth[side].reduce((a, b) => a + b, 0));
       }
       const html = page(v, (m) => ((m.selected = good), (m.focus = true)));
-      const shown = (row?: readonly number[]) => (row ? fmt(row[0] / CREDIT) : '—');
+      const shown = (row?: (typeof all.asks)[number]) => (row ? fmt(row[0] / CREDIT) : '—');
       expect(html).toContain(`Buy · ${shown(all.asks[0])}`);
       expect(html).toContain(`Sell · ${shown(all.bids[0])}`);
       expect(html).not.toMatch(/station:|fetch:|Depot \d/);

@@ -633,11 +633,11 @@ export const MODULE_TYPES = Object.keys(catalogue) as ModuleType[];
 /**
  * Rooms that got another size. A match from before keeps the ones it has, planned ones too, at their old size and under a
  * name of their own. They work, can be moved, repaired and built again after a hit, but nobody can order a new one.
- * To add one: give it its former values under a new name in the catalogue, and name it here with the last `RULES_VERSION`
- * that knew it at its old size. Saved matches are put right as they are opened, see `keepSizes`.
+ * To add one: give it its former values under a new name in the catalogue, and name it here. Matches saved up to
+ * `FORMER_RULES` are put right as they are opened, see `keepSizes`.
  */
-export const OLD_ROOMS: Readonly<Partial<Record<ModuleType, { now: ModuleType; until: number }>>> = {
-  oldFab3: { now: 'fab3', until: 24 },
+export const OLD_ROOMS: Readonly<Partial<Record<ModuleType, { now: ModuleType }>>> = {
+  oldFab3: { now: 'fab3' },
 };
 export const isOld = (type: ModuleType) => !!OLD_ROOMS[type];
 /** The same room as it is built today. */

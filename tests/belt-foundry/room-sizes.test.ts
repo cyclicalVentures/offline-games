@@ -30,7 +30,7 @@ import { openOlder } from '../../src/games/belt-foundry/core/older';
 import { newMind, survey } from '../../src/games/belt-foundry/core/rivals/first/survey';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 import { put } from '../../src/games/belt-foundry/core/store';
-import { RULES_VERSION } from '../../src/games/belt-foundry/core/rules';
+import { FORMER_RULES, RULES_VERSION } from '../../src/games/belt-foundry/core/rules';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { Authority, RULES, goesBack } from '../../src/games/belt-foundry/net/authority';
 import { MemoryStore, type Checkpoint, type Entry, type Slot } from '../../src/games/belt-foundry/net/store';
@@ -60,10 +60,10 @@ const HOME: Placed[] = [
   at('storage', -4, 6),
   at('reactor', 2, 6),
 ];
-const OLD = Object.entries(OLD_ROOMS) as [ModuleType, { now: ModuleType; until: number }][];
+const OLD = Object.entries(OLD_ROOMS) as [ModuleType, { now: ModuleType }][];
 /** The match as the last version that knew the old sizes would have saved it. */
 const asBefore = (state: State) => OLD.reduce((text, [old, { now }]) => text.replaceAll(`"type":"${old}"`, `"type":"${now}"`), JSON.stringify(state));
-const EARLIER = '10b.' + Math.min(...OLD.map(([, o]) => o.until));
+const EARLIER = '10b.' + FORMER_RULES;
 
 async function reopen(text: string, rules: string, store = new MemoryStore()) {
   const { match, tick, corps } = JSON.parse(text) as State;
@@ -145,7 +145,7 @@ it('opens a match from before with every room as large as it was, and goes on as
 
 it('takes every match from before the new sizes for an old one', () => {
   // As long as these sizes are not released, both numbers move together. The release fixes the number here for good.
-  for (const [, { until }] of OLD) expect(until).toBe(RULES_VERSION - 1);
+  expect(FORMER_RULES).toBe(RULES_VERSION - 1);
 });
 
 it('goes on with a match that 0.15.3 saved, and takes no room, goods or money from it', async () => {

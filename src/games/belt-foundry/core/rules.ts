@@ -340,4 +340,6 @@ export const CONTRACTS = {
 };
 
 /** Bump with any change that makes the same commands lead to another match. */
-export const RULES_VERSION = 25;
+export const RULES_VERSION = 26;
+/** The last one with the rooms and recipes from before the balance version. See `OLD_ROOMS` and `openOlder`. */
+export const FORMER_RULES = 25;

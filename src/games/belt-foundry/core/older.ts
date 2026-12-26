@@ -1,13 +1,11 @@
 import type { MadeGood, Stock } from '../shared';
 import { KINDS, REFERENCE, bag, indexOf, type Bag } from './bag';
 import { newBooks } from './market';
+import { FORMER_RULES } from './rules';
 import type { State } from './state';
 
-/** What went into a batch of these until 0.15.6, the last `RULES_VERSION` that knew it so, see `openOlder`. */
-export const FORMER_BATCHES: { until: number; inputs: Partial<Record<MadeGood, Stock>> } = {
-  until: 24,
-  inputs: {},
-};
+/** What went into a batch of these up to `FORMER_RULES`, see `openOlder`. */
+export const FORMER_BATCHES: Partial<Record<MadeGood, Stock>> = {};
 
 /**
  * Fits a match from an earlier version to the goods and recipes of today. Nothing that is in it changes: there is
@@ -16,8 +14,8 @@ export const FORMER_BATCHES: { until: number; inputs: Partial<Record<MadeGood, S
  */
 export function openOlder(state: State, rules: number) {
   addGoods(state);
-  if (rules > FORMER_BATCHES.until) return;
-  for (const [good, inputs] of Object.entries(FORMER_BATCHES.inputs))
+  if (rules > FORMER_RULES) return;
+  for (const [good, inputs] of Object.entries(FORMER_BATCHES))
     for (const { parts } of state.hulls)
       for (const { fab } of parts) if (fab?.left && fab.good === indexOf[good as MadeGood]) fab.inside = bag(inputs);
 }

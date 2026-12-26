@@ -106,7 +106,6 @@ export function viewFor(state: State, seat: number): View {
     if (c.state !== 'hidden')
       news[c.id] = {
         good: GOODS[c.good],
-        station: c.station,
         qty: c.qty,
         filled: c.filled,
         price: c.price,
