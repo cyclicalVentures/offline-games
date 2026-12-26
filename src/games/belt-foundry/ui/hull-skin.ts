@@ -38,15 +38,15 @@ export function contours(modules: readonly Placed[]) {
 }
 
 /** The thickness of a wall close up, in cells. */
-const WALL = 0.17;
-/** Walls, door frames, sills and hatches of a whole ship, each as one path. */
+const WALL = 0.2;
+/** Walls, doors and hatches of a whole ship, each as one path. Everything about a door runs along its wall. */
 function inside(pieces: Placed[]) {
   const walls = new Path2D(),
     corners = new Path2D(),
     sills = new Path2D(),
     tracks = new Path2D(),
-    lamps = new Path2D(),
-    darkLamps = new Path2D(),
+    thresholds = new Path2D(),
+    darkThresholds = new Path2D(),
     hatches = new Path2D(),
     slots = new Path2D(),
     unlit = new Path2D();
@@ -78,25 +78,23 @@ function inside(pieces: Placed[]) {
     if (door.kind === 'open') continue;
     const at = doorway(door),
       way = STEPS[door.side];
-    // `along` runs through the door, `across` runs along the wall.
-    const rect = (path: Path2D, along: number, across: number, deep: number, wide: number) => {
-      const x = at.x + way.x * along - way.y * across,
-        y = at.y + way.y * along + way.x * across;
-      const w = Math.abs(way.x) * deep + Math.abs(way.y) * wide,
-        h = Math.abs(way.y) * deep + Math.abs(way.x) * wide;
-      path.rect(x - w / 2, y - h / 2, w, h);
+    // A stretch of the wall line around the middle of the door, `off` to the side it leads to.
+    const line = (path: Path2D, off: number, half: number) => {
+      const x = at.x + way.x * off,
+        y = at.y + way.y * off;
+      path.moveTo(x - way.y * half, y - way.x * half);
+      path.lineTo(x + way.y * half, y + way.x * half);
     };
     if (door.kind === 'hatch') {
-      rect(hatches, -0.045, 0, 0.2, 0.52);
-      for (const across of [-0.165, 0, 0.165]) rect(slots, -0.055, across, 0.105, 0.1);
+      line(hatches, -0.045, 0.27);
+      line(slots, -0.055, 0.2);
       continue;
     }
-    rect(sills, 0, 0, WALL, GAP * 2);
-    for (const along of [-WALL / 2, WALL / 2]) rect(tracks, along, 0, 0.022, GAP * 2);
-    for (const across of [-GAP - 0.035, GAP + 0.035])
-      rect(dead.has(door.a) ? darkLamps : lamps, 0, across, WALL + 0.05, 0.07);
+    line(sills, 0, GAP);
+    for (const off of [-WALL / 2, WALL / 2]) line(tracks, off, GAP);
+    line(dead.has(door.a) ? darkThresholds : thresholds, 0, GAP - 0.07);
   }
-  return { walls, corners, sills, tracks, lamps, darkLamps, hatches, slots, unlit, areas };
+  return { walls, corners, sills, tracks, thresholds, darkThresholds, hatches, slots, unlit, areas };
 }
 
 function geometry(pieces: Placed[]) {
@@ -218,13 +216,15 @@ export function doors(c: Pen, skin: HullSkin, s: number) {
   };
   if (s >= 16) wall(width + 0.11, '#b4cad2');
   wall(width, ink);
-  if (s >= 10) {
-    fill(skin.sills, '#b7cbd1');
-    if (s >= 20) fill(skin.tracks, '#2f4a5c');
-    fill(skin.lamps, mint);
-    fill(skin.darkLamps, '#7f8f99');
-    fill(skin.hatches, ink);
-    if (s >= 14) fill(skin.slots, '#ffb940');
+  if (s >= 8) {
+    c.lineCap = 'butt';
+    const bar = Math.max(0.075, 1.3 / s);
+    edge(c, skin.sills, width, '#5d7684');
+    if (s >= 16) edge(c, skin.tracks, 0.045, ink);
+    edge(c, skin.thresholds, bar, mint);
+    edge(c, skin.darkThresholds, bar, '#7f8f99');
+    edge(c, skin.hatches, Math.max(0.2, width), ink);
+    edge(c, skin.slots, bar, '#ffb940');
   }
   c.restore();
 }

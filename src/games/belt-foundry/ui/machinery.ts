@@ -1,6 +1,6 @@
 import { BUNK_SPOTS, MODULES, type ModuleType } from '../shared';
 import { BAYS } from './stacks';
-import { Shop, FLOOR, HALL, navy, shadow, slate, pale, ivory, orange, gold, turquoise, ice } from './metal';
+import { Shop, FLOOR, HALL, STORE, navy, shadow, slate, pale, ivory, orange, gold, turquoise, ice } from './metal';
 
 const enamel = '#e5eeea',
   steel = '#7794a5',
@@ -144,14 +144,14 @@ function quarters(p: Shop) {
 }
 function warehouse(p: Shop) {
   // Bays painted on the floor, one around each slot. The goods come on top, see `stacks.ts`.
-  p.rect(0, 0, 300, 200, FLOOR);
+  p.rect(0, 0, 300, 200, STORE);
   for (const { x, y, w, h } of BAYS) {
     const [l, t, r, b] = [x * 100, y * 100, (x + w) * 100, (y + h) * 100];
-    p.rect(l, t, w * 100, h * 100, '#678492', 4);
+    p.rect(l, t, w * 100, h * 100, '#3a4c5c', 4);
     const q = 9;
     p.stroke(
       `M${l + 2} ${t + q}V${t + 2}H${l + q} M${r - q} ${t + 2}H${r - 2}V${t + q} M${r - 2} ${b - q}V${b - 2}H${r - q} M${l + q} ${b - 2}H${l + 2}V${b - q}`,
-      '#b9cbd0',
+      '#8ea4b0',
       2.4,
     );
   }
