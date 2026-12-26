@@ -5,6 +5,8 @@ import type { Editor } from '../src/games/belt-foundry/ui/editor';
 import { Workshop } from '../src/games/belt-foundry/ui/workshop';
 import { frameOf } from '../src/games/belt-foundry/ui/tracking';
 import { LIFT } from '../src/games/belt-foundry/ui/manipulate';
+import { factoriesOf } from '../src/games/belt-foundry/ui/neutral';
+import { placeOf, tripsOf } from '../src/games/belt-foundry/ui/freight';
 import { signsOf } from '../src/games/belt-foundry/ui/signs';
 import { CELL, MODULES, boxOf, centreOf, explain, pivotOf, toHull, toWorld, type Cell, type ModuleType } from '../src/games/belt-foundry/shared';
 
@@ -191,7 +193,7 @@ const observe = {
         id: +id,
         type: m.type,
         state: m.status.state,
-        signs: signsOf(m),
+        signs: signsOf(m, game.view.tick),
         reasons: m.status.blockers.map((b) => ({ ...b, ...explain(b) })),
         ...screen('map', game.scene.cam.project(toWorld(pose, s.pivot, { x: centre.x * CELL, y: centre.y * CELL }))),
       };
@@ -218,6 +220,21 @@ const observe = {
   /** Where a place of the belt is on the screen. */
   place(p: Cell) {
     return screen('map', game.scene.cam.project(p));
+  },
+  /** Ships of nobody that stay where they are. */
+  get factories() {
+    return factoriesOf(game.view).map(({ id, name, x, y, makes }) => ({ id, name, x, y, makes }));
+  },
+  /** Where the first freighter is on the screen right now. */
+  freighter() {
+    const [trip] = tripsOf(game.view);
+    return trip && this.place(placeOf(trip, game.view.map, game.view.tick));
+  },
+  /** Puts it in the middle, at so many pixels a cell. */
+  lookAtFreighter(px: number) {
+    const [trip] = tripsOf(game.view);
+    if (trip) this.lookAtPlace(placeOf(trip, game.view.map, game.view.tick), px);
+    return trip?.id;
   },
   /** Puts a place of the belt in the middle, at so many pixels a cell. */
   lookAtPlace({ x, y }: Cell, px: number) {

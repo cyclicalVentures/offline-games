@@ -43,7 +43,7 @@ export async function saveFabricators(before: boolean) {
     for (const part of hull.parts) {
       pour(state.ledger.start, part.made);
       const makes = MAKES[part.type];
-      if (makes) Object.assign(part.fab!, { good: GOODS.indexOf(makes), limit: null });
+      if (makes) Object.assign(part.fab!, { good: GOODS.indexOf(makes), set: GOODS.indexOf(makes), limit: null });
     }
     pour(state.ledger.start, bag(cargo));
     // The ship it began with leaves the match, bots and all.
