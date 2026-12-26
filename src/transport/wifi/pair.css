@@ -14,6 +14,7 @@
   width: min(92vw, 390px);
   box-sizing: border-box;
   max-height: calc(100dvh - 2 * max(16px, env(safe-area-inset-top, 0px), env(safe-area-inset-bottom, 0px)));
+  outline: none;
   overflow: auto;
   overscroll-behavior: contain;
   padding: 18px;
@@ -185,6 +186,28 @@
 @media (prefers-reduced-motion: reduce) {
   .ll-pair-progress i {
     transition: none;
+  }
+}
+/* On a phone held sideways the code stands beside the rest, so nothing has to be scrolled to. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .ll-pairing {
+    width: min(92vw, 660px);
+    padding: 10px 14px;
+  }
+  .ll-pair-ways {
+    display: grid;
+    grid-template: repeat(5, auto) 1fr / 1fr auto;
+    gap: 0 16px;
+  }
+  .ll-pair-ways > * {
+    grid-column: 1;
+  }
+  .ll-pair-ways > canvas {
+    grid-area: 1 / 2 / -1;
+    width: auto !important;
+    height: 66dvh;
+    max-height: none;
+    margin: 0;
   }
 }
 .ll-pair progress {

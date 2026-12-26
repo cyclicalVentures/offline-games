@@ -259,6 +259,8 @@ export interface Talk {
   known: readonly string[];
   /** One of them may be on a version that only knows the older form. */
   older: boolean;
+  /** One of them surely knows the short form. */
+  newer: boolean;
   show(text: string, progress: number): void;
 }
 const nearby = 'Keep the phones close together, with the volume up.';
@@ -378,7 +380,7 @@ function receiptFor(part: Uint8Array) {
 
 /** Guest with the pairing screen open: says that it is here, then answers whichever form it is called in. */
 export async function answerBySound(
-  { turns, me, known, show }: Talk,
+  { turns, me, known, newer, show }: Talk,
   prepare: (offer: PairCode, from?: string) => Promise<Prepared>,
 ) {
   const answers = new Answers(
@@ -391,7 +393,9 @@ export async function answerBySound(
     () => show('Found it. Answering…', 0.6),
   );
   let hint = nearby,
-    stranger = 0;
+    stranger = 0,
+    // An older host does not know this sign, and it could drown that phone's first message.
+    greet = newer;
   const listening = () => show('Listening for the host… ' + hint, 0.15);
   const here = await hereMessage(me);
   let next = 0,
@@ -399,7 +403,7 @@ export async function answerBySound(
     old: { id: string; got: number[][] } | undefined;
   listening();
   for (;;) {
-    if (known.length && Date.now() >= next) {
+    if (greet && Date.now() >= next) {
       if (await turns.quiet(between(250, 700))) {
         await turns.say(here, pause > 9000 ? 'qpsk' : 'qpsk-600');
         next = (await turns.clashed()) ? 0 : Date.now() + pause;
@@ -407,7 +411,7 @@ export async function answerBySound(
         pause = Math.min(20000, pause * 2);
       }
     }
-    const heard = await turns.hear(known.length ? Math.max(0, next - Date.now()) : 1000);
+    const heard = await turns.hear(greet ? Math.max(0, next - Date.now()) : 1000);
     if (!heard) continue;
     if (await answers.answered(heard, known)) {
       show('Answered. Connecting…', 0.8);
@@ -430,6 +434,7 @@ export async function answerBySound(
     if (part?.kind !== offer || Date.now() < stranger) continue;
     if (await hasMark(part.id, known)) {
       // The caller knows the short form too and only has not heard us yet.
+      greet = true;
       next = 0;
       continue;
     }

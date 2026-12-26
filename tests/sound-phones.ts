@@ -30,6 +30,7 @@ export class Phone {
   opened = 0;
   /** Not sure that everybody it knows was updated. */
   older = false;
+  newer = true;
   constructor(
     readonly room: Room,
     readonly net: Network,
@@ -126,6 +127,7 @@ export class Phone {
       me: this.id,
       known: [...this.known],
       older: this.older,
+      newer: this.newer,
       show: () => {},
     };
     try {
