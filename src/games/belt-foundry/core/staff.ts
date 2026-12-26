@@ -1,7 +1,7 @@
-import { isProject } from '../shared';
+import { distance, isProject } from '../shared';
 import { STEEL } from './bag';
 import { defOf, hullOf, planOf, shotEnergy, working } from './hull';
-import { ENGAGED, RANK } from './rules';
+import { BRACE, ENGAGED, RANK } from './rules';
 import type { Bot, Hull, Part, State } from './state';
 
 /** Bots standing at their posts, by part. Counted once at the start of every step. */
@@ -10,7 +10,7 @@ export function countPosts(state: State) {
   const at = new Map<number, number>();
   for (const corp of state.corps)
     for (const { job } of corp.bots)
-      if (job?.task === 'operate' && job.step === 'working' && job.to !== 'depot' && 'part' in job.to)
+      if (job?.task === 'operate' && job.step === 'working' && 'part' in job.to)
         at.set(job.to.part, (at.get(job.to.part) ?? 0) + 1);
   counts.set(state, { tick: state.tick, at });
 }
@@ -22,14 +22,20 @@ export function staffed(state: State, part: Part): number {
   }
   return known.at.get(part.id) ?? 0;
 }
-/** Whole, switched on and with a bot at every post. A bot on its way does not count. */
-export const manned = (state: State, part: Part) =>
-  working(part) && staffed(state, part) >= (defOf(part).posts?.length ?? 0);
+/** Bots it takes for a module to do anything. One gets a drill going, everything else waits for its whole crew. */
+export const fewest = (part: Part) => (defOf(part).drill ? 1 : (defOf(part).posts?.length ?? 0));
+/** Whole, switched on and with enough bots at its posts. A bot on its way does not count. */
+export const manned = (state: State, part: Part) => working(part) && staffed(state, part) >= fewest(part);
 /** Manned and with energy left in its store. */
 export const operating = (state: State, part: Part) => manned(state, part) && part.energy > 0;
 
 export const inFight = (state: State, hull: Hull) =>
   hull.target !== null || (!!hull.provoked && state.tick - hull.provoked.tick < ENGAGED);
+/** Its shields are wanted: in a fight, and wherever bolts from the quasar can strike, before the first one does. */
+export const braced = (state: State, hull: Hull) => {
+  const { quasar } = state.world;
+  return inFight(state, hull) || (!!quasar && distance(hull.x, hull.y, quasar.x, quasar.y) < quasar.reach + BRACE);
+};
 /** The ship takes orders: someone sits at a working command module that has energy. */
 export const piloted = (state: State, hull: Hull) => planOf(hull).commands.some((c) => operating(state, c));
 
@@ -44,7 +50,7 @@ export function staffScore(state: State, hull: Hull, part: Part): number | null 
   if (part.type === 'command') return 5000;
   if (def.reactor) return 4000 + rank;
   if (def.weapon || def.shield) {
-    if (!inFight(state, hull)) return null;
+    if (!(def.shield ? braced : inFight)(state, hull)) return null;
     // An empty gun has no use for its operator until somebody brings what it needs.
     const steel = def.weapon?.steel ?? 0;
     return part.energy >= (def.weapon ? shotEnergy(part.type) : 1) && (!steel || part.input![STEEL] >= steel) ? 3500 + rank : 1000 + rank;

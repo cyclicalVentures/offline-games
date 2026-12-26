@@ -2,7 +2,7 @@ import { MODULE_TYPES, isProject, type CompanyReport, type FleetShip, type Match
 import { KINDS, REFERENCE, bag, pour, toStock, type Bag } from './bag';
 import { defOf, hullsOf } from './hull';
 import { insideOf } from './industry';
-import type { Corp, Hull, State } from './state';
+import type { Corp, Hull, Order, State } from './state';
 
 /** Units that came in together: how many, and what each cost in cents. Null for what the company mined or made itself. */
 export type Lot = [units: number, cost: number | null];
@@ -27,9 +27,9 @@ export interface Tally {
   proceeds: Bag;
   /** What bought units had cost that were built in, used up or lost. */
   used: Bag;
-  /** What it holds of each good, oldest first: aboard its ships, and at the depot, where alone goods are bought and sold. */
+  /** What it holds of each good, oldest first: aboard its ships, and at each station, where alone goods are bought and sold. */
   aboard: Lot[][];
-  depot: Lot[][];
+  depots: Lot[][][];
   /** Units that came in without a trade since the lots were last brought up to date. */
   fresh: Bag;
   /** Strength taken from rooms of others, and lost by its own. */
@@ -48,7 +48,8 @@ export interface Fallen {
   parts: [type: number, rot: number, x: number, y: number][];
 }
 
-const newTally = (): Tally => ({
+const noLots = (): Lot[][] => Array.from({ length: KINDS }, () => []);
+const newTally = (stations: number): Tally => ({
   gathered: bag(),
   made: bag(),
   returned: bag(),
@@ -61,8 +62,8 @@ const newTally = (): Tally => ({
   basis: bag(),
   proceeds: bag(),
   used: bag(),
-  aboard: Array.from({ length: KINDS }, () => []),
-  depot: Array.from({ length: KINDS }, () => []),
+  aboard: noLots(),
+  depots: Array.from({ length: stations }, noLots),
   fresh: bag(),
   dealt: 0,
   taken: 0,
@@ -73,7 +74,7 @@ const newTally = (): Tally => ({
 /** From the first tick on. What it starts with is its own. */
 export function startTallies(state: State) {
   for (const corp of state.corps) {
-    corp.tally = newTally();
+    corp.tally = newTally(state.accounts[corp.seat].stock.length);
     pour(corp.tally.fresh, holdings(state, corp));
   }
 }
@@ -85,8 +86,12 @@ function carried(state: State, corp: Corp): Bag {
   for (const bot of corp.bots) if (bot.n) sum[bot.good!] += bot.n;
   return sum;
 }
-/** The same with what lies at the depot. */
-export const holdings = (state: State, corp: Corp): Bag => pour(carried(state, corp), state.accounts[corp.seat].stock);
+/** The same with what lies at the stations. */
+export function holdings(state: State, corp: Corp): Bag {
+  const sum = carried(state, corp);
+  for (const here of state.accounts[corp.seat].stock) pour(sum, here);
+  return sum;
+}
 
 function add(lots: Lot[], units: number, cost: number | null) {
   const last = lots.at(-1);
@@ -106,34 +111,40 @@ function* oldest(lots: Lot[], units: number): Generator<Lot> {
 }
 const inLots = (lots: Lot[]) => lots.reduce((sum, [n]) => sum + n, 0);
 /**
- * Brings the lots in line with what is really there. What came in is known. What the depot has more or less was carried
- * there or away, the oldest first. Everything else that is missing was built in, used up, shot or thrown away. Returns
+ * Brings the lots in line with what is really there. What came in is known. What a station has more or less was carried
+ * there or away, the oldest first, also from one station to the other. Everything else that is missing was built in, used up, shot or thrown away. Returns
  * the units that turned up without anybody having counted them.
  */
 export function takeStock(state: State, corp: Corp, tally: Tally): Bag {
   const odd = bag();
   const { stock } = state.accounts[corp.seat];
   carried(state, corp).forEach((have, g) => {
-    const aboard = tally.aboard[g],
-      depot = tally.depot[g];
+    const aboard = tally.aboard[g];
     add(aboard, tally.fresh[g], null);
     tally.fresh[g] = 0;
-    const more = stock[g] - inLots(depot);
-    for (const [n, cost] of oldest(more > 0 ? aboard : depot, Math.abs(more))) add(more > 0 ? depot : aboard, n, cost);
+    const move = (from: Lot[], to: Lot[], units: number) => {
+      for (const [n, cost] of oldest(from, units)) add(to, n, cost);
+    };
+    const depots = tally.depots.map((lots, i) => ({ lots: lots[g], here: stock[i][g] }));
+    for (const { lots, here } of depots) move(lots, aboard, inLots(lots) - here);
+    for (const { lots, here } of depots) move(aboard, lots, here - inLots(lots));
     const gone = inLots(aboard) - have;
     for (const [n, cost] of oldest(aboard, gone)) tally.used[g] += n * (cost ?? 0);
-    const missing = stock[g] - inLots(depot);
-    if (gone < 0) add(aboard, -gone, null);
-    if (missing > 0) add(depot, missing, null);
-    odd[g] = Math.max(0, -gone) + Math.max(0, missing);
+    odd[g] = Math.max(0, -gone);
+    add(aboard, odd[g], null);
+    for (const { lots, here } of depots) {
+      const missing = here - inLots(lots);
+      add(lots, missing, null);
+      odd[g] += missing;
+    }
   });
   return odd;
 }
 /** Bought units that are still there. */
-export const openLots = (tally: Tally, g: number): Lot[] => [...tally.aboard[g], ...tally.depot[g]].filter(([, cost]) => cost !== null);
+export const openLots = (tally: Tally, g: number): Lot[] => [tally.aboard, ...tally.depots].flatMap((lots) => lots[g]).filter(([, cost]) => cost !== null);
 
 /** Before the units and the money change hands. */
-export function countTrade(state: State, owner: number, other: number, buys: boolean, g: number, n: number, price: number) {
+export function countTrade(state: State, { owner, side, station, good: g }: Order, other: number, n: number, price: number) {
   const corp = state.corps[owner];
   const tally = corp?.tally;
   if (!tally) return;
@@ -143,15 +154,16 @@ export function countTrade(state: State, owner: number, other: number, buys: boo
     tally.peers.units += n;
     tally.peers.cash += cash;
   }
-  if (buys) {
+  const depot = tally.depots[station][g];
+  if (side === 'buy') {
     tally.bought[g] += n;
     tally.paid[g] += cash;
-    add(tally.depot[g], n, price);
+    add(depot, n, price);
     return;
   }
   tally.sold[g] += n;
   tally.earned[g] += cash;
-  for (const [units, cost] of oldest(tally.depot[g], n)) {
+  for (const [units, cost] of oldest(depot, n)) {
     if (cost === null) continue;
     tally.resold[g] += units;
     tally.basis[g] += units * cost;

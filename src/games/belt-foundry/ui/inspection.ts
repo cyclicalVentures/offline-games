@@ -27,12 +27,14 @@ import {
 } from '../shared';
 import { stockKinds, badge } from './atlas';
 import { button, esc, fmt, icon } from './icons';
+import { changeSeconds, changingUntil } from './changeover';
+import { countdown } from './freight';
 import { hopeOf, type Hope } from './signs';
-import { botText, contents, words } from './presentation';
+import { botText, contents, displayTime, words } from './presentation';
 import { advanced, tabs, meter } from './widgets';
 import { pick, type Option } from './picker';
 import { facts } from './editor';
-import { batchEnergy, effect, power } from './stats';
+import { batchEnergy, drillPace, effect, power } from './stats';
 import { contains } from './plan';
 
 export const label = (g: Good) => badge(g) + esc(GOOD_INFO[g].name);
@@ -51,7 +53,11 @@ export function ores(rock: RockView, title = `<h3>${rock.kind === 'wreck' ? 'In 
           `<button type="button" class="ore" data-do="resource:${g}" aria-label="${esc(GOOD_INFO[g].name)}, ${live && stock ? stock[g] + ' units' : 'amount unknown'}"><span>${label(g)}</span><b>${live && stock ? stock[g] : '?'}</b></button>`,
       )
       .join('') || '<p>Rock only, no ore.</p>'
-  }${live ? '' : '<small>Out of sight. Fly closer to see how much there is.</small>'}`;
+  }${
+    live
+      ? ''
+      : `<small>${rock.due === undefined ? 'Out of sight.' : `It was drifting. Expected to rest here from ${displayTime(rock.due)} on, unless something pushes it.`} Fly closer to see how much there is.</small>`
+  }`;
 }
 export const placeName = (v: View, p: Place | null) => {
   if (!p) return '';
@@ -113,7 +119,7 @@ function roomReason(m: OwnModuleView, blocker: Blocker, ship?: OwnShipView) {
     const { label, detail } = explain(blocker);
     return { label, detail: detail + ' Use some goods, add storage, or set a limit under Advanced.' };
   }
-  if (m.type !== 'drill' || blocker.code !== 'outputFull') return explain(blocker);
+  if (!MODULES[m.type].drill || blocker.code !== 'outputFull') return explain(blocker);
   // Drill output floats beside the ship. There is no internal bin to unload.
   const label = 'Loose goods nearby';
   const advice =
@@ -141,7 +147,7 @@ export function status(m: OwnModuleView, ship?: OwnShipView) {
 }
 
 /** What a recipe takes and gives. Goods the ship has too little of stand out. */
-export function recipeOption(k: MadeGood, stock: Stock = {}): Option {
+export function recipeOption(k: MadeGood, stock: Stock = {}, change = 0): Option {
   const { inputs, output, seconds } = RECIPES[k];
   const name = GOOD_INFO[k].name;
   const needs = stockKinds(inputs);
@@ -151,8 +157,8 @@ export function recipeOption(k: MadeGood, stock: Stock = {}): Option {
     icon: badge(k),
     note: `<small class="makes">${needs
       .map((g) => `<span class="${(stock[g] ?? 0) < inputs[g]! ? 'coral' : ''}">${badge(g)}${inputs[g]}</span>`)
-      .join('')}${icon('next')}<span>${badge(k)}${output}</span></small><small class="time">${seconds} s</small>`,
-    say: `${name}. ${needs.map((g) => inputs[g] + ' ' + GOOD_INFO[g].name).join(', ')} make ${output} in ${seconds} seconds`,
+      .join('')}${icon('next')}<span>${badge(k)}${output}</span></small><small class="time">${seconds} s</small>${change ? `<small class="setup">${change} s to change</small>` : ''}`,
+    say: `${name}. ${needs.map((g) => inputs[g] + ' ' + GOOD_INFO[g].name).join(', ')} make ${output} in ${seconds} seconds${change ? `. The change takes ${change} seconds` : ''}`,
   };
 }
 
@@ -161,12 +167,13 @@ function factory(m: OwnModuleView, ship?: OwnShipView) {
   const tier = MODULES[m.type].fab!.tier;
   const choices = MADE.filter((g) => RECIPES[g].tier <= tier);
   const g = f.good;
-  return `<div class="row field"><span>Recipe</span>${pick('recipe', 'Recipe', [{ value: '', label: 'No recipe' }, ...choices.map((k) => recipeOption(k, ship?.cargo.stock))], g ?? '')}</div>
+  const longest = Math.max(0, ...choices.filter((k) => k !== g).map((k) => changeSeconds(f, k)));
+  return `<div class="row field"><span>Recipe</span>${pick('recipe', 'Recipe', [{ value: '', label: 'No recipe' }, ...choices.map((k) => recipeOption(k, ship?.cargo.stock, k === g ? 0 : changeSeconds(f, k)))], g ?? '')}</div>
     ${
       g
         ? `<p>${contents(RECIPES[g].inputs)} → ${RECIPES[g].output} ${GOOD_INFO[g].name.toLowerCase()} in ${RECIPES[g].seconds}s · ${batchEnergy(m.type, g)} energy</p>
     <small>${f.have} in stock or committed · ${fmt(f.rate)}/min · ${fmt(f.bestRate)}/min max</small>
-    <small>Changing recipes returns the ingredients. Time and energy spent are lost.</small>`
+    <small>${longest ? `Getting ready for another recipe takes ${longest} seconds. It makes nothing meanwhile. ` : ''}Changing returns the ingredients. Time and energy spent are lost.</small>`
         : '<small>A recipe runs for as long as there are ingredients and room in storage. You can set a limit under Advanced.</small>'
     }`;
 }
@@ -215,6 +222,8 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
   const passive = !d.floor && !d.energy;
   const packets = d.battery && energy ? Math.floor(energy.stored / PACKET) : 0;
   const does = effect(m.type);
+  const until = changingUntil(m) ?? 0,
+    changing = until > v.tick;
   const percent = fab?.batch ? Math.floor(progressAt(fab.batch, v.tick) * 100) : 0;
   const workers = Object.entries(v.bots).filter(([, b]) =>
     [b.from, b.to].some(
@@ -230,11 +239,12 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
   const toggle = button('power', m.on ? 'Switch off' : 'Switch on', 'power', m.on ? '' : 'go');
   // First what is going on and what to do about it, then the main control and what the room is for,
   // then what it holds and who works there. Fine tuning comes last.
-  return `${slot(status(m, own) + (off ? '<p>Switch on a reactor to restore power.</p>' : ''))}
+  return `${slot((changing && !reasonsOf(m).length ? '' : status(m, own)) + (off ? '<p>Switch on a reactor to restore power.</p>' : ''))}
+    ${slot(changing ? `<div class="row changing"><b>Getting ready${fab?.set ? ' for ' + GOOD_INFO[fab.set].name.toLowerCase() : ''}</b><b>${countdown(until, v.tick)}</b></div><small>It makes nothing until then.</small>` : '')}
     ${slot(steered && !m.on ? toggle : '')}
     <div class="wrap readings">
     ${does && ('weapon' in d || 'shield' in d || 'reactor' in d || 'battery' in d) ? `<b class="does">${does}</b>` : ''}
-    ${staff ? `<span><b>${icon('bot')}${staff.have}/${staff.need} staffed</b>${staff.coming ? ` · ${staff.coming} coming` : ''}</span>` : passive ? '' : '<span>No operator needed</span>'}
+    ${staff ? `<span><b>${icon('bot')}${'drill' in d && staff.have ? drillPace(staff.have, staff.need) : `${staff.have}/${staff.need} staffed`}</b>${staff.coming ? ` · ${staff.coming} coming` : ''}</span>` : passive ? '' : '<span>No operator needed</span>'}
     ${energy ? `<span><b>${badge('energy')}${fmt(energy.stored)}/${fmt(energy.capacity)}</b> ${d.battery ? '· ' + packets + (packets === 1 ? ' packet' : ' packets') : power(m.type, true)}${energy.incoming ? ' · ' + energy.incoming + ' coming' : ''}</span>` : ''}
     ${m.ready && m.ready > v.tick ? `<span>Reloads in ${fmt((m.ready - v.tick) / TICK_RATE)} s</span>` : ''}
     ${m.health < 100 ? `<b class="coral">${m.health}% intact</b>` : ''}</div>
@@ -300,4 +310,4 @@ export function systems(s: OwnShipView, first: string[] = []) {
       })
       .join('')}`;
 }
-export const cells = (n: number) => fmt(n / CELL) + ' cells';
+export const cells = (n: number) => fmt(n < 100 * CELL ? n / CELL : Math.round(n / CELL)) + ' cells';

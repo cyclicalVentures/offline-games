@@ -79,7 +79,7 @@ try {
 
     await marked().tap();
     const sheet = await p.locator('.sheet').innerText();
-    for (const part of [/race to a warp drive/i, /how to win/i, /one ship/, /all three running at the same time/i, /Warp energy core/i, /Hyperspace manifold/i, /Warp GNC/i, /8\s*Reactor core/i]) assert.match(sheet, part);
+    for (const part of [/race to a warp drive/i, /how to win/i, /one ship/, /all three running at the same time/i, /Warp energy core/i, /Hyperspace manifold/i, /Warp GNC/i, /24\s*Reactor core/i]) assert.match(sheet, part);
     await shot(p, name('tracker'));
     await tap(p, 'close');
     await tap(p, 'nextLesson');

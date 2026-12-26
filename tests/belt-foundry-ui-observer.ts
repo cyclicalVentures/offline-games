@@ -5,6 +5,8 @@ import type { Editor } from '../src/games/belt-foundry/ui/editor';
 import { Workshop } from '../src/games/belt-foundry/ui/workshop';
 import { frameOf } from '../src/games/belt-foundry/ui/tracking';
 import { LIFT } from '../src/games/belt-foundry/ui/manipulate';
+import { factoriesOf } from '../src/games/belt-foundry/ui/neutral';
+import { placeOf, tripsOf } from '../src/games/belt-foundry/ui/freight';
 import { signsOf } from '../src/games/belt-foundry/ui/signs';
 import { CELL, MODULES, boxOf, centreOf, explain, pivotOf, toHull, toWorld, type Cell, type ModuleType } from '../src/games/belt-foundry/shared';
 
@@ -97,6 +99,25 @@ const observe = {
       corps: Object.keys(view.corps).length,
     };
   },
+  /** Milliseconds for one picture, painted and all, with something and without it, turn and turn about. The middle of many. */
+  compare(toggle: (on: boolean) => void, rounds = 15, each = 4) {
+    const { scene, state } = game;
+    const pen = scene.el.getContext('2d')!;
+    const times: Record<'on' | 'off', number[]> = { on: [], off: [] };
+    for (let i = 0; i < rounds * 2; i++) {
+      toggle(!(i % 2));
+      const start = performance.now();
+      for (let k = 0; k < each; k++) {
+        scene.draw(state, start);
+        // Reading a point back waits until everything is painted.
+        pen.getImageData(0, 0, 1, 1);
+      }
+      times[i % 2 ? 'off' : 'on'].push((performance.now() - start) / each);
+    }
+    toggle(true);
+    const middle = (all: number[]) => +all.sort((a, b) => a - b)[all.length >> 1].toFixed(1);
+    return { with: middle(times.on), without: middle(times.off) };
+  },
   get view() {
     return game.view;
   },
@@ -172,7 +193,7 @@ const observe = {
         id: +id,
         type: m.type,
         state: m.status.state,
-        signs: signsOf(m),
+        signs: signsOf(m, game.view.tick),
         reasons: m.status.blockers.map((b) => ({ ...b, ...explain(b) })),
         ...screen('map', game.scene.cam.project(toWorld(pose, s.pivot, { x: centre.x * CELL, y: centre.y * CELL }))),
       };
@@ -195,6 +216,33 @@ const observe = {
   get focus() {
     const { focus } = game.state;
     return focus?.kind === 'ship' ? focus : undefined;
+  },
+  /** Where a place of the belt is on the screen. */
+  place(p: Cell) {
+    return screen('map', game.scene.cam.project(p));
+  },
+  /** Ships of nobody that stay where they are. */
+  get factories() {
+    return factoriesOf(game.view).map(({ id, name, x, y, makes }) => ({ id, name, x, y, makes }));
+  },
+  /** Where the first freighter is on the screen right now. */
+  freighter() {
+    const [trip] = tripsOf(game.view);
+    return trip && this.place(placeOf(trip, game.view.map, game.view.tick));
+  },
+  /** Puts it in the middle, at so many pixels a cell. */
+  lookAtFreighter(px: number) {
+    const [trip] = tripsOf(game.view);
+    if (trip) this.lookAtPlace(placeOf(trip, game.view.map, game.view.tick), px);
+    return trip?.id;
+  },
+  /** Puts a place of the belt in the middle, at so many pixels a cell. */
+  lookAtPlace({ x, y }: Cell, px: number) {
+    const { cam } = game.scene;
+    game.state.follow = false;
+    cam.center = { x, y };
+    cam.scale = px / CELL;
+    game.scene.draw(game.state, performance.now());
   },
   /** Puts a ship in the middle, or the own one, at so many pixels a cell. */
   lookAt(id: number | undefined, px: number) {

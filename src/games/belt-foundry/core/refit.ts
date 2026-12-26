@@ -22,6 +22,7 @@ import {
 } from '../shared';
 import { KINDS, bag, pour, total, type Bag } from './bag';
 import { chain, coreLeft, inReach, queueOf, reservedFor } from './building';
+import { begin, takenApart } from './changeover';
 import { claimsOf, freeAboard, freeIn, sources, wanting } from './claims';
 import { letGo, takeFrom } from './crew';
 import { record } from './events';
@@ -41,7 +42,7 @@ import {
 import { insideOf } from './industry';
 import { groundOf, lockGap, regroup } from './moves';
 import { notify } from './notices';
-import { blockedAt, isRock, shapeOf } from './physics';
+import { blockedAt, isRock, shapeOf, wallsOf } from './physics';
 import { spill } from './rocks';
 import { MAX_SHIPS, REBUILT, STILL } from './rules';
 import { emptyStacks, put, roomFor } from './store';
@@ -194,6 +195,7 @@ export function refit(state: State, hull: Hull, design: readonly DesignPart[]): 
   for (const ghost of hull.ghosts)
     if (!listed.has(ghost.id)) {
       change = true;
+      takenApart(state, state.corps[hull.owner], ghost);
       giveBack(state, hull, ghost.made, partCentre(hull, ghost));
     }
   const added: number[] = [];
@@ -220,8 +222,7 @@ function walled(state: State, hull: Hull, placed: Placed): boolean {
       x: ((cell % 64) + GRID_MIN + 0.5) * CELL,
       y: (Math.floor(cell / 64) + GRID_MIN + 0.5) * CELL,
     });
-    const { depot } = state.world;
-    if (distance(at.x, at.y, depot.x, depot.y) < depot.radius + CELL / 2) return true;
+    if (wallsOf(state.world).some((s) => distance(at.x, at.y, s.x, s.y) < s.radius + CELL / 2)) return true;
     for (const other of [...state.hulls, ...state.rocks]) {
       if (other === hull || (!isRock(other) && !(other as Hull).parts.length)) continue;
       const shape = shapeOf(other);
@@ -236,7 +237,10 @@ function walled(state: State, hull: Hull, placed: Placed): boolean {
 /** Forgets everything that is still planned. What was brought already floats free. */
 export function cancelRefit(state: State, hull: Hull): boolean {
   let any = hull.ghosts.length > 0;
-  for (const ghost of hull.ghosts) spill(state, partCentre(hull, ghost), ghost.made);
+  for (const ghost of hull.ghosts) {
+    takenApart(state, state.corps[hull.owner], ghost);
+    spill(state, partCentre(hull, ghost), ghost.made);
+  }
   hull.ghosts = [];
   for (const part of hull.parts) {
     if (part.move || part.leaving) any = true;
@@ -296,9 +300,12 @@ function apply(state: State, hull: Hull, going: Set<Part>, moving: Set<Part>): b
 
   const ground = groundOf(hull);
   const loose: { stock: Bag; at: Cell }[] = [];
-  for (const part of going) record(state, 'removed', hull, part);
   const corp = state.corps[hull.owner];
-  for (const part of going) part.made.forEach((n, g) => countIn(corp, 'returned', g, n));
+  for (const part of going) {
+    record(state, 'removed', hull, part);
+    takenApart(state, corp, part);
+    part.made.forEach((n, g) => countIn(corp, 'returned', g, n));
+  }
   for (const part of going) loose.push({ stock: takeApart(state, hull, part), at: partCentre(hull, part) });
   // What was just taken apart pays first, then the storage rooms.
   for (const ghost of fill) {
@@ -444,7 +451,7 @@ function become(state: State, hull: Hull, ghost: Ghost): { part: Part; over: Bag
   part.made = bag(bomOf(ghost.type, state.project));
   if (ghost.lost) part.hp = Math.ceil(part.hp * REBUILT);
   part.priority = ghost.priority;
-  if (part.fab && ghost.fab) Object.assign(part.fab, ghost.fab);
+  begin(state, state.corps[hull.owner], part, ghost.fab);
   if (part.store && ghost.allow) part.allow = [...ghost.allow];
   hull.parts.push(part);
   record(state, 'built', hull, part);

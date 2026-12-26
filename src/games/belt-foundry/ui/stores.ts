@@ -13,6 +13,7 @@ const BRIEF: Partial<Record<Good, string>> = {
   control: 'Control',
   truss: 'Truss',
   exchanger: 'Exchanger',
+  powerAssembly: 'Assembly',
   core: 'Core',
   nav: 'Nav array',
 };

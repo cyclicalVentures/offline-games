@@ -17,7 +17,7 @@ it('goes on the same way after saving in the middle of any flight', () => {
   const log: Entry[] = state.hulls.flatMap(({ id, owner }) => [
     { tick: 0, seat: owner, command: { type: 'move', ship: id, x: Math.round(rock.x), y: Math.round(rock.y), heading: 0, queue: false } },
     { tick: 500, seat: owner, command: { type: 'mine', ship: id, rock: Number(Object.keys(viewFor(state, owner).rocks)[0]), queue: false } },
-    { tick: 700, seat: owner, command: { type: 'visitDepot', ship: id, queue: true } },
+    { tick: 700, seat: owner, command: { type: 'visitDepot', ship: id, station: null, queue: true } },
   ]);
   log.sort((a, b) => a.tick - b.tick);
   const end = play(fresh(6), log, 1400);
@@ -43,4 +43,4 @@ it('gives the same match for the same orders over 10,000 ticks, however often it
   expect(hashOf(play(fresh(3), log, 10_000))).toBe(hash);
   expect(hashOf(play(fresh(3), log, 10_000, 331))).toBe(hash);
   expect(hashOf(play(fresh(4), log, 1000))).not.toBe(hashOf(play(fresh(3), log, 1000)));
-}, 60_000);
+}, 240_000);

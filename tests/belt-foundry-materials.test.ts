@@ -6,13 +6,13 @@ it('separates the distance to usable stock from what still has to be made', () =
   const ship = (steel: number) => ({
     own: true,
     cargo: { stock: { steel }, held: {}, incoming: { steel: 2 } },
-    near: { ships: [], depot: false },
+    near: { ships: [], station: null },
   });
   const view = {
     ships: { 1: ship(3), 2: ship(1) },
     me: {
       owned: { steel: 6 },
-      depot: { stock: {}, held: {} },
+      depot: { stations: [{ stock: {}, held: {} }] },
       orders: {},
       transfers: { 9: { from: 2, to: 1, carried: { steel: 2 } } },
     },
@@ -38,7 +38,7 @@ it('counts each inbound construction delivery once before looking for free stock
     modules: { 3: { lacks: { steel: 1 } }, 4: { lacks: { steel: 2 }, leaving: true } },
     shortfall: { steel: 5 },
     cargo: { stock: { steel: 3 }, held: {} },
-    near: { ships: [], depot: false },
+    near: { ships: [], station: null },
   } as unknown as OwnShipView;
   const v = { ships: { 1: s }, me: { owned: { steel: 6 } } } as unknown as View;
   expect(outstanding(s)).toEqual({ steel: 8 });

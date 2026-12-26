@@ -65,7 +65,7 @@ describe('bots', () => {
     const command = scene.part(hull, 'command');
     const operator = scene.state.corps[0].bots.find((b) => {
       const to = b.job?.to;
-      return b.job?.task === 'operate' && to && to !== 'depot' && 'part' in to && to.part === command.id;
+      return b.job?.task === 'operate' && to && 'part' in to && to.part === command.id;
     })!;
     scene.state.corps[0].bots = scene.state.corps[0].bots.filter((b) => b !== operator);
     const status = () => Object.values(scene.view().ships)[0];
@@ -79,7 +79,7 @@ describe('bots', () => {
   it('serve high priorities first', () => {
     const scene = new Scene();
     const hull = scene.hull();
-    scene.give(hull, { steel: 60, wire: 20 });
+    scene.give(hull, { wire: 20 });
     const row = Array.from({ length: 6 }, (_, i) => at('corridor', -5 + i, 3));
     expect(scene.add(hull, ...row, at('fab1', -5, 4), at('fab1', -3, 4))).toMatchObject({ ok: true });
     const [slow, fast] = hull.parts.filter((p) => p.fab);
@@ -122,16 +122,16 @@ describe('moving goods', () => {
     scene.strip(hull);
     scene.give(hull, { steel: 120 });
     Object.assign(hull, { x: 0, y: 60 * CELL });
-    scene.ok({ type: 'visitDepot', ship: hull.id, queue: false });
-    scene.until(() => scene.own(hull).near.depot && !hull.route.length, 900);
+    scene.ok({ type: 'visitDepot', ship: hull.id, station: null, queue: false });
+    scene.until(() => scene.own(hull).near.station === 0 && !hull.route.length, 900);
     scene.ok({ type: 'transfer', from: hull.id, to: 'depot', goods: { steel: 120 } });
-    scene.until(() => scene.state.accounts[0].stock[g('steel')] >= 15, 900);
+    scene.until(() => scene.state.accounts[0].stock[0][g('steel')] >= 15, 900);
     scene.ok({ type: 'move', ship: hull.id, x: 0, y: 160 * CELL, heading: null, queue: false });
-    scene.until(() => !scene.own(hull).near.depot, 900);
+    scene.until(() => scene.own(hull).near.station === null, 900);
     scene.run(200);
     expect(Object.values(scene.view().me.transfers)).toMatchObject([{ state: 'outOfRange' }]);
-    scene.ok({ type: 'visitDepot', ship: hull.id, queue: false });
-    scene.until(() => scene.state.accounts[0].stock[g('steel')] === 120, 3000);
+    scene.ok({ type: 'visitDepot', ship: hull.id, station: null, queue: false });
+    scene.until(() => scene.state.accounts[0].stock[0][g('steel')] === 120, 3000);
     scene.ok({ type: 'transfer', from: 'depot', to: hull.id, goods: { steel: 40 } });
     scene.until(() => scene.stock(hull, 'steel') === 40, 1500);
   });

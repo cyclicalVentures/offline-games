@@ -2,28 +2,34 @@ import type { Command, View } from '../../shared';
 import { perform } from '../orders';
 import { viewFor } from '../seat';
 import type { State } from '../state';
-import { build, recipes, scrap, settings, tidy } from './factory';
+import { build, filters, recipes, scrap, settings, strip } from './factory';
+import * as first from './first';
 import { escort, layOut } from './guard';
+import { give, isLate, refill } from './purse';
 import { newMind, survey, type Mind } from './survey';
 import { travel } from './travel';
-import { healthOf, war } from './war';
+import { healthOf, stations, war } from './war';
 
 export { newMind, type Mind };
 
 /**
  * Rivals play by the same rules as everybody else. They get the view of their
- * own seat, fog and all, and answer with the same commands a player gives. There
- * is one kind of rival and it has no advantage of any sort.
+ * own seat, fog and all, and answer with the same commands a player gives. In a new
+ * match there is one kind of rival, and it has no advantage of any sort.
  */
 
 /** Ticks between two looks at the view. */
 const LOOK = 20;
 
+/** Matches from before there was a second kind have rivals without the mark. They go on as they began. */
+const isNew = (mind: Mind | first.Mind): mind is Mind => 'brain' in mind;
+
 export function runRivals(state: State) {
   for (const corp of state.corps) {
     if (corp.human || corp.conceded || (state.tick + corp.seat * 7) % LOOK) continue;
-    const mind = (corp.mind ??= newMind()) as Mind;
-    for (const command of decide(viewFor(state, corp.seat), mind)) {
+    const mind = (corp.mind ??= newMind()) as Mind | first.Mind;
+    const view = viewFor(state, corp.seat);
+    for (const command of isNew(mind) ? decide(view, mind) : first.decide(view, mind)) {
       const answer = perform(state, corp.seat, command);
       if (command.type === 'refit' && !answer.ok && answer.code === 'obstructed') mind.blocked++;
       if (command.type === 'refit' && answer.ok) mind.blocked = 0;
@@ -36,21 +42,28 @@ export function runRivals(state: State) {
 
 /** All of a rival's judgement: its own view, its own memory, and nothing else. */
 export function decide(view: View, mind: Mind): Command[] {
+  refill(mind, view.tick);
   const s = survey(view, mind);
   if (!s) return [];
-  const off = scrap(s);
+  // The most urgent comes first. What there is no order left for is worked out again at the next look.
+  let off: Command[] | null = null;
+  const apart = give(mind, () => (off = scrap(s) ?? strip(s)) ?? []);
+  const fight = give(mind, () => war(s));
   // The main ship goes on with its work unless it is the one that fights.
-  const fight = war(s);
   const busy = mind.war?.ship === s.id;
   if (busy && !off) mind.strength = healthOf(s.ship);
-  return [
-    ...settings(s),
-    ...recipes(s),
-    // Two designs for one ship at a time would undo each other.
-    ...(off ?? tidy(s) ?? build(s)),
-    ...layOut(s),
-    ...fight,
-    ...(busy || off ? [] : travel(s)),
-    ...escort(s),
-  ];
+  if (busy || off) mind.duty.main = off ? 'take parts off' : 'fight';
+  const turned = filters(s);
+  const way = busy || off ? [] : give(mind, () => travel(s));
+  const second = give(mind, () => escort(s), 0);
+  // Two designs for one ship at a time would undo each other.
+  const rooms = off ? apart : give(mind, () => build(s));
+  const ship = give(mind, () => layOut(s));
+  const ready = give(mind, () => stations(s, busy), busy ? 0 : 1);
+  const last = [...turned, ...settings(s)];
+  const early = isLate(mind) ? give(mind, () => last, 1) : null;
+  const making = give(mind, () => recipes(s), 1);
+  const rest = early ?? give(mind, () => last, 2);
+  mind.purse.late = rest.length < last.length ? mind.purse.late || view.tick : 0;
+  return [...rest, ...ready, ...making, ...rooms, ...ship, ...fight, ...way, ...second];
 }

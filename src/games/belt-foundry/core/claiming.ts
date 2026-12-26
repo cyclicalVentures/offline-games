@@ -41,7 +41,7 @@ export function besideOf(state: State, hull: Hull, rock: Rock): Cell {
 /** Whether a ship is on the way to the wreck that it was told to take over. */
 const under = (hull: Hull) => hull.route.some((w) => w.kind === 'move' && w.target === hull.claim);
 export const sent = (corp: Corp, rock: number) =>
-  corp.bots.some(({ job }) => job?.task === 'claim' && job.to !== 'depot' && 'rock' in job.to && job.to.rock === rock);
+  corp.bots.some(({ job }) => job?.task === 'claim' && 'rock' in job.to && job.to.rock === rock);
 
 /**
  * A bot got in, so the wreck is a ship of its company from this moment on. Every room is as it was found, and nothing

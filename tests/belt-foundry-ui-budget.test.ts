@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { CELL, GOODS, MODULES, MODULE_TYPES, bomOf, type Good, type ModuleType, type Stock } from '../src/games/belt-foundry/shared';
+import { CELL, GOODS, MODULES, BUILDABLE, bomOf, type Good, type ModuleType, type Stock } from '../src/games/belt-foundry/shared';
 import { cargoOf } from '../src/games/belt-foundry/core/hull';
 import { put } from '../src/games/belt-foundry/core/store';
 import { budget, fundsOf, lacking } from '../src/games/belt-foundry/ui/parts';
@@ -26,22 +26,22 @@ const add = (p: Plan, ...types: ModuleType[]) =>
 describe('what a part still lacks', () => {
   it('is counted against free goods in reach, one card at a time', () => {
     const { h, c, plan, card } = bench();
-    // The start: 40 steel, 20 wire, 10 polymer, 8 wafer.
-    expect(fundsOf(c.view(), h.id).near).toEqual({ steel: 40, wire: 20, polymer: 10, wafer: 8 });
+    // The start: 80 steel, 20 wire, 10 polymer, 8 wafer.
+    expect(fundsOf(c.view(), h.id).near).toEqual({ steel: 80, wire: 20, polymer: 10, wafer: 8 });
     const p = plan();
     expect(card(p, 'fab1')).toEqual({ missing: [], bring: [] });
     expect(card(p, 'cannon')).toEqual({ missing: [['motor', 4]], bring: [] });
-    expect(card(p, 'heavyCannon')).toEqual({ missing: [['truss', 8], ['motor', 12]], bring: [] });
+    expect(card(p, 'heavyCannon')).toEqual({ missing: [['truss', 4], ['motor', 6], ['radar', 4], ['powerAssembly', 2]], bring: [] });
   });
   it('counts what is already on the grid only once, and gives it back when that goes again', () => {
     const { plan, card } = bench();
     const p = plan();
     add(p, 'fab1', 'fab1');
-    // Two take 32 of the 40 steel and 16 of the 20 wire.
-    expect(card(p, 'fab1')).toEqual({ missing: [['steel', 8], ['wire', 4]], bring: [] });
+    // Two take 32 of the 80 steel and 16 of the 20 wire.
+    expect(card(p, 'fab1')).toEqual({ missing: [['wire', 4]], bring: [] });
     add(p, 'fab1');
-    // The third is short already. The next one lacks its own 16, not the debt of the others too.
-    expect(card(p, 'fab1')).toEqual({ missing: [['steel', 16], ['wire', 8]], bring: [] });
+    // The third is short already. The next one lacks its own 8, not the debt of the others too.
+    expect(card(p, 'fab1')).toEqual({ missing: [['wire', 8]], bring: [] });
     p.history(true);
     p.history(true);
     expect(card(p, 'fab1')).toEqual({ missing: [], bring: [] });
@@ -58,11 +58,12 @@ describe('what a part still lacks', () => {
   });
   it('tells what is elsewhere from what nobody has', () => {
     const { c, h, plan, card } = bench();
-    c.state.accounts[0].stock[g('motor')] += 3;
+    c.state.accounts[0].stock[0][g('motor')] += 3;
     c.state.ledger.start[g('motor')] += 3;
+    c.state.ledger.stations[0].start[g('motor')] += 3;
     Object.assign(h, { x: 500 * CELL });
     const p = plan();
-    expect(c.own(h).near.depot).toBe(false);
+    expect(c.own(h).near.station).toBeNull();
     expect(card(p, 'cannon')).toEqual({ missing: [['motor', 1]], bring: [['motor', 3]] });
     c.check();
   });
@@ -107,8 +108,8 @@ describe('the parts list', () => {
     const { spare } = budget(v, h.id, plan());
     const html = tree(v, everything, undefined, spare);
     const all = cards(html);
-    expect(Object.keys(all)).toHaveLength(MODULE_TYPES.length);
-    for (const t of MODULE_TYPES) {
+    expect(Object.keys(all)).toHaveLength(BUILDABLE.length);
+    for (const t of BUILDABLE) {
       const need: Stock = bomOf(t, v.project);
       const lack = GOODS.filter((x) => (need[x] ?? 0) > (spare.near[x] ?? 0));
       expect([t, all[t].short]).toEqual([t, lack.length > 0]);

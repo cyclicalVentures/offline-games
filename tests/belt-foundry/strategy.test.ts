@@ -2,16 +2,18 @@ import { describe, expect, it, vi } from 'vitest';
 import { CELL, addStock, bomOf, isProject, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
 import { pour } from '../../src/games/belt-foundry/core/bag';
 import { newMind, type Mind } from '../../src/games/belt-foundry/core/rivals';
-import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
+import { FRONTS, shipWith } from '../../src/games/belt-foundry/core/rivals/design';
+import { GROWTH, shipAfter } from '../../src/games/belt-foundry/core/rivals/growth';
 import { GUARD } from '../../src/games/belt-foundry/core/rivals/guard';
 import { makeAsteroid, oreIn } from '../../src/games/belt-foundry/core/rocks';
 import { streamSeed } from '../../src/games/belt-foundry/core/random';
 import { hullsOf } from '../../src/games/belt-foundry/core/hull';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
-import { Scene, UNARMED } from './scene';
+import { Scene } from './scene';
 
 vi.setConfig({ testTimeout: 30_000 });
-const grown = (steps: number): Placed[] => [...UNARMED.modules, ...GROWTH.slice(0, steps).flatMap((s) => s.modules)];
+/** The ship a rival has after so many steps of its plan. The first ship is not one of them. */
+const grown = (steps: number): Placed[] => shipAfter(GROWTH.slice(0, steps + 1));
 
 /** A rival alone in the open with one ship of this design, and the rocks it is given. */
 function alone(modules: Placed[], cargo: Stock, rocks: { x: number; y: number; ore: Stock; radius?: number }[] = [], y = 330) {
@@ -67,7 +69,9 @@ describe('selling what is left over', () => {
 });
 
 describe('a second ship', () => {
-  const bill = GUARD.modules.reduce((sum, m) => addStock(sum, bomOf(m.type, { bom: {} as never })), {} as Stock);
+  /** Only a ship that has every gun and all the armor it can have gets company. */
+  const full = shipWith(FRONTS.length - 1);
+  const bill = GUARD.modules.reduce((sum, m) => addStock(sum, bomOf(m.type, { bom: {} as never, prices: 2 })), {} as Stock);
   const plenty: Stock = { ...addStock({ ...bill }, bill), steel: 260 };
   const rocks = [
     { x: 34, y: 330, ore: { iron: 5, carbon: 2 }, radius: 13 },
@@ -78,7 +82,7 @@ describe('a second ship', () => {
     { x: -60, y: 270, ore: { copper: 5, silica: 3 }, radius: 13 },
   ];
   it('is laid out beside the first after somebody shot at it, built by bots, and stays near', () => {
-    const { scene, state, ship, mind } = alone(grown(13), plenty, rocks);
+    const { scene, state, ship, mind } = alone(full, plenty, rocks);
     scene.run(40);
     expect(others(scene, ship)).toEqual([]);
     mind().feuds = { 0: state.tick };
@@ -86,7 +90,8 @@ describe('a second ship', () => {
     const [guard] = others(scene, ship);
     // It begins as a plan, and every piece of it comes out of the first ship.
     expect(guard.foundation || guard.parts.length < GUARD.modules.length).toBe(true);
-    scene.until(() => !guard.foundation && guard.parts.length === GUARD.modules.length, 2400);
+    scene.until(() => !guard.foundation && !guard.ghosts.length, 2400);
+    expect(guard.parts.length).toBe(GUARD.modules.length);
     expect(mind().guards).toBe(1);
     scene.until(() => scene.stock(guard, 'steel') >= 20, 1800);
     scene.run(1200);
@@ -96,11 +101,31 @@ describe('a second ship', () => {
     expect(others(scene, ship)).toEqual([guard]);
   });
 
+  it('gets finished wherever it is laid out', () => {
+    // Its bots have to find the way out as soon as they live there, whatever was brought first.
+    for (const far of [34, 37, 40, 43]) {
+      const scene = new Scene({ players: 1 });
+      const yard = scene.ship(grown(13), { cargo: addStock({ ...bill }, { steel: 60 }) });
+      Object.assign(yard, { x: 0, y: 330 * CELL, heading: 0, collect: false });
+      scene.ok({ type: 'buildShip', near: yard.id, x: far * CELL, y: 330 * CELL, heading: 0, blueprint: GUARD });
+      const fresh = hullsOf(scene.state, 0).at(-1)!;
+      scene.until(() => !fresh.ghosts.length, 1800);
+    }
+  });
+
+  it('is not built as long as more guns or armor on the first one do more for less', () => {
+    const { scene, state, ship, mind } = alone(grown(13), plenty, rocks);
+    mind().feuds = { 0: state.tick };
+    scene.run(1200);
+    expect(others(scene, ship)).toEqual([]);
+    expect(ship.parts.length + ship.ghosts.length).toBeGreaterThan(grown(13).length);
+  });
+
   it('is not built without a reason, nor when the ore for it would be missing for the project', () => {
-    const calm = alone(grown(13), plenty, [...rocks, { x: 0, y: 420, ore: { ice: 5, carbon: 1 }, radius: 12 }]);
+    const calm = alone(full, plenty, [...rocks, { x: 0, y: 420, ore: { ice: 5, carbon: 1 }, radius: 12 }]);
     calm.scene.run(1500);
     expect(others(calm.scene, calm.ship)).toEqual([]);
-    const poor = alone(grown(13), { steel: 40 }, rocks.slice(1, 2));
+    const poor = alone(full, { steel: 40 }, rocks.slice(1, 2));
     poor.scene.run(40);
     poor.mind().feuds = { 0: poor.state.tick };
     poor.scene.run(1500);
@@ -111,15 +136,16 @@ describe('a second ship', () => {
 describe('the last few units', () => {
   it('come off the ship itself when no rock has them, and the project gets done', () => {
     const { scene, state, ship, mind } = alone(grown(15), {}, []);
-    const last = GROWTH[15].modules.find((m) => isProject(m.type))!;
+    const last = GROWTH[16].modules.find((m) => isProject(m.type))!;
     const need = addStock({}, bomOf(last.type, state.project));
-    // All of it is aboard but for the corridor to it.
+    // All of it is aboard but for two units.
+    addStock(need, { control: -2 });
     scene.give(ship, need);
     mind().shut = 1e9;
     const before = ship.parts.length;
     scene.until(() => mind().scrapped.length, 1200);
     scene.until(() => ship.parts.some((p) => p.type === last.type), 3000);
-    expect(ship.parts.length).toBeLessThan(before + GROWTH[15].modules.length);
+    expect(ship.parts.length).toBeLessThanOrEqual(before);
     scene.until(() => state.result, 1200);
     expect(state.result!.winners).toEqual([0]);
   });

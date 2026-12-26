@@ -691,6 +691,17 @@
   width: 13px;
   height: 13px;
 }
+.bf .picker [role='option']:has(.setup) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+/* Under the name, in every row. */
+.bf .picker .setup {
+  flex: 0 0 100%;
+  padding-left: 31px;
+  margin-top: -3px;
+  color: var(--sky);
+}
 .bf .picker .time {
   width: 34px;
   text-align: right;

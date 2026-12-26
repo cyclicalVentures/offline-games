@@ -24,6 +24,8 @@ export const PATIENCE = ticks(3);
 export const LOW = 0.25;
 /** Seconds that a packet of energy is on its way, more or less. What a room uses in that time may be on its way at once. */
 export const TRIP = 6;
+/** Packets a room may ask for in one go. One hit of a cannon takes four of them out of a shield. */
+export const TOGETHER = 4;
 /** Operators stay this long after their module last had something to do. */
 export const LINGER = ticks(8);
 /** Ticks of work for each point of strength a bot gives back to a damaged module, and how many in one go. */
@@ -87,17 +89,14 @@ export const SLIDE = 18 * CELL;
 export const HELD = { wait: ticks(12), far: 3 * CELL, still: ticks(20) };
 
 // World
-export const MAP_RADIUS = 1000 * CELL;
-export const HOME_RING = 600 * CELL;
-export const HOME_RADIUS = 110 * CELL;
 export const DEPOT = { x: 0, y: 0, radius: 22 * CELL, safe: 100 * CELL };
 export const FOG_TILE = 50 * CELL;
 
 // Exchange
 export const START_CASH = 600 * CREDIT;
 export const DEPOT_CAPACITY = 400;
-/** Aboard every starting ship. Enough for a first fabricator without buying anything. */
-export const START_CARGO: Stock = { steel: 40, wire: 20, polymer: 10, wafer: 8 };
+/** Aboard every starting ship. Enough for a first fabricator without buying anything, and the steel for a Fabricator II. */
+export const START_CARGO: Stock = { steel: 80, wire: 20, polymer: 10, wafer: 8 };
 /** The practice game: its safe zone is small, and the target waits outside it. */
 export const PRACTICE_ZONE = 40 * CELL;
 export const PRACTICE_RANGE = 85 * CELL;
@@ -110,8 +109,17 @@ export const EXPANSIONS: readonly { cost: Stock; adds: number }[] = [
 ];
 
 // Rocks. Radius in cells, share of ore cells, and what the ore is.
-/** Rocks around every start, by distance from the middle of the zone. The same for everyone. */
-export const HOME: readonly { ore: Partial<Record<RawGood, number>>; radius: number; share: number; far: number }[] = [
+export interface HomeRock {
+  ore: Partial<Record<RawGood, number>>;
+  radius: number;
+  share: number;
+  /** From the middle of the zone. */
+  far: number;
+  /** Bare rock around all of the ore, in cells. */
+  shell?: number;
+}
+/** Rocks around every start. The same for everyone. */
+const FIRST_HOME: readonly HomeRock[] = [
   // Iron and carbon together, so that the first stop is enough for steel.
   { ore: { iron: 3, carbon: 1 }, radius: 7.5, share: 0.44, far: 34 * CELL },
   { ore: { carbon: 1 }, radius: 6.5, share: 0.42, far: 44 * CELL },
@@ -120,21 +128,137 @@ export const HOME: readonly { ore: Partial<Record<RawGood, number>>; radius: num
   { ore: { ice: 1 }, radius: 4.5, share: 0.4, far: 60 * CELL },
   { ore: { silica: 1, copper: 1 }, radius: 6, share: 0.36, far: 80 * CELL },
 ];
-/** Rich regions. Every match has each of them `copies` times, scaled with the table. */
-export const FIELDS: readonly {
+export interface Field {
   ore: Partial<Record<RawGood, number>>;
   rocks: number;
   radius: [number, number];
   share: number;
   /** Distance from the middle of the belt, as a share of its radius. */
   ring: [number, number];
-}[] = [
+  /** Bare rock around all of the ore, in cells. */
+  shell?: number;
+}
+/** Rich regions. Every match has each of them `copies` times, scaled with the table. */
+const FIELDS: readonly Field[] = [
   { ore: { iron: 5, carbon: 2 }, rocks: 7, radius: [7, 12], share: 0.42, ring: [0.68, 0.9] },
   { ore: { copper: 5, silica: 3 }, rocks: 7, radius: [6, 11], share: 0.42, ring: [0.68, 0.9] },
   { ore: { carbon: 4, silica: 3, ice: 1 }, rocks: 7, radius: [6, 11], share: 0.4, ring: [0.62, 0.88] },
   { ore: { ice: 5, copper: 1 }, rocks: 5, radius: [5, 9], share: 0.4, ring: [0.3, 0.55] },
   { ore: { iron: 3, copper: 2, silica: 2, carbon: 2 }, rocks: 6, radius: [5, 9], share: 0.34, ring: [0.2, 0.42] },
 ];
+/**
+ * What a new match is laid out from. Nothing reads it later on: the size of the belt, the zones and
+ * the rocks are part of the match, so one that is running keeps those it began with.
+ */
+export interface MapPlan {
+  radius: number;
+  /** Distance of the starts from the middle. */
+  ring: number;
+  /** Radius of the protected zone around a start. */
+  zone: number;
+  home: readonly HomeRock[];
+  fields: readonly Field[];
+  /** Room between a protected area and every rock but those of a start. These rocks keep it for good, whatever pushes them. */
+  off?: number;
+  /** Two stations opposite each other on a ring, in place of one in the middle. */
+  stations?: {
+    ring: number;
+    safe: number;
+    /** By the number of companies: how far round from the first start the first station is, as a part of a full turn. */
+    turn: readonly number[];
+  };
+  /** The rich ground in the middle, without a station. `rare`: rocks with stellium there for each one outside. */
+  middle?: { reach: number; fields: readonly Omit<Field, 'ring'>[]; rare: number };
+  /** It stands right in the middle, solid as far as `radius`, and its bolts go as far as `reach`. */
+  quasar?: { radius: number; reach: number };
+  /** Bare rock around stellium, in cells, also around the kind that drifts in later. */
+  shells?: { rare: number };
+  /** Layouts are compared by the shared ore this near to each start. Without it, by all of it. */
+  near?: number;
+  /** Ground everybody wants, between each start and its neighbours, beside the way to the depot. */
+  between?: {
+    /** For every start: those on one side of it, and those on the other. */
+    rocks: readonly [readonly Omit<HomeRock, 'far'>[], readonly Omit<HomeRock, 'far'>[]];
+    /** How far apart the rocks of a group lie. */
+    wide: number;
+    /** From a start to the middle of a group, beside the way to a station on that side. */
+    first?: number;
+    /** With one station in the middle: from the straight way to it to the middle of a group, and at least this far out. */
+    beside?: number;
+    out?: number;
+    /**
+     * Other ore for these rocks, in the order of `rocks`, so that starts beside each other have different things to
+     * spare: the first list for the first start, and so on round the belt. Every rock keeps its place, its size
+     * and what it is worth, so dearer ore means less of it. Without it every start has the same.
+     */
+    mixes?: readonly (readonly Partial<Record<RawGood, number>>[])[];
+  };
+}
+/**
+ * From the border of a protected area to the nearest edge of a rock from outside: the longest reach of a
+ * drill and half of a large ship, so that nobody digs out there from where they cannot be shot at.
+ */
+export const KEEP_OFF = 40 * CELL;
+/** The practice game, and every match that began before the belt got smaller. */
+export const FIRST_MAP: MapPlan = { radius: 1000 * CELL, ring: 600 * CELL, zone: 110 * CELL, home: FIRST_HOME, fields: FIELDS };
+/** Rocks around every start in the smaller belt: enough for a first factory and a radar, not for the project. */
+const HOME: readonly HomeRock[] = [
+  { ore: { iron: 3, carbon: 1 }, radius: 5.8, share: 0.41, far: 30 * CELL },
+  { ore: { carbon: 3, ice: 1 }, radius: 4.6, share: 0.4, far: 40 * CELL },
+  { ore: { copper: 2, silica: 3 }, radius: 5.2, share: 0.42, far: 48 * CELL },
+];
+/** Bare rock around ore, in cells: the better the ore, the more of it. */
+const SHELL = { carbon: 1, copper: 2, rich: 3, rare: 4 };
+/**
+ * Basic ore outside, where the companies start, and the best ground in the middle, around the quasar, open to everyone.
+ * Two stations stand opposite each other on a ring between the two. They are turned so that the way to the nearest one is
+ * as equal as it can be: the same for two and for four companies, and not for the other numbers.
+ */
+export const MAP: MapPlan = {
+  radius: 750 * CELL,
+  ring: 540 * CELL,
+  zone: 75 * CELL,
+  home: HOME,
+  fields: [
+    { ore: { iron: 5, carbon: 2 }, rocks: 7, radius: [7, 12], share: 0.42, ring: [0.5, 0.88] },
+    { ore: { carbon: 4, silica: 3, ice: 1 }, rocks: 7, radius: [6, 11], share: 0.4, ring: [0.5, 0.88], shell: SHELL.carbon },
+    { ore: { ice: 5, copper: 1 }, rocks: 5, radius: [5, 9], share: 0.4, ring: [0.45, 0.85] },
+    { ore: { copper: 5, silica: 3 }, rocks: 5, radius: [5, 8], share: 0.4, ring: [0.5, 0.85], shell: SHELL.copper },
+  ],
+  off: KEEP_OFF,
+  near: 350 * CELL,
+  stations: { ring: 270 * CELL, safe: 50 * CELL, turn: [0, 1 / 6, 1 / 4, 0, 3 / 8, 0, 0, 0, 1 / 16] },
+  middle: {
+    reach: 150 * CELL,
+    rare: 0.65,
+    fields: [
+      { ore: { copper: 5, silica: 3, stellium: 1 }, rocks: 4, radius: [7, 10], share: 0.52, shell: SHELL.rich },
+      { ore: { copper: 3, silica: 3, stellium: 1 }, rocks: 4, radius: [7, 10], share: 0.52, shell: SHELL.rich },
+    ],
+  },
+  // As far as the rich ground, and not as far as the stations.
+  quasar: { radius: 12 * CELL, reach: 150 * CELL },
+  shells: { rare: SHELL.rare },
+  // What used to lie in the zones, now on both sides of the way in from each start.
+  between: {
+    rocks: [
+      [
+        { ore: { iron: 3, carbon: 1 }, radius: 7.5, share: 0.44 },
+        { ore: { carbon: 1 }, radius: 5, share: 0.42 },
+      ],
+      [
+        { ore: { copper: 1, silica: 1 }, radius: 7.2, share: 0.44, shell: SHELL.copper },
+        { ore: { carbon: 1, ice: 1 }, radius: 5.2, share: 0.44 },
+      ],
+    ],
+    wide: 34 * CELL,
+    first: 170 * CELL,
+  },
+};
+/** Bolts from the quasar in a second, and what one does to the room it strikes. */
+export const BOLT = { rate: 14, damage: 55 };
+/** Shields are manned and filled this far before the first bolt can come. */
+export const BRACE = 45 * CELL;
 /** Stellium lies on its own, in the middle of ordinary rock. */
 export const RARE = { rocks: 6, radius: [6, 8] as [number, number], share: 0.12, ring: [0.45, 0.85] as [number, number] };
 export const WRECKS: readonly Stock[] = [
@@ -187,6 +311,7 @@ export const MAKERS: readonly { cash: number; capacity: number; spread: number; 
       battery: 14,
       radar: 8,
       exchanger: 14,
+      powerAssembly: 8,
     },
   },
 ];
@@ -217,4 +342,4 @@ export const CONTRACTS = {
 };
 
 /** Bump with any change that makes the same commands lead to another match. */
-export const RULES_VERSION = 25;
+export const RULES_VERSION = 26;

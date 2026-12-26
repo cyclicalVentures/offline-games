@@ -14,7 +14,7 @@ export const GROUPS = [
   'project',
 ] as const;
 export type ModuleGroup = (typeof GROUPS)[number];
-export type Family = 'Cannons' | 'Beams' | 'Shields' | 'Thrusters';
+export type Family = 'Cannons' | 'Beams' | 'Shields' | 'Thrusters' | 'Drills' | 'Reactors';
 export const GROUP_NAMES: Readonly<Record<ModuleGroup, string>> = {
   structure: 'Structure',
   command: 'Command',
@@ -57,7 +57,7 @@ export interface ModuleDef {
    * Absent: solid, bots serve it from the corridor beside it. Only corridors lead on.
    */
   floor?: 'room' | 'machine';
-  /** Where its operators stand. It works only while a bot stands on every one of them. */
+  /** Where its operators stand. It works only while a bot stands on every one of them, but for a drill, see there. */
   posts?: readonly Spot[];
   /**
    * So many cells in front of its front edge must stay empty, over its whole width: before a
@@ -75,10 +75,11 @@ export interface ModuleDef {
   /** Each slot holds one good. */
   storage?: { slots: number; size: number };
   fab?: { tier: Tier };
+  /** It works with one bot already, and quicker with each more. With half of its crew it is half as fast and takes half the energy. */
   drill?: {
     /** World units from its front edge. */
     range: number;
-    /** Ticks to clear one cell of rock, and to break one ore chunk loose. */
+    /** Ticks that a full crew takes to clear one cell of rock, and to break one ore chunk loose. */
     rock: number;
     ore: number;
   };
@@ -87,6 +88,8 @@ export interface ModuleDef {
   /** Flywheels that turn the ship without pushing it anywhere. In mass units times cells squared a second squared. */
   gyro?: number;
   sight?: number;
+  /** The same while it has no bot or no energy, but is whole and switched on. */
+  idleSight?: number;
   weapon?: Weapon;
   /**
    * Stops shots that cross its edge from outside. `arc` is how far it covers to either side of where its
@@ -119,7 +122,7 @@ export const isBeam = (t: ModuleType) => MODULES[t].weapon?.kind === 'beam';
 const sweep = (degrees: number) => Math.round((degrees * TURN) / 720);
 /** Once round. */
 export const ALL_ROUND = TURN / 2;
-/** How far a ship sees without a working radar or command module. */
+/** How far a ship sees with nothing better: no command module, or one that is broken or switched off. */
 export const BARE_SIGHT = 45 * CELL;
 
 /** What one unit of cargo weighs, next to the masses below. */
@@ -184,13 +187,14 @@ const catalogue = {
     integrity: 220,
     floor: 'room',
     posts: [{ x: 1.4, y: 1 }],
-    energy: { store: 300, use: 3 },
+    energy: { store: 225, use: 3 },
     gyro: 600,
-    sight: cells(110),
+    sight: cells(150),
+    idleSight: cells(80),
   },
   radar: {
     name: 'Radar',
-    about: 'Sees more than twice as far as a command module.',
+    about: 'Sees much farther than a command module.',
     group: 'command',
     w: 1,
     h: 1,
@@ -199,7 +203,7 @@ const catalogue = {
     integrity: 80,
     floor: 'machine',
     posts: [{ x: 0.5, y: 0.5 }],
-    energy: { store: 200, use: 6 },
+    energy: { store: 150, use: 6 },
     sight: cells(260),
   },
   quarters: {
@@ -218,6 +222,7 @@ const catalogue = {
     name: 'Reactor',
     about: 'Makes energy for free. Bots carry it to every module that needs it.',
     group: 'power',
+    family: 'Reactors',
     w: 2,
     h: 2,
     bom: { steel: 16, wire: 8, coolant: 6 },
@@ -226,6 +231,20 @@ const catalogue = {
     floor: 'machine',
     posts: [{ x: 0.6, y: 1 }],
     reactor: { output: 90, store: 1500 },
+  },
+  bigReactor: {
+    name: 'Power core',
+    about: 'Makes more energy than two reactors in nearly the same space, with one operator. But bots fetch all of it from one place, and one hit takes all of it.',
+    group: 'power',
+    family: 'Reactors',
+    w: 3,
+    h: 3,
+    bom: { steel: 20, exchanger: 8, battery: 6, control: 4, powerAssembly: 4 },
+    mass: 40,
+    integrity: 480,
+    floor: 'machine',
+    posts: [{ x: 0.42, y: 0.9 }],
+    reactor: { output: 240, store: 4000 },
   },
   batteryRoom: {
     name: 'Battery room',
@@ -255,7 +274,7 @@ const catalogue = {
     mass: 6,
     integrity: 130,
     clear: 2,
-    energy: { store: 300, use: 20 },
+    energy: { store: 225, use: 20 },
     thrust: { main: 130, side: 50 },
   },
   mediumThruster: {
@@ -270,7 +289,7 @@ const catalogue = {
     mass: 26,
     integrity: 360,
     clear: 3,
-    energy: { store: 1500, use: 100 },
+    energy: { store: 1125, use: 100 },
     thrust: { main: 600, side: 140 },
   },
   largeThruster: {
@@ -281,27 +300,53 @@ const catalogue = {
     size: 'Large',
     w: 4,
     h: 3,
-    bom: { steel: 64, wire: 32, truss: 16, motor: 12 },
+    bom: { steel: 64, wire: 24, truss: 12, motor: 8, exchanger: 4, powerAssembly: 4 },
     mass: 64,
     integrity: 700,
     clear: 4,
-    energy: { store: 3600, use: 280 },
+    energy: { store: 2700, use: 280 },
     thrust: { main: 1560, side: 240 },
   },
   drill: {
-    name: 'Drill',
-    about: 'Cuts into the nearest rock or wreck in front of it. Ore floats out, and bots bring it in through an airlock.',
+    name: 'Drill I',
+    about: 'Cuts into the nearest rock or wreck in front of it. Ore floats out, and bots bring it in through an airlock. One bot can run it, two are twice as fast.',
     group: 'mining',
+    family: 'Drills',
     w: 2,
     h: 2,
     bom: { steel: 12, wire: 6 },
     mass: 12,
     integrity: 200,
     floor: 'machine',
-    posts: [{ x: 0.6, y: 1 }],
+    posts: [
+      { x: 0.36, y: 0.4 },
+      { x: 0.36, y: 1.6 },
+    ],
     clear: 1,
-    energy: { store: 300, use: 15 },
+    energy: { store: 225, use: 15 },
     drill: { range: cells(14), rock: 6, ore: 18 },
+  },
+  /** Three times as fast in bare rock as the small one with twice the bots, and not quite twice as fast in ore. */
+  bigDrill: {
+    name: 'Drill II',
+    about: 'Goes through bare rock three times as fast as a Drill I and reaches farther, for ore under a thick shell. One bot can run it, and each more makes it faster, up to four.',
+    group: 'mining',
+    family: 'Drills',
+    w: 3,
+    h: 3,
+    bom: { steel: 28, truss: 8, motor: 6 },
+    mass: 34,
+    integrity: 420,
+    floor: 'machine',
+    posts: [
+      { x: 0.4, y: 0.42 },
+      { x: 0.4, y: 2.58 },
+      { x: 1.36, y: 0.42 },
+      { x: 1.36, y: 2.58 },
+    ],
+    clear: 2,
+    energy: { store: 525, use: 45 },
+    drill: { range: cells(21), rock: 2, ore: 10 },
   },
   fab1: {
     name: 'Fabricator I',
@@ -314,7 +359,7 @@ const catalogue = {
     integrity: 220,
     floor: 'machine',
     posts: [{ x: 1, y: 1.6 }],
-    energy: { store: 300, use: 12 },
+    energy: { store: 225, use: 12 },
     fab: { tier: 1 },
   },
   fab2: {
@@ -323,7 +368,7 @@ const catalogue = {
     group: 'industry',
     w: 3,
     h: 2,
-    bom: { steel: 20, wire: 10, polymer: 8, wafer: 8 },
+    bom: { steel: 60, wire: 30, polymer: 18, wafer: 18 },
     mass: 22,
     integrity: 300,
     floor: 'machine',
@@ -331,10 +376,28 @@ const catalogue = {
       { x: 0.8, y: 1.6 },
       { x: 2.2, y: 1.6 },
     ],
-    energy: { store: 400, use: 18 },
+    energy: { store: 300, use: 18 },
     fab: { tier: 2 },
   },
   fab3: {
+    name: 'Fabricator III',
+    about: 'Makes power assemblies and radar for heavy rooms, and reactor cores and navigation arrays for the warp drive. It can make everything below that too.',
+    group: 'industry',
+    w: 4,
+    h: 3,
+    bom: { steel: 24, truss: 24, control: 20, motor: 16, exchanger: 8 },
+    mass: 34,
+    integrity: 560,
+    floor: 'machine',
+    posts: [
+      { x: 1, y: 2.55 },
+      { x: 2.2, y: 2.55 },
+    ],
+    energy: { store: 900, use: 80 },
+    fab: { tier: 3 },
+  },
+  /** As it was until 0.15, see `OLD_ROOMS`. */
+  oldFab3: {
     name: 'Fabricator III',
     about: 'Makes radar, reactor cores and navigation arrays for the warp drive, and everything below that.',
     group: 'industry',
@@ -399,7 +462,7 @@ const catalogue = {
     size: 'Heavy',
     w: 3,
     h: 2,
-    bom: { steel: 40, truss: 8, motor: 12 },
+    bom: { steel: 40, truss: 4, motor: 6, radar: 4, powerAssembly: 2 },
     mass: 28,
     integrity: 450,
     floor: 'machine',
@@ -446,7 +509,7 @@ const catalogue = {
     size: 'Heavy',
     w: 3,
     h: 2,
-    bom: { steel: 16, control: 12, battery: 20 },
+    bom: { steel: 16, battery: 14, radar: 4, powerAssembly: 4 },
     mass: 24,
     integrity: 370,
     floor: 'machine',
@@ -483,7 +546,7 @@ const catalogue = {
   },
   shield: {
     name: 'Light shield',
-    about: 'Spends stored energy to stop shots that come from the side it faces. It takes two reactors to keep one going against a cannon.',
+    about: 'Spends stored energy to stop shots that come from the side it faces. Against a cannon it uses about all that one reactor makes.',
     group: 'combat',
     family: 'Shields',
     size: 'Light',
@@ -494,8 +557,8 @@ const catalogue = {
     integrity: 110,
     floor: 'machine',
     posts: [{ x: 0.5, y: 0.5 }],
-    energy: { store: 800, use: 0 },
-    shield: { radius: cells(6), arc: sweep(180), energyPerDamage: 6 },
+    energy: { store: 600, use: 0 },
+    shield: { radius: cells(6), arc: sweep(180), energyPerDamage: 4.5 },
   },
   heavyShield: {
     name: 'Heavy shield',
@@ -505,13 +568,13 @@ const catalogue = {
     size: 'Heavy',
     w: 2,
     h: 2,
-    bom: { steel: 18, coolant: 12, battery: 14 },
+    bom: { steel: 18, coolant: 4, battery: 12, exchanger: 4, powerAssembly: 2 },
     mass: 20,
     integrity: 280,
     floor: 'machine',
     posts: [{ x: 0.4, y: 1 }],
-    energy: { store: 2400, use: 0 },
-    shield: { radius: cells(12), arc: sweep(120), energyPerDamage: 6 },
+    energy: { store: 1800, use: 0 },
+    shield: { radius: cells(12), arc: sweep(120), energyPerDamage: 4.5 },
   },
   warpCore: {
     name: 'Warp energy core',
@@ -527,7 +590,7 @@ const catalogue = {
       { x: 0.5, y: 1.5 },
       { x: 2.5, y: 1.5 },
     ],
-    energy: { store: 500, use: 10 },
+    energy: { store: 375, use: 10 },
   },
   manifold: {
     name: 'Hyperspace manifold',
@@ -543,7 +606,7 @@ const catalogue = {
       { x: 0.8, y: 1.6 },
       { x: 3.2, y: 1.6 },
     ],
-    energy: { store: 500, use: 10 },
+    energy: { store: 375, use: 10 },
   },
   warpGnc: {
     name: 'Warp GNC',
@@ -560,13 +623,27 @@ const catalogue = {
       { x: 0.7, y: 1.5 },
       { x: 2.3, y: 1.5 },
     ],
-    energy: { store: 500, use: 10 },
+    energy: { store: 375, use: 10 },
   },
 } satisfies Record<string, ModuleDef>;
 
 export type ModuleType = keyof typeof catalogue;
 export const MODULES: Readonly<Record<ModuleType, ModuleDef>> = catalogue;
 export const MODULE_TYPES = Object.keys(catalogue) as ModuleType[];
+/**
+ * Rooms that got another size. A match from before keeps the ones it has, planned ones too, at their old size and under a
+ * name of their own. They work, can be moved, repaired and built again after a hit, but nobody can order a new one.
+ * To add one: give it its former values under a new name in the catalogue, and name it here with the last `RULES_VERSION`
+ * that knew it at its old size. Saved matches are put right as they are opened, see `keepSizes`.
+ */
+export const OLD_ROOMS: Readonly<Partial<Record<ModuleType, { now: ModuleType; until: number }>>> = {
+  oldFab3: { now: 'fab3', until: 24 },
+};
+export const isOld = (type: ModuleType) => !!OLD_ROOMS[type];
+/** The same room as it is built today. */
+export const nowadays = (type: ModuleType): ModuleType => OLD_ROOMS[type]?.now ?? type;
+/** Everything that can be ordered. */
+export const BUILDABLE: readonly ModuleType[] = MODULE_TYPES.filter((t) => !isOld(t));
 export const isModuleType = (value: unknown): value is ModuleType =>
   typeof value === 'string' && Object.hasOwn(catalogue, value);
 

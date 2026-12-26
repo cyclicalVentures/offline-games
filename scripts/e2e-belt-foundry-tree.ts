@@ -3,7 +3,7 @@
  * BELT_SHOTS keeps the pictures. --webkit runs it in WebKit. */
 import { chromium, webkit, type Page } from 'playwright-core';
 import assert from 'node:assert/strict';
-import { MODULES, MODULE_TYPES } from '../src/games/belt-foundry/shared';
+import { BUILDABLE, MODULES } from '../src/games/belt-foundry/shared';
 import { folders, pathTo } from '../src/games/belt-foundry/ui/tree';
 import { action, grid, middle, observe, pieces, reveal, tap } from './belt-foundry-input';
 import { launch, mode, site, shot, solo } from './belt-foundry-play';
@@ -107,7 +107,7 @@ try {
     assert.equal(await isOpen(p, 'family:Cannons'), 'true');
     // Every part can be reached through its folders.
     for (const f of folders) await reveal(p, f.key);
-    for (const t of MODULE_TYPES) {
+    for (const t of BUILDABLE) {
       for (const key of pathTo(t)) await reveal(p, key);
       assert(await action(p, 'part:' + t).isVisible(), MODULES[t].name);
     }

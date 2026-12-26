@@ -32,7 +32,8 @@ async function fight() {
     };
     ships.a = place(0, GUNS, 0, 0).id;
     ships.b = place(1, PLAIN, 40, TURN / 2).id;
-    ships.c = place(2, PLAIN, 20, TURN / 2).id;
+    // The third company is a rival, which would switch its thrusters on again and leave.
+    ships.c = place(2, PLAIN.filter((m) => m.type !== 'thruster'), 20, TURN / 2).id;
   });
   await table.advance(60);
   const aim = Number(Object.keys(table.host.view!.ships[ships.b].modules)[0]);
@@ -168,7 +169,8 @@ it('stops shots at the front edge of a shield only, the same on both phones and 
   }
   expect(manned(matchOf(table), part())).toBe(true);
   await attack(ids.front);
-  await watch(160);
+  // For as long as ten bots can keep it charged. How long that is depends on the size of a packet, this is about where it stops them.
+  await watch(100);
   expect([...seen.guest.values()].map((s) => [s.result, s.shield])).toEqual([...seen.guest.values()].map(() => ['shielded', Number(shield)]));
   expect(seen.guest.size).toBeGreaterThan(1);
   expect([...seen.guest.keys()]).toEqual([...seen.host.keys()]);

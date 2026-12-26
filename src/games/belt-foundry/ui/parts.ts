@@ -55,7 +55,8 @@ export function lacking(cost: Stock, { near, all }: Funds) {
 export function reachText(view: View, ship: number) {
   const s = view.ships[ship];
   if (!s?.own) return '';
-  const { ships, depot } = suppliers(view, ship);
+  const { ships, stations } = suppliers(view, ship);
+  const depot = stations.length > 0;
   const near = ships.map((id) => view.ships[id]?.name).filter(Boolean);
   // A new ship has nothing to take from until it has a storage room. One that was taken over may have one with goods in it.
   const stores = s.activity !== 'foundation' || Object.values(s.modules).some((m) => MODULES[m.type].storage);

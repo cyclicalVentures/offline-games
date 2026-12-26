@@ -111,7 +111,7 @@ export function coreOf(modules: readonly Placed[], stands: ReadonlySet<number> =
 }
 
 /** What the core of a design takes. The whole design takes more. */
-export function coreBill(modules: readonly Placed[], project: Pick<ProjectSpec, 'bom'>, core = coreOf(modules)): Stock {
+export function coreBill(modules: readonly Placed[], project: Pick<ProjectSpec, 'bom' | 'prices'>, core = coreOf(modules)): Stock {
   const bill: Stock = {};
   for (const i of core ?? []) addStock(bill, bomOf(modules[i].type, project));
   return bill;

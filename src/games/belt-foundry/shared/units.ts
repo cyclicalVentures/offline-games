@@ -21,7 +21,7 @@ export const CREDIT = 100;
 /** Units of one good a bot carries at a time. */
 export const CARRY = 5;
 /** Energy in one packet. A bot carries one packet at a time. */
-export const PACKET = 100;
+export const PACKET = 75;
 /** How far bots fly between an airlock and another airlock, a loose pile or the depot's edge. */
 export const BOT_RANGE = 45 * CELL;
 /** Ticks a bot takes for each step of its path aboard. */

@@ -52,6 +52,12 @@ function trips(state: State, hull: Hull, ticks: number, each?: (bot: Bot) => voi
   return list;
 }
 const radars = (hull: Hull) => hull.parts.filter((p) => p.type === 'radar');
+/** Until every packet that was asked for so far has arrived. */
+const quiet = ({ scene, hull }: { scene: Scene; hull: Hull }) =>
+  scene.until(() => {
+    for (const part of planOf(hull).powered) charge(scene, part, energyRoom(part));
+    return crewOf(scene.state, hull).every((b) => !b.packet && b.job?.task !== 'energy');
+  }, 300);
 
 describe('A battery room', () => {
   it('is one plain room without an operator that makes nothing', () => {
@@ -129,7 +135,7 @@ describe('A battery room', () => {
     // One packet in it, and more bots than that at the same moment: nobody walks there for nothing.
     const one = build(ship(at('batteryRoom', 11, -2)));
     one.battery.on = false;
-    one.scene.run(100);
+    quiet(one);
     one.scene.drain(one.battery);
     charge(one.scene, one.battery, PACKET);
     charge(one.scene, one.reactor, 1500);
@@ -162,7 +168,7 @@ describe('A battery room', () => {
     const [a, b] = hull.parts.filter((p) => p.type === 'batteryRoom');
     reactor.on = false;
     scene.drain(reactor);
-    for (const part of planOf(hull).powered) charge(scene, part, energyRoom(part));
+    quiet({ scene, hull });
     scene.drain(b);
     charge(scene, a, FULL);
     const into = trips(scene.state, hull, 600).filter((t) => t.to === a.id || t.to === b.id);
@@ -198,7 +204,7 @@ describe('A battery room', () => {
     const { scene, hull, battery } = build(ship(at('batteryRoom', 11, -2)));
     scene.ok({ type: 'setActive', ship: hull.id, module: battery.id, on: false });
     scene.run(60);
-    charge(scene, battery, 500);
+    charge(scene, battery, 5 * PACKET);
     for (const part of radars(hull)) scene.drain(part);
     scene.run(300);
     expect(battery.energy).toBe(0);

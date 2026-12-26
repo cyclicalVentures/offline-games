@@ -1,6 +1,6 @@
 import { BOT_RANGE, PACKET, bomOf, type ModuleType } from '../shared';
 import { bag } from './bag';
-import { atDepot, neighbours, sources, takeable } from './claims';
+import { neighbours, sources, stationBy, takeable } from './claims';
 import { planOf, sound, steerable } from './hull';
 import { lockGap } from './moves';
 import { crewOf, piloted } from './staff';
@@ -24,8 +24,8 @@ export function goesOn(state: State, hull: Hull): boolean {
   for (const { good, n } of crew) if (good !== null) goods[good] += n;
   const has = (type: ModuleType) => bag(bomOf(type, state.project)).every((n, g) => n <= goods[g]);
   if (plan.airlocks.some(usable)) {
-    // At the depot it can buy what is missing.
-    if (atDepot(state, hull)) return true;
+    // At a station it can buy what is missing.
+    if (stationBy(state, hull) !== null) return true;
     neighbours(state, hull).flatMap(sources).forEach(add);
     for (const pile of state.piles) if (lockGap(hull, pile) <= BOT_RANGE) goods[pile.good] += pile.n;
   } else if (has('airlock')) return true;

@@ -77,7 +77,7 @@ it('advances practice on deliveries, a selected recipe and real production, neve
   l.update(v, s);
   expect(l.phase).toBe('fab');
   expect(inspect([...UNARMED.modules, l.suggested!]).operational).toBe(true);
-  const fab = { good: null, limit: 20, batch: null, have: 0, rate: 0, bestRate: 0 };
+  const fab = { good: null, set: null, tier: 1 as const, changing: null, limit: 20, batch: null, have: 0, rate: 0, bestRate: 0 };
   s.modules[44] = { ...s.modules[1], ...l.suggested!, fab };
   l.update(v, s);
   expect(l.phase).toBe('recipe');

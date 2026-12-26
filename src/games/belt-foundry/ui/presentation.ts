@@ -21,7 +21,7 @@ export const contents = (s?: Stock) =>
     .map((k) => s![k] + ' ' + GOOD_INFO[k].name.toLowerCase())
     .join(' · ') || 'None';
 export function preview(book: BookView, buy: boolean, n: number, price?: number) {
-  const q = quote(book, buy ? 'buy' : 'sell', n, { limit: price === undefined ? null : cents(price) });
+  const q = quote(book, buy ? 'buy' : 'sell', 0, n, { limit: price === undefined ? null : cents(price) });
   const cost = q.cash / CREDIT;
   return {
     cost,
@@ -30,19 +30,39 @@ export function preview(book: BookView, buy: boolean, n: number, price?: number)
     avg: q.filled ? cost / q.filled : undefined,
   };
 }
-function instrument(id: Good, view: View, icon: number) {
-  const book = view.market[id],
-    depot = view.me.depot;
+/** Only what is offered and wanted at one station. An order trades with nobody else. */
+export function bookAt(book: BookView, station: number): BookView {
+  const { bids, asks, depth } = book;
+  const here = (rows: BookView['asks']) => rows.filter((row) => row[2] === station);
+  return oneBook({ ...book, bids: here(bids), asks: here(asks), depth: { bids: [depth.bids[station]], asks: [depth.asks[station]] } });
+}
+/** The offers of both stations as one list, best first, to compare prices. */
+export function oneBook(book: BookView): BookView {
+  const side = (rows: BookView['asks'], up: number) => {
+    const all = new Map<number, number>();
+    for (const [price, n] of rows) all.set(price, (all.get(price) ?? 0) + n);
+    return [...all].sort(([a], [b]) => (a - b) * up).map(([price, n]): BookView['asks'][number] => [price, n, 0]);
+  };
+  const sum = (all: number[]) => [all.reduce((a, b) => a + b, 0)];
+  return { ...book, bids: side(book.bids, -1), asks: side(book.asks, 1), depth: { bids: sum(book.depth.bids), asks: sum(book.depth.asks) } };
+}
+const priced = (book: BookView) => {
   const levels = (rows: BookView['asks']) => rows.map(([p, n]): [number, number] => [p / CREDIT, n]);
+  return { book, bids: levels(book.bids), asks: levels(book.asks) };
+};
+function instrument(id: Good, view: View, icon: number) {
+  const book = oneBook(view.market[id]);
+  const { stations } = view.me.depot;
   return {
     id,
     label: GOOD_INFO[id].name,
     icon,
-    book,
-    stock: depot.stock[id] ?? 0,
-    locked: depot.held[id] ?? 0,
-    bids: levels(book.bids),
-    asks: levels(book.asks),
+    ...priced(book),
+    at: view.map.stations.map((_, station) => priced(bookAt(view.market[id], station))),
+    /** At both stations together, and what can still be sold at each. */
+    stock: stations.reduce((n, { stock }) => n + (stock[id] ?? 0), 0),
+    locked: stations.reduce((n, { held }) => n + (held[id] ?? 0), 0),
+    free: stations.map(({ stock, held }) => (stock[id] ?? 0) - (held[id] ?? 0)),
     history: book.candles.map(([time, open, high, low, close, volume]) => ({
       index: (time - book.candles[0][0]) / (60 * TICK_RATE),
       open: open / CREDIT,

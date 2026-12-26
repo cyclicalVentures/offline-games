@@ -14,6 +14,7 @@ import type {
   Stance,
   Task,
   Tick,
+  Tier,
   Unfilled,
 } from '../shared';
 import type { Bag } from './bag';
@@ -52,6 +53,8 @@ export interface State {
   sequence: number;
   contracts: Contract[];
   shots: Shot[];
+  /** Only with a quasar. */
+  bolts?: Bolt[];
   /** What happened to modules lately. For drawing only. */
   events?: { next: number; list: Happening[] };
   nextShot: number;
@@ -59,9 +62,38 @@ export interface State {
   result: ResultView | null;
 }
 
+export interface Station {
+  x: number;
+  y: number;
+  radius: number;
+  /** No fighting inside this distance from its middle. */
+  safe: number;
+}
+/** It stands still, is solid as far as `radius`, and its bolts go as far as `reach`. */
+export interface Quasar {
+  x: number;
+  y: number;
+  radius: number;
+  reach: number;
+}
+/** Flies out from the middle of the quasar, at the same speed as every other. */
+export interface Bolt {
+  id: number;
+  heading: number;
+  fired: Tick;
+  /** What shields have left of it. */
+  damage: number;
+  /** Where and when it ended before its time. */
+  end?: { x: number; y: number; tick: Tick; hull?: number; part?: number; shield?: number; rock?: number };
+}
 export interface World {
   radius: number;
-  depot: { x: number; y: number; radius: number; safe: number };
+  /** Where goods are traded. Cash and storage space count for all of them together, goods lie at one of them. */
+  stations: Station[];
+  /** The middle of the belt shoots, in newer matches. */
+  quasar?: Quasar;
+  /** Bare rock around stellium that drifts in, in cells. */
+  shell?: number;
   /** By seat. */
   zones: { x: number; y: number; radius: number }[];
 }
@@ -86,6 +118,8 @@ export interface Corp {
   nextTransfer: number;
   transfers: Transfer[];
   bots: Bot[];
+  /** Fabricators it took apart a moment ago, see `takenApart`. */
+  apart?: { tier: Tier; set: number; until?: Tick; gone: Tick }[];
   /** When each request still waiting for a bot first appeared. */
   waits: Record<string, Tick>;
   /** One string per row of fog tiles. */
@@ -113,6 +147,13 @@ export interface Find {
   sighting: number;
   seen: Tick;
   live: boolean;
+  /** Its speed at the last look, while it drifts in sight. */
+  drift?: [vx: number, vy: number];
+  /**
+   * It was drifting when it was last seen or announced. The place is then where it comes to rest if
+   * nothing pushes it, worked out from that look alone, and this is when.
+   */
+  due?: Tick;
 }
 /** A rival hull as this corporation knows it. */
 export interface Contact {
@@ -242,7 +283,7 @@ export interface Part {
   fab: Fab | null;
   /** Weapon cooldown, in ticks. */
   timer: number;
-  /** The cell a drill cuts, and ticks of work done on it. */
+  /** The cell a drill cuts, and the work done on it: one for each bot and tick. */
   dig: { rock: number; cell: number; done: number } | null;
   /** How hard a thruster works, from 0 to 1, and from -1 to 1 sideways. */
   push: number;
@@ -257,8 +298,16 @@ export interface Part {
 export interface Fab {
   good: number | null;
   limit: number | null;
+  /** What it is set up for, also while it has no recipe. */
+  set: number | null;
+  /** It is still being set up for that, and makes nothing before then. */
+  until?: Tick;
   /** Ticks left on the running batch, or 0. Its ingredients are inside. */
   left: number;
+  /** Those ingredients, when the batch began in an earlier version with another recipe. */
+  inside?: Bag;
+  /** Units that batch makes, if a batch of today makes another number. */
+  yields?: number;
   /** It cannot finish a batch with what is aboard, so its ingredients go to a machine that can. */
   gives?: true;
   /** Units finished in each of the last twelve ten-second spans. */
@@ -276,7 +325,7 @@ export interface Ghost {
   lost: boolean;
   /** Settings of the module it replaces, or that were chosen in advance. */
   priority: Priority;
-  fab: { good: number | null; limit: number | null } | null;
+  fab: { good: number | null; limit: number | null; set?: number | null; until?: Tick } | null;
   allow: number[] | null;
 }
 
@@ -289,6 +338,8 @@ export interface Rock extends Body {
   /** Units in ore cells that hold more or less than one bot's load, by `y * 64 + x`. */
   odd: Record<number, number>;
   revision: number;
+  /** It belongs to no start, and slides off protected areas as it does off the edge of the belt. */
+  roams?: true;
   /** What is still whole in a wreck with a working airlock. Whoever gets a bot in there first takes it over. */
   ship?: Relic;
 }
@@ -323,20 +374,23 @@ export interface Arrival {
 /** Moves goods between two of a corporation's hulls, or one and its account. */
 export interface Transfer {
   id: number;
+  /** The station that is one of its ends. */
+  station?: number;
   from: number | 'depot';
   to: number | 'depot';
   left: Bag;
   moved: number;
 }
 
-export type Spot = { hull: number; part: number } | { hull: number; ghost: number } | { pile: number } | { rock: number } | 'depot';
+export type Spot = { hull: number; part: number } | { hull: number; ghost: number } | { pile: number } | { rock: number } | { station: number };
 
 /** Where a bot is. It only needs attention once `due` has come. */
 export type Position =
   /** Points along the way, in cells. The last one is where it stands. */
   | { on: 'hull'; hull: number; path: [x: number, y: number][]; start: Tick }
   | { on: 'space'; x: number; y: number; from: Cell; to: Cell; start: Tick; end: Tick }
-  | { on: 'depot' };
+  /** Inside a station. */
+  | { on: 'depot'; station: number };
 
 export interface Bot {
   id: number;
@@ -386,11 +440,13 @@ export interface Account {
   kind: 'corp' | 'maker' | 'quant' | 'institution';
   cash: number;
   cashHeld: number;
-  stock: Bag;
-  /** Promised to open sell orders. */
-  held: Bag;
+  /** What lies at each station, in the order of `world.stations`. Only bots, trades and contracts at a station change it. */
+  stock: Bag[];
+  /** Promised to open sell orders there. */
+  held: Bag[];
   /** Space kept for open buy orders. */
   incoming: number;
+  /** For the goods at all stations together. */
   capacity: number;
   level: number;
   nextOrder: number;
@@ -407,6 +463,8 @@ export interface Order {
   kind: OrderKind;
   side: Side;
   good: number;
+  /** The station where the goods lie and stay. It only trades with orders there. */
+  station: number;
   qty: number;
   filled: number;
   /** Null takes any price. */
@@ -427,6 +485,7 @@ export interface Fill {
   order: number;
   side: Side;
   good: number;
+  station: number;
   qty: number;
   price: number;
 }
@@ -438,12 +497,14 @@ export interface Book {
   stops: Order[];
   last: { price: number; qty: number; tick: Tick } | null;
   volume: number;
-  trades: [tick: Tick, price: number, qty: number, side: Side][];
+  trades: [tick: Tick, price: number, qty: number, side: Side, station: number][];
   candles: [start: Tick, open: number, high: number, low: number, close: number, volume: number][];
 }
 export interface Contract {
   id: number;
   good: number;
+  /** Where it buys. */
+  station: number;
   qty: number;
   filled: number;
   price: number;
@@ -507,4 +568,6 @@ export interface Ledger {
   energyMade: number;
   energyUsed: number;
   energyLost: number;
+  /** What lay at each station when the match began, and what was brought there and taken away since. Trades change none of it. */
+  stations: { start: Bag; brought: Bag; taken: Bag }[];
 }

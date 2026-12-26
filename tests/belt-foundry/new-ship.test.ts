@@ -4,7 +4,7 @@ import { problems } from '../../src/games/belt-foundry/core/audit';
 import { hullsOf } from '../../src/games/belt-foundry/core/hull';
 import { lockGap } from '../../src/games/belt-foundry/core/moves';
 import { perform } from '../../src/games/belt-foundry/core/orders';
-import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
+import { GROWTH } from '../../src/games/belt-foundry/core/rivals/first/growth';
 import type { State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { Scene, UNARMED, at } from './scene';
@@ -37,7 +37,7 @@ function yard(cargo: Stock) {
   scene.give(near, addStock({ steel: 60, wire: 20 }, cargo));
   return { scene, state: scene.state, near };
 }
-const billOf = (modules: readonly Placed[]) => modules.reduce((sum, m) => addStock(sum, bomOf(m.type, { bom: {} as never })), {} as Stock);
+const billOf = (modules: readonly Placed[]) => modules.reduce((sum, m) => addStock(sum, bomOf(m.type, { bom: {} as never, prices: 2 })), {} as Stock);
 function lay(modules: readonly Placed[], far: number, heading = 0) {
   expect(inspect(modules).operational).toBe(true);
   const { state, near } = yard(billOf(modules));

@@ -18,6 +18,7 @@ import {
   rotated,
 } from '../src/games/belt-foundry/ui/plan';
 import { ghostInfo, plannedRoom, roomInfo, systems } from '../src/games/belt-foundry/ui/inspection';
+import { drillPace } from '../src/games/belt-foundry/ui/stats';
 import { noticeText, replacement, reliefTime } from '../src/games/belt-foundry/ui/match';
 import { Editor, initial } from '../src/games/belt-foundry/ui/editor';
 
@@ -50,7 +51,7 @@ it('keeps staff at real posts distinct from other bots through real operator and
     expect(systems(s)).toContain(s.crew.staffed + '/' + s.crew.posts + ' posts staffed');
     const m = s.modules[drill.id];
     const info = roomInfo(v, h.id, drill.id, m);
-    expect(info).toContain(m.staff!.have + '/' + m.staff!.need + ' staffed');
+    expect(info).toContain(m.staff!.have ? drillPace(m.staff!.have, m.staff!.need) : '0/2 staffed');
     if (m.staff?.have === 1 && m.status.state === 'running') events.add('mining');
     if (bots.some((b) => b.carrying === 'energy')) events.add('energy');
     if (bots.some((b) => b.task === 'collect' && b.carrying)) events.add('ore');

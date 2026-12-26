@@ -15,12 +15,13 @@ import {
   type Cell,
 } from '../shared';
 import { loadOf, planOf } from './hull';
-import type { Body, Hull, Rock, State } from './state';
+import { KEEP_OFF } from './rules';
+import type { Body, Hull, Rock, State, World } from './state';
 
 /**
  * Ships, stations, rocks and wrecks are solid. They have weight and turning
  * weight, they push and turn each other where they touch, and nothing ever
- * breaks from it. The depot does not move at all.
+ * breaks from it. Stations do not move at all.
  */
 
 const PI = 3.141592653589793;
@@ -40,6 +41,9 @@ const REST = 25,
   REST_SPIN = 20;
 
 export const isRock = (body: Body): body is Rock => 'rows' in body;
+const roams = (body: Body) => isRock(body) && !!body.roams;
+/** What `driftOf` needs to know of a rock. */
+export const sizeOf = (rock: Rock) => (rock.roams ? rockShape(rock).radius : 0);
 
 /** What the contact code needs to know about a body. */
 export interface Shape {
@@ -165,29 +169,62 @@ export function runPhysics(state: State) {
         const touch = overlap(one, other);
         if (touch) part(state, one, other, touch);
       }
-      if (one.awake) keepOff(state, one);
+      if (one.awake) for (const station of wallsOf(state.world)) keepOff(state, one, station);
     }
   }
   for (const { body, awake } of all) if (awake) body.moved = state.tick;
 }
 
-function advance(state: State, live: Live) {
-  const { body } = live;
-  body.spin = Math.max(-TOP_SPIN, Math.min(TOP_SPIN, body.spin));
-  live.cx += body.vx * DT;
-  live.cy += body.vy * DT;
-  // Nothing leaves the belt.
-  const far = Math.sqrt(live.cx * live.cx + live.cy * live.cy);
-  const edge = state.world.radius;
-  if (far > edge) {
-    live.cx *= edge / far;
-    live.cy *= edge / far;
-    const out = (body.vx * live.cx + body.vy * live.cy) / edge;
-    if (out > 0) {
-      body.vx -= (out * live.cx) / edge;
-      body.vy -= (out * live.cy) / edge;
-    }
+/**
+ * Where a drifting rock comes to rest if nothing touches it, and after how many ticks.
+ * `size` is its radius if it belongs to no start, and 0 if it may lie in a protected area.
+ */
+export function driftOf(world: World, from: Cell, vx: number, vy: number, size: number): Cell & { ticks: number } {
+  const at = { x: from.x, y: from.y, vx, vy };
+  for (let ticks = 0; ; ticks++) {
+    at.vx *= 1 - 0.1 / ROCK_DRAG;
+    at.vy *= 1 - 0.1 / ROCK_DRAG;
+    if (Math.abs(at.vx) + Math.abs(at.vy) < REST) return { x: at.x, y: at.y, ticks };
+    at.x += at.vx * 0.1;
+    at.y += at.vy * 0.1;
+    confine(world, at, size);
   }
+}
+
+type Motion = Cell & { vx: number; vy: number };
+/** Nothing leaves the belt, and a rock that belongs to no start slides off the protected areas. */
+function confine({ radius, stations, quasar, zones }: World, at: Motion, size: number) {
+  slide(at, 0, 0, radius, 1);
+  if (!size) return;
+  if (quasar) slide(at, quasar.x, quasar.y, quasar.radius + size, -1);
+  for (const station of stations) slide(at, station.x, station.y, station.safe + KEEP_OFF + size, -1);
+  for (const zone of zones) slide(at, zone.x, zone.y, zone.radius + KEEP_OFF + size, -1);
+}
+/** Keeps a point inside a circle (1) or outside it (-1) and takes away what speed it has across the line. */
+function slide(at: Motion, x: number, y: number, radius: number, side: 1 | -1) {
+  let dx = at.x - x,
+    dy = at.y - y;
+  const far = Math.sqrt(dx * dx + dy * dy);
+  if (side * (far - radius) <= 0 || !far) return;
+  dx *= radius / far;
+  dy *= radius / far;
+  at.x = x + dx;
+  at.y = y + dy;
+  const across = (at.vx * dx + at.vy * dy) / radius;
+  if (side * across <= 0) return;
+  at.vx -= (across * dx) / radius;
+  at.vy -= (across * dy) / radius;
+}
+
+function advance({ world }: State, live: Live) {
+  const { body, shape } = live;
+  body.spin = Math.max(-TOP_SPIN, Math.min(TOP_SPIN, body.spin));
+  const at = { x: live.cx + body.vx * DT, y: live.cy + body.vy * DT, vx: body.vx, vy: body.vy };
+  confine(world, at, roams(body) ? shape.radius : 0);
+  live.cx = at.x;
+  live.cy = at.y;
+  body.vx = at.vx;
+  body.vy = at.vy;
   if (body.spin) body.heading = wrapHeading(body.heading + body.spin * DT);
   settle(live);
 }
@@ -336,9 +373,10 @@ function part(state: State, a: Live, b: Live, { x, y, depth, px, py }: Touch) {
   for (const { body } of [a, b]) if (!isRock(body)) (body as Hull).touched = state.tick;
 }
 
-/** The depot is a round wall that never gives. */
-function keepOff(state: State, live: Live) {
-  const { depot } = state.world;
+/** Round walls that never give: the stations, and the quasar. */
+export const wallsOf = ({ stations, quasar }: World): { x: number; y: number; radius: number }[] => (quasar ? [...stations, quasar] : stations);
+/** Keeps a body off one of them. */
+function keepOff(state: State, live: Live, depot: { x: number; y: number; radius: number }) {
   const { body, shape } = live;
   const far = (body.x - depot.x) ** 2 + (body.y - depot.y) ** 2;
   if (far > (depot.radius + shape.radius) ** 2) return;
@@ -387,8 +425,7 @@ function keepOff(state: State, live: Live) {
 export function blockedAt(state: State, body: Body, shape: Shape, but?: Body): boolean {
   const { x, y } = toWorld(body, shape.pivot, shape.centre);
   const live: Live = { body, shape, cx: x, cy: y, awake: false };
-  const { depot } = state.world;
-  if ((body.x - depot.x) ** 2 + (body.y - depot.y) ** 2 < (depot.radius + shape.radius) ** 2) return true;
+  if (wallsOf(state.world).some((s) => (body.x - s.x) ** 2 + (body.y - s.y) ** 2 < (s.radius + shape.radius) ** 2)) return true;
   for (const other of [...state.hulls, ...state.rocks]) {
     if (other === body || other === but || (!isRock(other) && !(other as Hull).parts.length)) continue;
     const there = shapeOf(other);

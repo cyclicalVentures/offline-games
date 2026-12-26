@@ -280,3 +280,51 @@
 .bf .more-depth button {
   width: 100%;
 }
+/* Goods on the way: how many of what, where to, and how long it takes. */
+.bf .load {
+  justify-content: flex-start;
+  padding-block: 5px;
+  border-bottom: 1px solid var(--edge);
+}
+.bf .load > span {
+  flex: 1;
+}
+.bf .load small {
+  margin-left: 7px;
+  color: var(--sub);
+}
+.bf .load > .bf-icon {
+  color: var(--mint);
+}
+/* Where to fetch the goods. */
+.bf .places {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
+  gap: 5px;
+  align-items: center;
+}
+.bf .places > span {
+  color: var(--sky);
+  padding-right: 6px;
+}
+.bf .places button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 3px 6px;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.bf .places small {
+  color: var(--sub);
+  font-weight: 400;
+}
+.bf .deal {
+  background: #0b1930;
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+.bf .deal .row {
+  min-height: 26px;
+}

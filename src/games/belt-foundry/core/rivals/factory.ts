@@ -6,9 +6,11 @@ import {
   RECIPES,
   addStock,
   bomOf,
+  changeTime,
   expand,
   inspect,
   isProject,
+  ticks,
   units,
   type Command,
   type DesignPart,
@@ -17,24 +19,27 @@ import {
   type ModuleDef,
   type ModuleType,
   type OwnShipView,
+  type Placed,
   type Stock,
 } from '../../shared';
-import { MOVED, MOVED_GUARD, type Relocation } from './growth';
+import { designOf, withStep } from './growth';
 import { bills, type Survey } from './survey';
 
-/** Switches, stance and collecting, whenever they are not as they should be. */
-export function settings(s: Survey): Command[] {
-  const { ship, id, mind } = s;
+/** Stance and collecting, once. */
+export function settings({ ship, id }: Survey): Command[] {
   const list: Command[] = [];
-  mind.refuse = RAW.filter((g) => turnedAway(s, g));
-  const allow = mind.refuse.length ? GOODS.filter((g) => !mind.refuse.includes(g)) : null;
-  for (const [module, m] of Object.entries(ship.modules)) {
-    if (m.storage && String(m.storage.allow) !== String(allow))
-      list.push({ type: 'setStorage', ship: id, module: Number(module), allow });
-    if (!m.on) list.push({ type: 'setActive', ship: id, module: Number(module), on: true });
-  }
   if (!ship.collect) list.push({ type: 'setCollect', ship: id, on: true });
   if (ship.stance !== 'defend') list.push({ type: 'setStance', ship: id, stance: 'defend' });
+  return list;
+}
+/** What its storage rooms turn away. Every room has to be told by itself. */
+export function filters(s: Survey): Command[] {
+  const { ship, id, mind } = s;
+  mind.refuse = RAW.filter((g) => turnedAway(s, g));
+  const allow = mind.refuse.length ? GOODS.filter((g) => !mind.refuse.includes(g)) : null;
+  const list: Command[] = [];
+  for (const [module, m] of Object.entries(ship.modules))
+    if (m.storage && String(m.storage.allow) !== String(allow)) list.push({ type: 'setStorage', ship: id, module: Number(module), allow });
   return list;
 }
 /** Ore it has enough of, or that would take the room of ore it needs first. */
@@ -50,9 +55,11 @@ function turnedAway({ view, mind, stock, soon, wants, whole, slots }: Survey, go
   return stock[good] >= 20 && slots < (wants[good] ? 4 : 6);
 }
 
-/** Gives every fabricator the most useful thing it has the ingredients for. */
-export function recipes(s: Survey): Command[] {
-  const { ship, id, stock, steps } = s;
+/**
+ * Gives every fabricator the most useful thing it has the ingredients for. Where another recipe takes time to set up, it
+ * stays with the one it has as long as that is of use, and changes only for work that is worth the wait.
+ */
+export function recipes({ ship, id, stock, steps }: Pick<Survey, 'ship' | 'id' | 'stock'> & { steps: readonly { bill: Stock }[] }): Command[] {
   const list: Command[] = [];
   const fabs = Object.entries(ship.modules)
     .flatMap(([module, m]) => (m.fab ? [{ module: Number(module), fab: m.fab, tier: (MODULES[m.type] as ModuleDef).fab!.tier }] : []))
@@ -60,26 +67,32 @@ export function recipes(s: Survey): Command[] {
   const free = { ...stock };
   const working: Partial<Record<MadeGood, number>> = {};
   const idle = fabs.filter(({ fab }) => {
-    // A running batch is never thrown away.
-    if (!fab.batch || !fab.good) return true;
+    // A running batch is never thrown away, nor is the time that went into setting it up.
+    if (!fab.good || !(fab.batch || fab.changing)) return true;
     working[fab.good] = (working[fab.good] ?? 0) + 1;
+    if (!fab.batch) addStock(free, RECIPES[fab.good].inputs, -1);
     return false;
   });
   const plans = [...bills(steps)].map(({ all, before }) => ({ before, batches: expand(all, stock).batches }));
   for (const { module, fab, tier } of idle) {
     let pick: { good: MadeGood; batches: number } | null = null;
+    const wait = (good: MadeGood) => changeTime(fab, good);
     for (const { before, batches } of plans) {
-      for (let i = MADE.length - 1; i >= 0 && !pick; i--) {
-        const good = MADE[i];
-        const recipe = RECIPES[good];
-        const left = batches[good] ?? 0;
-        if (recipe.tier > tier || left <= (working[good] ?? 0)) continue;
-        const ready = (Object.entries(recipe.inputs) as [Good, number][]).every(
-          ([g, n]) => free[g] - (before[g] ?? 0) >= n,
-        );
-        if (ready) pick = { good, batches: left };
-      }
-      if (pick) break;
+      const useful = MADE.filter((good) => {
+        const { tier: least, inputs, seconds } = RECIPES[good];
+        const left = (batches[good] ?? 0) - (working[good] ?? 0);
+        if (least > tier || left <= 0) return false;
+        const ready = Math.min(...(Object.entries(inputs) as [Good, number][]).map(([g, n]) => Math.floor((free[g] - (before[g] ?? 0)) / n)));
+        if (ready <= 0) return false;
+        const others = fabs.some((o) => o.module !== module && o.tier >= least && changeTime(o.fab, good) < wait(good));
+        return !others || Math.min(left, ready) * ticks(seconds) >= wait(good);
+      }).reverse();
+      if (!useful.length) continue;
+      const [first] = useful;
+      const stay = fab.set && useful.includes(fab.set) && wait(first) && (RECIPES[first].tier < tier || RECIPES[fab.set].tier === tier);
+      const good = stay ? fab.set! : first;
+      pick = { good, batches: batches[good]! };
+      break;
     }
     if (!pick) {
       // Nothing it could finish now. Parts that wait in it are of more use to another machine.
@@ -91,7 +104,8 @@ export function recipes(s: Survey): Command[] {
     working[good] = (working[good] ?? 0) + 1;
     addStock(free, RECIPES[good].inputs, -1);
     const limit = stock[good] + batches * RECIPES[good].output;
-    if (fab.good !== good || fab.limit === null || Math.abs(fab.limit - limit) > RECIPES[good].output)
+    // A limit that is one batch too low would stop the machine for good, with parts in it that others wait for.
+    if (fab.good !== good || fab.limit === null || fab.limit < limit || fab.limit > limit + RECIPES[good].output)
       list.push({ type: 'setRecipe', ship: id, module, good, limit });
   }
   return list;
@@ -132,42 +146,62 @@ export function scrap({ view, mind, ship, id, steps, use, wants, whole, scarce, 
   return null;
 }
 
-/** The ship as it stands and as it is planned. */
-const designOf = (ship: OwnShipView): DesignPart[] =>
-  [...Object.entries(ship.modules), ...Object.entries(ship.ghosts)].map(([key, m]) => {
-    const { type, x, y, rot } = { ...m, ...('moveTo' in m ? m.moveTo : null) };
-    return { id: Number(key), type, x, y, rot };
-  });
+/** What a ship cannot do without if it is to get about. */
+const MOVES: ReadonlySet<ModuleType> = new Set<ModuleType>(['corridor', 'thruster', 'command', 'reactor', 'quarters']);
+/** What it takes apart when it cannot get about, least important first. */
+const PARTS: readonly ModuleType[] = ['plating', 'wedge', 'radar', 'cannon', 'drill', 'shield'];
+/** For this long it waits for its bots to put things right. */
+const STUCK = 300;
+
+/**
+ * Its ship cannot get about, for that it lacks something that is not aboard, and without flying nothing comes aboard.
+ * Then it puts off everything else that is planned, so that nothing goes there, and takes parts off that hold what it
+ * lacks, one at a time. Null as long as there is no call for that.
+ */
+export function strip({ view, mind, ship, id, stock }: Survey): Command[] | null {
+  const ghosts = Object.values(ship.ghosts);
+  const short = (Object.keys(ship.shortfall) as Good[]).filter((g) => ship.shortfall[g] && !stock[g]);
+  const stands = ship.still && ship.activity.startsWith('no') && short.length > 0 && ghosts.some((m) => MOVES.has(m.type));
+  if (!stands) mind.stuck = 0;
+  else mind.stuck ||= view.tick;
+  if (!stands || view.tick - mind.stuck! < STUCK) return null;
+  const all = designOf(ship);
+  const needed = all.filter((m) => !ship.ghosts[m.id!] || MOVES.has(m.type));
+  if (needed.length < all.length) return inspect(needed, view.project).buildable ? [{ type: 'refit', ship: id, modules: needed }] : null;
+  if (Object.values(ship.modules).some((m) => m.leaving)) return [];
+  for (const type of PARTS)
+    for (const part of all) {
+      if (part.type !== type || ship.ghosts[part.id!] || !short.some((g) => bomOf(type, view.project)[g])) continue;
+      const rest = all.filter((m) => m !== part);
+      // It did this itself, nobody shot at it.
+      if (inspect(rest, view.project).buildable) return ((mind.strength = 0), [{ type: 'refit', ship: id, modules: rest }]);
+    }
+  return null;
+}
+
 /** Whether goods aboard, which nobody else counts on, pay a bill. */
 const affords = (ship: OwnShipView, bill: Stock) =>
   (Object.entries(bill) as [Good, number][]).every(([g, n]) => (ship.cargo.stock[g] ?? 0) - (ship.cargo.held[g] ?? 0) >= n);
 
-/**
- * In a match from before rooms had doors to corridors only, some rooms of a rival have no
- * door any more. It moves them beside a corridor, one at a time, like a player would.
- */
-export function tidy({ view, ship, id, guard }: Survey): Command[] | null {
-  const move = (own: OwnShipView, key: number, list: readonly Relocation[]): Command[] | null => {
-    if (!own.still) return null;
-    const design = designOf(own);
-    for (const { type, from, to, halls } of list) {
-      const part = design.find((m) => m.type === type && m.x === from[0] && m.y === from[1]);
-      // One with damage stays where it is until it is repaired.
-      if (!part || (own.modules[part.id!]?.health ?? 100) < 100) continue;
-      const more = halls.filter((h) => !design.some((m) => m.type === h.type && m.x === h.x && m.y === h.y));
-      if (!affords(own, more.reduce((sum, m) => addStock(sum, bomOf(m.type, view.project)), {} as Stock))) continue;
-      const modules = [...design.map((m) => (m === part ? { ...m, x: to[0], y: to[1], rot: to[2] } : m)), ...more.map((m) => ({ ...m, id: null }))];
-      if (inspect(modules, view.project).buildable) return [{ type: 'refit', ship: key, modules }];
-    }
-    return null;
-  };
-  return move(ship, id, MOVED) ?? (guard && move(guard.ship, guard.id, MOVED_GUARD));
-}
-
-/** Adds the next step as soon as everything for it is aboard. */
-export function build({ ship, id, steps }: Survey): Command[] {
-  const [next] = steps;
-  if (!next?.step.modules.length || !ship.still) return [];
-  if (!affords(ship, next.bill)) return [];
-  return [{ type: 'refit', ship: id, modules: [...designOf(ship), ...next.step.modules.map((m) => ({ ...m, id: null }))] }];
+/** Adds the next steps as soon as everything for them is aboard, and puts whatever stands elsewhere into its place. */
+export function build({ view, ship, id, plan, fit, steps, mind }: Survey): Command[] {
+  if (!ship.still) return [];
+  const now = designOf(ship);
+  // As many steps as there are materials for.
+  const more: Placed[] = [];
+  const bill: Stock = {};
+  for (const next of steps) {
+    if (!next.step.modules.length || !affords(ship, addStock(bill, next.bill))) break;
+    more.push(...next.step.modules);
+  }
+  if (!more.length && !fit.astray) return [];
+  const modules = withStep(now, plan, more, mind.scrapped);
+  // Not into a place that bots cannot reach yet.
+  if (!more.length && !inspect(modules, view.project).operational) return [];
+  // A module with damage stays where it is until it is repaired.
+  const moves = modules.some((m) => {
+    const old = now.find((o) => o.id === m.id);
+    return old && (old.x !== m.x || old.y !== m.y || old.rot !== m.rot) && (ship.modules[m.id!]?.health ?? 100) < 100;
+  });
+  return moves ? [] : [{ type: 'refit', ship: id, modules }];
 }

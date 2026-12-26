@@ -44,7 +44,7 @@ export interface TallyReport {
   /** The part of all trades that was with other companies. */
   peers: { units: number; cash: number };
   /**
-   * Bought units that were sold again, what they had cost and what they brought. What lies at the depot is sold, and the units that got there first go first.
+   * Bought units that were sold again, what they had cost and what they brought. What lies at a station is sold there, and the units that got there first go first.
    * Goods that a company mined or made itself have no price they were bought at, so they are not in here.
    */
   resold: Stock;

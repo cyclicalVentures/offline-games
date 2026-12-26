@@ -4,7 +4,7 @@ import {
   GOOD_INFO,
   MADE,
   MODULES,
-  MODULE_TYPES,
+  BUILDABLE,
   RAW,
   RECIPES,
   bomOf,
@@ -18,7 +18,8 @@ import {
   type ModuleDef,
   type Stock,
 } from '../src/games/belt-foundry/shared';
-import { FIELDS, HOME, RARE } from '../src/games/belt-foundry/core/rules';
+import { MAP, RARE } from '../src/games/belt-foundry/core/rules';
+import { discover } from '../src/games/belt-foundry/core/sight';
 import { ABOUT, GROUPS, goodPage, goodsList, inventory, recipesWith, roomsWith, shotWith, sources, whereabouts } from '../src/games/belt-foundry/ui/goods';
 import { Scene } from './belt-foundry/scene';
 
@@ -39,7 +40,7 @@ describe('ore in a made good', () => {
     expect(times(radar.silica!, 4)).toBeCloseTo(49 / 6, 12);
     expect(times(radar.carbon!, 4)).toBe(6);
     expect(times(radar.iron!, 4)).toBe(2);
-    expect(rawIn('nav')!.stellium).toEqual([1, 1]);
+    expect(rawIn('nav')!.stellium).toEqual([2, 1]);
   });
   it('takes whole batches when nothing is there, and says what they leave', () => {
     const plan = expand({ control: 4 });
@@ -110,7 +111,8 @@ describe('the pages about resources', () => {
       const order = ['<h3>Recipe</h3>', '<h3>Used to make</h3>', '<h3>Rooms built with it</h3>', '<h3>Ore it takes</h3>'].map((h) => page.indexOf(h)).filter((at) => at >= 0);
       expect(order).toEqual([...order].sort((a, b) => a - b));
       if (!isRaw(g)) expect(page.slice(page.indexOf('<h3>Ore it takes</h3>') + 4)).not.toContain('<h3>');
-      for (const t of MODULE_TYPES)
+      // Rooms of a former size stand in older matches only, at their former price.
+      for (const t of BUILDABLE)
         if (bomOf(t, v.project)[g]) expect(text(page)).toContain(`${MODULES[t].name} ${bomOf(t, v.project)[g]}`);
     }
     const control = text(goodPage(v, 'control', 4));
@@ -131,17 +133,32 @@ describe('the pages about resources', () => {
     expect(JSON.stringify(whereabouts(view(), 'steel'))).not.toContain('Rival');
   });
   it('hold only what is true in this version', () => {
-    const near = (g: Good) => HOME.some(({ ore }) => ore[g as 'iron']);
+    const near = (g: Good) => MAP.home.some(({ ore }) => ore[g as 'iron']);
     for (const g of RAW) expect(near(g), g).toBe(g !== 'stellium');
-    expect(HOME.filter(({ ore }) => ore.ice)).toHaveLength(1);
-    const ice = FIELDS.find(({ ore }) => (ore.ice ?? 0) >= 5)!;
-    expect(ice.ring[1]).toBeLessThan(0.6);
+    expect(MAP.home.filter(({ ore }) => ore.ice)).toHaveLength(1);
+    // More ice lies farther away, and the best of three ores in the middle.
+    const ice = MAP.fields.find(({ ore }) => (ore.ice ?? 0) >= 5)!;
+    expect(ice.rocks).toBeGreaterThan(1);
+    const { reach, fields, rare } = MAP.middle!;
+    for (const { ore, share } of fields) {
+      expect(ore).toMatchObject({ stellium: expect.any(Number), copper: expect.any(Number), silica: expect.any(Number) });
+      for (const other of MAP.fields) expect(share).toBeGreaterThan(other.share);
+    }
+    expect(rare).toBeGreaterThan(0.5);
+    expect(reach).toBeLessThanOrEqual(MAP.quasar!.reach);
+    const v = view();
+    // Said where a map has a quasar, and only there.
+    v.map.quasar = { x: 0, y: 0, ...MAP.quasar! };
+    expect(goodPage(v, 'stellium', 1)).toContain('No known rock has it. Most of it lies around the quasar.');
+    delete v.map.quasar;
+    expect(goodPage(v, 'stellium', 1)).toContain('No known rock has it. Fly farther out to find some.');
     expect(RARE.share).toBeLessThan(0.2);
-    expect(recipesWith('stellium').map((r) => r.good)).toEqual(['core', 'nav']);
+    expect(recipesWith('stellium').map((r) => r.good)).toEqual(['core', 'nav', 'powerAssembly']);
     const rooms = (g: MadeGood) => roomsWith(g, view().project).map((r) => r.type);
     expect(rooms('nav')).toEqual(['warpGnc']);
     expect(rooms('core')).toEqual(['warpCore', 'manifold']);
-    expect(rooms('steel').length).toBeGreaterThan(MODULE_TYPES.length * 0.75);
+    expect(rooms('powerAssembly').sort()).toEqual(['bigReactor', 'heavyBeam', 'heavyCannon', 'heavyShield', 'largeThruster', 'manifold']);
+    expect(rooms('steel').length).toBeGreaterThan(BUILDABLE.length * 0.75);
     expect(shotWith('steel')).toEqual(['cannon', 'heavyCannon', 'interceptor']);
     for (const [g, by] of [
       ['motor', ['exchanger', 'radar']],
@@ -157,6 +174,9 @@ describe('the pages about resources', () => {
   it('list the rocks with an ore, nearest first, and never how much is out of sight', () => {
     const wide = new Scene({ empty: false });
     wide.run(1);
+    // Every rock of a start is in sight from the beginning, so one is announced that nobody has looked at.
+    const { rocks, corps } = wide.state;
+    discover(wide.state, corps[0], rocks.find((r) => r.roams && !corps[0].finds.some((f) => f.rock === r.id))!, false);
     const v = wide.view();
     const ship = Object.values(v.ships).find((s) => s.own)!;
     let hidden = 0;

@@ -1,10 +1,11 @@
-import { UNARMED } from './unarmed';
 import { expect, it, vi } from 'vitest';
-import { BLUEPRINTS, GOODS, inspect, projectWork, units, type OwnShipView } from '../../src/games/belt-foundry/shared';
+import { BLUEPRINTS, GOODS, MADE, RECIPES, STARTER, inspect, projectWork, units, type DesignPart, type OwnShipView, type Placed } from '../../src/games/belt-foundry/shared';
 import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import { decide, newMind } from '../../src/games/belt-foundry/core/rivals';
-import { GROWTH, SECOND_GUN } from '../../src/games/belt-foundry/core/rivals/growth';
+import * as first from '../../src/games/belt-foundry/core/rivals/first';
+import { FRONTS } from '../../src/games/belt-foundry/core/rivals/design';
+import { fit, planFor, shipAfter, withStep } from '../../src/games/belt-foundry/core/rivals/growth';
 import { GUARD } from '../../src/games/belt-foundry/core/rivals/guard';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { State } from '../../src/games/belt-foundry/core/state';
@@ -16,12 +17,29 @@ vi.setConfig({ testTimeout: 60_000 });
 const race = (seed: number, humans = [false, false]) =>
   newMatch({ match: 'race', seed, players: humans.map((human, i) => ({ name: 'R' + i, human })) });
 
-it('gives every version of the project about the same amount of work', () => {
+it('gives every version of the project about the same amount of work, much of it for a Fabricator III', () => {
   const work = BLUEPRINTS.map(projectWork);
-  for (const read of [(w: (typeof work)[number]) => units(w.raw), (w: (typeof work)[number]) => w.machineSeconds]) {
-    const all = work.map(read);
-    expect(Math.max(...all) / Math.min(...all)).toBeLessThan(1.07);
-  }
+  const minutes = ({ batches }: (typeof work)[number], from: number) =>
+    MADE.reduce((sum, good) => sum + (RECIPES[good].tier >= from ? (batches[good] ?? 0) * RECIPES[good].seconds : 0), 0) / 60;
+  const within = (all: number[], least: number, most: number) => {
+    expect(Math.min(...all)).toBeGreaterThanOrEqual(least);
+    expect(Math.max(...all)).toBeLessThanOrEqual(most);
+    expect(Math.max(...all) / Math.min(...all)).toBeLessThan(1.05);
+  };
+  within(work.map((w) => units(w.raw)), 780, 820);
+  within(work.map((w) => w.machineSeconds / 60), 36, 39);
+  within(work.map((w) => minutes(w, 3)), 10, 12);
+  // 24 cores and 2 more come out of seven batches of four, so four of the 76 are left over in two cores.
+  for (const { raw } of work) expect(raw.stellium).toBe(76);
+  // At the very best, with two Fabricators I and one II beside them. In play fetching, power and ore come on top.
+  const best = (w: (typeof work)[number], third: number) => Math.max(minutes(w, 3) / third, minutes(w, 2) / (third + 1), minutes(w, 1) / (third + 3));
+  const at = [1, 2, 3, 4].map((n) => Math.max(...work.map((w) => best(w, n))));
+  expect(at[0]).toBeGreaterThan(10);
+  expect(at[2]).toBeLessThan(7);
+  // The second saves some minutes and each one after that less. More was planned for, see the notes of 0.16.0.
+  expect(at[0] - at[1]).toBeGreaterThan(3);
+  expect(at[1] - at[2]).toBeGreaterThan(1.5);
+  expect(at[2] - at[3]).toBeGreaterThan(0.5);
 });
 
 it('starts a rival with exactly what a player gets', () => {
@@ -55,19 +73,41 @@ it('decides from its own view alone, and leaves that view as it was', () => {
   expect(decide(other, JSON.parse(mind))).toEqual(first);
 });
 
-it('plans a ship that stays valid at every step', () => {
-  const project = { variant: 0, bom: BLUEPRINTS[0] };
+it('plans a ship that bots can reach every room of at every step, whichever ship it begins with', () => {
+  const project = { variant: 0, bom: BLUEPRINTS[0], prices: 2 };
   // The second ship may have to go on as the main one, with its extra gun and shield.
-  for (const start of [UNARMED.modules, GUARD.modules]) {
-    let modules = [...start];
-    const armed = modules.some((m) => m.type === 'cannon');
-    for (const { name, modules: more } of armed ? GROWTH : [...GROWTH.slice(0, 13), SECOND_GUN, ...GROWTH.slice(13)]) {
-      // Like the rival itself, which never builds what is there already.
-      modules = [...modules, ...more.filter((m) => !modules.some((o) => o.type === m.type && o.x === m.x && o.y === m.y))];
-      const design = inspect(modules, project);
-      expect([name, design.buildable, design.issues]).toEqual([name, true, []]);
+  // Every front it can choose, built early, late or half and half.
+  const plans = FRONTS.flatMap(({ steps }) => [planFor(steps), planFor(steps, 8, 3), planFor(steps, 5, steps.length)]);
+  for (const [start, plan] of [STARTER.modules, GUARD.modules].flatMap((s) => plans.map((p) => [s, p] as const))) {
+    let next = 1;
+    let ship: DesignPart[] = start.map((m) => ({ ...m, id: next++ }));
+    for (let missing = fit(ship, plan).missing; missing.length; { missing } = fit(ship, plan)) {
+      const [{ step, modules }] = missing;
+      const design = withStep(ship, plan, modules, []);
+      // Nothing gets lost on the way but a gun that a heavy one takes the place of, and only what the step asks for is new.
+      expect(ship.filter(({ id, type }) => !(step.instead ?? []).some((m) => m.type === type) && !design.some((m) => m.id === id))).toEqual([]);
+      expect(design.filter((m) => m.id === null).length).toBe(modules.length);
+      ship = design.map((m) => ({ ...m, id: m.id ?? next++ }));
+      const { operational, issues } = inspect(ship, project);
+      expect([step.name, operational, issues]).toEqual([step.name, true, []]);
     }
+    expect(fit(ship, plan).astray).toBe(false);
+    // Both ways lead to the same ship.
+    const shape = (list: readonly Placed[]) => list.map((m) => `${m.type} ${m.x} ${m.y}`).sort();
+    expect(shape(ship)).toEqual(shape(shipAfter(plan)));
   }
+});
+
+it('lets the rivals of a match from before go on as they began', () => {
+  const state = race(8);
+  // That is how 0.13.0 left them.
+  state.corps[0].mind = first.newMind();
+  while (state.tick < 900) step(state);
+  expect(state.corps.map((c) => 'brain' in (c.mind as object))).toEqual([false, true]);
+  const cabin = (seat: number) => state.hulls.find((h) => h.owner === seat)!.parts.find((p) => p.type === 'command')!;
+  const { x, y } = STARTER.modules.find((m) => m.type === 'command')!;
+  expect([cabin(0).x, cabin(0).y]).toEqual([x, y]);
+  expect([cabin(1).x, cabin(1).y]).not.toEqual([x, y]);
 });
 
 it('builds up with what it mined itself, and goes on the same way after saving', () => {

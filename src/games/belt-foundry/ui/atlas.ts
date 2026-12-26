@@ -9,7 +9,8 @@ export const ink = '#091522',
   coral = '#ff896a';
 
 // One set of silhouettes at every scale, from a vein to a packet to the order book.
-const goods: Record<Good | 'energy', [string, string]> = {
+// The third entry is a second colour on top, where one is not enough to tell two goods apart.
+const goods: Record<Good | 'energy', [string, string, [string, string]?]> = {
   iron: ['#fa8050', 'M1 12 5 4 13 2 17 5 21 5 23 13 16 21 8 22 2 18Z M5 12L9 7 14 8M13 18L17 15'],
   copper: ['#ffb437', 'M1 15 6 5 12 8 17 2 23 13 16 22 5 20Z M3 15L10 14 16 9M16 15L21 13'],
   silica: ['#b2f692', 'M2 17V6L6 4 9 11 11 2 16 1 17 9 22 6 21 19 10 23Z M8 11V17M17 9L15 17'],
@@ -32,6 +33,12 @@ const goods: Record<Good | 'energy', [string, string]> = {
   motor: ['#ff9665', 'M2 6H17V18H2Z M8 6V18M17 10H23V14H17'],
   exchanger: ['#8de5fe', 'M3 3H21V21H3Z M7 6V18M12 6V18M17 6V18'],
   battery: ['#d2ff73', 'M6 5H18V22H6Z M9 2H15V5H9Z M8 11H16M12 7V15'],
+  // Two drums with a band on one heavy foot. No other packet has two heads, and none is red.
+  powerAssembly: [
+    '#ff5d6a',
+    'M1 22V17H3V8A4 4 0 0 1 11 8V17H13V8A4 4 0 0 1 21 8V17H23V22Z',
+    ['#fff1c4', 'M3 10.5H11V14H3Z M13 10.5H21V14H13Z'],
+  ],
   radar: ['#b6c4ff', 'M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12 M12 3V12L19 5M15 12A3 3 0 1 1 12 9'],
   core: ['#ff8ab1', 'M2 12 7 3H17L22 12 17 21H7Z M8 9H16V15H8Z'],
   nav: ['#c7a2ff', 'M12 2 22 21 12 17 2 21Z M12 9V17'],
@@ -39,12 +46,18 @@ const goods: Record<Good | 'energy', [string, string]> = {
 };
 export const hue = (g: Good | 'energy') => goods[g][0];
 export function badge(g: Good | 'energy') {
-  return `<svg class="packet" viewBox="0 0 24 24" aria-label="${g === 'energy' ? 'Energy' : GOOD_INFO[g].name}"><path fill="${hue(g)}" stroke="${ink}" stroke-width="1.6" stroke-linejoin="round" d="${goods[g][1]}"/></svg>`;
+  const [, , over] = goods[g];
+  return `<svg class="packet" viewBox="0 0 24 24" aria-label="${g === 'energy' ? 'Energy' : GOOD_INFO[g].name}"><path fill="${hue(g)}" stroke="${ink}" stroke-width="1.6" stroke-linejoin="round" d="${goods[g][1]}"/>${over ? `<path fill="${over[0]}" stroke="${ink}" stroke-width="1.6" d="${over[1]}"/>` : ''}</svg>`;
 }
 const paths = new Map<string, Path2D>();
+const shape = (d: string) => {
+  let path = paths.get(d);
+  if (!path) paths.set(d, (path = new Path2D(d)));
+  return path;
+};
 export function packet(c: Pen, g: Good | 'energy', x: number, y: number, s: number) {
-  let path = paths.get(g);
-  if (!path) paths.set(g, (path = new Path2D(goods[g][1])));
+  const [, d, over] = goods[g],
+    path = shape(d);
   c.save();
   c.translate(x - s / 2, y - s / 2);
   c.scale(s / 24, s / 24);
@@ -54,6 +67,11 @@ export function packet(c: Pen, g: Good | 'energy', x: number, y: number, s: numb
   c.fillStyle = hue(g);
   c.fill(path);
   c.stroke(path);
+  if (over) {
+    c.fillStyle = over[0];
+    c.fill(shape(over[1]));
+    c.stroke(shape(over[1]));
+  }
   if (g !== 'energy' && isRaw(g)) {
     c.clip(path);
     line(c, '#fff9d7ba', 2.3, 4, 10, 7, 5, 11, 4);

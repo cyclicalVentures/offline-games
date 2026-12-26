@@ -7,6 +7,7 @@ import {
   reasonFor,
   type Notice,
   type Receipt,
+  type RockView,
 } from '../shared';
 import { botText, words } from './presentation';
 import { clock, fmt } from './icons';
@@ -21,12 +22,14 @@ export function replacement(previous: View, v: View) {
 }
 // Only the host's attack notice reveals who fired. A visible projectile
 // alone must never identify an unseen rival or disclose its position.
+// A bolt of the quasar is told the same way, after what a rival does.
 export function newAttack(previous: View, v: View) {
   if (v.result || v.feed === previous.feed) return;
-  const event = Object.entries(v.feed)
+  const fresh = Object.entries(v.feed)
     .reverse()
-    .find(([id, n]) => !previous.feed[+id] && n.code === 'attacked' && v.tick - n.tick < 5 * TICK_RATE);
-  return event?.[1];
+    .filter(([id, n]) => !previous.feed[+id] && v.tick - n.tick < 5 * TICK_RATE)
+    .map(([, n]) => n);
+  return fresh.find((n) => n.code === 'attacked') ?? fresh.find((n) => n.code === 'quasarHit');
 }
 /** What became of a bot that was sent to a wreck. */
 export function claimed(previous: View, v: View) {
@@ -44,10 +47,20 @@ function title(n: Notice, v?: View) {
         (rival ? ' attacked by ' + rival.name : ' under attack')
       );
     }
+    case 'quasarHit': {
+      const ship = n.ship !== undefined && v?.ships[n.ship];
+      return (ship && ship.own ? ship.name : 'Your ship') + ' hit by a quasar bolt';
+    }
     case 'relief':
       return 'Replacement ship arrived in your starting zone';
     case 'blocked':
       return 'Route blocked · Choose a stop around the traffic';
+    case 'rockSighted': {
+      if (n.rock === undefined || !v) return 'Rock sighted';
+      const rock = v.rocks[n.rock] as RockView | undefined;
+      if (!rock) return 'Rock not there any more';
+      return rock.live ? 'Rock in sight' : rock.due === undefined ? 'Rock last seen here' : 'Rock expected here';
+    }
     case 'targetGone':
       return 'Target lost · Order cleared';
     case 'brokeOff':

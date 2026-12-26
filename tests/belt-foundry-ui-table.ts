@@ -140,9 +140,9 @@ const table = {
       for (const [g, n] of Object.entries(from) as [Good, number][]) to[g] = (to[g] ?? 0) + sign * n;
     };
     put(near, ship.cargo.stock);
-    if (ship.near.depot) put(near, view.me.depot.stock);
+    if (ship.near.station !== null) put(near, view.me.depot.stations[0].stock);
     for (const s of Object.values(view.ships)) if (s.own) put(all, s.cargo.stock);
-    put(all, view.me.depot.stock);
+    put(all, view.me.depot.stations[0].stock);
     for (const p of plan)
       if (p.id === undefined) for (const s of [near, all]) put(s, bomOf(p.type, view.project), -1);
     const short = (cost: Stock, have: Stock) =>

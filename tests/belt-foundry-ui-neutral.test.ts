@@ -1,0 +1,92 @@
+/** Freighters, factory ships of nobody, goods on the way, and a fabricator that gets ready for another recipe. */
+import { describe, expect, it } from 'vitest';
+import { GOOD_INFO, TICK_RATE, type Good, type OwnModuleView, type View } from '../src/games/belt-foundry/shared';
+import { newMatch } from '../src/games/belt-foundry/core/match';
+import { viewFor } from '../src/games/belt-foundry/core/seat';
+import { countdown, factoryInfo, freighterInfo, onTheWay, placeOf, type Load, type Trip } from '../src/games/belt-foundry/ui/freight';
+import { roomInfo } from '../src/games/belt-foundry/ui/inspection';
+import type { Works } from '../src/games/belt-foundry/ui/neutral';
+import { signsOf } from '../src/games/belt-foundry/ui/signs';
+
+const v = viewFor(newMatch({ match: 'm', seed: 5, practice: false, players: Array.from({ length: 4 }, (_, i) => ({ name: 'P' + i, human: true })) }), 0);
+v.tick = 1000;
+const [a, b] = v.map.stations;
+const text = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+const far = (p: { x: number; y: number }, q: { x: number; y: number }) => Math.hypot(p.x - q.x, p.y - q.y);
+
+describe('a freighter', () => {
+  const there: Trip = { from: 0, to: 1, left: 1000, due: 2000 },
+    back: Trip = { from: 1, to: 0, left: 1000, due: 2000 };
+  it('flies from station to station around the middle, forwards, and passes another one on the other side', () => {
+    expect(far(placeOf(there, v.map, 1000), a)).toBeLessThan(1);
+    expect(far(placeOf(there, v.map, 2000), b)).toBeLessThan(1);
+    // It stays there when it is late, and does not start early.
+    expect(far(placeOf(there, v.map, 2100), b)).toBeLessThan(1);
+    expect(far(placeOf(there, v.map, 900), a)).toBeLessThan(1);
+    let last = placeOf(there, v.map, 1000);
+    for (let tick = 1010; tick <= 2000; tick += 10) {
+      const now = placeOf(there, v.map, tick);
+      const turn = Math.atan2(now.y - last.y, now.x - last.x) - last.angle;
+      expect(Math.cos(turn), 'nose first').toBeGreaterThan(0.97);
+      expect(Math.hypot(now.x, now.y)).toBeGreaterThan(v.map.quasar!.radius);
+      last = now;
+    }
+    expect(far(placeOf(there, v.map, 1500), placeOf(back, v.map, 1500))).toBeGreaterThan(far(a, b) / 2);
+  });
+  it('says where it goes, how long that takes, and that nobody can attack it', () => {
+    const said = freighterInfo(v, there);
+    expect(text(said)).toContain('Depot 1 to Depot 2 1:40');
+    expect(text(said)).toContain('Nobody can attack it.');
+    expect(said).not.toContain('data-do=');
+  });
+});
+
+describe('goods on the way', () => {
+  const load = (good: Good, qty: number, to: number, due: number): Load => ({ good, qty, to, due });
+  const mine: View = structuredClone(v);
+  Object.assign(mine.me, { freight: { 7: load('steel', 20, 1, 1000 + 84 * TICK_RATE), 8: load('motor', 4, 0, 1001), 9: load('wire', 12, 0, 990) } });
+  it('says what, how many, where to and how long, the next one first, then that it is ready', () => {
+    expect(text(onTheWay(mine))).toBe('On the way 12 wire Ready at Depot 1 4 motor to Depot 1 0:01 20 steel to Depot 2 1:24');
+    expect(text(onTheWay(mine, 1))).toBe('On the way 20 steel to Depot 2 1:24');
+    expect(onTheWay(v)).toBe('');
+  });
+  it('a freighter tells what of it is yours', () => {
+    expect(text(freighterInfo(mine, { from: 0, to: 1, left: 900, due: 1000 + 84 * TICK_RATE }))).toContain('Yours on board 20 steel');
+    expect(text(freighterInfo(mine, { from: 0, to: 1, left: 900, due: 1500 }))).not.toContain('Yours');
+  });
+  it('counts down in whole seconds and is at zero only once it is over', () => {
+    expect([601, 600, 591, 10, 1, 0, -5].map((left) => countdown(1000 + left, 1000))).toEqual(['1:01', '1:00', '1:00', '0:01', '0:01', '0:00', '0:00']);
+  });
+});
+
+it('a factory ship says who it is, where it trades and what it makes, and offers no attack', () => {
+  const works: Works = { name: 'Halden Works', x: b.x + 50000, y: b.y, heading: 0, radius: 9000, makes: ['steel', 'truss'] };
+  const said = factoryInfo(v, works);
+  expect(text(said)).toContain('buys and sells at Depot 2');
+  for (const g of works.makes) {
+    expect(said).toContain(`data-do="resource:${g}"`);
+    expect(text(said)).toContain(GOOD_INFO[g].name);
+  }
+  expect(text(said)).toContain('Nobody can attack it.');
+  expect(said).not.toMatch(/attack:|data-do="attack/);
+});
+
+describe('another recipe', () => {
+  const fab = (until?: number): OwnModuleView =>
+    ({
+      type: 'fab1', x: 0, y: 0, rot: 0, health: 100, on: true, priority: 'medium',
+      status: { state: 'ready', blockers: [] },
+      fab: { good: 'steel', set: 'steel', tier: 1, limit: null, have: 0, batch: null, rate: 0, bestRate: 60, changing: until ? { until } : null },
+    }) as OwnModuleView;
+  const ship = +Object.keys(v.ships)[0];
+  it('shows on the map how long the fabricator gets ready, and nothing afterwards', () => {
+    expect(signsOf(fab(1000 + 24 * TICK_RATE), 1000)).toEqual([expect.objectContaining({ mark: 'change', note: '0:24', always: true })]);
+    expect(signsOf(fab(1000), 1000)).toEqual([]);
+    expect(signsOf(fab(), 1000)).toEqual([]);
+  });
+  it('says it in the panel instead of "Ready"', () => {
+    const said = text(roomInfo(v, ship, 1, fab(1000 + 24 * TICK_RATE)));
+    expect(said).toMatch(/^Getting ready for steel 0:24 It makes nothing until then\./);
+    expect(text(roomInfo(v, ship, 1, fab()))).toMatch(/^Ready /);
+  });
+});

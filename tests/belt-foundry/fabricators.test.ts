@@ -1,17 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { haveOf } from '../../src/games/belt-foundry/core/industry';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
-import type { MadeGood, ModuleType } from '../../src/games/belt-foundry/shared';
+import { MODULES, type MadeGood, type ModuleType } from '../../src/games/belt-foundry/shared';
 import { Scene, at, g } from './scene';
 
 /** The starter with fabricators below the storage room and a corridor along them. */
 function factory(types: ModuleType[]) {
   const scene = new Scene();
   const hull = scene.hull();
-  scene.give(hull, { steel: 60, wire: 20, polymer: 20, wafer: 20 });
-  const row = Array.from({ length: 9 }, (_, i) => at('corridor', -5 + i, 3));
-  const placed = types.map((type, i) => at(type, -5 + i * 3, 4));
-  expect(scene.add(hull, ...row, ...placed)).toMatchObject({ ok: true });
+  scene.strip(hull);
+  scene.give(hull, { steel: 60 });
+  expect(scene.add(hull, ...Array.from({ length: 9 }, (_, i) => at('corridor', -5 + i, 3)))).toMatchObject({ ok: true });
+  // One after the other, because the storage room could not hold what two of the bigger ones cost.
+  types.forEach((type, i) => {
+    scene.give(hull, MODULES[type].bom);
+    expect(scene.add(hull, at(type, -5 + i * 3, 4))).toMatchObject({ ok: true });
+  });
   expect(hull.ghosts).toEqual([]);
   scene.strip(hull);
   return { scene, hull, fabs: hull.parts.filter((p) => p.fab) };

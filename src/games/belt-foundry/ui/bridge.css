@@ -901,9 +901,18 @@
   color: var(--gold);
 }
 .bf .console .use {
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px 8px;
   text-align: left;
+}
+/* A long recipe goes below the name, whole. */
+.bf .use > span {
+  flex: none;
+}
+.bf .use > .formula {
+  margin-left: auto;
+  white-space: nowrap;
 }
 .bf .ore-cost {
   width: 100%;
