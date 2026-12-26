@@ -1,0 +1,69 @@
+# Guns, beams and shields after the follow-up version
+
+Plan and results for the version in which cannons, beams and shields change. Kenneth's words are in [decisions.md](decisions.md). Nothing here is in 0.10.1 or in the version right after it.
+
+## Values to test first
+
+| | Light cannon | Heavy cannon | Light beam | Heavy beam |
+|---|---|---|---|---|
+| Damage | 40 every 2 s | **180** every 4 s (was 150) | **16 a second, without gaps** | **40 a second, without gaps** |
+| Damage a second | 20 | **45** (was 37.5) | 16 | 40 |
+| Takes | 1 steel, 5 energy a shot | 3 steel, 15 energy a shot | 16.7 energy a second | 36.7 energy a second |
+| Range in cells | **55** (was 45) | **55** (was 70) | **50** (was 38) | **50** (was 54) |
+| Materials | 16 steel, 4 motors | 40 steel, 8 trusses, **12 motors** (was 8) | 8 steel, 4 control, 4 batteries | 16 steel, **12 control** (was 8), **20 batteries** (was 12) |
+| Worth, next to the light one | 336 | **1136, 3.4 times** (was 2.9) | 312 | **1080, 3.5 times** (was 2.4) |
+
+| | Light shield | Heavy shield | Interceptor |
+|---|---|---|---|
+| Covers | 6 cells, **180°** (was all round) | 12 cells, **120°** (was all round) | **47 cells** (was 14) |
+| Energy for each damage | 6 | **6** (was 5) | 1 steel and 5 energy a shot |
+| Ready again after | | | **2.5 s** (was 1.5) |
+| Materials | 6 steel, 4 coolant, 4 batteries | 18 steel, 12 coolant, **14 batteries** (was 10) | 8 steel, 2 motors, 2 control |
+
+What the change of materials means, worked out with the recipes of the game:
+
+| | Ore | Fabricator I | Fabricator II |
+|---|---|---|---|
+| Light cannon | 48 | 45 s | 22 s |
+| Heavy cannon, now and tuned | 100, 124 | 87, 114 s | 54, 76 s |
+| Light beam | 36 | 39 s | 24 s |
+| Heavy beam, now and tuned | 76, 102 | 87, 121 s | 62, 100 s |
+| Light shield | 28 | 33 s | 14 s |
+| Heavy shield, now and tuned | 62, 78 | 70, 91 s | 42, 56 s |
+
+What firing takes, next to what a ship makes and uses anyway:
+
+| | Steel a minute | Energy a second | One reactor (90 a second) feeds | One Fabricator I (at most 60 steel a minute) feeds |
+|---|---|---|---|---|
+| Light cannon | 30, as much as 7.5 armor plates | 2.5 | 36 | 2 |
+| Heavy cannon | 45, as much as 11 armor plates | 3.75 | 24 | 1.3 |
+| Light beam | 0 | 16.7 | 5.4 | |
+| Heavy beam | 0 | 36.7 | 2.5 | |
+| Thruster at full push | 0 | 20 | 4.5 | |
+| Shield under one light cannon | 0 | 120 | 0.75 | |
+| Shield under one heavy cannon | 0 | 270 | 0.33 | |
+
+- One unit of steel is 40 damage in a light cannon, 60 in a heavy one, and 50 strength in armor.
+- A shield pays 6 energy for one damage. A beam pays about 1. So shields hold through a store, never through a reactor alone.
+
+## Known before any match
+
+- **180 damage stops a command module with one hit.** A module stops below 30% of its strength. The command module has 220, so 154 is the most it survives in working order. A Fabricator I goes the same way. A light cannon (160) is not only stopped but gone. To compare: 150 damage every 3.3 s is also 45 a second and does not do that.
+- Beams without gaps can no longer stop a light gun with one hit, and nothing of a big hit is lost on a weak module.
+
+## How it is built
+
+**Beams.** `damage`, `energy` and `reload` stay as they are in the catalogue, 24, 25 and 1.5 s and 120, 110 and 3 s. For a beam they say what it does over that time, spread evenly: after n ticks it has done `floor(n * damage / ticks)`. The gun remembers n in `timer`, which every save has already. While it fires there is one entry in `shots` with the same number, and only its end and its last tick change. Every gun still decides before anything is harmed.
+
+**Shields.** A shot that crosses the drawn line from outside is stopped there. What counts is the point where it crosses, seen from the shield. A shot that comes in through the open side goes through. Shields are asked in the order in which the shot meets them, and each takes only what is left, so overlap never costs twice. Only the shields of the ship that is aimed at or struck count, never those of a bystander. Own shots pass own shields.
+
+**Pictures.** The ray pulses in width and brightness, with a bright core and flickering sparks where it hits, heavier for the heavy one. Cannons get a flash, recoil, a shell one can follow, sparks and a short puff of smoke where it really hit. Damaged rooms smoke a little. Less of it from far away. All of it is worked out from the tick and the number of the shot, so nothing plays twice after a pause or coming back.
+
+## To test
+
+- Equal money, equal width, equal crew, each gun against each, with and without shields and interceptors, at four distances, three headings and both sides.
+- Interceptor with 14, 30 and 47 cells, on its own.
+- 180 every 4 s against 150 every 3.3 s for the heavy cannon.
+- Shield arcs of 180 and 120 against others, and attacks from the side and from behind.
+- Whole matches for pace: when heavy guns appear, how long a race takes, how much steel goes into firing.
+- Saves in the middle of a beam, guests, pause, coming back, tick time and bytes.
