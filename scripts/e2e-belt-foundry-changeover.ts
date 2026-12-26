@@ -1,7 +1,7 @@
 /**
  * Another recipe takes a fabricator time: the list says how long before the choice, then the panel and the sign on the map
  * count down together. By real touch, on a ship with a fabricator of every size.
- *   npx tsx scripts/e2e-belt-foundry-changeover.ts [--webkit]     WIDTH=568 or 844
+ *   npx tsx scripts/e2e-belt-foundry-changeover.ts [--webkit]     WIDTH=568, 844 or 956
  */
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
@@ -10,7 +10,7 @@ import { action, observe, tap } from './belt-foundry-input';
 import { launch, shot, site, solo } from './belt-foundry-play';
 
 const engine = process.argv.includes('--webkit') ? webkit : chromium;
-const [width, height] = process.env.WIDTH === '568' ? [568, 320] : [844, 390];
+const [width, height] = { 568: [568, 320], 956: [956, 440] }[process.env.WIDTH ?? ''] ?? [844, 390];
 const server = await site('dev');
 const browser = await engine.launch();
 const errors: string[] = [];
