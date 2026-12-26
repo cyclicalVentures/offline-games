@@ -125,7 +125,6 @@ async function testHull() {
   await key('out');
   await key('move');
   await p.touchscreen.tap(745, 160);
-  await key('confirm');
   await p.waitForFunction(
     ({ x, y, cell }) => Math.hypot(window.watchBelt.ship!.x - x, window.watchBelt.ship!.y - y) > 2 * cell,
     { x: child.x, y: child.y, cell: CELL },

@@ -193,6 +193,8 @@ export class Bridge {
       this.draw();
     });
     observer.observe(surface);
+    // Turning the phone does not always change the map's own size.
+    matchMedia('(orientation: portrait)').addEventListener('change', () => this.pointers.cancel(), { signal });
     el.addEventListener(
       'click',
       (e) => {
@@ -626,6 +628,7 @@ export class Bridge {
           if (m.selected !== this.resource) this.enterMarket(this.resource);
           else this.enter('market');
           m.focus = opened;
+          if (!opened && m.tab === 'ticket') m.tab = 'book';
         }
         break;
       case 'depot':
@@ -750,6 +753,8 @@ export class Bridge {
         this.scene.fit(s);
         state.follow = true;
       }
+      // The next Move changes the course again, it does not add to it.
+      if (this.moving) state.queue = false;
       done();
     } else if (key === 'stop') send({ type: 'stop', ship }, done);
     else if (e && !this.positioning) {
@@ -1366,6 +1371,7 @@ export class Bridge {
     const { classList } = this.query('.console');
     classList.toggle('inspecting', !!data && !editing && !open);
     classList.toggle('broad', !!data?.wide);
+    classList.toggle('steering', (this.moving || positioning) && !data);
     this.draw();
   }
 }

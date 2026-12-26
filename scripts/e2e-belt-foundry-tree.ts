@@ -97,7 +97,7 @@ try {
     await action(p, 'use:heavyCannon').waitFor();
     await shot(p, name('about'));
     const about = await p.locator('.sheet').innerText();
-    for (const text of ['70 cells', '225°', '2 operators', '3 steel per shot']) assert(about.includes(text), text + ' in ' + about);
+    for (const text of ['70 cells', '225°', '2 operators', '3 steel a shot']) assert(about.includes(text), text + ' in ' + about);
     await tap(p, 'close');
     assert.deepEqual(await pieces(p), before, 'looking changes nothing');
 

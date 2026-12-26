@@ -138,6 +138,11 @@ export function bindSurface(
     else pointers.up(e.pointerId, local(el, e));
   };
   el.onpointercancel = () => pointers.cancel();
+  // Browsers send a click after a touch, to whatever lies there by then. A finger
+  // that was on the map must not press a button that only now came into reach.
+  el.ontouchend = (e) => {
+    if (e.cancelable) e.preventDefault();
+  };
   el.onlostpointercapture = (e) => {
     if (e.target === el && pointers.tracks(e.pointerId)) pointers.cancel();
   };

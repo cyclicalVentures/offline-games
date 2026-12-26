@@ -127,10 +127,17 @@
   height: 17px;
 }
 .bf .console .partrow .does {
+  display: block;
   color: var(--gold);
+  white-space: normal;
 }
 .bf .console .partrow .runs {
   color: #cfe3ef;
+  font-family: var(--type);
+}
+.bf .console .partrow .runs span {
+  min-width: 0;
+  white-space: normal;
 }
 .bf .partrow .runs svg.bf-icon {
   width: 16px;

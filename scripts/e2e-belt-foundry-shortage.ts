@@ -5,7 +5,7 @@ import { chromium, webkit, type Page } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { MODULES } from '../src/games/belt-foundry/shared';
 import { action, observe, tap } from './belt-foundry-input';
-import { launch, mode, site, shot, solo } from './belt-foundry-play';
+import { freeze, launch, mode, shot, site, solo } from './belt-foundry-play';
 assert.equal(mode, 'dev');
 const server = await site();
 const url = server.resolvedUrls!.local[0];
@@ -61,7 +61,13 @@ async function visible(p: Page) {
 async function ask(p: Page, r: Rooms[number]) {
   await p.touchscreen.tap(r.x, r.y);
   const sheet = p.locator('.sheet');
-  await sheet.locator('.reason').first().waitFor();
+  await sheet
+    .locator('.reason')
+    .first()
+    .waitFor({ timeout: 4000 })
+    .catch(async () => {
+      throw Error(`${r.type} at ${Math.round(r.x)}, ${Math.round(r.y)} shows no reason: ${await p.locator('.console').innerText()}`);
+    });
   const text = (await sheet.innerText()).replace(/\s+/g, ' ');
   await tap(p, 'close');
   return text;
@@ -72,9 +78,7 @@ try {
     await key('center');
     await p.waitForTimeout(1200);
     // Nothing changes any more, so that pictures, reasons and panels belong together.
-    await key('menu');
-    await key('pause');
-    await key('close');
+    await freeze(p);
     await p.waitForTimeout(250);
     await shot(p, name('home'));
     const rooms = await p.evaluate(() => window.watchBelt.rooms);

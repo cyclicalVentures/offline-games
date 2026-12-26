@@ -71,6 +71,8 @@ const amounts = (word: string, list: [Good, number][]) =>
   list.length ? `<i>${word}</i>${list.map(([g, n]) => `<span>${badge(g)}${n}</span>`).join('')}` : '';
 const spoken = (word: string, list: [Good, number][]) =>
   list.length ? '. ' + word + ' ' + list.map(([g, n]) => n + ' ' + GOOD_INFO[g].name).join(', ') : '';
+/** A narrow list may break the line before a bracket, not inside it. */
+const together = (text: string) => text.replace(/\(.*?\)/g, (part) => part.replaceAll(' ', '\u00a0'));
 function leaf(t: ModuleType, view: Pick<View, 'project'>, active: boolean, spare?: Funds) {
   const { name, size, w, h } = MODULES[t];
   const cost = bomOf(t, view.project);
@@ -80,7 +82,7 @@ function leaf(t: ModuleType, view: Pick<View, 'project'>, active: boolean, spare
   const [does, reach] = [effect(t), span(t)];
   const { missing, bring } = spare ? lacking(cost, spare) : { missing: [], bring: [] };
   const short = !!(missing.length || bring.length);
-  return `<div class="partrow${short ? ' short' : ''}"><button type="button" data-part="${t}" data-do="part:${t}" aria-label="${esc(name + spoken('Missing', missing) + spoken('Bring', bring))}" class="${active ? 'active' : ''}">${thumbnail(t)}<b>${esc(size ?? name)}</b> <small>${w}×${h}</small>${does ? ` <small class="does">${does}</small>` : ''}<span class="cost runs">${needsLine(t)}${reach ? `<span>${reach}</span>` : ''}</span><span class="cost">${goods}</span>${short ? `<span class="cost lacks">${amounts('Missing', missing)}${amounts('Bring', bring)}</span>` : ''}</button>
+  return `<div class="partrow${short ? ' short' : ''}"><button type="button" data-part="${t}" data-do="part:${t}" aria-label="${esc(name + spoken('Missing', missing) + spoken('Bring', bring))}" class="${active ? 'active' : ''}">${thumbnail(t)}<b>${esc(size ?? name)}</b> <small>${w}×${h}</small>${does ? ` <small class="does">${together(does)}</small>` : ''}<span class="cost runs">${needsLine(t)}${reach ? `<span>${reach}</span>` : ''}</span><span class="cost">${goods}</span>${short ? `<span class="cost lacks">${amounts('Missing', missing)}${amounts('Bring', bring)}</span>` : ''}</button>
       ${tool('partInfo:' + t, 'About ' + name, 'info', 'plain')}</div>`;
 }
 function branch(f: Folder, view: Pick<View, 'project'>, opened: ReadonlySet<string>, active?: ModuleType, spare?: Funds): string {

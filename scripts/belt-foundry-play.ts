@@ -60,3 +60,14 @@ export async function solo(p: Page, seed = 7, rivals = 0) {
   await tap(p, 'start');
   await p.locator('canvas[data-surface=map]').waitFor();
 }
+/** Pauses and puts the pause card away, so that the still picture can be looked at. */
+export async function freeze(p: Page) {
+  await tap(p, 'pause');
+  await tap(p, 'hide');
+  await p.locator('.holding .hold').waitFor({ state: 'hidden' });
+}
+export async function unfreeze(p: Page) {
+  await tap(p, 'hold');
+  await tap(p, 'resume');
+  await p.locator('.holding .hold').waitFor({ state: 'hidden' });
+}

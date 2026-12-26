@@ -51,7 +51,8 @@ try {
   await key('close');
   await key('move');
   await pinch(cdp, { x: 500, y: 208 });
-  assert(await action(p, 'confirm').isDisabled());
+  // Two fingers look around. They never send the ship anywhere.
+  assert.equal(await action(p, 'confirm').count(), 0);
   await key('cancel');
   assert.equal((await state()).route.length, 0);
   await key('center');
@@ -60,16 +61,14 @@ try {
   await key('move');
   await drag(cdp, { x: 300, y: 166 }, { x: 395, y: 208 });
   await snap('ghost');
-  assert.equal((await state()).route.length, 0);
-  await key('confirm');
   await p.waitForFunction(() => window.watchBelt.ship!.route.length === 1);
   const order = (await state()).route[0];
   assert(order.kind === 'move' && order.heading !== null);
   await key('move');
   await key('queue');
   await p.touchscreen.tap(302, 255);
-  await key('confirm');
   await p.waitForFunction(() => window.watchBelt.ship!.route.length === 2);
+  await key('cancel');
   await key('route');
   await snap('queue');
   await key('pop');

@@ -675,6 +675,14 @@
   display: block;
   padding: 4px 7px;
 }
+/* While choosing a place the whole map counts, also the part behind the list. */
+.bf .console.steering .stores,
+.bf .console.steering .stores * {
+  pointer-events: none;
+}
+.bf .console.steering .stores {
+  opacity: 0.4;
+}
 @media (max-width: 875px) {
   .bf .console .stores {
     width: max(19vw, 127px);
@@ -938,4 +946,8 @@
 .bf .console .hold.slim .count {
   font-size: var(--size-heading);
   padding: 0;
+}
+/* The lobby's own card says more about a lost phone. */
+html[data-mending] .bf .console .holding {
+  visibility: hidden;
 }

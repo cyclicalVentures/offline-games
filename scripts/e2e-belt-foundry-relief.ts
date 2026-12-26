@@ -34,7 +34,9 @@ try {
   await key('slots');
   await key('slot:0');
   await action(p, 'resume').waitFor();
+  await key('menu');
   assert.match(await p.locator('.sheet').innerText(), /Replacement ship due .*0:06/);
+  await key('close');
   await key('resume');
   await key('relief');
   assert.equal(await p.locator('.sheet').count(), 0);

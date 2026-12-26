@@ -55,9 +55,8 @@ try {
   }
   await p.setViewportSize({ width: 956, height: 440 });
   await key('move');
-  await p.touchscreen.tap(600, 200);
   assert.deepEqual(await log(), []);
-  await key('confirm');
+  await p.touchscreen.tap(600, 200);
   await key('resources');
   await key('resource:iron');
   await key('site:2');
