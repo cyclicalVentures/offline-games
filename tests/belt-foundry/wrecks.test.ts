@@ -11,7 +11,7 @@ import { MAX_SHIPS, UNATTENDED } from '../../src/games/belt-foundry/core/rules';
 import { operating } from '../../src/games/belt-foundry/core/staff';
 import type { Hull, Part, Rock, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
-import { bag, toStock } from '../../src/games/belt-foundry/core/bag';
+import { bag, pour, toStock } from '../../src/games/belt-foundry/core/bag';
 import { Scene, UNARMED, at, g } from './scene';
 
 const CARGO: Stock = { steel: 60, wire: 25, wafer: 8 };
@@ -238,6 +238,7 @@ describe('a rival', () => {
     Object.assign(scene.hull(0), { x: 0, y: -330 * CELL });
     scene.strip(own);
     scene.give(own, cargo);
+    pour(state.corps[1].tally!.fresh, bag(cargo));
     const prey = scene.ship(design, { seat: 2 });
     Object.assign(prey, { x: own.x + 60 * CELL, y: own.y });
     shoot(state, prey, 'command', 'quarters');
