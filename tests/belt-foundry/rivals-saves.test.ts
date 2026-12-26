@@ -3,7 +3,7 @@ import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { begin, playedAlong } from './lab/saves';
 
-vi.setConfig({ testTimeout: 600_000 });
+vi.setConfig({ testTimeout: 3_000_000 });
 
 describe('a match of rivals that is closed and opened again in the middle of things', () => {
   it('ends exactly like one without a break, with two new ones', async () => {

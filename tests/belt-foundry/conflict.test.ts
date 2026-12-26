@@ -93,9 +93,9 @@ describe('a rival that meets somebody', () => {
   });
 
   it('leaves them alone when the odds are bad, even at ore that is hardly anywhere', () => {
-    // So little steel that it cannot put on armor first, which would make the odds good.
+    // It has so little steel that it cannot put on armor for a good minute. After that the odds are good.
     const { scene, state, a, b, mind } = meeting(ONE_GUN, theirs(ARMED, ...first.SECOND_GUN.modules, at('cannon', -7, 4, 2)), { steel: AMMO, other: 200 });
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 6; i++) {
       scene.run(100);
       const { ships } = viewFor(state, 0);
       expect(foresee([ships[a.id]], [ships[b.id]]).score).toBeLessThan(0);

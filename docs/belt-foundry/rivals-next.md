@@ -2,7 +2,7 @@
 
 This goes on from [the study](rivals-combat-study.md), which was made on the rules of `6a8c5f6` and stays as it is. Nothing here is compared with numbers from there: other rules, other ships.
 
-Everything is measured on the rules of the public game `2f536d1`, with one fix after it: `6217aa4` lets every new ship get finished. No number of the game was changed.
+The first part, up to "Whole matches", is measured on the rules of the public game `2f536d1`, with one fix after it: `6217aa4` lets every new ship get finished. After that every table says which rules it is from: 20 is 0.15.0 (`e37830b`), 21 is the same with ships that are mended after they were cut in two (`13b7d8d`). Rows of two rules never stand in one table. No number of the game was changed.
 
 ## What was fixed before measuring
 
@@ -125,3 +125,37 @@ Tried on the seeds for trying out and dropped:
 
 At the start it is right 16 points more often than the odds (9 to 22). Kept. After 20 seconds no difference was found (4 points, -1 to 10).
 
+## Whole matches with two companies, rules 20
+
+Choosing seeds 12001 to 12012, before the rivals learned to raid (`a1238e2`). Goods add up in every match, no rival stood still, no match stayed open.
+
+| Match | Half over by | Under 30 min | Over 45 min | Shortest, longest |
+| --- | --- | --- | --- | --- |
+| Two of 0.15.0 | 35:54 | 0 of 12 | 0 | 32:08, 42:01 |
+| Two new ones | 31:12 | 2 of 12 | 0 | 29:39, 34:08 |
+| New against 0.15.0 | 32:28 | 1 of 12 | 0 | 29:30, 43:42 |
+
+The new one won 10 of 12 against that of 0.15.0.
+
+**Why some are short.** The three matches under 30 minutes had no fight, and nobody lost a room in them. New rivals have a gun and a shield after 8 minutes in place of 16, and their machines have work 47% of the time between minute 10 and 20 in place of 34%. Repairs do not make matches short: without them 2 of 10 were still under 30 minutes, and two took 44 and 45. A guess of mine was wrong: rivals of 0.15.0 save up for a second ship for 5 to 10 minutes and never built it in 24 cases, but without that wish they were no quicker.
+
+## Two weaknesses of the public rivals
+
+- **They save up for a second ship that never comes.** 5 to 10 minutes in each of 24 cases, on the rules of 0.15.0. The new ones want one only when somebody has shot at them and their own ship has every gun there is a place for. They waited 0 seconds in the 24 matches above.
+- **They hardly ever meet.** In 8 of 11 matches between two of them (rules 20, seeds 12001 to 12011) nobody fired a shot, and the winner was never in a fight. In 7 of the 11 the winner could not be shot at for a single moment from its second warp part to the win, because it stayed where nobody may shoot.
+
+## Can a company win without going out? Rules 21, the map of 0.15.0
+
+One seat is held to an arm, the other plays as always. Both are rivals of 0.15.0. Seeds 12001 to 12008. **A** digs only in its own start and never trades. **B** digs only there and trades at the station. **C** does as it likes.
+
+| Arm | Won | First warp part, half by | Most stellium it had, middle | Ore in its project from |
+| --- | --- | --- | --- | --- |
+| A | 0 of 8 | never | 0 | nothing built |
+| B | 1 of 8 | 33:22 | 12 | home 94%, bought 5% |
+| C | 3 of 8 | 27:58 | 35 | home 50%, outside 40%, bought 4% |
+
+- The project needs 18 stellium. The market makers have 12 for the whole match, and no other good they hold has any in it. There is none at a start. So A cannot win, and B only when others sell 6. That happened once, in seed 12002.
+- In 5 of its 7 losses B had bought all 12.
+- B could be shot at during 5 to 13% of the match, on the way to the station. Nobody did.
+- In C somebody waited for stellium 21 times, half of them longer than 4 minutes. Others had bought it first in 3 of the 21. The rest is the time to find a rock and get there. Outside there is plenty: 7 rocks a match with 113 each.
+- One hole, closed on the new map: a rock that drifts in could come to rest inside a start. In seed 10002, from the list for trying out, one with 195 stellium did, and B won without buying any.
