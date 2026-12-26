@@ -115,17 +115,26 @@ export const aimedAt = (s: OwnShipView) => {
 /** What one of the three rooms takes in this match. The seed picks it. */
 const needs = (bom: Stock) =>
   `<ul class="needs">${GOODS.filter((g) => bom[g]).map((g) => `<li>${badge(g)}<b>${bom[g]}</b> ${esc(GOOD_INFO[g].name)}</li>`).join('')}</ul>`;
+/** One line for everybody, so that the whole race is in sight above the conditions. */
+const standings = (v: View, seats: number[]) =>
+  `<ol class="race">${seats
+    .map((seat) => {
+      const { name, project } = v.corps[seat];
+      return `<li><span class="${seat === v.seat ? 'mint' : ''}">${esc(name)}</span>${PROJECT.map((t) => meter(project[t].installed, project[t].needed, `${name}, ${MODULES[t].name}`)).join('')}<b>${PROJECT.filter((t) => project[t].running).length}/${PROJECT.length}</b></li>`;
+    })
+    .join('')}</ol>`;
 /** How far everybody is. During a match others only show how much of each room is there. */
 export function project(v: View) {
+  const seats = [
+    v.seat,
+    ...Object.keys(v.corps)
+      .map(Number)
+      // The practice target is not in the race.
+      .filter((n) => n !== v.seat && !v.practice),
+  ];
   return (
-    (v.result ? '' : `<h3>How to win</h3>${winning}${v.practice ? '' : `<small>${survival}</small>`}`) +
-    [
-      v.seat,
-      ...Object.keys(v.corps)
-        .map(Number)
-        // The practice target is not in the race.
-        .filter((n) => n !== v.seat && !v.practice),
-    ]
+    (v.result ? '' : `${standings(v, seats)}<h3>How to win</h3>${winning}${v.practice ? '' : `<small>${survival}</small>`}`) +
+    seats
       .map((seat) => {
         const c = v.corps[seat];
         return (
