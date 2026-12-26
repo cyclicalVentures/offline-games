@@ -80,6 +80,9 @@ export const EDGES: readonly Placed[] = [
   at('thruster', -1, 3),
   at('thruster', -4, 4, 1),
   at('thruster', -4, -4, 3),
+  // Something to fix a room to that is in the way of the first of these.
+  at('plating', 0, 4),
+  at('plating', 1, 4),
 ];
 /** What a rival has aboard here must not show. The two ships differ in nothing else. */
 export const VISITOR: readonly Placed[] = [
@@ -102,7 +105,8 @@ export async function saveEdges(full: boolean) {
     Object.assign(visitor, { x: first.x + 3 * CELL, y: first.y - 19 * CELL, heading: 9000 });
     for (const p of visitor.parts) if (p.type === 'batteryRoom') p.energy = full ? 3000 : 0;
     state.hulls = state.hulls.filter((h) => !old.includes(h));
-    for (const corp of state.corps) corp.bots = corp.bots.filter((b) => !old.some((h) => h.id === b.home));
+    // Nor bots of the visitor, who would walk through the picture.
+    for (const corp of state.corps) corp.bots = corp.bots.filter((b) => b.home !== visitor.id && !old.some((h) => h.id === b.home));
     await game.flush(true);
   } finally {
     unlock();
