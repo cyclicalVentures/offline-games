@@ -246,7 +246,16 @@ async function tour(p: Page, who: string, size: [number, number, number, number]
     return list[0];
   };
   let room = await rightmost();
+  const aimed = (await now()).pose.heading;
   await p.touchscreen.tap(room.x, room.y);
+  // While the ship turns, the rim of it moves on between looking and tapping, on a slow computer farther than a room.
+  for (let i = 0; i < 4 && !(await p.locator('.sheet').waitFor({ timeout: 2500 }).then(() => true, () => false)); i++) {
+    const again = (await rooms()).find((r) => r.id === room.id)!;
+    console.log(`  … ${who}: the tap on ${room.type} ${room.id} opened nothing, turned by ${(((await now()).pose.heading - aimed) / 100).toFixed(1)} degrees since, ${apart(again, room).toFixed(0)} pixels on, a room has ${(again.x - room.x).toFixed(0)},${(again.y - room.y).toFixed(0)}: ${await says()} ${JSON.stringify(await p.evaluate(() => window.watchBelt.focus))}`);
+    await picture('missed');
+    room = await rightmost();
+    await p.touchscreen.tap(room.x, room.y);
+  }
   await uncovered(room.id, 'with the ship held');
   await picture('room-held');
   await key('close');

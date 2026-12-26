@@ -30,6 +30,11 @@ function screen(surface: string, { x, y }: Cell) {
 }
 /** Where the own ship is drawn at this moment. The view itself can be up to a second old. */
 const drawn = (now = performance.now()) => (!game.session.pause && game.session.poses.at(game.id, now)) || game.ship!;
+/** Where it is in the last picture, which is what a finger aims at. A slow computer draws only a few of them a second. */
+const pictured = () => {
+  const { hits } = game.scene as unknown as { hits: { pick: { kind: string; id: number }; pose?: ReturnType<typeof drawn> }[] };
+  return hits.find((h) => h.pick.kind === 'ship' && h.pick.id === game.id)?.pose ?? drawn();
+};
 /** The view in the picture that was made for this moment. */
 function look(now: number) {
   const { scene, state } = game;
@@ -159,6 +164,7 @@ const observe = {
   /** Every room of the own ship with what it lacks, and where it is on the screen. */
   get rooms() {
     const s = game.ship!;
+    const pose = pictured();
     return Object.entries(s.modules).map(([id, m]) => {
       const { w, h } = boxOf(m);
       const centre = { x: m.x + w / 2, y: m.y + h / 2 };
@@ -168,7 +174,7 @@ const observe = {
         state: m.status.state,
         signs: signsOf(m),
         reasons: m.status.blockers.map((b) => ({ ...b, ...explain(b) })),
-        ...screen('map', game.scene.cam.project(toWorld(drawn(), s.pivot, { x: centre.x * CELL, y: centre.y * CELL }))),
+        ...screen('map', game.scene.cam.project(toWorld(pose, s.pivot, { x: centre.x * CELL, y: centre.y * CELL }))),
       };
     });
   },

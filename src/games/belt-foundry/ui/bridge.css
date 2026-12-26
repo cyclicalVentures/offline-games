@@ -20,6 +20,14 @@
 .bf .console.training {
   --lesson: 65px;
 }
+.bf .console.training:has(.coach .rules) {
+  --lesson: 88px;
+}
+@media (max-width: 700px) {
+  .bf .console.training:has(.coach .rules) {
+    --lesson: 132px;
+  }
+}
 .bf .console :is(button, input) {
   padding: 6px 11px;
   border: 1px solid #42596a;
@@ -449,6 +457,15 @@
 .bf .coach b {
   color: var(--gold);
   padding-right: 5px;
+}
+/* The first page of the lesson has the whole list on it. */
+.bf .coach .rules {
+  gap: 1px;
+  margin-top: 1px;
+}
+.bf .coach .rules b {
+  color: inherit;
+  padding: 0;
 }
 .bf .toast:not(:empty) {
   position: absolute;

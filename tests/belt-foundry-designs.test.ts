@@ -115,6 +115,7 @@ it('says first that it is about a warp drive, how one wins and how to get there'
   const [first, race, way] = pages;
   expect(first).toMatch(/warp drive/i);
   expect(first).toMatch(/first .* wins/);
+  expect(first.replace(/\s+/g, ' ')).toMatch(/energy and 2 bots at their posts.*all three running at the same time/i);
   for (const t of PROJECT) expect(first.toLowerCase()).toContain(MODULES[t].name.toLowerCase());
   expect(first).toContain('one ship');
   // The button it talks about is the one that is marked.
