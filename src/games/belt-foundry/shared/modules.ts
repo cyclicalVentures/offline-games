@@ -185,7 +185,7 @@ const catalogue = {
     integrity: 220,
     floor: 'room',
     posts: [{ x: 1.4, y: 1 }],
-    energy: { store: 300, use: 3 },
+    energy: { store: 225, use: 3 },
     gyro: 600,
     sight: cells(110),
   },
@@ -200,7 +200,7 @@ const catalogue = {
     integrity: 80,
     floor: 'machine',
     posts: [{ x: 0.5, y: 0.5 }],
-    energy: { store: 200, use: 6 },
+    energy: { store: 150, use: 6 },
     sight: cells(260),
   },
   quarters: {
@@ -271,7 +271,7 @@ const catalogue = {
     mass: 6,
     integrity: 130,
     clear: 2,
-    energy: { store: 300, use: 20 },
+    energy: { store: 225, use: 20 },
     thrust: { main: 130, side: 50 },
   },
   mediumThruster: {
@@ -286,7 +286,7 @@ const catalogue = {
     mass: 26,
     integrity: 360,
     clear: 3,
-    energy: { store: 1500, use: 100 },
+    energy: { store: 1125, use: 100 },
     thrust: { main: 600, side: 140 },
   },
   largeThruster: {
@@ -301,7 +301,7 @@ const catalogue = {
     mass: 64,
     integrity: 700,
     clear: 4,
-    energy: { store: 3600, use: 280 },
+    energy: { store: 2700, use: 280 },
     thrust: { main: 1560, side: 240 },
   },
   drill: {
@@ -320,7 +320,7 @@ const catalogue = {
       { x: 0.36, y: 1.6 },
     ],
     clear: 1,
-    energy: { store: 300, use: 15 },
+    energy: { store: 225, use: 15 },
     drill: { range: cells(14), rock: 6, ore: 18 },
   },
   /** Three times as fast in bare rock as the small one with twice the bots, and not quite twice as fast in ore. */
@@ -342,7 +342,7 @@ const catalogue = {
       { x: 1.36, y: 2.58 },
     ],
     clear: 2,
-    energy: { store: 700, use: 45 },
+    energy: { store: 525, use: 45 },
     drill: { range: cells(21), rock: 2, ore: 10 },
   },
   fab1: {
@@ -356,7 +356,7 @@ const catalogue = {
     integrity: 220,
     floor: 'machine',
     posts: [{ x: 1, y: 1.6 }],
-    energy: { store: 300, use: 12 },
+    energy: { store: 225, use: 12 },
     fab: { tier: 1 },
   },
   fab2: {
@@ -373,7 +373,7 @@ const catalogue = {
       { x: 0.8, y: 1.6 },
       { x: 2.2, y: 1.6 },
     ],
-    energy: { store: 400, use: 18 },
+    energy: { store: 300, use: 18 },
     fab: { tier: 2 },
   },
   fab3: {
@@ -390,7 +390,7 @@ const catalogue = {
       { x: 0.6, y: 2.4 },
       { x: 2.4, y: 2.4 },
     ],
-    energy: { store: 500, use: 25 },
+    energy: { store: 1125, use: 110 },
     fab: { tier: 3 },
   },
   storage: {
@@ -569,7 +569,7 @@ const catalogue = {
       { x: 0.5, y: 1.5 },
       { x: 2.5, y: 1.5 },
     ],
-    energy: { store: 500, use: 10 },
+    energy: { store: 375, use: 10 },
   },
   manifold: {
     name: 'Hyperspace manifold',
@@ -585,7 +585,7 @@ const catalogue = {
       { x: 0.8, y: 1.6 },
       { x: 3.2, y: 1.6 },
     ],
-    energy: { store: 500, use: 10 },
+    energy: { store: 375, use: 10 },
   },
   warpGnc: {
     name: 'Warp GNC',
@@ -602,7 +602,7 @@ const catalogue = {
       { x: 0.7, y: 1.5 },
       { x: 2.3, y: 1.5 },
     ],
-    energy: { store: 500, use: 10 },
+    energy: { store: 375, use: 10 },
   },
 } satisfies Record<string, ModuleDef>;
 

@@ -65,7 +65,7 @@ export function claim(claims: Claims, bot: Bot) {
   }
   if (task === 'energy') {
     if (fetching && from && from !== 'depot' && 'part' in from) count(claims.packetsOut, from.part, PACKET);
-    if (target !== null) count(claims.packetsIn, target, PACKET);
+    if (target !== null) count(claims.packetsIn, target, bot.packet || PACKET);
     return;
   }
   if (task === 'repair' && target !== null) count(claims.menders, target, 1);

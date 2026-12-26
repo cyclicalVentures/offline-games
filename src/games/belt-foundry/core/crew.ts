@@ -14,7 +14,7 @@ import {
 } from './claims';
 import { record } from './events';
 import { FAR, postSpot, slotSpot } from './floor';
-import { defOf, energyRoom, hullOf, partOf, planOf, sound } from './hull';
+import { defOf, energyRoom, hullOf, mostEnergy, partOf, planOf, sound } from './hull';
 import { SAFETY, isFree, signOf } from './looks';
 import { cellUnder, find, goTo, halt, restSpot, timeTo, waysIn, worldOf } from './moves';
 import { hasInputs } from './industry';
@@ -241,7 +241,8 @@ function deliver(state: State, corp: Corp, bot: Bot, job: Job) {
   }
   const { part } = to;
   if (job.task === 'energy') {
-    const n = Math.min(bot.packet, energyRoom(part) - part.energy);
+    const room = (bot.packet > PACKET ? mostEnergy(part) : energyRoom(part)) - part.energy;
+    const n = Math.max(0, Math.min(bot.packet, room));
     part.energy += n;
     state.ledger.energyLost += bot.packet - n;
     bot.packet = 0;
@@ -308,11 +309,11 @@ export function reroute(state: State, corp: Corp, bot: Bot) {
       const plan = planOf(hull);
       const goals = [...plan.powered, ...plan.batteries, ...plan.reactors].filter((p) => {
         const room = energyRoom(p) - p.energy - (claims.packetsIn.get(p.id) ?? 0);
-        return room >= PACKET && timeTo(state, bot.at, spotOf(hull, p)) < FAR;
+        return room >= bot.packet && timeTo(state, bot.at, spotOf(hull, p)) < FAR;
       });
       const [goal] = goals;
       if (!goal) continue;
-      bot.job = { task: 'energy', good: null, n: PACKET, from: null, to: spotOf(hull, goal), step: 'toTarget' };
+      bot.job = { task: 'energy', good: null, n: bot.packet, from: null, to: spotOf(hull, goal), step: 'toTarget' };
       return;
     }
     state.ledger.energyLost += bot.packet;
