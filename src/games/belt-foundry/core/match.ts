@@ -2,9 +2,11 @@ import {
   BLUEPRINTS,
   CELL,
   PRACTICE_STARTER,
+  PRACTICE_TARGET,
   STARTER,
   TURN,
   bomOf,
+  clamp,
   cosine,
   distance,
   headingTo,
@@ -30,6 +32,8 @@ import {
   HOME_RADIUS,
   MAP_RADIUS,
   PRACTICE_CARGO,
+  PRACTICE_RANGE,
+  PRACTICE_ZONE,
   RELIEF,
   START_CARGO,
   START_CASH,
@@ -60,7 +64,9 @@ export function newMatch({ match, seed, players, practice = false }: Setup): Sta
   );
   const world = { radius: MAP_RADIUS, depot: { ...DEPOT }, zones: [] as State['world']['zones'] };
   const { homes, rocks } = makeWorld(streams, players.length, world, players.filter((p) => p.human).length);
-  world.zones = homes.map(({ x, y }) => ({ x, y, radius: HOME_RADIUS }));
+  world.zones = homes.map(({ x, y }) => ({ x, y, radius: practice ? PRACTICE_ZONE : HOME_RADIUS }));
+  // The practice target belongs to somebody who is not in the race and never does anything.
+  const sides = practice ? [...players, { name: PRACTICE_TARGET.name, human: false }] : players;
   const variant = below(streams, 'project', BLUEPRINTS.length);
   const ledger: Ledger = {
     start: bag(),
@@ -85,11 +91,11 @@ export function newMatch({ match, seed, players, practice = false }: Setup): Sta
     streams,
     project: { variant, bom: structuredClone(BLUEPRINTS[variant]) },
     world,
-    corps: players.map(({ name, human }, seat) => ({
+    corps: sides.map(({ name, human }, seat) => ({
       seat,
       name,
       human,
-      conceded: false,
+      conceded: seat >= players.length,
       offersDraw: false,
       truce: 0,
       exposed: false,
@@ -104,9 +110,9 @@ export function newMatch({ match, seed, players, practice = false }: Setup): Sta
       contacts: [],
       notices: [],
       nextNotice: 1,
-      mind: human ? null : newMind(),
+      mind: human || practice ? null : newMind(),
     })),
-    accounts: [...players.map(() => newAccount('corp', START_CASH, DEPOT_CAPACITY)), ...traderAccounts()],
+    accounts: [...sides.map(() => newAccount('corp', START_CASH, DEPOT_CAPACITY)), ...traderAccounts()],
     hulls: [],
     rocks,
     piles: [],
@@ -129,7 +135,7 @@ export function newMatch({ match, seed, players, practice = false }: Setup): Sta
     state.contracts.push(
       contractFor(state, good, n, over, opens - CONTRACTS.notice, opens, opens + CONTRACTS.open),
     );
-  state.corps.forEach((_, seat) => {
+  players.forEach((_, seat) => {
     const { x, y, angle } = homes[seat];
     const { name, modules } = practice ? PRACTICE_STARTER : STARTER;
     const hull = assemble(state, seat, name, modules, practice ? PRACTICE_CARGO : START_CARGO);
@@ -137,6 +143,7 @@ export function newMatch({ match, seed, players, practice = false }: Setup): Sta
     Object.assign(hull, { x, y, heading: wrapHeading(angle + TURN / 2) });
     if (practice) bringClose(state, hull);
   });
+  if (practice) placeTarget(state, state.hulls[0], players.length);
   for (const hull of state.hulls)
     for (const part of hull.parts) {
       pour(ledger.start, part.made);
@@ -148,10 +155,10 @@ export function newMatch({ match, seed, players, practice = false }: Setup): Sta
   }
   for (const rock of state.rocks) pour(ledger.start, oreIn(rock));
   // Everyone knows the rocks around their own start.
-  for (const corp of state.corps) {
+  for (const corp of state.corps.slice(0, players.length)) {
     const home = world.zones[corp.seat];
     for (const rock of state.rocks)
-      if (distance(rock.x, rock.y, home.x, home.y) <= home.radius) discover(state, corp, rock, false);
+      if (distance(rock.x, rock.y, home.x, home.y) <= HOME_RADIUS) discover(state, corp, rock, false);
   }
   runSight(state, true);
   return state;
@@ -203,6 +210,42 @@ function bringClose(state: State, hull: Hull) {
   )[0];
   near.x = Math.round(hull.x + cosine(hull.heading) * 24 * CELL);
   near.y = Math.round(hull.y + sine(hull.heading) * 24 * CELL);
+}
+
+/** Outside the safe zone, with nothing in between that would stop a shot. The player knows about it from the start. */
+function placeTarget(state: State, ship: Hull, seat: number) {
+  const hull = assemble(state, seat, PRACTICE_TARGET.name, PRACTICE_TARGET.modules);
+  const { radius } = shapeOf(hull);
+  // To the side of the first rock, and on around from there.
+  const clear = (angle: number) =>
+    state.rocks.every((rock) => {
+      const dx = rock.x - ship.x,
+        dy = rock.y - ship.y;
+      const along = clamp(dx * cosine(angle) + dy * sine(angle), 0, PRACTICE_RANGE);
+      return distance(rock.x, rock.y, ship.x + cosine(angle) * along, ship.y + sine(angle) * along) > shapeOf(rock).radius + radius;
+    });
+  const turns = Array.from({ length: 24 }, (_, i) => wrapHeading(ship.heading + Math.round((TURN * (6 + (i % 2 ? i + 1 : -i) / 2)) / 24)));
+  const angle = turns.find(clear) ?? turns[0];
+  Object.assign(hull, {
+    x: Math.round(ship.x + cosine(angle) * PRACTICE_RANGE),
+    y: Math.round(ship.y + sine(angle) * PRACTICE_RANGE),
+    heading: wrapHeading(angle + TURN / 2),
+    stance: 'hold',
+    collect: false,
+  });
+  state.corps[ship.owner].contacts.push({
+    hull: hull.id,
+    sighting: 0,
+    live: false,
+    marked: true,
+    owner: seat,
+    name: hull.name,
+    x: hull.x,
+    y: hull.y,
+    heading: hull.heading,
+    radius,
+    seen: 0,
+  });
 }
 
 /** Puts a finished ship into the match, with full energy stores and its bots. For match setup only. */

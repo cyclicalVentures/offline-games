@@ -36,3 +36,16 @@ export const PRACTICE_STARTER: Blueprint = {
   name: STARTER.name,
   modules: STARTER.modules.filter((m) => m.type !== 'drill'),
 };
+/** What the practice game has to shoot at. Nobody lives on it, and it has nothing to move or shoot with. It faces the player. */
+export const PRACTICE_TARGET: Blueprint = {
+  name: 'Practice target',
+  modules: [
+    ...walk(0, -3, 0),
+    put('command', -2, -2),
+    put('storage', -3, 1),
+    put('reactor', 1, -1),
+    put('plating', 0, 1),
+    put('plating', 0, -1),
+    put('wedge', 1, 1),
+  ],
+};

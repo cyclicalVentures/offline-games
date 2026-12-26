@@ -58,7 +58,7 @@ import {
   stocks,
 } from './inspection';
 import { holdCard, holdOf, roster } from './hold';
-import { Lesson, nextBatch } from './lesson';
+import { Lesson, firingSpot, nextBatch } from './lesson';
 import { displayTime, contents, words, instruments } from './presentation';
 import { bill, outstanding } from './parts';
 import { nearbySite, type Kind } from './plan';
@@ -958,6 +958,11 @@ export class Bridge {
           if (this.mission && entry) send({ type: 'mine', ship, rock: +entry[0], queue: false }, done);
           break;
         }
+        case 'lessonFly': {
+          const spot = firingSpot(v, s);
+          if (spot) send({ type: 'move', ship, ...spot, heading: null, queue: false }, done);
+          break;
+        }
         case 'lessonTarget': {
           const cmd = nextBatch(s);
           if (this.mission && cmd)
@@ -1402,7 +1407,7 @@ export class Bridge {
       <b>Place ${esc(this.editor!.plan.name)}</b><span class="grow"></span>`;
     return `${menu}
       ${s ? `<button class="vessel" data-do="ships">${icon('ship')}<span class="cut">${esc(s.name)}</span>${icon('next')}</button>` : ''}
-      ${s && (!v.practice || this.mission?.phase === 'done') ? '<button class="new-ship" aria-label="New Ship" data-do="newShip">' + icon('plus') + '<span>New Ship</span></button>' : ''}
+      ${s && (!v.practice || this.mission?.made) ? '<button class="new-ship" aria-label="New Ship" data-do="newShip">' + icon('plus') + '<span>New Ship</span></button>' : ''}
       <span class="grow"></span>
       ${button('resources', 'Resources', 'cargo', 'plain')}
       ${button('race', n + '/3', 'project', 'plain')}${tool('alerts', count ? count + ' alerts' : 'Alerts', 'bell', count ? 'warn' : 'plain')}
@@ -1457,7 +1462,7 @@ export class Bridge {
     workshop.hidden = !editing;
     floor.hidden = !open;
     const coach = this.query('.practice');
-    paint(coach, this.mission && s ? this.mission.html(s, editing) : '');
+    paint(coach, this.mission && s ? this.mission.html(v, s, editing) : '');
     this.query('.console').classList.toggle('training', !!this.mission);
     // Without the bar the map has the whole height.
     this.query('.console').classList.toggle('slim', this.collapsed && !this.moving && !this.attacking && !positioning && !editing && !open);

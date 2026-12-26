@@ -92,6 +92,9 @@ export const START_CASH = 600 * CREDIT;
 export const DEPOT_CAPACITY = 400;
 /** Aboard every starting ship. Enough for a first fabricator without buying anything. */
 export const START_CARGO: Stock = { steel: 40, wire: 20, polymer: 10, wafer: 8 };
+/** The practice game: its safe zone is small, and the target waits outside it. */
+export const PRACTICE_ZONE = 40 * CELL;
+export const PRACTICE_RANGE = 85 * CELL;
 /** The same for the lesson: a drill, a Fabricator I and some corridor to reach it. */
 export const PRACTICE_CARGO: Stock = { steel: 48, wire: 20 };
 export const EXPANSIONS: readonly { cost: Stock; adds: number }[] = [

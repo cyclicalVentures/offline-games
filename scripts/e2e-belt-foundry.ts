@@ -86,7 +86,8 @@ async function checkFresh(practice: boolean) {
   assert(!seen.has(state.match), 'Requires a distinct match');
   seen.add(state.match);
   assert.equal(state.practice, practice);
-  assert.equal(state.corps, practice ? 1 : 2);
+  // In practice the other one is the target.
+  assert.equal(state.corps, 2);
   assert(state.tick < 50, 'New session must start on a fresh clock');
   assert.equal(state.rooms.includes('drill'), !practice);
   assert(!state.rooms.includes('fab1'));

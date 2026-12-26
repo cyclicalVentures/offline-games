@@ -117,7 +117,8 @@ export function project(v: View) {
       v.seat,
       ...Object.keys(v.corps)
         .map(Number)
-        .filter((n) => n !== v.seat),
+        // The practice target is not in the race.
+        .filter((n) => n !== v.seat && !v.practice),
     ]
       .map((seat) => {
         const c = v.corps[seat];
