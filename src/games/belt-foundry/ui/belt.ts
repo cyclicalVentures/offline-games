@@ -51,6 +51,8 @@ import { drawClearance, drawReach } from './reach';
 import { cellsIn, traceWedge } from './wedge';
 import { asteroid } from './rocks';
 import { drawSigns } from './signs';
+import { placeOf, tripsOf } from './freight';
+import { FREIGHTER, NEUTRAL, factoriesOf, factory, freighter, shopSign } from './neutral';
 import { contains } from './plan';
 import { stationName } from './station';
 import { Tracking, frameOf, partsOf, subjectOf, wholeScale, type Subject } from './tracking';
@@ -58,7 +60,10 @@ import { Tracking, frameOf, partsOf, subjectOf, wholeScale, type Subject } from 
 export type Picked =
   | { kind: 'ship'; id: number; module?: number }
   | { kind: 'site'; id: number }
-  | { kind: 'depot'; station: number };
+  | { kind: 'depot'; station: number }
+  /** Ships of nobody at the table. They can be looked at, and nothing else. */
+  | { kind: 'freighter'; id: number }
+  | { kind: 'factory'; id: number };
 /** A place and how far it reaches. */
 type Around = Point & { radius: number };
 export type Course = Point & { heading: number | null };
@@ -514,6 +519,39 @@ export class Belt {
       this.hits.push({ p: depot, r, pick: { kind: 'depot', station: i } });
     });
     const px = cam.scale * CELL;
+    const looked = (kind: string, id: number) => state.focus?.kind === kind && 'id' in state.focus && state.focus.id === id;
+    for (const works of factoriesOf(v)) {
+      const p = cam.project(works),
+        r = Math.max(14, works.radius * cam.scale);
+      // From far away it would only cover its station.
+      if (px < 0.6 || !onScreen(cam, p, r + 40)) continue;
+      const long = 2 * works.radius * cam.scale,
+        angle = toRadians(works.heading);
+      if (works.modules && works.pivot && long >= 16) {
+        const parts = Object.values(works.modules),
+          skin = skinFor(parts);
+        c.save();
+        c.translate(p.x, p.y);
+        c.rotate(angle);
+        c.translate(-works.pivot.x * cam.scale, -works.pivot.y * cam.scale);
+        // A wide ivory edge and a wash of it over the rooms: at no distance does it look like a company's ship.
+        const edge = Math.max(2, 0.34 * px);
+        for (const m of parts) {
+          const { x, y, w, h } = boxOf(m);
+          if (m.type !== 'wedge') box(c, x * px - edge, y * px - edge, w * px + 2 * edge, h * px + 2 * edge, NEUTRAL, edge);
+        }
+        underbody(c, skin, px, NEUTRAL);
+        for (const m of parts) room(c, m, px, m);
+        doors(c, skin, px);
+        rim(c, skin, px);
+        for (const m of parts) tint(c, m, px, NEUTRAL + '4d', parts);
+        c.restore();
+      } else factory(c, p.x, p.y, long, angle, tick);
+      if (long >= 20) shopSign(c, p.x, p.y, long, angle, works.makes);
+      if (looked('factory', works.id)) ring(c, p, r + 4, brass);
+      this.tag(c, p, r * 0.75, works.name, NEUTRAL);
+      this.hits.push({ p, r, pick: { kind: 'factory', id: works.id } });
+    }
     for (const [key, d] of Object.entries(v.rocks)) {
       const id = Number(key),
         body = d.live ? pose(id) : d,
@@ -699,6 +737,18 @@ export class Belt {
       c.restore();
       if (active && px < 10) ring(c, p, Math.max(12, rad + 5), color);
       if (px < 23) this.tag(c, p, Math.max(11, rad), ship.name, color);
+    }
+    // Above rocks and ships: it flies over everything and touches nothing.
+    for (const trip of tripsOf(v)) {
+      const at = placeOf(trip, v.map, tick),
+        p = cam.project(at),
+        r = Math.max(9, (FREIGHTER * px) / 2);
+      if (!onScreen(cam, p, r + 10)) continue;
+      freighter(c, p.x, p.y, FREIGHTER * px, at.angle, tick);
+      const chosen = looked('freighter', trip.id);
+      if (chosen) ring(c, p, r + 5, brass);
+      if (chosen || px >= 2) this.tag(c, p, r, 'Freighter', NEUTRAL);
+      this.hits.push({ p, r, pick: { kind: 'freighter', id: trip.id } });
     }
     if (px >= 2)
       for (const actor of bots) {

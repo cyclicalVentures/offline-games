@@ -56,7 +56,7 @@ export const ABOUT: Readonly<Record<Good, string>> = {
   radar: 'Sees far and exactly. Navigation arrays and the Warp GNC need it.',
   core: 'A sealed power source for the Warp Energy Core and the Hyperspace Manifold.',
   nav: 'Finds the way through a jump. Only the Warp GNC needs it.',
-  powerAssembly: 'Heavy cables and switches in a frame, for rooms that take a lot of energy at once: big guns, shields and engines, a Drill II, a Power core and the Hyperspace Manifold.',
+  powerAssembly: 'Carries a lot of power and heat. It is for heavy and advanced rooms.',
 };
 /** Rooms that make things, the simplest first. Each one also makes everything a simpler one does. */
 const MAKERS = BUILDABLE.flatMap((type) => {
