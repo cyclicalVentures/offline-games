@@ -256,8 +256,8 @@ export function script(task: Task): Decider & { over(): boolean } {
     const recipe = (module: string, good: MadeGood | null) => {
       if (ship.modules[Number(module)].fab!.good !== good) list.push({ type: 'setRecipe', ship: id, module: Number(module), good, limit: null });
     };
-    // A Fabricator II takes more steel than the buyer has, and it makes none otherwise.
-    const waits = !!task.build && !Object.values(ship.modules).some((m) => m.type === task.build!.at(-1)!.type);
+    // A Fabricator II takes more steel than the buyer has, and then there would be none for the lot.
+    const waits = !!task.build && !made;
     fabs.filter(([, m]) => m.type === 'fab1').forEach(([module], i) => recipe(module, waits && !i ? 'steel' : LINES[seat][i % 2]));
     // What is sold later is still made only once.
     while (task.make[made]?.[1] && (view.me.owned[task.make[made][0]] ?? 0) >= (first[task.make[made][0]] ?? 0) + task.make[made][1]!) made++;
