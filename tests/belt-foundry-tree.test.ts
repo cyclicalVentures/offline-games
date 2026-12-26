@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GROUPS, GROUP_NAMES, MODULES, MODULE_TYPES, type Blocker, type ModuleType, type OwnModuleView } from '../src/games/belt-foundry/shared';
+import { BUILDABLE, GROUPS, GROUP_NAMES, MODULES, type Blocker, type ModuleType, type OwnModuleView } from '../src/games/belt-foundry/shared';
 import { newMatch } from '../src/games/belt-foundry/core/match';
 import { viewFor } from '../src/games/belt-foundry/core/seat';
 import { coral, brass, frost, mint } from '../src/games/belt-foundry/ui/atlas';
@@ -11,10 +11,10 @@ const parts = (html: string) => [...html.matchAll(/data-part="(\w+)"/g)].map((m)
 const branches = (html: string) => [...html.matchAll(/data-do="((?:category|family):[^"]+)"/g)].map((m) => m[1]);
 
 describe('the parts tree', () => {
-  it('has a folder for each category, and every part in exactly one place', () => {
+  it('has a folder for each category, and every part that can be built in exactly one place', () => {
     expect(folders.map((f) => f.name)).toEqual(GROUPS.map((g) => GROUP_NAMES[g]));
     const all = folders.flatMap((f) => [...f.parts, ...f.folders.flatMap((k) => k.parts)]);
-    expect([...all].sort()).toEqual([...MODULE_TYPES].sort());
+    expect([...all].sort()).toEqual([...BUILDABLE].sort());
   });
 
   it('sorts combat into cannons, beams and shields, with the interceptor beside them', () => {
@@ -62,8 +62,8 @@ describe('the parts tree', () => {
     };
     for (const [t, text] of Object.entries(spans)) expect(span(t as ModuleType)).toBe(text);
     const open = tree(view, new Set(folders.flatMap((f) => [f.key, ...f.folders.map((k) => k.key)])));
-    expect(parts(open)).toHaveLength(MODULE_TYPES.length);
-    for (const t of MODULE_TYPES) expect(open).toContain(`aria-label="${MODULES[t].name}"`);
+    expect(parts(open)).toHaveLength(BUILDABLE.length);
+    for (const t of BUILDABLE) expect(open).toContain(`aria-label="${MODULES[t].name}"`);
   });
 });
 

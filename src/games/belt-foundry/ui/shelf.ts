@@ -5,7 +5,7 @@ import { doors, rim, skinFor, underbody } from './hull-skin';
 import { frost } from './atlas';
 import { room } from './cutaway';
 import { button, esc, icon, tool } from './icons';
-import { validate } from './plan';
+import { renew, validate } from './plan';
 
 const pictures = new Map<string, string>();
 /** A small picture of the whole hull. */
@@ -83,7 +83,7 @@ export class Shelf {
   html(e: Editor, home: boolean) {
     const all = designs();
     const mine = all.find((d) => d.id === e.plan.design);
-    const { problem } = validate(e.pieces, 'design');
+    const { problem } = validate(renew(e.pieces), 'design');
     return `<label class="design-name">Name<input name="designName" maxlength="${MAX_NAME}" autocomplete="off" value="${esc(this.name)}"></label>
       <div class="actions">${
         home

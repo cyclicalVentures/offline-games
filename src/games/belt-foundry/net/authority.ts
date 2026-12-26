@@ -1,4 +1,4 @@
-import { parseCommand, payloadHash, type Envelope, type Receipt, type RejectCode } from '../shared';
+import { OLD_ROOMS, parseCommand, payloadHash, type Envelope, type Receipt, type RejectCode } from '../shared';
 import { OLDER, SCHEMA, upgrade } from '../core/match';
 import { perform } from '../core/orders';
 import { RULES_VERSION } from '../core/rules';
@@ -13,8 +13,14 @@ const MARK = 10;
 const CHECKPOINT = 150;
 
 export const RULES = SCHEMA + '.' + RULES_VERSION;
-/** Matches of 0.15 with a bigger thruster are marked `10b.`, so that older versions leave them alone. */
-const rulesOf = (checkpoint: Checkpoint | null) => checkpoint?.rules.replace('b.', '.');
+/** Matches of 0.15 with a room that older versions did not know have a letter in their mark, `10b.` or `10c.`. */
+const rulesOf = (checkpoint: Checkpoint | null) => checkpoint?.rules.replace(/[bc]\./, '.');
+/** Rooms that got another size since keep the one they have. Every room of a match says what it is as `"type":"…"`, and no name that a player typed can look like that. */
+export function keepSizes(state: string, rules: number) {
+  for (const [old, { now, until }] of Object.entries(OLD_ROOMS))
+    if (rules <= until) state = state.replaceAll(`"type":"${now}"`, `"type":"${old}"`);
+  return state;
+}
 
 /**
  * Holds the one real match. Each command changes the state once, and its answer
@@ -50,7 +56,7 @@ export class Authority {
     const { slot, checkpoint, journal } = row;
     const problem = problemOf(row);
     if (problem) throw Error(problem);
-    const state = JSON.parse(checkpoint.state) as State;
+    const state = JSON.parse(keepSizes(checkpoint.state, Number(rulesOf(checkpoint)!.split('.')[1]))) as State;
     upgrade(state);
     const authority = new Authority(state, checkpoint.seats, slot, store);
     authority.entry = checkpoint.after;

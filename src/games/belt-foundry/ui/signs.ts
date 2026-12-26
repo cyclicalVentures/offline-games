@@ -1,5 +1,6 @@
-import { MODULES, boxOf, quiet, reasonsOf, type Blocker, type Good, type OwnModuleView } from '../shared';
+import { MODULES, boxOf, quiet, reasonsOf, spotIn, type Blocker, type Good, type OwnModuleView, type Spot } from '../shared';
 import { box, brass, coral, deckFont, disc, frost, ink, lettering, line, mint, packet, poly, print, trim, type Pen } from './atlas';
+import { TRAY, lookOf } from './workshops';
 
 /** Help is on the way, waits for a free bot, or there is none. The same colors in the world and in the text. */
 export type Hope = 'coming' | 'waiting' | 'none';
@@ -39,7 +40,9 @@ export function signsOf(m: OwnModuleView): Sign[] {
     if (b.code === 'noTarget') continue;
     if (b.code === 'stockTarget') {
       // Switched off by hand, it would not go on below the limit either.
-      if (m.status.blockers.every((o) => o.code !== 'off')) list.set('limit', { mark: 'limit', color: mint, note: b.have + '/' + b.limit });
+      // Four digits take the room of both numbers, so there it is only what the ship has. The panel tells both.
+      const note = Math.max(b.have, b.limit) > 999 ? String(b.have) : b.have + '/' + b.limit;
+      if (m.status.blockers.every((o) => o.code !== 'off')) list.set('limit', { mark: 'limit', color: mint, note });
       continue;
     }
     const color = b.code === 'off' ? trim : colors[hopeOf(b)];
@@ -129,6 +132,30 @@ function symbol(c: Pen, mark: Mark, color: string) {
 }
 
 /**
+ * Where a few letters go that belong to the first of these signs: on its upper or its lower edge, wherever they cover the
+ * least of the product, the bins, the bots at work and the other signs. In points from the middle of the sign, as the
+ * screen stands. The signs are in cells of the ship, `size` and the width `w` of the letters in points.
+ */
+function beside(m: OwnModuleView, [sign, ...others]: Spot[], s: number, turn: number, size: number, w: number): [number, number] {
+  const look = lookOf(m.type);
+  const keep = [
+    ...(look?.product ? [{ at: look.product, r: TRAY / 100 }] : []),
+    ...(look?.bins ?? []).map((at) => ({ at, r: 0.21 })),
+    ...(MODULES[m.type].posts ?? []).map((at) => ({ at, r: 0.36 })),
+  ].map(({ at, r }) => ({ at: spotIn(m, at), r }));
+  for (const at of others) keep.push({ at, r: (size * 0.66) / s });
+  const around = keep.map(({ at, r }) => {
+    const [x, y] = [(at.x - sign.x) * s, (at.y - sign.y) * s];
+    return { x: x * Math.cos(turn) - y * Math.sin(turn), y: x * Math.sin(turn) + y * Math.cos(turn), r: r * s };
+  });
+  const edge = size * 0.66 + 2.5;
+  const covered = ([x, y]: [number, number]) =>
+    around.reduce((sum, k) => sum + Math.max(0, k.r - Math.hypot(Math.max(0, Math.abs(k.x - x) - w / 2), Math.max(0, Math.abs(k.y - y) - 6.5))), 0);
+  const places = [-1, 1].flatMap((side) => [0, 1, -1, 2, -2].map((aside): [number, number] => [aside * size * 0.4, side * edge]));
+  return places.reduce((best, place) => (covered(place) < covered(best) - 0.5 ? place : best));
+}
+
+/**
  * Puts what a room lacks right on it, upright and readable from the zoom at
  * which rooms can be told apart. `s` is a cell in pixels, and the pen is in the
  * ship's own axes. A sign that would hide one drawn before it stays away.
@@ -156,20 +183,28 @@ export function drawSigns(c: Pen, rooms: Iterable<OwnModuleView>, s: number, tur
     }
     if (taken.some((t) => Math.hypot(t.x - x, t.y - y) < size * 0.95)) continue;
     taken.push({ x, y });
-    // The recipe of a fabricator is in its middle, so the signs go above it.
-    const lift = MODULES[m.type].fab && s >= 14 ? Math.min(b.w, b.h) * s * 0.27 : 0;
-    x += Math.sin(-turn) * -lift;
-    y += -Math.cos(turn) * lift;
+    // Beside the product and the places where the crew works, if the room says where that is.
+    const spot = lookOf(m.type)?.sign;
+    // Upright on the screen, but the row turns with a room that says where its signs go.
+    let row = -turn;
+    if (spot) {
+      const at = spotIn(m, spot);
+      x = at.x * s;
+      y = at.y * s;
+      row = ((m.rot + (spot.down ? 1 : 0)) * Math.PI) / 2;
+    }
     const step = size * 1.16;
     const most = Math.max(1, Math.min(3, Math.floor((Math.sqrt(b.w * b.h) * s * 1.15) / step)));
     const shown = signs.slice(0, most);
-    const note = s >= 30 && shown.find((sign) => sign.note)?.note;
-    c.save();
-    c.translate(x, y);
-    c.rotate(-turn);
+    const place = (i: number) => {
+      const along = (i - (shown.length - 1) / 2) * step;
+      return { x: x + Math.cos(row) * along, y: y + Math.sin(row) * along };
+    };
     shown.forEach(({ mark, color }, i) => {
+      const at = place(i);
       c.save();
-      c.translate((i - (shown.length - 1) / 2) * step, 0);
+      c.translate(at.x, at.y);
+      c.rotate(-turn);
       // Trouble nobody is taking care of beats a little.
       const beat = color === coral ? 1 + 0.05 * Math.sin(tick * 0.45) : 1;
       c.scale(size * beat, size * beat);
@@ -189,13 +224,18 @@ export function drawSigns(c: Pen, rooms: Iterable<OwnModuleView>, s: number, tur
       symbol(c, mark, color);
       c.restore();
     });
-    if (note) {
-      // On the upper edge of the sign, away from the recipe below it.
-      c.font = deckFont(lettering.compact);
-      const w = c.measureText(note).width + 8;
-      box(c, -w / 2, -size * 0.66 - 9, w, 13, ink, 4);
-      print(c, 0, -size * 0.66 - 2.5, note, mint, lettering.compact);
-    }
+    const noted = shown.findIndex((sign) => sign.note),
+      note = s >= 30 && shown[noted]?.note;
+    if (!note) continue;
+    const at = place(noted);
+    c.save();
+    c.translate(at.x, at.y);
+    c.rotate(-turn);
+    c.font = deckFont(lettering.compact);
+    const w = c.measureText(note).width + 8;
+    const [left, up] = beside(m, [at, ...shown.flatMap((_, i) => (i === noted ? [] : place(i)))].map((p) => ({ x: p.x / s, y: p.y / s })), s, turn, size, w);
+    box(c, left - w / 2, up - 6.5, w, 13, ink, 4);
+    print(c, left, up, note, mint, lettering.compact);
     c.restore();
   }
 }

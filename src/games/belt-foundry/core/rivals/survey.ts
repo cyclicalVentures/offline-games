@@ -7,6 +7,7 @@ import {
   bomOf,
   distance,
   expand,
+  nowadays,
   units,
   type Command,
   type Good,
@@ -149,7 +150,7 @@ export function survey(view: View, mind: Mind): Survey | null {
     if (bot.home.ship === id && bot.carrying && bot.carrying !== 'energy' && bot.task !== 'build')
       stock[bot.carrying.good] += bot.carrying.n;
   const there = new Set(
-    [...Object.values(ship.modules), ...Object.values(ship.ghosts)].map((m) => `${m.type} ${m.x} ${m.y}`),
+    [...Object.values(ship.modules), ...Object.values(ship.ghosts)].map((m) => `${nowadays(m.type)} ${m.x} ${m.y}`),
   );
   for (const gone of mind.scrapped) there.add(gone);
   // What still stands where it used to be put is not built a second time.

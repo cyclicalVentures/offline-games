@@ -18,6 +18,7 @@ import {
   pieces as hulls,
   type Layout,
   isModuleType,
+  nowadays,
   MAX_BLUEPRINT,
   cellNumber,
   type Cell,
@@ -55,6 +56,33 @@ export function intersects(m: Placed, n: Placed) {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 const moved = (a: Placed, b: Placed) => a.x !== b.x || a.y !== b.y || a.rot !== b.rot;
+/** The same kind of room, also if one of them still has its old size. The one that stands keeps it. */
+const alike = (a: Placed, b: Placed) => nowadays(a.type) === nowadays(b.type);
+const covers = (a: Placed, b: Placed) => {
+  const p = boxOf(a),
+    q = boxOf(b);
+  return p.x <= q.x && p.y <= q.y && p.x + p.w >= q.x + q.w && p.y + p.h >= q.y + q.h;
+};
+/** The same room in the same place. An old size lies inside the new one, or the other way round. */
+const stands = (a: Placed, b: Placed) => (a.type === b.type ? !moved(a, b) : alike(a, b) && a.rot === b.rot && (covers(a, b) || covers(b, a)));
+/**
+ * A design as it is built today: rooms with an old size get the present one. They stay where they are and grow or shrink
+ * to the side that leaves the fewest faults. What is in the way then is marked, as anywhere else, and nothing is left out.
+ */
+export function renew(design: readonly Placed[]): Placed[] {
+  const next = design.map(placed);
+  next.forEach((m, i) => {
+    const now = { ...m, type: nowadays(m.type) };
+    if (now.type === m.type) return;
+    const a = boxOf(m),
+      b = boxOf(now),
+      [x, y] = [m.x + a.w - b.w, m.y + a.h - b.h];
+    const ways = [now, { ...now, x }, { ...now, y }, { ...now, x, y }];
+    const faults = ways.map((way) => inspect(next.map((other, k) => (k === i ? way : other))).issues.length);
+    next[i] = ways[faults.indexOf(Math.min(...faults))];
+  });
+  return next;
+}
 export const installed = (s: OwnShipView) =>
   Object.entries(s.modules).map(([id, m]): Piece => ({ ...placed(m), id: +id }));
 /** A refit replaces the entire design. Preserve previous delivery sites and
@@ -94,7 +122,7 @@ export function layOver(base: Piece[], design: Placed[]): Piece[] {
   const votes = new Map<string, { x: number; y: number; n: number }>();
   for (const a of base)
     for (const b of design) {
-      if (a.type !== b.type || a.rot !== b.rot) continue;
+      if (!alike(a, b) || a.rot !== b.rot) continue;
       const x = a.x - b.x,
         y = a.y - b.y,
         key = x + ',' + y;
@@ -114,14 +142,16 @@ export function layOver(base: Piece[], design: Placed[]): Piece[] {
   const left = new Set(base.filter((m) => m.id !== undefined));
   const take = (piece: Piece, from: Piece | undefined) => {
     if (!from) return;
+    if (stands(from, piece)) Object.assign(piece, placed(from));
     piece.id = from.id;
+    piece.type = from.type;
     left.delete(from);
   };
-  for (const piece of next) take(piece, [...left].find((m) => m.type === piece.type && !moved(m, piece)));
+  for (const piece of next) take(piece, [...left].find((m) => stands(m, piece)));
   const gap = (m: Piece, p: Piece) => Math.hypot(m.x - p.x, m.y - p.y) + (m.rot === p.rot ? 0 : 0.5);
   for (const piece of next)
     if (piece.id === undefined)
-      take(piece, [...left].filter((m) => m.type === piece.type).sort((m, n) => gap(m, piece) - gap(n, piece))[0]);
+      take(piece, [...left].filter((m) => alike(m, piece)).sort((m, n) => gap(m, piece) - gap(n, piece))[0]);
   return next;
 }
 export function changes(base: Piece[], plan: Piece[]) {
@@ -149,12 +179,14 @@ export function rebase(base: readonly Piece[], mine: readonly Piece[], live: rea
   const fresh = live.filter((p) => !from.has(p.id) && !here.has(p.id));
   const next = mine.flatMap((p) => {
     // An order that went through without an answer. The room has its number now.
-    if (p.id === undefined) return fresh.some((l) => l.type === p.type && !moved(l, p)) ? [] : [p];
+    if (p.id === undefined) return fresh.some((l) => alike(l, p) && !moved(l, p)) ? [] : [p];
     const l = now.get(p.id);
-    if (!l || l.type !== p.type) return [];
+    if (!l || !alike(l, p)) return [];
     const was = from.get(p.id);
-    if (!moved(p, l) || (was && moved(was, p))) return [p];
-    if (!kept.has(p)) kept.set(p, l);
+    const stays = !moved(p, l) || (was && moved(was, p));
+    if (stays && l.type === p.type) return [p];
+    // A draft from before a room got another size calls it by its present name. The ship knows better.
+    if (!kept.has(p)) kept.set(p, stays && moved(p, l) ? { ...p, type: l.type } : l);
     return [kept.get(p)!];
   });
   return [...next, ...fresh];
@@ -199,6 +231,7 @@ export const issues: Record<LayoutCode, string> = {
   overlap: 'Rooms overlap. Drag one clear.',
   outside: 'Move inside the grid.',
   detached: 'Join the hull along an edge.',
+  oldRoom: 'This room is no longer built in this size. Take it off and put in the one from the list.',
   blockedFront: 'Clear the striped cells or rotate the room.',
   noAccess: 'Put a corridor beside every room. Rooms have no doors to each other.',
   cutOff: 'Join this corridor to the rest of the ship.',

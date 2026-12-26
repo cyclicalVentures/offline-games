@@ -3,7 +3,7 @@ import {
   GOODS,
   GOOD_INFO,
   MODULES,
-  MODULE_TYPES,
+  BUILDABLE,
   type ModuleDef,
   RAW,
   RECIPES,
@@ -57,7 +57,7 @@ export const ABOUT: Readonly<Record<Good, string>> = {
   nav: 'Finds the way through a jump. Only the Warp GNC needs it.',
 };
 /** Rooms that make things, the simplest first. Each one also makes everything a simpler one does. */
-const MAKERS = MODULE_TYPES.flatMap((type) => {
+const MAKERS = BUILDABLE.flatMap((type) => {
   const { name, fab } = MODULES[type] as ModuleDef;
   return fab ? [{ name, tier: fab.tier }] : [];
 }).sort((a, b) => a.tier - b.tier);
@@ -68,12 +68,12 @@ export const fabFor = (tier: Tier) => makerOf(tier) + (tier < MAKERS.at(-1)!.tie
 export const recipesWith = (g: Good): Recipe[] => Object.values(RECIPES).filter((r) => r.inputs[g]);
 /** Rooms that are built with it, the three of the project first, then the ones that take most. */
 export const roomsWith = (g: Good, project: View['project']) =>
-  MODULE_TYPES.flatMap((type) => {
+  BUILDABLE.flatMap((type) => {
     const n = bomOf(type, project)[g];
     return n ? [{ type, n, project: isProject(type) }] : [];
   }).sort((a, b) => Number(b.project) - Number(a.project) || b.n - a.n);
 export const shotWith = (g: Good) =>
-  g === 'steel' ? MODULE_TYPES.filter((t) => 'weapon' in MODULES[t] && MODULES[t].weapon!.steel > 0) : [];
+  g === 'steel' ? BUILDABLE.filter((t) => 'weapon' in MODULES[t] && MODULES[t].weapon!.steel > 0) : [];
 
 /** Where the units are that the player owns. Together they are always exactly what is owned. */
 export function whereabouts(v: View, g: Good): { place: string; n: number }[] {
