@@ -43,6 +43,8 @@ export interface View {
   news: Record<number, ContractView>;
   /** Shots in flight and beams from the last second that you could see. */
   shots: Record<number, ShotView>;
+  /** Bolts from the quasar in your sight. They start at its edge at `fired`, fly at `BOLT_SPEED` and end at its reach, or before at something. */
+  bolts?: Record<number, { heading: number; fired: Tick; end?: { x: number; y: number; tick: Tick; on: 'rock' | 'ship' | 'shield' } }>;
   /** What happened to modules in the last three seconds, by rising number. */
   events: Record<number, EventView>;
   /** Your last 40 notices, by rising number. */
@@ -61,6 +63,8 @@ export interface MapView {
     /** No fighting inside this distance from its middle. */
     safe: number;
   }[];
+  /** The middle of the belt shoots bolts in random directions, as far as `reach`. Everybody knows that. Not in older matches. */
+  quasar?: { x: number; y: number; radius: number; reach: number };
   /** Each owner's protected zone. No fighting into or out of it. */
   zones: Record<Seat, { x: number; y: number; radius: number }>;
   fog: {
@@ -588,6 +592,7 @@ export interface ShotView {
 
 export type NoticeCode =
   | 'depotFull'
+  | 'quasarHit'
   | 'storageFull'
   | 'rockEmpty'
   | 'noEnergy'

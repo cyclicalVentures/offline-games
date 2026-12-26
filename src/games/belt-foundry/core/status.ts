@@ -8,7 +8,7 @@ import { hasInputs, hasSpace, haveOf, backlog } from './industry';
 import { carriedFrom, carriedIn, serviceOf } from './moves';
 import { isRock } from './physics';
 import { PILES_KEPT } from './rules';
-import { crewOf, inFight, operating, staffScore, staffed } from './staff';
+import { braced, crewOf, inFight, operating, staffScore, staffed } from './staff';
 import { stored } from './store';
 import type { Hull, Part, State } from './state';
 
@@ -121,7 +121,7 @@ export function statusOf(state: State, hull: Hull, part: Part, claims: Claims): 
     else if (hull.target) busy = true;
     else if (def.weapon.kind === 'interceptor' && inFight(state, hull)) busy = true;
     else quiet.push({ code: 'noTarget' });
-  } else if (def.shield) busy = inFight(state, hull);
+  } else if (def.shield) busy = braced(state, hull);
   else if (def.thrust) busy = part.push > 0 || part.swing !== 0;
   else if (part.store && part.allow) {
     // Goods it should no longer hold, and nowhere to put them.
@@ -148,6 +148,7 @@ export function looksBusy(state: State, hull: Hull, part: Part): boolean {
   if (!operating(state, part)) return false;
   if (part.fab) return part.fab.left > 0;
   if (def.drill) return part.dig !== null;
-  if (def.weapon || def.shield) return inFight(state, hull);
+  if (def.shield) return braced(state, hull);
+  if (def.weapon) return inFight(state, hull);
   return isProject(part.type) || !!def.sight;
 }

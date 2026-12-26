@@ -19,7 +19,7 @@ import { hasInputs, underLimit } from './industry';
 import { storedBy } from './market';
 import { carriedFrom, carriedIn, lockGap } from './moves';
 import { BATCHES_KEPT, LOW, RANK, TRIP } from './rules';
-import { inFight } from './staff';
+import { braced, inFight } from './staff';
 import { accepts } from './store';
 import type { Corp, Ghost, Hull, Part, Pile, Spot, State } from './state';
 
@@ -111,7 +111,8 @@ function shareOut(state: State, hull: Hull, claims: Claims, held?: Bag): Map<Par
 export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): Need[] {
   const list: Need[] = [];
   const plan = planOf(hull);
-  const fight = inFight(state, hull);
+  const fight = inFight(state, hull),
+    shields = braced(state, hull);
   const still = calm(hull);
   const saved = reservedFor(state, corp, claims);
   const held = saved.get(hull.id);
@@ -154,7 +155,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
       let score = 420 + 380 * (1 - share) + RANK[part.priority] - (idle ? 150 : 0);
       if (part.type === 'command' && share < 0.5) score += 1500;
       if (defOf(part).thrust && hull.route.length && share < 0.6) score += 500;
-      if (fight && (defOf(part).weapon || defOf(part).shield)) score += 700;
+      if (defOf(part).shield ? shields : fight && defOf(part).weapon) score += 700;
       list.push({
         key: `e${part.id}.${i}`,
         task: 'energy',

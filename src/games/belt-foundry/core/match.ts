@@ -96,14 +96,13 @@ export function upgrade(state: State) {
 
 export function newMatch({ match, seed, players, practice = false }: Setup, plan = practice ? FIRST_MAP : MAP): State {
   const streams = Object.fromEntries(
-    ['map', 'arrivals', 'contracts', 'project', 'loose', ...players.map((_, i) => 'rival' + i)].map((name) => [
+    ['map', 'arrivals', 'contracts', 'project', 'loose', ...(plan.quasar ? ['quasar'] : []), ...players.map((_, i) => 'rival' + i)].map((name) => [
       name,
       streamSeed(seed, name),
     ]),
   );
   const { homes, rocks, stations } = makeWorld(streams, players.length, players.filter((p) => p.human).length, plan);
-  const zones = homes.map(({ x, y }) => ({ x, y, radius: practice ? PRACTICE_ZONE : plan.zone }));
-  const world = { radius: plan.radius, stations, zones };
+  const world = { radius: plan.radius, stations, ...(plan.quasar && { quasar: { x: 0, y: 0, ...plan.quasar } }), zones: homes.map(({ x, y }) => ({ x, y, radius: practice ? PRACTICE_ZONE : plan.zone })) };
   // The practice target belongs to somebody who is not in the race and never does anything.
   const sides = practice ? [...players, { name: PRACTICE_TARGET.name, human: false }] : players;
   const variant = below(streams, 'project', BLUEPRINTS.length);

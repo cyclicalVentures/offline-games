@@ -32,6 +32,8 @@ import {
   type TransferView,
   type View,
   type WaypointView,
+  cosine,
+  sine,
 } from '../shared';
 import { BATCHES, KINDS, bag, pour, toStock, total, type Bag } from './bag';
 import {
@@ -55,7 +57,7 @@ import { botClaims, depth, depthOf, ordersOf } from './market';
 import { atStation, reservedFor, type Reserved } from './building';
 import { isStill } from './refit';
 import { goodIn, oreIn } from './rocks';
-import { BATCHES_KEPT, EXPANSIONS, FOG_TILE } from './rules';
+import { BATCHES_KEPT, BOLT, EXPANSIONS, FOG_TILE } from './rules';
 import { eyesOf } from './sight';
 import { countPosts, crewOf, operating, piloted, staffScore, staffed } from './staff';
 import { health, looksBusy, statusOf } from './status';
@@ -125,6 +127,7 @@ export function viewFor(state: State, seat: number): View {
     map: {
       radius: world.radius,
       stations: world.stations.map((s) => ({ ...s })),
+      ...(world.quasar && { quasar: { ...world.quasar } }),
       zones: Object.fromEntries(world.zones.map((z, i) => [i, { ...z }])),
       fog: { tile: FOG_TILE, seen: [...corp.fog] },
     },
@@ -140,6 +143,7 @@ export function viewFor(state: State, seat: number): View {
     market: Object.fromEntries(GOODS.map((good, g) => [good, book(state, g)])) as Record<Good, BookView>,
     news,
     shots: shots(state, corp),
+    ...(state.bolts && { bolts: bolts(state, corp) }),
     events: events(state, corp, sees),
     feed,
     result: state.result && { ...state.result, winners: [...state.result.winners] },
@@ -688,6 +692,23 @@ function events(state: State, corp: Corp, sees: (x: number, y: number) => boolea
     if (e.n !== undefined) view.n = e.n;
     if (e.rock !== undefined) view.rock = e.rock;
     list[e.id] = view;
+  }
+  return list;
+}
+
+/** Bolts of the quasar in sight of this company. */
+function bolts(state: State, corp: Corp): NonNullable<View['bolts']> {
+  const { quasar } = state.world;
+  const list: NonNullable<View['bolts']> = {};
+  if (!quasar || !state.bolts?.length) return list;
+  const eyes = eyesOf(state, corp).filter((e) => distance(e.x, e.y, quasar.x, quasar.y) < e.range + quasar.reach);
+  if (!eyes.length) return list;
+  for (const { id, heading, fired, end } of state.bolts) {
+    const far = Math.min(quasar.reach, quasar.radius + ((state.tick - fired) * BOLT.speed) / TICK_RATE);
+    const at = end ?? { x: quasar.x + cosine(heading) * far, y: quasar.y + sine(heading) * far };
+    if (!eyes.some((e) => distance(e.x, e.y, at.x, at.y) <= e.range)) continue;
+    list[id] = { heading, fired };
+    if (end) list[id].end = { x: end.x, y: end.y, tick: end.tick, on: end.rock !== undefined ? 'rock' : end.shield !== undefined ? 'shield' : 'ship' };
   }
   return list;
 }

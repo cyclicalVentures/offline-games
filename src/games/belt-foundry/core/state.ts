@@ -50,6 +50,8 @@ export interface State {
   sequence: number;
   contracts: Contract[];
   shots: Shot[];
+  /** Only with a quasar. */
+  bolts?: Bolt[];
   /** What happened to modules lately. For drawing only. */
   events?: { next: number; list: Happening[] };
   nextShot: number;
@@ -64,10 +66,31 @@ export interface Station {
   /** No fighting inside this distance from its middle. */
   safe: number;
 }
+/** It stands still, is solid as far as `radius`, and its bolts go as far as `reach`. */
+export interface Quasar {
+  x: number;
+  y: number;
+  radius: number;
+  reach: number;
+}
+/** Flies out from the middle of the quasar, at the same speed as every other. */
+export interface Bolt {
+  id: number;
+  heading: number;
+  /** How far it turns on its way, in heading units a cell. Its path is a part of a spiral. */
+  bend: number;
+  fired: Tick;
+  /** What shields have left of it. */
+  damage: number;
+  /** Where and when it ended before its time. */
+  end?: { x: number; y: number; tick: Tick; hull?: number; part?: number; shield?: number; rock?: number };
+}
 export interface World {
   radius: number;
   /** Where goods are traded. Cash and storage space count for all of them together, goods lie at one of them. */
   stations: Station[];
+  /** The middle of the belt shoots, in newer matches. */
+  quasar?: Quasar;
   /** By seat. */
   zones: { x: number; y: number; radius: number }[];
 }

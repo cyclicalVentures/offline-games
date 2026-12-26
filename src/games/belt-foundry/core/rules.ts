@@ -167,6 +167,7 @@ export interface MapPlan {
   };
   /** The rich ground in the middle, without a station. `rare` is its share of the rocks with stellium. */
   middle?: { reach: number; fields: readonly Omit<Field, 'ring'>[]; rare: number };
+  quasar?: { radius: number; reach: number };
   /** Bare rock around stellium, in cells, and around what drifts in. */
   shells?: { rare: number };
   /** Layouts are compared by the shared ore this near to each start. Without it, by all of it. */
@@ -222,6 +223,10 @@ export const MAP: MapPlan = {
     wide: 34 * CELL,
   },
 };
+/** Bolts from the quasar: the chance of one in every tick, what it does, and how fast it flies. */
+export const BOLT = { chance: 0.4, damage: 20, speed: 30 * CELL, bend: 0 };
+/** Shields are manned and filled this far before the first bolt can come. */
+export const BRACE = 45 * CELL;
 /** Stellium lies on its own, in the middle of ordinary rock. */
 export const RARE = { rocks: 6, radius: [6, 8] as [number, number], share: 0.12, ring: [0.45, 0.85] as [number, number] };
 export const WRECKS: readonly Stock[] = [
