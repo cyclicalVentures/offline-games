@@ -16,7 +16,7 @@ type Party = ReturnType<typeof openParty>;
 const matchOf = (party: Party) => (party.host as unknown as { authority: Authority }).authority.state;
 const everyone = (party: Party): BeltSession[] => [party.host, ...party.guests.map((g) => g.session)];
 const YARD = [...UNARMED.modules, ...GROWTH.find((s) => s.name === 'more storage')!.modules];
-const core = coreBill(UNARMED.modules, { bom: {} as never });
+const core = coreBill(UNARMED.modules, { bom: {} as never, prices: 2 });
 const units = (s: Stock) => Object.values(s).reduce((a, b) => a + b, 0);
 
 /** Four people far apart, each with one ship that carries exactly the core of another one, and ten steel. */

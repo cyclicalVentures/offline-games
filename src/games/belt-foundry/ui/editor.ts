@@ -1,5 +1,6 @@
 import {
   BLUEPRINTS,
+  PRICES,
   GRID_MIN,
   GRID_MAX,
   MODULES,
@@ -59,7 +60,7 @@ import { pathTo, thumbnail, tree } from './tree';
 /** Folders of the parts list that are open. They stay open when the builder closes. */
 const opened = new Set<string>();
 /** Outside of a match nobody knows yet which parts the project will ask for. */
-const HOME = { project: { variant: 0, bom: BLUEPRINTS[0] } };
+const HOME = { project: { variant: 0, bom: BLUEPRINTS[0], prices: PRICES } };
 /** What a room does, needs and withstands. Guns name what they do with steel, energy and operators at hand. */
 export function facts(t: ModuleType, about = true) {
   const d = MODULES[t];

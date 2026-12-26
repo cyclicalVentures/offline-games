@@ -56,7 +56,7 @@ it('decides from its own view alone, and leaves that view as it was', () => {
 });
 
 it('plans a ship that stays valid at every step', () => {
-  const project = { variant: 0, bom: BLUEPRINTS[0] };
+  const project = { variant: 0, bom: BLUEPRINTS[0], prices: 2 };
   // The second ship may have to go on as the main one, with its extra gun and shield.
   for (const start of [UNARMED.modules, GUARD.modules]) {
     let modules = [...start];

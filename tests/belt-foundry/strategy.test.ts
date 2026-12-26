@@ -67,7 +67,7 @@ describe('selling what is left over', () => {
 });
 
 describe('a second ship', () => {
-  const bill = GUARD.modules.reduce((sum, m) => addStock(sum, bomOf(m.type, { bom: {} as never })), {} as Stock);
+  const bill = GUARD.modules.reduce((sum, m) => addStock(sum, bomOf(m.type, { bom: {} as never, prices: 2 })), {} as Stock);
   const plenty: Stock = { ...addStock({ ...bill }, bill), steel: 260 };
   const rocks = [
     { x: 34, y: 330, ore: { iron: 5, carbon: 2 }, radius: 13 },

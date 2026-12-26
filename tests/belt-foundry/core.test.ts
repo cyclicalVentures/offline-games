@@ -12,7 +12,7 @@ import { step } from '../../src/games/belt-foundry/core/step';
 import { SHIPS } from './flight-lab';
 import { Scene, UNARMED, at, g } from './scene';
 
-const project = { bom: {} as never };
+const project = { bom: {} as never, prices: 2 };
 const billOf = (list: readonly Placed[]) => list.reduce((sum, m) => addStock(sum, bomOf(m.type, project)), {} as Stock);
 const names = (list: readonly Placed[], core = coreOf(list)) => core?.map((i) => list[i].type).filter((t) => t !== 'corridor');
 const halls = (cells: [number, number][]) => cells.map(([x, y]) => at('corridor', x, y));

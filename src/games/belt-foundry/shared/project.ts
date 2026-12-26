@@ -6,7 +6,20 @@ export interface ProjectSpec {
   /** Which entry of `BLUEPRINTS` the match seed picked. */
   variant: number;
   bom: Record<ProjectModule, Stock>;
+  /** Which price list for rooms the match began with. Matches from before 0.16 have none and keep their old prices. */
+  prices?: number;
 }
+/** The price list of new matches: the one in the catalogue. */
+export const PRICES = 2;
+/** What rooms cost until 0.15, as far as that has changed. */
+const FORMER: Partial<Record<ModuleType, Stock>> = {
+  fab2: { steel: 20, wire: 10, polymer: 8, wafer: 8 },
+  fab3: { steel: 12, truss: 12, control: 12, motor: 8 },
+  largeThruster: { steel: 64, wire: 32, truss: 16, motor: 12 },
+  heavyCannon: { steel: 40, truss: 8, motor: 12 },
+  heavyBeam: { steel: 16, control: 12, battery: 20 },
+  heavyShield: { steel: 18, coolant: 12, battery: 14 },
+};
 
 // Four versions of the same project. Each moves one or two assemblies between
 // modules and stays within a narrow band of ore and machine time, which the
@@ -37,8 +50,11 @@ export const BLUEPRINTS: readonly ProjectSpec['bom'][] = [
 export const projectTotal = (bom: ProjectSpec['bom']) =>
   PROJECT.reduce((total, part) => addStock(total, bom[part]), {} as Stock);
 
-/** Parts embedded in one finished module of this match. */
-export const bomOf = (type: ModuleType, project: Pick<ProjectSpec, 'bom'>): Stock =>
-  isProject(type) ? project.bom[type] : MODULES[type].bom;
+/**
+ * Parts embedded in one finished module of this match. A match goes on with the prices it began with, so that no room
+ * that stands or is half built suddenly lacks something. Without a match the catalogue counts.
+ */
+export const bomOf = (type: ModuleType, project?: Pick<ProjectSpec, 'bom' | 'prices'>): Stock =>
+  isProject(type) ? project!.bom[type] : ((project && !project.prices && FORMER[type]) || MODULES[type].bom);
 
 export const projectWork = (bom: ProjectSpec['bom']) => expand(projectTotal(bom));

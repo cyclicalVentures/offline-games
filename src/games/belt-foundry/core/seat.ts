@@ -127,7 +127,7 @@ export function viewFor(state: State, seat: number): View {
       zones: Object.fromEntries(world.zones.map((z, i) => [i, { ...z }])),
       fog: { tile: FOG_TILE, seen: [...corp.fog] },
     },
-    project: { variant: state.project.variant, bom: state.project.bom },
+    project: { ...state.project },
     corps: Object.fromEntries(state.corps.map((c) => [c.seat, corpView(state, c)])),
     me: account(state, corp, claims, saved),
     ships,

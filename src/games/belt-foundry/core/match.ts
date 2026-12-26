@@ -3,6 +3,7 @@ import {
   CELL,
   PRACTICE_STARTER,
   PRACTICE_TARGET,
+  PRICES,
   STARTER,
   TURN,
   bomOf,
@@ -89,7 +90,7 @@ export function newMatch({ match, seed, players, practice = false }: Setup): Sta
     tick: 0,
     practice,
     streams,
-    project: { variant, bom: structuredClone(BLUEPRINTS[variant]) },
+    project: { variant, bom: structuredClone(BLUEPRINTS[variant]), prices: PRICES },
     world,
     corps: sides.map(({ name, human }, seat) => ({
       seat,

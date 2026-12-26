@@ -309,7 +309,7 @@ export function pieces(modules: readonly Placed[]): number[][] {
 }
 
 /** Checks a whole design. The host runs the same check before it accepts one. */
-export function inspect(modules: readonly Placed[], project?: Pick<ProjectSpec, 'bom'>): Layout {
+export function inspect(modules: readonly Placed[], project?: Pick<ProjectSpec, 'bom' | 'prices'>): Layout {
   const issues: LayoutIssue[] = [];
   const flag = (code: LayoutCode, at?: number) => {
     const fatal = !WARNINGS.includes(code);
@@ -362,7 +362,7 @@ export function inspect(modules: readonly Placed[], project?: Pick<ProjectSpec, 
     demand: total((d) => d.energy?.use),
     sight: Math.max(0, ...defs.map((d) => d.sight ?? 0)),
     bom: modules.reduce(
-      (sum, m) => addStock(sum, project || !isProject(m.type) ? bomOf(m.type, project!) : {}),
+      (sum, m) => addStock(sum, project || !isProject(m.type) ? bomOf(m.type, project) : {}),
       {} as Stock,
     ),
     handling: handlingOf(modules, 0),
