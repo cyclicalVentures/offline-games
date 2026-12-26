@@ -4,7 +4,9 @@
  *   npx tsx tests/belt-foundry/rivals-duels.mts --sets light,heavy,second --seeds 1-24
  *   npx tsx tests/belt-foundry/rivals-duels.mts --sets light --pairs 'new+list:now+today' --seeds 1-8
  *
- * A pair is `layout+way:layout+way`. Two processes at most, each duel is kept in the file `--out`,
+ *   npx tsx tests/belt-foundry/rivals-duels.mts --sets any --pairs 'light/now+firm:heavy/new+firm'
+ *
+ * A pair is `layout+way:layout+way`, and a ship of another set has its name in front. Two processes at most, each duel is kept in the file `--out`,
  * and a second run goes on where the first one stopped.
  */
 import { fileURLToPath } from 'node:url';
@@ -22,7 +24,11 @@ const SETS: Record<string, Record<string, Placed[]>> = {
   second: { now: WARDEN, new: WARDEN_NEW },
 };
 const way = (w: Partial<Ways>): (() => Captain) => better({ ready: false, aim: 'list', off: 'today', ...w });
-/** `today` is the game's own code. The others change one thing at a time, and `best` changes all of them. */
+/**
+ * `today` is the game's own code. The others change one thing at a time. `best` was the first guess at all of them together,
+ * and breaks off when the forecast is bad. `firm` came after that one failed: it stays until 40% of the ship is gone.
+ * `hopeless` stays too, unless the forecast says that it would do next to nothing before it falls silent.
+ */
 const WAYS: Record<string, () => Captain> = {
   today,
   list: way({}),
@@ -32,6 +38,8 @@ const WAYS: Record<string, () => Captain> = {
   forecast: way({ off: 'forecast' }),
   never: way({ off: 'never' }),
   best: way({ ready: true, aim: 'soonest', off: 'forecast' }),
+  firm: way({ ready: true, aim: 'soonest' }),
+  hopeless: way({ ready: true, aim: 'soonest', off: 'forecast', limit: -0.8 }),
 };
 interface Job {
   set: string;
@@ -48,8 +56,9 @@ function arranged(set: string, layout: string): Placed[] {
   return (SETS[set][layout] ??= layout.startsWith('any') ? shuffle(now, dice(900 + n), 6000, null, { w: 14, h: 14 }) : shuffle(now, dice(n + 1), 20000, onPaper([MAIN, MAIN_HEAVY]), { w: 15, h: 15 }));
 }
 const side = (set: string, text: string) => {
-  const [layout, lead] = text.split('+');
-  return { modules: arranged(set, layout), captain: WAYS[lead] };
+  const [ship, lead] = text.split('+');
+  const [layout, other = set] = ship.split('/').reverse();
+  return { modules: arranged(other, layout), captain: WAYS[lead] };
 };
 if (process.argv[2] === 'work') await work<Job, DuelReport>(({ set, a, b, ...rest }) => duel({ ...rest, a: side(set, a), b: side(set, b) }));
 else {
@@ -70,15 +79,26 @@ else {
       const avg = (i: 0 | 1, read: (s: DuelReport['sides'][0]) => number) => all.reduce((x, r) => x + read(r.sides[i]), 0) / all.length;
       const both = (read: (s: DuelReport['sides'][0]) => number, digits = 0) => `${avg(0, read).toFixed(digits)} : ${avg(1, read).toFixed(digits)}`;
       const percent = (x: number) => Math.round(100 * x) + '%';
+      // Does not depend on who breaks off when: which ship lost less, with less than 25 credits apart as a draw.
+      const less = interval(groups.map((g) => g.map((r) => (Math.abs(r.sides[0].value - r.sides[1].value) < 25 ? 0.5 : r.sides[0].value < r.sides[1].value ? 1 : 0))));
+      const first = (i: 0 | 1) => {
+        const list = all.map((r) => (r.sides[i].firstLost < 0 ? Infinity : r.sides[i].firstLost)).sort((x, y) => x - y);
+        const t = list[Math.floor(list.length / 2)];
+        return Number.isFinite(t) ? t.toFixed(0) : 'none';
+      };
       const times = all.map((r) => r.seconds).sort((x, y) => x - y);
       rows.push([
         set,
         `${a} : ${b}`,
         `${n((r) => r.winner === 'a')} : ${n((r) => r.winner === 'b')}, ${n((r) => r.winner === 'none')}`,
         `${percent(mean)} (${percent(low)} to ${percent(high)})`,
+        `${percent(less.mean)} (${percent(less.low)} to ${percent(less.high)})`,
         `${n((r) => r.how === 'guns')}, ${n((r) => r.how === 'cabin')}, ${n((r) => r.how === 'away')}, ${n((r) => r.how === 'time')}`,
         times[Math.floor(times.length / 2)].toFixed(0),
         both((s) => s.value),
+        both((s) => s.lost, 1),
+        `${first(0)} : ${first(1)}`,
+        both((s) => s.botsLost, 1),
         `${percent(avg(0, (s) => s.shots) / Math.max(1, avg(0, (s) => s.possible)))} : ${percent(avg(1, (s) => s.shots) / Math.max(1, avg(1, (s) => s.possible)))}`,
         `${percent(avg(0, (s) => s.hits) / Math.max(1, avg(0, (s) => s.shots)))} : ${percent(avg(1, (s) => s.hits) / Math.max(1, avg(1, (s) => s.shots)))}`,
         both((s) => s.dealt),
@@ -88,5 +108,5 @@ else {
         `${n((r) => !r.sides[0].shots && !r.sides[1].shots)}, ${n((r) => r.audit > 0)}`,
       ]);
     }
-  table(['Ship', 'First : second', 'Won, nobody', 'Share for the first (95%)', 'Ended by guns, cabin, got away, time', 'Half over by, s', 'Value lost', 'Shots of possible', 'Hits of shots', 'Damage done', 'Taken by own shields', 'Posts manned', 'Gun or shield dry', 'No shot, audit'], rows);
+  table(['Ship', 'First : second', 'Won, nobody', 'Share for the first (95%)', 'Lost less value (95%)', 'Ended by guns, cabin, got away, time', 'Half over by, s', 'Value lost', 'Modules lost', 'First module lost, half by, s', 'Bots killed', 'Shots of possible', 'Hits of shots', 'Damage done', 'Taken by own shields', 'Posts manned', 'Gun or shield dry', 'No shot, audit'], rows);
 }
