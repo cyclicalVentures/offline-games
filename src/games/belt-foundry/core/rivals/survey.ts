@@ -69,6 +69,8 @@ export interface Mind {
   laid: number;
   /** What it took apart for its materials and will not build again, as `type x y`. */
   scrapped: string[];
+  /** Since when its ship cannot get about and lacks something for that, or 0. Not there in a mind from before 0.16. */
+  stuck?: number;
   /** Since when it has been getting goods together for one, or 0. */
   wish: number;
   /** No use looking for loose goods before this tick. */
@@ -101,6 +103,7 @@ export const newMind = (): Mind => ({
   tries: 0,
   laid: -1e9,
   scrapped: [],
+  stuck: 0,
   wish: 0,
   picked: 0,
   purse: newPurse(),

@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { CELL, RAW, type Command, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
 import { inventory } from '../../src/games/belt-foundry/core/audit';
 import { pour } from '../../src/games/belt-foundry/core/bag';
+import { hurt } from '../../src/games/belt-foundry/core/damage';
+import { cargoOf, partCentre } from '../../src/games/belt-foundry/core/hull';
 import { decide, newMind, type Mind } from '../../src/games/belt-foundry/core/rivals';
 import { foresee } from '../../src/games/belt-foundry/core/rivals/foresee';
 import { AMMO } from '../../src/games/belt-foundry/core/rivals/war';
@@ -205,5 +207,40 @@ describe('a rival that meets somebody', () => {
     state.accounts[1].cash = 5;
     for (const part of state.hulls[1].parts) if (part.store) part.store = part.store.map(() => null);
     expect(decide(JSON.parse(JSON.stringify(scene.view(0))), thought())).toEqual(first);
+  });
+});
+
+describe('a rival whose engines are cut off from its bots', () => {
+  /** Its ship after a lost fight: no way to the engines, no energy in them, not one plate of steel, and nobody near. */
+  function wrecked(goods: Stock) {
+    const { scene, state, a, b, mind } = meeting(TWO_GUNS, theirs(8), { steel: 0, open: true, far: 200 });
+    const gone = a.parts.filter((p) => (p.type === 'corridor' && p.x < -2 && (p.y === -5 || (p.x === -4 && [-4, -1, 0].includes(p.y)))) || p.type === 'radar' || p.type === 'quarters' && p.y < -5);
+    for (const part of gone) hurt(state, a, part, 9999, partCentre(a, part));
+    for (const pile of state.piles) state.ledger.start[pile.good] -= pile.n;
+    state.piles = [];
+    scene.strip(a);
+    scene.give(a, goods);
+    for (const part of a.parts) if (part.type === 'thruster') scene.drain(part);
+    Object.assign(a, { vx: 0, vy: 0, spin: 0 });
+    return { scene, state, a, b, mind, armor: () => a.parts.filter((p) => p.type === 'plating').length };
+  }
+  it('takes armor off for the missing corridors, and flies again', () => {
+    const { scene, a, mind, armor } = wrecked({ copper: 40 });
+    const had = armor(),
+      from = { x: a.x, y: a.y };
+    scene.run(200);
+    expect(armor()).toBe(had);
+    expect(cargoOf(a)[g('steel')]).toBe(0);
+    scene.until(() => Math.hypot(a.x - from.x, a.y - from.y) > 20 * CELL, 2400);
+    expect(armor()).toBeLessThan(had);
+    expect(armor()).toBeGreaterThan(had - 4);
+    expect(mind().stuck).toBe(0);
+  });
+  it('leaves its armor on while there is steel aboard', () => {
+    const { scene, a, armor } = wrecked({ steel: 60 });
+    const had = armor(),
+      from = { x: a.x, y: a.y };
+    scene.until(() => Math.hypot(a.x - from.x, a.y - from.y) > 20 * CELL, 2400);
+    expect(armor()).toBe(had);
   });
 });

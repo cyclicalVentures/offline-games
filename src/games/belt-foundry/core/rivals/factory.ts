@@ -136,6 +136,39 @@ export function scrap({ view, mind, ship, id, steps, use, wants, whole, scarce, 
   return null;
 }
 
+/** What a ship cannot do without if it is to get about. */
+const MOVES: ReadonlySet<ModuleType> = new Set<ModuleType>(['corridor', 'thruster', 'command', 'reactor', 'quarters']);
+/** What it takes apart when it cannot get about, least important first. */
+const PARTS: readonly ModuleType[] = ['plating', 'wedge', 'radar', 'cannon', 'drill', 'shield'];
+/** For this long it waits for its bots to put things right. */
+const STUCK = 300;
+
+/**
+ * Its ship cannot get about, for that it lacks something that is not aboard, and without flying nothing comes aboard.
+ * Then it puts off everything else that is planned, so that nothing goes there, and takes parts off that hold what it
+ * lacks, one at a time. Null as long as there is no call for that.
+ */
+export function strip({ view, mind, ship, id, stock }: Survey): Command[] | null {
+  const ghosts = Object.values(ship.ghosts);
+  const short = (Object.keys(ship.shortfall) as Good[]).filter((g) => ship.shortfall[g] && !stock[g]);
+  const stands = ship.still && ship.activity.startsWith('no') && short.length > 0 && ghosts.some((m) => MOVES.has(m.type));
+  if (!stands) mind.stuck = 0;
+  else mind.stuck ||= view.tick;
+  if (!stands || view.tick - mind.stuck! < STUCK) return null;
+  const all = designOf(ship);
+  const needed = all.filter((m) => !ship.ghosts[m.id!] || MOVES.has(m.type));
+  if (needed.length < all.length) return inspect(needed, view.project).buildable ? [{ type: 'refit', ship: id, modules: needed }] : null;
+  if (Object.values(ship.modules).some((m) => m.leaving)) return [];
+  for (const type of PARTS)
+    for (const part of all) {
+      if (part.type !== type || ship.ghosts[part.id!] || !short.some((g) => bomOf(type, view.project)[g])) continue;
+      const rest = all.filter((m) => m !== part);
+      // It did this itself, nobody shot at it.
+      if (inspect(rest, view.project).buildable) return ((mind.strength = 0), [{ type: 'refit', ship: id, modules: rest }]);
+    }
+  return null;
+}
+
 /** Whether goods aboard, which nobody else counts on, pay a bill. */
 const affords = (ship: OwnShipView, bill: Stock) =>
   (Object.entries(bill) as [Good, number][]).every(([g, n]) => (ship.cargo.stock[g] ?? 0) - (ship.cargo.held[g] ?? 0) >= n);

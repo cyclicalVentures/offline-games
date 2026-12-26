@@ -2,7 +2,7 @@ import type { Command, View } from '../../shared';
 import { perform } from '../orders';
 import { viewFor } from '../seat';
 import type { State } from '../state';
-import { build, filters, recipes, scrap, settings } from './factory';
+import { build, filters, recipes, scrap, settings, strip } from './factory';
 import * as first from './first';
 import { escort, layOut } from './guard';
 import { give, isLate, refill } from './purse';
@@ -47,7 +47,7 @@ export function decide(view: View, mind: Mind): Command[] {
   if (!s) return [];
   // The most urgent comes first. What there is no order left for is worked out again at the next look.
   let off: Command[] | null = null;
-  const apart = give(mind, () => (off = scrap(s)) ?? []);
+  const apart = give(mind, () => (off = scrap(s) ?? strip(s)) ?? []);
   const fight = give(mind, () => war(s));
   // The main ship goes on with its work unless it is the one that fights.
   const busy = mind.war?.ship === s.id;
