@@ -60,8 +60,9 @@ export const RECIPES: Readonly<Record<MadeGood, Recipe>> = {
   exchanger: recipe('exchanger', 2, 4, 13, { steel: 6, coolant: 4, motor: 2 }),
   battery: recipe('battery', 2, 4, 14, { wire: 4, polymer: 4, wafer: 2, coolant: 2 }),
   radar: recipe('radar', 3, 4, 16, { wire: 4, wafer: 6, control: 4, motor: 2 }),
-  core: recipe('core', 3, 2, 24, { steel: 6, control: 4, exchanger: 4, battery: 2, stellium: 2 }),
-  nav: recipe('nav', 3, 2, 28, { radar: 4, control: 4, battery: 4, stellium: 2 }),
+  // Long enough that a company with three or four of these fabricators is done well before one with a single one.
+  core: recipe('core', 3, 2, 90, { steel: 6, control: 4, exchanger: 4, battery: 2, stellium: 4 }),
+  nav: recipe('nav', 3, 2, 90, { radar: 4, control: 4, battery: 4, stellium: 4 }),
   powerAssembly: recipe('powerAssembly', 3, 4, 20, { wire: 10, truss: 4, control: 4, stellium: 2 }),
 };
 

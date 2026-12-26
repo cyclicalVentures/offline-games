@@ -6,7 +6,10 @@ import type { State } from './state';
 /** What went into a batch of these until 0.15.6, the last `RULES_VERSION` that knew it so, see `openOlder`. */
 export const FORMER_BATCHES: { until: number; inputs: Partial<Record<MadeGood, Stock>> } = {
   until: 24,
-  inputs: {},
+  inputs: {
+    core: { steel: 6, control: 4, exchanger: 4, battery: 2, stellium: 2 },
+    nav: { radar: 4, control: 4, battery: 4, stellium: 2 },
+  },
 };
 
 /**
