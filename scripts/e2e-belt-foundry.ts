@@ -179,7 +179,9 @@ try {
   await choose(p, 'recipe', good);
   await step('output');
   await p.locator('[name=limit]').waitFor();
-  assert.equal(await p.locator('[name=limit]').inputValue(), '20');
+  // No limit by itself, and one can still be set.
+  assert.equal(await p.locator('[name=limit]').inputValue(), '');
+  assert.match(await p.locator('.sheet').innerText(), /No stock limit/);
   if (await action(p, 'lessonTarget').isVisible()) await key('lessonTarget');
   else await key('close');
   if (process.env.BELT_FILM) {

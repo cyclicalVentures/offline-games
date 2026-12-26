@@ -1,7 +1,6 @@
 import {
   CELL,
   CREDIT,
-  DEFAULT_LIMIT,
   PROJECT,
   MODULES,
   GOODS,
@@ -1109,7 +1108,8 @@ export class Bridge {
                 ship,
                 module,
                 good: (arg as MadeGood) || null,
-                limit: DEFAULT_LIMIT,
+                // A limit counts units of one good. It stays with that good, and another recipe has none.
+                limit: room.fab && room.fab.good === arg ? room.fab.limit : null,
               });
               break;
             case 'limit':

@@ -128,8 +128,10 @@ it('says first that it is about a warp drive, how one wins and how to get there'
   expect(l.html(v, s, false)).toContain(MODULES.command.name);
 });
 
-it('teaches a recipe only if the ingredients and target allow it', () => {
+it('teaches a recipe only if the ingredients are there', () => {
   expect(firstRecipe({ iron: 6 })).toBeUndefined();
   expect(firstRecipe({ iron: 6, carbon: 2 })).toBe('steel');
-  expect(firstRecipe({ steel: 20, iron: 6, carbon: 2, copper: 4 })).toBe('wire');
+  // However much there is already, the game does not stop at any number by itself.
+  expect(firstRecipe({ steel: 400, iron: 6, carbon: 2, copper: 4 })).toBe('steel');
+  expect(firstRecipe({ steel: 20, copper: 4 })).toBe('wire');
 });

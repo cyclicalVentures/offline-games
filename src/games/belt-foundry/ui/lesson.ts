@@ -7,7 +7,6 @@ import {
   GOOD_INFO,
   MADE,
   RECIPES,
-  DEFAULT_LIMIT,
   type Stock,
   type Good,
   MODULES,
@@ -51,12 +50,11 @@ const walk: [ModuleType, string][] = [
 ];
 const phases = ['intro', 'tour', 'drill', 'mining', 'collect', 'fab', 'recipe', 'output', 'done', 'target', 'finish'] as const;
 type Phase = (typeof phases)[number];
-export function firstRecipe(stock: Stock, includeAtTarget = false) {
+export function firstRecipe(stock: Stock) {
   return MADE.find((k) => {
     const r = RECIPES[k];
     return (
       r.tier === 1 &&
-      (includeAtTarget || (stock[k] ?? 0) < DEFAULT_LIMIT) &&
       Object.entries(r.inputs).every(([g, n]) => (stock[g as Good] ?? 0) >= n)
     );
   });
@@ -195,7 +193,7 @@ export class Lesson {
     const title = walk[this.index];
     const fab = Object.values(s.modules).find((m) => m.fab)?.fab;
     const drill = Object.values(s.modules).find((m) => m.type === 'drill');
-    const suggestion = firstRecipe(s.cargo.stock) ?? firstRecipe(s.cargo.stock, true);
+    const suggestion = firstRecipe(s.cargo.stock);
     const blocked = this.phase === 'output' ? nextBatch(s) : undefined;
     const approach =
       !editing &&

@@ -30,7 +30,7 @@ export const lessons = [
   ],
   [
     'Make parts',
-    'Choose a recipe on a fabricator. Bots bring inputs and power. Each batch counts toward a stock target. Higher tiers can run earlier recipes.',
+    'Choose a recipe on a fabricator. Bots bring inputs and power. It goes on until storage is full, or until a limit that you set. Higher tiers can run earlier recipes.',
   ],
   [
     'Expand',
