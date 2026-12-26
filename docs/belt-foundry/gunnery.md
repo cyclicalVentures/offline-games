@@ -59,6 +59,15 @@ What firing takes, next to what a ship makes and uses anyway:
 
 **Pictures.** The ray pulses in width and brightness, with a bright core and flickering sparks where it hits, heavier for the heavy one. Cannons get a flash, recoil, a shell one can follow, sparks and a short puff of smoke where it really hit. Damaged rooms smoke a little. Less of it from far away. All of it is worked out from the tick and the number of the shot, so nothing plays twice after a pause or coming back.
 
+**Coverage on the map.** Kenneth wants to see it while flying, not only in the builder. For the selected own ship: where each gun can fire, what each shield covers, and how far the ship sees.
+
+- Straight from the rules: the same `reachOf` that the builder draws and the same sight that the host uses, so the picture cannot say something else than the match does.
+- Guns, shields and sight differ in line as well as in color. Guns that cover the same share one outline. Nothing is filled solid.
+- What a module covers by design is a thin line. If it is off, empty, without its bots or damaged too far, the line is dimmed and broken, and only for the own ship, because only its owner knows that.
+- One switch, and the phone remembers it, like the bot paths. No list of settings.
+- While Move is dragged, the same lines lie around the ghost at the target, turned the way the ship will face there. It is only drawn: the order that is sent, collisions and the host stay as they are.
+- Nothing is shown for ships of others.
+
 ## To test
 
 - Equal money, equal width, equal crew, each gun against each, with and without shields and interceptors, at four distances, three headings and both sides.
@@ -67,3 +76,4 @@ What firing takes, next to what a ship makes and uses anyway:
 - Shield arcs of 180 and 120 against others, and attacks from the side and from behind.
 - Whole matches for pace: when heavy guns appear, how long a race takes, how much steel goes into firing.
 - Saves in the middle of a beam, guests, pause, coming back, tick time and bytes.
+- Coverage on the map: pictures at several zooms on both phone sizes, the angles measured in the picture against `bears` and the shield rule, a drag by touch with the ghost turned, the order that is sent compared with the switch on and off, and the time it takes to draw.
