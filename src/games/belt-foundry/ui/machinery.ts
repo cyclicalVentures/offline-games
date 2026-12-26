@@ -1,5 +1,5 @@
 import { BUNK_SPOTS, MODULES, SLOT_SPOTS, type ModuleType } from '../shared';
-import { Shop, navy, shadow, slate, pale, ivory, orange, gold, turquoise, ice } from './metal';
+import { Shop, FLOOR, HALL, navy, shadow, slate, pale, ivory, orange, gold, turquoise, ice } from './metal';
 
 const enamel = '#e5eeea',
   steel = '#7794a5',
@@ -124,7 +124,7 @@ function reactor(p: Shop) {
 }
 function quarters(p: Shop) {
   p.rect(9, 14, 282, 172, '#264055', 14, 3);
-  p.rect(11, 76, 278, 48, '#7893a0', 3);
+  p.rect(11, 76, 278, 48, FLOOR, 3);
   for (const y of [80, 117]) p.rect(19, y, 262, 3, '#c2d1c5');
   p.conduit('M14 31V13H286V35 M14 157V187H286V158', '#229bad', 5);
   for (const { x: px, y: py } of BUNK_SPOTS) {
@@ -144,7 +144,7 @@ function quarters(p: Shop) {
 function warehouse(p: Shop) {
   // Racks match the twelve actual inventory slot centers, including on rotated rooms.
   p.rect(4, 6, 292, 188, '#25384d', 8, 3);
-  p.rect(5, 63, 290, 74, '#607b8a', 4);
+  p.rect(5, 63, 290, 74, FLOOR, 4);
   for (const y of [63, 132]) {
     p.rect(6, y, 288, 5, navy);
     p.stripe(17, y, 50, 5);
@@ -402,7 +402,7 @@ const drawings: Record<ModuleType, (p: Shop) => void> = {
   quarters,
   storage: warehouse,
   corridor(p) {
-    p.rect(0, 0, 100, 100, '#78929f');
+    p.rect(0, 0, 100, 100, HALL);
     p.rect(32, 42, 36, 17, '#a3bac4', 3);
     p.rect(32, 40, 36, 17, '#4d687c', 3);
     for (let x = 36; x < 66; x += 5) p.rect(x, 43, 2, 11, '#859fab', 1);

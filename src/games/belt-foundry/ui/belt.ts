@@ -389,10 +389,9 @@ export class Belt {
           c.rotate(toRadians(state.goal.heading ?? pilot.heading));
           c.translate(-pivot.x * cam.scale, -pivot.y * cam.scale);
           c.globalAlpha = 0.88;
-          for (const m of state.blueprint) {
-            room(c, m, px);
-            outline(c, m, px, brass, true);
-          }
+          for (const m of state.blueprint) room(c, m, px);
+          doors(c, skinFor(state.blueprint), px);
+          for (const m of state.blueprint) outline(c, m, px, brass, true);
           c.restore();
           const { w, h } = boundsOf(state.blueprint);
           const radius = (Math.hypot(w, h) * px) / 2 + 4;

@@ -1,0 +1,60 @@
+/** Test profile only. Puts one middle-sized ship with every kind of join, armor,
+ * a damaged room and a part no bot can walk to into a saved solo match, and a
+ * rival's ship beside it. The game goes on from there by itself. */
+import { GROWTH } from '../src/games/belt-foundry/core/rivals/growth';
+import { GUARD } from '../src/games/belt-foundry/core/rivals/guard';
+import { assemble } from '../src/games/belt-foundry/core/match';
+import { defOf } from '../src/games/belt-foundry/core/hull';
+import { Authority } from '../src/games/belt-foundry/net/authority';
+import { BrowserStore } from '../src/games/belt-foundry/net/store';
+import { CELL, GOODS, STARTER, type Good, type Placed } from '../src/games/belt-foundry/shared';
+
+const at = (type: Placed['type'], x: number, y: number, rot: Placed['rot'] = 0): Placed => ({ type, x, y, rot });
+
+/** Only armor leads to the storage room and the shield at the front, so no bot gets there. */
+export const ROOMY: readonly Placed[] = [
+  ...STARTER.modules.filter((m) => m.type !== 'wedge' || m.x !== 2),
+  ...GROWTH.slice(0, 7).flatMap((s) => s.modules),
+  at('corridor', 2, 1),
+  at('cannon', 3, 1),
+  at('plating', -7, -1),
+  at('plating', -7, 1),
+  at('plating', 2, -2),
+  at('plating', 2, -3),
+  at('corridor', 3, -3),
+  at('storage', 3, -5),
+  at('shield', 4, -3),
+].filter((m, i, all) => all.findIndex((o) => o.x === m.x && o.y === m.y) === i);
+
+export async function saveRooms() {
+  const store = new BrowserStore();
+  const [slot, ...more] = await store.list();
+  if (!slot || more.length || slot.mode !== 'solo') throw Error('Expected an isolated solo test');
+  const unlock = await store.hold(slot.match);
+  try {
+    const game = await Authority.restore(store, slot.match);
+    const { state } = game;
+    const first = state.hulls.find((h) => h.owner === 0)!;
+    const cargo = { iron: 80, copper: 60, silica: 40, ice: 20, carbon: 60 };
+    const hull = assemble(state, 0, 'Prospector', ROOMY, cargo);
+    Object.assign(hull, { x: first.x, y: first.y, heading: first.heading, collect: false });
+    state.hulls = state.hulls.filter((h) => h !== first);
+    state.corps[0].bots = state.corps[0].bots.filter((b) => b.home === hull.id);
+    const recipes: Good[] = ['steel', 'wire', 'polymer'];
+    hull.parts.filter((p) => p.fab).forEach((p, i) => (p.fab!.good = GOODS.indexOf(recipes[i])));
+    const visitor = assemble(state, 1, 'Warden', GUARD.modules, { steel: 30 });
+    Object.assign(visitor, { x: first.x + 24 * CELL, y: first.y + 3 * CELL, heading: first.heading });
+    for (let i = 0; i < 60; i++) game.tick();
+    // One room has a hole in it, another a few scratches.
+    for (const [type, part] of [
+      ['reactor', 0.35],
+      ['fab2', 0.6],
+    ] as const) {
+      const room = hull.parts.find((p) => p.type === type)!;
+      room.hp = Math.round(defOf(room).integrity * part);
+    }
+    await game.flush(true);
+  } finally {
+    unlock();
+  }
+}

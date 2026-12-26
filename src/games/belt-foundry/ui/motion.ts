@@ -172,7 +172,7 @@ const mechanism: Record<ModuleType, (e: Cue) => void> = {
   wedge() {},
   quarters() {},
   corridor({ c, pass }) {
-    if (pass) for (const y of [7, 89]) box(c, 34, y, 32, 4, mint, 2);
+    if (pass) for (const y of [16, 80]) box(c, 34, y, 32, 4, mint, 2);
   },
   airlock({ p, pass }) {
     if (!pass) return;

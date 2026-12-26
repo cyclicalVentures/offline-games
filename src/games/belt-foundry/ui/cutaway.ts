@@ -33,6 +33,7 @@ import {
   type Pen,
 } from './atlas';
 import type { Camera } from './gestures';
+import { BASE, FLOOR, HALL } from './metal';
 
 /** Adapt only the world backing store on a slow device. Hit testing and the
  * HUD stay at the same CSS coordinates. Ignore pauses and single long frames. */
@@ -112,14 +113,11 @@ export function room(c: Pen, m: Placed, s: number, live?: RivalModuleView | OwnM
     c.restore();
     return;
   }
-  // Only one inset seam per bulkhead. Corridors share the same floor.
+  // The walls go on top once the whole ship is drawn, see `doors`.
   const hall = m.type === 'corridor';
-  if (hall) box(c, 0, 0, w, h, '#78929f');
-  if (!hall) {
-    box(c, 0, 0, w, h, '#132639');
-    box(c, 0.04 * s, 0.04 * s, w - 0.08 * s, h - 0.08 * s, selected ? '#527d89' : '#415868', s * 0.09);
-    box(c, 0.07 * s, 0.07 * s, w - 0.14 * s, h - 0.14 * s, '#648091', s * 0.06);
-  }
+  // A little over the edge, so that no line shows between two pieces of one floor.
+  const lap = s * 0.02;
+  box(c, -lap, -lap, w + 2 * lap, h + 2 * lap, !d.floor ? BASE : selected ? '#96b9bf' : hall ? HALL : FLOOR);
   c.save();
   c.translate(w / 2, h / 2);
   c.rotate((m.rot * Math.PI) / 2);
@@ -323,7 +321,7 @@ export function readout(
     const { stored, capacity } = m.energy;
     const length = Math.min(w * 0.58, 1.15 * s),
       left = (w - length) / 2,
-      y = h - s * 0.145;
+      y = h - s * 0.235;
     box(c, left - 1, y - 1, length + 2, s * 0.09 + 2, ink);
     box(c, left, y, length, s * 0.09, '#382f33');
     box(c, left, y, (length * stored) / Math.max(capacity, 1), s * 0.09, brass);
