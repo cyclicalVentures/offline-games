@@ -10,7 +10,8 @@ export const PAGES = { overall: 'Overview', goods: 'Goods', trade: 'Trade', figh
 export type Page = keyof typeof PAGES;
 export const isPage = (s: string): s is Page => Object.hasOwn(PAGES, s);
 
-const cr = (cents: number) => fmt(Math.round(cents / CREDIT)) + ' cr';
+/** Whole credits. A loss is rounded like a profit, so that it goes with the sums above it. */
+const cr = (cents: number) => fmt(Math.sign(cents) * Math.round(Math.abs(cents) / CREDIT)) + ' cr';
 const signed = (cents: number) => (cents > 0 ? '+' : '') + cr(cents);
 const sum = (s: Stock) => GOODS.reduce((n, g) => n + (s[g] ?? 0), 0);
 const rooms = (parts: readonly Placed[]) => parts.filter((p) => MODULES[p.type].group !== 'structure').length;
@@ -51,7 +52,7 @@ function card(v: View, c: Company, place: number) {
   const share = (n: number) => `style="flex:${Math.max(0, n)}"`;
   return `<article class="card${c.won ? ' won' : ''}">
     <h3>${c.won ? icon('project') : `<i>${place}</i>`}<span class="cut">${esc(c.name)}</span>${c.own ? '<em>You</em>' : ''}${conceded ? '<em>Conceded</em>' : ''}</h3>
-    ${flagship ? `<div class="hull">${hull(flagship.parts)}</div>` : '<div class="hull"><small>No ship left</small></div>'}
+    ${flagship ? `<div class="hull">${hull(flagship.parts)}</div>` : c.data ? '<div class="hull"><small>No ship left</small></div>' : ''}
     <ul class="warp">${PROJECT.map((t) => {
       const p = project[t];
       return `<li class="${p.running ? 'on' : p.built ? 'built' : ''}"><span>${MODULES[t].name}</span><b>${p.running ? 'On' : p.built ? 'Built' : `${p.installed}/${p.needed}`}</b></li>`;
