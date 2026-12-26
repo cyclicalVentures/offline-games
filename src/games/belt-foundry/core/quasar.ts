@@ -1,4 +1,4 @@
-import { CELL, TICK_RATE, TURN, boxOf, cosine, crossesArc, distance, sine, wrapHeading, type Cell } from '../shared';
+import { BOLT_SPEED, CELL, TICK_RATE, TURN, boltAt, boxOf, crossesArc, distance } from '../shared';
 import { carried, firstOnLine } from './cover';
 import { hurt } from './damage';
 import { defOf, draw, partCentre, planOf } from './hull';
@@ -7,7 +7,7 @@ import { rockShape } from './physics';
 import { below, roll } from './random';
 import { BOLT } from './rules';
 import { manned } from './staff';
-import type { Bolt, Part, State } from './state';
+import type { Part, State } from './state';
 
 /** A bolt that struck something stays this long, so that everyone gets to see it. */
 const TRACE = 10;
@@ -34,15 +34,10 @@ export function runQuasar(state: State) {
   const near = (x: number, y: number, radius: number) => distance(x, y, quasar.x, quasar.y) < quasar.reach + radius;
   const hulls = state.hulls.filter((h) => h.parts.length && near(h.x, h.y, planOf(h).radius));
   const rocks = state.rocks.filter((r) => near(r.x, r.y, rockShape(r).radius));
-  const place = (bolt: Bolt, tick: number): Cell => {
-    const far = Math.min(quasar.reach, quasar.radius + ((tick - bolt.fired) * BOLT.speed) / TICK_RATE);
-    const angle = wrapHeading(bolt.heading + Math.round((bolt.bend * far) / CELL));
-    return { x: quasar.x + cosine(angle) * far, y: quasar.y + sine(angle) * far };
-  };
   for (const bolt of bolts) {
     if (bolt.end) continue;
-    const from = place(bolt, state.tick - 1),
-      to = place(bolt, state.tick);
+    const from = boltAt(quasar, bolt, state.tick - 1),
+      to = boltAt(quasar, bolt, state.tick);
     for (const hull of hulls) {
       const { shields, radius } = planOf(hull);
       if (bolt.end || !shields.length || !hull.parts.length) continue;
@@ -83,8 +78,8 @@ export function runQuasar(state: State) {
     hurt(state, hull, part, bolt.damage, out);
     for (const p of beside) if (hull.parts.includes(p)) hurt(state, hull, p, BOLT.leap, out);
   }
-  const over = ((quasar.reach - quasar.radius) / BOLT.speed) * TICK_RATE;
+  const over = ((quasar.reach - quasar.radius) / BOLT_SPEED) * TICK_RATE;
   state.bolts = bolts.filter((b) => (b.end ? state.tick - b.end.tick < TRACE : state.tick - b.fired < over));
   if (roll(state.streams, 'quasar') < BOLT.chance)
-    state.bolts.push({ id: state.nextShot++, heading: below(state.streams, 'quasar', TURN), bend: BOLT.bend && below(state.streams, 'quasar', 2 * BOLT.bend + 1) - BOLT.bend, fired: state.tick, damage: BOLT.damage });
+    state.bolts.push({ id: state.nextShot++, heading: below(state.streams, 'quasar', TURN), bend: below(state.streams, 'quasar', 2 * BOLT.bend + 1) - BOLT.bend, fired: state.tick, damage: BOLT.damage });
 }

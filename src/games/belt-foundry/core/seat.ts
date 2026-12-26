@@ -3,6 +3,7 @@ import {
   GOODS,
   PROJECT,
   TICK_RATE,
+  boltAt,
   distance,
   flightTime,
   isBeam,
@@ -32,8 +33,6 @@ import {
   type TransferView,
   type View,
   type WaypointView,
-  cosine,
-  sine,
 } from '../shared';
 import { BATCHES, KINDS, bag, pour, toStock, total, type Bag } from './bag';
 import {
@@ -57,7 +56,7 @@ import { botClaims, depth, depthOf, ordersOf } from './market';
 import { atStation, reservedFor, type Reserved } from './building';
 import { isStill } from './refit';
 import { goodIn, oreIn } from './rocks';
-import { BATCHES_KEPT, BOLT, EXPANSIONS, FOG_TILE } from './rules';
+import { BATCHES_KEPT, EXPANSIONS, FOG_TILE } from './rules';
 import { eyesOf } from './sight';
 import { countPosts, crewOf, operating, piloted, staffScore, staffed } from './staff';
 import { health, looksBusy, statusOf } from './status';
@@ -703,11 +702,10 @@ function bolts(state: State, corp: Corp): NonNullable<View['bolts']> {
   if (!quasar || !state.bolts?.length) return list;
   const eyes = eyesOf(state, corp).filter((e) => distance(e.x, e.y, quasar.x, quasar.y) < e.range + quasar.reach);
   if (!eyes.length) return list;
-  for (const { id, heading, fired, end } of state.bolts) {
-    const far = Math.min(quasar.reach, quasar.radius + ((state.tick - fired) * BOLT.speed) / TICK_RATE);
-    const at = end ?? { x: quasar.x + cosine(heading) * far, y: quasar.y + sine(heading) * far };
+  for (const { id, heading, bend, fired, end } of state.bolts) {
+    const at = end ?? boltAt(quasar, { heading, bend, fired }, state.tick);
     if (!eyes.some((e) => distance(e.x, e.y, at.x, at.y) <= e.range)) continue;
-    list[id] = { heading, fired };
+    list[id] = { heading, bend, fired };
     if (end) list[id].end = { x: end.x, y: end.y, tick: end.tick, on: end.rock !== undefined ? 'rock' : end.shield !== undefined ? 'shield' : 'ship' };
   }
   return list;
