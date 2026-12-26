@@ -221,7 +221,7 @@ interface Saved {
 /** Why this build cannot open a saved match, or nothing. A full copy of the same shape keeps working under changed rules. */
 export function problemOf({ checkpoint }: Saved): string {
   const rules = rulesOf(checkpoint);
-  return !rules || [SCHEMA, OLDER].some((shape) => rules.startsWith(shape + '.')) ? '' : 'That match was saved by another version of the game.';
+  return !rules || [SCHEMA, ...OLDER].some((shape) => rules.startsWith(shape + '.')) ? '' : 'That match was saved by another version of the game.';
 }
 /**
  * Ticks of play that opening this match leaves out, at most one distance between full copies. That happens only when the

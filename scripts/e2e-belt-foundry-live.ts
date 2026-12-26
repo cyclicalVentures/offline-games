@@ -5,6 +5,7 @@ import { site, launch, mode, shot, solo } from './belt-foundry-play';
 import { action, drag, observe, pinch, size, tap } from './belt-foundry-input';
 import { viewport } from './belt-foundry-viewport';
 import { CELL, quote } from '../src/games/belt-foundry/shared';
+import { oneBook } from '../src/games/belt-foundry/ui/presentation';
 assert.equal(mode, 'dev');
 const server = await site();
 const browser = await chromium.launch();
@@ -124,7 +125,7 @@ try {
   // The ticket opens for the station that is nearest.
   const ways = v.map.stations.map(({ x, y }: { x: number; y: number }) => Math.hypot(x - here.x, y - here.y));
   const where = ways.indexOf(Math.min(...ways));
-  const asks = book.asks.filter(([, , at]: number[]) => at === where);
+  const { asks } = oneBook(book);
   assert(asks.length > 1);
   const budget = asks[0][0] * asks[0][1] + asks[1][0];
   const qty = asks[0][1] + 3;
@@ -148,7 +149,9 @@ try {
   await snap('fill');
   const after = await p.evaluate(() => window.watchBelt.view);
   assert.equal(after.me.cash, v.me.cash - q.cash);
-  assert.equal(after.me.depot.stations[where].stock.iron, q.filled);
+  // What lay at the other station comes with a freighter.
+  assert.equal(after.me.depot.stations[where].stock.iron ?? 0, q.filled - q.apart);
+  assert.equal(Object.values(after.me.freight ?? {}).reduce((n, load) => n + load.qty, 0), q.apart);
   assert.equal((await state()).near.station, null);
   await key('leaveMarket');
   const distance = Math.floor(Math.hypot(s.x - (await state()).x, s.y - (await state()).y) / CELL);

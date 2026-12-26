@@ -21,7 +21,7 @@ import { complete, goesOn } from './adrift';
 import { bag, pour, type Bag } from './bag';
 import { changed, defOf, steerable } from './hull';
 import { insideOf } from './industry';
-import { newAccount, newBooks } from './market';
+import { joinBooks, newAccount, newBooks } from './market';
 import { notify } from './notices';
 import { blockedAt, shapeOf } from './physics';
 import { below, streamSeed } from './random';
@@ -43,14 +43,14 @@ import {
 import { discover, fogRows, runSight } from './sight';
 import type { Hull, Ledger, Spot, State } from './state';
 import { put } from './store';
-import { countGift, startTallies } from './tally';
+import { countGift, noLots, startTallies } from './tally';
 import { contractFor, traderAccounts } from './traders';
 import { makeWorld, nextArrival } from './world';
 
 /** Bump when a saved match from an older build can no longer continue. */
-export const SCHEMA = 11;
-/** Saved matches of this shape are brought into the shape of today by `upgrade`. */
-export const OLDER = 10;
+export const SCHEMA = 12;
+/** Saved matches of these shapes are brought into the shape of today by `upgrade`: with one depot, and with a book for each station. */
+export const OLDER: readonly number[] = [10, 11];
 
 export interface Setup {
   match: string;
@@ -60,15 +60,21 @@ export interface Setup {
   practice?: boolean;
 }
 
-/**
- * Brings a match that was saved by an earlier version into the shape of today. Its places and rules stay: it had one
- * depot, which is its only station now, and everything that lay there lies there still.
- */
+/** Brings a match that was saved by an earlier version into the shape of today. Its places stay, and everything that lies there. */
 export function upgrade(state: State) {
-  const world = state.world as State['world'] & { depot?: State['world']['stations'][number] };
-  if (!world.depot) return;
+  if (state.schema < 11) nameStations(state);
+  if (state.schema < 12) {
+    state.freight = { next: 1, trips: [] };
+    for (const { tally } of state.corps) if (tally) tally.way = state.world.stations.map(noLots);
+    for (const contract of state.contracts) delete (contract as { station?: number }).station;
+    if (state.world.stations.length > 1) joinBooks(state);
+  }
   state.schema = SCHEMA;
-  world.stations = [world.depot];
+}
+/** It had one depot, which is its only station now. */
+function nameStations(state: State) {
+  const world = state.world as State['world'] & { depot?: State['world']['stations'][number] };
+  world.stations = [world.depot!];
   delete world.depot;
   const all = bag();
   for (const account of state.accounts) {
@@ -79,7 +85,6 @@ export function upgrade(state: State) {
     for (const entry of [...account.closed, ...account.fills]) entry.station = 0;
   }
   state.ledger.stations = [{ start: all, brought: bag(), taken: bag() }];
-  state.freight = { next: 1, trips: [] };
   for (const book of state.books) {
     for (const order of [...book.bids, ...book.asks, ...book.stops]) order.station = 0;
     book.trades = book.trades.map(([tick, price, qty, side]) => [tick, price, qty, side, 0]);

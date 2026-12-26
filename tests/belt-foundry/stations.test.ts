@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CELL, GOODS, quote, type Command, type Good } from '../../src/games/belt-foundry/shared';
+import { CELL, FREIGHT, GOODS, quote, type Command, type Good } from '../../src/games/belt-foundry/shared';
 import { problems } from '../../src/games/belt-foundry/core/audit';
 import { cargoOf } from '../../src/games/belt-foundry/core/hull';
 import { newMatch, upgrade } from '../../src/games/belt-foundry/core/match';
@@ -9,6 +9,7 @@ import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { ONE_STATION } from './scene';
+import { endow, quiet } from './settled';
 
 const g = (good: Good) => GOODS.indexOf(good);
 const setup = { match: 'm', seed: 5, practice: false, players: [0, 1, 2, 3].map((i) => ({ name: 'P' + i, human: true })) };
@@ -39,27 +40,32 @@ describe('goods at several stations', () => {
     expect(problems(two)).toEqual([]);
   });
 
-  it('a buy only takes what lies at its own station, though it is cheaper somewhere else', () => {
+  it('a buy takes the cheapest wherever it lies, and a freighter brings it to where it is fetched', () => {
     const state = start();
     run(state, 60);
-    // At station 1 somebody sells iron far cheaper than anybody.
-    state.accounts[1].stock[1][g('iron')] += 10;
-    state.ledger.start[g('iron')] += 10;
-    state.ledger.stations[1].start[g('iron')] += 10;
-    ok(state, { type: 'placeOrder', kind: 'limit', side: 'sell', good: 'iron', station: 1, qty: 10, limit: 1, stop: null, maxSpend: null }, 1);
-    const cash = state.accounts[1].cash;
-    const before = state.accounts[0].cash;
+    quiet(state);
+    // Somebody sells iron at both, and far cheaper at station 1.
+    for (const [station, limit] of [[0, 20], [1, 1]]) {
+      endow(state, 1, 'iron', 10, station);
+      ok(state, { type: 'placeOrder', kind: 'limit', side: 'sell', good: 'iron', station, qty: 10, limit, stop: null, maxSpend: null }, 1);
+    }
+    const [buyer, seller] = state.accounts;
+    const [before, cash] = [buyer.cash, seller.cash];
     ok(state, buy('iron', 0, 5));
-    expect(state.accounts[0].stock.map((here) => here[g('iron')])).toEqual([5, 0]);
-    expect(before - state.accounts[0].cash).toBeGreaterThan(5);
-    expect(state.accounts[1].cash).toBe(cash);
+    expect([before - buyer.cash, seller.cash - cash]).toEqual([5, 5]);
+    expect(buyer.stock.map((here) => here[g('iron')])).toEqual([0, 0]);
+    expect(buyer.incoming).toBe(5);
+    expect(problems(state)).toEqual([]);
+    run(state, FREIGHT.load + FREIGHT.trip);
+    expect(buyer.stock.map((here) => here[g('iron')])).toEqual([5, 0]);
+    expect(buyer.incoming).toBe(0);
     expect(problems(state)).toEqual([]);
   });
 
-  it('what was bought at one station cannot be picked up or sold at another one', () => {
+  it('what lies at one station cannot be picked up or sold at another one', () => {
     const state = start();
     run(state, 60);
-    ok(state, buy('iron', 1, 6));
+    endow(state, 0, 'iron', 6, 1);
     const hull = bring(state, 0);
     run(state, 5);
     expect(viewFor(state, 0).ships[hull.id]).toMatchObject({ near: { station: 0 } });
@@ -78,8 +84,7 @@ describe('goods at several stations', () => {
   it('a load that was begun at one station does not go on at the next one', () => {
     const state = start();
     run(state, 60);
-    ok(state, buy('iron', 0, 6));
-    ok(state, buy('iron', 1, 6));
+    for (const station of [0, 1]) endow(state, 0, 'iron', 6, station);
     const hull = bring(state, 0);
     run(state, 5);
     ok(state, { type: 'transfer', from: 'depot', to: hull.id, goods: { iron: 6 } });

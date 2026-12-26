@@ -51,7 +51,7 @@ for (const [width, height] of [[844, 390], [568, 320]]) {
     // The cheapest iron lies at one depot. It is wanted at the other.
     const [from, to] = await p.evaluate(() => {
       const [[, , at]] = window.watchBelt.view.market.iron.asks;
-      return [at, 1 - at];
+      return [at!, 1 - at!];
     });
     await key('resources');
     await key('floor:market');

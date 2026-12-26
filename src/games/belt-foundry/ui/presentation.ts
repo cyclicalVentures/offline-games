@@ -20,19 +20,20 @@ export const contents = (s?: Stock) =>
   GOODS.filter((k) => s?.[k])
     .map((k) => s![k] + ' ' + GOOD_INFO[k].name.toLowerCase())
     .join(' · ') || 'None';
-export function preview(book: BookView, buy: boolean, n: number, price?: number) {
-  const q = quote(book, buy ? 'buy' : 'sell', 0, n, { limit: price === undefined ? null : cents(price) });
+/** What an order would do now, where `station` is where a buyer fetches the goods. */
+export function preview(book: BookView, buy: boolean, n: number, price?: number, station = 0) {
+  const q = quote(book, buy ? 'buy' : 'sell', station, n, { limit: price === undefined ? null : cents(price) });
   const cost = q.cash / CREDIT;
   return {
     cost,
+    /** They lie at the other station, and a freighter brings them. */
+    apart: buy ? q.apart : 0,
     size: q.filled,
     worst: (q.worst ?? 0) / CREDIT,
     avg: q.filled ? cost / q.filled : undefined,
   };
 }
-/**
- * The offers of both stations as one list, best first. There is one market, and a buyer only says where to fetch the goods.
- */
+/** The offers as one list with one row for each price, wherever the goods lie. */
 export function oneBook(book: BookView): BookView {
   const side = (rows: BookView['asks'], up: number) => {
     const all = new Map<number, number>();
@@ -51,6 +52,8 @@ function instrument(id: Good, view: View, icon: number) {
     label: GOOD_INFO[id].name,
     icon,
     book,
+    /** The same offers with the station where they lie. */
+    offers: view.market[id],
     /** At both stations together, and what can still be sold at each. */
     stock: stations.reduce((n, { stock }) => n + (stock[id] ?? 0), 0),
     locked: stations.reduce((n, { held }) => n + (held[id] ?? 0), 0),

@@ -10,9 +10,10 @@ import { quote, UNFILLED_WORDS, CREDIT, GOOD_INFO, type Command, type View } fro
 import { words, displayTime } from './presentation';
 export const good = (item: Instrument) => badge(item.id);
 
-export function sweep(item: Instrument, buy: boolean, qty: number, budget: number) {
-  const q = quote(item.book, buy ? 'buy' : 'sell', 0, qty, { maxSpend: buy ? cents(budget) : null });
+export function sweep(item: Instrument, buy: boolean, qty: number, budget: number, station = 0) {
+  const q = quote(item.offers, buy ? 'buy' : 'sell', station, qty, { maxSpend: buy ? cents(budget) : null });
   return {
+    apart: buy ? q.apart : 0,
     size: q.filled,
     cost: q.cash / CREDIT,
     worst: (q.worst ?? 0) / CREDIT,
@@ -211,8 +212,9 @@ export class Exchange {
   preview(item: Instrument, cash: number, space: number, stops: readonly Stop[] = []) {
     const side = this.buy ? item.asks : item.bids;
     const market = !this.resting;
-    const walk = sweep(item, this.buy, this.qty, this.budget);
-    const p = market ? walk : preview(item.book, this.buy, this.qty, this.price);
+    const station = this.place(item, stops)?.station;
+    const walk = sweep(item, this.buy, this.qty, this.budget, station);
+    const p = market ? walk : preview(item.offers, this.buy, this.qty, this.price, station);
     const dollars = market ? (this.buy ? this.budget : 1) : this.price;
     const locked = market ? this.budget : (cents(this.price) * this.qty) / 100;
     const valid =
@@ -247,6 +249,15 @@ export class Exchange {
         : `Reserve ${this.qty} units · floor ${fmt(this.price)} cr`;
     return { p, problem, summary, reserve };
   }
+  /** Where the goods get to, what a freighter has to bring first, and how long that takes. */
+  private delivery({ apart, size }: { apart: number; size: number }, where: string, place: Stop | undefined, many: boolean) {
+    if (!this.buy) return `Sold from ${where}.`;
+    const fetch = `Your bots fetch them at ${where}.`;
+    if (!place || !many) return fetch;
+    if (this.stop || !size) return `${fetch} A freighter brings what lies at the other depot.`;
+    if (!apart) return fetch;
+    return `${apart === size ? (size === 1 ? 'A freighter brings it' : 'A freighter brings all ' + size) : `${size - apart} ${size - apart === 1 ? 'is' : 'are'} there. A freighter brings the other ${apart}`} to ${where} in about ${clock(place.wait(apart))}.`;
+  }
   private sellable(item: Instrument, stops: readonly Stop[]) {
     return item.free[this.place(item, stops)?.station ?? 0];
   }
@@ -254,7 +265,7 @@ export class Exchange {
     const label = this.buy ? 'Buy' : 'Sell';
     const field = (name: string, title: string, value: number) =>
       `<div class="row">${button('digits:' + name, title, 'keypad', 'plain field-label')}${stepper(name, title, value, name === 'qty' ? 1 : 0.01, name === 'qty' ? 100000 : 1000000)}</div>`;
-    const { problem, summary, reserve } = this.preview(item, cash, space, stops);
+    const { p, problem, summary, reserve } = this.preview(item, cash, space, stops);
     const place = this.place(item, stops);
     const where = place && stops.length > 1 ? place.name : 'the depot';
     const inputs = this.review
@@ -270,7 +281,7 @@ export class Exchange {
       <div class="row"><span>${this.buy ? fmt(cash) + ' cr free' : this.sellable(item, stops) + ' to sell'}</span><span>${space} spaces free</span></div>
       <strong>${reserve}</strong>
       ${problem ? '<div role="alert">' + problem + '</div>' : '<span>' + summary + '</span>'}
-      <small>${this.resting ? 'Remainder stays open.' : 'Unfilled units cancel.'}</small><small>${this.buy ? `Your bots fetch them at ${where}.` : `Sold from ${where}.`}</small>
+      <small>${this.resting ? 'Remainder stays open.' : 'Unfilled units cancel.'}</small><small class="delivery">${this.delivery(p, where, place, stops.length > 1)}</small>
     </div></div>`;
   }
   private ticketOptions() {

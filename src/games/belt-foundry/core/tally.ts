@@ -51,7 +51,7 @@ export interface Fallen {
   parts: [type: number, rot: number, x: number, y: number][];
 }
 
-const noLots = (): Lot[][] => Array.from({ length: KINDS }, () => []);
+export const noLots = (): Lot[][] => Array.from({ length: KINDS }, () => []);
 const newTally = (stations: number): Tally => ({
   gathered: bag(),
   made: bag(),

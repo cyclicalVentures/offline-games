@@ -563,11 +563,11 @@ describe('seats', () => {
     expect(await leave(RULES, [order])).toMatchObject({ match: 'table', problem: '' });
     // Another shape of match does not open, unless it can be brought into the shape of today. A complete copy from other
     // rules does.
-    for (const other of [OLDER - 1, schema + 1]) {
+    for (const other of [OLDER[0] - 1, schema + 1]) {
       expect(await leave(other + '.' + rules)).toMatchObject({ match: 'table', problem, note: '' });
       await expect(table.reopenHost()).rejects.toThrow(problem);
     }
-    expect(await leave(OLDER + '.' + rules)).toMatchObject({ match: 'table', problem: '', note: '' });
+    for (const older of OLDER) expect(await leave(older + '.' + rules)).toMatchObject({ match: 'table', problem: '', note: '' });
     expect(await leave(schema + '.0', [order])).toMatchObject({ problem: '', note: expect.stringMatching(/^Goes back 1 s,/) });
     expect(await leave(schema + '.0', [])).toMatchObject({ match: 'table', problem: '', note: '' });
     await table.reopenHost();

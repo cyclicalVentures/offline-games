@@ -1,33 +1,18 @@
 /**
  * What freighters do, as the player sees it: where one is on the map, and what of the player's own goods is on the way.
- * The names of the fields are only known here.
  */
-import { CELL, GOOD_INFO, TICK_RATE, type Good, type Tick, type View } from '../shared';
+import { CELL, GOOD_INFO, TICK_RATE, type Tick, type View } from '../shared';
 import { badge } from './atlas';
 import { clock, icon } from './icons';
 import type { Works } from './neutral';
 import { stationName } from './station';
 
 /** A freighter on its way. Everybody sees it, and nobody can touch it. */
-export interface Trip {
-  from: number;
-  to: number;
-  left: Tick;
-  due: Tick;
-}
+export type Trip = NonNullable<View['freighters']>[number];
+export const tripsOf = (v: View) => Object.entries(v.freighters ?? {}).map(([id, trip]) => ({ id: +id, ...trip }));
 /** Goods the player bought, on the way to a station or waiting there. */
-export interface Load {
-  good: Good;
-  qty: number;
-  to: number;
-  due: Tick;
-  /** It lies there now. */
-  ready?: true;
-}
-type Sky = { freighters?: Record<number, Trip> };
-type Mine = { freight?: Record<number, Load> };
-export const tripsOf = (v: View) => Object.entries((v as Sky).freighters ?? {}).map(([id, trip]) => ({ id: +id, ...trip }));
-export const loadsOf = (v: View) => Object.values((v.me as Mine).freight ?? {}).sort((a, b) => a.due - b.due);
+export type Load = NonNullable<View['me']['freight']>[number];
+export const loadsOf = (v: View) => Object.values(v.me.freight ?? {}).sort((a, b) => a.due - b.due);
 
 /** Minutes and seconds until then. It says 0:00 only once it is over. */
 export const countdown = (until: Tick, tick: number) => clock(Math.max(0, Math.ceil((until - tick) / TICK_RATE)));

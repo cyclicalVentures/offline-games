@@ -47,7 +47,7 @@ import { sheet, step, stepper, tabs, type SheetData } from './widgets';
 import { Picker, freshMenus, pick } from './picker';
 import { ask } from './ask';
 import { boltWarning } from './bolts';
-import { claimed, message, newAttack, noticeText, reliefTime, replacement } from './match';
+import { arrived, message, newAttack, noticeText, reliefTime, replacement } from './match';
 import { Contact, Haul, aimedAt, owned, project, ready, rivalsFor, stances, stanceTabs, transfers, weapon } from './controls';
 import {
   cells,
@@ -374,7 +374,7 @@ export class Bridge {
     if (!v || this.signal.aborted) return;
     const arrival = replacement(this.view, v);
     const attack = newAttack(this.view, v);
-    const taken = claimed(this.view, v);
+    const taken = arrived(this.view, v);
     this.view = v;
     if (!this.ship) {
       if (this.editor) this.leaveGrid();

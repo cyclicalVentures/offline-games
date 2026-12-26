@@ -68,14 +68,12 @@ import { sample } from './belt-foundry-fixture';
 
 it('quotes full market depth in cents until the explicit total budget is exhausted', () => {
   const item = instruments(sample)[0];
-  item.book = {
-    ...item.book,
-    depth: { ...item.book.depth, asks: [7] },
-    asks: [
-      [600, 4, 0],
-      [800, 3, 0],
-    ],
-  };
+  const asks: Level[] = [
+    [600, 4, 0],
+    [800, 3, 0],
+  ];
+  item.book = { ...item.book, depth: { ...item.book.depth, asks: [7] }, asks };
+  item.offers = item.book;
   expect(sweep(item, true, 8, 60)).toMatchObject({ size: 7, cost: 48, reason: 'No more offers.' });
   expect(sweep(item, true, 8, 32)).toMatchObject({ size: 5, cost: 32, reason: 'Budget is too low.' });
   const market = new Exchange();
@@ -86,7 +84,7 @@ it('quotes full market depth in cents until the explicit total budget is exhaust
   expect(market.ticket(item, 60, 8)).not.toContain('Cap each');
 });
 
-import { choked, boxOf, GRID_MAX, inspect, MODULES, STARTER, type ModuleType } from '../src/games/belt-foundry/shared';
+import { choked, boxOf, GRID_MAX, inspect, MODULES, STARTER, type Level, type ModuleType } from '../src/games/belt-foundry/shared';
 import { intersects, shift, suggested, touched, withinGrid } from '../src/games/belt-foundry/ui/plan';
 
 describe('painting', () => {

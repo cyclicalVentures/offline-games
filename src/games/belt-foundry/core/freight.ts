@@ -1,5 +1,6 @@
 import { FREIGHT } from '../shared';
 import { KINDS } from './bag';
+import { notify } from './notices';
 import type { State, Trip } from './state';
 import { countLanding } from './tally';
 
@@ -42,6 +43,7 @@ export function runFreight(state: State) {
       account.incoming -= n;
       account.stock[trip.to][good] += n;
       state.ledger.stations[trip.to].brought[good] += n;
+      notify(state, owner, { code: 'freightIn', urgent: false, good, n, station: trip.to });
     }
   }
   freight.trips = freight.trips.filter((t) => t.due + FREIGHT.shown > tick);

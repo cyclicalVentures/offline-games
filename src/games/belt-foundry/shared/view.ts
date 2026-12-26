@@ -658,6 +658,8 @@ export type NoticeCode =
   | 'orderPartial'
   /** The rest of a waiting order was cancelled when it woke up. */
   | 'orderCut'
+  /** A freighter brought `n` units of what you bought. They lie at that station now. */
+  | 'freightIn'
   | 'stopTriggered'
   | 'contractPosted'
   | 'contractFilled'
@@ -683,6 +685,7 @@ export interface Notice {
   price?: number;
   seat?: Seat;
   rock?: RockId;
+  station?: number;
 }
 
 export interface ResultView {

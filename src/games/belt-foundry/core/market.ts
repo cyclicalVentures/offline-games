@@ -158,6 +158,27 @@ function settle(state: State, queue: Order[]) {
   }
 }
 
+/**
+ * For a match from before there was one book for all stations. Traders take back what they offered, and look at every good
+ * again within seconds. Then those who want to buy come in again in the order in which they came, and get what is on offer
+ * at the other station at its price, if that is not above theirs.
+ */
+export function joinBooks(state: State) {
+  state.accounts.forEach(({ kind }, owner) => {
+    if (kind === 'maker' || kind === 'quant') for (const { id } of [...ordersOf(state, owner)]) cancelOrder(state, owner, id);
+  });
+  for (const book of state.books) {
+    const wanted = book.bids.splice(0).sort((a, b) => a.sequence - b.sequence);
+    for (const order of wanted) {
+      const { filled } = order;
+      settle(state, [order]);
+      if (order.filled > filled) report(state, order);
+      // Its own offer at the other station is as cheap as this.
+      if (order.state === 'cancelled') notify(state, order.owner, { code: 'orderCut', urgent: false, good: order.good, n: open(order) });
+    }
+  }
+}
+
 /** Tells the owner about a trade that happened while the order was waiting: its first units, and its end. */
 function report(state: State, order: Order) {
   notify(state, order.owner, {

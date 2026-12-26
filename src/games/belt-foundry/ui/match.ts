@@ -11,6 +11,7 @@ import {
 } from '../shared';
 import { botText, words } from './presentation';
 import { clock, fmt } from './icons';
+import { stationName } from './station';
 export const reliefTime = (v: View) =>
   v.me.relief == null || v.result ? '' : clock(Math.ceil(Math.max(0, v.me.relief - v.tick) / TICK_RATE));
 
@@ -31,10 +32,10 @@ export function newAttack(previous: View, v: View) {
     .map(([, n]) => n);
   return fresh.find((n) => n.code === 'attacked') ?? fresh.find((n) => n.code === 'quasarHit');
 }
-/** What became of a bot that was sent to a wreck. */
-export function claimed(previous: View, v: View) {
+/** What became of a bot that was sent to a wreck, and what a freighter brought. */
+export function arrived(previous: View, v: View) {
   if (v.result || v.feed === previous.feed) return;
-  return Object.entries(v.feed).find(([id, n]) => !previous.feed[+id] && (n.code === 'claimed' || n.code === 'claimFailed'))?.[1];
+  return Object.entries(v.feed).find(([id, n]) => !previous.feed[+id] && ['claimed', 'claimFailed', 'freightIn'].includes(n.code))?.[1];
 }
 function title(n: Notice, v?: View) {
   const { code } = n;
@@ -69,6 +70,8 @@ function title(n: Notice, v?: View) {
       const ship = n.ship !== undefined && v?.ships[n.ship];
       return ship && ship.own ? ship.name + ' is yours now' : 'The wreck is yours now';
     }
+    case 'freightIn':
+      return 'Ready at ' + (v && n.station !== undefined ? stationName(v, n.station) : 'the depot');
     case 'claimFailed':
       return 'Could not take the wreck over';
     case 'abandoned':

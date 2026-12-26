@@ -23,11 +23,11 @@ export function limit(s: Scene, seat: number, side: Side, good: Good, qty: numbe
   return s.ok({ type: 'placeOrder', kind: 'limit', side, good, station, qty, limit: credits(price), stop: null, maxSpend: null }, seat);
 }
 /**
- * Company 0 deals with company 1. `between` is what happens while the goods are there: saving, loading, fetching. They are
- * bought at the first station and sold at `sells`.
+ * Company 0 deals with company 1. `between` is what happens while the goods are there: saving, loading, fetching. They lie
+ * at the first station, company 0 fetches them at `fetch`, and they are sold at `sells`.
  */
-export function settledDeal(between: (s: Scene) => Scene | void = () => {}, sells = 0) {
-  let s = new Scene({ players: 2, plan: sells ? MAP : undefined });
+export function settledDeal(between: (s: Scene) => Scene | void = () => {}, sells = 0, fetch = 0) {
+  let s = new Scene({ players: 2, plan: sells || fetch ? MAP : undefined });
   quiet(s.state);
   endow(s.state, 1, 'steel', 80);
   // More than a company starts with.
@@ -37,7 +37,7 @@ export function settledDeal(between: (s: Scene) => Scene | void = () => {}, sell
   }
   const before = s.state.accounts[0].cash;
   limit(s, 1, 'sell', 'steel', 80, 10);
-  limit(s, 0, 'buy', 'steel', 80, 10);
+  limit(s, 0, 'buy', 'steel', 80, 10, fetch);
   s = between(s) ?? s;
   quiet(s.state);
   limit(s, 1, 'buy', 'steel', 30, 14, sells);

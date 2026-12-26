@@ -186,6 +186,7 @@ export interface Entry {
   price?: number;
   seat?: number;
   rock?: number;
+  station?: number;
 }
 
 /** Anything solid that moves. */

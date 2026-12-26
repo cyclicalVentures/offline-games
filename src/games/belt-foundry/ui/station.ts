@@ -1,5 +1,5 @@
 import { fmt } from './icons';
-import { CELL, distance, type Cell, type ShipId, type Stock, type View } from '../shared';
+import { CELL, TICK_RATE, distance, freightDue, type Cell, type ShipId, type Stock, type View } from '../shared';
 
 /** The number of the station closest to a ship, to the first ship of the player, or to where the player starts. */
 export function stationNear(v: View, ship?: ShipId): number {
@@ -19,6 +19,8 @@ export interface Stop {
   far: string;
   /** The one that is closest to the ship. */
   near: boolean;
+  /** Seconds until the last of `n` units is here that lie at the other station and are bought now. */
+  wait(n: number): number;
 }
 export const stops = (v: View, ship?: ShipId): Stop[] => {
   const s = ship === undefined ? undefined : v.ships[ship];
@@ -28,6 +30,7 @@ export const stops = (v: View, ship?: ShipId): Stop[] => {
     station,
     name: stationName(v, station),
     near: station === near,
+    wait: (n) => Math.ceil((freightDue(v, station, n) - v.tick) / TICK_RATE),
     far: here === station ? 'in reach' : s ? fmt(Math.round(distance(s.x, s.y, at.x, at.y) / CELL)) + ' cells' : '',
   }));
 };

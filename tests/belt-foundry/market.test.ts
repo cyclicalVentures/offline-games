@@ -20,6 +20,7 @@ function exchange(...cash: number[]) {
     sequence: 1,
     corps: [],
     contracts: [],
+    freight: { next: 1, trips: [] },
     accounts: cash.map((c) => newAccount('corp', credits(c), 180)),
     books: newBooks(),
   } as unknown as State;
