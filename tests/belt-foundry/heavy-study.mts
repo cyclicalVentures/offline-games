@@ -4,7 +4,7 @@
  *   npx tsx tests/belt-foundry/heavy-study.mts            everything, about 3 minutes on 4 cores
  *   npx tsx tests/belt-foundry/heavy-study.mts duels      only one part: numbers, duels, shields, supply, turning, or check for whether all ships can be built
  *
- * `--setups pattern` takes only the duels whose group or name fits it. `--json file` keeps every duel. `--change '{"heavyCannon":{"weapon":{"damage":120}}}'` tries other values
+ * `--jobs 1` uses one process for the duels. `--setups pattern` takes only the duels whose group or name fits it. `--json file` keeps every duel. `--change '{"heavyCannon":{"weapon":{"damage":120}}}'` tries other values
  * in this process only, to see what a change would do. `--tough` tries a rule the game does not have:
  * intercepting a heavy shell takes half its damage, and only a second time stops it.
  */
@@ -232,10 +232,11 @@ for (const [light, heavy, word] of [
     if (word === 'cannon' || !('interceptor' in extra))
       setups.push({ group: 'Same width of guns, same protection', name: `4 light ${word}s : 2 heavy, ${what}`, a: { ...guns(light, 4), ...extra }, b: { ...guns(heavy, 2), ...extra } });
 }
-// About the same money in guns: 6 light cannons cost what 2 heavy ones do, 5 light beams what 2 heavy ones do.
-for (const [light, n, heavy, word] of [
-  ['cannon', 6, 'heavyCannon', 'cannon'],
-  ['beam', 5, 'heavyBeam', 'beam'],
+/** Light guns for the money of two heavy ones, as prices are now. There is room for eight. */
+const worth = (light: Gun, heavy: Gun) => Math.min(8, Math.round((2 * cost(heavy)) / cost(light)));
+for (const [light, heavy, word] of [
+  ['cannon', 'heavyCannon', 'cannon'],
+  ['beam', 'heavyBeam', 'beam'],
 ] as const)
   for (const [what, extra] of [
     ['nothing else', {}],
@@ -243,9 +244,7 @@ for (const [light, n, heavy, word] of [
     ['a heavy shield each', { heavyShield: 1 }],
     ['a light shield and an interceptor each', { shield: 1, interceptor: 1 }],
   ] as const)
-    setups.push({ group: 'Same money in guns, same protection', name: `${n} light ${word}s : 2 heavy, ${what}`, a: { ...guns(light, n), ...extra }, b: { ...guns(heavy, 2), ...extra } });
-for (const [what, extra] of [['a light shield each', { shield: 1 }], ['a heavy shield each', { heavyShield: 1 }]] as const)
-  setups.push({ group: 'A quarter more money in light beams', name: `6 light beams : 2 heavy, ${what}`, a: { ...guns('beam', 6), ...extra }, b: { ...guns('heavyBeam', 2), ...extra } });
+    setups.push({ group: 'Same money in guns, same protection', name: `${worth(light, heavy)} light ${word}s : 2 heavy, ${what}`, a: { ...guns(light, worth(light, heavy)), ...extra }, b: { ...guns(heavy, 2), ...extra } });
 // What a rival builds: one or two light cannons and a light shield.
 for (const [n, m] of [[1, 1], [2, 1], [2, 2]])
   setups.push({ group: 'A rival’s main ship against heavy cannons', name: `${n} light cannon${n > 1 ? 's' : ''} : ${m} heavy, a light shield each`, a: { ...guns('cannon', n), shield: 1 }, b: { ...guns('heavyCannon', m), shield: 1 } });
@@ -361,13 +360,13 @@ function numbers() {
   );
   console.log(`\nThe hull all ships in the duels share is worth ${warship({ guns: {} }).reduce((n, m) => n + cost(m.type), 0)} without guns, shields and interceptors. An interceptor is worth ${cost('interceptor')}.`);
   title('Hits to stop a module, and to destroy it');
-  console.log('A module stops working below 30% strength. What a hit has left over is lost.');
+  console.log('A module stops working below 30% strength. What a hit has left over is lost. Beams burn without gaps, so for them it is seconds.');
   const targets: ModuleType[] = ['corridor', 'plating', 'cannon', 'heavyCannon', 'beam', 'heavyBeam', 'shield', 'heavyShield', 'command', 'reactor', 'quarters', 'storage', 'thruster', 'warpCore'];
   table(
-    ['Module', 'Strength', ...GUNS.map((t) => `${def(t).name}, ${def(t).weapon!.damage}`)],
+    ['Module', 'Strength', ...GUNS.map((t) => def(t).name)],
     targets.map((t) => {
       const hp = def(t).integrity;
-      return [def(t).name, hp, ...GUNS.map((g) => { const d = def(g).weapon!.damage; let n = 0; while ((hp - n * d) * 10 >= hp * 3) n++; return `${n} / ${Math.ceil(hp / d)}`; })];
+      return [def(t).name, hp, ...GUNS.map((g) => { const w = def(g).weapon!; const d = w.damage; if (def(g).family === 'Beams') return `${((hp * 0.7 * w.reload) / d).toFixed(0)} s / ${((hp * w.reload) / d).toFixed(0)} s`; let n = 0; while ((hp - n * d) * 10 >= hp * 3) n++; return `${n} / ${Math.ceil(hp / d)}`; })];
     }),
   );
 }
@@ -429,7 +428,7 @@ function shields() {
 }
 function supply() {
   title('How much of its fire a ship can keep up');
-  console.log('Shots in 3 minutes against a target that never breaks, next to what the reload time allows. The storage room never runs out of steel.');
+  console.log('Damage in 3 minutes to a target that never breaks, from the first shot on, next to what the catalogue promises. The storage room never runs out of steel.');
   table(
     ['Guns', 'Damage/s on paper', 'Energy/s, steel/min wanted', '2 reactors, 20 bots, short way', '1 reactor, 10 bots, short way', '1 reactor, 10 bots, 12 cells farther'],
     ([['cannon', 2], ['heavyCannon', 1], ['cannon', 4], ['heavyCannon', 2], ['cannon', 8], ['heavyCannon', 4], ['beam', 2], ['heavyBeam', 1], ['beam', 4], ['heavyBeam', 2], ['beam', 8], ['heavyBeam', 4]] as const).map(([t, n]) => {
@@ -437,8 +436,9 @@ function supply() {
       return [each(t, n), ((n * w.damage) / w.reload).toFixed(0), `${((n * w.energy) / w.reload).toFixed(0)}, ${((n * w.steel * 60) / w.reload).toFixed(0)}`, ...[{}, { reactors: 1, crews: 1 }, { reactors: 1, crews: 1, long: 12 }].map((o) => {
         const seconds = 180;
         const r = range(guns(t, n), { guns: {} }, { seconds, ...o });
-        const most = n * Math.floor((seconds - r.first) / w.reload + 1);
-        return `${Math.round((100 * r.shots) / most)}%`;
+        // A beam burns without gaps. A cannon has done its damage with every shot, and the last one may still be on its way.
+        const most = def(t).family === 'Beams' ? (n * w.damage * (seconds - r.first)) / w.reload : n * w.damage * Math.floor((seconds - r.first) / w.reload + 1);
+        return `${Math.round((100 * r.leaked) / most)}%`;
       })];
     }),
   );
@@ -492,7 +492,7 @@ if (args[0] === 'work') {
     const queue = [...jobs];
     const results: Duel[] = [];
     await Promise.all(
-      Array.from({ length: Math.max(1, cpus().length - 1) }, async () => {
+      Array.from({ length: +option('jobs') || Math.max(1, cpus().length - 1) }, async () => {
         const child = spawn(process.execPath, ['--import', 'tsx', fileURLToPath(import.meta.url), 'work', ...(change ? ['--change', change] : []), ...(tough ? ['--tough'] : [])], { stdio: ['pipe', 'pipe', 'inherit'] });
         const answers = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
         for (let job = queue.shift(); job; job = queue.shift()) {
