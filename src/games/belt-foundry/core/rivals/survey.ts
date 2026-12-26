@@ -49,6 +49,8 @@ export interface Mind {
   /** Strength of all modules together when it last looked, to notice an attack. */
   strength: number;
   fled: number;
+  /** When it last left the reach of the quasar to have its rooms mended. */
+  mends?: number;
   /** Ore its storage rooms turn away for now. */
   refuse: Good[];
   /** It does not think about the depot again before this tick, and has offered what it can spare on this visit. */

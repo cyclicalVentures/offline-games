@@ -148,12 +148,31 @@ describe('a rival that meets somebody', () => {
     const { scene, state, a, rock, mind } = meeting(ONE_GUN, theirs(7));
     mind().peace = 1e9;
     scene.until(() => mind().errand.kind === 'mine' && mind().errand.target === rock.id, 1200);
+    scene.run(20);
     const since = mind().errand.since;
     // What `runQuasar` does to the module it meets.
     hurt(state, a, a.parts.find((p) => p.type === 'storage')!, BOLT.damage, { x: a.x, y: a.y });
     scene.run(60);
     expect(mind().fled).toBeLessThanOrEqual(0);
     expect(mind().errand).toEqual({ kind: 'mine', target: rock.id, since });
+  });
+
+  it('leaves the reach of the quasar when its reactor is nearly gone, has it mended outside, and comes back', () => {
+    const { scene, state, a, rock, mind } = meeting(ONE_GUN, theirs(7));
+    mind().peace = 1e9;
+    scene.until(() => mind().errand.kind === 'mine' && mind().errand.target === rock.id, 1200);
+    // The rock lies at the edge of its reach. Every bolt is taken away as soon as it is fired, so only one room is hurt.
+    const quasar = { x: 0, y: 180 * CELL, radius: 0, reach: 170 * CELL };
+    state.world.quasar = quasar;
+    const quiet = (done: () => boolean) => () => ((state.bolts = []), done());
+    const reactor = a.parts.find((p) => p.type === 'reactor')!;
+    const whole = reactor.hp;
+    hurt(state, a, reactor, whole * 0.65, { x: a.x, y: a.y });
+    scene.until(quiet(() => mind().errand.kind === 'aside'), 60);
+    scene.until(quiet(() => Math.hypot(a.x - quasar.x, a.y - quasar.y) > quasar.reach + 20 * CELL), 1200);
+    expect(mind().fled).toBeLessThanOrEqual(0);
+    scene.until(quiet(() => mind().errand.kind === 'mine' && mind().errand.target === rock.id), 1500);
+    expect(reactor.hp).toBeGreaterThan(whole * 0.4);
   });
 
   it('goes on with the new ship it gets when the crew of a bigger one is gone', () => {

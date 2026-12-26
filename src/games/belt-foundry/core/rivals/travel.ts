@@ -39,6 +39,14 @@ const LATELY = 1200;
 /** Whoever fired at it within this time did the damage. The news of one gunman comes every 20 s. */
 const JUST = 300;
 
+/**
+ * One bolt is no reason to leave, many are. First values, not tried against others: it leaves when all its rooms together
+ * have less than `leave` of their strength, or one that it cannot fly without less than `weak` percent. It goes back at
+ * `back`, or after `most` ticks if it cannot mend them, and does not leave again before `again`.
+ */
+const MEND = { leave: 0.8, weak: 40, back: 0.95, most: 1200, again: 3600 };
+const VITAL = new Set<string>(['command', 'quarters', 'reactor', 'bigReactor']);
+
 /** It waits this far outside of somebody's start, this long, and then thinks of something else for a while. */
 const OUTSIDE = 30 * CELL;
 const WAITS = 1200;
@@ -74,6 +82,21 @@ const scout = (s: Survey, to: { x: number; y: number }) =>
   go(s, 'scout', 0, { type: 'move', ship: s.id, ...to, heading: headingTo(to.x - s.ship.x, to.y - s.ship.y), queue: false });
 const underWay = (s: Survey) => s.ship.route.length > 0;
 
+/** Whether bolts of the quasar come as far as this. */
+const inReach = ({ map: { quasar } }: View, at: { x: number; y: number }, more = 0) =>
+  !!quasar && distance(at.x, at.y, quasar.x, quasar.y) < quasar.reach + more;
+/** Whether it keeps out of the reach of the quasar for now, until its rooms are whole again. */
+function mending({ mind, view, ship }: Survey): boolean {
+  const rooms = Object.values(ship.modules);
+  const share = healthOf(ship) / Math.max(1, healthOf({ modules: Object.fromEntries(rooms.map((m, i) => [i, { ...m, health: 100 }])) }));
+  const weak = rooms.some((m) => VITAL.has(m.type) && m.health < MEND.weak);
+  const since = view.tick - (mind.mends ?? -1e9);
+  if (since < MEND.most) return weak || share < MEND.back;
+  if (since < MEND.again || !inReach(view, ship, ship.radius) || !(weak || share < MEND.leave)) return false;
+  mind.mends = view.tick;
+  return true;
+}
+
 /** Where the main ship goes: to ore it needs, to places nobody has seen, or home when somebody shoots. */
 const WORK: Branches<Trip> = {
   /** It stays while its ships give better than they get. */
@@ -84,6 +107,23 @@ const WORK: Branches<Trip> = {
     return go(s, 'home', 0, homeward(s, s.id));
   },
   'go home': (s) => (s.mind.errand.kind === 'home' && underWay(s) ? [] : null),
+  /** Too many bolts: it goes just outside of where they come, not home, and its bots mend it there. */
+  'leave the bolts': (s) => {
+    const { view, ship, id, mind } = s;
+    if (!mending(s)) return null;
+    if (mind.errand.kind === 'aside' && underWay(s)) return [];
+    const { quasar } = view.map;
+    if (quasar && inReach(view, ship, ship.radius)) {
+      const way = Math.max(1, far(ship, quasar));
+      const out = quasar.reach + ship.radius + NEAR;
+      const spot = { x: Math.round(quasar.x + ((ship.x - quasar.x) * out) / way), y: Math.round(quasar.y + ((ship.y - quasar.y) * out) / way) };
+      return go(s, 'aside', 0, { type: 'move', ship: id, ...spot, heading: null, queue: false });
+    }
+    // Meanwhile it digs only where no bolt comes.
+    if (underWay(s) && mind.errand.kind === 'mine' && !inReach(view, view.rocks[mind.errand.target] ?? ship, ship.radius)) return null;
+    const { rock } = bestRock(s, (at) => !inReach(view, at, ship.radius));
+    return rock === null ? [] : go(s, 'mine', rock, { type: 'mine', ship: id, rock, queue: false });
+  },
   /** Its bots carry everything over to the second ship first. */
   'build the second ship': (s) => (s.site && s.ship.route.every((w) => w.kind === 'mine') ? [] : null),
   'step aside': (s) => (s.mind.errand.kind === 'aside' && underWay(s) ? [] : null),
@@ -248,14 +288,14 @@ function stronger({ view, mind, ship }: Survey): { x: number; y: number }[] {
   });
 }
 
-export function bestRock(s: Survey): { rock: number | null; worth: number } {
+export function bestRock(s: Survey, fits: (rock: RockView) => boolean = () => true): { rock: number | null; worth: number } {
   const { view, mind, ship, wants, soon } = s;
   const threats = stronger(s);
   let best: number | null = null,
     most = 0;
   for (const [key, rock] of Object.entries(view.rocks)) {
     const id = Number(key);
-    if ((mind.skip[id] ?? 0) > view.tick || rock.kind !== 'asteroid') continue;
+    if ((mind.skip[id] ?? 0) > view.tick || rock.kind !== 'asteroid' || !fits(rock)) continue;
     // Out of sight it only knows what it saw last, and else guesses by size.
     const solid = rock.cells.reduce((sum, row) => sum + row.replace(/\./g, '').length, 0);
     const inside = rock.stock ?? mind.left[id];
