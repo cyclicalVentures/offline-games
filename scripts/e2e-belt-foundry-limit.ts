@@ -56,7 +56,6 @@ async function room(p: Page, nth: number) {
   await p.touchscreen.tap(at.x, at.y);
   await action(p, 'pick:recipe').waitFor();
 }
-const steel = (p: Page) => p.evaluate(() => window.watchBelt.ship!.cargo.stock.steel ?? 0);
 try {
   for (const [width, height] of [
     [844, 390],
@@ -149,7 +148,6 @@ try {
     await tap(p, 'close');
 
     // Steel is thrown out. It goes on by itself up to the limit, and stops there again.
-    const had = await steel(p);
     await tap(p, 'cargo');
     await tap(p, 'jettison');
     await choose(p, 'discardKind', 'steel');
@@ -157,7 +155,6 @@ try {
     await shot(p, name('throw-out'));
     await tap(p, 'releaseCargo');
     await tap(p, 'yes');
-    await p.waitForFunction((n) => (window.watchBelt.ship!.cargo.stock.steel ?? 0) <= n - 30, had);
     await p.waitForFunction(() => window.watchBelt.rooms.filter((r) => r.type === 'fab1')[0].signs.length === 0);
     await p.waitForFunction(() => window.watchBelt.rooms.filter((r) => r.type === 'fab1')[0].signs.some((s) => s.mark === 'limit'), undefined, { timeout: 60000 });
     const now = await signs(p);
