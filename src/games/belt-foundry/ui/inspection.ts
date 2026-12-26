@@ -301,4 +301,4 @@ export function systems(s: OwnShipView, first: string[] = []) {
       })
       .join('')}`;
 }
-export const cells = (n: number) => fmt(n / CELL) + ' cells';
+export const cells = (n: number) => fmt(n < 100 * CELL ? n / CELL : Math.round(n / CELL)) + ' cells';

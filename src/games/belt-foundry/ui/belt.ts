@@ -50,12 +50,15 @@ import { cellsIn, traceWedge } from './wedge';
 import { asteroid } from './rocks';
 import { drawSigns } from './signs';
 import { contains } from './plan';
+import { stationName } from './station';
 import { Tracking, frameOf, partsOf, subjectOf, wholeScale, type Subject } from './tracking';
 
 export type Picked =
   | { kind: 'ship'; id: number; module?: number }
   | { kind: 'site'; id: number }
-  | { kind: 'depot' };
+  | { kind: 'depot'; station: number };
+/** A place and how far it reaches. */
+type Around = Point & { radius: number };
 export type Course = Point & { heading: number | null };
 export interface SceneState {
   ship: number;
@@ -224,6 +227,8 @@ export class Belt {
   /** The whole ship was fitted to the screen, and is again when the screen changes. */
   private centered = false;
   private tracking = new Tracking(this.cam, matchMedia('(prefers-reduced-motion: reduce)').matches);
+  /** Two things that were brought into view together, and are again when a panel opens. */
+  private pair?: { of: [Around, Around]; center: Point };
   constructor(
     readonly el: HTMLCanvasElement,
     private session: BeltSession,
@@ -239,6 +244,8 @@ export class Belt {
     cam.width = el.clientWidth;
     cam.height = el.clientHeight;
     const { free } = this;
+    const { right, bottom } = cam;
+    const pair = this.pair?.center === cam.center ? this.pair.of : undefined;
     if (free) cam.cover(Math.max(0, cam.width - free.clientWidth), Math.max(0, cam.height - free.clientHeight));
     cam.min = Math.min(cam.wide, cam.high) / (this.session.view!.map.radius * 2.25);
     cam.max = 180 / CELL;
@@ -247,7 +254,13 @@ export class Belt {
       return;
     }
     cam.scale = clamp(cam.scale, cam.min, cam.max);
-    if (state) this.tracking.covered(state, this.subject(state), !state.steady);
+    if (!state) return;
+    if (pair && !state.follow) {
+      if (cam.right > right || cam.bottom > bottom) this.both(...pair);
+      else this.pair!.center = cam.center;
+      return;
+    }
+    this.tracking.covered(state, this.subject(state), !state.steady);
   }
   private poseOf(id: number, now = performance.now()): Pose | undefined {
     const { session } = this;
@@ -349,6 +362,16 @@ export class Belt {
     this.centered = false;
     this.cam.scale = Math.max(this.cam.scale, (TAP + 5) / CELL);
   }
+  /** Two things as large as the free part of the map can show them together. */
+  both(a: Around, b: Around) {
+    const { cam } = this;
+    this.centered = false;
+    const reach = a.radius + b.radius;
+    const along = (size: number, d: number) => (size - 2 * Math.min(44, size * 0.2)) / (Math.abs(d) + reach);
+    cam.center = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    cam.scale = clamp(Math.min(along(cam.wide, a.x - b.x), along(cam.high, a.y - b.y)), cam.min, cam.max);
+    this.pair = { of: [a, b], center: cam.center };
+  }
   /** Fit the working side of a rock and the hull, including the EVA path. */
   frameWork(s: ShipView, rock: Point & { radius: number }) {
     const { cam } = this;
@@ -432,8 +455,9 @@ export class Belt {
         r = Math.max(7, station.radius * cam.scale);
       if (!onScreen(cam, depot, r)) return;
       depotArt(c, depot.x, depot.y, r);
-      this.tag(c, depot, r, v.map.stations.length > 1 ? `Depot ${i + 1}` : 'Depot', brass);
-      this.hits.push({ p: depot, r, pick: { kind: 'depot' } });
+      if (state.focus?.kind === 'depot' && state.focus.station === i) ring(c, depot, r + 4, brass);
+      this.tag(c, depot, r, stationName(v, i), brass);
+      this.hits.push({ p: depot, r, pick: { kind: 'depot', station: i } });
     });
     const px = cam.scale * CELL;
     for (const [key, d] of Object.entries(v.rocks)) {
