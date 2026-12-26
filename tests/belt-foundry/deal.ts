@@ -23,7 +23,7 @@ import { streamSeed } from '../../src/games/belt-foundry/core/random';
 import { assemble, newMatch } from '../../src/games/belt-foundry/core/match';
 import { perform } from '../../src/games/belt-foundry/core/orders';
 import { decide, newMind } from '../../src/games/belt-foundry/core/rivals';
-import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
+import { GROWTH } from '../../src/games/belt-foundry/core/rivals/first/growth';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
