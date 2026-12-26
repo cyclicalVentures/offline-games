@@ -68,6 +68,8 @@ export interface World {
   radius: number;
   /** Where goods are traded. Cash and storage space count for all of them together, goods lie at one of them. */
   stations: Station[];
+  /** Bare rock around stellium that drifts in, in cells. */
+  shell?: number;
   /** By seat. */
   zones: { x: number; y: number; radius: number }[];
 }
