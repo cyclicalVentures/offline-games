@@ -6,8 +6,9 @@ import {
   BOT_RANGE,
   boundsOf,
   boxOf,
-  toWorld,
+  centreOf,
   pivotOf,
+  toWorld,
   type Placed,
   toHull,
   toRadians,
@@ -50,6 +51,7 @@ import { asteroid } from './rocks';
 import { drawSigns } from './signs';
 import { contains } from './plan';
 import { stationName } from './station';
+import { THERE, Tracking, ahead, frameOf, partsOf, subjectOf, wholeScale, type Subject } from './tracking';
 
 export type Picked =
   | { kind: 'ship'; id: number; module?: number }
@@ -68,6 +70,10 @@ export interface SceneState {
   aiming?: boolean;
   /** The rival ship that stays in the middle meanwhile. */
   watch?: number;
+  /** The player points at something for an order. The view does not begin to follow anything then. */
+  steady?: boolean;
+  /** A panel about the selected room lies beside the map. The room stays in sight. */
+  beside?: boolean;
   /** The room under attack. */
   mark?: { ship: number; module: number };
 }
@@ -216,8 +222,13 @@ export class Belt {
   private deck = new DeckLayer();
   private bays = new BayChanges();
   private cameraKey: string;
+  /** The whole ship was fitted to the screen, and is again when the screen changes. */
   private centered = false;
-  private offset: Point = { x: 0, y: 0 };
+  private tracking = new Tracking(this.cam, matchMedia('(prefers-reduced-motion: reduce)').matches);
+  /** What was tapped last, until the panel about it has opened. */
+  private tapped?: Picked;
+  /** The rest of the way to bring that out from under the panel. */
+  private aside?: { left: Point; center: Point; at: number };
   constructor(
     readonly el: HTMLCanvasElement,
     private session: BeltSession,
@@ -233,11 +244,85 @@ export class Belt {
     cam.width = el.clientWidth;
     cam.height = el.clientHeight;
     const { free } = this;
+    const { right } = cam;
+    const going = this.aside?.center === cam.center;
     if (free) cam.cover(Math.max(0, cam.width - free.clientWidth), Math.max(0, cam.height - free.clientHeight));
+    if (going) this.aside!.center = cam.center;
     cam.min = Math.min(cam.wide, cam.high) / (this.session.view!.map.radius * 2.25);
     cam.max = 180 / CELL;
-    if (this.centered && state?.follow) this.fit(this.session.view!.ships[state.ship]);
-    else cam.scale = clamp(cam.scale, cam.min, cam.max);
+    if (this.centered && state?.follow) {
+      this.fit(this.session.view!.ships[state.ship]);
+      return;
+    }
+    cam.scale = clamp(cam.scale, cam.min, cam.max);
+    if (!state) return;
+    this.tracking.covered(state, this.subject(state), !state.steady);
+    if (cam.right > right && !state.follow && this.tapped) {
+      const at = this.placeOf(this.tapped);
+      const center = at && this.beside(at, cam.center);
+      if (center) this.aside = { left: { x: center.x - cam.center.x, y: center.y - cam.center.y }, center: cam.center, at: performance.now() };
+    }
+    this.tapped = undefined;
+  }
+  private poseOf(id: number, now = performance.now()): Pose | undefined {
+    const { session } = this;
+    const v = session.view!;
+    return (!session.pause && session.poses.at(id, now)) || v.ships[id] || v.rocks[id];
+  }
+  private subject(state: SceneState, now?: number): Subject | undefined {
+    const ship = this.session.view!.ships[state.ship];
+    return ship?.own ? subjectOf(ship, this.poseOf(state.ship, now)!) : undefined;
+  }
+  /** Where something is that can be tapped, and how far it reaches. */
+  private placeOf(what: Picked, now?: number): (Point & { reach: number }) | undefined {
+    const v = this.session.view!;
+    if (what.kind === 'depot') return { ...v.map.stations[what.station], reach: v.map.stations[what.station].radius };
+    const pose = this.poseOf(what.id, now);
+    if (!pose) return;
+    if (what.kind === 'site') return { x: pose.x, y: pose.y, reach: v.rocks[what.id].radius };
+    const s = v.ships[what.id];
+    const m = what.module === undefined ? undefined : (s.modules[what.module] ?? (s.own ? s.ghosts[what.module] : undefined));
+    if (!m) return { x: pose.x, y: pose.y, reach: s.radius };
+    const { w, h } = boxOf(m);
+    return { ...toWorld(pose, s.pivot, centreOf(m)), reach: (Math.max(w, h) * CELL) / 2 };
+  }
+  /** The middle of the view closest to this one that has the thing in the free part. */
+  private beside({ reach, ...at }: Point & { reach: number }, center: Point): Point {
+    const { cam } = this;
+    const { x, y } = cam.project(at, center);
+    const rim = reach * cam.scale + 10;
+    const into = (n: number, size: number) => clamp(n, Math.min(rim, size * 0.4), size - Math.min(rim, size * 0.4));
+    return { x: center.x + (x - into(x, cam.wide)) / cam.scale, y: center.y + (y - into(y, cam.high)) / cam.scale };
+  }
+  /** Something was tapped: a panel may open over it. */
+  tap(what?: Picked) {
+    this.tapped = what;
+  }
+  /** The view moves by itself. While the match stands still nothing else would draw it. */
+  get gliding() {
+    return this.tracking.gliding || !!this.aside;
+  }
+  /** The player pushed the map. */
+  pushed(state: SceneState) {
+    this.aside = undefined;
+    this.tracking.release(state);
+  }
+  /** Fingers or a wheel change the size. */
+  resizing(state: SceneState) {
+    this.aside = undefined;
+    this.centered = false;
+    this.tracking.resizing(state, this.subject(state), !state.steady);
+  }
+  settle(state: SceneState, moved?: number) {
+    this.tracking.settle(state, this.subject(state), moved);
+  }
+  /** Something other than the ship is selected, or an order is pointed at. */
+  suspend(state: SceneState, why: 'selection' | 'order') {
+    this.tracking.suspend(state, why);
+  }
+  /** Back to the ship, unless the player pushed the map away meanwhile. */
+  back(state: SceneState) {
+    if (!state.steady) this.tracking.back(state, this.subject(state));
   }
   save(id: number, follow: boolean) {
     const { scale, center } = this.cam;
@@ -265,30 +350,28 @@ export class Belt {
       return false;
     }
   }
-  zoom(factor: number) {
+  /** One step of a button, around the middle. A ship that was in sight before is meant, even if this step pushes it out. */
+  zoom(factor: number, state: SceneState) {
+    const { cam, tracking } = this;
+    const subject = this.subject(state);
+    const sight = subject && frameOf(cam, subject).seen;
+    const center = subject && (state.follow ? tracking.middleOf(subject) : subject.middle);
+    cam.zoom(factor);
+    this.aside = undefined;
     this.centered = false;
-    this.cam.zoom(factor);
+    tracking.resizing(state, subject, !state.steady, sight);
+    tracking.settle(state, subject, 0, center);
   }
   fit(s?: ShipView) {
     this.centered = !!s;
+    this.aside = undefined;
+    this.tracking.jump();
     const cam = this.cam;
     cam.scale = cam.min;
     cam.center = { x: 0, y: 0 };
     if (!s) return;
-    const parts = [...Object.values(s.modules), ...(s.own ? Object.values(s.ghosts) : [])];
-    // A ship can be long and narrow or have grown away from its original pivot.
-    const { w, h } = boundsOf(parts);
-    this.offset = parts.length ? pivotOf(parts) : s.pivot;
-    cam.center = toWorld(s, s.pivot, this.offset);
-    const angle = toRadians(s.heading);
-    const c = Math.abs(Math.cos(angle)),
-      d = Math.abs(Math.sin(angle));
-    const size = Math.min(
-      74,
-      (cam.wide * 0.73) / (w * c + h * d + 1),
-      (cam.high * 0.88) / (w * d + h * c + 0.6),
-    );
-    cam.scale = clamp(size / CELL, cam.min, cam.max);
+    cam.center = subjectOf(s, s).middle;
+    cam.scale = clamp(Math.min(74 / CELL, wholeScale(cam, partsOf(s), s.heading)), cam.min, cam.max);
   }
   /** Whether a finger can find the rooms of this ship on the screen as it is. */
   reachable(s: ShipView) {
@@ -304,6 +387,8 @@ export class Belt {
   /** Fit the working side of a rock and the hull, including the EVA path. */
   frameWork(s: ShipView, rock: Point & { radius: number }) {
     const { cam } = this;
+    this.aside = undefined;
+    this.tracking.jump();
     const dx = rock.x - s.x,
       dy = rock.y - s.y;
     const length = Math.hypot(dx, dy);
@@ -351,6 +436,29 @@ export class Belt {
     this.labels.push({ x, y, w });
     print(c, x, y, text, color, lettering.grid);
   }
+  /** Where the view is for this picture. */
+  private look(state: SceneState, watched: Point | undefined, now: number) {
+    const { cam, tracking, aside } = this;
+    if (watched) cam.center = watched;
+    const subject = !watched && state.follow ? this.subject(state, now) : undefined;
+    let middle = subject && tracking.middleOf(subject);
+    const { focus } = state;
+    if (middle && state.beside && focus?.kind === 'ship' && focus.id === state.ship && focus.module !== undefined) {
+      const room = this.placeOf(focus, now);
+      if (room) middle = this.beside(room, middle);
+    }
+    tracking.step(middle, now);
+    if (!aside) return;
+    // Somebody else moved the view meanwhile, and knows better.
+    if (state.follow || watched || cam.center !== aside.center) {
+      this.aside = undefined;
+      return;
+    }
+    const { left } = aside;
+    const rest = Math.hypot(left.x, left.y) * cam.scale > THERE ? ahead(clamp(now - aside.at, 0, 100)) : 0;
+    cam.center = { x: cam.center.x + left.x * (1 - rest), y: cam.center.y + left.y * (1 - rest) };
+    this.aside = rest ? { left: { x: left.x * rest, y: left.y * rest }, center: cam.center, at: now } : undefined;
+  }
   draw(state: SceneState, now: number) {
     const { cam, session } = this;
     const c = surface(this.el, cam, this.resolution.limit);
@@ -363,11 +471,7 @@ export class Belt {
     const selected = v.ships[state.ship];
     const pilot = selected?.own ? selected : undefined;
     const watched = state.watch === undefined ? undefined : v.ships[state.watch];
-    if (watched) cam.center = toWorld(pose(state.watch!), watched.pivot, this.offset);
-    else if (selected && state.follow) {
-      const ship = pose(state.ship);
-      cam.center = this.centered ? toWorld(ship, selected.pivot, this.offset) : { x: ship.x, y: ship.y };
-    }
+    this.look(state, watched && subjectOf(watched, pose(state.watch!)).middle, now);
     ground(c, cam, v);
     v.map.stations.forEach((station, i) => {
       const depot = cam.project(station),

@@ -46,9 +46,9 @@ export class Camera {
   get rotation() {
     return this.rotated ? Math.PI / 2 : 0;
   }
-  project(p: Point) {
-    const dx = (p.x - this.center.x) * this.scale,
-      dy = (p.y - this.center.y) * this.scale;
+  project(p: Point, center = this.center) {
+    const dx = (p.x - center.x) * this.scale,
+      dy = (p.y - center.y) * this.scale;
     const { x, y } = this.middle;
     return { x: x + (this.rotated ? -dy : dx), y: y + (this.rotated ? dx : dy) };
   }
@@ -70,15 +70,22 @@ export function local(el: Element, e: Point) {
   return { x: e.x - b.left, y: e.y - b.top };
 }
 export type Gesture = 'pan' | 'order' | 'place';
+/**
+ * How fingers or a wheel changed the view. The end of a pinch or of turning the wheel is told as well, with the pixels
+ * that both fingers moved together.
+ */
+export type Change = 'pan' | 'zoom' | 'end';
 export class Pointers {
   private points = new Map<number, Point>();
   private origin?: Point;
   private mode: Gesture = 'pan';
   private moved = false;
   private cancelled = false;
+  /** Two fingers changed the view, and moved so far together. */
+  private pinching?: Point;
   constructor(
     private camera: Camera,
-    private render: () => void,
+    private render: (change: Change, moved?: number) => void,
     private preview: (a?: Point, b?: Point) => void,
     private finish: (mode: Gesture, a: Point, b: Point) => void,
   ) {}
@@ -93,6 +100,12 @@ export class Pointers {
     this.points.clear();
     this.origin = undefined;
     this.preview();
+    this.release();
+  }
+  private release() {
+    const { pinching } = this;
+    this.pinching = undefined;
+    if (pinching) this.render('end', Math.hypot(pinching.x, pinching.y));
   }
   down(id: number, p: Point, mode: Gesture) {
     this.points.set(id, p);
@@ -114,7 +127,9 @@ export class Pointers {
       if (this.points.size === 2) {
         const q = [...this.points].find(([other]) => other !== id)![1];
         this.camera.zoom(distance(q, p) / Math.max(1, distance(q, prev)), middle(q, prev), middle(q, p));
-        this.render();
+        const { x, y } = this.pinching ?? { x: 0, y: 0 };
+        this.pinching = { x: x + (p.x - prev.x) / 2, y: y + (p.y - prev.y) / 2 };
+        this.render('zoom');
       }
       return;
     }
@@ -123,7 +138,7 @@ export class Pointers {
     if (this.mode !== 'pan') this.preview(this.origin, p);
     else if (this.moved) {
       this.camera.zoom(1, from, p);
-      this.render();
+      this.render('pan');
     }
   }
   up(id: number, p: Point) {
@@ -132,6 +147,7 @@ export class Pointers {
     this.points.delete(id);
     if (this.cancelled) {
       if (!this.active) this.origin = undefined;
+      if (this.points.size < 2) this.release();
       return;
     }
     this.origin = undefined;
@@ -143,7 +159,7 @@ export function bindSurface(
   el: HTMLElement,
   cam: Camera,
   mode: () => Gesture,
-  render: () => void,
+  render: (change: Change, moved?: number) => void,
   preview: (a?: Point, b?: Point) => void,
   finish: (mode: Gesture, a: Point, b: Point) => void,
 ) {
@@ -171,11 +187,14 @@ export function bindSurface(
   el.onlostpointercapture = (e) => {
     if (e.target === el && pointers.tracks(e.pointerId)) pointers.cancel();
   };
+  let turning = 0;
   el.onwheel = (e) => {
     e.preventDefault();
     if (pointers.active) pointers.cancel();
     cam.zoom(Math.exp(-e.deltaY * 0.0015), local(el, e));
-    render();
+    render('zoom');
+    clearTimeout(turning);
+    turning = window.setTimeout(() => render('end'), 220);
   };
   return pointers;
 }
