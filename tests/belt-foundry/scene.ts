@@ -22,6 +22,7 @@ import { perform, type Answer } from '../../src/games/belt-foundry/core/orders';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import { isFree } from '../../src/games/belt-foundry/core/looks';
 import { crewOf } from '../../src/games/belt-foundry/core/staff';
+import type { MapPlan } from '../../src/games/belt-foundry/core/rules';
 import type { Hull, Part, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { put } from '../../src/games/belt-foundry/core/store';
@@ -33,13 +34,13 @@ export { UNARMED };
 /** A match with nothing in the way, for trying out one rule at a time. */
 export class Scene {
   readonly state: State;
-  constructor({ players = 1, seed = 3, empty = true, practice = false } = {}) {
+  constructor({ players = 1, seed = 3, empty = true, practice = false, plan = undefined as MapPlan | undefined } = {}) {
     this.state = newMatch({
       match: 'scene',
       seed,
       practice,
       players: Array.from({ length: players }, (_, i) => ({ name: 'P' + i, human: true })),
-    });
+    }, plan);
     if (!empty) return;
     const { state } = this;
     for (const rock of state.rocks) this.forget(rock);

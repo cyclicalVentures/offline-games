@@ -89,6 +89,8 @@ export interface World {
   stations: Station[];
   /** The middle of the belt shoots, in newer matches. */
   quasar?: Quasar;
+  /** Bare rock around stellium that drifts in, in cells. */
+  shell?: number;
   /** By seat. */
   zones: { x: number; y: number; radius: number }[];
 }
@@ -234,6 +236,8 @@ export interface Waypoint {
   slide?: boolean;
   /** Where the way bends around solid things, the goal last. */
   way?: { x: number; y: number }[];
+  /** That way has little room beside it, because there was none with more. */
+  tight?: true;
   /** Since when it has been sliding away from something it lay beside. */
   off?: Tick;
   /** For an attack from behind a rock: where to stand instead, seen from the target. */

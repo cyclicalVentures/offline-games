@@ -167,8 +167,9 @@ export interface MapPlan {
   };
   /** The rich ground in the middle, without a station. `rare` is its share of the rocks with stellium. */
   middle?: { reach: number; fields: readonly Omit<Field, 'ring'>[]; rare: number };
+  /** It stands right in the middle, solid as far as `radius`, and its bolts go as far as `reach`. */
   quasar?: { radius: number; reach: number };
-  /** Bare rock around stellium, in cells, and around what drifts in. */
+  /** Bare rock around stellium, in cells, also around the kind that drifts in later. */
   shells?: { rare: number };
   /** Layouts are compared by the shared ore this near to each start. Without it, by all of it. */
   near?: number;
@@ -183,6 +184,12 @@ export interface MapPlan {
     wide: number;
     /** This far from a start on the way to its stations, in place of `beside` and `out`. */
     first?: number;
+    /**
+     * Other ore for these rocks, in the order of `rocks`, so that starts beside each other have different things to
+     * spare: the first list for the first start, and so on round the belt. Every rock keeps its place, its size
+     * and what it is worth, so dearer ore means less of it. Without it every start has the same.
+     */
+    mixes?: readonly (readonly Partial<Record<RawGood, number>>[])[];
   };
 }
 /**
@@ -309,4 +316,4 @@ export const CONTRACTS = {
 };
 
 /** Bump with any change that makes the same commands lead to another match. */
-export const RULES_VERSION = 23;
+export const RULES_VERSION = 24;

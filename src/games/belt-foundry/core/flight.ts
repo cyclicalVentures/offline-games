@@ -29,7 +29,7 @@ import { digging } from './industry';
 import { notify } from './notices';
 import { rockShape, shove, wallsOf } from './physics';
 import { goodIn } from './rocks';
-import { bendSpeed, wayAround, type Round } from './route';
+import { bendSpeed, lengthOf, wayAround, type Round } from './route';
 import { ARRIVE, HELD, PASS, REST, SLIDE } from './rules';
 import { knownRock } from './sight';
 import { piloted } from './staff';
@@ -431,7 +431,7 @@ function follow(state: State, hull: Hull, point: Waypoint, handling: Handling): 
   }
   let arrive = 0;
   if (far > 6 * CELL || !last) {
-    if (!point.way || state.tick % LOOK === hull.id % LOOK) point.way = findWay(state, hull, now, goal, point.way);
+    if (!point.way || state.tick % LOOK === hull.id % LOOK) point.way = findWay(state, hull, point, now, goal);
     // The goal may have moved a little since.
     const way = [...point.way.slice(0, -1), goal];
     arrive = bendsAhead(hull, now, way, handling);
@@ -440,7 +440,10 @@ function follow(state: State, hull: Hull, point: Waypoint, handling: Handling): 
       return cruise(hull, now, way[0], handling, point, null, Math.max(2 * CELL, arrive), false);
     }
     if (!last) return cruise(hull, now, goal, handling, point, null, Math.max(2 * CELL, arrive), true);
-  } else delete point.way;
+  } else {
+    delete point.way;
+    delete point.tight;
+  }
   // It slides into place from where it is slow enough to stop in time.
   const brake = slideBrake(hull, now, goal, handling);
   const pace = Math.min(6 * CELL, easing(far, brake, REACH.keen));
@@ -601,17 +604,33 @@ function solids(state: State, hull: Hull, margin: number): Round[] {
     if (other !== hull && other.parts.length) list.push({ x: other.x, y: other.y, r: planOf(other).radius + own });
   return list;
 }
-function findWay(state: State, hull: Hull, now: Cell, goal: Cell, before?: Cell[]): Cell[] {
+/**
+ * How much longer a way with more room beside it may be than one with less. A ship on a way with little room changes
+ * only for one that is clearly shorter.
+ */
+const DETOUR = { take: 1.5, change: 0.8 };
+/**
+ * The way with enough room beside it, unless there is none or it is a long way round. Then it is one with less room.
+ * Between rocks the first kind can come and go with every step of the ship. Going by that alone, it would turn to and
+ * fro between two ways and never leave.
+ */
+function findWay(state: State, hull: Hull, point: Waypoint, now: Cell, goal: Cell): Cell[] {
   // Nobody flies through the bolts of the quasar who has no business there.
   const { quasar } = state.world;
   const round = quasar && { x: quasar.x, y: quasar.y, r: quasar.reach + planOf(hull).radius };
   const avoid = round && [now, goal].every((p) => distance(p.x, p.y, round.x, round.y) > round.r) ? [round] : [];
-  for (const margin of MARGINS) {
-    const way = wayAround(now, goal, [...solids(state, hull, margin), ...avoid], state.world.radius, before);
-    if (way) return way.map(({ x, y }) => ({ x: Math.round(x), y: Math.round(y) }));
+  const find = (margin: number, before?: Cell[]) => wayAround(now, goal, [...solids(state, hull, margin), ...avoid], state.world.radius, before);
+  const long = (way: Cell[]) => lengthOf([now, ...way]);
+  const wide = find(MARGINS[0], point.tight ? undefined : point.way);
+  let way = wide;
+  if (!wide || (wide.length > 1 && (point.tight || long(wide) > distance(now.x, now.y, goal.x, goal.y) * DETOUR.take))) {
+    const tight = find(MARGINS[1], point.way);
+    if (!wide || (tight && long(wide) > long(tight) * (point.tight ? DETOUR.change : DETOUR.take))) way = tight;
   }
-  // No way at all. It goes straight and pushes what is in front of it.
-  return [goal];
+  if (way && way !== wide) point.tight = true;
+  else delete point.tight;
+  // No way at all: it goes straight and pushes what is in front of it.
+  return way ? way.map(({ x, y }) => ({ x: Math.round(x), y: Math.round(y) })) : [goal];
 }
 /** Right beside something it wants to get away from, a ship first slides clear of it and only then turns. */
 function backOff(state: State, hull: Hull, point: Waypoint, now: Cell, goal: Cell): Wish | null {

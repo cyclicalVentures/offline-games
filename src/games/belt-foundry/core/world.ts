@@ -63,6 +63,12 @@ export function opportunity(home: { x: number; y: number }, rocks: readonly Rock
   return sum;
 }
 
+/** Reference value of one unit of a mixture. */
+const worth = (ore: Partial<Record<string, number>>) => {
+  const parts = Object.entries(ore) as [Good, number][];
+  return parts.reduce((sum, [good, n]) => sum + n * GOOD_INFO[good].reference, 0) / parts.reduce((sum, [, n]) => sum + n, 0);
+};
+
 /**
  * Three or more people get places with the same distance between them, as far as that works out, and
  * rivals the ones in between. Otherwise two friends could be neighbours and the third far away.
@@ -85,7 +91,8 @@ function draft(streams: Streams, seats: number, people: number, plan: MapPlan): 
   );
   const homes: Layout['homes'] = [];
   const rocks: Rock[] = [];
-  placed(order, people).forEach((seat, i) => {
+  const round = placed(order, people);
+  round.forEach((seat, i) => {
     const angle = wrapHeading(start + Math.round((i * TURN) / seats));
     homes[seat] = { angle, x: Math.round(cosine(angle) * plan.ring), y: Math.round(sine(angle) * plan.ring) };
   });
@@ -140,7 +147,7 @@ function draft(streams: Streams, seats: number, people: number, plan: MapPlan): 
   };
 
   if (plan.between) {
-    const { rocks: groups, beside, out, wide, first } = plan.between;
+    const { rocks: groups, beside, out, wide, first, mixes } = plan.between;
     // Halfway to the next start, so that it is as far for both, unless that is off the way to the depot.
     const off = Math.min(Math.round(TURN / 2 / seats), Math.round((TURN * 5) / 36));
     const middle = Math.max(out, beside / sine(off));
@@ -153,10 +160,22 @@ function draft(streams: Streams, seats: number, people: number, plan: MapPlan): 
       const way = wrapHeading(headingTo(cosine(to) * ring - plan.ring, sine(to) * ring) - Math.sign(turn) * Math.round(TURN / 24));
       return { x: plan.ring + cosine(way) * first, y: sine(way) * first };
     };
+    let nth = 0;
     groups.forEach((group, half) => {
       const centre = spotOf(half ? -side * off : side * off);
       for (const { ore, radius, share, shell = 0 } of group) {
+        const before = streams[S];
         const model = makeAsteroid(streams, S, 0, 0, 0, radius, share, ore, shell);
+        const after = streams[S];
+        // The same outline with other ore in it. The rest of the belt does not change with it.
+        const models = homes.map((_, seat) => {
+          const other = mixes?.[round.indexOf(seat) % mixes.length][nth];
+          if (!other) return model;
+          streams[S] = before;
+          return makeAsteroid(streams, S, 0, 0, 0, radius, (share * worth(ore)) / worth(other), other, shell);
+        });
+        streams[S] = after;
+        nth++;
         const at = (home: { angle: number }, x: number, y: number) => {
           const c = cosine(home.angle),
             s = sine(home.angle);
@@ -173,15 +192,15 @@ function draft(streams: Streams, seats: number, people: number, plan: MapPlan): 
           if (clear(spot.x, spot.y, (radius * 1.3 + shell + GAP) * CELL)) break;
         }
         // The same for every start, turned with it.
-        for (const home of homes) {
+        homes.forEach((home, seat) => {
           const spot = at(home, x, y);
           rocks.push({
-            ...structuredClone(model),
+            ...structuredClone(models[seat]),
             x: Math.round(spot.x),
             y: Math.round(spot.y),
             heading: wrapHeading(model.heading + home.angle),
           });
-        }
+        });
       }
     });
   }
@@ -286,7 +305,8 @@ export function runWorld(state: State) {
   for (const { tick, good } of due) {
     const name = GOODS[good] as Good;
     const share = name === 'stellium' ? RARE.share * 1.6 : ARRIVALS.share;
-    const rock = makeAsteroid(state.streams, S, state.nextBody, 0, 0, ARRIVALS.radius, share, { [name]: 1 });
+    const shell = name === 'stellium' ? state.world.shell : 0;
+    const rock = makeAsteroid(state.streams, S, state.nextBody, 0, 0, ARRIVALS.radius, share, { [name]: 1 }, shell);
     rock.roams = true;
     for (let i = 0; i < 20; i++) {
       const from = below(state.streams, S, TURN);

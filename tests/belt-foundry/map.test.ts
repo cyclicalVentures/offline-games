@@ -4,6 +4,7 @@ import {
   BLUEPRINTS,
   CELL,
   GOODS,
+  GOOD_INFO,
   MODULES,
   RAW,
   TURN,
@@ -13,6 +14,7 @@ import {
   expand,
   isProtected,
   projectTotal,
+  type Good,
   type ModuleDef,
   type ModuleType,
   type Stock,
@@ -315,4 +317,56 @@ describe('bare rock around the ore', () => {
       }
     }
   });
+
+  it('is also around stellium that drifts in, on a map that has it, and around nothing else', () => {
+    const cells = (rock: Rock) => rock.rows.join('').replaceAll(EMPTY, '').length;
+    const comes = (good: Good, shells?: { rare: number }) => {
+      const state = newMatch(setup(20001, 2, 0), { ...MAP, ...(shells && { shells }) });
+      state.rocks = [];
+      state.arrivals = [{ tick: 0, good: GOODS.indexOf(good) }];
+      runWorld(state);
+      return state.rocks[0];
+    };
+    expect(oreIn(comes('stellium', { rare: 4 }))).toEqual(oreIn(comes('stellium')));
+    expect(cells(comes('stellium', { rare: 4 }))).toBeGreaterThan(1.5 * cells(comes('stellium')));
+    expect(cells(comes('copper', { rare: 4 }))).toBe(cells(comes('copper')));
+    expect(newMatch(setup(20001, 2, 0)).world).not.toHaveProperty('shell');
+  });
 });
+
+describe('other ore outside each start', () => {
+  const mixes = [
+    [{ iron: 1 }, { silica: 1 }, { copper: 1 }, { ice: 1 }],
+    [{ copper: 2, silica: 1 }, { iron: 1 }, { carbon: 1 }, { silica: 1 }],
+  ];
+  const plan = { ...MAP, between: { ...MAP.between!, mixes } };
+  const price = (rock: Rock) => oreIn(rock).reduce((sum, n, g) => sum + n * GOOD_INFO[GOODS[g]].reference, 0);
+
+  it('is worth the same and lies at the same places, and nothing else on the map changes', () => {
+    for (const seed of [20001, 20002, 20003]) {
+      const same = newMatch(setup(seed, 4, 0)).rocks,
+        other = newMatch(setup(seed, 4, 0), plan).rocks;
+      expect(other.map(({ x, y, heading }) => [x, y, heading])).toEqual(same.map(({ x, y, heading }) => [x, y, heading]));
+      const changed = other.filter((r, i) => r.rows.join() !== same[i].rows.join());
+      expect(changed).toHaveLength(4 * 4);
+      for (const rock of changed) expect(Math.abs(price(rock) / price(same.find((r) => r.id === rock.id)!) - 1)).toBeLessThan(0.15);
+      const all = (rocks: readonly Rock[]) => rocks.reduce((sum, r) => sum + price(r), 0);
+      expect(all(other) / all(same)).toBeCloseTo(1, 1);
+    }
+  });
+
+  it('differs between starts beside each other', () => {
+    const state = newMatch(setup(20001, 4, 0), plan);
+    const plain = newMatch(setup(20001, 4, 0));
+    const changed = state.rocks.filter((r, i) => r.rows.join() !== plain.rocks[i].rows.join());
+    const round = [0, 1, 2, 3].sort((a, b) => turnOf(state, a) - turnOf(state, b));
+    const sorts = round.map((seat) => {
+      const near = changed.filter((r) => round.every((o) => apart(r, state.world.zones[seat]) <= apart(r, state.world.zones[o]) + 1));
+      return Object.keys(ore(near)).sort().join();
+    });
+    expect(sorts[0]).toBe(sorts[2]);
+    expect(sorts[1]).toBe(sorts[3]);
+    expect(sorts[0]).not.toBe(sorts[1]);
+  });
+});
+const turnOf = (state: State, seat: number) => Math.atan2(state.world.zones[seat].y, state.world.zones[seat].x);
