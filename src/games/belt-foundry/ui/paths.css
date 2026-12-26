@@ -1,0 +1,44 @@
+/* The short key to the bot paths, beside the tools of the live game and over the builder's grid. */
+.bf .paths-key {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: #071424df;
+  color: #dcecf2;
+  font: 600 var(--size-meta) / 1.1 var(--type);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.bf .paths-key i {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #c4ecff;
+  background: #437f9f;
+}
+.bf .paths-key .cut {
+  margin-left: 6px;
+  border: 2px dashed #ffdca3;
+  background: repeating-linear-gradient(135deg, #1a1208 0 3px, #ffc470 3px 5px);
+}
+.bf .flight-ui .paths-key {
+  left: calc(var(--leftPad) + 54px);
+  top: calc(var(--upper) + 54px + var(--lesson));
+}
+.bf .drawing .paths-key {
+  top: 22px;
+  right: 4px;
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-items: start;
+}
+.bf .drawing .paths-key .cut {
+  margin-left: 0;
+}
+.bf .drawing .paths-key:empty,
+.bf .flight-ui .paths-key:empty {
+  display: none;
+}

@@ -3,6 +3,7 @@ import { begun, designs, freeName, newId, readDesign, readDraft, sameRooms, type
 import { paint } from './dom';
 import { Editor } from './editor';
 import { button, esc, tool } from './icons';
+import { switchPaths } from './paths';
 import { Shelf, card, cardAction } from './shelf';
 import { sheet, type SheetData } from './widgets';
 
@@ -165,6 +166,9 @@ export class Workshop {
     } else if (key === 'use') {
       this.panel = '';
       e.pickPart(arg as ModuleType, false);
+    } else if (key === 'paths') {
+      switchPaths();
+      e.refresh();
     } else {
       if (key === 'resetPlan') this.panel = '';
       e.act(key, arg);

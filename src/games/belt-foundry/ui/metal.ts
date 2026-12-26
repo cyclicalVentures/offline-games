@@ -10,6 +10,10 @@ export const navy = '#0a1727',
   gold = '#ffca54',
   turquoise = '#40ddd4',
   ice = '#a9fdff';
+/** What bots walk on, in halls and in rooms, and the ground under solid modules. */
+export const HALL = '#8ba6b2',
+  FLOOR = '#76929f',
+  BASE = '#34495b';
 
 export class Shop {
   constructor(readonly c: CanvasRenderingContext2D) {
