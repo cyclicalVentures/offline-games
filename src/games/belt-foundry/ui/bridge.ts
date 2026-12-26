@@ -45,6 +45,7 @@ import {
   filterList,
   ghostInfo,
   plannedRoom,
+  stuckRooms,
   systems,
   stocks,
   production,
@@ -85,6 +86,8 @@ export class Bridge {
   private lastSave = 0;
   private original?: HTMLElement;
   private scrollKey = '';
+  /** Rooms at the top of the systems list. Chosen when it opens, so that nothing moves below a finger. */
+  private urgent = { ship: 0, rooms: [] as string[] };
   private ended = false;
   private shownPause = false;
   private framedMine = false;
@@ -1011,8 +1014,8 @@ export class Bridge {
         body: `
       <b>${fmt(this.cash)} cr free · ${fmt(v.me.cashHeld / CREDIT)} reserved</b>
       <p>${units(d.stock)}/${d.capacity} stored · ${d.incoming} incoming</p>${stocks(d.stock)}
-      ${d.expansion ? button('expandDepot', 'Add ' + d.expansion.adds + ' capacity · ' + contents(d.expansion.cost)) : ''}
-      ${orders(v)}`,
+      ${orders(v)}
+      ${d.expansion ? button('expandDepot', 'Add ' + d.expansion.adds + ' capacity · ' + contents(d.expansion.cost)) : ''}`,
       };
     if (!s) return;
     const mid = this.moduleId,
@@ -1064,10 +1067,11 @@ export class Bridge {
           foot: button('setFilter', 'Save filter', 'check', 'go', this.busy),
         };
       case 'systems':
+        if (this.urgent.ship !== id || !this.scrollKey.startsWith('systems-')) this.urgent = { ship: id, rooms: stuckRooms(s) };
         return {
           title: 'Systems',
-          body: systems(s),
-          foot: button('construction', 'Construction', 'build') + button('rename', 'Rename'),
+          body: systems(s, this.urgent.rooms) + button('rename', 'Rename ship'),
+          foot: button('construction', 'Construction', 'build'),
         };
       case 'construction':
         return {
@@ -1101,13 +1105,13 @@ export class Bridge {
           title: 'Cargo',
           body: `
         <b>${units(s.cargo.stock)} units · ${s.cargo.used}/${s.cargo.slots} stacks</b>
-        <p>Reserved · ${contents(s.cargo.held)}<br>Inbound · ${contents(s.cargo.incoming)}</p>
         ${stocks(s.cargo.stock)}
+        ${transfers(v)}
         ${Object.entries(s.modules)
           .filter(([, m]) => m.storage)
           .map(([k]) => button('module:' + k, 'Storage room #' + k, 'cargo'))
           .join('')}
-        ${transfers(v)}
+        <p>Reserved · ${contents(s.cargo.held)}<br>Inbound · ${contents(s.cargo.incoming)}</p>
         ${v.practice ? '' : button('jettison', 'Jettison cargo…', undefined, '', !units(stockAboard(v, id)))}`,
           foot: button('transfer', 'Transfer', 'trade', 'go') + button('construction', 'Parts', 'build'),
         };
@@ -1123,7 +1127,7 @@ export class Bridge {
         }));
         return {
           title: 'Jettison cargo',
-          body: `<div class="stack field"><span>Cargo</span>${pick('discardKind', 'Cargo', options, good)}</div>
+          body: `<div class="row field"><span>Cargo</span>${pick('discardKind', 'Cargo', options, good)}</div>
             <p>Amount · ${free} available</p>${stepper('discard', 'Amount to release', amount, 1, Math.max(1, free))}
             <p>This ship turns off auto collect. Other ships can pick up the goods.</p>`,
           foot:
@@ -1138,7 +1142,7 @@ export class Bridge {
         };
       }
       case 'transfer':
-        return { title: 'Transfer', body: this.haul.html(v, id, s) };
+        return { title: 'Transfer', body: this.haul.html(v, id, s), foot: this.haul.foot(v, id, s) };
       case 'route':
         return {
           title: 'Flight orders',
@@ -1146,7 +1150,7 @@ export class Bridge {
         ${s.route.map((w, i) => `<div class="row">${i + 1}. ${words(w.kind)}<small>${cells(distance(s, w))} · ${displayTime(w.eta)}</small></div>`).join('') || '<p>No waypoints.</p>'}
         ${s.route.length ? button('pop', 'Remove last', 'undo') : ''}
         ${stances(s)}`,
-          foot: queue + button('move', 'Move', 'move', 'go', !ready(s)) + stop,
+          foot: button('move', 'Move', 'move', 'go', !ready(s)) + stop + queue,
         };
       case 'find':
         return {
@@ -1171,32 +1175,31 @@ export class Bridge {
           ${rock.live && rock.stock ? stocks(rock.stock, 'Rock only · no ore') : '<p>Outside sensor range. Quantities unknown.</p>' + rock.ores.map((g) => '<span>' + badge(g) + GOOD_INFO[g].name + '</span>').join('')}
           <p>Solid rock and wreckage stop shots. Drills open gaps, and bots carry loose pieces through an airlock.</p>`,
           foot:
-            queue +
             button(
               'mine',
               'Mine here',
               'mine',
               'hot',
               !ready(s) || !Object.values(s.modules).some((m) => MODULES[m.type].drill),
-            ),
+            ) + queue,
         };
       }
       case 'depot':
         return {
           title: 'Depot',
-          body: `<b>${s.near.depot ? 'Within bot range' : cells(distance(s, v.map.depot)) + ' away'}</b>
-        <p>${units(d.stock)}/${d.capacity} units · ${d.incoming} incoming</p>${stocks(d.stock)}
-        ${market}`,
+          body: `<div class="row"><b>${s.near.depot ? 'Within bot range' : cells(distance(s, v.map.depot)) + ' away'}</b>${market}</div>
+        <p>${units(d.stock)}/${d.capacity} units · ${d.incoming} incoming</p>${stocks(d.stock)}`,
+          // Only what helps from here stands out.
           foot:
-            button('approach', 'Approach', 'move', 'go', !ready(s)) +
-            button('transfer:depot', 'Transfer', 'trade'),
+            button('approach', 'Approach', 'move', s.near.depot ? '' : 'go', !ready(s)) +
+            button('transfer:depot', 'Transfer', 'trade', s.near.depot ? 'go' : ''),
         };
       case 'contact':
         if (this.contact) {
           const r = this.contact.review(v, id);
           return {
             title: 'Target module',
-            body: this.contact.body(v) + '<p>' + esc(r.problem) + '</p>',
+            body: this.contact.body(v, r.problem),
             foot: button('attack', 'Attack', 'shield', 'danger', !r.order),
           };
         }

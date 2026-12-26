@@ -40,7 +40,7 @@ import { pathTo, span, thumbnail, tree } from './tree';
 
 /** Folders of the parts list that are open. They stay open when the builder closes. */
 const opened = new Set<string>();
-export function facts(t: ModuleType) {
+export function facts(t: ModuleType, about = true) {
   const d = MODULES[t];
   const lines = [
     d.w + ' × ' + d.h + ' cells',
@@ -56,7 +56,7 @@ export function facts(t: ModuleType) {
     span(t),
     d.weapon?.steel && d.weapon.steel + ' steel per shot',
   ];
-  return `<div class="line">${thumbnail(t)}<b>${lines.filter(Boolean).join(' · ')}</b></div><p>${esc(botText(d.about))}</p>`;
+  return `<div class="line">${thumbnail(t)}<b>${lines.filter(Boolean).join(' · ')}</b></div>${about ? `<p>${esc(botText(d.about))}</p>` : ''}`;
 }
 
 export function initial(kind: Kind, s: OwnShipView): Piece[] {

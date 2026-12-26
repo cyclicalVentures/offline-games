@@ -512,8 +512,9 @@
   color: var(--sky);
   transform: rotate(90deg);
 }
-.bf .field {
-  gap: 5px;
+.bf .field > .pick {
+  width: auto;
+  flex: 1;
 }
 .bf .chooser:not(:empty),
 .bf .ask {
