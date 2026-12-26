@@ -49,7 +49,7 @@ describe('what a card says about a room', () => {
     for (const t of MODULE_TYPES) {
       const d = def(t);
       expect(operators(t)).toBe(d.posts?.length ?? 0);
-      expect(holds(t)).toBe(d.energy?.store ?? d.reactor?.store ?? 0);
+      expect(holds(t)).toBe(d.energy?.store ?? d.reactor?.store ?? d.battery?.store ?? 0);
       if (d.weapon) expect(dps(t)).toBe(d.weapon.damage / d.weapon.reload);
       if (!d.energy && !d.reactor && !d.posts) expect(needsLine(t)).toBe('<span>No power, no operator</span>');
       expect(row(t, 'Size')).toBe(`${d.w} × ${d.h} cells · ${d.mass} mass`);
