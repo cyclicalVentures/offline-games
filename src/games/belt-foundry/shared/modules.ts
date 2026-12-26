@@ -275,7 +275,7 @@ const catalogue = {
   },
   largeThruster: {
     name: 'Large thruster',
-    about: 'The most push for the room it takes, for big ships that go straight ahead. It hardly pushes to the side, and at full push it uses more energy than two reactors make.',
+    about: 'The most push for the room it takes, for big ships that go straight ahead. It hardly pushes to the side, and at full push it uses more energy than three reactors make.',
     group: 'propulsion',
     family: 'Thrusters',
     size: 'Large',
