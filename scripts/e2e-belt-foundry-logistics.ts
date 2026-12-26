@@ -41,7 +41,12 @@ async function acquire(needed: Stock) {
     await p.locator('[name=qty]').fill(String(n));
     await key('review');
     await key('submit');
-    await p.waitForFunction(({ good, n }) => window.watchBelt.view.me.depot.stock[good] === n, { good, n });
+    await p
+      .waitForFunction(({ good, n }) => window.watchBelt.view.me.depot.stock[good] === n, { good, n })
+      .catch(async (e) => {
+        const left = await p.evaluate((g) => ({ got: window.watchBelt.view.me.depot.stock[g], cash: window.watchBelt.view.me.cash, orders: window.watchBelt.view.me.orders }), good);
+        throw Error(`Wanted ${n} ${good}: ${JSON.stringify(left)}`, { cause: e });
+      });
     await key('leaveMarket');
   }
   await p.waitForFunction(() => window.watchBelt.ship!.near.depot, undefined, { timeout: 150000 });
@@ -79,7 +84,8 @@ async function acquire(needed: Stock) {
 }
 async function testHull() {
   const start = await state();
-  const bom = inspect(initial('ship', start)).bom;
+  const suggested = initial('ship', start);
+  const { bom } = inspect(suggested);
   await acquire(bom);
   const parent = await state();
   await key('newShip');
@@ -105,7 +111,7 @@ async function testHull() {
   });
   const child = await state();
   assert.equal(child.crew.bots, 10);
-  assert.equal(Object.keys(child.modules).length, 6);
+  assert.equal(Object.keys(child.modules).length, suggested.length);
   await key('center');
   await snap('built');
   await key('transfer');

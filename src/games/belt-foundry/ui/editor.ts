@@ -68,13 +68,15 @@ export function facts(t: ModuleType, about = true) {
 export function initial(kind: Kind, s?: OwnShipView): Piece[] {
   if (kind === 'refit') return intended(s!);
   return [
-    { type: 'command', x: 0, y: -2, rot: 0 },
-    { type: 'quarters', x: -3, y: -2, rot: 0 },
-    ...Array.from({ length: 5 }, (_, i) => ({ type: 'corridor' as const, x: i - 3, y: 0, rot: 0 as const })),
-    { type: 'storage', x: -3, y: 1, rot: 0 },
-    { type: 'reactor', x: 0, y: 1, rot: 0 },
+    // Everything around two corridors, which is as cheap as it gets.
+    { type: 'corridor', x: 0, y: 0, rot: 0 },
+    { type: 'corridor', x: 1, y: 0, rot: 0 },
+    { type: 'command', x: -1, y: -2, rot: 0 },
+    { type: 'quarters', x: 1, y: -2, rot: 0 },
+    { type: 'storage', x: -2, y: 1, rot: 0 },
+    { type: 'reactor', x: 1, y: 1, rot: 0 },
     { type: 'airlock', x: 2, y: 0, rot: 0 },
-    ...(kind !== 'station' ? [{ type: 'thruster' as const, x: -5, y: 0, rot: 2 as const }] : []),
+    ...(kind !== 'station' ? [{ type: 'thruster' as const, x: -2, y: 0, rot: 2 as const }] : []),
   ];
 }
 const numbers = ({ bots, output, advised }: Capacity) => [bots, output, advised.bots, advised.power].join();
