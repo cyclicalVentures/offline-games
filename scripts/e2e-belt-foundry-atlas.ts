@@ -170,7 +170,7 @@ try {
 
     label('Working, at two moments, and firing');
     /** Nothing in these moves by itself. Doors and racks answer to bots, which is checked below. */
-    const calm = new Set<Type>(['corridor', 'plating', 'wedge', 'airlock', 'quarters', 'storage']);
+    const calm = new Set<Type>(['corridor', 'plating', 'wedge', 'airlock', 'quarters', 'storage', 'batteryRoom']);
     for (const type of MODULE_TYPES) {
       const m = make(type);
       const a = tile(m, 10),

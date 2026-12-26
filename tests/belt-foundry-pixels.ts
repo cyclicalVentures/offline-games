@@ -106,7 +106,7 @@ export function pixelChecks() {
     if (still.drill) still.drill = { ...still.drill, cut: { ...progress, pace: 0 } };
     if (still.fab) still.fab = { ...still.fab, batch: { ...progress, pace: 0 } };
     check(frame(still, 4) === frame(still, 10), type + ' off');
-    const passive = ['wedge', 'plating', 'quarters', 'corridor', 'airlock', 'storage'].includes(type);
+    const passive = ['wedge', 'plating', 'quarters', 'corridor', 'airlock', 'storage', 'batteryRoom'].includes(type);
     if (passive) {
       check(now === frame(m, 10), type + ' passive');
       if (type === 'airlock' || type === 'corridor') check(now !== frame(m, 4, 0, true), type + ' passage');
