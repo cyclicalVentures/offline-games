@@ -108,7 +108,7 @@ try {
     const list = p.locator('.stores');
     const state = () =>
       list.evaluate((e) => [getComputedStyle(e).visibility, e.querySelector('[data-do=stores]')!.getAttribute('aria-expanded'), e.querySelector('.stock')?.scrollTop, e.getBoundingClientRect().right]);
-    for (const folded of [false, true]) {
+    for (const [folded, cross] of [[false, true], [true, false], [false, false]]) {
       if (folded) await key('stores');
       await list.evaluate((e) => e.querySelector('.stock')?.scrollTo(0, 20));
       const before = await state();
@@ -129,9 +129,18 @@ try {
         return [[0, 0], [-20, 0], [20, 0], [0, -20], [0, 20]].map(([dx, dy]) => (document.elementFromPoint(x + dx, y + dy) as HTMLElement).dataset.surface);
       }, room.id);
       assert.deepEqual(seen, Array(5).fill('map'), `${room.type} at ${Math.round(room.x)},${Math.round(room.y)} is covered`);
-      await look('room' + (folded ? '-folded' : ''), 'close');
-      await key('close');
+      if (cross) await look('room', 'close');
+      if (cross) await key('close');
+      // Or a tap on the sky beside it. A rock there opens its own panel, so the next place is tried.
+      else
+        for (const [x, y] of [[0.3, 0.2], [0.2, 0.8], [0.4, 0.75], [0.35, 0.25], [0.15, 0.6]]) {
+          await p.evaluate(() => window.watchBelt.lookAt(undefined, 9));
+          await p.touchscreen.tap(area.left + 55 + x * (edge - area.left), y * h);
+          await p.waitForTimeout(300);
+          if (!(await p.locator('.sheet').count())) break;
+        }
       await p.locator('.sheet').waitFor({ state: 'hidden' });
+      await shot(p, `resources-${engine.name()}-${w}-after-${folded ? 'folded' : cross ? 'cross' : 'sky'}`);
       assert.deepEqual(await state(), before, 'the list is as it was');
       if (folded) await key('stores');
     }

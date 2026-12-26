@@ -2,6 +2,7 @@
  *
  * `see` has to be in sight without scrolling, `order` is the order from top to bottom. Then every button
  * that was moved is used, and the order it sends is read. Both engines, three phone sizes.
+ * No panel shares the map with the list of what the player owns, and that list is there again afterwards.
  * BEFORE=1 only takes the pictures, for older versions. BELT_SHOTS keeps pictures. */
 import { chromium, webkit, type Page } from 'playwright-core';
 import assert from 'node:assert/strict';
@@ -105,6 +106,7 @@ async function play(p: Page, name: string, use: boolean, small: boolean) {
     { name: 'builder-part', open: async () => (await key('construction'), await key('build'), await reveal(p, 'category:Industry'), await key('partInfo:fab1')), see: ['.does', '.stats', doing('use:fab1')], order: ['.does', '.stats', '.materials'] },
   ];
   const wrong: string[] = [];
+  const list = () => p.locator('.stores').isVisible();
   for (const { name: scene, open, see = [], order = [], root = '.sheet' } of panels) {
     if (process.env.PANEL && !scene.startsWith(process.env.PANEL)) continue;
     try {
@@ -117,6 +119,7 @@ async function play(p: Page, name: string, use: boolean, small: boolean) {
     }
     await shot(p, name + '-' + scene);
     if (!old) {
+      if (root === '.sheet' && (await p.locator('.trading-floor').isHidden()) && (await list())) wrong.push(scene + ' leaves the list of goods on the map');
       const spots = async (what: string) => {
         const el = p.locator(root).first().locator(what).first();
         if (!(await el.count())) return undefined;
@@ -148,6 +151,7 @@ async function play(p: Page, name: string, use: boolean, small: boolean) {
     if (scene === 'hold') await key('resume');
     for (let i = 0; i < 4; i++)
       for (const back of ['close', 'leaveMarket', 'leaveGrid']) if (await action(p, back).isVisible()) await key(back);
+    if (!old && !(await list())) wrong.push('no list of goods after ' + scene);
   }
   assert.deepEqual(wrong, [], name);
   if (old || !use) return;
