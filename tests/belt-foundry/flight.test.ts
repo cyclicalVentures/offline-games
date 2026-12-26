@@ -6,7 +6,7 @@ import { perform } from '../../src/games/belt-foundry/core/orders';
 import { PASS, REST } from '../../src/games/belt-foundry/core/rules';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
-import { SHIPS, WAYS, middle, settle, still, type Leg } from './flight-lab';
+import { LOPSIDED, SHIPS, WAYS, middle, settle, still, type Leg } from './flight-lab';
 
 /** Short hops, slides, a turn on the spot, half turns and long flights. */
 const ORDERS: Leg[] = [
@@ -55,6 +55,25 @@ describe('a ship sent to a place', () => {
     order(state, { ship: hull.id, x: -5 * CELL, y: 300 * CELL, heading: 0, queue: false });
     run(state, 400);
     expect(distance(hull.x, hull.y, -5 * CELL, 300 * CELL)).toBeLessThan(CELL);
+  });
+});
+
+describe('a ship that hardly flies straight or hardly turns', () => {
+  /** Single places and whole routes, near and far. All of them had a ship that never got there. */
+  const routes: Record<string, Leg[]> = {
+    ahead: [{ x: 90, y: -30, deg: null }],
+    behind: [{ x: -40, y: 10, deg: 180 }],
+    beside: [{ x: 0, y: 60, deg: 90 }],
+    'close beside': [{ x: 22, y: 36, deg: null }],
+    ...WAYS,
+  };
+  it.each(Object.keys(LOPSIDED))('gets everywhere and does not fly round a point: %s', (kind) => {
+    for (const [name, legs] of Object.entries(routes)) {
+      const flight = settle(kind, legs, { most: 150 });
+      expect(flight.time, `${kind}, ${name}`).not.toBeNull();
+      expect(flight.off, `${kind}, ${name}`).toBeLessThanOrEqual(0.36);
+      expect(flight.passed, `${kind}, ${name}`).toHaveLength(legs.length);
+    }
   });
 });
 

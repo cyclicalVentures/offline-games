@@ -117,7 +117,23 @@ export interface Clean {
   turn: number;
   /** The same when it may be pushed to the side meanwhile, but not ahead or astern. */
   swerve: number;
+  /**
+   * How far beside its nose a lopsided ship pushes best without turning, in
+   * heading units. Its big thruster turns it, and what holds against that
+   * pushes it to the side. Everything together still goes one way, only not
+   * where the nose points. 0 for a ship that pushes well straight ahead.
+   */
+  slant: number;
 }
+/** It counts as lopsided when it can use less than this share of its push ahead without turning. */
+const LOPSIDED = 0.7;
+/** The slants it looks at are this far apart, and go this many steps to either side. */
+const SLANT = { step: TURN / 64, most: 8 };
+/** This near to a point, and with the nose this far off, a ship that flies or turns badly first turns without moving. */
+const STEADY = {
+  lopsided: { far: 40 * CELL, off: TURN / 24 },
+  slow: { far: 30 * CELL, off: TURN / 12 },
+};
 const cleans = new WeakMap<Hull, { revision: number; by: Map<string, Clean> }>();
 export function cleanOf(hull: Hull, { mass }: Handling): Clean {
   let old = cleans.get(hull);
@@ -135,10 +151,29 @@ export function cleanOf(hull: Hull, { mass }: Handling): Clean {
       push: [most(acts, 1, 0, 0), most(acts, 0, 1, 0), most(acts, -1, 0, 0), most(acts, 0, -1, 0)].map((n) => n * CELL * empty.mass),
       turn: turn(acts) * empty.mass,
       swerve: turn(acts.map((a) => ({ ...a, y: 0 }))) * empty.mass,
+      slant: slantOf(acts, empty.ahead / CELL),
     };
     old.by.set(key, clean);
   }
-  return { push: clean.push.map((n) => n / mass), turn: clean.turn / mass, swerve: clean.swerve / mass };
+  return { push: clean.push.map((n) => n / mass), turn: clean.turn / mass, swerve: clean.swerve / mass, slant: clean.slant };
+}
+function slantOf(acts: readonly Act[], ahead: number): number {
+  const straight = most(acts, 1, 0, 0);
+  if (straight >= ahead * LOPSIDED) return 0;
+  let slant = 0,
+    // A little more is not worth flying askew.
+    best = straight * 1.2;
+  for (let i = -SLANT.most; i <= SLANT.most; i++) {
+    const way = i * SLANT.step,
+      cos = cosine(way),
+      sin = sine(way);
+    const push = most(acts.map((a) => ({ ...a, x: a.x * cos + a.y * sin, y: a.y * cos - a.x * sin })), 1, 0, 0);
+    if (push > best) {
+      best = push;
+      slant = way;
+    }
+  }
+  return slant;
 }
 /**
  * The most that all of them together give in one direction (push ahead, push
@@ -501,12 +536,17 @@ function cruise(
     ay = (uy * pace - hull.vy) / 0.8 + hull.vy / DRAG - uy * less;
   // The nose points at the goal, or straight away from it to brake, leaning against what leads aside.
   const lean = Math.max(6 * CELL, Math.abs(closing)) * (point.braking ? -1 : 1);
-  let heading = headingTo(ux * lean + uy * aside, uy * lean - ux * aside);
+  // A lopsided ship points beside it, so that its whole push goes there.
+  const { slant } = cleanOf(hull, handling);
+  let heading = wrapHeading(headingTo(ux * lean + uy * aside, uy * lean - ux * aside) - slant);
   // A wide turn waits until the ship is slow, because its thrusters cannot brake and turn at once.
   if (final !== null && !point.braking && far < SLIDE && (Math.abs(turnBetween(hull.heading, final)) < TURN / 10 || Math.abs(closing) < 2 * CELL))
     heading = final;
   // Turning hard also pushes. With the nose far off that would carry it further the wrong way.
   const off = Math.abs(turnBetween(hull.heading, heading));
+  // Turning hard would push it aside faster than its nose follows the goal, and near one it would fly round it for ever.
+  const steady = heading === final ? null : slant ? STEADY.lopsided : slow ? STEADY.slow : null;
+  if (steady && far < steady.far && off > steady.off) return { ax, ay, heading, careful: true };
   // It turns first and pushes then.
   if (slow && off > TURN / 12) {
     const share = Math.min(1, astern / Math.max(1, distance(0, 0, ax, ay)));
