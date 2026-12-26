@@ -46,7 +46,7 @@ For working poses, use act.do only during the active interval from act.start up 
 | exchanger | cyan fins | battery | lime cell marked + |
 | radar | scanner ring | core | pink hexagonal housing |
 | nav | violet pointer | energy | bright yellow cell with a bolt |
-| powerAssembly | two red drums with a band on one foot | | |
+| powerAssembly | two red drums with a cream band on one foot | | |
 
 ## Installed modules
 
