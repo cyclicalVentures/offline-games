@@ -520,8 +520,9 @@
   color: var(--sky);
   transform: rotate(90deg);
 }
-.bf .field {
-  gap: 5px;
+.bf .field > .pick {
+  width: auto;
+  flex: 1;
 }
 .bf .chooser:not(:empty),
 .bf .save {
@@ -698,6 +699,26 @@
 .bf .turn p {
   color: var(--gold);
   font-size: 18px;
+}
+/* The card that brings two phones together again goes below the request, so that both can be read. */
+@media (orientation: portrait) {
+  .in-belt .mend {
+    align-items: end;
+  }
+  .in-belt .mend-card {
+    max-height: calc(100% - 118px);
+  }
+  [data-mending] .bf .turn {
+    justify-content: flex-start;
+    gap: 4px;
+  }
+  [data-mending] .bf .turn svg {
+    width: 64px;
+    height: 64px;
+  }
+  [data-mending] .bf .turn h2 {
+    font-size: 21px;
+  }
 }
 .bf.keyboard {
   --bottomPad: 4px;

@@ -279,19 +279,44 @@
   justify-content: space-between;
   text-align: left;
 }
+.bf .sheet .reason,
 .bf .sheet .reason p {
-  padding-top: 3px;
+  font-size: var(--size-meta);
+  line-height: 1.35;
 }
-.bf .readings {
-  font-size: var(--size-section);
+.bf .sheet .reason :is(b, p) {
+  display: inline;
+}
+.bf .sheet .reason b {
+  font-size: var(--size-body);
+  margin-right: 5px;
+}
+.bf .sheet .reason .packet {
+  width: 1.3em;
+  height: 1.3em;
+  vertical-align: -0.28em;
+}
+.bf .sheet .advanced {
+  margin-top: 4px;
+  padding-top: 9px;
+  border-top: 1px solid var(--edge);
+}
+.bf .sheet .advanced h3 {
+  color: var(--sub);
+  font-size: var(--size-meta);
+  font-weight: 600;
 }
 .bf .readings {
   gap: 4px 14px;
+  font-size: var(--size-section);
 }
-.bf .readings b {
+.bf .readings :is(span, b) {
   display: inline-flex;
   align-items: center;
   gap: 3px;
+}
+.bf .readings > span {
+  gap: 5px;
 }
 .bf .readings:empty {
   display: none;

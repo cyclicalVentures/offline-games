@@ -48,7 +48,8 @@ export async function viewport(
       };
       for (const sheet of document.styleSheets) visit(sheet.cssRules);
     }, insets);
-  if (await p.locator('.bf .hud').count())
+  // Behind another page WebKit may keep an old style for it.
+  if (await p.locator('.bf .hud:visible').count())
     await p.waitForFunction(
       (v) =>
         parseFloat(getComputedStyle(document.querySelector('.bf .hud')!).paddingLeft) ===
