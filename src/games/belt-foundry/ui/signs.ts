@@ -249,9 +249,9 @@ export function drawSigns(c: Pen, rooms: Iterable<OwnModuleView>, s: number, tur
       symbol(c, mark, color);
       c.restore();
     });
-    const noted = shown.findIndex(({ note, always }) => note && (always || s >= 30));
-    if (noted < 0) continue;
-    const { note = '', color } = shown[noted];
+    const noted = shown.findIndex(({ note, always }) => note && (always || s >= 30)),
+      note = shown[noted]?.note;
+    if (!note) continue;
     const at = place(noted);
     c.save();
     c.translate(at.x, at.y);
@@ -260,7 +260,7 @@ export function drawSigns(c: Pen, rooms: Iterable<OwnModuleView>, s: number, tur
     const w = c.measureText(note).width + 8;
     const [left, up] = beside(m, [at, ...shown.flatMap((_, i) => (i === noted ? [] : place(i)))].map((p) => ({ x: p.x / s, y: p.y / s })), s, turn, size, w);
     box(c, left - w / 2, up - 6.5, w, 13, ink, 4);
-    print(c, left, up, note, color, lettering.compact);
+    print(c, left, up, note, shown[noted].color, lettering.compact);
     c.restore();
   }
 }
