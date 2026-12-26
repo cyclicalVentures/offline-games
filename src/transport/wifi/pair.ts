@@ -1,4 +1,6 @@
-import { Turns, answerBySound, callBySound, openMicrophone, sleep, type Ear, type Talk } from './acoustic';
+import { DEFAULT_AUDIO } from '../../audio/audio-io';
+import { loadRadioSettings, saveRadioSettings } from '../../settings';
+import { Turns, answerBySound, callBySound, faintVolume, openMicrophone, sleep, type Ear, type Talk } from './acoustic';
 import { markedId } from './acoustic-message';
 import markup from './reader.html?raw';
 import { PeerSession } from './peer';
@@ -7,6 +9,17 @@ import './pair.css';
 import { authenticate, deviceKey, phones, trusted, type PairOptions } from './identity';
 import { recordWifi } from './diagnostics';
 import { soundRecovery, soundWasAllowed } from './recover';
+
+const names = (all: string[]) => (all.length < 2 ? (all[0] ?? '') : all.slice(0, -1).join(', ') + ' and ' + all.at(-1));
+/** What the player can do when the microphone does not open. */
+function microphoneProblem(error: unknown) {
+  const name = error instanceof Error ? error.name : '';
+  if (name === 'NotAllowedError')
+    return 'This phone does not let the app use the microphone. Allow it for this app or site in the phone’s settings, then tap again.';
+  if (name === 'NotReadableError') return 'Another app is using the microphone. Close it, then tap again.';
+  if (name === 'NotFoundError') return 'This phone offers no microphone.';
+  return error instanceof Error && name === 'Error' && error.message ? error.message : 'The microphone did not open.';
+}
 
 // The reader owns its camera and keeps one dialog outside the game's rendering root.
 async function reader() {
@@ -28,8 +41,8 @@ export async function pairWifi(
   d.innerHTML = `<div class="dialog-heading"><h2 id="ll-pair-title">${host ? 'Pair a phone' : 'Join over Wi-Fi'}</h2><button data-cancel>Cancel</button></div>
     <div class="ll-pair-ways"><div data-mic hidden><p data-heard role="status" hidden></p>
     <div class="ll-pair-progress" role="progressbar" aria-label="Finding the other phone" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
-    <button data-sound></button>
-    <small>For phones that have met before. The microphone is used now, and again when a link is lost. Nothing is recorded.</small></div>
+    <button data-sound></button><button data-louder hidden>Turn sound up</button>
+    <small data-why></small></div>
     <p data-note role="status"></p><canvas hidden aria-label="Wi-Fi pairing code"></canvas>
     <div class="ll-pair-actions"><button data-read>Scan code</button><button data-paste>Paste code</button></div>
     <details hidden><summary>Show pairing code</summary><textarea readonly aria-label="Outgoing pairing code"></textarea><button data-copy>Copy code</button></details>
@@ -49,7 +62,11 @@ export async function pairWifi(
   // Only phones that met before can find each other by sound.
   const friends = options?.sound ? phones().filter((p) => trusted(p.id)) : [];
   const known = friends.map((p) => p.id);
-  let acoustic = false,
+  /** The sound choice is there from the start, also on a phone that has met nobody yet. */
+  const offered = !!options?.sound;
+  let setUp = false,
+    unheard = false,
+    acoustic = false,
     caller: string | undefined,
     sound: AbortController | undefined,
     verifying = false,
@@ -105,10 +122,16 @@ export async function pairWifi(
       }
       const canRead = host ? stage === 'offer' : !peer;
       el('[data-read]').hidden = el('[data-paste]').hidden = !canRead;
-      el('[data-mic]').hidden = !(sound || canRead) || !known.length;
-      el('[data-sound]').textContent = sound ? 'Turn sound off' : 'Use sound';
+      el('[data-mic]').hidden = !(sound || free());
+      const button = el<HTMLButtonElement>('[data-sound]');
+      button.hidden = !offered;
+      button.textContent = sound ? 'Turn sound off' : known.length ? 'Use sound' : setUp ? 'Sound is set up' : 'Set up sound';
+      button.disabled = setUp && !known.length;
       heard.hidden = bar.hidden = !sound;
-      el('small').hidden = !!sound;
+      const volume = loadRadioSettings().audio.volume;
+      el('[data-louder]').hidden = !offered || !!sound || volume >= faintVolume;
+      el('[data-why]').textContent = why(volume);
+      el('[data-why]').hidden = !!sound && (!unheard || acoustic);
       const code = peer?.code ?? '';
       if (code && outgoing.value !== code) {
         outgoing.value = code;
@@ -134,6 +157,24 @@ export async function pairWifi(
                   ? 'Still waiting. If the host has a new code, cancel and join again. Otherwise have them scan this reply.'
                   : 'Show this reply to the host. Keep it open until both phones connect.'
                 : 'Opening the local connection…';
+    }
+    /** Nothing is agreed with another phone yet, so this one may still choose the other way. */
+    function free() {
+      return !peer || (!acoustic && ['gathering', 'offer', 'answer', 'failed'].includes(peer.stage));
+    }
+    function why(volume: number) {
+      if (!offered)
+        return 'Here the phones need the code. By sound they pair on the Games page, in the Wi-Fi lobby.';
+      if (sound)
+        return 'Nothing heard yet. Tap Use sound on the other phone too. Phones that never met need the code once.';
+      const met = known.length
+        ? `For phones that have met before: ${names(friends.map((p) => p.name))}. The microphone is used now, and again when a link is lost. Nothing is recorded.`
+        : setUp
+          ? 'Pair with the code now. From then on these two phones find each other by sound.'
+          : 'This phone has not met another one yet. Pair with the code this first time, then sound works too. Nothing is recorded.';
+      return volume < faintVolume
+        ? `${volume ? `Sound is turned down to ${Math.round(volume * 100)}% in Audio check.` : 'Sound is turned off in Audio check.'} ${met}`
+        : met;
     }
     function tell(text: string, progress: number) {
       if (text) heard.textContent = text;
@@ -162,9 +203,17 @@ export async function pairWifi(
       if (soundRecovery.state === 'ready') void listen(false);
     };
     async function listen(tapped: boolean) {
-      if (sound || !known.length || finished || (host ? peer && peer.stage !== 'offer' : !!peer)) return;
+      if (sound || !known.length || finished || !free()) return;
       const attempt = (sound = new AbortController());
-      let ear: Ear | undefined, limit: ReturnType<typeof setTimeout> | undefined;
+      let ear: Ear | undefined, limit: ReturnType<typeof setTimeout> | undefined, quiet: typeof limit;
+      unheard = false;
+      if (!host && peer) {
+        // The reply on the screen was for a code. This starts over.
+        const old = peer;
+        peer = undefined;
+        incoming = null;
+        old.close();
+      }
       draw();
       tell('Starting the microphone…', 0.05);
       try {
@@ -174,6 +223,10 @@ export async function pairWifi(
         });
         if (tapped) soundWasAllowed();
         limit = setTimeout(() => attempt.abort(Error('No phone answered by sound.')), 180000);
+        quiet = setTimeout(() => {
+          unheard = !acoustic;
+          draw();
+        }, 20000);
         const me = (await deviceKey()).id;
         const talk: Talk = { turns: new Turns(ear.link, attempt.signal), me, known, older: friends.some((p) => !p.sound), newer: friends.some((p) => p.sound), show: tell };
         const prepared = () => {
@@ -216,15 +269,37 @@ export async function pairWifi(
         if (host && !peer) await start();
         else draw();
         if (finished || (stopped && !(reason instanceof Error && reason.name === 'Error'))) return;
-        note.textContent =
-          (reason instanceof Error && reason.name === 'Error' ? reason.message : 'Microphone unavailable.') +
-          ' Use QR or try sound again.';
+        note.textContent = microphoneProblem(reason) + ' You can also use the code.';
       } finally {
         clearTimeout(limit);
+        clearTimeout(quiet);
         await ear?.close();
       }
     }
+    /** Nobody to call yet. Asks for the microphone now, so that sound works right after the first meeting. */
+    async function prepareSound() {
+      const button = el<HTMLButtonElement>('[data-sound]');
+      button.disabled = true;
+      try {
+        const life = new AbortController();
+        await (await openMicrophone(life.signal, () => {})).close();
+        soundWasAllowed();
+        setUp = true;
+        draw();
+      } catch (error) {
+        draw();
+        if (!finished) note.textContent = microphoneProblem(error) + ' You can pair with the code without it.';
+      }
+    }
+    el('[data-louder]').onclick = () => {
+      // Only this one number. The channel and everything else stay as the player left them.
+      const settings = loadRadioSettings();
+      settings.audio.volume = DEFAULT_AUDIO.volume;
+      saveRadioSettings(settings);
+      draw();
+    };
     el('[data-sound]').onclick = () => {
+      if (!known.length) return void prepareSound();
       if (!sound) return void listen(true);
       soundRecovery.forbid();
       sound.abort();

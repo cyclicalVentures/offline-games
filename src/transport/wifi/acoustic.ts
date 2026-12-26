@@ -1,7 +1,7 @@
 import { AcousticLink } from '../../net/acoustic-link';
 import type { Link } from '../../net/link';
 import { Radio } from '../../net/radio';
-import type { WireMode } from '../../modem/params';
+import { DEFAULT_PARAMS, type WireMode } from '../../modem/params';
 import {
   Kind,
   answer,
@@ -56,12 +56,44 @@ export interface Ear {
   close(): Promise<void>;
 }
 export type Listen = (signal: AbortSignal, interrupted: () => void, givesWay?: boolean) => Promise<Ear>;
+/** Every phone pairs on this channel, whatever Audio check or an old version saved for playing by sound. */
+const common = DEFAULT_PARAMS.carrierHz;
+/**
+ * One way to talk over the common channel, and over the one saved on this phone when that is another.
+ * Versions up to 0.13 pair on their saved channel, so a phone that was heard there gets its answer there.
+ */
+export function pairingAir(link: Pick<AcousticLink, 'send' | 'listen' | 'onFrame' | 'arriving' | 'loud'>, channels: number): Air {
+  const all = Array.from({ length: channels }, (_, i) => i);
+  let heardOn = 0,
+    heardAt = -Infinity,
+    sent = 0;
+  const air: Air = {
+    onFrame: null,
+    listen: (wanted) => link.listen(wanted.length ? all : []),
+    arriving: () => all.some((c) => link.arriving(c)),
+    loud: () => all.some((c) => link.loud(c)),
+    send(data, _channel, onStart, mode) {
+      const known = Date.now() - heardAt < 30000;
+      // Nobody heard yet: take turns, starting with the common one.
+      const channel = known ? heardOn : sent++ % channels;
+      return link.send(data, channel, onStart, mode);
+    },
+  };
+  link.onFrame = (data, channel, mode, reading) => {
+    heardOn = channel;
+    heardAt = Date.now();
+    air.onFrame?.(data, 0, mode, reading);
+  };
+  return air;
+}
+/** Sound that is turned down this far does not reach another phone. */
+export const faintVolume = 0.2;
 /** Opens the microphone until the signal aborts. It asks the browser at once, so a tap counts for it. */
 export const openMicrophone: Listen = async (signal, interrupted, givesWay = false) => {
   const radio = new Radio();
   radio.givesWay = givesWay;
   if (!radio.settings.audio.volume)
-    throw Error('The sound volume is zero. Raise it in Audio check, or use the code.');
+    throw Error('Sound is turned all the way down on this phone.');
   let link: AcousticLink | undefined;
   const close = async () => {
     signal.removeEventListener('abort', close);
@@ -78,8 +110,9 @@ export const openMicrophone: Listen = async (signal, interrupted, givesWay = fal
     await close();
     throw signal.aborted ? signal.reason : error;
   }
-  link = new AcousticLink(radio);
-  return { link, close };
+  const own = radio.settings.modem.carrierHz;
+  link = new AcousticLink(radio, own === common ? [common] : [common, own]);
+  return { link: pairingAir(link, link.supportsChannel(1) ? 2 : 1), close };
 };
 
 export interface Heard {
