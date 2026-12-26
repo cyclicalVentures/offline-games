@@ -19,9 +19,6 @@ export const STANCES = ['hold', 'defend', 'attack'] as const;
  */
 export type Stance = (typeof STANCES)[number];
 
-/** A fabricator stops at this many finished units on board unless the player says otherwise. */
-export const DEFAULT_LIMIT = 20;
-
 /**
  * Everything a player can ask for. Ships, modules, rocks and orders go by the
  * numbers in the view. The host decides every outcome and answers each command

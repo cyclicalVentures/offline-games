@@ -36,6 +36,8 @@ Since 0.15.0 every part can be painted, not only corridors and plating.
 
 ## Hold it sideways
 
+**When the ship changes while you draw.** Rooms get shot off, plans are cancelled, or an order arrives after its answer got lost. The builder then goes on from the ship as it is now and keeps what you changed: rooms you added, moved or took away. A room that is gone from the ship does not come back, and one that you already ordered is not ordered twice. The line under the title says "Ship changed · your draft is kept". Looking at the ship and going back stores no draft. If there is a draft but nothing to undo, for example after a reload, **Reset draft** is in the bottom bar in the place of Undo.
+
 An upright phone shows a turning phone and "Turn your phone sideways" over the whole game, in the menus too. The game behind it stays as it is: open panels, half typed numbers, the draft in the builder and a match that is running. Turned back, everything is where it was. An open keyboard does not count as an upright phone. The game picker, its Wi-Fi lobby and the pairing windows work both ways.
 
 When a phone of the match is missing, the card about it lies below the request, and both can be read. All its buttons work on an upright phone.

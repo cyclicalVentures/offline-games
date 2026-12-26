@@ -395,10 +395,13 @@ export function dragGrid(
     cancelAnimationFrame(rolling);
     cancelAnimationFrame(edge);
   });
+  /** Whether the hand is on something. */
+  const holding = () => !!grab;
   surface.onwheel = (e) => {
     e.preventDefault();
     cancel();
     cam.zoom(Math.exp(-e.deltaY * 0.0018), local(surface, e));
     edit.camera();
   };
+  return holding;
 }

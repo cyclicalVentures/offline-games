@@ -1,5 +1,5 @@
 import { UNARMED } from './belt-foundry/unarmed';
-import { it, expect, vi } from 'vitest';
+import { it, expect, onTestFinished, vi } from 'vitest';
 import { sample } from './belt-foundry-fixture';
 import { initial } from '../src/games/belt-foundry/ui/editor';
 import { Plan, validate, suggested, installed, rotated } from '../src/games/belt-foundry/ui/plan';
@@ -9,7 +9,9 @@ import {
   centreOf,
   inspect,
   TURN,
-    PRACTICE_STARTER,
+  MODULES,
+  PROJECT,
+  PRACTICE_STARTER,
   type OwnShipView,
 } from '../src/games/belt-foundry/shared';
 import { Lesson, firstRecipe } from '../src/games/belt-foundry/ui/lesson';
@@ -60,7 +62,7 @@ it('advances practice on deliveries, a selected recipe and real production, neve
     s = v.ships[1] as OwnShipView,
     l = new Lesson(v, s);
   v.piles = {};
-  for (let i = 0; i < 9; i++) l.next();
+  for (let i = 0; i < 11; i++) l.next();
   expect(l.phase).toBe('drill');
   expect(inspect([...PRACTICE_STARTER.modules, l.suggested!]).operational).toBe(true);
   l.update(v, s);
@@ -92,8 +94,44 @@ it('advances practice on deliveries, a selected recipe and real production, neve
   expect(l.html(v, s, false)).not.toContain('Try the beam');
 });
 
-it('teaches a recipe only if the ingredients and target allow it', () => {
+it('says first that it is about a warp drive, how one wins and how to get there', () => {
+  const kept = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v) });
+  onTestFinished(() => void vi.unstubAllGlobals());
+  const v = structuredClone(sample),
+    s = v.ships[1] as OwnShipView,
+    l = new Lesson(v, s);
+  const pages: string[] = [];
+  const points: (string | undefined)[] = [];
+  while (l.phase === 'intro') {
+    pages.push(l.html(v, s, false).replace(/<[^>]*>/g, ' '));
+    points.push(l.points);
+    // Closed and opened again on any of these pages, it goes on there.
+    l.next();
+    const again = new Lesson(v, s);
+    expect([again.phase, again.index]).toEqual([l.phase, l.index]);
+  }
+  expect(pages).toHaveLength(3);
+  const [first, race, way] = pages;
+  expect(first).toMatch(/warp drive/i);
+  expect(first).toMatch(/first .* wins/);
+  for (const t of PROJECT) expect(first.toLowerCase()).toContain(MODULES[t].name.toLowerCase());
+  expect(first).toContain('one ship');
+  // The button it talks about is the one that is marked.
+  expect(points).toEqual([undefined, 'race', undefined]);
+  expect(race).toMatch(/0\/3/);
+  expect(race).toMatch(/all three at once on one ship win/i);
+  expect(way).toMatch(/ore.*fabricators.*bots build/i);
+  expect(pages.join()).not.toMatch(/market/i);
+  // From here on it is as it was.
+  expect([l.phase, l.index]).toEqual(['tour', 0]);
+  expect(l.html(v, s, false)).toContain(MODULES.command.name);
+});
+
+it('teaches a recipe only if the ingredients are there', () => {
   expect(firstRecipe({ iron: 6 })).toBeUndefined();
   expect(firstRecipe({ iron: 6, carbon: 2 })).toBe('steel');
-  expect(firstRecipe({ steel: 20, iron: 6, carbon: 2, copper: 4 })).toBe('wire');
+  // However much there is already, the game does not stop at any number by itself.
+  expect(firstRecipe({ steel: 400, iron: 6, carbon: 2, copper: 4 })).toBe('steel');
+  expect(firstRecipe({ steel: 20, copper: 4 })).toBe('wire');
 });
