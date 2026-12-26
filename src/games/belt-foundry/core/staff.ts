@@ -47,7 +47,7 @@ export function staffScore(state: State, hull: Hull, part: Part): number | null 
     if (!inFight(state, hull)) return null;
     // An empty gun has no use for its operator until somebody brings what it needs.
     const { energy = 1, steel = 0 } = def.weapon ?? {};
-    return process.env.MODE === 'old' || part.energy >= energy && (!steel || part.input![STEEL] >= steel) ? 3500 + rank : 1000 + rank;
+    return part.energy >= energy && (!steel || part.input![STEEL] >= steel) ? 3500 + rank : 1000 + rank;
   }
   if (isProject(part.type)) return 3000 + rank;
   if (def.sight) return 600 + rank;

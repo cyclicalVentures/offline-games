@@ -20,7 +20,7 @@ import { cellUnder, find, goTo, halt, restSpot, timeTo, waysIn, worldOf } from '
 import { hasInputs } from './industry';
 import { needsOf, type Need } from './needs';
 import { drop } from './rocks';
-import { AGEING, BATCHES_KEPT, BORED, HANDLE, LINGER, MENDED_AT_ONCE, MENDING, PATIENCE } from './rules';
+import { AGEING, BATCHES_KEPT, HANDLE, MENDED_AT_ONCE, MENDING, PATIENCE } from './rules';
 import { crewOf, staffScore, vital } from './staff';
 import { accepts, put, roomFor, stackOf, take } from './store';
 import type { Act, Bot, Corp, Hull, Job, Part, Spot, State, Transfer } from './state';
@@ -379,8 +379,10 @@ export function assign(state: State, corp: Corp, hull: Hull, crew: Bot[]) {
   const prefix = hull.id + ':';
   const since = (key: string) => corp.waits[prefix + key];
   const needs = needsOf(state, corp, hull, claims);
-  const waited = needs.filter((n) => !n.sources || n.sources.length).filter((n) => state.tick - (since(n.key) ?? state.tick) >= PATIENCE);
-  staffPosts(state, hull, crew, idle, claims, needs.length, waited.filter((n) => n.urgent));
+  const urgent = needs.filter(
+    (n) => n.urgent && (!n.sources || n.sources.length) && state.tick - (since(n.key) ?? state.tick) >= PATIENCE,
+  );
+  staffPosts(state, hull, crew, idle, claims, needs.length, urgent);
   if (!idle.length) {
     // Nobody is free. What is missing still counts how long it has been waiting.
     const open = new Set(needs.map((n) => prefix + n.key));
@@ -455,6 +457,11 @@ function match(
     need.n = Math.min(need.n, room);
   }
   if (need.from) {
+    // The same goes for goods that two needs were after.
+    if (need.good !== null) {
+      need.n = Math.min(need.n, freeAt(state, corp, claims, need.from, need.good));
+      if (need.n <= 0) return null;
+    }
     const found = quickest(need.from);
     if (!found) return null;
     if (timeTo(state, found.bot.at, need.to) >= FAR && need.task !== 'collect') return null;
@@ -521,8 +528,8 @@ function between(state: State, from: Spot, to: Spot): number {
 
 /**
  * Fills the posts that matter most and frees bots whose post has nothing to do. Nobody is kept back for
- * carrying. When there are not enough bots, a room that works comes with what it urgently waits for, so
- * the room that matters least gives its operators up for that.
+ * carrying. When there are not enough bots, what rooms urgently wait for counts like a post. A machine
+ * keeps its operators until its batch is done, and another one starts only when nothing urgent is left lying.
  */
 function staffPosts(state: State, hull: Hull, crew: Bot[], idle: Bot[], claims: Claims, open: number, urgent: Need[]) {
   const wants: { part: Part; score: number }[] = [];
@@ -530,49 +537,26 @@ function staffPosts(state: State, hull: Hull, crew: Bot[], idle: Bot[], claims: 
     const score = staffScore(state, hull, part);
     if (score !== null) wants.push({ part, score });
   }
-  const MODE = process.env.MODE ?? 'p3';
   wants.sort((a, b) => b.score - a.score || a.part.id - b.part.id);
+  const waitsFor = (part: Part) => urgent.filter((n) => n.urgent === part).length;
+  const hasSomebody = (part: Part) => !!claims.posts.get(part.id)?.some((b) => b.job?.task === 'operate');
+  /** Working, about to start, and standing still for want of something. */
+  const turn = ({ part }: { part: Part }) =>
+    !part.fab || (part.fab.left && hasSomebody(part)) ? 0 : part.fab.left || hasInputs(part) ? 1 : 2;
+  const loads = [0, urgent.filter((n) => n.urgent!.fab).length, open];
+  let left = idle.length + crew.filter((b) => b.job?.task === 'operate').length;
+  left -= urgent.filter((n) => !defOf(n.urgent!).posts).length;
   const kept = new Set<number>();
-  if (MODE === 'old') {
-    const most = crew.length - Math.max(2, Math.floor(crew.length * 0.35));
-    let used = 0;
-    for (const { part } of wants) {
+  for (const now of [0, 1, 2])
+    for (const want of wants) {
+      const { part } = want;
+      if (turn(want) !== now) continue;
       const posts = defOf(part).posts!.length;
-      if (used + posts > most && !vital(part)) continue;
-      used += posts;
-      kept.add(part.id);
-    }
-  } else if (MODE === 'p3') {
-    let left = idle.length + crew.filter((b) => b.job?.task === 'operate').length;
-    left -= urgent.filter((n) => !defOf(n.urgent!).posts).length;
-    const still = ({ part }: { part: Part }) => !!part.fab && !part.fab.left && state.tick - (part.busy - LINGER) >= BORED;
-    const busy = wants.filter((w) => !still(w));
-    for (const { part } of [...busy, ...wants.filter(still)]) {
-      const posts = defOf(part).posts!.length;
-      if (posts > (still({ part }) ? left - open : left) && !vital(part)) continue;
+      if (posts > left - loads[now] && !vital(part)) continue;
       left -= posts;
+      if (!part.fab) left -= waitsFor(part);
       kept.add(part.id);
-      left -= urgent.filter((n) => n.urgent === part).length;
     }
-  } else {
-    // Machines in the middle of a batch keep their operators. Others get some only while nothing urgent waits.
-    let left = idle.length + crew.filter((b) => b.job?.task === 'operate').length;
-    left -= urgent.filter((n) => !defOf(n.urgent!).posts).length;
-    const mine = (part: Part) => (claims.posts.get(part.id) ?? []).some((b) => b.job?.task === 'operate');
-    const runs = ({ part }: { part: Part }) => !part.fab || (part.fab.left > 0 && mine(part));
-    const ready = ({ part }: { part: Part }) => !!part.fab && (part.fab.left > 0 || hasInputs(part));
-    const first = wants.filter(runs), next = wants.filter((w) => !runs(w) && ready(w)), rest = wants.filter((w) => !runs(w) && !ready(w));
-    const waits = urgent.filter((n) => n.urgent!.fab).length;
-    for (const w of [...first, ...next, ...rest]) {
-      const { part } = w;
-      const posts = defOf(part).posts!.length;
-      const spare = runs(w) ? left : MODE === 'n1' ? (ready(w) ? left : left - open) : ready(w) ? left - waits : left - open;
-      if (posts > spare && !vital(part)) continue;
-      left -= posts;
-      kept.add(part.id);
-      if (!part.fab) left -= urgent.filter((n) => n.urgent === part).length;
-    }
-  }
   for (const bot of crew) {
     const { job } = bot;
     if (job?.task !== 'operate') continue;

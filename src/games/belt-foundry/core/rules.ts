@@ -16,12 +16,10 @@ export const LEG = ticks(1.5);
 export const RANK = { low: -300, medium: 0, high: 300 } as const;
 /** A request that waits gains this much each second, up to a point. */
 export const AGEING = { each: 12, most: 420 };
-/** A room that works waits this long for something it is about to run out of. Then a bot leaves a post that matters less. */
-export const PATIENCE = ticks(+(process.env.PAT ?? 3));
-/** Operators of a room that has nothing to work with help to carry after this long. */
-export const BORED = ticks(+(process.env.BORED ?? 1.5));
+/** After this long, what a room is about to run out of counts like a post that has to be filled. */
+export const PATIENCE = ticks(3);
 /** Below this share of its store a room is about to run out of energy. */
-export const LOW = +(process.env.LOW ?? 0.25);
+export const LOW = 0.25;
 /** Operators stay this long after their module last had something to do. */
 export const LINGER = ticks(8);
 /** Ticks of work for each point of strength a bot gives back to a damaged module, and how many in one go. */
@@ -204,4 +202,4 @@ export const CONTRACTS = {
 };
 
 /** Bump with any change that makes the same commands lead to another match. */
-export const RULES_VERSION = 14;
+export const RULES_VERSION = 15;

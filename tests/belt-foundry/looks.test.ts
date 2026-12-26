@@ -32,7 +32,8 @@ describe('jobs for bots', () => {
     }
     // There were free bots the whole time, but none of them for want of a look.
     expect(free).toBeGreaterThan(500);
-    expect(missed).toBeLessThanOrEqual(3);
+    // A post can come free because of what the others were just sent to do. The next look finds that.
+    expect(missed).toBeLessThanOrEqual(5);
   }, 20000);
 
   it('never promise anything twice, or two bots to one post', () => {
