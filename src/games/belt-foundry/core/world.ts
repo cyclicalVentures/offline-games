@@ -98,17 +98,9 @@ function draft(streams: Streams, seats: number, people: number, plan: MapPlan): 
   });
   const stations: World['stations'] = [];
   if (plan.stations) {
-    const { ring, safe, turn, in: where } = plan.stations;
-    const half = Math.round(TURN / 2 / seats);
-    const angles = Array.from({ length: seats }, (_, i) => start + Math.round((i * TURN) / seats));
-    const list =
-      where === 'one'
-        ? [angles[0] + half]
-        : half > turn
-          ? angles.flatMap((a) => [a - turn, a + turn])
-          : angles.filter((_, i) => where === 'gaps' || seats % 2 || i % 2).map((a) => a + half);
-    for (const a of list) {
-      const angle = wrapHeading(a);
+    const { ring, safe, turn } = plan.stations;
+    for (const side of [0, TURN / 2]) {
+      const angle = wrapHeading(start + Math.round(turn[seats] * TURN) + side);
       stations.push({ x: Math.round(cosine(angle) * ring), y: Math.round(sine(angle) * ring), radius: DEPOT.radius, safe });
     }
   } else stations.push({ ...DEPOT });
@@ -154,9 +146,9 @@ function draft(streams: Streams, seats: number, people: number, plan: MapPlan): 
     /** The middle of a group, with the first start straight along the x axis. */
     const spotOf = (turn: number): Cell => {
       if (!first || !plan.stations) return { x: cosine(turn) * middle, y: sine(turn) * middle };
-      // On the way to the station on that side, a little off the straight line.
-      const { ring, turn: most } = plan.stations;
-      const to = Math.sign(turn) * Math.min(Math.round(TURN / 2 / seats), most);
+      // Beside the way to a station on that side. Not every start has one there, but every start has the same rocks.
+      const { ring } = plan.stations;
+      const to = Math.sign(turn) * Math.min(Math.round(TURN / 2 / seats), Math.round(TURN / 6));
       const way = wrapHeading(headingTo(cosine(to) * ring - plan.ring, sine(to) * ring) - Math.sign(turn) * Math.round(TURN / 24));
       return { x: plan.ring + cosine(way) * first, y: sine(way) * first };
     };
@@ -188,8 +180,9 @@ function draft(streams: Streams, seats: number, people: number, plan: MapPlan): 
           const far = between(streams, S, 0, wide * (1 + i / 20));
           x = centre.x + cosine(a) * far;
           y = centre.y + sine(a) * far;
-          const spot = at(homes[0], x, y);
-          if (clear(spot.x, spot.y, (radius * 1.3 + shell + GAP) * CELL)) break;
+          const room = (radius * 1.3 + shell + GAP) * CELL;
+          const spots = homes.map((home) => at(home, x, y));
+          if (spots.every((spot) => clear(spot.x, spot.y, room))) break;
         }
         // The same for every start, turned with it.
         homes.forEach((home, seat) => {

@@ -29,7 +29,7 @@ import { problems } from '../../src/games/belt-foundry/core/audit';
 import type { Authority } from '../../src/games/belt-foundry/net/authority';
 import { openTable } from '../../src/games/belt-foundry/net/fixture';
 import { runWorld } from '../../src/games/belt-foundry/core/world';
-import { Scene, UNARMED, at } from './scene';
+import { ONE_STATION, Scene, UNARMED, at } from './scene';
 
 vi.setConfig({ testTimeout: 180_000 });
 
@@ -63,25 +63,61 @@ describe.each(tables)('the map for %i people and %i rivals', (people, rivals) =>
       world.zones.forEach((zone, i) => {
         expect(zone.radius).toBe(MAP.zone);
         expect(apart(zone, MIDDLE)).toBeCloseTo(MAP.ring / CELL, 0);
-        for (const station of world.stations) expect(apart(zone, station)).toBeGreaterThan((zone.radius + station.safe) / CELL + 150);
+        for (const station of world.stations) expect(apart(zone, station)).toBeGreaterThan((zone.radius + station.safe) / CELL + 140);
         for (const other of world.zones.slice(0, i)) expect(apart(zone, other)).toBeGreaterThan((2 * zone.radius) / CELL + 180);
       });
     }
   });
 
-  it('has a station as near to one start as to the next, and none on the ground in the middle', () => {
+  it('has two stations opposite each other, and nobody has to go through the middle to get to one', () => {
     for (const { world } of matches) {
       const { stations, zones } = world;
-      // One in every second gap between two starts. With an odd number that does not come out even, so there is one in each.
-      expect(stations).toHaveLength(seats < 3 ? 2 * seats : seats % 2 ? seats : seats / 2);
-      const nearest = zones.map((zone) => Math.min(...stations.map((s) => apart(zone, s))));
-      for (const far of nearest) expect(far).toBeCloseTo(nearest[0], 0);
-      stations.forEach((station, i) => {
-        // Nobody has to go through the middle to get there, and it is not protected as far as that.
-        expect(apart(station, MIDDLE) - station.safe / CELL).toBeGreaterThan(MAP.middle!.reach / CELL + 50);
-        for (const other of stations.slice(0, i)) expect(apart(station, other)).toBeGreaterThan((2 * station.safe) / CELL + 50);
-      });
+      expect(stations).toHaveLength(2);
+      expect(apart(stations[0], stations[1])).toBeCloseTo((2 * MAP.stations!.ring) / CELL, 0);
+      expect(apart({ x: stations[0].x + stations[1].x, y: stations[0].y + stations[1].y }, MIDDLE)).toBeLessThan(0.01);
+      expect(MAP.stations!.ring - MAP.stations!.safe).toBeGreaterThan(MAP.middle!.reach + 50 * CELL);
+      for (const zone of zones) {
+        const [near] = [...stations].sort((a, b) => apart(zone, a) - apart(zone, b));
+        // Straight from the start to its nearest station, nothing comes near the bolts.
+        for (let k = 0; k <= 20; k++) {
+          const on = { x: zone.x + ((near.x - zone.x) * k) / 20, y: zone.y + ((near.y - zone.y) * k) / 20 };
+          expect(apart(on, MIDDLE)).toBeGreaterThan(MAP.quasar!.reach / CELL + 30);
+        }
+      }
     }
+  });
+
+  it('has a station as near to one start as to the next, as far as two of them allow', () => {
+    // From the least to the most, in cells, by the number of companies.
+    const ways = [[], [468, 468], [604, 604], [270, 468], [398, 398], [270, 524], [270, 468], [270, 547], [308, 503]];
+    for (const { world } of matches) {
+      const near = world.zones.map((zone) => Math.min(...world.stations.map((s) => apart(zone, s))));
+      expect([Math.min(...near), Math.max(...near)].map(Math.round)).toEqual(ways[seats]);
+      // Turned any other way, it would be more uneven, or for one or two companies no better.
+      const uneven = (turn: number) => {
+        const [first] = world.zones;
+        const base = Math.atan2(first.y, first.x) + turn;
+        const spots = [0, Math.PI].map((side) => ({ x: Math.cos(base + side) * MAP.stations!.ring, y: Math.sin(base + side) * MAP.stations!.ring }));
+        const far = world.zones.map((zone) => Math.min(...spots.map((s) => apart(zone, s))));
+        return Math.max(...far) - Math.min(...far);
+      };
+      for (let k = 0; k < 90; k++) expect(uneven((k * Math.PI) / 90)).toBeGreaterThan(Math.max(...near) - Math.min(...near) - 0.1);
+    }
+  });
+
+  it('has the same with the traders as with a single station, half of it at each', () => {
+    const one = newMatch(setup(20001, people, rivals), ONE_STATION);
+    const contracts = (s: State) => s.contracts.map(({ good, qty, price, announced, opens, closes }) => [good, qty, price, announced, opens, closes]);
+    expect(one.contracts.length).toBeGreaterThan(0);
+    matches[0].accounts.forEach((account, i) => {
+      expect(account.cash).toBe(one.accounts[i].cash);
+      GOODS.forEach((_, k) => {
+        const [here, there] = account.stock.map((stock) => stock[k]);
+        expect(here + there).toBe(one.accounts[i].stock[0][k]);
+        expect(Math.abs(here - there)).toBeLessThanOrEqual(1);
+      });
+    });
+    expect(contracts(matches[0])).toEqual(contracts(one));
   });
 
   it('keeps every rock in the belt, off the stations and on one side of each zone, with room to fly between them', () => {
