@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CELL, STARTER, TURN, explain, meets, toWorld, type Cell, type Command, type Placed } from '../../src/games/belt-foundry/shared';
+import { CELL, TURN, explain, meets, toWorld, type Cell, type Command, type Placed } from '../../src/games/belt-foundry/shared';
 import { hashOf, inventory } from '../../src/games/belt-foundry/core/audit';
 import { pour } from '../../src/games/belt-foundry/core/bag';
 import { firstOnLine } from '../../src/games/belt-foundry/core/cover';
@@ -9,10 +9,10 @@ import { cut, makeAsteroid, makeWreck, oreIn, rockCell } from '../../src/games/b
 import { rockShape } from '../../src/games/belt-foundry/core/physics';
 import type { Hull, Rock, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
-import { Scene, at, g } from './scene';
+import { Scene, at, g, UNARMED } from './scene';
 
 /** A ship without a drill, which would eat the rock. */
-const PLAIN = STARTER.modules.filter((m) => m.type !== 'drill');
+const PLAIN = UNARMED.modules.filter((m) => m.type !== 'drill');
 const armed = (...guns: Placed[]) => [
   ...PLAIN,
   at('corridor', 2, 0),

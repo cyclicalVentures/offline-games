@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CELL, STARTER, TURN, botAt, type BotView, type EventView, type View } from '../../src/games/belt-foundry/shared';
+import { CELL, TURN, botAt, type BotView, type EventView, type View } from '../../src/games/belt-foundry/shared';
 import { hashOf } from '../../src/games/belt-foundry/core/audit';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
 import { cargoOf, partCentre } from '../../src/games/belt-foundry/core/hull';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
-import { Scene, at, g } from './scene';
+import { Scene, at, g, UNARMED } from './scene';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -126,7 +126,7 @@ describe('why a module comes or goes', () => {
     const scene = new Scene({ players: 3 });
     const { state } = scene;
     const ship = (seat: number, x: number, y: number) => {
-      const hull = scene.ship(STARTER.modules, { seat });
+      const hull = scene.ship(UNARMED.modules, { seat });
       return Object.assign(hull, { x: x * CELL, y: y * CELL, heading: seat ? TURN / 2 : 0 });
     };
     const a = ship(0, 0, 330),
@@ -144,7 +144,7 @@ describe('why a module comes or goes', () => {
     expect(gone.ship).toBe(b.id);
     expect(gone.n).toBeGreaterThan(3);
     expect(state.rocks.find((r) => r.id === gone.rock)?.kind).toBe('wreck');
-    expect(a.parts.length).toBe(STARTER.modules.length);
+    expect(a.parts.length).toBe(UNARMED.modules.length);
   });
 
   it('changes nothing about the match itself, and is the same after saving', () => {

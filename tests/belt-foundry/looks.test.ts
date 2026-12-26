@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PACKET, STARTER, type Good, type Stock } from '../../src/games/belt-foundry/shared';
+import { PACKET, type Good, type Stock } from '../../src/games/belt-foundry/shared';
 import { claimsOf, takeable } from '../../src/games/belt-foundry/core/claims';
 import { crewOf } from '../../src/games/belt-foundry/core/staff';
 import { isFree } from '../../src/games/belt-foundry/core/looks';
@@ -7,7 +7,7 @@ import { planOf } from '../../src/games/belt-foundry/core/hull';
 import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
 import type { Job, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
-import { Scene, g, overlooked } from './scene';
+import { Scene, g, overlooked, UNARMED } from './scene';
 
 const ORE: Stock = { iron: 80, copper: 60, silica: 40, ice: 20, carbon: 60 };
 /** A ship with four fabricators and twenty bots that all have plenty to do. */
@@ -15,7 +15,7 @@ function works() {
   const scene = new Scene();
   const { state } = scene;
   // Far from the starting ship, so that the two have nothing to do with each other.
-  const hull = scene.ship([...STARTER.modules, ...GROWTH.slice(0, 11).flatMap((s) => s.modules)], { dy: 120, cargo: ORE });
+  const hull = scene.ship([...UNARMED.modules, ...GROWTH.slice(0, 11).flatMap((s) => s.modules)], { dy: 120, cargo: ORE });
   const goods: Good[] = ['steel', 'wire', 'polymer', 'wafer'];
   hull.parts.filter((p) => p.fab).forEach((p, i) => (p.fab!.good = g(goods[i])));
   return { scene, state, hull };

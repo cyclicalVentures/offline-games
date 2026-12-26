@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LIMIT, PRACTICE_STARTER, STARTER, materialsFor, bomOf } from '../../src/games/belt-foundry/shared';
-import { Scene, at } from './scene';
+import { DEFAULT_LIMIT, PRACTICE_STARTER, materialsFor, bomOf } from '../../src/games/belt-foundry/shared';
+import { Scene, at, UNARMED } from './scene';
 
 describe('practice', () => {
   it('can be played from the unbuilt drill to the first steel', () => {
@@ -8,9 +8,9 @@ describe('practice', () => {
     const hull = scene.hull();
     expect(scene.view().practice).toBe(true);
     expect(hull.parts.some((p) => p.type === 'drill')).toBe(false);
-    expect(PRACTICE_STARTER.modules.length).toBeLessThan(STARTER.modules.length);
+    expect(PRACTICE_STARTER.modules.length).toBeLessThan(UNARMED.modules.length);
     // The drill goes where the starter has it. Everything it needs is on board.
-    const drill = STARTER.modules.find((m) => m.type === 'drill')!;
+    const drill = UNARMED.modules.find((m) => m.type === 'drill')!;
     expect(materialsFor(scene.view(), hull.id, bomOf('drill', scene.state.project)).every((m) => !m.missing)).toBe(true);
     expect(scene.add(hull, drill)).toMatchObject({ ok: true, made: { ghosts: [] } });
 

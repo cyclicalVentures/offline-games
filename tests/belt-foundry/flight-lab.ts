@@ -2,7 +2,8 @@
  * Flies ships to poses and through waypoints and writes down how they get there.
  *   npx tsx tests/belt-foundry/flight-lab.ts [--ship name] [--trace name:order]
  */
-import { CELL, TURN, STARTER, distance, toWorld, turnBetween, type Placed, type Pose } from '../../src/games/belt-foundry/shared';
+import { UNARMED } from './unarmed';
+import { CELL, TURN, distance, toWorld, turnBetween, type Placed, type Pose } from '../../src/games/belt-foundry/shared';
 import { newMatch, assemble } from '../../src/games/belt-foundry/core/match';
 import { perform } from '../../src/games/belt-foundry/core/orders';
 import { step } from '../../src/games/belt-foundry/core/step';
@@ -10,17 +11,17 @@ import { handlingNow } from '../../src/games/belt-foundry/core/flight';
 import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 
-const without = (x: number, y: number) => STARTER.modules.filter((m) => !(m.x === x && m.y === y));
+const without = (x: number, y: number) => UNARMED.modules.filter((m) => !(m.x === x && m.y === y));
 
 /** Ships that fly differently: as built, lopsided, weak, loaded, and with a thruster that runs dry. */
-const grown = [...STARTER.modules, ...GROWTH.filter((s) => !/^(warp|manifold)/.test(s.name)).flatMap((s) => s.modules)];
+const grown = [...UNARMED.modules, ...GROWTH.filter((s) => !/^(warp|manifold)/.test(s.name)).flatMap((s) => s.modules)];
 export const SHIPS: Record<string, { modules: readonly Placed[]; load?: number; poor?: boolean }> = {
-  starter: { modules: STARTER.modules },
-  loaded: { modules: STARTER.modules, load: 1 },
+  starter: { modules: UNARMED.modules },
+  loaded: { modules: UNARMED.modules, load: 1 },
   left: { modules: without(-7, 2) },
   right: { modules: without(-7, -2) },
   'left loaded': { modules: without(-7, 2), load: 1 },
-  poor: { modules: STARTER.modules, poor: true },
+  poor: { modules: UNARMED.modules, poor: true },
   grown: { modules: grown },
   'grown weak': { modules: grown.filter((m) => m.type !== 'thruster' || m.y === 3), load: 1 },
   'poor left': { modules: without(-7, 2), poor: true },

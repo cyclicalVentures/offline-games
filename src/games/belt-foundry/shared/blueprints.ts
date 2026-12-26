@@ -7,7 +7,7 @@ const walk = (y: number, from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => put('corridor', from + i, y));
 
 /**
- * Everyone starts with this ship. It faces right: drill in front, thrusters
+ * Everyone starts with this ship. It faces right: drill and a light beam in front, thrusters
  * behind and far apart, so that together they can turn it on the spot.
  */
 export const STARTER: Blueprint = {
@@ -23,8 +23,9 @@ export const STARTER: Blueprint = {
     put('storage', -2, 1),
     put('airlock', 1, 1, 1),
     put('drill', 2, -1),
-    put('plating', 1, -1),
-    put('wedge', 1, -2),
+    // A light beam beside the drill, and the corridor its bot comes by.
+    put('corridor', 1, -1),
+    put('beam', 1, -2),
     put('wedge', 2, 1),
     put('wedge', -6, -1, 2),
     put('wedge', -6, 1, 2),

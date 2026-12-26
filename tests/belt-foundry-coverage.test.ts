@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_ROUND, BARE_SIGHT, CELL, MODULES, STARTER, reachOf, turnBetween, headingTo, type Cell, type Placed } from '../src/games/belt-foundry/shared';
+import { ALL_ROUND, BARE_SIGHT, CELL, MODULES, reachOf, turnBetween, headingTo, type Cell, type Placed } from '../src/games/belt-foundry/shared';
 import { edgeOf, zonesOf, type Zone } from '../src/games/belt-foundry/ui/coverage';
-import { at } from './belt-foundry/scene';
+import { at, UNARMED } from './belt-foundry/scene';
 
 const middle = { x: 0, y: 0 };
 const inside = (z: Zone, p: Cell) =>
@@ -66,7 +66,7 @@ describe('the lines around a ship', () => {
   });
   it('show how far the ship sees by the best that works, like the match does', () => {
     const sight = (rooms: Parameters<typeof zonesOf>[0]) => zonesOf(rooms, middle).filter((z) => z.kind === 'sight').map((z) => [z.radius, z.down]);
-    const command = own(STARTER.modules.find((m) => m.type === 'command')!);
+    const command = own(UNARMED.modules.find((m) => m.type === 'command')!);
     const [near, far] = [MODULES.command.sight! / CELL, MODULES.radar.sight! / CELL];
     expect(sight([command])).toEqual([[near, false]]);
     expect(sight([command, own(at('radar', 5, 5))])).toEqual([[far, false]]);

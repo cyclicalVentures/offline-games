@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { MODULES, PACKET, RECIPES, STARTER, inspect, type ModuleDef, type Placed } from '../../src/games/belt-foundry/shared';
+import { MODULES, PACKET, RECIPES, inspect, type ModuleDef, type Placed } from '../../src/games/belt-foundry/shared';
 import { hashOf } from '../../src/games/belt-foundry/core/audit';
 import { defOf, energyRoom, planOf } from '../../src/games/belt-foundry/core/hull';
 import { crewOf } from '../../src/games/belt-foundry/core/staff';
 import type { Bot, Hull, Part, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
-import { Scene, at, g } from './scene';
+import { Scene, at, g, UNARMED } from './scene';
 
 const FULL = MODULES.batteryRoom.battery!.store;
 const row = (x: number, n: number, y = 0) => Array.from({ length: n }, (_, i) => at('corridor', x + i, y));
@@ -245,7 +245,7 @@ describe('A battery room', () => {
   });
 
   it('costs about as much as a reactor and is not on the first ship', () => {
-    expect(STARTER.modules.some((m) => m.type === 'batteryRoom')).toBe(false);
+    expect(UNARMED.modules.some((m) => m.type === 'batteryRoom')).toBe(false);
     expect(Object.keys(MODULES.batteryRoom.bom).every((good) => good in RECIPES)).toBe(true);
   });
 });

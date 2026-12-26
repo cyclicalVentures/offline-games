@@ -1,12 +1,13 @@
 /** Test profile only. Puts one ship into a saved solo match that lacks a
  * different thing in almost every room. The host's own rules decide what is
  * missing, and the game goes on from there by itself. */
+import { UNARMED } from './belt-foundry/unarmed';
 import { GROWTH } from '../src/games/belt-foundry/core/rivals/growth';
 import { assemble } from '../src/games/belt-foundry/core/match';
 import { put } from '../src/games/belt-foundry/core/store';
 import { Authority } from '../src/games/belt-foundry/net/authority';
 import { BrowserStore } from '../src/games/belt-foundry/net/store';
-import { GOODS, STARTER, type Good, type Placed } from '../src/games/belt-foundry/shared';
+import { GOODS, type Good, type Placed } from '../src/games/belt-foundry/shared';
 
 const at = (type: Placed['type'], x: number, y: number, rot: Placed['rot'] = 0): Placed => ({ type, x, y, rot });
 
@@ -24,7 +25,7 @@ export async function saveShortages(dark: boolean) {
     const steps = GROWTH.slice(0, 13).filter((s) => s.name !== 'more bunks');
     const hall = GROWTH.find((s) => s.name === 'more bunks')!.modules.filter((m) => m.type === 'corridor');
     const modules = [
-      ...STARTER.modules.filter((m) => m.type !== 'wedge' || m.x !== 2),
+      ...UNARMED.modules.filter((m) => m.type !== 'wedge' || m.x !== 2),
       at('corridor', 2, 1),
       ...hall,
       ...steps.flatMap((s) => s.modules),

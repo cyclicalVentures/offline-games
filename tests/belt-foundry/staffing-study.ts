@@ -5,12 +5,12 @@
  *   npx tsx tests/belt-foundry/staffing-study.ts [--only mining] [--json file]
  */
 import { writeFileSync } from 'node:fs';
-import { CELL, GOODS, MADE, MODULES, RECIPES, STARTER, type MadeGood, type ModuleType, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
+import { CELL, GOODS, MADE, MODULES, RECIPES, type MadeGood, type ModuleType, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
 import { crewOf, staffed } from '../../src/games/belt-foundry/core/staff';
 import { put, stored } from '../../src/games/belt-foundry/core/store';
 import { takeFrom } from '../../src/games/belt-foundry/core/crew';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
-import { Scene, at } from './scene';
+import { Scene, at, UNARMED } from './scene';
 
 const option = (name: string) => {
   const i = process.argv.indexOf('--' + name);
@@ -62,14 +62,14 @@ const cases: Case[] = [
   { name: 'assembly 4, 10 bots', design: hall(many('fab2', 4)), recipe: 'motor', cargo: feed('motor', 24) },
   { name: 'assembly 4, 20 bots', design: hall(many('fab2', 4), { quarters: 2 }), recipe: 'motor', cargo: feed('motor', 24) },
   { name: 'little power, 6 fabricators, 20 bots', design: hall(many('fab2', 6), { quarters: 2, stores: 3 }), recipe: 'truss', cargo: feed('truss', 40), drained: true },
-  { name: 'mining, first ship', design: [...STARTER.modules], mine: true },
+  { name: 'mining, first ship', design: [...UNARMED.modules], mine: true },
   { name: 'flying, 6 thrusters, 10 bots', design: hall(many('fab1', 1), { thrusters: 4 }), fly: true },
   { name: 'fight, 4 cannons, 10 bots', design: hall(many('cannon', 4)), fight: true, cargo: { steel: 200 } },
   { name: 'fight, 9 light beams, 10 bots', design: hall(many('beam', 9)), fight: true, cargo: { steel: 40 } },
   { name: 'fight, 4 heavy cannons, 10 bots', design: hall(many('heavyCannon', 4)), fight: true, cargo: { steel: 200 } },
   { name: 'fight, 4 heavy beams, 20 bots', design: hall(many('heavyBeam', 4), { quarters: 2, reactors: 2 }), fight: true, cargo: { steel: 40 } },
   { name: 'fight and factory, 10 bots', design: hall([...many('cannon', 3), ...many('fab1', 3)]), fight: true, recipe: 'wire', cargo: { steel: 120, copper: 100 } },
-  { name: 'idle, first ship', design: [...STARTER.modules], cargo: {} },
+  { name: 'idle, first ship', design: [...UNARMED.modules], cargo: {} },
 ];
 
 function run({ name, design, cargo, recipe, mine, fly, fight, drained, seconds = +(option('seconds') || 90) }: Case) {
@@ -91,7 +91,7 @@ function run({ name, design, cargo, recipe, mine, fly, fight, drained, seconds =
   let target: Hull | undefined;
   if (fight) {
     // In open space, in front of an unarmed ship that never breaks.
-    target = scene.ship(STARTER.modules, { seat: 1 });
+    target = scene.ship(UNARMED.modules, { seat: 1 });
     Object.assign(hull, { x: 0, y: 300 * CELL });
     Object.assign(target, { x: 0, y: 274 * CELL });
     for (const h of state.hulls) h.stance = 'hold';

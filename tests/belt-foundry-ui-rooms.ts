@@ -1,19 +1,20 @@
 /** Test profile only. Puts one middle-sized ship with every kind of join, armor,
  * a damaged room and a part no bot can walk to into a saved solo match, and a
  * rival's ship beside it. The game goes on from there by itself. */
+import { UNARMED } from './belt-foundry/unarmed';
 import { GROWTH } from '../src/games/belt-foundry/core/rivals/growth';
 import { GUARD } from '../src/games/belt-foundry/core/rivals/guard';
 import { assemble } from '../src/games/belt-foundry/core/match';
 import { defOf } from '../src/games/belt-foundry/core/hull';
 import { Authority } from '../src/games/belt-foundry/net/authority';
 import { BrowserStore } from '../src/games/belt-foundry/net/store';
-import { CELL, GOODS, STARTER, type Good, type Placed } from '../src/games/belt-foundry/shared';
+import { CELL, GOODS, type Good, type Placed } from '../src/games/belt-foundry/shared';
 
 const at = (type: Placed['type'], x: number, y: number, rot: Placed['rot'] = 0): Placed => ({ type, x, y, rot });
 
 /** Only armor leads to the storage room and the shield at the front, so no bot gets there. */
 export const ROOMY: readonly Placed[] = [
-  ...STARTER.modules.filter((m) => m.type !== 'wedge' || m.x !== 2),
+  ...UNARMED.modules.filter((m) => m.type !== 'wedge' || m.x !== 2),
   ...GROWTH.slice(0, 7).flatMap((s) => s.modules),
   at('corridor', -1, 5),
   at('corridor', 0, 5),
@@ -74,7 +75,7 @@ export async function saveRooms() {
 
 /** The first ship with a thruster in every direction, an angled plate in every corner, and a storage room. */
 export const EDGES: readonly Placed[] = [
-  ...STARTER.modules,
+  ...UNARMED.modules,
   ...[-5, -4, -3, -2].map((x) => at('corridor', x, 3)),
   at('corridor', -5, -3),
   at('thruster', -1, 3),

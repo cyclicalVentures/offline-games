@@ -3,8 +3,7 @@ import {
   ALL_ROUND,
   CELL,
   MODULES,
-  STARTER,
-  TURN,
+    TURN,
   reachOf,
   toRadians,
   type Command,
@@ -16,9 +15,9 @@ import { bears } from '../../src/games/belt-foundry/core/combat';
 import { muzzle, partCentre } from '../../src/games/belt-foundry/core/hull';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
-import { Scene, at } from './scene';
+import { Scene, at, UNARMED } from './scene';
 
-const PLAIN = STARTER.modules.filter((m) => m.type !== 'drill');
+const PLAIN = UNARMED.modules.filter((m) => m.type !== 'drill');
 const armed = (...guns: Placed[]) => [...PLAIN, at('corridor', 2, 0), at('corridor', 2, -1), ...guns];
 const Y = 330;
 /** Total degrees and cells. Kenneth chose the ranges: shells fly a little farther than beams reach. */

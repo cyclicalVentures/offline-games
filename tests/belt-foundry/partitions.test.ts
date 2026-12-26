@@ -7,7 +7,7 @@ import {
   MODULE_TYPES,
   PRACTICE_STARTER,
   STARTER,
-  STEPS,
+    STEPS,
   cellsOf,
   doorsOf,
   inspect,
@@ -26,7 +26,7 @@ import { FLOOR, HALL, STORE } from '../../src/games/belt-foundry/ui/metal';
 import { GAP, areasOf, doorway, partitions, type Wall } from '../../src/games/belt-foundry/ui/partitions';
 import { hasCutOff, regionsOf } from '../../src/games/belt-foundry/ui/paths';
 import { ROOMY } from '../belt-foundry-ui-rooms';
-import { Scene, at } from './scene';
+import { Scene, at, UNARMED } from './scene';
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -60,6 +60,7 @@ function scatter(seed: number, clash: boolean): Placed[] {
 }
 const KNOWN: [string, readonly Placed[]][] = [
   ['starter', STARTER.modules],
+  ['unarmed', UNARMED.modules],
   ['practice', PRACTICE_STARTER.modules],
   ['rival guard', GUARD.modules],
   ['test ship', ROOMY],
@@ -165,7 +166,7 @@ describe('real bots', () => {
     const cargo = { iron: 80, copper: 60, silica: 40, ice: 20, carbon: 60 };
     const recipes: Good[] = ['steel', 'wire', 'polymer', 'wafer'];
     const ships = [
-      scene.ship([...STARTER.modules, ...GROWTH.slice(0, 13).flatMap((s) => s.modules)], { dy: 120, cargo }),
+      scene.ship([...UNARMED.modules, ...GROWTH.slice(0, 13).flatMap((s) => s.modules)], { dy: 120, cargo }),
       scene.ship(ROOMY, { dy: -120, cargo }),
       scene.ship(GUARD.modules, { dy: 240, cargo }),
     ];
@@ -265,8 +266,8 @@ describe('areas bots can walk about in', () => {
     for (const seed of TRIES) walkable('random ' + seed, scatter(seed, false));
   });
   it('fall apart where a corridor goes missing', () => {
-    expect(areasOf(STARTER.modules)).toHaveLength(1);
-    const cut = STARTER.modules.filter((m) => m.type !== 'corridor' || m.y || m.x !== -5);
+    expect(areasOf(UNARMED.modules)).toHaveLength(1);
+    const cut = UNARMED.modules.filter((m) => m.type !== 'corridor' || m.y || m.x !== -5);
     const areas = walkable('cut', cut);
     expect(areas.filter((a) => a.main)).toHaveLength(1);
     expect(areas.length).toBeGreaterThan(1);

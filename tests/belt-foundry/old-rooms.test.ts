@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest';
-import { STARTER, inspect, type Placed } from '../../src/games/belt-foundry/shared';
+import { inspect, type Placed } from '../../src/games/belt-foundry/shared';
 import { problems } from '../../src/games/belt-foundry/core/audit';
 import { newMind } from '../../src/games/belt-foundry/core/rivals';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
-import { Scene, at } from './scene';
+import { Scene, at, UNARMED } from './scene';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -11,7 +11,7 @@ const row = (y: number, from: number, to: number) => Array.from({ length: to - f
 const column = (x: number, from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => at('corridor', x, from + i));
 /** A ship as rivals built it until 0.11.0, when bots could walk from room to room. */
 const OLD: Placed[] = [
-  ...STARTER.modules,
+  ...UNARMED.modules,
   ...column(-5, -3, -3), ...column(-5, 3, 6), ...row(-5, -4, 1), ...row(5, -4, 1),
   at('fab1', -4, 3), at('fab1', -2, 3), at('fab2', -4, 6), at('fab3', -1, 6),
   at('storage', -4, -4), at('storage', -1, -7), at('quarters', -4, -7), at('reactor', -1, -4),

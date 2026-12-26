@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { CELL, MODULES, RECIPES, STARTER, TICK_RATE, distance, inspect, type MadeGood, type Placed } from '../../src/games/belt-foundry/shared';
+import { CELL, MODULES, RECIPES, TICK_RATE, distance, inspect, type MadeGood, type Placed } from '../../src/games/belt-foundry/shared';
 import { FLIGHT, HANDLE } from '../../src/games/belt-foundry/core/rules';
 import { loadOf } from '../../src/games/belt-foundry/core/hull';
 import { crewOf } from '../../src/games/belt-foundry/core/staff';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
 import { FLYING, HANDLING, ORE, botsLine, capacityOf, capacityPanel, cargoIn, fewBots, lowPower, meters, powerLine, thrustOf } from '../../src/games/belt-foundry/ui/capacity';
-import { Scene, at } from './scene';
+import { Scene, at, UNARMED } from './scene';
 
 /** A corridor with rooms on both sides: as many fabricators and quarters as asked for, enough storage and power. */
 function factory(fabs: number, quarters: number, type: 'fab1' | 'fab2' = 'fab1'): Placed[] {
@@ -36,7 +36,7 @@ const near = (guess: number, real: number) => {
 
 describe('bots and power of a design', () => {
   it('match the catalogue for the first ship', () => {
-    const c = capacityOf(STARTER.modules);
+    const c = capacityOf(UNARMED.modules);
     expect(c).toMatchObject({ bots: 10, output: 90, stored: { reactors: 1500, rooms: 1200 }, shields: [] });
     expect(c.each).toMatchObject({ work: { posts: 2, power: 3 }, mining: { posts: 3, power: 18 }, flying: { posts: 2, power: 43 } });
     expect(c.each.fight).toBeUndefined();
@@ -59,14 +59,14 @@ describe('bots and power of a design', () => {
   });
 
   it('count guns at their real rate of fire, and leave shields out because nobody can know', () => {
-    const armed = (...more: Placed[]) => capacityOf([...STARTER.modules, ...more]);
+    const armed = (...more: Placed[]) => capacityOf([...UNARMED.modules, ...more]);
     expect(armed(at('cannon', 0, 9), at('heavyBeam', 0, 11)).each.fight!.power).toBe(Math.round(3 + 5 / 2 + 110 / 3));
     const shielded = armed(at('shield', 0, 9), at('heavyShield', 0, 11), at('shield', 1, 9));
     expect(shielded.each.fight).toMatchObject({ posts: 5, power: 3 });
     expect(shielded.advised.power).toBe(43);
     expect(shielded.shields).toEqual([5, 6]);
     expect(shielded.stored.rooms).toBe(1200 + 800 + 2400 + 800);
-    expect(capacityPanel([...STARTER.modules, at('shield', 0, 9)])).toContain('take 6 energy for each damage');
+    expect(capacityPanel([...UNARMED.modules, at('shield', 0, 9)])).toContain('take 6 energy for each damage');
   });
 
   it.each([
@@ -93,7 +93,7 @@ describe('bots and power of a design', () => {
   });
 
   it('come close to a ship that mines, and rather advise a bot or two too many', () => {
-    const c = capacityOf(STARTER.modules);
+    const c = capacityOf(UNARMED.modules);
     let carrying = 0,
       power = 0;
     const maps = [2, 5, 8, 11];
@@ -117,7 +117,7 @@ describe('bots and power of a design', () => {
   });
 
   it('come close to a ship on a long way', () => {
-    const c = capacityOf(STARTER.modules);
+    const c = capacityOf(UNARMED.modules);
     const scene = new Scene();
     const hull = scene.hull();
     scene.ok({ type: 'move', ship: hull.id, x: hull.x - 500 * CELL, y: hull.y, heading: null, queue: false });
@@ -136,19 +136,19 @@ describe('bots and power of a design', () => {
     const text = capacityPanel(design);
     expect(text).toContain('With fewer bots the ship still works');
     expect(text).toContain('You can build with less.');
-    const weak = capacityOf([...STARTER.modules, ...Array.from({ length: 8 }, (_, i) => at('fab1', 20 + 2 * i, 20))]);
+    const weak = capacityOf([...UNARMED.modules, ...Array.from({ length: 8 }, (_, i) => at('fab1', 20 + 2 * i, 20))]);
     expect(weak.advised.power).toBe(3 + 8 * 12 + 40);
     expect(lowPower(weak)).toBe(true);
   });
 
   it('name rooms that bots cannot get to apart from the count', () => {
-    expect(capacityPanel(STARTER.modules)).not.toContain('cannot get to');
-    expect(capacityPanel([...STARTER.modules, at('radar', 20, 0)])).toContain('Bots cannot get to: Radar.');
+    expect(capacityPanel(UNARMED.modules)).not.toContain('cannot get to');
+    expect(capacityPanel([...UNARMED.modules, at('radar', 20, 0)])).toContain('Bots cannot get to: Radar.');
   });
 
   it('tell what a batch takes when the recipe is known', () => {
-    expect(capacityPanel(STARTER.modules)).not.toContain('Each batch');
-    const text = capacityPanel([...STARTER.modules, at('fab2', 20, 20)], new Map([[STARTER.modules.length, 'steel']]));
+    expect(capacityPanel(UNARMED.modules)).not.toContain('Each batch');
+    const text = capacityPanel([...UNARMED.modules, at('fab2', 20, 20)], new Map([[UNARMED.modules.length, 'steel']]));
     expect(text).toContain('Steel in Fabricator II: 108 energy over 6 s');
   });
 
@@ -160,7 +160,7 @@ describe('bots and power of a design', () => {
 });
 
 describe('Thrust to weight', () => {
-  const start = STARTER.modules;
+  const start = UNARMED.modules;
   const mass = (list: readonly Placed[]) => list.reduce((n, m) => n + MODULES[m.type].mass, 0);
   it('is the push of the thrusters divided by the mass, each way', () => {
     const { main, side } = MODULES.thruster.thrust!;
@@ -213,14 +213,14 @@ describe('Thrust to weight', () => {
 });
 describe('A battery room in the advice', () => {
   it('counts as an amount, never as energy each second, and as more to carry', () => {
-    const list = [...STARTER.modules, at('batteryRoom', 8, 8)];
-    const [a, b] = [capacityOf(STARTER.modules), capacityOf(list)];
+    const list = [...UNARMED.modules, at('batteryRoom', 8, 8)];
+    const [a, b] = [capacityOf(UNARMED.modules), capacityOf(list)];
     expect(b.output).toBe(a.output);
     expect(b.advised.power).toBe(a.advised.power);
     expect(b.stored.batteries).toBe(MODULES.batteryRoom.battery!.store);
     expect(b.each.work!.posts).toBe(a.each.work!.posts);
     expect(b.advised.bots).toBeGreaterThanOrEqual(a.advised.bots);
     expect(capacityPanel(list)).toContain('of it in battery rooms');
-    expect(capacityPanel(STARTER.modules)).not.toContain('battery rooms');
+    expect(capacityPanel(UNARMED.modules)).not.toContain('battery rooms');
   });
 });

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { CELL, MODULES, PACKET, STARTER, TURN, explain, type OwnModuleView } from '../../src/games/belt-foundry/shared';
+import { CELL, MODULES, PACKET, TURN, explain, type OwnModuleView } from '../../src/games/belt-foundry/shared';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 import { crewOf } from '../../src/games/belt-foundry/core/staff';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { hopeOf, signsOf } from '../../src/games/belt-foundry/ui/signs';
-import { Scene, at, overlooked } from './scene';
+import { Scene, at, overlooked, UNARMED } from './scene';
 
 /**
  * One light cannon against one light shield. The cannon, the reactor, the crew
@@ -25,7 +25,7 @@ function fight(lost: Lost) {
   const place = (hull: Hull, x: number, heading: number) =>
     Object.assign(hull, { x: x * CELL, y: 330 * CELL, heading, stance: 'hold' });
   const guns = [at('corridor', 2, 0), at('corridor', 2, -1), at('cannon', 3, 0)];
-  const a = scene.ship([...STARTER.modules.filter((m) => m.type !== 'drill'), ...guns], { cargo: { steel: 60 } });
+  const a = scene.ship([...UNARMED.modules.filter((m) => m.type !== 'drill'), ...guns], { cargo: { steel: 60 } });
   place(a, 0, 0);
   const halls = [[2, 0], [2, 1], [2, 2], [2, 3], [3, 2], [4, 2], [5, 2], [5, 1], [3, 0], [5, 0]];
   const b = scene.ship(

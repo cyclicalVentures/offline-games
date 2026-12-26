@@ -1,3 +1,4 @@
+import { UNARMED } from './belt-foundry/unarmed';
 import { it, expect, vi } from 'vitest';
 import { sample } from './belt-foundry-fixture';
 import { initial } from '../src/games/belt-foundry/ui/editor';
@@ -8,8 +9,7 @@ import {
   centreOf,
   inspect,
   TURN,
-  STARTER,
-  PRACTICE_STARTER,
+    PRACTICE_STARTER,
   type OwnShipView,
 } from '../src/games/belt-foundry/shared';
 import { Lesson, firstRecipe } from '../src/games/belt-foundry/ui/lesson';
@@ -74,7 +74,7 @@ it('advances practice on deliveries, a selected recipe and real production, neve
   s.cargo.stock.iron = 4;
   l.update(v, s);
   expect(l.phase).toBe('fab');
-  expect(inspect([...STARTER.modules, l.suggested!]).operational).toBe(true);
+  expect(inspect([...UNARMED.modules, l.suggested!]).operational).toBe(true);
   const fab = { good: null, limit: 20, batch: null, have: 0, rate: 0, bestRate: 0 };
   s.modules[44] = { ...s.modules[1], ...l.suggested!, fab };
   l.update(v, s);

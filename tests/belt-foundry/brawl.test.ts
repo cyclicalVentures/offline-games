@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { CELL, STARTER, TURN, cosine, sine, wrapHeading } from '../../src/games/belt-foundry/shared';
+import { CELL, TURN, cosine, sine, wrapHeading } from '../../src/games/belt-foundry/shared';
 import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
 import { perform } from '../../src/games/belt-foundry/core/orders';
 import { streamSeed } from '../../src/games/belt-foundry/core/random';
@@ -7,12 +7,12 @@ import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { play, type Entry } from './again';
 import { anyCommand } from './monkey';
-import { Scene, at } from './scene';
+import { Scene, at, UNARMED } from './scene';
 
 /** Six armed ships within range of each other, far from every protected zone. */
 function brawl() {
   const scene = new Scene({ seed: 21, players: 3 });
-  const front = STARTER.modules.filter((m) => m.type !== 'drill');
+  const front = UNARMED.modules.filter((m) => m.type !== 'drill');
   const middle = { x: 0, y: 300 * CELL };
   for (let i = 0; i < 6; i++) {
     const angle = (i * TURN) / 6;

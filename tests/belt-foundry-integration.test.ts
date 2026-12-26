@@ -2,11 +2,11 @@
 import { expect, it } from 'vitest';
 import { HostSession } from '../src/games/belt-foundry/net/host';
 import { MemoryStore } from '../src/games/belt-foundry/net/store';
-import { Scene } from './belt-foundry/scene';
+import { Scene, UNARMED } from './belt-foundry/scene';
 import { hurt } from '../src/games/belt-foundry/core/damage';
 import { partCentre } from '../src/games/belt-foundry/core/hull';
 import { toStock } from '../src/games/belt-foundry/core/bag';
-import { botAt, CELL, TURN, MODULES, spotIn, STARTER } from '../src/games/belt-foundry/shared';
+import { botAt, CELL, TURN, MODULES, spotIn, } from '../src/games/belt-foundry/shared';
 import {
   installed,
   intended,
@@ -25,7 +25,7 @@ it('keeps staff at real posts distinct from other bots through real operator and
   const c = new Scene({ practice: true, empty: false }),
     h = c.hull();
   c.run(70);
-  const d = STARTER.modules.find((m) => m.type === 'drill')!;
+  const d = UNARMED.modules.find((m) => m.type === 'drill')!;
   expect(c.add(h, d)).toMatchObject({ ok: true, made: { ghosts: [] } });
   const drill = c.part(h, 'drill');
   const events = new Set<string>();

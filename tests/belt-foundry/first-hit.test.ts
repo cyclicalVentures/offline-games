@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { CELL, STARTER, TURN, explain, type Command, type Placed } from '../../src/games/belt-foundry/shared';
+import { CELL, TURN, explain, type Command, type Placed } from '../../src/games/belt-foundry/shared';
 import { hashOf } from '../../src/games/belt-foundry/core/audit';
 import { firstOnLine } from '../../src/games/belt-foundry/core/cover';
 import { muzzle, partCentre } from '../../src/games/belt-foundry/core/hull';
 import type { Hull, Shot, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
-import { Scene, at } from './scene';
+import { Scene, at, UNARMED } from './scene';
 
-const PLAIN = STARTER.modules.filter((m) => m.type !== 'drill');
+const PLAIN = UNARMED.modules.filter((m) => m.type !== 'drill');
 const armed = (...guns: Placed[]) => [...PLAIN, at('corridor', 2, 0), at('corridor', 2, -1), ...guns];
 const CANNON = at('cannon', 3, 0),
   BEAM = at('beam', 3, 0);

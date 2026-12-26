@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CELL, RAW, STARTER, type Command, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
+import { CELL, RAW, type Command, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
 import { inventory } from '../../src/games/belt-foundry/core/audit';
 import { pour } from '../../src/games/belt-foundry/core/bag';
 import { decide, newMind, type Mind } from '../../src/games/belt-foundry/core/rivals';
@@ -7,12 +7,12 @@ import { GROWTH, SECOND_GUN } from '../../src/games/belt-foundry/core/rivals/gro
 import { makeAsteroid, oreIn } from '../../src/games/belt-foundry/core/rocks';
 import { streamSeed } from '../../src/games/belt-foundry/core/random';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
-import { Scene, at, g } from './scene';
+import { Scene, at, g, UNARMED } from './scene';
 
 vi.setConfig({ testTimeout: 30_000 });
 
 /** The ship a rival has after so many steps of its plan. */
-const grown = (steps: number, ...more: Placed[]) => [...STARTER.modules, ...GROWTH.slice(0, steps).flatMap((s) => s.modules), ...more];
+const grown = (steps: number, ...more: Placed[]) => [...UNARMED.modules, ...GROWTH.slice(0, steps).flatMap((s) => s.modules), ...more];
 const ARMED = 13;
 const total = (hull: Hull) => hull.parts.reduce((n, p) => n + p.hp, 0);
 

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { CELL, MODULES, MODULE_TYPES, RECIPES, STARTER, TICK_RATE, TURN, type ModuleDef, type ModuleType, type Placed } from '../src/games/belt-foundry/shared';
+import { CELL, MODULES, MODULE_TYPES, RECIPES, TICK_RATE, TURN, type ModuleDef, type ModuleType, type Placed } from '../src/games/belt-foundry/shared';
 import { manned } from '../src/games/belt-foundry/core/staff';
 import { batchEnergy, crew, dps, effect, holds, needsLine, operators, power, statRows } from '../src/games/belt-foundry/ui/stats';
 import { facts } from '../src/games/belt-foundry/ui/editor';
-import { Scene, at } from './belt-foundry/scene';
+import { Scene, at, UNARMED } from './belt-foundry/scene';
 
 const def = (t: ModuleType) => MODULES[t] as ModuleDef;
 const row = (t: ModuleType, name: string) => statRows(t).find(([n]) => n === name)?.[1];
@@ -65,7 +65,7 @@ describe('what a card says about a room', () => {
 });
 
 describe('the same numbers in a running match', () => {
-  const front = STARTER.modules.filter((m) => m.type !== 'drill');
+  const front = UNARMED.modules.filter((m) => m.type !== 'drill');
   const guns = ['cannon', 'heavyCannon'] as const;
   it.each(guns)('come out of a %s that has all it needs', (type) => {
     const s = new Scene({ players: 2 });

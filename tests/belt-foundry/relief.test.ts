@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
-import { STARTER, distance } from '../../src/games/belt-foundry/shared';
+import { distance } from '../../src/games/belt-foundry/shared';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
 import { partCentre } from '../../src/games/belt-foundry/core/hull';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
-import { Scene } from './scene';
+import { Scene, UNARMED } from './scene';
 
 /** Shoots a ship to pieces. */
 function wreck(scene: Scene, hull: Hull) {
@@ -26,7 +26,7 @@ it('sends a new ship to a company that has lost its last one, later each time', 
   const [ship] = ships(scene);
   const home = state.world.zones[0];
   expect(distance(ship.x, ship.y, home.x, home.y)).toBeLessThan(home.radius);
-  expect(ship.parts).toHaveLength(STARTER.modules.length);
+  expect(ship.parts).toHaveLength(UNARMED.modules.length);
   expect(state.corps[0].bots).toHaveLength(10);
   expect(scene.view(0).me.relief).toBeNull();
   expect(Object.values(scene.view(0).feed).map((n) => n.code)).toContain('relief');

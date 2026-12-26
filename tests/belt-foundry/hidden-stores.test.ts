@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest';
-import { STARTER, type Stock } from '../../src/games/belt-foundry/shared';
+import { type Stock } from '../../src/games/belt-foundry/shared';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
-import { Scene, at } from './scene';
+import { Scene, at, UNARMED } from './scene';
 
 /** What each seat gets to know about a ship of seat 0 with this in its stores. */
 function told(cargo: Stock, charge: number) {
   const scene = new Scene({ players: 3 });
   const others = [1, 2].map((seat) => scene.hull(seat));
-  const ship = scene.ship([...STARTER.modules, at('batteryRoom', -4, 3), at('corridor', -5, 3)], { cargo });
+  const ship = scene.ship([...UNARMED.modules, at('batteryRoom', -4, 3), at('corridor', -5, 3)], { cargo });
   const battery = scene.part(ship, 'batteryRoom');
   scene.state.ledger.energyMade += charge - battery.energy;
   battery.energy = charge;

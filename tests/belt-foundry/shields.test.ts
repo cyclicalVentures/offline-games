@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CELL,
   MODULES,
-  STARTER,
-  TURN,
+    TURN,
   crossesArc,
   entersCircle,
   toRadians,
@@ -15,9 +14,9 @@ import { partCentre } from '../../src/games/belt-foundry/core/hull';
 import { manned } from '../../src/games/belt-foundry/core/staff';
 import type { Part, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
-import { Scene, at } from './scene';
+import { Scene, at, UNARMED } from './scene';
 
-const PLAIN = STARTER.modules.filter((m) => m.type !== 'drill');
+const PLAIN = UNARMED.modules.filter((m) => m.type !== 'drill');
 const armed = (...guns: Placed[]) => [...PLAIN, at('corridor', 2, 0), at('corridor', 2, -1), ...guns];
 const HALF = { shield: 90, heavyShield: 60 } as const;
 const inUnits = (degrees: number) => Math.round((degrees * TURN) / 360);

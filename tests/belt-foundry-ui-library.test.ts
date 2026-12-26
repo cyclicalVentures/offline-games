@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { STARTER, parseCommand, type Placed } from '../src/games/belt-foundry/shared';
+import { parseCommand, type Placed } from '../src/games/belt-foundry/shared';
 import { begun, cleanName, designs, DRAFT, dropDesign, freeName, readDesign, writeDesign } from '../src/games/belt-foundry/ui/designs';
 import { Plan, changes, installed, layOver, placed, suggested, validate, type Piece } from '../src/games/belt-foundry/ui/plan';
-import { Scene } from './belt-foundry/scene';
+import { Scene, UNARMED } from './belt-foundry/scene';
 
 let saved: Record<string, string>;
 let full = false;
@@ -28,7 +28,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const rooms = STARTER.modules.map(placed);
+const rooms = UNARMED.modules.map(placed);
 const shifted = (list: Placed[], x: number, y: number) => list.map((m) => ({ ...placed(m), x: m.x + x, y: m.y + y }));
 
 describe('designs kept on this phone', () => {

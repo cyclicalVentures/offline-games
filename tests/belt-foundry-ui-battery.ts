@@ -1,17 +1,18 @@
 /** Test profile only. Puts a ship with four battery rooms into a saved solo match: full, half full, turned
  * and nearly empty, and one that is damaged. Beside the reactor nothing but them holds energy for others. */
+import { UNARMED } from './belt-foundry/unarmed';
 import { assemble } from '../src/games/belt-foundry/core/match';
 import { defOf } from '../src/games/belt-foundry/core/hull';
 import { Authority } from '../src/games/belt-foundry/net/authority';
 import { BrowserStore } from '../src/games/belt-foundry/net/store';
-import { STARTER, inspect, type Placed } from '../src/games/belt-foundry/shared';
+import { inspect, type Placed } from '../src/games/belt-foundry/shared';
 
 const at = (type: Placed['type'], x: number, y: number, rot: Placed['rot'] = 0): Placed => ({ type, x, y, rot });
 const row = (from: number, to: number, y: number) => Array.from({ length: to - from + 1 }, (_, i) => at('corridor', from + i, y));
 
 /** The first ship with a hall on top and the battery rooms along it. */
 export const CHARGED: readonly Placed[] = [
-  ...STARTER.modules,
+  ...UNARMED.modules,
   ...[-3, -4, -5].map((y) => at('corridor', -5, y)),
   ...row(-4, 3, -5),
   at('batteryRoom', -4, -7),
