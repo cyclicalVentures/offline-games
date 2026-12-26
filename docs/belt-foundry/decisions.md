@@ -57,7 +57,7 @@ Each comes when it is checked, and every checked version can be downloaded.
 | Pictures of shots | "Cannons need a satisfying shooting animation and shells need a satisfying hit animation. Damage can release poofs of smoke" |
 | Cost of heavy guns | "Heavy cannon/beam should be pretty expensive to make." The goal is about 3 to 3.5 times the light one, counted in ingredients. No made-up price and no technology lock |
 | Shields | They cover only an arc, light 180° and heavy 120° to start with, turned with the module and the ship. The game and the builder show it, with overlaps and open sides |
-| Ranges | "Let's align with cosmoteer": both cannons 45 cells, both beams 62, the interceptor 47, shields 6 and 12 as now. Whether 47 is too much for an interceptor that stops whole shots gets its own test |
+| Ranges | "Projectiles should have slightly longer range than beams. Projectiles should have travel time." To start with: both cannons 55 cells, both beams 50, the interceptor 47, shields 6 and 12 as now. Whether 47 is too much for an interceptor that stops whole shots gets its own test |
 | Third meter | "For the ship building meters we want thrust to weight ratio as well" |
 
 ## How long bots take
