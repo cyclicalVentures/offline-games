@@ -192,7 +192,8 @@
 }
 .bf .drawing canvas {
   position: absolute;
-  inset: 0;
+  inset: 24px 0 0;
+  height: calc(100% - 24px);
 }
 .bf .drawing output {
   pointer-events: none;
@@ -209,8 +210,109 @@
   background: #071424df;
   border-radius: 4px;
 }
+/* Bots and power of the draft, on one line above the grid. A finger may miss it and touch the ruler below. */
+.bf .console .capacity button {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  display: grid;
+  grid-template-columns: 5fr 6fr;
+  gap: 14px;
+  height: 44px;
+  min-height: 0;
+  padding: 0 8px 20px 10px;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(#10283e 24px, #0000 0);
+  box-shadow: none;
+  color: #dcecf2;
+}
+.bf .capacity .line {
+  display: grid;
+  grid-template-columns: 16px minmax(30px, 1fr) auto 14px;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.bf .capacity .line > .bf-icon {
+  width: 16px;
+  height: 16px;
+}
+.bf .capacity .line > .bf-icon:last-child {
+  width: 14px;
+  height: 14px;
+  color: var(--mint);
+}
+.bf .capacity b {
+  font: 600 var(--size-meta) / 1 var(--type);
+  white-space: nowrap;
+}
+.bf .capacity .short b {
+  color: var(--coral);
+}
+.bf .gauge {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.bf .gauge .lack {
+  fill: #7d3527;
+}
+.bf .gauge .has {
+  fill: #0a1c2e;
+}
+.bf .gauge .full {
+  fill: #4f9ec4;
+}
+.bf .gauge .rest {
+  fill: #a9c7d6;
+}
+.bf .gauge path,
+.bf .sign path {
+  fill: #fff;
+  stroke: #071424;
+  stroke-width: 1;
+  paint-order: stroke;
+}
+.bf .gauge .post {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.6;
+}
+.bf .sign.push path,
+.bf .gauge .push path:not(.post) {
+  fill: var(--sky);
+}
+/* An estimate has a hollow mark and a broken line. */
+.bf .sign.carry path,
+.bf .gauge .carry path:not(.post) {
+  fill: #071424;
+  stroke: #dcecf2;
+}
+.bf .gauge .carry .post {
+  stroke: #dcecf2;
+  stroke-dasharray: 2 1.5;
+}
+.bf .sign.fight path,
+.bf .gauge .fight path:not(.post) {
+  fill: var(--gold);
+}
+.bf .sign {
+  width: 14px;
+  height: 12px;
+  vertical-align: -1px;
+}
+.bf .capacity-panel h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bf .capacity-panel h3 .bf-icon {
+  width: 20px;
+  height: 20px;
+}
 .bf .drawing output.high {
-  top: 22px;
+  top: 46px;
   bottom: auto;
 }
 .bf .drawing output.error {

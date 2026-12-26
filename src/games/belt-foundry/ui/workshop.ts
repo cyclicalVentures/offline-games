@@ -104,6 +104,7 @@ export class Workshop {
   private sheet(e: Editor): SheetData | undefined {
     if (this.panel === 'designs') return { title: 'My blueprints', body: this.shelf.html(e, true), wide: true };
     if (this.panel === 'materials') return { title: 'Parts for this blueprint', body: e.panel(), wide: true };
+    if (this.panel === 'capacity') return { title: 'Bots and power', body: e.capacity(), wide: true };
     if (this.panel === 'partInfo' && this.info)
       return {
         title: MODULES[this.info].name,
@@ -159,7 +160,7 @@ export class Workshop {
       const done = this.shelf.act('saveDesign', '', e, true)!;
       if (done.close) this.toast(done.note);
       else this.panel = 'designs';
-    } else if (key === 'materials') this.panel = key;
+    } else if (key === 'materials' || key === 'capacity') this.panel = key;
     else if (key === 'partInfo') {
       this.info = arg as ModuleType;
       this.panel = key;

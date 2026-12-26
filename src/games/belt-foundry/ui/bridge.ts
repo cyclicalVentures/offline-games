@@ -782,7 +782,7 @@ export class Bridge {
       if (key === 'partInfo') {
         this.info = arg as ModuleType;
         this.panel = 'partInfo';
-      } else if (key === 'materials') this.panel = key;
+      } else if (key === 'materials' || key === 'capacity') this.panel = key;
       else if (key === 'designs') {
         this.shelf.open(e);
         this.panel = key;
@@ -1135,6 +1135,9 @@ export class Bridge {
             wide: true,
           };
         }
+        break;
+      case 'capacity':
+        if (this.editor) return { title: 'Bots and power', body: this.editor.capacity(), wide: true };
         break;
       case 'designs':
         if (this.editor) return { title: 'My blueprints', body: this.shelf.html(this.editor, false), wide: true };

@@ -39,6 +39,7 @@ import { paint } from './dom';
 import { bill, budget, needs } from './parts';
 import { DRAFT, readDesign, sameRooms, type Design } from './designs';
 import { drawPaths, hasCutOff, pathsKey, pathsOn } from './paths';
+import { botsLine, botsShort, capacityOf, carriers, type Making, capacityPanel, meters, powerLine, powerShort } from './capacity';
 import { drawReach } from './reach';
 import { effect, holds, operators, statRows } from './stats';
 import { pathTo, thumbnail, tree } from './tree';
@@ -71,6 +72,7 @@ export function initial(kind: Kind, s?: OwnShipView): Piece[] {
     ...(kind !== 'station' ? [{ type: 'thruster' as const, x: -5, y: 0, rot: 2 as const }] : []),
   ];
 }
+const numbers = ({ hands, posts, output, draw, shields }: ReturnType<typeof capacityOf>) => [hands, posts, output, draw, shields];
 /** The real room behind a piece on the grid. */
 const live = (p: Piece, ship?: OwnShipView) => (p.id === undefined ? undefined : ship?.modules[p.id]);
 
@@ -87,6 +89,7 @@ export class Editor {
   private hand: HTMLElement;
   private choice?: Piece;
   private treeKey = '';
+  private metersKey = '';
   private observer: ResizeObserver;
   private controller = new AbortController();
   private folded = false;
@@ -116,7 +119,7 @@ export class Editor {
     this.plan = new Plan(view ?? DRAFT + design!.id, id, kind, design?.pieces?.map(placed) ?? initial(kind, this.ship));
     if (design) this.plan.design = design.id;
     this.plan.name ||= design?.name ?? (kind === 'ship' ? 'Courier' : kind === 'station' ? 'Foundry' : this.ship!.name);
-    el.innerHTML = `<div class="drydock"><header></header><aside class="tree"></aside><div class="drawing"><canvas tabindex="0" data-surface="builder" aria-label="Edit Ship. Drag rooms to move them or drag a part here."></canvas><div class="paths-key"></div><output></output></div><footer></footer><div class="in-hand" hidden></div></div>`;
+    el.innerHTML = `<div class="drydock"><header></header><aside class="tree"></aside><div class="drawing"><canvas tabindex="0" data-surface="builder" aria-label="Edit Ship. Drag rooms to move them or drag a part here."></canvas><div class="capacity"></div><div class="paths-key"></div><output></output></div><footer></footer><div class="in-hand" hidden></div></div>`;
     this.hand = el.querySelector('.in-hand')!;
     this.canvas = el.querySelector('canvas')!;
     const aside = el.querySelector<HTMLElement>('aside')!;
@@ -341,13 +344,14 @@ export class Editor {
     const { project } = view ?? HOME;
     const data = t ? bomOf(t, project) : plan.cost(view ?? HOME);
     const d = validate(this.pieces, this.kind).report;
+    const has = capacityOf(this.pieces);
     const { move, remove } = plan.change;
     return (
       (t
         ? facts(t)
         : `<h3>${esc(plan.name)}</h3>
-      <dl class="stats"><dt>Power</dt><dd class="${d.output < d.demand ? 'coral' : ''}">Makes ${d.output}/s · uses up to ${d.demand}/s${this.pieces.some((p) => 'weapon' in MODULES[p.type] || 'shield' in MODULES[p.type]) ? ', and more in a fight' : ''}</dd>
-      <dt>Crew</dt><dd class="${d.bots < d.posts ? 'coral' : ''}">${d.bots} bots · ${d.posts} operators if everything works at once</dd>
+      <dl class="stats"><dt>Power</dt><dd class="${powerShort(has) ? 'coral' : ''}">${powerLine(has)}</dd>
+      <dt>Crew</dt><dd class="${botsShort(has) ? 'coral' : ''}">${botsLine(has)}</dd>
       <dt>Size</dt><dd>${d.mass} mass · ${d.storage} storage</dd></dl>`) +
       (view
         ? bill(view, this.id, data, this.practice, budget(view, this.id, plan)[t ? 'spare' : 'funds']) +
@@ -359,6 +363,18 @@ export class Editor {
       (t || !(move.length + remove.length) ? '' : `<p>${move.length} moved at no cost · ${remove.length} removed.</p>`) +
       (t || !remove.length ? '' : `<p>Parts recovered · ${this.returns}<br>Parts and stock that won’t fit float beside the hull.</p>`) +
       (t ? '' : button('resetPlan', view ? 'Reset draft' : 'Undo all changes', 'clear', 'danger'))
+    );
+  }
+  /** Bots and power of what is on the grid, in full. */
+  capacity() {
+    return capacityPanel(this.pieces, this.making(this.pieces));
+  }
+  private making(list: readonly Piece[]): Making {
+    return new Map(
+      list.flatMap((p, i) => {
+        const good = live(p, this.ship)?.fab?.good;
+        return good ? [[i, good] as const] : [];
+      }),
     );
   }
   get returns() {
@@ -463,6 +479,16 @@ export class Editor {
     doors(c, skin, s);
     rim(c, skin, s);
     if (pathsOn()) drawPaths(c, skin, s);
+    // A part in the hand counts already, so that what it changes is seen before it is placed.
+    const making = this.making(list);
+    const key = JSON.stringify([list.map(placed), [...making], list.length > this.pieces.length]);
+    if (key !== this.metersKey) {
+      this.metersKey = key;
+      const has = capacityOf(list);
+      const held = list.length > this.pieces.length ? front?.type : undefined;
+      const same = !!held && JSON.stringify(numbers(has)) === JSON.stringify(numbers(capacityOf(this.pieces)));
+      paint(this.el.querySelector('.capacity')!, meters(has, carriers(list, making), same ? undefined : held));
+    }
     paint(this.el.querySelector('.paths-key')!, pathsOn() ? pathsKey(hasCutOff(skin)) : '');
     for (const p of list) {
       const part = live(p, this.ship);
