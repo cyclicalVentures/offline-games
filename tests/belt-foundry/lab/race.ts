@@ -10,6 +10,7 @@ import { viewFor } from '../../../src/games/belt-foundry/core/seat';
 import type { Hull, State } from '../../../src/games/belt-foundry/core/state';
 import { playMatch, type MatchReport } from '../matches';
 import { Watch } from './duel';
+import { Meetings, type Contacts } from './meetings';
 import { foresee } from '../../../src/games/belt-foundry/core/rivals/foresee';
 import { PEACEFUL, PLANS, newPlayer, seatPlayer, type Player } from './players';
 import { cost } from './ships';
@@ -43,6 +44,7 @@ export interface Fight {
 export type Waits = Record<string, { ore: number; machines: number; room: number; motion: number; place: number }>;
 export interface RaceReport extends MatchReport {
   lineup: string;
+  contacts: Contacts;
   fights: Fight[];
   seats: number;
   each: {
@@ -110,6 +112,7 @@ export function race({ seed, lineup: seated, minutes, peek }: RaceJob): RaceRepo
   let event = 0,
     looks = 0;
   let end: State | null = null;
+  const meetings = new Meetings(lineup.length);
   const main = (state: State, seat: number) =>
     state.hulls.filter((h) => h.owner === seat && h.parts.length).reduce<Hull | null>((best, h) => (!best || h.parts.length > best.parts.length ? h : best), null);
   /** How far one of them has come. */
@@ -172,6 +175,7 @@ export function race({ seed, lineup: seated, minutes, peek }: RaceJob): RaceRepo
     meddle: (state) => {
       end = state;
       peek?.(state);
+      meetings.look(state);
       // What happened in the last step.
       for (const e of state.events?.list ?? []) {
         if (e.id <= event) continue;
@@ -288,5 +292,5 @@ export function race({ seed, lineup: seated, minutes, peek }: RaceJob): RaceRepo
       e.raids = players.get(seat)?.raids ?? 0;
       e.value = Math.round(e.value);
     });
-  return { ...report, lineup, fights, each };
+  return { ...report, lineup, fights, each, contacts: meetings.end(state!) };
 }

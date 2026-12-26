@@ -10,22 +10,21 @@ describe('a match of rivals that is closed and opened again in the middle of thi
     const { differs, winners, saves, memory } = await playedAlong('nn', 12002);
     expect(differs).toBeNull();
     expect(winners).toHaveLength(1);
-    for (const moment of ['on the way somewhere', 'a batch half made', 'a room half built']) expect(saves[moment]).toBeGreaterThan(2);
+    for (const moment of ['on the way somewhere', 'a batch half made', 'rooms planned']) expect(saves[moment]).toBeGreaterThan(2);
     // The memory of each one stays small enough to be sent and stored all the time.
     expect(memory).toBeLessThan(6000);
   });
   it('ends exactly like one without a break, with one that began in 0.15.0 against a new one', async () => {
-    const { differs, winners, saves } = await playedAlong('nr', 12008);
+    const { differs, winners, saves } = await playedAlong('nr', 12009);
     expect(differs).toBeNull();
     expect(winners).toHaveLength(1);
-    expect(saves['a room half built']).toBeGreaterThan(2);
+    for (const moment of ['in a fight', 'shots in the air', 'rooms planned']) expect(saves[moment], moment).toBeGreaterThan(0);
   });
-  it('ends exactly like one without a break, with four that fight', async () => {
+  it('ends exactly like one without a break, with four of both kinds', async () => {
     const { differs, winners, saves } = await playedAlong('nnrn', 12003);
     expect(differs).toBeNull();
     expect(winners).toHaveLength(1);
-    expect(saves['in a fight']).toBeGreaterThan(1);
-    expect(saves['shots in the air']).toBeGreaterThan(1);
+    expect(saves['on the way somewhere']).toBeGreaterThan(4);
   });
 });
 

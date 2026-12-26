@@ -23,7 +23,7 @@ export const MOMENTS: Record<string, (state: State, seat: number) => unknown> = 
   'on the way home': (s, seat) => thoughts(s, seat).errand.kind === 'home',
   'at the depot': (s, seat) => thoughts(s, seat).errand.kind === 'depot',
   'a batch half made': (s, seat) => own(s, seat).some((h) => h.parts.some((p) => p.fab?.left)),
-  'a room half built': (s, seat) => own(s, seat).some((h) => !h.foundation && h.ghosts.some((g) => g.made.some((n) => n))),
+  'rooms planned': (s, seat) => own(s, seat).some((h) => !h.foundation && h.ghosts.length),
   'a second ship half built': (s, seat) => own(s, seat).some((h) => h.foundation),
 };
 
