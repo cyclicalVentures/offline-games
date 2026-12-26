@@ -121,6 +121,7 @@ export function hullShape(hull: Hull): Shape {
 }
 export const shapeOf = (body: Body): Shape => (isRock(body) ? rockShape(body) : hullShape(body as Hull));
 
+const pushed = (body: Body) => !isRock(body) && planOf(body as Hull).thrusters.some((t) => t.push || t.swing);
 const radians = (spin: number) => (spin * 2 * PI) / TURN;
 const units = (rad: number) => (rad * TURN) / (2 * PI);
 
@@ -143,7 +144,8 @@ export function runPhysics(state: State) {
     body.vx *= 1 - 0.1 / drag;
     body.vy *= 1 - 0.1 / drag;
     body.spin *= 1 - 0.1 / (isRock(body) ? ROCK_DRAG / 2 : SPIN_DRAG);
-    if (Math.abs(body.vx) + Math.abs(body.vy) < REST) body.vx = body.vy = 0;
+    // A weak ship starts slower than this, so whatever its thrusters push is left alone.
+    if (Math.abs(body.vx) + Math.abs(body.vy) < REST && !pushed(body)) body.vx = body.vy = 0;
     if (Math.abs(body.spin) < REST_SPIN) body.spin = 0;
     const { x, y } = toWorld(body, shape.pivot, shape.centre);
     all.push({ body, shape, cx: x, cy: y, awake: !!(body.vx || body.vy || body.spin) });
