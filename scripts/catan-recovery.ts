@@ -95,8 +95,9 @@ export async function recoverTable(host: Page, guest: Page, sound: boolean, stal
   console.log('Independent guest and host reloads restored the exact game and private seats.');
   await leave(guest);
   await leave(host);
-  host.once('dialog', (d) => d.accept('First voyage'));
   await button(host, 'rename').click();
+  await host.locator('dialog.ll-pair input').fill('First voyage');
+  await host.locator('dialog.ll-pair [data-yes]').click();
   await host.getByText(/First voyage/).waitFor();
   await button(host, 'host').click();
   await button(host, 'pair').waitFor();
@@ -142,8 +143,8 @@ export async function recoverTable(host: Page, guest: Page, sound: boolean, stal
   await replace(latest);
   console.log('Rejected a stale host checkpoint without changing the guest save.');
   await guest.getByText('Remembered phones', { exact: true }).click();
-  guest.once('dialog', (d) => d.accept());
   await guest.locator('[data-phone="' + h.owner + '"] [data-role=forget]').click();
+  await guest.locator('dialog.ll-pair [data-yes]').click();
   await resume(host, id);
   await resume(guest, id);
   await button(host, 'pair').click();

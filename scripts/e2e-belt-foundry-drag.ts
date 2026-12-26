@@ -243,6 +243,54 @@ async function damaged(p: Page, name: string) {
   assert.deepEqual(await pieces(p), base, 'and does not turn');
 }
 
+/** The builder outside of a match works the same way. A name is all it needs to be kept. */
+async function blueprint(p: Page, name: string) {
+  const f = await fingers(p);
+  await tap(p, 'workshop');
+  await tap(p, 'newDesign');
+  await reveal(p, 'category:Structure', 'category:Industry');
+  const base = await pieces(p);
+  const history = () => p.evaluate(() => window.watchBelt.history);
+  const goal = await above(p, 'fab1', -7, -3);
+  await f.down(await middle(action(p, 'part:fab1')));
+  await f.slide(goal);
+  await shot(p, name + '-blueprint-ghost');
+  assert.deepEqual(await pieces(p), base);
+  await f.up();
+  const added = (await pieces(p)).slice(base.length).map((m) => [m.type, m.x, m.y]);
+  assert.deepEqual(added, [['fab1', -7, -3]]);
+  assert.deepEqual(await history(), [1, 0]);
+  // On to another place, over a room and back, and out of the grid.
+  await f.drag(await grid(p, -7, -3), await grid(p, -7, 1));
+  assert.deepEqual(await history(), [2, 0]);
+  const now = await pieces(p);
+  assert.equal(now.at(-1)!.y, 1);
+  await f.down(await grid(p, -7, 1));
+  await f.slide(await grid(p, base[0].x, base[0].y));
+  assert.match(await p.locator('.drawing output').innerText(), /overlap/);
+  await f.slide({ x: 300, y: 12 });
+  await f.up();
+  assert.deepEqual(await pieces(p), now, 'let go on the bar at the top');
+  const list = p.locator('.drydock aside');
+  await list.evaluate((e) => (e.scrollTop = 0));
+  const row = await middle(action(p, 'part:plating'));
+  await f.drag(row, { x: row.x + 12, y: row.y - 60 });
+  assert((await list.evaluate((e) => e.scrollTop)) > 40, 'the list scrolls');
+  assert.deepEqual(await pieces(p), now);
+  await tap(p, 'undo');
+  await tap(p, 'undo');
+  assert.deepEqual(await pieces(p), base);
+  await tap(p, 'redo');
+  await tap(p, 'apply');
+  await p.locator('[name=designName]').fill('Dragged');
+  await tap(p, 'saveDesign');
+  await tap(p, 'leaveGrid');
+  await p.locator('.designs').getByText('Dragged').tap();
+  assert.deepEqual((await pieces(p)).slice(base.length).map((m) => [m.type, m.x, m.y]), added, 'kept as it was dragged');
+  await tap(p, 'leaveGrid');
+  await tap(p, 'home');
+}
+
 const errors: string[] = [];
 try {
   for (const engine of [chromium, webkit]) {
@@ -268,6 +316,7 @@ try {
           await tap(p, 'menu');
           await tap(p, 'exit');
           await action(p, 'slots').waitFor();
+          await blueprint(p, name);
           await p.evaluate(
             async (path) => ((await import(path)) as typeof import('../tests/belt-foundry-ui-damage')).saveDamage('storage', 40),
             '/tests/belt-foundry-ui-damage.ts',
@@ -278,7 +327,7 @@ try {
           await observe(p);
           await tap(p, 'slots');
           await tap(p, 'slot:0');
-          await tap(p, 'close');
+          await tap(p, 'hide');
           await tap(p, 'build');
           await damaged(p, name);
         } catch (e) {

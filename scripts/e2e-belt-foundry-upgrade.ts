@@ -13,7 +13,7 @@ import { tap } from './belt-foundry-input';
 import { SCHEMA } from '../src/games/belt-foundry/core/match';
 
 const from = process.argv.find((a) => a.startsWith('--from='))?.slice(7);
-assert(from, 'Supply --from=<preserved signed 0.8.1, 0.9.0, 0.9.1, 0.9.2 or 0.9.3 tree>');
+assert(from, 'Supply --from=<preserved signed 0.8.1, 0.9.0, 0.9.1, 0.9.2, 0.9.3 or 0.10.0 tree>');
 const archive = resolve(from),
   target = resolve(process.env.BELT_DIST ?? 'dist');
 const rehearsal = process.argv.includes('--rehearse');
@@ -40,6 +40,7 @@ const known = new Map([
   ['0.9.1-b20261225.1314', '48f368ded17b2edce84aad9679f72fdf6c73d45664ce3acb35fb83b0ae2f4ebd'],
   ['0.9.2-b20261225.1322', 'faafe33729e7c109e32b0ea4965fe347bf0c5ae55857eb412606aa50c8948fdc'],
   ['0.9.3-b20261225.1844', 'da0172c4354f81ace542a4ccde2775005d94c9745789caa89acd27eac73d09f1'],
+  ['0.10.0-b20261225.2122', '9d2a27dd6334b41fe2137bee7a19305be58a0ab3d22d90a4855f5d6656af7209'],
 ]);
 if (rehearsal) {
   assert.equal(old.version, '0.8.0-b20261225.0736');
@@ -250,8 +251,8 @@ try {
   for (const i of [0, 1]) pages.push(await fresh(i));
   await each((p) => verifyInstalled(p, old, false));
   const [h, g] = pages;
-  const earlierRules = /^0\.9\.[23]-/.test(old.version) ? '10.11' : '9.9';
-  const previous = /^0\.9\.[023]-/.test(old.version);
+  const earlierRules = /^0\.10\.0-/.test(old.version) ? '10.14' : /^0\.9\.[23]-/.test(old.version) ? '10.11' : '9.9';
+  const previous = /^0\.(9\.[023]|10\.0)-/.test(old.version);
   // Exiting solo writes a complete checkpoint without pending journal entries.
   const compatible = earlierRules.startsWith(SCHEMA + '.');
   if (previous) {
@@ -356,9 +357,8 @@ try {
       await tap(p, 'start');
     });
   } else {
-    // Reuse the authenticated library connection for one fresh two-player race.
+    // Phones that are linked in the lobby meet at the table by themselves.
     await tap(pages[0], 'rivals:1');
-    await each((p) => tap(p, 'pair'));
     await each((p) => tap(p, 'ready'));
     await tap(pages[0], 'start');
   }
@@ -372,7 +372,6 @@ try {
     assert.deepEqual(await checkpoint(p, i), saved[i]);
   });
   if (!rehearsal) {
-    await tap(pages[1], 'menu');
     await tap(pages[1], 'pause');
     await each(async (p, i) => {
       await p.locator('[data-do="resume"]').waitFor();

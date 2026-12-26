@@ -57,7 +57,7 @@ export function orders(v: View, collect = false) {
       .reverse()
       .map(
         (f) =>
-          `<div class="row"><small>${displayTime(f.tick)}</small> ${words(f.side)} ${f.qty} ${GOOD_INFO[f.good].ticker} <span>${fmt(f.price / CREDIT)} cr each</span></div>`,
+          `<div class="row"><small>${displayTime(f.tick)}</small> ${words(f.side)} ${f.qty} ${GOOD_INFO[f.good].name.toLowerCase()} <span>${fmt(f.price / CREDIT)} cr each</span></div>`,
       )
       .join('')
   );

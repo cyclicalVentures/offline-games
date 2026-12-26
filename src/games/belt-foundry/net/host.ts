@@ -29,7 +29,7 @@ import type { Device, Line, Partner } from './device';
 import { Holds } from './holds';
 import { rested, share } from './patch';
 import { Remote } from './remote';
-import type { Slot } from './store';
+import { newTitle, type Slot } from './store';
 import { VERSION, type Table } from './wire';
 
 const TICK = 100;
@@ -41,7 +41,6 @@ const COUNTDOWN = 3000;
 const RIVALS = ['Solar Forge', 'Deepfield', 'Arc Freight', 'Kestrel Works'];
 const HOST = 0;
 const OPEN_SEAT = 'Open seat';
-export const TITLE = 'Belt Foundry';
 
 /** A name both phones can print. */
 export const cleanName = (name: string) =>
@@ -441,9 +440,10 @@ export class HostSession implements BeltSession {
       players,
     });
     prepare?.(state);
+    const title = practice ? 'Practice' : await newTitle(this.device.store).catch(() => 'Match');
     const slot: Slot = {
       match: this.match,
-      title: TITLE,
+      title,
       mode: this.mode,
       names: players.map((p) => p.name),
       updated: Date.now(),

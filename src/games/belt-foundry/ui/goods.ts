@@ -185,6 +185,8 @@ export function goodPage(v: View, g: Good, craft: number, from?: { x: number; y:
   const makes = recipesWith(g);
   const rooms = roomsWith(g, v.project);
   const shots = shotWith(g);
+  // Ore is opened to find it, a made good for its recipe.
+  const near = sourceRows(v, g, from, map);
   return `${where.length ? `<div class="where">${where.map((p) => `<span>${esc(p.place)} <b>${p.n}</b></span>`).join('')}</div>` : ''}
     ${
       recipe
@@ -195,9 +197,9 @@ export function goodPage(v: View, g: Good, craft: number, from?: { x: number; y:
             )
             .join('<i>+</i>')}${icon('next')}${amount(g, recipe.output)}</div><small>One batch · ${recipe.seconds} seconds · ${fabFor(recipe.tier)}</small>
       <p>${ABOUT[g]}</p>${oreTable(recipe.good, craft)}`
-        : `<h3>Mined</h3><p>${ABOUT[g]}</p><p>A drill cuts it out of rock. Bots fetch the loose pieces through an airlock.</p>`
+        : `${near}<h3>Mined</h3><p>${ABOUT[g]}</p><p>A drill cuts it out of rock. Bots fetch the loose pieces through an airlock.</p>`
     }
-    ${sourceRows(v, g, from, map)}
+    ${recipe ? near : ''}
     <h3>Used to make</h3>${
       makes
         .map(

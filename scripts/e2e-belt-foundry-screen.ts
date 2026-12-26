@@ -162,7 +162,9 @@ async function play(p: Page, lens: Page, name: string, [long, short, edge]: numb
   await tap(p, 'build');
   await look('builder');
   await tap(p, 'leaveGrid');
-  await tap(p, 'exchange');
+  await tap(p, 'resources');
+  await look('resources');
+  await tap(p, 'floor:market');
   await look('market');
   await tap(p, 'leaveMarket');
   // Coming back from another app.
@@ -172,8 +174,17 @@ async function play(p: Page, lens: Page, name: string, [long, short, edge]: numb
     window.dispatchEvent(new Event('resize'));
   });
   await look('match-back');
+  await tap(p, 'pause');
+  await look('paused');
+  await tap(p, 'hide');
   await tap(p, 'menu');
   await tap(p, 'exit');
+  await tap(p, 'workshop');
+  await look('blueprints');
+  await tap(p, 'newDesign');
+  await look('workshop');
+  await tap(p, 'leaveGrid');
+  await tap(p, 'home');
   await tap(p, 'slots');
   await action(p, 'slot:0').waitFor();
   await look('saves');

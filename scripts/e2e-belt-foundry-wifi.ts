@@ -591,6 +591,7 @@ async function pending() {
     timeout: 20000,
   });
   await host.locator('.mend').waitFor();
+  await host.locator('[data-mend=skip]').tap();
   await fromMenu(host, 'save');
   await host.locator('.toast').filter({ hasText: /Saved/ }).waitFor();
   const saved = await journal(host);

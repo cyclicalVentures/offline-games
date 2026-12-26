@@ -48,16 +48,16 @@ const opened = new Set<string>();
 /** Outside of a match nobody knows yet which parts the project will ask for. */
 const HOME = { project: { variant: 0, bom: BLUEPRINTS[0] } };
 /** What a room does, needs and withstands. Guns name what they do with steel, energy and operators at hand. */
-export function facts(t: ModuleType) {
+export function facts(t: ModuleType, about = true) {
   const d = MODULES[t];
   const gun = 'weapon' in d && d.weapon!.damage > 0;
   return `<div class="line">${thumbnail(t)}<b class="does">${effect(t)}</b></div>
+    ${about ? `<p>${esc(botText(d.about))}</p>` : ''}
     <dl class="stats">${statRows(t)
       .map(([name, value]) => `<dt>${name}</dt><dd>${value}</dd>`)
       .join('')}</dl>
     ${gun ? '<small>DPS is damage a second with steel, energy and operators at hand.</small>' : ''}
-    ${operators(t) || holds(t) ? '<small>Other bots carry energy and goods to it. They are not counted as operators.</small>' : ''}
-    <p>${esc(botText(d.about))}</p>`;
+    ${operators(t) || holds(t) ? '<small>Other bots carry energy and goods to it. They are not counted as operators.</small>' : ''}`;
 }
 
 export function initial(kind: Kind, s?: OwnShipView): Piece[] {
@@ -348,10 +348,7 @@ export class Editor {
         : `<h3>${esc(plan.name)}</h3>
       <dl class="stats"><dt>Power</dt><dd class="${d.output < d.demand ? 'coral' : ''}">Makes ${d.output}/s · uses up to ${d.demand}/s${this.pieces.some((p) => 'weapon' in MODULES[p.type] || 'shield' in MODULES[p.type]) ? ', and more in a fight' : ''}</dd>
       <dt>Crew</dt><dd class="${d.bots < d.posts ? 'coral' : ''}">${d.bots} bots · ${d.posts} operators if everything works at once</dd>
-      <dt>Size</dt><dd>${d.mass} mass · ${d.storage} storage</dd></dl>
-      ${this.kind === 'refit' ? `<p>${move.length} moved at no cost · ${remove.length} removed.</p>` : ''}
-      ${remove.length ? `<p>Parts recovered · ${this.returns}<br>Parts and stock that won’t fit float beside the hull.</p>` : ''}
-      `) +
+      <dt>Size</dt><dd>${d.mass} mass · ${d.storage} storage</dd></dl>`) +
       (view
         ? bill(view, this.id, data, this.practice, budget(view, this.id, plan)[t ? 'spare' : 'funds']) +
           (t && plan.change.add.length ? '<p>The rooms you already put on the grid are taken off first.</p>' : '')
@@ -359,6 +356,8 @@ export class Editor {
       (!view && (t ? isProject(t) : this.pieces.some((p) => isProject(p.type)))
         ? '<p>The warp modules take different parts in every match.</p>'
         : '') +
+      (t || !(move.length + remove.length) ? '' : `<p>${move.length} moved at no cost · ${remove.length} removed.</p>`) +
+      (t || !remove.length ? '' : `<p>Parts recovered · ${this.returns}<br>Parts and stock that won’t fit float beside the hull.</p>`) +
       (t ? '' : button('resetPlan', view ? 'Reset draft' : 'Undo all changes', 'clear', 'danger'))
     );
   }

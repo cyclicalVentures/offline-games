@@ -54,9 +54,9 @@ try {
             if (w < h) await upright(p, name);
             else await audit(p, area, name, 'resources', w === 844);
           }
+          await viewport(p, cdp, 956, 440, 62, 0);
           await tap(p, 'skip');
           await action(p, 'solo').waitFor();
-          await viewport(p, cdp, 956, 440, 62, 0);
         }
         await solo(p);
         for (const [w, h, edge, other] of widths) {
@@ -123,6 +123,7 @@ try {
           console.log('Checked', prefix);
         }
         if (standalone) {
+          await viewport(p, cdp, 956, 440, 62, 0);
           await tap(p, 'resources');
           await tap(p, 'floor:market');
           await tap(p, 'good:steel');

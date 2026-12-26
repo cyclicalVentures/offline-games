@@ -6,7 +6,7 @@ import dice from './dice.js?raw';
 import rollEffects from './roll-feedback.js?raw';
 import rollStyles from './roll-feedback.css?raw';
 import { escape, icon } from '../games/naval/fleet/ui/visuals';
-import { sure } from './sure';
+import { askName, sure } from './sure';
 import { deviceKey, phones, revoke, unblock } from '../transport/wifi/identity';
 import { diagnostics, recordWifi } from '../transport/wifi/diagnostics';
 import {
@@ -354,8 +354,10 @@ export async function mountExternal(root: HTMLElement) {
         const id = b.closest<HTMLElement>('[data-save]')!.dataset.save!;
         if (role === 'delete') {
           if (
-            confirm(
-              'Permanently delete this saved game from this phone? This may prevent everyone from resuming.',
+            await sure(
+              'Delete this saved game?',
+              'It is gone from this phone for good, and the others may not be able to go on.',
+              'Delete',
             )
           ) {
             removeTable(id);
@@ -365,9 +367,9 @@ export async function mountExternal(root: HTMLElement) {
           const t = loadTable(id);
           if (role === 'resume') await open(t);
           else {
-            const name = prompt('Name this saved game on this phone', t.title);
-            if (name !== null) {
-              t.title = name.trim().slice(0, 48);
+            const name = await askName('Name this saved game', t.title, 48);
+            if (name !== undefined) {
+              t.title = name;
               commit(t, t.state, t.revision);
               await choose();
             }
