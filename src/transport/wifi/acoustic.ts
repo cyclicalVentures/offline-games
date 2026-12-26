@@ -40,9 +40,8 @@ const clear = 13,
 
 /** Quick when the last message came in clearly, slower when it was faint or this one was missed before. */
 export function modeFor(snrDb: number | undefined, missed = 0): WireMode {
-  if (missed > 1) return 'bpsk';
-  if (missed || (snrDb ?? faint) < faint) return 'qpsk';
-  return (snrDb ?? 0) >= clear ? '8psk-600' : 'qpsk-600';
+  if (missed > 1 || (snrDb ?? faint) < faint) return 'qpsk';
+  return !missed && (snrDb ?? 0) >= clear ? '8psk-600' : 'qpsk-600';
 }
 
 /** What pairing needs from the microphone and the speaker. */
@@ -139,6 +138,10 @@ export class Turns {
       if (result !== undefined) return result;
     }
   }
+  /** Deals with what has come in already, without waiting for more. */
+  async catchUp(read: (heard: Heard) => unknown) {
+    for (let heard = this.inbox.shift(); heard; heard = this.inbox.shift()) await read(heard);
+  }
   /** Waits for this much silence. False when a message came in instead. */
   async quiet(ms: number) {
     const limit = Date.now() + ms + 2500;
@@ -194,6 +197,8 @@ export class Answers {
     /** Prepares this phone's side of the connection. Nothing means this form does not fit. */
     private readonly prepare: (offer: PairCode, host: string) => Promise<RTCSessionDescriptionInit | undefined>,
     private readonly sending: (host: string) => void = () => {},
+    /** Whether the side that was prepared for the last call still waits for its link. */
+    private readonly waiting: (host: string) => boolean = () => true,
   ) {}
   /** The host that called this phone, when it is one of these. Anyone else gets no sound back. */
   async answered(heard: Heard, hosts: readonly string[]): Promise<string | undefined> {
@@ -204,7 +209,7 @@ export class Answers {
     const host = (await sealedFor(heard.data, pairs))?.host;
     if (!host) return;
     const call = heard.data;
-    if (this.last && same(this.last.call, call)) {
+    if (this.last && same(this.last.call, call) && this.waiting(host)) {
       this.last.missed++;
       // Two phones may have answered an open call together. Do not do so again.
       if (kind === Kind.open && !(await this.turns.quiet(between(50, 1100)))) return host;
@@ -264,6 +269,8 @@ export async function callBySound(
   }
   type Reply = 'again' | 'received' | 'accepted';
   let hint = nearby,
+    // A phone that said it is here knows the short form. The long one would only be in its way.
+    newer = 0,
     snrDb: number | undefined;
   const reply = async (heard: Heard): Promise<Reply | undefined> => {
     const { data } = heard;
@@ -276,6 +283,7 @@ export async function callBySound(
     if (kindOf(data) === Kind.here) {
       if (await whoIsHere(data, me, known)) {
         snrDb = heard.snrDb;
+        newer = Date.now() + 25000;
         return 'again';
       }
       hint = unknown;
@@ -283,24 +291,27 @@ export async function callBySound(
     const part = parseFragment(data);
     if (part?.id === mine.id && part.index === 0 && part.kind === (offer | receipt)) return 'received';
   };
-  const tell = async (message: Uint8Array, mode: WireMode) => {
+  const tell = async (message: Uint8Array, mode: WireMode, ms: number) => {
     show('Calling the other phone… ' + hint, 0.2);
-    // Someone may have spoken up just now.
-    if (!(await turns.quiet(120)) && (await turns.hearFor(0, reply)) === 'accepted') return 'accepted';
+    // What was said before this call is no answer to it.
+    let early: Reply | undefined;
+    if (!(await turns.quiet(120))) await turns.catchUp(async (heard) => (early = (await reply(heard)) ?? early));
+    if (early === 'accepted') return early;
     await turns.say(message, mode);
     show('Listening for the other phone… ' + hint, 0.4);
-    return turns.hearFor(message === call ? answerMs : olderMs, reply);
+    return turns.hearFor(ms, reply);
   };
   for (let round = 0; ; round++) {
-    const mode = round % 3 === 2 ? 'qpsk' : 'qpsk-600';
     if (call) {
-      let result = await tell(call, mode);
+      // Both may have spoken at once in the beginning. The guest then tries again a little later.
+      let result = await tell(call, round % 3 === 2 ? 'qpsk' : 'qpsk-600', answerMs + (round ? 0 : 900));
       // A phone that just said it is here gets its call straight away.
-      for (let n = 0; result === 'again' && n < 3; n++) result = await tell(call, modeFor(snrDb, n));
+      for (let n = 0; result === 'again' && n < 3; n++)
+        result = await tell(call, modeFor(snrDb, n), answerMs);
       if (result === 'accepted') return;
     }
-    if (!parts.length) continue;
-    const result = await tell(parts[0], mode);
+    if (!parts.length || Date.now() < newer) continue;
+    const result = await tell(parts[0], 'qpsk-600', olderMs);
     if (result === 'accepted') return;
     if (result === 'received' && (await tellOlderGuest(turns, parts, mine.id, show, accept))) return;
   }
@@ -373,7 +384,7 @@ export async function answerBySound(
   const listening = () => show('Listening for the host… ' + hint, 0.15);
   const here = await hereMessage(me);
   let next = 0,
-    pause = 2500,
+    pause = 1200,
     old: { id: string; got: number[][] } | undefined;
   listening();
   for (;;) {
@@ -389,7 +400,7 @@ export async function answerBySound(
     if (!heard) continue;
     if (await answers.answered(heard, known)) {
       show('Answered. Connecting…', 0.8);
-      next = Date.now() + 5000;
+      next = Date.now() + 3500;
       continue;
     }
     const kind = kindOf(heard.data);
