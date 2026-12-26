@@ -347,19 +347,20 @@ export class Belt {
     this.centered = false;
     this.cam.scale = Math.max(this.cam.scale, (TAP + 5) / CELL);
   }
-  /** Fit the working side of a rock and the hull, including the EVA path. */
-  frameWork(s: ShipView, rock: Point & { radius: number }) {
+  /** Fit the working side of a rock, or all of it, and the hull, including the EVA path. */
+  frameWork(s: ShipView, rock: Point & { radius: number }, whole = false) {
     const { cam } = this;
     this.tracking.jump();
     const dx = rock.x - s.x,
       dy = rock.y - s.y;
     const length = Math.hypot(dx, dy);
-    const edge = length ? Math.max(0, 1 - (rock.radius * 0.65) / length) : 1;
+    const edge = length && !whole ? Math.max(0, 1 - (rock.radius * 0.65) / length) : 1;
+    const wide = whole ? 2 * Math.max(s.radius, rock.radius) : 0;
     cam.center = { x: s.x + dx * edge * 0.5, y: s.y + dy * edge * 0.5 };
     cam.scale = clamp(
       Math.min(
-        (cam.wide * 0.83) / (Math.abs(dx) * edge + 2 * s.radius),
-        (cam.high * 0.95) / (Math.abs(dy) * edge + 1.1 * s.radius),
+        (cam.wide * 0.83) / (Math.abs(dx) * edge + (wide || 2 * s.radius)),
+        (cam.high * 0.95) / (Math.abs(dy) * edge + (wide || 1.1 * s.radius)),
       ),
       cam.min,
       cam.max,
@@ -458,8 +459,8 @@ export class Belt {
           c,
           p,
           r,
-          names.join(' · ') || (d.kind === 'wreck' ? 'Wreck' : 'Rock'),
-          d.ores.length && d.live ? hue(d.ores[0]) : trim,
+          d.ship ? 'Wreck of ' + d.ship.name : names.join(' · ') || (d.kind === 'wreck' ? 'Wreck' : 'Rock'),
+          d.ship ? brass : d.ores.length && d.live ? hue(d.ores[0]) : trim,
         );
       }
     }

@@ -57,7 +57,9 @@ export function reachText(view: View, ship: number) {
   if (!s?.own) return '';
   const { ships, depot } = suppliers(view, ship);
   const near = ships.map((id) => view.ships[id]?.name).filter(Boolean);
-  const places = [...(s.activity === 'foundation' ? [] : [s.name]), ...near, ...(depot ? ['the depot'] : [])];
+  // A new ship has nothing to take from until it has a storage room. One that was taken over may have one with goods in it.
+  const stores = s.activity !== 'foundation' || Object.values(s.modules).some((m) => MODULES[m.type].storage);
+  const places = [...(stores ? [s.name] : []), ...near, ...(depot ? ['the depot'] : [])];
   const last = places.pop() ?? 'nowhere yet';
   return (places.length ? places.join(', ') + ' and ' : '') + last + (depot || view.practice ? '' : '. The depot is too far');
 }

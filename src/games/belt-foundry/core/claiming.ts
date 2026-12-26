@@ -1,12 +1,13 @@
-import { BOT_RANGE, CELL, distance, pieces, pivotOf, toWorld } from '../shared';
+import { BOT_RANGE, CELL, TURN, cosine, distance, headingTo, pieces, pivotOf, sine, toWorld, wrapHeading, type Cell } from '../shared';
 import { bag, pour } from './bag';
 import { abandon, toWreck } from './damage';
-import { changed, hullsOf, cellNumbers } from './hull';
+import { changed, hullsOf, cellNumbers, planOf } from './hull';
 import { insideOf } from './industry';
 import { hullsReach, lockGap, stand, worldOf } from './moves';
 import { notify } from './notices';
 import { newGhost, newHull } from './refit';
 import { gather, locksOf } from './relics';
+import { rockShape } from './physics';
 import { rockOf, spill } from './rocks';
 import { MAX_SHIPS, UNATTENDED } from './rules';
 import { countIn } from './tally';
@@ -16,6 +17,29 @@ import type { Bot, Corp, Hull, Rock, State } from './state';
 export const claimGap = (hull: Hull, rock: Rock) => Math.min(...locksOf(rock).map(({ at }) => lockGap(hull, at)), Infinity);
 /** Whether a ship can send a bot to a wreck now. */
 export const inReach = (hull: Hull, rock: Rock) => claimGap(hull, rock) <= BOT_RANGE;
+/** A place to stop beside a wreck from where bots reach its airlock: on the side the ship comes from if that will do. */
+export function besideOf(state: State, hull: Hull, rock: Rock): Cell {
+  const { radius } = planOf(hull);
+  const doors = locksOf(rock).map(({ at }) => at);
+  const gap = rockShape(rock).radius + radius + 3 * CELL;
+  const others = [
+    ...state.rocks.flatMap((r) => (r === rock ? [] : [{ x: r.x, y: r.y, r: rockShape(r).radius }])),
+    ...state.hulls.flatMap((h) => (h === hull || !h.parts.length ? [] : [{ x: h.x, y: h.y, r: planOf(h).radius }])),
+  ].filter((o) => distance(o.x, o.y, rock.x, rock.y) < gap + radius + o.r);
+  const spots = [hull, ...doors].flatMap((side) => {
+    const out = headingTo(side.x - rock.x, side.y - rock.y);
+    return [0, 30, -30, 60, -60, 90, -90].map((turn) => {
+      const heading = wrapHeading(out + Math.round((turn * TURN) / 360));
+      return { x: Math.round(rock.x + cosine(heading) * gap), y: Math.round(rock.y + sine(heading) * gap) };
+    });
+  });
+  const near = spots.filter((s) => doors.some((d) => distance(d.x, d.y, s.x, s.y) + radius <= BOT_RANGE));
+  const free = near.find((s) => distance(0, 0, s.x, s.y) < state.world.radius && others.every((o) => distance(o.x, o.y, s.x, s.y) > o.r + radius));
+  // Right in front of an airlock is as near as it gets.
+  return free ?? near[0] ?? spots[7];
+}
+/** Whether a ship is on the way to the wreck that it was told to take over. */
+const under = (hull: Hull) => hull.route.some((w) => w.kind === 'move' && w.target === hull.claim);
 export const sent = (corp: Corp, rock: number) =>
   corp.bots.some(({ job }) => job?.task === 'claim' && job.to !== 'depot' && 'rock' in job.to && job.to.rock === rock);
 
@@ -63,8 +87,10 @@ export function runClaims(state: State) {
     const corp = state.corps[hull.owner];
     if (hull.claim !== undefined) {
       const rock = rockOf(state, hull.claim);
-      if (!rock || !locksOf(rock).length || (!inReach(hull, rock) && !sent(corp, hull.claim))) {
-        notify(state, corp.seat, { code: 'claimFailed', urgent: false, ship: hull.id, rock: hull.claim });
+      const gone = !rock || !locksOf(rock).length;
+      if (gone || (!inReach(hull, rock) && !sent(corp, hull.claim) && !under(hull))) {
+        // Whoever sends the ship somewhere else has called it off.
+        if (gone || !hull.route.length) notify(state, corp.seat, { code: 'claimFailed', urgent: false, ship: hull.id, rock: hull.claim });
         delete hull.claim;
       }
     }

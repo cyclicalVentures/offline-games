@@ -3,7 +3,7 @@ import { BOT_RANGE, CELL, PROJECT, type Stock } from '../../src/games/belt-found
 import { hashOf, tallyProblems } from '../../src/games/belt-foundry/core/audit';
 import { insideOf } from '../../src/games/belt-foundry/core/industry';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
-import { partCentre } from '../../src/games/belt-foundry/core/hull';
+import { defOf, partCentre, planOf } from '../../src/games/belt-foundry/core/hull';
 import { doorOf } from './wrecks';
 import { cut } from '../../src/games/belt-foundry/core/rocks';
 import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
@@ -131,7 +131,52 @@ describe('taking over a wreck', () => {
     s.scene.until(() => taken(s, 1), 600);
   });
 
-  it('is refused from too far away, out of sight and with too many ships, and can be called off', () => {
+  it('sends the ship there first when it is too far away, and then the bot', () => {
+    const s = lost();
+    const { scene, state, near } = s;
+    near.y -= 1.5 * BOT_RANGE;
+    scene.run(10);
+    expect(scene.own(near).near.wrecks).toBeUndefined();
+    expect(claim(s)).toMatchObject({ ok: true });
+    expect(near.route).toMatchObject([{ kind: 'move', target: s.wreck.id }]);
+    // Nobody jumps out before the ship is there.
+    scene.until(() => state.corps[0].bots.some((b) => b.job?.task === 'claim'), 1500);
+    expect(scene.own(near).near.wrecks).toEqual([s.wreck.id]);
+    scene.until(() => taken(s), 400);
+    // Not into the wreck, but close enough for all that is still to be built.
+    const ship = taken(s)!;
+    expect(Math.hypot(ship.x - near.x, ship.y - near.y)).toBeGreaterThan(planOf(near).radius + planOf(ship).radius);
+    expect(scene.own(ship).near.ships).toContain(near.id);
+    expect(near.parts.every((p) => p.hp === defOf(p).integrity)).toBe(true);
+    expect(state.corps[0].notices.some((n) => n.code === 'claimFailed' || n.code === 'blocked')).toBe(false);
+  });
+
+  it('is called off when the ship is sent somewhere else, and refused to one that cannot fly there', () => {
+    const s = lost();
+    const { scene, state, near } = s;
+    near.y -= 1.5 * BOT_RANGE;
+    scene.run(10);
+    claim(s);
+    scene.run(20);
+    scene.ok({ type: 'move', ship: near.id, x: near.x, y: near.y - 60 * CELL, heading: null, queue: false });
+    scene.run(20);
+    expect(near.claim).toBeUndefined();
+    expect(state.corps[0].notices.some((n) => n.code === 'claimFailed')).toBe(false);
+    for (const p of near.parts) if (defOf(p).thrust) p.on = false;
+    expect(claim(s)).toMatchObject({ ok: false, code: 'noThrust' });
+    expect(near.claim).toBeUndefined();
+  });
+
+  it('stops a ship that flies past', () => {
+    const s = lost();
+    const { scene, near } = s;
+    scene.ok({ type: 'move', ship: near.id, x: near.x + 200 * CELL, y: near.y, heading: null, queue: false });
+    scene.until(() => near.vx > 4 * CELL, 200);
+    expect(claim(s)).toMatchObject({ ok: true });
+    scene.until(() => taken(s), 1500);
+  });
+
+  it('is refused out of sight and with too many ships, and can be called off', () => {
     const s = lost();
     const { scene, state, near } = s;
     expect(claim(s)).toMatchObject({ ok: true });
@@ -139,9 +184,6 @@ describe('taking over a wreck', () => {
     scene.ok({ type: 'claim', ship: near.id, rock: null });
     scene.run(300);
     expect(state.rocks).toContain(s.wreck);
-    near.y -= BOT_RANGE;
-    expect(claim(s)).toMatchObject({ ok: false, code: 'outOfRange' });
-    near.y += BOT_RANGE;
     expect(scene.do({ type: 'claim', ship: near.id, rock: 99999 })).toMatchObject({ ok: false, code: 'noTarget' });
     for (let i = 1; i < MAX_SHIPS; i++) scene.ship([at('corridor', 0, 0), at('command', 1, 0)], { dx: -200 - 20 * i, dy: 0 });
     expect(claim(s)).toMatchObject({ ok: false, code: 'tooManyShips' });

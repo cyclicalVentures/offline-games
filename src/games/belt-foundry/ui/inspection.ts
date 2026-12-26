@@ -41,10 +41,10 @@ export const stocks = (stock: Stock, empty = 'Empty') =>
     .map((g) => `<div class="row rule"><span>${label(g)}</span><b>${stock[g]}</b></div>`)
     .join('') || `<small>${empty}</small>`;
 /** What is in a rock. In sight the units are exact, out of sight only the kinds are known. */
-export function ores(rock: RockView) {
+export function ores(rock: RockView, title = `<h3>${rock.kind === 'wreck' ? 'In the wreck' : 'In the rock'}</h3>`) {
   const { live, stock } = rock;
   const kinds = live && stock ? stockKinds(stock) : rock.ores;
-  return `<h3>${rock.kind === 'wreck' ? 'In the wreck' : 'In the rock'}</h3>${
+  return `${title}${
     kinds
       .map(
         (g) =>
@@ -92,8 +92,8 @@ export function botRow(v: View, id: string, b: BotView) {
                 : b.task === 'claim'
                   ? 'Going to take over a wreck'
                   : cargo
-                  ? 'Carrying'
-                  : words(b.task ?? 'idle');
+                    ? 'Carrying'
+                    : words(b.task ?? 'idle');
   return `<div class="rule"><div class="row"><span>Bot ${id} · ${state}</span><b>${item}</b></div>
     <small>${[placeName(v, b.from), placeName(v, b.to)].filter(Boolean).join(' → ') || 'Quarters #' + b.home.module}</small></div>`;
 }

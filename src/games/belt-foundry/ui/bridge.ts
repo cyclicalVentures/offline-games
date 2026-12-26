@@ -43,7 +43,7 @@ import { Editor } from './editor';
 import { sheet, step, stepper, tabs, type SheetData } from './widgets';
 import { Picker, freshMenus, pick } from './picker';
 import { ask } from './ask';
-import { message, newAttack, noticeText, reliefTime, replacement } from './match';
+import { claimed, message, newAttack, noticeText, reliefTime, replacement } from './match';
 import { Contact, Haul, aimedAt, owned, project, ready, rivalsFor, stances, stanceTabs, transfers, weapon } from './controls';
 import {
   cells,
@@ -65,6 +65,7 @@ import { nearbySite, type Kind } from './plan';
 import { Stores } from './stores';
 import { Shelf } from './shelf';
 import { inventory } from './goods';
+import { claimer, sender, wreckBody, wreckButton } from './wreck';
 
 const select = (id: number): Picked => ({ kind: 'ship', id });
 
@@ -352,6 +353,7 @@ export class Bridge {
     if (!v || this.signal.aborted) return;
     const arrival = replacement(this.view, v);
     const attack = newAttack(this.view, v);
+    const taken = claimed(this.view, v);
     this.view = v;
     if (!this.ship) {
       if (this.editor) this.leaveGrid();
@@ -369,6 +371,13 @@ export class Bridge {
       if (!this.editor && !this.floor && !this.session.pause) this.choose(arrival.ship);
       this.toast(noticeText(arrival));
     } else if (attack) this.toast(noticeText(attack, v));
+    else if (taken) {
+      // Whoever still looks at the wreck goes on with the ship that it is now.
+      const { focus } = this.state;
+      const here = focus?.kind === 'site' && focus.id === taken.rock;
+      if (here && taken.code === 'claimed' && !this.editor && !this.floor && !this.session.pause) this.choose(taken.ship!);
+      this.toast(noticeText(taken, v));
+    }
     if (this.contact && !this.contact.visible(v, this.id)) {
       this.contact = undefined;
       if (this.panel === 'contact') {
@@ -1015,6 +1024,28 @@ export class Bridge {
             });
           }
           break;
+        case 'claim':
+          if (state.focus?.kind === 'site') {
+            const { id: rock } = state.focus;
+            const { site } = this;
+            const by = claimer(v, ship, rock);
+            send({ type: 'claim', ship: by, rock }, () => {
+              // Both are in view, to see the bot go over.
+              const sender = v.ships[by];
+              if (site && sender?.own) {
+                state.follow = false;
+                this.scene.frameWork(sender, site, true);
+              }
+              done();
+            });
+          }
+          break;
+        case 'callBack':
+          if (state.focus?.kind === 'site') {
+            const by = sender(v, state.focus.id);
+            if (by) send({ type: 'claim', ship: by.id, rock: null });
+          }
+          break;
         case 'approach':
           send({ type: 'visitDepot', ship, queue: state.queue }, done);
           break;
@@ -1375,21 +1406,23 @@ export class Bridge {
         };
       case 'site': {
         const rock = this.site;
-        if (!rock) return { title: 'Rock gone', body: 'Select another rock.' };
+        const { focus } = this.state;
+        if (!rock || focus?.kind !== 'site') return { title: 'Rock gone', body: 'Select another rock.' };
         return {
-          title: words(rock.kind),
+          title: rock.ship ? 'Wreck of ' + rock.ship.name : words(rock.kind),
           body: `
           <b>${cells(distance(s, rock))} away</b>
-          ${ores(rock)}
+          ${rock.kind === 'wreck' ? wreckBody(v, focus.id, rock) : ores(rock)}
           <p>Solid rock and wreckage stop shots. Drills open gaps, and bots carry loose pieces through an airlock.</p>`,
           foot:
+            wreckButton(v, id, focus.id, rock, ready(s)) +
             button(
               'mine',
               'Mine here',
               'mine',
-              'hot',
+              rock.ship ? '' : 'hot',
               !ready(s) || !Object.values(s.modules).some((m) => MODULES[m.type].drill),
-            ) + queue,
+            ) + (rock.ship && !this.state.queue ? '' : queue),
         };
       }
       case 'depot':

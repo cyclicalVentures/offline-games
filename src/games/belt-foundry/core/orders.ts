@@ -11,14 +11,14 @@ import {
 import { complete } from './adrift';
 import { BATCHES, KINDS, bag, indexOf, pour, total, type Bag } from './bag';
 import { reservedFor } from './building';
-import { inReach } from './claiming';
+import { besideOf, inReach } from './claiming';
 import { atDepot, claimsOf, freeAboard, neighbours, sources } from './claims';
 import { reroute, takeFrom } from './crew';
 import { digging, cancelBatch } from './industry';
 import { depotSpot, mineSpot } from './flight';
 import { defOf, hullOf, hullsOf, partCentre, partOf, planOf, sound, steerable } from './hull';
 import { cancelOrder, freeGoods, placeOrder } from './market';
-import { halt } from './moves';
+import { calm, halt } from './moves';
 import { notify } from './notices';
 import { beside, buildShip, cancelRefit, refit } from './refit';
 import { locksOf } from './relics';
@@ -193,8 +193,14 @@ export function perform(state: State, seat: number, command: Command): Answer {
       if (!rock || !corp.finds.some((f) => f.live && f.rock === rock.id)) return no('noTarget');
       if (!locksOf(rock).length) return no('noLock');
       if (!crewOf(state, hull).length) return no('noBots');
-      if (!inReach(hull, rock)) return no('outOfRange');
       if (hullsOf(state, seat).length >= MAX_SHIPS) return no('tooManyShips');
+      // Bots leave a ship that stands still. It flies there first, or stops there on its way past.
+      if (!inReach(hull, rock) || (hull.route.length && !calm(hull))) {
+        const problem = grounded(hull);
+        if (problem) return no(problem);
+        const { x, y } = besideOf(state, hull, rock);
+        head(hull, { kind: 'move', x, y, heading: headingTo(x - hull.x, y - hull.y), target: rock.id }, false);
+      }
       hull.claim = rock.id;
       return done;
     }

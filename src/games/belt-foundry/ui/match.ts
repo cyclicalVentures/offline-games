@@ -28,6 +28,11 @@ export function newAttack(previous: View, v: View) {
     .find(([id, n]) => !previous.feed[+id] && n.code === 'attacked' && v.tick - n.tick < 5 * TICK_RATE);
   return event?.[1];
 }
+/** What became of a bot that was sent to a wreck. */
+export function claimed(previous: View, v: View) {
+  if (v.result || v.feed === previous.feed) return;
+  return Object.entries(v.feed).find(([id, n]) => !previous.feed[+id] && (n.code === 'claimed' || n.code === 'claimFailed'))?.[1];
+}
 function title(n: Notice, v?: View) {
   const { code } = n;
   switch (code) {
@@ -47,6 +52,14 @@ function title(n: Notice, v?: View) {
       return 'Target lost · Order cleared';
     case 'brokeOff':
       return 'Hull separated';
+    case 'claimed': {
+      const ship = n.ship !== undefined && v?.ships[n.ship];
+      return ship && ship.own ? ship.name + ' is yours now' : 'The wreck is yours now';
+    }
+    case 'claimFailed':
+      return 'Could not take the wreck over';
+    case 'abandoned':
+      return 'Nobody looked after a ship you had taken over · It is a wreck again';
     default:
       return words(code).replace('No energy', 'Power low');
   }

@@ -6,14 +6,17 @@ import {
   rockGood,
   toRadians,
   type Pose,
+  type RivalModuleView,
   type RockView,
   type Good,
 } from '../shared';
 import { box, disc, hue, ink, line, packet, type Pen } from './atlas';
+import { room, tint } from './cutaway';
 import type { Point } from './gestures';
+import { doors, skinFor } from './hull-skin';
 import { boundaries, index } from './perimeter';
 
-type Terrain = Pick<RockView, 'kind' | 'live' | 'cells'>;
+type Terrain = Pick<RockView, 'kind' | 'live' | 'cells' | 'ship'>;
 type Patch = { x: number; y: number; good: Good | null };
 const tau = 2 * Math.PI;
 
@@ -213,6 +216,15 @@ function veins(c: Pen, patches: Map<number, Patch>) {
 type Skin = { image: HTMLCanvasElement; rim: Path2D; w: number; h: number };
 const cache = new Map<string, Skin>();
 let pixels = 0;
+/** Whole rooms of a wreck, dark and dusty. What is only scrap stays as it is. */
+function derelict(c: Pen, rooms: NonNullable<Terrain['ship']>['rooms'], step: number) {
+  c.save();
+  c.scale(1 / step, 1 / step);
+  for (const r of rooms) room(c, r, step, { ...r, on: false } as unknown as RivalModuleView);
+  doors(c, skinFor(rooms), step);
+  for (const r of rooms) tint(c, r, step, '#0f1b2c80', rooms);
+  c.restore();
+}
 function surface(d: Terrain, scale: number) {
   const h = d.cells.length,
     w = Math.max(0, ...d.cells.map((row) => row.length));
@@ -221,7 +233,9 @@ function surface(d: Terrain, scale: number) {
     scale < 7 ? 14 : scale < 21 ? 32 : scale < 42 ? 64 : 100,
     Math.floor(1360 / Math.max(w, h)),
   );
-  const key = [d.kind, d.live, step, ...d.cells].join(':');
+  const rooms = d.live && d.ship?.rooms;
+  const inside = rooms ? rooms.map((r) => [r.type, r.x, r.y, r.rot, Math.ceil(r.health / 20)].join()) : [];
+  const key = [d.kind, d.live, step, ...d.cells, ...inside].join(':');
   const found = cache.get(key);
   if (found) return found;
   const patches = surfaceCells(d);
@@ -241,6 +255,7 @@ function surface(d: Terrain, scale: number) {
   if (wreck) {
     box(c, 0, 0, w, h, '#1e3044');
     for (const patch of patches.values()) scrap(c, patch);
+    if (rooms) derelict(c, rooms, step);
   } else stone(c, patches, w, h);
   stroke(c, rim, 0.45, wreck ? '#374c65' : '#514e60');
   stroke(c, rim, 0.29, wreck ? '#99b3ba' : '#968b94');

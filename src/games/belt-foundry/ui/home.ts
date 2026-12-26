@@ -35,7 +35,7 @@ export const lessons = [
   ],
   [
     'Expand',
-    'Use + New Ship or choose a station. Position the design near a working airlock. Use Transfer to send goods between your ships.',
+    'Use + New Ship or choose a station. Position the design near a working airlock. Use Transfer to send goods between your ships. Or tap a wreck and choose Claim: a bot flies over, and once the missing rooms are built it is your ship.',
   ],
 ];
 export function help(step: number, back: string) {
