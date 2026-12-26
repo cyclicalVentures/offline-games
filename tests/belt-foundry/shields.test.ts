@@ -177,7 +177,7 @@ describe('shields in a fight', () => {
     const { damage } = MODULES.heavyCannon.weapon!;
     const { energyPerDamage } = MODULES.shield.shield!;
     s.scene.until(() => {
-      for (const part of s.guards) s.fill(part, 600);
+      for (const part of s.guards) s.fill(part, 100 * energyPerDamage);
       return s.state.shots.some((x) => x.result === 'flying' && x.fired === s.state.tick - 3);
     }, 300);
     const whole = s.b.parts.reduce((n, p) => n + p.hp, 0);
@@ -189,7 +189,7 @@ describe('shields in a fight', () => {
       step(s.state);
       used = had[0] - one.energy + had[1] - two.energy;
     }
-    // 100 each is all that 600 energy can take, so the second one does the rest.
+    // 100 each is all that this much energy can take, so the second one does the rest.
     expect(shot.result).toBe('shielded');
     expect(used).toBe(damage * energyPerDamage);
     expect([had[0] - one.energy, had[1] - two.energy].sort((x, y) => x - y)).toEqual([80 * energyPerDamage, 100 * energyPerDamage]);
@@ -203,12 +203,12 @@ describe('shields in a fight', () => {
     const [shield] = s.guards;
     s.scene.ok(s.attack);
     s.scene.until(() => {
-      s.fill(shield, 125);
+      s.fill(shield, 94);
       return s.state.shots.some((x) => x.result === 'flying' && x.fired === s.state.tick - 3);
     }, 300);
     const shot = s.state.shots.find((x) => x.result === 'flying')!;
     for (let i = 0; i < 20 && shot.result === 'flying'; i++) step(s.state);
-    // 125 stops 20, and 160 is more than a light shield can take.
+    // 94 stops 20, and 160 is more than a light shield can take.
     expect(shot).toMatchObject({ result: 'hit', damage: MODULES.heavyCannon.weapon!.damage - 20, shield: shield.id });
     expect(s.b.parts).not.toContain(shield);
     s.scene.check();

@@ -1,12 +1,13 @@
 import { CARRY, CELL, TICK_RATE, distance, isProject, toWorld } from '../shared';
 import { BATCHES, bag, pour, total, type Bag } from './bag';
+import { firstOnLine } from './cover';
 import { cargoOf, defOf, muzzle, planOf, sip, working } from './hull';
 import { notify } from './notices';
 import { rockShape } from './physics';
-import { cut, goodIn, nearestCell, rockOf } from './rocks';
+import { cut, goodIn, nearestCell, rockCell, rockOf } from './rocks';
 import { BATCHES_KEPT, DRILL_ARC, LINGER, PILES_KEPT } from './rules';
-import { crewOf, manned, operating } from './staff';
-import type { Hull, Part, State } from './state';
+import { crewOf, manned, operating, staffed } from './staff';
+import type { Fab, Hull, Part, Rock, State } from './state';
 import { accepts } from './store';
 import { countIn } from './tally';
 
@@ -37,7 +38,7 @@ export function haveOf(state: State, hull: Hull, good: number): number {
   let n = cargoOf(hull)[good];
   for (const { output, fab } of planOf(hull).fabs) {
     n += output![good];
-    if (fab!.left && fab!.good === good) n += BATCHES[good]!.output;
+    if (fab!.left && fab!.good === good) n += fab!.yields ?? BATCHES[good]!.output;
   }
   for (const bot of crewOf(state, hull)) {
     const { job } = bot;
@@ -66,6 +67,10 @@ function runFab(state: State, hull: Hull, part: Part) {
     fab.recent.push(0);
     fab.recent.shift();
   }
+  if (fab.until) {
+    if (state.tick < fab.until) return;
+    delete fab.until;
+  }
   if (!working(part)) return;
   const batch = BATCHES[fab.good ?? -1];
   if (!batch) return;
@@ -82,25 +87,32 @@ function runFab(state: State, hull: Hull, part: Part) {
   part.busy = state.tick + LINGER;
   sip(state, hull, part, defOf(part).energy!.use);
   if (--fab.left) return;
-  part.output![batch.good] += batch.output;
-  fab.recent[fab.recent.length - 1] += batch.output;
-  pour(state.ledger.consumed, batch.inputs);
-  state.ledger.produced[batch.good] += batch.output;
-  countIn(state.corps[hull.owner], 'made', batch.good, batch.output);
+  const made = fab.yields ?? batch.output;
+  part.output![batch.good] += made;
+  fab.recent[fab.recent.length - 1] += made;
+  pour(state.ledger.consumed, insideBatch(fab));
+  delete fab.inside;
+  delete fab.yields;
+  state.ledger.produced[batch.good] += made;
+  countIn(state.corps[hull.owner], 'made', batch.good, made);
 }
+/** What went into the running batch. */
+const insideBatch = ({ good, inside }: Fab) => inside ?? BATCHES[good!]!.inputs;
 /** Stops a running batch and puts its ingredients back in the bin. */
 export function cancelBatch(part: Part) {
   const fab = part.fab;
   if (!fab?.left) return;
-  pour(part.input!, BATCHES[fab.good!]!.inputs);
+  pour(part.input!, insideBatch(fab));
   fab.left = 0;
+  delete fab.inside;
+  delete fab.yields;
 }
 /** Everything loose inside a part, a running batch included. */
 export function insideOf(part: Part, into: Bag = bag()): Bag {
   if (part.store) for (const stack of part.store) if (stack) into[stack[0]] += stack[1];
   if (part.input) pour(into, part.input);
   if (part.output) pour(into, part.output);
-  if (part.fab?.left) pour(into, BATCHES[part.fab.good!]!.inputs);
+  if (part.fab?.left) pour(into, insideBatch(part.fab));
   return into;
 }
 
@@ -125,6 +137,7 @@ export function backlog(state: State, hull: Hull): { loads: number; good: number
 export function runDrill(state: State, hull: Hull, part: Part) {
   const def = defOf(part);
   const { range, rock: slow, ore: slower } = def.drill!;
+  const crew = def.posts!.length;
   if (!working(part)) {
     part.dig = null;
     return;
@@ -151,13 +164,18 @@ export function runDrill(state: State, hull: Hull, part: Part) {
     part.timer--;
     return;
   }
-  sip(state, hull, part, def.energy!.use);
+  // Every bot at its posts does its share of the work, and that takes its share of the energy.
+  const hands = staffed(state, part);
+  sip(state, hull, part, (def.energy!.use * hands) / crew);
   const { cell } = part.dig;
   const good = goodIn(rock.rows[Math.floor(cell / 64)].charCodeAt(cell % 64));
-  if (++part.dig.done < (good >= 0 ? slower : slow)) return;
+  part.dig.done += hands;
+  const over = part.dig.done - (good >= 0 ? slower : slow) * crew;
+  if (over < 0) return;
   part.dig = null;
   cut(state, rock, cell, from, (g) => !takes(hull, g));
   part.dig = findCell(state, hull, part);
+  if (part.dig) part.dig.done = over;
   if (!part.dig)
     notify(state, hull.owner, { code: 'rockEmpty', urgent: false, ship: hull.id, module: part.id }, 600);
 
@@ -180,11 +198,13 @@ function findCell(state: State, hull: Hull, part: Part): Part['dig'] {
   const { x: bx, y: by } = toWorld(hull, hull.pivot, behind(part));
   const fx = (from.x - bx) / CELL,
     fy = (from.y - by) / CELL;
-  let best: Part['dig'] = null,
+  let best: { rock: Rock; cell: number } | null = null,
     least = Infinity;
+  const near: Rock[] = [];
   for (const rock of state.rocks) {
     const reach = range + rockShape(rock).radius + CELL;
     if (Math.abs(rock.x - from.x) > reach || Math.abs(rock.y - from.y) > reach) continue;
+    near.push(rock);
     const found = nearestCell(
       rock,
       from,
@@ -193,10 +213,15 @@ function findCell(state: State, hull: Hull, part: Part): Part['dig'] {
     );
     if (found && found.far < least) {
       least = found.far;
-      best = { rock: rock.id, cell: found.cell, done: 0 };
+      best = { rock, cell: found.cell };
     }
   }
-  return best;
+  if (!best) return null;
+  // It cuts what it meets first on the way there, so it never gets at anything behind something else.
+  const { rock, cell } = best as { rock: Rock; cell: number };
+  const at = toWorld(rock, rock.pivot, { x: ((cell % 64) + 0.5) * CELL, y: (Math.floor(cell / 64) + 0.5) * CELL });
+  const first = firstOnLine(near, from, at);
+  return first?.rock ? { rock: first.rock.id, cell: rockCell(first.x, first.y), done: 0 } : { rock: rock.id, cell, done: 0 };
 }
 /** One cell back from the middle of a part's front edge, in hull points. */
 function behind(part: Part) {

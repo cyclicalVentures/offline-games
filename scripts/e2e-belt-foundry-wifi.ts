@@ -270,7 +270,7 @@ async function trade() {
   );
   assert(before.room >= 7 && before.cash >= 6000);
   assert.deepEqual(other.asks, before.asks);
-  const expected = quote(before.book, 'buy', 7, { maxSpend: 6000 });
+  const expected = quote(before.book, 'buy', 0, 7, { maxSpend: 6000 });
   assert.equal(expected.filled, 7);
   const purchase = await buy(7);
   const { envelope, receipt, rev } = purchase;
@@ -285,7 +285,7 @@ async function trade() {
         side: 'buy',
         kind: 'market',
         good: 'iron',
-        qty: 7,
+        station: 0, qty: 7,
         limit: null,
         stop: null,
         maxSpend: 6000,
@@ -358,8 +358,8 @@ async function trade() {
     [first.cash, first.escrow, first.depot, first.inventory, first.hands, first.trade?.tick, first.inRange],
     [before.cash - expected.cash, 0, 7, before.inventory, 0, receipt.tick, false],
   );
-  assert.equal(first.book.depth.asks, before.book.depth.asks - 7);
-  await tap(guest, 'pickup:iron');
+  assert.equal(first.book.depth.asks[0], before.book.depth.asks[0] - 7);
+  await guest.locator('[data-do^="pickup:iron:"]').first().tap();
   assert.equal(await guest.locator('[name=amount]').inputValue(), '7');
   assert(await button(guest, 'sendTransfer').isDisabled());
   await capture(guest, 'wifi-depot');
@@ -682,7 +682,7 @@ async function fabrication() {
   await key('close');
   await ticket(2, 'carbon');
   await key('submit');
-  await key('pickup:carbon');
+  await guest.locator('[data-do^="pickup:carbon:"]').first().tap();
   await key('sendTransfer');
   await key('close');
   await inspect();
@@ -769,7 +769,7 @@ async function production() {
     .locator('.toast')
     .filter({ hasText: /Filled 7/ })
     .waitFor();
-  await tap(guest, 'pickup:iron');
+  await guest.locator('[data-do^="pickup:iron:"]').first().tap();
   assert.equal(await guest.locator('[name=amount]').inputValue(), '7');
   assert(await button(guest, 'sendTransfer').isDisabled());
   await tap(guest, 'approach');

@@ -1,13 +1,14 @@
 /** What everybody sees when a match is over: counted while it happens, true to the unit and the cent, and secret until then. */
 import { describe, expect, it } from 'vitest';
 import { CELL, MODULES, isRaw, type Good, type Stock } from '../../src/games/belt-foundry/shared';
+import { indexOf } from '../../src/games/belt-foundry/core/bag';
 import { problems, tallyProblems } from '../../src/games/belt-foundry/core/audit';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
-import { reportOf } from '../../src/games/belt-foundry/core/tally';
+import { reportOf, takeStock } from '../../src/games/belt-foundry/core/tally';
 import { Scene, UNARMED } from './scene';
 import { credits, endow, limit, quiet, settledDeal } from './settled';
 
@@ -26,7 +27,7 @@ describe('trades', () => {
     const { s, change } = settledDeal((s) => {
       // The ship lies at the depot, fetches a part of it, and the match is saved and loaded on the way.
       const hull = s.hull();
-      const { depot } = s.state.world;
+      const [depot] = s.state.world.stations;
       Object.assign(hull, { x: depot.x + depot.radius + 12 * CELL, y: depot.y, vx: 0, vy: 0 });
       s.strip(hull);
       s.ok({ type: 'transfer', from: 'depot', to: hull.id, goods: { steel: 40 } });
@@ -47,6 +48,35 @@ describe('trades', () => {
     // Each unit once, wherever it lies. At the last price those 50 are worth 700.
     expect(goods.steel).toBe(50);
     expect(worth.goods).toBeGreaterThanOrEqual(credits(700));
+  });
+  it('goods that are carried to the other station and sold there keep what they had cost, also when the match is saved on the way', () => {
+    const { s, change } = settledDeal((s) => {
+      const [from, to] = s.state.world.stations;
+      const at = (s: Scene, { x, y, radius }: typeof from) => Object.assign(s.hull(), { x: x + radius + 12 * CELL, y, vx: 0, vy: 0, route: [] });
+      const carry = (s: Scene, order: object) => {
+        const busy = () => s.state.corps[0].transfers.length || s.state.corps[0].bots.some((b) => b.n);
+        s.ok({ type: 'transfer', ...order } as never);
+        s.until(() => !busy());
+      };
+      // The steel of the beginning is used up already. Otherwise that would go first.
+      s.strip(at(s, from));
+      const [corp] = s.state.corps;
+      takeStock(s.state, corp, corp.tally!);
+      carry(s, { from: 'depot', to: s.hull().id, goods: { steel: 40 } });
+      expect(tallyProblems(s.state)).toEqual([]);
+      const again = reload(s);
+      // As if it had flown there.
+      at(again, to);
+      carry(again, { from: again.hull().id, to: 'depot', goods: { steel: 40 } });
+      const held = again.state.accounts[0].stock.map((here) => here[indexOf.steel]);
+      expect(held).toEqual([40, 40]);
+      return again;
+    }, 1);
+    expect(change).toBe(credits(-380));
+    expect([...problems(s.state), ...tallyProblems(s.state)]).toEqual([]);
+    const { tally, goods } = over(s.state).companies[0];
+    expect(tally).toMatchObject({ resold: { steel: 30 }, basis: { steel: credits(300) }, proceeds: { steel: credits(420) }, open: { steel: 50 }, openCost: { steel: credits(500) }, used: {} });
+    expect(goods.steel).toBe(50);
   });
   it('what a company made or mined itself has no price it was bought at, and is not called a profit', () => {
     const s = new Scene({ players: 2 });
@@ -75,7 +105,7 @@ describe('trades', () => {
     limit(s, 1, 'sell', 'wire', 20, 12);
     limit(s, 0, 'buy', 'wire', 20, 12);
     // Five are gone, as if bots had built them in.
-    s.state.accounts[0].stock[s.state.books.findIndex((_, g) => s.state.accounts[0].stock[g])] -= 5;
+    s.state.accounts[0].stock[0][indexOf.wire] -= 5;
     limit(s, 1, 'buy', 'wire', 20, 15);
     limit(s, 0, 'sell', 'wire', 20, 15);
     const { tally } = over(s.state).companies[0];

@@ -1,5 +1,5 @@
 import { MAX_NAME, type Placed } from '../shared';
-import { decode, placed, type Piece } from './plan';
+import { decode, renew, type Piece } from './plan';
 
 /**
  * Ship and station designs that a player keeps on this phone. They belong to no match, need no
@@ -31,7 +31,7 @@ export const cleanName = (text: string) =>
 export function readDesign(id: string): Design | undefined {
   try {
     const { name, pieces, updated } = JSON.parse(localStorage.getItem(KEY + id)!);
-    return { id, name: cleanName(String(name)) || 'Blueprint', pieces: decode(pieces).map(placed), updated: Number(updated) || 0 };
+    return { id, name: cleanName(String(name)) || 'Blueprint', pieces: renew(decode(pieces)), updated: Number(updated) || 0 };
   } catch {
     return;
   }
@@ -68,7 +68,7 @@ export function readDraft(id: string) {
 }
 /** Throws when the phone does not take it. What was saved before then still stands. */
 export function writeDesign({ id, name, pieces }: Pick<Design, 'id' | 'name' | 'pieces'>, now = Date.now()) {
-  const design: Design = { id, name: cleanName(name) || 'Blueprint', pieces: pieces.map(placed), updated: now };
+  const design: Design = { id, name: cleanName(name) || 'Blueprint', pieces: renew(pieces), updated: now };
   const text = JSON.stringify({ name: design.name, pieces: design.pieces, updated: now });
   try {
     localStorage.setItem(KEY + id, text);

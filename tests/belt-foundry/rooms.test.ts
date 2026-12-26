@@ -38,7 +38,7 @@ describe('why a module stands still', () => {
     scene.give(hull, { steel: 10 });
     expect(find(blockers(scene, hull, cannon.id), 'noMaterial')?.supply).toBe('waiting');
     scene.until(() => find(blockers(scene, hull, cannon.id), 'noMaterial')?.supply === 'coming', 60);
-    scene.until(() => scene.state.corps[0].bots.some((b) => b.good === g('steel') && b.job?.to !== 'depot'), 100);
+    scene.until(() => scene.state.corps[0].bots.some((b) => b.good === g('steel') && !(b.job && 'station' in b.job.to)), 100);
     scene.until(() => cannon.input![g('steel')] > 0, 200);
     list = blockers(scene, hull, cannon.id);
     expect(find(list, 'noMaterial')).toBeUndefined();

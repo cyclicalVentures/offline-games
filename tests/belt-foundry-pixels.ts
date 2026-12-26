@@ -69,7 +69,7 @@ export function pixelChecks() {
       status: { state: 'running', blockers: [] },
     };
     if (d.drill) m.drill = { rock: 10, x: 0, y: 0, cut: progress };
-    if (d.fab) m.fab = { good: 'steel', have: 0, limit: 10, batch: progress, rate: 0, bestRate: 60 };
+    if (d.fab) m.fab = { good: 'steel', set: 'steel', tier: d.fab.tier, changing: null, have: 0, limit: 10, batch: progress, rate: 0, bestRate: 60 };
     if (d.thrust) m.burn = [3, 1];
     if (d.weapon) m.aim = 0;
     if (d.storage)
@@ -128,7 +128,7 @@ export function pixelChecks() {
         );
       }
       if (m.fab) {
-        // The straight recipe bed must run parallel to the turned conveyor.
+        // The bins and the product lie along the longer way of the room and turn with it.
         // Measure only readout paint and remove energy bars from the sample.
         clear();
         readout(c, { ...m, energy: undefined, rot }, 54, 0, 5);
@@ -141,7 +141,7 @@ export function pixelChecks() {
             col.add(k % el.width);
             row.add(Math.floor(k / el.width));
           }
-        check(rot % 2 ? row.size > col.size : col.size > row.size, type + ' conveyor alignment ' + rot);
+        check(rot % 2 ? row.size > col.size : col.size > row.size, type + ' bins and product turned ' + rot);
       }
     }
   }

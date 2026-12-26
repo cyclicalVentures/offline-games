@@ -113,7 +113,7 @@ try {
     kind: 'market',
     side: 'buy',
     good: 'steel',
-    qty: 8,
+    station: 0, qty: 8,
     limit: null,
     stop: null,
     maxSpend: 3200,

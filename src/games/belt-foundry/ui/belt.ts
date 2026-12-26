@@ -45,17 +45,27 @@ import { Camera, distance, type Point } from './gestures';
 import { crew, drawBot } from './crew-art';
 import { coverageOn, drawCoverage } from './coverage';
 import { drawPaths, pathsOn } from './paths';
+import { Bolts } from './bolts';
+import { LEAST, WORDS, drawDanger, drawDisc, rose } from './quasar';
 import { drawClearance, drawReach } from './reach';
 import { cellsIn, traceWedge } from './wedge';
 import { asteroid } from './rocks';
 import { drawSigns } from './signs';
+import { placeOf, tripsOf } from './freight';
+import { FREIGHTER, NEUTRAL, factoriesOf, factory, freighter, shopSign } from './neutral';
 import { contains } from './plan';
+import { stationName } from './station';
 import { Tracking, frameOf, partsOf, subjectOf, wholeScale, type Subject } from './tracking';
 
 export type Picked =
   | { kind: 'ship'; id: number; module?: number }
   | { kind: 'site'; id: number }
-  | { kind: 'depot' };
+  | { kind: 'depot'; station: number }
+  /** Ships of nobody at the table. They can be looked at, and nothing else. */
+  | { kind: 'freighter'; id: number }
+  | { kind: 'factory'; id: number };
+/** A place and how far it reaches. */
+type Around = Point & { radius: number };
 export type Course = Point & { heading: number | null };
 export interface SceneState {
   ship: number;
@@ -77,6 +87,8 @@ export interface SceneState {
   mark?: { ship: number; module: number };
 }
 const TAU = Math.PI * 2;
+/** Half the width of a name on the map, about. */
+const textWidth = (text: string) => text.length * 3.9 + 5;
 function ring(c: Pen, p: Point, r: number, color: string, fill?: string) {
   c.beginPath();
   c.arc(p.x, p.y, r, 0, TAU);
@@ -106,7 +118,7 @@ function boundary(c: Pen, cam: Camera, p: Point, r: number, color: string, fill?
 }
 
 function ground(c: Pen, cam: Camera, v: View) {
-  const { depot, zones, fog, radius } = v.map;
+  const { stations, zones, fog, radius } = v.map;
   const s = cam.scale;
   const corner = cam.project({ x: -radius, y: -radius }),
     size = fog.tile * s;
@@ -139,8 +151,10 @@ function ground(c: Pen, cam: Camera, v: View) {
         lettering.grid,
       );
   }
-  boundary(c, cam, cam.project(depot), (depot.radius + BOT_RANGE) * s, '#82eaf868');
-  boundary(c, cam, cam.project(depot), depot.safe * s, mint + '80');
+  for (const depot of stations) {
+    boundary(c, cam, cam.project(depot), (depot.radius + BOT_RANGE) * s, '#82eaf868');
+    boundary(c, cam, cam.project(depot), depot.safe * s, mint + '80');
+  }
   boundary(c, cam, cam.project({ x: 0, y: 0 }), radius * s, '#e3e5f2c4');
   c.setLineDash([]);
 }
@@ -218,10 +232,13 @@ export class Belt {
   readonly resolution = new CanvasResolution();
   private deck = new DeckLayer();
   private bays = new BayChanges();
+  private bolts = new Bolts();
   private cameraKey: string;
   /** The whole ship was fitted to the screen, and is again when the screen changes. */
   private centered = false;
   private tracking = new Tracking(this.cam, matchMedia('(prefers-reduced-motion: reduce)').matches);
+  /** Two things that were brought into view together, and are again when a panel opens. */
+  private pair?: { of: [Around, Around]; center: Point };
   constructor(
     readonly el: HTMLCanvasElement,
     private session: BeltSession,
@@ -237,6 +254,8 @@ export class Belt {
     cam.width = el.clientWidth;
     cam.height = el.clientHeight;
     const { free } = this;
+    const { right, bottom } = cam;
+    const pair = this.pair?.center === cam.center ? this.pair.of : undefined;
     if (free) cam.cover(Math.max(0, cam.width - free.clientWidth), Math.max(0, cam.height - free.clientHeight));
     cam.min = Math.min(cam.wide, cam.high) / (this.session.view!.map.radius * 2.25);
     cam.max = 180 / CELL;
@@ -245,7 +264,13 @@ export class Belt {
       return;
     }
     cam.scale = clamp(cam.scale, cam.min, cam.max);
-    if (state) this.tracking.covered(state, this.subject(state), !state.steady);
+    if (!state) return;
+    if (pair && !state.follow) {
+      if (cam.right > right || cam.bottom > bottom) this.both(...pair);
+      else this.pair!.center = cam.center;
+      return;
+    }
+    this.tracking.covered(state, this.subject(state), !state.steady);
   }
   private poseOf(id: number, now = performance.now()): Pose | undefined {
     const { session } = this;
@@ -347,6 +372,16 @@ export class Belt {
     this.centered = false;
     this.cam.scale = Math.max(this.cam.scale, (TAP + 5) / CELL);
   }
+  /** Two things as large as the free part of the map can show them together. */
+  both(a: Around, b: Around) {
+    const { cam } = this;
+    this.centered = false;
+    const reach = a.radius + b.radius;
+    const along = (size: number, d: number) => (size - 2 * Math.min(44, size * 0.2)) / (Math.abs(d) + reach);
+    cam.center = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    cam.scale = clamp(Math.min(along(cam.wide, a.x - b.x), along(cam.high, a.y - b.y)), cam.min, cam.max);
+    this.pair = { of: [a, b], center: cam.center };
+  }
   /** Fit the working side of a rock and the hull, including the EVA path. */
   frameWork(s: ShipView, rock: Point & { radius: number }) {
     const { cam } = this;
@@ -385,7 +420,12 @@ export class Belt {
     return best;
   }
   private tag(c: Pen, p: Point, r: number, text: string, color: string) {
-    const w = text.length * 3.9 + 5;
+    const at = this.label(p, r, text);
+    if (at) print(c, at.x, at.y, text, color, lettering.grid);
+  }
+  /** Keeps the place for a name under something, unless another name is there or it is not on the screen. */
+  private label(p: Point, r: number, text: string): Point | undefined {
+    const w = textWidth(text);
     const x = p.x,
       y = p.y + r + 11;
     if (
@@ -396,7 +436,45 @@ export class Belt {
     )
       return;
     this.labels.push({ x, y, w });
-    print(c, x, y, text, color, lettering.grid);
+    return { x, y };
+  }
+  /** Everybody knows where it is and how far its bolts go, long before they see one. Returns what comes over the rocks, and what over everything. */
+  private quasar(c: Pen, v: View, tick: number): [overRocks?: () => void, overAll?: () => void] {
+    const { quasar } = v.map;
+    if (!quasar) return [];
+    const { cam } = this;
+    const at = cam.project(quasar),
+      size = Math.max(LEAST, quasar.radius * cam.scale),
+      r = quasar.reach * cam.scale;
+    const danger = () => drawDanger(c, at, r, cam.width, cam.height);
+    // From far away there is no room for words inside. They go beside the ring, where no station or ship is.
+    const small = r < WORDS,
+      text = small ? 'Quasar bolts' : 'Bolts reach this far',
+      half = textWidth(text);
+    if (!small) danger();
+    if (onScreen(cam, at, size)) drawDisc(c, at, size, tick);
+    const [w, h] = small ? [r + half, r + 11] : [r - half - 12, r - 20];
+    const far = distance(at, cam.middle);
+    // On a large ring first where it is nearest to the middle of the view.
+    const sides = [...(small || far < r / 2 ? [] : [[(cam.middle.x - at.x) / far, (cam.middle.y - at.y) / far]]), [0, 1], [0, -1], ...(small ? [[1, 0], [-1, 0]] : [[-1, 0], [1, 0]])];
+    const others = small ? [...v.map.stations, ...Object.values(v.ships)].map((o) => cam.project(o)) : [];
+    const free = (p: Point) => Math.min(20, ...others.map((o) => Math.hypot(Math.max(0, Math.abs(o.x - p.x) - half), o.y - p.y)));
+    const spots = sides
+      .map(([x, y]) => ({ x: at.x + x * w, y: at.y + y * h }))
+      .filter(({ x, y }) => x > half && x < cam.wide - half && y > 10 && y < cam.high - 10);
+    const name = small ? undefined : this.label(at, size, 'Quasar');
+    // The best side where no other name is.
+    let words: Point | undefined;
+    for (const { x, y } of spots.sort((a, b) => free(b) - free(a))) if ((words = this.label({ x, y: y - 11 }, 0, text))) break;
+    const write = (p: Point | undefined, text: string) => p && print(c, p.x, p.y, text, rose, lettering.grid);
+    return [
+      () => {
+        // There the marks of the ore are larger than the rocks, and would hide the ring.
+        if (small) danger();
+        write(words, text);
+      },
+      () => write(name, 'Quasar'),
+    ];
   }
   /** Where the view is for this picture. */
   private look(state: SceneState, watched: Point | undefined, now: number) {
@@ -425,14 +503,58 @@ export class Belt {
     const watched = state.watch === undefined ? undefined : v.ships[state.watch];
     this.look(state, watched && subjectOf(watched, pose(state.watch!)).middle, now);
     ground(c, cam, v);
-    const depot = cam.project(v.map.depot),
-      r = Math.max(7, v.map.depot.radius * cam.scale);
-    if (onScreen(cam, depot, r)) {
+    // The names of the stations have their places first. The words at the quasar can go to another side of it.
+    const stations = v.map.stations.flatMap((station, i) => {
+      const depot = cam.project(station),
+        r = Math.max(7, station.radius * cam.scale),
+        name = stationName(v, i);
+      return onScreen(cam, depot, r) ? [{ i, depot, r, name, p: this.label(depot, r, name) }] : [];
+    });
+    const [overRocks, overAll] = this.quasar(c, v, tick);
+    const depots: (() => void)[] = [];
+    for (const { i, depot, r, name, p } of stations) {
       depotArt(c, depot.x, depot.y, r);
-      this.tag(c, depot, r, 'Depot', brass);
-      this.hits.push({ p: depot, r, pick: { kind: 'depot' } });
+      if (state.focus?.kind === 'depot' && state.focus.station === i) ring(c, depot, r + 4, brass);
+      const write = () => p && print(c, p.x, p.y, name, brass, lettering.grid);
+      // The ring around the quasar can go through it.
+      if (overRocks) depots.push(write);
+      else write();
+      this.hits.push({ p: depot, r, pick: { kind: 'depot', station: i } });
     }
     const px = cam.scale * CELL;
+    const looked = (kind: string, id: number) => state.focus?.kind === kind && 'id' in state.focus && state.focus.id === id;
+    for (const works of factoriesOf(v)) {
+      const p = cam.project(works),
+        r = Math.max(14, works.radius * cam.scale);
+      // From far away it would only cover its station.
+      if (px < 0.6 || !onScreen(cam, p, r + 40)) continue;
+      const long = 2 * works.radius * cam.scale,
+        angle = toRadians(works.heading);
+      if (works.modules && works.pivot && long >= 16) {
+        const parts = Object.values(works.modules),
+          skin = skinFor(parts);
+        c.save();
+        c.translate(p.x, p.y);
+        c.rotate(angle);
+        c.translate(-works.pivot.x * cam.scale, -works.pivot.y * cam.scale);
+        // A wide ivory edge and a wash of it over the rooms: at no distance does it look like a company's ship.
+        const edge = Math.max(2, 0.34 * px);
+        for (const m of parts) {
+          const { x, y, w, h } = boxOf(m);
+          if (m.type !== 'wedge') box(c, x * px - edge, y * px - edge, w * px + 2 * edge, h * px + 2 * edge, NEUTRAL, edge);
+        }
+        underbody(c, skin, px, NEUTRAL);
+        for (const m of parts) room(c, m, px, m);
+        doors(c, skin, px);
+        rim(c, skin, px);
+        for (const m of parts) tint(c, m, px, NEUTRAL + '4d', parts);
+        c.restore();
+      } else factory(c, p.x, p.y, long, angle, tick);
+      if (long >= 20) shopSign(c, p.x, p.y, long, angle, works.makes);
+      if (looked('factory', works.id)) ring(c, p, r + 4, brass);
+      this.tag(c, p, r * 0.75, works.name, NEUTRAL);
+      this.hits.push({ p, r, pick: { kind: 'factory', id: works.id } });
+    }
     for (const [key, d] of Object.entries(v.rocks)) {
       const id = Number(key),
         body = d.live ? pose(id) : d,
@@ -458,11 +580,13 @@ export class Belt {
           c,
           p,
           r,
-          names.join(' · ') || (d.kind === 'wreck' ? 'Wreck' : 'Rock'),
+          (names.join(' · ') || (d.kind === 'wreck' ? 'Wreck' : 'Rock')) + (d.due === undefined ? '' : ' · expected here'),
           d.ores.length && d.live ? hue(d.ores[0]) : trim,
         );
       }
     }
+    overRocks?.();
+    for (const write of depots) write();
     for (const pile of Object.values(v.piles)) {
       const p = cam.project(pileAt(pile, tick));
       if (px < 0.6 || !onScreen(cam, p, 20)) continue;
@@ -557,7 +681,7 @@ export class Belt {
         const focus = state.focus?.kind === 'ship' && state.focus.id === id ? state.focus.module : undefined;
         const paint = (pen: Pen) => {
           underbody(pen, skin, px, color);
-          for (const [mid, m] of Object.entries(ship.modules)) room(pen, m, px, m, focus === +mid);
+          for (const [mid, m] of Object.entries(ship.modules)) room(pen, m, px, m, focus === +mid, px >= 6);
           doors(pen, skin, px);
           rim(pen, skin, px);
         };
@@ -617,6 +741,18 @@ export class Belt {
       if (active && px < 10) ring(c, p, Math.max(12, rad + 5), color);
       if (px < 23) this.tag(c, p, Math.max(11, rad), ship.name, color);
     }
+    // Above rocks and ships: it flies over everything and touches nothing.
+    for (const trip of tripsOf(v)) {
+      const at = placeOf(trip, v.map, tick),
+        p = cam.project(at),
+        r = Math.max(9, (FREIGHTER * px) / 2);
+      if (!onScreen(cam, p, r + 10)) continue;
+      freighter(c, p.x, p.y, FREIGHTER * px, at.angle, tick);
+      const chosen = looked('freighter', trip.id);
+      if (chosen) ring(c, p, r + 5, brass);
+      if (chosen || px >= 2) this.tag(c, p, r, 'Freighter', NEUTRAL);
+      this.hits.push({ p, r, pick: { kind: 'freighter', id: trip.id } });
+    }
     if (px >= 2)
       for (const actor of bots) {
         const { b } = actor;
@@ -625,5 +761,7 @@ export class Belt {
         drawBot(c, actor, p.x, p.y, px);
       }
     effects(c, cam, v, tick, pose);
+    this.bolts.draw(c, cam, v, tick, pose);
+    overAll?.();
   }
 }

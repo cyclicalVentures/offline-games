@@ -37,8 +37,8 @@ const near = (guess: number, real: number) => {
 describe('bots and power of a design', () => {
   it('match the catalogue for the first ship', () => {
     const c = capacityOf(UNARMED.modules);
-    expect(c).toMatchObject({ bots: 10, output: 90, stored: { reactors: 1500, rooms: 1200 }, shields: [] });
-    expect(c.each).toMatchObject({ work: { posts: 2, power: 3 }, mining: { posts: 3, power: 18 }, flying: { posts: 2, power: 43 } });
+    expect(c).toMatchObject({ bots: 10, output: 90, stored: { reactors: 1500, rooms: 900 }, shields: [] });
+    expect(c.each).toMatchObject({ work: { posts: 2, power: 3 }, mining: { posts: 4, power: 18 }, flying: { posts: 2, power: 43 } });
     expect(c.each.fight).toBeUndefined();
     expect(c.advised.power).toBe(43);
     expect([fewBots(c), lowPower(c)]).toEqual([false, false]);
@@ -64,9 +64,9 @@ describe('bots and power of a design', () => {
     const shielded = armed(at('shield', 0, 9), at('heavyShield', 0, 11), at('shield', 1, 9));
     expect(shielded.each.fight).toMatchObject({ posts: 5, power: 3 });
     expect(shielded.advised.power).toBe(43);
-    expect(shielded.shields).toEqual([6]);
-    expect(shielded.stored.rooms).toBe(1200 + 800 + 2400 + 800);
-    expect(capacityPanel([...UNARMED.modules, at('shield', 0, 9)])).toContain('take 6 energy for each damage');
+    expect(shielded.shields).toEqual([4.5]);
+    expect(shielded.stored.rooms).toBe(900 + 600 + 1800 + 600);
+    expect(capacityPanel([...UNARMED.modules, at('shield', 0, 9)])).toContain('take 4.5 energy for each damage');
   });
 
   it.each([
@@ -109,11 +109,11 @@ describe('bots and power of a design', () => {
       carrying += real.carrying / maps.length;
       power += real.power / maps.length;
     }
-    // Now and then it moves up to what is left of the rock.
-    expect(Math.abs(power - c.each.mining!.power)).toBeLessThan(3);
-    // One rock is not like another: the guess is one and a half times what bots needed on sixteen maps.
+    // Now and then it moves up to what is left of the rock. That took the thrusters 5 a second on three of these maps.
+    expect(Math.abs(power - c.each.mining!.power)).toBeLessThan(6);
+    // One rock is not like another: the guess is one and a half times to twice what bots needed.
     expect(c.each.mining!.carrying).toBeGreaterThan(carrying);
-    expect(c.each.mining!.carrying - carrying).toBeLessThan(2);
+    expect(c.each.mining!.carrying - carrying).toBeLessThan(2.5);
   });
 
   it('come close to a ship on a long way', () => {

@@ -57,7 +57,7 @@ function watch(scene: Scene, ticks: number) {
   for (let i = 0; i < ticks; i++) {
     scene.run(1);
     for (const { job, act } of scene.state.corps[0].bots) {
-      if (job && job.task !== 'operate' && job.to !== 'depot' && 'part' in job.to) goals.add(job.to.part);
+      if (job && job.task !== 'operate' && 'part' in job.to) goals.add(job.to.part);
       if (act?.do === 'pickUp' && act.good !== null && act.start === scene.state.tick) trips++;
     }
   }
@@ -114,11 +114,13 @@ describe('a ship that was shot in two', () => {
   });
   it('is joined again at the depot when nobody gets to the steel aboard', () => {
     const { scene, state, hull } = cut([[EAST, 'steel', 20]], { modules: ONE_CREW });
-    state.accounts[0].stock[g('steel')] += 10;
+    state.accounts[0].stock[0][g('steel')] += 10;
     state.ledger.start[g('steel')] += 10;
+    state.ledger.stations[0].start[g('steel')] += 10;
     scene.run(600);
     expect(hallAt(hull, 0), 'too far away').toBeUndefined();
-    Object.assign(hull, { x: state.world.depot.x, y: state.world.depot.y + 30 * CELL });
+    const [depot] = state.world.stations;
+    Object.assign(hull, { x: depot.x, y: depot.y + 30 * CELL });
     expect(scene.until(() => hallAt(hull, 0), 900)).toBeLessThan(600);
   });
   it('is joined again when it breaks under bots that carry something to the other half', () => {

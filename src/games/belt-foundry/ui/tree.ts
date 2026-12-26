@@ -1,4 +1,4 @@
-import { GOOD_INFO, GROUPS, GROUP_NAMES, MODULES, MODULE_TYPES, bomOf, type Family, type Good, type ModuleGroup, type ModuleType, type View } from '../shared';
+import { BUILDABLE, GOOD_INFO, GROUPS, GROUP_NAMES, MODULES, bomOf, type Family, type Good, type ModuleGroup, type ModuleType, type View } from '../shared';
 import { badge, stamp, stockKinds } from './atlas';
 import { lacking, type Funds } from './parts';
 import { effect, needsLine, span } from './stats';
@@ -27,7 +27,7 @@ interface Folder {
   parts: ModuleType[];
 }
 export const folders: readonly Folder[] = GROUPS.map((group) => {
-  const parts = MODULE_TYPES.filter((t) => MODULES[t].group === group);
+  const parts = BUILDABLE.filter((t) => MODULES[t].group === group);
   const all = [...new Set(parts.flatMap((t) => MODULES[t].family ?? []))] as Family[];
   // A family that fills its group on its own would only be one more tap.
   const families = all.length === 1 && parts.every((t) => MODULES[t].family) ? [] : all;
@@ -75,7 +75,7 @@ const spoken = (word: string, list: [Good, number][]) =>
   list.length ? '. ' + word + ' ' + list.map(([g, n]) => n + ' ' + GOOD_INFO[g].name).join(', ') : '';
 /** A narrow list may break the line before a bracket, not inside it. */
 const together = (text: string) => text.replace(/\(.*?\)/g, (part) => part.replaceAll(' ', '\u00a0'));
-/** Inside a family its name is above it already, and the size is enough. */
+/** Inside a family its name is above it already, and the size is enough. Two kinds without a size have their names. */
 function leaf(t: ModuleType, view: Pick<View, 'project'>, active: boolean, inFamily: boolean, spare?: Funds) {
   const { name, size, w, h } = MODULES[t];
   const cost = bomOf(t, view.project);
@@ -85,12 +85,12 @@ function leaf(t: ModuleType, view: Pick<View, 'project'>, active: boolean, inFam
   const [does, reach] = [effect(t), span(t)];
   const { missing, bring } = spare ? lacking(cost, spare) : { missing: [], bring: [] };
   const short = !!(missing.length || bring.length);
-  return `<div class="partrow${short ? ' short' : ''}"><button type="button" data-part="${t}" data-do="part:${t}" aria-label="${esc(name + spoken('Missing', missing) + spoken('Bring', bring))}" class="${active ? 'active' : ''}">${thumbnail(t)}<b>${esc(inFamily ? size! : name)}</b> <small>${w}×${h}</small>${does ? ` <small class="does">${together(does)}</small>` : ''}<span class="cost runs">${needsLine(t)}${reach ? `<span>${reach}</span>` : ''}</span><span class="cost">${goods}</span>${short ? `<span class="cost lacks">${amounts('Missing', missing)}${amounts('Bring', bring)}</span>` : ''}</button>
+  return `<div class="partrow${short ? ' short' : ''}"><button type="button" data-part="${t}" data-do="part:${t}" aria-label="${esc(name + spoken('Missing', missing) + spoken('Bring', bring))}" class="${active ? 'active' : ''}">${thumbnail(t)}<b>${esc((inFamily && size) || name)}</b> <small>${w}×${h}</small>${does ? ` <small class="does">${together(does)}</small>` : ''}<span class="cost runs">${needsLine(t)}${reach ? `<span>${reach}</span>` : ''}</span><span class="cost">${goods}</span>${short ? `<span class="cost lacks">${amounts('Missing', missing)}${amounts('Bring', bring)}</span>` : ''}</button>
       ${tool('partInfo:' + t, 'About ' + name, 'info', 'plain')}</div>`;
 }
 function branch(f: Folder, view: Pick<View, 'project'>, opened: ReadonlySet<string>, active?: ModuleType, spare?: Funds): string {
   const open = opened.has(f.key);
-  const sizes = f.parts.map((t) => MODULES[t].size).filter(Boolean);
+  const sizes = f.parts.map((t) => MODULES[t].size ?? (f.key.startsWith('family:') ? MODULES[t].name : '')).filter(Boolean);
   const inside = open
     ? f.folders.map((k) => branch(k, view, opened, active, spare)).join('') + f.parts.map((t) => leaf(t, view, t === active, f.key.startsWith('family:'), spare)).join('')
     : '';

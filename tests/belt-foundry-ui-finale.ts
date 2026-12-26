@@ -43,11 +43,12 @@ export async function saveFinale({ winner = 0, ticks = 3000, counted = true } = 
     cash(1, 200000);
     const steel = indexOf.steel;
     quiet(state);
-    state.accounts[1].stock[steel] += 80;
+    state.accounts[1].stock[0][steel] += 80;
+    state.ledger.stations[0].start[steel] += 80;
     state.ledger.start[steel] += 80;
     if (state.corps[1].tally) state.corps[1].tally.fresh[steel] += 80;
     const order = (seat: number, side: 'buy' | 'sell', qty: number, price: number) =>
-      perform(state, seat, { type: 'placeOrder', kind: 'limit', side, good: 'steel', qty, limit: price * 100, stop: null, maxSpend: null });
+      perform(state, seat, { type: 'placeOrder', kind: 'limit', side, good: 'steel', station: 0, qty, limit: price * 100, stop: null, maxSpend: null });
     const deal = [order(1, 'sell', 80, 10), order(0, 'buy', 80, 10), order(1, 'buy', 30, 14), order(0, 'sell', 30, 14)].map((a) => a.ok);
     const lost = gift(1 - winner, 'Lantern', UNARMED.modules);
     for (const part of [...lost.parts]) if (lost.parts.includes(part)) hurt(state, lost, part, 1e6, lost, winner);

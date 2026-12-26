@@ -9,9 +9,10 @@ import {
   type RejectCode,
 } from '../shared';
 import { complete } from './adrift';
+import { choose } from './changeover';
 import { BATCHES, KINDS, bag, indexOf, pour, total, type Bag } from './bag';
-import { reservedFor } from './building';
-import { atDepot, claimsOf, freeAboard, neighbours, sources } from './claims';
+import { atStation, reservedFor } from './building';
+import { claimsOf, freeAboard, neighbours, sources, stationBy } from './claims';
 import { reroute, takeFrom } from './crew';
 import { digging, cancelBatch } from './industry';
 import { depotSpot, mineSpot } from './flight';
@@ -20,7 +21,8 @@ import { cancelOrder, freeGoods, placeOrder } from './market';
 import { halt } from './moves';
 import { notify } from './notices';
 import { beside, buildShip, cancelRefit, refit } from './refit';
-import { rockOf, spill } from './rocks';
+import { spill } from './rocks';
+import { knownRock } from './sight';
 import { EXPANSIONS, MAX_ROUTE, MAX_TRANSFERS, SLIDE } from './rules';
 import type { Corp, Hull, State, Transfer, Waypoint } from './state';
 
@@ -63,26 +65,24 @@ export function perform(state: State, seat: number, command: Command): Answer {
     case 'mine': {
       const hull = own(command.ship);
       const problem = grounded(hull) ?? full(hull!, command.queue);
-      // Only what the player knows about can be picked.
-      const find = corp.finds.find((f) => f.rock === command.rock);
       if (hull && !planOf(hull).drills.length) return no('noDrill');
       if (problem) {
         // Drills need no pilot and no engine for what already lies in their reach.
         const idle = !command.queue && (problem === 'noCommand' || problem === 'noThrust');
         return idle && hull && digging(hull) ? done : no(problem);
       }
-      if (!find) return no('noTarget');
-      const rock = rockOf(state, find.rock);
-      const spot = rock ? mineSpot(state, hull!, rock) : { x: find.x, y: find.y, heading: hull!.heading };
-      head(hull!, { kind: 'mine', ...spot, target: find.rock }, command.queue);
+      const rock = knownRock(state, seat, command.rock);
+      if (!rock) return no('noTarget');
+      head(hull!, { kind: 'mine', ...mineSpot(state, hull!, rock), target: rock.id }, command.queue);
       return done;
     }
     case 'visitDepot': {
       const hull = own(command.ship);
       const problem = grounded(hull) ?? full(hull!, command.queue);
       if (problem) return no(problem);
+      if (command.station !== null && !state.world.stations[command.station]) return no('noTarget');
       const from = (command.queue ? hull!.route.at(-1) : undefined) ?? hull!;
-      head(hull!, { kind: 'depot', ...depotSpot(state, hull!, from), target: null }, command.queue);
+      head(hull!, { kind: 'depot', ...depotSpot(state, hull!, from, command.station), target: null }, command.queue);
       return done;
     }
     case 'undoWaypoint': {
@@ -128,16 +128,23 @@ export function perform(state: State, seat: number, command: Command): Answer {
       if (!fab) return no('wrongModule');
       const good = command.good === null ? null : indexOf[command.good];
       if (good !== null && BATCHES[good]!.tier > fab.tier) return no('wrongFab');
-      if (ghost) ghost.fab = { good, limit: command.limit };
+      if (ghost) {
+        // Nothing is set up before it is built, but one that was shot away stays as it was.
+        if ((ghost.fab?.set ?? null) === null) ghost.fab = { good, limit: command.limit };
+        else {
+          choose(state, fab.tier, ghost.fab!, good);
+          ghost.fab!.limit = command.limit;
+        }
+      }
       if (part?.fab) {
         if (part.fab.good !== good) {
           cancelBatch(part);
-          part.fab.good = good;
+          choose(state, fab.tier, part.fab, good);
           part.fab.recent = part.fab.recent.map(() => 0);
           // Bots that bring something it no longer needs turn round at once.
           for (const bot of corp.bots) {
             const to = bot.job?.to;
-            if (bot.job?.task !== 'supply' || !to || to === 'depot' || !('part' in to) || to.part !== part.id)
+            if (bot.job?.task !== 'supply' || !to || !('part' in to) || to.part !== part.id)
               continue;
             if (bot.n) {
               halt(state, bot);
@@ -235,25 +242,32 @@ export function perform(state: State, seat: number, command: Command): Answer {
     }
     case 'expandDepot': {
       const account = state.accounts[seat];
+      const { station } = command;
       const next = EXPANSIONS[account.level];
+      if (!state.world.stations[station]) return no('noTarget');
       if (!next) return no('depotMax');
       const cost = bag(next.cost);
-      if (cost.some((n, g) => n > freeGoods(state, seat, g))) return no('noGoods');
-      if (cost.some((n, g) => n && n > freeGoods(state, seat, g) - heldAtDepot(state, corp, g))) return no('reserved');
-      cost.forEach((n, g) => (account.stock[g] -= n));
+      if (cost.some((n, g) => n > freeGoods(state, seat, station, g))) return no('noGoods');
+      if (cost.some((n, g) => n && n > freeGoods(state, seat, station, g) - heldAtDepot(state, corp, station, g))) return no('reserved');
+      cost.forEach((n, g) => (account.stock[station][g] -= n));
       pour(state.ledger.consumed, cost);
+      pour(state.ledger.stations[station].taken, cost);
       account.capacity += next.adds;
       account.level++;
       return done;
     }
     case 'placeOrder': {
-      const { kind, side, qty, limit, stop, maxSpend } = command;
-      const kept = side === 'sell' ? heldAtDepot(state, corp, indexOf[command.good]) : 0;
-      if (kept && qty <= freeGoods(state, seat, indexOf[command.good]) && qty > freeGoods(state, seat, indexOf[command.good]) - kept) return no('reserved');
+      const { kind, side, station, qty, limit, stop, maxSpend } = command;
+      if (!state.world.stations[station]) return no('noTarget');
+      const good = indexOf[command.good];
+      const kept = side === 'sell' ? heldAtDepot(state, corp, station, good) : 0;
+      const free = freeGoods(state, seat, station, good);
+      if (kept && qty <= free && qty > free - kept) return no('reserved');
       const placed = placeOrder(state, seat, {
         kind,
         side,
-        good: indexOf[command.good],
+        good,
+        station,
         qty,
         limit,
         stop,
@@ -342,7 +356,8 @@ function head(hull: Hull, point: Waypoint, queue: boolean) {
   hull.route.push(point);
 }
 
-const heldAtDepot = (state: State, corp: Corp, good: number) => reservedFor(state, corp, claimsOf(corp)).get('depot')?.[good] ?? 0;
+const heldAtDepot = (state: State, corp: Corp, station: number, good: number) =>
+  reservedFor(state, corp, claimsOf(corp)).get(atStation(station))?.[good] ?? 0;
 function transfer(
   state: State,
   seat: number,
@@ -355,19 +370,20 @@ function transfer(
   if ((from !== 'depot' && !source) || (to !== 'depot' && !target)) return no('noShip');
   if (corp.transfers.length >= MAX_TRANSFERS) return no('tooManyTransfers');
   const ship = (source ?? target)!;
-  const reach = source && target ? neighbours(state, source).includes(target) : atDepot(state, ship);
-  if (!reach) return no('outOfRange');
+  // A ship carries to and from the station that it is at.
+  const station = source && target ? null : stationBy(state, ship);
+  if (source && target ? !neighbours(state, source).includes(target) : station === null) return no('outOfRange');
   const want = bag(goods);
   const claims = claimsOf(corp);
-  const free: Bag = source ? freeAboard(source, claims) : GOODS.map((_, g) => freeGoods(state, seat, g));
+  const free: Bag = source ? freeAboard(source, claims) : GOODS.map((_, g) => freeGoods(state, seat, station!, g));
   // What other transfers from there still have to pick up is spoken for.
   for (const t of corp.transfers)
-    if (t.from === from) for (let g = 0; g < KINDS; g++) free[g] -= t.left[g] - (claims.fetching.get(t.id)?.[g] ?? 0);
+    if (t.from === from && (source || t.station === station)) for (let g = 0; g < KINDS; g++) free[g] -= t.left[g] - (claims.fetching.get(t.id)?.[g] ?? 0);
   if (want.some((n, g) => n > Math.max(0, free[g]))) return no(source ? 'noCargo' : 'noGoods');
   if (!total(want)) return no('nothingToDo');
-  const held = reservedFor(state, corp, claims).get(from);
+  const held = reservedFor(state, corp, claims).get(from === 'depot' ? atStation(station!) : from);
   if (held && want.some((n, g) => n && n > free[g] - held[g])) return no('reserved');
-  const made: Transfer = { id: corp.nextTransfer++, from, to, left: want, moved: 0 };
+  const made: Transfer = { id: corp.nextTransfer++, ...(station === null ? {} : { station }), from, to, left: want, moved: 0 };
   corp.transfers.push(made);
   return { ok: true, made: { type: 'transfer', transfer: made.id } };
 }

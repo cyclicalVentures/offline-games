@@ -35,14 +35,14 @@ export function furnish(v: View) {
       { code: 'noMaterial', good: 'iron', have: 2, need: 6, supply: 'none' },
       { code: 'noEnergy', stored: 10, need: 60, supply: 'coming' },
     ),
-    fab: { good: 'steel', limit: 20, have: 12, batch: { done: 0.4, at: 0, pace: 0 }, rate: 18, bestRate: 60 },
+    fab: { good: 'steel', set: 'steel', tier: 1, changing: null, limit: 20, have: 12, batch: { done: 0.4, at: 0, pace: 0 }, rate: 18, bestRate: 60 },
     input: { stock: { iron: 2, carbon: 4 }, want: { iron: 12, carbon: 4 }, incoming: {} },
     output: { steel: 6 },
   });
-  add('fab2', { status: trouble('blocked', { code: 'noRecipe' }), fab: { good: null, limit: 20, have: 0, batch: null, rate: 0, bestRate: 0 } });
+  add('fab2', { status: trouble('blocked', { code: 'noRecipe' }), fab: { good: null, set: null, tier: 2, changing: null, limit: 20, have: 0, batch: null, rate: 0, bestRate: 0 } });
   add('fab3', {
     status: trouble('ready', { code: 'stockTarget', good: 'steel', have: 20, limit: 20 }),
-    fab: { good: 'steel', limit: 20, have: 20, batch: null, rate: 0, bestRate: 60 },
+    fab: { good: 'steel', set: 'steel', tier: 3, changing: null, limit: 20, have: 20, batch: null, rate: 0, bestRate: 60 },
     input: { stock: { iron: 6 }, want: { iron: 12, carbon: 4 }, incoming: { iron: 4 } },
   });
   const drill = s.modules[ids.drill!] ?? undefined;
@@ -88,8 +88,8 @@ export function furnish(v: View) {
     y: 150000,
     modules: { 1: rival('command', 0), 2: rival('reactor', 3, 74), 3: rival('thruster', 6), 4: rival('cannon', 8, 38), 5: rival('quarters', 9) },
   } as unknown as View['ships'][number];
-  v.me.depot.stock = { steel: 60, wire: 24, iron: 40, wafer: 12 };
-  v.me.depot.held = { steel: 20 };
+  v.me.depot.stations[0].stock = { steel: 60, wire: 24, iron: 40, wafer: 12 };
+  v.me.depot.stations[0].held = { steel: 20 };
   v.me.depot.incoming = 15;
   v.me.depot.expansion = { cost: { steel: 40, truss: 6 }, adds: 200 };
   v.me.transfers = { 1: { from: 'depot', to: 1, left: { wire: 8 }, carried: { wire: 4 }, moved: 12, state: 'moving' } };

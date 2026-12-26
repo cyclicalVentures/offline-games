@@ -7,7 +7,7 @@ import { cleanOf, handlingNow } from '../../src/games/belt-foundry/core/flight';
 import { planOf } from '../../src/games/belt-foundry/core/hull';
 import { perform } from '../../src/games/belt-foundry/core/orders';
 import { oreIn } from '../../src/games/belt-foundry/core/rocks';
-import { PASS, REST } from '../../src/games/belt-foundry/core/rules';
+import { FIRST_MAP, PASS, REST } from '../../src/games/belt-foundry/core/rules';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { LOPSIDED, SHIPS, WAYS, middle, settle, still, type Leg } from './flight-lab';
@@ -85,7 +85,8 @@ describe('a ship that hardly flies straight or hardly turns', () => {
 describe('a ship between rocks', () => {
   const start = () => {
     const { ship, goal, rocks } = JSON.parse(readFileSync(new URL('./cases/between-rocks.json', import.meta.url), 'utf8'));
-    const scene = new Scene();
+    // The match it is from had the larger belt.
+    const scene = new Scene({ plan: FIRST_MAP });
     const { state } = scene;
     const hull = scene.ship(ship.modules);
     Object.assign(hull, { x: ship.x, y: ship.y, heading: ship.heading, stance: 'hold' });

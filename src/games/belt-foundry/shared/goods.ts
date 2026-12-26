@@ -1,7 +1,10 @@
-import { CREDIT } from './units';
+import { CREDIT, TICK_RATE } from './units';
 
 export const RAW = ['iron', 'copper', 'silica', 'ice', 'carbon', 'stellium'] as const;
-/** Every recipe's inputs appear before it, so one pass in reverse expands any bill of materials. */
+/**
+ * Every recipe's inputs appear before it, so one pass in reverse expands any bill of materials. Saved matches and
+ * messages know a good by its place in this list, so a new one always goes to the end, see `addGoods`.
+ */
 export const MADE = [
   'steel',
   'wire',
@@ -16,6 +19,7 @@ export const MADE = [
   'radar',
   'core',
   'nav',
+  'powerAssembly',
 ] as const;
 export const GOODS = [...RAW, ...MADE] as const;
 export type RawGood = (typeof RAW)[number];
@@ -26,6 +30,15 @@ export type Stock = Partial<Record<Good, number>>;
 
 /** Which fabricator a recipe needs at least. Higher ones run every lower recipe too. */
 export type Tier = 1 | 2 | 3;
+
+/** Seconds it takes to set up a fabricator of each kind for another recipe. */
+export const CHANGE: Readonly<Record<Tier, number>> = { 1: 0, 2: 10, 3: 30 };
+/**
+ * Ticks before a fabricator can begin with a good, if that is chosen now. Nothing for its first one, and nothing for the one
+ * it is set up for: a change to that one which is under way goes on as it is. Host, screens and rivals all ask this.
+ */
+export const changeTime = <G>({ tier, set }: { tier: Tier; set: G | null }, good: G | null): number =>
+  set === null || good === null || good === set ? 0 : CHANGE[tier] * TICK_RATE;
 
 export interface Recipe {
   good: MadeGood;
@@ -56,8 +69,10 @@ export const RECIPES: Readonly<Record<MadeGood, Recipe>> = {
   exchanger: recipe('exchanger', 2, 4, 13, { steel: 6, coolant: 4, motor: 2 }),
   battery: recipe('battery', 2, 4, 14, { wire: 4, polymer: 4, wafer: 2, coolant: 2 }),
   radar: recipe('radar', 3, 4, 16, { wire: 4, wafer: 6, control: 4, motor: 2 }),
-  core: recipe('core', 3, 2, 24, { steel: 6, control: 4, exchanger: 4, battery: 2, stellium: 2 }),
-  nav: recipe('nav', 3, 2, 28, { radar: 4, control: 4, battery: 4, stellium: 2 }),
+  // Four at a time, so that the many cores of a warp drive take Stellium first of all, and not a mountain of common parts.
+  core: recipe('core', 3, 4, 60, { steel: 6, control: 4, exchanger: 4, battery: 2, stellium: 8 }),
+  nav: recipe('nav', 3, 4, 60, { radar: 4, control: 4, battery: 4, stellium: 8 }),
+  powerAssembly: recipe('powerAssembly', 3, 4, 20, { wire: 10, truss: 4, control: 4, stellium: 2 }),
 };
 
 export interface GoodInfo {
@@ -92,6 +107,7 @@ const names: Record<Good, [name: string, ticker: string]> = {
   radar: ['Radar', 'RDR'],
   core: ['Reactor core', 'COR'],
   nav: ['Navigation array', 'NAV'],
+  powerAssembly: ['Power assembly', 'PWR'],
 };
 
 const rawReference: Record<RawGood, number> = {

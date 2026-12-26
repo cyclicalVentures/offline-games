@@ -17,8 +17,8 @@ import {
 } from '../../src/games/belt-foundry/shared';
 import { FAR, isFloor, walkTo, wayTo } from '../../src/games/belt-foundry/core/floor';
 import { cellNumbers, planOf } from '../../src/games/belt-foundry/core/hull';
-import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
-import { GUARD } from '../../src/games/belt-foundry/core/rivals/guard';
+import { GROWTH } from '../../src/games/belt-foundry/core/rivals/first/growth';
+import { GUARD } from '../../src/games/belt-foundry/core/rivals/first/guard';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { ink } from '../../src/games/belt-foundry/ui/atlas';

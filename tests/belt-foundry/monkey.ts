@@ -61,7 +61,7 @@ export function anyCommand(view: View, streams: Streams): Command {
     }
     case 6:
     case 7:
-      return { type: 'visitDepot', ship, queue };
+      return { type: 'visitDepot', ship, station: null, queue };
     case 8:
       return { type: 'undoWaypoint', ship };
     case 9:
@@ -96,7 +96,7 @@ export function anyCommand(view: View, streams: Streams): Command {
       const other = one(near);
       return maybe(0.5)
         ? { type: 'transfer', from: ship, to: other, goods: some(mine?.cargo.stock ?? {}) }
-        : { type: 'transfer', from: other, to: ship, goods: some(view.me.depot.stock) };
+        : { type: 'transfer', from: other, to: ship, goods: some(view.me.depot.stations[0].stock) };
     }
     case 20:
       return { type: 'cancelTransfer', transfer: Number(one(Object.keys(view.me.transfers)) ?? n(20)) };
@@ -148,7 +148,7 @@ export function anyCommand(view: View, streams: Streams): Command {
       };
     }
     case 27: {
-      if (maybe(0.2)) return { type: 'expandDepot' };
+      if (maybe(0.2)) return { type: 'expandDepot', station: 0 };
       const target = one(ships.filter((id) => !view.ships[id].own));
       if (target === undefined || maybe(0.4)) return { type: 'setStance', ship, stance: one(STANCES) };
       const aims = Object.keys(view.ships[target].modules).map(Number);
@@ -157,7 +157,7 @@ export function anyCommand(view: View, streams: Streams): Command {
     default: {
       const kind = one(['market', 'market', 'limit', 'limit', 'stop', 'stopLimit'] as const);
       const side = one(['buy', 'sell'] as const);
-      const owned = Object.keys(view.me.depot.stock) as Good[];
+      const owned = Object.keys(view.me.depot.stations[0].stock) as Good[];
       const what = side === 'sell' && owned.length ? one(owned) : good;
       const book = view.market[what];
       const price = (side === 'buy' ? book.asks : book.bids)[0]?.[0] ?? 1000;
@@ -167,7 +167,7 @@ export function anyCommand(view: View, streams: Streams): Command {
         kind,
         side,
         good: what,
-        qty: 1 + n(12),
+        station: 0, qty: 1 + n(12),
         limit: capped ? Math.max(1, Math.round(price * (0.8 + roll(streams, 'monkey') * 0.5))) : null,
         stop: kind.startsWith('stop')
           ? Math.max(1, Math.round(price * (0.9 + roll(streams, 'monkey') * 0.2)))

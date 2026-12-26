@@ -210,6 +210,17 @@ export const energyRoom = (part: Part): number => {
   const { energy, reactor, battery } = defOf(part);
   return energy?.store ?? reactor?.store ?? battery?.store ?? 0;
 };
+/**
+ * What some rooms held up to 0.15, when a packet was 100. In a match from then they keep what they have until it is used,
+ * and a packet that was on its way still fits in.
+ */
+const HELD_BEFORE: Partial<Record<ModuleType, number>> = {
+  ...{ command: 300, radar: 200, drill: 300, fab1: 300, fab2: 400 },
+  ...{ thruster: 300, mediumThruster: 1500, largeThruster: 3600 },
+  ...{ warpCore: 500, manifold: 500, warpGnc: 500 },
+  ...{ shield: 800, heavyShield: 2400 },
+};
+export const mostEnergy = (part: Part) => Math.max(energyRoom(part), HELD_BEFORE[part.type] ?? 0);
 /** The least energy with which a gun does anything: one shot, or a moment of a beam. */
 export function shotEnergy(type: ModuleType): number {
   const { energy, reload } = MODULES[type].weapon!;
@@ -228,6 +239,7 @@ export function sip(state: State, hull: Hull, part: Part, perSecond: number): bo
 export const newFab = (good: number | null = null, limit: number | null = null): Fab => ({
   good,
   limit,
+  set: good,
   left: 0,
   recent: Array(12).fill(0),
 });

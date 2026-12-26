@@ -45,8 +45,9 @@ describe('fighting', () => {
     expect(scene.module(a, cannon).staff!.have).toBe(1);
     const carried = state.corps[0].bots.reduce((n, x) => n + (x.good === g('steel') ? x.n : 0), 0);
     expect(steel() + carried).toBe(had - state.ledger.fired[g('steel')]);
-    // The order ends with the module, and the guns go quiet.
-    scene.until(() => !b.parts.includes(target), 3000);
+    // The order ends with the module, and the guns go quiet. One light cannon and a crew that repairs are about even, so it gets help.
+    hurt(state, b, target, target.hp - 10, partCentre(b, target));
+    scene.until(() => !b.parts.includes(target), 600);
     scene.until(() => !a.route.length, 50);
     const { fired } = structuredClone(state.ledger);
     scene.run(100);

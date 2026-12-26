@@ -1,5 +1,6 @@
 import { CELL, MAX_NAME, bomOf, cellsOf, cosine, headingTo, pieces, pivotOf, sine, toWorld, type Cell } from '../shared';
 import { bag, pour, total } from './bag';
+import { settingOf } from './changeover';
 import { letGo } from './crew';
 import { record } from './events';
 import {
@@ -72,7 +73,7 @@ function shatter(state: State, hull: Hull, part: Part, at: Cell, by?: number) {
     // Its plan stays, so the bots put it back when the materials are aboard.
     const plan = newGhost(part.id, asPlaced(part), true);
     plan.priority = part.priority;
-    if (part.fab) plan.fab = { good: part.fab.good, limit: part.fab.limit };
+    if (part.fab) plan.fab = settingOf(part.fab);
     if (part.allow) plan.allow = [...part.allow];
     hull.ghosts.unshift(plan);
   }
@@ -142,7 +143,7 @@ function partWith(state: State, hull: Hull, parts: Part[], by?: number) {
     if (bot.at.on === 'hull' && bot.at.hull === hull.id && cells.has(cellUnder(bot.at))) bot.at.hull = piece.id;
     if (ids.has(bot.bed)) bot.home = piece.id;
     for (const spot of [bot.job?.from, bot.job?.to, bot.act?.at] as (Spot | null | undefined)[])
-      if (spot && spot !== 'depot' && 'part' in spot && ids.has(spot.part)) spot.hull = piece.id;
+      if (spot && 'part' in spot && ids.has(spot.part)) spot.hull = piece.id;
   }
   changed(hull);
   changed(piece);

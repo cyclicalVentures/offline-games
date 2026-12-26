@@ -23,7 +23,7 @@ function exchange(...cash: number[]) {
     accounts: cash.map((c) => newAccount('corp', credits(c), 180)),
     books: newBooks(),
   } as unknown as State;
-  const give = (owner: number, good: Good, n: number) => (state.accounts[owner].stock[indexOf[good]] += n);
+  const give = (owner: number, good: Good, n: number) => (state.accounts[owner].stock[0][indexOf[good]] += n);
   const order = (
     owner: number,
     side: Side,
@@ -35,6 +35,7 @@ function exchange(...cash: number[]) {
       kind: rest.kind ?? 'limit',
       side,
       good: indexOf[rest.good ?? 'steel'],
+      station: 0,
       qty,
       // Market and stop orders have no price of their own.
       limit: price === null ? null : credits(price),
@@ -220,6 +221,7 @@ describe('order book', () => {
           kind,
           side,
           good: goods[pick(3)],
+          station: 0,
           qty: 1 + pick(9),
           limit: capped ? 800 + pick(500) : null,
           stop: kind.startsWith('stop') ? 800 + pick(500) : null,
@@ -232,7 +234,7 @@ describe('order book', () => {
     check();
     expect(fills).toBeGreaterThan(2000);
     expect(state.accounts.reduce((sum, a) => sum + a.cash, 0)).toBe(cash);
-    expect(state.accounts.reduce((sum, a) => sum + total(a.stock), 0)).toBe(450);
+    expect(state.accounts.reduce((sum, a) => sum + total(a.stock[0]), 0)).toBe(450);
     expect(state.books.map((b, g) => [GOODS[g], b.volume]).filter(([, v]) => v).length).toBe(3);
   });
 });

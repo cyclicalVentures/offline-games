@@ -5,14 +5,14 @@ import { queueOf } from '../../src/games/belt-foundry/core/building';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
 import { hullsOf } from '../../src/games/belt-foundry/core/hull';
 import { perform } from '../../src/games/belt-foundry/core/orders';
-import { GUARD } from '../../src/games/belt-foundry/core/rivals/guard';
-import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
+import { GUARD } from '../../src/games/belt-foundry/core/rivals/first/guard';
+import { GROWTH } from '../../src/games/belt-foundry/core/rivals/first/growth';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { SHIPS } from './flight-lab';
 import { Scene, UNARMED, at, g } from './scene';
 
-const project = { bom: {} as never };
+const project = { bom: {} as never, prices: 2 };
 const billOf = (list: readonly Placed[]) => list.reduce((sum, m) => addStock(sum, bomOf(m.type, project)), {} as Stock);
 const names = (list: readonly Placed[], core = coreOf(list)) => core?.map((i) => list[i].type).filter((t) => t !== 'corridor');
 const halls = (cells: [number, number][]) => cells.map(([x, y]) => at('corridor', x, y));
@@ -114,16 +114,17 @@ describe('laying down a new ship', () => {
     expect(state.accounts[0].cash).toBe(cash);
 
     const far = yard(less(core, { steel: 40 }));
-    far.state.accounts[0].stock[g('steel')] += 40;
+    far.state.accounts[0].stock[0][g('steel')] += 40;
     far.state.ledger.start[g('steel')] += 40;
+    far.state.ledger.stations[0].start[g('steel')] += 40;
     expect(far.scene.do(order(far.near, UNARMED.modules))).toEqual({ ok: false, code: 'coreShort' });
-    const { depot } = far.state.world;
+    const [depot] = far.state.world.stations;
     Object.assign(far.near, { x: depot.x + depot.radius + 20 * CELL, y: depot.y });
     const before = far.scene.view().me.owned.steel!;
     lay(far.scene, far.near);
     // Held where it lies, half here and half there, and not free any more anywhere.
     const view = far.scene.view();
-    expect(view.me.depot.held.steel).toBe(40);
+    expect(view.me.depot.stations[0].held.steel).toBe(40);
     expect(before - (view.me.owned.steel ?? 0)).toBe(core.steel);
   });
   it('shows the phone the same goods in reach as the match counts', () => {
@@ -324,7 +325,8 @@ describe('building onto a ship', () => {
     expect(scene.add(near, at('reactor', -4, -5), at('radar', -6, -5))).toMatchObject({ ok: true });
     const [reactor, dish] = near.ghosts;
     scene.until(() => !near.ghosts.includes(dish), 1500);
-    expect(units(reactor.made as never)).toBe(0);
+    // Once somebody brings the last of what the radar needs, the 3 spare steel may go on to the reactor.
+    expect(units(reactor.made as never)).toBeLessThanOrEqual(3);
   });
 });
 

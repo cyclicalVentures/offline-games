@@ -118,7 +118,7 @@ function trade(list: Company[]) {
         ],
       ],
     ]) +
-    '<p class="note">Profit counts only goods that were bought and sold again. Goods are sold from the depot, and what got there first is sold first. What a company mined or made itself has no price it was bought at, so its sale is in “Sold” and not in the profit.</p>'
+    '<p class="note">Profit counts only goods that were bought and sold again. Goods are sold at the depot where they lie, and what got there first is sold first. What a company mined or made itself has no price it was bought at, so its sale is in “Sold” and not in the profit.</p>'
   );
 }
 const fights = (list: Company[]) =>
@@ -134,7 +134,7 @@ const fights = (list: Company[]) =>
         ['New ships after losing all', (_, c) => fmt(c.relief)],
       ],
     ],
-  ]) + '<p class="note">Damage is the strength that rooms really lost. What a shield stopped is not in it. Corridors and plating count as damage but not as rooms.</p>';
+  ]) + '<p class="note">Damage is the strength that rooms really lost. What a shield stopped is not in it. Damage taken also counts the quasar. Corridors and plating count as damage but not as rooms.</p>';
 function ships(v: View, list: Company[]) {
   return list
     .map(({ data, name, own }) => {

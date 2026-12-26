@@ -1,14 +1,14 @@
 import { BOT_RANGE, CARRY, CELL, PACKET, type Task } from '../shared';
 import { BATCHES, KINDS, STEEL, bag, total, type Bag } from './bag';
-import { freeAtDepot, open, queueOf, reservedFor } from './building';
+import { atStation, freeAtDepot, open, queueOf, reservedFor, type Place } from './building';
 import {
-  atDepot,
   bestStore,
   freeAboard,
   freeIn,
   lacks,
   neighbours,
   sources,
+  stationBy,
   storeFrom,
   strengthOf,
   wanting,
@@ -16,10 +16,11 @@ import {
 } from './claims';
 import { defOf, energyRoom, hullOf, planOf, sound, steerable, working } from './hull';
 import { hasInputs, underLimit } from './industry';
+import { storedBy } from './market';
 import { inPieces } from './floor';
 import { calm, carriedIn, lockGap } from './moves';
-import { BATCHES_KEPT, LOW, RANK, TRIP } from './rules';
-import { inFight } from './staff';
+import { BATCHES_KEPT, LOW, RANK, TOGETHER, TRIP } from './rules';
+import { braced, inFight } from './staff';
 import { accepts } from './store';
 import type { Corp, Ghost, Hull, Part, Pile, Spot, State } from './state';
 
@@ -34,7 +35,7 @@ export interface Need {
   /** Where it has to come from. Null lets the bot take the nearest. */
   from: Spot | null;
   to: Spot;
-  /** Parts, or the depot, that have the good. Only when `from` is null. */
+  /** Parts, or a station, that have the good. Only when `from` is null. */
   sources?: Spot[];
   /** This many of the sources come first. The rest count only when none of them can be used. */
   first?: number;
@@ -111,14 +112,15 @@ function shareOut(state: State, hull: Hull, claims: Claims, held?: Bag): Map<Par
 export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): Need[] {
   const list: Need[] = [];
   const plan = planOf(hull);
-  const fight = inFight(state, hull);
+  const fight = inFight(state, hull),
+    shields = braced(state, hull);
   const still = calm(hull);
   const saved = reservedFor(state, corp, claims);
   const held = saved.get(hull.id);
   const shares = shareOut(state, hull, claims, held);
   const pool = freeAboard(hull, claims);
   const near = still ? neighbours(state, hull) : [];
-  const depot = still && atDepot(state, hull);
+  const station = still ? stationBy(state, hull) : null;
   /** Parts aboard with some of a good free to take. */
   const aboard = (good: number, but?: Part) =>
     sources(hull)
@@ -130,7 +132,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
         .filter((p) => freeIn(claims, p, good) > 0)
         .map((p) => at(h, p)),
     ),
-    ...(depot && freeAtDepot(state, corp, claims, good) > 0 ? (['depot'] as const) : []),
+    ...(station !== null && freeAtDepot(state, corp, claims, station, good) > 0 ? [{ station }] : []),
   ];
 
   // Energy. Battery rooms come first, and a reactor gives only what they cannot.
@@ -147,14 +149,14 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
     const wants = Math.floor((store - level) / PACKET);
     if (wants <= 0) continue;
     const idle = (!!defOf(part).thrust && !hull.route.length) || (!!defOf(part).weapon && !fight);
-    // Three on the way are enough for most. A big thruster would run dry in the time that they take.
-    const together = Math.max(3, Math.ceil((use * TRIP) / PACKET));
+    // A big thruster would run dry in the time that the usual number takes.
+    const together = Math.max(TOGETHER, Math.ceil((use * TRIP) / PACKET));
     for (let i = 0; i < Math.min(together, wants); i++) {
       const share = level / store;
       let score = 420 + 380 * (1 - share) + RANK[part.priority] - (idle ? 150 : 0);
       if (part.type === 'command' && share < 0.5) score += 1500;
       if (defOf(part).thrust && hull.route.length && share < 0.6) score += 500;
-      if (fight && (defOf(part).weapon || defOf(part).shield)) score += 700;
+      if (defOf(part).shield ? shields : fight && defOf(part).weapon) score += 700;
       list.push({
         key: `e${part.id}.${i}`,
         task: 'energy',
@@ -178,7 +180,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
     if (!working(part)) continue;
     const most = energyRoom(part);
     let level = part.energy + (claims.packetsIn.get(part.id) ?? 0);
-    for (let i = 0; i < 3 && level + PACKET <= most && spare > 0; i++, spare--) {
+    for (let i = 0; i < TOGETHER && level + PACKET <= most && spare > 0; i++, spare--) {
       list.push({
         key: `b${part.id}.${i}`,
         task: 'energy',
@@ -355,9 +357,10 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
   if (sites.some((h) => h.ghosts.length)) {
     /** What may be fetched from outside a site. The core of a new ship may also take what is held for it. */
     const freeOf = new Map(near.map((h) => [h.id, freeAboard(h, claims)]));
-    const spare = (key: number | 'depot', free: number, g: number, core: boolean) => Math.max(0, free - (core ? 0 : (saved.get(key)?.[g] ?? 0)));
+    const spare = (key: Place, free: number, g: number, core: boolean) => Math.max(0, free - (core ? 0 : (saved.get(key)?.[g] ?? 0)));
     const inHull = (h: Hull, g: number, core: boolean) => spare(h.id, h === hull ? pool[g] : freeOf.get(h.id)![g], g, core);
-    const inDepot = (g: number, core: boolean) => (depot ? spare('depot', freeAtDepot(state, corp, claims, g), g, core) : 0);
+    const inDepot = (g: number, core: boolean) =>
+      station === null ? 0 : spare(atStation(station), freeAtDepot(state, corp, claims, station, g), g, core);
     for (const site of sites) {
       const core = site.foundation;
       const others = [hull, ...near].filter((h) => h !== site);
@@ -375,7 +378,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
           if (!first || inPieces(planOf(hull))) {
             for (const h of ghost.lost ? [site, ...others] : others)
               if ((h !== hull || !first) && inHull(h, g, core)) from.push(...sources(h).filter((p) => freeIn(claims, p, g) > 0).map((p) => at(h, p)));
-            if (inDepot(g, core)) from.push('depot');
+            if (station !== null && inDepot(g, core)) from.push({ station });
           }
           first ||= from.length;
           // Loose goods come last. A ship in pieces may have no room for them that anybody gets to, but they can close the gap.
@@ -427,7 +430,8 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
     const source = from === 'depot' ? null : hullOf(state, from);
     const target = to === 'depot' ? null : hullOf(state, to);
     const other = source === hull ? target : source;
-    if (other ? !near.includes(other) : !depot) continue;
+    const there = transfer.station ?? null;
+    if (other ? !near.includes(other) : station === null || station !== there) continue;
     const going = claims.fetching.get(id);
     for (let g = 0; g < KINDS; g++) {
       const want = left[g] - (going?.[g] ?? 0);
@@ -436,8 +440,8 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
         ? sources(source)
             .filter((p) => freeIn(claims, p, g) > 0)
             .map((p) => at(source, p))
-        : freeAtDepot(state, corp, claims, g) > 0
-          ? ['depot']
+        : there !== null && freeAtDepot(state, corp, claims, there, g) > 0
+          ? [{ station: there }]
           : [];
       if (!from.length) continue;
       const room = target ? bestStore(target, claims, g, carriedIn(target)) : null;
@@ -451,7 +455,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
           good: g,
           n: Math.min(CARRY, want - i * CARRY),
           from: null,
-          to: target ? at(target, room!.part) : 'depot',
+          to: target ? at(target, room!.part) : { station: there! },
           sources: from,
           transfer: id,
         });
@@ -482,6 +486,6 @@ function planned(state: State, hull: Hull, pool: Bag, held?: Bag): { reserve: Ba
 }
 
 export const freeSpaceAt = (state: State, corp: Corp, claims: Claims) => {
-  const { capacity, stock, incoming } = state.accounts[corp.seat];
-  return capacity - total(stock) - incoming - claims.depotIn;
+  const account = state.accounts[corp.seat];
+  return account.capacity - storedBy(account) - account.incoming - claims.depotIn;
 };

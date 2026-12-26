@@ -77,13 +77,15 @@ describe('beams', () => {
 
   it('takes its energy evenly too', () => {
     for (const gun of ['beam', 'heavyBeam'] as const) {
-      const { state, beam, start, fill } = lab(gun);
+      const { state, beam, wall, start, fill } = lab(gun);
       start();
       const { energy, reload } = MODULES[gun].weapon!;
       let used = 0;
       for (let i = 0; i < reload * TICK_RATE * 4; i++) {
         // Full before every tick, so no bot brings anything and all that is missing is what it took.
         fill(beam);
+        // The same for what it hits: four shots of the heavy one would be too much for it.
+        wall.hp = MODULES[wall.type].integrity;
         step(state);
         used += MODULES[gun].energy!.store - beam.energy;
       }

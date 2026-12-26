@@ -213,7 +213,7 @@ describe('losing quarters', () => {
     const scene = new Scene();
     const hull = scene.hull();
     const row = Array.from({ length: 3 }, (_, i) => at('corridor', -5, 3 + i));
-    scene.give(hull, { steel: 60, polymer: 20, wire: 20 });
+    scene.give(hull, { polymer: 20, wire: 20 });
     expect(scene.add(hull, ...row, at('quarters', -4, 3))).toMatchObject({ ok: true, made: { ghosts: [] } });
     const [first, second] = hull.parts.filter((p) => p.type === 'quarters');
     expect(scene.state.corps[0].bots).toHaveLength(20);

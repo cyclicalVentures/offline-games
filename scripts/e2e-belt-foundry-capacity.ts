@@ -32,7 +32,7 @@ async function play(p: Page, name: string, match: boolean) {
   const base = await pieces(p);
   const first = await says();
   assert.deepEqual(first, about(base));
-  assert.deepEqual(first.slice(0, 2).map((t) => t.replace(' advised', '')), match ? ['10 · 7', '90/s · 43'] : ['10 · 3', '90/s · 23']);
+  assert.deepEqual(first.slice(0, 2).map((t) => t.replace(' advised', '')), match ? ['10 · 8', '90/s · 43'] : ['10 · 3', '90/s · 23']);
   assert.deepEqual(await low(), [false, false, false]);
 
   // A drill in the hand counts already, and is gone again when it is not dropped on the grid.
@@ -43,7 +43,7 @@ async function play(p: Page, name: string, match: boolean) {
   // More bots advised, and heavier.
   assert.notEqual(held[0], first[0]);
   assert.notEqual(held[2], first[2]);
-  assert.match((await strip.getAttribute('aria-label'))!, /^Bots, power and thrust with Drill\. 10 bots · about \d+ advised\. Makes 90\/s · about \d+\/s advised\. Thrust to weight \d+\.\d ahead\.$/);
+  assert.match((await strip.getAttribute('aria-label'))!, /^Bots, power and thrust with Drill I\. 10 bots · about \d+ advised\. Makes 90\/s · about \d+\/s advised\. Thrust to weight \d+\.\d ahead\.$/);
   await shot(p, name + '-held');
   await f.lose();
   assert.deepEqual(await says(), first);
