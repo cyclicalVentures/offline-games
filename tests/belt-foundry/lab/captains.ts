@@ -35,8 +35,11 @@ export interface Ways {
   ready: boolean;
   /** What it goes for: guns in the order of the list, the cabin, or whatever silences them soonest. */
   aim: 'list' | 'cabin' | 'soonest';
-  /** When it breaks off: never, by today's rule, or when the forecast says that it loses clearly. */
-  off: 'never' | 'today' | 'forecast';
+  /**
+   * When it breaks off: never, when 40% of the ship is gone, or when the forecast says that it loses clearly. With `once`
+   * the forecast has a say in the first 5 seconds only, and after that it stays until 40% of the ship is gone.
+   */
+  off: 'never' | 'today' | 'forecast' | 'once';
   /** Below this forecast it breaks off. */
   limit?: number;
   tuning?: Tuning;
@@ -46,7 +49,7 @@ const RESTING = new Set(['fab1', 'fab2', 'fab3', 'drill', 'radar']);
 export const better =
   ({ ready, aim, off, limit = -0.35, tuning = TUNING }: Ways) =>
   (): Captain => {
-    const memory = { prepared: false, aim: -1, since: -1, away: false, whole: 0, bad: 0 };
+    const memory = { prepared: false, aim: -1, since: -1, away: false, whole: 0, bad: 0, looks: 0 };
     return (view, me, them) => {
       const ship = view.ships[me] as OwnShipView | undefined;
       const foe = view.ships[them] as RivalShipView | undefined;
@@ -73,8 +76,8 @@ export const better =
         return [...list, { type: 'move', ship: me, x: last.x, y: last.y, heading: null, queue: false }];
       }
       const guess = foresee(ship, foe, tuning);
-      if (off === 'today' && healthOf(ship) < memory.whole * 0.6) return leave();
-      if (off === 'forecast') {
+      if ((off === 'today' || off === 'once') && healthOf(ship) < memory.whole * 0.6) return leave();
+      if (off === 'forecast' || (off === 'once' && memory.looks++ < 3)) {
         // Twice in a row, so that one bad look does not end a good fight.
         memory.bad = guess.score < limit ? memory.bad + 1 : 0;
         if (memory.bad >= 2) return leave();

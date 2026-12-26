@@ -28,6 +28,7 @@ const way = (w: Partial<Ways>): (() => Captain) => better({ ready: false, aim: '
  * `today` is the game's own code. The others change one thing at a time. `best` was the first guess at all of them together,
  * and breaks off when the forecast is bad. `firm` came after that one failed: it stays until 40% of the ship is gone.
  * `hopeless` stays too, unless the forecast says that it would do next to nothing before it falls silent.
+ * `once` asks the forecast that only when the fight begins, and is `firm` after that.
  */
 const WAYS: Record<string, () => Captain> = {
   today,
@@ -40,6 +41,7 @@ const WAYS: Record<string, () => Captain> = {
   best: way({ ready: true, aim: 'soonest', off: 'forecast' }),
   firm: way({ ready: true, aim: 'soonest' }),
   hopeless: way({ ready: true, aim: 'soonest', off: 'forecast', limit: -0.8 }),
+  once: way({ ready: true, aim: 'soonest', off: 'once', limit: -0.8 }),
 };
 interface Job {
   set: string;
