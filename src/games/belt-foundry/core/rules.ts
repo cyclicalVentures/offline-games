@@ -1,4 +1,4 @@
-import { CELL, CREDIT, TURN, ticks, type MadeGood, type RawGood, type Stock } from '../shared';
+import { CELL, CREDIT, ticks, type MadeGood, type RawGood, type Stock } from '../shared';
 
 /**
  * Host-side balance numbers. Numbers a player can look up live in the shared
@@ -156,14 +156,12 @@ export interface MapPlan {
   fields: readonly Field[];
   /** Room between a protected area and every rock but those of a start. These rocks keep it for good, whatever pushes them. */
   off?: number;
-  /** Stations on a ring, turned with the starts, in place of one in the middle. */
+  /** Two stations opposite each other on a ring, in place of one in the middle. */
   stations?: {
     ring: number;
     safe: number;
-    /** One in every gap between two starts, in every second one where that comes out even, or a single one. */
-    in: 'gaps' | 'half' | 'one';
-    /** No further round than this from a start, when there are few. */
-    turn: number;
+    /** By the number of companies: how far round from the first start the first station is, as a part of a full turn. */
+    turn: readonly number[];
   };
   /** The rich ground in the middle, without a station. `rare` is its share of the rocks with stellium. */
   middle?: { reach: number; fields: readonly Omit<Field, 'ring'>[]; rare: number };
@@ -179,7 +177,7 @@ export interface MapPlan {
     rocks: readonly [readonly Omit<HomeRock, 'far'>[], readonly Omit<HomeRock, 'far'>[]];
     /** How far apart the rocks of a group lie. */
     wide: number;
-    /** From a start to the middle of a group, on the way to the station on that side. */
+    /** From a start to the middle of a group, beside the way to a station on that side. */
     first?: number;
     /** With one station in the middle: from the straight way to it to the middle of a group, and at least this far out. */
     beside?: number;
@@ -209,7 +207,8 @@ const HOME: readonly HomeRock[] = [
 const SHELL = { carbon: 1, copper: 2, rich: 3, rare: 4 };
 /**
  * Basic ore outside, where the companies start, and the best ground in the middle, around the quasar, open to everyone.
- * The stations stand on a ring between the two, each as far from both starts beside it.
+ * Two stations stand opposite each other on a ring between the two. They are turned so that the way to the nearest one is
+ * as equal as it can be: the same for two and for four companies, and not for the other numbers.
  */
 export const MAP: MapPlan = {
   radius: 750 * CELL,
@@ -224,7 +223,7 @@ export const MAP: MapPlan = {
   ],
   off: KEEP_OFF,
   near: 350 * CELL,
-  stations: { ring: 270 * CELL, safe: 50 * CELL, in: 'half', turn: Math.round(TURN / 6) },
+  stations: { ring: 270 * CELL, safe: 50 * CELL, turn: [0, 1 / 6, 1 / 4, 0, 3 / 8, 0, 0, 0, 1 / 16] },
   middle: {
     reach: 150 * CELL,
     rare: 0.65,
@@ -236,7 +235,7 @@ export const MAP: MapPlan = {
   // As far as the rich ground, and not as far as the stations.
   quasar: { radius: 12 * CELL, reach: 150 * CELL },
   shells: { rare: SHELL.rare },
-  // What used to lie in the zones, now on the way from each start to the stations on both sides.
+  // What used to lie in the zones, now on both sides of the way in from each start.
   between: {
     rocks: [
       [
