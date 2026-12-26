@@ -1,7 +1,7 @@
 /**
  * What to put on a ship: everybody against everybody, for the same money or for the same space. Changes nothing in the game.
  *
- *   npx tsx tests/belt-foundry/rivals-mixes.mts --groups money1400,money2700,space --seeds 1-6 [--ways best|today]
+ *   npx tsx tests/belt-foundry/rivals-mixes.mts --groups money1400,money2700,space --seeds 1-6 [--ways firm|today]
  *
  * All ships of a group have the same hull, bots, reactors and stock. Both sides are led the same way.
  */
@@ -52,15 +52,15 @@ interface Job {
   b: number;
   seed: number;
   swap: boolean;
-  ways: 'today' | 'best';
+  ways: 'today' | 'firm';
 }
-const lead = { today, best: better({ ready: true, aim: 'soonest', off: 'forecast' }) };
+const lead = { today, firm: better({ ready: true, aim: 'soonest', off: 'today' }) };
 if (process.argv[2] === 'work')
   await work<Job, DuelReport>(({ group, a, b, ways, ...rest }) => duel({ ...rest, a: { modules: outfit('big', GROUPS[group][a])!, captain: lead[ways] }, b: { modules: outfit('big', GROUPS[group][b])!, captain: lead[ways] } }));
 else {
   const groups = option('groups', Object.keys(GROUPS).join()).split(',');
   const seeds = range(option('seeds', '1-6'));
-  const ways = option('ways', 'best') as Job['ways'];
+  const ways = option('ways', 'firm') as Job['ways'];
   for (const g of groups) GROUPS[g].forEach((m) => outfit('big', m) ?? console.log('Does not fit:', named(m)));
   const jobs = groups.flatMap((group) => GROUPS[group].flatMap((_, a) => GROUPS[group].flatMap((__, b) => (b > a ? seeds.flatMap((seed) => [false, true].map((swap): Job => ({ group, a, b, seed, swap, ways }))) : []))));
   if (process.argv.includes('--count')) console.log(jobs.length, 'duels');

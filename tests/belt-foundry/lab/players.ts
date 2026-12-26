@@ -198,7 +198,7 @@ export function think(view: View, p: Player): Command[] {
       p.target = good.id;
       p.whole = healthOf(ship);
       p.silent = 0;
-      p.captain = better({ ready: true, aim: 'soonest', off: 'forecast', limit: -0.3 })();
+      p.captain = better({ ready: true, aim: 'soonest', off: 'today' })();
       turn('fight');
     } else {
       const known = Object.values(view.contacts)
