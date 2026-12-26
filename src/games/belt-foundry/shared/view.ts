@@ -1,5 +1,5 @@
 import type { OrderKind, Priority, Side, Stance } from './commands';
-import type { Good, MadeGood, Stock } from './goods';
+import type { Good, MadeGood, Stock, Tier } from './goods';
 import type { Cell, Handling } from './layout';
 import type { ModuleType, ProjectModule } from './modules';
 import type { ProjectSpec } from './project';
@@ -267,6 +267,11 @@ export interface OwnModuleView {
   output?: Stock;
   fab?: {
     good: MadeGood | null;
+    /** What it is set up for, or is being set up for. It keeps that without a recipe too. See `changeTime`. */
+    set: MadeGood | null;
+    tier: Tier;
+    /** It is being set up for another recipe, and makes nothing before then. */
+    changing: { until: Tick } | null;
     /** Stops when the ship has this many. Null for no limit. */
     limit: number | null;
     /** What counts towards the limit now: on board, being carried and being made. */

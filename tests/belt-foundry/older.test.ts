@@ -1,11 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { expect, it, vi } from 'vitest';
-import { GOODS } from '../../src/games/belt-foundry/shared';
+import { GOODS, RECIPES, type Good, type MadeGood } from '../../src/games/belt-foundry/shared';
 import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
-import { KINDS } from '../../src/games/belt-foundry/core/bag';
+import { KINDS, toStock } from '../../src/games/belt-foundry/core/bag';
+import { cancelBatch, insideOf } from '../../src/games/belt-foundry/core/industry';
 import { upgrade } from '../../src/games/belt-foundry/core/match';
-import type { State } from '../../src/games/belt-foundry/core/state';
+import { FORMER_BATCHES } from '../../src/games/belt-foundry/core/older';
+import { RULES_VERSION } from '../../src/games/belt-foundry/core/rules';
+import type { Fab, Hull, Part, State } from '../../src/games/belt-foundry/core/state';
+import { put } from '../../src/games/belt-foundry/core/store';
 import { Authority } from '../../src/games/belt-foundry/net/authority';
 import { MemoryStore, type Checkpoint, type Slot } from '../../src/games/belt-foundry/net/store';
 
@@ -28,6 +32,57 @@ function shorten(value: unknown, kinds: number, path = '', cut: Record<string, u
   return cut;
 }
 
+const g = (good: Good) => GOODS.indexOf(good);
+it('goes on with a reactor core, a navigation array and a warp room that 0.15.5 began', async () => {
+  // Written by that version itself. Both recipes take more stellium now, and a new project more cores.
+  const { was, authority, store } = await open('0.15.5');
+  const { state } = authority;
+  expect(problems(state)).toEqual([]);
+  expect(state.project).toEqual(was.project);
+  expect(state.project.bom.warpCore.core).toBe(8);
+  const [one, two, yard] = state.hulls.slice(1);
+  const fab = (hull: Hull) => hull.parts.find((p) => p.type === 'oldFab3')!;
+  const old = [one, two].map((h) => was.hulls.find((o) => o.id === h.id)!.parts.find((p) => p.id === fab(h).id)!.fab!.left);
+  expect(old.every((n) => n > 0)).toBe(true);
+  expect([one, two].map((h) => fab(h).fab!.left)).toEqual(old);
+  // Nothing is asked for that is not needed: the batch holds two units of stellium, and gives two back.
+  const held = insideOf(fab(two))[g('stellium')];
+  const copy = structuredClone(fab(two));
+  cancelBatch(copy);
+  expect(insideOf(copy)[g('stellium')]).toBe(held);
+  expect(FORMER_BATCHES.inputs.core!.stellium).toBe(2);
+  const { produced, consumed } = structuredClone(state.ledger);
+  for (let i = 0; i < 600 && [one, two].some((h) => fab(h).fab!.inside); i++) authority.tick();
+  expect(state.ledger.produced[g('core')] - produced[g('core')]).toBe(2);
+  expect(state.ledger.produced[g('nav')] - produced[g('nav')]).toBe(2);
+  expect(state.ledger.consumed[g('stellium')] - consumed[g('stellium')]).toBe(4);
+  // The next ones go by the new recipe.
+  for (let i = 0; i < 1500 && ![one, two].every((h) => fab(h).fab!.left); i++) authority.tick();
+  expect(insideOf({ ...fab(one), input: null, output: null, store: null } as Part)[g('stellium')]).toBe(4);
+  expect(problems(state)).toEqual([]);
+  await authority.flush(true);
+  expect(hashOf((await Authority.restore(store, state.match)).state)).toBe(hashOf(state));
+  // The warp room keeps what it has and takes the rest of the former bill.
+  const site = yard.ghosts.find((x) => x.type === 'warpCore')!;
+  expect(site.made[g('core')]).toBe(5);
+  for (const [good, n] of Object.entries(was.project.bom.warpCore) as [Good, number][]) {
+    let left = n - site.made[g(good)];
+    state.ledger.start[g(good)] += left;
+    for (const part of yard.parts) if (left && part.store) left -= put(part, g(good), left);
+    expect(left).toBe(0);
+  }
+  for (let i = 0; i < 1500 && yard.ghosts.length; i++) authority.tick();
+  const built = yard.parts.find((p) => p.type === 'warpCore')!;
+  expect(toStock(built.made)).toEqual(was.project.bom.warpCore);
+  expect(problems(state)).toEqual([]);
+});
+
+it('takes a batch for a former one only in a match from before', () => {
+  // As with the sizes of rooms: both numbers move together until the release fixes this one.
+  expect(FORMER_BATCHES.until).toBe(RULES_VERSION - 1);
+  for (const good of Object.keys(FORMER_BATCHES.inputs) as MadeGood[]) expect(FORMER_BATCHES.inputs[good]).not.toEqual(RECIPES[good].inputs);
+});
+
 it('gives a match from before a good existed a place for it, with nothing in it, and changes nothing else', async () => {
   const { was, authority, store } = await open('0.15.3');
   const { state } = authority;
@@ -38,6 +93,13 @@ it('gives a match from before a good existed a place for it, with nothing in it,
   // It has stations now in place of the depot, see older-save.test.ts.
   upgrade(was);
   shorten(was, kinds);
+  // Every fabricator counts as set up for the recipe it has.
+  for (const { parts } of copy.hulls)
+    for (const { fab } of parts)
+      if (fab) {
+        expect(fab.set).toBe(fab.good);
+        delete (fab as Partial<Fab>).set;
+      }
   expect(hashOf(copy)).toBe(hashOf(was));
   // Traders have a price in mind, nobody has or owes a unit of it.
   for (const [path, list] of Object.entries(cut))

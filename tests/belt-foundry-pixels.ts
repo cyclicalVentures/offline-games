@@ -69,7 +69,7 @@ export function pixelChecks() {
       status: { state: 'running', blockers: [] },
     };
     if (d.drill) m.drill = { rock: 10, x: 0, y: 0, cut: progress };
-    if (d.fab) m.fab = { good: 'steel', have: 0, limit: 10, batch: progress, rate: 0, bestRate: 60 };
+    if (d.fab) m.fab = { good: 'steel', set: 'steel', tier: d.fab.tier, changing: null, have: 0, limit: 10, batch: progress, rate: 0, bestRate: 60 };
     if (d.thrust) m.burn = [3, 1];
     if (d.weapon) m.aim = 0;
     if (d.storage)

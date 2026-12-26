@@ -35,7 +35,7 @@ describe('what a card says about a room', () => {
       bigDrill: ['Up to 45 energy/s while it works', '1 to 4 operators, only while it works. Each one adds as much speed as the first'],
       fab1: ['12 energy/s while it works', '1 operator, only while it works'],
       fab2: ['18 energy/s while it works', '2 operators, only while it works'],
-      fab3: ['110 energy/s while it works', '2 operators, only while it works'],
+      fab3: ['80 energy/s while it works', '2 operators, only while it works'],
       oldFab3: ['25 energy/s while it works', '2 operators, only while it works'],
       cannon: ['5 energy a shot', '1 operator, only in a fight'],
       heavyCannon: ['15 energy a shot', '2 operators, only in a fight'],
@@ -65,7 +65,7 @@ describe('what a card says about a room', () => {
     expect(row('cannon', 'Ammunition')).toBe('1 steel a shot · holds 20');
     expect(row('beam', 'Ammunition')).toBe('None, only energy');
     expect(batchEnergy('fab1', 'steel')).toBe('72');
-    expect(batchEnergy('fab3', 'steel')).toBe('660');
+    expect(batchEnergy('fab3', 'steel')).toBe('480');
   });
 });
 

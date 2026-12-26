@@ -170,7 +170,7 @@ function factory(m: OwnModuleView, ship?: OwnShipView) {
       g
         ? `<p>${contents(RECIPES[g].inputs)} → ${RECIPES[g].output} ${GOOD_INFO[g].name.toLowerCase()} in ${RECIPES[g].seconds}s · ${batchEnergy(m.type, g)} energy</p>
     <small>${f.have} in stock or committed · ${fmt(f.rate)}/min · ${fmt(f.bestRate)}/min max</small>
-    <small>${longest ? `Another recipe takes up to ${longest} seconds to get ready. It makes nothing meanwhile. ` : ''}Changing returns the ingredients. Time and energy spent are lost.</small>`
+    <small>${longest ? `Getting ready for another recipe takes ${longest} seconds. It makes nothing meanwhile. ` : ''}Changing returns the ingredients. Time and energy spent are lost.</small>`
         : '<small>A recipe runs for as long as there are ingredients and room in storage. You can set a limit under Advanced.</small>'
     }`;
 }
@@ -237,7 +237,7 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
   // First what is going on and what to do about it, then the main control and what the room is for,
   // then what it holds and who works there. Fine tuning comes last.
   return `${slot((changing && !reasonsOf(m).length ? '' : status(m, own)) + (off ? '<p>Switch on a reactor to restore power.</p>' : ''))}
-    ${slot(changing ? `<div class="row changing"><b>Getting ready${fab?.good ? ' for ' + GOOD_INFO[fab.good].name.toLowerCase() : ''}</b><b>${countdown(until, v.tick)}</b></div><small>It makes nothing until then.</small>` : '')}
+    ${slot(changing ? `<div class="row changing"><b>Getting ready${fab?.set ? ' for ' + GOOD_INFO[fab.set].name.toLowerCase() : ''}</b><b>${countdown(until, v.tick)}</b></div><small>It makes nothing until then.</small>` : '')}
     ${slot(steered && !m.on ? toggle : '')}
     <div class="wrap readings">
     ${does && ('weapon' in d || 'shield' in d || 'reactor' in d || 'battery' in d) ? `<b class="does">${does}</b>` : ''}

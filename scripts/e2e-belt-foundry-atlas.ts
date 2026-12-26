@@ -102,7 +102,7 @@ try {
       const cycle = { done: 0.2, at: 0, pace: 0.013 };
       if (d.energy) m.energy = { stored: d.energy.store / 2, capacity: d.energy.store, incoming: 0 };
       if (d.drill) m.drill = { rock: 1, x: 0, y: 0, cut: cycle };
-      if (d.fab) m.fab = { good: 'steel', batch: cycle, limit: null, have: 0, rate: 0, bestRate: 60 };
+      if (d.fab) m.fab = { good: 'steel', set: 'steel', tier: d.fab.tier, changing: null, batch: cycle, limit: null, have: 0, rate: 0, bestRate: 60 };
       if (d.thrust) m.burn = [1, 0];
       if (d.weapon) m.aim = 0;
       return Object.assign(m, more);

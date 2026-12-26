@@ -6,7 +6,10 @@ import type { State } from './state';
 /** What went into a batch of these until 0.15.6, the last `RULES_VERSION` that knew it so, see `openOlder`. */
 export const FORMER_BATCHES: { until: number; inputs: Partial<Record<MadeGood, Stock>> } = {
   until: 24,
-  inputs: {},
+  inputs: {
+    core: { steel: 6, control: 4, exchanger: 4, battery: 2, stellium: 2 },
+    nav: { radar: 4, control: 4, battery: 4, stellium: 2 },
+  },
 };
 
 /**
@@ -17,6 +20,8 @@ export const FORMER_BATCHES: { until: number; inputs: Partial<Record<MadeGood, S
 export function openOlder(state: State, rules: number) {
   addGoods(state);
   if (rules > FORMER_BATCHES.until) return;
+  // Changing a recipe took no time. Every fabricator is set up for the one it has.
+  for (const { parts } of state.hulls) for (const { fab } of parts) if (fab) fab.set = fab.good;
   for (const [good, inputs] of Object.entries(FORMER_BATCHES.inputs))
     for (const { parts } of state.hulls)
       for (const { fab } of parts) if (fab?.left && fab.good === indexOf[good as MadeGood]) fab.inside = bag(inputs);

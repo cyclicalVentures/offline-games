@@ -393,7 +393,7 @@ const catalogue = {
       { x: 1, y: 2.55 },
       { x: 2.2, y: 2.55 },
     ],
-    energy: { store: 1125, use: 110 },
+    energy: { store: 900, use: 80 },
     fab: { tier: 3 },
   },
   /** As it was until 0.15, see `OLD_ROOMS`. */
