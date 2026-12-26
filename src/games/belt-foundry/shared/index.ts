@@ -10,6 +10,7 @@ export * from './math';
 export * from './commands';
 export * from './receipts';
 export * from './status';
+export * from './report';
 export * from './view';
 export * from './bots';
 export * from './supply';

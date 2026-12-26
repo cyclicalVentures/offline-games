@@ -9,6 +9,7 @@ import { BATCHES_KEPT, DRILL_ARC, LINGER, PILES_KEPT } from './rules';
 import { crewOf, manned, operating, staffed } from './staff';
 import type { Fab, Hull, Part, Rock, State } from './state';
 import { accepts } from './store';
+import { countIn } from './tally';
 
 export function runIndustry(state: State) {
   for (const hull of state.hulls) {
@@ -87,6 +88,7 @@ function runFab(state: State, hull: Hull, part: Part) {
   pour(state.ledger.consumed, insideBatch(fab));
   delete fab.inside;
   state.ledger.produced[batch.good] += batch.output;
+  countIn(state.corps[hull.owner], 'made', batch.good, batch.output);
 }
 /** What went into the running batch. */
 const insideBatch = ({ good, inside }: Fab) => inside ?? BATCHES[good!]!.inputs;

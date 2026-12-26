@@ -17,6 +17,7 @@ import type {
 } from '../shared';
 import type { Bag } from './bag';
 import type { Streams } from './random';
+import type { Tally } from './tally';
 
 /**
  * The whole match, as plain JSON. Nothing that affects the future lives
@@ -105,6 +106,8 @@ export interface Corp {
   truce: Tick;
   /** It took its last working command module apart itself, so it gets no truce for that. */
   exposed: boolean;
+  /** What it did, for the end of the match. Missing in matches from before this was counted. */
+  tally?: Tally;
   /** It took the last reactor or the last quarters apart itself, so it gets no new ship for that. Until it has a whole one. */
   stripped?: true;
   /** How many ships it got after losing its last one, and the tick when the next one comes. */

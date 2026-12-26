@@ -6,6 +6,7 @@ import './ui/base.css';
 import './ui/bridge.css';
 import './ui/builder.css';
 import './ui/exchange.css';
+import './ui/outcome.css';
 import './ui/paths.css';
 import { home, help } from './ui/home';
 import { button } from './ui/icons';

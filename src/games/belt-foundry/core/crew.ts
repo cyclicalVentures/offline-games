@@ -24,6 +24,7 @@ import { drop } from './rocks';
 import { AGEING, BATCHES_KEPT, HANDLE, MENDED_AT_ONCE, MENDING, NO_WAY, PATIENCE } from './rules';
 import { crewOf, fewest, inFight, staffScore, vital } from './staff';
 import { accepts, put, roomFor, stackOf, take } from './store';
+import { countIn } from './tally';
 import type { Act, Bot, Corp, Hull, Job, Part, Spot, State, Transfer } from './state';
 import { notify } from './notices';
 
@@ -174,6 +175,7 @@ function load(state: State, corp: Corp, bot: Bot, job: Job): boolean {
   } else if ('pile' in from) {
     n = Math.min(n, from.pile.n);
     from.pile.n -= n;
+    countIn(corp, 'gathered', good, n);
     if (!from.pile.n) state.piles = state.piles.filter((p) => p !== from.pile);
   } else n = takeFrom(from.part!, good, n);
   if (n <= 0) return false;

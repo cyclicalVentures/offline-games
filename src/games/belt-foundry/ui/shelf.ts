@@ -8,18 +8,19 @@ import { button, esc, icon, tool } from './icons';
 import { renew, validate } from './plan';
 
 const pictures = new Map<string, string>();
-/** A small picture of the whole hull. */
-export function picture(key: string, pieces: Placed[]) {
+/** A small picture of the whole hull. Where only a few are seen at once, a finer one also shows the rooms of a large ship. */
+export function picture(key: string, pieces: Placed[], fine = 1) {
   if (typeof document === 'undefined' || !pieces.length) return '';
+  key = fine + key;
   let url = pictures.get(key);
   if (!url) {
     const canvas = document.createElement('canvas');
-    canvas.width = 176;
-    canvas.height = 116;
+    canvas.width = 176 * fine;
+    canvas.height = 116 * fine;
     const c = canvas.getContext('2d')!;
     const { x, y, w, h } = boundsOf(pieces);
-    const s = Math.min(168 / (w + 1), 108 / (h + 1), 26);
-    c.translate(88 - (x + w / 2) * s, 58 - (y + h / 2) * s);
+    const s = Math.min(168 / (w + 1), 108 / (h + 1), 26) * fine;
+    c.translate(88 * fine - (x + w / 2) * s, 58 * fine - (y + h / 2) * s);
     const skin = skinFor(pieces);
     underbody(c, skin, s, frost);
     for (const p of pieces) room(c, p, s);

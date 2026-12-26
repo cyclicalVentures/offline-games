@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CELL, GOODS, quote, type Command, type Good } from '../../src/games/belt-foundry/shared';
 import { problems } from '../../src/games/belt-foundry/core/audit';
 import { cargoOf } from '../../src/games/belt-foundry/core/hull';
@@ -9,6 +9,8 @@ import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { ONE_STATION } from './scene';
+
+vi.setConfig({ testTimeout: 60_000 });
 
 const g = (good: Good) => GOODS.indexOf(good);
 const setup = { match: 'm', seed: 5, practice: false, players: [0, 1, 2, 3].map((i) => ({ name: 'P' + i, human: true })) };

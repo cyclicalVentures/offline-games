@@ -1,4 +1,5 @@
 import {
+  CONTRACT,
   DEFAULT_OPTIONS,
   PoseBuffer,
   payloadHash,
@@ -158,6 +159,13 @@ export class GuestSession implements BeltSession {
     this.savedTick = row.slot.tick;
     this.pending = row.guest?.pending ?? [];
     this.next = row.guest?.next ?? 1;
+    const ended = row.guest?.ended;
+    // A later version may read it differently. Then only the host can show it.
+    if (ended?.contract === CONTRACT) {
+      this.view = ended;
+      this.seat = ended.seat;
+      this.phase = 'over';
+    }
     return true;
   }
 
@@ -418,6 +426,7 @@ export class GuestSession implements BeltSession {
   private show(rev: number, saved: Tick, patch: Patch) {
     if (rev === 1) this.lapsed = false;
     else if (this.lapsed) return;
+    const before = this.view;
     let next: View;
     try {
       if (rev === 1 ? patch[0] !== 0 : rev !== this.rev + 1) throw Error('A change is missing.');
@@ -433,6 +442,7 @@ export class GuestSession implements BeltSession {
     this.report();
     this.poses.sync(next, this.device.clock.now());
     if (rev === 1) void this.remember();
+    if (next.result && !before?.result) void this.note();
     this.tell('view');
   }
 
@@ -471,8 +481,9 @@ export class GuestSession implements BeltSession {
   }
   /** Without storage an order still goes out. Only a reload would forget it. */
   private note() {
-    const { match, next } = this;
-    return this.device.store.commit(match, { guest: { pending: [...this.pending], next } }).catch(() => {});
+    const { match, next, view } = this;
+    const ended = view?.result ? { ended: view } : {};
+    return this.device.store.commit(match, { guest: { pending: [...this.pending], next, ...ended } }).catch(() => {});
   }
   private settle(receipt: Receipt) {
     if (!this.pending.some((e) => e.id === receipt.id)) return;

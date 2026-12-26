@@ -1,0 +1,275 @@
+/* The end of a match, over the whole screen. */
+.bf .console .outcome {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(90% 120% at 100% 0, #244a63 0, transparent 60%),
+    var(--deep);
+}
+.bf .console .outcome[hidden] {
+  display: none;
+}
+.bf .outcome > header {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: calc(var(--upper) + 6px) var(--rightPad) 6px var(--leftPad);
+  border-bottom: 1px solid var(--edge);
+}
+.bf .outcome > header.won {
+  background: linear-gradient(90deg, #6b521d, transparent 70%);
+}
+.bf .outcome > header > .bf-icon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  color: var(--gold);
+}
+.bf .outcome > header h2 {
+  font-size: 23px;
+  line-height: 1.1;
+}
+.bf .outcome > header button {
+  flex: none;
+  min-height: 44px;
+}
+.bf .outcome :is(small, .note, .unknown) {
+  color: var(--sub);
+  font-size: var(--size-meta);
+}
+.bf .outcome > nav {
+  padding: 4px var(--rightPad) 4px var(--leftPad);
+  background: #0a1a28;
+}
+.bf .outcome > nav button {
+  flex: 1 0 auto;
+}
+.bf .outcome > .scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 9px var(--rightPad) calc(var(--bottomPad) + 9px) var(--leftPad);
+}
+.bf .outcome .note {
+  margin: 9px 0 0;
+  max-width: 74ch;
+}
+.bf .outcome .note.big {
+  font-size: var(--size-body);
+}
+.bf .outcome em {
+  flex: none;
+  font-style: normal;
+  font-size: 12px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 9px;
+  color: var(--ink);
+  background: var(--mint);
+}
+
+.bf .outcome .standings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(182px, 1fr));
+  gap: 8px;
+}
+.bf .outcome .card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  background: #0d2030;
+}
+.bf .outcome .card.won {
+  border-color: var(--gold);
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+.bf .outcome h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--size-section);
+}
+.bf .outcome h3 > i {
+  flex: none;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #29465a;
+  font-style: normal;
+  font-size: 13px;
+}
+.bf .outcome h3 > .bf-icon {
+  flex: none;
+  width: 23px;
+  height: 23px;
+  color: var(--gold);
+}
+.bf .outcome .cut {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bf .outcome .hull {
+  display: grid;
+  place-items: center;
+  height: 78px;
+  border-radius: 6px;
+  background: #071522 url('../art/sky.webp') center/cover;
+}
+.bf .outcome .hull img {
+  width: 116px;
+  height: 76px;
+}
+.bf .outcome ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.bf .outcome .warp li {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: var(--size-meta);
+  color: var(--sub);
+}
+.bf .outcome .warp .built b {
+  color: #fff;
+}
+.bf .outcome .warp .on b {
+  color: var(--mint);
+}
+.bf .outcome .worth {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: 2px 6px;
+  margin-top: auto;
+}
+.bf .outcome .worth > b {
+  font-size: var(--size-section);
+}
+.bf .outcome .worth small:not(:nth-child(2)) {
+  grid-column: 1/-1;
+}
+.bf .outcome .split {
+  grid-column: 1/-1;
+  display: flex;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  gap: 2px;
+}
+.bf .outcome .worth small > i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  margin-right: 5px;
+}
+.bf .outcome .cash {
+  background: var(--gold);
+}
+.bf .outcome .stock {
+  background: #6fb7ff;
+}
+.bf .outcome .built {
+  background: none;
+}
+.bf .outcome i.built {
+  background: #b38cf0;
+}
+
+.bf .outcome table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--size-body);
+}
+.bf .outcome thead :is(th, td) {
+  position: sticky;
+  top: -9px;
+  z-index: 1;
+  background: var(--deep);
+}
+.bf .outcome :is(td, th) {
+  padding: 6px 9px;
+  text-align: right;
+  vertical-align: top;
+  font-weight: 600;
+  border-bottom: 1px solid #263f50;
+}
+.bf .outcome thead th.won {
+  color: var(--gold);
+}
+.bf .outcome thead th {
+  white-space: nowrap;
+}
+.bf .outcome thead em {
+  margin-left: 5px;
+}
+.bf .outcome thead .cut {
+  display: inline-block;
+  max-width: 12ch;
+  vertical-align: bottom;
+}
+.bf .outcome :is(tbody th, .deal) > .packet {
+  margin-right: 5px;
+}
+.bf .outcome tbody th {
+  text-align: left;
+  color: var(--sub);
+}
+.bf .outcome .part th {
+  padding-top: 14px;
+  color: var(--gold);
+}
+.bf .outcome td small {
+  display: block;
+}
+.bf .outcome .deal {
+  display: block;
+}
+.bf .outcome .deal + .deal {
+  margin-top: 5px;
+}
+.bf .outcome .mint {
+  color: var(--mint);
+}
+.bf .outcome .coral {
+  color: var(--coral);
+}
+
+.bf .outcome section + section {
+  margin-top: 14px;
+}
+.bf .outcome .fleet {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.bf .outcome .fleet li {
+  display: flex;
+  flex-direction: column;
+  width: 148px;
+  padding: 6px 8px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: #0d2030;
+}
+.bf .outcome .fleet img {
+  align-self: center;
+}
+.bf .outcome .gone {
+  border-style: dashed;
+}
+.bf .outcome .gone img {
+  filter: grayscale(1) brightness(0.72);
+}

@@ -20,6 +20,7 @@ import {
 import { complete, goesOn } from './adrift';
 import { bag, pour, type Bag } from './bag';
 import { changed, defOf, steerable } from './hull';
+import { insideOf } from './industry';
 import { newAccount, newBooks } from './market';
 import { notify } from './notices';
 import { blockedAt, shapeOf } from './physics';
@@ -42,6 +43,7 @@ import {
 import { discover, fogRows, runSight } from './sight';
 import type { Hull, Ledger, Spot, State } from './state';
 import { put } from './store';
+import { countGift, startTallies, type Lot } from './tally';
 import { contractFor, traderAccounts } from './traders';
 import { makeWorld, nextArrival } from './world';
 
@@ -77,6 +79,7 @@ export function upgrade(state: State) {
     for (const entry of [...account.closed, ...account.fills]) entry.station = 0;
   }
   state.ledger.stations = [{ start: all, brought: bag(), taken: bag() }];
+  for (const { tally } of state.corps) if (tally) tally.depot = [tally.depot as unknown as Lot[][]];
   for (const contract of state.contracts) contract.station = 0;
   for (const book of state.books) {
     for (const order of [...book.bids, ...book.asks, ...book.stops]) order.station = 0;
@@ -211,6 +214,7 @@ export function newMatch({ match, seed, players, practice = false }: Setup, plan
     for (const rock of state.rocks)
       if (distance(rock.x, rock.y, home.x, home.y) <= plan.zone) discover(state, corp, rock, false);
   }
+  startTallies(state);
   runSight(state, true);
   return state;
 }
@@ -250,6 +254,7 @@ export function runRelief(state: State) {
     }
     for (const part of hull.parts) {
       pour(state.ledger.arrived, part.made);
+      countGift(corp, insideOf(part));
       if (part.store) for (const stack of part.store) if (stack) state.ledger.arrived[stack[0]] += stack[1];
     }
     corp.reliefs++;

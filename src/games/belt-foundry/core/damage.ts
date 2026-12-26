@@ -19,6 +19,7 @@ import { notify } from './notices';
 import { beside, moveOut, newGhost, newHull } from './refit';
 import { makeWreck, spill, spread } from './rocks';
 import { MAX_SHIPS } from './rules';
+import { countHit, countRoom, countShip } from './tally';
 import type { Hull, Part, Spot, State } from './state';
 
 /** Units a part has shed at its present strength. Half of them are gone just before it breaks. */
@@ -31,11 +32,12 @@ function shed(all: number, part: Part): number {
  * Takes strength from a part. The materials it sheds float away at `at` in
  * whole units, however many blows it takes. Without strength it breaks.
  */
-export function hurt(state: State, hull: Hull, part: Part, damage: number, at: Cell) {
+export function hurt(state: State, hull: Hull, part: Part, damage: number, at: Cell, by?: number) {
   const worked = sound(part);
+  countHit(state, hull.owner, by, Math.min(part.hp, damage));
   part.hp = Math.max(0, part.hp - damage);
   if (!part.hp) {
-    shatter(state, hull, part, at);
+    shatter(state, hull, part, at, by);
     return;
   }
   const all = total(bag(bomOf(part.type, state.project)));
@@ -61,7 +63,7 @@ function release(state: State, hull: Hull, part: Part, to: Cell, made = true) {
   if (n) notify(state, hull.owner, { code: 'botsLost', urgent: true, ship: hull.id, n });
 }
 
-function shatter(state: State, hull: Hull, part: Part, at: Cell) {
+function shatter(state: State, hull: Hull, part: Part, at: Cell, by?: number) {
   const ground = groundOf(hull);
   record(state, 'destroyed', hull, part);
   release(state, hull, part, at);
@@ -75,7 +77,8 @@ function shatter(state: State, hull: Hull, part: Part, at: Cell) {
     hull.ghosts.unshift(plan);
   }
   changed(hull);
-  if (defOf(part).group !== 'structure')
+  if (defOf(part).group !== 'structure') {
+    countRoom(state, hull.owner, by);
     notify(state, hull.owner, {
       code: 'moduleLost',
       urgent: true,
@@ -83,14 +86,15 @@ function shatter(state: State, hull: Hull, part: Part, at: Cell) {
       module: part.id,
       type: part.type,
     });
-  breakUp(state, hull);
+  }
+  breakUp(state, hull, by);
   regroup(state, hull, ground);
 }
 
 /** Parts that lost touch with the rest go their own way. */
-function breakUp(state: State, hull: Hull) {
+function breakUp(state: State, hull: Hull, by?: number) {
   if (!hull.parts.length) {
-    lose(state, hull);
+    lose(state, hull, by);
     return;
   }
   const groups = pieces(hull.parts).map((group) => group.map((i) => hull.parts[i]));
@@ -99,17 +103,18 @@ function breakUp(state: State, hull: Hull) {
   const rank = (parts: Part[]) =>
     parts.length + (parts.some((p) => isCommand(p) && sound(p)) ? hull.parts.length : 0);
   groups.sort((a, b) => rank(b) - rank(a));
-  for (const parts of groups.slice(1)) partWith(state, hull, parts);
+  for (const parts of groups.slice(1)) partWith(state, hull, parts, by);
 }
 
 /** A piece with a working command module is a ship of its own. Anything else becomes a wreck. */
-function partWith(state: State, hull: Hull, parts: Part[]) {
+function partWith(state: State, hull: Hull, parts: Part[], by?: number) {
   const corp = state.corps[hull.owner];
   hull.parts = hull.parts.filter((p) => !parts.includes(p));
   const modules = parts.filter((p) => defOf(p).group !== 'structure').length;
   if (modules) notify(state, hull.owner, { code: 'brokeOff', urgent: true, ship: hull.id, n: modules });
   const flies = parts.some((p) => isCommand(p) && sound(p)) && hullsOf(state, hull.owner).length < MAX_SHIPS;
   if (!flies) {
+    for (let i = 0; i < modules; i++) countRoom(state, hull.owner, by);
     toWreck(state, hull, parts);
     changed(hull);
     return;
@@ -185,7 +190,8 @@ export function forsake(state: State) {
 }
 
 /** The hull is no ship any more. */
-function lose(state: State, hull: Hull) {
+function lose(state: State, hull: Hull, by?: number) {
+  countShip(state, hull, by);
   const parts = hull.parts;
   for (const ghost of hull.ghosts) spill(state, partCentre(hull, ghost), ghost.made);
   hull.ghosts = [];

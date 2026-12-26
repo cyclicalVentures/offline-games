@@ -31,7 +31,15 @@ function addGoods(state: State) {
     for (const part of parts) [part.made, part.input, part.output].forEach((list) => add(list));
     for (const ghost of ghosts) add(ghost.made);
   }
-  for (const corp of state.corps) for (const transfer of corp.transfers) add(transfer.left);
+  for (const { transfers, tally } of state.corps) {
+    for (const transfer of transfers) add(transfer.left);
+    for (const list of Object.values(tally ?? {}) as unknown[]) {
+      if (!Array.isArray(list) || list === tally!.ships) continue;
+      // Where it has a place for each good there are numbers, or lists of what the units had cost.
+      if (Array.isArray(list[0])) for (let g = list.length; g < KINDS; g++) list.push([]);
+      else add(list);
+    }
+  }
   const { start, arrived, produced, consumed, exported, fired } = state.ledger;
   [start, arrived, produced, consumed, exported, fired].forEach((list) => add(list));
   for (const { stock, held, memory } of state.accounts) {

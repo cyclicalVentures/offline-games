@@ -505,6 +505,8 @@ export class HostSession implements BeltSession {
     this.phase = 'over';
     this.refresh();
     await this.store(true);
+    // Otherwise a guest goes on waiting for this phone after it has left.
+    for (const { remote, seat } of this.chairs) remote?.tell(this.table(seat));
     this.tell('lobby');
   }
 
