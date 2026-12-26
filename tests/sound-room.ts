@@ -4,6 +4,7 @@
  * sends its waveform through echo, noise and the phone's own loud signal.
  * Time is vitest's fake clock, so minutes of pairing take seconds. */
 import { createHash } from 'node:crypto';
+import { setMaxListeners } from 'node:events';
 import { vi } from 'vitest';
 import { modulate } from '../src/modem/modulator';
 import { DEFAULT_PARAMS, frameDurationSec, type WireMode } from '../src/modem/params';
@@ -311,15 +312,20 @@ export class FakePeer {
   }
 }
 
-export function fakeBrowser() {
+/** Every run with the same seed goes exactly the same way. */
+export function fakeBrowser(seed = 1) {
   vi.useFakeTimers();
+  vi.spyOn(Math, 'random').mockImplementation(rng(seed));
   // The real one works on another thread, which the fake clock would not wait for.
   vi.spyOn(crypto.subtle, 'digest').mockImplementation(
     async (_name, data) => Uint8Array.from(createHash('sha256').update(data as Uint8Array).digest()).buffer,
   );
   const page = Object.assign(new EventTarget(), { hidden: false });
+  const window = new EventTarget();
+  // Hundreds of phones share this page.
+  setMaxListeners(0, page, window);
   vi.stubGlobal('document', page);
-  vi.stubGlobal('window', new EventTarget());
+  vi.stubGlobal('window', window);
   return page;
 }
 /** Runs the clock until the work is done. */

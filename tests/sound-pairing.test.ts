@@ -176,8 +176,7 @@ describe('finding a lost phone', () => {
     const [host, guest] = phones;
     const start = Date.now();
     await pass(both(host, guest));
-    // Usually half of this. Both started at the same moment and may have spoken at once.
-    expect(Date.now() - start).toBeLessThan(9000);
+    expect(Date.now() - start).toBeLessThan(4000);
     expect(host.found).toEqual([guest.id]);
     expect(guest.found).toEqual([host.id]);
     expect(phones.some((p) => p.open)).toBe(false);
@@ -187,6 +186,41 @@ describe('finding a lost phone', () => {
     expect(net.peers.filter((p) => !p.stopped)).toHaveLength(2);
     expect(vi.getTimerCount()).toBe(0);
   });
+  // Both sides notice a lost link at about the same time, so they often start together.
+  it.each([
+    [1, 0, 4, 4],
+    [2, 0, 7, 7],
+    [3, 0, 10, 10],
+    [1, 4000, 7, 12],
+    [2, 4000, 11, 15],
+    [3, 4000, 13, 18],
+  ])(
+    'brings back %i phones, all starting within %i ms, in 19 of 20 cases within %i s and always within %i s',
+    async (guests, spread, usual, worst) => {
+      const times = await pass(
+        Promise.all(
+          Array.from({ length: 120 }, async (_, i) => {
+            const { phones, room } = friends(['host', 'a', 'b', 'c'].slice(0, guests + 1), { seed: 1000 + i });
+            const [host, ...others] = phones;
+            const starts = phones.map(() => room.random() * spread);
+            const begun = Date.now() + Math.max(...starts);
+            await Promise.all(
+              phones.map(async (p, k) => {
+                await new Promise((r) => setTimeout(r, starts[k]));
+                await p.recover(p === host, p === host ? others.map((g) => g.id) : [host.id]);
+              }),
+            );
+            expect(host.found).toHaveLength(guests);
+            return (Date.now() - begun) / 1000;
+          }),
+        ),
+      );
+      times.sort((a, b) => a - b);
+      expect(times[Math.floor(times.length * 0.95)]).toBeLessThan(usual);
+      expect(times.at(-1)).toBeLessThan(worst);
+    },
+    30000,
+  );
   it('finds a phone that comes back much later as soon as it is there', async () => {
     const { phones } = friends(['host', 'guest']);
     const [host, guest] = phones;

@@ -154,6 +154,12 @@ export class Turns {
     }
     return !this.inbox.length;
   }
+  /** Right after a short message: whether someone else was speaking at the same time and still is. */
+  async clashed() {
+    // The microphone is off for a fifth of a second after our own sound.
+    await this.pause(320);
+    return !this.inbox.length && this.link.loud(0) && !this.link.arriving(0);
+  }
   async say(message: Uint8Array, mode: WireMode) {
     const wait = this.lastEnd + turnMs - Date.now();
     for (let left = wait; left > 0; left = this.lastEnd + turnMs - Date.now()) await sleep(left, this.signal);
@@ -391,7 +397,7 @@ export async function answerBySound(
     if (known.length && Date.now() >= next) {
       if (await turns.quiet(between(250, 700))) {
         await turns.say(here, pause > 9000 ? 'qpsk' : 'qpsk-600');
-        next = Date.now() + pause;
+        next = (await turns.clashed()) ? 0 : Date.now() + pause;
         // An older host does not know this sign and may start to speak at any moment.
         pause = Math.min(20000, pause * 2);
       }
