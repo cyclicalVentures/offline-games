@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LIMIT, PRACTICE_STARTER, PRACTICE_TARGET, bomOf, inspect, isProtected, materialsFor } from '../../src/games/belt-foundry/shared';
+import { PRACTICE_STARTER, PRACTICE_TARGET, bomOf, inspect, isProtected, materialsFor } from '../../src/games/belt-foundry/shared';
 import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
 import { defOf } from '../../src/games/belt-foundry/core/hull';
 import type { State } from '../../src/games/belt-foundry/core/state';
@@ -31,7 +31,7 @@ describe('practice', () => {
     const row = Array.from({ length: 6 }, (_, i) => at('corridor', -5 + i, 3));
     expect(scene.add(hull, ...row, at('fab1', -5, 4))).toMatchObject({ ok: true, made: { ghosts: [] } });
     const fab = scene.part(hull, 'fab1');
-    scene.ok({ type: 'setRecipe', ship: hull.id, module: fab.id, good: 'steel', limit: DEFAULT_LIMIT });
+    scene.ok({ type: 'setRecipe', ship: hull.id, module: fab.id, good: 'steel', limit: null });
     const before = scene.stock(hull, 'steel');
     scene.until(() => scene.stock(hull, 'steel') > before, 1800);
   });

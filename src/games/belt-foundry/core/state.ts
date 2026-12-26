@@ -360,6 +360,8 @@ export interface Job {
   /** The post it stands at, for `operate`. */
   post?: number;
   transfer?: number;
+  /** Since when there is no way to where it brings something. */
+  noWay?: Tick;
 }
 
 export interface Account {

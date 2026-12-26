@@ -36,7 +36,7 @@ export function effect(t: ModuleType): string {
   if (drill) return `Reaches ${drill.range / CELL} cells`;
   if (fab) return `Makes ${Object.values(RECIPES).filter((r) => r.tier <= fab.tier).length} kinds of parts`;
   if (sight) return `Sees ${sight / CELL} cells${idleSight ? `, ${idleSight / CELL} without a bot or energy` : ''}`;
-  return isProject(t) ? 'One of the three that win' : '';
+  return isProject(t) ? 'One of the three warp drive rooms' : '';
 }
 /** What it draws, and when. `short` fits on a card. */
 export function power(t: ModuleType, short = false): string {

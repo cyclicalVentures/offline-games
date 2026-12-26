@@ -9,8 +9,8 @@ export function home(actions: string, note = '') {
 }
 export const lessons = [
   [
-    'Win the race',
-    'Run the Warp Energy Core, Hyperspace Manifold and Warp GNC on one hull. Rivals are racing too. There’s no time limit.',
+    'Build a warp drive',
+    'The first with a working one wins. It is three rooms on one ship: Warp Energy Core, Hyperspace Manifold and Warp GNC. All three have to run at the same time. Tap 0/3 at the top to see what they need and how far your rivals are. There’s no time limit.',
   ],
   [
     'Look inside',
@@ -30,7 +30,7 @@ export const lessons = [
   ],
   [
     'Make parts',
-    'Choose a recipe on a fabricator. Bots bring inputs and power. Each batch counts toward a stock target. Higher tiers can run earlier recipes.',
+    'Choose a recipe on a fabricator. Bots bring inputs and power. It goes on until storage is full, or until a limit that you set. Higher tiers can run earlier recipes.',
   ],
   [
     'Expand',

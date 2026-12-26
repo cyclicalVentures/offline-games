@@ -25,7 +25,7 @@ export const GROUP_NAMES: Readonly<Record<ModuleGroup, string>> = {
   industry: 'Industry',
   storage: 'Storage',
   combat: 'Combat',
-  project: 'Megaproject',
+  project: 'Warp drive',
 };
 
 /** A place inside a module, in cells from its top left corner at rotation 0. See `spotIn`. */
@@ -339,7 +339,7 @@ const catalogue = {
   },
   fab3: {
     name: 'Fabricator III',
-    about: 'Makes radar, reactor cores and navigation arrays for the megaproject, and everything below that.',
+    about: 'Makes radar, reactor cores and navigation arrays for the warp drive, and everything below that.',
     group: 'industry',
     w: 3,
     h: 3,
@@ -518,7 +518,7 @@ const catalogue = {
   },
   warpCore: {
     name: 'Warp energy core',
-    about: 'One of the three megaproject modules. All three running on one ship win the match.',
+    about: 'One of the three warp drive rooms. All three running at once on one ship win the match.',
     group: 'project',
     w: 3,
     h: 3,
@@ -534,7 +534,7 @@ const catalogue = {
   },
   manifold: {
     name: 'Hyperspace manifold',
-    about: 'One of the three megaproject modules. All three running on one ship win the match.',
+    about: 'One of the three warp drive rooms. All three running at once on one ship win the match.',
     group: 'project',
     w: 4,
     h: 2,
@@ -551,7 +551,7 @@ const catalogue = {
   warpGnc: {
     name: 'Warp GNC',
     about:
-      'Guidance, navigation and control. One of the three megaproject modules. All three running on one ship win the match.',
+      'Guidance, navigation and control. One of the three warp drive rooms. All three running at once on one ship win the match.',
     group: 'project',
     w: 3,
     h: 2,
