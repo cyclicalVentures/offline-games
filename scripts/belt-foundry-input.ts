@@ -67,14 +67,19 @@ async function touch(session: CDPSession, type: 'touchStart' | 'touchMove' | 'to
     touchPoints: points.map(({ x, y }, id) => ({ x, y, id })),
   });
 }
-/** `rest` is how long the finger lies still first, in milliseconds. */
+/**
+ * `rest` is how long the finger lies still first, in milliseconds. It moves as fast as a hand does, a third of a second
+ * for the whole way: after a flick Chromium takes the next tap for the end of that flick and sends no click.
+ */
 export async function drag(session: CDPSession, start: Cell, end: Cell, rest = 0) {
   await touch(session, 'touchStart', [start]);
   if (rest) await new Promise((resolve) => setTimeout(resolve, rest));
-  for (let i = 1; i <= 12; i++)
+  for (let i = 1; i <= 12; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 30));
     await touch(session, 'touchMove', [
       { x: start.x + ((end.x - start.x) * i) / 12, y: start.y + ((end.y - start.y) * i) / 12 },
     ]);
+  }
   await touch(session, 'touchEnd', []);
   // Give Chromium time to end the touch scroll session before the next tap.
   await new Promise((resolve) => setTimeout(resolve, 350));

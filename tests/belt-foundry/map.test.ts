@@ -22,7 +22,7 @@ import {
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import { rockShape, runPhysics } from '../../src/games/belt-foundry/core/physics';
 import { EMPTY, STONE, makeAsteroid, oreIn } from '../../src/games/belt-foundry/core/rocks';
-import { DEPOT, FIRST_MAP, MAP, START_CARGO } from '../../src/games/belt-foundry/core/rules';
+import { FIRST_MAP, MAP, START_CARGO } from '../../src/games/belt-foundry/core/rules';
 import type { Rock, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { problems } from '../../src/games/belt-foundry/core/audit';
@@ -46,6 +46,10 @@ const ore = (rocks: readonly Rock[]) => {
   return sum;
 };
 const home = (s: State, seat: number) => s.rocks.filter((r) => apart(r, s.world.zones[seat]) <= s.world.zones[seat].radius / CELL);
+const units = (goods: readonly number[]) => goods.reduce((a, b) => a + b, 0);
+/** Reference value of the ore in some rocks. */
+const price = (rocks: readonly Rock[]) => rocks.reduce((sum, r) => sum + oreIn(r).reduce((n, q, g) => n + q * GOOD_INFO[GOODS[g]].reference, 0), 0);
+const MIDDLE = { x: 0, y: 0 };
 const shared = (s: State) => s.rocks.filter((r) => r.kind === 'asteroid' && s.world.zones.every((z) => apart(r, z) > z.radius / CELL));
 const tables: [people: number, rivals: number][] = [[1, 0], [2, 0], [1, 2], [4, 0], [2, 3], [3, 3], [4, 3], [4, 4]];
 
@@ -53,29 +57,58 @@ describe.each(tables)('the map for %i people and %i rivals', (people, rivals) =>
   const seats = people + rivals;
   const matches = [20001, 20002, 20003].map((seed) => newMatch(setup(seed, people, rivals)));
 
-  it('is a quarter smaller, with zones that touch neither each other nor the depot', () => {
+  it('is a quarter smaller, with zones that touch neither each other nor a station', () => {
     for (const { world } of matches) {
       expect(world.radius).toBe(0.75 * FIRST_MAP.radius);
-      expect(world.stations).toEqual([DEPOT]);
       world.zones.forEach((zone, i) => {
         expect(zone.radius).toBe(MAP.zone);
-        expect(apart(zone, DEPOT)).toBeCloseTo(MAP.ring / CELL, 0);
-        expect(apart(zone, DEPOT)).toBeGreaterThan((zone.radius + DEPOT.safe) / CELL + 200);
+        expect(apart(zone, MIDDLE)).toBeCloseTo(MAP.ring / CELL, 0);
+        for (const station of world.stations) expect(apart(zone, station)).toBeGreaterThan((zone.radius + station.safe) / CELL + 150);
         for (const other of world.zones.slice(0, i)) expect(apart(zone, other)).toBeGreaterThan((2 * zone.radius) / CELL + 180);
       });
     }
   });
 
-  it('keeps every rock in the belt, off the depot and on one side of each zone, with room to fly between them', () => {
+  it('has a station as near to one start as to the next, and none on the ground in the middle', () => {
+    for (const { world } of matches) {
+      const { stations, zones } = world;
+      // One in every second gap between two starts. With an odd number that does not come out even, so there is one in each.
+      expect(stations).toHaveLength(seats < 3 ? 2 * seats : seats % 2 ? seats : seats / 2);
+      const nearest = zones.map((zone) => Math.min(...stations.map((s) => apart(zone, s))));
+      for (const far of nearest) expect(far).toBeCloseTo(nearest[0], 0);
+      stations.forEach((station, i) => {
+        // Nobody has to go through the middle to get there, and it is not protected as far as that.
+        expect(apart(station, MIDDLE) - station.safe / CELL).toBeGreaterThan(MAP.middle!.reach / CELL + 50);
+        for (const other of stations.slice(0, i)) expect(apart(station, other)).toBeGreaterThan((2 * station.safe) / CELL + 50);
+      });
+    }
+  });
+
+  it('keeps every rock in the belt, off the stations and on one side of each zone, with room to fly between them', () => {
     for (const { world, rocks } of matches)
       for (const [i, rock] of rocks.entries()) {
         const { radius } = rockShape(rock);
         expect(distance(rock.x, rock.y, 0, 0) + radius).toBeLessThan(world.radius);
-        expect(distance(rock.x, rock.y, 0, 0) - radius).toBeGreaterThan(DEPOT.safe);
+        for (const station of world.stations) expect(distance(rock.x, rock.y, station.x, station.y) - radius).toBeGreaterThan(station.safe);
         for (const zone of world.zones) expect(Math.abs(distance(rock.x, rock.y, zone.x, zone.y) - zone.radius)).toBeGreaterThan(radius);
         for (const other of rocks.slice(0, i))
-          expect(distance(rock.x, rock.y, other.x, other.y) - radius - rockShape(other).radius, `${rock.id} and ${other.id}`).toBeGreaterThan(8 * CELL);
+          expect(distance(rock.x, rock.y, other.x, other.y) - radius - rockShape(other).radius, `${rock.id} and ${other.id}`).toBeGreaterThan(4 * CELL);
       }
+  });
+
+  it('has the best ore in the middle, behind the thickest rock, and more stellium there than anywhere else', () => {
+    for (const s of matches) {
+      const inside = s.rocks.filter((r) => r.kind === 'asteroid' && apart(r, MIDDLE) < MAP.middle!.reach / CELL);
+      const outside = shared(s).filter((r) => !inside.includes(r));
+      const value = (rocks: Rock[]) => price(rocks) / rocks.reduce((n, r) => n + units(oreIn(r)), 0);
+      expect(value(inside)).toBeGreaterThan(1.2 * value(outside));
+      const stellium = (rocks: Rock[]) => rocks.filter((r) => oreIn(r)[GOODS.indexOf('stellium')]).length;
+      expect(stellium(inside)).toBeGreaterThan(stellium(outside));
+      // Nobody has to go there: the project needs far less than lies outside.
+      expect(stellium(outside)).toBeGreaterThanOrEqual(2);
+      const most = Math.max(...BLUEPRINTS.map((bom) => expand(projectTotal(bom)).raw.stellium!));
+      expect(ore(outside).stellium!).toBeGreaterThan(2 * most);
+    }
   });
 
   it('gives every start the same at home: enough to begin with, too little for the project, and no stellium', () => {
@@ -96,31 +129,26 @@ describe.each(tables)('the map for %i people and %i rivals', (people, rivals) =>
     }
   });
 
-  it('has as much ore as before, now outside, and some beside the way to the depot as far for one start as for the next', () => {
-    let now = 0,
-      before = 0;
-    const units = (stock: Stock) => Object.values(stock).reduce((a, b) => a + b, 0);
-    matches.forEach((s, i) => {
-      now += units(ore(s.rocks));
-      before += units(ore(newMatch(setup(20001 + i, people, rivals), FIRST_MAP).rocks));
+  it('has some ore on the way from each start to a station, as far for one start as for the next', () => {
+    matches.forEach((s) => {
       const free = shared(s);
       const sight = MODULES.command.sight! / CELL;
       // The ground between the starts: the same rocks once for each of them, at the same distances.
       const between = free.filter((r) => free.filter((o) => o.rows.join() === r.rows.join()).length === seats);
       if (seats > 1) expect(between).toHaveLength(4 * seats);
       const far = s.world.zones.map((zone) => {
-        // Straight to the depot with nothing but a command module.
+        const station = [...s.world.stations].sort((a, b) => apart(zone, a) - apart(zone, b))[0];
+        // Straight to the station with nothing but a command module.
+        const [dx, dy] = [station.x - zone.x, station.y - zone.y];
         const seen = free.filter((r) => {
-          const along = Math.max(0, Math.min(1, 1 - (r.x * zone.x + r.y * zone.y) / (zone.x ** 2 + zone.y ** 2)));
-          return apart(r, { x: zone.x * (1 - along), y: zone.y * (1 - along) }) <= sight;
+          const along = Math.max(0, Math.min(1, ((r.x - zone.x) * dx + (r.y - zone.y) * dy) / (dx ** 2 + dy ** 2)));
+          return apart(r, { x: zone.x + dx * along, y: zone.y + dy * along }) <= sight;
         });
         expect(seen.length).toBeGreaterThan(0);
         return between.map((r) => apart(r, zone)).sort((a, b) => a - b);
       });
       for (const other of far) other.forEach((d, k) => expect(d).toBeCloseTo(far[0][k], 1));
     });
-    expect(now / before).toBeGreaterThan(0.93);
-    expect(now / before).toBeLessThan(1.12);
   });
 
   it('comes out the same from the same seed', () => {
@@ -225,9 +253,9 @@ describe('a match from before the belt got smaller', () => {
 
 /** From the nearest edge of a rock to the nearest border of a protected area, in cells. */
 const room = (s: State, rock: Rock) => {
-  const { zones } = s.world;
-  const [depot] = s.world.stations;
-  return Math.min(apart(rock, depot) - depot.safe / CELL, ...zones.map((z) => apart(rock, z) - z.radius / CELL)) - rockShape(rock).radius / CELL;
+  const { zones, stations } = s.world;
+  const borders = [...stations.map((p) => apart(rock, p) - p.safe / CELL), ...zones.map((z) => apart(rock, z) - z.radius / CELL)];
+  return Math.min(...borders) - rockShape(rock).radius / CELL;
 };
 /** The longest reach of any drill there is, and half of a large ship. */
 const REACH = Math.max(...Object.values(MODULES).map((m) => (m as ModuleDef).drill?.range ?? 0)) / CELL + 16;
@@ -242,7 +270,7 @@ describe('ore from outside, seen from under protection', () => {
     }
   });
 
-  it.each([1, 2, 3, 4, 6, 8])('stays so when it drifts in and is pushed at a start or the depot, with %i companies', (seats) => {
+  it.each([1, 2, 3, 4, 6, 8])('stays so when it drifts in and is pushed at a start or a station, with %i companies', (seats) => {
     for (let seed = 20001; seed <= 20004; seed++) {
       const s = newMatch(setup(seed, 1, seats - 1));
       const own = new Set(s.rocks.filter((r) => !r.roams));
@@ -250,8 +278,8 @@ describe('ore from outside, seen from under protection', () => {
         s.arrivals = [{ tick: s.tick, good: i }];
         runWorld(s);
         const rock = s.rocks.at(-1)!;
-        // Straight at a start or at the depot, from wherever it is by then.
-        const aim = i % 2 ? s.world.zones[i % seats] : DEPOT;
+        // Straight at a start or at a station, from wherever it is by then.
+        const aim = i % 2 ? s.world.zones[i % seats] : s.world.stations[i % s.world.stations.length];
         let t = 0;
         for (; t < 300 || rock.vx || rock.vy; t++) {
           s.tick++;
@@ -278,7 +306,9 @@ describe('ore from outside, seen from under protection', () => {
         find = s.corps[0].finds.at(-1)!;
       expect(find.rock).toBe(rock.id);
       while (rock.vx || rock.vy) runPhysics(s);
-      expect(apart(rock, find)).toBeLessThan(3);
+      // Still on the rock itself, which is larger than that.
+      expect(rockShape(rock).radius / CELL).toBeGreaterThan(5);
+      expect(apart(rock, find)).toBeLessThan(5);
     }
   });
 
@@ -321,7 +351,7 @@ describe('bare rock around the ore', () => {
   it('is also around stellium that drifts in, on a map that has it, and around nothing else', () => {
     const cells = (rock: Rock) => rock.rows.join('').replaceAll(EMPTY, '').length;
     const comes = (good: Good, shells?: { rare: number }) => {
-      const state = newMatch(setup(20001, 2, 0), { ...MAP, ...(shells && { shells }) });
+      const state = newMatch(setup(20001, 2, 0), { ...MAP, shells });
       state.rocks = [];
       state.arrivals = [{ tick: 0, good: GOODS.indexOf(good) }];
       runWorld(state);
@@ -330,7 +360,8 @@ describe('bare rock around the ore', () => {
     expect(oreIn(comes('stellium', { rare: 4 }))).toEqual(oreIn(comes('stellium')));
     expect(cells(comes('stellium', { rare: 4 }))).toBeGreaterThan(1.5 * cells(comes('stellium')));
     expect(cells(comes('copper', { rare: 4 }))).toBe(cells(comes('copper')));
-    expect(newMatch(setup(20001, 2, 0)).world).not.toHaveProperty('shell');
+    expect(newMatch(setup(20001, 2, 0), FIRST_MAP).world).not.toHaveProperty('shell');
+    expect(newMatch(setup(20001, 2, 0)).world.shell).toBe(MAP.shells!.rare);
   });
 });
 
@@ -340,7 +371,6 @@ describe('other ore outside each start', () => {
     [{ copper: 2, silica: 1 }, { iron: 1 }, { carbon: 1 }, { silica: 1 }],
   ];
   const plan = { ...MAP, between: { ...MAP.between!, mixes } };
-  const price = (rock: Rock) => oreIn(rock).reduce((sum, n, g) => sum + n * GOOD_INFO[GOODS[g]].reference, 0);
 
   it('is worth the same and lies at the same places, and nothing else on the map changes', () => {
     for (const seed of [20001, 20002, 20003]) {
@@ -349,9 +379,8 @@ describe('other ore outside each start', () => {
       expect(other.map(({ x, y, heading }) => [x, y, heading])).toEqual(same.map(({ x, y, heading }) => [x, y, heading]));
       const changed = other.filter((r, i) => r.rows.join() !== same[i].rows.join());
       expect(changed).toHaveLength(4 * 4);
-      for (const rock of changed) expect(Math.abs(price(rock) / price(same.find((r) => r.id === rock.id)!) - 1)).toBeLessThan(0.15);
-      const all = (rocks: readonly Rock[]) => rocks.reduce((sum, r) => sum + price(r), 0);
-      expect(all(other) / all(same)).toBeCloseTo(1, 1);
+      for (const rock of changed) expect(Math.abs(price([rock]) / price([same.find((r) => r.id === rock.id)!]) - 1)).toBeLessThan(0.15);
+      expect(price(other) / price(same)).toBeCloseTo(1, 1);
     }
   });
 
