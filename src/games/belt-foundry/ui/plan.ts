@@ -3,6 +3,7 @@ import {
   bomOf,
   boxOf,
   boundsOf,
+  cellsOf,
   BOT_RANGE,
   CELL,
   frontOf,
@@ -219,14 +220,107 @@ export function hitLine(a: Cell, b: Cell) {
   return path;
 }
 
-export function paintTiles(pieces: Piece[], path: Cell[], type: ModuleType, rot: Rot = 0) {
-  const next = pieces.slice();
+/** What one stroke of the finger does to a design. */
+export interface Stroke {
+  next: Piece[];
+  added: Piece[];
+  /** Places on the way where one does not fit. */
+  skipped: Piece[];
+  /** The design has as many rooms as it can have. */
+  full: boolean;
+}
+/**
+ * Lays whole rooms along the way of the finger, edge to edge from the first one on, the way they are
+ * turned. A place is left out where something else stands, outside of the grid, and where the room or
+ * its neighbour would have something in front of its nozzle, muzzle or door. Painting over the same
+ * kind of room is no mistake: the finger may start on the corridor that goes on.
+ */
+export function stamp(pieces: readonly Piece[], path: readonly Cell[], type: ModuleType, rot: Rot = 0): Stroke {
+  const next = pieces.slice(),
+    added: Piece[] = [],
+    skipped: Piece[] = [];
+  const { w, h } = boxOf({ type, x: 0, y: 0, rot });
+  const taken = new Map<number, ModuleType>();
+  const open = new Set<number>();
+  const put = (m: Placed) => {
+    for (const c of cellsOf(m)) taken.set(cellNumber(c.x, c.y), m.type);
+    for (const c of frontOf(m)) open.add(cellNumber(c.x, c.y));
+  };
+  pieces.forEach(put);
+  const seen = new Set<string>();
+  let full = false;
   for (const { x, y } of path) {
-    if (next.length >= MAX_BLUEPRINT) break;
-    const tile = { x, y, type, rot };
-    if (!next.some((p) => intersects(p, tile))) next.push(tile);
+    const first = { x: path[0].x - Math.floor(w / 2), y: path[0].y - Math.floor(h / 2) };
+    const [i, j] = [Math.floor((x - first.x) / w), Math.floor((y - first.y) / h)];
+    if (seen.has(i + ',' + j)) continue;
+    seen.add(i + ',' + j);
+    const tile: Piece = { type, x: first.x + i * w, y: first.y + j * h, rot };
+    const cells = cellsOf(tile).map((c) => cellNumber(c.x, c.y));
+    const under = cells.map((c) => taken.get(c)).filter((t) => t !== undefined);
+    if (under.length && under.every((t) => t === type)) continue;
+    if (
+      under.length ||
+      !withinGrid(tile) ||
+      cells.some((c) => open.has(c)) ||
+      frontOf(tile).some((c) => taken.has(cellNumber(c.x, c.y)))
+    )
+      skipped.push(tile);
+    else if (next.length >= MAX_BLUEPRINT) full = true;
+    else {
+      next.push(tile);
+      added.push(tile);
+      put(tile);
+    }
   }
-  return next;
+  return { next, added, skipped, full };
+}
+export function withinGrid(p: Placed) {
+  const { x, y, w, h } = boxOf(p);
+  return x >= GRID_MIN && y >= GRID_MIN && x + w - 1 <= GRID_MAX && y + h - 1 <= GRID_MAX;
+}
+
+/** Rooms that a box drawn over the grid touches. */
+export function touched(pieces: readonly Piece[], a: Cell, b: Cell) {
+  const [left, right, top, bottom] = [Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.y, b.y), Math.max(a.y, b.y)];
+  return pieces.filter((p) => {
+    const { x, y, w, h } = boxOf(p);
+    return x < right && x + w > left && y < bottom && y + h > top;
+  });
+}
+/** All chosen rooms moved by the same whole cells, or the reason why none of them moves. */
+export interface Shift {
+  /** The same rooms in the same order. The ones that did not move are the same objects. */
+  next: Piece[];
+  moved: Set<Piece>;
+  problem: string;
+  /** Rooms that are in the way or cannot move. */
+  blockers: Piece[];
+}
+export function shift(
+  pieces: readonly Piece[],
+  group: ReadonlySet<Piece>,
+  by: Cell,
+  locked: (p: Piece) => boolean = () => false,
+): Shift {
+  const stuck = pieces.filter((p) => group.has(p) && locked(p));
+  const moved = new Set<Piece>();
+  const next = pieces.map((p) => {
+    if (!group.has(p)) return p;
+    const to = { ...p, x: p.x + by.x, y: p.y + by.y };
+    moved.add(to);
+    return to;
+  });
+  const none = (problem: string, blockers: Piece[]): Shift => ({ next, moved, problem, blockers });
+  const names = (list: Piece[]) => {
+    const all = [...new Set(list.map((p) => MODULES[p.type].name))];
+    return all.length > 2 ? all.slice(0, 2).join(', ') + ' and others' : all.join(' and ');
+  };
+  if (stuck.length)
+    return none(`Damaged: ${names(stuck)}. Repair to 100% first, or tap it to leave it out.`, stuck);
+  if ([...moved].some((p) => !withinGrid(p))) return none('Part of it would be outside the grid.', []);
+  const under = new Set([...moved].flatMap((p) => cellsOf(p).map((c) => cellNumber(c.x, c.y))));
+  const hit = pieces.filter((p) => !group.has(p) && cellsOf(p).some((c) => under.has(cellNumber(c.x, c.y))));
+  return none(hit.length ? `In the way: ${names(hit)}.` : '', hit);
 }
 
 export function suggested(type: ModuleType, pieces: Piece[], preferred?: Placed): Piece {

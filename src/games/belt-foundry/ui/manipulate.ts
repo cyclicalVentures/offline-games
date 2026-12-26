@@ -1,16 +1,27 @@
 import { distance, local, middle, Camera, type Point } from './gestures';
-import { contains, hitLine, paintTiles, type Piece } from './plan';
-import { GRID_MAX, GRID_MIN, boxOf, type ModuleType, type Cell } from '../shared';
+import { contains, hitLine, stamp, withinGrid, type Piece, type Stroke } from './plan';
+import { boxOf, type ModuleType, type Cell } from '../shared';
 
 export interface EditorInput {
   pieces: Piece[];
   ghost?: Piece;
   current?: Piece;
   pan: boolean;
+  /** Rooms are chosen now, to move them together. */
+  select: boolean;
+  group: ReadonlySet<Piece>;
+  /** Takes a room into the group or out of it. */
+  toggle(p: Piece): void;
+  /** Shows the box that is drawn over the grid. In the end its rooms join the group. */
+  frame(a: Point, b: Point, end?: boolean): void;
+  /** Shows the group so many cells further. In the end it moves there, whole or not at all. */
+  shiftBy(by: Cell, end?: boolean): void;
+  /** Shows a stroke with the part that was chosen. In the end it is laid. */
+  stroke(s: Stroke, end?: boolean): void;
   lock(p: Piece): string;
   /** `note` says what is wrong, `hint` what the hand can do now. */
   show(next?: Piece[], focus?: Piece, note?: string, hint?: string): void;
-  commit(next: Piece[], focus?: Piece, keepBrush?: boolean): void;
+  commit(next: Piece[], focus?: Piece): void;
   choose(p?: Piece): void;
   pickPart(t: ModuleType, drag: boolean): Piece;
   /** Shows the part that is in the hand around this point of the screen, or puts the picture away. */
@@ -34,7 +45,7 @@ type Grab = {
   start: Point;
   at: Point;
   /** What the hand is doing. A press can still become anything else. */
-  doing: 'press' | 'scroll' | 'pan' | 'carry' | 'paint';
+  doing: 'press' | 'scroll' | 'pan' | 'carry' | 'paint' | 'frame' | 'group';
   /** The part in the list or on the grid that the hand took hold of. */
   type?: ModuleType;
   /** On the part itself, not on the button beside it. */
@@ -52,10 +63,6 @@ type Grab = {
   speed: number;
 };
 const floor = ({ x, y }: Point) => ({ x: Math.floor(x), y: Math.floor(y) });
-const inGrid = (p: Piece) => {
-  const { x, y, w, h } = boxOf(p);
-  return x >= GRID_MIN && y >= GRID_MIN && x + w - 1 <= GRID_MAX && y + h - 1 <= GRID_MAX;
-};
 const inside = (el: Element, p: Point) => {
   const r = el.getBoundingClientRect();
   return p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom;
@@ -136,12 +143,19 @@ export function dragGrid(
       time: e.timeStamp,
       speed: 0,
     };
+    // Where on the grid the hand came down. The start of a box stays there when the view moves.
+    if (source === 'grid') grab.grip = world(at);
     if (source === 'list') {
       const target = e.target as Element;
       grab.row = !!target.closest('[data-part]');
       grab.type = target.closest('.partrow')?.querySelector<HTMLElement>('[data-part]')?.dataset.part as ModuleType | undefined;
       // The tap that stops a rolling list does nothing else.
       if (rolled && finger) grab.doing = 'scroll';
+      return;
+    }
+    if (edit.select) {
+      const room = roomAt(at);
+      grab.held = grab.original = room && edit.group.has(room) ? room : undefined;
       return;
     }
     grab.held = edit.ghost;
@@ -164,8 +178,13 @@ export function dragGrid(
       // Up or down moves the list. Anything that goes sideways as much takes the part along.
       if (g.finger && (!g.type || Math.abs(dy) > Math.abs(dx) * 1.2)) g.doing = 'scroll';
       else if (g.type) take(g);
+    } else if (edit.select) g.doing = g.held ? 'group' : 'frame';
+    else if (edit.ghost) {
+      // From where the finger came down, not from where it was noticed.
+      g.doing = 'paint';
+      paint(g, g.start);
     } else g.doing = g.held ? 'carry' : 'pan';
-    if (g.doing === 'carry') edge = requestAnimationFrame(follow);
+    if (g.doing === 'carry' || g.doing === 'group') edge = requestAnimationFrame(follow);
   }
   function take(g: Grab) {
     g.held = edit.pickPart(g.type!, true);
@@ -203,9 +222,12 @@ export function dragGrid(
         take(g);
         edge = requestAnimationFrame(follow);
       }
-    } else if (g.doing === 'paint') paint(g);
+    }
     g.time = e.timeStamp;
+    if (g.doing === 'paint') paint(g);
     if (g.doing === 'carry') carry(g);
+    if (g.doing === 'group') edit.shiftBy(way(g));
+    if (g.doing === 'frame') edit.frame(g.grip, world(at));
   }
   function pan(from: Point, to: Point) {
     cam.zoom(1, local(surface, from), local(surface, to));
@@ -228,7 +250,12 @@ export function dragGrid(
     const grip = g.original ? g.grip : { x: w / 2, y: h / 2 };
     // Adding zero turns a -0 into a 0.
     const next = { ...held, x: Math.round(p.x - grip.x) + 0, y: Math.round(p.y - grip.y) + 0 };
-    return inGrid(next) ? next : undefined;
+    return withinGrid(next) ? next : undefined;
+  }
+  /** Whole cells from where the hand took hold of the group. The view may have moved meanwhile. */
+  function way(g: Grab): Cell {
+    const at = world(g.at);
+    return { x: Math.round(at.x - g.grip.x) + 0, y: Math.round(at.y - g.grip.y) + 0 };
   }
   const plan = (g: Grab, next: Piece) =>
     g.original ? edit.pieces.map((m) => (m === g.original ? next : m)) : [...edit.pieces, next];
@@ -251,35 +278,38 @@ export function dragGrid(
   let clock = 0;
   function follow(now: number) {
     const g = grab;
-    if (g?.doing !== 'carry') return;
+    if (g?.doing !== 'carry' && g?.doing !== 'group') return;
     edge = requestAnimationFrame(follow);
     const dt = Math.min(40, now - clock);
     clock = now;
     const c = local(surface, centre(g));
     const push = (at: number, all: number) => +(at > all - EDGE) - +(at < EDGE);
     const [x, y] = [push(c.x, cam.width), push(c.y, cam.height)];
-    if (!spot(g) || (!x && !y)) {
+    const group = g.doing === 'group';
+    if (!(group ? inside(surface, g.at) && !inside(tree, g.at) : spot(g)) || (!x && !y)) {
       g.shown ||= !x && !y;
       waited = 0;
     } else if (g.shown && (waited += dt) > 400) {
       cam.center = { x: cam.center.x + (x * dt) / 200, y: cam.center.y + (y * dt) / 200 };
-      carry(g);
+      if (group) edit.shiftBy(way(g));
+      else carry(g);
     }
   }
 
-  function paint(g: Grab) {
-    if (!inside(surface, g.at)) {
+  function paint(g: Grab, at = g.at) {
+    if (!inside(surface, at)) {
       g.gap = true;
       return;
     }
-    const cell = floor(world(g.at));
+    const cell = floor(world(at));
     const end = g.track.at(-1);
+    if (end && !g.gap && cell.x === end.x && cell.y === end.y) return;
     if (!end || g.gap) g.track.push(cell);
-    else if (cell.x !== end.x || cell.y !== end.y) g.track.push(...hitLine(end, cell).slice(1));
+    else g.track.push(...hitLine(end, cell).slice(1));
     g.gap = false;
-    edit.show(painted(g), { ...g.held!, ...cell });
+    edit.stroke(painted(g));
   }
-  const painted = (g: Grab) => paintTiles(edit.pieces, g.track, g.held!.type, g.held!.rot);
+  const painted = (g: Grab) => stamp(edit.pieces, g.track, g.held!.type, g.held!.rot);
 
   function up(e: PointerEvent) {
     points.delete(e.pointerId);
@@ -290,17 +320,21 @@ export function dragGrid(
     const { held, original } = g;
     if (g.source === 'list' && g.doing !== 'press') quiet = performance.now();
     if (g.doing === 'scroll' && e.timeStamp - g.time < 70) roll(g.speed);
-    else if (g.doing === 'paint') edit.commit(painted(g), undefined, true);
+    else if (g.doing === 'paint') edit.stroke(painted(g), true);
+    else if (g.doing === 'frame') edit.frame(g.grip, world(g.at), true);
+    else if (g.doing === 'group') edit.shiftBy(way(g), true);
     else if (g.doing === 'press') {
       if (g.source === 'list') {
         // Folders and the button that tells about a part get their click from the browser.
         if (g.row) edit.pickPart(g.type!, false);
+      } else if (edit.select) {
+        const room = roomAt(g.at);
+        if (room) edit.toggle(room);
       } else if (held && !original) {
-        // A tap puts a new part exactly there.
-        const { w, h } = boxOf(held);
-        const cell = floor(world(g.at));
-        const next = { ...held, x: cell.x - Math.floor(w / 2), y: cell.y - Math.floor(h / 2) };
-        if (inGrid(next)) edit.commit([...edit.pieces, next], next);
+        // A tap puts a new part exactly there, and the hand is empty again.
+        const tap = stamp(edit.pieces, [floor(world(g.at))], held.type, held.rot);
+        if (tap.added.length) edit.commit(tap.next, tap.added[0]);
+        else edit.stroke(tap, true);
       } else edit.choose(roomAt(g.at));
     } else if (g.doing === 'carry') {
       if (original && edit.lock(original)) {
@@ -353,6 +387,9 @@ export function dragGrid(
   window.addEventListener('pointerup', up, { signal });
   window.addEventListener('pointercancel', (e) => (points.has(e.pointerId) || grab?.id === e.pointerId) && cancel(), { signal });
   window.addEventListener('blur', cancel, { signal });
+  // Another app, a call or the lock screen: whatever was half done is not done.
+  document.addEventListener('visibilitychange', () => document.hidden && cancel(), { signal });
+  window.addEventListener('pagehide', cancel, { signal });
   window.addEventListener('resize', cancel, { signal });
   signal.addEventListener('abort', () => {
     cancelAnimationFrame(rolling);

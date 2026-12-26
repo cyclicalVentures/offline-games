@@ -40,6 +40,8 @@ const paths = {
   focus:
     '<circle cx="12" cy="12" r="7.5" stroke="#6deffd"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/><circle cx="12" cy="12" r="2" fill="#ffba45" stroke="#ffdc86"/>',
   fit: '<path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/>',
+  select:
+    '<path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5" stroke-dasharray="none"/><rect x="7" y="7" width="10" height="10" rx="1.5" fill="#ffc861" stroke="#ffe6b0"/>',
   undo: '<path d="M3 9h11a6 6 0 0 1 0 12H9M8 4 3 9l5 5"/>',
   redo: '<path d="M21 9H10a6 6 0 0 0 0 12h5M16 4l5 5-5 5"/>',
   rotate: '<path d="M20 9a8 8 0 1 0 0 6M14 9h6V3"/>',

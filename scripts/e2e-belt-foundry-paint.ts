@@ -1,0 +1,344 @@
+/** Painting rooms and moving several together in the ship builder, with real touch points in both engines.
+ * See belt-foundry-touch.ts for what these touches prove and what they do not: no real phone was used.
+ * BELT_SHOTS keeps pictures. ENGINE=webkit, WIDTH=568 or PART=paint,select,damaged,kept runs a part of it. */
+import { chromium, webkit, type Page } from 'playwright-core';
+import assert from 'node:assert/strict';
+import { boxOf, choked, type ModuleType } from '../src/games/belt-foundry/shared';
+import { intersects, type Piece } from '../src/games/belt-foundry/ui/plan';
+import { action, grid, observe, pieces, reveal, tap } from './belt-foundry-input';
+import { launch, mode, site, shot, solo } from './belt-foundry-play';
+import { fingers, wait } from './belt-foundry-touch';
+import { background } from './wifi-pair';
+
+assert.equal(mode, 'dev');
+const server = await site();
+const url = server.resolvedUrls!.local[0];
+const says = (p: Page) => p.locator('.drawing output').innerText();
+const history = (p: Page) => p.evaluate(() => window.watchBelt.history);
+const chosen = (p: Page) => p.locator('.drydock footer .grow').innerText();
+const cell = async (p: Page) => (await grid(p, 1, 0)).x - (await grid(p, 0, 0)).x;
+const apart = (list: Piece[]) => list.every((a, i) => list.every((b, j) => j <= i || !intersects(a, b)));
+const spots = (list: Piece[]) => list.map((m) => m.x + ',' + m.y);
+
+async function setUp(p: Page) {
+  const f = await fingers(p);
+  const base = await pieces(p);
+  const settle = async (want: Piece[], why: string) => {
+    for (let i = 0; i < 60 && JSON.stringify(await pieces(p)) !== JSON.stringify(want); i++) await wait(50);
+    assert.deepEqual(await pieces(p), want, why + ', steps ' + (await history(p)));
+  };
+  const added = async () => (await pieces(p)).slice(base.length);
+  return { f, base, settle, added };
+}
+
+async function paint(p: Page, name: string) {
+  const { f, base, settle, added } = await setUp(p);
+  const at = (x: number, y: number) => grid(p, x, y);
+  const pick = async (t: ModuleType) => {
+    if (await action(p, 'clearTool').count()) await tap(p, 'clearTool');
+    await tap(p, 'part:' + t);
+  };
+  const back = async (why: string) => {
+    const now = await pieces(p);
+    assert.deepEqual(await history(p), [1, 0], why + ' is one step');
+    await tap(p, 'undo');
+    await settle(base, why + ' undone');
+    await tap(p, 'redo');
+    await settle(now, why + ' again');
+    await tap(p, 'undo');
+    await settle(base, why + ' undone again');
+  };
+  await tap(p, 'outGrid');
+  await tap(p, 'outGrid');
+
+  // Straight, slanted and quick, there and back in a zigzag. No hole and nothing twice.
+  for (const [what, steps, way] of [
+    ['straight', 10, [[-8, -4], [-3, -4]]],
+    ['slanted and quick', 2, [[-8, -5], [-4, -3]]],
+    ['a quick zigzag', 2, [[-8, -5], [-5, -5], [-8, -3], [-4, -3], [-8, -5]]],
+  ] as [string, number, [number, number][]][]) {
+    await pick('corridor');
+    const points = await Promise.all(way.map(([x, y]) => at(x, y)));
+    await f.down(points[0]);
+    for (const next of points.slice(1)) await f.slide(next, steps);
+    assert.match(await says(p), /^\d+ × Corridor · \d+ steel/, 'counts while the finger goes');
+    await shot(p, name + '-paint-' + what.replaceAll(' ', '-'));
+    await settle(base, 'nothing is laid before letting go');
+    await f.up();
+    const now = await added();
+    const seen = new Set(spots(now));
+    assert.equal(seen.size, now.length, what + ': nothing twice');
+    for (const [x, y] of way) assert(seen.has(x + ',' + y), `${what}: misses ${x},${y}`);
+    for (const m of now) {
+      const next = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => seen.has(m.x + dx + ',' + (m.y + dy)));
+      assert(next, `${what}: a hole at ${m.x},${m.y}`);
+    }
+    assert(await action(p, 'clearTool').count(), 'the corridor stays in the hand');
+    await back(what);
+  }
+
+  // A larger room, turned: whole rooms edge to edge.
+  await pick('quarters');
+  await tap(p, 'rotate');
+  const { w } = boxOf({ type: 'quarters', x: 0, y: 0, rot: 1 });
+  await f.down(await at(-9, -4));
+  await f.slide(await at(-9 + 2 * w, -4), 4);
+  await shot(p, name + '-paint-rooms');
+  await f.up();
+  let now = await added();
+  assert.equal(now.length, 3, 'three quarters in a row, got ' + spots(now));
+  assert(now.every((m, i) => m.type === 'quarters' && m.rot === now[0].rot && m.y === now[0].y && m.x === now[0].x + i * w));
+  assert(apart(await pieces(p)));
+  await back('a row of rooms');
+  // Still in the hand after a stroke. A tap lays one more and empties the hand.
+  if (await action(p, 'clearTool').count()) await tap(p, 'clearTool');
+  await pick('quarters');
+  const spot = await at(-7, -4);
+  await f.drag(spot);
+  assert.equal((await added()).length, 1, 'a tap lays one');
+  assert.equal(await action(p, 'clearTool').count(), 0);
+  await back('a tap');
+
+  // Across the ship: what stands there stays, and the rest is laid.
+  await pick('corridor');
+  await f.down(await at(-5, 0));
+  await f.slide(await at(5, 0), 6);
+  assert.match(await says(p), /left out/);
+  await shot(p, name + '-paint-across');
+  await f.up();
+  now = await pieces(p);
+  assert.deepEqual(now.slice(0, base.length), base, 'the ship is as it was');
+  assert(now.length > base.length && apart(now), 'nothing on top of something else');
+  assert.equal(choked(now).size, choked(base).size, 'nothing in front of a nozzle');
+  await back('a stroke across the ship');
+
+  // The phone takes the touch away, a second finger comes down, or another app opens: nothing is laid.
+  await pick('corridor');
+  const [a, b] = [await at(-8, -4), await at(-4, -4)];
+  await f.down(a);
+  await f.slide(b);
+  await f.lose();
+  await settle(base, 'the phone took the touch away');
+  await f.down(a);
+  await f.slide(b);
+  await background(p, true);
+  await wait(50);
+  await background(p, false);
+  await f.up();
+  await settle(base, 'another app opened in the middle');
+  const size = await cell(p);
+  await f.down(a, b);
+  await f.slide([{ x: a.x - 20, y: a.y }, { x: b.x + 20, y: b.y }]);
+  await f.up();
+  assert((await cell(p)) > size, 'two fingers still zoom');
+  await settle(base, 'two fingers lay nothing');
+  assert.deepEqual(await history(p), [0, 1], 'no steps from any of it');
+  assert(await action(p, 'clearTool').count(), 'the corridor is still in the hand');
+  await tap(p, 'clearTool');
+  await tap(p, 'fitGrid');
+}
+
+async function select(p: Page, name: string) {
+  const { f, base, settle } = await setUp(p);
+  const at = async (x: number, y: number) => {
+    const [c, half] = [await grid(p, x, y), 0];
+    return { x: c.x + half, y: c.y };
+  };
+  const mid = (m: Piece) => {
+    const { x, y, w, h } = boxOf(m);
+    return at(x + Math.floor((w - 1) / 2), y + Math.floor((h - 1) / 2));
+  };
+  const room = (t: ModuleType) => base.findIndex((m) => m.type === t);
+  await tap(p, 'outGrid');
+  await tap(p, 'select');
+  assert.equal(await chosen(p), '0 selected');
+  const some = [room('storage'), room('reactor')];
+  for (const i of some) await f.drag(await mid(base[i]));
+  assert.equal(await chosen(p), '2 selected');
+  await f.drag(await mid(base[some[0]]));
+  assert.equal(await chosen(p), '1 selected', 'a second tap takes it out');
+  await f.drag(await mid(base[some[0]]));
+  await shot(p, name + '-select-two');
+  await settle(base, 'choosing changes nothing');
+
+  // All of them move by the same cells, keep who they are, and cost nothing.
+  const from = await mid(base[some[0]]);
+  const down = 3 * (await cell(p));
+  await f.down(from);
+  await f.slide({ x: from.x, y: from.y + down });
+  await shot(p, name + '-select-moving');
+  await settle(base, 'nothing moves before letting go');
+  await f.up();
+  const moved = base.map((m, i) => (some.includes(i) ? { ...m, y: m.y + 3 } : m));
+  await settle(moved, 'both moved together');
+  assert.deepEqual(await p.evaluate(() => window.watchBelt.bill), {}, 'moving costs no parts');
+  assert.deepEqual(await history(p), [1, 0]);
+  await tap(p, 'undo');
+  await settle(base, 'one step back');
+  assert.equal(await chosen(p), '2 selected', 'still selected after undo');
+  await tap(p, 'redo');
+  await settle(moved, 'and again');
+  assert.equal(await chosen(p), '2 selected');
+  await tap(p, 'undo');
+
+  // Onto something else: it says what is in the way, and none of them moves.
+  await f.down(from);
+  await f.slide({ x: from.x, y: from.y - 2 * (await cell(p)) });
+  assert.match(await says(p), /In the way: /);
+  await shot(p, name + '-select-blocked');
+  await f.up();
+  assert.match(await says(p), /Nothing was moved/);
+  await settle(base, 'none of them moved');
+
+  // Interrupted: nothing moves, and they are still selected.
+  await f.down(from);
+  await f.slide({ x: from.x, y: from.y + down });
+  await f.lose();
+  await settle(base, 'the phone took the touch away');
+  await f.down(from);
+  await f.slide({ x: from.x, y: from.y + down });
+  await background(p, true);
+  await wait(50);
+  await background(p, false);
+  await f.up();
+  await settle(base, 'another app opened in the middle');
+  const size = await cell(p);
+  await f.down(from, { x: from.x + 70, y: from.y });
+  await f.slide([{ x: from.x - 20, y: from.y }, { x: from.x + 95, y: from.y }]);
+  await f.up();
+  assert((await cell(p)) > size, 'two fingers zoom');
+  await settle(base, 'and move nothing');
+  assert.equal(await chosen(p), '2 selected');
+  await tap(p, 'fitGrid');
+  await tap(p, 'outGrid');
+
+  // A box from an empty corner over the whole ship takes everything. Then the whole ship moves.
+  await tap(p, 'clearGroup');
+  assert.equal(await chosen(p), '0 selected');
+  const all = base.map(boxOf);
+  const [left, top] = [Math.min(...all.map((b) => b.x)), Math.min(...all.map((b) => b.y))];
+  const [right, bottom] = [Math.max(...all.map((b) => b.x + b.w)), Math.max(...all.map((b) => b.y + b.h))];
+  const [c1, c2] = [await at(left - 1, top - 1), await at(right, bottom)];
+  await f.down(c2);
+  await f.slide(c1);
+  await shot(p, name + '-select-box');
+  await f.up();
+  assert.equal(await chosen(p), base.length + ' selected');
+  await settle(base, 'a box moves nothing');
+  const whole = await mid(base[some[0]]);
+  await f.drag(whole, { x: whole.x + 2 * (await cell(p)), y: whole.y });
+  const shifted = base.map((m) => ({ ...m, x: m.x + 2 }));
+  await settle(shifted, 'the whole ship moved');
+  await tap(p, 'undo');
+  await settle(base, 'back');
+  await tap(p, 'select');
+  assert.equal(await action(p, 'clearGroup').count(), 0, 'Select is over');
+  // One room alone moves as before.
+  await f.drag(from, { x: from.x, y: from.y + down });
+  await settle(base.map((m, i) => (i === some[0] ? { ...m, y: m.y + 3 } : m)), 'a single room still moves by itself');
+  await tap(p, 'undo');
+  await tap(p, 'fitGrid');
+}
+
+/** A half finished design is there again as it was left, also when it cannot be built like that. */
+async function kept(p: Page) {
+  const { f, base } = await setUp(p);
+  await tap(p, 'outGrid');
+  await tap(p, 'part:corridor');
+  await f.drag(await grid(p, -8, -5), await grid(p, -5, -4));
+  await tap(p, 'clearTool');
+  await tap(p, 'select');
+  const i = base.findIndex((m) => m.type === 'storage');
+  const from = await grid(p, base[i].x, base[i].y);
+  await f.drag(from);
+  await f.drag(from, { x: from.x, y: from.y + 4 * (await cell(p)) });
+  const now = await pieces(p);
+  assert.notDeepEqual(now, base);
+  assert(await action(p, 'apply').isDisabled(), 'loose rooms cannot be built');
+  await tap(p, 'leaveGrid');
+  await tap(p, 'build');
+  assert.deepEqual(await pieces(p), now, 'the same after closing the builder');
+  await tap(p, 'materials');
+  await tap(p, 'resetPlan');
+  await tap(p, 'yes');
+}
+
+async function damaged(p: Page, name: string) {
+  const { f, base, settle } = await setUp(p);
+  await tap(p, 'select');
+  for (const type of ['storage', 'reactor'] as const) {
+    const m = base.find((m) => m.type === type)!;
+    await f.drag(await grid(p, m.x, m.y));
+  }
+  assert.equal(await chosen(p), '2 selected');
+  const m = base.find((m) => m.type === 'reactor')!;
+  const from = await grid(p, m.x, m.y);
+  await f.down(from);
+  await f.slide({ x: from.x, y: from.y + 3 * (await cell(p)) });
+  assert.match(await says(p), /Damaged: .*Repair to 100% first/);
+  await shot(p, name + '-select-damaged');
+  await f.up();
+  await settle(base, 'none of them moved');
+  assert.equal(await chosen(p), '2 selected');
+}
+
+const errors: string[] = [];
+const parts = process.env.PART?.split(',');
+const wants = (part: string) => !parts || parts.includes(part);
+try {
+  for (const engine of [chromium, webkit]) {
+    if (process.env.ENGINE && process.env.ENGINE !== engine.name()) continue;
+    const browser = await engine.launch();
+    try {
+      for (const [width, height] of [
+        [844, 390],
+        [568, 320],
+      ]) {
+        if (process.env.WIDTH && +process.env.WIDTH !== width) continue;
+        const name = engine.name() + '-' + width;
+        const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+        let p = await context.newPage();
+        try {
+          await launch(p, url, errors);
+          await observe(p);
+          await solo(p, 7, 0);
+          await tap(p, 'build');
+          await reveal(p, 'category:Structure', 'category:Bots');
+          if (wants('paint')) await paint(p, name);
+          if (wants('select')) await select(p, name);
+          if (wants('kept')) await kept(p);
+          if (wants('damaged')) {
+            await tap(p, 'leaveGrid');
+            await tap(p, 'menu');
+            await tap(p, 'exit');
+            await action(p, 'slots').waitFor();
+            await p.evaluate(
+              async (path) => ((await import(path)) as typeof import('../tests/belt-foundry-ui-damage')).saveDamage('storage', 40),
+              '/tests/belt-foundry-ui-damage.ts',
+            );
+            await p.close();
+            p = await context.newPage();
+            await launch(p, url, errors);
+            await observe(p);
+            await tap(p, 'slots');
+            await tap(p, 'slot:0');
+            await tap(p, 'hide');
+            await tap(p, 'build');
+            await damaged(p, name);
+          }
+        } catch (e) {
+          await shot(p, name + '-paint-failure');
+          throw Error(name + ': ' + (e as Error).message, { cause: e });
+        }
+        console.log('Checked', name);
+        await context.close();
+      }
+    } finally {
+      await browser.close();
+    }
+  }
+  assert.deepEqual(errors, []);
+  console.log('PASS painting and moving several rooms');
+} finally {
+  await server.close();
+}
