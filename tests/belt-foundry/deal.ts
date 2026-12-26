@@ -175,7 +175,11 @@ export function play(state: State, who: readonly (Decider | null)[], ticks: numb
   for (const end = state.tick + ticks; state.tick < end; ) {
     who.forEach((decides, seat) => {
       if (!decides || (state.tick + 1 + seat * 7) % 20) return;
-      for (const command of decides(viewFor(state, seat), seat)) perform(state, seat, command);
+      for (const command of decides(viewFor(state, seat), seat)) {
+        const answer = perform(state, seat, command);
+        // A script asks only once, so an order that is turned down would spoil the whole try without a word.
+        if (!answer.ok && ['transfer', 'placeOrder', 'buildShip', 'refit', 'visitDepot'].includes(command.type)) console.log('REFUSED', state.tick, seat, answer.code, JSON.stringify(command).slice(0, 120));
+      }
     });
     step(state);
     each(state);
@@ -280,7 +284,13 @@ export function script(task: Task): Decider & { over(): boolean } {
       asked = false;
     };
     if (phase === 'home' && errand && view.tick >= (task.leave ?? 0) && has(less(ship.cargo.stock, ship.cargo.held), out)) next(courier ? 'load' : 'there');
-    if (phase === 'load' && move(id, carrier.id, out)) next('there');
+    /** The works follow the ore, so a courier has to come beside them again before bots can cross. */
+    const alongside = () => {
+      if (!courier || ship.near.ships.includes(courier.id)) return true;
+      if (!courier.ship.route.length) list.push({ type: 'move', ship: courier.id, ...beside(ship), heading: null, queue: false });
+      return false;
+    };
+    if (phase === 'load' && (asked || alongside()) && move(id, carrier.id, out)) next('there');
     if (phase === 'there') {
       if (!carrier.ship.near.depot) {
         if (!carrier.ship.route.some((w) => w.kind === 'depot')) list.push({ type: 'visitDepot', ship: carrier.id, queue: false });
@@ -296,10 +306,7 @@ export function script(task: Task): Decider & { over(): boolean } {
     }
     if (phase === 'back') {
       if (!courier) next('done');
-      else if (Math.hypot(courier.ship.x - ship.x, courier.ship.y - ship.y) > 32 * CELL || !ship.near.ships.includes(courier.id)) {
-        // To where the works are now, for they follow the ore.
-        if (!courier.ship.route.length) list.push({ type: 'move', ship: courier.id, ...beside(ship), heading: null, queue: false });
-      } else if (move(courier.id, id, back)) next('done');
+      else if ((asked || alongside()) && move(courier.id, id, back)) next('done');
     }
     // At work: the nearest rock at home that still has ore.
     if ((phase !== 'there' || courier) && !ship.route.some((w) => w.kind === 'mine')) {
