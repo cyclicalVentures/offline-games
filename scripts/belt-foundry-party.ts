@@ -7,9 +7,11 @@ export const NAMES = ['Kenneth', 'Ben', 'Cleo', 'Dan'];
 export interface Seat {
   name: string;
   page: Page;
-  browser: Browser;
+  browser: Pick<Browser, 'close'>;
   /** Stops every program of this browser, or lets them go on. That is what a phone does to an app in the background. */
   stop(on: boolean): void;
+  /** Ends every program of it at once, without a goodbye. */
+  kill(): void;
 }
 /** A program and everything it started. */
 function family(pid: number): number[] {
@@ -26,28 +28,45 @@ function family(pid: number): number[] {
   for (const p of all) for (const [child, parent] of parents) if (parent === p) all.push(child);
   return all;
 }
-/** One browser for each phone, so that one can be stopped without the others. */
-export async function phones(count: number, errors: string[], engines: string[] = [], size = { width: 844, height: 390 }): Promise<Seat[]> {
+/**
+ * One browser for each phone, so that one can be stopped without the others. With a folder in `homes`
+ * a phone keeps what it stored after its browser is closed, and finds it again when it is opened next.
+ */
+export async function phones(
+  count: number,
+  errors: string[],
+  engines: string[] = [],
+  size = { width: 844, height: 390 },
+  homes: string[] = [],
+): Promise<Seat[]> {
   return Promise.all(
     NAMES.slice(0, count).map(async (name, i) => {
       const engine = engines[i] === 'webkit' ? webkit : chromium;
-      const browser = await engine.launch(
-        engine === chromium ? { args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] } : {},
-      );
+      const program = engine === chromium ? { args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] } : {};
+      const phone = { viewport: size, hasTouch: true, isMobile: true, serviceWorkers: 'block' } as const;
+      const kept = homes[i] ? await engine.launchPersistentContext(homes[i], { ...program, ...phone }) : null;
+      const browser = kept ?? (await engine.launch(program));
+      const context = kept ?? (await (browser as Browser).newContext(phone));
       // Playwright keeps the program behind a browser to itself.
-      const inside = browser as unknown as {
-        _connection: { toImpl(b: Browser): { options: { browserProcess: { process: { pid: number } } } } };
+      type Inside = { options: { browserProcess: { process: { pid: number } } } };
+      const inside = browser as unknown as { _connection: { toImpl(b: unknown): Inside & { _browser?: Inside } } };
+      const own = inside._connection.toImpl(browser);
+      const { pid } = (own._browser ?? own).options.browserProcess.process;
+      const signal = (name: 'SIGSTOP' | 'SIGCONT' | 'SIGKILL') => {
+        for (const p of family(pid))
+          try {
+            process.kill(p, name);
+          } catch {
+            // It ended together with the one before it.
+          }
       };
-      const { pid } = inside._connection.toImpl(browser).options.browserProcess.process;
-      const stop = (on: boolean) => {
-        for (const p of family(pid)) process.kill(p, on ? 'SIGSTOP' : 'SIGCONT');
-      };
-      const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
-      const page = await context.newPage();
+      const stop = (on: boolean) => signal(on ? 'SIGSTOP' : 'SIGCONT');
+      const kill = () => signal('SIGKILL');
+      const page = context.pages()[0] ?? (await context.newPage());
       page.setDefaultTimeout(20000);
       page.on('pageerror', (e) => errors.push(name + ': ' + e.message));
       await page.addInitScript('globalThis.__name = (f) => f');
-      return { name, page, browser, stop };
+      return { name, page, browser, stop, kill };
     }),
   );
 }
@@ -74,7 +93,7 @@ export async function joinLobby(hub: Page, others: Page[]) {
 }
 export const key = (p: Page, name: string) => p.locator(`[data-do="${name}"]:not([inert] *):visible`).first();
 export const tap = (p: Page, name: string) => key(p, name).tap();
-export async function openBelt(p: Page, role?: 'host' | 'guest') {
+export async function openBelt(p: Page, role?: 'host' | 'guest' | 'solo') {
   await p.getByTestId('open-belt-foundry').tap();
   await p.locator('.bf .home').waitFor();
   if (role) await tap(p, role);

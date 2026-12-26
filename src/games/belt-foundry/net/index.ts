@@ -1,4 +1,4 @@
-import type { BeltSession, OpenOptions, SaveSlot } from '../shared';
+import { MAX_NAME, type BeltSession, type OpenOptions, type SaveSlot } from '../shared';
 import { RULES, problemOf } from './authority';
 import { browserClock } from './clock';
 import type { Device } from './device';
@@ -46,6 +46,12 @@ export async function savesIn(store: Store): Promise<SaveSlot[]> {
       return { match, title, mode, names, updated, tick, phase, problem: row ? problemOf(row) : '' };
     }),
   );
+}
+/** Two matches with the same people look alike on the list, so players can name them. */
+export async function renameSave(match: string, title: string) {
+  const { store } = here();
+  const slot = (await store.list()).find((s) => s.match === match);
+  if (slot) await store.commit(match, { slot: { ...slot, title: title.trim().slice(0, MAX_NAME) || slot.title } });
 }
 export const deleteSave = (match: string) => here().store.remove(match);
 export const rulesVersion = RULES;

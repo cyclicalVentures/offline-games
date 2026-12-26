@@ -524,6 +524,32 @@
   gap: 5px;
 }
 .bf .chooser:not(:empty),
+.bf .save {
+  display: flex;
+  gap: 7px;
+}
+.bf .save > .row {
+  flex: 1;
+  min-width: 0;
+}
+.bf .save > .row + button {
+  flex: none;
+}
+.bf .save > .row > span:first-child {
+  text-align: left;
+}
+.bf .save > .row > span:last-child {
+  text-align: right;
+}
+.bf .ask label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bf .ask input {
+  flex: 1;
+  min-width: 0;
+}
 .bf .ask {
   position: absolute;
   inset: 0;

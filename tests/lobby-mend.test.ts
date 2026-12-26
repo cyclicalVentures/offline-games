@@ -269,7 +269,8 @@ describe('what the players read', () => {
     expect(keys({ ...base, ask: true })).toEqual(['allow', 'code', 'skip']);
     expect(keys(step('tap'))).toEqual(['allow', 'code', 'skip']);
     expect(keys(step('failed'))).toEqual(['retry', 'code', 'skip']);
-    expect(keys(step('sending'))).toEqual(['skip']);
+    // The other phone may have no microphone, and then needs the code of this one.
+    expect(keys(step('sending'))).toEqual(['code', 'skip']);
     expect(cardOf({ ...base, ask: true }).text).toContain('Nothing is recorded');
   });
 });

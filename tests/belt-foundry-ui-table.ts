@@ -18,20 +18,28 @@ import {
 
 let session: BeltSession | undefined;
 let guest: GuestSession | undefined;
-const applied: { seat: number; id: string; seq: number; type: string; ok: boolean }[] = [];
+const applied: { seat: number; id: string; seq: number; type: string; ok: boolean; tick: number; command: Command }[] = [];
+let match: Authority | undefined;
 const sent: Envelope[] = [];
 const { refresh } = Bridge.prototype;
 Bridge.prototype.refresh = function () {
   session = this.session;
   return refresh.call(this);
 };
-type Apply = (envelope: Envelope) => { ok: boolean };
+type Apply = (envelope: Envelope) => { ok: boolean; tick: number };
 const authority = Authority.prototype as unknown as { apply: Apply };
 const { apply } = authority;
 authority.apply = function (envelope) {
   const receipt = apply.call(this, envelope);
-  applied.push({ seat: envelope.seat, id: envelope.id, seq: envelope.seq, type: envelope.command.type, ok: receipt.ok });
+  applied.push({ seat: envelope.seat, id: envelope.id, seq: envelope.seq, type: envelope.command.type, ok: receipt.ok, tick: receipt.tick, command: envelope.command });
   return receipt;
+};
+const { restore } = Authority;
+Authority.restore = async (store, id) => (match = await restore.call(Authority, store, id));
+const { flush } = Authority.prototype;
+Authority.prototype.flush = function (exact) {
+  match = this;
+  return flush.call(this, exact);
 };
 type Say = (message: { t: string; envelope?: Envelope; epoch?: number }) => void;
 const mouth = GuestSession.prototype as unknown as { say: Say };
@@ -78,6 +86,9 @@ const table = {
     if ('seed' in view || 'accounts' in view || 'seed' in view.map) found.push('map secrets');
     return found;
   },
+  get view() {
+    return session!.view!;
+  },
   /** The id of this player's first ship. */
   get ship() {
     return +Object.entries(session!.view!.ships).find(([, s]) => s.own)![0];
@@ -96,6 +107,28 @@ const table = {
   },
   applied,
   sent,
+  /** Orders from before this page was opened, sent as they were. */
+  again(old: readonly Envelope[]) {
+    if (session!.mode !== 'guest') return void old.forEach((envelope) => void match!.submit(envelope.seat, envelope));
+    const epoch = Reflect.get(guest!, 'epoch') as number;
+    for (const envelope of [...old].reverse()) say.call(guest!, { t: 'command', epoch, envelope });
+  },
+  /** The whole match as the host has it, and what it remembers of everybody's orders. */
+  real: () => ({ state: JSON.stringify(match!.state), seats: JSON.stringify(match!.seats), tick: match!.state.tick, saved: match!.savedTick }),
+  /** Moves the host's match on at once by the same steps that time would take. */
+  async skip(ticks: number) {
+    for (let i = 0; i < ticks; i++) match!.tick();
+    await match!.flush();
+  },
+  /** This phone's own copy of the match, without the positions that travel on their own lane. */
+  get copy() {
+    const view = JSON.parse(JSON.stringify(session!.view)) as { ships: Record<string, object>; rocks: Record<string, object> };
+    for (const list of [view.ships, view.rocks])
+      for (const body of Object.values(list)) for (const k of ['at', 'x', 'y', 'heading']) Reflect.deleteProperty(body, k);
+    return JSON.stringify(view);
+  },
+  /** One saved match, exactly as it is stored. */
+  kept: async (id: string) => JSON.stringify(await new BrowserStore().load(id)),
   /** What each room would lack, worked out here only from the goods this player has and the prices. */
   affordable(plan: readonly { type: ModuleType; id?: number }[]) {
     const view = session!.view!;
@@ -143,13 +176,15 @@ const table = {
     const rows = await Promise.all((await store.list()).map((s) => store.load(s.match)));
     return JSON.stringify([{ ...localStorage }, session?.view, session?.lobby, rows]);
   },
-  saves: async () => (await new BrowserStore().list()).map((s) => ({ match: s.match, mode: s.mode, names: s.names })),
+  saves: async () => (await new BrowserStore().list()).map((s) => ({ match: s.match, mode: s.mode, names: s.names, title: s.title })),
 };
 declare global {
   interface Window {
     beltTable: typeof table;
     /** How often this page asked for the microphone. */
     microphoneOpened: number;
+    /** Every connection this page made since it was loaded. */
+    wifiLinks: RTCPeerConnection[];
   }
 }
 window.beltTable = table;

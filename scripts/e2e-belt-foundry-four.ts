@@ -7,12 +7,14 @@
  *   orders  orders sent twice, late, in the wrong order and at the same time
  *   again   leaving a match and coming back, and a second match, all with the same lobby
  *   blueprints  everybody's own blueprints: before the match, in it, without a link, after a reload and in the next one
+ *   sound  a phone whose connection is really dead comes back by sound, to its seat, and the host's pause stays
  *   afford  what the parts list says about every room is what this player really has
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import type { Page } from 'playwright-core';
 import { NAMES, home, joinLobby, key, openBelt, phones, tap, type Seat } from './belt-foundry-party';
+import { connectAir } from './sound-air';
 import { exchangeCodes } from './wifi-pair';
 import { grid, observe, pieces as onGrid, reveal } from './belt-foundry-input';
 import { fingers } from './belt-foundry-touch';
@@ -37,6 +39,9 @@ const good = (what: string) => {
 const table: Seat[] = await phones(count, errors, Array(count).fill(engine));
 const pages = table.map((s) => s.page);
 const [host] = pages;
+/** In the part about sound all phones lie on one table. */
+if (part === 'sound') await Promise.all(pages.map((p) => p.goto(origin)));
+const air = part === 'sound' ? await connectAir(pages, { noise: 0.002 }) : undefined;
 
 const state = (p: Page) => p.evaluate(() => window.beltTable.state);
 type State = NonNullable<Awaited<ReturnType<typeof state>>>;
@@ -86,6 +91,18 @@ const watchAll = async (p: Page) => {
 };
 async function seated(first?: () => Promise<void>) {
   for (const p of pages) {
+    await p.addInitScript(() => {
+      const { RTCPeerConnection } = window;
+      window.wifiLinks = [];
+      window.RTCPeerConnection = class extends RTCPeerConnection {
+        constructor(config?: RTCConfiguration) {
+          super(config);
+          window.wifiLinks.push(this);
+        }
+      };
+    });
+    // The room full of phones counts for itself who wants a microphone.
+    if (air) continue;
     await p.addInitScript(() => {
       window.microphoneOpened = 0;
       const { mediaDevices } = navigator;
@@ -527,6 +544,122 @@ const parts: Record<string, () => Promise<void>> = {
     assert.deepEqual(done.map((a) => [a.seat, a.ok]), [[1, true]]);
     await shot('afford-waiting', [guest]);
     good(`${dear} without enough parts: one order, accepted, and the room waits for its parts`);
+  },
+  async sound() {
+    const room = air!;
+    const asked = () => pages.map((p) => room.asked(p));
+    const card = (p: Page) => p.locator('.mend:not([hidden])');
+    const says = (p: Page) => card(p).innerText({ timeout: 2000 }).catch(() => '');
+    const i = 1;
+    const guest = pages[i];
+    const [me, him] = [NAMES[0], NAMES[i]];
+    assert.deepEqual(asked(), pages.map(() => 0), 'nobody was asked for a microphone so far');
+    // The first time. Nothing opens before both players said yes.
+    let before = (await state(guest))!;
+    await guest.reload();
+    await guest.locator('.bf .home').waitFor();
+    await watchAll(guest);
+    await tap(guest, 'slots');
+    await tap(guest, 'slot:0');
+    for (const [p, name] of [[host, him], [guest, me]] as const) {
+      await card(p).waitFor();
+      assert.match(await says(p), new RegExp('Lost the connection to ' + name));
+    }
+    await wait(1200);
+    await shot('ask', [host, guest]);
+    assert.deepEqual(asked(), pages.map(() => 0), 'a question comes first');
+    let since = Date.now();
+    await host.locator('[data-mend=allow]').tap();
+    await until('The host should be listening', async () => /Microphone on/.test(await says(host)));
+    await shot('first', [host, guest]);
+    await guest.locator('[data-mend=allow]').tap();
+    await until('Both should be linked again', async () => (await states()).every((s) => s?.link === 'connected'), 45000);
+    const first = Date.now() - since;
+    await together();
+    same(before, (await state(guest))!, him);
+    assert(asked().every((n, k) => k === 0 || k === i || !n), 'phones that are not involved stay out of it');
+    good(`${him} reloaded: both read whom to hold their phone next to, one yes each, same seat after ${(first / 1000).toFixed(1)} s, no code`);
+
+    // The host pauses on purpose. Then the guest is in another app until the connection is dead.
+    await tap(host, 'pause');
+    await until('All should see the pause', async () => (await states()).every((s) => s.pause?.reason === 'host'));
+    const at = await still(pages);
+    before = (await state(guest))!;
+    let count = asked();
+    await leave(i);
+    const away = Date.now();
+    await until('The host should offer to look for the lost phone', async () => new RegExp(him).test(await says(host)), 110000);
+    const offered = Date.now() - away;
+    await shot('host-waits', [host]);
+    assert.equal(asked()[i], count[i], 'a phone in another app cannot use its microphone');
+    // A deliberate pause does not hide that somebody is missing, and nobody can go on without them.
+    assert.equal(await still(others(i)), at);
+    since = Date.now();
+    // A phone also takes the network away from an app it stops, so the old connection cannot wake up.
+    table[i].stop(false);
+    await guest.evaluate(() => window.wifiLinks.forEach((link) => link.close()));
+    await visible(guest, true);
+    if (process.argv.includes('--log'))
+      void (async () => {
+        const seen = ['', ''];
+        for (let n = 0; n < 200; n++, await wait(200))
+          for (const [k, p] of [host, guest].entries()) {
+            const line = (await says(p)).replace(/\s+/g, ' ') + ' / ' + (await p.evaluate(() => window.wifiLinks.map((l) => l.connectionState + ',' + l.iceConnectionState).join(' ') + ' ' + JSON.stringify(window.beltTable.state?.link)));
+            if (line !== seen[k]) console.log(`    ${((Date.now() - since) / 1000).toFixed(1)} s ${NAMES[k]}: ${(seen[k] = line)}`);
+          }
+      })().catch(() => {});
+    await until('The guest should read what to do', async () => new RegExp(me).test(await says(guest)), 30000);
+    const told = Date.now() - since;
+    await shot('found', [host, guest]);
+    const texts = new Set<string>();
+    await until('Both should be linked again without a tap', async () => {
+      texts.add((await says(guest)).replace(/\s+/g, ' '));
+      return (await states()).every((s) => s?.link === 'connected');
+    }, 60000);
+    const back = Date.now() - since;
+    same(before, (await state(guest))!, him);
+    assert.equal(await guest.locator('dialog[open]').count() + (await host.locator('dialog[open]').count()), 0, 'no code was needed');
+    await wait(1700);
+    const now = await states();
+    assert(now.every((s) => s.pause?.reason === 'host' && s.pause.resumesIn === null), JSON.stringify(now.map((s) => s.pause)));
+    assert.equal(await still(pages, 1800), at, 'the pause of the host stays until the host ends it');
+    assert.equal(await card(guest).count() + (await card(host).count()), 0, 'the card is gone');
+    await shot('still-paused', [host, guest]);
+    good(`${him} was away and the connection gone, ${me} was told after ${(offered / 1000).toFixed(0)} s; ${him} came back: card after ${(told / 1000).toFixed(1)} s, seat after ${(back / 1000).toFixed(1)} s without a tap; still paused by ${me} at ${at}`);
+    console.log('    ' + [...texts].join(' | '));
+    await tap(host, 'resume');
+    await until('A countdown should come first', async () => (await state(host))!.pause?.resumesIn != null, 4000);
+    await running();
+    good('Resume by the host, countdown, everybody plays');
+
+    // A short absence. The connection lives, so nobody listens.
+    count = asked();
+    await leave(i);
+    await wait(3000);
+    await comeBack(i);
+    await running();
+    assert.deepEqual(asked(), count, 'a healthy connection needs no microphone');
+    good('a short look into another app: nobody opened a microphone');
+
+    // The microphone is refused on the guest. It says so and offers the code, and stops asking.
+    await room.microphone(guest, 'denied');
+    before = (await state(guest))!;
+    await guest.evaluate(() => window.wifiLinks.forEach((link) => link.close()));
+    await until('The guest should offer another way', async () => /code/i.test(await says(guest)) && /microphone/i.test(await says(guest)), 40000);
+    await wait(4000);
+    count = asked();
+    await shot('denied', [host, guest]);
+    const words = (await says(guest)).replace(/\s+/g, ' ');
+    await wait(6000);
+    assert(asked()[i] - count[i] <= 1, 'it does not go on asking');
+    for (const p of [host, guest]) await p.locator('[data-mend=code]').tap({ timeout: 25000 });
+    await exchangeCodes(host, guest);
+    await until('Both should be linked again', async () => (await states()).every((s) => s?.link === 'connected'), 30000);
+    await together();
+    same(before, (await state(guest))!, him);
+    good(`microphone refused: “${words}”, one code, same seat`);
+    assert((await Promise.all(pages.map((p) => room.open(p)))).every((n) => !n), 'every microphone is closed');
+    good('all microphones are closed again');
   },
 };
 /** Leaves the match over its menu, back to the title. */
