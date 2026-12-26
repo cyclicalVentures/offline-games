@@ -45,6 +45,7 @@ import { blockedAt, isRock, shapeOf } from './physics';
 import { spill } from './rocks';
 import { MAX_SHIPS, REBUILT, STILL } from './rules';
 import { emptyStacks, put, roomFor } from './store';
+import { countIn } from './tally';
 import type { Bot, Corp, Ghost, Hull, Part, State } from './state';
 
 export const newPart = (id: number, { type, x, y, rot }: Placed): Part => {
@@ -296,6 +297,8 @@ function apply(state: State, hull: Hull, going: Set<Part>, moving: Set<Part>): b
   const ground = groundOf(hull);
   const loose: { stock: Bag; at: Cell }[] = [];
   for (const part of going) record(state, 'removed', hull, part);
+  const corp = state.corps[hull.owner];
+  for (const part of going) part.made.forEach((n, g) => countIn(corp, 'returned', g, n));
   for (const part of going) loose.push({ stock: takeApart(state, hull, part), at: partCentre(hull, part) });
   // What was just taken apart pays first, then the storage rooms.
   for (const ghost of fill) {

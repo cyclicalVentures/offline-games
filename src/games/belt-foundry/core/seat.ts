@@ -59,6 +59,7 @@ import { BATCHES_KEPT, EXPANSIONS, FOG_TILE } from './rules';
 import { eyesOf } from './sight';
 import { countPosts, crewOf, operating, piloted, staffScore, staffed } from './staff';
 import { health, looksBusy, statusOf } from './status';
+import { reportOf } from './tally';
 import type { Bot, Corp, Find, Hull, Order, Part, Position, Rock, Spot, State } from './state';
 
 const LEVELS = 10;
@@ -142,6 +143,7 @@ export function viewFor(state: State, seat: number): View {
     events: events(state, corp, sees),
     feed,
     result: state.result && { ...state.result, winners: [...state.result.winners] },
+    ...(state.result && { report: reportOf(state) }),
   };
 }
 

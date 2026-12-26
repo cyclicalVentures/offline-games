@@ -3,6 +3,7 @@ import type { Good, MadeGood, Stock } from './goods';
 import type { Cell, Handling } from './layout';
 import type { ModuleType, ProjectModule } from './modules';
 import type { ProjectSpec } from './project';
+import type { MatchReport } from './report';
 import type { Status } from './status';
 import type { BotId, ModuleId, OrderId, PileId, RockId, Rot, Seat, ShipId, Tick } from './units';
 
@@ -48,6 +49,8 @@ export interface View {
   /** Your last 40 notices, by rising number. */
   feed: Record<number, Notice>;
   result: ResultView | null;
+  /** Everybody's numbers, only once the match is over. Missing from hosts that do not know it yet. */
+  report?: MatchReport;
 }
 
 export interface MapView {

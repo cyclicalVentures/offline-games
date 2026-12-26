@@ -18,6 +18,7 @@ import {
 } from '../shared';
 import { bag, pour } from './bag';
 import { changed, defOf, steerable } from './hull';
+import { insideOf } from './industry';
 import { newAccount, newBooks } from './market';
 import { notify } from './notices';
 import { blockedAt, shapeOf } from './physics';
@@ -41,6 +42,7 @@ import {
 import { discover, fogRows, runSight } from './sight';
 import type { Hull, Ledger, State } from './state';
 import { put } from './store';
+import { countGift, startTallies } from './tally';
 import { contractFor, traderAccounts } from './traders';
 import { makeWorld, nextArrival } from './world';
 
@@ -160,6 +162,7 @@ export function newMatch({ match, seed, players, practice = false }: Setup): Sta
     for (const rock of state.rocks)
       if (distance(rock.x, rock.y, home.x, home.y) <= HOME_RADIUS) discover(state, corp, rock, false);
   }
+  startTallies(state);
   runSight(state, true);
   return state;
 }
@@ -196,6 +199,7 @@ export function runRelief(state: State) {
     }
     for (const part of hull.parts) {
       pour(state.ledger.arrived, part.made);
+      countGift(corp, insideOf(part));
       if (part.store) for (const stack of part.store) if (stack) state.ledger.arrived[stack[0]] += stack[1];
     }
     corp.reliefs++;

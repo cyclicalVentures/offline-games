@@ -1,5 +1,5 @@
 import { GOODS, MODULES, PROJECT, type Tick } from '../../src/games/belt-foundry/shared';
-import { problems } from '../../src/games/belt-foundry/core/audit';
+import { problems, tallyProblems } from '../../src/games/belt-foundry/core/audit';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import type { Mind } from '../../src/games/belt-foundry/core/rivals';
 import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
@@ -127,7 +127,7 @@ export function playMatch({ seed, seats = 2, minutes = 75, scale = 1, noTrade = 
     if (state.tick % 10) continue;
     shots = state.nextShot - 1;
     piles = Math.max(piles, state.piles.length);
-    if (state.tick % 300 === 0 && audit.length < 5) audit.push(...problems(state).map((p) => clock(state.tick) + ' ' + p));
+    if (state.tick % 300 === 0 && audit.length < 5) audit.push(...[...problems(state), ...tallyProblems(state)].map((p) => clock(state.tick) + ' ' + p));
     for (const corp of state.corps) {
       const t = tally[corp.seat];
       t.looks++;

@@ -2,6 +2,7 @@ import { GOODS, TICK_RATE, type OrderKind, type RejectCode, type Side, type Unfi
 import { bag, total, type Bag } from './bag';
 import { claimsOf } from './claims';
 import { notify } from './notices';
+import { countTrade } from './tally';
 import type { Account, Book, Order, State } from './state';
 
 const MAX_OPEN = 40;
@@ -177,8 +178,8 @@ function match(state: State, book: Book, order: Order, queue: Order[]): Unfilled
     if (order.limit === null && order.side === 'buy') n = Math.min(n, Math.floor(order.hold / price));
     if (!n) return 'budget';
     const untouched = !resting.filled;
-    fill(state, order, n, price);
-    fill(state, resting, n, price);
+    fill(state, order, resting, n, price);
+    fill(state, resting, order, n, price);
     record(state, book, order.side, n, price);
     if (untouched || !open(resting)) report(state, resting);
     if (!open(resting)) {
@@ -196,7 +197,8 @@ function match(state: State, book: Book, order: Order, queue: Order[]): Unfilled
   return null;
 }
 
-function fill(state: State, order: Order, n: number, price: number) {
+function fill(state: State, order: Order, other: Order, n: number, price: number) {
+  countTrade(state, order.owner, other.owner, order.side === 'buy', order.good, n, price);
   const account = state.accounts[order.owner];
   const cash = n * price;
   if (order.side === 'buy') {

@@ -353,7 +353,7 @@ function travel(state: State, shot: Shot) {
   hurt(state, hull, part, shot.damage, {
     x: at.x + (shot.from.x - at.x) * back,
     y: at.y + (shot.from.y - at.y) * back,
-  });
+  }, shot.owner);
 }
 /** The ship it was meant for and the one it came down on both hold it against the shooter. */
 function blame(state: State, shot: Shot, struck?: Hull) {

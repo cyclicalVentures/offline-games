@@ -4,6 +4,7 @@ import { energyRoom, hullOf, partOf, planOf } from './hull';
 import { insideOf } from './industry';
 import { marketProblems } from './market';
 import { oreIn } from './rocks';
+import { holdings, takeStock } from './tally';
 import type { State } from './state';
 
 /** Every unit of every good that physically exists in the match. */
@@ -28,6 +29,23 @@ function unsaved(value: unknown, path: string, list: string[]) {
   if (value === undefined || (typeof value === 'number' && !Number.isFinite(value))) list.push(path + ' is ' + value);
   else if (typeof value === 'object' && value !== null)
     for (const [key, inner] of Object.entries(value)) unsaved(inner, path + '.' + key, list);
+}
+
+/** Checks what the companies did against what they have: no unit from nowhere, and every cent of a purchase in one place. */
+export function tallyProblems(state: State): string[] {
+  const list: string[] = [];
+  for (const corp of state.corps) {
+    if (!corp.tally) continue;
+    const tally = structuredClone(corp.tally);
+    const odd = takeStock(tally, holdings(state, corp));
+    odd.forEach((n, g) => n && list.push(`${corp.name} has ${n} ${GOODS[g]} that nobody counted`));
+    tally.paid.forEach((paid, g) => {
+      const open = tally.lots[g].reduce((sum, [n, cost]) => sum + n * (cost ?? 0), 0);
+      const known = tally.basis[g] + tally.used[g] + open;
+      if (paid !== known) list.push(`${corp.name} paid ${paid} for ${GOODS[g]}, but ${known} is accounted for`);
+    });
+  }
+  return list;
 }
 
 /** Checks the whole match against its ledger and its own rules. An empty list means all is well. */

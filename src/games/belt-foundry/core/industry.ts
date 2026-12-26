@@ -8,6 +8,7 @@ import { BATCHES_KEPT, DRILL_ARC, LINGER, PILES_KEPT } from './rules';
 import { crewOf, manned, operating } from './staff';
 import type { Hull, Part, State } from './state';
 import { accepts } from './store';
+import { countIn } from './tally';
 
 export function runIndustry(state: State) {
   for (const hull of state.hulls) {
@@ -85,6 +86,7 @@ function runFab(state: State, hull: Hull, part: Part) {
   fab.recent[fab.recent.length - 1] += batch.output;
   pour(state.ledger.consumed, batch.inputs);
   state.ledger.produced[batch.good] += batch.output;
+  countIn(state.corps[hull.owner], 'made', batch.good, batch.output);
 }
 /** Stops a running batch and puts its ingredients back in the bin. */
 export function cancelBatch(part: Part) {
