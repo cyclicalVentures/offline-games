@@ -75,7 +75,7 @@ async function play(p: Page, name: string, use: boolean, small: boolean) {
     { name: 'filter', open: async () => (await room('storage')(), await key('filter')), see: [doing('all'), doing('allow:iron'), doing('setFilter')] },
     { name: 'waypoints', open: () => key('route'), see: ['text=/Move/', doing('move'), doing('stop')], order: ['.row', doing('pop'), doing('stance:attack')] },
     { name: 'resources', open: () => key('resources'), see: [doing('resource:iron'), doing('floor:market')], root: '.trading-floor' },
-    { name: 'good', open: async () => (await key('resources'), await key('resource:steel')), see: ['.where', '.formula', doing('exchange:steel')], order: ['.where', '.formula', '.ore-cost', '.rooms-with'], root: '.inventory .detail' },
+    { name: 'good', open: async () => (await key('resources'), await key('resource:steel')), see: ['.where', '.formula', doing('exchange:steel')], order: ['.where', '.formula', '.rooms-with', '.ore-cost'], root: '.inventory .detail' },
     { name: 'ore', open: async () => (await key('resources'), await key('resource:iron')), see: ['.where', doing('site:2')], order: ['.where', doing('site:2'), 'text=/^Used to make$/'], root: '.inventory .detail' },
     { name: 'rock', open: async () => (await key('resources'), await key('resource:iron'), await key('site:2')), see: ['text=/away/', doing('mine')] },
     { name: 'depot-far', open: async () => (await near(false), await key('resources'), await key('depot')), see: ['text=/away/', doing('exchange'), doing('approach')] },
