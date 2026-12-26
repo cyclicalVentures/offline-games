@@ -153,7 +153,7 @@ async function play(p: Page, name: string, match: boolean) {
 
   // And back to where it began.
   await tap(p, 'materials');
-  await tap(p, 'resetPlan');
+  await tap(p, 'resetPlan', '.panels');
   if (match) await tap(p, 'yes');
   assert.deepEqual(await says(), first);
   assert.deepEqual(await pieces(p), base);

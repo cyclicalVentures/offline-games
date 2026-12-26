@@ -356,7 +356,7 @@ async function kept(p: Page) {
   const plain = (list: Piece[]) => JSON.parse(JSON.stringify(list));
   assert.deepEqual(plain(await pieces(p)), plain(now), 'the same after closing the builder');
   await tap(p, 'materials');
-  await tap(p, 'resetPlan');
+  await tap(p, 'resetPlan', '.panels');
   await tap(p, 'yes');
 }
 

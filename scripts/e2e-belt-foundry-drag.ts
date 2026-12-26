@@ -54,7 +54,7 @@ async function play(p: Page, name: string) {
   };
   const clean = async () => {
     await tap(p, 'materials');
-    await tap(p, 'resetPlan');
+    await tap(p, 'resetPlan', '.panels');
     await tap(p, 'yes');
     await same('reset');
     await top();

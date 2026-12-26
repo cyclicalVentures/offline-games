@@ -209,11 +209,11 @@ async function play(p: Page, name: string) {
   assert.equal((await pieces(p)).length, built.length - 1);
   await key('materials');
   await look('parts', false);
-  await key('resetPlan');
+  await tap(p, 'resetPlan', '.panels');
   await look('draft-question');
   await key('no');
   assert.equal((await pieces(p)).length, built.length - 1);
-  await key('resetPlan');
+  await tap(p, 'resetPlan', '.panels');
   await key('yes');
   assert.deepEqual(await pieces(p), built);
   await key('leaveGrid');

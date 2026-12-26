@@ -5,8 +5,9 @@ import type { Cell, ModuleType } from '../src/games/belt-foundry/shared';
 export async function observe(p: Page) {
   await p.evaluate((path) => import(path), '/tests/belt-foundry-ui-observer.ts');
 }
-export const action = (p: Page, key: string) =>
-  p.locator('[data-do="' + key + '"]:not([inert] *):visible').first();
+/** `inside` tells two buttons for the same thing apart, one in an open panel and one behind it. */
+export const action = (p: Page, key: string, inside = '') =>
+  p.locator(inside + ' [data-do="' + key + '"]:not([inert] *):visible').first();
 /** What came of a tap: the click it is for, or a long press if this computer was too busy to lift the
  * finger in time. */
 const outcome = (p: Page) =>
@@ -22,9 +23,9 @@ const outcome = (p: Page) =>
         }),
     )
     .catch(() => 'click');
-export async function tap(p: Page, key: string) {
+export async function tap(p: Page, key: string, inside = '') {
   for (;;) {
-    const el = action(p, key);
+    const el = action(p, key, inside);
     await el.waitFor();
     const result = outcome(p);
     await el.tap();
