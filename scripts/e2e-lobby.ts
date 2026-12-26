@@ -472,8 +472,8 @@ try {
   );
   await resume();
   await host.getByText('Remembered phones', { exact: true }).click();
-  host.once('dialog', (dialog) => dialog.accept());
   await host.locator('[data-phone="' + phone + '"] [data-role=forget]').click();
+  await host.locator('dialog.ll-pair [data-yes]').click();
   await host.locator('.lib-back').click();
   await host.locator('.lib-lobby:not([data-connected])').waitFor();
   assert.deepEqual(errors, []);

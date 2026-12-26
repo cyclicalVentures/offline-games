@@ -38,7 +38,7 @@
 .ll-pair p {
   margin: 8px 0;
 }
-.ll-pair :is(button, summary, textarea) {
+.ll-pair :is(button, summary, textarea, input:not([type])) {
   appearance: none;
   -webkit-appearance: none;
   touch-action: manipulation;
@@ -105,7 +105,7 @@
   margin: 8px auto;
   object-fit: contain;
 }
-.ll-pair textarea {
+.ll-pair :is(textarea, input:not([type])) {
   display: block;
   width: 100%;
   box-sizing: border-box;
@@ -119,6 +119,10 @@
   /* At least 16 px, or iOS zooms the page. */
   font: 16px/1.35 ui-monospace, Menlo, monospace;
   resize: none;
+}
+.ll-pair input:not([type]) {
+  min-height: 44px;
+  font-family: inherit;
 }
 .ll-pair textarea::placeholder {
   color: inherit;
