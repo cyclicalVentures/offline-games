@@ -48,6 +48,7 @@ export function decide(view: View, mind: Mind): Command[] {
   const fight = war(s);
   const busy = mind.war?.ship === s.id;
   if (busy && !off) mind.strength = healthOf(s.ship);
+  if (busy || off) mind.duty.main = off ? 'take parts off' : 'fight';
   return [
     ...settings(s),
     ...recipes(s),

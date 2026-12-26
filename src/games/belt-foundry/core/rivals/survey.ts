@@ -30,6 +30,8 @@ export interface Mind {
   brain: 2;
   /** Its main ship. */
   ship: number;
+  /** What each of its ships is at, by the name in its list of branches. */
+  duty: { main: string; second: string };
   errand: { kind: 'idle' | 'mine' | 'scout' | 'depot' | 'home' | 'aside' | 'gather'; target: number; since: number };
   /** Rocks that were no use, and the tick when they are worth another look. */
   skip: Record<number, number>;
@@ -69,6 +71,7 @@ export interface Mind {
 export const newMind = (): Mind => ({
   brain: 2,
   ship: 0,
+  duty: { main: '', second: '' },
   errand: { kind: 'idle', target: 0, since: 0 },
   skip: {},
   blocked: 0,

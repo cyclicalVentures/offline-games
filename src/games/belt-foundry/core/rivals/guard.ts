@@ -17,6 +17,7 @@ import {
   type View,
 } from '../../shared';
 import { GROWTH, shipAfter, type Step } from './growth';
+import { helm, type Branches } from './helm';
 import { far, homeward, isSafe, type Mind, type Survey } from './survey';
 import { unseen } from './travel';
 import { AMMO, FEUD, healthOf, progress, stations } from './war';
@@ -96,7 +97,54 @@ export function layOut(s: Survey): Command[] {
   return [{ type: 'buildShip', near: id, x, y, heading: ship.heading, blueprint: GUARD }];
 }
 
+/** Somebody shot at this company within so many ticks. */
+const hunted = ({ mind, view }: Survey, within: number) => Object.values(mind.feuds).some((t) => view.tick - t < within);
+interface Escort extends Survey {
+  me: number;
+  own: OwnShipView;
+  /** Beside the main ship, where bots cross. */
+  beside: boolean;
+}
+const underWay = (s: Escort) => s.own.route.length > 0;
+const flyTo = ({ me }: Escort, at: Cell): Command[] => [{ type: 'move', ship: me, x: Math.round(at.x), y: Math.round(at.y), heading: null, queue: false }];
+
 /** What the second ship does while it is not fighting. */
+const DUTY: Branches<Escort> = {
+  /** Towards the end it is worth more in goods than as a ship: what the main ship is short of goes over. */
+  'hand over goods': ({ view, own, me, id, beside, scarce, slots, use }) => {
+    if (!beside || !scarce.length || slots <= 1 || Object.values(view.me.transfers).some((t) => t.from === me)) return null;
+    const goods: Stock = {};
+    for (const good of GOODS) {
+      const n = Math.min((own.cargo.stock[good] ?? 0) - (own.cargo.held[good] ?? 0), use[good] ?? 0);
+      if (n > 0) goods[good] = n;
+    }
+    return units(goods) ? [{ type: 'transfer', from: me, to: id, goods }] : null;
+  },
+  /** Badly hurt and hunted it goes where nobody can shoot. */
+  flee: (s) => {
+    if (healthOf(s.own) >= WHOLE * 0.6 || isSafe(s, s.own) || !hunted(s, 600)) return null;
+    return underWay(s) ? [] : [homeward(s, s.me)];
+  },
+  /** Ore that nobody knows a place for: it looks for some, as long as nobody is after them. */
+  'look around': (s) => {
+    const { own } = s;
+    const hurt = Object.keys(own.modules).length < GUARD.modules.length || Object.values(own.modules).some((m) => m.health < 80);
+    if (!s.scarce.length || hurt || (own.cargo.stock.steel ?? 0) < 20 || hunted(s, FEUD)) return null;
+    if (underWay(s)) return [];
+    const spot = unseen(s.view, own);
+    return spot && flyTo(s, spot);
+  },
+  follow: (s) => {
+    const { ship, own } = s;
+    const stop = ship.route.at(-1);
+    const anchor = stop ? { x: stop.x, y: stop.y } : ship;
+    const goal = own.route.at(-1) ?? own;
+    if (distance(goal.x, goal.y, anchor.x, anchor.y) < LEASH) return [];
+    const [spot] = around(s, { ...ship, ...anchor }, ship.radius + 26 * CELL, own.radius + 5 * CELL);
+    return flyTo(s, spot ?? { x: anchor.x + 40 * CELL, y: anchor.y });
+  },
+};
+
 export function escort(s: Survey): Command[] {
   const { view, mind, guard, ship, id } = s;
   if (!guard) return [];
@@ -104,45 +152,20 @@ export function escort(s: Survey): Command[] {
   const list: Command[] = [];
   if (own.collect) list.push({ type: 'setCollect', ship: me, on: false });
   list.push(...stations(guard, mind.war?.ship === me));
-  if (mind.war?.ship === me) return list;
-  const go = (at: Cell): Command[] => [
-    ...list,
-    { type: 'move', ship: me, x: Math.round(at.x), y: Math.round(at.y), heading: null, queue: false },
-  ];
+  if (mind.war?.ship === me) {
+    mind.duty.second = 'fight';
+    return list;
+  }
   const beside = own.near.ships.includes(id);
   // Steel for its gun and for repairs, whenever the main ship can spare some.
-  const steel = own.cargo.stock.steel ?? 0;
   const flows = Object.entries(view.me.transfers).filter(([, t]) => t.from === id && t.to === me);
   for (const [key, t] of flows)
     if (t.state !== 'moving' && t.state !== 'outOfRange') list.push({ type: 'cancelTransfer', transfer: Number(key) });
-  // Towards the end it is worth more in goods than as a ship: what the main ship is short of goes over.
-  if (beside && s.scarce.length && s.slots > 1 && !Object.values(view.me.transfers).some((t) => t.from === me)) {
-    const goods: Stock = {};
-    for (const good of GOODS) {
-      const n = Math.min((own.cargo.stock[good] ?? 0) - (own.cargo.held[good] ?? 0), s.use[good] ?? 0);
-      if (n > 0) goods[good] = n;
-    }
-    if (units(goods)) return [...list, { type: 'transfer', from: me, to: id, goods }];
-  }
+  const steel = own.cargo.stock.steel ?? 0;
   const free = (ship.cargo.stock.steel ?? 0) - (ship.cargo.held.steel ?? 0);
-  if (beside && !flows.length && steel < AMMO && free >= 10 && !s.scarce.length)
-    list.push({ type: 'transfer', from: id, to: me, goods: { steel: Math.min(free, STEEL - steel) } });
-
-  const hurt = Object.keys(own.modules).length < GUARD.modules.length || Object.values(own.modules).some((m) => m.health < 80);
-  // Badly hurt and hunted it goes where nobody can shoot.
-  const weak = healthOf(own) < WHOLE * 0.6;
-  if (weak && !isSafe(s, own) && Object.values(mind.feuds).some((t) => view.tick - t < 600))
-    return own.route.length ? list : [...list, homeward(s, me)];
-  // Ore that nobody knows a place for: it looks for some, as long as nobody is after them.
-  if (s.scarce.length && !hurt && steel >= 20 && !Object.values(mind.feuds).some((t) => view.tick - t < FEUD)) {
-    if (own.route.length) return list;
-    const spot = unseen(view, own);
-    if (spot) return go(spot);
-  }
-  const stop = ship.route.at(-1);
-  const anchor = stop ? { x: stop.x, y: stop.y } : ship;
-  const goal = own.route.at(-1) ?? own;
-  if (distance(goal.x, goal.y, anchor.x, anchor.y) < LEASH) return list;
-  const [spot] = around(s, { ...ship, ...anchor }, ship.radius + 26 * CELL, own.radius + 5 * CELL);
-  return go(spot ?? { x: anchor.x + 40 * CELL, y: anchor.y });
+  const supply: Command[] =
+    beside && !flows.length && steel < AMMO && free >= 10 && !s.scarce.length
+      ? [{ type: 'transfer', from: id, to: me, goods: { steel: Math.min(free, STEEL - steel) } }]
+      : [];
+  return [...list, ...supply, ...helm({ ...s, me, own, beside }, 'second', DUTY)];
 }
