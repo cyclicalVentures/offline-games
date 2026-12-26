@@ -126,7 +126,7 @@ describe('a rock that drifts in', () => {
     expect(apart(ship.route[0], rock)).toBeLessThan(40);
   });
 
-  it('announced by a version before rules 21 stays a last known place, and goes when somebody looks', () => {
+  it('announced by a version with the larger belt stays a last known place, and goes when somebody looks', () => {
     const { scene, state, rock, mark } = arriving();
     const [find] = state.corps[0].finds;
     // What 0.15.0 saved: where it came in, and nothing about its speed.
