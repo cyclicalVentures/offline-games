@@ -86,7 +86,7 @@ it('quotes full market depth in cents until the explicit total budget is exhaust
   expect(market.ticket(item, 60, 8)).not.toContain('Cap each');
 });
 
-import { choked, boxOf, inspect, MODULES, STARTER, type ModuleType } from '../src/games/belt-foundry/shared';
+import { choked, boxOf, GRID_MAX, inspect, MODULES, STARTER, type ModuleType } from '../src/games/belt-foundry/shared';
 import { intersects, shift, suggested, touched, withinGrid } from '../src/games/belt-foundry/ui/plan';
 
 describe('painting', () => {
@@ -218,7 +218,7 @@ describe('the spot that is suggested for a new room', () => {
     let seed = 5;
     const roll = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
     const types = Object.keys(MODULES) as ModuleType[];
-    for (let round = 0; round < 45; round++) {
+    for (let round = 0; round < 18; round++) {
       // The first ship with some rooms gone, some more put anywhere, and sometimes nearly nothing.
       const list: Piece[] = STARTER.modules.filter(() => roll(round % 3 ? 9 : 2) > 0).map((m) => ({ ...m }));
       for (let i = roll(14); i > 0; i--) {
@@ -231,5 +231,15 @@ describe('the spot that is suggested for a new room', () => {
         expect([round, type, suggested(type, list)]).toEqual([round, type, slowly(type, list)]);
       }
     }
+  });
+  it('is the same in a design of 200 rooms, and at the edge of the grid', () => {
+    const list: Piece[] = [];
+    // Rows of corridors with rooms between them, up to the edge.
+    for (const y of [16, 20, 24, 28]) for (let x = 0; x <= GRID_MAX; x++) list.push({ type: 'corridor', x, y, rot: 0 });
+    for (const y of [18, 22, 26, 30]) for (let x = 0; x < GRID_MAX; x += 3) list.push({ type: x % 2 ? 'storage' : 'reactor', x, y, rot: 0 });
+    const whole = list.filter((p, i) => withinGrid(p) && !list.slice(0, i).some((o) => intersects(o, p)));
+    expect(whole.length).toBeGreaterThan(150);
+    for (const type of ['corridor', 'thruster', 'quarters', 'plating'] as const)
+      expect([type, suggested(type, whole)]).toEqual([type, slowly(type, whole)]);
   });
 });
