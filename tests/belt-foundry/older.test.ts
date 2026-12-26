@@ -34,7 +34,7 @@ function shorten(value: unknown, kinds: number, path = '', cut: Record<string, u
 
 const g = (good: Good) => GOODS.indexOf(good);
 it('goes on with a reactor core, a navigation array and a warp room that 0.15.5 began', async () => {
-  // Written by that version itself. Both recipes take more stellium now, and a new project more cores.
+  // Written by that version itself. Both recipes make four at a time now and take more stellium, and a new project more cores.
   const { was, authority, store } = await open('0.15.5');
   const { state } = authority;
   expect(problems(state)).toEqual([]);
@@ -56,9 +56,16 @@ it('goes on with a reactor core, a navigation array and a warp room that 0.15.5 
   expect(state.ledger.produced[g('core')] - produced[g('core')]).toBe(2);
   expect(state.ledger.produced[g('nav')] - produced[g('nav')]).toBe(2);
   expect(state.ledger.consumed[g('stellium')] - consumed[g('stellium')]).toBe(4);
-  // The next ones go by the new recipe.
+  // The next ones go by the new recipe, which takes more stellium than is aboard.
+  for (const { parts } of [one, two]) {
+    let left = 8;
+    state.ledger.start[g('stellium')] += left;
+    for (const part of parts) if (left && part.store) left -= put(part, g('stellium'), left);
+    expect(left).toBe(0);
+  }
   for (let i = 0; i < 1500 && ![one, two].every((h) => fab(h).fab!.left); i++) authority.tick();
-  expect(insideOf({ ...fab(one), input: null, output: null, store: null } as Part)[g('stellium')]).toBe(4);
+  expect(insideOf({ ...fab(one), input: null, output: null, store: null } as Part)[g('stellium')]).toBe(8);
+  expect([one, two].map((h) => fab(h).fab!.yields)).toEqual([undefined, undefined]);
   expect(problems(state)).toEqual([]);
   await authority.flush(true);
   expect(hashOf((await Authority.restore(store, state.match)).state)).toBe(hashOf(state));

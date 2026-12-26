@@ -37,7 +37,7 @@ export function haveOf(state: State, hull: Hull, good: number): number {
   let n = cargoOf(hull)[good];
   for (const { output, fab } of planOf(hull).fabs) {
     n += output![good];
-    if (fab!.left && fab!.good === good) n += BATCHES[good]!.output;
+    if (fab!.left && fab!.good === good) n += fab!.yields ?? BATCHES[good]!.output;
   }
   for (const bot of crewOf(state, hull)) {
     const { job } = bot;
@@ -86,11 +86,13 @@ function runFab(state: State, hull: Hull, part: Part) {
   part.busy = state.tick + LINGER;
   sip(state, hull, part, defOf(part).energy!.use);
   if (--fab.left) return;
-  part.output![batch.good] += batch.output;
-  fab.recent[fab.recent.length - 1] += batch.output;
+  const made = fab.yields ?? batch.output;
+  part.output![batch.good] += made;
+  fab.recent[fab.recent.length - 1] += made;
   pour(state.ledger.consumed, insideBatch(fab));
   delete fab.inside;
-  state.ledger.produced[batch.good] += batch.output;
+  delete fab.yields;
+  state.ledger.produced[batch.good] += made;
 }
 /** What went into the running batch. */
 const insideBatch = ({ good, inside }: Fab) => inside ?? BATCHES[good!]!.inputs;
@@ -101,6 +103,7 @@ export function cancelBatch(part: Part) {
   pour(part.input!, insideBatch(fab));
   fab.left = 0;
   delete fab.inside;
+  delete fab.yields;
 }
 /** Everything loose inside a part, a running batch included. */
 export function insideOf(part: Part, into: Bag = bag()): Bag {
