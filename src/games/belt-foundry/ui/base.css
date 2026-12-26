@@ -524,7 +524,6 @@
   width: auto;
   flex: 1;
 }
-.bf .chooser:not(:empty),
 .bf .save {
   display: flex;
   gap: 7px;
@@ -551,6 +550,7 @@
   flex: 1;
   min-width: 0;
 }
+.bf .chooser:not(:empty),
 .bf .ask {
   position: absolute;
   inset: 0;
