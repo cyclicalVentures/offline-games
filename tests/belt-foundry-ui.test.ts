@@ -21,6 +21,30 @@ it('anchors a pose at first touch and tolerates imprecise taps', () => {
   expect(heading(a, { x: 45, y: 126 })).toBeUndefined();
   expect(line(a, b, 3)).toEqual([a, { x: 42, y: 150 }, b]);
 });
+it('keeps the view where it was after a phone was turned up and back, whatever covered it meanwhile', () => {
+  for (const rotated of [false, true]) {
+    const cam = new Camera();
+    Object.assign(cam, { width: 568, height: 320, scale: 0.02, center: { x: 5000, y: -7000 }, rotated });
+    cam.cover(392, 77);
+    const before = { ...cam.center };
+    const corner = cam.world({ x: 0, y: 0 });
+    // The panel is wider than the upright phone for a moment.
+    cam.width = 320;
+    cam.height = 568;
+    cam.cover(392, 90);
+    cam.cover(205, 90);
+    cam.width = 568;
+    cam.height = 320;
+    cam.cover(392, 77);
+    expect(cam.center.x).toBeCloseTo(before.x, 6);
+    expect(cam.center.y).toBeCloseTo(before.y, 6);
+    // What covers more or less moves nothing on the screen.
+    cam.cover(0, 0);
+    expect(cam.world({ x: 0, y: 0 }).x).toBeCloseTo(corner.x, 6);
+    expect(cam.world({ x: 0, y: 0 }).y).toBeCloseTo(corner.y, 6);
+  }
+});
+
 it('pan, pinch and pointer cancellation cannot commit pending orders', () => {
   const cam = new Camera(),
     finish = vi.fn();

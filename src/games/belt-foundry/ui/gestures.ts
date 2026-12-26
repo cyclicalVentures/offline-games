@@ -36,12 +36,12 @@ export class Camera {
   }
   /** Something covers more or less of it than before. The world stays where it is under the finger. */
   cover(right: number, bottom: number) {
-    const at = { x: 0, y: 0 };
-    const before = this.world(at);
+    // Not from `middle`, which has a least size: while a phone turns, a panel can be wider than the map.
+    const dx = (this.right - right) / 2 / this.scale,
+      dy = (this.bottom - bottom) / 2 / this.scale;
     this.right = right;
     this.bottom = bottom;
-    const after = this.world(at);
-    this.center = { x: this.center.x + before.x - after.x, y: this.center.y + before.y - after.y };
+    this.center = { x: this.center.x + (this.rotated ? dy : dx), y: this.center.y + (this.rotated ? -dx : dy) };
   }
   get rotation() {
     return this.rotated ? Math.PI / 2 : 0;
