@@ -1,11 +1,15 @@
 import {
   CELL,
   MODULES,
+  TURN,
+  cosine,
   distance,
+  headingTo,
 
   isProject,
   isProtected,
   parseCommand,
+  sine,
   type Command,
   type ModuleDef,
   type ModuleType,
@@ -143,6 +147,8 @@ export function think(view: View, p: Player): Command[] {
   mind.feuds = {};
   mind.heard = view.tick;
   mind.peace = 1e12;
+  // Somebody who builds guns keeps steel for them.
+  if (Object.values(view.ships).some((v) => v.own && Object.values(v.modules).some((m) => defOf(m.type).weapon?.steel))) mind.met = view.tick;
   const work = swapped(plan.steps, () => decide(view, mind));
   const ship = view.ships[mind.ship] as OwnShipView | undefined;
   if (!ship?.own || view.corps[view.seat].truce !== null) return work;
@@ -161,8 +167,12 @@ export function think(view: View, p: Player): Command[] {
   const whole = Object.values(ship.modules).every((m) => m.health >= 90) && !Object.keys(ship.ghosts).length;
   // The race comes first once only the last module is missing.
   const nearly = plan.steps.filter((s) => s.modules.some((m) => isProject(m.type) && !done.has(`${m.type} ${m.x} ${m.y}`))).length <= 1;
+  const fair = (s: { x: number; y: number }, owner: number) => !isProtected(view.map, s) && view.corps[owner].truce === null && !view.corps[owner].conceded;
+  const seen = Object.entries(view.ships).flatMap(([k, s]) => (!s.own && !s.derelict && fair(s, s.owner) ? [{ id: Number(k), ship: s as RivalShipView, score: foresee(ship, s).score }] : []));
   if (p.mode === 'work') {
-    if (!ready || !guns || steel < 50 || !whole || nearly || tick - p.since < (p.raids ? plan.rest : 0)) return work;
+    // Somebody easy close by is worth stopping work for.
+    const easy = steel >= 10 && !isProtected(view.map, ship) && seen.some((s) => s.score > 0.3 && distance(s.ship.x, s.ship.y, ship.x, ship.y) < 120 * CELL);
+    if (!guns || !whole || nearly || (!easy && (!ready || steel < 30)) || tick - p.since < (p.raids ? (easy ? 600 : plan.rest) : 0)) return work;
     p.raids++;
     p.looked = 0;
     turn('hunt');
@@ -178,13 +188,11 @@ export function think(view: View, p: Player): Command[] {
     }
     return ship.route.length || safe ? still : home();
   }
-  const fair = (s: { x: number; y: number }, owner: number) => !isProtected(view.map, s) && view.corps[owner].truce === null && !view.corps[owner].conceded;
   if (p.mode === 'hunt') {
-    if (tick - p.since > plan.hunt || steel < 20) {
+    if (tick - p.since > plan.hunt || steel < 8) {
       turn('work');
       return [...work, { type: 'stop', ship: id }];
     }
-    const seen = Object.entries(view.ships).flatMap(([k, s]) => (!s.own && !s.derelict && fair(s, s.owner) ? [{ id: Number(k), ship: s as RivalShipView, score: foresee(ship, s).score }] : []));
     const good = seen.filter((s) => s.score > -0.1).sort((a, b) => Object.keys(b.ship.modules).length - Object.keys(a.ship.modules).length)[0];
     if (good) {
       p.target = good.id;
@@ -203,10 +211,15 @@ export function think(view: View, p: Player): Command[] {
         .filter(([seat]) => Number(seat) !== view.seat)
         .map(([, z]) => z)
         .sort((a, b) => distance(a.x, a.y, ship.x, ship.y) - distance(b.x, b.y, ship.x, ship.y));
-      const zone = zones[p.looked++ % zones.length];
-      const far = distance(zone.x, zone.y, 0, 0);
-      const share = (far - zone.radius - 25 * CELL) / far;
-      return move(zone.x * share, zone.y * share);
+      const zone = zones[p.looked % zones.length];
+      // First on the side to the middle of the belt, then further and further round.
+      const lap = Math.floor(p.looked++ / zones.length);
+      const angle = headingTo(-zone.x, -zone.y) + (((lap % 2 ? 1 : -1) * Math.ceil(lap / 2) * TURN) / 7);
+      const out = zone.radius + 30 * CELL;
+      const x = zone.x + cosine(angle) * out,
+        y = zone.y + sine(angle) * out;
+      const far = Math.max(1, distance(0, 0, x, y) / (view.map.radius * 0.95));
+      return move(x / far, y / far);
     }
   }
   // In a fight.
