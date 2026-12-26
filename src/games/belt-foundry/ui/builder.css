@@ -216,7 +216,7 @@
   z-index: 1;
   inset: 0 0 auto;
   display: grid;
-  grid-template-columns: 5fr 6fr;
+  grid-template-columns: minmax(min-content, 5fr) minmax(min-content, 6fr);
   gap: 14px;
   height: 44px;
   min-height: 0;
@@ -229,7 +229,7 @@
 }
 .bf .capacity .line {
   display: grid;
-  grid-template-columns: 16px minmax(30px, 1fr) auto 14px;
+  grid-template-columns: 16px minmax(24px, 1fr) auto 14px;
   align-items: center;
   gap: 6px;
   min-width: 0;

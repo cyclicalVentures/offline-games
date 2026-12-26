@@ -194,7 +194,7 @@ export function capacityPanel(modules: readonly Placed[], making: Making = new M
     <h3>${icon('bot')} Bots</h3>${botsBar(c, carry)}
     ${rows([
       ['Live here', `${c.bots} at most`],
-      ['Stay free', `${c.bots - c.hands} to carry energy and goods. Every ship keeps ${Math.round(HAULERS.share * 100)}% of its bots free, and never fewer than ${HAULERS.least}.`],
+      ['Stay free', `${c.bots - c.hands} to carry energy and goods. Every ship keeps about ${Math.round(HAULERS.share * 100)}% of its bots free, and never fewer than ${HAULERS.least}.`],
       ['Can stand at posts', `${c.hands}`],
       [sign('work') + ' At work', `${plural(c.posts.work, 'post')} · ${list(always, work) || 'none'}`],
       [sign('carry') + ' Carrying', `${carryLine(c, carry)} Not a rule: it changes with recipes and distances, and ore from drills is extra.`],
