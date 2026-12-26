@@ -21,7 +21,8 @@ export function askToTurn(shell: HTMLElement, signal: AbortSignal) {
     if (w === width && isField(document.activeElement)) return;
     width = w;
     const upright = h > w;
-    Object.assign(stage.style, upright ? { width: h + 'px', height: w + 'px' } : { width: '', height: '' });
+    // The shell can be higher than the window, see base.css.
+    Object.assign(stage.style, upright ? { width: shell.offsetHeight + 'px', height: w + 'px' } : { width: '', height: '' });
     if (sign.hidden === !upright) return;
     if (upright) {
       const now = document.activeElement;

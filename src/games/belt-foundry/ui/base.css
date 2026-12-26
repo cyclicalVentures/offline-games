@@ -56,6 +56,24 @@
   touch-action: pan-x pan-y;
   scrollbar-color: #52779e var(--deep);
 }
+/* An app on the home screen of an iPhone can get a page that is shorter than the screen by the height of
+   the status bar. 100dvh follows the page and leaves a strip at the bottom, 100vh is the whole screen.
+   In a browser tab dvh stays right, because the bars of the browser come and go. The class is for
+   iPhones that do not know the media query. */
+.bf.installed {
+  height: 100vh;
+}
+@media (display-mode: standalone) {
+  .bf {
+    height: 100vh;
+  }
+}
+/* Whatever is not covered by the game has its colour, never the one of the game picker. */
+.in-belt,
+.in-belt body.has-library {
+  background: #06112b;
+  overscroll-behavior: none;
+}
 @media (max-width: 740px), (max-height: 369px) {
   .bf {
     --size-heading: 20px;
