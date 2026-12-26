@@ -19,6 +19,7 @@ import {
   type Stock,
 } from '../src/games/belt-foundry/shared';
 import { MAP, RARE } from '../src/games/belt-foundry/core/rules';
+import { discover } from '../src/games/belt-foundry/core/sight';
 import { ABOUT, GROUPS, goodPage, goodsList, inventory, recipesWith, roomsWith, shotWith, sources, whereabouts } from '../src/games/belt-foundry/ui/goods';
 import { Scene } from './belt-foundry/scene';
 
@@ -157,6 +158,9 @@ describe('the pages about resources', () => {
   it('list the rocks with an ore, nearest first, and never how much is out of sight', () => {
     const wide = new Scene({ empty: false });
     wide.run(1);
+    // Every rock of a start is in sight from the beginning, so one is announced that nobody has looked at.
+    const { rocks, corps } = wide.state;
+    discover(wide.state, corps[0], rocks.find((r) => r.roams && !corps[0].finds.some((f) => f.rock === r.id))!, false);
     const v = wide.view();
     const ship = Object.values(v.ships).find((s) => s.own)!;
     let hidden = 0;
