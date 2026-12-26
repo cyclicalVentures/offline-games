@@ -3,10 +3,11 @@
  * On phones of all widths and heights, with a notch, after typing a name and after turning the phone: Delete is on the
  * screen, whole, with its icon, and nothing lies on it. One tap is one step of Undo and sends nothing to the match.
  * A quick second tap on Place, Done or Delete never deletes anything.
+ * The name beside the buttons is whole for every room there is, on two lines at most and with no word broken.
  * BELT_SHOTS keeps pictures. --webkit runs it in WebKit. */
 import { chromium, webkit, type Page } from 'playwright-core';
 import assert from 'node:assert/strict';
-import { MODULES, type ModuleType } from '../src/games/belt-foundry/shared';
+import { MODULES, MODULE_TYPES, type ModuleType } from '../src/games/belt-foundry/shared';
 import { action, grid, middle, observe, pieces, reveal, tap } from './belt-foundry-input';
 import { launch, shot, site } from './belt-foundry-play';
 import { wait } from './belt-foundry-touch';
@@ -41,9 +42,10 @@ const p = await context.newPage();
 const cdp = engine === chromium ? await context.newCDPSession(p) : undefined;
 const drawn = (page: Page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 
-/** What is wrong with the row under the drawing. `want` are the buttons that have to be there. */
-const faults = (want: string[]) =>
-  p.evaluate((want) => {
+/** What is wrong with the row under the drawing. `want` are the buttons that have to be there, `names` what else could
+ * stand beside them. */
+const faults = (want: string[], names: string[] = []) =>
+  p.evaluate(([want, names]) => {
     const bad: string[] = [];
     const pads = getComputedStyle(document.querySelector('.workshop')!);
     const [left, right, bottom] = [pads.paddingLeft, pads.paddingRight, pads.paddingBottom].map(parseFloat);
@@ -64,14 +66,35 @@ const faults = (want: string[]) =>
         if (q && (q.left < r.left + 1 || q.right > r.right - 1 || q.top < r.top + 1 || q.bottom > r.bottom - 1)) bad.push(key + ' is cut off');
       if (icon && words && icon.bottom > words.top + 1 && icon.right > words.left + 1) bad.push(key + ' has its icon on the words');
     }
+    const label = document.querySelector<HTMLElement>('.drydock footer .grow')!;
+    const own = label.textContent!;
+    const place = label.parentElement!.getBoundingClientRect();
+    const range = document.createRange();
+    for (const name of [own, ...names]) {
+      label.textContent = name;
+      const box = label.getBoundingClientRect();
+      const lines = new Set<number>();
+      for (const { index, 0: word } of name.matchAll(/\S+/g)) {
+        range.setStart(label.firstChild!, index);
+        range.setEnd(label.firstChild!, index + word.length);
+        const parts = [...range.getClientRects()];
+        for (const r of parts) lines.add(Math.round(r.top));
+        const cut = parts.some((r) => r.left < box.left - 1 || r.right > box.right + 1 || r.top < place.top || r.bottom > place.bottom);
+        if (parts.length !== 1 || cut) bad.push(`“${word}” of ${name} is ${cut ? 'cut off' : 'broken'}, ${Math.round(box.width)} wide`);
+      }
+      if (lines.size > 2) bad.push(name + ' takes ' + lines.size + ' lines');
+    }
+    label.textContent = own;
     return bad;
-  }, want);
-const everywhere = async (scene: string, want: string[]) => {
+  }, [want, names] as const);
+const NAMES = MODULE_TYPES.map((t) => MODULES[t].name);
+/** With `room` the row names one, and any other could be there as well. */
+const everywhere = async (scene: string, want: string[], room = false) => {
   for (const [w, h, left, right] of screens) {
     await viewport(p, cdp, w, h, left, right);
     await drawn(p);
     const name = [w, h, left ? 'notch' + left + (right ? '' : 'left') : '', scene, engine.name()].filter(Boolean).join('-');
-    for (const fault of await faults(want)) wrong.push(name + ': ' + fault);
+    for (const fault of await faults(want, room ? NAMES : [])) wrong.push(name + ': ' + fault);
     await shot(p, name);
   }
   await viewport(p, cdp, W, H, 0);
@@ -124,7 +147,7 @@ try {
   await room('storage');
   await called('Delete');
   assert.match(await p.locator('.drydock footer .grow').innerText(), new RegExp(MODULES.storage.name));
-  await everywhere('one', ['erase', 'undo', 'redo', 'rotate']);
+  await everywhere('one', ['erase', 'undo', 'redo', 'rotate'], true);
   await twice('erase');
   await back(base, base.filter((m) => m.type !== 'storage'), 1);
 
@@ -197,7 +220,7 @@ try {
   assert.equal(await action(p, 'erase').count(), 0, 'a new part is not there to delete yet');
   await action(p, 'clearTool').waitFor();
   await tap(p, 'fold');
-  await everywhere('new', ['undo', 'redo', 'rotate', 'clearTool', 'place']);
+  await everywhere('new', ['undo', 'redo', 'rotate', 'clearTool', 'place'], true);
   await twice('place');
   const more = await pieces(p);
   assert.equal(more.length, base.length + 1, 'it is there once');
@@ -210,7 +233,7 @@ try {
   await reveal(p, 'category:Structure');
   await tap(p, 'part:corridor');
   await tap(p, 'fold');
-  await everywhere('corridor', ['undo', 'redo', 'rotate', 'clearTool', 'place']);
+  await everywhere('corridor', ['undo', 'redo', 'rotate', 'clearTool', 'place'], true);
   await twice('clearTool');
   await room('storage');
   await tap(p, 'select');
