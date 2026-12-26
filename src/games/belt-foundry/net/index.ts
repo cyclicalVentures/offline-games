@@ -4,7 +4,7 @@ import { browserClock } from './clock';
 import type { Device } from './device';
 import { GuestSession } from './guest';
 import { HostSession } from './host';
-import { browserPage, meetPhones, pairPhone } from './phone';
+import { browserPage, keepPhones, meetPhones, pairPhone } from './phone';
 import { BrowserStore, type Store } from './store';
 
 let device: Device | null = null;
@@ -15,6 +15,7 @@ const here = () =>
     page: browserPage,
     pair: pairPhone,
     meet: meetPhones,
+    keep: keepPhones,
   });
 
 /** Opens a new or saved match, alone or with other phones. */

@@ -32,6 +32,7 @@ interface Lobby {
     got(phone: Phone): void;
     nearby(phones: Neighbour[], problem: string): void;
   }): void;
+  keepTogether(host: boolean, who: () => readonly { id: string; name: string }[], signal: AbortSignal): void;
 }
 const [load] = Object.values(import.meta.glob<Lobby>('../../../lobby/room.ts'));
 
@@ -74,6 +75,13 @@ export function meetPhones({ got, nearby, ...meeting }: Meeting): () => void {
         nearby,
       }),
   );
+  return () => life.abort();
+}
+
+/** Asks the lobby to look for these phones whenever they are gone. */
+export function keepPhones(host: boolean, who: () => readonly { id: string; name: string }[]): () => void {
+  const life = new AbortController();
+  void load?.().then((lobby) => !life.signal.aborted && lobby.keepTogether(host, who, life.signal));
   return () => life.abort();
 }
 

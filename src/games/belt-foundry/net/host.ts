@@ -125,6 +125,10 @@ export class HostSession implements BeltSession {
         this.update();
       },
     });
+    // Before the start somebody may simply have changed their mind.
+    const missed = () => (this.phase === 'playing' ? this.chairs.map(({ owner, name }) => ({ id: owner, name })) : []);
+    const stop = this.device.keep?.(true, missed);
+    if (stop) this.stops.push(stop);
   }
   /** A new match with nobody at the table yet. */
   static open(mode: 'solo' | 'host', match: string, name: string, device: Device) {

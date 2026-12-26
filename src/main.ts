@@ -1,3 +1,4 @@
+import { mountMending } from './lobby/overlay';
 import { updates } from './lobby/room';
 
 const title = document.title;
@@ -133,6 +134,8 @@ if (!new URLSearchParams(location.search).has('radio')) {
     navigate(url);
   });
   window.addEventListener('popstate', () => navigate());
+  // It stays in front of whatever is open, the way the lobby does.
+  mountMending(new AbortController().signal);
   window.addEventListener('pagehide', (e) => {
     if (!e.persisted) void dispose?.();
   });

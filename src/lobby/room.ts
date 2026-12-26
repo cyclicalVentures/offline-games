@@ -1,7 +1,9 @@
-import { loadPlayerId } from '../settings';
+import { loadPlayerId, loadPlayerName } from '../settings';
 import { onRevocation, trusted, type PairOptions } from '../transport/wifi/identity';
 import { pairWifi } from '../transport/wifi/pair';
 import type { PeerSession } from '../transport/wifi/peer';
+import { recoverBySound, soundRecovery } from '../transport/wifi/recover';
+import { Mender, type Known, type Mending } from './mend';
 import { gameFrame, MatchPort, unpack, type GamePeer } from './session';
 import { Updates } from './updates';
 
@@ -9,6 +11,7 @@ const tag = 'lobby:1:';
 const phones = new Map<string, Connection>();
 const changes = new EventTarget();
 function changed() {
+  mender.look();
   document.documentElement.toggleAttribute('data-wifi-lobby', !!(phones.size || pairing));
   changes.dispatchEvent(new Event('change'));
 }
@@ -16,6 +19,58 @@ export const updates = new Updates(changed);
 let pairing = false,
   problem = '';
 let lifetime: AbortController | undefined;
+
+/** Phones that said they went to another app, and were not heard since. */
+const asleep = new Set<string>();
+/** Phones whose player ended the connection on purpose. Nobody calls them back. */
+const farewell = new Set<string>();
+/** The last lobby: who was in it, and which side this phone had. */
+const MEMORY = 'offline-games.lobby.last';
+interface Memo extends Known {
+  /** The other phone had joined this one. */
+  host: boolean;
+  at: number;
+}
+function memos(): Memo[] {
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem(MEMORY) ?? '[]');
+    return Array.isArray(list) ? list.filter((m) => m && typeof m.id === 'string' && typeof m.name === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+function note(id: string, memo?: Memo) {
+  try {
+    const others = memos().filter((m) => m.id !== id);
+    // Whoever is with this phone now makes an older lobby on the other side out of date.
+    const list = memo ? [memo, ...others.filter((m) => m.host === memo.host && memo.host)] : others;
+    localStorage.setItem(MEMORY, JSON.stringify(list.slice(0, 3)));
+  } catch {
+    /* Then a reload needs a code. */
+  }
+}
+const mender = new Mender(
+  {
+    links: () =>
+      [...phones.values()].map((c) => ({
+        id: c.identity.id,
+        name: c.identity.name,
+        host: c.peer.role === 'host',
+        ready: c.ready,
+        silent: c.silent,
+      })),
+    welcome: (id) => trusted(id) && !farewell.has(id),
+    away: (id) => asleep.has(id),
+    role: (id) => memos().find((m) => m.id === id)?.host,
+    idle: () => document.hidden || pairing,
+    sound: () => soundRecovery.state,
+    find: (request) => recoverBySound(request),
+    options: () => introduction(ownName()),
+    adopt: (peer) => settle(peer),
+  },
+  changed,
+);
+const ownName = () => loadPlayerName().trim() || 'Player';
 
 class Connection {
   readonly port: MatchPort;
@@ -35,6 +90,21 @@ class Connection {
       !this.peer.remoteAway &&
       !this.peer.hidden &&
       this.channel?.readyState === 'open'
+    );
+  }
+  /**
+   * Messages should get through and do not. While the other phone is in another
+   * app that is normal, until the link below has given up.
+   */
+  get silent() {
+    const { peer } = this;
+    if (this.ready || peer.stopped || peer.hidden) return false;
+    if (!peer.remoteAway) return true;
+    const { pc } = peer;
+    return (
+      this.channel?.readyState !== 'open' ||
+      ['failed', 'closed'].includes(pc.connectionState) ||
+      ['failed', 'closed'].includes(pc.iceConnectionState)
     );
   }
   get status() {
@@ -81,7 +151,8 @@ class Connection {
           this.send({ type: 'present', route: this.port.route });
           updates.advertise(this);
         }
-      } else if (m.type.startsWith('update-')) updates.control(this, m);
+      } else if (m.type === 'leaving') farewell.add(this.identity.id);
+      else if (m.type.startsWith('update-')) updates.control(this, m);
       else this.port.control(m);
     }
   }
@@ -95,36 +166,90 @@ class Connection {
         if (peer.channel === dc && !peer.stopped) this.receive(e.data);
       });
     }
+    const { id, name } = this.identity;
+    if (peer.remoteAway) asleep.add(id);
     this.port.refresh(replaced);
     if (peer.stopped) {
-      phones.delete(this.identity.id);
-      problem = (peer.problem || 'Phone disconnected.') + ' Rejoin here with fresh codes or sound.';
       updates.remove(this);
+      // Another link to the same phone may have taken its place.
+      if (phones.get(id) !== this) return;
+      phones.delete(id);
+      problem = (peer.problem || 'Phone disconnected.') + ' Rejoin here with fresh codes or sound.';
+      if (farewell.has(id) || !trusted(id)) note(id);
+      else if (!this.left) mender.broke({ id, name });
     } else if (this.online !== this.ready || replaced) {
       this.online = this.ready;
       if (this.online) {
+        asleep.delete(id);
+        note(id, { id, name, host: peer.role === 'host', at: Date.now() });
         this.send({ type: 'hello', route: this.port.route });
         updates.connect(this);
       } else updates.remove(this);
     }
     changed();
   }
-  leave() {
+  private left = false;
+  /** This page goes away, or the player wants to end it. */
+  leave(forGood = false) {
+    this.left = true;
+    if (forGood) {
+      this.send({ type: 'leaving' });
+      farewell.add(this.identity.id);
+    } else {
+      const { id, name } = this.identity;
+      note(id, { id, name, host: this.peer.role === 'host', at: Date.now() });
+    }
     this.peer.close(true);
     this.refresh();
   }
+  /** A new link to the same phone takes over. */
+  replace() {
+    this.left = true;
+    this.peer.close();
+    this.refresh();
+  }
+}
+
+const introduction = (name: string): PairOptions => ({
+  local: { game: 'launcher-v1', client: String(loadPlayerId()), name, match: '', revision: 0 },
+  check(phone) {
+    if (phones.get(phone.id)?.ready) throw Error('This phone is already in the lobby.');
+  },
+  sound: (phone) => trusted(phone.id),
+});
+/** This phone proved who it is. It belongs to the lobby until one of the two leaves. */
+function settle(peer: PeerSession) {
+  start();
+  const id = peer.identity!.id;
+  farewell.delete(id);
+  asleep.delete(id);
+  const before = phones.get(id);
+  if (!before && phones.size >= 3) return peer.close(true);
+  const c = new Connection(peer);
+  phones.set(id, c);
+  problem = '';
+  peer.visibility(document.hidden);
+  c.refresh();
+  // The match on the old link ends only now, and finds the new one ready.
+  before?.replace();
 }
 
 function start() {
   if (lifetime) return;
   lifetime = new AbortController();
   const { signal } = lifetime;
-  onRevocation(signal, (id) => phones.get(id)?.leave());
+  onRevocation(signal, (id) => {
+    note(id);
+    phones.get(id)?.leave(true);
+  });
   const visibility = (hidden: boolean) => {
     for (const c of phones.values()) {
       c.peer.visibility(hidden);
       c.refresh();
     }
+    // Coming back is also a new reason to look for phones that are not there.
+    if (hidden) mender.look();
+    else mender.retry();
   };
   document.addEventListener('visibilitychange', () => visibility(document.hidden), { signal });
   window.addEventListener('pageshow', () => visibility(document.hidden), { signal });
@@ -144,27 +269,18 @@ export async function pairLobby(host: boolean, name: string, signal: AbortSignal
 /** Shows the pairing screen for one more phone. It then stays in the lobby, whatever game is open. */
 export async function addPhone(host: boolean, name: string, signal: AbortSignal) {
   if (pairing) throw Error('Pairing is already open.');
-  if (phones.size >= 3) throw Error('Three phones are connected already.');
+  if ([...phones.values()].filter((c) => c.ready).length >= 3) throw Error('Three phones are connected already.');
   start();
   pairing = true;
   problem = '';
   changed();
   try {
-    const peer = await pairWifi(host, signal, {
-      local: { game: 'launcher-v1', client: String(loadPlayerId()), name, match: '', revision: 0 },
-      check(phone) {
-        if (phones.has(phone.id)) throw Error('This phone is already in the lobby.');
-      },
-      sound: (phone) => trusted(phone.id),
-    });
+    const peer = await pairWifi(host, signal, introduction(name));
     if (signal.aborted || peer.stopped) {
       peer.close(true);
       throw Error('Pairing was interrupted. Try again.');
     }
-    const c = new Connection(peer);
-    phones.set(c.identity.id, c);
-    peer.visibility(document.hidden);
-    c.refresh();
+    settle(peer);
   } catch (error) {
     problem = error instanceof Error ? error.message : 'Could not pair this phone.';
     throw error;
@@ -175,8 +291,44 @@ export async function addPhone(host: boolean, name: string, signal: AbortSignal)
 }
 
 export function disconnect(id: string) {
-  phones.get(id)?.leave();
+  phones.get(id)?.leave(true);
 }
+/**
+ * A match that needs these phones. Whenever one of them is not connected, this
+ * phone looks for it by sound and shows both players what to do.
+ */
+export function keepTogether(host: boolean, who: () => readonly Known[], signal: AbortSignal) {
+  start();
+  mender.want({ host, phones: who }, signal);
+}
+/** Phones of the last lobby that are not connected now, if that was not long ago. */
+export const lately = (): readonly Known[] =>
+  memos().filter((m) => Date.now() - m.at < 12 * 3600e3 && !phones.has(m.id) && trusted(m.id) && !farewell.has(m.id));
+/** After a restart of this page the others are still looking for it. Joins in if the player ever allowed sound. */
+export function rejoin() {
+  if (soundRecovery.state !== 'off' && memos().some((m) => Date.now() - m.at < 5 * 60e3)) reunite();
+}
+/** The player wants the last lobby back. */
+export function reunite() {
+  start();
+  for (const phone of lately()) mender.broke(phone);
+  mender.retry();
+}
+export const mending = {
+  get status(): Mending | null {
+    return mender.status;
+  },
+  retry: () => mender.retry(),
+  skip: () => mender.skip(),
+  /** Call inside a tap, so that the browser may ask for the microphone. */
+  allow: () => soundRecovery.allow().finally(() => mender.retry()),
+};
+export function watchMending(signal: AbortSignal, show: (status: Mending | null) => void) {
+  const tell = () => show(mender.status);
+  changes.addEventListener('change', tell, { signal });
+  tell();
+}
+soundRecovery.subscribe(() => mender.look());
 export function watchLobby(
   signal: AbortSignal,
   render: (rows: Connection[], pending: boolean, note: string) => void,

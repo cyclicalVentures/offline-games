@@ -95,6 +95,7 @@ export class GuestSession implements BeltSession {
   static open(name: string, device: Device) {
     const session = new GuestSession(name, device);
     session.meet();
+    session.keep();
     return session;
   }
   /** Looks for the host among the linked phones for as long as there is no road to it. */
@@ -119,6 +120,13 @@ export class GuestSession implements BeltSession {
     });
   }
 
+  /** Without the host there is no match. */
+  private keep() {
+    const missed = () => (this.hostId && this.phase !== 'over' ? [{ id: this.hostId, name: this.hostName }] : []);
+    const stop = this.device.keep?.(false, missed);
+    if (stop) this.stops.push(stop);
+  }
+
   /** Opens the seat again after the page was closed. Unanswered orders are still here. */
   static async resume(match: string, name: string, device: Device) {
     const session = new GuestSession(name, device);
@@ -129,6 +137,7 @@ export class GuestSession implements BeltSession {
       throw error;
     }
     session.meet();
+    session.keep();
     session.update();
     return session;
   }

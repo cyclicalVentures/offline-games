@@ -76,4 +76,6 @@ export interface Device {
   pair(request: PairRequest): Promise<Line | null>;
   /** Looks for linked phones that open the same match, until the returned function is called. */
   meet(meeting: Meeting): () => void;
+  /** Brings these phones back whenever their link is gone, until the returned function is called. */
+  keep?(host: boolean, phones: () => readonly { id: string; name: string }[]): () => void;
 }
