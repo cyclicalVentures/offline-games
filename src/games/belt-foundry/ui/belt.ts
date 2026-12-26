@@ -44,6 +44,8 @@ import { Camera, distance, type Point } from './gestures';
 import { crew, drawBot } from './crew-art';
 import { coverageOn, drawCoverage } from './coverage';
 import { drawPaths, pathsOn } from './paths';
+import { Bolts } from './bolts';
+import { LEAST, drawDanger, drawDisc, rose } from './quasar';
 import { drawClearance, drawReach } from './reach';
 import { cellsIn, traceWedge } from './wedge';
 import { asteroid } from './rocks';
@@ -214,6 +216,7 @@ export class Belt {
   readonly resolution = new CanvasResolution();
   private deck = new DeckLayer();
   private bays = new BayChanges();
+  private bolts = new Bolts();
   private cameraKey: string;
   private centered = false;
   private offset: Point = { x: 0, y: 0 };
@@ -350,6 +353,26 @@ export class Belt {
     this.labels.push({ x, y, w });
     print(c, x, y, text, color, lettering.grid);
   }
+  /** Everybody knows where it is and how far its bolts go, long before they see one. */
+  private quasar(c: Pen, v: View, tick: number) {
+    const { quasar } = v.map;
+    if (!quasar) return;
+    const { cam } = this;
+    const at = cam.project(quasar),
+      size = Math.max(LEAST, quasar.radius * cam.scale),
+      r = quasar.reach * cam.scale;
+    drawDanger(c, at, r, cam.width, cam.height);
+    if (onScreen(cam, at, size)) drawDisc(c, at, size, tick);
+    // From far away there is no room for words inside.
+    if (r < 70) return this.tag(c, at, r, 'Quasar bolts', rose);
+    this.tag(c, at, size, 'Quasar', rose);
+    // On the ring, where it is nearest to the middle of the view, or at its top.
+    const { x, y } = cam.middle;
+    const far = distance(at, cam.middle);
+    const [u, w] = far < r / 2 ? [0, -1] : [(x - at.x) / far, (y - at.y) / far];
+    const p = { x: at.x + u * (r - 62 * Math.abs(u) - 12), y: at.y + w * (r - 20) };
+    if (p.x > 62 && p.x < cam.wide - 62 && p.y > 12 && p.y < cam.high - 12) print(c, p.x, p.y, 'Bolts reach this far', rose, lettering.grid);
+  }
   draw(state: SceneState, now: number) {
     const { cam, session } = this;
     const c = surface(this.el, cam, this.resolution.limit);
@@ -368,6 +391,7 @@ export class Belt {
       cam.center = this.centered ? toWorld(ship, selected.pivot, this.offset) : { x: ship.x, y: ship.y };
     }
     ground(c, cam, v);
+    this.quasar(c, v, tick);
     v.map.stations.forEach((station, i) => {
       const depot = cam.project(station),
         r = Math.max(7, station.radius * cam.scale);
@@ -569,5 +593,6 @@ export class Belt {
         drawBot(c, actor, p.x, p.y, px);
       }
     effects(c, cam, v, tick, pose);
+    this.bolts.draw(c, cam, v, tick, pose);
   }
 }

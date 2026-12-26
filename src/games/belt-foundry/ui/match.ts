@@ -22,12 +22,14 @@ export function replacement(previous: View, v: View) {
 }
 // Only the host's attack notice reveals who fired. A visible projectile
 // alone must never identify an unseen rival or disclose its position.
+// A bolt of the quasar is told the same way, after what a rival does.
 export function newAttack(previous: View, v: View) {
   if (v.result || v.feed === previous.feed) return;
-  const event = Object.entries(v.feed)
+  const fresh = Object.entries(v.feed)
     .reverse()
-    .find(([id, n]) => !previous.feed[+id] && n.code === 'attacked' && v.tick - n.tick < 5 * TICK_RATE);
-  return event?.[1];
+    .filter(([id, n]) => !previous.feed[+id] && v.tick - n.tick < 5 * TICK_RATE)
+    .map(([, n]) => n);
+  return fresh.find((n) => n.code === 'attacked') ?? fresh.find((n) => n.code === 'quasarHit');
 }
 function title(n: Notice, v?: View) {
   const { code } = n;
@@ -39,6 +41,10 @@ function title(n: Notice, v?: View) {
         (ship && ship.own ? ship.name : 'Your ship') +
         (rival ? ' attacked by ' + rival.name : ' under attack')
       );
+    }
+    case 'quasarHit': {
+      const ship = n.ship !== undefined && v?.ships[n.ship];
+      return (ship && ship.own ? ship.name : 'Your ship') + ' hit by a bolt from the quasar';
     }
     case 'relief':
       return 'Replacement ship arrived in your starting zone';
