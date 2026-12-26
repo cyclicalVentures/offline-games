@@ -1159,7 +1159,7 @@ export class Bridge {
       const winner = result.winners.map((i) => esc(v.corps[i].name)).join(' & ');
       return {
         title: winner ? winner + ' won' : 'Draw',
-        body: `<p>${words(result.reason)} · ${displayTime(result.tick)}</p>${project(v)}`,
+        body: `<p>${result.reason === 'project' ? 'Warp drive running' : words(result.reason)} · ${displayTime(result.tick)}</p>${project(v)}`,
         foot: button('exit', 'Return to title'),
       };
     }
@@ -1182,7 +1182,7 @@ export class Bridge {
         foot: button('exit', 'Save & exit', 'back'),
       };
     }
-    if (this.panel === 'race') return { title: 'Project race', body: project(v) };
+    if (this.panel === 'race') return { title: 'Race to a warp drive', body: project(v) };
     if (this.panel === 'alerts')
       return {
         title: 'Alerts',
@@ -1412,7 +1412,7 @@ export class Bridge {
       ${s && (!v.practice || this.mission?.made) ? '<button class="new-ship" aria-label="New Ship" data-do="newShip">' + icon('plus') + '<span>New Ship</span></button>' : ''}
       <span class="grow"></span>
       ${button('resources', 'Resources', 'cargo', 'plain')}
-      ${button('race', n + '/3', 'project', 'plain')}${tool('alerts', count ? count + ' alerts' : 'Alerts', 'bell', count ? 'warn' : 'plain')}
+      ${button('race', n + '/3', 'project', this.mission?.points === 'race' ? 'plain shown' : 'plain')}${tool('alerts', count ? count + ' alerts' : 'Alerts', 'bell', count ? 'warn' : 'plain')}
       ${this.busy ? '<span class="link-state" role="img" aria-label="Sending"><i></i></span>' : ''}`;
   }
   private actions(s?: OwnShipView) {
