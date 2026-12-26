@@ -1,16 +1,16 @@
 # Belt Foundry: what is left
 
-Kept up to date with every candidate. Last changed on 2026-12-26 with the 0.15.6 candidate.
+Kept up to date with every candidate. Last changed on 2026-12-26 with the 0.16.0 candidate.
 
 No real phone was used for any number here. Numbers for rules that are not published come from matches between rivals and from test ships without a screen.
 
 ## Published
 
-0.15.5 is live, signed `22688f3`. Its notes are in [candidate-0.15.5.md](candidate-0.15.5.md).
+0.15.6 is live, signed `72fcdd0`. Its notes are in [candidate-0.15.6.md](candidate-0.15.6.md).
 
-## 0.15.6, next small version
+## 0.16.0, the map release
 
-Built on the signed 0.15.5. Only screens: `RULES_VERSION` 23, `SCHEMA` 10 and `CONTRACT` 11 stay. See [candidate-0.15.6.md](candidate-0.15.6.md). Open: signature, signed build and update from 0.15.5, with whoever signs.
+Built on the signed 0.15.6. `RULES_VERSION` 25, `SCHEMA` 11, `CONTRACT` 11. See [candidate-0.16.0.md](candidate-0.16.0.md). Open: signature, signed build and update from 0.15.6, with whoever signs.
 
 ## Next, in this order
 
@@ -18,10 +18,11 @@ Kenneth, 2026-12-26: the map comes first, with a basic balance only. Deeper bala
 
 | Version | What | State |
 |---|---|---|
-| 0.16.0 | Smaller map and protected zones, richer middle with more rock, two stations, quasar, Drill II, better power core, larger Fabricators II and III, Power Assembly, 24 cores for the warp core, time to change a recipe, stronger rivals. Bots use airlocks only where no corridor leads. A stranded ship no longer blocks its company | Joined on one branch, being checked |
-| after it | The end of a match over the whole screen: winner, ships, goods, trade, fights | Built and checked on its own branch |
-| after it | An abandoned ship can be taken over by a bot, by anybody | Built, checks not complete |
-| later | Freighters between the stations, neutral factories, market makers, deeper balance | Begun |
+| next | The end of a match over the whole screen: winner, ships, goods, trade, fights | Built and checked on `belt-foundry/match-summary`, has to be joined with 0.16.0 |
+| next | An abandoned ship can be taken over by a bot, by anybody | Built on `belt-foundry/claim-wrecks`, has to be joined, checks not complete |
+| next | Length of matches: back to about 30 to 45 minutes. More use for a second and third Fabricator III. Rivals that also use the middle | Measured in 0.16.0, nothing tried yet |
+| later | One order book for both stations, neutral freighters bring bought goods to the one you choose | Half written on `belt-foundry/freight`, not tested |
+| later | Neutral factories, market makers | Begun |
 
 ## Small things for a later version
 
@@ -33,7 +34,7 @@ Kenneth, 2026-12-26: the map comes first, with a basic balance only. Deeper bala
 
 ## Balance version, separate from the small ones
 
-`SCHEMA` 11. The way to win stays as it is. This table is from before the last decisions and is brought up to date with 0.16.0.
+The way to win stays as it is. **This table is from before 0.16.0.** What was decided and measured since then is in [candidate-0.16.0.md](candidate-0.16.0.md), [map-0.16.md](map-0.16.md) and [balance-economy.md](balance-economy.md). It is kept for its measurements.
 
 | Part | Decided | Measured so far | Still open |
 |---|---|---|---|
