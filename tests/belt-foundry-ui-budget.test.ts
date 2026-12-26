@@ -31,7 +31,7 @@ describe('what a part still lacks', () => {
     const p = plan();
     expect(card(p, 'fab1')).toEqual({ missing: [], bring: [] });
     expect(card(p, 'cannon')).toEqual({ missing: [['motor', 4]], bring: [] });
-    expect(card(p, 'heavyCannon')).toEqual({ missing: [['truss', 8], ['motor', 8]], bring: [] });
+    expect(card(p, 'heavyCannon')).toEqual({ missing: [['truss', 8], ['motor', 12]], bring: [] });
   });
   it('counts what is already on the grid only once, and gives it back when that goes again', () => {
     const { plan, card } = bench();

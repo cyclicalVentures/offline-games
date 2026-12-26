@@ -22,6 +22,7 @@ import { pick } from './picker';
 import { contents, words } from './presentation';
 import { hidden } from './cutaway';
 import { cells, label } from './inspection';
+import { distance } from './gestures';
 import { objective } from './lesson';
 
 export const owned = (v: View) =>
@@ -30,8 +31,9 @@ export const ready = (s: OwnShipView) =>
   !s.derelict && s.activity !== 'foundation' && Object.values(s.modules).some((m) => MODULES[m.type].thrust);
 export const weapon = (s: OwnShipView) =>
   Object.values(s.modules).some((m) => MODULES[m.type].weapon && m.type !== 'interceptor');
+export const stanceTabs = (s: OwnShipView) => tabs('stance', { attack: 'Auto', defend: 'Defend', hold: 'Hold' }, s.stance);
 export const stances = (s: OwnShipView) =>
-  tabs('stance', { attack: 'Auto', defend: 'Defend', hold: 'Hold' }, s.stance) +
+  stanceTabs(s) +
   '<p>' +
   {
     attack: 'Auto engages nearby rivals.',
@@ -86,6 +88,28 @@ export class Contact {
     );
   }
 }
+/** Rival ships this one can attack now, the nearest first. Without any, `problem` says what is in the way. */
+export function rivalsFor(v: View, id: number) {
+  const s = v.ships[id];
+  const near = Object.entries(v.ships)
+    .filter(([, t]) => !t.own)
+    .sort(([, a], [, b]) => distance(s, a) - distance(s, b));
+  const open: number[] = [];
+  let problem = near.length ? '' : 'No rival ship in sight. Fly closer to one.';
+  for (const [key, t] of near) {
+    const contact = new Contact(+key, t.sighting, id);
+    [contact.module] = targetsOn(v, +key);
+    const { problem: why, order } = contact.review(v, id);
+    if (order) open.push(+key);
+    problem ||= why;
+  }
+  return { open, problem: open.length ? '' : problem };
+}
+/** The room this ship has orders to attack. */
+export const aimedAt = (s: OwnShipView) => {
+  const w = s.route.find((w) => w.kind === 'attack');
+  return w && w.target !== null && w.module !== undefined ? { ship: w.target, module: w.module } : undefined;
+};
 export function project(v: View) {
   return (
     `<p>${objective}</p>` +

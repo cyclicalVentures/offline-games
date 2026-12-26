@@ -130,6 +130,20 @@ const observe = {
       };
     });
   },
+  /** The nearest rival ship in sight, with every room where it is on the screen now, and pixels to a cell. */
+  get rival() {
+    const own = game.ship!;
+    const [entry] = Object.entries(game.view.ships)
+      .filter(([, s]) => !s.own)
+      .sort(([, a], [, b]) => Math.hypot(a.x - own.x, a.y - own.y) - Math.hypot(b.x - own.x, b.y - own.y));
+    if (!entry) return;
+    const [id, s] = entry;
+    const rooms = Object.entries(s.modules).map(([id, m]) => {
+      const { x, y, w, h } = boxOf(m);
+      return { id: +id, type: m.type, ...screen('map', game.scene.cam.project(toWorld(s, s.pivot, { x: (x + w / 2) * CELL, y: (y + h / 2) * CELL }))) };
+    });
+    return { id: +id, px: this.cellSize, rooms };
+  },
   get focus() {
     const { focus } = game.state;
     return focus?.kind === 'ship' ? focus : undefined;

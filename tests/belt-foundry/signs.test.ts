@@ -106,10 +106,10 @@ describe('why a module comes or goes', () => {
     const scene = new Scene();
     const hull = scene.hull();
     scene.give(hull, { steel: 60 });
-    const plate = scene.part(hull, 'plating');
+    const plate = scene.part(hull, 'wedge');
     scene.refit(hull, (d) => [...d.filter((m) => m.id !== plate.id), { ...at('plating', -2, 3), id: null }]);
     let view = scene.view();
-    expect(events(view, 'removed')).toEqual([expect.objectContaining({ module: plate.id, type: 'plating', x: plate.x, y: plate.y, tick: view.tick })]);
+    expect(events(view, 'removed')).toEqual([expect.objectContaining({ module: plate.id, type: 'wedge', x: plate.x, y: plate.y, tick: view.tick })]);
     const [built] = events(view, 'built');
     expect(scene.own(hull).modules[built.module]).toMatchObject({ type: 'plating', x: built.x, y: built.y });
     const fresh = hull.parts.find((p) => p.id === built.module)!;

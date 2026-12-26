@@ -192,7 +192,7 @@ describe('mining', () => {
     const { hull, rock } = rockAhead(scene, 7, 0.5);
     scene.give(hull, { steel: 30, wire: 10 });
     const answer = scene.refit(hull, (d) => [
-      ...d.filter((m) => !(m.type === 'wedge' && m.x === 1)),
+      ...d.filter((m) => m.type !== 'beam'),
       { id: null, ...at('corridor', 1, -2) },
       { id: null, ...at('drill', 2, -3) },
     ]);

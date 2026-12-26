@@ -28,6 +28,7 @@ import {
   isGood,
   isRaw,
   RECIPES,
+  targetsOn,
 } from '../shared';
 import { button, esc, fmt, icon, tool } from './icons';
 import { coverageOn, switchCoverage } from './coverage';
@@ -43,7 +44,7 @@ import { sheet, step, stepper, tabs, type SheetData } from './widgets';
 import { Picker, freshMenus, pick } from './picker';
 import { ask } from './ask';
 import { message, newAttack, noticeText, reliefTime, replacement } from './match';
-import { Contact, Haul, owned, project, ready, stances, transfers, weapon } from './controls';
+import { Contact, Haul, aimedAt, owned, project, ready, rivalsFor, stances, stanceTabs, transfers, weapon } from './controls';
 import {
   cells,
   bots,
@@ -76,6 +77,8 @@ export class Bridge {
   private panel = '';
   private collapsed = false;
   private moving = false;
+  /** The room that was just tapped, until the host has answered. */
+  private marking?: { ship: number; module: number };
   private editor?: Editor;
   private positioning = false;
   private market = new Exchange();
@@ -186,6 +189,7 @@ export class Bridge {
       },
       () => {
         this.state.follow = false;
+        this.state.watch = undefined;
         this.draw();
       },
       (a, b) => {
@@ -193,7 +197,7 @@ export class Bridge {
         this.draw();
       },
       (mode, a, b) => {
-        if (mode === 'pan') this.pick(this.scene.pick(a));
+        if (mode === 'pan') this.attacking ? this.strike(this.scene.pick(a)) : this.pick(this.scene.pick(a));
         else if (this.moving) this.fly(course(a, b));
         else this.state.goal = course(a, b);
         this.render();
@@ -261,7 +265,7 @@ export class Bridge {
           this.run(
             this.panel
               ? 'close'
-              : this.moving || this.positioning
+              : this.moving || this.attacking || this.positioning
                 ? 'cancel'
                 : this.floor
                   ? 'leaveMarket'
@@ -282,6 +286,7 @@ export class Bridge {
         if (e.target === surface && e.key.startsWith('Arrow')) {
           e.preventDefault();
           this.state.follow = false;
+          this.state.watch = undefined;
           cam.center.x += (({ ArrowRight: 1, ArrowLeft: -1 }[e.key] ?? 0) * 60) / cam.scale;
           cam.center.y += (({ ArrowDown: 1, ArrowUp: -1 }[e.key] ?? 0) * 60) / cam.scale;
           this.draw();
@@ -352,6 +357,7 @@ export class Bridge {
         this.state.focus = undefined;
         this.state.goal = undefined;
         this.moving = false;
+        this.sheathe();
       }
     }
     if (arrival?.ship !== undefined) {
@@ -393,6 +399,7 @@ export class Bridge {
   private draw(now = performance.now()) {
     if (!this.floor && (!this.editor || this.positioning)) {
       const state = this.state;
+      state.mark = this.marking ?? (this.ship && aimedAt(this.ship));
       if (this.mission?.focus && !this.panel && this.ship) {
         const item = Object.entries(this.ship.modules).find(([, m]) => m.type === this.mission?.focus);
         if (item) state.focus = { kind: 'ship', id: this.id, module: Number(item[0]) };
@@ -483,6 +490,66 @@ export class Bridge {
       .send({ type: 'move', ship, ...goal, queue: state.queue })
       .then((receipt) => settle(message(receipt)), (error) => settle(String(error)));
   }
+  private get attacking() {
+    return !!this.state.aiming;
+  }
+  /** Choosing what to attack: from here a tap on a room of a rival ship is the order. */
+  private takeAim(s: OwnShipView) {
+    const { state, view: v } = this;
+    this.pointers.cancel();
+    this.panel = '';
+    this.moving = false;
+    state.goal = undefined;
+    state.focus = undefined;
+    state.follow = false;
+    state.aiming = true;
+    const { open } = rivalsFor(v, this.id);
+    // The one it attacks already, or the nearest. A ship that is in view and large enough stays where it is.
+    const ordered = aimedAt(s)?.ship;
+    const [first] = ordered !== undefined && open.includes(ordered) ? [ordered] : open;
+    if (first !== undefined && !open.some((id) => this.scene.reachable(v.ships[id]))) this.approach(first);
+  }
+  private approach(id: number) {
+    this.scene.close(this.view.ships[id]);
+    this.state.watch = id;
+  }
+  private sheathe() {
+    this.state.aiming = false;
+    this.state.watch = undefined;
+  }
+  /** A tap while choosing. Only a room of a rival ship is an order. Anything else says what to do and changes nothing. */
+  private strike(hit?: Picked) {
+    const { view: v, id: ship, session } = this;
+    if (session.pause) {
+      this.peeking = false;
+      return;
+    }
+    const { id: target, module } = hit?.kind === 'ship' ? hit : { id: -1 };
+    const t = v.ships[target];
+    if (!t || t.own) return this.toast(rivalsFor(v, ship).problem || 'Tap a room of a rival ship.');
+    const contact = new Contact(target, t.sighting, ship);
+    // Between the rooms or from too far away to tell them apart: why not this ship, or a closer look at it.
+    contact.module = module ?? targetsOn(v, target)[0];
+    const { problem, order } = contact.review(v, ship);
+    if (!order) return this.toast(problem);
+    if (module === undefined) {
+      this.approach(target);
+      return this.toast('Now tap a room.');
+    }
+    const mark = { ship: target, module };
+    const { type } = t.modules[module];
+    this.sheathe();
+    // Shown at once, and from the next view on because the ship has the order.
+    this.marking = mark;
+    const settle = (note: string) => {
+      if (this.signal.aborted) return;
+      if (this.marking === mark) this.marking = undefined;
+      this.toast(note === 'Order confirmed' ? `Attacking ${t.name} · ${MODULES[type].name}` : note);
+      this.refresh();
+    };
+    // Like a course, this does not wait for earlier orders. In a fight the newest one counts.
+    void session.send(order).then((receipt) => settle(message(receipt)), (error) => settle(String(error)));
+  }
   private choose(id: number) {
     const s = this.view.ships[id];
     if (!s?.own) return;
@@ -493,6 +560,7 @@ export class Bridge {
     this.state.goal = undefined;
     this.state.queue = false;
     this.moving = false;
+    this.sheathe();
     this.contact = undefined;
     this.collapsed = false;
     this.scene.fit(s);
@@ -532,6 +600,7 @@ export class Bridge {
     if (!this.ship) return;
     this.panel = '';
     this.moving = false;
+    this.sheathe();
     this.pointers.cancel();
     this.query('.toast').textContent = '';
     const target = this.query('.workshop');
@@ -730,6 +799,7 @@ export class Bridge {
     const done = () => {
       this.panel = '';
       this.moving = false;
+      this.sheathe();
       state.goal = undefined;
     };
     if (key === 'inc' || key === 'dec') {
@@ -852,9 +922,13 @@ export class Bridge {
         case 'move':
           this.pointers.cancel();
           this.panel = '';
+          this.sheathe();
           this.moving = true;
           state.follow = false;
           state.goal = undefined;
+          break;
+        case 'takeAim':
+          this.takeAim(s);
           break;
         case 'queue':
           state.queue = !state.queue;
@@ -1348,6 +1422,11 @@ export class Bridge {
           : button('queue', 'Queue', 'route', this.state.queue ? 'active' : '') +
             (this.state.queue && s.route.length ? button('pop', 'Undo', 'undo') : '')
       }`;
+    if (this.attacking)
+      return `
+      ${button('cancel', 'Cancel', 'close')}
+      <span class="instruction">${esc(rivalsFor(this.view, this.id).problem || 'Tap a room to attack')}</span>
+      ${stanceTabs(s)}`;
     if (this.collapsed) return tool('collapse', 'Show ship controls', 'ship');
     const drills = Object.values(s.modules).filter((m) => m.type === 'drill');
     const activity =
@@ -1358,6 +1437,7 @@ export class Bridge {
     return `${tool('collapse', 'Hide ship controls', 'back', 'plain')}
       <button data-do="systems" class="systems"><b>Systems</b><small>${activity} · ${s.crew.staffed}/${s.crew.posts} posts</small></button>
       ${relief || button('move', 'Move', 'move', 'go', !ready(s))}
+      ${weapon(s) ? button('takeAim', 'Attack', 'aim', 'fire' + (aimedAt(s) ? ' active' : ''), s.derelict || s.activity === 'foundation') : ''}
       ${!s.still || s.route.length ? button('stop', 'Stop', 'pause', 'danger') : ''}
       ${button(queued ? 'construction' : 'build', queued ? queued + ' planned' : 'Build', 'build', queued ? 'warn' : '')}
       ${button('cargo', 'Cargo', 'cargo')}
@@ -1380,7 +1460,7 @@ export class Bridge {
     paint(coach, this.mission && s ? this.mission.html(s, editing) : '');
     this.query('.console').classList.toggle('training', !!this.mission);
     // Without the bar the map has the whole height.
-    this.query('.console').classList.toggle('slim', this.collapsed && !this.moving && !positioning && !editing && !open);
+    this.query('.console').classList.toggle('slim', this.collapsed && !this.moving && !this.attacking && !positioning && !editing && !open);
     if (editing) e.refresh(this.view, this.busy);
     else if (open)
       // Lessons are about the ship. The market comes with a real match.
@@ -1400,7 +1480,7 @@ export class Bridge {
       const stores = this.query('.stores');
       paint(stores, this.stores.html(this.view, performance.now(), stores.matches(':active')));
       const actions = this.query('.orders');
-      const slim = this.collapsed && !this.moving && !positioning;
+      const slim = this.collapsed && !this.moving && !this.attacking && !positioning;
       actions.classList.toggle('collapsed', slim);
       paint(actions, this.actions(s));
       const walks = !!s && !positioning && pathsOn();
@@ -1425,7 +1505,7 @@ export class Bridge {
     classList.toggle('inspecting', !!data && !editing && !open);
     classList.toggle('broad', !!data?.wide);
     classList.toggle('stocktaking', !!open);
-    classList.toggle('steering', (this.moving || positioning) && !data);
+    classList.toggle('steering', (this.moving || this.attacking || positioning) && !data);
     this.picker.render();
     this.draw();
   }

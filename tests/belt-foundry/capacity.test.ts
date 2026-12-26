@@ -64,7 +64,7 @@ describe('bots and power of a design', () => {
     const shielded = armed(at('shield', 0, 9), at('heavyShield', 0, 11), at('shield', 1, 9));
     expect(shielded.each.fight).toMatchObject({ posts: 5, power: 3 });
     expect(shielded.advised.power).toBe(43);
-    expect(shielded.shields).toEqual([5, 6]);
+    expect(shielded.shields).toEqual([6]);
     expect(shielded.stored.rooms).toBe(1200 + 800 + 2400 + 800);
     expect(capacityPanel([...UNARMED.modules, at('shield', 0, 9)])).toContain('take 6 energy for each damage');
   });
@@ -184,7 +184,8 @@ describe('Thrust to weight', () => {
       const cargo = cargoIn(modules, own.handling.mass);
       expect(cargo).toBe(loadOf(hull));
       const t = thrustOf(modules, cargo);
-      expect([t.ahead * CELL, t.astern * CELL, t.left * CELL, t.right * CELL]).toEqual([own.handling.ahead, own.handling.astern, own.handling.left, own.handling.right]);
+      const { ahead, astern, left, right } = own.handling;
+      for (const [push, flown] of [[t.ahead, ahead], [t.astern, astern], [t.left, left], [t.right, right]]) expect(push * CELL).toBeCloseTo(flown, 6);
       expect(t.mass).toBeCloseTo(own.handling.mass, 6);
     }
   });

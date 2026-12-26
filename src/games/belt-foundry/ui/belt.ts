@@ -5,6 +5,7 @@ import {
   pileAt,
   BOT_RANGE,
   boundsOf,
+  boxOf,
   toWorld,
   pivotOf,
   type Placed,
@@ -63,6 +64,12 @@ export interface SceneState {
   blueprintName?: string;
   queue: boolean;
   follow: boolean;
+  /** Choosing what to attack: every room of a rival ship shows that it can be tapped. */
+  aiming?: boolean;
+  /** The rival ship that stays in the middle meanwhile. */
+  watch?: number;
+  /** The room under attack. */
+  mark?: { ship: number; module: number };
 }
 const TAU = Math.PI * 2;
 function ring(c: Pen, p: Point, r: number, color: string, fill?: string) {
@@ -178,6 +185,27 @@ export function roomAt(s: ShipView, pose: Pose, p: Point) {
   return hit ? +hit[0] : undefined;
 }
 
+/** Pixels to a cell from which a finger finds single rooms. */
+const TAP = 13;
+/** Over the room that a ship has orders to attack. */
+function crosshair(c: Pen, m: Placed, px: number, among: readonly Placed[]) {
+  const { x, y, w, h } = boxOf(m);
+  outline(c, m, px, coral, false, among);
+  const p = { x: (x + w / 2) * px, y: (y + h / 2) * px },
+    r = clamp((Math.min(w, h) * px) / 2, 7, 22);
+  for (const [color, width] of [['#1a0d12', 4.5], [coral, 2]] as const) {
+    c.strokeStyle = color;
+    c.lineWidth = width;
+    c.beginPath();
+    c.arc(p.x, p.y, r * 0.6, 0, TAU);
+    for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+      c.moveTo(p.x + dx * r * 0.35, p.y + dy * r * 0.35);
+      c.lineTo(p.x + dx * r, p.y + dy * r);
+    }
+    c.stroke();
+  }
+}
+
 export class Belt {
   readonly cam = new Camera();
   private hits: { p: Point; r: number; pick: Picked; pose?: Pose }[] = [];
@@ -260,6 +288,17 @@ export class Belt {
     );
     cam.scale = clamp(size / CELL, cam.min, cam.max);
   }
+  /** Whether a finger can find the rooms of this ship on the screen as it is. */
+  reachable(s: ShipView) {
+    const { x, y } = this.cam.project(s);
+    return this.cam.scale * CELL > TAP && x > 0 && x < this.cam.wide && y > 0 && y < this.cam.high;
+  }
+  /** Brings a ship so close that a finger finds its rooms, even one that is larger than the screen. */
+  close(s: ShipView) {
+    this.fit(s);
+    this.centered = false;
+    this.cam.scale = Math.max(this.cam.scale, (TAP + 5) / CELL);
+  }
   /** Fit the working side of a rock and the hull, including the EVA path. */
   frameWork(s: ShipView, rock: Point & { radius: number }) {
     const { cam } = this;
@@ -284,7 +323,7 @@ export class Belt {
     for (const h of this.hits) {
       const d = distance(p, h.p);
       if (d > Math.max(22, h.r)) continue;
-      if (h.pick.kind === 'ship' && h.pose && v.ships[h.pick.id] && this.cam.scale * CELL > 13) {
+      if (h.pick.kind === 'ship' && h.pose && v.ships[h.pick.id] && this.cam.scale * CELL > TAP) {
         const module = roomAt(v.ships[h.pick.id], h.pose, this.cam.world(p));
         if (module !== undefined) return { ...h.pick, module };
         if (d > 22) continue;
@@ -321,7 +360,9 @@ export class Belt {
     this.bays.sample(v);
     const selected = v.ships[state.ship];
     const pilot = selected?.own ? selected : undefined;
-    if (selected && state.follow) {
+    const watched = state.watch === undefined ? undefined : v.ships[state.watch];
+    if (watched) cam.center = toWorld(pose(state.watch!), watched.pivot, this.offset);
+    else if (selected && state.follow) {
       const ship = pose(state.ship);
       cam.center = this.centered ? toWorld(ship, selected.pivot, this.offset) : { x: ship.x, y: ship.y };
     }
@@ -504,6 +545,9 @@ export class Belt {
         if (picked && ship.own) drawReach(c, picked, px, MODULES[picked.type].shield ? frost : brass, angle);
         if (picked && ship.own) drawClearance(c, picked, px, pieces);
         if (px >= 6 && picked) outline(c, picked, px, brass, false, pieces);
+        if (state.aiming && !ship.own && px > TAP) for (const m of pieces) outline(c, m, px, coral, true, pieces);
+        const target = state.mark?.ship === id ? ship.modules[state.mark.module] : undefined;
+        if (target) crosshair(c, target, px, pieces);
         if (px >= 10)
           for (const actor of aboard) {
             const { b } = actor;
