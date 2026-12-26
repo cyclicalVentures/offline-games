@@ -128,6 +128,7 @@ describe('the pairing screen', () => {
     ] as const) {
       const { phones } = friends(['host', 'guest'], { seed }, hosts && [...hosts]);
       const [host, guest] = phones;
+      host.older = true;
       const pair = await pass(
         Promise.all(oldHost ? [host.pairOld(true), guest.pair(false)] : [host.pair(true), guest.pairOld(false)]),
       );
@@ -138,6 +139,7 @@ describe('the pairing screen', () => {
     for (let seed = 1; seed <= 6; seed++) {
       const { phones } = friends(['host', 'guest'], { seed, loss: 0.14 });
       const [host, guest] = phones;
+      host.older = true;
       linked(
         await pass(
           Promise.all(old ? [host.pairOld(true, 9), guest.pair(false)] : [host.pair(true), guest.pairOld(false, 9)]),

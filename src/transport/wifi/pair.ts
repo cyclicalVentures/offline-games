@@ -43,7 +43,8 @@ export async function pairWifi(
   const heard = el('[data-heard]'),
     bar = el('.ll-pair-progress');
   // Only phones that met before can find each other by sound.
-  const known = options?.sound ? phones().flatMap((p) => (trusted(p.id) ? [p.id] : [])) : [];
+  const friends = options?.sound ? phones().filter((p) => trusted(p.id)) : [];
+  const known = friends.map((p) => p.id);
   let acoustic = false,
     caller: string | undefined,
     sound: AbortController | undefined,
@@ -169,7 +170,7 @@ export async function pairWifi(
         if (tapped) soundWasAllowed();
         limit = setTimeout(() => attempt.abort(Error('No phone answered by sound.')), 180000);
         const me = (await deviceKey()).id;
-        const talk: Talk = { turns: new Turns(ear.link, attempt.signal), me, known, show: tell };
+        const talk: Talk = { turns: new Turns(ear.link, attempt.signal), me, known, older: friends.some((p) => !p.sound), show: tell };
         const prepared = () => {
           if (!peer?.code) throw Error(peer?.problem || 'Could not prepare the Wi-Fi link.');
           return { id: peer.id, code: peer.code, description: peer.pc.localDescription! };

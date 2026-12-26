@@ -17,6 +17,12 @@ const conditions: [string, RoomOptions, number][] = [
 ];
 type People = ReturnType<typeof friends>['phones'];
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** The second player taps somewhat later than the first. The time counts from that tap. */
+const second = new WeakMap<object, number>();
+async function later(host: People[0]) {
+  await wait(700 + 5000 * host.room.random());
+  second.set(host, Date.now());
+}
 const lines: string[] = [];
 async function time(name: string, condition: (typeof conditions)[0], names: string[], go: (p: People) => Promise<unknown>) {
   const [about, options, share] = condition;
@@ -31,7 +37,7 @@ async function time(name: string, condition: (typeof conditions)[0], names: stri
         const start = Date.now();
         try {
           await go(phones);
-          results.push((Date.now() - start) / 1000);
+          results.push((Date.now() - (second.get(phones[0]) ?? start)) / 1000);
         } catch {
           failed++;
         }
@@ -60,29 +66,36 @@ describe.runIf(runs)('times', () => {
     // From the second tap to a link. The old order: guest first, then host. A failure means both tap again.
     const old = (tries: number) => async ([host, guest]: People) => {
       const g = guest.pairOld(false, tries);
-      await wait(1000);
+      await later(host);
       await Promise.all([g, host.pairOld(true, tries)]);
     };
     it.each([
       ['0.10.0 both, one try', old(1)],
       ['new both, guest first', async ([h, g]: People) => {
         const a = g.pair(false);
-        await wait(1000);
+        await later(h);
         await Promise.all([a, h.pair(true)]);
       }],
       ['new both, host first', async ([h, g]: People) => {
         const a = h.pair(true);
-        await wait(1000);
+        await later(h);
+        await Promise.all([a, g.pair(false)]);
+      }],
+      ['new both, host first, one of its friends may be on 0.10.0', async ([h, g]: People) => {
+        h.older = true;
+        const a = h.pair(true);
+        await later(h);
         await Promise.all([a, g.pair(false)]);
       }],
       ['0.10.0 host, new guest', async ([h, g]: People) => {
         const a = g.pair(false);
-        await wait(1000);
+        await later(h);
         await Promise.all([a, h.pairOld(true, 5)]);
       }],
       ['new host, 0.10.0 guest', async ([h, g]: People) => {
+        h.older = true;
         const a = g.pairOld(false, 5);
-        await wait(1000);
+        await later(h);
         await Promise.all([a, h.pair(true)]);
       }],
     ] as const)(`%s, ${condition[0]}`, (name, go) => time(name, condition, ['host', 'guest'], go), 900000);
