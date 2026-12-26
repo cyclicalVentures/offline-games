@@ -86,8 +86,8 @@ it('quotes full market depth in cents until the explicit total budget is exhaust
   expect(market.ticket(item, 60, 8)).not.toContain('Cap each');
 });
 
-import { choked, boxOf, MODULES } from '../src/games/belt-foundry/shared';
-import { intersects, shift, touched } from '../src/games/belt-foundry/ui/plan';
+import { choked, boxOf, inspect, MODULES, STARTER, type ModuleType } from '../src/games/belt-foundry/shared';
+import { intersects, shift, suggested, touched, withinGrid } from '../src/games/belt-foundry/ui/plan';
 
 describe('painting', () => {
   const start: Piece[] = [{ type: 'corridor', id: 1, x: 0, y: 0, rot: 0 }];
@@ -194,5 +194,42 @@ describe('moving several rooms', () => {
     expect(touched(ship, { x: -0.5, y: -0.5 }, { x: 0.4, y: 0.4 })).toEqual([ship[0], ...ship.filter((p) => p.id === 4 && boxOf(p).x + boxOf(p).w > -0.5)]);
     expect(touched(ship, { x: 40, y: 40 }, { x: -40, y: -40 })).toEqual(ship);
     expect(touched(ship, { x: 10, y: 10 }, { x: 12, y: 12 })).toEqual([]);
+  });
+});
+
+describe('the spot that is suggested for a new room', () => {
+  /** Judges the whole design again for every place, as it was done until 0.15.0. */
+  const slowly = (type: ModuleType, list: Piece[]): Piece => {
+    const { bounds: b, issues } = inspect(list);
+    const options: { m: Piece; score: number }[] = [];
+    for (const rot of [0, 1, 3, 2] as const) {
+      const { w, h } = boxOf({ type, x: 0, y: 0, rot });
+      for (let x = b.x - w; x <= b.x + b.w; x++)
+        for (let y = b.y - h; y <= b.y + b.h; y++) {
+          const m = { type, x, y, rot };
+          if (!withinGrid(m) || list.some((p) => intersects(m, p))) continue;
+          options.push({ m, score: Math.hypot(x + w / 2 - b.x - b.w / 2, y + h / 2 - b.y - b.h / 2) + rot * 0.05 });
+        }
+    }
+    options.sort((p, q) => p.score - q.score);
+    return options.slice(0, 160).find((o) => inspect([...list, o.m]).issues.length <= issues.length)?.m ?? options[0].m;
+  };
+  it('is the same as with judging every place, also in loose and broken designs', () => {
+    let seed = 5;
+    const roll = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const types = Object.keys(MODULES) as ModuleType[];
+    for (let round = 0; round < 45; round++) {
+      // The first ship with some rooms gone, some more put anywhere, and sometimes nearly nothing.
+      const list: Piece[] = STARTER.modules.filter(() => roll(round % 3 ? 9 : 2) > 0).map((m) => ({ ...m }));
+      for (let i = roll(14); i > 0; i--) {
+        const m: Piece = { type: types[roll(types.length)], x: roll(18) - 9, y: roll(12) - 6, rot: roll(4) as 0 };
+        if (!list.some((p) => intersects(p, m))) list.push(m);
+      }
+      if (!list.length) continue;
+      for (let i = 0; i < 5; i++) {
+        const type = types[roll(types.length)];
+        expect([round, type, suggested(type, list)]).toEqual([round, type, slowly(type, list)]);
+      }
+    }
   });
 });
