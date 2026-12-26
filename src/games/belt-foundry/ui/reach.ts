@@ -1,5 +1,5 @@
 import { ALL_ROUND, MODULES, boxOf, frontOf, reachOf, toRadians, type Placed } from '../shared';
-import { STRIP } from './coverage';
+import { stripOf } from './coverage';
 import { cellsIn } from './wedge';
 import { brass, coral, deckFont, frost, ink, mint, lettering, print, type Pen } from './atlas';
 
@@ -75,8 +75,8 @@ export function drawReach(c: Pen, m: Placed, s: number, turn = 0) {
   c.save();
   c.translate(from.x * s, from.y * s);
   if (MODULES[m.type].shield) {
-    drawFront(c, far, near, a, b, s);
-    tell(c, `Stops shots at its front edge · ${wide}`, near, frost, turn);
+    drawFront(c, far, near, a, b, s, stripOf({ reaches: [{ ...reach, from: { x: 0, y: 0 } }] }));
+    tell(c, `Front edge · ${wide}`, near, frost, turn);
   } else {
     drawSweep(c, far, near, a, b, all);
     tell(c, all ? `${radius} cells` : `${wide} · ${radius} cells`, near, brass, turn);
@@ -87,15 +87,13 @@ export function drawReach(c: Pen, m: Placed, s: number, turn = 0) {
  * A shield is only the curve in front of it: no lines at the sides, because nothing is stopped there. The
  * faint strip lies on the safe side, and the dots lead from the module to the middle of its edge.
  */
-function drawFront(c: Pen, far: number, near: number, a: number, b: number, s: number) {
+function drawFront(c: Pen, far: number, near: number, a: number, b: number, s: number, strip: Path2D) {
   c.lineCap = 'round';
-  const deep = Math.min(far, STRIP * s);
-  c.beginPath();
-  c.arc(0, 0, far, a, b);
-  c.arc(0, 0, far - deep, b, a, true);
-  c.closePath();
-  c.fillStyle = frost + '1c';
-  c.fill();
+  c.save();
+  c.scale(s, s);
+  c.fillStyle = frost + '24';
+  c.fill(strip);
+  c.restore();
   for (const [width, paint] of [
     [7, ink],
     [3.5, frost],
@@ -108,7 +106,7 @@ function drawFront(c: Pen, far: number, near: number, a: number, b: number, s: n
   }
   const middle = (a + b) / 2;
   const [x, y] = [Math.cos(middle), Math.sin(middle)];
-  if (far - deep <= near) return;
+  if (far < near * 1.3) return;
   c.setLineDash([1, 7]);
   c.lineWidth = 2.5;
   c.strokeStyle = frost + 'b0';

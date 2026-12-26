@@ -160,15 +160,20 @@ const LOOK: Record<Kind, { color: string; wide: number; dash?: number[] }> = {
   shield: { color: frost, wide: 3 },
   sight: { color: '#c9d6ec', wide: 1.1, dash: [1.5, 7] },
 };
-/** How deep the strip behind the edge of a shield is, in cells. */
-export const STRIP = 1.2;
-function stripOf(zone: Zone) {
+/** How deep the faint strip behind the middle of a shield's edge is, in cells. */
+const STRIP = 1.4;
+/** It lies on the safe side and runs out towards both ends, so that nothing looks like a wall there. */
+export function stripOf(zone: Pick<Zone, 'reaches'>) {
   const strip = new Path2D();
-  for (const { from, radius, heading, arc } of unlike(zone.reaches)) {
-    const [a, b] = [toRadians(heading - arc), toRadians(heading + arc)];
-    strip.moveTo(from.x + Math.cos(a) * radius, from.y + Math.sin(a) * radius);
-    strip.arc(from.x, from.y, radius, a, b);
-    strip.arc(from.x, from.y, radius - STRIP, b, a, true);
+  for (const reach of unlike(zone.reaches)) {
+    const { radius, arc } = reach;
+    const steps = stepsOf(arc);
+    for (let i = 0; i <= 2 * steps; i++) {
+      const share = (i <= steps ? i : 2 * steps - i) / steps;
+      const p = spotOf(reach, radius - (i <= steps ? 0 : STRIP * Math.sin(Math.PI * share)), arc * (2 * share - 1));
+      if (i) strip.lineTo(p.x, p.y);
+      else strip.moveTo(p.x, p.y);
+    }
     strip.closePath();
   }
   return strip;

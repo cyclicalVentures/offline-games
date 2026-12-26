@@ -14,7 +14,7 @@ export function span(t: ModuleType) {
   const { weapon, shield, thrust, clear } = def(t);
   if (thrust) return `${clear} cells free behind`;
   if (weapon) return `${weapon.range / CELL} cells · ${wide(weapon.arc)}`;
-  return shield ? `front edge ${wide(shield.arc)} · ${shield.radius / CELL} cells out` : '';
+  return shield ? `front ${wide(shield.arc)} · ${shield.radius / CELL} cells` : '';
 }
 /** Damage a second while it has everything it needs and fires as fast as it can. */
 export const dps = (t: ModuleType) => {
