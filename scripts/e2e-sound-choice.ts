@@ -98,10 +98,12 @@ const reopen = async (pages: Page[]) => {
 };
 /** How long two phones that met before need by sound, or nothing after this long. */
 const bySound = async (host: Page, guest: Page, ms: number) => {
-  await open(guest, false);
-  await guest.locator(`${dialog} [data-sound]`).click();
-  await open(host, true);
-  await host.locator(`${dialog} [data-sound]`).click();
+  for (const page of [guest, host]) {
+    await open(page, page === host);
+    // Once it was allowed it starts by itself, and a tap would turn it off again.
+    const off = page.locator(`${dialog} [data-sound]`, { hasText: 'Use sound' });
+    if (await off.isVisible()) await off.click();
+  }
   const start = Date.now();
   try {
     await Promise.all([linked(host, ms), linked(guest, ms)]);
