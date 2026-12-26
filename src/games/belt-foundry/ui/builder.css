@@ -250,6 +250,7 @@
 .bf .capacity .line.push > .bf-icon {
   color: inherit;
 }
+/* Three numbers and their words do not fit on a small phone. The bars and the signs do. */
 @media (max-width: 700px) {
   .bf .capacity .line .word {
     display: none;

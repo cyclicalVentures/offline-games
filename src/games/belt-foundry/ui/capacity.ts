@@ -170,7 +170,7 @@ const brief = (n: number) => (n < 1000 ? fmt(n) : (n / 1000).toFixed(1) + 'k');
 /** All three on one line above the grid. `held` is a part that is not placed yet and counted already. */
 export function meters(c: Capacity, thrust: Thrust, held?: ModuleType) {
   const row = (low: boolean, glyph: 'bot' | 'power', gauge: string, text: string) =>
-    `<span class="line${low ? ' low' : ''}${held ? ' next' : ''}">${icon(glyph)}${gauge}<b>${text} advised</b>${icon(low ? 'alert' : 'check')}</span>`;
+    `<span class="line${low ? ' low' : ''}${held ? ' next' : ''}">${icon(glyph)}${gauge}<b>${text}<span class="word"> advised</span></b>${icon(low ? 'alert' : 'check')}</span>`;
   return `<button type="button" data-do="capacity" aria-label="Bots, power and thrust${held ? ' with ' + esc(MODULES[held].name) : ''}. ${botsLine(c)}. ${powerLine(c)}. ${thrustLine(thrust)}.">
     ${row(fewBots(c), 'bot', bar(c.bots, c.advised.bots), `${c.bots} · ${c.advised.bots}`)}
     ${row(lowPower(c), 'power', bar(c.output, c.advised.power), `${brief(c.output)}/s · ${brief(c.advised.power)}`)}

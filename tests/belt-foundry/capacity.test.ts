@@ -122,7 +122,7 @@ describe('bots and power of a design', () => {
     const c = capacityOf(design);
     expect(c.bots).toBe(10);
     expect(fewBots(c)).toBe(true);
-    expect(meters(c, thrustOf(design))).toMatch(/class="line low">.*10 · \d+ advised/s);
+    expect(meters(c, thrustOf(design))).toMatch(/class="line low">.*10 · \d+<span class="word"> advised/s);
     const text = capacityPanel(design);
     expect(text).toContain('With fewer bots the ship still works');
     expect(text).toContain('You can build with less.');
