@@ -25,7 +25,8 @@ import {
   type View,
 } from '../shared';
 
-export type Kind = 'ship' | 'station' | 'refit';
+/** A `design` belongs to no match. It may become a ship or a station. */
+export type Kind = 'ship' | 'station' | 'refit' | 'design';
 /** The id names a module in the starting projection, even after a swap. */
 export type Piece = Placed & { id?: number };
 export function placed({ x, y, rot, type }: Placed): Placed {
@@ -69,6 +70,44 @@ export function recoverable(s: OwnShipView, project: View['project'], remove: nu
     } else if (s.ghosts[id]) addStock(result, s.ghosts[id].delivered);
   }
   return result;
+}
+/**
+ * Lays a saved design over a ship that already stands. What fits stays where it is, the same
+ * kinds of rooms move, and only the rest is new or goes. The design may sit elsewhere on the grid.
+ */
+export function layOver(base: Piece[], design: Placed[]): Piece[] {
+  const votes = new Map<string, { x: number; y: number; n: number }>();
+  for (const a of base)
+    for (const b of design) {
+      if (a.type !== b.type || a.rot !== b.rot) continue;
+      const x = a.x - b.x,
+        y = a.y - b.y,
+        key = x + ',' + y;
+      const vote = votes.get(key) ?? { x, y, n: 0 };
+      vote.n++;
+      votes.set(key, vote);
+    }
+  const b = boundsOf(design);
+  const far = (v: Cell) => Math.abs(v.x) + Math.abs(v.y);
+  const by = [...votes.values()]
+    .sort((p, q) => q.n - p.n || far(p) - far(q))
+    .find(
+      ({ x, y }) =>
+        b.x + x >= GRID_MIN && b.y + y >= GRID_MIN && b.x + b.w + x - 1 <= GRID_MAX && b.y + b.h + y - 1 <= GRID_MAX,
+    ) ?? { x: 0, y: 0 };
+  const next = design.map((m): Piece => ({ ...placed(m), x: m.x + by.x, y: m.y + by.y }));
+  const left = new Set(base.filter((m) => m.id !== undefined));
+  const take = (piece: Piece, from: Piece | undefined) => {
+    if (!from) return;
+    piece.id = from.id;
+    left.delete(from);
+  };
+  for (const piece of next) take(piece, [...left].find((m) => m.type === piece.type && !moved(m, piece)));
+  const gap = (m: Piece, p: Piece) => Math.hypot(m.x - p.x, m.y - p.y) + (m.rot === p.rot ? 0 : 0.5);
+  for (const piece of next)
+    if (piece.id === undefined)
+      take(piece, [...left].filter((m) => m.type === piece.type).sort((m, n) => gap(m, piece) - gap(n, piece))[0]);
+  return next;
 }
 export function changes(base: Piece[], plan: Piece[]) {
   const remaining = new Map(plan.map((m) => [m.id, m]));
@@ -212,7 +251,7 @@ export function suggested(type: ModuleType, pieces: Piece[], preferred?: Placed)
   );
 }
 
-function decode(list: unknown): Piece[] {
+export function decode(list: unknown): Piece[] {
   if (!Array.isArray(list) || list.length > MAX_BLUEPRINT) throw Error();
   return list.map(({ type, x, y, rot, id }) => {
     if (
@@ -233,14 +272,20 @@ export class Plan {
   original: Piece[];
   saved = '';
   name = '';
+  /** The saved design that this work came from or went to. */
+  design?: string;
   readonly key: string;
   constructor(
-    view: Pick<View, 'match' | 'seat'>,
+    /** The match, or the whole name of the draft for work outside of one. */
+    view: Pick<View, 'match' | 'seat'> | string,
     private ship: number,
     readonly kind: Kind,
     seed: Piece[],
   ) {
-    this.key = 'belt-foundry.plan.2.' + JSON.stringify([view.match, view.seat, ship, kind]);
+    this.key =
+      typeof view === 'string'
+        ? view
+        : 'belt-foundry.plan.2.' + JSON.stringify([view.match, view.seat, ship, kind]);
     this.pieces = seed;
     this.original = kind === 'refit' ? seed : [];
     try {
@@ -252,6 +297,7 @@ export class Plan {
       this.pieces = pieces;
       this.original = original;
       this.name = typeof data.name === 'string' ? data.name.slice(0, 24) : '';
+      if (typeof data.design === 'string') this.design = data.design;
       this.saved = 'Draft restored';
     } catch {
       this.saved = 'Cannot read draft';
@@ -259,8 +305,8 @@ export class Plan {
   }
   save() {
     try {
-      const { name, pieces, original } = this;
-      localStorage.setItem(this.key, JSON.stringify({ name, pieces, original }));
+      const { name, pieces, original, design } = this;
+      localStorage.setItem(this.key, JSON.stringify({ name, pieces, original, design }));
       this.saved = 'Draft saved';
     } catch {
       this.saved = 'Draft only in memory';
@@ -301,9 +347,9 @@ export class Plan {
       })
     );
   }
-  cost(v: View) {
+  cost(v: Pick<View, 'project'> & Partial<Pick<View, 'ships'>>) {
     const bill = addStock({}, inspect(this.change.add, v.project).bom);
-    const s = v.ships[this.ship];
+    const s = v.ships?.[this.ship];
     if (this.kind === 'refit' && s?.own) {
       for (const { id } of this.pieces) {
         const g = id === undefined ? undefined : s.ghosts[id];

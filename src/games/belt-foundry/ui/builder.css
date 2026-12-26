@@ -218,3 +218,53 @@
 .bf .console .partrow [data-part] * {
   pointer-events: none;
 }
+
+/* Designs that are kept on this phone, in the workshop and beside the builder. */
+.bf .menu-bg .window.designs {
+  width: min(100%, 560px);
+}
+.bf .design {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 66px;
+  padding-right: 4px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: #0b1c2bd9;
+}
+.bf .design[data-key^='ask-'] {
+  padding: 4px 8px 4px 12px;
+}
+.bf .design > button:first-child:not([title]) {
+  flex: 1;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 64px;
+  padding: 3px 6px 3px 4px;
+  text-align: left;
+}
+.bf .design img {
+  flex: none;
+  width: 88px;
+  height: 58px;
+}
+.bf .design span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.bf .design small {
+  line-height: 1.2;
+}
+.bf .design-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bf .design-name input {
+  flex: 1;
+}
+.bf .console.studio {
+  --foot: var(--bottomPad);
+}

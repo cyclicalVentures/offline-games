@@ -71,7 +71,7 @@ export function span(t: ModuleType) {
   return shield ? `covers ${shield.radius / CELL} cells` : '';
 }
 
-function leaf(t: ModuleType, view: View, active: boolean) {
+function leaf(t: ModuleType, view: Pick<View, 'project'>, active: boolean) {
   const { name, size, w, h } = MODULES[t];
   const cost = bomOf(t, view.project);
   const goods = stockKinds(cost)
@@ -81,7 +81,7 @@ function leaf(t: ModuleType, view: View, active: boolean) {
   return `<div class="partrow"><button type="button" data-part="${t}" data-do="part:${t}" aria-label="${esc(name)}" class="${active ? 'active' : ''}">${thumbnail(t)}<b>${esc(size ?? name)}</b> <small>${w}×${h}</small>${reach ? ` <small class="span">${reach}</small>` : ''}<span class="cost">${goods}</span></button>
       ${tool('partInfo:' + t, 'About ' + name, 'info', 'plain')}</div>`;
 }
-function branch(f: Folder, view: View, opened: ReadonlySet<string>, active?: ModuleType): string {
+function branch(f: Folder, view: Pick<View, 'project'>, opened: ReadonlySet<string>, active?: ModuleType): string {
   const open = opened.has(f.key);
   const sizes = f.parts.map((t) => MODULES[t].size).filter(Boolean);
   const inside = open
@@ -91,5 +91,5 @@ function branch(f: Folder, view: View, opened: ReadonlySet<string>, active?: Mod
     f.icon ? icon(f.icon) : thumbnail(f.parts[0])
   }<span>${f.name}${sizes.length && !open ? `<small>${sizes.join(' · ')}</small>` : ''}</span></button>${open ? `<div class="twigs">${inside}</div>` : ''}</div>`;
 }
-export const tree = (view: View, opened: ReadonlySet<string>, active?: ModuleType) =>
+export const tree = (view: Pick<View, 'project'>, opened: ReadonlySet<string>, active?: ModuleType) =>
   folders.map((f) => branch(f, view, opened, active)).join('');

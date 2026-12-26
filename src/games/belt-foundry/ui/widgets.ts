@@ -21,6 +21,15 @@ export function tabs(key: string, entries: Record<string, string>, selected: str
     .map(([k, v]) => button(key + ':' + k, v, undefined, selected === k ? 'active' : ''))
     .join('')}</div>`;
 }
+/** A panel beside the map or over the builder: what matters first in the body, what to do in the foot. */
+export interface SheetData {
+  title: string;
+  body: string;
+  foot?: string;
+  wide?: boolean;
+}
+export const sheet = (data: SheetData, key: string) =>
+  `<section data-key="${esc(key)}" class="sheet${data.wide ? ' wide' : ''}" aria-label="${esc(data.title)}"><header><h2>${esc(data.title)}</h2>${tool('close', 'Close', 'close', 'plain')}</header><div class="scroll stack">${data.body}</div>${data.foot ? '<footer class="actions">' + data.foot + '</footer>' : ''}</section>`;
 export function sprite(index: number) {
   return `<i class="bf-ore" style="background-position:${((index % 4) * 100) / 3}% ${index >= 4 ? 100 : 0}%"></i>`;
 }

@@ -1,7 +1,15 @@
 import { addStock, type OwnShipView, materialsFor, GOOD_INFO, type Stock, type View } from '../shared';
-import { badge } from './atlas';
+import { badge, stockKinds } from './atlas';
 import { button } from './icons';
 
+/** What a design takes to build. Outside of a match nobody owns anything yet. */
+export function needs(stock: Stock) {
+  const kinds = stockKinds(stock);
+  if (!kinds.length) return '<p>Nothing to build yet.</p>';
+  return `<table class="materials"><thead><tr><th>Part</th><th>Needed</th></tr></thead><tbody>${kinds
+    .map((g) => `<tr><td>${badge(g)}${GOOD_INFO[g].name}</td><td>${stock[g]}</td></tr>`)
+    .join('')}</tbody></table>`;
+}
 export function bill(view: View, ship: number, stock: Stock, practice: boolean) {
   const rows = materialsFor(view, ship, stock).map((r) => {
     const open = Object.values(view.me.orders)

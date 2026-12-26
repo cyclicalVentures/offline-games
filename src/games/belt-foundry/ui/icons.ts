@@ -41,6 +41,9 @@ const paths = {
   redo: '<path d="M21 9H10a6 6 0 0 0 0 12h5M16 4l5 5-5 5"/>',
   rotate: '<path d="M20 9a8 8 0 1 0 0 6M14 9h6V3"/>',
   layers: '<path d="M3 3h13v13H3Zm6 17h12V8"/>',
+  copy: '<rect x="3" y="3" width="12" height="12" rx="2"/><path d="M9 19v2h12V9h-2"/>',
+  design:
+    '<path d="M3 4h18v16H3Z" fill="#1d5a96" stroke="#8fd4ff"/><path d="M7 9h6v6H7Zm6 1h4v4h-4" stroke="#fff"/>',
   save: '<path d="M3 3h14l4 4v14H3ZM8 3v6h8V3m-9 18v-7h10v7"/>',
   check: '<path d="m3 13 6 6L21 5" stroke-width="3"/>',
   next: '<path d="m9 5 7 7-7 7"/>',

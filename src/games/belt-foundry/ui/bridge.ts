@@ -33,7 +33,7 @@ import { bindSurface, heading, distance, type Point, type Pointers } from './ges
 import { Belt, type SceneState, type Picked } from './belt';
 import { Exchange, orders } from './exchange';
 import { Editor } from './editor';
-import { step, stepper } from './widgets';
+import { sheet, step, stepper, type SheetData } from './widgets';
 import { message, newAttack, noticeText, reliefTime, replacement } from './match';
 import { Contact, Haul, owned, project, ready, stances, transfers, weapon } from './controls';
 import {
@@ -53,8 +53,8 @@ import { displayTime, contents, words, instruments } from './presentation';
 import { bill, outstanding } from './parts';
 import { nearbySite, type Kind } from './plan';
 import { Stores } from './stores';
+import { Shelf } from './shelf';
 
-type Sheet = { title: string; body: string; foot?: string; wide?: boolean };
 const select = (id: number): Picked => ({ kind: 'ship', id });
 
 export class Bridge {
@@ -71,6 +71,7 @@ export class Bridge {
   private trading = false;
   private haul = new Haul();
   private stores = new Stores();
+  private shelf = new Shelf();
   private eject: { good: Good; amount: number } = { good: 'steel', amount: 1 };
   private mission?: Lesson;
   private contact?: Contact;
@@ -203,6 +204,7 @@ export class Bridge {
         if (t instanceof HTMLSelectElement) return;
         const m = this.market;
         if (t.name === 'name') this.rename = t.value;
+        this.shelf.input(t.name, t.value);
         if (t.name === 'limit') this.limit = t.valueAsNumber;
         if (t.name === 'discard') this.eject.amount = t.valueAsNumber;
         if (t.name === 'amount') this.haul.n = Number(t.value);
@@ -502,6 +504,15 @@ export class Bridge {
     target.hidden = false;
     this.editor = new Editor(target, this.view, this.id, kind, this.view.practice, this.mission?.suggested);
   }
+  private shelve(key: string, arg: string) {
+    const e = this.editor!;
+    const done = this.shelf.act(key, arg, e, false);
+    if (!done) return false;
+    if (done.close) this.panel = '';
+    if (done.open) e.load(done.open);
+    if (done.open || done.note) this.toast(done.open ? `“${done.open.name}” is on the grid. Undo brings back what was there.` : done.note);
+    return true;
+  }
   private leaveGrid() {
     this.editor?.close();
     this.editor = undefined;
@@ -698,7 +709,12 @@ export class Bridge {
         this.info = arg as ModuleType;
         this.panel = 'partInfo';
       } else if (key === 'materials') this.panel = key;
-      else if (key === 'use') {
+      else if (key === 'designs') {
+        this.shelf.open(e);
+        this.panel = key;
+      } else if (this.shelve(key, arg)) {
+        // Designs live on this phone. They work while the host is away too.
+      } else if (key === 'use') {
         this.panel = '';
         e.pickPart(arg as ModuleType, false);
       } else if (!this.busy) {
@@ -954,7 +970,7 @@ export class Bridge {
     }
     this.render();
   }
-  private panels(): Sheet | undefined {
+  private panels(): SheetData | undefined {
     const { view: v, ship: s, id, session, market: m } = this;
     const d = v.me.depot,
       me = v.corps[v.seat];
@@ -1035,6 +1051,9 @@ export class Bridge {
             wide: true,
           };
         }
+        break;
+      case 'designs':
+        if (this.editor) return { title: 'Saved designs', body: this.shelf.html(this.editor, false), wide: true };
         break;
       case 'ships':
         return {
@@ -1300,7 +1319,7 @@ export class Bridge {
     paint(
       panel,
       data
-        ? `<section data-key="${esc(key)}" class="sheet${data.wide ? ' wide' : ''}" aria-label="${esc(data.title)}"><header><h2>${esc(data.title)}</h2>${tool('close', 'Close', 'close', 'plain')}</header><div class="scroll stack">${data.body}</div>${data.foot ? '<footer class="actions">' + data.foot + '</footer>' : ''}</section>`
+        ? sheet(data, key)
         : '',
     );
     paint(
