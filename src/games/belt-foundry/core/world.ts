@@ -147,7 +147,7 @@ function draft(streams: Streams, seats: number, people: number, plan: MapPlan): 
   };
 
   if (plan.between) {
-    const { rocks: groups, beside, out, wide, first, mixes } = plan.between;
+    const { rocks: groups, beside = 0, out = 0, wide, first, mixes } = plan.between;
     // Halfway to the next start, so that it is as far for both, unless that is off the way to the depot.
     const off = Math.min(Math.round(TURN / 2 / seats), Math.round((TURN * 5) / 36));
     const middle = Math.max(out, beside / sine(off));

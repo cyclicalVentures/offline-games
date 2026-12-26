@@ -1,4 +1,4 @@
-import { CELL, CREDIT, ticks, type MadeGood, type RawGood, type Stock } from '../shared';
+import { CELL, CREDIT, TURN, ticks, type MadeGood, type RawGood, type Stock } from '../shared';
 
 /**
  * Host-side balance numbers. Numbers a player can look up live in the shared
@@ -175,13 +175,13 @@ export interface MapPlan {
   between?: {
     /** For every start: those on one side of it, and those on the other. */
     rocks: readonly [readonly Omit<HomeRock, 'far'>[], readonly Omit<HomeRock, 'far'>[]];
-    /** From the straight way to the depot to the middle of a group. */
-    beside: number;
-    /** A group is at least this far from the depot, and this wide. */
-    out: number;
+    /** How far apart the rocks of a group lie. */
     wide: number;
-    /** This far from a start on the way to its stations, in place of `beside` and `out`. */
+    /** From a start to the middle of a group, on the way to the station on that side. */
     first?: number;
+    /** With one station in the middle: from the straight way to it to the middle of a group, and at least this far out. */
+    beside?: number;
+    out?: number;
     /**
      * Other ore for these rocks, in the order of `rocks`, so that starts beside each other have different things to
      * spare: the first list for the first start, and so on round the belt. Every rock keeps its place, its size
@@ -203,15 +203,36 @@ const HOME: readonly HomeRock[] = [
   { ore: { carbon: 3, ice: 1 }, radius: 4.6, share: 0.4, far: 40 * CELL },
   { ore: { copper: 2, silica: 3 }, radius: 5.2, share: 0.42, far: 48 * CELL },
 ];
+/** Bare rock around ore, in cells: the better the ore, the more of it. */
+const SHELL = { carbon: 1, copper: 2, rich: 3, rare: 4 };
+/**
+ * Basic ore outside, where the companies start, and the best ground in the middle, open to everyone and with no
+ * station. The stations stand on a ring between the two, each as far from both starts beside it.
+ */
 export const MAP: MapPlan = {
   radius: 750 * CELL,
-  ring: 450 * CELL,
+  ring: 540 * CELL,
   zone: 75 * CELL,
   home: HOME,
-  fields: FIELDS,
+  fields: [
+    { ore: { iron: 5, carbon: 2 }, rocks: 7, radius: [7, 12], share: 0.42, ring: [0.5, 0.88] },
+    { ore: { carbon: 4, silica: 3, ice: 1 }, rocks: 7, radius: [6, 11], share: 0.4, ring: [0.5, 0.88], shell: SHELL.carbon },
+    { ore: { ice: 5, copper: 1 }, rocks: 5, radius: [5, 9], share: 0.4, ring: [0.45, 0.85] },
+    { ore: { copper: 5, silica: 3 }, rocks: 5, radius: [5, 8], share: 0.4, ring: [0.5, 0.85], shell: SHELL.copper },
+  ],
   off: KEEP_OFF,
   near: 350 * CELL,
-  // What used to lie in the zones.
+  stations: { ring: 270 * CELL, safe: 50 * CELL, in: 'half', turn: Math.round(TURN / 6) },
+  middle: {
+    reach: 150 * CELL,
+    rare: 0.65,
+    fields: [
+      { ore: { copper: 5, silica: 3 }, rocks: 4, radius: [7, 10], share: 0.52, shell: SHELL.rich },
+      { ore: { iron: 2, copper: 3, silica: 3 }, rocks: 4, radius: [7, 10], share: 0.52, shell: SHELL.rich },
+    ],
+  },
+  shells: { rare: SHELL.rare },
+  // What used to lie in the zones, now on the way from each start to the stations on both sides.
   between: {
     rocks: [
       [
@@ -219,13 +240,12 @@ export const MAP: MapPlan = {
         { ore: { carbon: 1 }, radius: 5, share: 0.42 },
       ],
       [
-        { ore: { copper: 1, silica: 1 }, radius: 7.2, share: 0.44 },
+        { ore: { copper: 1, silica: 1 }, radius: 7.2, share: 0.44, shell: SHELL.copper },
         { ore: { carbon: 1, ice: 1 }, radius: 5.2, share: 0.44 },
       ],
     ],
-    beside: 115 * CELL,
-    out: 185 * CELL,
     wide: 34 * CELL,
+    first: 170 * CELL,
   },
 };
 /** Stellium lies on its own, in the middle of ordinary rock. */
