@@ -18,6 +18,7 @@ import { hasInputs, underLimit } from './industry';
 import { lockGap } from './moves';
 import { BATCHES_KEPT, LOW, RANK, TRIP } from './rules';
 import { inFight } from './staff';
+import { reachable } from './status';
 import { accepts } from './store';
 import type { Corp, Hull, Part, Spot, State } from './state';
 
@@ -104,6 +105,9 @@ function shareOut(state: State, hull: Hull, claims: Claims): Map<Part, Bag> {
   for (const part of takers) if (!part.fab!.gives) fetch(part, BATCHES_KEPT);
   return share;
 }
+
+/** Whether anyone who lives on a hull can leave it. On a new one, corridors may still be missing between the quarters and the airlock. */
+const open = (hull: Hull) => planOf(hull).airlocks.some((a) => sound(a) && reachable(hull, a));
 
 /** Everything waiting to be carried or mended on a hull, and in new hulls beside it. Unsorted. */
 export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): Need[] {
@@ -344,12 +348,12 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
       list.push({ key: `r${part.id}`, task: 'repair', score, good: null, n: 0, from: null, to: at(hull, part) });
   }
 
-  // Building: on this hull, and on new hulls beside it that have no bots yet.
-  const sites = [hull, ...near.filter((h) => h.ghosts.length && !corp.bots.some((b) => b.home === h.id))];
+  // Building: on this hull, and on new hulls beside it until bots of their own can fetch things.
+  const sites = [hull, ...near.filter((h) => h.ghosts.length && !(corp.bots.some((b) => b.home === h.id) && open(h)))];
   for (const site of sites) {
     const here = site === hull ? pool : freeAboard(site, claims);
     const stock = [...here];
-    let open = 0;
+    let begun = 0;
     for (const ghost of site.ghosts) {
       const need = wanting(state, ghost);
       const coming = claims.into.get(ghost.id);
@@ -364,7 +368,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
         }
         if (want <= 0) continue;
         short = true;
-        if (open >= 4) continue;
+        if (begun >= 4) continue;
         const from = ghost.lost ? aboard(g) : [];
         if (!from.length) from.push(...(site === hull ? outside(g) : [...aboard(g), ...outside(g)]));
         if (!from.length) continue;
@@ -372,7 +376,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
           list.push({
             key: `g${ghost.id}.${g}.${i}`,
             task: 'build',
-            score: 450 + RANK[ghost.priority] - open * 30 - i * 15 + (site.parts.length ? 0 : 60),
+            score: 450 + RANK[ghost.priority] - begun * 30 - i * 15 + (site.parts.length ? 0 : 60),
             good: g,
             n: Math.min(CARRY, want - i * CARRY),
             from: null,
@@ -380,7 +384,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
             sources: from,
           });
       }
-      if (short) open++;
+      if (short) begun++;
     }
   }
 
