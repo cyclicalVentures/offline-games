@@ -8,6 +8,10 @@ import {
   toWorld,
   muzzleOf,
   boxOf,
+  centreOf,
+  crossesArc,
+  isBeam,
+  reachOf,
   toRadians,
   type Cell,
   type Pose,
@@ -20,6 +24,7 @@ import {
 } from '../shared';
 import { frost, ink, disc, mint, brass, box, coral, line, poly, type Pen } from './atlas';
 import { type Camera } from './gestures';
+import { BLAST, SMOKING, drawBlast, drawBurn, drawHold, drawMuzzle, drawRay, drawShell, drawSmoulder, type Meets } from './gunfire';
 
 type PoseAt = (id: number) => Pose;
 const between = (a: Cell, b: Cell, t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
@@ -44,12 +49,11 @@ type HullMask = { id: number; body: Bulk; solid: (x: number, y: number) => boole
 export function traceShot(shot: ShotView, tick: number, cover: Cover[], hulls: HullMask[] = []) {
   const { fired, lands, from, to } = shot;
   if (tick < fired || tick > lands + 4) return;
-  const k = fired === lands ? 1 : clamp((tick - fired) / (lands - fired), 0, 1);
+  // A beam is one lasting ray from end to end. Everything else is on its way, with a short trail.
+  const whole = fired === lands || isBeam(shot.weapon);
+  const k = whole ? 1 : clamp((tick - fired) / (lands - fired), 0, 1);
   const at = between(from, to, k);
-  const tail =
-    fired === lands
-      ? from
-      : between(from, to, Math.max(0, k - Math.min(0.14, 1.8 / Math.max(1, lands - fired))));
+  const tail = whole ? from : between(from, to, Math.max(0, k - Math.min(0.14, 1.8 / Math.max(1, lands - fired))));
   let end = litEnd(cover, tail, at);
   // Use the same cell walk as the simulation while the visible hulls are
   // between pose frames. The shooter's own deck is excluded by the host.
@@ -107,8 +111,28 @@ export function hitMetal(c: Pen, m: Placed, s: number, strength: number, shield:
   c.restore();
 }
 
+/** A point that belongs to a ship or a rock, moved along with it since the view was made. */
+function carry(p: Cell, then: Pose, now: Pose): Cell {
+  const turn = toRadians(now.heading - then.heading),
+    x = p.x - then.x,
+    y = p.y - then.y;
+  return { x: now.x + x * Math.cos(turn) - y * Math.sin(turn), y: now.y + x * Math.sin(turn) + y * Math.cos(turn) };
+}
+/** Both ends of a shot as the ships stand on the screen right now, so that a lasting ray does not lag behind them. */
+export function alongside(s: ShotView, view: View, pose: PoseAt): Pick<ShotView, 'from' | 'to'> {
+  const gun = s.gun && view.ships[s.gun.ship],
+    m = s.gun && gun?.modules[s.gun.module];
+  const from = gun && m ? muzzle(pose(s.gun!.ship), gun.pivot, m) : s.from;
+  const struck = s.ship !== undefined ? view.ships[s.ship] : undefined,
+    rock = s.rock !== undefined ? view.rocks[s.rock] : undefined;
+  if (struck) return { from, to: carry(s.to, struck, pose(s.ship!)) };
+  if (rock) return { from, to: carry(s.to, rock, pose(s.rock!)) };
+  return { from, to: s.to };
+}
+
 function shots(c: Pen, cam: Camera, view: View, tick: number, cover: Cover[], pose: PoseAt) {
   if (!Object.keys(view.shots).length) return;
+  const px = cam.scale * CELL;
   const hulls: HullMask[] = Object.entries(view.ships).map(([key, s]) => {
     const id = +key;
     const parts = Object.values(s.modules).map(boxOf);
@@ -118,48 +142,73 @@ function shots(c: Pen, cam: Camera, view: View, tick: number, cover: Cover[], po
       solid: (x, y) => parts.some((p) => x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h),
     };
   });
-  for (const s of Object.values(view.shots)) {
+  for (const [key, shot] of Object.entries(view.shots)) {
+    const id = +key;
+    const beam = isBeam(shot.weapon);
+    const s = beam ? { ...shot, ...alongside(shot, view, pose) } : shot;
+    const heavy = MODULES[s.weapon].size === 'Heavy';
+    const back = Math.atan2(s.from.y - s.to.y, s.from.x - s.to.x);
+    const age = tick - s.fired,
+      landed = tick - s.lands;
+    if (s.shield !== undefined && s.ship !== undefined && landed >= 0) hold(c, cam, view, s, pose, beam ? clamp(1.6 - landed / 2.8, 0, 1) : 1 - landed / 7);
     const trace = traceShot(s, tick, cover, hulls);
-    if (!trace) continue;
-    const a = cam.project(trace.start),
-      b = cam.project(trace.end);
-    const t = Math.max(0, tick - s.lands);
-    c.save();
-    c.lineCap = 'butt';
-    c.globalAlpha = clamp(1 - t * 0.32, 0, 1);
-    const beam = MODULES[s.weapon].weapon?.kind === 'beam',
-      stop = s.weapon === 'interceptor';
-    // A heavy gun throws a thicker line.
-    const thick = MODULES[s.weapon].size === 'Heavy' ? 1.8 : 1;
-    if (a.x !== b.x || a.y !== b.y) {
-      line(c, beam ? '#50dfffaa' : stop ? '#a5ffee88' : '#fe8245ae', (beam ? 5 : 4) * thick, a.x, a.y, b.x, b.y);
-      line(c, beam || stop ? '#dcffff' : '#fff7b0', (beam ? 2 : 1.7) * thick, a.x, a.y, b.x, b.y);
+    if (beam) {
+      if (!trace) continue;
+      const left = clamp((4.5 - landed) / 1.8, 0, 1);
+      const a = cam.project(trace.start),
+        b = cam.project(trace.end);
+      drawRay(c, a, b, px, { id, age, heavy, left });
+      if (trace.contact) drawBurn(c, b, px, { id, age, heavy, left, back, cool: s.result === 'shielded' });
+      continue;
     }
-    if (!beam && !stop && !trace.contact) disc(c, b.x, b.y, 2.2 * thick, '#fff4bd');
-    if (trace.contact) {
-      const p = cam.project(trace.contact);
-      const r = 3 + t * 3;
-      const blocked = s.result === 'blocked';
-      if (s.result === 'shielded' || s.shield !== undefined) disc(c, p.x, p.y, r * 1.45, '#7edcff91');
-      disc(c, p.x, p.y, r * 0.8, blocked ? '#d2c2aa' : '#ffdb92');
-      c.translate(p.x, p.y);
-      const toward = Math.atan2(s.from.y - s.to.y, s.from.x - s.to.x);
-      for (let i = 0; i < 7; i++) {
-        const theta = blocked ? toward + (i - 3) * 0.41 : (i * tau) / 7;
-        const dx = Math.cos(theta) * r,
-          dy = Math.sin(theta) * r;
-        line(
-          c,
-          blocked && i % 2 ? '#ac9e99' : s.result === 'shielded' ? frost : brass,
-          2,
-          dx * 0.7,
-          dy * 0.7,
-          dx * (1.3 + (i % 2) * 0.46),
-          dy * (1.3 + (i % 2) * 0.46),
-        );
-      }
+    if (s.weapon === 'interceptor') {
+      if (!trace) continue;
+      const a = cam.project(trace.start),
+        b = cam.project(trace.end);
+      c.save();
+      c.globalAlpha = clamp(1 - Math.max(0, landed) * 0.32, 0, 1);
+      line(c, '#a5ffee88', 4, a.x, a.y, b.x, b.y);
+      line(c, '#dcffff', 1.7, a.x, a.y, b.x, b.y);
+      c.restore();
+      continue;
     }
-    c.restore();
+    if (age >= 0 && age < 4 && s.gun) drawMuzzle(c, cam.project(alongside(s, view, pose).from), back + Math.PI, px, { id, age, heavy });
+    if (trace && landed < 0) drawShell(c, cam.project(trace.start), cam.project(trace.end), px, heavy);
+    if (landed < 0 || landed >= BLAST || s.result === 'flying' || s.result === 'missed') continue;
+    const on: Meets = s.result === 'shielded' ? 'shield' : s.result === 'intercepted' ? 'air' : s.result === 'blocked' ? 'rock' : 'hull';
+    drawBlast(c, cam.project(alongside(s, view, pose).to), px, { id, age: landed, heavy, back, on });
+  }
+}
+/** The arc of the shield that took a shot, brightest where it came in. */
+function hold(c: Pen, cam: Camera, view: View, s: ShotView, pose: PoseAt, strength: number) {
+  const ship = view.ships[s.ship!],
+    m = ship?.modules[s.shield!],
+    reach = m && reachOf(m);
+  if (!reach || !MODULES[m.type].shield) return;
+  const now = pose(s.ship!);
+  const centre = toWorld(now, ship.pivot, { x: reach.from.x * CELL, y: reach.from.y * CELL });
+  const facing = now.heading + reach.heading;
+  const met = crossesArc(s.from, s.result === 'shielded' ? centre : s.to, centre, reach.radius * CELL, facing, reach.arc);
+  const middle = toRadians(facing),
+    half = toRadians(reach.arc);
+  const at = met ? Math.atan2(met.at.y - centre.y, met.at.x - centre.x) : middle;
+  const off = Math.atan2(Math.sin(at - middle), Math.cos(at - middle));
+  drawHold(c, cam.project(centre), reach.radius * CELL * cam.scale, middle - half, middle + half, middle + off, strength);
+}
+/** Damaged rooms smoke a little. The worst of a ship first, and never many. */
+function smoulder(c: Pen, cam: Camera, view: View, tick: number, pose: PoseAt) {
+  const px = cam.scale * CELL;
+  if (px < 10) return;
+  for (const [key, ship] of Object.entries(view.ships)) {
+    const worst = Object.entries(ship.modules)
+      .filter(([, m]) => m.health < 60)
+      .sort(([a, x], [b, y]) => x.health - y.health || +a - +b)
+      .slice(0, SMOKING);
+    const now = pose(+key);
+    for (const [mid, m] of worst) {
+      const at = centreOf(m);
+      drawSmoulder(c, cam.project(toWorld(now, ship.pivot, at)), px, { id: +mid, tick, health: m.health });
+    }
   }
 }
 
@@ -286,6 +335,7 @@ export function effects(c: Pen, cam: Camera, v: View, tick: number, pose: PoseAt
     if (r.live) cover.push({ cells: r.cells, pivot: r.pivot, radius: r.radius, ...pose(+id) });
   }
   digging(c, cam, v, tick, pose, cover);
+  smoulder(c, cam, v, tick, pose);
   shots(c, cam, v, tick, cover, pose);
   for (const e of Object.values(v.events)) event(c, cam, e, tick, v, pose);
 }
