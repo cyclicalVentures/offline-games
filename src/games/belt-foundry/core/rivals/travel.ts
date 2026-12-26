@@ -36,6 +36,8 @@ const BERTH = 40 * CELL;
 /** A rock is worth this share of itself while somebody stronger was seen there within this time. */
 const RISKY = 0.5;
 const LATELY = 1200;
+/** And a rock within reach of the quasar only this much: repairs and lost cargo eat up the rest. */
+const BOLTS = 0.25;
 /** Whoever fired at it within this time did the damage. The news of one gunman comes every 20 s. */
 const JUST = 300;
 
@@ -271,8 +273,10 @@ export function bestRock(s: Survey): { rock: number | null; worth: number } {
     }
     if (!value) continue;
     const trip = flightTime(ship.handling, far(ship, rock)) ?? 1e4;
+    const { quasar } = view.map;
+    const bolts = quasar && far(quasar, rock) < quasar.reach + ship.radius ? BOLTS : 1;
     const risk = !isProtected(view.map, rock) && threats.some((t) => far(t, rock) < WIDE) ? RISKY : 1;
-    const score = (risk * value) / (trip + 10 + amount / CUTS);
+    const score = (bolts * risk * value) / (trip + 10 + amount / CUTS);
     if (score > most) {
       most = score;
       best = id;

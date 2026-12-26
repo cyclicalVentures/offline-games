@@ -248,8 +248,8 @@ function draft(streams: Streams, seats: number, people: number, plan: MapPlan): 
         rocks.push(makeAsteroid(streams, S, 0, spot.x, spot.y, size, share, ore, shell));
     }
   });
-  const all = Math.max(RARE.rocks, seats + 2);
-  const rare = all - Math.round(all * (plan.middle?.rare ?? 0));
+  // Enough for every warp drive without a trip under the bolts. What lies in the middle comes on top.
+  const rare = Math.max(RARE.rocks, seats + 2);
   const first = below(streams, S, TURN);
   for (let i = 0; i < rare; i++) {
     const spot = place(first + Math.round((i * TURN) / rare), TURN / (rare * 4), RARE.ring, 20 * CELL);

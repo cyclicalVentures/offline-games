@@ -165,7 +165,7 @@ export interface MapPlan {
     /** By the number of companies: how far round from the first start the first station is, as a part of a full turn. */
     turn: readonly number[];
   };
-  /** The rich ground in the middle, without a station. `rare` is its share of the rocks with stellium. */
+  /** The rich ground in the middle, without a station. `rare`: rocks with stellium there for each one outside. */
   middle?: { reach: number; fields: readonly Omit<Field, 'ring'>[]; rare: number };
   /** It stands right in the middle, solid as far as `radius`, and its bolts go as far as `reach`. */
   quasar?: { radius: number; reach: number };
