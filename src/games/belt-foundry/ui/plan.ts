@@ -280,6 +280,17 @@ export function stamp(pieces: readonly Piece[], path: readonly Cell[], type: Mod
   }
   return { next, added, skipped, full };
 }
+/** Rooms that need the place of another one free in front of their nozzle, muzzle or door. */
+export const guarding = (pieces: readonly Piece[], tile: Placed) => {
+  const cells = new Set(cellsOf(tile).map((c) => cellNumber(c.x, c.y)));
+  return pieces.filter((p) => frontOf(p).some((c) => cells.has(cellNumber(c.x, c.y))));
+};
+/** Why a room was left out of a stroke, in words. */
+export function refusal(pieces: readonly Piece[], tile: Piece) {
+  if (!withinGrid(tile)) return issues.outside;
+  if (pieces.some((p) => intersects(p, tile))) return 'It does not fit there. Something is in the way.';
+  return words({ code: 'blockedFront', at: 0, fatal: true }, [guarding(pieces, tile)[0] ?? tile]);
+}
 export function withinGrid(p: Placed) {
   const { x, y, w, h } = boxOf(p);
   return x >= GRID_MIN && y >= GRID_MIN && x + w - 1 <= GRID_MAX && y + h - 1 <= GRID_MAX;

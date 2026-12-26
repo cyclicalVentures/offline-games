@@ -2,6 +2,7 @@
 import { chromium, webkit, type Page } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { site, launch, mode, solo, shot } from './belt-foundry-play';
+import { placed } from '../src/games/belt-foundry/ui/plan';
 import { action, drag, exerciseEditor, grid, observe, pieces, reveal, tap } from './belt-foundry-input';
 assert.equal(mode, 'dev', 'Draft geometry inspection needs the real Vite session');
 const server = await site();
@@ -142,7 +143,7 @@ try {
   await key('close');
   await key('leaveGrid');
   await key('newShip');
-  assert.equal(JSON.stringify(await pieces(p)), JSON.stringify(apart), 'and it is still there');
+  assert.deepEqual((await pieces(p)).map(placed), apart.map(placed), 'and it is still there');
   assert.deepEqual(errors, []);
   console.log(
     'PASS',

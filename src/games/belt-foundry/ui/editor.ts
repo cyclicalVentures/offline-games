@@ -24,8 +24,10 @@ import {
 import {
   Plan,
   intended,
+  guarding,
   layOver,
   recoverable,
+  refusal,
   rotated,
   validate,
   mark,
@@ -267,7 +269,7 @@ export class Editor {
         s.full
           ? `A design can have ${MAX_BLUEPRINT} rooms at most.`
           : s.skipped.length
-            ? 'It does not fit there. Something is in the way.'
+            ? refusal(this.pieces, s.skipped[0])
             : 'That is there already. Go on where it is empty.',
       );
     this.marks = s.skipped;
@@ -682,7 +684,8 @@ export class Editor {
       if (part) readout(c, { ...part, ...placed(p) }, s, 0);
     }
     // What has to stay free, for the part in the hand and for every one with something in the way.
-    for (const p of list) if (p === front || shut.has(p)) drawClearance(c, p, s, list);
+    const refused = new Set(this.marks.flatMap((m) => guarding(list, m)));
+    for (const p of list) if (p === front || shut.has(p) || refused.has(p)) drawClearance(c, p, s, list);
     if (front && reachOf(front)) drawReach(c, front, s, MODULES[front.type].shield ? frost : brass);
     else if (coverageOn() && list.length) {
       const { x, y } = pivotOf(list);

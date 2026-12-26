@@ -107,15 +107,16 @@ try {
     assert(side !== undefined, 'room beside ' + type);
     const edge = side < want.y ? want.y : want.y + box.h - 1;
     await tap(p, 'part:plating');
-    for (const [x, y] of [...Array.from({ length: clear! + 1 }, (_, i) => [want.x - i, side]), [loose.x, edge]]) await press(x, y);
+    for (const x of Array.from({ length: clear! + 1 }, (_, i) => want.x - i)) await press(x, side);
+    await settle();
+    const before = await pieces(p);
+    await press(loose.x, edge);
     const message = new RegExp(`Keep ${clear} cells behind the thruster free`);
     await settle();
     await shot(p, name('blocked-' + type));
+    // It is not laid there, and the reason is on the screen.
     assert.match(await text(), message);
-    assert(await action(p, 'apply').isDisabled());
-    await tap(p, 'undo');
-    await settle();
-    assert.doesNotMatch(await text(), message);
+    assert.deepEqual(await pieces(p), before);
     // The next row on the same side is free to use.
     await press(want.x - clear! - 1, side);
     await press(want.x - clear! - 1, edge);

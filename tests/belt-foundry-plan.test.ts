@@ -5,6 +5,7 @@ import {
   stamp,
   rotated,
   changes,
+  refusal,
   validate,
   type Piece,
 } from '../src/games/belt-foundry/ui/plan';
@@ -50,6 +51,15 @@ it('joins fast swipes, ignores occupied cells and undoes a stroke in one step', 
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it('says why a place is left out of a stroke', () => {
+  const ship: Piece[] = [{ type: 'corridor', x: 4, y: 0, rot: 0 }, { type: 'mediumThruster', x: 5, y: 0, rot: 0 }];
+  const behind = stamp(ship, [{ x: 8, y: 1 }], 'plating');
+  expect([behind.added, behind.skipped]).toEqual([[], [{ type: 'plating', x: 8, y: 1, rot: 0 }]]);
+  expect(refusal(ship, behind.skipped[0])).toMatch(/^Keep \d cells behind the thruster free/);
+  expect(refusal(ship, { type: 'plating', x: 4, y: 0, rot: 0 })).toMatch(/in the way/);
+  expect(refusal(ship, { type: 'plating', x: 99, y: 0, rot: 0 })).toMatch(/inside the grid/);
 });
 
 import { Exchange, sweep } from '../src/games/belt-foundry/ui/exchange';
