@@ -47,7 +47,7 @@ export function onTheWay(v: View, to?: number, trip?: Trip) {
   return `<h3>${trip ? 'Yours on board' : 'On the way'}</h3>${loads
     .map(({ good, qty, to, due, ready }) => {
       const there = ready ?? due <= v.tick;
-      return `<div class="row load">${badge(good)}<span>${qty} ${GOOD_INFO[good].name.toLowerCase()}<small>${there ? 'Ready at' : 'to'} ${stationName(v, to)}</small></span>${there ? icon('check') : '<b>' + countdown(due, v.tick) + '</b>'}</div>`;
+      return `<div class="row load">${badge(good)}<span>${qty} ${GOOD_INFO[good].name.toLowerCase()} <small>${there ? 'Ready at' : 'to'} ${stationName(v, to)}</small></span>${there ? icon('check') : '<b>' + countdown(due, v.tick) + '</b>'}</div>`;
     })
     .join('')}`;
 }
@@ -58,8 +58,8 @@ export function freighterInfo(v: View, trip: Trip) {
   const { from, to, left, due } = trip;
   const loads = left > v.tick;
   return `<div class="row"><b>${stationName(v, from)} to ${stationName(v, to)}</b><b class="gold">${countdown(due, v.tick)}</b></div>
-    ${loads ? `<p>It is still loading. It leaves in ${countdown(left, v.tick)}.</p>` : ''}
-    <p>It carries what somebody bought at one depot and wants to fetch at the other.</p>${NOBODY}${onTheWay(v, to, trip)}`;
+    ${loads ? `<p>It is still loading. It leaves in ${countdown(left, v.tick)}.</p>` : ''}${onTheWay(v, to, trip)}
+    <p>It carries what somebody bought at one depot and wants to fetch at the other.</p>${NOBODY}`;
 }
 const away = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 /** Who they are and what they make. Each good opens its page. */

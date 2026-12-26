@@ -4,6 +4,7 @@ import { GOOD_INFO, TICK_RATE, type Good, type OwnModuleView, type View } from '
 import { newMatch } from '../src/games/belt-foundry/core/match';
 import { viewFor } from '../src/games/belt-foundry/core/seat';
 import { countdown, factoryInfo, freighterInfo, onTheWay, placeOf, type Load, type Trip } from '../src/games/belt-foundry/ui/freight';
+import { goodPage } from '../src/games/belt-foundry/ui/goods';
 import { roomInfo } from '../src/games/belt-foundry/ui/inspection';
 import type { Works } from '../src/games/belt-foundry/ui/neutral';
 import { signsOf } from '../src/games/belt-foundry/ui/signs';
@@ -54,6 +55,15 @@ describe('goods on the way', () => {
     expect(text(onTheWay(mine))).toBe('On the way 12 wire Ready at Depot 1 4 motor to Depot 1 0:01 20 steel to Depot 2 1:24');
     expect(text(onTheWay(mine, 1))).toBe('On the way 20 steel to Depot 2 1:24');
     expect(onTheWay(v)).toBe('');
+  });
+  it('the page of a good says it too, apart from what is there', () => {
+    const page = text(goodPage(mine, 'steel', 1));
+    expect(page).toContain('On the way to Depot 2 20');
+    expect(text(goodPage(mine, 'ice', 1))).not.toContain('On the way');
+    // It is ready, so it lies in the depot and is counted there.
+    const there = structuredClone(mine);
+    there.me.freight![7].ready = true;
+    expect(text(goodPage(there, 'steel', 1))).not.toContain('On the way');
   });
   it('a freighter tells what of it is yours', () => {
     expect(text(freighterInfo(mine, { from: 0, to: 1, left: 900, due: 1000 + 84 * TICK_RATE }))).toContain('Yours on board 20 steel');

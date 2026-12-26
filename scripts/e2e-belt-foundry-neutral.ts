@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { chromium, webkit, type Page } from 'playwright-core';
 import { action, observe, tap } from './belt-foundry-input';
+import { quote } from '../src/games/belt-foundry/shared';
 import { launch, shot, site, solo } from './belt-foundry-play';
 
 const engine = process.argv.includes('--webkit') ? webkit : chromium;
@@ -48,20 +49,25 @@ for (const [width, height] of [[844, 390], [568, 320]]) {
   await context.close();
 
   async function freight(p: Page) {
-    // The cheapest iron lies at one depot. It is wanted at the other.
-    const [from, to] = await p.evaluate(() => {
-      const [[, , at]] = window.watchBelt.view.market.iron.asks;
-      return [at!, 1 - at!];
-    });
+    // More iron than lies at one depot for the best price. Two of them come from the other.
+    const [to, from] = [0, 1];
+    const { iron } = await p.evaluate(() => window.watchBelt.view.market);
+    let n = 1;
+    while (quote(iron, 'buy', to, n).apart < 2) n++;
     await key('resources');
     await key('floor:market');
     if (width <= 765 && (await action(p, 'list').count())) await key('list');
     await key('good:iron');
     await key('side:buy');
-    await p.locator('[name=qty]').fill('2');
+    await p.locator('[name=qty]').fill(String(n));
     await action(p, 'fetch:' + to).scrollIntoViewIfNeeded();
     await key('fetch:' + to);
+    const said = await text('.delivery');
+    assert.match(said, new RegExp(n === 2 ? `^A freighter brings all 2 to Depot ${to + 1} in about 0:\\d\\d\\.$` : `^${n - 2} (is|are) there\\. A freighter brings the other 2 to Depot ${to + 1} in about 0:\\d\\d\\.$`), said);
+    await look('ticket');
+    good(`the ticket says it before: ${said}`);
     await key('review');
+    await look('review');
     await key('submit');
     await p.locator('.load').first().waitFor();
     const line = await text('.load');
@@ -86,10 +92,12 @@ for (const [width, height] of [[844, 390], [568, 320]]) {
     await shut();
     good('a tap on the freighter says where it flies and what of it is mine');
     // Then the goods are there.
-    await p.waitForFunction((to) => (window.watchBelt.view.me.depot.stations[to].stock.iron ?? 0) >= 2, to, { timeout: 240000 });
+    await p.waitForFunction(([to, n]) => (window.watchBelt.view.me.depot.stations[to].stock.iron ?? 0) >= n, [to, n] as const, { timeout: 240000 });
     await key('resources');
+    await key('floor:market');
+    if (width <= 765 && (await action(p, 'list').count())) await key('list');
     await key('portfolio');
-    assert.match(await text('.sheet'), new RegExp(`Depot ${to + 1} Iron ore 2`));
+    assert.match(await text('.sheet'), new RegExp(`Depot ${to + 1} Iron ore ${n}`));
     await look('arrived');
     await shut();
     await key('leaveMarket');

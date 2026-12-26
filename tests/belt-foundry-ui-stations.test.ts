@@ -86,6 +86,39 @@ describe('one market for two stations', () => {
     m.review = true;
     expect(text(html())).toContain(`Fetch at Depot ${far + 1} · `);
   });
+  it('says before the order what a freighter has to bring, and how long that takes', () => {
+    const own = structuredClone(v);
+    own.market.steel.asks = [[1000, 3, near], [1100, 50, far]];
+    own.market.steel.depth.asks = near ? [50, 3] : [3, 50];
+    delete own.freighters;
+    const { m, html } = ticket(own, true);
+    const [here, there] = [near, far].map((i) => `Depot ${i + 1}`);
+    expect(text(html())).toContain(`Your bots fetch them at ${here}.`);
+    m.qty = 5;
+    expect(text(html())).toContain(`3 are there. A freighter brings the other 2 to ${here} in about 0:40.`);
+    // One freighter takes 40.
+    m.qty = 50;
+    expect(text(html())).toContain(`3 are there. A freighter brings the other 47 to ${here} in about 0:50.`);
+    m.at = far;
+    m.qty = 3;
+    expect(text(html())).toContain(`A freighter brings all 3 to ${there} in about 0:40.`);
+    m.review = true;
+    expect(text(html())).toContain(`A freighter brings all 3 to ${there}`);
+    // One that is loading takes nothing more after it left, so the next one comes later.
+    own.freighters = { 4: { from: near, to: far, left: own.tick + 80, due: own.tick + 380 } };
+    expect(text(ticket(own, true).html())).not.toContain('A freighter');
+    const later = ticket(own, true);
+    later.m.at = far;
+    later.m.qty = 1;
+    expect(text(later.html())).toContain(`A freighter brings it to ${there} in about 0:48.`);
+    // Nobody knows yet where the goods come from that an order waits for.
+    m.review = false;
+    m.kind = 'limit';
+    m.price = 1;
+    expect(text(html())).toContain('A freighter brings what lies at the other depot.');
+    // Sold goods are none of the seller's business any more.
+    expect(text(ticket(holding({ steel: 5 }, {}), false).html())).not.toMatch(/freighter/i);
+  });
   it('one station needs no choice', () => {
     expect(one.map.stations).toHaveLength(1);
     const { html, station } = ticket(one, true);

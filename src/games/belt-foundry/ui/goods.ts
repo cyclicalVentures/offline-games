@@ -8,6 +8,7 @@ import {
   RAW,
   RECIPES,
   bomOf,
+  comingTo,
   expand,
   isProject,
   isRaw,
@@ -91,6 +92,10 @@ export function whereabouts(v: View, g: Good): { place: string; n: number }[] {
   // Finished in a fabricator, or in the hands of a bot that puts it away.
   return [...places, { place: 'In machines and with bots', n: rest }].filter((p) => p.n > 0);
 }
+
+/** What a freighter brings. It is paid for, but nobody can use it yet, so it is not in `whereabouts`. */
+const onTheWay = (v: View, g: Good) =>
+  v.map.stations.map((_, i) => ({ place: 'On the way to ' + stationName(v, i), n: comingTo(v, i)[g] ?? 0 })).filter((p) => p.n);
 
 /** What is said about a good in this match. Older matches go on with the map they began with, without a quasar. */
 export const about = (v: Pick<View, 'map'>, g: Good) =>
@@ -234,7 +239,7 @@ export function inventory(
 
 /** Everything about one good: where it is, what it is, how to get it, what it is for. */
 export function goodPage(v: View, g: Good, craft: number, from?: { x: number; y: number }, map = true) {
-  const where = whereabouts(v, g);
+  const where = [...whereabouts(v, g), ...onTheWay(v, g)];
   const recipe = isRaw(g) ? undefined : RECIPES[g];
   const makes = recipesWith(g);
   const rooms = roomsWith(g, v.project);
