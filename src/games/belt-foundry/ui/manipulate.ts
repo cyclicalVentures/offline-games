@@ -1,30 +1,74 @@
 import { distance, local, middle, Camera, type Point } from './gestures';
 import { contains, hitLine, paintTiles, type Piece } from './plan';
-import { boxOf, type ModuleType, type Cell } from '../shared';
+import { GRID_MAX, GRID_MIN, boxOf, type ModuleType, type Cell } from '../shared';
 
 export interface EditorInput {
   pieces: Piece[];
   ghost?: Piece;
+  current?: Piece;
   pan: boolean;
   lock(p: Piece): string;
-  show(next?: Piece[], focus?: Piece, note?: string): void;
+  /** `note` says what is wrong, `hint` what the hand can do now. */
+  show(next?: Piece[], focus?: Piece, note?: string, hint?: string): void;
   commit(next: Piece[], focus?: Piece, keepBrush?: boolean): void;
   choose(p?: Piece): void;
   pickPart(t: ModuleType, drag: boolean): Piece;
+  /** Shows the part that is in the hand around this point of the screen, or puts the picture away. */
+  carry(p?: Piece, at?: Point): void;
   camera(): void;
 }
 export const brush = (t: ModuleType) => t === 'corridor' || t === 'plating' || t === 'wedge';
 
+/** A finger hides what is under it. New parts float this far above the point it touches. */
+export const LIFT = 34;
+/** Rooms smaller than this on the screen disappear below a finger. */
+const HIDDEN = 56;
+/** Width of the border of the grid that moves the view. */
+const EDGE = 18;
+
 type Grab = {
+  id: number;
+  source: 'list' | 'grid';
+  finger: boolean;
+  /** All points here are points of the screen. */
   start: Point;
-  anchor: Point;
+  at: Point;
+  /** What the hand is doing. A press can still become anything else. */
+  doing: 'press' | 'scroll' | 'pan' | 'carry' | 'paint';
+  /** The part in the list or on the grid that the hand took hold of. */
+  type?: ModuleType;
+  /** On the part itself, not on the button beside it. */
+  row?: boolean;
   held?: Piece;
-  fromTree?: boolean;
   original?: Piece;
+  /** Where on the room the hand is, in cells. */
+  grip: Point;
   track: Cell[];
-  moved: boolean;
+  /** The hand left the grid while painting. */
+  gap: boolean;
+  /** The part was once well inside the grid. Only then the edge of the grid moves the view. */
+  shown: boolean;
+  time: number;
+  speed: number;
 };
 const floor = ({ x, y }: Point) => ({ x: Math.floor(x), y: Math.floor(y) });
+const inGrid = (p: Piece) => {
+  const { x, y, w, h } = boxOf(p);
+  return x >= GRID_MIN && y >= GRID_MIN && x + w - 1 <= GRID_MAX && y + h - 1 <= GRID_MAX;
+};
+const inside = (el: Element, p: Point) => {
+  const r = el.getBoundingClientRect();
+  return p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom;
+};
+
+/**
+ * Everything a finger or the mouse does with the parts list and the grid.
+ *
+ * The browser gets no part of a touch here (`touch-action: none`), and the list is scrolled from
+ * here too. If the browser scrolled the list, it would take the finger away for good as soon as it
+ * moved up or down, and the part could no longer be pulled out. The events are read at the window,
+ * because browsers do not agree on which element gets the rest of a touch.
+ */
 export function dragGrid(
   surface: HTMLCanvasElement,
   tree: HTMLElement,
@@ -32,131 +76,292 @@ export function dragGrid(
   edit: EditorInput,
   signal: AbortSignal,
 ) {
+  /** Fingers on the grid. Two of them zoom and pan and never move a part. */
   const points = new Map<number, Point>();
   let grab: Grab | undefined;
+  let rolling = 0;
+  let edge = 0;
+  /** When the hand last scrolled or dragged something in the list. */
+  let quiet = 0;
+  const world = (p: Point) => cam.world(local(surface, p));
+  function drop() {
+    grab = undefined;
+    cancelAnimationFrame(edge);
+    edit.carry();
+  }
   function cancel() {
     points.clear();
-    grab = undefined;
+    if (!grab) return;
+    drop();
     edit.show();
   }
-  function start(e: PointerEvent, t?: ModuleType) {
+  function roomAt(p: Point) {
+    const at = world(p);
+    const { current } = edit;
+    // A room that lies on top of another one can always be taken away again.
+    if (current && edit.pieces.includes(current) && contains(current, at)) return current;
+    return edit.pieces
+      .slice()
+      .reverse()
+      .find((m) => contains(m, at));
+  }
+
+  function down(e: PointerEvent, source: 'list' | 'grid') {
     if (e.button !== 0) return;
-    const p = local(surface, e);
-    points.set(e.pointerId, p);
-    surface.setPointerCapture(e.pointerId);
-    if (points.size > 1) {
-      grab = undefined;
-      edit.show();
+    const at = { x: e.clientX, y: e.clientY };
+    const rolled = rolling;
+    cancelAnimationFrame(rolling);
+    rolling = quiet = 0;
+    if (source === 'grid') points.set(e.pointerId, at);
+    if (grab || points.size > 1) {
+      const both = new Map(points);
+      cancel();
+      for (const [id, p] of both) points.set(id, p);
       return;
     }
-    const at = cam.world(p);
-    const tool = t ? edit.pickPart(t, true) : edit.ghost;
-    const original =
-      !edit.pan && !tool
-        ? edit.pieces
-            .slice()
-            .reverse()
-            .find((m) => contains(m, at))
-        : undefined;
-    const held = tool ?? original;
-    const size = held && boxOf(held);
-    const anchor = original
-      ? { x: Math.floor(at.x) - original.x, y: Math.floor(at.y) - original.y }
-      : size
-        ? { x: Math.floor(size.w / 2), y: Math.floor(size.h / 2) }
-        : { x: 0, y: 0 };
-    grab = { start: p, held, original, anchor, fromTree: !!t, track: t ? [] : [floor(at)], moved: false };
+    const finger = e.pointerType !== 'mouse';
+    // A touch already belongs to the element it began on. A mouse has to be told.
+    if (!finger) (e.target as Element).setPointerCapture(e.pointerId);
+    grab = {
+      id: e.pointerId,
+      source,
+      finger,
+      start: at,
+      at,
+      doing: 'press',
+      grip: { x: 0, y: 0 },
+      track: [],
+      gap: false,
+      shown: false,
+      time: e.timeStamp,
+      speed: 0,
+    };
+    if (source === 'list') {
+      const target = e.target as Element;
+      grab.row = !!target.closest('[data-part]');
+      grab.type = target.closest('.partrow')?.querySelector<HTMLElement>('[data-part]')?.dataset.part as ModuleType | undefined;
+      // The tap that stops a rolling list does nothing else.
+      if (rolled && finger) grab.doing = 'scroll';
+      return;
+    }
+    grab.held = edit.ghost;
+    if (edit.ghost && brush(edit.ghost.type)) {
+      grab.doing = 'paint';
+      paint(grab);
+    } else if (!edit.pan && !edit.ghost) {
+      const room = roomAt(at);
+      const { x, y } = world(at);
+      grab.held = grab.original = room;
+      if (room) grab.grip = { x: x - room.x, y: y - room.y };
+    }
   }
-  function update(e: PointerEvent, last: boolean) {
-    const prev = points.get(e.pointerId);
-    if (!prev) return;
-    const p = local(surface, e);
-    points.set(e.pointerId, p);
-    if (last) points.delete(e.pointerId);
-    if (!grab) {
-      if (!last && points.size === 2) {
-        const q = [...points].find(([id]) => id !== e.pointerId)![1];
-        cam.zoom(distance(q, p) / Math.max(1, distance(q, prev)), middle(q, prev), middle(q, p));
+
+  /** Decides what a press becomes once it moved far enough. */
+  function start(g: Grab) {
+    const [dx, dy] = [g.at.x - g.start.x, g.at.y - g.start.y];
+    if (Math.hypot(dx, dy) < (g.finger ? 9 : 5)) return;
+    if (g.source === 'list') {
+      // Up or down moves the list. Anything that goes sideways as much takes the part along.
+      if (g.finger && (!g.type || Math.abs(dy) > Math.abs(dx) * 1.2)) g.doing = 'scroll';
+      else if (g.type) take(g);
+    } else g.doing = g.held ? 'carry' : 'pan';
+    if (g.doing === 'carry') edge = requestAnimationFrame(follow);
+  }
+  function take(g: Grab) {
+    g.held = edit.pickPart(g.type!, true);
+    g.doing = 'carry';
+  }
+
+  function move(e: PointerEvent) {
+    const at = { x: e.clientX, y: e.clientY };
+    const before = points.get(e.pointerId);
+    if (before) points.set(e.pointerId, at);
+    const g = grab;
+    if (!g || g.id !== e.pointerId) {
+      if (!g && before && points.size === 2) {
+        const other = [...points].find(([id]) => id !== e.pointerId)![1];
+        const [q, a, b] = [other, before, at].map((p) => local(surface, p));
+        cam.zoom(distance(q, b) / Math.max(1, distance(q, a)), middle(q, a), middle(q, b));
         edit.camera();
       }
       return;
     }
-    const g = grab;
-    if (last) grab = undefined;
-    const before = g.moved ? prev : g.start;
-    g.moved ||= distance(p, g.start) > 6;
-    const { held, original } = g;
-    if (last && g.fromTree && !g.moved) {
-      edit.pickPart(held!.type, false);
-      return;
-    }
-    if (!held) {
-      if (g.moved) {
-        cam.zoom(1, before, p);
-        edit.camera();
-      } else if (last)
-        edit.choose(
-          edit.pieces
-            .slice()
-            .reverse()
-            .find((m) => contains(m, cam.world(p))),
-        );
-      return;
-    }
-    if (original && !g.moved) {
-      if (last) edit.choose(original);
-      return;
-    }
+    const last = g.at;
+    g.at = at;
+    if (g.doing === 'press') {
+      start(g);
+      // The list and the picture catch up with the finger at once.
+      if ((g.doing as Grab['doing']) === 'pan') pan(g.start, at);
+      if ((g.doing as Grab['doing']) === 'scroll') tree.scrollTop -= at.y - g.start.y;
+    } else if (g.doing === 'pan') pan(last, at);
+    else if (g.doing === 'scroll') {
+      const dt = Math.max(1, e.timeStamp - g.time);
+      g.speed = g.speed * 0.4 + (0.6 * (at.y - last.y)) / dt;
+      tree.scrollTop -= at.y - last.y;
+      // Out of the list towards the grid: now the part comes along after all.
+      if (g.type && at.x > tree.getBoundingClientRect().right) {
+        take(g);
+        edge = requestAnimationFrame(follow);
+      }
+    } else if (g.doing === 'paint') paint(g);
+    g.time = e.timeStamp;
+    if (g.doing === 'carry') carry(g);
+  }
+  function pan(from: Point, to: Point) {
+    cam.zoom(1, local(surface, from), local(surface, to));
+    edit.camera();
+  }
+
+  /** The middle of the part in the hand on the screen. Rooms that are already on the grid move
+   * exactly like the hand. New parts float above a finger, so that it is clear where they go. */
+  function centre(g: Grab) {
+    if (g.original || !g.finger) return g.at;
+    return { x: g.at.x, y: g.at.y - LIFT - (boxOf(g.held!).h * cam.scale) / 2 };
+  }
+  /** Where the part would go now. Nowhere if the hand is over the list or outside the grid. */
+  function spot(g: Grab) {
+    const held = g.held!;
+    const c = centre(g);
+    if (!inside(surface, c) || inside(tree, g.at)) return;
+    const { w, h } = boxOf(held);
+    const p = world(c);
+    const grip = g.original ? g.grip : { x: w / 2, y: h / 2 };
+    // Adding zero turns a -0 into a 0.
+    const next = { ...held, x: Math.round(p.x - grip.x) + 0, y: Math.round(p.y - grip.y) + 0 };
+    return inGrid(next) ? next : undefined;
+  }
+  const plan = (g: Grab, next: Piece) =>
+    g.original ? edit.pieces.map((m) => (m === g.original ? next : m)) : [...edit.pieces, next];
+  function carry(g: Grab) {
+    const { original } = g;
     if (original && edit.lock(original)) {
       edit.show(undefined, original, edit.lock(original));
       return;
     }
-    if (document.elementFromPoint(e.clientX, e.clientY) !== surface) {
-      edit.show();
-      g.track = [];
+    const next = spot(g);
+    const { h, w } = boxOf(g.held!);
+    const above = { x: g.at.x, y: g.at.y - (g.finger ? LIFT + (h * cam.scale) / 2 : 0) };
+    edit.carry(!next || (original && g.finger && Math.min(w, h) * cam.scale < HIDDEN) ? g.held : undefined, above);
+    if (next) edit.show(plan(g, next), next, '', 'Let go to place it');
+    else edit.show(undefined, original, '', original ? 'Let go to leave it where it was' : 'Drag it onto the grid');
+  }
+  /** Waiting with a part at the edge of the grid moves the view, so that there is always room beside
+   * the ship. On its way in from the list the part crosses that edge without moving anything. */
+  let waited = 0;
+  let clock = 0;
+  function follow(now: number) {
+    const g = grab;
+    if (g?.doing !== 'carry') return;
+    edge = requestAnimationFrame(follow);
+    const dt = Math.min(40, now - clock);
+    clock = now;
+    const c = local(surface, centre(g));
+    const push = (at: number, all: number) => +(at > all - EDGE) - +(at < EDGE);
+    const [x, y] = [push(c.x, cam.width), push(c.y, cam.height)];
+    if (!spot(g) || (!x && !y)) {
+      g.shown ||= !x && !y;
+      waited = 0;
+    } else if (g.shown && (waited += dt) > 400) {
+      cam.center = { x: cam.center.x + (x * dt) / 200, y: cam.center.y + (y * dt) / 200 };
+      carry(g);
+    }
+  }
+
+  function paint(g: Grab) {
+    if (!inside(surface, g.at)) {
+      g.gap = true;
       return;
     }
-    const cell = floor(cam.world(p));
-    const next = { ...held, x: cell.x - g.anchor.x, y: cell.y - g.anchor.y };
-    const painting = !original && !g.fromTree && brush(held.type);
-    let pieces: Piece[];
-    if (painting) {
-      const end = g.track.at(-1);
-      if (!end) g.track.push(cell);
-      else if (cell.x !== end.x || cell.y !== end.y) g.track.push(...hitLine(end, cell).slice(1));
-      pieces = paintTiles(edit.pieces, g.track, held.type, held.rot);
-    } else pieces = original ? edit.pieces.map((m) => (m === original ? next : m)) : [...edit.pieces, next];
-    if (last) edit.commit(pieces, painting ? undefined : next, painting);
-    else edit.show(pieces, next);
+    const cell = floor(world(g.at));
+    const end = g.track.at(-1);
+    if (!end || g.gap) g.track.push(cell);
+    else if (cell.x !== end.x || cell.y !== end.y) g.track.push(...hitLine(end, cell).slice(1));
+    g.gap = false;
+    edit.show(painted(g), { ...g.held!, ...cell });
   }
+  const painted = (g: Grab) => paintTiles(edit.pieces, g.track, g.held!.type, g.held!.rot);
+
+  function up(e: PointerEvent) {
+    points.delete(e.pointerId);
+    const g = grab;
+    if (!g || g.id !== e.pointerId) return;
+    g.at = { x: e.clientX, y: e.clientY };
+    drop();
+    const { held, original } = g;
+    if (g.source === 'list' && g.doing !== 'press') quiet = performance.now();
+    if (g.doing === 'scroll' && e.timeStamp - g.time < 70) roll(g.speed);
+    else if (g.doing === 'paint') edit.commit(painted(g), undefined, true);
+    else if (g.doing === 'press') {
+      if (g.source === 'list') {
+        // Folders and the button that tells about a part get their click from the browser.
+        if (g.row) edit.pickPart(g.type!, false);
+      } else if (held && !original) {
+        // A tap puts a new part exactly there.
+        const { w, h } = boxOf(held);
+        const cell = floor(world(g.at));
+        const next = { ...held, x: cell.x - Math.floor(w / 2), y: cell.y - Math.floor(h / 2) };
+        if (inGrid(next)) edit.commit([...edit.pieces, next], next);
+      } else edit.choose(roomAt(g.at));
+    } else if (g.doing === 'carry') {
+      if (original && edit.lock(original)) {
+        edit.choose(original);
+        edit.show(undefined, original, edit.lock(original));
+        return;
+      }
+      const next = spot(g);
+      if (!next) edit.show();
+      else if (original?.x === next.x && original.y === next.y) edit.choose(original);
+      else edit.commit(plan(g, next), next);
+    }
+  }
+  /** The list rolls on and slows down like any other list on a phone. */
+  function roll(speed: number) {
+    let y = tree.scrollTop;
+    let last = performance.now();
+    const step = (now: number) => {
+      const dt = Math.min(40, Math.max(0, now - last));
+      last = now;
+      y -= speed * dt;
+      speed *= 0.998 ** dt;
+      tree.scrollTop = y;
+      rolling =
+        Math.abs(speed) > 0.03 && y > 0 && y < tree.scrollHeight - tree.clientHeight ? requestAnimationFrame(step) : 0;
+    };
+    if (Math.abs(speed) > 0.1) rolling = requestAnimationFrame(step);
+  }
+
   tree.addEventListener(
     'pointerdown',
     (e) => {
-      const type = (e.target as Element).closest<HTMLElement>('[data-part]')?.dataset.part;
-      if (type) {
-        e.preventDefault();
-        start(e, type as ModuleType);
-      }
+      if ((e.target as Element).closest('[data-part]')) e.preventDefault();
+      down(e, 'list');
     },
     { signal },
   );
-  // WebKit sends the rest of a touch that began in the list to the list, although the grid has
-  // captured it. Other browsers send it to the grid only, so nothing arrives twice.
-  tree.addEventListener('pointermove', (e) => update(e, false), { signal });
-  tree.addEventListener('pointerup', (e) => update(e, true), { signal });
-  tree.addEventListener('pointercancel', (e) => points.has(e.pointerId) && cancel(), { signal });
-  surface.onpointerdown = (e) => start(e);
-  surface.onpointermove = (e) => update(e, false);
-  surface.onpointerup = (e) => update(e, true);
-  surface.onpointercancel = cancel;
-  surface.onlostpointercapture = (e) => {
-    if (points.has(e.pointerId)) cancel();
-  };
+  // The end of a drag is not a tap on the folder or button below it.
+  tree.addEventListener(
+    'click',
+    (e) => {
+      if (e.detail && performance.now() - quiet < 400) e.stopPropagation();
+      quiet = 0;
+    },
+    { signal, capture: true },
+  );
+  surface.onpointerdown = (e) => down(e, 'grid');
+  for (const el of [tree, surface]) el.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
+  window.addEventListener('pointermove', move, { signal });
+  window.addEventListener('pointerup', up, { signal });
+  window.addEventListener('pointercancel', (e) => (points.has(e.pointerId) || grab?.id === e.pointerId) && cancel(), { signal });
+  window.addEventListener('blur', cancel, { signal });
+  window.addEventListener('resize', cancel, { signal });
+  signal.addEventListener('abort', () => {
+    cancelAnimationFrame(rolling);
+    cancelAnimationFrame(edge);
+  });
   surface.onwheel = (e) => {
     e.preventDefault();
     cancel();
     cam.zoom(Math.exp(-e.deltaY * 0.0018), local(surface, e));
     edit.camera();
   };
-  window.addEventListener('blur', cancel, { signal });
 }

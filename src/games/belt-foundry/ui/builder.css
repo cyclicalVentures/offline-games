@@ -3,6 +3,7 @@
   padding: var(--upper) var(--rightPad) var(--bottomPad) var(--leftPad);
 }
 .bf .drydock {
+  position: relative;
   display: grid;
   height: 100%;
   grid-template-columns: clamp(201px, 26vw, 276px) minmax(0, 1fr);
@@ -150,6 +151,10 @@
   background: #071424df;
   border-radius: 4px;
 }
+.bf .drawing output.high {
+  top: 22px;
+  bottom: auto;
+}
 .bf .drawing output.error {
   color: #ffe3bc;
   background: #57281c;
@@ -209,12 +214,30 @@
   }
 }
 
-/* The library shell sets manipulation on #table buttons. A horizontal drag
-   belongs to the editor while vertical gestures still scroll the catalog. */
-#table .bf .console .partrow [data-part],
-.bf .console .partrow [data-part] {
-  touch-action: pan-y;
+/* The editor moves the list itself, so that a drag that began up or down can still take a part out.
+   See ui/manipulate.ts. The library shell sets manipulation on #table buttons, hence the id. */
+#table .bf .console .tree,
+.bf .console .tree,
+#table .bf .console .tree *,
+.bf .console .tree * {
+  touch-action: none;
 }
 .bf .console .partrow [data-part] * {
   pointer-events: none;
+}
+.bf .in-hand {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 5px 7px #000b);
+}
+.bf .in-hand.bad {
+  filter: drop-shadow(0 0 3px #ff896a) drop-shadow(0 0 5px #ff896a);
+}
+.bf .in-hand img {
+  display: block;
+  width: 100%;
+  height: 100%;
 }

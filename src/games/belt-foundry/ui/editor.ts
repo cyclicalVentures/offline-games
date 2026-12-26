@@ -78,6 +78,9 @@ export class Editor {
   private preview?: Piece[];
   private hover?: Piece;
   private tip = '';
+  private hint = '';
+  /** Picture of the part in the hand, for as long as it is not on the grid or a finger hides it. */
+  private hand: HTMLElement;
   private choice?: Piece;
   private treeKey = '';
   private observer: ResizeObserver;
@@ -105,7 +108,8 @@ export class Editor {
   ) {
     this.plan = new Plan(view, id, kind, initial(kind, this.ship));
     this.plan.name ||= kind === 'ship' ? 'Courier' : kind === 'station' ? 'Foundry' : this.ship.name;
-    el.innerHTML = `<div class="drydock"><header></header><aside class="tree"></aside><div class="drawing"><canvas tabindex="0" data-surface="builder" aria-label="Edit Ship. Drag rooms to move them or drag a part here."></canvas><output></output></div><footer></footer></div>`;
+    el.innerHTML = `<div class="drydock"><header></header><aside class="tree"></aside><div class="drawing"><canvas tabindex="0" data-surface="builder" aria-label="Edit Ship. Drag rooms to move them or drag a part here."></canvas><output></output></div><footer></footer><div class="in-hand" hidden></div></div>`;
+    this.hand = el.querySelector('.in-hand')!;
     this.canvas = el.querySelector('canvas')!;
     const aside = el.querySelector<HTMLElement>('aside')!;
     dragGrid(this.canvas, aside, this.cam, this, this.controller.signal);
@@ -164,11 +168,27 @@ export class Editor {
       ? 'Repair to 100% before moving or rotating. Bots repair with replacement parts.'
       : '';
   }
-  show(next?: Piece[], focus?: Piece, note = '') {
+  show(next?: Piece[], focus?: Piece, note = '', hint = '') {
+    this.hint = hint;
     this.preview = next;
     this.hover = focus;
     this.tip = note;
     this.camera();
+  }
+  carry(p?: Piece, at?: { x: number; y: number }) {
+    const { hand } = this;
+    hand.hidden = !p;
+    if (!p || !at) return;
+    const { w, h } = MODULES[p.type];
+    const s = clamp(this.cam.scale, 34 / Math.min(w, h), 150 / Math.max(w, h));
+    if (hand.dataset.type !== p.type) {
+      hand.dataset.type = p.type;
+      hand.innerHTML = thumbnail(p.type);
+    }
+    // The picture is square, with the longer side of the part from edge to edge.
+    hand.style.width = hand.style.height = Math.max(w, h) * s + 'px';
+    const { left, top } = this.el.getBoundingClientRect();
+    hand.style.transform = `translate(${at.x - left}px,${at.y - top}px) translate(-50%,-50%) rotate(${p.rot * 90}deg)`;
   }
   commit(next: Piece[], focus?: Piece, keepBrush = false) {
     if (keepBrush && next.length === this.pieces.length) {
@@ -375,7 +395,9 @@ export class Editor {
     const { problem, warning: warn, marked } = validate(list, this.kind);
     const skin = skinFor(list);
     underbody(c, skin, s, frost);
-    for (const p of list) {
+    // What is being moved or chosen lies on top, also where rooms overlap.
+    const front = this.hover ?? this.current;
+    for (const p of front ? [...list.filter((m) => m !== front), ...list.filter((m) => m === front)] : list) {
       const part = p.id === undefined ? undefined : this.ship.modules[p.id];
       if (p === ghost || p === this.hover || (p.id !== undefined && !part)) c.globalAlpha = 0.68;
       room(c, p, s, part);
@@ -387,23 +409,28 @@ export class Editor {
       const part = p.id !== undefined ? this.ship.modules[p.id] : undefined;
       if (part) readout(c, { ...part, ...placed(p) }, s, 0);
     }
-    const aimed = this.hover ?? this.current;
-    if (aimed) drawReach(c, aimed, s, MODULES[aimed.type].shield ? frost : brass);
+    if (front) drawReach(c, front, s, MODULES[front.type].shield ? frost : brass);
     for (const p of list) {
       const conflict = marked.has(mark(p));
-      const selected = p === (this.hover ?? this.current);
+      const selected = p === front;
       if (conflict || selected || p.id === undefined || this.ship.ghosts[p.id]) {
         const color = conflict ? coral : selected ? brass : mint;
         outline(c, p, s, color, !selected && !conflict);
-        if (conflict || selected) box(c, p.x * s, p.y * s, boxOf(p).w * s, boxOf(p).h * s, color + '30');
+        if (conflict || selected)
+          box(c, p.x * s, p.y * s, boxOf(p).w * s, boxOf(p).h * s, color + (conflict && selected ? '70' : '30'));
       }
     }
     c.restore();
+    this.hand.classList.toggle('bad', !!front && marked.has(mark(front)));
     const output = this.el.querySelector('output')!;
-    const warning = this.tip || problem || this.issue || warn;
+    const warning = this.tip || problem || (this.hint ? warn : this.issue || warn);
     output.classList.toggle('error', !!warning);
+    // The text gives way to a part that is dragged to where it is.
+    const { hover } = this;
+    output.classList.toggle('high', !!hover && cam.project({ x: 0, y: hover.y + boxOf(hover).h }).y > cam.height - 44);
     output.textContent =
       warning ||
+      this.hint ||
       (ghost
         ? brush(ghost.type)
           ? 'Drag to paint · Tap Done to finish'
