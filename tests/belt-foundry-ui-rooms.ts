@@ -2,8 +2,8 @@
  * a damaged room and a part no bot can walk to into a saved solo match, and a
  * rival's ship beside it. The game goes on from there by itself. */
 import { UNARMED } from './belt-foundry/unarmed';
-import { GROWTH } from '../src/games/belt-foundry/core/rivals/growth';
-import { GUARD } from '../src/games/belt-foundry/core/rivals/guard';
+import { GROWTH } from '../src/games/belt-foundry/core/rivals/first/growth';
+import { GUARD } from '../src/games/belt-foundry/core/rivals/first/guard';
 import { assemble } from '../src/games/belt-foundry/core/match';
 import { defOf } from '../src/games/belt-foundry/core/hull';
 import { Authority } from '../src/games/belt-foundry/net/authority';

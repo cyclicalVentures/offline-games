@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { CHANGE, GOODS, MODULES, changeTime, ticks, type DesignPart, type MadeGood, type ModuleType, type OwnShipView } from '../../src/games/belt-foundry/shared';
 import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
@@ -243,6 +244,21 @@ describe('a rival', () => {
     // Radars can only come from the third one, so that is worth half a minute.
     const second = said(all({ wire: 40, wafer: 40, polymer: 20, steel: 40, control: 20, motor: 10 }), want({ radar: 16, control: 60 }));
     expect(second.find((c) => c.module === of('fab3'))?.good).toBe('radar');
+  });
+
+  it('leaves one alone that is getting ready, also a rival of a match from before', () => {
+    const { own, of } = ask({}, { fab3: 'control' });
+    const module = of('fab3');
+    const fab = own.ship.modules[module].fab!;
+    const stock = all({ wire: 40, wafer: 40, polymer: 20, control: 20, motor: 10 });
+    const steps = want({ radar: 8, control: 60 });
+    const told = (changing: { until: number } | null) => {
+      const ship = { ...own.ship, modules: { ...own.ship.modules, [module]: { ...own.ship.modules[module], fab: { ...fab, changing } } } };
+      return recipes({ ...own, ship, stock, steps }).filter((c) => 'module' in c && c.module === module);
+    };
+    expect(told(null)).toMatchObject([{ good: 'radar' }]);
+    expect(told({ until: own.view.tick + 100 })).toEqual([]);
+    expect(readFileSync(new URL('../../src/games/belt-foundry/core/rivals/first/index.ts', import.meta.url), 'utf8')).toContain("import { recipes } from '../factory';");
   });
 
   it('does not spend half a minute on six seconds of work that a smaller one does as well', () => {

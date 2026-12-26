@@ -32,7 +32,8 @@ async function fight() {
     };
     ships.a = place(0, GUNS, 0, 0).id;
     ships.b = place(1, PLAIN, 40, TURN / 2).id;
-    ships.c = place(2, PLAIN, 20, TURN / 2).id;
+    // The third company is a rival, which would switch its thrusters on again and leave.
+    ships.c = place(2, PLAIN.filter((m) => m.type !== 'thruster'), 20, TURN / 2).id;
   });
   await table.advance(60);
   const aim = Number(Object.keys(table.host.view!.ships[ships.b].modules)[0]);

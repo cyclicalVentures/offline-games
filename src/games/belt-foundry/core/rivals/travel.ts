@@ -5,35 +5,52 @@ import {
   expand,
   flightTime,
   headingTo,
+  isProtected,
   units,
   type Command,
   type Good,
   type RawGood,
+  type RivalShipView,
   type RockView,
   type Stock,
   type View,
 } from '../../shared';
-import { far, homeward, isSafe, type Mind, type Survey } from './survey';
+import { helm, type Branches } from './helm';
+import { frontOf } from './goals';
+import { far, homeward, isSafe, station, type Mind, type Survey } from './survey';
 import { bestStation, trade } from './trade';
-import { dangers, healthOf } from './war';
+import { ahead, dangers, healthOf, ready } from './war';
 
 /** Units a drill cuts a second out of ordinary rock, for guessing how long a stop takes. */
 const CUTS = 1.6;
 /** Units its bots fetch from outside in a second, and how far off that still works well. */
 const FETCH = 2.5;
 const NEAR = 30 * CELL;
+/** Goods that lie for this long are nobody's. What a drill just knocked off is fetched before that. */
+const LIES = 60;
 /** This far it stays away from stronger ships that shoot. */
 const WIDE = 110 * CELL;
 
-/** Where the ship goes: to ore it needs, to places nobody has seen, or home when somebody shoots. */
-export function travel(s: Survey): Command[] {
-  const { view, mind, ship, id } = s;
-  const { tick } = view;
-  const go = (kind: Mind['errand']['kind'], target: number, command: Command | null): Command[] => {
-    mind.errand = { kind, target, since: tick };
-    mind.gain = { ore: 0, tick };
-    return command ? [command] : [];
-  };
+/** Nobody flies closer to a station than this to look around. */
+const BERTH = 40 * CELL;
+/** A rock is worth this share of itself while somebody stronger was seen there within this time. */
+const RISKY = 0.5;
+const LATELY = 1200;
+
+/** It waits this far outside of somebody's start, this long, and then thinks of something else for a while. */
+const OUTSIDE = 30 * CELL;
+const WAITS = 1200;
+const BORED = 3000;
+
+/** What the main ship notices before it goes anywhere. */
+interface Trip extends Survey {
+  safe: boolean;
+  /** Somebody shot at it since the last look. */
+  hit: boolean;
+  danger: RivalShipView[];
+}
+function setOff(s: Survey): Trip {
+  const { mind, ship, view } = s;
   const strength = healthOf(ship);
   const hit = strength < mind.strength - 30;
   mind.strength = strength;
@@ -41,84 +58,140 @@ export function travel(s: Survey): Command[] {
   const danger = safe ? [] : dangers(s);
   if (danger.length)
     for (const [rock, r] of Object.entries(view.rocks))
-      if (danger.some((d) => far(d, r) < WIDE)) mind.skip[Number(rock)] = Math.max(mind.skip[Number(rock)] ?? 0, tick + 1800);
-  // It stays while its ships give better than they get.
-  if (hit && !safe && tick - mind.fled > 600 && (!mind.war || danger.length)) {
-    mind.fled = tick;
-    return go('home', 0, homeward(s, id));
-  }
-  const { errand } = mind;
-  if (errand.kind === 'home' && ship.route.length) return [];
-  // Its bots carry everything over to the second ship first.
-  if (s.site && ship.route.every((w) => w.kind === 'mine')) return [];
-  if (errand.kind === 'aside' && ship.route.length) return [];
+      if (danger.some((d) => far(d, r) < WIDE)) mind.skip[Number(rock)] = Math.max(mind.skip[Number(rock)] ?? 0, view.tick + 1800);
+  return { ...s, safe, hit, danger };
+}
+/** Begins something new. */
+function go({ mind, view: { tick } }: Survey, kind: Mind['errand']['kind'], target: number, command: Command): Command[] {
+  mind.errand = { kind, target, since: tick };
+  mind.gain = { ore: 0, tick };
+  return [command];
+}
+const scout = (s: Survey, to: { x: number; y: number }) =>
+  go(s, 'scout', 0, { type: 'move', ship: s.id, ...to, heading: headingTo(to.x - s.ship.x, to.y - s.ship.y), queue: false });
+const underWay = (s: Survey) => s.ship.route.length > 0;
 
-  // Something is in the way of the next step.
-  if (mind.blocked >= 2) {
+/** Where the main ship goes: to ore it needs, to places nobody has seen, or home when somebody shoots. */
+const WORK: Branches<Trip> = {
+  /** It stays while its ships give better than they get. */
+  flee: (s) => {
+    const { mind, view } = s;
+    if (!s.hit || s.safe || view.tick - mind.fled <= 600 || (mind.war && !s.danger.length)) return null;
+    mind.fled = view.tick;
+    return go(s, 'home', 0, homeward(s, s.id));
+  },
+  'go home': (s) => (s.mind.errand.kind === 'home' && underWay(s) ? [] : null),
+  /** Its bots carry everything over to the second ship first. */
+  'build the second ship': (s) => (s.site && s.ship.route.every((w) => w.kind === 'mine') ? [] : null),
+  'step aside': (s) => (s.mind.errand.kind === 'aside' && underWay(s) ? [] : null),
+  /** Something is in the way of the next step. */
+  'make room': (s) => {
+    const { mind, view, ship, id } = s;
+    if (mind.blocked < 2) return null;
     mind.blocked = 0;
     const [near] = Object.values(view.rocks).sort((a, b) => far(ship, a) - far(ship, b));
     const away = near ? Math.max(1, far(ship, near)) : 1;
     const back = 30 * CELL;
     const x = ship.x + ((ship.x - (near?.x ?? 0)) / away) * back,
       y = ship.y + ((ship.y - (near?.y ?? 0)) / away) * back;
-    return go('aside', 0, { type: 'move', ship: id, x: Math.round(x), y: Math.round(y), heading: ship.heading, queue: false });
-  }
-
-  if (errand.kind === 'depot') {
-    if (ship.route.length) return [];
-    if (ship.near.station !== null) {
-      const list = trade(s, ship.near.station);
-      if (list.length || errand === mind.errand) return list;
-    }
-  }
-
-  const { wants } = s;
-  if (s.slots <= 1 && units(ship.cargo.stock)) {
-    const list = dump(s);
-    if (list.length) return list;
-  }
-  if (errand.kind === 'mine') {
+    return go(s, 'aside', 0, { type: 'move', ship: id, x: Math.round(x), y: Math.round(y), heading: ship.heading, queue: false });
+  },
+  trade: (s) => {
+    const { errand } = s.mind;
+    if (errand.kind !== 'depot') return null;
+    if (underWay(s)) return [];
+    if (s.ship.near.station === null) return null;
+    const list = trade(s, s.ship.near.station);
+    return list.length || errand === s.mind.errand ? list : null;
+  },
+  'drop ore': (s) => {
+    const list = s.slots <= 1 && units(s.ship.cargo.stock) ? dump(s) : [];
+    return list.length ? list : null;
+  },
+  mine: ({ mind, view, ship, slots, wants, stock, danger }) => {
+    const { errand } = mind;
+    const { tick } = view;
+    if (errand.kind !== 'mine') return null;
     const rock = view.rocks[errand.target] as RockView | undefined;
     const holds = (g: Good) => mind.left[errand.target]?.[g] ?? (rock!.ores.includes(g) ? 1 : 0);
     // A stronger ship that shoots is a reason to leave before the ore is gone.
-    const useful = !!rock && !danger.some((d) => far(d, rock) < WIDE) && RAW.some((g) => wants[g] && holds(g));
+    const useful = !!rock && !danger.some((d) => far(d, rock) < WIDE) && RAW.some((g) => wants[g] && !mind.refuse.includes(g) && holds(g));
     // Ore it wants has to come in while it is there. If not, something is wrong with this rock.
-    const ore = RAW.reduce((n, g) => n + (wants[g] || s.stock[g] > mind.gain.ore ? s.stock[g] : 0), 0);
+    const ore = RAW.reduce((n, g) => n + (wants[g] || stock[g] > mind.gain.ore ? stock[g] : 0), 0);
     if (ship.activity !== 'mining' || ore > mind.gain.ore) mind.gain = { ore, tick };
     const idle = tick - mind.gain.tick > 450;
-    if (useful && s.slots > 1 && ship.route.length && !idle) return [];
+    if (useful && slots > 1 && ship.route.length && !idle) return [];
     if (rock && (!ship.route.length || idle)) mind.skip[errand.target] = tick + 3000;
-  }
-  if (errand.kind === 'scout' && ship.route.length && tick - errand.since < 1800) return [];
-  if (errand.kind === 'gather') {
-    if (ship.route.length && tick - errand.since < 900) return [];
+    return null;
+  },
+  /** Whoever has to be stopped cannot be shot at in their start, but has to come out for ore and trade. */
+  'lie in wait': (s) => {
+    const { mind, view } = s;
+    const { errand } = mind;
+    if (errand.kind !== 'watch') return null;
+    if (!ahead(view, errand.target) || !ready(s, s.ship)) return null;
+    if (underWay(s)) return [];
+    if (!mind.gain.ore) mind.gain = { ore: 1, tick: view.tick };
+    if (view.tick - mind.gain.tick < WAITS) return [];
+    mind.peace = view.tick + BORED;
+    return null;
+  },
+  'look around': (s) => (s.mind.errand.kind === 'scout' && underWay(s) && s.view.tick - s.mind.errand.since < 1800 ? [] : null),
+  'pick up goods': (s) => {
+    const { mind, view, ship } = s;
+    const { tick } = view;
+    if (mind.errand.kind !== 'gather') return null;
+    if (underWay(s) && tick - mind.errand.since < 900) return [];
     // As long as there is less of it every few seconds the bots are at it.
     const { left } = looseBy(s, ship);
     if (left && (!mind.gain.ore || left < mind.gain.ore)) mind.gain = { ore: left, tick };
     if (left && s.slots > 1 && tick - mind.gain.tick < 250) return [];
     mind.picked = tick + 900;
-  }
-  if (!units(wants) && !s.scarce.length) {
-    // All that is left is work in the factories. With enemies about, home is the place for that.
-    const hunted = Object.values(mind.feuds).some((t) => tick - t < 6000);
-    return hunted && !safe && !ship.route.length ? go('home', 0, homeward(s, id)) : [];
-  }
-  const { rock, worth } = bestRock(s);
-  const loose = litter(s);
-  const market = bestStation(s);
-  if (loose && loose.worth > Math.max(worth, market.worth))
-    return go('gather', 0, { type: 'move', ship: id, x: loose.x, y: loose.y, heading: null, queue: false });
-  if (market.worth > worth) {
-    mind.offered = false;
-    return go('depot', market.station, { type: 'visitDepot', ship: id, station: market.station, queue: false });
-  }
-  if (rock !== null) {
-    if (errand.kind === 'mine' && errand.target === rock && ship.route.length) return [];
-    return go('mine', rock, { type: 'mine', ship: id, rock, queue: false });
-  }
-  const spot = unseen(view, ship);
-  if (!spot) return [];
-  return go('scout', 0, { type: 'move', ship: id, ...spot, heading: headingTo(spot.x - ship.x, spot.y - ship.y), queue: false });
+    return null;
+  },
+  /** All that is left is work in the factories. With enemies about, home is the place for that. */
+  wait: (s) => {
+    if (units(s.wants) || s.scarce.length) return null;
+    const hunted = Object.values(s.mind.feuds).some((t) => s.view.tick - t < 6000);
+    return hunted && !s.safe && !underWay(s) ? go(s, 'home', 0, homeward(s, s.id)) : [];
+  },
+  /** Nothing is under way. It takes whatever pays best. */
+  choose: (s) => {
+    const { mind, view, ship, id } = s;
+    const post = lookout(s);
+    if (post) return go(s, 'watch', mind.goal.prey!, { type: 'move', ship: id, ...post, heading: null, queue: false });
+    // Something it needs is in no rock it knows of. Between two rocks it has a look at places it has not seen.
+    const { kind } = mind.errand;
+    const spot = mind.goal.kind !== 'ore' || kind === 'scout' ? null : unseen(view, ship);
+    if (spot) return scout(s, spot);
+    const { rock, worth } = bestRock(s);
+    const loose = litter(s);
+    const market = bestStation(s);
+    if (loose && loose.worth > Math.max(worth, market.worth))
+      return go(s, 'gather', 0, { type: 'move', ship: id, x: loose.x, y: loose.y, heading: null, queue: false });
+    if (market.worth > worth) {
+      mind.offered = false;
+      return go(s, 'depot', market.station, { type: 'visitDepot', ship: id, station: market.station, queue: false });
+    }
+    if (rock !== null) {
+      if (mind.errand.kind === 'mine' && mind.errand.target === rock && underWay(s)) return [];
+      return go(s, 'mine', rock, { type: 'mine', ship: id, rock, queue: false });
+    }
+    const place = unseen(view, ship);
+    return place ? scout(s, place) : [];
+  },
+};
+export const travel = (s: Survey): Command[] => helm(setOff(s), 'main', WORK);
+
+/** Where to wait for whoever has to be stopped: right outside of their start, on their way to trade. */
+function lookout(s: Survey): { x: number; y: number } | null {
+  const { prey, kind } = s.mind.goal;
+  if (kind !== 'raid' || prey === null || !ready(s, s.ship)) return null;
+  const { x, y, radius } = s.view.map.zones[prey];
+  const depot = station(s.view, { x, y });
+  const way = Math.max(1, distance(x, y, depot.x, depot.y));
+  const out = radius + OUTSIDE;
+  return { x: Math.round(x + ((depot.x - x) * out) / way), y: Math.round(y + ((depot.y - y) * out) / way) };
 }
 
 /** Loose goods it has a use for around a place, in units, and what they are worth in ore. */
@@ -127,7 +200,7 @@ function looseBy({ view, use, soon, mind }: Survey, at: { x: number; y: number }
     worth = 0;
   const open: Stock = { ...use };
   for (const p of Object.values(view.piles)) {
-    if (!open[p.good] || mind.refuse.includes(p.good) || far(p, at) > NEAR) continue;
+    if (!open[p.good] || mind.refuse.includes(p.good) || view.tick - p.end < LIES || far(p, at) > NEAR) continue;
     const n = Math.min(p.n, open[p.good]!);
     open[p.good]! -= n;
     left += n;
@@ -142,7 +215,7 @@ function litter(s: Survey): { x: number; y: number; worth: number } | null {
   let best: { x: number; y: number; worth: number } | null = null;
   const tried: { x: number; y: number }[] = [];
   for (const p of Object.values(view.piles)) {
-    if (!s.use[p.good] || tried.some((t) => far(t, p) < NEAR / 2)) continue;
+    if (!s.use[p.good] || view.tick - p.end < LIES || tried.some((t) => far(t, p) < NEAR / 2)) continue;
     tried.push(p);
     const { left, worth } = looseBy(s, p);
     if (left < 10) continue;
@@ -163,7 +236,18 @@ function oreIn(good: Good): number {
   return ORE.get(good)!;
 }
 
-function bestRock({ view, mind, ship, wants, soon }: Survey): { rock: number | null; worth: number } {
+/** Armed ships that beat its own, as far as it knows, where it saw them last. Whoever stays near one of them may lose rooms and cargo. */
+function stronger({ view, mind, ship }: Survey): { x: number; y: number }[] {
+  const front = frontOf(ship);
+  return Object.entries(mind.sights).flatMap(([key, { need, tick, owner }]) => {
+    const at = view.ships[Number(key)] ?? view.contacts[Number(key)];
+    return at && need !== null && need > front && view.tick - tick < LATELY && view.corps[owner].truce === null && !isProtected(view.map, at) ? [at] : [];
+  });
+}
+
+export function bestRock(s: Survey): { rock: number | null; worth: number } {
+  const { view, mind, ship, wants, soon } = s;
+  const threats = stronger(s);
   let best: number | null = null,
     most = 0;
   for (const [key, rock] of Object.entries(view.rocks)) {
@@ -176,13 +260,16 @@ function bestRock({ view, mind, ship, wants, soon }: Survey): { rock: number | n
       amount = 0;
     for (const g of rock.ores) {
       const there = inside ? (inside[g] ?? 0) : (solid * 1.8) / rock.ores.length;
+      // Its storage rooms would not take it in.
+      if (mind.refuse.includes(g)) continue;
       const take = Math.min(there, wants[g] ?? 0);
       amount += take;
       value += take + 3 * Math.min(there, soon[g] ?? 0);
     }
     if (!value) continue;
     const trip = flightTime(ship.handling, far(ship, rock)) ?? 1e4;
-    const score = value / (trip + 10 + amount / CUTS);
+    const risk = !isProtected(view.map, rock) && threats.some((t) => far(t, rock) < WIDE) ? RISKY : 1;
+    const score = (risk * value) / (trip + 10 + amount / CUTS);
     if (score > most) {
       most = score;
       best = id;
@@ -191,9 +278,9 @@ function bestRock({ view, mind, ship, wants, soon }: Survey): { rock: number | n
   return { rock: best, worth: most };
 }
 
-/** The nearest place it has not seen yet, not too close to the edge. */
-export function unseen({ map }: View, ship: { x: number; y: number }): { x: number; y: number } | null {
-  const { fog, radius } = map;
+/** The nearest place it has not seen yet, not too close to the edge and not where a station is. */
+export function unseen(view: View, ship: { x: number; y: number }): { x: number; y: number } | null {
+  const { fog, radius } = view.map;
   let best: { x: number; y: number } | null = null,
     least = Infinity;
   fog.seen.forEach((line, row) => {
@@ -201,8 +288,9 @@ export function unseen({ map }: View, ship: { x: number; y: number }): { x: numb
       if (line[column] === '1') continue;
       const x = -radius + (column + 0.5) * fog.tile,
         y = -radius + (row + 0.5) * fog.tile;
-      const out = distance(0, 0, x, y) / radius;
-      if (out > 0.88 || out < 0.2) continue;
+      if (distance(0, 0, x, y) > 0.88 * radius) continue;
+      const depot = station(view, { x, y });
+      if (far(depot, { x, y }) < depot.radius + BERTH) continue;
       const cost = distance(ship.x, ship.y, x, y);
       if (cost < least) {
         least = cost;

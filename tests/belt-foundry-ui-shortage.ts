@@ -2,7 +2,7 @@
  * different thing in almost every room. The host's own rules decide what is
  * missing, and the game goes on from there by itself. */
 import { UNARMED } from './belt-foundry/unarmed';
-import { GROWTH } from '../src/games/belt-foundry/core/rivals/growth';
+import { GROWTH } from '../src/games/belt-foundry/core/rivals/first/growth';
 import { assemble } from '../src/games/belt-foundry/core/match';
 import { put } from '../src/games/belt-foundry/core/store';
 import { Authority } from '../src/games/belt-foundry/net/authority';
