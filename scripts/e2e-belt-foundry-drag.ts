@@ -102,10 +102,33 @@ async function play(p: Page, name: string) {
   await same('scrolling adds nothing');
   assert.equal(await p.locator('.partrow .active').count(), 0, 'scrolling chooses nothing');
   await top();
-  await f.down(row);
-  await f.slide({ x: row.x, y: row.y - 90 }, 4);
-  await f.up();
-  assert((await scroll()) > 95, 'the list rolls on, ' + (await scroll()));
+  // It rolls on if the finger lifts within 70 ms of its last movement. On a busy computer the finger of this check
+  // may be slower than that. Then it swipes again, and only a quick one counts.
+  for (let turn = 1; ; turn++) {
+    const gap = p.evaluate(
+      () =>
+        new Promise<number>((done) => {
+          let moved = 0;
+          const life = new AbortController();
+          const options = { capture: true, signal: life.signal };
+          addEventListener('pointermove', (e) => (moved = e.timeStamp), options);
+          addEventListener('pointerup', (e) => (life.abort(), done(e.timeStamp - moved)), options);
+        }),
+    );
+    await p.evaluate(() => 0);
+    await f.down(row);
+    await f.slide({ x: row.x, y: row.y - 90 }, 4);
+    await f.up();
+    const late = await gap;
+    const far = await scroll();
+    if (late < 70) {
+      assert(far > 95, `the list rolls on, ${far} after a lift within ${late} ms`);
+      break;
+    }
+    assert(turn < 12, 'this computer is too busy for a quick swipe: ' + late + ' ms');
+    console.log('The finger lifted', Math.round(late), 'ms after its last movement. Again.');
+    await top();
+  }
   await top();
   // A swipe that begins on a folder scrolls and does not open or close it.
   const branch = await middle(action(p, 'category:Structure'));
