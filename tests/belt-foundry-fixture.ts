@@ -192,12 +192,12 @@ export const sample: View = {
     GOODS.map((g) => [
       g,
       {
-        bids: [[900, 17]],
+        bids: [[900, 17, 0]],
         asks: [
-          [1000, 20],
-          [1100, 10],
+          [1000, 20, 0],
+          [1100, 10, 0],
         ],
-        depth: { bids: 17, asks: 30 },
+        depth: { bids: [17], asks: [30] },
         last: null,
         volume: 0,
         trades: [],
