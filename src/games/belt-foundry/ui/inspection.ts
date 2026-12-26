@@ -30,7 +30,7 @@ import { botText, contents, words } from './presentation';
 import { advanced, tabs, meter } from './widgets';
 import { pick, type Option } from './picker';
 import { facts } from './editor';
-import { batchEnergy, effect, power } from './stats';
+import { batchEnergy, drillPace, effect, power } from './stats';
 import { contains } from './plan';
 
 export const label = (g: Good) => badge(g) + esc(GOOD_INFO[g].name);
@@ -108,7 +108,7 @@ function roomReason(m: OwnModuleView, blocker: Blocker, ship?: OwnShipView) {
     const { label, detail } = explain(blocker);
     return { label, detail: detail + ' Use some goods, add storage, or set a limit under Advanced.' };
   }
-  if (m.type !== 'drill' || blocker.code !== 'outputFull') return explain(blocker);
+  if (!MODULES[m.type].drill || blocker.code !== 'outputFull') return explain(blocker);
   // Drill output floats beside the ship. There is no internal bin to unload.
   const label = 'Loose goods nearby';
   const advice =
@@ -224,7 +224,7 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
     ${steered && !m.on ? toggle : ''}
     <div class="wrap readings">
     ${does && ('weapon' in d || 'shield' in d || 'reactor' in d || 'battery' in d) ? `<b class="does">${does}</b>` : ''}
-    ${staff ? `<span><b>${icon('bot')}${staff.have}/${staff.need} staffed</b>${staff.coming ? ` · ${staff.coming} coming` : ''}</span>` : passive ? '' : '<span>No operator needed</span>'}
+    ${staff ? `<span><b>${icon('bot')}${'drill' in d && staff.have ? drillPace(staff.have, staff.need) : `${staff.have}/${staff.need} staffed`}</b>${staff.coming ? ` · ${staff.coming} coming` : ''}</span>` : passive ? '' : '<span>No operator needed</span>'}
     ${energy ? `<span><b>${badge('energy')}${fmt(energy.stored)}/${fmt(energy.capacity)}</b> ${d.battery ? '· ' + packets + (packets === 1 ? ' packet' : ' packets') : power(m.type, true)}${energy.incoming ? ' · ' + energy.incoming + ' coming' : ''}</span>` : ''}
     ${m.ready && m.ready > v.tick ? `<span>Reloads in ${fmt((m.ready - v.tick) / TICK_RATE)} s</span>` : ''}
     ${m.health < 100 ? `<b class="coral">${m.health}% intact</b>` : ''}</div>

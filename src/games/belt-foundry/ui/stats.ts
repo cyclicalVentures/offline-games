@@ -1,4 +1,4 @@
-import { CELL, MODULES, RECIPES, TURN, isBeam, isProject, type MadeGood, type ModuleDef, type ModuleType } from '../shared';
+import { CELL, MODULES, RECIPES, TICK_RATE, TURN, isBeam, isProject, type MadeGood, type ModuleDef, type ModuleType } from '../shared';
 import { badge } from './atlas';
 import { fmt, icon } from './icons';
 
@@ -40,7 +40,7 @@ export function effect(t: ModuleType): string {
 }
 /** What it draws, and when. `short` fits on a card. */
 export function power(t: ModuleType, short = false): string {
-  const { weapon, shield, energy, reactor, thrust, sight } = def(t);
+  const { weapon, shield, energy, reactor, thrust, sight, drill } = def(t);
   if (reactor) return short ? '+' + reactor.output + '/s' : `Makes ${reactor.output} energy/s and uses none`;
   if (!energy) return short ? '' : 'Needs no power';
   if (isBeam(t)) {
@@ -51,17 +51,18 @@ export function power(t: ModuleType, short = false): string {
   if (shield) return short ? shield.energyPerDamage + '/damage' : `${shield.energyPerDamage} energy for each damage it takes`;
   if (short) return energy.use + '/s';
   const when = thrust ? ' at full push' : sight || isProject(t) ? ' all the time' : ' while it works';
-  return `${energy.use} energy/s${when}`;
+  return `${drill ? 'Up to ' : ''}${energy.use} energy/s${when}`;
 }
 /** What one batch draws from start to end. A bigger fabricator draws more for the same part. */
 export const batchEnergy = (t: ModuleType, good: MadeGood) => fmt((def(t).energy?.use ?? 0) * RECIPES[good].seconds);
 export const holds = (t: ModuleType) => def(t).energy?.store ?? def(t).reactor?.store ?? def(t).battery?.store ?? 0;
-/** Bots that must stand at it before it works. Bots that only bring and fetch things are not counted. */
+/** Places for bots that work it. Bots that only bring and fetch things are not counted. */
 export const operators = (t: ModuleType) => def(t).posts?.length ?? 0;
 export function crew(t: ModuleType): string {
   const n = operators(t);
   if (!n) return 'Needs no operator';
   const { weapon, shield, drill, fab } = def(t);
+  if (drill) return `1 to ${n} operators, only while it works. Each one adds as much speed as the first`;
   return plural(n, 'operator') + (weapon || shield ? ', only in a fight' : drill || fab ? ', only while it works' : ', all the time');
 }
 /** Power and operators on a card. */
@@ -70,9 +71,12 @@ export function needsLine(t: ModuleType) {
   if (!energy && !n) return '<span>No power, no operator</span>';
   return (
     `<span aria-label="${power(t)}">${badge('energy')}${energy || '0'}</span>` +
-    `<span aria-label="${crew(t)}">${icon('bot')}${n}</span>`
+    `<span aria-label="${crew(t)}">${icon('bot')}${def(t).drill ? '1-' : ''}${n}</span>`
   );
 }
+const parts = ['no', 'quarter', 'half', 'three quarter', 'full'];
+/** How fast a drill goes with the bots that are at it. */
+export const drillPace = (have: number, need: number) => `${have} of ${need} bots · ${parts[Math.round((4 * have) / need)]} speed`;
 /** The same facts in full, the ones that decide a fight or a layout first. */
 export function statRows(t: ModuleType): [name: string, value: string][] {
   const d = def(t);
@@ -80,6 +84,7 @@ export function statRows(t: ModuleType): [name: string, value: string][] {
   const rows: [string, string | false | undefined][] = [
     ['Power', power(t) + (store ? ` · holds ${fmt(store)}` : '')],
     ['Crew', crew(t)],
+    ['Cuts', d.drill && `${one(TICK_RATE / d.drill.rock)} cells of bare rock or ${one(TICK_RATE / d.drill.ore)} of ore each second with all its operators`],
     ['Range', d.weapon && `${d.weapon.range / CELL} cells · turns ${wide(d.weapon.arc)}`],
     ['Covers', d.shield && `${d.shield.radius / CELL} cells, ${wide(d.shield.arc)} to where it faces`],
     ['Reload', d.weapon && !isBeam(t) && `${one(d.weapon.reload)} s`],

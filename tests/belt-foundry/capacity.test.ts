@@ -38,7 +38,7 @@ describe('bots and power of a design', () => {
   it('match the catalogue for the first ship', () => {
     const c = capacityOf(UNARMED.modules);
     expect(c).toMatchObject({ bots: 10, output: 90, stored: { reactors: 1500, rooms: 1200 }, shields: [] });
-    expect(c.each).toMatchObject({ work: { posts: 2, power: 3 }, mining: { posts: 3, power: 18 }, flying: { posts: 2, power: 43 } });
+    expect(c.each).toMatchObject({ work: { posts: 2, power: 3 }, mining: { posts: 4, power: 18 }, flying: { posts: 2, power: 43 } });
     expect(c.each.fight).toBeUndefined();
     expect(c.advised.power).toBe(43);
     expect([fewBots(c), lowPower(c)]).toEqual([false, false]);

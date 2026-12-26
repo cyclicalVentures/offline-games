@@ -230,7 +230,7 @@ export interface Part {
   fab: Fab | null;
   /** Weapon cooldown, in ticks. */
   timer: number;
-  /** The cell a drill cuts, and ticks of work done on it. */
+  /** The cell a drill cuts, and the work done on it: one for each bot and tick. */
   dig: { rock: number; cell: number; done: number } | null;
   /** How hard a thruster works, from 0 to 1, and from -1 to 1 sideways. */
   push: number;

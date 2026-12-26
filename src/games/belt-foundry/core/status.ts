@@ -8,7 +8,7 @@ import { hasInputs, hasSpace, haveOf, backlog } from './industry';
 import { carriedFrom, carriedIn, serviceOf } from './moves';
 import { isRock } from './physics';
 import { PILES_KEPT } from './rules';
-import { crewOf, inFight, operating, staffScore, staffed } from './staff';
+import { crewOf, fewest, inFight, operating, staffScore, staffed } from './staff';
 import { stored } from './store';
 import type { Hull, Part, State } from './state';
 
@@ -57,7 +57,7 @@ export function statusOf(state: State, hull: Hull, part: Part, claims: Claims): 
 
   if (def.posts && staffScore(state, hull, part) !== null) {
     const have = staffed(state, part);
-    if (have < def.posts.length) {
+    if (have < fewest(part)) {
       const known = claims.posts.get(part.id)?.length ?? 0;
       const crew = crewOf(state, hull).length;
       const bot =

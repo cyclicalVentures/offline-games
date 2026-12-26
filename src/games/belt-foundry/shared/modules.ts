@@ -57,7 +57,7 @@ export interface ModuleDef {
    * Absent: solid, bots serve it from the corridor beside it. Only corridors lead on.
    */
   floor?: 'room' | 'machine';
-  /** Where its operators stand. It works only while a bot stands on every one of them. */
+  /** Where its operators stand. It works only while a bot stands on every one of them, but for a drill, see there. */
   posts?: readonly Spot[];
   /**
    * So many cells in front of its front edge must stay empty, over its whole width: before a
@@ -75,10 +75,11 @@ export interface ModuleDef {
   /** Each slot holds one good. */
   storage?: { slots: number; size: number };
   fab?: { tier: Tier };
+  /** It works with one bot already, and quicker with each more. With half of its crew it is half as fast and takes half the energy. */
   drill?: {
     /** World units from its front edge. */
     range: number;
-    /** Ticks to clear one cell of rock, and to break one ore chunk loose. */
+    /** Ticks that a full crew takes to clear one cell of rock, and to break one ore chunk loose. */
     rock: number;
     ore: number;
   };
@@ -290,7 +291,7 @@ const catalogue = {
   },
   drill: {
     name: 'Drill',
-    about: 'Cuts into the nearest rock or wreck in front of it. Ore floats out, and bots bring it in through an airlock.',
+    about: 'Cuts into the nearest rock or wreck in front of it. Ore floats out, and bots bring it in through an airlock. One bot can run it, two are twice as fast.',
     group: 'mining',
     w: 2,
     h: 2,
@@ -298,7 +299,10 @@ const catalogue = {
     mass: 12,
     integrity: 200,
     floor: 'machine',
-    posts: [{ x: 0.6, y: 1 }],
+    posts: [
+      { x: 0.36, y: 0.4 },
+      { x: 0.36, y: 1.6 },
+    ],
     clear: 1,
     energy: { store: 300, use: 15 },
     drill: { range: cells(14), rock: 6, ore: 18 },

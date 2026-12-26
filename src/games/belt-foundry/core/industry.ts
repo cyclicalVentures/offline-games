@@ -1,12 +1,13 @@
 import { CARRY, CELL, TICK_RATE, distance, isProject, toWorld } from '../shared';
 import { BATCHES, bag, pour, total, type Bag } from './bag';
+import { firstOnLine } from './cover';
 import { cargoOf, defOf, muzzle, planOf, sip, working } from './hull';
 import { notify } from './notices';
 import { rockShape } from './physics';
-import { cut, goodIn, nearestCell, rockOf } from './rocks';
+import { cut, goodIn, nearestCell, rockCell, rockOf } from './rocks';
 import { BATCHES_KEPT, DRILL_ARC, LINGER, PILES_KEPT } from './rules';
-import { crewOf, manned, operating } from './staff';
-import type { Hull, Part, State } from './state';
+import { crewOf, manned, operating, staffed } from './staff';
+import type { Hull, Part, Rock, State } from './state';
 import { accepts } from './store';
 
 export function runIndustry(state: State) {
@@ -123,6 +124,7 @@ export function backlog(state: State, hull: Hull): { loads: number; good: number
 export function runDrill(state: State, hull: Hull, part: Part) {
   const def = defOf(part);
   const { range, rock: slow, ore: slower } = def.drill!;
+  const crew = def.posts!.length;
   if (!working(part)) {
     part.dig = null;
     return;
@@ -149,13 +151,18 @@ export function runDrill(state: State, hull: Hull, part: Part) {
     part.timer--;
     return;
   }
-  sip(state, hull, part, def.energy!.use);
+  // Every bot at its posts does its share of the work, and that takes its share of the energy.
+  const hands = staffed(state, part);
+  sip(state, hull, part, (def.energy!.use * hands) / crew);
   const { cell } = part.dig;
   const good = goodIn(rock.rows[Math.floor(cell / 64)].charCodeAt(cell % 64));
-  if (++part.dig.done < (good >= 0 ? slower : slow)) return;
+  part.dig.done += hands;
+  const over = part.dig.done - (good >= 0 ? slower : slow) * crew;
+  if (over < 0) return;
   part.dig = null;
   cut(state, rock, cell, from, (g) => !takes(hull, g));
   part.dig = findCell(state, hull, part);
+  if (part.dig) part.dig.done = over;
   if (!part.dig)
     notify(state, hull.owner, { code: 'rockEmpty', urgent: false, ship: hull.id, module: part.id }, 600);
 
@@ -178,11 +185,13 @@ function findCell(state: State, hull: Hull, part: Part): Part['dig'] {
   const { x: bx, y: by } = toWorld(hull, hull.pivot, behind(part));
   const fx = (from.x - bx) / CELL,
     fy = (from.y - by) / CELL;
-  let best: Part['dig'] = null,
+  let best: { rock: Rock; cell: number } | null = null,
     least = Infinity;
+  const near: Rock[] = [];
   for (const rock of state.rocks) {
     const reach = range + rockShape(rock).radius + CELL;
     if (Math.abs(rock.x - from.x) > reach || Math.abs(rock.y - from.y) > reach) continue;
+    near.push(rock);
     const found = nearestCell(
       rock,
       from,
@@ -191,10 +200,15 @@ function findCell(state: State, hull: Hull, part: Part): Part['dig'] {
     );
     if (found && found.far < least) {
       least = found.far;
-      best = { rock: rock.id, cell: found.cell, done: 0 };
+      best = { rock, cell: found.cell };
     }
   }
-  return best;
+  if (!best) return null;
+  // It cuts what it meets first on the way there, so it never gets at anything behind something else.
+  const { rock, cell } = best as { rock: Rock; cell: number };
+  const at = toWorld(rock, rock.pivot, { x: ((cell % 64) + 0.5) * CELL, y: (Math.floor(cell / 64) + 0.5) * CELL });
+  const first = firstOnLine(near, from, at);
+  return first?.rock ? { rock: first.rock.id, cell: rockCell(first.x, first.y), done: 0 } : { rock: rock.id, cell, done: 0 };
 }
 /** One cell back from the middle of a part's front edge, in hull points. */
 function behind(part: Part) {

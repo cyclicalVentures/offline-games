@@ -175,16 +175,19 @@ describe('mining', () => {
     const { hull, rock } = rockAhead(scene, 5, 0.4);
     scene.ok({ type: 'mine', ship: hull.id, rock: rock.id, queue: false });
     const drill = scene.part(hull, 'drill');
-    scene.until(() => scene.module(hull, drill).staff!.have === 1, 900);
+    scene.until(() => scene.module(hull, drill).staff!.have === 2, 900);
     // Everybody is needed elsewhere: more posts than bots, and the drill comes last.
     scene.ok({ type: 'setPriority', ship: hull.id, module: drill.id, priority: 'low' });
     const { bots } = scene.state.corps[0];
-    const [operator] = bots.filter((b) => b.job?.task === 'operate' && b.job.to !== 'depot' && 'part' in b.job.to && b.job.to.part === drill.id);
-    // It is back in its bunk, or it would sit down again in the same tick.
-    operator.job = null;
-    stand(scene.state, operator, hull, cellNumbers(scene.part(hull, 'quarters'))[0]);
+    // They are back in their bunks, or they would sit down again in the same tick.
+    for (const { id } of bots.filter((b) => b.job?.task === 'operate' && b.job.to !== 'depot' && 'part' in b.job.to && b.job.to.part === drill.id)) {
+      const operator = bots.find((b) => b.id === id)!;
+      operator.job = null;
+      stand(scene.state, operator, hull, cellNumbers(scene.part(hull, 'quarters'))[0]);
+    }
     scene.run(1);
     expect(scene.module(hull, drill).status.blockers.some((b) => b.code === 'noOperator')).toBe(true);
+    // It goes on with the first one that comes back, slower.
     scene.until(() => !scene.module(hull, drill).status.blockers.some((b) => b.code === 'noOperator'), 200);
   });
   it('works with a second drill as well', () => {

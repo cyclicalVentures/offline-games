@@ -21,7 +21,7 @@ import { hasInputs } from './industry';
 import { needsOf, type Need } from './needs';
 import { drop } from './rocks';
 import { AGEING, BATCHES_KEPT, HANDLE, MENDED_AT_ONCE, MENDING, PATIENCE } from './rules';
-import { crewOf, staffScore, vital } from './staff';
+import { crewOf, fewest, staffScore, vital } from './staff';
 import { accepts, put, roomFor, stackOf, take } from './store';
 import type { Act, Bot, Corp, Hull, Job, Part, Spot, State, Transfer } from './state';
 import { notify } from './notices';
@@ -530,6 +530,7 @@ function between(state: State, from: Spot, to: Spot): number {
  * Fills the posts that matter most and frees bots whose post has nothing to do. Nobody is kept back for
  * carrying. When there are not enough bots, what rooms urgently wait for counts like a post. A machine
  * keeps its operators until its batch is done, and another one starts only when nothing urgent is left lying.
+ * A drill gets its first bot like that. More of them go there only while nobody has any other use for them.
  */
 function staffPosts(state: State, hull: Hull, crew: Bot[], idle: Bot[], claims: Claims, open: number, urgent: Need[]) {
   const wants: { part: Part; score: number }[] = [];
@@ -546,30 +547,44 @@ function staffPosts(state: State, hull: Hull, crew: Bot[], idle: Bot[], claims: 
   const loads = [0, urgent.filter((n) => n.urgent!.fab).length, open];
   let left = idle.length + crew.filter((b) => b.job?.task === 'operate').length;
   left -= urgent.filter((n) => !defOf(n.urgent!).posts).length;
-  const kept = new Set<number>();
+  /** Bots each part gets, by its number. */
+  const kept = new Map<number, number>();
   for (const now of [0, 1, 2])
     for (const want of wants) {
       const { part } = want;
       if (turn(want) !== now) continue;
-      const posts = defOf(part).posts!.length;
+      const posts = fewest(part);
       if (posts > left - loads[now] && !vital(part)) continue;
       left -= posts;
       if (!part.fab) left -= waitsFor(part);
-      kept.add(part.id);
+      kept.set(part.id, posts);
     }
-  for (const bot of crew) {
-    const { job } = bot;
-    if (job?.task !== 'operate') continue;
-    const { to } = job;
-    if (to !== 'depot' && 'part' in to && kept.has(to.part)) continue;
+  for (const { part } of wants) {
+    const { posts, drill } = defOf(part);
+    if (!drill || !kept.has(part.id)) continue;
+    const more = Math.min(posts!.length - 1, Math.max(0, left - open));
+    left -= more;
+    kept.set(part.id, 1 + more);
+  }
+  const there = new Map<number, number>();
+  for (const bot of crew.filter((b) => b.job?.task === 'operate').sort((a, b) => a.job!.post! - b.job!.post!)) {
+    const { to } = bot.job!;
+    if (to !== 'depot' && 'part' in to) {
+      const n = there.get(to.part) ?? 0;
+      if (n < (kept.get(to.part) ?? 0)) {
+        there.set(to.part, n + 1);
+        continue;
+      }
+    }
     bot.job = null;
     halt(state, bot);
     idle.push(bot);
   }
   for (const { part } of wants) {
-    if (!kept.has(part.id)) continue;
+    const wanted = kept.get(part.id) ?? 0;
     const taken = (claims.posts.get(part.id) ?? []).filter((b) => b.job?.task === 'operate').map((b) => b.job!.post);
     for (let post = 0; post < defOf(part).posts!.length; post++) {
+      if (taken.length >= wanted) break;
       if (taken.includes(post)) continue;
       const to = spotOf(hull, part);
       let best: Bot | null = null,
@@ -583,6 +598,7 @@ function staffPosts(state: State, hull: Hull, crew: Bot[], idle: Bot[], claims: 
       }
       if (!best) break;
       idle.splice(idle.indexOf(best), 1);
+      taken.push(post);
       begin(state, best, { task: 'operate', good: null, n: 0, from: null, to, step: 'toTarget', post });
     }
   }

@@ -1435,7 +1435,7 @@ export class Bridge {
       <span class="instruction">${esc(rivalsFor(this.view, this.id).problem || 'Tap a room to attack')}</span>
       ${stanceTabs(s)}`;
     if (this.collapsed) return tool('collapse', 'Show ship controls', 'ship');
-    const drills = Object.values(s.modules).filter((m) => m.type === 'drill');
+    const drills = Object.values(s.modules).filter((m) => MODULES[m.type].drill);
     const activity =
       s.activity === 'mining' && drills.length && drills.every((m) => m.status.state === 'blocked')
         ? 'Drill paused'
