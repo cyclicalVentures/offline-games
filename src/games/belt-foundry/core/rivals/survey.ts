@@ -15,6 +15,7 @@ import {
   type Stock,
   type View,
 } from '../../shared';
+import { newPurse, type Purse } from './purse';
 import { choose, newGoal, type Goal } from './goals';
 import { designOf, fit, type Fit, type Step } from './growth';
 import { GUARD, STEEL, coreOfGuard, wantsGuard } from './guard';
@@ -72,6 +73,8 @@ export interface Mind {
   wish: number;
   /** No use looking for loose goods before this tick. */
   picked: number;
+  /** Orders it can still give. */
+  purse: Purse;
 }
 export const newMind = (): Mind => ({
   brain: 2,
@@ -100,6 +103,7 @@ export const newMind = (): Mind => ({
   scrapped: [],
   wish: 0,
   picked: 0,
+  purse: newPurse(),
 });
 
 /** What it knows when it decides. */
@@ -140,8 +144,8 @@ export function survey(view: View, mind: Mind): Survey | null {
   const id = Number(key);
   // Another ship than before, perhaps because the old one is gone. It starts afresh.
   if (id !== mind.ship) {
-    const { skip, left, shut, feuds, met, heard, peace, guards, laid, sights } = mind;
-    Object.assign(mind, newMind(), { ship: id, skip, left, shut, feuds, met, heard, peace, guards, laid, sights });
+    const { skip, left, shut, feuds, met, heard, peace, guards, laid, sights, purse } = mind;
+    Object.assign(mind, newMind(), { ship: id, skip, left, shut, feuds, met, heard, peace, guards, laid, sights, purse });
   }
   const other = own.find(([k]) => Number(k) !== id);
   const guard = other ? { id: Number(other[0]), ship: other[1] } : null;

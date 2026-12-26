@@ -1,4 +1,5 @@
 import { GOODS, GOOD_INFO, RAW, flightTime, quote, units, type Command, type Good, type Stock } from '../../shared';
+import { left } from './purse';
 import { far, station, type Survey } from './survey';
 
 /** Pays up to this many times the usual value for ore it knows no other way to get, and for all other ore. */
@@ -76,32 +77,39 @@ export function trade(s: Survey): Command[] {
   };
   if (view.tick - mind.errand.since > STAY) return leave();
   const list: Command[] = [];
+  // Every order costs one of those it has left. What does not fit in is ordered at the next look, and until then it stays.
+  let waiting = false;
+  const most = left(mind);
+  const order = (command: Command) => {
+    if (list.length < most) return !!list.push(command);
+    waiting = true;
+    return false;
+  };
   const moves = Object.entries(me.transfers).filter(([, t]) => t.from === 'depot' || t.to === 'depot');
   const moving = moves.filter(([, t]) => t.state === 'moving');
-  for (const [transfer, t] of moves) if (t.state !== 'moving') list.push({ type: 'cancelTransfer', transfer: Number(transfer) });
+  for (const [transfer, t] of moves) if (t.state !== 'moving') order({ type: 'cancelTransfer', transfer: Number(transfer) });
   const free = (g: Good) => (me.depot.stock[g] ?? 0) - (me.depot.held[g] ?? 0);
 
   // Once a visit its bots bring over what somebody else may want. It sells that as it arrives.
   if (!mind.offered) {
-    mind.offered = true;
     const room = me.depot.capacity - me.depot.incoming - units(me.depot.stock);
     const { goods } = surplus(s, room);
-    if (units(goods)) list.push({ type: 'transfer', from: id, to: 'depot', goods });
+    if (!units(goods) || order({ type: 'transfer', from: id, to: 'depot', goods })) mind.offered = true;
   }
   for (const good of GOODS) {
     // Only what came from the ship to be sold is there without being wanted.
     const n = whole[good] ? 0 : free(good);
     if (n <= 0) continue;
     const { filled } = quote(view.market[good], 'sell', n, { limit: least(good) });
-    if (filled) list.push({ type: 'placeOrder', kind: 'market', side: 'sell', good, qty: filled, limit: null, stop: null, maxSpend: null });
+    if (filled) order({ type: 'placeOrder', kind: 'market', side: 'sell', good, qty: filled, limit: null, stop: null, maxSpend: null });
   }
   for (const { good, n, cash } of shopping(s))
-    list.push({ type: 'placeOrder', kind: 'market', side: 'buy', good, qty: n, limit: null, stop: null, maxSpend: cash });
+    order({ type: 'placeOrder', kind: 'market', side: 'buy', good, qty: n, limit: null, stop: null, maxSpend: cash });
   // One load after the other comes back.
   if (!moving.some(([, t]) => t.from === 'depot')) {
     const goods: Stock = {};
     for (const good of GOODS) if (whole[good] && free(good) > 0) goods[good] = Math.min(free(good), whole[good]!);
-    if (units(goods)) list.push({ type: 'transfer', from: 'depot', to: id, goods });
+    if (units(goods)) order({ type: 'transfer', from: 'depot', to: id, goods });
   }
-  return list.length || moving.length ? list : leave();
+  return list.length || moving.length || waiting ? list : leave();
 }

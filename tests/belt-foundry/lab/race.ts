@@ -12,6 +12,8 @@ import { playMatch, type MatchReport } from '../matches';
 import { Watch } from './duel';
 import { Meetings, type Contacts } from './meetings';
 import { Exposure, type Exposures } from './exposure';
+import { Orders, type OrderReport } from './orders';
+import { PACE } from '../../../src/games/belt-foundry/core/rivals/purse';
 import { Supplies, atHome, type Arm, type Supply } from './supplies';
 import * as present from '../../../src/games/belt-foundry/core/rivals';
 import { foresee } from '../../../src/games/belt-foundry/core/rivals/foresee';
@@ -52,6 +54,8 @@ export interface RaceReport extends MatchReport {
   /** The seat that was held to an arm, and where everybody got their ore. Only in matches with an arm. */
   tested?: number;
   supply?: Supply;
+  /** What each seat ordered, in matches with a pace. Null for seats that are led in another way. */
+  orders?: (OrderReport | null)[];
   fights: Fight[];
   seats: number;
   each: {
@@ -93,6 +97,8 @@ export interface RaceJob {
   minutes?: number;
   /** What one seat, the one that goes round with the seed, may do: stay at home, that and trade, or everything. */
   arm?: Arm;
+  /** Orders a minute that the present rivals can give, 0 for any number. They are led from outside then, and every order is written down. */
+  pace?: number;
   /** Looks on before each step, for finding out why something happens. */
   peek?: (state: State) => void;
 }
@@ -107,7 +113,7 @@ const IN_ORE = Object.fromEntries(GOODS.map((g) => [g, units(expand({ [g]: 12 })
 const inOre = (stock: Stock) => (Object.entries(stock) as [Good, number][]).reduce((n, [g, k]) => n + k * IN_ORE[g], 0);
 const ARMS = new Set<string>(['cannon', 'heavyCannon', 'beam', 'heavyBeam', 'shield', 'heavyShield', 'interceptor', 'plating', 'wedge']);
 
-export function race({ seed, lineup: seated, minutes, arm, peek }: RaceJob): RaceReport {
+export function race({ seed, lineup: seated, minutes, arm, pace, peek }: RaceJob): RaceReport {
   const lineup = turned(seated, seed);
   const players = new Map<number, Player>();
   [...lineup].forEach((c, seat) => {
@@ -123,6 +129,8 @@ export function race({ seed, lineup: seated, minutes, arm, peek }: RaceJob): Rac
   let end: State | null = null;
   const meetings = new Meetings(lineup.length);
   const exposure = new Exposure(lineup.length);
+  PACE.each = pace === undefined ? 40 : pace ? Math.round(600 / pace) : 0;
+  const orders = pace === undefined ? null : new Orders(lineup.length);
   const tested = arm ? seed % lineup.length : -1;
   const views = (state: State, seat: number) => (seat === tested && arm !== 'C' ? atHome(viewFor(state, seat)) : viewFor(state, seat));
   const supplies = arm ? new Supplies(lineup.length, views) : null;
@@ -260,6 +268,11 @@ export function race({ seed, lineup: seated, minutes, arm, peek }: RaceJob): Rac
       [...lineup].forEach((c, seat) => {
         if (c === 'r' && !state.tick) state.corps[seat].mind = newMind();
         const corp = state.corps[seat];
+        if (orders && c === 'n') {
+          corp.human = true;
+          if (!corp.conceded && state.tick && (state.tick + seat * 7) % 20 === 0) orders.lead(state, seat, viewFor(state, seat), corp.mind as present.Mind);
+          return;
+        }
         if (seat === tested) {
           // The same judgement as everybody else's, on what somebody sees who stays at home, or on all of it.
           corp.human = true;
@@ -323,5 +336,5 @@ export function race({ seed, lineup: seated, minutes, arm, peek }: RaceJob): Rac
       e.raids = players.get(seat)?.raids ?? 0;
       e.value = Math.round(e.value);
     });
-  return { ...report, lineup, fights, each, contacts: meetings.end(state!), exposure: exposure.end(state!), ...(supplies && { tested, supply: supplies.end(state!) }) };
+  return { ...report, lineup, fights, each, contacts: meetings.end(state!), exposure: exposure.end(state!), ...(supplies && { tested, supply: supplies.end(state!) }), ...(orders && { orders: orders.out.map((o, i) => (lineup[i] === 'n' ? o : null)) }) };
 }

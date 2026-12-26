@@ -2,12 +2,13 @@ import type { Command, View } from '../../shared';
 import { perform } from '../orders';
 import { viewFor } from '../seat';
 import type { State } from '../state';
-import { build, recipes, scrap, settings } from './factory';
+import { build, filters, recipes, scrap, settings } from './factory';
 import * as first from './first';
 import { escort, layOut } from './guard';
+import { give, isLate, refill } from './purse';
 import { newMind, survey, type Mind } from './survey';
 import { travel } from './travel';
-import { healthOf, war } from './war';
+import { healthOf, stations, war } from './war';
 
 export { newMind, type Mind };
 
@@ -41,22 +42,28 @@ export function runRivals(state: State) {
 
 /** All of a rival's judgement: its own view, its own memory, and nothing else. */
 export function decide(view: View, mind: Mind): Command[] {
+  refill(mind, view.tick);
   const s = survey(view, mind);
   if (!s) return [];
-  const off = scrap(s);
+  // The most urgent comes first. What there is no order left for is worked out again at the next look.
+  let off: Command[] | null = null;
+  const apart = give(mind, () => (off = scrap(s)) ?? []);
+  const fight = give(mind, () => war(s));
   // The main ship goes on with its work unless it is the one that fights.
-  const fight = war(s);
   const busy = mind.war?.ship === s.id;
   if (busy && !off) mind.strength = healthOf(s.ship);
   if (busy || off) mind.duty.main = off ? 'take parts off' : 'fight';
-  return [
-    ...settings(s),
-    ...recipes(s),
-    // Two designs for one ship at a time would undo each other.
-    ...(off ?? build(s)),
-    ...layOut(s),
-    ...fight,
-    ...(busy || off ? [] : travel(s)),
-    ...escort(s),
-  ];
+  const turned = filters(s);
+  const way = busy || off ? [] : give(mind, () => travel(s));
+  const second = give(mind, () => escort(s), 0);
+  // Two designs for one ship at a time would undo each other.
+  const rooms = off ? apart : give(mind, () => build(s));
+  const ship = give(mind, () => layOut(s));
+  const ready = give(mind, () => stations(s, busy), busy ? 0 : 1);
+  const last = [...turned, ...settings(s)];
+  const early = isLate(mind) ? give(mind, () => last, 1) : null;
+  const making = give(mind, () => recipes(s), 1);
+  const rest = early ?? give(mind, () => last, 2);
+  mind.purse.late = rest.length < last.length ? mind.purse.late || view.tick : 0;
+  return [...rest, ...ready, ...making, ...rooms, ...ship, ...fight, ...way, ...second];
 }

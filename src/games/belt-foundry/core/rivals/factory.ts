@@ -22,21 +22,22 @@ import {
 } from '../../shared';
 import { designOf, withStep } from './growth';
 import { bills, type Survey } from './survey';
-import { stations } from './war';
 
-/** Switches, stance and collecting, whenever they are not as they should be. */
-export function settings(s: Survey): Command[] {
-  const { ship, id, mind } = s;
+/** Stance and collecting, once. */
+export function settings({ ship, id }: Survey): Command[] {
   const list: Command[] = [];
-  mind.refuse = RAW.filter((g) => turnedAway(s, g));
-  const allow = mind.refuse.length ? GOODS.filter((g) => !mind.refuse.includes(g)) : null;
-  for (const [module, m] of Object.entries(ship.modules)) {
-    if (m.storage && String(m.storage.allow) !== String(allow))
-      list.push({ type: 'setStorage', ship: id, module: Number(module), allow });
-  }
-  list.push(...stations(s, mind.war?.ship === id));
   if (!ship.collect) list.push({ type: 'setCollect', ship: id, on: true });
   if (ship.stance !== 'defend') list.push({ type: 'setStance', ship: id, stance: 'defend' });
+  return list;
+}
+/** What its storage rooms turn away. Every room has to be told by itself. */
+export function filters(s: Survey): Command[] {
+  const { ship, id, mind } = s;
+  mind.refuse = RAW.filter((g) => turnedAway(s, g));
+  const allow = mind.refuse.length ? GOODS.filter((g) => !mind.refuse.includes(g)) : null;
+  const list: Command[] = [];
+  for (const [module, m] of Object.entries(ship.modules))
+    if (m.storage && String(m.storage.allow) !== String(allow)) list.push({ type: 'setStorage', ship: id, module: Number(module), allow });
   return list;
 }
 /** Ore it has enough of, or that would take the room of ore it needs first. */
