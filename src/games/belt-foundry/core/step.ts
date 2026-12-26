@@ -7,6 +7,7 @@ import { runFlight } from './flight';
 import { runIndustry } from './industry';
 import { notify } from './notices';
 import { runPhysics } from './physics';
+import { runQuasar } from './quasar';
 import { runRefits } from './refit';
 import { runRivals } from './rivals';
 import { runSight } from './sight';
@@ -27,6 +28,7 @@ export function step(state: State) {
   runPhysics(state);
   runSight(state);
   runCombat(state);
+  runQuasar(state);
   runIndustry(state);
   runCrew(state);
   runRefits(state);

@@ -27,7 +27,7 @@ import { firstOnLine, inViewOf, spares } from './cover';
 import { defOf, hullOf, loadOf, muzzle, partCentre, partOf, planOf, sip, working } from './hull';
 import { digging } from './industry';
 import { notify } from './notices';
-import { rockShape, shove } from './physics';
+import { rockShape, shove, wallsOf } from './physics';
 import { goodIn } from './rocks';
 import { bendSpeed, lengthOf, wayAround, type Round } from './route';
 import { ARRIVE, HELD, PASS, REST, SLIDE } from './rules';
@@ -598,7 +598,7 @@ function stuck(state: State, hull: Hull, point: Waypoint, far: number): boolean 
 /** Everything solid that a ship has to keep clear of, as circles its middle must not enter. */
 function solids(state: State, hull: Hull, margin: number): Round[] {
   const own = planOf(hull).radius + margin;
-  const list: Round[] = state.world.stations.map(({ x, y, radius }) => ({ x, y, r: radius + own }));
+  const list: Round[] = wallsOf(state.world).map(({ x, y, radius }) => ({ x, y, r: radius + own }));
   for (const rock of state.rocks) list.push({ x: rock.x, y: rock.y, r: rockShape(rock).radius + own });
   for (const other of state.hulls)
     if (other !== hull && other.parts.length) list.push({ x: other.x, y: other.y, r: planOf(other).radius + own });
@@ -615,7 +615,11 @@ const DETOUR = { take: 1.5, change: 0.8 };
  * fro between two ways and never leave.
  */
 function findWay(state: State, hull: Hull, point: Waypoint, now: Cell, goal: Cell): Cell[] {
-  const find = (margin: number, before?: Cell[]) => wayAround(now, goal, solids(state, hull, margin), state.world.radius, before);
+  // Nobody flies through the bolts of the quasar who has no business there.
+  const { quasar } = state.world;
+  const round = quasar && { x: quasar.x, y: quasar.y, r: quasar.reach + planOf(hull).radius };
+  const avoid = round && [now, goal].every((p) => distance(p.x, p.y, round.x, round.y) > round.r) ? [round] : [];
+  const find = (margin: number, before?: Cell[]) => wayAround(now, goal, [...solids(state, hull, margin), ...avoid], state.world.radius, before);
   const long = (way: Cell[]) => lengthOf([now, ...way]);
   const wide = find(MARGINS[0], point.tight ? undefined : point.way);
   let way = wide;

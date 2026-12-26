@@ -179,6 +179,8 @@ function nearest(hull: Hull, cells: readonly number[], counts: (part: Part) => b
   }
   return best && { part: best, far: near };
 }
+/** Whether bots cannot walk from every corridor to every other one. */
+export const inPieces = (plan: Plan) => floorOf(plan).hallways.length > 1;
 /**
  * The same, from every side. When a ship is in pieces, bots of each piece can work on whatever is as close to it as to
  * the piece they would otherwise have to come from. The one that `floorNear` picks is the first.

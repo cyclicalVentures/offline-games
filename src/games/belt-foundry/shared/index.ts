@@ -14,6 +14,7 @@ export * from './view';
 export * from './bots';
 export * from './supply';
 export * from './zones';
+export * from './quasar';
 export * from './aim';
 export * from './cover';
 export * from './arcs';

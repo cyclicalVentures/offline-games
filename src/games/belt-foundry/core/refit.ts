@@ -41,7 +41,7 @@ import {
 import { insideOf } from './industry';
 import { groundOf, lockGap, regroup } from './moves';
 import { notify } from './notices';
-import { blockedAt, isRock, shapeOf } from './physics';
+import { blockedAt, isRock, shapeOf, wallsOf } from './physics';
 import { spill } from './rocks';
 import { MAX_SHIPS, REBUILT, STILL } from './rules';
 import { emptyStacks, put, roomFor } from './store';
@@ -219,7 +219,7 @@ function walled(state: State, hull: Hull, placed: Placed): boolean {
       x: ((cell % 64) + GRID_MIN + 0.5) * CELL,
       y: (Math.floor(cell / 64) + GRID_MIN + 0.5) * CELL,
     });
-    if (state.world.stations.some((s) => distance(at.x, at.y, s.x, s.y) < s.radius + CELL / 2)) return true;
+    if (wallsOf(state.world).some((s) => distance(at.x, at.y, s.x, s.y) < s.radius + CELL / 2)) return true;
     for (const other of [...state.hulls, ...state.rocks]) {
       if (other === hull || (!isRock(other) && !(other as Hull).parts.length)) continue;
       const shape = shapeOf(other);

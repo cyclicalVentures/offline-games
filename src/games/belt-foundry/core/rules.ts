@@ -167,6 +167,8 @@ export interface MapPlan {
   };
   /** The rich ground in the middle, without a station. `rare` is its share of the rocks with stellium. */
   middle?: { reach: number; fields: readonly Omit<Field, 'ring'>[]; rare: number };
+  /** It stands right in the middle, solid as far as `radius`, and its bolts go as far as `reach`. */
+  quasar?: { radius: number; reach: number };
   /** Bare rock around stellium, in cells, also around the kind that drifts in later. */
   shells?: { rare: number };
   /** Layouts are compared by the shared ore this near to each start. Without it, by all of it. */
@@ -206,8 +208,8 @@ const HOME: readonly HomeRock[] = [
 /** Bare rock around ore, in cells: the better the ore, the more of it. */
 const SHELL = { carbon: 1, copper: 2, rich: 3, rare: 4 };
 /**
- * Basic ore outside, where the companies start, and the best ground in the middle, open to everyone and with no
- * station. The stations stand on a ring between the two, each as far from both starts beside it.
+ * Basic ore outside, where the companies start, and the best ground in the middle, around the quasar, open to everyone.
+ * The stations stand on a ring between the two, each as far from both starts beside it.
  */
 export const MAP: MapPlan = {
   radius: 750 * CELL,
@@ -227,10 +229,12 @@ export const MAP: MapPlan = {
     reach: 150 * CELL,
     rare: 0.65,
     fields: [
-      { ore: { copper: 5, silica: 3 }, rocks: 4, radius: [7, 10], share: 0.52, shell: SHELL.rich },
-      { ore: { iron: 2, copper: 3, silica: 3 }, rocks: 4, radius: [7, 10], share: 0.52, shell: SHELL.rich },
+      { ore: { copper: 5, silica: 3, stellium: 1 }, rocks: 4, radius: [7, 10], share: 0.52, shell: SHELL.rich },
+      { ore: { copper: 3, silica: 3, stellium: 1 }, rocks: 4, radius: [7, 10], share: 0.52, shell: SHELL.rich },
     ],
   },
+  // As far as the rich ground, and not as far as the stations.
+  quasar: { radius: 12 * CELL, reach: 150 * CELL },
   shells: { rare: SHELL.rare },
   // What used to lie in the zones, now on the way from each start to the stations on both sides.
   between: {
@@ -248,6 +252,10 @@ export const MAP: MapPlan = {
     first: 170 * CELL,
   },
 };
+/** Bolts from the quasar in a second, and what one does to the room it strikes. */
+export const BOLT = { rate: 14, damage: 55 };
+/** Shields are manned and filled this far before the first bolt can come. */
+export const BRACE = 45 * CELL;
 /** Stellium lies on its own, in the middle of ordinary rock. */
 export const RARE = { rocks: 6, radius: [6, 8] as [number, number], share: 0.12, ring: [0.45, 0.85] as [number, number] };
 export const WRECKS: readonly Stock[] = [

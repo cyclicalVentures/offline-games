@@ -17,9 +17,10 @@ import {
 import { defOf, energyRoom, hullOf, planOf, sound, steerable, working } from './hull';
 import { hasInputs, underLimit } from './industry';
 import { storedBy } from './market';
+import { inPieces } from './floor';
 import { carriedFrom, carriedIn, lockGap } from './moves';
 import { BATCHES_KEPT, LOW, RANK, TRIP } from './rules';
-import { inFight } from './staff';
+import { braced, inFight } from './staff';
 import { accepts } from './store';
 import type { Corp, Ghost, Hull, Part, Pile, Spot, State } from './state';
 
@@ -111,7 +112,8 @@ function shareOut(state: State, hull: Hull, claims: Claims, held?: Bag): Map<Par
 export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): Need[] {
   const list: Need[] = [];
   const plan = planOf(hull);
-  const fight = inFight(state, hull);
+  const fight = inFight(state, hull),
+    shields = braced(state, hull);
   const still = calm(hull);
   const saved = reservedFor(state, corp, claims);
   const held = saved.get(hull.id);
@@ -154,7 +156,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
       let score = 420 + 380 * (1 - share) + RANK[part.priority] - (idle ? 150 : 0);
       if (part.type === 'command' && share < 0.5) score += 1500;
       if (defOf(part).thrust && hull.route.length && share < 0.6) score += 500;
-      if (fight && (defOf(part).weapon || defOf(part).shield)) score += 700;
+      if (defOf(part).shield ? shields : fight && defOf(part).weapon) score += 700;
       list.push({
         key: `e${part.id}.${i}`,
         task: 'energy',
@@ -371,13 +373,15 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
         want.forEach((n, g) => {
           if (n <= 0) return;
           let from = ghost.lost && site === hull ? aboard(g) : [];
-          if (!from.length) {
-            from = (ghost.lost ? [site, ...others] : others)
-              .filter((h) => inHull(h, g, core))
-              .flatMap((h) => sources(h).filter((p) => freeIn(claims, p, g) > 0).map((p) => at(h, p)));
+          let first = from.length;
+          // In a ship in pieces, what is aboard may lie where nobody gets to it.
+          if (!first || inPieces(planOf(hull))) {
+            for (const h of ghost.lost ? [site, ...others] : others)
+              if ((h !== hull || !first) && inHull(h, g, core)) from.push(...sources(h).filter((p) => freeIn(claims, p, g) > 0).map((p) => at(h, p)));
             if (station !== null && inDepot(g, core)) from.push({ station });
           }
-          // A ship in pieces may have no room for them that anybody gets to, but the gap can be closed with them.
+          first ||= from.length;
+          // Loose goods come last. A ship in pieces may have no room for them that anybody gets to, but they can close the gap.
           if (ghost.lost && site === hull) from.push(...loose.filter((l) => l.pile.good === g).map((l) => ({ pile: l.pile.id })));
           if (!from.length) return;
           for (let i = 0; i < 4 && i * CARRY < n; i++)
@@ -390,6 +394,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
               from: null,
               to: { hull: site.id, ghost: ghost.id },
               sources: from,
+              ...(first && first < from.length ? { first } : {}),
             });
         });
         begun++;

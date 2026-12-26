@@ -2,7 +2,7 @@ import { BOT_RANGE, PACKET } from '../shared';
 import { STEEL, total } from './bag';
 import { calm } from './claims';
 import { defOf, energyRoom, planOf } from './hull';
-import { inFight, staffScore } from './staff';
+import { braced, inFight, staffScore } from './staff';
 import { usedSlots } from './store';
 import type { Bot, Corp, Hull, State } from './state';
 
@@ -42,6 +42,7 @@ export function signOf(state: State, corp: Corp, hull: Hull, crew: readonly Bot[
   mix(still);
   mix(hull.route.length > 0);
   mix(inFight(state, hull));
+  mix(braced(state, hull));
   mix(hull.collect);
   for (const part of hull.parts) {
     mix(part.hp);
