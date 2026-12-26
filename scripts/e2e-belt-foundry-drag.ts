@@ -200,12 +200,12 @@ async function play(p: Page, name: string) {
 
   // Painting: one stroke, one undo. Off the grid and back in goes on.
   await tap(p, 'part:corridor');
-  await f.drag(await grid(p, -6, -3), await grid(p, -3, -3));
+  await f.paint(await grid(p, -6, -3), await grid(p, -3, -3));
   assert.equal((await pieces(p)).length, base.length + 4);
   await snap('painted');
   await once('a stroke');
   await tap(p, 'part:corridor');
-  await f.down(await grid(p, -6, -3));
+  await f.rest(await grid(p, -6, -3));
   await f.slide(await grid(p, -4, -3), 2);
   await f.up();
   assert.equal((await pieces(p)).length, base.length + 3, 'a quick stroke has no holes');

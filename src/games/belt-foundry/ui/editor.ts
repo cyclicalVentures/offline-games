@@ -102,6 +102,8 @@ export class Editor {
   private hint = '';
   /** Picture of the part in the hand, for as long as it is not on the grid or a finger hides it. */
   private hand: HTMLElement;
+  /** Around the finger for as long as it paints. */
+  private ring: HTMLElement;
   private holding: () => boolean;
   private choice?: Piece;
   private treeKey = '';
@@ -151,8 +153,9 @@ export class Editor {
     this.plan = new Plan(view ?? DRAFT + design!.id, id, kind, design?.pieces?.map(placed) ?? initial(kind, this.ship));
     if (design) this.plan.design = design.id;
     this.plan.name ||= design?.name ?? (kind === 'ship' ? 'Courier' : kind === 'station' ? 'Foundry' : this.ship!.name);
-    el.innerHTML = `<div class="drydock"><header></header><aside class="tree"></aside><div class="drawing"><canvas tabindex="0" data-surface="builder" aria-label="Edit Ship. Drag rooms to move them or drag a part here."></canvas><div class="capacity"></div><div class="paths-key"></div><output></output></div><footer></footer><div class="in-hand" hidden></div></div>`;
+    el.innerHTML = `<div class="drydock"><header></header><aside class="tree"></aside><div class="drawing"><canvas tabindex="0" data-surface="builder" aria-label="Edit Ship. Drag rooms to move them or drag a part here."></canvas><div class="capacity"></div><div class="paths-key"></div><output></output></div><footer></footer><div class="in-hand" hidden></div><i class="brush-ring" hidden></i></div>`;
     this.hand = el.querySelector('.in-hand')!;
+    this.ring = el.querySelector('.brush-ring')!;
     this.canvas = el.querySelector('canvas')!;
     const aside = el.querySelector<HTMLElement>('aside')!;
     this.holding = dragGrid(this.canvas, aside, this.cam, this, this.controller.signal);
@@ -333,8 +336,16 @@ export class Editor {
     }
     // The picture is square, with the longer side of the part from edge to edge.
     hand.style.width = hand.style.height = Math.max(w, h) * s + 'px';
-    const { left, top } = this.el.getBoundingClientRect();
+    // From the corner of the builder, which begins beside the camera of the phone.
+    const { left, top } = hand.offsetParent!.getBoundingClientRect();
     hand.style.transform = `translate(${at.x - left}px,${at.y - top}px) translate(-50%,-50%) rotate(${p.rot * 90}deg)`;
+  }
+  arm(at?: Point) {
+    const { ring } = this;
+    ring.hidden = !at;
+    if (!at) return;
+    const { left, top } = ring.offsetParent!.getBoundingClientRect();
+    ring.style.transform = `translate(${at.x - left}px,${at.y - top}px) translate(-50%,-50%)`;
   }
   commit(next: Piece[], focus?: Piece) {
     this.plan.edit(next);
@@ -752,10 +763,10 @@ export class Editor {
       this.hint ||
       (ghost
         ? brush(ghost.type)
-          ? 'Drag to paint · Tap Done to finish'
-          : 'Tap a cell, or drag for several'
+          ? 'Tap to lay one · Hold, then drag to paint'
+          : 'Tap to place · Hold, then drag for several'
         : this.ghost
-          ? 'Drag to lay more · Tap Done to finish'
+          ? 'Hold, then drag to lay more · Done to finish'
           : this.select
             ? this.group.size
               ? 'Drag a selected room to move all of them'

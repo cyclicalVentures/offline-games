@@ -408,6 +408,19 @@
 .bf .in-hand.bad {
   filter: drop-shadow(0 0 3px #ff896a) drop-shadow(0 0 5px #ff896a);
 }
+/* Wider than a fingertip, so that it shows around it. */
+.bf .brush-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  width: 92px;
+  height: 92px;
+  pointer-events: none;
+  border: 4px solid var(--gold);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #06121dcc, inset 0 0 0 2px #06121dcc;
+}
 .bf .in-hand img {
   display: block;
   width: 100%;
