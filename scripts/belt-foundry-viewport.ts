@@ -52,7 +52,7 @@ export async function viewport(
     await p.waitForFunction(
       (v) =>
         parseFloat(getComputedStyle(document.querySelector('.bf .hud')!).paddingLeft) ===
-        Math.max(v, innerWidth <= 355 ? 0 : 6),
+        Math.max(v, 6),
       insets.left,
     );
   return insets;

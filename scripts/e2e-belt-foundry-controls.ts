@@ -39,6 +39,8 @@ async function play(p: Page, name: string) {
   await observe(p);
   for (const panel of ['systems', 'cargo', 'ships', 'route', 'race', 'alerts', 'menu', 'depot']) {
     if (panel === 'depot') await key('find');
+    // The smallest phones have it in the menu.
+    if (panel === 'alerts' && !(await action(p, panel).first().isVisible())) await key('menu');
     await key(panel);
     await look(panel, false);
     await ringed(p, panel, 2);
@@ -184,7 +186,7 @@ async function play(p: Page, name: string) {
   await key('releaseCargo');
   await press(action(p, 'yes'));
   await p.waitForFunction((n) => window.watchBelt.ship!.cargo.stock.steel === n, had - 3);
-  await key('close');
+  await sheet.waitFor({ state: 'hidden' });
 
   // Builder: throw the draft away, take a room out.
   await key('build');
@@ -242,9 +244,16 @@ async function play(p: Page, name: string) {
         const request = indexedDB.open('offline-games.belt-foundry', 1);
         request.onerror = fail;
         request.onsuccess = () => {
-          const t = request.result.transaction('slots', 'readwrite');
-          const all = t.objectStore('slots').getAll();
-          all.onsuccess = () => all.result.forEach((s) => t.objectStore('slots').put({ ...s, rules: 'older' }));
+          const t = request.result.transaction(['slots', 'checkpoints'], 'readwrite');
+          for (const name of ['slots', 'checkpoints']) {
+            const store = t.objectStore(name);
+            const cursor = store.openCursor();
+            cursor.onsuccess = () => {
+              if (!cursor.result) return;
+              cursor.result.update({ ...cursor.result.value, rules: 'older' });
+              cursor.result.continue();
+            };
+          }
           t.oncomplete = () => (request.result.close(), done());
         };
       }),

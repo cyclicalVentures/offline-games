@@ -54,6 +54,11 @@ body.has-library {
   outline: 3px solid #ffe690;
   outline-offset: 2px;
 }
+.game-library button,
+.lib-page :is(button, input) {
+  appearance: none;
+  -webkit-appearance: none;
+}
 .has-library #table button:disabled {
   opacity: 0.55;
   cursor: default;
@@ -237,6 +242,23 @@ body.has-library {
 }
 .game-library app-update {
   display: contents;
+}
+.game-library app-update progress {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  border-radius: 2px;
+  overflow: hidden;
+  background: #ffffff2e;
+}
+.game-library app-update progress::-webkit-progress-bar {
+  background: transparent;
+}
+.game-library app-update progress::-webkit-progress-value {
+  background: var(--gold);
+}
+.game-library app-update progress::-moz-progress-bar {
+  background: var(--gold);
 }
 .game-library .pwa-detail {
   grid-area: status;
