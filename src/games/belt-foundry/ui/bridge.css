@@ -486,12 +486,39 @@
   }
   .bf .console .orders {
     gap: 3px;
+    overflow: auto hidden;
+    scrollbar-width: none;
+  }
+  /* Room for the icons: what the ship is doing gets shorter first. */
+  .bf .console .orders .systems {
+    flex: 0 1 auto;
+    min-width: 78px;
+  }
+  .bf .console .orders .systems small {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The fullest bar, in a fight or with a rescue on the way, has its icons above the words. */
+  .bf .console .orders:has(.fire ~ .danger, [data-do='relief'] ~ :is(.fire, .danger)) > button:not([title], .systems) {
+    flex-direction: column;
+    gap: 0;
+    padding: 2px 5px;
   }
 }
 @media (max-width: 875px) {
-  .bf .console .link-state span,
-  .bf .console .orders button:not([title]) .bf-icon {
+  .bf .console .link-state span {
     display: none;
+  }
+  /* Beside the words there is no room for icons, above them there is. */
+  .bf .console .orders > button:not([title], .systems) {
+    flex-direction: column;
+    gap: 0;
+    padding: 2px 5px;
+  }
+  .bf .console .orders:has([data-do='relief']) {
+    gap: 2px;
   }
   .bf .console .hud .vessel {
     max-width: 22%;
@@ -516,10 +543,21 @@
     display: none;
   }
   .bf .console .orders .systems {
+    flex: none;
+    min-width: 0;
     max-width: 72px;
   }
   .bf .console .orders {
     gap: 2px;
+  }
+  .bf .console .orders:has([data-do='relief']) {
+    gap: 1px;
+  }
+  .bf .console .orders:has([data-do='relief']) button:not([title]) {
+    font-size: var(--size-meta);
+  }
+  .bf .console .orders:has([data-do='relief']) .systems {
+    padding-inline: 3px;
   }
   .bf .console .hud {
     gap: 1px;
