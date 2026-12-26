@@ -83,9 +83,6 @@ export const SLIDE = 18 * CELL;
 export const HELD = { wait: ticks(12), far: 3 * CELL, still: ticks(20) };
 
 // World
-export const MAP_RADIUS = 1000 * CELL;
-export const HOME_RING = 600 * CELL;
-export const HOME_RADIUS = 110 * CELL;
 export const DEPOT = { x: 0, y: 0, radius: 22 * CELL, safe: 100 * CELL };
 export const FOG_TILE = 50 * CELL;
 
@@ -106,8 +103,15 @@ export const EXPANSIONS: readonly { cost: Stock; adds: number }[] = [
 ];
 
 // Rocks. Radius in cells, share of ore cells, and what the ore is.
-/** Rocks around every start, by distance from the middle of the zone. The same for everyone. */
-export const HOME: readonly { ore: Partial<Record<RawGood, number>>; radius: number; share: number; far: number }[] = [
+export interface HomeRock {
+  ore: Partial<Record<RawGood, number>>;
+  radius: number;
+  share: number;
+  /** From the middle of the zone. */
+  far: number;
+}
+/** Rocks around every start. The same for everyone. */
+const FIRST_HOME: readonly HomeRock[] = [
   // Iron and carbon together, so that the first stop is enough for steel.
   { ore: { iron: 3, carbon: 1 }, radius: 7.5, share: 0.44, far: 34 * CELL },
   { ore: { carbon: 1 }, radius: 6.5, share: 0.42, far: 44 * CELL },
@@ -116,21 +120,38 @@ export const HOME: readonly { ore: Partial<Record<RawGood, number>>; radius: num
   { ore: { ice: 1 }, radius: 4.5, share: 0.4, far: 60 * CELL },
   { ore: { silica: 1, copper: 1 }, radius: 6, share: 0.36, far: 80 * CELL },
 ];
-/** Rich regions. Every match has each of them `copies` times, scaled with the table. */
-export const FIELDS: readonly {
+export interface Field {
   ore: Partial<Record<RawGood, number>>;
   rocks: number;
   radius: [number, number];
   share: number;
   /** Distance from the middle of the belt, as a share of its radius. */
   ring: [number, number];
-}[] = [
+}
+/** Rich regions. Every match has each of them `copies` times, scaled with the table. */
+const FIELDS: readonly Field[] = [
   { ore: { iron: 5, carbon: 2 }, rocks: 7, radius: [7, 12], share: 0.42, ring: [0.68, 0.9] },
   { ore: { copper: 5, silica: 3 }, rocks: 7, radius: [6, 11], share: 0.42, ring: [0.68, 0.9] },
   { ore: { carbon: 4, silica: 3, ice: 1 }, rocks: 7, radius: [6, 11], share: 0.4, ring: [0.62, 0.88] },
   { ore: { ice: 5, copper: 1 }, rocks: 5, radius: [5, 9], share: 0.4, ring: [0.3, 0.55] },
   { ore: { iron: 3, copper: 2, silica: 2, carbon: 2 }, rocks: 6, radius: [5, 9], share: 0.34, ring: [0.2, 0.42] },
 ];
+/**
+ * What a new match is laid out from. Nothing reads it later on: the size of the belt, the zones and
+ * the rocks are part of the match, so one that is running keeps those it began with.
+ */
+export interface MapPlan {
+  radius: number;
+  /** Distance of the starts from the middle. */
+  ring: number;
+  /** Radius of the protected zone around a start. */
+  zone: number;
+  home: readonly HomeRock[];
+  fields: readonly Field[];
+}
+/** The practice game, and every match that began under rules 20 or older. */
+export const FIRST_MAP: MapPlan = { radius: 1000 * CELL, ring: 600 * CELL, zone: 110 * CELL, home: FIRST_HOME, fields: FIELDS };
+export const MAP: MapPlan = { ...FIRST_MAP };
 /** Stellium lies on its own, in the middle of ordinary rock. */
 export const RARE = { rocks: 6, radius: [6, 8] as [number, number], share: 0.12, ring: [0.45, 0.85] as [number, number] };
 export const WRECKS: readonly Stock[] = [

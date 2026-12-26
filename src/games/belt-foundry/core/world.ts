@@ -4,7 +4,7 @@ import { notify } from './notices';
 import { blockedAt, shapeOf } from './physics';
 import { below, between, shuffle, type Streams } from './random';
 import { makeAsteroid, makeWreck, oreIn, spread } from './rocks';
-import { ARRIVALS, FIELDS, HOME, HOME_RADIUS, HOME_RING, MAP_RADIUS, RARE, WRECKS } from './rules';
+import { ARRIVALS, MAP, RARE, WRECKS, type MapPlan } from './rules';
 import { discover } from './sight';
 import type { Arrival, Rock, State, World } from './state';
 
@@ -17,12 +17,12 @@ interface Layout {
 }
 
 /** Tries a few layouts from the seed and keeps the one that treats every start most alike. */
-export function makeWorld(streams: Streams, seats: number, world: World, people = 0): Layout {
+export function makeWorld(streams: Streams, seats: number, world: World, people = 0, plan: MapPlan = MAP): Layout {
   let best: Layout | null = null,
     gap = Infinity;
   for (let attempt = 0; attempt < 8; attempt++) {
-    const layout = draft(streams, seats, world, people);
-    const scores = layout.homes.map((home) => opportunity(home, layout.rocks));
+    const layout = draft(streams, seats, world, people, plan);
+    const scores = layout.homes.map((home) => opportunity(home, layout.rocks, plan.zone));
     const spreadOf = Math.max(...scores) / Math.max(1, Math.min(...scores));
     if (spreadOf < gap) {
       gap = spreadOf;
@@ -34,11 +34,11 @@ export function makeWorld(streams: Streams, seats: number, world: World, people 
 }
 
 /** Reference value of shared ore, worth less the farther it is from a start and the depot. */
-export function opportunity(home: { x: number; y: number }, rocks: readonly Rock[]): number {
+export function opportunity(home: { x: number; y: number }, rocks: readonly Rock[], zone: number): number {
   let sum = 0;
   for (const rock of rocks) {
     const far = distance(home.x, home.y, rock.x, rock.y);
-    if (far <= HOME_RADIUS) continue;
+    if (far <= zone) continue;
     let value = 0;
     oreIn(rock).forEach((n, g) => (value += n * GOOD_INFO[GOODS[g]].reference));
     sum += value / (150 * CELL + far + distance(rock.x, rock.y, 0, 0) / 2);
@@ -58,7 +58,7 @@ export function placed(order: readonly number[], people: number): number[] {
   return order.map((_, i) => (theirs.has(i) ? friends : others).shift()!);
 }
 
-function draft(streams: Streams, seats: number, world: World, people: number): Layout {
+function draft(streams: Streams, seats: number, world: World, people: number, plan: MapPlan): Layout {
   const S = 'map';
   const start = below(streams, S, TURN);
   const order = shuffle(
@@ -70,14 +70,14 @@ function draft(streams: Streams, seats: number, world: World, people: number): L
   const rocks: Rock[] = [];
   placed(order, people).forEach((seat, i) => {
     const angle = wrapHeading(start + Math.round((i * TURN) / seats));
-    homes[seat] = { angle, x: Math.round(cosine(angle) * HOME_RING), y: Math.round(sine(angle) * HOME_RING) };
+    homes[seat] = { angle, x: Math.round(cosine(angle) * plan.ring), y: Math.round(sine(angle) * plan.ring) };
   });
   // The same rocks at the same places around every start, turned with it. The first one lies
   // straight ahead of the starting ship.
   const side = below(streams, S, 2) ? 1 : -1;
-  HOME.forEach(({ ore, radius, share, far }, i) => {
+  plan.home.forEach(({ ore, radius, share, far }, i) => {
     const model = makeAsteroid(streams, S, 0, 0, 0, radius, share, ore);
-    const turn = side * Math.round((i * TURN * 3) / (HOME.length * 2 + 1));
+    const turn = side * Math.round((i * TURN * 3) / (plan.home.length * 2 + 1));
     for (const home of homes) {
       const angle = wrapHeading(home.angle + TURN / 2 + turn);
       rocks.push({
@@ -91,14 +91,14 @@ function draft(streams: Streams, seats: number, world: World, people: number): L
 
   const clear = (x: number, y: number, room: number) =>
     distance(x, y, 0, 0) > world.depot.safe + room &&
-    distance(x, y, 0, 0) < MAP_RADIUS - room &&
-    homes.every((h) => distance(x, y, h.x, h.y) > HOME_RADIUS + room) &&
+    distance(x, y, 0, 0) < plan.radius - room &&
+    homes.every((h) => distance(x, y, h.x, h.y) > plan.zone + room) &&
     rocks.every((r) => distance(x, y, r.x, r.y) > room + shapeOf(r).radius);
   const place = (angle: number, wide: number, [low, high]: readonly [number, number], room: number) => {
     let spot = { x: 0, y: 0 };
     for (let i = 0; i < 60; i++) {
       const a = wrapHeading(angle + Math.round(between(streams, S, -wide, wide) * (1 + i / 20)));
-      const far = between(streams, S, low, high) * MAP_RADIUS;
+      const far = between(streams, S, low, high) * plan.radius;
       spot = { x: cosine(a) * far, y: sine(a) * far };
       if (clear(spot.x, spot.y, room)) break;
     }
@@ -111,7 +111,7 @@ function draft(streams: Streams, seats: number, world: World, people: number): L
   const regions = shuffle(
     streams,
     S,
-    Array.from({ length: copies }, () => FIELDS).flat(),
+    Array.from({ length: copies }, () => plan.fields).flat(),
   );
   const turnTo = below(streams, S, TURN);
   regions.forEach(({ ore, rocks: count, radius, share, ring }, r) => {
@@ -174,14 +174,15 @@ export function runWorld(state: State) {
   if (!due.length) return;
   state.arrivals = state.arrivals.filter((a) => a.tick > state.tick);
   const S = 'arrivals';
+  const { radius } = state.world;
   for (const { tick, good } of due) {
     const name = GOODS[good] as Good;
     const share = name === 'stellium' ? RARE.share * 1.6 : ARRIVALS.share;
     const rock = makeAsteroid(state.streams, S, state.nextBody, 0, 0, ARRIVALS.radius, share, { [name]: 1 });
     for (let i = 0; i < 20; i++) {
       const from = below(state.streams, S, TURN);
-      rock.x = Math.round(cosine(from) * MAP_RADIUS * 0.97);
-      rock.y = Math.round(sine(from) * MAP_RADIUS * 0.97);
+      rock.x = Math.round(cosine(from) * radius * 0.97);
+      rock.y = Math.round(sine(from) * radius * 0.97);
       // Across the belt off centre, so that it comes to rest somewhere between the middle and the edge.
       const aim = wrapHeading(from + TURN / 2 + Math.round(between(state.streams, S, -TURN / 10, TURN / 10)));
       const speed = between(state.streams, S, ARRIVALS.fast * 0.7, ARRIVALS.fast);

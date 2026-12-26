@@ -3,7 +3,7 @@ import { defOf, planOf } from './hull';
 import { notify } from './notices';
 import { rockShape } from './physics';
 import { oresIn } from './rocks';
-import { FOG_TILE, MAP_RADIUS } from './rules';
+import { FOG_TILE } from './rules';
 import { operating } from './staff';
 import type { Corp, Find, Hull, Rock, State } from './state';
 
@@ -18,7 +18,8 @@ export const sightOf = (state: State, hull: Hull) => {
   }
   return best;
 };
-export const fogRows = () => Math.ceil((2 * MAP_RADIUS) / FOG_TILE);
+/** Rows and columns of fog over a belt of this size. */
+export const fogRows = (radius: number) => Math.ceil((2 * radius) / FOG_TILE);
 
 export interface Eye {
   x: number;
@@ -38,7 +39,7 @@ export function runSight(state: State, all = false) {
     const eyes = eyesOf(state, corp);
     const sees = (x: number, y: number, radius: number) =>
       eyes.some((e) => distance(e.x, e.y, x, y) <= e.range + radius);
-    if (all || state.tick % 10 === 0) lift(corp, eyes);
+    if (all || state.tick % 10 === 0) lift(corp, eyes, state.world.radius);
 
     for (const hull of state.hulls) {
       if (hull.owner === corp.seat) continue;
@@ -154,9 +155,9 @@ function lose(find: Find, rock: Rock) {
 }
 
 /** Lifts the fog from tiles whose middle is in sight. */
-function lift(corp: Corp, eyes: readonly Eye[]) {
-  const size = fogRows();
-  const middle = (i: number) => i * FOG_TILE - MAP_RADIUS + FOG_TILE / 2;
+function lift(corp: Corp, eyes: readonly Eye[], radius: number) {
+  const size = fogRows(radius);
+  const middle = (i: number) => i * FOG_TILE - radius + FOG_TILE / 2;
   for (let row = 0; row < size; row++) {
     const y = middle(row);
     const near = eyes.filter((e) => Math.abs(e.y - y) <= e.range);

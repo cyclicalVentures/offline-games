@@ -29,8 +29,8 @@ import {
   CONTRACTS,
   DEPOT,
   DEPOT_CAPACITY,
-  HOME_RADIUS,
-  MAP_RADIUS,
+  FIRST_MAP,
+  MAP,
   PRACTICE_CARGO,
   PRACTICE_RANGE,
   PRACTICE_ZONE,
@@ -55,16 +55,16 @@ export interface Setup {
   practice?: boolean;
 }
 
-export function newMatch({ match, seed, players, practice = false }: Setup): State {
+export function newMatch({ match, seed, players, practice = false }: Setup, plan = practice ? FIRST_MAP : MAP): State {
   const streams = Object.fromEntries(
     ['map', 'arrivals', 'contracts', 'project', 'loose', ...players.map((_, i) => 'rival' + i)].map((name) => [
       name,
       streamSeed(seed, name),
     ]),
   );
-  const world = { radius: MAP_RADIUS, depot: { ...DEPOT }, zones: [] as State['world']['zones'] };
-  const { homes, rocks } = makeWorld(streams, players.length, world, players.filter((p) => p.human).length);
-  world.zones = homes.map(({ x, y }) => ({ x, y, radius: practice ? PRACTICE_ZONE : HOME_RADIUS }));
+  const world = { radius: plan.radius, depot: { ...DEPOT }, zones: [] as State['world']['zones'] };
+  const { homes, rocks } = makeWorld(streams, players.length, world, players.filter((p) => p.human).length, plan);
+  world.zones = homes.map(({ x, y }) => ({ x, y, radius: practice ? PRACTICE_ZONE : plan.zone }));
   // The practice target belongs to somebody who is not in the race and never does anything.
   const sides = practice ? [...players, { name: PRACTICE_TARGET.name, human: false }] : players;
   const variant = below(streams, 'project', BLUEPRINTS.length);
@@ -105,7 +105,7 @@ export function newMatch({ match, seed, players, practice = false }: Setup): Sta
       transfers: [],
       bots: [],
       waits: {},
-      fog: Array.from({ length: fogRows() }, () => '0'.repeat(fogRows())),
+      fog: Array.from({ length: fogRows(plan.radius) }, () => '0'.repeat(fogRows(plan.radius))),
       finds: [],
       contacts: [],
       notices: [],
@@ -158,7 +158,7 @@ export function newMatch({ match, seed, players, practice = false }: Setup): Sta
   for (const corp of state.corps.slice(0, players.length)) {
     const home = world.zones[corp.seat];
     for (const rock of state.rocks)
-      if (distance(rock.x, rock.y, home.x, home.y) <= HOME_RADIUS) discover(state, corp, rock, false);
+      if (distance(rock.x, rock.y, home.x, home.y) <= plan.zone) discover(state, corp, rock, false);
   }
   runSight(state, true);
   return state;

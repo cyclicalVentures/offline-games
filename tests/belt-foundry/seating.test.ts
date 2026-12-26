@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { distance, GOODS, inspect, type Placed } from '../../src/games/belt-foundry/shared';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import { oreIn } from '../../src/games/belt-foundry/core/rocks';
-import { HOME_RADIUS, HOME_RING } from '../../src/games/belt-foundry/core/rules';
+import { MAP } from '../../src/games/belt-foundry/core/rules';
 import { placed } from '../../src/games/belt-foundry/core/world';
 
 const match = (seed: number, people: number, rivals: number) =>
@@ -35,9 +35,9 @@ describe('places on the map', () => {
     const homes = state.world.zones;
     const next = homes.slice(0, 4).map((a, i) => Math.min(...homes.slice(0, 4).flatMap((b, j) => (i === j ? [] : [distance(a.x, a.y, b.x, b.y)]))));
     expect(Math.max(...next) / Math.min(...next)).toBeLessThan(1.01);
-    expect(Math.min(...next)).toBeGreaterThan(1.4 * HOME_RING);
+    expect(Math.min(...next)).toBeGreaterThan(1.4 * MAP.ring);
     const each = (s: typeof state) => {
-      const free = s.rocks.filter((r) => s.world.zones.every((h) => distance(r.x, r.y, h.x, h.y) > HOME_RADIUS));
+      const free = s.rocks.filter((r) => s.world.zones.every((h) => distance(r.x, r.y, h.x, h.y) > MAP.zone));
       return free.reduce((sum, r) => sum + oreIn(r).slice(0, GOODS.length).reduce((a, b) => a + b, 0), 0) / s.corps.length;
     };
     // As much for each of eight as for each of six.

@@ -18,7 +18,7 @@ import {
   type ModuleDef,
   type Stock,
 } from '../src/games/belt-foundry/shared';
-import { FIELDS, HOME, RARE } from '../src/games/belt-foundry/core/rules';
+import { MAP, RARE } from '../src/games/belt-foundry/core/rules';
 import { ABOUT, GROUPS, goodPage, goodsList, inventory, recipesWith, roomsWith, shotWith, sources, whereabouts } from '../src/games/belt-foundry/ui/goods';
 import { Scene } from './belt-foundry/scene';
 
@@ -131,10 +131,10 @@ describe('the pages about resources', () => {
     expect(JSON.stringify(whereabouts(view(), 'steel'))).not.toContain('Rival');
   });
   it('hold only what is true in this version', () => {
-    const near = (g: Good) => HOME.some(({ ore }) => ore[g as 'iron']);
+    const near = (g: Good) => MAP.home.some(({ ore }) => ore[g as 'iron']);
     for (const g of RAW) expect(near(g), g).toBe(g !== 'stellium');
-    expect(HOME.filter(({ ore }) => ore.ice)).toHaveLength(1);
-    const ice = FIELDS.find(({ ore }) => (ore.ice ?? 0) >= 5)!;
+    expect(MAP.home.filter(({ ore }) => ore.ice)).toHaveLength(1);
+    const ice = MAP.fields.find(({ ore }) => (ore.ice ?? 0) >= 5)!;
     expect(ice.ring[1]).toBeLessThan(0.6);
     expect(RARE.share).toBeLessThan(0.2);
     expect(recipesWith('stellium').map((r) => r.good)).toEqual(['core', 'nav']);
