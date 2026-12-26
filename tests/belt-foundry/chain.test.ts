@@ -30,11 +30,11 @@ const fabs = MODULE_TYPES.filter((t) => def(t).fab);
 
 /**
  * What can be made and built, in this order, by somebody who has the first ship and what is aboard, digs every ore and never
- * deals with the depot. `without` a good, nobody ever makes that.
+ * deals with the depot. `without` a good, nobody ever digs or makes that.
  */
 function reach(without?: Good) {
   const project = new Scene().state.project;
-  const goods = new Set<Good>(RAW);
+  const goods = new Set<Good>(RAW.filter((good) => good !== without));
   const rooms = new Set<ModuleType>();
   const order: string[] = [];
   let tier = 0;
@@ -96,7 +96,7 @@ describe('the way from the first ship to everything else', () => {
   it('asks for a power assembly only in heavy rooms, and never on the way to the first one or after a loss', () => {
     const { project } = new Scene().state;
     const users = MODULE_TYPES.filter((t) => bomOf(t, project).powerAssembly);
-    expect(users).toEqual(['bigReactor', 'largeThruster', 'bigDrill', 'heavyCannon', 'heavyBeam', 'heavyShield', 'manifold']);
+    expect(users).toEqual(['bigReactor', 'largeThruster', 'heavyCannon', 'heavyBeam', 'heavyShield', 'manifold']);
     expect(RECIPES.powerAssembly.tier).toBe(3);
     for (const good of MADE) expect(RECIPES[good].inputs.powerAssembly).toBeUndefined();
     const { goods, rooms } = reach('powerAssembly');
@@ -104,6 +104,26 @@ describe('the way from the first ship to everything else', () => {
     expect(MODULE_TYPES.filter((t) => !rooms.has(t))).toEqual(users);
     // The ship somebody gets after losing the last one is like the first.
     for (const { type } of STARTER.modules) expect(users).not.toContain(type);
+  });
+
+  it('needs no stellium for anything on the way to stellium', () => {
+    const { goods, rooms } = reach('stellium');
+    // Only a Fabricator III uses it up, and only for these.
+    expect(MADE.filter((good) => !goods.has(good))).toEqual(['core', 'nav', 'powerAssembly']);
+    const lacking = MODULE_TYPES.filter((t) => !rooms.has(t));
+    // A ship that gets there digs, sees, keeps ore, houses bots and makes things, all of that in every size there is.
+    for (const type of lacking) {
+      const { drill, sight, storage, bots, fab, floor } = def(type);
+      expect([drill, sight, storage, bots, fab].some(Boolean), type).toBe(false);
+      expect(floor === 'room', type).toBe(false);
+    }
+    // What else it needs, power, push and arms, comes in at least one size without. Only the warp drive does not.
+    for (const type of lacking.filter((t) => !isProject(t))) {
+      const { family } = def(type);
+      expect(family, type).toBeDefined();
+      expect([...rooms].some((t) => def(t).family === family), type).toBe(true);
+    }
+    expect(lacking.filter(isProject)).toHaveLength(3);
   });
 
   it('needs only what the fabricators before it make', () => {

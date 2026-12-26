@@ -157,7 +157,7 @@ describe('the pages about resources', () => {
     const rooms = (g: MadeGood) => roomsWith(g, view().project).map((r) => r.type);
     expect(rooms('nav')).toEqual(['warpGnc']);
     expect(rooms('core')).toEqual(['warpCore', 'manifold']);
-    expect(rooms('powerAssembly').sort()).toEqual(['bigDrill', 'bigReactor', 'heavyBeam', 'heavyCannon', 'heavyShield', 'largeThruster', 'manifold']);
+    expect(rooms('powerAssembly').sort()).toEqual(['bigReactor', 'heavyBeam', 'heavyCannon', 'heavyShield', 'largeThruster', 'manifold']);
     expect(rooms('steel').length).toBeGreaterThan(BUILDABLE.length * 0.75);
     expect(shotWith('steel')).toEqual(['cannon', 'heavyCannon', 'interceptor']);
     for (const [g, by] of [

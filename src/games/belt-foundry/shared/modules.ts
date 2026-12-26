@@ -334,7 +334,7 @@ const catalogue = {
     family: 'Drills',
     w: 3,
     h: 3,
-    bom: { steel: 28, truss: 6, motor: 6, powerAssembly: 2 },
+    bom: { steel: 28, truss: 8, motor: 6 },
     mass: 34,
     integrity: 420,
     floor: 'machine',
