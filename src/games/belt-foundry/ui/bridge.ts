@@ -32,13 +32,15 @@ import {
 import { button, esc, fmt, icon, tool } from './icons';
 import { hasCutOff, pathsKey, pathsOn, switchPaths } from './paths';
 import { skinFor } from './hull-skin';
-import { stockKinds } from './atlas';
+import { badge, stockKinds } from './atlas';
 import { paint } from './dom';
 import { bindSurface, heading, distance, type Point, type Pointers } from './gestures';
 import { Belt, type SceneState, type Picked } from './belt';
 import { Exchange, orders } from './exchange';
 import { Editor } from './editor';
 import { sheet, step, stepper, tabs, type SheetData } from './widgets';
+import { Picker, freshMenus, pick } from './picker';
+import { ask } from './ask';
 import { message, newAttack, noticeText, reliefTime, replacement } from './match';
 import { Contact, Haul, owned, project, ready, stances, transfers, weapon } from './controls';
 import {
@@ -68,6 +70,7 @@ export class Bridge {
   readonly scene: Belt;
   readonly state: SceneState;
   private pointers: Pointers;
+  private picker: Picker;
   private panel = '';
   private collapsed = false;
   private moving = false;
@@ -103,6 +106,8 @@ export class Bridge {
   /** The player put the pause card away to look at the map. */
   private peeking = false;
   private framedMine = false;
+  /** The rooms the player agreed to dismantle. */
+  private agreed = '';
   private get nearestOre() {
     const s = this.ship;
     if (!s) return;
@@ -149,7 +154,8 @@ export class Bridge {
       <div class="sky-field"><canvas data-surface="map" aria-label="Belt. Drag to pan, pinch to zoom, tap to inspect." tabindex="0"></canvas></div>
       <div class="flight-ui"><header class="hud"></header><div class="tools"></div><div class="paths-key"></div><div class="stores"></div><div class="orders"></div></div>
       <div class="workshop" hidden></div><div class="trading-floor" hidden></div>
-      <div class="panels"></div><div class="holding"></div><div class="practice"></div><div class="toast" role="status"></div></main>`;
+      <div class="panels"></div><div class="holding"></div><div class="practice"></div><div class="chooser"></div><div class="toast" role="status"></div></main>`;
+    this.picker = new Picker(this.query('.chooser'), (name, value) => this.picked(name, value), signal);
     const surface = this.query<HTMLCanvasElement>('canvas');
     this.scene = new Belt(surface, session);
     if (!this.scene.restore(this.state)) this.scene.fit(first?.s);
@@ -215,7 +221,6 @@ export class Bridge {
       'input',
       (e) => {
         const t = e.target as HTMLInputElement;
-        if (t instanceof HTMLSelectElement) return;
         const m = this.market;
         if (t.name === 'name') this.rename = t.value;
         this.shelf.input(t.name, t.value);
@@ -229,19 +234,6 @@ export class Bridge {
       },
       { signal },
     );
-    el.addEventListener(
-      'change',
-      (e) => {
-        if (!(e.target instanceof HTMLSelectElement)) return;
-        const { name, value } = e.target;
-        if (name === 'kind') this.market.kind = value as OrderKind;
-        if (name === 'recipe') this.run('setRecipe:' + value);
-        if (name === 'discardKind') this.eject = { good: value as Good, amount: 1 };
-        if (name === 'peer') this.haul.peer = value === 'depot' ? 'depot' : +value;
-        this.render();
-      },
-      { signal },
-    );
     window.addEventListener(
       'keydown',
       (e) => {
@@ -251,8 +243,7 @@ export class Bridge {
           e.ctrlKey ||
           e.metaKey ||
           e.altKey ||
-          e.target instanceof HTMLInputElement ||
-          e.target instanceof HTMLSelectElement
+          e.target instanceof HTMLInputElement
         )
           return;
         if (e.key === 'Escape')
@@ -396,6 +387,22 @@ export class Bridge {
       }
       this.scene.draw(state, now);
     }
+  }
+  /** Something was chosen from an open list. */
+  private picked(name: string, value: string) {
+    if (name === 'kind') this.market.kind = value as OrderKind;
+    if (name === 'recipe') this.run('setRecipe:' + value);
+    if (name === 'discardKind') this.eject = { good: value as Good, amount: 1 };
+    if (name === 'peer') this.haul.peer = value === 'depot' ? 'depot' : +value;
+    this.render();
+  }
+  /** Asks first. The match goes on meanwhile, so `act` has to look at what is true then. */
+  private sure(question: Parameters<typeof ask>[1], act: () => void) {
+    void ask(this.query('.console'), question, this.signal).then((yes) => {
+      if (!yes || this.signal.aborted) return;
+      act();
+      this.render();
+    });
   }
   private toast(text: string) {
     const t = this.query('.toast');
@@ -562,18 +569,22 @@ export class Bridge {
     const position: Pose | undefined = g && { ...g, heading: g.heading ?? this.ship.heading };
     const command = e.command(position);
     if (!command) return this.toast(e.issue || 'Place the room first.');
-    if (
-      e.kind === 'refit' &&
-      e.plan.change.remove.length &&
-      !confirm(
-        'Dismantle ' +
-          e.plan.change.remove.length +
-          ' rooms or plans? Parts recovered · ' +
-          e.returns +
-          '. Excess parts and contents will float beside the ship.',
-      )
-    )
+    const { remove } = e.plan.change;
+    if (e.kind === 'refit' && remove.length && this.agreed !== String(remove)) {
+      this.sure(
+        {
+          title: 'Dismantle ' + (remove.length === 1 ? 'one room?' : remove.length + ' rooms?'),
+          text: 'You get back ' + e.returns + '. What does not fit floats beside the ship.',
+          yes: 'Dismantle',
+        },
+        () => {
+          this.agreed = String(remove);
+          this.apply();
+        },
+      );
       return;
+    }
+    this.agreed = '';
     void this.send(command, (made) => {
       e.plan.discard();
       if (this.editor === e) this.leaveGrid();
@@ -713,6 +724,10 @@ export class Bridge {
       step(this.el, key, arg);
       return;
     }
+    if (key === 'pick') {
+      this.picker.show(arg);
+      return;
+    }
     if (key === 'close') this.closePanel();
     else if (key === 'stores') this.stores.toggle();
     else if (key === 'hide' || key === 'hold') this.peeking = key === 'hide';
@@ -731,7 +746,7 @@ export class Bridge {
       session.resume();
       if (this.panel === 'menu') this.panel = '';
     } else if (key === 'concede') {
-      if (confirm('Concede this race?')) send({ type: 'concede' });
+      this.sure({ title: 'Concede this race?', yes: 'Concede' }, () => send({ type: 'concede' }));
     } else if (key === 'draw') send({ type: 'offerDraw', on: !v.corps[v.seat].offersDraw });
     else if (key === 'expandDepot') send({ type: 'expandDepot' });
     else if (key === 'short') this.enterMarket(arg as Good, 'ticket', +n);
@@ -774,11 +789,12 @@ export class Bridge {
         this.panel = '';
         e.pickPart(arg as ModuleType, false);
       } else if (!this.busy) {
-        if (key === 'resetPlan') {
-          if (!confirm('Discard this draft?')) return;
-          this.panel = '';
-        }
-        e.act(key, arg);
+        if (key === 'resetPlan')
+          this.sure({ title: 'Discard this draft?', text: 'The ship stays as it is.', yes: 'Discard' }, () => {
+            this.panel = '';
+            if (this.editor === e) e.act(key, arg);
+          });
+        else e.act(key, arg);
       }
     } else if (key === 'relief') {
       state.follow = false;
@@ -936,19 +952,31 @@ export class Bridge {
         }
         case 'releaseCargo': {
           const { good, amount } = this.eject;
-          if (
-            amount > 0 &&
-            amount <= (stockAboard(v, ship)[good] ?? 0) &&
-            confirm(
-              'Release ' + amount + ' ' + GOOD_INFO[good].name + ' into space and turn off auto collect?',
-            )
-          )
-            send({ type: 'jettison', ship, goods: { [good]: amount } }, done);
+          const enough = () => amount > 0 && amount <= (stockAboard(this.view, ship)[good] ?? 0);
+          if (enough())
+            this.sure(
+              {
+                title: 'Release ' + amount + ' ' + GOOD_INFO[good].name + '?',
+                text: 'It floats into space, and Auto collect turns off.',
+                yes: 'Release',
+              },
+              () =>
+                enough()
+                  ? send({ type: 'jettison', ship, goods: { [good]: amount } }, done)
+                  : this.toast('The cargo has changed. Check the amount.'),
+            );
           break;
         }
         case 'cancelRefit':
-          if (confirm('Cancel unfinished construction? Excess parts will float beside the hull.'))
-            send({ type: 'cancelRefit', ship }, done);
+          this.sure(
+            {
+              title: 'Stop building what is not finished?',
+              text: 'Parts that do not fit float beside the hull.',
+              yes: 'Stop building',
+              no: 'Go on',
+            },
+            () => send({ type: 'cancelRefit', ship }, done),
+          );
           break;
         case 'all':
           this.allowed = [...GOODS];
@@ -1192,15 +1220,15 @@ export class Bridge {
         const { good, amount } = this.eject;
         const stock = stockAboard(v, id);
         const free = stock[good] ?? 0;
-        const options = GOODS.filter((g) => g === good || stock[g])
-          .map(
-            (g) =>
-              `<option value="${g}" ${g === good ? 'selected' : ''}>${GOOD_INFO[g].name} · ${stock[g] ?? 0} free</option>`,
-          )
-          .join('');
+        const options = GOODS.filter((g) => g === good || stock[g]).map((g) => ({
+          value: g,
+          label: GOOD_INFO[g].name,
+          icon: badge(g),
+          note: `<small>${stock[g] ?? 0} free</small>`,
+        }));
         return {
           title: 'Jettison cargo',
-          body: `<label class="stack">Unreserved cargo<select name="discardKind">${options}</select></label>
+          body: `<div class="stack field"><span>Cargo</span>${pick('discardKind', 'Cargo', options, good)}</div>
             <p>Amount · ${free} available</p>${stepper('discard', 'Amount to release', amount, 1, Math.max(1, free))}
             <p>This ship turns off auto collect. Other ships can pick up the goods.</p>`,
           foot:
@@ -1324,6 +1352,7 @@ export class Bridge {
   }
   render() {
     if (this.signal.aborted) return;
+    freshMenus();
     const { ship: s, editor: e, market: m, floor: open, positioning, view: v } = this;
     const workshop = this.query('.workshop'),
       floor = this.query('.trading-floor');
@@ -1377,6 +1406,7 @@ export class Bridge {
     classList.toggle('inspecting', !!data && !editing && !open);
     classList.toggle('broad', !!data?.wide);
     classList.toggle('steering', (this.moving || positioning) && !data);
+    this.picker.render();
     this.draw();
   }
 }

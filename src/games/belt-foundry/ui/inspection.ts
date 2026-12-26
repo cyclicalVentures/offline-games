@@ -16,6 +16,7 @@ import {
   type BotView,
   type GhostView,
   type Good,
+  type MadeGood,
   type OwnModuleView,
   type OwnShipView,
   type Place,
@@ -28,6 +29,7 @@ import { button, esc, fmt, icon } from './icons';
 import { hopeOf, quiet, type Hope } from './signs';
 import { contents, words } from './presentation';
 import { tabs, meter } from './widgets';
+import { pick, type Option } from './picker';
 import { facts } from './editor';
 import { batchEnergy, effect, power } from './stats';
 import { contains } from './plan';
@@ -130,14 +132,29 @@ export function status(m: OwnModuleView, ship?: OwnShipView) {
   );
 }
 
-function factory(m: OwnModuleView, limit: number | null | undefined) {
+/** What a recipe takes and gives. Goods the ship has too little of stand out. */
+export function recipeOption(k: MadeGood, stock: Stock = {}): Option {
+  const { inputs, output, seconds } = RECIPES[k];
+  const name = GOOD_INFO[k].name;
+  const needs = stockKinds(inputs);
+  return {
+    value: k,
+    label: name,
+    icon: badge(k),
+    note: `<small class="makes">${needs
+      .map((g) => `<span class="${(stock[g] ?? 0) < inputs[g]! ? 'coral' : ''}">${badge(g)}${inputs[g]}</span>`)
+      .join('')}${icon('next')}<span>${badge(k)}${output}</span></small><small class="time">${seconds} s</small>`,
+    say: `${name}. ${needs.map((g) => inputs[g] + ' ' + GOOD_INFO[g].name).join(', ')} make ${output} in ${seconds} seconds`,
+  };
+}
+
+function factory(m: OwnModuleView, limit: number | null | undefined, ship?: OwnShipView) {
   const f = m.fab!;
   const tier = MODULES[m.type].fab!.tier;
   const choices = MADE.filter((g) => RECIPES[g].tier <= tier);
   const target = limit === undefined ? f.limit : limit;
   const g = f.good;
-  return `<label class="stack">Recipe
-    <select name="recipe" data-key="recipe-${g}"><option value="">No recipe</option>${choices.map((k) => `<option value="${k}" ${k === g ? 'selected' : ''}>${GOOD_INFO[k].name} · ${RECIPES[k].output} per batch</option>`).join('')}</select></label>
+  return `<div class="stack field"><span>Recipe</span>${pick('recipe', 'Recipe', [{ value: '', label: 'No recipe' }, ...choices.map((k) => recipeOption(k, ship?.cargo.stock))], g ?? '')}</div>
     ${
       g
         ? `<p>${contents(RECIPES[g].inputs)} → ${RECIPES[g].output} ${GOOD_INFO[g].name} in ${RECIPES[g].seconds}s · ${batchEnergy(m.type, g)} energy</p>
@@ -202,7 +219,7 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
     ${m.storage ? storage(m) : ''}
     ${m.drill ? `<small>${m.status.state === 'running' ? 'Cutting rock #' + m.drill.rock + ' · ' : 'Paused at '}${Math.round(progressAt(m.drill.cut, v.tick) * 100)}%</small>` : ''}
     ${fab?.batch ? meter(percent, 100, 'Batch') + '<small>Batch ' + percent + '%</small>' : ''}
-    ${fab ? factory(m, limit) : ''}
+    ${fab ? factory(m, limit, ship?.own ? ship : undefined) : ''}
     ${
       input
         ? '<h3>Loaded</h3>' +

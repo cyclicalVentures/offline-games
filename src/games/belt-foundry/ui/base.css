@@ -48,11 +48,31 @@
   isolation: isolate;
   overscroll-behavior: none;
   overflow: hidden;
+  overflow: clip;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  /* Scrolling stays, two fingers or two quick taps do not zoom the page. */
+  touch-action: pan-x pan-y;
   scrollbar-color: #52779e var(--deep);
-  scrollbar-width: thin;
+}
+/* An app on the home screen of an iPhone can get a page that is shorter than the screen by the height of
+   the status bar. 100dvh follows the page and leaves a strip at the bottom, 100vh is the whole screen.
+   In a browser tab dvh stays right, because the bars of the browser come and go. The class is for
+   iPhones that do not know the media query. */
+.bf.installed {
+  height: 100vh;
+}
+@media (display-mode: standalone) {
+  .bf {
+    height: 100vh;
+  }
+}
+/* Whatever is not covered by the game has its colour, never the one of the game picker. */
+.in-belt,
+.in-belt body.has-library {
+  background: #06112b;
+  overscroll-behavior: none;
 }
 @media (max-width: 740px), (max-height: 369px) {
   .bf {
@@ -79,6 +99,7 @@
 .bf * {
   min-width: 0;
   box-sizing: border-box;
+  scrollbar-width: thin;
 }
 .bf :is(h1, h2, h3, p) {
   margin: 0;
@@ -127,7 +148,9 @@
 .bf [role='alert']:empty {
   display: none !important;
 }
-.bf :is(button, a, summary, input, select) {
+.bf :is(button, a, summary, input) {
+  appearance: none;
+  -webkit-appearance: none;
   min-height: 44px;
   min-width: 44px;
   touch-action: manipulation;
@@ -135,7 +158,7 @@
   font-size: var(--size-control);
   cursor: pointer;
 }
-.bf :is(button, a, input, select) {
+.bf :is(button, a, input) {
   color: inherit;
   background: #1c385f;
   border: 1px solid #476893;
@@ -165,6 +188,7 @@
 }
 .bf button:disabled {
   cursor: default;
+  opacity: 0.5;
 }
 .bf button.active,
 .bf button[aria-pressed='true'] {
@@ -195,7 +219,7 @@
   background: #8b3541;
   border-color: #f2817b;
 }
-.bf :is(input, select) {
+.bf input {
   max-width: 100%;
   background: var(--ink);
   color: #fff;
@@ -208,12 +232,13 @@
   color: #a9c4df;
 }
 .bf input[type='number'] {
-  appearance: textfield;
   -moz-appearance: textfield;
   text-align: center;
 }
 .bf input::-webkit-inner-spin-button {
   appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
 }
 .bf summary {
   line-height: 44px;
@@ -428,26 +453,6 @@
     display: inline;
   }
 }
-@media (max-aspect-ratio: 1/1) {
-  .bf .menu-bg {
-    background:
-      linear-gradient(180deg, transparent 21%, #040d2a 58%),
-      url('../art/cover.webp') 91% 0 / auto 56% no-repeat #040d2a;
-  }
-  .bf .menu-bg .home {
-    margin: auto auto 5dvh;
-    width: min(100%, 380px);
-  }
-  .bf {
-    --size-title: clamp(49px, 12.8vw, 73px);
-  }
-  .bf .menu-bg > .row {
-    margin-bottom: 20dvh;
-  }
-  .bf .menu-bg .window {
-    margin: auto;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .bf * {
     animation: none !important;
@@ -500,34 +505,173 @@
 .bf .sheet .row > label {
   min-width: 0;
 }
-/* Native iOS selects can ignore the dark control background. */
-.bf select {
-  appearance: none;
-  -webkit-appearance: none;
-  color-scheme: dark;
-  color: #fff;
-  background: #142f54;
-  padding-right: 32px;
+/* A choice from a list, closed and open. See ui/picker.ts. */
+.bf .pick {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  background: var(--ink);
 }
-.bf .palette select {
-  padding-right: 30px;
+.bf .pick > span {
+  flex: 1;
 }
-.bf .choice {
-  position: relative;
-  display: block;
-  flex: none;
+.bf .pick > .bf-icon:last-child {
+  width: 15px;
+  color: var(--sky);
+  transform: rotate(90deg);
 }
-.bf .choice::after {
-  content: '';
+.bf .field {
+  gap: 5px;
+}
+.bf .chooser:not(:empty),
+.bf .ask {
   position: absolute;
-  right: 13px;
-  top: calc(50% - 7px);
-  width: 8px;
-  height: 8px;
-  border: solid var(--sky);
-  border-width: 0 3px 3px 0;
-  transform: rotate(45deg);
-  pointer-events: none;
+  inset: 0;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(env(safe-area-inset-top), 6px) var(--rightPad) var(--bottomPad) var(--leftPad);
+  background: #040e1ac4;
+}
+.bf .picker,
+.bf .ask > section {
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  border: 1px solid #53739d;
+  border-radius: 10px;
+  background: #10243a;
+  box-shadow: 0 12px 45px #010818ad;
+}
+.bf .picker header {
+  flex: none;
+  padding: 0 4px 0 12px;
+  justify-content: space-between;
+}
+.bf .picker [role='listbox'] {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline-offset: -3px;
+}
+.bf .picker [role='option'] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-height: 48px;
+  padding: 5px 42px 5px 12px;
+  position: relative;
+  border-top: 1px solid #2b435c;
+  cursor: pointer;
+}
+.bf .picker [role='option'][aria-selected='true'] {
+  color: #bbffea;
+  background: #16463f;
+}
+.bf .picker [role='option'] > .bf-icon:last-child {
+  position: absolute;
+  right: 12px;
+}
+.bf .picker [role='listbox']:focus-visible .at {
+  box-shadow: inset 0 0 0 3px var(--gold);
+}
+.bf .picker [role='option']:active {
+  background: #24506a;
+}
+.bf .picker .packet {
+  width: 24px;
+  height: 24px;
+}
+.bf .picker .makes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.bf .picker .makes span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.bf .picker .makes .packet {
+  width: 19px;
+  height: 19px;
+}
+.bf .picker .makes .bf-icon {
+  width: 13px;
+  height: 13px;
+}
+.bf .picker .time {
+  width: 34px;
+  text-align: right;
+}
+@media (hover: hover) {
+  .bf .picker [role='option']:hover {
+    background: #1d4560;
+  }
+}
+.bf .ask > section {
+  gap: 10px;
+  padding: 14px;
+}
+.bf .ask .actions button {
+  flex: 1;
+}
+/* The game, and the request to turn an upright phone. See ui/turn.ts. */
+.bf .stage {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+  height: 100%;
+}
+.bf .turn {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+    max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  background: #06112b;
+  text-align: center;
+}
+.bf .turn svg {
+  width: 132px;
+  height: 132px;
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.bf .turn rect {
+  fill: #1c4578;
+  stroke: #f3f8ff;
+  transform-origin: 60px 60px;
+  animation: turn-phone 2.6s ease-in-out infinite;
+}
+@keyframes turn-phone {
+  0%,
+  25% {
+    transform: none;
+  }
+  55%,
+  90% {
+    transform: rotate(90deg);
+  }
+}
+.bf .turn h2 {
+  font-size: 28px;
+}
+.bf .turn p {
+  color: var(--gold);
+  font-size: 18px;
 }
 .bf.keyboard {
   --bottomPad: 4px;

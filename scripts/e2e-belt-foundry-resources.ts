@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
 import { flaws, viewport } from './belt-foundry-viewport';
 import { launch, shot, site, solo } from './belt-foundry-play';
-import { action, observe, tap } from './belt-foundry-input';
+import { choose, action, observe, tap } from './belt-foundry-input';
 import { CELL, GOODS, GOOD_INFO, type Good } from '../src/games/belt-foundry/shared';
 
 const engine = process.argv.includes('--webkit') ? webkit : chromium;
@@ -145,7 +145,7 @@ try {
       ['stopLimit', ['price', 'trigger']],
       ['market', ['budget']],
     ] as const) {
-      await p.locator('[name=kind]').selectOption(kind);
+      await choose(p, 'kind', kind);
       for (const name of ['price', 'budget', 'trigger'] as const)
         assert.equal(await p.locator(`[name=${name}]`).count(), (fields as readonly string[]).includes(name) ? 1 : 0, kind + ' ' + name);
     }

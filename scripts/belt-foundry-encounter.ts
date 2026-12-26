@@ -4,7 +4,7 @@ import { strict as assert } from 'node:assert';
 import type { Page } from 'playwright-core';
 import { CELL, MODULES } from '../src/games/belt-foundry/shared';
 import { film } from './belt-foundry-film';
-import { action, drag, tap, reveal } from './belt-foundry-input';
+import { action, choose, drag, reveal, tap } from './belt-foundry-input';
 
 async function move(p: Page, x: number) {
   const goal = { x: x * CELL, y: 0 };
@@ -27,10 +27,10 @@ async function move(p: Page, x: number) {
 async function release(p: Page, count: number) {
   await tap(p, 'cargo');
   await tap(p, 'jettison');
-  await p.locator('[name=discardKind]').selectOption('steel');
+  await choose(p, 'discardKind', 'steel');
   await p.locator('[name=discard]').fill(String(count));
-  p.once('dialog', (d) => d.accept());
   await tap(p, 'releaseCargo');
+  await tap(p, 'yes');
   await p.waitForFunction(() => !window.watchBelt.ship!.collect);
 }
 export async function encounter(

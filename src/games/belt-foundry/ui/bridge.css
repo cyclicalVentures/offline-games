@@ -20,7 +20,7 @@
 .bf .console.training {
   --lesson: 65px;
 }
-.bf .console :is(button, input, select) {
+.bf .console :is(button, input) {
   padding: 6px 11px;
   border: 1px solid #42596a;
   background: #20394b;
@@ -62,18 +62,11 @@
   background: #7b2e34;
   border-color: #cd7364;
 }
-.bf .console :is(input, select) {
+.bf .console :is(input, .pick) {
   font: 500 var(--size-input) / 1.1 var(--type);
   background: #0a1b2a;
 }
-.bf .console select {
-  appearance: auto;
-  -webkit-appearance: menulist;
-}
-.bf .console .choice:after {
-  display: none;
-}
-.bf .console :is(button, select):focus-visible {
+.bf .console button:focus-visible {
   outline-offset: -3px;
 }
 .bf .console :is(small, p) {
@@ -507,40 +500,6 @@
     display: none;
   }
 }
-@media (orientation: portrait) {
-  .bf .console {
-    --side: calc(100% - var(--leftPad) - var(--rightPad));
-    --foot: calc(103px + var(--bottomPad));
-  }
-  .bf .console.training {
-    --lesson: 102px;
-  }
-  .bf .console .hud .vessel {
-    max-width: 25%;
-  }
-  .bf .console .orders:not(.collapsed) {
-    width: 100%;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 3px;
-  }
-  .bf .console.inspecting .sky-field {
-    right: 0;
-  }
-  .bf .console .sheet {
-    top: max(30%, var(--upper) + 46px + var(--lesson));
-  }
-  .bf .console .coach {
-    padding-inline: 5px;
-    gap: 2px;
-  }
-  .bf .console .coach button {
-    padding-inline: 5px;
-  }
-  .bf .console .materials .packet {
-    display: none;
-  }
-}
 /* The lesson needs the room. Pinch remains available. */
 @media (max-height: 440px) {
   .bf .console.training .tools button:is([data-do='in'], [data-do='out']) {
@@ -572,12 +531,6 @@
 }
 .bf.keyboard .trading-floor {
   grid-template-rows: minmax(0, 1fr);
-}
-
-@media (max-width: 366px) {
-  .bf .console .hud .new-ship span {
-    display: none;
-  }
 }
 
 /* What the player owns. A narrow strip in the corner that scrolls by itself. */

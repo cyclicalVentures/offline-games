@@ -158,8 +158,8 @@
   align-items: center;
   gap: 10px;
 }
-.bf .trade-options select {
-  width: 147px;
+.bf .trade-options .pick {
+  width: 152px;
 }
 .bf .trade-options .tabs button {
   padding-inline: 13px;
@@ -208,27 +208,6 @@
     align-self: start;
   }
 }
-@media (max-width: 559px) {
-  .bf .trading .trade-head {
-    flex-wrap: wrap;
-  }
-  .bf .trade-options,
-  .bf .trade-options .tabs {
-    flex: 1;
-  }
-  .bf .trade-options select {
-    width: 46%;
-  }
-  .bf .trade-options {
-    min-width: 100%;
-  }
-  .bf .trade-options .tabs button {
-    padding-inline: 5px;
-  }
-  .bf .trade-intent {
-    padding-inline: 0;
-  }
-}
 @media (orientation: landscape) and (max-height: 480px) {
   .bf .exchange :is(.detail, .listing) {
     gap: 4px;
@@ -263,8 +242,8 @@
   .bf .ticket-body {
     gap: 8px;
   }
-  .bf .trade-options select {
-    width: 133px;
+  .bf .trade-options .pick {
+    width: 138px;
   }
   .bf .trade-options {
     gap: 5px;
@@ -300,12 +279,4 @@
 }
 .bf .more-depth button {
   width: 100%;
-}
-@media (max-width: 559px) {
-  .bf .trade-options .choice {
-    width: 46%;
-  }
-  .bf .trade-options .choice select {
-    width: 100%;
-  }
 }

@@ -2,7 +2,7 @@
 import { chromium, webkit } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { site, launch, mode, shot, solo } from './belt-foundry-play';
-import { action, observe, tap, reveal } from './belt-foundry-input';
+import { action, choose, observe, reveal, tap } from './belt-foundry-input';
 import { CELL, MODULES, inspect, type Good, type Stock } from '../src/games/belt-foundry/shared';
 import { initial } from '../src/games/belt-foundry/ui/editor';
 
@@ -18,7 +18,6 @@ const p = await browser.newPage({
   serviceWorkers: 'block',
 });
 const errors: string[] = [];
-p.on('dialog', (d) => d.accept());
 const key = (name: string) => tap(p, name);
 const snap = (scene: string) => shot(p, engine.name() + '-logistics-' + scene);
 const state = () => p.evaluate(() => window.watchBelt.ship!);
@@ -110,7 +109,7 @@ async function testHull() {
   await key('center');
   await snap('built');
   await key('transfer');
-  await p.locator('[name=peer]').selectOption({ index: 1 });
+  await choose(p, 'peer', 1);
   await key('direction:receive');
   await key('cargoItem:wafer');
   await p.locator('[name=amount]').fill('2');
@@ -148,10 +147,11 @@ async function testCannon() {
   const spare = (await state()).cargo.stock.steel! - MODULES.cannon.bom.steel!;
   await key('cargo');
   await key('jettison');
-  await p.locator('[name=discardKind]').selectOption('steel');
+  await choose(p, 'discardKind', 'steel');
   await p.locator('[name=discard]').fill(String(spare));
   await snap('release');
   await key('releaseCargo');
+  await key('yes');
   await p.waitForFunction(() => !window.watchBelt.ship!.collect);
   await key('build');
   await reveal(p, 'category:Combat', 'family:Cannons');

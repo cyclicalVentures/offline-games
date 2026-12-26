@@ -4,6 +4,7 @@ import { loadPlayerId, loadPlayerName, savePlayerName } from '../settings';
 import { escape, icon, symbols } from '../games/naval/fleet/ui/visuals';
 import { partner } from './packages';
 import { mountLobby } from '../lobby/view';
+import { measureScreen, screens } from './screen';
 import './library.css';
 
 const version = versionLabel(document.querySelector<HTMLMetaElement>('meta[name=last-light-build]')?.content ?? 'local');
@@ -56,13 +57,14 @@ export async function mountLibrary(root: HTMLElement, game: string | null) {
   const table = root.querySelector<HTMLElement>('#table')!;
   if (new URLSearchParams(location.search).has('phones')) {
     const { remembered, phoneAction } = await import('./external');
-    table.innerHTML = `<main class="lib-page"><div class="lib-bar">${back}</div><section class="lib-card"><h1>Wi-Fi</h1>${remembered()}<div role="status"></div></section></main>`;
+    table.innerHTML = `<main class="lib-page"><div class="lib-bar">${back}</div><section class="lib-card"><h1>Wi-Fi</h1>${remembered()}
+      <details><summary>Screen · UTC</summary><pre>${escape([...screens(), 'now · ' + measureScreen()].reverse().join('\n'))}</pre></details><div role="status"></div></section></main>`;
     table.querySelector('details')!.open = true;
-    table.addEventListener('click', (e) => {
+    table.addEventListener('click', async (e) => {
       const b = (e.target as Element).closest<HTMLButtonElement>('[data-phone] button');
       if (b)
         try {
-          phoneAction(b);
+          await phoneAction(b);
         } catch {
           table.querySelector('[role=status]')!.textContent = 'Phone settings could not be saved.';
         }

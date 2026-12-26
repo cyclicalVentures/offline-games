@@ -6,6 +6,7 @@ export const widths = [
   [932, 430, 59],
   [956, 440, 62, 0],
   [956, 440, 0, 62],
+  // Upright: only the request to turn the phone.
   [390, 844, 47],
 ];
 export async function viewport(
@@ -51,7 +52,7 @@ export async function viewport(
     await p.waitForFunction(
       (v) =>
         parseFloat(getComputedStyle(document.querySelector('.bf .hud')!).paddingLeft) ===
-        Math.max(v, innerWidth <= 355 ? 0 : 6),
+        Math.max(v, 6),
       insets.left,
     );
   return insets;

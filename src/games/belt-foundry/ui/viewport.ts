@@ -20,6 +20,9 @@ export function watchViewport(root: HTMLElement, signal: AbortSignal) {
       if (editing) focus.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     });
   };
+  // Older iPhones zoom the page with two fingers whatever `touch-action` says.
+  for (const event of ['gesturestart', 'gesturechange'])
+    root.addEventListener(event, (e) => e.preventDefault(), { signal, passive: false });
   for (const event of ['focusin', 'focusout']) root.addEventListener(event, update, { signal });
   visual?.addEventListener('resize', update, { signal });
   visual?.addEventListener('scroll', update, { signal });

@@ -2,8 +2,9 @@
  * changing its view or sending commands. All input goes through the player UI. */
 import { Bridge } from '../src/games/belt-foundry/ui/bridge';
 import type { Editor } from '../src/games/belt-foundry/ui/editor';
+import { LIFT } from '../src/games/belt-foundry/ui/manipulate';
 import { signsOf } from '../src/games/belt-foundry/ui/signs';
-import { CELL, boxOf, centreOf, explain, toWorld, type Cell, type ModuleType } from '../src/games/belt-foundry/shared';
+import { CELL, MODULES, boxOf, centreOf, explain, toWorld, type Cell, type ModuleType } from '../src/games/belt-foundry/shared';
 
 let game: Bridge;
 const refresh = Bridge.prototype.refresh;
@@ -59,6 +60,9 @@ const observe = {
   get view() {
     return game.view;
   },
+  get paused() {
+    return !!game.session.pause;
+  },
   get ship() {
     return game.ship;
   },
@@ -67,6 +71,14 @@ const observe = {
   },
   get pieces() {
     return editor().pieces;
+  },
+  get history() {
+    const { undo, redo } = editor().plan;
+    return [undo.length, redo.length];
+  },
+  /** What the draft still costs. */
+  get bill() {
+    return editor().plan.cost(game.view);
   },
   get draft() {
     return editor().plan.saved;
@@ -80,6 +92,12 @@ const observe = {
   },
   grid(x: number, y: number) {
     return screen('builder', editor().cam.project({ x: x + 0.5, y: y + 0.5 }));
+  },
+  above(type: ModuleType, x: number, y: number) {
+    const { cam } = editor();
+    const { w, h } = MODULES[type];
+    const at = screen('builder', cam.project({ x: x + w / 2, y: y + h / 2 }));
+    return { x: at.x, y: at.y + LIFT + (h * cam.scale) / 2 };
   },
   room(type: ModuleType, damaged = false) {
     const s = game.ship!;

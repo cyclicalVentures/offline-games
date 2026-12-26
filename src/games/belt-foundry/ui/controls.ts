@@ -16,8 +16,9 @@ import {
   type Good,
   type Stock,
 } from '../shared';
-import { button, esc, tool } from './icons';
+import { button, esc, icon, tool } from './icons';
 import { tabs, stepper, meter } from './widgets';
+import { pick } from './picker';
 import { contents, words } from './presentation';
 import { cells, label } from './inspection';
 import { objective } from './lesson';
@@ -162,16 +163,23 @@ export class Haul {
     const a = store(v, id, this.good)!,
       b = store(v, other, this.good);
     const near = other === 'depot' ? ship.near.depot : ship.near.ships.includes(other);
-    const controls = `<label class="stack">Transfer with<select name="peer" data-key="peer-${other}">
-      <option value="depot" ${other === 'depot' ? 'selected' : ''}>Depot · ${ship.near.depot ? 'in range' : 'out of range'}</option>
-      ${owned(v)
-        .filter((o) => o.id !== id)
-        .map(
-          (o) =>
-            `<option value="${o.id}" ${other === o.id ? 'selected' : ''}>${title(v, o.id)} · ${ship.near.ships.includes(o.id) ? 'in range' : 'out of range'}</option>`,
-        )
-        .join('')}
-    </select></label>`;
+    const range = (near: boolean) => `<small class="${near ? 'mint' : 'coral'}">${near ? 'In range' : 'Out of range'}</small>`;
+    const controls = `<div class="stack field"><span>Transfer with</span>${pick(
+      'peer',
+      'Transfer with',
+      [
+        { value: 'depot', label: 'Depot', icon: icon('depot'), note: range(ship.near.depot) },
+        ...owned(v)
+          .filter((o) => o.id !== id)
+          .map((o) => ({
+            value: String(o.id),
+            label: o.s.name,
+            icon: icon('ship'),
+            note: range(ship.near.ships.includes(o.id)),
+          })),
+      ],
+      String(other),
+    )}</div>`;
     if (!b) return controls + '<p>Pick a destination.</p>';
     const [from, to] = this.receive ? [b, a] : [a, b];
     const available = free(from, this.good);

@@ -10,6 +10,13 @@ const server = await site();
 const standalone = process.argv.includes('--standalone');
 const errors: string[] = [];
 let inspected = 0;
+/** Upright there is the request to turn the phone and nothing to tap. The rest is in the portrait test. */
+async function upright(p: Page, name: string) {
+  await p.locator('.bf .turn').waitFor();
+  assert.equal(await p.locator('.bf button:not([inert] *):visible').count(), 0, name);
+  await shot(p, name);
+  inspected++;
+}
 type Insets = Awaited<ReturnType<typeof viewport>>;
 async function audit(p: Page, area: Insets, name: string, primary = '', save = false) {
   const issues = await flaws(p, area, primary);
@@ -43,7 +50,9 @@ try {
           for (const [w, h, edge, other] of widths) {
             if (process.env.WIDTH && Number(process.env.WIDTH) !== w) continue;
             const area = await viewport(p, cdp, w, h, edge, other);
-            await audit(p, area, [mode, engine.name(), w, edge, 'lesson'].join('-'), 'resources', w === 844);
+            const name = [mode, engine.name(), w, edge, 'lesson'].join('-');
+            if (w < h) await upright(p, name);
+            else await audit(p, area, name, 'resources', w === 844);
           }
           await tap(p, 'skip');
           await action(p, 'solo').waitFor();
@@ -54,11 +63,15 @@ try {
           if (process.env.WIDTH && Number(process.env.WIDTH) !== w) continue;
           const area = await viewport(p, cdp, w, h, edge, other);
           const prefix = [mode, engine.name(), w, edge].join('-');
+          if (w < h) {
+            await upright(p, prefix + '-upright');
+            continue;
+          }
           const key = (k: string) => tap(p, k);
           const check = (scene: string, primary = '', save = false) =>
             audit(p, area, prefix + '-' + scene, primary, save);
           await key('center');
-          await check('world', 'build', w === 956 || w === 568 || w === 390);
+          await check('world', 'build', w === 956 || w === 568);
           await key('pause');
           await action(p, 'resume').waitFor();
           await check('pause-card', 'resume', w === 568);
@@ -66,7 +79,7 @@ try {
           await key('cargo');
           await key('close');
           assert.equal(await action(p, 'hold').innerText(), 'Paused');
-          await check('paused', 'hold', w === 844 || w === 390);
+          await check('paused', 'hold', w === 844);
           await key('hold');
           await key('resume');
           await action(p, 'resume').waitFor({ state: 'hidden' });
