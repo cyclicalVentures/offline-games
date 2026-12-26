@@ -85,7 +85,11 @@ it('advances practice on deliveries, a selected recipe and real production, neve
   s.modules[44].output = { steel: 6 };
   l.update(v, s);
   expect(l.phase).toBe('done');
-  expect(l.html(s, false)).not.toMatch(/market/i);
+  expect(l.html(v, s, false)).not.toMatch(/market/i);
+  // Nothing to shoot at in a practice game from an earlier version.
+  v.contacts = {};
+  for (const [id, t] of Object.entries(v.ships)) if (!t.own) delete v.ships[+id];
+  expect(l.html(v, s, false)).not.toContain('Try the beam');
 });
 
 it('teaches a recipe only if the ingredients and target allow it', () => {

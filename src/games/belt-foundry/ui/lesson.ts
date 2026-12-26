@@ -1,4 +1,6 @@
 import {
+  CELL,
+  PRACTICE_TARGET,
   STARTER,
   type OwnShipView,
   type View,
@@ -12,7 +14,9 @@ import {
   type ModuleType,
   units,
   isRaw,
+  isProtected,
 } from '../shared';
+import { distance, type Point } from './gestures';
 import { button, esc } from './icons';
 
 export const objective =
@@ -30,7 +34,7 @@ const walk: [ModuleType, string][] = [
   ['storage', 'These stacks pay for new rooms. Bots also bring ingredients from here.'],
   ['airlock', 'Bots leave through this hatch to fetch floating ore. Keep Auto collect on.'],
 ];
-const phases = ['intro', 'tour', 'drill', 'mining', 'collect', 'fab', 'recipe', 'output', 'done'] as const;
+const phases = ['intro', 'tour', 'drill', 'mining', 'collect', 'fab', 'recipe', 'output', 'done', 'target', 'finish'] as const;
 type Phase = (typeof phases)[number];
 export function firstRecipe(stock: Stock, includeAtTarget = false) {
   return MADE.find((k) => {
@@ -48,6 +52,20 @@ export function nextBatch(s: OwnShipView) {
     if (f?.good && !f.batch && !f.rate && f.limit !== null && f.have >= f.limit)
       return { module: +id, good: f.good, limit: f.have + RECIPES[f.good].output };
   }
+}
+/** The practice target, in sight or where it was last seen. Practice games from before 0.14 have none. */
+function targetOf(v: View) {
+  const [near] = Object.values(v.ships).filter((t) => !t.own);
+  return near ?? Object.values(v.contacts)[0];
+}
+/** Close enough for the beam, and outside the safe zone. */
+const SPOT = 32 * CELL;
+export function firingSpot(v: View, s: OwnShipView): Point | undefined {
+  const t = targetOf(v);
+  if (!t) return;
+  const far = distance(s, t);
+  if (far <= SPOT * 1.2 && !isProtected(v.map, s)) return;
+  return { x: Math.round(t.x + ((s.x - t.x) * SPOT) / far), y: Math.round(t.y + ((s.y - t.y) * SPOT) / far) };
 }
 const drill = STARTER.modules.find((m) => m.type === 'drill')!;
 
@@ -92,11 +110,16 @@ export class Lesson {
   }
   next() {
     if (this.phase === 'intro') this.phase = 'tour';
+    else if (this.phase === 'done') this.phase = 'target';
     else if (this.phase === 'tour') {
       if (this.index === walk.length - 1) this.phase = 'drill';
       else this.index++;
     }
     this.save();
+  }
+  /** The first batch is made. What comes after that is up to the player. */
+  get made() {
+    return this.phase === 'done' || this.phase === 'target' || this.phase === 'finish';
   }
   get suggested() {
     if (this.phase === 'drill') return drill;
@@ -116,7 +139,17 @@ export class Lesson {
     }
   }
   update(v: View, s: OwnShipView) {
-    if (this.phase === 'intro' || this.phase === 'tour' || this.phase === 'done') return;
+    if (this.phase === 'target') {
+      const t = Object.values(v.ships).find((t) => !t.own);
+      const rooms = t && Object.values(t.modules);
+      // One room out of order is enough. The whole target can be gone before the next look at it.
+      if (rooms ? rooms.length < PRACTICE_TARGET.modules.length || rooms.some((m) => m.health < 30) : !targetOf(v)) {
+        this.phase = 'finish';
+        this.save();
+      }
+      return;
+    }
+    if (this.phase === 'intro' || this.phase === 'tour' || this.made) return;
     const old = this.phase;
     const mods = Object.values(s.modules);
     const fab = mods.find((m) => m.fab)?.fab;
@@ -134,7 +167,7 @@ export class Lesson {
     else this.phase = 'output';
     if (old !== this.phase) this.save();
   }
-  html(s: OwnShipView, editing: boolean) {
+  html(v: View, s: OwnShipView, editing: boolean) {
     const title = walk[this.index];
     const fab = Object.values(s.modules).find((m) => m.fab)?.fab;
     const drill = Object.values(s.modules).find((m) => m.type === 'drill');
@@ -144,6 +177,9 @@ export class Lesson {
       !editing &&
       !s.route.length &&
       (this.phase === 'mining' || (this.phase === 'recipe' && !suggestion && !drill?.drill));
+    const beam = Object.values(s.modules).find((m) => m.type === 'beam');
+    const spot = this.phase === 'target' ? firingSpot(v, s) : undefined;
+    const fights = s.route.some((w) => w.kind === 'attack');
     const instructions: Record<Phase, [string, string]> = {
       intro: ['Win the race', objective],
       tour: [MODULES[title[0]].name, title[1]],
@@ -189,12 +225,30 @@ export class Lesson {
         'First batch complete',
         'Use + New Ship for a second hull. Fabricators II and III make advanced parts for your three project rooms.',
       ],
+      target: fights
+        ? [
+            'Watch the beam',
+            beam?.status.state === 'running'
+              ? 'It burns for as long as the target is in front of it, and bots keep bringing energy.'
+              : 'A bot takes the post at the beam and others bring energy. The ship turns its bow to the target.',
+          ]
+        : spot
+          ? [
+              'Try the light beam',
+              s.route.length
+                ? 'On the way. Nobody can fight inside a safe zone, so the target waits outside yours.'
+                : 'Nobody can fight inside a safe zone, so the practice target waits outside yours.',
+            ]
+          : ['Pick a room', 'Tap Attack, then a room of the target.'],
+      finish: ['That room is out', 'Rival ships are attacked the same way, and they shoot back. Plating and shields protect your own rooms.'],
     };
     const [name, body] = instructions[this.phase] ?? instructions.intro;
     return `<div class="coach" data-step="${esc(this.phase)}"><div><b>${esc(name)}</b> <span>${esc(body)}</span></div>
       ${['intro', 'tour'].includes(this.phase) ? button('nextLesson', 'Next', 'next', 'go') : ''}
       ${approach ? button('lessonMine', 'Mine here', 'mine', 'go') : ''}
       ${blocked ? button('lessonTarget', 'Set ' + blocked.limit, undefined, 'go') : ''}
-      ${button('skip', this.phase === 'done' ? 'Finish' : 'Skip', undefined, 'plain')}</div>`;
+      ${this.phase === 'done' && beam && targetOf(v) ? button('nextLesson', 'Try the beam', 'aim', 'go') : ''}
+      ${spot && !s.route.length && !editing ? button('lessonFly', 'Fly there', 'move', 'go') : ''}
+      ${button('skip', this.made ? 'Finish' : 'Skip', undefined, 'plain')}</div>`;
   }
 }

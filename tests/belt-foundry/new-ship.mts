@@ -3,8 +3,8 @@
  *
  *   npx tsx tests/belt-foundry/new-ship.mts
  *
- * In 0.13.0 some legal blueprints do not always. As soon as the new ship has quarters, the first ship's bots leave the rest to
- * the bots that live there. If the corridor from their quarters to the airlock is not built yet, those cannot get out.
+ * In 0.13.0 some legal blueprints stood still half built: the first ship stopped helping once the new one had bots, even when
+ * those could not get out yet, or the new airlock ended up out of reach. Fixed after it, so all of these get done.
  */
 import { CELL, GOODS, STARTER, addStock, bomOf, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
 import { problems } from '../../src/games/belt-foundry/core/audit';

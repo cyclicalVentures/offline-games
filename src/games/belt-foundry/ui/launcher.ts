@@ -96,7 +96,7 @@ export class Launcher {
             .map(
               (s, i) => `<div class="save"><button class="row" data-do="slot:${i}" ${s.problem ? 'disabled' : ''}>
           <span>${esc(s.title)} · ${words(s.mode)}<br><small>${esc(s.names.join(' · '))}</small></span>
-          <span>${displayTime(s.tick)}<br><small>${esc(s.problem || new Date(s.updated).toLocaleString())}</small></span></button>${button('renameSlot:' + i, 'Rename')}</div>${s.problem ? button('deleteSlot:' + i, 'Delete incompatible save…', undefined, 'danger') : ''}`,
+          <span>${displayTime(s.tick)}<br><small>${esc(s.problem || s.note || new Date(s.updated).toLocaleString())}</small></span></button>${button('renameSlot:' + i, 'Rename')}</div>${s.problem ? button('deleteSlot:' + i, 'Delete incompatible save…', undefined, 'danger') : ''}`,
             )
             .join('') || '<p>No matches saved on this phone.</p>',
         );

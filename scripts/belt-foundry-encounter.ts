@@ -77,6 +77,12 @@ export async function encounter(
   await tap(host, 'route');
   await tap(host, 'stance:hold');
   await tap(host, 'close');
+  // The light beam that every ship starts with would hit long before the cannon has steel.
+  await key('systems');
+  await guest.getByRole('button', { name: /Light beam/ }).first().tap();
+  await key('power');
+  await guest.waitForFunction(() => Object.values(window.watchBelt.ship!.modules).some((m) => m.type === 'beam' && !m.on));
+  await key('close');
   await key('route');
   await key('stance:attack');
   await key('close');

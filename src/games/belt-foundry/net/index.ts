@@ -1,5 +1,5 @@
-import { MAX_NAME, type BeltSession, type OpenOptions, type SaveSlot } from '../shared';
-import { RULES, problemOf } from './authority';
+import { MAX_NAME, TICK_RATE, type BeltSession, type OpenOptions, type SaveSlot } from '../shared';
+import { RULES, goesBack, problemOf } from './authority';
 import { browserClock } from './clock';
 import type { Device } from './device';
 import { GuestSession } from './guest';
@@ -43,7 +43,10 @@ export async function savesIn(store: Store): Promise<SaveSlot[]> {
     slots.map(async ({ match, title, mode, names, updated, tick, phase, rules }) => {
       // Only a match from another version needs a closer look.
       const row = mode === 'guest' || rules === RULES ? null : await store.load(match);
-      return { match, title, mode, names, updated, tick, phase, problem: row ? problemOf(row) : '' };
+      const problem = row ? problemOf(row) : '';
+      const back = row && !problem ? goesBack(row) : 0;
+      const note = back ? `Goes back ${Math.ceil(back / TICK_RATE)} s, to the last full save before the update` : '';
+      return { match, title, mode, names, updated, tick, phase, problem, note };
     }),
   );
 }

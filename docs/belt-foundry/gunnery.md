@@ -72,7 +72,7 @@ What firing takes, next to what a ship makes and uses anyway:
 
 - The same light beam at the same place on every ship a match starts with, for people and rivals and in solo practice. It takes one bot and about 17 energy a second, but only while it fires.
 - It is part of the first ship like the drill is, so nobody pays for it and it counts in the balance of goods from tick 0.
-- The tutorial keeps its order: mine, make parts, build, how to win. A target to practice on comes as an extra that can be skipped. It belongs to practice only, gives nothing, takes nothing from the match, and shows how a bot walks to the gun and others bring energy.
+- The tutorial keeps its order: mine, make parts, build, how to win. **Try the beam** comes after that as an extra that can be left out (since 0.14.0). The practice game has a safe zone of 40 cells instead of 110, and a target without crew, engines or guns waits 85 cells away, with nothing in between. The steps are: fly out, tap Attack, tap a room, watch a bot take the post and others bring energy. It belongs to practice only. The target is not in the race and never does anything.
 - Saved matches keep the ships they have. Only new matches start with it.
 
 ## To test

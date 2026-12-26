@@ -23,7 +23,7 @@ export interface Checkpoint {
   /** The build that wrote it. Its journal only replays on the same rules. */
   rules: string;
 }
-export interface Slot extends Omit<SaveSlot, 'problem'> {
+export interface Slot extends Omit<SaveSlot, 'problem' | 'note'> {
   /** The other phone's verified identity by seat, so nobody else can take its place. */
   devices: (string | null)[];
   /** The rules it was last saved with. */
