@@ -14,7 +14,10 @@ else {
   const seeds = range(option('seeds', '10051-10056'));
   const lineups = option('lineups', 'nn').split(',');
   const paces = option('paces', '0,30,20,15,10').split(',').map(Number);
-  const jobs = seeds.flatMap((seed) => lineups.flatMap((lineup) => paces.map((pace): RaceJob => ({ seed, lineup, pace }))));
+  /** With `--spare 1` nobody aims at the seats with a `P`. */
+  const spare = option('spare', '') ? { spare: true } : {};
+  const job = (seed: number, lineup: string) => (pace: number): RaceJob => ({ seed, lineup, pace, ...spare });
+  const jobs = seeds.flatMap((seed) => lineups.flatMap((lineup) => paces.map(job(seed, lineup))));
   const answers = await runAll<RaceJob, RaceReport>(fileURLToPath(import.meta.url), jobs, option('out', '/tmp/orders.jsonl'), { at: Number(option('jobs', '1')) });
   const middle = (list: number[], share = 0.5) => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * share))] ?? 0;
   const percent = (x: number) => Math.round(100 * x) + '%';
@@ -23,7 +26,7 @@ else {
     course: (string | number)[][] = [];
   for (const lineup of lineups)
     for (const pace of paces) {
-      const all = seeds.map((seed) => answers.get(JSON.stringify({ seed, lineup, pace }))!);
+      const all = seeds.map((seed) => answers.get(JSON.stringify(job(seed, lineup)(pace)))!);
       const seats = all.flatMap((r) => r.orders!.flatMap((o) => (o ? [{ o, minutes: r.tick / 600 }] : [])));
       const time = seats.reduce((n, s) => n + s.minutes, 0);
       const rate = (read: (o: (typeof seats)[0]['o']) => number) => (seats.reduce((n, s) => n + read(s.o), 0) / time).toFixed(2);

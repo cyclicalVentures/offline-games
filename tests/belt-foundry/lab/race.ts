@@ -99,6 +99,8 @@ export interface RaceJob {
   arm?: Arm;
   /** Orders a minute that the present rivals can give, 0 for any number. They are led from outside then, and every order is written down. */
   pace?: number;
+  /** The present rivals see every seat with a `P` as if it still had its truce, so none of them aims at it. Only with a pace. */
+  spare?: boolean;
   /** Looks on before each step, for finding out why something happens. */
   peek?: (state: State) => void;
 }
@@ -113,7 +115,7 @@ const IN_ORE = Object.fromEntries(GOODS.map((g) => [g, units(expand({ [g]: 12 })
 const inOre = (stock: Stock) => (Object.entries(stock) as [Good, number][]).reduce((n, [g, k]) => n + k * IN_ORE[g], 0);
 const ARMS = new Set<string>(['cannon', 'heavyCannon', 'beam', 'heavyBeam', 'shield', 'heavyShield', 'interceptor', 'plating', 'wedge']);
 
-export function race({ seed, lineup: seated, minutes, arm, pace, peek }: RaceJob): RaceReport {
+export function race({ seed, lineup: seated, minutes, arm, pace, spare, peek }: RaceJob): RaceReport {
   const lineup = turned(seated, seed);
   const players = new Map<number, Player>();
   [...lineup].forEach((c, seat) => {
@@ -132,6 +134,12 @@ export function race({ seed, lineup: seated, minutes, arm, pace, peek }: RaceJob
   PACE.each = pace === undefined ? 40 : pace ? Math.round(600 / pace) : 0;
   const orders = pace === undefined ? null : new Orders(lineup.length);
   const tested = arm ? seed % lineup.length : -1;
+  const seen = (state: State, seat: number) => {
+    const view = viewFor(state, seat);
+    if (!spare) return view;
+    const corps = Object.fromEntries(Object.entries(view.corps).map(([i, corp]) => [i, lineup[Number(i)] === 'P' ? { ...corp, truce: 1e9 } : corp]));
+    return { ...view, corps } as typeof view;
+  };
   const views = (state: State, seat: number) => (seat === tested && arm !== 'C' ? atHome(viewFor(state, seat)) : viewFor(state, seat));
   const supplies = arm ? new Supplies(lineup.length, views) : null;
   const main = (state: State, seat: number) =>
@@ -270,7 +278,7 @@ export function race({ seed, lineup: seated, minutes, arm, pace, peek }: RaceJob
         const corp = state.corps[seat];
         if (orders && c === 'n') {
           corp.human = true;
-          if (!corp.conceded && state.tick && (state.tick + seat * 7) % 20 === 0) orders.lead(state, seat, viewFor(state, seat), corp.mind as present.Mind);
+          if (!corp.conceded && state.tick && (state.tick + seat * 7) % 20 === 0) orders.lead(state, seat, seen(state, seat), corp.mind as present.Mind);
           return;
         }
         if (seat === tested) {
