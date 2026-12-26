@@ -79,8 +79,6 @@ export const SLIDE = 18 * CELL;
  * short of its place.
  */
 export const HELD = { wait: ticks(12), far: 3 * CELL, still: ticks(20) };
-/** Sight of a hull with no working command module. */
-export const BARE_SIGHT = 45 * CELL;
 
 // World
 export const MAP_RADIUS = 1000 * CELL;

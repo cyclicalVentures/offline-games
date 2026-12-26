@@ -18,6 +18,7 @@ import {
   type OwnShipView,
   GOOD_INFO,
   MODULES,
+  reachOf,
 } from '../shared';
 import {
   box,
@@ -41,6 +42,7 @@ import { actuate, siteMark } from './motion';
 import { BayChanges, room, readout, surface, outline, tint, CanvasResolution } from './cutaway';
 import { Camera, distance, type Point } from './gestures';
 import { crew, drawBot } from './crew-art';
+import { coverageOn, drawCoverage } from './coverage';
 import { drawPaths, pathsOn } from './paths';
 import { drawClearance, drawReach } from './reach';
 import { cellsIn, traceWedge } from './wedge';
@@ -416,6 +418,21 @@ export class Belt {
           state.queue ? prev : pose(state.ship),
           true,
         );
+    }
+    // Around the ship, or around where it is about to be sent. One chosen gun shows its own reach instead.
+    const chosen = pilot && state.focus?.kind === 'ship' && state.focus.id === state.ship ? pilot.modules[state.focus.module ?? -1] : undefined;
+    if (pilot && !state.blueprint && coverageOn() && px >= 0.4 && !(chosen && reachOf(chosen))) {
+      const { goal } = state;
+      const now = pose(state.ship);
+      const start = goal && state.queue ? (pilot.route.at(-1) ?? now) : now;
+      const turn = !goal ? toRadians(now.heading) : goal.heading === null ? Math.atan2(goal.y - start.y, goal.x - start.x) : toRadians(goal.heading);
+      const at = cam.project(goal ?? now);
+      c.save();
+      c.translate(at.x, at.y);
+      c.rotate(turn);
+      c.translate(-pilot.pivot.x * cam.scale, -pilot.pivot.y * cam.scale);
+      drawCoverage(c, Object.values(pilot.modules), { x: pilot.pivot.x / CELL, y: pilot.pivot.y / CELL }, px, turn);
+      c.restore();
     }
     const bots = crew(v, tick);
     const { hit, hot } = flashes(v.shots, tick);

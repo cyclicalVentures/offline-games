@@ -20,6 +20,7 @@ const paths = {
     '<path d="m12 2 9 3v6q0 6-9 11-9-5-9-11V5Z" fill="#2184d2" stroke="#7ee2ff"/><path d="m8 11 3 3 5-6"/>',
   ship: '<path d="M22 12 3 3l4 9-4 9Z" fill="#308dff"/><path d="M9 12h5"/>',
   move: '<path d="M21 3 3 10l8 3 3 8Z" fill="currentColor"/>',
+  coverage: '<path d="M4 21 21 7A22 22 0 0 0 4 2Z" fill="#3a3320" stroke="#ffc861"/><path d="M4 21l7-6A9 9 0 0 0 4 12" stroke="#8fe0ff"/>',
   paths: '<path d="M12 3v5m0 8v5M3 3h18v18H3Z"/><path d="M6 12h12" stroke-width="2.6" stroke-dasharray="2.6 2.1" stroke="#8fe0ff" stroke-linecap="butt"/>',
   route:
     '<circle cx="5" cy="18" r="3"/><circle cx="19" cy="5" r="3"/><path d="M8 18h9a3 3 0 000-6H7a3.5 3.5 0 010-7h9"/>',

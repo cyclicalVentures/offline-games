@@ -11,14 +11,14 @@ const row = (t: ModuleType, name: string) => statRows(t).find(([n]) => n === nam
 describe('what a card says about a room', () => {
   it('names damage for each shot and for each second, light and heavy', () => {
     expect(effect('cannon')).toBe('40 damage/shot (20 DPS)');
-    expect(effect('heavyCannon')).toBe('150 damage/shot (37.5 DPS)');
-    expect(effect('beam')).toBe('24 damage/shot (16 DPS)');
-    expect(effect('heavyBeam')).toBe('120 damage/shot (40 DPS)');
+    expect(effect('heavyCannon')).toBe('180 damage/shot (45 DPS)');
+    expect(effect('beam')).toBe('16 damage/s without gaps');
+    expect(effect('heavyBeam')).toBe('40 damage/s without gaps');
   });
   it('does not call a defence a weapon', () => {
-    expect(effect('interceptor')).toBe('Stops a cannon shot every 1.5 s');
+    expect(effect('interceptor')).toBe('Stops a cannon shot every 2.5 s');
     expect(effect('shield')).toBe('Soaks up 133 damage when full');
-    expect(effect('heavyShield')).toBe('Soaks up 480 damage when full');
+    expect(effect('heavyShield')).toBe('Soaks up 400 damage when full');
     for (const t of ['interceptor', 'shield', 'heavyShield'] as const) expect(facts(t)).not.toContain('DPS');
     for (const t of ['cannon', 'heavyCannon', 'beam', 'heavyBeam'] as const) expect(facts(t)).toContain('DPS is damage a second');
   });
@@ -34,11 +34,11 @@ describe('what a card says about a room', () => {
       fab3: ['25 energy/s while it works', '2 operators, only while it works'],
       cannon: ['5 energy a shot', '1 operator, only in a fight'],
       heavyCannon: ['15 energy a shot', '2 operators, only in a fight'],
-      beam: ['25 energy a shot', '1 operator, only in a fight'],
-      heavyBeam: ['110 energy a shot', '2 operators, only in a fight'],
+      beam: ['16.7 energy/s while it fires', '1 operator, only in a fight'],
+      heavyBeam: ['36.7 energy/s while it fires', '2 operators, only in a fight'],
       interceptor: ['5 energy a shot', '1 operator, only in a fight'],
       shield: ['6 energy for each damage it takes', '1 operator, only in a fight'],
-      heavyShield: ['5 energy for each damage it takes', '1 operator, only in a fight'],
+      heavyShield: ['6 energy for each damage it takes', '1 operator, only in a fight'],
       warpCore: ['10 energy/s all the time', '2 operators, all the time'],
       manifold: ['10 energy/s all the time', '2 operators, all the time'],
       warpGnc: ['10 energy/s all the time', '2 operators, all the time'],
@@ -66,7 +66,7 @@ describe('what a card says about a room', () => {
 
 describe('the same numbers in a running match', () => {
   const front = STARTER.modules.filter((m) => m.type !== 'drill');
-  const guns = ['cannon', 'heavyCannon', 'beam', 'heavyBeam'] as const;
+  const guns = ['cannon', 'heavyCannon'] as const;
   it.each(guns)('come out of a %s that has all it needs', (type) => {
     const s = new Scene({ players: 2 });
     for (const hull of s.state.hulls) hull.stance = 'hold';
@@ -99,6 +99,34 @@ describe('the same numbers in a running match', () => {
     const gaps = fired.slice(1).map((t, i) => t - fired[i]);
     expect(gaps).toEqual(gaps.map(() => w.reload * TICK_RATE));
     expect((w.damage * TICK_RATE) / gaps[0]).toBeCloseTo(dps(type), 9);
+  });
+  it.each(['beam', 'heavyBeam'] as const)('come out of a %s that has all it needs', (type) => {
+    const s = new Scene({ players: 2 });
+    for (const hull of s.state.hulls) hull.stance = 'hold';
+    const a = s.ship([...front, at('corridor', 2, 0), at('corridor', 2, -1), at(type, 3, 0)]);
+    Object.assign(a, { x: 0, y: 300 * CELL, heading: 0, stance: 'hold' });
+    // Without bots, so that nobody repairs it meanwhile.
+    const b = s.ship([...front.filter((m) => m.type !== 'quarters'), ...Array.from({ length: 6 }, (_, y) => at('plating', 3, y - 3))], { seat: 1 });
+    Object.assign(b, { x: 26 * CELL, y: 300 * CELL, heading: TURN / 2, stance: 'hold' });
+    s.run(80);
+    s.ok({ type: 'attack', ship: a.id, target: b.id, module: s.part(b, 'plating').id });
+    const gun = s.part(a, type);
+    const { store } = def(type).energy!;
+    const lit = () => s.state.shots.some((x) => x.weapon === type && x.lands === s.state.tick);
+    s.until(lit, 900);
+    let harm = 0;
+    const seconds = 12;
+    for (let i = 0; i < seconds * TICK_RATE; i++) {
+      // Nothing may run out: the card promises what it does with everything at hand.
+      s.state.ledger.energyMade += store - gun.energy;
+      gun.energy = store;
+      for (const hurt of b.parts) hurt.hp = def(hurt.type).integrity;
+      const before = b.parts.reduce((n, p) => n + p.hp, 0);
+      s.run(1);
+      expect(lit()).toBe(true);
+      harm += before - b.parts.reduce((n, p) => n + p.hp, 0);
+    }
+    expect(harm / seconds).toBeCloseTo(dps(type), 0);
   });
   it('batches draw what the page says', () => {
     expect(RECIPES.steel.seconds * def('fab1').energy!.use).toBe(72);

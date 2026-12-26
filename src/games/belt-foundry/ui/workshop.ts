@@ -3,6 +3,7 @@ import { begun, designs, freeName, newId, readDesign, readDraft, sameRooms, type
 import { paint } from './dom';
 import { Editor } from './editor';
 import { button, esc, tool } from './icons';
+import { switchCoverage } from './coverage';
 import { switchPaths } from './paths';
 import { Shelf, card, cardAction } from './shelf';
 import { sheet, type SheetData } from './widgets';
@@ -169,6 +170,9 @@ export class Workshop {
       e.pickPart(arg as ModuleType, false);
     } else if (key === 'paths') {
       switchPaths();
+      e.refresh();
+    } else if (key === 'coverage') {
+      switchCoverage();
       e.refresh();
     } else {
       if (key === 'resetPlan') this.panel = '';

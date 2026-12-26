@@ -1,4 +1,4 @@
-import { CELL, MODULES, RECIPES, TURN, isProject, type MadeGood, type ModuleDef, type ModuleType } from '../shared';
+import { CELL, MODULES, RECIPES, TURN, isBeam, isProject, type MadeGood, type ModuleDef, type ModuleType } from '../shared';
 import { badge } from './atlas';
 import { fmt, icon } from './icons';
 
@@ -7,11 +7,13 @@ const def = (t: ModuleType) => MODULES[t] as ModuleDef;
 const one = (n: number) => fmt(Math.round(n * 10) / 10);
 const plural = (n: number, word: string) => n + ' ' + word + (n === 1 ? '' : 's');
 
+/** Both sides together, in degrees. */
+const wide = (arc: number) => Math.round((arc * 720) / TURN) + '°';
 /** How far a gun reaches and turns, or what a shield covers. In a few characters. */
 export function span(t: ModuleType) {
   const { weapon, shield } = def(t);
-  if (weapon) return `${weapon.range / CELL} cells · ${Math.round((weapon.arc * 720) / TURN)}°`;
-  return shield ? `covers ${shield.radius / CELL} cells` : '';
+  if (weapon) return `${weapon.range / CELL} cells · ${wide(weapon.arc)}`;
+  return shield ? `covers ${shield.radius / CELL} cells · ${wide(shield.arc)}` : '';
 }
 /** Damage a second while it has everything it needs and fires as fast as it can. */
 export const dps = (t: ModuleType) => {
@@ -22,6 +24,7 @@ export const dps = (t: ModuleType) => {
 export function effect(t: ModuleType): string {
   const { weapon, shield, reactor, battery, bots, storage, thrust, drill, fab, sight, energy } = def(t);
   if (weapon?.kind === 'interceptor') return `Stops a cannon shot every ${one(weapon.reload)} s`;
+  if (isBeam(t)) return `${one(dps(t))} damage/s without gaps`;
   if (weapon) return `${weapon.damage} damage/shot (${one(dps(t))} DPS)`;
   if (shield) return `Soaks up ${Math.floor(energy!.store / shield.energyPerDamage)} damage when full`;
   if (reactor) return `Makes ${reactor.output} energy/s`;
@@ -39,6 +42,10 @@ export function power(t: ModuleType, short = false): string {
   const { weapon, shield, energy, reactor, thrust, sight } = def(t);
   if (reactor) return short ? '+' + reactor.output + '/s' : `Makes ${reactor.output} energy/s and uses none`;
   if (!energy) return short ? '' : 'Needs no power';
+  if (isBeam(t)) {
+    const each = one(weapon!.energy / weapon!.reload);
+    return short ? each + '/s' : `${each} energy/s while it fires`;
+  }
   if (weapon) return short ? weapon.energy + '/shot' : `${weapon.energy} energy a shot`;
   if (shield) return short ? shield.energyPerDamage + '/damage' : `${shield.energyPerDamage} energy for each damage it takes`;
   if (short) return energy.use + '/s';
@@ -72,9 +79,9 @@ export function statRows(t: ModuleType): [name: string, value: string][] {
   const rows: [string, string | false | undefined][] = [
     ['Power', power(t) + (store ? ` · holds ${fmt(store)}` : '')],
     ['Crew', crew(t)],
-    ['Range', d.weapon && `${d.weapon.range / CELL} cells · turns ${Math.round((d.weapon.arc * 720) / TURN)}°`],
-    ['Covers', d.shield && `${d.shield.radius / CELL} cells around it`],
-    ['Reload', d.weapon && `${one(d.weapon.reload)} s`],
+    ['Range', d.weapon && `${d.weapon.range / CELL} cells · turns ${wide(d.weapon.arc)}`],
+    ['Covers', d.shield && `${d.shield.radius / CELL} cells, ${wide(d.shield.arc)} to where it faces`],
+    ['Reload', d.weapon && !isBeam(t) && `${one(d.weapon.reload)} s`],
     ['Ammunition', d.weapon && (d.weapon.steel ? `${d.weapon.steel} steel a shot · holds ${d.weapon.bin}` : 'None, only energy')],
     ['Sideways', d.thrust && `${d.thrust.side} push`],
     ['Keep free', !!d.clear && `${plural(d.clear, 'cell')} ${d.thrust ? 'behind its nozzle' : 'in front of it'}, as wide as it is`],

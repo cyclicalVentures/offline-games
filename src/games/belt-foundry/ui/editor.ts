@@ -14,6 +14,9 @@ import {
   type Command,
   type View,
   type Placed,
+  CELL,
+  pivotOf,
+  reachOf,
 } from '../shared';
 import {
   Plan,
@@ -38,6 +41,7 @@ import { botText, contents } from './presentation';
 import { paint } from './dom';
 import { bill, budget, needs } from './parts';
 import { DRAFT, readDesign, sameRooms, type Design } from './designs';
+import { coverageOn, drawCoverage } from './coverage';
 import { drawPaths, hasCutOff, pathsKey, pathsOn } from './paths';
 import { botsLine, capacityOf, capacityPanel, cargoIn, fewBots, lowPower, meters, powerLine, thrustLine, thrustOf, type Capacity, type Making } from './capacity';
 import { drawClearance, drawReach } from './reach';
@@ -412,6 +416,7 @@ export class Editor {
       this.el.querySelector('header')!,
       `${tool('fold', this.folded ? 'Show parts' : 'Hide parts', 'layers')}
       <button type="button" data-do="paths" aria-pressed="${pathsOn()}" aria-label="Bot paths" title="Bot paths">${icon('paths')}</button>
+      <button type="button" data-do="coverage" aria-pressed="${coverageOn()}" aria-label="Ranges and sight" title="Ranges and sight">${icon('coverage')}</button>
       <div class="grow cut"><b>${this.kind === 'refit' ? 'Edit Ship · ' + esc(this.ship!.name) : home ? esc(plan.name) : this.kind === 'ship' ? 'New ship' : 'New station'}</b><small>${esc(home && !unsaved ? 'Saved on this phone' : plan.saved || (home ? 'Not saved yet' : 'Drag parts to the grid'))}</small></div>
       ${button('materials', missing ? missing + ' missing' : 'Parts', 'cargo', missing ? 'warn' : '')}
       ${this.practice ? '' : tool('designs', home ? 'Name and blueprints' : 'My blueprints', 'design')}
@@ -507,7 +512,11 @@ export class Editor {
     }
     // What has to stay free, for the part in the hand and for every one with something in the way.
     for (const p of list) if (p === front || shut.has(p)) drawClearance(c, p, s, list);
-    if (front) drawReach(c, front, s, MODULES[front.type].shield ? frost : brass);
+    if (front && reachOf(front)) drawReach(c, front, s, MODULES[front.type].shield ? frost : brass);
+    else if (coverageOn() && list.length) {
+      const { x, y } = pivotOf(list);
+      drawCoverage(c, list.map((p) => ({ ...live(p, this.ship), ...placed(p) })), { x: x / CELL, y: y / CELL }, s, 0);
+    }
     for (const p of list) {
       const conflict = marked.has(mark(p));
       const selected = p === front;

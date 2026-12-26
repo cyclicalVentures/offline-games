@@ -119,6 +119,8 @@ export const isBeam = (t: ModuleType) => MODULES[t].weapon?.kind === 'beam';
 const sweep = (degrees: number) => Math.round((degrees * TURN) / 720);
 /** Once round. */
 export const ALL_ROUND = TURN / 2;
+/** How far a ship sees without a working radar or command module. */
+export const BARE_SIGHT = 45 * CELL;
 
 /** What one unit of cargo weighs, next to the masses below. */
 export const CARGO_MASS = 0.1;

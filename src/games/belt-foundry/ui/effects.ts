@@ -76,12 +76,16 @@ export function flashes(shots: View['shots'], tick: number) {
   for (const s of Object.values(shots)) {
     const age = tick - s.fired,
       landed = tick - s.lands;
-    if (s.gun && age >= 0 && age < 4) hot.set(s.gun.module, 1 - age / 4);
-    if (landed < 0 || landed >= 5 || s.ship === undefined) continue;
+    const beam = isBeam(s.weapon);
+    // How bright a beam is now. It fades after its last tick.
+    const lit = beam && age >= 0 ? clamp((4.5 - landed) / 1.8, 0, 1) * (0.7 + 0.3 * pulse(age, MODULES[s.weapon].size === 'Heavy')) : 0;
+    if (s.gun && beam && lit) hot.set(s.gun.module, lit);
+    if (s.gun && !beam && age >= 0 && age < 4) hot.set(s.gun.module, 1 - age / 4);
+    if (s.ship === undefined || (beam ? !lit : landed < 0 || landed >= 5)) continue;
     const ship = s.ship;
     const record = (part: number, kind: 'shield' | 'strength') => {
       const cue = hit.get(part) ?? { ship, strength: 0, shield: 0 };
-      cue[kind] = Math.max(cue[kind], 1 - landed / 5);
+      cue[kind] = Math.max(cue[kind], beam ? lit * 0.7 : 1 - landed / 5);
       hit.set(part, cue);
     };
     if (s.result === 'hit' && s.module !== undefined) record(s.module, 'strength');

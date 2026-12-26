@@ -30,6 +30,7 @@ import {
   RECIPES,
 } from '../shared';
 import { button, esc, fmt, icon, tool } from './icons';
+import { coverageOn, switchCoverage } from './coverage';
 import { hasCutOff, pathsKey, pathsOn, switchPaths } from './paths';
 import { skinFor } from './hull-skin';
 import { badge, stockKinds } from './atlas';
@@ -771,6 +772,7 @@ export class Bridge {
       if (key === 'alerts') this.lastAlert = Math.max(0, ...Object.keys(v.feed).map(Number));
     } else if (this.floor) this.trade(key, arg);
     else if (key === 'paths') switchPaths();
+    else if (key === 'coverage') switchCoverage();
     else if (key === 'apply') this.apply();
     else if (key === 'leaveGrid') {
       e?.plan.save();
@@ -1186,7 +1188,7 @@ export class Bridge {
         if (this.urgent.ship !== id || !this.scrollKey.startsWith('systems-')) this.urgent = { ship: id, rooms: stuckRooms(s) };
         return {
           title: 'Systems',
-          body: `${systems(s, this.urgent.rooms)}<button class="row" data-do="paths" aria-pressed="${pathsOn()}"><span>Bot paths</span><b>${pathsOn() ? 'On' : 'Off'}</b></button>${button('rename', 'Rename ship')}`,
+          body: `${systems(s, this.urgent.rooms)}<button class="row" data-do="paths" aria-pressed="${pathsOn()}"><span>Bot paths</span><b>${pathsOn() ? 'On' : 'Off'}</b></button><button class="row" data-do="coverage" aria-pressed="${coverageOn()}"><span>Ranges and sight</span><b>${coverageOn() ? 'On' : 'Off'}</b></button>${button('rename', 'Rename ship')}`,
           foot: button('construction', 'Construction', 'build'),
         };
       case 'construction':
@@ -1393,7 +1395,7 @@ export class Bridge {
       paint(this.query('.hud'), this.hud(s));
       paint(
         this.query('.tools'),
-        `${s ? tool('center', 'Center and zoom to ship', 'focus') : ''}${tool('fit', 'Show belt', 'map')}${tool('in', 'Zoom in', 'plus')}${tool('out', 'Zoom out', 'minus')}`,
+        `${s ? tool('center', 'Center and zoom to ship', 'focus') : ''}${tool('fit', 'Show belt', 'map')}${s ? `<button type="button" data-do="coverage" aria-pressed="${coverageOn()}" aria-label="Ranges and sight" title="Ranges and sight">${icon('coverage')}</button>` : ''}${tool('in', 'Zoom in', 'plus')}${tool('out', 'Zoom out', 'minus')}`,
       );
       const stores = this.query('.stores');
       paint(stores, this.stores.html(this.view, performance.now(), stores.matches(':active')));
