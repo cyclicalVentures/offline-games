@@ -35,7 +35,7 @@ import { stationName, stationNear } from './station';
 import { stepper } from './widgets';
 
 /** What a good is and where it matters. The tests hold these lines against the catalogue. */
-export const ABOUT: Readonly<Record<Good, string>> = {
+export const ABOUT: Readonly<Record<Good | 'powerAssembly', string>> = {
   iron: 'Heavy rust-red ore. All steel starts here. There is some near every start and much more farther out.',
   copper: 'Ore that carries current. All wire comes from it. There is some near every start.',
   silica: 'Glassy sand in the rock. It goes into wafers and polymer. There is some near every start.',
@@ -53,6 +53,7 @@ export const ABOUT: Readonly<Record<Good, string>> = {
   motor: 'Moves heavy things, such as gun mounts, pumps and radar dishes.',
   exchanger: 'Carries heat away. Reactor cores and big warp rooms need it.',
   battery: 'Holds energy for beams, shields and warp rooms.',
+  powerAssembly: 'Carries a lot of power and heat. It is for heavy and advanced rooms.',
   radar: 'Sees far and exactly. Navigation arrays and the Warp GNC need it.',
   core: 'A sealed power source for the Warp Energy Core and the Hyperspace Manifold.',
   nav: 'Finds the way through a jump. Only the Warp GNC needs it.',
