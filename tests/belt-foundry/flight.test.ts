@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CELL, TURN, distance, turnBetween, type Command } from '../../src/games/belt-foundry/shared';
+import { hashOf } from '../../src/games/belt-foundry/core/audit';
 import { pour } from '../../src/games/belt-foundry/core/bag';
 import { cleanOf, handlingNow } from '../../src/games/belt-foundry/core/flight';
 import { planOf } from '../../src/games/belt-foundry/core/hull';
@@ -82,7 +83,7 @@ describe('a ship that hardly flies straight or hardly turns', () => {
 });
 
 describe('a ship between rocks', () => {
-  it('takes one way out and keeps to it, although the one with more room comes and goes', () => {
+  const start = () => {
     const { ship, goal, rocks } = JSON.parse(readFileSync(new URL('./cases/between-rocks.json', import.meta.url), 'utf8'));
     const scene = new Scene();
     const { state } = scene;
@@ -93,6 +94,10 @@ describe('a ship between rocks', () => {
       pour(state.ledger.start, oreIn(rock));
     }
     scene.ok({ type: 'move', ship: hull.id, ...goal, heading: null, queue: false });
+    return { state, hull, goal };
+  };
+  it('takes one way out and keeps to it, although the one with more room comes and goes', () => {
+    const { state, hull, goal } = start();
     let least = Infinity,
       longer = 0;
     for (let tick = 0; tick < 900 && hull.route.length; tick++) {
@@ -112,6 +117,18 @@ describe('a ship between rocks', () => {
     // What is left to fly never grows again by more than it swings out in a bend.
     expect(longer).toBeLessThan(10);
     expect(told(state, 'arrived')).toBe(1);
+  });
+  it('goes on the same when it is saved on the way with little room', () => {
+    const { state, hull } = start();
+    while (!hull.route[0].tight) step(state);
+    const saved: State = JSON.parse(JSON.stringify(state));
+    for (let tick = 0; tick < 900; tick++) {
+      step(state);
+      step(saved);
+      if (tick % 100 === 0) expect(hashOf(saved)).toBe(hashOf(state));
+    }
+    expect(hull.route).toEqual([]);
+    expect(hashOf(saved)).toBe(hashOf(state));
   });
 });
 
