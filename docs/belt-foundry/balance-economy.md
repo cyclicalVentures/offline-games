@@ -1,6 +1,6 @@
 # Belt Foundry: what the balance version changes in the economy
 
-Before is the released 0.15.5. Now is the branch `belt-foundry/economy`, made for the balance version. Nothing here is released.
+Before is the released 0.15.5. Now is what 0.16.0 is to have. Nothing here is released yet.
 
 Every number column says where it comes from:
 
@@ -35,17 +35,23 @@ All other rooms cost what they did.
 | Fabricator II | 3 × 2 | 2 | 18 | 400 → 300 | 300 | |
 | Fabricator III | 3 × 3 → 4 × 3 | 2 | 25 → 80 | 500 → 900 | 420 → 560 | The largest workshop, and the one that needs real power |
 
-A packet of energy is 75 instead of 100. What small rooms and thrusters hold went down by the same share: command 225, radar 150, small thruster 225, medium 1125, large 2700. What guns and shields hold did not change.
+A packet of energy is 75 instead of 100. What small rooms and thrusters hold went down by the same share: command 225, radar 150, small thruster 225, medium 1125, large 2700. What guns hold did not change.
+
+Shields give back what smaller packets take from them. They use 4.5 energy for each damage instead of 6, a light shield holds 600 instead of 800, and a heavy one 1800 instead of 2400. So one packet stops as much damage as before, and a full shield too.
 
 ## Goods
 
 | Good | Recipe before (set) | Recipe now (set) | Raw units in one (calculated) | Stellium in one (calculated) |
 |---|---|---|---|---|
 | Power assembly, new | none | 10 wire, 4 truss, 4 control, 2 stellium → 4 in 20 s, Fabricator III | 6.3 | 0.5 |
-| Reactor core | 6 steel, 4 control, 4 heat exchangers, 2 batteries, 2 stellium → 2 in 24 s | the same with 4 stellium → 2 in 90 s | 19.5 → 20.5 | 1 → 2 |
-| Navigation array | 4 radars, 4 control, 4 batteries, 2 stellium → 2 in 28 s | the same with 4 stellium → 2 in 90 s | 20.5 → 21.5 | 1 → 2 |
+| Reactor core | 6 steel, 4 control, 4 heat exchangers, 2 batteries, 2 stellium → 2 in 24 s | the same with 8 stellium → 4 in 60 s | 19.5 → 11.3 | 1 → 2 |
+| Navigation array | 4 radars, 4 control, 4 batteries, 2 stellium → 2 in 28 s | the same with 8 stellium → 4 in 60 s | 20.5 → 11.8 | 1 → 2 |
 
 All other recipes are as they were.
+
+One core and one array take less in all than before, because the common parts of a batch now make four and not two. What each of them takes more of is stellium. A batch that was begun in an older version still makes two.
+
+Every ship starts with 120 steel instead of 40, also the one that comes after a loss. Wire, polymer and wafers stay at 20, 10 and 8. By the same step-by-step model as below, but in the order in which rivals build, the first Fabricator III then stands after 15 to 17 minutes instead of 19 to 22 (calculated).
 
 ## Another recipe takes time
 
@@ -61,28 +67,30 @@ The first recipe is free, and so is the one it is still set up for. Every other 
 
 | Version | Raw units (calculated) | Stellium (calculated) | Making time in minutes (calculated) | Of that in a Fabricator III (calculated) | Energy for all of it (calculated) |
 |---|---|---|---|---|---|
-| 1 | 682 → 1078 | 18 → 72 | 30.4 → 64.6 | 5.5 → 27.8 | 31,000 → 166,000 |
-| 2 | 694 → 1092 | 18 → 72 | 30.8 → 65.0 | 5.5 → 27.8 | 31,000 → 167,000 |
-| 3 | 702 → 1102 | 18 → 72 | 31.5 → 65.7 | 5.7 → 28.0 | 32,000 → 168,000 |
-| 4 | 712 → 1112 | 18 → 72 | 31.9 → 66.2 | 5.7 → 28.0 | 32,000 → 169,000 |
+| 1 | 682 → 784 | 18 → 76 | 30.4 → 36.7 | 5.5 → 10.7 | 31,000 → 75,000 |
+| 2 | 694 → 790 | 18 → 76 | 30.8 → 37.0 | 5.5 → 10.7 | 31,000 → 75,000 |
+| 3 | 702 → 804 | 18 → 76 | 31.5 → 37.8 | 5.7 → 11.0 | 32,000 → 77,000 |
+| 4 | 712 → 814 | 18 → 76 | 31.9 → 38.3 | 5.7 → 11.0 | 32,000 → 77,000 |
 
-These raw units are for whole batches, so a few parts are left over. The Warp Energy Core takes 24 reactor cores instead of 8, and the Hyperspace Manifold 8 power assemblies more. Its other parts, and all of the Warp GNC, are as before.
+These raw units are for whole batches, so a few parts are left over. The Warp Energy Core takes 24 reactor cores instead of 8, and the Hyperspace Manifold 8 power assemblies more. Its other parts, and all of the Warp GNC, are as before. Four times the stellium is the big difference. All raw units together are only about 14 % more than in 0.15.5.
 
-One reactor makes 166,000 energy in 31 minutes, a Power core in under 12. That is what makes better reactors worth having.
+One reactor makes 75,000 energy in 14 minutes, a Power core in a little over 5.
 
 ### How many Fabricators III pay
 
 | Fabricators III | Shortest making time in minutes, with two I and one II beside them (calculated) | End of the match with 70 ore a minute (calculated) | End of the match with 45 ore a minute (calculated) |
 |---|---|---|---|
-| 1 | 28 | 53 | 64 |
-| 2 | 15.5 | 36 | 47 |
-| 3 | 11.6 | 34 | 43 |
-| 4 | 9.4 | 32 | 42 |
-| 5 | not worked out | 32 | 44 |
+| 1 | 12 | 30 | 38 |
+| 2 | 8 | 26 | 35 |
+| 3 | 6 | 25 | 36 |
+| 4 | 5 | 26 | 40 |
+| 5 | not worked out | 28 | 43 |
 
-The two right columns come from a small model that builds the factory step by step and assumes machines run 80 % of the time. It leaves out flying to far rocks and fights, so real matches can take longer. It is good for comparing the rows, not for promising an end time.
+A second one pays, a third hardly, and more of them cost more time than they save. With the 90 s for two of an earlier try it was different: 53, 36, 34 and 32 minutes with one to four of them. That try was dropped, because rivals then did not finish in 75 minutes.
 
-How much of the time Fabricators III run on one finished ship that makes reactor cores, rooms close together, 30 bots, four minutes each after a minute to get going:
+The two right columns come from a small model that builds the factory step by step and assumes machines run 80 % of the time. It leaves out the start cargo, flying to far rocks and fights, so real matches take a good deal longer: two rivals needed 52 to 65 minutes in the last matches played for 0.16.0. It is good for comparing the rows, not for promising an end time.
+
+How much of the time Fabricators III run on one finished ship that makes reactor cores, rooms close together, 30 bots, four minutes each after a minute to get going. This was with batches of 90 s and not of 60 s:
 
 | Power aboard | One (played) | Two (played) | Three (played) | Four (played) |
 |---|---|---|---|---|
@@ -94,13 +102,13 @@ At 110 energy a second, the value before this one, a Power core kept only two go
 
 ### Is there enough stellium?
 
-A company that also builds a Power core and some heavy rooms needs about 80 (calculated). This is what lies in the rocks at the start of a match on the new map:
+A company that also builds a Power core and some heavy rooms needs about 85 (calculated). This is what lies in the rocks at the start of a match on the new map:
 
 | Companies | Stellium on the map (calculated: counted on 12 maps each for 2 and 4, 3 maps for 8) | Needed by all together (calculated) |
 |---|---|---|
-| 2 | 1035 to 1235 | 160 |
-| 4 | 1375 to 1605 | 320 |
-| 8 | 2120 to 2290 | 640 |
+| 2 | 1440 to 1640 | 170 |
+| 4 | 1750 to 1985 | 340 |
+| 8 | 2695 to 2980 | 680 |
 
 ## Seen in play
 
@@ -108,14 +116,16 @@ A company that also builds a Power core and some heavy rooms needs about 80 (cal
 |---|---|---|---|
 | Ore aboard each minute, ore lying open | 115 with one Drill I | 173 with two Drill I, 225 with one Drill II | One ship, 20 bots, 200 s each |
 | The same through a thick shell of rock | 65 | 142 and 176 | The same |
-| Rivals have a Fabricator II | not compared | after 7.6 and 8.9 minutes | One match of two rivals, 26 minutes |
+| Rivals have a Fabricator II | not compared | after 7.6 and 8.9 minutes | One match of two rivals, 26 minutes, still with 40 steel at the start |
 | Rivals have a Fabricator III | not compared | after 16.0 and 18.8 minutes. Without the wait for another recipe 17.0 and 19.0 | The same seed with and without the wait |
 | Share of the time a rival's Fabricator III waits for another recipe | 0 | 24 and 30 % | The same |
-| A light shield with one reactor holds a cannon, ten bots | 47 s | 15 s | One layout, packets of 100 against 75 |
-| A heavy shield, the same | 102 s | 73 s | The same |
-| Old saves that open and go on for 3 minutes with nothing lost | | 69 of 69 | Versions 0.10.1 to 0.15.5, before the step onto the joined branch |
+| Ten bots and one reactor: a light shield stops every shot of a cannon | for 47 s | for 45 s, and 89 % of all damage instead of 84 % | One layout, 8 starts each, two minutes or until the shield was shot away. The middle one of 8. The 8 now lie between 17 and 69 s, before between 29 and 49 s |
+| The same with a heavy shield | for 102 s | for the whole two minutes | The same |
+| A heavy shield against a heavy cannon and a heavy beam | for 11 and 20 s | for 11 and 20 s | The same |
+| A light shield against a light beam | the whole two minutes | the whole two minutes | The same |
+| Old saves that open and go on for 3 minutes with nothing lost | | 69 of 69 | Versions 0.10.1 to 0.15.5, on the joined branch, before reactor cores came four at a time |
 
-With twenty bots the shields lose almost nothing against light guns. The loss comes from more trips with smaller packets. Whether shields get something back for it is Kenneth's decision, and nothing is built in.
+With smaller packets alone, shields were weaker: 15 s and 73 s in the first two of those rows. The new values make up for it. They do more than that where energy is short and not hands: a cannon at a shield now takes 90 energy a second, which is what one reactor makes, and took 120 before. So a heavy shield with a single reactor holds out longer against light guns than in 0.15.5. Against heavy arms nothing changed.
 
 ## Answers to questions that came up
 
@@ -127,16 +137,15 @@ With twenty bots the shields lose almost nothing against light guns. The loss co
 ## Matches that are already going
 
 - They keep the price of every room and the parts list of their warp drive: 8 reactor cores, no power assemblies. A Fabricator III that stands or is planned keeps its size, its strength and its 25 energy a second.
-- Recipes are the same for everybody. A warp drive that nobody has begun yet costs 36 stellium instead of 18 there, and 9.6 more minutes in one Fabricator III (calculated). This was accepted.
-- A batch that runs when the match is opened keeps the ingredients and the time it began with.
+- Recipes are the same for everybody. A warp drive that nobody has begun yet costs 40 stellium instead of 18 there and 0.6 more minutes in one Fabricator III, but 554 to 586 raw units instead of 682 to 712 (calculated).
+- A batch that runs when the match is opened keeps the ingredients, the time and the two units it began with.
 - Every fabricator counts as set up for the recipe it has. Another one takes the new time.
 - Drill I needs a second bot for its old speed there too, and packets hold 75.
 - Traders in those matches do not deal in power assemblies.
 
 ## Not known yet
 
-- No whole match was played with all of this together. That is one joined test, old against new on the same seeds.
-- Rivals plan with one Fabricator III. Whether they ever build three or four is not part of this work.
+- Rivals plan with one Fabricator III. Whether they ever build a second one is not part of this work.
 - Whether companies trade more with each other. The check with five tries at four places is repeated once on the joined branch.
 - What taking over abandoned ships does. It gives heavy rooms without their materials.
 - Phones and browsers were not tested with these values.

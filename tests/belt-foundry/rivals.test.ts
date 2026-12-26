@@ -26,19 +26,18 @@ it('gives every version of the project about the same amount of work, much of it
     expect(Math.max(...all)).toBeLessThanOrEqual(most);
     expect(Math.max(...all) / Math.min(...all)).toBeLessThan(1.05);
   };
-  within(work.map((w) => units(w.raw)), 1070, 1120);
-  within(work.map((w) => w.machineSeconds / 60), 64, 67);
-  within(work.map((w) => minutes(w, 3)), 27, 29);
-  for (const { raw } of work) expect(raw.stellium).toBe(72);
+  within(work.map((w) => units(w.raw)), 775, 825);
+  within(work.map((w) => w.machineSeconds / 60), 36, 39);
+  within(work.map((w) => minutes(w, 3)), 10.5, 11.5);
+  for (const { raw } of work) expect(raw.stellium).toBe(76);
   // At the very best, with two Fabricators I and one II beside them. In play fetching, power and ore come on top.
   const best = (w: (typeof work)[number], third: number) => Math.max(minutes(w, 3) / third, minutes(w, 2) / (third + 1), minutes(w, 1) / (third + 3));
   const at = [1, 2, 3, 4].map((n) => Math.max(...work.map((w) => best(w, n))));
-  expect(at[0]).toBeGreaterThan(25);
-  expect(at[2]).toBeLessThan(12);
-  // The second saves more than ten minutes, the third a few, the fourth two and the fifth hardly any.
-  expect(at[0] - at[1]).toBeGreaterThan(10);
-  expect(at[1] - at[2]).toBeGreaterThan(3);
-  expect(at[2] - at[3]).toBeGreaterThan(1.5);
+  expect(at[0]).toBeGreaterThan(11);
+  expect(at[2]).toBeLessThan(7);
+  // The second saves about four minutes, the third less than two, and the fourth hardly pays.
+  expect(at[0] - at[1]).toBeGreaterThan(3.5);
+  expect(at[1] - at[2]).toBeGreaterThan(1.5);
 });
 
 it('starts a rival with exactly what a player gets', () => {
