@@ -59,7 +59,7 @@ describe('a ship sent to a place', () => {
 });
 
 describe('points on the way', () => {
-  it.each(['starter', 'left', 'loaded', 'poor', 'grown'])('are passed in order without stopping or circling: %s', (kind) => {
+  it.each(['starter', 'left', 'loaded', 'poor', 'grown', 'medium', 'two medium', 'large', 'large loaded', 'large and small', 'large sideways'])('are passed in order without stopping or circling: %s', (kind) => {
     for (const [name, legs] of Object.entries(WAYS)) {
       const { state, hull } = still(kind);
       legs.forEach((l, i) =>
@@ -91,9 +91,11 @@ describe('points on the way', () => {
         }
       }
       expect(hull.route.length, `${kind} ${name}`).toBe(0);
-      for (const n of near.slice(0, -1)) expect(n, `${kind} ${name}`).toBeLessThan(PASS.near * 1.5);
+      // Big thrusters push little to the side, so such a ship takes corners wider and passes points from further off.
+      const wide = /medium|large/.test(kind);
+      for (const n of near.slice(0, -1)) expect(n, `${kind} ${name}`).toBeLessThan(PASS.near * (wide ? 2 : 1.5));
       // It may swing wide where the route turns back, but it does not go round again.
-      expect(flown, `${kind} ${name}`).toBeLessThan(long * 1.35 + 30 * CELL);
+      expect(flown, `${kind} ${name}`).toBeLessThan((long * 1.35 + 30 * CELL) * (wide ? 1.25 : 1));
       expect(told(state, 'arrived')).toBe(1);
     }
   });
@@ -111,7 +113,7 @@ describe('points on the way', () => {
 });
 
 describe('orders that change', () => {
-  it.each(['starter', 'left', 'grown weak'])('Stop brings it to rest wherever it is: %s', (kind) => {
+  it.each(['starter', 'left', 'grown weak', 'medium', 'large loaded'])('Stop brings it to rest wherever it is: %s', (kind) => {
     for (const after of [60, 110, 160]) {
       const { state, hull } = still(kind);
       order(state, { ship: hull.id, x: 90 * CELL, y: 300 * CELL, heading: TURN / 2, queue: false });
@@ -130,7 +132,7 @@ describe('orders that change', () => {
       expect(planOf(hull).thrusters.every((t) => !t.push && !t.swing)).toBe(true);
     }
   });
-  it.each(['starter', 'left', 'loaded'])('a new order takes the place of the old one at once: %s', (kind) => {
+  it.each(['starter', 'left', 'loaded', 'two medium', 'large and small'])('a new order takes the place of the old one at once: %s', (kind) => {
     for (const after of [30, 70, 110]) {
       const { state, hull } = still(kind);
       order(state, { ship: hull.id, x: 60 * CELL, y: 300 * CELL, heading: 0, queue: false });

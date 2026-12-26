@@ -427,6 +427,7 @@ function follow(state: State, hull: Hull, point: Waypoint, handling: Handling): 
 function bendsAhead(hull: Hull, now: Cell, way: readonly Cell[], handling: Handling): number {
   // A few points of the route are enough: by then it could stop.
   const points = [now, ...way, ...hull.route.slice(1, 4)];
+  const bend = (clumsy(hull, handling) ? handling.astern : handling.ahead) * 0.5;
   const ends = hull.route.length <= 4 || hull.route.slice(0, 4).some((w) => w.kind !== 'move');
   let until = ends ? 0 : Infinity;
   for (let i = points.length - 2; i > 0; i--) {
@@ -434,7 +435,7 @@ function bendsAhead(hull: Hull, now: Cell, way: readonly Cell[], handling: Handl
       then = points[i + 1];
     const push = i === points.length - 2 && ends ? handling.ahead * 0.5 : Math.max(200, handling.astern * CARE);
     until = Math.min(
-      bendSpeed(points[i - 1], here, then, handling.ahead * 0.5, 4 * CELL),
+      bendSpeed(points[i - 1], here, then, bend, 4 * CELL),
       Math.sqrt(until * until + 2 * push * distance(here.x, here.y, then.x, then.y)),
     );
   }
@@ -453,6 +454,9 @@ function slideBrake(hull: Hull, now: Cell, goal: Cell, handling: Handling): numb
   const { push } = cleanOf(hull, handling);
   return REACH.brake / (Math.abs(bx) / Math.max(20, push[bx > 0 ? 0 : 2]) + Math.abs(by) / Math.max(20, push[by > 0 ? 1 : 3]));
 }
+
+/** Whether it hardly turns without moving, like with a single big thruster at the back. */
+const clumsy = (hull: Hull, handling: Handling) => cleanOf(hull, handling).turn < handling.turn * 0.4;
 
 /** Flies towards a point as fast as it can while it still gets there no faster than `arrive`. */
 function cruise(
@@ -478,10 +482,9 @@ function cruise(
   // Either slow down with the weak push backwards, or turn round first and use the strong one.
   const round = (turn: number) => (turn ? 2 * Math.sqrt(TURN / 2 / (turn * 0.55)) : 0);
   const flip = round(turn);
-  // One that hardly turns without moving, like with a single big thruster at the back. It drifts to a stop sooner than it gets round.
-  const clean = cleanOf(hull, handling);
-  const clumsy = clean.turn < turn * 0.4;
-  if (clumsy && round(clean.swerve) > DRAG * 1.2) mayFlip = false;
+  const slow = clumsy(hull, handling);
+  // It drifts to a stop sooner than it gets round.
+  if (slow && round(cleanOf(hull, handling).swerve) > DRAG * 1.2) mayFlip = false;
   const weak = Math.max(100, astern * REACH.brake);
   const gently = arrive ? Math.sqrt(arrive * arrive + 2 * Math.max(200, astern * CARE) * room) : easing(far, weak, REACH.keen);
   const hard = mayFlip
@@ -505,7 +508,7 @@ function cruise(
   // Turning hard also pushes. With the nose far off that would carry it further the wrong way.
   const off = Math.abs(turnBetween(hull.heading, heading));
   // It turns first and pushes then.
-  if (clumsy && off > TURN / 12) {
+  if (slow && off > TURN / 12) {
     const share = Math.min(1, astern / Math.max(1, distance(0, 0, ax, ay)));
     return { ax: ax * share, ay: ay * share, heading, swerve: true };
   }
