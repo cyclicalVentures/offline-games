@@ -94,11 +94,13 @@ export interface Setup {
   ships?: readonly [Placed[], Placed[]];
   /** Who has a courier beside its works. */
   couriers?: readonly [boolean, boolean];
+  /** Another number gives both of them another rock at home, with the same ore in it. */
+  rock?: number;
   /** An ore that does not exist at the home of one of them. */
   lacks?: readonly [Good | null, Good | null];
 }
 const EVERY: Good[] = ['iron', 'copper', 'silica', 'carbon', 'iron', 'copper', 'silica', 'carbon', 'iron', 'ice'];
-export function dealMatch(seed: number, { away, stock = STOCK, ships = [SHIP, SHIP], couriers = [false, false], lacks = [null, null] }: Setup = {}): State {
+export function dealMatch(seed: number, { away, stock = STOCK, ships = [SHIP, SHIP], couriers = [false, false], rock: nth = 0, lacks = [null, null] }: Setup = {}): State {
   const state = newMatch({ match: 'deal', seed, players: ['Seller', 'Buyer'].map((name) => ({ name, human: true })) });
   for (const corp of state.corps) {
     const old = state.hulls.find((h) => h.owner === corp.seat)!;
@@ -126,7 +128,7 @@ export function dealMatch(seed: number, { away, stock = STOCK, ships = [SHIP, SH
     const near = (r: { x: number; y: number }) => [old, home].some((h) => Math.hypot(r.x - h.x, r.y - h.y) < 120 * CELL);
     for (const rock of state.rocks.filter(near)) oreIn(rock).forEach((n, g) => (state.ledger.start[g] -= n));
     state.rocks = state.rocks.filter((r) => !near(r));
-    const rock = makeAsteroid({ rock: streamSeed(seed, 'rock') }, 'rock', state.nextBody++, at.x, at.y, 19, 0.45, { iron: 1 });
+    const rock = makeAsteroid({ rock: streamSeed(seed, 'rock' + (nth || '')) }, 'rock', state.nextBody++, at.x, at.y, 19, 0.45, { iron: 1 });
     // Every kind lies everywhere in it, so it does not matter where somebody has cut.
     const mix = EVERY.map((good) => GOODS.indexOf(good === lacks[corp.seat] ? 'iron' : good));
     let cell = 0;
@@ -206,7 +208,7 @@ const less = (stock: Stock, held: Stock) => Object.fromEntries(Object.entries(st
  * Mines at home, keeps both Fabricators I on their goods, and does its errand once. A company with a courier sends that
  * one while its works go on. Bots load it and empty it again beside the works, through the airlocks, like any other transfer.
  */
-export function script(task: Task): Decider {
+export function script(task: Task): Decider & { over(): boolean } {
   let home: { x: number; y: number } | null = null,
     first: Stock | null = null,
     made = 0,
@@ -218,7 +220,7 @@ export function script(task: Task): Decider {
   const out: Stock = { ...task.out, ...(sell ? { [sell.good]: sell.n } : {}) },
     back: Stock = { ...fetch, ...(buy ? { [buy.good]: buy.n } : {}) };
   const errand = !!(Object.keys(out).length + Object.keys(back).length);
-  return (view, seat) => {
+  const decide: Decider = (view, seat) => {
     const [works, courier] = shipsOf(view, seat);
     if (!works) return [];
     const { id, ship } = works,
@@ -284,7 +286,8 @@ export function script(task: Task): Decider {
     if (phase === 'back') {
       if (!courier) next('done');
       else if (Math.hypot(courier.ship.x - ship.x, courier.ship.y - ship.y) > 32 * CELL || !ship.near.ships.includes(courier.id)) {
-        if (!courier.ship.route.length) list.push({ type: 'move', ship: courier.id, ...beside(home), heading: null, queue: false });
+        // To where the works are now, for they follow the ore.
+        if (!courier.ship.route.length) list.push({ type: 'move', ship: courier.id, ...beside(ship), heading: null, queue: false });
       } else if (move(courier.id, id, back)) next('done');
     }
     // At work: the nearest rock at home that still has ore.
@@ -299,6 +302,8 @@ export function script(task: Task): Decider {
     }
     return list;
   };
+  /** Everything is where it should be, and whoever carried it is back. */
+  return Object.assign(decide, { over: () => phase === 'done' });
 }
 
 // --- What it came to ---
