@@ -78,6 +78,8 @@ export interface Contacts {
   leaders: Leader[];
   /** Times it went home under fire, and how often that ship still flew two minutes later. */
   retreats: { began: number; saved: number }[];
+  /** Where the ship stood that won: in its own start, in somebody else's, at a station, or where anybody may shoot. */
+  finish: 'home' | 'theirs' | 'station' | 'open' | null;
   /** For each seat: how often another ship came into its sight, when first, and the share of the time one was. */
   seen: { times: number; first: number | null; share: number }[];
 }
@@ -102,7 +104,7 @@ export class Meetings {
   private looks = 0;
   constructor(private readonly seats: number) {
     const each = <T>(f: () => T) => Array.from({ length: seats }, f);
-    this.out = { shots: each(() => 0), rooms: each(() => 0), ships: each(() => 0), firstShot: null, fights: [], dug: each(() => ({ home: 0, theirs: 0, away: 0 })), disputes: [], leaders: [], retreats: each(() => ({ began: 0, saved: 0 })), seen: each(() => ({ times: 0, first: null, share: 0 })) };
+    this.out = { shots: each(() => 0), rooms: each(() => 0), ships: each(() => 0), firstShot: null, fights: [], dug: each(() => ({ home: 0, theirs: 0, away: 0 })), disputes: [], leaders: [], retreats: each(() => ({ began: 0, saved: 0 })), seen: each(() => ({ times: 0, first: null, share: 0 })), finish: null };
     this.flying = each(() => new Map());
     this.sight = each(() => new Map());
     this.wasHome = each(() => false);
@@ -282,6 +284,12 @@ export class Meetings {
 
   end(state: State): Contacts {
     for (const l of this.out.leaders) Object.assign(l, { won: !!state.result?.winners.includes(l.seat), left: state.tick - l.from });
+    const [winner] = state.result?.winners ?? [];
+    if (winner !== undefined) {
+      const ship = state.hulls.filter((h) => h.owner === winner).reduce((a, b) => (b.parts.filter((p) => defOf(p).group === 'project').length > a.parts.filter((p) => defOf(p).group === 'project').length ? b : a));
+      const zone = state.world.zones.findIndex((z) => near(z, ship) <= z.radius);
+      this.out.finish = zone === winner ? 'home' : zone >= 0 ? 'theirs' : isProtected(this.map(state), ship) ? 'station' : 'open';
+    }
     for (const s of this.out.seen) s.share /= Math.max(1, this.looks);
     for (const d of this.out.dug) for (const k of ['home', 'theirs', 'away'] as const) d[k] = Math.round(d[k]);
     return this.out;

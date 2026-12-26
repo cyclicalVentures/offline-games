@@ -4,7 +4,7 @@ import { dirname } from 'node:path';
 import { createInterface } from 'node:readline';
 
 /**
- * Runs jobs in a few processes of their own, at the lowest priority, and writes each answer to a file at once.
+ * Runs jobs in a few processes of their own, at the lowest priority unless NICE says otherwise, and writes each answer to a file at once.
  * Jobs that are in the file already are not run again, so a study can be stopped and taken up later.
  */
 export async function runAll<Job, Answer>(script: string, jobs: readonly Job[], file: string, { at = 2, each }: { at?: number; each?: (done: number) => void } = {}): Promise<Map<string, Answer>> {
@@ -20,7 +20,7 @@ export async function runAll<Job, Answer>(script: string, jobs: readonly Job[], 
   let done = 0;
   await Promise.all(
     Array.from({ length: Math.min(at, queue.length) }, async () => {
-      const child = spawn('nice', ['-n', '19', process.execPath, '--import', 'tsx', script, 'work'], { stdio: ['pipe', 'pipe', 'inherit'] });
+      const child = spawn('nice', ['-n', process.env.NICE ?? '19', process.execPath, '--import', 'tsx', script, 'work'], { stdio: ['pipe', 'pipe', 'inherit'] });
       const answers = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
       try {
         for (let job = queue.shift(); job; job = queue.shift()) {

@@ -11,6 +11,8 @@ import type { Hull, State } from '../../../src/games/belt-foundry/core/state';
 import { playMatch, type MatchReport } from '../matches';
 import { Watch } from './duel';
 import { Meetings, type Contacts } from './meetings';
+import { Supplies, atHome, type Arm, type Supply } from './supplies';
+import * as present from '../../../src/games/belt-foundry/core/rivals';
 import { foresee } from '../../../src/games/belt-foundry/core/rivals/foresee';
 import { PEACEFUL, PLANS, newPlayer, seatPlayer, type Player } from './players';
 import { cost } from './ships';
@@ -45,6 +47,9 @@ export type Waits = Record<string, { ore: number; machines: number; room: number
 export interface RaceReport extends MatchReport {
   lineup: string;
   contacts: Contacts;
+  /** The seat that was held to an arm, and where everybody got their ore. Only in matches with an arm. */
+  tested?: number;
+  supply?: Supply;
   fights: Fight[];
   seats: number;
   each: {
@@ -84,6 +89,8 @@ export interface RaceJob {
   seed: number;
   lineup: string;
   minutes?: number;
+  /** What one seat, the one that goes round with the seed, may do: stay at home, that and trade, or everything. */
+  arm?: Arm;
   /** Looks on before each step, for finding out why something happens. */
   peek?: (state: State) => void;
 }
@@ -98,7 +105,7 @@ const IN_ORE = Object.fromEntries(GOODS.map((g) => [g, units(expand({ [g]: 12 })
 const inOre = (stock: Stock) => (Object.entries(stock) as [Good, number][]).reduce((n, [g, k]) => n + k * IN_ORE[g], 0);
 const ARMS = new Set<string>(['cannon', 'heavyCannon', 'beam', 'heavyBeam', 'shield', 'heavyShield', 'interceptor', 'plating', 'wedge']);
 
-export function race({ seed, lineup: seated, minutes, peek }: RaceJob): RaceReport {
+export function race({ seed, lineup: seated, minutes, arm, peek }: RaceJob): RaceReport {
   const lineup = turned(seated, seed);
   const players = new Map<number, Player>();
   [...lineup].forEach((c, seat) => {
@@ -113,6 +120,9 @@ export function race({ seed, lineup: seated, minutes, peek }: RaceJob): RaceRepo
     looks = 0;
   let end: State | null = null;
   const meetings = new Meetings(lineup.length);
+  const tested = arm ? seed % lineup.length : -1;
+  const views = (state: State, seat: number) => (seat === tested && arm !== 'C' ? atHome(viewFor(state, seat)) : viewFor(state, seat));
+  const supplies = arm ? new Supplies(lineup.length, views) : null;
   const main = (state: State, seat: number) =>
     state.hulls.filter((h) => h.owner === seat && h.parts.length).reduce<Hull | null>((best, h) => (!best || h.parts.length > best.parts.length ? h : best), null);
   /** How far one of them has come. */
@@ -176,6 +186,7 @@ export function race({ seed, lineup: seated, minutes, peek }: RaceJob): RaceRepo
       end = state;
       peek?.(state);
       meetings.look(state);
+      supplies?.look(state);
       // What happened in the last step.
       for (const e of state.events?.list ?? []) {
         if (e.id <= event) continue;
@@ -244,8 +255,24 @@ export function race({ seed, lineup: seated, minutes, peek }: RaceJob): RaceRepo
       for (const [seat, p] of players) seatPlayer(state, seat, p);
       [...lineup].forEach((c, seat) => {
         if (c === 'r' && !state.tick) state.corps[seat].mind = newMind();
-        if (c !== 'P') return;
         const corp = state.corps[seat];
+        if (seat === tested) {
+          // The same judgement as everybody else's, on what somebody sees who stays at home, or on all of it.
+          corp.human = true;
+          if (corp.conceded || !state.tick || (state.tick + seat * 7) % 20) return;
+          const mind = corp.mind as present.Mind;
+          if (arm !== 'C') mind.peace = 1e12;
+          if (arm === 'A') mind.shut = 1e12;
+          for (const command of (c === 'r' ? (decide as unknown as typeof present.decide) : present.decide)(views(state, seat), mind)) {
+            const answer = perform(state, seat, command);
+            if (command.type === 'refit') mind.blocked = answer.ok ? 0 : answer.code === 'obstructed' ? mind.blocked + 1 : mind.blocked;
+            if (command.type !== 'buildShip') continue;
+            if (answer.ok) Object.assign(mind, { guards: mind.guards + 1, laid: state.tick, tries: 0 });
+            else mind.tries++;
+          }
+          return;
+        }
+        if (c !== 'P') return;
         corp.human = true;
         if (!state.tick) corp.mind = newMind();
         if (corp.conceded || !state.tick || (state.tick + seat * 7) % 20) return;
@@ -292,5 +319,5 @@ export function race({ seed, lineup: seated, minutes, peek }: RaceJob): RaceRepo
       e.raids = players.get(seat)?.raids ?? 0;
       e.value = Math.round(e.value);
     });
-  return { ...report, lineup, fights, each, contacts: meetings.end(state!) };
+  return { ...report, lineup, fights, each, contacts: meetings.end(state!), ...(supplies && { tested, supply: supplies.end(state!) }) };
 }
