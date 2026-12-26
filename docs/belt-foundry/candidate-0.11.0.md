@@ -1,6 +1,8 @@
 # Belt Foundry 0.11.0, candidate
 
-For Kenneth, Fenix and whoever signs it. Branch `belt-foundry/crew-and-battery` on the `cyclicalVentures` fork. It starts from the frozen 0.10.1 (`a944e5e`), which stays as it is. The commit to sign is in the report that comes with this page.
+For Kenneth, Fenix and whoever signs it. Branch `belt-foundry/candidate-0.11.0` on the `cyclicalVentures` fork. It contains the signed 0.10.2 (`6487893`), which stays as it is. The commit to sign is in the report that comes with this page.
+
+This is a small first batch, frozen quickly on purpose. [What was checked and what was not](#what-was-checked-and-what-was-not) says how far the checks went. The broad regression run comes after publication, as Kenneth decided.
 
 **No real phone was used for anything here.** Everything ran in Chromium and WebKit on Linux.
 
@@ -11,8 +13,10 @@ For Kenneth, Fenix and whoever signs it. Branch `belt-foundry/crew-and-battery` 
 | No bots are kept back for carrying | [Bots go where they are needed](#bots-go-where-they-are-needed) |
 | A battery room that keeps energy close to where it is used | [The battery room](#the-battery-room) |
 | Thrust to weight as a third number above the grid of the ship builder | [Three numbers in the builder](#three-numbers-in-the-builder) |
+| With the bottom bar put away, the ship is drawn down to the edge of the screen | [Two fixes on the screen](#two-fixes-on-the-screen) |
+| Recipes name the machine that makes them, and what an ore takes comes last | [Two fixes on the screen](#two-fixes-on-the-screen) |
 
-`CONTRACT` is 8 and `RULES_VERSION` 15, so phones with 0.10.1 and 0.11.0 refuse each other with a message that asks for the update. Saved matches of 0.10.x open and go on, from then on with the new rules.
+`CONTRACT` is 8, `RULES_VERSION` 16 and `SCHEMA` still 10, so phones with 0.10.x and 0.11.0 refuse each other with a message that asks for the update. Matches of 0.10.1 and 0.10.2 that were paused or left open and go on, from then on with the new rules. See the limit under [saves](#saves).
 
 ## Bots go where they are needed
 
@@ -84,3 +88,33 @@ Bots and power are as in 0.10.1. The third number is thrust to weight, for flyin
 - The higher it is, the faster the ship gets going and stops. There is no number it has to reach, and nothing is forbidden because of it.
 - A tap shows all four directions and the mass, empty and as it is now.
 - On phones narrower than 700 points the word "advised" is left out, because three numbers do not fit otherwise. The bars and the signs say the same, and a tap opens the full text.
+
+## Two fixes on the screen
+
+- The map goes on under the bar with the ship controls. When the bar is put away, the ship is framed in the whole height and no longer cut off where the bar used to begin. Taps still find the room that is drawn there.
+- Every recipe says which fabricator makes it. In the details of an ore, what it takes to mine it comes last.
+
+## Saves
+
+- Six saves each of 0.10.1 and 0.10.2, for 2 and 4 companies, from 2, 12 and 24 minutes in, open here with exactly the same contents. Each played on for up to 9 minutes, one of them to its win, with every unit of goods accounted for, and was saved and opened again.
+- **Limit, the same as in earlier updates:** a match whose app was ended hard in the middle of play, without a pause and without going to the background first, has unfinished notes from the old version. The new version lists it as saved by another version and does not open it. It is not deleted. Pause or leave the match before updating.
+
+## What was checked and what was not
+
+| Checked on this version | Result |
+|---|---|
+| Types | no errors |
+| Focused tests: battery room, bots, capacity, relief, rooms, refit, saving, phones, goods, builder numbers, controls | 147 passed, 0 failed |
+| Bottom bar put away and shown, a turned ship across the old edge, taps, 956 × 440 and 667 × 375, Chromium and WebKit | passed |
+| Old saves, as above | 12 of 12 |
+
+Not checked since 0.10.2 was merged in, and still to do after publication:
+
+- the full set of tests and of browser runs;
+- how long a match takes. Before the merge it was 30:43 with 3 rivals and 32:39 with 2, against 32:43 and 35:13 in 0.10.2;
+- a production build and the update from an installed 0.10.2, which need the publisher key;
+- a real iPhone.
+
+## Not in this version
+
+Doors only to hallways, room behind thrusters, the outline of angled plating and nozzles, the plain look of rivals' stores, new weapons and shields, and stronger rivals. The first four are in work on `belt-foundry/crew-and-battery-next`.

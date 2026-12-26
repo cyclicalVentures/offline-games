@@ -105,17 +105,24 @@ describe('a rival that meets somebody', () => {
     scene.ok({ type: 'attack', ship: b.id, target: a.id, module: target.id } as Command, 1);
     scene.until(() => mind().errand.kind === 'home', 2400);
     const home = state.world.zones[0];
-    scene.until(() => Math.hypot(a.x - home.x, a.y - home.y) < home.radius, 2400);
-    const hurt = total(a),
-      made = a.parts.reduce((n, p) => n + p.made.reduce((x, y) => x + y, 0), 0);
+    const material = () => a.parts.reduce((n, p) => n + p.made.reduce((x, y) => x + y, 0), 0);
+    // Its bots start mending on the way, so the worst of it is over before it is home.
+    let hurt = total(a),
+      made = material();
+    scene.until(() => {
+      hurt = Math.min(hurt, total(a));
+      made = Math.min(made, material());
+      return Math.hypot(a.x - home.x, a.y - home.y) < home.radius;
+    }, 2400);
+    const arrived = total(a);
     // Home is safe, whoever follows it there.
     scene.run(400);
-    expect(total(a)).toBeGreaterThanOrEqual(hurt);
+    expect(total(a)).toBeGreaterThanOrEqual(arrived);
     expect(mind().skip[rock.id]).toBeGreaterThan(state.tick);
     expect(mind().war).toBeNull();
     scene.until(() => total(a) > hurt + 30, 2400);
     // The first scratches cost nothing, holes do.
-    scene.until(() => a.parts.reduce((n, p) => n + p.made.reduce((x, y) => x + y, 0), 0) > made, 2400);
+    scene.until(() => material() > made, 2400);
   });
 
   it('strikes at the project of whoever is far ahead, and picks up what falls out', () => {
