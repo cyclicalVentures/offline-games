@@ -628,6 +628,10 @@
     top: calc(var(--upper) + var(--lesson) + 46px);
     bottom: var(--bottomPad);
   }
+  /* No room beside the list of what wins. The next page has them again. */
+  .bf .console.training:has(.coach .rules) .tools {
+    display: none;
+  }
   .bf .console.inspecting .orders {
     visibility: hidden;
   }
