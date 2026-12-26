@@ -99,25 +99,40 @@ const within = ({ from, radius, heading, arc }: Zone['reaches'][number], p: Cell
   if (Math.hypot(x, y) > radius - 1e-6) return false;
   return arc >= ALL_ROUND || Math.abs(turnBetween(heading, headingTo(x, y))) < arc;
 };
-/**
- * The line around everything a zone covers. What lies inside another reach of the same zone is left
- * out, so guns side by side share one line. Short pieces, each a list of points in cells.
- */
-export function edgeOf({ reaches }: Pick<Zone, 'reaches'>): Cell[][] {
-  const pieces: Cell[][] = [];
-  const unique = reaches.filter(
+/** The same place twice, turned the same way, is one line. */
+const unlike = (reaches: Zone['reaches']) =>
+  reaches.filter(
     (r, i) =>
       reaches.findIndex((o) => o.from.x === r.from.x && o.from.y === r.from.y && o.heading === r.heading && o.radius === r.radius) === i,
   );
+const spotOf = ({ from, heading }: Zone['reaches'][number], r: number, turn: number): Cell => {
+  const a = toRadians(heading + turn);
+  return { x: from.x + Math.cos(a) * r, y: from.y + Math.sin(a) * r };
+};
+const stepsOf = (arc: number) => Math.max(8, Math.round((arc / TURN) * 180));
+/**
+ * Where a shield stops shots: only the curve in front of it. It has no walls at the sides or behind,
+ * and what is already inside is not covered. Of two that overlap each one stops shots, so both are whole.
+ */
+export function frontsOf({ reaches }: Pick<Zone, 'reaches'>): Cell[][] {
+  return unlike(reaches).map((reach) => {
+    const steps = stepsOf(reach.arc);
+    return Array.from({ length: steps + 1 }, (_, i) => spotOf(reach, reach.radius, -reach.arc + (2 * reach.arc * i) / steps));
+  });
+}
+/**
+ * The line around everything guns can hit or a ship can see. What lies inside another reach of the same
+ * zone is left out, so guns side by side share one line. Short pieces, each a list of points in cells.
+ */
+export function edgeOf({ reaches }: Pick<Zone, 'reaches'>): Cell[][] {
+  const pieces: Cell[][] = [];
+  const unique = unlike(reaches);
   for (const reach of unique) {
-    const { from, radius, heading, arc } = reach;
+    const { radius, arc } = reach;
     const all = arc >= ALL_ROUND;
-    const spot = (r: number, turn: number): Cell => {
-      const a = toRadians(heading + turn);
-      return { x: from.x + Math.cos(a) * r, y: from.y + Math.sin(a) * r };
-    };
+    const spot = (r: number, turn: number) => spotOf(reach, r, turn);
     const points: Cell[] = [];
-    const steps = Math.max(8, Math.round((arc / TURN) * 180));
+    const steps = stepsOf(arc);
     const sides = all ? 0 : 24;
     for (let i = 0; i < sides; i++) points.push(spot((radius * i) / sides, -arc));
     for (let i = 0; i <= steps; i++) points.push(spot(radius, -arc + (2 * arc * i) / steps));
@@ -145,9 +160,29 @@ const LOOK: Record<Kind, { color: string; wide: number; dash?: number[] }> = {
   shield: { color: frost, wide: 3 },
   sight: { color: '#c9d6ec', wide: 1.1, dash: [1.5, 7] },
 };
+/** How deep the faint strip behind the middle of a shield's edge is, in cells. */
+const STRIP = 1.4;
+/** It lies on the safe side and runs out towards both ends, so that nothing looks like a wall there. */
+export function stripOf(zone: Pick<Zone, 'reaches'>) {
+  const strip = new Path2D();
+  for (const reach of unlike(zone.reaches)) {
+    const { radius, arc } = reach;
+    const steps = stepsOf(arc);
+    for (let i = 0; i <= 2 * steps; i++) {
+      const share = (i <= steps ? i : 2 * steps - i) / steps;
+      const p = spotOf(reach, radius - (i <= steps ? 0 : STRIP * Math.sin(Math.PI * share)), arc * (2 * share - 1));
+      if (i) strip.lineTo(p.x, p.y);
+      else strip.moveTo(p.x, p.y);
+    }
+    strip.closePath();
+  }
+  return strip;
+}
 interface Drawn {
   zone: Zone;
   path: Path2D;
+  /** A faint strip behind the edge of a shield, which tells the side that is safe. */
+  glow?: Path2D;
   /** Where its name stands: in the middle of what it covers, at the edge. */
   label: Cell;
 }
@@ -157,11 +192,12 @@ function shapesOf(rooms: readonly Room[], centre: Cell): Drawn[] {
   if (last?.key === key) return last.drawn;
   const drawn = zonesOf(rooms, centre).map((zone, i): Drawn => {
     const path = new Path2D();
-    for (const run of edgeOf(zone)) run.forEach((p, i) => (i ? path.lineTo(p.x, p.y) : path.moveTo(p.x, p.y)));
+    const shield = zone.kind === 'shield';
+    for (const run of shield ? frontsOf(zone) : edgeOf(zone)) run.forEach((p, i) => (i ? path.lineTo(p.x, p.y) : path.moveTo(p.x, p.y)));
     const { from, radius, heading, arc } = zone.reaches[0];
     // Names of circles around the same middle must not lie on each other.
     const a = toRadians(heading) + (arc >= ALL_ROUND ? Math.PI / 2 + i * 0.35 : 0);
-    return { zone, path, label: { x: from.x + Math.cos(a) * radius, y: from.y + Math.sin(a) * radius } };
+    return { zone, path, glow: shield ? stripOf(zone) : undefined, label: { x: from.x + Math.cos(a) * radius, y: from.y + Math.sin(a) * radius } };
   });
   last = { key, drawn };
   return drawn;
@@ -172,10 +208,16 @@ export function drawCoverage(c: Pen, rooms: readonly Room[], centre: Cell, s: nu
   const shapes = shapesOf(rooms, centre).filter(({ zone }) => zone.radius * s >= 22);
   c.save();
   c.lineJoin = 'round';
-  for (const { zone, path } of shapes) {
+  for (const { zone, path, glow } of shapes) {
     const { color, wide, dash } = LOOK[zone.kind];
     c.save();
     c.scale(s, s);
+    if (glow && !zone.down) {
+      c.globalAlpha = 0.09;
+      c.fillStyle = color;
+      c.fill(glow);
+      c.lineCap = 'round';
+    }
     c.globalAlpha = zone.down ? 0.4 : 0.85;
     c.setLineDash((zone.down ? [6, 9] : (dash ?? [])).map((n) => n / s));
     c.strokeStyle = ink;

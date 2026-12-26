@@ -713,7 +713,7 @@ export class Editor {
     // What has to stay free, for the part in the hand and for every one with something in the way.
     const refused = new Set(this.marks.flatMap((m) => guarding(list, m)));
     for (const p of list) if (p === front || shut.has(p) || refused.has(p)) drawClearance(c, p, s, list);
-    if (front && reachOf(front)) drawReach(c, front, s, MODULES[front.type].shield ? frost : brass);
+    if (front && reachOf(front)) drawReach(c, front, s);
     else if (coverageOn() && list.length) {
       const { x, y } = pivotOf(list);
       drawCoverage(c, list.map((p) => ({ ...live(p, this.ship), ...placed(p) })), { x: x / CELL, y: y / CELL }, s, 0);

@@ -56,8 +56,8 @@ describe('the parts tree', () => {
       heavyCannon: '55 cells · 225°',
       beam: '50 cells · 160°',
       heavyBeam: '50 cells · 160°',
-      shield: 'covers 6 cells · 180°',
-      heavyShield: 'covers 12 cells · 120°',
+      shield: 'front 180° · 6 cells',
+      heavyShield: 'front 120° · 12 cells',
       storage: '',
     };
     for (const [t, text] of Object.entries(spans)) expect(span(t as ModuleType)).toBe(text);
