@@ -53,9 +53,9 @@ Left thruster only, 25 cells back, same heading. Before: 0.7 cells off after 16 
 | Route | Before | Now |
 |---|---|---|
 | Three in a line, 30 cells apart | never within 120 s | 6.7, 9.8, 21.6 |
-| Two corners, 40 cells apart | never | 9.1, 19.8, 39.1 |
-| Out and back | never | 11.2, 32.5 |
-| Four close ones in a zigzag | 5.9, 11.3, 16.8, 22.3 | 2.8, 5.3, 6.4, 15.7 |
+| Two corners, 40 cells apart | never | 9.1, 20.2, 39.8 |
+| Out and back | never | 11.2, 33.3 |
+| Four close ones in a zigzag | 5.9, 11.3, 16.8, 22.3 | 2.8, 5.1, 7.4, 14.0 |
 
 Only the last point of a route is a pose. A heading given to a point on the way is not flown to, because that would mean stopping there. **I assumed that.** If a point on the way should be able to say "stop and turn here", it needs its own sign on the screen.
 
@@ -75,6 +75,8 @@ Three of the 16 matches with two rivals now end between 27:58 and 30:00. Nothing
 One older test was wrong and is corrected: the advice for carrying bots while mining is about one and a half times what they need, in 0.10.1 as well. It was only ever checked on one map where that did not show.
 
 ## Tests
+
+The whole unit suite on this source: 629 passed, 48 skipped (they only measure time), none failed. Types are clean.
 
 - `tests/belt-foundry/flight.test.ts`: nine ships to nine poses, points on the way, taking back the last point, Stop, a new order in full flight, held fast, unable to turn, out of energy, and saving at any moment with exactly the same flight afterwards.
 - Nothing of the interface changed, so the browser suites of 0.10.1 were not run again. The combined follow-up gets the whole round.
