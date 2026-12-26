@@ -26,8 +26,8 @@ import { hurt } from '../../src/games/belt-foundry/core/damage';
 import { partCentre } from '../../src/games/belt-foundry/core/hull';
 import { upgrade } from '../../src/games/belt-foundry/core/match';
 import { openOlder } from '../../src/games/belt-foundry/core/older';
-import { newMind } from '../../src/games/belt-foundry/core/rivals';
-import { survey } from '../../src/games/belt-foundry/core/rivals/survey';
+// A match from then keeps its rivals.
+import { newMind, survey } from '../../src/games/belt-foundry/core/rivals/first/survey';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 import { put } from '../../src/games/belt-foundry/core/store';
 import { RULES_VERSION } from '../../src/games/belt-foundry/core/rules';
