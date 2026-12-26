@@ -5,7 +5,7 @@ import { pour } from '../../src/games/belt-foundry/core/bag';
 import { hullsOf } from '../../src/games/belt-foundry/core/hull';
 import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
 import { NO_WAY } from '../../src/games/belt-foundry/core/rules';
-import type { State } from '../../src/games/belt-foundry/core/state';
+import type { Bot, Hull, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { Scene, UNARMED, at } from './scene';
 
@@ -33,6 +33,14 @@ function caught() {
     }
   }
   throw Error('No bot had to wait.');
+}
+
+/** The piece that would have joined it is given up. Other rooms of the ship are still planned. */
+function neverComes(state: State, fresh: Hull, bot: Bot) {
+  const target = bot.job!.to as { ghost: number };
+  for (const link of fresh.ghosts.filter((h) => h.id !== target.ghost)) pour(state.ledger.consumed, link.made);
+  fresh.ghosts = fresh.ghosts.filter((h) => h.id === target.ghost);
+  fresh.revision++;
 }
 
 describe('a bot whose way is still being built', () => {
@@ -71,19 +79,34 @@ describe('a bot whose way is still being built', () => {
     const [bot] = waiting(state);
     const { good, n } = bot;
     expect(n).toBeGreaterThan(0);
-    // The piece that would have joined it is given up. Other rooms of the ship are still planned.
     const from = state.tick;
-    const target = bot.job!.to as { ghost: number };
-    const links = fresh.ghosts.filter((h) => h.id !== target.ghost);
-    for (const link of links) pour(state.ledger.consumed, link.made);
-    fresh.ghosts = fresh.ghosts.filter((h) => h.id === target.ghost);
-    fresh.revision++;
+    neverComes(state, fresh, bot);
     while (state.tick - from < NO_WAY.most - 10) step(state);
     expect([bot.good, bot.n]).toEqual([good, n]);
     expect(problems(state)).toEqual([]);
     while (state.tick - from < NO_WAY.most + 2 * NO_WAY.again) step(state);
     expect(bot.job?.noWay).toBeUndefined();
     expect(state.piles.some((p) => p.good === good && p.n >= n) || bot.job?.task === 'store').toBe(true);
+    expect(problems(state)).toEqual([]);
+  });
+
+  it.each(['its own ship', 'the new ship'])('does not wait while %s is in a fight', (which) => {
+    const { state, near, fresh } = caught();
+    const [bot] = waiting(state);
+    const { good, n } = bot;
+    neverComes(state, fresh, bot);
+    const hull = which === 'the new ship' ? fresh : hullsOf(state, 0).find((h) => h.id === bot.home)!;
+    // Somebody has just hit it.
+    hull.provoked = { hull: near.id, tick: state.tick };
+    for (let i = 0; i <= NO_WAY.again; i++) step(state);
+    expect(waiting(state)).toEqual([]);
+    // Its hands are free for a gun, or it brings the load to a store like any other bot in a fight.
+    expect(state.piles.some((p) => p.good === good && p.n >= n) || bot.job?.task === 'store').toBe(true);
+    // As long as the fight goes on nobody begins to wait again.
+    for (let i = 0; i < 40; i++) {
+      step(state);
+      expect(waiting(state)).toEqual([]);
+    }
     expect(problems(state)).toEqual([]);
   });
 
