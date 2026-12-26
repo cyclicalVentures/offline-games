@@ -183,12 +183,15 @@ export class Bridge {
       () => {
         // The second contact cancels the entire preview, including the first contact.
         if (!this.pointers.active) prior = this.state.goal;
-        if (this.moving || this.positioning) this.state.follow = false;
+        if (this.moving || this.positioning) this.scene.suspend(this.state);
         return this.moving || this.positioning ? 'order' : 'pan';
       },
-      () => {
-        this.state.follow = false;
-        this.state.watch = undefined;
+      (change) => {
+        if (signal.aborted) return;
+        if (change !== 'end') this.state.watch = undefined;
+        if (change === 'pan') this.scene.pushed(this.state);
+        else if (change === 'zoom') this.scene.resizing(this.state);
+        else this.scene.settle(this.state);
         this.draw();
       },
       (a, b) => {
@@ -284,7 +287,7 @@ export class Bridge {
           );
         if (e.target === surface && e.key.startsWith('Arrow')) {
           e.preventDefault();
-          this.state.follow = false;
+          this.scene.pushed(this.state);
           this.state.watch = undefined;
           cam.center.x += (({ ArrowRight: 1, ArrowLeft: -1 }[e.key] ?? 0) * 60) / cam.scale;
           cam.center.y += (({ ArrowDown: 1, ArrowUp: -1 }[e.key] ?? 0) * 60) / cam.scale;
@@ -306,7 +309,7 @@ export class Bridge {
           this.refresh();
           painted = refresh = now;
         }
-        if (now - painted >= 30 && !session.pause) {
+        if (now - painted >= 30 && (!session.pause || this.scene.gliding)) {
           this.draw(now);
           painted = now;
         }
@@ -477,7 +480,10 @@ export class Bridge {
       this.peeking = false;
       return;
     }
-    if (!state.queue) this.moving = false;
+    if (!state.queue) {
+      this.moving = false;
+      this.resume();
+    }
     state.goal = goal;
     const settle = (note: string) => {
       if (this.signal.aborted) return;
@@ -500,7 +506,7 @@ export class Bridge {
     this.moving = false;
     state.goal = undefined;
     state.focus = undefined;
-    state.follow = false;
+    this.scene.suspend(state);
     state.aiming = true;
     const { open } = rivalsFor(v, this.id);
     // The one it attacks already, or the nearest. A ship that is in view and large enough stays where it is.
@@ -538,6 +544,7 @@ export class Bridge {
     const mark = { ship: target, module };
     const { type } = t.modules[module];
     this.sheathe();
+    this.resume();
     // Shown at once, and from the next view on because the ship has the order.
     this.marking = mark;
     const settle = (note: string) => {
@@ -565,11 +572,23 @@ export class Bridge {
     this.scene.fit(s);
     this.panel = '';
   }
+  /** The order is given or dropped: back to the ship, if the view had been on it. */
+  private resume() {
+    this.state.steady = this.pointing;
+    this.scene.back(this.state);
+  }
+  /** The next touch on the map says where to, or what to attack. */
+  private get pointing() {
+    return this.moving || this.attacking || this.positioning;
+  }
   private pick(hit?: Picked) {
     this.limit = undefined;
     this.panel = '';
     this.state.focus = hit;
     if (!hit) return;
+    this.scene.tap(hit);
+    if (hit.kind === 'ship' && hit.id === this.id) this.resume();
+    else this.scene.suspend(this.state);
     if (hit.kind === 'depot') {
       this.panel = 'depot';
       return;
@@ -802,6 +821,7 @@ export class Bridge {
       this.moving = false;
       this.sheathe();
       state.goal = undefined;
+      this.resume();
     };
     if (key === 'inc' || key === 'dec') {
       step(this.el, key, arg);
@@ -894,7 +914,7 @@ export class Bridge {
       this.scene.fit();
       this.panel = '';
     } else if (key === 'in' || key === 'out') {
-      this.scene.zoom(key === 'in' ? 1.6 : 1 / 1.6);
+      this.scene.zoom(key === 'in' ? 1.6 : 1 / 1.6, state);
     } else if (key === 'center') {
       if (this.positioning && s) {
         this.scene.cam.center = { x: s.x, y: s.y };
@@ -925,7 +945,7 @@ export class Bridge {
           this.panel = '';
           this.sheathe();
           this.moving = true;
-          state.follow = false;
+          this.scene.suspend(state);
           state.goal = undefined;
           break;
         case 'takeAim':
@@ -1514,6 +1534,8 @@ export class Bridge {
     classList.toggle('stocktaking', !!open);
     classList.toggle('steering', (this.moving || this.attacking || positioning) && !data);
     this.picker.render();
+    this.state.steady = this.pointing;
+    this.state.beside = !!data;
     this.draw();
   }
 }

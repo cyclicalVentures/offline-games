@@ -5,7 +5,7 @@ import type { Editor } from '../src/games/belt-foundry/ui/editor';
 import { Workshop } from '../src/games/belt-foundry/ui/workshop';
 import { LIFT } from '../src/games/belt-foundry/ui/manipulate';
 import { signsOf } from '../src/games/belt-foundry/ui/signs';
-import { CELL, MODULES, boxOf, centreOf, explain, toWorld, type Cell, type ModuleType } from '../src/games/belt-foundry/shared';
+import { CELL, MODULES, boxOf, centreOf, explain, pivotOf, toWorld, type Cell, type ModuleType } from '../src/games/belt-foundry/shared';
 
 let game: Bridge;
 const refresh = Bridge.prototype.refresh;
@@ -100,6 +100,13 @@ const observe = {
   get camera() {
     return game.scene.cam.center;
   },
+  /** Whether the map goes along with the own ship, where the middle of that is on the screen, and the middle of the free part. */
+  get following() {
+    const { scene, state } = game;
+    const s = game.ship!;
+    const { x, y } = scene.cam.project(toWorld(s, s.pivot, pivotOf([...Object.values(s.modules), ...Object.values(s.ghosts)])));
+    return { on: state.follow, ship: screen('map', { x, y }), middle: screen('map', scene.cam.middle), scale: scene.cam.scale, heading: s.heading };
+  },
   grid(x: number, y: number) {
     return screen('builder', editor().cam.project({ x: x + 0.5, y: y + 0.5 }));
   },
@@ -152,7 +159,7 @@ const observe = {
   lookAt(id: number | undefined, px: number) {
     const s = id === undefined ? game.ship! : game.view.ships[id];
     const { cam } = game.scene;
-    game.state.follow = false;
+    game.scene.pushed(game.state);
     cam.center = { x: s.x, y: s.y };
     cam.scale = px / CELL;
     game.scene.draw(game.state, performance.now());
