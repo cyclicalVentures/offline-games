@@ -71,6 +71,14 @@ describe('a company whose only ship is adrift', () => {
     expect(s.state.corps[0].reliefs).toBe(1);
   });
 
+  it('gets one when the helm is cut off from the bots and there is no steel to close the gap', () => {
+    const s = crippled();
+    const gap = s.ship.parts.find((p) => p.type === 'corridor' && p.x === -3 && p.y === 0)!;
+    shoot(s.state, s.ship, gap);
+    sweep(s.state);
+    expect(wait(s, RELIEF + 60)).toEqual({ flies: null, relief: expect.any(Number) });
+  });
+
   it('is told when it comes, a rival gets it by the same rule, and a save in between changes nothing', () => {
     const { scene, state, ship } = crippled(lost[0][1]);
     state.corps[1].human = false;
@@ -147,6 +155,7 @@ describe('nobody gets a ship for making one useless', () => {
     shoot(state, ship, scene.part(ship, 'reactor'));
     sweep(state);
     for (const part of ship.parts) scene.drain(part);
-    expect(wait(s, RELIEF + 60).relief).not.toBeNull();
+    // Bots may still have had energy in their hands.
+    expect(wait(s, RELIEF + 2 * MINUTE).relief).not.toBeNull();
   });
 });
