@@ -19,8 +19,29 @@ Decisions made after the 0.9 redesign, all on 2026-12-25. A later one replaces a
 | Ship builder | The parts list is a file tree that folds: Combat, then Cannons, Beams and Shields, then Light and Heavy. The interceptor stands beside those folders. Costs and details are at the parts |
 | What decides a fight | The layout of a ship and how well its bots can supply it, not only the number of guns. The signs on the rooms tell why |
 | Combat | It uses the bots, power, storage, routes and repairs that exist. No new micromanagement |
-| Publishing | Nothing goes public without his separate approval |
+| Publishing | Checked versions may go out through the normal update channel. One person signs and publishes exactly the reported commit |
 | When bots get jobs | A bot that finishes, gives up or loses its job gets the next one at once, not at the next round. The host does this inside its normal ticks. How long bots take for things stays as it is unless he changes it |
+
+## For 0.10.1
+
+Later the same day. What came of it is in [candidate-0.10.1.md](candidate-0.10.1.md).
+
+| Topic | Decision |
+|---|---|
+| People | One to four, with rivals, from one lobby. Mechanics and the size of the map stay |
+| Pause | The host can stop the match for all, and only the host goes on. For a guest's pause everybody agrees, as before |
+| Another app | The match waits. Whoever comes back has the same seat, and does not pair again while the connection lives. A dead one is found again by sound, with a card that tells both players what to do |
+| Sound | Only between phones that know each other, only after a clear yes, with a sign while the microphone is on. Nothing is recorded, and nobody claims that it works in the background |
+| Save and resume | "Make sure this all works with save and resume." No version goes out without it |
+| Blueprints | That is what saved ship designs are called. Every phone keeps its own, also ones that cannot be built yet. There is a builder in the menu, without a match |
+| Builder | Parts can be dragged and dropped |
+| Move | Needs no second button to confirm |
+| Upright phones | The game asks to be turned sideways |
+| Panels | The most important comes first, what few players need last. No lists or windows of the browser |
+| Resources | One page with what there is and the market. No page for ore alone. A small list in the corner of the map can be folded away. Recipes show what they cost in ore |
+| Cards | Damage a shot and a second, power and crew. What cannot be paid is grey and says what is missing |
+| Rooms | Walls and doors are easy to see, where bots can walk can be shown, and storage rooms look like the ones in Cosmoteer |
+| Rivals | They shall be formidable in combat by better decisions and better ships, not by bonuses, secrets or other rules. That comes in its own version |
 
 ## How long bots take
 
