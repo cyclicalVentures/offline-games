@@ -1,4 +1,5 @@
-/** Resources is one page: what you own, what it is and where it is, and the market. Real touch in one engine. */
+/** Resources is one page: what you own, what it is and where it is, and the market. Real touch in one engine.
+ * The list in the corner of the map gives way to the panel of a room, and is there again afterwards as it was. */
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
 import { flaws, viewport } from './belt-foundry-viewport';
@@ -103,6 +104,48 @@ try {
     assert.deepEqual(corner.cut, [], 'every name fits');
     if (narrow) assert(corner.scrolled > 0, 'the list is longer than its place here');
     console.log(w, Math.round(corner.width), Math.round(corner.height), corner.names.join(', '));
+    // A room that was tapped is in sight beside its panel, whether the list was open or folded.
+    const list = p.locator('.stores');
+    const state = () =>
+      list.evaluate((e) => [getComputedStyle(e).visibility, e.querySelector('[data-do=stores]')!.getAttribute('aria-expanded'), e.querySelector('.stock')?.scrollTop, e.getBoundingClientRect().right]);
+    for (const [folded, cross] of [[false, true], [true, false], [false, false]]) {
+      if (folded) await key('stores');
+      await list.evaluate((e) => e.querySelector('.stock')?.scrollTo(0, 20));
+      const before = await state();
+      assert.deepEqual(before.slice(0, 2), ['visible', String(!folded)]);
+      await p.evaluate(() => window.watchBelt.lookAt(undefined, 30));
+      // The one nearest to where the panel will be, see `--side` in ui/bridge.css. The list used to stand there.
+      const edge = w - area.right - (w > 740 ? Math.min(345, w * 0.41) : Math.min(315, w * 0.51)) - 12;
+      const rooms = await p.evaluate(() => window.watchBelt.rooms);
+      const [room] = rooms
+        .filter((r) => !['corridor', 'wedge', 'plating'].includes(r.type) && r.x < edge && r.x > area.left + 70 && r.y > 60 && r.y < h - 85)
+        .sort((a, b) => b.x - a.x);
+      assert(room, 'a room beside the panel');
+      await p.touchscreen.tap(room.x, room.y);
+      await p.locator('.sheet').waitFor();
+      const seen = await p.evaluate((id) => {
+        const { x, y } = window.watchBelt.rooms.find((r) => r.id === id)!;
+        // Its middle and what is around it, a little less than a cell away.
+        return [[0, 0], [-20, 0], [20, 0], [0, -20], [0, 20]].map(([dx, dy]) => (document.elementFromPoint(x + dx, y + dy) as HTMLElement).dataset.surface);
+      }, room.id);
+      assert.deepEqual(seen, Array(5).fill('map'), `${room.type} at ${Math.round(room.x)},${Math.round(room.y)} is covered`);
+      if (cross) await look('room', 'close');
+      if (cross) await key('close');
+      // Or a tap on the sky beside it. A rock there opens its own panel, so the next place is tried.
+      else
+        for (const [x, y] of [[0.3, 0.2], [0.2, 0.8], [0.4, 0.75], [0.35, 0.25], [0.15, 0.6]]) {
+          await p.evaluate(() => window.watchBelt.lookAt(undefined, 9));
+          await p.touchscreen.tap(area.left + 55 + x * (edge - area.left), y * h);
+          await p.waitForTimeout(300);
+          if (!(await p.locator('.sheet').count())) break;
+        }
+      await p.locator('.sheet').waitFor({ state: 'hidden' });
+      await shot(p, `resources-${engine.name()}-${w}-after-${folded ? 'folded' : cross ? 'cross' : 'sky'}`);
+      assert.deepEqual(await state(), before, 'the list is as it was');
+      if (folded) await key('stores');
+    }
+    assert.deepEqual((await state()).slice(0, 2), ['visible', 'true']);
+    await key('center');
     await key('resources');
     await look('inventory', 'leaveMarket');
     const owned = await p.evaluate(() => window.watchBelt.view.me.owned);
