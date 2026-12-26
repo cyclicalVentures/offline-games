@@ -87,6 +87,8 @@ export interface ModuleDef {
   /** Flywheels that turn the ship without pushing it anywhere. In mass units times cells squared a second squared. */
   gyro?: number;
   sight?: number;
+  /** The same while it has no bot or no energy, but is whole and switched on. */
+  idleSight?: number;
   weapon?: Weapon;
   /**
    * Stops shots that cross its edge from outside. `arc` is how far it covers to either side of where its
@@ -119,7 +121,7 @@ export const isBeam = (t: ModuleType) => MODULES[t].weapon?.kind === 'beam';
 const sweep = (degrees: number) => Math.round((degrees * TURN) / 720);
 /** Once round. */
 export const ALL_ROUND = TURN / 2;
-/** How far a ship sees without a working radar or command module. */
+/** How far a ship sees with nothing better: no command module, or one that is broken or switched off. */
 export const BARE_SIGHT = 45 * CELL;
 
 /** What one unit of cargo weighs, next to the masses below. */
@@ -186,11 +188,12 @@ const catalogue = {
     posts: [{ x: 1.4, y: 1 }],
     energy: { store: 300, use: 3 },
     gyro: 600,
-    sight: cells(110),
+    sight: cells(150),
+    idleSight: cells(80),
   },
   radar: {
     name: 'Radar',
-    about: 'Sees more than twice as far as a command module.',
+    about: 'Sees much farther than a command module.',
     group: 'command',
     w: 1,
     h: 1,

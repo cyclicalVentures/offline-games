@@ -5,6 +5,7 @@ import {
   MODULES,
   TURN,
   reachOf,
+  sightBy,
   toRadians,
   turnBetween,
   headingTo,
@@ -61,6 +62,10 @@ const isDown = (m: Room) =>
   (!!m.energy && !m.energy.stored) ||
   !!m.status?.blockers.some(({ code }) => code !== 'rockInWay' && code !== 'shipInWay' && code !== 'noTarget');
 
+/** Whole and switched on, whatever else it lacks. */
+const isWhole = (m: Room) =>
+  m.on !== false && (m.health ?? 100) >= 30 && !m.status?.blockers.some(({ code }) => code === 'off' || code === 'damaged');
+
 const def = (t: ModuleType): ModuleDef => MODULES[t];
 export function zonesOf(rooms: readonly Room[], centre: Cell): Zone[] {
   const zones = new Map<string, Zone>();
@@ -81,7 +86,7 @@ export function zonesOf(rooms: readonly Room[], centre: Cell): Zone[] {
     zones.set(key, zone);
   }
   // A ship looks around from its middle, as far as the best that works.
-  const far = (list: readonly Room[]) => Math.max(BARE_SIGHT, ...list.map((m) => def(m.type).sight ?? 0)) / CELL;
+  const far = (by: (m: Room) => number) => Math.max(BARE_SIGHT, ...rooms.map(by)) / CELL;
   const look = (radius: number, down: boolean): Zone => ({
     kind: 'sight',
     name: `Sees ${radius} cells`,
@@ -89,7 +94,7 @@ export function zonesOf(rooms: readonly Room[], centre: Cell): Zone[] {
     reaches: [{ from: centre, radius, heading: 0, arc: ALL_ROUND }],
     down,
   });
-  const [now, best] = [far(rooms.filter((m) => !isDown(m))), far(rooms)];
+  const [now, best] = [far((m) => sightBy(m.type, !isDown(m), isWhole(m))), far((m) => sightBy(m.type, true, true))];
   return [...zones.values(), look(now, false), ...(best > now ? [look(best, true)] : [])];
 }
 
@@ -153,7 +158,7 @@ interface Drawn {
 }
 let last: { key: string; drawn: Drawn[] } | undefined;
 function shapesOf(rooms: readonly Room[], centre: Cell): Drawn[] {
-  const key = JSON.stringify([centre, rooms.filter((m) => reachOf(m) || def(m.type).sight).map((m) => [m.type, m.x, m.y, m.rot, isDown(m)])]);
+  const key = JSON.stringify([centre, rooms.filter((m) => reachOf(m) || def(m.type).sight).map((m) => [m.type, m.x, m.y, m.rot, isDown(m), isWhole(m)])]);
   if (last?.key === key) return last.drawn;
   const drawn = zonesOf(rooms, centre).map((zone, i): Drawn => {
     const path = new Path2D();

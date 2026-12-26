@@ -72,5 +72,12 @@ describe('the lines around a ship', () => {
     expect(sight([command, own(at('radar', 5, 5))])).toEqual([[far, false]]);
     expect(sight([command, own(at('radar', 5, 5), { on: false })])).toEqual([[near, false], [far, true]]);
     expect(sight([])).toEqual([[BARE_SIGHT / CELL, false]]);
+    // Without a bot or energy it still sees a little, switched off or broken it does not.
+    const idle = MODULES.command.idleSight! / CELL;
+    const lacks = (code: 'noOperator' | 'noEnergy') => ({ status: { state: 'blocked', blockers: [code === 'noOperator' ? { code, bot: 'none' } : { code, supply: 'none' }] } }) as never;
+    for (const code of ['noOperator', 'noEnergy'] as const)
+      expect(sight([{ ...command, ...(lacks(code) as object) }]), code).toEqual([[idle, false], [near, true]]);
+    for (const broken of [{ on: false }, { health: 12 }]) expect(sight([{ ...command, ...broken }])).toEqual([[BARE_SIGHT / CELL, false], [near, true]]);
+    expect([near, idle, far, BARE_SIGHT / CELL]).toEqual([150, 80, 260, 45]);
   });
 });

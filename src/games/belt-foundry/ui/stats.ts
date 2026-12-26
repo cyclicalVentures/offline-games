@@ -23,7 +23,7 @@ export const dps = (t: ModuleType) => {
 };
 /** What a room is good for, in one line. Guns name their damage, defences what they really stop. */
 export function effect(t: ModuleType): string {
-  const { weapon, shield, reactor, battery, bots, storage, thrust, drill, fab, sight, energy } = def(t);
+  const { weapon, shield, reactor, battery, bots, storage, thrust, drill, fab, sight, idleSight, energy } = def(t);
   if (weapon?.kind === 'interceptor') return `Stops a cannon shot every ${one(weapon.reload)} s`;
   if (isBeam(t)) return `${one(dps(t))} damage/s without gaps`;
   if (weapon) return `${weapon.damage} damage/shot (${one(dps(t))} DPS)`;
@@ -35,7 +35,7 @@ export function effect(t: ModuleType): string {
   if (thrust) return `${fmt(thrust.main)} push (${thrust.side} to the side)`;
   if (drill) return `Reaches ${drill.range / CELL} cells`;
   if (fab) return `Makes ${Object.values(RECIPES).filter((r) => r.tier <= fab.tier).length} kinds of parts`;
-  if (sight) return `Sees ${sight / CELL} cells`;
+  if (sight) return `Sees ${sight / CELL} cells${idleSight ? `, ${idleSight / CELL} without a bot or energy` : ''}`;
   return isProject(t) ? 'One of the three that win' : '';
 }
 /** What it draws, and when. `short` fits on a card. */

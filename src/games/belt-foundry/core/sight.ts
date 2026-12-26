@@ -1,5 +1,5 @@
-import { BARE_SIGHT, distance } from '../shared';
-import { defOf, planOf } from './hull';
+import { BARE_SIGHT, distance, sightBy } from '../shared';
+import { planOf, working } from './hull';
 import { notify } from './notices';
 import { driftOf, rockShape } from './physics';
 import { oresIn, rockOf } from './rocks';
@@ -12,10 +12,8 @@ const FORGET = 600;
 
 export const sightOf = (state: State, hull: Hull) => {
   let best = hull.parts.length ? BARE_SIGHT : 0;
-  for (const part of planOf(hull).powered) {
-    const { sight } = defOf(part);
-    if (sight && sight > best && operating(state, part)) best = sight;
-  }
+  for (const part of planOf(hull).powered)
+    if (sightBy(part.type, true, true) > best) best = Math.max(best, sightBy(part.type, operating(state, part), working(part)));
   return best;
 };
 /** Rows and columns of fog over a belt of this size. */
