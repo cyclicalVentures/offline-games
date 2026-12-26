@@ -21,6 +21,7 @@ import { designOf, fit, type Fit, type Step } from './growth';
 import { GUARD, STEEL, coreOfGuard, wantsGuard } from './guard';
 import { look, type Sight } from './sights';
 import { AMMO, STRONG, armed, firepower, inTheOpen, type War } from './war';
+import type { Haul } from './worth';
 
 /** Ore it wants to have a use for before it stops planning further ahead. */
 const AHEAD = 160;
@@ -60,6 +61,9 @@ export interface Mind {
   peace: number;
   /** When each company last shot at it, and up to when it has read the news. */
   feuds: Record<number, number>;
+  /** What it knows of the goods of whoever it robbed, by company, and the most it has seen of each ship, in ore. */
+  hauls: Record<number, Haul>;
+  sizes: Record<number, number>;
   /** When it last saw an armed ship where fighting is allowed. */
   met: number;
   heard: number;
@@ -97,6 +101,8 @@ export const newMind = (): Mind => ({
   war: null,
   peace: 0,
   feuds: {},
+  hauls: {},
+  sizes: {},
   met: -1e9,
   heard: 0,
   guards: 0,
@@ -140,6 +146,9 @@ export interface Survey {
 }
 
 export function survey(view: View, mind: Mind): Survey | null {
+  // A rival from before it kept these has nothing to remember.
+  mind.hauls ??= {};
+  mind.sizes ??= {};
   const own = Object.entries(view.ships).filter((e): e is [string, OwnShipView] => e[1].own && !e[1].derelict && e[1].activity !== 'foundation');
   if (!own.length) return null;
   const size = (ship: OwnShipView) => Object.keys(ship.modules).length;
@@ -147,8 +156,8 @@ export function survey(view: View, mind: Mind): Survey | null {
   const id = Number(key);
   // Another ship than before, perhaps because the old one is gone. It starts afresh.
   if (id !== mind.ship) {
-    const { skip, left, shut, feuds, met, heard, peace, guards, laid, sights, purse } = mind;
-    Object.assign(mind, newMind(), { ship: id, skip, left, shut, feuds, met, heard, peace, guards, laid, sights, purse });
+    const { skip, left, shut, feuds, hauls, sizes, met, heard, peace, guards, laid, sights, purse } = mind;
+    Object.assign(mind, newMind(), { ship: id, skip, left, shut, feuds, hauls, sizes, met, heard, peace, guards, laid, sights, purse });
   }
   const other = own.find(([k]) => Number(k) !== id);
   const guard = other ? { id: Number(other[0]), ship: other[1] } : null;

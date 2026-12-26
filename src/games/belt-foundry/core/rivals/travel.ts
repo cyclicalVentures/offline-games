@@ -244,7 +244,7 @@ function stronger({ view, mind, ship }: Survey): { x: number; y: number }[] {
   });
 }
 
-function bestRock(s: Survey): { rock: number | null; worth: number } {
+export function bestRock(s: Survey): { rock: number | null; worth: number } {
   const { view, mind, ship, wants, soon } = s;
   const threats = stronger(s);
   let best: number | null = null,

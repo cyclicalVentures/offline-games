@@ -260,3 +260,33 @@ The same 8 seeds, 15 a minute, once as in `140280a` and once with a study in whi
 | The same for the others | 1205, 1469 | 1227, 1482 |
 
 It is a tenth behind before anybody attacks it, so its planning is the larger reason. The attacks cost it about 150 ore and one part of the project. It had the attacker in sight for 32 seconds or more before each first shot.
+
+## What a raid is worth
+
+A rival used to rob whoever was weak enough. Now it first works out what a raid brings, as ore of its own: the goods it
+expects to carry off, what it helps that the other one is thrown back, the losses to expect with answers and third
+companies, and the work that stands still from setting out until it is back (`core/rivals/worth.ts`). It goes only if
+that is more than nothing. The same sum for every company, and nobody is out of bounds. After a raid it remembers what
+was left, and the drills of the other company bring that back little by little.
+
+Matches 10041-10048 on the map 9b881c0 with the rules of 0.15.3, 15 orders a minute, 8 matches in each column.
+P is the company that never picks a fight. It does have a beam from the start, and a cannon and a shield after 11 to 21 minutes.
+
+| | before, Pnnn | goods and lost work | whole sum | before, nnnn | goods and lost work | whole sum |
+|---|---|---|---|---|---|---|
+| Fights with shots a match | 3.0 | 3.1 | 2.9 | 1.9 | 1.6 | **0.5** |
+| of them on P | 1.9 | 2.4 | 2.5 | | | |
+| Raids with shots | 17 | 12 | 16 | 3 | 0 | 0 |
+| again on the same company | 7 | 8 | 5 | 0 | 0 | 0 |
+| Raids and ore fights that paid, counted afterwards | 10 of 22 | 10 of 21 | 4 of 18 | 3 of 8 | 1 of 6 | none fought |
+| Matches without a shot | 1 | 1 | 1 | 3 | 2 | **6** |
+| Minutes to the win: least, middle, most | 28, 33, 38 | 28, 34, 38 | 28, 33, 36 | 31, 33, 45 | 31, 36, 41 | 30, 33, 34 |
+
+- **The whole sum is not in the game.** With it, fights over ore and against a leader were weighed in the same way. Even
+  fights then hardly ever pay, and four rivals stopped fighting. Those two kinds of fight keep their old rules.
+- **Only raids use the sum.** That mix was not played in whole matches by itself. Its parts were, in the columns above.
+- **It is not shown that raids on the same company got rarer.** 7, 8 and 5 in 8 matches are too few to tell apart. The
+  goods are back after 5 to 9 minutes, so a second raid is worth about as much as the first.
+- P is still the usual target, and won none of the 24 matches with it.
+- What a lost fight costs was set from 117 fights in these matches and four of an earlier version: 12 percent of the ship, not the 40 percent at which it breaks off.
+- Left out: a rule that spares whoever was robbed, damaged or is behind. It was tried and withdrawn.

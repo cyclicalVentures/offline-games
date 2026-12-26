@@ -56,3 +56,5 @@ export function oreIn(type: ModuleType): number {
   }
   return ORE.get(type)!;
 }
+/** Ore in all of these, without the project. */
+export const oreOf = (list: readonly { type: ModuleType }[]) => list.reduce((n, { type }) => n + oreIn(type), 0);

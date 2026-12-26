@@ -18,6 +18,7 @@ import {
 } from '../../shared';
 import { foresee, type Forecast, type Look } from './foresee';
 import { far, homeward, type Survey } from './survey';
+import { LOOT, RISKS, aboard, oreOfGood, raid } from './worth';
 
 /** The fight a rival picked. */
 export interface War {
@@ -39,29 +40,26 @@ export interface War {
   looks: number;
   bad: number;
   foes: number;
-  /** Storage rooms the target had when it began. */
+  /** Storage rooms the target had when it began, and the ore it took to be in them. */
   rooms: number;
+  hold?: number;
 }
 
 /**
  * What the forecast has to say before it starts a fight, from -1, lost without doing any harm, to 1, won without a
  * scratch. Whoever is about to lose the race takes more of a risk, and so does whoever is shot at.
  */
-const LEAST = { ore: 0.2, scarce: 0, raid: 0.5, lead: 0.1, late: -0.5, answer: -0.2 };
+const LEAST = { ore: 0.2, scarce: 0, lead: 0.1, late: -0.5, answer: -0.2 };
 /** Whoever runs does not turn round for this long. The odds may look good again, but it has just lost too much. */
 const RUNS = 600;
 /** Below this a fight is hopeless. It asks that in its first looks only: whoever doubts every even fight loses it. */
 const HOPELESS = -0.8;
 const FIRST = 3;
-/** Share of its ship it risks before it breaks off. */
-const RISKS = 0.4;
 /** Ticks one fight lasts at most, and the peace after one that went well and one that did not. */
 const LASTS = 1800;
 const PEACE = { won: 3600, over: 2400 };
 /** Steel it wants in its storage rooms before it starts anything, on top of what the guns have loaded. */
 export const AMMO = 40;
-/** A raid is for this many storage rooms and what falls out of them, not for finishing somebody off. */
-const LOOT = 2;
 /** Damage a second of its own guns from which it thinks of raids: two guns and the beam it began with. */
 export const STRONG = 40;
 /** Seconds of flight to somebody it goes for that it sees, and to where it last saw somebody who has to be stopped. */
@@ -85,6 +83,8 @@ const MOST = 4;
 const comingRound = ({ modules }: Survey['ship']) =>
   Object.values(modules).some((m) => m.status.blockers.some((b) => b.code === 'rockInWay' || b.code === 'shipInWay'));
 
+/** What falls out of a ship drifts about as far as this. */
+const SPREAD = 60 * CELL;
 /** Without any harm done for this long an attack is no use. */
 const VAIN = 400;
 
@@ -118,7 +118,7 @@ export const inTheOpen = (view: View, id: number) => {
 };
 
 /** How it would go if it fought around a ship with everything that is near, and against whom. */
-interface Outlook extends Forecast {
+export interface Outlook extends Forecast {
   foes: Foe[];
 }
 /** What its own guns look like when some of them have nothing to shoot with. */
@@ -215,11 +215,20 @@ export function war(s: Survey): Command[] {
 }
 
 type Fighter = NonNullable<Survey['guard']>;
+/** After a raid: what there may be left in the rooms that still stand, by what fell out of the others. */
+function count({ view, mind }: Survey, { rooms, hold = 0 }: War, target: RivalShipView) {
+  const now = Object.values(target.modules).filter((m) => m.type === 'storage').length;
+  if (now >= rooms) return;
+  const out = Object.values(view.piles).reduce((n, p) => (far(p, target) < SPREAD ? n + p.n * oreOfGood(p.good) : n), 0);
+  // Some of that may be aboard already, so it takes no less than half of what it thought at first.
+  mind.hauls[target.owner] = { tick: view.tick, left: Math.round(now * Math.max(out / (rooms - now), hold / rooms / 2)) };
+}
 function lead(s: Survey, war: War, fighter: Fighter): Command[] {
   const { view, mind, id } = s;
   const own = war.ship === fighter.id ? fighter : null;
   const target = view.ships[war.target];
   const end = (peace: number): Command[] => {
+    if (target && !target.own) count(s, war, target);
     mind.war = null;
     mind.peace = view.tick + peace;
     return own && own.ship.route[0]?.kind === 'attack' ? [{ type: 'stop', ship: own.id }] : [];
@@ -279,6 +288,7 @@ function start(s: Survey, fighter: Fighter): Command[] {
   const { view, mind, id, ship } = s;
   const { tick, corps, seat, rocks } = view;
   const begin = (target: number, why: War['why']) => {
+    const aim = view.ships[target];
     mind.war = {
       ship: fighter.id,
       target,
@@ -292,6 +302,7 @@ function start(s: Survey, fighter: Fighter): Command[] {
       bad: 0,
       foes: 0,
       rooms: Object.values(view.ships[target]?.modules ?? {}).filter((m) => m.type === 'storage').length,
+      hold: aim && !aim.own ? Math.round(aboard(s, target, aim)) : 0,
     };
     // The rock it was at is still good afterwards.
     if (fighter.id === id) mind.errand = { kind: 'idle', target: 0, since: tick };
@@ -324,11 +335,14 @@ function start(s: Survey, fighter: Fighter): Command[] {
         reasons.push({ why: 'lead', least: daring(view, them.owner), worth: 2 });
       const dug = digs(them);
       if (dug) reasons.push({ why: 'ore', least: dug === 'scarce' ? LEAST.scarce : LEAST.ore, worth: 1 });
-      // Weaker, full of goods and out in the open. Rather somebody who does well than somebody who has nothing.
-      if (strong && Object.values(them.modules).some((m) => m.type === 'storage')) reasons.push({ why: 'raid', least: LEAST.raid, worth: 0.4 + progress(corps[them.owner]) / 4 });
     }
-    if (!reasons.length) continue;
-    const { score } = outlook(s, them, fighter.ship);
+    const robs = can && strong && Object.values(them.modules).some((m) => m.type === 'storage');
+    if (!reasons.length && !robs) continue;
+    const guess = outlook(s, them, fighter.ship);
+    const { score } = guess;
+    // Goods are worth a fight as long as its own work would not bring more in the same time.
+    const net = robs ? raid(s, other, them, fighter.ship, guess, fighter.id === id).net : 0;
+    if (net > 0) reasons.push({ why: 'raid', least: -1, worth: Math.min(0.9, 0.4 + net / 2000) });
     for (const { why, least, worth } of reasons)
       if (score >= least && worth + score / 2 > best.worth) Object.assign(best, { target: other, why, worth: worth + score / 2 });
   }

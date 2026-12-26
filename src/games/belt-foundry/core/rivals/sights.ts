@@ -1,5 +1,5 @@
 import { MODULES, type ModuleDef, type RivalShipView, type View } from '../../shared';
-import { FRONTS, shipWith } from './design';
+import { FRONTS, oreOf, shipWith } from './design';
 import { foresee, type Look } from './foresee';
 import type { Mind } from './survey';
 
@@ -43,9 +43,19 @@ function armsOf(ship: RivalShipView): { guns: number; all: number } {
   return { guns, all };
 }
 
+/** The most it has seen of each ship, in ore. That is how it knows that something of it is missing. */
+function measure({ ships }: View, { sizes }: Mind) {
+  for (const [id, ship] of Object.entries(ships))
+    if (!ship.own && !ship.derelict) sizes[Number(id)] = Math.max(sizes[Number(id)] ?? 0, Math.round(oreOf(Object.values(ship.modules))));
+  const ids = Object.keys(sizes).map(Number);
+  // Ships get their numbers in turn, so the lowest one is the oldest.
+  if (ids.length > KEEPS) delete sizes[Math.min(...ids)];
+}
+
 /** Takes in the armed ships in sight, and thinks about one of them a little: what would it take to beat that? */
 export function look(view: View, mind: Mind) {
   const { tick, ships } = view;
+  measure(view, mind);
   const list = Object.entries(ships).flatMap(([id, ship]) => {
     if (ship.own || ship.derelict) return [];
     const { guns, all } = armsOf(ship);

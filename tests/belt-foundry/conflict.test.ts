@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CELL, RAW, type Command, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
+import { CELL, PROJECT, RAW, type Command, type Placed, type RivalShipView, type Stock } from '../../src/games/belt-foundry/shared';
 import { inventory } from '../../src/games/belt-foundry/core/audit';
 import { pour } from '../../src/games/belt-foundry/core/bag';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
 import { cargoOf, partCentre } from '../../src/games/belt-foundry/core/hull';
 import { decide, newMind, type Mind } from '../../src/games/belt-foundry/core/rivals';
 import { foresee } from '../../src/games/belt-foundry/core/rivals/foresee';
-import { AMMO } from '../../src/games/belt-foundry/core/rivals/war';
+import { survey } from '../../src/games/belt-foundry/core/rivals/survey';
+import { AMMO, outlook } from '../../src/games/belt-foundry/core/rivals/war';
+import { raid, threat } from '../../src/games/belt-foundry/core/rivals/worth';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import * as first from '../../src/games/belt-foundry/core/rivals/first/growth';
 import { shipWith } from '../../src/games/belt-foundry/core/rivals/design';
@@ -168,6 +170,45 @@ describe('a rival that meets somebody', () => {
     // It does not come back for more at once, and its bots fetch what fell out.
     expect(mind().peace).toBeGreaterThan(state.tick + 3000);
     scene.until(() => state.corps[0].bots.some((x) => x.job?.task === 'collect' && x.n > 0 && x.good! >= RAW.length), 1200);
+  });
+
+  it('finds a second raid worth less than the first, until there is something aboard again', () => {
+    const { state, a, b, mind } = meeting(TWO_GUNS, theirs(9), { open: true });
+    const worth = (left: number | null, ago = 0) => {
+      const view = viewFor(state, 0);
+      const s = survey(view, { ...structuredClone(mind()), hauls: left === null ? {} : { 1: { tick: state.tick - ago, left } } })!;
+      const them = view.ships[b.id] as RivalShipView;
+      return raid(s, b.id, them, s.ship, outlook(s, them, s.ship), true);
+    };
+    expect(mind().ship === a.id || !mind().ship).toBe(true);
+    const first = worth(null);
+    const again = worth(20);
+    expect(first.net).toBeGreaterThan(0);
+    expect(again.loot).toBeLessThan(first.loot / 2);
+    // Between two companies whatever the other one loses still helps, but far less than at first.
+    expect(again.net).toBeLessThan(first.net / 3);
+    // Two drills have brought in enough after ten minutes, and nobody is safe for ever.
+    expect(worth(20, 1200).loot).toBeGreaterThan(again.loot);
+    expect(worth(20, 6000).net).toBeGreaterThan(first.net * 0.9);
+  });
+  it('counts ore that somebody else loses by how near the end they are, and by how many are in the race', () => {
+    const { state, mind } = meeting(TWO_GUNS, theirs(9), { open: true });
+    // What one ore that company 1 loses is worth to company 0, in ore of its own.
+    const worth = (...parts: number[]) => {
+      const view = structuredClone(viewFor(state, 0));
+      parts.forEach((n, seat) => {
+        view.corps[seat] ??= structuredClone(view.corps[1]);
+        PROJECT.forEach((type, i) => Object.assign(view.corps[seat].project[type], { installed: 100 * Math.max(0, Math.min(1, n - i)), needed: 100 }));
+      });
+      return threat(survey(view, structuredClone(mind()))!, 1, 1);
+    };
+    // Between two it is as good as ore of its own, and between four equal ones a third of that.
+    expect(worth(1, 1)).toBeCloseTo(1, 1);
+    expect(worth(1, 1, 1, 1)).toBeCloseTo(1 / 3, 1);
+    // To rob the last one hardly helps, and to stop somebody near the end is worth more than any ore of its own.
+    expect(worth(2, 0, 2, 2)).toBeLessThan(0.2);
+    expect(worth(1, PROJECT.length - 0.5, 1, 1)).toBeGreaterThan(3);
+    expect(worth(1, 3, 1, 1)).toBeGreaterThan(worth(1, 2, 1, 1));
   });
 
   it('waits outside for somebody who is well ahead and sits at home, wherever the edge of that is, but not for ever', () => {
