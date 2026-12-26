@@ -2,6 +2,8 @@ import {
   MODULES,
   boxOf,
   progressAt,
+  quiet,
+  reasonsOf,
   toRadians,
   type ModuleType,
   type OwnModuleView,
@@ -241,14 +243,14 @@ export const NEAR = 15;
 
 /** What a stopped machine looks like. The sign that names the reason comes on top, see `signs.ts`. */
 function signals(c: Pen, m: OwnModuleView, d: ReturnType<typeof drive>, w: number, h: number, tick: number) {
-  const reasons = m.status.blockers;
+  const reasons = reasonsOf(m);
   const has = (code: (typeof reasons)[number]['code']) => reasons.some((b) => b.code === code);
   // Keep the metal and the physical inventory visible under a stopped circuit.
   if (!m.on || has('off')) {
     box(c, 6, 6, w - 12, h - 12, '#09152297', 6);
     box(c, w - 45, 12, 34, 16, ink, 5);
     box(c, w - 43, 14, 12, 12, coral, 3);
-  } else if (m.status.state === 'blocked' && m.health >= 30) {
+  } else if (!reasons.every(quiet) && m.health >= 30) {
     box(c, 6, 6, w - 12, h - 12, '#0b182b5d', 6);
   }
   if (m.ready && m.ready > tick && MODULES[m.type].weapon) {

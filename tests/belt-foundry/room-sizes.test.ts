@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
   BUILDABLE,
+  GOODS,
   MODULES,
   MODULE_TYPES,
   OLD_ROOMS,
@@ -12,9 +15,11 @@ import {
   doorsOf,
   inspect,
   spotIn,
+  type Good,
   type ModuleType,
   type OwnShipView,
   type Placed,
+  type Stock,
 } from '../../src/games/belt-foundry/shared';
 import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
@@ -22,9 +27,11 @@ import { partCentre } from '../../src/games/belt-foundry/core/hull';
 import { newMind } from '../../src/games/belt-foundry/core/rivals';
 import { survey } from '../../src/games/belt-foundry/core/rivals/survey';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
+import { put } from '../../src/games/belt-foundry/core/store';
+import { RULES_VERSION } from '../../src/games/belt-foundry/core/rules';
 import { step } from '../../src/games/belt-foundry/core/step';
-import { Authority, RULES } from '../../src/games/belt-foundry/net/authority';
-import { MemoryStore } from '../../src/games/belt-foundry/net/store';
+import { Authority, RULES, goesBack } from '../../src/games/belt-foundry/net/authority';
+import { MemoryStore, type Checkpoint, type Entry, type Slot } from '../../src/games/belt-foundry/net/store';
 import { Plan, intended, layOver, placed, suggested, validate, type Piece } from '../../src/games/belt-foundry/ui/plan';
 import { readDesign, writeDesign } from '../../src/games/belt-foundry/ui/designs';
 import { Scene, UNARMED, at } from './scene';
@@ -132,6 +139,67 @@ it('opens a match from before with every room as large as it was, and goes on as
   const mark = (await store.load(state.match))!.checkpoint!.rules;
   const [schema] = RULES.split('.');
   for (const known of [mark, mark.replace('b.', '.')]) expect(known.startsWith(schema + '.')).toBe(false);
+});
+
+it('takes every match from before the new sizes for an old one', () => {
+  // As long as these sizes are not released, both numbers move together. The release fixes the number here for good.
+  for (const [, { until }] of OLD) expect(until).toBe(RULES_VERSION - 1);
+});
+
+it('goes on with a match that 0.15.3 saved, and takes no room, goods or money from it', async () => {
+  // Written by that version itself: a Fabricator III at work and one with half its parts, a ship that is only begun, offers
+  // at the exchange, and two orders after the last full copy.
+  const row = JSON.parse(gunzipSync(readFileSync(new URL('./saves/0.15.3.json.gz', import.meta.url))).toString()) as { slot: Slot; checkpoint: Checkpoint; journal: Entry[] };
+  const { slot, checkpoint, journal } = row;
+  expect(checkpoint.rules).toBe('10.21');
+  expect(journal.filter((e) => e.action)).toHaveLength(2);
+  const store = new MemoryStore();
+  await store.commit(slot.match, { slot, checkpoint });
+  await store.commit(slot.match, { journal });
+  // Under other rules those two orders might lead somewhere else, so it goes back to the copy, a few seconds.
+  expect(goesBack(row)).toBe(journal.at(-1)!.tick - checkpoint.tick);
+  const authority = await Authority.restore(store, slot.match);
+  const { state } = authority;
+  expect(state.tick).toBe(checkpoint.tick);
+  expect(authority.next(0)).toBe(1);
+  // Word for word what was saved, but for the name of that one room.
+  expect(asBefore(state)).toBe(checkpoint.state);
+  expect(problems(state)).toEqual([]);
+  const [works, yard, site] = state.hulls.slice(1);
+  const third = works.parts.find((p) => p.type === 'oldFab3')!;
+  expect(third.fab!.left).toBeGreaterThan(0);
+  const half = yard.ghosts.find((g) => g.type === 'oldFab3')!;
+  expect(half.made.some(Boolean)).toBe(true);
+  expect(site.foundation).toBe(true);
+
+  const before = [works, yard, site].map((h) => rooms(h));
+  const made = new Map([yard, site].flatMap((h) => h.ghosts.map((g) => [g.id, [...g.made]])));
+  const produced = [...state.ledger.produced];
+  const money = JSON.stringify(state.accounts[0].cash);
+  for (let i = 0; i < 900; i++) {
+    authority.tick();
+    for (const ghost of [yard, site].flatMap((h) => h.ghosts)) ghost.made.forEach((n, g) => expect(n).toBeGreaterThanOrEqual(made.get(ghost.id)![g]));
+  }
+  expect(problems(state)).toEqual([]);
+  expect(JSON.stringify(state.accounts[0].cash)).toBe(money);
+  [works, yard, site].forEach((h, i) => expect(rooms(h)).toEqual(expect.arrayContaining(before[i])));
+  const radar = GOODS.indexOf('radar');
+  expect(state.ledger.produced[radar]).toBeGreaterThan(produced[radar]);
+  // What the other one still lacks is counted at the former price, and then it stands there in its former size.
+  const rest = MODULES.oldFab3.bom as Stock;
+  for (const [good, n] of Object.entries(rest) as [Good, number][]) {
+    const g = GOODS.indexOf(good),
+      lack = n - half.made[g];
+    let left = lack;
+    for (const part of yard.parts) if (left && part.store) left -= put(part, g, left);
+    expect(left).toBe(0);
+    state.ledger.start[g] += lack;
+  }
+  for (let i = 0; i < 3000 && yard.ghosts.length; i++) authority.tick();
+  expect(yard.parts.find((p) => p.id === half.id)).toMatchObject({ type: 'oldFab3', x: half.x, y: half.y });
+  expect(problems(state)).toEqual([]);
+  await authority.flush(true);
+  expect(hashOf((await Authority.restore(store, slot.match)).state)).toBe(hashOf(state));
 });
 
 it('leaves a match of these rules alone', async () => {

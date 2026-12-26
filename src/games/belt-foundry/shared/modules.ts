@@ -634,7 +634,7 @@ export const MODULE_TYPES = Object.keys(catalogue) as ModuleType[];
  * that knew it at its old size. Saved matches are put right as they are opened, see `keepSizes`.
  */
 export const OLD_ROOMS: Readonly<Partial<Record<ModuleType, { now: ModuleType; until: number }>>> = {
-  oldFab3: { now: 'fab3', until: 20 },
+  oldFab3: { now: 'fab3', until: 22 },
 };
 export const isOld = (type: ModuleType) => !!OLD_ROOMS[type];
 /** The same room as it is built today. */

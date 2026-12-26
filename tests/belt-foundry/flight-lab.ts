@@ -41,6 +41,25 @@ export const SHIPS: Record<string, { modules: readonly Placed[]; load?: number; 
   'large and small': { modules: [...open, { type: 'largeThruster', x: -9, y: -1, rot: 2 }] },
   'large sideways': { modules: [...grown, { type: 'largeThruster', x: 2, y: 2, rot: 1 }] },
 };
+/**
+ * Ships that flew round a point for ever up to 0.15.2. Most have a heavy room far to one side of a big thruster:
+ * pushed straight ahead they turn, and what holds against that pushes them aside.
+ */
+export const LOPSIDED: Record<string, { modules: readonly Placed[]; load?: number }> = {
+  'warp core below': { modules: [...large, { type: 'warpCore', x: -7, y: 6, rot: 0 }] },
+  'warp core below, loaded': { modules: [...large, { type: 'warpCore', x: -7, y: 6, rot: 0 }], load: 1 },
+  'warp core above': { modules: [...large, { type: 'warpCore', x: -7, y: -8, rot: 0 }] },
+  'warp core above, loaded': { modules: [...large, { type: 'warpCore', x: -7, y: -8, rot: 0 }], load: 1 },
+  'manifold below, loaded': { modules: [...large, { type: 'manifold', x: -8, y: 6, rot: 0 }], load: 1 },
+  // This one is in balance, but it turns so slowly that a point beside it stayed beside it.
+  'slow to turn, loaded': {
+    modules: [...large, { type: 'storage', x: 2, y: 5, rot: 0 }, { type: 'fab3', x: -8, y: 5, rot: 0 }, { type: 'fab3', x: -7, y: -8, rot: 0 }],
+    load: 1,
+  },
+  'both, with small thrusters': {
+    modules: [...open, { type: 'largeThruster', x: -9, y: -1, rot: 2 }, { type: 'warpCore', x: -7, y: 6, rot: 0 }, { type: 'manifold', x: 2, y: 4, rot: 0 }],
+  },
+};
 
 export interface Leg {
   /** Cells from where it starts, and the heading asked for, in degrees. */
@@ -52,7 +71,7 @@ const ready = new Map<string, string>();
 export function still(kind: string): { state: State; hull: Hull } {
   let saved = ready.get(kind);
   if (!saved) {
-    const { modules, load } = SHIPS[kind];
+    const { modules, load } = SHIPS[kind] ?? LOPSIDED[kind];
     const state = newMatch({ match: 'flight', seed: 3, practice: false, players: [{ name: 'P', human: true }] });
     Object.assign(state, { rocks: [], arrivals: [], hulls: [] });
     for (const corp of state.corps) corp.finds = [];
@@ -97,7 +116,7 @@ const inTurn = (deg: number) => Math.round((((deg % 360) + 360) % 360) * (TURN /
 
 export function settle(kind: string, legs: readonly Leg[], { most = 120, trace = false } = {}): Flight & { passed: number[] } {
   const { state, hull } = still(kind);
-  const poor = SHIPS[kind].poor;
+  const poor = SHIPS[kind]?.poor;
   const goals = legs.map((l) => ({ x: Math.round(l.x * CELL), y: 300 * CELL + Math.round(l.y * CELL), heading: l.deg === null ? null : inTurn(l.deg) }));
   goals.forEach((g, i) => {
     const answer = perform(state, 0, { type: 'move', ship: hull.id, ...g, queue: i > 0 });

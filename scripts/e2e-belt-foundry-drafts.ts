@@ -66,7 +66,7 @@ try {
   assert.deepEqual(await pieces(p), invalid);
   assert(await action(p, 'apply').isDisabled());
   await key('materials');
-  await key('resetPlan');
+  await tap(p, 'resetPlan', '.panels');
   await key('yes');
   assert.deepEqual(await pieces(p), baseline);
   // Rotating a square reactor is a free refit that must keep ID and location.

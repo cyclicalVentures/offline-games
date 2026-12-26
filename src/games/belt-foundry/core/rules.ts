@@ -8,6 +8,8 @@ import { CELL, CREDIT, ticks, type MadeGood, type RawGood, type Stock } from '..
 // Bots
 /** Ticks to pick up or put down a load. */
 export const HANDLE = 4;
+/** How long a bot keeps what it carries when the way is missing on a ship that is still being built, and how often it looks. */
+export const NO_WAY = { most: ticks(20), again: 5 };
 /** World units a bot flies outside in a second, on top of the speed of the ship it goes to. */
 export const FLIGHT = 9 * CELL;
 /** A leg outside is aimed again after this long, because ships move. */
@@ -215,4 +217,4 @@ export const CONTRACTS = {
 };
 
 /** Bump with any change that makes the same commands lead to another match. */
-export const RULES_VERSION = 21;
+export const RULES_VERSION = 23;

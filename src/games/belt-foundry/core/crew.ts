@@ -20,8 +20,8 @@ import { cellUnder, find, goTo, halt, restSpot, timeTo, waysIn, worldOf } from '
 import { hasInputs } from './industry';
 import { needsOf, type Need } from './needs';
 import { drop } from './rocks';
-import { AGEING, BATCHES_KEPT, HANDLE, MENDED_AT_ONCE, MENDING, PATIENCE } from './rules';
-import { crewOf, fewest, staffScore, vital } from './staff';
+import { AGEING, BATCHES_KEPT, HANDLE, MENDED_AT_ONCE, MENDING, NO_WAY, PATIENCE } from './rules';
+import { crewOf, fewest, inFight, staffScore, vital } from './staff';
 import { accepts, put, roomFor, stackOf, take } from './store';
 import type { Act, Bot, Corp, Hull, Job, Part, Spot, State, Transfer } from './state';
 import { notify } from './notices';
@@ -83,7 +83,13 @@ function act(state: State, corp: Corp, bot: Bot) {
   if (job.step === 'toTarget') {
     if (!wanted(state, bot, job)) return reroute(state, corp, bot);
     const went = goTo(state, bot, job.to, targetSpot(state, bot, job));
-    if (went === 'stuck') return reroute(state, corp, bot);
+    if (went === 'stuck') {
+      if (!mayOpen(state, bot, job)) return reroute(state, corp, bot);
+      job.noWay ??= state.tick;
+      bot.due = state.tick + NO_WAY.again;
+      return;
+    }
+    delete job.noWay;
     if (went === 'there') {
       job.step = 'working';
       bot.due = state.tick + (job.task === 'operate' ? 20 : HANDLE);
@@ -285,6 +291,20 @@ export function heal(state: State, job: Job) {
 }
 
 // --- When a plan does not work out ---
+
+/**
+ * Whether a way that is missing now may still come. Rooms are not always finished in the order in which they hang
+ * together, so a corridor can stand for a moment before the one that joins it to the ship. Nobody waits in a fight.
+ */
+function mayOpen(state: State, bot: Bot, job: Job): boolean {
+  if (!bot.n && !bot.packet) return false;
+  if (job.noWay !== undefined && state.tick - job.noWay >= NO_WAY.most) return false;
+  const ids = [bot.at.on === 'hull' ? bot.at.hull : null, job.to !== 'depot' && 'hull' in job.to ? job.to.hull : null];
+  const ships = ids.flatMap((id) => (id === null ? [] : (hullOf(state, id) ?? [])));
+  const home = hullOf(state, bot.home);
+  if ([...ships, ...(home ? [home] : [])].some((hull) => inFight(state, hull))) return false;
+  return ships.some((hull) => hull.ghosts.length);
+}
 
 /** Nothing in its hands: it is free again at once. */
 function quit(state: State, bot: Bot) {

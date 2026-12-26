@@ -365,7 +365,7 @@ const parts: Record<string, () => Promise<void>> = {
         await tap(p, 'part:corridor');
         const f = await fingers(p);
         await tap(p, 'outGrid');
-        await f.drag(await grid(p, -8 - i, -5), await grid(p, -7 - i, -5));
+        await f.paint(await grid(p, -8 - i, -5), await grid(p, -7 - i, -5));
         await tap(p, 'clearTool');
         assert(await key(p, 'apply').isDisabled(), 'a loose piece cannot be built');
         await keep(p, NAMES[i] + ' bad');
