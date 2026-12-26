@@ -3,7 +3,7 @@ import { CELL, TURN, addStock, coreBill, coreOf, stockInReach, type BeltSession,
 import { inventory, problems } from '../../src/games/belt-foundry/core/audit';
 import { bag, pour } from '../../src/games/belt-foundry/core/bag';
 import { assemble } from '../../src/games/belt-foundry/core/match';
-import { GROWTH } from '../../src/games/belt-foundry/core/rivals/growth';
+import { GROWTH } from '../../src/games/belt-foundry/core/rivals/first/growth';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { State } from '../../src/games/belt-foundry/core/state';
 import type { Authority } from '../../src/games/belt-foundry/net/authority';

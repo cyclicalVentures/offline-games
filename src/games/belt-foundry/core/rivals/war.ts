@@ -48,6 +48,8 @@ export interface War {
  * scratch. Whoever is about to lose the race takes more of a risk, and so does whoever is shot at.
  */
 const LEAST = { ore: 0.2, scarce: 0, raid: 0.5, lead: 0.1, late: -0.5, answer: -0.2 };
+/** Whoever runs does not turn round for this long. The odds may look good again, but it has just lost too much. */
+const RUNS = 600;
 /** Below this a fight is hopeless. It asks that in its first looks only: whoever doubts every even fight loses it. */
 const HOPELESS = -0.8;
 const FIRST = 3;
@@ -243,7 +245,7 @@ function lead(s: Survey, war: War, fighter: Fighter): Command[] {
   }
   if (war.bad >= 2 || healthOf(own.ship) < war.health * (1 - RISKS)) {
     end(PEACE.over);
-    if (own.id === id) mind.errand = { kind: 'home', target: 0, since: view.tick };
+    if (own.id === id) Object.assign(mind, { errand: { kind: 'home', target: 0, since: view.tick }, fled: view.tick });
     return [homeward(s, own.id)];
   }
   const left = guess.foes.reduce((n, { ship }) => n + healthOf(ship), 0);
@@ -298,6 +300,7 @@ function start(s: Survey, fighter: Fighter): Command[] {
   if (!armed(fighter.ship) || corps[seat].truce !== null || isProtected(view.map, fighter.ship)) return [];
   // It starts nothing with a ship that is hurt or out of steel. Whoever is shot at cannot choose.
   const can = ready(s, fighter.ship);
+  const runs = fighter.id === id && tick - mind.fled < RUNS;
   const strong = firepower(fighter.ship) >= STRONG && Object.values(fighter.ship.modules).some((m) => defOf(m.type).shield);
   const goal = mind.errand.kind === 'mine' ? rocks[mind.errand.target] : undefined;
   const few = (g: Good) => s.wants[g] && Object.values(rocks).filter((r) => r.ores.includes(g)).length <= FEW;
@@ -315,7 +318,7 @@ function start(s: Survey, fighter: Fighter): Command[] {
     .slice(0, MOST);
   for (const { id: other, ship: them } of near) {
     const reasons: { why: War['why']; least: number; worth: number }[] = [];
-    if (inFeud(s, them.owner, 150) && far(them, ship) < TOGETHER && armed(them)) reasons.push({ why: 'answer', least: LEAST.answer, worth: 3 });
+    if (!runs && inFeud(s, them.owner, 150) && far(them, ship) < TOGETHER && armed(them)) reasons.push({ why: 'answer', least: LEAST.answer, worth: 3 });
     if (can) {
       if (ahead(view, them.owner) && Object.values(them.modules).some((m) => isProject(m.type)))
         reasons.push({ why: 'lead', least: daring(view, them.owner), worth: 2 });

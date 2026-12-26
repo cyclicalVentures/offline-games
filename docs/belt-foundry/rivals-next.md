@@ -202,6 +202,8 @@ Each company has one count of orders in `mind`. It fills by one every so many ti
 
 **What switching rooms in a fight is worth.** The game itself sends bots to guns and shields first. Duels 11001 to 11024, both ways round, without those orders against with them: light ship 9 to 39, heavy ship 20 to 26, second ship 21 to 26. So it counts for light ships, and no difference is shown for the others.
 
+**Shields and guns first in the queue.** Same duels, both with 15 a minute, shields and guns first against rooms in the order they were built: heavy ship 33 to 15 (share 69%, 60 to 79), light ship 24 to 23 (51%, 44 to 58), second ship 25 to 23 (52%, 46 to 58). Kept. Without any limit a light ship still does better than with one: 32 to 15 (68%, 55 to 80).
+
 ## Why nobody shoots at a company that is about to win
 
 Two new ones, seeds 10041 to 10052, no limit on orders. Counted is every look (one in 2 seconds) at which the other one has two or more warp parts, can be shot at, and is within 150 cells: 1190 looks.
@@ -218,3 +220,43 @@ Two new ones, seeds 10041 to 10052, no limit on orders. Counted is every look (o
 | Has no ship, or would begin now | 9 |
 
 Farther away it is mostly the steel, the peace after the last fight, and that it does not see the other one. Fights that begin often end because 40 seconds went by without harm.
+
+## Four companies
+
+The map of `9b881c0`, rules of 0.15.3 with 13b7d8d, seeds 10041 to 10048, 8 matches a column, who sits where goes round. `n` is a new one. `P` is the rival of 0.13.0 that never picks a fight.
+
+| | nnnn, any number | nnnn, 15 a minute | Pnnn, any number | Pnnn, 15 a minute |
+| --- | --- | --- | --- | --- |
+| Shortest, half, longest | 30:09, 31:55, 38:07 | 31:22, 32:52, 36:00 | 29:00, 31:37, 33:00 | 28:04, 33:30, 36:30 |
+| Under 30, over 45, no winner | 0, 0, 0 | 0, 0, 0 | 1, 0, 0 | 1, 0, 0 |
+| Wins by seat | 0, 2, 2, 4 | 4, 1, 1, 2 | 2, 3, 3, 0 | 3, 3, 2, 0 |
+| Orders, a company and minute | 21.1 | 12.1 | 21.5 | 12.0 |
+| Most orders waiting at once | – | 20 | – | 20 |
+| Longest wait: attack, mine, stop | – | 2 s | – | 2 s |
+| Longest wait: move | – | 14 s | – | 2 s |
+| Longest wait: design, rooms on or off or first | – | 72 s, 68 s | – | 104 s, 72 s |
+| Longest wait: recipe, storage filter | – | 184 s, 214 s | – | 156 s, 126 s |
+| Fights with shots a match, matches without | 2.2, 1 | 1.8, 1 | 2.5, 0 | 2.5, 1 |
+| Rooms lost a match | 28 | 16 | 19 | 14 |
+
+15 a minute against any number on the same seeds: 0.8 minutes longer (0.5 shorter to 2.0 longer), fights 0.5 fewer (2.3 fewer to 1.3 more) for nnnn and the same for Pnnn (1.1 either way). No difference is shown with so few matches.
+
+**Standstills.** Seven in these 32 matches, six of 2.5 to 6 minutes or of `P`, and one of a new rival for 19 minutes: seed 10043, seat 3. A fight had cut the way to its engines, and it had not one unit of steel for the missing corridors. Now it puts off everything else that is planned after 30 seconds like that and takes armor apart.
+
+## A company that picks no fights
+
+`P` stands for somebody careful, not for a person. It begins with the light beam that everybody has. After 11 to 21 minutes it has one cannon and a shield, because it saw armed ships, but it only ever shoots back. An earlier note called it unarmed, which is wrong for 9 of the 16 attacks on it in the table below.
+
+The same 8 seeds, 15 a minute, once as in `140280a` and once with a study in which no rival can aim at it:
+
+| `P` | attacked like everybody | nobody aims at it |
+| --- | --- | --- |
+| Won of 8, 2 would be its share | 0 | 1 |
+| Attacks a match | 2.0 | 0 |
+| Fights among the other three, a match | 0.5 | 1.2 |
+| Rooms lost a match | 11.2 | 0 |
+| Parts of the project at the end | 0 0 0 0 0 1 1 1 | 0 0 0 2 2 2 2 3 |
+| All it owns after 20 and 30 minutes, in ore | 1086, 1134 | 1104, 1282 |
+| The same for the others | 1205, 1469 | 1227, 1482 |
+
+It is a tenth behind before anybody attacks it, so its planning is the larger reason. The attacks cost it about 150 ore and one part of the project. It had the attacker in sight for 32 seconds or more before each first shot.
