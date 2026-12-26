@@ -17,7 +17,10 @@ What changed in how Belt Foundry is held, touched and read after 0.10.0. The rul
 
 Since 0.15.0 every part can be painted, not only corridors and plating.
 
-- Choose a part. A tap lays one. A drag lays one after the other along the way of the finger, edge to edge and turned as chosen, without holes however quick it is.
+- Choose a part. **A tap lays one. A drag moves the view**, with a part in the hand as without one.
+- **Hold still for a third of a second, then drag, to paint.** A gold ring around the finger says that it paints now, and an Android phone gives a short buzz. The parts lie one after the other along the way of the finger, edge to edge and turned as chosen, without holes however quick it is.
+- Lifting the finger ends it. The next drag moves the view again, there is no switch that stays on.
+- A finger that moved before the ring came stays a drag, also when it rests later. A second finger, another app, a lost touch or turning the phone ends everything, and nothing is laid.
 - Places that are taken, outside of the grid, or in front of a nozzle, a muzzle or an airlock are left out and shown in red. If nothing at all fits, the line below says why.
 - That line also counts what the stroke lays, what it takes, and what nobody owns yet.
 - One stroke is one step of Undo. Nothing is spent before Apply.
@@ -35,6 +38,8 @@ Since 0.15.0 every part can be painted, not only corridors and plating.
 `scripts/e2e-belt-foundry-paint.ts` checks painting and selecting, and `scripts/e2e-belt-foundry-drag.ts` the rest, at 844 × 390 and 568 × 320. The fingers are touch points sent to the browser itself, so it makes the pointer events and decides where they go. In WebKit these touch points never scroll a page and never make a click. The script therefore imitates the moment at which a browser takes a finger away for scrolling. A real iPhone may be quicker to do so than the script.
 
 ## Hold it sideways
+
+**When the ship changes while you draw.** Rooms get shot off, plans are cancelled, or an order arrives after its answer got lost. The builder then goes on from the ship as it is now and keeps what you changed: rooms you added, moved or took away. A room that is gone from the ship does not come back, and one that you already ordered is not ordered twice. The line under the title says "Ship changed · your draft is kept". Looking at the ship and going back stores no draft. If there is a draft but nothing to undo, for example after a reload, **Reset draft** is in the bottom bar in the place of Undo.
 
 An upright phone shows a turning phone and "Turn your phone sideways" over the whole game, in the menus too. The game behind it stays as it is: open panels, half typed numbers, the draft in the builder and a match that is running. Turned back, everything is where it was. An open keyboard does not count as an upright phone. The game picker, its Wi-Fi lobby and the pairing windows work both ways.
 

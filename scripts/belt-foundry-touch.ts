@@ -7,6 +7,7 @@
  * takes a touch over and so never sends `pointercancel`. `claims` below adds that part. */
 import type { Page } from 'playwright-core';
 import type { Cell } from '../src/games/belt-foundry/shared';
+import { HOLD } from '../src/games/belt-foundry/ui/manipulate';
 
 type Kind = 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel';
 type Dot = Cell & { id: number };
@@ -19,6 +20,14 @@ export interface Fingers {
   down(...at: Cell[]): Promise<void>;
   /** Slides every finger to its new place in small steps. */
   slide(to: Cell | Cell[], steps?: number): Promise<void>;
+  /** Puts a finger down and leaves it there until it paints. */
+  rest(at: Cell): Promise<void>;
+  /** Rests first, and paints from there. */
+  paint(...way: Cell[]): Promise<void>;
+  /** One more finger comes down while the others stay. */
+  join(at: Cell): Promise<void>;
+  /** One finger goes up, by its number, the others stay. */
+  lift(id: number): Promise<void>;
   up(): Promise<void>;
   /** The browser or the phone takes the touch away: a call, a system gesture, scrolling. */
   lose(): Promise<void>;
@@ -92,6 +101,26 @@ export async function fingers(p: Page): Promise<Fingers> {
         else await send('touchMove', dots);
         await wait(12);
       }
+    },
+    async join(at) {
+      const finger = { ...at, id: Math.max(...dots.map((d) => d.id)) + 1 };
+      dots = [...dots, finger];
+      decided = true;
+      await send('touchStart', chromium ? dots : [finger]);
+    },
+    async lift(id) {
+      const gone = dots.filter((d) => d.id === id);
+      dots = dots.filter((d) => d.id !== id);
+      await send('touchEnd', chromium ? dots : gone);
+    },
+    async rest(at) {
+      await hand.down(at);
+      await wait(HOLD + 150);
+    },
+    async paint(first, ...way) {
+      await hand.rest(first);
+      for (const next of way) await hand.slide(next);
+      await hand.up();
     },
     async up() {
       if (!scrolling) await send('touchEnd', chromium ? [] : dots);

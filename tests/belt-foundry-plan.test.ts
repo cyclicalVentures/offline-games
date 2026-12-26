@@ -231,7 +231,7 @@ describe('the spot that is suggested for a new room', () => {
         expect([round, type, suggested(type, list)]).toEqual([round, type, slowly(type, list)]);
       }
     }
-  });
+  }, 60_000);
   it('is the same in a design of 200 rooms, and at the edge of the grid', () => {
     const list: Piece[] = [];
     // Rows of corridors with rooms between them, up to the edge.

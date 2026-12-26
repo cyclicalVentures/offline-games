@@ -14,7 +14,7 @@ export function span(t: ModuleType) {
   const { weapon, shield, thrust, clear } = def(t);
   if (thrust) return `${clear} cells free behind`;
   if (weapon) return `${weapon.range / CELL} cells · ${wide(weapon.arc)}`;
-  return shield ? `covers ${shield.radius / CELL} cells · ${wide(shield.arc)}` : '';
+  return shield ? `front ${wide(shield.arc)} · ${shield.radius / CELL} cells` : '';
 }
 /** Damage a second while it has everything it needs and fires as fast as it can. */
 export const dps = (t: ModuleType) => {
@@ -36,7 +36,7 @@ export function effect(t: ModuleType): string {
   if (drill) return `Reaches ${drill.range / CELL} cells`;
   if (fab) return `Makes ${Object.values(RECIPES).filter((r) => r.tier <= fab.tier).length} kinds of parts`;
   if (sight) return `Sees ${sight / CELL} cells`;
-  return isProject(t) ? 'One of the three that win' : '';
+  return isProject(t) ? 'One of the three warp drive rooms' : '';
 }
 /** What it draws, and when. `short` fits on a card. */
 export function power(t: ModuleType, short = false): string {
@@ -81,7 +81,7 @@ export function statRows(t: ModuleType): [name: string, value: string][] {
     ['Power', power(t) + (store ? ` · holds ${fmt(store)}` : '')],
     ['Crew', crew(t)],
     ['Range', d.weapon && `${d.weapon.range / CELL} cells · turns ${wide(d.weapon.arc)}`],
-    ['Covers', d.shield && `${d.shield.radius / CELL} cells, ${wide(d.shield.arc)} to where it faces`],
+    ['Front edge', d.shield && `${wide(d.shield.arc)}, ${d.shield.radius / CELL} cells out. Open at the sides and behind`],
     ['Reload', d.weapon && !isBeam(t) && `${one(d.weapon.reload)} s`],
     ['Ammunition', d.weapon && (d.weapon.steel ? `${d.weapon.steel} steel a shot · holds ${d.weapon.bin}` : 'None, only energy')],
     ['Sideways', d.thrust && `${d.thrust.side} push, ${Math.round((100 * d.thrust.side) / d.thrust.main)}% of its full push`],

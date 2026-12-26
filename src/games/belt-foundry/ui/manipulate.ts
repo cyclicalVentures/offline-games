@@ -26,6 +26,8 @@ export interface EditorInput {
   pickPart(t: ModuleType, drag: boolean): Piece;
   /** Shows the part that is in the hand around this point of the screen, or puts the picture away. */
   carry(p?: Piece, at?: Point): void;
+  /** Shows around this point of the screen that the finger paints now, or puts that away. */
+  arm(at?: Point): void;
   camera(): void;
 }
 export const brush = (t: ModuleType) => t === 'corridor' || t === 'plating' || t === 'wedge';
@@ -34,6 +36,13 @@ export const brush = (t: ModuleType) => t === 'corridor' || t === 'plating' || t
 export const LIFT = 34;
 /** Rooms smaller than this on the screen disappear below a finger. */
 const HIDDEN = 56;
+/**
+ * With a part in the hand a drag moves the view, like without one. Only a finger that rests this long, in
+ * milliseconds, paints, and only until it is lifted.
+ */
+export const HOLD = 350;
+/** How far a finger or the mouse may tremble, in points of the screen, and still counts as resting. */
+const SLOP = { finger: 9, mouse: 5 };
 /** Width of the border of the grid that moves the view. */
 const EDGE = 18;
 
@@ -41,6 +50,10 @@ type Grab = {
   id: number;
   source: 'list' | 'grid';
   finger: boolean;
+  /** When the hand came down, by the clock of its events. */
+  began: number;
+  /** An event from after the hold has arrived. From here on it is really painting. */
+  sure: boolean;
   /** All points here are points of the screen. */
   start: Point;
   at: Point;
@@ -88,13 +101,16 @@ export function dragGrid(
   let grab: Grab | undefined;
   let rolling = 0;
   let edge = 0;
+  let resting: ReturnType<typeof setTimeout> | undefined;
   /** When the hand last scrolled or dragged something in the list. */
   let quiet = 0;
   const world = (p: Point) => cam.world(local(surface, p));
   function drop() {
     grab = undefined;
     cancelAnimationFrame(edge);
+    clearTimeout(resting);
     edit.carry();
+    edit.arm();
   }
   function cancel() {
     points.clear();
@@ -133,6 +149,8 @@ export function dragGrid(
       id: e.pointerId,
       source,
       finger,
+      began: e.timeStamp,
+      sure: false,
       start: at,
       at,
       doing: 'press',
@@ -159,10 +177,8 @@ export function dragGrid(
       return;
     }
     grab.held = edit.ghost;
-    if (edit.ghost && brush(edit.ghost.type)) {
-      grab.doing = 'paint';
-      paint(grab);
-    } else if (!edit.pan && !edit.ghost) {
+    if (edit.ghost) resting = setTimeout(arm, HOLD);
+    else if (!edit.pan) {
       const room = roomAt(at);
       const { x, y } = world(at);
       grab.held = grab.original = room;
@@ -170,20 +186,51 @@ export function dragGrid(
     }
   }
 
+  const strayed = (g: Grab, x: number, y: number) =>
+    Math.hypot(x - g.start.x, y - g.start.y) >= (g.finger ? SLOP.finger : SLOP.mouse);
+  /** The hand rested long enough. Until it is lifted, it paints. */
+  function arm() {
+    if (grab?.doing !== 'press') return;
+    grab.doing = 'paint';
+    navigator.vibrate?.(12);
+    paint(grab);
+  }
+  /**
+   * A busy phone tells late that a finger was lifted, or has long been on its way. What happened before the hold was
+   * over was no hold, and nothing is painted.
+   */
+  function recheck(g: Grab, e: PointerEvent) {
+    if (g.doing !== 'paint' || g.sure) return;
+    g.sure = true;
+    const early = [...(e.getCoalescedEvents?.() ?? []), e].filter((c) => c.timeStamp < g.began + HOLD);
+    if (!early.length) return;
+    const gone = early.some((c) => strayed(g, c.clientX, c.clientY));
+    if (!gone && e.type !== 'pointerup') return;
+    g.doing = gone ? 'pan' : 'press';
+    edit.arm();
+    edit.show();
+  }
+
+  /** The hand stayed where it was until the hold was over, going by when it moved and not by when the page heard of
+   * it. A browser that does not tell the way in between could make a hold out of a quick swipe. */
+  function overdue(g: Grab, e: PointerEvent) {
+    if (!edit.ghost || g.held !== edit.ghost || !e.getCoalescedEvents) return false;
+    const moved = [...e.getCoalescedEvents(), e].find((c) => strayed(g, c.clientX, c.clientY));
+    return !!moved && moved.timeStamp >= g.began + HOLD;
+  }
+
   /** Decides what a press becomes once it moved far enough. */
   function start(g: Grab) {
     const [dx, dy] = [g.at.x - g.start.x, g.at.y - g.start.y];
-    if (Math.hypot(dx, dy) < (g.finger ? 9 : 5)) return;
+    if (!strayed(g, g.at.x, g.at.y)) return;
+    clearTimeout(resting);
     if (g.source === 'list') {
       // Up or down moves the list. Anything that goes sideways as much takes the part along.
       if (g.finger && (!g.type || Math.abs(dy) > Math.abs(dx) * 1.2)) g.doing = 'scroll';
       else if (g.type) take(g);
     } else if (edit.select) g.doing = g.held ? 'group' : 'frame';
-    else if (edit.ghost) {
-      // From where the finger came down, not from where it was noticed.
-      g.doing = 'paint';
-      paint(g, g.start);
-    } else g.doing = g.held ? 'carry' : 'pan';
+    // A new part in the hand is put down by a tap or painted after a hold. It does not come along.
+    else g.doing = g.held && g.held !== edit.ghost ? 'carry' : 'pan';
     if (g.doing === 'carry' || g.doing === 'group') edge = requestAnimationFrame(follow);
   }
   function take(g: Grab) {
@@ -207,6 +254,14 @@ export function dragGrid(
     }
     const last = g.at;
     g.at = at;
+    recheck(g, e);
+    // A busy phone has not come round to telling that the hold was over. The finger rested long enough all the same.
+    if (g.doing === 'press' && overdue(g, e)) {
+      clearTimeout(resting);
+      g.at = g.start;
+      arm();
+      g.at = at;
+    }
     if (g.doing === 'press') {
       start(g);
       // The list and the picture catch up with the finger at once.
@@ -296,7 +351,9 @@ export function dragGrid(
     }
   }
 
-  function paint(g: Grab, at = g.at) {
+  function paint(g: Grab) {
+    const { at } = g;
+    edit.arm(at);
     if (!inside(surface, at)) {
       g.gap = true;
       return;
@@ -316,6 +373,7 @@ export function dragGrid(
     const g = grab;
     if (!g || g.id !== e.pointerId) return;
     g.at = { x: e.clientX, y: e.clientY };
+    recheck(g, e);
     drop();
     const { held, original } = g;
     if (g.source === 'list' && g.doing !== 'press') quiet = performance.now();
@@ -331,9 +389,9 @@ export function dragGrid(
         const room = roomAt(g.at);
         if (room) edit.toggle(room);
       } else if (held && !original) {
-        // A tap puts a new part exactly there, and the hand is empty again.
+        // A tap puts one new part exactly there. The hand is empty again, except for corridors and plating.
         const tap = stamp(edit.pieces, [floor(world(g.at))], held.type, held.rot);
-        if (tap.added.length) edit.commit(tap.next, tap.added[0]);
+        if (tap.added.length && !brush(held.type)) edit.commit(tap.next, tap.added[0]);
         else edit.stroke(tap, true);
       } else edit.choose(roomAt(g.at));
     } else if (g.doing === 'carry') {
@@ -394,11 +452,15 @@ export function dragGrid(
   signal.addEventListener('abort', () => {
     cancelAnimationFrame(rolling);
     cancelAnimationFrame(edge);
+    clearTimeout(resting);
   });
+  /** Whether the hand is on something. */
+  const holding = () => !!grab;
   surface.onwheel = (e) => {
     e.preventDefault();
     cancel();
     cam.zoom(Math.exp(-e.deltaY * 0.0018), local(surface, e));
     edit.camera();
   };
+  return holding;
 }
