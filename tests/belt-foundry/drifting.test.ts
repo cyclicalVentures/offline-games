@@ -147,7 +147,8 @@ describe('a rock that drifts in', () => {
 
   it('is marked the same for the host and a guest, and after the match is saved and opened again', async () => {
     const table = openTable();
-    await table.start({ seed: 20001, rivals: 1 });
+    // With this map the rock comes in where nobody sees it.
+    await table.start({ seed: 20002, rivals: 1 });
     const state = () => (table.host as unknown as { authority: Authority }).authority.state;
     state().arrivals = [{ tick: state().tick + 5, good: GOODS.indexOf('ice') }];
     await table.advance(20);
