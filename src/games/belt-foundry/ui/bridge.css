@@ -307,15 +307,16 @@
   font-weight: 600;
 }
 .bf .readings {
+  gap: 4px 14px;
   font-size: var(--size-section);
 }
-.bf .readings {
-  gap: 4px 14px;
-}
-.bf .readings b {
+.bf .readings :is(span, b) {
   display: inline-flex;
   align-items: center;
   gap: 3px;
+}
+.bf .readings > span {
+  gap: 5px;
 }
 .bf .readings:empty {
   display: none;
