@@ -8,6 +8,7 @@ import { piloted } from '../../src/games/belt-foundry/core/staff';
 import type { Hull, Part, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { Scene, UNARMED, at } from './scene';
+import { SHIP, hallAt } from './two-halves';
 
 /** What a ship has aboard at the start: enough for an airlock, and no coolant for a reactor. */
 const START: Stock = { steel: 40, wire: 20, polymer: 10, wafer: 8 };
@@ -77,6 +78,29 @@ describe('a company whose only ship is adrift', () => {
     shoot(s.state, s.ship, gap);
     sweep(s.state);
     expect(wait(s, RELIEF + 60)).toEqual({ flies: null, relief: expect.any(Number) });
+  });
+
+  /** The bots and the helm are in the west, the reactor is in the east, and nothing is aboard to join the two again. */
+  const halves = [...SHIP.filter((m) => m.type !== 'reactor' && !(m.type === 'storage' && m.x === 1 && m.y === -2)), at('reactor', 1, -2)];
+  it.each([
+    ['none while bots fly from airlock to airlock', false],
+    ['one when an airlock is gone as well', true],
+  ])('with the reactor in one half and the helm in the other: %s', (_, gone) => {
+    const scene = new Scene({ players: 2 });
+    const { state } = scene;
+    // The one from the start is a wreck without a helm, far away.
+    const first = scene.hull();
+    scene.strip(first);
+    shoot(state, first, scene.part(first, 'command'));
+    const ship = scene.ship(halves);
+    Object.assign(ship, { x: 0, y: 330 * CELL, stance: 'hold' });
+    scene.strip(ship);
+    shoot(state, ship, hallAt(ship, 0)!);
+    if (gone) shoot(state, ship, ship.parts.find((p) => p.type === 'airlock' && p.x > 0)!);
+    sweep(state);
+    for (const part of ship.parts) scene.drain(part);
+    const { flies, relief } = wait({ scene, state, ship }, 3 * RELIEF);
+    expect([flies === null, relief === null]).toEqual([gone, !gone]);
   });
 
   it('is told when it comes, a rival gets it by the same rule, and a save in between changes nothing', () => {

@@ -1,16 +1,16 @@
 import { BOT_RANGE, PACKET, bomOf, type ModuleType } from '../shared';
 import { bag } from './bag';
 import { atDepot, neighbours, sources, takeable } from './claims';
-import { FAR, stepsBetween } from './floor';
 import { planOf, sound, steerable } from './hull';
 import { lockGap } from './moves';
 import { crewOf, piloted } from './staff';
-import { reachable } from './status';
+import { linked, reachable } from './status';
 import type { Hull, Part, State } from './state';
 
 /**
  * Whether a ship can still fly, or its own bots can get it going again with what is in their reach. That takes bots, a
- * helm, and something that makes energy, with a way for bots between them. What the player has only switched off counts as there.
+ * helm, and something that makes energy, with a way for bots between them, inside or from airlock to airlock. What the
+ * player has only switched off counts as there.
  */
 export function goesOn(state: State, hull: Hull): boolean {
   if (piloted(state, hull)) return true;
@@ -31,7 +31,7 @@ export function goesOn(state: State, hull: Hull): boolean {
   } else if (has('airlock')) return true;
   const helms = plan.commands.filter(usable);
   const power = [...plan.reactors, ...plan.batteries.filter((p) => p.energy >= PACKET)].filter(sound);
-  const joined = (c: Part) => power.some((p) => usable(p) && stepsBetween(hull, p, c) < FAR);
+  const joined = (c: Part) => power.some((p) => usable(p) && linked(hull, p, c));
   if (helms.some((c) => c.energy > 0 || joined(c))) return true;
   // Otherwise a gap has to be closed, or a new reactor built.
   return has('reactor') || (has('corridor') && power.length > 0);

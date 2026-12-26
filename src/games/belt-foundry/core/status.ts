@@ -22,7 +22,8 @@ export function reachable(hull: Hull, part: Part): boolean {
   if (!homes.length) return true;
   return homes.some((q) => gets(hull, q, goals));
 }
-const linked = (hull: Hull, from: Part, to: Part) => gets(hull, from, serviceOf(hull, to));
+/** Whether bots can carry something from one part to another. */
+export const linked = (hull: Hull, from: Part, to: Part) => gets(hull, from, serviceOf(hull, to));
 
 /** Where the next packet of energy for a part is. */
 export function energySupply(hull: Hull, part: Part, claims: Claims): Supply {
