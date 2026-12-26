@@ -1,4 +1,4 @@
-import { GOOD_INFO, GROUPS, GROUP_NAMES, MODULES, MODULE_TYPES, bomOf, type Family, type Good, type ModuleGroup, type ModuleType, type View } from '../shared';
+import { BUILDABLE, GOOD_INFO, GROUPS, GROUP_NAMES, MODULES, bomOf, type Family, type Good, type ModuleGroup, type ModuleType, type View } from '../shared';
 import { badge, stamp, stockKinds } from './atlas';
 import { lacking, type Funds } from './parts';
 import { effect, needsLine, span } from './stats';
@@ -27,7 +27,7 @@ interface Folder {
   parts: ModuleType[];
 }
 export const folders: readonly Folder[] = GROUPS.map((group) => {
-  const parts = MODULE_TYPES.filter((t) => MODULES[t].group === group);
+  const parts = BUILDABLE.filter((t) => MODULES[t].group === group);
   const all = [...new Set(parts.flatMap((t) => MODULES[t].family ?? []))] as Family[];
   // A family that fills its group on its own would only be one more tap.
   const families = all.length === 1 && parts.every((t) => MODULES[t].family) ? [] : all;

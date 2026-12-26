@@ -27,13 +27,16 @@ describe('what a card says about a room', () => {
       command: ['3 energy/s all the time', '1 operator, all the time'],
       radar: ['6 energy/s all the time', '1 operator, all the time'],
       reactor: ['Makes 90 energy/s and uses none', '1 operator, all the time'],
+      bigReactor: ['Makes 240 energy/s and uses none', '1 operator, all the time'],
       thruster: ['20 energy/s at full push', 'Needs no operator'],
       mediumThruster: ['100 energy/s at full push', 'Needs no operator'],
       largeThruster: ['280 energy/s at full push', 'Needs no operator'],
-      drill: ['15 energy/s while it works', '1 operator, only while it works'],
+      drill: ['Up to 15 energy/s while it works', '1 to 2 operators, only while it works. Each one adds as much speed as the first'],
+      bigDrill: ['Up to 45 energy/s while it works', '1 to 4 operators, only while it works. Each one adds as much speed as the first'],
       fab1: ['12 energy/s while it works', '1 operator, only while it works'],
       fab2: ['18 energy/s while it works', '2 operators, only while it works'],
-      fab3: ['25 energy/s while it works', '2 operators, only while it works'],
+      fab3: ['110 energy/s while it works', '2 operators, only while it works'],
+      oldFab3: ['25 energy/s while it works', '2 operators, only while it works'],
       cannon: ['5 energy a shot', '1 operator, only in a fight'],
       heavyCannon: ['15 energy a shot', '2 operators, only in a fight'],
       beam: ['16.7 energy/s while it fires', '1 operator, only in a fight'],
@@ -62,7 +65,7 @@ describe('what a card says about a room', () => {
     expect(row('cannon', 'Ammunition')).toBe('1 steel a shot · holds 20');
     expect(row('beam', 'Ammunition')).toBe('None, only energy');
     expect(batchEnergy('fab1', 'steel')).toBe('72');
-    expect(batchEnergy('fab3', 'steel')).toBe('150');
+    expect(batchEnergy('fab3', 'steel')).toBe('660');
   });
 });
 

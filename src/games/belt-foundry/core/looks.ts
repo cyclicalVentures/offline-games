@@ -3,6 +3,7 @@ import { STEEL, total } from './bag';
 import { calm } from './claims';
 import { defOf, energyRoom, planOf } from './hull';
 import { inFight, staffScore } from './staff';
+import { TOGETHER } from './rules';
 import { usedSlots } from './store';
 import type { Bot, Corp, Hull, State } from './state';
 
@@ -54,10 +55,10 @@ export function signOf(state: State, corp: Corp, hull: Hull, crew: readonly Bot[
   }
   // Packets nobody is on the way to fetch. Many or very many makes no difference.
   for (const part of plan.reactors) packets += Math.floor(part.energy / PACKET);
-  mix(Math.max(0, Math.min(4, packets)));
+  mix(Math.max(0, Math.min(TOGETHER + 1, packets)));
   for (const part of plan.batteries) {
-    mix(Math.min(4, Math.floor(part.energy / PACKET)));
-    mix(Math.min(4, Math.floor((energyRoom(part) - part.energy) / PACKET)));
+    mix(Math.min(TOGETHER + 1, Math.floor(part.energy / PACKET)));
+    mix(Math.min(TOGETHER + 1, Math.floor((energyRoom(part) - part.energy) / PACKET)));
   }
   for (const part of plan.fabs) {
     const { good, limit, left, gives } = part.fab!;

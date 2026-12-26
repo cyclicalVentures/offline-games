@@ -39,9 +39,9 @@ const rising = (of: Of) => expect(of(small) < of(medium) && of(medium) < of(larg
 const falling = (of: Of) => rising((s) => -of(s));
 
 describe('three sizes of thruster', () => {
-  it('leave the small one as it was in every match so far', () => {
+  it('leave the small one as it was in every match so far, but for a smaller store', () => {
     expect(def('thruster')).toMatchObject({
-      w: 2, h: 1, bom: { steel: 8, wire: 6 }, mass: 6, integrity: 130, clear: 2, energy: { store: 300, use: 20 }, thrust: { main: 130, side: 50 },
+      w: 2, h: 1, bom: { steel: 8, wire: 6 }, mass: 6, integrity: 130, clear: 2, energy: { store: 225, use: 20 }, thrust: { main: 130, side: 50 },
     });
   });
   it('push more the bigger they are, also for the room they take and the edge they need', () => {

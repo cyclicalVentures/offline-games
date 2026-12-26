@@ -1,5 +1,6 @@
-import { MODULES, boxOf, type Blocker, type Good, type OwnModuleView } from '../shared';
+import { boxOf, spotIn, type Blocker, type Good, type OwnModuleView } from '../shared';
 import { box, brass, coral, disc, frost, ink, lettering, line, packet, poly, print, trim, type Pen } from './atlas';
+import { lookOf } from './workshops';
 
 /** Help is on the way, waits for a free bot, or there is none. The same colors in the world and in the text. */
 export type Hope = 'coming' | 'waiting' | 'none';
@@ -148,19 +149,26 @@ export function drawSigns(c: Pen, rooms: Iterable<OwnModuleView>, s: number, tur
     }
     if (taken.some((t) => Math.hypot(t.x - x, t.y - y) < size * 0.95)) continue;
     taken.push({ x, y });
-    // The recipe of a fabricator is in its middle, so the signs go above it.
-    const lift = MODULES[m.type].fab && s >= 14 ? Math.min(b.w, b.h) * s * 0.27 : 0;
-    x += Math.sin(-turn) * -lift;
-    y += -Math.cos(turn) * lift;
+    // Beside the product and the places where the crew works, if the room says where that is.
+    const spot = lookOf(m.type)?.sign;
+    // Upright on the screen, but the row turns with a room that says where its signs go.
+    let row = -turn;
+    if (spot) {
+      const at = spotIn(m, spot);
+      x = at.x * s;
+      y = at.y * s;
+      row = ((m.rot + (spot.down ? 1 : 0)) * Math.PI) / 2;
+    }
     const step = size * 1.16;
     const most = Math.max(1, Math.min(3, Math.floor((Math.sqrt(b.w * b.h) * s * 1.15) / step)));
     const shown = signs.slice(0, most);
     c.save();
     c.translate(x, y);
-    c.rotate(-turn);
     shown.forEach(({ mark, color }, i) => {
+      const along = (i - (shown.length - 1) / 2) * step;
       c.save();
-      c.translate((i - (shown.length - 1) / 2) * step, 0);
+      c.translate(Math.cos(row) * along, Math.sin(row) * along);
+      c.rotate(-turn);
       // Trouble nobody is taking care of beats a little.
       const beat = color === coral ? 1 + 0.05 * Math.sin(tick * 0.45) : 1;
       c.scale(size * beat, size * beat);

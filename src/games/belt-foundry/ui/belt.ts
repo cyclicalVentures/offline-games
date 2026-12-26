@@ -499,7 +499,7 @@ export class Belt {
         const focus = state.focus?.kind === 'ship' && state.focus.id === id ? state.focus.module : undefined;
         const paint = (pen: Pen) => {
           underbody(pen, skin, px, color);
-          for (const [mid, m] of Object.entries(ship.modules)) room(pen, m, px, m, focus === +mid);
+          for (const [mid, m] of Object.entries(ship.modules)) room(pen, m, px, m, focus === +mid, px >= 6);
           doors(pen, skin, px);
           rim(pen, skin, px);
         };

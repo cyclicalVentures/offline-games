@@ -22,6 +22,8 @@ export const PATIENCE = ticks(3);
 export const LOW = 0.25;
 /** Seconds that a packet of energy is on its way, more or less. What a room uses in that time may be on its way at once. */
 export const TRIP = 6;
+/** Packets a room may ask for in one go. One hit of a cannon takes four of them out of a shield. */
+export const TOGETHER = 4;
 /** Operators stay this long after their module last had something to do. */
 export const LINGER = ticks(8);
 /** Ticks of work for each point of strength a bot gives back to a damaged module, and how many in one go. */

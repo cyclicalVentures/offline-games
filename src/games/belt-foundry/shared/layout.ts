@@ -1,5 +1,5 @@
 import { addStock, type Stock } from './goods';
-import { ALL_ROUND, CARGO_MASS, MODULES, isProject, type ModuleDef, type ModuleType, type Spot } from './modules';
+import { ALL_ROUND, CARGO_MASS, MODULES, isOld, isProject, type ModuleDef, type ModuleType, type Spot } from './modules';
 import { cosine, sine } from './math';
 import { bomOf, type ProjectSpec } from './project';
 import { CELL, GRID_MAX, GRID_MIN, TURN, cellNumber, type ModuleId, type Rot } from './units';
@@ -199,6 +199,7 @@ export type LayoutCode =
   | 'outside'
   | 'detached'
   | 'blockedFront'
+  | 'oldRoom'
   | 'noCommand'
   | 'noQuarters'
   | 'noReactor'
@@ -211,6 +212,7 @@ export const LAYOUT_WORDS: Readonly<Record<LayoutCode, string>> = {
   outside: 'This is outside the building area.',
   detached: 'This is not attached to the rest of the ship.',
   blockedFront: 'Something of the ship is too close in front of an open side, or behind a thruster.',
+  oldRoom: 'This is no longer built in this size.',
   noCommand: 'The ship needs a command module.',
   noQuarters: 'The ship needs quarters for its bots.',
   noReactor: 'The ship needs a reactor.',
@@ -308,8 +310,8 @@ export function pieces(modules: readonly Placed[]): number[][] {
   });
 }
 
-/** Checks a whole design. The host runs the same check before it accepts one. */
-export function inspect(modules: readonly Placed[], project?: Pick<ProjectSpec, 'bom' | 'prices'>): Layout {
+/** Checks a whole design. The host runs the same check before it accepts one. Modules that exist already have an `id`. */
+export function inspect(modules: readonly (Placed & { id?: ModuleId | null })[], project?: Pick<ProjectSpec, 'bom' | 'prices'>): Layout {
   const issues: LayoutIssue[] = [];
   const flag = (code: LayoutCode, at?: number) => {
     const fatal = !WARNINGS.includes(code);
@@ -328,6 +330,7 @@ export function inspect(modules: readonly Placed[], project?: Pick<ProjectSpec, 
   for (const group of loose) for (const i of group) flag('detached', i);
   modules.forEach((m, i) => {
     if (inTheWay(m, taken).length) flag('blockedFront', i);
+    if (isOld(m.type) && (m.id ?? null) === null) flag('oldRoom', i);
   });
   if (!modules.some((m) => m.type === 'command')) flag('noCommand');
   if (!defs.some((d) => d.bots)) flag('noQuarters');

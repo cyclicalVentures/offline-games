@@ -37,7 +37,7 @@ const near = (guess: number, real: number) => {
 describe('bots and power of a design', () => {
   it('match the catalogue for the first ship', () => {
     const c = capacityOf(UNARMED.modules);
-    expect(c).toMatchObject({ bots: 10, output: 90, stored: { reactors: 1500, rooms: 1200 }, shields: [] });
+    expect(c).toMatchObject({ bots: 10, output: 90, stored: { reactors: 1500, rooms: 900 }, shields: [] });
     expect(c.each).toMatchObject({ work: { posts: 2, power: 3 }, mining: { posts: 4, power: 18 }, flying: { posts: 2, power: 43 } });
     expect(c.each.fight).toBeUndefined();
     expect(c.advised.power).toBe(43);
@@ -65,7 +65,7 @@ describe('bots and power of a design', () => {
     expect(shielded.each.fight).toMatchObject({ posts: 5, power: 3 });
     expect(shielded.advised.power).toBe(43);
     expect(shielded.shields).toEqual([6]);
-    expect(shielded.stored.rooms).toBe(1200 + 800 + 2400 + 800);
+    expect(shielded.stored.rooms).toBe(900 + 800 + 2400 + 800);
     expect(capacityPanel([...UNARMED.modules, at('shield', 0, 9)])).toContain('take 6 energy for each damage');
   });
 
