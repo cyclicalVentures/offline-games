@@ -15,6 +15,7 @@ import {
   type View,
 } from '../../src/games/belt-foundry/shared';
 import { bag, pour, total, type Bag } from '../../src/games/belt-foundry/core/bag';
+import { wanting } from '../../src/games/belt-foundry/core/claims';
 import { cargoOf } from '../../src/games/belt-foundry/core/hull';
 import { insideOf } from '../../src/games/belt-foundry/core/industry';
 import { takeFrom } from '../../src/games/belt-foundry/core/crew';
@@ -98,11 +99,15 @@ export interface Setup {
   rock?: number;
   /** An ore that does not exist at the home of one of them. */
   lacks?: readonly [Good | null, Good | null];
+  /** Money that both of them have earned already, in cents. */
+  cash?: number;
 }
 const EVERY: Good[] = ['iron', 'copper', 'silica', 'carbon', 'iron', 'copper', 'silica', 'carbon', 'iron', 'ice'];
-export function dealMatch(seed: number, { away, stock = STOCK, ships = [SHIP, SHIP], couriers = [false, false], rock: nth = 0, lacks = [null, null] }: Setup = {}): State {
+export function dealMatch(seed: number, { away, stock = STOCK, ships = [SHIP, SHIP], couriers = [false, false], rock: nth = 0, lacks = [null, null], cash = 0 }: Setup = {}): State {
   const state = newMatch({ match: 'deal', seed, players: ['Seller', 'Buyer'].map((name) => ({ name, human: true })) });
   for (const corp of state.corps) {
+    state.accounts[corp.seat].cash += cash;
+    state.ledger.cashStart += cash;
     const old = state.hulls.find((h) => h.owner === corp.seat)!;
     for (const part of old.parts) {
       part.made.forEach((n, g) => (state.ledger.start[g] -= n));
@@ -145,21 +150,25 @@ const beside = ({ x, y }: { x: number; y: number }) => {
     [ux, uy] = [x / far, y / far];
   return { x: Math.round(x - (ux * 10 - uy * 24) * CELL), y: Math.round(y - (uy * 10 + ux * 24) * CELL) };
 };
-/** Takes what is more than `KEPT` out of the storage rooms of a company and counts it, but for the goods that are to be carried. */
+/** Takes what is more than `KEPT` out of the storage rooms of a company and counts it, but for the goods that are to be carried
+ *  and for what a room that is being built still lacks. */
 export function spend(state: State, seat: number, spent: Bag, but: readonly Good[] = []) {
-  for (const hull of state.hulls)
-    if (hull.owner === seat)
-      cargoOf(hull).forEach((n, g) => {
-        if (but.includes(GOODS[g])) return;
-        let over = n - KEPT - (seat === BUYER && ['wire', 'wafer', 'polymer'].includes(GOODS[g]) ? KEPT : 0);
-        for (const part of hull.parts)
-          if (over > 0 && part.store) {
-            const taken = takeFrom(part, g, over);
-            over -= taken;
-            spent[g] += taken;
-            state.ledger.start[g] -= taken;
-          }
-      });
+  for (const hull of state.hulls) {
+    if (hull.owner !== seat) continue;
+    const kept = bag();
+    for (const ghost of hull.ghosts) pour(kept, wanting(state, ghost));
+    cargoOf(hull).forEach((n, g) => {
+      if (but.includes(GOODS[g])) return;
+      let over = n - KEPT - kept[g] - (seat === BUYER && ['wire', 'wafer', 'polymer'].includes(GOODS[g]) ? KEPT : 0);
+      for (const part of hull.parts)
+        if (over > 0 && part.store) {
+          const taken = takeFrom(part, g, over);
+          over -= taken;
+          spent[g] += taken;
+          state.ledger.start[g] -= taken;
+        }
+    });
+  }
 }
 /** Lets both decide and time pass. `each` sees the match after every tick. */
 export function play(state: State, who: readonly (Decider | null)[], ticks: number, each: (state: State) => void = () => {}) {
@@ -243,7 +252,9 @@ export function script(task: Task): Decider & { over(): boolean } {
     const recipe = (module: string, good: MadeGood | null) => {
       if (ship.modules[Number(module)].fab!.good !== good) list.push({ type: 'setRecipe', ship: id, module: Number(module), good, limit: null });
     };
-    fabs.filter(([, m]) => m.type === 'fab1').forEach(([module], i) => recipe(module, LINES[seat][i % 2]));
+    // A Fabricator II takes more steel than the buyer has, and it makes none otherwise.
+    const waits = !!task.build && !Object.values(ship.modules).some((m) => m.type === task.build!.at(-1)!.type);
+    fabs.filter(([, m]) => m.type === 'fab1').forEach(([module], i) => recipe(module, waits && !i ? 'steel' : LINES[seat][i % 2]));
     // What is sold later is still made only once.
     while (task.make[made]?.[1] && (view.me.owned[task.make[made][0]] ?? 0) >= (first[task.make[made][0]] ?? 0) + task.make[made][1]!) made++;
     const now = task.make[made];

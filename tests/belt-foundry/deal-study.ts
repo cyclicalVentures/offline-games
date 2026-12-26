@@ -2,10 +2,13 @@
  * tsx tests/belt-foundry/deal-study.ts mode=way seeds=30041,30042 tries=10 minutes=4 away=300,450
  * tsx tests/belt-foundry/deal-study.ts mode=lot seeds=30041,30042 tries=10 minutes=4 away=450 lot=12 good=motor busy=control
  * tsx tests/belt-foundry/deal-study.ts mode=make seeds=30041,30042 tries=10 minutes=8 differs=without
+ * tsx tests/belt-foundry/deal-study.ts mode=trade seeds=30041,30042 tries=10 minutes=5 away=300 courier=1 differs=without
  * tsx tests/belt-foundry/deal-study.ts mode=launch seeds=30041,30042 tries=10 minutes=4
  *
  * way: what a trip costs, far and near, with a small load and with a large one both ways, for the works and for a courier.
  * lot: what one lot costs the company that would sell it, and what it is worth to the one that would buy it.
+ * trade: the three ways to come by the lot, each really played: the buyer makes it, buys it from the other company while that
+ * one makes it and brings it, or buys it from the station. It says who sold each unit, and what both of them got out of it.
  * make: only what the lot costs each of them to make, for companies that differ. launch: what it costs to have a courier.
  *
  * Each way to do it is played for the same time from the same start, and what the company has less at the end is what it
@@ -59,6 +62,10 @@ const list = (goods: Bag | Stock) =>
 
 interface Arm {
   goods: Bag;
+  /** Cents in its account at the end of each try. */
+  cash: number[];
+  /** Units of the lot that it got from the other company or sold to it, and what it had with the station, in all tries. */
+  traded: { company: number; station: number };
   /** What each try left, on its own. */
   each: Bag[];
   /** Ore that lay about because nothing had any use for it, part of the goods. */
@@ -79,57 +86,83 @@ interface How {
 }
 /**
  * The same at several rocks, and the middle of what is left. One try alone says little: where the drill happens to stand
- * on the rock is worth as much as a small lot.
+ * on the rock is worth as much as a small lot. A company without a task lies there and does nothing.
  */
-function run(seed: number, seat: number, task: Task, how: How = {}): Arm {
-  const all = Array.from({ length: tries }, (_, i) => once(seed, seat, task, how, i));
-  const mean = (of: (arm: Arm) => Bag) => GOODS.map((_, i) => all.reduce((sum, arm) => sum + of(arm)[i], 0) / tries);
-  const last = (of: (arm: Arm) => number | null) => (all.some((arm) => of(arm) === null) ? null : Math.max(...all.map((arm) => of(arm)!)));
-  if (args.each) console.log('    ', courierOf(how), JSON.stringify(task).slice(0, 90), all.map((x) => `${(x.away / 10).toFixed(0)} s, ${ore(x.goods).toFixed(0)} ore`).join(' | '));
-  return { each: all.map((x) => x.goods), goods: mean((x) => x.goods), idle: mean((x) => x.idle), away: all.reduce((sum, x) => sum + x.away, 0) / tries, at: last((x) => x.at), there: last((x) => x.there), back: last((x) => x.back) };
+function runBoth(seed: number, tasks: readonly [Task | null, Task | null], how: How = {}): [Arm, Arm] {
+  const all = Array.from({ length: tries }, (_, i) => once(seed, tasks, how, i));
+  return [SELLER, BUYER].map((seat) => {
+    const mine = all.map((both) => both[seat]);
+    const mean = (of: (arm: Try) => Bag) => GOODS.map((_, i) => mine.reduce((sum, arm) => sum + of(arm)[i], 0) / tries);
+    const last = (of: (arm: Try) => number | null) => (mine.some((arm) => of(arm) === null) ? null : Math.max(...mine.map((arm) => of(arm)!)));
+    if (args.each && tasks[seat]) console.log('    ', JSON.stringify(tasks[seat]).slice(0, 90), mine.map((x) => `${(x.away / 10).toFixed(0)} s, ${ore(x.goods).toFixed(0)} ore`).join(' | '));
+    return {
+      each: mine.map((x) => x.goods),
+      goods: mean((x) => x.goods),
+      idle: mean((x) => x.idle),
+      cash: mine.map((x) => x.cash),
+      traded: { company: mine.reduce((sum, x) => sum + x.traded.company, 0), station: mine.reduce((sum, x) => sum + x.traded.station, 0) },
+      away: mine.reduce((sum, x) => sum + x.away, 0) / tries,
+      at: last((x) => x.at),
+      there: last((x) => x.there),
+      back: last((x) => x.back),
+    };
+  }) as [Arm, Arm];
 }
-const courierOf = (how: How) => (how.courier ? 'courier' : 'works  ');
-function once(seed: number, seat: number, task: Task, { courier = false, ready = {}, load = {}, places = setup, homes = far }: How, nth: number): Arm {
+const run = (seed: number, seat: number, task: Task, how: How = {}) => runBoth(seed, seat === SELLER ? [task, null] : [null, task], how)[seat];
+type Try = Omit<Arm, 'each' | 'cash'> & { cash: number };
+function once(seed: number, tasks: readonly [Task | null, Task | null], { courier = false, ready = {}, load = {}, places = setup, homes = far }: How, nth: number): Try[] {
   const stock = places.stock ?? STOCK;
-  const mine = seat === SELLER ? 'seller' : 'buyer';
   const [near, other = near] = homes.length ? homes : [600];
+  const full = (seat: number, goods: Stock) => (tasks[seat] ? addStock({ ...goods }, load) : goods);
   const state = dealMatch(seed, {
     ...places,
     away: [near, other],
     rock: nth,
-    stock: { ...stock, [mine]: addStock({ ...stock[mine] }, load) },
-    couriers: [seat === SELLER && courier, seat === BUYER && courier],
+    stock: { seller: full(SELLER, stock.seller), buyer: full(BUYER, stock.buyer) },
+    couriers: [courier && !!tasks[SELLER], courier && !!tasks[BUYER]],
   });
-  bag(ready).forEach((k, i) => {
-    state.accounts[seat].stock[i] += k;
-    state.ledger.start[i] += k;
-  });
-  const had = aboard(state, seat, sold);
-  const spent = bag();
-  let at: number | null = null,
-    gone = 0,
-    there: number | null = null,
-    back: number | null = null;
   const carried = [...new Set([sold, ...Object.keys(load), ...Object.keys(ready)])] as Good[];
-  const decides = script(task);
-  play(state, seat === SELLER ? [decides, null] : [null, decides], ticks, () => {
-    if (at === null && aboard(state, seat, sold) >= had + n) at = state.tick;
-    if (state.tick % 50 === 0) spend(state, seat, spent, carried);
-    if (atDepot(state, state.hulls.filter((h) => h.owner === seat).at(-1)!)) there ??= state.tick;
-    if (!worksOf(state, seat).parts.some((p) => p.dig)) gone++;
-    if (decides.over()) back ??= state.tick;
+  const sides = tasks.map((task, seat) => {
+    if (task)
+      bag(ready).forEach((k, i) => {
+        state.accounts[seat].stock[i] += k;
+        state.ledger.start[i] += k;
+      });
+    const none: Try = { goods: bag(), idle: bag(), cash: 0, traded: { company: 0, station: 0 }, away: 0, at: null, there: null, back: null };
+    return { task, seat, decides: task && script(task), had: aboard(state, seat, sold), spent: bag(), seen: state.accounts[seat].nextFill, arm: none };
+  });
+  play(state, sides.map((s) => s.decides), ticks, () => {
+    const fresh = sides.map((s) => state.accounts[s.seat].fills.filter((f) => f.id >= s.seen && f.good === g));
+    for (const { task, seat, decides, had, spent, arm } of sides) {
+      if (!task) continue;
+      if (arm.at === null && aboard(state, seat, sold) >= had + n) arm.at = state.tick;
+      if (state.tick % 50 === 0) spend(state, seat, spent, carried);
+      if (atDepot(state, state.hulls.filter((h) => h.owner === seat).at(-1)!)) arm.there ??= state.tick;
+      if (!worksOf(state, seat).parts.some((p) => p.dig)) arm.away++;
+      if (decides!.over()) arm.back ??= state.tick;
+      // Both sides of one bargain are written down with the same moment, price and number.
+      const theirs = [...fresh[1 - seat]];
+      for (const f of fresh[seat]) {
+        const i = theirs.findIndex((o) => o.side !== f.side && o.tick === f.tick && o.price === f.price && o.qty === f.qty);
+        if (i >= 0) theirs.splice(i, 1);
+        arm.traded[i >= 0 ? 'company' : 'station'] += f.qty;
+      }
+      sides[seat].seen = state.accounts[seat].nextFill;
+    }
   });
   const wrong = problems(state);
   if (wrong.length) console.log('AUDIT', wrong.slice(0, 3));
-  if ((task.sell || task.out || task.fetch) && back === null) console.log('NOT OVER', seed, seat, courier ? 'courier' : 'works', JSON.stringify(task));
-  const { goods } = holdings(state, seat);
-  pour(goods, spent);
-  return { goods, each: [goods], idle: spent.map((k, i) => (i < 6 ? k : 0)), at, away: gone, there, back };
+  return sides.map(({ task, seat, spent, arm }) => {
+    if (task && (task.sell || task.buy || task.out || task.fetch) && arm.back === null) console.log('NOT OVER', seed, nth, seat, courier ? 'courier' : 'works', JSON.stringify(task));
+    const { goods, cash } = holdings(state, seat);
+    pour(goods, spent);
+    return { ...arm, goods, cash, idle: spent.map((k, i) => (i < 6 ? k : 0)) };
+  });
 }
 const minus = (a: Bag, b: Bag): Bag => a.map((x, i) => Math.round(x - b[i]));
-/** What `b` has less than `a` in each try, `more` of the good than it counts itself, at the reference prices. */
+/** What `b` has less than `a` in each try, `more` of the good than it counts itself, at the reference prices, and in money. */
 const eachLess = (a: Arm, b: Arm, more = 0) =>
-  a.each.map((x, i) => x.reduce((sum, k, j) => sum + (k - b.each[i][j] + (more && j === g ? more : 0)) * GOOD_INFO[GOODS[j]].reference, 0));
+  a.each.map((x, i) => x.reduce((sum, k, j) => sum + (k - b.each[i][j] + (more && j === g ? more : 0)) * GOOD_INFO[GOODS[j]].reference, a.cash[i] - b.cash[i]));
 const meanOf = (list: number[]) => list.reduce((sum, x) => sum + x, 0) / list.length;
 /** How far the mean of these may be from the truth, two times out of three. */
 const errorOf = (list: number[]) => Math.sqrt(list.reduce((sum, x) => sum + (x - meanOf(list)) ** 2, 0) / Math.max(1, list.length - 1) / list.length);
@@ -191,6 +224,37 @@ if (mode === 'lot' || mode === 'make')
       const gets = run(seed, BUYER, { make: own, fetch: { [sold]: n } }, { courier, ready: { [sold]: n } });
       row('buyer', 'fetches it, ' + by, lost(cost, b0, gets, n), gets);
     }
+  }
+
+if (mode === 'trade')
+  for (const seed of seeds.split(',').map(Number)) {
+    const { view, cost } = prices(seed);
+    const courier = !!args.courier,
+      build = plain ? { build: FAB2 } : {};
+    const maker = asks(view, sold, n),
+      their = bids(view, sold, n),
+      middle = Math.round((view.market[sold].asks[0][0] + view.market[sold].bids[0][0]) / 2);
+    // What a unit costs between them, unless told: halfway between what the makers ask and what they pay.
+    const price = args.price ? Number(args.price) * 100 : middle;
+    console.log(`\n${rules} rules, seed ${seed}, ${tries} tries, ${n} ${sold}, ${minutes} minutes, ${away || 600} cells, ${differs}, ${courier ? 'couriers' : 'the works fly'}`);
+    console.log(`  makers sell ${maker.filled} of ${n} for ${cr(maker.cash)} (last one ${cr(maker.worst ?? 0)}), and would pay ${cr(their.cash)} for ${their.filled}; between the companies ${(price / 100).toFixed(2)} each`);
+    // Enough for the lot at any price, or an order would be turned down.
+    const how: How = { courier, places: { ...setup, cash: 100000 } };
+    const [s0, b0] = runBoth(seed, [{ make: [] }, { make: own }], how);
+    const tell = (who: string, what: string, from: Arm, arm: Arm, more: number) => {
+      const c = lost(cost, from, arm, more);
+      say(`${who} ${what}`, c, arm);
+      console.log(`    ${arm.traded.company / tries} units with the other company, ${arm.traded.station / tries} with the station`);
+      rows.push({ rules, seed, tries, away, differs, lot: n, good: sold, courier, price, who, what, at: arm.at, over: arm.back, notCutting: arm.away / 10, company: arm.traded.company / tries, station: arm.traded.station / tries, ...numbers(c), maker: { cash: maker.cash, filled: maker.filled, bid: their.cash, taken: their.filled } });
+    };
+    // Without own=0, for a company that has to build a Fabricator II first needs far longer than the others.
+    if (args.own !== '0') tell('buyer', 'makes it itself', b0, run(seed, BUYER, { make: [[sold, n], ...own], ...build }, how), n);
+    tell('buyer', 'buys it from the station', b0, run(seed, BUYER, { make: own, buy: { good: sold, n, price: 2 * GOOD_INFO[sold].reference } }, how), n);
+    const [sells, buys] = runBoth(seed, [{ make: [[sold, n]], sell: { good: sold, n, price } }, { make: own, buy: { good: sold, n, price } }], how);
+    tell('buyer', 'buys it from the other company', b0, buys, n);
+    tell('seller', 'makes it, brings it and sells it', s0, sells, 0);
+    // The same without a buyer: what the makers pay for it.
+    tell('seller', 'makes it, brings it and sells it to the station', s0, run(seed, SELLER, { make: [[sold, n]], sell: { good: sold, n, price: Math.round(GOOD_INFO[sold].reference / 2) } }, how), 0);
   }
 
 if (mode === 'way')
