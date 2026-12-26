@@ -5,7 +5,7 @@ import { covered } from './combat';
 import { FAR, stepsBetween, walkTo } from './floor';
 import { cellNumbers, defOf, planOf, shotEnergy, sound, steerable, working } from './hull';
 import { hasInputs, hasSpace, haveOf, backlog } from './industry';
-import { serviceOf } from './moves';
+import { carriedFrom, carriedIn, serviceOf } from './moves';
 import { isRock } from './physics';
 import { PILES_KEPT } from './rules';
 import { crewOf, inFight, operating, staffScore, staffed } from './staff';
@@ -17,17 +17,13 @@ export const health = (part: Part) => Math.max(1, Math.floor((part.hp * 100) / d
 
 /** Whether anyone who lives on the hull can walk to a part. */
 export function reachable(hull: Hull, part: Part): boolean {
-  const goal = serviceOf(hull, part);
-  if (!goal) return false;
+  const goals = serviceOf(hull, part);
+  if (!goals.length) return false;
   const homes = planOf(hull).quarters;
   if (!homes.length) return true;
-  const steps = walkTo(hull, goal);
-  return homes.some((q) => cellNumbers(q).some((c) => steps[c] < FAR));
+  return goals.some((goal) => homes.some((q) => cellNumbers(q).some((c) => walkTo(hull, goal)[c] < FAR)));
 }
-const linked = (hull: Hull, from: Part, to: Part) => {
-  const goal = serviceOf(hull, to);
-  return !!goal && stepsBetween(hull, from, goal) < FAR;
-};
+const linked = (hull: Hull, from: Part, to: Part) => serviceOf(hull, to).some((goal) => stepsBetween(hull, from, goal) < FAR);
 
 /** Where the next packet of energy for a part is. */
 export function energySupply(hull: Hull, part: Part, claims: Claims): Supply {
@@ -96,7 +92,7 @@ export function statusOf(state: State, hull: Hull, part: Part, claims: Claims): 
       const have = haveOf(state, hull, recipe);
       if (limit !== null && have >= limit) quiet.push({ code: 'stockTarget', good: GOODS[recipe], have, limit });
       if (!hasSpace(part))
-        blockers.push({ code: 'outputFull', good: GOODS[recipe], room: !!bestStore(hull, claims, recipe) });
+        blockers.push({ code: 'outputFull', good: GOODS[recipe], room: !!bestStore(hull, claims, recipe, carriedFrom(hull, part)) });
       if (!quiet.length && !hasInputs(part)) {
         const { inputs } = BATCHES[recipe]!;
         for (let g = 0; g < KINDS; g++)
@@ -116,7 +112,7 @@ export function statusOf(state: State, hull: Hull, part: Part, claims: Claims): 
     else {
       const { loads, good } = part.timer ? backlog(state, hull) : { loads: 0, good: 0 };
       if (loads >= PILES_KEPT)
-        blockers.push({ code: 'outputFull', good: GOODS[good], room: !!bestStore(hull, claims, good) });
+        blockers.push({ code: 'outputFull', good: GOODS[good], room: !!bestStore(hull, claims, good, carriedIn(hull)) });
       else busy = true;
     }
   } else if (def.weapon) {
@@ -130,7 +126,7 @@ export function statusOf(state: State, hull: Hull, part: Part, claims: Claims): 
   else if (part.store && part.allow) {
     // Goods it should no longer hold, and nowhere to put them.
     for (let g = 0; g < KINDS; g++)
-      if (!part.allow.includes(g) && stored(part, g) && !bestStore(hull, claims, g, part) && freeIn(claims, part, g))
+      if (!part.allow.includes(g) && stored(part, g) && !bestStore(hull, claims, g, carriedFrom(hull, part), part) && freeIn(claims, part, g))
         blockers.push({ code: 'outputFull', good: GOODS[g], room: false });
     busy = true;
   } else busy = true;

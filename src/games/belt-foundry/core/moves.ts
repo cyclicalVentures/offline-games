@@ -1,5 +1,5 @@
 import { BOT_RANGE, CELL, PACE, cellOf, centreOf, distance, toWorld, type Cell } from '../shared';
-import { FAR, bunkSpot, cellAt, floorNear, isFloor, trail, walkTo, wayTo } from './floor';
+import { FAR, bunkSpot, cellAt, floorNear, floorsNear, isFloor, stepsBetween, trail, walkTo, wayTo } from './floor';
 import { cellNumbers, defOf, doorstep, hullOf, partOf, planOf, sound } from './hull';
 import { FLIGHT, LEG } from './rules';
 import type { Bot, Ghost, Hull, Part, Pile, Position, Spot, State } from './state';
@@ -77,18 +77,25 @@ export function waysIn(hull: Hull): { part: Part; at: Cell }[] {
     .map((part) => ({ part, at: toWorld(hull, hull.pivot, centreOf(part)) }));
 }
 export const ghostAt = (hull: Hull, ghost: Ghost) => toWorld(hull, hull.pivot, centreOf(ghost));
-/** The corridor from which bots reach a place no door leads to. */
-export function besideGhost(hull: Hull, ghost: Ghost): Part | null {
-  return hull.parts.length ? floorNear(hull, cellNumbers(ghost)) : null;
-}
+/** The corridors from which bots reach a place no door leads to, one on each side of a gap. */
+export const besideGhost = (hull: Hull, ghost: Ghost): Part[] => (hull.parts.length ? floorsNear(hull, cellNumbers(ghost)) : []);
 /**
- * The part a bot walks to for a job there. Armor has no floor in front of it, so the nearest
+ * Where a bot walks to for a job at a part. Armor has no floor in front of it, so the nearest
  * corridor does. Nobody gets at a solid module that needs energy without a hatch.
  */
-export function serviceOf(hull: Hull, part: Part): Part | null {
-  if (defOf(part).floor || defOf(part).energy) return part;
-  return floorNear(hull, cellNumbers(part));
+export function serviceOf(hull: Hull, part: Part): Part[] {
+  if (defOf(part).floor || defOf(part).energy) return [part];
+  return floorsNear(hull, cellNumbers(part));
 }
+const goalsOf = (to: { hull: Hull; part: Part; ghost?: undefined } | { hull: Hull; ghost: Ghost; part?: undefined }): Part[] =>
+  to.part ? serviceOf(to.hull, to.part) : besideGhost(to.hull, to.ghost);
+/** The one of them with the shortest walk from a cell. The first if there is no way to any. */
+const closest = (hull: Hull, goals: readonly Part[], here: number): Part | undefined =>
+  goals.reduce<Part | undefined>((best, goal) => (best && walkTo(hull, best)[here] <= walkTo(hull, goal)[here] ? best : goal), undefined);
+
+/** Whether bots can carry something to a part from another one, and from outside. */
+export const carriedFrom = (hull: Hull, from: Part) => (to: Part) => stepsBetween(hull, from, to) < FAR;
+export const carriedIn = (hull: Hull) => (to: Part) => waysIn(hull).some(({ part }) => walkTo(hull, to)[cellNumbers(part)[0]] < FAR);
 
 /** World distance from a hull's nearest airlock to a point. */
 export function lockGap(hull: Hull, to: Cell): number {
@@ -136,10 +143,9 @@ function aimFor(state: State, from: Cell, to: Found): Aim | null {
   }
   if ('pile' in to) return { at: { x: to.pile.x, y: to.pile.y }, vx: 0, vy: 0 };
   const { hull } = to;
-  const goal = to.part ? serviceOf(hull, to.part) : besideGhost(hull, to.ghost!);
   let best: Aim | null = null,
     least = Infinity;
-  if (goal) {
+  for (const goal of goalsOf(to)) {
     const steps = walkTo(hull, goal);
     for (const { part, at } of waysIn(hull)) {
       const walk = steps[cellNumbers(part)[0]];
@@ -200,7 +206,7 @@ export function goTo(state: State, bot: Bot, spot: Spot, end: Cell | null = null
   if (!hull) return 'stuck';
   const here = cellUnder(at);
   if (to !== 'depot' && !('pile' in to) && to.hull === hull) {
-    const goal = to.part ? serviceOf(hull, to.part) : besideGhost(hull, to.ghost!);
+    const goal = closest(hull, goalsOf(to), here);
     if (!goal) return 'stuck';
     return walk(state, bot, hull, here, goal, end);
   }
@@ -278,7 +284,7 @@ export function timeTo(state: State, at: Position, spot: Spot): number {
     if (!hull) return FAR;
     const here = cellUnder(at);
     if (to !== 'depot' && !('pile' in to) && to.hull === hull) {
-      const goal = to.part ? serviceOf(hull, to.part) : besideGhost(hull, to.ghost!);
+      const goal = closest(hull, goalsOf(to), here);
       return goal ? walkTo(hull, goal)[here] * PACE : FAR;
     }
     let least = FAR;

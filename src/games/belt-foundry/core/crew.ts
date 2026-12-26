@@ -320,8 +320,8 @@ export function reroute(state: State, corp: Corp, bot: Bot) {
     return;
   }
   for (const hull of places) {
-    const room = bestStore(hull, claims, bot.good!);
-    if (!room || timeTo(state, bot.at, spotOf(hull, room.part)) >= FAR) continue;
+    const room = bestStore(hull, claims, bot.good!, (part) => timeTo(state, bot.at, spotOf(hull, part)) < FAR);
+    if (!room) continue;
     bot.job = {
       task: 'store',
       good: bot.good,

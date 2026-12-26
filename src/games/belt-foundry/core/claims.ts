@@ -130,12 +130,15 @@ export function lacks(state: State, part: Part): Bag {
   return bag(bomOf(part.type, state.project)).map((n, g) => Math.max(0, n - part.made[g]));
 }
 
-/** The storage room that suits a good best: one set aside for it, then one that has some, then the first with room. */
-export function bestStore(hull: Hull, claims: Claims, good: number, but?: Part): { part: Part; room: number } | null {
+/**
+ * The storage room that suits a good best: one set aside for it, then one that has some, then the first with room.
+ * Only one that bots can carry it to counts, see `carriedFrom` and `carriedIn`.
+ */
+export function bestStore(hull: Hull, claims: Claims, good: number, open: (part: Part) => boolean, but?: Part): { part: Part; room: number } | null {
   let best: { part: Part; room: number } | null = null,
     most = -1;
   for (const part of planOf(hull).stores) {
-    if (part === but || !sound(part) || !accepts(part, good)) continue;
+    if (part === but || !sound(part) || !accepts(part, good) || !open(part)) continue;
     const room = roomFor(part, good, claims.into.get(part.id) ?? bag());
     if (room <= 0) continue;
     const score = (part.allow ? 4 : 0) + (stored(part, good) ? 2 : 0) + (part.priority === 'high' ? 1 : 0);
