@@ -346,7 +346,7 @@ export class Belt {
       if (!state.blueprint && (chosen || r >= 9)) {
         const names = d.ores.map(
           (g) =>
-            (r > 24 ? GOOD_INFO[g].name : GOOD_INFO[g].ticker) +
+            GOOD_INFO[g].name.replace(r > 24 ? '' : ' ore', '') +
             (d.live && d.stock ? ' ' + (d.stock[g] ?? 0) : ' ?'),
         );
         this.tag(

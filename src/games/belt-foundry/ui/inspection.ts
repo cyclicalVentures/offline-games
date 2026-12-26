@@ -156,7 +156,7 @@ function factory(m: OwnModuleView, ship?: OwnShipView) {
   return `<div class="row field"><span>Recipe</span>${pick('recipe', 'Recipe', [{ value: '', label: 'No recipe' }, ...choices.map((k) => recipeOption(k, ship?.cargo.stock))], g ?? '')}</div>
     ${
       g
-        ? `<p>${contents(RECIPES[g].inputs)} → ${RECIPES[g].output} ${GOOD_INFO[g].name} in ${RECIPES[g].seconds}s · ${batchEnergy(m.type, g)} energy</p>
+        ? `<p>${contents(RECIPES[g].inputs)} → ${RECIPES[g].output} ${GOOD_INFO[g].name.toLowerCase()} in ${RECIPES[g].seconds}s · ${batchEnergy(m.type, g)} energy</p>
     <small>${f.have} in stock or committed · ${fmt(f.rate)}/min · ${fmt(f.bestRate)}/min max</small>
     <small>Changing recipes returns the ingredients. Time and energy spent are lost.</small>`
         : `<small>A new recipe stops at ${DEFAULT_LIMIT} units unless you change it.</small>`

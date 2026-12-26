@@ -18,7 +18,7 @@ export const cents = (price: number) => Math.round(price * CREDIT);
 export const displayTime = (tick: number) => clock(tick / TICK_RATE);
 export const contents = (s?: Stock) =>
   GOODS.filter((k) => s?.[k])
-    .map((k) => s![k] + ' ' + GOOD_INFO[k].ticker)
+    .map((k) => s![k] + ' ' + GOOD_INFO[k].name.toLowerCase())
     .join(' · ') || 'None';
 export function preview(book: BookView, buy: boolean, n: number, price?: number) {
   const q = quote(book, buy ? 'buy' : 'sell', n, { limit: price === undefined ? null : cents(price) });
