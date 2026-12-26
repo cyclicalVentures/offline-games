@@ -27,6 +27,8 @@ import {
   type OrderKind,
 } from '../shared';
 import { button, esc, fmt, icon, tool } from './icons';
+import { hasCutOff, pathsKey, pathsOn, switchPaths } from './paths';
+import { skinFor } from './hull-skin';
 import { stockKinds, badge } from './atlas';
 import { paint } from './dom';
 import { bindSurface, heading, distance, type Point, type Pointers } from './gestures';
@@ -129,7 +131,7 @@ export class Bridge {
     if (this.view.practice && first) this.mission = new Lesson(this.view, first.s);
     el.innerHTML = `<main class="console">
       <div class="sky-field"><canvas data-surface="map" aria-label="Belt. Drag to pan, pinch to zoom, tap to inspect." tabindex="0"></canvas></div>
-      <div class="flight-ui"><header class="hud"></header><div class="tools"></div><div class="orders"></div></div>
+      <div class="flight-ui"><header class="hud"></header><div class="tools"></div><div class="paths-key"></div><div class="orders"></div></div>
       <div class="workshop" hidden></div><div class="trading-floor" hidden></div>
       <div class="panels"></div><div class="practice"></div><div class="toast" role="status"></div></main>`;
     const surface = this.query<HTMLCanvasElement>('canvas');
@@ -646,6 +648,7 @@ export class Bridge {
       this.panel = key;
       if (key === 'alerts') this.lastAlert = Math.max(0, ...Object.keys(v.feed).map(Number));
     } else if (this.trading) this.trade(key, arg);
+    else if (key === 'paths') switchPaths();
     else if (key === 'apply') this.apply();
     else if (key === 'leaveGrid') {
       e?.plan.save();
@@ -1038,7 +1041,7 @@ export class Bridge {
       case 'systems':
         return {
           title: 'Systems',
-          body: systems(s),
+          body: `<button class="row" data-do="paths" aria-pressed="${pathsOn()}"><span>Bot paths</span><b>${pathsOn() ? 'On' : 'Off'}</b></button>${systems(s)}`,
           foot: button('construction', 'Construction', 'build') + button('rename', 'Rename'),
         };
       case 'construction':
@@ -1262,6 +1265,8 @@ export class Bridge {
       const actions = this.query('.orders');
       actions.classList.toggle('collapsed', this.collapsed && !this.moving && !positioning);
       paint(actions, this.actions(s));
+      const walks = !!s && !positioning && pathsOn();
+      paint(this.query('.flight-ui .paths-key'), walks ? pathsKey(hasCutOff(skinFor(Object.values(s.modules)))) : '');
     }
     const panel = this.query('.panels');
     const data = this.panels();

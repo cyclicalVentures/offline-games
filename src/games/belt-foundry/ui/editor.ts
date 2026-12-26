@@ -31,10 +31,11 @@ import { Camera, clamp } from './gestures';
 import { brush, dragGrid } from './manipulate';
 import { surface, room, outline, readout } from './cutaway';
 import { brass, coral, box, line, mint, frost, lettering, deckFont } from './atlas';
-import { button, tool, esc } from './icons';
+import { button, icon, tool, esc } from './icons';
 import { botText, contents } from './presentation';
 import { paint } from './dom';
 import { bill } from './parts';
+import { drawPaths, hasCutOff, pathsKey, pathsOn } from './paths';
 import { drawReach } from './reach';
 import { pathTo, span, thumbnail, tree } from './tree';
 
@@ -105,7 +106,7 @@ export class Editor {
   ) {
     this.plan = new Plan(view, id, kind, initial(kind, this.ship));
     this.plan.name ||= kind === 'ship' ? 'Courier' : kind === 'station' ? 'Foundry' : this.ship.name;
-    el.innerHTML = `<div class="drydock"><header></header><aside class="tree"></aside><div class="drawing"><canvas tabindex="0" data-surface="builder" aria-label="Edit Ship. Drag rooms to move them or drag a part here."></canvas><output></output></div><footer></footer></div>`;
+    el.innerHTML = `<div class="drydock"><header></header><aside class="tree"></aside><div class="drawing"><canvas tabindex="0" data-surface="builder" aria-label="Edit Ship. Drag rooms to move them or drag a part here."></canvas><div class="paths-key"></div><output></output></div><footer></footer></div>`;
     this.canvas = el.querySelector('canvas')!;
     const aside = el.querySelector<HTMLElement>('aside')!;
     dragGrid(this.canvas, aside, this.cam, this, this.controller.signal);
@@ -319,6 +320,7 @@ export class Editor {
     paint(
       this.el.querySelector('header')!,
       `${tool('fold', this.folded ? 'Show parts' : 'Hide parts', 'layers')}
+      <button type="button" data-do="paths" aria-pressed="${pathsOn()}" aria-label="Bot paths" title="Bot paths">${icon('paths')}</button>
       <div class="grow cut"><b>${this.kind === 'refit' ? 'Edit Ship · ' + esc(this.ship.name) : this.kind === 'ship' ? 'New ship' : 'New station'}</b><small>${plan.saved || 'Drag parts to the grid'}</small></div>
       ${button('materials', missing ? missing + ' missing' : 'Parts', 'cargo', missing ? 'warn' : '')}
       ${!this.ship.still && this.kind === 'refit' ? button('stop', 'Stop', 'pause', 'danger') : ''}${button('leaveGrid', 'Back', 'back')}${button('apply', this.kind === 'refit' ? 'Apply' : 'Position', 'check', 'hot', !!issue || !changed || !!ghost || busy)}`,
@@ -383,6 +385,8 @@ export class Editor {
     }
     doors(c, skin, s);
     rim(c, skin, s);
+    if (pathsOn()) drawPaths(c, skin, s);
+    paint(this.el.querySelector('.paths-key')!, pathsOn() ? pathsKey(hasCutOff(skin)) : '');
     for (const p of list) {
       const part = p.id !== undefined ? this.ship.modules[p.id] : undefined;
       if (part) readout(c, { ...part, ...placed(p) }, s, 0);

@@ -136,7 +136,7 @@ function geometry(pieces: Placed[]) {
     }
     rim.closePath();
   }
-  return { rim, facets, joints, pads, ...inside(pieces), bounds: boundsOf(pieces) };
+  return { pieces, rim, facets, joints, pads, ...inside(pieces), bounds: boundsOf(pieces) };
 }
 export type HullSkin = ReturnType<typeof geometry>;
 const cache = new Map<string, HullSkin>();

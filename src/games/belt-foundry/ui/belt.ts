@@ -42,6 +42,7 @@ import { actuate, siteMark } from './motion';
 import { BayChanges, room, readout, surface, outline, CanvasResolution } from './cutaway';
 import { Camera, distance, type Point } from './gestures';
 import { crew, drawBot } from './crew-art';
+import { drawPaths, pathsOn } from './paths';
 import { drawReach } from './reach';
 import { asteroid } from './rocks';
 import { drawSigns } from './signs';
@@ -455,6 +456,8 @@ export class Belt {
               if (scorch.shield) hitMetal(c, m, px, scorch.shield, true);
             }
           }
+        // Under goods, bots and signs, which stay as clear as before.
+        if (active && ship.own && px >= 3 && pathsOn()) drawPaths(c, skin, px);
         if (ship.own) {
           for (const [mid, m] of Object.entries(ship.modules)) {
             readout(c, m, px, angle, tick, this.bays.get(+mid));

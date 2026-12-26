@@ -24,6 +24,7 @@ import { step } from '../../src/games/belt-foundry/core/step';
 import { ink } from '../../src/games/belt-foundry/ui/atlas';
 import { FLOOR, HALL } from '../../src/games/belt-foundry/ui/metal';
 import { GAP, areasOf, doorway, partitions, type Wall } from '../../src/games/belt-foundry/ui/partitions';
+import { hasCutOff, regionsOf } from '../../src/games/belt-foundry/ui/paths';
 import { ROOMY } from '../belt-foundry-ui-rooms';
 import { Scene, at } from './scene';
 
@@ -227,7 +228,30 @@ function walkable(name: string, modules: readonly Placed[]) {
       expect(mine[0].main).toBe(!cutOff.includes(i));
     } else expect(mine.length > 0).toBe(!!(defOf(m).floor || defOf(m).energy));
   });
+  overlay(name, modules, hull);
   return areas;
+}
+/** The tint covers the cells bots from the main part can step on, and stripes all other floor. */
+function overlay(name: string, modules: readonly Placed[], hull: Hull) {
+  const areas = areasOf(modules);
+  const regions = regionsOf({ areas, pieces: [...modules] });
+  const colored = new Map<number, boolean>();
+  for (const { main, cells } of regions)
+    for (const c of cells) {
+      const [cell] = cellNumbers(at('corridor', c.x, c.y));
+      // No cell has two colors.
+      expect([name, cell, colored.has(cell)]).toEqual([name, cell, false]);
+      colored.set(cell, main);
+    }
+  const start = areas.find((a) => a.main)?.modules.find((i) => defOf(modules[i]).floor === 'room');
+  modules.forEach((m, i) => {
+    const { floor, energy } = defOf(m);
+    const cells = cellNumbers(hull.parts[i]);
+    const reached = start !== undefined && walkTo(hull, hull.parts[i])[cellNumbers(hull.parts[start])[0]] < FAR;
+    const want = floor ? reached : energy && !reached ? false : undefined;
+    expect([name, i, m.type, cells.map((c) => colored.get(c))]).toEqual([name, i, m.type, cells.map(() => want)]);
+  });
+  expect(hasCutOff({ areas })).toBe([...colored.values()].includes(false));
 }
 describe('areas bots can walk about in', () => {
   it('are those of the simulation, for known ships and random drafts', () => {
