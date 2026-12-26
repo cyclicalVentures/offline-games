@@ -44,7 +44,7 @@ export interface View {
   /** Shots in flight and beams from the last second that you could see. */
   shots: Record<number, ShotView>;
   /** Bolts from the quasar in your sight. See `boltAt`. They end at its reach, or before at something. */
-  bolts?: Record<number, { heading: number; bend: number; fired: Tick; end?: { x: number; y: number; tick: Tick; on: 'rock' | 'ship' | 'shield' } }>;
+  bolts?: Record<number, { heading: number; fired: Tick; end?: { x: number; y: number; tick: Tick; on: 'rock' | 'ship' | 'shield' } }>;
   /** What happened to modules in the last three seconds, by rising number. */
   events: Record<number, EventView>;
   /** Your last 40 notices, by rising number. */

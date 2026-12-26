@@ -77,8 +77,6 @@ export interface Quasar {
 export interface Bolt {
   id: number;
   heading: number;
-  /** How far it turns on its way, in heading units a cell. Its path is a part of a spiral. */
-  bend: number;
   fired: Tick;
   /** What shields have left of it. */
   damage: number;

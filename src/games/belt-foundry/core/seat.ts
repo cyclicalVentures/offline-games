@@ -702,10 +702,10 @@ function bolts(state: State, corp: Corp): NonNullable<View['bolts']> {
   if (!quasar || !state.bolts?.length) return list;
   const eyes = eyesOf(state, corp).filter((e) => distance(e.x, e.y, quasar.x, quasar.y) < e.range + quasar.reach);
   if (!eyes.length) return list;
-  for (const { id, heading, bend, fired, end } of state.bolts) {
-    const at = end ?? boltAt(quasar, { heading, bend, fired }, state.tick);
+  for (const { id, heading, fired, end } of state.bolts) {
+    const at = end ?? boltAt(quasar, { heading, fired }, state.tick);
     if (!eyes.some((e) => distance(e.x, e.y, at.x, at.y) <= e.range)) continue;
-    list[id] = { heading, bend, fired };
+    list[id] = { heading, fired };
     if (end) list[id].end = { x: end.x, y: end.y, tick: end.tick, on: end.rock !== undefined ? 'rock' : end.shield !== undefined ? 'shield' : 'ship' };
   }
   return list;
