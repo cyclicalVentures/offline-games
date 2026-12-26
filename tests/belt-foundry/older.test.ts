@@ -7,7 +7,6 @@ import { KINDS, toStock } from '../../src/games/belt-foundry/core/bag';
 import { cancelBatch, insideOf } from '../../src/games/belt-foundry/core/industry';
 import { upgrade } from '../../src/games/belt-foundry/core/match';
 import { FORMER_BATCHES } from '../../src/games/belt-foundry/core/older';
-import { RULES_VERSION } from '../../src/games/belt-foundry/core/rules';
 import type { Fab, Hull, Part, State } from '../../src/games/belt-foundry/core/state';
 import { put } from '../../src/games/belt-foundry/core/store';
 import { Authority } from '../../src/games/belt-foundry/net/authority';
@@ -85,8 +84,8 @@ it('goes on with a reactor core, a navigation array and a warp room that 0.15.5 
 });
 
 it('takes a batch for a former one only in a match from before', () => {
-  // As with the sizes of rooms: both numbers move together until the release fixes this one.
-  expect(FORMER_BATCHES.until).toBe(RULES_VERSION - 1);
+  // Fixed by the release of 0.16.0, whose rules are 25.
+  expect(FORMER_BATCHES.until).toBe(24);
   for (const good of Object.keys(FORMER_BATCHES.inputs) as MadeGood[]) expect(FORMER_BATCHES.inputs[good]).not.toEqual(RECIPES[good].inputs);
 });
 

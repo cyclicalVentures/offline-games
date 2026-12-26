@@ -30,7 +30,6 @@ import { openOlder } from '../../src/games/belt-foundry/core/older';
 import { newMind, survey } from '../../src/games/belt-foundry/core/rivals/first/survey';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 import { put } from '../../src/games/belt-foundry/core/store';
-import { RULES_VERSION } from '../../src/games/belt-foundry/core/rules';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { Authority, RULES, goesBack } from '../../src/games/belt-foundry/net/authority';
 import { MemoryStore, type Checkpoint, type Entry, type Slot } from '../../src/games/belt-foundry/net/store';
@@ -144,8 +143,8 @@ it('opens a match from before with every room as large as it was, and goes on as
 });
 
 it('takes every match from before the new sizes for an old one', () => {
-  // As long as these sizes are not released, both numbers move together. The release fixes the number here for good.
-  for (const [, { until }] of OLD) expect(until).toBe(RULES_VERSION - 1);
+  // Fixed by the release of 0.16.0, whose rules are 25.
+  for (const [, { until }] of OLD) expect(until).toBe(24);
 });
 
 it('goes on with a match that 0.15.3 saved, and takes no room, goods or money from it', async () => {
