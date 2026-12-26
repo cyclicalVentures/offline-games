@@ -15,6 +15,7 @@ import { shipWith } from '../../src/games/belt-foundry/core/rivals/design';
 import { GROWTH, shipAfter } from '../../src/games/belt-foundry/core/rivals/growth';
 import { makeAsteroid, oreIn } from '../../src/games/belt-foundry/core/rocks';
 import { streamSeed } from '../../src/games/belt-foundry/core/random';
+import { BOLT } from '../../src/games/belt-foundry/core/rules';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
 import { Scene, at, g, UNARMED } from './scene';
 
@@ -141,6 +142,18 @@ describe('a rival that meets somebody', () => {
     scene.until(() => total(a) > hurt + 30, 2400);
     // The first scratches cost nothing, holes do.
     scene.until(() => material() > made, 2400);
+  });
+
+  it('stays at its ore when a bolt of the quasar strikes it, for nobody shoots at it', () => {
+    const { scene, state, a, rock, mind } = meeting(ONE_GUN, theirs(7));
+    mind().peace = 1e9;
+    scene.until(() => mind().errand.kind === 'mine' && mind().errand.target === rock.id, 1200);
+    const since = mind().errand.since;
+    // What `runQuasar` does to the module it meets.
+    hurt(state, a, a.parts.find((p) => p.type === 'storage')!, BOLT.damage, { x: a.x, y: a.y });
+    scene.run(60);
+    expect(mind().fled).toBeLessThanOrEqual(0);
+    expect(mind().errand).toEqual({ kind: 'mine', target: rock.id, since });
   });
 
   it('strikes at the project of whoever is far ahead, and picks up what falls out', () => {
