@@ -46,6 +46,8 @@ interface Floor {
   links: Map<number, number[]>;
   /** Corridors that bots get to from their bunks, or all of them if they get to none. Null without any. */
   halls: Set<Part> | null;
+  /** The corridors of each hallway. A ship that was shot in two has more than one. */
+  hallways: Part[][];
 }
 const floors = new WeakMap<Plan, Floor>();
 function floorOf(plan: Plan): Floor {
@@ -72,7 +74,11 @@ function floorOf(plan: Plan): Floor {
   const hallways = hallwaysOf(plan.parts);
   const lived = hallways.filter((h) => h.rooms.some((i) => defOf(plan.parts[i]).bots));
   const halls = (lived.length ? lived : hallways).flatMap((h) => h.halls.map((i) => plan.parts[i]));
-  const floor = { links, halls: halls.length ? new Set(halls) : null };
+  const floor = {
+    links,
+    halls: halls.length ? new Set(halls) : null,
+    hallways: hallways.map((h) => h.halls.map((i) => plan.parts[i])),
+  };
   floors.set(plan, floor);
   return floor;
 }
@@ -152,13 +158,16 @@ export const bunkSpot = (part: Part, bunk: number) => spotIn(part, BUNK_SPOTS[bu
  * plating. Only one that bots can walk to from their bunks, if there is any.
  */
 export function floorNear(hull: Hull, cells: readonly number[]): Part | null {
+  const halls = hallsOf(planOf(hull));
+  return nearest(hull, cells, (part) => (halls ? halls.has(part) : defOf(part).floor === 'room'))?.part ?? null;
+}
+function nearest(hull: Hull, cells: readonly number[], counts: (part: Part) => boolean): { part: Part; far: number } | null {
   const plan = planOf(hull);
   let best: Part | null = null,
     near = Infinity;
   const spots = cells.map(cellOf);
-  const halls = hallsOf(plan);
   for (const [cell, part] of plan.at) {
-    if (halls ? !halls.has(part) : defOf(part).floor !== 'room') continue;
+    if (!counts(part)) continue;
     const { x, y } = cellOf(cell);
     for (const s of spots) {
       const far = Math.abs(s.x - x) + Math.abs(s.y - y);
@@ -168,5 +177,22 @@ export function floorNear(hull: Hull, cells: readonly number[]): Part | null {
       }
     }
   }
-  return best;
+  return best && { part: best, far: near };
+}
+/**
+ * The same, from every side. When a ship is in pieces, bots of each piece can work on whatever is as close to it as to
+ * the piece they would otherwise have to come from. The one that `floorNear` picks is the first.
+ */
+export function floorsNear(hull: Hull, cells: readonly number[]): Part[] {
+  const first = floorNear(hull, cells);
+  const { hallways } = floorOf(planOf(hull));
+  if (!first || hallways.length < 2) return first ? [first] : [];
+  const { far } = nearest(hull, cells, (part) => part === first)!;
+  const sides = hallways.flatMap((halls) => {
+    if (halls.includes(first)) return [];
+    const own = new Set(halls);
+    const side = nearest(hull, cells, (part) => own.has(part));
+    return side && side.far <= far ? [side.part] : [];
+  });
+  return [first, ...sides];
 }

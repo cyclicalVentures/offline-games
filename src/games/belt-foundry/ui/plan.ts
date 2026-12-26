@@ -13,6 +13,10 @@ import {
   GRID_MIN,
   GRID_MAX,
   inspect,
+  inTheWay,
+  occupancy,
+  pieces as hulls,
+  type Layout,
   isModuleType,
   MAX_BLUEPRINT,
   cellNumber,
@@ -340,10 +344,51 @@ export function shift(
   return none(hit.length ? `In the way: ${names(hit)}.` : '', hit);
 }
 
+/**
+ * Whether a room at a place would surely make a design worse. It rules out most places without judging the whole
+ * design again, and never one that `inspect` would let through.
+ */
+function spoiler(pieces: readonly Piece[], { issues }: Layout) {
+  const group = new Map<number, number>();
+  hulls(pieces).forEach((list, n) => list.forEach((i) => group.set(i, n)));
+  const at = new Map<number, number>();
+  const open = new Set<number>();
+  const taken = occupancy(pieces);
+  pieces.forEach((p, i) => {
+    for (const c of cellsOf(p)) at.set(cellNumber(c.x, c.y), i);
+    // What is blocked already is counted already.
+    if (!inTheWay(p, taken).length) for (const c of frontOf(p)) open.add(cellNumber(c.x, c.y));
+  });
+  const has = (code: LayoutCode) => issues.some((i) => i.code === code);
+  const halls = pieces.some((p) => p.type === 'corridor');
+  return {
+    free: (m: Placed) => !cellsOf(m).some((c) => at.has(cellNumber(c.x, c.y))),
+    worse(m: Placed) {
+      const def = MODULES[m.type] as ModuleDef;
+      const { type } = m;
+      if ((type === 'command' && has('noCommand')) || (def.bots && has('noQuarters')) || (def.reactor && has('noReactor')) || (type === 'airlock' && has('noAirlock')))
+        return false;
+      const cells = cellsOf(m).map((c) => cellNumber(c.x, c.y));
+      const next = new Set(cells.flatMap((c) => [c - 1, c + 1, c - 64, c + 64].flatMap((n) => at.get(n) ?? [])));
+      const groups = new Set([...next].map((i) => group.get(i)));
+      if (!groups.size) return pieces.length > 0;
+      if (groups.size > 1) return false;
+      const beside = [...next].map((i) => pieces[i].type);
+      const plain = beside.every((t) => !(MODULES[t] as ModuleDef).floor && !(MODULES[t] as ModuleDef).energy);
+      if (type === 'corridor') return halls && plain;
+      if (beside.includes('corridor')) {
+        if (def.bots) return false;
+      } else if (def.floor || def.energy) return true;
+      return cells.some((c) => open.has(c)) || inTheWay(m, taken).length > 0;
+    },
+  };
+}
 export function suggested(type: ModuleType, pieces: Piece[], preferred?: Placed): Piece {
   if (preferred && !pieces.some((p) => intersects(preferred, p))) return placed(preferred);
-  const { bounds: b } = inspect(pieces);
-  const base = inspect(pieces).issues.length;
+  const layout = inspect(pieces);
+  const { bounds: b } = layout;
+  const base = layout.issues.length;
+  const { free, worse } = spoiler(pieces, layout);
   const cx = b.x + b.w / 2,
     cy = b.y + b.h / 2;
   // Prefer a clear forward edge and a short walk. Only test nearby vacant cells.
@@ -353,21 +398,14 @@ export function suggested(type: ModuleType, pieces: Piece[], preferred?: Placed)
     for (let x = b.x - w; x <= b.x + b.w; x++)
       for (let y = b.y - h; y <= b.y + b.h; y++) {
         const m = { type, x, y, rot };
-        if (
-          x < GRID_MIN ||
-          y < GRID_MIN ||
-          x + w - 1 > GRID_MAX ||
-          y + h - 1 > GRID_MAX ||
-          pieces.some((p) => intersects(m, p))
-        )
-          continue;
+        if (!withinGrid(m) || !free(m)) continue;
         const score = Math.hypot(x + w / 2 - cx, y + h / 2 - cy) + rot * 0.05;
         options.push({ m, score });
       }
   }
   options.sort((a, b) => a.score - b.score);
   return (
-    options.slice(0, 160).find((o) => inspect([...pieces, o.m]).issues.length <= base)?.m ??
+    options.slice(0, 160).find((o) => !worse(o.m) && inspect([...pieces, o.m]).issues.length <= base)?.m ??
     options[0]?.m ?? { x: 0, y: 0, type, rot: 0 }
   );
 }
