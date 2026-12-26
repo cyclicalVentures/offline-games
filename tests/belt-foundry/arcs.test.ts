@@ -142,7 +142,7 @@ describe('heavy modules', () => {
     // A light cannon at the back does not care. The heavy one is what has to face the target.
     const s = new Scene({ players: 2 });
     for (const hull of s.state.hulls) hull.stance = 'hold';
-    const a = s.ship(armed(at('heavyCannon', 3, 0), at('cannon', 0, 3, 1)), { cargo: { steel: 40 } });
+    const a = s.ship(armed(at('heavyCannon', 3, 0), at('cannon', -5, 3, 1)), { cargo: { steel: 40 } });
     Object.assign(a, { x: 0, y: Y * CELL, heading: TURN / 2, stance: 'hold' });
     const b = s.ship(PLAIN, { seat: 1 });
     Object.assign(b, { x: 40 * CELL, y: Y * CELL, heading: 0, stance: 'hold' });

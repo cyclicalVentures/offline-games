@@ -31,7 +31,7 @@ import {
 import { skinFor, underbody, rim, doors } from './hull-skin';
 import { Camera, clamp } from './gestures';
 import { brush, dragGrid } from './manipulate';
-import { surface, room, outline, readout } from './cutaway';
+import { surface, room, outline, readout, tint } from './cutaway';
 import { brass, coral, box, line, mint, frost, lettering, deckFont } from './atlas';
 import { button, icon, tool, esc } from './icons';
 import { botText, contents } from './presentation';
@@ -40,7 +40,7 @@ import { bill, budget, needs } from './parts';
 import { DRAFT, readDesign, sameRooms, type Design } from './designs';
 import { drawPaths, hasCutOff, pathsKey, pathsOn } from './paths';
 import { botsLine, capacityOf, capacityPanel, cargoIn, fewBots, lowPower, meters, powerLine, thrustLine, thrustOf, type Capacity, type Making } from './capacity';
-import { drawReach } from './reach';
+import { drawClearance, drawReach } from './reach';
 import { effect, holds, operators, statRows } from './stats';
 import { pathTo, thumbnail, tree } from './tree';
 
@@ -66,9 +66,10 @@ export function initial(kind: Kind, s?: OwnShipView): Piece[] {
   return [
     { type: 'command', x: 0, y: -2, rot: 0 },
     { type: 'quarters', x: -3, y: -2, rot: 0 },
-    { type: 'storage', x: -3, y: 0, rot: 0 },
-    { type: 'reactor', x: 0, y: 0, rot: 0 },
-    { type: 'airlock', x: -1, y: 2, rot: 1 },
+    ...Array.from({ length: 5 }, (_, i) => ({ type: 'corridor' as const, x: i - 3, y: 0, rot: 0 as const })),
+    { type: 'storage', x: -3, y: 1, rot: 0 },
+    { type: 'reactor', x: 0, y: 1, rot: 0 },
+    { type: 'airlock', x: 2, y: 0, rot: 0 },
     ...(kind !== 'station' ? [{ type: 'thruster' as const, x: -5, y: 0, rot: 2 as const }] : []),
   ];
 }
@@ -150,7 +151,7 @@ export class Editor {
     const { plan, ship: s } = this;
     if (s && plan.stale(s)) return 'Hull changed. Reset the draft to get current rooms.';
     if (s && !s.still && this.kind === 'refit') return 'Stop this ship to apply changes.';
-    const invalid = validate(this.pieces, this.kind).problem;
+    const invalid = validate(this.pieces, this.kind, this.plan.original).problem;
     if (invalid) return invalid;
     const { move } = plan.change;
     for (const m of move) if (this.lock(m)) return this.lock(m);
@@ -343,7 +344,7 @@ export class Editor {
     const { view, plan } = this;
     const { project } = view ?? HOME;
     const data = t ? bomOf(t, project) : plan.cost(view ?? HOME);
-    const d = validate(this.pieces, this.kind).report;
+    const d = validate(this.pieces, this.kind, this.plan.original).report;
     const has = capacityOf(this.pieces, this.making(this.pieces));
     const { move, remove } = plan.change;
     return (
@@ -469,7 +470,8 @@ export class Editor {
 
     c.globalAlpha = 1;
     const list = preview ?? (ghost ? [...this.pieces, ghost] : this.pieces);
-    const { problem, warning: warn, marked } = validate(list, this.kind);
+    const { problem, warning: warn, marked, report } = validate(list, this.kind, this.plan.original);
+    const shut = new Set(report.issues.flatMap((i) => (i.code === 'blockedFront' ? [list[i.at!]] : [])));
     const skin = skinFor(list);
     underbody(c, skin, s, frost);
     // What is being moved or chosen lies on top, also where rooms overlap.
@@ -503,15 +505,16 @@ export class Editor {
       const part = live(p, this.ship);
       if (part) readout(c, { ...part, ...placed(p) }, s, 0);
     }
+    // What has to stay free, for the part in the hand and for every one with something in the way.
+    for (const p of list) if (p === front || shut.has(p)) drawClearance(c, p, s, list);
     if (front) drawReach(c, front, s, MODULES[front.type].shield ? frost : brass);
     for (const p of list) {
       const conflict = marked.has(mark(p));
       const selected = p === front;
       if (conflict || selected || (p.id === undefined ? this.view : this.ship?.ghosts[p.id])) {
         const color = conflict ? coral : selected ? brass : mint;
-        outline(c, p, s, color, !selected && !conflict);
-        if (conflict || selected)
-          box(c, p.x * s, p.y * s, boxOf(p).w * s, boxOf(p).h * s, color + (conflict && selected ? '70' : '30'));
+        outline(c, p, s, color, !selected && !conflict, list);
+        if (conflict || selected) tint(c, p, s, color + (conflict && selected ? '70' : '30'), list);
       }
     }
     c.restore();

@@ -61,7 +61,8 @@ it('plans a ship that stays valid at every step', () => {
     let modules = [...start];
     const armed = modules.some((m) => m.type === 'cannon');
     for (const { name, modules: more } of armed ? GROWTH : [...GROWTH.slice(0, 13), SECOND_GUN, ...GROWTH.slice(13)]) {
-      modules = [...modules, ...more];
+      // Like the rival itself, which never builds what is there already.
+      modules = [...modules, ...more.filter((m) => !modules.some((o) => o.type === m.type && o.x === m.x && o.y === m.y))];
       const design = inspect(modules, project);
       expect([name, design.buildable, design.issues]).toEqual([name, true, []]);
     }

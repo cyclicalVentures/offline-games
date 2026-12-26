@@ -8,7 +8,6 @@ import {
   toWorld,
   pivotOf,
   type Placed,
-  boxOf,
   toHull,
   toRadians,
   clamp,
@@ -39,11 +38,12 @@ import {
 } from './atlas';
 import { DeckLayer, skinFor, underbody, rim, doors } from './hull-skin';
 import { actuate, siteMark } from './motion';
-import { BayChanges, room, readout, surface, outline, CanvasResolution } from './cutaway';
+import { BayChanges, room, readout, surface, outline, tint, CanvasResolution } from './cutaway';
 import { Camera, distance, type Point } from './gestures';
 import { crew, drawBot } from './crew-art';
 import { drawPaths, pathsOn } from './paths';
-import { drawReach } from './reach';
+import { drawClearance, drawReach } from './reach';
+import { cellsIn, traceWedge } from './wedge';
 import { asteroid } from './rocks';
 import { drawSigns } from './signs';
 import { contains } from './plan';
@@ -152,10 +152,10 @@ function ghost(c: Pen, cam: Camera, s: OwnShipView, t: Course, index: number, pr
   if (px >= 2 && (active || r > 22)) {
     c.save();
     c.translate(-s.pivot.x * cam.scale, -s.pivot.y * cam.scale);
-    for (const m of Object.values(s.modules)) {
-      const b = boxOf(m);
-      box(c, m.x * px, m.y * px, b.w * px, b.h * px, color + '33');
-      outline(c, m, px, color, true);
+    const all = Object.values(s.modules);
+    for (const m of all) {
+      tint(c, m, px, color + '33', all);
+      outline(c, m, px, color, true, all);
     }
     c.restore();
   }
@@ -189,6 +189,8 @@ export class Belt {
   constructor(
     readonly el: HTMLCanvasElement,
     private session: BeltSession,
+    /** Covers what the controls leave free. It has the size, and nothing in it. */
+    private free?: HTMLElement,
   ) {
     const v = session.view!;
     this.cameraKey = 'belt-foundry.camera.' + JSON.stringify([v.match, v.seat]);
@@ -198,7 +200,9 @@ export class Belt {
     const { cam, el } = this;
     cam.width = el.clientWidth;
     cam.height = el.clientHeight;
-    cam.min = Math.min(cam.width, cam.height) / (this.session.view!.map.radius * 2.25);
+    const { free } = this;
+    if (free) cam.cover(Math.max(0, cam.width - free.clientWidth), Math.max(0, cam.height - free.clientHeight));
+    cam.min = Math.min(cam.wide, cam.high) / (this.session.view!.map.radius * 2.25);
     cam.max = 180 / CELL;
     if (this.centered && state?.follow) this.fit(this.session.view!.ships[state.ship]);
     else cam.scale = clamp(cam.scale, cam.min, cam.max);
@@ -249,8 +253,8 @@ export class Belt {
       d = Math.abs(Math.sin(angle));
     const size = Math.min(
       74,
-      (cam.width * 0.73) / (w * c + h * d + 1),
-      (cam.height * 0.88) / (w * d + h * c + 0.6),
+      (cam.wide * 0.73) / (w * c + h * d + 1),
+      (cam.high * 0.88) / (w * d + h * c + 0.6),
     );
     cam.scale = clamp(size / CELL, cam.min, cam.max);
   }
@@ -264,8 +268,8 @@ export class Belt {
     cam.center = { x: s.x + dx * edge * 0.5, y: s.y + dy * edge * 0.5 };
     cam.scale = clamp(
       Math.min(
-        (cam.width * 0.83) / (Math.abs(dx) * edge + 2 * s.radius),
-        (cam.height * 0.95) / (Math.abs(dy) * edge + 1.1 * s.radius),
+        (cam.wide * 0.83) / (Math.abs(dx) * edge + 2 * s.radius),
+        (cam.high * 0.95) / (Math.abs(dy) * edge + 1.1 * s.radius),
       ),
       cam.min,
       cam.max,
@@ -296,8 +300,8 @@ export class Belt {
       y = p.y + r + 11;
     if (
       x - w < 0 ||
-      x + w > this.cam.width ||
-      y > this.cam.height - 7 ||
+      x + w > this.cam.wide ||
+      y > this.cam.high - 7 ||
       this.labels.some((b) => Math.abs(b.x - x) < b.w + w && Math.abs(b.y - y) < 17)
     )
       return;
@@ -392,14 +396,14 @@ export class Belt {
           c.globalAlpha = 0.88;
           for (const m of state.blueprint) room(c, m, px);
           doors(c, skinFor(state.blueprint), px);
-          for (const m of state.blueprint) outline(c, m, px, brass, true);
+          for (const m of state.blueprint) outline(c, m, px, brass, true, state.blueprint);
           c.restore();
           const { w, h } = boundsOf(state.blueprint);
           const radius = (Math.hypot(w, h) * px) / 2 + 4;
           c.setLineDash([6, 4]);
           ring(c, p, radius, brass);
           c.setLineDash([]);
-          const y = p.y + radius + 13 > cam.height - 9 ? p.y - radius - 13 : p.y + radius + 13;
+          const y = p.y + radius + 13 > cam.high - 9 ? p.y - radius - 13 : p.y + radius + 13;
           print(c, p.x, y, state.blueprintName || 'New hull', brass, lettering.label);
         }
       } else if (state.goal)
@@ -459,23 +463,30 @@ export class Belt {
         // Under goods, bots and signs, which stay as clear as before.
         if (active && ship.own && px >= 3 && pathsOn()) drawPaths(c, skin, px);
         if (ship.own) {
+          const planned = [...pieces, ...Object.values(ship.ghosts)];
           for (const [mid, m] of Object.entries(ship.modules)) {
             readout(c, m, px, angle, tick, this.bays.get(+mid));
-            if (m.moveTo) outline(c, { ...m, ...m.moveTo }, px, brass, true);
+            if (m.moveTo) outline(c, { ...m, ...m.moveTo }, px, brass, true, planned);
           }
           for (const m of Object.values(ship.ghosts)) {
             c.save();
             c.globalAlpha = 0.4;
+            // Not part of the hull yet, whose trim gives a wedge its slope.
+            if (m.type === 'wedge') {
+              traceWedge(c, m, px, cellsIn(planned));
+              c.clip();
+            }
             room(c, m, px);
             c.restore();
-            outline(c, m, px, brass, true);
+            outline(c, m, px, brass, true, planned);
             if (px >= 16) siteMark(c, m, px, tick, angle);
           }
         }
         // Hull trim and the room contents must not hide selection on exterior rooms.
         const picked = focus === undefined ? undefined : ship.modules[focus];
         if (picked && ship.own) drawReach(c, picked, px, MODULES[picked.type].shield ? frost : brass, angle);
-        if (px >= 6 && picked) outline(c, picked, px, brass);
+        if (picked && ship.own) drawClearance(c, picked, px, pieces);
+        if (px >= 6 && picked) outline(c, picked, px, brass, false, pieces);
         if (px >= 10)
           for (const actor of aboard) {
             const { b } = actor;

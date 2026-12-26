@@ -65,12 +65,20 @@ export const PILES = { crowded: 300, most: 500, near: 6 * CELL };
 export const DRILL_ARC = 0.17;
 
 // Flight
-/** Close enough to count as arrived, in world units, units a second and heading units. */
+/** Close enough to a rock or a target to start work, in world units, units a second and heading units. */
 export const ARRIVE = { near: 700, slow: 500, turned: 900 };
+/** A place it was sent to counts as reached this near, this slow and this well turned: a third of a cell and 2 degrees. */
+export const REST = { near: 350, slow: 150, turned: 364, spin: 270 };
+/** Points on the way are only passed, no further off than this. */
+export const PASS = { near: 4 * CELL, missed: 12 * CELL };
 /** Up to this far a ship keeps its heading unless it is told another. */
 export const SLIDE = 18 * CELL;
-/** A ship that has not got this far for this long, while something is in its way, gives up on its order. */
-export const HELD = { wait: ticks(12), far: 3 * CELL };
+/**
+ * A ship that has not got this far for this long, while something is in its
+ * way, gives up on its order. So does one that lies still for even longer
+ * short of its place.
+ */
+export const HELD = { wait: ticks(12), far: 3 * CELL, still: ticks(20) };
 /** Sight of a hull with no working command module. */
 export const BARE_SIGHT = 45 * CELL;
 
@@ -202,4 +210,4 @@ export const CONTRACTS = {
 };
 
 /** Bump with any change that makes the same commands lead to another match. */
-export const RULES_VERSION = 16;
+export const RULES_VERSION = 18;

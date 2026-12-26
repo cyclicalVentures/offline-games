@@ -62,6 +62,14 @@ Each comes when it is checked, and every checked version can be downloaded.
 | Coverage on the map | While flying, the selected own ship shows where its guns can fire, what its shields cover and how far it sees, as thin lines with one switch. A module that is empty or off looks different. While Move is dragged the lines lie around the ghost and turn with it. Nothing about ships of others |
 | First ship | "Intro / starter ship should start with a small beam weapon as well." The same light beam for every seat and in practice, with a short target to try it on that can be skipped. Old saves keep the ships they have |
 | Third meter | "For the ship building meters we want thrust to weight ratio as well" |
+| Doors | "Modules should only have doors to hallways." Corridors join each other openly, a room has doors to corridors only, never to the room beside it. The airlock is the one way outside. Bots do not walk through rooms on their way to another one. A room without a corridor is marked in the builder. Old ships stay as they are until their owner changes them |
+| Room behind thrusters | The cells right behind a thruster have to stay free, more for a bigger thruster. There is one size now, and it needs 2 |
+| Stores of others | They never show what is in them, or that they are empty. A plain cover with a question mark stands in their place. The other phones never got to know it, the picture only looked as if |
+| Angled plating | The line around it follows its slope, on the map and in the builder. What hits it stays the same |
+| Nozzles | The line around the hull stops on both sides of a nozzle |
+| Recipes | Each names the machine that makes it. What it takes to mine an ore comes last |
+| Bottom bar | When it is put away, the ship is drawn to the edge of the screen |
+| Order of versions | "Let's just get out the first batch of changes" and "Skip unnecessary testing and do it after releasing", so 0.11.0 has the bots, the battery room and the third number, and these follow |
 
 ## How long bots take
 

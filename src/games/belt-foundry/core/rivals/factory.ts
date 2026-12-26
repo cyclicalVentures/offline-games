@@ -16,7 +16,10 @@ import {
   type MadeGood,
   type ModuleDef,
   type ModuleType,
+  type OwnShipView,
+  type Stock,
 } from '../../shared';
+import { MOVED, MOVED_GUARD, type Relocation } from './growth';
 import { bills, type Survey } from './survey';
 
 /** Switches, stance and collecting, whenever they are not as they should be. */
@@ -129,18 +132,42 @@ export function scrap({ view, mind, ship, id, steps, use, wants, whole, scarce, 
   return null;
 }
 
+/** The ship as it stands and as it is planned. */
+const designOf = (ship: OwnShipView): DesignPart[] =>
+  [...Object.entries(ship.modules), ...Object.entries(ship.ghosts)].map(([key, m]) => {
+    const { type, x, y, rot } = { ...m, ...('moveTo' in m ? m.moveTo : null) };
+    return { id: Number(key), type, x, y, rot };
+  });
+/** Whether goods aboard, which nobody else counts on, pay a bill. */
+const affords = (ship: OwnShipView, bill: Stock) =>
+  (Object.entries(bill) as [Good, number][]).every(([g, n]) => (ship.cargo.stock[g] ?? 0) - (ship.cargo.held[g] ?? 0) >= n);
+
+/**
+ * In a match from before rooms had doors to corridors only, some rooms of a rival have no
+ * door any more. It moves them beside a corridor, one at a time, like a player would.
+ */
+export function tidy({ view, ship, id, guard }: Survey): Command[] | null {
+  const move = (own: OwnShipView, key: number, list: readonly Relocation[]): Command[] | null => {
+    if (!own.still) return null;
+    const design = designOf(own);
+    for (const { type, from, to, halls } of list) {
+      const part = design.find((m) => m.type === type && m.x === from[0] && m.y === from[1]);
+      // One with damage stays where it is until it is repaired.
+      if (!part || (own.modules[part.id!]?.health ?? 100) < 100) continue;
+      const more = halls.filter((h) => !design.some((m) => m.type === h.type && m.x === h.x && m.y === h.y));
+      if (!affords(own, more.reduce((sum, m) => addStock(sum, bomOf(m.type, view.project)), {} as Stock))) continue;
+      const modules = [...design.map((m) => (m === part ? { ...m, x: to[0], y: to[1], rot: to[2] } : m)), ...more.map((m) => ({ ...m, id: null }))];
+      if (inspect(modules, view.project).buildable) return [{ type: 'refit', ship: key, modules }];
+    }
+    return null;
+  };
+  return move(ship, id, MOVED) ?? (guard && move(guard.ship, guard.id, MOVED_GUARD));
+}
+
 /** Adds the next step as soon as everything for it is aboard. */
-export function build({ view, ship, id, steps, mind }: Survey): Command[] {
+export function build({ ship, id, steps }: Survey): Command[] {
   const [next] = steps;
   if (!next?.step.modules.length || !ship.still) return [];
-  const has = (Object.entries(next.bill) as [Good, number][]).every(
-    ([g, n]) => (ship.cargo.stock[g] ?? 0) - (ship.cargo.held[g] ?? 0) >= n,
-  );
-  if (!has) return [];
-  void view;
-  void mind;
-  const old = [...Object.entries(ship.modules), ...Object.entries(ship.ghosts)].map(
-    ([key, { type, x, y, rot }]): DesignPart => ({ id: Number(key), type, x, y, rot }),
-  );
-  return [{ type: 'refit', ship: id, modules: [...old, ...next.step.modules.map((m) => ({ ...m, id: null }))] }];
+  if (!affords(ship, next.bill)) return [];
+  return [{ type: 'refit', ship: id, modules: [...designOf(ship), ...next.step.modules.map((m) => ({ ...m, id: null }))] }];
 }

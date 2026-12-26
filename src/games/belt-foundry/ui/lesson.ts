@@ -100,7 +100,7 @@ export class Lesson {
   }
   get suggested() {
     if (this.phase === 'drill') return drill;
-    if (this.phase === 'fab') return { type: 'fab1' as const, x: -3, y: -4, rot: 0 as const };
+    if (this.phase === 'fab') return { type: 'fab1' as const, x: -5, y: 3, rot: 0 as const };
   }
   get focus(): ModuleType | undefined {
     switch (this.phase) {

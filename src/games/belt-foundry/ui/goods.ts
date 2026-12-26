@@ -4,6 +4,7 @@ import {
   GOOD_INFO,
   MODULES,
   MODULE_TYPES,
+  type ModuleDef,
   RAW,
   RECIPES,
   bomOf,
@@ -52,8 +53,14 @@ export const ABOUT: Readonly<Record<Good, string>> = {
   core: 'A sealed power source for the Warp Energy Core and the Hyperspace Manifold.',
   nav: 'Finds the way through a jump. Only the Warp GNC needs it.',
 };
-const ROMAN = ['', 'I', 'II', 'III'];
-export const fabFor = (tier: Tier) => 'Fabricator ' + ROMAN[tier] + (tier < 3 ? ' or higher' : '');
+/** Rooms that make things, the simplest first. Each one also makes everything a simpler one does. */
+const MAKERS = MODULE_TYPES.flatMap((type) => {
+  const { name, fab } = MODULES[type] as ModuleDef;
+  return fab ? [{ name, tier: fab.tier }] : [];
+}).sort((a, b) => a.tier - b.tier);
+/** The simplest room that can make something of this tier. */
+export const makerOf = (tier: Tier) => MAKERS.find((m) => m.tier >= tier)!.name;
+export const fabFor = (tier: Tier) => makerOf(tier) + (tier < MAKERS.at(-1)!.tier ? ' or higher' : '');
 
 export const recipesWith = (g: Good): Recipe[] => Object.values(RECIPES).filter((r) => r.inputs[g]);
 /** Rooms that are built with it, the three of the project first, then the ones that take most. */
@@ -90,7 +97,7 @@ const formula = (r: Recipe, mark?: Good) =>
 export const GROUPS: readonly { name: string; goods: readonly Good[] }[] = [
   { name: 'Mined', goods: RAW },
   ...([1, 2, 3] as const).map((tier) => ({
-    name: 'Fabricator ' + ROMAN[tier],
+    name: makerOf(tier),
     goods: GOODS.filter((g): g is MadeGood => !isRaw(g) && RECIPES[g].tier === tier),
   })),
 ];
@@ -195,16 +202,15 @@ export function goodPage(v: View, g: Good, craft: number, from?: { x: number; y:
               (i) =>
                 `<button type="button" data-do="resource:${i}">${badge(i)}<b>${recipe.inputs[i]}</b> ${esc(GOOD_INFO[i].name)}</button>`,
             )
-            .join('<i>+</i>')}${icon('next')}${amount(g, recipe.output)}</div><small>One batch · ${recipe.seconds} seconds · ${fabFor(recipe.tier)}</small>
-      <p>${ABOUT[g]}</p>${oreTable(recipe.good, craft)}`
+            .join('<i>+</i>')}${icon('next')}${amount(g, recipe.output)}</div><small><b class="maker">${esc(fabFor(recipe.tier))}</b> · ${recipe.seconds} seconds for one batch</small>
+      <p>${ABOUT[g]}</p>`
         : `${near}<h3>Mined</h3><p>${ABOUT[g]}</p><p>A drill cuts it out of rock. Bots fetch the loose pieces through an airlock.</p>`
     }
-    ${recipe ? near : ''}
     <h3>Used to make</h3>${
       makes
         .map(
           (r) =>
-            `<button type="button" class="use" data-key="${r.good}" data-do="resource:${r.good}" aria-label="${esc(GOOD_INFO[r.good].name)}: ${esc(contents(r.inputs))} make ${r.output}"><span class="cut">${esc(GOOD_INFO[r.good].name)}</span><span class="formula">${formula(r, g)}</span></button>`,
+            `<button type="button" class="use" data-key="${r.good}" data-do="resource:${r.good}" aria-label="${esc(GOOD_INFO[r.good].name)}: ${esc(contents(r.inputs))} make ${r.output}, in ${esc(fabFor(r.tier))}"><span class="cut">${esc(GOOD_INFO[r.good].name)}<small>${esc(makerOf(r.tier))}</small></span><span class="formula">${formula(r, g)}</span></button>`,
         )
         .join('') || '<p>No recipe uses it.</p>'
     }
@@ -215,5 +221,6 @@ export function goodPage(v: View, g: Good, craft: number, from?: { x: number; y:
             .map((r) => `<span class="${r.project ? 'gold' : ''}">${esc(MODULES[r.type].name)}<b>${r.n}</b></span>`)
             .join('')}</div>`
         : ''
-    }`;
+    }
+    ${recipe ? near + oreTable(recipe.good, craft) : ''}`;
 }

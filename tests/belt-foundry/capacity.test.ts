@@ -10,7 +10,7 @@ import { Scene, at } from './scene';
 /** A corridor with rooms on both sides: as many fabricators and quarters as asked for, enough storage and power. */
 function factory(fabs: number, quarters: number, type: 'fab1' | 'fab2' = 'fab1'): Placed[] {
   const { w } = MODULES[type];
-  const rooms = [at('command', 0, -2), at('reactor', 2, -2), at('storage', 0, 1), at('quarters', 3, 1), at('airlock', -1, 0, 2), at('thruster', -2, -2, 2)];
+  const rooms = [at('command', 0, -2), at('reactor', 2, -2), at('storage', 0, 1), at('quarters', 3, 1), at('corridor', -1, 0), at('airlock', -1, 1, 2), at('thruster', -3, 0, 2)];
   for (let i = 0; i < fabs; i++) rooms.push(at(type, (i % 2 ? 6 : 4) + (i >> 1) * w, i % 2 ? 1 : -2, i % 2 ? 2 : 0));
   let x = 6 + Math.ceil(fabs / 2) * w;
   rooms.push(at('storage', x, -2), at('storage', x, 1));
@@ -92,18 +92,28 @@ describe('bots and power of a design', () => {
     expect(real.power).toBeGreaterThan(c.each.work!.power * 0.85);
   });
 
-  it('come close to a ship that mines', () => {
+  it('come close to a ship that mines, and rather advise a bot or two too many', () => {
     const c = capacityOf(STARTER.modules);
-    const scene = new Scene({ seed: 5, empty: false });
-    const hull = scene.hull();
-    scene.ok({ type: 'setCollect', ship: hull.id, on: true });
-    const [rock] = scene.state.rocks.map((r) => ({ id: r.id, far: distance(r.x, r.y, hull.x, hull.y) })).sort((a, b) => a.far - b.far);
-    scene.ok({ type: 'mine', ship: hull.id, rock: rock.id, queue: false });
-    scene.until(() => hull.parts.some((p) => p.dig));
-    scene.run(100);
-    const real = watch(scene, hull, 600);
-    near(c.each.mining!.carrying, real.carrying);
-    expect(real.power).toBeCloseTo(c.each.mining!.power, 0);
+    let carrying = 0,
+      power = 0;
+    const maps = [2, 5, 8, 11];
+    for (const seed of maps) {
+      const scene = new Scene({ seed, empty: false });
+      const hull = scene.hull();
+      scene.ok({ type: 'setCollect', ship: hull.id, on: true });
+      const [rock] = scene.state.rocks.map((r) => ({ id: r.id, far: distance(r.x, r.y, hull.x, hull.y) })).sort((a, b) => a.far - b.far);
+      scene.ok({ type: 'mine', ship: hull.id, rock: rock.id, queue: false });
+      scene.until(() => hull.parts.some((p) => p.dig));
+      scene.run(100);
+      const real = watch(scene, hull, 600);
+      carrying += real.carrying / maps.length;
+      power += real.power / maps.length;
+    }
+    // Now and then it moves up to what is left of the rock.
+    expect(Math.abs(power - c.each.mining!.power)).toBeLessThan(3);
+    // One rock is not like another: the guess is one and a half times what bots needed on sixteen maps.
+    expect(c.each.mining!.carrying).toBeGreaterThan(carrying);
+    expect(c.each.mining!.carrying - carrying).toBeLessThan(2);
   });
 
   it('come close to a ship on a long way', () => {

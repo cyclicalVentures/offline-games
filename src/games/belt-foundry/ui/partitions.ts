@@ -1,4 +1,4 @@
-import { STEPS, cellsOf, doorsOf, inspect, MODULES, type Door, type ModuleDef, type Placed } from '../shared';
+import { STEPS, cellsOf, doorsOf, hallwaysOf, MODULES, type Door, type ModuleDef, type Placed } from '../shared';
 import { index } from './perimeter';
 
 /**
@@ -68,39 +68,27 @@ export function partitions(modules: readonly Placed[], doors: readonly Door[] = 
   return walls;
 }
 
-/** Floor that bots can walk about on without leaving it. */
+/** A hallway with everything that has a door to it, or a module that has none. */
 export interface Area {
   /** The part of the ship its bots live in. */
   main: boolean;
-  /** Positions in the list of modules. Machines at its edge belong to it: bots go in, but not through. */
+  /** Positions in the list of modules. */
   modules: number[];
 }
 /**
- * Splits a design into the areas bots can walk about in. A machine between two
- * areas belongs to both, because it lets nobody through. Solid modules with a
- * hatch count as part of the floor they are served from. One without any floor
+ * Splits a design into the areas bots can get about in. A room between two
+ * hallways belongs to both, because it lets nobody through. Solid modules with
+ * a hatch count for the corridor they are served from. One without any corridor
  * beside it is an area of its own that nobody gets to. Armor is left out.
  */
 export function areasOf(modules: readonly Placed[], doors: readonly Door[] = doorsOf(modules)): Area[] {
-  const defs = modules.map((m) => MODULES[m.type] as ModuleDef);
-  const next = modules.map((): number[] => []);
-  for (const { a, b } of doors) {
-    next[a].push(b);
-    if (defs[b].floor === 'room') next[b].push(a);
-  }
-  const seen = new Set<number>();
-  const areas: Area[] = [];
-  const cutOff = new Set(inspect(modules).issues.flatMap(({ code, at }) => (code === 'cutOff' ? [at!] : [])));
-  modules.forEach((_, start) => {
-    if (defs[start].floor !== 'room' || seen.has(start)) return;
-    const group = new Set([start]);
-    // Grows while it is walked through.
-    for (const i of group) if (defs[i].floor === 'room') for (const j of next[i]) group.add(j);
-    for (const i of group) seen.add(i);
-    areas.push({ main: !cutOff.has(start), modules: [...group].sort((a, b) => a - b) });
-  });
-  modules.forEach((_, i) => {
-    if (!seen.has(i) && (defs[i].floor || defs[i].energy)) areas.push({ main: false, modules: [i] });
+  const areas = hallwaysOf(modules, doors).map(
+    ({ main, halls, rooms }): Area => ({ main, modules: [...halls, ...rooms].sort((a, b) => a - b) }),
+  );
+  const seen = new Set(areas.flatMap((a) => a.modules));
+  modules.forEach((m, i) => {
+    const { floor, energy } = MODULES[m.type] as ModuleDef;
+    if (!seen.has(i) && (floor || energy)) areas.push({ main: false, modules: [i] });
   });
   return areas;
 }

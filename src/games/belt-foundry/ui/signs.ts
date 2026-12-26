@@ -22,6 +22,7 @@ type Mark =
   | 'rock'
   | 'ship'
   | 'command'
+  | 'exhaust'
   | { good: Good; full?: true };
 export interface Sign {
   mark: Mark;
@@ -51,6 +52,7 @@ export function signsOf(m: OwnModuleView): Sign[] {
         rockInWay: 'rock',
         shipInWay: 'ship',
         noCommand: 'command',
+        choked: 'exhaust',
       } as const;
       if (b.code in marks) add(marks[b.code as keyof typeof marks], color);
     }
@@ -105,6 +107,11 @@ function symbol(c: Pen, mark: Mark, color: string) {
       break;
     case 'ship':
       poly(c, '#7fd0ff', 0.4, 0, -0.32, -0.32, -0.16, 0, -0.32, 0.32);
+      break;
+    case 'exhaust':
+      // A bell with a bar right behind it.
+      poly(c, '#7794a5', 0.4, -0.15, 0.4, 0.15, -0.02, 0.3, -0.02, -0.3);
+      line(c, color, 0.15, -0.27, -0.36, -0.27, 0.36);
       break;
     case 'command':
       c.scale(0.05, 0.05);
