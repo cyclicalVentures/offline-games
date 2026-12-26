@@ -93,7 +93,8 @@ export function recipes(s: Survey): Command[] {
     working[good] = (working[good] ?? 0) + 1;
     addStock(free, RECIPES[good].inputs, -1);
     const limit = stock[good] + batches * RECIPES[good].output;
-    if (fab.good !== good || fab.limit === null || Math.abs(fab.limit - limit) > RECIPES[good].output)
+    // A limit that is one batch too low would stop the machine for good, with parts in it that others wait for.
+    if (fab.good !== good || fab.limit === null || fab.limit < limit || fab.limit > limit + RECIPES[good].output)
       list.push({ type: 'setRecipe', ship: id, module, good, limit });
   }
   return list;

@@ -5,6 +5,7 @@ import {
   TURN,
   cosine,
   distance,
+  isProject,
   headingTo,
   sine,
   units,
@@ -16,11 +17,13 @@ import {
   type Stock,
   type View,
 } from '../../shared';
+import { FRONTS } from './design';
+import { frontOf } from './goals';
 import { GROWTH, shipAfter, type Step } from './growth';
 import { helm, type Branches } from './helm';
 import { far, homeward, isSafe, type Mind, type Survey } from './survey';
 import { unseen } from './travel';
-import { AMMO, FEUD, healthOf, progress, stations } from './war';
+import { AMMO, FEUD, healthOf, stations } from './war';
 
 /**
  * A rival's second ship: the first one with a gun and a shield, and everything where the main ship has it too, so
@@ -45,20 +48,14 @@ export const STEEL = 60;
 const LEASH = 75 * CELL;
 
 /**
- * Whether a second ship is worth its price now: somebody shot at it, somebody armed
- * and as far as itself is about, or it needs ore that is nowhere to be seen, and two
- * ships search better than one.
+ * Whether a second ship is worth its price now: somebody shoots at it, and its own ship has every gun, shield and plate
+ * there is a place for. As long as there is one left, that does more for less. And not any more once it builds the project.
  */
-export function wantsGuard(view: View, mind: Mind, ship: OwnShipView, left: number, wary: boolean, search: boolean): boolean {
-  const { tick, corps, seat } = view;
+export function wantsGuard(view: View, mind: Mind, ship: OwnShipView): boolean {
+  const { tick } = view;
   if (mind.guards >= MOST || tick - mind.laid < AGAIN) return false;
-  // First a ship that can make everything itself, and not any more when the project is nearly done.
-  if (!Object.values(ship.modules).some((m) => m.type === 'fab3') || left <= 2) return false;
-  if (ship.cargo.slots - ship.cargo.used < 6) return false;
-  if (Object.values(mind.feuds).some((t) => tick - t < FEUD * 3)) return true;
-  if (search) return true;
-  const mine = progress(corps[seat]);
-  return wary && Object.values(corps).some((c, i) => i !== seat && !c.conceded && progress(c) >= mine);
+  if (ship.cargo.slots - ship.cargo.used < 6 || Object.values(ship.modules).some((m) => isProject(m.type))) return false;
+  return frontOf(ship) === FRONTS.length - 1 && Object.values(mind.feuds).some((t) => tick - t < FEUD * 3);
 }
 
 /** Free places around a ship, `out` world units from its middle, the first one away from what is nearest. */

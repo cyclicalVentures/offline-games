@@ -15,8 +15,10 @@ import {
   type Stock,
   type View,
 } from '../../shared';
-import { GROWTH, SECOND_GUN, designOf, fit, type Fit, type Step } from './growth';
+import { choose, newGoal, type Goal } from './goals';
+import { designOf, fit, type Fit, type Step } from './growth';
 import { GUARD, STEEL, wantsGuard } from './guard';
+import { look, type Sight } from './sights';
 import { AMMO, armed, inTheOpen, type War } from './war';
 
 /** Ore it wants to have a use for before it stops planning further ahead. */
@@ -30,6 +32,9 @@ export interface Mind {
   brain: 2;
   /** Its main ship. */
   ship: number;
+  /** What it is after, and the armed ships of others it saw. */
+  goal: Goal;
+  sights: Record<number, Sight>;
   /** What each of its ships is at, by the name in its list of branches. */
   duty: { main: string; second: string };
   errand: { kind: 'idle' | 'mine' | 'scout' | 'depot' | 'home' | 'aside' | 'gather'; target: number; since: number };
@@ -71,6 +76,8 @@ export interface Mind {
 export const newMind = (): Mind => ({
   brain: 2,
   ship: 0,
+  goal: newGoal(),
+  sights: {},
   duty: { main: '', second: '' },
   errand: { kind: 'idle', target: 0, since: 0 },
   skip: {},
@@ -133,8 +140,8 @@ export function survey(view: View, mind: Mind): Survey | null {
   const id = Number(key);
   // Another ship than before, perhaps because the old one is gone. It starts afresh.
   if (id !== mind.ship) {
-    const { skip, left, shut, feuds, met, heard, peace, guards, laid } = mind;
-    Object.assign(mind, newMind(), { ship: id, skip, left, shut, feuds, met, heard, peace, guards, laid });
+    const { skip, left, shut, feuds, met, heard, peace, guards, laid, sights } = mind;
+    Object.assign(mind, newMind(), { ship: id, skip, left, shut, feuds, met, heard, peace, guards, laid, sights });
   }
   const other = own.find(([k]) => Number(k) !== id);
   const guard = other ? { id: Number(other[0]), ship: other[1] } : null;
@@ -160,7 +167,6 @@ export function survey(view: View, mind: Mind): Survey | null {
   if (Object.entries(view.ships).some(([k, o]) => !o.own && !o.derelict && armed(o) && inTheOpen(view, Number(k)))) mind.met = view.tick;
   // Whoever was shot at or met somebody armed lately wants more than one gun.
   const wary = view.tick - Math.max(mind.met, ...Object.values(mind.feuds)) < WARY;
-  const first = GROWTH.findIndex(({ name }) => name === 'warpGnc');
   const lost = RAW.filter((g) => !Object.values(view.rocks).some((r) => r.ores.includes(g)));
   /** Extras never cost ore that the project could run out of, as far as it knows. */
   const affordable = (bill: Stock, rest: Stock = {}) => {
@@ -168,7 +174,8 @@ export function survey(view: View, mind: Mind): Survey | null {
     const needs = expand(bill, stock).raw;
     return RAW.every((g) => !needs[g] || known(view, mind, g) >= raw[g]!);
   };
-  const plan = wary && affordable(bomOf('cannon', view.project)) ? [...GROWTH.slice(0, first), SECOND_GUN, ...GROWTH.slice(first)] : GROWTH;
+  look(view, mind);
+  const plan = choose(view, mind, ship);
   const fitted = fit(designOf(ship), plan, mind.scrapped);
   const steps = fitted.missing.map(({ step, modules }) => ({
     step: { ...step, modules },
@@ -182,7 +189,7 @@ export function survey(view: View, mind: Mind): Survey | null {
       addStock(bill, ghost.incoming, -1);
     }
     steps.unshift({ step: { name: 'second ship', modules: [] }, bill });
-  } else if (!guard && wantsGuard(view, mind, ship, steps.length, wary, !!lost.length)) {
+  } else if (!guard && wantsGuard(view, mind, ship)) {
     const bill = GUARD.modules.reduce((sum, m) => addStock(sum, bomOf(m.type, view.project)), { steel: AMMO } as Stock);
     if (affordable(bill, steps.reduce((sum, more) => addStock(sum, more.bill), {} as Stock))) {
       steps.unshift({ step: { name: 'second ship', modules: [] }, bill });
@@ -191,11 +198,11 @@ export function survey(view: View, mind: Mind): Survey | null {
       if (view.tick - mind.wish > 1800) Object.assign(mind, { laid: view.tick, wish: 0 });
     }
   } else mind.wish = 0;
-  // Guns are no use without steel, so there is always some for a while after a meeting.
+  // Guns are no use without steel, so there is always some for a while after a meeting, and before a raid.
   // The ship that does the fighting gets it.
   const loads = (guard ?? { ship }).ship.cargo.stock.steel ?? 0;
   const more = guard ? STEEL - loads : AMMO;
-  if (wary && loads < AMMO && armed(ship) && affordable({ steel: more }))
+  if ((wary || mind.goal.kind === 'raid') && loads < AMMO && armed(ship) && affordable({ steel: more }))
     steps.unshift({ step: { name: 'steel for the guns', modules: [] }, bill: { steel: more } });
   // What was planned or damaged before comes first.
   if (units(ship.shortfall)) steps.unshift({ step: { name: 'repairs', modules: [] }, bill: ship.shortfall });

@@ -286,12 +286,11 @@ function start(s: Survey, fighter: Fighter): Command[] {
   }
   if (best.worth) return begin(best.target, best.why);
   // Somebody is well ahead, and it knows where they were a moment ago.
-  if (!ready || tick < mind.peace) return [];
+  if (!ready || tick < mind.peace || mind.goal.kind !== 'raid') return [];
   for (const [other, c] of Object.entries(view.contacts)) {
     const lead = progress(corps[c.owner]);
     if (lead < 1 || lead - mine < 0.9 || corps[c.owner].truce !== null) continue;
     if (tick - c.seen > 2400 || isProtected(view.map, c) || far(c, fighter.ship) > 450 * CELL) continue;
-    if (fighter.id === id && firepower(ship) < 30) continue;
     return begin(Number(other), 'lead');
   }
   return [];

@@ -24,6 +24,8 @@ const CUTS = 1.6;
 /** Units its bots fetch from outside in a second, and how far off that still works well. */
 const FETCH = 2.5;
 const NEAR = 30 * CELL;
+/** Goods that lie for this long are nobody's. What a drill just knocked off is fetched before that. */
+const LIES = 60;
 /** This far it stays away from stronger ships that shoot. */
 const WIDE = 110 * CELL;
 
@@ -52,6 +54,8 @@ function go({ mind, view: { tick } }: Survey, kind: Mind['errand']['kind'], targ
   mind.gain = { ore: 0, tick };
   return [command];
 }
+const scout = (s: Survey, to: { x: number; y: number }) =>
+  go(s, 'scout', 0, { type: 'move', ship: s.id, ...to, heading: headingTo(to.x - s.ship.x, to.y - s.ship.y), queue: false });
 const underWay = (s: Survey) => s.ship.route.length > 0;
 
 /** Where the main ship goes: to ore it needs, to places nobody has seen, or home when somebody shoots. */
@@ -98,7 +102,7 @@ const WORK: Branches<Trip> = {
     const rock = view.rocks[errand.target] as RockView | undefined;
     const holds = (g: Good) => mind.left[errand.target]?.[g] ?? (rock!.ores.includes(g) ? 1 : 0);
     // A stronger ship that shoots is a reason to leave before the ore is gone.
-    const useful = !!rock && !danger.some((d) => far(d, rock) < WIDE) && RAW.some((g) => wants[g] && holds(g));
+    const useful = !!rock && !danger.some((d) => far(d, rock) < WIDE) && RAW.some((g) => wants[g] && !mind.refuse.includes(g) && holds(g));
     // Ore it wants has to come in while it is there. If not, something is wrong with this rock.
     const ore = RAW.reduce((n, g) => n + (wants[g] || stock[g] > mind.gain.ore ? stock[g] : 0), 0);
     if (ship.activity !== 'mining' || ore > mind.gain.ore) mind.gain = { ore, tick };
@@ -129,6 +133,10 @@ const WORK: Branches<Trip> = {
   /** Nothing is under way. It takes whatever pays best. */
   choose: (s) => {
     const { mind, view, ship, id } = s;
+    // Something it needs is in no rock it knows of. Between two rocks it has a look at places it has not seen.
+    const { kind } = mind.errand;
+    const spot = mind.goal.kind !== 'ore' || kind === 'scout' ? null : unseen(view, ship);
+    if (spot) return scout(s, spot);
     const { rock, worth } = bestRock(s);
     const loose = litter(s);
     if (loose && loose.worth > Math.max(worth, depotWorth(s)))
@@ -141,9 +149,8 @@ const WORK: Branches<Trip> = {
       if (mind.errand.kind === 'mine' && mind.errand.target === rock && underWay(s)) return [];
       return go(s, 'mine', rock, { type: 'mine', ship: id, rock, queue: false });
     }
-    const spot = unseen(view, ship);
-    if (!spot) return [];
-    return go(s, 'scout', 0, { type: 'move', ship: id, ...spot, heading: headingTo(spot.x - ship.x, spot.y - ship.y), queue: false });
+    const place = unseen(view, ship);
+    return place ? scout(s, place) : [];
   },
 };
 export const travel = (s: Survey): Command[] => helm(setOff(s), 'main', WORK);
@@ -154,7 +161,7 @@ function looseBy({ view, use, soon, mind }: Survey, at: { x: number; y: number }
     worth = 0;
   const open: Stock = { ...use };
   for (const p of Object.values(view.piles)) {
-    if (!open[p.good] || mind.refuse.includes(p.good) || far(p, at) > NEAR) continue;
+    if (!open[p.good] || mind.refuse.includes(p.good) || view.tick - p.end < LIES || far(p, at) > NEAR) continue;
     const n = Math.min(p.n, open[p.good]!);
     open[p.good]! -= n;
     left += n;
@@ -169,7 +176,7 @@ function litter(s: Survey): { x: number; y: number; worth: number } | null {
   let best: { x: number; y: number; worth: number } | null = null;
   const tried: { x: number; y: number }[] = [];
   for (const p of Object.values(view.piles)) {
-    if (!s.use[p.good] || tried.some((t) => far(t, p) < NEAR / 2)) continue;
+    if (!s.use[p.good] || view.tick - p.end < LIES || tried.some((t) => far(t, p) < NEAR / 2)) continue;
     tried.push(p);
     const { left, worth } = looseBy(s, p);
     if (left < 10) continue;
@@ -203,6 +210,8 @@ function bestRock({ view, mind, ship, wants, soon }: Survey): { rock: number | n
       amount = 0;
     for (const g of rock.ores) {
       const there = inside ? (inside[g] ?? 0) : (solid * 1.8) / rock.ores.length;
+      // Its storage rooms would not take it in.
+      if (mind.refuse.includes(g)) continue;
       const take = Math.min(there, wants[g] ?? 0);
       amount += take;
       value += take + 3 * Math.min(there, soon[g] ?? 0);

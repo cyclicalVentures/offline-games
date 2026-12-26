@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { CELL, addStock, bomOf, isProject, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
 import { pour } from '../../src/games/belt-foundry/core/bag';
 import { newMind, type Mind } from '../../src/games/belt-foundry/core/rivals';
+import { FRONTS, shipWith } from '../../src/games/belt-foundry/core/rivals/design';
 import { GROWTH, shipAfter } from '../../src/games/belt-foundry/core/rivals/growth';
 import { GUARD } from '../../src/games/belt-foundry/core/rivals/guard';
 import { makeAsteroid, oreIn } from '../../src/games/belt-foundry/core/rocks';
@@ -68,6 +69,8 @@ describe('selling what is left over', () => {
 });
 
 describe('a second ship', () => {
+  /** Only a ship that has every gun and all the armor it can have gets company. */
+  const full = shipWith(FRONTS.length - 1);
   const bill = GUARD.modules.reduce((sum, m) => addStock(sum, bomOf(m.type, { bom: {} as never })), {} as Stock);
   const plenty: Stock = { ...addStock({ ...bill }, bill), steel: 260 };
   const rocks = [
@@ -79,7 +82,7 @@ describe('a second ship', () => {
     { x: -60, y: 270, ore: { copper: 5, silica: 3 }, radius: 13 },
   ];
   it('is laid out beside the first after somebody shot at it, built by bots, and stays near', () => {
-    const { scene, state, ship, mind } = alone(grown(13), plenty, rocks);
+    const { scene, state, ship, mind } = alone(full, plenty, rocks);
     scene.run(40);
     expect(others(scene, ship)).toEqual([]);
     mind().feuds = { 0: state.tick };
@@ -107,11 +110,19 @@ describe('a second ship', () => {
     }
   });
 
+  it('is not built as long as more guns or armor on the first one do more for less', () => {
+    const { scene, state, ship, mind } = alone(grown(13), plenty, rocks);
+    mind().feuds = { 0: state.tick };
+    scene.run(1200);
+    expect(others(scene, ship)).toEqual([]);
+    expect(ship.parts.length + ship.ghosts.length).toBeGreaterThan(grown(13).length);
+  });
+
   it('is not built without a reason, nor when the ore for it would be missing for the project', () => {
-    const calm = alone(grown(13), plenty, [...rocks, { x: 0, y: 420, ore: { ice: 5, carbon: 1 }, radius: 12 }]);
+    const calm = alone(full, plenty, [...rocks, { x: 0, y: 420, ore: { ice: 5, carbon: 1 }, radius: 12 }]);
     calm.scene.run(1500);
     expect(others(calm.scene, calm.ship)).toEqual([]);
-    const poor = alone(grown(13), { steel: 40 }, rocks.slice(1, 2));
+    const poor = alone(full, { steel: 40 }, rocks.slice(1, 2));
     poor.scene.run(40);
     poor.mind().feuds = { 0: poor.state.tick };
     poor.scene.run(1500);

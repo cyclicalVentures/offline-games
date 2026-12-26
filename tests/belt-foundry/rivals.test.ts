@@ -4,7 +4,8 @@ import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import { decide, newMind } from '../../src/games/belt-foundry/core/rivals';
 import * as first from '../../src/games/belt-foundry/core/rivals/first';
-import { GROWTH, SECOND_GUN, fit, shipAfter, withStep } from '../../src/games/belt-foundry/core/rivals/growth';
+import { FRONTS } from '../../src/games/belt-foundry/core/rivals/design';
+import { fit, planFor, shipAfter, withStep } from '../../src/games/belt-foundry/core/rivals/growth';
 import { GUARD } from '../../src/games/belt-foundry/core/rivals/guard';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { State } from '../../src/games/belt-foundry/core/state';
@@ -57,17 +58,17 @@ it('decides from its own view alone, and leaves that view as it was', () => {
 
 it('plans a ship that bots can reach every room of at every step, whichever ship it begins with', () => {
   const project = { variant: 0, bom: BLUEPRINTS[0] };
-  const last = GROWTH.findIndex((s) => s.name === 'warpGnc');
-  const plan = [...GROWTH.slice(0, last), SECOND_GUN, ...GROWTH.slice(last)];
   // The second ship may have to go on as the main one, with its extra gun and shield.
-  for (const start of [STARTER.modules, GUARD.modules]) {
+  // Every front it can choose, built early, late or half and half.
+  const plans = FRONTS.flatMap(({ steps }) => [planFor(steps), planFor(steps, 8, 3), planFor(steps, 5, steps.length)]);
+  for (const [start, plan] of [STARTER.modules, GUARD.modules].flatMap((s) => plans.map((p) => [s, p] as const))) {
     let next = 1;
     let ship: DesignPart[] = start.map((m) => ({ ...m, id: next++ }));
     for (let missing = fit(ship, plan).missing; missing.length; { missing } = fit(ship, plan)) {
       const [{ step, modules }] = missing;
       const design = withStep(ship, plan, modules, []);
-      // Nothing gets lost on the way, and only what the step asks for is new.
-      expect(ship.filter(({ id }) => !design.some((m) => m.id === id))).toEqual([]);
+      // Nothing gets lost on the way but a gun that a heavy one takes the place of, and only what the step asks for is new.
+      expect(ship.filter(({ id, type }) => !(step.instead ?? []).some((m) => m.type === type) && !design.some((m) => m.id === id))).toEqual([]);
       expect(design.filter((m) => m.id === null).length).toBe(modules.length);
       ship = design.map((m) => ({ ...m, id: m.id ?? next++ }));
       const { operational, issues } = inspect(ship, project);

@@ -4,7 +4,8 @@ import { inventory } from '../../src/games/belt-foundry/core/audit';
 import { pour } from '../../src/games/belt-foundry/core/bag';
 import { decide, newMind, type Mind } from '../../src/games/belt-foundry/core/rivals';
 import * as first from '../../src/games/belt-foundry/core/rivals/first/growth';
-import { GROWTH, SECOND_GUN, shipAfter } from '../../src/games/belt-foundry/core/rivals/growth';
+import { shipWith } from '../../src/games/belt-foundry/core/rivals/design';
+import { GROWTH, shipAfter } from '../../src/games/belt-foundry/core/rivals/growth';
 import { makeAsteroid, oreIn } from '../../src/games/belt-foundry/core/rocks';
 import { streamSeed } from '../../src/games/belt-foundry/core/random';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
@@ -12,8 +13,9 @@ import { Scene, at, g, UNARMED } from './scene';
 
 vi.setConfig({ testTimeout: 30_000 });
 
-/** The ship a rival has after so many steps of its plan. The first ship is not one of them. */
-const grown = (steps: number, ...more: Placed[]) => [...shipAfter(GROWTH.slice(0, steps + 1)), ...more];
+/** The ship a rival has before it builds the project, with one gun or with armor and two guns. */
+const ONE_GUN = shipAfter(GROWTH.slice(0, 14));
+const TWO_GUNS = shipWith(2);
 /** Somebody else's ship of about the same size, without the light beam of the first ship. */
 const theirs = (steps: number, ...more: Placed[]) => [...UNARMED.modules, ...first.GROWTH.slice(0, steps).flatMap((s) => s.modules), ...more];
 const ARMED = 13;
@@ -23,7 +25,7 @@ const total = (hull: Hull) => hull.parts.reduce((n, p) => n + p.hp, 0);
  * A rival in seat 0 and somebody else in seat 1 at one rock in the open. Nothing
  * tells the rival what to do. It sees its own view and gives ordinary commands.
  */
-function meeting(mine: Placed[], rival: Placed[], { steel = 100, other = 60, far = 24, open = false } = {}) {
+function meeting(mine: Placed[], rival: Placed[], { steel = 300, other = 60, far = 24, open = false } = {}) {
   const scene = new Scene({ players: 2 });
   const { state } = scene;
   const streams = { rock: streamSeed(7, 'rock') };
@@ -34,7 +36,8 @@ function meeting(mine: Placed[], rival: Placed[], { steel = 100, other = 60, far
     return rock;
   };
   const rock = place(0, 330, 9, { iron: 3, copper: 2, silica: 2 });
-  const spare = place(-170, 330, 8, { iron: 3, carbon: 2 });
+  // Between the two there is some of everything, so nobody has to go and look for anything.
+  const spare = place(-130, 330, 8, { iron: 3, carbon: 2, ice: 1, stellium: 1 });
   const first = [...state.hulls];
   const add = (seat: number, modules: Placed[], x: number, heading: number, cargo: Stock) => {
     const hull = scene.ship(modules, { seat, cargo });
@@ -54,7 +57,8 @@ function meeting(mine: Placed[], rival: Placed[], { steel = 100, other = 60, far
     state.hulls = state.hulls.filter((h) => h !== hull);
     state.corps[hull.owner].bots = state.corps[hull.owner].bots.filter((x) => x.home !== hull.id);
   }
-  // From here on seat 0 plays by itself, without a thought for the depot.
+  // From here on seat 0 plays by itself, without a thought for the depot. It has had time to look at both rocks.
+  scene.run(60);
   state.corps[0].human = false;
   state.corps[0].mind = { ...newMind(), shut: 1e9 };
   scene.run(2);
@@ -64,7 +68,7 @@ function meeting(mine: Placed[], rival: Placed[], { steel = 100, other = 60, far
 
 describe('a rival that meets somebody', () => {
   it('goes for whoever drills at its rock when the odds are good, with an ordinary attack order', () => {
-    const { scene, state, a, b, mind } = meeting(grown(ARMED, ...SECOND_GUN.modules), theirs(8));
+    const { scene, state, a, b, mind } = meeting(TWO_GUNS, theirs(8));
     const all = inventory(state);
     const drills = b.parts.filter((p) => p.type === 'drill').map((p) => p.id);
     scene.until(() => mind()?.war, 1500);
@@ -86,7 +90,7 @@ describe('a rival that meets somebody', () => {
   });
 
   it('leaves them alone when the odds are even or worse', () => {
-    const { scene, state, mind } = meeting(grown(ARMED), theirs(ARMED, ...first.SECOND_GUN.modules, at('cannon', -7, 4, 2)));
+    const { scene, state, mind } = meeting(ONE_GUN, theirs(ARMED, ...first.SECOND_GUN.modules, at('cannon', -7, 4, 2)));
     scene.run(1200);
     expect(state.nextShot).toBe(1);
     expect(mind().war).toBeNull();
@@ -94,14 +98,14 @@ describe('a rival that meets somebody', () => {
   });
 
   it('does not start anything with a hurt ship or without steel for its guns', () => {
-    const { scene, state, mind } = meeting(grown(ARMED, ...SECOND_GUN.modules), theirs(8), { steel: 0 });
+    const { scene, state, mind } = meeting(TWO_GUNS, theirs(8), { steel: 0 });
     scene.run(600);
     expect(state.nextShot).toBe(1);
     expect(mind().war).toBeNull();
   });
 
   it('runs home from somebody stronger who shoots, stays away from them, and repairs with real goods', () => {
-    const { scene, state, a, b, rock, mind } = meeting(grown(ARMED), theirs(ARMED, ...first.SECOND_GUN.modules, at('cannon', 2, 5), at('cannon', -7, 4, 2)), { steel: 100, other: 200 });
+    const { scene, state, a, b, rock, mind } = meeting(ONE_GUN, theirs(ARMED, ...first.SECOND_GUN.modules, at('cannon', 2, 5), at('cannon', -7, 4, 2)), { other: 200 });
     scene.run(100);
     const target = a.parts.find((p) => p.type === 'cannon')!;
     scene.ok({ type: 'attack', ship: b.id, target: a.id, module: target.id } as Command, 1);
@@ -128,7 +132,7 @@ describe('a rival that meets somebody', () => {
   });
 
   it('strikes at the project of whoever is far ahead, and picks up what falls out', () => {
-    const { scene, state, b, mind } = meeting(grown(ARMED, ...SECOND_GUN.modules), theirs(14), { other: 0, open: true });
+    const { scene, state, b, mind } = meeting(TWO_GUNS, theirs(14), { other: 0, open: true });
     const project = b.parts.find((p) => p.type === 'warpGnc')!;
     const lead = () => scene.view(0).corps[1].project.warpGnc.installed;
     const had = lead();
@@ -141,7 +145,7 @@ describe('a rival that meets somebody', () => {
   });
 
   it('decides on nothing but its own view', () => {
-    const { scene, state, a, mind } = meeting(grown(ARMED, ...SECOND_GUN.modules), theirs(8));
+    const { scene, state, a, mind } = meeting(TWO_GUNS, theirs(8));
     let before = '';
     scene.until(() => {
       if (mind()?.war) return true;

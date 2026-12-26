@@ -1,7 +1,7 @@
-import type { DesignPart, ModuleType, OwnShipView, Placed, Rot } from '../../shared';
+import { cellNumber, cellsOf, type DesignPart, type ModuleType, type OwnShipView, type Placed, type Rot } from '../../shared';
 
-const put = (type: ModuleType, x: number, y: number, rot: Rot = 0): Placed => ({ type, x, y, rot });
-const down = (x: number, from: number, to: number) =>
+export const put = (type: ModuleType, x: number, y: number, rot: Rot = 0): Placed => ({ type, x, y, rot });
+export const down = (x: number, from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => put('corridor', x, from + i));
 const across = (y: number, from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => put('corridor', from + i, y));
@@ -49,13 +49,34 @@ export const GROWTH: readonly Step[] = [
   { name: 'manifold', modules: [put('manifold', -8, -6)] },
   { name: 'warpCore', modules: [put('warpCore', -7, 5)] },
 ];
-/** Added before the project once there is armed company about. Two guns get through a shield, one hardly does. */
-export const SECOND_GUN: Step = { name: 'second gun', modules: [put('corridor', 2, 4), put('cannon', 3, 4)] };
+/** Two guns get through a shield, one hardly does. */
+export const SECOND_GUN: Step = { name: 'second gun', modules: [...down(2, 3, 4), put('cannon', 3, 4)] };
+/** Everything up to the project, without guns and shields, and the project itself. */
+const PLAIN = GROWTH.filter((s) => s.name !== 'a gun' && s.name !== 'a shield');
+/** How many of those steps come before the project. */
+export const WORKS = PLAIN.findIndex((s) => s.name === 'warpGnc');
+/**
+ * The plan with a front of guns, shields and armor in it. The first `early` steps of that come after `after` of the
+ * others, and the rest right before the project. Two steps may both name a piece of corridor. It is there once.
+ */
+export function planFor(front: readonly Step[], after = WORKS, early = 0): Step[] {
+  const there = new Set<string>();
+  return [...PLAIN.slice(0, after), ...front.slice(0, early), ...PLAIN.slice(after, WORKS), ...front.slice(early), ...PLAIN.slice(WORKS)].map((step) => ({
+    ...step,
+    modules: step.modules.filter((m) => {
+      const key = `${m.type} ${m.x} ${m.y}`;
+      if (m.type !== 'corridor') return true;
+      return !there.has(key) && !!there.add(key);
+    }),
+  }));
+}
 
 const same = (a: Placed, b: Placed) => a.type === b.type && a.x === b.x && a.y === b.y;
 /** Everything that stands after some steps. */
-export const shipAfter = (steps: readonly Step[]): Placed[] =>
-  steps.reduce<Placed[]>((ship, { modules, instead = [] }) => [...ship.filter((m) => !instead.some((i) => same(i, m))), ...modules], []);
+export function shipAfter(steps: readonly Step[]): Placed[] {
+  const gone = steps.flatMap(({ instead = [] }) => instead);
+  return steps.flatMap(({ modules }) => modules).filter((m) => !gone.some((g) => same(g, m)));
+}
 
 /** A ship as it stands and as it is planned. */
 export const designOf = (ship: OwnShipView): DesignPart[] =>
@@ -98,7 +119,7 @@ export function fit(ship: readonly DesignPart[], steps: readonly Step[], without
   const gone = steps.flatMap((step) => (begun.has(step) ? (step.instead ?? []) : []));
   const places = steps.flatMap((step) =>
     wanted(step)
-      .filter((m) => !begun.has(step) || !gone.some((g) => same(g, m)))
+      .filter((m) => !gone.some((g) => same(g, m)))
       .map((m) => ({ step, m, part: null as DesignPart | null })),
   );
   const take = (place: (typeof places)[number], test: (part: DesignPart) => boolean) => {
@@ -110,17 +131,21 @@ export function fit(ship: readonly DesignPart[], steps: readonly Step[], without
   for (const p of places) take(p, (part) => part.x === p.m.x && part.y === p.m.y && part.rot === p.m.rot);
   for (const p of places) if (!p.part && begun.has(p.step)) take(p, () => true);
   const design = places.flatMap(({ m, part }) => (part ? [{ ...m, id: part.id }] : []));
-  // What the plan has no place for stays where it is, as long as nothing else goes there.
-  const over = [...left.values()].flat();
+  // What the plan has no place for stays where it is, until something of the plan stands there. Then it is taken apart.
+  const taken = new Set(design.flatMap((m) => cellsOf(m).map((c) => cellNumber(c.x, c.y))));
+  const over = [...left.values()].flat().filter((m) => !cellsOf(m).some((c) => taken.has(cellNumber(c.x, c.y))));
+  const missing = steps.flatMap((step) => {
+    const modules = places.filter((p) => p.step === step && !p.part).map((p) => p.m);
+    if (!begun.has(step))
+      for (const { type } of step.instead ?? []) modules.splice(modules.findIndex((m) => m.type === type) >>> 0, 1);
+    return modules.length ? [{ step, modules }] : [];
+  });
+  // Pieces of corridor for something that stands already come first, or bots could not get to it.
+  const onlyWays = ({ step, modules }: Fit['missing'][number]) => begun.has(step) && modules.every((m) => m.type === 'corridor');
   return {
     design: [...design, ...over],
     astray: places.some(({ m, part }) => part && (part.x !== m.x || part.y !== m.y || part.rot !== m.rot)),
-    missing: steps.flatMap((step) => {
-      const modules = places.filter((p) => p.step === step && !p.part).map((p) => p.m);
-      if (!begun.has(step))
-        for (const { type } of step.instead ?? []) modules.splice(modules.findIndex((m) => m.type === type) >>> 0, 1);
-      return modules.length ? [{ step, modules }] : [];
-    }),
+    missing: [...missing.filter(onlyWays), ...missing.filter((m) => !onlyWays(m))],
   };
 }
 /** The design with one more step in it, or only with everything in its place. */

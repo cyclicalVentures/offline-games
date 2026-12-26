@@ -41,8 +41,10 @@ export interface Tuning {
   carry: number;
   /** How much sooner the cabin has to fall than the guns are worth one by one. Shots at it meet more than one thinks. */
   cabin: number;
+  /** How much more a single cell of armor in the way takes than its own strength. Shots do not all come in at the same cell. */
+  spread: number;
 }
-export const TUNING: Tuning = { haul: 40, stored: 0.8, steps: 240, carry: 2, cabin: 4 };
+export const TUNING: Tuning = { haul: 55, stored: 0.8, steps: 240, carry: 2, cabin: 4, spread: 2 };
 
 interface Gun {
   /** Of one shot, or of a beam in half a second. */
@@ -153,7 +155,7 @@ function add(force: Force, ship: Look, foe: Cell, index: number, t: Tuning) {
       cabin: isCabin,
       ship: index,
       module: id,
-      layers: [...before.map((b) => ({ hp: b.hp, shields: over(middle(b.m)) })), { hp: Math.max(1, hp - def.integrity * WORKS), shields: over(middle(m)) }],
+      layers: [...before.map((b) => ({ hp: b.def.w * b.def.h === 1 ? b.hp * t.spread : b.hp, shields: over(middle(b.m)) })), { hp: Math.max(1, hp - def.integrity * WORKS), shields: over(middle(m)) }],
     };
   };
   for (const [id, gun] of guns) force.marks.push(mark(id, [gun], false));

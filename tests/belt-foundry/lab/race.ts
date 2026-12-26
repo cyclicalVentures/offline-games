@@ -74,6 +74,8 @@ export interface RaceJob {
   seed: number;
   lineup: string;
   minutes?: number;
+  /** Looks on before each step, for finding out why something happens. */
+  peek?: (state: State) => void;
 }
 /** Who sits where goes round with the seed, so that nobody always has the first seat. */
 const turned = (lineup: string, seed: number) => lineup.slice(seed % lineup.length) + lineup.slice(0, seed % lineup.length);
@@ -82,7 +84,7 @@ const SCRIPTS: Record<string, keyof typeof PLANS> = { H: 'raider', B: 'beams', E
 const OWN = new Set(['r', 'n']);
 const typeCost = (t: ModuleType) => cost(t);
 
-export function race({ seed, lineup: seated, minutes }: RaceJob): RaceReport {
+export function race({ seed, lineup: seated, minutes, peek }: RaceJob): RaceReport {
   const lineup = turned(seated, seed);
   const players = new Map<number, Player>();
   [...lineup].forEach((c, seat) => {
@@ -104,6 +106,7 @@ export function race({ seed, lineup: seated, minutes }: RaceJob): RaceReport {
     minutes,
     meddle: (state) => {
       end = state;
+      peek?.(state);
       // What happened in the last step.
       for (const e of state.events?.list ?? []) {
         if (e.id <= event) continue;
