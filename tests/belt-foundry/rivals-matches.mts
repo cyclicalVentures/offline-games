@@ -35,7 +35,9 @@ else {
       const avg = (read: (e: (typeof list)[0]) => number, digits = 1) => (list.reduce((n, e) => n + read(e), 0) / list.length).toFixed(digits);
       const { mean, low, high } = interval(groups);
       const first = list.map((e) => e.firstGun ?? Infinity);
-      seats.push([lineup, NAMES[kind], `${percent(mean)} (${percent(low)} to ${percent(high)})`, avg((e) => e.destroyed), avg((e) => e.value, 0), avg((e) => e.silenced), avg((e) => e.reliefs, 2), percent(Number(avg((e) => e.crippled, 4))), percent(Number(avg((e) => e.second, 4))), percent(list.filter((e) => e.corp.guards).length / list.length), show(middle(first)), avg((e) => e.guns, 0), avg((e) => e.project), avg((e) => e.raids)]);
+      const back = list.flatMap((e) => e.back);
+      const came = back.filter((t) => t >= 0);
+      seats.push([lineup, NAMES[kind], `${percent(mean)} (${percent(low)} to ${percent(high)})`, avg((e) => e.destroyed), avg((e) => e.value, 0), avg((e) => e.silenced), back.length ? `${came.length} of ${back.length}, ${came.length ? clock(middle(came)) : '–'}` : '–', percent(Number(avg((e) => e.open, 4))), avg((e) => e.steel, 0), avg((e) => e.reliefs, 2), percent(Number(avg((e) => e.crippled, 4))), percent(Number(avg((e) => e.second, 4))), percent(list.filter((e) => e.corp.guards).length / list.length), show(middle(first)), avg((e) => e.guns, 0), avg((e) => e.project), avg((e) => e.raids)]);
     }
     const picked = all.flatMap((r) => r.fights);
     for (const why of ['ore', 'lead', 'answer']) {
@@ -48,7 +50,7 @@ else {
   }
   table(['Seats', 'Matches', 'Shortest, half, longest', '30 to 45 min', 'Wins by seat', 'With shots', 'Shots a match', 'Standstills', 'ms a tick: mean, 95%, 99%, worst', 'Audit'], length);
   console.log('');
-  table(['Seats', 'Who', 'Won a match (95%)', 'Modules shot away', 'Their value', 'Times silenced', 'New ships sent', 'Time without a ship that flies', 'Time with a second ship', 'Built one', 'First gun, half by', 'Most gun value', 'Project modules at the end', 'Raids'], seats);
+  table(['Seats', 'Who', 'Won a match (95%)', 'Modules shot away', 'Their value', 'Times silenced', 'Could shoot again, half within', 'In the open', 'Steel aboard', 'New ships sent', 'Time without a ship that flies', 'Time with a second ship', 'Built one', 'First gun, half by', 'Most gun value', 'Project modules at the end', 'Raids'], seats);
   console.log('');
   table(['Seats', 'Why a rival attacked', 'Fights', 'A match', 'With second ship', 'With a shot', 'Seconds', 'Value lost, own : theirs', 'Silenced somebody armed'], fights);
 }

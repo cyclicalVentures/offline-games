@@ -1,5 +1,6 @@
-import { MODULES, PROJECT, RAW, expand, units, type ModuleType, type OwnShipView, type Stock } from '../../../src/games/belt-foundry/shared';
-import { defOf, planOf, steerable, working } from '../../../src/games/belt-foundry/core/hull';
+import { MODULES, PROJECT, RAW, expand, isProtected, units, type ModuleType, type OwnShipView, type Stock } from '../../../src/games/belt-foundry/shared';
+import { cargoOf, defOf, planOf, steerable, working } from '../../../src/games/belt-foundry/core/hull';
+import { STEEL } from '../../../src/games/belt-foundry/core/bag';
 import type { Mind } from '../../../src/games/belt-foundry/core/rivals';
 import { decide } from '../../../src/games/belt-foundry/core/rivals';
 import { GROWTH, type Step } from '../../../src/games/belt-foundry/core/rivals/growth';
@@ -49,6 +50,11 @@ export interface RaceReport extends MatchReport {
     destroyed: number;
     value: number;
     silenced: number;
+    /** Ticks from each such moment until a ship of its could shoot again, or -1 when that never came. */
+    back: number[];
+    /** Share of the time at which its best ship was in the open, and what was aboard for its guns, in steel. */
+    open: number;
+    steel: number;
     /** Ticks without a ship that flies, and ships it was sent because it had none left. */
     crippled: number;
     reliefs: number;
@@ -79,10 +85,11 @@ export function race({ seed, lineup, minutes }: RaceJob): RaceReport {
   [...lineup].forEach((c, seat) => {
     if (SCRIPTS[c]) players.set(seat, newPlayer(PLANS[SCRIPTS[c]]));
   });
-  const each = [...lineup].map(() => ({ destroyed: 0, value: 0, silenced: 0, crippled: 0, reliefs: 0, second: 0, raids: 0, guns: 0, firstGun: null as number | null, project: 0, waits: {} as Waits, resting: 0 }));
+  const each = [...lineup].map(() => ({ destroyed: 0, value: 0, silenced: 0, back: [] as number[], open: 0, steel: 0, crippled: 0, reliefs: 0, second: 0, raids: 0, guns: 0, firstGun: null as number | null, project: 0, waits: {} as Waits, resting: 0 }));
   const fights: Fight[] = [];
   const open = new Map<number, { fight: Fight; mine: Watch; other: Watch; since: number }>();
   const could = [...lineup].map(() => false);
+  const quiet = [...lineup].map(() => 0);
   let event = 0,
     looks = 0;
   let end: State | null = null;
@@ -129,7 +136,17 @@ export function race({ seed, lineup, minutes }: RaceJob): RaceReport {
           if (guns.length) e.firstGun ??= state.tick;
           const best = main(state, seat);
           const can = !!best && steerable(best) && planOf(best).guns.some(working);
-          if (could[seat] && !can) e.silenced++;
+          if (could[seat] && !can) {
+            e.silenced++;
+            quiet[seat] = state.tick;
+            e.back.push(-1);
+          }
+          if (can && quiet[seat]) {
+            e.back[e.back.length - 1] = state.tick - quiet[seat];
+            quiet[seat] = 0;
+          }
+          if (best && !isProtected(state.world, best)) e.open++;
+          if (best) e.steel += cargoOf(best)[STEEL];
           could[seat] = can;
         });
       }
@@ -191,6 +208,8 @@ export function race({ seed, lineup, minutes }: RaceJob): RaceReport {
       const e = each[seat];
       e.project = Math.max(0, ...state.hulls.filter((h) => h.owner === seat).map((h) => h.parts.filter((p) => defOf(p).group === 'project').length));
       e.second /= Math.max(1, looks);
+      e.open /= Math.max(1, looks);
+      e.steel /= Math.max(1, looks);
       e.crippled /= Math.max(1, looks);
       e.raids = players.get(seat)?.raids ?? 0;
       e.value = Math.round(e.value);
