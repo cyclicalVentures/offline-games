@@ -70,7 +70,7 @@ There are no health bars. `health` goes from 100 to 1. Draw cracks from it. Unde
 | Materials | `materialsFor(view, ship, bill)` gives Needed, Available, Owned and Missing, and `bring`. See below |
 | Apply | `refit` with the whole design. Modules that stay keep their `id`, also when they moved or turned. New ones have `id: null`. Leaving one out takes it apart |
 | What happens | Everything whose materials are on board happens at once. New modules that lack something stay as `ship.ghosts` and pop in by themselves when the last piece arrives |
-| New ship or station | `buildShip` with a blueprint, a place and a heading within bot range of one of your ships. It appears as a ship with only ghosts. Its activity is `foundation` until it works. Without thrusters it is a station |
+| New ship or station | `buildShip` with a blueprint, a place and a heading within bot range of one of your ships. It appears as a ship with only ghosts. Its activity is `foundation` until it works. Without thrusters it is a station. Since 0.15.0 the parts of its core have to be in reach, see `coreOf`, `coreBill` and [decisions.md](decisions.md#a-new-ship-and-its-core). The host answers `coreShort` or `coreApart` if not. `ghost.core` is there for rooms of the core and says what is set aside for them |
 
 **Needed, Available, Owned, Missing.** Owned is every free unit the player has anywhere, each counted once (`view.me.owned`). Available is the part of it that this ship's bots can get to now. **Missing is Needed minus Owned**, never Needed minus Available. What is owned but out of reach is `bring`, a separate hint. Needed 8, Available 3, Owned 6: Missing 2, "Bring 3, make or buy 2". `tests/belt-foundry/materials.test.ts` holds this.
 

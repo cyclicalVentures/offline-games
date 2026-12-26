@@ -10,12 +10,28 @@ What changed in how Belt Foundry is held, touched and read after 0.10.0. The rul
 - Above the grid the part snaps to the cells above the finger. Red means it does not fit there. A red part can still be put down and moved later, and Apply stays off until it fits.
 - A room that is there already moves the same way. It keeps its number and costs nothing again. A damaged one stays, and says that it has to be repaired first.
 - Dropped outside the grid or back on the list, nothing changes. One drag is one step of Undo, and so is one stroke of corridors.
-- Two fingers only move and zoom the view.
+- Two fingers only move and zoom the view. A second finger during a drag or a stroke takes it back, and so do a call, another app or a turned phone.
 - The builder for blueprints outside of a match does all of this too.
+
+### Paint
+
+Since 0.15.0 every part can be painted, not only corridors and plating.
+
+- Choose a part. A tap lays one. A drag lays one after the other along the way of the finger, edge to edge and turned as chosen, without holes however quick it is.
+- Places that are taken, outside of the grid, or in front of a nozzle, a muzzle or an airlock are left out and shown in red. If nothing at all fits, the line below says why.
+- That line also counts what the stroke lays, what it takes, and what nobody owns yet.
+- One stroke is one step of Undo. Nothing is spent before Apply.
+
+### Select several
+
+- The button with the dashed frame turns it on, and **Done** turns it off. Then a tap adds a room or takes it out, and a drag over empty cells draws a box around rooms. They get a frame together.
+- Drag one of them and all move by the same cells. They keep their numbers, how they are turned and what is in them, and cost nothing again.
+- It is all or none. If one would lie on another room, leave the grid, block a nozzle or is damaged, none moves, and the line below says which one and why.
+- The whole move is one step of Undo, and what was selected stays selected.
 
 ![A new part above the grid](screenshots/controls/drag.webp)
 
-`scripts/e2e-belt-foundry-drag.ts` checks this at 844 × 390 and 568 × 320. The fingers are touch points sent to the browser itself, so it makes the pointer events and decides where they go. In WebKit these touch points never scroll a page and never make a click. The script therefore imitates the moment at which a browser takes a finger away for scrolling. A real iPhone may be quicker to do so than the script.
+`scripts/e2e-belt-foundry-paint.ts` checks painting and selecting, and `scripts/e2e-belt-foundry-drag.ts` the rest, at 844 × 390 and 568 × 320. The fingers are touch points sent to the browser itself, so it makes the pointer events and decides where they go. In WebKit these touch points never scroll a page and never make a click. The script therefore imitates the moment at which a browser takes a finger away for scrolling. A real iPhone may be quicker to do so than the script.
 
 ## Hold it sideways
 

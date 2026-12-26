@@ -66,12 +66,34 @@ Each comes when it is checked, and every checked version can be downloaded.
 | Doors | "Modules should only have doors to hallways." Corridors join each other openly, a room has doors to corridors only, never to the room beside it. The airlock is the one way outside. Bots do not walk through rooms on their way to another one. A room without a corridor is marked in the builder. Old ships stay as they are until their owner changes them |
 | Room behind thrusters | The cells right behind a thruster have to stay free, more for a bigger thruster. 2 for a small one, 3 for a medium one and 4 for a large one, over the whole width of the nozzle |
 | Thruster sizes | The other sizes come back: "Let's do it". Bigger ones push more for each cell they take, but steer worse, cost and use more, and need more room behind them. Ships in saved matches stay as they are. Values and comparison in [thrusters.md](thrusters.md) |
+| A new ship | "I must have the material available for the required modules of the ship in order to place it down". The rest of it may come later. See [below](#a-new-ship-and-its-core) |
+| What bots build first | "Bots should prioritize completing entire modules" and "Completing connected segments of the ship" |
+| Painting | "Tap and drag corridor to lay corridor in a path. Same for any other component" |
+| Several rooms | "Selection mode where I can select and bulk move", in the ship editor |
 | Stores of others | They never show what is in them, or that they are empty. A plain cover with a question mark stands in their place. The other phones never got to know it, the picture only looked as if |
 | Angled plating | The line around it follows its slope, on the map and in the builder. What hits it stays the same |
 | Nozzles | The line around the hull stops on both sides of a nozzle |
 | Recipes | Each names the machine that makes it. What it takes to mine an ore comes last |
 | Bottom bar | When it is put away, the ship is drawn to the edge of the screen |
 | Order of versions | "Let's just get out the first batch of changes" and "Skip unnecessary testing and do it after releasing", so 0.11.0 has the bots, the battery room and the third number, and these follow |
+
+## A new ship and its core
+
+Since 0.15.0.
+
+**The core** is what a ship cannot work without: a command module, an airlock, quarters, a reactor, a thruster if the design has any, and the corridors that join them. A station has no thruster, so its core has none. Of several possible cores it is the cheapest one. It costs less than the whole ship: 62 of 74 steel for the Courier.
+
+- **A design needs nothing.** It can be drawn, saved, loaded and left unfinished with empty stores.
+- **To place it, the parts of the core have to be where bots can take them now**: aboard the ship that builds, in own ships beside it, or at the depot if that is in reach. One unit less, and the host says no and changes nothing. Nothing is bought by itself.
+- **Placing it sets these parts aside, once.** They stay where they lie, but cannot be sold, sent away, thrown out or used for another room or another ship. Cancelling the new ship frees them.
+- **Bots build the core first**, from the command module outwards, one whole room after the other. As soon as the core is done the ship works. Then come the other rooms as their parts arrive.
+- **The same goes for rooms added to a ship.** The corridor that leads to a room comes before the room, and all parts for one room are fetched before the next one is begun, as far as they are there. A room that lacks parts does not hold up one that has them.
+- **Rivals** follow the same rule in the same code.
+- **Ships begun before 0.15.0** go on with what has been delivered to them. Nothing is taken out again, and nobody asks for the core afterwards. If the parts for it are there they are set aside from then on.
+
+The list of parts in the builder has two tables, **To place it** and **The whole ship**, each with Needed, Available, Owned and Missing. Position opens that list as long as the core is short. The Construction panel of a new ship says how many rooms of the core are left.
+
+A ship that works fetches for itself, from ships and a depot within its own reach. What lies on a ship farther away has to be brought closer.
 
 ## How long bots take
 
