@@ -93,8 +93,8 @@ export const FOG_TILE = 50 * CELL;
 // Exchange
 export const START_CASH = 600 * CREDIT;
 export const DEPOT_CAPACITY = 400;
-/** Aboard every starting ship. Enough for a first fabricator without buying anything. */
-export const START_CARGO: Stock = { steel: 40, wire: 20, polymer: 10, wafer: 8 };
+/** Aboard every starting ship. Enough for a first fabricator without buying anything, and most of the steel for a Fabricator II. */
+export const START_CARGO: Stock = { steel: 120, wire: 20, polymer: 10, wafer: 8 };
 /** The practice game: its safe zone is small, and the target waits outside it. */
 export const PRACTICE_ZONE = 40 * CELL;
 export const PRACTICE_RANGE = 85 * CELL;
@@ -165,7 +165,7 @@ export interface MapPlan {
     /** By the number of companies: how far round from the first start the first station is, as a part of a full turn. */
     turn: readonly number[];
   };
-  /** The rich ground in the middle, without a station. `rare` is its share of the rocks with stellium. */
+  /** The rich ground in the middle, without a station. `rare`: rocks with stellium there for each one outside. */
   middle?: { reach: number; fields: readonly Omit<Field, 'ring'>[]; rare: number };
   /** It stands right in the middle, solid as far as `radius`, and its bolts go as far as `reach`. */
   quasar?: { radius: number; reach: number };

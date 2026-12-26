@@ -298,6 +298,8 @@ export interface Fab {
   left: number;
   /** Those ingredients, when the batch began in an earlier version with another recipe. */
   inside?: Bag;
+  /** Units that batch makes, if a batch of today makes another number. */
+  yields?: number;
   /** It cannot finish a batch with what is aboard, so its ingredients go to a machine that can. */
   gives?: true;
   /** Units finished in each of the last twelve ten-second spans. */

@@ -15,6 +15,7 @@ import { shipWith } from '../../src/games/belt-foundry/core/rivals/design';
 import { GROWTH, shipAfter } from '../../src/games/belt-foundry/core/rivals/growth';
 import { makeAsteroid, oreIn } from '../../src/games/belt-foundry/core/rocks';
 import { streamSeed } from '../../src/games/belt-foundry/core/random';
+import { BOLT } from '../../src/games/belt-foundry/core/rules';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
 import { Scene, at, g, UNARMED } from './scene';
 
@@ -141,6 +142,49 @@ describe('a rival that meets somebody', () => {
     scene.until(() => total(a) > hurt + 30, 2400);
     // The first scratches cost nothing, holes do.
     scene.until(() => material() > made, 2400);
+  });
+
+  it('stays at its ore when a bolt of the quasar strikes it, for nobody shoots at it', () => {
+    const { scene, state, a, rock, mind } = meeting(ONE_GUN, theirs(7));
+    mind().peace = 1e9;
+    scene.until(() => mind().errand.kind === 'mine' && mind().errand.target === rock.id, 1200);
+    scene.run(20);
+    const since = mind().errand.since;
+    // What `runQuasar` does to the module it meets.
+    hurt(state, a, a.parts.find((p) => p.type === 'storage')!, BOLT.damage, { x: a.x, y: a.y });
+    scene.run(60);
+    expect(mind().fled).toBeLessThanOrEqual(0);
+    expect(mind().errand).toEqual({ kind: 'mine', target: rock.id, since });
+  });
+
+  it('leaves the reach of the quasar when its reactor is nearly gone, has it mended outside, and comes back', () => {
+    const { scene, state, a, rock, mind } = meeting(ONE_GUN, theirs(7));
+    mind().peace = 1e9;
+    scene.until(() => mind().errand.kind === 'mine' && mind().errand.target === rock.id, 1200);
+    // The rock lies at the edge of its reach. Every bolt is taken away as soon as it is fired, so only one room is hurt.
+    const quasar = { x: 0, y: 180 * CELL, radius: 0, reach: 170 * CELL };
+    state.world.quasar = quasar;
+    const quiet = (done: () => boolean) => () => ((state.bolts = []), done());
+    const reactor = a.parts.find((p) => p.type === 'reactor')!;
+    const whole = reactor.hp;
+    hurt(state, a, reactor, whole * 0.65, { x: a.x, y: a.y });
+    scene.until(quiet(() => mind().errand.kind === 'aside'), 60);
+    scene.until(quiet(() => Math.hypot(a.x - quasar.x, a.y - quasar.y) > quasar.reach + 20 * CELL), 1200);
+    expect(mind().fled).toBeLessThanOrEqual(0);
+    scene.until(quiet(() => mind().errand.kind === 'mine' && mind().errand.target === rock.id), 1500);
+    expect(reactor.hp).toBeGreaterThan(whole * 0.4);
+  });
+
+  it('goes on with the new ship it gets when the crew of a bigger one is gone', () => {
+    const { scene, state, a, mind } = meeting(ONE_GUN, theirs(7));
+    mind().peace = 1e9;
+    scene.until(() => mind().ship === a.id, 60);
+    for (const part of a.parts.filter((p) => p.type === 'quarters')) hurt(state, a, part, 1e4, { x: a.x, y: a.y });
+    scene.until(() => state.hulls.some((h) => h.owner === 0 && h.id !== a.id), 1200);
+    const fresh = state.hulls.find((h) => h.owner === 0 && h.id !== a.id)!;
+    expect(a.parts.length).toBeGreaterThan(fresh.parts.length + 6);
+    scene.until(() => mind().ship === fresh.id && fresh.route.length > 0, 600);
+    expect(mind().errand.kind).not.toBe('home');
   });
 
   it('strikes at the project of whoever is far ahead, and picks up what falls out', () => {

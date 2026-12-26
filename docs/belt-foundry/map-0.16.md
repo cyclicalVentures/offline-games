@@ -19,6 +19,8 @@ Set means chosen by us, calculated means counted without playing, played means i
 
 **How goods are bought and fetched.** Goods lie at one depot and stay there. An order trades only with the offers at the depot you choose, and your bots fetch the goods from there. You can order from anywhere, and money and storage space count for both depots together. Goods get to the other depot only aboard a ship. No depot is in reach of the bolts.
 
+**Comes in a later version.** 0.16.0 has a separate book of offers at each depot. It is decided that there will be one order book for both, and that neutral freighters bring bought goods to the depot you choose. That is not in 0.16.0.
+
 **Shields.** A shield that is staffed, has energy and faces the middle stops bolts. Without one, a stay in the middle costs rooms and sometimes the ship.
 
 ## Matches that are already going

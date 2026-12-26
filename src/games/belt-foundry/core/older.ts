@@ -3,9 +3,10 @@ import { KINDS, REFERENCE, bag, indexOf, type Bag } from './bag';
 import { newBooks } from './market';
 import type { State } from './state';
 
-/** What went into a batch of these until 0.15.6, the last `RULES_VERSION` that knew it so, see `openOlder`. */
-export const FORMER_BATCHES: { until: number; inputs: Partial<Record<MadeGood, Stock>> } = {
+/** What went into a batch of these until 0.15.6 and how many came out, with the last `RULES_VERSION` that knew it so, see `openOlder`. */
+export const FORMER_BATCHES: { until: number; output: number; inputs: Partial<Record<MadeGood, Stock>> } = {
   until: 24,
+  output: 2,
   inputs: {
     core: { steel: 6, control: 4, exchanger: 4, battery: 2, stellium: 2 },
     nav: { radar: 4, control: 4, battery: 4, stellium: 2 },
@@ -24,7 +25,7 @@ export function openOlder(state: State, rules: number) {
   for (const { parts } of state.hulls) for (const { fab } of parts) if (fab) fab.set = fab.good;
   for (const [good, inputs] of Object.entries(FORMER_BATCHES.inputs))
     for (const { parts } of state.hulls)
-      for (const { fab } of parts) if (fab?.left && fab.good === indexOf[good as MadeGood]) fab.inside = bag(inputs);
+      for (const { fab } of parts) if (fab?.left && fab.good === indexOf[good as MadeGood]) Object.assign(fab, { inside: bag(inputs), yields: FORMER_BATCHES.output });
 }
 
 /** Every list that has a place for each good gets one for those that are new. They are the last in `GOODS`. */

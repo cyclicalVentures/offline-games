@@ -459,12 +459,13 @@ export class Belt {
     const sides = [...(small || far < r / 2 ? [] : [[(cam.middle.x - at.x) / far, (cam.middle.y - at.y) / far]]), [0, 1], [0, -1], ...(small ? [[1, 0], [-1, 0]] : [[-1, 0], [1, 0]])];
     const others = small ? [...v.map.stations, ...Object.values(v.ships)].map((o) => cam.project(o)) : [];
     const free = (p: Point) => Math.min(20, ...others.map((o) => Math.hypot(Math.max(0, Math.abs(o.x - p.x) - half), o.y - p.y)));
-    const [first, ...more] = sides
+    const spots = sides
       .map(([x, y]) => ({ x: at.x + x * w, y: at.y + y * h }))
       .filter(({ x, y }) => x > half && x < cam.wide - half && y > 10 && y < cam.high - 10);
     const name = small ? undefined : this.label(at, size, 'Quasar');
-    const best = first && more.reduce((a, b) => (free(b) > free(a) ? b : a), first);
-    const words = best && this.label({ x: best.x, y: best.y - 11 }, 0, text);
+    // The best side where no other name is.
+    let words: Point | undefined;
+    for (const { x, y } of spots.sort((a, b) => free(b) - free(a))) if ((words = this.label({ x, y: y - 11 }, 0, text))) break;
     const write = (p: Point | undefined, text: string) => p && print(c, p.x, p.y, text, rose, lettering.grid);
     return [
       () => {
@@ -502,22 +503,24 @@ export class Belt {
     const watched = state.watch === undefined ? undefined : v.ships[state.watch];
     this.look(state, watched && subjectOf(watched, pose(state.watch!)).middle, now);
     ground(c, cam, v);
+    // The names of the stations have their places first. The words at the quasar can go to another side of it.
+    const stations = v.map.stations.flatMap((station, i) => {
+      const depot = cam.project(station),
+        r = Math.max(7, station.radius * cam.scale),
+        name = stationName(v, i);
+      return onScreen(cam, depot, r) ? [{ i, depot, r, name, p: this.label(depot, r, name) }] : [];
+    });
     const [overRocks, overAll] = this.quasar(c, v, tick);
     const depots: (() => void)[] = [];
-    v.map.stations.forEach((station, i) => {
-      const depot = cam.project(station),
-        r = Math.max(7, station.radius * cam.scale);
-      if (!onScreen(cam, depot, r)) return;
+    for (const { i, depot, r, name, p } of stations) {
       depotArt(c, depot.x, depot.y, r);
       if (state.focus?.kind === 'depot' && state.focus.station === i) ring(c, depot, r + 4, brass);
-      const name = stationName(v, i),
-        p = this.label(depot, r, name);
       const write = () => p && print(c, p.x, p.y, name, brass, lettering.grid);
       // The ring around the quasar can go through it.
       if (overRocks) depots.push(write);
       else write();
       this.hits.push({ p: depot, r, pick: { kind: 'depot', station: i } });
-    });
+    }
     const px = cam.scale * CELL;
     const looked = (kind: string, id: number) => state.focus?.kind === kind && 'id' in state.focus && state.focus.id === id;
     for (const works of factoriesOf(v)) {
