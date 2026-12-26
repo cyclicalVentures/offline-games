@@ -189,9 +189,9 @@ export interface MapPlan {
  * drill and half of a large ship, so that nobody digs out there from where they cannot be shot at.
  */
 export const KEEP_OFF = 40 * CELL;
-/** The practice game, and every match that began under rules 20 or older. */
+/** The practice game, and every match that began before the belt got smaller. */
 export const FIRST_MAP: MapPlan = { radius: 1000 * CELL, ring: 600 * CELL, zone: 110 * CELL, home: FIRST_HOME, fields: FIELDS };
-/** Rocks around every start since rules 21: enough for a first factory and a radar, not for the project. */
+/** Rocks around every start in the smaller belt: enough for a first factory and a radar, not for the project. */
 const HOME: readonly HomeRock[] = [
   { ore: { iron: 3, carbon: 1 }, radius: 5.8, share: 0.41, far: 30 * CELL },
   { ore: { carbon: 3, ice: 1 }, radius: 4.6, share: 0.4, far: 40 * CELL },

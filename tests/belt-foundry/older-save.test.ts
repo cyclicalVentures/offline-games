@@ -5,12 +5,11 @@ import { GOODS, type Good } from '../../src/games/belt-foundry/shared';
 import { problems } from '../../src/games/belt-foundry/core/audit';
 import { cargoOf } from '../../src/games/belt-foundry/core/hull';
 import { SCHEMA, upgrade } from '../../src/games/belt-foundry/core/match';
-import { RULES_VERSION } from '../../src/games/belt-foundry/core/rules';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { savesIn } from '../../src/games/belt-foundry/net';
-import type { Authority } from '../../src/games/belt-foundry/net/authority';
+import { RULES, type Authority } from '../../src/games/belt-foundry/net/authority';
 import { openTable } from '../../src/games/belt-foundry/net/fixture';
 import type { Store } from '../../src/games/belt-foundry/net/store';
 
@@ -24,13 +23,13 @@ type Saved = NonNullable<Awaited<ReturnType<Store['load']>>>;
 const saved = () => JSON.parse(gunzipSync(readFileSync(new URL('saves/0.15.1.json.gz', import.meta.url))).toString()) as Saved;
 const g = (good: Good) => GOODS.indexOf(good);
 const copy = (value: unknown) => JSON.parse(JSON.stringify(value));
-async function phoneWith(row: Saved) {
+async function phoneWith(row: Saved, rules = row.checkpoint!.rules, journal: Saved['journal'] = []) {
   const table = openTable({ host: 'Ada', guest: 'Ben' });
   await table.start();
   await table.host.close();
   const { store } = table.phones.host;
   await store.remove('table');
-  await store.commit('table', { slot: row.slot, checkpoint: row.checkpoint! });
+  await store.commit('table', { slot: row.slot, checkpoint: { ...row.checkpoint!, rules }, journal });
   return { table, store };
 }
 const mark = async (store: Store) => (await store.load('table'))!.checkpoint!.rules;
@@ -82,7 +81,22 @@ describe('a match saved by version 0.15.1', () => {
     expect([state.tick, problems(state)]).toEqual([row.slot.tick, []]);
     await table.host.close();
     // 0.15.1 opens a match whose mark begins with "10." or "10b." and tells people that others are from another version.
-    expect(await mark(store)).toBe(`${SCHEMA}.${RULES_VERSION}`);
-    expect(SCHEMA).toBeGreaterThan(10);
+    expect(await mark(store)).toBe(RULES);
+    expect(RULES).toMatch(/^11\./);
+  });
+
+  it.each(['10.20', '10.21', '10.22', '10b.21'])('opens with the mark %s too, with and without orders after the last full copy', async (rules) => {
+    const row = saved();
+    const { tick, after } = row.checkpoint!;
+    const order = { n: after + 1, tick: tick + 40, action: null };
+    for (const journal of [[], [order]]) {
+      const { table, store } = await phoneWith(row, rules, journal);
+      // Orders given under other rules would lead somewhere else, so it goes on from the full copy.
+      expect(await savesIn(store)).toMatchObject([{ problem: '', note: journal.length ? expect.stringMatching(/^Goes back 4 s,/) : '' }]);
+      await table.reopenHost();
+      expect([table.host.phase, (table.host as unknown as { authority: Authority }).authority.state.tick]).toEqual(['playing', tick]);
+      await table.host.close();
+      expect(await mark(store)).toBe(RULES);
+    }
   });
 });

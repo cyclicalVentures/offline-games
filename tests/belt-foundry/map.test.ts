@@ -160,7 +160,7 @@ describe('the edge of a protected zone', () => {
   });
 });
 
-describe('a match from before rules 21', () => {
+describe('a match from before the belt got smaller', () => {
   /** Written the way it was then, with one depot. */
   const hash = ({ world: { radius, stations, zones }, rocks }: State) => {
     const old = [{ radius, depot: stations[0], zones }, rocks];
