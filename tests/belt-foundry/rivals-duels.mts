@@ -10,12 +10,14 @@
 import { fileURLToPath } from 'node:url';
 import type { Placed } from '../../src/games/belt-foundry/shared';
 import { better, today, type Ways } from './lab/captains';
-import { duel, type Captain, type DuelReport } from './lab/duel';
+import { dice, duel, type Captain, type DuelReport } from './lab/duel';
 import { interval, option, range, runAll, table, work } from './lab/pool';
-import { MAIN, MAIN_HEAVY, MAIN_HEAVY_NEW, MAIN_NEW, WARDEN, WARDEN_NEW } from './lab/ships';
+import { MAIN, MAIN_ARMOUR, MAIN_BARE, MAIN_FAR, MAIN_HEAVY, MAIN_HEAVY_NEW, MAIN_NEW, MAIN_SHIELD, WARDEN, WARDEN_NEW } from './lab/ships';
+import { onPaper, shuffle } from './lab/shuffle';
 
-const SETS: Record<string, { now: Placed[]; new: Placed[] }> = {
-  light: { now: MAIN, new: MAIN_NEW },
+const SETS: Record<string, Record<string, Placed[]>> = {
+  // The others show what makes the difference: one change at a time, everything far from the guns, nothing in front of them.
+  light: { now: MAIN, new: MAIN_NEW, shield: MAIN_SHIELD, armour: MAIN_ARMOUR, bare: MAIN_BARE, far: MAIN_FAR },
   heavy: { now: MAIN_HEAVY, new: MAIN_HEAVY_NEW },
   second: { now: WARDEN, new: WARDEN_NEW },
 };
@@ -39,9 +41,15 @@ interface Job {
   swap: boolean;
   seats?: boolean;
 }
+/** `any1`, `any2` and so on are arrangements by chance. `made` was picked by the forecast out of 20000 tries, `made2` with other dice. */
+function arranged(set: string, layout: string): Placed[] {
+  const { now } = SETS[set];
+  const n = Number(layout.replace(/\D/g, '') || 1);
+  return (SETS[set][layout] ??= layout.startsWith('any') ? shuffle(now, dice(900 + n), 6000, null, { w: 14, h: 14 }) : shuffle(now, dice(n + 1), 20000, onPaper([MAIN, MAIN_HEAVY]), { w: 15, h: 15 }));
+}
 const side = (set: string, text: string) => {
   const [layout, lead] = text.split('+');
-  return { modules: SETS[set][layout as 'now' | 'new'], captain: WAYS[lead] };
+  return { modules: arranged(set, layout), captain: WAYS[lead] };
 };
 if (process.argv[2] === 'work') await work<Job, DuelReport>(({ set, a, b, ...rest }) => duel({ ...rest, a: side(set, a), b: side(set, b) }));
 else {

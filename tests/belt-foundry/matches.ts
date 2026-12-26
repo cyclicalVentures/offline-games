@@ -61,9 +61,11 @@ export interface MatchReport {
   /** The most loose piles there were at one time. */
   piles: number;
   audit: string[];
-  /** Milliseconds a tick on average, and the slowest one. */
+  /** Milliseconds a tick on average, the slowest one, and what 95 and 99 of 100 ticks stay below. */
   mean: number;
   worst: number;
+  p95: number;
+  p99: number;
 }
 /** No ore, no finished batch and no new module for this long counts as a standstill. */
 const PATIENCE = 1500;
@@ -113,6 +115,7 @@ export function playMatch({ seed, seats = 2, minutes = 75, scale = 1, noTrade = 
   }));
   const stalls: Stall[] = [];
   const audit: string[] = [];
+  const ticks: number[] = [];
   let worst = 0,
     spent = 0,
     piles = 0,
@@ -124,6 +127,7 @@ export function playMatch({ seed, seats = 2, minutes = 75, scale = 1, noTrade = 
     const took = performance.now() - before;
     spent += took;
     worst = Math.max(worst, took);
+    ticks.push(took);
     if (state.tick % 10) continue;
     shots = state.nextShot - 1;
     piles = Math.max(piles, state.piles.length);
@@ -197,6 +201,8 @@ export function playMatch({ seed, seats = 2, minutes = 75, scale = 1, noTrade = 
   }
   for (const s of stalls) if (tally[s.seat].stalled && !stalls.slice(stalls.indexOf(s) + 1).some((o) => o.seat === s.seat)) s.to = state.tick;
   const { result } = state;
+  ticks.sort((a, b) => a - b);
+  const at = (share: number) => ticks[Math.floor(ticks.length * share)] ?? 0;
   return {
     seed,
     seats,
@@ -229,6 +235,8 @@ export function playMatch({ seed, seats = 2, minutes = 75, scale = 1, noTrade = 
     audit,
     mean: spent / state.tick,
     worst,
+    p95: at(0.95),
+    p99: at(0.99),
   };
 }
 /** How many of the three project modules a report shows as built. */

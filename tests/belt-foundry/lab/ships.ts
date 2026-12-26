@@ -148,3 +148,38 @@ TT.QQQ.DD
   ..CC.gg /
 TT.RRSSS
   ARRSSS`);
+
+// --- One change at a time, to see what makes the difference ---
+
+const move = (modules: readonly Placed[], from: string, x: number, y: number) =>
+  modules.map((m) => (`${m.type} ${m.x} ${m.y}` === from ? { ...m, x, y } : m));
+/** Today's ship with the shield and the one piece of plating swapped, so that the shield covers both guns and the cabin. */
+export const MAIN_SHIELD = move(move(MAIN, 'shield 2 -6', 1, -1), 'plating 1 -1', 2, -6);
+/** Today's ship with its armour in front of the lower gun instead of at the corners. */
+export const MAIN_ARMOUR = move(move(move(move(move(MAIN, 'wedge 2 1', 3, 1), 'wedge -6 -1', 3, 2), 'wedge -6 1', 3, 3), 'wedge 1 -2', 3, 4), 'plating 1 -1', 2, 1);
+/** The new arrangement without anything in front of the guns. */
+export const MAIN_BARE = read(`
+TT.QQQ.333.DD
+TT.QQQ.333.DD
+ /.QQQ.333.gg
+ /.QQQ.RR .o
+ /.....RR..gg
+TT.11.CCRR.DD
+TT.11.CCRR.DD
+  .11.SSSSSS/
+  A11.SSSSSS#
+   222SSSr
+   222SSS`);
+/** The new arrangement with reactors and storage at the far end, so that everything has a long way to the guns. */
+export const MAIN_FAR = read(`
+TT.RRSSS.333.DD
+TT.RRSSS.333.DD
+  .RRSSS.333.gg /
+  .RRSSS   ..o#//
+  ...........gg /
+TT.SSS QQQ CC.DD
+TT.SSS QQQ CC.DD
+  .1111QQQr
+  A1111QQQ
+       222
+       222`);

@@ -13,6 +13,7 @@ import {
 } from '../../../src/games/belt-foundry/shared';
 import { problems } from '../../../src/games/belt-foundry/core/audit';
 import { bag, pour } from '../../../src/games/belt-foundry/core/bag';
+import { hurt } from '../../../src/games/belt-foundry/core/damage';
 import { planOf, steerable, working } from '../../../src/games/belt-foundry/core/hull';
 import { assemble } from '../../../src/games/belt-foundry/core/match';
 import { perform } from '../../../src/games/belt-foundry/core/orders';
@@ -47,6 +48,8 @@ export interface Side {
   modules: readonly Placed[];
   captain: () => Captain;
   cargo?: Stock;
+  /** Share of its modules that are damaged already, or 0. */
+  worn?: number;
 }
 export interface SideReport {
   /** Shots fired, and what the working guns could have fired since the first one of this side. */
@@ -272,6 +275,10 @@ export function setUp({ seed, a, b, swap = false, seats = false }: DuelPlan) {
     });
     if (hulls.every((h) => !blockedAt(state, h, shapeOf(h)))) break;
   }
+  sides.forEach(({ worn = 0 }, side) => {
+    const hull = hulls[side];
+    if (worn) for (const part of [...hull.parts]) if (roll() < worn && roll() < 0.9) hurt(state, hull, part, Math.floor(part.hp * roll() * 0.65), hull);
+  });
   // Rocks out of reach only take time.
   const near = state.rocks.filter((r) => distance(r.x, r.y, poses.x, poses.y) <= 260 * CELL);
   for (const rock of state.rocks) if (!near.includes(rock)) pour(state.ledger.start, oreIn(rock), -1);
@@ -323,8 +330,11 @@ export function duel(plan: DuelPlan): DuelReport {
     const safe = hulls.map((h) => isProtected(state.world, h));
     const gone = apart > 150 * CELL || safe[0] || safe[1];
     if (!gone || states[0] !== 'yes' || states[1] !== 'yes') continue;
-    // Whoever does not have an order to attack is the one that broke off.
-    const fights = hulls.map((h) => h.route[0]?.kind === 'attack' || h.route.length === 0);
+    // Whoever is on the way to its own start, or there, is the one that broke off. Following somebody is not.
+    const fights = hulls.map((h) => {
+      const end = h.route.at(-1);
+      return !(end?.kind === 'move' && isProtected(state.world, end));
+    });
     const left = safe[0] !== safe[1] ? (safe[0] ? 0 : 1) : fights[0] !== fights[1] ? (fights[0] ? 1 : 0) : -1;
     winner = left < 0 ? 'none' : left ? 'a' : 'b';
     how = 'away';
