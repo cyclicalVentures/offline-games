@@ -134,6 +134,10 @@ export class Editor {
   get current() {
     return this.ghost ?? this.choice;
   }
+  /** What Delete takes away: the group, or the one room that was tapped. */
+  private get chosen(): ReadonlySet<Piece> {
+    return this.select ? this.group : new Set(this.choice && [this.choice]);
+  }
   /** The ship that is edited or builds. A design outside of a match has none. */
   get ship() {
     return this.view?.ships[this.id] as OwnShipView | undefined;
@@ -473,9 +477,12 @@ export class Editor {
             );
         }
         break;
-      case 'erase':
-        if (this.choice) this.commit(this.pieces.filter((p) => p !== this.choice));
+      case 'erase': {
+        const gone = this.chosen;
+        this.group = new Set();
+        if (gone.size) this.commit(this.pieces.filter((p) => !gone.has(p)));
         break;
+      }
       case 'place':
         if (this.ghost) this.commit([...this.pieces, this.ghost], this.ghost);
         break;
@@ -596,6 +603,7 @@ export class Editor {
     const missing = this.missing;
     const home = this.kind === 'design',
       unsaved = home && this.unsaved;
+    const chosen = this.chosen.size;
     paint(
       this.el.querySelector('header')!,
       `${tool('fold', this.folded ? 'Show parts' : 'Hide parts', 'layers')}
@@ -610,14 +618,17 @@ export class Editor {
           : button('apply', this.kind === 'refit' ? 'Apply' : 'Position', 'check', this.short ? 'warn' : 'hot', !!issue || !changed || (!!ghost && !this.laid) || busy)
       }`,
     );
+    // Delete stays far from Place and Done, where a quick second tap would hit it.
     paint(
       this.el.querySelector('footer')!,
       `
       ${this.kind === 'refit' && plan.touched && !plan.undo.length ? tool('resetPlan', 'Reset draft', 'undo', 'danger') : tool('undo', 'Undo', 'undo', '', !plan.undo.length)}${tool('redo', 'Redo', 'redo', '', !plan.redo.length)}
+      ${ghost ? '' : `<button type="button" data-do="erase" class="danger" aria-label="Delete${chosen > 1 ? ` ${chosen} rooms` : ''}" ${chosen ? '' : 'disabled'}>${icon('clear')}<span>Delete</span></button>`}
       ${tool('fitGrid', 'Fit hull', 'fit')}${tool('outGrid', 'Zoom out', 'minus')}${tool('inGrid', 'Zoom in', 'plus')}
-      ${tool('pan', 'Pan', 'move', this.pan ? 'active' : '')}${tool('select', 'Select several', 'select', this.select ? 'active' : '')}<span class="grow cut">${m ? esc(MODULES[m.type].name) : this.select ? this.group.size + ' selected' : 'Drag to move'}</span>
-      ${this.select ? tool('clearGroup', 'Select none', 'close', '', !this.group.size) + button('select', 'Done', 'check', 'go') : ''}
-      ${m ? tool('partInfo:' + m.type, 'Part info', 'info') + tool('rotate', 'Rotate', 'rotate') + (ghost ? (brush(ghost.type) || this.laid ? button('clearTool', 'Done', 'check', 'go') : tool('clearTool', 'Cancel placement', 'close')) + (this.laid ? '' : button('place', 'Place', 'check', brush(ghost.type) ? '' : 'go')) : tool('erase', 'Remove', 'clear', 'danger')) : ''}`,
+      ${tool('pan', 'Pan', 'move', this.pan ? 'active' : '')}${tool('select', 'Select several', 'select', this.select ? 'active' : '')}
+      ${m ? tool('partInfo:' + m.type, 'Part info', 'info') + tool('rotate', 'Rotate', 'rotate') : ''}<span class="grow cut">${m ? esc(MODULES[m.type].name) : this.select ? chosen + ' selected' : 'Drag to move'}</span>
+      ${this.select ? tool('clearGroup', 'Select none', 'close', '', !chosen) + button('select', 'Done', 'check', 'go') : ''}
+      ${ghost ? (brush(ghost.type) || this.laid ? button('clearTool', 'Done', 'check', 'go') : tool('clearTool', 'Cancel placement', 'close')) + (this.laid ? '' : button('place', 'Place', 'check', brush(ghost.type) ? '' : 'go')) : ''}`,
     );
     this.camera();
   }
