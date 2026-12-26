@@ -25,7 +25,7 @@ const walk: [ModuleType, string][] = [
   ['thruster', 'The two rear thrusters push and turn the ship. Stop the ship before editing.'],
   ['plating', 'Plating protects rooms. Bots can’t walk through it.'],
   ['quarters', 'Your bots live here. They return between jobs. Build quarters to add more bots.'],
-  ['corridor', 'Bots walk through connected rooms and corridors. Doors appear along shared walls.'],
+  ['corridor', 'Bots walk along corridors. Put one beside every room, and its door appears by itself.'],
   ['reactor', 'The reactor makes energy packets. Watch for yellow bolts as bots refill machines.'],
   ['storage', 'These stacks pay for new rooms. Bots also bring ingredients from here.'],
   ['airlock', 'Bots leave through this hatch to fetch floating ore. Keep Auto collect on.'],
