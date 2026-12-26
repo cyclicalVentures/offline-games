@@ -145,11 +145,8 @@ try {
     } else await tap(p, 'close');
     // Counts in the room are small, or gone from far away. The panel of the room has every number.
     await tap(p, 'systems');
-    await p
-      .locator('.sheet')
-      .getByRole('button', { name: /Storage room/ })
-      .first()
-      .tap();
+    const room = await p.evaluate(() => Object.entries(window.watchBelt.ship!.modules).find(([, m]) => m.storage)![0]);
+    await tap(p, 'module:' + room);
     await p.locator('.sheet h2').filter({ hasText: 'Storage room' }).waitFor();
     const { total, kinds } = await p.evaluate(() => {
       const { stacks, size } = Object.values(window.watchBelt.ship!.modules).find((m) => m.storage)!.storage!;
