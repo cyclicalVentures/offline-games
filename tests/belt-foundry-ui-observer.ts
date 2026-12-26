@@ -2,6 +2,7 @@
  * changing its view or sending commands. All input goes through the player UI. */
 import { Bridge } from '../src/games/belt-foundry/ui/bridge';
 import type { Editor } from '../src/games/belt-foundry/ui/editor';
+import { Workshop } from '../src/games/belt-foundry/ui/workshop';
 import { LIFT } from '../src/games/belt-foundry/ui/manipulate';
 import { signsOf } from '../src/games/belt-foundry/ui/signs';
 import { CELL, MODULES, boxOf, centreOf, explain, toWorld, type Cell, type ModuleType } from '../src/games/belt-foundry/shared';
@@ -12,9 +13,18 @@ Bridge.prototype.refresh = function () {
   game = this;
   return refresh.call(this);
 };
-const editor = () => Reflect.get(game, 'editor') as Editor;
+/** The builder without a match, while it is open. */
+let home: Workshop | undefined;
+const { edit } = Workshop.prototype as unknown as { edit(design: unknown): void };
+Object.assign(Workshop.prototype, {
+  edit(this: Workshop, design: unknown) {
+    home = this;
+    return edit.call(this, design);
+  },
+});
+const editor = () => ((home && Reflect.get(home, 'editor')) ?? Reflect.get(game, 'editor')) as Editor;
 function screen(surface: string, { x, y }: Cell) {
-  const rect = game.el.querySelector('[data-surface="' + surface + '"]')!.getBoundingClientRect();
+  const rect = document.querySelector('.bf [data-surface="' + surface + '"]')!.getBoundingClientRect();
   return { x: x + rect.left, y: y + rect.top };
 }
 const observe = {

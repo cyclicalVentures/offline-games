@@ -57,6 +57,49 @@ async function play(p: Page, name: string, [width, height, edge]: number[]) {
     await shot(p, name + '-' + scene + '-back');
   }
   const screen = () => p.locator('.stage').innerText();
+  /** The other phone of a match is gone. The card that says so has the whole screen to share with the
+   * request to turn: both can be read, and every button can be tapped. */
+  async function missing() {
+    const id = 'cd'.repeat(32);
+    await p.evaluate(
+      async ([path, id]) => {
+        localStorage.setItem('offline-games.phone.' + id, JSON.stringify({ id, name: 'Benedikta', seen: Date.now() }));
+        const { keepTogether } = (await import(path)) as typeof import('../src/lobby/room');
+        keepTogether(true, () => [{ id, name: 'Benedikta' }], new AbortController().signal);
+      },
+      ['/src/lobby/room.ts', id],
+    );
+    const card = p.locator('.mend-card');
+    await card.waitFor();
+    const problems = () =>
+      p.evaluate(() => {
+        const bad: string[] = [];
+        const box = (q: string) => document.querySelector(q)!.getBoundingClientRect();
+        const card = box('.mend-card');
+        if (card.top < 0 || card.bottom > innerHeight || card.left < 0 || card.right > innerWidth) bad.push('the card leaves the screen');
+        for (const b of document.querySelectorAll<HTMLElement>('.mend-card button')) {
+          const r = b.getBoundingClientRect();
+          if (r.height < 44 || !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) bad.push(b.innerText + ' is covered');
+        }
+        if (innerHeight > innerWidth)
+          for (const q of ['.turn svg', '.turn h2']) if (box(q).top < 0 || box(q).bottom > card.top) bad.push(q + ' is behind the card');
+        return bad;
+      });
+    await shot(p, name + '-missing-sideways');
+    assert.deepEqual(await problems(), []);
+    await turn(true);
+    assert(await sign.isVisible());
+    await shot(p, name + '-missing');
+    assert.deepEqual(await problems(), []);
+    await card.getByRole('button', { name: 'Use a code' }).tap();
+    const code = p.locator('dialog.ll-pair[open]');
+    await code.locator('canvas').waitFor();
+    await shot(p, name + '-missing-code');
+    await code.getByRole('button', { name: 'Cancel' }).tap();
+    await card.getByRole('button', { name: 'Not now' }).tap();
+    await card.waitFor({ state: 'hidden' });
+    await turn(false);
+  }
 
   await turn(false);
   await twice('menu', screen);
@@ -94,7 +137,7 @@ async function play(p: Page, name: string, [width, height, edge]: number[]) {
   assert((await tick()) > start, 'turning the phone does not pause the match');
   assert.equal(await p.evaluate(() => window.watchBelt.paused), false);
   await tap(p, 'close');
-  await tap(p, 'menu');
+  await missing();
   await tap(p, 'pause');
   await action(p, 'resume').waitFor();
   // The tick that was already on its way.
@@ -128,7 +171,10 @@ async function play(p: Page, name: string, [width, height, edge]: number[]) {
   assert.deepEqual(await pieces(p), base);
   await tap(p, 'leaveGrid');
 
-  await tap(p, 'exchange');
+  await tap(p, 'resources');
+  await tap(p, 'resource:steel');
+  await twice('resources', async () => (await p.locator('.inventory .detail').innerText()).replace(/\d+/g, ''));
+  await tap(p, 'floor:market');
   await tap(p, 'good:steel');
   await tap(p, 'side:buy');
   await p.locator('[name=qty]').fill('12');
@@ -137,6 +183,22 @@ async function play(p: Page, name: string, [width, height, edge]: number[]) {
   await tap(p, 'leaveMarket');
   await tap(p, 'menu');
   await tap(p, 'exit');
+
+  // The builder without a match, with a part in it that is not saved, and the window for the name.
+  await tap(p, 'workshop');
+  await tap(p, 'newDesign');
+  await reveal(p, 'category:Structure');
+  await f.drag(await middle(action(p, 'part:corridor')), await above(p, 'corridor', -6, 0));
+  await twice('workshop', () => p.evaluate(() => [window.watchBelt.pieces, window.watchBelt.history, window.watchBelt.grid(0, 0)]));
+  assert.deepEqual(await p.evaluate(() => window.watchBelt.history), [1, 0]);
+  await tap(p, 'designs');
+  await p.locator('[name=designName]').fill('Half a na');
+  await p.locator('[name=designName]').focus();
+  await twice('blueprint-name', () => p.locator('[name=designName]').inputValue());
+  await tap(p, 'saveDesign');
+  await tap(p, 'leaveGrid');
+  await twice('blueprints', screen);
+  await tap(p, 'home');
 
   // The pairing dialog lies above the request and stays usable, also with a keyboard on the screen.
   await tap(p, 'host');
