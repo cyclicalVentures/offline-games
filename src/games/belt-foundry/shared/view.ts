@@ -236,6 +236,8 @@ export interface EnergyView {
   /** Waiting in reactors. */
   stored: number;
   capacity: number;
+  /** Waiting in battery rooms. Absent without one. */
+  kept?: { stored: number; capacity: number };
 }
 
 export interface OwnModuleView {
@@ -252,7 +254,7 @@ export interface OwnModuleView {
   status: Status;
   /** Bots standing at its posts, posts, and bots on their way to one. Only on modules with posts. */
   staff?: { have: number; need: number; coming: number };
-  /** On modules that use or make energy. `stored` is rounded up to a twentieth. */
+  /** On modules that use, make or keep energy. `stored` is rounded up to a twentieth, except in a battery room, which only gains and loses whole packets. */
   energy?: { stored: number; capacity: number; incoming: number };
   /** Loaded and ready to use: ingredients, or steel for shots. `want` is what its bin aims to hold. */
   input?: { stock: Stock; want: Stock; incoming: Stock };

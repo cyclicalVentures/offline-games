@@ -113,7 +113,7 @@ export function perform(state: State, seat: number, command: Command): Answer {
       const place = module(command.ship, command.module);
       if (!place) return no('noModule');
       const def = defOf(place.part);
-      if (!def.energy && !def.reactor) return no('wrongModule');
+      if (!def.energy && !def.reactor && !def.battery) return no('wrongModule');
       place.part.on = command.on;
       return done;
     }

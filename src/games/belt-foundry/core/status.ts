@@ -32,7 +32,9 @@ const linked = (hull: Hull, from: Part, to: Part) => {
 /** Where the next packet of energy for a part is. */
 export function energySupply(hull: Hull, part: Part, claims: Claims): Supply {
   if (claims.packetsIn.get(part.id)) return 'coming';
-  const full = planOf(hull).reactors.filter((r) => r.energy >= PACKET);
+  const { reactors, batteries } = planOf(hull);
+  // Nobody moves energy from one battery room to another.
+  const full = [...(defOf(part).battery ? [] : batteries), ...reactors].filter((r) => r.energy >= PACKET);
   if (!full.length) return 'none';
   return full.some((r) => linked(hull, r, part)) ? 'waiting' : 'noRoute';
 }
@@ -51,7 +53,7 @@ export function statusOf(state: State, hull: Hull, part: Part, claims: Claims): 
   const active = !!(def.energy || def.reactor || def.posts);
   if (!sound(part)) blockers.push({ code: 'damaged', health: health(part) });
   if (!part.on) blockers.push({ code: 'off' });
-  if ((active || def.storage) && !reachable(hull, part)) blockers.push({ code: 'unreachable' });
+  if ((active || def.storage || def.battery) && !reachable(hull, part)) blockers.push({ code: 'unreachable' });
   if (part.type === 'thruster' && !steerable(hull)) blockers.push({ code: 'noCommand' });
 
   if (def.posts && staffScore(state, hull, part) !== null) {

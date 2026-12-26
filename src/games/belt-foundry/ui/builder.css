@@ -217,7 +217,7 @@
   z-index: 1;
   inset: 0 0 auto;
   display: grid;
-  grid-template-columns: minmax(min-content, 5fr) minmax(min-content, 6fr);
+  grid-template-columns: minmax(min-content, 5fr) minmax(min-content, 6fr) auto;
   gap: 14px;
   height: 24px;
   min-height: 0;
@@ -243,6 +243,17 @@
   width: 14px;
   height: 14px;
   color: var(--mint);
+}
+.bf .capacity .line.push {
+  grid-template-columns: 16px auto;
+}
+.bf .capacity .line.push > .bf-icon {
+  color: inherit;
+}
+@media (max-width: 700px) {
+  .bf .capacity .line .word {
+    display: none;
+  }
 }
 .bf .capacity b {
   font: 600 var(--size-meta) / 1 var(--type);

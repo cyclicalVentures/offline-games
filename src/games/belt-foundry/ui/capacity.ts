@@ -1,4 +1,5 @@
 import {
+  CARGO_MASS,
   CARRY,
   CELL,
   GOODS,
@@ -9,6 +10,7 @@ import {
   RECIPES,
   TICK_RATE,
   boxOf,
+  handlingOf,
   inspect,
   type MadeGood,
   type ModuleDef,
@@ -49,7 +51,7 @@ export interface Capacity {
   /** Energy for each damage, of every kind of shield aboard. Nobody can know a rate for them. */
   shields: number[];
   /** Energy that fits in when everything is full. An amount, not a rate. */
-  stored: { reactors: number; rooms: number };
+  stored: { reactors: number; batteries: number; rooms: number };
 }
 
 const loads = ({ inputs, output }: Recipe) =>
@@ -63,6 +65,7 @@ export function capacityOf(modules: readonly Placed[], making: Making = new Map(
   });
   const places = (has: (d: ModuleDef) => unknown) => middles.filter((_, i) => has(defs[i]));
   const reactors = places((d) => d.reactor),
+    batteries = places((d) => d.battery),
     stores = places((d) => d.storage),
     airlocks = modules.flatMap((m, i) => (m.type === 'airlock' ? [middles[i]] : []));
   /** Bots busy with this many loads a second, there and back. Nobody carries from a place that is not there. */
@@ -90,7 +93,12 @@ export function capacityOf(modules: readonly Placed[], making: Making = new Map(
     // A gun fires once each time it has loaded.
     const power = weapon ? weapon.energy / weapon.reload : (energy?.use ?? 0);
     sum.power += power;
-    sum.carrying += busy(power / PACKET, middles[i], reactors);
+    // With a battery room every packet is carried twice: into the nearest one, and on to the module.
+    if (batteries.length) {
+      const [x, y] = middles[i];
+      const near = [...batteries].sort((a, b) => Math.abs(a[0] - x) + Math.abs(a[1] - y) - Math.abs(b[0] - x) - Math.abs(b[1] - y))[0];
+      sum.carrying += busy(power / PACKET, middles[i], [near]) + busy(power / PACKET, near, reactors);
+    } else sum.carrying += busy(power / PACKET, middles[i], reactors);
     if (weapon) sum.carrying += busy(weapon.steel / weapon.reload / CARRY, middles[i], stores);
     if (fab) {
       const kinds = Object.values(RECIPES).filter((r) => (making.has(i) ? r.good === making.get(i) : r.tier === fab.tier));
@@ -120,14 +128,33 @@ export function capacityOf(modules: readonly Placed[], making: Making = new Map(
     advised: { bots: Math.max(...all.map((n) => n.posts + n.carrying)), power: Math.max(...all.map((n) => n.power)) },
     each,
     shields: [...new Set(defs.flatMap((d) => (d.shield ? [d.shield.energyPerDamage] : [])))].sort((a, b) => a - b),
-    stored: { reactors: total((d) => d.reactor?.store), rooms: total((d) => d.energy?.store) },
+    stored: { reactors: total((d) => d.reactor?.store), batteries: total((d) => d.battery?.store), rooms: total((d) => d.energy?.store) },
   };
 }
+/** How hard a ship can speed up each way, in cells a second for every second. This is its push divided by its mass. */
+export interface Thrust {
+  ahead: number;
+  astern: number;
+  left: number;
+  right: number;
+  mass: number;
+}
+/** With every thruster running, from the same calculation the ship flies by. `cargo` is the number of units aboard. */
+export function thrustOf(modules: readonly Placed[], cargo = 0): Thrust {
+  const { ahead, astern, left, right, mass } = handlingOf(modules, cargo);
+  return { ahead: ahead / CELL, astern: astern / CELL, left: left / CELL, right: right / CELL, mass };
+}
+/** Units aboard a real ship, from what it weighs beyond its modules. */
+export const cargoIn = (modules: readonly Placed[], mass: number) =>
+  Math.max(0, Math.round((mass - modules.reduce((n, m) => n + MODULES[m.type].mass, 0)) / CARGO_MASS));
+const one = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
+
 export const fewBots = (c: Capacity) => c.bots < c.advised.bots;
 export const lowPower = (c: Capacity) => c.output < c.advised.power;
 
 /** One line each, for a list of facts and for whoever hears the screen. */
 export const botsLine = (c: Capacity) => `${c.bots} bots · about ${c.advised.bots} advised`;
+export const thrustLine = (t: Thrust) => `Thrust to weight ${one(t.ahead)} ahead`;
 export const powerLine = (c: Capacity) => `Makes ${fmt(c.output)}/s · about ${fmt(c.advised.power)}/s advised`;
 
 /** Filled as far as the ship has it, with a mark at what is advised, and another color for what is missing until there. */
@@ -140,19 +167,24 @@ function bar(has: number, advised: number) {
 /** Short enough for a small phone. */
 const brief = (n: number) => (n < 1000 ? fmt(n) : (n / 1000).toFixed(1) + 'k');
 
-/** Both meters on one line above the grid. `held` is a part that is not placed yet and counted already. */
-export function meters(c: Capacity, held?: ModuleType) {
+/** All three on one line above the grid. `held` is a part that is not placed yet and counted already. */
+export function meters(c: Capacity, thrust: Thrust, held?: ModuleType) {
   const row = (low: boolean, glyph: 'bot' | 'power', gauge: string, text: string) =>
     `<span class="line${low ? ' low' : ''}${held ? ' next' : ''}">${icon(glyph)}${gauge}<b>${text} advised</b>${icon(low ? 'alert' : 'check')}</span>`;
-  return `<button type="button" data-do="capacity" aria-label="Bots and power${held ? ' with ' + esc(MODULES[held].name) : ''}. ${botsLine(c)}. ${powerLine(c)}.">
+  return `<button type="button" data-do="capacity" aria-label="Bots, power and thrust${held ? ' with ' + esc(MODULES[held].name) : ''}. ${botsLine(c)}. ${powerLine(c)}. ${thrustLine(thrust)}.">
     ${row(fewBots(c), 'bot', bar(c.bots, c.advised.bots), `${c.bots} · ${c.advised.bots}`)}
-    ${row(lowPower(c), 'power', bar(c.output, c.advised.power), `${brief(c.output)}/s · ${brief(c.advised.power)}`)}</button>`;
+    ${row(lowPower(c), 'power', bar(c.output, c.advised.power), `${brief(c.output)}/s · ${brief(c.advised.power)}`)}
+    <span class="line push${held ? ' next' : ''}">${icon('move')}<b><span class="word">Thrust/weight </span>${one(thrust.ahead)}</b></span></button>`;
 }
 
 const titles: Record<Doing, string> = { work: 'At work', mining: 'Mining', flying: 'Flying', fight: 'In a fight' };
-/** The same two meters and where the advice comes from. */
-export function capacityPanel(modules: readonly Placed[], making?: Making) {
+/** The same three and where the numbers come from. `cargo` is what the ship has aboard now, if there is one. */
+export function capacityPanel(modules: readonly Placed[], making?: Making, cargo?: number) {
   const c = capacityOf(modules, making);
+  const empty = thrustOf(modules),
+    now = cargo ? thrustOf(modules, cargo) : null;
+  const ways = (t: Thrust) =>
+    `${one(t.ahead)} ahead · ${one(t.astern)} back · ${t.left === t.right ? one(t.left) + ' to each side' : `${one(t.left)} left · ${one(t.right)} right`}<br>Mass ${fmt(Math.round(t.mass))}`;
   const rows = (all: [string, string | false][]) =>
     `<dl class="stats">${all.flatMap(([k, v]) => (v ? [`<dt>${k}</dt><dd>${v}</dd>`] : [])).join('')}</dl>`;
   const each = (say: (n: { posts: number; carrying: number; power: number }) => string) =>
@@ -174,7 +206,11 @@ export function capacityPanel(modules: readonly Placed[], making?: Making) {
       ...each((n) => `up to ${fmt(n.power)} each second`),
       ['Shields', !!c.shields.length && `take ${c.shields.join(' or ')} energy for each damage. That depends on the enemy and is not counted.`],
       ['Each batch', [...batches].join('<br>')],
-      ['Stored', `up to ${fmt(c.stored.reactors + c.stored.rooms)} energy when everything is full. It helps through short peaks.`],
+      ['Stored', `up to ${fmt(c.stored.reactors + c.stored.batteries + c.stored.rooms)} energy when everything is full${c.stored.batteries ? `, ${fmt(c.stored.batteries)} of it in battery rooms` : ''}. An amount, not a rate. It helps through short peaks.`],
     ])}
+    <h3>${icon('move')} Thrust to weight</h3>
+    <p><b>${one((now ?? empty).ahead)} ahead${now ? ' with what is aboard now' : ' without cargo'}.</b> This is the push of the thrusters divided by the mass of the ship. The higher it is, the faster the ship speeds up and stops.</p>
+    ${rows([['Empty', ways(empty)], ['Now', !!now && ways(now) + ` with ${fmt(cargo!)} units aboard`]])}
+    <small>In cells a second, gained every second, with every thruster running. Turn thrusters to push another way. There is no number it has to reach.</small>
     <small>Only advice, worked out from the rooms, the ways between them, average recipes and an average rock. You can build with less.</small></div>`;
 }

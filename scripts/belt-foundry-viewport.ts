@@ -94,7 +94,9 @@ export async function flaws(p: Page, area: Awaited<ReturnType<typeof viewport>>,
         if (!r.width || !r.height || e.closest('[inert]') || getComputedStyle(e).visibility === 'hidden')
           continue;
         const id = e.dataset.do ?? e.getAttribute('name') ?? e.tagName;
-        if (r.width < 43.9 || r.height < 43.9)
+        // The line above the grid may not cover any of it. A row under Parts opens the same page, see the capacity test.
+        const tall = id === 'capacity' && e.closest('.capacity') ? 23.9 : 43.9;
+        if (r.width < 43.9 || r.height < tall)
           bad.add(id + ' ' + Math.floor(r.width) + '×' + Math.floor(r.height));
         if (r.left < area.left - 1 || r.right > innerWidth - area.right + 1)
           bad.add(id + ' outside x ' + Math.floor(r.left) + '…' + Math.ceil(r.right));

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { CELL, MODULES, RECIPES, STARTER, TICK_RATE, distance, inspect, type MadeGood, type Placed } from '../../src/games/belt-foundry/shared';
 import { FLIGHT, HANDLE } from '../../src/games/belt-foundry/core/rules';
+import { loadOf } from '../../src/games/belt-foundry/core/hull';
 import { crewOf } from '../../src/games/belt-foundry/core/staff';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
-import { FLYING, HANDLING, ORE, botsLine, capacityOf, capacityPanel, fewBots, lowPower, meters, powerLine } from '../../src/games/belt-foundry/ui/capacity';
+import { FLYING, HANDLING, ORE, botsLine, capacityOf, capacityPanel, cargoIn, fewBots, lowPower, meters, powerLine, thrustOf } from '../../src/games/belt-foundry/ui/capacity';
 import { Scene, at } from './scene';
 
 /** A corridor with rooms on both sides: as many fabricators and quarters as asked for, enough storage and power. */
@@ -121,7 +122,7 @@ describe('bots and power of a design', () => {
     const c = capacityOf(design);
     expect(c.bots).toBe(10);
     expect(fewBots(c)).toBe(true);
-    expect(meters(c)).toMatch(/class="line low">.*10 · \d+ advised/s);
+    expect(meters(c, thrustOf(design))).toMatch(/class="line low">.*10 · \d+ advised/s);
     const text = capacityPanel(design);
     expect(text).toContain('With fewer bots the ship still works');
     expect(text).toContain('You can build with less.');
@@ -143,7 +144,73 @@ describe('bots and power of a design', () => {
 
   it('do not fall over on an empty grid', () => {
     expect(capacityOf([]).advised).toEqual({ bots: 0, power: 0 });
-    expect(meters(capacityOf([]))).not.toContain('NaN');
+    expect(meters(capacityOf([]), thrustOf([]))).not.toContain('NaN');
     expect(capacityPanel([])).not.toContain('NaN');
+  });
+});
+
+describe('Thrust to weight', () => {
+  const start = STARTER.modules;
+  const mass = (list: readonly Placed[]) => list.reduce((n, m) => n + MODULES[m.type].mass, 0);
+  it('is the push of the thrusters divided by the mass, each way', () => {
+    const { main, side } = MODULES.thruster.thrust!;
+    // Two that push ahead, one that pushes to the left, one that brakes. Each also angles a little every other way.
+    const list = [at('command', 0, 0), at('thruster', -2, 0, 2), at('thruster', -2, 1, 2), at('thruster', 0, 2, 1), at('thruster', 2, 0, 0)];
+    const t = thrustOf(list);
+    expect(t.mass).toBe(mass(list));
+    expect(t.ahead).toBeCloseTo((2 * main + 2 * side) / t.mass, 1);
+    expect(t.astern).toBeCloseTo((main + 3 * side) / t.mass, 1);
+    expect(t.left).toBeCloseTo((main + 3 * side) / t.mass, 1);
+    expect(t.right).toBeCloseTo((4 * side) / t.mass, 1);
+  });
+  it('is what the match flies by, empty and loaded', () => {
+    const scene = new Scene();
+    const hull = scene.hull();
+    scene.strip(hull);
+    for (const goods of [{}, { iron: 100 }, { iron: 80 }]) {
+      scene.give(hull, goods);
+      const own = scene.own(hull);
+      const modules = Object.values(own.modules);
+      const cargo = cargoIn(modules, own.handling.mass);
+      expect(cargo).toBe(loadOf(hull));
+      const t = thrustOf(modules, cargo);
+      expect([t.ahead * CELL, t.astern * CELL, t.left * CELL, t.right * CELL]).toEqual([own.handling.ahead, own.handling.astern, own.handling.left, own.handling.right]);
+      expect(t.mass).toBeCloseTo(own.handling.mass, 6);
+    }
+  });
+  it('follows every change and never says a number that is not there', () => {
+    const before = thrustOf(start).ahead;
+    const back = at('thruster', -20, 0, 2);
+    expect(thrustOf([...start, back]).ahead).toBeGreaterThan(before);
+    // The same one turned round pushes the other way and is only weight ahead, apart from the little it can angle.
+    const turned = thrustOf([...start, { ...back, rot: 0 }]);
+    expect(turned.ahead).toBeLessThan(thrustOf([...start, back]).ahead);
+    expect(turned.astern).toBeGreaterThan(thrustOf(start).astern);
+    expect(thrustOf([...start, at('plating', -20, 0)]).ahead).toBeLessThan(before);
+    expect(thrustOf(start, 200).ahead).toBeLessThan(before);
+    expect(thrustOf(start.filter((m) => m.type !== 'thruster'))).toMatchObject({ ahead: 0, astern: 0, left: 0, right: 0 });
+    expect(thrustOf([])).toEqual({ ahead: 0, astern: 0, left: 0, right: 0, mass: 0 });
+  });
+  it('is on the line and in full on the page, with the cargo only where there is some', () => {
+    expect(meters(capacityOf(start), thrustOf(start))).toContain('Thrust/weight </span>' + thrustOf(start).ahead.toFixed(1));
+    const empty = capacityPanel(start);
+    expect(empty).toContain('ahead without cargo');
+    expect(empty).not.toContain('<dt>Now</dt>');
+    const loaded = capacityPanel(start, undefined, 200);
+    expect(loaded).toContain('with 200 units aboard');
+    expect(loaded).toContain(thrustOf(start, 200).ahead.toFixed(1) + ' ahead with what is aboard now');
+  });
+});
+describe('A battery room in the advice', () => {
+  it('counts as an amount, never as energy each second, and as more to carry', () => {
+    const list = [...STARTER.modules, at('batteryRoom', 8, 8)];
+    const [a, b] = [capacityOf(STARTER.modules), capacityOf(list)];
+    expect(b.output).toBe(a.output);
+    expect(b.advised.power).toBe(a.advised.power);
+    expect(b.stored.batteries).toBe(MODULES.batteryRoom.battery!.store);
+    expect(b.each.work!.posts).toBe(a.each.work!.posts);
+    expect(b.advised.bots).toBeGreaterThanOrEqual(a.advised.bots);
+    expect(capacityPanel(list)).toContain('of it in battery rooms');
+    expect(capacityPanel(STARTER.modules)).not.toContain('battery rooms');
   });
 });

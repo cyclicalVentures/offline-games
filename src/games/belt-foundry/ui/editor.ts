@@ -39,7 +39,7 @@ import { paint } from './dom';
 import { bill, budget, needs } from './parts';
 import { DRAFT, readDesign, sameRooms, type Design } from './designs';
 import { drawPaths, hasCutOff, pathsKey, pathsOn } from './paths';
-import { botsLine, capacityOf, capacityPanel, fewBots, lowPower, meters, powerLine, type Capacity, type Making } from './capacity';
+import { botsLine, capacityOf, capacityPanel, cargoIn, fewBots, lowPower, meters, powerLine, thrustLine, thrustOf, type Capacity, type Making } from './capacity';
 import { drawReach } from './reach';
 import { effect, holds, operators, statRows } from './stats';
 import { pathTo, thumbnail, tree } from './tree';
@@ -364,9 +364,14 @@ export class Editor {
       (t ? '' : button('resetPlan', view ? 'Reset draft' : 'Undo all changes', 'clear', 'danger'))
     );
   }
-  /** Bots and power of what is on the grid, in full. */
+  /** Bots, power and thrust of what is on the grid, in full. */
   capacity() {
-    return capacityPanel(this.pieces, this.making(this.pieces));
+    return capacityPanel(this.pieces, this.making(this.pieces), this.cargo());
+  }
+  /** Units aboard the ship that is changed here. A new ship and a blueprint have none. */
+  private cargo() {
+    const { ship } = this;
+    return ship ? cargoIn(Object.values(ship.modules), ship.handling.mass) : undefined;
   }
   private making(list: readonly Piece[]): Making {
     return new Map(
@@ -480,13 +485,18 @@ export class Editor {
     if (pathsOn()) drawPaths(c, skin, s);
     // A part in the hand counts already, so that what it changes is seen before it is placed.
     const making = this.making(list);
-    const key = JSON.stringify([list.map(placed), [...making], list.length > this.pieces.length]);
+    const cargo = this.cargo();
+    const key = JSON.stringify([list.map(placed), [...making], list.length > this.pieces.length, cargo]);
     if (key !== this.metersKey) {
       this.metersKey = key;
       const has = capacityOf(list, making);
       const held = list.length > this.pieces.length ? front?.type : undefined;
-      const same = !!held && numbers(has) === numbers(capacityOf(this.pieces, making));
-      paint(this.el.querySelector('.capacity')!, meters(has, same ? undefined : held));
+      const thrust = thrustOf(list, cargo);
+      const same =
+        !!held &&
+        numbers(has) === numbers(capacityOf(this.pieces, making)) &&
+        thrustLine(thrust) === thrustLine(thrustOf(this.pieces, cargo));
+      paint(this.el.querySelector('.capacity')!, meters(has, thrust, same ? undefined : held));
     }
     paint(this.el.querySelector('.paths-key')!, pathsOn() ? pathsKey(hasCutOff(skin)) : '');
     for (const p of list) {
