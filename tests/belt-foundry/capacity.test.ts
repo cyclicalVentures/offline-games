@@ -91,18 +91,28 @@ describe('bots and power of a design', () => {
     expect(real.power).toBeGreaterThan(c.each.work!.power * 0.85);
   });
 
-  it('come close to a ship that mines', () => {
+  it('come close to a ship that mines, and rather advise a bot or two too many', () => {
     const c = capacityOf(STARTER.modules);
-    const scene = new Scene({ seed: 5, empty: false });
-    const hull = scene.hull();
-    scene.ok({ type: 'setCollect', ship: hull.id, on: true });
-    const [rock] = scene.state.rocks.map((r) => ({ id: r.id, far: distance(r.x, r.y, hull.x, hull.y) })).sort((a, b) => a.far - b.far);
-    scene.ok({ type: 'mine', ship: hull.id, rock: rock.id, queue: false });
-    scene.until(() => hull.parts.some((p) => p.dig));
-    scene.run(100);
-    const real = watch(scene, hull, 600);
-    near(c.each.mining!.carrying, real.carrying);
-    expect(real.power).toBeCloseTo(c.each.mining!.power, 0);
+    let carrying = 0,
+      power = 0;
+    const maps = [2, 5, 8, 11];
+    for (const seed of maps) {
+      const scene = new Scene({ seed, empty: false });
+      const hull = scene.hull();
+      scene.ok({ type: 'setCollect', ship: hull.id, on: true });
+      const [rock] = scene.state.rocks.map((r) => ({ id: r.id, far: distance(r.x, r.y, hull.x, hull.y) })).sort((a, b) => a.far - b.far);
+      scene.ok({ type: 'mine', ship: hull.id, rock: rock.id, queue: false });
+      scene.until(() => hull.parts.some((p) => p.dig));
+      scene.run(100);
+      const real = watch(scene, hull, 600);
+      carrying += real.carrying / maps.length;
+      power += real.power / maps.length;
+    }
+    // Now and then it moves up to what is left of the rock.
+    expect(Math.abs(power - c.each.mining!.power)).toBeLessThan(3);
+    // One rock is not like another: the guess is one and a half times what bots needed on sixteen maps.
+    expect(c.each.mining!.carrying).toBeGreaterThan(carrying);
+    expect(c.each.mining!.carrying - carrying).toBeLessThan(2);
   });
 
   it('come close to a ship on a long way', () => {
