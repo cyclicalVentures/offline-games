@@ -416,12 +416,18 @@ export class Belt {
     }
     ground(c, cam, v);
     const [overRocks, overAll] = this.quasar(c, v, tick);
+    const depots: (() => void)[] = [];
     v.map.stations.forEach((station, i) => {
       const depot = cam.project(station),
         r = Math.max(7, station.radius * cam.scale);
       if (!onScreen(cam, depot, r)) return;
       depotArt(c, depot.x, depot.y, r);
-      this.tag(c, depot, r, v.map.stations.length > 1 ? `Depot ${i + 1}` : 'Depot', brass);
+      const name = v.map.stations.length > 1 ? `Depot ${i + 1}` : 'Depot',
+        p = this.label(depot, r, name);
+      const write = () => p && print(c, p.x, p.y, name, brass, lettering.grid);
+      // The ring around the quasar can go through it.
+      if (overRocks) depots.push(write);
+      else write();
       this.hits.push({ p: depot, r, pick: { kind: 'depot' } });
     });
     const px = cam.scale * CELL;
@@ -456,6 +462,7 @@ export class Belt {
       }
     }
     overRocks?.();
+    for (const write of depots) write();
     for (const pile of Object.values(v.piles)) {
       const p = cam.project(pileAt(pile, tick));
       if (px < 0.6 || !onScreen(cam, p, 20)) continue;
