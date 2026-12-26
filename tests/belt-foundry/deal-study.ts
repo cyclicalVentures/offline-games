@@ -2,12 +2,14 @@
  * tsx tests/belt-foundry/deal-study.ts mode=lot seeds=30041,30042 lot=12 good=motor busy=control minutes=8 away=150,150 differs=plain
  * tsx tests/belt-foundry/deal-study.ts mode=way seeds=30041 minutes=8 away=150,300,450,600
  * tsx tests/belt-foundry/deal-study.ts mode=launch seeds=30041 minutes=8
+ * With json=file it also writes one line of numbers for each try, and rules=name says in the tables which copy of the game it was.
  *
  * lot: what one lot costs the company that would sell it, and what it is worth to the one that would buy it, with the works
  * making the trip and with a courier. way: what a trip costs, far and near, for a small load, a large one and one each way.
  * launch: what it costs to have a courier. Each way to do it is played for the same time from the same start, and what the
  * company has less at the end is what it cost.
  */
+import { appendFileSync } from 'node:fs';
 import { GOODS, addStock, bomOf, type Good, type MadeGood, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
 import { bag, pour, type Bag } from '../../src/games/belt-foundry/core/bag';
 import { atDepot } from '../../src/games/belt-foundry/core/claims';
@@ -38,6 +40,10 @@ const SETUPS: Record<string, Setup> = {
   silica: { lacks: ['silica', null] },
 };
 const setup = SETUPS[differs];
+/** Which rules this copy of the game has, for the tables. */
+const rules = args.rules ?? 'these';
+/** The same numbers for a program to read, one line each. */
+const rows: object[] = [];
 const cr = (cents: number) => (Number.isFinite(cents) ? (cents / 100).toFixed(0) : 'no price');
 const clock = (tick: number | null) => (tick === null ? 'never' : `${Math.floor(tick / 600)}:${String(Math.floor((tick % 600) / 10)).padStart(2, '0')}`);
 const list = (goods: Bag | Stock) =>
@@ -119,7 +125,7 @@ const billOf = (modules: readonly Placed[]) => modules.reduce((sum, m) => addSto
 if (mode === 'lot')
   for (const seed of seeds.split(',').map(Number)) {
     const { view, cost } = prices(seed);
-    console.log(`\nseed ${seed}, ${n} ${sold}, ${minutes} minutes, ${away || 'homes as the map has them'}, ${differs}`);
+    console.log(`\n${rules} rules, seed ${seed}, ${n} ${sold}, ${minutes} minutes, ${away || 'homes as the map has them'}, ${differs}`);
     const maker = asks(view, sold, n),
       their = bids(view, sold, n);
     console.log(`  makers sell ${maker.filled} of ${n} for ${cr(maker.cash)} (last one ${cr(maker.worst ?? 0)}), and would pay ${cr(their.cash)} for ${their.filled}`);
@@ -160,6 +166,7 @@ if (mode === 'lot')
       const least = plus(making, bring[i & 1]);
       const most = plus(self, get[i >> 1], -1);
       const top = Math.min(inTime ? most.high : Infinity, market);
+      rows.push({ rules, seed, away, differs, lot: n, good: sold, who, least, most, inTime, market: Number.isFinite(market) ? market : null, sellerAt: s1.at, buyerAt: b1.at });
       console.log(`  ${who}: SELLER'S LEAST ${range(least)}   BUYER'S MOST ${inTime ? range(most) : 'it cannot have it otherwise'}${market === Infinity ? '' : ', the makers ' + cr(market)}   widest ${top - least.low > 0 ? 'overlap' : 'gap'} ${cr(Math.abs(top - least.low))}`);
     });
   }
@@ -168,22 +175,34 @@ if (mode === 'way')
   for (const seed of seeds.split(',').map(Number)) {
     const { cost } = prices(seed);
     const back = (args.back ?? 'silica') as Good;
-    console.log(`\nseed ${seed}, ${minutes} minutes, what a trip costs, ${sold} out and ${back} home`);
-    for (const d of far.length ? far : [150, 300, 450, 600])
+    const courierCost = cost(bag(billOf(COURIER)));
+    console.log(`\n${rules} rules, seed ${seed}, ${minutes} minutes, what a trip costs, ${sold} out and ${back} home`);
+    for (const d of far.length ? far : [150, 300, 450, 600]) {
+      const stays = new Map<number, Arm>();
+      const saved: number[][] = [];
       for (const courier of [false, true]) {
         const said: string[] = [];
-        for (const [out, home] of [[12, 0], [120, 0], [120, 120]]) {
+        [[12, 0], [120, 0], [120, 120]].forEach(([out, home], i) => {
           const load: Stock = { [sold]: out },
             ready: Stock = home ? { [back]: home } : {};
-          const here = { courier, homes: [d], load, ready };
-          const stay = run(seed, SELLER, { make: [] }, here);
-          const trip = run(seed, SELLER, { make: [], out: load, ...(home ? { fetch: ready } : {}) }, here);
-          const goods = minus(stay.goods, trip.goods);
-          const c = cost(goods, minus(stay.idle, trip.idle));
+          // Staying at home is the same with a courier that does nothing.
+          const stay = stays.get(i) ?? run(seed, SELLER, { make: [] }, { homes: [d], load, ready });
+          stays.set(i, stay);
+          const trip = run(seed, SELLER, { make: [], out: load, ...(home ? { fetch: ready } : {}) }, { courier, homes: [d], load, ready });
+          const c = cost(minus(stay.goods, trip.goods), minus(stay.idle, trip.idle));
+          (saved[i] ??= []).push(c.low, c.high, c.usedLow, c.usedHigh);
           said.push(`${out}${home ? ' and ' + home + ' home' : ''}: ${range(c)}, ${((trip.away - stay.away) / 10).toFixed(0)} s not cutting, over ${clock(trip.back)}`);
-        }
+          rows.push({ rules, seed, cells: d, courier, out, home, ...c, notCutting: (trip.away - stay.away) / 10, over: trip.back });
+        });
         console.log(`  ${d} cells, ${courier ? 'courier' : 'works  '}: ${said.join(' | ')}`);
       }
+      // What the courier costs against what each trip of the works costs more than one of the courier: worst and best case.
+      const trips = saved.map(([low, high, usedLow, usedHigh, cLow, cHigh, cUsedLow, cUsedHigh]) => {
+        const count = (price: number, less: number) => (less > 0 ? (price / less).toFixed(1) : 'never');
+        return `${count(courierCost.low, low - cLow)} by what goods fetch, ${count(courierCost.high, high - cHigh)} by what they cost, ${count(courierCost.high, usedLow - cUsedLow)} at the worst, ${count(courierCost.low, usedHigh - cUsedHigh)} at the best`;
+      });
+      console.log(`  ${d} cells, trips until a courier (${range(courierCost)}) has paid for itself: small load ${trips[0]} | large ${trips[1]} | both ways ${trips[2]}`);
+    }
   }
 
 if (mode === 'launch')
@@ -194,6 +213,7 @@ if (mode === 'launch')
     const stay = run(seed, SELLER, { make: [] }, { places });
     const built = run(seed, SELLER, { make: [], launch: true }, { places });
     const goods = minus(stay.goods, built.goods);
-    console.log(`seed ${seed}: a courier takes ${list(bill)}, ${range(cost(bag(bill)))}, ${ore(bag(bill)).toFixed(0)} units of ore in it`);
+    console.log(`${rules} rules, seed ${seed}: a courier takes ${list(bill)}, ${range(cost(bag(bill)))}, ${ore(bag(bill)).toFixed(0)} units of ore in it`);
     console.log(`  with the work of the bots that build it: ${range(cost(goods, minus(stay.idle, built.idle)))}; ${list(goods)}`);
   }
+if (args.json) appendFileSync(args.json, rows.map((r) => JSON.stringify({ mode, minutes, ...r }) + '\n').join(''));
