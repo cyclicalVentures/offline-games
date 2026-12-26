@@ -4,12 +4,16 @@ import { MODULES, type ModuleDef, type ModuleType } from './modules';
 import type { MapView } from './view';
 
 /**
- * True around the depot and around everybody's start. Nobody can fight into
+ * True around every station and around everybody's start. Nobody can fight into
  * such a zone or out of one. A ship counts as inside when its middle is.
  */
-export const isProtected = ({ depot, zones }: Pick<MapView, 'depot' | 'zones'>, { x, y }: Cell) =>
-  distance(x, y, depot.x, depot.y) <= depot.safe ||
+export const isProtected = ({ stations, zones }: Pick<MapView, 'stations' | 'zones'>, { x, y }: Cell) =>
+  stations.some((s) => distance(x, y, s.x, s.y) <= s.safe) ||
   Object.values(zones).some((z) => distance(x, y, z.x, z.y) <= z.radius);
+
+/** The station closest to a place. */
+export const nearestStation = ({ stations }: Pick<MapView, 'stations'>, { x, y }: Cell) =>
+  stations.reduce((a, b) => (distance(x, y, b.x, b.y) < distance(x, y, a.x, a.y) ? b : a));
 
 /**
  * How far a ship sees by one of its modules: while that works, while it is only whole and switched on,

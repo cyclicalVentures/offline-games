@@ -167,7 +167,7 @@ export function rebase(base: readonly Piece[], mine: readonly Piece[], live: rea
 export function nearbySite(v: View, ship: OwnShipView, pieces: Placed[]): Pose {
   const { w, h } = boundsOf(pieces);
   const radius = Math.ceil((Math.hypot(w, h) / 2) * CELL);
-  const obstacles = [v.map.depot, ...Object.values(v.ships), ...Object.values(v.rocks).filter((r) => r.live)];
+  const obstacles = [...v.map.stations, ...Object.values(v.ships), ...Object.values(v.rocks).filter((r) => r.live)];
   const locks = Object.values(ship.modules)
     .filter((m) => m.type === 'airlock' && m.health >= 30)
     .map((m) => {

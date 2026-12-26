@@ -15,6 +15,7 @@ export interface Ticket {
   kind: OrderKind;
   side: Side;
   good: number;
+  station: number;
   qty: number;
   /** Null takes any price. */
   limit: number | null;
@@ -29,14 +30,14 @@ export function newAccount(
   kind: Account['kind'],
   cash: number,
   capacity: number,
-  stock: Bag = bag(),
+  stock: Bag[] = [bag()],
 ): Account {
   return {
     kind,
     cash,
     cashHeld: 0,
     stock,
-    held: bag(),
+    held: stock.map(() => bag()),
     incoming: 0,
     capacity,
     level: 0,
@@ -48,21 +49,23 @@ export function newAccount(
   };
 }
 
-/** Depot stock and space that bots already on a job will take or fill. */
-export function botClaims(state: State, owner: number): { out: Bag; space: number } {
+/** Stock at each station and space that bots already on a job will take or fill. */
+export function botClaims(state: State, owner: number): { out: ReadonlyMap<number, Bag>; space: number } {
   const corp = state.corps[owner];
-  if (!corp) return { out: bag(), space: 0 };
+  if (!corp) return { out: new Map(), space: 0 };
   const { depotOut, depotIn } = claimsOf(corp);
   return { out: depotOut, space: depotIn };
 }
 export const freeCash = (account: Account) => account.cash - account.cashHeld;
-export const freeGoods = (state: State, owner: number, good: number) => {
+export const freeGoods = (state: State, owner: number, station: number, good: number) => {
   const { stock, held } = state.accounts[owner];
-  return stock[good] - held[good] - botClaims(state, owner).out[good];
+  return stock[station][good] - held[station][good] - (botClaims(state, owner).out.get(station)?.[good] ?? 0);
 };
+/** Units an account has at all stations together. */
+export const storedBy = ({ stock }: Account) => stock.reduce((sum, here) => sum + total(here), 0);
 export const freeSpace = (state: State, owner: number) => {
-  const { capacity, stock, incoming } = state.accounts[owner];
-  return capacity - total(stock) - incoming - botClaims(state, owner).space;
+  const account = state.accounts[owner];
+  return account.capacity - storedBy(account) - account.incoming - botClaims(state, owner).space;
 };
 
 const open = (order: Order) => order.qty - order.filled;
@@ -82,7 +85,7 @@ export function placeOrder(
   ticket: Ticket,
 ): { ok: true; order: Order } | { ok: false; code: RejectCode } {
   const account = state.accounts[owner];
-  const { kind, side, good, qty, limit, stop, maxSpend } = ticket;
+  const { kind, side, good, station, qty, limit, stop, maxSpend } = ticket;
   if (account.kind === 'corp' && [...ordersOf(state, owner)].length >= MAX_OPEN)
     return { ok: false, code: 'tooManyOrders' };
   let hold = 0;
@@ -96,8 +99,8 @@ export function placeOrder(
     account.cashHeld += hold;
     account.incoming += qty;
   } else {
-    if (freeGoods(state, owner, good) < qty) return { ok: false, code: 'noGoods' };
-    account.held[good] += qty;
+    if (freeGoods(state, owner, station, good) < qty) return { ok: false, code: 'noGoods' };
+    account.held[station][good] += qty;
   }
   const order: Order = {
     id: account.nextOrder++,
@@ -105,6 +108,7 @@ export function placeOrder(
     kind,
     side,
     good,
+    station,
     qty,
     filled: 0,
     limit,
@@ -163,11 +167,11 @@ function report(state: State, order: Order) {
   });
 }
 
-/** Trades with the best offers for as long as it can, and returns what stopped it. */
+/** Trades with the best offers at its station for as long as it can, and returns what stopped it. */
 function match(state: State, book: Book, order: Order, queue: Order[]): Unfilled | null {
   const others = order.side === 'buy' ? book.asks : book.bids;
   while (open(order)) {
-    const resting = others[0] as Order | undefined;
+    const resting = others.find((o) => o.station === order.station);
     if (!resting) return 'noOffers';
     const price = resting.limit!;
     if (order.limit !== null && (order.side === 'buy' ? price > order.limit : price < order.limit))
@@ -179,13 +183,13 @@ function match(state: State, book: Book, order: Order, queue: Order[]): Unfilled
     const untouched = !resting.filled;
     fill(state, order, n, price);
     fill(state, resting, n, price);
-    record(state, book, order.side, n, price);
+    record(state, book, order, n, price);
     if (untouched || !open(resting)) report(state, resting);
     if (!open(resting)) {
-      others.shift();
+      others.splice(others.indexOf(resting), 1);
       close(state, resting, 'filled');
     }
-    const woken = book.stops.filter((s) => (s.side === 'buy' ? price >= s.stop! : price <= s.stop!));
+    const woken = book.stops.filter((s) => s.station === order.station && (s.side === 'buy' ? price >= s.stop! : price <= s.stop!));
     if (woken.length) {
       book.stops = book.stops.filter((s) => !woken.includes(s));
       for (const { owner, good, stop } of woken)
@@ -205,10 +209,10 @@ function fill(state: State, order: Order, n: number, price: number) {
     account.cashHeld -= release;
     account.cash -= cash;
     account.incoming -= n;
-    account.stock[order.good] += n;
+    account.stock[order.station][order.good] += n;
   } else {
-    account.held[order.good] -= n;
-    account.stock[order.good] -= n;
+    account.held[order.station][order.good] -= n;
+    account.stock[order.station][order.good] -= n;
     account.cash += cash;
   }
   order.filled += n;
@@ -220,16 +224,17 @@ function fill(state: State, order: Order, n: number, price: number) {
     order: order.id,
     side: order.side,
     good: order.good,
+    station: order.station,
     qty: n,
     price,
   });
   if (account.fills.length > KEEP_FILLS) account.fills.shift();
 }
 
-function record(state: State, book: Book, side: Side, qty: number, price: number) {
+function record(state: State, book: Book, { side, station }: Order, qty: number, price: number) {
   book.last = { price, qty, tick: state.tick };
   book.volume += qty;
-  book.trades.push([state.tick, price, qty, side]);
+  book.trades.push([state.tick, price, qty, side, station]);
   if (book.trades.length > KEEP_TRADES) book.trades.shift();
   const start = state.tick - (state.tick % CANDLE);
   const candle = book.candles.at(-1);
@@ -251,7 +256,7 @@ function close(state: State, order: Order, end: 'filled' | 'cancelled', why: Unf
     account.cashHeld -= order.hold;
     account.incoming -= open(order);
     order.hold = 0;
-  } else account.held[order.good] -= open(order);
+  } else account.held[order.station][order.good] -= open(order);
   order.state = end;
   order.why = end === 'filled' ? null : why;
   if (account.kind === 'maker' || account.kind === 'quant') return;
@@ -271,20 +276,28 @@ export function cancelOrder(state: State, owner: number, id: number): boolean {
   return false;
 }
 
-/** Total units at each price, best first. */
-export function depth(orders: readonly Order[], levels: number): [price: number, qty: number][] {
-  const found: [number, number][] = [];
+/** Total units at each price and station, best first, with up to `levels` prices for every station. */
+export function depth(orders: readonly Order[], levels: number): [price: number, qty: number, station: number][] {
+  const found: [number, number, number][] = [];
+  const last: [number, number, number][] = [];
+  const count: number[] = [];
   for (const order of orders) {
-    const level = found.at(-1);
-    if (level?.[0] === order.limit) level[1] += open(order);
-    else if (found.length === levels) break;
-    else found.push([order.limit!, open(order)]);
+    const { station } = order;
+    if (last[station]?.[0] === order.limit) last[station][1] += open(order);
+    else if ((count[station] ?? 0) < levels) {
+      found.push((last[station] = [order.limit!, open(order), station]));
+      count[station] = (count[station] ?? 0) + 1;
+    }
   }
   return found;
 }
 
-/** All units on one side of a book. */
-export const depthOf = (orders: readonly Order[]) => orders.reduce((sum, o) => sum + open(o), 0);
+/** All units on one side of a book, for each station. */
+export function depthOf(orders: readonly Order[], stations: number): number[] {
+  const sum = Array<number>(stations).fill(0);
+  for (const order of orders) sum[order.station] += open(order);
+  return sum;
+}
 
 /** Every held cent, unit and space must belong to an open order. For tests and diagnostics. */
 export function marketProblems(state: State): string[] {
@@ -292,31 +305,35 @@ export function marketProblems(state: State): string[] {
   state.accounts.forEach((account, owner) => {
     let cash = 0,
       incoming = 0;
-    const held = bag();
+    const held = account.stock.map(() => bag());
     for (const order of ordersOf(state, owner)) {
       if (open(order) <= 0) problems.push(`account ${owner} order ${order.id} is open but full`);
       if (order.side === 'buy') {
         cash += order.hold;
         incoming += open(order);
-      } else held[order.good] += open(order);
+      } else held[order.station][order.good] += open(order);
     }
     if (cash !== account.cashHeld)
       problems.push(`account ${owner} holds ${account.cashHeld}, orders ${cash}`);
     if (incoming !== account.incoming)
       problems.push(`account ${owner} space ${account.incoming}, orders ${incoming}`);
-    held.forEach((n, good) => {
-      if (n !== account.held[good])
-        problems.push(`account ${owner} ${GOODS[good]} held ${account.held[good]}, orders ${n}`);
-      if (n > account.stock[good])
-        problems.push(`account ${owner} promised more ${GOODS[good]} than it owns`);
-    });
+    held.forEach((here, station) =>
+      here.forEach((n, good) => {
+        const { stock, held } = account;
+        if (n !== held[station][good])
+          problems.push(`account ${owner} ${GOODS[good]} held ${held[station][good]} at station ${station}, orders ${n}`);
+        if (n > stock[station][good])
+          problems.push(`account ${owner} promised more ${GOODS[good]} than it owns at station ${station}`);
+      }),
+    );
     if (account.cashHeld < 0 || account.cashHeld > account.cash) problems.push(`account ${owner} cash`);
-    if (total(account.stock) + account.incoming > account.capacity)
+    if (storedBy(account) + account.incoming > account.capacity)
       problems.push(`account ${owner} is over capacity`);
   });
   state.books.forEach((book, good) => {
-    if (book.bids[0] && book.asks[0] && book.bids[0].limit! >= book.asks[0].limit!)
-      problems.push(`${GOODS[good]} book is crossed`);
+    for (const { station, limit } of book.bids)
+      if (limit! >= (book.asks.find((o) => o.station === station)?.limit ?? Infinity))
+        problems.push(`${GOODS[good]} book is crossed at station ${station}`);
     for (const side of [book.bids, book.asks])
       for (let i = 1; i < side.length; i++)
         if (!better(side[i - 1], side[i])) problems.push(`${GOODS[good]} book is out of order`);

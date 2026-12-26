@@ -10,7 +10,7 @@ import {
 import { indexOf } from '../../src/games/belt-foundry/core/bag';
 import { problems } from '../../src/games/belt-foundry/core/audit';
 import { cancelOrder, ordersOf, placeOrder } from '../../src/games/belt-foundry/core/market';
-import { perform } from '../../src/games/belt-foundry/core/orders';
+import { OLDER } from '../../src/games/belt-foundry/core/match';
 import { streamSeed } from '../../src/games/belt-foundry/core/random';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { State } from '../../src/games/belt-foundry/core/state';
@@ -169,12 +169,14 @@ function shop(state: State) {
   });
   state.ledger.cashStart -= state.accounts[1].cash - 1000;
   state.accounts[1].cash = 1000;
-  state.accounts[0].stock[truss] = 2;
+  state.accounts[0].stock[0][truss] = 2;
   state.ledger.start[truss] += 2;
+  state.ledger.stations[0].start[truss] += 2;
   placeOrder(state, 0, {
     kind: 'limit',
     side: 'sell',
     good: truss,
+    station: 0,
     qty: 2,
     limit: 300,
     stop: null,
@@ -186,7 +188,7 @@ const buy: Command = {
   kind: 'market',
   side: 'buy',
   good: 'truss',
-  qty: 2,
+  station: 0, qty: 2,
   limit: null,
   stop: null,
   maxSpend: null,
@@ -194,7 +196,7 @@ const buy: Command = {
 const bought = (table: Table) => {
   const { accounts, books } = matchOf(table);
   const truss = indexOf.truss;
-  return { cash: accounts[1].cash, trusses: accounts[1].stock[truss], volume: books[truss].volume };
+  return { cash: accounts[1].cash, trusses: accounts[1].stock[0][truss], volume: books[truss].volume };
 };
 const ONCE = { cash: 400, trusses: 2, volume: 2 };
 const NEVER = { cash: 1000, trusses: 0, volume: 0 };
@@ -225,7 +227,7 @@ describe('a trade that is cut off', () => {
     await table.advance(3);
     expect(answer.value).toMatchObject(FILLED);
     expect(bought(table)).toEqual(ONCE);
-    expect(table.guest.view!.me.depot.stock.truss).toBe(2);
+    expect(table.guest.view!.me.depot.stations[0].stock.truss).toBe(2);
     await settled(table);
   });
 
@@ -336,8 +338,8 @@ describe('time stands still for everyone', () => {
     expect(matchOf(table).tick).toBe(tick);
     // The exact moment is stored, not the last whole second.
     expect(host.savedTick).toBe(tick);
-    expect(await guest.send({ type: 'expandDepot' })).toMatchObject({ ok: false, code: 'paused' });
-    expect(await host.send({ type: 'expandDepot' })).toMatchObject({ ok: false, code: 'paused' });
+    expect(await guest.send({ type: 'expandDepot', station: 0 })).toMatchObject({ ok: false, code: 'paused' });
+    expect(await host.send({ type: 'expandDepot', station: 0 })).toMatchObject({ ok: false, code: 'paused' });
     road.mend();
     await table.advance(2);
     expect(host.pause).toEqual({ reason: 'disconnected', waitingFor: [], resumesIn: 3000 });
@@ -559,35 +561,17 @@ describe('seats', () => {
     const order = { n: saved.checkpoint!.after + 1, tick: saved.checkpoint!.tick + 1, action: null };
     const problem = 'That match was saved by another version of the game.';
     expect(await leave(RULES, [order])).toMatchObject({ match: 'table', problem: '' });
-    // Another shape of match never opens. A complete copy from other rules does.
-    expect(await leave(schema - 1 + '.' + rules)).toMatchObject({ match: 'table', problem, note: '' });
-    await expect(table.reopenHost()).rejects.toThrow(problem);
+    // Another shape of match does not open, unless it can be brought into the shape of today. A complete copy from other
+    // rules does.
+    for (const other of [OLDER - 1, schema + 1]) {
+      expect(await leave(other + '.' + rules)).toMatchObject({ match: 'table', problem, note: '' });
+      await expect(table.reopenHost()).rejects.toThrow(problem);
+    }
+    expect(await leave(OLDER + '.' + rules)).toMatchObject({ match: 'table', problem: '', note: '' });
     expect(await leave(schema + '.0', [order])).toMatchObject({ problem: '', note: expect.stringMatching(/^Goes back 1 s,/) });
     expect(await leave(schema + '.0', [])).toMatchObject({ match: 'table', problem: '', note: '' });
     await table.reopenHost();
     expect(table.host.phase).toBe('playing');
-  });
-
-  it('are marked when they have a bigger thruster, so that versions without it say so and do not fail on it', async () => {
-    const table = openTable();
-    await table.start();
-    const { store } = table.phones.host;
-    const mark = async () => (await store.load('table'))!.checkpoint!.rules;
-    await table.advance(20);
-    await table.host.close();
-    expect(await mark()).toBe(RULES);
-    await table.reopenHost();
-    const hull = matchOf(table).hulls.find((h) => h.owner === 0)!;
-    // Its plan is enough. Nothing has to stand yet.
-    const { x, y } = hull.parts.find((p) => p.type === 'thruster')!;
-    expect(perform(matchOf(table), 0, { type: 'refit', ship: hull.id, modules: [...hull.parts.map(({ id, type, x, y, rot }) => ({ id, type, x, y, rot })), { id: null, type: 'mediumThruster', x: x - 1, y: y + 5, rot: 2 }] })).toMatchObject({ ok: true });
-    await table.host.close();
-    const [schema] = RULES.split('.');
-    // What versions up to 0.14 look at.
-    expect((await mark()).startsWith(schema + '.')).toBe(false);
-    expect((await savesIn(store))[0]).toMatchObject({ problem: '', note: '' });
-    await table.reopenHost();
-    expect(matchOf(table).hulls.flatMap((h) => h.ghosts).map((g) => g.type)).toContain('mediumThruster');
   });
 
   it('go back to the last full copy when the app was ended in the middle of play and then updated', async () => {
@@ -870,8 +854,9 @@ it('sends the guest exactly the same bytes whatever the host hides', async () =>
     const [host] = state.accounts;
     host.cash += 77_777;
     state.ledger.cashStart += 77_777;
-    host.stock[indexOf.stellium] += 31;
+    host.stock[0][indexOf.stellium] += 31;
     state.ledger.start[indexOf.stellium] += 31;
+    state.ledger.stations[0].start[indexOf.stellium] += 31;
     const hull = state.hulls.find((h) => h.owner === 0)!;
     hull.name = 'Nightjar';
     put(hull.parts.find((p) => p.store)!, indexOf.polymer, 3);

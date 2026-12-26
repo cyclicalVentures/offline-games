@@ -53,7 +53,7 @@ function watch(scene: Scene, ticks: number) {
   for (let i = 0; i < ticks; i++) {
     scene.run(1);
     for (const { job, act } of scene.state.corps[0].bots) {
-      if (job && job.task !== 'operate' && job.to !== 'depot' && 'part' in job.to) goals.add(job.to.part);
+      if (job && job.task !== 'operate' && 'part' in job.to) goals.add(job.to.part);
       if (act?.do === 'pickUp' && act.good !== null && act.start === scene.state.tick) trips++;
     }
   }

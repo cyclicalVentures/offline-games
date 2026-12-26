@@ -80,7 +80,10 @@ const bare = (id: number, kind: Rock['kind'], x: number, y: number, rows: string
   revision: 1,
 });
 
-/** An irregular rock with ore grown in veins, not sprinkled evenly. */
+/**
+ * An irregular rock with ore grown in veins, not sprinkled evenly. Bare rock `shell` cells thick lies
+ * around all of it, on every side, so a rock with a shell is larger and not poorer.
+ */
 export function makeAsteroid(
   streams: Streams,
   stream: string,
@@ -90,8 +93,9 @@ export function makeAsteroid(
   radius: number,
   share: number,
   ore: Partial<Record<string, number>>,
+  shell = 0,
 ): Rock {
-  const size = Math.ceil(radius * 1.35) * 2 + 1;
+  const size = (Math.ceil(radius * 1.35) + shell) * 2 + 1;
   const mid = size / 2;
   // A few waves around the edge make every outline its own.
   const waves = [2, 3, 5].map((n) => {
@@ -100,7 +104,9 @@ export function makeAsteroid(
     return { n, high, cos: cosine(at), sin: sine(at) };
   });
   const grid: string[][] = [];
+  // Where ore may lie.
   const cells: Cell[] = [];
+  const core = new Set<number>();
   for (let gy = 0; gy < size; gy++) {
     const row: string[] = [];
     for (let gx = 0; gx < size; gx++) {
@@ -125,10 +131,18 @@ export function makeAsteroid(
       }
       const inside = far <= edge;
       row.push(inside ? STONE : EMPTY);
-      if (inside) cells.push({ x: gx, y: gy });
+      if (inside) {
+        cells.push({ x: gx, y: gy });
+        core.add(rockCell(gx, gy));
+      }
     }
     grid.push(row);
   }
+  for (let dy = -shell; dy <= shell; dy++)
+    for (let dx = -shell; dx <= shell; dx++) {
+      if (dx * dx + dy * dy > (shell + 0.5) ** 2) continue;
+      for (const { x, y } of cells) if (grid[y + dy]?.[x + dx] === EMPTY) grid[y + dy][x + dx] = STONE;
+    }
   const kinds = Object.entries(ore) as [string, number][];
   const weight = kinds.reduce((sum, [, w]) => sum + w, 0);
   let left = Math.round(cells.length * share);
@@ -149,7 +163,7 @@ export function makeAsteroid(
           n--;
         }
         for (const [sx, sy] of [[1, 0], [0, 1], [-1, 0], [0, -1]])
-          if (grid[c.y + sy]?.[c.x + sx] === STONE && roll(streams, stream) < 0.7 && vein.length < 40)
+          if (core.has(rockCell(c.x + sx, c.y + sy)) && grid[c.y + sy][c.x + sx] === STONE && roll(streams, stream) < 0.7 && vein.length < 40)
             vein.push({ x: c.x + sx, y: c.y + sy });
       }
     }

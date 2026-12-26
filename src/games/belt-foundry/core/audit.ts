@@ -17,7 +17,7 @@ export function inventory(state: State): Bag {
     for (const ghost of hull.ghosts) pour(sum, ghost.made);
   }
   for (const corp of state.corps) for (const bot of corp.bots) if (bot.n) sum[bot.good!] += bot.n;
-  for (const account of state.accounts) pour(sum, account.stock);
+  for (const account of state.accounts) for (const here of account.stock) pour(sum, here);
   for (const rock of state.rocks) oreIn(rock, sum);
   for (const pile of state.piles) sum[pile.good] += pile.n;
   return sum;
@@ -46,6 +46,15 @@ export function problems(state: State): string[] {
       ledger.fired[g];
     if (have[g] !== should) list.push(`${GOODS[g]}: ${have[g]} exist, the ledger says ${should}`);
   }
+  // Goods never get from one station to another by themselves. Trades there only change whose they are.
+  ledger.stations.forEach(({ start, brought, taken }, station) => {
+    const there = bag();
+    for (const account of state.accounts) pour(there, account.stock[station]);
+    there.forEach((n, g) => {
+      const should = start[g] + brought[g] - taken[g];
+      if (n !== should) list.push(`${GOODS[g]} at station ${station}: ${n} lie there, the ledger says ${should}`);
+    });
+  });
   const cash = state.accounts.reduce((sum, a) => sum + a.cash, 0);
   if (cash !== ledger.cashStart + ledger.cashIn - ledger.cashOut) list.push(`cash is ${cash}`);
   let energy = 0;
@@ -88,7 +97,7 @@ export function problems(state: State): string[] {
       if (bot.n && bot.packet) list.push(`bot ${bot.id} carries two things`);
       if (bot.n && bot.good === null) list.push(`bot ${bot.id} carries nothing it can name`);
       const { job } = bot;
-      if (job?.task === 'operate' && job.to !== 'depot' && 'part' in job.to) {
+      if (job?.task === 'operate' && 'part' in job.to) {
         const key = `${job.to.part}.${job.post}`;
         if (posts.has(key)) list.push(`two bots at post ${key}`);
         posts.add(key);

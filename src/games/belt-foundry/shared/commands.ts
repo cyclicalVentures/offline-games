@@ -31,8 +31,8 @@ export type Command =
   | { type: 'move'; ship: ShipId; x: number; y: number; heading: number | null; queue: boolean }
   /** Fly up to a rock and stay with it until nothing is left that its drills can reach. */
   | { type: 'mine'; ship: ShipId; rock: RockId; queue: boolean }
-  /** Fly to a free spot where bots can cross to the depot. */
-  | { type: 'visitDepot'; ship: ShipId; queue: boolean }
+  /** Fly to a free spot where bots can cross to a station. Null takes the nearest. */
+  | { type: 'visitDepot'; ship: ShipId; station: number | null; queue: boolean }
   | { type: 'undoWaypoint'; ship: ShipId }
   /** Clears the route and comes to rest. */
   | { type: 'stop'; ship: ShipId }
@@ -49,7 +49,7 @@ export type Command =
   | { type: 'setStorage'; ship: ShipId; module: ModuleId; allow: Good[] | null }
   /** Whether bots bring in loose goods that float near this ship. */
   | { type: 'setCollect'; ship: ShipId; on: boolean }
-  /** Bots carry these goods between two of your ships, or a ship and the depot, while both are in reach. */
+  /** Bots carry these goods between two of your ships, or a ship and the station it is at, while both are in reach. */
   | { type: 'transfer'; from: ShipId | 'depot'; to: ShipId | 'depot'; goods: Stock }
   | { type: 'cancelTransfer'; transfer: number }
   /** Drops cargo outside, where anyone can collect it. */
@@ -76,8 +76,8 @@ export type Command =
       heading: number;
       blueprint: Blueprint;
     }
-  /** Spends goods from your depot account on more storage there. */
-  | { type: 'expandDepot' }
+  /** Spends goods that lie at one station on more storage space, which counts for all of them. */
+  | { type: 'expandDepot'; station: number }
   | { type: 'setStance'; ship: ShipId; stance: Stance }
   /**
    * Close to range and fire at one module of a rival ship in sight. The order
@@ -89,6 +89,8 @@ export type Command =
       kind: OrderKind;
       side: Side;
       good: Good;
+      /** Goods are sold where they lie, and bought where they are to be picked up. */
+      station: number;
       qty: number;
       /**
        * The worst price per unit you accept, in cents. Needed for limit and stop
@@ -130,6 +132,7 @@ type Fields = Record<string, unknown>;
 const whole = (v: unknown, low: number, high: number): v is number =>
   typeof v === 'number' && Number.isSafeInteger(v) && v >= low && v <= high;
 const id = (v: unknown) => whole(v, 0, 1_000_000_000);
+const station = (v: unknown) => whole(v, 0, 63);
 const flag = (v: unknown) => typeof v === 'boolean';
 const orNull = (v: unknown, check: (v: unknown) => boolean) => v === null || check(v);
 const record = (v: unknown): v is Fields => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -169,7 +172,7 @@ const oneOf = (values: readonly unknown[]) => (v: unknown) => values.includes(v)
 const checks: Checks = {
   move: { ship: id, x: place, y: place, heading: (v) => orNull(v, heading), queue: flag },
   mine: { ship: id, rock: id, queue: flag },
-  visitDepot: { ship: id, queue: flag },
+  visitDepot: { ship: id, station: (v) => orNull(v, station), queue: flag },
   undoWaypoint: { ship: id },
   stop: { ship: id },
   rename: { ship: id, name },
@@ -193,13 +196,14 @@ const checks: Checks = {
   refit: { ship: id, modules: design },
   cancelRefit: { ship: id },
   buildShip: { near: id, x: place, y: place, heading, blueprint },
-  expandDepot: {},
+  expandDepot: { station },
   setStance: { ship: id, stance: oneOf(STANCES) },
   attack: { ship: id, target: id, module: id },
   placeOrder: {
     kind: oneOf(ORDER_KINDS),
     side: oneOf(['buy', 'sell']),
     good: oneOf(GOODS),
+    station,
     qty: (v) => whole(v, 1, MAX_QTY),
     limit: price,
     stop: price,

@@ -16,7 +16,8 @@ export interface Claims {
   packetsOut: Map<number, number>;
   packetsIn: Map<number, number>;
   piles: Map<number, number>;
-  depotOut: Bag;
+  /** By station. */
+  depotOut: Map<number, Bag>;
   depotIn: number;
   /** Operators by part, on the way or there. */
   posts: Map<number, Bot[]>;
@@ -39,7 +40,7 @@ export const noClaims = (): Claims => ({
   packetsOut: new Map(),
   packetsIn: new Map(),
   piles: new Map(),
-  depotOut: bag(),
+  depotOut: new Map(),
   depotIn: 0,
   posts: new Map(),
   menders: new Map(),
@@ -56,7 +57,7 @@ export function claim(claims: Claims, bot: Bot) {
   if (!job) return;
   const { task, good, from, to } = job;
   const fetching = job.step === 'toSource' || job.step === 'loading';
-  const target = to === 'depot' || 'pile' in to ? null : 'part' in to ? to.part : to.ghost;
+  const target = 'station' in to || 'pile' in to ? null : 'part' in to ? to.part : to.ghost;
   if (task === 'operate') {
     const list = claims.posts.get(target!);
     if (list) list.push(bot);
@@ -64,7 +65,7 @@ export function claim(claims: Claims, bot: Bot) {
     return;
   }
   if (task === 'energy') {
-    if (fetching && from && from !== 'depot' && 'part' in from) count(claims.packetsOut, from.part, PACKET);
+    if (fetching && from && 'part' in from) count(claims.packetsOut, from.part, PACKET);
     if (target !== null) count(claims.packetsIn, target, PACKET);
     return;
   }
@@ -73,11 +74,11 @@ export function claim(claims: Claims, bot: Bot) {
   const n = fetching ? job.n : bot.n;
   if (!n) return;
   if (fetching && from) {
-    if (from === 'depot') claims.depotOut[good] += n;
+    if ('station' in from) more(claims.depotOut, from.station, good, n);
     else if ('pile' in from) count(claims.piles, from.pile, n);
     else if ('part' in from) more(claims.out, from.part, good, n);
   }
-  if (to === 'depot') claims.depotIn += n;
+  if ('station' in to) claims.depotIn += n;
   else if (target !== null) {
     more(claims.into, target, good, n);
     if (!fetching) more(claims.hands, target, good, n);
@@ -119,7 +120,11 @@ export const calm = (hull: Hull) => hull.vx * hull.vx + hull.vy * hull.vy < (2.5
 /** Own hulls whose bots or goods can cross to this one now. */
 export const neighbours = (state: State, hull: Hull) =>
   hullsOf(state, hull.owner).filter((h) => h !== hull && (hullsReach(hull, h) || hullsReach(h, hull)));
-export const atDepot = (state: State, hull: Hull) => depotGap(state, hull) <= BOT_RANGE;
+/** The station that bots of a hull can cross to now, or null. */
+export function stationBy(state: State, hull: Hull): number | null {
+  const { gap, station } = depotGap(state, hull);
+  return gap <= BOT_RANGE ? station : null;
+}
 
 /** What a ghost still lacks, beyond what is in it. */
 export function wanting(state: State, ghost: Ghost): Bag {

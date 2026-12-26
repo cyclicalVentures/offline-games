@@ -101,7 +101,7 @@ function boundary(c: Pen, cam: Camera, p: Point, r: number, color: string, fill?
 }
 
 function ground(c: Pen, cam: Camera, v: View) {
-  const { depot, zones, fog, radius } = v.map;
+  const { stations, zones, fog, radius } = v.map;
   const s = cam.scale;
   const corner = cam.project({ x: -radius, y: -radius }),
     size = fog.tile * s;
@@ -134,8 +134,10 @@ function ground(c: Pen, cam: Camera, v: View) {
         lettering.grid,
       );
   }
-  boundary(c, cam, cam.project(depot), (depot.radius + BOT_RANGE) * s, '#82eaf868');
-  boundary(c, cam, cam.project(depot), depot.safe * s, mint + '80');
+  for (const depot of stations) {
+    boundary(c, cam, cam.project(depot), (depot.radius + BOT_RANGE) * s, '#82eaf868');
+    boundary(c, cam, cam.project(depot), depot.safe * s, mint + '80');
+  }
   boundary(c, cam, cam.project({ x: 0, y: 0 }), radius * s, '#e3e5f2c4');
   c.setLineDash([]);
 }
@@ -367,13 +369,14 @@ export class Belt {
       cam.center = this.centered ? toWorld(ship, selected.pivot, this.offset) : { x: ship.x, y: ship.y };
     }
     ground(c, cam, v);
-    const depot = cam.project(v.map.depot),
-      r = Math.max(7, v.map.depot.radius * cam.scale);
-    if (onScreen(cam, depot, r)) {
+    v.map.stations.forEach((station, i) => {
+      const depot = cam.project(station),
+        r = Math.max(7, station.radius * cam.scale);
+      if (!onScreen(cam, depot, r)) return;
       depotArt(c, depot.x, depot.y, r);
-      this.tag(c, depot, r, 'Depot', brass);
+      this.tag(c, depot, r, v.map.stations.length > 1 ? `Depot ${i + 1}` : 'Depot', brass);
       this.hits.push({ p: depot, r, pick: { kind: 'depot' } });
-    }
+    });
     const px = cam.scale * CELL;
     for (const [key, d] of Object.entries(v.rocks)) {
       const id = Number(key),

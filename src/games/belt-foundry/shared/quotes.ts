@@ -1,5 +1,5 @@
 import type { Side } from './commands';
-import { GOODS, type Good, type Stock } from './goods';
+import { GOODS, units, type Good, type Stock } from './goods';
 import type { BookView, Unfilled, View } from './view';
 
 export interface Quote {
@@ -21,14 +21,15 @@ export interface QuoteRules {
 }
 
 /**
- * What an order would do against the visible book. A preview only: the book can
+ * What an order at a station would do against the visible book. A preview only: the book can
  * change before the host receives the order. Your own orders are not told apart.
  */
-export function quote(book: BookView, side: Side, qty: number, rules: QuoteRules = {}): Quote {
+export function quote(book: BookView, side: Side, station: number, qty: number, rules: QuoteRules = {}): Quote {
   const { limit = null, maxSpend = null } = rules;
   const levels = side === 'buy' ? book.asks : book.bids;
   const result: Quote = { filled: 0, cash: 0, worst: null, left: qty, why: null };
-  for (const [price, available] of levels) {
+  for (const [price, available, where] of levels) {
+    if (where !== station) continue;
     if (!result.left) break;
     if (limit !== null && (side === 'buy' ? price > limit : price < limit)) {
       result.why = 'price';
@@ -51,19 +52,20 @@ export function quote(book: BookView, side: Side, qty: number, rules: QuoteRules
   return result;
 }
 
-/** What buying a list of parts would cost now, and what nobody is selling. */
-export function quoteStock(view: Pick<View, 'market'>, stock: Stock) {
+/** What buying a list of parts at a station would cost now, and what nobody is selling there. */
+export function quoteStock(view: Pick<View, 'market'>, station: number, stock: Stock) {
   let cash = 0;
   const missing: Stock = {};
   for (const good of GOODS as readonly Good[]) {
     const qty = stock[good] ?? 0;
     if (!qty) continue;
-    const q = quote(view.market[good], 'buy', qty);
+    const q = quote(view.market[good], 'buy', station, qty);
     cash += q.cash;
     if (q.filled < qty) missing[good] = qty - q.filled;
   }
   return { cash, missing };
 }
 
-export const usedDepot = (depot: View['me']['depot']) =>
-  GOODS.reduce((sum, good) => sum + (depot.stock[good] ?? 0), 0) + depot.incoming;
+/** Units at all stations, and the space kept for more. */
+export const usedDepot = ({ stations, incoming }: View['me']['depot']) =>
+  stations.reduce((sum, { stock }) => sum + units(stock), incoming);

@@ -16,12 +16,12 @@ import {
 } from '../shared';
 import { loadOf, planOf } from './hull';
 import { KEEP_OFF } from './rules';
-import type { Body, Hull, Rock, State, World } from './state';
+import type { Body, Hull, Rock, State, Station, World } from './state';
 
 /**
  * Ships, stations, rocks and wrecks are solid. They have weight and turning
  * weight, they push and turn each other where they touch, and nothing ever
- * breaks from it. The depot does not move at all.
+ * breaks from it. Stations do not move at all.
  */
 
 const PI = 3.141592653589793;
@@ -169,7 +169,7 @@ export function runPhysics(state: State) {
         const touch = overlap(one, other);
         if (touch) part(state, one, other, touch);
       }
-      if (one.awake) keepOff(state, one);
+      if (one.awake) for (const station of state.world.stations) keepOff(state, one, station);
     }
   }
   for (const { body, awake } of all) if (awake) body.moved = state.tick;
@@ -193,10 +193,10 @@ export function driftOf(world: World, from: Cell, vx: number, vy: number, size: 
 
 type Motion = Cell & { vx: number; vy: number };
 /** Nothing leaves the belt, and a rock that belongs to no start slides off the protected areas. */
-function confine({ radius, depot, zones }: World, at: Motion, size: number) {
+function confine({ radius, stations, zones }: World, at: Motion, size: number) {
   slide(at, 0, 0, radius, 1);
   if (!size) return;
-  slide(at, depot.x, depot.y, depot.safe + KEEP_OFF + size, -1);
+  for (const station of stations) slide(at, station.x, station.y, station.safe + KEEP_OFF + size, -1);
   for (const zone of zones) slide(at, zone.x, zone.y, zone.radius + KEEP_OFF + size, -1);
 }
 /** Keeps a point inside a circle (1) or outside it (-1) and takes away what speed it has across the line. */
@@ -372,12 +372,11 @@ function part(state: State, a: Live, b: Live, { x, y, depth, px, py }: Touch) {
   for (const { body } of [a, b]) if (!isRock(body)) (body as Hull).touched = state.tick;
 }
 
-/** The depot is a round wall that never gives. */
-function keepOff(state: State, live: Live) {
-  const { depot } = state.world;
+/** A station is a round wall that never gives. */
+function keepOff(state: State, live: Live, station: Station) {
   const { body, shape } = live;
-  const far = (body.x - depot.x) ** 2 + (body.y - depot.y) ** 2;
-  if (far > (depot.radius + shape.radius) ** 2) return;
+  const far = (body.x - station.x) ** 2 + (body.y - station.y) ** 2;
+  if (far > (station.radius + shape.radius) ** 2) return;
   const cos = cosine(body.heading),
     sin = sine(body.heading);
   let deepest = 0,
@@ -388,7 +387,7 @@ function keepOff(state: State, live: Live) {
       ly = c.y - shape.pivot.y;
     const x = body.x + lx * cos - ly * sin,
       y = body.y + lx * sin + ly * cos;
-    const deep = depot.radius + CELL / 2 - Math.sqrt((x - depot.x) ** 2 + (y - depot.y) ** 2);
+    const deep = station.radius + CELL / 2 - Math.sqrt((x - station.x) ** 2 + (y - station.y) ** 2);
     if (deep > deepest) {
       deepest = deep;
       px = x;
@@ -396,9 +395,9 @@ function keepOff(state: State, live: Live) {
     }
   }
   if (!deepest) return;
-  const long = Math.max(1, Math.sqrt((px - depot.x) ** 2 + (py - depot.y) ** 2));
-  const nx = (px - depot.x) / long,
-    ny = (py - depot.y) / long;
+  const long = Math.max(1, Math.sqrt((px - station.x) ** 2 + (py - station.y) ** 2));
+  const nx = (px - station.x) / long,
+    ny = (py - station.y) / long;
   const rx = px - live.cx,
     ry = py - live.cy;
   const w = radians(body.spin);
@@ -423,8 +422,7 @@ function keepOff(state: State, live: Live) {
 export function blockedAt(state: State, body: Body, shape: Shape, but?: Body): boolean {
   const { x, y } = toWorld(body, shape.pivot, shape.centre);
   const live: Live = { body, shape, cx: x, cy: y, awake: false };
-  const { depot } = state.world;
-  if ((body.x - depot.x) ** 2 + (body.y - depot.y) ** 2 < (depot.radius + shape.radius) ** 2) return true;
+  if (state.world.stations.some((s) => (body.x - s.x) ** 2 + (body.y - s.y) ** 2 < (s.radius + shape.radius) ** 2)) return true;
   for (const other of [...state.hulls, ...state.rocks]) {
     if (other === body || other === but || (!isRock(other) && !(other as Hull).parts.length)) continue;
     const there = shapeOf(other);

@@ -58,11 +58,12 @@ describe('what a part still lacks', () => {
   });
   it('tells what is elsewhere from what nobody has', () => {
     const { c, h, plan, card } = bench();
-    c.state.accounts[0].stock[g('motor')] += 3;
+    c.state.accounts[0].stock[0][g('motor')] += 3;
     c.state.ledger.start[g('motor')] += 3;
+    c.state.ledger.stations[0].start[g('motor')] += 3;
     Object.assign(h, { x: 500 * CELL });
     const p = plan();
-    expect(c.own(h).near.depot).toBe(false);
+    expect(c.own(h).near.station).toBeNull();
     expect(card(p, 'cannon')).toEqual({ missing: [['motor', 1]], bring: [['motor', 3]] });
     c.check();
   });

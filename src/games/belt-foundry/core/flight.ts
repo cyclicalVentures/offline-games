@@ -13,6 +13,7 @@ import {
   handlingOf,
   headingTo,
   isProtected,
+  nearestStation,
   sine,
   spotIn,
   toWorld,
@@ -554,8 +555,7 @@ function stuck(state: State, hull: Hull, point: Waypoint, far: number): boolean 
 /** Everything solid that a ship has to keep clear of, as circles its middle must not enter. */
 function solids(state: State, hull: Hull, margin: number): Round[] {
   const own = planOf(hull).radius + margin;
-  const { depot } = state.world;
-  const list: Round[] = [{ x: depot.x, y: depot.y, r: depot.radius + own }];
+  const list: Round[] = state.world.stations.map(({ x, y, radius }) => ({ x, y, r: radius + own }));
   for (const rock of state.rocks) list.push({ x: rock.x, y: rock.y, r: rockShape(rock).radius + own });
   for (const other of state.hulls)
     if (other !== hull && other.parts.length) list.push({ x: other.x, y: other.y, r: planOf(other).radius + own });
@@ -680,9 +680,9 @@ function reachable(hull: Hull, rock: Rock) {
   return planOf(hull).drills.some(working) && rockShape(rock).rim.length > 0;
 }
 
-/** A free place at the depot, where bots can cross over. */
-export function depotSpot(state: State, hull: Hull, from: Cell): Pose {
-  const { depot } = state.world;
+/** A free place at a station, where bots can cross over. Null takes the nearest. */
+export function depotSpot(state: State, hull: Hull, from: Cell, station: number | null): Pose {
+  const depot = station === null ? nearestStation(state.world, from) : state.world.stations[station];
   const r = planOf(hull).radius;
   const far = depot.radius + r + 8 * CELL;
   const first = headingTo(from.x - depot.x, from.y - depot.y);

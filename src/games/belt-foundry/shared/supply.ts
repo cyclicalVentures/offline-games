@@ -14,33 +14,38 @@ export function stockAboard(view: View, ship: ShipId): Stock {
   return own?.own ? less(own.cargo.stock, own.cargo.held) : {};
 }
 /**
- * Where the parts for a ship come from right now: your other ships within bot range, and the depot. Bots of the ships
+ * Where the parts for a ship come from right now: your other ships within bot range, and the station. Bots of the ships
  * beside it build a new one, so everything that those can get to counts there.
  */
-export function suppliers(view: View, ship: ShipId): { ships: ShipId[]; depot: boolean } {
+export function suppliers(view: View, ship: ShipId): { ships: ShipId[]; stations: number[] } {
   const own = view.ships[ship];
-  if (!own?.own) return { ships: [], depot: false };
+  if (!own?.own) return { ships: [], stations: [] };
   const ships = new Set(own.near.ships);
-  let { depot } = own.near;
+  const stations = new Set([own.near.station]);
   if (own.activity === 'foundation')
     for (const [id, other] of Object.entries(view.ships)) {
       if (!other.own || other.activity === 'foundation' || !other.near.ships.includes(ship)) continue;
       ships.add(+id);
       for (const more of other.near.ships) ships.add(more);
-      depot ||= other.near.depot;
+      stations.add(other.near.station);
     }
   ships.delete(ship);
-  return { ships: [...ships], depot };
+  return { ships: [...ships], stations: [...stations].filter((s) => s !== null) };
+}
+/** Your goods at a station that no order and no bot has been promised. */
+export function freeAt({ me }: Pick<View, 'me'>, station: number): Stock {
+  const { stock, held } = me.depot.stations[station];
+  return less(stock, held);
 }
 /**
  * Free goods that bots can use to build on a ship right now: on board, on
- * your other ships within bot range, and in your depot account when it is near.
+ * your other ships within bot range, and in your account at the station when it is near.
  */
 export function stockInReach(view: View, ship: ShipId): Stock {
   const sum = stockAboard(view, ship);
-  const { ships, depot } = suppliers(view, ship);
+  const { ships, stations } = suppliers(view, ship);
   for (const other of ships) addStock(sum, stockAboard(view, other));
-  if (depot) addStock(sum, less(view.me.depot.stock, view.me.depot.held));
+  for (const station of stations) addStock(sum, freeAt(view, station));
   return sum;
 }
 export interface Material {

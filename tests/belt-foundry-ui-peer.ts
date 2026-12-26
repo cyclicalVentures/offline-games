@@ -33,7 +33,7 @@ function snapshot(view: View) {
     (n, w) => n + (w.carrying && w.carrying !== 'energy' && w.carrying.good === 'iron' ? w.carrying.n : 0),
     0,
   );
-  const depot = me.depot.stock.iron ?? 0;
+  const depot = me.depot.stations[0].stock.iron ?? 0;
   const cargo = ship.cargo.stock.iron ?? 0;
   const book = view.market.iron;
   const leaks: string[] = [];
@@ -74,8 +74,8 @@ function snapshot(view: View) {
     tick: view.tick,
     cash: me.cash,
     escrow: me.cashHeld,
-    stock: me.depot.stock,
-    held: me.depot.held,
+    stock: me.depot.stations[0].stock,
+    held: me.depot.stations[0].held,
     depot,
     hands,
     cargo,
@@ -89,8 +89,8 @@ function snapshot(view: View) {
         !m.status.blockers.some((b) => b.code === 'unreachable') &&
         m.on,
     ),
-    inRange: ship.near.depot,
-    distance: Math.round(Math.hypot(ship.x - view.map.depot.x, ship.y - view.map.depot.y) / CELL),
+    inRange: ship.near.station !== null,
+    distance: Math.round(Math.hypot(ship.x - view.map.stations[0].x, ship.y - view.map.stations[0].y) / CELL),
     transfers: Object.values(me.transfers),
     orders: Object.values(me.orders),
     fills: Object.values(me.fills),

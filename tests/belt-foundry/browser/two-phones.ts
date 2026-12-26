@@ -64,7 +64,7 @@ const order: Command = {
   kind: 'market',
   side: 'buy',
   good: 'steel',
-  qty: 2,
+  station: 0, qty: 2,
   limit: null,
   stop: null,
   maxSpend: null,
@@ -74,7 +74,7 @@ const account = (page: Page) =>
     const { me } = window.belt.session!.view!;
     return {
       fills: Object.keys(me.fills).length,
-      steel: me.depot.stock.steel ?? 0,
+      steel: me.depot.stations[0].stock.steel ?? 0,
       cash: me.cash,
       pending: window.belt.session!.pending.length,
     };

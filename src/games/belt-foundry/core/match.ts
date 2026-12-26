@@ -16,7 +16,7 @@ import {
   type Placed,
   type Stock,
 } from '../shared';
-import { bag, pour } from './bag';
+import { bag, pour, type Bag } from './bag';
 import { changed, defOf, steerable } from './hull';
 import { newAccount, newBooks } from './market';
 import { notify } from './notices';
@@ -27,7 +27,6 @@ import { newMind } from './rivals';
 import { oreIn } from './rocks';
 import {
   CONTRACTS,
-  DEPOT,
   DEPOT_CAPACITY,
   FIRST_MAP,
   MAP,
@@ -39,13 +38,15 @@ import {
   START_CASH,
 } from './rules';
 import { discover, fogRows, runSight } from './sight';
-import type { Hull, Ledger, State } from './state';
+import type { Hull, Ledger, Spot, State } from './state';
 import { put } from './store';
 import { contractFor, traderAccounts } from './traders';
 import { makeWorld, nextArrival } from './world';
 
 /** Bump when a saved match from an older build can no longer continue. */
-export const SCHEMA = 10;
+export const SCHEMA = 11;
+/** Saved matches of this shape are brought into the shape of today by `upgrade`. */
+export const OLDER = 10;
 
 export interface Setup {
   match: string;
@@ -55,6 +56,44 @@ export interface Setup {
   practice?: boolean;
 }
 
+/**
+ * Brings a match that was saved by an earlier version into the shape of today. Its places and rules stay: it had one
+ * depot, which is its only station now, and everything that lay there lies there still.
+ */
+export function upgrade(state: State) {
+  const world = state.world as State['world'] & { depot?: State['world']['stations'][number] };
+  if (!world.depot) return;
+  state.schema = SCHEMA;
+  world.stations = [world.depot];
+  delete world.depot;
+  const all = bag();
+  for (const account of state.accounts) {
+    const { stock, held } = account as unknown as { stock: Bag; held: Bag };
+    account.stock = [stock];
+    account.held = [held];
+    pour(all, stock);
+    for (const entry of [...account.closed, ...account.fills]) entry.station = 0;
+  }
+  state.ledger.stations = [{ start: all, brought: bag(), taken: bag() }];
+  for (const contract of state.contracts) contract.station = 0;
+  for (const book of state.books) {
+    for (const order of [...book.bids, ...book.asks, ...book.stops]) order.station = 0;
+    book.trades = book.trades.map(([tick, price, qty, side]) => [tick, price, qty, side, 0]);
+  }
+  const spot = (at: Spot | null) => ((at as unknown) === 'depot' ? { station: 0 } : at);
+  for (const corp of state.corps) {
+    for (const transfer of corp.transfers) if (transfer.from === 'depot' || transfer.to === 'depot') transfer.station = 0;
+    for (const bot of corp.bots) {
+      if (bot.at.on === 'depot') bot.at.station = 0;
+      if (bot.job) {
+        bot.job.from = spot(bot.job.from);
+        bot.job.to = spot(bot.job.to)!;
+      }
+      if (bot.act) bot.act.at = spot(bot.act.at)!;
+    }
+  }
+}
+
 export function newMatch({ match, seed, players, practice = false }: Setup, plan = practice ? FIRST_MAP : MAP): State {
   const streams = Object.fromEntries(
     ['map', 'arrivals', 'contracts', 'project', 'loose', ...players.map((_, i) => 'rival' + i)].map((name) => [
@@ -62,9 +101,9 @@ export function newMatch({ match, seed, players, practice = false }: Setup, plan
       streamSeed(seed, name),
     ]),
   );
-  const world = { radius: plan.radius, depot: { ...DEPOT }, zones: [] as State['world']['zones'] };
-  const { homes, rocks } = makeWorld(streams, players.length, world, players.filter((p) => p.human).length, plan);
-  world.zones = homes.map(({ x, y }) => ({ x, y, radius: practice ? PRACTICE_ZONE : plan.zone }));
+  const { homes, rocks, stations } = makeWorld(streams, players.length, players.filter((p) => p.human).length, plan);
+  const zones = homes.map(({ x, y }) => ({ x, y, radius: practice ? PRACTICE_ZONE : plan.zone }));
+  const world = { radius: plan.radius, stations, zones };
   // The practice target belongs to somebody who is not in the race and never does anything.
   const sides = practice ? [...players, { name: PRACTICE_TARGET.name, human: false }] : players;
   const variant = below(streams, 'project', BLUEPRINTS.length);
@@ -81,6 +120,7 @@ export function newMatch({ match, seed, players, practice = false }: Setup, plan
     energyMade: 0,
     energyUsed: 0,
     energyLost: 0,
+    stations: stations.map(() => ({ start: bag(), brought: bag(), taken: bag() })),
   };
   const state: State = {
     schema: SCHEMA,
@@ -112,7 +152,7 @@ export function newMatch({ match, seed, players, practice = false }: Setup, plan
       nextNotice: 1,
       mind: human || practice ? null : newMind(),
     })),
-    accounts: [...sides.map(() => newAccount('corp', START_CASH, DEPOT_CAPACITY)), ...traderAccounts()],
+    accounts: [...sides.map(() => newAccount('corp', START_CASH, DEPOT_CAPACITY, stations.map(() => bag()))), ...traderAccounts(stations.length)],
     hulls: [],
     rocks,
     piles: [],
@@ -150,7 +190,10 @@ export function newMatch({ match, seed, players, practice = false }: Setup, plan
       if (part.store) for (const stack of part.store) if (stack) ledger.start[stack[0]] += stack[1];
     }
   for (const account of state.accounts) {
-    pour(ledger.start, account.stock);
+    account.stock.forEach((here, station) => {
+      pour(ledger.start, here);
+      pour(ledger.stations[station].start, here);
+    });
     ledger.cashStart += account.cash;
   }
   for (const rock of state.rocks) pour(ledger.start, oreIn(rock));

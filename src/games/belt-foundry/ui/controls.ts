@@ -1,3 +1,4 @@
+import { depotAt, stationNear } from './station';
 import {
   BOT_RANGE,
   GOOD_INFO,
@@ -155,10 +156,10 @@ export function spaceFor(ship: OwnShipView, good: Good) {
   }
   return space;
 }
-function store(v: View, id: Endpoint, good: Good) {
+function store(v: View, id: Endpoint, good: Good, ship: number) {
   if (id === 'depot') {
     const d = v.me.depot;
-    return { ...d, incoming: d.incoming, free: d.capacity - usedDepot(d), size: d.capacity };
+    return { ...depotAt(v, stationNear(v, ship)), incoming: d.incoming, free: d.capacity - usedDepot(d), size: d.capacity };
   }
   const s = v.ships[id];
   if (!s?.own) return;
@@ -179,8 +180,8 @@ export class Haul {
   n = 1;
   maximum(v: View, id: number) {
     const [from, to] = this.receive
-      ? [store(v, this.peer, this.good), store(v, id, this.good)]
-      : [store(v, id, this.good), store(v, this.peer, this.good)];
+      ? [store(v, this.peer, this.good, id), store(v, id, this.good, id)]
+      : [store(v, id, this.good, id), store(v, this.peer, this.good, id)];
     return from && to ? Math.max(0, Math.min(100000, free(from, this.good), to.free)) : 0;
   }
   command(id: number): Command {
@@ -189,15 +190,15 @@ export class Haul {
   }
   html(v: View, id: number, ship: OwnShipView) {
     const other = this.peer;
-    const a = store(v, id, this.good)!,
-      b = store(v, other, this.good);
-    const near = other === 'depot' ? ship.near.depot : ship.near.ships.includes(other);
+    const a = store(v, id, this.good, id)!,
+      b = store(v, other, this.good, id);
+    const near = other === 'depot' ? ship.near.station !== null : ship.near.ships.includes(other);
     const range = (near: boolean) => `<small class="${near ? 'mint' : 'coral'}">${near ? 'In range' : 'Out of range'}</small>`;
     const controls = `<div class="row field"><span>With</span>${pick(
       'peer',
       'Transfer with',
       [
-        { value: 'depot', label: 'Depot', icon: icon('depot'), note: range(ship.near.depot) },
+        { value: 'depot', label: 'Depot', icon: icon('depot'), note: range(ship.near.station !== null) },
         ...owned(v)
           .filter((o) => o.id !== id)
           .map((o) => ({
@@ -232,7 +233,7 @@ export class Haul {
   }
   /** What to do next. It stays in sight, however long the list of goods is. */
   foot(v: View, id: number, ship: OwnShipView) {
-    const near = this.peer === 'depot' ? ship.near.depot : ship.near.ships.includes(this.peer);
+    const near = this.peer === 'depot' ? ship.near.station !== null : ship.near.ships.includes(this.peer);
     const most = Math.min(100000, this.maximum(v, id));
     const valid = near && Number.isInteger(this.n) && this.n > 0 && this.n <= most;
     return (

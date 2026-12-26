@@ -82,8 +82,7 @@ export function signOf(state: State, corp: Corp, hull: Hull, crew: readonly Bot[
   }
   if (still) {
     const { stock, held } = state.accounts[corp.seat];
-    mix(total(stock));
-    mix(total(held));
+    for (const here of [...stock, ...held]) mix(total(here));
     if (hull.collect) {
       const reach = BOT_RANGE + plan.radius;
       for (const pile of state.piles)

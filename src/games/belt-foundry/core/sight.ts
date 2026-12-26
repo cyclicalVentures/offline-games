@@ -32,7 +32,7 @@ export const eyesOf = (state: State, corp: Corp): Eye[] =>
 
 export function runSight(state: State, all = false) {
   if (state.tick % 2 && !all) return;
-  const { depot } = state.world;
+  const { stations } = state.world;
   for (const corp of state.corps) {
     const eyes = eyesOf(state, corp);
     const sees = (x: number, y: number, radius: number) =>
@@ -44,7 +44,7 @@ export function runSight(state: State, all = false) {
       // Nobody sees a mere plan. The exchange is public, so everyone sees who is there.
       const { radius } = planOf(hull);
       const visible =
-        (distance(hull.x, hull.y, depot.x, depot.y) <= depot.safe || sees(hull.x, hull.y, radius)) &&
+        (stations.some((s) => distance(hull.x, hull.y, s.x, s.y) <= s.safe) || sees(hull.x, hull.y, radius)) &&
         hull.parts.length > 0;
       let contact = corp.contacts.find((c) => c.hull === hull.id);
       if (!visible) {

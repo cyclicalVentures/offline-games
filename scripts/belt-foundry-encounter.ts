@@ -51,7 +51,7 @@ export async function encounter(
     const cost = MODULES.cannon.bom;
     await key('transfer');
     await key('approach');
-    await guest.waitForFunction((n) => window.watchBelt.view.market.motor.depth.asks >= n, cost.motor!);
+    await guest.waitForFunction((n) => window.watchBelt.view.market.motor.depth.asks[0] >= n, cost.motor!);
     await ticket(cost.motor!, 'motor', 250);
     await key('submit');
     await key('pickup:motor');

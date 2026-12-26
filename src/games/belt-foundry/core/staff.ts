@@ -10,7 +10,7 @@ export function countPosts(state: State) {
   const at = new Map<number, number>();
   for (const corp of state.corps)
     for (const { job } of corp.bots)
-      if (job?.task === 'operate' && job.step === 'working' && job.to !== 'depot' && 'part' in job.to)
+      if (job?.task === 'operate' && job.step === 'working' && 'part' in job.to)
         at.set(job.to.part, (at.get(job.to.part) ?? 0) + 1);
   counts.set(state, { tick: state.tick, at });
 }

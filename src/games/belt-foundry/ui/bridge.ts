@@ -1,3 +1,4 @@
+import { depotAt, stationNear } from './station';
 import {
   CELL,
   CREDIT,
@@ -702,11 +703,11 @@ export class Bridge {
     this.market.focus = false;
     if (!g) return;
     this.resource = g;
-    this.market.open(instruments(this.view).find((i) => i.id === g)!, tab, true, n, this.cash);
+    this.market.open(instruments(this.view, stationNear(this.view, this.id)).find((i) => i.id === g)!, tab, true, n, this.cash);
   }
   private trade(key: string, arg: string) {
     const m = this.market,
-      items = instruments(this.view),
+      items = instruments(this.view, stationNear(this.view, this.id)),
       item = m.item(items);
     switch (key) {
       case 'good':
@@ -831,7 +832,7 @@ export class Bridge {
     } else if (key === 'concede') {
       this.sure({ title: 'Concede this race?', yes: 'Concede' }, () => send({ type: 'concede' }));
     } else if (key === 'draw') send({ type: 'offerDraw', on: !v.corps[v.seat].offersDraw });
-    else if (key === 'expandDepot') send({ type: 'expandDepot' });
+    else if (key === 'expandDepot') send({ type: 'expandDepot', station: stationNear(v, this.id) });
     else if (key === 'short') this.enterMarket(arg as Good, 'ticket', +n);
     else if (key === 'resource' && isGood(arg)) this.inspect(arg);
     else if (key === 'resources') {
@@ -986,7 +987,7 @@ export class Bridge {
           }
           break;
         case 'approach':
-          send({ type: 'visitDepot', ship, queue: state.queue }, done);
+          send({ type: 'visitDepot', ship, station: stationNear(this.view, ship), queue: state.queue }, done);
           break;
         case 'stance':
           send({ type: 'setStance', ship, stance: arg as Stance });
@@ -1148,7 +1149,9 @@ export class Bridge {
   }
   private panels(): SheetData | undefined {
     const { view: v, ship: s, id, session, market: m } = this;
-    const d = v.me.depot,
+    const station = stationNear(v, id),
+      here = depotAt(v, station),
+      d = v.me.depot,
       me = v.corps[v.seat];
     const market = !v.practice ? button('exchange', 'Market', 'trade') : '';
     const stop = button('stop', 'Stop', 'pause', 'danger');
@@ -1206,7 +1209,7 @@ export class Bridge {
         title: 'Depot account',
         body: `
       <b>${fmt(this.cash)} cr free · ${fmt(v.me.cashHeld / CREDIT)} reserved</b>
-      <p>${units(d.stock)}/${d.capacity} stored · ${d.incoming} incoming</p>${stocks(d.stock)}
+      <p>${usedDepot(d) - d.incoming}/${d.capacity} stored · ${d.incoming} incoming</p>${stocks(here.stock)}
       ${orders(v)}
       ${d.expansion ? button('expandDepot', 'Add ' + d.expansion.adds + ' capacity · ' + contents(d.expansion.cost)) : ''}`,
       };
@@ -1373,12 +1376,12 @@ export class Bridge {
       case 'depot':
         return {
           title: 'Depot',
-          body: `<div class="row"><b>${s.near.depot ? 'Within bot range' : cells(distance(s, v.map.depot)) + ' away'}</b>${market}</div>
-        <p>${units(d.stock)}/${d.capacity} units · ${d.incoming} incoming</p>${stocks(d.stock)}`,
+          body: `<div class="row"><b>${s.near.station !== null ? 'Within bot range' : cells(distance(s, v.map.stations[station])) + ' away'}</b>${market}</div>
+        <p>${usedDepot(d) - d.incoming}/${d.capacity} units · ${d.incoming} incoming</p>${stocks(here.stock)}`,
           // Only what helps from here stands out.
           foot:
-            button('approach', 'Approach', 'move', s.near.depot ? '' : 'go', !ready(s)) +
-            button('transfer:depot', 'Transfer', 'trade', s.near.depot ? 'go' : ''),
+            button('approach', 'Approach', 'move', s.near.station !== null ? '' : 'go', !ready(s)) +
+            button('transfer:depot', 'Transfer', 'trade', s.near.station !== null ? 'go' : ''),
         };
       case 'contact':
         if (this.contact) {
@@ -1475,7 +1478,7 @@ export class Bridge {
         floor,
         `<header>${button('leaveMarket', e ? 'Builder' : 'Map', 'back')}${v.practice ? '<b>Resources</b>' : tabs('floor', { inventory: 'Inventory', market: 'Market' }, open)}<span class="grow"></span>${v.practice ? '' : `<span class="funds">${fmt(this.cash)} cr free</span>`}</header>` +
           (open === 'market'
-            ? m.html(instruments(v), this.cash, this.free, orders(v, !e && !!s), this.busy)
+            ? m.html(instruments(v, stationNear(v, this.id)), this.cash, this.free, orders(v, !e && !!s), this.busy)
             : inventory(v, this.resource, { craft: this.craft, opened: this.opened, from: s, map: !e })),
       );
     else {

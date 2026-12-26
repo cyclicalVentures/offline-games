@@ -72,10 +72,10 @@ it('pan, pinch and pointer cancellation cannot commit pending orders', () => {
 
 it('previews 30 steel across the canonical ladder, partial depth, a floor and no asks', () => {
   const book = sample.market.steel;
-  expect(preview(book, true, 30, 11)).toEqual({ cost: 310, size: 30, worst: 11, avg: 310 / 30 });
-  expect(preview(book, true, 30, 10).size).toBe(20);
-  expect(preview(book, false, 30, 9).cost).toBe(153);
-  expect(preview({ ...book, asks: [] }, true, 3, 10).avg).toBeUndefined();
+  expect(preview(book, 0, true, 30, 11)).toEqual({ cost: 310, size: 30, worst: 11, avg: 310 / 30 });
+  expect(preview(book, 0, true, 30, 10).size).toBe(20);
+  expect(preview(book, 0, false, 30, 9).cost).toBe(153);
+  expect(preview({ ...book, asks: [] }, 0, true, 3, 10).avg).toBeUndefined();
   expect(book.asks[0][1]).toBe(20);
 });
 it('buckets actual trades in sequence and invents no volume during gaps', () => {

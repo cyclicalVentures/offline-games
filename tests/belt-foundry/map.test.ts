@@ -19,7 +19,7 @@ import {
 } from '../../src/games/belt-foundry/shared';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import { rockShape, runPhysics } from '../../src/games/belt-foundry/core/physics';
-import { oreIn } from '../../src/games/belt-foundry/core/rocks';
+import { EMPTY, STONE, makeAsteroid, oreIn } from '../../src/games/belt-foundry/core/rocks';
 import { DEPOT, FIRST_MAP, MAP, START_CARGO } from '../../src/games/belt-foundry/core/rules';
 import type { Rock, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
@@ -54,7 +54,7 @@ describe.each(tables)('the map for %i people and %i rivals', (people, rivals) =>
   it('is a quarter smaller, with zones that touch neither each other nor the depot', () => {
     for (const { world } of matches) {
       expect(world.radius).toBe(0.75 * FIRST_MAP.radius);
-      expect(world.depot).toEqual(DEPOT);
+      expect(world.stations).toEqual([DEPOT]);
       world.zones.forEach((zone, i) => {
         expect(zone.radius).toBe(MAP.zone);
         expect(apart(zone, DEPOT)).toBeCloseTo(MAP.ring / CELL, 0);
@@ -161,7 +161,11 @@ describe('the edge of a protected zone', () => {
 });
 
 describe('a match from before rules 21', () => {
-  const hash = (s: State) => createHash('sha256').update(JSON.stringify([s.world, s.rocks])).digest('hex').slice(0, 16);
+  /** Written the way it was then, with one depot. */
+  const hash = ({ world: { radius, stations, zones }, rocks }: State) => {
+    const old = [{ radius, depot: stations[0], zones }, rocks];
+    return createHash('sha256').update(JSON.stringify(old)).digest('hex').slice(0, 16);
+  };
   it('would be laid out as 0.15.0 did, and the practice game still is', () => {
     // Worked out with the code of 0.15.0 (e37830b).
     expect(hash(newMatch(setup(20001, 1, 0), FIRST_MAP))).toBe('61373eac24ae1a01');
@@ -219,7 +223,8 @@ describe('a match from before rules 21', () => {
 
 /** From the nearest edge of a rock to the nearest border of a protected area, in cells. */
 const room = (s: State, rock: Rock) => {
-  const { depot, zones } = s.world;
+  const { zones } = s.world;
+  const [depot] = s.world.stations;
   return Math.min(apart(rock, depot) - depot.safe / CELL, ...zones.map((z) => apart(rock, z) - z.radius / CELL)) - rockShape(rock).radius / CELL;
 };
 /** The longest reach of any drill there is, and half of a large ship. */
@@ -288,5 +293,26 @@ describe('ore from outside, seen from under protection', () => {
     s.rocks = [Object.assign(next, { roams: true })];
     for (let t = 0; t < 1500; t++) runPhysics(s);
     expect(isProtected(s.world, next)).toBe(false);
+  });
+});
+
+describe('bare rock around the ore', () => {
+  const rock = (seed: number, shell: number) => makeAsteroid({ map: seed }, 'map', 1, 0, 0, 7, 0.4, { carbon: 3, silica: 2 }, shell);
+  it('is as thick on every side as it should be, and the ore stays the same', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const bare = rock(seed, 0);
+      for (const shell of [1, 2, 3, 4]) {
+        const thick = rock(seed, shell);
+        expect(oreIn(thick)).toEqual(oreIn(bare));
+        const at = (x: number, y: number) => thick.rows[y]?.[x] ?? EMPTY;
+        thick.rows.forEach((row, y) =>
+          [...row].forEach((c, x) => {
+            if (c === EMPTY || c === STONE) return;
+            for (let dy = -shell; dy <= shell; dy++)
+              for (let dx = -shell; dx <= shell; dx++) if (dx * dx + dy * dy <= shell * shell) expect(at(x + dx, y + dy)).not.toBe(EMPTY);
+          }),
+        );
+      }
+    }
   });
 });

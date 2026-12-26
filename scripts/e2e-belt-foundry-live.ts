@@ -123,7 +123,7 @@ try {
   assert(book.asks.length > 1);
   const budget = book.asks[0][0] * book.asks[0][1] + book.asks[1][0];
   const qty = book.asks[0][1] + 3;
-  const q = quote(book, 'buy', qty, { maxSpend: budget });
+  const q = quote(book, 'buy', 0, qty, { maxSpend: budget });
   assert.equal(q.left, 2);
   await key('resources');
   await key('floor:market');
@@ -143,8 +143,8 @@ try {
   await snap('fill');
   const after = await p.evaluate(() => window.watchBelt.view);
   assert.equal(after.me.cash, v.me.cash - q.cash);
-  assert.equal(after.me.depot.stock.iron, q.filled);
-  assert.equal((await state()).near.depot, false);
+  assert.equal(after.me.depot.stations[0].stock.iron, q.filled);
+  assert.equal((await state()).near.station, null);
   await key('leaveMarket');
   const distance = Math.floor(Math.hypot(s.x - (await state()).x, s.y - (await state()).y) / CELL);
   console.log('PASS real world', { start, distance, carried, orders: q, stock: (await state()).cargo.stock });

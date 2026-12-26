@@ -30,7 +30,7 @@ async function acquire(needed: Stock) {
     const n = needed[good]! - (original.cargo.stock[good] ?? 0);
     if (n <= 0) continue;
     await p.waitForFunction(
-      ({ good, n }) => window.watchBelt.view.market[good].depth.asks >= n,
+      ({ good, n }) => window.watchBelt.view.market[good].depth.asks[0] >= n,
       { good, n },
       { timeout: 30000 },
     );
@@ -42,17 +42,17 @@ async function acquire(needed: Stock) {
     await key('review');
     await key('submit');
     await p
-      .waitForFunction(({ good, n }) => window.watchBelt.view.me.depot.stock[good] === n, { good, n })
+      .waitForFunction(({ good, n }) => window.watchBelt.view.me.depot.stations[0].stock[good] === n, { good, n })
       .catch(async (e) => {
-        const left = await p.evaluate((g) => ({ got: window.watchBelt.view.me.depot.stock[g], cash: window.watchBelt.view.me.cash, orders: window.watchBelt.view.me.orders }), good);
+        const left = await p.evaluate((g) => ({ got: window.watchBelt.view.me.depot.stations[0].stock[g], cash: window.watchBelt.view.me.cash, orders: window.watchBelt.view.me.orders }), good);
         throw Error(`Wanted ${n} ${good}: ${JSON.stringify(left)}`, { cause: e });
       });
     await key('leaveMarket');
   }
-  await p.waitForFunction(() => window.watchBelt.ship!.near.depot, undefined, { timeout: 150000 });
+  await p.waitForFunction(() => window.watchBelt.ship!.near.station !== null, undefined, { timeout: 150000 });
   if (await action(p, 'stop').count()) await key('stop');
   await p.waitForFunction(() => window.watchBelt.ship!.still, undefined, { timeout: 30000 });
-  const atDepot = await p.evaluate(() => window.watchBelt.view.me.depot.stock);
+  const atDepot = await p.evaluate(() => window.watchBelt.view.me.depot.stations[0].stock);
   console.log(
     'Purchased',
     atDepot,
@@ -68,7 +68,7 @@ async function acquire(needed: Stock) {
     await key('sendTransfer');
     await p.waitForFunction(
       (g) =>
-        !window.watchBelt.view.me.depot.stock[g] ||
+        !window.watchBelt.view.me.depot.stations[0].stock[g] ||
         Object.values(window.watchBelt.view.me.transfers).some((t) => t.from === 'depot' && t.left[g]),
       good,
     );

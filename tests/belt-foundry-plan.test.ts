@@ -70,10 +70,10 @@ it('quotes full market depth in cents until the explicit total budget is exhaust
   const item = instruments(sample)[0];
   item.book = {
     ...item.book,
-    depth: { ...item.book.depth, asks: 7 },
+    depth: { ...item.book.depth, asks: [7] },
     asks: [
-      [600, 4],
-      [800, 3],
+      [600, 4, 0],
+      [800, 3, 0],
     ],
   };
   expect(sweep(item, true, 8, 60)).toMatchObject({ size: 7, cost: 48, reason: 'No more offers.' });

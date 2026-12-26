@@ -72,7 +72,7 @@ function measure(lost: Lost) {
     step(state);
     missed += overlooked(state, b);
     for (const { id, job, packet } of crewOf(state, b)) {
-      if (packet && job?.task === 'energy' && job.to !== 'depot' && 'part' in job.to && job.to.part === shield.id) bringing.add(id);
+      if (packet && job?.task === 'energy' && 'part' in job.to && job.to.part === shield.id) bringing.add(id);
       else if (bringing.delete(id)) {
         packets++;
         if (job?.task === 'energy') again++;

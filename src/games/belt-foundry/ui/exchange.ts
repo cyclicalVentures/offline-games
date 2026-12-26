@@ -5,12 +5,13 @@ import { pick } from './picker';
 import { preview, type Instrument, cents } from './presentation';
 
 import { badge } from './atlas';
+import { depotAt, stationNear } from './station';
 import { quote, UNFILLED_WORDS, CREDIT, GOOD_INFO, type Command, type View } from '../shared';
 import { words, displayTime } from './presentation';
 export const good = (item: Instrument) => badge(item.id);
 
 export function sweep(item: Instrument, buy: boolean, qty: number, budget: number) {
-  const q = quote(item.book, buy ? 'buy' : 'sell', qty, { maxSpend: buy ? cents(budget) : null });
+  const q = quote(item.book, buy ? 'buy' : 'sell', item.station, qty, { maxSpend: buy ? cents(budget) : null });
   return {
     size: q.filled,
     cost: q.cash / CREDIT,
@@ -19,7 +20,7 @@ export function sweep(item: Instrument, buy: boolean, qty: number, budget: numbe
     reason:
       q.why === 'budget'
         ? 'Budget is too low.'
-        : q.why === 'noOffers' && item.book.depth[buy ? 'asks' : 'bids'] > q.filled
+        : q.why === 'noOffers' && item.book.depth[buy ? 'asks' : 'bids'][item.station] > q.filled
           ? 'More depth beyond the visible book.'
           : q.why
             ? UNFILLED_WORDS[q.why]
@@ -28,7 +29,7 @@ export function sweep(item: Instrument, buy: boolean, qty: number, budget: numbe
 }
 
 export function orders(v: View, collect = false) {
-  const depot = v.me.depot;
+  const depot = depotAt(v, stationNear(v));
   const pickups = collect
     ? Object.entries(depot.stock)
         .map(([key, q]) => {
@@ -139,7 +140,7 @@ export class Exchange {
     const side = (
       rows: [number, number][],
       sell: boolean,
-    ) => `<div><div class="row"><span>${sell ? 'Asks' : 'Bids'}</span><small>${sell ? item.book.depth.asks : item.book.depth.bids} units</small></div>
+    ) => `<div><div class="row"><span>${sell ? 'Asks' : 'Bids'}</span><small>${item.book.depth[sell ? 'asks' : 'bids'][item.station]} units</small></div>
       ${
         rows.length
           ? rows
@@ -174,6 +175,7 @@ export class Exchange {
       side: this.buy ? 'buy' : 'sell',
       kind: this.kind,
       good: item.id,
+      station: item.station,
       qty: this.qty,
       limit: this.resting ? cents(this.price) : null,
       stop: this.stop ? cents(this.trigger) : null,
@@ -184,7 +186,7 @@ export class Exchange {
     const side = this.buy ? item.asks : item.bids;
     const market = !this.resting;
     const walk = sweep(item, this.buy, this.qty, this.budget);
-    const p = market ? walk : preview(item.book, this.buy, this.qty, this.price);
+    const p = market ? walk : preview(item.book, item.station, this.buy, this.qty, this.price);
     const dollars = market ? (this.buy ? this.budget : 1) : this.price;
     const locked = market ? this.budget : (cents(this.price) * this.qty) / 100;
     const valid =

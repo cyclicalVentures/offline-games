@@ -247,11 +247,11 @@ try {
   await each(async (p, i) => {
     const to = { ship: ids[i], module: fab(s, i)!.id };
     if (!i) {
-      await must(p, { type: 'visitDepot', ship: ids[0], queue: false });
+      await must(p, { type: 'visitDepot', ship: ids[0], station: null, queue: false });
       // Another map, another market. It takes what somebody sells enough of.
       for (const [good, wants] of Object.entries(DISHES)) {
-        for (const [ore, n] of Object.entries(wants)) await order(p, { type: 'placeOrder', kind: 'market', side: 'buy', good: ore as Good, qty: n * 6, limit: null, stop: null, maxSpend: null });
-        const got = await p.evaluate(() => window.beltTable.view.me.depot.stock);
+        for (const [ore, n] of Object.entries(wants)) await order(p, { type: 'placeOrder', kind: 'market', side: 'buy', good: ore as Good, station: 0, qty: n * 6, limit: null, stop: null, maxSpend: null });
+        const got = await p.evaluate(() => window.beltTable.view.me.depot.stations[0].stock);
         if (!Object.entries(wants).every(([ore, n]) => (got[ore as Good] ?? 0) >= n * 3)) continue;
         await must(p, { type: 'setRecipe', ...to, good: good as MadeGood, limit: null });
         break;
@@ -263,13 +263,13 @@ try {
         return +Object.entries(view.rocks).sort(([, a], [, b]) => Math.hypot(a.x - own.x, a.y - own.y) - a.radius - Math.hypot(b.x - own.x, b.y - own.y) + b.radius)[0][0];
       });
       await must(p, { type: 'mine', ship: ids[i], rock, queue: false });
-      await must(p, { type: 'visitDepot', ship: ids[i], queue: true });
+      await must(p, { type: 'visitDepot', ship: ids[i], station: null, queue: true });
     }
     // An order that nobody fills stays open.
-    await must(p, { type: 'placeOrder', kind: 'limit', side: 'buy', good: 'core', qty: 1, limit: 100 + i, stop: null, maxSpend: null });
+    await must(p, { type: 'placeOrder', kind: 'limit', side: 'buy', good: 'core', station: 0, qty: 1, limit: 100 + i, stop: null, maxSpend: null });
   });
   await by('The way to the depot', 9000, (s) => !mine(s, 0).route.length, 150);
-  const bought = await host.evaluate(() => window.beltTable.view.me.depot.stock);
+  const bought = await host.evaluate(() => window.beltTable.view.me.depot.stations[0].stock);
   await must(host, { type: 'transfer', from: 'depot', to: ids[0], goods: bought });
   // Whatever each of the others dug up, their fabricator makes something of it.
   const cooks = new Set<number>();
@@ -364,7 +364,7 @@ try {
   await resume();
   await each(async (p, i) => {
     await must(p, { type: 'rename', ship: ids[i], name: 'Back ' + NAMES[i] });
-    await must(p, { type: 'placeOrder', kind: 'market', side: 'buy', good: 'wire', qty: 1 + i, limit: null, stop: null, maxSpend: null });
+    await must(p, { type: 'placeOrder', kind: 'market', side: 'buy', good: 'wire', station: 0, qty: 1 + i, limit: null, stop: null, maxSpend: null });
     if (await key(p, 'stop').count()) await tap(p, 'stop');
   });
   await skip(500);

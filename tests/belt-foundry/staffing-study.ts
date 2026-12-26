@@ -127,7 +127,7 @@ function run({ name, design, cargo, recipe, mine, fly, fight, drained, seconds =
     scene.run(1);
     for (const bot of crewOf(state, hull)) {
       const { job } = bot;
-      const now = !job ? '' : job.task === 'operate' && job.to !== 'depot' && 'part' in job.to ? 'post' + job.to.part : 'carry';
+      const now = !job ? '' : job.task === 'operate' && 'part' in job.to ? 'post' + job.to.part : 'carry';
       const old = last.get(bot.id);
       if (now.startsWith('post') && old !== undefined && old !== now) changes++;
       last.set(bot.id, now);

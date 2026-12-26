@@ -29,12 +29,14 @@ async function shop() {
   );
   state.ledger.cashStart -= state.accounts[0].cash - 1000;
   state.accounts[0].cash = 1000;
-  state.accounts[1].stock[truss] = 2;
+  state.accounts[1].stock[0][truss] = 2;
   state.ledger.start[truss] += 2;
+  state.ledger.stations[0].start[truss] += 2;
   placeOrder(state, 1, {
     kind: 'limit',
     side: 'sell',
     good: truss,
+    station: 0,
     qty: 2,
     limit: 300,
     stop: null,
@@ -63,14 +65,14 @@ const buy: Command = {
   kind: 'market',
   side: 'buy',
   good: 'truss',
-  qty: 2,
+  station: 0, qty: 2,
   limit: null,
   stop: null,
   maxSpend: null,
 };
 const holdings = ({ state }: Authority) => ({
   cash: state.accounts[0].cash,
-  trusses: state.accounts[0].stock[indexOf.truss],
+  trusses: state.accounts[0].stock[0][indexOf.truss],
   paid: state.accounts[1].cash,
   volume: state.books[indexOf.truss].volume,
 });

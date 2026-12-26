@@ -35,7 +35,7 @@ async function play(p: Page, name: string, use: boolean, small: boolean) {
   const near = (on: boolean) =>
     p.evaluate((on) => {
       const s = window.watchBelt.ship!;
-      s.near = { ships: on ? [3] : [], depot: on };
+      s.near = { ships: on ? [3] : [], station: on ? 0 : null };
     }, on);
   const room = (type: ModuleType) => async () => {
     await key('systems');

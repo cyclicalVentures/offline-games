@@ -61,7 +61,7 @@ try {
     await p.locator('[name=qty]').fill('2');
     await key('review');
     await key('submit');
-    await p.waitForFunction((g) => window.watchBelt.view.me.depot.stock[g] === 2, g);
+    await p.waitForFunction((g) => window.watchBelt.view.me.depot.stations[0].stock[g] === 2, g);
     await key('market:book');
   }
   await key('leaveMarket');
@@ -164,11 +164,11 @@ try {
     await p.locator('[name=qty]').fill('2');
     await key('review');
     await key('submit');
-    await p.waitForFunction((n) => (window.watchBelt.view.me.depot.stock.iron ?? 0) === n, (before.depot.stock.iron ?? 0) + 2);
+    await p.waitForFunction((n) => (window.watchBelt.view.me.depot.stations[0].stock.iron ?? 0) === n, (before.depot.stations[0].stock.iron ?? 0) + 2);
     await key('floor:inventory');
     const now = await p.evaluate(() => window.watchBelt.view.me);
     assert.match(await text('.inventory .trade-head'), new RegExp('You have ' + now.owned.iron + '$'));
-    assert.match(await text('.where'), new RegExp('Depot ' + now.depot.stock.iron));
+    assert.match(await text('.where'), new RegExp('Depot ' + now.depot.stations[0].stock.iron));
     assert(now.cash < before.cash);
 
     // Where the ore is: nearest first, exact in sight, only the kind out of sight.

@@ -1,5 +1,5 @@
 import { CARRY, CELL, PACKET } from '../shared';
-import { BATCHES, KINDS, bag, type Bag } from './bag';
+import { BATCHES, bag, type Bag } from './bag';
 import {
   bestStore,
   claim,
@@ -16,6 +16,7 @@ import { record } from './events';
 import { FAR, postSpot, slotSpot } from './floor';
 import { defOf, energyRoom, hullOf, partOf, planOf, sound } from './hull';
 import { SAFETY, isFree, signOf } from './looks';
+import { storedBy } from './market';
 import { cellUnder, find, goTo, halt, restSpot, timeTo, waysIn, worldOf } from './moves';
 import { hasInputs } from './industry';
 import { needsOf, type Need } from './needs';
@@ -124,13 +125,13 @@ function act(state: State, corp: Corp, bot: Bot) {
 /** Where aboard a bot stands to take something. Anywhere in the room will do once it is there. */
 function fetchSpot(state: State, bot: Bot, job: Job) {
   const from = find(state, job.from!);
-  if (!from || from === 'depot' || !('part' in from) || !from.part?.store || inside(bot, from.hull, from.part))
+  if (!from || !('part' in from) || !from.part?.store || inside(bot, from.hull, from.part))
     return null;
   return slotSpot(from.part, stackOf(from.part, job.good!, true));
 }
 function targetSpot(state: State, bot: Bot, job: Job) {
   const to = find(state, job.to);
-  if (!to || to === 'depot' || !('part' in to) || !to.part) return null;
+  if (!to || !('part' in to) || !to.part) return null;
   if (job.task === 'operate') return postSpot(to.part, job.post!);
   if (!to.part.store || job.good === null || inside(bot, to.hull, to.part)) return null;
   return slotSpot(to.part, stackOf(to.part, job.good, false));
@@ -141,10 +142,10 @@ const inside = (bot: Bot, hull: Hull, part: Part) =>
 function sourceHas(state: State, corp: Corp, job: Job): boolean {
   const from = find(state, job.from!);
   if (!from) return false;
-  if (job.task === 'energy') return from !== 'depot' && 'part' in from && !!from.part && from.part.energy >= PACKET;
-  if (from === 'depot') {
+  if (job.task === 'energy') return 'part' in from && !!from.part && from.part.energy >= PACKET;
+  if ('station' in from) {
     const { stock, held } = state.accounts[corp.seat];
-    return stock[job.good!] > held[job.good!];
+    return stock[from.station][job.good!] > held[from.station][job.good!];
   }
   if ('pile' in from) return from.pile.n > 0;
   return !!from.part && takeable(from.part, job.good!) > 0;
@@ -165,10 +166,11 @@ function load(state: State, corp: Corp, bot: Bot, job: Job): boolean {
     job.n = Math.min(job.n, transfer.left[good]);
   }
   let n = Math.min(job.n, CARRY);
-  if (from === 'depot') {
+  if ('station' in from) {
     const { stock, held } = state.accounts[corp.seat];
-    n = Math.min(n, stock[good] - held[good]);
-    stock[good] -= n;
+    n = Math.min(n, stock[from.station][good] - held[from.station][good]);
+    stock[from.station][good] -= n;
+    state.ledger.stations[from.station].taken[good] += n;
   } else if ('pile' in from) {
     n = Math.min(n, from.pile.n);
     from.pile.n -= n;
@@ -195,7 +197,7 @@ export function takeFrom(part: Part, good: number, n: number): number {
 function wanted(state: State, bot: Bot, job: Job): boolean {
   const to = find(state, job.to);
   if (!to) return false;
-  if (to === 'depot') return true;
+  if ('station' in to) return true;
   if ('pile' in to) return false;
   if (to.ghost) return wanting(state, to.ghost)[job.good!] > 0;
   const { part } = to;
@@ -228,12 +230,11 @@ function deliver(state: State, corp: Corp, bot: Bot, job: Job) {
     if (!bot.n) bot.good = null;
     if (transfer) transfer.moved += n;
   };
-  if (to === 'depot') {
+  if ('station' in to) {
     const account = state.accounts[corp.seat];
-    let room = account.capacity - account.incoming;
-    for (let g = 0; g < KINDS; g++) room -= account.stock[g];
-    const n = Math.max(0, Math.min(bot.n, room));
-    account.stock[job.good!] += n;
+    const n = Math.max(0, Math.min(bot.n, account.capacity - account.incoming - storedBy(account)));
+    account.stock[to.station][job.good!] += n;
+    state.ledger.stations[to.station].brought[job.good!] += n;
     give(n);
     if (bot.n) notify(state, corp.seat, { code: 'depotFull', urgent: false }, 600);
     return;
@@ -267,7 +268,7 @@ function deliver(state: State, corp: Corp, bot: Bot, job: Job) {
 /** Hands over the material, then works for as long as that takes. */
 function mend(state: State, bot: Bot, job: Job) {
   const to = find(state, job.to);
-  if (!to || to === 'depot' || !('part' in to) || !to.part) return;
+  if (!to || !('part' in to) || !to.part) return;
   if (job.good !== null && bot.n) {
     const n = Math.min(bot.n, lacks(state, to.part)[job.good]);
     to.part.made[job.good] += n;
@@ -280,7 +281,7 @@ function mend(state: State, bot: Bot, job: Job) {
 const mendable = (state: State, part: Part) => Math.max(0, Math.min(MENDED_AT_ONCE, strengthOf(state, part) - part.hp));
 export function heal(state: State, job: Job) {
   const to = find(state, job.to);
-  if (!to || to === 'depot' || !('part' in to) || !to.part) return;
+  if (!to || !('part' in to) || !to.part) return;
   const { part, hull } = to;
   const before = sound(part);
   const more = mendable(state, part);
@@ -298,7 +299,7 @@ export function heal(state: State, job: Job) {
 function mayOpen(state: State, bot: Bot, job: Job): boolean {
   if (!bot.n && !bot.packet) return false;
   if (job.noWay !== undefined && state.tick - job.noWay >= NO_WAY.most) return false;
-  const ids = [bot.at.on === 'hull' ? bot.at.hull : null, job.to !== 'depot' && 'hull' in job.to ? job.to.hull : null];
+  const ids = [bot.at.on === 'hull' ? bot.at.hull : null, 'hull' in job.to ? job.to.hull : null];
   const ships = ids.flatMap((id) => (id === null ? [] : (hullOf(state, id) ?? [])));
   const home = hullOf(state, bot.home);
   if ([...ships, ...(home ? [home] : [])].some((hull) => inFight(state, hull))) return false;
@@ -469,9 +470,9 @@ function match(
     return best && { bot: best, time: least };
   };
   // An earlier job of this same look may have taken the last of it, or the last space.
-  if (need.good !== null && need.to !== 'depot' && 'part' in need.to && fillsStore(need)) {
+  if (need.good !== null && 'part' in need.to && fillsStore(need)) {
     const to = find(state, need.to);
-    if (!to || to === 'depot' || !('part' in to) || !to.part?.store) return null;
+    if (!to || !('part' in to) || !to.part?.store) return null;
     const room = roomFor(to.part, need.good, claims.into.get(to.part.id) ?? none);
     if (room <= 0) return null;
     need.n = Math.min(need.n, room);
@@ -520,23 +521,23 @@ const fillsStore = ({ task }: Need) =>
 function freeAt(state: State, corp: Corp, claims: Claims, spot: Spot, good: number): number {
   const at = find(state, spot);
   if (!at) return 0;
-  if (at === 'depot') {
+  if ('station' in at) {
     const { stock, held } = state.accounts[corp.seat];
-    return stock[good] - held[good] - claims.depotOut[good];
+    return stock[at.station][good] - held[at.station][good] - (claims.depotOut.get(at.station)?.[good] ?? 0);
   }
   if ('pile' in at) return at.pile.n - (claims.piles.get(at.pile.id) ?? 0);
   return at.part ? freeIn(claims, at.part, good) : 0;
 }
 function energyFree(state: State, claims: Claims, spot: Spot): number {
   const at = find(state, spot);
-  if (!at || at === 'depot' || !('part' in at) || !at.part) return 0;
+  if (!at || !('part' in at) || !at.part) return 0;
   return at.part.energy - (claims.packetsOut.get(at.part.id) ?? 0);
 }
 /** Rough time to carry something from one spot to another. */
 function between(state: State, from: Spot, to: Spot): number {
   const at = find(state, from);
   if (!at) return FAR;
-  if (at === 'depot') return timeTo(state, { on: 'depot' }, to);
+  if ('station' in at) return timeTo(state, { on: 'depot', station: at.station }, to);
   if ('pile' in at || !at.part) return 0;
   // Goods and energy only ever come from rooms and machines, which all have floor.
   return timeTo(
@@ -581,7 +582,7 @@ function staffPosts(state: State, hull: Hull, crew: Bot[], idle: Bot[], claims: 
     const { job } = bot;
     if (job?.task !== 'operate') continue;
     const { to } = job;
-    if (to !== 'depot' && 'part' in to && kept.has(to.part)) continue;
+    if ('part' in to && kept.has(to.part)) continue;
     bot.job = null;
     halt(state, bot);
     idle.push(bot);

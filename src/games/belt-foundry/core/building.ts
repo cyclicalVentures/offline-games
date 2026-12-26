@@ -1,6 +1,6 @@
 import { coreOf, isHall, type Placed } from '../shared';
 import { KINDS, bag, type Bag } from './bag';
-import { atDepot, calm, freeAboard, neighbours, wanting, type Claims } from './claims';
+import { calm, freeAboard, neighbours, stationBy, wanting, type Claims } from './claims';
 import { cellNumbers, defOf, hullsOf, planOf, sound } from './hull';
 import { reachable } from './status';
 import type { Corp, Ghost, Hull, State } from './state';
@@ -108,26 +108,29 @@ export function queueOf(hull: Hull): Ghost[] {
   return list;
 }
 
-/** Own goods at the depot that no order and no bot has been promised. */
-export const freeAtDepot = (state: State, corp: Corp, claims: Claims, good: number) => {
+/** Own goods at a station that no order and no bot has been promised. */
+export const freeAtDepot = (state: State, corp: Corp, claims: Claims, station: number, good: number) => {
   const { stock, held } = state.accounts[corp.seat];
-  return stock[good] - held[good] - claims.depotOut[good];
+  return stock[station][good] - held[station][good] - (claims.depotOut.get(station)?.[good] ?? 0);
 };
 
-/** Goods that are spoken for, by the hull they lie in, or at the depot. */
+/** Where goods lie: in a hull, by its number, or at a station. */
+export type Place = number | `station ${number}`;
+export const atStation = (station: number): Place => `station ${station}`;
+/** Goods that are spoken for, by the place where they lie. */
 export interface Reserved {
-  get(place: number | 'depot'): Bag | undefined;
+  get(place: Place): Bag | undefined;
   values(): Iterable<Bag>;
   /** What is set aside for each room of a core, by the number of the room. */
   rooms: ReadonlyMap<number, Bag>;
 }
-const NONE: Reserved = Object.assign(new Map<number | 'depot', Bag>(), { rooms: new Map() });
+const NONE: Reserved = Object.assign(new Map<Place, Bag>(), { rooms: new Map() });
 /**
  * What new ships still need for their core and nothing else may use. Every unit is held once, where it lies. It is
  * worked out from the plans and the stores each time, so it ends with the plan and there is nothing to save.
  */
 export function reservedFor(state: State, corp: Corp, claims: Claims): Reserved {
-  let held: Map<number | 'depot', Bag> | null = null;
+  let held: Map<Place, Bag> | null = null;
   const rooms = new Map<number, Bag>();
   const hulls = hullsOf(state, corp.seat);
   for (const site of hulls) {
@@ -144,7 +147,7 @@ export function reservedFor(state: State, corp: Corp, claims: Claims): Reserved 
     const builders = neighbours(state, site).filter((h) => h.parts.length && calm(h));
     const from = new Set([site, ...builders, ...builders.flatMap((h) => neighbours(state, h))]);
     held ??= new Map();
-    const take = (key: number | 'depot', free: (g: number) => number) => {
+    const take = (key: Place, free: (g: number) => number) => {
       const mine = held!.get(key) ?? bag();
       for (let g = 0; g < KINDS; g++) {
         const n = Math.min(need[g], Math.max(0, free(g) - mine[g]));
@@ -158,7 +161,9 @@ export function reservedFor(state: State, corp: Corp, claims: Claims): Reserved 
       const free = freeAboard(hull, claims);
       take(hull.id, (g) => free[g]);
     }
-    if (builders.some((h) => atDepot(state, h))) take('depot', (g) => freeAtDepot(state, corp, claims, g));
+    const stations = new Set(builders.map((h) => stationBy(state, h)));
+    for (const station of stations)
+      if (station !== null) take(atStation(station), (g) => freeAtDepot(state, corp, claims, station, g));
     const got = all.map((n, g) => n - need[g]);
     core.forEach((ghost, i) => {
       const mine = wants[i].map((n, g) => Math.min(n, got[g]));
@@ -177,9 +182,10 @@ export function inReach(state: State, corp: Corp, hull: Hull, claims: Claims): B
     const mine = held.get(h.id);
     freeAboard(h, claims).forEach((n, g) => (sum[g] += Math.max(0, n - (mine?.[g] ?? 0))));
   }
-  if (atDepot(state, hull)) {
-    const mine = held.get('depot');
-    for (let g = 0; g < KINDS; g++) sum[g] += Math.max(0, freeAtDepot(state, corp, claims, g) - (mine?.[g] ?? 0));
+  const station = stationBy(state, hull);
+  if (station !== null) {
+    const mine = held.get(atStation(station));
+    for (let g = 0; g < KINDS; g++) sum[g] += Math.max(0, freeAtDepot(state, corp, claims, station, g) - (mine?.[g] ?? 0));
   }
   return sum;
 }

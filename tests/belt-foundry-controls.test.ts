@@ -111,7 +111,7 @@ it('computes transferable units from permitted stacks including space already pr
   expect(spaceFor(s, 'wire')).toBe(19);
   expect(spaceFor(s, 'iron')).toBe(0);
   const h = new Haul();
-  v.me.depot.stock = { steel: 12 };
+  v.me.depot.stations[0].stock = { steel: 12 };
   h.receive = true;
   expect(h.maximum(v, 1)).toBe(2);
   storage.allow = [];

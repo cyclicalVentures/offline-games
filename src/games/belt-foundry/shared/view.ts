@@ -53,14 +53,14 @@ export interface View {
 export interface MapView {
   /** Distance from the middle to the edge of the belt. */
   radius: number;
-  /** A fixed round station in the middle. Everyone has an account there. */
-  depot: {
+  /** Fixed round stations. Goods lie at one of them, and an order trades with others at its station. */
+  stations: {
     x: number;
     y: number;
     radius: number;
-    /** No fighting inside this distance from the middle. */
+    /** No fighting inside this distance from its middle. */
     safe: number;
-  };
+  }[];
   /** Each owner's protected zone. No fighting into or out of it. */
   zones: Record<Seat, { x: number; y: number; radius: number }>;
   fog: {
@@ -103,11 +103,11 @@ export interface OwnCorpView {
    */
   owned: Stock;
   depot: {
-    stock: Stock;
-    /** The part of `stock` promised to open sell orders and bots on their way. */
-    held: Stock;
+    /** What lies at each station of the map, and the part of it promised to open sell orders and bots on their way. */
+    stations: { stock: Stock; held: Stock }[];
     /** Space kept for open buy orders and bots bringing cargo. */
     incoming: number;
+    /** For the goods at all stations together. */
     capacity: number;
     /** Null once fully expanded. */
     expansion: { cost: Stock; adds: number } | null;
@@ -175,7 +175,8 @@ export interface OwnShipView extends ShipBase {
   /** Bots bring in loose goods floating near this ship. */
   collect: boolean;
   /** What its bots can reach through an airlock right now. */
-  near: { ships: ShipId[]; depot: boolean };
+  /** `station` is the number of the one that its bots can cross to. */
+  near: { ships: ShipId[]; station: number | null };
   /** Installed modules, whole or damaged. */
   modules: Record<ModuleId, OwnModuleView>;
   /** Planned modules that still wait for materials. They become modules at once when those arrive. */
@@ -330,6 +331,8 @@ export interface GhostView {
 }
 
 export interface TransferView {
+  /** The station that is one of its ends. */
+  station?: number;
   from: ShipId | 'depot';
   to: ShipId | 'depot';
   /** Units left to pick up, units in bots' hands and units delivered. */
@@ -492,19 +495,19 @@ export interface PileView {
   end: Tick;
 }
 
-/** Price in cents, then total units at that price from everybody. */
-export type Level = [price: number, qty: number];
+/** Price in cents, total units at that price from everybody, and the station where they are. */
+export type Level = [price: number, qty: number, station: number];
 export interface BookView {
-  /** Best price first, up to ten levels. Owners are never shown. */
+  /** Best price first, up to ten levels for each station. Owners are never shown. */
   bids: Level[];
   asks: Level[];
-  /** All units on each side, also beyond those levels. */
-  depth: { bids: number; asks: number };
+  /** All units on each side at each station, also beyond those levels. */
+  depth: { bids: number[]; asks: number[] };
   last: { price: number; qty: number; tick: Tick } | null;
   /** Units traded since the match began. */
   volume: number;
-  /** Last 20 trades, oldest first: tick, price, units, side that crossed the spread. */
-  trades: [tick: Tick, price: number, qty: number, side: Side][];
+  /** Last 20 trades, oldest first: tick, price, units, side that crossed the spread, station. */
+  trades: [tick: Tick, price: number, qty: number, side: Side, station: number][];
   /** One entry per minute that had a trade, oldest first. At most 60. */
   candles: [start: Tick, open: number, high: number, low: number, close: number, volume: number][];
 }
@@ -526,6 +529,7 @@ export interface OrderView {
   kind: OrderKind;
   side: Side;
   good: Good;
+  station: number;
   qty: number;
   filled: number;
   /** Null for a market order, which takes any price. */
@@ -545,6 +549,7 @@ export interface FillView {
   order: OrderId;
   side: Side;
   good: Good;
+  station: number;
   qty: number;
   price: number;
 }
@@ -552,6 +557,8 @@ export interface FillView {
 /** A funded buyer from outside the belt. It bids on the same book as everyone else. */
 export interface ContractView {
   good: Good;
+  /** Where it buys. */
+  station: number;
   qty: number;
   filled: number;
   price: number;

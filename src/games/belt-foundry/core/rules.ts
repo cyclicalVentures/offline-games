@@ -111,6 +111,8 @@ export interface HomeRock {
   share: number;
   /** From the middle of the zone. */
   far: number;
+  /** Bare rock around all of the ore, in cells. */
+  shell?: number;
 }
 /** Rocks around every start. The same for everyone. */
 const FIRST_HOME: readonly HomeRock[] = [
@@ -129,6 +131,8 @@ export interface Field {
   share: number;
   /** Distance from the middle of the belt, as a share of its radius. */
   ring: [number, number];
+  /** Bare rock around all of the ore, in cells. */
+  shell?: number;
 }
 /** Rich regions. Every match has each of them `copies` times, scaled with the table. */
 const FIELDS: readonly Field[] = [
@@ -152,6 +156,19 @@ export interface MapPlan {
   fields: readonly Field[];
   /** Room between a protected area and every rock but those of a start. These rocks keep it for good, whatever pushes them. */
   off?: number;
+  /** Stations on a ring, turned with the starts, in place of one in the middle. */
+  stations?: {
+    ring: number;
+    safe: number;
+    /** One in every gap between two starts, in every second one where that comes out even, or a single one. */
+    in: 'gaps' | 'half' | 'one';
+    /** No further round than this from a start, when there are few. */
+    turn: number;
+  };
+  /** The rich ground in the middle, without a station. `rare` is its share of the rocks with stellium. */
+  middle?: { reach: number; fields: readonly Omit<Field, 'ring'>[]; rare: number };
+  /** Bare rock around stellium, in cells, and around what drifts in. */
+  shells?: { rare: number };
   /** Layouts are compared by the shared ore this near to each start. Without it, by all of it. */
   near?: number;
   /** Ground everybody wants, between each start and its neighbours, beside the way to the depot. */
@@ -163,6 +180,8 @@ export interface MapPlan {
     /** A group is at least this far from the depot, and this wide. */
     out: number;
     wide: number;
+    /** This far from a start on the way to its stations, in place of `beside` and `out`. */
+    first?: number;
   };
 }
 /**

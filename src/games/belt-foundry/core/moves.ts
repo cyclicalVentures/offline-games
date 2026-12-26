@@ -9,9 +9,10 @@ export type Found =
   | { hull: Hull; part: Part; ghost?: undefined }
   | { hull: Hull; ghost: Ghost; part?: undefined }
   | { pile: Pile }
-  | 'depot';
+  /** A station, by its place in the list. */
+  | { station: number };
 export function find(state: State, spot: Spot): Found | null {
-  if (spot === 'depot') return spot;
+  if ('station' in spot) return state.world.stations[spot.station] ? spot : null;
   if ('pile' in spot) {
     const pile = state.piles.find((p) => p.id === spot.pile);
     return pile ? { pile } : null;
@@ -42,7 +43,7 @@ export const cellUnder = (at: Extract<Position, { on: 'hull' }>) => {
 /** Roughly where a bot is in the world. */
 export function worldOf(state: State, bot: Bot): Cell {
   const { at } = bot;
-  if (at.on === 'depot') return state.world.depot;
+  if (at.on === 'depot') return state.world.stations[at.station];
   if (at.on === 'space') {
     const share = at.end > at.start ? Math.min(1, (state.tick - at.start) / (at.end - at.start)) : 1;
     return { x: at.from.x + (at.to.x - at.from.x) * share, y: at.from.y + (at.to.y - at.from.y) * share };
@@ -106,10 +107,15 @@ export function lockGap(hull: Hull, to: Cell): number {
   }
   return least;
 }
-export const depotGap = (state: State, hull: Hull) => {
-  const { depot } = state.world;
-  return lockGap(hull, depot) - depot.radius;
-};
+/** The station closest to a hull's airlocks, and how far bots would fly to its edge. */
+export function depotGap(state: State, hull: Hull): { station: number; gap: number } {
+  let best = { station: 0, gap: Infinity };
+  state.world.stations.forEach((s, station) => {
+    const gap = lockGap(hull, s) - s.radius;
+    if (gap < best.gap) best = { station, gap };
+  });
+  return best;
+}
 /**
  * Whether bots cross between two hulls. One without an airlock, or with something still to be built, is reached at its middle
  * as well. That is where a new one was laid out within reach, and its airlock may end up on the far side.
@@ -131,8 +137,8 @@ interface Aim {
 }
 /** Where outside a bot has to fly to get at a spot. */
 function aimFor(state: State, from: Cell, to: Found): Aim | null {
-  if (to === 'depot') {
-    const { depot } = state.world;
+  if ('station' in to) {
+    const depot = state.world.stations[to.station];
     const far = Math.max(1, distance(from.x, from.y, depot.x, depot.y));
     const r = depot.radius + CELL / 2;
     return {
@@ -174,8 +180,8 @@ export function goTo(state: State, bot: Bot, spot: Spot, end: Cell | null = null
   if (!to) return 'stuck';
   const { at } = bot;
   if (at.on === 'depot') {
-    if (to === 'depot') return 'there';
-    const { depot } = state.world;
+    if ('station' in to && to.station === at.station) return 'there';
+    const depot = state.world.stations[at.station];
     const goal = aimFor(state, depot, to);
     if (!goal) return 'stuck';
     const far = Math.max(1, distance(depot.x, depot.y, goal.at.x, goal.at.y));
@@ -195,7 +201,7 @@ export function goTo(state: State, bot: Bot, spot: Spot, end: Cell | null = null
       return 'going';
     }
     if (!goal.into) {
-      if (to === 'depot') bot.at = { on: 'depot' };
+      if ('station' in to) bot.at = { on: 'depot', station: to.station };
       return 'there';
     }
     stand(state, bot, goal.into.hull, cellNumbers(goal.into.part)[0]);
@@ -205,7 +211,7 @@ export function goTo(state: State, bot: Bot, spot: Spot, end: Cell | null = null
   const hull = hullOf(state, at.hull);
   if (!hull) return 'stuck';
   const here = cellUnder(at);
-  if (to !== 'depot' && !('pile' in to) && to.hull === hull) {
+  if ('hull' in to && to.hull === hull) {
     const goal = closest(hull, goalsOf(to), here);
     if (!goal) return 'stuck';
     return walk(state, bot, hull, here, goal, end);
@@ -283,7 +289,7 @@ export function timeTo(state: State, at: Position, spot: Spot): number {
     const hull = hullOf(state, at.hull);
     if (!hull) return FAR;
     const here = cellUnder(at);
-    if (to !== 'depot' && !('pile' in to) && to.hull === hull) {
+    if ('hull' in to && to.hull === hull) {
       const goal = closest(hull, goalsOf(to), here);
       return goal ? walkTo(hull, goal)[here] * PACE : FAR;
     }
@@ -294,7 +300,7 @@ export function timeTo(state: State, at: Position, spot: Spot): number {
     }
     return least;
   }
-  return flightTo(state, at.on === 'depot' ? state.world.depot : { x: at.x, y: at.y }, to);
+  return flightTo(state, at.on === 'depot' ? state.world.stations[at.station] : { x: at.x, y: at.y }, to);
 }
 function flightTo(state: State, from: Cell, to: Found): number {
   const goal = aimFor(state, from, to);

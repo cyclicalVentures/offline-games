@@ -1,5 +1,5 @@
 import { parseCommand, payloadHash, type Envelope, type Receipt, type RejectCode } from '../shared';
-import { SCHEMA } from '../core/match';
+import { OLDER, SCHEMA, upgrade } from '../core/match';
 import { perform } from '../core/orders';
 import { RULES_VERSION } from '../core/rules';
 import { step } from '../core/step';
@@ -13,12 +13,7 @@ const MARK = 10;
 const CHECKPOINT = 150;
 
 export const RULES = SCHEMA + '.' + RULES_VERSION;
-/**
- * Rooms that 0.14 and older versions do not know. They open every match whose mark begins with their own schema, so a
- * match with such a room gets an extra letter in it, and they say that it is from another version.
- */
-const NEWER = /"type":"(?:medium|large)Thruster"/;
-const markOf = (state: string) => (NEWER.test(state) ? RULES.replace('.', 'b.') : RULES);
+/** Matches of 0.15 with a bigger thruster are marked `10b.`, so that older versions leave them alone. */
 const rulesOf = (checkpoint: Checkpoint | null) => checkpoint?.rules.replace('b.', '.');
 
 /**
@@ -56,6 +51,7 @@ export class Authority {
     const problem = problemOf(row);
     if (problem) throw Error(problem);
     const state = JSON.parse(checkpoint.state) as State;
+    upgrade(state);
     const authority = new Authority(state, checkpoint.seats, slot, store);
     authority.entry = checkpoint.after;
     // Under other rules the orders after the full copy would lead somewhere else. The match goes on from the copy, and
@@ -205,7 +201,7 @@ export class Authority {
 
   private copy(): Checkpoint {
     const state = JSON.stringify(this.state);
-    return { state, tick: this.state.tick, after: this.entry, seats: structuredClone(this.seats), rules: markOf(state) };
+    return { state, tick: this.state.tick, after: this.entry, seats: structuredClone(this.seats), rules: RULES };
   }
 }
 
@@ -216,7 +212,7 @@ interface Saved {
 /** Why this build cannot open a saved match, or nothing. A full copy of the same shape keeps working under changed rules. */
 export function problemOf({ checkpoint }: Saved): string {
   const rules = rulesOf(checkpoint);
-  return !rules || rules === RULES || rules.startsWith(SCHEMA + '.') ? '' : 'That match was saved by another version of the game.';
+  return !rules || [SCHEMA, OLDER].some((shape) => rules.startsWith(shape + '.')) ? '' : 'That match was saved by another version of the game.';
 }
 /**
  * Ticks of play that opening this match leaves out, at most one distance between full copies. That happens only when the

@@ -55,7 +55,8 @@ export function lacking(cost: Stock, { near, all }: Funds) {
 export function reachText(view: View, ship: number) {
   const s = view.ships[ship];
   if (!s?.own) return '';
-  const { ships, depot } = suppliers(view, ship);
+  const { ships, stations } = suppliers(view, ship);
+  const depot = stations.length > 0;
   const near = ships.map((id) => view.ships[id]?.name).filter(Boolean);
   const places = [...(s.activity === 'foundation' ? [] : [s.name]), ...near, ...(depot ? ['the depot'] : [])];
   const last = places.pop() ?? 'nowhere yet';
