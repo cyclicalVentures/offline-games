@@ -64,7 +64,8 @@ Each comes when it is checked, and every checked version can be downloaded.
 | Attack | "Should be able to select what to attack from the main ship controls not hidden in hamburger menu." Attack stands beside Move. Tap it, then a room of a rival ship, and nothing asks again. Auto, Defend, Hold and Cancel are in the same bar. |
 | Third meter | "For the ship building meters we want thrust to weight ratio as well" |
 | Doors | "Modules should only have doors to hallways." Corridors join each other openly, a room has doors to corridors only, never to the room beside it. The airlock is the one way outside. Bots do not walk through rooms on their way to another one. A room without a corridor is marked in the builder. Old ships stay as they are until their owner changes them |
-| Room behind thrusters | The cells right behind a thruster have to stay free, more for a bigger thruster. There is one size now, and it needs 2 |
+| Room behind thrusters | The cells right behind a thruster have to stay free, more for a bigger thruster. 2 for a small one, 3 for a medium one and 4 for a large one, over the whole width of the nozzle |
+| Thruster sizes | The other sizes come back: "Let's do it". Bigger ones push more for each cell they take, but steer worse, cost and use more, and need more room behind them. Ships in saved matches stay as they are. Values and comparison in [thrusters.md](thrusters.md) |
 | Stores of others | They never show what is in them, or that they are empty. A plain cover with a question mark stands in their place. The other phones never got to know it, the picture only looked as if |
 | Angled plating | The line around it follows its slope, on the map and in the builder. What hits it stays the same |
 | Nozzles | The line around the hull stops on both sides of a nozzle |

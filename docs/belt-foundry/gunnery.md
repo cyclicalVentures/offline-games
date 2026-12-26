@@ -39,7 +39,7 @@ What firing takes, next to what a ship makes and uses anyway:
 | Heavy cannon | 45, as much as 11 armor plates | 3.75 | 24 | 1.3 |
 | Light beam | 0 | 16.7 | 5.4 | |
 | Heavy beam | 0 | 36.7 | 2.5 | |
-| Thruster at full push | 0 | 20 | 4.5 | |
+| Small thruster at full push | 0 | 20 | 4.5 | |
 | Shield under one light cannon | 0 | 120 | 0.75 | |
 | Shield under one heavy cannon | 0 | 270 | 0.33 | |
 
