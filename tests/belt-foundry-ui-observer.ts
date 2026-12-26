@@ -97,6 +97,25 @@ const observe = {
       corps: Object.keys(view.corps).length,
     };
   },
+  /** Milliseconds for one picture, painted and all, with something and without it, turn and turn about. The middle of many. */
+  compare(toggle: (on: boolean) => void, rounds = 15, each = 4) {
+    const { scene, state } = game;
+    const pen = scene.el.getContext('2d')!;
+    const times: Record<'on' | 'off', number[]> = { on: [], off: [] };
+    for (let i = 0; i < rounds * 2; i++) {
+      toggle(!(i % 2));
+      const start = performance.now();
+      for (let k = 0; k < each; k++) {
+        scene.draw(state, start);
+        // Reading a point back waits until everything is painted.
+        pen.getImageData(0, 0, 1, 1);
+      }
+      times[i % 2 ? 'off' : 'on'].push((performance.now() - start) / each);
+    }
+    toggle(true);
+    const middle = (all: number[]) => +all.sort((a, b) => a - b)[all.length >> 1].toFixed(1);
+    return { with: middle(times.on), without: middle(times.off) };
+  },
   get view() {
     return game.view;
   },
@@ -195,6 +214,18 @@ const observe = {
   get focus() {
     const { focus } = game.state;
     return focus?.kind === 'ship' ? focus : undefined;
+  },
+  /** Where a place of the belt is on the screen. */
+  place(p: Cell) {
+    return screen('map', game.scene.cam.project(p));
+  },
+  /** Puts a place of the belt in the middle, at so many pixels a cell. */
+  lookAtPlace({ x, y }: Cell, px: number) {
+    const { cam } = game.scene;
+    game.state.follow = false;
+    cam.center = { x, y };
+    cam.scale = px / CELL;
+    game.scene.draw(game.state, performance.now());
   },
   /** Puts a ship in the middle, or the own one, at so many pixels a cell. */
   lookAt(id: number | undefined, px: number) {

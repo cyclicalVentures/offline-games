@@ -10,6 +10,10 @@ import { roll } from './gunfire';
  * point inwards, and bolts that are jagged. Beams and tracers are straight, shells are short and blunt, shields are arcs.
  */
 const tau = Math.PI * 2;
+/** For words beside it. */
+export const rose = '#ffb4e4';
+/** From this radius of the danger ring on, in points, there is room for words in it and for bolts as they are. */
+export const WORDS = 70;
 const hot = '#ff6bc8',
   deep = '#8a3df0',
   white = '#fff8ff';
@@ -78,7 +82,7 @@ function put(c: Pen, layer: HTMLCanvasElement, at: Cell, r: number, tick = 0, ti
   c.restore();
 }
 /** The disc never gets smaller than this, so that the middle of the map is always found. */
-const LEAST = 9;
+export const LEAST = 9;
 /** `r` is the radius of the glowing disc in points. Bolts are drawn on it, and the core after them, so that they come out of it. */
 export function drawDisc(c: Pen, at: Cell, r: number, tick: number) {
   const { glow, outer, inner } = pictures(),
