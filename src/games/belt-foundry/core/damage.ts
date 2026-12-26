@@ -1,5 +1,6 @@
 import { CELL, MAX_NAME, bomOf, cellsOf, cosine, headingTo, pieces, pivotOf, sine, toWorld, type Cell } from '../shared';
 import { bag, pour, total } from './bag';
+import { settingOf } from './changeover';
 import { letGo } from './crew';
 import { record } from './events';
 import {
@@ -70,7 +71,7 @@ function shatter(state: State, hull: Hull, part: Part, at: Cell) {
     // Its plan stays, so the bots put it back when the materials are aboard.
     const plan = newGhost(part.id, asPlaced(part), true);
     plan.priority = part.priority;
-    if (part.fab) plan.fab = { good: part.fab.good, limit: part.fab.limit };
+    if (part.fab) plan.fab = settingOf(part.fab);
     if (part.allow) plan.allow = [...part.allow];
     hull.ghosts.unshift(plan);
   }

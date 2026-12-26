@@ -576,10 +576,13 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims): OwnMod
     view.output = toStock(out);
   }
   if (part.fab) {
-    const { good, limit, left, recent } = part.fab;
+    const { good, limit, left, recent, set, until } = part.fab;
     const batch = BATCHES[good ?? -1] ?? null;
     view.fab = {
       good: good === null ? null : (GOODS[good] as MadeGood),
+      set: set === null ? null : (GOODS[set] as MadeGood),
+      tier: def.fab!.tier,
+      changing: until && until > state.tick ? { until } : null,
       limit,
       have: good === null ? 0 : haveOf(state, hull, good),
       batch: batch && left ? progress(state, Math.max(0, batch.ticks - left), batch.ticks, +operating(state, part)) : null,

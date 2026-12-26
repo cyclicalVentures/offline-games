@@ -20,6 +20,8 @@ export const FORMER_BATCHES: { until: number; inputs: Partial<Record<MadeGood, S
 export function openOlder(state: State, rules: number) {
   addGoods(state);
   if (rules > FORMER_BATCHES.until) return;
+  // Changing a recipe took no time. Every fabricator is set up for the one it has.
+  for (const { parts } of state.hulls) for (const { fab } of parts) if (fab) fab.set = fab.good;
   for (const [good, inputs] of Object.entries(FORMER_BATCHES.inputs))
     for (const { parts } of state.hulls)
       for (const { fab } of parts) if (fab?.left && fab.good === indexOf[good as MadeGood]) fab.inside = bag(inputs);

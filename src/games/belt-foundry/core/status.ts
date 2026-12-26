@@ -88,6 +88,8 @@ export function statusOf(state: State, hull: Hull, part: Part, claims: Claims): 
     const { limit, left } = part.fab;
     if (recipe === null) blockers.push({ code: 'noRecipe' });
     else if (left) busy = true;
+    // It is being set up, and until then it lacks nothing.
+    else if (part.fab.until && part.fab.until > state.tick) busy = false;
     else {
       const have = haveOf(state, hull, recipe);
       if (limit !== null && have >= limit) quiet.push({ code: 'stockTarget', good: GOODS[recipe], have, limit });

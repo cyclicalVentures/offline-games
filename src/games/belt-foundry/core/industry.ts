@@ -66,6 +66,10 @@ function runFab(state: State, hull: Hull, part: Part) {
     fab.recent.push(0);
     fab.recent.shift();
   }
+  if (fab.until) {
+    if (state.tick < fab.until) return;
+    delete fab.until;
+  }
   if (!working(part)) return;
   const batch = BATCHES[fab.good ?? -1];
   if (!batch) return;

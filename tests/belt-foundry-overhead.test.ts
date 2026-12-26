@@ -179,6 +179,9 @@ describe('room mechanisms', () => {
     for (const type of ['fab1', 'fab2', 'fab3'] as const) {
       const fab: NonNullable<OwnModuleView['fab']> = {
         good: 'steel',
+        set: 'steel',
+        tier: 1,
+        changing: null,
         batch: progress,
         limit: null,
         have: 0,

@@ -35,14 +35,14 @@ export function furnish(v: View) {
       { code: 'noMaterial', good: 'iron', have: 2, need: 6, supply: 'none' },
       { code: 'noEnergy', stored: 10, need: 60, supply: 'coming' },
     ),
-    fab: { good: 'steel', limit: 20, have: 12, batch: { done: 0.4, at: 0, pace: 0 }, rate: 18, bestRate: 60 },
+    fab: { good: 'steel', set: 'steel', tier: 1, changing: null, limit: 20, have: 12, batch: { done: 0.4, at: 0, pace: 0 }, rate: 18, bestRate: 60 },
     input: { stock: { iron: 2, carbon: 4 }, want: { iron: 12, carbon: 4 }, incoming: {} },
     output: { steel: 6 },
   });
-  add('fab2', { status: trouble('blocked', { code: 'noRecipe' }), fab: { good: null, limit: 20, have: 0, batch: null, rate: 0, bestRate: 0 } });
+  add('fab2', { status: trouble('blocked', { code: 'noRecipe' }), fab: { good: null, set: null, tier: 2, changing: null, limit: 20, have: 0, batch: null, rate: 0, bestRate: 0 } });
   add('fab3', {
     status: trouble('ready', { code: 'stockTarget', good: 'steel', have: 20, limit: 20 }),
-    fab: { good: 'steel', limit: 20, have: 20, batch: null, rate: 0, bestRate: 60 },
+    fab: { good: 'steel', set: 'steel', tier: 3, changing: null, limit: 20, have: 20, batch: null, rate: 0, bestRate: 60 },
     input: { stock: { iron: 6 }, want: { iron: 12, carbon: 4 }, incoming: { iron: 4 } },
   });
   const drill = s.modules[ids.drill!] ?? undefined;

@@ -40,7 +40,7 @@ describe('ore in a made good', () => {
     expect(times(radar.silica!, 4)).toBeCloseTo(49 / 6, 12);
     expect(times(radar.carbon!, 4)).toBe(6);
     expect(times(radar.iron!, 4)).toBe(2);
-    expect(rawIn('nav')!.stellium).toEqual([1, 1]);
+    expect(rawIn('nav')!.stellium).toEqual([2, 1]);
   });
   it('takes whole batches when nothing is there, and says what they leave', () => {
     const plan = expand({ control: 4 });

@@ -76,7 +76,7 @@ describe('another recipe', () => {
     ({
       type: 'fab1', x: 0, y: 0, rot: 0, health: 100, on: true, priority: 'medium',
       status: { state: 'ready', blockers: [] },
-      fab: { good: 'steel', limit: null, have: 0, batch: null, rate: 0, bestRate: 60, ...(until ? { changing: { until } } : {}) },
+      fab: { good: 'steel', set: 'steel', tier: 1, limit: null, have: 0, batch: null, rate: 0, bestRate: 60, changing: until ? { until } : null },
     }) as OwnModuleView;
   const ship = +Object.keys(v.ships)[0];
   it('shows on the map how long the fabricator gets ready, and nothing afterwards', () => {

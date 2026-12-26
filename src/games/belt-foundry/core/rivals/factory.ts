@@ -6,9 +6,11 @@ import {
   RECIPES,
   addStock,
   bomOf,
+  changeTime,
   expand,
   inspect,
   isProject,
+  ticks,
   units,
   type Command,
   type DesignPart,
@@ -50,7 +52,10 @@ function turnedAway({ view, mind, stock, soon, wants, whole, slots }: Survey, go
   return stock[good] >= 20 && slots < (wants[good] ? 4 : 6);
 }
 
-/** Gives every fabricator the most useful thing it has the ingredients for. */
+/**
+ * Gives every fabricator the most useful thing it has the ingredients for. Where another recipe takes time to set up, it
+ * stays with the one it has as long as that is of use, and changes only for work that is worth the wait.
+ */
 export function recipes(s: Survey): Command[] {
   const { ship, id, stock, steps } = s;
   const list: Command[] = [];
@@ -60,26 +65,32 @@ export function recipes(s: Survey): Command[] {
   const free = { ...stock };
   const working: Partial<Record<MadeGood, number>> = {};
   const idle = fabs.filter(({ fab }) => {
-    // A running batch is never thrown away.
-    if (!fab.batch || !fab.good) return true;
+    // A running batch is never thrown away, nor is the time that went into setting it up.
+    if (!fab.good || !(fab.batch || fab.changing)) return true;
     working[fab.good] = (working[fab.good] ?? 0) + 1;
+    if (!fab.batch) addStock(free, RECIPES[fab.good].inputs, -1);
     return false;
   });
   const plans = [...bills(steps)].map(({ all, before }) => ({ before, batches: expand(all, stock).batches }));
   for (const { module, fab, tier } of idle) {
     let pick: { good: MadeGood; batches: number } | null = null;
+    const wait = (good: MadeGood) => changeTime(fab, good);
     for (const { before, batches } of plans) {
-      for (let i = MADE.length - 1; i >= 0 && !pick; i--) {
-        const good = MADE[i];
-        const recipe = RECIPES[good];
-        const left = batches[good] ?? 0;
-        if (recipe.tier > tier || left <= (working[good] ?? 0)) continue;
-        const ready = (Object.entries(recipe.inputs) as [Good, number][]).every(
-          ([g, n]) => free[g] - (before[g] ?? 0) >= n,
-        );
-        if (ready) pick = { good, batches: left };
-      }
-      if (pick) break;
+      const useful = MADE.filter((good) => {
+        const { tier: least, inputs, seconds } = RECIPES[good];
+        const left = (batches[good] ?? 0) - (working[good] ?? 0);
+        if (least > tier || left <= 0) return false;
+        const ready = Math.min(...(Object.entries(inputs) as [Good, number][]).map(([g, n]) => Math.floor((free[g] - (before[g] ?? 0)) / n)));
+        if (ready <= 0) return false;
+        const others = fabs.some((o) => o.module !== module && o.tier >= least && changeTime(o.fab, good) < wait(good));
+        return !others || Math.min(left, ready) * ticks(seconds) >= wait(good);
+      }).reverse();
+      if (!useful.length) continue;
+      const [first] = useful;
+      const stay = fab.set && useful.includes(fab.set) && wait(first) && (RECIPES[first].tier < tier || RECIPES[fab.set].tier === tier);
+      const good = stay ? fab.set! : first;
+      pick = { good, batches: batches[good]! };
+      break;
     }
     if (!pick) {
       // Nothing it could finish now. Parts that wait in it are of more use to another machine.

@@ -238,6 +238,7 @@ export function sip(state: State, hull: Hull, part: Part, perSecond: number): bo
 export const newFab = (good: number | null = null, limit: number | null = null): Fab => ({
   good,
   limit,
+  set: good,
   left: 0,
   recent: Array(12).fill(0),
 });

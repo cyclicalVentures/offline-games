@@ -1,4 +1,4 @@
-import { CREDIT } from './units';
+import { CREDIT, TICK_RATE } from './units';
 
 export const RAW = ['iron', 'copper', 'silica', 'ice', 'carbon', 'stellium'] as const;
 /**
@@ -30,6 +30,15 @@ export type Stock = Partial<Record<Good, number>>;
 
 /** Which fabricator a recipe needs at least. Higher ones run every lower recipe too. */
 export type Tier = 1 | 2 | 3;
+
+/** Seconds it takes to set up a fabricator of each kind for another recipe. */
+export const CHANGE: Readonly<Record<Tier, number>> = { 1: 0, 2: 10, 3: 30 };
+/**
+ * Ticks before a fabricator can begin with a good, if that is chosen now. Nothing for its first one, and nothing for the one
+ * it is set up for: a change to that one which is under way goes on as it is. Host, screens and rivals all ask this.
+ */
+export const changeTime = <G>({ tier, set }: { tier: Tier; set: G | null }, good: G | null): number =>
+  set === null || good === null || good === set ? 0 : CHANGE[tier] * TICK_RATE;
 
 export interface Recipe {
   good: MadeGood;

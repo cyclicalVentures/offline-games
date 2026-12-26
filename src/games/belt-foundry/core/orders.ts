@@ -9,6 +9,7 @@ import {
   type RejectCode,
 } from '../shared';
 import { complete } from './adrift';
+import { choose } from './changeover';
 import { BATCHES, KINDS, bag, indexOf, pour, total, type Bag } from './bag';
 import { atStation, reservedFor } from './building';
 import { claimsOf, freeAboard, neighbours, sources, stationBy } from './claims';
@@ -127,11 +128,18 @@ export function perform(state: State, seat: number, command: Command): Answer {
       if (!fab) return no('wrongModule');
       const good = command.good === null ? null : indexOf[command.good];
       if (good !== null && BATCHES[good]!.tier > fab.tier) return no('wrongFab');
-      if (ghost) ghost.fab = { good, limit: command.limit };
+      if (ghost) {
+        // Nothing is set up before it is built, but one that was shot away stays as it was.
+        if ((ghost.fab?.set ?? null) === null) ghost.fab = { good, limit: command.limit };
+        else {
+          choose(state, fab.tier, ghost.fab!, good);
+          ghost.fab!.limit = command.limit;
+        }
+      }
       if (part?.fab) {
         if (part.fab.good !== good) {
           cancelBatch(part);
-          part.fab.good = good;
+          choose(state, fab.tier, part.fab, good);
           part.fab.recent = part.fab.recent.map(() => 0);
           // Bots that bring something it no longer needs turn round at once.
           for (const bot of corp.bots) {

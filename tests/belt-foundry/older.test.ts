@@ -8,7 +8,7 @@ import { cancelBatch, insideOf } from '../../src/games/belt-foundry/core/industr
 import { upgrade } from '../../src/games/belt-foundry/core/match';
 import { FORMER_BATCHES } from '../../src/games/belt-foundry/core/older';
 import { RULES_VERSION } from '../../src/games/belt-foundry/core/rules';
-import type { Hull, Part, State } from '../../src/games/belt-foundry/core/state';
+import type { Fab, Hull, Part, State } from '../../src/games/belt-foundry/core/state';
 import { put } from '../../src/games/belt-foundry/core/store';
 import { Authority } from '../../src/games/belt-foundry/net/authority';
 import { MemoryStore, type Checkpoint, type Slot } from '../../src/games/belt-foundry/net/store';
@@ -93,6 +93,13 @@ it('gives a match from before a good existed a place for it, with nothing in it,
   // It has stations now in place of the depot, see older-save.test.ts.
   upgrade(was);
   shorten(was, kinds);
+  // Every fabricator counts as set up for the recipe it has.
+  for (const { parts } of copy.hulls)
+    for (const { fab } of parts)
+      if (fab) {
+        expect(fab.set).toBe(fab.good);
+        delete (fab as Partial<Fab>).set;
+      }
   expect(hashOf(copy)).toBe(hashOf(was));
   // Traders have a price in mind, nobody has or owes a unit of it.
   for (const [path, list] of Object.entries(cut))

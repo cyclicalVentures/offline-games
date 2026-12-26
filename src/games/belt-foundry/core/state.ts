@@ -13,6 +13,7 @@ import type {
   Stance,
   Task,
   Tick,
+  Tier,
   Unfilled,
 } from '../shared';
 import type { Bag } from './bag';
@@ -113,6 +114,8 @@ export interface Corp {
   nextTransfer: number;
   transfers: Transfer[];
   bots: Bot[];
+  /** Fabricators it took apart a moment ago, see `takenApart`. */
+  apart?: { tier: Tier; set: number; until?: Tick; gone: Tick }[];
   /** When each request still waiting for a bot first appeared. */
   waits: Record<string, Tick>;
   /** One string per row of fog tiles. */
@@ -287,6 +290,10 @@ export interface Part {
 export interface Fab {
   good: number | null;
   limit: number | null;
+  /** What it is set up for, also while it has no recipe. */
+  set: number | null;
+  /** It is still being set up for that, and makes nothing before then. */
+  until?: Tick;
   /** Ticks left on the running batch, or 0. Its ingredients are inside. */
   left: number;
   /** Those ingredients, when the batch began in an earlier version with another recipe. */
@@ -308,7 +315,7 @@ export interface Ghost {
   lost: boolean;
   /** Settings of the module it replaces, or that were chosen in advance. */
   priority: Priority;
-  fab: { good: number | null; limit: number | null } | null;
+  fab: { good: number | null; limit: number | null; set?: number | null; until?: Tick } | null;
   allow: number[] | null;
 }
 
