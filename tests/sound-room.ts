@@ -8,7 +8,7 @@ import { vi } from 'vitest';
 import { modulate } from '../src/modem/modulator';
 import { DEFAULT_PARAMS, frameDurationSec, type WireMode } from '../src/modem/params';
 import { RateReceiver } from '../src/modem/rate-receiver';
-import type { Link } from '../src/net/link';
+import type { Air } from '../src/transport/wifi/acoustic';
 import { makeCode, newId } from '../src/transport/wifi/signaling.js';
 import type { PeerSession } from '../src/transport/wifi/peer';
 import type { PairCode } from '../src/transport/wifi/signaling';
@@ -48,11 +48,9 @@ export class Room {
 }
 
 /** One phone's speaker and microphone. */
-export class Speaker implements Link {
-  readonly numChannels = 1;
-  readonly mtu = 255;
+export class Speaker implements Air {
   readonly delay: number;
-  onFrame: Link['onFrame'] = null;
+  onFrame: Air['onFrame'] = null;
   open = false;
   private deaf: [number, number] = [-1e9, -1e9];
   private listener?: RateReceiver;
@@ -85,7 +83,10 @@ export class Speaker implements Link {
     };
     this.openedAt = Date.now();
     this.blocks = 0;
-    this.timer = setInterval(() => this.hearBlock(), (block * 1000) / rate);
+    // The fake clock only knows whole milliseconds, so count samples instead of ticks.
+    this.timer = setInterval(() => {
+      while (this.openedAt + ((this.blocks + 1) * block * 1000) / rate <= Date.now()) this.hearBlock();
+    }, 10);
   }
   stop() {
     this.open = false;
@@ -101,15 +102,16 @@ export class Speaker implements Link {
   private audible(s: Sound) {
     return s.from !== this && (this.room.options.hears?.(s.from, this) ?? true);
   }
-  isBusy() {
+  loud() {
+    if (this.listener) return this.listener.active.bandPower > 6 * this.listener.active.noiseFloor;
     const now = Date.now();
     return this.room.sounds.some((s) => this.audible(s) && now > s.start + 60 && now < s.end + 40);
   }
-  receiving() {
-    if (this.listener) return this.listener.active.receiveState !== 'search';
+  arriving() {
+    if (this.listener) return this.listener.active.receiveState === 'payload';
     const now = Date.now();
     return this.room.sounds.some(
-      (s) => this.audible(s) && now > s.start + 300 && now < s.end + 60 && this.deaf[1] < s.start + 150,
+      (s) => this.audible(s) && now > s.start + 400 && now < s.end + 60 && this.deaf[1] < s.start + 150,
     );
   }
   async send(
@@ -237,6 +239,13 @@ export const facts = (sdp: string) =>
     .sort()
     .join('|');
 
+/** Whether this is a description of that phone: the same secrets, and no address that it does not have. */
+function describes(copy: string, original: string) {
+  const [a, b] = [copy, original].map((sdp) => facts(sdp).split('|'));
+  const secrets = (lines: string[]) => lines.filter((l) => l.startsWith('a=')).join();
+  return secrets(a) === secrets(b) && a.some((l) => !l.startsWith('a=')) && a.every((l) => b.includes(l));
+}
+
 /** Stands in for the Wi-Fi: two peers link when each holds exactly what the other one made. */
 export class Network {
   up = true;
@@ -279,15 +288,13 @@ export class FakePeer {
   async acceptAnswer(packet: PairCode) {
     if (this.stage !== 'offer' || packet.id !== this.id) return;
     this.stage = 'connecting';
-    const theirs = facts(packet.description.sdp!);
     const other = this.net.peers.find((p) => {
       const own = p.pc.localDescription;
-      return own?.type === 'answer' && facts(own.sdp) === theirs;
+      return own?.type === 'answer' && describes(packet.description.sdp!, own.sdp);
     });
     setTimeout(() => {
-      const mine = facts(this.pc.localDescription!.sdp);
       if (!this.net.up || !other || other.stopped || this.stopped) return;
-      if (facts(other.offer!.description.sdp!) !== mine) return;
+      if (!describes(other.offer!.description.sdp!, this.pc.localDescription!.sdp)) return;
       this.other = other;
       other.other = this;
       for (const p of [this, other]) {

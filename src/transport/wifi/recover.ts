@@ -42,7 +42,7 @@ export interface RecoveryRequest {
   /** Ids of the phones to find. May change while this runs. */
   missing: () => readonly string[];
   options: PairOptions;
-  /** For the host: this phone said itself that it went to another app. Calling it is only noise, so wait for it. */
+  /** This phone said itself that it went to another app. It cannot hear anything, so only listen until it is back. */
   away?: (id: string) => boolean;
   signal: AbortSignal;
   step: (step: RecoveryStep) => void;
@@ -194,7 +194,7 @@ const linkMs = 10000;
 /** Seconds to rest after each attempt. Whoever is missing may have the game closed for minutes. */
 const hostRests = [1.2, 3, 5, 8, 12, 18, 25, 35, 45, 60],
   guestRests = [2.5, 3, 4, 5, 7, 10, 14, 18, 22, 26, 30, 30, 30, 30];
-/** How long the host listens without calling for phones that are in another app. */
+/** How long to listen in silence for phones that are in another app. */
 const quietMs = 10 * 60 * 1000;
 const between = (low: number, high: number) => low + Math.random() * (high - low);
 const words = {
@@ -535,15 +535,24 @@ class Search {
       (host) => this.step('sending', host, 0.6),
     );
     let next = 0,
+      quietFrom = 0,
       mine = '';
     for (this.attempt = 0; this.unfinished; ) {
       const hosts = this.wanted;
-      if (Date.now() >= next) {
+      const awake = hosts.filter((id) => !this.request.away?.(id));
+      if (!awake.length && !this.joining.size) {
+        quietFrom ||= Date.now();
+        if (Date.now() - quietFrom > quietMs) return this.fail();
+      } else if (quietFrom) {
+        quietFrom = 0;
+        if (awake.length) next = 0;
+      }
+      if (awake.length && Date.now() >= next) {
         if (this.attempt >= this.rests.length) return this.fail();
         // Several phones may be looking for the same host. Do not all speak at once.
         if (await this.turns.quiet(between(200, 900))) {
           const rest = this.rests[this.attempt++];
-          mine = hosts[(this.attempt - 1) % hosts.length];
+          mine = awake[(this.attempt - 1) % awake.length];
           this.step('sending', mine, 0.15);
           await this.turns.say(await hereMessage(this.me, mine), modeFor(undefined, this.attempt % 3 ? 0 : 1));
           next = Date.now() + 1000 * rest * between(0.85, 1.15);
@@ -551,8 +560,8 @@ class Search {
       }
       const joining = [...this.joining.keys()][0];
       if (joining) this.step('joining', joining, 0.85);
-      else this.step('listening', mine || hosts[0], 0.3);
-      const heard = await this.turns.hear(Math.min(300, Math.max(0, next - Date.now())));
+      else this.step('listening', awake.includes(mine) ? mine : hosts[0], awake.length ? 0.3 : 0);
+      const heard = await this.turns.hear(awake.length ? Math.min(300, Math.max(0, next - Date.now())) : 300);
       if (!heard) continue;
       if (await answers.answered(heard, hosts)) next = Date.now() + 5000;
       // Somebody else is being called. Leave room for that answer.

@@ -45,8 +45,15 @@ export function modeFor(snrDb: number | undefined, missed = 0): WireMode {
   return (snrDb ?? 0) >= clear ? '8psk-600' : 'qpsk-600';
 }
 
+/** What pairing needs from the microphone and the speaker. */
+export type Air = Pick<Link, 'send' | 'listen' | 'onFrame'> & {
+  /** A message is coming in. */
+  arriving(channel: number): boolean;
+  /** Somebody or something is making sound. */
+  loud(channel: number): boolean;
+};
 export interface Ear {
-  link: Link;
+  link: Air;
   close(): Promise<void>;
 }
 export type Listen = (signal: AbortSignal, interrupted: () => void, givesWay?: boolean) => Promise<Ear>;
@@ -86,7 +93,7 @@ export class Turns {
   private wake?: () => void;
   private lastEnd = 0;
   constructor(
-    private readonly link: Link,
+    private readonly link: Air,
     private readonly signal: AbortSignal,
   ) {
     link.onFrame = (data, _channel, _mode, reading) => {
@@ -97,9 +104,6 @@ export class Turns {
     };
     link.listen([0]);
     signal.addEventListener('abort', () => this.wake?.(), { once: true });
-  }
-  private get receiving() {
-    return !!this.link.receiving?.(0);
   }
   private async pause(ms: number) {
     this.signal.throwIfAborted();
@@ -121,7 +125,7 @@ export class Turns {
       const got = this.inbox.shift();
       if (got) return got;
       const left = until - Date.now();
-      if (left <= 0 && (!this.receiving || left < -longestMs)) return;
+      if (left <= 0 && (!this.link.arriving(0) || left < -longestMs)) return;
       await this.pause(left > 0 ? left : 40);
     }
   }
@@ -141,8 +145,8 @@ export class Turns {
     let since = Date.now();
     while (Date.now() - since < ms) {
       if (this.inbox.length) return false;
-      // Steady noise can look busy for a long time. A recognized message is always let through.
-      if (this.receiving || (this.link.isBusy(0) && Date.now() < limit)) since = Date.now();
+      // Other noise may go on for ever, but a message always ends.
+      if (this.link.arriving(0) || (this.link.loud(0) && Date.now() < limit)) since = Date.now();
       await this.pause(30);
     }
     return !this.inbox.length;
@@ -323,7 +327,7 @@ async function tellOlderGuest(
     for (let tries = 0; !heard; tries++) {
       if (tries === 4) return false;
       show(`Sending part ${i + 1} of ${parts.length}…`, 0.3 + (0.3 * i) / parts.length);
-      await turns.say(parts[i], modeFor(undefined, tries && 1));
+      await turns.say(parts[i], 'qpsk-600');
       heard = await turns.hearFor(olderMs, (h) => reading(h, i));
     }
     if (i < parts.length - 1) heard = undefined;
@@ -422,7 +426,8 @@ export async function answerBySound(
     listening();
   }
 }
-/** The first part of the reply doubles as the receipt for the older host's last part. */
+/** The first part of the reply doubles as the receipt for the older host's last part.
+ * Always in the mode that phone counts with: a slower one would run into its own repeats. */
 async function tellOlderHost(turns: Turns, mine: Prepared, id: string, show: Talk['show']) {
   const parts = fragments(mine.code, id, answer);
   for (const [i, part] of parts.entries()) {
@@ -430,12 +435,12 @@ async function tellOlderHost(turns: Turns, mine: Prepared, id: string, show: Tal
     for (let tries = 0; !received; tries++) {
       if (tries === 5) return;
       show(`Sending part ${i + 1} of ${parts.length}…`, 0.55 + (0.35 * i) / parts.length);
-      await turns.say(part, modeFor(undefined, tries && 1));
-      received = !!(await turns.hearFor(olderMs, ({ data }) => {
+      await turns.say(part, 'qpsk-600');
+      // Without our first part it asks again by itself after a while. Let it.
+      received = !!(await turns.hearFor(i ? olderMs : 6000, ({ data }) => {
         const m = parseFragment(data);
         if (m?.id !== id) return;
         if (m.kind === (answer | receipt) && m.index === i) return 1;
-        // It asks again with its last part, so our first one was lost.
         if (m.kind === offer && i === 0) return 0;
       }));
     }

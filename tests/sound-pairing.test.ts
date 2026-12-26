@@ -176,7 +176,8 @@ describe('finding a lost phone', () => {
     const [host, guest] = phones;
     const start = Date.now();
     await pass(both(host, guest));
-    expect(Date.now() - start).toBeLessThan(6000);
+    // Usually half of this. Both started at the same moment and may have spoken at once.
+    expect(Date.now() - start).toBeLessThan(9000);
     expect(host.found).toEqual([guest.id]);
     expect(guest.found).toEqual([host.id]);
     expect(phones.some((p) => p.open)).toBe(false);
@@ -363,18 +364,50 @@ describe('finding a lost phone', () => {
     })()]));
     expect(host.found).toEqual([other.id, guest.id]);
   });
-  it('does not keep the microphone open for ever for a phone in another app', async () => {
+  it('only listens for a host that went to another app, and answers its call', async () => {
     const { phones } = friends(['host', 'guest']);
     const [host, guest] = phones;
-    host.away = () => true;
-    const start = Date.now();
-    await pass(host.recover(true, [guest.id]));
-    expect(host.steps.at(-1)!.phase).toBe('failed');
-    expect(Date.now() - start).toBeGreaterThan(590000);
-    expect(Date.now() - start).toBeLessThan(620000);
-    expect(host.said).toHaveLength(0);
-    expect(host.open).toBe(false);
+    let away = true;
+    guest.away = () => away;
+    const searching = guest.recover(false, [host.id]);
+    await vi.advanceTimersByTimeAsync(400000);
+    expect(guest.said).toHaveLength(0);
+    expect(guest.open).toBe(true);
+    expect(guest.steps.at(-1)).toMatchObject({ phase: 'listening', phone: host.id, attempt: 1 });
+    // The host calls by itself on return. The guest only has to answer.
+    const back = Date.now();
+    await pass(Promise.all([searching, host.recover(true, [guest.id])]));
+    expect(Date.now() - back).toBeLessThan(5000);
+    expect(guest.said.map((s) => kindOf(s.frame))).toEqual([Kind.answer]);
+
+    // When it only says that it is back, the guest speaks up as usual.
+    guest.found.length = guest.steps.length = 0;
+    const life = new AbortController();
+    const again = guest.recover(false, [host.id], life.signal);
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(guest.said).toHaveLength(1);
+    away = false;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(guest.said.map((s) => kindOf(s.frame))).toEqual([Kind.answer, Kind.here]);
+    expect(guest.steps.at(-1)).toMatchObject({ attempt: 1 });
+    life.abort();
+    await pass(again, 1000);
   });
+  it.each([true, false])(
+    'does not keep the microphone open for ever for a phone in another app (host %s)',
+    async (isHost) => {
+      const { phones } = friends(['one', 'two']);
+      const [one, two] = phones;
+      one.away = () => true;
+      const start = Date.now();
+      await pass(one.recover(isHost, [two.id]));
+      expect(one.steps.at(-1)!.phase).toBe('failed');
+      expect(Date.now() - start).toBeGreaterThan(590000);
+      expect(Date.now() - start).toBeLessThan(620000);
+      expect(one.said).toHaveLength(0);
+      expect(one.open).toBe(false);
+    },
+  );
   it('waits for a tap, keeps out of the way of other sound and reports a refused microphone', async () => {
     const { phones } = friends(['host', 'guest']);
     const [host, guest] = phones;
