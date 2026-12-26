@@ -71,10 +71,10 @@ export class Workshop {
     paint(
       this.el,
       `<main class="menu-bg setup"><section class="window pad stack designs">
-      <div class="row"><h2>My designs</h2>${tool('home', 'Back', 'close')}</div>
+      <div class="row"><h2>My blueprints</h2>${tool('home', 'Back', 'close')}</div>
       <div class="stack scroll">${cards.join('') || '<p>Design a ship here, then build it in any match. Solo, as host or as guest.</p>'}</div>
       <div role="status">${esc(this.note)}</div>
-      <div class="actions">${button('newDesign', 'New design', 'plus', 'hot')}</div></section></main>`,
+      <div class="actions">${button('newDesign', 'New blueprint', 'plus', 'hot')}</div></section></main>`,
     );
   }
   private edit(design: Pick<Design, 'id' | 'name'> & Partial<Design>) {
@@ -101,8 +101,8 @@ export class Workshop {
     this.dismiss = window.setTimeout(() => (out.textContent = ''), 4100);
   }
   private sheet(e: Editor): SheetData | undefined {
-    if (this.panel === 'designs') return { title: 'Designs', body: this.shelf.html(e, true), wide: true };
-    if (this.panel === 'materials') return { title: 'Parts for this design', body: e.panel(), wide: true };
+    if (this.panel === 'designs') return { title: 'My blueprints', body: this.shelf.html(e, true), wide: true };
+    if (this.panel === 'materials') return { title: 'Parts for this blueprint', body: e.panel(), wide: true };
     if (this.panel === 'partInfo' && this.info)
       return {
         title: MODULES[this.info].name,
@@ -125,7 +125,7 @@ export class Workshop {
       this.note = '';
       if (key === 'newDesign') {
         const names = [...designs(), ...begun()].map((d) => d.name);
-        this.edit({ id: newId(), name: freeName('Design', names) });
+        this.edit({ id: newId(), name: freeName('Blueprint', names) });
         // An untouched design is worth keeping too: its place in the list is the way back to it.
         this.editor!.plan.save();
       } else if (key === 'openDesign') {

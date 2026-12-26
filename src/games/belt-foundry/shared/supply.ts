@@ -41,13 +41,15 @@ export interface Material {
  * The one table every build screen shows for a bill of materials. Needing 8 with
  * 3 available and 6 owned means 2 missing, and 3 to bring from somewhere else.
  */
-export function materialsFor(view: View, ship: ShipId, bill: Stock): Material[] {
-  const near = stockInReach(view, ship);
+export const materialsFor = (view: View, ship: ShipId, bill: Stock) =>
+  materials(bill, stockInReach(view, ship), view.me.owned);
+/** The same table for any goods in reach and any goods owned. */
+export function materials(bill: Stock, near: Stock, all: Stock): Material[] {
   return GOODS.filter((good) => bill[good]).map((good) => {
     const needed = bill[good]!;
-    const available = near[good] ?? 0;
+    const available = Math.max(0, near[good] ?? 0);
     // Goods in reach are always owned as well.
-    const owned = Math.max(available, view.me.owned[good] ?? 0);
+    const owned = Math.max(available, all[good] ?? 0);
     const missing = Math.max(0, needed - owned);
     return { good, needed, available, owned, missing, bring: Math.max(0, needed - available) - missing };
   });

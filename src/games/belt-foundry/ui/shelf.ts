@@ -60,7 +60,7 @@ export function cardAction(key: string, id: string, ask: (id: string) => void) {
       return 'Deleted.';
     case 'copyDesign': {
       const from = readDesign(id);
-      if (!from) return 'This design is gone.';
+      if (!from) return 'This blueprint is gone.';
       const names = designs().map((d) => d.name);
       return `Copied as “${writeDesign({ ...from, id: newId(), name: freeName(from.name, names) }).name}”.`;
     }
@@ -87,20 +87,20 @@ export class Shelf {
     return `<label class="design-name">Name<input name="designName" maxlength="${MAX_NAME}" autocomplete="off" value="${esc(this.name)}"></label>
       <div class="actions">${
         home
-          ? button('saveDesign', 'Save', 'save', 'go') + (mine ? button('saveNew', 'Save a copy', 'copy') : '')
-          : button('saveNew', 'Save this design', 'save', 'go') +
+          ? button('saveDesign', 'Save blueprint', 'save', 'go') + (mine ? button('saveNew', 'Save a copy', 'copy') : '')
+          : button('saveNew', 'Save blueprint', 'save', 'go') +
             (mine ? button('saveDesign', 'Replace “' + mine.name + '”', 'copy') : '')
       }</div>
       <div role="alert">${esc(this.problem)}</div>
       ${problem ? `<small>Not finished. ${esc(problem)} You can still save it.</small>` : ''}
-      <h3>Open a design</h3>
+      <h3>Open blueprint</h3>
       ${
         all
           .filter((d) => !home || d !== mine)
           .map((d) => card(d, this.asking === d.id))
-          .join('') || '<p>No other design saved yet.</p>'
+          .join('') || '<p>No other blueprint saved yet.</p>'
       }
-      <small>Designs stay on this phone. You can use them in every match.</small>`;
+      <small>Blueprints stay on this phone. You can use them in every match.</small>`;
   }
   /** Returns what to tell the player. Undefined means that the key is not for the shelf. */
   act(key: string, arg: string, e: Editor, home: boolean): { note: string; close?: boolean; open?: Design } | undefined {
@@ -120,7 +120,7 @@ export class Shelf {
       }
       if (key === 'openDesign') {
         const design = readDesign(arg);
-        return design ? { note: '', close: true, open: design } : { note: 'This design is gone.' };
+        return design ? { note: '', close: true, open: design } : { note: 'This blueprint is gone.' };
       }
       const note = cardAction(key, arg, (id) => (this.asking = id));
       return note === undefined ? undefined : { note };

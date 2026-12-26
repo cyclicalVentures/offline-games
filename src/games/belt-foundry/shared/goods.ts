@@ -159,3 +159,53 @@ export function expand(bill: Stock, onHand: Stock = {}): Expansion {
   for (const good of RAW) if (short(good)) raw[good] = short(good);
   return { raw, batches, machineSeconds };
 }
+
+/** What whole batches make beyond a bill and beyond what other batches use up. */
+export function leftovers(bill: Stock, { batches }: Expansion): Stock {
+  const left: Stock = {};
+  for (const good of MADE)
+    if (batches[good]) {
+      left[good] = (left[good] ?? 0) + batches[good]! * RECIPES[good].output;
+      addStock(left, RECIPES[good].inputs, -batches[good]!);
+    }
+  addStock(left, bill, -1);
+  return Object.fromEntries(MADE.flatMap((good) => (left[good]! > 0 ? [[good, left[good]!]] : [])));
+}
+
+/** An exact fraction in lowest terms. */
+export type Ratio = readonly [n: number, d: number];
+const ratio = (n: number, d: number): Ratio => {
+  let [a, b] = [n, d];
+  while (b) [a, b] = [b, a % b];
+  return [n / a, d / a];
+};
+export const times = ([n, d]: Ratio, k: number) => (n * k) / d;
+
+/**
+ * Mined units in one unit of a good, averaged over many batches and exact. Null when the recipes
+ * run in a circle or an ingredient cannot be had, so that nobody shows a number that means nothing.
+ */
+export function rawIn(
+  good: Good,
+  recipes: Partial<Record<Good, Pick<Recipe, 'inputs' | 'output'>>> = RECIPES,
+  above: readonly Good[] = [],
+): Partial<Record<RawGood, Ratio>> | null {
+  if (isRaw(good)) return { [good]: [1, 1] };
+  const recipe = recipes[good];
+  if (!recipe || !(recipe.output > 0) || above.includes(good)) return null;
+  const sum: Partial<Record<RawGood, Ratio>> = {};
+  for (const input of GOODS) {
+    const n = recipe.inputs[input];
+    if (!n) continue;
+    const part = rawIn(input, recipes, [...above, good]);
+    if (!part) return null;
+    for (const raw of RAW) {
+      const [a, b] = part[raw] ?? [0, 1];
+      if (!a) continue;
+      const [c, d] = sum[raw] ?? [0, 1];
+      const e = b * recipe.output;
+      sum[raw] = ratio(c * e + a * n * d, d * e);
+    }
+  }
+  return sum;
+}

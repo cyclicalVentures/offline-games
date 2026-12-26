@@ -298,6 +298,14 @@
 .bf .readings {
   font-size: var(--size-section);
 }
+.bf .readings {
+  gap: 4px 14px;
+}
+.bf .readings b {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
 .bf .readings:empty {
   display: none;
 }
@@ -594,7 +602,7 @@
 .bf .console.inspecting .stores {
   right: calc(var(--side) + var(--rightPad) + 5px);
 }
-.bf .console .stores > button {
+.bf .console .stores > [data-do='stores'] {
   flex: none;
   justify-content: flex-start;
   gap: 5px;
@@ -605,25 +613,32 @@
   color: var(--gold);
   font: 600 var(--size-body) / 1.1 var(--mono);
 }
-.bf .console .stores > button b {
+.bf .console .stores > [data-do='stores'] b {
   flex: 1;
   text-align: left;
 }
-.bf .console .stores > button svg:last-child {
+.bf .console .stores > [data-do='stores'] svg:last-child {
   width: 14px;
   transform: rotate(-90deg);
 }
-.bf .console .stores > button[aria-expanded='false'] svg:last-child {
+.bf .console .stores > [data-do='stores'][aria-expanded='false'] svg:last-child {
   transform: rotate(90deg);
 }
-.bf .stores .stock {
+.bf .console .stores .stock {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
   border-top: 1px solid var(--edge);
   scrollbar-width: none;
 }
-.bf .stores .stock > div {
+.bf .stores .stock > span {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -633,7 +648,7 @@
   width: 17px;
   height: 17px;
 }
-.bf .stores .stock span {
+.bf .stores .stock > span > span {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -647,9 +662,18 @@
 .bf .stores .short {
   display: none;
 }
+.bf .console.broad .stores {
+  display: none;
+}
 .bf .console .stores small {
-  flex: none;
-  padding: 2px 7px 3px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 5px 4px 7px;
+}
+.bf .console .stores small svg {
+  width: 13px;
+  height: 13px;
 }
 @media (max-width: 875px) {
   .bf .stores .short {
@@ -663,9 +687,138 @@
   .bf .console.inspecting .stores {
     display: none;
   }
-  .bf .console .stores .scope {
+  .bf .console .hud [data-do='resources'] span,
+  .bf .stores .scope {
     display: none;
   }
+}
+
+/* Every good there is, and the page about one. */
+.bf .goods {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(142px, 1fr));
+  gap: 4px;
+}
+.bf .console .goods button {
+  justify-content: flex-start;
+  gap: 7px;
+  padding: 3px 8px;
+  text-align: left;
+  line-height: 1.1;
+}
+.bf .goods button span {
+  flex: 1;
+}
+.bf .goods button b {
+  font: 600 var(--size-control) / 1 var(--mono);
+}
+.bf .console .goods .none {
+  background: #14232f;
+  border-color: #2b3f4e;
+  color: #9fb1bd;
+}
+.bf .console .none .packet {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+.bf .good-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.bf .console .good-head .packet {
+  width: 46px;
+  height: 46px;
+}
+.bf .good-head > div {
+  display: grid;
+  gap: 2px;
+}
+.bf .good-head b {
+  font-size: var(--size-section);
+}
+.bf .formula {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.bf .formula span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-family: var(--mono);
+}
+.bf .formula i {
+  color: var(--sub);
+  font-style: normal;
+}
+.bf .formula .marked b {
+  color: var(--gold);
+}
+.bf .formula > svg:not(.packet) {
+  color: var(--mint);
+  width: 17px;
+  height: 17px;
+}
+.bf .console .formula.made {
+  font-size: var(--size-section);
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: #0a1b2a;
+}
+.bf .console .formula.made .packet {
+  width: 30px;
+  height: 30px;
+}
+.bf .parts-of {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.bf .console .use {
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+}
+.bf .ore-cost {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--size-meta);
+}
+.bf .ore-cost :is(td, th) {
+  padding: 5px 3px;
+  text-align: right;
+  border-bottom: 1px solid var(--edge);
+}
+.bf .ore-cost thead th small {
+  display: block;
+}
+.bf .ore-cost tbody th {
+  text-align: left;
+  font-weight: 600;
+}
+.bf .ore-cost td {
+  font-family: var(--mono);
+}
+.bf .ore-cost tbody tr:last-child {
+  color: var(--gold);
+}
+.bf .rooms-with {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0 14px;
+  font-size: var(--size-meta);
+}
+.bf .rooms-with span {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--edge);
+}
+.bf .rooms-with b {
+  font-family: var(--mono);
 }
 
 /* Why the match stands still. In front of everything else, but the map stays in sight. */

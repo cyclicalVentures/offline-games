@@ -26,7 +26,7 @@ export const lessons = [
   ],
   [
     'Edit Ship',
-    'Stop the ship and choose Build. Drag a room or tap its name, then Place. Swipe to paint corridors and plating. Apply a connected design. You can save it on this phone and use it in every match.',
+    'Stop the ship and choose Build. Drag a room or tap its name, then Place. Swipe to paint corridors and plating. Apply a connected design. Save it as a blueprint to use it in every match.',
   ],
   [
     'Make parts',

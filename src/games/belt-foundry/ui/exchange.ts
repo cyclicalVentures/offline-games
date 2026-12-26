@@ -146,7 +146,7 @@ export class Exchange {
       }</div>`;
     return `<div class="row book-title"><h3>Order book</h3><span>Spread &nbsp;${bestAsk && bestBid ? fmt(bestAsk - bestBid) : '—'}</span></div>
       <div class="depth">${side(item.bids, false)}${side(item.asks, true)}</div>
-      <div class="more-depth">${button('recipe:' + item.id, 'Production chain', 'layers')}</div>`;
+      <div class="more-depth">${button('resource:' + item.id, 'What it is and how to make it', 'info')}</div>`;
   }
   history(item: Instrument) {
     const volume = item.book.volume;

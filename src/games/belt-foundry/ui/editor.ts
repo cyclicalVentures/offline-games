@@ -1,6 +1,5 @@
 import {
   BLUEPRINTS,
-  CELL,
   GRID_MIN,
   GRID_MAX,
   MODULES,
@@ -8,7 +7,7 @@ import {
   boundsOf,
   isProject,
   boxOf,
-  materialsFor,
+  materials,
   type Pose,
   type ModuleType,
   type OwnShipView,
@@ -37,32 +36,27 @@ import { brass, coral, box, line, mint, frost, lettering, deckFont } from './atl
 import { button, tool, esc } from './icons';
 import { botText, contents } from './presentation';
 import { paint } from './dom';
-import { bill, needs } from './parts';
+import { bill, budget, needs } from './parts';
 import { DRAFT, readDesign, sameRooms, type Design } from './designs';
 import { drawReach } from './reach';
-import { pathTo, span, thumbnail, tree } from './tree';
+import { effect, holds, operators, statRows } from './stats';
+import { pathTo, thumbnail, tree } from './tree';
 
 /** Folders of the parts list that are open. They stay open when the builder closes. */
 const opened = new Set<string>();
 /** Outside of a match nobody knows yet which parts the project will ask for. */
 const HOME = { project: { variant: 0, bom: BLUEPRINTS[0] } };
+/** What a room does, needs and withstands. Guns name what they do with steel, energy and operators at hand. */
 export function facts(t: ModuleType) {
   const d = MODULES[t];
-  const lines = [
-    d.w + ' × ' + d.h + ' cells',
-    d.mass + ' mass',
-    d.bots && d.bots + ' bots',
-    d.storage && d.storage.slots * d.storage.size + ' storage',
-    d.reactor && d.reactor.output + ' energy/s',
-    d.energy && d.energy.use + ' energy/s · ' + d.energy.store + ' capacity',
-    d.posts && d.posts.length + (d.posts.length === 1 ? ' operator' : ' operators'),
-    d.thrust && d.thrust.main + ' thrust',
-    d.drill && d.drill.range / CELL + ' cells reach',
-    d.sight && d.sight / CELL + ' cells sight',
-    span(t),
-    d.weapon?.steel && d.weapon.steel + ' steel per shot',
-  ];
-  return `<div class="line">${thumbnail(t)}<b>${lines.filter(Boolean).join(' · ')}</b></div><p>${esc(botText(d.about))}</p>`;
+  const gun = 'weapon' in d && d.weapon!.damage > 0;
+  return `<div class="line">${thumbnail(t)}<b class="does">${effect(t)}</b></div>
+    <dl class="stats">${statRows(t)
+      .map(([name, value]) => `<dt>${name}</dt><dd>${value}</dd>`)
+      .join('')}</dl>
+    ${gun ? '<small>DPS is damage a second with steel, energy and operators at hand.</small>' : ''}
+    ${operators(t) || holds(t) ? '<small>Other bots carry energy and goods to it. They are not counted as operators.</small>' : ''}
+    <p>${esc(botText(d.about))}</p>`;
 }
 
 export function initial(kind: Kind, s?: OwnShipView): Piece[] {
@@ -331,11 +325,16 @@ export class Editor {
       (t
         ? facts(t)
         : `<h3>${esc(plan.name)}</h3>
-      <div>${d.mass} mass · ${d.bots} bots · ${d.storage} storage · ${d.output} energy/s</div>
+      <dl class="stats"><dt>Power</dt><dd class="${d.output < d.demand ? 'coral' : ''}">Makes ${d.output}/s · uses up to ${d.demand}/s${this.pieces.some((p) => 'weapon' in MODULES[p.type] || 'shield' in MODULES[p.type]) ? ', and more in a fight' : ''}</dd>
+      <dt>Crew</dt><dd class="${d.bots < d.posts ? 'coral' : ''}">${d.bots} bots · ${d.posts} operators if everything works at once</dd>
+      <dt>Size</dt><dd>${d.mass} mass · ${d.storage} storage</dd></dl>
       ${this.kind === 'refit' ? `<p>${move.length} moved at no cost · ${remove.length} removed.</p>` : ''}
       ${remove.length ? `<p>Parts recovered · ${this.returns}<br>Parts and stock that won’t fit float beside the hull.</p>` : ''}
       `) +
-      (view ? bill(view, this.id, data, this.practice) : needs(data)) +
+      (view
+        ? bill(view, this.id, data, this.practice, budget(view, this.id, plan)[t ? 'spare' : 'funds']) +
+          (t && plan.change.add.length ? '<p>The rooms you already put on the grid are taken off first.</p>' : '')
+        : needs(data)) +
       (!view && (t ? isProject(t) : this.pieces.some((p) => isProject(p.type)))
         ? '<p>The warp modules take different parts in every match.</p>'
         : '') +
@@ -348,7 +347,9 @@ export class Editor {
   }
   get missing() {
     const { view } = this;
-    return view ? materialsFor(view, this.id, this.plan.cost(view)).reduce((sum, r) => sum + r.missing, 0) : 0;
+    if (!view) return 0;
+    const { near, all } = budget(view, this.id, this.plan).funds;
+    return materials(this.plan.cost(view), near, all).reduce((sum, r) => sum + r.missing, 0);
   }
   refresh(view = this.view, busy = false) {
     this.view = view;
@@ -357,10 +358,11 @@ export class Editor {
     const changed = !!(delta.move.length || delta.add.length || delta.remove.length);
     const issue = this.issue;
     this.el.firstElementChild!.classList.toggle('folded', this.folded);
-    const treeKey = [...opened, ghost?.type, view?.project.variant].join('/');
+    const spare = view && budget(view, this.id, plan).spare;
+    const treeKey = [...opened, ghost?.type, view?.project.variant, JSON.stringify(spare)].join('/');
     if (treeKey !== this.treeKey) {
       this.treeKey = treeKey;
-      paint(this.el.querySelector('aside')!, tree(view ?? HOME, opened, ghost?.type));
+      paint(this.el.querySelector('aside')!, tree(view ?? HOME, opened, ghost?.type, spare));
     }
     const missing = this.missing;
     const home = this.kind === 'design',
@@ -370,7 +372,7 @@ export class Editor {
       `${tool('fold', this.folded ? 'Show parts' : 'Hide parts', 'layers')}
       <div class="grow cut"><b>${this.kind === 'refit' ? 'Edit Ship · ' + esc(this.ship!.name) : home ? esc(plan.name) : this.kind === 'ship' ? 'New ship' : 'New station'}</b><small>${esc(home && !unsaved ? 'Saved on this phone' : plan.saved || (home ? 'Not saved yet' : 'Drag parts to the grid'))}</small></div>
       ${button('materials', missing ? missing + ' missing' : 'Parts', 'cargo', missing ? 'warn' : '')}
-      ${this.practice ? '' : tool('designs', home ? 'Name and designs' : 'Saved designs', 'design')}
+      ${this.practice ? '' : tool('designs', home ? 'Name and blueprints' : 'My blueprints', 'design')}
       ${this.ship && !this.ship.still && this.kind === 'refit' ? button('stop', 'Stop', 'pause', 'danger') : ''}${button('leaveGrid', 'Back', 'back')}${
         home
           ? button('apply', 'Save', 'save', 'hot', !unsaved || !!ghost)

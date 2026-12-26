@@ -46,14 +46,14 @@ export class Stores {
       ${icon(view.practice ? 'cargo' : 'cash')}<b>${esc(money)}</b>${icon('next')}</button>
       ${
         this.open
-          ? `<div class="stock" role="list" aria-label="Goods on your ships and in your depot">${
+          ? `<button type="button" class="stock" data-do="resources" aria-label="All resources">${
               rows
                 .map(
                   (g) =>
-                    `<div role="listitem" data-key="${g}">${badge(g)}<span class="full">${esc(GOOD_INFO[g].name)}</span><span class="short">${GOOD_INFO[g].ticker}</span><b>${owned[g]}</b></div>`,
+                    `<span data-key="${g}">${badge(g)}<span class="full">${esc(GOOD_INFO[g].name)}</span><span class="short">${GOOD_INFO[g].ticker}</span><b>${owned[g]}</b></span>`,
                 )
                 .join('') || '<small>Nothing yet</small>'
-            }</div><small class="scope">${view.practice ? 'On your ship' : 'Ships + depot'}</small>`
+            }<small><span class="scope">${view.practice ? 'On your ship' : 'Ships + depot'}</span>All${icon('next')}</small></button>`
           : ''
       }`;
   }

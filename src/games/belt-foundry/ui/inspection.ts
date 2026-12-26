@@ -7,6 +7,7 @@ import {
   MODULES,
   PACKET,
   RECIPES,
+  TICK_RATE,
   botAt,
   explain,
   progressAt,
@@ -27,6 +28,7 @@ import { hopeOf, quiet, type Hope } from './signs';
 import { contents, words } from './presentation';
 import { tabs, meter } from './widgets';
 import { facts } from './editor';
+import { batchEnergy, effect, power } from './stats';
 import { contains } from './plan';
 
 export const label = (g: Good) => badge(g) + esc(GOOD_INFO[g].name);
@@ -124,7 +126,7 @@ function factory(m: OwnModuleView, limit: number | null | undefined) {
     <select name="recipe" data-key="recipe-${g}"><option value="">No recipe</option>${choices.map((k) => `<option value="${k}" ${k === g ? 'selected' : ''}>${GOOD_INFO[k].name} · ${RECIPES[k].output} per batch</option>`).join('')}</select></label>
     ${
       g
-        ? `<p>${contents(RECIPES[g].inputs)} → ${RECIPES[g].output} ${GOOD_INFO[g].name} in ${RECIPES[g].seconds}s</p>
+        ? `<p>${contents(RECIPES[g].inputs)} → ${RECIPES[g].output} ${GOOD_INFO[g].name} in ${RECIPES[g].seconds}s · ${batchEnergy(m.type, g)} energy</p>
     <label class="stack">${target === null ? 'No stock limit · ' + GOOD_INFO[g].name : 'Stop producing when ship has ' + (Number.isInteger(target) ? target : '…') + ' ' + GOOD_INFO[g].name.toLowerCase()}
       <input name="limit" type="number" min="1" max="100000" inputmode="numeric" placeholder="Unlimited" value="${target ?? ''}"></label>
     <div class="actions">${button('limit', 'Set target', undefined, 'go', !Number.isInteger(target) || !target || target < 1 || target > 100000)}${button('unlimited', 'Unlimited', undefined, f.limit === null ? 'active' : '')}</div>
@@ -162,6 +164,7 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
   const { staff, energy, input, output, fab } = m;
   const d = MODULES[m.type];
   const passive = !d.floor && !d.energy;
+  const does = effect(m.type);
   const percent = fab?.batch ? Math.floor(progressAt(fab.batch, v.tick) * 100) : 0;
   const workers = Object.entries(v.bots).filter(([, b]) =>
     [b.from, b.to].some(
@@ -175,8 +178,10 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
   return `${status(m, ship?.own ? ship : undefined)}
     ${off ? '<p>Switch on a reactor to restore power.</p>' : ''}
     <div class="wrap readings">
-    ${staff ? `<b>${staff.have}/${staff.need} staffed</b>${staff.coming ? ` · ${staff.coming} coming` : ''}` : ''}
-    ${energy ? `<b>${badge('energy')}${energy.stored}/${energy.capacity}</b>${energy.incoming ? ' +' + energy.incoming + ' inbound' : ''}` : ''}
+    ${does && ('weapon' in d || 'shield' in d) ? `<b class="does">${does}</b>` : ''}
+    ${staff ? `<span><b>${icon('bot')}${staff.have}/${staff.need} staffed</b>${staff.coming ? ` · ${staff.coming} coming` : ''}</span>` : passive ? '' : '<span>No operator needed</span>'}
+    ${energy ? `<span><b>${badge('energy')}${energy.stored}/${energy.capacity}</b> ${power(m.type, true)}${energy.incoming ? ' · ' + energy.incoming + ' coming' : ''}</span>` : ''}
+    ${m.ready && m.ready > v.tick ? `<span>Reloads in ${fmt((m.ready - v.tick) / TICK_RATE)} s</span>` : ''}
     ${m.health < 100 ? `<b class="coral">${m.health}% intact</b>` : ''}</div>
     ${m.lacks ? '<p>Auto repair needs ' + contents(m.lacks) + '</p>' : ''}
     ${m.moveTo || m.leaving ? '<small>Waiting to ' + (m.leaving ? 'deconstruct' : 'relocate') + '</small>' : ''}
@@ -229,18 +234,5 @@ export function systems(s: OwnShipView) {
           `<button class="row" data-do="module:${id}"><span>${MODULES[m.type].name}</span><span class="${m.status.blockers.length ? tone(m.status.blockers[0]) : 'mint'}">${m.status.blockers.length ? esc(roomReason(m, m.status.blockers[0], s).label) : words(m.status.state)}</span></button>`,
       )
       .join('')}`;
-}
-export function production(g: Good) {
-  const recipe = Object.values(RECIPES).find((r) => r.good === g);
-  return (
-    (recipe
-      ? `<p>Fabricator ${['', 'I', 'II', 'III'][recipe.tier]} or higher · ${recipe.output} per ${recipe.seconds} seconds</p>${stocks(recipe.inputs)}`
-      : '<p>Mine from rock, then bring loose pieces through an airlock.</p>') +
-    '<h3>Used for</h3>' +
-    Object.values(RECIPES)
-      .filter((r) => r.inputs[g])
-      .map((r) => button('recipe:' + r.good, GOOD_INFO[r.good].name))
-      .join('')
-  );
 }
 export const cells = (n: number) => fmt(n / CELL) + ' cells';

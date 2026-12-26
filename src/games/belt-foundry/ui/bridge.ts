@@ -25,6 +25,9 @@ import {
   type OwnShipView,
   type Pose,
   type OrderKind,
+  isGood,
+  isRaw,
+  RECIPES,
 } from '../shared';
 import { button, esc, fmt, icon, tool } from './icons';
 import { stockKinds, badge } from './atlas';
@@ -45,7 +48,6 @@ import {
   plannedRoom,
   systems,
   stocks,
-  production,
 } from './inspection';
 import { holdCard, holdOf, roster } from './hold';
 import { Lesson, nextBatch } from './lesson';
@@ -54,6 +56,7 @@ import { bill, outstanding } from './parts';
 import { nearbySite, type Kind } from './plan';
 import { Stores } from './stores';
 import { Shelf } from './shelf';
+import { goodPage, goodsList } from './goods';
 
 const select = (id: number): Picked => ({ kind: 'ship', id });
 
@@ -75,7 +78,8 @@ export class Bridge {
   private eject: { good: Good; amount: number } = { good: 'steel', amount: 1 };
   private mission?: Lesson;
   private contact?: Contact;
-  private recipe: Good = 'steel';
+  private resource: Good = 'steel';
+  private craft = 1;
   private info?: ModuleType;
   private allowed: Good[] = [];
   private limit?: number | null;
@@ -205,6 +209,7 @@ export class Bridge {
         const m = this.market;
         if (t.name === 'name') this.rename = t.value;
         this.shelf.input(t.name, t.value);
+        if (t.name === 'craft') this.craft = Math.min(999, Math.max(1, Math.floor(t.valueAsNumber) || 1));
         if (t.name === 'limit') this.limit = t.valueAsNumber;
         if (t.name === 'discard') this.eject.amount = t.valueAsNumber;
         if (t.name === 'amount') this.haul.n = Number(t.value);
@@ -684,10 +689,13 @@ export class Bridge {
     } else if (key === 'draw') send({ type: 'offerDraw', on: !v.corps[v.seat].offersDraw });
     else if (key === 'expandDepot') send({ type: 'expandDepot' });
     else if (key === 'short') this.enterMarket(arg as Good, +n);
-    else if (key === 'recipe') {
-      this.recipe = arg as Good;
-      this.panel = 'recipe';
-    } else if (key === 'menu' || key === 'race' || key === 'alerts' || key === 'result') {
+    else if (key === 'resource' && isGood(arg)) {
+      this.resource = arg;
+      this.craft = isRaw(arg) ? 1 : RECIPES[arg].output;
+      this.panel = key;
+      this.scrollKey = '';
+    } else if (key === 'resources') this.panel = key;
+    else if (key === 'menu' || key === 'race' || key === 'alerts' || key === 'result') {
       this.panel = key;
       if (key === 'alerts') this.lastAlert = Math.max(0, ...Object.keys(v.feed).map(Number));
     } else if (this.trading) this.trade(key, arg);
@@ -999,7 +1007,7 @@ export class Bridge {
       ${link === 'lost' || link === 'reconnecting' || link === 'unpaired' ? button('pair', 'Pair again', 'link') : ''}
       ${session.link.problem ? '<p class="coral">' + esc(session.link.problem) + '</p>' : ''}
       ${reliefTime(v) ? '<p>Replacement ship due in your starting zone in ' + reliefTime(v) + '.</p>' : ''}
-      ${button('race', 'How to win', 'project')}${button('alerts', 'Alerts', 'bell')}
+      ${button('race', 'How to win', 'project')}${button('resources', 'Resources', 'cargo')}${button('alerts', 'Alerts', 'bell')}
       ${!result && !v.practice ? `${button('draw', me.offersDraw ? 'Withdraw draw' : 'Offer draw')}${button('concede', 'Concede', 'clear', 'danger')}` : ''}
       ${button('save', 'Save now', 'save')}<small>${displayTime(v.tick)} played · saved at ${displayTime(session.savedTick)}</small>
       ${session.pending.map((e) => '<small>#' + e.seq + ' · ' + words(e.command.type) + ' · Awaiting host</small>').join('')}`,
@@ -1025,7 +1033,21 @@ export class Bridge {
       };
     if (this.panel === 'digits')
       return { title: words(m.field), body: `<output>${esc(m.digits)}</output>${m.keypad()}` };
-    if (this.panel === 'recipe') return { title: GOOD_INFO[this.recipe].name, body: production(this.recipe) };
+    if (this.panel === 'resources')
+      return {
+        title: 'Resources',
+        body: goodsList(v) + '<small>Everything free to use on your ships, in the depot and with your bots. Tap one to see what it is.</small>',
+        wide: true,
+      };
+    if (this.panel === 'resource')
+      return {
+        title: GOOD_INFO[this.resource].name,
+        body: goodPage(v, this.resource, this.craft),
+        foot:
+          button('resources', 'All resources', 'back') +
+          (v.practice || this.editor ? '' : button('short:' + this.resource + ':1', 'Buy at depot…', 'trade')),
+        wide: true,
+      };
     if (this.panel === 'portfolio')
       return {
         title: 'Depot account',
@@ -1053,7 +1075,7 @@ export class Bridge {
         }
         break;
       case 'designs':
-        if (this.editor) return { title: 'Saved designs', body: this.shelf.html(this.editor, false), wide: true };
+        if (this.editor) return { title: 'My blueprints', body: this.shelf.html(this.editor, false), wide: true };
         break;
       case 'ships':
         return {
@@ -1246,7 +1268,7 @@ export class Bridge {
       ${s ? `<button class="vessel" data-do="ships">${icon('ship')}<span class="cut">${esc(s.name)}</span>${icon('next')}</button>` : ''}
       ${s && (!v.practice || this.mission?.phase === 'done') ? '<button class="new-ship" aria-label="New Ship" data-do="newShip">' + icon('plus') + '<span>New Ship</span></button>' : ''}
       <span class="grow"></span>
-      ${!v.practice ? button('exchange', 'Market', 'trade', 'plain') : ''}
+      ${button('resources', 'Resources', 'cargo', 'plain')}${!v.practice ? button('exchange', 'Market', 'trade', 'plain') : ''}
       ${button('race', n + '/3', 'project', 'plain')}${tool('alerts', count ? count + ' alerts' : 'Alerts', 'bell', count ? 'warn' : 'plain')}
       ${this.busy ? '<span class="link-state" role="img" aria-label="Sending"><i></i></span>' : ''}`;
   }
@@ -1328,7 +1350,9 @@ export class Bridge {
     );
     if (data && this.scrollKey !== key) panel.querySelector('.scroll')!.scrollTop = 0;
     this.scrollKey = key;
-    this.query('.console').classList.toggle('inspecting', !!data && !editing && !trading);
+    const { classList } = this.query('.console');
+    classList.toggle('inspecting', !!data && !editing && !trading);
+    classList.toggle('broad', !!data?.wide);
     this.draw();
   }
 }

@@ -173,6 +173,21 @@ export class Launcher {
       : paired
         ? `<span>Rivals · ${rivals}</span>`
         : '';
+    const adding = host && !solo && free > nearby.length;
+    // Why it cannot start yet, and who everybody waits for.
+    const late = l.seats.filter((s) => !s.you && s.presence !== 'gone' && !(s.ready && s.connected)).map((s) => s.name);
+    const wait =
+      !host || solo
+        ? paired && !solo && mine?.ready
+          ? 'Waiting for the host to start.'
+          : ''
+        : !guests.length
+          ? 'Waiting for a friend to join.'
+          : late.length
+            ? `Waiting for ${late.length > 1 ? late.slice(0, -1).join(', ') + ' and ' : ''}${late[late.length - 1]}.`
+            : mine?.ready
+              ? ''
+              : 'Everybody else is ready.';
     const add = (label: string, tone: string) =>
       button('pair', pairing ? 'Pairing…' : label, 'link', tone, this.busy || pairing);
     this.window(
@@ -180,16 +195,17 @@ export class Launcher {
       ${solo ? '' : seats.map((s) => row(s.name + (s.you ? ' · You' : ''), place(s), s.ready ? 'mint' : 'sky')).join('')}
       ${host && !solo ? nearby.map((n) => row(n.name, 'In the lobby', 'sky')).join('') : ''}
       ${hint ? `<p>${esc(hint)}</p>` : ''}
-      ${options}`,
-      `<div class="actions">${
+      ${adding && !guests.length && !nearby.length ? add('Add a phone', '') : ''}
+      ${options}
+      ${adding && (guests.length || nearby.length) ? add('Add another phone', '') : ''}`,
+      `${wait ? `<small class="wait" role="status">${esc(wait)}</small>` : ''}<div class="actions">${
         solo
           ? button('start', 'Start match', 'play', 'hot', this.busy)
-          : (paired || guests.length
+          : (host || paired
               ? button('ready', mine?.ready ? 'Not ready' : 'Ready', 'check', mine?.ready ? 'active' : 'go', this.busy)
               : '') +
             (host
-              ? (guests.length ? button('start', 'Start match', 'play', 'hot', this.busy || !l.canStart) : '') +
-                (free > nearby.length ? add('Add a phone', guests.length || nearby.length ? '' : 'go') : '')
+              ? button('start', 'Start match', 'play', 'hot', this.busy || !guests.length || !l.canStart)
               : paired
                 ? ''
                 : add(nearby.length ? 'Pair another phone' : 'Pair phone', nearby.length ? '' : 'go'))

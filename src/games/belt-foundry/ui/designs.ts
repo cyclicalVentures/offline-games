@@ -31,7 +31,7 @@ export const cleanName = (text: string) =>
 export function readDesign(id: string): Design | undefined {
   try {
     const { name, pieces, updated } = JSON.parse(localStorage.getItem(KEY + id)!);
-    return { id, name: cleanName(String(name)) || 'Design', pieces: decode(pieces).map(placed), updated: Number(updated) || 0 };
+    return { id, name: cleanName(String(name)) || 'Blueprint', pieces: decode(pieces).map(placed), updated: Number(updated) || 0 };
   } catch {
     return;
   }
@@ -61,20 +61,20 @@ export function begun(): { id: string; name: string; pieces: Piece[] }[] {
 export function readDraft(id: string) {
   try {
     const { name, pieces } = JSON.parse(localStorage.getItem(DRAFT + id)!);
-    return { name: cleanName(String(name)) || 'Design', pieces: decode(pieces) };
+    return { name: cleanName(String(name)) || 'Blueprint', pieces: decode(pieces) };
   } catch {
     return;
   }
 }
 /** Throws when the phone does not take it. What was saved before then still stands. */
 export function writeDesign({ id, name, pieces }: Pick<Design, 'id' | 'name' | 'pieces'>, now = Date.now()) {
-  const design: Design = { id, name: cleanName(name) || 'Design', pieces: pieces.map(placed), updated: now };
+  const design: Design = { id, name: cleanName(name) || 'Blueprint', pieces: pieces.map(placed), updated: now };
   const text = JSON.stringify({ name: design.name, pieces: design.pieces, updated: now });
   try {
     localStorage.setItem(KEY + id, text);
     if (localStorage.getItem(KEY + id) !== text) throw Error();
   } catch {
-    throw Error('This phone has no room to save the design. Your work is still open here.');
+    throw Error('This phone has no room to save the blueprint. Your work is still open here.');
   }
   return design;
 }
@@ -84,7 +84,7 @@ export function dropDesign(id: string) {
 }
 /** “Courier”, then “Courier 2”, “Courier 3”. */
 export function freeName(wanted: string, taken: string[]) {
-  const name = cleanName(wanted) || 'Design';
+  const name = cleanName(wanted) || 'Blueprint';
   if (!taken.includes(name)) return name;
   const stem = name.replace(/ \d+$/, '');
   for (let i = 2; ; i++) {

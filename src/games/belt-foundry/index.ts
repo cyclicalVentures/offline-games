@@ -23,7 +23,7 @@ export function mountBelt(root: HTMLElement, name: string) {
     el.innerHTML = home(
       `${button('practice', 'Learn to play', 'bot', 'go')}${button('solo', 'Solo game', 'play', 'hot')}
     <div class="actions">${button('host', 'Host', 'link')}${button('guest', 'Join', 'link')}</div>
-    <div class="actions">${button('slots', 'Resume', 'save')}${button('workshop', 'Designs', 'design')}</div>`,
+    <div class="actions">${button('slots', 'Resume', 'save')}${button('workshop', 'Blueprints', 'design')}</div>`,
       note,
     );
     offerFullscreen(el);
