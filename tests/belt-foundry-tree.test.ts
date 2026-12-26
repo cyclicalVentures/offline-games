@@ -42,6 +42,16 @@ describe('the parts tree', () => {
     expect(parts(tree(view, new Set(['family:Beams'])))).toEqual([]);
   });
 
+  it('writes a name or a size on every part in every folder', () => {
+    const every = new Set(folders.flatMap((f) => [f.key, ...f.folders.map((k) => k.key)]));
+    const html = tree(view, every);
+    const names = [...html.matchAll(/data-part="(\w+)".*?<b>(.*?)<\/b>/gs)].map(([, type, name]) => [type, name]);
+    expect(names).toHaveLength(BUILDABLE.length);
+    for (const [type, name] of names) expect([MODULES[type as ModuleType].name, MODULES[type as ModuleType].size], type).toContain(name);
+    expect(names).toEqual(expect.arrayContaining([['reactor', 'Reactor'], ['bigReactor', 'Power core']]));
+    expect(tree(view, new Set(['category:Power']))).toContain('Reactor · Power core');
+  });
+
   it('lists the three sizes of thruster right under Propulsion, the smallest first, with the room each needs behind it', () => {
     const open = tree(view, new Set(['category:Propulsion']));
     expect(parts(open)).toEqual(['thruster', 'mediumThruster', 'largeThruster']);
