@@ -1,3 +1,4 @@
+import { drawCells } from './cells';
 import { damage } from './motion';
 import { drawStacks } from './stacks';
 import {
@@ -97,7 +98,9 @@ export function room(c: Pen, m: Placed, s: number, live?: RivalModuleView | OwnM
       h,
       d.storage
         ? brass
-        : d.reactor
+        : d.battery
+          ? '#ffe27a'
+          : d.reactor
           ? '#fb883c'
           : d.weapon
             ? coral
@@ -255,7 +258,8 @@ export function readout(
     box(c, (w - row) / 2, h * 0.5 + k * 0.61, f.batch ? row * progressAt(f.batch, tick) : 0, k * 0.14, mint);
   }
   if (d.weapon?.steel && m.input?.stock.steel) packet(c, 'steel', w * 0.25, h * 0.72, 0.32 * s);
-  if (m.energy) {
+  if (d.battery) drawCells(c, m, s, turn);
+  else if (m.energy) {
     const { stored, capacity } = m.energy;
     const length = Math.min(w * 0.58, 1.15 * s),
       left = (w - length) / 2,

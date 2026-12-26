@@ -58,6 +58,8 @@ export interface Plan {
   fabs: Part[];
   thrusters: Part[];
   reactors: Part[];
+  /** Rooms that keep energy for the modules. */
+  batteries: Part[];
   quarters: Part[];
   airlocks: Part[];
   commands: Part[];
@@ -102,6 +104,7 @@ export function planOf(hull: Hull): Plan {
     fabs: having((d) => d.fab),
     thrusters: having((d) => d.thrust),
     reactors: having((d) => d.reactor),
+    batteries: having((d) => d.battery),
     quarters: having((d) => d.bots),
     airlocks: parts.filter((p) => p.type === 'airlock'),
     commands: parts.filter(isCommand),
@@ -192,6 +195,11 @@ export function draw(state: State, hull: Hull, part: Part, amount: number): bool
   hull.used[Math.floor(state.tick / 10) % 10] += amount;
   return true;
 }
+/** The most energy a part can hold. */
+export const energyRoom = (part: Part): number => {
+  const { energy, reactor, battery } = defOf(part);
+  return energy?.store ?? reactor?.store ?? battery?.store ?? 0;
+};
 /** Draws energy by the second. Fractions add up until they make a whole unit. */
 export function sip(state: State, hull: Hull, part: Part, perSecond: number): boolean {
   if (part.energy <= 0) return false;

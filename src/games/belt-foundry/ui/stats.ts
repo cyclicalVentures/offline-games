@@ -20,11 +20,12 @@ export const dps = (t: ModuleType) => {
 };
 /** What a room is good for, in one line. Guns name their damage, defences what they really stop. */
 export function effect(t: ModuleType): string {
-  const { weapon, shield, reactor, bots, storage, thrust, drill, fab, sight, energy } = def(t);
+  const { weapon, shield, reactor, battery, bots, storage, thrust, drill, fab, sight, energy } = def(t);
   if (weapon?.kind === 'interceptor') return `Stops a cannon shot every ${one(weapon.reload)} s`;
   if (weapon) return `${weapon.damage} damage/shot (${one(dps(t))} DPS)`;
   if (shield) return `Soaks up ${Math.floor(energy!.store / shield.energyPerDamage)} damage when full`;
   if (reactor) return `Makes ${reactor.output} energy/s`;
+  if (battery) return `Keeps up to ${fmt(battery.store)} energy`;
   if (bots) return `Home for ${bots} bots`;
   if (storage) return `Holds ${storage.slots * storage.size} units`;
   if (thrust) return `${thrust.main} push`;
@@ -46,7 +47,7 @@ export function power(t: ModuleType, short = false): string {
 }
 /** What one batch draws from start to end. A bigger fabricator draws more for the same part. */
 export const batchEnergy = (t: ModuleType, good: MadeGood) => fmt((def(t).energy?.use ?? 0) * RECIPES[good].seconds);
-export const holds = (t: ModuleType) => def(t).energy?.store ?? def(t).reactor?.store ?? 0;
+export const holds = (t: ModuleType) => def(t).energy?.store ?? def(t).reactor?.store ?? def(t).battery?.store ?? 0;
 /** Bots that must stand at it before it works. Bots that only bring and fetch things are not counted. */
 export const operators = (t: ModuleType) => def(t).posts?.length ?? 0;
 export function crew(t: ModuleType): string {

@@ -1,4 +1,4 @@
-import { BUNK_SPOTS, MODULES, type ModuleType } from '../shared';
+import { BUNK_SPOTS, CELL_SPOTS, MODULES, type ModuleType } from '../shared';
 import { BAYS } from './stacks';
 import { Shop, FLOOR, HALL, STORE, navy, shadow, slate, pale, ivory, orange, gold, turquoise, ice } from './metal';
 
@@ -154,6 +154,22 @@ function warehouse(p: Shop) {
       '#8ea4b0',
       2.4,
     );
+  }
+}
+function accumulator(p: Shop) {
+  // Racks of cells along two walls and a free way through the middle. How full each one is comes on top, see `cells.ts`.
+  p.rect(0, 0, 200, 200, STORE);
+  p.rect(9, 80, 182, 40, FLOOR, 5);
+  p.path('M107 84L88 103H99L95 116L112 97H101Z', '#53697a');
+  for (const [y, bus] of [[10, 74], [138, 126]] as const) {
+    p.plate(8, y, 184, 52, slate, 6, 2);
+    p.conduit(`M14 ${bus}H186`, orange, 4);
+  }
+  for (const { x, y } of CELL_SPOTS) {
+    const [cx, cy] = [x * 100, y * 100];
+    p.rect(cx - 15, cy - 23, 30, 46, p.ramp(cy - 23, 46, '#39536a', '#1b2f42'), 5, 3);
+    p.rect(cx - 7, y < 1 ? cy + 21 : cy - 27, 14, 6, gold, 2, 2);
+    for (let i = 0; i < 3; i++) p.rect(cx - 10, cy - 18 + i * 13, 20, 9, '#0e1d2b', 2);
   }
 }
 function airlock(p: Shop) {
@@ -394,6 +410,7 @@ const drawings: Record<ModuleType, (p: Shop) => void> = {
   airlock,
   quarters,
   storage: warehouse,
+  batteryRoom: accumulator,
   corridor(p) {
     p.rect(0, 0, 100, 100, HALL);
     p.rect(32, 42, 36, 17, '#a3bac4', 3);

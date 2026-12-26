@@ -199,6 +199,7 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
   const { staff, energy, input, output, fab } = m;
   const d = MODULES[m.type];
   const passive = !d.floor && !d.energy;
+  const packets = d.battery && energy ? Math.floor(energy.stored / PACKET) : 0;
   const does = effect(m.type);
   const percent = fab?.batch ? Math.floor(progressAt(fab.batch, v.tick) * 100) : 0;
   const workers = Object.entries(v.bots).filter(([, b]) =>
@@ -219,9 +220,9 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
     ${off ? '<p>Switch on a reactor to restore power.</p>' : ''}
     ${steered && !m.on ? toggle : ''}
     <div class="wrap readings">
-    ${does && ('weapon' in d || 'shield' in d || 'reactor' in d) ? `<b class="does">${does}</b>` : ''}
+    ${does && ('weapon' in d || 'shield' in d || 'reactor' in d || 'battery' in d) ? `<b class="does">${does}</b>` : ''}
     ${staff ? `<span><b>${icon('bot')}${staff.have}/${staff.need} staffed</b>${staff.coming ? ` · ${staff.coming} coming` : ''}</span>` : passive ? '' : '<span>No operator needed</span>'}
-    ${energy ? `<span><b>${badge('energy')}${energy.stored}/${energy.capacity}</b> ${power(m.type, true)}${energy.incoming ? ' · ' + energy.incoming + ' coming' : ''}</span>` : ''}
+    ${energy ? `<span><b>${badge('energy')}${fmt(energy.stored)}/${fmt(energy.capacity)}</b> ${d.battery ? '· ' + packets + (packets === 1 ? ' packet' : ' packets') : power(m.type, true)}${energy.incoming ? ' · ' + energy.incoming + ' coming' : ''}</span>` : ''}
     ${m.ready && m.ready > v.tick ? `<span>Reloads in ${fmt((m.ready - v.tick) / TICK_RATE)} s</span>` : ''}
     ${m.health < 100 ? `<b class="coral">${m.health}% intact</b>` : ''}</div>
     ${m.lacks ? '<p>Auto repair needs ' + contents(m.lacks) + '</p>' : ''}
@@ -277,7 +278,7 @@ export const stuckRooms = (s: OwnShipView) =>
 /** `first` are the rooms at the top of the list. */
 export function systems(s: OwnShipView, first: string[] = []) {
   return `<div class="row"><b>${s.crew.staffed}/${s.crew.posts} posts staffed</b>${button('bots', 'Bots', 'bot')}</div>
-    <p>Power · ${fmt(s.energy.output)}/s produced · ${fmt(s.energy.used)}/s used</p>
+    <p>Power · ${fmt(s.energy.output)}/s produced · ${fmt(s.energy.used)}/s used${s.energy.kept ? ` · ${fmt(s.energy.kept.stored)}/${fmt(s.energy.kept.capacity)} in battery rooms` : ''}</p>
     ${Object.entries(s.modules)
       .filter(([, m]) => m.type !== 'corridor' && m.type !== 'plating' && m.type !== 'wedge')
       .sort(([a], [b]) => +first.includes(b) - +first.includes(a))

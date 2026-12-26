@@ -13,10 +13,10 @@ import {
   wanting,
   type Claims,
 } from './claims';
-import { defOf, hullOf, planOf, sound, steerable, working } from './hull';
+import { defOf, energyRoom, hullOf, planOf, sound, steerable, working } from './hull';
 import { hasInputs, underLimit } from './industry';
 import { lockGap } from './moves';
-import { BATCHES_KEPT, RANK } from './rules';
+import { BATCHES_KEPT, LOW, RANK } from './rules';
 import { inFight } from './staff';
 import { accepts } from './store';
 import type { Corp, Hull, Part, Spot, State } from './state';
@@ -34,7 +34,13 @@ export interface Need {
   to: Spot;
   /** Parts, or the depot, that have the good. Only when `from` is null. */
   sources?: Spot[];
+  /** This many of the sources come first. The rest count only when none of them can be used. */
+  first?: number;
   transfer?: number;
+  /** Energy for a battery room. */
+  refill?: true;
+  /** A room that this need is about stands still without it, or soon will. */
+  urgent?: Part;
 }
 const at = (hull: Hull, part: Part): Spot => ({ hull: hull.id, part: part.id });
 const ORDER = { high: 0, medium: 1, low: 2 } as const;
@@ -123,7 +129,12 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
     ...(depot && freeAtDepot(state, corp, claims, good) > 0 ? (['depot'] as const) : []),
   ];
 
-  // Energy
+  // Energy. Battery rooms come first, and a reactor gives only what they cannot.
+  const packets = (list: Part[]) => list.filter((p) => p.energy - (claims.packetsOut.get(p.id) ?? 0) >= PACKET);
+  const charged = packets(plan.batteries),
+    full = packets(plan.reactors);
+  const energy = { sources: [...charged, ...full].map((p) => at(hull, p)), ...(charged.length ? { first: charged.length } : {}) };
+  let direct = 0;
   for (const part of plan.powered) {
     if (!working(part)) continue;
     if (part.fab && part.fab.good === null) continue;
@@ -146,9 +157,32 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
         n: PACKET,
         from: null,
         to: at(hull, part),
-        sources: plan.reactors
-          .filter((r) => r.energy - (claims.packetsOut.get(r.id) ?? 0) >= PACKET)
-          .map((r) => at(hull, r)),
+        ...energy,
+        ...(share < LOW ? { urgent: part } : {}),
+      });
+      level += PACKET;
+      direct++;
+    }
+  }
+  // Battery rooms get what the reactors have left once every module can have its packets, and never from each other.
+  const count = (list: Part[]) =>
+    list.reduce((n, p) => n + Math.floor((p.energy - (claims.packetsOut.get(p.id) ?? 0)) / PACKET), 0);
+  let spare = count(full) - Math.max(0, direct - count(charged));
+  for (const part of plan.batteries) {
+    if (!working(part)) continue;
+    const most = energyRoom(part);
+    let level = part.energy + (claims.packetsIn.get(part.id) ?? 0);
+    for (let i = 0; i < 3 && level + PACKET <= most && spare > 0; i++, spare--) {
+      list.push({
+        key: `b${part.id}.${i}`,
+        task: 'energy',
+        score: 200 + 150 * (1 - level / most) + RANK[part.priority],
+        good: null,
+        n: PACKET,
+        from: null,
+        to: at(hull, part),
+        sources: full.map((r) => at(hull, r)),
+        refill: true,
       });
       level += PACKET;
     }
@@ -178,6 +212,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
           n: Math.min(CARRY, n - i * CARRY),
           from: at(hull, part),
           to: at(hull, room.part),
+          ...(crowded && !i ? { urgent: part } : {}),
         });
     }
     const share = shares.get(part);
@@ -202,6 +237,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
           from: null,
           to: at(hull, part),
           sources: from,
+          ...(starved && loaded + i * CARRY < batch.inputs[g] ? { urgent: part } : {}),
         });
     }
   }
@@ -223,6 +259,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
         from: null,
         to: at(hull, part),
         sources: from,
+        ...(fight && loaded + i * CARRY < CARRY ? { urgent: part } : {}),
       });
   }
 

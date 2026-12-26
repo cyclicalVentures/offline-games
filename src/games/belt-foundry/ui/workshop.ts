@@ -104,7 +104,7 @@ export class Workshop {
   private sheet(e: Editor): SheetData | undefined {
     if (this.panel === 'designs') return { title: 'My blueprints', body: this.shelf.html(e, true), wide: true };
     if (this.panel === 'materials') return { title: 'Parts for this blueprint', body: e.panel(), wide: true };
-    if (this.panel === 'capacity') return { title: 'Bots and power', body: e.capacity(), wide: true };
+    if (this.panel === 'capacity') return { title: 'Bots, power and thrust', body: e.capacity(), wide: true };
     if (this.panel === 'partInfo' && this.info)
       return {
         title: MODULES[this.info].name,

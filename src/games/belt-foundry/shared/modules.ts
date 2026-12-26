@@ -65,6 +65,8 @@ export interface ModuleDef {
   energy?: { store: number; use: number };
   /** Free energy generated each second, kept as packets for bots to collect. */
   reactor?: { output: number; store: number };
+  /** Keeps energy that bots brought from the reactors, for them to take to the modules. It makes none itself. */
+  battery?: { store: number };
   /** Bots that live here. */
   bots?: number;
   /** Each slot holds one good. */
@@ -212,6 +214,18 @@ const catalogue = {
     floor: 'machine',
     posts: [{ x: 0.6, y: 1 }],
     reactor: { output: 90, store: 1500 },
+  },
+  batteryRoom: {
+    name: 'Battery room',
+    about: 'Keeps energy close to the modules that need it. Bots fill it from the reactors and take from it first. It makes none itself.',
+    group: 'power',
+    w: 2,
+    h: 2,
+    bom: { steel: 8, battery: 4 },
+    mass: 10,
+    integrity: 180,
+    floor: 'room',
+    battery: { store: 3000 },
   },
   thruster: {
     name: 'Thruster',
@@ -521,4 +535,6 @@ export const isProject = (type: ModuleType): type is ProjectModule =>
  * Storage stacks line both long walls and leave the aisle free. Bunks do the same.
  */
 export const SLOT_SPOTS: readonly Spot[] = grid([0.25, 0.75, 1.25, 1.75, 2.25, 2.75], [0.35, 1.65]);
+/** Middles of the cells in a battery room. They line two walls, and each shows an equal share of what it can keep. */
+export const CELL_SPOTS: readonly Spot[] = grid([0.28, 0.64, 1, 1.36, 1.72], [0.36, 1.64]);
 export const BUNK_SPOTS: readonly Spot[] = grid([0.3, 0.9, 1.5, 2.1, 2.7], [0.4, 1.6]);

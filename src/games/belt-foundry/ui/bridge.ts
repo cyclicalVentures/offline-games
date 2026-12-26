@@ -1137,7 +1137,7 @@ export class Bridge {
         }
         break;
       case 'capacity':
-        if (this.editor) return { title: 'Bots and power', body: this.editor.capacity(), wide: true };
+        if (this.editor) return { title: 'Bots, power and thrust', body: this.editor.capacity(), wide: true };
         break;
       case 'designs':
         if (this.editor) return { title: 'My blueprints', body: this.shelf.html(this.editor, false), wide: true };
