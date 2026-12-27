@@ -21,7 +21,7 @@ import {
 import type { Device, Line, Partner } from './device';
 import { cleanName } from './host';
 import { applyPatch, share, type Patch } from './patch';
-import { BEAT, SILENCE } from './remote';
+import { BEAT, REPAIR } from './remote';
 import { newTitle, type Slot } from './store';
 import { VERSION, decode, encode, readHost, type GuestMessage, type HostMessage, type Table } from './wire';
 
@@ -67,19 +67,18 @@ export class GuestSession implements BeltSession {
   /** Names the current connection. Zero until the host gave us our seat on it. */
   private epoch = 0;
   private rev = 0;
-  /** Asked for a complete view. Changes to the old one are useless until it comes. */
-  private lapsed = false;
   /** Newest position that came over the fast lane. */
   private fast: Tick = -1;
   private heard = 0;
+  private viewed = 0;
   private told = 0;
   private asked = 0;
-  private looked: number;
 
   private next = 1;
-  /** Orders up to this number have left over the current connection. */
-  private sent = 0;
-  private noting = false;
+  /** Orders up to this number have completed their local write attempt. */
+  private noted = 0;
+  private retryAt = 0;
+  private backoff = REPAIR;
   private answers = new Map<
     string,
     { resolve: (receipt: Receipt) => void; reject: (error: Error) => void }
@@ -91,7 +90,6 @@ export class GuestSession implements BeltSession {
   ) {
     this.name = cleanName(name);
     this.lobby = this.describe();
-    this.looked = device.clock.now();
     this.stops.push(device.clock.every(TICK, () => this.beat()));
   }
   /** Somebody who wants to join whatever a linked phone hosts. */
@@ -158,6 +156,7 @@ export class GuestSession implements BeltSession {
     this.hostName = row.slot.names[HOST];
     this.savedTick = row.slot.tick;
     this.pending = row.guest?.pending ?? [];
+    this.noted = this.pending.at(-1)?.seq ?? 0;
     this.next = row.guest?.next ?? 1;
     const ended = row.guest?.ended;
     // A later version may read it differently. Then only the host can show it.
@@ -178,14 +177,20 @@ export class GuestSession implements BeltSession {
   }
 
   private get silent() {
-    return this.device.clock.now() - this.heard > SILENCE;
+    return this.device.clock.now() - this.heard >= REPAIR;
+  }
+  /** Heartbeats can still arrive when the last view, pause or resume was lost. */
+  private get behind() {
+    return this.view && this.table?.phase === 'playing' && !this.table.pause &&
+      this.device.clock.now() - this.viewed >= REPAIR;
   }
   private state(): LinkState {
     const { line } = this;
     if (this.pairing) return 'pairing';
     if (!line) return this.problem ? 'lost' : 'unpaired';
-    if (!line.up || (this.epoch && this.silent)) return 'reconnecting';
-    return this.epoch ? 'connected' : 'syncing';
+    if (!line.up || this.behind || (this.epoch && this.silent)) return 'reconnecting';
+    if (!this.epoch || (this.table?.phase === 'playing' && !this.rev)) return 'syncing';
+    return 'connected';
   }
   private describe(): LobbyView {
     const here = this.link.state === 'connected';
@@ -241,7 +246,8 @@ export class GuestSession implements BeltSession {
     set('lobby', this.describe());
     if (this.phase !== 'playing') set('pause', null);
     else if (state === 'connected') set('pause', table?.pause ?? null);
-    // The host stops the clock as soon as it misses us, so no news means time stands still.
+    // A short route change freezes this copy and blocks input, without flashing a dialog.
+    else if (line && !line.away && !this.silent && !this.behind) set('pause', table?.pause ?? null);
     else set('pause', { reason: line?.away ? 'away' : 'disconnected', waitingFor: [HOST], resumesIn: null });
   }
 
@@ -339,26 +345,29 @@ export class GuestSession implements BeltSession {
 
   private beat() {
     const now = this.device.clock.now();
-    // Our own nap is not the host's silence.
-    if (now - this.looked > SILENCE / 2) this.heard = now;
-    this.looked = now;
     if (this.line?.up) {
-      if (this.epoch) {
+      if (this.epoch && (this.silent || (this.rev && this.behind))) this.hello();
+      else if (this.epoch) {
         if (now - this.told >= BEAT) this.report();
+        if (this.retryAt && now >= this.retryAt) {
+          this.retryAt = 0;
+          this.backoff = Math.min(this.backoff * 2, 4 * REPAIR);
+          this.pump();
+        }
       } else if (now - this.asked >= HELLO_AGAIN) this.introduce();
     }
     this.update();
   }
 
   private read(bytes: Uint8Array, fast: boolean) {
+    if (!this.line?.up) return;
     const now = this.device.clock.now();
     let message: HostMessage | null = null;
     try {
       const inside = decode(bytes);
       if ('poses' in inside) {
         const { poses } = inside;
-        if (!this.epoch || poses.epoch !== this.epoch) return;
-        this.heard = now;
+        if (!this.epoch || poses.epoch !== this.epoch || !this.rev || this.silent) return;
         this.poses.accept(poses, now);
         if (fast) this.fast = Math.max(this.fast, poses.tick);
         return;
@@ -368,9 +377,8 @@ export class GuestSession implements BeltSession {
       // Something was damaged. A complete view puts it right.
     }
     if (fast) return;
-    this.heard = now;
     if (message) this.act(message);
-    else if (this.epoch) this.resync();
+    else if (this.epoch) this.hello();
     this.update();
   }
 
@@ -390,6 +398,8 @@ export class GuestSession implements BeltSession {
         return;
     }
     if (!this.epoch || message.epoch !== this.epoch) return;
+    if (this.silent) return this.hello();
+    this.heard = this.device.clock.now();
     if (message.t === 'table') this.hear(message.table);
     else if (message.t === 'view') this.show(message.rev, message.saved, message.patch);
     else if (message.t === 'receipt') this.settle(message.receipt);
@@ -399,33 +409,31 @@ export class GuestSession implements BeltSession {
   private sit({ epoch, match, seat, next, table }: HostMessage & { t: 'welcome' }) {
     if (match !== this.match) return this.leave('The other phone has a different match open.');
     this.epoch = epoch;
+    this.heard = this.device.clock.now();
     this.seat = seat;
-    this.rev = this.sent = 0;
-    this.lapsed = false;
+    this.rev = this.retryAt = 0;
+    this.backoff = REPAIR;
     this.fast = -1;
     this.next = Math.max(this.next, next);
-    this.poses.reset(epoch);
     this.hear(table);
-    // The host may have answered these already. The same number gets the same answer.
-    void this.pump();
   }
   private hear(table: Table) {
     const before = this.table?.phase;
+    const resumed = this.table?.pause && !table.pause;
     this.table = table;
     // Places move up while people come and go before the start.
     this.seat = table.lobby.seats.find((s) => s.you)?.seat ?? this.seat;
     this.savedTick = table.saved;
+    if (resumed && this.rev) {
+      this.viewed = this.device.clock.now();
+      this.retryAt = 0;
+      this.pump();
+    }
     if (this.view && before !== table.phase) void this.remember();
   }
 
-  private resync() {
-    if (this.lapsed) return;
-    this.lapsed = true;
-    this.say({ t: 'resync', epoch: this.epoch });
-  }
   private show(rev: number, saved: Tick, patch: Patch) {
-    if (rev === 1) this.lapsed = false;
-    else if (this.lapsed) return;
+    if (rev <= this.rev) return;
     const before = this.view;
     let next: View;
     try {
@@ -433,15 +441,23 @@ export class GuestSession implements BeltSession {
       next = rev === 1 ? share(this.view, patch[1] as View) : (applyPatch(this.view, patch) as View);
       if (next.match !== this.match || next.seat !== this.seat)
         throw Error('That view belongs to someone else.');
+      if (rev > 1 && this.table?.pause && before && next.tick > before.tick)
+        throw Error('The match resumed without a table update.');
     } catch {
-      return this.resync();
+      // A fresh epoch makes every late patch and acknowledgement harmless.
+      return this.hello();
     }
     this.view = next;
     this.rev = rev;
     this.savedTick = saved;
     this.report();
-    this.poses.sync(next, this.device.clock.now());
-    if (rev === 1) void this.remember();
+    this.viewed = this.device.clock.now();
+    if (rev === 1) this.poses.reset(this.epoch);
+    this.poses.sync(next, this.viewed);
+    if (rev === 1) {
+      void this.remember();
+      this.pump();
+    }
     // The last picture of a match that is over is kept on this phone, until it goes on after all.
     if (!next.result !== !before?.result) void this.note();
     this.tell('view');
@@ -451,7 +467,8 @@ export class GuestSession implements BeltSession {
     const { view, seat } = this;
     if (!view || seat === null || this.phase === 'closed') throw Error('No match is running.');
     const id = crypto.randomUUID();
-    if (this.pause) return { id, seq: this.next, tick: view.tick, ok: false, code: 'paused' };
+    if (this.pause || this.state() !== 'connected' || !this.rev)
+      return { id, seq: this.next, tick: view.tick, ok: false, code: 'paused' };
     const envelope: Envelope = {
       match: this.match,
       seat,
@@ -462,23 +479,19 @@ export class GuestSession implements BeltSession {
     };
     this.pending = [...this.pending, envelope];
     const answer = new Promise<Receipt>((resolve, reject) => this.answers.set(id, { resolve, reject }));
-    void this.pump();
+    void this.note().then(() => {
+      this.noted = Math.max(this.noted, envelope.seq);
+      this.pump();
+    });
     return answer;
   }
-  /** Notes orders on this phone, then sends them in order. A reload in between loses nothing. */
-  private async pump() {
-    if (this.noting) return;
-    this.noting = true;
-    for (;;) {
-      const { epoch } = this;
-      const batch = this.pending.filter((e) => e.seq > this.sent);
-      if (!batch.length || !epoch || this.phase === 'closed') break;
-      await this.note();
-      if (epoch !== this.epoch) continue;
-      for (const envelope of batch) this.say({ t: 'command', epoch, envelope });
-      this.sent = batch.at(-1)!.seq;
-    }
-    this.noting = false;
+  /** One unresolved order on the wire per seat. A later sequence cannot expire a lost earlier one. */
+  private pump() {
+    const { epoch, pending: [envelope] } = this;
+    if (!envelope || envelope.seq > this.noted || this.retryAt) return;
+    if (!epoch || !this.rev || !this.line?.up || this.silent || this.phase === 'closed') return;
+    this.retryAt = this.device.clock.now() + this.backoff;
+    this.say({ t: 'command', epoch, envelope });
   }
   /** Without storage an order still goes out. Only a reload would forget it. */
   private note() {
@@ -487,9 +500,13 @@ export class GuestSession implements BeltSession {
     return this.device.store.commit(match, { guest: { pending: [...this.pending], next, ...ended } }).catch(() => {});
   }
   private settle(receipt: Receipt) {
-    if (!this.pending.some((e) => e.id === receipt.id)) return;
-    this.pending = this.pending.filter((e) => e.id !== receipt.id);
+    const first = this.pending[0];
+    if (!first || first.id !== receipt.id || first.seq !== receipt.seq) return;
+    this.retryAt = 0;
+    this.backoff = REPAIR;
+    this.pending = this.pending.slice(1);
     void this.note();
+    this.pump();
     this.answers.get(receipt.id)?.resolve(receipt);
     this.answers.delete(receipt.id);
     this.tell('receipt');

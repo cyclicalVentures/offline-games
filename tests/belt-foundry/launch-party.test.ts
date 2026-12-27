@@ -94,7 +94,8 @@ it('four people build at once: each core is paid once, and a lost link, a reload
   for (let i = 0; i < 300 && !carrying(); i++) await party.advance(1);
   expect(carrying()).toBe(true);
   party.guests[0].road.cut();
-  await party.advance(30);
+  await party.advance(51);
+  expect(party.host.pause?.waitingFor).toEqual([1]);
   const still = JSON.stringify(matchOf(party));
   await party.advance(50);
   expect(JSON.stringify(matchOf(party))).toBe(still);

@@ -26,11 +26,11 @@ import {
 import { newMatch } from '../core/match';
 import { posesFor, viewFor } from '../core/seat';
 import type { State } from '../core/state';
-import { Authority } from './authority';
+import { Authority, readEnvelope } from './authority';
 import type { Device, Line, Partner } from './device';
 import { Holds } from './holds';
 import { rested, share } from './patch';
-import { Remote } from './remote';
+import { GRACE, Remote } from './remote';
 import { newTitle, type Slot } from './store';
 import { VERSION, type Table } from './wire';
 
@@ -103,7 +103,7 @@ export class HostSession implements BeltSession {
   ) {
     this.name = cleanName(name);
     this.ready = mode === 'solo';
-    this.holds = new Holds([HOST], COUNTDOWN);
+    this.holds = new Holds([HOST], COUNTDOWN, GRACE);
     this.poses.reset(1);
     this.update();
     this.last = device.clock.now();
@@ -214,15 +214,13 @@ export class HostSession implements BeltSession {
     for (const chair of [...this.chairs])
       if (chair.remote?.line.lost) return this.leave(chair, chair.remote.line.problem);
     // Behind a hidden page nobody can tell whether the other phones are there.
-    for (const chair of this.chairs)
-      holds.miss(
-        chair.seat,
-        chair.remote?.connected || this.device.page.hidden
-          ? null
-          : chair.remote?.line.away
-            ? 'away'
-            : 'disconnected',
-      );
+    for (const { seat, remote } of this.chairs) {
+      // A route flap is recoverable. A goodbye or a backgrounded page is explicit.
+      const gone = !remote || remote.silent;
+      const waiting = gone || (this.pause && !remote.connected);
+      const why = remote?.line.away ? 'away' : waiting ? 'disconnected' : null;
+      holds.miss(seat, this.device.page.hidden ? null : why, gone && this.phase === 'playing');
+    }
     let changed = false;
     const set = <K extends 'link' | 'lobby' | 'pause'>(key: K, value: this[K]) => {
       if (JSON.stringify(this[key]) === JSON.stringify(value)) return;
@@ -273,12 +271,18 @@ export class HostSession implements BeltSession {
       canStart: this.phase === 'lobby' && (mode === 'solo' || seats.every((s) => s.connected && s.ready)),
     });
     const running = !this.pause;
-    set('pause', this.phase === 'playing' ? holds.check(this.device.clock.now()) : null);
+    const syncing = running ? [] : this.chairs
+      .filter((c) => !c.remote?.caughtUp(this.authority!.version))
+      .map((c) => c.seat);
+    set('pause', this.phase === 'playing' ? holds.check(this.device.clock.now(), syncing) : null);
     // Whatever stopped play may also stop this page. Keep the exact moment.
-    if (running && this.pause && this.pause.reason !== 'saveFailed') void this.store(true);
+    if (running && this.pause && this.pause.reason !== 'saveFailed') {
+      void this.store(true);
+      this.refresh();
+    }
     if (changed) for (const { remote, seat } of this.chairs) remote?.tell(this.table(seat));
     // Someone who just arrived needs a view even while time stands still.
-    if (this.chairs.some((c) => c.remote?.fresh)) this.refresh();
+    if (syncing.length || this.chairs.some((c) => c.remote?.fresh)) this.refresh();
   }
 
   private table(seat: Seat): Table {
@@ -591,6 +595,12 @@ export class HostSession implements BeltSession {
     return receipt;
   }
   private command({ seat }: Chair, envelope: unknown) {
+    // A delayed packet must not change a stopped match. A retry can still retrieve
+    // a previously committed receipt. The guest retains unanswered orders until play resumes.
+    if (this.pause && this.authority) {
+      const order = readEnvelope(envelope);
+      if (order && order.seq >= this.authority.next(seat)) return null;
+    }
     const answer = this.authority?.submit(seat, envelope) ?? null;
     void this.store();
     return answer;

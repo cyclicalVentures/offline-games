@@ -66,10 +66,10 @@ it('shows each phone its own bots on the way from airlock to airlock, without a 
     expect(radar.status.blockers.map((b) => b.code)).not.toContain('unreachable');
   }
 
-  // A break with a bot of the guest outside: nobody moves on, and afterwards both see the same.
+  // A guest switches apps with a bot outside. Nothing moves until both phones are back.
   for (let i = 0; i < 900 && !outside(table.guest.view!).length; i++) await table.advance(1);
   expect(outside(table.guest.view!).length).toBeGreaterThan(0);
-  table.road.cut();
+  table.road.hide('guest');
   await table.advance(20);
   const still = JSON.stringify(matchOf(table));
   await table.advance(50);

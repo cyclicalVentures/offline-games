@@ -215,6 +215,45 @@ describe('a trade that is cut off', () => {
     return 'value' in inside && (inside.value as { t: string }).t === 'receipt';
   };
 
+  it('retries the same stored trade if both the first request and its first receipt vanish', async () => {
+    const table = await open();
+    const { road, guest } = table;
+    let receipts = 0;
+    const commands: string[] = [];
+    road.watch = (from, bytes, fast) => {
+      if (fast) return true;
+      if (from === 'host') return !receiptOnWire(bytes) || ++receipts > 1;
+      const packet = decode(bytes);
+      if ('value' in packet) {
+        const m = packet.value as GuestMessage;
+        if (m.t === 'command') {
+          commands.push(JSON.stringify(m.envelope));
+          return commands.length > 1;
+        }
+      }
+      return true;
+    };
+    const a = follow(guest.send(buy));
+    const b = follow(guest.send({ type: 'rename', ship: first(guest.view), name: 'After' }));
+    await table.advance(15);
+    expect(bought(table)).toEqual(NEVER);
+    expect(commands).toHaveLength(1);
+    expect((await table.phones.guest.store.load('table'))?.guest?.pending).toEqual(guest.pending);
+    await table.advance(15);
+    expect(bought(table)).toEqual(ONCE);
+    expect(a.value).toBeNull();
+    expect(b.value).toBeNull();
+    await table.advance(36);
+    expect(commands).toHaveLength(4);
+    expect(new Set(commands.slice(0, 3)).size).toBe(1);
+    expect(a.value).toMatchObject(FILLED);
+    expect(b.value).toMatchObject({ ok: true, seq: 2 });
+    expect(bought(table)).toEqual(ONCE);
+    expect(guest.pending).toEqual([]);
+    expect(table.host.pause).toBeNull();
+    await settled(table);
+  });
+
   it('before the order reaches the host: it waits on the guest and buys once', async () => {
     const table = await open();
     const answer = follow(table.guest.send(buy));
@@ -222,7 +261,7 @@ describe('a trade that is cut off', () => {
     await table.advance(30);
     expect(bought(table)).toEqual(NEVER);
     expect(table.guest.pending).toHaveLength(1);
-    expect(table.host.pause).toMatchObject({ reason: 'disconnected', waitingFor: [1] });
+    expect(table.host.pause).toBeNull();
     expect(table.guest.pause).toMatchObject({ reason: 'disconnected', waitingFor: [0] });
     table.road.mend();
     await table.advance(3);
@@ -317,9 +356,17 @@ describe('a trade that is cut off', () => {
       expect(table.host.pause).toMatchObject({ reason: 'disconnected', waitingFor: [1] });
       await table.pair();
       await table.advance(3);
+      expect(table.host.pause).toMatchObject({ reason: 'restored', waitingFor: [0, 1] });
+      // A durable receipt is available during the hold. A new purchase waits for both players.
+      if (when === 'after') expect(answer.value).toMatchObject(FILLED);
+      else expect(answer.value).toBeNull();
+      expect(bought(table)).toEqual(when === 'after' ? ONCE : NEVER);
+      table.host.resume();
+      table.guest.resume();
+      await table.advance(35);
       expect(answer.value).toMatchObject(FILLED);
       expect(bought(table)).toEqual(ONCE);
-      expect(table.host.pause).toMatchObject({ reason: 'restored', waitingFor: [0, 1] });
+      expect(table.host.pause).toBeNull();
       await settled(table);
     },
   );
@@ -332,9 +379,10 @@ describe('time stands still for everyone', () => {
     const { host, guest, road } = table;
     const before = host.view!.tick;
     road.cut();
-    await table.advance(1);
+    await table.advance(51);
     const { tick } = matchOf(table);
-    expect(tick - before).toBeLessThan(5);
+    expect(tick - before).toBeGreaterThanOrEqual(45);
+    expect(tick - before).toBeLessThanOrEqual(51);
     await table.advance(300);
     expect(matchOf(table).tick).toBe(tick);
     // The exact moment is stored, not the last whole second.
@@ -354,16 +402,16 @@ describe('time stands still for everyone', () => {
     expect(matchOf(table).tick - tick).toBeLessThan(8);
   });
 
-  it('within two seconds when a phone goes silent without saying so', async () => {
+  it('after ten missed beats when a phone goes silent without saying so', async () => {
     const table = openTable();
     await table.start();
     const { tick } = matchOf(table);
     table.road.watch = (from) => from === 'host';
-    await table.advance(15);
+    await table.advance(43);
     expect(table.host.pause).toBeNull();
     await table.advance(10);
     expect(table.host.pause).toMatchObject({ reason: 'disconnected', waitingFor: [1] });
-    expect(matchOf(table).tick - tick).toBeLessThanOrEqual(21);
+    expect(matchOf(table).tick - tick).toBeLessThanOrEqual(50);
     // The same road works again. Nobody has to pair.
     table.road.watch = () => true;
     await table.advance(40);
@@ -746,7 +794,7 @@ describe('the road', () => {
         return watch(from, message, fast);
       return encode({ ...(inside.value as GuestMessage & { t: 'seen' }), rev: 0 });
     };
-    await table.advance(60);
+    await table.advance(15);
     expect(heard.filter((m) => m.t === 'view').length).toBeLessThanOrEqual(4);
     // An answer still comes at once, together with what it did.
     const answer = follow(table.guest.send({ type: 'rename', ship: first(table.guest.view), name: 'Plover' }));

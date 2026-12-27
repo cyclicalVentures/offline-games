@@ -12,10 +12,11 @@ import {
   type Table,
 } from './wire';
 
-/** Milliseconds without a word before a phone counts as gone. */
-export const SILENCE = 2000;
 /** Something leaves at least this often, so the other end knows we are here. */
 export const BEAT = 500;
+/** Repair a stalled stream well before asking the whole table to wait. */
+export const REPAIR = 4 * BEAT;
+export const GRACE = 10 * BEAT;
 /** Views the guest may be behind before the host waits for it. */
 const AHEAD = 4;
 /** Bytes that may wait to leave before views and positions pause. */
@@ -48,13 +49,16 @@ export class Remote {
   private epoch = 0;
   private route = -1;
   private view: View | null = null;
+  /** The host may have a newer view waiting behind a full send buffer. */
+  private wanted = '';
   private version = '';
   private rev = 0;
   private seen = 0;
   private pose: Tick = -1;
-  private heard: number;
+  /** Last confirmed progress, across routes. Opening a channel proves nothing about its return path. */
+  private confirmed: number;
+  private handshake: number;
   private told = 0;
-  private looked: number;
   /** Orders without an answer yet. Their result must not wait for a slow road. */
   private owed = 0;
 
@@ -63,17 +67,26 @@ export class Remote {
     private readonly desk: Desk,
     private readonly clock: Clock,
   ) {
-    this.heard = this.looked = clock.now();
-    line.receive = (bytes) => this.read(bytes);
+    this.confirmed = this.handshake = clock.now();
+    line.receive = (bytes, fast) => {
+      if (!fast && line.up) this.read(bytes);
+    };
     line.changed = () => this.follow();
     this.follow();
   }
 
   get silent() {
-    return this.clock.now() - this.heard > SILENCE;
+    return this.clock.now() - this.confirmed >= GRACE;
   }
   get connected() {
-    return this.epoch > 0 && this.line.up && !this.silent;
+    return this.epoch > 0 && this.line.up && !this.stalled;
+  }
+  private get stalled() {
+    return this.clock.now() - Math.max(this.confirmed, this.handshake) >= REPAIR;
+  }
+  /** Before releasing a hold, require the stopped picture on this very connection. */
+  caughtUp(version: string) {
+    return this.connected && this.seen > 0 && this.seen === this.rev && this.version === version;
   }
   /** Has a seat but no view yet. */
   get fresh() {
@@ -85,11 +98,15 @@ export class Remote {
     const { line } = this;
     if (line.up && line.route !== this.route) {
       this.route = line.route;
-      this.epoch = 0;
-      this.heard = this.clock.now();
-      this.send({ t: 'again' });
+      this.restart();
     }
     this.desk.changed();
+  }
+
+  private restart() {
+    this.epoch = 0;
+    this.handshake = this.clock.now();
+    this.send({ t: 'again' });
   }
 
   private send(message: HostMessage) {
@@ -106,10 +123,7 @@ export class Remote {
     } catch {
       // Damaged or from another build. The guest asks again for what matters.
     }
-    const back = this.silent;
-    this.heard = this.clock.now();
     if (message) this.act(message);
-    if (back) this.desk.changed();
   }
 
   private act(message: GuestMessage) {
@@ -117,18 +131,24 @@ export class Remote {
     if (message.t === 'hello') return this.welcome(message);
     if (message.t === 'bye') return desk.left();
     if (!this.epoch || message.epoch !== this.epoch) return;
+    if (this.stalled || message.t === 'resync') {
+      this.restart();
+      return desk.changed();
+    }
     if (message.t === 'seen') {
-      this.seen = Math.max(this.seen, Math.min(message.rev, this.rev));
+      // Old acknowledgements and positions must not keep a stalled view stream alive.
+      const current = message.rev === this.rev && this.version === this.wanted;
+      if (message.rev > this.rev || (message.rev <= this.seen && !current)) return;
+      const changed = this.silent || (!this.seen && message.rev > 0);
+      this.confirmed = this.clock.now();
+      this.seen = message.rev;
       this.pose = Math.max(this.pose, message.pose);
-    } else if (message.t === 'resync') {
-      this.view = null;
-      this.rev = this.seen = 0;
-      this.version = '';
-      desk.changed();
+      if (changed) desk.changed();
     } else if (message.t === 'ready') desk.ready(message.on);
     else if (message.t === 'pause') desk.askPause();
     else if (message.t === 'resume') desk.resume();
     else {
+      if (!this.seen) return;
       const answer = desk.command(message.envelope);
       if (!answer) return;
       const { epoch } = this;
@@ -143,13 +163,15 @@ export class Remote {
 
   private welcome({ token, version, name }: GuestMessage & { t: 'hello' }) {
     // The guest repeats itself until our answer arrives.
-    if (token === this.token && this.epoch) return;
-    this.token = token;
     const seat = this.desk.admit({ version, name });
     if (typeof seat === 'string') {
       this.send({ t: 'refused', token, problem: seat });
       return this.desk.refused(seat);
     }
+    if (token === this.token && this.epoch)
+      return this.send({ t: 'welcome', token, epoch: this.epoch, ...seat });
+    this.token = token;
+    this.handshake = this.clock.now();
     this.epoch = crypto.getRandomValues(new Uint32Array(1))[0] || 1;
     this.view = null;
     this.version = '';
@@ -161,7 +183,10 @@ export class Remote {
 
   /** Sends what changed since the last view, unless the guest is still busy with earlier ones. */
   show(version: string, saved: Tick, look: () => View) {
+    this.wanted = version;
     if (!this.connected || version === this.version) return;
+    // Do not send a chain of unusable deltas while the first snapshot is unconfirmed.
+    if (this.rev && !this.seen) return;
     if (!this.owed && (this.rev - this.seen >= AHEAD || this.line.backlog > FULL)) return;
     const view = rested(this.view, look());
     const patch: Patch | null = this.view ? diff(this.view, view) : [0, view];
@@ -184,11 +209,11 @@ export class Remote {
     if (this.epoch) this.send({ t: 'table', epoch: this.epoch, table });
   }
 
-  /** Call often. Keeps the road warm, and forgives the guest for our own naps. */
+  /** A full window of unacknowledged views needs a fresh baseline, even on an open channel. */
   beat() {
     const now = this.clock.now();
-    if (now - this.looked > SILENCE / 2) this.heard = now;
-    this.looked = now;
+    if (!this.line.up) return;
+    if (this.epoch ? this.stalled : now - this.handshake >= 2 * BEAT) return this.restart();
     if (this.epoch && now - this.told >= BEAT) this.send({ t: 'beat', epoch: this.epoch });
   }
 
