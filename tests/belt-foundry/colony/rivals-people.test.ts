@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { problems } from '../../../src/games/belt-foundry/core/audit';
 import { pour } from '../../../src/games/belt-foundry/core/bag';
+import { dealingsOf } from '../../../src/games/belt-foundry/core/colony/town';
 import { perform } from '../../../src/games/belt-foundry/core/orders';
 import { decideColony, newColonyMind, type ColonyMind } from '../../../src/games/belt-foundry/core/rivals/colony';
 import { bundle, planOf } from '../../../src/games/belt-foundry/core/rivals/colony/design';
@@ -9,7 +10,7 @@ import { shipAfter } from '../../../src/games/belt-foundry/core/rivals/growth';
 import { viewFor } from '../../../src/games/belt-foundry/core/seat';
 import { step } from '../../../src/games/belt-foundry/core/step';
 import type { Part, State } from '../../../src/games/belt-foundry/core/state';
-import { colonyMatch } from './fixture';
+import { colonyMatch, pass } from './fixture';
 import { park, serve, shipAt, waiting } from './people-ships';
 
 vi.setConfig({ testTimeout: 240_000 });
@@ -66,11 +67,9 @@ it('takes real people aboard, brings them over, lets all of them off, and is pai
   // Instead of the flight.
   serve(state, ship);
   park(state, ship, state.colony!.station);
-  const { cash } = state.accounts[0];
-  expect(carryOut(state, mind, { do: 'land' }, 1800).filter((r) => !r.startsWith('deal'))).toEqual([]);
+  expect(carryOut(state, mind, { do: 'land' }, 1800)).toEqual([]);
   expect(tally).toMatchObject({ delivered: 8, dead: 0 });
   expect(tally.fares).toBeGreaterThan(0);
-  expect(state.accounts[0].cash).toBeGreaterThanOrEqual(cash + tally.fares - 1);
   expect(problems(state)).toEqual([]);
 });
 it('asks for no more people than there are beds that somebody can get to', () => {
@@ -92,4 +91,18 @@ it('calls nobody aboard as long as there is no air for them', () => {
   expect(state.colony!.people.tallies[0].boarded).toBe(0);
   // It does something else for a while.
   expect(mind.colony.shy).toBeGreaterThan(state.tick);
+});
+it('sells to the colony what that buys, and does not wait for ever', () => {
+  const { state, ship, mind } = carrier();
+  park(state, ship, state.colony!.station);
+  // The colony makes a new list of prices every half minute.
+  pass(state, 320);
+  const { bids } = viewFor(state, 0).colony!.town.quotes;
+  expect(Object.keys(bids).filter((g) => ['steel', 'food', 'water'].includes(g))).not.toEqual([]);
+  const { cash } = state.accounts[0];
+  expect(carryOut(state, mind, { do: 'land' }, 2400)).toEqual([]);
+  expect(dealingsOf(state, state.colony!, 0).earned).toBeGreaterThan(0);
+  expect(state.accounts[0].cash).toBeGreaterThan(cash);
+  expect(mind.colony.job?.act.do).not.toBe('land');
+  expect(problems(state)).toEqual([]);
 });
