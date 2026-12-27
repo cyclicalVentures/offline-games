@@ -219,7 +219,10 @@ try {
       await key('pickup:wire:0');
       assert.equal(await amount.inputValue(), '2');
       await key('sendTransfer');
-      await p.waitForFunction(() => window.watchBelt.ship!.cargo.stock.wire === 22, undefined, { timeout: 45000 });
+      // A delivered load can appear in the hold before finishTransfers retires the job.
+      // Start testing the presets with no prior transfer, then require that it stays empty.
+      await p.waitForFunction(() => window.watchBelt.ship!.cargo.stock.wire === 22 &&
+        !Object.keys(window.watchBelt.view.me.transfers).length, undefined, { timeout: 45000 });
       assert.equal((await me()).cash, bought.cash);
       console.log(name, 'bought two wire, fetched both with one explicit transfer');
       await key(colony ? 'leaveMarket' : 'close');
