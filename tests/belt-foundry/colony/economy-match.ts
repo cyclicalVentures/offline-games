@@ -74,6 +74,9 @@ const report = play({ seed: Number(seed), lineup: 'a'.repeat(n), minutes }, (sta
     asks: Object.entries(asks).map(([good, tiers]) => `${good} ${cr(tiers![0][0])}`).join(' '),
     visits: visits.join(' '),
     cash: state.accounts.slice(0, n).map((a) => cr(a.cash)).join(' '),
+    'at the exchanges': (['food', 'water', 'ice', 'cultures', 'lattice'] as const).map((good) => `${state.books[at(good)].asks.reduce((sum, o) => sum + o.qty - o.filled, 0)} ${good}`).join(' '),
+    beds: Array.from({ length: n }, (_, seat) => state.hulls.reduce((sum, h) => sum + (h.owner === seat ? h.parts.filter((p) => p.type === 'cabin').length * 2 : 0), 0)).join(' '),
+    delivered: colony.people.tallies.slice(0, n).map((t) => t.delivered).join(' '),
     waiting: colony.people.list.filter((p) => p.at.on === 'exchange').length,
   };
   before = sold;
