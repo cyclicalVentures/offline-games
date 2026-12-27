@@ -5,6 +5,7 @@ import {
   CELL,
   COLONY_STARTER,
   MODULES,
+  SPIN_DRAG,
   STARTER,
   STEPS,
   TURN,
@@ -15,6 +16,8 @@ import {
   handlingOf,
   inspect,
   sine,
+  spotIn,
+  turnTime,
   type ModuleDef,
   type ModuleType,
   type Placed,
@@ -76,6 +79,48 @@ describe('a thruster', () => {
     }
     expect(most).toBeLessThan(CELL * 0.05);
   });
+  /**
+   * A ship is turned by two things: the flywheels of its command modules, and thrusters that do not push through its middle. The
+   * second is there whenever they push, wanted or not. Whatever they do not account for has to come from the flywheels, and no
+   * command module gives more than its own.
+   */
+  it.each(['starter', 'loaded', 'left', 'medium off center', 'grown', 'large sideways', 'warp core below'])('turns a ship as far as it lies beside the middle, and flywheels give no more than they have: %s', (kind) => {
+    const { state, hull } = still(kind);
+    let beside = 0,
+      most = 0;
+    for (const [x, y, heading] of [[30, 20, TURN / 2], [-15, 0, 0]] as const) {
+      go(state, hull, hull.x + x * CELL, hull.y + y * CELL, heading);
+      for (let i = 0; i < 300; i++) {
+        const { spin } = hull;
+        const { inertia, centre } = handlingNow(hull);
+        const wheels = planOf(hull).commands.reduce((n, c) => n + def(c.type).gyro!, 0);
+        step(state);
+        // Next to nothing counts as nothing.
+        if (!hull.spin) continue;
+        const turned = ((hull.spin / (1 - 0.1 / SPIN_DRAG) - spin) / 0.1 / TURN) * 2 * Math.PI * inertia;
+        let torque = 0;
+        for (const p of planOf(hull).thrusters) {
+          const { w, h, thrust } = def(p.type);
+          const at = spotIn(p, { x: w / 2, y: h / 2 }),
+            way = STEPS[(p.rot + 2) % 4];
+          torque += ((at.x - centre.x) * way.y - (at.y - centre.y) * way.x) * thrust!.main * p.push;
+        }
+        beside = Math.max(beside, Math.abs(torque));
+        most = Math.max(most, Math.abs(turned - torque) / wheels);
+      }
+    }
+    expect(beside).toBeGreaterThan(1);
+    expect(most).toBeLessThan(1.01);
+    // With its flywheels at work already it could not push as hard as this without turning.
+    if (kind === 'medium off center') expect(cleanOf(hull, handlingNow(hull)).push[0]).toBeLessThan(handlingNow(hull).ahead * 0.8);
+  });
+  it('weighs more on the flywheels the heavier and longer a ship is, and none turn it without a command module', () => {
+    const row = (n: number): Placed[] => [at('command', 0, 0), ...Array.from({ length: n }, (_, i) => at('corridor', 2 + i, 0))];
+    expect(handlingOf(row(4), 0).turn).toBeGreaterThan(handlingOf(row(20), 0).turn * 5);
+    expect(handlingOf(row(4), 200).turn).toBeLessThan(handlingOf(row(4), 0).turn);
+    expect(handlingOf([...row(4), at('command', 6, 0)], 0).turn).toBeGreaterThan(handlingOf([...row(4), at('smallStorage', 6, 0)], 0).turn * 1.5);
+    expect(handlingOf(row(4).slice(1), 0).turn).toBe(0);
+  });
   it('that points back never brakes a ship: it only slows down once it has turned round', () => {
     const { state, hull } = still('first');
     expect(handlingNow(hull)).toMatchObject({ astern: 0, left: 0, right: 0 });
@@ -126,9 +171,10 @@ describe('the ship that everybody starts with', () => {
     expect([h.left, h.right]).toEqual([0, 0]);
     // The one in front lies near the middle, so that most of its push is left without turning the ship.
     const { hull } = still('starter');
-    const { push, turn } = cleanOf(hull, handlingNow(hull));
+    const { push } = cleanOf(hull, handlingNow(hull));
     expect(push[2]).toBeGreaterThan(h.astern * 0.95);
-    expect(turn).toBeGreaterThan(h.turn * 0.75);
+    // Half a turn takes it 5 seconds.
+    expect(turnTime(TURN / 2, h.turn)).toBeLessThan(6);
   });
 });
 

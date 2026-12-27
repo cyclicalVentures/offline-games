@@ -1,4 +1,4 @@
-import { SPIN_DRAG, TOP_SPIN, dragAt, topSpeed, type Handling } from './layout';
+import { DRAG, SPIN_DRAG, TOP_SPIN, dragAt, topSpeed, type Handling } from './layout';
 import { TURN } from './units';
 
 /**
@@ -61,17 +61,47 @@ export function turnTime(angle: number, turn: number): number {
   return push * angle <= most * most ? 2 * Math.sqrt(angle / push) : angle / most + most / push;
 }
 
+/**
+ * e to the power of -x, and the natural logarithm. The ones of the language differ in their last digits from one browser to the
+ * next, and then the phones of a match would no longer agree.
+ */
+function fading(x: number): number {
+  if (x > 40) return 0;
+  const y = x / 16;
+  let e = (12 - 6 * y + y * y) / (12 + 6 * y + y * y);
+  for (let i = 0; i < 4; i++) e *= e;
+  return e;
+}
+function logarithm(x: number): number {
+  let twos = 0;
+  while (x < 0.7) {
+    x *= 2;
+    twos--;
+  }
+  while (x > 1.4) {
+    x /= 2;
+    twos++;
+  }
+  const s = (x - 1) / (x + 1),
+    q = s * s;
+  return twos * 0.6931471805599453 + 2 * s * (1 + q * (1 / 3 + q * (1 / 5 + q * (1 / 7 + q / 9))));
+}
+/** Drag takes a fixed share of the speed in a second, and more of it the faster a ship is: it doubles at this speed. */
+const DOUBLE = DRAG.still / DRAG.each;
 /** How far a ship gets in so many seconds without a push, and the speed that it keeps. */
 export function glide(speed: number, seconds: number): { far: number; kept: number } {
-  const steps = Math.max(1, Math.min(12, Math.ceil(seconds / 3)));
-  let kept = speed,
-    far = 0;
-  for (let i = 0; i < steps; i++) {
-    const before = kept;
-    kept /= 1 + (dragAt(kept) * seconds) / steps;
-    far += (((before + kept) / 2) * seconds) / steps;
-  }
-  return { far, kept };
+  if (speed <= 0 || seconds <= 0) return { far: 0, kept: Math.max(0, speed) };
+  const left = fading(DRAG.still * seconds),
+    more = 1 + (speed / DOUBLE) * (1 - left);
+  return { far: logarithm(more) / DRAG.each, kept: (speed * left) / more };
+}
+/** The speed that is left after gliding this far. Below 0 it never gets there. */
+export const speedAfter = (far: number, speed: number) => (speed + DOUBLE) * fading(far * DRAG.each) - DOUBLE;
+/** Seconds to glide this far. Infinity when it never gets there. */
+export function glideTime(far: number, speed: number): number {
+  if (far <= 0) return 0;
+  const left = 1 - ((1 / fading(far * DRAG.each) - 1) * DOUBLE) / speed;
+  return left > 0 ? -logarithm(left) / DRAG.still : Infinity;
 }
 /** What it takes to turn for so many seconds, gliding on, and only then to brake with this push. */
 export function flipDown(from: number, to: number, push: number, about: number): Stretch {
