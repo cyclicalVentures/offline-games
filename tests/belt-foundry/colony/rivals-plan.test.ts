@@ -3,7 +3,7 @@ import { COLONY_PRICES, GOODS, GOOD_INFO, inspect, isBuildableIn, stackSize } fr
 import { OPTIONS, bundle, planOf } from '../../../src/games/belt-foundry/core/rivals/colony/design';
 import { FRESH, after, quality, rations } from '../../../src/games/belt-foundry/core/rivals/colony/people';
 import { shipAfter } from '../../../src/games/belt-foundry/core/rivals/growth';
-import { apply, earns, goOn, greedy, model, outlook, plan, rate, root } from '../../../src/games/belt-foundry/core/rivals/colony/plan';
+import { apply, cargoFor, earns, goOn, goodsFrom, greedy, model, outlook, plan, rate, resaleLimit, root } from '../../../src/games/belt-foundry/core/rivals/colony/plan';
 import { cost, proceeds } from '../../../src/games/belt-foundry/core/rivals/colony/prices';
 import { program } from '../../../src/games/belt-foundry/core/rivals/colony/program';
 import { CARE, COLONY, facts } from './rivals-facts';
@@ -143,6 +143,23 @@ describe('people', () => {
     // By then the colony has got some from others.
     expect(back.have[GOODS.indexOf('wafer')]).toBeGreaterThan(10);
     expect(back.have[GOODS.indexOf('lattice')]).toBe(10);
+  });
+  it('stops at the last profitable lot in both directions and skips exports it cannot sell in time', () => {
+    const asks = [[500, 3], [700, 100]] as const;
+    const bids = [[1000, 5], [600, 100]] as const;
+    const colony = { ...COLONY, bids: { wafer: bids }, asks: { lattice: asks } };
+    const f = facts({ colony, asks: { ...base.asks, wafer: asks }, bids: { ...base.bids, lattice: bids } });
+    const m = model(f);
+    const home = root(m);
+    const away = { ...home, x: colony.x, y: colony.y };
+    expect(cargoFor(m, home)).toEqual({ wafer: 5 });
+    expect(resaleLimit(bids, 5)).toBeGreaterThan(700);
+    expect(resaleLimit(bids, 6)).toBeLessThan(700);
+    expect(resaleLimit([], 5)).toBe(0);
+    expect(goodsFrom(m, away)).toEqual({ lattice: 5 });
+    away.have[GOODS.indexOf('lattice')] = 2;
+    expect(goodsFrom(m, away)).toEqual({ lattice: 3 });
+    expect(goodsFrom(m, { ...away, t: f.left - 60 })).toEqual({});
   });
   it('fills no more slots than there are, and food and water take more of them', () => {
     expect(stackSize('water')).toBe(5);

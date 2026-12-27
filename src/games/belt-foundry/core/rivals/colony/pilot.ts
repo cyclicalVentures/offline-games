@@ -8,7 +8,8 @@ import { dangers, healthOf } from '../war';
 import { WIND_DOWN, type Facts, type Ladder } from './facts';
 import { CARGO } from './mind';
 import { FRESH, joined, rations } from './people';
-import { ICE_EACH, canArrive, goodsFrom, greedy, model, plan, provisions, root, surplus, trip, type Act, type Plan } from './plan';
+import { ICE_EACH, canArrive, goodsFrom, greedy, model, plan, provisions, resaleLimit, root, surplus, trip, type Act, type Plan } from './plan';
+import { cost } from './prices';
 import type { Program } from './program';
 import type { ColonySurvey } from './survey';
 import { inputs, isReady } from './yard';
@@ -125,7 +126,7 @@ function unload({ ship, keeps, stock, program, facts }: Trip): Stock {
 }
 
 /** Brings goods aboard from the station it is at, and buys what does not lie there yet. `done` once all of it is aboard. */
-function stockUp({ view, id, ship }: Trip, station: number, goods: Stock): { orders: Command[]; done: boolean } {
+function stockUp({ view, id, ship, mind, facts }: Trip, station: number, goods: Stock): { orders: Command[]; done: boolean } {
   const orders: Command[] = [];
   const load: Stock = {};
   const lying = freeAt(view, station),
@@ -143,7 +144,9 @@ function stockUp({ view, id, ship }: Trip, station: number, goods: Stock): { ord
     if (here) load[g] = here;
     const rest = Math.min(room, n - here - (coming[g] ?? 0));
     if (rest <= 0) continue;
-    const q = quote(view.market[g], 'buy', station, rest, { maxSpend: cash, limit: GOOD_INFO[g].reference * DEAR });
+    // Water for breathing and water for resale have different spending limits.
+    const limit = mind.colony.job?.act.do === 'load' ? resaleLimit(facts.colony?.bids[g] ?? [], goods[g]!) : GOOD_INFO[g].reference * DEAR;
+    const q = quote(view.market[g], 'buy', station, rest, { maxSpend: cash, limit });
     if (!q.filled) continue;
     cash -= q.cash;
     room -= q.filled;
@@ -391,7 +394,9 @@ const DUTIES: Branches<Trip> = {
       // It does not fly back empty if the colony has something that sells for more elsewhere.
       Object.assign(job, { stage: 'back', since: view.tick });
       const m = model(facts, s.program);
-      const orders = (Object.entries(goodsFrom(m, root(m))) as [Good, number][]).map(([good, qty]): Command => ({ type: 'deal', ship: id, side: 'buy', good, qty, limit: Math.ceil((colony.asks[good]!.at(-1)![0]) / FALLS) }));
+      const orders = (Object.entries(goodsFrom(m, root(m))) as [Good, number][]).map(([good, qty]): Command => ({
+        type: 'deal', ship: id, side: 'buy', good, qty, limit: cost(colony.asks[good]!, qty - 1, 1),
+      }));
       if (orders.length) return orders;
     }
     mind.colony.job = null;

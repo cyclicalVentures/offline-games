@@ -66,6 +66,10 @@ const RISES = 1.2;
 export const ICE_EACH = 2;
 /** Something bought to be sold elsewhere has to bring this much more than it costs, for prices change on the way. */
 const MARGIN = 1.15;
+/** Highest exchange price still supported by the colony's bid for the last unit of this load. */
+export function resaleLimit(bids: Ladder, qty: number): number {
+  return Math.floor((cost(bids, qty - 1, 1) ?? 0) / MARGIN);
+}
 /** Different goods that it loads at a time. */
 const LOADS = 3;
 const N = GOODS.length;
@@ -629,23 +633,52 @@ function buy({ facts }: Model, n: Node, i: number, k: number): boolean {
 interface Ware {
   good: Good;
   asks: Ladder;
+  bids: Ladder;
   /** Units that are gone already from what the other side sells and buys. */
   gone: number;
-  bid: number;
-  wants: number;
+  sold: number;
+}
+/** Match visible lots, stopping as soon as the next unit would lose the margin. */
+function spread({ good, asks, bids, gone, sold }: Ware) {
+  let buy = 0, sell = 0, qty = 0, each = 0, limit = 0;
+  // Fractional replenishment in a forecast cannot be bought until a whole unit is back.
+  gone = Math.ceil(gone);
+  sold = Math.ceil(sold);
+  while (buy < asks.length && sell < bids.length) {
+    const [ask, offered] = asks[buy];
+    const [bid, wanted] = bids[sell];
+    if (gone >= offered) {
+      gone -= offered;
+      buy++;
+    } else if (sold >= wanted) {
+      sold -= wanted;
+      sell++;
+    } else {
+      if (bid <= ask * MARGIN) break;
+      if (!qty) each = (bid - ask) * SIZES[index[good]];
+      const count = Math.min(offered - gone, wanted - sold);
+      qty += count;
+      gone += count;
+      sold += count;
+      limit = ask;
+    }
+  }
+  return { qty, each, limit };
 }
 /** What of these goods is worth taking along, the best first, for as much room and money as there is. */
 function pick(wares: Ware[], slots: number, cash: number): Stock {
   let room = slots;
   const best = wares
-    .flatMap((w) => (w.asks.length && w.wants > 0 && w.bid > w.asks[0][0] * MARGIN ? [{ ...w, each: (w.bid - w.asks[0][0]) * SIZES[index[w.good]] }] : []))
+    .flatMap((w) => {
+      if (!w.asks.length || !w.bids.length || w.bids[0][0] <= w.asks[0][0] * MARGIN) return [];
+      const lots = spread(w);
+      return lots.qty >= 2 ? [{ ...w, ...lots }] : [];
+    })
     .sort((a, b) => b.each - a.each || index[a.good] - index[b.good]);
   const goods: Stock = {};
-  for (const { good, asks, gone, bid, wants } of best) {
+  for (const { good, asks, gone, qty, limit } of best) {
     if (room < 1 || Object.keys(goods).length >= LOADS) break;
-    // Only as far up the list as that still pays.
-    const cheap = asks.filter(([price]) => bid > price * MARGIN);
-    const k = Math.floor(Math.min(wants, unsold(cheap, gone), room * SIZES[index[good]], cash / 1.1 / cheap[cheap.length - 1][0]));
+    const k = Math.floor(Math.min(qty, room * SIZES[index[good]], cash / 1.1 / limit));
     const price = k >= 2 ? cost(asks, gone, k) : null;
     if (price === null || price > cash) continue;
     goods[good] = k;
@@ -661,19 +694,30 @@ export function cargoFor(m: Model, n: Node): Stock | null {
   if (!colony || !buys || room < 1) return null;
   const wares = (Object.entries(colony.bids) as [Good, Ladder][]).map(([good, bids]): Ware => {
     const i = index[good];
-    return { good, asks: asks[good], gone: n.bought[i], bid: bids[0]?.[0] ?? 0, wants: unsold(bids, n.landed[i]) - n.have[i] };
+    return { good, asks: asks[good], gone: n.bought[i], bids, sold: n.landed[i] + n.have[i] };
   });
   const goods = pick(wares, room, cash + n.cash);
   return Object.keys(goods).length ? goods : null;
 }
 /** What it could buy at the colony and sell at the exchange for more. */
 export function goodsFrom(m: Model, n: Node): Stock {
-  const { colony, ship, cash, bids } = m.facts;
-  const wares = (Object.entries(colony!.asks) as [Good, Ladder][]).map(([good, asks]): Ware => {
+  const { colony, ship, cash, bids, stations, left } = m.facts;
+  if (!colony || n.party.n) return {};
+  const wares = (Object.entries(colony.asks) as [Good, Ladder][]).map(([good, asks]): Ware => {
     const i = index[good];
-    return { good, asks, gone: n.fetched[i], bid: bids[good][0]?.[0] ?? 0, wants: unsold(bids[good], n.sold[i]) - n.have[i] };
+    return { good, asks, gone: n.fetched[i], bids: bids[good], sold: n.sold[i] + n.have[i] };
   });
-  return pick(wares, ship.size - slotsOf(n) - 1, cash + n.cash);
+  const goods = pick(wares, ship.size - slotsOf(n) - 1, cash + n.cash);
+  if (!Object.keys(goods).length) return goods;
+  // Exports earn nothing at the deadline unless bots load and unload them in time.
+  const have = n.have.slice();
+  let units = 0;
+  for (const [g, k] of Object.entries(goods) as [Good, number][]) {
+    have[index[g]] += k;
+    units += k;
+  }
+  const handling = DOCK + 2 * units / ship.carries;
+  return stations.some((s) => n.t + handling + trip(m, { x: n.x, y: n.y, have }, s) <= left - SPARE) ? goods : {};
 }
 
 /**
