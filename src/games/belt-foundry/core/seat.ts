@@ -8,6 +8,9 @@ import {
   flightTime,
   isBeam,
   headingTo,
+  ghostBill,
+  repairBill,
+  remaining,
   wrapHeading,
   type ActView,
   type BookView,
@@ -62,6 +65,8 @@ import { lineAt } from './storing';
 import { colonyAt, dealLeft } from './colony/deals';
 import { isStill } from './refit';
 import { inReach } from './claiming';
+import { constructionView } from './construction';
+import { ENGAGED } from './rules';
 import { locksOf } from './relics';
 import { goodIn, oreIn } from './rocks';
 import { BATCHES_KEPT, EXPANSIONS, FOG_TILE } from './rules';
@@ -86,6 +91,8 @@ export function viewFor(state: State, seat: number): View {
   const eyes = eyesOf(state, corp);
   const ships: Record<number, ShipView> = {};
   for (const hull of hullsOf(state, seat)) ships[hull.id] = ownShip(state, hull, claims, saved);
+  const me = account(state, corp, claims, saved);
+  if (corp.human) constructionView(state, corp, claims, saved, ships, me);
   const contacts: View['contacts'] = {};
   for (const c of corp.contacts) {
     if (c.live) {
@@ -150,9 +157,9 @@ export function viewFor(state: State, seat: number): View {
     },
     project: { ...state.project },
     // Pirates are no company. A ship whose owner is not in this list is one of theirs.
-    corps: Object.fromEntries(state.corps.filter((c) => !c.raider).map((c) => [c.seat, corpView(state, c)])),
+    corps: Object.fromEntries(state.corps.filter((c) => !c.raider).map((c) => [c.seat, corpView(state, c, c === corp ? ships : undefined)])),
     ...(state.firms && { factories: factoriesOf(state) }),
-    me: account(state, corp, claims, saved),
+    me,
     ships,
     contacts,
     rocks,
@@ -172,7 +179,7 @@ export function viewFor(state: State, seat: number): View {
 }
 
 /** Public progress: what is installed on the hull that is furthest along. */
-function corpView(state: State, corp: Corp): CorpView {
+function corpView(state: State, corp: Corp, mine?: View['ships']): CorpView {
   let best = -1;
   let project = Object.fromEntries(
     PROJECT.map((type) => [
@@ -194,6 +201,16 @@ function corpView(state: State, corp: Corp): CorpView {
         built: !!part,
         running: runs,
       };
+      const own = mine?.[hull.id];
+      if (own?.own && (part || ghost)) {
+        const room = part && own.modules[part.id];
+        const plan = ghost && own.ghosts[ghost.id];
+        const work = found[type];
+        work.left = plan ? remaining(ghostBill(plan), plan.supply?.available ?? {}) :
+          room ? remaining(repairBill(room), room.repairSupply?.available ?? {}) : {};
+        const incoming = plan?.incoming ?? room?.repairing;
+        if (incoming) work.incoming = incoming;
+      }
       score += installed + (part ? 1000 : 0) + (runs ? 1000 : 0);
     }
     if (score > best) {
@@ -468,7 +485,7 @@ function ownShip(state: State, hull: Hull, claims: Claims, saved: Reserved): Own
   const set = saved.get(hull.id);
   if (set) set.forEach((n, g) => (held[g] = Math.min(stock[g], held[g] + n)));
   const pool = freeAboard(hull, claims).map((n, g) => (hull.foundation ? n : Math.max(0, n - (set?.[g] ?? 0))));
-  const ghosts = ghostViews(state, hull, claims, pool, saved);
+  const ghosts = ghostViews(state, hull, claims, saved);
   const near = hull.parts.length ? neighbours(state, hull).map((h) => h.id) : [];
   const life = lifeOf(state, hull);
   const wrecks = state.rocks.flatMap((r) => (r.ship && inReach(hull, r) ? [r.id] : []));
@@ -477,6 +494,7 @@ function ownShip(state: State, hull: Hull, claims: Claims, saved: Reserved): Own
     ...base(hull, 1),
     route: route(hull),
     activity: activity(state, hull),
+    ...(hull.provoked && state.tick - hull.provoked.tick < ENGAGED && { attackedAt: hull.provoked.tick }),
     handling: handlingNow(hull),
     still: isStill(hull),
     stance: hull.stance,
@@ -508,15 +526,12 @@ function shortfall(state: State, hull: Hull, pool: Bag): Stock {
   for (const part of hull.parts) if (!part.leaving) pour(need, lacks(state, part));
   return toStock(need.map((n, g) => Math.max(0, n - pool[g])));
 }
-function ghostViews(state: State, hull: Hull, claims: Claims, pool: Bag, saved: Reserved): OwnShipView['ghosts'] {
+function ghostViews(state: State, hull: Hull, claims: Claims, saved: Reserved): OwnShipView['ghosts'] {
   const list: Record<ModuleId, GhostView> = {};
   const { solid } = planOf(hull);
-  const left = [...pool];
   for (const ghost of hull.ghosts) {
     const { type, x, y, rot } = ghost;
     const need = wanting(state, ghost);
-    const short = need.some((n, g) => n > (ghost.lost ? 0 : left[g]));
-    if (!ghost.lost) need.forEach((n, g) => (left[g] = Math.max(0, left[g] - n)));
     const cells = cellNumbers(ghost);
     const taken = cells.some((c) => solid[c]);
     const joined = !hull.parts.length || cells.some((c) => solid[c - 1] || solid[c + 1] || solid[c - 64] || solid[c + 64]);
@@ -529,7 +544,7 @@ function ghostViews(state: State, hull: Hull, claims: Claims, pool: Bag, saved: 
       wanting: toStock(need),
       incoming: toStock(claims.into.get(ghost.id) ?? none),
       ...(saved.rooms.has(ghost.id) ? { core: toStock(saved.rooms.get(ghost.id)!) } : {}),
-      waits: short ? 'materials' : taken ? 'space' : !joined ? 'support' : isStill(hull) ? 'materials' : 'stop',
+      waits: taken ? 'space' : !joined ? 'support' : !ghost.lost && !isStill(hull) ? 'stop' : 'materials',
     };
   }
   return list;
@@ -668,7 +683,11 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims): OwnMod
   }
   if (part.hp < def.integrity) {
     const gone = lacks(state, part);
-    if (total(gone)) view.lacks = toStock(gone);
+    if (total(gone)) {
+      view.lacks = toStock(gone);
+      const incoming = claims.repairs.get(part.id);
+      if (incoming) view.repairing = toStock(incoming);
+    }
   }
   if (part.move) view.moveTo = { ...part.move };
   if (part.leaving) view.leaving = true;

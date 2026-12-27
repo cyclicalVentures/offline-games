@@ -1,17 +1,25 @@
 import { GOODS, addStock, type Good, type Stock } from './goods';
 import type { ShipId } from './units';
-import type { View } from './view';
+import type { GhostView, OwnModuleView, View } from './view';
 
-const less = (a: Stock, b: Stock) => {
+export function remaining(a: Stock, ...covered: Stock[]): Stock {
   const left: Stock = {};
-  for (const good of GOODS) if ((a[good] ?? 0) > (b[good] ?? 0)) left[good] = (a[good] ?? 0) - (b[good] ?? 0);
+  for (const good of GOODS) {
+    if (!a[good]) continue;
+    const n = covered.reduce((sum, stock) => sum - (stock[good] ?? 0), a[good]!);
+    if (n > 0) left[good] = n;
+  }
   return left;
-};
+}
+
+/** Still to source, before using any free goods. Never spend one room's overage on another. */
+export const ghostBill = (g: GhostView) => remaining(g.wanting, g.incoming, g.core ?? {});
+export const repairBill = (m: OwnModuleView) => remaining(m.lacks ?? {}, m.repairing ?? {});
 
 /** Free goods in one ship's storage rooms. */
 export function stockAboard(view: View, ship: ShipId): Stock {
   const own = view.ships[ship];
-  return own?.own ? less(own.cargo.stock, own.cargo.held) : {};
+  return own?.own ? remaining(own.cargo.stock, own.cargo.held) : {};
 }
 /**
  * Where the parts for a ship come from right now: your other ships within bot range, and the station. Bots of the ships
@@ -41,7 +49,7 @@ export function comingTo({ me }: Pick<View, 'me'>, station: number): Stock {
 /** Your goods at a station that no order and no bot has been promised. */
 export function freeAt({ me }: Pick<View, 'me'>, station: number): Stock {
   const { stock, held } = me.depot.stations[station];
-  return less(stock, held);
+  return remaining(stock, held);
 }
 /**
  * Free goods that bots can use to build on a ship right now: on board, on

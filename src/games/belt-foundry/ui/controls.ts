@@ -144,7 +144,10 @@ export function project(v: View) {
           PROJECT.map((t) => {
             const p = c.project[t];
             return `<div class="row"><span>${MODULES[t].name}</span><span class="${p.running ? 'mint' : ''}">${p.running ? 'Online' : p.built ? 'Offline' : p.installed + '/' + p.needed}</span></div>${meter(p.installed, p.needed, t)}
-        ${seat === v.seat ? needs(v.project.bom[t]) : ''}`;
+        ${seat !== v.seat ? '' : p.left
+          ? (units(p.left) ? '<small>Still needed</small>' + needs(p.left) : '') +
+            (p.incoming && units(p.incoming) ? '<small>On the way · ' + contents(p.incoming) + '</small>' : '')
+          : '<small>Full build cost</small>' + needs(v.project.bom[t])}`;
           }).join('')
         );
       })

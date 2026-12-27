@@ -27,7 +27,7 @@ export function pick(name: string, label: string, options: Option[], value: stri
 
 /** Everything beside `front` rests until the returned function is called: no taps, no focus. */
 export function restBehind(front: HTMLElement) {
-  const others = [...front.parentElement!.children].filter((e) => e !== front && !(e as HTMLElement).inert) as HTMLElement[];
+  const others = [...front.parentElement!.children].filter((e) => e !== front && !e.matches('.attack-warning') && !(e as HTMLElement).inert) as HTMLElement[];
   const back = document.activeElement as HTMLElement | null;
   for (const e of others) e.inert = true;
   return () => {

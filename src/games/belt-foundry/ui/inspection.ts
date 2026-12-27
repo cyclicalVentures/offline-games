@@ -12,6 +12,11 @@ import {
   quiet,
   reasonsOf,
   units,
+  ghostBill,
+  repairBill,
+  remaining,
+  addStock,
+  type BuildSupply,
   type Blocker,
   type BotView,
   type GhostView,
@@ -117,6 +122,7 @@ export function bots(v: View, id: number, m?: OwnModuleView) {
   );
 }
 function roomReason(m: OwnModuleView, blocker: Blocker, ship?: OwnShipView) {
+  if (blocker.code === 'noMaterial') return explain(blocker, m.input?.incoming[blocker.good]);
   if (m.fab && blocker.code === 'outputFull' && !blocker.room) {
     const { label, detail } = explain(blocker);
     return { label, detail: detail + ' Use some goods, add storage, or set a limit under Advanced.' };
@@ -170,13 +176,15 @@ export function recipeOption(k: FabGood, stock: Stock = {}, change = 0): Option 
 function factory(m: OwnModuleView, ship: OwnShipView | undefined, mode: GameMode) {
   const f = m.fab!;
   const tier = MODULES[m.type].fab!.tier;
+  const free = ship ? remaining(ship.cargo.stock, ship.cargo.held) : {};
+  const loaded = addStock(addStock({ ...free }, m.input?.stock ?? {}), m.input?.incoming ?? {});
   const choices = recipesIn(mode).filter((r) => r.tier <= tier).map((r) => r.good);
   const g = f.good;
   const longest = Math.max(0, ...choices.filter((k) => k !== g).map((k) => changeSeconds(f, k)));
-  return `<div class="row field"><span>Recipe</span>${pick('recipe', 'Recipe', [{ value: '', label: 'No recipe' }, ...choices.map((k) => recipeOption(k, ship?.cargo.stock, k === g ? 0 : changeSeconds(f, k)))], g ?? '')}</div>
+  return `<div class="row field"><span>Recipe</span>${pick('recipe', 'Recipe', [{ value: '', label: 'No recipe' }, ...choices.map((k) => recipeOption(k, k === g ? loaded : free, k === g ? 0 : changeSeconds(f, k)))], g ?? '')}</div>
     ${
       g
-        ? `<p>${contents(RECIPES[g].inputs)} → ${RECIPES[g].output} ${GOOD_INFO[g].name.toLowerCase()} in ${RECIPES[g].seconds}s · ${batchEnergy(m.type, g)} energy</p>
+        ? `<p>Per batch · ${contents(RECIPES[g].inputs)} → ${RECIPES[g].output} ${GOOD_INFO[g].name.toLowerCase()} in ${RECIPES[g].seconds}s · ${batchEnergy(m.type, g)} energy</p>
     <small>${f.have} in stock or committed · ${fmt(f.rate)}/min · ${fmt(f.bestRate)}/min max</small>
     <small>${longest ? `Getting ready for another recipe takes ${longest} seconds. It makes nothing meanwhile. ` : ''}Changing returns the ingredients. Time and energy spent are lost.</small>`
         : '<small>A recipe runs for as long as there are ingredients and room in storage. You can set a limit under Advanced.</small>'
@@ -257,7 +265,7 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
     ${energy ? `<span><b>${badge('energy')}${fmt(energy.stored)}/${fmt(energy.capacity)}</b> ${d.battery ? '· ' + packets + (packets === 1 ? ' packet' : ' packets') : power(m.type, true)}${energy.incoming ? ' · ' + energy.incoming + ' coming' : ''}</span>` : ''}
     ${m.ready && m.ready > v.tick ? `<span>Reloads in ${fmt((m.ready - v.tick) / TICK_RATE)} s</span>` : ''}
     ${m.health < 100 ? `<b class="coral">${m.health}% intact</b>` : ''}</div>
-    ${slot((m.lacks ? '<p>Auto repair needs ' + contents(m.lacks) + '</p>' : '') + (m.moveTo || m.leaving ? '<small>Waiting to ' + (m.leaving ? 'deconstruct' : 'relocate') + '</small>' : ''))}
+    ${slot((m.lacks && !m.leaving ? repairText(m) : '') + (m.moveTo || m.leaving ? '<small>Waiting to ' + (m.leaving ? 'deconstruct' : 'relocate') + '</small>' : ''))}
     ${slot(m.storage ? storage(m, v) : '')}
     ${m.drill ? `<small>${m.status.state === 'running' ? 'Cutting rock #' + m.drill.rock + ' · ' : 'Paused at '}${Math.round(progressAt(m.drill.cut, v.tick) * 100)}%</small>` : ''}
     ${slot(fab ? factory(m, own, v.mode) : '')}
@@ -284,21 +292,43 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
       ${steered ? '<span>Bot priority</span>' + tabs('priority', { high: 'High', medium: 'Medium', low: 'Low' }, m.priority) + (m.on ? toggle : '') : ''}`)}`;
 }
 
+function breakdown(bill: Stock, supply?: BuildSupply) {
+  const missing = remaining(bill, supply?.owned ?? {});
+  const bring = remaining(bill, supply?.available ?? {}, missing);
+  return { missing, bring };
+}
+
+function repairText(m: OwnModuleView) {
+  const { missing, bring } = breakdown(repairBill(m), m.repairSupply);
+  const details = [
+    units(missing) && 'Missing ' + contents(missing),
+    units(bring) && 'Bring ' + contents(bring),
+    m.repairing && 'On the way ' + contents(m.repairing),
+  ].filter(Boolean);
+  return '<p>Auto repair · ' + (details.join(' · ') || 'Materials available') + '</p>';
+}
+
 function waitReason(g: GhostView) {
-  return {
-    materials: units(g.wanting) ? 'Waiting for parts' : 'All parts on site',
-    support: 'Waiting for a connecting room',
-    space: 'Waiting for clear space',
-    stop: 'Stop the ship to finish',
-  }[g.waits];
+  if (g.waits === 'support') return 'Waiting for a connecting room';
+  if (g.waits === 'space') return 'Waiting for clear space';
+  if (g.waits === 'stop') return 'Stop the ship to finish';
+  if (!units(g.wanting)) return 'All parts on site';
+  if (units(ghostBill(g))) return 'Waiting for parts';
+  return units(g.incoming) ? 'Bots delivering parts' : 'Parts set aside';
 }
 export function plannedRoom(g: GhostView) {
-  const detail = g.waits === 'materials' && units(g.wanting) ? contents(g.wanting) : waitReason(g);
-  return MODULES[g.type].name + ' · ' + detail;
+  const { missing, bring } = breakdown(ghostBill(g), g.supply);
+  const detail = units(missing) ? 'Missing ' + contents(missing) : units(bring) ? 'Bring ' + contents(bring) : '';
+  return MODULES[g.type].name + ' · ' + (detail || waitReason(g));
 }
 export function ghostInfo(g: GhostView, mode: GameMode = 'warp') {
+  const { missing, bring } = breakdown(ghostBill(g), g.supply);
+  const ready = addStock({ ...g.core }, g.supply?.available ?? {});
   return `<b class="gold">${waitReason(g)}</b>
-    <h3>Still needed</h3>${stocks(g.wanting, 'Fully supplied')}<p>On site · ${contents(g.delivered)}<br>On the way · ${contents(g.incoming)}</p>
+    <h3>Still needed</h3>${stocks(missing, 'Nothing to buy or make')}
+    ${units(bring) ? '<p>Bring into range · ' + contents(bring) + '</p>' : ''}
+    <p>On site · ${contents(g.delivered)}<br>On the way · ${contents(g.incoming)}${units(ready) ? '<br>Available · ' + contents(ready) : ''}</p>
+    <small>Connected rooms finish automatically when supplied.</small>
     ${facts(g.type, true, mode)}${button('construction', 'All construction', 'build')}`;
 }
 /** Rooms that nobody but the player can help. */

@@ -393,7 +393,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
     const score =
       470 + RANK[part.priority] + (steerable(hull) ? 0 : part.type === 'command' ? 1500 : 0) + (sound(part) ? 0 : 120);
     for (let g = 0; g < KINDS; g++) {
-      const want = gone[g] - (claims.into.get(part.id)?.[g] ?? 0);
+      const want = gone[g] - (claims.repairs.get(part.id)?.[g] ?? 0);
       if (want <= 0) continue;
       const from = aboard(g);
       if (!from.length) from.push(...outside(g));
@@ -414,22 +414,27 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
       list.push({ key: `r${part.id}`, task: 'repair', score, good: null, n: 0, from: null, to: at(hull, part) });
   }
 
-  // Building: on this hull, and on new hulls beside it until bots of their own can fetch things.
-  const sites = [hull, ...near.filter((h) => h.ghosts.length && !(corp.bots.some((b) => b.home === h.id) && open(h)))];
-  if (sites.some((h) => h.ghosts.length)) {
+  // A new crew can take over the routes it can actually reach. Keep the builder
+  // fetching from its own depot or suppliers beyond the new airlock's range.
+  const sites = [hull, ...near].filter((h) => h.ghosts.length);
+  if (sites.length) {
     /** What may be fetched from outside a site. The core of a new ship may also take what is held for it. */
     const freeOf = new Map(near.map((h) => [h.id, freeAboard(h, claims)]));
     const spare = (key: Place, free: number, g: number, core: boolean) => Math.max(0, free - (core ? 0 : (saved.get(key)?.[g] ?? 0)));
     const inHull = (h: Hull, g: number, core: boolean) => spare(h.id, h === hull ? pool[g] : freeOf.get(h.id)![g], g, core);
-    const inDepot = (g: number, core: boolean) =>
-      station === null ? 0 : spare(atStation(station), freeAtDepot(state, corp, claims, station, g), g, core);
     for (const site of sites) {
       const core = site.foundation;
-      const others = [hull, ...near].filter((h) => h !== site);
+      const local = site !== hull && corp.bots.some((b) => b.home === site.id) && open(site);
+      const depot = station !== null && (!local || stationBy(state, site) !== station) ? station : null;
+      const inDepot = (g: number) =>
+        depot === null ? 0 : spare(atStation(depot), freeAtDepot(state, corp, claims, depot, g), g, core);
+      const direct = local ? neighbours(state, site) : [];
+      const others = [hull, ...near].filter((h) => h !== site && !direct.includes(h));
+      if (local && depot === null && !others.length) continue;
       const here = site === hull ? pool : freeOf.get(site.id)!;
       // What lies free on board already counts and needs no carrying, unless the module was shot away.
       const stock = here.map((n, g) => spare(site.id, n, g, core));
-      const reach = stock.map((_, g) => others.reduce((n, h) => n + inHull(h, g, core), inDepot(g, core)));
+      const reach = stock.map((_, g) => others.reduce((n, h) => n + inHull(h, g, core), inDepot(g)));
       let begun = 0;
       const bring = (ghost: Ghost, want: Bag) => {
         want.forEach((n, g) => {
@@ -440,7 +445,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
           if (!first || inPieces(planOf(hull))) {
             for (const h of ghost.lost ? [site, ...others] : others)
               if ((h !== hull || !first) && inHull(h, g, core)) from.push(...sources(h).filter((p) => freeIn(claims, p, g) > 0).map((p) => at(h, p)));
-            if (station !== null && inDepot(g, core)) from.push({ station });
+            if (depot !== null && inDepot(g)) from.push({ station: depot });
           }
           first ||= from.length;
           // Loose goods come last. A ship in pieces may have no room for them that anybody gets to, but they can close the gap.

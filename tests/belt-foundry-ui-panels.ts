@@ -16,7 +16,10 @@ import {
 export function furnish(v: View) {
   const s = v.ships[1] as OwnShipView;
   const ids: Partial<Record<ModuleType, number>> = {};
-  for (const [id, m] of Object.entries(s.modules)) ids[m.type] ??= +id;
+  for (const [id, m] of Object.entries(s.modules)) {
+    ids[m.type] ??= +id;
+    if (m.storage) ids.storage ??= +id;
+  }
   let y = 4;
   const trouble = (state: 'blocked' | 'ready', ...blockers: Blocker[]) => ({ state, blockers });
   const add = (type: ModuleType, more: Partial<OwnModuleView> = {}) => {
@@ -60,6 +63,7 @@ export function furnish(v: View) {
   add('interceptor', { input: { stock: { steel: 12 }, want: { steel: 20 }, incoming: {} } });
   add('heavyCannon', { status: trouble('blocked', { code: 'noOperator', have: 1, need: 3, bot: 'waiting' }) });
   s.ghosts[90] = { type: 'warpCore', x: 4, y: 6, rot: 0, delivered: { steel: 10 }, wanting: { steel: 30, truss: 8, motor: 8 }, incoming: { steel: 5 }, waits: 'materials' };
+  s.ghosts[90].supply = { available: { steel: 25 }, owned: { steel: 25 } };
   s.ghosts[91] = { type: 'corridor', x: 4, y: 5, rot: 0, delivered: {}, wanting: {}, incoming: {}, waits: 'stop' };
   s.route = [
     { kind: 'move', x: 160000, y: 20000, eta: 240 },

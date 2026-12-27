@@ -24,6 +24,8 @@ export interface Claims {
   /** Operators by part, on the way or there. */
   posts: Map<number, Bot[]>;
   menders: Map<number, number>;
+  /** Replacement parts do not fill a store or a machine's ingredient bin. */
+  repairs: Map<number, Bag>;
   /** Units of a transfer that bots are on their way to pick up, and units in their hands. */
   fetching: Map<number, Bag>;
   carried: Map<number, Bag>;
@@ -47,6 +49,7 @@ export const noClaims = (): Claims => ({
   deals: new Set(),
   posts: new Map(),
   menders: new Map(),
+  repairs: new Map(),
   fetching: new Map(),
   carried: new Map(),
 });
@@ -84,6 +87,8 @@ export function claim(claims: Claims, bot: Bot) {
   }
   if ('station' in to) {
     if (job.transfer === undefined || !claims.deals.has(job.transfer)) claims.depotIn += n;
+  } else if (target !== null && task === 'repair') {
+    more(claims.repairs, target, good, n);
   } else if (target !== null) {
     more(claims.into, target, good, n);
     if (!fetching) more(claims.hands, target, good, n);

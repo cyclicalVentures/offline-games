@@ -15,6 +15,8 @@ import {
   boxOf,
   REASONS,
   materials,
+  ghostBill,
+  repairBill,
   type GameMode,
   type Pose,
   type ModuleType,
@@ -54,7 +56,7 @@ import { brass, coral, box, line, mint, frost, lettering, deckFont } from './atl
 import { button, icon, tool, esc } from './icons';
 import { contents, moduleText, shortName } from './presentation';
 import { paint } from './dom';
-import { bill, budget, lacking, launchBill, launchNeeds, launchOf, needs, shortOf, type Funds, type Launch } from './parts';
+import { bill, budget, deliveries, shares, spend, lacking, launchBill, launchNeeds, launchOf, needs, shortOf, type Funds, type Launch } from './parts';
 import { DRAFT, readDesign, sameRooms, type Design } from './designs';
 import { coverageOn, drawCoverage } from './coverage';
 import { drawPaths, pathsKey, pathsOn } from './paths';
@@ -155,7 +157,8 @@ export class Editor {
     return this.view?.mode;
   }
   get ship() {
-    return this.view?.ships[this.id] as OwnShipView | undefined;
+    const ship = this.view?.ships[this.id];
+    return ship?.own ? ship : undefined;
   }
   constructor(
     private el: HTMLElement,
@@ -212,6 +215,7 @@ export class Editor {
   }
   get issue() {
     const { plan, ship: s } = this;
+    if (this.view && !s) return 'Ship lost. This plan can only be saved as a blueprint.';
     // Only while the hand is on something. It takes over the present rooms when it lets go.
     if (s && plan.stale(s)) return 'The ship just changed.';
     if (s && !s.still && this.kind === 'refit') return 'Stop this ship to apply changes.';
@@ -519,7 +523,8 @@ export class Editor {
       case 'resetPlan':
         this.plan.discard();
         this.plan.pieces =
-          (this.kind === 'design' ? readDesign(this.plan.design!)?.pieces.map(placed) : undefined) ?? initial(this.kind, this.ship, this.view?.mode);
+          (this.kind === 'design' ? readDesign(this.plan.design!)?.pieces.map(placed) : undefined) ??
+          (this.kind === 'refit' && !this.ship ? this.plan.original : initial(this.kind, this.ship, this.view?.mode));
         if (this.kind === 'design') this.plan.name = readDesign(this.plan.design!)?.name ?? this.plan.name;
         this.plan.original = this.kind === 'refit' ? this.pieces : [];
         this.plan.undo.length = this.plan.redo.length = 0;
@@ -548,10 +553,20 @@ export class Editor {
     const t = nowadays(type);
     if (isBuildableIn(this.mode ?? 'warp', t)) return button('use:' + t, 'Choose ' + MODULES[t].name, 'plus', 'go');
   }
-  panel(t?: ModuleType) {
+  panel(t?: ModuleType, selected = false) {
     const { view, plan } = this;
     const { project } = view ?? HOME;
     const data = t ? bomOf(t, project) : plan.cost(view ?? HOME);
+    const selectedRoom = selected && this.kind === 'refit' ? this.current : undefined;
+    if (t && view && selectedRoom?.id !== undefined) {
+      const g = this.ship?.ghosts[selectedRoom.id];
+      const m = this.ship?.modules[selectedRoom.id];
+      if (g) return facts(t, true, this.mode) + deliveries([g]) + bill(view, this.id, ghostBill(g), shares([g.supply]));
+      if (m) return facts(t, true, this.mode) + (m.lacks ? deliveries([], [m.repairing ?? {}]) + bill(view, this.id, repairBill(m), shares([m.repairSupply])) : '<p>Already installed.</p>');
+    }
+    const purse = view && budget(view, this.id, plan);
+    const included = selected && this.current && this.pieces.includes(this.current);
+    const funds = purse && (t ? included ? spend(purse.spare, {}, data) : purse.spare : purse.funds);
     const d = validate(this.pieces, this.kind, this.plan.original).report;
     const has = capacityOf(this.pieces, this.making(this.pieces));
     const { move, remove } = plan.change;
@@ -568,7 +583,9 @@ export class Editor {
     return (
       (t ? facts(t, true, this.mode) : about) +
       (view
-        ? bill(view, this.id, data, budget(view, this.id, plan)[t ? 'spare' : 'funds']) +
+        ? bill(view, this.id, data, funds) +
+          (!t && this.ship ? deliveries(plan.pieces.flatMap((p) => p.id !== undefined && this.ship!.ghosts[p.id] ? [this.ship!.ghosts[p.id]] : [])) : '') +
+          (!t && plan.touched ? '<p>Apply once to commit this draft. Bots finish connected rooms as supplies arrive.</p>' : '') +
           (t && plan.change.add.length ? '<p>The rooms you already put on the grid are taken off first.</p>' : '')
         : needs(data)) +
       varies +
@@ -643,7 +660,7 @@ export class Editor {
       `${tool('fold', this.folded ? 'Show parts' : 'Hide parts', 'layers')}
       <button type="button" data-do="paths" aria-pressed="${pathsOn()}" aria-label="Bot paths" title="Bot paths">${icon('paths')}</button>
       <button type="button" data-do="coverage" aria-pressed="${coverageOn()}" aria-label="Ranges and sight" title="Ranges and sight">${icon('coverage')}</button>
-      <div class="grow cut"><b>${this.kind === 'refit' ? 'Edit Ship · ' + esc(this.ship!.name) : home ? esc(plan.name) : this.kind === 'ship' ? 'New ship' : 'New station'}</b><small class="${rooms && rooms.air < rooms.beds ? 'gold' : ''}">${esc(home && !unsaved ? 'Saved on this phone' : plan.saved || advice || (home ? 'Not saved yet' : 'Drag parts to the grid'))}</small></div>
+      <div class="grow cut"><b>${view && !this.ship ? 'Ship lost · ' + esc(plan.name) : this.kind === 'refit' ? 'Edit Ship · ' + esc(this.ship!.name) : home ? esc(plan.name) : this.kind === 'ship' ? 'New ship' : 'New station'}</b><small class="${rooms && rooms.air < rooms.beds ? 'gold' : ''}">${esc(home && !unsaved ? 'Saved on this phone' : plan.saved || advice || (home ? 'Not saved yet' : 'Drag parts to the grid'))}</small></div>
       ${button('materials', missing ? missing + ' missing' : 'Parts', 'cargo', missing ? 'warn' : '')}
       ${this.practice ? '' : tool('designs', home ? 'Name and blueprints' : 'My blueprints', 'design')}
       ${this.ship && !this.ship.still && this.kind === 'refit' ? button('stop', 'Stop', 'pause', 'danger') : ''}${button('leaveGrid', 'Back', 'back')}${

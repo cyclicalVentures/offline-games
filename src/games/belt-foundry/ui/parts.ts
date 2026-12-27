@@ -5,9 +5,14 @@ import {
   coreBill,
   coreOf,
   type Good,
+  type BuildSupply,
+  type GhostView,
+  units,
   type Material,
   type OwnShipView,
   materials,
+  ghostBill,
+  repairBill,
   stockInReach,
   GOOD_INFO,
   suppliers,
@@ -15,17 +20,22 @@ import {
   type Stock,
   type View,
 } from '../shared';
+import { contents } from './presentation';
 import { badge, stockKinds } from './atlas';
 import { button, esc } from './icons';
-import { recoverable, wantedBy, type Plan } from './plan';
+import { recoverable, type Plan } from './plan';
 
 /** Goods to build with: in reach of the bots of a ship, and everywhere. */
 export interface Funds {
   near: Stock;
   all: Stock;
 }
+const buildStock = (view: View, ship: number) => {
+  const s = view.ships[ship];
+  return s?.own && s.buildStock ? s.buildStock : stockInReach(view, ship);
+};
 export const fundsOf = (view: View, ship: number): Funds => ({
-  near: stockInReach(view, ship),
+  near: buildStock(view, ship),
   all: addStock({}, view.me.owned),
 });
 /** What is left after a bill, plus what comes back. A good that runs out counts below zero. */
@@ -40,9 +50,11 @@ export const spend = ({ near, all }: Funds, cost: Stock, back: Stock = {}): Fund
  */
 export function budget(view: View, id: number, plan: Plan): { funds: Funds; spare: Funds } {
   const s = view.ships[id];
+  const share = s?.own && s.planSupply;
+  const inputs = share ? { near: share.available, all: share.owned } : fundsOf(view, id);
   const funds = s?.own
-    ? spend(fundsOf(view, id), plan.kind === 'refit' ? {} : planned(s), recoverable(s, view.project, plan.change.remove))
-    : fundsOf(view, id);
+    ? spend(inputs, plan.kind === 'refit' ? {} : planned(s), recoverable(s, view.project, plan.change.remove))
+    : inputs;
   return { funds, spare: spend(funds, plan.cost(view)) };
 }
 /** Everything a bill still lacks, split into what has to be mined, made or bought and what only has to be brought. */
@@ -100,7 +112,7 @@ function shopping(view: View, stock: Stock, { near, all }: Funds, shop = !view.p
 }
 /** How to read the tables. It comes last. */
 const legend = (view: View, ship: number) =>
-  `<p>Available is what bots can take from ${esc(reachText(view, ship))}. Owned is everything you have anywhere. Missing is what you still have to mine, make or buy.</p>`;
+  `<p>Available is the share in bot range. Owned includes it and free goods elsewhere. Missing is what you still have to mine, make or buy.</p><small>Local sources · ${esc(reachText(view, ship))}</small>`;
 const outOfReach = (stock: Stock, { near, all }: Funds) => materials(stock, near, all).some((r) => r.available < r.needed);
 
 export function bill(view: View, ship: number, stock: Stock, funds = fundsOf(view, ship)) {
@@ -148,19 +160,50 @@ export const launchNeeds = (core: Launch | null, whole: Stock) => `<h3 data-part
     <p>${core ? `The core: ${roomsOf(core)}. Its parts must be in reach of bots.` : REASONS.coreApart}</p>
     ${core ? needs(core.cost) : ''}
     <h3 data-part="whole">The whole ship</h3>${needs(whole)}`;
-/** What a ship still takes, and for a new one how far its core is. */
+/** Goods that have already been committed are outside the free-stock table. */
+export function deliveries(rooms: GhostView[], repairs: Stock[] = []) {
+  const arrived: Stock = {}, coming: Stock = {}, held: Stock = {};
+  for (const g of rooms) {
+    addStock(arrived, g.delivered);
+    addStock(coming, g.incoming);
+    if (g.core) addStock(held, g.core);
+  }
+  for (const stock of repairs) addStock(coming, stock);
+  const lines = [units(arrived) && 'On site · ' + contents(arrived), units(coming) && 'On the way · ' + contents(coming), units(held) && 'Set aside · ' + contents(held)];
+  return lines.filter(Boolean).map((line) => '<small>' + line + '</small>').join('');
+}
+
+/** The host has divided each stack once, in construction order. */
+export function shares(list: (BuildSupply | undefined)[]): Funds | undefined {
+  const funds: Funds = { near: {}, all: {} };
+  for (const supply of list) {
+    if (!supply) return undefined;
+    addStock(funds.near, supply.available);
+    addStock(funds.all, supply.owned);
+  }
+  return funds;
+}
+
 export function siteBill(view: View, ship: number, s: OwnShipView) {
-  const core = Object.values(s.ghosts).filter((g) => g.core);
-  const rest = outstanding(s);
-  if (!core.length) return bill(view, ship, rest);
-  const short = core.reduce((sum, g) => addStock(sum, wantedBy(g)), {} as Stock);
-  const all = addStock({}, rest);
-  for (const g of core) addStock(all, wantedBy(g), -1);
+  const rooms = Object.values(s.ghosts);
+  const core = rooms.filter((g) => g.core);
+  const repairs = Object.values(s.modules).filter((m) => m.lacks && !m.leaving);
+  const rest = rooms.filter((g) => !g.core);
+  const funds = shares([...rest.map((g) => g.supply), ...repairs.map((m) => m.repairSupply)]);
+  const billFor = (group: GhostView[]) => group.reduce((sum, g) => addStock(sum, ghostBill(g)), {} as Stock);
+  const later = billFor(rest);
+  for (const m of repairs) addStock(later, repairBill(m));
+  const progress = deliveries(rest, repairs.map((m) => m.repairing ?? {}));
+  const details = bill(view, ship, later, funds);
+  const note = rooms.length ? '<small>Bots finish connected rooms automatically. Needed excludes deliveries and parts set aside.</small>' : '';
+  if (!core.length) return details + progress + note;
+  const short = billFor(core);
   return `<h3 class="row" data-part="core"><span>Core</span><span class="gold">${core.length} room${core.length === 1 ? '' : 's'} to go</span></h3>
-    <p>The ship works as soon as the core is done.${stockKinds(short).length ? '' : ' All its parts are set aside.'}</p>
-    ${stockKinds(short).length ? shopping(view, short, fundsOf(view, ship)) : ''}
+    <p>The ship works as soon as the core is done.${units(short) ? '' : ' All its parts are set aside.'}</p>
+    ${units(short) ? shopping(view, short, shares(core.map((g) => g.supply)) ?? fundsOf(view, ship)) : ''}
+    ${deliveries(core)}
     <h3 data-part="rest">The rest</h3>
-    ${bill(view, ship, all)}`;
+    ${details}${progress}${note}`;
 }
 
 // Incoming construction deliveries are already committed and excluded from owned.
@@ -168,12 +211,12 @@ export function siteBill(view: View, ship: number, s: OwnShipView) {
 export function planned(s: OwnShipView) {
   const need: Stock = {};
   for (const g of Object.values(s.ghosts)) {
-    addStock(need, wantedBy(g));
+    addStock(need, ghostBill(g));
   }
   return need;
 }
 export function outstanding(s: OwnShipView) {
   const need = planned(s);
-  for (const m of Object.values(s.modules)) if (m.lacks && !m.leaving) addStock(need, m.lacks);
+  for (const m of Object.values(s.modules)) if (m.lacks && !m.leaving) addStock(need, repairBill(m));
   return need;
 }

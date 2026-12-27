@@ -33,6 +33,12 @@ async function play(p: Page, name: string, use: boolean, small: boolean) {
     const { furnish } = await import(path);
     return furnish(window.watchBelt.view) as Partial<Record<ModuleType, number>>;
   }, '/tests/belt-foundry-ui-panels.ts');
+  // The static session does not emit another view after furnish. Refresh the
+  // toolbar before a filtered run starts directly on a construction panel.
+  if (process.env.PANEL) {
+    await key('systems');
+    await key('close');
+  }
   const near = (on: boolean) =>
     p.evaluate((on) => {
       const s = window.watchBelt.ship!;
@@ -118,6 +124,13 @@ async function play(p: Page, name: string, use: boolean, small: boolean) {
       console.log(name, scene, 'not opened');
     }
     await shot(p, name + '-' + scene);
+    if (!old && scene === 'plan') {
+      const text = await p.locator('.sheet').innerText();
+      const missing = text.split('On site')[0];
+      assert.match(missing, /Motor/);
+      assert.doesNotMatch(missing, /Steel/);
+      assert.match(text, /On the way/);
+    }
     if (!old) {
       if (root === '.sheet' && (await p.locator('.trading-floor').isHidden()) && (await list())) wrong.push(scene + ' leaves the list of goods on the map');
       const spots = async (what: string) => {

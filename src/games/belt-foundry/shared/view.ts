@@ -101,7 +101,12 @@ export interface CorpView {
    * Progress on each megaproject module on this corporation's best ship.
    * Public. `running` means built, staffed and powered right now.
    */
-  project: Record<ProjectModule, { installed: number; needed: number; built: boolean; running: boolean }>;
+  project: Record<ProjectModule, {
+    installed: number; needed: number; built: boolean; running: boolean;
+    /** Only on your own project, when placed. Excludes assigned and available parts. */
+    left?: Stock;
+    incoming?: Stock;
+  }>;
   conceded: boolean;
   offersDraw: boolean;
   /**
@@ -194,6 +199,8 @@ export interface OwnShipView extends ShipBase {
   /** Finite, in order. Empty when holding position. */
   route: WaypointView[];
   activity: ShipActivity;
+  /** Last incoming hostile shot, only during the engagement. No attacker or position. */
+  attackedAt?: Tick;
   /** How it handles with its current cargo, working thrusters and damage. */
   handling: Handling;
   /** Stopped, so that a new design can be applied. */
@@ -217,6 +224,10 @@ export interface OwnShipView extends ShipBase {
   crew: { bots: number; resting: number; staffed: number; posts: number };
   /** Only on a ship with a berth. */
   life?: LifeView;
+  /** Free inputs in direct reach of this ship, including unlocked production output. */
+  buildStock?: Stock;
+  /** Refitting can reuse this plan's allocation, but not the share forecast for other work. */
+  planSupply?: BuildSupply;
   /** Materials its ghosts and damaged modules still need, beyond what is free on board. */
   shortfall: Stock;
 }
@@ -339,6 +350,9 @@ export interface OwnModuleView {
   ready?: Tick;
   /** Materials it lost to damage and still lacks. Bots bring them when there are any. */
   lacks?: Stock;
+  /** Replacement parts assigned to bots, separate from cargo and bin deliveries. */
+  repairing?: Stock;
+  repairSupply?: BuildSupply;
   /** A new place it will move to as soon as that is possible. */
   moveTo?: { x: number; y: number; rot: Rot };
   /** It will be taken apart as soon as that is possible. */
@@ -357,6 +371,13 @@ export interface Progress {
 export const progressAt = ({ done, at, pace }: Progress, tick: number) =>
   Math.max(0, Math.min(1, done + (tick - at) * pace));
 
+/** A share of free goods for this work after deliveries and core reservations.
+ * Available is the reachable part of owned. These estimates do not lock goods. */
+export interface BuildSupply {
+  available: Stock;
+  owned: Stock;
+}
+
 export interface GhostView {
   type: ModuleType;
   x: number;
@@ -364,12 +385,14 @@ export interface GhostView {
   rot: Rot;
   /** Already brought here from another ship or the depot. */
   delivered: Stock;
-  /** Still to come, whether or not anybody has it. `materialsFor(view, ship, wanting)` says where it is. */
+  /** Bill less delivered. Includes incoming goods and the core reservation. */
   wanting: Stock;
   /** The part of `wanting` bots are carrying here now. */
   incoming: Stock;
   /** Only on rooms that a new ship cannot do without: the part of `wanting` that is set aside for it and not on the way yet. */
   core?: Stock;
+  /** Share of uncommitted goods in the construction queue. */
+  supply?: BuildSupply;
   /** What holds it up. `support` waits for the module that will connect it. */
   waits: 'materials' | 'support' | 'space' | 'stop';
 }
