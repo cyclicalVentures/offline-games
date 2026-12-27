@@ -70,6 +70,7 @@ export class GuestSession implements BeltSession {
   /** Newest position that came over the fast lane. */
   private fast: Tick = -1;
   private heard = 0;
+  private viewed = 0;
   private told = 0;
   private asked = 0;
 
@@ -178,11 +179,16 @@ export class GuestSession implements BeltSession {
   private get silent() {
     return this.device.clock.now() - this.heard >= REPAIR;
   }
+  /** Heartbeats can still arrive when the last view, pause or resume was lost. */
+  private get behind() {
+    return this.view && this.table?.phase === 'playing' && !this.table.pause &&
+      this.device.clock.now() - this.viewed >= REPAIR;
+  }
   private state(): LinkState {
     const { line } = this;
     if (this.pairing) return 'pairing';
     if (!line) return this.problem ? 'lost' : 'unpaired';
-    if (!line.up || (this.epoch && this.silent)) return 'reconnecting';
+    if (!line.up || this.behind || (this.epoch && this.silent)) return 'reconnecting';
     if (!this.epoch || (this.table?.phase === 'playing' && !this.rev)) return 'syncing';
     return 'connected';
   }
@@ -241,7 +247,7 @@ export class GuestSession implements BeltSession {
     if (this.phase !== 'playing') set('pause', null);
     else if (state === 'connected') set('pause', table?.pause ?? null);
     // A short route change freezes this copy and blocks input, without flashing a dialog.
-    else if (line && !line.away && !this.silent) set('pause', table?.pause ?? null);
+    else if (line && !line.away && !this.silent && !this.behind) set('pause', table?.pause ?? null);
     else set('pause', { reason: line?.away ? 'away' : 'disconnected', waitingFor: [HOST], resumesIn: null });
   }
 
@@ -340,7 +346,7 @@ export class GuestSession implements BeltSession {
   private beat() {
     const now = this.device.clock.now();
     if (this.line?.up) {
-      if (this.epoch && this.silent) this.hello();
+      if (this.epoch && (this.silent || (this.rev && this.behind))) this.hello();
       else if (this.epoch) {
         if (now - this.told >= BEAT) this.report();
         if (this.retryAt && now >= this.retryAt) {
@@ -409,15 +415,20 @@ export class GuestSession implements BeltSession {
     this.backoff = REPAIR;
     this.fast = -1;
     this.next = Math.max(this.next, next);
-    this.poses.reset(epoch);
     this.hear(table);
   }
   private hear(table: Table) {
     const before = this.table?.phase;
+    const resumed = this.table?.pause && !table.pause;
     this.table = table;
     // Places move up while people come and go before the start.
     this.seat = table.lobby.seats.find((s) => s.you)?.seat ?? this.seat;
     this.savedTick = table.saved;
+    if (resumed && this.rev) {
+      this.viewed = this.device.clock.now();
+      this.retryAt = 0;
+      this.pump();
+    }
     if (this.view && before !== table.phase) void this.remember();
   }
 
@@ -430,6 +441,8 @@ export class GuestSession implements BeltSession {
       next = rev === 1 ? share(this.view, patch[1] as View) : (applyPatch(this.view, patch) as View);
       if (next.match !== this.match || next.seat !== this.seat)
         throw Error('That view belongs to someone else.');
+      if (rev > 1 && this.table?.pause && before && next.tick > before.tick)
+        throw Error('The match resumed without a table update.');
     } catch {
       // A fresh epoch makes every late patch and acknowledgement harmless.
       return this.hello();
@@ -438,7 +451,9 @@ export class GuestSession implements BeltSession {
     this.rev = rev;
     this.savedTick = saved;
     this.report();
-    this.poses.sync(next, this.device.clock.now());
+    this.viewed = this.device.clock.now();
+    if (rev === 1) this.poses.reset(this.epoch);
+    this.poses.sync(next, this.viewed);
     if (rev === 1) {
       void this.remember();
       this.pump();

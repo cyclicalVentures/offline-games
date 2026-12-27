@@ -176,9 +176,10 @@ describe('one phone after the other drops out', () => {
       party.link(i);
       await party.advance(3);
       expect(party.host.lobby.seats[i + 1].presence).toBe('here');
-      expect(order.value).toMatchObject({ ok: true });
+      expect(order.value).toBeNull();
       expect(pauses(party).every((p) => p?.resumesIn)).toBe(true);
       await party.advance(33);
+      expect(order.value).toMatchObject({ ok: true });
       expect(pauses(party)).toEqual([null, null, null, null]);
       expect(matchOf(party).tick - tick).toBeLessThan(12);
       expect(session.seat).toBe(i + 1);

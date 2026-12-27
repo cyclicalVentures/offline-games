@@ -356,9 +356,17 @@ describe('a trade that is cut off', () => {
       expect(table.host.pause).toMatchObject({ reason: 'disconnected', waitingFor: [1] });
       await table.pair();
       await table.advance(3);
+      expect(table.host.pause).toMatchObject({ reason: 'restored', waitingFor: [0, 1] });
+      // A durable receipt is available during the hold. A new purchase waits for both players.
+      if (when === 'after') expect(answer.value).toMatchObject(FILLED);
+      else expect(answer.value).toBeNull();
+      expect(bought(table)).toEqual(when === 'after' ? ONCE : NEVER);
+      table.host.resume();
+      table.guest.resume();
+      await table.advance(35);
       expect(answer.value).toMatchObject(FILLED);
       expect(bought(table)).toEqual(ONCE);
-      expect(table.host.pause).toMatchObject({ reason: 'restored', waitingFor: [0, 1] });
+      expect(table.host.pause).toBeNull();
       await settled(table);
     },
   );

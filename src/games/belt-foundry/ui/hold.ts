@@ -40,6 +40,8 @@ export function holdOf(session: BeltSession, view: View): Hold | null {
   const hold: Hold = { title: 'Paused', text: '', resume: false, pair: false, count: null };
   if (pause.resumesIn !== null)
     return { ...hold, title: 'Get ready', count: Math.max(1, Math.ceil(pause.resumesIn / 1000)) };
+  if ((pause.reason === 'disconnected' || pause.reason === 'away') && mine && !others.length)
+    return { ...hold, title: 'Catching up…' };
   switch (pause.reason) {
     case 'saveFailed':
       return {
@@ -57,7 +59,6 @@ export function holdOf(session: BeltSession, view: View): Hold | null {
         text: 'The match waits and goes on by itself.',
       };
     case 'disconnected': {
-      if (mine && !others.length) return { ...hold, title: 'Catching up…' };
       const gone = lobby.seats.filter((s) => others.includes(s.seat) && s.presence === 'gone');
       const lost = mode === 'guest' ? link.state === 'lost' || link.state === 'unpaired' : gone.length > 0;
       if (!lost && mode === 'guest' && others.includes(0))

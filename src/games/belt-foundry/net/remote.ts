@@ -49,6 +49,8 @@ export class Remote {
   private epoch = 0;
   private route = -1;
   private view: View | null = null;
+  /** The host may have a newer view waiting behind a full send buffer. */
+  private wanted = '';
   private version = '';
   private rev = 0;
   private seen = 0;
@@ -135,7 +137,8 @@ export class Remote {
     }
     if (message.t === 'seen') {
       // Old acknowledgements and positions must not keep a stalled view stream alive.
-      if (message.rev > this.rev || (message.rev <= this.seen && message.rev !== this.rev)) return;
+      const current = message.rev === this.rev && this.version === this.wanted;
+      if (message.rev > this.rev || (message.rev <= this.seen && !current)) return;
       const changed = this.silent || (!this.seen && message.rev > 0);
       this.confirmed = this.clock.now();
       this.seen = message.rev;
@@ -180,6 +183,7 @@ export class Remote {
 
   /** Sends what changed since the last view, unless the guest is still busy with earlier ones. */
   show(version: string, saved: Tick, look: () => View) {
+    this.wanted = version;
     if (!this.connected || version === this.version) return;
     // Do not send a chain of unusable deltas while the first snapshot is unconfirmed.
     if (this.rev && !this.seen) return;

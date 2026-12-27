@@ -106,6 +106,63 @@ describe.each(['warp', 'colony'] as const)('%s host grace period', (mode) => {
   });
 });
 
+it('does not let repeated acknowledgements hide a backed-up channel that cannot send a snapshot', async () => {
+  const table = openTable();
+  await table.start({ rivals: 0 });
+  const { host, guest, advance } = table;
+  const line = Reflect.get(host, 'chairs')[0].remote.line;
+  line.backlog = 256 * 1024;
+  await advance(56);
+  expect(host.pause).toMatchObject({ reason: 'disconnected', waitingFor: [1] });
+  expect(guest.pause?.resumesIn).toBeNull();
+  line.backlog = 0;
+  await advance(8);
+  expect(guest.view!.tick).toBe(authority(table).state.tick);
+  expect(guest.pause?.resumesIn).toBeTruthy();
+  await advance(32);
+  expect(guest.pause).toBeNull();
+});
+
+it('recovers missing pause and resume messages even if heartbeats still arrive', async () => {
+  const table = openTable();
+  await table.start({ rivals: 0 });
+  const { host, guest, road, advance } = table;
+  let lost = 0;
+  road.watch = (from, bytes) => {
+    const m = from === 'host' ? message(bytes) : null;
+    if (m?.t !== 'table' || (lost ? m.table.pause !== null : m.table.pause?.reason !== 'host')) return true;
+    return ++lost > 2;
+  };
+  host.askPause();
+  await advance(28);
+  expect(guest.pause).toEqual(host.pause);
+  expect(guest.pause?.reason).toBe('host');
+  host.resume();
+  await advance(38);
+  expect(lost).toBeGreaterThanOrEqual(2);
+  expect(host.pause).toBeNull();
+  expect(guest.pause).toBeNull();
+  expect(guest.link.state).toBe('connected');
+});
+
+it('preserves an in-flight guest order without changing a manually stopped match', async () => {
+  const table = openTable();
+  await table.start({ rivals: 0 });
+  const { host, guest, advance } = table;
+  const answer = guest.send({ type: 'rename', ship: own(table), name: 'Pending' });
+  host.askPause();
+  await advance(75);
+  expect(authority(table).next(1)).toBe(1);
+  expect(guest.pending).toHaveLength(1);
+  host.resume();
+  await advance(27);
+  expect(authority(table).next(1)).toBe(1);
+  await advance(8);
+  expect(guest.pending).toHaveLength(0);
+  expect(await answer).toMatchObject({ ok: true, seq: 1 });
+  expect(guest.view!.ships[own(table)].name).toBe('Pending');
+});
+
 it('keeps the remaining time on the host countdown across a brief route change', async () => {
   const table = openTable();
   await table.start({ rivals: 0 });

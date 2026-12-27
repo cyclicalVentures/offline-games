@@ -26,7 +26,7 @@ import {
 import { newMatch } from '../core/match';
 import { posesFor, viewFor } from '../core/seat';
 import type { State } from '../core/state';
-import { Authority } from './authority';
+import { Authority, readEnvelope } from './authority';
 import type { Device, Line, Partner } from './device';
 import { Holds } from './holds';
 import { rested, share } from './patch';
@@ -595,6 +595,12 @@ export class HostSession implements BeltSession {
     return receipt;
   }
   private command({ seat }: Chair, envelope: unknown) {
+    // A delayed packet must not change a stopped match. A retry can still retrieve
+    // a previously committed receipt. The guest retains unanswered orders until play resumes.
+    if (this.pause && this.authority) {
+      const order = readEnvelope(envelope);
+      if (order && order.seq >= this.authority.next(seat)) return null;
+    }
     const answer = this.authority?.submit(seat, envelope) ?? null;
     void this.store();
     return answer;

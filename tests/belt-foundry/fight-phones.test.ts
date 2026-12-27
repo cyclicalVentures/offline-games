@@ -84,7 +84,7 @@ it('freezes on a break, and tells a phone that comes back exactly what it missed
   expect(flying()).toBe(true);
   // The road breaks with a shell in the air. The match stops for both.
   table.road.cut();
-  await table.advance(20);
+  await table.advance(51);
   const still = JSON.stringify(matchOf(table));
   await table.advance(50);
   expect(JSON.stringify(matchOf(table))).toBe(still);
