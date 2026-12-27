@@ -22,9 +22,8 @@ export interface Outlook {
   /** People who are aboard ships now, as far as it counts on them. */
   coming: number;
   learned: Learned;
-  /** What each good costs at the exchanges now, and what it usually costs, in cents. */
+  /** What each good costs at the exchanges now, in cents. */
   base: readonly number[];
-  usual: readonly number[];
   /** Credits it pays for a person with the usual health and mood. */
   fare: number;
 }
@@ -33,8 +32,11 @@ export interface Outlook {
 const LACK = 200;
 /** Prices it reckons with, as parts of what a good costs at the exchanges: some come for the first, many for the last. */
 const DEALS = [1.25, 1.7] as const;
-/** The same for what it sells, as parts of the usual price. */
-const SALES = [1.7, 1.15, 0.8] as const;
+/**
+ * The same for what it sells. The first has to be more than what goes into one costs at the first of `DEALS`, or it would never
+ * begin to make any.
+ */
+const SALES = [1.05, 0.9, 0.7] as const;
 /** Goods that are left at the end are worth this part of their price, as many as would be used in ten minutes. */
 const LEFT = 0.75;
 /** A farm that feeds people who live there is worth this many credits to it beyond what it saves by then, for this share of them. */
@@ -93,7 +95,7 @@ export function modelOf(o: Outlook): Model {
     });
   };
   const bids = new Map(IMPORTS.map((g) => [g, flows(g, o.base[g], DEALS)]));
-  const asks = EXPORTS.map(({ good }) => flows(good, o.usual[good], SALES));
+  const asks = EXPORTS.map(({ good }) => flows(good, o.base[good], SALES));
 
   // --- What it can do in each step ---
   const buys = new Map(IMPORTS.map((g) => [g, bids.get(g)!.map((f) => each(() => variable(-f.each)))]));

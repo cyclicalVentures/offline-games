@@ -15,9 +15,12 @@ const FLOW: Record<number, number> = {
   [CULTURES]: 3, [LATTICE]: 2,
 };
 type Curve = readonly (readonly [at: number, share: number])[];
-/** Share of the flow at each price, as a part of what the good usually costs. It is a long way, so nobody comes for what they get there. */
+/**
+ * Share of the flow at each price, as a part of what the good costs at the exchanges. It is a long way there, so nobody brings
+ * anything for the price at home, and nobody fetches what is cheaper at home. Whoever sells it on needs some of the difference.
+ */
 const SELLERS: Curve = [[1, 0], [1.1, 0.15], [1.25, 0.5], [1.4, 0.75], [1.7, 1], [2.3, 1.25], [3, 1.45]];
-const BUYERS: Curve = [[0.5, 1.7], [0.75, 1.35], [1, 1], [1.3, 0.65], [1.7, 0.35], [2.4, 0.12], [3.2, 0]];
+const BUYERS: Curve = [[0.5, 1.6], [0.7, 1.3], [0.85, 1], [0.95, 0.65], [1.05, 0.35], [1.25, 0.12], [1.6, 0]];
 export function along(curve: Curve, at: number): number {
   if (at <= curve[0][0]) return curve[0][1];
   for (let i = 1; i < curve.length; i++) {
@@ -45,7 +48,7 @@ export const flowAt = (learned: Learned, good: number, price: number, base: numb
 
 /** Prices it thinks about, as parts of the usual one. */
 const BIDS = [1.05, 1.1, 1.15, 1.2, 1.3, 1.4, 1.5, 1.6, 1.8, 2, 2.2, 2.5, 3];
-const ASKS = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.5, 1.7, 2, 2.4, 3];
+const ASKS = [0.3, 0.4, 0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.2, 1.3, 1.5];
 /**
  * The price at which it gains the most in a minute from units that are worth `worth` to it: how many come at that price
  * times what it gains on each. Null when there is nothing to gain.

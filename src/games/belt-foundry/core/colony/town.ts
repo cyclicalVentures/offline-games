@@ -4,7 +4,7 @@ import type { Account, State } from '../state';
 import { cashOf, pay, stockOf, type Here } from './economy/accounts';
 import { farmsRun, grow, moveIn, workers } from './economy/growth';
 import { fareNow } from './economy/model';
-import { EXPORTS, FARM, HOME, IMPORTS, MINUTE, OPENING, PLAN, WHOLE, usual, type Bill } from './economy/numbers';
+import { EXPORTS, FARM, HOME, IMPORTS, MINUTE, OPENING, PLAN, WHOLE, type Bill } from './economy/numbers';
 import { costNow, fareAfter, faresNow, purse, tiersNow, trade } from './economy/offers';
 import { planFrom } from './economy/plan';
 import { KEPT, learn, newLearned, newMinute } from './economy/response';
@@ -92,7 +92,6 @@ function replan(state: State, colony: ColonyState, here: Here) {
       coming,
       learned: town.learned,
       base: GOODS.map((_, g) => costNow(state.books[g], g)),
-      usual: GOODS.map((_, g) => usual(g)),
       // Most people arrive in good health and a fair mood.
       fare: fareNow({ minute: Math.max(minute, 10), people: town.people, homes: town.homes, coming, learned: town.learned, cash: purse(here) / 100, strength: town.strength / WHOLE }) * 1.35,
     },

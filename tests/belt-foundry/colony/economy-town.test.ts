@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { FULL, GOODS, fareOf, type Good, type Stock } from '../../../src/games/belt-foundry/shared';
 import { bag } from '../../../src/games/belt-foundry/core/bag';
 import { stockOf } from '../../../src/games/belt-foundry/core/colony/economy/accounts';
-import { grow, workers } from '../../../src/games/belt-foundry/core/colony/economy/growth';
+import { grow, kept, workers } from '../../../src/games/belt-foundry/core/colony/economy/growth';
 import { fareNow, modelOf, type Outlook } from '../../../src/games/belt-foundry/core/colony/economy/model';
 import { CULTURES, EXPORTS, FOOD, LATTICE, MINUTE, PLAN, WATER, WHOLE, usual } from '../../../src/games/belt-foundry/core/colony/economy/numbers';
 import { costNow, reserve, tiersNow } from '../../../src/games/belt-foundry/core/colony/economy/offers';
@@ -19,7 +19,7 @@ vi.setConfig({ testTimeout: 120_000 });
 const outlook = (more: Partial<Outlook> & { goods?: Stock } = {}): Outlook => {
   const { goods = { food: 100, water: 150, steel: 200, wire: 200, wafer: 160, stellium: 60, control: 40, carbon: 200, polymer: 60, truss: 20 }, ...rest } = more;
   const base = GOODS.map((_, i) => usual(i));
-  return { minute: 25, cash: 50_000, stock: bag(goods), people: 40, strength: 1, workers: 40, homes: 44, farms: 5, coming: 0, learned: newLearned(), base, usual: base, fare: 160, ...rest };
+  return { minute: 25, cash: 50_000, stock: bag(goods), people: 40, strength: 1, workers: 40, homes: 44, farms: 5, coming: 0, learned: newLearned(), base, fare: 160, ...rest };
 };
 
 describe('the solver', () => {
@@ -93,6 +93,28 @@ describe('the plan', () => {
     expect(offer(poor, 'food').tiers[0][0]).toBeGreaterThan(usual(FOOD));
     expect(offer(poor, 'water').tiers[0][0]).toBeGreaterThan(usual(WATER));
     expect(planFrom(poor, 0)!.person).toBe(0);
+  });
+  it('gets food, water and beds for those who are still on their way', () => {
+    const goods = { food: 60, water: 60, steel: 200, wire: 100, polymer: 60, truss: 40 };
+    const now = outlook({ people: 10, workers: 10, homes: 12, farms: 2, goods }),
+      soon = { ...now, coming: 24 };
+    // It expects people to come later anyway. Those who are under way are sooner there, so it pays more for the next units.
+    for (const good of ['food', 'water'] as const) {
+      expect(offer(soon, good).tiers[0][0], good).toBeGreaterThan(offer(now, good).tiers[0][0]);
+      expect(offer(soon, good).tiers.reduce((sum, [, n]) => sum + n, 0), good).toBeGreaterThan(100);
+    }
+    // 34 people and 12 beds.
+    expect(planFrom(soon, 0)!.homes).toBeGreaterThanOrEqual(22);
+  });
+  it('asks for what it makes about what it costs at the exchanges, wherever that goes', () => {
+    for (const part of [1, 1.4]) {
+      const base = GOODS.map((_, i) => Math.round(usual(i) * part));
+      for (const good of [CULTURES, LATTICE]) {
+        const { tiers } = planFrom(outlook({ base, goods: { food: 200, water: 200, cultures: 20, lattice: 10 } }), 0)!.offers.find((f) => f.good === good)!;
+        expect(tiers[0][0] / base[good]).toBeGreaterThan(0.5);
+        expect(tiers[0][0] / base[good]).toBeLessThan(1.3);
+      }
+    }
   });
   it('is the same every time', () => {
     expect(planFrom(outlook(), 7)).toEqual(planFrom(outlook(), 7));
@@ -284,6 +306,41 @@ describe('the colony', () => {
     expect(make(0, WHOLE, all)).toEqual([0, 0]);
     // Without food nobody is strong for long.
     expect(make(20, WHOLE, { ...all, food: 0 }, 20)[0]).toBeLessThan(60);
+  });
+  it('keeps water for its people and its farms before any of it goes into something for sale', () => {
+    const state = match();
+    const { town } = state.colony!;
+    Object.assign(town, { people: 10, homes: 100, farms: 2, plan: { tick: 0, offers: [], homes: 0, farms: 0, makes: [true, true], person: 0, coming: 4, cash: 1000, failed: 0 } });
+    endow(state, { food: 1000, carbon: 500, polymer: 200 });
+    // 14 people and 2 farms for 8 minutes. Farms rest while there is plenty of food.
+    expect(kept(town, WATER)).toBe(8 * 7 + 8 * 4);
+    const here = hereOf(state);
+    const [cultures, water] = [stockOf(here, CULTURES), stockOf(here, WATER)];
+    for (let i = 0; i < 20 * MINUTE; i++) {
+      state.tick++;
+      grow(here);
+    }
+    expect(stockOf(here, CULTURES) - cultures).toBeGreaterThan(5);
+    expect(water).toBeGreaterThan(150);
+    // What they drank in 20 minutes is gone as well, but no culture took any of the last 88.
+    expect(stockOf(here, WATER)).toBeGreaterThanOrEqual(88 - 20 * 5);
+    expect(town.strength).toBe(WHOLE);
+    expect(wrong(state)).toEqual([]);
+  });
+  it('takes everybody who is alive, for less when there is no bed for them', () => {
+    const state = match();
+    alone(state, 14 * MINUTE);
+    const { town } = state.colony!;
+    const beds = town.homes;
+    const [first] = settleArrivals(state, state.colony!, people(1));
+    const rest = settleArrivals(state, state.colony!, people(beds - 1, 1));
+    const none = settleArrivals(state, state.colony!, people(5, 0));
+    expect([...rest, ...none].every((b) => b !== null)).toBe(true);
+    expect(none[0]!).toBeLessThan(first! / 2);
+    expect(town.people).toBe(beds + 5);
+    // Whoever wants more than that stays aboard.
+    expect(settleArrivals(state, state.colony!, people(2, 0, { least: first! }))).toEqual([null, null]);
+    expect(wrong(state)).toEqual([]);
   });
   it('builds homes and farms out of real goods, and only then has room for more people', () => {
     const state = match();

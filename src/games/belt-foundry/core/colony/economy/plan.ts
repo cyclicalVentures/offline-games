@@ -57,7 +57,7 @@ export function planFrom(outlook: Outlook, tick: number): Plan | null {
   /** Whole units at whole prices, and never a better price after a worse one. */
   const tiersOf = (good: number, side: Offer['side'], parts: readonly [units: number, worth: number][]) => {
     const tiers: PriceTier[] = [];
-    const base = side === 'buy' ? outlook.base[good] : outlook.usual[good];
+    const base = outlook.base[good];
     let sum = 0,
       given = 0;
     for (const [units, value] of parts) {
@@ -84,7 +84,7 @@ export function planFrom(outlook: Outlook, tick: number): Plan | null {
   for (const { good } of EXPORTS) {
     const less = model.good.get(good)!.map(([row, change]): [number, number] => [row, -change]);
     const parts = table.copy().along(less, outlook.stock[good], 12).map(([units, value]): [number, number] => [units, -value]);
-    offers.push({ good, side: 'sell', at: outlook.stock[good], base: outlook.usual[good], tiers: tiersOf(good, 'sell', parts) });
+    offers.push({ good, side: 'sell', at: outlook.stock[good], base: outlook.base[good], tiers: tiersOf(good, 'sell', parts) });
   }
 
   const soon = (list: readonly number[]) => x[list[0]] + x[list[1]];

@@ -134,6 +134,8 @@ const lines: Line[] = plans.flatMap(({ ships }, seat) =>
 // Their goods lie aboard their ships and stations as well, and not only in the depot.
 for (const corp of state.corps) state.accounts[corp.seat].capacity = 4000;
 const waiting = Array.from({ length: exchanges }, () => 0);
+/** What ships brought home from the colony and nobody has bought yet, by company and good. */
+const fetched = plans.map(() => new Map<number, number>());
 const fraction = plans.map(() => new Map<number, number>());
 let persons = 0;
 
@@ -173,11 +175,11 @@ function load(line: Line, good: number, n: number, most: number): number {
   return got;
 }
 /** Sells what lies there to whoever pays `floor` of what it is usually worth, and puts the rest up for a little more than that. */
-function sellOff(seat: number, station: number, good: number, floor: number) {
+function sellOff(seat: number, station: number, good: number, floor: number, most = 60) {
   const account = state.accounts[seat];
   const mine = [...ordersOf(state, seat)].filter((o) => o.good === good && o.side === 'sell');
   for (const order of mine) if (state.tick - order.placed > 2 * MINUTE) cancelOrder(state, seat, order.id);
-  const n = Math.min(60, freeGoods(state, seat, station, good));
+  const n = Math.min(60, most, freeGoods(state, seat, station, good));
   if (n <= 0) return 0;
   const before = account.cash;
   const usual = GOOD_INFO[GOODS[good]].reference;
@@ -186,7 +188,7 @@ function sellOff(seat: number, station: number, good: number, floor: number) {
     if (placed.ok && !stays) cancelOrder(state, seat, placed.order.id);
   };
   sell(n, floor, false);
-  const left = Math.min(60, freeGoods(state, seat, station, good));
+  const left = Math.min(60, most, freeGoods(state, seat, station, good));
   if (left > 0 && !mine.length) sell(left, 1.1, true);
   return account.cash - before;
 }
@@ -306,6 +308,7 @@ function run(line: Line) {
     line.since = state.tick;
     for (const [good, n] of line.hold)
       if (n) {
+        fetched[line.seat].set(good, (fetched[line.seat].get(good) ?? 0) + n);
         move(line.seat, line.station, good, n);
         line.hold.set(good, 0);
       }
@@ -356,9 +359,13 @@ function industry(seat: number) {
     }
   }
   for (const good of ['lattice', 'cultures'] as const) {
-    const cash = sellOff(seat, station, g[good], 0.8);
-    const mine = lines.filter((l) => l.seat === seat);
-    if (cash) mine[0].returns += cash;
+    const n = fetched[seat].get(g[good]) ?? 0;
+    if (!n) continue;
+    const before = freeGoods(state, seat, station, g[good]);
+    const cash = sellOff(seat, station, g[good], 0.8, n);
+    fetched[seat].set(g[good], Math.max(0, n - Math.max(0, before - freeGoods(state, seat, station, g[good]))));
+    // Whoever of its ships was home last brought it.
+    lines.filter((l) => l.seat === seat).sort((a, b) => b.since - a.since)[0].returns += cash;
   }
 }
 
@@ -402,6 +409,8 @@ while (state.tick < end) {
       'food cr': (q.bids.food?.[0]?.[0] ?? 0) / 100,
       'steel cr': (q.bids.steel?.[0]?.[0] ?? 0) / 100,
       'stellium cr': (q.bids.stellium?.[0]?.[0] ?? 0) / 100,
+      // What it asks for cultures and lattice, and what they cost and bring at the exchanges.
+      asks: (['cultures', 'lattice'] as const).map((good) => `${Math.round((q.asks[good]?.[0]?.[0] ?? 0) / 100)} (${Math.round((state.books[g[good]].asks[0]?.limit ?? 0) / 100)}/${Math.round((state.books[g[good]].bids[0]?.limit ?? 0) / 100)})`).join(' '),
       made: town.made.join('+'),
       unsold: `${stock[g.cultures]}+${stock[g.lattice]}`,
       strong: Math.round(town.strength / 100),

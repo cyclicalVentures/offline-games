@@ -53,8 +53,8 @@ export const usual = (good: number) => REFERENCE[good];
 /** What the colony has on the first tick, besides its money. It gets no more than that but by trade and by its own work. */
 export const OPENING = {
   homes: 16,
-  farms: 2,
-  stock: { food: 120, water: 200, steel: 60, wire: 30, polymer: 24, truss: 12, control: 4, cultures: 6 } as Stock,
+  farms: 4,
+  stock: { food: 120, water: 200, steel: 100, wire: 50, polymer: 40, truss: 12, control: 8, cultures: 12 } as Stock,
 };
 
 export const FARE = {
@@ -78,10 +78,10 @@ export const FARE = {
   /** Part of the fare for somebody who has to wait for a bed. */
   noBed: 0.4,
   /**
-   * It takes whoever is alive, for this part of the learned fare at least, as long as it has the money. Whoever wants more
-   * says so and stays aboard.
+   * When its plan sees no use for one more person, for example because food is short, it still pays this part of the fare. It
+   * takes whoever is alive as long as it has the money. Whoever wants more says so and stays aboard.
    */
-  least: 0.1,
+  least: 0.35,
   /**
    * While its own people go hungry it does not call for more: it pays the whole fare as long as they are at this part of their strength
    * or above, and only `least` of it from the lower one down.

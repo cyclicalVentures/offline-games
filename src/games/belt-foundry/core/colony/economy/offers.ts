@@ -84,9 +84,8 @@ export function fareAfter(here: Here, ahead: number): number {
   const { tick } = here.state;
   const { plan, learned, people, homes, strength } = here.town;
   if (!plan || !takesPeople(tick)) return 0;
-  const fare = fareNow({ minute: tick / MINUTE, people, homes, coming: plan.coming, learned, strength: strength / WHOLE, cash: purse(here) / 100 }, ahead);
-  // Never less than a little, but also never more than would leave everybody else without food.
-  return Math.max(Math.round(Math.min(plan.person, fare * 100)), Math.min(Math.round(learned.fare * FARE.least), purse(here)));
+  const fare = 100 * fareNow({ minute: tick / MINUTE, people, homes, coming: plan.coming, learned, strength: strength / WHOLE, cash: purse(here) / 100 }, ahead);
+  return Math.round(Math.max(Math.min(plan.person, fare), fare * FARE.least));
 }
 /** The same for the next people, in groups of about the same price. */
 export function faresNow(here: Here, most = 40): PriceTier[] {
