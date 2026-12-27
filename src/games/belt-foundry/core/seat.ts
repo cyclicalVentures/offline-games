@@ -148,7 +148,8 @@ export function viewFor(state: State, seat: number): View {
       fog: { tile: FOG_TILE, seen: [...corp.fog] },
     },
     project: { ...state.project },
-    corps: Object.fromEntries(state.corps.map((c) => [c.seat, corpView(state, c)])),
+    // Pirates are no company. A ship whose owner is not in this list is one of theirs.
+    corps: Object.fromEntries(state.corps.filter((c) => !c.raider).map((c) => [c.seat, corpView(state, c)])),
     ...(state.firms && { factories: factoriesOf(state) }),
     me: account(state, corp, claims, saved),
     ships,
