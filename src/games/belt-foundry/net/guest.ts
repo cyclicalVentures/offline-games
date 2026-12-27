@@ -158,8 +158,16 @@ export class GuestSession implements BeltSession {
     this.pending = row.guest?.pending ?? [];
     this.noted = this.pending.at(-1)?.seq ?? 0;
     this.next = row.guest?.next ?? 1;
-    const ended = row.guest?.ended;
-    // A later version may read it differently. Then only the host can show it.
+    let ended = row.guest?.ended;
+    // Contract 19 only added Colony scores. An offline guest already has the
+    // final cash totals in the public report. Live peers still have to match.
+    if (ended?.contract === 18 && ended.result) {
+      if (!ended.colony) ended = { ...ended, contract: 19 };
+      else if (ended.report) {
+        const scores = Object.fromEntries(Object.entries(ended.report.companies).map(([seat, c]) => [seat, c.worth.cash]));
+        ended = { ...ended, contract: 19, colony: { ...ended.colony, scores } };
+      }
+    }
     if (ended?.contract === CONTRACT) {
       this.view = ended;
       this.seat = ended.seat;

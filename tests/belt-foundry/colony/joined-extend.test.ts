@@ -128,6 +128,23 @@ describe('a colony match goes on after its time', () => {
     expect(table.host.view!.result).toBeNull();
     expect(table.host.view!.colony!.clock).toMatchObject({ ends: end + ticks(EXTRA_MINUTES * 60), extended: 1 });
   });
+  it('reopens a contract 18 guest result offline with the same public cash totals', async () => {
+    const table = openTable();
+    await table.start(options, soon);
+    await table.advance(100);
+    const final = structuredClone(table.guest.view!);
+    expect(final.result).toBeTruthy();
+    await table.guest.close();
+    const { store } = table.phones.guest;
+    const guest = (await store.load('table'))!.guest!;
+    guest.ended!.contract = 18;
+    Reflect.deleteProperty(guest.ended!.colony!, 'scores');
+    await store.commit('table', { guest });
+    await table.reopenGuest();
+    expect(table.guest.phase).toBe('over');
+    expect(table.guest.view).toEqual(final);
+    expect((await store.load('table'))!.guest!.ended!.contract).toBe(18);
+  });
   it('on a guest that was closed on the results and comes back later', async () => {
     const table = openTable();
     await table.start(options, soon);
