@@ -1,6 +1,6 @@
 /** The market page with two stations: one list of offers for both, where to fetch the goods, what lies where, and what to make or buy. */
 import { describe, expect, it } from 'vitest';
-import { CREDIT, GOODS, MADE, RECIPES, type Level, type View } from '../src/games/belt-foundry/shared';
+import { CREDIT, MADE, RECIPES, goodsIn, type Level, type View } from '../src/games/belt-foundry/shared';
 import { newMatch } from '../src/games/belt-foundry/core/match';
 import { viewFor } from '../src/games/belt-foundry/core/seat';
 import { perform } from '../src/games/belt-foundry/core/orders';
@@ -54,7 +54,7 @@ const holding = (a: object, b: object): View => {
 describe('one market for two stations', () => {
   it('shows every offer of both in one list, and nothing to choose a station by', () => {
     expect(v.map.stations).toHaveLength(2);
-    for (const good of GOODS) {
+    for (const good of goodsIn('warp')) {
       const book = v.market[good],
         all = oneBook(book);
       for (const side of ['bids', 'asks'] as const) {

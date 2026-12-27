@@ -1,8 +1,7 @@
 import {
   CELL,
   GOOD_INFO,
-  GOODS,
-  MADE,
+  goodsIn,
   MODULES,
   PACKET,
   RECIPES,
@@ -17,7 +16,8 @@ import {
   type BotView,
   type GhostView,
   type Good,
-  type MadeGood,
+  type FabGood,
+  type GameMode,
   type OwnModuleView,
   type OwnShipView,
   type Place,
@@ -30,11 +30,13 @@ import { button, esc, fmt, icon } from './icons';
 import { changeSeconds, changingUntil } from './changeover';
 import { countdown } from './freight';
 import { hopeOf, type Hope } from './signs';
-import { botText, contents, displayTime, words } from './presentation';
+import { contents, displayTime, moduleText, words } from './presentation';
 import { advanced, tabs, meter } from './widgets';
 import { pick, type Option } from './picker';
 import { facts } from './editor';
+import { recipesIn } from './goods';
 import { batchEnergy, drillPace, effect, power } from './stats';
+import { livingRoom } from './expedition/passengers';
 import { contains } from './plan';
 
 export const label = (g: Good) => badge(g) + esc(GOOD_INFO[g].name);
@@ -135,6 +137,9 @@ const tones: Record<Hope, string> = { coming: 'sky', waiting: 'gold', none: 'cor
 const tone = (b: Blocker) => (quiet(b) ? 'mint' : tones[hopeOf(b)]);
 /** Everything a room lacks, with the same symbols and colors as on the room itself. */
 export function status(m: OwnModuleView, ship?: OwnShipView) {
+  if (m.living?.making === 0 && m.living.opened === 0 && m.input && !m.input.stock.water && !reasonsOf(m).length) {
+    return `<b class="gold">${m.input.incoming.water ? 'Waiting for water' : 'No water at generator'}</b>`;
+  }
   return (
     reasonsOf(m)
       .map((b) => {
@@ -147,7 +152,7 @@ export function status(m: OwnModuleView, ship?: OwnShipView) {
 }
 
 /** What a recipe takes and gives. Goods the ship has too little of stand out. */
-export function recipeOption(k: MadeGood, stock: Stock = {}, change = 0): Option {
+export function recipeOption(k: FabGood, stock: Stock = {}, change = 0): Option {
   const { inputs, output, seconds } = RECIPES[k];
   const name = GOOD_INFO[k].name;
   const needs = stockKinds(inputs);
@@ -162,10 +167,10 @@ export function recipeOption(k: MadeGood, stock: Stock = {}, change = 0): Option
   };
 }
 
-function factory(m: OwnModuleView, ship?: OwnShipView) {
+function factory(m: OwnModuleView, ship: OwnShipView | undefined, mode: GameMode) {
   const f = m.fab!;
   const tier = MODULES[m.type].fab!.tier;
-  const choices = MADE.filter((g) => RECIPES[g].tier <= tier);
+  const choices = recipesIn(mode).filter((r) => r.tier <= tier).map((r) => r.good);
   const g = f.good;
   const longest = Math.max(0, ...choices.filter((k) => k !== g).map((k) => changeSeconds(f, k)));
   return `<div class="row field"><span>Recipe</span>${pick('recipe', 'Recipe', [{ value: '', label: 'No recipe' }, ...choices.map((k) => recipeOption(k, ship?.cargo.stock, k === g ? 0 : changeSeconds(f, k)))], g ?? '')}</div>
@@ -187,27 +192,29 @@ function stopAt(f: NonNullable<OwnModuleView['fab']>, limit: number | null | und
     <div class="actions">${button('limit', 'Set target', undefined, 'go', !Number.isInteger(target) || !target || target < 1 || target > 100000)}${button('unlimited', 'Unlimited', undefined, f.limit === null ? 'active' : '')}</div>`;
 }
 
-function filterSummary(allowed: Good[] | null) {
-  if (!allowed || allowed.length === GOODS.length) return 'Accepts all goods';
+function filterSummary(allowed: Good[] | null, known: readonly Good[]) {
+  if (!allowed || allowed.length === known.length) return 'Accepts all goods';
   if (!allowed.length) return 'Accepts nothing';
-  const excluded = GOODS.filter((g) => !allowed.includes(g));
+  const excluded = known.filter((g) => !allowed.includes(g));
   const list = (goods: Good[]) => goods.map((g) => GOOD_INFO[g].name).join(' · ');
   return excluded.length < allowed.length ? 'All except ' + list(excluded) : list(allowed);
 }
 
-function storage(m: OwnModuleView) {
+function storage(m: OwnModuleView, { mode, tick }: View) {
   const s = m.storage!;
+  const lift = s.lift;
   const stock: Stock = {};
   for (const entry of s.stacks) if (entry) stock[entry[0]] = (stock[entry[0]] ?? 0) + entry[1];
   const mismatch = stockKinds(stock).filter((g) => s.allow && !s.allow.includes(g));
-  return `<div class="row"><b>${units(stock)} / ${s.size * s.stacks.length} units</b><small>${s.stacks.filter(Boolean).length}/${s.stacks.length} slots</small></div>
+  return `<div class="row"><b>${s.stacks.filter(Boolean).length}/${s.stacks.length} stacks</b><small>${units(stock)} units</small></div>
+    ${MODULES[m.type].storage?.lift ? `<div class="row"><b>Lift · ${lift && lift.until > tick ? Math.ceil((lift.until - tick) / TICK_RATE) + 's left' : 'Idle'}</b><span>${lift?.waiting ?? 0} waiting</span></div>` : ''}
     ${mismatch.length ? '<p class="coral">Waiting to move ' + mismatch.map((g) => GOOD_INFO[g].name).join(', ') + '. Free a compatible storage slot and a bot.</p>' : ''}
-    ${stocks(stock)}<small>${filterSummary(s.allow)}</small><p>Reserved · ${contents(s.held)}<br>Inbound · ${contents(s.incoming)}</p>`;
+    ${stocks(stock)}<small>${filterSummary(s.allow, goodsIn(mode))}</small><p>Reserved · ${contents(s.held)}<br>Inbound · ${contents(s.incoming)}</p>`;
 }
-export function filterList(allow: Good[]) {
+export function filterList(allow: Good[], mode: GameMode) {
   return `<p>Bots move other goods when compatible space opens.</p>
   <div class="actions">${button('all', 'All goods')}${button('none', 'Clear')}</div>
-  <div class="choices">${GOODS.map((g) => `<button data-do="allow:${g}" aria-pressed="${allow.includes(g)}">${label(g)}</button>`).join('')}</div>`;
+  <div class="choices">${goodsIn(mode).map((g) => `<button data-do="allow:${g}" aria-pressed="${allow.includes(g)}">${label(g)}</button>`).join('')}</div>`;
 }
 
 /**
@@ -219,6 +226,7 @@ const slot = (html: string) => `<div class="slot">${html}</div>`;
 export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, limit?: number | null) {
   const { staff, energy, input, output, fab } = m;
   const d = MODULES[m.type];
+  const bins = input && d.bins ? { ...d.bins, ...input.want } : input?.want;
   const passive = !d.floor && !d.energy;
   const packets = d.battery && energy ? Math.floor(energy.stored / PACKET) : 0;
   const does = effect(m.type);
@@ -242,6 +250,7 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
   return `${slot((changing && !reasonsOf(m).length ? '' : status(m, own)) + (off ? '<p>Switch on a reactor to restore power.</p>' : ''))}
     ${slot(changing ? `<div class="row changing"><b>Getting ready${fab?.set ? ' for ' + GOOD_INFO[fab.set].name.toLowerCase() : ''}</b><b>${countdown(until, v.tick)}</b></div><small>It makes nothing until then.</small>` : '')}
     ${slot(steered && !m.on ? toggle : '')}
+    ${slot(livingRoom(v, id, m))}
     <div class="wrap readings">
     ${does && ('weapon' in d || 'shield' in d || 'reactor' in d || 'battery' in d) ? `<b class="does">${does}</b>` : ''}
     ${staff ? `<span><b>${icon('bot')}${'drill' in d && staff.have ? drillPace(staff.have, staff.need) : `${staff.have}/${staff.need} staffed`}</b>${staff.coming ? ` · ${staff.coming} coming` : ''}</span>` : passive ? '' : '<span>No operator needed</span>'}
@@ -249,18 +258,18 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
     ${m.ready && m.ready > v.tick ? `<span>Reloads in ${fmt((m.ready - v.tick) / TICK_RATE)} s</span>` : ''}
     ${m.health < 100 ? `<b class="coral">${m.health}% intact</b>` : ''}</div>
     ${slot((m.lacks ? '<p>Auto repair needs ' + contents(m.lacks) + '</p>' : '') + (m.moveTo || m.leaving ? '<small>Waiting to ' + (m.leaving ? 'deconstruct' : 'relocate') + '</small>' : ''))}
-    ${slot(m.storage ? storage(m) : '')}
+    ${slot(m.storage ? storage(m, v) : '')}
     ${m.drill ? `<small>${m.status.state === 'running' ? 'Cutting rock #' + m.drill.rock + ' · ' : 'Paused at '}${Math.round(progressAt(m.drill.cut, v.tick) * 100)}%</small>` : ''}
-    ${slot(fab ? factory(m, own) : '')}
+    ${slot(fab ? factory(m, own, v.mode) : '')}
     ${slot(fab?.batch ? meter(percent, 100, 'Batch') + '<small>Batch ' + percent + '%</small>' : '')}
-    <p>${esc(botText(d.about))}</p>
+    <p>${esc(moduleText(m.type, v.mode))}</p>
     ${slot(
-      input
+      input && bins
         ? '<h3>Loaded</h3>' +
-          stockKinds(input.want)
+          stockKinds(bins)
             .map(
               (g) =>
-                `<div class="row"><span>${label(g)}</span>${input.stock[g] ?? 0}/${input.want[g]}${input.incoming[g] ? ' · ' + input.incoming[g] + ' incoming' : ''}</div>`,
+                `<div class="row"><span>${label(g)}</span>${input.stock[g] ?? 0}/${bins[g]}${input.incoming[g] ? ' · ' + input.incoming[g] + ' incoming' : ''}</div>`,
             )
             .join('')
         : '',
@@ -268,8 +277,9 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
     ${slot(output ? '<h3>Output</h3>' + stocks(output) : '')}
     ${slot(d.floor ? '<h3>Inside</h3>' + bots(v, id, m) : '')}
     ${slot(workers.length ? '<h3>Assigned here</h3>' + workers.map(([key, b]) => botRow(v, key, b)).join('') : '')}
-    ${facts(m.type, false)}
+    ${facts(m.type, false, v.mode)}
     ${advanced(`${m.storage ? button('filter', 'Storage filter', 'jobs') : ''}
+      ${m.storage ? `<button class="row" data-do="first" aria-pressed="${!!m.storage.first}"><span>Fill first</span><b>${m.storage.first ? 'On' : 'Off'}</b></button><small>Applies to incoming goods. Existing stacks stay in place.</small>` : ''}
       ${fab ? stopAt(fab, limit) : ''}
       ${steered ? '<span>Bot priority</span>' + tabs('priority', { high: 'High', medium: 'Medium', low: 'Low' }, m.priority) + (m.on ? toggle : '') : ''}`)}`;
 }
@@ -286,10 +296,10 @@ export function plannedRoom(g: GhostView) {
   const detail = g.waits === 'materials' && units(g.wanting) ? contents(g.wanting) : waitReason(g);
   return MODULES[g.type].name + ' · ' + detail;
 }
-export function ghostInfo(g: GhostView) {
+export function ghostInfo(g: GhostView, mode: GameMode = 'warp') {
   return `<b class="gold">${waitReason(g)}</b>
     <h3>Still needed</h3>${stocks(g.wanting, 'Fully supplied')}<p>On site · ${contents(g.delivered)}<br>On the way · ${contents(g.incoming)}</p>
-    ${facts(g.type)}${button('construction', 'All construction', 'build')}`;
+    ${facts(g.type, true, mode)}${button('construction', 'All construction', 'build')}`;
 }
 /** Rooms that nobody but the player can help. */
 export const stuckRooms = (s: OwnShipView) =>

@@ -1,5 +1,8 @@
 /** Local vector symbols. The same tools are used in map commands and inspection. */
+import { glyphs } from './colony/art/glyphs';
+
 const paths = {
+  ...glyphs,
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 10v7M12 6v2"/>',
   keypad:
     '<rect x="3" y="2" width="18" height="20" rx="3"/><path d="M7 7h.2M12 7h.2M17 7h.2M7 12h.2M12 12h.2M17 12h.2M7 17h.2M12 17h.2M17 17h.2" stroke-width="2.6" stroke-linecap="round"/>',

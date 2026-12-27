@@ -1,4 +1,4 @@
-import { BUILDABLE, GOOD_INFO, GROUPS, GROUP_NAMES, MODULES, bomOf, type Family, type Good, type ModuleGroup, type ModuleType, type View } from '../shared';
+import { GOOD_INFO, GROUPS, GROUP_NAMES, MODULES, bomOf, buildableIn, type Family, type GameMode, type Good, type ModuleGroup, type ModuleType, type View } from '../shared';
 import { badge, stamp, stockKinds } from './atlas';
 import { lacking, type Funds } from './parts';
 import { effect, needsLine, span } from './stats';
@@ -16,6 +16,7 @@ const icons: Record<ModuleGroup, Icon> = {
   storage: 'cargo',
   combat: 'shield',
   project: 'project',
+  living: 'people',
 };
 
 /** A folder of the parts list. What it holds is worked out from the catalogue. */
@@ -26,8 +27,9 @@ interface Folder {
   folders: Folder[];
   parts: ModuleType[];
 }
-export const folders: readonly Folder[] = GROUPS.map((group) => {
-  const parts = BUILDABLE.filter((t) => MODULES[t].group === group);
+const sort = (mode: GameMode): readonly Folder[] => GROUPS.flatMap((group) => {
+  const parts = buildableIn(mode).filter((t) => MODULES[t].group === group);
+  if (!parts.length) return [];
   const all = [...new Set(parts.flatMap((t) => MODULES[t].family ?? []))] as Family[];
   // A family that fills its group on its own would only be one more tap.
   const families = all.length === 1 && parts.every((t) => MODULES[t].family) ? [] : all;
@@ -44,8 +46,12 @@ export const folders: readonly Folder[] = GROUPS.map((group) => {
     parts: families.length ? parts.filter((t) => !MODULES[t].family) : parts,
   };
 });
+const sorted: Readonly<Record<GameMode, readonly Folder[]>> = { warp: sort('warp'), colony: sort('colony') };
+/** Each kind of match has its own list, and shows nothing that it does not know. */
+export const foldersIn = (mode: GameMode) => sorted[mode];
+export const folders = foldersIn('warp');
 /** The folders to open to see a part, outermost first. */
-export function pathTo(t: ModuleType, list = folders): string[] {
+export function pathTo(t: ModuleType, list: readonly Folder[] = folders): string[] {
   for (const f of list) {
     if (f.parts.includes(t)) return [f.key];
     const inside = pathTo(t, f.folders);
@@ -99,5 +105,5 @@ function branch(f: Folder, view: Pick<View, 'project'>, opened: ReadonlySet<stri
   }<span>${f.name}${sizes.length && !open ? `<small>${sizes.join(' · ')}</small>` : ''}</span></button>${open ? `<div class="twigs">${inside}</div>` : ''}</div>`;
 }
 /** `spare` is what is left to build with. Without it, as outside of a match, nothing is marked as too dear. */
-export const tree = (view: Pick<View, 'project'>, opened: ReadonlySet<string>, active?: ModuleType, spare?: Funds) =>
-  folders.map((f) => branch(f, view, opened, active, spare)).join('');
+export const tree = (view: Pick<View, 'project'> & Partial<Pick<View, 'mode'>>, opened: ReadonlySet<string>, active?: ModuleType, spare?: Funds) =>
+  foldersIn(view.mode ?? 'warp').map((f) => branch(f, view, opened, active, spare)).join('');

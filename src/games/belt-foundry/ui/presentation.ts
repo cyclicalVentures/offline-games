@@ -3,8 +3,14 @@ import {
   TICK_RATE,
   GOODS,
   GOOD_INFO,
+  MODULES,
+  exchanges,
+  goodsIn,
+  stackSize,
   quote,
+  type GameMode,
   type Good,
+  type ModuleType,
   type View,
   type Stock,
   type BookView,
@@ -12,6 +18,21 @@ import {
 import { clock } from './icons';
 import type { Print } from './chart';
 export const botText = (s: string) => s.replace(/robots?/gi, (word) => word.slice(2));
+/** Descriptions shared by the builder and the installed room. */
+export function moduleText(type: ModuleType, mode: GameMode = 'warp') {
+  const d = MODULES[type];
+  if (d.thrust) return 'Pushes the ship away from the nozzle. Rotate the thruster to change the direction of its push.';
+  if (d.storage) {
+    const { size, lift } = d.storage;
+    const stack = mode === 'colony'
+      ? `Each stack holds ${stackSize('food')} food or ${stackSize('water')} water, or ${size} of any other good.`
+      : `Each stack holds up to ${size} units of one good.`;
+    return lift
+      ? `One powered lift serves ${lift.levels} levels. Bots wait their turn. ${stack}`
+      : stack + ' Set a filter to choose which goods go here.';
+  }
+  return botText(d.about);
+}
 export const words = (s: string) =>
   s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (x) => x.toUpperCase());
 export const cents = (price: number) => Math.round(price * CREDIT);
@@ -46,7 +67,7 @@ export function oneBook(book: BookView): BookView {
 function instrument(id: Good, view: View, icon: number) {
   const book = oneBook(view.market[id]);
   const levels = (rows: BookView['asks']) => rows.map(([p, n]): [number, number] => [p / CREDIT, n]);
-  const { stations } = view.me.depot;
+  const stations = view.me.depot.stations.slice(0, exchanges(view.map));
   return {
     id,
     label: GOOD_INFO[id].name,
@@ -72,5 +93,5 @@ function instrument(id: Good, view: View, icon: number) {
   };
 }
 
-export const instruments = (v: View) => GOODS.map((g, i) => instrument(g, v, i));
+export const instruments = (v: View) => goodsIn(v.mode).map((g, i) => instrument(g, v, i));
 export type Instrument = ReturnType<typeof instrument>;

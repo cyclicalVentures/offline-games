@@ -63,8 +63,8 @@ export const newPart = (id: number, { type, x, y, rot }: Placed): Part => {
     priority: 'medium',
     energy: 0,
     drain: 0,
-    input: def.fab || def.weapon?.bin ? bag() : null,
-    output: def.fab ? bag() : null,
+    input: def.fab || def.weapon?.bin || def.bins ? bag() : null,
+    output: def.fab || def.shelf ? bag() : null,
     store: null,
     allow: null,
     fab: def.fab ? newFab() : null,
@@ -77,6 +77,7 @@ export const newPart = (id: number, { type, x, y, rot }: Placed): Part => {
     leaving: false,
   };
   if (def.storage) part.store = emptyStacks(part);
+  if (def.service || def.air || def.farm) part.room = { opened: 0, users: def.service?.places.map(() => null) ?? [], queue: [], grown: 0 };
   return part;
 };
 export const newGhost = (id: number, { type, x, y, rot }: Placed, lost = false): Ghost => ({
@@ -453,6 +454,7 @@ function become(state: State, hull: Hull, ghost: Ghost): { part: Part; over: Bag
   part.priority = ghost.priority;
   begin(state, state.corps[hull.owner], part, ghost.fab);
   if (part.store && ghost.allow) part.allow = [...ghost.allow];
+  if (part.store && ghost.first) part.first = true;
   hull.parts.push(part);
   record(state, 'built', hull, part);
   return { part, over: ghost.made.map((n, g) => n - part.made[g]) };

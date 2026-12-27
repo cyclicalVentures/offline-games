@@ -4,7 +4,7 @@ import { defOf, energyRoom, planOf } from './hull';
 import { calm } from './moves';
 import { braced, inFight, staffScore } from './staff';
 import { TOGETHER } from './rules';
-import { usedSlots } from './store';
+import { opens, usedSlots } from './store';
 import type { Bot, Corp, Hull, State } from './state';
 
 /** Ticks after which a hull is looked at again even if nothing seems to have changed. */
@@ -73,7 +73,15 @@ export function signOf(state: State, corp: Corp, hull: Hull, crew: readonly Bot[
   for (const part of plan.stores) {
     mix(usedSlots(part));
     if (part.allow) for (const good of part.allow) mix(good);
+    if (part.first) mix(true);
+    if (!opens(part)) mix(false);
   }
+  // Rooms with bins and shelves of their own, which only a colony match has.
+  for (const list of [plan.airs, plan.services, plan.farms])
+    for (const part of list) {
+      if (part.input) part.input.forEach((n, g) => n && mix(g * 64 + n));
+      if (part.output) mix(total(part.output));
+    }
   for (const ghost of hull.ghosts) {
     mix(ghost.id);
     mix(ghost.priority.length);

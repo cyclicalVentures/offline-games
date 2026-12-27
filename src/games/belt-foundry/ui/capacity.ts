@@ -4,6 +4,7 @@ import {
   CELL,
   GOODS,
   GOOD_INFO,
+  MADE,
   MODULES,
   PACE,
   PACKET,
@@ -12,7 +13,7 @@ import {
   boxOf,
   handlingOf,
   inspect,
-  type MadeGood,
+  type FabGood,
   type ModuleDef,
   type ModuleType,
   type Placed,
@@ -29,7 +30,7 @@ import { batchEnergy } from './stats';
 export const DOING = ['work', 'mining', 'flying', 'fight'] as const;
 export type Doing = (typeof DOING)[number];
 /** What a fabricator makes now, by its place in the list of modules. Unknown in a blueprint. */
-export type Making = ReadonlyMap<number, MadeGood>;
+export type Making = ReadonlyMap<number, FabGood>;
 
 /** Seconds to pick a load up and to put it down. */
 export const HANDLING = 0.8;
@@ -101,7 +102,9 @@ export function capacityOf(modules: readonly Placed[], making: Making = new Map(
     } else sum.carrying += busy(power / PACKET, middles[i], reactors);
     if (weapon) sum.carrying += busy(weapon.steel / weapon.reload / CARRY, middles[i], stores);
     if (fab) {
-      const kinds = Object.values(RECIPES).filter((r) => (making.has(i) ? r.good === making.get(i) : r.tier === fab.tier));
+      const now = making.get(i);
+      // Water is only made in a colony match and is no part, so it does not count for what a fabricator does on average.
+      const kinds = now ? [RECIPES[now]] : MADE.map((g) => RECIPES[g]).filter((r) => r.tier === fab.tier);
       sum.carrying += busy(kinds.reduce((n, r) => n + loads(r) / r.seconds, 0) / kinds.length, middles[i], stores);
     }
     // Ore comes loose one load at a time and floats about as far away as the drill reaches.
@@ -209,8 +212,8 @@ export function capacityPanel(modules: readonly Placed[], making?: Making, cargo
       ['Stored', `up to ${fmt(c.stored.reactors + c.stored.batteries + c.stored.rooms)} energy when everything is full${c.stored.batteries ? `, ${fmt(c.stored.batteries)} of it in battery rooms` : ''}. An amount, not a rate. It helps through short peaks.`],
     ])}
     <h3>${icon('move')} Thrust to weight</h3>
-    <p><b>${one((now ?? empty).ahead)} ahead${now ? ' with what is aboard now' : ' without cargo'}.</b> This is the push of the thrusters divided by the mass of the ship. The higher it is, the faster the ship speeds up and stops.</p>
+    <p><b>${one((now ?? empty).ahead)} ahead${now ? ' with what is aboard now' : ' without cargo'}.</b> Each value is the total push in that direction divided by the mass of the ship.</p>
     ${rows([['Empty', ways(empty)], ['Now', !!now && ways(now) + ` with ${fmt(cargo!)} units aboard`]])}
-    <small>In cells a second, gained every second, with every thruster running. Turn thrusters to push another way. There is no number it has to reach.</small>
+    <small>In cells a second gained every second at full power. Each nozzle pushes the ship the opposite way. There is no number it has to reach.</small>
     <small>Only advice, worked out from the rooms, the ways between them, average recipes and an average rock. You can build with less.</small></div>`;
 }

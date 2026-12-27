@@ -162,6 +162,15 @@ const mechanism: Record<Exclude<ModuleType, Drawn>, (e: Cue) => void> = {
   },
   // Its cells light up one by one with what is really in them, see `cells.ts`.
   batteryRoom() {},
+  // What moves in the rooms of a colony match is what is really in them, see `colony/art/furnish.ts`.
+  smallBattery() {},
+  latticeBattery() {},
+  cabin() {},
+  cafeteria() {},
+  bathroom() {},
+  recHall() {},
+  smallStorage() {},
+  largeStorage() {},
   command({ c, t }) {
     arc(c, 80, 100, 21, t * 0.11, 1.35, mint, 5);
     for (const y of [54, 131]) box(c, 107 + (Math.floor(t * 0.36) % 4) * 6, y, 6, 6, frost);
@@ -276,7 +285,7 @@ function signals(c: Pen, m: OwnModuleView, d: ReturnType<typeof drive>, w: numbe
   }
   if (d.receiving || m.staff?.coming) {
     // In a storage room the lights are in the line between the two rows of goods.
-    const y = m.storage || m.type === 'batteryRoom' ? 100 : (lookOf(m.type)?.lamps?.y ?? (h - 31) / 100) * 100;
+    const y = m.storage || MODULES[m.type].battery ? 100 : (lookOf(m.type)?.lamps?.y ?? (h - 31) / 100) * 100;
     const lamps = lookOf(m.type)?.lamps;
     const x = (lamps ? lamps.x * 100 : w * 0.5) - 28;
     const high = y === 100 ? 5 : 6;
@@ -342,7 +351,7 @@ export function actuate(c: Pen, m: Room, s: number, tick: number, bots: readonly
     const p = new Shop(c);
     // The fire is out in a room that does not work, and is seen from far away in one that does.
     if (state.active) look.glow?.(p, state.phase, tick);
-    if (s >= NEAR) look.parts?.(p, state.phase, state.active);
+    if (s >= NEAR) look.parts?.(p, state.phase, state.active, tick);
     // Cracks lie the same way whichever way the room is turned.
     c.save();
     c.translate(w / 2, h / 2);

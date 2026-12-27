@@ -5,6 +5,7 @@
  * furnace with a press over its mouth, II is a round table with arms beside it, III is a dark hall
  * with two lines, a crane across both and one large chamber at their end.
  */
+import { looks as living } from './colony/art/rooms';
 import { bigDrill, bigReactor, drill } from './heavy-rooms';
 import type { ModuleType } from '../shared';
 import { Shop, gold, ivory, navy, orange, pale, shadow, slate, turquoise } from './metal';
@@ -24,7 +25,7 @@ export interface Look {
   /** What never moves. It is drawn once and kept. */
   still(p: Shop): void;
   /** What turns, on top of it. `phase` is the part of the real work that is done, 0 to 1, and drives all of it. */
-  parts?(p: Shop, phase: number, active: boolean): void;
+  parts?(p: Shop, phase: number, active: boolean, tick?: number): void;
   /** Fire and light of a room that works, between the two. It shows from any distance. */
   glow?(p: Shop, phase: number, tick: number): void;
   /** Where the signs go, so that they cover neither a workplace nor the product. Several stand in a row from left to right, or from top to bottom with `down`. */
@@ -289,6 +290,6 @@ const before: Workshop = {
 };
 
 /** Rooms with a drawing of this kind. The others are in `machinery.ts` and `motion.ts`. */
-export const looks = { fab1: one, fab2: two, fab3: three, oldFab3: before, drill, bigDrill, bigReactor };
+export const looks = { fab1: one, fab2: two, fab3: three, oldFab3: before, drill, bigDrill, bigReactor, ...living };
 export type Drawn = keyof typeof looks;
 export const lookOf = (type: ModuleType) => (looks as Partial<Record<ModuleType, Look & Partial<Workshop>>>)[type];

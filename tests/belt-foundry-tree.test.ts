@@ -1,20 +1,33 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDABLE, GROUPS, GROUP_NAMES, MODULES, type Blocker, type ModuleType, type OwnModuleView } from '../src/games/belt-foundry/shared';
+import { COLONY_MODULES, GROUP_NAMES, MODULES, buildableIn, type Blocker, type ModuleType, type OwnModuleView } from '../src/games/belt-foundry/shared';
 import { newMatch } from '../src/games/belt-foundry/core/match';
 import { viewFor } from '../src/games/belt-foundry/core/seat';
 import { coral, brass, frost, mint } from '../src/games/belt-foundry/ui/atlas';
 import { hopeOf, signsOf } from '../src/games/belt-foundry/ui/signs';
-import { folders, pathTo, span, tree } from '../src/games/belt-foundry/ui/tree';
+import { folders, foldersIn, pathTo, span, tree } from '../src/games/belt-foundry/ui/tree';
 
 const view = viewFor(newMatch({ match: 'tree', seed: 1, practice: false, players: [{ name: 'A', human: true }] }), 0);
+const BUILDABLE = buildableIn('warp');
 const parts = (html: string) => [...html.matchAll(/data-part="(\w+)"/g)].map((m) => m[1]);
 const branches = (html: string) => [...html.matchAll(/data-do="((?:category|family):[^"]+)"/g)].map((m) => m[1]);
 
 describe('the parts tree', () => {
   it('has a folder for each category, and every part that can be built in exactly one place', () => {
-    expect(folders.map((f) => f.name)).toEqual(GROUPS.map((g) => GROUP_NAMES[g]));
+    expect(folders.map((f) => f.name)).toEqual(['structure', 'command', 'bots', 'power', 'propulsion', 'mining', 'industry', 'storage', 'combat', 'project'].map((g) => GROUP_NAMES[g as keyof typeof GROUP_NAMES]));
     const all = folders.flatMap((f) => [...f.parts, ...f.folders.flatMap((k) => k.parts)]);
     expect([...all].sort()).toEqual([...BUILDABLE].sort());
+  });
+
+  it('has another list for a colony match: rooms for people and other storage, and no warp drive', () => {
+    const all = foldersIn('colony').flatMap((f) => [...f.parts, ...f.folders.flatMap((k) => k.parts)]);
+    expect([...all].sort()).toEqual([...buildableIn('colony')].sort());
+    expect(all).toEqual(expect.arrayContaining([...COLONY_MODULES]));
+    for (const t of ['warpCore', 'manifold', 'warpGnc', 'storage', 'batteryRoom'] as const) expect(all).not.toContain(t);
+    for (const t of COLONY_MODULES) expect(BUILDABLE).not.toContain(t);
+    const colony = foldersIn('colony').map((f) => f.key);
+    expect(colony).toContain('category:Passengers');
+    expect(branches(tree({ ...view, mode: 'colony' }, new Set()))).toEqual(colony);
+    expect(pathTo('bigOxygen', foldersIn('colony'))).toEqual(['category:Passengers', 'family:Oxygen']);
   });
 
   it('sorts combat into cannons, beams and shields, with the interceptor beside them', () => {
@@ -31,7 +44,7 @@ describe('the parts tree', () => {
 
   it('shows only what is in open folders', () => {
     expect(parts(tree(view, new Set()))).toEqual([]);
-    expect(branches(tree(view, new Set()))).toHaveLength(GROUPS.length);
+    expect(branches(tree(view, new Set()))).toHaveLength(folders.length);
     const combat = tree(view, new Set(['category:Combat']));
     expect(parts(combat)).toEqual(['interceptor']);
     expect(branches(combat)).toEqual(expect.arrayContaining(['family:Cannons', 'family:Beams', 'family:Shields']));

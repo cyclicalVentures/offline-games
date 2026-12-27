@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { parseCommand, type Placed } from '../src/games/belt-foundry/shared';
+import { MODULES, parseCommand, type Placed } from '../src/games/belt-foundry/shared';
 import { begun, cleanName, designs, DRAFT, dropDesign, freeName, readDesign, writeDesign } from '../src/games/belt-foundry/ui/designs';
-import { Plan, changes, installed, layOver, placed, suggested, validate, type Piece } from '../src/games/belt-foundry/ui/plan';
+import { Plan, changes, installed, layOver, placed, renew, suggested, validate, type Piece } from '../src/games/belt-foundry/ui/plan';
 import { Scene, UNARMED } from './belt-foundry/scene';
 
 let saved: Record<string, string>;
@@ -28,7 +28,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const rooms = UNARMED.modules.map(placed);
+const rooms = renew(UNARMED.modules);
 const shifted = (list: Placed[], x: number, y: number) => list.map((m) => ({ ...placed(m), x: m.x + x, y: m.y + y }));
 
 describe('designs kept on this phone', () => {
@@ -89,7 +89,7 @@ describe('a saved design on a ship that already stands', () => {
     }
   });
   it('moves a room of the same kind instead of buying a new one', () => {
-    const i = rooms.findIndex((m) => m.type === 'storage');
+    const i = rooms.findIndex((m) => MODULES[m.type].storage);
     const next = layOver(base, rooms.map((m, n) => (n === i ? { ...m, x: m.x + 9 } : m)));
     const diff = changes(base, next);
     expect(diff.move.map((m) => m.id)).toEqual([base[i].id]);

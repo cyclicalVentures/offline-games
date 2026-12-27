@@ -1,0 +1,65 @@
+import { expect, it, vi } from 'vitest';
+import { inspect, type DesignPart, type ModuleType, type OwnShipView, type Placed } from '../../../src/games/belt-foundry/shared';
+import { FRONTS } from '../../../src/games/belt-foundry/core/rivals/design';
+import { fit, planFor, put, shipAfter, withStep } from '../../../src/games/belt-foundry/core/rivals/growth';
+import { GUARD } from '../../../src/games/belt-foundry/core/rivals/guard';
+import { GROWTH as FIRST_GROWTH } from '../../../src/games/belt-foundry/core/rivals/first/growth';
+import { GUARD as FIRST_GUARD } from '../../../src/games/belt-foundry/core/rivals/first/guard';
+import { newMind, survey } from '../../../src/games/belt-foundry/core/rivals/first/survey';
+import { newMatch } from '../../../src/games/belt-foundry/core/match';
+import { viewFor } from '../../../src/games/belt-foundry/core/seat';
+
+vi.setConfig({ testTimeout: 60_000 });
+
+const OLD = { smallStorage: 'storage', largeStorage: 'storage' } as Partial<Record<ModuleType, ModuleType>>;
+/** Where rivals had their long storage rooms up to 0.21.0. */
+const LONG = [put('storage', -3, 1), put('storage', -7, -2), put('storage', -3, -4)];
+const numbered = (modules: readonly Placed[]): DesignPart[] => modules.map((m, i) => ({ ...m, id: i + 1 }));
+
+it('goes on with a ship that has one, two or three of the long storage rooms, and keeps them', () => {
+  for (const { steps } of FRONTS) {
+    const plan = planFor(steps);
+    const roomsAfter = (done: number) => shipAfter(plan.slice(0, done)).filter((m) => OLD[m.type]).length;
+    for (const rooms of [1, 2, 3]) {
+      const done = plan.findIndex((_, i) => roomsAfter(i + 1) >= rooms) + 1;
+      const today = shipAfter(plan.slice(0, done));
+      const before = [...today.filter((m) => !OLD[m.type]), ...LONG.slice(0, rooms)];
+      let next = 1000;
+      let ship = numbered(before);
+      const kept = ship.filter((m) => m.type === 'storage').map((m) => m.id);
+      for (let { missing, astray } = fit(ship, plan); ; { missing, astray } = fit(ship, plan)) {
+        expect(astray).toBe(false);
+        if (!missing.length) break;
+        ship = withStep(ship, plan, missing[0].modules, []).map((m) => ({ ...m, id: m.id ?? next++ }));
+        // Nobody can order one of those any more.
+        expect(missing[0].modules.some((m) => m.type === 'storage')).toBe(false);
+        expect(inspect(ship).issues.filter((i) => i.code !== 'oldRoom')).toEqual([]);
+      }
+      expect(ship.filter((m) => m.type === 'storage').map((m) => m.id)).toEqual(kept);
+      expect(ship.length).toBe(shipAfter(plan).length);
+    }
+  }
+});
+
+it('orders only rooms that can be built', () => {
+  const kinds = (list: readonly Placed[]) => list.map((m) => m.type);
+  for (const { steps } of FRONTS) expect(kinds(shipAfter(planFor(steps)))).not.toContain('storage');
+  for (const { modules } of [GUARD, FIRST_GUARD]) expect(inspect(modules)).toMatchObject({ buildable: true, operational: true, issues: [] });
+});
+
+it('lets the oldest rivals build a small room where they used to put a long one, and leaves a long one alone', () => {
+  const until = FIRST_GROWTH.findIndex((s) => s.name === 'more storage');
+  /** What it still wants to build with these rooms on top of its first ship. */
+  const wants = (room: ModuleType | null) => {
+    const state = newMatch({ match: 'storage', seed: 4, players: [{ name: 'A', human: false }, { name: 'B', human: false }] });
+    const view = viewFor(state, 0);
+    const ship = Object.values(view.ships).find((s): s is OwnShipView => s.own)!;
+    const some = Object.values(ship.modules)[0];
+    const more = [...FIRST_GROWTH.slice(0, until).flatMap((s) => s.modules), put('corridor', -5, -3), ...(room ? [put(room, -4, -4)] : [])];
+    more.forEach((m, i) => (ship.modules[9000 + i] = { ...some, ...m, health: 100 }));
+    const { steps } = survey(view, newMind())!;
+    return { name: steps[0].step.name, modules: steps[0].step.modules.map((m) => m.type) };
+  };
+  expect(wants(null)).toMatchObject({ name: 'more storage', modules: ['smallStorage'] });
+  for (const room of ['storage', 'smallStorage'] as const) expect(wants(room).name).toBe('fabricator II');
+});

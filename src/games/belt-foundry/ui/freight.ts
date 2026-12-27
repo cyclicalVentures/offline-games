@@ -1,11 +1,11 @@
 /**
  * What freighters do, as the player sees it: where one is on the map, and what of the player's own goods is on the way.
  */
-import { CELL, CREDIT, GOODS, GOOD_INFO, RECIPES, TICK_RATE, type Good, type MadeGood, type Tick, type View } from '../shared';
+import { CELL, CREDIT, GOODS, GOOD_INFO, RECIPES, TICK_RATE, type FabGood, type Good, type Tick, type View } from '../shared';
 import { badge } from './atlas';
 import { clock, fmt, icon } from './icons';
 import type { Works } from './neutral';
-import { stationName } from './station';
+import { exchangesOf, stationName } from './station';
 
 /** A freighter on its way. Everybody sees it, and nobody can touch it. */
 export type Trip = NonNullable<View['freighters']>[number];
@@ -64,10 +64,10 @@ export function freighterInfo(v: View, trip: Trip) {
 const away = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 /** Who they are, what they make at the moment and what they need for it, with what buyers pay now. Each good opens its page. */
 export function factoryInfo(v: View, works: Works) {
-  const at = v.map.stations.reduce((best, s, i, all) => (away(s, works) < away(all[best], works) ? i : best), 0);
+  const at = exchangesOf(v).reduce((best, s, i, all) => (away(s, works) < away(all[best], works) ? i : best), 0);
   const list = (goods: readonly Good[], more: (g: Good) => string = () => '') =>
     `<div class="wrap">${goods.map((g) => `<button type="button" data-do="resource:${g}">${badge(g)}${GOOD_INFO[g].name}${more(g)}</button>`).join('')}</div>`;
-  const needs = GOODS.filter((g) => !works.makes.includes(g) && works.makes.some((made) => RECIPES[made as MadeGood]?.inputs[g]));
+  const needs = GOODS.filter((g) => !works.makes.includes(g) && works.makes.some((made) => RECIPES[made as FabGood]?.inputs[g]));
   const paid = (g: Good) => {
     const best = v.market[g]?.bids[0]?.[0];
     return best ? ` <small>${fmt(best / CREDIT)} cr</small>` : '';

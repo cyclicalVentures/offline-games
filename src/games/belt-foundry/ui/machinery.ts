@@ -1,4 +1,5 @@
 import { BUNK_SPOTS, CELL_SPOTS, MODULES, type ModuleType } from '../shared';
+import { drawings as living } from './colony/art/rooms';
 import { BAYS } from './stacks';
 import { lookOf, type Drawn } from './workshops';
 import { Shop, FLOOR, HALL, STORE, navy, shadow, slate, pale, ivory, orange, gold, turquoise, ice } from './metal';
@@ -418,6 +419,7 @@ const drawings: Record<Exclude<ModuleType, Drawn>, (p: Shop) => void> = {
   warpCore: (p) => project(p, 'warpCore'),
   manifold: (p) => project(p, 'manifold'),
   warpGnc: (p) => project(p, 'warpGnc'),
+  ...living,
 };
 
 // Downsample in powers of two. This keeps bolts and trim from flickering when

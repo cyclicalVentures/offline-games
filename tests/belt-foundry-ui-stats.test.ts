@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CELL, MODULES, MODULE_TYPES, RECIPES, TICK_RATE, TURN, type ModuleDef, type ModuleType, type Placed } from '../src/games/belt-foundry/shared';
+import { CELL, MADE, MODULES, MODULE_TYPES, RECIPES, TICK_RATE, TURN, type ModuleDef, type ModuleType, type Placed } from '../src/games/belt-foundry/shared';
 import { manned } from '../src/games/belt-foundry/core/staff';
 import { batchEnergy, crew, dps, effect, holds, needsLine, operators, power, statRows } from '../src/games/belt-foundry/ui/stats';
 import { facts } from '../src/games/belt-foundry/ui/editor';
@@ -9,6 +9,12 @@ const def = (t: ModuleType) => MODULES[t] as ModuleDef;
 const row = (t: ModuleType, name: string) => statRows(t).find(([n]) => n === name)?.[1];
 
 describe('what a card says about a room', () => {
+  it.each(['thruster', 'mediumThruster', 'largeThruster'] as const)('shows only the rated push of the %s', (t) => {
+    expect(effect(t)).toBe(MODULES[t].thrust!.main.toLocaleString('en-US') + ' push');
+    expect(facts(t)).toContain('away from the nozzle');
+    expect(facts(t)).not.toMatch(/sideways|to the side|reverse|% of its full push/i);
+  });
+
   it('names damage for each shot and for each second, light and heavy', () => {
     expect(effect('cannon')).toBe('40 damage/shot (20 DPS)');
     expect(effect('heavyCannon')).toBe('180 damage/shot (45 DPS)');
@@ -47,6 +53,10 @@ describe('what a card says about a room', () => {
       warpCore: ['10 energy/s all the time', '2 operators, all the time'],
       manifold: ['10 energy/s all the time', '2 operators, all the time'],
       warpGnc: ['10 energy/s all the time', '2 operators, all the time'],
+      oxygen: ['20 energy/s while it works', 'Needs no operator'],
+      bigOxygen: ['80 energy/s while it works', 'Needs no operator'],
+      greenhouse: ['16 energy/s while it works', 'Needs no operator'],
+      denseStorage: ['6 energy for each ride of the lift', 'Needs no operator'],
     };
     for (const t of MODULE_TYPES) expect([t, power(t), crew(t)]).toEqual([t, ...(lines[t] ?? ['Needs no power', 'Needs no operator'])]);
   });
@@ -61,7 +71,18 @@ describe('what a card says about a room', () => {
       expect(facts(t)).not.toMatch(/undefined|NaN/);
     }
     expect(effect('quarters')).toBe('Home for 10 bots');
-    expect(effect('storage')).toBe('Holds 240 units');
+    expect(effect('storage')).toBe('12 stacks');
+    // The water of a colony match is no part, and changes nothing about what a fabricator says of itself.
+    expect(effect('fab1')).toBe(`Makes ${MADE.filter((g) => RECIPES[g].tier === 1).length} kinds of parts`);
+    expect(['cabin', 'cafeteria', 'bathroom', 'recHall', 'oxygen', 'bigOxygen', 'greenhouse'].map((t) => effect(t as ModuleType))).toEqual([
+      'Beds for 2 people',
+      '5 people eat at once',
+      'One person at a time',
+      '4 people play at once',
+      'Air for 2 people',
+      'Air for 16 people',
+      'Grows 4 food a minute',
+    ]);
     expect(row('cannon', 'Ammunition')).toBe('1 steel a shot · holds 20');
     expect(row('beam', 'Ammunition')).toBe('None, only energy');
     expect(batchEnergy('fab1', 'steel')).toBe('72');

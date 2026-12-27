@@ -1,0 +1,247 @@
+.bf .expedition-guide {
+  padding-inline-start: 1.2em;
+  margin: 0;
+  color: var(--sub);
+  line-height: 1.38;
+  font-weight: 500;
+  font-size: var(--size-meta);
+}
+.bf .expedition-guide li + li {
+  margin-block-start: 0.6em;
+}
+.bf .expedition-guide li::marker {
+  color: var(--gold);
+}
+.bf .expedition-guide b {
+  color: white;
+}
+.bf .console .hud .deadline {
+  color: var(--gold);
+}
+.bf .setup .match-options > .row {
+  min-height: 44px;
+}
+.bf .setup .match-options .tabs {
+  flex-basis: 72%;
+}
+.bf .setup .match-options input {
+  width: 72%;
+}
+.bf .setup .match-options {
+  gap: 6px;
+}
+.bf .setup .mode-note {
+  align-self: end;
+  width: 72%;
+}
+.bf .outcome .finish-cash {
+  color: var(--gold);
+  font: 600 var(--size-section) / 1.4 var(--mono);
+}
+@media (max-width: 760px) {
+  .bf .outcome header:has([data-do=extend]) {
+    gap: 4px;
+  }
+  .bf .outcome header:has([data-do=extend]) .bf-icon {
+    display: none;
+  }
+  .bf .outcome header:has([data-do=extend]) button {
+    padding-inline: 7px;
+  }
+}
+
+/* One strip, split in the same proportions as a fare. */
+.bf .wellbeing {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  height: 9px;
+  overflow: hidden;
+  gap: 2px;
+  border-radius: 3px;
+}
+.bf .wellbeing > span {
+  background: #081722;
+}
+.bf .wellbeing i {
+  display: block;
+  height: 100%;
+  background: var(--mint);
+}
+.bf .wellbeing span + span i {
+  background: var(--gold);
+}
+.bf .console .hud .manifest {
+  padding: 2px 7px;
+  text-align: left;
+  line-height: 1.15;
+}
+.bf .console .hud:has(.manifest) {
+  container: flight / inline-size;
+}
+.bf .console .hud:has(.manifest) .vessel {
+  min-width: 82px;
+}
+.bf .console .manifest > span {
+  display: grid;
+  gap: 1px;
+}
+.bf .manifest .wellbeing {
+  flex: 1;
+}
+.bf .console .manifest small {
+  font-size: var(--size-meta);
+}
+.bf .console button.person {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px 8px;
+  width: 100%;
+  text-align: left;
+}
+.bf .person .wellbeing {
+  grid-column: 1/-1;
+  height: 6px;
+}
+.bf .vitals {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 4px 8px;
+  text-align: right;
+}
+.bf .vitals span {
+  text-align: left;
+}
+.bf .vitals .coral + .meter i {
+  background: var(--coral);
+}
+@container flight (max-width: 920px) {
+  .bf .hud:has(.manifest) .new-ship span {
+    display: none;
+  }
+}
+@container flight (max-width: 840px) {
+  .bf .console .hud:has(.manifest) [data-do=resources] span,
+  .bf .console .hud:has(.manifest) .vessel svg:first-child {
+    display: none;
+  }
+}
+@container flight (max-width: 745px) {
+  .bf .console .hud:has(.manifest) :is(.manifest .bf-icon, .link-state, .new-ship) {
+    display: none;
+  }
+}
+@container flight (max-width: 670px) {
+  .bf .console .hud:has(.manifest) [data-do='alerts'] {
+    display: none;
+  }
+}
+@media (max-width: 620px) {
+  .bf .console.expedition .orders:has(.systems) {
+    gap: 1px;
+    padding-inline: 0;
+  }
+  .bf .console.expedition .orders:has(.systems) > button {
+    font-size: var(--size-meta);
+    padding-inline: 2px;
+  }
+}
+@container flight (max-width: 555px) {
+  .bf .console .hud:has(.manifest) :is([data-do='hold'], [data-do='race']) svg {
+    display: none;
+  }
+  .bf .console .hud:has(.manifest) .vessel {
+    min-width: 44px;
+  }
+}
+
+/* Same Resources header and back action as the inventory and order book.
+   Each side can scroll without moving the destination or the final order. */
+.bf .transfer-floor {
+  width: min(100%, 1060px);
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(175px, 2fr) minmax(265px, 3fr);
+  padding: 0 var(--rightPad) var(--bottomPad) var(--leftPad);
+  min-height: 0;
+}
+.bf .transfer-floor .journey {
+  padding: 10px 12px 10px 6px;
+  background: #0b1930;
+}
+.bf .journey label {
+  display: grid;
+  gap: 4px;
+  color: var(--sub);
+  font-size: var(--size-meta);
+}
+.bf .journey .pick {
+  color: white;
+}
+.bf .manifest-pane {
+  display: flex;
+  flex-direction: column;
+  padding: 6px clamp(6px, 1.5vw, 18px) 3px;
+  min-height: 0;
+  gap: 5px;
+}
+.bf .manifest-pane > .scroll {
+  padding-block: 5px;
+  flex: 1;
+}
+.bf .manifest-count .step {
+  max-width: 220px;
+  flex: 1;
+}
+.bf .manifest-pane .row b {
+  text-align: right;
+}
+.bf .manifest-pane .row > span {
+  text-align: left;
+}
+.bf .manifest-pane > button {
+  flex: none;
+}
+.bf .manifest-pane .tabs {
+  background: #0a1a28;
+}
+@media (max-width: 740px) {
+  .bf .console .trading-floor:has([data-do='floor:transfer']) header button,
+  .bf .console .transfer-floor button {
+    padding-inline: 6px;
+  }
+  .bf .transfer-floor .journey {
+    padding: 6px;
+    gap: 6px;
+  }
+  .bf .manifest-pane > .scroll {
+    gap: 6px;
+  }
+}
+@media (max-width: 620px) {
+  .bf .trading-floor:has([data-do='floor:transfer']) [data-do='leaveMarket'] svg {
+    display: none;
+  }
+  .bf .trading-floor:has([data-do='floor:transfer']) .funds {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: right;
+  }
+}
+
+.bf .console .sheet:has(.vitals) > .scroll {
+  gap: 6px;
+  padding-block: 6px;
+}
+.bf .console .sheet:has(.expedition-guide) > .scroll {
+  gap: 7px;
+}
+.bf .console .outcome:has([data-do='page:colony']) h2 {
+  font-size: var(--size-heading);
+}
+.bf .console .outcome:has([data-do='page:colony']) em {
+  font-size: var(--size-meta);
+}
+.bf .console .manifest-pane .packet {
+  margin-inline-end: 4px;
+}

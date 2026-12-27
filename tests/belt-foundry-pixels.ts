@@ -72,6 +72,7 @@ export function pixelChecks() {
     if (d.fab) m.fab = { good: 'steel', set: 'steel', tier: d.fab.tier, changing: null, have: 0, limit: 10, batch: progress, rate: 0, bestRate: 60 };
     if (d.thrust) m.burn = [3, 1];
     if (d.weapon) m.aim = 0;
+    if (type === 'greenhouse') m.living = { opened: 0.5 };
     if (d.storage)
       m.storage = {
         size: 20,
@@ -93,6 +94,8 @@ export function pixelChecks() {
     return shot();
   };
   const shapes = new Set<string>();
+  /** Nothing moves in these by itself, only what bots and people do there. */
+  const calm: readonly ModuleType[] = ['wedge', 'plating', 'quarters', 'corridor', 'airlock', 'storage', 'batteryRoom', 'cabin', 'cafeteria', 'bathroom', 'recHall', 'smallStorage', 'largeStorage', 'denseStorage', 'smallBattery', 'latticeBattery'];
   for (const type of MODULE_TYPES) {
     const m = machine(type);
     const now = frame(m, 4);
@@ -106,7 +109,7 @@ export function pixelChecks() {
     if (still.drill) still.drill = { ...still.drill, cut: { ...progress, pace: 0 } };
     if (still.fab) still.fab = { ...still.fab, batch: { ...progress, pace: 0 } };
     check(frame(still, 4) === frame(still, 10), type + ' off');
-    const passive = ['wedge', 'plating', 'quarters', 'corridor', 'airlock', 'storage', 'batteryRoom'].includes(type);
+    const passive = calm.includes(type);
     if (passive) {
       check(now === frame(m, 10), type + ' passive');
       if (type === 'airlock' || type === 'corridor') check(now !== frame(m, 4, 0, true), type + ' passage');
@@ -187,7 +190,8 @@ export function pixelChecks() {
     events.add(seen);
   }
   check(events.size === 6, 'distinguish destruction from disassembly and moves');
-  check(shapes.size === MODULE_TYPES.length, 'unique machine imagery');
+  // The battery room has another name in a colony match, and the same picture.
+  check(shapes.size === MODULE_TYPES.length - 1, 'unique machine imagery');
   const reasons: Blocker[] = [
     { code: 'off' },
     { code: 'unreachable' },

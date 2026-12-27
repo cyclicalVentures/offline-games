@@ -35,7 +35,7 @@ import {
   type View,
   type WaypointView,
 } from '../shared';
-import { BATCHES, KINDS, bag, pour, toStock, total, type Bag } from './bag';
+import { BATCHES, BINS, KINDS, bag, pour, toStock, total, type Bag } from './bag';
 import {
   bestStore,
   claimsOf,
@@ -57,7 +57,9 @@ import { carriedIn, cellUnder } from './moves';
 import { factoriesOf } from './firms';
 import { botClaims, depth, depthOf, ordersOf } from './market';
 import { atStation, reservedFor, type Reserved } from './building';
-import { colonyView } from './colony';
+import { colonyView, lifeOf, livingOf } from './colony';
+import { lineAt } from './storing';
+import { colonyAt, dealLeft } from './colony/deals';
 import { isStill } from './refit';
 import { inReach } from './claiming';
 import { locksOf } from './relics';
@@ -131,7 +133,13 @@ export function viewFor(state: State, seat: number): View {
     tick: state.tick,
     practice: state.practice,
     mode: state.mode,
-    ...(state.colony && { colony: colonyView(state, seat, state.colony) }),
+    ...(state.colony && {
+      colony: colonyView(state, seat, state.colony, {
+        sees,
+        ships: new Set(corp.contacts.filter((c) => c.live).map((c) => c.hull)),
+        rocks: new Set(corp.finds.filter((f) => f.live).map((f) => f.rock)),
+      }),
+    }),
     map: {
       radius: world.radius,
       ...(world.reach && { reach: world.reach }),
@@ -141,7 +149,8 @@ export function viewFor(state: State, seat: number): View {
       fog: { tile: FOG_TILE, seen: [...corp.fog] },
     },
     project: { ...state.project },
-    corps: Object.fromEntries(state.corps.map((c) => [c.seat, corpView(state, c)])),
+    // Pirates are no company. A ship whose owner is not in this list is one of theirs.
+    corps: Object.fromEntries(state.corps.filter((c) => !c.raider).map((c) => [c.seat, corpView(state, c)])),
     ...(state.firms && { factories: factoriesOf(state) }),
     me: account(state, corp, claims, saved),
     ships,
@@ -279,7 +288,9 @@ const orderView = (o: Order) => ({
 });
 function transfers(state: State, corp: Corp, claims: Claims): View['me']['transfers'] {
   const list: Record<number, TransferView> = {};
-  for (const { id, station, from, to, left, moved } of corp.transfers) {
+  for (const transfer of corp.transfers) {
+    const { id, station, from, to, left, moved, deal } = transfer;
+    const colony = deal ? colonyAt(state, station) : null;
     const source = from === 'depot' ? null : hullOf(state, from),
       target = to === 'depot' ? null : hullOf(state, to);
     const ship = source ?? target;
@@ -290,12 +301,13 @@ function transfers(state: State, corp: Corp, claims: Claims): View['me']['transf
       const has = (g: number) =>
         source
           ? sources(source).some((p) => freeIn(claims, p, g) > 0)
-          : state.accounts[corp.seat].stock[station!][g] > state.accounts[corp.seat].held[station!][g];
+          : !!colony || state.accounts[corp.seat].stock[station!][g] > state.accounts[corp.seat].held[station!][g];
       const fits = (g: number) => (target ? !!bestStore(target, claims, g, carriedIn(target)) : true);
       if (![source, target].some((h) => h && planOf(h).airlocks.some(sound))) how = 'noAirlock';
       else if (!reach) how = 'outOfRange';
       else if (![source, target].some((h) => h && crewOf(state, h).length)) how = 'noBots';
       else if (!goods.some(has)) how = 'noStock';
+      else if (colony && !goods.some((g) => dealLeft(state, colony, corp, claims, transfer, g) > 0)) how = 'noDeal';
       else if (!goods.some(fits)) how = 'noRoom';
     }
     list[id] = {
@@ -305,6 +317,7 @@ function transfers(state: State, corp: Corp, claims: Claims): View['me']['transf
       left: toStock(left),
       carried: toStock(claims.carried.get(id) ?? none),
       moved,
+      ...(deal && { deal: { ...deal } }),
       state: how,
     };
   }
@@ -457,6 +470,7 @@ function ownShip(state: State, hull: Hull, claims: Claims, saved: Reserved): Own
   const pool = freeAboard(hull, claims).map((n, g) => (hull.foundation ? n : Math.max(0, n - (set?.[g] ?? 0))));
   const ghosts = ghostViews(state, hull, claims, pool, saved);
   const near = hull.parts.length ? neighbours(state, hull).map((h) => h.id) : [];
+  const life = lifeOf(state, hull);
   const wrecks = state.rocks.flatMap((r) => (r.ship && inReach(hull, r) ? [r.id] : []));
   return {
     own: true,
@@ -482,6 +496,7 @@ function ownShip(state: State, hull: Hull, claims: Claims, saved: Reserved): Own
     },
     crew: { bots: crew.length, resting: crew.filter((b) => !b.job).length, staffed: manned, posts },
     shortfall: shortfall(state, hull, pool),
+    ...(life && { life }),
   };
 }
 /** Rounded up to a twentieth, so that a store running down does not change the view every tick. */
@@ -592,7 +607,7 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims): OwnMod
       ? { steel: def.weapon.bin! }
       : batch
         ? toStock(batch.inputs.map((n) => n * BATCHES_KEPT))
-        : {};
+        : toStock(BINS[part.type] ?? none);
     view.input = { stock: toStock(part.input), want, incoming: toStock(into) };
   }
   if (part.output) {
@@ -618,14 +633,20 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims): OwnMod
       bestRate: batch ? (batch.output * 60 * TICK_RATE) / batch.ticks : 0,
     };
   }
-  if (part.store)
+  if (part.store) {
+    const lift = lineAt(state, state.corps[hull.owner], part);
     view.storage = {
       stacks: part.store.map((s) => (s ? [GOODS[s[0]], s[1]] : null)),
       size: def.storage!.size,
+      ...(part.first && { first: true }),
+      ...(lift && { lift }),
       allow: part.allow && part.allow.map((g) => GOODS[g]),
       held: toStock(claims.out.get(part.id) ?? none),
       incoming: toStock(into),
     };
+  }
+  const living = state.colony && livingOf(state, hull, part);
+  if (living) view.living = living;
   if (def.drill) {
     const rock = part.dig && state.rocks.find((r) => r.id === part.dig!.rock);
     if (rock && part.dig) {

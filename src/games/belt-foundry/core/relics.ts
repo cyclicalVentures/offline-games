@@ -1,5 +1,6 @@
 import { CELL, cellsOf, frontOf, toWorld, type Cell } from '../shared';
 import { bag, pour, type Bag } from './bag';
+import { carryOver, turnOut } from './colony/survivors';
 import { defOf, sound } from './hull';
 import { insideOf } from './industry';
 import { EMPTY, goodIn, rockCell, spill, unitsIn } from './rocks';
@@ -40,6 +41,7 @@ function burst(state: State, rock: Rock, relic: Relic, part: Part) {
 export function settle(state: State, rock: Rock) {
   const relic = rock.ship;
   if (!relic || locksOf(rock).length) return;
+  turnOut(state, rock, relic, relic.parts);
   for (const part of relic.parts) burst(state, rock, relic, part);
   delete rock.ship;
 }
@@ -51,6 +53,7 @@ export function crack(state: State, rock: Rock, cell: Cell) {
     return x === cell.x && y === cell.y;
   }));
   if (!relic || !hit) return;
+  turnOut(state, rock, relic, [hit]);
   relic.parts = relic.parts.filter((p) => p !== hit);
   burst(state, rock, relic, hit);
   settle(state, rock);
@@ -66,11 +69,19 @@ export function divide(state: State, old: Rock, relic: Relic, cells: readonly Ce
     return inside.has(rockCell(x, y));
   });
   if (!piece) {
+    turnOut(state, old, relic, parts);
     for (const part of parts) burst(state, old, relic, part);
     return;
   }
-  piece.rock.ship = { name: relic.name, owner: relic.owner, dx: relic.dx + piece.dx, dy: relic.dy + piece.dy, parts, plans: piece.rock === old ? relic.plans : [] };
+  carryOver(state, old, piece.rock, parts);
+  piece.rock.ship = { ...(relic.air && { air: shareOf(relic, parts) }), name: relic.name, owner: relic.owner, dx: relic.dx + piece.dx, dy: relic.dy + piece.dy, parts, plans: piece.rock === old ? relic.plans : [] };
   settle(state, piece.rock);
+}
+
+/** The air of a wreck that falls to pieces goes with its rooms, in shares that never come to more than there was. */
+function shareOf(relic: Relic, parts: readonly Part[]): number {
+  const n = parts.length === relic.parts.length ? relic.air! : Math.floor((relic.air! * parts.flatMap(cellsOf).length) / Math.max(1, relic.parts.flatMap(cellsOf).length));
+  return n;
 }
 
 /** Puts the materials of the rooms back from the cells into the rooms. What lay in other cells is returned with its place. */

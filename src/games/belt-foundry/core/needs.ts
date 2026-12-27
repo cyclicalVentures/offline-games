@@ -1,6 +1,8 @@
 import { BOT_RANGE, CARRY, CELL, PACKET, type Task } from '../shared';
-import { BATCHES, KINDS, STEEL, bag, total, type Bag } from './bag';
+import { BATCHES, BINS, KINDS, SHELF, STEEL, bag, total, type Bag } from './bag';
 import { atStation, freeAtDepot, open, queueOf, reservedFor, type Place } from './building';
+import { colonyAt, dealLeft } from './colony/deals';
+import { peopleOn } from './colony/folk';
 import {
   bestStore,
   freeAboard,
@@ -147,6 +149,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
     full = packets(plan.reactors);
   const energy = { sources: [...charged, ...full].map((p) => at(hull, p)), ...(charged.length ? { first: charged.length } : {}) };
   let direct = 0;
+  const breathing = plan.airs.length > 0 && peopleOn(state, hull).length > 0;
   for (const part of plan.powered) {
     if (!working(part)) continue;
     if (part.fab && part.fab.good === null) continue;
@@ -161,6 +164,8 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
       const share = level / store;
       let score = 420 + 380 * (1 - share) + RANK[part.priority] - (idle ? 150 : 0);
       if (part.type === 'command' && share < 0.5) score += 1500;
+      // Without power there is no air for those aboard.
+      if (breathing && defOf(part).air) score += 1200;
       if (defOf(part).thrust && hull.route.length && share < 0.6) score += 500;
       if (defOf(part).shield ? shields : fight && defOf(part).weapon) score += 700;
       list.push({
@@ -275,6 +280,57 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
         sources: from,
         ...(fight && loaded + i * CARRY < CARRY ? { urgent: part } : {}),
       });
+  }
+
+  // What rooms for people and greenhouses use, and what greenhouses have grown.
+  const guests = plan.airs.length + plan.services.length > 0 && inhabited(state, hull);
+  for (const part of [...plan.airs, ...plan.services, ...plan.farms]) {
+    const bins = BINS[part.type];
+    if (!bins || !working(part)) continue;
+    const air = defOf(part).air;
+    // Whoever is aboard dies within a minute without air, so only a dead helm comes before that, whatever its priority.
+    const score = air && guests ? 1300 : defOf(part).farm ? 500 : guests ? 620 : 410;
+    for (let g = 0; g < KINDS; g++) {
+      if (!bins[g]) continue;
+      const loaded = part.input![g] + (claims.into.get(part.id)?.[g] ?? 0);
+      // One walk for more than half of it, and not one for every meal.
+      if (loaded * 2 > bins[g]) continue;
+      const from = aboard(g, part);
+      if (!from.length) continue;
+      const empty = !part.input![g];
+      for (let i = 0; i * CARRY < bins[g] - loaded; i++)
+        list.push({
+          key: `s${part.id}.${g}.${i}`,
+          task: 'supply',
+          score: score + (air && guests ? (loaded + i ? 0 : 600) : RANK[part.priority] + (loaded + i ? 0 : 160)) - i * 50,
+          good: g,
+          n: Math.min(CARRY, bins[g] - loaded - i * CARRY),
+          from: null,
+          to: at(hull, part),
+          sources: from,
+          ...(empty && !i && (guests || defOf(part).farm) ? { urgent: part } : {}),
+        });
+    }
+  }
+  for (const part of plan.farms) {
+    const shelf = SHELF[part.type];
+    for (let g = 0; shelf && g < KINDS; g++) {
+      const n = freeIn(claims, part, g);
+      const room = n && storeFrom(hull, claims, g, part);
+      if (!room) continue;
+      // It grows nothing more once the shelf is full. Before that it can wait for a bot that has nothing better to do.
+      const full = part.output![g] >= shelf[g];
+      list.push({
+        key: `o${part.id}.${g}.0`,
+        task: 'store',
+        score: (full ? 560 : 300) + RANK[part.priority],
+        good: g,
+        n: Math.min(CARRY, n),
+        from: at(hull, part),
+        to: at(hull, room.part),
+        ...(full ? { urgent: part } : {}),
+      });
+    }
   }
 
   // Goods a storage room no longer takes, and everything in one that is damaged beyond use.
@@ -437,21 +493,24 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
     const target = to === 'depot' ? null : hullOf(state, to);
     const other = source === hull ? target : source;
     const there = transfer.station ?? null;
+    const colony = transfer.deal ? colonyAt(state, there) : null;
     if (other ? !near.includes(other) : station === null || station !== there) continue;
     const going = claims.fetching.get(id);
     for (let g = 0; g < KINDS; g++) {
       const want = left[g] - (going?.[g] ?? 0);
       if (want <= 0) continue;
+      const deal = colony ? dealLeft(state, colony, corp, claims, transfer, g) : null;
+      if (deal === 0) continue;
       const from: Spot[] = source
         ? sources(source)
             .filter((p) => freeIn(claims, p, g) > 0)
             .map((p) => at(source, p))
-        : there !== null && freeAtDepot(state, corp, claims, there, g) > 0
+        : there !== null && (deal ?? freeAtDepot(state, corp, claims, there, g)) > 0
           ? [{ station: there }]
           : [];
       if (!from.length) continue;
       const room = target ? bestStore(target, claims, g, carriedIn(target)) : null;
-      const space = target ? (room?.room ?? 0) : freeSpaceAt(state, corp, claims);
+      const space = Math.min(target ? (room?.room ?? 0) : (deal ?? freeSpaceAt(state, corp, claims)), deal ?? Infinity);
       if (space <= 0) continue;
       for (let i = 0; i < 6 && i * CARRY < Math.min(want, space); i++)
         list.push({
@@ -469,6 +528,10 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
   }
   return list;
 }
+
+/** Whether somebody who breathes lives on a hull, is on it or is on the way to it. */
+const inhabited = ({ colony }: State, hull: Hull) =>
+  !!colony?.people.list.some(({ at, berth }) => at.on !== 'dead' && (berth?.hull === hull.id || (at.on === 'hull' && at.hull === hull.id)));
 
 /**
  * Goods set aside for the ghosts of a hull and for the core of a new ship beside it, and the goods

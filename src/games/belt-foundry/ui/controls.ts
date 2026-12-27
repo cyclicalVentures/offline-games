@@ -3,6 +3,7 @@ import {
   BOT_RANGE,
   GOOD_INFO,
   GOODS,
+  stackSize,
   MODULES,
   PROJECT,
   REASONS,
@@ -17,6 +18,7 @@ import {
   type Good,
   type Stock,
 } from '../shared';
+import { credits } from './expedition/offers';
 import { button, esc, icon, tool } from './icons';
 import { tabs, stepper, meter } from './widgets';
 import { pick } from './picker';
@@ -73,7 +75,7 @@ export class Contact {
     const t = v.ships[this.target];
     if (!this.visible(v, this.source)) return 'Contact lost.';
     return (
-      `<b>${esc(t.name)} · ${esc(v.corps[t.owner].name)}</b>` +
+      `<b>${esc(t.name)} · ${esc(v.corps[t.owner]?.name ?? 'Pirates')}</b>` +
       (problem ? `<p class="gold">${esc(problem)}</p>` : '') +
       targetsOn(v, this.target)
         .map((id) => {
@@ -165,8 +167,8 @@ export function spaceFor(ship: OwnShipView, good: Good) {
       if (stack) counts[stack[0]] = (counts[stack[0]] ?? 0) + stack[1];
     }
     let slots = bins.stacks.length;
-    for (const other of GOODS) if (other !== good) slots -= Math.ceil((counts[other] ?? 0) / bins.size);
-    space += Math.max(0, slots * bins.size - (counts[good] ?? 0));
+    for (const other of GOODS) if (other !== good) slots -= Math.ceil((counts[other] ?? 0) / stackSize(other));
+    space += Math.max(0, slots * stackSize(good) - (counts[good] ?? 0));
   }
   return space;
 }
@@ -197,10 +199,12 @@ export class Haul {
   /** Bots carry to the station the ship is at, whatever was looked at before. */
   private at(v: View, id: number) {
     const s = v.ships[id];
+    if (v.colony && this.station !== undefined) return this.station;
     return (s?.own ? s.near.station : null) ?? this.station ?? stationNear(v, id);
   }
   maximum(v: View, id: number) {
     const at = this.at(v, id);
+    if (this.peer === 'depot' && v.map.stations[at]?.colony) return 0;
     const [from, to] = this.receive
       ? [store(v, this.peer, this.good, at), store(v, id, this.good, at)]
       : [store(v, id, this.good, at), store(v, this.peer, this.good, at)];
@@ -269,7 +273,7 @@ export function transfers(v: View) {
   return Object.entries(v.me.transfers)
     .map(
       ([id, t]) =>
-        `<div class="rule"><div class="row"><b>${title(v, t.from, t.station)} → ${title(v, t.to, t.station)}</b>${tool('cancelTransfer:' + id, 'Cancel transfer', 'close')}</div><p>${!units(t.carried) && !units(t.left) ? 'Complete' : words(t.state)} · ${t.moved} delivered<br>Carrying · ${contents(t.carried)}<br>Left · ${contents(t.left)}</p></div>`,
+        `<div class="rule"><div class="row"><b>${title(v, t.from, t.station)} → ${title(v, t.to, t.station)}</b>${tool('cancelTransfer:' + id, 'Cancel transfer', 'close')}</div><p>${!units(t.carried) && !units(t.left) ? 'Complete' : words(t.state)} · ${t.moved} delivered${t.deal ? ' · ' + credits(t.deal.cash) + (t.deal.side === 'buy' ? ' paid' : ' received') : ''}<br>Carrying · ${contents(t.carried)}<br>Left · ${contents(t.left)}</p></div>`,
     )
     .join('');
 }

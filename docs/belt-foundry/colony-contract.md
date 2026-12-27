@@ -1,7 +1,9 @@
 # Colony mode: what the four lanes share
 
-A second game beside the warp race, chosen before a match begins. The warp race stays exactly as it is in 0.21.0: the same
-commands lead to the same match, tick by tick. Everything below only exists in a match with `mode: 'colony'`.
+A second game beside the warp race, chosen before a match begins. Everything below only exists in a match with `mode: 'colony'`.
+The warp race stays as it is in 0.21.0, with three changes that Kenneth decided for both games: ships have no speed limit, thrusters
+only push away from their nozzle, and new storage rooms are 2 by 2 and 4 by 2, with high-density storage and "Fill first". Rooms of
+3 by 2 in saved matches stay as they are.
 
 The types are the contract. This page says who owns what, in which order things happen, and what the types cannot say.
 
@@ -14,7 +16,7 @@ The types are the contract. This page says who owns what, in which order things 
 | Rivals | `core/rivals/colony/**` |
 | Screens (`belt-foundry/colony-ui-astra`, Astra) | `ui/**` but `ui/colony/`, its style sheets, and the `tests/belt-foundry-ui*` tests |
 | Drawings (`belt-foundry/colony-art`, Astra) | `ui/colony/**` and the image files that belong to it |
-| Joining up (`belt-foundry/colony-frontend-mercury`) | Adapters and runs through the whole game. No screens or drawings of its own any more |
+| Joining up (`belt-foundry/colony-frontend-mercury`) | Adapters and runs through the whole game. No screens or drawings of its own any more. For now also `net/**` and the goods aboard, see below |
 
 The hand-over of the screens was commit `3c8074087b4572a9bf586bfa7140dd45b67638ff`. The Astra branches begin from it and keep what it
 does: which orders the screens send, what they read from the view, and that nothing in them decides about money, people or
@@ -22,6 +24,29 @@ goods. Drawings made before that are placeholders, and the originals take their 
 through the build, so that they are in the offline game. Everything is original. What a drawing shows is what the view says, see
 `doing`, `at`, `users`, `queue`, `opened`, `storage.lift` and `TownView`. If a drawing needs something that the view does not
 have, ask the integration lane.
+
+### Who writes which part of the files that all of them need
+
+To get the people done sooner, some functions in shared files belong to other lanes for now. Only the named function is theirs.
+Everything else in these files stays with the integration lane.
+
+| File | Goods lane (`colony-frontend-mercury`) | Economy lane | Rivals lane | People lane (integration) |
+|---|---|---|---|---|
+| `core/colony/` | `storing.ts`, `farms.ts` | `deals.ts` | `raiders.ts` | `people`, `living`, `rooms`, `boarding`, `air`, `view`, `orders`, `index`, `state` |
+| `core/store.ts` | all | | | |
+| `core/claims.ts` | `takeable`, `sources`, `freeIn`, `bestStore`, `storeFrom` | what a claim on the colony's station counts for | | |
+| `core/crew.ts` | `act` around a storage room, `fetchSpot`, `targetSpot` | the `station` branches of `sourceHas`, `load` and `deliver`, and `finishTransfers` | | |
+| `core/needs.ts` | new `rooms` section after the guns: water, food and harvest | the section for transfers | | energy for air |
+| `core/orders.ts` | | `transfer` | which seats may give orders | |
+| `core/looks.ts`, `core/status.ts` | storage, bins and shelves | | | air and services |
+| `core/seat.ts` | `storage` of a module | `transfers` | who is listed as a company | `life`, `living`, people |
+| `core/state.ts` | | | what a raider's company needs, as an optional field | the rest |
+
+**Bins.** A room with `bins` has `part.input`, and one with a `shelf` has `part.output`, as bags like those of a fabricator. `BINS[type]` and
+`SHELF[type]` in `core/bag.ts` say how much fits. The goods lane only fills the bins and empties the shelves. The people lane only takes out
+of the bins: food and water for a visit when it begins, and a whole barrel at a time for air and washing. What it takes it counts in
+`ledger.consumed`. `part.room.opened` is what is left of the open barrel, in `BARREL` shares, and only the lane that uses it up changes it: the
+goods lane for greenhouses, the people lane for all other rooms.
 
 Need something changed in a file of another lane? Ask for it, do not change it. Tests of a lane go to `tests/belt-foundry/colony/<lane>-*.test.ts`.
 Merge `belt-foundry/colony-integration` often. Nobody merges from another lane directly. Only the integration lane bumps
@@ -95,6 +120,35 @@ hands shows in the view and in notices (`boarded`, `delivered`, `turnedBack`, `d
 
 - A `deal` is a transfer with `deal` set. It shows in `me.transfers`, and `cancelTransfer` ends it.
 - `extend` is for seat 0, once `result.reason` is `cash`. `result` goes back to null and the same match goes on.
+
+## People
+
+What they are is in `colony.people.list`, one `Person` for each, with everything that is needed to go on after a save. Nobody is ever
+taken off the list. What was measured is in the table, on a busy desktop computer. **No phone was measured.**
+
+- **Boarding.** `board` gives beds to as many as are wanted, and they set out one after the other through an airlock. `count` replaces what was
+  asked for before, for those who have not left the station yet. 0 calls them back. `boarded` counts the first step aboard.
+- **Needs.** `LIFE.drain` for each minute. They look for a room once a need is below `LIFE.seek`. Everybody eats in the first 45 seconds of each day of
+  two minutes, if there is a counter with a place to wait. Those who find no place eat out of the storage room only once they are really hungry.
+- **Rooms.** A place is given to whoever has waited longest. Everybody walks there, stands there, and pays with real food and water at the
+  start of a visit. `runRooms` takes places away from people who are not there any more, so no other code has to.
+- **Air.** `hull.air` is one reserve for the whole ship. The better generators work first. When it is not enough for all, those with the least
+  breath come first. A ship that breaks in two shares it out, and nothing of it is made twice.
+- **Suits.** They hang in the locker at the own bed. Somebody without a way to it has none.
+- **Rebuilding.** Whoever loses a bed gets a free one, or stays aboard without one. A room that moves takes along who is in it.
+- **Wrecks.** People in a wreck breathe what is left there, then their suits. Any company can save them with `rescue`, and then they are its passengers.
+- **Not simulated:** people who wait at an exchange and settlers. They have no needs until somebody calls them.
+- **Notices** come once for a group. `supplyLow` without `good` means less than ten seconds of air. With `water` or `food` it means less than
+  two minutes of that for everybody aboard, once in two minutes.
+
+| Measured | |
+|---|---|
+| Express, 4 people, 3 large thrusters | 139 s from the order to the last one off, health 100, happiness 76 |
+| Liner, 20 people, 230 food and 170 water, all of it carried by bots | 676 s, nobody hurt, health 92, happiness 61 |
+| The same liner with 10 food and 10 water | air for 95 s, then suits, then everybody dies |
+| A tick of the host with 112 people on 4 ships, half / 95 % / 99 % of ticks | 1.8 / 8.3 / 15.4 ms |
+| The same with 8 people | 1.4 / 6.9 / 12.9 ms |
+| Changes sent to one phone with 28 of its own people aboard, and with 4 | 11.5 and 3.7 kB a second before packing |
 
 ## Which numbers are fixed
 

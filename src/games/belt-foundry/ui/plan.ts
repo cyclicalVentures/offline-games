@@ -18,6 +18,7 @@ import {
   pieces as hulls,
   type Layout,
   isModuleType,
+  isOld,
   nowadays,
   MAX_BLUEPRINT,
   cellNumber,
@@ -70,16 +71,24 @@ const stands = (a: Placed, b: Placed) => (a.type === b.type ? !moved(a, b) : ali
  * to the side that leaves the fewest faults. What is in the way then is marked, as anywhere else, and nothing is left out.
  */
 export function renew(design: readonly Placed[]): Placed[] {
-  const next = design.map(placed);
-  next.forEach((m, i) => {
+  let next = design.map(placed);
+  design.forEach((_, i) => {
+    const m = next[i];
     const now = { ...m, type: nowadays(m.type) };
     if (now.type === m.type) return;
     const a = boxOf(m),
       b = boxOf(now),
       [x, y] = [m.x + a.w - b.w, m.y + a.h - b.h];
     const ways = [now, { ...now, x }, { ...now, y }, { ...now, x, y }];
-    const faults = ways.map((way) => inspect(next.map((other, k) => (k === i ? way : other))).issues.length);
-    next[i] = ways[faults.indexOf(Math.min(...faults))];
+    const with_ = (way: Placed) => next.map((other, k) => (k === i ? way : other));
+    const faults = ways.map((way) => inspect(with_(way)).issues.length);
+    const least = Math.min(...faults);
+    next[i] = ways[faults.indexOf(least)];
+    // A smaller room leaves a gap. Corridor in it holds together what would fall apart.
+    if (!least) return;
+    const filled = ways.map((way) => [...with_(way), ...cellsOf(m).filter((c) => !contains(way, c)).map((c): Placed => ({ type: 'corridor', x: c.x, y: c.y, rot: 0 }))]);
+    const left = filled.map((all) => inspect(all).issues.length);
+    if (Math.min(...left) < least) next = filled[left.indexOf(Math.min(...left))];
   });
   return next;
 }
@@ -149,10 +158,17 @@ export function layOver(base: Piece[], design: Placed[]): Piece[] {
   };
   for (const piece of next) take(piece, [...left].find((m) => stands(m, piece)));
   const gap = (m: Piece, p: Piece) => Math.hypot(m.x - p.x, m.y - p.y) + (m.rot === p.rot ? 0 : 0.5);
-  for (const piece of next)
+  const nearest = (piece: Piece) => {
     if (piece.id === undefined)
       take(piece, [...left].filter((m) => alike(m, piece)).sort((m, n) => gap(m, piece) - gap(n, piece))[0]);
-  return next;
+  };
+  const isHall = (m: Piece) => m.type === 'corridor';
+  for (const piece of next) if (!isHall(piece)) nearest(piece);
+  // A room that keeps its old size also keeps the cells beside today's smaller one, where the design may have corridor.
+  const old = next.filter((m) => m.id !== undefined && isOld(m.type));
+  const rest = next.filter((m) => m.id !== undefined || !isHall(m) || !old.some((o) => intersects(o, m)));
+  for (const piece of rest) nearest(piece);
+  return rest;
 }
 export function changes(base: Piece[], plan: Piece[]) {
   const remaining = new Map(plan.map((m) => [m.id, m]));

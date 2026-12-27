@@ -110,7 +110,7 @@ export class Workshop {
       return {
         title: MODULES[this.info].name,
         body: e.panel(this.info),
-        foot: button('use:' + this.info, 'Choose ' + MODULES[this.info].name, 'plus', 'go'),
+        foot: e.chooseButton(this.info),
         wide: true,
       };
   }

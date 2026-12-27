@@ -4,6 +4,7 @@ import { hurt } from '../../src/games/belt-foundry/core/damage';
 import { partCentre } from '../../src/games/belt-foundry/core/hull';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
 import { CELL, } from '../../src/games/belt-foundry/shared';
+import { renew } from '../../src/games/belt-foundry/ui/plan';
 import { Scene, at, g, UNARMED } from './scene';
 
 const floating = (scene: Scene, good: Parameters<typeof g>[0]) =>
@@ -21,20 +22,20 @@ describe('changing a ship', () => {
     const scene = new Scene();
     const hull = scene.hull();
     scene.strip(hull);
-    scene.give(hull, { steel: 16 });
-    const answer = scene.add(hull, at('corridor', -5, 3), at('corridor', -5, 4), at('storage', -4, 3));
-    // Sixteen steel are both corridors and the storage room.
+    scene.give(hull, { steel: 12 });
+    const answer = scene.add(hull, at('corridor', -5, 3), at('corridor', -5, 4), at('smallStorage', -4, 3));
+    // Twelve steel are both corridors and the storage room.
     expect(answer).toMatchObject({ ok: true, made: { ghosts: [] } });
     expect(scene.stock(hull, 'steel')).toBe(0);
-    const more = scene.add(hull, at('storage', -4, 6), at('corridor', -5, 5), at('corridor', -5, 6));
+    const more = scene.add(hull, at('smallStorage', -4, 5), at('corridor', -5, 5), at('corridor', -5, 6));
     expect(more).toMatchObject({ ok: true });
     expect(hull.ghosts).toHaveLength(3);
     const ghosts = Object.values(scene.own(hull).ghosts);
-    expect(ghosts.map((v) => v.wanting)).toEqual([{ steel: 12 }, { steel: 2 }, { steel: 2 }]);
-    expect(scene.own(hull).shortfall).toEqual({ steel: 16 });
+    expect(ghosts.map((v) => v.wanting)).toEqual([{ steel: 8 }, { steel: 2 }, { steel: 2 }]);
+    expect(scene.own(hull).shortfall).toEqual({ steel: 12 });
     scene.give(hull, { steel: 5 });
     scene.until(() => hull.ghosts.length === 1, 300);
-    scene.give(hull, { steel: 11 });
+    scene.give(hull, { steel: 7 });
     scene.until(() => !hull.ghosts.length, 300);
     expect(scene.stock(hull, 'steel')).toBe(0);
   });
@@ -247,7 +248,7 @@ describe('another ship', () => {
     const hull = scene.hull();
     // A storage room big enough for a whole ship.
     scene.give(hull, { steel: 30 });
-    scene.add(hull, ...[3, 4, 5].map((y) => at('corridor', -5, y)), at('storage', -4, 3));
+    scene.add(hull, ...[3, 4, 5].map((y) => at('corridor', -5, y)), at('largeStorage', -4, 3));
     scene.strip(hull);
     scene.give(hull, { steel: 190, wire: 60, polymer: 20, wafer: 8, coolant: 10 });
     const made = scene.ok({
@@ -256,7 +257,7 @@ describe('another ship', () => {
       x: hull.x,
       y: hull.y + 24 * CELL,
       heading: 0,
-      blueprint: { name: 'Second', modules: UNARMED.modules },
+      blueprint: { name: 'Second', modules: renew(UNARMED.modules) },
     });
     const id = (made as { ship: number }).ship;
     const second = scene.state.hulls.find((h) => h.id === id)!;
@@ -264,7 +265,7 @@ describe('another ship', () => {
     expect(second.parts).toHaveLength(0);
     const ticks = scene.until(() => !second.ghosts.length, 6000);
     console.log('second ship took', ticks / 10, 's');
-    expect(second.parts).toHaveLength(UNARMED.modules.length);
+    expect(second.parts).toHaveLength(renew(UNARMED.modules).length);
     expect(scene.state.corps[0].bots).toHaveLength(20);
     // It starts on its own: the reactor charges from nothing and the ship flies.
     scene.ok({ type: 'move', ship: id, x: second.x + 60 * CELL, y: second.y, heading: null, queue: false });

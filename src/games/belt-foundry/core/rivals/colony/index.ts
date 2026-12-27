@@ -1,10 +1,72 @@
+import type { Command, View } from '../../../shared';
+import { perform } from '../../orders';
+import { viewFor } from '../../seat';
 import type { State } from '../../state';
+import { settings, strip } from '../factory';
+import { machines } from './machines';
+import { give, isLate, refill } from '../purse';
+import { healthOf, stations, war } from '../war';
+import { sales } from './desk';
+import { newColonyMind, isColonyMind, type ColonyMind } from './mind';
+import { pilot } from './pilot';
+import { program } from './program';
+import { read } from './read';
+import { colonySurvey } from './survey';
+import { invest, raise, shop } from './yard';
+
+export { newColonyMind, isColonyMind, type ColonyMind };
+
+/** Ticks between two looks at the view, the same as in the warp race. */
+const LOOK = 20;
+
+/** Once a tick, after people, the town and the market. Every rival sees the view of its own seat and nothing else. */
+export function runColonyRivals(state: State) {
+  for (const corp of state.corps) {
+    if (corp.human || corp.conceded || (state.tick + corp.seat * 7) % LOOK) continue;
+    const mind = (corp.mind ??= newColonyMind()) as ColonyMind;
+    const view = viewFor(state, corp.seat);
+    for (const command of decideColony(view, mind, view.colony!.clock.ends)) {
+      const answer = perform(state, corp.seat, command);
+      if (command.type !== 'refit') continue;
+      if (answer.ok) mind.blocked = 0;
+      else if (answer.code === 'obstructed') mind.blocked++;
+    }
+  }
+}
 
 /**
- * Rivals in a colony match. This folder belongs to the AI lane. It is called once a tick, after people, the town and the
- * market, and does everything through `viewFor` and `perform` like a player. `corp.mind` is null at the start and belongs to
- * this folder too: plain JSON, saved with the match.
+ * A rival in the race for the most cash. It gets the view of its own seat and answers with the commands of a player, as
+ * many of them as a player can give, like every other rival. `ends` is the tick when the match is over.
  */
-export function runColonyRivals(state: State) {
-  void state;
+export function decideColony(view: View, mind: ColonyMind, ends: number): Command[] {
+  refill(mind, view.tick);
+  const s = colonySurvey(view, mind);
+  if (!s) return [];
+  const left = Math.max(0, (ends - view.tick) / 10);
+  const facts = read(view, mind, s.ship, s.stock, s.keeps, left);
+  const makes = program(facts);
+
+  let off: Command[] | null = null;
+  const apart = give(mind, () => (off = strip(s)) ?? []);
+  const fight = give(mind, () => war(s));
+  const busy = mind.war?.ship === s.id;
+  if (busy) {
+    mind.strength = healthOf(s.ship);
+    mind.colony.job = null;
+  }
+  // Goods at the end of the match are worth nothing, so the desk comes first then.
+  const last = left < 120 ? give(mind, () => sales(s, left), 0) : [];
+  const way = busy || off ? [] : give(mind, () => pilot(s, facts, makes));
+  // Rooms are for later, so it thinks about them when it has not just thought about where to fly.
+  if (mind.colony.thought !== view.tick) invest(s, facts, makes);
+  const rooms = off ? apart : give(mind, () => raise(s));
+  const ready = give(mind, () => stations(s, busy), busy ? 0 : 1);
+  const late = settings(s);
+  const early = isLate(mind) ? give(mind, () => late, 1) : null;
+  const making = give(mind, () => machines(s, makes), 1);
+  const parts = give(mind, () => shop(s), 1);
+  const desk = left < 120 ? [] : give(mind, () => sales(s, left), 1);
+  const rest = early ?? give(mind, () => late, 2);
+  mind.purse.late = rest.length < late.length ? mind.purse.late || view.tick : 0;
+  return [...last, ...rest, ...ready, ...making, ...rooms, ...fight, ...parts, ...desk, ...way];
 }

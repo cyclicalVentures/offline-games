@@ -1,5 +1,8 @@
 import { cellsIn, traceWedge } from './wedge';
 import { drawCells } from './cells';
+import { furnish } from './colony/art/furnish';
+import { isColonyRoom } from './colony/art/manifest';
+import { drawColonySilhouette } from './colony/art/rooms';
 import { damage, NEAR } from './motion';
 import { drawStacks } from './stacks';
 import {
@@ -10,7 +13,7 @@ import {
   boxOf,
   RECIPES,
   type Good,
-  type MadeGood,
+  type FabGood,
   type View,
   type Stack,
   type OwnModuleView,
@@ -117,6 +120,14 @@ export function room(
   c.save();
   c.translate(m.x * s, m.y * s);
   if (s < 6) {
+    if (isColonyRoom(m.type)) {
+      c.translate(w / 2, h / 2);
+      c.rotate((m.rot * Math.PI) / 2);
+      c.translate(-d.w * s / 2, -d.h * s / 2);
+      drawColonySilhouette(c, m.type, s);
+      c.restore();
+      return;
+    }
     box(
       c,
       0,
@@ -235,7 +246,7 @@ function binRow(c: Pen, m: OwnModuleView, items: Good[], x: number, y: number, s
   }
 }
 /** What a fabricator makes, on its tray, and close up what goes in, in its bins. Always upright. */
-function work(c: Pen, m: OwnModuleView, good: MadeGood, look: Workshop, s: number, turn: number, tick: number) {
+function work(c: Pen, m: OwnModuleView, good: FabGood, look: Workshop, s: number, turn: number, tick: number) {
   const at = (spot: { x: number; y: number }, angle: number, draw: () => void) => {
     const p = spotIn(m, spot);
     c.save();
@@ -285,6 +296,8 @@ export function readout(
   turn: number,
   tick = 0,
   pulses?: (BayPulse | undefined)[],
+  /** Of a cabin: whether the suit of each of the beds is out of its locker. */
+  suits?: readonly boolean[],
 ) {
   if (m.storage)
     drawStacks(c, m, s, turn, (slot) => {
@@ -294,6 +307,7 @@ export function readout(
       return { color: change.received ? mint : brass, alpha: Math.min(1, (11 - elapsed) / 4) };
     });
   if (s < 14) return;
+  furnish(c, m, s, tick, suits);
   const b = boxOf(m),
     d = MODULES[m.type];
   const w = d.w * s,

@@ -117,6 +117,8 @@ export interface Corp {
   name: string;
   human: boolean;
   conceded: boolean;
+  /** The pirates of a colony match. They are no company, but have a seat after all of them. */
+  raider?: true;
   offersDraw: boolean;
   /** Nobody can fire at its ships before this tick, nor they at anyone. */
   truce: Tick;
@@ -355,6 +357,7 @@ export interface Ghost {
   priority: Priority;
   fab: { good: number | null; limit: number | null; set?: number | null; until?: Tick } | null;
   allow: number[] | null;
+  first?: true;
 }
 
 /** An asteroid or a wreck: a grid of cells that drills take away one by one. */
@@ -383,6 +386,8 @@ export interface Relic {
   parts: Part[];
   /** Rooms it had and lost. Whoever takes it over finds them planned, and pays for them. */
   plans: Placed[];
+  /** What was left of the air for the people in it. */
+  air?: Air;
 }
 export interface Pile {
   id: number;

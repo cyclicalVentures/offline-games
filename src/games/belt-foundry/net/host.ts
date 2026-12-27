@@ -167,7 +167,10 @@ export class HostSession implements BeltSession {
 
   private adopt(authority: Authority) {
     this.authority = authority;
-    authority.committed = () => this.refresh();
+    authority.committed = () => {
+      if (this.phase === 'over' && !authority.state.result) this.goOn();
+      this.refresh();
+    };
     this.phase = authority.state.result ? 'over' : 'playing';
     this.refresh();
   }
@@ -483,6 +486,8 @@ export class HostSession implements BeltSession {
     const now = this.device.clock.now();
     for (const { remote } of this.chairs) remote?.beat();
     this.update();
+    // More time was asked for, and this phone could not store that yet.
+    if (this.phase === 'over' && authority?.unsaved && authority.failure) void this.store();
     if (!authority || this.phase !== 'playing' || this.closing) return;
     if (this.pause) {
       this.last = now;
@@ -513,6 +518,22 @@ export class HostSession implements BeltSession {
     this.refresh();
     await this.store(true);
     // Otherwise a guest goes on waiting for this phone after it has left.
+    for (const { remote, seat } of this.chairs) remote?.tell(this.table(seat));
+    this.tell('lobby');
+  }
+
+  /** A match that was over got more time. Whoever still looks at the result has a moment to get ready, and nobody misses anything. */
+  private goOn() {
+    this.phase = 'playing';
+    const now = this.device.clock.now();
+    this.last = now;
+    if (this.chairs.length) {
+      const here = this.chairs.every((c) => c.remote?.connected);
+      this.holds.ask(here ? 'host' : 'restored');
+      this.holds.check(now);
+      this.holds.agree(HOST);
+    }
+    this.update();
     for (const { remote, seat } of this.chairs) remote?.tell(this.table(seat));
     this.tell('lobby');
   }

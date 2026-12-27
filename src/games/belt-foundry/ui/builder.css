@@ -453,3 +453,39 @@
   width: 100%;
   height: 100%;
 }
+
+/* Use the actual width remaining after both safe areas. Keep room for
+   the longest two-word line while preserving every 44px hit target. */
+.bf .drydock {
+  container: dock / inline-size;
+}
+@container dock (max-width: 720px) {
+  .bf .drydock footer:has([data-do='rotate']) .grow {
+    font-family: var(--type);
+    text-wrap: wrap;
+    overflow-wrap: normal;
+  }
+  .bf .console .drydock footer:has([data-do='rotate']) button:not([title]) {
+    flex-direction: column;
+    gap: 0;
+    padding: 2px 3px;
+  }
+}
+@container dock (max-width: 678px) {
+  .bf .drydock footer:has([data-do='clearTool']) button:is([data-do='pan'], [data-do='select']) {
+    display: none;
+  }
+}
+@container dock (max-width: 610px) {
+  .bf .drydock footer:has([data-do='rotate']) button:is([data-do='outGrid'], [data-do='inGrid']) {
+    display: none;
+  }
+}
+@container dock (max-width: 500px) {
+  .bf .console .drydock footer:has([data-do='rotate']) {
+    gap: 0;
+  }
+  .bf .drydock footer:has([data-do='rotate']) .grow {
+    letter-spacing: -0.015em;
+  }
+}

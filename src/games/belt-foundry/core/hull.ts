@@ -68,6 +68,11 @@ export interface Plan {
   /** Rooms that keep energy for the modules. */
   batteries: Part[];
   quarters: Part[];
+  /** Rooms for people: with beds, with something to come for, for air, and to grow food. */
+  cabins: Part[];
+  services: Part[];
+  airs: Part[];
+  farms: Part[];
   airlocks: Part[];
   commands: Part[];
   /** Cannons and beams, light and heavy. */
@@ -116,6 +121,10 @@ export function planOf(hull: Hull): Plan {
     reactors: having((d) => d.reactor),
     batteries: having((d) => d.battery),
     quarters: having((d) => d.bots),
+    cabins: having((d) => d.berths),
+    services: having((d) => d.service),
+    airs: having((d) => d.air),
+    farms: having((d) => d.farm),
     airlocks: parts.filter((p) => p.type === 'airlock'),
     commands: parts.filter(isCommand),
     guns: having((d) => d.weapon && d.weapon.kind !== 'interceptor'),
