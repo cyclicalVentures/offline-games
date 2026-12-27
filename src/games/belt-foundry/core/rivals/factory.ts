@@ -75,7 +75,15 @@ export function recipes({ ship, id, stock, steps }: Pick<Survey, 'ship' | 'id' |
     if (!fab.batch) addStock(free, RECIPES[fab.good].inputs, -1);
     return false;
   });
-  const plans = [...bills(steps)].map(({ all, before }) => ({ before, batches: expand(all, stock).batches }));
+  // A later batch of steel must not use the last carbon while polymer for the current room waits for silica.
+  let reserved: Stock = {};
+  const plans = [...bills(steps)].map(({ all }) => {
+    const before = reserved;
+    const { batches } = expand(all, stock);
+    reserved = { ...all };
+    for (const [good, n] of Object.entries(batches) as [MadeGood, number][]) addStock(reserved, RECIPES[good].inputs, n);
+    return { before, batches };
+  });
   for (const { module, fab, tier } of idle) {
     let pick: { good: FabGood; batches: number } | null = null;
     const wait = (good: FabGood) => changeTime(fab, good);
