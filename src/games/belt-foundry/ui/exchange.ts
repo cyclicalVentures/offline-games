@@ -256,7 +256,7 @@ export class Exchange {
     if (!place || !many) return fetch;
     if (this.stop || !size) return `${fetch} A freighter brings what lies at the other depot.`;
     if (!apart) return fetch;
-    return `${apart === size ? (size === 1 ? 'A freighter brings it' : 'A freighter brings all ' + size) : `${size - apart} ${size - apart === 1 ? 'is' : 'are'} there. A freighter brings the other ${apart}`} to ${where} in about ${clock(place.wait(apart))}.`;
+    return `${apart === size ? (size === 1 ? 'A freighter brings it' : 'A freighter brings all ' + size) : `${size - apart} ${size - apart === 1 ? 'is' : 'are'} there. A freighter brings the other ${apart === 1 ? 'one' : apart}`} to ${where} in about ${clock(place.wait(apart))}.`;
   }
   private sellable(item: Instrument, stops: readonly Stop[]) {
     return item.free[this.place(item, stops)?.station ?? 0];
