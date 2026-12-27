@@ -40,8 +40,9 @@ describe('a colony match on the screens', () => {
         expect(strangersIn(mode, rooms)).toEqual([]);
         expect(inspect(rooms).issues, mode + ' ' + kind).toEqual([]);
         expect(rooms.every((m) => isBuildableIn(mode, m.type))).toBe(true);
+        const stores = rooms.filter((p) => MODULES[p.type].storage);
+        expect(stores.map((p) => p.type)).toEqual([isBuildableIn(mode, 'smallStorage') ? 'smallStorage' : 'storage']);
       }
-    expect(initial('ship').some((p) => p.type === 'storage')).toBe(true);
   });
   it('has a bay inside the room for every stack, and calls 5 of food as full as 20 of steel', () => {
     for (const type of ['storage', 'smallStorage', 'largeStorage', 'denseStorage'] as const) {

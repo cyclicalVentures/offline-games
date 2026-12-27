@@ -31,7 +31,7 @@ export function effect(t: ModuleType): string {
   if (reactor) return `Makes ${reactor.output} energy/s`;
   if (battery) return `Keeps up to ${fmt(battery.store)} energy`;
   if (bots) return `Home for ${bots} bots`;
-  if (storage) return `Holds ${storage.slots * storage.size} units`;
+  if (storage) return `${storage.slots} stacks`;
   if (berths) return `Beds for ${berths} people`;
   if (service?.kind === 'meal') return `${service.places.length} people eat at once`;
   if (service?.kind === 'wash') return 'One person at a time';

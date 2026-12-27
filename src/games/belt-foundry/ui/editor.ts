@@ -4,6 +4,7 @@ import {
   GRID_MIN,
   GRID_MAX,
   MODULES,
+  isBuildableIn,
   isOld,
   nowadays,
   MAX_BLUEPRINT,
@@ -67,12 +68,13 @@ const opened = new Set<string>();
 /** Outside of a match nobody knows yet which parts the project will ask for. */
 const HOME = { project: { variant: 0, bom: BLUEPRINTS[0], prices: PRICES } };
 /** What a room does, needs and withstands. Guns name what they do with steel, energy and operators at hand. */
-export function facts(t: ModuleType, about = true) {
+export function facts(t: ModuleType, about = true, mode: GameMode = 'warp') {
   const d = MODULES[t];
   const gun = 'weapon' in d && d.weapon!.damage > 0;
   const size = MODULES[nowadays(t)];
   return `<div class="line">${thumbnail(t)}<b class="does">${effect(t)}</b></div>
-    ${about ? `<p>${esc(moduleText(t))}</p>` : ''}
+    ${about ? `<p>${esc(moduleText(t, mode))}</p>` : ''}
+    ${d.storage && !isBuildableIn(mode, t) ? `<small>Existing ${d.w}×${d.h} storage keeps its cargo and can still be moved. Choose a different size for new rooms.</small>` : ''}
     ${isOld(t) ? `<small>This one still has its old size. New ones take ${size.w} by ${size.h} cells.</small>` : ''}
     <dl class="stats">${statRows(t)
       .map(([name, value]) => `<dt>${name}</dt><dd>${value}</dd>`)
@@ -89,7 +91,7 @@ export function initial(kind: Kind, s?: OwnShipView, mode: GameMode = 'warp'): P
     { type: 'corridor', x: 1, y: 0, rot: 0 },
     { type: 'command', x: -1, y: -2, rot: 0 },
     { type: 'quarters', x: 1, y: -2, rot: 0 },
-    mode === 'colony' ? { type: 'smallStorage', x: -1, y: 1, rot: 0 } : { type: 'storage', x: -2, y: 1, rot: 0 },
+    isBuildableIn(mode, 'smallStorage') ? { type: 'smallStorage', x: -1, y: 1, rot: 0 } : { type: 'storage', x: -2, y: 1, rot: 0 },
     { type: 'reactor', x: 1, y: 1, rot: 0 },
     { type: 'airlock', x: 2, y: 0, rot: 0 },
     ...(kind !== 'station' ? [{ type: 'thruster' as const, x: -2, y: 0, rot: 2 as const }] : []),
@@ -541,6 +543,11 @@ export class Editor {
       limb?.firstElementChild!.scrollIntoView({ block: 'nearest' });
     }
   }
+  /** Installed rooms can be inspected even when the catalogue no longer offers them. */
+  chooseButton(type: ModuleType) {
+    const t = nowadays(type);
+    if (isBuildableIn(this.mode ?? 'warp', t)) return button('use:' + t, 'Choose ' + MODULES[t].name, 'plus', 'go');
+  }
   panel(t?: ModuleType) {
     const { view, plan } = this;
     const { project } = view ?? HOME;
@@ -559,7 +566,7 @@ export class Editor {
       return list + varies + about + button('resetPlan', view ? 'Reset draft' : 'Undo all changes', 'clear', 'danger');
     }
     return (
-      (t ? facts(t) : about) +
+      (t ? facts(t, true, this.mode) : about) +
       (view
         ? bill(view, this.id, data, budget(view, this.id, plan)[t ? 'spare' : 'funds']) +
           (t && plan.change.add.length ? '<p>The rooms you already put on the grid are taken off first.</p>' : '')
