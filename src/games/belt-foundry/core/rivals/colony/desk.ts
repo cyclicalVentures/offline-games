@@ -1,0 +1,40 @@
+import { GOODS, GOOD_INFO, freeAt, quote, type Command, type Good } from '../../../shared';
+import type { ColonySurvey } from './survey';
+
+/**
+ * Sells what lies at the stations. Nobody has to be there for that, so its ship is off to work again as soon as its bots have
+ * put everything down, and the goods go to whoever pays, a few at a time.
+ */
+
+/** It lets go of goods for no less than this share of their usual value, and of anything at all when time runs out. */
+const LEAST = 0.45;
+const HURRY = 900;
+/** Cents that an order has to bring at least. There are only so many of them in a minute. */
+const WORTH = 1500;
+/** Goods stay for somebody who has announced to buy them soon, if that is not too far off. */
+const SOON = 2400;
+
+export function sales({ view, mind }: ColonySurvey, left: number): Command[] {
+  const list: { command: Command; cash: number }[] = [];
+  const saved: typeof mind.colony.saved = {};
+  for (const n of Object.values(view.news))
+    if (n.state === 'announced' && n.opens - view.tick < SOON && (n.opens - view.tick) / 10 < left - 30 && n.price > (view.market[n.good].bids[0]?.[0] ?? 0)) saved[n.good] = n.qty;
+  mind.colony.saved = saved;
+  const sold: Partial<Record<Good, number>> = {};
+  view.map.stations.forEach((_, station) => {
+    const here = freeAt(view, station);
+    for (const good of GOODS) {
+      const keep = left < 30 ? 0 : (saved[good] ?? 0);
+      const n = Math.max(0, (here[good] ?? 0) - keep);
+      if (!n || sold[good]) continue;
+      const share = left * 10 < HURRY ? 0.05 : LEAST;
+      const q = quote(view.market[good], 'sell', station, n, { limit: Math.max(1, Math.ceil(GOOD_INFO[good].reference * share)) });
+      if (!q.filled || (q.cash < WORTH && q.filled < n && left * 10 > HURRY)) continue;
+      // A few units come with the next load.
+      if (q.cash < WORTH && left * 10 > HURRY && Object.values(view.me.transfers).some((t) => t.to === 'depot')) continue;
+      sold[good] = q.filled;
+      list.push({ command: { type: 'placeOrder', kind: 'market', side: 'sell', good, station, qty: q.filled, limit: null, stop: null, maxSpend: null }, cash: q.cash });
+    }
+  });
+  return list.sort((a, b) => b.cash - a.cash).map((l) => l.command);
+}

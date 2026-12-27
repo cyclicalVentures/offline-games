@@ -1,0 +1,48 @@
+import type { Command, View } from '../../../shared';
+import { build, recipes, settings, strip } from '../factory';
+import { give, isLate, refill } from '../purse';
+import { healthOf, stations, war } from '../war';
+import { sales } from './desk';
+import { newColonyMind, isColonyMind, type ColonyMind } from './mind';
+import { pilot } from './pilot';
+import { bills, program } from './program';
+import { read } from './read';
+import { colonySurvey } from './survey';
+import { AGAIN, invest } from './yard';
+
+export { newColonyMind, isColonyMind, type ColonyMind };
+
+/**
+ * A rival in the race for the most cash. It gets the view of its own seat and answers with the commands of a player, as
+ * many of them as a player can give, like every other rival. `ends` is the tick when the match is over.
+ */
+export function decideColony(view: View, mind: ColonyMind, ends: number): Command[] {
+  refill(mind, view.tick);
+  const s = colonySurvey(view, mind);
+  if (!s) return [];
+  const left = Math.max(0, (ends - view.tick) / 10);
+  const facts = read(view, mind, s.ship, s.stock, s.keeps, left);
+  const makes = program(facts);
+  if ((view.tick - (view.seat * 7) % 20) % AGAIN < 20) invest(s, facts, makes, s.done);
+
+  let off: Command[] | null = null;
+  const apart = give(mind, () => (off = strip(s)) ?? []);
+  const fight = give(mind, () => war(s));
+  const busy = mind.war?.ship === s.id;
+  if (busy) {
+    mind.strength = healthOf(s.ship);
+    mind.colony.job = null;
+  }
+  // Goods at the end of the match are worth nothing, so the desk comes first then.
+  const last = left < 120 ? give(mind, () => sales(s, left), 0) : [];
+  const way = busy || off ? [] : give(mind, () => pilot(s, facts, makes));
+  const rooms = off ? apart : give(mind, () => build(s));
+  const ready = give(mind, () => stations(s, busy), busy ? 0 : 1);
+  const late = settings(s);
+  const early = isLate(mind) ? give(mind, () => late, 1) : null;
+  const making = give(mind, () => recipes({ ship: s.ship, id: s.id, stock: s.stock, steps: bills(s.steps, makes) }), 1);
+  const desk = left < 120 ? [] : give(mind, () => sales(s, left), 1);
+  const rest = early ?? give(mind, () => late, 2);
+  mind.purse.late = rest.length < late.length ? mind.purse.late || view.tick : 0;
+  return [...last, ...rest, ...ready, ...making, ...rooms, ...fight, ...desk, ...way];
+}
