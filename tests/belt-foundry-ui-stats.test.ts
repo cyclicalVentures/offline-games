@@ -71,7 +71,7 @@ describe('what a card says about a room', () => {
       expect(facts(t)).not.toMatch(/undefined|NaN/);
     }
     expect(effect('quarters')).toBe('Home for 10 bots');
-    expect(effect('storage')).toBe('Holds 240 units');
+    expect(effect('storage')).toBe('12 stacks');
     // The water of a colony match is no part, and changes nothing about what a fabricator says of itself.
     expect(effect('fab1')).toBe(`Makes ${MADE.filter((g) => RECIPES[g].tier === 1).length} kinds of parts`);
     expect(['cabin', 'cafeteria', 'bathroom', 'recHall', 'oxygen', 'bigOxygen', 'greenhouse'].map((t) => effect(t as ModuleType))).toEqual([

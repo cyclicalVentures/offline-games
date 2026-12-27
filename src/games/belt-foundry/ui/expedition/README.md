@@ -24,7 +24,10 @@ a clock nor opens a second game.
 | Map | The clock opens `race`, the introductory guide. `passengers` appears only with a berth. Tap a person or choose `person:<id>` for details. |
 | Resources | `floor:transfer` and the ship’s `transfer` open the same page. Pick `transferShip`, `transferWith` and `transferGood` with the existing game picker. |
 | Orders | `manifest:goods`, `manifest:passengers` and `manifest:colony` choose the station tab. `sendTransfer` checks current range, stock, fares and selection. |
+| Storage | In either mode, open `category:Storage` for the rooms from `buildableIn(mode)`. On an installed room, `first` sends `setFirst`. An idle lift has no queue projection. The room definition still supplies all five levels. |
 | Cash result | The host or solo player taps `extend`. Wait for a later tick with the same match ID and an extra twenty minutes on the clock. |
 
-For a connected run, include the human and economy projections and the session extension fix from integration.
+For a connected run, include the human and economy projections, shared storage catalog, Warp `setFirst`
+handler, nozzle physics and the session extension fix from integration. Builder handling comes from
+`handlingOf` on the full layout. The UI never adds thrust.
 The UI branch alone retains the host from the handoff. No game state or persistence lives in these components.

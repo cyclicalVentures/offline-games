@@ -112,14 +112,9 @@ export function passengerSheet(v: View, ship: number, s: OwnShipView, selected?:
 }
 
 export function livingRoom(v: View, ship: number, m: OwnModuleView) {
-  const { living, storage } = m;
+  const { living } = m;
   const s = v.ships[ship];
-  if (!v.colony || !s?.own) return '';
-  if (storage?.lift) {
-    const { until, waiting } = storage.lift;
-    return `<div class="row"><b>Lift · ${until > v.tick ? seconds(v.tick, until) + 's left' : 'Idle'}</b><span>${waiting} waiting</span></div>`;
-  }
-  if (!living) return '';
+  if (!v.colony || !s?.own || !living) return '';
   const { users, queue, wait, beds, opened, making } = living;
   const person = (id: number, prefix = '') => {
     const p = v.colony!.people[id];

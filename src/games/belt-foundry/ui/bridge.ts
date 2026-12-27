@@ -1310,7 +1310,7 @@ export class Bridge {
                 );
               break;
             case 'first':
-              if (v.colony && room.storage) send({ type: 'setFirst', ship, module, on: !room.storage.first });
+              if (room.storage) send({ type: 'setFirst', ship, module, on: !room.storage.first });
               break;
             case 'filter':
               this.allowed = [...(room.storage?.allow ?? goodsIn(v.mode))];
@@ -1412,7 +1412,7 @@ export class Bridge {
           return {
             title: t ? MODULES[t].name : 'Construction parts',
             body: this.editor.panel(t),
-            foot: t ? button('use:' + t, 'Choose ' + MODULES[t].name, 'plus', 'go') : undefined,
+            foot: t ? this.editor.chooseButton(t) : undefined,
             wide: true,
           };
         }
@@ -1450,7 +1450,7 @@ export class Bridge {
       case 'module':
         if (mod && mid !== undefined)
           return { title: MODULES[mod.type].name, body: roomInfo(v, id, mid, mod, this.limit) };
-        if (g) return { title: MODULES[g.type].name + ' · Plan', body: ghostInfo(g) };
+        if (g) return { title: MODULES[g.type].name + ' · Plan', body: ghostInfo(g, v.mode) };
         return { title: 'Room gone', body: 'Choose another room.' };
       case 'filter':
         return {
@@ -1501,7 +1501,7 @@ export class Bridge {
         ${transfers(v)}
         ${Object.entries(s.modules)
           .filter(([, m]) => m.storage)
-          .map(([k]) => button('module:' + k, 'Storage room #' + k, 'cargo'))
+          .map(([k, m]) => button('module:' + k, MODULES[m.type].name + ' #' + k, 'cargo'))
           .join('')}
         <p>Reserved · ${contents(s.cargo.held)}<br>Inbound · ${contents(s.cargo.incoming)}</p>
         ${v.practice ? '' : button('jettison', 'Jettison cargo…', undefined, '', !units(stockAboard(v, id)))}`,

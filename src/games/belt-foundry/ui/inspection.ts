@@ -200,12 +200,14 @@ function filterSummary(allowed: Good[] | null, known: readonly Good[]) {
   return excluded.length < allowed.length ? 'All except ' + list(excluded) : list(allowed);
 }
 
-function storage(m: OwnModuleView, mode: GameMode) {
+function storage(m: OwnModuleView, { mode, tick }: View) {
   const s = m.storage!;
+  const lift = s.lift;
   const stock: Stock = {};
   for (const entry of s.stacks) if (entry) stock[entry[0]] = (stock[entry[0]] ?? 0) + entry[1];
   const mismatch = stockKinds(stock).filter((g) => s.allow && !s.allow.includes(g));
-  return `<div class="row"><b>${units(stock)} / ${s.size * s.stacks.length} units</b><small>${s.stacks.filter(Boolean).length}/${s.stacks.length} slots</small></div>
+  return `<div class="row"><b>${s.stacks.filter(Boolean).length}/${s.stacks.length} stacks</b><small>${units(stock)} units</small></div>
+    ${MODULES[m.type].storage?.lift ? `<div class="row"><b>Lift · ${lift && lift.until > tick ? Math.ceil((lift.until - tick) / TICK_RATE) + 's left' : 'Idle'}</b><span>${lift?.waiting ?? 0} waiting</span></div>` : ''}
     ${mismatch.length ? '<p class="coral">Waiting to move ' + mismatch.map((g) => GOOD_INFO[g].name).join(', ') + '. Free a compatible storage slot and a bot.</p>' : ''}
     ${stocks(stock)}<small>${filterSummary(s.allow, goodsIn(mode))}</small><p>Reserved · ${contents(s.held)}<br>Inbound · ${contents(s.incoming)}</p>`;
 }
@@ -256,11 +258,11 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
     ${m.ready && m.ready > v.tick ? `<span>Reloads in ${fmt((m.ready - v.tick) / TICK_RATE)} s</span>` : ''}
     ${m.health < 100 ? `<b class="coral">${m.health}% intact</b>` : ''}</div>
     ${slot((m.lacks ? '<p>Auto repair needs ' + contents(m.lacks) + '</p>' : '') + (m.moveTo || m.leaving ? '<small>Waiting to ' + (m.leaving ? 'deconstruct' : 'relocate') + '</small>' : ''))}
-    ${slot(m.storage ? storage(m, v.mode) : '')}
+    ${slot(m.storage ? storage(m, v) : '')}
     ${m.drill ? `<small>${m.status.state === 'running' ? 'Cutting rock #' + m.drill.rock + ' · ' : 'Paused at '}${Math.round(progressAt(m.drill.cut, v.tick) * 100)}%</small>` : ''}
     ${slot(fab ? factory(m, own, v.mode) : '')}
     ${slot(fab?.batch ? meter(percent, 100, 'Batch') + '<small>Batch ' + percent + '%</small>' : '')}
-    <p>${esc(moduleText(m.type))}</p>
+    <p>${esc(moduleText(m.type, v.mode))}</p>
     ${slot(
       input && bins
         ? '<h3>Loaded</h3>' +
@@ -275,9 +277,9 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
     ${slot(output ? '<h3>Output</h3>' + stocks(output) : '')}
     ${slot(d.floor ? '<h3>Inside</h3>' + bots(v, id, m) : '')}
     ${slot(workers.length ? '<h3>Assigned here</h3>' + workers.map(([key, b]) => botRow(v, key, b)).join('') : '')}
-    ${facts(m.type, false)}
+    ${facts(m.type, false, v.mode)}
     ${advanced(`${m.storage ? button('filter', 'Storage filter', 'jobs') : ''}
-      ${m.storage && v.colony ? `<button class="row" data-do="first" aria-pressed="${!!m.storage.first}"><span>Fill first</span><b>${m.storage.first ? 'On' : 'Off'}</b></button><small>Applies to incoming goods. Existing stacks stay in place.</small>` : ''}
+      ${m.storage ? `<button class="row" data-do="first" aria-pressed="${!!m.storage.first}"><span>Fill first</span><b>${m.storage.first ? 'On' : 'Off'}</b></button><small>Applies to incoming goods. Existing stacks stay in place.</small>` : ''}
       ${fab ? stopAt(fab, limit) : ''}
       ${steered ? '<span>Bot priority</span>' + tabs('priority', { high: 'High', medium: 'Medium', low: 'Low' }, m.priority) + (m.on ? toggle : '') : ''}`)}`;
 }
@@ -294,10 +296,10 @@ export function plannedRoom(g: GhostView) {
   const detail = g.waits === 'materials' && units(g.wanting) ? contents(g.wanting) : waitReason(g);
   return MODULES[g.type].name + ' · ' + detail;
 }
-export function ghostInfo(g: GhostView) {
+export function ghostInfo(g: GhostView, mode: GameMode = 'warp') {
   return `<b class="gold">${waitReason(g)}</b>
     <h3>Still needed</h3>${stocks(g.wanting, 'Fully supplied')}<p>On site · ${contents(g.delivered)}<br>On the way · ${contents(g.incoming)}</p>
-    ${facts(g.type)}${button('construction', 'All construction', 'build')}`;
+    ${facts(g.type, true, mode)}${button('construction', 'All construction', 'build')}`;
 }
 /** Rooms that nobody but the player can help. */
 export const stuckRooms = (s: OwnShipView) =>

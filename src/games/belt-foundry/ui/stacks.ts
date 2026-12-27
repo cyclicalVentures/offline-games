@@ -100,7 +100,8 @@ export function drawStacks(c: Pen, m: OwnModuleView, s: number, turn: number, gl
   c.translate((m.x + w / 2) * s, (m.y + h / 2) * s);
   c.rotate(spin);
   c.translate((-wide / 2) * s, -s);
-  if (m.storage.lift) racks(c, m.type, heaps, s, -turn - spin, glow);
+  // The host omits the queue between rides. The shelves stay on their levels.
+  if (MODULES[m.type].storage?.lift) racks(c, m.type, heaps, s, -turn - spin, glow);
   else if (s < 10) {
     // Far away a thin bar in the color of the good, as long as the stack is high.
     for (const { x, y, w, h, good, pieces } of heaps) {

@@ -86,9 +86,11 @@ export class Lesson {
   private collected = false;
   private startOre: number;
   private key: string;
+  private readonly store: ModuleType;
   constructor(v: View, ship: OwnShipView) {
     this.key = 'belt-foundry.practice.' + v.match;
     this.startOre = this.ores(ship);
+    this.store = Object.values(ship.modules).find((m) => MODULES[m.type].storage)?.type ?? 'storage';
     try {
       const saved = JSON.parse(localStorage.getItem(this.key) ?? 'null');
       if (
@@ -147,7 +149,7 @@ export class Lesson {
   get focus(): ModuleType | undefined {
     switch (this.phase) {
       case 'tour':
-        return walk[this.index][0];
+        return this.tourRoom;
       case 'mining':
         return 'drill';
       case 'collect':
@@ -186,6 +188,10 @@ export class Lesson {
     else this.phase = 'output';
     if (old !== this.phase) this.save();
   }
+  private get tourRoom() {
+    const type = walk[this.index][0];
+    return type === 'storage' ? this.store : type;
+  }
   html(v: View, s: OwnShipView, editing: boolean) {
     const title = walk[this.index];
     const fab = Object.values(s.modules).find((m) => m.fab)?.fab;
@@ -201,7 +207,7 @@ export class Lesson {
     const fights = s.route.some((w) => w.kind === 'attack');
     const instructions: Record<Phase, [string, string]> = {
       intro: goal[this.index] ?? goal[0],
-      tour: [MODULES[title[0]].name, title[1]],
+      tour: [MODULES[this.tourRoom].name, title[1]],
       drill: [
         'Add a drill',
         editing ? 'Use Place at the bow, then Apply.' : 'Open Build. The drill fits at the bow.',
