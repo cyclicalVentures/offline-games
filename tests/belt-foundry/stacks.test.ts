@@ -17,7 +17,7 @@ import { stackOf } from '../../src/games/belt-foundry/core/store';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { crewPose } from '../../src/games/belt-foundry/ui/crew-art';
 import { BAYS, heapsOf } from '../../src/games/belt-foundry/ui/stacks';
-import { Scene, at, g, UNARMED } from './scene';
+import { Scene, at, g } from './scene';
 import { FIRST_UNARMED } from './unarmed';
 
 vi.setConfig({ testTimeout: 60_000 });
