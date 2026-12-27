@@ -236,7 +236,7 @@ export function survey(view: View, mind: Mind, difficulty: RivalDifficulty = 'st
     }
     second(core, rest);
   } else if (guard && Object.keys(guard.ship.ghosts).length) second({}, guard.ship.shortfall);
-  else if (!guard && difficulty !== 'relaxed' && wantsGuard(view, mind, ship)) {
+  else if (!guard && wantsGuard(view, mind, ship)) {
     const bill = GUARD.modules.reduce((sum, m) => addStock(sum, bomOf(m.type, view.project)), { steel: AMMO } as Stock);
     if (affordable(bill, steps.reduce((sum, more) => addStock(sum, more.bill), {} as Stock))) {
       const core = coreOfGuard(view.project);
@@ -256,13 +256,15 @@ export function survey(view: View, mind: Mind, difficulty: RivalDifficulty = 'st
   if (units(ship.shortfall)) steps.unshift({ step: { name: 'repairs', modules: [] }, bill: ship.shortfall });
   for (const [rock, r] of Object.entries(view.rocks)) if (r.stock) mind.left[Number(rock)] = r.stock;
   const slots = ship.cargo.slots - ship.cargo.used;
-  // It works on as many steps at once as there is room for the goods.
+  // Relaxed prepares the next two refits. It still knows the full bill, so
+  // it won't sell scarce parts that the project will need later.
   let count = 0,
     wants: Stock = {},
     soon: Stock = {},
     now: Stock = {},
     first: Stock = {};
   for (const { all } of bills(steps)) {
+    if (difficulty === 'relaxed' && count >= 2) break;
     const { raw } = expand(all, stock);
     if (count >= 2 && units(raw) > Math.min(AHEAD, slots * 12)) break;
     [wants, now] = [raw, all];

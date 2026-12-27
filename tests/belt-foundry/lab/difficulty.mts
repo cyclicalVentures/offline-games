@@ -25,7 +25,9 @@ function timing(xs: number[]) {
 }
 
 function play(mode: GameMode, seed: number, rotation: number) {
-  const players = DIFFICULTIES.map((_, i) => ({ name: 'Rival ' + i, human: false, difficulty: DIFFICULTIES[(i + rotation) % 3] }));
+  const players = DIFFICULTIES.map((_, i) => ({
+    name: 'Rival ' + i, human: false, difficulty: DIFFICULTIES[(i + rotation) % DIFFICULTIES.length],
+  }));
   const state = newMatch({ match: 'levels', seed, mode, minutes: 40, players });
   const money = () => sum(state.accounts.map((a) => a.cash));
   const initial = money();
@@ -39,7 +41,7 @@ function play(mode: GameMode, seed: number, rotation: number) {
     if (state.colony) assert.equal(money(), initial);
     assert(state.accounts.every((a) => a.cash >= 0 && a.stock.every((here) => here.every((n) => n >= 0))));
   };
-  // A scheduled tick includes the entire host step, not just the AI. The three seats never coincide.
+  // A scheduled tick includes the entire host step, not just the AI. The two seats never coincide.
   while (!state.result && state.tick < 75 * 600) {
     const i = players.findIndex(({ difficulty }, seat) => decisionDue(state.tick + 1, seat, difficulty));
     const cpu = i >= 0 && process.threadCpuUsage?.();
@@ -74,10 +76,12 @@ function play(mode: GameMode, seed: number, rotation: number) {
     const t = state.corps[i].tally!;
     const cash = state.accounts[i].cash;
     const people = state.colony?.people.tallies[i];
+    const rooms = state.hulls.filter((h) => h.owner === i).reduce((n, h) => n + h.parts.length, 0);
     const { earned, paid } = state.colony ? dealingsOf(state, state.colony, i) : { earned: 0, paid: 0 };
     if (state.colony) assert.equal(cash, start + sum(t.earned) - sum(t.paid) + people!.fares);
     return {
-      level: players[i].difficulty, seat: i, cash, mined: sum(t.gathered), made: sum(t.made),
+      level: players[i].difficulty, seat: i, cash, rooms, mined: sum(t.gathered), made: sum(t.made),
+      resaleMargin: sum(t.proceeds) - sum(t.basis), otherSpend: sum(t.paid) - sum(t.basis),
       exchangeSales: sum(t.earned) - earned, exchangeBuys: sum(t.paid) - paid, earned, paid, people,
       project: Number(progress(view.corps[i]).toFixed(3)), dealt: t.dealt, taken: t.taken, destroyed: t.destroyed,
       orders, apm: Number((orders * 600 / state.tick).toFixed(2)), hostTurnMs: timing(elapsed), hostTurnCpuMs: timing(cpu),
@@ -88,4 +92,4 @@ function play(mode: GameMode, seed: number, rotation: number) {
 
 const mode = option('mode', 'colony');
 assert(isGameMode(mode));
-for (const rotation of range(option('rotations', '0-2'))) play(mode, Number(option('seed', mode === 'colony' ? '3' : '10062')), rotation);
+for (const rotation of range(option('rotations', '0-1'))) play(mode, Number(option('seed', mode === 'colony' ? '3' : '10062')), rotation);

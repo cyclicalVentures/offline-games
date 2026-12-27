@@ -76,18 +76,12 @@ function meeting(mine: Placed[], rival: Placed[], { steel = 300, other = 60, far
 }
 
 describe('a rival that meets somebody', () => {
-  it('leaves a peaceful miner alone on Relaxed while Expert can contest the same rock', () => {
+  it('leaves a peaceful miner alone on Relaxed', () => {
     const calm = meeting(TWO_GUNS, theirs(8));
     calm.state.corps[0].difficulty = 'relaxed';
     calm.scene.run(900);
     expect(calm.mind().war).toBeNull();
     expect(calm.state.ledger.fired[g('steel')]).toBe(0);
-
-    const expert = meeting(TWO_GUNS, theirs(8));
-    expert.state.corps[0].difficulty = 'expert';
-    expert.scene.until(() => expert.mind().war, 1500);
-    expect(expert.mind().war).toMatchObject({ why: 'ore', target: expert.b.id });
-    expert.scene.until(() => expert.state.ledger.fired[g('steel')], 900);
   });
 
   it('goes for whoever drills at its rock when the odds are good, with an ordinary attack order', () => {

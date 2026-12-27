@@ -97,10 +97,6 @@ export function choose(view: View, mind: Mind, ship: OwnShipView, difficulty: Ri
     Object.assign(goal, { tick, prey });
     // What it has already it never takes back, and what it loses its bots build again.
     goal.front = building ? Math.max(have, 0) : Math.max(need, have, CALM);
-    // Keep an existing bow intact. A quiet Expert yard can defer heavy armour
-    // until the ship has seen armed competition or been attacked.
-    if (difficulty === 'relaxed') goal.front = Math.max(have, 0, Math.min(1, need));
-    if (difficulty === 'expert' && !building && shot >= HOT && tick - mind.met >= JUST) goal.front = Math.max(have, need, 1);
     if (goal.kind === 'defence') {
       // As many steps as are not too much for a ship of this size.
       const { steps } = FRONTS[goal.front];

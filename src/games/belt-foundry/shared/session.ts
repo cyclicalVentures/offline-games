@@ -7,7 +7,7 @@ import type { View } from './view';
 
 export const RIVAL_NAMES = ['Solar Forge', 'Deepfield', 'Arc Freight', 'Kestrel Works'] as const;
 export const MAX_RIVALS = RIVAL_NAMES.length;
-export const DIFFICULTIES = ['relaxed', 'standard', 'expert'] as const;
+export const DIFFICULTIES = ['relaxed', 'standard'] as const;
 export type RivalDifficulty = (typeof DIFFICULTIES)[number];
 export const isDifficulty = (value: unknown): value is RivalDifficulty => DIFFICULTIES.some((level) => level === value);
 export const difficultyOf = (value: unknown): RivalDifficulty => isDifficulty(value) ? value : 'standard';

@@ -571,16 +571,16 @@
 }
 .bf .rival-level .tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .bf .rival-level .tabs button {
   min-height: 44px;
   padding-inline: 2px;
-  font-size: clamp(12px, 4.4cqi, 15px);
+  font-size: var(--size-control);
 }
-@container (min-width: 410px) {
+@container (min-width: 342px) {
   .bf .rival-level {
-    grid-template-columns: 1fr minmax(272px, 65%);
+    grid-template-columns: 1fr minmax(195px, 58%);
   }
 }
 .bf input.detail-field {

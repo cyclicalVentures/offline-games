@@ -43,8 +43,6 @@ const LATER = 3000;
 const HOPELESS = 6000;
 /** Rooms for a fight, for how long it is wary after one, and the share of its ship that they save. */
 const GUARDS: ReadonlySet<string> = new Set(['a gun', 'a shield']);
-/** A small working freighter with one workshop, an optional four berths and basic defence. */
-const BASIC = new Set(['more storage', 'first fabricator', 'more bunks', 'an engine', 'cabins', 'a gun', 'a shield']);
 const WARY = 6000;
 const SAVES = 0.25;
 /** Cents that stay for food and water once it has beds. */
@@ -149,7 +147,6 @@ export function invest(s: ColonySurvey, facts: Facts, program: Program) {
   if (!colony.look) colony.yard = {};
   while (colony.look < CHOICES.length) {
     const names = CHOICES[colony.look++];
-    if (s.difficulty === 'relaxed' && (names.length > 1 || !BASIC.has(names[0]))) continue;
     if (names.some((n) => done.has(n))) continue;
     const costs = costsOf(s, facts, names);
     // What it cannot have before long is no work.
@@ -169,9 +166,7 @@ export function invest(s: ColonySurvey, facts: Facts, program: Program) {
       if (next.facts.ship.care.beds > now.facts.ship.care.beds && !crossing) return;
       const better = Math.max(income(next) * share, crossing) - current;
       colony.pace += (current - colony.pace) * LEARNS;
-      // A new yard project displaces earning time while the ship is alongside.
-      const lost = s.difficulty === 'expert' ? Math.min(current, actual) * BUILDS : 0;
-      colony.yard[names.join('+')] = better * SURE * (facts.left - costs.wait) - costs.price - lost;
+      colony.yard[names.join('+')] = better * SURE * (facts.left - costs.wait) - costs.price;
       return;
     }
     // Guns and shields earn nothing. They save a part of what the ship is worth, once somebody has shown that it needs them.

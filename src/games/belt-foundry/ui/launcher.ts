@@ -27,7 +27,7 @@ const place = (s: LobbySeat) =>
 const sessions = () => import('../net/index.ts');
 const modes = { warp: 'Warp Race', colony: 'Colony Expedition' };
 const lengths = Object.fromEntries(MATCH_MINUTES.map((n) => [n, n + ' min']));
-const levelName: Record<RivalDifficulty, string> = { relaxed: 'Relaxed', standard: 'Standard', expert: 'Expert' };
+const levelName: Record<RivalDifficulty, string> = { relaxed: 'Relaxed', standard: 'Standard' };
 const preferenceKey = (mode: GameMode) => 'belt-foundry:rival-levels:' + mode;
 function preferredLevels(mode: GameMode) {
   try {
@@ -50,7 +50,7 @@ function rivalControls({ rivals, difficulties }: MatchOptions, host: boolean) {
   });
   return `<details class="rival-levels" data-key="rival-levels"><summary>Rival difficulty <strong>${summary}</strong></summary>
     <div class="stack">${rows.join('')}
-    <small>Relaxed rivals take more time and avoid starting fights. Expert rivals plan further ahead. All play by the same rules.</small>
+    <small>Relaxed rivals take more time and avoid starting fights. Both levels play by the same rules.</small>
     </div></details>`;
 }
 

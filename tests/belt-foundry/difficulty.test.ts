@@ -4,15 +4,15 @@ import { newMatch, upgrade } from '../../src/games/belt-foundry/core/match';
 import { problems, tallyProblems } from '../../src/games/belt-foundry/core/audit';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { decisionDue } from '../../src/games/belt-foundry/core/rivals/purse';
-import { model, options, plan, root } from '../../src/games/belt-foundry/core/rivals/colony/plan';
+import { newMind, survey } from '../../src/games/belt-foundry/core/rivals/survey';
+import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import { openFixture, openTable } from '../../src/games/belt-foundry/net/fixture';
 import { readGuest, readHost } from '../../src/games/belt-foundry/net/wire';
 import type { Authority } from '../../src/games/belt-foundry/net/authority';
-import { CARE, COLONY, facts } from './colony/rivals-facts';
 
 vi.setConfig({ testTimeout: 60_000 });
 const stateOf = (host: BeltSession) => (host as unknown as { authority: Authority }).authority.state;
-const mixed = ['relaxed', 'expert', 'standard', 'relaxed'] as const;
+const mixed = ['relaxed', 'standard', 'standard', 'relaxed'] as const;
 
 describe.each(['warp', 'colony'] as const)('%s rival levels', (mode) => {
   const game = (levels: readonly RivalDifficulty[] = []) => newMatch({
@@ -20,7 +20,7 @@ describe.each(['warp', 'colony'] as const)('%s rival levels', (mode) => {
   });
 
   it('keeps the original state and orders for Standard, including an old save with no setting', () => {
-    const original = game(), standard = game(['standard', 'standard', 'standard']);
+    const original = game(), standard = game(['standard', 'standard']);
     expect(standard.corps.every((c) => !('difficulty' in c))).toBe(true);
     const saved = JSON.parse(JSON.stringify(original));
     upgrade(saved);
@@ -61,15 +61,15 @@ describe.each(['warp', 'colony'] as const)('%s rival levels', (mode) => {
     const { host, guest } = table;
     const levels = [...mixed];
     host.configure({ mode, rivals: 4, seed: 321, difficulties: levels });
-    levels[0] = 'expert';
+    levels[0] = 'standard';
     await table.pair();
-    (guest as BeltSession).configure({ difficulties: ['expert'] });
+    (guest as BeltSession).configure({ difficulties: ['standard'] });
     host.setReady(true);
     guest.setReady(true);
     await table.advance(3);
     expect(guest.lobby.options).toMatchObject({ seed: null, difficulties: mixed });
     await host.start();
-    host.configure({ difficulties: ['expert'] });
+    host.configure({ difficulties: ['standard'] });
     await table.advance(3);
     const assigned = () => stateOf(table.host).corps.filter((c) => !c.human && !c.raider).map((c) => difficultyOf(c.difficulty));
     expect(assigned()).toEqual(mixed);
@@ -89,23 +89,22 @@ it('accepts old lobby frames and rejects unbounded, invalid and guest-authored l
   expect(readHost(frame())).not.toBeNull();
   expect(readHost(frame(mixed))).not.toBeNull();
   expect(readHost(frame(['fast']))).toBeNull();
-  expect(readHost(frame([...mixed, 'expert']))).toBeNull();
+  expect(readHost(frame([...mixed, 'standard']))).toBeNull();
   expect(readGuest(frame(mixed))).toBeNull();
-  expect(rivalLevels(['expert', null, 'fast'])).toEqual(['expert', 'standard', 'standard', 'standard']);
+  expect(rivalLevels(['relaxed', null, 'fast'])).toEqual(['relaxed', 'standard', 'standard', 'standard']);
 });
 
-it('gives Relaxed more time to think and gives Expert no extra turns', () => {
+it('gives Relaxed ten looks a minute and keeps the normal thirty on Standard', () => {
   const ticks = Array.from({ length: 600 }, (_, i) => i + 1);
-  expect(DIFFICULTIES.map((d) => ticks.filter((tick) => decisionDue(tick, 1, d)).length)).toEqual([15, 30, 30]);
+  expect(DIFFICULTIES.map((d) => ticks.filter((tick) => decisionDue(tick, 1, d)).length)).toEqual([10, 30]);
 });
 
-it('considers a smaller paying party on Expert and bounds the horizon', () => {
-  const base = facts();
-  const f = facts({ colony: COLONY, lodes: [], ship: { ...base.ship, care: CARE },
-    stations: base.stations.map((s) => ({ ...s, waiting: 4 })) });
-  const standard = model(f), expert = model(f, undefined, true);
-  const small = { do: 'board', station: 0, people: 2 };
-  expect(options(standard, root(standard))).not.toContainEqual(small);
-  expect(options(expert, root(expert))).toContainEqual(small);
-  expect(plan(expert, 0)!.acts.length).toBeLessThanOrEqual(5);
+it('shortens the Relaxed refit queue without dropping expensive rooms from its ship', () => {
+  const state = newMatch({ match: 'refit', seed: 37, players: [{ name: 'Rival', human: false }] });
+  const view = viewFor(state, 0);
+  const relaxed = survey(view, newMind(), 'relaxed')!;
+  const standard = survey(view, newMind())!;
+  expect(relaxed.plan).toEqual(standard.plan);
+  expect(relaxed.steps).toHaveLength(2);
+  expect(relaxed.whole).toEqual(standard.whole);
 });
