@@ -18,7 +18,7 @@ lanes are in `colony-contract.md`. Nothing here runs in a warp race.
 ## Prices
 
 - **What it buys.** It offers what one more unit is worth to the plan, so prices fall with every unit it gets and rise for what is
-  missing to a recipe. Food and water can go up to six times the usual price. Money for 8 minutes of them is kept back from everything
+  missing to a recipe. Food and water can go up to six times what they cost at the exchanges. Money for 8 minutes of them is kept back from everything
   else, and it stocks up for the people it will soon have to feed.
 - **What it sells.** Cultures and lattice cost about what they cost at the exchanges at that moment.
 - **People.** The fare rises when fewer live there than it wants and falls with everybody who arrives. All who arrive in the same tick
@@ -29,6 +29,29 @@ lanes are in `colony-contract.md`. Nothing here runs in a warp race.
   - Nobody alive is turned away while there is money. Whoever wants more sets the lowest fare they take.
 - It learns from what really came, counted from the time when ships must have left. Only half of what an order at the exchange says is
   believed, so nobody can push its prices with an order that is only there to be seen.
+
+## What the exchanges have
+
+`core/colony/market.ts` has the numbers: 240 food, 120 water, 90 ice, 36 cultures and 64 lattice on top of what the makers always
+have, and 9,000 credits for outside buyers. All of it is there from the start. Nothing is added later, and nobody's cash changes.
+
+- Makers price these five goods by their own stock and by nothing else (`steep` in `core/traders.ts`). For other goods they also learn
+  from what others paid. With that, whoever bought all of a colony good could sell it straight back for more: 229 credits with 240 food, and 2,250
+  credits with all 64 lattice. Two companies could do it with a few sales between each other. Now it always loses money.
+- The last units of food and water cost four times the usual price. For the others it is half as much again.
+
+| One company buys | Pays | For the last one |
+|---|---|---|
+| 60 food | 308 cr | 6.00 cr |
+| 120 food | 743 cr | 8.60 cr |
+| 240 food | 2,233 cr | 17.20 cr |
+
+  Before, 240 food would have cost 1,329 credits. An empty exchange pays about 15 credits for food, so it is worth growing some even
+  for a company that never flies to the colony.
+- Without more ice the smelter and the traders left 27 to 38 of 90 at minute 12, not enough for the water of one liner. Now there are 128
+  or more. For those who mine: 60 ice sold at minute 12 bring 233 credits. Before, the makers took only 54, for 225. The price rises less, to 4.80 and not to 5.40
+  credits. Coolant costs what it did.
+- A warp race has none of this. Two and four companies over 9,000 ticks, and a match saved with 0.21.0, went on exactly as before.
 
 ## Bots that trade
 
@@ -52,29 +75,44 @@ hands and their ways stay with `core/crew.ts`.
 The time of a plan on a desktop is 2.4 to 6 ms when nothing else runs, once in 30 seconds. All the rest of the town takes less than
 0.05 ms of a tick. **No phone was measured.**
 
-## Two real trips
+## Real trips of one company
 
-`npx tsx tests/belt-foundry/colony/economy-trip.ts ship=liner` flies a real ship with real people and cargo to the colony and home again.
-One flight each, from minute 14 on, with nobody else on the way. Bins for people were filled by hand.
+`npx tsx tests/belt-foundry/colony/economy-trip.ts ship=express` flies one ship again and again. **Real:** supplies and cargo are bought at
+the exchange, bots carry them aboard and fill the rooms for people, the passengers came to the exchange by themselves, the ship flies,
+and the colony pays. **Made up:** the ship and 15,000 credits are given to the company, a script gives the orders, and nobody competes.
+"More cash" leaves out what the ship cost. No unit and no cent was gained or lost in any of these.
 
-| | Express, 4 people | Liner, 20 people |
-|---|---|---|
-| Parts | 21,600 cr | 10,600 cr |
-| Flight there and back | 2.2 and 2.4 min | 9.4 and 10.1 min |
-| Whole round trip | 7.0 min | 25.5 min |
-| Health and happiness at arrival | 95 and 66 | 99 and 90 |
-| Food and water used | 0 and 2 | 250 and 217, about 1,430 cr |
-| Fares | 1,035 cr, 259 a person | 10,719 cr, 536 a person |
-| Goods sold, and what they usually cost | 1,471 and 1,000 cr | 3,895 and 2,792 cr |
+| Ship | Parts | Trips | A trip | People | More cash | A minute |
+|---|---|---|---|---|---|---|
+| Express, 4 people | 21,794 cr | 5 | 5.6 to 7.3 min | 20 of 20 | 6,293 cr | 193 cr |
+| Liner that buys all its food and water | 11,034 cr | 1 | 24.4 min | 10 of 10 | 1,728 cr | 71 cr |
+| Liner that makes water out of ice, twice | 11,170 cr | 1 each | 28.3 min | 20 of 20 | 3,879 and 3,822 cr | 137 cr |
+| Liner that also grows food, 30 bots | 13,058 cr | 1 | 30.9 min | 20 of 20 | 7,121 cr | 230 cr |
+| Freighter, nobody lives in the colony | 4,538 cr | 4 | 6 to 8 min | | -5 cr | 0 cr |
 
-The liner was paid more for each person because nobody had come before it, and because its people arrive in a better mood.
+These were flown before thrusters lost their push to the side and backwards. **They have to be flown again after that.**
+
+### How to supply a liner
+
+20 people use about 230 food and 170 water on a flight of ten minutes. All three ships began to load at minute 12.
+
+| Way | Ready to leave | Pays for supplies | Rooms for it | How it went |
+|---|---|---|---|---|
+| Buy all of it | minute 18 | 2,820 cr | five large storage rooms | only 120 water on sale, so it took 10 people |
+| Buy food and make water out of 48 ice | minute 21 | about 2,700 cr | a Fabricator I, 224 cr | 20 people, health 76 to 82 at the lowest |
+| Make water out of 65 ice and grow food | minute 23 | 481 cr | a Fabricator I and three greenhouses, 2,006 cr | 20 people, health 70 at the lowest |
+
+- A greenhouse costs 594 credits, three of the cultures among them, and makes 4 food a minute out of 2 water. Three of them pay for themselves on the first trip.
+- The hands of the bots are what is short on a liner, not food. With 20 bots, 12 to 14 of them carry energy to the engines on the way, and people went
+  hungry with more than 100 food in the storage rooms. The liner with greenhouses and 20 bots arrived with health down to 23 and was paid 50 credits for each person. With 30 bots it was paid 379.
+- A liner that left with 50 food and 45 water lost all 20 people. The script takes no more people than its supplies will do for.
 
 ## The lab
 
 `npx tsx tests/belt-foundry/colony/economy-lab.ts roster=mixed minutes=50 seed=11 grows=1` plays a whole match in about a minute. The
 clock, the exchanges, makers, factories, freighters and the colony are real. **The companies are made up**: they go by the
 clock, with trip times from `flightTime`, and nobody walks, fights or runs out of energy. What passengers use and how they arrive is
-taken from the two real trips. So it shows whether money and prices behave. It does not show what a player earns.
+taken from two real trips with bins that were filled by hand. The exchanges had 60 food and 60 water then. So it shows whether money and prices behave. It does not show what a player earns.
 
 One match each, so read them as examples and not as averages. Not one unit or cent was gained or lost in any of them.
 
@@ -103,11 +141,37 @@ What a ship brought in a minute in the 50 minutes, leaving out the match in whic
   companies do not bring enough. Real players can answer that. It is not shown that they do.
 - Few goods go home from the colony, because it makes few.
 
+## Whole matches between the game's own rivals
+
+`npx tsx tests/belt-foundry/colony/economy-match.ts companies=4 minutes=40 seed=1` plays them and writes down what the colony sees. Four real rivals, 40
+minutes, on integration `8d3a00e`. Nothing is scripted.
+
+| Seed | People who arrived | Ships that came | Sold to the colony | Cash at the end |
+|---|---|---|---|---|
+| 1 | 4, for 2,219 cr | 1 | nothing | 3,441 to 4,557 cr |
+| 2 | 0 | 3 | 3,470 cr | 3,447 to 5,294 cr |
+| 3 | 0 | 3 | 2,734 cr | 3,333 to 6,303 cr |
+
+**The rivals hardly take part in the mode yet.** 113 to 120 people wait from minute 20 on, and the fare is 250 to 420 credits. With 240 food and water on
+sale it is no different (seed 1: nobody arrived). The lane of the rivals is looking for the reasons. So these matches do not show whether the economy holds when four companies use it.
+
+## When too many people live there
+
+**The 70 settlers are made up.** They were put there at one moment, nobody brought them, and nobody was paid for them.
+
+- With four real rivals and 70 settlers from minute 20, food and water were gone at about minute 23. The colony then paid 32.7 credits for food and 16.5 for water,
+  eight times the usual price, but nobody came until the end. Strength fell to 0% at minute 35 and the fare to 1 to 3 credits. Not one unit or cent was lost.
+- One real freighter (scripted orders, no competitor) found the same colony at minute 28. A load that cost 2,416 credits brought 8,655, with 182 food and 81 water in it. In all it made
+  7,649 credits in 25 minutes, 309 a minute. With 30 settlers it made 839, and with none nothing: freight pays once people live there.
+- It did not save the colony. 70 people eat 70 food and drink 35 water a minute, and one ship brings less than that. Nothing gets better before enough comes at once.
+- Water is what helps most: a farm makes 2 food out of each. Water for 70 people and seven farms is 49 a minute, made out of 12 ice.
+- It does not take 70. The colony starts with 200 water and uses 18 a minute with 20 settlers and four farms. When nobody brought any, food was gone at 20 settlers.
+
 ## Not known yet
 
 - What a company earns with a liner over several trips in the real game, with others who compete.
-- How it goes once bots fill the counters and bins of the rooms for people themselves.
-- Whether players bring enough food and water for more than 70 settlers.
+- Whether players bring enough food and water. The price is there, but nobody has shown a colony that lives well with more than 20 settlers in a real match.
+- How many bots a liner of 20 people needs once thrusters only push forwards.
 - `FARE.trust` (0.5) counts only half of those who are under way when it sets the fare. The design does not have that. It keeps the
   fare from falling to nothing while a large liner is still coming.
-- `MARKET` has the numbers of the integration lane: 60 water, 60 food, 36 cultures, 64 lattice and 9,000 credits for outside buyers.
+- The amounts at the exchanges are a first setting. They were tried with one liner at a time and not with four companies that all want food.
