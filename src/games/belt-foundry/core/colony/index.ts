@@ -6,7 +6,7 @@ import { settleArrivals, runTown } from './town';
 import type { ColonyState } from './state';
 
 export { runClock } from './clock';
-export { colonyReport, colonyView } from './view';
+export { colonyReport, colonyView, lifeOf, livingOf } from './view';
 export { personProblems } from './people';
 
 /** A tick of everything that only a colony match has. People first, then who arrived is paid for, then the town. */

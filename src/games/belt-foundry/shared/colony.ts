@@ -37,7 +37,7 @@ export const DAY = ticks(120);
 export const LIFE = {
   start: { health: 100, happiness: 70, needs: { oxygen: 100, hunger: 80, thirst: 80, hygiene: 80, recreation: 70 } as Record<PersonNeed, number> },
   /** A meal, a drink and a wash last a day of 2 minutes, with a little to spare. */
-  drain: { oxygen: 300, hunger: 40, thirst: 40, hygiene: 40, recreation: 10 } as Record<PersonNeed, number>,
+  drain: { oxygen: 300, hunger: 35, thirst: 35, hygiene: 35, recreation: 10 } as Record<PersonNeed, number>,
   visit: { oxygen: 0, hunger: 85, thirst: 85, hygiene: 85, recreation: 15 } as Record<PersonNeed, number>,
   /** Points of oxygen that come back in a minute of good air. */
   breath: 600,
@@ -45,11 +45,18 @@ export const LIFE = {
   /** Health that comes back in a minute to somebody who lacks nothing, and what it takes on top of a usual meal. */
   heal: { rate: 5, extra: { food: 1, water: 1 } as Stock },
   /** Happiness in a minute: what somebody gains who lacks nothing, and what each need below `low` takes. */
-  mood: { content: 5, lacking: 6, low: 25 },
-  /** They go and look for something once a need is below this. */
-  seek: { hunger: 60, thirst: 60, hygiene: 45, recreation: 75 } as Record<Exclude<PersonNeed, 'oxygen'>, number>,
+  mood: { content: 5, lacking: 6, low: 20 },
+  /** They go and look for something once a need is below this, whatever the time of day. */
+  seek: { hunger: 25, thirst: 25, hygiene: 35, recreation: 75 } as Record<Exclude<PersonNeed, 'oxygen'>, number>,
   /** Seconds between two quarrels, the share of them that hurts somebody, and how much. */
   quarrel: { wait: 45, hurts: 0.2, harm: 6 },
+  /** Everybody eats in the first seconds of a day, unless they just did. Nobody plays more often than this in a day. */
+  wave: 45,
+  plays: 2,
+  /** Seconds that somebody waits at an empty counter before they look for something else. */
+  patience: 20,
+  /** Health that somebody loses in a room that is shot away. */
+  blast: 35,
   /** Seconds of air in a suit. */
   suit: 30,
   /** Seconds that a full reserve of air lasts for as many people as the generators are made for. */
@@ -104,6 +111,7 @@ export type Doing =
 /** Something to show in a speech bubble, most urgent first. */
 export type Complaint = 'choking' | 'starving' | 'parched' | 'filthy' | 'bored' | 'hungry' | 'thirsty' | 'dirty' | 'hurt';
 
+/** In a wreck: `at` in world units in the wreck's own frame, so that `toWorld(wreck, wreck.pivot, at)` is the place. */
 export type PersonPlace = BotPlace | { rock: RockId; at: Cell };
 /** Somebody aboard one of your ships, or on the way to or from it. Whole points from 0 to 100. */
 export interface PersonView {

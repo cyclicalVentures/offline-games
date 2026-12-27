@@ -4,7 +4,11 @@ import { cellNumbers, defOf, doorstep, hullOf, partOf, planOf, sound } from './h
 import { FLIGHT, LEG } from './rules';
 import { locksOf } from './relics';
 import { rockOf } from './rocks';
+import { peopleOn } from './colony/folk';
 import type { Bot, Ghost, Hull, Part, Pile, Position, Rock, Spot, State } from './state';
+
+/** Whoever gets about: a bot, or a person in a colony match. */
+export type Mover = Pick<Bot, 'at' | 'due'>;
 
 /** A spot looked up. Null when it no longer exists. */
 export type Found =
@@ -36,7 +40,7 @@ export function find(state: State, spot: Spot): Found | null {
 }
 
 /** The point a bot is at or heads for right now, in cells aboard and world units outside. */
-export function footing(bot: Bot): Cell | null {
+export function footing(bot: Mover): Cell | null {
   const { at } = bot;
   if (at.on === 'depot') return null;
   if (at.on === 'space') return { x: at.x, y: at.y };
@@ -49,7 +53,7 @@ export const cellUnder = (at: Extract<Position, { on: 'hull' }>) => {
   return cellAt({ x, y });
 };
 /** Roughly where a bot is in the world. */
-export function worldOf(state: State, bot: Bot): Cell {
+export function worldOf(state: State, bot: Mover): Cell {
   const { at } = bot;
   if (at.on === 'depot') return state.world.stations[at.station];
   if (at.on === 'space') {
@@ -62,7 +66,7 @@ export function worldOf(state: State, bot: Bot): Cell {
 }
 
 /** Lets a walking bot stop at its next step, so that something else can begin there. */
-export function halt(state: State, bot: Bot) {
+export function halt(state: State, bot: Mover) {
   if (bot.at.on !== 'hull') return;
   const { path, start } = bot.at;
   const next = Math.max(0, Math.min(path.length - 1, Math.ceil((state.tick - start) / PACE)));
@@ -70,7 +74,7 @@ export function halt(state: State, bot: Bot) {
   bot.due = Math.max(state.tick, start + next * PACE);
 }
 /** Puts a bot on a floor cell of a hull at once. */
-export function stand(state: State, bot: Bot, hull: Hull, cell: number, spot?: Cell) {
+export function stand(state: State, bot: Mover, hull: Hull, cell: number, spot?: Cell) {
   const { x, y } = cellOf(cell);
   bot.at = { on: 'hull', hull: hull.id, path: [spot ? [spot.x, spot.y] : [x + 0.5, y + 0.5]], start: state.tick };
   bot.due = state.tick;
@@ -226,7 +230,7 @@ const TOUCH = 1.6 * CELL;
  * exact point it should stand on aboard. Legs are planned one at a time from
  * where the bot is, so nothing goes stale when ships move or change shape.
  */
-export function goTo(state: State, bot: Bot, spot: Spot, end: Cell | null = null): 'there' | 'going' | 'stuck' {
+export function goTo(state: State, bot: Mover, spot: Spot, end: Cell | null = null): 'there' | 'going' | 'stuck' {
   const to = find(state, spot);
   if (!to) return 'stuck';
   const { at } = bot;
@@ -295,7 +299,7 @@ export function goTo(state: State, bot: Bot, spot: Spot, end: Cell | null = null
 }
 function walk(
   state: State,
-  bot: Bot,
+  bot: Mover,
   hull: Hull,
   here: number,
   goal: Part,
@@ -314,7 +318,7 @@ function walk(
   bot.due = state.tick + (path.length - 1) * PACE;
   return 'going';
 }
-function fly(state: State, bot: Bot, from: Cell, { at, vx, vy }: Aim) {
+function fly(state: State, bot: Mover, from: Cell, { at, vx, vy }: Aim) {
   // It keeps up with a moving ship and gains on it.
   const speed = FLIGHT + Math.sqrt(vx * vx + vy * vy);
   const far = distance(from.x, from.y, at.x, at.y);
@@ -370,11 +374,12 @@ function flightTo(state: State, from: Cell, to: Found): number {
 }
 
 /**
- * Finds every bot aboard a footing after its hull changed. `was` tells which
+ * Finds every bot and everybody else aboard a footing after its hull changed. `was` tells which
  * part each cell belonged to before, so bots move along with a room that moved.
  */
 export function regroup(state: State, hull: Hull, was: Map<number, { part: Part; x: number; y: number }>) {
-  for (const bot of state.corps[hull.owner].bots) {
+  const all: Mover[] = state.colony ? [...state.corps[hull.owner].bots, ...peopleOn(state, hull)] : state.corps[hull.owner].bots;
+  for (const bot of all) {
     if (bot.at.on !== 'hull' || bot.at.hull !== hull.id) continue;
     halt(state, bot);
     const cell = cellUnder(bot.at);
@@ -397,7 +402,7 @@ export function regroup(state: State, hull: Hull, was: Map<number, { part: Part;
     }
   }
 }
-export function adrift(state: State, bot: Bot, at: Cell) {
+export function adrift(state: State, bot: Mover, at: Cell) {
   const spot = { x: Math.round(at.x), y: Math.round(at.y) };
   bot.at = { on: 'space', ...spot, from: spot, to: spot, start: state.tick, end: state.tick };
   bot.due = state.tick;

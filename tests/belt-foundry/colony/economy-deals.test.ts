@@ -15,10 +15,15 @@ const order = (state: State, side: Side, good: Good, qty: number, limit: number 
 };
 /** Units in hands and holds, which the audit cannot see here. So they are taken off what the match began with, and put back. */
 const hold = (state: State, good: Good, n: number) => (state.ledger.start[g[good]] += n);
-const opened = (minute = 12) => {
-  const state = match();
-  alone(state, minute * MINUTE);
-  return state;
+/** Twelve minutes in, played once and then copied. */
+let twelve: string | null = null;
+const opened = (): State => {
+  if (!twelve) {
+    const state = match();
+    alone(state, 12 * MINUTE);
+    twelve = JSON.stringify(state);
+  }
+  return JSON.parse(twelve) as State;
 };
 /** Twenty people of the first company moved in, so there is somebody to eat, and that company has money. */
 const settled = (goods: Stock = {}) => {

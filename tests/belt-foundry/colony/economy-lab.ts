@@ -31,8 +31,8 @@ const longer = Number(args.longer ?? 0);
 // --- What companies do ---
 
 /**
- * `stay` is minutes at each end, which is a guess. `needs` is for everybody aboard and one way: air, meals and washing for a
- * day of two minutes. `parts` is what the parts of such a ship are worth, in credits.
+ * `stay` is minutes at each end. `needs` is for everybody aboard and one way: air, meals and washing for a day of two minutes. Both
+ * and how people arrive were measured for the express and the liner with real ships and real people, see `economy-trip.ts`. `parts` is what the parts of such a ship are worth, in credits.
  */
 interface Ship {
   way: number;
@@ -58,9 +58,10 @@ const way = (type: 'thruster' | 'mediumThruster' | 'largeThruster', n: number, w
 const SHIPS = {
   // The first ship with two cabins, two small generators and a counter in place of its drill and its gun.
   starter: { way: way('thruster', 2, 136), stay: 1, slots: 2, seats: 4, needs: { food: 20, water: 15 }, health: 1, happiness: 0.75, parts: 720 },
-  express: { way: way('mediumThruster', 6, 430), stay: 1, slots: 4, seats: 4, needs: { food: 12, water: 9 }, health: 1, happiness: 0.8, parts: 8200 },
+  // Nobody eats or washes on it. They arrive hungry.
+  express: { way: way('mediumThruster', 6, 430), stay: 1.2, slots: 4, seats: 4, needs: { water: 2 }, health: 0.95, happiness: 0.66, parts: 8200 },
   // It keeps food for the way there and has the holds for freight on the way back, and beside its passengers a few of them.
-  liner: { way: way('thruster', 4, 613), stay: 2.5, slots: 24, seats: 20, needs: { food: 200, water: 175 }, health: 1, happiness: 1, parts: 10600 },
+  liner: { way: way('thruster', 4, 613), stay: 3, slots: 24, seats: 20, needs: { food: 250, water: 217 }, health: 0.99, happiness: 0.9, parts: 10600 },
   // Five large storage rooms, three reactors and sixteen bots, with its goods. Nobody flew it yet.
   freight: { way: way('mediumThruster', 2, 290), stay: 2, slots: 80, seats: 0, needs: {}, health: 1, happiness: 1, parts: 4700 },
 } satisfies Record<string, Ship>;
@@ -278,7 +279,8 @@ function atHome(line: Line) {
   if (n < ship.seats / 2 || (fed < ship.seats && state.tick - line.since < 4 * MINUTE)) return false;
   waiting[station] -= n;
   for (let i = 0; i < n; i++) {
-    const id = ++persons;
+    // Below zero, so that nobody takes them for one of the real people who wait at the exchanges.
+    const id = -++persons;
     line.aboard.push(id);
     // The colony counts people who are under way. Nothing else of them matters here.
     colony.people.list.push({ id, owner: seat, at: { on: 'hull' } } as unknown as (typeof colony.people.list)[number]);
@@ -485,7 +487,11 @@ while (state.tick < end) {
     for (const [good, tiers] of [...Object.entries(bids), ['person', fares] as const]) prices.set(good, [...(prices.get(good) ?? []), tiers![0]?.[0] ?? 0]);
   }
   if (state.tick % (Number(every) * MINUTE) === 0) {
+    const { people } = colony,
+      { list } = people;
+    people.list = list.filter((p) => p.id > 0);
     const wrong = problems(state);
+    people.list = list;
     worst += wrong.length;
     if (wrong.length) console.log(wrong.slice(0, 3).join('; '));
     const q = quotesOf(state, colony);
