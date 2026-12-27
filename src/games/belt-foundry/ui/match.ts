@@ -36,17 +36,17 @@ export function newAttack(previous: View, v: View) {
 export function arrived(previous: View, v: View) {
   if (v.result || v.feed === previous.feed) return;
   return Object.entries(v.feed).find(([id, n]) => !previous.feed[+id] && ['claimed', 'claimFailed', 'freightIn', 'minutesLeft', 'extended', 'supplyLow',
-    'personDied', 'delivered', 'turnedBack', 'dealDone', 'rescued', 'boarded', 'quarrel'].includes(n.code))?.[1];
+    'personDied', 'delivered', 'turnedBack', 'dealDone', 'rescued', 'boarded', 'quarrel', 'raidersSighted'].includes(n.code))?.[1];
 }
 function title(n: Notice, v?: View) {
   const { code } = n;
   switch (code) {
     case 'attacked': {
       const ship = n.ship !== undefined && v?.ships[n.ship];
-      const rival = n.seat !== undefined && v?.corps[n.seat];
+      const rival = n.seat === undefined ? undefined : v?.corps[n.seat]?.name ?? (v?.colony ? 'pirates' : undefined);
       return (
         (ship && ship.own ? ship.name : 'Your ship') +
-        (rival ? ' attacked by ' + rival.name : ' under attack')
+        (rival ? ' attacked by ' + rival : ' under attack')
       );
     }
     case 'quasarHit': {
@@ -54,15 +54,15 @@ function title(n: Notice, v?: View) {
       return (ship && ship.own ? ship.name : 'Your ship') + ' hit by a quasar bolt';
     }
     case 'boarded':
-      return 'Passengers aboard';
+      return n.n === 1 ? 'Passenger aboard' : 'Passengers aboard';
     case 'delivered':
-      return 'Passengers delivered';
+      return n.n === 1 ? 'Passenger delivered' : 'Passengers delivered';
     case 'turnedBack':
       return 'Fare declined · Passengers returning to ship';
     case 'rescued':
       return 'Passengers rescued';
     case 'personDied':
-      return 'Passenger lost';
+      return n.n === 1 ? 'Passenger lost' : 'Passengers lost';
     case 'dealDone':
       return 'Colony trade settled';
     case 'quarrel':

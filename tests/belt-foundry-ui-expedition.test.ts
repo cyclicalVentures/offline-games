@@ -11,6 +11,9 @@ import { guide, timeLeft } from '../src/games/belt-foundry/ui/expedition/guide';
 import { headline, outcome } from '../src/games/belt-foundry/ui/outcome';
 import { Stores } from '../src/games/belt-foundry/ui/stores';
 import { orders } from '../src/games/belt-foundry/ui/exchange';
+import { Contact } from '../src/games/belt-foundry/ui/controls';
+import { status } from '../src/games/belt-foundry/ui/inspection';
+import { noticeText } from '../src/games/belt-foundry/ui/match';
 
 const start = (minutes: MatchMinutes = 40) => newMatch({
   match: 'expedition', mode: 'colony', minutes, seed: 7,
@@ -78,6 +81,25 @@ function deck() {
 }
 
 describe('Passenger controls', () => {
+  it('offers rescue for someone stranded outside, without displaying private passenger data', () => {
+    const { v, ship, id, life } = deck();
+    ship.life = life;
+    const sheet = () => passengerSheet(v, id, ship)!.body;
+    const place = { from: { x: 0, y: 0 }, to: { x: 1, y: 1 }, start: 0, end: 10 };
+    v.colony!.strangers[123] = { looks: 2, owner: null, place, doing: 'cross' };
+    expect(sheet()).not.toContain('rescue:outside');
+    v.tick = 11;
+    expect(sheet()).toContain('rescue:outside');
+    expect(sheet()).not.toContain('person:123');
+  });
+
+  it('renders a pirate contact without a company or a place in the standings', () => {
+    const { v, id, ship } = deck();
+    v.ships[121] = { ...ship, own: false, modules: {}, sighting: 1, owner: 99 };
+    expect(new Contact(121, 1, id).body(v)).toContain('Pirates');
+    expect(noticeText({ code: 'attacked', tick: 9, urgent: true, seat: 99, ship: id }, v)).toContain('attacked by pirates');
+  });
+
   it('keeps empty hulls clear and shows accessible supplies on a ship with a berth', () => {
     const { v, id, ship, life } = deck();
     expect(passengerHud(ship)).toBe('');
@@ -114,6 +136,21 @@ describe('Passenger controls', () => {
 });
 
 describe('Resources and passenger orders', () => {
+  it('warns before boarding when air falls short and still lets the player decide', () => {
+    const { id, ship, v, life } = deck();
+    ship.life = life;
+    life.air.people = 0;
+    ship.near.station = 0;
+    v.colony!.waiting[0].count = 3;
+    const plan = new TransferPlan(v, id, 0, 'passengers');
+    expect(plan.html(v, ship, false)).toContain('Air for 0 of 2');
+    expect(plan.command(v, ship)).toEqual({ type: 'board', ship: id, count: 1 });
+    const generator = { ...Object.values(ship.modules)[0], type: 'oxygen' as const,
+      input: { stock: {}, incoming: {}, want: {} }, living: { opened: 0, making: 0 },
+      status: { state: 'running' as const, blockers: [] } };
+    expect(status(generator)).toContain('No water at generator');
+  });
+
   it('boards only the requested number within range, without switching depots silently', () => {
     const { id, ship, v, life } = deck();
     v.colony!.waiting[0].count = 6;

@@ -21,6 +21,13 @@ const amount = (n: number, max: number, people = false) => `<div class="line man
   ${button('transferMax', 'Max', undefined, '', !max)}</div>`;
 const total = (tiers: PriceTier[]) => tiers.reduce((n, [, qty]) => n + qty, 0);
 
+function fares(tiers: PriceTier[]) {
+  if (!tiers.length) return '<small>No fares offered right now.</small>';
+  if (tiers.length <= 2) return '<small>Base fares · ' + levels(tiers) + '</small>';
+  const [first, count] = tiers[0];
+  return `<details><summary>Next ${count} · ${credits(first)} base each</summary><small>${levels(tiers)}</small></details>`;
+}
+
 /**
  * Only the choices that belong to the player. Each draw and each press checks
  * them against the latest view. Never retarget a transfer to a nearer depot.
@@ -221,14 +228,17 @@ export class TransferPlan {
     if (!town) {
       const waiting = v.colony!.waiting[this.station!]?.count ?? 0;
       const max = this.maximum(v, s);
-      const boarding = list.filter(({ person: p }) => p.state === 'boarding').length;
+      const waitingToBoard = list.some(({ person: p }) => p.state === 'boarding' && p.place === 'depot');
+      const needed = life ? Math.max(life.taken, life.people) + Math.min(n, max) : 0;
+      const lowAir = life?.berths && life.air.people < needed;
       return {
         body: `<div class="row"><b>${waiting} waiting</b><b>${life?.free ?? 0} reachable berths</b></div>
           ${max ? amount(n, max, true) : ''}
+          ${lowAir ? `<b class="coral">Air for ${life.air.people} of ${needed}. Check generator power and water.</b>` : ''}
           ${!life?.berths ? '<p>Fit a cabin with an airlock path before boarding.</p>' :
             `<p>${life.taken}/${life.berths} berths taken · ${life.people} aboard</p>`}
           ${max && !valid(n, max) ? `<span class="coral">Choose 1 to ${max} passengers.</span>` : ''}
-          ${boarding ? button('cancelBoard', 'Call back waiting passengers', 'back') : ''}
+          ${waitingToBoard ? button('cancelBoard', 'Call back waiting passengers', 'back') : ''}
           <small>Stay close while passengers cross. They need air, food and water aboard.</small>`,
         action: max ? 'Board ' + n : '',
       };
@@ -238,7 +248,7 @@ export class TransferPlan {
     const stale = selected.length !== this.selected.size;
     return {
       body: `<div class="row"><b>${aboard.length} aboard</b>${aboard.length || stale ? button('selectAboard', this.selected.size ? 'Clear' : 'Select all') : ''}</div>
-        <small>${tiers.length ? 'Base fares · ' + levels(tiers) : 'No fares offered right now.'}</small>
+        ${fares(tiers)}
         ${stale ? '<p class="coral">The passenger list changed. Clear your selection and choose again.</p>' :
           fare ? `<b>Estimated payout · ${credits(fare.total)}</b>` :
           this.selected.size ? `<p class="coral">The colony has fares for ${total(tiers)} people. Select fewer passengers.</p>` : ''}
@@ -248,7 +258,7 @@ export class TransferPlan {
           ${life?.berths ? quality(p.health, p.happiness, false) : ''}</button>`).join('')}
         ${this.protection(fare?.base)}
         <small>Payment depends on health, happiness and fares when each passenger steps off. Unpaid passengers return.</small>`,
-      action: aboard.length ? 'Deliver ' + this.selected.size : '',
+      action: aboard.length && this.selected.size ? 'Deliver ' + this.selected.size : '',
     };
   }
 

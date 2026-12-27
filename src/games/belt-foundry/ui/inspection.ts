@@ -137,6 +137,9 @@ const tones: Record<Hope, string> = { coming: 'sky', waiting: 'gold', none: 'cor
 const tone = (b: Blocker) => (quiet(b) ? 'mint' : tones[hopeOf(b)]);
 /** Everything a room lacks, with the same symbols and colors as on the room itself. */
 export function status(m: OwnModuleView, ship?: OwnShipView) {
+  if (m.living?.making === 0 && m.living.opened === 0 && m.input && !m.input.stock.water && !reasonsOf(m).length) {
+    return `<b class="gold">${m.input.incoming.water ? 'Waiting for water' : 'No water at generator'}</b>`;
+  }
   return (
     reasonsOf(m)
       .map((b) => {
@@ -221,6 +224,7 @@ const slot = (html: string) => `<div class="slot">${html}</div>`;
 export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, limit?: number | null) {
   const { staff, energy, input, output, fab } = m;
   const d = MODULES[m.type];
+  const bins = input && d.bins ? { ...d.bins, ...input.want } : input?.want;
   const passive = !d.floor && !d.energy;
   const packets = d.battery && energy ? Math.floor(energy.stored / PACKET) : 0;
   const does = effect(m.type);
@@ -258,12 +262,12 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
     ${slot(fab?.batch ? meter(percent, 100, 'Batch') + '<small>Batch ' + percent + '%</small>' : '')}
     <p>${esc(botText(d.about))}</p>
     ${slot(
-      input
+      input && bins
         ? '<h3>Loaded</h3>' +
-          stockKinds(input.want)
+          stockKinds(bins)
             .map(
               (g) =>
-                `<div class="row"><span>${label(g)}</span>${input.stock[g] ?? 0}/${input.want[g]}${input.incoming[g] ? ' · ' + input.incoming[g] + ' incoming' : ''}</div>`,
+                `<div class="row"><span>${label(g)}</span>${input.stock[g] ?? 0}/${bins[g]}${input.incoming[g] ? ' · ' + input.incoming[g] + ' incoming' : ''}</div>`,
             )
             .join('')
         : '',

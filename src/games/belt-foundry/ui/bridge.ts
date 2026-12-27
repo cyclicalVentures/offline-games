@@ -31,7 +31,7 @@ import {
 } from '../shared';
 import { button, clock, esc, fmt, icon, tool } from './icons';
 import { TransferPlan } from './expedition/transfer';
-import { passengerHud, passengerSheet } from './expedition/passengers';
+import { outside, passengerHud, passengerSheet } from './expedition/passengers';
 import { guide, timeLeft } from './expedition/guide';
 import { coverageOn, switchCoverage } from './coverage';
 import { pathsKey, pathsOn, switchPaths } from './paths';
@@ -1172,7 +1172,9 @@ export class Bridge {
           send({ type: 'setCollect', ship, on: !s.collect });
           break;
         case 'rescue':
-          if (v.colony && s.life?.free && state.focus?.kind === 'site' && s.near.wrecks?.includes(state.focus.id))
+          if (!v.colony || !s.life?.berths || !s.life.free) break;
+          if (arg === 'outside' && outside(v)) send({ type: 'rescue', ship, rock: null });
+          else if (!arg && state.focus?.kind === 'site' && s.near.wrecks?.includes(state.focus.id))
             send({ type: 'rescue', ship, rock: state.focus.id });
           break;
         case 'transfer':
@@ -1574,7 +1576,7 @@ export class Bridge {
           return {
             title: stationName(v, station),
             body: `<b>${s.near.station === station ? 'Within bot range' : cells(distance(s, v.map.stations[station])) + ' away'}</b>
-        <p>${population} people live there, ${healthy} of them fed and housed. Homes have ${homes} beds.</p>${short.length ? `<p>It has none left of: ${esc(short.map((g) => GOOD_INFO[g].name).join(', '))}.</p>` : ''}`,
+        <p>${population} people live there, ${healthy} of them fed and housed. Homes have ${homes} beds.</p>${short.length ? `<p>Out of ${esc(short.map((g) => GOOD_INFO[g].name.toLowerCase()).join(', '))}.</p>` : ''}`,
             foot: button('approach', 'Approach', 'move', s.near.station === station ? '' : 'go', !ready(s)) +
               button('transfer:colony', 'Colony', 'trade', s.near.station === station ? 'go' : ''),
           };

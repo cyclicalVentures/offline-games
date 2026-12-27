@@ -18,6 +18,15 @@ export const passengers = (v: View, ship: number) =>
   Object.entries(v.colony?.people ?? {}).flatMap(([id, person]) =>
     (person.ship ?? person.berth?.ship) === ship ? [{ id: +id, person }] : []);
 
+/** Show the option only for someone visible outside a wreck or ship. The host checks airlock range. */
+export function outside(v: View) {
+  if (!v.colony) return false;
+  return Object.values(v.colony.people).some((p) =>
+    p.state === 'stranded' && p.place !== 'depot' && 'from' in p.place) ||
+    Object.values(v.colony.strangers).some(({ place }) =>
+      place !== 'depot' && 'from' in place && place.end <= v.tick);
+}
+
 /** The two portions have the same relative weight as health and happiness in a fare. */
 export function quality(health: number | null, happiness: number | null, labels = true) {
   if (health === null || happiness === null) return '';
@@ -41,13 +50,14 @@ export function passengerHud(s: OwnShipView) {
   const life = s.life;
   if (!life?.berths) return '';
   const { taken, berths, health, happiness, air, food, water } = life;
-  const warning = low(s, life).join(', ');
+  const warning = low(s, life);
   const supplies = life.people
-    ? `Air ${air.reserve}s · Food ${duration(food)} · Water ${duration(water)}`
+    ? [['Air', air.reserve + 's'], ['Food', duration(food)], ['Water', duration(water)]]
+      .map(([key, value]) => `${warning.includes(key) ? '!' : ''}${key} ${value}`).join(' · ')
     : life.free + ' reachable';
-  return `<button class="manifest${warning ? ' warn' : ''}" data-do="passengers" aria-label="Passengers · ${taken} of ${berths} berths taken · ${esc(supplies)}${health === null ? '' : ' · Health ' + health + '% · Happiness ' + happiness + '%'}${warning ? ' · Low ' + warning : ''}">
+  return `<button class="manifest${warning.length ? ' warn' : ''}" data-do="passengers" aria-label="Passengers · ${taken} of ${berths} berths taken · ${esc(supplies)}${health === null ? '' : ' · Health ' + health + '% · Happiness ' + happiness + '%'}${warning.length ? ' · Low · ' + warning.join(', ') : ''}">
     ${icon('people')}<span><span class="row"><b>${taken}/${berths}</b>${quality(health, happiness, false)}</span>
-    <small>${esc(warning ? 'Low · ' + warning : supplies)}</small></span></button>`;
+    <small>${esc(supplies)}</small></span></button>`;
 }
 
 export function personRow(id: number, person: PersonView, prefix = '') {
@@ -89,8 +99,9 @@ export function passengerSheet(v: View, ship: number, s: OwnShipView, selected?:
     title: 'Passengers',
     body: `<div class="row"><b>${people} aboard</b><span>${taken}/${berths} berths taken</span></div>
       ${quality(health, happiness)}
-      ${warning ? `<p class="coral">Low supply · ${warning}. Check generators, stocks and bot routes.</p>` : ''}
+      ${warning ? `<b class="coral">Low supply · ${warning}. Check generators, stocks and bot routes.</b>` : ''}
       <small>${free} free berths reachable from an airlock</small>
+      ${outside(v) ? button('rescue:outside', 'Rescue within airlock range', 'people', '', !free) : ''}
       <div class="row">Oxygen output<b>For ${air.people} people</b></div>
       ${people ? `<div class="row">Air reserve<b>${air.reserve}s</b></div>
         <div class="row"><span>Food ≈ ${esc(duration(food))}</span><span>Water ≈ ${esc(duration(water))}</span></div>
@@ -116,7 +127,7 @@ export function livingRoom(v: View, ship: number, m: OwnModuleView) {
   };
   return [
     beds?.map((id, i) => id === null ? `<small>Berth ${i + 1} · Empty</small>` : person(id, `${i + 1} · `)).join(''),
-    making !== undefined && s.life?.berths ? `<b>Supplying air for ${making} people</b>` : '',
+    making !== undefined && s.life?.berths ? `<b>Oxygen output · ${making} of ${MODULES[m.type].air!.people} people</b>` : '',
     opened !== undefined ? `<span>Water in open barrel · ${fmt(opened)}</span>` : '',
     users ? `<div class="row"><b>${users.filter((id) => id !== null).length}/${users.length} in use</b>
       <span>${queue?.length ?? 0} waiting${wait === undefined ? '' : ' · ≈ ' + wait + 's'}</span></div>` : '',

@@ -161,7 +161,7 @@ function ships(v: View, list: Company[]) {
         (s) => `<li>${hull(s.parts)}<b class="cut">${esc(s.name)}</b><small>${plural(rooms(s.parts), 'room')} · ${s.health}% whole${s.project ? `<br>${s.project} of 3 warp rooms` : ''}</small></li>`,
       );
       const gone = (data.tally?.ships ?? []).map(
-        (s) => `<li class="gone">${hull(s.parts)}<b class="cut">${esc(s.name)}</b><small>Lost at ${displayTime(s.tick)}${s.by === null ? '' : `<br>to ${esc(v.corps[s.by].name)}`}</small></li>`,
+        (s) => `<li class="gone">${hull(s.parts)}<b class="cut">${esc(s.name)}</b><small>Lost at ${displayTime(s.tick)}${s.by === null ? '' : `<br>to ${esc(v.corps[s.by]?.name ?? 'Pirates')}`}</small></li>`,
       );
       return `<section><h3>${esc(name)}${own ? '<em>You</em>' : ''}</h3><ul class="fleet">${[...flying, ...gone].join('') || '<li><small>No ship left</small></li>'}</ul>${data.tally ? '' : '<p class="note">Lost ships were not recorded.</p>'}</section>`;
     })
