@@ -260,8 +260,13 @@ export interface Waypoint {
   aim?: number;
   /** While something is in the way: since when, and where the ship was then. */
   held?: { since: Tick; x: number; y: number };
-  /** It has turned round to brake. */
-  braking?: boolean;
+  /**
+   * What it has made up its mind to do on the way to a place: the speed that it wants, and which way it pushes for that. After that
+   * it drifts until it brakes. `go` and `end` are how far beside its nose it pushes for the one and for the other, in heading units.
+   */
+  course?: { x: number; y: number; vx: number; vy: number; to: number; go: number; end: number; braking: boolean };
+  /** Nobody said how it should lie there. The autopilot settles that once nothing lies in between any more. */
+  free?: true;
   /** It is on the last stretch, sliding into place. */
   slide?: boolean;
   /** Where the way bends around solid things, the goal last. */

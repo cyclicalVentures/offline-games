@@ -68,10 +68,10 @@ export function perform(state: State, seat: number, command: Command): Answer {
       if (problem) return no(problem);
       if (distance(0, 0, x, y) > (state.world.reach ?? state.world.radius)) return no('offMap');
       const from = (queue ? hull!.route.at(-1) : undefined) ?? hull!;
-      // For a short hop it is quicker to slide over than to turn first.
-      const way =
-        distance(from.x, from.y, x, y) < SLIDE ? (from.heading ?? hull!.heading) : headingTo(x - from.x, y - from.y);
-      head(hull!, { kind: 'move', x, y, heading: heading ?? way, target: null }, queue);
+      // After a short hop it lies as it did before. After a longer one that nobody gave a heading for, it lies as it comes to rest.
+      const hop = distance(from.x, from.y, x, y) < SLIDE;
+      const way = hop ? (from.heading ?? hull!.heading) : headingTo(x - from.x, y - from.y);
+      head(hull!, { kind: 'move', x, y, heading: heading ?? way, target: null, ...(heading === null && !hop && { free: true as const }) }, queue);
       return done;
     }
     case 'mine': {

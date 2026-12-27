@@ -61,19 +61,30 @@ export function turnTime(angle: number, turn: number): number {
   return push * angle <= most * most ? 2 * Math.sqrt(angle / push) : angle / most + most / push;
 }
 
+/** How far a ship gets in so many seconds without a push, and the speed that it keeps. */
+export function glide(speed: number, seconds: number): { far: number; kept: number } {
+  const steps = Math.max(1, Math.min(12, Math.ceil(seconds / 3)));
+  let kept = speed,
+    far = 0;
+  for (let i = 0; i < steps; i++) {
+    const before = kept;
+    kept /= 1 + (dragAt(kept) * seconds) / steps;
+    far += (((before + kept) / 2) * seconds) / steps;
+  }
+  return { far, kept };
+}
 /** What it takes to turn for so many seconds, gliding on, and only then to brake with this push. */
 export function flipDown(from: number, to: number, push: number, about: number): Stretch {
-  // It loses some speed while it turns.
-  const kept = from / (1 + dragAt(from) * about);
-  const { far, seconds } = slowDown(Math.max(to, kept), to, push);
-  return { far: far + ((from + kept) / 2) * about, seconds: seconds + about };
+  const on = glide(from, about);
+  const { far, seconds } = slowDown(Math.max(to, on.kept), to, push);
+  return { far: far + on.far, seconds: seconds + about };
 }
 /** The highest speed from which it gets down to another one within this far when it has to turn first. */
 export function flipSpeed(far: number, to: number, push: number, about: number): number {
   if (far <= 0) return to;
   let low = to,
-    high = speedFor(far, to, push) * (1 + dragAt(to) * about);
-  for (let i = 0; i < 7; i++) {
+    high = speedFor(far, to, push);
+  for (let i = 0; i < 9; i++) {
     const v = (low + high) / 2;
     if (flipDown(v, to, push, about).far > far) high = v;
     else low = v;
@@ -81,30 +92,42 @@ export function flipSpeed(far: number, to: number, push: number, about: number):
   return low;
 }
 
-/** The way to come to rest that takes less time from a speed: pushing back as it is, or turning right round first. */
-export function stopFrom(speed: number, { ahead, astern, turn }: Pick<Handling, 'ahead' | 'astern' | 'turn'>): Stretch & { flip: boolean } {
-  const direct = slowDown(speed, 0, astern * BRAKING);
-  const about = turnTime(TURN / 2, turn);
-  if (about === Infinity) return { ...direct, flip: false };
+/** What a trip needs to know of a ship. Whoever leaves out the pushes to the sides has none. */
+export type Mover = Pick<Handling, 'ahead' | 'astern' | 'turn'> & Partial<Pick<Handling, 'left' | 'right'>>;
+/** The hardest that it can push any one way, which is how it flies, and what pushes the other way meanwhile. */
+function engines({ ahead, astern, left = 0, right = 0 }: Mover): { main: number; back: number } {
+  const main = Math.max(ahead, astern, left, right);
+  return { main, back: main === ahead ? astern : main === astern ? ahead : main === left ? right : left };
+}
+/**
+ * The way to come to rest that takes less time from a speed: pushing back as it lies, if it has a thruster for that, or turning
+ * right round first and using its strongest push. Null when nothing but drag slows it down.
+ */
+export function stopFrom(speed: number, mover: Mover): (Stretch & { flip: boolean }) | null {
+  const { main, back } = engines(mover);
+  const direct = back > 0 ? { ...slowDown(speed, 0, back * BRAKING), flip: false } : null;
+  const about = turnTime(TURN / 2, mover.turn);
+  if (!main || about === Infinity) return direct;
   // Afterwards it turns back.
-  const flip = flipDown(speed, 0, ahead * BRAKING, about);
+  const flip = { ...flipDown(speed, 0, main * BRAKING, about), flip: true };
   flip.seconds += about;
-  return flip.seconds < direct.seconds ? { ...flip, flip: true } : { ...direct, flip: false };
+  return !direct || flip.seconds < direct.seconds ? flip : direct;
 }
 
 /** Seconds that it takes to come to lie just as it should. */
 const SETTLE = 2;
 /** Seconds to fly this many world units and stop there, with the time to speed up and turn. Null when it cannot fly. */
-export function flightTime(handling: Pick<Handling, 'ahead' | 'astern' | 'turn'>, far: number): number | null {
+export function flightTime(mover: Mover, far: number): number | null {
   if (far <= 0) return 0;
-  const { ahead } = handling;
-  if (!ahead) return null;
+  const { main } = engines(mover);
+  // One that can neither brake nor turn never gets anywhere to stay.
+  if (!main || !stopFrom(1, mover)) return null;
   const whole = (v: number) => {
-    const up = speedUp(v, ahead),
-      down = stopFrom(v, handling);
+    const up = speedUp(v, main),
+      down = stopFrom(v, mover)!;
     return { far: up.far + down.far, seconds: up.seconds + down.seconds + SETTLE };
   };
-  const cruise = topSpeed(ahead) * 0.94;
+  const cruise = topSpeed(main) * 0.94;
   const most = whole(cruise);
   if (most.far <= far) return most.seconds + (far - most.far) / cruise;
   // Too short a way to get that fast.
