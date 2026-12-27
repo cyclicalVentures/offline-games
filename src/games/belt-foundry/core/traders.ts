@@ -1,6 +1,7 @@
 import { GOODS, clamp, exponential, type Good, type Stock } from '../shared';
 import { BATCHES, REFERENCE as reference, bag, indexOf, kindsIn, pour, total, type Bag } from './bag';
 import { cancelOrder, freeCash, freeGoods, freeSpace, newAccount, ordersOf, placeOrder } from './market';
+import { believe, type Heard } from './hearsay';
 import { notify } from './notices';
 import { below, between } from './random';
 import { CONTRACTS, MAKERS, QUANTS } from './rules';
@@ -17,8 +18,11 @@ interface MakerMemory {
    * Only in colony matches.
    */
   steep?: Record<number, number>;
+  /** What it heard of the trades of others since it last looked. Only in colony matches, since 0.23.0. */
+  heard?: Heard[];
 }
 interface QuantMemory {
+  heard?: Heard[];
   /** Slow average of public trade prices. */
   fair: number[];
   seen: number[];
@@ -57,6 +61,7 @@ export function traderAccounts(stations = 1, more: Stock = {}, outside = 0, stee
       spread,
     };
     if (steep) memory.steep = Object.fromEntries(Object.entries(steep).map(([g, k]) => [indexOf[g as Good], k]));
+    if (steep) memory.heard = GOODS.map((): Heard => [0, 0]);
     account.memory = memory;
     return { ...account, name };
   });
@@ -70,6 +75,7 @@ export function traderAccounts(stations = 1, more: Stock = {}, outside = 0, stee
       margin,
       style,
     };
+    if (steep) memory.heard = GOODS.map((): Heard => [0, 0]);
     account.memory = memory;
     return { ...account, name };
   });
@@ -194,6 +200,10 @@ function offer(state: State, owner: number, account: Account, good: number) {
 
 /** Follows prices that other people agreed on, never its own prints. */
 function learn(state: State, account: Account, memory: MakerMemory, good: number) {
+  if (memory.heard) {
+    memory.anchor[good] = Math.round(clamp(believe(memory.anchor[good], memory.heard, good, 0.3), reference[good] / 3, reference[good] * 3));
+    return;
+  }
   let qty = 0,
     cash = 0;
   const own = account.fills.filter((f) => f.good === good && f.tick > memory.seen[good]);
@@ -237,7 +247,8 @@ function worthTo(state: State, { fair, style }: QuantMemory, good: number, news:
 function speculate(state: State, owner: number, account: Account, good: number) {
   const memory = account.memory as QuantMemory;
   const book = state.books[good];
-  for (const [tick, price, qty] of book.trades)
+  if (memory.heard) memory.fair[good] = Math.round(believe(memory.fair[good], memory.heard, good, 0.2));
+  else for (const [tick, price, qty] of book.trades)
     if (tick > memory.seen[good])
       memory.fair[good] = Math.round(
         memory.fair[good] + (price - memory.fair[good]) * Math.min(0.25, qty * 0.02),
