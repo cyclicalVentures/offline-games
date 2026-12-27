@@ -12,6 +12,11 @@ interface MakerMemory {
   target: number[];
   seen: number[];
   spread: number;
+  /**
+   * Goods whose price goes by its stock alone and never by what others paid, and how fast that rises as the stock runs out.
+   * Only in colony matches.
+   */
+  steep?: Record<number, number>;
 }
 interface QuantMemory {
   /** Slow average of public trade prices. */
@@ -35,8 +40,11 @@ export const shareOf = (n: number, good: number, station: number, stations: numb
 const split = (all: Bag, stations: number): Bag[] =>
   Array.from({ length: stations }, (_, station) => all.map((n, good) => shareOf(n, good, station, stations)));
 
-/** `more` is what the makers have together besides what they always have, and `outside` the money of outside buyers. */
-export function traderAccounts(stations = 1, more: Stock = {}, outside = 0): Account[] {
+/**
+ * `more` is what the makers have together besides what they always have, and `outside` the money of outside buyers. For `steep`
+ * see `MakerMemory`.
+ */
+export function traderAccounts(stations = 1, more: Stock = {}, outside = 0, steep?: Stock): Account[] {
   const makers = MAKERS.map(({ name, cash, capacity, stock, spread }, i) => {
     const extra = bag(more).map((n, good) => shareOf(n, good, i, MAKERS.length));
     const goods = pour(bag(stock), extra);
@@ -48,6 +56,7 @@ export function traderAccounts(stations = 1, more: Stock = {}, outside = 0): Acc
       seen: GOODS.map(() => 0),
       spread,
     };
+    if (steep) memory.steep = Object.fromEntries(Object.entries(steep).map(([g, k]) => [indexOf[g as Good], k]));
     account.memory = memory;
     return { ...account, name };
   });
@@ -79,9 +88,9 @@ export function runTraders(state: State) {
   });
 }
 
-/** Marginal value of one more unit when `held` are in stock. */
-export const marginal = (anchor: number, target: number, held: number) =>
-  anchor * clamp(exponential((0.4 * (target - held)) / Math.max(target, 2)), 0.5, 2);
+/** Marginal value of one more unit when `held` are in stock. The last one is worth e to the power of `steep` times the usual. */
+export const marginal = (anchor: number, target: number, held: number, steep = 0.4) =>
+  anchor * clamp(exponential((steep * (target - held)) / Math.max(target, 2)), 0.5, Math.max(2, exponential(steep)));
 
 /**
  * One price per unit, so buying several units and selling them straight back
@@ -101,6 +110,7 @@ export function ladder(
       memory.anchor[good],
       memory.target[good],
       side === 'sell' ? held - i + 0.5 : held + i - 0.5,
+      memory.steep?.[good],
     );
     const price =
       side === 'sell'
@@ -137,7 +147,7 @@ function offer(state: State, owner: number, account: Account, good: number) {
   const memory = account.memory as MakerMemory;
   const target = memory.target[good];
   if (!target) return;
-  learn(state, account, memory, good);
+  if (!memory.steep?.[good]) learn(state, account, memory, good);
   const mine = [...ordersOf(state, owner)].filter((o) => o.good === good);
   const there = account.stock.map((here) => here[good]);
   const held = there.reduce((sum, n) => sum + n, 0);

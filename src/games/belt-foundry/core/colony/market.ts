@@ -2,11 +2,16 @@ import { CREDIT, type Stock } from '../../shared';
 
 /**
  * What the exchanges begin a colony match with on top of what they always have. It is all there is until somebody makes
- * more. The numbers belong to the economy lane.
+ * more. The numbers belong to the economy lane. What they were chosen by is in `docs/belt-foundry/colony-economy.md`.
  */
-export const MARKET: { stock: Stock; outside: number } = {
-  /** Shared between the makers of the market. */
-  stock: { water: 60, food: 60, cultures: 36, lattice: 64 },
+export const MARKET: { stock: Stock; outside: number; steep: Stock } = {
+  /** Shared between the makers of the market. The factories turn much of the ice that is always there into coolant, before anybody needs water. */
+  stock: { food: 240, water: 120, ice: 90, cultures: 36, lattice: 64 },
+  /**
+   * Makers price these by their own stock and by nothing else, so that nobody can drive a price up and sell to them at it.
+   * The last unit costs e to this power times the usual price: four times for food and water, half as much again for the others.
+   */
+  steep: { food: 1.4, water: 1.4, ice: 0.4, cultures: 0.4, lattice: 0.4 },
   /** Money of the outside buyers who post contracts. None is added later, so there are contracts only for as long as it lasts. */
   outside: 9000 * CREDIT,
 };

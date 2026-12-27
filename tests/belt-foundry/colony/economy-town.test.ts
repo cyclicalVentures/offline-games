@@ -67,6 +67,20 @@ describe('the solver', () => {
 
 describe('the plan', () => {
   const offer = (o: Outlook, good: Good) => planFrom(o, 0)!.offers.find((f) => f.good === g[good])!;
+  it('pays more for food and water the sooner they run out, before the last of it is gone', () => {
+    // 40 people drink 20 a minute and 5 farms take 10. They eat 40, and the farms grow 20 of that.
+    const water = [8, 7, 5, 3, 1, 0].map((minutes) => offer(outlook({ goods: { food: 400, water: 30 * minutes } }), 'water'));
+    const parts = water.map((o) => o.tiers[0][0] / o.base);
+    for (const [i, least] of [1.3, 2, 3, 4.5, 4.5].entries()) expect(parts[i + 1]).toBeGreaterThanOrEqual(least);
+    expect(parts[0]).toBeLessThan(2);
+    // And not only for a few: everything that is missing for eight minutes is worth a trip.
+    const [empty] = water.slice(-1);
+    expect(empty.tiers.filter(([price]) => price >= 1.3 * empty.base).reduce((n, [, qty]) => n + qty, 0)).toBeGreaterThanOrEqual(240);
+    for (const { tiers } of water) tiers.forEach(([price], i) => i && expect(price).toBeLessThan(tiers[i - 1][0]));
+    // Without water the farms grow nothing, so it needs twice as much food.
+    const [wet, dry] = [300, 0].map((n) => offer(outlook({ goods: { food: 100, water: n } }), 'food').tiers.filter(([price]) => price >= 2 * usual(FOOD)).reduce((n, [, qty]) => n + qty, 0));
+    expect(dry).toBeGreaterThan(wet);
+  });
   it('pays more for what is missing to a recipe, and nothing for a heap of it', () => {
     const missing = outlook({ goods: { ...{ food: 100, water: 150, steel: 200, wire: 200, wafer: 160, control: 40, carbon: 200, polymer: 60 }, stellium: 0 } });
     const [most] = offer(missing, 'stellium').tiers[0];

@@ -1,18 +1,23 @@
 /**
- * tsx tests/belt-foundry/colony/economy-trip.ts ship=express|liner|garden|freighter seed=11 begin=14 end=50 json=file look=30 market=240
+ * tsx tests/belt-foundry/colony/economy-trip.ts ship=express|liner|brewer|garden|freighter seed=11 begin=14 end=50 json=file look=30 market=240 settlers=70 energy=1
  *
  * One company with one ship and real money, trip after trip, as a player could do it. Nothing is filled or put aboard by hand:
  * supplies and cargo are bought at the exchange, bots carry them aboard and fill the rooms for people, the passengers are those who came to
  * the exchange by themselves, the ship flies, the colony pays, and pirates come when they come. Only three things are made up:
  * the ship and `cash` credits are given to the company at the start, and a script gives the orders. No other company takes part.
- * It takes no more people aboard than the food and the water will do for. `liner` buys all of that. `garden` is a liner that
- * buys ice, makes water of it and grows its food aboard. `market` tries another amount of food and of water at the exchanges.
+ * It takes no more people aboard than the food and the water will do for. `liner` buys all of that. `brewer`
+ * makes the water out of ice in a Fabricator I. `garden` does that too and grows its food aboard. `market` tries another amount of food and of water at the exchanges.
+ * With `energy` it says what the ship uses on the way there and back. The factories are left out of the match for that, because everybody's
+ * energy is counted together.
+ * With `settlers` so many people live in the colony when the ship begins. Those are made up too: nobody brought them.
  */
 import { appendFileSync } from 'node:fs';
 import { CELL, GOODS, GOOD_INFO, MODULES, POINT, bomOf, handlingOf, inspect, stackSize, type Good, type ModuleType, type Placed, type Stock } from '../../../src/games/belt-foundry/shared';
 import { problems, tallyProblems } from '../../../src/games/belt-foundry/core/audit';
 import { BINS } from '../../../src/games/belt-foundry/core/bag';
 import { MARKET } from '../../../src/games/belt-foundry/core/colony/market';
+import { moveIn } from '../../../src/games/belt-foundry/core/colony/economy/growth';
+import { WHOLE } from '../../../src/games/belt-foundry/core/colony/economy/numbers';
 import { quotesOf } from '../../../src/games/belt-foundry/core/colony/town';
 import { peopleOn } from '../../../src/games/belt-foundry/core/colony/people';
 import { cancelOrder, freeCash, freeGoods, freeSpace, placeOrder } from '../../../src/games/belt-foundry/core/market';
@@ -24,7 +29,7 @@ import { colonyMatch } from './fixture';
 import { shipAt } from './people-ships';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.split('=')));
-const { ship: which = 'express', seed = '11', begin = '14', end = '50', cash: given = '15000', json = '', look = '', market = '' } = args;
+const { ship: which = 'express', seed = '11', begin = '14', end = '50', cash: given = '15000', json = '', look = '', market = '', settlers = '0', energy = '' } = args;
 
 // --- The ships ---
 
@@ -68,10 +73,24 @@ const SHIPS: Record<string, { modules: Placed[]; beds: number; supplies: Stock; 
     beds: 20,
     supplies: { food: 250, water: 220 },
   },
-  garden: {
+  brewer: {
     modules: [
       ...ship(
         ['quarters', 'quarters', ...times(8, 'cabin'), 'largeStorage'],
+        ['reactor', 'reactor', 'reactor', 'bigOxygen', 'bigOxygen', 'cafeteria', 'bathroom', 'bathroom', 'command', 'recHall'],
+        [-3, -2, 2, 3].map((y) => put('thruster', -3, y, 2)),
+      ),
+      ...hall(0, 21, -3),
+      ...row([...times(2, 'cabin'), 'fab1', ...times(4, 'largeStorage')], false).map((room) => ({ ...room, y: room.y - 3 })),
+    ],
+    beds: 20,
+    supplies: { food: 240, ice: 48 },
+    needs: { food: 230, water: 180 },
+  },
+  garden: {
+    modules: [
+      ...ship(
+        [...times(3, 'quarters'), ...times(8, 'cabin')],
         [...times(3, 'reactor'), 'bigOxygen', 'bigOxygen', 'cafeteria', 'bathroom', 'bathroom', 'command', 'recHall'],
         [-3, -2, 2, 3].map((y) => put('thruster', -3, y, 2)),
       ),
@@ -79,9 +98,9 @@ const SHIPS: Record<string, { modules: Placed[]; beds: number; supplies: Stock; 
       ...row([...times(2, 'cabin'), 'reactor', 'fab1', ...times(3, 'greenhouse'), ...times(2, 'largeStorage')], false).map((room) => ({ ...room, y: room.y - 3 })),
     ],
     beds: 20,
-    supplies: { ice: 60 },
-    // The greenhouses make 12 food a minute on the way, and the fabricator water as long as there is ice.
-    needs: { food: 120, water: 100 },
+    supplies: { ice: 65 },
+    // The greenhouses make 12 food a minute on the way, and need water for it. With only 20 bots people starve beside full storage rooms.
+    needs: { food: 90, water: 240 },
   },
   freighter: {
     modules: ship(['quarters', 'quarters', 'command', ...times(2, 'largeStorage')], ['reactor', 'reactor', 'reactor', ...times(3, 'largeStorage')], [put('mediumThruster', -4, -3, 2), put('mediumThruster', -4, 1, 2)]),
@@ -118,7 +137,7 @@ state.ledger.cashIn += Number(given) * 100;
 const parts = modules.reduce((sum, { type }) => sum + Object.entries(bomOf(type, state.project)).reduce((n, [good, k]) => n + k! * GOOD_INFO[good as Good].reference, 0), 0);
 const slots = hull.parts.reduce((n, p) => n + (p.store?.length ?? 0), 0);
 
-const minutes = (from: number) => +((state.tick - from) / 600).toFixed(1);
+const minutes = (from: number) => +((state.tick - from) / 600).toFixed(2);
 /** Runs until something is so. False if it took too long, or the ship is gone. */
 function until(so: () => boolean, most: number): boolean {
   const from = state.tick;
@@ -148,6 +167,8 @@ function stock(want: Stock, dearest: (good: Good) => number, most: number): { fu
   const goods = Object.entries(want) as [Good, number][];
   const have = (good: Good) => inStores(good) + inBins(good) + inHands(good);
   let next = 0;
+  /** When it last ordered some. What lies at the other exchange takes a while to come. */
+  const asked: Partial<Record<Good, number>> = {};
   const full = until(() => {
     if (state.tick >= next) {
       next = state.tick + 20;
@@ -155,7 +176,8 @@ function stock(want: Stock, dearest: (good: Good) => number, most: number): { fu
         const lacks = n - have(good) - me.stock.reduce((sum, here) => sum + here[at(good)], 0);
         const limit = dearest(good);
         const qty = Math.min(lacks, freeSpace(state, 0), Math.floor(freeCash(me) / limit));
-        if (qty > 0 && !me.incoming) {
+        if (qty > 0 && (!me.incoming || state.tick - (asked[good] ?? -1200) >= 1200)) {
+          asked[good] = state.tick;
           const placed = placeOrder(state, 0, { kind: 'limit', side: 'buy', good: at(good), station: HOME, qty, limit, stop: null, maxSpend: null });
           if (placed.ok) cancelOrder(state, 0, placed.order.id);
         }
@@ -179,7 +201,8 @@ function cargo(free: number): { want: Stock; pays: Partial<Record<Good, number>>
       // Only what lies here already. The rest would come with a freighter after the ship has left.
       const here = state.books[at(good)].asks.filter((o) => o.station === HOME && o.limit! <= mean * 0.85);
       const lies = here.reduce((n, o) => n + o.qty, 0);
-      const all = Math.min(wanted, lies);
+      // The makers show only some of what they have, and offer more once that is sold.
+      const all = Math.min(wanted, lies * 3);
       const ask = here[0]?.limit ?? Infinity;
       return { good, all, mean, gain: (mean - ask) * stackSize(good) };
     })
@@ -219,6 +242,9 @@ const settled = (most: number) => {
 const tally = colony.people.tallies[0];
 const books = colony.town.dealings[0];
 const rows: Record<string, unknown>[] = [];
+const lies = (good: string) => state.accounts[colony.town.account].stock[colony.station][at(good)];
+/** What the colony pays for the next unit, in credits. */
+const bid = (good: Good) => (quotesOf(state, colony).bids[good]?.[0]?.[0] ?? 0) / 100;
 /** The lowest that any need, the health and the mood of anybody aboard has been. */
 let worst: Record<string, number> = {};
 let empty = 0;
@@ -239,19 +265,23 @@ if (look)
   });
 console.log(`${which}: weight ${Math.round(handlingOf(modules, 0).mass)}, parts ${cr(parts)} cr, ${beds} beds, ${slots} slots, ${state.corps[0].bots.filter((b) => b.home === hull.id).length} bots, given ${given} cr`);
 const cash0 = me.cash;
-for (const part of hull.parts) if (part.fab) order({ type: 'setRecipe', ship: hull.id, module: part.id, good: 'water', limit: needs.water! + 40 });
+if (energy) state.firms = [];
+for (let i = 0; i < Number(settlers); i++) moveIn(colony.town, WHOLE);
+for (const part of hull.parts) if (part.fab) order({ type: 'setRecipe', ship: hull.id, module: part.id, good: 'water', limit: which === 'garden' ? 50 : 120 });
 while (state.tick < (Number(end) - 4) * 600 && !state.result && state.hulls.includes(hull)) {
   const from = state.tick,
     money = me.cash,
     old = { fares: tally.fares, earned: books.earned, paid: books.paid, delivered: tally.delivered, dead: tally.dead, boarded: tally.boarded, sold: [...books.sold], parts: hull.parts.length };
   worst = {};
   empty = 0;
-  const provisions = stock(supplies, (good) => GOOD_INFO[good].reference * 3, 3600);
+  const provisions = stock(supplies, (good) => GOOD_INFO[good].reference * 5, 3600);
   const used = brews ? 30 : Object.entries(supplies).reduce((n, [good, k]) => n + Math.ceil(k! / stackSize(good as Good)), 0);
   const { want, pays } = cargo(slots - used - (beds > 4 ? 2 : 1));
   const freight = stock(want, (good) => pays[good]!, 1200);
-  const share = () => Math.min(1, ...Object.entries(needs).map(([good, n]) => (inStores(good) + inBins(good)) / n!));
-  if (brews) until(() => share() === 1, 9000);
+  // Four barrels come out of one ice.
+  const has = (good: string) => inStores(good) + inBins(good) + inHands(good) + (brews && good === 'water' ? 4 * inStores('ice') : 0);
+  const share = () => Math.min(1, ...Object.entries(needs).map(([good, n]) => has(good) / n!));
+  if (brews) until(() => share() === 1 && inStores('water') >= 40, 6000);
   settled(300);
   const loaded = minutes(from);
   // Bots fill the rooms for people out of the storage rooms.
@@ -266,18 +296,21 @@ while (state.tick < (Number(end) - 4) * 600 && !state.result && state.hulls.incl
   const left = minutes(from);
   const got = tally.boarded - old.boarded;
   order({ type: 'visitDepot', ship: hull.id, station: colony.station, queue: false });
-  const flight = state.tick;
+  const flight = state.tick,
+    full = state.ledger.energyUsed;
   const paid = me.cash;
   ahead();
   const before = paid - me.cash;
   if (!until(near(colony.station), 12_000)) console.log('did not get there');
-  const there = minutes(flight);
+  const there = minutes(flight),
+    usedThere = state.ledger.energyUsed - full;
   const arrived = state.tick;
   const quotes = quotesOf(state, colony);
+  const found = `food ${lies('food')}, water ${lies('water')}, bids ${bid('food')} and ${bid('water')}, strength ${Math.round(colony.town.strength / 100)}%`;
   if (tally.boarded > tally.delivered + tally.dead) order({ type: 'disembark', ship: hull.id, people: null, least: null });
   for (const good of Object.keys(quotes.bids) as Good[]) {
     // What is left of the supplies is sold as well. Nobody is aboard on the way back. Only what was grown is kept for the next trip.
-    const n = inStores(good) - (brews ? (needs[good] ?? supplies[good] ?? 0) : good === 'water' && beds ? 10 : 0);
+    const n = inStores(good) - (brews ? (good === 'water' ? 60 : (needs[good] ?? supplies[good] ?? 0)) : good === 'water' && beds ? 10 : 0);
     if (n > 0) order({ type: 'deal', ship: hull.id, side: 'sell', good, qty: n, limit: Math.max(1, Math.round(GOOD_INFO[good].reference * 0.7)) });
   }
   until(() => tally.delivered + tally.dead >= tally.boarded, 1800);
@@ -290,9 +323,12 @@ while (state.tick < (Number(end) - 4) * 600 && !state.result && state.hulls.incl
   if (state.corps[0].transfers.length) settled(900);
   const stay = minutes(arrived);
   order({ type: 'visitDepot', ship: hull.id, station: HOME, queue: false });
-  const homeward = state.tick;
+  const homeward = state.tick,
+    rest = state.ledger.energyUsed;
   until(near(HOME), 12_000);
-  const back = minutes(homeward);
+  const back = minutes(homeward),
+    usedBack = state.ledger.energyUsed - rest;
+  const atHome = me.cash;
   for (const good of ['lattice', 'cultures'] as const) {
     const n = inStores(good);
     if (n && order({ type: 'transfer', from: hull.id, to: 'depot', goods: { [good]: n } })) settled(300);
@@ -320,14 +356,18 @@ while (state.tick < (Number(end) - 4) * 600 && !state.result && state.hulls.incl
     sold: cr(books.earned - old.earned),
     units: GOODS.flatMap((good, g) => (books.sold[g] > old.sold[g] ? [`${books.sold[g] - old.sold[g]} ${good}`] : [])).join(' '),
     'bought there': cr(books.paid - old.paid),
+    'brought home for': cr(me.cash - atHome),
+    ...(energy ? { 'energy there': Math.round(usedThere), 'energy back': Math.round(usedBack) } : {}),
+    seconds: `${Math.round(there * 60)} there, ${Math.round(back * 60)} back`,
     left: `${GOODS.filter((good) => inStores(good)).map((good) => inStores(good) + ' ' + good).join(' ')}`,
     'more cash': cr(me.cash - money),
     'a minute': Math.round(cr(me.cash - money) / took),
     'rooms ready': ready,
     'seconds with an empty bin': empty,
     'lowest needs': Object.entries(worst).map(([k, v]) => `${k} ${v}`).join(' '),
+    'found there': found,
     'rooms lost': old.parts - hull.parts.length,
-    town: `${colony.town.people} settlers, food ${me && state.accounts[colony.town.account].stock[colony.station][at('food')]}, strength ${Math.round(colony.town.strength / 100)}%`,
+    town: `${colony.town.people} settlers, food ${lies('food')}, water ${lies('water')}, bids ${bid('food')} and ${bid('water')}, strength ${Math.round(colony.town.strength / 100)}%`,
   };
   rows.push(line);
   console.log(JSON.stringify(line));
@@ -335,4 +375,4 @@ while (state.tick < (Number(end) - 4) * 600 && !state.result && state.hulls.incl
 const long = (state.tick - Number(begin) * 600) / 600;
 const end0 = { trips: rows.length, minutes: +long.toFixed(1), cash: cr(me.cash - cash0), 'a minute': Math.round(cr(me.cash - cash0) / long), parts: cr(parts), 'ship still there': state.hulls.includes(hull), refused, faults: wrong, seconds: Math.round((Date.now() - began) / 1000) };
 console.log('all', JSON.stringify(end0));
-if (json) appendFileSync(json, JSON.stringify({ which, seed, market, rows, ...end0 }) + '\n');
+if (json) appendFileSync(json, JSON.stringify({ which, seed, market, settlers, rows, ...end0 }) + '\n');

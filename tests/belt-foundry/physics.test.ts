@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CELL, TURN, distance, dragAt, toHull, toWorld } from '../../src/games/belt-foundry/shared';
 import { below, streamSeed } from '../../src/games/belt-foundry/core/random';
 import { isRock, shapeOf } from '../../src/games/belt-foundry/core/physics';
@@ -7,6 +7,9 @@ import type { Body, Hull, Rock, State } from '../../src/games/belt-foundry/core/
 import { oreIn } from '../../src/games/belt-foundry/core/rocks';
 import { pour } from '../../src/games/belt-foundry/core/bag';
 import { Scene } from './scene';
+
+// These take 3 to 7 seconds on a busy computer.
+vi.setConfig({ testTimeout: 60_000 });
 
 const bodies = (state: State): Body[] => [...state.hulls.filter((h) => h.parts.length), ...state.rocks];
 /** How deep the middle of any edge cell of one body lies inside another, in cells. */

@@ -6,36 +6,46 @@ import { EXPORTS, FARM, FOOD, IMPORTS, NEEDS, PLAN, WATER } from './numbers';
 import { bestPrice } from './response';
 import { Tableau } from './simplex';
 
-/** What somebody has to be offered at least to bring food and water, as a part of what it costs. */
-const SURE = 1.3;
+/**
+ * What somebody is offered at least to bring food and water, as a part of what it costs: the more, the sooner it runs out. A ship is on
+ * its way for a few minutes, so whoever waits for the last barrel to be empty calls too late.
+ */
+const SURE: readonly (readonly [minutes: number, part: number])[] = [[2, 4.5], [4, 3], [6, 2], [PLAN.reserve, 1.3]];
 /**
  * Food and water for the next minutes come before everything else, also when the plan would rather put its last money into
- * something that brings more. So there is always a fair price for what is missing of them.
+ * something that brings more, or counts on others to bring it at the usual price.
  */
 function atLeast({ stock, base, people, coming, farms }: Outlook, good: number, tiers: PriceTier[]): PriceTier[] {
   if (good !== FOOD && good !== WATER) return tiers;
   const all = people + coming;
-  const each = good === FOOD ? all * NEEDS.food - farms * FARM.food : all * NEEDS.water + farms * FARM.water;
-  const missing = Math.ceil(PLAN.reserve * each) - stock[good];
-  if (missing <= 0) return tiers;
+  const thirst = all * NEEDS.water + farms * FARM.water;
+  // Farms without water grow nothing.
+  const watered = Math.min(1, stock[WATER] / Math.max(1, PLAN.reserve * thirst));
+  const each = good === FOOD ? all * NEEDS.food - farms * FARM.food * watered : thirst;
   const step = priceStep(good);
-  const price = Math.ceil((base[good] * SURE) / step) * step;
-  const better = tiers.filter(([p]) => p > price);
-  const have = better.reduce((sum, [, n]) => sum + n, 0);
-  const rest = Math.max(0, missing - have);
-  let skip = rest;
-  const later = tiers.filter(([p]) => p <= price).flatMap(([p, n]): PriceTier[] => {
-    const gone = Math.min(skip, n);
-    skip -= gone;
-    return n > gone ? [[p, n - gone]] : [];
-  });
-  const merged: PriceTier[] = [];
-  for (const [p, n] of [...better, ...(rest ? [[price, rest] as PriceTier] : []), ...later]) {
-    const last = merged.at(-1);
-    if (last?.[0] === p) last[1] += n;
-    else merged.push([p, n]);
+  const floor: PriceTier[] = [];
+  let from = stock[good];
+  for (const [minutes, part] of SURE) {
+    const to = Math.ceil(minutes * each);
+    if (to <= from) continue;
+    floor.push([Math.ceil((base[good] * part) / step) * step, to - from]);
+    from = to;
   }
-  return merged;
+  return best(tiers, floor);
+}
+/** The better of two offers for each unit. Both begin with their best price. */
+function best(a: readonly PriceTier[], b: readonly PriceTier[]): PriceTier[] {
+  const out: PriceTier[] = [];
+  const lists = [a, b].map((tiers) => tiers.map(([p, n]): PriceTier => [p, n]));
+  while (lists.some((l) => l.length)) {
+    const price = Math.max(...lists.map((l) => l[0]?.[0] ?? 0));
+    const n = Math.min(...lists.flatMap((l) => (l.length ? [l[0][1]] : [])));
+    const last = out.at(-1);
+    if (last?.[0] === price) last[1] += n;
+    else out.push([price, n]);
+    for (const l of lists) if (l.length && !(l[0][1] -= n)) l.shift();
+  }
+  return out;
 }
 
 /**
@@ -68,11 +78,11 @@ export function planFrom(outlook: Outlook, tick: number): Plan | null {
       given = 0;
     for (const [units, value] of parts) {
       sum += units;
-      const best = bestPrice(outlook.learned, good, (value / cash) * 100, base);
-      if (best === null) break;
+      const fair = bestPrice(outlook.learned, good, (value / cash) * 100, base);
+      if (fair === null) break;
       const n = Math.floor(sum + 1e-6) - given;
       if (n <= 0) continue;
-      let price = side === 'buy' ? Math.floor(best / step(good)) * step(good) : Math.ceil(best / step(good)) * step(good);
+      let price = side === 'buy' ? Math.floor(fair / step(good)) * step(good) : Math.ceil(fair / step(good)) * step(good);
       const last = tiers.at(-1);
       if (last) price = side === 'buy' ? Math.min(price, last[0]) : Math.max(price, last[0]);
       if (price <= 0) break;
