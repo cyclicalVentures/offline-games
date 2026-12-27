@@ -1,4 +1,4 @@
-import { MODULES, addStock, flightTime, type Good, type ModuleDef, type ModuleType, type Stock } from '../../shared';
+import { MODULES, addStock, flightTime, type Good, type ModuleDef, type ModuleType, type RockView, type Stock } from '../../shared';
 import { far, type Survey } from './survey';
 
 /** Rooms without which no ship runs. */
@@ -9,6 +9,14 @@ const VITAL: [ModuleType, (d: ModuleDef, type: ModuleType) => unknown][] = [
 ];
 /** Seconds that it flies for one, at most. */
 const TRIP = 60;
+
+/** Parts it must keep aboard until its bot reaches this wreck. */
+export function claimCost(wreck: NonNullable<RockView['ship']>): Stock {
+  const bill: Stock = {};
+  for (const [type, is] of VITAL) if (!wreck.rooms.some((r) => is(MODULES[r.type], r.type))) addStock(bill, MODULES[type].bom);
+  for (const g of Object.keys(bill) as Good[]) bill[g] = Math.max(0, bill[g]! - (wreck.cargo[g] ?? 0));
+  return bill;
+}
 
 /**
  * A wreck in sight that is worth taking over: an armed ship that can fly, as its second one, and near. It has to have
@@ -23,10 +31,8 @@ export function recover({ view, mind, ship, guard, site }: Survey): number | nul
     if (!wreck || (mind.skip[Number(key)] ?? 0) > view.tick) continue;
     const has = (is: (d: ModuleDef, type: ModuleType) => unknown) => wreck.rooms.some((r) => is(MODULES[r.type], r.type));
     if (!has((d) => d.thrust) || !has((d) => d.weapon)) continue;
-    const bill: Stock = {};
-    for (const [type, is] of VITAL) if (!has(is)) addStock(bill, MODULES[type].bom);
-    const short = (Object.entries(bill) as [Good, number][]).some(
-      ([g, n]) => (ship.cargo.stock[g] ?? 0) - (ship.cargo.held[g] ?? 0) + (wreck.cargo[g] ?? 0) < n,
+    const short = (Object.entries(claimCost(wreck)) as [Good, number][]).some(
+      ([g, n]) => (ship.cargo.stock[g] ?? 0) - (ship.cargo.held[g] ?? 0) < n,
     );
     const trip = flightTime(ship.handling, far(ship, rock)) ?? Infinity;
     if (short || trip >= least) continue;

@@ -24,6 +24,7 @@ import {
   type Stock,
 } from '../../shared';
 import { designOf, withStep } from './growth';
+import { claimCost } from './recover';
 import { bills, canWait, type Survey } from './survey';
 
 /** Stance and collecting, once. */
@@ -193,7 +194,9 @@ export function build({ view, ship, id, plan, fit, steps, last, mind }: Survey):
   if (rest.length < now.length && inspect(rest, view.project).buildable) return [{ type: 'refit', ship: id, modules: rest }];
   // As many steps as there are materials for.
   const more: Placed[] = [];
-  const bill: Stock = {};
+  // Travel can issue a claim in this very decision. Once claimed, the foundation heads the list of steps.
+  const wreck = mind.errand.kind === 'claim' && view.rocks[mind.errand.target]?.ship;
+  const bill: Stock = wreck ? claimCost(wreck) : {};
   for (const next of steps) {
     if (!next.step.modules.length || !affords(ship, addStock(bill, next.bill))) break;
     more.push(...next.step.modules);
