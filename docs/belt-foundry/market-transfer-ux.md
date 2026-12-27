@@ -19,6 +19,14 @@ Both trips start on the map with the starter ship stopped in reach of Depot 1. T
 * Previously each resource needed selection, Max and Send after opening Transfer. In Colony each selection took two taps. Now open Transfer, tap Bulk, check three rows and tap Transfer. Scrolling may still be needed on short phones.
 * The baseline used mobile Chromium on the parent commit. The revised flows use Chromium and WebKit with touch input, including 844 × 390 with a 47 px inset and 568 × 320. These are browser emulations.
 
+## Live liquidation estimates
+
+From the map, tap Resources once for the whole inventory. A second tap on a resource shows what can sell at the depots now, how much nearby cargo fits and what the free stock could bring after all deliveries. Each resource uses the same available depot space for its own scenario. The total assumes successive deliveries and adds the potential proceeds to cash, including any cash held for bids. Neither screen sends a command.
+
+Owned includes held stock, freight, goods on bots and machine contents. Free excludes those commitments. Sell now counts free exchange stock only. The ticket uses the selected station, ship, order size and limit. Its after-delivery figure includes only cargo that fits and is in reach. The Resources estimate also values remote cargo if delivered. Prices and availability can change before a sale.
+
+Sellers take resting bids across both depots in price and time order. Each tier pays its actual price in integer cents with no fee. The sweep stops at the player's own bid, just like a real sale. The host supplies extra depth when the ten public levels would truncate owned stock, or a shorter book if a personal bid is in the way. It sends only aggregate prices and amounts. The client caches the sweep per resource until the relevant quantities, space, order availability or bids change.
+
 ## How cargo moves
 
 * Sell uses unreserved units already at the selected depot first. If more are needed, pick one in-range ship for the remainder. The preview shows the quantities and current book. An out-of-range plan stays local. Only an explicit flight control can order a ship to move.
@@ -33,7 +41,7 @@ Each player has **2,000 spaces shared across exchange depots**. The goods stay a
 
 This is the full allowance from the start. The old 400, 600, 1,000 and 1,800 unit tiers rise to 2,000 without charging or refunding materials. Old expansion requests cannot add another tier. Neutral market makers, firms, institutions and the settlement keep their own capacities. The save upgrade preserves the stock, order holds, outstanding freight, credits and ledger of the saved checkpoint.
 
-This branch uses command contract 15 and save rules 15.32. Older hosts cannot safely handle the new transfer holds. Once saved by this build, a match requires a compatible build. The existing recovery rule for a changed rules version still applies. An interrupted old game with a journal after its last full checkpoint resumes from that checkpoint. Save and close normally before changing builds.
+This branch uses command contract 16 and save rules 15.32. Older hosts cannot safely handle the new transfer holds. Once saved by this build, a match requires a compatible build. The existing recovery rule for a changed rules version still applies. An interrupted old game with a journal after its last full checkpoint resumes from that checkpoint. Save and close normally before changing builds.
 
 ## Buy & load proposal only
 
@@ -51,7 +59,7 @@ Run one process at a time from the repository root, with the existing dependenci
 ```sh
 GOMAXPROCS=1 node_modules/.bin/tsc --noEmit --singleThreaded
 GOMAXPROCS=1 npm test -- --maxWorkers=1 --testTimeout=60000 \
-  tests/belt-foundry/{delivery,stations,market,capacity,crew,core,refit,tally,authority,wire,storage,storage-rooms,older-save,freight,airlocks}.test.ts \
+  tests/belt-foundry/{delivery,liquidation,stations,market,capacity,crew,core,refit,tally,authority,wire,storage,storage-rooms,older-save,freight,airlocks}.test.ts \
   tests/belt-foundry/colony/{storage,foundation,goods-lift,goods-bins,economy-crew,economy-deals,economy-saves,economy-makers,people-rooms}.test.ts \
   tests/belt-foundry-ui-{stations,expedition,goods}.test.ts tests/belt-foundry-controls.test.ts
 GOMAXPROCS=1 node_modules/.bin/tsx scripts/e2e-belt-foundry-delivery.ts

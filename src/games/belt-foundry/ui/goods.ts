@@ -20,6 +20,7 @@ import {
   units,
   usedDepot,
   quote,
+  sellBook,
   quoteStock,
   type BookView,
   type Good,
@@ -34,6 +35,7 @@ import {
 import { badge, stockKinds } from './atlas';
 import { distance } from './gestures';
 import { button, esc, fmt, icon, tool } from './icons';
+import { Liquidation, valueDetail, valueList } from './liquidation';
 import { cells } from './inspection';
 import { contents, oneBook } from './presentation';
 import { exchangesOf, stationName, stationNear } from './station';
@@ -150,9 +152,9 @@ export const groupsIn = (mode: GameMode): readonly Group[] => [
   { name: 'Made by the colony', goods: goodsIn(mode).filter((g) => g in COLONY_RECIPES) },
 ].filter(({ goods }) => goods.length);
 export const GROUPS = groupsIn('warp');
-/** Every good there is, always in the same place. What the player has none of is grey, and can still be opened. */
-export function goodsList(v: View, open?: Good) {
-  return groupsIn(v.mode).map(
+/** Goods already shown in the live inventory table need no second button in the catalogue. */
+export function goodsList(v: View, open?: Good, listed?: ReadonlyMap<Good, unknown>) {
+  return groupsIn(v.mode).map(({ name, goods }) => ({ name, goods: goods.filter((g) => !listed?.has(g)) })).filter(({ goods }) => goods.length).map(
     ({ name, goods }) =>
       `<h3>${name}</h3><div class="goods">${goods
         .map((g) => {
@@ -253,20 +255,22 @@ export function inventory(
   v: View,
   g: Good,
   { craft, opened, from, map, station = stationNear(v) }: { craft: number; opened: boolean; from?: { x: number; y: number }; map: boolean; station?: number },
+  valuation = new Liquidation(),
 ) {
-  const n = v.me.owned[g] ?? 0;
+  const estimate = valuation.estimate(v);
+  const n = estimate?.rows.get(g)?.owned ?? v.me.owned[g] ?? 0;
   const { depot } = v.me,
     book = oneBook(v.market[g]);
   const price = (word: string, rows: BookView['asks']) => {
     return rows.length ? ` · ${word} ${fmt(rows[0][0] / CREDIT)}` : '';
   };
   return `<section class="exchange inventory ${opened ? 'focused' : ''}" data-key="inventory">
-    <section class="listing"><div class="scroll stack">${goodsList(v, g)}
-      <small>${v.practice ? 'Everything free to use on your ship and with your bots.' : 'Everything free to use on your ships, in the depot and with your bots.'}</small></div>
+    <section class="listing"><div class="scroll stack">${estimate ? valueList(estimate, g) : ''}${goodsList(v, g, estimate?.rows)}
+      ${estimate ? '' : `<small>${v.practice ? 'Everything free to use on your ship and with your bots.' : 'Everything free to use on your ships, in the depot and with your bots.'}</small>`}</div>
       ${v.practice || !map ? '' : `<div class="actions">${button('depot', `${stationName(v, station)} · ${fmt(usedDepot(depot) - depot.incoming)}/${fmt(depot.capacity)} stored${from ? ' · ' + cells(distance(from, v.map.stations[station])) + ' away' : ''}`, 'depot')}</div>`}</section>
     <section class="detail" data-key="${g}"><div class="row trade-head"><div class="line"><span class="list-back">${tool('list', 'All resources', 'back')}</span>${badge(g)}<h3>${esc(GOOD_INFO[g].name)}</h3></div><b class="${n ? '' : 'sub'}">${n ? 'You have ' + n : 'You have none'}</b></div>
-      <div class="scroll stack">${goodPage(v, g, craft, from, map)}</div>
-      ${v.practice ? '' : `<div class="actions">${button('exchange:' + g, 'Market' + price('buy', book.asks) + price('sell', book.bids), 'trade', 'go')}</div>`}</section></section>`;
+      <div class="scroll stack">${estimate ? valueDetail(estimate, g) : ''}${goodPage(v, g, craft, from, map)}</div>
+      ${v.practice ? '' : `<div class="actions">${button('exchange:' + g, 'Market' + price('buy', book.asks) + price('sell', sellBook(v, g).bids), 'trade', 'go')}</div>`}</section></section>`;
 }
 
 /** Where goods come from that no fabricator makes. */

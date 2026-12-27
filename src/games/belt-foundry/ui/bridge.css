@@ -609,6 +609,9 @@
   }
 }
 @media (max-width: 620px) {
+  .bf .console .orders > button:not([title], .systems) {
+    padding-inline: 2px;
+  }
   .bf .console .orders:not(.collapsed) {
     max-width: calc(100% - var(--leftPad) - var(--rightPad));
     overflow: auto;
@@ -645,7 +648,7 @@
     display: none;
   }
   .bf .console.inspecting .orders {
-    visibility: hidden;
+    display: none;
   }
 }
 .bf.keyboard .console .sheet {
@@ -823,6 +826,40 @@
 .bf .inventory .listing > .actions button,
 .bf .inventory .detail > .actions button {
   width: 100%;
+}
+.bf .valuation {
+  display: grid;
+  gap: 3px;
+  font-size: var(--size-meta);
+  font-variant-numeric: tabular-nums;
+}
+.bf .valuation > .row:first-child {
+  font-size: var(--size-section);
+}
+.bf .valuation .value-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(47px, 14%) repeat(3, minmax(35px, 11%)) 21%;
+  align-items: center;
+  gap: 1px;
+  width: 100%;
+  padding: 3px;
+  text-align: right;
+  font-size: var(--size-meta);
+  overflow-wrap: anywhere;
+}
+.bf .value-row > :first-child {
+  text-align: left;
+  min-width: 0;
+  gap: 4px;
+}
+.bf .valuation div.value-row {
+  color: var(--sub);
+  margin-top: 3px;
+  overflow-wrap: normal;
+}
+.bf .value-detail {
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--edge);
 }
 .bf .where {
   display: flex;

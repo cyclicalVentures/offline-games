@@ -20,7 +20,7 @@ export function sweep(item: Instrument, buy: boolean, qty: number, budget: numbe
     worst: (q.worst ?? 0) / CREDIT,
     avg: q.filled ? q.cash / CREDIT / q.filled : undefined,
     reason:
-      q.why === 'budget'
+      !buy && q.left && item.ownBid ? 'Your bid stops the sale.' : q.why === 'budget'
         ? 'Budget is too low.'
         : q.why === 'noOffers' && item.book.depth[buy ? 'asks' : 'bids'][0] > q.filled
           ? 'More depth beyond the visible book.'
@@ -271,6 +271,7 @@ export class Exchange {
               idle ? 'No bots on the ship in range.' : far ? 'Out of range. Fly closer to this depot to transfer.' :
               'No free cargo here. Check reservations or another depot.'
             : '';
+    const stopsAtOwn = !this.buy && item.ownBid != null && (!this.resting || cents(this.price) <= item.ownBid);
     const diff = p.avg === undefined ? 0 : Math.abs(p.avg / side[0][0] - 1) * 100;
     const summary =
       market && !this.stop
@@ -279,14 +280,14 @@ export class Exchange {
           ? 'Waits for a trade to cross ' + fmt(this.trigger) + '. Quotes cannot trigger it.'
           : !p.size
             ? 'No immediate fill. ' +
-              (this.resting ? 'Remainder rests on the book.' : 'Unfilled quantity cancels.')
+              (this.resting && !stopsAtOwn ? 'Remainder rests on the book.' : 'Unfilled quantity cancels.')
             : `Estimated ${p.size}/${this.qty} · ${fmt(p.cost)} cr · avg ${fmt(p.avg!)} · ${fmt(diff)}% slippage`;
     const reserve = this.buy
       ? `Max ${fmt(locked)} cr · ${this.qty} space${this.qty === 1 ? '' : 's'}`
       : market
         ? `Sell up to ${this.qty} units at market`
         : `Reserve ${this.qty} units · floor ${fmt(this.price)} cr`;
-    return { p, problem, summary, reserve };
+    return { p, problem, summary, reserve, stopsAtOwn };
   }
   /** Where the goods get to, what a freighter has to bring first, and how long that takes. */
   private delivery({ apart, size }: { apart: number; size: number }, where: string, place: Stop | undefined, many: boolean) {
@@ -314,10 +315,10 @@ export class Exchange {
     const label = this.buy ? 'Buy' : 'Sell';
     const field = (name: string, title: string, value: number) =>
       `<div class="row">${button('digits:' + name, title, 'keypad', 'plain field-label')}${stepper(name, title, value, name === 'qty' ? 1 : 0.01, name === 'qty' ? 100000 : 1000000)}</div>`;
-    const { p, problem, summary, reserve } = this.preview(item, cash, space, stops);
+    const { p, problem, summary, reserve, stopsAtOwn } = this.preview(item, cash, space, stops);
     const place = this.place(item, stops);
     const where = place && stops.length > 1 ? place.name : 'the depot';
-    const { ready, aboard, ship } = this.supply(item, stops);
+    const { ready, aboard, ship, station } = this.supply(item, stops);
     const inputs = this.review
       ? `<div class="stack trade-intent"><small>${types[this.kind]} order</small><h3>${label} ${this.qty} ${esc(item.label)}</h3><span>${!this.resting ? (this.buy ? 'Budget ' + fmt(this.budget) + ' cr total' : 'At available bids') : (this.buy ? 'At most ' : 'At least ') + fmt(this.price) + ' cr each'}</span>
       ${this.stop ? '<span>Trigger ' + fmt(this.trigger) + ' cr</span>' : ''}
@@ -328,7 +329,12 @@ export class Exchange {
       ${this.places(item, stops)}${this.buy ? '' : this.stock(item, stops, space)}</div>`;
     if (aboard && !this.review) {
       const source = ship ? esc(ship.name) : 'ship';
-      const terms = this.resting ? 'Limit ' + fmt(this.price) + ' cr · Remainder stays open.' :
+      const limit = this.resting ? this.price : undefined;
+      const now = preview(item.offers, false, ready, limit, station);
+      const possible = ready + Math.min(aboard, ship?.free ?? 0, Math.max(0, space));
+      const after = possible === this.qty ? p : preview(item.offers, false, possible, limit, station);
+      const blocked = stopsAtOwn && after.size < possible;
+      const terms = this.resting ? 'Limit ' + fmt(this.price) + ' cr · ' + (blocked ? 'Remainder cancels.' : 'Remainder stays open.') :
         (this.stop ? 'Market price when triggered.' : 'Market price at arrival.') + ' Unfilled units cancel.';
       return `<div class="ticket-body" data-key="ticket">${inputs}
         <div class="stack estimate">
@@ -336,7 +342,9 @@ export class Exchange {
           <span>${ready} ready + ${aboard} from ${source}</span>
           ${problem ? '<div role="alert">' + problem + '</div>' : `<span>Bots deliver to ${where} first.</span>`}
           <small>${this.stop ? 'Trigger starts after delivery. ' : ''}${terms}</small>
-          <small>Current book · ${p.size}/${this.qty} for ${fmt(p.cost)} cr</small>
+          <small>${item.orderLimit ? 'Order limit reached' : ready ? `Depot now · ${now.size}/${ready} for ${fmt(now.cost)} cr` : 'Depot now · None ready'}</small>
+          <small>After delivery · ≈ ${after.size}/${this.qty} for ${fmt(after.cost)} cr${after.size < this.qty ? ' · ' + (this.qty - after.size) + ' unfilled' : ''}</small>
+          ${blocked ? '<small>Your bid stops the sale.</small>' : ''}
         </div></div>`;
     }
     return `<div class="ticket-body" data-key="ticket">${inputs}
@@ -344,7 +352,8 @@ export class Exchange {
       ${this.buy || this.review ? `<div class="row"><span>${this.buy ? fmt(cash) + ' cr free' : ready + ' to sell'}</span><span>${fmt(space)} / ${fmt(item.capacity)} free</span></div>` : '<span>' + ready + ' to sell</span>'}
       <strong>${reserve}</strong>
       ${problem ? '<div role="alert">' + problem + '</div>' : '<span>' + summary + '</span>'}
-      <small>${this.resting ? 'Remainder stays open.' : 'Unfilled units cancel.'}</small><small class="delivery">${this.delivery(p, where, place, stops.length > 1)}</small>
+      ${!this.buy && item.orderLimit ? '<small>Order limit reached.</small>' : ''}
+      <small>${this.resting && stopsAtOwn && p.size < this.qty ? 'Your bid stops the sale. Unfilled units cancel.' : this.resting ? 'Remainder stays open.' : 'Unfilled units cancel.'}</small><small class="delivery">${this.delivery(p, where, place, stops.length > 1)}</small>
     </div></div>`;
   }
   private ticketOptions() {
@@ -380,7 +389,8 @@ export class Exchange {
     const last = item.tape.at(-1);
     const ticket = this.tab === 'ticket';
     const { near, far, ready } = this.supply(item, stops);
-    const hint = near ? near + ' in range' : !ready && far ? 'Out of range' : '';
+    const first = item.offers.bids[0];
+    const hint = !first && item.ownBid ? 'Your bid is first' : near ? near + ' in range' : !ready && far ? 'Out of range' : '';
     return `<section class="exchange ${this.focus ? 'focused' : ''} ${ticket ? 'trading' : ''}" data-key="trade">
     <section class="listing"><div class="row"><h2>Market</h2>${button('portfolio', 'Your account', 'cargo')}</div>
     <div class="stockhead"><span>Resource</span><span>Stock · Held</span><span>Bid</span><span>Ask</span><span>Trades</span></div>
@@ -396,6 +406,6 @@ export class Exchange {
     ${ticket && !this.review ? this.ticketOptions() : '<small>Last ' + (last ? fmt(last[1]) + ' · ' + clock(last[0]) : '—') + '</small>'}</div>
     ${ticket ? '' : tabs('market', { book: 'Depth', chart: 'Trades', orders: 'My orders' }, this.tab)}
     <div class="scroll stack" data-key="${this.tab + this.review}">${this.tab === 'ticket' ? this.ticket(item, cash, space, stops) : this.tab === 'chart' ? this.history(item) : this.tab === 'orders' ? account : this.depth(item)}</div>
-    ${this.tab === 'ticket' ? this.ticketActions(item, cash, space, pending, stops) : `<div class="actions">${button('side:buy', 'Buy · ' + quote(item.asks[0]?.[0]), undefined, 'go')}<button class="sell-quote" data-do="side:sell">Sell · ${quote(item.bids[0]?.[0])}${hint ? '<small>' + hint + '</small>' : ''}</button></div>`}</section></section>`;
+    ${this.tab === 'ticket' ? this.ticketActions(item, cash, space, pending, stops) : `<div class="actions">${button('side:buy', 'Buy · ' + quote(item.asks[0]?.[0]), undefined, 'go')}<button class="sell-quote" data-do="side:sell">Sell · ${quote(first && first[0] / CREDIT)}${hint ? '<small>' + hint + '</small>' : ''}</button></div>`}</section></section>`;
   }
 }

@@ -8,6 +8,7 @@ import {
   goodsIn,
   stackSize,
   quote,
+  sellBook,
   type GameMode,
   type Good,
   type ModuleType,
@@ -75,8 +76,10 @@ function instrument(id: Good, view: View, icon: number) {
     label: GOOD_INFO[id].name,
     icon,
     book,
-    /** The same offers with the station where they lie. */
-    offers: view.market[id],
+    /** Keep public depth visible. Use the actual executable bids for this seat's estimates. */
+    offers: sellBook(view, id),
+    ownBid: view.me.liquidation?.bids[id]?.ownBid,
+    orderLimit: view.me.liquidation?.orderLimit,
     capacity: view.me.depot.capacity,
     /** At both stations together, and what can still be sold at each. */
     stock: stations.reduce((n, { stock }) => n + (stock[id] ?? 0), 0),

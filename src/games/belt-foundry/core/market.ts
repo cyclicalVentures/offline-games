@@ -6,7 +6,7 @@ import { notify } from './notices';
 import { countTrade } from './tally';
 import type { Account, Book, Order, State } from './state';
 
-const MAX_OPEN = 40;
+export const MAX_OPEN = 40;
 const KEEP_FILLS = 40;
 const KEEP_CLOSED = 20;
 const KEEP_TRADES = 20;

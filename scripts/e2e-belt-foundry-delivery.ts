@@ -43,9 +43,27 @@ try {
       if (!before) {
         assert.equal((await me()).depot.capacity, 2000);
         assert.equal((await me()).depot.expansion, null);
-        for (const k of ['resources', 'floor:market', 'side:sell']) await key(k);
+        await p.waitForFunction(() => window.watchBelt.view.market.steel.bids.length > 0, undefined, { timeout: 30000 });
+        taps = 0;
+        await key('resources');
+        assert.equal(taps, 1);
+        const inventory = p.locator('.inventory .listing');
+        assert.match(await inventory.innerText(), /Liquidation estimate/);
+        assert.match(await inventory.innerText(), /Sell now at depots · 0 cr/);
+        assert.match(await inventory.locator('.valuation strong').innerText(), /^[1-9]/);
+        await look('value', 'resource:steel', true);
+        await key('resource:steel');
+        assert.equal(taps, 2);
+        assert.match(await p.locator('.value-detail').innerText(), /80 out of range/);
+        await look('value-detail', 'exchange:steel', true);
+        assert.deepEqual((await me()).orders, {});
+        assert.deepEqual((await me()).transfers, {});
+        assert.equal((await me()).cash, 60000);
+        console.log(name, 'liquidation overview 1 tap, individual resource 2 taps, no command');
+        for (const k of ['floor:market', 'side:sell']) await key(k);
         assert(await action(p, 'sellCargo').isDisabled());
         assert.match(await p.locator('.ticket-body').innerText(), /80 out of range/);
+        assert.match(await p.locator('.ticket-body').innerText(), /After delivery · ≈ 0\/1 for 0 cr · 1 unfilled/);
         assert.match(await p.locator('.sale-stock').innerText(), /2,000 \/ 2,000 free/);
         assert.deepEqual((await ship()).route, []);
         await look('far', 'sellCargo');
@@ -67,6 +85,7 @@ try {
       await look('sell', before ? 'review' : 'sellCargo', true);
       if (before) { await key('review'); await key('submit'); }
       else {
+        assert.match(await p.locator('.ticket-body').innerText(), /After delivery · ≈ 2\/2/);
         await key('sellCargo');
         await p.locator('.sale-progress').waitFor();
         assert.equal(Object.keys((await me()).orders).length, 0);

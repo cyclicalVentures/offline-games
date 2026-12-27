@@ -32,7 +32,13 @@ try {
     try {
       await beginWith(host, guest, origin, state);
       await guest.waitForFunction(() => window.beltTable.view.tick > 5 && !window.beltTable.state!.pause);
-      for (const k of ['resources', 'floor:market', 'side:sell']) await tap(guest, k);
+      await tap(guest, 'resources');
+      const iron = guest.locator('.value-row[data-do="resource:iron"]');
+      assert.match(await iron.getAttribute('aria-label') ?? '', /1935 owned, 1935 free/);
+      assert.equal(await guest.evaluate(() => window.beltTable.view.me.liquidation?.total.iron), 1935);
+      assert.equal(await host.evaluate(() => window.beltTable.view.me.liquidation?.total.iron ?? 0), 0);
+      await shot(guest, mode + '-guest-valuation');
+      for (const k of ['floor:market', 'side:sell']) await tap(guest, k);
       await choose(guest, 'kind', 'limit');
       await guest.locator('[name=qty]').fill('60');
       await guest.locator('[name=price]').fill('99');
@@ -59,6 +65,9 @@ try {
       assert.equal(done.accounts[1].nextOrder, 2);
       console.log(mode, 'guest rejoined during delivery, one limit order, cancelled and released 60 steel');
       assert.equal(freeSpace(done, 1), 5);
+      for (const k of ['leaveMarket', 'resources']) await tap(guest, k);
+      assert.match(await guest.locator('.value-row[data-do="resource:steel"]').getAttribute('aria-label') ?? '', /80 owned, 80 free/);
+      assert.match(await guest.locator('.value-detail').innerText(), /5 of 20 in range fit/);
       for (const k of ['leaveMarket', 'transfer']) await tap(guest, k);
       const quantity = guest.locator(mode === 'warp' ? '[name=amount]' : '[name=transferQty]');
       assert.equal(await quantity.inputValue(), '5');

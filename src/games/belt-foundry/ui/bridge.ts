@@ -72,6 +72,7 @@ import { nearbySite, type Kind } from './plan';
 import { Stores } from './stores';
 import { Shelf } from './shelf';
 import { inventory, recipeOf } from './goods';
+import { Liquidation } from './liquidation';
 import { claimer, rescueButton, sender, wreckBody, wreckButton } from './wreck';
 
 const select = (id: number): Picked => ({ kind: 'ship', id });
@@ -91,6 +92,7 @@ export class Bridge {
   private editor?: Editor;
   private positioning = false;
   private market = new Exchange();
+  private valuation = new Liquidation();
   /** The Resources page over the map or the builder, and which half of it is open. */
   private floor: '' | 'inventory' | 'transfer' | 'market' | 'bulk' = '';
   private bulk?: Unload;
@@ -1753,7 +1755,7 @@ export class Bridge {
             ? this.transfer.html(v, s, this.busy)
             : open === 'market'
             ? m.html(instruments(v), this.cash, this.free, onTheWay(v) + orders(v, !e && !!s), this.busy, this.stops)
-            : inventory(v, this.resource, { craft: this.craft, opened: this.opened, from: s, map: !e, station: this.exchangeStation })),
+            : inventory(v, this.resource, { craft: this.craft, opened: this.opened, from: s, map: !e, station: this.exchangeStation }, this.valuation)),
       );
     else {
       paint(this.query('.hud'), this.hud(s));

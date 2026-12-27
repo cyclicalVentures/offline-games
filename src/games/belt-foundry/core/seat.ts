@@ -58,7 +58,8 @@ import { cellNumbers, defOf, energyRoom, hullOf, hullsOf, partCentre, partOf, pl
 import { digging, haveOf, insideOf } from './industry';
 import { carriedIn, cellUnder } from './moves';
 import { factoriesOf } from './firms';
-import { depth, depthOf, ordersOf } from './market';
+import { depth, depthOf, MAX_OPEN, ordersOf } from './market';
+import { holdings } from './tally';
 import { atStation, reservedFor, type Reserved } from './building';
 import { colonyView, lifeOf, livingOf } from './colony';
 import { lineAt } from './storing';
@@ -242,15 +243,46 @@ export function ownedBy(state: State, corp: Corp, claims: Claims): Bag {
   return sum;
 }
 
+/** Walk price/time order before collapsing equal prices. A sell stops at our own bid, including
+ * halfway through a price level. Only expose anonymous extra depth up to this seat's holdings. */
+function liquidation(state: State, corp: Corp, orderLimit: boolean) {
+  const total = holdings(state, corp);
+  const bids: NonNullable<View['me']['liquidation']>['bids'] = {};
+  for (let g = 0; g < total.length; g++) {
+    let left = total[g];
+    if (!left) continue;
+    const orders = state.books[g].bids;
+    if (orders.length <= LEVELS && !orders.some((o) => o.owner === corp.seat)) continue;
+    const levels: [number, number][] = [];
+    let ownBid: number | null = null;
+    for (const bid of orders) {
+      if (bid.owner === corp.seat) {
+        ownBid = bid.limit;
+        break;
+      }
+      const n = Math.min(left, bid.qty - bid.filled);
+      const last = levels.at(-1);
+      if (last && last[0] === bid.limit) last[1] += n;
+      else levels.push([bid.limit!, n]);
+      left -= n;
+      if (!left) break;
+    }
+    if (ownBid !== null || levels.length > LEVELS) bids[GOODS[g]] = { levels, ownBid };
+  }
+  return { total: toStock(total), bids, orderLimit };
+}
+
 function account(state: State, corp: Corp, claims: Claims, saved: Reserved): View['me'] {
   const mine = state.accounts[corp.seat];
   const { depotOut: out, depotIn: space } = claims;
   const orders: View['me']['orders'] = {};
-  for (const order of [...mine.closed, ...ordersOf(state, corp.seat)]) orders[order.id] = orderView(order);
+  const open = [...ordersOf(state, corp.seat)];
+  for (const order of [...mine.closed, ...open]) orders[order.id] = orderView(order);
   const loads = loadsOf(state, corp.seat).map(({ id, good, n, to, due, landed }) => [id, { good: GOODS[good], qty: n, to, due, ...(landed && { ready: landed }) }]);
   return {
     cash: mine.cash,
     cashHeld: mine.cashHeld,
+    ...(!state.practice && corp.human && { liquidation: liquidation(state, corp, open.length >= MAX_OPEN) }),
     relief: corp.relief,
     // What is set aside for the core of a new ship is spent already.
     owned: toStock([...saved.values()].reduce((sum, held) => sum.map((n, g) => Math.max(0, n - held[g])), ownedBy(state, corp, claims))),

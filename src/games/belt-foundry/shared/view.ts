@@ -125,6 +125,13 @@ export interface OwnCorpView {
    * promised to a sell order or on its way into a machine or a building site.
    */
   owned: Stock;
+  /** Owner only. Same loose goods as the end report, including held goods and paid freight.
+   * A bid override is needed only if the public ladder would miss fills or cross our own order. */
+  liquidation?: {
+    total: Stock;
+    bids: Partial<Record<Good, { levels: Level[]; ownBid: number | null }>>;
+    orderLimit: boolean;
+  };
   depot: {
     /** What lies at each station of the map, and the part of it promised to open sell orders and bots on their way. */
     stations: { stock: Stock; held: Stock }[];
