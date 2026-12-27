@@ -230,7 +230,7 @@
   padding-top: 14px;
   color: var(--gold);
 }
-.bf .outcome td small {
+.bf .outcome :is(td, .neutral th) small {
   display: block;
 }
 .bf .outcome .deal {

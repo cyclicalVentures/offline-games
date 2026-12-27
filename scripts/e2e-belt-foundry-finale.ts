@@ -92,6 +92,15 @@ async function read(p: Page, who: string) {
     assert.match(await column('Earned minus spent', 0), /-380 cr/);
     assert.match(await column('Profit from selling', 0), /\+120 cr\s*30 units: paid 300 cr, sold for 420 cr/);
     good('trades: 80 bought for 800, 30 sold for 420, 120 profit, 380 less money');
+    // Below that, what the factories and traders of nobody did, each with a name and a profit.
+    const neutral = page.locator('table.neutral');
+    await neutral.scrollIntoViewIfNeeded();
+    const rows = await neutral.locator('tbody tr').evaluateAll((all) => all.map((tr) => (tr as HTMLElement).innerText.replace(/\s+/g, ' ')));
+    assert(rows.length >= 6 && rows.some((r) => r.startsWith('Harrow Smelters')) && rows.some((r) => r.startsWith('Orrin Ore & Supply')), rows.join(' | '));
+    for (const line of rows) assert.match(line, /[+-]?[\d,]+ cr [+-]?[\d,]+ cr in cash, [+-]?[\d,]+ cr in goods$/, line);
+    await picture(p, `${who}-factories`);
+    assert.deepEqual(await faults(p), [], 'factories');
+    good(`${rows.length} factories and traders, each with what it earned`);
     assert.match(await text('fights'), /Damage to rivals[^]*Ships lost/);
     assert.match(await text('ships'), /Farsight[^]*3 of 3 warp rooms/);
     assert.match(await page.locator('.scroll').innerText(), /Lantern[^]*Lost at/);

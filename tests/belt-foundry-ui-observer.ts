@@ -8,7 +8,7 @@ import { LIFT } from '../src/games/belt-foundry/ui/manipulate';
 import { factoriesOf } from '../src/games/belt-foundry/ui/neutral';
 import { placeOf, tripsOf } from '../src/games/belt-foundry/ui/freight';
 import { signsOf } from '../src/games/belt-foundry/ui/signs';
-import { CELL, MODULES, boxOf, centreOf, explain, pivotOf, toHull, toWorld, type Cell, type ModuleType } from '../src/games/belt-foundry/shared';
+import { CELL, GOODS, MODULES, boxOf, centreOf, explain, pivotOf, toHull, toWorld, type Cell, type ModuleType } from '../src/games/belt-foundry/shared';
 
 let game: Bridge;
 const refresh = Bridge.prototype.refresh;
@@ -225,14 +225,20 @@ const observe = {
   get factories() {
     return factoriesOf(game.view).map(({ id, name, x, y, makes }) => ({ id, name, x, y, makes }));
   },
-  /** Where the first freighter is on the screen right now. */
+  /** The freighter that brings goods of one's own, or else the first one. */
+  get trip() {
+    const [load] = Object.keys(game.view.me.freight ?? {});
+    const trips = tripsOf(game.view);
+    return trips.find(({ id }) => load !== undefined && id === Math.floor(+load / GOODS.length)) ?? trips[0];
+  },
+  /** Where that is on the screen right now. */
   freighter() {
-    const [trip] = tripsOf(game.view);
+    const { trip } = this;
     return trip && this.place(placeOf(trip, game.view.map, game.view.tick));
   },
   /** Puts it in the middle, at so many pixels a cell. */
   lookAtFreighter(px: number) {
-    const [trip] = tripsOf(game.view);
+    const { trip } = this;
     if (trip) this.lookAtPlace(placeOf(trip, game.view.map, game.view.tick), px);
     return trip?.id;
   },
