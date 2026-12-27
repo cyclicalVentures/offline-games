@@ -9,7 +9,7 @@ import { makeAsteroid, oreIn } from '../../src/games/belt-foundry/core/rocks';
 import { streamSeed } from '../../src/games/belt-foundry/core/random';
 import { hullsOf } from '../../src/games/belt-foundry/core/hull';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
-import { Scene } from './scene';
+import { g, Scene } from './scene';
 
 vi.setConfig({ testTimeout: 30_000 });
 /** The ship a rival has after so many steps of its plan. The first ship is not one of them. */
@@ -93,7 +93,9 @@ describe('a second ship', () => {
     scene.until(() => !guard.foundation && !guard.ghosts.length, 2400);
     expect(guard.parts.length).toBe(GUARD.modules.length);
     expect(mind().guards).toBe(1);
-    scene.until(() => scene.stock(guard, 'steel') >= 20, 1800);
+    // Bots load the cannon from the hold. Count a full magazine and require spare steel aboard too.
+    const gun = scene.part(guard, 'cannon');
+    scene.until(() => gun.input![g('steel')] === 20 && scene.stock(guard, 'steel') > 0, 1800);
     scene.run(1200);
     // On a long flight they come apart for a while, since the second ship is quicker. Here the first one is at rest, digging.
     scene.until(() => Math.hypot(ship.vx, ship.vy) < 200 && !guard.route.length, 1500);
