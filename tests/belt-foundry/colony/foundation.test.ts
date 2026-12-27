@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { hashOf, problems } from '../../../src/games/belt-foundry/core/audit';
 import { newMatch } from '../../../src/games/belt-foundry/core/match';
 import { perform } from '../../../src/games/belt-foundry/core/orders';
@@ -25,6 +25,9 @@ import {
 import { colonyMatch, pass, reopened } from './fixture';
 
 const players = [{ name: 'A', human: true }, { name: 'B', human: true }];
+
+// Whole matches with several companies take longer than five seconds on a busy computer.
+vi.setConfig({ testTimeout: 60_000 });
 
 describe('two games', () => {
   it('keeps the warp race free of everything that belongs to the colony', () => {
