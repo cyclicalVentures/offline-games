@@ -111,7 +111,8 @@ describe('two phones at one table', () => {
     expect(theirs.value).toMatchObject({ ok: true, seq: 1 });
     expect(mine.value).toMatchObject({ ok: true, seq: 1 });
     expect(guest.pending).toEqual([]);
-    await table.advance(100);
+    // It may have to turn round for five cells, since it only pushes away from its nozzles.
+    await table.advance(300);
     for (const { view } of [host, guest]) {
       const ship = view!.ships[first(view)] as OwnShipView;
       expect(ship.owner).toBe(view!.seat);

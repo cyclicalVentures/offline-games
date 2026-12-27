@@ -867,8 +867,8 @@ export const MODULE_TYPES = Object.keys(catalogue) as ModuleType[];
  */
 export const OLD_ROOMS: Readonly<Partial<Record<ModuleType, { now: ModuleType; until: number }>>> = {
   oldFab3: { now: 'fab3', until: 24 },
-  // Until 0.21 there was only this one. It never had another name, so no save has to be put right.
-  storage: { now: 'smallStorage', until: 0 },
+  // Until 0.21 there was only this one. It never had another name, so there is no version whose saves have to be put right.
+  storage: { now: 'smallStorage', until: -1 },
 };
 export const isOld = (type: ModuleType) => !!OLD_ROOMS[type];
 /** The same room as it is built today. */

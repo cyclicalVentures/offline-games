@@ -218,7 +218,7 @@ describe('a saved design with a 3 by 2 room', () => {
     expect(plan.filter((m) => m.type === 'smallStorage')).toEqual([]);
   });
   it('has nothing to do with rooms that only got another size', () => {
-    expect(OLD_ROOMS.storage!.until).toBe(0);
+    expect(OLD_ROOMS.storage!.until).toBe(-1);
     expect(OLD_ROOMS.oldFab3!.until).toBe(24);
   });
 });

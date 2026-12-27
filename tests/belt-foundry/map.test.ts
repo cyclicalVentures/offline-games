@@ -214,7 +214,7 @@ describe('the edge of a protected zone', () => {
     for (const hull of state.hulls) hull.stance = 'hold';
     scene.run(80);
     expect([isProtected(state.world, target), isProtected(state.world, gunner)]).toEqual([!open, false]);
-    const order = { type: 'attack', ship: gunner.id, target: target.id, module: target.parts.find((p) => p.type === 'storage')!.id } as const;
+    const order = { type: 'attack', ship: gunner.id, target: target.id, module: target.parts.find((p) => p.type === 'smallStorage')!.id } as const;
     expect(scene.do(order)).toMatchObject(open ? { ok: true } : { ok: false, code: 'protected' });
     // And nobody fires out of a zone either.
     Object.assign(gunner, { x: zone.x + zone.radius - 3 * CELL, y: zone.y, route: [], target: null, vx: 0, vy: 0 });
@@ -260,6 +260,8 @@ describe('a match from before the belt got smaller', () => {
     await store.remove('table');
     await store.commit('table', { slot: { ...saved.slot, rules: '10.20' }, checkpoint: { ...saved.checkpoint!, rules: '10.20' }, journal: saved.journal });
     const old = JSON.parse(saved.checkpoint!.state) as State;
+    // It did not know yet for what a fabricator is set up. That is what it makes.
+    for (const { parts } of old.hulls) for (const { fab } of parts) if (fab) fab.set = fab.good;
     expect(old.world.radius).toBe(1000 * CELL);
     expect(old.corps[0].fog).toHaveLength(40);
     await table.reopenHost();
