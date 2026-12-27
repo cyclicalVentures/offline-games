@@ -140,7 +140,7 @@ export function scrap({ view, mind, ship, id, steps, use, wants, whole, scarce, 
       if (!ship.still) return ship.route.length ? [{ type: 'stop', ship: id }] : [];
       mind.scrapped.push(`${part.type} ${part.x} ${part.y}`);
       // It did this itself, nobody shot at it.
-      mind.strength = 0;
+      Object.assign(mind, { strength: 0, full: 0 });
       return [{ type: 'refit', ship: id, modules: rest }];
     }
   return null;
@@ -174,7 +174,7 @@ export function strip({ view, mind, ship, id, stock }: Survey): Command[] | null
       if (part.type !== type || ship.ghosts[part.id!] || !short.some((g) => bomOf(type, view.project)[g])) continue;
       const rest = all.filter((m) => m !== part);
       // It did this itself, nobody shot at it.
-      if (inspect(rest, view.project).buildable) return ((mind.strength = 0), [{ type: 'refit', ship: id, modules: rest }]);
+      if (inspect(rest, view.project).buildable) return (Object.assign(mind, { strength: 0, full: 0 }), [{ type: 'refit', ship: id, modules: rest }]);
     }
   return null;
 }

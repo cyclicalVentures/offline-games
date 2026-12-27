@@ -1,5 +1,5 @@
-import { expect, it, vi } from 'vitest';
-import { BLUEPRINTS, GOODS, GOOD_INFO, MADE, RECIPES, STARTER, bomOf, expand, inspect, projectWork, units, type DesignPart, type OwnShipView, type Placed } from '../../src/games/belt-foundry/shared';
+import { describe, expect, it, vi } from 'vitest';
+import { BLUEPRINTS, CELL, GOODS, GOOD_INFO, MADE, RECIPES, STARTER, bomOf, distance, expand, inspect, projectWork, units, type Command, type DesignPart, type OwnShipView, type Placed } from '../../src/games/belt-foundry/shared';
 import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import { cancelOrder } from '../../src/games/belt-foundry/core/market';
@@ -9,6 +9,8 @@ import * as first from '../../src/games/belt-foundry/core/rivals/first';
 import { FRONTS, oreIn } from '../../src/games/belt-foundry/core/rivals/design';
 import { fit, planFor, shipAfter, withStep } from '../../src/games/belt-foundry/core/rivals/growth';
 import { GUARD } from '../../src/games/belt-foundry/core/rivals/guard';
+import { survey } from '../../src/games/belt-foundry/core/rivals/survey';
+import { bestRock } from '../../src/games/belt-foundry/core/rivals/travel';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
@@ -224,4 +226,59 @@ it('knows what every room costs in a match of today', () => {
     const twelve = Object.fromEntries(Object.entries(bomOf(type, project)).map(([good, n]) => [good, n * 12]));
     expect(oreIn(type), type).toBe(units(expand(twelve).raw) / 12);
   }
+});
+
+describe('near the quasar', () => {
+  /** A rival in its first ship, so many cells from the quasar, that came back from there two minutes ago. */
+  function close(cells: number, health: number) {
+    const state = race(3);
+    while (state.tick < 40) step(state);
+    const { quasar } = state.world;
+    const [hull] = state.hulls;
+    Object.assign(hull, { x: quasar!.x + cells * CELL, y: quasar!.y, vx: 0, vy: 0, route: [] });
+    const mind = state.corps[0].mind as Mind;
+    const strong = viewFor(state, 0);
+    decide(strong, mind);
+    const view = viewFor(state, 0);
+    const ship = Object.values(view.ships).find((s) => s.own) as OwnShipView;
+    for (const m of Object.values(ship.modules)) m.health = health;
+    Object.assign(mind, { mends: view.tick - 1300, met: -1e9, feuds: {} });
+    return { view, mind, ship, quasar: quasar!, hull };
+  }
+  const goesTo = (list: Command[]) => list.filter((c) => c.type === 'move' || c.type === 'mine');
+
+  it('leaves whenever its ship is badly hit, also when it has just been away', () => {
+    const { view, mind, quasar } = close(40, 50);
+    const [order] = goesTo(decide(view, mind));
+    expect(order.type).toBe('move');
+    const { x, y } = order as { x: number; y: number };
+    expect(distance(x, y, quasar.x, quasar.y)).toBeGreaterThan(quasar.reach);
+  });
+
+  /** Two rocks alike, one on either side of the ship: the first closer to the quasar, the second further out. */
+  function between(health: number, second: number) {
+    const all = close(90, health);
+    const [[id, rock]] = Object.entries(all.view.rocks).filter(([, r]) => r.kind === 'asteroid' && r.ores.includes('iron'));
+    const at = (cells: number) => ({ ...rock, x: all.quasar.x + cells * CELL, y: all.quasar.y, stock: { iron: 200, carbon: 200, copper: 200 } });
+    all.view.rocks = { [id]: at(30), 9001: at(second) };
+    all.mind.skip = {};
+    return { ...all, near: Number(id), far: 9001, pick: () => bestRock(survey(all.view, all.mind)!).rock };
+  }
+  it('digs further out rather than close to it, where twice as many bolts hit at half the distance', () => {
+    const { far, pick } = between(100, 150);
+    expect(pick()).toBe(far);
+  });
+
+  it('does not dig where bolts come while its ship is broken or has lost rooms', () => {
+    const broken = between(60, 400);
+    expect(broken.pick()).toBe(broken.far);
+    delete (broken.view.rocks as Record<number, unknown>)[broken.far];
+    expect(broken.pick()).toBeNull();
+    const holes = between(100, 400);
+    delete (holes.view.rocks as Record<number, unknown>)[holes.far];
+    expect(holes.pick()).toBe(holes.near);
+    const rooms = Object.keys(holes.ship.modules).filter((k) => !['command', 'reactor', 'quarters'].includes(holes.ship.modules[Number(k)].type));
+    for (const key of rooms.slice(0, rooms.length / 2)) delete holes.ship.modules[Number(key)];
+    expect(holes.pick()).toBeNull();
+  });
 });

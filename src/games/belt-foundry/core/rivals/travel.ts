@@ -44,17 +44,21 @@ const BERTH = 40 * CELL;
 /** A rock is worth this share of itself while somebody stronger was seen there within this time. */
 const RISKY = 0.5;
 const LATELY = 1200;
-/** And a rock within reach of the quasar only this much: repairs and lost cargo eat up the rest. */
+/**
+ * And a rock within reach of the quasar only this much: repairs and lost cargo eat up the rest. Bolts fly off in all
+ * directions, so from half way in, `CLOSE` of its reach, it is worth less the closer it is.
+ */
 const BOLTS = 0.25;
+const CLOSE = 0.5;
 /** Whoever fired at it within this time did the damage. The news of one gunman comes every 20 s. */
 const JUST = 300;
 
 /**
  * One bolt is no reason to leave, many are. First values, not tried against others: it leaves when all its rooms together
- * have less than `leave` of their strength, or one that it cannot fly without less than `weak` percent. It goes back at
- * `back`, or after `most` ticks if it cannot mend them, and does not leave again before `again`.
+ * have less than `leave` of the strength its ship once had, or one that it cannot fly without less than `weak` percent.
+ * It is done at `back`, or after `most` ticks if it cannot mend them. Then it works on, but not where the bolts come.
  */
-const MEND = { leave: 0.8, weak: 40, back: 0.95, most: 1200, again: 3600 };
+const MEND = { leave: 0.8, weak: 40, back: 0.95, most: 1200 };
 const VITAL = new Set<string>(['command', 'quarters', 'reactor', 'bigReactor']);
 
 /** It waits this far outside of somebody's start, this long, and then thinks of something else for a while. */
@@ -95,14 +99,24 @@ const underWay = (s: Survey) => s.ship.route.length > 0;
 /** Whether bolts of the quasar come as far as this. */
 const inReach = ({ map: { quasar } }: View, at: { x: number; y: number }, more = 0) =>
   !!quasar && distance(at.x, at.y, quasar.x, quasar.y) < quasar.reach + more;
+/** What a place is worth next to one where no bolts come. */
+const calm = (view: View, at: { x: number; y: number }, radius: number) => {
+  const { quasar } = view.map;
+  return quasar && inReach(view, at, radius) ? BOLTS * Math.min(1, far(quasar, at) / (CLOSE * quasar.reach)) : 1;
+};
+/** The strength of its rooms as a share of the most its ship ever had. A room that is gone counts like one that is broken. */
+function soundness({ mind, ship }: Survey): number {
+  const whole = Object.values(ship.modules).map((m, i) => [i, { ...m, health: 100 }]);
+  mind.full = Math.max(mind.full ?? 0, healthOf({ modules: Object.fromEntries(whole) }));
+  return healthOf(ship) / Math.max(1, mind.full);
+}
 /** Whether it keeps out of the reach of the quasar for now, until its rooms are whole again. */
-function mending({ mind, view, ship }: Survey): boolean {
-  const rooms = Object.values(ship.modules);
-  const share = healthOf(ship) / Math.max(1, healthOf({ modules: Object.fromEntries(rooms.map((m, i) => [i, { ...m, health: 100 }])) }));
-  const weak = rooms.some((m) => VITAL.has(m.type) && m.health < MEND.weak);
-  const since = view.tick - (mind.mends ?? -1e9);
-  if (since < MEND.most) return weak || share < MEND.back;
-  if (since < MEND.again || !inReach(view, ship, ship.radius) || !(weak || share < MEND.leave)) return false;
+function mending(s: Survey): boolean {
+  const { mind, view, ship } = s;
+  const share = soundness(s);
+  const weak = Object.values(ship.modules).some((m) => VITAL.has(m.type) && m.health < MEND.weak);
+  if (view.tick - (mind.mends ?? -1e9) < MEND.most && (weak || share < MEND.back)) return true;
+  if (!inReach(view, ship, ship.radius) || !(weak || share < MEND.leave)) return false;
   mind.mends = view.tick;
   return true;
 }
@@ -280,10 +294,11 @@ function looseBy({ view, use, soon, mind }: Survey, at: { x: number; y: number }
 function litter(s: Survey): { x: number; y: number; worth: number } | null {
   const { view, mind, ship } = s;
   if (mind.picked > view.tick || s.slots <= 1) return null;
+  const hurt = soundness(s) < MEND.leave;
   let best: { x: number; y: number; worth: number } | null = null;
   const tried: { x: number; y: number }[] = [];
   for (const p of Object.values(view.piles)) {
-    if (!s.use[p.good] || view.tick - p.end < LIES || tried.some((t) => far(t, p) < NEAR / 2)) continue;
+    if (!s.use[p.good] || (hurt && inReach(view, p, ship.radius)) || view.tick - p.end < LIES || tried.some((t) => far(t, p) < NEAR / 2)) continue;
     tried.push(p);
     const { left, worth } = looseBy(s, p);
     if (left < 10) continue;
@@ -292,7 +307,7 @@ function litter(s: Survey): { x: number; y: number; worth: number } | null {
     const off = Math.min(way, ship.radius + 6 * CELL);
     const spot = { x: Math.round(p.x + ((ship.x - p.x) / way) * off), y: Math.round(p.y + ((ship.y - p.y) / way) * off) };
     const trip = flightTime(ship.handling, way - off) ?? 1e4;
-    const score = worth / (trip + 10 + left / FETCH);
+    const score = (calm(view, spot, ship.radius) * worth) / (trip + 10 + left / FETCH);
     if (!best || score > best.worth) best = { ...spot, worth: score };
   }
   return best;
@@ -318,11 +333,13 @@ export function bestRock(s: Survey, fits: (rock: RockView) => boolean = () => tr
   /** Units of ore for later that there is room for. */
   const room = Math.max(0, slots - KEEPS) * (MODULES.storage as ModuleDef).storage!.size;
   const threats = stronger(s);
+  const hurt = soundness(s) < MEND.leave;
   let best: number | null = null,
     most = 0;
   for (const [key, rock] of Object.entries(view.rocks)) {
     const id = Number(key);
     if ((mind.skip[id] ?? 0) > view.tick || rock.kind !== 'asteroid' || !fits(rock)) continue;
+    if (hurt && inReach(view, rock, ship.radius)) continue;
     // Out of sight it only knows what it saw last, and else guesses by size.
     const solid = rock.cells.reduce((sum, row) => sum + row.replace(/\./g, '').length, 0);
     const inside = rock.stock ?? mind.left[id];
@@ -343,10 +360,8 @@ export function bestRock(s: Survey, fits: (rock: RockView) => boolean = () => tr
     value += later;
     if (!value) continue;
     const trip = flightTime(ship.handling, far(ship, rock)) ?? 1e4;
-    const { quasar } = view.map;
-    const bolts = quasar && far(quasar, rock) < quasar.reach + ship.radius ? BOLTS : 1;
     const risk = !isProtected(view.map, rock) && threats.some((t) => far(t, rock) < WIDE) ? RISKY : 1;
-    const score = (bolts * risk * value) / (trip + 10 + amount / CUTS);
+    const score = (calm(view, rock, ship.radius) * risk * value) / (trip + 10 + amount / CUTS);
     if (score > most) {
       most = score;
       best = id;
@@ -355,7 +370,7 @@ export function bestRock(s: Survey, fits: (rock: RockView) => boolean = () => tr
   return { rock: best, worth: most };
 }
 
-/** The nearest place it has not seen yet, not too close to the edge and not where a station is. */
+/** The nearest place it has not seen yet, not too close to the edge and not where a station is. Where bolts come it looks last. */
 export function unseen(view: View, ship: { x: number; y: number }): { x: number; y: number } | null {
   const { fog, radius } = view.map;
   let best: { x: number; y: number } | null = null,
@@ -368,7 +383,7 @@ export function unseen(view: View, ship: { x: number; y: number }): { x: number;
       if (distance(0, 0, x, y) > 0.88 * radius) continue;
       const depot = station(view, { x, y });
       if (far(depot, { x, y }) < depot.radius + BERTH) continue;
-      const cost = distance(ship.x, ship.y, x, y);
+      const cost = distance(ship.x, ship.y, x, y) + (inReach(view, { x, y }) ? 2 * radius : 0);
       if (cost < least) {
         least = cost;
         best = { x: Math.round(x), y: Math.round(y) };
