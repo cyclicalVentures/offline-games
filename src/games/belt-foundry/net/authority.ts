@@ -113,6 +113,8 @@ export class Authority {
     if (seq <= log.last) return Promise.resolve(refuse('expired'));
     const receipt = this.apply(envelope);
     this.log({ envelope, receipt });
+    // The list of saved matches has to say that this one is not over any more.
+    if (receipt.ok && envelope.command.type === 'extend') this.wantCopy = true;
     return new Promise((resolve) => this.waiting.push({ resolve, receipt }));
   }
   /** The sequence number a seat should use next. */
