@@ -67,8 +67,16 @@ function title(n: Notice, v?: View) {
       return 'Colony trade settled';
     case 'quarrel':
       return 'Passenger hurt in a fight · Check recreation';
-    case 'supplyLow':
-      return n.good ? 'Supply low' : 'Air running low · Check oxygen generators';
+    case 'supplyLow': {
+      const ship = n.ship === undefined ? undefined : v?.ships[n.ship];
+      const name = ship?.own ? ship.name + ' · ' : '';
+      if (!n.good) return name + 'Air running low · Check oxygen generators';
+      const life = ship?.own && ship.life?.berths ? ship.life : undefined;
+      const minutes = n.good === 'water' || n.good === 'food' ? life?.[n.good] : null;
+      // Older feed entries have no historical estimate. Label the current one.
+      const left = minutes == null ? '' : ' · Now ' + (minutes === 0 ? 'under 1 min' : '≈ ' + minutes + ' min');
+      return name + GOOD_INFO[n.good].name + ' low' + left;
+    }
     case 'minutesLeft':
       return n.n + (n.n === 1 ? ' minute' : ' minutes') + ' left · Most cash wins';
     case 'extended':
@@ -105,7 +113,7 @@ export const noticeText = (n: Notice, v?: View) =>
   [
     title(n, v),
     n.code === 'minutesLeft' || n.code === 'extended' ? '' : n.code === 'brokeOff' && n.n ? n.n + ' modules' : n.n,
-    n.good && GOOD_INFO[n.good].name,
+    n.code !== 'supplyLow' && n.good && GOOD_INFO[n.good].name,
     n.price && fmt(n.price / CREDIT) + ' cr',
   ]
     .filter(Boolean)

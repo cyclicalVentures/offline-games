@@ -81,6 +81,19 @@ function deck() {
 }
 
 describe('Passenger controls', () => {
+  it('names the ship and scarce supply once and distinguishes a current estimate from a past warning', () => {
+    const { v, id, ship, life } = deck();
+    ship.life = life;
+    const n = { code: 'supplyLow', tick: 7, urgent: true, ship: id } as const;
+    expect(noticeText({ ...n, good: 'water' }, v)).toBe(ship.name + ' · Water low · Now under 1 min');
+    life.food = 1;
+    expect(noticeText({ ...n, good: 'food' }, v)).toBe(ship.name + ' · Food low · Now ≈ 1 min');
+    expect(noticeText(n, v)).toContain('Air running low');
+    life.food = null;
+    expect(noticeText({ ...n, good: 'food' }, v)).toBe(ship.name + ' · Food low');
+    expect(noticeText({ ...n, good: 'water' })).toBe('Water low');
+  });
+
   it('offers rescue for someone stranded outside, without displaying private passenger data', () => {
     const { v, ship, id, life } = deck();
     ship.life = life;
@@ -108,9 +121,10 @@ describe('Passenger controls', () => {
     const hud = passengerHud(ship);
     expect(hud).toContain('Low · Water');
     expect(hud).toContain('Health 90%, happiness 72%');
-    const detail = passengerSheet(v, id, ship, 7)!.body;
+    const { body: detail, foot } = passengerSheet(v, id, ship, 7)!;
     expect(detail.match(/role="meter"/g)).toHaveLength(5);
     expect(detail).toContain('Suit air · 8s');
+    expect(foot).toContain('data-do="passengers"');
     ship.life.berths = 0;
     expect(passengerSheet(v, id, ship, 7)).toBeUndefined();
   });
