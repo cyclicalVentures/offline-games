@@ -152,6 +152,8 @@ export interface FirmPlan {
   name: string;
   modules: readonly Placed[];
   recipes: readonly MadeGood[];
+  /** What it can change over to when that pays more. */
+  makes: readonly MadeGood[];
   cargo: Stock;
   /** At their station. */
   stock: Stock;
@@ -169,6 +171,7 @@ export const FIRMS: Firms = {
       name: SMELTER.name,
       modules: SMELTER.modules,
       recipes: ['steel', 'wire', 'wafer'],
+      makes: ['steel', 'wire', 'wafer', 'polymer', 'coolant'],
       cargo: { iron: 30, copper: 20, silica: 20, carbon: 20 },
       stock: {},
       cash: 900 * CREDIT,
@@ -178,6 +181,7 @@ export const FIRMS: Firms = {
       name: COMPONENTS.name,
       modules: COMPONENTS.modules,
       recipes: ['control', 'motor'],
+      makes: ['control', 'motor', 'battery', 'exchanger'],
       cargo: { steel: 20, wire: 30, wafer: 20, polymer: 10 },
       stock: {},
       cash: 900 * CREDIT,
@@ -187,6 +191,7 @@ export const FIRMS: Firms = {
       name: POWERWORKS.name,
       modules: POWERWORKS.modules,
       recipes: ['truss', 'powerAssembly'],
+      makes: ['truss', 'exchanger', 'powerAssembly', 'radar'],
       cargo: { steel: 20, polymer: 10, wire: 20, control: 8, stellium: 4 },
       stock: {},
       cash: 1200 * CREDIT,
@@ -329,34 +334,36 @@ export const ARRIVALS = {
 };
 
 // Market traders. They start with real stock and money, and get no more.
-export const MAKERS: readonly { cash: number; capacity: number; spread: number; stock: Stock }[] = [
+export const MAKERS: readonly { name: string; cash: number; capacity: number; spread: number; stock: Stock }[] = [
   {
+    name: 'Orrin Ore & Supply',
     cash: 4500 * CREDIT,
     capacity: 1400,
     spread: 0.06,
     stock: {
-      iron: 90,
-      copper: 90,
-      silica: 90,
+      iron: 220,
+      copper: 180,
+      silica: 180,
       ice: 90,
-      carbon: 90,
+      carbon: 180,
       stellium: 12,
-      steel: 60,
-      wire: 60,
-      coolant: 60,
-      polymer: 60,
-      wafer: 60,
+      steel: 30,
+      wire: 30,
+      coolant: 40,
+      polymer: 40,
+      wafer: 30,
     },
   },
   {
+    name: 'Tallow Parts Exchange',
     cash: 4500 * CREDIT,
     capacity: 900,
     spread: 0.08,
     stock: {
-      steel: 40,
-      wire: 40,
-      polymer: 40,
-      wafer: 40,
+      steel: 20,
+      wire: 20,
+      polymer: 30,
+      wafer: 20,
       truss: 14,
       control: 24,
       motor: 18,
@@ -367,9 +374,13 @@ export const MAKERS: readonly { cash: number; capacity: number; spread: number; 
     },
   },
 ];
-export const QUANTS: readonly { cash: number; capacity: number; margin: number }[] = [
-  { cash: 1200 * CREDIT, capacity: 240, margin: 0.12 },
-  { cash: 1200 * CREDIT, capacity: 240, margin: 0.2 },
+/**
+ * Two that buy to sell again, each in its own way. One reckons what a good is worth from what goes into it at the prices of
+ * the moment. The other buys what an announced contract will want.
+ */
+export const QUANTS: readonly { name: string; cash: number; capacity: number; margin: number; style: 'recipes' | 'contracts' }[] = [
+  { name: 'Pike & Daughters', cash: 1200 * CREDIT, capacity: 240, margin: 0.12, style: 'recipes' },
+  { name: 'Halden Futures', cash: 1200 * CREDIT, capacity: 240, margin: 0.12, style: 'contracts' },
 ];
 /** Funded outside demand. The first three are the same in every match, so players can plan. */
 export const CONTRACTS = {
@@ -394,4 +405,4 @@ export const CONTRACTS = {
 };
 
 /** Bump with any change that makes the same commands lead to another match. */
-export const RULES_VERSION = 27;
+export const RULES_VERSION = 28;

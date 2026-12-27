@@ -456,6 +456,10 @@ export interface Firm {
   hull: Hull;
   piles: Pile[];
   nextPile: number;
+  /** What it knows how to make, of all that its fabricators could. */
+  makes: number[];
+  /** When it last chose another recipe for each of them, by their number. */
+  chose: Record<number, number>;
   /** It decides for itself what to buy, carry and sell. Without this somebody else gives the orders, as a test does. */
   decides: boolean;
 }
@@ -480,6 +484,16 @@ export interface Account {
   nextFill: number;
   /** What a market trader has learned from public trades. */
   memory: unknown;
+  /** Of a trader or a factory. Not there in a match that began before 0.19.0. */
+  name?: string;
+  deals?: Deals;
+}
+/** What a trader or a factory began with, and what it traded since. Shown to everybody once the match is over. */
+export interface Deals {
+  cash: number;
+  goods: Bag;
+  bought: Bag;
+  sold: Bag;
 }
 export interface Order {
   id: number;

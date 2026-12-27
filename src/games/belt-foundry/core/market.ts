@@ -261,6 +261,7 @@ function fill(state: State, order: Order, other: Order, n: number, price: number
   }
   order.filled += n;
   order.cash += cash;
+  if (account.deals) account.deals[order.side === 'buy' ? 'bought' : 'sold'][order.good] += n;
   if (account.kind === 'institution') return;
   account.fills.push({
     id: account.nextFill++,

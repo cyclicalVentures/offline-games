@@ -2,6 +2,7 @@ import { MODULE_TYPES, isProject, type CompanyReport, type FleetShip, type Match
 import { KINDS, REFERENCE, bag, pour, toStock, type Bag } from './bag';
 import { underWay } from './freight';
 import { defOf, hullsOf } from './hull';
+import { goodsOf } from './firms';
 import { insideOf } from './industry';
 import type { Corp, Hull, State } from './state';
 
@@ -75,8 +76,20 @@ const newTally = (stations: number): Tally => ({
   lost: 0,
   ships: [],
 });
+/** Everything loose that a trader or a factory has, wherever it is. */
+function ownedBy(state: State, owner: number): Bag {
+  const firm = state.firms?.find((f) => f.account === owner);
+  const { stock } = state.accounts[owner];
+  const sum = firm ? goodsOf(firm, bag()) : bag();
+  for (const here of stock) pour(sum, here);
+  for (const { good, n } of underWay(state, owner)) sum[good] += n;
+  return sum;
+}
 /** From the first tick on. What it starts with is its own. */
 export function startTallies(state: State) {
+  state.accounts.forEach((account, owner) => {
+    if (account.name) account.deals = { cash: account.cash, goods: ownedBy(state, owner), bought: bag(), sold: bag() };
+  });
   for (const corp of state.corps) {
     corp.tally = newTally(state.accounts[corp.seat].stock.length);
     pour(corp.tally.fresh, holdings(state, corp));
@@ -274,6 +287,14 @@ function companyReport(state: State, corp: Corp, prices: Bag): CompanyReport {
       : null,
   };
 }
+function neutralReport(state: State, prices: Bag): MatchReport['neutral'] {
+  const list = state.accounts.flatMap(({ kind, name, cash, deals }, owner) => {
+    if (!name || !deals || kind === 'corp' || kind === 'institution') return [];
+    const goods = ownedBy(state, owner).reduce((sum, n, g) => sum + (n - deals.goods[g]) * prices[g], 0);
+    return [{ name, kind, cash: cash - deals.cash, goods, bought: toStock(deals.bought), sold: toStock(deals.sold) }];
+  });
+  return list.length ? list : undefined;
+}
 const reports = new WeakMap<object, MatchReport>();
 /** Everybody's numbers. Only when the match is over: until then what others own and do is their secret. */
 export function reportOf(state: State): MatchReport | undefined {
@@ -281,8 +302,10 @@ export function reportOf(state: State): MatchReport | undefined {
   let report = reports.get(state.result);
   if (!report) {
     const prices = marks(state);
+    const neutral = neutralReport(state, prices);
     report = {
       prices: toStock(prices),
+      ...(neutral && { neutral }),
       companies: Object.fromEntries(state.corps.filter((c) => !state.practice || c.human).map((c) => [c.seat, companyReport(state, c, prices)])),
     };
     reports.set(state.result, report);

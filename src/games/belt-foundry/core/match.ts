@@ -49,9 +49,12 @@ import { contractFor, traderAccounts } from './traders';
 import { makeWorld, nextArrival } from './world';
 
 /** Bump when a saved match from an older build can no longer continue. */
-export const SCHEMA = 12;
-/** Saved matches of these shapes are brought into the shape of today by `upgrade`: with one depot, and with a book for each station. */
-export const OLDER: readonly number[] = [10, 11];
+export const SCHEMA = 13;
+/**
+ * Saved matches of these shapes are brought into the shape of today by `upgrade`: with one depot, with a book for each
+ * station, and without factories. The last kind goes on without any.
+ */
+export const OLDER: readonly number[] = [10, 11, 12];
 
 export interface Setup {
   match: string;

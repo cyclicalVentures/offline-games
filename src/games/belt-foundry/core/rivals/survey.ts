@@ -81,6 +81,8 @@ export interface Mind {
   wish: number;
   /** No use looking for loose goods before this tick. */
   picked: number;
+  /** What it brought to a station to sell although it has a use for it later on. */
+  offers?: Stock;
   /** Orders it can still give. */
   purse: Purse;
 }
@@ -138,6 +140,9 @@ export interface Survey {
   /** Ore still to be found for the steps it works on now, and for the first two of them. */
   wants: Stock;
   soon: Stock;
+  /** The bills of those steps, as one list each. */
+  now: Stock;
+  first: Stock;
   /** Ore still to be found for everything that is left to build. */
   whole: Stock;
   /** What it has and will never need, and what it could still use of every good. */
@@ -240,12 +245,14 @@ export function survey(view: View, mind: Mind): Survey | null {
   // It works on as many steps at once as there is room for the goods.
   let count = 0,
     wants: Stock = {},
-    soon: Stock = {};
+    soon: Stock = {},
+    now: Stock = {},
+    first: Stock = {};
   for (const { all } of bills(steps)) {
     const { raw } = expand(all, stock);
     if (count >= 2 && units(raw) > Math.min(AHEAD, slots * 12)) break;
-    wants = raw;
-    if (count < 2) soon = raw;
+    [wants, now] = [raw, all];
+    if (count < 2) [soon, first] = [raw, all];
     count++;
   }
   const all = steps.reduce((sum, { bill }) => addStock(sum, bill), {} as Stock);
@@ -261,7 +268,7 @@ export function survey(view: View, mind: Mind): Survey | null {
     else if (more > 0) use[g] = more;
   }
   const scarce = lost.filter((g) => whole[g]);
-  return { view, mind, id, ship, guard, site, stock, slots, plan, fit: fitted, steps: steps.slice(0, count), wants, soon, whole, spare, use, scarce };
+  return { view, mind, id, ship, guard, site, stock, slots, plan, fit: fitted, steps: steps.slice(0, count), wants, soon, now, first, whole, spare, use, scarce };
 }
 
 /** Bills of the first steps added up, one more step each time. */

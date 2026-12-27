@@ -1,7 +1,9 @@
 import { expect, it, vi } from 'vitest';
-import { BLUEPRINTS, GOODS, MADE, RECIPES, STARTER, inspect, projectWork, units, type DesignPart, type OwnShipView, type Placed } from '../../src/games/belt-foundry/shared';
+import { BLUEPRINTS, GOODS, GOOD_INFO, MADE, RECIPES, STARTER, inspect, projectWork, units, type DesignPart, type OwnShipView, type Placed } from '../../src/games/belt-foundry/shared';
 import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
+import { cancelOrder } from '../../src/games/belt-foundry/core/market';
+import { perform } from '../../src/games/belt-foundry/core/orders';
 import { decide, newMind } from '../../src/games/belt-foundry/core/rivals';
 import * as first from '../../src/games/belt-foundry/core/rivals/first';
 import { FRONTS } from '../../src/games/belt-foundry/core/rivals/design';
@@ -124,4 +126,75 @@ it('builds up with what it mined itself, and goes on the same way after saving',
   expect(hashOf(b)).toBe(hashOf(a));
   expect(size(a)).toBeGreaterThan(before + 6);
   expect(a.ledger.produced[GOODS.indexOf('steel')]).toBeGreaterThan(40);
+});
+
+/** A rival that has just come to its nearest station, with this aboard on top of what it began with. */
+function atStation(aboard: Partial<Record<(typeof GOODS)[number], number>>) {
+  const state = race(4, [false, true]);
+  for (let i = 0; i < 40; i++) step(state);
+  const hull = state.hulls.find((h) => h.owner === 0)!;
+  const stores = hull.parts.filter((p) => p.store);
+  for (const [good, n] of Object.entries(aboard) as [(typeof GOODS)[number], number][]) {
+    const g = GOODS.indexOf(good);
+    for (let left = n; left > 0; left -= 20) {
+      const room = stores.find((p) => p.store!.some((s) => !s))!.store!;
+      room[room.findIndex((s) => !s)] = [g, Math.min(20, left)];
+    }
+    state.ledger.arrived[g] += n;
+  }
+  const { station } = state.world.stations.reduce((best, s, i) => (Math.hypot(s.x - hull.x, s.y - hull.y) < best.far ? { station: i, far: Math.hypot(s.x - hull.x, s.y - hull.y) } : best), { station: 0, far: Infinity });
+  hull.route = [];
+  perform(state, 0, { type: 'visitDepot', ship: hull.id, station, queue: false });
+  const [goal] = hull.route;
+  Object.assign(hull, { x: goal.x, y: goal.y, vx: 0, vy: 0, heading: goal.heading ?? hull.heading, route: [] });
+  Object.assign(state.corps[0].mind as object, { errand: { kind: 'depot', target: station, since: state.tick }, offered: false });
+  return { state, hull, station };
+}
+/** Nobody but the companies has any of it any more. */
+function sellOut(state: State, good: (typeof GOODS)[number]) {
+  const g = GOODS.indexOf(good);
+  for (const order of [...state.books[g].asks]) cancelOrder(state, order.owner, order.id);
+  for (const { stock } of state.accounts.slice(2))
+    stock.forEach((here, at) => {
+      state.ledger.exported[g] += here[g];
+      state.ledger.stations[at].taken[g] += here[g];
+      here[g] = 0;
+    });
+}
+const madeOf = (sum: readonly number[]) => sum.reduce((n, k, g) => n + ((MADE as readonly string[]).includes(GOODS[g]) ? k : 0), 0);
+
+it('buys finished goods that save it digging, has them carried aboard, and pays no more than it has', () => {
+  const { state, hull, station } = atStation({});
+  const { cash } = state.accounts[0];
+  // Nobody has iron any more, but somebody has steel.
+  for (const good of ['iron', 'steel'] as const) sellOut(state, good);
+  const steel = GOODS.indexOf('steel');
+  state.accounts[1].stock[station][steel] += 60;
+  state.ledger.arrived[steel] += 60;
+  state.ledger.stations[station].brought[steel] += 60;
+  expect(perform(state, 1, { type: 'placeOrder', kind: 'limit', side: 'sell', good: 'steel', station, qty: 60, limit: GOOD_INFO.steel.reference, stop: null, maxSpend: null }).ok).toBe(true);
+  for (let i = 0; i < 900; i++) step(state);
+  const tally = state.corps[0].tally!;
+  expect(tally.bought[steel]).toBeGreaterThan(8);
+  expect(madeOf(tally.bought)).toBeGreaterThan(8);
+  expect(state.accounts[0].cash).toBeGreaterThanOrEqual(0);
+  expect(state.accounts[0].cash).toBeLessThan(cash - 200 * 100);
+  // Nothing it paid for stays behind when it leaves.
+  expect(units(viewFor(state, 0).me.depot.stations.reduce((sum, { stock }) => ({ ...sum, ...stock }), {}))).toBe(0);
+  expect(state.hulls).toContain(hull);
+  expect(problems(state)).toEqual([]);
+});
+it('sells what it does not need yet when somebody pays well for it, and buys with the money', () => {
+  const { state, station } = atStation({ ice: 60 });
+  // Somebody wants ice for half more than usual.
+  const ice = GOODS.indexOf('ice');
+  const { reference } = GOOD_INFO.ice;
+  sellOut(state, 'ice');
+  expect(perform(state, 1, { type: 'placeOrder', kind: 'limit', side: 'buy', good: 'ice', station, qty: 60, limit: Math.round(reference * 1.5), stop: null, maxSpend: null }).ok).toBe(true);
+  for (let i = 0; i < 900; i++) step(state);
+  const tally = state.corps[0].tally!;
+  expect(tally.sold[ice]).toBeGreaterThan(20);
+  expect(tally.peers.units).toBeGreaterThan(20);
+  expect(tally.bought.reduce((n, k) => n + k, 0)).toBeGreaterThan(8);
+  expect(problems(state)).toEqual([]);
 });

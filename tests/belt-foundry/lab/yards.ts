@@ -30,7 +30,7 @@ export function shift({ owner, modules, recipes, stock, ticks }: Shift): { made:
   const { ledger, accounts } = state;
   // No other firm, and nobody who trades with this one.
   state.contracts = [];
-  const plan = { name: 'Works', modules, recipes: [], cargo: {}, stock: {}, cash: 0, capacity: 10_000 };
+  const plan = { name: 'Works', modules, recipes: [], makes: [], cargo: {}, stock: {}, cash: 0, capacity: 10_000 };
   // The place a firm gets. The player's ship lies down on the very same.
   const firm = addFirm(state, plan, 0);
   firm.decides = false;

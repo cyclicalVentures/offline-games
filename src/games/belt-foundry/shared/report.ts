@@ -7,6 +7,17 @@ export interface MatchReport {
   /** What one unit counts for: the last price paid in this match, or the usual price if nobody traded it. */
   prices: Stock;
   companies: Record<Seat, CompanyReport>;
+  /** Traders and factories that belong to nobody at the table. Missing in a match that began before 0.19.0. */
+  neutral?: NeutralReport[];
+}
+export interface NeutralReport {
+  name: string;
+  kind: 'maker' | 'quant' | 'firm';
+  /** Cents more or less than it began with, and what its goods are worth more or less at the last prices. */
+  cash: number;
+  goods: number;
+  bought: Stock;
+  sold: Stock;
 }
 export interface CompanyReport {
   /** Loose goods at `prices`, and what is built into ships and plans at the same prices, as it stands. Debts do not exist. */

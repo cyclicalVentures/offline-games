@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { distance, inspect, type Placed } from '../../src/games/belt-foundry/shared';
+import { CHANGE, MODULES, distance, inspect, type ModuleDef, type Placed } from '../../src/games/belt-foundry/shared';
 import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
 import { MAP, FIRMS } from '../../src/games/belt-foundry/core/rules';
 import { hullsOf, planOf } from '../../src/games/belt-foundry/core/hull';
@@ -30,6 +30,37 @@ const SHORT = [
   put('thruster', 6, 0),
 ];
 const stock = { iron: 1200, copper: 800, silica: 800, carbon: 800 };
+
+/** Ticks in which nobody at the table does anything, and how much each factory traded and ran in the last ten minutes. */
+function quiet(minutes: number) {
+  const state = newMatch({ match: 'quiet', seed: 11004, players: ['A', 'B', 'C'].map((name) => ({ name, human: true })) });
+  const last = state.firms!.map(() => ({ ran: 0, trades: 0, changes: 0 }));
+  const from = (minutes - 10) * 600;
+  let before: number[] = [];
+  const look = () => state.firms!.map(({ hull }) => planOf(hull).fabs.map((p) => ({ ...p.fab! })));
+  let was = look();
+  while (state.tick < minutes * 600) {
+    if (state.tick === from) before = state.firms!.map((f) => state.accounts[f.account].nextFill);
+    step(state);
+    const now = look();
+    state.firms!.forEach(({ hull, makes }, i) => {
+      if (state.tick > from && now[i].some((f) => f.left)) last[i].ran++;
+      planOf(hull).fabs.forEach(({ type }, k) => {
+        const { good, until } = now[i][k];
+        if (good === was[i][k].good) return;
+        last[i].changes++;
+        // Never in the middle of a batch, and setting it up takes as long as a player waits for it.
+        expect(was[i][k].left).toBe(0);
+        const wait = CHANGE[(MODULES[type] as ModuleDef).fab!.tier] * 10;
+        expect(until ?? state.tick).toBe(state.tick + wait);
+        expect(makes).toContain(good);
+      });
+    });
+    was = now;
+  }
+  state.firms!.forEach((f, i) => (last[i].trades = state.accounts[f.account].nextFill - before[i]));
+  return { state, last };
+}
 
 describe('a neutral factory', () => {
   it.each(FIRMS.plans.map((p) => [p.name, p] as const))('is a ship like any other: %s', (_, { modules, recipes }) => {
@@ -101,6 +132,31 @@ describe('a neutral factory', () => {
       }
     }
     expect(Object.values(views[0].factories!).map((f) => f.makes)).toEqual(FIRMS.plans.map((p) => [...p.recipes]));
+  });
+
+  it('still works and trades after half an hour in which no company sells anything, and changes to what pays, at the same cost as a player', () => {
+    const { state, last } = quiet(30);
+    expect(problems(state)).toEqual([]);
+    for (const [i, { name }] of state.firms!.entries()) {
+      expect(last[i].ran, name).toBeGreaterThan(300);
+      expect(last[i].trades, name).toBeGreaterThan(0);
+    }
+    expect(last.reduce((n, l) => n + l.changes, 0)).toBeGreaterThan(2);
+  });
+  it('and the traders tell what they earned when the match is over, and nobody before', () => {
+    const state = begin(2);
+    for (let i = 0; i < 3000; i++) step(state);
+    expect(viewFor(state, 0).report).toBeUndefined();
+    for (const seat of [0, 1]) perform(state, seat, { type: 'concede' });
+    step(state);
+    const { neutral } = viewFor(state, 1).report!;
+    expect(neutral!.map((n) => n.kind).sort()).toEqual(['firm', 'firm', 'maker', 'maker', 'quant', 'quant']);
+    for (const { name, cash, goods, bought, sold } of neutral!) {
+      const { deals, cash: now } = state.accounts.find((a) => a.name === name)!;
+      expect(cash).toBe(now - deals!.cash);
+      expect(Number.isFinite(goods)).toBe(true);
+      if (!Object.keys(bought).length && !Object.keys(sold).length) expect(cash).toBe(0);
+    }
   });
 
   it('works with what it has, trades in the one book, and goes on to the last unit after a save', () => {

@@ -1,5 +1,5 @@
 import { GOODS, clamp, exponential, type Good } from '../shared';
-import { KINDS, REFERENCE as reference, bag, indexOf, type Bag } from './bag';
+import { BATCHES, KINDS, REFERENCE as reference, bag, indexOf, type Bag } from './bag';
 import { cancelOrder, freeCash, freeGoods, freeSpace, newAccount, ordersOf, placeOrder } from './market';
 import { notify } from './notices';
 import { below, between } from './random';
@@ -21,6 +21,8 @@ interface QuantMemory {
   paid: number[];
   bought: number[];
   margin: number;
+  /** Not there in a match that began before 0.19.0. Then it does a little of both. */
+  style?: 'recipes' | 'contracts';
 }
 
 /** Prices a trader would write down: about one twentieth of the value. */
@@ -34,7 +36,7 @@ const split = (all: Bag, stations: number): Bag[] =>
   Array.from({ length: stations }, (_, station) => all.map((n, good) => shareOf(n, good, station, stations)));
 
 export function traderAccounts(stations = 1): Account[] {
-  const makers = MAKERS.map(({ cash, capacity, stock, spread }) => {
+  const makers = MAKERS.map(({ name, cash, capacity, stock, spread }) => {
     const account = newAccount('maker', cash, capacity, split(bag(stock), stations));
     const memory: MakerMemory = {
       anchor: [...reference],
@@ -43,9 +45,9 @@ export function traderAccounts(stations = 1): Account[] {
       spread,
     };
     account.memory = memory;
-    return account;
+    return { ...account, name };
   });
-  const quants = QUANTS.map(({ cash, capacity, margin }) => {
+  const quants = QUANTS.map(({ name, cash, capacity, margin, style }) => {
     const account = newAccount('quant', cash, capacity, split(bag(), stations));
     const memory: QuantMemory = {
       fair: [...reference],
@@ -53,9 +55,10 @@ export function traderAccounts(stations = 1): Account[] {
       paid: GOODS.map(() => 0),
       bought: GOODS.map(() => 0),
       margin,
+      style,
     };
     account.memory = memory;
-    return account;
+    return { ...account, name };
   });
   return [...makers, ...quants, newAccount('institution', 0, 0, split(bag(), stations))];
 }
@@ -196,6 +199,25 @@ function learn(state: State, account: Account, memory: MakerMemory, good: number
   memory.anchor[good] = Math.round(clamp(next, reference[good] / 3, reference[good] * 3));
 }
 
+/** What a unit is worth to one that buys to sell again. */
+function worthTo(state: State, { fair, style }: QuantMemory, good: number, news: Contract | undefined): number {
+  const wanted = news ? Math.max(fair[good], Math.round(news.price * 0.9)) : fair[good];
+  const recipe = BATCHES[good];
+  if (style !== 'recipes') return wanted;
+  if (!recipe) return fair[good];
+  // As much more or less than usual as what goes into it. Half of that is what others paid for it.
+  let now = 0,
+    usual = 0;
+  recipe.inputs.forEach((k, i) => {
+    if (!k) return;
+    const { bids, asks } = state.books[i];
+    const [bid, ask] = [bids[0]?.limit, asks[0]?.limit];
+    now += k * (bid && ask ? (bid + ask) / 2 : (ask ?? bid ?? fair[i]));
+    usual += k * reference[i];
+  });
+  return Math.round((fair[good] + (reference[good] * now) / usual) / 2);
+}
+
 /** Buys what looks cheap against past trades and funded news, and may be wrong. */
 function speculate(state: State, owner: number, account: Account, good: number) {
   const memory = account.memory as QuantMemory;
@@ -209,7 +231,7 @@ function speculate(state: State, owner: number, account: Account, good: number) 
   const news = state.contracts.find(
     (c) => c.good === good && (c.state === 'announced' || c.state === 'open') && c.filled < c.qty,
   );
-  const fair = news ? Math.max(memory.fair[good], Math.round(news.price * 0.9)) : memory.fair[good];
+  const fair = worthTo(state, memory, good, news);
   const free = account.stock.map((_, station) => freeGoods(state, owner, station, good));
   const held = free.reduce((sum, n) => sum + n, 0);
   const [bid] = book.bids,
@@ -227,7 +249,7 @@ function speculate(state: State, owner: number, account: Account, good: number) 
   }
   if (!ask || ask.owner === owner || ask.limit! > fair * (1 - memory.margin)) return;
   const most = Math.min(12, freeSpace(state, owner), Math.floor(freeCash(account) / 3 / ask.limit!));
-  if (most <= 0 || held >= 36) return;
+  if (most <= 0 || held >= (memory.style === 'contracts' && news ? news.qty : 36)) return;
   const limit = Math.floor(fair * (1 - memory.margin));
   const { filled, cash } = hit(state, owner, 'buy', good, ask.station, most, limit);
   if (!filled) return;

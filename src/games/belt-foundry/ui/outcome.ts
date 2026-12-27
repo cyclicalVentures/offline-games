@@ -1,4 +1,4 @@
-import { CREDIT, GOODS, GOOD_INFO, MODULES, PROJECT, isRaw, type CompanyReport, type Good, type Placed, type Seat, type Stock, type TallyReport, type View } from '../shared';
+import { CREDIT, GOODS, GOOD_INFO, MODULES, PROJECT, isRaw, type CompanyReport, type Good, type NeutralReport, type Placed, type Seat, type Stock, type TallyReport, type View } from '../shared';
 import { badge } from './atlas';
 import { button, esc, fmt, icon } from './icons';
 import { displayTime } from './presentation';
@@ -91,7 +91,20 @@ function goods(v: View, list: Company[]) {
     ]) + '<p class="note">Worth: at the last price paid in this match, or the usual price for what nobody traded.</p>'
   );
 }
-function trade(list: Company[]) {
+const TRADES = { firm: 'Factory', maker: 'Dealer', quant: 'Speculator' } as const;
+/** How the traders and factories did that belong to nobody at the table. */
+function neutral(list: readonly NeutralReport[]) {
+  const best = [...list].sort((a, b) => b.cash + b.goods - a.cash - a.goods);
+  const deals = (s: Stock) => {
+    const [top] = GOODS.filter((g) => s[g]).sort((a, b) => s[b]! - s[a]!);
+    return top ? `${fmt(sum(s))}<small>most of it ${esc(GOOD_INFO[top].name)}</small>` : 'None';
+  };
+  const row = ({ name, kind, cash, goods, bought, sold }: NeutralReport) =>
+    `<tr><th scope="row">${esc(name)}<small>${TRADES[kind]}</small></th><td>${deals(bought)}</td><td>${deals(sold)}</td><td><b class="${cash + goods < 0 ? 'coral' : 'mint'}">${signed(cash + goods)}</b><small>${signed(cash)} in cash, ${signed(goods)} in goods</small></td></tr>`;
+  return `<h3>Factories and traders</h3><table class="neutral"><thead><tr><td></td><th scope="col">Bought</th><th scope="col">Sold</th><th scope="col">Profit</th></tr></thead><tbody>${best.map(row).join('')}</tbody></table>
+    <p class="note">They belong to nobody in the match and began with limited cash and goods. Goods count at the last price paid.</p>`;
+}
+function trade(list: Company[], others: readonly NeutralReport[] = []) {
   const top = (t: TallyReport) => {
     const cash = (g: Good) => (t.paid[g] ?? 0) + (t.earned[g] ?? 0);
     const best = GOODS.filter(cash).sort((a, b) => cash(b) - cash(a)).slice(0, 3);
@@ -119,7 +132,8 @@ function trade(list: Company[]) {
         ],
       ],
     ]) +
-    '<p class="note">Profit counts only goods that were bought and sold again. Goods are sold at the depot where they lie, and what got there first is sold first. What a company mined or made itself has no price it was bought at, so its sale is in “Sold” and not in the profit.</p>'
+    '<p class="note">Profit counts only goods that were bought and sold again. Goods are sold at the depot where they lie, and what got there first is sold first. What a company mined or made itself has no price it was bought at, so its sale is in “Sold” and not in the profit.</p>' +
+    (others.length ? neutral(others) : '')
   );
 }
 const fights = (list: Company[]) =>
@@ -166,7 +180,7 @@ export function outcome(v: View, page: Page) {
           ? page === 'goods'
             ? goods(v, list)
             : page === 'trade'
-              ? trade(list)
+              ? trade(list, v.report!.neutral)
               : fights(list)
           : '<p class="note big">Not recorded. This match began in an earlier version of the game, which did not count this yet.</p>';
   return `<header class="${v.result!.winners.includes(v.seat) ? 'won' : ''}">${icon('project')}<div class="grow"><h2 class="cut">${esc(title)}</h2><small>${why} after ${time}</small></div>
