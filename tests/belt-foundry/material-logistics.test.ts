@@ -1,13 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CARRY, CELL, TURN, parseCommand, type OwnShipView, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
+import { CARRY, CELL, TURN, parseCommand, payloadHash, type OwnShipView, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
 import { hashOf, problems, tallyProblems } from '../../src/games/belt-foundry/core/audit';
 import { claimsFor } from '../../src/games/belt-foundry/core/claims';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
-import { newMatch, upgrade } from '../../src/games/belt-foundry/core/match';
+import { cargoOf } from '../../src/games/belt-foundry/core/hull';
+import { newMatch, SCHEMA, upgrade } from '../../src/games/belt-foundry/core/match';
 import { perform } from '../../src/games/belt-foundry/core/orders';
 import { MAP } from '../../src/games/belt-foundry/core/rules';
 import { step } from '../../src/games/belt-foundry/core/step';
 import type { State } from '../../src/games/belt-foundry/core/state';
+import { Authority, goesBack, RULES } from '../../src/games/belt-foundry/net/authority';
+import { MemoryStore } from '../../src/games/belt-foundry/net/store';
 import { openTable } from '../../src/games/belt-foundry/net/fixture';
 import { shipAt } from './colony/people-ships';
 import { Scene, at, g } from './scene';
@@ -353,4 +356,41 @@ describe.each(['warp', 'colony'] as const)('%s table', (mode) => {
     await table.guest.close();
     await table.host.close();
   });
+});
+
+it('replays 15.34 orders without an early shared pickup, then saves one real load on the new rules', async () => {
+  const { state, ship, donor, part } = setup({}, { copper: 4 });
+  const { match } = state;
+  const store = new MemoryStore();
+  const command = { type: 'setRecipe', ship: ship.id, module: part.id, good: 'wire', limit: 8 } as const;
+  const envelope = { command, match, seat: 0, seq: 1, id: 'recipe', hash: payloadHash(command) };
+  const receipt = { id: 'recipe', seq: 1, tick: 0, ok: true, made: null } as const;
+  await store.commit(match, {
+    slot: { match, title: '', mode: 'solo', names: [], updated: 0, tick: 0, phase: 'playing', devices: [] },
+    checkpoint: {
+      state: JSON.stringify({ ...state, schema: 15 }), tick: 0, after: 0, rules: '15.34',
+      seats: state.corps.map(() => ({ last: 0, receipts: [] })),
+    },
+    journal: [{ n: 1, tick: 0, action: { envelope, receipt } }, { n: 2, tick: 110, action: null }],
+  });
+  const old = (await store.load(match))!;
+  expect(goesBack(old)).toBe(0);
+  const host = await Authority.restore(store, match);
+  expect(host.state.schema).toBe(SCHEMA);
+  expect(host.state.tick).toBe(110);
+  expect(await host.submit(0, envelope)).toEqual(receipt);
+  expect(await store.load(match)).toEqual(old);
+  const aboard = (s: State) => cargoOf(s.hulls.find((h) => h.id === donor.id)!)[g('copper')];
+  expect(aboard(host.state)).toBe(4);
+  const loads = (s: State) => s.corps[0].bots.filter((b) => b.job?.shared);
+  expect(loads(host.state)).toHaveLength(0);
+  for (let i = 0; i < 300 && !loads(host.state).some((b) => b.n); i++) host.tick();
+  expect(loads(host.state).map((b) => b.n)).toEqual([4]);
+  expect(aboard(host.state)).toBe(0);
+  await host.flush();
+  expect(await store.load(match)).toMatchObject({ checkpoint: { rules: RULES, after: expect.any(Number) }, journal: [] });
+  const resumed = await Authority.restore(store, match);
+  expect(await resumed.submit(0, envelope)).toEqual(receipt);
+  expect(hashOf(resumed.state)).toBe(hashOf(host.state));
+  expect(problems(resumed.state)).toEqual([]);
 });

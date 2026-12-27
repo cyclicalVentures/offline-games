@@ -14,6 +14,8 @@ const MARK = 10;
 const CHECKPOINT = 150;
 
 export const RULES = SCHEMA + '.' + RULES_VERSION;
+// Only the immediately preceding logistics rules have a compatible replay path.
+const PRE_LOGISTICS = '15.34';
 /** Matches of 0.15 with a bigger thruster are marked `10b.`, so that older versions leave them alone. */
 const rulesOf = (checkpoint: Checkpoint | null) => checkpoint?.rules.replace('b.', '.');
 /** Rooms that got another size since keep the one they have. Every room of a match says what it is as `"type":"…"`, and no name that a player typed can look like that. */
@@ -60,7 +62,10 @@ export class Authority {
     const rules = Number(rulesOf(checkpoint)!.split('.')[1]);
     const state = JSON.parse(keepSizes(checkpoint.state, rules)) as State;
     openOlder(state, rules);
-    upgrade(state);
+    // Leave schema 15 in place only for this synchronous replay. The first
+    // flush writes a full copy under the new rules before any new journal.
+    const replay = rulesOf(checkpoint) === PRE_LOGISTICS;
+    if (!replay) upgrade(state);
     const authority = new Authority(state, checkpoint.seats, slot, store);
     authority.entry = checkpoint.after;
     // Under other rules the orders after the full copy would lead somewhere else. The match goes on from the copy, and
@@ -78,6 +83,7 @@ export class Authority {
       }
       authority.entry = n;
     }
+    if (replay) upgrade(state);
     authority.savedTick = state.tick;
     authority.copied = checkpoint.tick;
     return authority;
@@ -231,7 +237,7 @@ export function problemOf({ checkpoint }: Saved): string {
  */
 export function goesBack({ checkpoint, journal }: Saved): number {
   const rules = rulesOf(checkpoint);
-  if (!checkpoint || !rules || rules === RULES || !journal.length) return 0;
+  if (!checkpoint || !rules || rules === RULES || rules === PRE_LOGISTICS || !journal.length) return 0;
   return Math.max(1, journal.at(-1)!.tick - checkpoint.tick);
 }
 

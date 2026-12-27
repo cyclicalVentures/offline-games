@@ -1,5 +1,6 @@
 import { CHANGE, changeTime, ticks, type Tier } from '../shared';
 import { defOf } from './hull';
+import { replaying34 } from './state';
 import type { Corp, Fab, Ghost, Part, State } from './state';
 
 /** What a player chose for a fabricator, and how far it is with that. A planned one has the same. */
@@ -53,5 +54,5 @@ export function begin(state: State, corp: Corp, { type, fab }: Part, plan: Ghost
     else delete corp.apart;
   }
   fab.set ??= fab.good;
-  if (fab.good !== fab.set) choose(state, tier, fab, fab.good);
+  if (!replaying34(state) && fab.good !== fab.set) choose(state, tier, fab, fab.good);
 }

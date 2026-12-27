@@ -32,6 +32,7 @@ import { takeOver } from './claiming';
 import { inLine, liftAt, lineSpot, queueUp } from './storing';
 import { awayFrom, colonyAt, dealDone, dealLeft, tellDeal } from './colony/deals';
 import { dealRoom, handOver, pickUp } from './colony/economy/deals';
+import { replaying34 } from './state';
 import type { Act, Bot, Corp, Hull, Job, Part, Spot, State, Transfer } from './state';
 import { notify } from './notices';
 
@@ -536,7 +537,7 @@ export function assign(state: State, corp: Corp, hull: Hull, crew: Bot[]) {
           from,
           to: need.to,
           step: from ? 'toSource' : 'toTarget',
-          ...(from && sharedTrip(need, from) && { shared: true as const }),
+          ...(!replaying34(state) && from && sharedTrip(need, from) && { shared: true as const }),
           ...(need.transfer === undefined ? {} : { transfer: need.transfer }),
         });
         claim(claims, bot);
@@ -616,7 +617,7 @@ function match(
     if (gap && !sameHull(from, need.to)) continue;
     const pickup = 'station' in from && need.transfer !== undefined && claims.loads?.has(need.transfer);
     let n = need.good === null ? PACKET : pickup ? need.n : freeAt(state, corp, claims, from, need.good, need.transfer);
-    if (n > 0 && need.good !== null && sharedTrip(need, from))
+    if (!replaying34(state) && n > 0 && need.good !== null && sharedTrip(need, from))
       n = Math.min(n, materials.available(home, from, need, need.good));
     if (n <= 0) continue;
     if (need.good === null && energyFree(state, claims, from) < PACKET) continue;

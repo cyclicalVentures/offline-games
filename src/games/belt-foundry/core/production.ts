@@ -10,6 +10,7 @@ import { cancelBatch, haveOf } from './industry';
 import { atExchange, linkedShips, Materials } from './materials';
 import { halt } from './moves';
 import { reachable } from './status';
+import { replaying34 } from './state';
 import type { Corp, Hull, Part, State } from './state';
 
 type Machine = { hull: Hull; part: Part };
@@ -25,7 +26,7 @@ export function setProduct(state: State, corp: Corp, part: Part, good: number | 
     cancelBatch(part);
     choose(state, tier(part), fab, good);
     fab.recent.fill(0);
-    delete fab.gives;
+    if (!replaying34(state)) delete fab.gives;
     releaseInputs(state, corp, part);
   }
   fab.limit = limit;
@@ -34,11 +35,16 @@ function releaseInputs(state: State, corp: Corp, part: Part) {
   for (const bot of corp.bots) {
     const to = bot.job?.to;
     if (bot.job?.task !== 'supply' || !to || !('part' in to) || to.part !== part.id) continue;
+    if (replaying34(state) && !bot.n) {
+      bot.job = null;
+      halt(state, bot);
+      continue;
+    }
     halt(state, bot);
     const { due } = bot;
     reroute(state, corp, bot);
     bot.due = due;
-    delete bot.act;
+    if (!replaying34(state)) delete bot.act;
   }
 }
 function restore(state: State, corp: Corp, part: Part) {

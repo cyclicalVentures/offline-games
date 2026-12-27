@@ -168,6 +168,8 @@ export class GuestSession implements BeltSession {
         ended = { ...ended, contract: 19, colony: { ...ended.colony, scores } };
       }
     }
+    // Only optional details on owned ships were added to the view in 20.
+    if (ended?.contract === 19 && ended.result) ended = { ...ended, contract: 20 };
     if (ended?.contract === CONTRACT) {
       this.view = ended;
       this.seat = ended.seat;

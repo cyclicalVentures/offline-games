@@ -18,6 +18,7 @@ import { runRivals } from './rivals';
 import { runSight } from './sight';
 import { runRelief } from './match';
 import { countPosts, operating } from './staff';
+import { replaying34 } from './state';
 import type { State } from './state';
 import { runTraders } from './traders';
 import { runWorld } from './world';
@@ -35,7 +36,7 @@ export function step(state: State) {
   runSight(state);
   runCombat(state);
   runQuasar(state);
-  runProduction(state);
+  if (!replaying34(state)) runProduction(state);
   runIndustry(state);
   runCrew(state);
   runFirms(state);

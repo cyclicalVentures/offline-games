@@ -25,6 +25,10 @@ import type { Talk } from './hearsay';
 import type { Streams } from './random';
 import type { Tally } from './tally';
 
+/** Only Authority.restore can step a schema 15 state, to finish the journal
+ * written before shared pickups and production queues were introduced. */
+export const replaying34 = (state: State) => state.schema === 15;
+
 /**
  * The whole match, as plain JSON. Nothing that affects the future lives
  * anywhere else, so a saved state continues exactly like the original.
