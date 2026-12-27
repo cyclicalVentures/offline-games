@@ -72,6 +72,9 @@ export async function phones(
 }
 export async function home(p: Page, origin: string, name: string) {
   await p.goto(origin);
+  // Let the picker finish its first import before the test reloads it with a name.
+  // Cancelling that import on a cold WebKit page reports a spurious load error.
+  await p.locator('.lib-lobby').waitFor();
   await p.evaluate(async ([path, name]) => (await import(path)).savePlayerName(name), ['/src/settings.ts', name]);
   await p.reload();
   await p.locator('.lib-lobby').waitFor();
