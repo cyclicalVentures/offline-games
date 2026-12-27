@@ -6,7 +6,8 @@ import { crewOf } from '../../src/games/belt-foundry/core/staff';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { hopeOf, signsOf } from '../../src/games/belt-foundry/ui/signs';
-import { Scene, at, overlooked, UNARMED } from './scene';
+import { Scene, at, overlooked } from './scene';
+import { FIRST_UNARMED } from './unarmed';
 
 /**
  * One light cannon against one light shield. The cannon, the reactor, the crew
@@ -25,7 +26,9 @@ function fight(lost: Lost) {
   const place = (hull: Hull, x: number, heading: number) =>
     Object.assign(hull, { x: x * CELL, y: 330 * CELL, heading, stance: 'hold' });
   const guns = [at('corridor', 2, 0), at('corridor', 2, -1), at('cannon', 3, 0)];
-  const a = scene.ship([...UNARMED.modules.filter((m) => m.type !== 'drill'), ...guns], { cargo: { steel: 60 } });
+  // Keep the original cannon platform. A different pivot changes when the
+  // shots reach the shield relative to the bots delivering their packets.
+  const a = scene.ship([...FIRST_UNARMED.modules.filter((m) => m.type !== 'drill'), ...guns], { cargo: { steel: 60 } });
   place(a, 0, 0);
   const halls = [[2, 0], [2, 1], [2, 2], [2, 3], [3, 2], [4, 2], [5, 2], [5, 1], [3, 0], [5, 0]];
   const b = scene.ship(
