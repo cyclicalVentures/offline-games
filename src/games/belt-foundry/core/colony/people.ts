@@ -13,6 +13,7 @@ import { berthedAt, freeBeds, waitAgain } from './boarding';
 import { isMoving, isOut, now, peopleOn, type Walker } from './folk';
 import { TANK, act, alarmed, cabinOf, drop, live, refill, suitOff, suitUp } from './living';
 import { runRooms, serviceOf } from './rooms';
+import { warn } from './supplies';
 import { getOut, suitUpThere } from './survivors';
 import type { Arrival, ColonyState, News, People, Person } from './state';
 
@@ -299,12 +300,6 @@ function quarrel(state: State, people: People, hull: Hull, aboard: readonly Walk
   if (roll(state.streams, 'moods') >= LIFE.quarrel.hurts) return;
   other.health = Math.max(POINT, other.health - LIFE.quarrel.harm * POINT);
   notify(state, hull.owner, { code: 'quarrel', urgent: false, ship: hull.id });
-}
-
-/** The air of a ship lasts for less than ten seconds. */
-function warn(state: State, hull: Hull, here: readonly Person[]) {
-  if ((hull.air ?? 0) < here.length * ticks(10) && here.some((p) => p.suit === null))
-    notify(state, hull.owner, { code: 'supplyLow', urgent: true, ship: hull.id }, 600);
 }
 
 // --- One line for a whole group ---

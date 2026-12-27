@@ -4,6 +4,7 @@ import { hashOf, problems, tallyProblems } from '../../../src/games/belt-foundry
 import { bag, indexOf as g } from '../../../src/games/belt-foundry/core/bag';
 import { stockOf } from '../../../src/games/belt-foundry/core/colony/economy/accounts';
 import { dealingsOf, quotesOf } from '../../../src/games/belt-foundry/core/colony/town';
+import { hurt } from '../../../src/games/belt-foundry/core/damage';
 import { perform } from '../../../src/games/belt-foundry/core/orders';
 import { viewFor } from '../../../src/games/belt-foundry/core/seat';
 import type { Hull, State } from '../../../src/games/belt-foundry/core/state';
@@ -234,6 +235,22 @@ describe('a deal that does not go as planned', () => {
     expect(all(state)).toBe(before);
     const { sold, earned } = dealingsOf(state, state.colony!, 0);
     expect(told(state)).toMatchObject([{ good: g.stellium, n: sold[g.stellium], price: earned }]);
+  });
+  it('ends when the ship is shot to pieces, and what was paid before stays paid', () => {
+    const { state, ship } = busy();
+    const { sold, earned } = dealingsOf(state, state.colony!, 0);
+    const [n, paid, cash] = [sold[g.stellium], earned, state.accounts[0].cash];
+    expect(state.corps[0].bots.some((b) => b.at.on !== 'hull' && b.home === ship.id)).toBe(true);
+    // Nobody can shoot there, so the test does it.
+    for (const part of [...ship.parts]) if (ship.parts.includes(part)) hurt(state, ship, part, 1e6, { x: ship.x, y: ship.y }, 1);
+    until(state, () => !state.hulls.includes(ship) && !open(state), 50);
+    for (let i = 0; i < 300; i++) {
+      step(state);
+      if (state.tick % 5 === 0) expect(clean(state)).toEqual([]);
+    }
+    const after = dealingsOf(state, state.colony!, 0);
+    expect(after.sold[g.stellium]).toBeGreaterThanOrEqual(n);
+    expect(state.accounts[0].cash - cash).toBe(after.earned - paid);
   });
   it('goes on in the same way after a save in the middle', () => {
     const { state } = busy();

@@ -36,25 +36,25 @@ export const visitOf = (p: Person, part: Part): Visit | null => (p.errand?.do ==
 /** People who have set out for a room and are not in it yet. */
 const underWay = (people: readonly Person[], part: Part) => people.reduce((n, p) => n + (visitOf(p, part)?.step === 'way' ? 1 : 0), 0);
 
-/** Ticks until somebody who came now would have a turn. */
-export function waitAt(state: State, part: Part, people: readonly Person[]): number {
+/** Ticks until somebody with so many people before them has a turn. Without a number, somebody who came now. */
+export function waitAt(state: State, part: Part, people: readonly Person[], ahead = part.room!.queue.length + underWay(people, part)): number {
   const { seconds } = serviceOf(part);
-  const { users, queue } = part.room!;
+  const { users } = part.room!;
   const turn = ticks(seconds);
   const ends = users.map((id) => {
     if (id === null) return 0;
     const { doing } = people.find((p) => p.id === id) ?? {};
     return doing && doing.what !== 'walk' && doing.until ? Math.max(0, doing.until - state.tick) : turn;
   });
-  for (let ahead = queue.length + underWay(people, part); ahead > 0; ahead--) ends[ends.indexOf(Math.min(...ends))] += turn;
+  for (let n = ahead; n > 0; n--) ends[ends.indexOf(Math.min(...ends))] += turn;
   return Math.min(...ends);
 }
-/** The room where somebody has their turn soonest, or null if there is none with a place to wait. */
-export function choose(state: State, hull: Hull, p: Walker, kind: Service['kind'], people: readonly Person[]): { part: Part; time: number } | null {
+/** The room where somebody has their turn soonest, or null if there is none with a place to wait. `but` is one that does not count. */
+export function choose(state: State, hull: Hull, p: Walker, kind: Service['kind'], people: readonly Person[], but?: Part): { part: Part; time: number } | null {
   let best: { part: Part; time: number } | null = null;
   for (const part of planOf(hull).services) {
     const service = serviceOf(part);
-    if (service.kind !== kind || !working(part)) continue;
+    if (part === but || service.kind !== kind || !working(part)) continue;
     if (p.shun?.part === part.id && p.shun.until > state.tick) continue;
     const { users, queue } = part.room!;
     const there = users.filter((id) => id !== null).length + queue.length + underWay(people, part);

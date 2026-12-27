@@ -212,8 +212,8 @@ export function capacityPanel(modules: readonly Placed[], making?: Making, cargo
       ['Stored', `up to ${fmt(c.stored.reactors + c.stored.batteries + c.stored.rooms)} energy when everything is full${c.stored.batteries ? `, ${fmt(c.stored.batteries)} of it in battery rooms` : ''}. An amount, not a rate. It helps through short peaks.`],
     ])}
     <h3>${icon('move')} Thrust to weight</h3>
-    <p><b>${one((now ?? empty).ahead)} ahead${now ? ' with what is aboard now' : ' without cargo'}.</b> This is the push of the thrusters divided by the mass of the ship. The higher it is, the faster the ship speeds up and stops.</p>
+    <p><b>${one((now ?? empty).ahead)} ahead${now ? ' with what is aboard now' : ' without cargo'}.</b> Each value is the total push in that direction divided by the mass of the ship.</p>
     ${rows([['Empty', ways(empty)], ['Now', !!now && ways(now) + ` with ${fmt(cargo!)} units aboard`]])}
-    <small>In cells a second, gained every second, with every thruster running. Turn thrusters to push another way. There is no number it has to reach.</small>
+    <small>In cells a second gained every second at full power. Each nozzle pushes the ship the opposite way. There is no number it has to reach.</small>
     <small>Only advice, worked out from the rooms, the ways between them, average recipes and an average rock. You can build with less.</small></div>`;
 }

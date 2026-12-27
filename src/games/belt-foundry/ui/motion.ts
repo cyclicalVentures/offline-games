@@ -162,7 +162,7 @@ const mechanism: Record<Exclude<ModuleType, Drawn>, (e: Cue) => void> = {
   },
   // Its cells light up one by one with what is really in them, see `cells.ts`.
   batteryRoom() {},
-  // What moves in the rooms of a colony match is what is really in them, see `colony/placeholder/furnish.ts`.
+  // What moves in the rooms of a colony match is what is really in them, see `colony/art/furnish.ts`.
   smallBattery() {},
   latticeBattery() {},
   cabin() {},
