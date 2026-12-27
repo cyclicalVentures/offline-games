@@ -1,7 +1,7 @@
-import { MODULES, type ModuleDef, type RockId, type RockView, type ShipId, type View } from '../shared';
+import { MODULES, type ModuleDef, type OwnShipView, type RockId, type RockView, type ShipId, type View } from '../shared';
 import { button, esc } from './icons';
 import { ores, stocks } from './inspection';
-import { owned } from './controls';
+import { owned, ready } from './controls';
 
 /** Rooms without which no ship runs. */
 const VITAL: [string, (d: ModuleDef, type: string) => unknown][] = [
@@ -13,6 +13,17 @@ const list = (names: string[]) => names.join(', ').replace(/, ([^,]*)$/, ' and $
 
 /** The ship that already has a bot on the way to a wreck. */
 export const sender = (v: View, rock: RockId) => owned(v).find(({ s }) => s.claim === rock);
+/** Only visible positions tell us who is in a wreck. The host checks the path to a working airlock. */
+export function rescueButton(v: View, s: OwnShipView, id: RockId) {
+  const rock = v.rocks[id];
+  if (!v.colony || !s.life?.berths || !rock?.live || !rock.ship) return '';
+  if (s.life.rescue === id) return button('stop', 'Stop rescue', 'pause', 'danger');
+  const here = [...Object.values(v.colony.people), ...Object.values(v.colony.strangers)]
+    .some(({ place }) => place !== 'depot' && 'rock' in place && place.rock === id);
+  if (!here) return '';
+  const near = s.near.wrecks?.includes(id);
+  return button('rescue', near ? 'Rescue survivors' : 'Fly to rescue', 'people', 'go', !s.life.free || (!near && !ready(s)));
+}
 /** The ship to send: the chosen one, unless its bots cannot get there and those of another ship can. */
 export function claimer(v: View, ship: ShipId, rock: RockId) {
   const near = owned(v).filter(({ s }) => s.near.wrecks?.includes(rock));

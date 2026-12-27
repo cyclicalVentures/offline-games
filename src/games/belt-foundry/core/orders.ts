@@ -104,13 +104,15 @@ export function perform(state: State, seat: number, command: Command): Answer {
       const hull = own(command.ship);
       if (!hull) return no('noShip');
       if (!hull.route.length) return no('emptyRoute');
-      hull.route.pop();
+      const last = hull.route.pop()!;
+      if (last.kind === 'move' && last.target === hull.rescue) delete hull.rescue;
       return done;
     }
     case 'stop': {
       const hull = own(command.ship);
       if (!hull) return no('noShip');
       hull.route = [];
+      delete hull.rescue;
       hull.target = null;
       return done;
     }
@@ -405,7 +407,10 @@ export function grounded(hull: Hull | undefined): RejectCode | null {
 }
 const full = (hull: Hull, queue: boolean) => (queue && hull.route.length >= MAX_ROUTE ? 'routeFull' : null);
 export function head(hull: Hull, point: Waypoint, queue: boolean) {
-  if (!queue) hull.route = [];
+  if (!queue) {
+    hull.route = [];
+    delete hull.rescue;
+  }
   hull.route.push(point);
 }
 

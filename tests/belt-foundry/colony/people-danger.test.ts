@@ -177,18 +177,31 @@ describe('a ship that breaks', () => {
     serve(state, other);
     // From far away nobody knows of them.
     expect(perform(state, 1, { type: 'rescue', ship: other.id, rock: wreck.id })).toMatchObject({ ok: false, code: 'noTarget' });
+    expect(perform(state, 1, { type: 'rescue', ship: other.id, rock: state.nextBody + 1 })).toMatchObject({ ok: false, code: 'noTarget' });
     Object.assign(other, { x: wreck.x + planOf(other).radius + 110 * CELL, y: wreck.y, heading: 32768 });
     pass(state, 20, 5);
     // It flies there by itself, and somebody who sends it elsewhere calls that off.
     const save = () => perform(state, 1, { type: 'rescue', ship: other.id, rock: wreck.id });
     expect(save()).toMatchObject({ ok: true });
     expect(viewFor(state, 1).ships[other.id]).toMatchObject({ life: { rescue: wreck.id }, route: [{ target: wreck.id }] });
+    expect(hashOf(reopened(state))).toBe(hashOf(state));
+    expect(people.every((p) => p.berth?.hull !== other.id)).toBe(true);
+    expect(perform(state, 1, { type: 'stop', ship: other.id }).ok).toBe(true);
+    expect(other.rescue).toBeUndefined();
+    expect(save().ok).toBe(true);
+    expect(perform(state, 1, { type: 'undoWaypoint', ship: other.id }).ok).toBe(true);
+    expect(other.rescue).toBeUndefined();
+    expect(save().ok).toBe(true);
     perform(state, 1, { type: 'move', ship: other.id, x: other.x, y: other.y + 20 * CELL, heading: null, queue: false });
     pass(state, 10, 5);
     expect(other.rescue).toBeUndefined();
     expect(save()).toMatchObject({ ok: true });
     for (let i = 0; i < 900 && other.rescue !== undefined; i++) step(state);
     expect(people.filter((p) => p.errand?.do === 'board')).toHaveLength(4);
+    // Another ship cannot redirect people already walking to the airlock.
+    const second = shipAt(state, 0, EXPRESS, { water: 10 }, 1);
+    expect(perform(state, 1, { type: 'rescue', ship: second.id, rock: wreck.id })).toMatchObject({ ok: false, code: 'nobodyThere' });
+    expect(people.every((p) => p.berth?.hull === other.id)).toBe(true);
     expect(hashOf(reopened(state))).toBe(hashOf(state));
     pass(state, 250, 5);
     expect(peopleOn(state, other)).toHaveLength(4);

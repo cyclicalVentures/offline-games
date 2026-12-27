@@ -6,7 +6,6 @@ import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
 import { problems } from '../src/games/belt-foundry/core/audit';
 import type { State } from '../src/games/belt-foundry/core/state';
-import { CELL } from '../src/games/belt-foundry/shared';
 import { action, observe, tap } from './belt-foundry-input';
 import { phones } from './belt-foundry-party';
 import { shot, site } from './belt-foundry-play';
@@ -39,7 +38,7 @@ const see = (p: Page) =>
     return {
       tick: v.tick, pause: !!window.beltTable.state!.pause, cash: v.me.cash + v.me.cashHeld, leaks: window.beltTable.leaks,
       people: people.map((q) => q.state), dead: people.filter((q) => q.health <= 0).length,
-      ship: s?.own ? { near: s.near.station, wrecks: s.near.wrecks ?? [], route: s.route.length, free: s.life?.free } : null,
+      ship: s?.own ? { near: s.near.station, wrecks: s.near.wrecks ?? [], route: s.route.length, rescue: s.life?.rescue, free: s.life?.free } : null,
     };
   }, ship);
 type Seen = Awaited<ReturnType<typeof see>>;
@@ -78,23 +77,16 @@ try {
     return [at.x, at.y] as [number, number];
   }, ship)));
   await openWreck();
-  assert.equal(await action(host, 'rescue').isEnabled(), false, 'it is too far away');
+  assert.equal((await see(host)).ship!.wrecks.includes(wreck), false, 'the airlocks are too far apart for boarding');
+  assert.equal(await action(host, 'rescue').isEnabled(), true, 'the ship can fly to the wreck');
   await pictures('far');
-  good('the host sees the wreck with people in it, too far away for a rescue');
-
-  await tap(host, 'close');
-  const [rock, from] = await host.evaluate(([w, s]) => [window.beltTable.view.rocks[w], window.beltTable.view.ships[s]].map(({ x, y }) => ({ x, y })), [wreck, ship]);
-  const far = Math.hypot(from.x - rock.x, from.y - rock.y);
-  // A bot reaches 45 cells from airlock to airlock, and those can be at the far ends of both.
-  const beside = 25 * CELL;
-  const at = await show(rock.x + ((from.x - rock.x) / far) * beside, rock.y + ((from.y - rock.y) / far) * beside, 5);
-  await tap(host, 'move');
-  await host.touchscreen.tap(at.x, at.y);
-  await until('The ship should set out', (a) => a.ship!.route > 0);
-  for (let i = 0; i < 30 && (await see(host)).ship!.route; i++) await host.evaluate(() => window.beltTable.skip(20));
-  await until('It should lie beside the wreck', (a) => !a.ship!.route && a.ship!.wrecks.includes(wreck));
-  await openWreck();
   await tap(host, 'rescue');
+  const [off, waiting] = await until('The ship should set out for the rescue', (a) => a.ship!.route > 0 && a.ship!.rescue === wreck);
+  assert.equal(off.people.length, 0);
+  assert.deepEqual(waiting.people, Array(PEOPLE).fill('stranded'));
+  good('one order sends the ship to the wreck while the survivors remain with the guest');
+  for (let i = 0; i < 45 && (await see(host)).ship!.rescue === wreck; i++) await host.evaluate(() => window.beltTable.skip(20));
+  await until('It should lie beside the wreck', (a) => !a.ship!.route && a.ship!.wrecks.includes(wreck) && a.ship!.rescue === undefined);
   const [saved, left] = await until('Four should come aboard', (a) => a.people.filter((s) => s === 'aboard').length === PEOPLE);
   assert.equal(saved.dead, 0);
   assert.equal(left.people.length, 0, 'the guest has nobody any more');

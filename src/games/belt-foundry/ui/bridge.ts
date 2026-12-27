@@ -71,7 +71,7 @@ import { nearbySite, type Kind } from './plan';
 import { Stores } from './stores';
 import { Shelf } from './shelf';
 import { inventory, recipeOf } from './goods';
-import { claimer, sender, wreckBody, wreckButton } from './wreck';
+import { claimer, rescueButton, sender, wreckBody, wreckButton } from './wreck';
 
 const select = (id: number): Picked => ({ kind: 'ship', id });
 
@@ -1180,8 +1180,8 @@ export class Bridge {
         case 'rescue':
           if (!v.colony || !s.life?.berths || !s.life.free) break;
           if (arg === 'outside' && outside(v)) send({ type: 'rescue', ship, rock: null });
-          else if (!arg && state.focus?.kind === 'site' && s.near.wrecks?.includes(state.focus.id))
-            send({ type: 'rescue', ship, rock: state.focus.id });
+          else if (!arg && state.focus?.kind === 'site' && this.site?.live && this.site.ship)
+            send({ type: 'rescue', ship, rock: state.focus.id }, done);
           break;
         case 'transfer':
           if (v.colony) {
@@ -1560,9 +1560,8 @@ export class Bridge {
           body: `
           <b>${cells(distance(s, rock))} away</b>
           ${warned(rock)}
+          ${rescueButton(v, s, focus.id)}
           ${rock.kind === 'wreck' ? wreckBody(v, focus.id, rock) : ores(rock)}
-          ${v.colony && rock.kind === 'wreck' && s.life?.berths && rock.live
-            ? button('rescue', 'Rescue survivors', 'people', 'go', !s.life.free || !s.near.wrecks?.includes(focus.id)) : ''}
           <p>Solid rock and wreckage stop shots. Drills open gaps, and bots carry loose pieces through an airlock.</p>`,
           foot:
             wreckButton(v, id, focus.id, rock, ready(s)) +

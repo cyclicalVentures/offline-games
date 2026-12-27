@@ -113,14 +113,14 @@ export function rescue(state: State, seat: number, { ship, rock }: Extract<Comma
   if (hull?.owner !== seat) return no('noShip');
   if (rock === null && !calm(hull)) return no('moving');
   const wreck = rock === null ? null : rockOf(state, rock);
+  if (rock !== null && !state.corps[seat].finds.some((f) => f.live && f.rock === rock)) return no('noTarget');
   if (rock !== null && !wreck?.ship) return no('nobodyThere');
   const found: { p: Person; wait: number }[] = [];
   if (wreck) {
     if (!locksOf(wreck).length) return no('noLock');
-    const near = inReach(hull, wreck);
-    // Nobody can know of people in a wreck that no ship sees.
-    if (!near && !state.corps[seat].finds.some((f) => f.live && f.rock === wreck.id)) return no('noTarget');
     for (const p of peopleIn(state, wreck.id)) {
+      // A second ship reaching the same wreck cannot take a reserved passenger.
+      if (p.errand?.do === 'board') continue;
       const wait = stepsIn(wreck, p);
       if (wait !== null) found.push({ p, wait });
     }
