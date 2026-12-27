@@ -1,4 +1,4 @@
-import { RAW, type ModuleType, type OwnShipView, type View } from '../../shared';
+import { RAW, type ModuleType, type OwnShipView, type RivalDifficulty, type View } from '../../shared';
 import { FRONTS, oreIn, shipWith } from './design';
 import { GROWTH, WORKS, fit, planFor, type Step } from './growth';
 import { needed } from './sights';
@@ -65,7 +65,7 @@ const worksOf = (ship: OwnShipView) => {
 };
 
 /** Thinks again every ten seconds, and says which plan its main ship follows. */
-export function choose(view: View, mind: Mind, ship: OwnShipView): Step[] {
+export function choose(view: View, mind: Mind, ship: OwnShipView, difficulty: RivalDifficulty = 'standard'): Step[] {
   const { goal } = mind;
   const { tick, corps, seat } = view;
   if (tick - goal.tick >= AGAIN) {
@@ -78,7 +78,7 @@ export function choose(view: View, mind: Mind, ship: OwnShipView): Step[] {
     const mine = progress(corps[seat]);
     // Whoever is furthest of those that have to be stopped, as long as it does not know them to be much too strong.
     const beats = (owner: number) => Object.values(mind.sights).every((s) => s.owner !== owner || s.need === null || s.need <= have + (progress(corps[owner]) >= 2 ? 2 : 0));
-    const [prey = null] = Object.keys(corps)
+    const [prey = null] = (difficulty === 'relaxed' ? [] : Object.keys(corps))
       .map(Number)
       .filter((i) => ahead(view, i) && beats(i))
       .sort((a, b) => progress(corps[b]) - progress(corps[a]) || a - b);
@@ -97,6 +97,10 @@ export function choose(view: View, mind: Mind, ship: OwnShipView): Step[] {
     Object.assign(goal, { tick, prey });
     // What it has already it never takes back, and what it loses its bots build again.
     goal.front = building ? Math.max(have, 0) : Math.max(need, have, CALM);
+    // Keep an existing bow intact. A quiet Expert yard can defer heavy armour
+    // until the ship has seen armed competition or been attacked.
+    if (difficulty === 'relaxed') goal.front = Math.max(have, 0, Math.min(1, need));
+    if (difficulty === 'expert' && !building && shot >= HOT && tick - mind.met >= JUST) goal.front = Math.max(have, need, 1);
     if (goal.kind === 'defence') {
       // As many steps as are not too much for a ship of this size.
       const { steps } = FRONTS[goal.front];

@@ -339,12 +339,46 @@ function stronger({ view, mind, ship }: Survey): { x: number; y: number }[] {
   });
 }
 
+interface Stop {
+  id: number;
+  rock: RockView;
+  score: number;
+  /** Ingredients for the next two steps that this stop would cover. */
+  near: Stock;
+}
+
+/** Compare pairs among the six strongest stops. A short second hop for a missing
+ * ingredient can finish a batch sooner than another load of the same ore. */
+function pairStops(s: Survey, stops: Stop[]) {
+  const speed = Math.max(CELL, s.ship.handling.speed);
+  let best = stops[0], high = 0;
+  for (const first of stops) {
+    let extra = 0;
+    for (const next of stops) {
+      if (next === first) continue;
+      let fills = 0, wanted = 0;
+      for (const g of RAW) {
+        const lacks = Math.max(0, (s.soon[g] ?? 0) - (first.near[g] ?? 0));
+        fills += Math.min(lacks, next.near[g] ?? 0);
+        wanted += lacks;
+      }
+      if (!fills) continue;
+      const seconds = far(first.rock, next.rock) / speed + fills / CUTS + 10;
+      extra = Math.max(extra, Math.min(next.score, (4 * fills) / seconds) * (fills / wanted));
+    }
+    const score = first.score + extra * 0.35;
+    if (score > high) [best, high] = [first, score];
+  }
+  return best;
+}
+
 export function bestRock(s: Survey, fits: (rock: RockView) => boolean = () => true): { rock: number | null; worth: number } {
   const { view, mind, ship, wants, soon, whole, slots } = s;
   /** Units of ore for later that there is room for. */
   const room = Math.max(0, slots - KEEPS) * (MODULES.storage as ModuleDef).storage!.size;
   const threats = stronger(s);
   const hurt = soundness(s) < MEND.leave;
+  const stops: Stop[] | null = s.difficulty === 'expert' && slots > KEEPS ? [] : null;
   let best: number | null = null,
     most = 0;
   for (const [key, rock] of Object.entries(view.rocks)) {
@@ -354,6 +388,7 @@ export function bestRock(s: Survey, fits: (rock: RockView) => boolean = () => tr
     // Out of sight it only knows what it saw last, and else guesses by size.
     const solid = rock.cells.reduce((sum, row) => sum + row.replace(/\./g, '').length, 0);
     const inside = rock.stock ?? mind.left[id];
+    const near: Stock | null = stops ? {} : null;
     let value = 0,
       amount = 0,
       later = 0;
@@ -362,6 +397,7 @@ export function bestRock(s: Survey, fits: (rock: RockView) => boolean = () => tr
       // Its storage rooms would not take it in.
       if (mind.refuse.includes(g)) continue;
       const take = Math.min(there, wants[g] ?? 0);
+      if (near) near[g] = Math.min(there, soon[g] ?? 0);
       amount += take;
       value += take + 3 * Math.min(there, soon[g] ?? 0);
       later += Math.max(0, Math.min(there, whole[g] ?? 0) - take);
@@ -373,11 +409,17 @@ export function bestRock(s: Survey, fits: (rock: RockView) => boolean = () => tr
     const trip = flightTime(ship.handling, far(ship, rock)) ?? 1e4;
     const risk = !isProtected(view.map, rock) && threats.some((t) => far(t, rock) < WIDE) ? RISKY : 1;
     const score = (calm(view, rock, ship.radius) * risk * value) / (trip + 10 + amount / CUTS);
+    if (stops && near && (stops.length < 6 || score > stops[5].score)) {
+      stops.push({ id, rock, score, near });
+      stops.sort((a, b) => b.score - a.score || a.id - b.id);
+      if (stops.length > 6) stops.pop();
+    }
     if (score > most) {
       most = score;
       best = id;
     }
   }
+  if (stops && stops.length > 1) best = pairStops(s, stops).id;
   return { rock: best, worth: most };
 }
 

@@ -13,6 +13,8 @@ import {
   clamp,
   cosine,
   distance,
+  difficultyOf,
+  type RivalDifficulty,
   headingTo,
   pivotOf,
   sine,
@@ -67,7 +69,7 @@ export interface Setup {
   match: string;
   seed: number;
   /** By seat. */
-  players: { name: string; human: boolean }[];
+  players: { name: string; human: boolean; difficulty?: RivalDifficulty }[];
   practice?: boolean;
   /** A warp race without this. The lesson always is one. */
   mode?: GameMode;
@@ -173,6 +175,7 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
       seat,
       name,
       human,
+      ...(!human && !practice && difficultyOf(players[seat]?.difficulty) !== 'standard' && { difficulty: players[seat].difficulty }),
       conceded: seat >= players.length,
       ...(isRaider(seat) && { raider: true as const }),
       offersDraw: false,

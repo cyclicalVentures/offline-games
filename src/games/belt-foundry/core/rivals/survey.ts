@@ -12,6 +12,7 @@ import {
   type Good,
   type MadeGood,
   type OwnShipView,
+  type RivalDifficulty,
   type Stock,
   type View,
 } from '../../shared';
@@ -123,6 +124,7 @@ export const newMind = (): Mind => ({
 
 /** What it knows when it decides. */
 export interface Survey {
+  difficulty?: RivalDifficulty;
   view: View;
   mind: Mind;
   id: number;
@@ -160,7 +162,7 @@ const EXTRA = new Set<string>(['plating', 'wedge', 'interceptor', 'radar']);
 /** What it can do without until the project is finished: armor and the like, and every drill but one. */
 export const canWait = ({ type }: { type: string }, { modules }: OwnShipView) => EXTRA.has(type) || (type === 'drill' && Object.values(modules).some((m) => m.type === 'drill'));
 
-export function survey(view: View, mind: Mind): Survey | null {
+export function survey(view: View, mind: Mind, difficulty: RivalDifficulty = 'standard'): Survey | null {
   // A rival from before it kept these has nothing to remember.
   mind.hauls ??= {};
   mind.sizes ??= {};
@@ -209,7 +211,7 @@ export function survey(view: View, mind: Mind): Survey | null {
     return RAW.every((g) => !needs[g] || known(view, mind, g) >= raw[g]!);
   };
   look(view, mind);
-  const plan = choose(view, mind, ship);
+  const plan = choose(view, mind, ship, difficulty);
   const fitted = fit(designOf(ship), plan, mind.scrapped);
   const last = progress(view.corps[view.seat]) >= 2;
   const missing = last
@@ -234,7 +236,7 @@ export function survey(view: View, mind: Mind): Survey | null {
     }
     second(core, rest);
   } else if (guard && Object.keys(guard.ship.ghosts).length) second({}, guard.ship.shortfall);
-  else if (!guard && wantsGuard(view, mind, ship)) {
+  else if (!guard && difficulty !== 'relaxed' && wantsGuard(view, mind, ship)) {
     const bill = GUARD.modules.reduce((sum, m) => addStock(sum, bomOf(m.type, view.project)), { steel: AMMO } as Stock);
     if (affordable(bill, steps.reduce((sum, more) => addStock(sum, more.bill), {} as Stock))) {
       const core = coreOfGuard(view.project);
@@ -280,7 +282,7 @@ export function survey(view: View, mind: Mind): Survey | null {
     else if (more > 0) use[g] = more;
   }
   const scarce = lost.filter((g) => whole[g]);
-  return { view, mind, id, ship, guard, site, stock, slots, plan, fit: fitted, steps: steps.slice(0, count), last, wants, soon, now, first, whole, spare, use, scarce };
+  return { view, mind, difficulty, id, ship, guard, site, stock, slots, plan, fit: fitted, steps: steps.slice(0, count), last, wants, soon, now, first, whole, spare, use, scarce };
 }
 
 /** Bills of the first steps added up, one more step each time. */

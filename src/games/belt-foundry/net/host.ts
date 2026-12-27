@@ -5,6 +5,8 @@ import {
   MAX_HUMANS,
   MAX_RIVALS,
   PoseBuffer,
+  RIVAL_NAMES,
+  rivalLevels,
   payloadHash,
   type BeltSession,
   type Command,
@@ -40,7 +42,6 @@ const STALL = 5;
 /** Ticks between views. */
 const SHOW = 2;
 const COUNTDOWN = 3000;
-const RIVALS = ['Solar Forge', 'Deepfield', 'Arc Freight', 'Kestrel Works'];
 const HOST = 0;
 const OPEN_SEAT = 'Open seat';
 
@@ -150,6 +151,13 @@ export class HostSession implements BeltSession {
     }
     const session = new HostSession(mode, match, name, device);
     session.stops.push(release);
+    const { state } = authority;
+    const rivals = state.corps.filter((c) => !c.human && !c.raider && !state.practice);
+    session.configure({
+      mode: state.mode, practice: state.practice, rivals: rivals.length,
+      minutes: isMatchMinutes(state.colony?.clock.minutes) ? state.colony.clock.minutes : DEFAULT_OPTIONS.minutes,
+      difficulties: rivalLevels(rivals.map((c) => c.difficulty)),
+    });
     const { names, devices } = authority.row;
     if (mode === 'host')
       session.chairs = devices.flatMap((owner, seat) =>
@@ -304,14 +312,17 @@ export class HostSession implements BeltSession {
   }
 
   configure(options: Partial<MatchOptions>) {
-    if (this.phase !== 'lobby') return;
+    if (this.fixed) return;
     const next = { ...this.options, ...options };
     // The lesson is for one player on their own.
     const mode = isGameMode(next.mode) ? next.mode : 'warp';
     // So far there is only a lesson for the warp race.
     const practice = next.practice && this.mode === 'solo' && mode === 'warp';
     const minutes = isMatchMinutes(next.minutes) ? next.minutes : DEFAULT_OPTIONS.minutes;
-    this.options = { ...next, mode, minutes, practice, rivals: Math.max(0, Math.min(MAX_RIVALS, Math.round(next.rivals))) };
+    const rivals = Number.isFinite(next.rivals) ? Math.max(0, Math.min(MAX_RIVALS, Math.round(next.rivals))) : this.options.rivals;
+    const difficulties = rivalLevels(next.difficulties);
+    this.options = { seed: next.seed, mode, minutes, practice, rivals,
+      ...(difficulties.some((d) => d !== 'standard') && { difficulties }) };
     this.update();
   }
   setReady(on: boolean) {
@@ -439,7 +450,7 @@ export class HostSession implements BeltSession {
     const players = [
       { name: this.name, human: true },
       ...this.chairs.map(({ name }) => ({ name, human: true })),
-      ...RIVALS.slice(0, practice ? 0 : rivals).map((name) => ({ name, human: false })),
+      ...RIVAL_NAMES.slice(0, practice ? 0 : rivals).map((name, i) => ({ name, human: false, difficulty: this.options.difficulties?.[i] })),
     ];
     const state = newMatch({
       match: this.match,

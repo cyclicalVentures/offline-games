@@ -1,10 +1,10 @@
-import type { Command, View } from '../../../shared';
+import type { Command, RivalDifficulty, View } from '../../../shared';
 import { perform } from '../../orders';
 import { viewFor } from '../../seat';
 import type { State } from '../../state';
 import { settings, strip } from '../factory';
 import { machines } from './machines';
-import { give, isLate, refill } from '../purse';
+import { decisionDue, give, isLate, refill } from '../purse';
 import { healthOf, stations, war } from '../war';
 import { sales } from './desk';
 import { newColonyMind, isColonyMind, type ColonyMind } from './mind';
@@ -16,16 +16,13 @@ import { invest, raise, shop } from './yard';
 
 export { newColonyMind, isColonyMind, type ColonyMind };
 
-/** Ticks between two looks at the view, the same as in the warp race. */
-const LOOK = 20;
-
 /** Once a tick, after people, the town and the market. Every rival sees the view of its own seat and nothing else. */
 export function runColonyRivals(state: State) {
   for (const corp of state.corps) {
-    if (corp.human || corp.conceded || (state.tick + corp.seat * 7) % LOOK) continue;
+    if (corp.human || corp.conceded || !decisionDue(state.tick, corp.seat, corp.difficulty)) continue;
     const mind = (corp.mind ??= newColonyMind()) as ColonyMind;
     const view = viewFor(state, corp.seat);
-    for (const command of decideColony(view, mind, view.colony!.clock.ends)) {
+    for (const command of decideColony(view, mind, view.colony!.clock.ends, corp.difficulty)) {
       const answer = perform(state, corp.seat, command);
       if (command.type !== 'refit') continue;
       if (answer.ok) mind.blocked = 0;
@@ -38,10 +35,11 @@ export function runColonyRivals(state: State) {
  * A rival in the race for the most cash. It gets the view of its own seat and answers with the commands of a player, as
  * many of them as a player can give, like every other rival. `ends` is the tick when the match is over.
  */
-export function decideColony(view: View, mind: ColonyMind, ends: number): Command[] {
+export function decideColony(view: View, mind: ColonyMind, ends: number, difficulty: RivalDifficulty = 'standard'): Command[] {
   refill(mind, view.tick);
   const s = colonySurvey(view, mind);
   if (!s) return [];
+  s.difficulty = difficulty;
   const left = Math.max(0, (ends - view.tick) / 10);
   if (!Object.keys(s.ship.ghosts).length) mind.colony.fits = view.tick;
   const facts = read(view, mind, s.ship, s, left);

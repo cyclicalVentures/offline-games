@@ -553,6 +553,36 @@
 .bf .setup .tabs button {
   padding-inline: 7px;
 }
+.bf .rival-levels {
+  container-type: inline-size;
+  border-block-end: 1px solid var(--edge);
+}
+.bf .rival-levels summary strong {
+  float: right;
+  color: var(--gold);
+}
+.bf .rival-levels > .stack {
+  padding-bottom: 12px;
+}
+.bf .rival-level {
+  display: grid;
+  align-items: center;
+  gap: 5px;
+}
+.bf .rival-level .tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.bf .rival-level .tabs button {
+  min-height: 44px;
+  padding-inline: 2px;
+  font-size: clamp(12px, 4.4cqi, 15px);
+}
+@container (min-width: 410px) {
+  .bf .rival-level {
+    grid-template-columns: 1fr minmax(272px, 65%);
+  }
+}
 .bf input.detail-field {
   width: clamp(98px, 26vw, 155px);
 }

@@ -64,8 +64,8 @@ function think(s: Trip): Command[] {
   const { mind, view, facts, program } = s;
   const { colony } = mind;
   colony.thought = view.tick;
-  const m = model(facts, program);
-  const best = colony.brain === 'ahead' ? plan(m, colony.pace) : greedy(m);
+  const m = model(facts, program, s.difficulty === 'expert');
+  const best = colony.brain === 'ahead' && s.difficulty !== 'relaxed' ? plan(m, colony.pace) : greedy(m);
   return best ? begin(s, best) : [];
 }
 function begin(s: Trip, { acts: [act] }: Plan): Command[] {
@@ -421,8 +421,8 @@ function rethink(s: Trip): Command[] {
   const { mind, view, facts, program } = s;
   const { colony } = mind;
   colony.thought = view.tick;
-  if (colony.brain !== 'ahead') return [];
-  const m = model(facts, program);
+  if (colony.brain !== 'ahead' || s.difficulty === 'relaxed') return [];
+  const m = model(facts, program, s.difficulty === 'expert');
   const best = plan(m, colony.pace, { doing: colony.job!.act });
   if (!best || same(best.acts[0], colony.job!.act) || best.score < (best.held ?? -Infinity) + SWITCH) return [];
   return begin(s, best);

@@ -10,6 +10,7 @@ import type {
   Priority,
   ProjectSpec,
   ResultView,
+  RivalDifficulty,
   Rot,
   Side,
   Stance,
@@ -116,6 +117,8 @@ export interface Corp {
   seat: number;
   name: string;
   human: boolean;
+  /** Only stored for nonstandard rivals. Older saves retain their original decisions. */
+  difficulty?: RivalDifficulty;
   conceded: boolean;
   /** The pirates of a colony match. They are no company, but have a seat after all of them. */
   raider?: true;

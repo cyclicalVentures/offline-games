@@ -113,6 +113,8 @@ interface Dig extends Lode {
   speed: number;
 }
 export interface Model {
+  /** Extra route candidates only for an Expert pilot, never for every shipyard comparison. */
+  expert: boolean;
   facts: Facts;
   program: Program;
   worth: number[];
@@ -129,9 +131,9 @@ interface Trial {
   needs: Supplies;
   quality: number;
 }
-export function model(facts: Facts, p: Program = program(facts)): Model {
+export function model(facts: Facts, p: Program = program(facts), expert = false): Model {
   const worth = GOODS.map((g) => p.worth[g]);
-  const m: Model = { facts, program: p, worth, keeps: GOODS.map((g) => facts.keeps[g] ?? 0), order: GOODS.map((_, i) => i).sort((a, b) => worth[b] - worth[a] || a - b), lodes: new Map(), trips: new Map(), fares: new Map() };
+  const m: Model = { facts, expert, program: p, worth, keeps: GOODS.map((g) => facts.keeps[g] ?? 0), order: GOODS.map((_, i) => i).sort((a, b) => worth[b] - worth[a] || a - b), lodes: new Map(), trips: new Map(), fares: new Map() };
   const { ship } = facts;
   const all = facts.lodes.map((l): Dig => {
     const list = (Object.entries(l.ores) as [Good, number][]).map(([g, n]): [number, number] => [index[g], n]);
@@ -150,7 +152,7 @@ export function model(facts: Facts, p: Program = program(facts)): Model {
   };
   const ranked = all.map((l) => ({ l, value: score(l) })).filter(({ value }) => value > 0);
   ranked.sort((a, b) => b.value - a.value || a.l.id - b.l.id);
-  for (const { l } of ranked.slice(0, PICKED)) m.lodes.set(l.id, l);
+  for (const { l } of ranked.slice(0, expert ? 10 : PICKED)) m.lodes.set(l.id, l);
   return m;
 }
 
@@ -519,7 +521,7 @@ export function options(m: Model, n: Node): Act[] {
       .map((l) => ({ l, value: lodeValue(m, n, l) }))
       .filter(({ value }) => value > 0)
       .sort((a, b) => b.value - a.value || a.l.id - b.l.id)
-      .slice(0, LODES);
+      .slice(0, m.expert ? 4 : LODES);
     for (const { l } of near) list.push({ do: 'dig', lode: l.id });
   }
   if (!carries && n.party.n < Math.min(ship.care.beds, ship.care.air)) {
@@ -531,7 +533,11 @@ export function options(m: Model, n: Node): Act[] {
     if (load >= (facts.left - n.t <= WIND_DOWN ? 1 : 10) && !carries) list.push({ do: 'sell', station });
     if (!colony) return;
     const people = roomFor(m, n, station);
-    if (colony.fares.length && people > 0 && !carries) list.push({ do: 'board', station, people });
+    if (colony.fares.length && people > 0 && !carries) {
+      list.push({ do: 'board', station, people });
+      // A smaller party can fit the remaining rations or the high fare tiers.
+      if (m.expert && people >= 4) list.push({ do: 'board', station, people: Math.floor(people / 2) });
+    }
     if (goods && !carries) list.push({ do: 'load', station, goods });
   });
   if (colony && (n.party.n || GOODS.some((g, i) => colony.bids[g]?.length && n.have[i] > 9))) list.push({ do: 'land' });
@@ -711,7 +717,7 @@ interface Search {
   width?: number;
 }
 /** The best row of things to do from here on, or null when there is nothing to do at all. */
-export function plan(m: Model, pace: number, { doing, from = root(m), depth: deep = DEPTH, width = WIDTH }: Search = {}): Plan | null {
+export function plan(m: Model, pace: number, { doing, from = root(m), depth: deep = m.expert ? 5 : DEPTH, width = m.expert ? 7 : WIDTH }: Search = {}): Plan | null {
   // A fare is earned only on arrival. Charging the ship for passengers already aboard
   // would make even an immediate landing look unprofitable after the food and water.
   const judge = { pace, start: from.cash - from.used + stockValue(m, from) };
@@ -729,7 +735,9 @@ export function plan(m: Model, pace: number, { doing, from = root(m), depth: dee
         // A long last leg still gets valued. It cannot start another job beyond the horizon.
         if (depth + 1 < deep && to.t < from.t + HORIZON) next.push({ n: to, p });
         if (doing && goesOn(p.acts[0])) held = Math.max(held, p.score);
-        if (!best || p.score > best.score + 1e-6) best = p;
+        // A cheap but loss-making first leg may be worth exploring. It cannot
+        // displace a profitable complete route just because it was shorter.
+        if ((!m.expert || p.gain > 0) && (!best || p.score > best.score + 1e-6)) best = p;
       }
     if (!next.length) break;
     next.sort((a, b) => b.p.score - a.p.score);

@@ -314,7 +314,7 @@ function start(s: Survey, fighter: Fighter): Command[] {
   };
   if (!armed(fighter.ship) || corps[seat].truce !== null || isProtected(view.map, fighter.ship)) return [];
   // It starts nothing with a ship that is hurt or out of steel. Whoever is shot at cannot choose.
-  const can = ready(s, fighter.ship);
+  const can = s.difficulty !== 'relaxed' && ready(s, fighter.ship);
   const runs = fighter.id === id && tick - mind.fled < RUNS;
   const strong = firepower(fighter.ship) >= STRONG && Object.values(fighter.ship.modules).some((m) => defOf(m.type).shield);
   const goal = mind.errand.kind === 'mine' ? rocks[mind.errand.target] : undefined;
