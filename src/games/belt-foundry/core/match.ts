@@ -227,7 +227,7 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
     nextBot: 1,
     nextPile: 1,
     arrivals: [],
-    books: newBooks(),
+    books: newBooks(!!colony),
     sequence: 1,
     contracts: [],
     freight: { next: 1, trips: [] },
