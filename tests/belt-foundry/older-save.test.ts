@@ -86,7 +86,7 @@ describe('a match saved by version 0.15.1', () => {
     await table.host.close();
     // 0.15.1 opens a match whose mark begins with "10." or "10b." and tells people that others are from another version.
     expect(await mark(store)).toBe(RULES);
-    expect(RULES).toMatch(/^12\./);
+    expect(RULES).toMatch(/^13\./);
   });
 
   it.each(['10.20', '10.21', '10.22', '10.23', '10.24', '10b.21', '10b.24'])('opens with the mark %s too, with and without orders after the last full copy', async (rules) => {

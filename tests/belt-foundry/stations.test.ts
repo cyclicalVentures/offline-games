@@ -32,10 +32,13 @@ describe('goods at several stations', () => {
     const one = newMatch(setup, ONE_STATION),
       two = start();
     expect(two.world.stations).toHaveLength(2);
-    two.accounts.forEach((account, i) => {
+    // Not the factories, which come only with the map of today.
+    const [here, there] = [one, two].map(({ accounts }) => accounts.filter((a) => a.kind !== 'firm'));
+    expect(there).toHaveLength(here.length);
+    there.forEach((account, i) => {
       expect(account.stock).toHaveLength(2);
-      expect(account.cash).toBe(one.accounts[i].cash);
-      GOODS.forEach((_, k) => expect(account.stock.reduce((n, here) => n + here[k], 0)).toBe(one.accounts[i].stock[0][k]));
+      expect(account.cash).toBe(here[i].cash);
+      GOODS.forEach((_, k) => expect(account.stock.reduce((n, lies) => n + lies[k], 0)).toBe(here[i].stock[0][k]));
     });
     expect(problems(two)).toEqual([]);
   });
@@ -56,7 +59,8 @@ describe('goods at several stations', () => {
     expect(buyer.stock.map((here) => here[g('iron')])).toEqual([0, 0]);
     expect(buyer.incoming).toBe(5);
     expect(problems(state)).toEqual([]);
-    run(state, FREIGHT.load + FREIGHT.trip);
+    // The next freighter may be full of what the factories bought. Then it is the one after that.
+    run(state, 2 * FREIGHT.load + FREIGHT.trip);
     expect(buyer.stock.map((here) => here[g('iron')])).toEqual([5, 0]);
     expect(buyer.incoming).toBe(0);
     expect(problems(state)).toEqual([]);

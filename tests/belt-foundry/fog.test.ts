@@ -143,8 +143,9 @@ describe('a rock out of sight', () => {
     void table.host.send({ type: 'mine', ship: miner.id, rock: rock.id, queue: false });
     wire.length = 0;
     await table.advance(500);
-    // The changes that went over the air do not even mention the rock.
-    for (const text of wire.filter((t) => t.includes('"rocks"'))) expect(text).not.toMatch(new RegExp(`"${rock.id}":`));
+    // The changes that went over the air do not even mention the rock. Freighters, which everybody sees, have numbers of their own.
+    const news = wire.filter((t) => t.includes('"rocks"')).map((t) => JSON.stringify(JSON.parse(t), (key, value) => (key === 'freighters' ? undefined : value)));
+    for (const text of news) expect(text).not.toMatch(new RegExp(`"${rock.id}":`));
     expect(seen()).toEqual(last);
 
     // A complete view after a cut, and another after the guest's page reloaded.

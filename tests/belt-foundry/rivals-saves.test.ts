@@ -8,7 +8,7 @@ vi.setConfig({ testTimeout: 3_000_000 });
 
 describe('a match of rivals that is closed and opened again in the middle of things', () => {
   it('ends exactly like one without a break, with two new ones', async () => {
-    const { differs, winners, saves, memory } = await playedAlong('nn', 10061);
+    const { differs, winners, saves, memory } = await playedAlong('nn', 10062);
     expect(differs).toBeNull();
     expect(winners).toHaveLength(1);
     for (const moment of ['on the way somewhere', 'a batch half made', 'at the depot', 'no order left', 'an order waits']) expect(saves[moment] ?? 0, moment).toBeGreaterThan(2);
@@ -43,8 +43,8 @@ describe('a match that began with the rivals of 0.15.0', () => {
       hulls: state.hulls.map(({ seen: _, ...hull }) => hull),
     });
   it.each([
-    [42, 39099, 'fdb59ee5569581d3', '2d4e7ea94ce2d94c'],
-    [7, 35518, '31910e56ced58ae6', '995b2194382fbc4d'],
+    [42, 39099, '46f5e1471f126c9a', 'a9413cdd4a574cb4'],
+    [7, 34645, '52244a04bc979cc3', 'ac390aa413069481'],
   ])('goes on with them as without the new ones, seed %i', (seed, end, half, last) => {
     const state = begin('rr', seed);
     while (state.tick < 12_000) step(state);

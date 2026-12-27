@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { CELL, FREIGHT, GOODS, comingTo, freightDue, quote, type Good } from '../../src/games/belt-foundry/shared';
 import { hashOf, inventory, problems, tallyProblems } from '../../src/games/belt-foundry/core/audit';
 import { indexOf } from '../../src/games/belt-foundry/core/bag';
+import { runFreight } from '../../src/games/belt-foundry/core/freight';
 import { cancelOrder, freeSpace } from '../../src/games/belt-foundry/core/market';
 import { newMatch, upgrade } from '../../src/games/belt-foundry/core/match';
 import { below, streamSeed } from '../../src/games/belt-foundry/core/random';
@@ -267,9 +268,15 @@ describe('a match from before, with a book for each station', () => {
   it('traders offer everything again within seconds', () => {
     const state = newMatch({ match: 'm', seed: 5, practice: false, players: [0, 1].map((i) => ({ name: 'P' + i, human: true })) });
     for (let i = 0; i < 300; i++) step(state);
-    const offers = () => state.books.map(({ bids, asks }) => (bids.length ? 1 : 0) + (asks.length ? 2 : 0));
+    // Of the traders. What a factory wants changes from one minute to the next.
+    const some = (list: readonly { owner: number }[]) => list.some((o) => state.accounts[o.owner].kind !== 'firm');
+    const offers = () => state.books.map(({ bids, asks }) => (some(bids) ? 1 : 0) + (some(asks) ? 2 : 0));
     const had = offers();
     expect(had.filter((n) => n === 3).length).toBeGreaterThan(5);
+    // Nothing was on the way anywhere in those days. What the factories bought is there already.
+    const { tick } = state;
+    runFreight(Object.assign(state, { tick: 1e6 }));
+    state.tick = tick;
     delete (state as Partial<State>).freight;
     state.schema = 11;
     upgrade(state);

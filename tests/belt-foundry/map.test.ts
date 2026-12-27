@@ -109,11 +109,14 @@ describe.each(tables)('the map for %i people and %i rivals', (people, rivals) =>
     const one = newMatch(setup(20001, people, rivals), ONE_STATION);
     const contracts = (s: State) => s.contracts.map(({ good, qty, price, announced, opens, closes }) => [good, qty, price, announced, opens, closes]);
     expect(one.contracts.length).toBeGreaterThan(0);
-    matches[0].accounts.forEach((account, i) => {
-      expect(account.cash).toBe(one.accounts[i].cash);
+    // Not the factories, which come only with the map of today.
+    const [then, now] = [one, matches[0]].map(({ accounts }) => accounts.filter((a) => a.kind !== 'firm'));
+    expect(now).toHaveLength(then.length);
+    now.forEach((account, i) => {
+      expect(account.cash).toBe(then[i].cash);
       GOODS.forEach((_, k) => {
         const [here, there] = account.stock.map((stock) => stock[k]);
-        expect(here + there).toBe(one.accounts[i].stock[0][k]);
+        expect(here + there).toBe(then[i].stock[0][k]);
         expect(Math.abs(here - there)).toBeLessThanOrEqual(1);
       });
     });
@@ -245,6 +248,8 @@ describe('a match from before the belt got smaller', () => {
     const table = openTable();
     await table.start({ seed: 20002, rivals: 1 }, (state) => {
       const { match } = state;
+      // There were no factories then.
+      delete state.firms;
       Object.assign(state, newMatch({ ...setup(20002, 2, 1), match }, FIRST_MAP), { match });
     });
     const state = () => (table.host as unknown as { authority: Authority }).authority.state;

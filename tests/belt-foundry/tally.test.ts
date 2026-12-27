@@ -1,8 +1,9 @@
 /** What everybody sees when a match is over: counted while it happens, true to the unit and the cent, and secret until then. */
 import { describe, expect, it } from 'vitest';
 import { CELL, MODULES, isRaw, type Good, type Stock } from '../../src/games/belt-foundry/shared';
-import { indexOf } from '../../src/games/belt-foundry/core/bag';
+import { BATCHES, indexOf } from '../../src/games/belt-foundry/core/bag';
 import { problems, tallyProblems } from '../../src/games/belt-foundry/core/audit';
+import { planOf } from '../../src/games/belt-foundry/core/hull';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
@@ -139,8 +140,16 @@ describe('fights', () => {
 describe('the whole match', () => {
   it('adds up between rivals over 14 minutes, with ore, parts, trades and money', () => {
     const state = newMatch({ match: 'tally', seed: 11, players: [0, 1].map((i) => ({ name: 'R' + i, human: false })) });
+    // Batches that the factories of nobody finished, in units.
+    let others = 0;
+    const machines = () => state.firms!.flatMap(({ hull }) => planOf(hull).fabs.map((p) => ({ ...p.fab! })));
     for (let i = 0; i < 8400; i++) {
+      const before = machines();
       step(state);
+      machines().forEach(({ left }, k) => {
+        const { good, left: was } = before[k];
+        if (was && (!left || left > was)) others += BATCHES[good!]!.output;
+      });
       if (state.tick % 600 === 0) expect([...problems(state), ...tallyProblems(state)]).toEqual([]);
     }
     const start = state.ledger.cashStart / state.accounts.length;
@@ -156,10 +165,11 @@ describe('the whole match', () => {
       // Money only comes and goes by trades.
       expect(state.accounts[corp.seat].cash).toBe(newMatch({ match: 'tally', seed: 11, players: [{ name: 'x', human: false }] }).accounts[0].cash + sum(earned) - sum(paid));
     }
-    // What the companies made is what the match made.
+    // What the companies and the factories of nobody made is what the match made.
     const { produced } = state.ledger;
     const all = Object.values(companies).reduce((n, c) => n + sum(c.tally!.made), 0);
-    expect(all).toBe(produced.reduce((a, b) => a + b, 0));
+    expect(others).toBeGreaterThan(50);
+    expect(all + others).toBe(produced.reduce((a, b) => a + b, 0));
   }, 60_000);
   it('is nobody’s business before the end, and looking at it changes nothing', () => {
     const s = new Scene({ players: 2 });

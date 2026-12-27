@@ -75,7 +75,7 @@ const SETS = 4;
 const MARGIN = 0.06;
 /** It pays this much more than the going price at most, however well its goods sell. */
 const DEAREST = 1.25;
-/** How fast it learns from its own sales, for each unit, and how fast it gives up hope while nobody buys, at every look. */
+/** How fast it learns from its own sales, for each unit, and how fast from what is offered without a sale, at every look. */
 const LEARNS = 0.02;
 const FORGETS = 0.01;
 /** It asks for this much more than it reckons with. */
@@ -122,6 +122,8 @@ function learn(account: Account, { prices, made, lying }: { prices: Prices[]; ma
     if (!gets[g]) gets[g] = Math.round(value);
     // Whatever lies there and finds no buyer will have to go for what is offered.
     else if (bid !== null && lying[g] >= lotOf(g) && bid < gets[g]) gets[g] -= Math.ceil((gets[g] - bid) * FORGETS);
+    // And when more is offered than it remembers, it takes heart. It would never make again what it once gave up otherwise.
+    else if (bid !== null && bid > gets[g]) gets[g] += Math.ceil((bid - gets[g]) * FORGETS);
   }
   for (const { id, side, good, qty, price } of account.fills) {
     if (id <= memory.seen || side !== 'sell' || !gets[good]) continue;

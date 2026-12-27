@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CHANGE, MODULES, distance, inspect, type ModuleDef, type Placed } from '../../src/games/belt-foundry/shared';
 import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
+import { REFERENCE, bag } from '../../src/games/belt-foundry/core/bag';
 import { MAP, FIRMS } from '../../src/games/belt-foundry/core/rules';
 import { hullsOf, planOf } from '../../src/games/belt-foundry/core/hull';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
@@ -157,6 +158,27 @@ describe('a neutral factory', () => {
       expect(Number.isFinite(goods)).toBe(true);
       if (!Object.keys(bought).length && !Object.keys(sold).length) expect(cash).toBe(0);
     }
+  });
+
+  it('makes again what it had given up, once buyers offer more for it', () => {
+    const state = begin(2);
+    const [firm] = state.firms!;
+    const account = state.accounts[firm.account];
+    // It remembers a bad price for everything it can make, and has nothing left to sell that could teach it better.
+    account.memory = { gets: bag(), seen: account.nextFill - 1 };
+    for (const g of firm.makes) (account.memory as { gets: number[] }).gets[g] = Math.round(REFERENCE[g] / 2);
+    account.stock[firm.station] = bag();
+    for (const part of firm.hull.parts) {
+      if (part.store) part.store.fill(null);
+      if (part.input) part.input = bag();
+      if (part.output) part.output = bag();
+    }
+    let ran = 0;
+    for (let i = 0; i < 9000; i++) {
+      step(state);
+      if (i > 6000 && planOf(firm.hull).fabs.some((p) => p.fab!.left)) ran++;
+    }
+    expect(ran).toBeGreaterThan(300);
   });
 
   it('works with what it has, trades in the one book, and goes on to the last unit after a save', () => {
