@@ -76,6 +76,14 @@ function meeting(mine: Placed[], rival: Placed[], { steel = 300, other = 60, far
 }
 
 describe('a rival that meets somebody', () => {
+  it('leaves a peaceful miner alone on Relaxed', () => {
+    const calm = meeting(TWO_GUNS, theirs(8));
+    calm.state.corps[0].difficulty = 'relaxed';
+    calm.scene.run(900);
+    expect(calm.mind().war).toBeNull();
+    expect(calm.state.ledger.fired[g('steel')]).toBe(0);
+  });
+
   it('goes for whoever drills at its rock when the odds are good, with an ordinary attack order', () => {
     const { scene, state, a, b, mind } = meeting(TWO_GUNS, theirs(8));
     const all = inventory(state);

@@ -1,4 +1,5 @@
 import { GOODS, GOOD_INFO, freeAt, quote, usedDepot, type Command, type Good } from '../../../shared';
+import { marketCheck } from '../purse';
 import type { ColonySurvey } from './survey';
 
 /**
@@ -23,7 +24,7 @@ function fetches({ job }: ColonySurvey['mind']['colony'], station: number, good:
   return job.act.do === 'board' ? good === 'food' || good === 'water' : job.act.do === 'load' && !!job.act.goods[good];
 }
 
-export function sales({ view, mind, stock, keeps }: ColonySurvey, left: number): Command[] {
+export function sales({ view, mind, stock, keeps, difficulty }: ColonySurvey, left: number): Command[] {
   const list: { command: Command; cash: number }[] = [];
   const saved: typeof mind.colony.saved = {};
   for (const n of Object.values(view.news))
@@ -31,6 +32,10 @@ export function sales({ view, mind, stock, keeps }: ColonySurvey, left: number):
   mind.colony.saved = saved;
   const used = usedDepot(view.me.depot) / view.me.depot.capacity;
   const crowded = used > FULL[1] ? CROWDED[1] : used > FULL[0] ? CROWDED[0] : 0;
+  // Relaxed handles one sale at a half-minute market check. Clear a crowded
+  // depot or cash out before the deadline without waiting for another check.
+  const periodic = difficulty === 'relaxed' && !crowded && left >= 120;
+  if (periodic && !marketCheck(view.tick, view.seat)) return [];
   const sold: Partial<Record<Good, number>> = {};
   view.map.stations.forEach((_, station) => {
     const here = freeAt(view, station);
@@ -49,5 +54,6 @@ export function sales({ view, mind, stock, keeps }: ColonySurvey, left: number):
       list.push({ command: { type: 'placeOrder', kind: 'market', side: 'sell', good, station, qty: q.filled, limit: null, stop: null, maxSpend: null }, cash: q.cash });
     }
   });
-  return list.sort((a, b) => b.cash - a.cash).map((l) => l.command);
+  list.sort((a, b) => b.cash - a.cash);
+  return (periodic ? list.slice(0, 1) : list).map((l) => l.command);
 }

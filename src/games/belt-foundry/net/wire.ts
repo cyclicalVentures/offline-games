@@ -3,6 +3,7 @@ import {
   BLUEPRINTS,
   CONTRACT,
   GOODS,
+  MAX_RIVALS,
   MODULES,
   PRACTICE_STARTER,
   RECIPES,
@@ -10,6 +11,7 @@ import {
   TICK_RATE,
   canonical,
   hashText,
+  isDifficulty,
   type LobbyView,
   type PauseView,
   type PoseFrame,
@@ -87,6 +89,8 @@ const isTable = (v: unknown) =>
   isRecord(v.lobby) &&
   Array.isArray(v.lobby.seats) &&
   isRecord(v.lobby.options) &&
+  (v.lobby.options.difficulties === undefined ||
+    (Array.isArray(v.lobby.options.difficulties) && v.lobby.options.difficulties.length <= MAX_RIVALS && v.lobby.options.difficulties.every(isDifficulty))) &&
   count(v.saved);
 
 const fromGuest: Record<GuestMessage['t'], (m: Fields) => boolean> = {

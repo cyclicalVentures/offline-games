@@ -5,7 +5,15 @@ import type { Receipt } from './receipts';
 import type { Seat, Tick } from './units';
 import type { View } from './view';
 
-export const MAX_RIVALS = 4;
+export const RIVAL_NAMES = ['Solar Forge', 'Deepfield', 'Arc Freight', 'Kestrel Works'] as const;
+export const MAX_RIVALS = RIVAL_NAMES.length;
+export const DIFFICULTIES = ['relaxed', 'standard'] as const;
+export type RivalDifficulty = (typeof DIFFICULTIES)[number];
+export const isDifficulty = (value: unknown): value is RivalDifficulty => DIFFICULTIES.some((level) => level === value);
+export const difficultyOf = (value: unknown): RivalDifficulty => isDifficulty(value) ? value : 'standard';
+/** By rival number, independent of how many human seats have joined. */
+export const rivalLevels = (levels: unknown): RivalDifficulty[] =>
+  RIVAL_NAMES.map((_, i) => difficultyOf(Array.isArray(levels) ? levels[i] : undefined));
 /** The phone that hosts and up to three others. */
 export const MAX_HUMANS = 4;
 
@@ -14,6 +22,8 @@ export interface MatchOptions {
   seed: number | null;
   /** Industrial rivals that can win. Market traders are always present and cannot. */
   rivals: number;
+  /** An absent entry uses the original Standard controller. */
+  difficulties?: readonly RivalDifficulty[];
   /**
    * The short solo lesson. No rivals, a rock close by, the drill still to be
    * built and materials for it and a Fabricator I on board. Solo only.

@@ -1,4 +1,4 @@
-import { RAW, type ModuleType, type OwnShipView, type View } from '../../shared';
+import { RAW, type ModuleType, type OwnShipView, type RivalDifficulty, type View } from '../../shared';
 import { FRONTS, oreIn, shipWith } from './design';
 import { GROWTH, WORKS, fit, planFor, type Step } from './growth';
 import { needed } from './sights';
@@ -65,7 +65,7 @@ const worksOf = (ship: OwnShipView) => {
 };
 
 /** Thinks again every ten seconds, and says which plan its main ship follows. */
-export function choose(view: View, mind: Mind, ship: OwnShipView): Step[] {
+export function choose(view: View, mind: Mind, ship: OwnShipView, difficulty: RivalDifficulty = 'standard'): Step[] {
   const { goal } = mind;
   const { tick, corps, seat } = view;
   if (tick - goal.tick >= AGAIN) {
@@ -78,7 +78,7 @@ export function choose(view: View, mind: Mind, ship: OwnShipView): Step[] {
     const mine = progress(corps[seat]);
     // Whoever is furthest of those that have to be stopped, as long as it does not know them to be much too strong.
     const beats = (owner: number) => Object.values(mind.sights).every((s) => s.owner !== owner || s.need === null || s.need <= have + (progress(corps[owner]) >= 2 ? 2 : 0));
-    const [prey = null] = Object.keys(corps)
+    const [prey = null] = (difficulty === 'relaxed' ? [] : Object.keys(corps))
       .map(Number)
       .filter((i) => ahead(view, i) && beats(i))
       .sort((a, b) => progress(corps[b]) - progress(corps[a]) || a - b);

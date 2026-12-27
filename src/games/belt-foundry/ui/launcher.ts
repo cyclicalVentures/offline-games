@@ -1,4 +1,7 @@
-import { MATCH_MINUTES, MAX_HUMANS, MAX_RIVALS, isGameMode, isMatchMinutes, type BeltSession, type LobbySeat, type SaveSlot } from '../shared';
+import {
+  DIFFICULTIES, MATCH_MINUTES, MAX_HUMANS, MAX_RIVALS, RIVAL_NAMES, isDifficulty, isGameMode, isMatchMinutes, rivalLevels,
+  type BeltSession, type GameMode, type LobbySeat, type MatchOptions, type RivalDifficulty, type SaveSlot,
+} from '../shared';
 import { keepScreenAwake } from '../../../transport/wifi/awake';
 import { Bridge } from './bridge';
 import { button, esc, tool } from './icons';
@@ -24,6 +27,32 @@ const place = (s: LobbySeat) =>
 const sessions = () => import('../net/index.ts');
 const modes = { warp: 'Warp Race', colony: 'Colony Expedition' };
 const lengths = Object.fromEntries(MATCH_MINUTES.map((n) => [n, n + ' min']));
+const levelName: Record<RivalDifficulty, string> = { relaxed: 'Relaxed', standard: 'Standard' };
+const preferenceKey = (mode: GameMode) => 'belt-foundry:rival-levels:' + mode;
+function preferredLevels(mode: GameMode) {
+  try {
+    return rivalLevels(JSON.parse(localStorage.getItem(preferenceKey(mode)) ?? 'null'));
+  } catch {
+    return rivalLevels(null);
+  }
+}
+
+function rivalControls({ rivals, difficulties }: MatchOptions, host: boolean) {
+  if (!rivals) return '';
+  const levels = rivalLevels(difficulties).slice(0, rivals);
+  const summary = levels.every((d) => d === levels[0]) ? levelName[levels[0]] : 'Mixed';
+  const rows = levels.map((level, i) => {
+    const name = RIVAL_NAMES[i];
+    if (!host) return `<div class="row"><span>${name}</span><strong>${levelName[level]}</strong></div>`;
+    return `<div class="rival-level" role="group" aria-label="${name} difficulty"><span>${name}</span>
+      <div class="tabs">${DIFFICULTIES.map((d) => `<button type="button" data-do="difficulty:${i}:${d}"
+        aria-pressed="${level === d}" class="${level === d ? 'active' : ''}">${levelName[d]}</button>`).join('')}</div></div>`;
+  });
+  return `<details class="rival-levels" data-key="rival-levels"><summary>Rival difficulty <strong>${summary}</strong></summary>
+    <div class="stack">${rows.join('')}
+    <small>Relaxed rivals take more time and avoid starting fights. Both levels play by the same rules.</small>
+    </div></details>`;
+}
 
 export class Launcher {
   private scope?: AbortController;
@@ -113,6 +142,7 @@ export class Launcher {
       }
       this.seat = seat;
       this.seed = String(seat.lobby.options.seed ?? '');
+      if (!practice && !match && mode !== 'guest') seat.configure({ difficulties: preferredLevels(seat.lobby.options.mode) });
       if (practice) {
         // A repeatable lesson with the starter facing a nearby mixed ore face.
         seat.configure({ practice: true, mode: 'warp', rivals: 0, seed: 1 });
@@ -177,9 +207,10 @@ export class Launcher {
       ${game === 'colony' ? `<div class="row">Time ${tabs('minutes', lengths, String(minutes))}</div>
         <small class="mode-note">Most cash wins when time runs out.</small>` : ''}
       <div class="row">Rivals ${tabs('rivals', Object.fromEntries(Array.from({ length: MAX_RIVALS + 1 }, (_, i) => [i, String(i)])), String(rivals))}</div>
+      ${rivalControls(l.options, true)}
       <label class="row">Map seed <input name="seed" inputmode="numeric" maxlength="10" placeholder="Random" value="${esc(this.seed)}"></label></div>`
       : paired
-        ? `<span>${modes[game]}${game === 'colony' ? ' · ' + minutes + ' min' : ''} · ${rivals} rivals</span>`
+        ? `<span>${modes[game]}${game === 'colony' ? ' · ' + minutes + ' min' : ''} · ${rivals} ${rivals === 1 ? 'rival' : 'rivals'}</span>${rivalControls(l.options, false)}`
         : '';
     const adding = host && !solo && free > nearby.length;
     // Why it cannot start yet, and who everybody waits for.
@@ -236,7 +267,7 @@ export class Launcher {
       return;
     }
     if (this.busy) return;
-    const [key, arg] = action.split(':');
+    const [key, arg, level] = action.split(':');
     if (key === 'deleteSlot') {
       const slot = this.slots[+arg];
       if (!slot?.problem) return;
@@ -288,7 +319,20 @@ export class Launcher {
     try {
       if (s.mode !== 'guest') {
         if (key === 'rivals') s.configure({ rivals: Number(arg) });
-        if (key === 'mode' && isGameMode(arg)) s.configure({ mode: arg });
+        if (key === 'mode' && isGameMode(arg) && arg !== s.lobby.options.mode) s.configure({ mode: arg, difficulties: preferredLevels(arg) });
+        if (key === 'difficulty' && isDifficulty(level)) {
+          const i = Number(arg);
+          const { mode, rivals, difficulties } = s.lobby.options;
+          if (!Number.isInteger(i) || i < 0 || i >= rivals) return;
+          const levels = rivalLevels(difficulties);
+          levels[i] = level;
+          s.configure({ difficulties: levels });
+          try {
+            localStorage.setItem(preferenceKey(mode), JSON.stringify(levels));
+          } catch {
+            // The host's match still carries the choice when preferences cannot be saved.
+          }
+        }
         const minutes = Number(arg);
         if (key === 'minutes' && isMatchMinutes(minutes)) s.configure({ minutes });
       }

@@ -1,4 +1,4 @@
-import type { Command } from '../../shared';
+import type { Command, RivalDifficulty } from '../../shared';
 import type { Mind } from './survey';
 
 /**
@@ -16,6 +16,13 @@ export interface Purse {
 }
 /** Ticks for one order, 40 of them are 15 orders a minute, and how many orders it saves up at most. A study may change these. */
 export const PACE = { each: 40, room: 4 };
+
+/** Decisions are staggered by seat. No level gets extra orders or extra turns. */
+export function decisionDue(tick: number, seat: number, difficulty: RivalDifficulty = 'standard') {
+  return (tick + seat * 7) % (difficulty === 'relaxed' ? 200 : 20) === 0;
+}
+/** Half-minute review of routine trips and sales on Relaxed in Colony. */
+export const marketCheck = (tick: number, seat: number) => (tick + seat * 7) % 300 === 0;
 
 /** What waits longer than this goes before the work of the factory, or it would wait for ever behind it. */
 const LATE = 100;
