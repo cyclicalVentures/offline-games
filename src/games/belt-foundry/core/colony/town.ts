@@ -1,11 +1,11 @@
-import { FULL, GOODS, fareOf, wantedBy, type ColonyQuotes, type Good, type PriceTier, type Side, type Stock, type TownView } from '../../shared';
+import { FULL, GOODS, fareOf, wantedBy, type ColonyQuotes, type Good, type PriceTier, type Stock, type TownView } from '../../shared';
 import { bag, toStock } from '../bag';
 import type { Account, State } from '../state';
 import { cashOf, pay, stockOf, type Here } from './economy/accounts';
 import { farmsRun, grow, moveIn, workers } from './economy/growth';
 import { fareNow } from './economy/model';
 import { EXPORTS, FARM, HOME, IMPORTS, MINUTE, OPENING, PLAN, WHOLE, type Bill } from './economy/numbers';
-import { costNow, fareAfter, faresNow, purse, tiersNow, trade } from './economy/offers';
+import { costNow, fareAfter, faresNow, purse, tiersNow, trade, type Offer } from './economy/offers';
 import { planFrom } from './economy/plan';
 import { KEPT, learn, newLearned, newMinute } from './economy/response';
 import { settle } from './economy/settle';
@@ -135,7 +135,7 @@ export function settleArrivals(state: State, colony: ColonyState, arrivals: read
 export function tradeAtColony(
   state: State,
   colony: ColonyState,
-  deal: { seat: number; side: Side; good: number; n: number; limit: number | null },
+  deal: Offer,
 ): { n: number; cash: number } {
   return trade(hereOf(state, colony), deal);
 }

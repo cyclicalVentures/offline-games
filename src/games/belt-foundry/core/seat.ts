@@ -59,6 +59,7 @@ import { botClaims, depth, depthOf, ordersOf } from './market';
 import { atStation, reservedFor, type Reserved } from './building';
 import { colonyView, lifeOf, livingOf } from './colony';
 import { lineAt } from './colony/storing';
+import { colonyAt, dealLeft } from './colony/deals';
 import { isStill } from './refit';
 import { inReach } from './claiming';
 import { locksOf } from './relics';
@@ -148,7 +149,8 @@ export function viewFor(state: State, seat: number): View {
       fog: { tile: FOG_TILE, seen: [...corp.fog] },
     },
     project: { ...state.project },
-    corps: Object.fromEntries(state.corps.map((c) => [c.seat, corpView(state, c)])),
+    // Pirates are no company. A ship whose owner is not in this list is one of theirs.
+    corps: Object.fromEntries(state.corps.filter((c) => !c.raider).map((c) => [c.seat, corpView(state, c)])),
     ...(state.firms && { factories: factoriesOf(state) }),
     me: account(state, corp, claims, saved),
     ships,
@@ -286,7 +288,9 @@ const orderView = (o: Order) => ({
 });
 function transfers(state: State, corp: Corp, claims: Claims): View['me']['transfers'] {
   const list: Record<number, TransferView> = {};
-  for (const { id, station, from, to, left, moved } of corp.transfers) {
+  for (const transfer of corp.transfers) {
+    const { id, station, from, to, left, moved, deal } = transfer;
+    const colony = deal ? colonyAt(state, station) : null;
     const source = from === 'depot' ? null : hullOf(state, from),
       target = to === 'depot' ? null : hullOf(state, to);
     const ship = source ?? target;
@@ -297,12 +301,13 @@ function transfers(state: State, corp: Corp, claims: Claims): View['me']['transf
       const has = (g: number) =>
         source
           ? sources(source).some((p) => freeIn(claims, p, g) > 0)
-          : state.accounts[corp.seat].stock[station!][g] > state.accounts[corp.seat].held[station!][g];
+          : !!colony || state.accounts[corp.seat].stock[station!][g] > state.accounts[corp.seat].held[station!][g];
       const fits = (g: number) => (target ? !!bestStore(target, claims, g, carriedIn(target)) : true);
       if (![source, target].some((h) => h && planOf(h).airlocks.some(sound))) how = 'noAirlock';
       else if (!reach) how = 'outOfRange';
       else if (![source, target].some((h) => h && crewOf(state, h).length)) how = 'noBots';
       else if (!goods.some(has)) how = 'noStock';
+      else if (colony && !goods.some((g) => dealLeft(state, colony, corp, claims, transfer, g) > 0)) how = 'noDeal';
       else if (!goods.some(fits)) how = 'noRoom';
     }
     list[id] = {
@@ -312,6 +317,7 @@ function transfers(state: State, corp: Corp, claims: Claims): View['me']['transf
       left: toStock(left),
       carried: toStock(claims.carried.get(id) ?? none),
       moved,
+      ...(deal && { deal: { ...deal } }),
       state: how,
     };
   }

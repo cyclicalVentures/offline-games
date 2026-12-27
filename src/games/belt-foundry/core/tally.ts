@@ -196,6 +196,28 @@ export function countTrade(state: State, owner: number, other: number, buys: boo
     tally.proceeds[g] += units * price;
   }
 }
+/**
+ * Before the units and the money change hands between a bot and the colony. They come out of the ship and go into it, never
+ * into a depot. A load can go at more than one price.
+ */
+export function countDeal(state: State, owner: number, buys: boolean, g: number, parts: readonly (readonly [price: number, n: number])[]) {
+  const corp = state.corps[owner];
+  const tally = corp?.tally;
+  if (!tally) return;
+  takeStock(state, corp, tally);
+  for (const [price, n] of parts) {
+    tally[buys ? 'bought' : 'sold'][g] += n;
+    tally[buys ? 'paid' : 'earned'][g] += n * price;
+    if (buys) add(tally.aboard[g], n, price);
+    else
+      for (const [units, cost] of oldest(tally.aboard[g], n)) {
+        if (cost === null) continue;
+        tally.resold[g] += units;
+        tally.basis[g] += units * cost;
+        tally.proceeds[g] += units * price;
+      }
+  }
+}
 /** Before a freighter unloads. They arrive in the order in which they were bought. */
 export function countLanding(state: State, owner: number, station: number, g: number, n: number) {
   const corp = state.corps[owner];
@@ -308,7 +330,7 @@ export function reportOf(state: State): MatchReport | undefined {
       prices: toStock(prices),
       ...(neutral && { neutral }),
       ...(state.colony && { colony: colonyReport(state, state.colony) }),
-      companies: Object.fromEntries(state.corps.filter((c) => !state.practice || c.human).map((c) => [c.seat, companyReport(state, c, prices)])),
+      companies: Object.fromEntries(state.corps.filter((c) => (!state.practice || c.human) && !c.raider).map((c) => [c.seat, companyReport(state, c, prices)])),
     };
     reports.set(state.result, report);
   }

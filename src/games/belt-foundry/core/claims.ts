@@ -19,6 +19,8 @@ export interface Claims {
   /** By station. */
   depotOut: Map<number, Bag>;
   depotIn: number;
+  /** Transfers with the colony. What goes there is sold, so it takes no room at the exchanges. */
+  deals: Set<number>;
   /** Operators by part, on the way or there. */
   posts: Map<number, Bot[]>;
   menders: Map<number, number>;
@@ -42,6 +44,7 @@ export const noClaims = (): Claims => ({
   piles: new Map(),
   depotOut: new Map(),
   depotIn: 0,
+  deals: new Set(),
   posts: new Map(),
   menders: new Map(),
   fetching: new Map(),
@@ -49,6 +52,7 @@ export const noClaims = (): Claims => ({
 });
 export function claimsOf(corp: Corp): Claims {
   const claims = noClaims();
+  for (const { id, deal } of corp.transfers) if (deal) claims.deals.add(id);
   for (const bot of corp.bots) claim(claims, bot);
   return claims;
 }
@@ -78,8 +82,9 @@ export function claim(claims: Claims, bot: Bot) {
     else if ('pile' in from) count(claims.piles, from.pile, n);
     else if ('part' in from) more(claims.out, from.part, good, n);
   }
-  if ('station' in to) claims.depotIn += n;
-  else if (target !== null) {
+  if ('station' in to) {
+    if (job.transfer === undefined || !claims.deals.has(job.transfer)) claims.depotIn += n;
+  } else if (target !== null) {
     more(claims.into, target, good, n);
     if (!fetching) more(claims.hands, target, good, n);
   }

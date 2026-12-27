@@ -140,7 +140,9 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
     zones,
   };
   // The practice target belongs to somebody who is not in the race and never does anything.
-  const sides = practice ? [...players, { name: PRACTICE_TARGET.name, human: false }] : players;
+  // Nor do the pirates of a colony match race. They have a seat behind all others, so that no other seat or account ever moves for them.
+  const sides = practice ? [...players, { name: PRACTICE_TARGET.name, human: false }] : colony ? [...players, { name: 'Pirates', human: false }] : players;
+  const isRaider = (seat: number) => colony && seat >= players.length;
   const variant = below(streams, 'project', BLUEPRINTS.length);
   const ledger: Ledger = {
     start: bag(),
@@ -172,6 +174,7 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
       name,
       human,
       conceded: seat >= players.length,
+      ...(isRaider(seat) && { raider: true as const }),
       offersDraw: false,
       truce: 0,
       exposed: false,
@@ -188,7 +191,7 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
       nextNotice: 1,
       mind: human || practice || colony ? null : newMind(),
     })),
-    accounts: [...sides.map(() => newAccount('corp', START_CASH, DEPOT_CAPACITY, stations.map(() => bag()))), ...(colony ? withColony(traderAccounts(markets, MARKET.stock, MARKET.outside)) : traderAccounts(markets))],
+    accounts: [...sides.map((_, seat) => newAccount('corp', isRaider(seat) ? 0 : START_CASH, DEPOT_CAPACITY, stations.map(() => bag()))), ...(colony ? withColony(traderAccounts(markets, MARKET.stock, MARKET.outside)) : traderAccounts(markets))],
     hulls: [],
     rocks,
     piles: [],

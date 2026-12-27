@@ -16,6 +16,7 @@ import { complete } from './adrift';
 import { choose } from './changeover';
 import { BATCHES, KINDS, bag, indexOf, kindsIn, pour, total, type Bag } from './bag';
 import { atStation, reservedFor } from './building';
+import { trades } from './colony/deals';
 import { colonyOrder, extend, isColonyOrder } from './colony/orders';
 import { besideOf, inReach } from './claiming';
 import { claimsOf, freeAboard, neighbours, sources, stationBy } from './claims';
@@ -47,7 +48,8 @@ export function perform(state: State, seat: number, command: Command): Answer {
   // The host can let a colony match go on once its time is up. Nothing else happens after the end.
   if (command.type === 'extend') return extend(state, seat);
   if (state.result) return no('over');
-  if (corp.conceded) return no('conceded');
+  // The pirates were never in the race, but their ships fly by the same orders.
+  if (corp.conceded && !corp.raider) return no('conceded');
   const own = (id: number) => {
     const hull = hullOf(state, id);
     return hull?.owner === seat ? hull : undefined;
@@ -406,11 +408,12 @@ function head(hull: Hull, point: Waypoint, queue: boolean) {
 
 const heldAtDepot = (state: State, corp: Corp, station: number, good: number) =>
   reservedFor(state, corp, claimsOf(corp)).get(atStation(station))?.[good] ?? 0;
-function transfer(
+export function transfer(
   state: State,
   seat: number,
   { from, to, goods }: Extract<Command, { type: 'transfer' }>,
   own: (id: number) => Hull | undefined,
+  deal?: Transfer['deal'],
 ): Answer {
   const corp = state.corps[seat];
   const source = from === 'depot' ? null : own(from),
@@ -420,20 +423,23 @@ function transfer(
   const ship = (source ?? target)!;
   // A ship carries to and from the station that it is at.
   const station = source && target ? null : stationBy(state, ship);
-  if (source && target ? !neighbours(state, source).includes(target) : station === null) return no('outOfRange');
+  if (source && target ? !neighbours(state, source).includes(target) : station === null) return no(deal ? 'notAtColony' : 'outOfRange');
   // The colony keeps nothing for others. It buys and sells, see `deal`.
-  if (station !== null && state.world.stations[station].colony) return no('noTarget');
+  if (!!deal !== (station !== null && !!state.world.stations[station].colony)) return no(deal ? 'notAtColony' : 'noTarget');
   const want = bag(goods);
+  if (deal && want.some((n, g) => n && !trades(deal.side, g))) return no('noTarget');
   const claims = claimsOf(corp);
   const free: Bag = source ? freeAboard(source, claims) : GOODS.map((_, g) => freeGoods(state, seat, station!, g));
   // What other transfers from there still have to pick up is spoken for.
   for (const t of corp.transfers)
     if (t.from === from && (source || t.station === station)) for (let g = 0; g < KINDS; g++) free[g] -= t.left[g] - (claims.fetching.get(t.id)?.[g] ?? 0);
-  if (want.some((n, g) => n > Math.max(0, free[g]))) return no(source ? 'noCargo' : 'noGoods');
+  // What a company buys at the colony is fetched as it is made and as the price allows, for as long as the order stands.
+  const waits = deal?.side === 'buy';
+  if (!waits && want.some((n, g) => n > Math.max(0, free[g]))) return no(source ? 'noCargo' : 'noGoods');
   if (!total(want)) return no('nothingToDo');
   const held = reservedFor(state, corp, claims).get(from === 'depot' ? atStation(station!) : from);
-  if (held && want.some((n, g) => n && n > free[g] - held[g])) return no('reserved');
-  const made: Transfer = { id: corp.nextTransfer++, ...(station === null ? {} : { station }), from, to, left: want, moved: 0 };
+  if (held && !waits && want.some((n, g) => n && n > free[g] - held[g])) return no('reserved');
+  const made: Transfer = { id: corp.nextTransfer++, ...(station === null ? {} : { station }), from, to, left: want, moved: 0, ...(deal && { deal }) };
   corp.transfers.push(made);
   return { ok: true, made: { type: 'transfer', transfer: made.id } };
 }

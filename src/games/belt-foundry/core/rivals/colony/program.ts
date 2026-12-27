@@ -1,0 +1,87 @@
+import { GOODS, GOOD_INFO, MADE, RECIPES, addStock, expand, type Good, type MadeGood, type Stock, type Tier } from '../../../shared';
+import type { Facts, Ladder } from './facts';
+import { proceeds } from './prices';
+
+/**
+ * What its fabricators should make to sell. Ore can be sold as it is, so a recipe is only of use as far as what comes out
+ * brings more than what goes in, for as many units as somebody buys, and what brings most for a second of work comes first.
+ */
+export interface Program {
+  /** Goods to make for sale, the best first. */
+  makes: { good: MadeGood; n: number }[];
+  /** Cents that one more unit of each good is worth to this company. */
+  worth: Record<Good, number>;
+}
+/** Seconds ahead that it plans its machines for, and the share of that time that they really run. */
+const AHEAD = 360;
+const RUNS = 0.6;
+/** Different goods that it makes at a time. Each needs its own ingredients aboard. */
+const KINDS = 3;
+/** Goods are as good as this much of their price before they are at a station. */
+const FAR = 0.92;
+/** A recipe has to bring this much more than its ingredients. Setting up, carrying and orders cost something too. */
+const BETTER = 1.05;
+
+/** The book with everything in it that somebody promised to buy soon. */
+export function demand(facts: Facts, good: Good): Ladder {
+  const soon = facts.promises.filter((p) => p.good === good && p.opens > 0 && p.opens < Math.min(AHEAD * 2, facts.left - 60));
+  if (!soon.length) return facts.bids[good];
+  return [...facts.bids[good], ...soon.map((p) => [p.price, p.qty] as const)].sort((a, b) => b[0] - a[0]);
+}
+
+export function program(facts: Facts): Program {
+  const books = Object.fromEntries(GOODS.map((g) => [g, best(demand(facts, g), facts.colony?.bids[g])])) as Record<Good, Ladder>;
+  const sold = Object.fromEntries(GOODS.map((g) => [g, 0])) as Record<Good, number>;
+  const price = (g: Good, n: number) => proceeds(books[g], g, sold[g], n) / n;
+  const makes: Program['makes'] = [];
+  const top = Math.max(0, ...facts.ship.fabs) as Tier | 0;
+  let time = facts.ship.fabs.length * Math.min(AHEAD, facts.left) * RUNS;
+  /** Cents a batch brings beyond its ore, and the seconds it takes with everything that goes into it. */
+  const gain = (good: MadeGood) => {
+    const { output, tier } = RECIPES[good];
+    if (tier > top) return null;
+    const { raw, batches, machineSeconds } = expand({ [good]: output * 4 });
+    if ((Object.keys(batches) as MadeGood[]).some((g) => RECIPES[g].tier > top)) return null;
+    const inputs = (Object.entries(raw) as [Good, number][]).reduce((sum, [g, n]) => sum + (n / 4) * Math.max(price(g, 10), GOOD_INFO[g].reference * 0.3), 0);
+    const cash = proceeds(books[good], good, sold[good], output);
+    return cash > inputs * BETTER ? { each: (cash - inputs) / (machineSeconds / 4), seconds: machineSeconds / 4 } : null;
+  };
+  while (time > 0 && top) {
+    let pick: { good: MadeGood; each: number; seconds: number } | null = null;
+    for (const good of MADE) {
+      if (makes.length >= KINDS && !makes.some((m) => m.good === good)) continue;
+      const g = gain(good);
+      if (g && (!pick || g.each > pick.each)) pick = { good, ...g };
+    }
+    if (!pick) break;
+    const { good, seconds } = pick;
+    const { output } = RECIPES[good];
+    const same = makes.find((m) => m.good === good);
+    if (same) same.n += output;
+    else makes.push({ good, n: output });
+    sold[good] += output;
+    time -= Math.max(1, seconds);
+  }
+  // What something is worth: its own price, or its share of what is made of it.
+  const worth = Object.fromEntries(GOODS.map((g) => [g, price(g, 10) * FAR])) as Record<Good, number>;
+  for (const { good } of [...makes].sort((a, b) => MADE.indexOf(b.good) - MADE.indexOf(a.good))) lift(good, worth, 0);
+  return { makes, worth };
+}
+/** Ingredients of something that sells well are worth more than their own price, each by the same share. */
+function lift(good: MadeGood, worth: Record<Good, number>, deep: number) {
+  const { inputs, output } = RECIPES[good];
+  const list = Object.entries(inputs) as [Good, number][];
+  const usual = list.reduce((sum, [g, n]) => sum + n * GOOD_INFO[g].reference, 0);
+  const share = (worth[good] * output * FAR) / usual;
+  for (const [g] of list) {
+    if (GOOD_INFO[g].reference * share <= worth[g]) continue;
+    worth[g] = GOOD_INFO[g].reference * share;
+    if (deep < 3 && RECIPES[g as MadeGood]) lift(g as MadeGood, worth, deep + 1);
+  }
+}
+const best = (a: Ladder, b: Ladder | undefined): Ladder => (b?.length ? [...a, ...b].sort((x, y) => y[0] - x[0]) : a);
+
+/** The list of parts for its machines: what it builds next, and then what it makes to sell. */
+export const bills = (build: readonly { bill: Stock }[], { makes }: Program): { bill: Stock }[] => [...build, ...makes.map(({ good, n }) => ({ bill: { [good]: n } as Stock }))];
+/** Ore that a program still needs, beyond what is there. */
+export const oreFor = (list: readonly { bill: Stock }[], stock: Stock): Stock => expand(list.reduce((sum, { bill }) => addStock(sum, bill), {} as Stock), stock).raw;
