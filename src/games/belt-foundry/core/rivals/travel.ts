@@ -197,9 +197,7 @@ const WORK: Branches<Trip> = {
     return list.length || errand === s.mind.errand ? list : null;
   },
   'drop ore': (s) => {
-    // With hardly any room left for the ore it still has to find, what it has no use for goes first.
-    const crammed = !units(s.wants) && units(s.whole) > 0 && s.slots <= KEEPS;
-    const list = (s.slots <= 1 || crammed) && units(s.ship.cargo.stock) ? dump(s, s.slots > 1) : [];
+    const list = s.slots <= 1 && units(s.ship.cargo.stock) ? dump(s) : [];
     return list.length ? list : null;
   },
   mine: ({ mind, view, ship, slots, wants, danger }) => {
@@ -246,7 +244,7 @@ const WORK: Branches<Trip> = {
   },
   /** All that is left is work in the factories. With enemies about, home is the place for that. */
   wait: (s) => {
-    if (units(s.wants) || s.scarce.length || (units(s.whole) && s.slots > KEEPS)) return null;
+    if (units(s.wants) || s.scarce.length) return null;
     const hunted = Object.values(s.mind.feuds).some((t) => s.view.tick - t < 6000);
     return hunted && !s.safe && !underWay(s) ? go(s, 'home', 0, homeward(s, s.id)) : [];
   },
@@ -406,12 +404,12 @@ export function unseen(view: View, ship: { x: number; y: number }): { x: number;
   return best;
 }
 
-/** Everything is full: lets go of the ore it can miss most easily, or `only` of what it has no use for, and does not take it back in. */
-function dump({ ship, id, mind, soon, whole, spare }: Survey, only: boolean): Command[] {
+/** Everything is full: lets go of the ore it can miss most easily, and does not take it back in. */
+function dump({ ship, id, mind, soon, whole, spare }: Survey): Command[] {
   let worst: RawGood | null = null,
     most = 0;
   for (const g of RAW) {
-    if (soon[g] || (only && whole[g])) continue;
+    if (soon[g]) continue;
     const extra = (ship.cargo.stock[g] ?? 0) - (ship.cargo.held[g] ?? 0);
     const score = extra + (whole[g] ? 0 : 200) + (spare[g] ?? 0);
     if (extra >= 5 && score > most) {

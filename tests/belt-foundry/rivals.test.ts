@@ -314,29 +314,6 @@ it('arms against stronger guns before the project, and once it builds that finis
   expect(after.goal.kind).not.toBe('defence');
 });
 
-it('throws out ore it has no use for when that takes the room of ore it still has to find', () => {
-  const state = race(3);
-  while (state.tick < 40) step(state);
-  const view = viewFor(state, 0);
-  const mind = state.corps[0].mind as Mind;
-  const s = survey(view, mind)!;
-  const crammed = (slots: number, stock: Record<string, number>, whole: Record<string, number>) => {
-    Object.assign(mind, { errand: { kind: 'idle', target: 0, since: view.tick }, refuse: [], skip: {} });
-    s.ship.cargo = { ...s.ship.cargo, stock, held: {} };
-    return travel({ ...s, slots, wants: {}, soon: {}, whole, scarce: [] });
-  };
-  expect(crammed(3, { iron: 98, ice: 56, copper: 40 }, { copper: 30 })).toEqual([{ type: 'jettison', ship: s.id, goods: { iron: 20 } }]);
-  expect(mind.refuse).toEqual(['iron']);
-  // What it still needs stays, and with nothing else left to find it keeps everything.
-  expect(crammed(3, { copper: 98 }, { copper: 30 })).toEqual([]);
-  // Unless there is no room at all.
-  expect(crammed(1, { copper: 98 }, { copper: 30 })).toEqual([{ type: 'jettison', ship: s.id, goods: { copper: 20 } }]);
-  expect(crammed(3, { iron: 98 }, {})).toEqual([]);
-  // With room again it goes and gets the rest, from a rock or a station, and does not wait.
-  const ore = Object.values(view.rocks).find((r) => r.kind === 'asteroid')!.ores[0];
-  expect(crammed(12, {}, { [ore]: 30 }).map(({ type }) => ['mine', 'visitDepot'].includes(type))).toEqual([true]);
-});
-
 it('runs home from somebody with guns, and turns back to work as soon as nobody follows', () => {
   const state = race(3);
   while (state.tick < 40) step(state);
