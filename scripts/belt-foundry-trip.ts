@@ -2,13 +2,14 @@
  * build in a test. It is played in Node by the same code as on a phone. */
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { MODULES, inspect, type ModuleType, type Placed } from '../src/games/belt-foundry/shared';
+import { CELL, MODULES, inspect, type ModuleType, type Placed } from '../src/games/belt-foundry/shared';
 import { problems } from '../src/games/belt-foundry/core/audit';
+import { planOf } from '../src/games/belt-foundry/core/hull';
 import type { State } from '../src/games/belt-foundry/core/state';
 import { step } from '../src/games/belt-foundry/core/step';
 import { endow } from '../tests/belt-foundry/colony/economy-hands';
 import { colonyMatch } from '../tests/belt-foundry/colony/fixture';
-import { shipAt, waiting } from '../tests/belt-foundry/colony/people-ships';
+import { park, shipAt, waiting } from '../tests/belt-foundry/colony/people-ships';
 
 export const PEOPLE = 4;
 const put = (type: ModuleType, x: number, y: number, rot: Placed['rot'] = 0): Placed => ({ type, x, y, rot });
@@ -38,6 +39,12 @@ export function tripMatch({ file, seats = 1, seat = 0 }: { file?: string; seats?
   while (state.tick < 14 * 600) step(state);
   shipAt(state, 0, EXPRESS, { water: 40, wafer: 40, stellium: 20 }, seat).name = 'Express';
   waiting(state, PEOPLE);
+  // The others look on from beside it.
+  const express = state.hulls.at(-1)!;
+  state.hulls.filter((h) => h !== express && h.owner < seats && h.owner !== seat).forEach((h, i) => {
+    park(state, h, 0);
+    h.y += (i % 2 ? -1 : 1) * (planOf(express).radius + planOf(h).radius + 10 * CELL);
+  });
   // What ten settlers make in a few minutes. Nobody lives there yet.
   endow(state, { lattice: 5 });
   // Bots bring water to the generators, and the reactors charge.

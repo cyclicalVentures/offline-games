@@ -126,6 +126,8 @@ hands shows in the view and in notices (`boarded`, `delivered`, `turnedBack`, `d
 What they are is in `colony.people.list`, one `Person` for each, with everything that is needed to go on after a save. Nobody is ever
 taken off the list. What was measured is in the table, on a busy desktop computer. **No phone was measured.**
 
+- **A ship that still moves.** `board` and `disembark` are taken as soon as `near.station` names the station. People wait at the door until the
+  ship has come to rest. If it leaves the range first, those who wanted to get off stay aboard and the others go back to the exchange.
 - **Boarding.** `board` gives beds to as many as are wanted, and they set out one after the other through an airlock. `count` replaces what was
   asked for before, for those who have not left the station yet. 0 calls them back. `boarded` counts the first step aboard.
 - **Needs.** `LIFE.drain` for each minute. They look for a room once a need is below `LIFE.seek`. Everybody eats in the first 45 seconds of each day of
@@ -168,8 +170,11 @@ can change after it was measured in the real game.
 - `shared/travel.ts` has the only sums for trips, and they work for ships that do not exist yet: `flightTime(handling, distance)`,
   with the handling from `handlingOf(modules, cargo)`, `stopFrom(speed, handling)`, `turnTime(angle, turn)`. Never write a trip
   time down as a number. In the real game a trip takes 5 to 20 % longer than the sum, because of rocks and other ships.
-- The autopilot compares braking backwards with turning round and braking with the strongest push, with the turn to the
+- **A thruster pushes away from its nozzle and no other way.** None of them has a push backwards or aside built in. Command modules turn a
+  ship without pushing it, and thrusters that sit far from the middle help with that. `thrust.side` is 0 for all.
+- To brake, a ship needs a thruster with its nozzle to the front, or it turns round. The autopilot compares both, with the turn to the
   heading that was asked for at the end, and takes what is over sooner. Points on the way are flown through.
+- The ship of the start is the same in both games: two small thrusters behind, one in front that brakes, and two storage rooms of 2 by 2.
 - The colony is 6,000 cells from the middle. Real ships, stocked, with rocks, out, back and out again, on two maps:
 
 | Ship | Weight | Parts worth | One way |
