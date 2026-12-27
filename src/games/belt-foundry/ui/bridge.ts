@@ -939,8 +939,8 @@ export class Bridge {
   }
   private closePanel() {
     if (this.panel === 'buyMissing') {
+      this.panel = this.cart?.selection ? 'partInfo' : this.editor ? 'materials' : 'construction';
       this.cart = undefined;
-      this.panel = this.editor ? 'materials' : 'construction';
       return;
     }
     this.panel = this.panel === 'filter' ? 'module' : '';
@@ -1196,7 +1196,7 @@ export class Bridge {
     if (key === 'digits') {
       const input = this.query<HTMLInputElement>(`input[name="${CSS.escape(arg)}"]`);
       if (input) {
-        const max = arg === 'qty' ? this.market.maximum(this.market.item(instruments(v)), this.cash, this.free, this.stops) : undefined;
+        const max = arg === 'qty' ? () => this.market.maximum(this.market.item(instruments(this.view)), this.cash, this.free, this.stops) : undefined;
         this.refreshPad = numberPad(input, max);
       }
       return;
@@ -1244,13 +1244,14 @@ export class Bridge {
     } else if (key === 'draw') send({ type: 'offerDraw', on: !v.corps[v.seat].offersDraw });
     else if (key === 'expandDepot') send({ type: 'expandDepot', station: this.payer });
     else if (key === 'buyMissing' || key === 'pickupParts') {
-      if (s && !this.buying && !v.practice && !v.result && ['construction', 'materials', 'buyMissing'].includes(this.panel)) {
+      if (s && !this.buying && !v.practice && !v.result && ['partInfo', 'construction', 'materials', 'buyMissing'].includes(this.panel)) {
         const station = key === 'pickupParts' ? +arg : this.panel === 'buyMissing' ? this.cart?.station : undefined;
-        this.cart = review(v, ship, e?.plan, station);
+        const selection = this.panel === 'partInfo' && this.info ? e?.selection(this.info, this.selectedInfo) :
+          this.panel === 'buyMissing' ? this.cart?.selection : undefined;
+        this.cart = review(v, ship, e?.plan, station, selection);
         this.panel = 'buyMissing';
       }
     } else if (key === 'confirmParts' && this.panel === 'buyMissing' && this.cart) void this.buyParts(this.cart);
-    else if (key === 'short') this.enterMarket(arg as Good, 'ticket', +n);
     else if (key === 'bulk' && s && !e && +arg < exchanges(v.map)) {
       this.bulk = new Unload(+arg);
       this.enter('bulk');
@@ -1697,10 +1698,11 @@ export class Bridge {
       case 'materials':
         if (this.editor) {
           const t = this.panel === 'partInfo' ? this.info : undefined;
+          const buy = purchaseButton(v, id, this.buying, this.editor.plan, t && this.editor.selection(t, this.selectedInfo));
           return {
             title: t ? MODULES[t].name : 'Construction parts',
             body: this.editor.panel(t, this.selectedInfo),
-            foot: t ? this.editor.chooseButton(t) : purchaseButton(v, id, this.buying, this.editor.plan),
+            foot: buy + (t ? this.editor.chooseButton(t) ?? '' : ''),
             wide: true,
           };
         }

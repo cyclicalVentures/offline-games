@@ -5,7 +5,8 @@ import { perform } from '../../src/games/belt-foundry/core/orders';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { Command, GameMode, Good, Receipt, View } from '../../src/games/belt-foundry/shared';
 import { Plan, intended } from '../../src/games/belt-foundry/ui/plan';
-import { checkoutPanel, onOrder, orderFor, purchase, purchaseButton, review, shortages, type Checkout } from '../../src/games/belt-foundry/ui/procurement';
+import { onOrder } from '../../src/games/belt-foundry/ui/parts';
+import { checkoutPanel, orderFor, purchase, purchaseButton, review, shortages, type Checkout } from '../../src/games/belt-foundry/ui/procurement';
 import { endow } from './settled';
 
 function setup(mode: GameMode) {
@@ -115,6 +116,26 @@ describe.each(['warp', 'colony'] as const)('%s builder purchases', mode => {
     });
     expect(buy.results?.motor).toMatchObject({ filled: 2, cash: 248 });
     expect(cart().units).toBe(1);
+    audit();
+  });
+
+  it('prices a single selected room against the remaining budget and stops the basket on rejection', async () => {
+    const { cart, market, view, draft, ship, audit } = setup(mode);
+    market('motor', 10, 117);
+    market('truss', 4, 98);
+    const one = review(view(), ship, draft, 0, { type: 'cannon', included: false });
+    expect(one.rows.map(r => [r.good, r.need])).toEqual([['motor', 4]]);
+    expect(one.total).toBe(468);
+    expect(cart().units).toBe(10);
+    const basket = cart();
+    let attempted = 0;
+    await purchase(basket, view, async () => {
+      attempted++;
+      return { ok: false, code: 'depotFull', tick: 1, seq: 1, id: 'full' };
+    });
+    expect(attempted).toBe(1);
+    expect(basket.stopped).toBeTruthy();
+    expect(basket.results).toEqual({});
     audit();
   });
 

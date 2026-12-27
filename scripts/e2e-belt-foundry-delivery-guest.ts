@@ -74,6 +74,9 @@ try {
       for (const k of ['leaveMarket', 'transfer']) await tap(guest, k);
       const quantity = guest.locator(mode === 'warp' ? '[name=amount]' : '[name=transferQty]');
       assert.equal(await quantity.inputValue(), '5');
+      await quantity.tap();
+      for (const key of ['digit:clear', 'digit:max', 'acceptDigits']) await tap(guest, key);
+      assert.equal(await quantity.inputValue(), '5');
       await tap(guest, 'bulk:0');
       const row = (g: string) => guest.locator('[name="load-' + ship.id + '-' + g + '"]');
       await tap(guest, 'load:' + ship.id + ':wire');

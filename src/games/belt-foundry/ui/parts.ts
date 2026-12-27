@@ -2,6 +2,8 @@ import {
   MODULES,
   REASONS,
   addStock,
+  bomOf,
+  type ModuleType,
   coreBill,
   coreOf,
   type Good,
@@ -22,7 +24,7 @@ import {
 } from '../shared';
 import { contents } from './presentation';
 import { badge, stockKinds } from './atlas';
-import { button, esc } from './icons';
+import { esc } from './icons';
 import { recoverable, type Plan } from './plan';
 
 /** Goods to build with: in reach of the bots of a ship, and everywhere. */
@@ -85,12 +87,46 @@ export function needs(stock: Stock) {
     .map((g) => `<tr><td>${badge(g)}${GOOD_INFO[g].name}</td><td>${stock[g]}</td></tr>`)
     .join('')}</tbody></table>`;
 }
+/** Host shares already account for reserved, carried, delivered and recoverable
+ * parts. Open buys and unarrived freight are outside free stock. Never deduct
+ * depot.incoming again from materials (it reserves capacity, including transfers). */
+export function onOrder(v: View) {
+  const orders: Stock = {};
+  for (const o of Object.values(v.me.orders))
+    if (o.side === 'buy' && (o.state === 'open' || o.state === 'waiting'))
+      addStock(orders, { [o.good]: o.qty - o.filled });
+  for (const f of Object.values(v.me.freight ?? {}))
+    if (!f.ready) addStock(orders, { [f.good]: f.qty });
+  return orders;
+}
+
+export interface Selection {
+  type: ModuleType;
+  id?: number;
+  included: boolean;
+}
+
+/** The sheet and the reviewed purchase draw on the same room or whole draft. */
+export function planBill(v: View, id: number, plan: Plan, room?: Selection): { cost: Stock; funds: Funds } {
+  if (!room) return { cost: plan.cost(v), funds: budget(v, id, plan).funds };
+  const s = v.ships[id];
+  if (room.id !== undefined && s?.own) {
+    const g = s.ghosts[room.id], m = s.modules[room.id];
+    return {
+      cost: g ? ghostBill(g) : m?.lacks ? repairBill(m) : {},
+      funds: shares([g?.supply ?? m?.repairSupply]) ?? fundsOf(v, id),
+    };
+  }
+  const cost = bomOf(room.type, v.project);
+  const { spare } = budget(v, id, plan);
+  return { cost, funds: room.included ? spend(spare, {}, cost) : spare };
+}
+
 /** What is missing of a bill and what to do about it. */
-function shopping(view: View, stock: Stock, { near, all }: Funds, shop = !view.practice) {
+function shopping(view: View, stock: Stock, { near, all }: Funds) {
   const { practice } = view;
   const rows = materials(stock, near, all);
-  const orders = Object.values(view.me.orders).filter((o) => o.side === 'buy' && ['open', 'waiting'].includes(o.state));
-  const ordered = (good: Good) => orders.reduce((sum, o) => (o.good === good ? sum + o.qty - o.filled : sum), 0);
+  const pending = onOrder(view);
   return `<table class="materials"><thead><tr><th>Part</th><th>Needed</th><th>Available</th><th>Owned</th><th>Missing</th></tr></thead><tbody>${rows
     .map(
       (r) =>
@@ -100,24 +136,21 @@ function shopping(view: View, stock: Stock, { near, all }: Funds, shop = !view.p
     ${rows
       .filter((r) => r.bring || r.missing)
       .map((r) => {
-        const todo = [r.bring && 'Bring ' + r.bring, r.missing && (practice ? 'Make ' : 'Buy or make ') + r.missing];
+        const incoming = Math.min(pending[r.good] ?? 0, r.missing);
+        const left = r.missing - incoming;
+        const todo = [r.bring && 'Bring ' + r.bring, incoming && incoming + ' on order or in transit', left && (practice ? 'Make ' : 'Buy or make ') + left];
         return '<div>' + [GOOD_INFO[r.good].name, ...todo.filter(Boolean)].join(' · ') + '</div>';
       })
-      .join('')}
-    ${rows
-      .map((r) => [r.good, shop ? r.missing - ordered(r.good) : 0] as const)
-      .filter(([, n]) => n > 0)
-      .map(([good, n]) => button(`short:${good}:${n}`, `Buy ${n} ${GOOD_INFO[good].name} at depot…`, 'trade'))
       .join('')}`;
 }
 /** How to read the tables. It comes last. */
 const legend = (view: View, ship: number) =>
-  `<p>Available is the share in bot range. Owned includes it and free goods elsewhere. Missing is what you still have to mine, make or buy.</p><small>Local sources · ${esc(reachText(view, ship))}</small>`;
+  `<p>Available is the share in bot range. Owned includes it and free goods elsewhere. ${view.practice ? 'Mine or make the missing parts.' : 'Missing includes parts on order or in transit. Buy missing skips those parts.'}</p><small>Local sources · ${esc(reachText(view, ship))}</small>`;
 const outOfReach = (stock: Stock, { near, all }: Funds) => materials(stock, near, all).some((r) => r.available < r.needed);
 
-export function bill(view: View, ship: number, stock: Stock, funds = fundsOf(view, ship), single = true) {
+export function bill(view: View, ship: number, stock: Stock, funds = fundsOf(view, ship)) {
   if (!materials(stock, funds.near, funds.all).length) return '<p>No additional parts needed.</p>';
-  return `${shopping(view, stock, funds, single && !view.practice)}
+  return `${shopping(view, stock, funds)}
     ${outOfReach(stock, funds) ? '<p>Bring materials within bot range. Each room goes online as soon as all its parts arrive and its systems are ready.</p>' : ''}
     ${legend(view, ship)}`;
 }
@@ -147,10 +180,10 @@ export function launchBill(view: View, ship: number, core: Launch | null, whole:
   const ready = core && !outOfReach(core.cost, mine);
   return `<h3 class="row" data-part="core"><span>To place it</span><span class="${ready ? 'mint' : 'gold'}">${ready ? 'Ready' : 'Not yet'}</span></h3>
     <p>${core ? `The core: ${roomsOf(core)}. Its parts must be in reach of bots. Placing the ship sets them aside.` : REASONS.coreApart}</p>
-    ${core ? shopping(view, core.cost, mine, false) : ''}
+    ${core ? shopping(view, core.cost, mine) : ''}
     <h3 data-part="whole">The whole ship</h3>
     <p>The core is included. The rest can come later, and bots build it room by room.</p>
-    ${shopping(view, whole, funds, false)}
+    ${shopping(view, whole, funds)}
     ${legend(view, ship)}`;
 }
 /** The same outside of a match. */
@@ -192,13 +225,13 @@ export function siteBill(view: View, ship: number, s: OwnShipView) {
   const later = billFor(rest);
   for (const m of repairs) addStock(later, repairBill(m));
   const progress = deliveries(rest, repairs.map((m) => m.repairing ?? {}));
-  const details = bill(view, ship, later, funds, false);
+  const details = bill(view, ship, later, funds);
   const note = rooms.length ? '<small>Bots finish connected rooms automatically. Needed excludes deliveries and parts set aside.</small>' : '';
   if (!core.length) return details + progress + note;
   const short = billFor(core);
   return `<h3 class="row" data-part="core"><span>Core</span><span class="gold">${core.length} room${core.length === 1 ? '' : 's'} to go</span></h3>
     <p>The ship works as soon as the core is done.${units(short) ? '' : ' All its parts are set aside.'}</p>
-    ${units(short) ? shopping(view, short, shares(core.map((g) => g.supply)) ?? fundsOf(view, ship), false) : ''}
+    ${units(short) ? shopping(view, short, shares(core.map((g) => g.supply)) ?? fundsOf(view, ship)) : ''}
     ${deliveries(core)}
     <h3 data-part="rest">The rest</h3>
     ${details}${progress}${note}`;

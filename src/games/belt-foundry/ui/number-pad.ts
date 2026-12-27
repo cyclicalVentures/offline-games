@@ -3,7 +3,7 @@ import { button, esc, tool } from './icons';
 
 export class Entry {
   replace = true;
-  constructor(public digits: string, readonly decimal: boolean, readonly ceiling: number) {}
+  constructor(public digits: string, readonly decimal: boolean, public ceiling: number) {}
 
   typeDigit(key: string) {
     let next = this.replace ? '' : this.digits;
@@ -23,18 +23,20 @@ export class Entry {
 
 /** The draft stays local until Confirm. A modal keeps taps, Tab and map hotkeys
  * inside the keypad even as stock or the order book updates behind it. */
-export function numberPad(input: HTMLInputElement, maximum?: number) {
+export function numberPad(input: HTMLInputElement, maximum?: () => number) {
   const modal = document.createElement('dialog');
   const title = input.getAttribute('aria-label')!;
   modal.className = 'number-pad';
   modal.setAttribute('aria-label', title);
   const entry = new Entry(input.value, input.step === '0.01', Number(input.max));
-  const max = Math.min(maximum ?? entry.ceiling, entry.ceiling);
+  const maximumNow = () => Math.min(maximum?.() ?? Number(input.max), Number(input.max));
   const min = Number(input.min);
   const valid = () => Number(entry.digits) >= min && Number(entry.digits) <= Number(input.max);
   const key = (digit: string, label = digit, disabled = false) =>
     button('digit:' + digit, label, undefined, '', disabled);
   function draw() {
+    entry.ceiling = Number(input.max);
+    const max = maximumNow();
     const presets = entry.decimal ? '' : [10, 50, 100].map(n => key(String(n), String(n), n > entry.ceiling)).join('');
     paint(modal, `<header><b>${esc(title)}</b><output aria-live="polite" tabindex="-1">${entry.digits || '—'}</output>${tool('dismissDigits', 'Cancel', 'close', 'plain')}</header>
       <div class="number-grid">
@@ -55,6 +57,7 @@ export function numberPad(input: HTMLInputElement, maximum?: number) {
     }
     const digit = action.split(':')[1];
     if (digit === 'max') {
+      const max = maximumNow();
       if (max < min) return;
       entry.digits = String(max);
       entry.replace = true;

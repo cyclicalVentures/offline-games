@@ -8,7 +8,7 @@ import { freeSpace } from '../src/games/belt-foundry/core/market';
 import { perform } from '../src/games/belt-foundry/core/orders';
 import type { State } from '../src/games/belt-foundry/core/state';
 import { endow, quiet } from '../tests/belt-foundry/settled';
-import { action, tap } from './belt-foundry-input';
+import { action, reveal, tap } from './belt-foundry-input';
 import { comeBack, NAMES } from './belt-foundry-party';
 
 async function keypad(p: Page, snap: (p: Page, name: string) => Promise<void>) {
@@ -78,6 +78,7 @@ export async function purchases(host: Page, guest: Page, setup: (state: State) =
   order('wire', 4, 250, 1);
   order('coolant', 6, 225);
   order('polymer', 2, 105);
+  order('motor', 4, 101, 1);
   await setup(state);
   const key = (k: string) => tap(p, k);
   const sheet = p.locator('.sheet');
@@ -99,6 +100,8 @@ export async function purchases(host: Page, guest: Page, setup: (state: State) =
   await snap(p, 'cash');
   for (const k of ['close', 'close', 'leaveGrid', 'resources', 'floor:market', 'good:iron', 'market:orders', 'cancelOrder:1']) await key(k);
   await p.waitForFunction(() => window.beltTable.view.me.orders[1]?.state === 'cancelled');
+  for (const k of ['leaveMarket', 'resources', 'trade:buy:wire', 'digits:qty', 'digit:max', 'acceptDigits']) await key(k);
+  assert.equal(await p.locator('[name=qty]:visible').inputValue(), '6', 'Max includes both stations at current prices');
   for (const k of ['leaveMarket', 'newShip', 'materials']) await key(k);
   assert.equal(await sheet.locator('[data-do=buyMissing]').count(), 1);
   assert.equal(await sheet.locator('[data-do^="short:"]').count(), 0);
@@ -137,5 +140,31 @@ export async function purchases(host: Page, guest: Page, setup: (state: State) =
     for (const k of ['newShip', 'materials', 'buyMissing']) await key(k);
     assert.match(await sheet.innerText(), /0 units · 0 cr max · 2 short/);
   }
-  console.log('PASS', mode, seat ? 'guest' : 'host', '13 units for 2550 cents across 3 orders, no duplicates on reload, no build or teleport.');
+  for (const k of ['close', 'close', 'leaveGrid', 'build']) await key(k);
+  await reveal(p, 'category:Combat', 'family:Cannons');
+  await key('partInfo:cannon');
+  assert.equal(await sheet.locator('[data-do=buyMissing]').count(), 1);
+  await key('buyMissing');
+  assert.equal(await sheet.locator('[data-good=motor]').count(), 1);
+  assert.equal(await sheet.locator('[data-good]').count(), 1);
+  await key('close');
+  await action(p, 'use:cannon').waitFor();
+  assert.equal((await real()).accounts[seat].nextOrder, after.accounts[seat].nextOrder);
+  console.log('PASS', mode, seat ? 'guest' : 'host', '13 units for 2550 cents across 3 orders, no duplicates on reload, no unapproved build.');
+  for (const k of ['use:cannon', 'place', 'apply', 'construction', 'buyMissing', 'pickupParts:1']) await key(k);
+  const constrained = await sheet.innerText();
+  assert.match(constrained, /2 units · 2.02 cr max · 2 short/);
+  assert.match(constrained, /2 short · Depot full/);
+  assert.match(constrained, /Bots finish committed work/);
+  await snap(p, 'capacity');
+  await key('confirmParts');
+  await sheet.locator('h2').filter({ hasText: 'Purchase results' }).waitFor();
+  assert.match(await sheet.innerText(), /Bought 2 of 2 · 2.02 cr/);
+  const full = await real();
+  assert.equal(freeSpace(full, seat), 0);
+  assert.equal(full.accounts[seat].cash, after.accounts[seat].cash - 202);
+  assert.equal(full.accounts[1 - seat].cash, after.accounts[1 - seat].cash + 202);
+  const ship = full.hulls.find(h => h.owner === seat)!;
+  assert(ship.ghosts.some(g => g.type === 'cannon') && !ship.parts.some(m => m.type === 'cannon'));
+  console.log('PASS', mode, 'two of four motors fit, exact payment, committed cannon still pending.');
 }
