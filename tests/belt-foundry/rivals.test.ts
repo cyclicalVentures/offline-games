@@ -84,7 +84,9 @@ it('plans a ship that bots can reach every room of at every step, whichever ship
   // The second ship may have to go on as the main one, with its extra gun and shield.
   // Every front it can choose, built early, late or half and half.
   const plans = FRONTS.flatMap(({ steps }) => [planFor(steps), planFor(steps, 8, 3), planFor(steps, 5, steps.length)]);
-  for (const [start, plan] of [STARTER.modules, GUARD.modules].flatMap((s) => plans.map((p) => [s, p] as const))) {
+  // A long storage room from before stays as it is, see colony/rivals-storage.test.ts.
+  const starter = STARTER.modules.map((m): Placed => (m.type === 'storage' ? { ...m, type: 'smallStorage' } : m));
+  for (const [start, plan] of [starter, GUARD.modules].flatMap((s) => plans.map((p) => [s, p] as const))) {
     let next = 1;
     let ship: DesignPart[] = start.map((m) => ({ ...m, id: next++ }));
     for (let missing = fit(ship, plan).missing; missing.length; { missing } = fit(ship, plan)) {
@@ -224,7 +226,7 @@ it('stays at a rock as long as that gives ore, though its machines use up what c
 
 it('knows what every room costs in a match of today', () => {
   const { project } = race(1);
-  for (const type of ['fab1', 'fab2', 'fab3', 'heavyCannon', 'storage'] as const) {
+  for (const type of ['fab1', 'fab2', 'fab3', 'heavyCannon', 'smallStorage', 'largeStorage'] as const) {
     const twelve = Object.fromEntries(Object.entries(bomOf(type, project)).map(([good, n]) => [good, n * 12]));
     expect(oreIn(type), type).toBe(units(expand(twelve).raw) / 12);
   }
@@ -345,7 +347,7 @@ it('leaves armor and the like for later when only the last module of the project
   const project = GROWTH.filter((s) => ['warpGnc', 'manifold'].includes(s.name)).flatMap((s) => s.modules);
   const all = [...shipWith(4), ...project].map((m, i) => ({ ...some, ...m, health: 100, id: i + 1 }));
   // A raid took all of its armor, one of two drills and a storage room.
-  const lost = all.filter((m) => m.type === 'plating' || m.id === all.find((o) => o.type === 'drill')!.id || m.id === all.find((o) => o.type === 'storage')!.id);
+  const lost = all.filter((m) => m.type === 'plating' || m.id === all.find((o) => o.type === 'drill')!.id || m.id === all.find((o) => o.type === 'largeStorage')!.id);
   ship.modules = Object.fromEntries(all.filter((m) => !lost.includes(m)).map((m) => [m.id, m]));
   ship.ghosts = Object.fromEntries(lost.map(({ id, type, x, y, rot }) => [id, { type, x, y, rot, delivered: {}, wanting: bomOf(type, view.project), incoming: {}, waits: 'materials' as const }]));
   Object.assign(ship, { still: true, shortfall: { steel: 40 }, route: [] });
@@ -362,9 +364,9 @@ it('leaves armor and the like for later when only the last module of the project
   const [refit] = after.refits;
   expect(refit).toMatchObject({ type: 'refit', ship: Number(key) });
   const kept = (refit as { modules: DesignPart[] }).modules;
-  expect(lost.filter((m) => kept.some((k) => k.id === m.id)).map(({ type }) => type)).toEqual(['storage']);
+  expect(lost.filter((m) => kept.some((k) => k.id === m.id)).map(({ type }) => type)).toEqual(['largeStorage']);
   // Its bots do not hear about it again: what it left out is not planned anew, although there is steel for it.
-  ship.ghosts = Object.fromEntries(Object.entries(ship.ghosts).filter(([, g]) => g.type === 'storage'));
+  ship.ghosts = Object.fromEntries(Object.entries(ship.ghosts).filter(([, g]) => g.type === 'largeStorage'));
   expect(orders(2).refits).toEqual([]);
   // Before that everything lost is built again.
   ship.ghosts = Object.fromEntries(lost.map(({ id, type, x, y, rot }) => [id, { type, x, y, rot, delivered: {}, wanting: bomOf(type, view.project), incoming: {}, waits: 'materials' as const }]));

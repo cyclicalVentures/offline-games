@@ -25,7 +25,7 @@ export const GROWTH: readonly Step[] = [
     name: 'the first ship',
     modules: [
       ...down(-4, -3, 3), ...across(0, -3, 1), ...down(2, -1, 2),
-      put('command', -3, -2), put('quarters', -1, -2), put('reactor', 0, 1), put('storage', -3, 1),
+      put('command', -3, -2), put('quarters', -1, -2), put('reactor', 0, 1), put('smallStorage', -3, 1),
       put('thruster', -6, -3, 2), put('thruster', -6, 3, 2),
       put('beam', 3, -1), put('airlock', 3, 0), put('drill', 3, 2),
       put('wedge', 3, 1), put('wedge', 4, 1), put('wedge', 5, 1),
@@ -89,8 +89,8 @@ export const designOf = (ship: OwnShipView): DesignPart[] =>
  * Where ships from before have storage rooms of a size that nobody can build any more, and what stands in the same place
  * in the plan of today. They keep those rooms.
  */
-const OLD_ROOMS: readonly { old: Placed; now: Placed }[] = [
-  { old: put('storage', -3, 1), now: put('storage', -3, 1) },
+const LONG_ROOMS: readonly { old: Placed; now: Placed }[] = [
+  { old: put('storage', -3, 1), now: put('smallStorage', -3, 1) },
   { old: put('storage', -7, -2), now: put('largeStorage', -8, -2) },
   { old: put('storage', -3, -4), now: put('smallStorage', -3, -4) },
 ];
@@ -99,8 +99,8 @@ function withOld(ship: readonly DesignPart[], steps: readonly Step[]): readonly 
   const rooms = ship.filter((m) => m.type === 'storage');
   if (!rooms.length) return steps;
   // The ones that stand in such a place first, then the others in the order of the plan.
-  const there = OLD_ROOMS.filter(({ old }) => rooms.some((m) => same(m, old)));
-  const kept = [...there, ...OLD_ROOMS.filter((r) => !there.includes(r))].slice(0, rooms.length);
+  const there = LONG_ROOMS.filter(({ old }) => rooms.some((m) => same(m, old)));
+  const kept = [...there, ...LONG_ROOMS.filter((r) => !there.includes(r))].slice(0, rooms.length);
   return steps.map((step) => ({ ...step, modules: step.modules.map((m) => kept.find(({ now }) => same(now, m))?.old ?? m) }));
 }
 
