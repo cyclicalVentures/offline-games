@@ -32,8 +32,8 @@ Everything else in these files stays with the integration lane.
 
 | File | Goods lane (`colony-frontend-mercury`) | Economy lane | Rivals lane | People lane (integration) |
 |---|---|---|---|---|
-| `core/colony/` | `storing.ts`, `farms.ts` | `deals.ts` | `raiders.ts` | `people`, `living`, `rooms`, `boarding`, `air`, `view`, `orders`, `index`, `state` |
-| `core/store.ts` | all | | | |
+| `core/colony/` | `farms.ts` | `deals.ts` | `raiders.ts` | `people`, `living`, `rooms`, `boarding`, `survivors`, `supplies`, `air`, `view`, `orders`, `index`, `state` |
+| `core/store.ts`, `core/storing.ts` | all | | | |
 | `core/claims.ts` | `takeable`, `sources`, `freeIn`, `bestStore`, `storeFrom` | what a claim on the colony's station counts for | | |
 | `core/crew.ts` | `act` around a storage room, `fetchSpot`, `targetSpot` | the `station` branches of `sourceHas`, `load` and `deliver`, and `finishTransfers` | | |
 | `core/needs.ts` | new `rooms` section after the guns: water, food and harvest | the section for transfers | | energy for air |
@@ -114,8 +114,8 @@ People provide `runPeople`, `colony.people` and the views `people`, `strangers`,
 
 ## Commands
 
-`board`, `disembark`, `deal`, `rescue`, `setFirst` and `extend`, see `shared/commands.ts`. In a warp race they are refused with
-`notInMode`. The answer only says that the order was taken. Who really came aboard, what was really paid and which goods really changed
+`board`, `disembark`, `deal`, `rescue` and `extend`, see `shared/commands.ts`. In a warp race they are refused with
+`notInMode`. `setFirst` works in both games. The answer only says that the order was taken. Who really came aboard, what was really paid and which goods really changed
 hands shows in the view and in notices (`boarded`, `delivered`, `turnedBack`, `dealDone`).
 
 - A `deal` is a transfer with `deal` set. It shows in `me.transfers`, and `cancelTransfer` ends it.
@@ -135,6 +135,7 @@ taken off the list. What was measured is in the table, on a busy desktop compute
 - **Air.** `hull.air` is one reserve for the whole ship. The better generators work first. When it is not enough for all, those with the least
   breath come first. A ship that breaks in two shares it out, and nothing of it is made twice.
 - **Suits.** They hang in the locker at the own bed. Somebody without a way to it has none.
+- **Lines.** Somebody who waits leaves for another room of the same kind if that saves at least 8 seconds, or to eat when they get really hungry.
 - **Rebuilding.** Whoever loses a bed gets a free one, or stays aboard without one. A room that moves takes along who is in it.
 - **Wrecks.** People in a wreck breathe what is left there, then their suits. Any company can save them with `rescue`, and then they are its passengers.
 - **Not simulated:** people who wait at an exchange and settlers. They have no needs until somebody calls them.
