@@ -19,7 +19,8 @@ import { defOf, energyRoom, hullOf, mostEnergy, partOf, planOf, sound } from './
 import { SAFETY, isFree, signOf } from './looks';
 import { storedBy } from './market';
 import { ACROSS, cellUnder, find, goTo, halt, restSpot, timeTo, waysIn, worldOf } from './moves';
-import { hasInputs } from './industry';
+import { hasInputs, underLimit } from './industry';
+import { connected, Materials, sharedTrip, stillFree } from './materials';
 import { freeSpaceAt, needsOf, type Need } from './needs';
 import { releaseSale, sellDelivered } from './delivery';
 import { drop } from './rocks';
@@ -40,7 +41,18 @@ import { notify } from './notices';
  */
 export function runCrew(state: State) {
   for (const corp of state.corps) {
-    for (const bot of corp.bots) if (bot.due <= state.tick) act(state, corp, bot);
+    for (const bot of corp.bots) {
+      const job = bot.job;
+      if (job?.shared && !bot.n) {
+        const home = hullOf(state, bot.home);
+        if (!home || !connected(state, home, job.from!, job) || !requested(state, job)) {
+          halt(state, bot);
+          delete bot.act;
+          bot.job = null;
+        }
+      }
+      if (bot.due <= state.tick) act(state, corp, bot);
+    }
     if (corp.transfers.length) sellDelivered(state, corp);
     for (const hull of state.hulls) if (hull.owner === corp.seat) look(state, corp, hull);
     if (state.tick % 10 === 0) finishTransfers(state, corp);
@@ -175,6 +187,19 @@ function targetSpot(state: State, bot: Bot, job: Job) {
 const inside = (bot: Bot, hull: Hull, part: Part) =>
   bot.at.on === 'hull' && bot.at.hull === hull.id && planOf(hull).at.get(cellUnder(bot.at)) === part;
 
+function requested(state: State, job: Job) {
+  const target = find(state, job.to);
+  if (!target || !('hull' in target)) return false;
+  const g = job.good!;
+  if (target.ghost) return wanting(state, target.ghost)[g] > 0;
+  const { part, hull } = target;
+  if (job.task === 'repair') return lacks(state, part)[g] > 0;
+  if (!wantsInput(part, g)) return false;
+  if (part.fab) return !part.fab.queue?.paused && underLimit(state, hull, part) &&
+    part.input![g] < BATCHES[part.fab.good!]!.inputs[g];
+  return inFight(state, hull) && inputRoom(part, g) > 0;
+}
+
 function sourceHas(state: State, corp: Corp, job: Job): boolean {
   const from = find(state, job.from!);
   if (!from) return false;
@@ -207,6 +232,12 @@ function load(state: State, corp: Corp, bot: Bot, job: Job): boolean {
     job.n = Math.min(job.n, transfer.left[good]);
   }
   let n = Math.min(job.n, CARRY);
+  if (job.shared) {
+    const home = hullOf(state, bot.home);
+    if (!home) return false;
+    n = Math.min(n, stillFree(state, corp, home, job));
+    if (!n) return false;
+  }
   const colony = 'station' in from ? colonyAt(state, from.station) : null;
   if (colony) n = transfer ? pickUp(state, colony, corp.seat, transfer, good, n) : 0;
   else if ('station' in from) {
@@ -219,7 +250,8 @@ function load(state: State, corp: Corp, bot: Bot, job: Job): boolean {
     from.pile.n -= n;
     countIn(corp, 'gathered', good, n);
     if (!from.pile.n) state.piles = state.piles.filter((p) => p !== from.pile);
-  } else if ('hull' in from) n = takeFrom(from.part!, good, n);
+  } else if ('hull' in from && from.hull.owner === corp.seat) n = takeFrom(from.part!, good, n);
+  else return false;
   if (n <= 0) return false;
   if (transfer) transfer.left[good] -= n;
   bot.good = good;
@@ -464,7 +496,8 @@ export function assign(state: State, corp: Corp, hull: Hull, crew: Bot[]) {
   const claims = claimsFor(state, corp);
   const prefix = hull.id + ':';
   const since = (key: string) => corp.waits[prefix + key];
-  const needs = needsOf(state, corp, hull, claims);
+  const materials = new Materials(state, corp, claims);
+  const needs = needsOf(state, corp, hull, claims, materials);
   const urgent = needs.filter(
     (n) => n.urgent && (!n.sources || n.sources.length) && state.tick - (since(n.key) ?? state.tick) >= PATIENCE,
   );
@@ -487,7 +520,7 @@ export function assign(state: State, corp: Corp, hull: Hull, crew: Bot[]) {
   const open = new Set<string>();
   for (const need of needs) {
     if (idle.length) {
-      const found = match(state, corp, need, idle, claims);
+      const found = match(state, corp, need, idle, claims, materials, hull);
       if (found) {
         const { bot, from } = found;
         idle.splice(idle.indexOf(bot), 1);
@@ -498,6 +531,7 @@ export function assign(state: State, corp: Corp, hull: Hull, crew: Bot[]) {
           from,
           to: need.to,
           step: from ? 'toSource' : 'toTarget',
+          ...(from && sharedTrip(need, from) && { shared: true as const }),
           ...(need.transfer === undefined ? {} : { transfer: need.transfer }),
         });
         claim(claims, bot);
@@ -521,6 +555,8 @@ function match(
   need: Need,
   idle: Bot[],
   claims: Claims,
+  materials: Materials,
+  home: Hull,
 ): { bot: Bot; from: Spot | null } | null {
   const quickest = (spot: Spot): { bot: Bot; time: number } | null => {
     let best: Bot | null = null,
@@ -574,7 +610,9 @@ function match(
     }
     if (gap && !sameHull(from, need.to)) continue;
     const pickup = 'station' in from && need.transfer !== undefined && claims.loads?.has(need.transfer);
-    const n = need.good === null ? PACKET : pickup ? need.n : freeAt(state, corp, claims, from, need.good, need.transfer);
+    let n = need.good === null ? PACKET : pickup ? need.n : freeAt(state, corp, claims, from, need.good, need.transfer);
+    if (n > 0 && need.good !== null && sharedTrip(need, from))
+      n = Math.min(n, materials.available(home, from, need, need.good));
     if (n <= 0) continue;
     if (need.good === null && energyFree(state, claims, from) < PACKET) continue;
     const found = quickest(from);

@@ -230,10 +230,14 @@ export interface Hull extends Body {
   provoked: { hull: number; tick: Tick } | null;
   /** Bots bring in loose goods. */
   collect: boolean;
+  /** Opt out of donating to other ships. A manual transfer is always explicit. */
+  privateStock?: true;
   /** When it last touched something solid. */
   touched: Tick | null;
   /** True until everything it needs to work is there. */
   foundation: boolean;
+  /** Finish the original layout at the site the builder placed within airlock range. */
+  launching?: true;
   /** The wreck that one of its bots is to take over. */
   claim?: number;
   /** The wreck it flies to for the people in it. Only in colony matches. */
@@ -321,6 +325,16 @@ export interface Part {
   leaving: boolean;
 }
 export interface Fab {
+  /** One temporary job. The normal recipe resumes when the site is supplied. */
+  queue?: {
+    site: number;
+    manual: number | null;
+    limit: number | null;
+    made: number;
+    /** Wait for an already running manual batch before changing the setup. */
+    waiting?: true;
+    paused?: true;
+  };
   good: number | null;
   limit: number | null;
   /** What it is set up for, also while it has no recipe. */
@@ -457,6 +471,8 @@ export interface Act {
 }
 export interface Job {
   task: Task;
+  /** An automatic pickup outside the ship. Recheck the link before loading. */
+  shared?: true;
   /** Null for energy and labour. */
   good: number | null;
   /** Units of the good, or energy. */

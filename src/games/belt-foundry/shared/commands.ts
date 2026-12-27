@@ -45,6 +45,9 @@ export type Command =
    * ingredients back.
    */
   | { type: 'setRecipe'; ship: ShipId; module: ModuleId; good: FabGood | null; limit: number | null }
+  /** Only the host computes the bill, from committed construction on ship. */
+  | { type: 'queueParts'; ship: ShipId; module: ModuleId; action: 'start' | 'pause' | 'resume' | 'cancel' }
+  | { type: 'setSharing'; ship: ShipId; on: boolean }
   /** Goods a storage room takes. Null for everything. Bots move out what no longer belongs. */
   | { type: 'setStorage'; ship: ShipId; module: ModuleId; allow: Good[] | null }
   /** Bots bring what comes aboard to this storage room first. What lies elsewhere stays there. */
@@ -211,6 +214,8 @@ const checks: Checks = {
   rename: { ship: id, name },
   setPriority: { ship: id, module: id, priority: oneOf(PRIORITIES) },
   setActive: { ship: id, module: id, on: flag },
+  queueParts: { ship: id, module: id, action: oneOf(['start', 'pause', 'resume', 'cancel']) },
+  setSharing: { ship: id, on: flag },
   setRecipe: {
     ship: id,
     module: id,

@@ -18,7 +18,9 @@ export function choose(state: State, tier: Tier, fab: Setting, good: number | nu
   else delete fab.until;
 }
 /** What a plan has to remember of the fabricator that stood there. */
-export const settingOf = ({ good, limit, set, until }: Fab): NonNullable<Ghost['fab']> => ({ good, limit, set, ...(until && { until }) });
+export const settingOf = ({ good, limit, set, until, queue }: Fab): NonNullable<Ghost['fab']> => ({
+  good: queue ? queue.manual : good, limit: queue ? queue.limit : limit, set, ...(until && { until }),
+});
 
 const fresh = (state: State, { tier, gone }: { tier: Tier; gone: number }) => state.tick < gone + ticks(CHANGE[tier]);
 /**
@@ -51,4 +53,5 @@ export function begin(state: State, corp: Corp, { type, fab }: Part, plan: Ghost
     else delete corp.apart;
   }
   fab.set ??= fab.good;
+  if (fab.good !== fab.set) choose(state, tier, fab, fab.good);
 }

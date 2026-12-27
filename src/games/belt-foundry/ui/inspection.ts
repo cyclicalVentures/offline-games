@@ -268,6 +268,8 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
     ${slot((m.lacks && !m.leaving ? repairText(m) : '') + (m.moveTo || m.leaving ? '<small>Waiting to ' + (m.leaving ? 'deconstruct' : 'relocate') + '</small>' : ''))}
     ${slot(m.storage ? storage(m, v) : '')}
     ${m.drill ? `<small>${m.status.state === 'running' ? 'Cutting rock #' + m.drill.rock + ' · ' : 'Paused at '}${Math.round(progressAt(m.drill.cut, v.tick) * 100)}%</small>` : ''}
+    ${slot(fab?.queue ? `<b>Construction queue · ${fab.queue.paused ? 'Paused' : esc(v.ships[fab.queue.site]?.name ?? 'Active')}</b>
+      <small>Afterward · ${fab.queue.manual ? GOOD_INFO[fab.queue.manual].name + (fab.queue.limit ? ' up to ' + fab.queue.limit : ' without a limit') : 'No recipe'}. Changing the recipe or limit ends this queue.</small>` : '')}
     ${slot(fab ? factory(m, own, v.mode) : '')}
     ${slot(fab?.batch ? meter(percent, 100, 'Batch') + '<small>Batch ' + percent + '%</small>' : '')}
     <p>${esc(moduleText(m.type, v.mode))}</p>

@@ -71,7 +71,7 @@ function runFab(state: State, hull: Hull, part: Part) {
     if (state.tick < fab.until) return;
     delete fab.until;
   }
-  if (!working(part)) return;
+  if (!working(part) || fab.queue?.paused) return;
   const batch = BATCHES[fab.good ?? -1];
   if (!batch) return;
   if (!fab.left) {
@@ -88,6 +88,7 @@ function runFab(state: State, hull: Hull, part: Part) {
   sip(state, hull, part, defOf(part).energy!.use);
   if (--fab.left) return;
   const made = fab.yields ?? batch.output;
+  if (fab.queue && !fab.queue.waiting) fab.queue.made++;
   part.output![batch.good] += made;
   fab.recent[fab.recent.length - 1] += made;
   pour(state.ledger.consumed, insideBatch(fab));

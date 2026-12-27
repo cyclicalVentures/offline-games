@@ -70,6 +70,8 @@ import { lineAt } from './storing';
 import { opens } from './store';
 import { colonyAt, dealLeft } from './colony/deals';
 import { isStill } from './refit';
+import { Materials } from './materials';
+import { productionView } from './production';
 import { inReach } from './claiming';
 import { constructionView } from './construction';
 import { ENGAGED } from './rules';
@@ -94,9 +96,15 @@ export function viewFor(state: State, seat: number): View {
   const { world } = state;
   const claims = claimsFor(state, corp);
   const saved = reservedFor(state, corp, claims);
+  const materials = new Materials(state, corp, claims, saved);
   const eyes = eyesOf(state, corp);
   const ships: Record<number, ShipView> = {};
-  for (const hull of hullsOf(state, seat)) ships[hull.id] = ownShip(state, hull, claims, saved);
+  for (const hull of hullsOf(state, seat)) {
+    const ship = ownShip(state, hull, claims, saved);
+    const plan = productionView(state, hull, materials);
+    if (plan) ship.materials = plan;
+    ships[hull.id] = ship;
+  }
   const me = account(state, corp, claims, saved);
   if (corp.human) constructionView(state, corp, claims, saved, ships, me);
   const contacts: View['contacts'] = {};
@@ -559,6 +567,7 @@ function ownShip(state: State, hull: Hull, claims: Claims, saved: Reserved): Own
     stance: hull.stance,
     target: hull.target?.hull ?? null,
     collect: hull.collect,
+    ...(hull.privateStock && { privateStock: true as const }),
     near: { ships: near, station: hull.parts.length ? stationBy(state, hull) : null, ...(wrecks.length ? { wrecks } : {}) },
     ...(hull.claim === undefined ? {} : { claim: hull.claim }),
     modules,
@@ -696,6 +705,11 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims): OwnMod
     const { good, limit, left, recent, set, until } = part.fab;
     const batch = BATCHES[good ?? -1] ?? null;
     view.fab = {
+      ...(part.fab.queue && { queue: {
+        site: part.fab.queue.site, paused: !!part.fab.queue.paused,
+        manual: part.fab.queue.manual === null ? null : GOODS[part.fab.queue.manual] as FabGood,
+        limit: part.fab.queue.limit,
+      } }),
       good: good === null ? null : (GOODS[good] as FabGood),
       set: set === null ? null : (GOODS[set] as FabGood),
       tier: def.fab!.tier,
