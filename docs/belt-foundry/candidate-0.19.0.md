@@ -39,9 +39,9 @@ One thing is new: **factories and traders that belong to nobody work beside the 
 | Saved matches from 0.10.1 to 0.15.6: open, play 3 minutes, save, open again | all open and go on |
 | Saved matches of 0.16.0 to 0.18.0, the same, one of them with goods on a freighter and orders waiting | all open and go on, with the goods on the freighter and the orders |
 | A load on a freighter, now that the factories use them too | 31 to 48 seconds from the trade to the other depot, 40 in the middle. It was 40 at most |
-| 0.18.0 and 0.19.0 in one lobby, both ways round | @@MIXED@@ |
+| 0.18.0 and 0.19.0 in one lobby, both ways round | neither can start the match, and both say that the phones have different versions and what to do |
 | Browser: tap every factory, its panel, and it is no target while choosing what to attack | passes in Chromium at 844 by 390 and in WebKit at 568 by 320, with goods of ours on a freighter between those of the factories |
-| Browser: @@BROWSERLIST@@ | @@BROWSER@@ |
+| Browser: a first game and the race with a cold start in between, resources and market, logistics, the match summary with its table of factories and traders on one phone and on two, contracts, 104 views on small screens, Wi-Fi with lobby and race, a fight between two phones, stations, the goal, closing and opening again with one phone and four, the live world | all pass in Chromium. The first game, the summary, the small screens, the two phones, the stations and opening again with one phone pass in WebKit too |
 
 ## What the factories and traders earn
 
@@ -81,6 +81,6 @@ The same 24 starts, 16 with two rivals and 8 with four, no people in them:
 
 - A signed build, the update from an installed 0.18.0, and any real phone.
 - Companies still do not trade with each other on purpose. They trade with the same factories and dealers.
-- Matches still take longer than the 30 to 45 minutes that are wanted. That is the next version.
+- Matches still take longer than the 30 to 45 minutes that are wanted. That is the next version. One reason is known now: a rival takes a rock for empty when the ore aboard stops growing, though its own machines eat that ore. So it leaves a good rock after about 45 seconds and stays away from it for 5 minutes. That has been so for several versions. It is not mended here, since it changes how rivals play.
 
 What else is planned is in [remaining-work.md](remaining-work.md).
