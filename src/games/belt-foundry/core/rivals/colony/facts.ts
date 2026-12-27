@@ -105,6 +105,8 @@ export interface Facts {
   promises: readonly Deal[];
   colony: ColonyFacts | null;
   party: Party;
+  /** People who are left in a wreck, by its number. Whoever has a free bed can fetch them. */
+  lost: readonly (Place & { id: number; party: Party })[];
   /** What it is not to sell: parts for the next room, and steel for the guns. */
   keeps: Stock;
 }

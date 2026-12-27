@@ -16,7 +16,7 @@ export interface Venture {
   /** Cents a second that its plans bring on average, and when it last thought. */
   pace: number;
   thought: number;
-  /** Rooms it has decided on, by the name of the step, and what each of the others was worth when it last looked. */
+  /** Rooms it has decided on, by the name of the step, and what each of the others is worth, as far as it has looked at them this time. */
   chosen: string[];
   yard: Record<string, number>;
   /** Which one it looks at next. */

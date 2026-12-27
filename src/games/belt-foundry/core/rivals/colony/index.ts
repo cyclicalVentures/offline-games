@@ -44,7 +44,8 @@ export function decideColony(view: View, mind: ColonyMind, ends: number): Comman
   const left = Math.max(0, (ends - view.tick) / 10);
   const facts = read(view, mind, s.ship, s.stock, s.keeps, left);
   const makes = program(facts);
-  invest(s, facts, makes);
+  // One room at every second look is enough, and it takes as long as all of the rest.
+  if ((view.tick + view.seat * 7) % 40 < 20) invest(s, facts, makes);
 
   let off: Command[] | null = null;
   const apart = give(mind, () => (off = strip(s)) ?? []);

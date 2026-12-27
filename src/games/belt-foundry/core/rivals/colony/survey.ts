@@ -9,6 +9,9 @@ import { newColonyMind, type ColonyMind } from './mind';
 /** Steel that stays aboard for the guns, once there are any. */
 const AMMO = 40;
 
+/** Food and water that it never sells, once it has beds. */
+const RESERVE: Stock = { food: 5, water: 10 };
+
 /** What a colony rival knows when it decides. It has everything that fighting, mending and building of every rival ask for. */
 export interface ColonySurvey extends Survey {
   mind: ColonyMind;
@@ -56,6 +59,8 @@ export function colonySurvey(view: View, mind: ColonyMind): ColonySurvey | null 
   const { raw } = expand(now, stock);
   const keeps = addStock({}, now);
   if (armed(ship)) addStock(keeps, { steel: AMMO });
+  // What was left of the last trip is there for whoever has to be fetched out of a wreck.
+  if (Object.values(ship.modules).some((m) => m.type === 'cabin')) addStock(keeps, RESERVE);
   return {
     view,
     mind,

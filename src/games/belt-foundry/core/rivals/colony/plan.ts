@@ -16,6 +16,8 @@ export type Act =
   | { do: 'sell'; station: number }
   /** Takes people aboard at a station, with what they need on the way. */
   | { do: 'board'; station: number; people: number }
+  /** Fetches people out of a wreck. */
+  | { do: 'rescue'; rock: number }
   /** Buys something for the colony at a station. */
   | { do: 'load'; station: number; goods: Stock }
   /** Flies to the colony: people go ashore, and it sells what the colony buys. */
@@ -73,6 +75,8 @@ interface Node {
   /** People that went ashore, and that it took from each station. */
   settled: number;
   taken: number[];
+  /** Wrecks that it took people out of. */
+  saved: readonly number[];
   acts: Act[];
 }
 /** A rock with what is the same about it for all of a plan. */
@@ -129,6 +133,7 @@ export const root = ({ facts }: Model): Node => ({
   party: facts.party,
   settled: 0,
   taken: facts.stations.map(() => 0),
+  saved: [],
   acts: [],
 });
 const copy = (n: Node, act: Act): Node => ({ ...n, have: [...n.have], sold: [...n.sold], landed: [...n.landed], bought: [...n.bought], fetched: [...n.fetched], dug: { ...n.dug }, taken: [...n.taken], acts: [...n.acts, act] });
@@ -268,6 +273,22 @@ export function apply(m: Model, before: Node, act: Act): Node | null {
       n.taken[act.station] += people;
       return n;
     }
+    case 'rescue': {
+      const { colony, ship } = facts;
+      const wreck = facts.lost.find((l) => l.id === act.rock);
+      if (!colony || !wreck || n.saved.includes(wreck.id)) return null;
+      go(m, n, wreck);
+      const party = { ...wreck.party, n: Math.min(wreck.party.n, ship.care.beds - n.party.n, ship.care.air - n.party.n) };
+      const way = trip(m, n, colony) * LONGER + DOCK;
+      if (party.n < 1 || n.t + way > facts.left - SPARE) return null;
+      // Without water there is no air for them, and nobody sells any out there.
+      const all = joined(n.party, party);
+      if (rations(all, ship.care, way).water > n.have[WATER]) return null;
+      pass(m, n, DOCK + party.n / colony.walks);
+      n.party = all;
+      n.saved = [...n.saved, wreck.id];
+      return n;
+    }
     case 'land': {
       const { colony, ship } = facts;
       if (!colony) return null;
@@ -379,6 +400,7 @@ export function options(m: Model, n: Node): Act[] {
       .slice(0, LODES);
     for (const { l } of near) list.push({ do: 'dig', lode: l.id });
   }
+  for (const { id } of facts.lost) if (!n.saved.includes(id) && n.party.n < Math.min(ship.care.beds, ship.care.air)) list.push({ do: 'rescue', rock: id });
   const load = loadOf(n);
   const goods = cargoFor(m, n);
   stations.forEach((_, station) => {

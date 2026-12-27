@@ -104,6 +104,14 @@ describe('people', () => {
     // Whoever is aboard already is brought there as long as there is time.
     expect(plan(model({ ...liner, party: { n: 4, ...FRESH }, aboard: { food: 10, water: 10 } }), 0)!.acts[0].do).toBe('land');
   });
+  it('fetches people out of a wreck when it has beds for them, and brings them over', () => {
+    const wreck = { id: 7, x: 480 * 1000, y: 60_000, reach: 15_000, party: { n: 3, ...FRESH, health: 60 } };
+    const none = { ...liner, stations: base.stations, lost: [wreck], aboard: { food: 5, water: 10 }, keeps: { food: 5, water: 10 } };
+    expect(plan(model(none), 0)!.acts).toEqual([{ do: 'rescue', rock: 7 }, { do: 'land' }]);
+    expect(plan(model({ ...none, ship: base.ship }), 0)).toBeNull();
+    // There is no air without water.
+    expect(plan(model({ ...none, aboard: {} }), 0)).toBeNull();
+  });
   it('brings the colony what it pays more for, and takes along what sells for more at home', () => {
     const { wafer, lattice } = GOOD_INFO;
     const colony = { ...COLONY, fares: [], bids: { wafer: [[wafer.reference * 3, 100]] as const }, asks: { lattice: [[lattice.reference / 2, 10]] as const } };

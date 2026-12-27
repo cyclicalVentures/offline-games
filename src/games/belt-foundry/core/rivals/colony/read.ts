@@ -1,7 +1,7 @@
-import { CELL, GOODS, MODULES, NEEDS, RECRUITS, distance, exchanges, freeAt, handlingOf, isProtected, wantedBy, type Good, type ModuleDef, type OwnShipView, type Placed, type Stock, type Tier, type View } from '../../../shared';
+import { CELL, GOODS, MODULES, NEEDS, RECRUITS, distance, exchanges, freeAt, handlingOf, isProtected, wantedBy, type Good, type ModuleDef, type OwnShipView, type PersonView, type Placed, type Stock, type StrangerView, type Tier, type View } from '../../../shared';
 import type { Care, ColonyFacts, Craft, Deal, Facts, Ladder, Lode, Party } from './facts';
 import type { ColonyMind } from './mind';
-import { NOBODY } from './people';
+import { FRESH, NOBODY, joined } from './people';
 
 /** The only place where a colony rival reads the view of its seat for its plans. */
 
@@ -20,6 +20,9 @@ const RISKY = 0.5;
 const WIDE = 110 * CELL;
 /** People through the airlock in a second. */
 const WALKS = 0.4;
+/** How it thinks that people are who have been in a wreck, of whom it sees no more than that. */
+const HURT = 60;
+const SHAKEN = 30;
 /** What it expects to be paid for people as long as the colony has not said anything yet: cents, and for how many. */
 const GUESS_FARES: Ladder = [[11_000, 4], [9_500, 6], [8_000, 10]];
 
@@ -100,7 +103,8 @@ export function read(view: View, mind: ColonyMind, ship: OwnShipView, stock: Sto
     asks: book('asks'),
     promises: deals,
     colony: colonyOf(view),
-    party: partyOf(view, Number(mind.ship)),
+    party: partyOf(Object.values(view.colony?.people ?? {}).filter((p) => p.berth?.ship === mind.ship && (p.state === 'aboard' || p.state === 'boarding'))),
+    lost: lostIn(view, mind, ship),
     keeps,
   };
 }
@@ -118,13 +122,29 @@ function colonyOf(view: View): ColonyFacts | null {
   const opens = Math.max(0, (OPENS - view.tick) / 10);
   return { x, y, reach: BESIDE, bids, asks, fares: fares.length || !opens ? fares : GUESS_FARES, opens, walks: WALKS };
 }
-/** Everybody who has a bed on this ship and is aboard or on the way there. */
-function partyOf(view: View, ship: number): Party {
-  const all = Object.values(view.colony?.people ?? {}).filter((p) => p.berth?.ship === ship && (p.state === 'aboard' || p.state === 'boarding'));
+/** Some people as one group. */
+function partyOf(all: readonly PersonView[]): Party {
   const n = all.length;
   if (!n) return NOBODY;
   const mean = (of: (p: (typeof all)[number]) => number) => all.reduce((sum, p) => sum + of(p), 0) / n;
   return { n, health: mean((p) => p.health), happiness: mean((p) => p.happiness), needs: NEEDS.map((_, i) => mean((p) => p.needs[i])) };
+}
+
+/** People in wrecks: its own, of whom it knows how they are, and others that it sees there. */
+function lostIn(view: View, mind: ColonyMind, ship: OwnShipView): Facts['lost'] {
+  if (!view.colony || mind.colony.shy > view.tick) return [];
+  const { people, strangers } = view.colony;
+  const wrecks = new Map<number, Party>();
+  const add = (rock: number, party: Party) => wrecks.set(rock, joined(wrecks.get(rock) ?? NOBODY, party));
+  const inWreck = ({ place }: PersonView | StrangerView) => (typeof place === 'object' && 'rock' in place ? place.rock : null);
+  for (const p of Object.values(people)) if (p.state === 'stranded' && inWreck(p) !== null) add(inWreck(p)!, partyOf([p]));
+  for (const p of Object.values(strangers)) if (inWreck(p) !== null) add(inWreck(p)!, { n: 1, ...FRESH, health: HURT, happiness: SHAKEN });
+  return [...wrecks]
+    .sort(([a], [b]) => a - b)
+    .flatMap(([id, party]) => {
+      const at = view.rocks[id];
+      return at && (mind.skip[id] ?? 0) <= view.tick ? [{ id, x: at.x, y: at.y, reach: at.radius + ship.radius + 6 * CELL, party }] : [];
+    });
 }
 
 function lodes(view: View, mind: ColonyMind, ship: OwnShipView): Lode[] {

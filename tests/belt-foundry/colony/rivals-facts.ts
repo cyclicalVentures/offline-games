@@ -25,6 +25,7 @@ export function facts(over: Partial<Facts> = {}): Facts {
     promises: [],
     colony: null,
     party: NOBODY,
+    lost: [],
     keeps: {},
     ...over,
   };

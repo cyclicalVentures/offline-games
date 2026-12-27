@@ -1,4 +1,4 @@
-import { GOODS, GOOD_INFO, freeAt, quote, type Command, type Good } from '../../../shared';
+import { GOODS, GOOD_INFO, freeAt, quote, usedDepot, type Command, type Good } from '../../../shared';
 import type { ColonySurvey } from './survey';
 
 /**
@@ -9,6 +9,9 @@ import type { ColonySurvey } from './survey';
 /** It lets go of goods for no less than this share of their usual value, and of anything at all when time runs out. */
 const LEAST = 0.45;
 const HURRY = 900;
+/** With its account at the stations this full it takes less, for nothing more fits in, and nothing can be bought. */
+const FULL = 0.7;
+const CROWDED = 0.2;
 /** Cents that an order has to bring at least. There are only so many of them in a minute. */
 const WORTH = 1500;
 /** Goods stay for somebody who has announced to buy them soon, if that is not too far off. */
@@ -20,6 +23,7 @@ export function sales({ view, mind, stock, keeps }: ColonySurvey, left: number):
   for (const n of Object.values(view.news))
     if (n.state === 'announced' && n.opens - view.tick < SOON && (n.opens - view.tick) / 10 < left - 30 && n.price > (view.market[n.good].bids[0]?.[0] ?? 0)) saved[n.good] = n.qty;
   mind.colony.saved = saved;
+  const crowded = usedDepot(view.me.depot) > view.me.depot.capacity * FULL;
   const sold: Partial<Record<Good, number>> = {};
   view.map.stations.forEach((_, station) => {
     const here = freeAt(view, station);
@@ -29,7 +33,7 @@ export function sales({ view, mind, stock, keeps }: ColonySurvey, left: number):
       const keep = left < 30 ? 0 : (saved[good] ?? 0) + parts;
       const n = Math.max(0, (here[good] ?? 0) - keep);
       if (!n || sold[good]) continue;
-      const share = left * 10 < HURRY ? 0.05 : LEAST;
+      const share = left * 10 < HURRY ? 0.05 : crowded ? CROWDED : LEAST;
       const q = quote(view.market[good], 'sell', station, n, { limit: Math.max(1, Math.ceil(GOOD_INFO[good].reference * share)) });
       if (!q.filled || (q.cash < WORTH && q.filled < n && left * 10 > HURRY)) continue;
       // A few units come with the next load.

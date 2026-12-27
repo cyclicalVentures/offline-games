@@ -27,6 +27,8 @@ const LANDING = 1800;
 /** Nobody came aboard for so long: something is wrong, and it carries no people for a while. */
 const NOBODY_CAME = 250;
 const SHY = 1800;
+/** Close enough to a wreck. */
+const NEAR = 4 * CELL;
 /** Food and water for this much more than the trip should take. */
 const LONGER = 1.3;
 /** It pays this much more than usual for what its people need. */
@@ -75,6 +77,14 @@ function begin(s: Trip, { acts: [act] }: Plan): Command[] {
     case 'load':
     case 'board':
       return s.ship.near.station === act.station ? [] : [{ type: 'visitDepot', ship: id, station: act.station, queue: false }];
+    case 'rescue': {
+      const wreck = s.facts.lost.find((l) => l.id === act.rock)!;
+      const away = far(s.ship, wreck);
+      if (away <= wreck.reach + NEAR) return [];
+      // To the side of it that it comes from.
+      const to = (a: number, b: number) => Math.round(a + ((b - a) * wreck.reach) / away);
+      return [{ type: 'move', ship: id, x: to(wreck.x, s.ship.x), y: to(wreck.y, s.ship.y), heading: s.ship.heading, queue: false }];
+    }
     case 'land': {
       const { station } = view.colony!;
       return s.ship.near.station === station ? [] : [{ type: 'visitDepot', ship: id, station, queue: false }];
@@ -249,6 +259,23 @@ const DUTIES: Branches<Trip> = {
     if (wait < LOADING && !(goods.done && inside === aboard.length && inside >= Math.min(people, inside + view.colony!.waiting[station].count))) return [];
     mind.colony.job = null;
     return inside < aboard.length ? [{ type: 'board', ship: id, count: 0 }] : null;
+  },
+  rescue: (s) => {
+    const { mind, view, ship, id, facts } = s;
+    const { job } = mind.colony;
+    if (job?.act.do !== 'rescue') return null;
+    const { rock } = job.act;
+    if (underWay(s)) return [];
+    if (job.stage === 'way') {
+      Object.assign(job, { stage: 'work', since: view.tick });
+      return ship.near.station === null ? [{ type: 'rescue', ship: id, rock }] : [];
+    }
+    const coming = Object.values(view.colony?.people ?? {}).some((p) => p.berth?.ship === id && p.state === 'boarding');
+    if (coming && view.tick - job.since < LOADING) return [];
+    if (view.tick - job.since < NOBODY_CAME && facts.lost.some((l) => l.id === rock)) return [];
+    // Whoever is still there could not get out, or there were not beds for all of them.
+    mind.skip[rock] = view.tick + SHY;
+    return (mind.colony.job = null);
   },
   load: (s) => {
     const { mind, view, ship } = s;
