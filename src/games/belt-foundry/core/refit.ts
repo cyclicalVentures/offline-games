@@ -454,6 +454,7 @@ function become(state: State, hull: Hull, ghost: Ghost): { part: Part; over: Bag
   part.priority = ghost.priority;
   begin(state, state.corps[hull.owner], part, ghost.fab);
   if (part.store && ghost.allow) part.allow = [...ghost.allow];
+  if (part.store && ghost.first) part.first = true;
   hull.parts.push(part);
   record(state, 'built', hull, part);
   return { part, over: ghost.made.map((n, g) => n - part.made[g]) };

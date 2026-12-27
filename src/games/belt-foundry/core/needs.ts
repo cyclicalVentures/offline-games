@@ -1,5 +1,5 @@
 import { BOT_RANGE, CARRY, CELL, PACKET, type Task } from '../shared';
-import { BATCHES, KINDS, STEEL, bag, total, type Bag } from './bag';
+import { BATCHES, BINS, KINDS, SHELF, STEEL, bag, total, type Bag } from './bag';
 import { atStation, freeAtDepot, open, queueOf, reservedFor, type Place } from './building';
 import { colonyAt, dealLeft } from './colony/deals';
 import { peopleOn } from './colony/folk';
@@ -282,6 +282,57 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
       });
   }
 
+  // What rooms for people and greenhouses use, and what greenhouses have grown.
+  const guests = plan.airs.length + plan.services.length > 0 && inhabited(state, hull);
+  for (const part of [...plan.airs, ...plan.services, ...plan.farms]) {
+    const bins = BINS[part.type];
+    if (!bins || !working(part)) continue;
+    const air = defOf(part).air;
+    // Whoever is aboard dies within a minute without air, so only a dead helm comes before that, whatever its priority.
+    const score = air && guests ? 1300 : defOf(part).farm ? 500 : guests ? 620 : 410;
+    for (let g = 0; g < KINDS; g++) {
+      if (!bins[g]) continue;
+      const loaded = part.input![g] + (claims.into.get(part.id)?.[g] ?? 0);
+      // One walk for more than half of it, and not one for every meal.
+      if (loaded * 2 > bins[g]) continue;
+      const from = aboard(g, part);
+      if (!from.length) continue;
+      const empty = !part.input![g];
+      for (let i = 0; i * CARRY < bins[g] - loaded; i++)
+        list.push({
+          key: `s${part.id}.${g}.${i}`,
+          task: 'supply',
+          score: score + (air && guests ? (loaded + i ? 0 : 600) : RANK[part.priority] + (loaded + i ? 0 : 160)) - i * 50,
+          good: g,
+          n: Math.min(CARRY, bins[g] - loaded - i * CARRY),
+          from: null,
+          to: at(hull, part),
+          sources: from,
+          ...(empty && !i && (guests || defOf(part).farm) ? { urgent: part } : {}),
+        });
+    }
+  }
+  for (const part of plan.farms) {
+    const shelf = SHELF[part.type];
+    for (let g = 0; shelf && g < KINDS; g++) {
+      const n = freeIn(claims, part, g);
+      const room = n && storeFrom(hull, claims, g, part);
+      if (!room) continue;
+      // It grows nothing more once the shelf is full. Before that it can wait for a bot that has nothing better to do.
+      const full = part.output![g] >= shelf[g];
+      list.push({
+        key: `o${part.id}.${g}.0`,
+        task: 'store',
+        score: (full ? 560 : 300) + RANK[part.priority],
+        good: g,
+        n: Math.min(CARRY, n),
+        from: at(hull, part),
+        to: at(hull, room.part),
+        ...(full ? { urgent: part } : {}),
+      });
+    }
+  }
+
   // Goods a storage room no longer takes, and everything in one that is damaged beyond use.
   for (const part of plan.stores) {
     if (!part.allow) continue;
@@ -477,6 +528,10 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
   }
   return list;
 }
+
+/** Whether somebody who breathes lives on a hull, is on it or is on the way to it. */
+const inhabited = ({ colony }: State, hull: Hull) =>
+  !!colony?.people.list.some(({ at, berth }) => at.on !== 'dead' && (berth?.hull === hull.id || (at.on === 'hull' && at.hull === hull.id)));
 
 /**
  * Goods set aside for the ghosts of a hull and for the core of a new ship beside it, and the goods

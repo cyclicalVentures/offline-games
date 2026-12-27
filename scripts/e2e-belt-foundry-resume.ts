@@ -3,6 +3,7 @@
  * new one starts with the same storage. From the game picker over Resume to the same match, seat and tick.
  *   --phones=1   a solo game with rivals. Without it a host and three guests.
  *   --webkit     Safari's engine
+ *   --colony     a colony match
  * What the host has afterwards is compared with a match that nobody ever stopped, played here with the
  * same orders at the same ticks.
  */
@@ -19,10 +20,12 @@ import type { State } from '../src/games/belt-foundry/core/state';
 import { step } from '../src/games/belt-foundry/core/step';
 import { reveal } from './belt-foundry-input';
 import { NAMES, home, joinLobby, key, openBelt, phones, tap, type Seat } from './belt-foundry-party';
+import { colonyGame } from './belt-foundry-play';
 import { exchangeCodes } from './wifi-pair';
 
 const engine = process.argv.includes('--webkit') ? 'webkit' : 'chromium';
 const count = Number(process.argv.find((a) => a.startsWith('--phones='))?.slice(9) ?? 4);
+const mode = process.argv.includes('--colony') ? 'colony' : 'warp';
 const RIVALS = 2;
 /** What a first fabricator makes, and what one batch of it takes. */
 const DISHES: Record<string, Stock> = Object.fromEntries(
@@ -37,7 +40,7 @@ const good = (what: string) => {
 };
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const server = await (
-  await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false, watch: null }, logLevel: 'error' })
+  await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false, watch: null }, plugins: mode === 'colony' ? [colonyGame()] : [], logLevel: 'error' })
 ).listen();
 const origin = server.resolvedUrls!.local[0];
 const homes = await Promise.all(NAMES.slice(0, count).map((n) => mkdtemp(join(tmpdir(), `belt-${n}-`))));
@@ -223,6 +226,7 @@ try {
   await each((p) => p.locator('canvas[data-surface=map]').waitFor());
   await running();
   start = (await pause()).state;
+  assert.equal(!!(JSON.parse(start) as State).colony, mode === 'colony');
   taken = await host.evaluate(() => window.beltTable.applied.length);
   const { match } = (await states())[0];
   await resume();

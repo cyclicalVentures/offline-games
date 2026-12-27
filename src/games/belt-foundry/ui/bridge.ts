@@ -4,7 +4,7 @@ import {
   CREDIT,
   PROJECT,
   MODULES,
-  GOODS,
+  goodsIn,
   GOOD_INFO,
   BOT_RANGE,
   fromRadians,
@@ -21,13 +21,11 @@ import {
   type Priority,
   type Stance,
   type Good,
-  type MadeGood,
+  type FabGood,
   type OwnShipView,
   type Pose,
   type OrderKind,
   isGood,
-  isRaw,
-  RECIPES,
   targetsOn,
 } from '../shared';
 import { button, esc, fmt, icon, tool } from './icons';
@@ -68,7 +66,7 @@ import { siteBill } from './parts';
 import { nearbySite, type Kind } from './plan';
 import { Stores } from './stores';
 import { Shelf } from './shelf';
-import { inventory } from './goods';
+import { inventory, recipeOf } from './goods';
 import { claimer, sender, wreckBody, wreckButton } from './wreck';
 
 const select = (id: number): Picked => ({ kind: 'ship', id });
@@ -761,7 +759,7 @@ export class Bridge {
     this.under = '';
   }
   private inspect(g: Good) {
-    if (g !== this.resource) this.craft = isRaw(g) ? 1 : RECIPES[g].output;
+    if (g !== this.resource) this.craft = recipeOf(g)?.output ?? 1;
     this.resource = g;
     this.opened = true;
     this.enter('inventory');
@@ -1173,7 +1171,7 @@ export class Bridge {
           );
           break;
         case 'all':
-          this.allowed = [...GOODS];
+          this.allowed = [...goodsIn(v.mode)];
           break;
         case 'none':
           this.allowed = [];
@@ -1207,7 +1205,7 @@ export class Bridge {
                 type: 'setRecipe',
                 ship,
                 module,
-                good: (arg as MadeGood) || null,
+                good: (arg as FabGood) || null,
                 // A limit counts units of one good. It stays with that good, and another recipe has none.
                 limit: room.fab && room.fab.good === arg ? room.fab.limit : null,
               });
@@ -1227,7 +1225,7 @@ export class Bridge {
                 );
               break;
             case 'filter':
-              this.allowed = [...(room.storage?.allow ?? GOODS)];
+              this.allowed = [...(room.storage?.allow ?? goodsIn(v.mode))];
               this.panel = 'filter';
               break;
             case 'setFilter':
@@ -1236,7 +1234,7 @@ export class Bridge {
                   type: 'setStorage',
                   ship,
                   module,
-                  allow: this.allowed.length === GOODS.length ? null : this.allowed,
+                  allow: this.allowed.length === goodsIn(v.mode).length ? null : this.allowed,
                 },
                 () => (this.panel = 'module'),
               );
@@ -1363,7 +1361,7 @@ export class Bridge {
       case 'filter':
         return {
           title: 'Accept goods',
-          body: filterList(this.allowed),
+          body: filterList(this.allowed, v.mode),
           foot: button('setFilter', 'Save filter', 'check', 'go', this.busy),
         };
       case 'systems':
@@ -1419,7 +1417,7 @@ export class Bridge {
         const { good, amount } = this.eject;
         const stock = stockAboard(v, id);
         const free = stock[good] ?? 0;
-        const options = GOODS.filter((g) => g === good || stock[g]).map((g) => ({
+        const options = goodsIn(v.mode).filter((g) => g === good || stock[g]).map((g) => ({
           value: g,
           label: GOOD_INFO[g].name,
           icon: badge(g),
@@ -1476,6 +1474,16 @@ export class Bridge {
         };
       }
       case 'depot':
+        // Nobody has a depot at the colony, so there is nothing to fetch. What is known of the town is said instead.
+        if (v.map.stations[station].colony && v.colony) {
+          const { population, healthy, homes, short } = v.colony.town;
+          return {
+            title: stationName(v, station),
+            body: `<b>${s.near.station === station ? 'Within bot range' : cells(distance(s, v.map.stations[station])) + ' away'}</b>
+        <p>${population} people live there, ${healthy} of them fed and housed. Homes have ${homes} beds.</p>${short.length ? `<p>It has none left of: ${esc(short.map((g) => GOOD_INFO[g].name).join(', '))}.</p>` : ''}`,
+            foot: button('approach', 'Approach', 'move', s.near.station === station ? '' : 'go', !ready(s)),
+          };
+        }
         return {
           title: stationName(v, station),
           body: `<div class="row"><b>${s.near.station === station ? 'Within bot range' : cells(distance(s, v.map.stations[station])) + ' away'}</b>${market}</div>

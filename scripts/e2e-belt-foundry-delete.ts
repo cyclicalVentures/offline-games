@@ -4,10 +4,10 @@
  * screen, whole, with its icon, and nothing lies on it. One tap is one step of Undo and sends nothing to the match.
  * A quick second tap on Place, Done or Delete never deletes anything.
  * The name beside the buttons is whole for every room there is, on two lines at most and with no word broken.
- * BELT_SHOTS keeps pictures. --webkit runs it in WebKit. */
+ * BELT_SHOTS keeps pictures. --webkit runs it in WebKit. --colony tries the names of the rooms of a colony match as well. */
 import { chromium, webkit, type Page } from 'playwright-core';
 import assert from 'node:assert/strict';
-import { MODULES, MODULE_TYPES, PAINTED, type ModuleType } from '../src/games/belt-foundry/shared';
+import { MODULES, MODULE_TYPES, PAINTED, isBuildableIn, type ModuleType } from '../src/games/belt-foundry/shared';
 import { action, grid, middle, observe, pieces, reveal, tap } from './belt-foundry-input';
 import { launch, shot, site } from './belt-foundry-play';
 import { wait } from './belt-foundry-touch';
@@ -32,6 +32,8 @@ const screens = [
   [568, 320, 0, 0],
   [568, 320, 47, 47],
 ];
+/** Every room whose name can stand in the row. */
+const ROOMS = process.argv.includes('--colony') ? MODULE_TYPES : MODULE_TYPES.filter((t) => isBuildableIn('warp', t) || !isBuildableIn('colony', t));
 const server = await site('contract');
 const browser = await engine.launch();
 const errors: string[] = [];
@@ -146,7 +148,7 @@ try {
   await room('storage');
   await called('Delete');
   assert.match(await p.locator('.drydock footer .grow').innerText(), new RegExp(MODULES.storage.name));
-  await everywhere('one', ['erase', 'undo', 'redo', 'rotate'], MODULE_TYPES);
+  await everywhere('one', ['erase', 'undo', 'redo', 'rotate'], ROOMS);
   await twice('erase');
   await back(base, base.filter((m) => m.type !== 'storage'), 1);
 
@@ -219,7 +221,7 @@ try {
   assert.equal(await action(p, 'erase').count(), 0, 'a new part is not there to delete yet');
   await action(p, 'clearTool').waitFor();
   await tap(p, 'fold');
-  await everywhere('new', ['undo', 'redo', 'rotate', 'clearTool', 'place'], MODULE_TYPES);
+  await everywhere('new', ['undo', 'redo', 'rotate', 'clearTool', 'place'], ROOMS);
   await twice('place');
   const more = await pieces(p);
   assert.equal(more.length, base.length + 1, 'it is there once');

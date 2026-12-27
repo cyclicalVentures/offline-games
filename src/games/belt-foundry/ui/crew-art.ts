@@ -1,7 +1,8 @@
 import { drive } from './motion';
 import {
   botAt,
-  SLOT_SPOTS,
+  slotSpots,
+  stackSize,
   CELL,
   pileAt,
   type Good,
@@ -10,6 +11,7 @@ import {
   PACE,
   spotIn,
   boxOf,
+  MODULES,
   clamp,
   type BotView,
   type BotSpot,
@@ -96,7 +98,7 @@ function direction(v: Scene, w: VisibleBot, b: BotSpot, act: Action) {
   const m = ship.modules[site.module] ?? ship.ghosts[site.module];
   if (!m) return last();
   const { x, y, w: width, h } = boxOf(m);
-  if (act === 'dock' || (m.type === 'storage' && inside(b, m))) {
+  if (act === 'dock' || (MODULES[m.type].storage && inside(b, m))) {
     const a = spotIn(m, { x: 1.5, y: 1 });
     const towardAisle = m.rot % 2 ? (b.x < a.x ? 0 : Math.PI) : b.y < a.y ? Math.PI / 2 : -Math.PI / 2;
     return towardAisle + (act === 'dock' ? 0 : Math.PI);
@@ -111,7 +113,8 @@ function direction(v: Scene, w: VisibleBot, b: BotSpot, act: Action) {
 // the receiving one. Match the visible order in which storage fills or empties.
 // Use only slots within arm's reach. The host can reassign on the next tick.
 export function handlingSlot(store: NonNullable<OwnModuleView['storage']>, g: Good, taking: boolean) {
-  const { stacks, size } = store;
+  const { stacks } = store,
+    size = Math.min(store.size, stackSize(g));
   if (!taking) {
     const partial = stacks.findIndex((s) => s?.[0] === g && s[1] < size);
     return partial >= 0 ? partial : stacks.findIndex((s) => !s);
@@ -140,7 +143,8 @@ export function crewPose(v: Scene, w: VisibleBot, tick: number, id = 0) {
   if ('task' in w && (act === 'lift' || act === 'place')) {
     const g = load && typeof load === 'object' ? load.good : w.good;
     if (station?.storage && g) {
-      const slot = SLOT_SPOTS[handlingSlot(station.storage, g, act === 'lift')];
+      const spots = slotSpots(station.type);
+      const slot = spots[handlingSlot(station.storage, g, act === 'lift') % spots.length];
       if (slot) {
         const pt = spotIn(station, slot);
         const dx = pt.x - b.x,

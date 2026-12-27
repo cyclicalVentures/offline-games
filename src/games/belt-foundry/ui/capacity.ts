@@ -4,6 +4,7 @@ import {
   CELL,
   GOODS,
   GOOD_INFO,
+  MADE,
   MODULES,
   PACE,
   PACKET,
@@ -12,7 +13,7 @@ import {
   boxOf,
   handlingOf,
   inspect,
-  type MadeGood,
+  type FabGood,
   type ModuleDef,
   type ModuleType,
   type Placed,
@@ -29,7 +30,7 @@ import { batchEnergy } from './stats';
 export const DOING = ['work', 'mining', 'flying', 'fight'] as const;
 export type Doing = (typeof DOING)[number];
 /** What a fabricator makes now, by its place in the list of modules. Unknown in a blueprint. */
-export type Making = ReadonlyMap<number, MadeGood>;
+export type Making = ReadonlyMap<number, FabGood>;
 
 /** Seconds to pick a load up and to put it down. */
 export const HANDLING = 0.8;
@@ -101,7 +102,9 @@ export function capacityOf(modules: readonly Placed[], making: Making = new Map(
     } else sum.carrying += busy(power / PACKET, middles[i], reactors);
     if (weapon) sum.carrying += busy(weapon.steel / weapon.reload / CARRY, middles[i], stores);
     if (fab) {
-      const kinds = Object.values(RECIPES).filter((r) => (making.has(i) ? r.good === making.get(i) : r.tier === fab.tier));
+      const now = making.get(i);
+      // Water is only made in a colony match and is no part, so it does not count for what a fabricator does on average.
+      const kinds = now ? [RECIPES[now]] : MADE.map((g) => RECIPES[g]).filter((r) => r.tier === fab.tier);
       sum.carrying += busy(kinds.reduce((n, r) => n + loads(r) / r.seconds, 0) / kinds.length, middles[i], stores);
     }
     // Ore comes loose one load at a time and floats about as far away as the drill reaches.

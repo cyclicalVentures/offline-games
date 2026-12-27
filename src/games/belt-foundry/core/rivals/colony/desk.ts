@@ -17,6 +17,12 @@ const WORTH = 1500;
 /** Goods stay for somebody who has announced to buy them soon, if that is not too far off. */
 const SOON = 2400;
 
+/** What it is about to take aboard at a station: food and water for people, or goods for the colony. */
+function fetches({ job }: ColonySurvey['mind']['colony'], station: number, good: Good): boolean {
+  if (!job || !('station' in job.act) || job.act.station !== station) return false;
+  return job.act.do === 'board' ? good === 'food' || good === 'water' : job.act.do === 'load' && !!job.act.goods[good];
+}
+
 export function sales({ view, mind, stock, keeps }: ColonySurvey, left: number): Command[] {
   const list: { command: Command; cash: number }[] = [];
   const saved: typeof mind.colony.saved = {};
@@ -32,7 +38,7 @@ export function sales({ view, mind, stock, keeps }: ColonySurvey, left: number):
       const parts = station === mind.colony.site ? Math.max(0, (keeps[good] ?? 0) - stock[good]) : 0;
       const keep = left < 30 ? 0 : (saved[good] ?? 0) + parts;
       const n = Math.max(0, (here[good] ?? 0) - keep);
-      if (!n || sold[good]) continue;
+      if (!n || sold[good] || (left >= 30 && fetches(mind.colony, station, good))) continue;
       const share = left * 10 < HURRY ? 0.05 : crowded ? CROWDED : LEAST;
       const q = quote(view.market[good], 'sell', station, n, { limit: Math.max(1, Math.ceil(GOOD_INFO[good].reference * share)) });
       if (!q.filled || (q.cash < WORTH && q.filled < n && left * 10 > HURRY)) continue;

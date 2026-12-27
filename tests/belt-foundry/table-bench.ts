@@ -2,7 +2,7 @@
  * What a full table costs the host phone late in a match: every tick, every
  * view it makes and every byte it sends.
  *
- *   npx tsx tests/belt-foundry/table-bench.ts --humans 4 --rivals 4 [--minutes 40] [--seconds 60]
+ *   npx tsx tests/belt-foundry/table-bench.ts --humans 4 --rivals 4 [--minutes 40] [--seconds 60] [--colony]
  *
  * All companies are played by rivals until then, so that everybody has a grown
  * ship. After that the first ones count as people. The grown match is kept in
@@ -26,20 +26,25 @@ const humans = option('humans', 4),
   minutes = option('minutes', 40),
   seconds = option('seconds', 60);
 const seats = humans + rivals;
+const mode = process.argv.includes('--colony') ? 'colony' : 'warp';
 
 function grown(): State {
   const folder = process.env.BELT_GROWN ?? '/tmp/belt-grown';
-  const file = `${folder}/${seats}-${minutes}.json`;
+  const file = `${folder}/${mode === 'colony' ? 'colony-' : ''}${seats}-${minutes}.json`;
   if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8')) as State;
   const state = newMatch({
     match: 'bench',
     seed: 5,
+    mode,
+    // Its clock must not end before the measurement does.
+    minutes: 50,
     players: Array.from({ length: Math.max(2, seats) }, (_, i) => ({ name: 'C' + i, human: false })),
   });
   // Nobody finishes, so everybody goes on growing.
   for (const good of Object.values(state.project.bom))
     for (const key of Object.keys(good) as (keyof typeof good)[]) good[key]! *= 20;
   while (state.tick < minutes * 600 && !state.result) step(state);
+  if (state.result) throw Error('The match was over at tick ' + state.tick);
   mkdirSync(folder, { recursive: true });
   writeFileSync(file, JSON.stringify(state));
   return state;
@@ -106,8 +111,8 @@ const guests = Math.max(1, humans - 1);
 const mean = (list: number[]) => (list.reduce((a, b) => a + b, 0) / list.length).toFixed(2);
 console.log(
   [
-    `${humans} people + ${rivals} rivals`,
-    `${state.hulls.reduce((n, h) => n + h.parts.length, 0)} modules, ${state.corps.reduce((n, c) => n + c.bots.length, 0)} bots, ${state.rocks.length} rocks`,
+    `${mode}: ${humans} players + ${rivals} rivals`,
+    `${state.hulls.reduce((n, h) => n + h.parts.length, 0)} modules, ${state.corps.reduce((n, c) => n + c.bots.length, 0)} bots, ${state.rocks.length} rocks${state.colony ? `, ${state.colony.people.list.length} passengers` : ''}`,
     `whole tick ${spread(total)} ms, mean ${mean(total)}`,
     `rules ${spread(rules)}`,
     `views ${spread(looks)}`,

@@ -1,0 +1,95 @@
+import { expect, it, vi } from 'vitest';
+import { problems } from '../../../src/games/belt-foundry/core/audit';
+import { pour } from '../../../src/games/belt-foundry/core/bag';
+import { perform } from '../../../src/games/belt-foundry/core/orders';
+import { decideColony, newColonyMind, type ColonyMind } from '../../../src/games/belt-foundry/core/rivals/colony';
+import { bundle, planOf } from '../../../src/games/belt-foundry/core/rivals/colony/design';
+import type { Act } from '../../../src/games/belt-foundry/core/rivals/colony/plan';
+import { shipAfter } from '../../../src/games/belt-foundry/core/rivals/growth';
+import { viewFor } from '../../../src/games/belt-foundry/core/seat';
+import { step } from '../../../src/games/belt-foundry/core/step';
+import type { Part, State } from '../../../src/games/belt-foundry/core/state';
+import { colonyMatch } from './fixture';
+import { park, serve, shipAt, waiting } from './people-ships';
+
+vi.setConfig({ testTimeout: 240_000 });
+
+/** A company with the ship that a rival builds when it goes for passengers, at an exchange where people wait. */
+function carrier() {
+  const state = colonyMatch({ seats: 2, humans: 2 });
+  state.tick = 7200;
+  const names = bundle(['more cabins', 'second engine'], new Set());
+  const ship = shipAt(state, 0, shipAfter(planOf(names)), { food: 20, water: 40, steel: 40 });
+  // Nobody else of the company is in the way.
+  Object.assign(state.hulls.find((h) => h.owner === 0 && h !== ship)!, { x: 0, y: 900_000 });
+  // Bots do not fill the rooms for people yet, so that is done here and below.
+  serve(state, ship);
+  const mind = newColonyMind();
+  mind.colony.chosen = names;
+  mind.ship = ship.id;
+  return { state, ship, mind };
+}
+/** Takes all water out of a room, and out of the match. */
+function dry(state: State, part: Part) {
+  pour(state.ledger.consumed, part.input!);
+  part.input!.fill(0);
+  part.room!.opened = 0;
+}
+/** Lets it do one thing, and nothing after that. Returns what was refused. */
+function carryOut(state: State, mind: ColonyMind, act: Act, most: number): string[] {
+  const refused: string[] = [];
+  mind.colony.job = { act, since: state.tick, stage: 'way' };
+  for (let i = 0; i < most && mind.colony.job?.act.do === act.do; i++) {
+    step(state);
+    if (state.tick % 20) continue;
+    for (const order of decideColony(viewFor(state, 0), mind, 24_000)) {
+      // Once it is done with this it thinks of something else to do, which is not what this is about.
+      if (mind.colony.job?.act.do !== act.do && ['mine', 'visitDepot', 'move'].includes(order.type)) continue;
+      const answer = perform(state, 0, order);
+      if (!answer.ok) refused.push(`${order.type} ${answer.code}`);
+    }
+  }
+  return refused;
+}
+
+it('takes real people aboard, brings them over, lets all of them off, and is paid for them', () => {
+  const { state, ship, mind } = carrier();
+  waiting(state, 12);
+  const life = () => viewFor(state, 0).ships[ship.id];
+  const before = life();
+  expect(before.own && before.life).toMatchObject({ berths: 8, free: 8 });
+  expect(carryOut(state, mind, { do: 'board', station: 0, people: 8 }, 1200)).toEqual([]);
+  const tally = state.colony!.people.tallies[0];
+  const now = life();
+  expect(now.own && now.life).toMatchObject({ people: 8, free: 0 });
+  expect(tally.boarded).toBe(8);
+  // Instead of the flight.
+  serve(state, ship);
+  park(state, ship, state.colony!.station);
+  const { cash } = state.accounts[0];
+  expect(carryOut(state, mind, { do: 'land' }, 1800).filter((r) => !r.startsWith('deal'))).toEqual([]);
+  expect(tally).toMatchObject({ delivered: 8, dead: 0 });
+  expect(tally.fares).toBeGreaterThan(0);
+  expect(state.accounts[0].cash).toBeGreaterThanOrEqual(cash + tally.fares - 1);
+  expect(problems(state)).toEqual([]);
+});
+it('asks for no more people than there are beds that somebody can get to', () => {
+  const { state, ship, mind } = carrier();
+  waiting(state, 12);
+  // One cabin is off its hinges.
+  ship.parts.find((p) => p.type === 'cabin')!.hp = 1;
+  expect(carryOut(state, mind, { do: 'board', station: 0, people: 8 }, 1200)).toEqual([]);
+  const own = viewFor(state, 0).ships[ship.id];
+  expect(own.own && own.life!.people).toBeLessThanOrEqual(6);
+  expect(own.own && own.life!.people).toBeGreaterThan(0);
+});
+it('calls nobody aboard as long as there is no air for them', () => {
+  const { state, ship, mind } = carrier();
+  waiting(state, 12);
+  // The generators have run dry, and nobody fills them.
+  for (const part of ship.parts) if (part.type === 'oxygen') dry(state, part);
+  expect(carryOut(state, mind, { do: 'board', station: 0, people: 8 }, 1200)).toEqual([]);
+  expect(state.colony!.people.tallies[0].boarded).toBe(0);
+  // It does something else for a while.
+  expect(mind.colony.shy).toBeGreaterThan(state.tick);
+});

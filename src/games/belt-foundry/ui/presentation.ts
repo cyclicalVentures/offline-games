@@ -3,6 +3,8 @@ import {
   TICK_RATE,
   GOODS,
   GOOD_INFO,
+  exchanges,
+  goodsIn,
   quote,
   type Good,
   type View,
@@ -46,7 +48,7 @@ export function oneBook(book: BookView): BookView {
 function instrument(id: Good, view: View, icon: number) {
   const book = oneBook(view.market[id]);
   const levels = (rows: BookView['asks']) => rows.map(([p, n]): [number, number] => [p / CREDIT, n]);
-  const { stations } = view.me.depot;
+  const stations = view.me.depot.stations.slice(0, exchanges(view.map));
   return {
     id,
     label: GOOD_INFO[id].name,
@@ -72,5 +74,5 @@ function instrument(id: Good, view: View, icon: number) {
   };
 }
 
-export const instruments = (v: View) => GOODS.map((g, i) => instrument(g, v, i));
+export const instruments = (v: View) => goodsIn(v.mode).map((g, i) => instrument(g, v, i));
 export type Instrument = ReturnType<typeof instrument>;

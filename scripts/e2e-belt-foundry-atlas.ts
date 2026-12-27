@@ -105,6 +105,7 @@ try {
       if (d.fab) m.fab = { good: 'steel', set: 'steel', tier: d.fab.tier, changing: null, batch: cycle, limit: null, have: 0, rate: 0, bestRate: 60 };
       if (d.thrust) m.burn = [1, 0];
       if (d.weapon) m.aim = 0;
+      if (type === 'greenhouse') m.living = { opened: 0.5 };
       return Object.assign(m, more);
     };
     const tile = (m: Own, tick: number, { flash = 0, bots = [] as Pose[], full = true } = {}) => {
@@ -132,6 +133,8 @@ try {
       for (let i = 0; i < tiles.length; i++)
         for (let j = i + 1; j < tiles.length; j++) {
           const d = apart(tiles[i][1], tiles[j][1]);
+          // One is what the other is called in a colony match. They are never seen together.
+          if (tiles[i][0] === 'batteryRoom' && tiles[j][0] === 'smallBattery') continue;
           if (d < least) wrong.push(`${what}: ${tiles[i][0]} and ${tiles[j][0]} look alike (${d.toFixed(4)})`);
         }
     };
@@ -170,7 +173,15 @@ try {
 
     label('Working, at two moments, and firing');
     /** Nothing in these moves by itself. Doors and racks answer to bots, which is checked below. */
-    const calm = new Set<Type>(['corridor', 'plating', 'wedge', 'airlock', 'quarters', 'storage', 'batteryRoom']);
+    const calm = new Set<Type>(['corridor', 'plating', 'wedge', 'airlock', 'quarters', 'storage', 'batteryRoom', 'cabin', 'cafeteria', 'bathroom', 'recHall', 'smallStorage', 'largeStorage', 'denseStorage', 'smallBattery', 'latticeBattery']);
+    const played = make('recHall', { living: { users: [1, 2, 3, 4] } });
+    if (apart(tile(played, 10), tile(played, 23)) < 0.0005) wrong.push('recHall does not show that somebody plays');
+    const washed = tile(make('bathroom', { living: { users: [1] } }), 10);
+    if (apart(tile(make('bathroom'), 10), washed) < 0.0005) wrong.push('bathroom does not show that it is taken');
+    const lift = { until: 40, waiting: 0 };
+    const store = { size: 20, stacks: [], allow: null, held: {}, incoming: {} };
+    const risen = make('denseStorage', { storage: { ...store, lift } });
+    if (apart(tile(risen, 10), tile(risen, 23)) < 0.0005) wrong.push('denseStorage does not show its lift');
     for (const type of MODULE_TYPES) {
       const m = make(type);
       const a = tile(m, 10),
