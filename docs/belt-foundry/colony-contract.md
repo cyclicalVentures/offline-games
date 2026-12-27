@@ -12,7 +12,15 @@ The types are the contract. This page says who owns what, in which order things 
 | Foundation and people (integration) | `shared/**`, `net/**`, and all of `core/**` but the folders below. In `core/colony/`: `index`, `setup`, `state`, `orders`, `view`, `people` and what belongs to them |
 | Economy | `core/colony/town.ts`, `town-state.ts`, `clock.ts`, `market.ts`, `core/colony/economy/**` |
 | Rivals | `core/rivals/colony/**` |
-| Screens and drawings | `ui/**`, its style sheets, and the `tests/belt-foundry-ui*` tests |
+| Screens and drawings (`belt-foundry/colony-art`, Astra) | `ui/**`, its style sheets, and the `tests/belt-foundry-ui*` tests, from the hand-over on |
+| Screens until the hand-over (`belt-foundry/colony-frontend-mercury`) | The same files, up to the commit it hands over. After that only adapters, runs through the whole game, and joining things up |
+
+Two lanes never write in `ui/` at the same time. The hand-over is one exact commit, with everything that works in it. Astra begins
+from that commit and keeps what it does: which orders the screens send, what they read from the view, and that nothing in them
+decides about money, people or goods. Drawings made before that are placeholders, and Astra's originals take their place under the
+same names. New artwork is drawn in one place only, `ui/colony/`, and image files go through the build, so that they are in
+the offline game. Everything is original. What a drawing shows is what the view says, see `doing`, `at`, `users`, `queue`,
+`opened`, `storage.lift` and `TownView`. If a drawing needs something that the view does not have, ask the integration lane.
 
 Need something changed in a file of another lane? Ask for it, do not change it. Tests of a lane go to `tests/belt-foundry/colony/<lane>-*.test.ts`.
 Merge `belt-foundry/colony-integration` often. Nobody merges from another lane directly. Only the integration lane bumps
