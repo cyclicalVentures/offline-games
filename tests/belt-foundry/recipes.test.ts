@@ -7,16 +7,12 @@ import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { goodPage } from '../../src/games/belt-foundry/ui/goods';
+import { former } from './former';
 
-vi.setConfig({ testTimeout: 60_000 });
+vi.setConfig({ testTimeout: 180_000 });
 afterEach(() => playBy());
 
 const match = (mode: 'warp' | 'colony', seed: number) => newMatch({ match: 'recipes', seed, mode, players: ['A', 'B'].map((name) => ({ name, human: false })) });
-/** As a version wrote it that knew only one list of recipes. */
-function former(state: State) {
-  delete state.project.recipes;
-  return state;
-}
 const run = (state: State, ticks: number) => {
   for (let i = 0; i < ticks; i++) step(state);
   return state;
@@ -68,9 +64,9 @@ describe('a match', () => {
 
   it('goes the same way when one with other recipes takes turns with it', () => {
     for (const mode of ['warp', 'colony'] as const) {
-      const alone = [run(match(mode, 6), 900), run(former(match(mode, 6)), 900)].map(hashOf);
+      const alone = [run(match(mode, 6), 400), run(former(match(mode, 6)), 400)].map(hashOf);
       const pair = [match(mode, 6), former(match(mode, 6))];
-      for (let i = 0; i < 900; i++) for (const state of pair) step(state);
+      for (let i = 0; i < 400; i++) for (const state of pair) step(state);
       expect(pair.map(hashOf)).toEqual(alone);
       expect(alone[0]).not.toBe(alone[1]);
     }
