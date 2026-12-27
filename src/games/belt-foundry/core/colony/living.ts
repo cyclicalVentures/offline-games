@@ -1,6 +1,6 @@
 import { BED_SPOTS, DAY, FULL, LIFE, LOCKER_SPOTS, NEEDS, PER_MINUTE, POINT, VITAL, spotIn, ticks, type PersonNeed } from '../../shared';
 import { claimsOf, freeIn } from '../claims';
-import { hullOf, partOf, planOf, sound } from '../hull';
+import { hullOf, partOf, planOf, sound, working } from '../hull';
 import { ACROSS, goTo, halt, timeTo } from '../moves';
 import { take } from '../store';
 import type { Hull, Part, Spot, State } from '../state';
@@ -77,7 +77,10 @@ function decide(state: State, hull: Hull, p: Walker, people: readonly Walker[], 
     if (mealtime || wants(p, 'hunger') || wants(p, 'thirst')) {
       const room = choose(state, hull, p, 'meal', people);
       if (room) return go(state, hull, p, people, room.part);
-      const from = larder(state, hull, p, p.needs.hunger <= p.needs.thirst || mealtime ? FOOD : WATER);
+      // With a cafeteria aboard they wait for a turn there, unless they are really hungry.
+      const urgent = wants(p, 'hunger') || wants(p, 'thirst');
+      const table = !urgent && planOf(hull).services.some((part) => serviceOf(part).kind === 'meal' && working(part) && timeTo(state, p.at, here(hull, part)) < ACROSS);
+      const from = table ? null : larder(state, hull, p, p.needs.hunger <= p.needs.thirst || mealtime ? FOOD : WATER);
       if (from) return begin(state, hull, p, people, air, { do: 'snack', ...from, got: null });
     }
     if (wants(p, 'hygiene')) {
