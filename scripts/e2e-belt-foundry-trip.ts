@@ -7,18 +7,14 @@
  *                ship at an exchange after 14 minutes, which nobody has the time to build in a test.
  * BELT_SHOTS keeps the pictures. */
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium, webkit, type BrowserContext, type Page } from 'playwright-core';
-import { EXTRA_MINUTES, MODULES, inspect, type Good, type ModuleType, type Placed } from '../src/games/belt-foundry/shared';
+import { EXTRA_MINUTES, type Good } from '../src/games/belt-foundry/shared';
 import { problems } from '../src/games/belt-foundry/core/audit';
 import type { State } from '../src/games/belt-foundry/core/state';
-import { step } from '../src/games/belt-foundry/core/step';
 import { RULES } from '../src/games/belt-foundry/net/authority';
-import { endow } from '../tests/belt-foundry/colony/economy-hands';
-import { colonyMatch } from '../tests/belt-foundry/colony/fixture';
-import { shipAt, waiting } from '../tests/belt-foundry/colony/people-ships';
 import { action, choose, observe, tap } from './belt-foundry-input';
 import { launch, mode, shot, site } from './belt-foundry-play';
+import { PEOPLE, tripMatch } from './belt-foundry-trip';
 import { flaws, viewport } from './belt-foundry-viewport';
 
 assert.equal(mode, 'dev');
@@ -26,46 +22,10 @@ const engine = process.argv.includes('--webkit') ? webkit : chromium;
 const [width, height] = (process.argv.find((a) => a.startsWith('--size='))?.slice(7) ?? '844x390').split('x').map(Number);
 const edge = width === 844 ? 47 : width > 900 ? 62 : 0;
 const file = process.argv.find((a) => a.startsWith('--match='))?.slice(8);
-const PEOPLE = 4;
 const began = Date.now();
 const good = (what: string) => console.log(`  ✓ ${((Date.now() - began) / 1000).toFixed(0)}s ${what}`);
 
-const put = (type: ModuleType, x: number, y: number, rot: Placed['rot'] = 0): Placed => ({ type, x, y, rot });
-const row = (types: readonly ModuleType[], below: boolean) => {
-  let x = 0;
-  return types.map((type) => {
-    const { w, h } = MODULES[type];
-    x += w;
-    return put(type, x - w, below ? 1 : -h);
-  });
-};
-/** Four beds and air for them, and two big thrusters. */
-const EXPRESS: Placed[] = [
-  ...Array.from({ length: 14 }, (_, i) => put('corridor', i - 1, 0)),
-  ...[-3, -2, -1, 1, 2, 3].map((y) => put('corridor', -1, y)),
-  put('airlock', 13, 0),
-  ...row(['quarters', 'quarters', 'cabin', 'cabin', 'command'], false),
-  ...row(['bigReactor', 'bigReactor', 'oxygen', 'oxygen', 'smallStorage'], true),
-  put('largeThruster', -5, -3, 2),
-  put('largeThruster', -5, 1, 2),
-];
-function begin(): State {
-  if (file && existsSync(file)) return JSON.parse(readFileSync(file, 'utf8')) as State;
-  assert.deepEqual(inspect(EXPRESS).issues, []);
-  const state = colonyMatch({ match: 'trip', seats: 1, seed: 11, minutes: 30 });
-  while (state.tick < 14 * 600) step(state);
-  shipAt(state, 0, EXPRESS, { water: 40, wafer: 40, stellium: 20 }).name = 'Express';
-  waiting(state, PEOPLE);
-  // What ten settlers make in a few minutes. Nobody lives there yet.
-  endow(state, { lattice: 5 });
-  // Bots bring water to the generators, and the reactors charge.
-  for (let i = 0; i < 300; i++) step(state);
-  assert.deepEqual(problems(state), []);
-  if (file) writeFileSync(file, JSON.stringify(state));
-  return state;
-}
-
-const start = begin();
+const start = tripMatch({ file });
 const ship = start.hulls.find((h) => h.name === 'Express')!.id;
 const colony = start.colony!.station;
 good(`the match to begin from, at tick ${start.tick}`);
