@@ -57,8 +57,8 @@ import { carriedIn, cellUnder } from './moves';
 import { factoriesOf } from './firms';
 import { botClaims, depth, depthOf, ordersOf } from './market';
 import { atStation, reservedFor, type Reserved } from './building';
-import { colonyAt, dealLeft } from './colony/deals';
 import { colonyView, lifeOf, livingOf } from './colony';
+import { colonyAt, dealLeft } from './colony/deals';
 import { isStill } from './refit';
 import { inReach } from './claiming';
 import { locksOf } from './relics';
@@ -148,7 +148,8 @@ export function viewFor(state: State, seat: number): View {
       fog: { tile: FOG_TILE, seen: [...corp.fog] },
     },
     project: { ...state.project },
-    corps: Object.fromEntries(state.corps.map((c) => [c.seat, corpView(state, c)])),
+    // Pirates are no company. A ship whose owner is not in this list is one of theirs.
+    corps: Object.fromEntries(state.corps.filter((c) => !c.raider).map((c) => [c.seat, corpView(state, c)])),
     ...(state.firms && { factories: factoriesOf(state) }),
     me: account(state, corp, claims, saved),
     ships,

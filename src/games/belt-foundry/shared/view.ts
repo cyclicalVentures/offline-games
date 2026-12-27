@@ -704,6 +704,8 @@ export type NoticeCode =
   | 'quarrel'
   | 'minutesLeft'
   | 'extended'
+  /** Pirates came into the belt, `n` ships of them. */
+  | 'raidersSighted'
   | 'rivalProjectPart'
   | 'drawOffered'
   | 'conceded'

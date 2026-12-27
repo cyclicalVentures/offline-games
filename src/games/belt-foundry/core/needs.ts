@@ -2,6 +2,7 @@ import { BOT_RANGE, CARRY, CELL, PACKET, type Task } from '../shared';
 import { BATCHES, KINDS, STEEL, bag, total, type Bag } from './bag';
 import { atStation, freeAtDepot, open, queueOf, reservedFor, type Place } from './building';
 import { colonyAt, dealLeft } from './colony/deals';
+import { peopleOn } from './colony/folk';
 import {
   bestStore,
   freeAboard,
@@ -148,6 +149,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
     full = packets(plan.reactors);
   const energy = { sources: [...charged, ...full].map((p) => at(hull, p)), ...(charged.length ? { first: charged.length } : {}) };
   let direct = 0;
+  const breathing = plan.airs.length > 0 && peopleOn(state, hull).length > 0;
   for (const part of plan.powered) {
     if (!working(part)) continue;
     if (part.fab && part.fab.good === null) continue;
@@ -162,6 +164,8 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
       const share = level / store;
       let score = 420 + 380 * (1 - share) + RANK[part.priority] - (idle ? 150 : 0);
       if (part.type === 'command' && share < 0.5) score += 1500;
+      // Without power there is no air for those aboard.
+      if (breathing && defOf(part).air) score += 1200;
       if (defOf(part).thrust && hull.route.length && share < 0.6) score += 500;
       if (defOf(part).shield ? shields : fight && defOf(part).weapon) score += 700;
       list.push({

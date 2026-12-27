@@ -29,9 +29,31 @@ export function along(rooms: readonly ModuleType[], engines = 1): Placed[] {
 }
 /** Two cabins, air for four, a store. Nobody eats at a table. */
 export const EXPRESS = along(['command', 'quarters', 'reactor', 'reactor', 'oxygen', 'oxygen', 'cabin', 'cabin', 'smallStorage']);
-/** Everything that people want, for `n` of them. */
+/** Rooms along two corridors, one below the other, for ships that would get too long. */
+export function decks(rooms: readonly ModuleType[], engines = 2): Placed[] {
+  const ends = [0, 0, 0, 0];
+  const out = rooms.map((type) => {
+    const { w, h } = MODULES[type] as ModuleDef;
+    // Between the corridors there is only space for rooms of two cells.
+    const lines = h > 2 ? [0, 3] : [0, 1, 2, 3];
+    const line = lines.reduce((a, b) => (ends[b] < ends[a] ? b : a));
+    ends[line] += w;
+    return put(type, ends[line] - w, [-h, 1, 5 - h, 6][line]);
+  });
+  const end = Math.max(...ends);
+  const spine = Array.from({ length: end + 1 }, (_, i) => put('corridor', i - 1, 0));
+  return [
+    ...Array.from({ length: engines }, (_, i) => put('thruster', -3, i + 1, 2)),
+    ...Array.from({ length: 4 }, (_, i) => put('corridor', -1, i + 1)),
+    ...spine,
+    ...spine.map((c) => ({ ...c, y: 5 })),
+    ...out,
+    put('airlock', end, 0),
+  ];
+}
+/** Everything that people want, with so many cabins. */
 export const liner = (cabins: number): Placed[] =>
-  along(['command', 'quarters', 'reactor', 'reactor', 'quarters', 'bigOxygen', ...(cabins > 8 ? (['bigOxygen'] as const) : []), 'cafeteria', 'bathroom', 'bathroom', ...Array.from({ length: cabins }, () => 'cabin' as const), 'smallStorage', 'smallStorage', 'recHall']);
+  decks(['command', 'quarters', 'reactor', 'reactor', 'quarters', 'bigOxygen', ...(cabins > 8 ? (['bigOxygen'] as const) : []), 'cafeteria', 'bathroom', 'bathroom', ...Array.from({ length: cabins }, () => 'cabin' as const), 'smallStorage', 'smallStorage', 'recHall']);
 
 /** A ship of a company with goods aboard, lying still at a station. Everything it is made of is counted as brought in. */
 export function shipAt(state: State, station: number, modules: readonly Placed[], cargo: Stock = {}, seat = 0): Hull {

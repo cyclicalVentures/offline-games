@@ -22,6 +22,7 @@ export function aimProblem(
   if (!ship) return 'noTarget';
   if (ship.own) return 'ownShip';
   if (isProtected(view.map, ship)) return 'protected';
-  if (view.corps[ship.owner].truce !== null) return 'truce';
+  // Pirates are no company, and nobody has a truce with them.
+  if ((view.corps[ship.owner]?.truce ?? null) !== null) return 'truce';
   return targetsOn(view, target).includes(module) ? null : 'noModule';
 }

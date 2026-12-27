@@ -43,6 +43,8 @@ const FLOAT = 3 * CELL;
 /** Every gun fires before any shot lands, so nobody gains from coming first. */
 export function runCombat(state: State) {
   for (const corp of state.corps) {
+    // Whoever has no ship that works gets a truce. Pirates never do, or nobody could shoot at them when they come.
+    if (corp.raider) continue;
     // Switching a cabin off or taking it apart does not count, or it would be a way to hide.
     if (state.hulls.some((h) => h.owner === corp.seat && steerable(h))) corp.exposed = false;
     // A crippled company gets the time to repair a ship and bring it home.

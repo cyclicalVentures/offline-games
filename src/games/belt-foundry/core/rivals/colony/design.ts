@@ -1,0 +1,94 @@
+import { COLONY_PRICES, COLONY_STARTER, addStock, bomOf, type ModuleType, type Placed, type Stock } from '../../../shared';
+import { down, put, type Step } from '../growth';
+
+/**
+ * How the ship of a colony rival can grow. It begins with the ship that everybody has, and nothing of that ever has to move
+ * but the light beam. One corridor runs along the back between the engines and the reactors. Another one runs up from the
+ * bow, and that is where people live, away from the drills. A third one runs down, with the machines and the holds.
+ *
+ * Every step is a legal ship on top of the steps it needs, in whatever order the others come. Which of them come, and
+ * whether at all, is worked out in `yard.ts` from what they earn.
+ */
+export interface Option extends Step {
+  needs: readonly string[];
+}
+const across = (y: number, from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => put('corridor', from + i, y));
+/** Up from the bow, past the beam, which moves one cell to the right for it. */
+const UP = down(1, -7, -2);
+const BACK_UP = down(-5, -6, -3);
+const BACK_DOWN = down(-5, 3, 5);
+const LOW = down(0, 2, 4);
+/** Between the beds and the generators. */
+const deck = (from: number, to: number) => across(-7, from, to);
+
+const option = (name: string, needs: readonly string[], modules: Placed[], instead?: Placed[]): Option => ({ name, needs, modules, ...(instead && { instead }) });
+
+export const FIRST: Step = { name: 'the first ship', modules: [...COLONY_STARTER.modules] };
+export const OPTIONS: readonly Option[] = [
+  option('more storage', [], [...LOW, put('largeStorage', 1, 3)]),
+  option('first fabricator', [], [...BACK_DOWN.slice(0, 2), put('fab1', -4, 3)]),
+  option('second fabricator', ['first fabricator'], [...LOW, put('fab1', -2, 3)]),
+  option('fabricator II', [], [...LOW, ...down(0, 5, 6), put('fab2', -3, 5)]),
+  option('an engine', [], [...BACK_UP.slice(2), put('mediumThruster', -8, -4, 2), put('reactor', -4, -4)]),
+  option('second engine', ['an engine'], [...BACK_DOWN, put('mediumThruster', -8, 3, 2), put('reactor', -7, 5)]),
+  option('more bunks', [], [...BACK_UP, put('quarters', -4, -6)]),
+  option('second drill', ['more bunks'], [...LOW, ...down(0, 5, 6), put('drill', 1, 5)]),
+  option('big hold', ['more storage'], [...LOW, ...down(0, 5, 8), put('largeStorage', 1, 7)]),
+  // Four beds with air for four, one counter and one bathroom.
+  option(
+    'cabins',
+    ['an engine'],
+    [...UP, put('beam', 2, -2), put('cafeteria', -2, -4), put('bathroom', -1, -5), ...deck(2, 5), put('cabin', 2, -6), put('cabin', 4, -6), put('oxygen', 2, -9), put('oxygen', 4, -9)],
+    [put('beam', 1, -2)],
+  ),
+  option('more cabins', ['cabins'], [...deck(6, 9), put('cabin', 6, -6), put('cabin', 8, -6), put('oxygen', 6, -9), put('oxygen', 8, -9), put('bathroom', -1, -6)]),
+  option('a liner', ['more cabins', 'second engine'], [
+    ...down(1, -9, -8),
+    ...deck(10, 13),
+    ...[put('cabin', 10, -6), put('cabin', 12, -6), put('cabin', 10, -9), put('cabin', 12, -9)],
+    put('bigOxygen', -2, -9),
+    put('bathroom', -1, -7),
+  ]),
+  option('rec hall', ['more cabins'], [...LOW, ...down(0, 5, 9), put('recHall', 1, 9)]),
+  option('a gun', [], [...UP.slice(4), put('beam', 2, -2), put('cannon', 2, -3)], [put('beam', 1, -2)]),
+  option('a shield', ['a gun'], [...UP.slice(3), put('shield', 2, -4)]),
+];
+export const optionBy = (name: string) => OPTIONS.find((o) => o.name === name);
+
+const same = (a: Placed, b: Placed) => a.type === b.type && a.x === b.x && a.y === b.y;
+/** The ship with these steps on it, in this order. Two steps may both name a piece of corridor or the new place of the beam. It is there once. */
+export function planOf(names: readonly string[]): Step[] {
+  const there: Placed[] = [];
+  return [FIRST, ...OPTIONS.filter((o) => names.includes(o.name)).sort((a, b) => names.indexOf(a.name) - names.indexOf(b.name))].map((step) => {
+    const modules = step.modules.filter((m) => !there.some((t) => same(t, m)));
+    // It has given that place up already.
+    const instead = 'instead' in step && step.instead ? step.instead.filter((m) => there.some((t) => same(t, m)) && step.modules.some((n) => n.type === m.type && modules.includes(n))) : undefined;
+    there.push(...modules);
+    return { name: step.name, modules, ...(instead?.length && { instead }) };
+  });
+}
+/** Some steps and everything they still need, in the order in which it has to come. */
+export function bundle(names: readonly string[], has: ReadonlySet<string>): string[] {
+  const list: string[] = [];
+  const add = (n: string) => {
+    if (has.has(n) || list.includes(n)) return;
+    optionBy(n)!.needs.forEach(add);
+    list.push(n);
+  };
+  names.forEach(add);
+  return list;
+}
+/**
+ * What it thinks about building next: every step with all that it needs, and some that are only good together. Whoever flies
+ * to the colony wants to be back soon.
+ */
+export const CHOICES: readonly (readonly string[])[] = [
+  ...OPTIONS.map((o) => [o.name]),
+  ['cabins', 'second engine'],
+  ['more cabins', 'second engine'],
+  ['more cabins', 'second engine', 'more storage'],
+  ['more storage', 'second engine'],
+  ['first fabricator', 'more storage'],
+];
+const PRICES = { bom: { warpCore: {}, manifold: {}, warpGnc: {} }, prices: COLONY_PRICES };
+export const billOf = (modules: readonly { type: ModuleType }[]): Stock => modules.reduce((sum, m) => addStock(sum, bomOf(m.type, PRICES)), {} as Stock);
