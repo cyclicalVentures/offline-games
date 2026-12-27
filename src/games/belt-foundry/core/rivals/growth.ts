@@ -35,8 +35,9 @@ export const GROWTH: readonly Step[] = [
   { name: 'first fabricator', modules: [put('fab1', -3, 3)] },
   { name: 'second fabricator', modules: [...down(-4, 4, 5), put('fab1', -3, 5)] },
   { name: 'more storage', modules: [put('largeStorage', -8, -2)] },
-  { name: 'fabricator II', modules: [put('fab2', -7, 0)] },
+  // The full holds slow the starter down. Both main nozzles can go on while the factory still lacks wafers or polymer.
   { name: 'more thrust', modules: [put('corridor', -4, -4), put('thruster', -6, -4, 2), put('thruster', -6, 4, 2)] },
+  { name: 'fabricator II', modules: [put('fab2', -7, 0)] },
   { name: 'second reactor', modules: [...down(2, -3, -2), put('reactor', 0, -4)] },
   { name: 'more bunks', modules: [...across(-5, -4, 2), put('corridor', 2, -4), put('quarters', -4, -7)] },
   // Far from the middle they turn the ship as well as they brake it. A big one would hardly get round without them.

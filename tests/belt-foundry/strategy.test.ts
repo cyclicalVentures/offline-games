@@ -43,7 +43,7 @@ const others = (scene: Scene, ship: Hull) => hullsOf(scene.state, 0).filter((h) 
 
 describe('selling what is left over', () => {
   /** Everything but the last project module stands, so most ore is of no use any more. */
-  const late = grown(15);
+  const late = grown(GROWTH.length - 2);
   it('takes a visit to the depot to sell what it will never need, and gets the price in the book', () => {
     const { scene, state, ship } = alone(late, { ice: 100, copper: 60, steel: 60 }, [], 130);
     let bids: number[] = [];
@@ -135,8 +135,8 @@ describe('a second ship', () => {
 
 describe('the last few units', () => {
   it('come off the ship itself when no rock has them, and the project gets done', () => {
-    const { scene, state, ship, mind } = alone(grown(15), {}, []);
-    const last = GROWTH[16].modules.find((m) => isProject(m.type))!;
+    const { scene, state, ship, mind } = alone(grown(GROWTH.length - 2), {}, []);
+    const last = GROWTH.at(-1)!.modules.find((m) => isProject(m.type))!;
     const need = addStock({}, bomOf(last.type, state.project));
     // All of it is aboard but for two units.
     addStock(need, { control: -2 });
