@@ -5,6 +5,7 @@ import { colonyAt, dealLeft } from './colony/deals';
 import { peopleOn } from './colony/folk';
 import {
   bestStore,
+  forJob,
   freeAboard,
   freeIn,
   lacks,
@@ -508,14 +509,17 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
       if (deal === 0) continue;
       const from: Spot[] = source
         ? sources(source)
-            .filter((p) => freeIn(claims, p, g) > 0)
+            .filter((p) => forJob(claims, p, g, id) > 0)
             .map((p) => at(source, p))
-        : there !== null && (deal ?? freeAtDepot(state, corp, claims, there, g)) > 0
+        : there !== null && (transfer.pickup || (deal ?? freeAtDepot(state, corp, claims, there, g)) > 0)
           ? [{ station: there }]
           : [];
       if (!from.length) continue;
-      const room = target ? bestStore(target, claims, g, carriedIn(target)) : null;
-      const space = Math.min(target ? (room?.room ?? 0) : (deal ?? freeSpaceAt(state, corp, claims)), deal ?? Infinity);
+      const reserved = claims.loads?.get(id);
+      const part = transfer.pickup && target ? planOf(target).stores.find((p) => reserved?.get(p.id)?.[g]) : null;
+      const room = transfer.pickup ? (part ? { part, room: reserved!.get(part.id)![g] } : null)
+        : target ? bestStore(target, claims, g, carriedIn(target)) : null;
+      const space = transfer.unload ? want : Math.min(target ? (room?.room ?? 0) : (deal ?? freeSpaceAt(state, corp, claims)), deal ?? Infinity);
       if (space <= 0) continue;
       for (let i = 0; i < 6 && i * CARRY < Math.min(want, space); i++)
         list.push({

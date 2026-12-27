@@ -130,6 +130,15 @@ export interface OwnCorpView {
    * promised to a sell order or on its way into a machine or a building site.
    */
   owned: Stock;
+  /** Owner only. Same loose goods as the end report, including held goods and paid freight.
+   * A bid override is needed only if the public ladder would miss fills or cross our own order. */
+  liquidation?: {
+    total: Stock;
+    bids: Partial<Record<Good, { levels: Level[]; ownBid: number | null }>>;
+    /** Eligible asks by pickup station. Equal prices prefer that station before price/time continues. */
+    asks: Partial<Record<Good, { levels: Level[]; ownAsk: number | null }[]>>;
+    orderLimit: boolean;
+  };
   depot: {
     /** What lies at each station of the map, and the part of it promised to open sell orders and bots on their way. */
     stations: { stock: Stock; held: Stock }[];
@@ -321,6 +330,8 @@ export interface OwnModuleView {
     bestRate: number;
   };
   storage?: {
+    /** Bots outside cannot deliver into this room at present. */
+    blocked?: true;
     /** `slots` long. Place stack `i` at `spotIn(module, slotSpots(type)[i])`, on level `levelOf(type, i)` of a high-density one. */
     stacks: (Stack | null)[];
     /** Units in a full stack. Food and water have smaller ones, see `stackSize`. */
@@ -406,6 +417,8 @@ export interface TransferView {
   left: Stock;
   carried: Stock;
   moved: number;
+  /** Present only until the last delivery becomes a normal order. */
+  sale?: { good: Good; qty: number; ready: number; limit: number | null; stop: number | null; fetching: boolean };
   /** With the colony: the goods change hands for money. `cash` is what was paid so far, in cents. */
   deal?: { side: Side; limit: number | null; cash: number };
   state: 'moving' | 'outOfRange' | 'noStock' | 'noRoom' | 'noBots' | 'noAirlock' | 'noDeal';
@@ -745,6 +758,8 @@ export interface Notice {
   good?: Good;
   n?: number;
   price?: number;
+  /** Private to this seat. Fill totals are cumulative for the order. A stop's hit is a trade price, never a fill. */
+  order?: { id: OrderId; side: Side; qty: number; cash?: number; hit?: number; cut?: Unfilled };
   seat?: Seat;
   rock?: RockId;
   station?: number;

@@ -77,7 +77,7 @@ async function play(p: Page, name: string, use: boolean, small: boolean) {
     { name: 'bots', open: async () => (await key('systems'), await key('bots')), see: ['text=/staffed/'] },
     { name: 'cargo', open: () => key('cargo'), see: ['text=/stacks/', 'text=/^Steel$/', doing('transfer')], order: ['text=/stacks/', 'text=/^Steel$/', doing('cancelTransfer:1'), doing('module:' + ids.storage), doing('jettison')] },
     { name: 'transfer-far', open: async () => (await near(false), await key('transfer')), see: ['text=/Out of range/', doing('approach'), doing('sendTransfer')] },
-    { name: 'transfer-near', open: async () => (await near(true), await key('transfer')), see: [doing('direction:receive'), doing('sendTransfer')], order: [doing('direction:send'), '[name=amount]', doing('cargoItem:steel'), doing('cancelTransfer:1')] },
+    { name: 'transfer-near', open: async () => (await near(true), await key('transfer'), await key('direction:receive')), see: [doing('direction:receive'), doing('sendTransfer')], order: [doing('direction:send'), '[name=amount]', doing('cargoItem:steel'), doing('cancelTransfer:1')] },
     { name: 'jettison', open: async () => (await key('cargo'), await key('jettison')), see: [old ? 'select' : doing('pick:discardKind'), '[name=discard]', doing('releaseCargo')] },
     { name: 'filter', open: async () => (await room('storage')(), await key('filter')), see: [doing('all'), doing('allow:iron'), doing('setFilter')] },
     { name: 'waypoints', open: () => key('route'), see: ['text=/Move/', doing('move'), doing('stop')], order: ['.row', doing('pop'), doing('stance:attack')] },
@@ -103,9 +103,9 @@ async function play(p: Page, name: string, use: boolean, small: boolean) {
       see: ['text=/Choose a visible module/', doing('aim:1'), doing('attack')],
       order: ['text=/Choose a visible module/', doing('aim:1')],
     },
-    { name: 'account', open: async () => (await market(), await key('portfolio')), see: ['text=/cr free ·/'], order: ['text=/cr free ·/', doing('cancelOrder:2'), doing('expandDepot')] },
+    { name: 'account', open: async () => (await market(), await key('portfolio')), see: ['text=/cr free ·/'], order: ['text=/cr free ·/', 'text=/2,000 stored/', doing('market:orders')] },
     { name: 'market', open: async () => (await market(), await key('good:steel')), see: [doing('side:buy'), doing('side:sell')], root: '.trading-floor' },
-    { name: 'ticket', open: async () => (await market(), await key('good:steel'), await key('side:buy')), see: ['[name=qty]', '[name=budget]', doing('review')], root: '.trading-floor' },
+    { name: 'ticket', open: async () => (await market(), await key('good:steel'), await key('side:buy')), see: ['[name=qty]', '[name=budget]', doing('submit')], root: '.trading-floor' },
     { name: 'builder-blueprints', open: async () => (await key('construction'), await key('build'), await key('designs')), see: ['[name=designName]', doing('saveNew')] },
     { name: 'builder-parts', open: async () => (await key('construction'), await key('build'), await key('materials')), see: ['.stats', '.materials thead'], order: ['.stats', '.materials', '[data-do^=short]', 'text=/^Available is/', doing('resetPlan')] },
     { name: 'builder-capacity', open: async () => (await key('construction'), await key('build'), await key('capacity')), see: ['.capacity-panel .gauge', 'text=/live here, about/'], order: ['text=/live here, about/', 'text=/energy each second, about/', 'text=/when everything is full/', 'text=/You can build with less/'] },
@@ -200,7 +200,8 @@ async function play(p: Page, name: string, use: boolean, small: boolean) {
   await key('direction:receive');
   await key('cargoItem:wire');
   await p.locator('[name=amount]').fill('3');
-  assert.deepEqual((await sent('transfer', () => key('sendTransfer'))).goods, { wire: 3 });
+  const pickup = await sent('pickup', () => key('sendTransfer'));
+  assert.deepEqual([pickup.station, pickup.good, pickup.qty], [0, 'wire', 3]);
   if (await action(p, 'close').isVisible()) await key('close');
   await key('systems');
   await key('rename');

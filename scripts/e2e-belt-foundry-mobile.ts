@@ -126,7 +126,7 @@ try {
           await key('exchange:steel');
           await check('depth', 'side:buy');
           await key('side:buy');
-          await check('ticket', 'review');
+          await check('ticket', 'submit');
           await key('leaveMarket');
           console.log('Checked', prefix);
         }

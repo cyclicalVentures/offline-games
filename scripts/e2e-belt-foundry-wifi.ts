@@ -202,7 +202,6 @@ async function ticket(qty: number, good = 'iron', budget = 60) {
   await tap(guest, 'side:buy');
   await guest.locator('[name=qty]').fill(String(qty));
   await guest.locator('[name=budget]').fill(String(budget));
-  await tap(guest, 'review');
   await button(guest, 'submit').waitFor();
   if (qty === 7) await capture(guest, 'wifi-review');
 }
@@ -771,7 +770,7 @@ async function production() {
   await tap(guest, 'submit');
   await guest
     .locator('.toast')
-    .filter({ hasText: /Filled 7/ })
+    .filter({ hasText: /Bought 7 / })
     .waitFor();
   await guest.locator('[data-do^="pickup:iron:"]').first().tap();
   assert.equal(await guest.locator('[name=amount]').inputValue(), '7');
@@ -793,11 +792,10 @@ async function production() {
   assert.equal(await guest.locator('[name=amount]').inputValue(), '7');
   await button(guest, 'sendTransfer').and(guest.locator(':enabled')).waitFor({ timeout: 150000 });
   await tap(guest, 'sendTransfer');
-  await button(guest, 'cargoItem:iron')
-    .locator('span')
-    .first()
-    .filter({ hasText: /7 · 0/ })
-    .waitFor({ timeout: 60000 });
+  // Reserved goods disappear from Receive. They appear under Send once they actually land.
+  await button(guest, 'cargoItem:iron').waitFor({ state: 'hidden' });
+  await tap(guest, 'direction:send');
+  await button(guest, 'cargoItem:iron').filter({ hasText: /7 available/ }).waitFor({ timeout: 60000 });
   await capture(guest, 'wifi-delivered');
   await tap(guest, 'close');
   await tap(guest, 'systems');

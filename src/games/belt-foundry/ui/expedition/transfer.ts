@@ -38,7 +38,7 @@ export class TransferPlan {
   readonly selected = new Set<number>();
   private limit: number | null = null;
 
-  constructor(v: View, readonly ship: number, station?: number, tab: Tab = 'goods', good?: Good) {
+  constructor(v: View, public ship: number, station?: number, tab: Tab = 'goods', good?: Good) {
     const s = v.ships[ship];
     this.cargo.station = station ?? (s?.own ? s.near.station : null) ?? stationNear(v, ship);
     this.cargo.good = good ?? 'steel';
@@ -60,13 +60,23 @@ export class TransferPlan {
     this.selected.clear();
   }
 
+  switchShip(v: View, ship: number) {
+    if (this.ship === ship) return;
+    this.ship = ship;
+    if (this.cargo.peer === ship) {
+      this.cargo.peer = 'depot';
+      this.cargo.station = stationNear(v, ship);
+    }
+    this.clear();
+  }
+
   choose(name: string, value: string) {
     if (name === 'transferWith') {
       const [place, id] = value.split(':');
       this.cargo.peer = place === 'ship' ? Number(id) : 'depot';
       this.cargo.station = place === 'station' ? Number(id) : undefined;
       if (this.tab === 'colony' || place === 'ship') this.tab = 'goods';
-    } else if (name === 'transferGood' && isGood(value)) this.cargo.good = value;
+    } else if (name === 'transferGood' && isGood(value)) this.cargo.select(value);
     else return;
     this.clear();
   }
@@ -80,14 +90,14 @@ export class TransferPlan {
     return { aboard, selected, tiers, fare };
   }
 
-  private selection(v: View, s: OwnShipView) {
-    const { good, receive, n } = this.cargo;
+  private selection(v: View, s: OwnShipView, good = this.cargo.good) {
+    const { receive, n } = this.cargo;
     const { bids, asks } = v.colony!.town.quotes;
     const tiers = (receive ? asks : bids)[good] ?? [];
     const free = Math.max(0, (s.cargo.stock[good] ?? 0) - (s.cargo.held[good] ?? 0));
     const capacity = receive ? spaceFor(s, good) : free;
     const budget = receive ? v.me.cash - v.me.cashHeld : Infinity;
-    const allowed = this.limit === null ? tiers : tiers.filter(([p]) => receive ? p <= this.limit! : p >= this.limit!);
+    const allowed = this.limit === null || good !== this.cargo.good ? tiers : tiers.filter(([p]) => receive ? p <= this.limit! : p >= this.limit!);
     const max = estimate(allowed, Math.min(100000, capacity), budget).units;
     const blocked = !tiers.length ? 'No current offer' : !allowed.length ? 'Outside your price limit' :
       !capacity ? (receive ? 'No room aboard' : 'None free aboard') :
@@ -114,11 +124,15 @@ export class TransferPlan {
       this.cargo.receive = arg === 'receive';
       this.clear();
     } else if (key === 'offer' && isGood(arg) && town) {
-      this.cargo.good = arg;
       this.cargo.receive = side === 'asks';
+      this.cargo.select(arg, this.ship);
       this.tab = 'goods';
       this.clear();
-    } else if (key === 'transferMax') this.cargo.n = Math.max(1, this.maximum(v, s));
+    } else if (key === 'transferMax') {
+      const n = Math.max(1, this.maximum(v, s));
+      if (this.tab === 'passengers') this.cargo.n = n;
+      else this.cargo.edit(n);
+    }
     else if (key === 'traveller') {
       const id = Number(arg);
       if (!this.selected.delete(id)) this.selected.add(id);
@@ -152,7 +166,7 @@ export class TransferPlan {
     }
     if (!valid(n, this.maximum(v, s))) return;
     return town ? { type: 'deal', ship, side: receive ? 'buy' : 'sell', good, qty: n, limit: this.limit }
-      : this.cargo.command(ship);
+      : this.cargo.command(ship, v);
   }
 
   private journey(v: View, s: OwnShipView) {
@@ -189,6 +203,10 @@ export class TransferPlan {
   }
 
   private goods(v: View, s: OwnShipView, town: boolean) {
+    const choices = town ? goodsIn(v.mode)
+      .map((good) => ({ good, max: this.selection(v, s, good).max }))
+      .filter((o) => o.max).sort((a, b) => b.max - a.max) : this.cargo.options(v, this.ship);
+    this.cargo.sync(this.ship, choices);
     const { receive, good, n, peer } = this.cargo;
     const action = town ? (receive ? 'Buy' : 'Sell') : (receive ? 'Receive' : 'Send');
     const peerShip = peer !== 'depot' && v.ships[peer];
@@ -196,12 +214,9 @@ export class TransferPlan {
       this.station === undefined ? undefined : depotAt(v, this.station);
     const source = receive ? other : s.cargo;
     const max = this.maximum(v, s);
-    const offers = v.colony!.town.quotes;
-    const options = goodsIn(v.mode).map((g) => {
-      const count = town ? total((receive ? offers.asks : offers.bids)[g] ?? []) :
-        Math.max(0, (source?.stock[g] ?? 0) - (source?.held[g] ?? 0));
-      return { value: g, label: GOOD_INFO[g].name, icon: badge(g), note: `<small>${fmt(count)} ${town ? 'quoted' : 'free'}</small>`, count };
-    }).sort((a, b) => b.count - a.count);
+    const options = choices.map(({ good: g, max }) => ({
+      value: g, label: GOOD_INFO[g].name + ' · ' + fmt(max) + ' available', icon: badge(g),
+    }));
     let note = '';
     let value = '';
     if (town) {
@@ -214,13 +229,15 @@ export class TransferPlan {
     } else {
       const free = (store: typeof source) => (store?.stock[good] ?? 0) - (store?.held[good] ?? 0);
       note = `<div class="row"><span>Free aboard · ${fmt(free(s.cargo))}</span><span>At ${peerShip && peerShip.own ? esc(peerShip.name) : 'depot'} · ${fmt(free(other))}</span></div>
-        <small>Up to ${fmt(max)} units fit. Your bots carry the goods.</small>`;
+        <small>${receive && !this.near(s) && max ? 'Ready for pickup · Out of range.' : 'Your bots carry the goods.'}</small>`;
     }
     return {
-      body: `${tabs('direction', town ? { send: 'Sell', receive: 'Buy' } : { send: 'Send', receive: 'Receive' }, receive ? 'receive' : 'send')}
-        ${pick('transferGood', 'Goods', options, good)}${amount(n, max)}
+      body: `<div class="line haul-way">${tabs('direction', town ? { send: 'Sell', receive: 'Buy' } : { send: 'Send', receive: 'Receive' }, receive ? 'receive' : 'send')}
+        ${!town && !receive && this.station !== undefined ? button('bulk:' + this.station, 'Bulk', 'cargo') : ''}</div>
+        ${options.length ? pick('transferGood', 'Goods', options, good) : !s.crew.bots ? '<p>No bots aboard.</p>' :
+          town ? '' : '<p>No free goods fit at this destination.</p>'}${max ? amount(n, max) : ''}
         ${!valid(n, max) && max ? `<span class="coral">Choose 1 to ${fmt(max)} units.</span>` : ''}${note}`,
-      action: `${action} ${fmt(n)}${value}`,
+      action: max ? `${action} ${fmt(n)} ${GOOD_INFO[good].name}${value}` : 'No cargo selected',
     };
   }
 

@@ -53,6 +53,12 @@ export type Command =
   | { type: 'setCollect'; ship: ShipId; on: boolean }
   /** Bots carry these goods between two of your ships, or a ship and the station it is at, while both are in reach. */
   | { type: 'transfer'; from: ShipId | 'depot'; to: ShipId | 'depot'; goods: Stock }
+  /** Reserve exactly these loads, all at the named exchange or none. */
+  | { type: 'unload'; station: number; loads: { ship: ShipId; goods: Stock }[] }
+  /** Manually fetch existing stock. Never buy anything or fly the ship. */
+  | { type: 'pickup'; station: number; ship: ShipId; good: Good; qty: number }
+  /** Sell qty units together on delivery. The other qty - aboard units must already be at this depot. */
+  | { type: 'sellCargo'; station: number; ship: ShipId; good: Good; qty: number; aboard: number; limit: number | null; stop: number | null }
   | { type: 'cancelTransfer'; transfer: number }
   /** Drops cargo outside, where anyone can collect it. */
   | { type: 'jettison'; ship: ShipId; goods: Stock }
@@ -188,6 +194,7 @@ const place = (v: unknown) => whole(v, -MAX_COORDINATE, MAX_COORDINATE);
 const heading = (v: unknown) => whole(v, 0, TURN - 1);
 const end = (v: unknown) => v === 'depot' || id(v);
 const price = (v: unknown) => orNull(v, (n) => whole(n, 1, MAX_PRICE));
+const load = (v: unknown) => record(v) && Object.keys(v).length === 2 && id(v.ship) && stock(v.goods) && Object.keys(v.goods).length > 0;
 
 type Checks = {
   [T in CommandType]: {
@@ -218,6 +225,9 @@ const checks: Checks = {
   setFirst: { ship: id, module: id, on: flag },
   setCollect: { ship: id, on: flag },
   transfer: { from: end, to: end, goods: stock },
+  unload: { station, loads: (v) => list(v, 12, load) },
+  pickup: { station, ship: id, good: oneOf(GOODS), qty: (v) => whole(v, 1, MAX_QTY) },
+  sellCargo: { station, ship: id, good: oneOf(GOODS), qty: (v) => whole(v, 1, MAX_QTY), aboard: (v) => whole(v, 1, MAX_QTY), limit: price, stop: price },
   cancelTransfer: { transfer: id },
   jettison: { ship: id, goods: stock },
   claim: { ship: id, rock: (v) => orNull(v, id) },
@@ -259,6 +269,8 @@ export function parseCommand(value: unknown): Command | null {
   if (!fields.every(([field, check]) => Object.hasOwn(value, field) && check(value[field]))) return null;
   const c = value as Command;
   if (c.type === 'transfer' && (c.from === c.to || !Object.keys(c.goods).length)) return null;
+  if (c.type === 'unload' && !unique(c.loads.map((l) => l.ship))) return null;
+  if (c.type === 'sellCargo' && c.aboard > c.qty) return null;
   if (c.type === 'jettison' && !Object.keys(c.goods).length) return null;
   if (c.type === 'placeOrder') {
     const waits = c.kind === 'stop' || c.kind === 'stopLimit';

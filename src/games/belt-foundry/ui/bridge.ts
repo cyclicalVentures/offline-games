@@ -31,6 +31,7 @@ import {
 } from '../shared';
 import { button, clock, esc, fmt, icon, tool } from './icons';
 import { TransferPlan } from './expedition/transfer';
+import { Unload } from './unload';
 import { outside, passengerHud, passengerSheet } from './expedition/passengers';
 import { guide, timeLeft } from './expedition/guide';
 import { coverageOn, switchCoverage } from './coverage';
@@ -49,7 +50,7 @@ import { sheet, step, stepper, tabs, type SheetData } from './widgets';
 import { Picker, freshMenus, pick } from './picker';
 import { ask } from './ask';
 import { boltWarning } from './bolts';
-import { arrived, message, newAttack, noticeText, reliefTime, replacement } from './match';
+import { Alerts, arrived, message, newAttack, noticeText, reliefTime, replacement } from './match';
 import { Contact, Haul, aimedAt, owned, project, ready, rivalsFor, stances, stanceTabs, transfers, weapon } from './controls';
 import {
   cells,
@@ -72,6 +73,7 @@ import { nearbySite, type Kind } from './plan';
 import { Stores } from './stores';
 import { Shelf } from './shelf';
 import { inventory, recipeOf } from './goods';
+import { Liquidation, type ResourceFilter } from './liquidation';
 import { claimer, rescueButton, sender, wreckBody, wreckButton } from './wreck';
 
 const select = (id: number): Picked => ({ kind: 'ship', id });
@@ -91,8 +93,10 @@ export class Bridge {
   private editor?: Editor;
   private positioning = false;
   private market = new Exchange();
+  private valuation = new Liquidation();
   /** The Resources page over the map or the builder, and which half of it is open. */
-  private floor: '' | 'inventory' | 'transfer' | 'market' = '';
+  private floor: '' | 'inventory' | 'transfer' | 'market' | 'bulk' = '';
+  private bulk?: Unload;
   private transfer?: TransferPlan;
   /** The page about the end of the match that is open over everything else. */
   private page: Page | '' = '';
@@ -107,6 +111,8 @@ export class Bridge {
   private mission?: Lesson;
   private contact?: Contact;
   private resource: Good = 'steel';
+  private resourceFilter: ResourceFilter = 'all';
+  private replacing?: number;
   private craft = 1;
   /** On a narrow phone: one resource instead of the list. */
   private opened = false;
@@ -120,7 +126,7 @@ export class Bridge {
   private sending = false;
   private dismiss = 0;
   private rename = '';
-  private lastAlert = 0;
+  private alerts: Alerts;
   private lastSave = 0;
   private original?: HTMLElement;
   private scrollKey = '';
@@ -192,6 +198,7 @@ export class Bridge {
     fresh = false,
   ) {
     this.view = session.view!;
+    this.alerts = new Alerts(this.view);
     const first = owned(this.view)[0];
     this.state = { ship: first?.id ?? -1, queue: false, follow: true };
     if (this.view.practice && first) this.mission = new Lesson(this.view, first.s);
@@ -286,8 +293,14 @@ export class Bridge {
         if (t.name === 'craft') this.craft = Math.min(999, Math.max(1, Math.floor(t.valueAsNumber) || 1));
         if (t.name === 'limit') this.limit = t.valueAsNumber;
         if (t.name === 'discard') this.eject.amount = t.valueAsNumber;
-        if (t.name === 'transferQty' && this.transfer) this.transfer.cargo.n = Number(t.value);
-        if (t.name === 'amount') this.haul.n = Number(t.value);
+        if ((t.name === 'amount' || t.name === 'transferQty' || t.name.startsWith('load-')) && t.valueAsNumber > Number(t.max))
+          t.value = t.max;
+        if (t.name === 'transferQty' && this.transfer) {
+          if (this.transfer.tab === 'passengers') this.transfer.cargo.n = Number(t.value);
+          else this.transfer.cargo.edit(Number(t.value));
+        }
+        if (t.name === 'amount') this.haul.edit(Number(t.value));
+        if (t.name.startsWith('load-')) this.bulk?.amount(this.view, t.name, Number(t.value));
         if (t.name === 'qty' || t.name === 'price' || t.name === 'budget' || t.name === 'trigger')
           m[t.name] = Number(t.value);
         this.render();
@@ -393,7 +406,18 @@ export class Bridge {
     const arrival = replacement(this.view, v);
     const attack = newAttack(this.view, v);
     const taken = arrived(this.view, v);
+    const trade = this.alerts.update(v);
     this.view = v;
+    // A guest can receive the cancellation receipt before its final order snapshot.
+    if (this.replacing !== undefined) {
+      const order = v.me.orders[this.replacing];
+      if (!order || this.floor !== 'market' || this.market.tab !== 'orders') this.replacing = undefined;
+      else if (order.state === 'cancelled') {
+        this.replacing = undefined;
+        this.market.replaceOrder(instruments(v).find((i) => i.id === order.good)!, order, this.cash);
+        this.resource = order.good;
+      }
+    }
     if (!this.ship) {
       if (this.floor === 'transfer') this.leaveFloor(false);
       if (this.editor) {
@@ -422,8 +446,8 @@ export class Bridge {
       const { focus } = this.state;
       const here = focus?.kind === 'site' && focus.id === taken.rock;
       if (here && taken.code === 'claimed' && !this.editor && !this.floor && !this.session.pause) this.choose(taken.ship!);
-      this.toast(noticeText(taken, v));
-    }
+      this.toast(trade ?? noticeText(taken, v));
+    } else if (trade) this.toast(trade);
     if (this.contact && !this.contact.visible(v, this.id)) {
       this.contact = undefined;
       if (this.panel === 'contact') {
@@ -502,13 +526,13 @@ export class Bridge {
   /** Something was chosen from an open list. */
   private picked(name: string, value: string) {
     if (name === 'kind') this.market.kind = value as OrderKind;
+    if (name === 'saleShip') this.market.ship = +value;
     if (name === 'recipe') this.run('setRecipe:' + value);
     if (name === 'discardKind') this.eject = { good: value as Good, amount: 1 };
     if (name === 'transferShip' && this.transfer && this.view.ships[+value]?.own) {
-      const { station, tab, cargo } = this.transfer;
       this.choose(+value);
       this.under = '';
-      this.transfer = new TransferPlan(this.view, this.id, station, tab, cargo.good);
+      this.transfer.switchShip(this.view, this.id);
     } else if (this.floor === 'transfer') this.transfer?.choose(name, value);
     if (name === 'peer') this.haul.peer = value === 'depot' ? 'depot' : +value;
     this.render();
@@ -558,7 +582,9 @@ export class Bridge {
         command.type === 'buildShip' && !receipt.ok && receipt.code === 'obstructed'
           ? 'Something is in the way. Tap open space inside the circle and try again.'
           : message(receipt);
-      if (note !== 'Order confirmed') this.toast(note);
+      // Successful executions arrive through the private feed, even when the receipt arrives first.
+      if (note !== 'Order confirmed' && !(receipt.ok && receipt.made?.type === 'order' && receipt.made.filled))
+        this.toast(note);
     } catch (e) {
       if (!this.signal.aborted) this.toast(String(e));
     } finally {
@@ -839,7 +865,7 @@ export class Bridge {
     if (!this.panel) this.original?.focus({ preventScroll: true });
   }
   /** Opens Resources: the inventory, or the market that the depot runs. */
-  private enter(floor: 'inventory' | 'transfer' | 'market') {
+  private enter(floor: 'inventory' | 'transfer' | 'market' | 'bulk') {
     if (!this.floor) this.under = this.panel;
     this.panel = '';
     this.floor = floor;
@@ -858,13 +884,16 @@ export class Bridge {
     this.enter('inventory');
   }
   /** The market list, the book of one resource, or an order for some of it. */
-  private enterMarket(g?: Good, tab = 'book', n = 1) {
+  private enterMarket(g?: Good, tab = 'book', n = 1, buy = true) {
     if (this.view.practice) return;
+    const at = this.floor === 'market' ? this.market.at : this.place;
     this.enter('market');
     this.market.focus = false;
-    if (!g) return;
-    this.resource = g;
-    this.market.open(instruments(this.view).find((i) => i.id === g)!, tab, true, n, this.cash);
+    if (g) {
+      this.resource = g;
+      this.market.open(instruments(this.view).find((i) => i.id === g)!, tab, buy, n, this.cash);
+    }
+    this.market.at = at !== undefined && at < exchanges(this.view.map) ? at : undefined;
   }
   private openTransfer(tab: TransferPlan['tab'] = 'goods', station = this.place, good?: Good) {
     if (!this.view.colony || !this.ship || this.editor) return;
@@ -876,8 +905,7 @@ export class Bridge {
     if (!v.colony || !s || !t || t.ship !== ship) return;
     if (key === 'approach' && t.station !== undefined) {
       void this.send({ type: 'visitDepot', ship, station: t.station, queue: this.state.queue }, () => this.leaveFloor(false));
-    } else if (key === 'cancelTransfer') void this.send({ type: 'cancelTransfer', transfer: +arg });
-    else if (key === 'cancelBoard') void this.send({ type: 'board', ship, count: 0 });
+    } else if (key === 'cancelBoard') void this.send({ type: 'board', ship, count: 0 });
     else if (key === 'recall') void this.send({ type: 'disembark', ship, people: [], least: null });
     else if (key === 'sendTransfer') {
       const command = t.command(v, s);
@@ -888,6 +916,20 @@ export class Bridge {
     } else t.edit(key, arg, side, v, s);
   }
   private trade(key: string, arg: string, at?: string) {
+    if (this.floor === 'bulk' && this.bulk) {
+      const draft = this.bulk;
+      if (key === 'leaveMarket') {
+        if (this.view.colony && this.ship) this.enter('transfer');
+        else this.leaveFloor();
+      } else if (key === 'destination' && (draft.sent || draft.station !== +arg)) this.bulk = new Unload(+arg);
+      else if (key === 'clearLoads') this.bulk = new Unload(draft.station);
+      else if (key === 'load' && isGood(at ?? '')) draft.toggle(this.view, +arg, at as Good);
+      else if (key === 'sendLoads') {
+        const command = draft.command(this.view);
+        if (command) void this.send(command, () => { draft.sent = true; });
+      }
+      return;
+    }
     if (this.floor === 'transfer' && key !== 'floor' && key !== 'leaveMarket') {
       this.transferAction(key, arg, at);
       return;
@@ -896,6 +938,27 @@ export class Bridge {
       { stops } = this,
       item = m.item(instruments(this.view));
     switch (key) {
+      case 'resourcesFilter':
+        if (arg === 'all' || arg === 'owned' || arg === 'needed') this.resourceFilter = arg;
+        break;
+      case 'trade':
+        if (at && isGood(at)) {
+          this.enterMarket(at, 'ticket', 1, arg === 'buy');
+          if (!m.buy) m.source(m.item(instruments(this.view)), stops, this.id);
+        }
+        break;
+      case 'level': {
+        const station = m.at;
+        m.open(item, 'ticket', arg === 'buy', 1, this.cash);
+        m.at = station;
+        if (!m.buy) m.source(item, stops, this.id);
+        m.kind = 'limit';
+        m.price = Number(at) / CREDIT;
+        break;
+      }
+      case 'quantity':
+        m.qty = Math.max(1, Math.min(+arg, m.maximum(item, this.cash, this.free, stops)));
+        break;
       case 'good':
         this.enterMarket(arg as Good);
         break;
@@ -903,11 +966,15 @@ export class Bridge {
         // The same resource stays in front on both sides, and an order that was begun stays too.
         if (arg === this.floor) break;
         if (arg === 'transfer') {
-          this.openTransfer('goods', this.place, this.floor === 'market' ? m.selected as Good : this.resource);
+          this.openTransfer('goods', this.floor === 'market' ? m.at ?? this.place : this.place, this.floor === 'market' ? m.selected as Good : this.resource);
         } else if (this.floor === 'transfer' && this.transfer) {
           const { good } = this.transfer.cargo;
           if (arg === 'inventory') this.inspect(good);
-          else this.enterMarket(good);
+          else {
+            this.enterMarket(good);
+            const station = this.transfer.station;
+            if (station !== undefined && station < exchanges(this.view.map)) m.at = station;
+          }
         } else if (arg === 'inventory') {
           const { focus } = m;
           this.inspect(m.selected as Good);
@@ -930,10 +997,13 @@ export class Bridge {
         break;
       }
       case 'fetch':
-        m.at = +arg;
+        if (m.buy) m.at = +arg;
+        else m.source(item, stops, this.id, +arg);
         m.review = false;
         break;
       case 'market':
+        this.panel = '';
+        m.focus = true;
         m.tab = arg;
         m.review = false;
         break;
@@ -941,9 +1011,20 @@ export class Bridge {
         m.focus = this.opened = false;
         break;
       case 'side':
-        if (m.tab !== 'ticket') m.open(item, 'ticket', arg === 'buy', 1, this.cash);
+        if (m.tab !== 'ticket') {
+          const at = m.at;
+          m.open(item, 'ticket', arg === 'buy', 1, this.cash);
+          m.at = at;
+        }
         else m.buy = arg === 'buy';
+        if (!m.buy) m.source(item, stops, this.id, m.at);
         break;
+      case 'sellCargo': {
+        if (m.tab !== 'ticket' || m.buy || m.review || m.preview(item, this.cash, this.free, stops).problem) break;
+        const sale = m.command(item, stops);
+        if (sale.type === 'sellCargo') void this.send(sale, () => { m.tab = 'orders'; });
+        break;
+      }
       case 'review':
         if (!m.preview(item, this.cash, this.free, stops).problem) m.review = true;
         break;
@@ -951,7 +1032,8 @@ export class Bridge {
         m.review = false;
         break;
       case 'submit':
-        if (m.review && !m.preview(item, this.cash, this.free, stops).problem)
+        if (m.tab === 'ticket' && (m.review || m.kind === 'market') &&
+            m.command(item, stops).type === 'placeOrder' && !m.preview(item, this.cash, this.free, stops).problem)
           void this.send(m.command(item, stops), () => {
             m.review = false;
             m.tab = 'orders';
@@ -973,22 +1055,29 @@ export class Bridge {
       case 'cancelOrder':
         void this.send({ type: 'cancelOrder', order: +arg });
         break;
+      case 'replaceOrder':
+        this.sure({
+          title: 'Cancel order #' + arg + ' and prepare a replacement?',
+          text: 'The old order loses its place. You can edit the unfilled amount before submitting a new order.',
+          yes: 'Cancel & replace', no: 'Keep order',
+        }, () => void this.send({ type: 'cancelOrder', order: +arg }, () => { this.replacing = +arg; }));
+        break;
       case 'pickup': {
         if (!this.ship || this.editor) break;
         if (this.view.colony) {
           this.openTransfer('goods', Number(at), arg as Good);
           const transfer = this.transfer!;
           transfer.cargo.receive = true;
-          transfer.cargo.n = Math.max(1, transfer.maximum(this.view, this.ship));
+          transfer.cargo.select(arg as Good, this.id);
           break;
         }
         this.leaveFloor(false);
         this.panel = 'transfer';
         this.haul = new Haul();
         this.haul.station = Number(at);
-        this.haul.good = arg as Good;
+        this.haul.pinned = true;
         this.haul.receive = true;
-        this.haul.n = Math.max(1, this.haul.maximum(this.view, this.id));
+        this.haul.select(arg as Good, this.id);
         break;
       }
       case 'portfolio':
@@ -1055,6 +1144,10 @@ export class Bridge {
     } else if (key === 'draw') send({ type: 'offerDraw', on: !v.corps[v.seat].offersDraw });
     else if (key === 'expandDepot') send({ type: 'expandDepot', station: this.payer });
     else if (key === 'short') this.enterMarket(arg as Good, 'ticket', +n);
+    else if (key === 'bulk' && s && !e && +arg < exchanges(v.map)) {
+      this.bulk = new Unload(+arg);
+      this.enter('bulk');
+    } else if (key === 'cancelTransfer') send({ type: 'cancelTransfer', transfer: +arg });
     else if (key === 'resource' && isGood(arg)) this.inspect(arg);
     else if (key === 'resources') {
       this.opened = false;
@@ -1069,7 +1162,7 @@ export class Bridge {
     else if (key === 'seeMap') this.page = '';
     else if (key === 'menu' || key === 'race' || key === 'alerts') {
       this.panel = key;
-      if (key === 'alerts') this.lastAlert = Math.max(0, ...Object.keys(v.feed).map(Number));
+      if (key === 'alerts') this.alerts.open(v);
     } else if (this.floor) this.trade(key, arg, n);
     else if (key === 'paths') switchPaths();
     else if (key === 'coverage') switchCoverage();
@@ -1133,6 +1226,11 @@ export class Bridge {
     else if (key === 'notice') {
       const a = v.feed[+arg];
       if (!a) return;
+      if (a.order && a.good) {
+        this.enterMarket(a.good, 'orders');
+        this.market.focus = true;
+        return;
+      }
       if (a.ship && v.ships[a.ship]?.own) this.choose(a.ship);
       if (a.module !== undefined && a.ship) this.pick({ kind: 'ship', id: a.ship, module: a.module });
       else if (a.rock) this.pick({ kind: 'site', id: a.rock });
@@ -1261,24 +1359,23 @@ export class Bridge {
             break;
           }
           this.panel = 'transfer';
-          this.haul.station = this.place;
-          if (arg === 'depot') this.haul.peer = 'depot';
+          if (!this.haul.pinned || arg === 'depot') {
+            this.haul = new Haul();
+            this.haul.station = this.place ?? s.near.station ?? this.station;
+          }
           break;
         case 'direction':
           this.haul.receive = arg === 'receive';
+          if (!this.haul.receive) this.haul.pinned = false;
           break;
         case 'cargoItem':
-          this.haul.good = arg as Good;
-          this.haul.n = 1;
+          this.haul.select(arg as Good);
           break;
         case 'maximum':
-          this.haul.n = Math.max(1, this.haul.maximum(v, ship));
+          this.haul.edit(this.haul.maximum(v, ship));
           break;
         case 'sendTransfer':
-          send(this.haul.command(ship));
-          break;
-        case 'cancelTransfer':
-          send({ type: 'cancelTransfer', transfer: +arg });
+          send(this.haul.command(ship, v), () => { this.haul.pinned = false; });
           break;
         case 'person':
           this.person = +arg;
@@ -1453,7 +1550,7 @@ export class Bridge {
               button(
                 'notice:' + key,
                 displayTime(n.tick) + ' · ' + noticeText(n, v),
-                n.urgent ? 'alert' : undefined,
+                n.order ? 'trade' : n.urgent ? 'alert' : undefined,
                 'plain',
               ),
             )
@@ -1467,10 +1564,10 @@ export class Bridge {
         title: 'Depot account',
         body: `
       <b>${fmt(this.cash)} cr free · ${fmt(v.me.cashHeld / CREDIT)} reserved</b>
-      <p>${usedDepot(d) - d.incoming}/${d.capacity} stored${many ? ' at both depots together' : ''} · ${d.incoming} incoming</p>${
+      <p>${fmt(usedDepot(d) - d.incoming)}/${fmt(d.capacity)} stored${many ? ' at both depots together' : ''} · ${fmt(d.incoming)} incoming</p>${
         many ? depots.map((one, i) => `<h3>${stationName(v, i)}</h3>${units(one.stock) ? stocks(one.stock) : '<small>Nothing there.</small>'}`).join('') : stocks(here.stock)
       }
-      ${onTheWay(v)}${orders(v)}
+      ${button('market:orders', 'My orders', 'trade')}
       ${d.expansion ? button('expandDepot', 'Add ' + d.expansion.adds + ' capacity · ' + contents(d.expansion.cost) + (many ? ' from ' + stationName(v, this.payer) : '')) : ''}`,
       };
     }
@@ -1614,7 +1711,7 @@ export class Bridge {
         };
       }
       case 'transfer':
-        return { title: 'Transfer', body: this.haul.html(v, id, s), foot: this.haul.foot(v, id, s) };
+        return { title: 'Transfer', wide: true, body: this.haul.html(v, id, s), foot: this.haul.foot(v, id, s) };
       case 'route':
         return {
           title: 'Flight orders',
@@ -1664,7 +1761,7 @@ export class Bridge {
           title: stationName(v, station),
           body: `<div class="row"><b>${s.near.station === station ? 'Within bot range' : cells(distance(s, v.map.stations[station])) + ' away'}</b>${market}</div>
         ${v.colony ? button('transfer:passengers', 'Passengers · ' + (v.colony.waiting[station]?.count ?? 0) + ' waiting', 'people') : ''}
-        <p>${usedDepot(d) - d.incoming}/${d.capacity} units${many ? ' at both depots together' : ''} · ${d.incoming} incoming</p>${onTheWay(v, station)}${stocks(here.stock)}`,
+        <p>${fmt(usedDepot(d) - d.incoming)}/${fmt(d.capacity)} units${many ? ' at both depots together' : ''} · ${fmt(d.incoming)} incoming</p>${onTheWay(v, station)}${stocks(here.stock)}`,
           // Only what helps from here stands out.
           foot:
             button('approach', 'Approach', 'move', s.near.station === station ? '' : 'go', !ready(s)) +
@@ -1693,7 +1790,7 @@ export class Bridge {
     const v = this.view,
       corp = v.corps[v.seat],
       n = PROJECT.filter((t) => corp.project[t].running).length;
-    const count = Object.entries(v.feed).filter(([k, a]) => +k > this.lastAlert && a.urgent).length;
+    const count = this.alerts.count(v);
     const { pause, phase } = this.session;
     const menu =
       tool('menu', 'Menu', 'menu', 'plain') +
@@ -1774,6 +1871,7 @@ export class Bridge {
     // Without the bar the map has the whole height.
     this.query('.console').classList.toggle('slim', this.collapsed && !this.moving && !this.attacking && !positioning && !editing && !open);
     if (editing) e.refresh(this.view, this.busy);
+    else if (open === 'bulk' && this.bulk) paint(floor, this.bulk.html(v, this.busy));
     else if (open)
       // Lessons are about the ship. The market comes with a real match.
       paint(
@@ -1782,8 +1880,8 @@ export class Bridge {
           (open === 'transfer' && s && this.transfer
             ? this.transfer.html(v, s, this.busy)
             : open === 'market'
-            ? m.html(instruments(v), this.cash, this.free, onTheWay(v) + orders(v, !e && !!s), this.busy, this.stops)
-            : inventory(v, this.resource, { craft: this.craft, opened: this.opened, from: s, map: !e, station: this.exchangeStation })),
+            ? m.html(instruments(v), this.cash, this.free, m.tab === 'orders' ? onTheWay(v) + orders(v, !e && !!s) : '', this.busy, this.stops)
+            : inventory(v, this.resource, { craft: this.craft, opened: this.opened, from: s, map: !e, station: this.exchangeStation }, this.valuation, this.resourceFilter)),
       );
     else {
       paint(this.query('.hud'), this.hud(s));

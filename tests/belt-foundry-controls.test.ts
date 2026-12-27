@@ -95,10 +95,10 @@ it('sends physical transfers in both directions, never an automatic balancing ru
   h.peer = 4;
   h.good = 'steel';
   h.n = 5;
-  expect(parseCommand(h.command(1))).toEqual({ type: 'transfer', from: 1, to: 4, goods: { steel: 5 } });
+  expect(parseCommand(h.command(1, sample))).toEqual({ type: 'transfer', from: 1, to: 4, goods: { steel: 5 } });
   h.receive = true;
   h.peer = 'depot';
-  expect(parseCommand(h.command(1))).toEqual({ type: 'transfer', from: 'depot', to: 1, goods: { steel: 5 } });
+  expect(parseCommand(h.command(1, sample))).toEqual({ type: 'pickup', station: 0, ship: 1, good: 'steel', qty: 5 });
 });
 it('computes transferable units from permitted stacks including space already promised to bots', () => {
   const { v, s } = combat();

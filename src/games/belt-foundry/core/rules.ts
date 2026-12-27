@@ -95,7 +95,8 @@ export const FOG_TILE = 50 * CELL;
 
 // Exchange
 export const START_CASH = 600 * CREDIT;
-export const DEPOT_CAPACITY = 400;
+/** One allowance per corporation, shared across all exchange stations, including goods on the way. */
+export const DEPOT_CAPACITY = 2000;
 /** Aboard every starting ship. Enough for a first fabricator without buying anything, and the steel for a Fabricator II. */
 export const START_CARGO: Stock = { steel: 80, wire: 20, polymer: 10, wafer: 8 };
 /** The practice game: its safe zone is small, and the target waits outside it. */
@@ -103,11 +104,6 @@ export const PRACTICE_ZONE = 40 * CELL;
 export const PRACTICE_RANGE = 85 * CELL;
 /** The same for the lesson: a drill, a Fabricator I and some corridor to reach it. */
 export const PRACTICE_CARGO: Stock = { steel: 48, wire: 20 };
-export const EXPANSIONS: readonly { cost: Stock; adds: number }[] = [
-  { cost: { steel: 20, polymer: 8 }, adds: 200 },
-  { cost: { steel: 40, truss: 8 }, adds: 400 },
-  { cost: { steel: 60, truss: 16, control: 6 }, adds: 800 },
-];
 
 // Rocks. Radius in cells, share of ore cells, and what the ore is.
 export interface HomeRock {

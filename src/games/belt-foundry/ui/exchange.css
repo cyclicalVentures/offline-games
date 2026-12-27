@@ -70,13 +70,33 @@
   grid-template-columns: 1fr 1fr;
   gap: 16px;
 }
-.bf .level {
-  height: clamp(26px, 5dvh, 38px);
+.bf .console .depth .level {
+  min-height: 44px;
+  width: 100%;
+  justify-content: space-between;
+  background: transparent;
+  border-color: transparent;
   position: relative;
-  padding-inline: 4px;
+  padding: 4px;
   margin-top: 3px;
 }
+.bf .console .quantities button {
+  flex: 1;
+  padding-inline: 4px;
+}
+.bf .quantities button:last-child {
+  flex: 1.7;
+}
+.bf .market-order details small {
+  display: block;
+}
+.bf .market-order summary {
+  cursor: pointer;
+  padding-block: 12px;
+  color: var(--mint);
+}
 .bf .level i {
+  pointer-events: none;
   background: currentColor;
   opacity: 0.14;
   position: absolute;
@@ -228,7 +248,6 @@
   }
   .bf .depth .level {
     margin-top: 1px;
-    height: clamp(21px, 6dvh, 27px);
     font-size: var(--size-body);
   }
   .bf .depth .row:first-child {
@@ -269,9 +288,6 @@
   }
   .bf .detail:not(.trading .detail) .trade-head small {
     display: none;
-  }
-  .bf .depth .level {
-    height: 22px;
   }
 }
 .bf .more-depth {
@@ -327,4 +343,96 @@
 }
 .bf .deal .row {
   min-height: 26px;
+}
+
+/* The order stays at thumb height. The source and the pricing terms scroll together on short phones. */
+.bf .sell-quote {
+  flex-direction: column;
+  gap: 1px;
+  padding-block: 3px;
+}
+.bf .sale-stock {
+  display: grid;
+  gap: 4px;
+  padding-block: 6px;
+  border-top: 1px solid var(--edge);
+  font-size: var(--size-meta);
+  font-variant-numeric: tabular-nums;
+}
+.bf .sale-stock b {
+  color: var(--gold);
+}
+.bf .sale-progress p {
+  margin: 4px 0;
+}
+.bf .haul-way .tabs {
+  flex: 1;
+}
+.bf .haul-way button {
+  padding-inline: 7px;
+}
+.bf .unload {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  width: min(100%, 880px);
+  margin: auto;
+  height: 100%;
+  min-height: 0;
+  padding: 4px var(--rightPad) var(--bottomPad) var(--leftPad);
+}
+.bf .unload .scroll {
+  padding: 6px;
+  background: #0b1930;
+}
+.bf .unload-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(164px, 28vw, 218px);
+  gap: 9px;
+  align-items: center;
+  min-height: 53px;
+  border-bottom: 1px solid var(--edge);
+}
+.bf .unload-row > button {
+  text-align: left;
+  justify-content: flex-start;
+  padding-inline: 7px;
+}
+.bf .unload-row > button > small {
+  margin-left: auto;
+  text-align: right;
+}
+.bf .unload-row i {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--sub);
+  border-radius: 5px;
+}
+.bf .unload-row > span {
+  text-align: center;
+  color: var(--sub);
+}
+.bf .unload-row .step {
+  width: 100%;
+}
+.bf .unload-action {
+  padding-top: 5px;
+}
+.bf .unload-action small,
+.bf .unload-row span small {
+  display: block;
+}
+.bf .unload-action button {
+  min-width: 42%;
+}
+@media (max-width: 640px) {
+  .bf .trading-floor:has(.unload) header h2 {
+    font-size: var(--size-body);
+  }
+  .bf .unload-row > button {
+    font-size: var(--size-meta);
+    gap: 5px;
+  }
 }
