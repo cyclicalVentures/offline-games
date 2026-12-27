@@ -81,7 +81,7 @@ function act(state: State, corp: Corp, bot: Bot) {
     }
     return;
   }
-  if ((job.step === 'loading' || job.step === 'working') && inLine(state, bot)) return;
+  if ((job.step === 'loading' || job.step === 'working') && inLine(state, corp, bot)) return;
   if (job.step === 'loading') {
     if (!load(state, corp, bot, job)) {
       // Somebody else took the last of it.

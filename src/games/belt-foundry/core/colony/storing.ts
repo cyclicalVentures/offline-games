@@ -1,6 +1,6 @@
 import { LIFT_SPOTS, TICK_RATE, levelOf, spotIn, type Cell, type Command, type Tick } from '../../shared';
 import { defOf, draw, hullOf, partOf } from '../hull';
-import { find, footing, goTo } from '../moves';
+import { find, goTo } from '../moves';
 import type { Answer } from '../orders';
 import { slotFor } from '../store';
 import type { Bot, Corp, Hull, Part, Spot, State } from '../state';
@@ -41,18 +41,10 @@ export function lineAt(state: State, corp: Corp, part: Part): { until: Tick; wai
   if (!part.lift || part.lift <= state.tick) return null;
   return { until: part.lift, waiting: riders(state, corp, part).filter((b) => b.act!.start > state.tick).length };
 }
-/** Where the next one in line stands. The place at the lift stays free as long as somebody rides. */
-export function lineSpot(state: State, corp: Corp, { part }: Shelves, bot: Bot): Cell {
-  const spots = LIFT_SPOTS.map((spot) => spotIn(part, spot));
-  const line = riders(state, corp, part).filter((b) => b !== bot);
-  if (!line.length) return spots[0];
-  const near = (spot: Cell) =>
-    line.some((b) => {
-      const at = footing(b);
-      return b.at.on === 'hull' && at && Math.abs(at.x - spot.x) < 0.1 && Math.abs(at.y - spot.y) < 0.1;
-    });
-  return spots.find((spot, i) => i && !near(spot)) ?? spots[spots.length - 1];
-}
+const placeInLine = (part: Part, nth: number): Cell => spotIn(part, LIFT_SPOTS[Math.min(nth, LIFT_SPOTS.length - 1)]);
+/** Where a bot that comes now stands: behind everybody who is there already. The first place is that of the one that rides. */
+export const lineSpot = (state: State, corp: Corp, { part }: Shelves, bot: Bot) =>
+  placeInLine(part, riders(state, corp, part).filter((b) => b !== bot).length);
 
 /**
  * Puts a bot that has come to such a room in line for the lift, behind everybody who came before it. It takes its goods, or
@@ -71,12 +63,18 @@ export function queueUp(state: State, corp: Corp, bot: Bot, at: Spot, shelves: S
   bot.due = start > state.tick ? start : part.lift;
   return true;
 }
-/** True while a bot in such a room still waits for its turn or rides. Steps up to the lift when its turn comes. */
-export function inLine(state: State, bot: Bot): boolean {
+/** True while a bot in such a room still waits for its turn or rides. When its turn comes, everybody moves up by one. */
+export function inLine(state: State, corp: Corp, bot: Bot): boolean {
   const act = handling(state, bot);
   const shelves = act && liftAt(state, act.at);
   if (!shelves) return false;
-  if (act.start <= state.tick) goTo(state, bot, act.at, spotIn(shelves.part, LIFT_SPOTS[0]));
   bot.due = act.start > state.tick ? act.start : act.end;
+  if (act.start > state.tick) return true;
+  const line = riders(state, corp, shelves.part).sort((a, b) => a.act!.start - b.act!.start);
+  line.forEach((next, nth) => {
+    const { due } = next;
+    goTo(state, next, act.at, placeInLine(shelves.part, nth));
+    next.due = due;
+  });
   return true;
 }
