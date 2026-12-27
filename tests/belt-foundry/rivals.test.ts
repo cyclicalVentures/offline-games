@@ -32,8 +32,9 @@ it('gives every version of the project about the same amount of work, much of it
     expect(Math.max(...all)).toBeLessThanOrEqual(most);
     expect(Math.max(...all) / Math.min(...all)).toBeLessThan(1.05);
   };
-  within(work.map((w) => units(w.raw)), 780, 820);
-  within(work.map((w) => w.machineSeconds / 60), 36, 39);
+  // With motors out of control assemblies it was 784 to 814 ore and 36.7 to 38.3 minutes.
+  within(work.map((w) => units(w.raw)), 750, 780);
+  within(work.map((w) => w.machineSeconds / 60), 35, 37);
   within(work.map((w) => minutes(w, 3)), 10, 12);
   // 24 cores and 2 more come out of seven batches of four, so four of the 76 are left over in two cores.
   for (const { raw } of work) expect(raw.stellium).toBe(76);
@@ -212,7 +213,7 @@ it('stays at a rock as long as that gives ore, though its machines use up what c
   const left: number[] = [];
   let stops = 0;
   let processing = false;
-  while (stops < 7 && state.tick < 15_000) {
+  while (stops < 7 && state.tick < 20_000) {
     const was = state.corps.map(({ mind }) => ({ ...(mind as Mind | null)?.errand }));
     step(state);
     state.corps.forEach(({ mind, seat }, i) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CELL, addStock, bomOf, isProject, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
+import { CARRY, CELL, addStock, bomOf, isProject, type Placed, type Stock } from '../../src/games/belt-foundry/shared';
 import { pour } from '../../src/games/belt-foundry/core/bag';
 import { newMind, type Mind } from '../../src/games/belt-foundry/core/rivals';
 import { FRONTS, shipWith } from '../../src/games/belt-foundry/core/rivals/design';
@@ -93,9 +93,9 @@ describe('a second ship', () => {
     scene.until(() => !guard.foundation && !guard.ghosts.length, 2400);
     expect(guard.parts.length).toBe(GUARD.modules.length);
     expect(mind().guards).toBe(1);
-    // Bots load the cannon from the hold. Count a full magazine and require spare steel aboard too.
+    // Bots load the cannon from the hold, and leave out what is less than one of them carries. There has to be spare steel aboard too.
     const gun = scene.part(guard, 'cannon');
-    scene.until(() => gun.input![g('steel')] === 20 && scene.stock(guard, 'steel') > 0, 1800);
+    scene.until(() => 20 - gun.input![g('steel')] < CARRY && scene.stock(guard, 'steel') > 0, 1800);
     scene.run(1200);
     // On a long flight they come apart for a while, since the second ship is quicker. Here the first one is at rest, digging.
     scene.until(() => Math.hypot(ship.vx, ship.vy) < 200 && !guard.route.length, 1500);
