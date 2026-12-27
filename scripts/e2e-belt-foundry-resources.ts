@@ -169,7 +169,9 @@ try {
     await key('exchange:control');
     assert.equal(await title(), GOOD_INFO.control.name);
     const book = await p.evaluate(() => window.watchBelt.view.market.control);
-    assert.match(await text('.book-title + .depth'), new RegExp(`Bids (${book.depth.bids.join('|')}) units.*Asks (${book.depth.asks.join('|')}) units`));
+    // Of both depots together.
+    const total = (list: number[]) => list.reduce((a, b) => a + b, 0);
+    assert.match(await text('.book-title + .depth'), new RegExp(`Bids ${total(book.depth.bids)} units.*Asks ${total(book.depth.asks)} units`));
     await look('book', 'side:buy');
     await key('floor:inventory');
     assert.equal(await title(), GOOD_INFO.control.name);

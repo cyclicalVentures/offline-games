@@ -301,11 +301,11 @@ async function trade() {
   });
   await Promise.all([
     guest.waitForFunction(
-      (tick) => {
+      ([tick, there]) => {
         const v = window.bfProbe.current();
-        return v.depot === 7 && v.trade?.tick === tick && v.volume === 7;
+        return v.depot === there && v.trade?.tick === tick && v.volume === 7;
       },
-      receipt.tick,
+      [receipt.tick, 7 - expected.apart] as const,
       { timeout: 10000 },
     ),
     host.waitForFunction(
@@ -356,9 +356,12 @@ async function trade() {
   assert.deepEqual([last.cash, last.depot, last.asks, last.volume], [before.cash, 0, before.asks, 0]);
   assert.deepEqual(
     [first.cash, first.escrow, first.depot, first.inventory, first.hands, first.trade?.tick, first.inRange],
-    [before.cash - expected.cash, 0, 7, before.inventory, 0, receipt.tick, false],
+    [before.cash - expected.cash, 0, 7 - expected.apart, before.inventory, 0, receipt.tick, false],
   );
-  assert.equal(first.book.depth.asks[0], before.book.depth.asks[0] - 7);
+  const offered = ({ book }: typeof first) => book.depth.asks.reduce((a, b) => a + b, 0);
+  assert.equal(offered(first), offered(before) - 7);
+  // What lay at the other depot comes with a freighter.
+  await guest.waitForFunction(() => window.bfProbe.current().depot === 7, undefined, { timeout: 90000 });
   await guest.locator('[data-do^="pickup:iron:"]').first().tap();
   assert.equal(await guest.locator('[name=amount]').inputValue(), '7');
   assert(await button(guest, 'sendTransfer').isDisabled());

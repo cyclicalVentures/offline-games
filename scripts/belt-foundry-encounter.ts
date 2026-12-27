@@ -54,6 +54,8 @@ export async function encounter(
     await guest.waitForFunction((n) => window.watchBelt.view.market.motor.depth.asks[0] >= n, cost.motor!);
     await ticket(cost.motor!, 'motor', 250);
     await key('submit');
+    // A freighter brings those from the other depot.
+    await guest.waitForFunction((n) => window.watchBelt.view.me.depot.stations.some(({ stock }) => (stock.motor ?? 0) >= n), cost.motor!, { timeout: 90000 });
     // One button for each station that has some.
     await guest.locator('[data-do^="pickup:motor:"]').first().tap();
     await action(guest, 'sendTransfer').and(guest.locator(':enabled')).waitFor({ timeout: 145000 });

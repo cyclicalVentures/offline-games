@@ -42,7 +42,7 @@ async function acquire(needed: Stock) {
     await key('review');
     await key('submit');
     await p
-      .waitForFunction(({ good, n }) => window.watchBelt.view.me.depot.stations[0].stock[good] === n, { good, n })
+      .waitForFunction(({ good, n }) => window.watchBelt.view.me.depot.stations[0].stock[good] === n, { good, n }, { timeout: 90000 })
       .catch(async (e) => {
         const left = await p.evaluate((g) => ({ got: window.watchBelt.view.me.depot.stations[0].stock[g], cash: window.watchBelt.view.me.cash, orders: window.watchBelt.view.me.orders }), good);
         throw Error(`Wanted ${n} ${good}: ${JSON.stringify(left)}`, { cause: e });
