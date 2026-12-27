@@ -183,6 +183,7 @@ sale it is no different (seed 1: nobody arrived). The lane of the rivals is look
 
 ## Not known yet
 
+- What makes parts pay. What was tried is in `colony-trade-balance.md`: a Fabricator II does not win back what it costs in 50 minutes.
 - What a company earns with a liner over several trips in the real game, with others who compete.
 - Whether players bring enough food and water. The price is there, but nobody has shown a colony that lives well with more than 20 settlers in a real match.
 - What any trip takes and earns with thrusters that only push away from their nozzle, and how many bots a liner of 20 people needs then.
