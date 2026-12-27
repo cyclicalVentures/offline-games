@@ -1,12 +1,12 @@
 import { expect, it, vi } from 'vitest';
-import { BLUEPRINTS, GOODS, GOOD_INFO, MADE, RECIPES, STARTER, inspect, projectWork, units, type DesignPart, type OwnShipView, type Placed } from '../../src/games/belt-foundry/shared';
+import { BLUEPRINTS, GOODS, GOOD_INFO, MADE, RECIPES, STARTER, bomOf, expand, inspect, projectWork, units, type DesignPart, type OwnShipView, type Placed } from '../../src/games/belt-foundry/shared';
 import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import { cancelOrder } from '../../src/games/belt-foundry/core/market';
 import { perform } from '../../src/games/belt-foundry/core/orders';
-import { decide, newMind } from '../../src/games/belt-foundry/core/rivals';
+import { decide, newMind, type Mind } from '../../src/games/belt-foundry/core/rivals';
 import * as first from '../../src/games/belt-foundry/core/rivals/first';
-import { FRONTS } from '../../src/games/belt-foundry/core/rivals/design';
+import { FRONTS, oreIn } from '../../src/games/belt-foundry/core/rivals/design';
 import { fit, planFor, shipAfter, withStep } from '../../src/games/belt-foundry/core/rivals/growth';
 import { GUARD } from '../../src/games/belt-foundry/core/rivals/guard';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
@@ -197,4 +197,31 @@ it('sells what it does not need yet when somebody pays well for it, and buys wit
   expect(tally.peers.units).toBeGreaterThan(20);
   expect(tally.bought.reduce((n, k) => n + k, 0)).toBeGreaterThan(8);
   expect(problems(state)).toEqual([]);
+});
+
+it('stays at a rock as long as that gives ore, though its machines use up what comes in', () => {
+  const state = race(13002);
+  const left: number[] = [];
+  let stops = 0;
+  while (state.tick < 6600) {
+    const was = state.corps.map(({ mind }) => ({ ...(mind as Mind | null)?.errand }));
+    step(state);
+    state.corps.forEach(({ mind, seat }, i) => {
+      const { errand, skip, feuds } = mind as Mind;
+      if (was[i].kind !== 'mine' || errand.since === was[i].since || Object.keys(feuds).length) return;
+      stops++;
+      // It keeps away from what it takes for empty or no good.
+      if (skip[was[i].target!] > state.tick) left.push(units(viewFor(state, seat).rocks[was[i].target!]?.stock ?? {}));
+    });
+  }
+  expect(stops).toBeGreaterThan(6);
+  expect(Math.max(0, ...left)).toBeLessThan(100);
+});
+
+it('knows what every room costs in a match of today', () => {
+  const { project } = race(1);
+  for (const type of ['fab1', 'fab2', 'fab3', 'heavyCannon', 'storage'] as const) {
+    const twelve = Object.fromEntries(Object.entries(bomOf(type, project)).map(([good, n]) => [good, n * 12]));
+    expect(oreIn(type), type).toBe(units(expand(twelve).raw) / 12);
+  }
 });

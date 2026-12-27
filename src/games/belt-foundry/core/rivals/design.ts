@@ -1,4 +1,4 @@
-import { expand, bomOf, units, type Good, type ModuleType, type Placed } from '../../shared';
+import { PRICES, expand, bomOf, units, type Good, type ModuleType, type Placed } from '../../shared';
 import { GROWTH, SECOND_GUN, WORKS, down, planFor, put, shipAfter, type Step } from './growth';
 
 /**
@@ -49,7 +49,7 @@ export const shipWith = (front: number): Placed[] => {
 const ORE = new Map<ModuleType, number>();
 export function oreIn(type: ModuleType): number {
   if (!ORE.has(type)) {
-    const bill = bomOf(type, { bom: { warpCore: {}, manifold: {}, warpGnc: {} } });
+    const bill = bomOf(type, { bom: { warpCore: {}, manifold: {}, warpGnc: {} }, prices: PRICES });
     // Twelve of everything, so that no part of a batch gets lost.
     const many = Object.fromEntries((Object.entries(bill) as [Good, number][]).map(([g, n]) => [g, n * 12]));
     ORE.set(type, units(expand(many, {}).raw) / 12);

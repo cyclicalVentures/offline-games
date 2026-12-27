@@ -1,5 +1,6 @@
 import {
   CELL,
+  MODULES,
   RAW,
   distance,
   expand,
@@ -9,6 +10,7 @@ import {
   units,
   type Command,
   type Good,
+  type ModuleDef,
   type RawGood,
   type RivalShipView,
   type RockView,
@@ -27,6 +29,11 @@ const CUTS = 1.6;
 /** Units its bots fetch from outside in a second, and how far off that still works well. */
 const FETCH = 2.5;
 const NEAR = 30 * CELL;
+/**
+ * Ore that only later steps need counts as much as ore for the present ones, next to four times that for the very next.
+ * That way it stays where there is plenty. This many places in the storage rooms stay free of it.
+ */
+const KEEPS = 6;
 /** Goods that lie for this long are nobody's. What a drill just knocked off is fetched before that. */
 const LIES = 60;
 /** This far it stays away from stronger ships that shoot. */
@@ -168,7 +175,7 @@ const WORK: Branches<Trip> = {
     const list = s.slots <= 1 && units(s.ship.cargo.stock) ? dump(s) : [];
     return list.length ? list : null;
   },
-  mine: ({ mind, view, ship, slots, wants, stock, danger }) => {
+  mine: ({ mind, view, ship, slots, wants, danger }) => {
     const { errand } = mind;
     const { tick } = view;
     if (errand.kind !== 'mine') return null;
@@ -176,9 +183,10 @@ const WORK: Branches<Trip> = {
     const holds = (g: Good) => mind.left[errand.target]?.[g] ?? (rock!.ores.includes(g) ? 1 : 0);
     // A stronger ship that shoots is a reason to leave before the ore is gone.
     const useful = !!rock && !danger.some((d) => far(d, rock) < WIDE) && RAW.some((g) => wants[g] && !mind.refuse.includes(g) && holds(g));
-    // Ore it wants has to come in while it is there. If not, something is wrong with this rock.
-    const ore = RAW.reduce((n, g) => n + (wants[g] || stock[g] > mind.gain.ore ? stock[g] : 0), 0);
-    if (ship.activity !== 'mining' || ore > mind.gain.ore) mind.gain = { ore, tick };
+    // The rock has to get smaller while it is there. If not, something is wrong with it. What is aboard says nothing
+    // about that, for the machines use it up meanwhile.
+    const left = rock?.stock ? units(rock.stock) : 0;
+    if (ship.activity !== 'mining' || !mind.gain.ore || left < mind.gain.ore) mind.gain = { ore: left, tick };
     const idle = tick - mind.gain.tick > 450;
     if (useful && slots > 1 && ship.route.length && !idle) return [];
     if (rock && (!ship.route.length || idle)) mind.skip[errand.target] = tick + 3000;
@@ -306,7 +314,9 @@ function stronger({ view, mind, ship }: Survey): { x: number; y: number }[] {
 }
 
 export function bestRock(s: Survey, fits: (rock: RockView) => boolean = () => true): { rock: number | null; worth: number } {
-  const { view, mind, ship, wants, soon } = s;
+  const { view, mind, ship, wants, soon, whole, slots } = s;
+  /** Units of ore for later that there is room for. */
+  const room = Math.max(0, slots - KEEPS) * (MODULES.storage as ModuleDef).storage!.size;
   const threats = stronger(s);
   let best: number | null = null,
     most = 0;
@@ -317,7 +327,8 @@ export function bestRock(s: Survey, fits: (rock: RockView) => boolean = () => tr
     const solid = rock.cells.reduce((sum, row) => sum + row.replace(/\./g, '').length, 0);
     const inside = rock.stock ?? mind.left[id];
     let value = 0,
-      amount = 0;
+      amount = 0,
+      later = 0;
     for (const g of rock.ores) {
       const there = inside ? (inside[g] ?? 0) : (solid * 1.8) / rock.ores.length;
       // Its storage rooms would not take it in.
@@ -325,7 +336,11 @@ export function bestRock(s: Survey, fits: (rock: RockView) => boolean = () => tr
       const take = Math.min(there, wants[g] ?? 0);
       amount += take;
       value += take + 3 * Math.min(there, soon[g] ?? 0);
+      later += Math.max(0, Math.min(there, whole[g] ?? 0) - take);
     }
+    later = Math.min(later, room);
+    amount += later;
+    value += later;
     if (!value) continue;
     const trip = flightTime(ship.handling, far(ship, rock)) ?? 1e4;
     const { quasar } = view.map;
