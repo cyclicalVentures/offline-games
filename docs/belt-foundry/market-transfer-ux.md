@@ -58,7 +58,7 @@ Each player has **2,000 spaces shared across exchange depots**. The goods stay a
 
 This is the full allowance from the start. The old 400, 600, 1,000 and 1,800 unit tiers rise to 2,000 without charging or refunding materials. Old expansion requests cannot add another tier. Neutral market makers, firms, institutions and the settlement keep their own capacities. The save upgrade preserves the stock, order holds, outstanding freight, credits and ledger of the saved checkpoint.
 
-This branch uses command contract 18 and save rules 15.32. Older hosts cannot safely handle the new transfer holds. Once saved by this build, a match requires a compatible build. The existing recovery rule for a changed rules version still applies. An interrupted old game with a journal after its last full checkpoint resumes from that checkpoint. Save and close normally before changing builds.
+This branch uses command contract 18 and save rules 15.33. Older hosts cannot safely handle the new transfer holds. Once saved by this build, a match requires a compatible build. The existing recovery rule for a changed rules version still applies. An interrupted old game with a journal after its last full checkpoint resumes from that checkpoint. Save and close normally before changing builds.
 
 ## Buy & load proposal only
 
