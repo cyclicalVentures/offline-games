@@ -36,7 +36,7 @@ import { changeSeconds, changingUntil } from './changeover';
 import { countdown } from './freight';
 import { hopeOf, type Hope } from './signs';
 import { contents, displayTime, moduleText, words } from './presentation';
-import { advanced, tabs, meter } from './widgets';
+import { advanced, tabs, meter, quantityField } from './widgets';
 import { pick, type Option } from './picker';
 import { facts } from './editor';
 import { recipesIn } from './goods';
@@ -196,7 +196,7 @@ function stopAt(f: NonNullable<OwnModuleView['fab']>, limit: number | null | und
   if (!g) return '';
   const target = limit === undefined ? f.limit : limit;
   return `<label class="stack">${target === null ? 'No stock limit · ' + GOOD_INFO[g].name : 'Stop producing when ship has ' + (Number.isInteger(target) ? target : '…') + ' ' + GOOD_INFO[g].name.toLowerCase()}
-      <input name="limit" type="number" min="1" max="100000" inputmode="numeric" placeholder="Unlimited" value="${target ?? ''}"></label>
+      ${quantityField('limit', 'Stock target', target ?? '', 1, 100000)}</label>
     <div class="actions">${button('limit', 'Set target', undefined, 'go', !Number.isInteger(target) || !target || target < 1 || target > 100000)}${button('unlimited', 'Unlimited', undefined, f.limit === null ? 'active' : '')}</div>`;
 }
 

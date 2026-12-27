@@ -148,28 +148,70 @@
     padding-inline: var(--leftPad) var(--rightPad);
   }
 }
-.bf button.field-label {
-  padding-inline: 2px;
+.bf .console input[readonly][data-do] {
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
   color: var(--sky);
-  text-align: left;
+}
+.bf .number-pad {
+  background: var(--deep);
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  width: min(440px, 100% - var(--leftPad) - var(--rightPad));
+  max-width: none;
+  max-height: calc(100dvh - var(--bottomPad) - env(safe-area-inset-top));
+  color: inherit;
+  padding: 8px;
+  gap: 6px;
+}
+.bf .number-pad[open] {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+.bf .number-pad[open]:has(.presets) {
+  grid-template-columns: 4fr 1fr;
+}
+.bf .number-pad::backdrop {
+  background: #030d20cc;
+}
+.bf .number-pad header {
+  display: flex;
+  gap: 8px;
+  padding-left: 6px;
+  align-items: center;
+  grid-column: 1 / -1;
+}
+.bf .number-pad header b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bf .number-pad output {
+  margin-left: auto;
+  flex: none;
+  color: var(--gold);
+  font: 600 var(--size-heading) var(--mono);
+}
+.bf .number-grid,
+.bf .number-pad .presets {
+  display: grid;
+  gap: 4px;
 }
 .bf .number-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr) 1.35fr;
-  grid-auto-rows: minmax(44px, 1fr);
-  gap: 5px;
-  flex: 1;
+  grid-template-columns: repeat(3, 1fr) minmax(88px, 1.35fr);
+  grid-auto-rows: clamp(44px, 13dvh, 64px);
 }
-.bf .number-grid button {
-  font-size: var(--size-section);
-  padding: 3px;
+.bf .number-pad button {
+  padding: 2px;
+}
+.bf .number-pad .presets button {
+  color: var(--sky);
+  background: var(--ink);
 }
 .bf .number-grid [data-do='acceptDigits'] {
   grid-row: span 2;
   flex-direction: column;
-}
-.bf .sheet output {
-  font-size: var(--size-heading);
 }
 /* A trade takes the whole phone. The estimate stays beside the editable fields. */
 .bf .trade-options,

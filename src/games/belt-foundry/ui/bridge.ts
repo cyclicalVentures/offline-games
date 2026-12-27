@@ -32,7 +32,9 @@ import {
 } from '../shared';
 import { button, esc, fmt, icon, tool } from './icons';
 import { TransferPlan } from './expedition/transfer';
-import { directTrip } from './expedition/offers';
+import { inspectHull } from './final-ship';
+import { numberPad } from './number-pad';
+import { directTrip, settlement } from './expedition/offers';
 import { Unload } from './unload';
 import { outside, passengerHud, passengerSheet } from './expedition/passengers';
 import { deadline, guide } from './expedition/guide';
@@ -97,8 +99,9 @@ export class Bridge {
   private positioning = false;
   private market = new Exchange();
   private valuation = new Liquidation();
-  /** The Resources page over the map or the builder, and which half of it is open. */
-  private floor: '' | 'inventory' | 'transfer' | 'market' | 'bulk' = '';
+  private refreshPad?: () => void;
+  /** The selected Resources page above the map or builder. */
+  private floor: '' | 'inventory' | 'transfer' | 'market' | 'colony' | 'bulk' = '';
   private bulk?: Unload;
   private transfer?: TransferPlan;
   /** The page about the end of the match that is open over everything else. */
@@ -279,6 +282,7 @@ export class Bridge {
         const b = (e.target as Element).closest<HTMLElement>('[data-do]');
         if (!b || b.closest(':disabled,[inert]')) return;
         if (b.hasAttribute('data-part') && (e as MouseEvent).detail > 0) return;
+        if (b instanceof HTMLInputElement && b.readOnly) b.blur();
         if (!this.panel) {
           this.original = b;
           this.query('.toast').textContent = '';
@@ -315,6 +319,13 @@ export class Bridge {
     window.addEventListener(
       'keydown',
       (e) => {
+        if (e.target instanceof HTMLInputElement && e.target.readOnly && e.target.dataset.do &&
+          (e.key === ' ' || e.key === 'Enter' || /^[0-9]$/.test(e.key))) {
+          e.preventDefault();
+          this.run(e.target.dataset.do);
+          if (/^[0-9]$/.test(e.key)) this.query<HTMLButtonElement>(`.number-pad [data-do="digit:${e.key}"]`)?.click();
+          return;
+        }
         if (
           signal.aborted ||
           e.defaultPrevented ||
@@ -490,9 +501,11 @@ export class Bridge {
       }
       this.panel = '';
       this.floor = '';
+      this.query<HTMLDialogElement>('.number-pad')?.close();
       this.page = 'overall';
       this.ended = true;
     } else if (!v.result && this.ended) {
+      this.query<HTMLDialogElement>('.final-ship')?.close();
       // Only a new host view can reopen the map after an extension.
       this.ended = false;
       this.page = '';
@@ -897,7 +910,7 @@ export class Bridge {
     if (!this.panel) this.original?.focus({ preventScroll: true });
   }
   /** Opens Resources: the inventory, or the market that the depot runs. */
-  private enter(floor: 'inventory' | 'transfer' | 'market' | 'bulk') {
+  private enter(floor: 'inventory' | 'transfer' | 'market' | 'colony' | 'bulk') {
     if (!this.floor) this.under = this.panel;
     this.panel = '';
     this.floor = floor;
@@ -996,7 +1009,15 @@ export class Bridge {
         break;
       case 'floor':
         // The same resource stays in front on both sides, and an order that was begun stays too.
-        if (arg === this.floor) break;
+        if (arg === 'colony' && this.view.colony) {
+          if (this.editor || !this.ship) this.enter('colony');
+          else this.openTransfer('colony', this.view.colony.station);
+          break;
+        }
+        if (arg === this.floor) {
+          if (arg === 'transfer' && this.transfer?.tab === 'colony') this.transferAction('manifest', 'goods');
+          break;
+        }
         if (arg === 'transfer') {
           this.openTransfer('goods', this.floor === 'market' ? m.at ?? this.place : this.place, this.floor === 'market' ? m.selected as Good : this.resource);
         } else if (this.floor === 'transfer' && this.transfer) {
@@ -1071,19 +1092,6 @@ export class Bridge {
             m.tab = 'orders';
           });
         break;
-      case 'digits':
-        m.field = arg as typeof m.field;
-        m.digits = String(m[m.field]);
-        m.replace = true;
-        this.panel = 'digits';
-        break;
-      case 'digit':
-        m.typeDigit(arg);
-        break;
-      case 'acceptDigits':
-        m[m.field] = Number(m.digits);
-        this.panel = '';
-        break;
       case 'cancelOrder':
         void this.send({ type: 'cancelOrder', order: +arg });
         break;
@@ -1142,6 +1150,18 @@ export class Bridge {
         } else this.choose(ship);
       });
       this.render();
+      return;
+    }
+    if (key === 'inspectHull') {
+      if (this.page) inspectHull(this.query('.console'), v, +arg, +n, this.signal);
+      return;
+    }
+    if (key === 'digits') {
+      const input = this.query<HTMLInputElement>(`input[name="${CSS.escape(arg)}"]`);
+      if (input) {
+        const max = arg === 'qty' ? this.market.maximum(this.market.item(instruments(v)), this.cash, this.free, this.stops) : undefined;
+        this.refreshPad = numberPad(input, max);
+      }
       return;
     }
     if (key === 'inc' || key === 'dec') {
@@ -1560,7 +1580,7 @@ export class Bridge {
     this.render();
   }
   private panels(): SheetData | undefined {
-    const { view: v, ship: s, id, session, market: m } = this;
+    const { view: v, ship: s, id, session } = this;
     const { station } = this,
       here = depotAt(v, this.exchangeStation),
       d = v.me.depot,
@@ -1608,8 +1628,6 @@ export class Bridge {
             )
             .join('') || 'No alerts.',
       };
-    if (this.panel === 'digits')
-      return { title: words(m.field), body: `<output>${esc(m.digits)}</output>${m.keypad()}` };
     if (this.panel === 'portfolio') {
       const depots = d.stations.slice(0, count);
       return {
@@ -1939,8 +1957,15 @@ export class Bridge {
       // Lessons are about the ship. The market comes with a real match.
       paint(
         floor,
-        `<header>${button('leaveMarket', e ? 'Builder' : 'Map', 'back')}${v.practice ? '<b>Resources</b>' : tabs('floor', v.colony && s && !e ? { inventory: 'Inventory', transfer: 'Transfer', market: 'Market' } : { inventory: 'Inventory', market: 'Market' }, open)}<span class="grow"></span>${v.practice ? '' : `<span class="funds">${fmt(this.cash)} cr free</span>`}</header>` +
-          (open === 'transfer' && s && this.transfer
+        `<header>${button('leaveMarket', e ? 'Builder' : 'Map', 'back')}${v.practice ? '<b>Resources</b>' : tabs('floor', {
+            inventory: 'Inventory',
+            ...(v.colony && s && !e && { transfer: 'Transfer' }),
+            market: 'Market',
+            ...(v.colony && { colony: 'Colony' }),
+          }, open === 'transfer' && this.transfer?.tab === 'colony' ? 'colony' : open)}<span class="grow"></span>${v.practice ? '' : `<span class="funds">${fmt(this.cash)} cr free</span>`}</header>` +
+          (open === 'colony'
+            ? `<section class="manifest-pane"><div class="scroll stack">${settlement(v, false)}</div></section>`
+            : open === 'transfer' && s && this.transfer
             ? this.transfer.html(v, s, this.busy)
             : open === 'market'
             ? m.html(instruments(v), this.cash, this.free, m.tab === 'orders' ? onTheWay(v) + orders(v, !e && !!s) : '', this.busy, this.stops)
@@ -1982,6 +2007,8 @@ export class Bridge {
     classList.toggle('stocktaking', !!open);
     classList.toggle('steering', (this.moving || this.attacking || positioning) && !data);
     this.picker.render();
+    if (this.query('.number-pad[open]')) this.refreshPad?.();
+    else this.refreshPad = undefined;
     this.state.steady = this.pointing;
     this.state.beside = !!data;
     this.draw();

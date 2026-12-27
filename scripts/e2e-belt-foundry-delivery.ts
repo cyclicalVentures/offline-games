@@ -226,7 +226,7 @@ try {
       assert.equal((await me()).cash, bought.cash);
       console.log(name, 'bought two wire, fetched both with one explicit transfer');
       await key(colony ? 'leaveMarket' : 'close');
-      for (const k of ['resources', 'trade:sell:steel', 'quantity:5']) await key(k);
+      for (const k of ['resources', 'trade:sell:steel', 'digits:qty', 'digit:5', 'acceptDigits']) await key(k);
       assert.equal(await p.locator('[name=qty]').inputValue(), '5');
       await key('quantity:78');
       assert.equal(await p.locator('[name=qty]').inputValue(), '78');

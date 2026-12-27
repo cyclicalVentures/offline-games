@@ -15,7 +15,6 @@ type Tab = 'goods' | 'passengers' | 'colony';
 const range = (near: boolean) => near ? '<small class="mint">In range</small>' : '<small>Out of range</small>';
 const valid = (n: number, cap: number) => Number.isInteger(n) && n > 0 && n <= cap;
 const peopleTabs = { goods: 'Goods', passengers: 'Passengers' };
-const townTabs = { ...peopleTabs, colony: 'Colony' };
 const amount = (n: number, max: number, people = false) => `<div class="line manifest-count">
   ${stepper('transferQty', people ? 'Passengers' : 'Quantity', n, 1, Math.max(1, max))}
   ${button('transferMax', 'Max', undefined, '', !max)}</div>`;
@@ -278,7 +277,7 @@ export class TransferPlan {
 
   html(v: View, s: OwnShipView, busy: boolean) {
     const town = this.station === v.colony!.station;
-    const menu = this.station === undefined ? '' : tabs('manifest', town ? townTabs : peopleTabs, this.tab);
+    const menu = this.station === undefined || this.tab === 'colony' ? '' : tabs('manifest', peopleTabs, this.tab);
     const { body, action } = town && this.tab === 'colony' ? { body: settlement(v), action: '' } :
       this.tab === 'passengers' ? this.people(v, s, town) : this.goods(v, s, town);
     return `<div class="transfer-floor">${this.journey(v, s)}

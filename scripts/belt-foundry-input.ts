@@ -33,6 +33,12 @@ export async function tap(p: Page, key: string, inside = '') {
     console.log('The computer was slow, so that a tap on', key, 'became a long press. Again.');
   }
 }
+export async function enterAmount(p: Page, name: string, value: string) {
+  await tap(p, 'digits:' + name);
+  for (const digit of value) await tap(p, 'digit:' + digit, '.number-pad');
+  await tap(p, 'acceptDigits');
+  assert.equal(await p.locator(`[name="${name}"]:visible`).first().inputValue(), String(Number(value)));
+}
 /** Opens a list (ui/picker.ts) and takes the value, or the one at that place in the list. */
 export async function choose(p: Page, name: string, value: string | number) {
   await tap(p, 'pick:' + name);
@@ -112,7 +118,8 @@ export async function exerciseEditor(p: Page, session: CDPSession) {
   assert.deepEqual(await pieces(p), after);
   await key('undo');
   await row.tap();
-  await key('outGrid');
+  if (await action(p, 'outGrid').isVisible()) await key('outGrid');
+  else await p.keyboard.press('-'); // Zoom buttons collapse on the smallest landscape displays.
   await drag(session, await grid(p, -4, -3), await grid(p, 0, -3));
   assert.deepEqual(await pieces(p), baseline, 'a drag without a rest only moves the view');
   await drag(session, await grid(p, -4, -3), await grid(p, 0, -3), 500);

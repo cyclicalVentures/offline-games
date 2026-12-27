@@ -18,7 +18,11 @@ const sum = (s: Stock) => GOODS.reduce((n, g) => n + (s[g] ?? 0), 0);
 const rooms = (parts: readonly Placed[]) => parts.filter((p) => MODULES[p.type].group !== 'structure').length;
 const plural = (n: number, one: string) => `${fmt(n)} ${one}${n === 1 ? '' : 's'}`;
 
-const hull = (parts: Placed[]) => picture(JSON.stringify(parts), parts, 2.5);
+function hull(seat: Seat, i: number, ship: { parts: Placed[]; name: string }, details = '') {
+  if (!ship.parts.length) return `<small>Layout unavailable</small>${details}`;
+  return `<button data-do="inspectHull:${seat}:${i}" class="${details ? 'ship-card' : 'hull'}" aria-label="View ${esc(ship.name)} full screen">
+    ${picture(JSON.stringify(ship.parts), ship.parts, 2.5)}${icon('focus')}${details}</button>`;
+}
 
 interface Company {
   seat: Seat;
@@ -54,7 +58,7 @@ function card(v: View, c: Company, place: number) {
   const share = (n: number) => `style="flex:${Math.max(0, n)}"`;
   return `<article class="card${c.won ? ' won' : ''}">
     <h3>${c.won ? icon('project') : `<i>${place}</i>`}<span class="cut">${esc(c.name)}</span>${c.own ? '<em>You</em>' : ''}${conceded ? '<em>Conceded</em>' : ''}</h3>
-    ${flagship ? `<div class="hull">${hull(flagship.parts)}</div>` : c.data ? '<div class="hull"><small>No ship left</small></div>' : ''}
+    ${flagship ? hull(c.seat, c.data!.fleet.indexOf(flagship), flagship) : c.data ? '<div class="hull"><small>No ship left</small></div>' : ''}
     ${v.mode === 'colony' ? '' : `<ul class="warp">${PROJECT.map((t) => {
       const p = project[t];
       return `<li class="${p.running ? 'on' : p.built ? 'built' : ''}"><span>${MODULES[t].name}</span><b>${p.running ? 'On' : p.built ? 'Built' : `${p.installed}/${p.needed}`}</b></li>`;
@@ -155,13 +159,13 @@ const fights = (list: Company[]) =>
   ]) + '<p class="note">Damage is the strength that rooms really lost. What a shield stopped is not in it. Damage taken also counts the quasar. Corridors and plating count as damage but not as rooms.</p>';
 function ships(v: View, list: Company[]) {
   return list
-    .map(({ data, name, own }) => {
+    .map(({ data, name, own, seat }) => {
       if (!data) return '';
       const flying = data.fleet.map(
-        (s) => `<li>${hull(s.parts)}<b class="cut">${esc(s.name)}</b><small>${plural(rooms(s.parts), 'room')} · ${s.health}% whole${s.project ? `<br>${s.project} of 3 warp rooms` : ''}</small></li>`,
+        (s, i) => `<li>${hull(seat, i, s, `<b class="cut">${esc(s.name)}</b><small>${plural(rooms(s.parts), 'room')} · ${s.health}% whole${s.project ? `<br>${s.project} of 3 warp rooms` : ''}</small>`)}</li>`,
       );
       const gone = (data.tally?.ships ?? []).map(
-        (s) => `<li class="gone">${hull(s.parts)}<b class="cut">${esc(s.name)}</b><small>Lost at ${displayTime(s.tick)}${s.by === null ? '' : `<br>to ${esc(v.corps[s.by]?.name ?? 'Pirates')}`}</small></li>`,
+        (s, i) => `<li class="gone">${hull(seat, -1 - i, s, `<b class="cut">${esc(s.name)}</b><small>Lost at ${displayTime(s.tick)}${s.by === null ? '' : `<br>to ${esc(v.corps[s.by]?.name ?? 'Pirates')}`}</small>`)}</li>`,
       );
       return `<section><h3>${esc(name)}${own ? '<em>You</em>' : ''}</h3><ul class="fleet">${[...flying, ...gone].join('') || '<li><small>No ship left</small></li>'}</ul>${data.tally ? '' : '<p class="note">Lost ships were not recorded.</p>'}</section>`;
     })

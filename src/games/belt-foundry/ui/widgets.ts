@@ -4,9 +4,12 @@ import { clamp } from './gestures';
 export function meter(n: number, total: number, description: string) {
   return `<div class="meter" role="meter" aria-label="${esc(description)}" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="${total}"><i style="width:${clamp((n / Math.max(1, total)) * 100, 0, 100)}%"></i></div>`;
 }
+export function quantityField(name: string, label: string, value: number | '', min: number, max: number) {
+  return `<input type="number" step="${min === 0.01 ? 0.01 : 1}" inputmode="none" readonly data-do="digits:${name}" aria-haspopup="dialog" placeholder="Unlimited" autocomplete="off" name="${name}" aria-label="${esc(label)}" min="${min}" max="${max}" value="${value}">`;
+}
 export function stepper(name: string, label: string, value: number, min = 1, max = 999999) {
   return `<div class="step">${tool('dec:' + name, 'Decrease ' + label, 'minus', '', value <= min)}
-    <input type="number" step="${min === 0.01 ? 0.01 : 1}" inputmode="${min === 0.01 ? 'decimal' : 'numeric'}" autocomplete="off" name="${name}" aria-label="${esc(label)}" min="${min}" max="${max}" value="${value}">
+    ${quantityField(name, label, value, min, max)}
     ${tool('inc:' + name, 'Increase ' + label, 'plus', '', value >= max)}</div>`;
 }
 export function step(root: HTMLElement, key: string, name: string) {

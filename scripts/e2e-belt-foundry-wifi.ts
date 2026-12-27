@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { chromium, webkit, type Page } from 'playwright-core';
 import { createServer, preview as serveBuild } from 'vite';
 import { viewport, widths } from './belt-foundry-viewport';
-import { choose, observe, reveal } from './belt-foundry-input';
+import { enterAmount, choose, observe, reveal } from './belt-foundry-input';
 import { encounter } from './belt-foundry-encounter';
 import { exchangeCodes } from './wifi-pair';
 import { clock } from '../src/games/belt-foundry/ui/icons';
@@ -200,8 +200,8 @@ async function ticket(qty: number, good = 'iron', budget = 60) {
   await tap(guest, 'good:' + good);
   await button(guest, 'side:buy').filter({ hasText: /[0-9]/ }).waitFor();
   await tap(guest, 'side:buy');
-  await guest.locator('[name=qty]').fill(String(qty));
-  await guest.locator('[name=budget]').fill(String(budget));
+  await enterAmount(guest, 'qty', String(qty));
+  await enterAmount(guest, 'budget', String(budget));
   await button(guest, 'submit').waitFor();
   if (qty === 7) await capture(guest, 'wifi-review');
 }
@@ -646,7 +646,7 @@ async function fabrication() {
     await key('cargo');
     await key('jettison');
     await choose(guest, 'discardKind', 'carbon');
-    await guest.locator('[name=discard]').fill(String(carbon));
+    await enterAmount(guest, 'discard', String(carbon));
     await key('releaseCargo');
     await key('yes');
     await guest.waitForFunction(() => !window.bfProbe.current().inventory.carbon);

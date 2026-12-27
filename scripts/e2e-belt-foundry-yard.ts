@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
 import { film } from './belt-foundry-film';
-import { action, choose, tap } from './belt-foundry-input';
+import { enterAmount, action, choose, tap } from './belt-foundry-input';
 import { site, launch, mode, shot, solo } from './belt-foundry-play';
 
 assert.notEqual(mode, 'contract', 'This run requires a real host.');
@@ -149,7 +149,7 @@ try {
   await choose(p, 'peer', 1);
   await key('direction:receive');
   await key('cargoItem:wafer');
-  await p.locator('[name=amount]').fill('2');
+  await enterAmount(p, 'amount', '2');
   await key('sendTransfer');
   await units('wafer')
     .filter({ hasText: /^2 · 0$/ })

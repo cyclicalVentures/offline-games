@@ -93,36 +93,6 @@ const meanings = {
 };
 export class Exchange {
   selected = 'steel';
-  field: 'qty' | 'price' | 'trigger' | 'budget' = 'qty';
-  digits = '';
-  replace = true;
-  keypad() {
-    const unit = this.field === 'qty';
-    const key = (n: string, label = n, disabled = false) =>
-      button('digit:' + n, label, undefined, '', disabled);
-    const valid = Number(this.digits) > 0;
-    return `<div class="number-grid">
-      ${['7', '8', '9'].map((n) => key(n)).join('')}${key('back', 'Erase')}
-      ${['4', '5', '6'].map((n) => key(n)).join('')}${key('clear', 'Clear')}
-      ${['1', '2', '3'].map((n) => key(n)).join('')}${button('acceptDigits', 'Done', 'check', 'go', !valid)}
-      ${key('.', '.', unit || (!this.replace && this.digits.includes('.')))}${key('0')}${key('00')}
-    </div>`;
-  }
-  typeDigit(digit: string) {
-    let next = this.replace ? '' : this.digits;
-    this.replace = false;
-    if (digit === 'clear') next = '';
-    else if (digit === 'back') next = this.digits.slice(0, -1);
-    else if (/^(?:[0-9]|00|\.)$/.test(digit)) {
-      next = (next + digit).replace(/^0+(?=\d)/, '');
-      if (next.startsWith('.')) next = '0' + next;
-    }
-    if (
-      (this.field === 'qty' ? /^\d{0,6}$/ : /^\d{0,7}(?:\.\d{0,2})?$/).test(next) &&
-      Number(next) <= (this.field === 'qty' ? 100000 : 1000000)
-    )
-      this.digits = next;
-  }
   tab = 'book';
   focus = false;
   buy = true;
@@ -259,7 +229,7 @@ export class Exchange {
   private shortcuts(item: Instrument, cash: number, space: number, stops: readonly Stop[]) {
     const max = this.maximum(item, cash, space, stops);
     if (max < 2) return '';
-    const choices = [5, 10, 50].filter((n) => n < max);
+    const choices = [10, 50, 100].filter((n) => n < max);
     return `<div class="actions quantities">${choices.map((n) => button('quantity:' + n, String(n))).join('')}${button('quantity:' + max, 'Max ' + max)}</div>`;
   }
   command(item: Instrument, stops: readonly Stop[]): Command {
@@ -354,7 +324,7 @@ export class Exchange {
   ticket(item: Instrument, cash: number, space: number, stops: readonly Stop[] = []) {
     const label = this.buy ? 'Buy' : 'Sell';
     const field = (name: string, title: string, value: number) =>
-      `<div class="row">${button('digits:' + name, title, 'keypad', 'plain field-label')}${stepper(name, title, value, name === 'qty' ? 1 : 0.01, name === 'qty' ? 100000 : 1000000)}</div>`;
+      `<div class="row">${'<span>' + title + '</span>'}${stepper(name, title, value, name === 'qty' ? 1 : 0.01, name === 'qty' ? 100000 : 1000000)}</div>`;
     const { p, problem, summary, reserve, stopsAtOwn } = this.preview(item, cash, space, stops);
     const place = this.place(item, stops);
     const where = place && stops.length > 1 ? place.name : 'the depot';

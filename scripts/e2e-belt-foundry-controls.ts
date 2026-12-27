@@ -4,7 +4,7 @@
 import { chromium, webkit, type Page } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { MADE, MODULES, RECIPES, GOOD_INFO, GOODS } from '../src/games/belt-foundry/shared';
-import { action, choose, middle, observe, pieces, reveal, tap } from './belt-foundry-input';
+import { enterAmount, action, choose, middle, observe, pieces, reveal, tap } from './belt-foundry-input';
 import { noNativeWindows, ringed, styled } from './belt-foundry-look';
 import { launch, mode, shot, site, solo } from './belt-foundry-play';
 import { fingers, wait } from './belt-foundry-touch';
@@ -178,7 +178,7 @@ async function play(p: Page, name: string) {
   // A question. The match goes on, and a second look decides.
   const steel = () => p.evaluate(() => window.watchBelt.ship!.cargo.stock.steel ?? 0);
   const had = await steel();
-  await p.locator('[name=discard]').fill('3');
+  await enterAmount(p, 'discard', '3');
   const sheet = p.locator('.ask');
   await press(action(p, 'releaseCargo'));
   await sheet.waitFor();
