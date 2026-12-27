@@ -2,8 +2,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { GOODS, type Good } from '../../../src/games/belt-foundry/shared';
 import { SUPPLY, ahead, usesOf, type Receipt } from '../../../src/games/belt-foundry/core/colony/economy/supply';
 import type { Ladder } from '../../../src/games/belt-foundry/core/rivals/colony/facts';
-import type { Need } from '../../../src/games/belt-foundry/core/rivals/colony/forecast';
+import { newColonyMind } from '../../../src/games/belt-foundry/core/rivals/colony';
+import { ladderAt, later, needOf, type Need } from '../../../src/games/belt-foundry/core/rivals/colony/forecast';
 import { apply, cargoFor, model, options, plan, root, trip } from '../../../src/games/belt-foundry/core/rivals/colony/plan';
+import { read } from '../../../src/games/belt-foundry/core/rivals/colony/read';
+import { colonySurvey } from '../../../src/games/belt-foundry/core/rivals/colony/survey';
+import { viewFor } from '../../../src/games/belt-foundry/core/seat';
+import { colonyMatch } from './fixture';
 import { COLONY, facts } from './rivals-facts';
 
 const on = { ...SUPPLY };
@@ -25,6 +30,12 @@ const far = (() => {
   }
   return y;
 })();
+
+const facts1 = (view: ReturnType<typeof viewFor>) => {
+  const mind = newColonyMind();
+  const s = colonySurvey(view, mind)!;
+  return read(view, mind, s.ship, s, 2000).colony!.needs!;
+};
 
 describe('what is left when a ship arrives', () => {
   it('goes minute by minute, so that what comes late does not hide the time without', () => {
@@ -98,6 +109,51 @@ describe('a rival that thinks of carrying water', () => {
     expect(lands({ others: 3 })).toBeLessThan(lands({}));
     expect(lands({ purse: 20_000 })).toBeLessThan(lands({}) - 50_000);
     expect(lands({ most: 1000 })).toBeLessThanOrEqual(lands({}));
+  });
+  it('makes water of ice on the way when it has a machine, and never more than its ice, its time and its room allow', () => {
+    const ship = { ...base.ship, fabs: [1] as const };
+    const ice = (over: object) => {
+      const f = scene(need(60), []);
+      const m = model({ ...f, ship: { ...f.ship, ...ship }, asks: { ...f.asks, water: [], ice: [[400, 60]] }, ...over });
+      return { m, goods: cargoFor(m, root(m)) };
+    };
+    const { m, goods } = ice({});
+    // Eleven slots of five barrels each, at four barrels for one piece of ice.
+    expect(goods?.ice).toBeGreaterThanOrEqual(12);
+    expect(goods!.ice! * 4).toBeLessThanOrEqual(12 * 5);
+    const there = apply(m, apply(m, root(m), { do: 'load', station: 0, goods: goods! })!, { do: 'land' })!;
+    expect(there.cash).toBeGreaterThan(0);
+    const [left, sold] = [there.have[GOODS.indexOf('ice')], there.landed[W]];
+    expect(sold).toBeLessThanOrEqual((goods!.ice! - left) * 4);
+    // Without a machine ice is of no use to anybody there.
+    expect(ice({ ship: base.ship }).goods).toBeNull();
+  });
+  it('expects the price to go on rising while nobody comes, less so with others about, and not past what the colony can pay', () => {
+    const seen = { people: 14, workers: 14, farms: 4, food: 200, water: 120, makes: false, cash: 5_000_000 };
+    const at = (others: number, minutes: number, cash = seen.cash) => {
+      const what = needOf(W, { ...seen, cash }, 200, [], [], others);
+      return ladderAt(what, [], later(what, what.stock, 0, minutes * 60), minutes * 60)[0]?.[0] ?? 0;
+    };
+    // At ten minutes the store is empty and the price is as high as the colony can go.
+    const rises = [3, 6, 8, 10].map((minutes) => at(0, minutes));
+    rises.forEach((price, i) => i && expect(price).toBeGreaterThan(rises[i - 1]));
+    expect(at(0, 14)).toBeLessThanOrEqual(at(0, 10));
+    expect(at(3, 14)).toBeLessThan(at(0, 14));
+    expect(at(0, 20, 500_000)).toBeLessThan(at(0, 20) / 1.5);
+    // The rule that the colony goes by is the same one, so without it nothing climbs.
+    SUPPLY.holds = false;
+    expect(at(0, 14)).toBeLessThanOrEqual(200 * 4.5);
+  });
+  it('knows no more than the board at the colony shows to everybody', () => {
+    const state = colonyMatch({ seats: 2, humans: 0 });
+    const view = viewFor(state, 0);
+    const read1 = facts1(view);
+    // What the colony remembers about its prices, what it plans and what others have aboard is not in the view, so it changes nothing.
+    state.colony!.town.supply = { [W]: { urgent: 9000, quiet: 30, had: 0, base: 900 } };
+    state.accounts[1].stock[0][W] += 500;
+    expect(facts1(viewFor(state, 0))).toEqual(read1);
+    expect(read1.map(({ stock }) => stock)).toEqual([view.colony!.town.stock.water, view.colony!.town.stock.food]);
+    expect(read1[0].others).toBe(1);
   });
   it('sells each barrel once: a second load gets less for its water', () => {
     const m = model(scene(need(60), []));

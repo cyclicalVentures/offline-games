@@ -171,4 +171,17 @@ export function watch(scarce: Scarce, { stock, use, inbound, had, base, most }: 
   else if (quiet >= HOLD.waits) urgent *= 1 + HOLD.climbs * short;
   return { urgent: Math.round(clamp(urgent, 1, limitOf(slow, most)) * 1000), quiet, had, base: slow };
 }
+/** How urgent it would get, look by look, if nobody brought anything. What others know about it is only what they can see. */
+export function climbing(urgent: number, look: { stock: number; use: Use; base: number; most: number }, looks: number, minutes: number): number[] {
+  const path = [urgent];
+  if (!SUPPLY.holds) return path;
+  let scarce: Scarce = { urgent: urgent * 1000, quiet: urgent > 1 ? HOLD.waits : 0, had: 0, base: look.base };
+  let { stock } = look;
+  for (let i = 0; i < looks; i++) {
+    stock = ahead(stock, look.use, minutes).stock;
+    scarce = watch(scarce, { ...look, stock, inbound: 0, had: 0 }, minutes);
+    path.push(scarce.urgent / 1000);
+  }
+  return path;
+}
 export const scarceOf = ({ supply }: Town, good: number): Scarce => supply?.[good] ?? newScarce(good);

@@ -128,6 +128,17 @@ describe('a colony that nobody brings water', () => {
     expect(reserve(state.colony!.town)).toBeGreaterThan(calm * 1.5);
     expect(reserve(state.colony!.town)).toBeLessThan(state.accounts[state.colony!.town.account].cash / 2);
   });
+  it('has books in which every cent is a sale, a purchase or a fare', () => {
+    const state = town(10, 120);
+    const { town: folk } = state.colony!;
+    const account = state.accounts[folk.account];
+    const opening = account.cash;
+    busy(state, 30 * MINUTE);
+    const sum = (list: readonly number[]) => list.reduce((a, b) => a + b, 0);
+    const [exports, imports, fares] = [sum(folk.dealings.map((d) => d.paid)), sum(folk.dealings.map((d) => d.earned)), sum(folk.fares)];
+    expect(Math.min(imports, fares)).toBeGreaterThan(0);
+    expect(opening + exports - imports - fares).toBe(account.cash);
+  });
   it('goes on the same after it was saved in the middle, with the prices as they were', () => {
     const plain = busy(town(15, 80), 20 * MINUTE);
     expect(plain.colony!.town.supply![WATER].urgent).toBeGreaterThan(1000);

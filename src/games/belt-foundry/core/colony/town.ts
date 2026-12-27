@@ -111,19 +111,19 @@ function replan(state: State, colony: ColonyState, here: Here) {
   const coming = comingIn(colony);
   const minute = state.tick / MINUTE;
   const outlook: Outlook = {
-      minute,
-      cash: cashOf(here) / 100,
-      stock: account.stock[colony.station],
-      people: town.people,
-      strength: town.strength / WHOLE,
-      workers: workers(town),
-      homes: town.homes + town.sites.filter((s) => s.what === 'homes').length,
-      farms: town.farms + town.sites.filter((s) => s.what === 'farm').length,
-      coming,
-      learned: town.learned,
-      base: GOODS.map((_, g) => costNow(state.books[g], g)),
-      // Most people arrive in good health and a fair mood.
-      fare: fareNow({ minute: Math.max(minute, 10), people: town.people, homes: town.homes, coming, learned: town.learned, cash: purse(here) / 100, strength: town.strength / WHOLE }) * 1.35,
+    minute,
+    cash: cashOf(here) / 100,
+    stock: account.stock[colony.station],
+    people: town.people,
+    strength: town.strength / WHOLE,
+    workers: workers(town),
+    homes: town.homes + town.sites.filter((s) => s.what === 'homes').length,
+    farms: town.farms + town.sites.filter((s) => s.what === 'farm').length,
+    coming,
+    learned: town.learned,
+    base: GOODS.map((_, g) => costNow(state.books[g], g)),
+    // Most people arrive in good health and a fair mood.
+    fare: fareNow({ minute: Math.max(minute, 10), people: town.people, homes: town.homes, coming, learned: town.learned, cash: purse(here) / 100, strength: town.strength / WHOLE }) * 1.35,
   };
   if (SUPPLY.holds) followSupply(state, colony, outlook);
   const plan = planFrom(outlook, state.tick);

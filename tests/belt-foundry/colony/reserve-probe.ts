@@ -31,9 +31,24 @@ export function watchSupply(state: State) {
   let made = town.made[0];
   let weakest = 100;
   const each = EXPORTS[0].inputs.find(([g]) => g === at('water'))![1];
+  const opening = account.cash;
+  /**
+   * The colony's own books so far, in credits, from what the game itself writes down. Money only moves when goods change hands with a company
+   * and when people arrive, so `other` has to be nothing. `trade` is what goods brought less what they cost, without the fares.
+   */
+  const books = () => {
+    const exports = town.dealings.reduce((sum, d) => sum + d.paid, 0),
+      imports = town.dealings.reduce((sum, d) => sum + d.earned, 0),
+      fares = town.fares.reduce((sum, f) => sum + f, 0);
+    const cents = { opening, exports, imports, trade: exports - imports, fares, other: account.cash - (opening + exports - imports - fares), closing: account.cash };
+    const units = (what: 'sold' | 'bought') => Object.fromEntries(GOODS.flatMap((good, i) => { const n = town.dealings.reduce((sum, d) => sum + d[what][i], 0); return n ? [[good, n]] : []; }));
+    return { ...Object.fromEntries(Object.entries(cents).map(([k, c]) => [k, Math.round(c / 100)])), otherCents: cents.other, bought: units('sold'), sold: units('bought') };
+  };
+  const horizons: Record<number, ReturnType<typeof books>> = {};
   return {
     /** Call after every tick. */
     look() {
+      if (state.tick % 6000 === 0 && state.tick >= 18_000) horizons[state.tick / 600] = books();
       if (town.people) {
         for (const g of ESSENTIAL)
           if (!units(g)) {
@@ -68,6 +83,9 @@ export function watchSupply(state: State) {
       const sum = (g: Essential, own: boolean) => deliveries[g].filter((d) => (d.seat === 0) === own).reduce((s, d) => ({ n: s.n + d.n, credits: Math.round(s.credits + d.credits) }), { n: 0, credits: 0 });
       return {
         begins,
+        books: books(),
+        /** The same at minute 30, 40, 50 and so on. */
+        horizons,
         dry: Object.fromEntries(ESSENTIAL.map((g) => [g, { seconds: Math.round(dry[g].seconds), first: dry[g].first }])),
         highest,
         weakest,
