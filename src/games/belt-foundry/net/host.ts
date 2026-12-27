@@ -306,10 +306,9 @@ export class HostSession implements BeltSession {
   configure(options: Partial<MatchOptions>) {
     if (this.phase !== 'lobby') return;
     const next = { ...this.options, ...options };
-    // The lesson is for one player on their own.
     const mode = isGameMode(next.mode) ? next.mode : 'warp';
-    // So far there is only a lesson for the warp race.
-    const practice = next.practice && this.mode === 'solo' && mode === 'warp';
+    // Neither lesson is available in a shared room.
+    const practice = next.practice && this.mode === 'solo';
     const minutes = isMatchMinutes(next.minutes) ? next.minutes : DEFAULT_OPTIONS.minutes;
     this.options = { ...next, mode, minutes, practice, rivals: Math.max(0, Math.min(MAX_RIVALS, Math.round(next.rivals))) };
     this.update();
@@ -450,14 +449,14 @@ export class HostSession implements BeltSession {
       players,
     });
     prepare?.(state);
-    const title = practice ? 'Practice' : await newTitle(this.device.store).catch(() => 'Match');
+    const title = practice ? (mode === 'colony' ? 'Colony practice' : 'Practice') : await newTitle(this.device.store).catch(() => 'Match');
     const slot: Slot = {
       match: this.match,
       title,
       mode: this.mode,
       names: players.map((p) => p.name),
       updated: Date.now(),
-      tick: 0,
+      tick: state.tick,
       phase: 'playing',
       devices: players.map((_, seat) => this.chairs.find((c) => c.seat === seat)?.owner ?? null),
     };

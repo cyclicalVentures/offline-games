@@ -18,6 +18,26 @@
 .bf .console .hud .deadline {
   color: var(--gold);
 }
+.bf .console.shuttle .hud b {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--mono);
+  margin-right: 6px;
+}
+.bf .console.shuttle .orders {
+  min-height: 48px;
+  padding-inline-start: 12px;
+  gap: 12px;
+}
+.bf .console.shuttle .orders > span {
+  padding-right: 6px;
+  color: var(--sub);
+  font-size: var(--size-meta);
+}
+.bf .console.shuttle .orders button {
+  padding-inline: 14px;
+}
 .bf .setup .match-options > .row {
   min-height: 44px;
 }

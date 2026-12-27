@@ -54,6 +54,6 @@ Still to be made, by the lane of the screens:
 7. The rest of the results of a colony match, and "20 more minutes" for the host, `{ type: 'extend' }`. `view.result` goes back to null then, and
    `ended` in `bridge.ts` has to follow. The host cannot go on after the end yet, that is with the integration lane.
 8. Words for the new codes of notices in `match.ts`.
-9. The introduction, inside a running match. `practice` is always the warp race.
+9. The introduction, inside a running match. When `practice` is set, `mode` selects the solo Warp or Colony lesson.
 10. Long names in the row under the drawing of the builder. "Advanced oxygen generator" and four others do not fit on screens up to 780 wide:
    `npx tsx scripts/e2e-belt-foundry-delete.ts --colony` lists them. Shorter names are for the integration lane to decide.

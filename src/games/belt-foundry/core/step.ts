@@ -47,8 +47,8 @@ export function step(state: State) {
   }
   forsake(state);
   runRelief(state);
-  if (state.colony) runClock(state, state.colony);
-  else finishLine(state);
+  if (!state.colony) finishLine(state);
+  else if (!state.practice) runClock(state, state.colony);
 }
 
 /** The first hull with all three project modules running at once wins. A shared tick is a shared win. */

@@ -1,4 +1,5 @@
 import { MATCH_MINUTES, MAX_HUMANS, MAX_RIVALS, isGameMode, isMatchMinutes, type BeltSession, type LobbySeat, type SaveSlot } from '../shared';
+import { COLONY_LESSON_SEED } from '../shared/colony-practice';
 import { keepScreenAwake } from '../../../transport/wifi/awake';
 import { Bridge } from './bridge';
 import { button, esc, tool } from './icons';
@@ -24,6 +25,12 @@ const place = (s: LobbySeat) =>
 const sessions = () => import('../net/index.ts');
 const modes = { warp: 'Warp Race', colony: 'Colony Expedition' };
 const lengths = Object.fromEntries(MATCH_MINUTES.map((n) => [n, n + ' min']));
+
+async function startLesson(seat: BeltSession, mode: 'warp' | 'colony') {
+  seat.configure({ practice: true, mode, rivals: 0, seed: mode === 'warp' ? 1 : COLONY_LESSON_SEED });
+  seat.setReady(true);
+  await seat.start();
+}
 
 export class Launcher {
   private scope?: AbortController;
@@ -82,7 +89,7 @@ export class Launcher {
       if (input.name === 'seed') this.seed = input.value;
     };
   }
-  async enter(mode: BeltSession['mode'] | 'slots', match?: string, practice = false) {
+  async enter(mode: BeltSession['mode'] | 'slots', match?: string, practice?: 'warp' | 'colony') {
     const scope = (this.scope = new AbortController());
     this.error = '';
     this.launched = false;
@@ -114,10 +121,7 @@ export class Launcher {
       this.seat = seat;
       this.seed = String(seat.lobby.options.seed ?? '');
       if (practice) {
-        // A repeatable lesson with the starter facing a nearby mixed ore face.
-        seat.configure({ practice: true, mode: 'warp', rivals: 0, seed: 1 });
-        seat.setReady(true);
-        await seat.start();
+        await startLesson(seat, practice);
         if (scope.signal.aborted) return;
       }
       this.unsubscribe = seat.subscribe(() => this.lobby());
@@ -208,7 +212,8 @@ export class Launcher {
       ${adding && (guests.length || nearby.length) ? add('Add another phone', '') : ''}`,
       `${wait ? `<small class="wait" role="status">${esc(wait)}</small>` : ''}<div class="actions">${
         solo
-          ? button('start', 'Start match', 'play', 'hot', this.busy)
+          ? (game === 'colony' ? button('colonyPractice', 'Colony practice', 'people', 'go', this.busy) : '') +
+            button('start', 'Start match', 'play', 'hot', this.busy)
           : (host || paired
               ? button('ready', mine?.ready ? 'Not ready' : 'Ready', 'check', mine?.ready ? 'active' : 'go', this.busy)
               : '') +
@@ -296,6 +301,11 @@ export class Launcher {
         if (this.seed && !/^\d{1,10}$/.test(this.seed)) throw Error('Use digits for the map seed.');
         const seed = this.seed === '' ? null : Number(this.seed);
         if (seed !== s.lobby.options.seed) s.configure({ seed });
+      }
+      if (key === 'colonyPractice' && s.mode === 'solo' && s.lobby.options.mode === 'colony') {
+        // Leave the match settings alone, including if the lesson fails to save.
+        if (await this.close()) await this.enter('solo', undefined, 'colony');
+        return;
       }
       if (key === 'pair') await s.pair();
       if (key === 'ready') s.setReady(!s.lobby.seats.find((k) => k.you)?.ready);
