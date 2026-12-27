@@ -8,8 +8,8 @@ import type { Care, Party } from './facts';
  */
 
 /** Seconds of a step, unless a trip is so long that this would be too many of them. */
-const STEP = 10;
-const STEPS = 45;
+const STEP = 15;
+const STEPS = 40;
 /** Seconds that somebody is on the way to a room and back. Nobody else has the place meanwhile. */
 const WALK = 6;
 /** Of what they use up, so much more comes along. */
@@ -35,7 +35,24 @@ export interface Supplies {
 const PLENTY: Supplies = { food: 1e9, water: 1e9 };
 const at = Object.fromEntries(NEEDS.map((n, i) => [n, i])) as Record<PersonNeed, number>;
 
-/** The same people after some time aboard, and what they used up of what is there. */
+const [HUNGER, THIRST, HYGIENE, RECREATION, OXYGEN] = [at.hunger, at.thirst, at.hygiene, at.recreation, at.oxygen];
+/** Everything but air, which is another matter. */
+const REST = NEEDS.map((_, i) => i).filter((i) => i !== OXYGEN);
+const DRAIN = NEEDS.map((n) => (n === 'oxygen' ? 0 : LIFE.drain[n]));
+const HARM = NEEDS.map((n) => LIFE.harm[n]);
+const VISIT = NEEDS.map((n) => (n === 'oxygen' ? 0 : LIFE.visit[n]));
+const SEEK = NEEDS.map((n) => (n === 'oxygen' ? 0 : LIFE.seek[n]));
+const MEAL_FOOD = MEAL.uses.food ?? 0,
+  MEAL_WATER = MEAL.uses.water ?? 0,
+  WASH_WATER = WASH.uses.water ?? 0;
+
+/** Share of them that has a turn at a room in one step. */
+const turns = (places: number, each: number, dt: number, n: number) => Math.min(1, (places * dt) / (each + WALK) / n);
+
+/**
+ * The same people after some time aboard, and what they used up of what is there. A rival asks this some hundred times for
+ * every thought, so it is written to be quick.
+ */
 export function after(party: Party, care: Care, seconds: number, there: Supplies = PLENTY): { party: Party; used: Supplies } {
   const { n } = party;
   const used = { food: 0, water: 0 };
@@ -45,40 +62,46 @@ export function after(party: Party, care: Care, seconds: number, there: Supplies
   const steps = Math.min(STEPS, Math.max(1, Math.ceil(seconds / STEP)));
   const dt = seconds / steps;
   const share = dt / 60;
-  /** Share of them that has a turn at a room in one step. */
-  const turns = (places: number, each: number) => Math.min(1, (places * dt) / (each + WALK) / n);
-  const meals = turns(care.seats, MEAL.seconds),
-    baths = turns(care.stalls, WASH.seconds),
-    games = turns(care.halls, PLAY.seconds);
+  const meals = turns(care.seats, MEAL.seconds, dt, n),
+    baths = turns(care.stalls, WASH.seconds, dt, n),
+    games = turns(care.halls, PLAY.seconds, dt, n);
   /** Seconds without air for those that no generator has any for: first the reserve of the ship, then their suits. */
   let held = care.air ? LIFE.reserve + LIFE.suit : LIFE.suit;
-  const visit = (need: PersonNeed, most: number, food: number, water: number, gives: readonly PersonNeed[]) => {
-    if (!most || needs[at[need]] >= LIFE.seek[need as Exclude<PersonNeed, 'oxygen'>]) return;
-    let k = most * n;
-    if (food) k = Math.min(k, (there.food - used.food) / food);
-    if (water) k = Math.min(k, (there.water - used.water) / water);
-    if (k <= 0) return;
-    used.food += k * food;
-    used.water += k * water;
-    for (const g of gives) needs[at[g]] = Math.min(100, needs[at[g]] + (LIFE.visit[g] * k) / n);
-  };
+  const air = Math.min(n, care.air);
+  const breath = air * care.airWater * share;
   for (let i = 0; i < steps; i++) {
-    for (const need of NEEDS) if (need !== 'oxygen') needs[at[need]] = Math.max(0, needs[at[need]] - LIFE.drain[need] * share);
+    for (const need of REST) needs[need] = Math.max(0, needs[need] - DRAIN[need] * share);
     // Air first, for it needs water as well.
-    const air = Math.min(n, care.air);
-    const water = Math.min(air * care.airWater * share, there.water - used.water);
+    const water = Math.min(breath, there.water - used.water);
     used.water += water;
-    const breathes = care.airWater && air ? (air / n) * (water / (air * care.airWater * share)) : air / n;
+    const breathes = breath ? (air / n) * (water / breath) : air / n;
     if (breathes < 0.999) held -= dt;
-    needs[at.oxygen] = held > 0 ? 100 : 100 * breathes;
-    visit(needs[at.hunger] < needs[at.thirst] ? 'hunger' : 'thirst', meals, MEAL.uses.food ?? 0, MEAL.uses.water ?? 0, ['hunger', 'thirst']);
-    visit('hygiene', baths, 0, WASH.uses.water ?? 0, ['hygiene']);
-    visit('recreation', games, 0, 0, ['recreation']);
+    needs[OXYGEN] = held > 0 ? 100 : 100 * breathes;
+    const first = needs[HUNGER] < needs[THIRST] ? HUNGER : THIRST;
+    if (meals && needs[first] < SEEK[first]) {
+      let k = meals * n;
+      if (MEAL_FOOD) k = Math.min(k, (there.food - used.food) / MEAL_FOOD);
+      if (MEAL_WATER) k = Math.min(k, (there.water - used.water) / MEAL_WATER);
+      if (k > 0) {
+        used.food += k * MEAL_FOOD;
+        used.water += k * MEAL_WATER;
+        needs[HUNGER] = Math.min(100, needs[HUNGER] + (VISIT[HUNGER] * k) / n);
+        needs[THIRST] = Math.min(100, needs[THIRST] + (VISIT[THIRST] * k) / n);
+      }
+    }
+    if (baths && needs[HYGIENE] < SEEK[HYGIENE]) {
+      const k = WASH_WATER ? Math.min(baths * n, (there.water - used.water) / WASH_WATER) : baths * n;
+      if (k > 0) {
+        used.water += k * WASH_WATER;
+        needs[HYGIENE] = Math.min(100, needs[HYGIENE] + (VISIT[HYGIENE] * k) / n);
+      }
+    }
+    if (games && needs[RECREATION] < SEEK[RECREATION]) needs[RECREATION] = Math.min(100, needs[RECREATION] + VISIT[RECREATION] * games);
     let harm = held > 0 ? 0 : LIFE.harm.oxygen * (1 - breathes),
-      lacking = 0;
-    for (const need of NEEDS) {
-      if (need !== 'oxygen' && needs[at[need]] <= 0) harm += LIFE.harm[need];
-      if (needs[at[need]] < LIFE.mood.low) lacking++;
+      lacking = needs[OXYGEN] < LIFE.mood.low ? 1 : 0;
+    for (const need of REST) {
+      if (needs[need] <= 0) harm += HARM[need];
+      if (needs[need] < LIFE.mood.low) lacking++;
     }
     health = Math.max(0, Math.min(100, health + (harm ? -harm : lacking ? 0 : LIFE.heal.rate) * share));
     happiness = Math.max(0, Math.min(100, happiness + (lacking ? -lacking * LIFE.mood.lacking : LIFE.mood.content) * share));

@@ -1,4 +1,4 @@
-import { CARGO_MASS, GOODS, RECIPES, STACK, TICK_RATE, distance, flightTime, stackSize, wantedBy, type Good, type Handling, type Stock } from '../../../shared';
+import { CARGO_MASS, GOODS, RECIPES, STACK, TICK_RATE, distance, flightTime, stackSize, topSpeed, wantedBy, type Good, type Handling, type Stock } from '../../../shared';
 import type { Facts, Ladder, Lode, Party, Place } from './facts';
 import { FRESH, NOBODY, after, joined, quality, rations, type Supplies } from './people';
 import { cost, proceeds } from './prices';
@@ -69,7 +69,8 @@ const FOOD = index.food,
   ICE = index.ice;
 const SIZES = GOODS.map(stackSize);
 
-interface Node {
+/** How far it has come in its head. */
+export interface Node {
   t: number;
   x: number;
   y: number;
@@ -103,11 +104,21 @@ export interface Model {
   program: Program;
   worth: number[];
   keeps: number[];
+  /** All goods, the dearest first. */
+  order: number[];
   lodes: Map<number, Dig>;
+  /** Seconds for trips that it has worked out already, by load and distance. */
+  trips: Map<number, number>;
+  /** How people who just came aboard fare, by their number, the time, and the share of their food. */
+  fares: Map<number, Trial>;
+}
+interface Trial {
+  needs: Supplies;
+  quality: number;
 }
 export function model(facts: Facts, p: Program = program(facts)): Model {
   const worth = GOODS.map((g) => p.worth[g]);
-  const m: Model = { facts, program: p, worth, keeps: GOODS.map((g) => facts.keeps[g] ?? 0), lodes: new Map() };
+  const m: Model = { facts, program: p, worth, keeps: GOODS.map((g) => facts.keeps[g] ?? 0), order: GOODS.map((_, i) => i).sort((a, b) => worth[b] - worth[a] || a - b), lodes: new Map(), trips: new Map(), fares: new Map() };
   const { ship } = facts;
   const all = facts.lodes.map((l): Dig => {
     const list = (Object.entries(l.ores) as [Good, number][]).map(([g, n]): [number, number] => [index[g], n]);
@@ -154,13 +165,34 @@ const slotsOf = (n: Node) => n.have.reduce((a, k, i) => a + Math.ceil(k / SIZES[
 /** The same ship with another load. */
 export function loaded(h: Handling, change: number): Handling {
   const share = h.mass / Math.max(1, h.mass + change * CARGO_MASS);
-  return { ...h, mass: h.mass / share, ahead: h.ahead * share, speed: h.speed * share, turn: h.turn * share };
+  return { ...h, mass: h.mass / share, ahead: h.ahead * share, astern: h.astern * share, speed: topSpeed(h.ahead * share), turn: h.turn * share };
 }
+/** Real trips take this much longer than the sum, because of rocks and of other ships at the dock. */
+const DETOURS = 1.1;
+/** It works out trips for loads this far apart, and for distances that grow by this much, and goes in between for the rest. */
+const HEAP = 60;
+const STEPS = 1.35;
 /** Seconds to a place, with what is aboard at that moment. */
-export function trip({ facts: { ship } }: Model, n: Pick<Node, 'x' | 'y' | 'have'>, to: Place): number {
+export function trip(m: Model, n: Pick<Node, 'x' | 'y' | 'have'>, to: Place): number {
+  const { ship } = m.facts;
   const far = Math.max(0, distance(n.x, n.y, to.x, to.y) - to.reach);
   if (far < 2000) return 0;
-  return flightTime(loaded(ship.handling, n.have.reduce((a, b) => a + b, 0) - ship.load), far) ?? 1e6;
+  let load = 0;
+  for (let i = 0; i < N; i++) load += n.have[i];
+  const heap = Math.round(load / HEAP);
+  const time = (step: number) => {
+    const key = heap * 100 + step;
+    let seconds = m.trips.get(key);
+    if (seconds === undefined) {
+      seconds = (flightTime(loaded(ship.handling, heap * HEAP - ship.load), 2000 * STEPS ** step) ?? 1e6) * DETOURS;
+      m.trips.set(key, seconds);
+    }
+    return seconds;
+  };
+  const step = Math.floor(Math.log(far / 2000) / Math.log(STEPS));
+  const low = 2000 * STEPS ** step;
+  const share = (far - low) / (low * (STEPS - 1));
+  return time(step) * (1 - share) + time(step + 1) * share;
 }
 /** Its machines work while it does something else, as long as they have what they need. */
 function work({ facts, program: { makes } }: Model, n: Node, seconds: number) {
@@ -244,8 +276,10 @@ export function apply(m: Model, before: Node, act: Act): Node | null {
       go(m, n, at);
       let moved = 0,
         cash = 0;
-      for (let i = 0; i < N; i++) {
-        const k = Math.floor(n.have[i] - rest(m, n, i));
+      // At the very end only a part of it gets off in time, and that is what brings most.
+      const most = Math.floor((facts.left - SPARE - n.t - DOCK - 1) * facts.ship.carries);
+      for (const i of m.order) {
+        const k = Math.min(Math.floor(n.have[i] - rest(m, n, i)), most - moved);
         if (k < 1) continue;
         const brings = proceeds(facts.bids[GOODS[i]], GOODS[i], n.sold[i], k);
         if (brings <= 0) continue;
@@ -282,7 +316,7 @@ export function apply(m: Model, before: Node, act: Act): Node | null {
       const way = trip(m, n, colony) * LONGER + DOCK;
       if (n.t + way > facts.left - SPARE) return null;
       const party = joined(n.party, { n: people, ...FRESH });
-      const need = provisions(m, n, party, way);
+      const need = provisions(m, n, party, way, !n.party.n);
       if (!need) return null;
       brew(m, n, need.water);
       const water = Math.ceil(need.water - n.have[WATER]),
@@ -386,7 +420,8 @@ function stockValue(m: Model, n: Node): number {
   const load = loadOf(n);
   let near = Infinity;
   for (const s of facts.stations) near = Math.min(near, trip(m, n, s));
-  if (n.t + near + DOCK + (load / facts.ship.carries) * 0.7 > facts.left - SPARE) return 0;
+  const time = facts.left - SPARE - n.t - near - DOCK;
+  if (time <= 0) return 0;
   let sum = 0;
   for (let i = 0; i < N; i++) {
     const k = n.have[i];
@@ -395,7 +430,7 @@ function stockValue(m: Model, n: Node): number {
     const own = proceeds(facts.bids[GOODS[i]], GOODS[i], n.sold[i], k);
     sum += Math.max(own, Math.min(k, 40) * worth[i]);
   }
-  return sum * LATER;
+  return sum * LATER * Math.min(1, (time * facts.ship.carries) / Math.max(1, load));
 }
 /** What people aboard will still pay, once they are there. */
 function partyValue(m: Model, n: Node): number {
@@ -456,10 +491,22 @@ function brew({ facts }: Model, n: Node, water: number) {
  * no trip at all. Of the rest it takes what there is, and of food as much as pays: hungry people bring less, but on a short
  * trip not by much.
  */
-export function provisions(m: Model, n: Pick<Node, 'have' | 'bought' | 'settled'>, party: Party, way: number): Supplies | null {
+export function provisions(m: Model, n: Pick<Node, 'have' | 'bought' | 'settled'>, party: Party, way: number, fresh = false): Supplies | null {
   const { asks, ship, colony } = m.facts;
   const { care } = ship;
-  const all = rations(party, care, way);
+  // It asks the same again and again for people who all come aboard alike.
+  const time = Math.ceil(way / 10) * 10;
+  const trial = (share: number): Trial => {
+    const key = fresh ? party.n * 1e6 + time * 10 + share * 2 : -1;
+    let t = m.fares.get(key);
+    if (!t || !fresh) {
+      const needs = rations(party, care, time);
+      t = { needs, quality: quality(after(party, care, time, { food: Math.ceil(needs.food * share), water: needs.water }).party) };
+      m.fares.set(key, t);
+    }
+    return t;
+  };
+  const all = trial(1).needs;
   const there = n.have[WATER] + (ship.fabs.length ? Math.floor(n.have[ICE]) * RECIPES.water.output : 0) + unsold(asks.water, n.bought[WATER]);
   if (there < Math.ceil((care.airWater * party.n * way * LONGER) / 60)) return null;
   const water = Math.min(all.water, Math.floor(there));
@@ -469,7 +516,7 @@ export function provisions(m: Model, n: Pick<Node, 'have' | 'bought' | 'settled'
   for (const share of [0, 0.5, 1]) {
     const food = Math.ceil(most * share);
     const costs = cost(asks.food, n.bought[FOOD], Math.max(0, food - n.have[FOOD])) ?? Infinity;
-    const brings = landed(colony!.fares, n.settled, party.n) * quality(after(party, care, way, { food, water }).party) - costs;
+    const brings = landed(colony!.fares, n.settled, party.n) * (most === all.food && water === all.water ? trial(share).quality : quality(after(party, care, way, { food, water }).party)) - costs;
     if (brings > pays) [best, pays] = [food, brings];
   }
   return { food: best, water };
@@ -617,7 +664,8 @@ export function plan(m: Model, pace: number, { doing, from = root(m), depth: dee
     next.sort((a, b) => b.p.score - a.p.score);
     front = spreadOut(next, width, from.acts.length);
   }
-  return best && { ...best, held };
+  // Nothing is better than something that brings nothing.
+  return best && best.gain > 0 ? { ...best, held } : null;
 }
 /** Not all of the best rows may begin the same way, or a longer trip that pays later is gone before anybody sees that. */
 function spreadOut(list: { n: Node; p: Plan }[], width: number, first: number): Node[] {
@@ -649,27 +697,44 @@ export function greedy(m: Model): Plan | null {
   return best;
 }
 /** Things in a row that it thinks through at most to find out what a ship is good for, and how it looks for each of them. */
-const TURNS = 16;
+const TURNS = 7;
 const QUICK = { depth: 3, width: 3 };
-/**
- * Cents a second that a ship earns if it goes on like this for some minutes, one thing after the other. Prices fall by what
- * it sells and come back slowly, so this is far less than the best thing of the moment brings.
- */
-export const rate = (m: Model, pace: number, seconds: number) => {
-  const { gain, time } = follow(m, pace, seconds);
-  return Math.max(0, gain) / Math.max(time, 60);
-};
-/** What it would do in that time, one thing after the other, what that brings, and how long it takes. */
-export function follow(m: Model, pace: number, seconds: number): { acts: Act[]; gain: number; time: number } {
-  let n = root(m);
-  const start = valueOf(m, n);
-  const until = Math.min(seconds, m.facts.left - SPARE);
-  for (let i = 0; i < TURNS && n.t < until; i++) {
-    const next = plan(m, pace, { ...QUICK, from: n });
-    if (!next || next.gain <= 0) break;
-    const to = apply(m, n, next.acts[n.acts.length]);
-    if (!to) break;
-    n = to;
-  }
-  return { acts: n.acts, gain: valueOf(m, n) - start, time: Math.max(until, n.t + closing(m, n)) };
+/** The ship empty at a station. Two ships can only be compared if both begin alike, and not one with a full hold. */
+export function start(m: Model): Node {
+  const { stations, ship } = m.facts;
+  const at = stations.reduce((a, b) => (distance(b.x, b.y, ship.x, ship.y) < distance(a.x, a.y, ship.x, ship.y) ? b : a));
+  return { ...root(m), x: at.x, y: at.y, have: GOODS.map(() => 0), party: NOBODY };
 }
+/** A ship on its way through the next minutes, in the head of a rival. Plain data, so that it can go on with it later. */
+export interface Outlook {
+  n: Node;
+  before: number;
+  until: number;
+  turns: number;
+  over: boolean;
+}
+export function outlook(m: Model, seconds: number, from = start(m)): Outlook {
+  return { n: from, before: valueOf(m, from), until: Math.min(seconds, m.facts.left - SPARE), turns: 0, over: false };
+}
+/** Goes on with it for some turns. What the ship would do is thought through one thing after the other, as in a match. */
+export function goOn(m: Model, pace: number, look: Outlook, turns: number): Outlook {
+  let { n } = look;
+  for (let i = 0; i < turns; i++) {
+    if (look.turns + i >= TURNS || n.t >= look.until) return { ...look, n, over: true };
+    const next = plan(m, pace, { ...QUICK, from: n });
+    if (!next || next.gain <= 0) return { ...look, n, over: true };
+    // Two things of every plan, for the second one seldom changes.
+    let to: Node | null = n;
+    for (const act of next.acts.slice(n.acts.length, n.acts.length + 2)) if (to === n || to!.t < look.until) to = apply(m, to!, act) ?? to;
+    if (to === n) return { ...look, n, over: true };
+    n = to!;
+  }
+  return { ...look, n, turns: look.turns + turns, over: look.turns + turns >= TURNS || n.t >= look.until };
+}
+/**
+ * Cents a second that a ship earns if it goes on like this for some minutes. Prices fall by what it sells and come back
+ * slowly, so this is far less than the best thing of the moment brings.
+ */
+export const earns = (m: Model, { n, before, until }: Outlook) => Math.max(0, valueOf(m, n) - before) / Math.max(until, n.t + closing(m, n), 60);
+/** All of it at once. */
+export const rate = (m: Model, pace: number, seconds: number) => earns(m, goOn(m, pace, outlook(m, seconds), TURNS));

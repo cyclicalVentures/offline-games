@@ -52,7 +52,12 @@ describe('looking ahead', () => {
     const late = plan(model(facts({ ...full, left: 200 })), 0)!;
     expect(late.acts.at(-1)).toEqual({ do: 'sell', station: 0 });
     expect(late.seconds).toBeLessThan(200);
-    expect(plan(model(facts({ ...full, left: 140 })), 0)!.acts).toEqual([{ do: 'sell', station: 0 }]);
+    const last = plan(model(facts({ ...full, left: 150 })), 0)!;
+    expect(last.acts).toEqual([{ do: 'sell', station: 0 }]);
+    // With less time than that it still sells a part of it.
+    const part = plan(model(facts({ ...full, left: 90 })), 0)!;
+    expect(part.acts).toEqual([{ do: 'sell', station: 0 }]);
+    expect(part.seconds).toBeLessThanOrEqual(90);
     expect(plan(model(facts({ ...full, left: 30 })), 0)).toBeNull();
   });
   it('comes to the same plan every time, and works no more than it should', () => {
@@ -106,7 +111,7 @@ describe('people', () => {
   });
   it('fetches people out of a wreck when it has beds for them, and brings them over', () => {
     const wreck = { id: 7, x: 480 * 1000, y: 60_000, reach: 15_000, party: { n: 3, ...FRESH, health: 60 } };
-    const none = { ...liner, stations: base.stations, lost: [wreck], aboard: { food: 5, water: 10 }, keeps: { food: 5, water: 10 } };
+    const none = { ...liner, stations: base.stations, lost: [wreck], aboard: { food: 5, water: 20 }, keeps: { food: 5, water: 20 } };
     expect(plan(model(none), 0)!.acts).toEqual([{ do: 'rescue', rock: 7 }, { do: 'land' }]);
     expect(plan(model({ ...none, ship: base.ship }), 0)).toBeNull();
     // There is no air without water.
