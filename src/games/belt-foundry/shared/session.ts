@@ -24,10 +24,7 @@ export interface MatchOptions {
   rivals: number;
   /** An absent entry uses the original Standard controller. */
   difficulties?: readonly RivalDifficulty[];
-  /**
-   * The short solo lesson. No rivals, a rock close by, the drill still to be
-   * built and materials for it and a Fabricator I on board. Solo only.
-   */
+  /** The short solo lesson for the chosen mode, without rivals. */
   practice: boolean;
   /** Which game it is. The host chooses, and everybody who joins plays that one. */
   mode: GameMode;

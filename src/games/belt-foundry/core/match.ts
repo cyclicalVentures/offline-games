@@ -18,12 +18,14 @@ import {
   headingTo,
   pivotOf,
   sine,
+  ticks,
   wrapHeading,
   type GameMode,
   type MatchMinutes,
   type Placed,
   type Stock,
 } from '../shared';
+import { COLONY_LESSON_SEED, GENERATOR, PROVISIONS, SHUTTLE } from '../shared/colony-practice';
 import { complete, goesOn } from './adrift';
 import { bag, pour, type Bag } from './bag';
 import { COLONY_STREAMS, REACH, colonyPlace, startColony, withColony } from './colony/setup';
@@ -40,6 +42,7 @@ import { newMind } from './rivals';
 import { oreIn } from './rocks';
 import {
   CONTRACTS,
+  DEPOT,
   DEPOT_CAPACITY,
   FIRST_MAP,
   MAP,
@@ -71,7 +74,7 @@ export interface Setup {
   /** By seat. */
   players: { name: string; human: boolean; difficulty?: RivalDifficulty }[];
   practice?: boolean;
-  /** A warp race without this. The lesson always is one. */
+  /** A warp race without this. Each mode has its own solo lesson. */
   mode?: GameMode;
   /** Only for a colony match. */
   minutes?: MatchMinutes;
@@ -127,29 +130,43 @@ function nameStations(state: State) {
   }
 }
 
+/** A clear flight from the first exchange. Keep the regular exchange numbering. */
+function shuttleCourse(): ReturnType<typeof makeWorld> {
+  const stations = [{ ...DEPOT, x: 900 * CELL }, { ...DEPOT, y: 580 * CELL }];
+  return { stations, homes: [{ x: stations[0].x, y: 0, angle: TURN / 2 }], rocks: [] };
+}
+
 export function newMatch({ match, seed, players, practice = false, mode = 'warp', minutes = DEFAULT_OPTIONS.minutes }: Setup, plan = practice ? FIRST_MAP : MAP): State {
-  const colony = mode === 'colony' && !practice;
+  const colony = mode === 'colony';
+  const lesson = practice && colony;
+  if (lesson) {
+    seed = COLONY_LESSON_SEED;
+    players = players.filter((p) => p.human).slice(0, 1);
+    plan = FIRST_MAP;
+  }
   const streams = Object.fromEntries(
     ['map', 'arrivals', 'contracts', 'project', 'loose', ...(plan.quasar ? ['quasar'] : []), ...(colony ? COLONY_STREAMS : []), ...players.map((_, i) => 'rival' + i)].map((name) => [
       name,
       streamSeed(seed, name),
     ]),
   );
-  const { homes, rocks, stations } = makeWorld(streams, players.length, players.filter((p) => p.human).length, plan);
+  const { homes, rocks, stations } = lesson ? shuttleCourse() : makeWorld(streams, players.length, players.filter((p) => p.human).length, plan);
   const zones = homes.map(({ x, y }) => ({ x, y, radius: practice ? PRACTICE_ZONE : plan.zone }));
   const markets = stations.length;
-  if (colony) stations.push(colonyPlace(stations, streams));
+  if (lesson) stations.push({ ...DEPOT, x: -900 * CELL, colony: true });
+  else if (colony) stations.push(colonyPlace(stations, streams));
   const world: World = {
     radius: plan.radius,
-    ...(colony && { reach: REACH }),
+    ...(colony && !lesson && { reach: REACH }),
     stations,
     ...(plan.quasar && { quasar: { x: 0, y: 0, ...plan.quasar } }),
     ...(plan.shells && { shell: plan.shells.rare }),
     zones,
   };
-  // The practice target belongs to somebody who is not in the race and never does anything.
-  // Nor do the pirates of a colony match race. They have a seat behind all others, so that no other seat or account ever moves for them.
-  const sides = practice ? [...players, { name: PRACTICE_TARGET.name, human: false }] : colony ? [...players, { name: 'Pirates', human: false }] : players;
+  // Non-racing seats go last, so no player or account changes places.
+  const sides = [...players];
+  if (practice && !colony) sides.push({ name: PRACTICE_TARGET.name, human: false });
+  if (colony && !practice) sides.push({ name: 'Pirates', human: false });
   const isRaider = (seat: number) => colony && seat >= players.length;
   const variant = below(streams, 'project', BLUEPRINTS.length);
   const ledger: Ledger = {
@@ -171,7 +188,8 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
     schema: SCHEMA,
     match,
     seed,
-    tick: 0,
+    // Start after fares open, using the regular prices and settlement rules.
+    tick: lesson ? ticks(12 * 60) : 0,
     practice,
     mode: colony ? 'colony' : 'warp',
     streams,
@@ -220,11 +238,19 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
     result: null,
   };
   if (!practice) state.arrivals.push(nextArrival(streams, 0));
-  for (const { good, n, over, opens } of CONTRACTS.opening)
+  for (const { good, n, over, opens } of lesson ? [] : CONTRACTS.opening)
     state.contracts.push(
       contractFor(state, good, n, over, opens - CONTRACTS.notice, opens, opens + CONTRACTS.open),
     );
   players.forEach((_, seat) => {
+    if (lesson) {
+      const shuttle = assemble(state, seat, SHUTTLE.name, SHUTTLE.modules, bomOf(GENERATOR.type, state.project));
+      shuttle.x = stations[0].x - DEPOT.radius - shapeOf(shuttle).radius - 12 * CELL;
+      // One fare-paying trip and no trading. The account balance is exactly what the passengers paid.
+      state.accounts[seat].cash = 0;
+      state.accounts[seat].stock[0] = bag(PROVISIONS);
+      return;
+    }
     const { x, y, angle } = homes[seat];
     const { name, modules } = practice ? PRACTICE_STARTER : starterOf(state);
     const hull = assemble(state, seat, name, modules, practice ? PRACTICE_CARGO : START_CARGO);
@@ -232,7 +258,7 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
     Object.assign(hull, { x, y, heading: wrapHeading(angle + TURN / 2) });
     if (practice) bringClose(state, hull);
   });
-  if (practice) placeTarget(state, state.hulls[0], players.length);
+  if (practice && !colony) placeTarget(state, state.hulls[0], players.length);
   if (plan.firms) addFirms(state, plan.firms, players.length);
   if (colony) startColony(state, minutes);
   pour(ledger.start, belongings(state));

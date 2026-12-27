@@ -12,6 +12,7 @@ import {
   parseCommand,
   units,
   stockAboard,
+  personName,
   usedDepot,
   clamp,
   type BeltSession,
@@ -66,6 +67,7 @@ import {
 } from './inspection';
 import { holdCard, holdOf, roster } from './hold';
 import { Lesson, firingSpot, nextBatch } from './lesson';
+import { ColonyLesson } from './expedition/lesson';
 import { displayTime, contents, words, instruments, shortName } from './presentation';
 import { attackWarning, keepBlueprint, recoverDrafts } from './attack';
 import { siteBill } from './parts';
@@ -109,6 +111,7 @@ export class Bridge {
   private shelf = new Shelf();
   private eject: { good: Good; amount: number } = { good: 'steel', amount: 1 };
   private mission?: Lesson;
+  private colonyLesson?: ColonyLesson;
   private contact?: Contact;
   private resource: Good = 'steel';
   private resourceFilter: ResourceFilter = 'all';
@@ -201,9 +204,10 @@ export class Bridge {
     this.alerts = new Alerts(this.view);
     const first = owned(this.view)[0];
     this.state = { ship: first?.id ?? -1, queue: false, follow: true };
-    if (this.view.practice && first) this.mission = new Lesson(this.view, first.s);
-    if (fresh && this.view.colony && !this.view.result) this.panel = 'race';
-    el.innerHTML = `<main class="console${this.view.colony ? ' expedition' : ''}">
+    if (this.view.practice && this.view.colony) this.colonyLesson = new ColonyLesson();
+    else if (this.view.practice && first) this.mission = new Lesson(this.view, first.s);
+    else if (fresh && this.view.colony && !this.view.result) this.panel = 'race';
+    el.innerHTML = `<main class="console${this.view.colony ? ' expedition' : ''}${this.colonyLesson ? ' training shuttle' : ''}">
       <div class="sky-field"><canvas data-surface="map" aria-label="Belt. Drag to pan, pinch to zoom, tap to inspect." tabindex="0"></canvas></div><div class="view-field"></div>
       <div class="flight-ui"><header class="hud"></header><div class="tools"></div><div class="paths-key"></div><div class="stores"></div><div class="orders"></div></div>
       <div class="workshop" hidden></div><div class="trading-floor" hidden></div><div class="outcome" hidden></div>
@@ -709,6 +713,18 @@ export class Bridge {
     return this.moving || this.attacking || this.positioning;
   }
   private pick(hit?: Picked) {
+    if (this.colonyLesson) {
+      this.state.focus = hit;
+      if (hit?.kind === 'ship' && hit.person !== undefined) {
+        const person = this.view.colony!.people[hit.person];
+        if (person) this.toast(`${personName(person.looks)} · Health ${person.health}% · Happiness ${person.happiness}%`);
+      } else if (hit?.kind === 'ship' && hit.module !== undefined) {
+        const room = this.ship?.modules[hit.module];
+        if (room) this.toast(MODULES[room.type].name + ' · ' + MODULES[room.type].about);
+      }
+      if (hit?.kind === 'depot') this.toast(stationName(this.view, hit.station));
+      return;
+    }
     this.limit = undefined;
     this.panel = '';
     this.state.focus = hit;
@@ -1101,6 +1117,17 @@ export class Bridge {
       state.goal = undefined;
       this.resume();
     };
+    if (key === 'course' && this.colonyLesson && s && !this.busy && !session.pause) {
+      const order = this.colonyLesson.act(arg, v, ship, s);
+      if (order) send(order, () => {
+        if (s.near.station !== null && ['transfer', 'board', 'disembark'].includes(order.type)) {
+          state.follow = false;
+          this.scene.frameWork(s, v.map.stations[s.near.station]);
+        } else this.choose(ship);
+      });
+      this.render();
+      return;
+    }
     if (key === 'inc' || key === 'dec') {
       step(this.el, key, arg);
       return;
@@ -1856,6 +1883,16 @@ export class Bridge {
     if (this.signal.aborted) return;
     freshMenus();
     const { ship: s, editor: e, market: m, floor: open, positioning, view: v } = this;
+    if (this.colonyLesson && s) {
+      const ui = this.colonyLesson.html(v, this.id, s, this.busy, !!this.session.pause);
+      paint(this.query('.hud'), ui.hud);
+      paint(this.query('.practice'), ui.coach);
+      paint(this.query('.tools'), tool('center', 'Center on shuttle', 'focus') + tool('fit', 'Show course', 'map'));
+      paint(this.query('.orders'), ui.orders);
+      paint(this.query('.holding'), this.session.pause && !this.peeking ? holdCard(this.session, v, false) : '');
+      this.draw();
+      return;
+    }
     const workshop = this.query('.workshop'),
       floor = this.query('.trading-floor');
     const editing = !!e && !positioning && !open;

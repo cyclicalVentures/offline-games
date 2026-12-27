@@ -41,9 +41,12 @@ export const lessons = [
 export function help(step: number, back: string) {
   const [title, text] = lessons[step];
   return `<section class="window stack pad">
-    <div class="row"><div class="line"><i class="bf-ore guide-robot"></i><h2>${title}</h2></div>${tool(back, 'Close guide', 'close')}</div>
-    ${step ? '' : winning}<p>${text}</p>
+    <div class="row"><div class="line"><i class="bf-ore guide-robot"></i><h2>${step ? title : 'How to play'}</h2></div>${tool(back, 'Close guide', 'close')}</div>
+    ${step ? '' : `<div class="actions">${button('practice', 'Warp practice', 'bot')}${button('colonyPractice', 'Colony practice', 'people', 'go')}</div>`}
+    <div class="stack scroll">
+    ${step ? '' : `<h3>Warp Race · ${title}</h3>${winning}`}<p>${text}</p>
     ${step === lessons.length - 1 ? `<div class="wrap"><small>Font licenses</small><a href="${sairaLicense}" target="_blank" rel="noopener">Saira</a><a href="${plexLicense}" target="_blank" rel="noopener">IBM Plex Mono</a></div>` : ''}
+    </div>
     <div class="row">${tool('lesson:' + (step - 1), 'Previous lesson', 'back', '', !step)}
       <span>${step + 1} / ${lessons.length}</span>
       ${step === lessons.length - 1 ? button(back, 'Done', 'check', 'hot') : button('lesson:' + (step + 1), 'Next', 'next', 'go')}</div></section>`;

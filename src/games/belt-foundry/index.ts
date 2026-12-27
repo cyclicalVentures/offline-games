@@ -66,9 +66,10 @@ export function mountBelt(root: HTMLElement, name: string) {
       if (!key) return;
       if (key === 'home') menu();
       else if (key === 'help' || key.startsWith('lesson:'))
-        el.innerHTML = '<main class="menu-bg">' + help(Number(key.split(':')[1] ?? 0), 'home') + '</main>';
+        el.innerHTML = '<main class="menu-bg setup">' + help(Number(key.split(':')[1] ?? 0), 'home') + '</main>';
       else if (key === 'workshop') workshop = new Workshop(el, menu);
-      else if (key === 'practice') void launcher.enter('solo', undefined, true);
+      else if (key === 'practice') void launcher.enter('solo', undefined, 'warp');
+      else if (key === 'colonyPractice') void launcher.enter('solo', undefined, 'colony');
       else if (key === 'solo' || key === 'slots' || key === 'host' || key === 'guest')
         void launcher.enter(key);
     };
