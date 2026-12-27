@@ -352,6 +352,7 @@ export interface Ghost {
   priority: Priority;
   fab: { good: number | null; limit: number | null; set?: number | null; until?: Tick } | null;
   allow: number[] | null;
+  first?: true;
 }
 
 /** An asteroid or a wreck: a grid of cells that drills take away one by one. */
