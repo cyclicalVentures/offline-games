@@ -336,7 +336,8 @@ try {
   assert.equal((await states()).every((s) => !s.pending), true);
   const doing = busy(JSON.parse(before.state) as State);
   for (const c of doing) console.log('    ' + JSON.stringify(c));
-  assert(doing.slice(count).every((c) => c.thinking), 'the rivals have their plans');
+  // Behind them the pirates of a colony match have a seat. They plan nothing ahead.
+  assert(doing.slice(count, count + RIVALS).every((c) => c.thinking), 'the rivals have their plans');
   const copies = await each((p) => p.evaluate(() => window.beltTable.copy));
   const seats = (await states()).map(({ seat, name, mode, match }) => ({ seat, name, mode, match }));
   const old = await each((p) => p.evaluate(() => window.beltTable.sent));
