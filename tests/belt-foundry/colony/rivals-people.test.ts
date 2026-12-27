@@ -76,6 +76,21 @@ it('asks for no more people than there are beds that somebody can get to', () =>
   expect(own.own && own.life!.people).toBeLessThanOrEqual(6);
   expect(own.own && own.life!.people).toBeGreaterThan(0);
 });
+it('drops a boarding job if the fare disappears or it can no longer arrive before the deadline', () => {
+  for (const expired of [false, true]) {
+    const { state, ship, mind } = carrier();
+    waiting(state, 8);
+    const view = viewFor(state, 0);
+    const { clock, town } = view.colony!;
+    mind.colony.job = { act: { do: 'board', station: 0, people: 4 }, stage: 'work', since: state.tick };
+    if (expired) clock.ends = view.tick + 600;
+    else town.quotes = { ...town.quotes, fares: [] };
+    const orders = decideColony(view, mind, clock.ends);
+    expect(orders.some((order) => order.type === 'board')).toBe(false);
+    expect(mind.colony.job?.act.do).not.toBe('board');
+    expect(state.colony!.people.tallies[ship.owner].boarded).toBe(0);
+  }
+});
 it('calls nobody aboard as long as there is no air for them', () => {
   const { state, ship, mind } = carrier();
   waiting(state, 12);

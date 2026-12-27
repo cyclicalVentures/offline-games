@@ -1,8 +1,8 @@
-import { GOODS, GOOD_INFO, RECIPES, addStock, comingTo, distance, expand, freeAt, inspect, quote, stockInReach, units, usedDepot, type Command, type FabGood, type Good, type Stock } from '../../../shared';
+import { GOODS, GOOD_INFO, RECIPES, addStock, comingTo, distance, expand, freeAt, freightDue, inspect, quote, stockInReach, units, usedDepot, type Command, type FabGood, type Good, type Stock } from '../../../shared';
 import { build } from '../factory';
 import { designOf } from '../growth';
 import { CHOICES, billOf, bundle, optionBy, planOf, shipOf } from './design';
-import type { Facts } from './facts';
+import { WIND_DOWN, type Facts } from './facts';
 import { apply, earns, goOn, model, options, outlook } from './plan';
 import { proceeds } from './prices';
 import type { Program } from './program';
@@ -60,6 +60,7 @@ const brings = ({ bids }: Facts, good: Good, n: number) => proceeds(bids[good], 
  */
 function priceOf(bill: Stock, { view, stock }: ColonySurvey, facts: Facts, firstFab: boolean): { cash: number; price: number; wait: number } | null {
   let cash = 0,
+    apart = 0,
     price = 0;
   const { cuts, carries } = facts.ship;
   const fabs = firstFab ? [...facts.ship.fabs, 1] : facts.ship.fabs;
@@ -74,6 +75,7 @@ function priceOf(bill: Stock, { view, stock }: ColonySurvey, facts: Facts, first
     if (has === n) continue;
     const q = quote(view.market[good], 'buy', site, n - has, { limit: limitOf(good, n - has, fabs) });
     cash += q.cash;
+    apart += q.apart;
     if (!q.left) continue;
     if (!recipeOf(good)) return null;
     make[good] = q.left;
@@ -85,8 +87,9 @@ function priceOf(bill: Stock, { view, stock }: ColonySurvey, facts: Facts, first
     price += brings(facts, g, n);
     digs += Math.max(0, n - stock[g]);
   }
-  const wait = machineSeconds ? Math.max(machineSeconds / (fabs.length * RUNS), digs / Math.max(0.1, Math.min(cuts, carries))) : 0;
-  return { cash, price: price + cash, wait };
+  const freight = apart ? (freightDue(view, site, apart) - view.tick) / 10 : 0;
+  const making = machineSeconds ? Math.max(machineSeconds / (fabs.length * RUNS), digs / Math.max(0.1, Math.min(cuts, carries))) : 0;
+  return { cash, price: price + cash, wait: Math.max(making, freight) };
 }
 
 /** Reconcile the mining forecast with what actually sold. Do not count an order until it fills.
@@ -140,7 +143,7 @@ export function invest(s: ColonySurvey, facts: Facts, program: Program) {
     return;
   }
   colony.open = 0;
-  if (facts.left < BUILDS + 120 || Object.keys(ship.ghosts).length || facts.party.n) return;
+  if (facts.left <= WIND_DOWN || Object.keys(ship.ghosts).length || facts.party.n) return;
   if (!colony.look) colony.yard = {};
   while (colony.look < CHOICES.length) {
     const names = CHOICES[colony.look++];
@@ -158,7 +161,10 @@ export function invest(s: ColonySurvey, facts: Facts, program: Program) {
       // Use the same correction for ore on both hulls. A bad few minutes should not make a rival give up digging.
       const share = Math.max(0.4, Math.min(1, actual / Math.max(1, estimate)));
       const current = Math.max(estimate * share, passage(now, costs.wait));
-      const better = Math.max(income(next) * share, passage(next, costs.wait)) - current;
+      const crossing = passage(next, costs.wait);
+      // A bigger hold or a faster motor can still pay late. New passenger rooms need at least one payable arrival.
+      if (next.facts.ship.care.beds > now.facts.ship.care.beds && !crossing) return;
+      const better = Math.max(income(next) * share, crossing) - current;
       colony.pace += (current - colony.pace) * LEARNS;
       colony.yard[names.join('+')] = better * SURE * (facts.left - costs.wait) - costs.price;
       return;

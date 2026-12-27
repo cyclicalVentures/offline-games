@@ -9,7 +9,7 @@ const LOW = 0.6;
 /** What its fabricators make: parts for its rooms, water for its passengers, and what sells best. */
 export function machines({ ship, id, stock, steps }: ColonySurvey, makes: Program): Command[] {
   const list = { steps: bills(steps, makes), stock, id };
-  const beds = Object.values(ship.modules).filter((m) => m.type === 'cabin').length * 2;
+  const beds = steps.some(({ step }) => step.name === 'supplies') ? Object.values(ship.modules).filter((m) => m.type === 'cabin').length * 2 : 0;
   const wants = beds * PANTRY.water;
   const fabs = Object.entries(ship.modules)
     .flatMap(([key, m]) => (m.fab ? [{ module: Number(key), fab: m.fab }] : []))

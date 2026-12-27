@@ -4,6 +4,7 @@ import { look } from '../sights';
 import type { Survey } from '../survey';
 import { armed, inTheOpen } from '../war';
 import { FIRST, planOf, shipOf } from './design';
+import { WIND_DOWN } from './facts';
 import { newColonyMind, type ColonyMind } from './mind';
 
 /** Steel that stays aboard for the guns, once there are any. */
@@ -67,7 +68,10 @@ export function colonySurvey(seen: View, mind: ColonyMind): ColonySurvey | null 
   const lacking = new Map(fitted.missing.map(({ step, modules }) => [step.name, modules]));
   const done = new Set(plan.map((step) => step.name).filter((name) => !lacking.get(name)?.some((m) => m.type !== 'corridor')));
   done.add(FIRST.name);
-  const wanted = fitted.missing;
+  // No terminal value for unbuilt rooms. The details stay in memory in case the host
+  // extends the game, but their materials can be sold on this last trip.
+  const windingDown = (view.colony?.clock.ends ?? Infinity) - view.tick <= WIND_DOWN * 10;
+  const wanted = windingDown ? [] : fitted.missing;
   const steps = wanted.map(({ step, modules }) => ({ step: { ...step, modules }, bill: modules.reduce((sum, m) => addStock(sum, bomOf(m.type, view.project)), {} as Stock) }));
   // What rooms under way and broken ones still take comes first. That is spoken for, also as far as it is aboard.
   const owed: Stock = {};
@@ -77,7 +81,7 @@ export function colonySurvey(seen: View, mind: ColonyMind): ColonySurvey | null 
   // And with beds, or as soon as it has decided on some, food and water for the next people.
   const beds = 2 * Math.max(...[Object.values(ship.modules), shipOf(mind.colony.chosen)].map((all) => all.filter((m) => m.type === 'cabin').length));
   const fed = Math.min(beds, (ship.cargo.slots * LARDER) / (PANTRY.food / stackSize('food') + PANTRY.water / stackSize('water')));
-  if (fed >= 1) steps.push({ step: { name: 'supplies', modules: [] }, bill: { food: Math.ceil(fed * PANTRY.food), water: Math.ceil(fed * PANTRY.water) } });
+  if (fed >= 1 && (!windingDown || ship.life?.taken)) steps.push({ step: { name: 'supplies', modules: [] }, bill: { food: Math.ceil(fed * PANTRY.food), water: Math.ceil(fed * PANTRY.water) } });
   const now = steps.reduce((sum, { bill }) => addStock(sum, bill), {} as Stock);
   const { raw } = expand(now, stock);
   const keeps = addStock({}, now);
@@ -93,7 +97,7 @@ export function colonySurvey(seen: View, mind: ColonyMind): ColonySurvey | null 
   const ore = expand(makes).raw;
   const share = Math.min(1, (ship.cargo.slots * STACK * ORE) / Math.max(1, units(ore)));
   for (const [g, n] of Object.entries(ore) as [Good, number][]) keeps[g] = (keeps[g] ?? 0) + Math.ceil(n * share);
-  if (Object.values(ship.modules).some((m) => (MODULES[m.type] as ModuleDef).weapon?.steel)) addStock(keeps, { steel: AMMO });
+  if ((!windingDown || mind.war) && Object.values(ship.modules).some((m) => (MODULES[m.type] as ModuleDef).weapon?.steel)) addStock(keeps, { steel: AMMO });
   return {
     view,
     mind,
