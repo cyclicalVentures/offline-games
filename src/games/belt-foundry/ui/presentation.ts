@@ -18,6 +18,8 @@ import {
 import { clock } from './icons';
 import type { Print } from './chart';
 export const botText = (s: string) => s.replace(/robots?/gi, (word) => word.slice(2));
+/** Narrow inventory and builder labels. The info sheet always gets the full name. */
+export const shortName = ({ name, short }: { name: string; short?: string }) => short ?? name;
 /** Descriptions shared by the builder and the installed room. */
 export function moduleText(type: ModuleType, mode: GameMode = 'warp') {
   const d = MODULES[type];

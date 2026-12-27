@@ -1,11 +1,15 @@
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { newMatch } from '../src/games/belt-foundry/core/match';
 import { viewFor } from '../src/games/belt-foundry/core/seat';
+import { Authority } from '../src/games/belt-foundry/net/authority';
+import { MemoryStore, type Checkpoint, type Slot } from '../src/games/belt-foundry/net/store';
 import { MODULES, TICK_RATE, bomOf, goodsIn, isBuildableIn, type GameMode, type OwnModuleView } from '../src/games/belt-foundry/shared';
 import { facts, initial } from '../src/games/belt-foundry/ui/editor';
 import { roomInfo } from '../src/games/belt-foundry/ui/inspection';
 import { Lesson } from '../src/games/belt-foundry/ui/lesson';
-import { changes, layOver, recoverable, type Piece } from '../src/games/belt-foundry/ui/plan';
+import { changes, layOver, placed, recoverable, renew } from '../src/games/belt-foundry/ui/plan';
 import { drawStacks } from '../src/games/belt-foundry/ui/stacks';
 import { tree } from '../src/games/belt-foundry/ui/tree';
 
@@ -81,19 +85,36 @@ describe('storage in the builder and on board', () => {
     expect(shelves.size).toBe(40);
   });
 
-  it('keeps installed 3×2 storage by ID, and charges for a replacement of another size', () => {
-    const { s, m, mid, v } = start('warp');
-    m.type = 'storage';
-    m.storage!.stacks = Array(12).fill(null);
-    m.storage!.stacks[11] = ['steel', 19];
+  it('keeps the 0.15.1 ship and all 73 stored units, and bills a different size as a new room', async () => {
+    const file = new URL('./belt-foundry/saves/0.15.1.json.gz', import.meta.url);
+    const { slot, checkpoint } = JSON.parse(gunzipSync(readFileSync(file)).toString()) as { slot: Slot; checkpoint: Checkpoint };
+    const store = new MemoryStore();
+    await store.commit(slot.match, { slot, checkpoint });
+    const host = await Authority.restore(store, slot.match);
+    const v = viewFor(host.state, 0);
+    const s = v.ships[61], mid = 17;
+    if (!s.own) throw Error('Saved ship missing');
+    const m = s.modules[mid];
+    expect(m.storage!.stacks).toEqual([
+      ['steel', 20], ['steel', 15], ['wire', 20], ['polymer', 10], ['wafer', 8], ...Array(7).fill(null),
+    ]);
+    const detail = roomInfo(v, 61, mid, m);
+    expect(detail).toContain('5/12 stacks');
+    expect(detail).toContain('73 units');
+    expect(detail).toContain('3 × 2 cells');
     const before = structuredClone(m);
     const base = initial('refit', s, 'warp');
     const original = base.find((p) => p.id === mid)!;
-    expect(original.type).toBe('storage');
-    expect(changes(base, layOver(base, base))).toEqual({ remove: [], move: [], add: [] });
+    expect(original).toEqual({ id: mid, type: 'storage', x: -2, y: 1, rot: 0 });
+    // A saved blueprint can be modernized for a new ship. Applying it over
+    // this one leaves its original room and cargo in place.
+    const reapplied = layOver(base, renew(base));
+    expect(reapplied.find((p) => p.id === mid)).toEqual(original);
+    expect(changes(base, reapplied)).toEqual({ remove: [], move: [], add: [] });
     for (const type of sizes) {
-      const design: Piece[] = base.map((p) => p === original ? { ...p, type } : p);
-      const change = changes(base, layOver(base, design));
+      // Deliberately delete and place a fresh room. It gets no installed ID.
+      const replacement = base.map((p) => p === original ? { ...placed(p), type } : p);
+      const change = changes(base, replacement);
       expect(change.remove).toEqual([mid]);
       expect(change.add.map((p) => p.type)).toEqual([type]);
       expect(recoverable(s, v.project, change.remove)).toEqual({ steel: 12 });

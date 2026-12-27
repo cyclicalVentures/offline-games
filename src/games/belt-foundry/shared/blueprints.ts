@@ -7,8 +7,9 @@ const walk = (y: number, from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => put('corridor', from + i, y));
 
 /**
- * Everyone starts with this ship. It faces right: drill and a light beam in front, thrusters
- * behind and far apart, so that together they can turn it on the spot.
+ * Everyone starts with this ship, in both games. It faces right: drill and a light beam in front, two small thrusters behind
+ * and far apart, so that they help it turn, and one in front that brakes. That one lies right beside the main corridor and
+ * near the middle, so that it hardly turns the ship. One storage room fills the gap between the thrusters behind.
  */
 export const STARTER: Blueprint = {
   name: 'Prospector',
@@ -17,33 +18,22 @@ export const STARTER: Blueprint = {
     ...[-2, -1, 1, 2].map((y) => put('corridor', -5, y)),
     put('thruster', -7, -2, 2),
     put('thruster', -7, 2, 2),
+    put('thruster', 1, 1),
     put('quarters', -4, -2),
     put('command', -1, -2),
     put('reactor', -4, 1),
-    put('storage', -2, 1),
-    put('airlock', 1, 1, 1),
+    put('smallStorage', -2, 1),
+    put('smallStorage', -7, -1),
+    put('corridor', 0, 1),
+    put('airlock', 0, 2, 1),
     put('drill', 2, -1),
     // A light beam beside the drill, and the corridor its bot comes by.
     put('corridor', 1, -1),
     put('beam', 1, -2),
-    put('wedge', 2, 1),
-    put('wedge', -6, -1, 2),
     put('wedge', -6, 1, 2),
   ],
 };
-/**
- * The same ship in a colony match, which has other storage rooms. The second one lies between the thrusters, so there is
- * room for what a first trip needs.
- */
-export const COLONY_STARTER: Blueprint = {
-  name: STARTER.name,
-  modules: [
-    ...STARTER.modules.filter((m) => m.type !== 'storage' && !(m.type === 'wedge' && m.x === -6 && m.y === -1)),
-    put('smallStorage', -2, 1),
-    put('corridor', 0, 1),
-    put('smallStorage', -7, -1),
-  ],
-};
+export const COLONY_STARTER = STARTER;
 /**
  * Neutral factories. They work, but nobody thought about the ways. In this one ore comes in at one end, the machines stand
  * at the other, and the only reactor is beside the airlock.
@@ -53,7 +43,7 @@ export const SMELTER: Blueprint = {
   modules: [
     put('airlock', -15, 0, 2),
     ...walk(0, -14, 13),
-    put('storage', -14, -2),
+    put('largeStorage', -14, -2),
     put('reactor', -14, 1, 2),
     put('quarters', -8, -2),
     put('command', -4, -2),
@@ -71,7 +61,7 @@ export const COMPONENTS: Blueprint = {
     ...walk(0, -12, 6),
     ...[1, 2, 3, 4, 5, 6, 7].map((y) => put('corridor', 6, y)),
     ...walk(8, -6, 6),
-    put('storage', -12, -2),
+    put('largeStorage', -12, -2),
     put('quarters', -2, -2),
     put('command', 3, -2),
     put('reactor', 7, 1),
@@ -86,7 +76,7 @@ export const POWERWORKS: Blueprint = {
   modules: [
     put('airlock', -14, 0, 2),
     ...walk(0, -13, 12),
-    put('storage', -13, -2),
+    put('largeStorage', -13, -2),
     put('reactor', -13, 1, 2),
     put('quarters', -7, -2),
     put('command', -3, -2),
@@ -106,7 +96,7 @@ export const PRACTICE_TARGET: Blueprint = {
   modules: [
     ...walk(0, -3, 0),
     put('command', -2, -2),
-    put('storage', -3, 1),
+    put('smallStorage', -2, 1),
     put('reactor', 1, -1),
     put('plating', 0, 1),
     put('plating', 0, -1),

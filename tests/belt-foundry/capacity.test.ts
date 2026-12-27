@@ -10,10 +10,10 @@ import { Scene, at, UNARMED } from './scene';
 /** A corridor with rooms on both sides: as many fabricators and quarters as asked for, enough storage and power. */
 function factory(fabs: number, quarters: number, type: 'fab1' | 'fab2' = 'fab1'): Placed[] {
   const { w } = MODULES[type];
-  const rooms = [at('command', 0, -2), at('reactor', 2, -2), at('storage', 0, 1), at('quarters', 3, 1), at('corridor', -1, 0), at('airlock', -1, 1, 2), at('thruster', -3, 0, 2)];
+  const rooms = [at('command', 0, -2), at('reactor', 2, -2), at('smallStorage', 0, 1), at('quarters', 3, 1), at('corridor', -1, 0), at('airlock', -1, 1, 2), at('thruster', -3, 0, 2)];
   for (let i = 0; i < fabs; i++) rooms.push(at(type, (i % 2 ? 6 : 4) + (i >> 1) * w, i % 2 ? 1 : -2, i % 2 ? 2 : 0));
   let x = 6 + Math.ceil(fabs / 2) * w;
-  rooms.push(at('storage', x, -2), at('storage', x, 1));
+  rooms.push(at('smallStorage', x, -2), at('smallStorage', x, 1));
   for (let i = 1; i < quarters; i++) rooms.push(at('quarters', (x += i % 2 ? 3 : 0), i % 2 ? -2 : 1));
   rooms.push(at('reactor', (x += 3), -2));
   return [...rooms, ...Array.from({ length: x + 2 }, (_, i) => at('corridor', i, 0))];
@@ -37,7 +37,7 @@ const near = (guess: number, real: number) => {
 describe('bots and power of a design', () => {
   it('match the catalogue for the first ship', () => {
     const c = capacityOf(UNARMED.modules);
-    expect(c).toMatchObject({ bots: 10, output: 90, stored: { reactors: 1500, rooms: 900 }, shields: [] });
+    expect(c).toMatchObject({ bots: 10, output: 90, stored: { reactors: 1500, rooms: 1125 }, shields: [] });
     expect(c.each).toMatchObject({ work: { posts: 2, power: 3 }, mining: { posts: 4, power: 18 }, flying: { posts: 2, power: 43 } });
     expect(c.each.fight).toBeUndefined();
     expect(c.advised.power).toBe(43);
@@ -65,7 +65,7 @@ describe('bots and power of a design', () => {
     expect(shielded.each.fight).toMatchObject({ posts: 5, power: 3 });
     expect(shielded.advised.power).toBe(43);
     expect(shielded.shields).toEqual([4.5]);
-    expect(shielded.stored.rooms).toBe(900 + 600 + 1800 + 600);
+    expect(shielded.stored.rooms).toBe(1125 + 600 + 1800 + 600);
     expect(capacityPanel([...UNARMED.modules, at('shield', 0, 9)])).toContain('take 4.5 energy for each damage');
   });
 
@@ -111,8 +111,8 @@ describe('bots and power of a design', () => {
     }
     // Now and then it moves up to what is left of the rock. That took the thrusters 5 a second on three of these maps.
     expect(Math.abs(power - c.each.mining!.power)).toBeLessThan(6);
-    // One rock is not like another: the guess is one and a half times to twice what bots needed.
-    expect(c.each.mining!.carrying).toBeGreaterThan(carrying);
+    // One rock is not like another. In the first minute the guess is just about what bots need, and later they need far fewer.
+    expect(c.each.mining!.carrying).toBeGreaterThan(carrying - 0.5);
     expect(c.each.mining!.carrying - carrying).toBeLessThan(2.5);
   });
 
@@ -121,8 +121,9 @@ describe('bots and power of a design', () => {
     const scene = new Scene();
     const hull = scene.hull();
     scene.ok({ type: 'move', ship: hull.id, x: hull.x - 500 * CELL, y: hull.y, heading: null, queue: false });
-    scene.run(100);
-    const real = watch(scene, hull, 200);
+    // While it speeds up. Later it turns round to brake, which takes less.
+    scene.until(() => Math.abs(hull.vx) > 5 * CELL, 300);
+    const real = watch(scene, hull, 100);
     expect(hull.route.length).toBe(1);
     expect(Math.abs(real.power - c.each.flying!.power)).toBeLessThan(3);
   });
@@ -163,15 +164,15 @@ describe('Thrust to weight', () => {
   const start = UNARMED.modules;
   const mass = (list: readonly Placed[]) => list.reduce((n, m) => n + MODULES[m.type].mass, 0);
   it('is the push of the thrusters divided by the mass, each way', () => {
-    const { main, side } = MODULES.thruster.thrust!;
-    // Two that push ahead, one that pushes to the left, one that brakes. Each also angles a little every other way.
+    const { main } = MODULES.thruster.thrust!;
+    // Two that push ahead, one that pushes to the left, one that brakes. None of them pushes any other way.
     const list = [at('command', 0, 0), at('thruster', -2, 0, 2), at('thruster', -2, 1, 2), at('thruster', 0, 2, 1), at('thruster', 2, 0, 0)];
     const t = thrustOf(list);
     expect(t.mass).toBe(mass(list));
-    expect(t.ahead).toBeCloseTo((2 * main + 2 * side) / t.mass, 1);
-    expect(t.astern).toBeCloseTo((main + 3 * side) / t.mass, 1);
-    expect(t.left).toBeCloseTo((main + 3 * side) / t.mass, 1);
-    expect(t.right).toBeCloseTo((4 * side) / t.mass, 1);
+    expect(t.ahead).toBeCloseTo((2 * main) / t.mass, 1);
+    expect(t.astern).toBeCloseTo(main / t.mass, 1);
+    expect(t.left).toBeCloseTo(main / t.mass, 1);
+    expect(t.right).toBe(0);
   });
   it('is what the match flies by, empty and loaded', () => {
     const scene = new Scene();
@@ -193,7 +194,7 @@ describe('Thrust to weight', () => {
     const before = thrustOf(start).ahead;
     const back = at('thruster', -20, 0, 2);
     expect(thrustOf([...start, back]).ahead).toBeGreaterThan(before);
-    // The same one turned round pushes the other way and is only weight ahead, apart from the little it can angle.
+    // The same one turned round pushes the other way and is only weight ahead.
     const turned = thrustOf([...start, { ...back, rot: 0 }]);
     expect(turned.ahead).toBeLessThan(thrustOf([...start, back]).ahead);
     expect(turned.astern).toBeGreaterThan(thrustOf(start).astern);

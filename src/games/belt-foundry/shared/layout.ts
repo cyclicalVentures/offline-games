@@ -443,17 +443,16 @@ export interface Handling {
   astern: number;
   left: number;
   right: number;
-  /** Heading units a second squared. */
+  /** Heading units a second squared, whichever way it turns, with everything that helps. Most thrusters also push it along meanwhile. */
   turn: number;
   /** Speed straight ahead at which drag takes all of its push, in world units a second. */
   speed: number;
 }
 
 /**
- * How a hull flies with the modules that run. Every thruster pushes mostly
- * away from its nozzle and a little every other way, so where they point and
- * where they sit both matter. The flywheels in a command module only turn it.
- * One with something right behind its nozzle never pushes.
+ * How a hull flies with the modules that run. A thruster pushes straight away from its nozzle and no other way, so where
+ * they point and where they sit both matter. A ship without one that points ahead has nothing to brake with but turning
+ * round. The flywheels in a command module only turn it. A thruster with something right behind its nozzle never pushes.
  */
 export function handlingOf(
   modules: readonly Placed[],
@@ -481,21 +480,19 @@ export function handlingOf(
   const all = mass + cargo * CARGO_MASS;
   const inertia = Math.max(1, (spread * all) / mass);
   const push = [0, 0, 0, 0];
-  let twist = 0;
+  let gyros = 0;
+  /** What turns it one way and the other. */
+  const twist = [0, 0];
   const shut = choked(modules);
   modules.forEach((m, i) => {
     const { thrust, gyro } = MODULES[m.type] as ModuleDef;
-    if (gyro && runs(i)) twist += gyro;
+    if (gyro && runs(i)) gyros += gyro;
     if (!thrust || shut.has(i) || !runs(i)) return;
     // It pushes the ship the way opposite to its nozzle.
     push[(m.rot + 2) % 4] += thrust.main;
-    push[(m.rot + 1) % 4] += thrust.side;
-    push[(m.rot + 3) % 4] += thrust.side;
-    push[m.rot] += thrust.side;
     const way = STEPS[(m.rot + 2) % 4];
-    const rx = boxes[i].x - cx,
-      ry = boxes[i].y - cy;
-    twist += (Math.abs(rx * way.y - ry * way.x) * thrust.main) / 2 + Math.abs(rx * way.x + ry * way.y) * thrust.side;
+    const torque = ((boxes[i].x - cx) * way.y - (boxes[i].y - cy) * way.x) * thrust.main;
+    twist[torque > 0 ? 0 : 1] += Math.abs(torque);
   });
   const each = (n: number) => Math.round((n / all) * CELL);
   return {
@@ -506,7 +503,7 @@ export function handlingOf(
     right: each(push[1]),
     astern: each(push[2]),
     left: each(push[3]),
-    turn: Math.round(((twist / inertia) * TURN) / (2 * 3.141592653589793)),
+    turn: Math.round((((gyros + Math.min(twist[0], twist[1])) / inertia) * TURN) / (2 * 3.141592653589793)),
     speed: topSpeed(each(push[0])),
   };
 }

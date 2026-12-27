@@ -46,6 +46,21 @@ type Room = OwnModuleView | RivalModuleView;
 /** Down, along the room, for somebody who looks at the wall of a room that is turned. */
 const wall = (m: Room, dx: number, dy: number) => Math.atan2(dy, dx) + (m.rot * Math.PI) / 2;
 
+/** Rest and suit changes use the assigned berth rather than a service station.
+ * Visitors have no private berth data. Only use a cabin visible at their position. */
+function roomAt(v: View, w: Somebody, ship: number, x: number, y: number): Room | undefined {
+  const rooms = v.ships[ship]?.modules;
+  if (!rooms) return;
+  if (w.at) return rooms[w.at.module];
+  if (w.doing !== 'rest' && w.doing !== 'suitUp') return;
+  if ('berth' in w) return w.berth?.ship === ship ? rooms[w.berth.module] : undefined;
+  return Object.values(rooms).find((m) => {
+    if (m.type !== 'cabin') return false;
+    const b = boxOf(m);
+    return x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
+  });
+}
+
 /** Where somebody is on the screen's own grid, and how they stand there. Null while they are out of sight. */
 export function figure(v: View, id: number, w: Somebody, tick: number, pose: (id: number) => Pose | undefined): Figure | null {
   const place: PersonPlace = w.place;
@@ -89,7 +104,7 @@ export function figure(v: View, id: number, w: Somebody, tick: number, pose: (id
     }
     return { ...base, ...spot, face, doing: b.ship === null ? 'cross' : 'walk' };
   }
-  const m = b.ship === null ? undefined : (v.ships[b.ship]?.modules[w.at?.module ?? -1] as Room | undefined);
+  const m = b.ship === null ? undefined : roomAt(v, w, b.ship, b.x, b.y);
   let face = id * 2.4,
     lying = false;
   if (m)

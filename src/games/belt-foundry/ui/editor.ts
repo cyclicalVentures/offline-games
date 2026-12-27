@@ -52,7 +52,7 @@ import { brush, dragGrid } from './manipulate';
 import { surface, room, outline, readout, tint } from './cutaway';
 import { brass, coral, box, line, mint, frost, lettering, deckFont } from './atlas';
 import { button, icon, tool, esc } from './icons';
-import { contents, moduleText } from './presentation';
+import { contents, moduleText, shortName } from './presentation';
 import { paint } from './dom';
 import { bill, budget, lacking, launchBill, launchNeeds, launchOf, needs, shortOf, type Funds, type Launch } from './parts';
 import { DRAFT, readDesign, sameRooms, type Design } from './designs';
@@ -75,7 +75,7 @@ export function facts(t: ModuleType, about = true, mode: GameMode = 'warp') {
   return `<div class="line">${thumbnail(t)}<b class="does">${effect(t)}</b></div>
     ${about ? `<p>${esc(moduleText(t, mode))}</p>` : ''}
     ${d.storage && !isBuildableIn(mode, t) ? `<small>Existing ${d.w}×${d.h} storage keeps its cargo and can still be moved. Choose a different size for new rooms.</small>` : ''}
-    ${isOld(t) ? `<small>This one still has its old size. New ones take ${size.w} by ${size.h} cells.</small>` : ''}
+    ${isOld(t) && !d.storage ? `<small>This one still has its old size. New ones take ${size.w} by ${size.h} cells.</small>` : ''}
     <dl class="stats">${statRows(t)
       .map(([name, value]) => `<dt>${name}</dt><dd>${value}</dd>`)
       .join('')}</dl>
@@ -660,7 +660,7 @@ export class Editor {
       ${ghost ? '' : `<button type="button" data-do="erase" class="danger" aria-label="Delete${chosen > 1 ? ` ${chosen} rooms` : ''}" ${chosen ? '' : 'disabled'}>${icon('clear')}<span>Delete</span></button>`}
       ${tool('fitGrid', 'Fit hull', 'fit')}${tool('outGrid', 'Zoom out', 'minus')}${tool('inGrid', 'Zoom in', 'plus')}
       ${tool('pan', 'Pan', 'move', this.pan ? 'active' : '')}${tool('select', 'Select several', 'select', this.select ? 'active' : '')}
-      ${m ? tool('partInfo:' + m.type, 'Part info', 'info') + tool('rotate', 'Rotate', 'rotate') : ''}<span class="grow">${m ? esc(MODULES[m.type].name) : this.select ? chosen + ' selected' : 'Drag to move'}</span>
+      ${m ? tool('partInfo:' + m.type, 'Part info', 'info') + tool('rotate', 'Rotate', 'rotate') : ''}<span class="grow">${m ? esc(shortName(MODULES[m.type])) : this.select ? chosen + ' selected' : 'Drag to move'}</span>
       ${this.select ? tool('clearGroup', 'Select none', 'close', '', !chosen) + button('select', 'Done', 'check', 'go') : ''}
       ${ghost ? (brush(ghost.type) || this.laid ? button('clearTool', 'Done', 'check', 'go') : tool('clearTool', 'Cancel placement', 'close')) + (this.laid ? '' : button('place', 'Place', 'check', brush(ghost.type) ? '' : 'go')) : ''}`,
     );

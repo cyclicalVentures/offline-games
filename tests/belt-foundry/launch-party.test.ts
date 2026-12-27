@@ -8,6 +8,7 @@ import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { State } from '../../src/games/belt-foundry/core/state';
 import type { Authority } from '../../src/games/belt-foundry/net/authority';
 import { openParty } from '../../src/games/belt-foundry/net/fixture';
+import { renew } from '../../src/games/belt-foundry/ui/plan';
 import { UNARMED } from './scene';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -16,7 +17,8 @@ type Party = ReturnType<typeof openParty>;
 const matchOf = (party: Party) => (party.host as unknown as { authority: Authority }).authority.state;
 const everyone = (party: Party): BeltSession[] => [party.host, ...party.guests.map((g) => g.session)];
 const YARD = [...UNARMED.modules, ...GROWTH.find((s) => s.name === 'more storage')!.modules];
-const core = coreBill(UNARMED.modules, { bom: {} as never, prices: 2 });
+const NEW = renew(UNARMED.modules);
+const core = coreBill(NEW, { bom: {} as never, prices: 2 });
 const units = (s: Stock) => Object.values(s).reduce((a, b) => a + b, 0);
 
 /** Four people far apart, each with one ship that carries exactly the core of another one, and ten steel. */
@@ -66,7 +68,7 @@ it('four people build at once: each core is paid once, and a lost link, a reload
     const all = everyone(party).flatMap((session, seat) =>
       [-34, 34].map((far) => {
         const { x, y } = session.view!.ships[near[seat]];
-        return session.send({ type: 'buildShip', near: near[seat], x: x + far * CELL, y, heading: TURN / 4, blueprint: { name: 'New', modules: [...UNARMED.modules] } });
+        return session.send({ type: 'buildShip', near: near[seat], x: x + far * CELL, y, heading: TURN / 4, blueprint: { name: 'New', modules: NEW } });
       }),
     );
     await party.advance(6);
@@ -77,7 +79,7 @@ it('four people build at once: each core is paid once, and a lost link, a reload
     expect(mine.map((a) => a.ok)).toEqual([true, false]);
     expect(mine[1]).toMatchObject({ code: 'coreShort' });
   }
-  const wanted = coreOf(UNARMED.modules)!.length;
+  const wanted = coreOf(NEW)!.length;
   for (const [seat, session] of everyone(party).entries()) {
     const view = session.view!;
     expect(Object.values(site(view)!.ghosts).filter((g) => g.core)).toHaveLength(wanted);

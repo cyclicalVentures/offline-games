@@ -23,7 +23,9 @@ import { step } from '../../src/games/belt-foundry/core/step';
 import { GROWTH } from '../../src/games/belt-foundry/core/rivals/first/growth';
 import { crewOf } from '../../src/games/belt-foundry/core/staff';
 import type { Hull, Part, State } from '../../src/games/belt-foundry/core/state';
+import { renew } from '../../src/games/belt-foundry/ui/plan';
 import { SHIPS } from './flight-lab';
+import { FIRST_UNARMED } from './unarmed';
 import { Scene, UNARMED, at } from './scene';
 
 const SIZES = ['thruster', 'mediumThruster', 'largeThruster'] as const;
@@ -39,9 +41,9 @@ const rising = (of: Of) => expect(of(small) < of(medium) && of(medium) < of(larg
 const falling = (of: Of) => rising((s) => -of(s));
 
 describe('three sizes of thruster', () => {
-  it('leave the small one as it was in every match so far, but for a smaller store', () => {
+  it('leave the small one as it was in every match so far, but for a smaller store and no push aside', () => {
     expect(def('thruster')).toMatchObject({
-      w: 2, h: 1, bom: { steel: 8, wire: 6 }, mass: 6, integrity: 130, clear: 2, energy: { store: 225, use: 20 }, thrust: { main: 130, side: 50 },
+      w: 2, h: 1, bom: { steel: 8, wire: 6 }, mass: 6, integrity: 130, clear: 2, energy: { store: 225, use: 20 }, thrust: { main: 130 },
     });
   });
   it('push more the bigger they are, also for the room they take and the edge they need', () => {
@@ -57,12 +59,10 @@ describe('three sizes of thruster', () => {
       rising((s) => of(s) / s.cells);
     }
   });
-  it('push less for the same money, the same energy, and to the side', () => {
+  it('push less for the same money and the same energy, and never to the side', () => {
     falling((s) => s.main / s.value);
     falling((s) => s.main / s.use);
-    falling((s) => s.side / s.main);
-    falling((s) => s.side / s.cells);
-    falling((s) => s.side / s.value);
+    for (const { side } of sizes) expect(side).toBe(0);
   });
   it('need 2, 3 and 4 free cells behind the nozzle', () => {
     expect(sizes.map((s) => s.clear)).toEqual([2, 3, 4]);
@@ -185,7 +185,7 @@ function laid(modules: readonly Placed[]) {
 
 describe('building with bigger thrusters', () => {
   // The first ship with its small thrusters swapped for one bigger one.
-  const swapped = (type: ModuleType, x: number) => [...SHIPS.medium.modules.filter((m) => m.type !== 'mediumThruster'), at(type, x, -1, 2)];
+  const swapped = (type: ModuleType, x: number) => renew([...SHIPS.medium.modules.filter((m) => m.type !== 'mediumThruster'), at(type, x, -1, 2)]);
   it.each([
     { type: 'mediumThruster', x: -8 },
     { type: 'largeThruster', x: -9 },
@@ -208,7 +208,7 @@ describe('building with bigger thrusters', () => {
   });
   it('bots put a medium one where small ones stood', () => {
     const scene = new Scene();
-    const hull = scene.ship(UNARMED.modules, { dy: 60 });
+    const hull = scene.ship(FIRST_UNARMED.modules, { dy: 60 });
     scene.give(hull, def('mediumThruster').bom);
     const keep = SHIPS.medium.modules;
     const same = (a: Placed, b: Placed) => a.type === b.type && a.x === b.x && a.y === b.y && a.rot === b.rot;

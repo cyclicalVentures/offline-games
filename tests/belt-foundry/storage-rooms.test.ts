@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 import { GOODS, MODULES, OLD_ROOMS, RECIPES, buildableIn, goodsIn, inspect, isOld, stackSize, strangersIn, type Good, type ModuleDef, type ModuleType, type Placed } from '../../src/games/belt-foundry/shared';
 import { hashOf, inventory, problems } from '../../src/games/belt-foundry/core/audit';
-import { cargoOf } from '../../src/games/belt-foundry/core/hull';
+import { hurt } from '../../src/games/belt-foundry/core/damage';
+import { cargoOf, partCentre } from '../../src/games/belt-foundry/core/hull';
 import { lineAt } from '../../src/games/belt-foundry/core/storing';
 import { step } from '../../src/games/belt-foundry/core/step';
 import type { State } from '../../src/games/belt-foundry/core/state';
@@ -131,6 +134,40 @@ describe('a match of 0.21.0', () => {
     const third = (await reopen(state, store, SCHEMA + '.31')).state;
     expect(hashOf(third)).toBe(hashOf(state));
     expect(names(third)).toEqual(names(state));
+  });
+
+  it('goes on from a real save after 33 minutes: a full room is hit, mended, shot away and built again', async () => {
+    const saved = JSON.parse(gunzipSync(readFileSync(new URL('./saves/0.21.0.json.gz', import.meta.url))).toString()) as { rules: string; state: State };
+    const stores = (state: State) => state.hulls.flatMap((h) => h.parts.filter((p) => p.type === 'storage').map((p) => ({ hull: h.id, id: p.id, x: p.x, y: p.y, rot: p.rot, store: p.store })));
+    const before = stores(saved.state);
+    expect(before).toHaveLength(6);
+    const full = before.filter((p) => p.store!.every(Boolean));
+    expect(full).toHaveLength(3);
+    const { state } = await reopen(structuredClone(saved.state), new MemoryStore(), saved.rules);
+    expect(stores(state)).toEqual(before);
+    // Every unit is there, and nothing of the goods that came since.
+    const kinds = saved.state.ledger.start.length;
+    expect(kinds).toBeLessThan(GOODS.length);
+    expect(inventory(state)).toEqual(inventory(saved.state).map((n, good) => (good < kinds ? n : 0)));
+    const place = full[0];
+    const hull = state.hulls.find((h) => h.id === place.hull)!;
+    const room = () => hull.parts.find((p) => p.id === place.id);
+    const go = (done: () => boolean, most: number) => {
+      let n = 0;
+      while (!done() && n++ < most) step(state);
+      expect(done(), 'after ' + most / 10 + ' s').toBe(true);
+      expect(problems(state)).toEqual([]);
+    };
+    const { hp } = room()!;
+    hurt(state, hull, room()!, 40, partCentre(hull, room()!));
+    expect(room()!.hp).toBeLessThan(hp);
+    go(() => room()!.hp >= hp, 1500);
+    hurt(state, hull, room()!, 9999, partCentre(hull, room()!));
+    expect(room()).toBeUndefined();
+    go(() => hull.parts.some((p) => p.type === 'storage' && p.x === place.x && p.y === place.y), 3000);
+    const again = (await reopen(structuredClone(state), new MemoryStore(), SCHEMA + '.31')).state;
+    expect(hashOf(again)).toBe(hashOf(state));
+    expect(stores(again)).toEqual(stores(state));
   });
 
   it('can still move, repair, finish and take apart such a room', () => {

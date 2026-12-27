@@ -106,7 +106,8 @@
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
-  gap: 4px 8px;
+  gap: 2px 8px;
+  line-height: 1.12;
   text-align: right;
 }
 .bf .vitals span {
@@ -230,8 +231,8 @@
 }
 
 .bf .console .sheet:has(.vitals) > .scroll {
-  gap: 6px;
-  padding-block: 6px;
+  gap: 4px;
+  padding-block: 4px;
 }
 .bf .console .sheet:has(.expedition-guide) > .scroll {
   gap: 7px;

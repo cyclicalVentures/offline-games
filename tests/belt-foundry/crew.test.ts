@@ -49,10 +49,12 @@ describe('bots', () => {
     reactor.on = false;
     for (const part of [reactor, ...hull.parts.filter((p) => p.type === 'thruster')]) scene.drain(part);
     scene.until(() => scene.own(hull).activity === 'noEnergy', 300);
+    // It glides on, and only the dust slows it down: by a twentieth of its speed a second, or a little more.
+    const speed = () => Math.hypot(hull.vx, hull.vy);
+    const before = speed();
     scene.run(600);
-    const { x } = hull;
-    scene.run(100);
-    expect(Math.abs(hull.x - x)).toBeLessThan(CELL);
+    expect(hull.parts.some((p) => p.push || p.swing)).toBe(false);
+    expect(speed()).toBeLessThan(before / 15);
     reactor.on = true;
     scene.until(() => !hull.route.length, 3000);
   });

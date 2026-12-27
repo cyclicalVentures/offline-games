@@ -149,14 +149,14 @@ describe('mining', () => {
   it('breaks a rock in two when the middle goes, and loses nothing', () => {
     const scene = new Scene();
     const { hull, rock } = rockAhead(scene, 6, 0.5);
-    // Cut a slit through the middle by hand, all but one bridge, and let the drill do the rest.
-    const middle = Math.floor(rock.rows[0].length / 2);
+    // Cut a slit through the middle by hand, all but a bridge on the side where the ship comes from, and let the drill do the rest.
+    const middle = Math.floor(rock.rows.length / 2);
     const gone = bag();
     rock.rows = rock.rows.map((row, y) => {
-      if (y < 2) return row;
-      const code = row.charCodeAt(middle) - 97;
-      if (code >= 0) gone[code] += 5;
-      return row.slice(0, middle) + '.' + row.slice(middle + 1);
+      if (y !== middle) return row;
+      const start = row.search(/[^.]/) + 2;
+      for (const cell of row.slice(start)) if (cell >= 'a') gone[cell.charCodeAt(0) - 97] += 5;
+      return row.slice(0, start) + '.'.repeat(row.length - start);
     });
     gone.forEach((n, good) => (scene.state.ledger.start[good] -= n));
     rock.revision++;

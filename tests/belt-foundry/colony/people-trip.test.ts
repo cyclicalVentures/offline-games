@@ -3,7 +3,7 @@ import { hashOf, problems, tallyProblems } from '../../../src/games/belt-foundry
 import { perform } from '../../../src/games/belt-foundry/core/orders';
 import { viewFor } from '../../../src/games/belt-foundry/core/seat';
 import { step } from '../../../src/games/belt-foundry/core/step';
-import { LIFE, POINT, fareOf } from '../../../src/games/belt-foundry/shared';
+import { CELL, LIFE, POINT, fareOf } from '../../../src/games/belt-foundry/shared';
 import { colonyMatch, pass, reopened } from './fixture';
 import { EXPRESS, park, serve, shipAt, waiting } from './people-ships';
 
@@ -50,6 +50,46 @@ describe('a trip', () => {
     expect(state.accounts[0].cash).toBe(cash + fares);
     expect(state.corps[0].notices.filter((n) => n.code === 'delivered')).toMatchObject([{ n: 4, price: fares }]);
     expect(problems(state)).toEqual([]);
+    expect(tallyProblems(state)).toEqual([]);
+  });
+
+  it('can be ordered while the ship still comes to rest: people go through the airlock once it has', () => {
+    const state = colonyMatch();
+    state.tick = 12 * 600;
+    const ship = shipAt(state, 0, EXPRESS, { water: 10, food: 10 });
+    serve(state, ship);
+    const people = waiting(state, 4);
+    const places = () => people.map((p) => p.at.on);
+    /** In reach of the station all the time, too fast for anybody to cross. */
+    const sway = (n: number) => {
+      const { x, y } = ship;
+      for (let i = 0; i < n; i++) {
+        Object.assign(ship, { x, y, vx: 0, vy: 4 * CELL });
+        step(state);
+      }
+      Object.assign(ship, { x, y, vx: 0, vy: 0, spin: 0 });
+    };
+    ship.vy = 4 * CELL;
+    expect(viewFor(state, 0).ships[ship.id]).toMatchObject({ near: { station: 0 } });
+    expect(perform(state, 0, { type: 'board', ship: ship.id, count: 4 }).ok).toBe(true);
+    sway(60);
+    expect(places()).toEqual(['depot', 'depot', 'depot', 'depot']);
+    // Whoever still waits there can be called back.
+    expect(perform(state, 0, { type: 'board', ship: ship.id, count: 0 }).ok).toBe(true);
+    expect(places()).toEqual(['exchange', 'exchange', 'exchange', 'exchange']);
+    expect(perform(state, 0, { type: 'board', ship: ship.id, count: 4 }).ok).toBe(true);
+    sway(60);
+    pass(state, 200, 10);
+    expect(places()).toEqual(['hull', 'hull', 'hull', 'hull']);
+
+    park(state, ship, state.colony!.station);
+    ship.vy = 4 * CELL;
+    expect(perform(state, 0, { type: 'disembark', ship: ship.id, people: null, least: null }).ok).toBe(true);
+    sway(60);
+    expect(places()).toEqual(['hull', 'hull', 'hull', 'hull']);
+    pass(state, 250, 10);
+    expect(places()).toEqual(['colony', 'colony', 'colony', 'colony']);
+    expect(state.colony!.people.tallies[0]).toMatchObject({ boarded: 4, delivered: 4, dead: 0 });
     expect(tallyProblems(state)).toEqual([]);
   });
 

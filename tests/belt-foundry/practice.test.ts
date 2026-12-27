@@ -28,7 +28,7 @@ describe('practice', () => {
     expect(there + first, 'ticks until six iron are aboard').toBeLessThan(900);
 
     // A Fabricator I below the storage room, and iron and carbon turn into steel.
-    const row = Array.from({ length: 6 }, (_, i) => at('corridor', -5 + i, 3));
+    const row = Array.from({ length: 5 }, (_, i) => at('corridor', -5 + i, 3));
     expect(scene.add(hull, ...row, at('fab1', -5, 4))).toMatchObject({ ok: true, made: { ghosts: [] } });
     const fab = scene.part(hull, 'fab1');
     scene.ok({ type: 'setRecipe', ship: hull.id, module: fab.id, good: 'steel', limit: null });

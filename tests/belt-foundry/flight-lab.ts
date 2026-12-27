@@ -2,8 +2,8 @@
  * Flies ships to poses and through waypoints and writes down how they get there.
  *   npx tsx tests/belt-foundry/flight-lab.ts [--ship name] [--trace name:order]
  */
-import { UNARMED } from './unarmed';
-import { CELL, MODULES, TURN, distance, toWorld, turnBetween, type Placed, type Pose } from '../../src/games/belt-foundry/shared';
+import { FIRST_SHIP, FIRST_UNARMED } from './unarmed';
+import { CELL, MODULES, STARTER, TURN, distance, toWorld, turnBetween, type Placed, type Pose } from '../../src/games/belt-foundry/shared';
 import { newMatch, assemble } from '../../src/games/belt-foundry/core/match';
 import { perform } from '../../src/games/belt-foundry/core/orders';
 import { step } from '../../src/games/belt-foundry/core/step';
@@ -11,22 +11,25 @@ import { handlingNow } from '../../src/games/belt-foundry/core/flight';
 import { GROWTH } from '../../src/games/belt-foundry/core/rivals/first/growth';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 
-const without = (x: number, y: number) => UNARMED.modules.filter((m) => !(m.x === x && m.y === y));
+const without = (x: number, y: number) => FIRST_UNARMED.modules.filter((m) => !(m.x === x && m.y === y));
 
-/** Ships that fly differently: as built, lopsided, weak, loaded, and with a thruster that runs dry. */
-const grown = [...UNARMED.modules, ...GROWTH.filter((s) => !/^(warp|manifold)/.test(s.name)).flatMap((s) => s.modules)];
+/** Ships that fly differently: as built, lopsided, weak, loaded, and with a thruster that runs dry. Only the ones built on the starter of today have a thruster that brakes. */
+const grown = [...FIRST_UNARMED.modules, ...GROWTH.filter((s) => !/^(warp|manifold)/.test(s.name)).flatMap((s) => s.modules)];
 const bare = (modules: readonly Placed[]) => modules.filter((m) => m.type !== 'thruster' && (m.type !== 'wedge' || m.x !== -6));
-const medium: Placed[] = [...bare(UNARMED.modules), { type: 'mediumThruster', x: -8, y: -1, rot: 2 }];
+const medium: Placed[] = [...bare(FIRST_UNARMED.modules), { type: 'mediumThruster', x: -8, y: -1, rot: 2 }];
 /** Its shield stands where the big one goes. */
 const open = grown.filter((m) => m.type !== 'shield' && (m.type !== 'wedge' || m.x !== -6));
 const large: Placed[] = [...bare(open), { type: 'largeThruster', x: -9, y: -1, rot: 2 }];
 export const SHIPS: Record<string, { modules: readonly Placed[]; load?: number; poor?: boolean }> = {
-  starter: { modules: UNARMED.modules },
-  loaded: { modules: UNARMED.modules, load: 1 },
+  starter: { modules: STARTER.modules },
+  loaded: { modules: STARTER.modules, load: 1 },
+  'starter without its brake': { modules: STARTER.modules.filter((m) => m.type !== 'thruster' || m.rot === 2) },
+  first: { modules: FIRST_SHIP.modules },
+  'first loaded': { modules: FIRST_UNARMED.modules, load: 1 },
   left: { modules: without(-7, 2) },
   right: { modules: without(-7, -2) },
   'left loaded': { modules: without(-7, 2), load: 1 },
-  poor: { modules: UNARMED.modules, poor: true },
+  poor: { modules: FIRST_UNARMED.modules, poor: true },
   grown: { modules: grown },
   'grown weak': { modules: grown.filter((m) => m.type !== 'thruster' || m.y === 3), load: 1 },
   'poor left': { modules: without(-7, 2), poor: true },
@@ -34,7 +37,7 @@ export const SHIPS: Record<string, { modules: readonly Placed[]; load?: number; 
   medium: { modules: medium },
   'medium loaded': { modules: medium, load: 1 },
   'medium poor': { modules: medium, poor: true },
-  'medium off center': { modules: [...bare(UNARMED.modules), { type: 'mediumThruster', x: -8, y: 1, rot: 2 }] },
+  'medium off center': { modules: [...bare(FIRST_UNARMED.modules), { type: 'mediumThruster', x: -8, y: 1, rot: 2 }] },
   'two medium': { modules: [...bare(grown), { type: 'mediumThruster', x: -8, y: -3, rot: 2 }, { type: 'mediumThruster', x: -8, y: 2, rot: 2 }] },
   large: { modules: large },
   'large loaded': { modules: large, load: 1 },
