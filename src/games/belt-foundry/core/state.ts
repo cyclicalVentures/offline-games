@@ -264,6 +264,10 @@ export interface Waypoint {
   course?: { x: number; y: number; vx: number; vy: number; to: number; go: number; end: number; braking: boolean };
   /** Nobody said how it should lie there. The autopilot settles that once nothing lies in between any more. */
   free?: true;
+  /** The pilot chose the heading before another point was queued. */
+  autoHeading?: true;
+  /** Last tick a powered manoeuvre had to wait for a thruster delivery. */
+  dry?: Tick;
   /** It is on the last stretch, sliding into place. */
   slide?: boolean;
   /** Where the way bends around solid things, the goal last. */
