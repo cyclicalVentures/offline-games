@@ -13,12 +13,25 @@ const spy: Plugin[] = [
     },
   },
 ];
+/** Colony matches from the real host, until the launcher lets a player choose the mode. `minute` is how many seconds a minute of the clock takes. */
+export const colonyGame = (minute = 60): Plugin => ({
+  name: 'belt-colony-game',
+  enforce: 'pre',
+  transform(code, id) {
+    const swap = (from: string, to: string) => {
+      if (!code.includes(from)) throw Error('Not in ' + id + ': ' + from);
+      return code.replace(from, to);
+    };
+    if (id.endsWith('/belt-foundry/shared/session.ts')) return swap("practice: false, mode: 'warp'", "practice: false, mode: 'colony'");
+    if (id.endsWith('/belt-foundry/core/colony/clock.ts')) return swap('ticks(minutes * 60)', `ticks(minutes * ${minute})`);
+  },
+});
 export const mode = process.argv.includes('--production')
   ? 'production'
   : process.argv.includes('--contract')
     ? 'contract'
     : 'dev';
-export async function site(kind: typeof mode = mode) {
+export async function site(kind: typeof mode = mode, extra: Plugin[] = []) {
   const server = { host: '127.0.0.1', port: 0, hmr: false as const, watch: null };
   if (process.env.BELT_SHOTS) await mkdir(process.env.BELT_SHOTS, { recursive: true });
   if (kind === 'production')
@@ -28,7 +41,7 @@ export async function site(kind: typeof mode = mode) {
       logLevel: 'error',
     });
   return (
-    await createServer({ server, plugins: kind === 'contract' ? spy : [], logLevel: 'error' })
+    await createServer({ server, plugins: kind === 'contract' ? spy : extra, logLevel: 'error' })
   ).listen();
 }
 export async function shot(p: Page, name: string) {

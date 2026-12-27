@@ -1,5 +1,6 @@
 import { cellsIn, traceWedge } from './wedge';
 import { drawCells } from './cells';
+import { furnish } from './colony/placeholder/furnish';
 import { damage, NEAR } from './motion';
 import { drawStacks } from './stacks';
 import {
@@ -10,7 +11,7 @@ import {
   boxOf,
   RECIPES,
   type Good,
-  type MadeGood,
+  type FabGood,
   type View,
   type Stack,
   type OwnModuleView,
@@ -235,7 +236,7 @@ function binRow(c: Pen, m: OwnModuleView, items: Good[], x: number, y: number, s
   }
 }
 /** What a fabricator makes, on its tray, and close up what goes in, in its bins. Always upright. */
-function work(c: Pen, m: OwnModuleView, good: MadeGood, look: Workshop, s: number, turn: number, tick: number) {
+function work(c: Pen, m: OwnModuleView, good: FabGood, look: Workshop, s: number, turn: number, tick: number) {
   const at = (spot: { x: number; y: number }, angle: number, draw: () => void) => {
     const p = spotIn(m, spot);
     c.save();
@@ -285,6 +286,8 @@ export function readout(
   turn: number,
   tick = 0,
   pulses?: (BayPulse | undefined)[],
+  /** Of a cabin: whether the suit of each of the beds is out of its locker. */
+  suits?: readonly boolean[],
 ) {
   if (m.storage)
     drawStacks(c, m, s, turn, (slot) => {
@@ -294,6 +297,7 @@ export function readout(
       return { color: change.received ? mint : brass, alpha: Math.min(1, (11 - elapsed) / 4) };
     });
   if (s < 14) return;
+  furnish(c, m, s, tick, suits);
   const b = boxOf(m),
     d = MODULES[m.type];
   const w = d.w * s,

@@ -28,19 +28,20 @@ interface Company {
   data?: CompanyReport;
 }
 const total = ({ worth }: CompanyReport) => worth.cash + worth.goods + worth.ships;
-/** Winners first, then whoever got closest to a warp drive, then the richest. */
+/** Winners first, then whoever got closest to a warp drive, then the richest. In a colony match only cash counts. */
 function standings(v: View): Company[] {
+  const colony = v.mode === 'colony';
   const closeness = (seat: Seat) => PROJECT.reduce((n, t) => { const p = v.corps[seat].project[t]; return n + (p.running ? 3 : p.built ? 2 : p.installed / Math.max(1, p.needed)); }, 0);
   return Object.keys(v.corps)
     .map(Number)
     .map((seat): Company => ({ seat, name: v.corps[seat].name, own: seat === v.seat, won: v.result!.winners.includes(seat), data: v.report?.companies[seat] }))
-    .sort((a, b) => +b.won - +a.won || closeness(b.seat) - closeness(a.seat) || (b.data ? total(b.data) : 0) - (a.data ? total(a.data) : 0) || a.seat - b.seat);
+    .sort((a, b) => +b.won - +a.won || (colony ? (b.data?.worth.cash ?? 0) - (a.data?.worth.cash ?? 0) : closeness(b.seat) - closeness(a.seat)) || (b.data ? total(b.data) : 0) - (a.data ? total(a.data) : 0) || a.seat - b.seat);
 }
 export function headline(v: View) {
   const { winners, reason, tick } = v.result!;
   const names = winners.map((i) => v.corps[i].name).join(' and ');
   const title = winners.includes(v.seat) && winners.length === 1 ? 'You won' : names ? `${names} won` : reason === 'draw' ? 'Draw' : 'Nobody won';
-  const why = reason === 'project' ? 'Warp drive running' : reason === 'draw' ? 'Everybody agreed' : 'All players conceded';
+  const why = reason === 'project' ? 'Warp drive running' : reason === 'cash' ? 'Most cash when the time was up' : reason === 'draw' ? 'Everybody agreed' : 'All players conceded';
   return { title, why, time: displayTime(tick) };
 }
 
@@ -53,10 +54,10 @@ function card(v: View, c: Company, place: number) {
   return `<article class="card${c.won ? ' won' : ''}">
     <h3>${c.won ? icon('project') : `<i>${place}</i>`}<span class="cut">${esc(c.name)}</span>${c.own ? '<em>You</em>' : ''}${conceded ? '<em>Conceded</em>' : ''}</h3>
     ${flagship ? `<div class="hull">${hull(flagship.parts)}</div>` : c.data ? '<div class="hull"><small>No ship left</small></div>' : ''}
-    <ul class="warp">${PROJECT.map((t) => {
+    ${v.mode === 'colony' ? '' : `<ul class="warp">${PROJECT.map((t) => {
       const p = project[t];
       return `<li class="${p.running ? 'on' : p.built ? 'built' : ''}"><span>${MODULES[t].name}</span><b>${p.running ? 'On' : p.built ? 'Built' : `${p.installed}/${p.needed}`}</b></li>`;
-    }).join('')}</ul>
+    }).join('')}</ul>`}
     ${worth ? `<div class="worth"><b>${cr(all)}</b><small>all together</small><div class="split" aria-hidden="true"><i class="cash" ${share(worth.cash)}></i><i class="stock" ${share(worth.goods)}></i><i class="built" ${share(worth.ships)}></i></div>
     <small><i class="cash"></i>Cash ${cr(worth.cash)}</small><small><i class="stock"></i>Goods ${cr(worth.goods)}</small><small><i class="built"></i>Ships ${cr(worth.ships)}</small></div>` : ''}</article>`;
 }
@@ -91,7 +92,7 @@ function goods(v: View, list: Company[]) {
     ]) + '<p class="note">Worth: at the last price paid in this match, or the usual price for what nobody traded.</p>'
   );
 }
-const TRADES = { firm: 'Factory', maker: 'Dealer', quant: 'Speculator' } as const;
+const TRADES = { firm: 'Factory', maker: 'Dealer', quant: 'Speculator', colony: 'The colony' } as const;
 /** How the traders and factories did that belong to nobody at the table. */
 function neutral(list: readonly NeutralReport[]) {
   const best = [...list].sort((a, b) => b.cash + b.goods - a.cash - a.goods);

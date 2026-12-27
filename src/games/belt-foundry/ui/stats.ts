@@ -1,4 +1,4 @@
-import { CELL, MODULES, RECIPES, TICK_RATE, TURN, isBeam, isProject, type MadeGood, type ModuleDef, type ModuleType } from '../shared';
+import { CELL, MADE, MODULES, RECIPES, TICK_RATE, TURN, isBeam, isProject, type FabGood, type ModuleDef, type ModuleType } from '../shared';
 import { badge } from './atlas';
 import { fmt, icon } from './icons';
 
@@ -23,7 +23,7 @@ export const dps = (t: ModuleType) => {
 };
 /** What a room is good for, in one line. Guns name their damage, defences what they really stop. */
 export function effect(t: ModuleType): string {
-  const { weapon, shield, reactor, battery, bots, storage, thrust, drill, fab, sight, idleSight, energy } = def(t);
+  const { weapon, shield, reactor, battery, bots, storage, thrust, drill, fab, sight, idleSight, energy, berths, service, air, farm } = def(t);
   if (weapon?.kind === 'interceptor') return `Stops a cannon shot every ${one(weapon.reload)} s`;
   if (isBeam(t)) return `${one(dps(t))} damage/s without gaps`;
   if (weapon) return `${weapon.damage} damage/shot (${one(dps(t))} DPS)`;
@@ -32,9 +32,15 @@ export function effect(t: ModuleType): string {
   if (battery) return `Keeps up to ${fmt(battery.store)} energy`;
   if (bots) return `Home for ${bots} bots`;
   if (storage) return `Holds ${storage.slots * storage.size} units`;
+  if (berths) return `Beds for ${berths} people`;
+  if (service?.kind === 'meal') return `${service.places.length} people eat at once`;
+  if (service?.kind === 'wash') return 'One person at a time';
+  if (service) return `${service.places.length} people play at once`;
+  if (air) return `Air for ${air.people} people`;
+  if (farm) return `Grows ${farm.food} food a minute`;
   if (thrust) return `${fmt(thrust.main)} push (${thrust.side} to the side)`;
   if (drill) return `Reaches ${drill.range / CELL} cells`;
-  if (fab) return `Makes ${Object.values(RECIPES).filter((r) => r.tier <= fab.tier).length} kinds of parts`;
+  if (fab) return `Makes ${MADE.filter((g) => RECIPES[g].tier <= fab.tier).length} kinds of parts`;
   if (sight) return `Sees ${sight / CELL} cells${idleSight ? `, ${idleSight / CELL} without a bot or energy` : ''}`;
   return isProject(t) ? 'One of the three warp drive rooms' : '';
 }
@@ -43,6 +49,8 @@ export function power(t: ModuleType, short = false): string {
   const { weapon, shield, energy, reactor, thrust, sight, drill } = def(t);
   if (reactor) return short ? '+' + reactor.output + '/s' : `Makes ${reactor.output} energy/s and uses none`;
   if (!energy) return short ? '' : 'Needs no power';
+  const lift = def(t).storage?.lift;
+  if (lift) return short ? lift.energy + '/ride' : `${lift.energy} energy for each ride of the lift`;
   if (isBeam(t)) {
     const each = one(weapon!.energy / weapon!.reload);
     return short ? each + '/s' : `${each} energy/s while it fires`;
@@ -54,7 +62,7 @@ export function power(t: ModuleType, short = false): string {
   return `${drill ? 'Up to ' : ''}${energy.use} energy/s${when}`;
 }
 /** What one batch draws from start to end. A bigger fabricator draws more for the same part. */
-export const batchEnergy = (t: ModuleType, good: MadeGood) => fmt((def(t).energy?.use ?? 0) * RECIPES[good].seconds);
+export const batchEnergy = (t: ModuleType, good: FabGood) => fmt((def(t).energy?.use ?? 0) * RECIPES[good].seconds);
 export const holds = (t: ModuleType) => def(t).energy?.store ?? def(t).reactor?.store ?? def(t).battery?.store ?? 0;
 /** Places for bots that work it. Bots that only bring and fetch things are not counted. */
 export const operators = (t: ModuleType) => def(t).posts?.length ?? 0;

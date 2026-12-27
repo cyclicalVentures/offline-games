@@ -14,6 +14,7 @@ import {
   boxOf,
   REASONS,
   materials,
+  type GameMode,
   type Pose,
   type ModuleType,
   type OwnShipView,
@@ -58,7 +59,7 @@ import { drawPaths, pathsKey, pathsOn } from './paths';
 import { botsLine, capacityOf, capacityPanel, cargoIn, fewBots, lowPower, meters, powerLine, thrustLine, thrustOf, type Capacity, type Making } from './capacity';
 import { drawClearance, drawReach } from './reach';
 import { effect, holds, operators, statRows } from './stats';
-import { pathTo, thumbnail, tree } from './tree';
+import { foldersIn, pathTo, thumbnail, tree } from './tree';
 
 /** Folders of the parts list that are open. They stay open when the builder closes. */
 const opened = new Set<string>();
@@ -79,7 +80,7 @@ export function facts(t: ModuleType, about = true) {
     ${operators(t) || holds(t) ? '<small>Other bots carry energy and goods to it. They are not counted as operators.</small>' : ''}`;
 }
 
-export function initial(kind: Kind, s?: OwnShipView): Piece[] {
+export function initial(kind: Kind, s?: OwnShipView, mode: GameMode = 'warp'): Piece[] {
   if (kind === 'refit') return intended(s!);
   return [
     // Everything around two corridors, which is as cheap as it gets.
@@ -87,7 +88,7 @@ export function initial(kind: Kind, s?: OwnShipView): Piece[] {
     { type: 'corridor', x: 1, y: 0, rot: 0 },
     { type: 'command', x: -1, y: -2, rot: 0 },
     { type: 'quarters', x: 1, y: -2, rot: 0 },
-    { type: 'storage', x: -2, y: 1, rot: 0 },
+    mode === 'colony' ? { type: 'smallStorage', x: -1, y: 1, rot: 0 } : { type: 'storage', x: -2, y: 1, rot: 0 },
     { type: 'reactor', x: 1, y: 1, rot: 0 },
     { type: 'airlock', x: 2, y: 0, rot: 0 },
     ...(kind !== 'station' ? [{ type: 'thruster' as const, x: -2, y: 0, rot: 2 as const }] : []),
@@ -160,7 +161,7 @@ export class Editor {
     /** What to work on when there is no match. */
     design?: Pick<Design, 'id' | 'name'> & Partial<Design>,
   ) {
-    this.plan = new Plan(view ?? DRAFT + design!.id, id, kind, design?.pieces?.map(placed) ?? initial(kind, this.ship));
+    this.plan = new Plan(view ?? DRAFT + design!.id, id, kind, design?.pieces?.map(placed) ?? initial(kind, this.ship, view?.mode));
     if (design) this.plan.design = design.id;
     this.plan.name ||= design?.name ?? (kind === 'ship' ? 'Courier' : kind === 'station' ? 'Foundry' : this.ship!.name);
     el.innerHTML = `<div class="drydock"><header></header><aside class="tree"></aside><div class="drawing"><canvas tabindex="0" data-surface="builder" aria-label="Edit Ship. Drag rooms to move them or drag a part here."></canvas><div class="capacity"></div><div class="paths-key"></div><output></output></div><footer></footer><div class="in-hand" hidden></div><i class="brush-ring" hidden></i></div>`;
@@ -171,7 +172,7 @@ export class Editor {
     this.holding = dragGrid(this.canvas, aside, this.cam, this, this.controller.signal);
     this.observer = new ResizeObserver(() => this.camera());
     this.observer.observe(this.canvas);
-    if (preferred) for (const key of pathTo(preferred.type)) opened.add(key);
+    if (preferred) for (const key of pathTo(preferred.type, foldersIn(view?.mode ?? 'warp'))) opened.add(key);
     this.refresh(view);
     this.fit();
     if (preferred) this.pickPart(preferred.type, false);
@@ -512,7 +513,7 @@ export class Editor {
       case 'resetPlan':
         this.plan.discard();
         this.plan.pieces =
-          (this.kind === 'design' ? readDesign(this.plan.design!)?.pieces.map(placed) : undefined) ?? initial(this.kind, this.ship);
+          (this.kind === 'design' ? readDesign(this.plan.design!)?.pieces.map(placed) : undefined) ?? initial(this.kind, this.ship, this.view?.mode);
         if (this.kind === 'design') this.plan.name = readDesign(this.plan.design!)?.name ?? this.plan.name;
         this.plan.original = this.kind === 'refit' ? this.pieces : [];
         this.plan.undo.length = this.plan.redo.length = 0;
