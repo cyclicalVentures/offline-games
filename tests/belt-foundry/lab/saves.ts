@@ -1,17 +1,39 @@
 import { hashOf } from '../../../src/games/belt-foundry/core/audit';
-import { newMatch } from '../../../src/games/belt-foundry/core/match';
+import { pour } from '../../../src/games/belt-foundry/core/bag';
+import { assemble, newMatch } from '../../../src/games/belt-foundry/core/match';
 import * as first from '../../../src/games/belt-foundry/core/rivals/first';
 import type { Mind } from '../../../src/games/belt-foundry/core/rivals';
 import { PACE } from '../../../src/games/belt-foundry/core/rivals/purse';
+import { START_CARGO } from '../../../src/games/belt-foundry/core/rules';
 import type { State } from '../../../src/games/belt-foundry/core/state';
 import { step } from '../../../src/games/belt-foundry/core/step';
+import { startTallies } from '../../../src/games/belt-foundry/core/tally';
 import { Authority, RULES } from '../../../src/games/belt-foundry/net/authority';
 import { MemoryStore, type Slot } from '../../../src/games/belt-foundry/net/store';
+import { FIRST_SHIP } from '../unarmed';
 
 /** A letter for each seat: `n` a rival of a new match, `r` one of a match that began with 0.15.0 or before. */
 export function begin(lineup: string, seed: number): State {
   const state = newMatch({ match: 'saved', seed, players: [...lineup].map((_, i) => ({ name: 'R' + i, human: false })) });
-  [...lineup].forEach((c, seat) => c === 'r' && (state.corps[seat].mind = first.newMind()));
+  // An old save has the original ship as well as the original rival. Keep both the
+  // 3×2 hold and the empty space where the rival fits a shield, with no braking nozzle.
+  for (const [seat, kind] of [...lineup].entries()) {
+    if (kind !== 'r') continue;
+    const corp = state.corps[seat];
+    corp.mind = first.newMind();
+    const current = state.hulls.find((h) => h.owner === seat)!;
+    corp.bots = [];
+    for (const p of current.parts) {
+      pour(state.ledger.start, p.made, -1);
+      state.ledger.energyMade -= p.energy;
+    }
+    const ship = assemble(state, seat, FIRST_SHIP.name, FIRST_SHIP.modules, START_CARGO);
+    Object.assign(ship, { x: current.x, y: current.y, heading: current.heading });
+    state.hulls.pop();
+    state.hulls[state.hulls.indexOf(current)] = ship;
+    for (const p of ship.parts) pour(state.ledger.start, p.made);
+  }
+  if (lineup.includes('r')) startTallies(state);
   return state;
 }
 const thoughts = (state: State, seat: number) => state.corps[seat].mind as Mind;

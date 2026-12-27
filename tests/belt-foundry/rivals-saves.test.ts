@@ -31,10 +31,9 @@ describe('a match of rivals that is closed and opened again in the middle of thi
 
 describe('a match that began with the rivals of 0.15.0', () => {
   /**
-   * Played under the rules of 0.19.0 (28) in a tree where a new rival that thinks ends the run with an error, and written
-   * down: the whole match, every memory in it, as one number. Every change of the rules or of the map makes other numbers.
-   * Then they are played like this again. What is only counted for the end of the match is left out, and so is the sign of
-   * what bots last went by.
+   * Recorded with the original hulls and rival minds under directional flight. Both ships
+   * must turn to brake. Count every memory in the match, leaving out the end-of-match
+   * totals and the sign of what bots last went by.
    */
   const played = (state: State) =>
     hashOf({
@@ -43,10 +42,15 @@ describe('a match that began with the rivals of 0.15.0', () => {
       hulls: state.hulls.map(({ seen: _, ...hull }) => hull),
     });
   it.each([
-    [42, 39099, '46f5e1471f126c9a', 'a9413cdd4a574cb4'],
-    [7, 34645, '52244a04bc979cc3', 'ac390aa413069481'],
+    [42, 39068, '9947df79c777ee82', '6dd72313f4c421a6'],
+    [7, 37768, '32c52cc072d661bd', '3af93273e7d36695'],
   ])('goes on with them as without the new ones, seed %i', (seed, end, half, last) => {
     const state = begin('rr', seed);
+    for (const hull of state.hulls) {
+      expect(hull.parts.filter((p) => p.type === 'storage')).toHaveLength(1);
+      expect(hull.parts.filter((p) => p.type === 'thruster').map((p) => p.rot)).toEqual([2, 2]);
+    }
+    expect(problems(state)).toEqual([]);
     while (state.tick < 12_000) step(state);
     expect(played(state)).toBe(half);
     // They stay what they are. Nobody gets a new kind of memory on the way.
