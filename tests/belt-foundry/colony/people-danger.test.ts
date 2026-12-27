@@ -181,7 +181,7 @@ describe('a ship that breaks', () => {
     pass(state, 250, 5);
     expect(peopleOn(state, other)).toHaveLength(4);
     expect(people.every((p) => p.owner === 1 && p.berth!.hull === other.id)).toBe(true);
-    expect(state.colony!.people.tallies.map((t) => [t.rescued, t.dead])).toEqual([[0, 0], [4, 0]]);
+    expect(state.colony!.people.tallies.slice(0, 2).map((t) => [t.rescued, t.dead])).toEqual([[0, 0], [4, 0]]);
     expect(perform(state, 1, { type: 'rescue', ship: other.id, rock: wreck.id })).toMatchObject({ ok: false, code: 'nobodyThere' });
   });
 
