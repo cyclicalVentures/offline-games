@@ -4,6 +4,7 @@ import { Camera, heading, line, Pointers } from '../src/games/belt-foundry/ui/ge
 import { candles } from '../src/games/belt-foundry/ui/chart';
 import { Exchange } from '../src/games/belt-foundry/ui/exchange';
 import { preview } from '../src/games/belt-foundry/ui/presentation';
+import { DeckLayer, type HullSkin } from '../src/games/belt-foundry/ui/hull-skin';
 const a = { x: 42, y: 120 },
   b = { x: 42, y: 180 };
 it('anchors a pose at first touch and tolerates imprecise taps', () => {
@@ -145,6 +146,27 @@ it('counts occupied operating posts separately from the courier and resting bots
 });
 
 import { CanvasResolution } from '../src/games/belt-foundry/ui/cutaway';
+
+it('reuses the passenger deck at overview zoom within the original pixel budget', () => {
+  const skin = { bounds: { x: 0, y: 0, w: 58, h: 14 } } as HullSkin;
+  const image = { width: 0, height: 0, getContext: () => ({ translate() {}, scale() {} }) };
+  const screen = { drawImage: vi.fn() } as unknown as CanvasRenderingContext2D;
+  const deck = new DeckLayer();
+  const paint = vi.fn();
+  vi.stubGlobal('document', { createElement: () => image });
+  try {
+    for (const s of [22, 22, 24, 24]) deck.draw(screen, skin, s, paint, true);
+    expect(image.width * image.height).toBeLessThanOrEqual(2_000_000);
+    expect(screen.drawImage).toHaveBeenCalledTimes(4);
+    expect(paint).toHaveBeenCalledTimes(2); // the corridor detail changes at 23
+    deck.draw(screen, skin, 22, paint, false);
+    deck.draw(screen, skin, 70, paint, true);
+    expect(paint).toHaveBeenCalledTimes(4);
+    expect(paint).toHaveBeenLastCalledWith(screen);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 it('adapts the world canvas only after sustained frame pressure, ignoring suspended tabs', () => {
   const scale = new CanvasResolution();
