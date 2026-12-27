@@ -1,7 +1,7 @@
 import { GOODS, GOOD_INFO, RECIPES, comingTo, distance, expand, freeAt, quote, stockInReach, usedDepot, type Command, type FabGood, type Good, type Stock } from '../../../shared';
 import { build } from '../factory';
-import { designOf, fit, shipAfter } from '../growth';
-import { CHOICES, billOf, bundle, optionBy, planOf } from './design';
+import { designOf } from '../growth';
+import { CHOICES, billOf, bundle, optionBy, planOf, shipOf } from './design';
 import type { Facts } from './facts';
 import type { Trial } from './mind';
 import { earns, goOn, model, outlook } from './plan';
@@ -132,12 +132,13 @@ function costsOf(s: ColonySurvey, facts: Facts, program: Program, wanted: readon
   return priceOf(billOf(plan.slice(-names.length).flatMap(({ modules }) => modules)), s, facts, program);
 }
 /** Its facts, but with the ship that it thinks about, and nothing aboard. */
-function modelOf({ mind, ship, done }: ColonySurvey, facts: Facts, program: Program, { names, cash }: Omit<Trial, 'outlook'>) {
+function modelOf({ mind, ship, done, fit }: ColonySurvey, facts: Facts, program: Program, { names, cash }: Omit<Trial, 'outlook'>) {
   if (!names) return model({ ...facts, ship: craftOf(designOf(ship), 0, facts.ship.size, facts.ship) }, program);
-  const now = planOf(mind.colony.chosen);
+  const { chosen } = mind.colony;
   // Whatever stands on this ship and is in no plan stays where it is.
-  const extra = fit(designOf(ship), now, mind.scrapped).design.filter((m) => !shipAfter(now).some((p) => p.type === m.type && p.x === m.x && p.y === m.y));
-  const grown = craftOf([...shipAfter(planOf([...mind.colony.chosen, ...bundle(names, done)])), ...extra], 0, 0, facts.ship);
+  const planned = new Set(shipOf(chosen).map((m) => `${m.type} ${m.x} ${m.y}`));
+  const extra = fit.design.filter((m) => !planned.has(`${m.type} ${m.x} ${m.y}`));
+  const grown = craftOf([...shipOf([...chosen, ...bundle(names, done)]), ...extra], 0, 0, facts.ship);
   return model({ ...facts, cash: Math.max(0, facts.cash - cash), ship: { ...grown, slots: grown.size } });
 }
 
