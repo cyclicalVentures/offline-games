@@ -1,5 +1,5 @@
 import { clamp } from '../../../shared';
-import type { Learned } from '../town-state';
+import type { Learned, Scarce } from '../town-state';
 import { BUILDING, EXPORTS, FARE, FARM, FOOD, HOME, IMPORTS, MINUTE, NEEDS, PLAN, WATER } from './numbers';
 import { fareFor, flowAt, really } from './response';
 import type { Program } from './simplex';
@@ -26,6 +26,9 @@ export interface Outlook {
   base: readonly number[];
   /** Credits it pays for a person with the usual health and mood. */
   fare: number;
+  /** What it remembers about food and water, and whether it makes cultures now, which takes water too. */
+  scarce?: Record<number, Scarce>;
+  makes?: boolean;
 }
 
 /** What a unit of food or water that somebody goes without costs, in credits. More than anything that could be done with the money. */

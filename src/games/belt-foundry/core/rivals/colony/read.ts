@@ -1,5 +1,8 @@
 import { CELL, GOODS, MODULES, NEEDS, RECRUITS, distance, exchanges, freeAt, handlingOf, isProtected, topSpeed, wantedBy, type Good, type Handling, type ModuleDef, type OwnShipView, type PersonView, type Placed, type Stock, type StrangerView, type Tier, type View } from '../../../shared';
 import type { Care, ColonyFacts, Craft, Deal, Facts, Ladder, Lode, Party } from './facts';
+import { believes } from '../../colony/economy/offers';
+import { ESSENTIAL, SUPPLY } from '../../colony/economy/supply';
+import { needOf, type Need } from './forecast';
 import { CARGO, type ColonyMind } from './mind';
 import { FRESH, NOBODY, joined } from './people';
 
@@ -180,7 +183,21 @@ function colonyOf(view: View): ColonyFacts | null {
   const pays = fares.length || !opens ? fares : GUESS_FARES;
   const others = Object.entries(town.brought).reduce((n, [seat, k]) => n + (Number(seat) === view.seat ? 0 : k), 0);
   const grows = Math.max(0, GROWS - others / Math.max(TELLS, (view.tick - OPENS) / 10));
-  return { x, y, reach: BESIDE, bids, asks, fares: pays, climbs: climb(pays), grows, opens, walks: WALKS };
+  return { x, y, reach: BESIDE, bids, asks, fares: pays, climbs: climb(pays), grows, opens, walks: WALKS, ...(SUPPLY.foresees && { needs: needsOf(view) }) };
+}
+/** Minutes until bots at the airlock have put down what they are to carry in. */
+const CARRIED = 0.5;
+/** Food and water as the board at the colony says it. What its own bots carry in is on its way. What others have aboard nobody sees. */
+function needsOf({ colony, corps, seat, market, me }: View): Need[] {
+  const { station, town } = colony!;
+  const { population: people, healthy: workers, farms, stock, makes, cash, quotes } = town;
+  const others = Object.entries(corps).filter(([key, c]) => Number(key) !== seat && !c.conceded).length;
+  return ESSENTIAL.map((i) => {
+    const good = GOODS[i];
+    const n = Object.values(me.transfers).reduce((sum, t) => sum + (t.station === station && t.to === 'depot' ? (t.carried[good] ?? 0) : 0), 0);
+    const seen = { people, workers, farms: farms.built, food: stock.food ?? 0, water: stock.water ?? 0, makes: !!makes.cultures, cash };
+    return needOf(i, seen, believes(market[good].asks[0]?.[0] ?? market[good].last ?? undefined, i), quotes.bids[good] ?? [], n ? [{ at: CARRIED, n }] : [], others);
+  });
 }
 /** Some people as one group. */
 function partyOf(all: readonly PersonView[]): Party {

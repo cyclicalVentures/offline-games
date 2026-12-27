@@ -326,17 +326,18 @@ describe('the colony', () => {
     const { town } = state.colony!;
     Object.assign(town, { people: 40, homes: 100, farms: 2, plan: { tick: 0, offers: [], homes: 0, farms: 0, makes: [true, true], person: 0, coming: 4, cash: 1000, failed: 0 } });
     endow(state, { food: 1000, carbon: 500, polymer: 200 });
-    // 44 people and 2 farms for 3 minutes. Farms rest while there is plenty of food.
-    expect(kept(town, WATER)).toBe(3 * 22 + 3 * 4);
+    // 44 people and 2 farms for as long as a ship takes. Farms rest while there is plenty of food.
+    expect(kept(town, WATER)).toBe(10 * 22 + 10 * 4);
+    endow(state, { water: 200 });
     const here = hereOf(state);
     const [cultures, water] = [stockOf(here, CULTURES), stockOf(here, WATER)];
     for (let i = 0; i < 3 * MINUTE; i++) {
       state.tick++;
       grow(here);
     }
-    // Nothing of the last 78 went into cultures. After that they only drank.
+    // Nothing of the last 260 went into cultures. After that they only drank.
     expect(stockOf(here, CULTURES) - cultures).toBeGreaterThan(5);
-    expect(water - 6 * (stockOf(here, CULTURES) - cultures)).toBeGreaterThanOrEqual(78);
+    expect(water - 6 * (stockOf(here, CULTURES) - cultures)).toBeGreaterThanOrEqual(260);
     expect(town.strength).toBe(WHOLE);
     expect(wrong(state)).toEqual([]);
   });
