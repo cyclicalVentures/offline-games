@@ -122,7 +122,12 @@ describe('people on the map', () => {
   });
   it('get a town that grows with real homes and farms', () => {
     const town = colony.colony!.town;
-    expect(planOf(town)).toMatchObject({ houses: 0, farms: 0, homes: null, farm: null });
+    expect(planOf({ homes: 0, farms: { built: 0, working: 0 }, works: [] }))
+      .toMatchObject({ houses: 0, farms: 0, homes: null, farm: null });
+    const start = planOf(town);
+    expect(start.houses + start.tall).toBe(Math.ceil(town.homes / 4));
+    expect(start.farms).toBe(town.farms.built);
+    expect(start.working).toBe(town.farms.working);
     const later = planOf({ homes: 41, farms: { built: 3, working: 2 }, works: [{ what: 'homes', done: { steel: 3 }, missing: { steel: 1 } }] });
     expect(later).toMatchObject({ houses: 11, farms: 3, working: 2, homes: 0.75, farm: null });
   });

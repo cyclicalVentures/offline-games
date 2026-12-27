@@ -9,6 +9,8 @@ import { TransferPlan } from '../src/games/belt-foundry/ui/expedition/transfer';
 import { estimate, passengerEstimate } from '../src/games/belt-foundry/ui/expedition/offers';
 import { guide, timeLeft } from '../src/games/belt-foundry/ui/expedition/guide';
 import { headline, outcome } from '../src/games/belt-foundry/ui/outcome';
+import { Stores } from '../src/games/belt-foundry/ui/stores';
+import { orders } from '../src/games/belt-foundry/ui/exchange';
 
 const start = (minutes: MatchMinutes = 40) => newMatch({
   match: 'expedition', mode: 'colony', minutes, seed: 7,
@@ -16,6 +18,17 @@ const start = (minutes: MatchMinutes = 40) => newMatch({
 });
 
 describe('Colony cash deadline', () => {
+  it('shows cash including reservations on the map and keeps settlement stock out of pickups', () => {
+    const v = viewFor(start(), 0);
+    v.me.cash = 60000;
+    v.me.cashHeld = 15000;
+    expect(new Stores().html(v, 0)).toContain('600 credits total');
+    v.me.depot.stations[0].stock.steel = 2;
+    v.me.depot.stations[v.colony!.station] = { stock: { steel: 8 }, held: {} };
+    expect(orders(v, true)).toContain('pickup:steel:0');
+    expect(orders(v, true)).not.toContain('pickup:steel:' + v.colony!.station);
+  });
+
   it.each(MATCH_MINUTES)('uses the %i minute host clock, including the last fraction of a second', (minutes) => {
     const state = start(minutes);
     const v = viewFor(state, 0);

@@ -45,7 +45,7 @@ export function passengerHud(s: OwnShipView) {
   const supplies = life.people
     ? `Air ${air.reserve}s · Food ${duration(food)} · Water ${duration(water)}`
     : life.free + ' reachable';
-  return `<button class="manifest${warning ? ' warn' : ''}" data-do="passengers" aria-label="Passengers · ${taken} of ${berths} berths taken · ${esc(supplies)}${warning ? ' · Low ' + warning : ''}">
+  return `<button class="manifest${warning ? ' warn' : ''}" data-do="passengers" aria-label="Passengers · ${taken} of ${berths} berths taken · ${esc(supplies)}${health === null ? '' : ' · Health ' + health + '% · Happiness ' + happiness + '%'}${warning ? ' · Low ' + warning : ''}">
     ${icon('people')}<span><span class="row"><b>${taken}/${berths}</b>${quality(health, happiness, false)}</span>
     <small>${esc(warning ? 'Low · ' + warning : supplies)}</small></span></button>`;
 }
@@ -71,15 +71,15 @@ export function passengerSheet(v: View, ship: number, s: OwnShipView, selected?:
       title: personName(p.looks),
       body: `<div class="row"><b>${activity[p.doing]}${p.until && p.until > v.tick ? ' · ' + seconds(v.tick, p.until) + 's' : ''}</b>
         <span class="${p.says ? 'coral' : 'sky'}">${words(p.says ?? p.state)}</span></div>
-        ${suit !== undefined ? `<b class="gold">Suit air · ${seconds(v.tick, suit)}s left</b>` : ''}
         ${quality(p.health, p.happiness)}
         <div class="vitals">${NEEDS.map((key, i) => {
           const n = p.needs[i];
           return `<span class="${n < LIFE.mood.low ? 'coral' : ''}">${needs[key]}</span>${meter(n, 100, needs[key])}<b>${n}%</b>`;
         }).join('')}</div>
+        ${suit !== undefined ? `<b class="gold">Suit air · ${seconds(v.tick, suit)}s left</b>` : ''}
+        ${foot}
         ${room ? button('module:' + at.module, MODULES[room.type].name, 'inspect') : ''}
         ${berth?.ship === ship && s.modules[berth.module] ? button('module:' + berth.module, 'Cabin #' + berth.module + ' · Berth ' + (berth.bed + 1), 'people') : '<small>No berth assigned.</small>'}`,
-      foot,
     };
   }
   const { air, health, happiness, taken, berths, free, people, food, water } = life;

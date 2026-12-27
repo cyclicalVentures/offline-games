@@ -11,14 +11,16 @@ export function guide(v: View): SheetData {
   return {
     title: 'Colony Expedition',
     body: `<div class="row"><strong>${clock(timeLeft(v))} left</strong><b>${fmt(v.me.cash / CREDIT)} cr cash</b></div>
-      <p>Most cash wins when time runs out. Ships and unsold goods don’t count.</p>
       <ul class="expedition-guide">
-        <li><b>Sell goods.</b> Mine ore or make parts. Transfer cargo to a depot to sell on the Market, or sell directly at the colony.</li>
-        <li><b>Carry passengers.</b> Fit a cabin with a path to an airlock. At a depot, open Transfer and choose Passengers.</li>
-        <li><b>Keep them alive.</b> Bring oxygen, water and food. A bathroom protects health. Recreation helps happiness.</li>
-        <li><b>Deliver at the colony.</b> Tap the colony, then Approach. You earn the current fare as people step off alive. Health earns up to the base fare and happiness adds up to half again.</li>
+        <li><b>Most cash wins</b> at the deadline. Ships and unsold cargo don’t count.</li>
+        <li><b>Sell ore and parts</b> on the depot Market or directly at the colony.</li>
+        <li><b>Carry passengers</b> from a depot. The colony pays for each live arrival.</li>
       </ul>
-      <small>${minutes} min match${extended ? ' · Extended ' + extended + '×' : ''}. You can win on trade alone. Tap the clock to read this again.</small>`,
-    foot: button('close', 'Back to ship', 'ship', 'go'),
+      <details><summary>Taking passengers</summary>
+        <p>Fit a cabin with a path to an airlock. At a depot, open Transfer and choose Passengers. Bring oxygen, water and food. A bathroom protects health and recreation helps happiness.</p>
+        <p>Tap the colony, then Approach. Choose passengers to deliver. Health earns up to the current base fare and happiness adds up to half again.</p>
+      </details>
+      <small>${minutes} min match${extended ? ' · Extended ' + extended + '×' : ''}. You can win on trade alone. Tap the clock to read this again.</small>
+      ${button('close', 'Back to ship', 'ship', 'go')}`,
   };
 }

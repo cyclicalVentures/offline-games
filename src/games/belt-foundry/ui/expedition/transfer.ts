@@ -166,8 +166,8 @@ export class TransferPlan {
       ${near ? '<b class="mint">In transfer range</b>' : station !== undefined
         ? button('approach', 'Fly to ' + stationName(v, station), 'move', 'go', !ready(s))
         : '<p>Bring the ships within airlock range.</p>'}
-      ${withShip ? '' : here ? `<small>${quoteTime(v)} · Prices can change until arrival.</small>`
-        : `<small>${v.colony!.waiting[station!]?.count ?? 0} waiting · Depot cargo belongs to you. Buy or sell on the Market.</small>`}
+      ${withShip || this.tab === 'colony' ? '' : here ? `<small>${quoteTime(v)} · Prices can change until arrival.</small>`
+        : this.tab === 'passengers' ? '' : `<small>${v.colony!.waiting[station!]?.count ?? 0} waiting · Depot cargo belongs to you. Buy or sell on the Market.</small>`}
       ${transfers(v)}
     </div>`;
   }
@@ -193,10 +193,12 @@ export class TransferPlan {
       return { value: g, label: GOOD_INFO[g].name, icon: badge(g), note: `<small>${fmt(count)} ${town ? 'quoted' : 'free'}</small>`, count };
     }).sort((a, b) => b.count - a.count);
     let note = '';
+    let value = '';
     if (town) {
       const { price, tiers, capacity } = this.selection(v, s);
+      if (valid(n, max)) value = ' · ≈ ' + credits(price.cash);
       note = `<small>${levels(tiers) || 'No current offer for this good.'}</small>
-        <b>${price.units ? `≈ ${credits(price.cash)} for ${fmt(price.units)} units` : receive ? 'No purchase available' : 'No sale available'}</b>
+        <b>${price.units ? `≈ ${credits(price.cash)} for ${fmt(price.units)} ${price.units === 1 ? 'unit' : 'units'}` : receive ? 'No purchase available' : 'No sale available'}</b>
         <small>${receive ? 'Room for' : 'Free aboard'} ${fmt(capacity)} · ${fmt(max)} available at current terms</small>
         ${this.protection(price.last)}<small>Bots settle each load separately. Unfilled goods stay with their owner.</small>`;
     } else {
@@ -208,7 +210,7 @@ export class TransferPlan {
       body: `${tabs('direction', town ? { send: 'Sell', receive: 'Buy' } : { send: 'Send', receive: 'Receive' }, receive ? 'receive' : 'send')}
         ${pick('transferGood', 'Goods', options, good)}${amount(n, max)}
         ${!valid(n, max) && max ? `<span class="coral">Choose 1 to ${fmt(max)} units.</span>` : ''}${note}`,
-      action: `${action} ${fmt(n)}`,
+      action: `${action} ${fmt(n)}${value}`,
     };
   }
 

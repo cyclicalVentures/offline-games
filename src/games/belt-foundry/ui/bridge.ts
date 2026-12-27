@@ -4,6 +4,7 @@ import {
   CREDIT,
   PROJECT,
   MODULES,
+  exchanges,
   goodsIn,
   GOOD_INFO,
   BOT_RANGE,
@@ -164,7 +165,8 @@ export class Bridge {
   private get payer() {
     const { stations, expansion } = this.view.me.depot;
     const cost = expansion?.cost ?? {};
-    const able = stations.findIndex(({ stock, held }) => stockKinds(cost).every((g) => (stock[g] ?? 0) - (held[g] ?? 0) >= cost[g]!));
+    const able = stations.slice(0, exchanges(this.view.map))
+      .findIndex(({ stock, held }) => stockKinds(cost).every((g) => (stock[g] ?? 0) - (held[g] ?? 0) >= cost[g]!));
     return able < 0 ? this.exchangeStation : able;
   }
   /** Where goods can be fetched. */
@@ -189,7 +191,7 @@ export class Bridge {
     this.state = { ship: first?.id ?? -1, queue: false, follow: true };
     if (this.view.practice && first) this.mission = new Lesson(this.view, first.s);
     if (fresh && this.view.colony && !this.view.result) this.panel = 'race';
-    el.innerHTML = `<main class="console">
+    el.innerHTML = `<main class="console${this.view.colony ? ' expedition' : ''}">
       <div class="sky-field"><canvas data-surface="map" aria-label="Belt. Drag to pan, pinch to zoom, tap to inspect." tabindex="0"></canvas></div><div class="view-field"></div>
       <div class="flight-ui"><header class="hud"></header><div class="tools"></div><div class="paths-key"></div><div class="stores"></div><div class="orders"></div></div>
       <div class="workshop" hidden></div><div class="trading-floor" hidden></div><div class="outcome" hidden></div>
@@ -1333,7 +1335,8 @@ export class Bridge {
     const { station } = this,
       here = depotAt(v, this.exchangeStation),
       d = v.me.depot,
-      many = d.stations.length > 1,
+      count = exchanges(v.map),
+      many = count > 1,
       me = v.corps[v.seat];
     const market = !v.practice ? button('exchange', 'Market', 'trade') : '';
     const stop = button('stop', 'Stop', 'pause', 'danger');
@@ -1352,7 +1355,7 @@ export class Bridge {
       ${session.link.problem ? '<p class="coral">' + esc(session.link.problem) + '</p>' : ''}
       ${link === 'lost' || link === 'reconnecting' || link === 'unpaired' ? button('pair', 'Pair again', 'link') : ''}
       ${reliefTime(v) ? '<p>Replacement ship due in your starting zone in ' + reliefTime(v) + '.</p>' : ''}
-      ${button('race', 'How to win', 'project')}${button('alerts', 'Alerts', 'bell')}
+      ${v.colony ? button('race', 'Colony guide', 'clock') : button('race', 'How to win', 'project')}${button('alerts', 'Alerts', 'bell')}
       ${!result && !v.practice ? `${button('draw', me.offersDraw ? 'Withdraw draw' : 'Offer draw')}${button('concede', 'Concede', 'clear', 'danger')}` : ''}
       ${button('save', 'Save now', 'save')}<small>${displayTime(v.tick)} played · saved at ${displayTime(session.savedTick)}</small>
       ${session.pending.map((e) => '<small>#' + e.seq + ' · ' + words(e.command.type) + ' · Awaiting host</small>').join('')}`,
@@ -1378,17 +1381,19 @@ export class Bridge {
       };
     if (this.panel === 'digits')
       return { title: words(m.field), body: `<output>${esc(m.digits)}</output>${m.keypad()}` };
-    if (this.panel === 'portfolio')
+    if (this.panel === 'portfolio') {
+      const depots = d.stations.slice(0, count);
       return {
         title: 'Depot account',
         body: `
       <b>${fmt(this.cash)} cr free · ${fmt(v.me.cashHeld / CREDIT)} reserved</b>
       <p>${usedDepot(d) - d.incoming}/${d.capacity} stored${many ? ' at both depots together' : ''} · ${d.incoming} incoming</p>${
-        many ? d.stations.map((one, i) => `<h3>${stationName(v, i)}</h3>${units(one.stock) ? stocks(one.stock) : '<small>Nothing there.</small>'}`).join('') : stocks(here.stock)
+        many ? depots.map((one, i) => `<h3>${stationName(v, i)}</h3>${units(one.stock) ? stocks(one.stock) : '<small>Nothing there.</small>'}`).join('') : stocks(here.stock)
       }
       ${onTheWay(v)}${orders(v)}
       ${d.expansion ? button('expandDepot', 'Add ' + d.expansion.adds + ' capacity · ' + contents(d.expansion.cost) + (many ? ' from ' + stationName(v, this.payer) : '')) : ''}`,
       };
+    }
     if (!s) return;
     const warned = (...places: (Point | undefined)[]) => {
       const text = boltWarning(v, s, ...places.filter((p) => p !== undefined));

@@ -1,8 +1,8 @@
 # Colony screen boundary
 
 The starting point is Mercury’s handoff at `3c807408`. The open items in the handoff notes are historical.
-Astra UI owns the player controls, rendering and styles in `ui/` outside the art directory. The first set of
-originals is Astra art’s `6d72e0a`, imported unchanged in `ui/colony/art/`. Keep the individual imports for atlas
+Astra UI owns the player controls, rendering and styles in `ui/` outside the art directory.
+The art matches Astra art’s `f2006bb` in `ui/colony/art/`. Keep the individual imports for atlas
 initialization and use the existing figure, hull, cargo and animation passes.
 
 Mercury owns data adapters and E2E tests. Keep adapters outside screen components. The interface is
@@ -15,3 +15,16 @@ The host validates range, berth assignment, prices, quantities and the outcome. 
 acknowledges an order. Only the feed and the next view confirm actual transfers or payment.
 After a host extension the session must publish a playing view with no result. The UI neither advances
 a clock nor opens a second game.
+
+## Entry points for integration tests
+
+| Where | Player actions and checks |
+| --- | --- |
+| New match | Choose `mode:colony` and `minutes:30`, `minutes:40` or `minutes:50`. A paired guest sees the host’s choice. |
+| Map | The clock opens `race`, the introductory guide. `passengers` appears only with a berth. Tap a person or choose `person:<id>` for details. |
+| Resources | `floor:transfer` and the ship’s `transfer` open the same page. Pick `transferShip`, `transferWith` and `transferGood` with the existing game picker. |
+| Orders | `manifest:goods`, `manifest:passengers` and `manifest:colony` choose the station tab. `sendTransfer` checks current range, stock, fares and selection. |
+| Cash result | The host or solo player taps `extend`. Wait for a later tick with the same match ID and an extra twenty minutes on the clock. |
+
+For a connected run, include the human and economy projections and the session extension fix from integration.
+The UI branch alone retains the host from the handoff. No game state or persistence lives in these components.
