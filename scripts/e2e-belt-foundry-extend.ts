@@ -2,7 +2,7 @@
  * guest sees that, both play, both read the same result, only the host can add 20 minutes, and both go on in the same match,
  * also after the guest's page was opened again. A minute of the clock takes four seconds here until the match is over, so that
  * nobody waits for half an hour. The 20 minutes that are added have their full length.
- *   --webkit   both phones with Safari's engine. BELT_SHOTS keeps the pictures. */
+ *   --webkit   both phones with Safari's engine, or --engines=webkit,chromium for the host and the guest. BELT_SHOTS keeps the pictures. */
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
 import type { Plugin } from 'vite';
@@ -11,8 +11,10 @@ import { problems } from '../src/games/belt-foundry/core/audit';
 import type { State } from '../src/games/belt-foundry/core/state';
 import { NAMES, comeBack, home, joinLobby, key, openBelt, phones, tap, watch } from './belt-foundry-party';
 import { shot, site } from './belt-foundry-play';
+import { engines } from './belt-foundry-trip';
 
-const engine = process.argv.includes('--webkit') ? 'webkit' : 'chromium';
+const pair = engines();
+const engine = pair.join('-');
 const began = Date.now();
 const good = (what: string) => console.log(`  ✓ ${((Date.now() - began) / 1000).toFixed(0)}s ${what}`);
 const quick: Plugin = {
@@ -27,7 +29,7 @@ const quick: Plugin = {
 const errors: string[] = [];
 const server = await site('dev', [quick]);
 const origin = server.resolvedUrls!.local[0];
-const table = await phones(2, errors, [engine, engine]);
+const table = await phones(2, errors, pair);
 const [host, guest] = table.map((s) => s.page);
 const both = <T>(work: (p: Page) => Promise<T>) => Promise.all([host, guest].map(work));
 const see = (p: Page) =>
@@ -91,6 +93,8 @@ try {
   assert.match(won, /You won/);
   assert.doesNotMatch(lost, /You won/);
   assert.equal(await key(guest, 'extend').count(), 0, 'only the host can add time');
+  const asked = await guest.evaluate(() => window.beltTable.order({ type: 'extend' }));
+  assert.equal(asked.ok, false, 'the host does not take that order from a guest either');
   await pictures('over');
   await count();
   good('the clock ran out, and both read the same result');
