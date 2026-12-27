@@ -172,8 +172,8 @@ const madeOf = (sum: readonly number[]) => sum.reduce((n, k, g) => n + ((MADE as
 it('buys finished goods that save it digging, has them carried aboard, and pays no more than it has', () => {
   const { state, hull, station } = atStation({});
   const { cash } = state.accounts[0];
-  // Nobody has iron any more, but somebody has steel.
-  for (const good of ['iron', 'steel'] as const) sellOut(state, good);
+  // Nobody has iron or copper any more, but somebody has steel.
+  for (const good of ['iron', 'copper', 'steel'] as const) sellOut(state, good);
   const steel = GOODS.indexOf('steel');
   state.accounts[1].stock[station][steel] += 60;
   state.ledger.arrived[steel] += 60;
