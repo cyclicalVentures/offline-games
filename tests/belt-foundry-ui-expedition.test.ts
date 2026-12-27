@@ -201,11 +201,13 @@ describe('Resources and passenger orders', () => {
     plan.edit('protect', '', undefined, v, ship);
     v.colony!.town.quotes.bids.steel = [[499, 3]];
     expect(plan.command(v, ship)).toBeUndefined();
+    expect(plan.html(v, ship, false)).toContain('Outside your price limit');
     plan.edit('direction', 'receive', undefined, v, ship);
     v.colony!.town.quotes.asks.steel = [[1000, 5]];
     v.me.cash = 1500;
     v.me.cashHeld = 1000;
     expect(plan.maximum(v, ship)).toBe(0);
+    expect(plan.html(v, ship, false)).toContain('Need 5 cr more');
     v.me.cashHeld = 0;
     expect(plan.command(v, ship)).toEqual({ type: 'deal', ship: id, good: 'steel', side: 'buy', qty: 1, limit: null });
   });

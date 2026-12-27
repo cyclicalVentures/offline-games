@@ -89,7 +89,10 @@ export class TransferPlan {
     const budget = receive ? v.me.cash - v.me.cashHeld : Infinity;
     const allowed = this.limit === null ? tiers : tiers.filter(([p]) => receive ? p <= this.limit! : p >= this.limit!);
     const max = estimate(allowed, Math.min(100000, capacity), budget).units;
-    return { tiers, capacity, max, price: estimate(allowed, Math.min(n, max), budget) };
+    const blocked = !tiers.length ? 'No current offer' : !allowed.length ? 'Outside your price limit' :
+      !capacity ? (receive ? 'No room aboard' : 'None free aboard') :
+      allowed[0][0] > budget ? `Need ${credits(allowed[0][0] - budget)} more` : '';
+    return { tiers, capacity, max, blocked, price: estimate(allowed, Math.min(n, max), budget) };
   }
 
   maximum(v: View, s: OwnShipView) {
@@ -202,10 +205,10 @@ export class TransferPlan {
     let note = '';
     let value = '';
     if (town) {
-      const { price, tiers, capacity } = this.selection(v, s);
+      const { price, tiers, capacity, blocked } = this.selection(v, s);
       if (valid(n, max)) value = ' · ≈ ' + credits(price.cash);
-      note = `<small>${levels(tiers) || 'No current offer for this good.'}</small>
-        <b>${price.units ? `≈ ${credits(price.cash)} for ${fmt(price.units)} ${price.units === 1 ? 'unit' : 'units'}` : receive ? 'No purchase available' : 'No sale available'}</b>
+      note = `${tiers.length ? `<small>${levels(tiers)}</small>` : ''}
+        <b>${price.units ? `≈ ${credits(price.cash)} for ${fmt(price.units)} ${price.units === 1 ? 'unit' : 'units'}` : blocked}</b>
         <small>${receive ? 'Room for' : 'Free aboard'} ${fmt(capacity)} · ${fmt(max)} available at current terms</small>
         ${this.protection(price.last)}<small>Bots settle each load separately. Unfilled goods stay with their owner.</small>`;
     } else {
