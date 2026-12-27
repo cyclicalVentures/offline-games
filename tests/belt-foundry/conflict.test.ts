@@ -144,7 +144,9 @@ describe('a rival that meets somebody', () => {
   });
 
   it('turns back to work when they do not follow, stays away from them, and repairs with real goods', () => {
-    const { scene, state, a, rock, mind, apart, isHome } = chased();
+    const { scene, state, a, b, rock, mind, apart, isHome } = chased();
+    // They are told to stay. With their order to attack they would come after it.
+    scene.ok({ type: 'stop', ship: b.id }, 1);
     const material = () => a.parts.reduce((n, p) => n + p.made.reduce((x, y) => x + y, 0), 0);
     let hurt = total(a),
       made = material();
