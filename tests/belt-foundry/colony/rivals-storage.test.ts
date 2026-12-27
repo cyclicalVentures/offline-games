@@ -8,6 +8,7 @@ import { GUARD as FIRST_GUARD } from '../../../src/games/belt-foundry/core/rival
 import { newMind, survey } from '../../../src/games/belt-foundry/core/rivals/first/survey';
 import { newMatch } from '../../../src/games/belt-foundry/core/match';
 import { viewFor } from '../../../src/games/belt-foundry/core/seat';
+import { FIRST_SHIP } from '../unarmed';
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -15,6 +16,41 @@ const OLD = { smallStorage: 'storage', largeStorage: 'storage' } as Partial<Reco
 /** Where rivals had their long storage rooms up to 0.21.0. */
 const LONG = [put('storage', -3, 1), put('storage', -7, -2), put('storage', -3, -4)];
 const numbered = (modules: readonly Placed[]): DesignPart[] => modules.map((m, i) => ({ ...m, id: i + 1 }));
+
+// The saved 0.19–0.21 Warden. Its shield stands where a new rival would put its brake.
+const warden = [
+  ...Array.from({ length: 7 }, (_, i) => put('corridor', -4, i - 3)),
+  ...Array.from({ length: 5 }, (_, i) => put('corridor', i - 3, 0)),
+  ...Array.from({ length: 5 }, (_, i) => put('corridor', 2, i - 2)),
+  put('command', -3, -2), put('quarters', -1, -2), put('reactor', 0, 1), LONG[0],
+  put('thruster', -6, -3, 2), put('thruster', -6, 3, 2),
+  put('beam', 3, -1), put('airlock', 3, 0), put('drill', 3, 2), put('cannon', 3, -2),
+  put('shield', 3, 1), put('wedge', 4, 1), put('wedge', 5, 1), put('wedge', 6, 1),
+];
+
+it('finishes Warp from a saved Prospector or Warden without replacing the long hold or moving the shield', () => {
+  for (const start of [FIRST_SHIP.modules, warden]) {
+    for (const { steps } of FRONTS) {
+      const plan = planFor(steps, 8, 3);
+      let ship = numbered(start);
+      const storage = ship.find((m) => m.type === 'storage')!;
+      const shield = ship.find((m) => m.type === 'shield');
+      let next = 1000;
+      for (let i = 0; i < plan.length; i++) {
+        const [order] = fit(ship, plan).missing;
+        if (!order) break;
+        const design = withStep(ship, plan, order.modules, []);
+        expect(inspect(design).issues).toEqual([]);
+        expect(design.filter((m) => m.type === 'storage').map((m) => m.id)).toEqual([storage.id]);
+        if (shield) expect(design).toContainEqual(shield);
+        ship = design.map((m) => ({ ...m, id: m.id ?? next++ }));
+      }
+      expect(fit(ship, plan)).toMatchObject({ astray: false, missing: [] });
+      expect(ship).toContainEqual(expect.objectContaining({ type: 'warpCore' }));
+      expect(ship.filter((m) => m.type === 'thruster' && m.rot === 0)).toHaveLength(2);
+    }
+  }
+});
 
 it('goes on with a ship that has one, two or three of the long storage rooms, and keeps them', () => {
   for (const { steps } of FRONTS) {

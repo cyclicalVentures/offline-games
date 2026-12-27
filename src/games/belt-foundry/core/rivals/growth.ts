@@ -137,23 +137,19 @@ const BEFORE = new Map<string, Pick<Step, 'modules' | 'instead'>>([
   ['second heavy gun', { modules: [...down(2, 3, 4), put('heavyCannon', 3, 2), put('drill', 3, 4)], instead: [put('drill', 3, 2)] }],
   ['warpGnc', { modules: [put('warpGnc', 0, -7)] }],
 ]);
-const placesOf = (steps: readonly Step[]) => new Set(steps.flatMap(({ modules }) => modules).filter((m) => m.type !== 'corridor').map((m) => `${m.type} ${m.x} ${m.y}`));
-/** Does more of a ship stand as it was planned before than as it is planned now? */
-function builtBefore(ship: readonly DesignPart[], steps: readonly Step[], before: readonly Step[]) {
-  const [was, now] = [placesOf(before), placesOf(steps)];
-  let more = 0;
-  for (const m of ship) {
-    const key = `${m.type} ${m.x} ${m.y}`;
-    more += Number(was.has(key)) - Number(now.has(key));
-  }
-  return more > 0;
-}
+/** Positions unique to the 0.19–0.21 hulls, including an unaltered starter and a Warden.
+ * A saved ship may have lost its drill or its shield. Check the rest of the bow and the upper deck too. */
+const oldPlace = ({ type, x, y }: Placed) =>
+  (type === 'storage' && x === -2 && y === 1) ||
+  (type === 'quarters' && x === -3 && y === -7) ||
+  (type === 'warpGnc' && x === 0 && y === -7) ||
+  (type === 'wedge' && x >= 3 && y === 1) ||
+  (x === 3 && ((type === 'shield' && y === 1) || (type === 'drill' && (y === 2 || y === 4)) || (type === 'heavyCannon' && y === 2)));
 /** The plan in the shape that this ship was begun in. */
 function shapeOf(ship: readonly DesignPart[], steps: readonly Step[]): readonly Step[] {
   // Only the plan of a Warp match has the project in it.
-  if (!steps.some(({ name }) => name === 'warpGnc')) return steps;
-  const before = onceEach(steps.map((step) => ({ name: step.name, ...(BEFORE.get(step.name) ?? step) })));
-  return builtBefore(ship, steps, before) ? before : steps;
+  if (!steps.some(({ name }) => name === 'warpGnc') || !ship.some(oldPlace)) return steps;
+  return onceEach(steps.map((step) => ({ name: step.name, ...(BEFORE.get(step.name) ?? step) })));
 }
 
 /** How far a ship has come with a plan. */

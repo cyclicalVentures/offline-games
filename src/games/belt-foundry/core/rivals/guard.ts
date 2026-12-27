@@ -37,8 +37,6 @@ const ARMED: readonly Step[] = [
 ];
 export const GUARD: Blueprint = { name: 'Warden', modules: shipAfter(ARMED) };
 /** Strength of all its modules together when it is new. */
-/** One that was laid out in 0.21.0 or before has three parts less, and is as good. */
-const ENOUGH = GUARD.modules.length - 3;
 const WHOLE = GUARD.modules.reduce((n, m) => n + MODULES[m.type].integrity, 0);
 /** It builds no more than this many in a match, and waits this long after the last one. */
 const MOST = 2;
@@ -133,7 +131,10 @@ const DUTY: Branches<Escort> = {
   /** Ore that nobody knows a place for: it looks for some, as long as nobody is after them. */
   'look around': (s) => {
     const { own } = s;
-    const hurt = Object.keys(own.modules).length < ENOUGH || Object.values(own.modules).some((m) => m.health < 80);
+    const parts = Object.values(own.modules);
+    // The old Warden with a single long hold had three fewer parts.
+    const whole = GUARD.modules.length - (parts.some((m) => m.type === 'storage') ? 3 : 0);
+    const hurt = parts.length < whole || parts.some((m) => m.health < 80);
     if (!s.scarce.length || hurt || (own.cargo.stock.steel ?? 0) < 20 || hunted(s, FEUD)) return null;
     if (underWay(s)) return [];
     const spot = unseen(s.view, own);
