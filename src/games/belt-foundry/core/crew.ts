@@ -1,5 +1,5 @@
 import { CARRY, CELL, PACKET } from '../shared';
-import { BATCHES, bag, type Bag } from './bag';
+import { BATCHES, BINS, bag, type Bag } from './bag';
 import {
   bestStore,
   claim,
@@ -224,10 +224,10 @@ function wanted(state: State, bot: Bot, job: Job): boolean {
       return !!part.store && sound(part) && accepts(part, job.good!) && roomFor(part, job.good!) > 0;
   }
 }
-/** Units of an ingredient, or of steel, that still go into a part's bin. */
+/** Units of an ingredient, of steel or of what people use that still go into a part's bin. */
 export function inputRoom(part: Part, good: number): number {
   const { weapon } = defOf(part);
-  const most = weapon ? (weapon.bin ?? 0) : BATCHES[part.fab?.good ?? -1]!.inputs[good] * BATCHES_KEPT;
+  const most = weapon ? (weapon.bin ?? 0) : BINS[part.type] ? BINS[part.type]![good] : BATCHES[part.fab?.good ?? -1]!.inputs[good] * BATCHES_KEPT;
   return Math.max(0, most - (part.input?.[good] ?? 0));
 }
 
