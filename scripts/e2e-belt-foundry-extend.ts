@@ -9,9 +9,8 @@ import type { Plugin } from 'vite';
 import { EXTRA_MINUTES } from '../src/games/belt-foundry/shared';
 import { problems } from '../src/games/belt-foundry/core/audit';
 import type { State } from '../src/games/belt-foundry/core/state';
-import { NAMES, home, joinLobby, key, openBelt, phones, tap } from './belt-foundry-party';
+import { NAMES, comeBack, home, joinLobby, key, openBelt, phones, tap, watch } from './belt-foundry-party';
 import { shot, site } from './belt-foundry-play';
-import { exchangeCodes } from './wifi-pair';
 
 const engine = process.argv.includes('--webkit') ? 'webkit' : 'chromium';
 const began = Date.now();
@@ -31,7 +30,6 @@ const origin = server.resolvedUrls!.local[0];
 const table = await phones(2, errors, [engine, engine]);
 const [host, guest] = table.map((s) => s.page);
 const both = <T>(work: (p: Page) => Promise<T>) => Promise.all([host, guest].map(work));
-const watch = (p: Page): Promise<unknown> => p.evaluate((path) => import(path), '/tests/belt-foundry-ui-table.ts');
 const see = (p: Page) =>
   p.evaluate(() => {
     const v = window.beltTable.view;
@@ -109,24 +107,7 @@ try {
   good('the host added 20 minutes, and both go on in the same match');
 
   // The guest opens the page again, and finds the same match with the longer clock.
-  await guest.goto(origin);
-  await guest.locator('.lib-lobby').waitFor();
-  await openBelt(guest);
-  await watch(guest);
-  await tap(guest, 'slots');
-  await guest.locator('.save .row').first().tap();
-  if ((await see(guest).catch(() => null)) === null)
-    for (let i = 0; i < 2 && !(await guest.evaluate(() => !!window.beltTable.state)); i++) {
-      const code = '[data-mend=code]';
-      if (!(await guest.locator(code).isVisible().catch(() => false))) {
-        await guest.waitForTimeout(3000);
-        continue;
-      }
-      for (const p of [host, guest]) await p.locator(code).tap();
-      await exchangeCodes(host, guest);
-    }
-  await both((p) => p.waitForFunction(() => window.beltTable.state));
-  for (const p of [host, guest]) if (await key(p, 'resume').isVisible()) await tap(p, 'resume');
+  await comeBack(host, guest, origin);
   const back = await until('Both should play again', (a) => a.every((s) => !s.pause && s.tick > more[0].tick + 20));
   assert.deepEqual(back[0].clock, back[1].clock);
   assert.equal(back[1].match, first[0].match);
