@@ -1,4 +1,5 @@
 import { MAX_NAME, boundsOf, type Placed } from '../shared';
+import { incompatible } from './expedition/planning';
 import type { Editor } from './editor';
 import { cleanName, designs, dropDesign, freeName, newId, readDesign, writeDesign, type Design } from './designs';
 import { doors, rim, skinFor, underbody } from './hull-skin';
@@ -98,10 +99,10 @@ export class Shelf {
       ${
         all
           .filter((d) => !home || d !== mine)
-          .map((d) => card(d, this.asking === d.id))
+          .map((d) => card(d, this.asking === d.id, incompatible(e.mode, d.pieces)))
           .join('') || '<p>No other blueprint saved yet.</p>'
       }
-      <small>Blueprints stay on this phone. You can use them in every match.</small>`;
+      <small>Blueprints stay on this phone. Each match has its own set of rooms.</small>`;
   }
   /** Returns what to tell the player. Undefined means that the key is not for the shelf. */
   act(key: string, arg: string, e: Editor, home: boolean): { note: string; close?: boolean; open?: Design } | undefined {
@@ -121,6 +122,13 @@ export class Shelf {
       }
       if (key === 'openDesign') {
         const design = readDesign(arg);
+        if (design) {
+          const reason = incompatible(e.mode, design.pieces);
+          if (reason) {
+            this.problem = reason;
+            return { note: reason };
+          }
+        }
         return design ? { note: '', close: true, open: design } : { note: 'This blueprint is gone.' };
       }
       const note = cardAction(key, arg, (id) => (this.asking = id));

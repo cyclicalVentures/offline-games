@@ -75,7 +75,6 @@ describe('a meal', () => {
       for (const g of [FOOD, WATER]) cafeteria.input![g] -= put(store, g, cafeteria.input![g]);
     };
     clear();
-    perform(state, 0, { type: 'setActive', ship: ship.id, module: cafeteria.id, on: true });
     for (const p of people) Object.assign(p.needs, { hunger: 28 * POINT, thirst: 28 * POINT });
     let stood = false;
     for (let i = 0; i < 900 && people.some((p) => !p.day.meals || p.day.number !== 2); i++) {
@@ -159,6 +158,69 @@ describe('washing and playing', () => {
     const lost = bored.people.reduce((n, p) => n + 100 - p.health / POINT, 0);
     expect(lost % 6).toBe(0);
     expect(lost).toBeLessThanOrEqual(4 * 6);
+  });
+});
+
+describe('a line', () => {
+  it('is left for another room where the turn comes much sooner, and nobody ever stands in two', () => {
+    const { state, ship, people } = crowd(['cafeteria', 'cafeteria', 'smallStorage'], 8, { food: 20, water: 20 });
+    const tables = hullOf(state, ship.id)!.parts.filter((p) => p.type === 'cafeteria');
+    tables[1].on = false;
+    for (let i = 0; i < 300 && !tables[0].room!.queue.length; i++) step(state);
+    const last = tables[0].room!.queue.at(-1)!;
+    expect(last).toBeDefined();
+    tables[1].on = true;
+    let changed = false;
+    for (let i = 0; i < 700; i++) {
+      if (i % 20 === 0) serve(state, ship);
+      step(state);
+      const { errand } = people.find((q) => q.id === last)!;
+      changed ||= errand?.do === 'visit' && errand.part === tables[1].id;
+      const places = tables.flatMap((b) => [...b.room!.users.filter((id) => id !== null), ...b.room!.queue]);
+      expect(new Set(places).size).toBe(places.length);
+    }
+    expect(changed).toBe(true);
+    expect(people.every((p) => p.day.meals === 1)).toBe(true);
+    expect(problems(state)).toEqual([]);
+  });
+
+  it('is left by somebody who gets really hungry, if there is something to eat', () => {
+    const { state, people, ship } = crowd(['recHall', 'smallStorage'], 6, { food: 20, water: 20 });
+    const hall = room(state, ship, 'recHall');
+    state.tick = DAY * 2 + 600;
+    for (const p of people) Object.assign(p.needs, { hunger: 90 * POINT, thirst: 90 * POINT, hygiene: 90 * POINT, recreation: 30 * POINT });
+    for (const p of people) Object.assign(p, { due: state.tick, errand: null });
+    for (let i = 0; i < 300 && hall.room!.queue.length < 2; i++) step(state);
+    const p = people.find((q) => q.id === hall.room!.queue.at(-1))!;
+    p.needs.hunger = 20 * POINT;
+    for (let i = 0; i < 150 && p.doing.what !== 'eat'; i++) step(state);
+    expect(p.doing.what).toBe('eat');
+    expect(hall.room!.queue).not.toContain(p.id);
+    // Once that is done, the hall comes next.
+    for (let i = 0; i < 900 && !p.day.plays; i++) step(state);
+    expect(p.day.plays).toBe(1);
+  });
+});
+
+describe('two companies', () => {
+  it('that call the same people get each of them once, and nobody more than there are', () => {
+    const state = colonyMatch();
+    const ships = [0, 1].map((seat) => shipAt(state, 0, liner(8), { food: 10, water: 10 }, seat));
+    const at = state.world.stations[0];
+    // On the other side of the station.
+    Object.assign(ships[1], { x: 2 * at.x - ships[1].x, heading: 0 });
+    for (const ship of ships) serve(state, ship);
+    state.colony!.people.groups = state.colony!.people.groups.map(() => 1e9);
+    const people = waiting(state, 5);
+    const rest = state.colony!.people.list.filter((p) => p.at.on === 'exchange' && p.at.station === 0).length - people.length;
+    for (const [seat, ship] of ships.entries()) perform(state, seat, { type: 'board', ship: ship.id, count: 4 });
+    pass(state, 200, 10);
+    const on = ships.map((ship) => state.colony!.people.list.filter((p) => p.at.on === 'hull' && p.at.hull === ship.id));
+    expect(on[0].length + on[1].length).toBe(Math.min(8, people.length + rest));
+    expect(on[0]).toHaveLength(4);
+    expect(on[1].every((p) => p.owner === 1) && on[0].every((p) => p.owner === 0)).toBe(true);
+    expect(state.colony!.people.tallies.slice(0, 2).map((t) => t.boarded)).toEqual(on.map((o) => o.length));
+    expect(problems(state)).toEqual([]);
   });
 });
 

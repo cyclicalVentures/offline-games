@@ -4,6 +4,7 @@ import {
   GRID_MIN,
   GRID_MAX,
   MODULES,
+  isBuildableIn,
   isOld,
   nowadays,
   MAX_BLUEPRINT,
@@ -44,13 +45,14 @@ import {
   type Piece,
   type Stroke,
 } from './plan';
+import { accommodation, supplyPlan } from './expedition/planning';
 import { skinFor, underbody, rim, doors } from './hull-skin';
 import { Camera, clamp, type Point } from './gestures';
 import { brush, dragGrid } from './manipulate';
 import { surface, room, outline, readout, tint } from './cutaway';
 import { brass, coral, box, line, mint, frost, lettering, deckFont } from './atlas';
 import { button, icon, tool, esc } from './icons';
-import { botText, contents } from './presentation';
+import { contents, moduleText } from './presentation';
 import { paint } from './dom';
 import { bill, budget, lacking, launchBill, launchNeeds, launchOf, needs, shortOf, type Funds, type Launch } from './parts';
 import { DRAFT, readDesign, sameRooms, type Design } from './designs';
@@ -66,12 +68,13 @@ const opened = new Set<string>();
 /** Outside of a match nobody knows yet which parts the project will ask for. */
 const HOME = { project: { variant: 0, bom: BLUEPRINTS[0], prices: PRICES } };
 /** What a room does, needs and withstands. Guns name what they do with steel, energy and operators at hand. */
-export function facts(t: ModuleType, about = true) {
+export function facts(t: ModuleType, about = true, mode: GameMode = 'warp') {
   const d = MODULES[t];
   const gun = 'weapon' in d && d.weapon!.damage > 0;
   const size = MODULES[nowadays(t)];
   return `<div class="line">${thumbnail(t)}<b class="does">${effect(t)}</b></div>
-    ${about ? `<p>${esc(botText(d.about))}</p>` : ''}
+    ${about ? `<p>${esc(moduleText(t, mode))}</p>` : ''}
+    ${d.storage && !isBuildableIn(mode, t) ? `<small>Existing ${d.w}×${d.h} storage keeps its cargo and can still be moved. Choose a different size for new rooms.</small>` : ''}
     ${isOld(t) ? `<small>This one still has its old size. New ones take ${size.w} by ${size.h} cells.</small>` : ''}
     <dl class="stats">${statRows(t)
       .map(([name, value]) => `<dt>${name}</dt><dd>${value}</dd>`)
@@ -88,7 +91,7 @@ export function initial(kind: Kind, s?: OwnShipView, mode: GameMode = 'warp'): P
     { type: 'corridor', x: 1, y: 0, rot: 0 },
     { type: 'command', x: -1, y: -2, rot: 0 },
     { type: 'quarters', x: 1, y: -2, rot: 0 },
-    mode === 'colony' ? { type: 'smallStorage', x: -1, y: 1, rot: 0 } : { type: 'storage', x: -2, y: 1, rot: 0 },
+    isBuildableIn(mode, 'smallStorage') ? { type: 'smallStorage', x: -1, y: 1, rot: 0 } : { type: 'storage', x: -2, y: 1, rot: 0 },
     { type: 'reactor', x: 1, y: 1, rot: 0 },
     { type: 'airlock', x: 2, y: 0, rot: 0 },
     ...(kind !== 'station' ? [{ type: 'thruster' as const, x: -2, y: 0, rot: 2 as const }] : []),
@@ -148,6 +151,9 @@ export class Editor {
     return this.select ? this.group : new Set(this.choice && [this.choice]);
   }
   /** The ship that is edited or builds. A design outside of a match has none. */
+  get mode() {
+    return this.view?.mode;
+  }
   get ship() {
     return this.view?.ships[this.id] as OwnShipView | undefined;
   }
@@ -537,6 +543,11 @@ export class Editor {
       limb?.firstElementChild!.scrollIntoView({ block: 'nearest' });
     }
   }
+  /** Installed rooms can be inspected even when the catalogue no longer offers them. */
+  chooseButton(type: ModuleType) {
+    const t = nowadays(type);
+    if (isBuildableIn(this.mode ?? 'warp', t)) return button('use:' + t, 'Choose ' + MODULES[t].name, 'plus', 'go');
+  }
   panel(t?: ModuleType) {
     const { view, plan } = this;
     const { project } = view ?? HOME;
@@ -555,7 +566,7 @@ export class Editor {
       return list + varies + about + button('resetPlan', view ? 'Reset draft' : 'Undo all changes', 'clear', 'danger');
     }
     return (
-      (t ? facts(t) : about) +
+      (t ? facts(t, true, this.mode) : about) +
       (view
         ? bill(view, this.id, data, budget(view, this.id, plan)[t ? 'spare' : 'funds']) +
           (t && plan.change.add.length ? '<p>The rooms you already put on the grid are taken off first.</p>' : '')
@@ -568,7 +579,8 @@ export class Editor {
   }
   /** Bots, power and thrust of what is on the grid, in full. */
   capacity() {
-    return capacityPanel(this.pieces, this.making(this.pieces), this.cargo());
+    const supplies = this.mode === 'colony' ? supplyPlan(this.pieces) : '';
+    return supplies + capacityPanel(this.pieces, this.making(this.pieces), this.cargo());
   }
   /** Units aboard the ship that is changed here. A new ship and a blueprint have none. */
   private cargo() {
@@ -624,12 +636,14 @@ export class Editor {
     const home = this.kind === 'design',
       unsaved = home && this.unsaved;
     const chosen = this.chosen.size;
+    const rooms = this.mode === 'colony' && accommodation(this.pieces);
+    const advice = rooms ? rooms.beds + ' berths · Air for ' + rooms.air : '';
     paint(
       this.el.querySelector('header')!,
       `${tool('fold', this.folded ? 'Show parts' : 'Hide parts', 'layers')}
       <button type="button" data-do="paths" aria-pressed="${pathsOn()}" aria-label="Bot paths" title="Bot paths">${icon('paths')}</button>
       <button type="button" data-do="coverage" aria-pressed="${coverageOn()}" aria-label="Ranges and sight" title="Ranges and sight">${icon('coverage')}</button>
-      <div class="grow cut"><b>${this.kind === 'refit' ? 'Edit Ship · ' + esc(this.ship!.name) : home ? esc(plan.name) : this.kind === 'ship' ? 'New ship' : 'New station'}</b><small>${esc(home && !unsaved ? 'Saved on this phone' : plan.saved || (home ? 'Not saved yet' : 'Drag parts to the grid'))}</small></div>
+      <div class="grow cut"><b>${this.kind === 'refit' ? 'Edit Ship · ' + esc(this.ship!.name) : home ? esc(plan.name) : this.kind === 'ship' ? 'New ship' : 'New station'}</b><small class="${rooms && rooms.air < rooms.beds ? 'gold' : ''}">${esc(home && !unsaved ? 'Saved on this phone' : plan.saved || advice || (home ? 'Not saved yet' : 'Drag parts to the grid'))}</small></div>
       ${button('materials', missing ? missing + ' missing' : 'Parts', 'cargo', missing ? 'warn' : '')}
       ${this.practice ? '' : tool('designs', home ? 'Name and blueprints' : 'My blueprints', 'design')}
       ${this.ship && !this.ship.still && this.kind === 'refit' ? button('stop', 'Stop', 'pause', 'danger') : ''}${button('leaveGrid', 'Back', 'back')}${

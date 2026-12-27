@@ -251,7 +251,13 @@ const DUTIES: Branches<Trip> = {
       }
       const m = model(facts, s.program);
       const way = trip(m, root(m), facts.colony) * LONGER + 30;
-      const { food, water } = provisions(m, root(m), joined(facts.party, { n: count, ...FRESH }), way) ?? { food: 0, water: 0 };
+      const need = provisions(m, root(m), joined(facts.party, { n: count, ...FRESH }), way);
+      // There is not enough water to be had here for all of the way. Nobody is taken on such a trip.
+      if (!need) {
+        mind.colony.shy = view.tick + SHY;
+        return (mind.colony.job = null);
+      }
+      const { food, water } = need;
       // Bots take some of it to the counters and to the generators. That is still there.
       const there = (g: 'food' | 'water') => Object.values(ship.modules).reduce((n, room) => n + (room.fab ? 0 : (room.input?.stock[g] ?? 0)), ship.cargo.stock[g] ?? 0);
       const stock: Stock = { water: Math.max(0, water - there('water')), food: Math.max(0, food - there('food')) };
@@ -259,8 +265,9 @@ const DUTIES: Branches<Trip> = {
       const ashore = carrying(s) ? {} : surplus(m, root(m), slotsFor(stock) - (ship.cargo.slots - ship.cargo.used));
       for (const g of Object.keys(ashore) as Good[]) ashore[g] = Math.min(ashore[g]!, free(s, g));
       const orders: Command[] = units(ashore) ? [{ type: 'transfer', from: id, to: 'depot', goods: ashore }] : [];
-      // Its machines make the rest of the water on the way.
-      const brewed = facts.ship.fabs.length ? s.stock.ice * RECIPES.water.output : 0;
+      // Its machines make some of the water on the way. But all that they breathe is aboard before they are.
+      const breath = Math.ceil((facts.ship.care.airWater * all * way) / 60);
+      const brewed = facts.ship.fabs.length ? Math.min(s.stock.ice * RECIPES.water.output, Math.max(0, water - breath)) : 0;
       const more = stockUp(s, station, { water: (ship.cargo.stock.water ?? 0) + Math.max(0, stock.water! - brewed), food: (ship.cargo.stock.food ?? 0) + stock.food! });
       orders.push(...more.orders);
       if (orders.length || !more.done || (life?.air.people ?? 0) < all) return orders;

@@ -13,9 +13,14 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const view = (owned: Partial<Record<Good, number>>, cash = 600, cashHeld = 0) =>
-  ({ practice: false, me: { owned, cash: cash * CREDIT, cashHeld: cashHeld * CREDIT } }) as unknown as View;
+  ({ mode: 'warp', practice: false, me: { owned, cash: cash * CREDIT, cashHeld: cashHeld * CREDIT } }) as unknown as View;
 
 describe('the list of what a player owns', () => {
+  it('only shows goods in this match', () => {
+    const v = view({ food: 5, steel: 1 });
+    expect(new Stores().rows(v, 0)).toEqual(['steel']);
+    expect(new Stores().rows({ ...v, mode: 'colony' }, 0)).toEqual(['food', 'steel']);
+  });
   it('has the most first and leaves out what there is none of', () => {
     const list = new Stores();
     expect(list.rows(view({ wire: 5, steel: 40, wafer: 0, polymer: 12 }), 0)).toEqual(['steel', 'polymer', 'wire']);

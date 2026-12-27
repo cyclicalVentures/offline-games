@@ -1,5 +1,5 @@
 import { GOODS, GOOD_INFO, isRaw, type Good } from '../shared';
-import { goods as supplies } from './colony/placeholder/goods';
+import { goods as supplies } from './colony/art/goods';
 
 export type Pen = CanvasRenderingContext2D;
 export const ink = '#091522',
