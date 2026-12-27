@@ -6,6 +6,8 @@
  * companies are made up. Each has a few lines of business that go by the clock: buy or make something, be away for as
  * long as a real ship took, hand over, come back. Nobody fights, and no bot walks anywhere.
  *
+ * With grows=1 companies buy more ships while the match runs, of the kind that pays best at the prices of that moment.
+ *
  * With json=file it adds one line with all numbers to that file.
  */
 import { appendFileSync } from 'node:fs';
@@ -21,7 +23,7 @@ import { step } from '../../../src/games/belt-foundry/core/step';
 import { colonyMatch } from './fixture';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.split('=')));
-const { roster = 'mixed', seed = '11', json = '', every = '5' } = args;
+const { roster = 'mixed', seed = '11', json = '', every = '5', grows = '' } = args;
 const minutes = Number(args.minutes ?? 40) as MatchMinutes;
 const longer = Number(args.longer ?? 0);
 
@@ -100,10 +102,22 @@ const ROSTERS: Record<string, Plan[]> = {
     { ships: [['express', 8], ['express', 12]], works: ['mine', 'smelter'] },
     { ships: [['liner', 14], ['freight', 12]], works: ['mine', 'parts', 'deep'] },
   ],
+  // One company lives from a liner alone and grows its food. The others are what it has to live beside.
+  liner: [
+    { ships: [['liner', 12]], works: ['mine', 'farm', 'water'] },
+    { ships: [['express', 9], ['express', 16]], works: ['mine', 'smelter', 'water'] },
+    { ships: [['freight', 9], ['freight', 20]], works: ['mine', 'farm', 'water', 'parts'] },
+  ],
+  // The same with nobody else who carries people.
+  alone: [
+    { ships: [['liner', 12]], works: ['mine', 'farm', 'water'] },
+    { ships: [['freight', 9], ['freight', 20]], works: ['mine', 'farm', 'water', 'parts'] },
+  ],
 };
 
 interface Line {
-  id: number;
+  /** The tick at which it was ready. */
+  from: number;
   seat: number;
   name: Name;
   ship: Ship;
@@ -113,9 +127,13 @@ interface Line {
   hold: Map<number, number>;
   aboard: number[];
   since: number;
+  /** The minutes at which it left home. */
+  left: number[];
   trips: number;
   people: number;
+  /** For goods it bought, and what its own goods would have brought at the exchange. */
   paid: number;
+  own: number;
   fares: number;
   sales: number;
   returns: number;
@@ -128,9 +146,8 @@ const state = colonyMatch({ seats: plans.length, seed: Number(seed), minutes });
 const colony = state.colony!;
 const streams: Streams = { lab: streamSeed(Number(seed), 'lab') };
 const exchanges = colony.station;
-const lines: Line[] = plans.flatMap(({ ships }, seat) =>
-  ships.map(([name, from], i) => ({ id: seat * 10 + i, seat, name, ship: SHIPS[name], station: seat % exchanges, at: 'home' as const, due: from * MINUTE, hold: new Map(), aboard: [], since: 0, trips: 0, people: 0, paid: 0, fares: 0, sales: 0, returns: 0 })),
-);
+const newLine = (seat: number, name: Name, from: number): Line => ({ from, seat, name, ship: SHIPS[name], station: seat % exchanges, at: 'home', due: from, hold: new Map(), aboard: [], since: from, left: [], trips: 0, people: 0, paid: 0, own: 0, fares: 0, sales: 0, returns: 0 });
+const lines: Line[] = plans.flatMap(({ ships }, seat) => ships.map(([name, from]) => newLine(seat, name, from * MINUTE)));
 // Their goods lie aboard their ships and stations as well, and not only in the depot.
 for (const corp of state.corps) state.accounts[corp.seat].capacity = 4000;
 const waiting = Array.from({ length: exchanges }, () => 0);
@@ -146,15 +163,18 @@ function move(seat: number, station: number, good: number, n: number) {
   state.ledger.stations[station][n > 0 ? 'brought' : 'taken'][good] += Math.abs(n);
 }
 const has = (line: Line, good: number) => line.hold.get(good) ?? 0;
+/** What a unit would bring there at once, or half of what it is usually worth if nobody asks for any. */
+const worthAtHome = (station: number, good: number) => state.books[good].bids.find((o) => o.station === station)?.limit ?? GOOD_INFO[GOODS[good]].reference / 2;
 const change = (line: Line, good: number, n: number) => line.hold.set(good, has(line, good) + n);
 /** Takes own goods first, and buys the rest up to a price. Returns what is aboard now of the units asked for. */
 function load(line: Line, good: number, n: number, most: number): number {
   const { seat, station } = line;
   const account = state.accounts[seat];
-  const take = () => {
+  const take = (bought = 0) => {
     const units = Math.min(n - got, freeGoods(state, seat, station, good));
     if (units > 0) {
       move(seat, station, good, -units);
+      line.own += Math.max(0, units - bought) * worthAtHome(station, good);
       change(line, good, units);
       got += units;
     }
@@ -166,11 +186,12 @@ function load(line: Line, good: number, n: number, most: number): number {
   const want = Math.min(n - got, Math.max(0, freeSpace(state, seat)), Math.floor(freeCash(account) / limit));
   if (want > 0) {
     const before = account.cash;
+    const had = freeGoods(state, seat, station, good);
     const placed = placeOrder(state, seat, { kind: 'limit', side: 'buy', good, station, qty: want, limit, stop: null, maxSpend: null });
     if (placed.ok) cancelOrder(state, seat, placed.order.id);
     line.paid += before - account.cash;
     // What lies at the other station comes with a freighter and is there for the next trip.
-    take();
+    take(freeGoods(state, seat, station, good) - had);
   }
   return got;
 }
@@ -223,6 +244,7 @@ function atHome(line: Line) {
     for (const [good, n] of line.hold)
       if (n) {
         move(seat, station, good, n);
+        line.own -= n * worthAtHome(station, good);
         line.hold.set(good, 0);
       }
   };
@@ -239,10 +261,14 @@ function atHome(line: Line) {
   const next = fares.reduce((sum, [price, n]) => sum + price * n, 0) / Math.max(1, fares.reduce((n, [, qty]) => n + qty, 0));
   if (state.tick > 10 * MINUTE && next < 4000) return false;
   const needs = Object.entries(ship.needs) as [Good, number][];
-  let ready = true;
-  for (const [good, n] of needs) if (has(line, g[good]) + load(line, g[good], n - has(line, g[good]), GOOD_INFO[good].reference * 3) < n) ready = false;
-  if (!ready || waiting[station] < ship.seats / 2) return false;
-  const n = Math.min(ship.seats, waiting[station]);
+  // As many as it can feed. A liner goes with half its seats taken once it has waited four minutes for more.
+  let fed = ship.seats;
+  for (const [good, n] of needs) {
+    load(line, g[good], n - has(line, g[good]), GOOD_INFO[good].reference * 3);
+    fed = Math.min(fed, Math.floor((has(line, g[good]) * ship.seats) / n));
+  }
+  const n = Math.min(fed, waiting[station]);
+  if (n < ship.seats / 2 || (fed < ship.seats && state.tick - line.since < 4 * MINUTE)) return false;
   waiting[station] -= n;
   for (let i = 0; i < n; i++) {
     const id = ++persons;
@@ -251,7 +277,7 @@ function atHome(line: Line) {
     colony.people.list.push({ id, owner: seat, at: { on: 'hull' } } as unknown as (typeof colony.people.list)[number]);
   }
   // Used up on the way.
-  for (const [good, n] of needs) line.hold.set(g[good], has(line, g[good]) - n);
+  for (const [good, all] of needs) line.hold.set(g[good], has(line, g[good]) - Math.ceil((all * n) / ship.seats));
   fill(line);
   return true;
 }
@@ -298,6 +324,7 @@ function run(line: Line) {
   };
   if (line.at === 'home') {
     if (!atHome(line)) return void (line.due = state.tick + 100);
+    line.left.push(Math.round(state.tick / MINUTE));
     next('out', line.ship.stay + line.ship.way);
   } else if (line.at === 'out') next('there', 0);
   else if (line.at === 'there') {
@@ -369,6 +396,65 @@ function industry(seat: number) {
   }
 }
 
+/**
+ * What one more ship of a kind would bring a minute, in cents, if prices stayed as they are now. It counts what others of the
+ * kind already have on the way, as whoever looks at the map does.
+ */
+function promise(name: Name, station: number): number {
+  const ship: Ship = SHIPS[name];
+  const { fares, bids } = quotesOf(state, colony);
+  const cost = (good: Good) => state.books[g[good]].asks.find((o) => o.station === station)?.limit ?? GOOD_INFO[good].reference * 1.5;
+  const sum = (tiers: readonly (readonly [number, number])[], skip: number, n: number) => {
+    let left = n,
+      total = 0;
+    for (const [price, qty] of tiers) {
+      const past = Math.min(skip, qty);
+      skip -= past;
+      const take = Math.min(left, qty - past);
+      total += take * price;
+      left -= take;
+    }
+    return { total, n: n - left };
+  };
+  let gain = 0;
+  if (ship.seats) {
+    const last = fares[fares.length - 1]?.[0] ?? 0;
+    const paid = sum(fares, 0, ship.seats);
+    gain += (paid.total + (ship.seats - paid.n) * last * 0.8) * (ship.health + ship.happiness / 2) * 0.8;
+    for (const [good, n] of Object.entries(ship.needs) as [Good, number][]) gain -= n * cost(good);
+  }
+  let slots = ship.slots;
+  const goods = (Object.entries(bids) as [Good, [number, number][]][]).map(([good, tiers]) => {
+    const coming = lines.reduce((n, l) => n + (l.at === 'out' ? has(l, g[good]) : 0), 0);
+    return { good, each: ((tiers[0]?.[0] ?? 0) - cost(good)) * stackSize(good), tiers, coming };
+  });
+  for (const { good, each, tiers, coming } of goods.sort((a, b) => b.each - a.each)) {
+    if (slots <= 0 || each <= 0) break;
+    const { total, n } = sum(tiers, coming, slots * stackSize(good));
+    gain += Math.max(0, total - n * cost(good));
+    slots -= Math.ceil(n / stackSize(good));
+  }
+  return gain / (2 * (ship.way + ship.stay) + 1);
+}
+/** Buys the ship that earns its price back soonest, if that is well before the end. What it costs goes to those who sell parts. */
+function invest(seat: number) {
+  const left = (minutes + longer) * MINUTE - state.tick;
+  if (state.tick < 14 * MINUTE || left < 15 * MINUTE || lines.some((l) => l.seat === seat && l.from > state.tick)) return;
+  const account = state.accounts[seat];
+  const station = seat % exchanges;
+  const best = (['express', 'liner', 'freight'] as const)
+    .map((name) => ({ name, cost: SHIPS[name].parts * 100, back: (SHIPS[name].parts * 100) / Math.max(1, promise(name, station)) }))
+    .filter(({ cost, back }) => freeCash(account) > cost + 80_000 && back * MINUTE < left / 2)
+    .sort((a, b) => a.back - b.back)[0];
+  if (!best) return;
+  const sellers = state.accounts.filter((_, i) => i >= state.corps.length && i !== town.account);
+  const share = Math.floor(best.cost / sellers.length);
+  account.cash -= share * sellers.length;
+  for (const seller of sellers) seller.cash += share;
+  // It takes three minutes to build.
+  lines.push(newLine(seat, best.name, state.tick + 3 * MINUTE));
+}
+
 // --- Running it ---
 
 const { town } = colony;
@@ -385,6 +471,7 @@ while (state.tick < end) {
   for (let i = 0; i < exchanges; i++)
     if (roll(streams, 'lab') < 1 / 700 && waiting[i] < 60) waiting[i] += 1 + below(streams, 'lab', 6);
   if (state.tick % 10 === 0) for (const line of lines) run(line);
+  if (grows && state.tick % MINUTE === 0) plans.forEach((_, seat) => invest(seat));
   if (town.people) weakest = Math.min(weakest, town.strength);
   if (state.tick % 300 === 5) {
     const { bids, fares } = quotesOf(state, colony);
@@ -422,9 +509,9 @@ console.log(`\n${roster}, ${minutes}${longer ? '+' + longer : ''} minutes, seed 
 console.table(rows);
 const cr = (cents: number) => Math.round(cents / 100);
 const results = lines.map((l) => {
-  const active = Math.max(1, minutes + longer - plans[l.seat].ships[l.id % 10][1]);
-  const profit = l.fares + l.sales + l.returns - l.paid;
-  return { line: `${l.seat + 1} ${l.name}`, trips: l.trips, people: l.people, fares: cr(l.fares), 'a person': l.people ? cr(l.fares / l.people) : 0, sales: cr(l.sales), 'sold at home': cr(l.returns), spent: cr(l.paid), profit: cr(profit), 'a minute': +(profit / 100 / active).toFixed(1), 'minutes to earn the ship': Math.round((l.ship.parts * active * 100) / Math.max(1, profit)) };
+  const active = Math.max(1, minutes + longer - l.from / MINUTE);
+  const profit = l.fares + l.sales + l.returns - l.paid - l.own;
+  return { line: `${l.seat + 1} ${l.name}`, trips: l.trips, left: l.left.join(' '), people: l.people, fares: cr(l.fares), 'a person': l.people ? cr(l.fares / l.people) : 0, sales: cr(l.sales), 'sold at home': cr(l.returns), spent: cr(l.paid), 'own goods': cr(l.own), profit: cr(profit), 'a minute': +(profit / 100 / active).toFixed(1), 'minutes to earn the ship': Math.round((l.ship.parts * active * 100) / Math.max(1, profit)) };
 });
 console.table(results);
 console.log('sold at the exchanges:', income.map((n, i) => `${i + 1}: ${cr(n)}`).join(', '));
