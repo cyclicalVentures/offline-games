@@ -4,6 +4,7 @@ import {
   DRAG,
   SPIN_DRAG,
   STEPS,
+  TICK_RATE,
   TOP_SPIN,
   TURN,
   TURNING,
@@ -42,7 +43,7 @@ import { goodIn } from './rocks';
 import { bendSpeed, lengthOf, wayAround, type Round } from './route';
 import { ARRIVE, HELD, PASS, REST } from './rules';
 import { knownRock } from './sight';
-import { piloted } from './staff';
+import { operating, piloted } from './staff';
 import type { Hull, Part, Rock, State, Waypoint } from './state';
 
 const PI = 3.141592653589793;
@@ -88,14 +89,15 @@ interface Act {
 /** How far out the weight of a ship lies, in cells. Turning times this compares with pushing. */
 const armOf = ({ inertia, mass }: Handling) => Math.sqrt(inertia / mass);
 
-function actsOf(hull: Hull, handling: Handling): Act[] {
+function actsOf(hull: Hull, handling: Handling, state?: State): Act[] {
   const { mass, inertia, centre } = handling;
   const arm = armOf(handling);
   const { thrusters, commands } = planOf(hull);
   const acts: Act[] = [];
   // The flywheels come first, because they turn the ship without moving it.
   let gyro = 0;
-  for (const c of commands) if (running(c)) gyro += defOf(c).gyro ?? 0;
+  // The command's normal power draw (runIndustry) covers its wheels only while staffed.
+  for (const c of commands) if (state ? operating(state, c) : running(c)) gyro += defOf(c).gyro ?? 0;
   if (gyro) acts.push({ part: null, x: 0, y: 0, t: (gyro * arm) / inertia, low: -1 });
   for (const part of thrusters) {
     if (!running(part)) continue;
@@ -186,6 +188,8 @@ function waysOf(push: readonly number[], { off, push: along }: Way, scale: numbe
  * weakest mix of the three directions allows, so it looks for that mix.
  */
 function most(acts: readonly Act[], x: number, y: number, t: number): number {
+  // The numerical minimum below can otherwise report a tiny push on an absent axis.
+  if (!acts.some((a) => a.x * x + a.y * y + a.t * t > 0 || (a.low && a.t * t < 0))) return 0;
   const give = (u: number, v: number) => {
     const wx = x || u,
       wy = y || (x ? u : v),
@@ -387,17 +391,21 @@ function drive(
     wy = (-ax * sin + ay * cos) / CELL;
   const arm = armOf(handling);
   const twist = ((turn * 2 * PI) / TURN) * arm;
-  for (const part of thrusters) if (!running(part)) part.push = part.swing = 0;
-  // What an earlier version left of a push backwards or aside is gone with the first look at it.
-  const acts = actsOf(hull, handling)
-    // Nothing that points against the wanted push runs, not even to turn the ship: two thrusters never push against each other.
-    .filter((a) => !a.part || a.x * wx + a.y * wy > 0 || ((a.part.push = 0), false))
-    .map((a) => ({ ...a, u: a.part ? clamp(a.part.push, 0, 1) : 0 }));
+  const acts = actsOf(hull, handling, state)
+    .filter((a) => !a.part || a.x * wx + a.y * wy > 0)
+    .map((a) => {
+      // One last unit in a large engine cannot pay for a full tick at 280 E/s.
+      const p = a.part;
+      const high = p ? clamp(((p.energy - p.drain) * TICK_RATE) / defOf(p).energy!.use, 0, 1) : 1;
+      return { ...a, high, u: p ? clamp(p.push, 0, high) : 0 };
+    });
+  // Includes unpowered, opposing and previously saved sideways pushes.
+  for (const part of thrusters) part.push = part.swing = 0;
   // The flywheels alone, whenever they can do it: they turn the ship without moving it.
   const [wheels] = acts;
-  if (!wx && !wy && wheels && !wheels.part && Math.abs(twist) <= wheels.t * 1.001) {
-    for (const part of thrusters) part.push = part.swing = 0;
-    return shove(hull, 0, 0, turn);
+  if (!wx && !wy) {
+    const limit = wheels ? ((wheels.t / arm) * TURN) / (2 * PI) : 0;
+    return shove(hull, 0, 0, clamp(turn, -limit, limit));
   }
   let ex = -wx,
     ey = -wy,
@@ -410,7 +418,7 @@ function drive(
   for (let round = 0; round < 6; round++)
     for (const a of acts) {
       const size = a.x * a.x + a.y * a.y + HEAVY * a.t * a.t + 0.002;
-      const u = clamp(a.u - (a.x * ex + a.y * ey + HEAVY * a.t * et + 0.002 * a.u) / size, a.low, 1);
+      const u = clamp(a.u - (a.x * ex + a.y * ey + HEAVY * a.t * et + 0.002 * a.u) / size, a.low, a.high);
       const d = u - a.u;
       if (!d) continue;
       a.u = u;
@@ -423,7 +431,7 @@ function drive(
     ft = 0;
   for (const a of acts) {
     // A push too weak to matter is not worth the energy.
-    if (Math.abs(a.u) < 0.01) a.u = 0;
+    if (Math.abs(a.u) < 0.01 && a.high >= 0.01) a.u = 0;
     if (a.part) {
       a.part.push = a.u;
       a.part.swing = 0;

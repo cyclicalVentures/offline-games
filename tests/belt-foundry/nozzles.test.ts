@@ -8,6 +8,7 @@ import {
   SPIN_DRAG,
   STARTER,
   STEPS,
+  TICK_RATE,
   TURN,
   bomOf,
   cosine,
@@ -24,7 +25,7 @@ import {
   type Rot,
 } from '../../src/games/belt-foundry/shared';
 import { problems } from '../../src/games/belt-foundry/core/audit';
-import { cleanOf, handlingNow } from '../../src/games/belt-foundry/core/flight';
+import { cleanOf, handlingNow, runFlight } from '../../src/games/belt-foundry/core/flight';
 import { planOf } from '../../src/games/belt-foundry/core/hull';
 import { newMatch, upgrade } from '../../src/games/belt-foundry/core/match';
 import { openOlder } from '../../src/games/belt-foundry/core/older';
@@ -124,7 +125,9 @@ describe('a thruster', () => {
   it('that points back never brakes a ship: it only slows down once it has turned round', () => {
     const { state, hull } = still('first');
     expect(handlingNow(hull)).toMatchObject({ astern: 0, left: 0, right: 0 });
-    expect(cleanOf(hull, handlingNow(hull)).ways).toHaveLength(1);
+    const clean = cleanOf(hull, handlingNow(hull));
+    expect(clean.ways).toHaveLength(1);
+    expect(clean.push.slice(1)).toEqual([0, 0, 0]);
     go(state, hull, hull.x + 90 * CELL, hull.y);
     let turned = false;
     for (let i = 0; i < 600 && hull.route.length; i++) {
@@ -139,6 +142,26 @@ describe('a thruster', () => {
     }
     expect(turned).toBe(true);
     expect(hull.route).toEqual([]);
+  });
+  it('spends only the energy left in a nearly empty engine, including its fractional debt', () => {
+    const { state, hull } = still('large');
+    const [engine] = planOf(hull).thrusters;
+    go(state, hull, hull.x + 500 * CELL, hull.y, 0);
+    for (let i = 0; i < 100 && !engine.push; i++) step(state);
+    expect(engine.push).toBeGreaterThan(0);
+    engine.energy = 1;
+    engine.drain = 0.25;
+    const before = state.ledger.energyUsed;
+    runFlight(state);
+    expect(engine.push * def(engine.type).energy!.use / TICK_RATE).toBeCloseTo(0.75, 10);
+    expect(engine.energy).toBe(0);
+    expect(engine.drain).toBeCloseTo(0);
+    expect(state.ledger.energyUsed - before).toBe(1);
+    const { vx, vy, spin } = hull;
+    for (const command of planOf(hull).commands) command.energy = 0;
+    runFlight(state);
+    expect([engine.push, engine.swing]).toEqual([0, 0]);
+    expect([hull.vx, hull.vy, hull.spin]).toEqual([vx, vy, spin]);
   });
 });
 
@@ -173,8 +196,9 @@ describe('the ship that everybody starts with', () => {
     const { hull } = still('starter');
     const { push } = cleanOf(hull, handlingNow(hull));
     expect(push[2]).toBeGreaterThan(h.astern * 0.95);
-    // Half a turn takes it 5 seconds.
-    expect(turnTime(TURN / 2, h.turn)).toBeLessThan(6);
+    // A turn on the spot uses only the powered command module, without opposing jets.
+    expect(h.turn).toBe(Math.round((def('command').gyro! * TURN) / (2 * Math.PI * h.inertia)));
+    expect(turnTime(TURN / 2, h.turn)).toBeLessThan(8);
   });
 });
 
