@@ -107,7 +107,6 @@ What a ship brought in a minute in the 50 minutes, leaving out the match in whic
 
 - What a company earns with a liner over several trips in the real game, with others who compete.
 - How it goes once bots fill the counters and bins of the rooms for people themselves.
-- A ship that is destroyed while its bots are in the colony.
 - Whether players bring enough food and water for more than 70 settlers.
 - `FARE.trust` (0.5) counts only half of those who are under way when it sets the fare. The design does not have that. It keeps the
   fare from falling to nothing while a large liner is still coming.
