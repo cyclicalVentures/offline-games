@@ -99,3 +99,24 @@ it('lets the oldest rivals build a small room where they used to put a long one,
   expect(wants(null)).toMatchObject({ name: 'more storage', modules: ['smallStorage'] });
   for (const room of ['storage', 'smallStorage'] as const) expect(wants(room).name).toBe('fabricator II');
 });
+
+it('can finish the oldest rival plan on a modern relief ship including the optional second gun', () => {
+  const state = newMatch({ match: 'relief', seed: 4, players: [{ name: 'A', human: false }, { name: 'B', human: false }] });
+  const view = viewFor(state, 0);
+  const ship = Object.values(view.ships).find((s): s is OwnShipView => s.own)!;
+  const mind = newMind();
+  mind.ship = -1;
+  mind.feuds = { 1: view.tick };
+  // Walk the actual survey one step at a time, preserving all of the starter rooms.
+  const layout = (): Placed[] => Object.values(ship.modules).map(({ type, x, y, rot }) => ({ type, x, y, rot }));
+  const sample = Object.values(ship.modules)[0];
+  let key = 9000;
+  for (let i = 0; i < FIRST_GROWTH.length + 1; i++) {
+    const next = survey(view, mind)!.steps.find(({ step }) => step.modules.length);
+    if (!next) break;
+    for (const m of next.step.modules) ship.modules[key++] = { ...sample, ...m };
+    expect([next.step.name, inspect(layout(), view.project).issues]).toEqual([next.step.name, []]);
+  }
+  expect(layout().filter((m) => m.type === 'cannon')).toHaveLength(2);
+  expect(layout().map((m) => m.type)).toEqual(expect.arrayContaining(['shield', 'warpGnc', 'manifold', 'warpCore']));
+});
