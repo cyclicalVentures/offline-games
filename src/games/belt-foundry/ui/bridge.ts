@@ -29,6 +29,7 @@ import {
   targetsOn,
 } from '../shared';
 import { button, clock, esc, fmt, icon, tool } from './icons';
+import { passengerHud, passengerSheet } from './expedition/passengers';
 import { guide, timeLeft } from './expedition/guide';
 import { coverageOn, switchCoverage } from './coverage';
 import { pathsKey, pathsOn, switchPaths } from './paths';
@@ -79,6 +80,7 @@ export class Bridge {
   private pointers: Pointers;
   private picker: Picker;
   private panel = '';
+  private person?: number;
   private collapsed = false;
   private moving = false;
   /** The room that was just tapped, until the host has answered. */
@@ -661,7 +663,10 @@ export class Bridge {
         this.state.follow = false;
         this.state.queue = false;
       }
-      if (hit.module !== undefined) this.panel = 'module';
+      if (hit.person !== undefined) {
+        this.person = hit.person;
+        this.panel = 'person';
+      } else if (hit.module !== undefined) this.panel = 'module';
     }
   }
   /** The ship and a place, both on the map. */
@@ -1133,6 +1138,13 @@ export class Bridge {
         case 'cancelTransfer':
           send({ type: 'cancelTransfer', transfer: +arg });
           break;
+        case 'person':
+          this.person = +arg;
+          this.panel = 'person';
+          break;
+        case 'passengers':
+          this.panel = 'passengers';
+          break;
         case 'module':
           this.pick({ kind: 'ship', id: ship, module: +arg });
           break;
@@ -1232,6 +1244,9 @@ export class Bridge {
                   },
                   () => (this.limit = undefined),
                 );
+              break;
+            case 'first':
+              if (v.colony && room.storage) send({ type: 'setFirst', ship, module, on: !room.storage.first });
               break;
             case 'filter':
               this.allowed = [...(room.storage?.allow ?? goodsIn(v.mode))];
@@ -1362,6 +1377,9 @@ export class Bridge {
           body: `<input aria-label="Name" maxlength="24" name="name" value="${esc(this.rename)}">`,
           foot: button('nameShip', 'Save name', 'check', 'go'),
         };
+      case 'person':
+      case 'passengers':
+        return passengerSheet(v, id, s, this.panel === 'person' ? this.person : undefined);
       case 'module':
         if (mod && mid !== undefined)
           return { title: MODULES[mod.type].name, body: roomInfo(v, id, mid, mod, this.limit) };
@@ -1541,6 +1559,7 @@ export class Bridge {
       ${s ? `<button class="vessel" data-do="ships">${icon('ship')}<span class="cut">${esc(s.name)}</span>${icon('next')}</button>` : ''}
       ${s && (!v.practice || this.mission?.made) ? '<button class="new-ship" aria-label="New Ship" data-do="newShip">' + icon('plus') + '<span>New Ship</span></button>' : ''}
       <span class="grow"></span>
+      ${v.colony && s ? passengerHud(s) : ''}
       ${button('resources', 'Resources', 'cargo', 'plain')}
       ${v.colony ? button('race', clock(timeLeft(v)), 'clock', timeLeft(v) <= 60 ? 'warn' : 'plain deadline')
         : button('race', n + '/3', 'project', this.mission?.points === 'race' ? 'plain shown' : 'plain')}${tool('alerts', count ? count + ' alerts' : 'Alerts', 'bell', count ? 'warn' : 'plain')}
@@ -1631,7 +1650,7 @@ export class Bridge {
     }
     const panel = this.query('.panels');
     const data = this.panels();
-    const key = this.panel + '-' + (this.moduleId ?? '');
+    const key = this.panel + '-' + (this.panel === 'person' ? this.person : this.moduleId ?? '');
     paint(
       panel,
       data

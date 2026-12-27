@@ -36,6 +36,7 @@ import { pick, type Option } from './picker';
 import { facts } from './editor';
 import { recipesIn } from './goods';
 import { batchEnergy, drillPace, effect, power } from './stats';
+import { livingRoom } from './expedition/passengers';
 import { contains } from './plan';
 
 export const label = (g: Good) => badge(g) + esc(GOOD_INFO[g].name);
@@ -243,6 +244,7 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
   return `${slot((changing && !reasonsOf(m).length ? '' : status(m, own)) + (off ? '<p>Switch on a reactor to restore power.</p>' : ''))}
     ${slot(changing ? `<div class="row changing"><b>Getting ready${fab?.set ? ' for ' + GOOD_INFO[fab.set].name.toLowerCase() : ''}</b><b>${countdown(until, v.tick)}</b></div><small>It makes nothing until then.</small>` : '')}
     ${slot(steered && !m.on ? toggle : '')}
+    ${slot(livingRoom(v, id, m))}
     <div class="wrap readings">
     ${does && ('weapon' in d || 'shield' in d || 'reactor' in d || 'battery' in d) ? `<b class="does">${does}</b>` : ''}
     ${staff ? `<span><b>${icon('bot')}${'drill' in d && staff.have ? drillPace(staff.have, staff.need) : `${staff.have}/${staff.need} staffed`}</b>${staff.coming ? ` · ${staff.coming} coming` : ''}</span>` : passive ? '' : '<span>No operator needed</span>'}
@@ -271,6 +273,7 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
     ${slot(workers.length ? '<h3>Assigned here</h3>' + workers.map(([key, b]) => botRow(v, key, b)).join('') : '')}
     ${facts(m.type, false)}
     ${advanced(`${m.storage ? button('filter', 'Storage filter', 'jobs') : ''}
+      ${m.storage && v.colony ? `<button class="row" data-do="first" aria-pressed="${!!m.storage.first}"><span>Fill first</span><b>${m.storage.first ? 'On' : 'Off'}</b></button><small>Applies to incoming goods. Existing stacks stay in place.</small>` : ''}
       ${fab ? stopAt(fab, limit) : ''}
       ${steered ? '<span>Bot priority</span>' + tabs('priority', { high: 'High', medium: 'Medium', low: 'Low' }, m.priority) + (m.on ? toggle : '') : ''}`)}`;
 }

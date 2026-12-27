@@ -453,3 +453,26 @@
   width: 100%;
   height: 100%;
 }
+
+/* Leave two full lines for the longest room names, also when the notch takes
+   both ends of the strip. Pinch and Fit hull work at every width. */
+@container (max-width: 720px) {
+  .bf .drydock footer:has([data-do='rotate']) .grow {
+    font-family: var(--type);
+    text-wrap: wrap;
+    overflow-wrap: normal;
+  }
+}
+@container (max-width: 650px) {
+  .bf .drydock footer:has([data-do='rotate']) button:is([data-do='outGrid'], [data-do='inGrid']) {
+    display: none;
+  }
+}
+@container (max-width: 510px) {
+  .bf .console .drydock footer:has([data-do='rotate']) {
+    gap: 1px;
+  }
+  .bf .console .drydock footer:has([data-do='rotate']) [data-do='erase'] {
+    padding-inline: 2px;
+  }
+}

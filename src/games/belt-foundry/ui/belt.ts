@@ -61,7 +61,7 @@ import { stationName } from './station';
 import { Tracking, frameOf, partsOf, subjectOf, wholeScale, type Subject } from './tracking';
 
 export type Picked =
-  | { kind: 'ship'; id: number; module?: number }
+  | { kind: 'ship'; id: number; module?: number; person?: number }
   | { kind: 'site'; id: number }
   | { kind: 'depot'; station: number }
   /** Ships of nobody at the table. They can be looked at, and nothing else. */
@@ -233,6 +233,7 @@ function crosshair(c: Pen, m: Placed, px: number, among: readonly Placed[]) {
 
 export class Belt {
   readonly cam = new Camera();
+  private passengerHits: { p: Point; ship: number; person: number }[] = [];
   private hits: { p: Point; r: number; pick: Picked; pose?: Pose }[] = [];
   private labels: { x: number; y: number; w: number }[] = [];
   readonly resolution = new CanvasResolution();
@@ -413,6 +414,15 @@ export class Belt {
     const v = this.session.view!;
     let best: Picked | undefined,
       dist = Infinity;
+    // At deck scale a tap on an owner figure opens its needs. The rest of the room stays tappable.
+    for (const h of this.passengerHits) {
+      const d = distance(p, h.p);
+      if (d <= Math.min(22, this.cam.scale * CELL * 0.38) && d < dist && v.colony?.people[h.person]) {
+        best = { kind: 'ship', id: h.ship, person: h.person };
+        dist = d;
+      }
+    }
+    if (best) return best;
     for (const h of this.hits) {
       const d = distance(p, h.p);
       if (d > Math.max(22, h.r)) continue;
@@ -503,6 +513,7 @@ export class Belt {
     const c = surface(this.el, cam, this.resolution.limit);
     const v = session.view!;
     this.hits = [];
+    this.passengerHits.length = 0;
     this.labels = [];
     const tick = session.pause ? v.tick : clamp(session.poses.time(now), v.tick - 3, v.tick + 1);
     const pose = (id: number) => (!session.pause && session.poses.at(id, now)) || v.ships[id] || v.rocks[id];
@@ -753,7 +764,13 @@ export class Belt {
             drawBot(c, actor, b.x * px, b.y * px, px);
           }
         // Bots reach over them, and they are in front of the goods. Those who sleep are under everybody.
-        for (const f of people) if (f.ship === id) drawPerson(c, f, f.x * px, f.y * px, px, angle);
+        for (const f of people) if (f.ship === id) {
+          drawPerson(c, f, f.x * px, f.y * px, px, angle);
+          if (px >= 24 && f.own && ship.own && ship.life?.berths) {
+            const at = toWorld(where, ship.pivot, { x: f.x * CELL, y: f.y * CELL });
+            this.passengerHits.push({ p: cam.project(at), ship: id, person: f.id });
+          }
+        }
         if (ship.own) drawSigns(c, Object.values(ship.modules), px, angle, tick);
       }
       c.restore();

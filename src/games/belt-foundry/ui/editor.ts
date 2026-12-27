@@ -44,6 +44,7 @@ import {
   type Piece,
   type Stroke,
 } from './plan';
+import { accommodation, supplyPlan } from './expedition/planning';
 import { skinFor, underbody, rim, doors } from './hull-skin';
 import { Camera, clamp, type Point } from './gestures';
 import { brush, dragGrid } from './manipulate';
@@ -148,6 +149,9 @@ export class Editor {
     return this.select ? this.group : new Set(this.choice && [this.choice]);
   }
   /** The ship that is edited or builds. A design outside of a match has none. */
+  get mode() {
+    return this.view?.mode;
+  }
   get ship() {
     return this.view?.ships[this.id] as OwnShipView | undefined;
   }
@@ -568,7 +572,8 @@ export class Editor {
   }
   /** Bots, power and thrust of what is on the grid, in full. */
   capacity() {
-    return capacityPanel(this.pieces, this.making(this.pieces), this.cargo());
+    const supplies = this.mode === 'colony' ? supplyPlan(this.pieces) : '';
+    return supplies + capacityPanel(this.pieces, this.making(this.pieces), this.cargo());
   }
   /** Units aboard the ship that is changed here. A new ship and a blueprint have none. */
   private cargo() {
@@ -624,12 +629,14 @@ export class Editor {
     const home = this.kind === 'design',
       unsaved = home && this.unsaved;
     const chosen = this.chosen.size;
+    const rooms = this.mode === 'colony' && accommodation(this.pieces);
+    const advice = rooms ? rooms.beds + ' berths · Air for ' + rooms.air : '';
     paint(
       this.el.querySelector('header')!,
       `${tool('fold', this.folded ? 'Show parts' : 'Hide parts', 'layers')}
       <button type="button" data-do="paths" aria-pressed="${pathsOn()}" aria-label="Bot paths" title="Bot paths">${icon('paths')}</button>
       <button type="button" data-do="coverage" aria-pressed="${coverageOn()}" aria-label="Ranges and sight" title="Ranges and sight">${icon('coverage')}</button>
-      <div class="grow cut"><b>${this.kind === 'refit' ? 'Edit Ship · ' + esc(this.ship!.name) : home ? esc(plan.name) : this.kind === 'ship' ? 'New ship' : 'New station'}</b><small>${esc(home && !unsaved ? 'Saved on this phone' : plan.saved || (home ? 'Not saved yet' : 'Drag parts to the grid'))}</small></div>
+      <div class="grow cut"><b>${this.kind === 'refit' ? 'Edit Ship · ' + esc(this.ship!.name) : home ? esc(plan.name) : this.kind === 'ship' ? 'New ship' : 'New station'}</b><small class="${rooms && rooms.air < rooms.beds ? 'gold' : ''}">${esc(home && !unsaved ? 'Saved on this phone' : plan.saved || advice || (home ? 'Not saved yet' : 'Drag parts to the grid'))}</small></div>
       ${button('materials', missing ? missing + ' missing' : 'Parts', 'cargo', missing ? 'warn' : '')}
       ${this.practice ? '' : tool('designs', home ? 'Name and blueprints' : 'My blueprints', 'design')}
       ${this.ship && !this.ship.still && this.kind === 'refit' ? button('stop', 'Stop', 'pause', 'danger') : ''}${button('leaveGrid', 'Back', 'back')}${
