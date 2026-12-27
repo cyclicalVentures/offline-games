@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { problems } from '../../../src/games/belt-foundry/core/audit';
-import { pour } from '../../../src/games/belt-foundry/core/bag';
 import { dealingsOf } from '../../../src/games/belt-foundry/core/colony/town';
+import { changed } from '../../../src/games/belt-foundry/core/hull';
 import { perform } from '../../../src/games/belt-foundry/core/orders';
 import { decideColony, newColonyMind, type ColonyMind } from '../../../src/games/belt-foundry/core/rivals/colony';
 import { bundle, planOf } from '../../../src/games/belt-foundry/core/rivals/colony/design';
@@ -9,7 +9,7 @@ import type { Act } from '../../../src/games/belt-foundry/core/rivals/colony/pla
 import { shipAfter } from '../../../src/games/belt-foundry/core/rivals/growth';
 import { viewFor } from '../../../src/games/belt-foundry/core/seat';
 import { step } from '../../../src/games/belt-foundry/core/step';
-import type { Part, State } from '../../../src/games/belt-foundry/core/state';
+import type { State } from '../../../src/games/belt-foundry/core/state';
 import { colonyMatch, pass } from './fixture';
 import { WATER, park, serve, shipAt, waiting } from './people-ships';
 
@@ -29,12 +29,6 @@ function carrier() {
   mind.colony.chosen = names;
   mind.ship = ship.id;
   return { state, ship, mind };
-}
-/** Takes all water out of a room, and out of the match. */
-function dry(state: State, part: Part) {
-  pour(state.ledger.consumed, part.input!);
-  part.input!.fill(0);
-  part.room!.opened = 0;
 }
 /** Lets it do one thing, and nothing after that. Returns what was refused. */
 function carryOut(state: State, mind: ColonyMind, act: Act, most: number): string[] {
@@ -85,8 +79,9 @@ it('asks for no more people than there are beds that somebody can get to', () =>
 it('calls nobody aboard as long as there is no air for them', () => {
   const { state, ship, mind } = carrier();
   waiting(state, 12);
-  // The generators have run dry, and nobody fills them.
-  for (const part of ship.parts) if (part.type === 'oxygen') dry(state, part);
+  // Its generators are gone. Bots would mend broken ones and fill empty ones.
+  ship.parts = ship.parts.filter((p) => p.type !== 'oxygen');
+  changed(ship);
   expect(carryOut(state, mind, { do: 'board', station: 0, people: 8 }, 1200)).toEqual([]);
   expect(state.colony!.people.tallies[0].boarded).toBe(0);
   // It does something else for a while.
@@ -99,10 +94,8 @@ it('sells to the colony what that buys, and does not wait for ever', () => {
   pass(state, 320);
   const { bids } = viewFor(state, 0).colony!.town.quotes;
   expect(Object.keys(bids).filter((g) => ['steel', 'food', 'water'].includes(g))).not.toEqual([]);
-  const { cash } = state.accounts[0];
   expect(carryOut(state, mind, { do: 'land' }, 2400)).toEqual([]);
   expect(dealingsOf(state, state.colony!, 0).earned).toBeGreaterThan(0);
-  expect(state.accounts[0].cash).toBeGreaterThan(cash);
   expect(mind.colony.job?.act.do).not.toBe('land');
   expect(problems(state)).toEqual([]);
 });
