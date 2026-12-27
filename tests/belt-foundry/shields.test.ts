@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CELL,
   MODULES,
-    TURN,
+  TURN,
   crossesArc,
   entersCircle,
   toRadians,
@@ -16,7 +16,9 @@ import type { Part, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { Scene, at, UNARMED } from './scene';
 
-const PLAIN = UNARMED.modules.filter((m) => m.type !== 'drill');
+// A gun platform with no thrusters keeps its bearing. An attack order on
+// a ship with its nozzles switched off can still turn it on its flywheel.
+const PLAIN = UNARMED.modules.filter((m) => m.type !== 'drill' && m.type !== 'thruster');
 const armed = (...guns: Placed[]) => [...PLAIN, at('corridor', 2, 0), at('corridor', 2, -1), ...guns];
 const HALF = { shield: 90, heavyShield: 60 } as const;
 const inUnits = (degrees: number) => Math.round((degrees * TURN) / 360);
@@ -39,7 +41,6 @@ function siege(gun: 'beam' | 'cannon' | 'heavyCannon', shields: Placed[], { head
   const aim = ahead ? b.parts.find((p) => p.x === guards[0].x + ahead && p.y === guards[0].y)! : guards[0];
   const c = partCentre(b, aim);
   Object.assign(a, { heading: inUnits(angle + 180) % TURN, stance: 'hold' });
-  for (const t of [...a.parts, ...b.parts].filter((p) => p.type === 'thruster')) t.on = false;
   const put = () => {
     a.x = a.y = 0;
     const nose = partCentre(a, scene.part(a, gun));

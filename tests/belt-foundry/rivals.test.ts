@@ -206,22 +206,27 @@ it('sells what it does not need yet when somebody pays well for it, and buys wit
 });
 
 it('stays at a rock as long as that gives ore, though its machines use up what comes in', () => {
-  const state = race(13002);
+  // Keep the seven visits peaceful. A second rival on this map can now start
+  // a fight after the sixth visit, when abandoning good ore is intentional.
+  const state = race(13002, [false]);
   const left: number[] = [];
   let stops = 0;
-  // How long that takes depends on how fast ships fly. Seven are enough to go by.
-  while (stops < 7 && state.tick < 12_000) {
+  let processing = false;
+  while (stops < 7 && state.tick < 15_000) {
     const was = state.corps.map(({ mind }) => ({ ...(mind as Mind | null)?.errand }));
     step(state);
     state.corps.forEach(({ mind, seat }, i) => {
-      const { errand, skip, feuds } = mind as Mind;
+      const { errand, skip, feuds, gain } = mind as Mind;
+      if (errand.kind === 'mine' && gain.tick === state.tick && gain.ore > 0)
+        processing ||= state.hulls.some((h) => h.owner === seat && h.parts.some((p) => p.fab?.left));
       if (was[i].kind !== 'mine' || errand.since === was[i].since || Object.keys(feuds).length) return;
       stops++;
       // It keeps away from what it takes for empty or no good.
       if (skip[was[i].target!] > state.tick) left.push(units(viewFor(state, seat).rocks[was[i].target!]?.stock ?? {}));
     });
   }
-  expect(stops).toBeGreaterThan(6);
+  expect(processing).toBe(true);
+  expect(stops).toBe(7);
   expect(Math.max(0, ...left)).toBeLessThan(100);
 });
 
