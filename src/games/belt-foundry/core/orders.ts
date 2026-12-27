@@ -47,7 +47,8 @@ export function perform(state: State, seat: number, command: Command): Answer {
   // The host can let a colony match go on once its time is up. Nothing else happens after the end.
   if (command.type === 'extend') return extend(state, seat);
   if (state.result) return no('over');
-  if (corp.conceded) return no('conceded');
+  // The pirates were never in the race, but their ships fly by the same orders.
+  if (corp.conceded && !corp.raider) return no('conceded');
   const own = (id: number) => {
     const hull = hullOf(state, id);
     return hull?.owner === seat ? hull : undefined;

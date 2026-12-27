@@ -117,6 +117,8 @@ export interface Corp {
   name: string;
   human: boolean;
   conceded: boolean;
+  /** The pirates of a colony match. They are no company, but have a seat after all of them. */
+  raider?: true;
   offersDraw: boolean;
   /** Nobody can fire at its ships before this tick, nor they at anyone. */
   truce: Tick;

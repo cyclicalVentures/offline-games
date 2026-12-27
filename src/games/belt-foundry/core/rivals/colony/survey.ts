@@ -1,4 +1,4 @@
-import { GOODS, RAW, RECIPES, addStock, bomOf, expand, units, type Good, type OwnShipView, type Stock, type View } from '../../../shared';
+import { GOODS, PROJECT, RAW, RECIPES, addStock, bomOf, expand, units, type CorpView, type Good, type OwnShipView, type Stock, type View } from '../../../shared';
 import { designOf, fit } from '../growth';
 import { look } from '../sights';
 import type { Survey } from '../survey';
@@ -21,7 +21,16 @@ export interface ColonySurvey extends Survey {
   keeps: Stock;
 }
 
-export function colonySurvey(view: View, mind: ColonyMind): ColonySurvey | null {
+const NOTHING = Object.fromEntries(PROJECT.map((type) => [type, { installed: 0, needed: 1, built: false, running: false }])) as CorpView['project'];
+const PIRATES: CorpView = { name: 'Pirates', human: false, project: NOTHING, conceded: true, offersDraw: false, truce: null };
+/** Pirates are in no list of companies, but everything about fights looks up whose ship it has to do with. */
+function withPirates(view: View, { sights }: ColonyMind): View {
+  const owners = [...Object.values(view.ships), ...Object.values(view.contacts), ...Object.values(sights)].map(({ owner }) => owner).filter((seat) => !view.corps[seat]);
+  return owners.length ? { ...view, corps: { ...view.corps, ...Object.fromEntries(owners.map((seat) => [seat, PIRATES])) } } : view;
+}
+
+export function colonySurvey(seen: View, mind: ColonyMind): ColonySurvey | null {
+  const view = withPirates(seen, mind);
   const mine = Object.entries(view.ships).filter((e): e is [string, OwnShipView] => e[1].own && !e[1].derelict && e[1].activity !== 'foundation');
   const manned = mine.filter(([, ship]) => ship.crew.bots);
   const own = manned.length ? manned : mine;

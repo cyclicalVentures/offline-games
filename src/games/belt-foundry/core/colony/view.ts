@@ -8,10 +8,11 @@ import { dealingsOf, townView } from './town';
 export function colonyView(state: State, seat: number, { clock, people, station, town }: ColonyState): ColonyView {
   void seat;
   const colony = { clock, people, station, town };
+  const now = townView(state, colony);
   return {
     clock: { ends: clock.ends, minutes: clock.minutes, extended: clock.extended.length },
     station,
-    town: townView(state, colony),
+    town: { ...now, brought: Object.fromEntries(Object.entries(now.brought).filter(([one]) => !state.corps[Number(one)].raider)) },
     waiting: state.world.stations.map((_, i) => {
       const there = people.list.filter((p) => p.at.on === 'exchange' && p.at.station === i);
       return { count: there.length, looks: there.slice(0, SHOWN_WAITING).map((p) => p.looks) };
@@ -33,9 +34,10 @@ export function colonyReport(state: State, colony: ColonyState): ColonyReport {
     dead: people.tallies.reduce((n, t) => n + t.dead, 0),
     cash: town.cash,
     companies: Object.fromEntries(
-      people.tallies.map((tally, seat) => {
+      people.tallies.flatMap((tally, seat) => {
+        if (state.corps[seat].raider) return [];
         const { sold, earned, bought, paid } = dealingsOf(state, colony, seat);
-        return [seat, { ...tally, sold: toStock(sold), earned, bought: toStock(bought), paid }];
+        return [[seat, { ...tally, sold: toStock(sold), earned, bought: toStock(bought), paid }]];
       }),
     ),
   };

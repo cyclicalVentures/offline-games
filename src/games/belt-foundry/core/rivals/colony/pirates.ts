@@ -63,7 +63,7 @@ export const shipOfWave = (wave: number) => PIRATES[Math.min(wave, PIRATES.lengt
  * Where a wave comes in: on the edge of the belt, one ship for each company, all of them equally far round from its home.
  * `side` turns them the other way. Null when that would be inside a safe zone, then the other side is tried.
  */
-export function entries({ map }: Pick<View, 'map'>, homes: readonly Cell[], side: 1 | -1): { x: number; y: number; heading: number }[] | null {
+export function entries({ map }: { map: Parameters<typeof isProtected>[0] & { radius: number } }, homes: readonly Cell[], side: 1 | -1): { x: number; y: number; heading: number }[] | null {
   const far = map.radius - EDGE;
   const spots = homes.map(({ x, y }) => {
     const angle = wrapHeading(headingTo(x, y) + side * ROUND);
@@ -96,6 +96,8 @@ export const newPirateMind = (): PirateMind => ({ raids: {} });
 /** Ticks after which it goes home, however it went, and the longest it is after one ship. */
 const STAYS = ticks(240);
 const CHASE = ticks(90);
+/** A ship that is still there so long after it came cannot get away any more. */
+export const GIVES_UP = STAYS + ticks(180);
 /** It leaves with less than this share of its strength, or with so many units in its hold. */
 const HURT = 0.6;
 const ENOUGH = 60;
