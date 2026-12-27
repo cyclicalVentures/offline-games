@@ -163,15 +163,15 @@ describe('Thrust to weight', () => {
   const start = UNARMED.modules;
   const mass = (list: readonly Placed[]) => list.reduce((n, m) => n + MODULES[m.type].mass, 0);
   it('is the push of the thrusters divided by the mass, each way', () => {
-    const { main, side } = MODULES.thruster.thrust!;
-    // Two that push ahead, one that pushes to the left, one that brakes. Each also angles a little every other way.
+    const { main } = MODULES.thruster.thrust!;
+    // Two that push ahead, one that pushes to the left, one that brakes. None of them pushes any other way.
     const list = [at('command', 0, 0), at('thruster', -2, 0, 2), at('thruster', -2, 1, 2), at('thruster', 0, 2, 1), at('thruster', 2, 0, 0)];
     const t = thrustOf(list);
     expect(t.mass).toBe(mass(list));
-    expect(t.ahead).toBeCloseTo((2 * main + 2 * side) / t.mass, 1);
-    expect(t.astern).toBeCloseTo((main + 3 * side) / t.mass, 1);
-    expect(t.left).toBeCloseTo((main + 3 * side) / t.mass, 1);
-    expect(t.right).toBeCloseTo((4 * side) / t.mass, 1);
+    expect(t.ahead).toBeCloseTo((2 * main) / t.mass, 1);
+    expect(t.astern).toBeCloseTo(main / t.mass, 1);
+    expect(t.left).toBeCloseTo(main / t.mass, 1);
+    expect(t.right).toBe(0);
   });
   it('is what the match flies by, empty and loaded', () => {
     const scene = new Scene();
@@ -193,7 +193,7 @@ describe('Thrust to weight', () => {
     const before = thrustOf(start).ahead;
     const back = at('thruster', -20, 0, 2);
     expect(thrustOf([...start, back]).ahead).toBeGreaterThan(before);
-    // The same one turned round pushes the other way and is only weight ahead, apart from the little it can angle.
+    // The same one turned round pushes the other way and is only weight ahead.
     const turned = thrustOf([...start, { ...back, rot: 0 }]);
     expect(turned.ahead).toBeLessThan(thrustOf([...start, back]).ahead);
     expect(turned.astern).toBeGreaterThan(thrustOf(start).astern);

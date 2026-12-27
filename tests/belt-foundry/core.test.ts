@@ -60,8 +60,8 @@ describe('the core of a ship', () => {
     expect(names(UNARMED.modules.filter((m) => m.type !== 'thruster'))).toEqual(['command', 'airlock', 'quarters', 'reactor']);
   });
   it('costs less than the whole ship', () => {
-    expect(coreBill(STARTER.modules, project)).toMatchObject({ steel: 76, wire: 26, wafer: 4, polymer: 14, coolant: 6 });
-    expect(billOf(STARTER.modules).steel).toBe(128);
+    expect(coreBill(STARTER.modules, project)).toMatchObject({ steel: 68, wire: 26, wafer: 4, polymer: 14, coolant: 6 });
+    expect(billOf(STARTER.modules)).toMatchObject({ steel: 138, wire: 44 });
     for (const good of GOODS) expect(core[good] ?? 0).toBeLessThanOrEqual(full[good] ?? 0);
   });
   it('does not exist without corridors that join it', () => {

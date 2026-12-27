@@ -1,4 +1,4 @@
-import type { Blueprint, ModuleType, Placed, Rot } from '../../src/games/belt-foundry/shared';
+import { STARTER, type Blueprint, type ModuleType, type Placed, type Rot } from '../../src/games/belt-foundry/shared';
 
 const put = (type: ModuleType, x: number, y: number, rot: Rot = 0): Placed => ({ type, x, y, rot });
 const walk = (y: number, from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => put('corridor', from + i, y));
@@ -27,10 +27,13 @@ export const FIRST_SHIP: Blueprint = {
     put('wedge', -6, 1, 2),
   ],
 };
-/** The same before it had a beam: armor at the bow and nothing that shoots. Tests build their own on it. */
-export const UNARMED: Blueprint = {
-  name: FIRST_SHIP.name,
-  modules: FIRST_SHIP.modules.map((m): Placed =>
+/** A first ship before it had a beam: armor at the bow and nothing that shoots. */
+const unarmed = ({ name, modules }: Blueprint): Blueprint => ({
+  name,
+  modules: modules.map((m): Placed =>
     m.type === 'beam' ? { type: 'wedge', x: m.x, y: m.y, rot: 0 } : m.type === 'corridor' && m.x === 1 && m.y === -1 ? { ...m, type: 'plating' } : m,
   ),
-};
+});
+/** Tests build their own on these: on the first ship of today, and on the old one. */
+export const UNARMED = unarmed(STARTER);
+export const FIRST_UNARMED = unarmed(FIRST_SHIP);

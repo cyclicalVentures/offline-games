@@ -1,0 +1,165 @@
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  CELL,
+  COLONY_STARTER,
+  MODULES,
+  STARTER,
+  STEPS,
+  TURN,
+  bomOf,
+  cosine,
+  distance,
+  dragAt,
+  handlingOf,
+  inspect,
+  sine,
+  type ModuleDef,
+  type ModuleType,
+  type Placed,
+  type Rot,
+} from '../../src/games/belt-foundry/shared';
+import { problems } from '../../src/games/belt-foundry/core/audit';
+import { cleanOf, handlingNow } from '../../src/games/belt-foundry/core/flight';
+import { planOf } from '../../src/games/belt-foundry/core/hull';
+import { newMatch, upgrade } from '../../src/games/belt-foundry/core/match';
+import { openOlder } from '../../src/games/belt-foundry/core/older';
+import { perform } from '../../src/games/belt-foundry/core/orders';
+import type { Hull, State } from '../../src/games/belt-foundry/core/state';
+import { step } from '../../src/games/belt-foundry/core/step';
+import { LOPSIDED, SHIPS, still } from './flight-lab';
+import { FIRST_SHIP } from './unarmed';
+import { at } from './scene';
+
+vi.setConfig({ testTimeout: 60_000 });
+
+const SIZES = ['thruster', 'mediumThruster', 'largeThruster'] as const;
+const WAYS = ['ahead', 'right', 'astern', 'left'] as const;
+const def = (t: ModuleType) => MODULES[t] as ModuleDef;
+const go = (state: State, hull: Hull, x: number, y: number, heading: number | null = null) =>
+  expect(perform(state, 0, { type: 'move', ship: hull.id, x: Math.round(x), y: Math.round(y), heading, queue: false })).toMatchObject({ ok: true });
+
+describe('a thruster', () => {
+  it.each(SIZES.flatMap((type) => ([0, 1, 2, 3] as Rot[]).map((rot) => ({ type, rot }))))('pushes away from its nozzle and no other way: $type turned $rot', ({ type, rot }) => {
+    const h = handlingOf([at('command', 0, 10), at(type, 0, 0, rot)], 0);
+    const pushed = WAYS.filter((way) => h[way] > 0);
+    expect(pushed).toEqual([WAYS[(rot + 2) % 4]]);
+    expect(h[pushed[0]]).toBeCloseTo((def(type).thrust!.main / h.mass) * CELL, -1);
+  });
+  /** Everything that moves a ship in a tick has to come from its thrusters, each of them straight away from its nozzle. */
+  it.each(['starter', 'first', 'left', 'grown', 'medium', 'large and small', 'large sideways', 'warp core below'])('is all that moves a ship in flight, apart from drag: %s', (kind) => {
+    const { state, hull } = still(kind);
+    expect(SHIPS[kind] ?? LOPSIDED[kind]).toBeDefined();
+    let most = 0;
+    for (const [x, y, heading] of [[30, 20, TURN / 2], [-15, 0, 0], [4, 9, TURN / 4]] as const) {
+      go(state, hull, hull.x + x * CELL, hull.y + y * CELL, heading);
+      for (let i = 0; i < 150; i++) {
+        const { vx, vy, heading: nose } = hull;
+        const { mass } = handlingNow(hull);
+        step(state);
+        let ax = 0,
+          ay = 0;
+        for (const p of planOf(hull).thrusters) {
+          expect(p.push).toBeGreaterThanOrEqual(0);
+          expect(p.push).toBeLessThanOrEqual(1);
+          expect(p.swing).toBe(0);
+          const { x: sx, y: sy } = STEPS[(p.rot + 2) % 4];
+          const push = (def(p.type).thrust!.main * p.push * CELL) / mass;
+          ax += (sx * cosine(nose) - sy * sine(nose)) * push;
+          ay += (sx * sine(nose) + sy * cosine(nose)) * push;
+        }
+        const kept = 1 - dragAt(distance(0, 0, vx, vy)) / 10;
+        // Whole numbers for places and a heading that changes within the tick leave a little.
+        most = Math.max(most, distance(hull.vx, hull.vy, vx * kept + ax / 10, vy * kept + ay / 10));
+      }
+    }
+    expect(most).toBeLessThan(CELL * 0.05);
+  });
+  it('that points back never brakes a ship: it only slows down once it has turned round', () => {
+    const { state, hull } = still('first');
+    expect(handlingNow(hull)).toMatchObject({ astern: 0, left: 0, right: 0 });
+    expect(cleanOf(hull, handlingNow(hull)).ways).toHaveLength(1);
+    go(state, hull, hull.x + 90 * CELL, hull.y);
+    let turned = false;
+    for (let i = 0; i < 600 && hull.route.length; i++) {
+      const before = distance(0, 0, hull.vx, hull.vy);
+      step(state);
+      const lost = before - distance(0, 0, hull.vx, hull.vy);
+      const nose = cosine(hull.heading) * hull.vx + sine(hull.heading) * hull.vy;
+      if (before > CELL && lost > before * dragAt(before) * 0.1 + 0.05 * CELL) {
+        expect(nose).toBeLessThan(0);
+        turned = true;
+      }
+    }
+    expect(turned).toBe(true);
+    expect(hull.route).toEqual([]);
+  });
+});
+
+describe('the ship that everybody starts with', () => {
+  const count = (list: readonly Placed[], type: ModuleType) => list.filter((m) => m.type === type).length;
+  const bill = (list: readonly Placed[]) => {
+    const sum: Record<string, number> = {};
+    for (const m of list) for (const [good, n] of Object.entries(bomOf(m.type, { bom: {} as never, prices: 2 }))) sum[good] = (sum[good] ?? 0) + n!;
+    return sum;
+  };
+  it('is the same in both games, and nothing is wrong with it', () => {
+    expect(COLONY_STARTER).toBe(STARTER);
+    const warp = newMatch({ match: 'warp', seed: 5, practice: false, players: [{ name: 'A', human: true }] });
+    expect(inspect(STARTER.modules, warp.project)).toMatchObject({ issues: [], operational: true });
+    expect(planOf(warp.hulls.find((h) => h.owner === 0)!).choked).toEqual([]);
+  });
+  it('stays a plain ship: small rooms, small thrusters, and hardly more in it than before', () => {
+    expect(STARTER.modules).toHaveLength(25);
+    expect(FIRST_SHIP.modules).toHaveLength(24);
+    expect(count(STARTER.modules, 'thruster')).toBe(3);
+    expect(count(STARTER.modules, 'smallStorage')).toBe(2);
+    const plain: ModuleType[] = ['corridor', 'thruster', 'quarters', 'command', 'reactor', 'smallStorage', 'airlock', 'drill', 'beam', 'wedge'];
+    expect(STARTER.modules.filter((m) => !plain.includes(m.type))).toEqual([]);
+    const [now, before] = [bill(STARTER.modules), bill(FIRST_SHIP.modules)];
+    expect(now).toEqual({ ...before, steel: before.steel + 10, wire: before.wire + 6 });
+  });
+  it('brakes with a real thruster in front, and has none for the side', () => {
+    const h = handlingOf(STARTER.modules, 0);
+    expect(h.astern).toBeCloseTo(h.ahead / 2, -1);
+    expect([h.left, h.right]).toEqual([0, 0]);
+    // The one in front lies near the middle, so that most of its push is left without turning the ship.
+    const { hull } = still('starter');
+    const { push, turn } = cleanOf(hull, handlingNow(hull));
+    expect(push[2]).toBeGreaterThan(h.astern * 0.95);
+    expect(turn).toBeGreaterThan(h.turn * 0.75);
+  });
+});
+
+describe('a ship from an old match', () => {
+  const load = (version: string) => {
+    const old = JSON.parse(JSON.parse(gunzipSync(readFileSync(new URL(`saves/${version}.json.gz`, import.meta.url))).toString()).checkpoint.state);
+    openOlder(old, 21);
+    const state = JSON.parse(JSON.stringify(old)) as State;
+    upgrade(state);
+    return { old, state };
+  };
+  it.each(['0.15.1', '0.15.3', '0.15.5'])('keeps what it has, gets nothing for free, and flies by turning: %s', (version) => {
+    const { old, state } = load(version);
+    const placed = (h: Hull) => h.parts.map(({ id, type, x, y, rot }) => [id, type, x, y, rot]);
+    expect(state.hulls.map(placed)).toEqual(old.hulls.map(placed));
+    expect(problems(state)).toEqual([]);
+    const hull = state.hulls.find((h) => h.owner === 0 && planOf(h).thrusters.length)!;
+    const h = handlingNow(hull);
+    const before = placed(hull);
+    const back = planOf(hull).thrusters.some((t) => t.rot === 0);
+    if (!back) expect(h.astern).toBe(0);
+    // It gets to a place beside it and lies there as it was told to.
+    Object.assign(hull, { x: 0, y: 330 * CELL, vx: 0, vy: 0, spin: 0, collect: false });
+    state.rocks = [];
+    go(state, hull, 40 * CELL, 350 * CELL, TURN / 4);
+    for (let i = 0; i < 1500 && hull.route.length; i++) {
+      for (const p of hull.parts) if (def(p.type).thrust || p.type === 'command') p.energy = def(p.type).energy!.store;
+      step(state);
+    }
+    expect(hull.route).toEqual([]);
+    expect(distance(hull.x, hull.y, 40 * CELL, 350 * CELL)).toBeLessThan(CELL);
+    expect(placed(hull)).toEqual(before);
+  });
+});
