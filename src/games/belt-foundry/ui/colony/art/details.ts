@@ -41,7 +41,12 @@ function air(c: Pen, type: keyof typeof fans, running: boolean, water: number, t
 
 function farm(c: Pen, running: boolean, water: number, food: number, tick: number, near: boolean) {
   tank(c, 23, 149, 37, 26, water);
-  for (let i = 0; i < Math.min(2, food); i++) cargo(c, 'food', 238 + i * 30, 161, 29);
+  if (food > 0) {
+    // Match the upright storage icons through both room and ship rotation.
+    const { a, b } = c.getTransform();
+    const turn = Math.atan2(b, a);
+    for (let i = 0; i < Math.min(2, food); i++) cargo(c, 'food', 238 + i * 30, 161, 29, turn);
+  }
   // Drive, belt, two spray heads and trailing beads of water move together.
   const x = running && near ? 150 - 110 * Math.cos(tick * 0.071) : 40;
   box(c, x - 6, 15, 12, 117, ink, 4);

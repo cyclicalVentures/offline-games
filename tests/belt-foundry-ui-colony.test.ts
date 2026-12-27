@@ -105,6 +105,17 @@ describe('people on the map', () => {
     const { w, h } = boxOf(room);
     expect(at[1].x < w && at[1].y < h).toBe(true);
   });
+  it.each(['rest', 'suitUp'] as const)('turns with the cabin during %s even without a service spot', (doing) => {
+    const v = scene({ 1: person({ doing }) });
+    v.colony!.strangers = {
+      9: { looks: 3, owner: 1, place: { ship, path: [[1, 1]], start: 0 }, doing },
+      10: { looks: 3, owner: 1, place: { ship, path: [[3, 3]], start: 0 }, doing },
+    };
+    const [own, visitor, outside] = figures(v, 5, pose);
+    expect(own).toMatchObject({ face: Math.PI / 2, lying: doing === 'rest' });
+    expect(visitor).toMatchObject({ own: false, face: own.face, lying: own.lying });
+    expect(outside.lying).toBe(false);
+  });
   it('say nothing about how strangers feel', () => {
     const v = scene({});
     v.colony!.strangers = { 9: { looks: 3, owner: 1, place: { ship, path: [[1, 1]], start: 0 }, doing: 'idle' } };

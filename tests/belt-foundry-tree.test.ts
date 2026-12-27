@@ -3,6 +3,7 @@ import { COLONY_MODULES, GROUP_NAMES, MODULES, buildableIn, type Blocker, type M
 import { newMatch } from '../src/games/belt-foundry/core/match';
 import { viewFor } from '../src/games/belt-foundry/core/seat';
 import { coral, brass, frost, mint } from '../src/games/belt-foundry/ui/atlas';
+import { shortName } from '../src/games/belt-foundry/ui/presentation';
 import { hopeOf, signsOf } from '../src/games/belt-foundry/ui/signs';
 import { folders, foldersIn, pathTo, span, tree } from '../src/games/belt-foundry/ui/tree';
 
@@ -18,7 +19,7 @@ describe('the parts tree', () => {
     expect([...all].sort()).toEqual([...BUILDABLE].sort());
   });
 
-  it('has another list for a colony match: rooms for people and other storage, and no warp drive', () => {
+  it('has rooms for people and no warp drive in a colony match', () => {
     const all = foldersIn('colony').flatMap((f) => [...f.parts, ...f.folders.flatMap((k) => k.parts)]);
     expect([...all].sort()).toEqual([...buildableIn('colony')].sort());
     expect(all).toEqual(expect.arrayContaining([...COLONY_MODULES]));
@@ -60,7 +61,11 @@ describe('the parts tree', () => {
     const html = tree(view, every);
     const names = [...html.matchAll(/data-part="(\w+)".*?<b>(.*?)<\/b>/gs)].map(([, type, name]) => [type, name]);
     expect(names).toHaveLength(BUILDABLE.length);
-    for (const [type, name] of names) expect([MODULES[type as ModuleType].name, MODULES[type as ModuleType].size], type).toContain(name);
+    for (const [type, name] of names) {
+      const t = type as ModuleType;
+      const d = MODULES[t];
+      expect(name, type).toBe(pathTo(t).length > 1 && d.size ? d.size : shortName(d));
+    }
     expect(names).toEqual(expect.arrayContaining([['reactor', 'Reactor'], ['bigReactor', 'Power core']]));
     expect(tree(view, new Set(['category:Power']))).toContain('Reactor · Power core');
   });

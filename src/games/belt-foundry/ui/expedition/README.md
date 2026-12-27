@@ -2,7 +2,7 @@
 
 The starting point is Mercury’s handoff at `3c807408`. The open items in the handoff notes are historical.
 Astra UI owns the player controls, rendering and styles in `ui/` outside the art directory.
-The art matches Astra art’s `f2006bb` in `ui/colony/art/`. Keep the individual imports for atlas
+The art matches Astra art’s `6f34927` in `ui/colony/art/`. Keep the individual imports for atlas
 initialization and use the existing figure, hull, cargo and animation passes.
 
 Mercury owns data adapters and E2E tests. Keep adapters outside screen components. The interface is
@@ -26,6 +26,11 @@ a clock nor opens a second game.
 | Orders | `manifest:goods`, `manifest:passengers` and `manifest:colony` choose the station tab. `sendTransfer` checks current range, stock, fares and selection. |
 | Storage | In either mode, open `category:Storage` for the rooms from `buildableIn(mode)`. On an installed room, `first` sends `setFirst`. An idle lift has no queue projection. The room definition still supplies all five levels. |
 | Cash result | The host or solo player taps `extend`. Wait for a later tick with the same match ID and an extra twenty minutes on the clock. |
+
+The builder and cargo list use the catalog’s short names in narrow spaces. The practice tour
+identifies the front braking nozzle only when the ship has one. With the shared storage contract
+from `9543c42`, an existing 3×2 room retains its ID, footprint and cargo on refit. The modernized
+blueprint is for new construction. A deliberate replacement still requires a separate build order.
 
 For a connected run, include the human and economy projections, shared storage catalog, Warp `setFirst`
 handler, nozzle physics and the session extension fix from integration. Builder handling comes from

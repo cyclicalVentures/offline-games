@@ -3,6 +3,7 @@ import { CELL, MADE, MODULES, MODULE_TYPES, RECIPES, TICK_RATE, TURN, type Modul
 import { manned } from '../src/games/belt-foundry/core/staff';
 import { batchEnergy, crew, dps, effect, holds, needsLine, operators, power, statRows } from '../src/games/belt-foundry/ui/stats';
 import { facts } from '../src/games/belt-foundry/ui/editor';
+import { Lesson } from '../src/games/belt-foundry/ui/lesson';
 import { Scene, at, UNARMED } from './belt-foundry/scene';
 
 const def = (t: ModuleType) => MODULES[t] as ModuleDef;
@@ -13,6 +14,19 @@ describe('what a card says about a room', () => {
     expect(effect(t)).toBe(MODULES[t].thrust!.main.toLocaleString('en-US') + ' push');
     expect(facts(t)).toContain('away from the nozzle');
     expect(facts(t)).not.toMatch(/sideways|to the side|reverse|% of its full push/i);
+  });
+
+  it('only points out a braking nozzle in practice when one is installed facing forward', () => {
+    const scene = new Scene();
+    const v = scene.view(), s = scene.own(scene.hull());
+    const lesson = new Lesson(v, s);
+    lesson.phase = 'tour';
+    lesson.index = 1;
+    const thrusters = Object.values(s.modules).filter((m) => MODULES[m.type].thrust);
+    for (const m of thrusters) m.rot = 2;
+    expect(lesson.html(v, s, false)).not.toContain('brakes');
+    thrusters[0].rot = 0;
+    expect(lesson.html(v, s, false)).toContain('front thruster brakes');
   });
 
   it('names damage for each shot and for each second, light and heavy', () => {
