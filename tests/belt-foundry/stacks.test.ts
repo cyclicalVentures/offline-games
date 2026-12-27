@@ -18,6 +18,7 @@ import { step } from '../../src/games/belt-foundry/core/step';
 import { crewPose } from '../../src/games/belt-foundry/ui/crew-art';
 import { BAYS, heapsOf } from '../../src/games/belt-foundry/ui/stacks';
 import { Scene, at, g, UNARMED } from './scene';
+import { FIRST_UNARMED } from './unarmed';
 
 vi.setConfig({ testTimeout: 60_000 });
 const { slots, size } = MODULES.storage.storage!;
@@ -61,7 +62,7 @@ describe('stacks of goods on the floor of a storage room', () => {
     const cargo = { iron: 80, copper: 60, silica: 40, ice: 20, carbon: 60 };
     // One more room that is turned, so that spots have to turn with it.
     const extra = [at('corridor', -5, -4), at('corridor', -5, -5), at('storage', -7, -6, 1)];
-    const hull = scene.ship([...UNARMED.modules, ...GROWTH.slice(0, 5).flatMap((s) => s.modules), ...extra], { dy: 120, cargo });
+    const hull = scene.ship([...FIRST_UNARMED.modules, ...GROWTH.slice(0, 5).flatMap((s) => s.modules), ...extra], { dy: 120, cargo });
     const recipes: Good[] = ['steel', 'wire', 'polymer'];
     hull.parts.filter((p) => p.fab).forEach((p, i) => (p.fab!.good = GOODS.indexOf(recipes[i])));
     // What the fabricators make goes to the turned room.

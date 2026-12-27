@@ -243,6 +243,8 @@ export interface Hull extends Body {
   foundation: boolean;
   /** The wreck that one of its bots is to take over. */
   claim?: number;
+  /** The wreck it flies to for the people in it. Only in colony matches. */
+  rescue?: number;
   /** It was a wreck, and has no helm of its own yet. The tick when somebody of its company was last near it. */
   claimed?: Tick;
   /** Ten one-second buckets of energy used. */

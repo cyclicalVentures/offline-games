@@ -10,7 +10,7 @@ import { locksOf } from '../relics';
 import type { Hull, State } from '../state';
 import { BED_SPOTS, BARREL, spotIn } from '../../shared';
 import { breathe, share } from './air';
-import { berthedAt, freeBeds, waitAgain } from './boarding';
+import { berthedAt, freeBeds, runRescues, waitAgain } from './boarding';
 import { isMoving, isOut, now, peopleOn, type Walker } from './folk';
 import { TANK, act, alarmed, cabinOf, drop, live, refill, suitOff, suitUp } from './living';
 import { runRooms, serviceOf } from './rooms';
@@ -40,6 +40,7 @@ export interface Arriving {
 export function runPeople(state: State, colony: ColonyState): Arriving[] {
   const { people } = colony;
   recruit(state, people);
+  if (state.tick % 5 === 0) runRescues(state);
   const out = people.list.filter(isOut);
   const arrivals: Arriving[] = [];
   const aboard = new Map<number, Walker[]>();

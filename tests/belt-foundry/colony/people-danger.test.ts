@@ -175,9 +175,21 @@ describe('a ship that breaks', () => {
 
     const other = shipAt(state, 0, EXPRESS, { water: 10 }, 1);
     serve(state, other);
-    expect(perform(state, 1, { type: 'rescue', ship: other.id, rock: wreck.id })).toMatchObject({ ok: false, code: 'outOfRange' });
-    Object.assign(other, { x: wreck.x + planOf(other).radius + 30 * CELL, y: wreck.y, heading: 32768 });
-    expect(perform(state, 1, { type: 'rescue', ship: other.id, rock: wreck.id })).toMatchObject({ ok: true });
+    // From far away nobody knows of them.
+    expect(perform(state, 1, { type: 'rescue', ship: other.id, rock: wreck.id })).toMatchObject({ ok: false, code: 'noTarget' });
+    Object.assign(other, { x: wreck.x + planOf(other).radius + 110 * CELL, y: wreck.y, heading: 32768 });
+    pass(state, 20, 5);
+    // It flies there by itself, and somebody who sends it elsewhere calls that off.
+    const save = () => perform(state, 1, { type: 'rescue', ship: other.id, rock: wreck.id });
+    expect(save()).toMatchObject({ ok: true });
+    expect(viewFor(state, 1).ships[other.id]).toMatchObject({ life: { rescue: wreck.id }, route: [{ target: wreck.id }] });
+    perform(state, 1, { type: 'move', ship: other.id, x: other.x, y: other.y + 20 * CELL, heading: null, queue: false });
+    pass(state, 10, 5);
+    expect(other.rescue).toBeUndefined();
+    expect(save()).toMatchObject({ ok: true });
+    for (let i = 0; i < 900 && other.rescue !== undefined; i++) step(state);
+    expect(people.filter((p) => p.errand?.do === 'board')).toHaveLength(4);
+    expect(hashOf(reopened(state))).toBe(hashOf(state));
     pass(state, 250, 5);
     expect(peopleOn(state, other)).toHaveLength(4);
     expect(people.every((p) => p.owner === 1 && p.berth!.hull === other.id)).toBe(true);

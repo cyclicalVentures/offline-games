@@ -79,7 +79,8 @@ describe('the starting ship', () => {
     scene.run(100);
     const wrong = Object.values(scene.own(hull).modules).filter((m) => m.status.state === 'blocked');
     expect(wrong).toEqual([]);
-    expect(Object.values(modules).filter((m) => m.type === 'thruster')).toHaveLength(2);
+    // Two push it ahead and one brakes.
+    expect(Object.values(modules).filter((m) => m.type === 'thruster').map((m) => m.rot).sort()).toEqual([0, 2, 2]);
   });
   it('sends bots home to their bunks when there is nothing to do', () => {
     const scene = new Scene();

@@ -143,6 +143,7 @@ export function lifeOf(state: State, hull: Hull): LifeView | null {
     air: { people: air, reserve: here.length ? Math.floor((hull.air ?? 0) / here.length / TICK_RATE) : Math.floor((hull.air ?? 0) / Math.max(1, madeFor(hull)) / TICK_RATE), capacity: Math.floor(roomForAir(hull) / Math.max(1, here.length || madeFor(hull)) / TICK_RATE) },
     ...minutesLeft(hull, here.length),
     free: freeBeds(state, hull).length,
+    ...(hull.rescue !== undefined && { rescue: hull.rescue }),
   };
 }
 /** What goes on in a room for people. */

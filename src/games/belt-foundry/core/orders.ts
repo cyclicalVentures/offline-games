@@ -397,14 +397,14 @@ export function perform(state: State, seat: number, command: Command): Answer {
 const foreign = ({ mode }: State, modules: readonly (Placed & { id?: number | null })[]) =>
   modules.some((m) => (m.id ?? null) === null && !isOld(m.type) && !isBuildableIn(mode, m.type));
 /** Why a ship cannot take flight orders, or null. */
-function grounded(hull: Hull | undefined): RejectCode | null {
+export function grounded(hull: Hull | undefined): RejectCode | null {
   if (!hull) return 'noShip';
   if (hull.foundation) return 'unfinished';
   if (!steerable(hull)) return 'noCommand';
   return planOf(hull).thrusters.some((p) => p.on && sound(p)) ? null : 'noThrust';
 }
 const full = (hull: Hull, queue: boolean) => (queue && hull.route.length >= MAX_ROUTE ? 'routeFull' : null);
-function head(hull: Hull, point: Waypoint, queue: boolean) {
+export function head(hull: Hull, point: Waypoint, queue: boolean) {
   if (!queue) hull.route = [];
   hull.route.push(point);
 }

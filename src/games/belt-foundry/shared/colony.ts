@@ -165,6 +165,8 @@ export interface LifeView {
   water: number | null;
   /** Beds at which somebody could come aboard now: whole, free, and with a way in from an airlock. */
   free: number;
+  /** The wreck that it flies to for the people in it. */
+  rescue?: RockId;
 }
 /** On a room with a `service`, `air`, `farm` or berths. */
 export interface LivingView {

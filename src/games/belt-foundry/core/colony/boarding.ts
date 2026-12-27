@@ -1,9 +1,9 @@
-import { BED_SPOTS, BOT_RANGE, type Command } from '../../shared';
+import { BED_SPOTS, BOT_RANGE, headingTo, type Command } from '../../shared';
 import { stationBy } from '../claims';
-import { claimGap } from '../claiming';
+import { besideOf, inReach } from '../claiming';
 import { hullOf, planOf, sound } from '../hull';
 import { calm, carriedIn, lockGap } from '../moves';
-import type { Answer } from '../orders';
+import { grounded, head, type Answer } from '../orders';
 import { locksOf } from '../relics';
 import { rockOf } from '../rocks';
 import type { Hull, State } from '../state';
@@ -111,13 +111,15 @@ const stranded = (p: Person) => p.at.on === 'space' && !p.errand;
 export function rescue(state: State, seat: number, { ship, rock }: Extract<Command, { type: 'rescue' }>): Answer {
   const hull = hullOf(state, ship);
   if (hull?.owner !== seat) return no('noShip');
-  if (!calm(hull)) return no('moving');
+  if (rock === null && !calm(hull)) return no('moving');
   const wreck = rock === null ? null : rockOf(state, rock);
   if (rock !== null && !wreck?.ship) return no('nobodyThere');
   const found: { p: Person; wait: number }[] = [];
   if (wreck) {
     if (!locksOf(wreck).length) return no('noLock');
-    if (claimGap(hull, wreck) > BOT_RANGE) return no('outOfRange');
+    const near = inReach(hull, wreck);
+    // Nobody can know of people in a wreck that no ship sees.
+    if (!near && !state.corps[seat].finds.some((f) => f.live && f.rock === wreck.id)) return no('noTarget');
     for (const p of peopleIn(state, wreck.id)) {
       const wait = stepsIn(wreck, p);
       if (wait !== null) found.push({ p, wait });
@@ -127,6 +129,16 @@ export function rescue(state: State, seat: number, { ship, rock }: Extract<Comma
   if (!found.length) return no('nobodyThere');
   const beds = freeBeds(state, hull);
   if (!beds.length) return no('noBerth');
+  if (wreck && !(calm(hull) && inReach(hull, wreck))) {
+    // It flies there first. `runRescues` does the rest.
+    const problem = grounded(hull);
+    if (problem) return no(problem);
+    const { x, y } = besideOf(state, hull, wreck);
+    head(hull, { kind: 'move', x, y, heading: headingTo(x - hull.x, y - hull.y), target: wreck.id }, false);
+    hull.rescue = wreck.id;
+    return done;
+  }
+  delete hull.rescue;
   // Those who are worst off come first.
   found.sort((a, b) => a.p.needs.oxygen + a.p.health - b.p.needs.oxygen - b.p.health || a.p.id - b.p.id);
   found.slice(0, beds.length).forEach(({ p, wait }, i) => {
@@ -136,4 +148,18 @@ export function rescue(state: State, seat: number, { ship, rock }: Extract<Comma
     p.due = state.tick + wait + i * APART;
   });
   return done;
+}
+/** Ships that fly to a wreck for the people in it take them aboard once they lie beside it. Whoever sends one somewhere else has called it off. */
+export function runRescues(state: State) {
+  for (const hull of state.hulls) {
+    if (hull.rescue === undefined) continue;
+    const wreck = rockOf(state, hull.rescue);
+    const under = hull.route.some((w) => w.kind === 'move' && w.target === hull.rescue);
+    const near = !!wreck?.ship && inReach(hull, wreck);
+    if (near && (under || !hull.route.length)) {
+      if (!calm(hull)) continue;
+      rescue(state, hull.owner, { type: 'rescue', ship: hull.id, rock: hull.rescue });
+    } else if (wreck?.ship && under) continue;
+    delete hull.rescue;
+  }
 }
