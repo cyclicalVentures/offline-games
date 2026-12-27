@@ -25,6 +25,8 @@ export const shortName = ({ name, short }: { name: string; short?: string }) => 
 export function moduleText(type: ModuleType, mode: GameMode = 'warp') {
   const d = MODULES[type];
   if (d.thrust) return 'Pushes the ship away from the nozzle. Rotate the thruster to change the direction of its push.';
+  if (mode === 'colony' && d.air)
+    return `${d.about} Each person supplied uses ${d.air.water} water/min and ${d.air.use} energy/s.`;
   if (d.storage) {
     const { size, lift } = d.storage;
     const stack = mode === 'colony'
@@ -76,6 +78,15 @@ function instrument(id: Good, view: View, icon: number) {
     label: GOOD_INFO[id].name,
     icon,
     book,
+    ...(view.colony && {
+      outsideBids: Object.values(view.news)
+        .filter((c) => c.good === id && (c.state === 'announced' || c.state === 'open') && c.filled < c.qty)
+        .map((c) => ({
+          price: c.price / CREDIT, units: c.qty - c.filled,
+          opensIn: c.state === 'announced' ? Math.max(0, c.opens - view.tick) : null,
+          closesIn: Math.max(0, c.closes - view.tick),
+        })),
+    }),
     /** Keep public depth visible. Use the actual executable bids for this seat's estimates. */
     offers: sellBook(view, id),
     forPickup: view.me.liquidation?.asks[id],

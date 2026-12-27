@@ -36,7 +36,8 @@ export function newAttack(previous: View, v: View) {
 export function arrived(previous: View, v: View) {
   if (v.result || v.feed === previous.feed) return;
   return Object.entries(v.feed).find(([id, n]) => !previous.feed[+id] && ['claimed', 'claimFailed', 'freightIn', 'minutesLeft', 'extended', 'supplyLow',
-    'personDied', 'delivered', 'turnedBack', 'dealDone', 'rescued', 'boarded', 'quarrel', 'raidersSighted'].includes(n.code))?.[1];
+    'personDied', 'delivered', 'turnedBack', 'dealDone', 'rescued', 'boarded', 'quarrel', 'raidersSighted'].includes(n.code)
+    && !isDelivery(n))?.[1];
 }
 function title(n: Notice, v?: View) {
   const { code } = n;
@@ -132,14 +133,21 @@ function orderText(n: Notice, brief = false) {
   return (partial ? 'Partial #' : 'Filled #') + id + ' · ' + result + ' · Avg ' + credits(cash / n.n) + rest;
 }
 
+// Old saves and practice have a private receipt without a delivering seat.
+const isDelivery = (n: Notice): n is Notice & { seat: number } => n.code === 'delivered' && n.seat !== undefined;
+
 /** Only the read and seen counters live on this phone. The host owns each seat's actual alert history. */
 export class Alerts {
   private key: string;
   private read = 0;
   private seen = 0;
   private partial = new Map<number, number>();
+  private deliveries: Notice[] = [];
+  private joined: number;
+  private reconnecting = false;
 
   constructor(v: View) {
+    this.joined = v.tick;
     this.key = 'belt-foundry.alerts.' + JSON.stringify([v.match, v.seat]);
     this.seen = Math.max(0, ...Object.keys(v.feed).map(Number));
     try {
@@ -152,25 +160,41 @@ export class Alerts {
     try { localStorage.setItem(this.key, JSON.stringify([this.read, this.seen])); } catch {}
   }
   count(v: View) {
-    return Object.entries(v.feed).filter(([id, n]) => +id > this.read && n.urgent).length;
+    return Object.entries(v.feed).filter(([id, n]) => +id > this.read && n.urgent && (!isDelivery(n) || n.tick > this.joined)).length;
   }
   open(v: View) {
+    this.deliveries.length = 0;
     this.read = Math.max(this.read, ...Object.keys(v.feed).map(Number));
     this.save();
   }
+  /** Wait for a free toast slot when two companies arrive together or a trade just filled. */
+  nextDelivery(v: View) {
+    const n = this.deliveries.shift();
+    return n && noticeText(n, v);
+  }
   /** Never toast the initial snapshot, a repeated patch, or a burst of partial fills on one order. */
-  update(v: View) {
-    const fresh = Object.entries(v.feed).filter(([id, n]) => +id > this.seen && n.order);
+  update(v: View, live = true) {
+    if (v.colony && (!live || this.reconnecting)) {
+      this.joined = v.tick;
+      this.reconnecting = !live;
+      this.deliveries.length = 0;
+    }
+    const fresh = Object.entries(v.feed).filter(([id, n]) => +id > this.seen && (n.order || isDelivery(n)));
     if (!fresh.length) return;
     this.seen = +fresh.at(-1)![0];
     this.save();
-    if (v.result) return;
     const interval = 5 * TICK_RATE;
     for (const [id, tick] of this.partial) if (v.tick - tick >= interval) this.partial.delete(id);
     const lines = new Map<number, string>();
     for (const [, n] of fresh) {
-      const { id } = n.order!;
-      if (v.tick - n.tick >= interval || (n.code === 'orderPartial' && this.partial.has(id))) continue;
+      if (!n.order) {
+        // The host stamps the last crossing, before the quiet period used to
+        // group a batch. A restored save can still contain an unfinished group.
+        if (v.colony && n.tick > this.joined && live) this.deliveries.push(n);
+        continue;
+      }
+      const { id } = n.order;
+      if (v.result || v.tick - n.tick >= interval || (n.code === 'orderPartial' && this.partial.has(id))) continue;
       if (n.code === 'orderPartial') this.partial.set(id, n.tick);
       const text = orderText(n, true);
       if (text) lines.set(id, (lines.has(id) ? 'Stop #' + id + ' triggered · ' : '') + text);
@@ -180,7 +204,13 @@ export class Alerts {
   }
 }
 
-export const noticeText = (n: Notice, v?: View) => orderText(n) ??
+function deliveryText(n: Notice, v?: View) {
+  if (!isDelivery(n)) return;
+  const who = v?.corps[n.seat]?.name ?? 'Company ' + (n.seat + 1);
+  const paid = n.seat === v?.seat && n.price !== undefined ? ' · ' + credits(n.price) : '';
+  return who + ' delivered ' + n.n + (n.n === 1 ? ' settler' : ' settlers') + paid;
+}
+export const noticeText = (n: Notice, v?: View) => orderText(n) ?? deliveryText(n, v) ??
   [
     title(n, v),
     n.code === 'minutesLeft' || n.code === 'extended' ? '' : n.code === 'brokeOff' && n.n ? n.n + ' modules' : n.n,
