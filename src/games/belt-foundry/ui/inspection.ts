@@ -1,8 +1,7 @@
 import {
   CELL,
   GOOD_INFO,
-  GOODS,
-  MADE,
+  goodsIn,
   MODULES,
   PACKET,
   RECIPES,
@@ -17,7 +16,8 @@ import {
   type BotView,
   type GhostView,
   type Good,
-  type MadeGood,
+  type FabGood,
+  type GameMode,
   type OwnModuleView,
   type OwnShipView,
   type Place,
@@ -34,6 +34,7 @@ import { botText, contents, displayTime, words } from './presentation';
 import { advanced, tabs, meter } from './widgets';
 import { pick, type Option } from './picker';
 import { facts } from './editor';
+import { recipesIn } from './goods';
 import { batchEnergy, drillPace, effect, power } from './stats';
 import { contains } from './plan';
 
@@ -147,7 +148,7 @@ export function status(m: OwnModuleView, ship?: OwnShipView) {
 }
 
 /** What a recipe takes and gives. Goods the ship has too little of stand out. */
-export function recipeOption(k: MadeGood, stock: Stock = {}, change = 0): Option {
+export function recipeOption(k: FabGood, stock: Stock = {}, change = 0): Option {
   const { inputs, output, seconds } = RECIPES[k];
   const name = GOOD_INFO[k].name;
   const needs = stockKinds(inputs);
@@ -162,10 +163,10 @@ export function recipeOption(k: MadeGood, stock: Stock = {}, change = 0): Option
   };
 }
 
-function factory(m: OwnModuleView, ship?: OwnShipView) {
+function factory(m: OwnModuleView, ship: OwnShipView | undefined, mode: GameMode) {
   const f = m.fab!;
   const tier = MODULES[m.type].fab!.tier;
-  const choices = MADE.filter((g) => RECIPES[g].tier <= tier);
+  const choices = recipesIn(mode).filter((r) => r.tier <= tier).map((r) => r.good);
   const g = f.good;
   const longest = Math.max(0, ...choices.filter((k) => k !== g).map((k) => changeSeconds(f, k)));
   return `<div class="row field"><span>Recipe</span>${pick('recipe', 'Recipe', [{ value: '', label: 'No recipe' }, ...choices.map((k) => recipeOption(k, ship?.cargo.stock, k === g ? 0 : changeSeconds(f, k)))], g ?? '')}</div>
@@ -187,27 +188,27 @@ function stopAt(f: NonNullable<OwnModuleView['fab']>, limit: number | null | und
     <div class="actions">${button('limit', 'Set target', undefined, 'go', !Number.isInteger(target) || !target || target < 1 || target > 100000)}${button('unlimited', 'Unlimited', undefined, f.limit === null ? 'active' : '')}</div>`;
 }
 
-function filterSummary(allowed: Good[] | null) {
-  if (!allowed || allowed.length === GOODS.length) return 'Accepts all goods';
+function filterSummary(allowed: Good[] | null, known: readonly Good[]) {
+  if (!allowed || allowed.length === known.length) return 'Accepts all goods';
   if (!allowed.length) return 'Accepts nothing';
-  const excluded = GOODS.filter((g) => !allowed.includes(g));
+  const excluded = known.filter((g) => !allowed.includes(g));
   const list = (goods: Good[]) => goods.map((g) => GOOD_INFO[g].name).join(' · ');
   return excluded.length < allowed.length ? 'All except ' + list(excluded) : list(allowed);
 }
 
-function storage(m: OwnModuleView) {
+function storage(m: OwnModuleView, mode: GameMode) {
   const s = m.storage!;
   const stock: Stock = {};
   for (const entry of s.stacks) if (entry) stock[entry[0]] = (stock[entry[0]] ?? 0) + entry[1];
   const mismatch = stockKinds(stock).filter((g) => s.allow && !s.allow.includes(g));
   return `<div class="row"><b>${units(stock)} / ${s.size * s.stacks.length} units</b><small>${s.stacks.filter(Boolean).length}/${s.stacks.length} slots</small></div>
     ${mismatch.length ? '<p class="coral">Waiting to move ' + mismatch.map((g) => GOOD_INFO[g].name).join(', ') + '. Free a compatible storage slot and a bot.</p>' : ''}
-    ${stocks(stock)}<small>${filterSummary(s.allow)}</small><p>Reserved · ${contents(s.held)}<br>Inbound · ${contents(s.incoming)}</p>`;
+    ${stocks(stock)}<small>${filterSummary(s.allow, goodsIn(mode))}</small><p>Reserved · ${contents(s.held)}<br>Inbound · ${contents(s.incoming)}</p>`;
 }
-export function filterList(allow: Good[]) {
+export function filterList(allow: Good[], mode: GameMode) {
   return `<p>Bots move other goods when compatible space opens.</p>
   <div class="actions">${button('all', 'All goods')}${button('none', 'Clear')}</div>
-  <div class="choices">${GOODS.map((g) => `<button data-do="allow:${g}" aria-pressed="${allow.includes(g)}">${label(g)}</button>`).join('')}</div>`;
+  <div class="choices">${goodsIn(mode).map((g) => `<button data-do="allow:${g}" aria-pressed="${allow.includes(g)}">${label(g)}</button>`).join('')}</div>`;
 }
 
 /**
@@ -249,9 +250,9 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
     ${m.ready && m.ready > v.tick ? `<span>Reloads in ${fmt((m.ready - v.tick) / TICK_RATE)} s</span>` : ''}
     ${m.health < 100 ? `<b class="coral">${m.health}% intact</b>` : ''}</div>
     ${slot((m.lacks ? '<p>Auto repair needs ' + contents(m.lacks) + '</p>' : '') + (m.moveTo || m.leaving ? '<small>Waiting to ' + (m.leaving ? 'deconstruct' : 'relocate') + '</small>' : ''))}
-    ${slot(m.storage ? storage(m) : '')}
+    ${slot(m.storage ? storage(m, v.mode) : '')}
     ${m.drill ? `<small>${m.status.state === 'running' ? 'Cutting rock #' + m.drill.rock + ' · ' : 'Paused at '}${Math.round(progressAt(m.drill.cut, v.tick) * 100)}%</small>` : ''}
-    ${slot(fab ? factory(m, own) : '')}
+    ${slot(fab ? factory(m, own, v.mode) : '')}
     ${slot(fab?.batch ? meter(percent, 100, 'Batch') + '<small>Batch ' + percent + '%</small>' : '')}
     <p>${esc(botText(d.about))}</p>
     ${slot(

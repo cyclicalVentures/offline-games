@@ -16,6 +16,8 @@ const BRIEF: Partial<Record<Good, string>> = {
   powerAssembly: 'Assembly',
   core: 'Core',
   nav: 'Nav array',
+  cultures: 'Cultures',
+  lattice: 'Lattice',
 };
 export const brief = (g: Good) => BRIEF[g] ?? GOOD_INFO[g].name;
 

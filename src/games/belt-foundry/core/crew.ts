@@ -28,6 +28,7 @@ import { countIn } from './tally';
 import { takeOver } from './claiming';
 import { awayFrom, colonyAt, dealDone, dealLeft, tellDeal } from './colony/deals';
 import { dealRoom, handOver, pickUp } from './colony/economy/deals';
+import { inLine, liftAt, lineSpot, queueUp } from './colony/storing';
 import type { Act, Bot, Corp, Hull, Job, Part, Spot, State, Transfer } from './state';
 import { notify } from './notices';
 
@@ -69,6 +70,12 @@ function act(state: State, corp: Corp, bot: Bot) {
     if (!sourceHas(state, corp, job)) return quit(state, bot);
     const went = goTo(state, bot, from, fetchSpot(state, bot, job));
     if (went === 'stuck') return quit(state, bot);
+    const shelves = went === 'there' && liftAt(state, from);
+    if (shelves) {
+      if (job.task === 'energy' || !queueUp(state, corp, bot, from, shelves, true)) return quit(state, bot);
+      job.step = 'loading';
+      return;
+    }
     if (went === 'there') {
       job.step = 'loading';
       bot.due = state.tick + HANDLE;
@@ -76,6 +83,7 @@ function act(state: State, corp: Corp, bot: Bot) {
     }
     return;
   }
+  if ((job.step === 'loading' || job.step === 'working') && inLine(state, bot)) return;
   if (job.step === 'loading') {
     if (!load(state, corp, bot, job)) {
       // Somebody else took the last of it.
@@ -91,6 +99,19 @@ function act(state: State, corp: Corp, bot: Bot) {
     if (went === 'stuck') {
       if (!mayOpen(state, bot, job)) return reroute(state, corp, bot);
       job.noWay ??= state.tick;
+      bot.due = state.tick + NO_WAY.again;
+      return;
+    }
+    const shelves = went === 'there' && job.good !== null && job.task !== 'repair' && liftAt(state, job.to);
+    if (shelves) {
+      if (queueUp(state, corp, bot, job.to, shelves, false)) {
+        delete job.noWay;
+        job.step = 'working';
+        return;
+      }
+      // The lift stands still. What it holds goes somewhere else if that lasts.
+      job.noWay ??= state.tick;
+      if (state.tick - job.noWay >= NO_WAY.most) return reroute(state, corp, bot);
       bot.due = state.tick + NO_WAY.again;
       return;
     }
@@ -137,6 +158,7 @@ function fetchSpot(state: State, bot: Bot, job: Job) {
   const from = find(state, job.from!);
   if (!from || !('part' in from) || !from.part?.store || inside(bot, from.hull, from.part))
     return null;
+  if (defOf(from.part).storage!.lift) return lineSpot(state, state.corps[from.hull.owner], from, bot);
   return slotSpot(from.part, stackOf(from.part, job.good!, true));
 }
 function targetSpot(state: State, bot: Bot, job: Job) {
@@ -144,6 +166,7 @@ function targetSpot(state: State, bot: Bot, job: Job) {
   if (!to || !('part' in to) || !to.part) return null;
   if (job.task === 'operate') return postSpot(to.part, job.post!);
   if (!to.part.store || job.good === null || inside(bot, to.hull, to.part)) return null;
+  if (defOf(to.part).storage!.lift && job.task !== 'repair') return lineSpot(state, state.corps[to.hull.owner], to, bot);
   return slotSpot(to.part, stackOf(to.part, job.good, false));
 }
 const inside = (bot: Bot, hull: Hull, part: Part) =>

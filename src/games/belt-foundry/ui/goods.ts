@@ -1,9 +1,10 @@
 import {
   CREDIT,
-  GOODS,
   GOOD_INFO,
   MODULES,
-  BUILDABLE,
+  COLONY_RECIPES,
+  buildableIn,
+  goodsIn,
   type ModuleDef,
   RAW,
   RECIPES,
@@ -22,8 +23,11 @@ import {
   quoteStock,
   type BookView,
   type Good,
-  type MadeGood,
+  type FabGood,
+  type GameMode,
+  type ModuleType,
   type Recipe,
+  type Stock,
   type Tier,
   type View,
 } from '../shared';
@@ -32,7 +36,7 @@ import { distance } from './gestures';
 import { button, esc, fmt, icon, tool } from './icons';
 import { cells } from './inspection';
 import { contents, oneBook } from './presentation';
-import { stationName, stationNear } from './station';
+import { exchangesOf, stationName, stationNear } from './station';
 import { stepper } from './widgets';
 
 /** What a good is and where it matters. The tests hold these lines against the catalogue. */
@@ -58,9 +62,13 @@ export const ABOUT: Readonly<Record<Good, string>> = {
   core: 'A sealed power source for the Warp Energy Core and the Hyperspace Manifold.',
   nav: 'Finds the way through a jump. Only the Warp GNC needs it.',
   powerAssembly: 'Carries a lot of power and heat. It is for heavy and advanced rooms.',
+  water: 'People drink it, wash with it and breathe what an oxygen generator makes of it. Greenhouses need it too. Only 5 barrels fit in a stack.',
+  food: 'What people eat. It grows in greenhouses and on the farms of the colony. Only 5 units fit in a stack.',
+  cultures: 'Living cells that turn water into air and food. They are built into a room for good and never run out. Only the colony makes them.',
+  lattice: 'Carries more power than any wire. It is built into the strongest rooms for good. Only the colony makes it.',
 };
 /** Rooms that make things, the simplest first. Each one also makes everything a simpler one does. */
-const MAKERS = BUILDABLE.flatMap((type) => {
+const MAKERS = buildableIn('warp').flatMap((type) => {
   const { name, fab } = MODULES[type] as ModuleDef;
   return fab ? [{ name, tier: fab.tier }] : [];
 }).sort((a, b) => a.tier - b.tier);
@@ -68,22 +76,32 @@ const MAKERS = BUILDABLE.flatMap((type) => {
 export const makerOf = (tier: Tier) => MAKERS.find((m) => m.tier >= tier)!.name;
 export const fabFor = (tier: Tier) => makerOf(tier) + (tier < MAKERS.at(-1)!.tier ? ' or higher' : '');
 
-export const recipesWith = (g: Good): Recipe[] => Object.values(RECIPES).filter((r) => r.inputs[g]);
+/** What a fabricator does to make it. There is none for ore and for what only grows or comes from the colony. */
+export const recipeOf = (g: Good) => (RECIPES as Partial<Record<Good, Recipe>>)[g];
+/** Every recipe of a match of this kind. */
+export const recipesIn = (mode: GameMode): Recipe[] => Object.values(RECIPES).filter((r) => goodsIn(mode).includes(r.good));
+export const recipesWith = (g: Good, mode: GameMode = 'warp'): Recipe[] => recipesIn(mode).filter((r) => r.inputs[g]);
 /** Rooms that are built with it, the three of the project first, then the ones that take most. */
-export const roomsWith = (g: Good, project: View['project']) =>
-  BUILDABLE.flatMap((type) => {
+export const roomsWith = (g: Good, project: View['project'], mode: GameMode = 'warp') =>
+  buildableIn(mode).flatMap((type) => {
     const n = bomOf(type, project)[g];
     return n ? [{ type, n, project: isProject(type) }] : [];
   }).sort((a, b) => Number(b.project) - Number(a.project) || b.n - a.n);
 export const shotWith = (g: Good) =>
-  g === 'steel' ? BUILDABLE.filter((t) => 'weapon' in MODULES[t] && MODULES[t].weapon!.steel > 0) : [];
+  g === 'steel' ? buildableIn('warp').filter((t) => 'weapon' in MODULES[t] && MODULES[t].weapon!.steel > 0) : [];
+/** Rooms for people that use it up. */
+export const usedBy = (g: Good, mode: GameMode): ModuleType[] =>
+  buildableIn(mode).filter((t) => {
+    const { bins, fab } = MODULES[t] as ModuleDef;
+    return !fab && !!bins?.[g];
+  });
 
 /** Where the units are that the player owns. Together they are always exactly what is owned. */
 export function whereabouts(v: View, g: Good): { place: string; n: number }[] {
   const { owned, depot } = v.me;
   const places = [
     ...Object.entries(v.ships).flatMap(([id, s]) => (s.own ? [{ place: s.name, n: stockAboard(v, +id)[g] ?? 0 }] : [])),
-    ...depot.stations.map(({ stock, held }, i) => ({
+    ...depot.stations.slice(0, exchangesOf(v).length).map(({ stock, held }, i) => ({
       place: stationName(v, i),
       n: Math.max(0, (stock[g] ?? 0) - (held[g] ?? 0)),
     })),
@@ -95,11 +113,21 @@ export function whereabouts(v: View, g: Good): { place: string; n: number }[] {
 
 /** What a freighter brings. It is paid for, but nobody can use it yet, so it is not in `whereabouts`. */
 const onTheWay = (v: View, g: Good) =>
-  v.map.stations.map((_, i) => ({ place: 'On the way to ' + stationName(v, i), n: comingTo(v, i)[g] ?? 0 })).filter((p) => p.n);
+  exchangesOf(v).map((_, i) => ({ place: 'On the way to ' + stationName(v, i), n: comingTo(v, i)[g] ?? 0 })).filter((p) => p.n);
 
+/** Some goods have another use where there is no warp drive to build. */
+const COLONY_ABOUT: Partial<Record<Good, string>> = {
+  ice: 'Frozen water. Fabricators melt it for drinking water, and make coolant from it. One small rock near every start has it. More lies farther away.',
+  truss: 'A stiff frame for big structures. Homes in the colony and rec halls take some of it.',
+  exchanger: 'Carries heat away. Reactor cores and advanced oxygen generators need it.',
+  battery: 'Holds energy for beams, shields and battery rooms.',
+  radar: 'Sees far and exactly. Navigation arrays need it.',
+  core: 'A sealed power source.',
+  nav: 'Finds the way over long distances.',
+};
 /** What is said about a good in this match. Older matches go on with the map they began with, without a quasar. */
-export const about = (v: Pick<View, 'map'>, g: Good) =>
-  ABOUT[g] + (v.map.quasar && (g === 'stellium' || g === 'copper' || g === 'silica') ? ' The richest rocks lie in the middle, within reach of the quasar.' : '');
+export const about = (v: Pick<View, 'map' | 'mode'>, g: Good) =>
+  (v.mode === 'colony' ? (COLONY_ABOUT[g] ?? ABOUT[g]) : ABOUT[g]) + (v.map.quasar && (g === 'stellium' || g === 'copper' || g === 'silica') ? ' The richest rocks lie in the middle, within reach of the quasar.' : '');
 
 /** Two digits are enough to compare. Whole numbers stay whole. */
 const rounded = (n: number) => fmt(Math.round(n * 100) / 100);
@@ -111,16 +139,20 @@ const formula = (r: Recipe, mark?: Good) =>
   icon('next') +
   amount(r.good, r.output);
 
-export const GROUPS: readonly { name: string; goods: readonly Good[] }[] = [
+interface Group {
+  name: string;
+  goods: readonly Good[];
+}
+export const groupsIn = (mode: GameMode): readonly Group[] => [
   { name: 'Mined', goods: RAW },
-  ...([1, 2, 3] as const).map((tier) => ({
-    name: makerOf(tier),
-    goods: GOODS.filter((g): g is MadeGood => !isRaw(g) && RECIPES[g].tier === tier),
-  })),
-];
+  ...([1, 2, 3] as const).map((tier) => ({ name: makerOf(tier), goods: goodsIn(mode).filter((g) => recipeOf(g)?.tier === tier) })),
+  { name: 'Grown', goods: goodsIn(mode).filter((g) => g === 'food') },
+  { name: 'Made by the colony', goods: goodsIn(mode).filter((g) => g in COLONY_RECIPES) },
+].filter(({ goods }) => goods.length);
+export const GROUPS = groupsIn('warp');
 /** Every good there is, always in the same place. What the player has none of is grey, and can still be opened. */
 export function goodsList(v: View, open?: Good) {
-  return GROUPS.map(
+  return groupsIn(v.mode).map(
     ({ name, goods }) =>
       `<h3>${name}</h3><div class="goods">${goods
         .map((g) => {
@@ -132,7 +164,7 @@ export function goodsList(v: View, open?: Good) {
 }
 
 /** Ore for a made good: on average, and what it really takes when nothing is there yet. */
-function oreTable(g: MadeGood, craft: number) {
+function oreTable(g: FabGood, craft: number) {
   const { output } = RECIPES[g];
   const each = rawIn(g);
   const plan = expand({ [g]: craft });
@@ -237,12 +269,22 @@ export function inventory(
       ${v.practice ? '' : `<div class="actions">${button('exchange:' + g, 'Market' + price('buy', book.asks) + price('sell', book.bids), 'trade', 'go')}</div>`}</section></section>`;
 }
 
+/** Where goods come from that no fabricator makes. */
+function origin(g: Good) {
+  if (g === 'food') {
+    const { food, water } = (MODULES.greenhouse as ModuleDef).farm!;
+    return `<h3>Grown</h3><div class="formula made">${amount('water', water)}${icon('next')}${amount('food', food)}</div><small><b class="maker">${MODULES.greenhouse.name}</b> · in a minute</small>`;
+  }
+  const inputs = (COLONY_RECIPES as Partial<Record<Good, Stock>>)[g];
+  return inputs ? `<h3>Made by the colony</h3><div class="formula made">${stockKinds(inputs).map((i) => amount(i, inputs[i]!)).join('<i>+</i>')}${icon('next')}${amount(g, 1)}</div><small>Bring what goes in to the colony, and buy it there. More healthy settlers make more of it.</small>` : '';
+}
 /** Everything about one good: where it is, what it is, how to get it, what it is for. */
 export function goodPage(v: View, g: Good, craft: number, from?: { x: number; y: number }, map = true) {
   const where = [...whereabouts(v, g), ...onTheWay(v, g)];
-  const recipe = isRaw(g) ? undefined : RECIPES[g];
-  const makes = recipesWith(g);
-  const rooms = roomsWith(g, v.project);
+  const recipe = recipeOf(g);
+  const makes = recipesWith(g, v.mode);
+  const rooms = roomsWith(g, v.project, v.mode);
+  const eaten = usedBy(g, v.mode);
   const shots = shotWith(g);
   // Ore is opened to find it, a made good for its recipe.
   const near = sourceRows(v, g, from, map);
@@ -256,7 +298,9 @@ export function goodPage(v: View, g: Good, craft: number, from?: { x: number; y:
             )
             .join('<i>+</i>')}${icon('next')}${amount(g, recipe.output)}</div><small><b class="maker">${esc(fabFor(recipe.tier))}</b> · ${recipe.seconds} seconds for one batch</small>
       <p>${about(v, g)}</p>${v.practice ? '' : deal(v, recipe)}`
-        : `${near}<h3>Mined</h3><p>${about(v, g)}</p><p>A drill cuts it out of rock. Bots fetch the loose pieces through an airlock.</p>`
+        : !isRaw(g)
+          ? `<p>${about(v, g)}</p>${origin(g)}`
+          : `${near}<h3>Mined</h3><p>${about(v, g)}</p><p>A drill cuts it out of rock. Bots fetch the loose pieces through an airlock.</p>`
     }
     <h3>Used to make</h3>${
       makes
@@ -266,6 +310,7 @@ export function goodPage(v: View, g: Good, craft: number, from?: { x: number; y:
         )
         .join('') || '<p>No recipe uses it.</p>'
     }
+    ${eaten.length ? `<h3>Used up in</h3><p>${eaten.map((t) => MODULES[t].name).join(' · ')}</p>` : ''}
     ${shots.length ? `<h3>Fired by</h3><p>${shots.map((t) => MODULES[t].name + ' ' + MODULES[t].weapon!.steel).join(' · ')} a shot</p>` : ''}
     ${
       rooms.length
