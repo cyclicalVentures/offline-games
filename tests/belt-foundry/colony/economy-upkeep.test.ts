@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FULL, GOODS, fareOf } from '../../../src/games/belt-foundry/shared';
 import { hashOf, problems, tallyProblems } from '../../../src/games/belt-foundry/core/audit';
-import { UPKEEP } from '../../../src/games/belt-foundry/core/colony/economy/upkeep';
+import { fareAfter, reserve } from '../../../src/games/belt-foundry/core/colony/economy/offers';
+import { UPKEEP, runUpkeep, spare, wearing } from '../../../src/games/belt-foundry/core/colony/economy/upkeep';
+import { ordersOf } from '../../../src/games/belt-foundry/core/market';
 import { newMatch } from '../../../src/games/belt-foundry/core/match';
 import type { State } from '../../../src/games/belt-foundry/core/state';
 import { step } from '../../../src/games/belt-foundry/core/step';
@@ -10,6 +13,7 @@ vi.setConfig({ testTimeout: 120_000 });
 const GAME = UPKEEP.budget;
 afterEach(() => {
   UPKEEP.budget = GAME;
+  UPKEEP.lived = false;
 });
 const all = (state: State) => state.accounts.reduce((sum, a) => sum + a.cash, 0);
 
@@ -59,6 +63,59 @@ describe('parts for homes and farms', () => {
     const state = colonyMatch({ seats: 1 });
     for (let i = 0; i < 100; i++) step(state);
     expect(state.colony!.town).not.toHaveProperty('upkeep');
+  });
+  it('are worn out only where somebody lives and works and where something grows, when that is asked for', () => {
+    UPKEEP.budget = 400_00;
+    UPKEEP.lived = true;
+    const state = colonyMatch({ seats: 1 });
+    const { town, station } = state.colony!;
+    const here = { state, town, station };
+    const food = state.accounts[town.account].stock[station];
+    // Nobody lives there, and there is food enough for the farms to stand still.
+    for (let i = 0; i < 1200; i++) step(state);
+    expect(town.people).toBe(0);
+    expect(wearing(here)).toBe(0);
+    expect(town.upkeep).toMatchObject({ used: 0, missed: 0, spent: 0, purse: 0 });
+    // Ten live there now, one of them too weak to work.
+    town.people = 10;
+    town.strength = 9000;
+    expect(wearing(here)).toBe(9);
+    // The farms run while food is short.
+    const at = GOODS.indexOf('food');
+    state.ledger.consumed[at] += food[at] - 10;
+    state.ledger.stations[station].taken[at] += food[at] - 10;
+    food[at] = 10;
+    expect(wearing(here)).toBe(9 + town.farms);
+  });
+  it('never get money that the colony needs for food, water and the fares of those who may come soon', () => {
+    UPKEEP.budget = 4000_00;
+    UPKEEP.lived = true;
+    const state = colonyMatch({ seats: 1, minutes: 50 });
+    const { town, station } = state.colony!;
+    const account = state.accounts[town.account];
+    const here = { state, town, station };
+    for (let i = 0; i < 6600; i++) step(state);
+    town.people = 12;
+    const least = () => reserve(town) + UPKEEP.guests * fareOf(fareAfter(here, 0), FULL, FULL);
+    expect(spare(here)).toBeGreaterThan(0);
+    expect(spare(here)).toBeLessThanOrEqual(account.cash - least());
+    // It has only a little more than that: it buys and bids for no more than the little.
+    account.cash = least() + 200_00;
+    const little = spare(here);
+    expect(little).toBeLessThan(account.cash);
+    const has = account.cash;
+    const bids = () => has - account.cash + [...ordersOf(state, town.account)].reduce((sum, o) => sum + o.qty * o.limit!, 0);
+    state.tick = Math.ceil(state.tick / UPKEEP.every) * UPKEEP.every;
+    runUpkeep(here);
+    expect(bids()).toBeGreaterThan(0);
+    expect(bids()).toBeLessThanOrEqual(little);
+    // And with less than that it asks for nothing.
+    account.cash = 3000_00;
+    state.tick += UPKEEP.every;
+    runUpkeep(here);
+    expect(spare(here)).toBe(0);
+    expect(account.cash).toBe(3000_00);
+    expect([...ordersOf(state, town.account)]).toEqual([]);
   });
   it('leave a warp race as it was', () => {
     const race = () => {

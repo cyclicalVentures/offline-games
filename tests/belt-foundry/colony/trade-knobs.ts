@@ -14,6 +14,8 @@ export const KNOBS: Record<string, (value: number) => void> = {
   budget: (n) => void (UPKEEP.budget = n * 100),
   /** Minutes in which a home or farm uses up one of each part. */
   lasts: (n) => void (UPKEEP.lasts = n),
+  /** With 1 only homes with people in them and farms at work use up parts, and only what is left after food, water and fares pays for them. */
+  lived: (n) => void (UPKEEP.lived = !!n),
   /** With 1 nobody learns a price from trades between two companies. */
   deaf: (n) => void (DEAF.on = !!n),
   /** Units of each part that the makers have on top of what they always have. */

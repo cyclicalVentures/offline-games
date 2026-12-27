@@ -1,10 +1,12 @@
-import type { MadeGood } from '../../../shared';
+import { FULL, fareOf, type MadeGood } from '../../../shared';
 import { BATCHES, indexOf } from '../../bag';
 import { send, underWay } from '../../freight';
 import { cancelOrder, freeCash, freeSpace, ordersOf, placeOrder } from '../../market';
 import type { State } from '../../state';
 import { stockOf, useUp, type Here } from './accounts';
+import { farmsRun, workers } from './growth';
 import { MINUTE, usual } from './numbers';
+import { fareAfter, purse } from './offers';
 
 /**
  * Homes and farms wear out parts. The colony buys new ones at the exchanges with orders like anybody's, out of its own treasury. Neutral
@@ -14,6 +16,15 @@ export const UPKEEP = {
   /** Cents that it can spend on parts in a minute. What it did not spend it can spend later, up to `saves` minutes of it. */
   budget: 0,
   saves: 4,
+  /**
+   * With this only homes with somebody in them who is fit to work, and farms that grow something, wear out parts. Then settlers make
+   * the demand, and parts only get what is left after food, water and fares.
+   */
+  lived: false,
+  /** People whose fares it keeps back then. As many as it wants to come in ten minutes. */
+  guests: 30,
+  /** Minutes of wear that it wants to have there or on the way then, but never more than `keep`. */
+  ahead: 4,
   goods: ['control', 'truss', 'motor', 'exchanger', 'battery'] as readonly MadeGood[],
   /** Minutes in which one building uses up one of each. */
   lasts: 10,
@@ -49,6 +60,20 @@ function worth({ books }: State, good: number): number {
   return usual(good) * Math.min(UPKEEP.dearest, Math.max(1, now / was));
 }
 
+/** Homes and farms that wear out parts now. */
+export const wearing = (here: Here): number => {
+  const { town } = here;
+  return UPKEEP.lived ? workers(town) + (farmsRun(here) ? town.farms : 0) : town.homes + town.farms;
+};
+/**
+ * Money that it can do without, in cents: what is left after food and water for the next minutes, and after the full fares of everybody on the
+ * way and of `guests` more.
+ */
+export function spare(here: Here): number {
+  const people = UPKEEP.guests + (here.town.plan?.coming ?? 0);
+  return Math.max(0, purse(here) - people * fareOf(fareAfter(here, 0), FULL, FULL));
+}
+
 export function runUpkeep(here: Here & { state: State }) {
   if (!UPKEEP.budget) return;
   const { state, town, station } = here;
@@ -56,8 +81,9 @@ export function runUpkeep(here: Here & { state: State }) {
   const account = state.accounts[owner];
   const goods = UPKEEP.goods.map((g) => indexOf[g]);
   const up = (town.upkeep ??= { purse: 0, owed: goods.map(() => 0), used: 0, missed: 0, spent: 0, seen: account.nextFill });
+  const worn = wearing(here);
   goods.forEach((good, i) => {
-    up.owed[i] += town.homes + town.farms;
+    up.owed[i] += worn;
     if (up.owed[i] < UPKEEP.lasts * MINUTE) return;
     up.owed[i] -= UPKEEP.lasts * MINUTE;
     if (useUp(here, good, 1)) up.used++;
@@ -79,14 +105,15 @@ export function runUpkeep(here: Here & { state: State }) {
     }
   });
   up.spent += paid;
-  up.purse = Math.min(up.purse - paid + (UPKEEP.budget * UPKEEP.every) / MINUTE, UPKEEP.budget * UPKEEP.saves);
+  up.purse = Math.min(up.purse - paid + (worn ? (UPKEEP.budget * UPKEEP.every) / MINUTE : 0), UPKEEP.budget * UPKEEP.saves);
+  const keep = UPKEEP.lived ? Math.min(UPKEEP.keep, Math.ceil((worn * UPKEEP.ahead) / UPKEEP.lasts)) : UPKEEP.keep;
   const coming = goods.map((good) => [...underWay(state, owner)].reduce((n, load) => n + (load.good === good ? load.n : 0), 0));
   const short = goods.map((good, i) => ({ good, have: stockOf(here, good) + coming[i] })).sort((a, b) => a.have - b.have || a.good - b.good);
-  let left = Math.min(up.purse, freeCash(account));
+  let left = Math.min(up.purse, freeCash(account), UPKEEP.lived ? spare(here) : Infinity);
   for (const { good, have } of short) {
-    const lack = UPKEEP.keep - have;
+    const lack = keep - have;
     if (lack <= 0) continue;
-    const limit = Math.floor((worth(state, good) * (1 + (UPKEEP.haste * lack) / UPKEEP.keep)) / 5) * 5;
+    const limit = Math.floor((worth(state, good) * (1 + (UPKEEP.haste * lack) / keep)) / 5) * 5;
     const qty = Math.min(lack, Math.floor(left / limit), freeSpace(state, owner));
     if (qty <= 0) continue;
     const placed = placeOrder(state, owner, { kind: 'limit', side: 'buy', good, station: 0, qty, limit, stop: null, maxSpend: null });

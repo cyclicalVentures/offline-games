@@ -26,6 +26,9 @@ import { appendFileSync } from 'node:fs';
 import { CELL, GOODS, GOOD_INFO, MODULES, RECIPES, bomOf, distance, inspect, stackSize, units, type DesignPart, type FabGood, type Good, type ModuleType, type Placed, type Stock } from '../../../src/games/belt-foundry/shared';
 import { problems, tallyProblems } from '../../../src/games/belt-foundry/core/audit';
 import { BINS } from '../../../src/games/belt-foundry/core/bag';
+import { spare, wearing } from '../../../src/games/belt-foundry/core/colony/economy/upkeep';
+import { fareAfter } from '../../../src/games/belt-foundry/core/colony/economy/offers';
+import { farmsRun, workers } from '../../../src/games/belt-foundry/core/colony/economy/growth';
 import { dealingsOf, quotesOf } from '../../../src/games/belt-foundry/core/colony/town';
 import { cancelOrder, freeCash, freeGoods, freeSpace, ordersOf, placeOrder } from '../../../src/games/belt-foundry/core/market';
 import { perform } from '../../../src/games/belt-foundry/core/orders';
@@ -91,6 +94,47 @@ function tick() {
 }
 /** Orders that went through: commands to ships, bots and machines, and trades. A script gives more of them than a player would. */
 const asked = { commands: 0, trades: 0 };
+/** The same as somebody would count them who plays: trades of one kind that follow each other within 15 seconds are one. */
+let choices = 0;
+const lately: Record<string, number> = {};
+/** Cents that the colony paid for parts, by who sold them. */
+const soldBy: Record<string, number> = {};
+let bought = state.accounts[colony.town.account].nextFill;
+/**
+ * Every minute: people, homes and farms that wear out parts, their strength in per cent, what parts could have at most and what they
+ * had so far, food, water, and the fare for the next one. */
+const towns: number[][] = [];
+function townNow() {
+  const { town } = colony;
+  const here = { state, town, station: colony.station };
+  const { used = 0, missed = 0, spent: cents = 0 } = town.upkeep ?? {};
+  return { people: town.people, homes: workers(town), farms: farmsRun(here) ? town.farms : 0, wearing: wearing(here), strength: Math.round(town.strength / 100), food: state.accounts[town.account].stock[colony.station][at('food')], water: state.accounts[town.account].stock[colony.station][at('water')], treasury: cr(state.accounts[town.account].cash), spare: cr(spare(here)), used, missed, spent: cr(cents), soldBy: Object.fromEntries(Object.entries(soldBy).map(([k, n]) => [k, cr(n)])), made: madeBy(), commands: asked.commands, trades: asked.trades, choices };
+}
+/** Parts made so far by this company, by its rivals, and by all others: the neutral factories. */
+function madeBy() {
+  const parts = ['control', 'truss', 'motor', 'exchanger', 'battery'].map((g) => at(g as Good));
+  const count = (list: readonly number[]) => parts.reduce((n, g) => n + list[g], 0);
+  const [own, ...others] = state.corps.map((c) => count(c.tally!.made));
+  const rest = others.reduce((a, b) => a + b, 0);
+  return { own, rivals: rest, neutral: count(state.ledger.produced) - own - rest };
+}
+function sellers() {
+  const buyer = state.accounts[colony.town.account];
+  if (buyer.nextFill === bought) return;
+  const taken = new Set<string>();
+  for (const f of buyer.fills) {
+    if (f.id < bought || f.side !== 'buy') continue;
+    let who = '?';
+    state.accounts.some((a, i) => a.fills.some((s) => {
+      if (s.side !== 'sell' || s.tick !== f.tick || s.good !== f.good || s.price !== f.price || s.qty !== f.qty || taken.has(i + ':' + s.id)) return false;
+      taken.add(i + ':' + s.id);
+      who = i === 0 ? 'own' : a.kind === 'corp' ? 'rivals' : a.kind;
+      return true;
+    }));
+    soldBy[who] = (soldBy[who] ?? 0) + f.qty * f.price;
+  }
+  bought = buyer.nextFill;
+}
 /** Cash every minute, the minute in which money first came in for each kind of thing, and what it had at the moments a match can end. */
 const cashes: number[] = [];
 const first: Record<string, number> = {};
@@ -98,6 +142,11 @@ const cutoffs: Record<string, unknown> = {};
 const before: Record<number, number> = {};
 const KIND = (good: Good) => (['steel', 'wire', 'coolant', 'polymer', 'wafer'].includes(good) ? 'fab1' : good in RECIPES ? 'fab2' : 'ore');
 function watch() {
+  sellers();
+  if (state.tick % 600 === 0) {
+    const t = townNow();
+    towns.push([t.people, t.homes + t.farms, t.strength, t.spare, t.spent, t.food, t.water, cr(fareAfter({ state, town: colony.town, station: colony.station }, 0))]);
+  }
   if (state.tick % 600 === 0) cashes.push(cr(me.cash));
   if (state.tick % 10 === 0) {
     corp.tally!.sold.forEach((n, g) => n && (first[KIND(GOODS[g])] ??= +minute().toFixed(1)));
@@ -110,7 +159,7 @@ function watch() {
     if (colony.people.tallies[0].fares) first.fare ??= +minute().toFixed(1);
   }
   // Just before the end, because on the last tick the match is over. It only looks and changes nothing.
-  if ([30, 40, 50].some((m) => state.tick === m * 600 - 2)) cutoffs[Math.round(minute())] = readout();
+  if ([30, 40, 50].some((m) => state.tick === m * 600 - 2)) cutoffs[Math.round(minute())] = { ...readout(), town: townNow() };
 }
 /** Units of a good at the exchanges that are free to be sold this moment, and all others: aboard, in hands and machines, or under way. */
 function readout() {
@@ -143,7 +192,10 @@ const order = (command: Parameters<typeof perform>[2]) => {
   if (why) {
     refused[why] = (refused[why] ?? 0) + 1;
     say('refused', why, JSON.stringify(answer).slice(0, 160));
-  } else asked.commands++;
+  } else {
+    asked.commands++;
+    choices++;
+  }
   return answer.ok;
 };
 
@@ -197,6 +249,10 @@ function trade(good: Good, side: 'buy' | 'sell', qty: number, limit: number, sta
   if (!placed.ok) return 0;
   if (placed.order.state === 'open') cancelOrder(state, 0, placed.order.id);
   asked.trades++;
+  // A player asks once for what the script buys bit by bit.
+  const kind = side + good;
+  if (state.tick - (lately[kind] ?? -Infinity) > 150) choices++;
+  lately[kind] = state.tick;
   if (side === 'buy') spent[what] += before - me.cash;
   return placed.order.filled;
 }
@@ -779,8 +835,8 @@ const result = {
   role, seed: Number(seed), set, cap: Number(cap) || null,
   cash: cr(me.cash),
   gain: cr(me.cash - startCash),
-  curve, cashes, first, cutoffs,
-  orders: { ...asked, perMinute: +((asked.commands + asked.trades) / Number(minutes)).toFixed(1) },
+  curve, cashes, first, cutoffs, towns, patient,
+  orders: { ...asked, perMinute: +((asked.commands + asked.trades) / Number(minutes)).toFixed(1), choices, choicesPerMinute: +(choices / Number(minutes)).toFixed(1) },
   goods: cr(held.reduce((sum, n, g) => sum + (n ? reach(GOODS[g], 'sell', 1, n).cash : 0), 0)),
   rooms: cr(rooms.reduce((sum, { type }) => sum + (Object.entries(bomOf(type, state.project)) as [Good, number][]).reduce((n, [good, k]) => n + k * ref(good), 0), 0)),
   built: rooms.filter((m) => m.type !== 'corridor').map((m) => m.type).join(' '),
