@@ -44,6 +44,12 @@ const delivered = (p: Page) => p.evaluate(() => {
 });
 const banner = 'Ben delivered 4 settlers';
 const shown: string[][] = [[], []];
+async function openAlerts(p: Page) {
+  // The small landscape HUD makes room for passenger needs by moving Alerts into Menu.
+  if (!await action(p, 'alerts').isVisible()) await tap(p, 'menu');
+  await tap(p, 'alerts');
+}
+
 async function advance(to: number) {
   for (;;) {
     const left = await host.evaluate(() => {
@@ -178,7 +184,7 @@ try {
   await both(async (p, i) => {
     if (await action(p, 'leaveMarket').isVisible()) await tap(p, 'leaveMarket');
     await p.locator('.bf .toast').waitFor({ state: 'hidden' });
-    await tap(p, 'alerts');
+    await openAlerts(p);
     const [id] = (i ? privateLine : publicLine).lines[0];
     const row = action(p, 'notice:' + id);
     assert((await row.innerText()).includes(banner));
@@ -244,7 +250,7 @@ try {
       const [notice] = Object.entries(v.feed).find(([, n]) => n.code === 'contractPosted' && n.good === c.good)!;
       return { notice, c };
     });
-    await tap(p, 'alerts');
+    await openAlerts(p);
     await tap(p, 'notice:' + news.notice);
     const bid = p.locator('.outside-bid').filter({ hasText: 'Planned' });
     const text = await bid.innerText();
