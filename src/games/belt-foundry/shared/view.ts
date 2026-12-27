@@ -733,6 +733,8 @@ export interface Notice {
   good?: Good;
   n?: number;
   price?: number;
+  /** Private to this seat. Fill totals are cumulative for the order. A stop's hit is a trade price, never a fill. */
+  order?: { id: OrderId; side: Side; qty: number; cash?: number; hit?: number; cut?: Unfilled };
   seat?: Seat;
   rock?: RockId;
   station?: number;

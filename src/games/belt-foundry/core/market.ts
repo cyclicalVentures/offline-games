@@ -145,19 +145,20 @@ function settle(state: State, queue: Order[]) {
         account.cashHeld += order.hold;
       }
     }
+    const previous = order.filled;
     const why = match(state, book, order, queue);
-    if (woken && order.filled) report(state, order);
     if (!open(order)) close(state, order, 'filled');
     else if (order.limit === null || why === 'ownOrder') {
       // Nothing without a price of its own waits on the book.
-      if (woken)
-        notify(state, order.owner, { code: 'orderCut', urgent: false, good: order.good, n: open(order) });
       close(state, order, 'cancelled', why);
+      if (woken) reportUnfilled(state, order);
     } else {
       const side = order.side === 'buy' ? book.bids : book.asks;
       const at = side.findIndex((other) => better(order, other));
       side.splice(at < 0 ? side.length : at, 0, order);
     }
+    // All tiers of this execution share one exact cash total.
+    if (order.filled > previous) report(state, order);
   }
 }
 
@@ -173,28 +174,24 @@ export function joinBooks(state: State) {
   for (const book of state.books) {
     const wanted = book.bids.splice(0).sort((a, b) => a.sequence - b.sequence);
     for (const order of wanted) {
-      const { filled } = order;
       settle(state, [order]);
-      reportSettlement(state, order, filled);
+      reportUnfilled(state, order);
     }
   }
 }
 
-/** A delayed placement has no submit receipt with the fill. Report it through the normal order alerts. */
-export function reportSettlement(state: State, order: Order, previous = 0) {
-  if (order.filled > previous) report(state, order);
-  if (order.state === 'cancelled')
-    notify(state, order.owner, { code: 'orderCut', urgent: false, good: order.good, n: open(order) });
+/** Delayed placements have no immediate receipt to explain why nothing sold. */
+export function reportUnfilled(state: State, { owner, id, side, qty, good, state: status, why, filled }: Order) {
+  if (status === 'cancelled' && !filled)
+    notify(state, owner, { code: 'orderCut', urgent: false, good, n: qty, order: { id, side, qty, ...(why && { cut: why }) } });
 }
 
-/** Tells the owner about a trade that happened while the order was waiting: its first units, and its end. */
-function report(state: State, order: Order) {
-  notify(state, order.owner, {
-    code: open(order) ? 'orderPartial' : 'orderFilled',
-    urgent: false,
-    good: order.good,
-    n: order.filled,
-    price: Math.round(order.cash / order.filled),
+function report(state: State, { owner, id, side, good, qty, filled, cash, why }: Order) {
+  if (!state.corps[owner]?.human) return;
+  notify(state, owner, {
+    code: filled < qty ? 'orderPartial' : 'orderFilled',
+    urgent: true, good, n: filled, price: Math.round(cash / filled),
+    order: { id, side, qty, cash, ...(why && { cut: why }) },
   });
 }
 
@@ -222,11 +219,10 @@ function match(state: State, book: Book, order: Order, queue: Order[]): Unfilled
     let n = Math.min(open(order), open(resting));
     if (order.limit === null && order.side === 'buy') n = Math.min(n, Math.floor(order.hold / price));
     if (!n) return 'budget';
-    const untouched = !resting.filled;
     fill(state, order, resting, n, price);
     fill(state, resting, order, n, price);
     record(state, book, order.side, order.side === 'buy' ? resting.station : order.station, n, price);
-    if (untouched || !open(resting)) report(state, resting);
+    report(state, resting);
     if (!open(resting)) {
       others.splice(others.indexOf(resting), 1);
       close(state, resting, 'filled');
@@ -234,8 +230,8 @@ function match(state: State, book: Book, order: Order, queue: Order[]): Unfilled
     const woken = book.stops.filter((s) => (s.side === 'buy' ? price >= s.stop! : price <= s.stop!));
     if (woken.length) {
       book.stops = book.stops.filter((s) => !woken.includes(s));
-      for (const { owner, good, stop } of woken)
-        notify(state, owner, { code: 'stopTriggered', urgent: false, good, price: stop! });
+      for (const { owner, good, stop, side, qty, id } of woken)
+        notify(state, owner, { code: 'stopTriggered', urgent: true, good, price: stop!, order: { id, side, qty, hit: price } });
       queue.push(...woken);
     }
   }

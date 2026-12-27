@@ -4,7 +4,7 @@ import type {
   EventView,
   GameMode,
   ModuleType,
-  NoticeCode,
+  Notice,
   OrderKind,
   Placed,
   Priority,
@@ -187,20 +187,9 @@ export interface Contact {
   radius: number;
   seen: Tick;
 }
-export interface Entry {
+export interface Entry extends Omit<Notice, 'good'> {
   id: number;
-  tick: Tick;
-  code: NoticeCode;
-  urgent: boolean;
-  ship?: number;
-  module?: number;
-  type?: ModuleType;
   good?: number;
-  n?: number;
-  price?: number;
-  seat?: number;
-  rock?: number;
-  station?: number;
 }
 
 /** Anything solid that moves. */

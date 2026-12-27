@@ -92,6 +92,33 @@ try {
       assert.equal(freeSpace(full, 0), 2000);
       assert.deepEqual(errors, []);
       console.log(mode, 'guest chose 4 + 1 for the final five spaces, host account unaffected');
+      for (const k of ['leaveMarket', mode === 'warp' ? 'close' : 'leaveMarket', 'resources', 'floor:market', 'side:sell', 'review', 'submit'])
+        await tap(guest, k);
+      await guest.waitForFunction(() => window.beltTable.view.me.orders[2]?.filled === 1);
+      await guest.locator('.toast').filter({ hasText: 'Sold 1 Steel' }).waitFor();
+      const fills = () => guest.evaluate(() => Object.entries(window.beltTable.view.feed).filter(([, n]) => n.order));
+      const rows = await fills();
+      assert.equal(rows.length, 1);
+      const [[id, line]] = rows;
+      assert.equal(line.order!.id, 2);
+      assert.equal(line.order!.cash, (await real()).accounts[1].cash - done.accounts[1].cash);
+      assert.deepEqual(await host.evaluate(() => Object.values(window.beltTable.view.feed).filter((n) => n.order)), []);
+      await tap(guest, 'leaveMarket');
+      assert(await action(guest, 'alerts').evaluate((el) => el.classList.contains('warn')));
+      await tap(guest, 'alerts');
+      assert.match(await action(guest, 'notice:' + id).innerText(), /Filled #2.*Sold 1 Steel.*Received/);
+      await shot(guest, mode + '-guest-alert');
+      await tap(guest, 'notice:' + id);
+      assert(await action(guest, 'market:orders').evaluate((el) => el.classList.contains('active')));
+      await comeBack(host, guest, origin);
+      await guest.waitForFunction(() => window.beltTable.view.me.orders[2]?.filled === 1);
+      assert.deepEqual(await fills(), rows);
+      assert.doesNotMatch(await guest.locator('.toast').innerText(), /Sold/);
+      assert.equal(await action(guest, 'alerts').evaluate((el) => el.classList.contains('warn')), false);
+      await tap(guest, 'alerts');
+      assert.equal(await guest.locator('.sheet [data-do="notice:' + id + '"]').count(), 1);
+      console.log(mode, 'private fill alert opens My orders, stays read after reconnect, no duplicate toast');
+      assert.deepEqual(errors, []);
     } catch (error) {
       await shot(guest, mode + '-guest-failure');
       console.log(errors);

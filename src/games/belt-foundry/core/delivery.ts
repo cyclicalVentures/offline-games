@@ -3,7 +3,7 @@ import { bag, indexOf, kindsIn, total } from './bag';
 import { atStation, freeAtDepot, reservedFor, type Reserved } from './building';
 import { claimsFor, freeIn, queued, reserveRoom, stationBy, unloadStores, type Claims } from './claims';
 import { hullOf } from './hull';
-import { freeSpace, placeOrder, reportSettlement } from './market';
+import { freeSpace, placeOrder, reportUnfilled } from './market';
 import type { Answer } from './orders';
 import { MAX_TRANSFERS } from './rules';
 import type { Corp, Hull, State, Transfer } from './state';
@@ -99,7 +99,7 @@ export function sellDelivered(state: State, corp: Corp) {
     });
     if (placed.ok) {
       corp.transfers = corp.transfers.filter((one) => one !== t);
-      reportSettlement(state, placed.order);
+      reportUnfilled(state, placed.order);
     } else state.accounts[corp.seat].held[station][good] += qty;
   }
 }

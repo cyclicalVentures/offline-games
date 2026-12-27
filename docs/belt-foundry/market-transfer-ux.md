@@ -27,6 +27,12 @@ Owned includes held stock, freight, goods on bots and machine contents. Free exc
 
 Sellers take resting bids across both depots in price and time order. Each tier pays its actual price in integer cents with no fee. The sweep stops at the player's own bid, just like a real sale. The host supplies extra depth when the ten public levels would truncate owned stock, or a shorter book if a personal bid is in the way. It sends only aggregate prices and amounts. The client caches the sweep per resource until the relevant quantities, space, order availability or bids change.
 
+## Private market alerts
+
+The host writes actual cumulative fills and spend or proceeds to the order owner's existing 40-entry feed. Further fills refresh that order's row. A stop trigger keeps its own row with both the threshold and triggering trade, even if nothing fills. Cancelling an order creates no new fill. Tap a market alert to open My orders.
+
+Opening Alerts clears the unread indicator without erasing history. The phone stores only the read and seen numbers per match and seat. Reopening an existing snapshot stays quiet. Partial fill toasts on one order are limited to one every five seconds of play, with a separate completion update. There are no operating system notifications.
+
 ## How cargo moves
 
 * Sell uses unreserved units already at the selected depot first. If more are needed, pick one in-range ship for the remainder. The preview shows the quantities and current book. An out-of-range plan stays local. Only an explicit flight control can order a ship to move.
@@ -41,7 +47,7 @@ Each player has **2,000 spaces shared across exchange depots**. The goods stay a
 
 This is the full allowance from the start. The old 400, 600, 1,000 and 1,800 unit tiers rise to 2,000 without charging or refunding materials. Old expansion requests cannot add another tier. Neutral market makers, firms, institutions and the settlement keep their own capacities. The save upgrade preserves the stock, order holds, outstanding freight, credits and ledger of the saved checkpoint.
 
-This branch uses command contract 16 and save rules 15.32. Older hosts cannot safely handle the new transfer holds. Once saved by this build, a match requires a compatible build. The existing recovery rule for a changed rules version still applies. An interrupted old game with a journal after its last full checkpoint resumes from that checkpoint. Save and close normally before changing builds.
+This branch uses command contract 17 and save rules 15.32. Older hosts cannot safely handle the new transfer holds. Once saved by this build, a match requires a compatible build. The existing recovery rule for a changed rules version still applies. An interrupted old game with a journal after its last full checkpoint resumes from that checkpoint. Save and close normally before changing builds.
 
 ## Buy & load proposal only
 
@@ -59,7 +65,7 @@ Run one process at a time from the repository root, with the existing dependenci
 ```sh
 GOMAXPROCS=1 node_modules/.bin/tsc --noEmit --singleThreaded
 GOMAXPROCS=1 npm test -- --maxWorkers=1 --testTimeout=60000 \
-  tests/belt-foundry/{delivery,liquidation,stations,market,capacity,crew,core,refit,tally,authority,wire,storage,storage-rooms,older-save,freight,airlocks}.test.ts \
+  tests/belt-foundry/{delivery,liquidation,alerts,stations,market,capacity,crew,core,refit,tally,authority,wire,storage,storage-rooms,older-save,freight,airlocks}.test.ts \
   tests/belt-foundry/colony/{storage,foundation,goods-lift,goods-bins,economy-crew,economy-deals,economy-saves,economy-makers,people-rooms}.test.ts \
   tests/belt-foundry-ui-{stations,expedition,goods}.test.ts tests/belt-foundry-controls.test.ts
 GOMAXPROCS=1 node_modules/.bin/tsx scripts/e2e-belt-foundry-delivery.ts

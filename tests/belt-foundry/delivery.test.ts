@@ -376,6 +376,11 @@ describe.each(['warp', 'colony'] as const)('%s depot deliveries', (mode) => {
     expect(again.state.accounts[1].nextOrder).toBe(2);
     expect(again.state.accounts[1].held[1][STEEL]).toBe(0);
     expect(again.state.accounts[1].cash).toBe(start + sale.cash);
+    expect(viewFor(again.state, 1).feed).toEqual(viewFor(back.state, 1).feed);
+    expect(Object.values(viewFor(again.state, 1).feed).filter((n) => n.order)).toMatchObject([
+      { code: 'orderFilled', n: 5, order: { id: 1, side: 'sell', cash: sale.cash } },
+    ]);
+    expect(Object.values(viewFor(again.state, 0).feed).filter((n) => n.order)).toEqual([]);
     expect(problems(again.state)).toEqual([]);
   }, 30000);
 });

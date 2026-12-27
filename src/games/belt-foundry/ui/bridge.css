@@ -570,7 +570,7 @@
   .bf .console {
     --side: min(315px, 51vw);
   }
-  .bf .console .hud [data-do='alerts'],
+  .bf .console .hud [data-do='alerts']:not(.warn),
   .bf .hud .vessel svg:first-child {
     display: none;
   }

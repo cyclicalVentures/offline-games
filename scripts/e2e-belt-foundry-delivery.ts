@@ -98,7 +98,15 @@ try {
       assert.equal((await ship()).cargo.stock.steel, 78);
       console.log(name, 'sell', taps, 'taps, received', sold.orders[1].cash, 'cents');
       assert.equal(taps, before ? (colony ? 8 : 10) : 5);
+      if (!before) await p.locator('.toast').filter({ hasText: 'Sold 2 Steel' }).waitFor();
       await key('leaveMarket');
+      if (!before) {
+        await key('alerts');
+        assert.match(await p.locator('.sheet').innerText(), /Filled #1.*Sold 2 Steel.*Received/);
+        await look('alerts', 'close', true);
+        await key('close');
+        assert.equal(await action(p, 'alerts').evaluate((el) => el.classList.contains('warn')), false);
+      }
       taps = 0;
       await key('transfer');
       const goods = ['wire', 'wafer', 'polymer'];
@@ -176,6 +184,10 @@ try {
       const bought = await me();
       assert.equal(bought.orders[3].filled, 2);
       assert.equal(bought.cash, previous - bought.orders[3].cash);
+      const paid = await p.evaluate(() => Object.values(window.watchBelt.view.feed).filter((n) => n.order?.id === 3));
+      assert.equal(paid.length, 1);
+      assert.equal(paid[0].order?.cash, bought.orders[3].cash);
+      assert.equal(paid[0].order?.side, 'buy');
       assert.equal((await ship()).cargo.stock.wire, 20);
       await key('pickup:wire:0');
       assert.equal(await amount.inputValue(), '2');

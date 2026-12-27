@@ -50,7 +50,7 @@ import { sheet, step, stepper, tabs, type SheetData } from './widgets';
 import { Picker, freshMenus, pick } from './picker';
 import { ask } from './ask';
 import { boltWarning } from './bolts';
-import { arrived, message, newAttack, noticeText, reliefTime, replacement } from './match';
+import { Alerts, arrived, message, newAttack, noticeText, reliefTime, replacement } from './match';
 import { Contact, Haul, aimedAt, owned, project, ready, rivalsFor, stances, stanceTabs, transfers, weapon } from './controls';
 import {
   cells,
@@ -119,7 +119,7 @@ export class Bridge {
   private sending = false;
   private dismiss = 0;
   private rename = '';
-  private lastAlert = 0;
+  private alerts: Alerts;
   private lastSave = 0;
   private original?: HTMLElement;
   private scrollKey = '';
@@ -191,6 +191,7 @@ export class Bridge {
     fresh = false,
   ) {
     this.view = session.view!;
+    this.alerts = new Alerts(this.view);
     const first = owned(this.view)[0];
     this.state = { ship: first?.id ?? -1, queue: false, follow: true };
     if (this.view.practice && first) this.mission = new Lesson(this.view, first.s);
@@ -396,6 +397,7 @@ export class Bridge {
     const arrival = replacement(this.view, v);
     const attack = newAttack(this.view, v);
     const taken = arrived(this.view, v);
+    const trade = this.alerts.update(v);
     this.view = v;
     if (!this.ship) {
       if (this.floor === 'transfer') this.leaveFloor(false);
@@ -419,8 +421,8 @@ export class Bridge {
       const { focus } = this.state;
       const here = focus?.kind === 'site' && focus.id === taken.rock;
       if (here && taken.code === 'claimed' && !this.editor && !this.floor && !this.session.pause) this.choose(taken.ship!);
-      this.toast(noticeText(taken, v));
-    }
+      this.toast(trade ?? noticeText(taken, v));
+    } else if (trade) this.toast(trade);
     if (this.contact && !this.contact.visible(v, this.id)) {
       this.contact = undefined;
       if (this.panel === 'contact') {
@@ -536,7 +538,9 @@ export class Bridge {
         command.type === 'buildShip' && !receipt.ok && receipt.code === 'obstructed'
           ? 'Something is in the way. Tap open space inside the circle and try again.'
           : message(receipt);
-      if (note !== 'Order confirmed') this.toast(note);
+      // Successful executions arrive through the private feed, even when the receipt arrives first.
+      if (note !== 'Order confirmed' && !(receipt.ok && receipt.made?.type === 'order' && receipt.made.filled))
+        this.toast(note);
     } catch (e) {
       if (!this.signal.aborted) this.toast(String(e));
     } finally {
@@ -1042,7 +1046,7 @@ export class Bridge {
     else if (key === 'seeMap') this.page = '';
     else if (key === 'menu' || key === 'race' || key === 'alerts') {
       this.panel = key;
-      if (key === 'alerts') this.lastAlert = Math.max(0, ...Object.keys(v.feed).map(Number));
+      if (key === 'alerts') this.alerts.open(v);
     } else if (this.floor) this.trade(key, arg, n);
     else if (key === 'paths') switchPaths();
     else if (key === 'coverage') switchCoverage();
@@ -1107,6 +1111,11 @@ export class Bridge {
     else if (key === 'notice') {
       const a = v.feed[+arg];
       if (!a) return;
+      if (a.order && a.good) {
+        this.enterMarket(a.good, 'orders');
+        this.market.focus = true;
+        return;
+      }
       if (a.ship && v.ships[a.ship]?.own) this.choose(a.ship);
       if (a.module !== undefined && a.ship) this.pick({ kind: 'ship', id: a.ship, module: a.module });
       else if (a.rock) this.pick({ kind: 'site', id: a.rock });
@@ -1426,7 +1435,7 @@ export class Bridge {
               button(
                 'notice:' + key,
                 displayTime(n.tick) + ' · ' + noticeText(n, v),
-                n.urgent ? 'alert' : undefined,
+                n.order ? 'trade' : n.urgent ? 'alert' : undefined,
                 'plain',
               ),
             )
@@ -1664,7 +1673,7 @@ export class Bridge {
     const v = this.view,
       corp = v.corps[v.seat],
       n = PROJECT.filter((t) => corp.project[t].running).length;
-    const count = Object.entries(v.feed).filter(([k, a]) => +k > this.lastAlert && a.urgent).length;
+    const count = this.alerts.count(v);
     const { pause, phase } = this.session;
     const menu =
       tool('menu', 'Menu', 'menu', 'plain') +
