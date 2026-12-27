@@ -1,5 +1,6 @@
 import { GOODS, GOOD_INFO, MADE, RECIPES, addStock, expand, type Good, type MadeGood, type Stock, type Tier } from '../../../shared';
 import type { Facts, Ladder } from './facts';
+import { paysSoon } from './forecast';
 import { proceeds } from './prices';
 
 /**
@@ -15,6 +16,8 @@ export interface Program {
 /** Seconds ahead that it plans its machines for, and the share of that time that they really run. */
 const AHEAD = 360;
 const RUNS = 0.6;
+/** Barrels that a trip brings, more or less. */
+const WATERS = 60;
 /** Different goods that it makes at a time. Each needs its own ingredients aboard. */
 const KINDS = 3;
 /** Goods are as good as this much of their price before they are at a station. */
@@ -49,7 +52,7 @@ const MAKING = Object.fromEntries(
 ) as Record<MadeGood, Making>;
 
 export function program(facts: Facts): Program {
-  const books = Object.fromEntries(GOODS.map((g) => [g, best(demand(facts, g), facts.colony?.bids[g])])) as Record<Good, Ladder>;
+  const books = Object.fromEntries(GOODS.map((g) => [g, best(demand(facts, g), paysSoon(facts.colony, g, facts.left))])) as Record<Good, Ladder>;
   const sold = Object.fromEntries(GOODS.map((g) => [g, 0])) as Record<Good, number>;
   const price = (g: Good, n: number) => proceeds(books[g], g, sold[g], n) / n;
   const makes: Program['makes'] = [];
@@ -86,6 +89,8 @@ export function program(facts: Facts): Program {
   }
   // What something is worth: its own price, or its share of what is made of it.
   const worth = Object.fromEntries(GOODS.map((g) => [g, price(g, 10) * FAR])) as Record<Good, number>;
+  // Any machine makes water of ice on the way to a colony that will be short of it.
+  if (facts.colony?.needs && top) worth.ice = Math.max(worth.ice, price('water', WATERS) * RECIPES.water.output * FAR * FAR);
   for (const { good } of [...makes].sort((a, b) => MADE.indexOf(b.good) - MADE.indexOf(a.good))) lift(good, worth, 0);
   // Parts that its next rooms wait for are worth more than what others pay for them, and so is the ore for them.
   for (const good of MADE)

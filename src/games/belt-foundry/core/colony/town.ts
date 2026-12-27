@@ -3,12 +3,13 @@ import { bag, toStock } from '../bag';
 import type { Account, State } from '../state';
 import { cashOf, pay, stockOf, type Here } from './economy/accounts';
 import { farmsRun, grow, moveIn, workers } from './economy/growth';
-import { fareNow } from './economy/model';
+import { fareNow, type Outlook } from './economy/model';
 import { EXPORTS, FARM, HOME, IMPORTS, MINUTE, OPENING, PLAN, WHOLE, type Bill } from './economy/numbers';
 import { costNow, fareAfter, faresNow, purse, tiersNow, trade, type Offer } from './economy/offers';
-import { planFrom } from './economy/plan';
+import { mostIn, planFrom, useIn } from './economy/plan';
 import { KEPT, learn, newLearned, newMinute } from './economy/response';
 import { settle } from './economy/settle';
+import { ESSENTIAL, SUPPLY, scarceOf, watch } from './economy/supply';
 import type { Arrival, ColonyState, Dealings } from './state';
 import type { Town } from './town-state';
 
@@ -74,29 +75,58 @@ const comingIn = ({ people }: ColonyState) => {
   for (const { owner, at } of people.list) if (owner !== null && at.on !== 'colony' && at.on !== 'dead') n++;
   return n;
 };
+/**
+ * Units that bots are carrying in or are about to, from ships that lie there and hold them. Anybody else with water aboard may go anywhere,
+ * so that does not count. They are not taken off what it bids for: `dealLeft` already does that for the bots.
+ */
+function broughtIn(state: State, { station, town }: ColonyState, good: number): number {
+  const bid = town.plan?.offers.find((o) => o.good === good && o.side === 'buy')?.tiers[0]?.[0] ?? 0;
+  let n = 0;
+  for (const corp of state.corps)
+    for (const t of corp.transfers) {
+      if (t.deal?.side !== 'sell' || t.station !== station || (t.deal.limit ?? 0) > bid) continue;
+      n += t.left[good];
+      for (const bot of corp.bots) if (bot.job?.transfer === t.id && bot.good === good) n += bot.n;
+    }
+  return n;
+}
+/** Looks at food and water before it plans, once each time, and writes down how urgent they are. */
+function followSupply(state: State, colony: ColonyState, outlook: Outlook) {
+  const { town } = colony;
+  outlook.makes = !!town.plan?.makes[0] || town.work[0] !== null;
+  town.supply = Object.fromEntries(
+    ESSENTIAL.map((good) => {
+      const had = town.dealings.reduce((n, d) => n + d.sold[good], 0);
+      const look = { stock: outlook.stock[good], use: useIn(outlook, good), inbound: broughtIn(state, colony, good), had, base: outlook.base[good], most: mostIn(outlook, good) };
+      // An older save knows nothing yet about what came before.
+      const old = town.supply?.[good] ?? { ...scarceOf(town, good), had, base: look.base };
+      return [good, watch(old, look, PLAN.every / MINUTE)];
+    }),
+  );
+  outlook.scarce = town.supply;
+}
 function replan(state: State, colony: ColonyState, here: Here) {
   const { town } = colony;
   const account = state.accounts[town.account];
   const coming = comingIn(colony);
   const minute = state.tick / MINUTE;
-  const plan = planFrom(
-    {
-      minute,
-      cash: cashOf(here) / 100,
-      stock: account.stock[colony.station],
-      people: town.people,
-      strength: town.strength / WHOLE,
-      workers: workers(town),
-      homes: town.homes + town.sites.filter((s) => s.what === 'homes').length,
-      farms: town.farms + town.sites.filter((s) => s.what === 'farm').length,
-      coming,
-      learned: town.learned,
-      base: GOODS.map((_, g) => costNow(state.books[g], g)),
-      // Most people arrive in good health and a fair mood.
-      fare: fareNow({ minute: Math.max(minute, 10), people: town.people, homes: town.homes, coming, learned: town.learned, cash: purse(here) / 100, strength: town.strength / WHOLE }) * 1.35,
-    },
-    state.tick,
-  );
+  const outlook: Outlook = {
+    minute,
+    cash: cashOf(here) / 100,
+    stock: account.stock[colony.station],
+    people: town.people,
+    strength: town.strength / WHOLE,
+    workers: workers(town),
+    homes: town.homes + town.sites.filter((s) => s.what === 'homes').length,
+    farms: town.farms + town.sites.filter((s) => s.what === 'farm').length,
+    coming,
+    learned: town.learned,
+    base: GOODS.map((_, g) => costNow(state.books[g], g)),
+    // Most people arrive in good health and a fair mood.
+    fare: fareNow({ minute: Math.max(minute, 10), people: town.people, homes: town.homes, coming, learned: town.learned, cash: purse(here) / 100, strength: town.strength / WHOLE }) * 1.35,
+  };
+  if (SUPPLY.holds) followSupply(state, colony, outlook);
+  const plan = planFrom(outlook, state.tick);
   if (plan) town.plan = plan;
   else if (town.plan) {
     // The old one stays for a while. After that it buys and builds nothing until it knows better, and goes on eating.

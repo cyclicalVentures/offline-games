@@ -4,19 +4,17 @@ import type { Offer, Plan } from '../town-state';
 import { modelOf, type Outlook } from './model';
 import { EXPORTS, FARM, FOOD, IMPORTS, NEEDS, PLAN, WATER } from './numbers';
 import { bestPrice } from './response';
+import { HOLD, SUPPLY, SURE, WANTED, mostFor, newScarce, priceAt, usesOf, type Use } from './supply';
 import { Tableau } from './simplex';
 
-/**
- * What somebody is offered at least to bring food and water, as a part of what it costs: the more, the sooner it runs out. A ship is on
- * its way for a few minutes, so whoever waits for the last barrel to be empty calls too late.
- */
-const SURE: readonly (readonly [minutes: number, part: number])[] = [[2, 4.5], [4, 3], [6, 2], [PLAN.reserve, 1.3]];
 /**
  * Food and water for the next minutes come before everything else, also when the plan would rather put its last money into
  * something that brings more, or counts on others to bring it at the usual price.
  */
-function atLeast({ stock, base, people, coming, farms }: Outlook, good: number, tiers: PriceTier[]): PriceTier[] {
+function atLeast(outlook: Outlook, good: number, tiers: PriceTier[]): PriceTier[] {
   if (good !== FOOD && good !== WATER) return tiers;
+  if (SUPPLY.holds) return best(tiers, storeOf(outlook, good));
+  const { stock, base, people, coming, farms } = outlook;
   const all = people + coming;
   const thirst = all * NEEDS.water + farms * FARM.water;
   // Farms without water grow nothing.
@@ -32,6 +30,32 @@ function atLeast({ stock, base, people, coming, farms }: Outlook, good: number, 
     from = to;
   }
   return best(tiers, floor);
+}
+/** What goes in a minute, for those who live there and those on their way. */
+export const useIn = ({ people, coming, workers, farms, stock, makes }: Outlook, good: number): Use =>
+  usesOf(good, { people: people + coming, workers, farms, food: stock[FOOD], water: stock[WATER], makes: !!makes });
+/** The most that it can go on paying for a unit, in cents. */
+export const mostIn = ({ cash, people, coming, farms }: Outlook, good: number): number => mostFor(good, cash * 100, people + coming, farms);
+/** What it pays to have enough for as long as a ship takes: the less there is, the more, in steps from what it has to what it wants. */
+function storeOf(outlook: Outlook, good: number): PriceTier[] {
+  const { stock, scarce } = outlook;
+  const { must } = useIn(outlook, good);
+  if (must <= 0) return [];
+  const { base, urgent } = scarce?.[good] ?? newScarce(good, outlook.base[good]);
+  const most = mostIn(outlook, good);
+  const step = priceStep(good);
+  const tiers: PriceTier[] = [];
+  let from = stock[good];
+  for (const minutes of [...HOLD.worth.slice(1, -1).map(([at]) => at), WANTED]) {
+    const to = Math.ceil(minutes * must);
+    if (to <= from) continue;
+    // The price for the middle of the step, so that a store that shrinks by one barrel does not make the price jump.
+    const price = Math.max(step, Math.floor(priceAt((from + to) / 2, must, base, urgent / 1000, most) / step) * step);
+    if (tiers.at(-1)?.[0] === price) tiers.at(-1)![1] += to - from;
+    else tiers.push([price, to - from]);
+    from = to;
+  }
+  return tiers;
 }
 /** The better of two offers for each unit. Both begin with their best price. */
 function best(a: readonly PriceTier[], b: readonly PriceTier[]): PriceTier[] {

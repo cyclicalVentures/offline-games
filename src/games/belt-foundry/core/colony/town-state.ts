@@ -33,6 +33,19 @@ export interface Town {
   /** By seat, and what it paid each of them for people. */
   dealings: Dealings[];
   fares: number[];
+  /** Food and water, by good. Older saves have none, and then it begins like a new match, with the store that is there. */
+  supply?: Record<number, Scarce>;
+}
+/** What it remembers about a good that people cannot do without. */
+export interface Scarce {
+  /** How much further above the usual price it goes than when somebody comes in time, in thousandths. */
+  urgent: number;
+  /** Minutes in which too little was there and nobody brought any. */
+  quiet: number;
+  /** Units that companies have brought so far. */
+  had: number;
+  /** What it costs at the exchanges, in cents, evened out over some minutes. */
+  base: number;
 }
 
 /** Something the colony's own bots are building. The materials are in it. */

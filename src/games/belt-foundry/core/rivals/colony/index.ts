@@ -1,14 +1,16 @@
-import type { Command, RivalDifficulty, View } from '../../../shared';
+import { GOOD_INFO, RECIPES, type Command, type RivalDifficulty, type View } from '../../../shared';
 import { perform } from '../../orders';
 import { viewFor } from '../../seat';
 import type { State } from '../../state';
 import { settings, strip } from '../factory';
+import { paysSoon, wantsAt } from './forecast';
 import { machines } from './machines';
 import { decisionDue, give, isLate, refill } from '../purse';
 import { healthOf, stations, war } from '../war';
 import { sales } from './desk';
 import { newColonyMind, isColonyMind, type ColonyMind } from './mind';
 import { pilot } from './pilot';
+import type { Facts } from './facts';
 import { program } from './program';
 import { read } from './read';
 import { colonySurvey } from './survey';
@@ -33,6 +35,9 @@ export function runColonyRivals(state: State) {
   }
 }
 
+/** Barrels that the colony takes for more than the ice for them costs, by the time that a ship is there. */
+const takesWater = ({ colony, asks, left }: Facts): number =>
+  colony?.needs ? wantsAt(paysSoon(colony, 'water', left) ?? [], (asks.ice[0]?.[0] ?? GOOD_INFO.ice.reference) / RECIPES.water.output) : 0;
 /**
  * A rival in the race for the most cash. It gets the view of its own seat and answers with the commands of a player, as
  * many of them as a player can give, like every other rival. `ends` is the tick when the match is over.
@@ -64,7 +69,7 @@ export function decideColony(view: View, mind: ColonyMind, ends: number, difficu
   const ready = give(mind, () => stations(s, busy), busy ? 0 : 1);
   const late = settings(s);
   const early = isLate(mind) ? give(mind, () => late, 1) : null;
-  const making = give(mind, () => machines(s, makes), 1);
+  const making = give(mind, () => machines(s, makes, takesWater(facts)), 1);
   const parts = give(mind, () => shop(s), 1);
   const desk = left < 120 ? [] : give(mind, () => sales(s, left), 1);
   const rest = early ?? give(mind, () => late, 2);

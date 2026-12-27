@@ -3,20 +3,29 @@ import type { Book } from '../../state';
 import type { Town } from '../town-state';
 import { cashOf, giveOut, pay, stockOf, takeIn, type Here } from './accounts';
 import { fareNow } from './model';
-import { FARE, FOOD, MINUTE, NEEDS, PLAN, WATER, WHOLE, usual } from './numbers';
+import { FARE, FARM, FOOD, MINUTE, NEEDS, PLAN, WATER, WHOLE, usual } from './numbers';
+import { SUPPLY } from './supply';
 
 /**
  * What a good costs at the exchanges, in cents, as far as the colony believes it. Half of it is what the good usually
  * costs, so that nobody can push the colony's price far with an order that is only there to be seen.
  */
 export function costNow(book: Book | undefined, good: number): number {
-  const real = book?.asks[0]?.limit ?? book?.last?.price ?? usual(good);
-  return Math.round((usual(good) * (1 + clamp(real / usual(good), 0.6, 1.8))) / 2);
+  return believes(book?.asks[0]?.limit ?? book?.last?.price, good);
 }
+export const believes = (real: number | undefined, good: number): number => Math.round((usual(good) * (1 + clamp((real ?? usual(good)) / usual(good), 0.6, 1.8))) / 2);
 
 const priceOf = ({ plan }: Town, good: number) => plan?.offers.find((o) => o.good === good)?.base ?? usual(good);
 /** Money that is kept back for food and water, in cents. */
-export const reserve = (town: Town) =>
+export const reserve = (town: Town) => (SUPPLY.holds ? forStore(town) : beforeStore(town));
+/** What it bids for the next unit now, and at least a little above the usual price, for everything that people and the farms that feed them take. */
+const forStore = (town: Town) => {
+  const { people, farms, plan } = town;
+  const bid = (good: number) => Math.max(priceOf(town, good) * 1.3, plan?.offers.find((o) => o.good === good && o.side === 'buy')?.tiers[0]?.[0] ?? 0);
+  const grows = Math.min(farms * FARM.food, people * NEEDS.food);
+  return Math.ceil(PLAN.reserve * ((people * NEEDS.food - grows) * bid(FOOD) + (people * NEEDS.water + (grows * FARM.water) / FARM.food) * bid(WATER)));
+};
+const beforeStore = (town: Town) =>
   Math.ceil(PLAN.reserve * town.people * (NEEDS.food * priceOf(town, FOOD) + NEEDS.water * priceOf(town, WATER)) * 1.3);
 /** What it can spend on a good, or on people when there is no good. Food and water come before everything. */
 export const purse = (here: Here, good: number | null = null) =>

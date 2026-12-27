@@ -54,7 +54,8 @@ export const usual = (good: number) => REFERENCE[good];
 export const OPENING = {
   homes: 16,
   farms: 4,
-  stock: { food: 120, water: 200, steel: 100, wire: 50, polymer: 40, truss: 12, control: 8, cultures: 12 } as Stock,
+  /** Water for 20 people and the farms that feed them for as long as the colony wants to have some in store, about 18 minutes. */
+  stock: { food: 120, water: 350, steel: 100, wire: 50, polymer: 40, truss: 12, control: 8, cultures: 12 } as Stock,
 };
 
 export const FARE = {

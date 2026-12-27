@@ -1,4 +1,5 @@
 import type { Good, Handling, Stock, Tier } from '../../../shared';
+import type { Need } from './forecast';
 
 /**
  * Everything a colony rival plans with, as plain numbers. `read.ts` fills it from the view of its own seat, so nothing in
@@ -74,6 +75,8 @@ export interface Party {
   needs: readonly number[];
 }
 export interface ColonyFacts extends Place {
+  /** Food and water there, for a look at what is left when a ship arrives. Without it, only what it buys right now counts. */
+  needs?: readonly Need[];
   /** What it buys and sells right now, by good. */
   bids: Partial<Record<Good, Ladder>>;
   asks: Partial<Record<Good, Ladder>>;
