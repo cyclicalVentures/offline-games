@@ -38,7 +38,7 @@ export function waveAt(tick: number, ends: number): number | null {
 
 const across = (y: number, from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => put('corridor', from + i, y));
 const wall = (x: number, from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => put('plating', x, from + i));
-/** A hull with a hold for what they take, and one engine. Armor makes up for how slow they are. */
+/** A hull with a hold for what they take, and one engine. Armor makes up for how slow they are. Each of them also has a thruster that brakes. */
 const HULL = [
   ...across(0, -4, 1),
   put('thruster', -6, 0, 2),
@@ -50,12 +50,12 @@ const HULL = [
   put('beam', 2, 0),
 ];
 /** With a second corridor along the bow, for more than one gun. */
-const BOW = [...HULL.filter((m) => m.type !== 'beam'), ...across(0, 2, 2), ...down(2, -2, -1), put('beam', 3, 0), put('cannon', 3, -2), put('wedge', -5, -1, 2)];
+const BOW = [...HULL.filter((m) => m.type !== 'beam'), ...across(0, 2, 2), ...down(2, -2, -1), put('corridor', 2, 1), put('beam', 3, 0), put('cannon', 3, -2), put('wedge', -5, -1, 2)];
 /** The first ones only teach. Each kind after that is a little stronger, and none gets faster. */
 export const PIRATES: readonly Blueprint[] = [
-  { name: 'Skiff', modules: [...HULL, ...wall(2, -2, -1), put('wedge', 2, 1), put('wedge', -5, -1, 2)] },
-  { name: 'Cutter', modules: [...BOW, put('plating', 3, -1), put('wedge', 3, 1), put('wedge', 2, 1)] },
-  { name: 'Marauder', modules: [...BOW, put('shield', 3, -1), put('corridor', 2, 1), put('cannon', 3, 1), put('plating', 3, 2)] },
+  { name: 'Skiff', modules: [...HULL, ...wall(2, -2, -1), put('thruster', 1, 1), put('wedge', -5, -1, 2)] },
+  { name: 'Cutter', modules: [...BOW, put('plating', 3, -1), put('thruster', 3, 1)] },
+  { name: 'Marauder', modules: [...BOW, put('shield', 3, -1), put('cannon', 3, 1), put('corridor', 2, 2), put('thruster', 3, 2)] },
 ];
 export const shipOfWave = (wave: number) => PIRATES[Math.min(wave, PIRATES.length - 1)];
 

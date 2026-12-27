@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { COLONY_PRICES, GOOD_INFO, inspect, isBuildableIn, stackSize } from '../../../src/games/belt-foundry/shared';
+import { COLONY_PRICES, GOODS, GOOD_INFO, inspect, isBuildableIn, stackSize } from '../../../src/games/belt-foundry/shared';
 import { OPTIONS, bundle, planOf } from '../../../src/games/belt-foundry/core/rivals/colony/design';
 import { FRESH, after, quality, rations } from '../../../src/games/belt-foundry/core/rivals/colony/people';
 import { shipAfter } from '../../../src/games/belt-foundry/core/rivals/growth';
-import { greedy, model, plan, rate } from '../../../src/games/belt-foundry/core/rivals/colony/plan';
+import { apply, earns, goOn, greedy, model, outlook, plan, rate, root } from '../../../src/games/belt-foundry/core/rivals/colony/plan';
 import { cost, proceeds } from '../../../src/games/belt-foundry/core/rivals/colony/prices';
 import { program } from '../../../src/games/belt-foundry/core/rivals/colony/program';
 import { CARE, COLONY, facts } from './rivals-facts';
@@ -109,6 +109,21 @@ describe('people', () => {
     // Whoever is aboard already is brought there as long as there is time.
     expect(plan(model({ ...liner, party: { n: 4, ...FRESH }, aboard: { food: 10, water: 10 } }), 0)!.acts[0].do).toBe('land');
   });
+  it('reckons with fares that rise as long as nobody comes, and with a colony that takes nobody yet', () => {
+    const trip = (colony: Partial<typeof COLONY>, begins = 0) => {
+      const m = model({ ...liner, left: 2400, colony: { ...COLONY, ...colony } });
+      return earns(m, goOn(m, 0, outlook(m, 400, begins), 7));
+    };
+    const still = trip({}),
+      rising = { climbs: 500, grows: 0.05 };
+    expect(trip(rising)).toBeGreaterThan(still * 1.03);
+    // A ship that stands ten minutes later finds better fares.
+    expect(trip(rising, 600)).toBeGreaterThan(trip(rising) * 1.2);
+    // But they do not go up for ever, and others who bring people keep them down.
+    expect(trip(rising, 1500)).toBeLessThan(still * 2.3);
+    expect(trip({ ...rising, grows: 0 }, 600)).toBeLessThan(still * 1.03);
+    expect(trip({ ...rising, opens: 900 })).toBeLessThan(still / 2);
+  });
   it('fetches people out of a wreck when it has beds for them, and brings them over', () => {
     const wreck = { id: 7, x: 480 * 1000, y: 60_000, reach: 15_000, party: { n: 3, ...FRESH, health: 60 } };
     const none = { ...liner, stations: base.stations, lost: [wreck], aboard: { food: 5, water: 20 }, keeps: { food: 5, water: 20 } };
@@ -120,9 +135,14 @@ describe('people', () => {
   it('brings the colony what it pays more for, and takes along what sells for more at home', () => {
     const { wafer, lattice } = GOOD_INFO;
     const colony = { ...COLONY, fares: [], bids: { wafer: [[wafer.reference * 3, 100]] as const }, asks: { lattice: [[lattice.reference / 2, 10]] as const } };
-    const best = plan(model(facts({ lodes: [], colony, cash: 400_000 })), 0)!;
+    const m = model(facts({ lodes: [], colony, cash: 400_000 }));
+    const best = plan(m, 0)!;
     expect(best.acts[0]).toMatchObject({ do: 'load', goods: { wafer: 100 } });
-    expect(best.acts.slice(0, 3).map((a) => a.do)).toEqual(['load', 'land', 'sell']);
+    expect(best.acts[1]).toEqual({ do: 'land' });
+    const back = apply(m, apply(m, root(m), best.acts[0])!, { do: 'land' })!;
+    // By then the colony has got some from others.
+    expect(back.have[GOODS.indexOf('wafer')]).toBeGreaterThan(10);
+    expect(back.have[GOODS.indexOf('lattice')]).toBe(10);
   });
   it('fills no more slots than there are, and food and water take more of them', () => {
     expect(stackSize('water')).toBe(5);

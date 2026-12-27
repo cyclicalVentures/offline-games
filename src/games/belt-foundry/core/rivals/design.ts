@@ -12,8 +12,8 @@ const wall = (type: ModuleType, x: number, from: number, to: number): Placed[] =
 const GUN: Step = { name: 'a gun', modules: [...down(2, -2, -2), ...step('a gun').modules] };
 const SHIELD = step('a shield');
 /** A wall in front of everything along the bow, one free cell away from the longest guns. It hangs on the armor of the shield. */
-const ARMOR: Step = { name: 'armor', modules: wall('plating', 7, -3, 4) };
-const MORE_ARMOR: Step = { name: 'more armor', modules: wall('plating', 8, -3, 4) };
+const ARMOR: Step = { name: 'armor', modules: wall('plating', 7, -3, 5) };
+const MORE_ARMOR: Step = { name: 'more armor', modules: wall('plating', 8, -3, 5) };
 const CATCHER: Step = { name: 'an interceptor', modules: [...down(2, -5, -2), put('interceptor', 3, -5)] };
 /** The heavy ones take the place of a light one and of a drill, which moves on by one or two cells. */
 const HEAVY_GUN: Step = {
@@ -23,8 +23,8 @@ const HEAVY_GUN: Step = {
 };
 const SECOND_HEAVY: Step = {
   name: 'second heavy gun',
-  modules: [...down(2, 3, 4), put('heavyCannon', 3, 2), put('drill', 3, 4)],
-  instead: [put('drill', 3, 2)],
+  modules: [...down(2, 4, 5), put('heavyCannon', 3, 3), put('drill', 3, 5)],
+  instead: [put('drill', 3, 3)],
 };
 const BASE = [GUN, SHIELD, ARMOR] as const;
 

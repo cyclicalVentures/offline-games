@@ -6,7 +6,7 @@ import { decideColony, newColonyMind, type ColonyMind } from '../../../../src/ga
 import { viewFor } from '../../../../src/games/belt-foundry/core/seat';
 import type { State } from '../../../../src/games/belt-foundry/core/state';
 import { step } from '../../../../src/games/belt-foundry/core/step';
-import type { Command } from '../../../../src/games/belt-foundry/shared';
+import type { Command, OwnShipView } from '../../../../src/games/belt-foundry/shared';
 
 /**
  * A colony match on the game's own rules, with a letter for each seat: `a` the rival that looks ahead, `s` the same one that
@@ -31,6 +31,9 @@ export interface Seat {
   /** People it brought to the colony, what it was paid for them, and its trade there, in credits. */
   people: { boarded: number; delivered: number; dead: number; fares: number; health: number; happiness: number };
   trade: { earned: number; paid: number };
+  /** Times that it came to the colony, and minutes that its ship did nothing at all. */
+  visits: number;
+  idle: number;
   chosen: string[];
   /** Milliseconds for one look: on average, 95 of 100 below, 99 of 100 below, and the longest. */
   think: [number, number, number, number];
@@ -50,9 +53,10 @@ export function play({ seed, lineup, minutes, until = minutes }: Job, watch?: (s
   // The game itself does not look after these, so that the time they take can be measured.
   for (const corp of state.corps) corp.human = true;
   const ends = minutes * 600;
-  const seats: Seat[] = kinds.map((kind) => ({ kind, cash: 0, curve: [], parts: 0, orders: 0, refused: {}, jobs: {}, people: { boarded: 0, delivered: 0, dead: 0, fares: 0, health: 0, happiness: 0 }, trade: { earned: 0, paid: 0 }, chosen: [], think: [0, 0, 0, 0] }));
+  const seats: Seat[] = kinds.map((kind) => ({ kind, cash: 0, curve: [], parts: 0, orders: 0, refused: {}, jobs: {}, people: { boarded: 0, delivered: 0, dead: 0, fares: 0, health: 0, happiness: 0 }, trade: { earned: 0, paid: 0 }, visits: 0, idle: 0, chosen: [], think: [0, 0, 0, 0] }));
   const times: number[][] = kinds.map(() => []);
   const audit: string[] = [];
+  const there = kinds.map(() => false);
   const began = performance.now();
   while (state.tick < until * 600) {
     step(state);
@@ -74,6 +78,11 @@ export function play({ seed, lineup, minutes, until = minutes }: Job, watch?: (s
       }
       const what = mind.colony.job?.act.do ?? mind.duty.main;
       seats[seat].jobs[what] = (seats[seat].jobs[what] ?? 0) + 1;
+      const ship = Object.values(view.ships).find((o): o is OwnShipView => o.own && !o.derelict);
+      const at = ship?.near.station === view.colony!.station;
+      if (at && !there[seat]) seats[seat].visits++;
+      there[seat] = at;
+      if (ship && !mind.colony.job && !ship.route.length && !Object.keys(ship.ghosts).length) seats[seat].idle += LOOK / 600;
     });
     watch?.(state, minds);
     if (state.tick % 3000 === 0) {
@@ -87,6 +96,7 @@ export function play({ seed, lineup, minutes, until = minutes }: Job, watch?: (s
     s.people = { boarded, delivered, dead, fares: Math.round(fares / 100), health: Math.round(health / Math.max(1, delivered)), happiness: Math.round(happiness / Math.max(1, delivered)) };
     const { earned, paid } = dealingsOf(state, state.colony!, i);
     s.trade = { earned: Math.round(earned / 100), paid: Math.round(paid / 100) };
+    s.idle = Math.round(s.idle * 10) / 10;
     s.parts = state.hulls.filter((h) => h.owner === i).reduce((n, h) => n + h.parts.length, 0);
     s.chosen = minds[i].colony.chosen;
     const t = times[i].sort((a, b) => a - b);

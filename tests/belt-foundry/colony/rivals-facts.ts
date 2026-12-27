@@ -5,7 +5,7 @@ import { NO_CARE, type Care, type Facts, type Ladder } from '../../../src/games/
 /** A made up match for trying the planner out: two stations, two rocks, and a colony far outside if a test wants one. */
 export const CARE: Care = { beds: 4, air: 4, airWater: 0.2, seats: 5, stalls: 1, halls: 0 };
 const book = (share: number, qty: number) => Object.fromEntries(GOODS.map((g) => [g, [[Math.round(GOOD_INFO[g].reference * share), qty]]])) as unknown as Record<Good, Ladder>;
-export const COLONY = { x: 0, y: 2000 * CELL, reach: 40 * CELL, bids: {}, asks: {}, fares: [[20_000, 8]] as Ladder, opens: 0, walks: 1 };
+export const COLONY = { x: 0, y: 2000 * CELL, reach: 40 * CELL, bids: {}, asks: {}, fares: [[20_000, 8]] as Ladder, grows: 0.05, climbs: 0, opens: 0, walks: 1 };
 export function facts(over: Partial<Facts> = {}): Facts {
   return {
     left: 1200,
@@ -24,9 +24,11 @@ export function facts(over: Partial<Facts> = {}): Facts {
     asks: book(1.1, 150),
     promises: [],
     colony: null,
+    buys: true,
     party: NOBODY,
     lost: [],
     keeps: {},
+    lacks: {},
     ...over,
   };
 }

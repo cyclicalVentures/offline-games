@@ -131,7 +131,10 @@ const DUTY: Branches<Escort> = {
   /** Ore that nobody knows a place for: it looks for some, as long as nobody is after them. */
   'look around': (s) => {
     const { own } = s;
-    const hurt = Object.keys(own.modules).length < GUARD.modules.length || Object.values(own.modules).some((m) => m.health < 80);
+    const parts = Object.values(own.modules);
+    // The old Warden with a single long hold had three fewer parts.
+    const whole = GUARD.modules.length - (parts.some((m) => m.type === 'storage') ? 3 : 0);
+    const hurt = parts.length < whole || parts.some((m) => m.health < 80);
     if (!s.scarce.length || hurt || (own.cargo.stock.steel ?? 0) < 20 || hunted(s, FEUD)) return null;
     if (underWay(s)) return [];
     const spot = unseen(s.view, own);

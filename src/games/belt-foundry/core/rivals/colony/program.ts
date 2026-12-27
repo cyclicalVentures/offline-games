@@ -19,6 +19,8 @@ const RUNS = 0.6;
 const KINDS = 3;
 /** Goods are as good as this much of their price before they are at a station. */
 const FAR = 0.92;
+/** Parts that its next rooms lack are worth this much of their usual value. */
+const WAITS = 1.5;
 /** A recipe has to bring this much more than its ingredients. Setting up, carrying and orders cost something too. */
 const BETTER = 1.05;
 
@@ -85,6 +87,12 @@ export function program(facts: Facts): Program {
   // What something is worth: its own price, or its share of what is made of it.
   const worth = Object.fromEntries(GOODS.map((g) => [g, price(g, 10) * FAR])) as Record<Good, number>;
   for (const { good } of [...makes].sort((a, b) => MADE.indexOf(b.good) - MADE.indexOf(a.good))) lift(good, worth, 0);
+  // Parts that its next rooms wait for are worth more than what others pay for them, and so is the ore for them.
+  for (const good of MADE)
+    if (facts.lacks[good] && MAKING[good].tier <= top) {
+      worth[good] = Math.max(worth[good], GOOD_INFO[good].reference * WAITS);
+      lift(good, worth, 0);
+    }
   return { makes, worth };
 }
 /** Ingredients of something that sells well are worth more than their own price, each by the same share. */
