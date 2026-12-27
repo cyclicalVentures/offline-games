@@ -104,12 +104,20 @@ describe('raids', () => {
     const target = Number(Object.keys(seen.modules)[0]);
     expect(['truce', 'protected']).not.toContain(aimProblem(view, pirate.id, target));
     expect(perform(state, 0, { type: 'attack', ship: prey.id, target: pirate.id, module: target })).toMatchObject({ ok: true });
-    pass(state, 100);
+    // Bots repair what was hit as soon as the pirate has had enough, so what counts is the worst of it.
+    let worst = before;
+    const watch = (ticks: number) => {
+      for (let i = 0; i < ticks; i += 10) {
+        pass(state, 10);
+        worst = Math.min(worst, health());
+      }
+    };
+    watch(100);
     const saved = reopened(state);
-    pass(state, 700);
+    watch(700);
     pass(saved, 700);
     expect(hashOf(saved)).toBe(hashOf(state));
-    expect(health()).toBeLessThan(before);
+    expect(worst).toBeLessThan(before);
     expect(problems(state)).toEqual([]);
   });
   it('end after a few minutes: they fly off with all they have, or leave a wreck to whoever wants it', () => {

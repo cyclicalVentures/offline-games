@@ -43,12 +43,13 @@ export function craftOf(modules: readonly Placed[], load: number, slots: number,
     size = 0,
     makes = 0,
     base = 0,
-    thrust = 0,
     digs = 0;
+  // Engines that push one way never run together with those that push the other way.
+  const pushes = [0, 0, 0, 0];
   const fabs: Tier[] = [];
   const care: Care = { beds: 0, air: 0, airWater: 0, seats: 0, stalls: 0, halls: 0 };
   let breath = 0;
-  for (const { type } of modules) {
+  for (const { type, rot } of modules) {
     const def = defOf(type);
     care.beds += def.berths ?? 0;
     if (def.service) care[({ meal: 'seats', wash: 'stalls', play: 'halls' } as const)[def.service.kind]] += def.service.places.length;
@@ -67,12 +68,13 @@ export function craftOf(modules: readonly Placed[], load: number, slots: number,
     size += def.storage?.slots ?? 0;
     makes += def.reactor?.output ?? 0;
     const use = def.energy?.use ?? 0;
-    if (def.thrust) thrust += use;
+    if (def.thrust) pushes[rot] += use;
     else if (def.drill) digs += use;
     else base += use;
     if (def.fab) fabs.push(def.fab.tier);
   }
   // Generators only use energy for people who are there.
+  const thrust = Math.max(...pushes);
   breath *= care.air ? Math.min(1, care.beds / care.air) : 0;
   // Engines run on the way, and drills at the rock, never both.
   const uses = base + breath + (thrust + digs) / 2;

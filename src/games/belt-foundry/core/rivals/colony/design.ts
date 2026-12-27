@@ -3,7 +3,7 @@ import { down, put, shipAfter, type Step } from '../growth';
 
 /**
  * How the ship of a colony rival can grow. It begins with the ship that everybody has, and nothing of that ever has to move
- * but the light beam. One corridor runs along the back between the engines and the reactors. Another one runs up from the
+ * but the light beam and the airlock. One corridor runs along the back between the engines and the reactors. Another one runs up from the
  * bow, and that is where people live, away from the drills. A third one runs down, with the machines and the holds.
  *
  * Every step is a legal ship on top of the steps it needs, in whatever order the others come. Which of them come, and
@@ -17,7 +17,9 @@ const across = (y: number, from: number, to: number) => Array.from({ length: to 
 const UP = down(1, -7, -2);
 const BACK_UP = down(-5, -6, -3);
 const BACK_DOWN = down(-5, 3, 5);
-const LOW = down(0, 2, 4);
+/** Down from the bow, past the airlock, which moves one cell to the right for it and then opens to the front. */
+const LOW = [...down(0, 2, 4), put('airlock', 1, 2)];
+const OUT = [put('airlock', 0, 2, 1)];
 /** Between the beds and the generators. */
 const deck = (from: number, to: number) => across(-7, from, to);
 
@@ -25,16 +27,16 @@ const option = (name: string, needs: readonly string[], modules: Placed[], inste
 
 export const FIRST: Step = { name: 'the first ship', modules: [...COLONY_STARTER.modules] };
 export const OPTIONS: readonly Option[] = [
-  option('more storage', [], [...LOW, put('largeStorage', 1, 3)]),
+  option('more storage', [], [...LOW, put('largeStorage', 1, 3)], OUT),
   option('first fabricator', [], [...BACK_DOWN.slice(0, 2), put('fab1', -4, 3)]),
-  option('second fabricator', ['first fabricator'], [...LOW, put('fab1', -2, 3)]),
-  option('fabricator II', [], [...LOW, ...down(0, 5, 6), put('fab2', -3, 5)]),
+  option('second fabricator', ['first fabricator'], [...LOW, put('fab1', -2, 3)], OUT),
+  option('fabricator II', [], [...LOW, ...down(0, 5, 6), put('fab2', -3, 5)], OUT),
   option('an engine', [], [...BACK_UP.slice(2), put('mediumThruster', -8, -4, 2), put('reactor', -4, -4)]),
   option('second engine', ['an engine', 'more bunks'], [...BACK_DOWN, put('mediumThruster', -8, 3, 2), put('reactor', -7, 5)]),
   option('more bunks', [], [...BACK_UP, put('quarters', -4, -6)]),
   option('third crew', ['more bunks'], [...deck(-5, -2), put('quarters', -4, -9)]),
-  option('second drill', ['more bunks'], [...LOW, ...down(0, 5, 6), put('drill', 1, 5)]),
-  option('big hold', ['more storage'], [...LOW, ...down(0, 5, 8), put('largeStorage', 1, 7)]),
+  option('second drill', ['more bunks'], [...LOW, ...down(0, 5, 6), put('drill', 1, 5)], OUT),
+  option('big hold', ['more storage'], [...LOW, ...down(0, 5, 8), put('largeStorage', 1, 7)], OUT),
   // Four beds with air for four, one counter and one bathroom. With only one crew nobody has the time to bring the engines
   // their energy, and then a trip takes twice as long.
   option(
@@ -46,9 +48,12 @@ export const OPTIONS: readonly Option[] = [
   // The air of every four people takes the energy of half a reactor, and somebody has to bring that too.
   option('more cabins', ['cabins'], [...deck(6, 9), put('cabin', 6, -6), put('cabin', 8, -6), put('oxygen', 6, -9), put('oxygen', 8, -9), put('bathroom', -1, -6), ...deck(-1, 0), put('reactor', -1, -9)]),
   option('a liner', ['more cabins', 'second engine', 'third crew'], [...deck(10, 13), put('cabin', 10, -6), put('cabin', 12, -6), put('oxygen', 10, -9), put('oxygen', 12, -9)]),
-  option('rec hall', ['more cabins'], [...LOW, ...down(0, 5, 9), put('recHall', 1, 9)]),
-  option('a gun', [], [...UP.slice(4), put('beam', 2, -2), put('cannon', 2, -3)], [put('beam', 1, -2)]),
-  option('a shield', ['a gun'], [...UP.slice(3), put('shield', 2, -4)]),
+  option('rec hall', ['more cabins'], [...LOW, ...down(0, 5, 9), put('recHall', 1, 9)], OUT),
+  // Two more thrusters that brake. They also help to turn a ship that got long.
+  option('brakes', [], [...UP.slice(3), put('beam', 2, -2), put('thruster', 2, -3), put('thruster', 2, -4)], [put('beam', 1, -2)]),
+  // Whoever is chased shows its back. The gun turns all the way round.
+  option('a gun', [], [...BACK_UP.slice(1), put('cannon', -7, -5, 2)]),
+  option('a shield', ['a gun'], [...BACK_UP, put('shield', -6, -6, 2)]),
 ];
 export const optionBy = (name: string) => OPTIONS.find((o) => o.name === name);
 

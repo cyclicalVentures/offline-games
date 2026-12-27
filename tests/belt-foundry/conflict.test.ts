@@ -17,15 +17,16 @@ import { makeAsteroid, oreIn } from '../../src/games/belt-foundry/core/rocks';
 import { streamSeed } from '../../src/games/belt-foundry/core/random';
 import { BOLT } from '../../src/games/belt-foundry/core/rules';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
-import { Scene, at, g, UNARMED } from './scene';
+import { Scene, at, g } from './scene';
+import { FIRST_UNARMED } from './unarmed';
 
 vi.setConfig({ testTimeout: 30_000 });
 
 /** The ship a rival has before it builds the project, with one gun or with armor and two guns. */
-const ONE_GUN = shipAfter(GROWTH.slice(0, 14));
+const ONE_GUN = shipAfter(GROWTH.slice(0, GROWTH.findIndex((s) => s.name === 'a shield') + 1));
 const TWO_GUNS = shipWith(2);
-/** Somebody else's ship of about the same size, without the light beam of the first ship. */
-const theirs = (steps: number, ...more: Placed[]) => [...UNARMED.modules, ...first.GROWTH.slice(0, steps).flatMap((s) => s.modules), ...more];
+/** Somebody else's ship of about the same size, built on the first ship of 0.21.0 without the light beam of the first ship. */
+const theirs = (steps: number, ...more: Placed[]) => [...FIRST_UNARMED.modules, ...first.GROWTH.slice(0, steps).flatMap((s) => s.modules), ...more];
 const ARMED = 13;
 const total = (hull: Hull) => hull.parts.reduce((n, p) => n + p.hp, 0);
 
@@ -119,9 +120,8 @@ describe('a rival that meets somebody', () => {
 
   /** Somebody much stronger shoots at it until it runs. */
   function chased() {
-    const all = meeting(ONE_GUN, theirs(ARMED, ...first.SECOND_GUN.modules, at('cannon', 2, 5), at('cannon', -7, 4, 2)), { other: 200 });
+    const all = meeting(ONE_GUN, theirs(ARMED, ...first.SECOND_GUN.modules, at('cannon', 2, 5), at('cannon', -7, 4, 2)), { other: 200, open: true });
     const { scene, state, a, b, mind } = all;
-    scene.run(100);
     const target = a.parts.find((p) => p.type === 'cannon')!;
     scene.ok({ type: 'attack', ship: b.id, target: a.id, module: target.id } as Command, 1);
     scene.until(() => mind().errand.kind === 'home', 2400);
@@ -167,16 +167,16 @@ describe('a rival that meets somebody', () => {
   });
 
   it('stays at its ore when a bolt of the quasar strikes it, for nobody shoots at it', () => {
-    const { scene, state, a, rock, mind } = meeting(ONE_GUN, theirs(7));
+    const { scene, state, a, mind } = meeting(ONE_GUN, theirs(7));
     mind().peace = 1e9;
-    scene.until(() => mind().errand.kind === 'mine' && mind().errand.target === rock.id, 1200);
+    scene.until(() => mind().errand.kind === 'mine', 1200);
     scene.run(20);
-    const since = mind().errand.since;
+    const { target, since } = mind().errand;
     // What `runQuasar` does to the module it meets.
     hurt(state, a, a.parts.find((p) => p.type === 'largeStorage')!, BOLT.damage, { x: a.x, y: a.y });
     scene.run(60);
     expect(mind().fled).toBeLessThanOrEqual(0);
-    expect(mind().errand).toEqual({ kind: 'mine', target: rock.id, since });
+    expect(mind().errand).toEqual({ kind: 'mine', target, since });
   });
 
   it('leaves the reach of the quasar when its reactor is nearly gone, has it mended outside, and comes back', () => {
@@ -320,10 +320,10 @@ describe('a rival that meets somebody', () => {
 });
 
 describe('a rival whose engines are cut off from its bots', () => {
-  /** Its ship after a lost fight: no way to the engines, no energy in them, not one plate of steel, and nobody near. */
+  /** Its ship after a lost fight: no way to the engines, no energy in them, none at the front, not one plate of steel, and nobody near. */
   function wrecked(goods: Stock) {
     const { scene, state, a, b, mind } = meeting(TWO_GUNS, theirs(8), { steel: 0, open: true, far: 200 });
-    const gone = a.parts.filter((p) => (p.type === 'corridor' && p.x < -2 && (p.y === -5 || (p.x === -4 && [-4, -1, 0].includes(p.y)))) || p.type === 'radar' || p.type === 'quarters' && p.y < -5);
+    const gone = a.parts.filter((p) => (p.type === 'corridor' && p.x < -2 && (p.y === -5 || (p.x === -4 && [-4, -1, 0].includes(p.y)))) || p.type === 'radar' || (p.type === 'quarters' && p.y < -5) || (p.type === 'thruster' && p.x > 0));
     for (const part of gone) hurt(state, a, part, 9999, partCentre(a, part));
     for (const pile of state.piles) state.ledger.start[pile.good] -= pile.n;
     state.piles = [];

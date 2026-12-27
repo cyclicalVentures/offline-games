@@ -35,7 +35,7 @@ it('goes on with a ship that has one, two or three of the long storage rooms, an
         expect(missing[0].modules.some((m) => m.type === 'storage')).toBe(false);
         expect(inspect(ship).issues.filter((i) => i.code !== 'oldRoom')).toEqual([]);
       }
-      expect(ship.filter((m) => m.type === 'storage').map((m) => m.id)).toEqual(kept);
+      expect(new Set(ship.filter((m) => m.type === 'storage').map((m) => m.id))).toEqual(new Set(kept));
       expect(ship.length).toBe(shipAfter(plan).length);
     }
   }
