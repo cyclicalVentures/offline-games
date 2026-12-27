@@ -715,7 +715,7 @@ export class Belt {
         // Focus outlines, damage and aimed weapons change independently of
         // layout. Draw directly whenever they should be visible.
         if (active && focus === undefined && pieces.every((m) => m.health === 100 && m.aim === undefined))
-          this.deck.draw(c, skin, px, paint);
+          this.deck.draw(c, skin, px, paint, ship.own && !!ship.life?.berths);
         else paint(c);
         const aboard = bots.filter((a) => a.b.ship === id);
         if (px >= 6)
