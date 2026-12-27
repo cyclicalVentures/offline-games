@@ -1,5 +1,6 @@
-import { CELL, GOODS, GOOD_INFO, RECIPES, comingTo, expand, freeAt, headingTo, quote, slotsFor, units, usedDepot, type Command, type Good, type RivalShipView, type Stock } from '../../../shared';
+import { CELL, GOODS, GOOD_INFO, RECIPES, comingTo, freeAt, headingTo, quote, slotsFor, units, usedDepot, type Command, type Good, type RivalShipView, type Stock } from '../../../shared';
 import { helm, type Branches } from '../helm';
+import { PACE } from '../purse';
 import { recover } from '../recover';
 import { far, homeward, isSafe } from '../survey';
 import { unseen } from '../travel';
@@ -10,7 +11,7 @@ import { FRESH, joined, rations } from './people';
 import { ICE_EACH, goodsFrom, greedy, model, plan, provisions, root, surplus, trip, type Act, type Plan } from './plan';
 import type { Program } from './program';
 import type { ColonySurvey } from './survey';
-import { isReady } from './yard';
+import { inputs, isReady } from './yard';
 
 /** Turns the plan of a colony rival into orders for its ship, and leaves the plan when something comes up. */
 
@@ -106,13 +107,8 @@ function begin(s: Trip, { acts: [act] }: Plan): Command[] {
 function unload({ ship, keeps, stock, program, facts }: Trip): Stock {
   const goods: Stock = {};
   const needs: Stock = { ...keeps };
-  if (facts.left > 240) {
-    // Ingredients that are worth more in its machines than on the market stay aboard.
-    const { raw, batches } = expand(Object.fromEntries(program.makes.map(({ good, n }) => [good, n])));
-    const made = new Set<Good>(program.makes.map(({ good }) => good));
-    for (const g of [...Object.keys(raw), ...Object.keys(batches)] as Good[])
-      if (!made.has(g) && !facts.promises.some((p) => p.good === g) && program.worth[g] > (facts.bids[g][0]?.[0] ?? 0) * 1.1) needs[g] = Math.max(needs[g] ?? 0, 60);
-  }
+  // Keep the same reserves as the planner. Keeping another sixty units of every
+  // possible ingredient here can send a full ship back to sell the same ore forever.
   if (facts.ship.care.beds && facts.ship.fabs.length) needs.ice = Math.max(needs.ice ?? 0, facts.ship.care.beds * ICE_EACH);
   if (facts.party.n && facts.colony) {
     const { food, water } = rations(facts.party, facts.ship.care, (trip(model(facts, program), root(model(facts, program)), facts.colony) + 60) * LONGER);
@@ -150,26 +146,31 @@ function stockUp({ view, id, ship }: Trip, station: number, goods: Stock): { ord
     if (!q.filled) continue;
     cash -= q.cash;
     room -= q.filled;
-    orders.push({ type: 'placeOrder', kind: 'market', side: 'buy', good: g, station, qty: q.filled, limit: null, stop: null, maxSpend: Math.ceil(q.cash * 1.05) });
+    orders.push({ type: 'placeOrder', kind: 'market', side: 'buy', good: g, station, qty: q.filled, limit: null, stop: null, maxSpend: q.cash });
   }
   if (units(load)) orders.unshift({ type: 'transfer', from: 'depot', to: id, goods: load });
   return { orders, done };
 }
 const ordered = (orders: Command[]) => orders.filter((c) => c.type === 'placeOrder');
 /** Food and water to have in its holds for so many more people, and what of that is not there yet. Null when there is too little water for the way. */
-function neededFor(s: Trip, count: number): { stock: Stock; lacks: Stock } | null {
+function neededFor(s: Trip, station: number, count: number): { stock: Stock; lacks: Stock } | null {
   const { facts, ship, view } = s;
   const { care, fabs } = facts.ship;
   const m = model(facts, s.program);
-  const way = trip(m, { ...root(m), ...facts.stations[0] }, facts.colony!) * LONGER + 30;
-  const need = provisions(m, root(m), joined(facts.party, { n: count, ...FRESH }), way);
+  const way = trip(m, { ...root(m), ...facts.stations[station] }, facts.colony!) * LONGER + 30;
+  const incoming = comingTo(view, station);
+  const stored = facts.stations[station].lying;
+  const need = provisions(m, root(m), joined(facts.party, { n: count, ...FRESH }), way, false, {
+    water: (stored.water ?? 0) + (incoming.water ?? 0),
+    food: (stored.food ?? 0) + (incoming.food ?? 0),
+  });
   if (!need) return null;
   // Bots take some of it to the counters and to the generators. That is still there.
   const there = (g: 'food' | 'water') => Object.values(ship.modules).reduce((n, room) => n + (room.fab ? 0 : (room.input?.stock[g] ?? 0)), ship.cargo.stock[g] ?? 0);
   const lacks = { water: Math.max(0, need.water - there('water')), food: Math.max(0, need.food - there('food')) };
   // Whatever nobody sells its machines make on the way. But all that people breathe is aboard before they are.
   const breath = Math.ceil((care.airWater * (facts.party.n + count) * way) / 60);
-  const sold = view.market.water.asks.reduce((n, [, k]) => n + k, 0) + facts.stations.reduce((n, { lying }) => n + (lying.water ?? 0), 0);
+  const sold = view.market.water.asks.reduce((n, [, k]) => n + k, 0) + (stored.water ?? 0) + (incoming.water ?? 0);
   const brewed = fabs.length ? Math.min(s.stock.ice * RECIPES.water.output, Math.max(0, need.water - breath), Math.max(0, lacks.water - sold)) : 0;
   return { stock: { water: (ship.cargo.stock.water ?? 0) + Math.max(0, lacks.water - brewed), food: (ship.cargo.stock.food ?? 0) + lacks.food }, lacks };
 }
@@ -210,11 +211,29 @@ const DUTIES: Branches<Trip> = {
       mind.skip[mind.errand.target] = view.tick + 6000;
       mind.errand = { kind: 'idle', target: 0, since: view.tick };
     }
-    const wreck = danger.length ? null : recover(s);
+    const wreck = danger.length || s.facts.party.n ? null : recover(s);
     if (wreck === null) return null;
     mind.colony.job = null;
     mind.errand = { kind: 'claim', target: wreck, since: view.tick };
     return [{ type: 'claim', ship: id, rock: wreck }];
+  },
+  'fetch ingredients': (s) => {
+    const { mind, view, id, ship, stock, facts } = s;
+    const { job } = mind.colony;
+    if (!lies(s, mind.colony.site) || facts.party.n || !s.steps.length || facts.left < 120 || job?.act.do === 'board' || job?.act.do === 'load') return null;
+    const active = Object.values(view.me.transfers).some((t) => t.to === id && t.from === 'depot' && t.state === 'moving');
+    if (active) return [];
+    const here = facts.stations[mind.colony.site].lying;
+    const load: Stock = {};
+    let slots = s.slots - 1;
+    for (const [g, need] of Object.entries(inputs(s)) as [Good, number][]) {
+      const n = Math.min(need - stock[g], here[g] ?? 0, slots * ship.cargo.size);
+      if (n > 0) {
+        load[g] = n;
+        slots -= Math.ceil(n / ship.cargo.size);
+      }
+    }
+    return units(load) ? [{ type: 'transfer', from: 'depot', to: id, goods: load }] : null;
   },
   /** Its bots take parts from the station, so it stays until the new rooms stand. */
   'fit out': (s) => {
@@ -270,11 +289,11 @@ const DUTIES: Branches<Trip> = {
     if (!lies(s, station)) {
       if (!underWay(s)) return (mind.colony.job = null);
       // What it lacks for them may lie at the other exchange, and then it takes a while. So it is ordered from out here.
-      const need = neededFor(s, Math.min(people, ship.life?.free ?? 0));
+      const need = neededFor(s, station, Math.min(people, ship.life?.free ?? 0));
       return need ? ordered(stockUp(s, station, need.stock).orders) : [];
     }
-    const wait = view.tick - job.since;
     if (job.stage === 'way') Object.assign(job, { stage: 'work', since: view.tick });
+    const wait = view.tick - job.since;
     if (job.stage === 'work') {
       // Everything for the trip is aboard before anybody is called, or they sit there without air while it still shops.
       const { life } = ship;
@@ -285,7 +304,7 @@ const DUTIES: Branches<Trip> = {
         return (mind.colony.job = null);
       }
       const m = model(facts, s.program);
-      const need = neededFor(s, count);
+      const need = neededFor(s, station, count);
       // There is not enough water to be had here for all of the way. Nobody is taken on such a trip.
       if (!need) {
         mind.colony.shy = view.tick + SHY;
@@ -330,6 +349,7 @@ const DUTIES: Branches<Trip> = {
     const { mind, view, ship } = s;
     const { job } = mind.colony;
     if (job?.act.do !== 'load') return null;
+    if (s.facts.left < 30) return (mind.colony.job = null);
     const { station, goods } = job.act;
     if (ship.near.station !== station) return underWay(s) ? ordered(stockUp(s, station, goods).orders) : (mind.colony.job = null);
     if (job.stage === 'way') Object.assign(job, { stage: 'work', since: view.tick });
@@ -345,7 +365,11 @@ const DUTIES: Branches<Trip> = {
     const { job } = mind.colony;
     const { colony } = facts;
     if (job?.act.do !== 'land' || !colony) return null;
-    // With people aboard it goes there whatever happens. What the colony wants to buy may be something else by now.
+    const passengers = Object.values(view.colony!.people).filter((p) => p.ship === id || p.berth?.ship === id);
+    // People are no longer marked aboard while they walk to the airlock. Wait for
+    // the actual crossing, even if the ship is still settling at its berth.
+    if (job.stage === 'work' && view.tick - job.since < LANDING && passengers.some((p) => p.state === 'leaving')) return [];
+    // With people aboard it keeps its course. Prices may have changed in the meantime.
     if (!lies(s, view.colony!.station)) return !underWay(s) ? (mind.colony.job = null) : facts.party.n || view.tick - mind.colony.thought < THINK ? [] : rethink(s);
     const wait = view.tick - job.since;
     if (job.stage === 'way') {
@@ -355,9 +379,8 @@ const DUTIES: Branches<Trip> = {
         const qty = Math.min(free(s, good) - (s.keeps[good] ?? 0), bids.reduce((n, [, k]) => n + k, 0));
         if (qty > 0 && bids.length) orders.push({ type: 'deal', ship: id, side: 'sell', good, qty, limit: Math.max(1, Math.floor(bids[0][0] * FALLS * 0.7)) });
       }
-      return orders;
+      return orders.slice(0, PACE.room);
     }
-    const passengers = Object.values(view.colony!.people).filter((p) => p.berth?.ship === id || p.state === 'leaving');
     const people = passengers.length > 0;
     // Whoever was still on the way to a bed did not hear it, and whoever was turned back may be taken now.
     if (job.stage === 'work' && wait < LANDING && wait % AGAIN < LOOK && passengers.some((p) => p.state === 'aboard')) return [{ type: 'disembark', ship: id, people: null, least: null }];

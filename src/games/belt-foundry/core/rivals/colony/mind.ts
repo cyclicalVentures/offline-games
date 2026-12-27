@@ -1,6 +1,6 @@
 import type { Stock } from '../../../shared';
 import { newMind, type Mind } from '../survey';
-import type { Act, Outlook } from './plan';
+import type { Act } from './plan';
 
 /** What a colony rival is doing, and what it found out while doing that. Plain JSON, like all of the state. */
 export interface Job {
@@ -9,14 +9,6 @@ export interface Job {
   /** Flying there, at work there, and last of all: loading for the way back at the colony, or waiting for people it has called aboard. */
   stage: 'way' | 'work' | 'back';
 }
-/** A ship that it thinks through, or the one that it has. Its rooms cost so much money and so much altogether, and stand after so many seconds. */
-export interface Trial {
-  names: string[] | null;
-  cash: number;
-  price: number;
-  wait: number;
-  outlook: Outlook;
-}
 export interface Venture {
   /** How it decides: it looks ahead, or takes what pays best at once. The second is there to compare with. */
   brain: 'ahead' | 'simple';
@@ -24,14 +16,13 @@ export interface Venture {
   /** Cents a second that its ship earns if it goes on like this, and when it last thought. */
   pace: number;
   thought: number;
+  /** Observed proceeds at the exchanges, by minute, from the most recent ten minutes. */
+  sold?: { fill: number; minutes: { minute: number; cash: number }[] };
   /** Rooms it has decided on, by the name of the step, and what each of the others is worth, as far as it has looked at them this time. */
   chosen: string[];
   yard: Record<string, number>;
-  /** Which one it looks at, and how far it has come with that. It thinks of one for some looks, for all at once takes too long. */
+  /** Next candidate in the fixed list. It compares one pair of ships per look. */
   look: number;
-  trial: Trial | null;
-  /** Cents a second that its ship earns as it is, from the beginning of this round of looks at rooms. */
-  now: number;
   /** Where it has them built, when it decided on them, and which ones it has given up until some tick. Goods for the colony are in there too. */
   site: number;
   since: number;
@@ -52,6 +43,6 @@ export interface ColonyMind extends Mind {
 }
 export const newColonyMind = (brain: Venture['brain'] = 'ahead'): ColonyMind => ({
   ...newMind(),
-  colony: { brain, job: null, pace: 300, thought: -1e9, chosen: [], yard: {}, look: 0, trial: null, now: 0, site: 0, since: 0, open: 0, fits: 0, later: {}, shy: 0, saved: {} },
+  colony: { brain, job: null, pace: 300, thought: -1e9, chosen: [], yard: {}, look: 0, site: 0, since: 0, open: 0, fits: 0, later: {}, shy: 0, saved: {} },
 });
 export const isColonyMind = (mind: unknown): mind is ColonyMind => typeof mind === 'object' && mind !== null && 'colony' in mind;
