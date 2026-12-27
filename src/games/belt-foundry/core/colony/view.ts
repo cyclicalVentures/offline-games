@@ -19,12 +19,12 @@ import {
 import { toStock } from '../bag';
 import { defOf, planOf } from '../hull';
 import { rockOf } from '../rocks';
-import { stored } from '../store';
 import type { Hull, Part, State } from '../state';
 import { madeFor, makesAir, roomForAir } from './air';
 import { freeBeds } from './boarding';
-import { FOOD, WATER, isOut, peopleOn } from './folk';
+import { isOut, peopleOn } from './folk';
 import { waitAt } from './rooms';
+import { minutesLeft } from './supplies';
 import type { ColonyState, Person } from './state';
 import { dealingsOf, townView } from './town';
 
@@ -125,17 +125,6 @@ export function colonyView(state: State, seat: number, { clock, people, station,
   };
 }
 
-/** Units of a good that people of a ship can use: in the storage rooms and at the counters. */
-function having(hull: Hull, good: number): number {
-  let n = 0;
-  const { stores, services, airs } = planOf(hull);
-  for (const part of stores) n += stored(part, good);
-  for (const part of [...services, ...airs]) n += part.input?.[good] ?? 0;
-  return n;
-}
-/** What a person uses in a minute, with a meal, a drink and a wash each day of two minutes. */
-const FOOD_EACH = 1;
-const DRINK_EACH = 0.75;
 /** Only for a ship with a cabin, or with somebody on board. */
 export function lifeOf(state: State, hull: Hull): LifeView | null {
   if (!state.colony) return null;
@@ -145,15 +134,6 @@ export function lifeOf(state: State, hull: Hull): LifeView | null {
   const berths = cabins.reduce((n, part) => n + defOf(part).berths!, 0);
   const mean = (key: 'health' | 'happiness') => (here.length ? Math.round(here.reduce((n, p) => n + p[key], 0) / here.length / POINT) : null);
   const air = airs.reduce((n, part) => n + (makesAir(part) ? defOf(part).air!.people : 0), 0);
-  // The better generators run first, so that is how the water is reckoned.
-  let left = here.length;
-  let breath = 0;
-  for (const part of [...airs].sort((a, b) => defOf(a).air!.water - defOf(b).air!.water)) {
-    const n = makesAir(part) ? Math.min(left, defOf(part).air!.people) : 0;
-    left -= n;
-    breath += n * defOf(part).air!.water;
-  }
-  const lasts = (good: number, each: number) => (each > 0 ? Math.floor(having(hull, good) / each) : null);
   return {
     berths,
     taken: state.colony.people.list.reduce((n, p) => n + (p.berth?.hull === hull.id && p.at.on !== 'wreck' ? 1 : 0), 0),
@@ -161,8 +141,7 @@ export function lifeOf(state: State, hull: Hull): LifeView | null {
     health: mean('health'),
     happiness: mean('happiness'),
     air: { people: air, reserve: here.length ? Math.floor((hull.air ?? 0) / here.length / TICK_RATE) : Math.floor((hull.air ?? 0) / Math.max(1, madeFor(hull)) / TICK_RATE), capacity: Math.floor(roomForAir(hull) / Math.max(1, here.length || madeFor(hull)) / TICK_RATE) },
-    food: lasts(FOOD, here.length * FOOD_EACH),
-    water: lasts(WATER, here.length * DRINK_EACH + breath),
+    ...minutesLeft(hull, here.length),
     free: freeBeds(state, hull).length,
   };
 }

@@ -19,7 +19,7 @@ const done: Answer = { ok: true, made: null };
 /** Ticks between two who go through the same door. */
 const APART = 6;
 
-/** Beds that nobody has, in cabins that people get to from an airlock. */
+/** Beds that nobody has, in cabins that people get to from an airlock and that nobody wants to take apart. */
 export function freeBeds(state: State, hull: Hull): { part: number; bed: number }[] {
   const { cabins } = planOf(hull);
   if (!cabins.length) return [];
@@ -27,7 +27,7 @@ export function freeBeds(state: State, hull: Hull): { part: number; bed: number 
   for (const { berth } of state.colony!.people.list) if (berth?.hull === hull.id) taken.add(`${berth.part}.${berth.bed}`);
   const reach = carriedIn(hull);
   return cabins.flatMap((part) =>
-    sound(part) && reach(part) ? BED_SPOTS.flatMap((_, bed) => (taken.has(`${part.id}.${bed}`) ? [] : [{ part: part.id, bed }])) : [],
+    sound(part) && !part.leaving && reach(part) ? BED_SPOTS.flatMap((_, bed) => (taken.has(`${part.id}.${bed}`) ? [] : [{ part: part.id, bed }])) : [],
   );
 }
 /** The station that people of a ship can cross to right now. */
