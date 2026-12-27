@@ -67,13 +67,17 @@ export function act(state: State, hull: Hull, p: Walker, people: readonly Walker
 export const alarmed = (state: State, hull: Hull, p: Walker) =>
   p.suit === null && p.tank > 0 && p.errand?.do !== 'suit' && p.errand?.do !== 'leave' && p.errand?.do !== 'board' && !!cabinOf(state, hull, p);
 
+/** What they did today. A new day begins for everybody at once, and what is finished in it counts for it. */
+function today(state: State, p: Person): Person['day'] {
+  const number = Math.floor(state.tick / DAY);
+  if (p.day.number !== number) p.day = { number, meals: 0, washes: 0, plays: 0 };
+  return p.day;
+}
 function decide(state: State, hull: Hull, p: Walker, people: readonly Walker[], air: boolean) {
   if (!air && alarmed(state, hull, p)) return begin(state, hull, p, people, air, { do: 'suit' });
   // Nobody eats or plays with a suit on. It goes back to its locker once the air is good again.
   if (air && p.suit === null) {
-    const today = Math.floor(state.tick / DAY);
-    if (p.day.number !== today) p.day = { number: today, meals: 0, washes: 0, plays: 0 };
-    const mealtime = state.tick % DAY < ticks(LIFE.wave) && !p.day.meals && p.needs.hunger < points(92);
+    const mealtime = state.tick % DAY < ticks(LIFE.wave) && !today(state, p).meals && p.needs.hunger < points(92);
     if (mealtime || wants(p, 'hunger') || wants(p, 'thirst')) {
       const room = choose(state, hull, p, 'meal', people);
       if (room) return go(state, hull, p, people, room.part);
@@ -87,7 +91,7 @@ function decide(state: State, hull: Hull, p: Walker, people: readonly Walker[], 
       const room = choose(state, hull, p, 'wash', people);
       if (room) return go(state, hull, p, people, room.part);
     }
-    if (wants(p, 'recreation') && p.day.plays < LIFE.plays) {
+    if (wants(p, 'recreation') && today(state, p).plays < LIFE.plays) {
       const room = choose(state, hull, p, 'play', people);
       if (room) return go(state, hull, p, people, room.part);
     }
@@ -139,7 +143,7 @@ function visit(state: State, hull: Hull, p: Walker, errand: Visit) {
       return;
     }
     for (const need of GIVES[service.kind]) p.needs[need] = Math.min(FULL, p.needs[need] + points(LIFE.visit[need]));
-    p.day[service.kind === 'meal' ? 'meals' : service.kind === 'wash' ? 'washes' : 'plays']++;
+    today(state, p)[service.kind === 'meal' ? 'meals' : service.kind === 'wash' ? 'washes' : 'plays']++;
     room.users[errand.spot] = null;
     return again(state, p);
   }
@@ -193,7 +197,7 @@ function snack(state: State, hull: Hull, p: Walker, errand: Extract<Errand, { do
     const { food, water } = SERVING;
     p.needs.hunger = Math.min(FULL, p.needs.hunger + Math.floor((points(LIFE.visit.hunger) * got.food) / food));
     p.needs.thirst = Math.min(FULL, p.needs.thirst + Math.floor((points(LIFE.visit.thirst) * got.water) / water));
-    if (got.food) p.day.meals++;
+    if (got.food) today(state, p).meals++;
     return again(state, p);
   }
   if (!part?.store) return again(state, p);
