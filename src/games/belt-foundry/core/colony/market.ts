@@ -16,8 +16,8 @@ export const MARKET: MarketRules = {
   /** Money of the outside buyers who post contracts. None is added later, so there are contracts only for as long as it lasts. */
   outside: 9000 * CREDIT,
   /**
-   * All of what the ingredients of a part have come to cost goes into what makers pay and ask for it. Without that, parts stay at
-   * their usual price while steel and wire cost twice as much, and every part loses money. With 0 it is as it was.
+   * With 1, makers put all of what the ingredients of a part have come to cost into what they pay and ask for it. A batch of parts then earns
+   * something more often, but no company that went for parts has yet ended richer than one that did not. So it is off.
    */
-  follows: 1,
+  follows: 0,
 };

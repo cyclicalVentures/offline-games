@@ -37,6 +37,7 @@ import { stored } from '../../../src/games/belt-foundry/core/store';
 import { holdings } from '../../../src/games/belt-foundry/core/tally';
 import { colonyMatch } from './fixture';
 import { apply } from './trade-knobs';
+import { atBids } from './trade-value';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.split(/=(.*)/s)));
 const { role = 'smelter', seed = '1', minutes = '50', rivals = '3', cap = '', json = '', log = '', set = '' } = args;
@@ -80,11 +81,43 @@ function tick() {
   if (log) for (const n of corp.notices) if (n.id > seenNotice && n.urgent) say('!', JSON.stringify(n));
   seenNotice = Math.max(seenNotice, ...corp.notices.map((n) => n.id));
   if (state.tick % 3000 === 0) curve.push(cr(me.cash));
+  watch();
   if (state.tick % 600 === 0) {
     faults += problems(state).length + tallyProblems(state).length + (total() === money ? 0 : 1);
     if (log) say('cash', cr(me.cash), 'holds', short(holdings(state, corp)));
   }
   for (const f of each) f();
+}
+/** Orders that went through: commands to ships, bots and machines, and trades. A script gives more of them than a player would. */
+const asked = { commands: 0, trades: 0 };
+/** Cash every minute, the minute in which money first came in for each kind of thing, and what it had at the moments a match can end. */
+const cashes: number[] = [];
+const first: Record<string, number> = {};
+const cutoffs: Record<string, unknown> = {};
+const KIND = (good: Good) => (['steel', 'wire', 'coolant', 'polymer', 'wafer'].includes(good) ? 'fab1' : good in RECIPES ? 'fab2' : 'ore');
+function watch() {
+  if (state.tick % 600 === 0) cashes.push(cr(me.cash));
+  if (state.tick % 10 === 0) {
+    corp.tally!.sold.forEach((n, g) => n && (first[KIND(GOODS[g])] ??= +minute().toFixed(1)));
+    if (colony.people.tallies[0].fares) first.fare ??= +minute().toFixed(1);
+  }
+  // Just before the end, because on the last tick the match is over. It only looks and changes nothing.
+  if ([30, 40, 50].some((m) => state.tick === m * 600 - 2)) cutoffs[Math.round(minute())] = readout();
+}
+/** Units of a good at the exchanges that are free to be sold this moment, and all others: aboard, in hands and machines, or under way. */
+function readout() {
+  const ready = GOODS.map((_, g) => HOMES.reduce((n, s) => n + me.stock[s][g], 0));
+  const away = me.stock[colony.station];
+  const under = GOODS.map(() => 0);
+  for (const t of state.freight.trips) if (!t.landed) for (const l of t.loads) if (l.owner === 0) under[l.good] += l.n;
+  const own = holdings(state, corp);
+  const rest = own.map((n, g) => n - ready[g] - away[g] - under[g]);
+  const sum = (list: readonly number[]) => {
+    const all = list.map((n, g) => atBids(book(GOODS[g]).bids, n));
+    return { units: list.reduce((a, b) => a + b, 0), cr: cr(all.reduce((a, b) => a + b.cash, 0)), unsold: all.reduce((a, b) => a + b.unsold, 0) };
+  };
+  const passengers = colony.people.list.filter((p) => p.owner === 0 && p.at.on === 'hull').length;
+  return { settled: cr(me.cash), ready: sum(ready), paper: sum(own), aboard: sum(rest), freight: sum(under), passengers };
 }
 const short = (bag: readonly number[]) => bag.flatMap((n, g) => (n ? [n + ' ' + GOODS[g]] : [])).join(', ');
 function until(so: () => boolean, seconds: number): boolean {
@@ -102,7 +135,7 @@ const order = (command: Parameters<typeof perform>[2]) => {
   if (why) {
     refused[why] = (refused[why] ?? 0) + 1;
     say('refused', why, JSON.stringify(answer).slice(0, 160));
-  }
+  } else asked.commands++;
   return answer.ok;
 };
 
@@ -155,6 +188,7 @@ function trade(good: Good, side: 'buy' | 'sell', qty: number, limit: number, sta
   const placed = placeOrder(state, 0, { kind: 'limit', side, good: at(good), station, qty: most, limit, stop: null, maxSpend: null });
   if (!placed.ok) return 0;
   if (placed.order.state === 'open') cancelOrder(state, 0, placed.order.id);
+  asked.trades++;
   if (side === 'buy') spent[what] += before - me.cash;
   return placed.order.filled;
 }
@@ -705,7 +739,8 @@ const result = {
   role, seed: Number(seed), set, cap: Number(cap) || null,
   cash: cr(me.cash),
   gain: cr(me.cash - startCash),
-  curve,
+  curve, cashes, first, cutoffs,
+  orders: { ...asked, perMinute: +((asked.commands + asked.trades) / Number(minutes)).toFixed(1) },
   goods: cr(held.reduce((sum, n, g) => sum + (n ? reach(GOODS[g], 'sell', 1, n).cash : 0), 0)),
   rooms: cr(rooms.reduce((sum, { type }) => sum + (Object.entries(bomOf(type, state.project)) as [Good, number][]).reduce((n, [good, k]) => n + k * ref(good), 0), 0)),
   built: rooms.filter((m) => m.type !== 'corridor').map((m) => m.type).join(' '),
