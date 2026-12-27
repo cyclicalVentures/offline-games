@@ -65,7 +65,7 @@ import {
 } from './inspection';
 import { holdCard, holdOf, roster } from './hold';
 import { Lesson, firingSpot, nextBatch } from './lesson';
-import { displayTime, contents, words, instruments } from './presentation';
+import { displayTime, contents, words, instruments, shortName } from './presentation';
 import { siteBill } from './parts';
 import { nearbySite, type Kind } from './plan';
 import { Stores } from './stores';
@@ -1501,7 +1501,7 @@ export class Bridge {
         ${transfers(v)}
         ${Object.entries(s.modules)
           .filter(([, m]) => m.storage)
-          .map(([k, m]) => button('module:' + k, MODULES[m.type].name + ' #' + k, 'cargo'))
+          .map(([k, m]) => button('module:' + k, shortName(MODULES[m.type]) + ' #' + k, 'cargo'))
           .join('')}
         <p>Reserved · ${contents(s.cargo.held)}<br>Inbound · ${contents(s.cargo.incoming)}</p>
         ${v.practice ? '' : button('jettison', 'Jettison cargo…', undefined, '', !units(stockAboard(v, id)))}`,
