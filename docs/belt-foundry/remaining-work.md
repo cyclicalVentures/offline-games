@@ -1,16 +1,16 @@
 # Belt Foundry: what is left
 
-Kept up to date with every candidate. Last changed on 2026-12-26 with the 0.19.0 candidate.
+Kept up to date with every candidate. Last changed on 2026-12-26 with the 0.20.0 candidate.
 
 No real phone was used for any number here. Numbers for rules that are not published come from matches between rivals and from test ships without a screen.
 
 ## Published
 
-0.18.0, one market and freighters, is live, signed `282d38c`. Its notes are in [candidate-0.18.0.md](candidate-0.18.0.md), those of the versions before it in [candidate-0.17.0.md](candidate-0.17.0.md), [candidate-0.16.1.md](candidate-0.16.1.md) and [candidate-0.16.0.md](candidate-0.16.0.md). Still open from 0.17.0: whether claims make a leader stronger still. No rival claimed a ship in any whole match so far.
+0.19.0, neutral factories and traders, is live, signed `c054564`. Its notes are in [candidate-0.19.0.md](candidate-0.19.0.md), those of the versions before it in [candidate-0.18.0.md](candidate-0.18.0.md), [candidate-0.17.0.md](candidate-0.17.0.md), [candidate-0.16.1.md](candidate-0.16.1.md) and [candidate-0.16.0.md](candidate-0.16.0.md). Still open from 0.17.0: whether claims make a leader stronger still. No rival claimed a ship in any whole match so far.
 
-## 0.19.0, neutral factories and traders
+## 0.20.0, faster rivals
 
-Built on the signed 0.18.0, with `RULES_VERSION` 28, `SCHEMA` 13 and `CONTRACT` 13. See [candidate-0.19.0.md](candidate-0.19.0.md). Open: signature, signed build and update from 0.18.0, with whoever signs.
+Built on the signed 0.19.0, with `RULES_VERSION` 29, `SCHEMA` 13 and `CONTRACT` 13. See [candidate-0.20.0.md](candidate-0.20.0.md). Open: signature, signed build and update from 0.19.0, with whoever signs.
 
 ## Next, in this order
 
@@ -18,7 +18,7 @@ Kenneth, 2026-12-26: the map comes first, with a basic balance only. Deeper bala
 
 | Version | What | State |
 |---|---|---|
-| next | Length of matches: back to about 30 to 45 minutes, and no long tail after a raid near the end. More use for a second and third Fabricator III. Rivals that use the middle and plan for a Drill II | Measured in 0.16.0 to 0.18.0 (47 to 71 minutes, a few over 75), nothing tried yet |
+| next | Rivals that adapt to what others do. The rest of the length of matches: one Fabricator III works alone for the last ten minutes, and a second one costs a rival as much as it saves (210 ore). Either it costs less or the warp drive needs more of its work, which Kenneth decides. Use of the middle | Measured for 0.20.0, see its notes. Drill II, medium thrusters and a second Fabricator III were tried in the rivals' plan and made them slower |
 
 ## Small things for a later version
 
