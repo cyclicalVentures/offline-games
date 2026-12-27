@@ -8,6 +8,9 @@ import {
   RECIPES,
   STARTER,
   bomOf,
+  buildableIn,
+  goodsIn,
+  isOld,
   isProject,
   isRaw,
   type Good,
@@ -26,7 +29,10 @@ const def = (t: ModuleType) => MODULES[t] as ModuleDef;
 const kinds = (stock: Stock) => (Object.keys(stock) as Good[]).filter((g) => stock[g]);
 /** Steps of work between ore and a good. */
 const stages = (g: Good): number => (isRaw(g) ? 0 : 1 + Math.max(...kinds(RECIPES[g as MadeGood].inputs).map(stages)));
-const fabs = MODULE_TYPES.filter((t) => def(t).fab);
+/** What a warp race knows. The rest of both lists is for a colony match. A room that is no longer built can still stand in an old match. */
+const KNOWN = goodsIn('warp');
+const ROOMS = MODULE_TYPES.filter((t) => isOld(t) || buildableIn('warp').includes(t));
+const fabs = ROOMS.filter((t) => def(t).fab);
 
 /**
  * What can be made and built, in this order, by somebody who has the first ship and what is aboard, digs every ore and never
@@ -46,7 +52,7 @@ function reach(without?: Good) {
         order.push(good);
         more = true;
       }
-    for (const type of MODULE_TYPES) {
+    for (const type of ROOMS) {
       if (rooms.has(type)) continue;
       const bill = bomOf(type, project);
       // Before there is a fabricator, only what is aboard counts, and only as much as there is.
@@ -66,8 +72,8 @@ function reach(without?: Good) {
 describe('the way from the first ship to everything else', () => {
   it('leads to every good and every room without the depot, and nothing is needed to get to itself', () => {
     const { goods, rooms, order } = reach();
-    expect(GOODS.filter((g) => !goods.has(g))).toEqual([]);
-    expect(MODULE_TYPES.filter((t) => !rooms.has(t))).toEqual([]);
+    expect(KNOWN.filter((g) => !goods.has(g))).toEqual([]);
+    expect(ROOMS.filter((t) => !rooms.has(t))).toEqual([]);
     expect(order.indexOf('fab1')).toBeLessThan(order.indexOf('steel'));
     expect(order.indexOf('fab2')).toBeGreaterThan(order.indexOf('wafer'));
     expect(order.indexOf('fab3')).toBeGreaterThan(order.indexOf('exchanger'));
@@ -90,18 +96,18 @@ describe('the way from the first ship to everything else', () => {
       needs(what).forEach((next) => walk(next, [...above, what]));
       fine.add(what);
     };
-    [...MODULE_TYPES, ...GOODS].forEach((what) => walk(what, []));
+    [...ROOMS, ...KNOWN].forEach((what) => walk(what, []));
   });
 
   it('asks for a power assembly only in heavy rooms, and never on the way to the first one or after a loss', () => {
     const { project } = new Scene().state;
-    const users = MODULE_TYPES.filter((t) => bomOf(t, project).powerAssembly);
+    const users = ROOMS.filter((t) => bomOf(t, project).powerAssembly);
     expect(users).toEqual(['bigReactor', 'largeThruster', 'heavyCannon', 'heavyBeam', 'heavyShield', 'manifold']);
     expect(RECIPES.powerAssembly.tier).toBe(3);
     for (const good of MADE) expect(RECIPES[good].inputs.powerAssembly).toBeUndefined();
     const { goods, rooms } = reach('powerAssembly');
-    expect(GOODS.filter((g) => !goods.has(g))).toEqual(['powerAssembly']);
-    expect(MODULE_TYPES.filter((t) => !rooms.has(t))).toEqual(users);
+    expect(KNOWN.filter((g) => !goods.has(g))).toEqual(['powerAssembly']);
+    expect(ROOMS.filter((t) => !rooms.has(t))).toEqual(users);
     // The ship somebody gets after losing the last one is like the first.
     for (const { type } of STARTER.modules) expect(users).not.toContain(type);
   });
@@ -110,7 +116,7 @@ describe('the way from the first ship to everything else', () => {
     const { goods, rooms } = reach('stellium');
     // Only a Fabricator III uses it up, and only for these.
     expect(MADE.filter((good) => !goods.has(good))).toEqual(['core', 'nav', 'powerAssembly']);
-    const lacking = MODULE_TYPES.filter((t) => !rooms.has(t));
+    const lacking = ROOMS.filter((t) => !rooms.has(t));
     // A ship that gets there digs, sees, keeps ore, houses bots and makes things, all of that in every size there is.
     for (const type of lacking) {
       const { drill, sight, storage, bots, fab, floor } = def(type);
@@ -156,7 +162,7 @@ describe('what goods are good for', () => {
     for (const good of MADE) expect(stages(good), good).toBeLessThanOrEqual(5);
   });
   it('is at least two rooms outside of the warp drive, but for the two that take stellium', () => {
-    const uses = (good: Good) => MODULE_TYPES.filter((t) => !isProject(t) && def(t).bom[good]);
+    const uses = (good: Good) => ROOMS.filter((t) => !isProject(t) && def(t).bom[good]);
     for (const good of MADE)
       if (RECIPES[good].tier > 1 && !kinds(RECIPES[good].inputs).includes('stellium')) expect(uses(good).length, good).toBeGreaterThanOrEqual(2);
     for (const good of ['core', 'nav'] as const) expect(uses(good)).toEqual([]);
