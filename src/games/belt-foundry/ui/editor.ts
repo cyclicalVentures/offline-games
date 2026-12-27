@@ -49,6 +49,7 @@ import { accommodation, supplyPlan } from './expedition/planning';
 import { skinFor, underbody, rim, doors } from './hull-skin';
 import { Camera, clamp, type Point } from './gestures';
 import { brush, dragGrid } from './manipulate';
+import { connectCorridors } from './corridors';
 import { surface, room, outline, readout, tint } from './cutaway';
 import { brass, coral, box, line, mint, frost, lettering, deckFont } from './atlas';
 import { button, icon, tool, esc } from './icons';
@@ -106,6 +107,12 @@ export class Editor {
   readonly plan: Plan;
 
   private canvas: HTMLCanvasElement;
+  /** Only the camera sees these extra tiles. Every edit, undo and live rebase
+   * replaces the draft array, so an old proposal can never be approved. */
+  private corridors?: { base: Piece[]; layout: Piece[]; tiles: Set<Piece> };
+  get connecting() {
+    return this.corridors?.base === this.pieces;
+  }
   private preview?: Piece[];
   private hover?: Piece;
   private tip = '';
@@ -127,8 +134,8 @@ export class Editor {
   private drawn?: [Point, Point];
   /** Rooms that a drawn box or a moving group shows instead of the group. */
   private seen?: ReadonlySet<Piece>;
-  /** The hand is in the middle of something. The rest of the design is judged when it lets go. */
-  private busy = false;
+  /** A stroke or a connectivity check has its own feedback, even on an unfinished design. */
+  private suppressWarnings = false;
   /** Something was laid with the chosen part. It waits for the next stroke and is not on the grid itself. */
   private laid = false;
   /** What is there to lay with, for as long as the design stays the same. */
@@ -190,14 +197,17 @@ export class Editor {
     this.el.replaceChildren();
   }
   fit() {
+    this.frameHull();
+    this.camera();
+  }
+  private frameHull() {
     const { cam } = this;
     surface(this.canvas, cam);
-    const { x, y, w, h } = boundsOf([...this.pieces, ...(this.ghost ? [this.ghost] : [])]);
+    const { x, y, w, h } = boundsOf(this.connecting ? this.corridors!.layout : [...this.pieces, ...(this.ghost ? [this.ghost] : [])]);
     cam.min = 3;
     cam.max = 144;
     cam.scale = clamp(Math.min((cam.width - 24) / (w + 2), (cam.height - 32) / (h + 1.7)), 3, 82);
     cam.center = { x: x + w / 2, y: y + h / 2 + 0.3 };
-    this.camera();
   }
   /** What a new ship cannot work without. A ship that stands already has none to pay for. */
   private get core() {
@@ -225,7 +235,7 @@ export class Editor {
     return '';
   }
   command(location?: Pose): Command | undefined {
-    if (this.issue || (this.ghost && !this.laid)) return;
+    if (this.connecting || this.issue || (this.ghost && !this.laid)) return;
     if (this.kind !== 'refit')
       return (
         location && {
@@ -248,14 +258,20 @@ export class Editor {
       : '';
   }
   show(next?: Piece[], focus?: Piece, note = '', hint = '') {
+    const invalidate = next && this.corridors;
+    if (invalidate) this.corridors = undefined;
+    this.setPreview(next, focus, note, hint);
+    if (invalidate) this.refresh();
+    else this.camera();
+  }
+  private setPreview(next?: Piece[], focus?: Piece, note = '', hint = '') {
     this.hint = hint;
     this.preview = next;
     this.hover = focus;
     this.tip = note;
     this.marks = [];
     this.drawn = this.seen = undefined;
-    this.busy = false;
-    this.camera();
+    this.suppressWarnings = false;
   }
   /** How much a stroke lays, what that takes and what of it nobody owns yet. */
   private tally({ added, skipped, full }: Stroke) {
@@ -280,7 +296,7 @@ export class Editor {
     const text = this.tally(s);
     if (!end) {
       this.show(s.next, s.added.at(-1), '', text);
-      this.busy = true;
+      this.suppressWarnings = true;
     } else if (s.added.length) {
       this.plan.edit(s.next);
       this.laid = true;
@@ -316,7 +332,7 @@ export class Editor {
     }
     this.drawn = [a, b];
     this.seen = group;
-    this.busy = true;
+    this.suppressWarnings = true;
     this.hint = group.size === 1 ? '1 room' : group.size + ' rooms';
     this.camera();
   }
@@ -400,14 +416,19 @@ export class Editor {
     return !saved || saved.name !== plan.name || !sameRooms(saved.pieces, renew(plan.pieces));
   }
   choose(p?: Piece) {
+    this.setChoice(p);
+    this.refresh();
+  }
+  private setChoice(p?: Piece) {
+    this.corridors = undefined;
     this.ghost = undefined;
     this.choice = p;
     this.pan = this.select = false;
     this.group = new Set();
-    this.show();
-    this.refresh();
+    this.setPreview();
   }
   pickPart(kind: ModuleType, drag: boolean) {
+    if (this.connecting) this.choose();
     // From the page of a room with an old size as well. What is built now has the present one.
     const t = nowadays(kind);
     const piece = suggested(t, this.pieces, this.preferred?.type === t ? this.preferred : undefined);
@@ -448,9 +469,44 @@ export class Editor {
     }
     this.show();
   }
+  private connect() {
+    if (this.holding()) return;
+    this.follow();
+    this.setChoice();
+    const base = this.pieces;
+    const { status, added, blocked, message } = connectCorridors(base, this.plan.original);
+    if (status === 'connected') {
+      this.suppressWarnings = true;
+      this.hint = message;
+    } else if (status === 'blocked') {
+      this.tip = message;
+      this.marks = blocked.map(i => base[i]);
+    } else {
+      this.corridors = { base, layout: [...base, ...added], tiles: new Set(added) };
+      this.frameHull();
+    }
+    this.refresh();
+  }
+  private corridorBar(n: number, spare?: Funds) {
+    const cost = addStock({}, bomOf('corridor', (this.view ?? HOME).project), n);
+    const missing = spare && lacking(cost, spare).missing;
+    const short = missing?.length ? ` · <span class="gold">${contents(Object.fromEntries(missing))} missing</span>` : '';
+    return `${tool('fitGrid', 'Fit hull', 'fit')}${tool('outGrid', 'Zoom out', 'minus')}${tool('inGrid', 'Zoom in', 'plus')}
+      <div class="corridor-bill" role="status"><b>Preview · ${n} ${n === 1 ? 'tile' : 'tiles'}</b>
+      <small>${contents(cost)}${short}</small></div>
+      ${button('cancelCorridors', 'Cancel', 'close')}${button('applyCorridors', 'Apply corridors', 'check', 'go')}`;
+  }
   act(key: string, arg: string) {
     const m = this.current;
     switch (key) {
+      case 'connect':
+        return this.connect();
+      case 'cancelCorridors':
+        return this.choose();
+      case 'applyCorridors':
+        if (this.connecting && !this.holding() && !this.preview && !(this.ship && this.plan.stale(this.ship)))
+          this.commit(this.corridors!.layout);
+        return;
       case 'fold':
         this.folded = !this.folded;
         break;
@@ -637,6 +693,8 @@ export class Editor {
   refresh(view = this.view, busy = false) {
     this.view = view;
     this.follow();
+    if (!this.connecting) this.corridors = undefined;
+    const pending = this.corridors;
     const { plan, ghost, current: m } = this,
       delta = plan.change;
     const changed = !!(delta.move.length || delta.add.length || delta.remove.length);
@@ -658,20 +716,21 @@ export class Editor {
       this.el.querySelector('header')!,
       `${tool('fold', this.folded ? 'Show parts' : 'Hide parts', 'layers')}
       <button type="button" data-do="paths" aria-pressed="${pathsOn()}" aria-label="Bot paths" title="Bot paths">${icon('paths')}</button>
+      ${tool('connect', 'Connect corridors', 'connect', pending ? 'active' : '')}
       <button type="button" data-do="coverage" aria-pressed="${coverageOn()}" aria-label="Ranges and sight" title="Ranges and sight">${icon('coverage')}</button>
       <div class="grow cut"><b>${view && !this.ship ? 'Ship lost · ' + esc(plan.name) : this.kind === 'refit' ? 'Edit Ship · ' + esc(this.ship!.name) : home ? esc(plan.name) : this.kind === 'ship' ? 'New ship' : 'New station'}</b><small class="${rooms && rooms.air < rooms.beds ? 'gold' : ''}">${esc(home && !unsaved ? 'Saved on this phone' : plan.saved || advice || (home ? 'Not saved yet' : 'Drag parts to the grid'))}</small></div>
-      ${button('materials', missing ? missing + ' missing' : 'Parts', 'cargo', missing ? 'warn' : '')}
-      ${this.practice ? '' : tool('designs', home ? 'Name and blueprints' : 'My blueprints', 'design')}
+      ${button('materials', missing ? missing + ' missing' : 'Parts', 'cargo', missing ? 'warn' : '', !!pending)}
+      ${this.practice ? '' : tool('designs', home ? 'Name and blueprints' : 'My blueprints', 'design', '', !!pending)}
       ${this.ship && !this.ship.still && this.kind === 'refit' ? button('stop', 'Stop', 'pause', 'danger') : ''}${button('leaveGrid', 'Back', 'back')}${
         home
-          ? button('apply', 'Save', 'save', 'hot', !unsaved || (!!ghost && !this.laid))
-          : button('apply', this.kind === 'refit' ? 'Apply' : 'Position', 'check', this.short ? 'warn' : 'hot', !!issue || !changed || (!!ghost && !this.laid) || busy)
+          ? button('apply', 'Save', 'save', 'hot', !!pending || !unsaved || (!!ghost && !this.laid))
+          : button('apply', this.kind === 'refit' ? 'Apply' : 'Position', 'check', this.short ? 'warn' : 'hot', !!pending || !!issue || !changed || (!!ghost && !this.laid) || busy)
       }`,
     );
     // Delete stays far from Place and Done, where a quick second tap would hit it.
     paint(
       this.el.querySelector('footer')!,
-      `
+      pending ? this.corridorBar(pending.tiles.size, spare) : `
       ${this.kind === 'refit' && plan.touched && !plan.undo.length ? tool('resetPlan', 'Reset draft', 'undo', 'danger') : tool('undo', 'Undo', 'undo', '', !plan.undo.length)}${tool('redo', 'Redo', 'redo', '', !plan.redo.length)}
       ${ghost ? '' : `<button type="button" data-do="erase" class="danger" aria-label="Delete${chosen > 1 ? ` ${chosen} rooms` : ''}" ${chosen ? '' : 'disabled'}>${icon('clear')}<span>Delete</span></button>`}
       ${tool('fitGrid', 'Fit hull', 'fit')}${tool('outGrid', 'Zoom out', 'minus')}${tool('inGrid', 'Zoom in', 'plus')}
@@ -722,7 +781,8 @@ export class Editor {
     c.translate(origin.x, origin.y);
 
     c.globalAlpha = 1;
-    const list = preview ?? (ghost ? [...this.pieces, ghost] : this.pieces);
+    const pending = this.connecting ? this.corridors : undefined;
+    const list = preview ?? pending?.layout ?? (ghost ? [...this.pieces, ghost] : this.pieces);
     const { problem, warning: warn, marked, report } = validate(list, this.kind, this.plan.original);
     const shut = new Set(report.issues.flatMap((i) => (i.code === 'blockedFront' ? [list[i.at!]] : [])));
     const skin = skinFor(list);
@@ -733,7 +793,8 @@ export class Editor {
     const above = (p: Piece) => +(p === front || chosen.has(p));
     for (const p of list.slice().sort((a, b) => above(a) - above(b))) {
       const part = live(p, this.ship);
-      if (p === ghost || p === this.hover || (this.preview && chosen.has(p)) || (p.id !== undefined && !part)) c.globalAlpha = 0.68;
+      if (pending?.tiles.has(p)) c.globalAlpha = 0.45;
+      else if (p === ghost || p === this.hover || (this.preview && chosen.has(p)) || (p.id !== undefined && !part)) c.globalAlpha = 0.68;
       room(c, p, s, part);
       c.globalAlpha = 1;
     }
@@ -769,6 +830,11 @@ export class Editor {
       drawCoverage(c, list.map((p) => ({ ...live(p, this.ship), ...placed(p) })), { x: x / CELL, y: y / CELL }, s, 0);
     }
     for (const p of list) {
+      if (pending?.tiles.has(p)) {
+        tint(c, p, s, '#2acbff80', list);
+        outline(c, p, s, '#b5f1ff', true, list);
+        continue;
+      }
       const conflict = marked.has(mark(p));
       const selected = p === front || chosen.has(p);
       if (conflict || selected || (p.id === undefined ? this.view : this.ship?.ghosts[p.id])) {
@@ -802,14 +868,15 @@ export class Editor {
     c.restore();
     this.hand.classList.toggle('bad', !!front && marked.has(mark(front)));
     const output = this.el.querySelector('output')!;
-    const warning = this.tip || (this.busy ? '' : problem || (this.hint ? warn : this.issue || warn));
-    const short = warning || this.hint || this.current || this.select ? '' : this.short;
+    const warning = this.tip || (this.suppressWarnings || pending ? '' : problem || (this.hint ? warn : this.issue || warn));
+    const short = pending || warning || this.hint || this.current || this.select ? '' : this.short;
     output.classList.toggle('error', !!warning);
     // The text gives way to a part that is dragged to where it is.
     const { hover } = this;
     output.classList.toggle('high', !!hover && cam.project({ x: 0, y: hover.y + boxOf(hover).h }).y > cam.height - 44);
     output.textContent =
       warning ||
+      (pending && 'Move a room, then tap Connect again') ||
       this.hint ||
       (ghost
         ? brush(ghost.type)

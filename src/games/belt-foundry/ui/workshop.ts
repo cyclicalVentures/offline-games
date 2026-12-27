@@ -47,7 +47,7 @@ export class Workshop {
       'keydown',
       (e) => {
         if (e.key !== 'Escape' || e.defaultPrevented) return;
-        this.run(this.panel ? 'close' : this.editor ? 'leaveGrid' : 'home');
+        this.run(this.panel ? 'close' : this.editor?.connecting ? 'cancelCorridors' : this.editor ? 'leaveGrid' : 'home');
       },
       { signal },
     );

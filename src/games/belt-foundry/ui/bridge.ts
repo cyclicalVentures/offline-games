@@ -352,7 +352,7 @@ export class Bridge {
                 : this.floor
                   ? 'leaveMarket'
                   : this.editor
-                    ? 'leaveGrid'
+                    ? this.editor.connecting ? 'cancelCorridors' : 'leaveGrid'
                     : 'menu',
           );
         if (e.key === '+' || e.key === '-')
@@ -882,7 +882,7 @@ export class Bridge {
   }
   private apply() {
     const e = this.editor;
-    if (!e || !this.ship || this.busy) return;
+    if (!e || e.connecting || !this.ship || this.busy) return;
     if (e.kind !== 'refit' && !this.positioning) {
       // What is not in reach yet is on the list of parts.
       if (e.short) this.panel = 'materials';

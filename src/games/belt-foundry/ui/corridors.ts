@@ -6,6 +6,7 @@ import { areasOf } from './partitions';
 import { issues, type Piece } from './plan';
 
 export interface Connection {
+  status: 'preview' | 'connected' | 'blocked';
   added: Piece[];
   /** No additions when any required connection is impossible. Indices refer to the input. */
   blocked: number[];
@@ -147,7 +148,7 @@ function span(goals: Section[], starts: number[], board: Int8Array, near: number
   return added;
 }
 
-const failure = (message: string, blocked: number[] = []): Connection => ({ added: [], blocked, message });
+const failure = (message: string, blocked: number[] = []): Connection => ({ status: 'blocked', added: [], blocked, message });
 function unreachable(goals: Section[]) {
   const amount = goals.length === 1 ? '1 section' : goals.length + ' sections';
   return failure(`${amount} boxed in. Move a room to open a path.`, goals.flatMap(g => g.members));
@@ -177,7 +178,8 @@ export function connectCorridors(layout: readonly Piece[], original: readonly Pi
   }
   const near = horizontal ??= neighbours(false);
   const goals = sections(layout, report, cost, near);
-  if (!goals.length || (goals.length === 1 && goals[0].hall)) return failure('Already connected.');
+  if (!goals.length || (goals.length === 1 && goals[0].hall))
+    return { status: 'connected', added: [], blocked: [], message: 'Already connected.' };
   const boxed = goals.filter(g => !g.ports.length);
   if (boxed.length) return unreachable(boxed);
 
@@ -214,5 +216,5 @@ export function connectCorridors(layout: readonly Piece[], original: readonly Pi
   const conflict = invalid(check, next, original) ??
     check.issues.find(i => ['noAccess', 'cutOff', 'byAirlock', 'detached'].includes(i.code));
   if (conflict) return failure(issues[conflict.code]);
-  return { added, blocked: [], message: '' };
+  return { status: 'preview', added, blocked: [], message: '' };
 }
