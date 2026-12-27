@@ -442,7 +442,8 @@ export class GuestSession implements BeltSession {
     this.report();
     this.poses.sync(next, this.device.clock.now());
     if (rev === 1) void this.remember();
-    if (next.result && !before?.result) void this.note();
+    // The last picture of a match that is over is kept on this phone, until it goes on after all.
+    if (!next.result !== !before?.result) void this.note();
     this.tell('view');
   }
 
