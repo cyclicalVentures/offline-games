@@ -1,4 +1,5 @@
 import type { PriceTier, Tick } from '../../shared';
+import type { Upkeep } from './economy/upkeep';
 import type { Dealings } from './state';
 
 /**
@@ -33,6 +34,7 @@ export interface Town {
   /** By seat, and what it paid each of them for people. */
   dealings: Dealings[];
   fares: number[];
+  upkeep?: Upkeep;
 }
 
 /** Something the colony's own bots are building. The materials are in it. */

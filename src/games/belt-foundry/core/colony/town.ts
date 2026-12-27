@@ -9,6 +9,7 @@ import { costNow, fareAfter, faresNow, purse, tiersNow, trade, type Offer } from
 import { planFrom } from './economy/plan';
 import { KEPT, learn, newLearned, newMinute } from './economy/response';
 import { settle } from './economy/settle';
+import { runUpkeep } from './economy/upkeep';
 import type { Arrival, ColonyState, Dealings } from './state';
 import type { Town } from './town-state';
 
@@ -49,6 +50,7 @@ export function runTown(state: State, colony: ColonyState) {
   const { town } = colony;
   const here = hereOf(state, colony);
   grow(here);
+  runUpkeep({ ...here, state });
   if (state.tick % MINUTE === 0) turnMinute(here);
   if (!town.plan || state.tick % PLAN.every === 0) replan(state, colony, here);
 }
