@@ -59,13 +59,14 @@ export function quoteTime(v: View) {
   return q.next > v.tick ? 'Next quote in ' + Math.ceil((q.next - v.tick) / TICK_RATE) + 's' : 'Awaiting quotes';
 }
 
-function offers(town: TownView, side: 'bids' | 'asks') {
+function offers(town: TownView, side: 'bids' | 'asks', interactive: boolean) {
   const rows = town.quotes[side];
   return goodsIn('colony').map((good: Good) => {
     const tiers = rows[good];
     if (!tiers?.length) return '';
-    return `<button data-do="offer:${good}:${side}" class="row"><span>${badge(good)}${esc(GOOD_INFO[good].name)}</span>
-      <b>${levels(tiers)}</b></button>`;
+    const content = `<span>${badge(good)}${esc(GOOD_INFO[good].name)}</span>
+      <b>${levels(tiers)}</b>`;
+    return interactive ? `<button data-do="offer:${good}:${side}" class="row">${content}</button>` : `<div class="row">${content}</div>`;
   }).join('') || '<small>No offers right now.</small>';
 }
 
@@ -83,7 +84,7 @@ function deliveries(v: View) {
     ${rows.map(([seat, count]) => `<div class="row"><span>${esc(v.corps[+seat].name)}</span><b>${fmt(count)}</b></div>`).join('')}</details>`;
 }
 
-export function settlement(v: View) {
+export function settlement(v: View, interactive = true) {
   const town = v.colony!.town;
   const { farms, healthy, homes, short, wanted, population, works } = town;
   const waiting = exchangesOf(v).map((_, i) => stationName(v, i) + ' · ' + fmt(v.colony!.waiting[i].count) + ' waiting');
@@ -98,7 +99,7 @@ export function settlement(v: View) {
     ${short.length ? `<p class="coral">Out of ${esc(short.map((g) => GOOD_INFO[g].name.toLowerCase()).join(', '))}</p>` : ''}
     <small>${farms.working}/${farms.built} farms working · Made last minute · ${esc(contents(town.makes))}</small>
     ${works.map((w) => `<small>Building ${w.what === 'homes' ? 'homes' : 'a farm'}${Object.keys(w.missing).length ? ' · Still needs ' + esc(contents(w.missing)) : ''}</small>`).join('')}
-    <h3>Colony buys</h3>${offers(town, 'bids')}
-    <h3>Colony sells</h3>${offers(town, 'asks')}
+    <h3>Colony buys</h3>${offers(town, 'bids', interactive)}
+    <h3>Colony sells</h3>${offers(town, 'asks', interactive)}
     <small>${quoteTime(v)} · Paid at handover. Prices and quantities can change.</small>`;
 }

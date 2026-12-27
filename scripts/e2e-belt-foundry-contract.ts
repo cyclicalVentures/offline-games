@@ -1,5 +1,5 @@
 /** Only this test server replaces the net entry with a typed session spy. */
-import { observe, size, exerciseEditor, reveal } from './belt-foundry-input';
+import { enterAmount, observe, size, exerciseEditor, reveal } from './belt-foundry-input';
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 import type { Command } from '../src/games/belt-foundry/shared';
@@ -64,7 +64,7 @@ try {
   await key('collect');
   await key('systems');
   await p
-    .getByRole('button', { name: /Storage room/ })
+    .getByRole('button', { name: /storage room/i })
     .first()
     .tap();
   await snap('contract-storage');
@@ -93,8 +93,8 @@ try {
   await key('good:steel');
   await snap('contract-market');
   await key('side:buy');
-  await p.locator('[name=qty]').fill('8');
-  await p.locator('[name=budget]').fill('32');
+  await enterAmount(p, 'qty', '8');
+  await enterAmount(p, 'budget', '32');
   await snap('contract-review');
   await key('submit');
   const commands = await log();

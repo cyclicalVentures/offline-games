@@ -2,6 +2,7 @@ import { sample } from './belt-foundry-fixture';
 import { expect, it, vi } from 'vitest';
 import { Camera, heading, line, Pointers } from '../src/games/belt-foundry/ui/gestures';
 import { candles } from '../src/games/belt-foundry/ui/chart';
+import { Entry } from '../src/games/belt-foundry/ui/number-pad';
 import { Exchange } from '../src/games/belt-foundry/ui/exchange';
 import { preview } from '../src/games/belt-foundry/ui/presentation';
 import { DeckLayer, type HullSkin } from '../src/games/belt-foundry/ui/hull-skin';
@@ -122,13 +123,13 @@ it('buckets actual trades in sequence and invents no volume during gaps', () => 
 
 it('keeps full-sized quantity keys integral and caps prices at cents without placing orders', () => {
   const m = new Exchange();
-  for (const key of ['3', '.', '0']) m.typeDigit(key);
-  expect(m.digits).toBe('30');
+  const qty = new Entry(String(m.qty), false, 100000);
+  for (const key of ['3', '.', '0']) qty.typeDigit(key);
+  expect(qty.digits).toBe('30');
   expect(m.qty).toBe(1);
-  m.field = 'price';
-  m.replace = true;
-  for (const key of ['1', '0', '.', '0', '5', '7']) m.typeDigit(key);
-  expect(m.digits).toBe('10.05');
+  const price = new Entry(String(m.price), true, 1000000);
+  for (const key of ['1', '0', '.', '0', '5', '7']) price.typeDigit(key);
+  expect(price.digits).toBe('10.05');
   expect(m.review).toBe(false);
 });
 

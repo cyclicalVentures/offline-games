@@ -1,5 +1,6 @@
 import { TICK_RATE, type View } from '../shared';
 import { button, esc, icon } from './icons';
+import { company } from './identity';
 import { designs, freeName, newId, sameRooms, writeDesign } from './designs';
 import { Plan, renew } from './plan';
 
@@ -24,9 +25,12 @@ export function attackWarning(v: View, names: ReadonlyMap<number, string>) {
   const id = [...danger].sort((a, b) => a - b)[0] ?? loss;
   if (id === undefined) return '';
   const name = v.ships[id]?.name ?? names.get(id) ?? 'Your ship';
+  const hit = Object.values(v.feed).reverse().find(n => n.code === 'attacked' && n.ship === id && recent(v, n.tick));
+  const attacker = company(v, hit?.seat);
   const extra = danger.size > 1 ? ' + ' + (danger.size - 1) : '';
   return icon('alert') + '<strong>' + (danger.size ? 'Under attack' + extra : 'Ship lost') + '</strong>' +
-    '<span class="cut">' + esc(name) + '</span>' + button('dangerMap:' + id, danger.size ? 'Go to ship' : 'Show map', 'next');
+    '<span class="cut">' + (attacker && danger.size ? esc(attacker) + ' → ' : '') + esc(name) + '</span>' +
+    button('dangerMap:' + id, danger.size ? 'Go to ship' : 'Show map', 'next');
 }
 
 /** A lost hull can no longer be selected to reopen its device drafts. Keep a

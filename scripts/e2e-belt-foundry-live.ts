@@ -2,7 +2,7 @@
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { site, launch, mode, shot, solo } from './belt-foundry-play';
-import { action, drag, observe, pinch, size, tap } from './belt-foundry-input';
+import { enterAmount, action, drag, observe, pinch, size, tap } from './belt-foundry-input';
 import { viewport } from './belt-foundry-viewport';
 import { CELL, quote } from '../src/games/belt-foundry/shared';
 import { oneBook } from '../src/games/belt-foundry/ui/presentation';
@@ -137,8 +137,8 @@ try {
   await snap('depth');
   await key('side:buy');
   assert.equal(await p.locator('[name=price]').count(), 0);
-  await p.locator('[name=qty]').fill(String(qty));
-  await p.locator('[name=budget]').fill(String(budget / 100));
+  await enterAmount(p, 'qty', String(qty));
+  await enterAmount(p, 'budget', String(budget / 100));
   await snap('budget');
   await key('submit');
   await p

@@ -3,6 +3,7 @@ import { newMatch } from '../src/games/belt-foundry/core/match';
 import { viewFor } from '../src/games/belt-foundry/core/seat';
 import { step } from '../src/games/belt-foundry/core/step';
 import { GOODS } from '../src/games/belt-foundry/shared';
+import { finalLayout } from '../src/games/belt-foundry/ui/final-ship';
 import { outcome } from '../src/games/belt-foundry/ui/outcome';
 import { Scene } from './belt-foundry/scene';
 
@@ -19,6 +20,19 @@ it('a host of 0.16.0 sends no numbers, and then nothing is said about ships or m
   const page = words(outcome(view, 'overall'));
   expect(page).toMatch(/P1 won.*Warp energy core.*does not send more than this/);
   expect(page).not.toMatch(/No ship left|0 cr|Trade/);
+  expect(finalLayout(view, 1, 0)).toBeUndefined();
+});
+it('resolves only recorded layouts while the result is final, even if a report is retained across extension', () => {
+  const state = newMatch({ match: 'final', seed: 7, players: ['A', 'B'].map(name => ({ name, human: true })) });
+  state.result = { tick: state.tick, winners: [0], reason: 'project' };
+  const view = viewFor(state, 0);
+  expect(finalLayout(view, 1, 0)?.parts).toEqual(view.report!.companies[1].fleet[0].parts);
+  expect(finalLayout(view, 1, 0)?.subtitle).toContain('B · ');
+  expect(finalLayout(view, 1, -1)).toBeUndefined();
+  expect(finalLayout({ ...view, result: null }, 1, 0)).toBeUndefined();
+  view.report!.companies[1].fleet[0].parts.length = 0;
+  expect(finalLayout(view, 1, 0)).toBeUndefined();
+  expect(outcome(view, 'ships')).toContain('Layout unavailable');
 });
 it('half a credit less is rounded like half a credit more', () => {
   const state = over();

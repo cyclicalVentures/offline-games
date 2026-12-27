@@ -3,7 +3,7 @@
  * The keyboard is imitated: an automated browser has none. BELT_SHOTS keeps pictures. */
 import { chromium, webkit, type Page } from 'playwright-core';
 import assert from 'node:assert/strict';
-import { above, action, middle, observe, pieces, reveal, tap } from './belt-foundry-input';
+import { enterAmount, above, action, middle, observe, pieces, reveal, tap } from './belt-foundry-input';
 import { launch, mode, site, shot } from './belt-foundry-play';
 import { fingers, wait } from './belt-foundry-touch';
 import { viewport } from './belt-foundry-viewport';
@@ -176,7 +176,7 @@ async function play(p: Page, name: string, [width, height, edge]: number[]) {
   await twice('resources', async () => (await p.locator('.inventory .detail').innerText()).replace(/\d+/g, ''));
   await tap(p, 'exchange:steel');
   await tap(p, 'side:buy');
-  await p.locator('[name=qty]').fill('12');
+  await enterAmount(p, 'qty', '12');
   await p.locator('[name=qty]').focus();
   await twice('market', async () => [await p.locator('[name=qty]').inputValue(), await p.locator('.detail h3').innerText()]);
   await tap(p, 'leaveMarket');

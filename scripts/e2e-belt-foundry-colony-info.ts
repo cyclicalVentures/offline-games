@@ -111,8 +111,8 @@ try {
     const id = i ? ship : await p.evaluate(() => window.beltTable.ship);
     const s = v.ships[id];
     assert(s.own && s.near.station !== station);
-    await openTransfer(p, id, 'station:' + station);
-    await tap(p, 'manifest:colony');
+    await tap(p, 'resources');
+    await tap(p, 'floor:colony');
     const panel = p.locator('.manifest-pane');
     assert.match(await panel.innerText(), /Base fares/);
     assert.match(await panel.innerText(), /waiting/);

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
 import { flaws, viewport } from './belt-foundry-viewport';
 import { launch, shot, site, solo } from './belt-foundry-play';
-import { choose, action, observe, tap } from './belt-foundry-input';
+import { enterAmount, choose, action, observe, tap } from './belt-foundry-input';
 import { CELL, GOOD_INFO, goodsIn, type Good } from '../src/games/belt-foundry/shared';
 
 const engine = process.argv.includes('--webkit') ? webkit : chromium;
@@ -59,7 +59,7 @@ try {
   for (const g of ['copper', 'silica', 'ice', 'carbon'] as const) {
     await key('good:' + g);
     await key('side:buy');
-    await p.locator('[name=qty]').fill('2');
+    await enterAmount(p, 'qty', '2');
     await key('submit');
     await p.waitForFunction((g) => window.watchBelt.view.me.depot.stations[0].stock[g] === 2, g, { timeout: 90000 });
     await key('market:book');
@@ -182,7 +182,7 @@ try {
     // An order that was begun waits while the player looks something up.
     await key('exchange:control');
     await key('side:buy');
-    await p.locator('[name=qty]').fill('3');
+    await enterAmount(p, 'qty', '3');
     for (const [kind, fields] of [
       ['limit', ['price']],
       ['stop', ['budget', 'trigger']],
@@ -205,7 +205,7 @@ try {
     await key('resource:iron');
     await key('exchange:iron');
     await key('side:buy');
-    await p.locator('[name=qty]').fill('2');
+    await enterAmount(p, 'qty', '2');
     await key('submit');
     await p.waitForFunction((n) => (window.watchBelt.view.me.depot.stations[0].stock.iron ?? 0) === n, (before.depot.stations[0].stock.iron ?? 0) + 2, { timeout: 90000 });
     await key('floor:inventory');

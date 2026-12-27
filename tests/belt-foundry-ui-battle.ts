@@ -49,7 +49,8 @@ export const target = (shielded: boolean): readonly Placed[] => [
 
 export async function saveBattle({ shielded = false, guns, far = 27, health = 100 }: { shielded?: boolean; guns?: ModuleType[]; far?: number; health?: number } = {}) {
   for (const design of [armed(guns), target(shielded)]) {
-    const { issues } = inspect(design);
+    // Installed rooms of a saved hull retain their legacy 3×2 storage.
+    const { issues } = inspect(design.map((room, id) => ({ ...room, id })));
     if (issues.length) throw Error('No good ship: ' + JSON.stringify(issues));
   }
   const store = new BrowserStore();

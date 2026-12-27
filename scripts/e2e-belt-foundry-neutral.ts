@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { chromium, webkit, type Page } from 'playwright-core';
-import { action, observe, tap } from './belt-foundry-input';
+import { enterAmount, action, observe, tap } from './belt-foundry-input';
 import { quote } from '../src/games/belt-foundry/shared';
 import { launch, shot, site, solo } from './belt-foundry-play';
 
@@ -59,7 +59,7 @@ for (const [width, height] of [[844, 390], [568, 320]]) {
     if (width <= 765 && (await action(p, 'list').count())) await key('list');
     await key('good:iron');
     await key('side:buy');
-    await p.locator('[name=qty]').fill(String(n));
+    await enterAmount(p, 'qty', String(n));
     await action(p, 'fetch:' + to).scrollIntoViewIfNeeded();
     await key('fetch:' + to);
     const said = await text('.delivery');
