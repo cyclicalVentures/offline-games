@@ -17,6 +17,8 @@ vi.setConfig({ testTimeout: 30_000 });
 
 const WEST = 0, EAST = 2;
 const nth = (hull: Hull, type: Part['type'], n = 0) => hull.parts.filter((p) => p.type === type)[n];
+/** Everything wrong with a design. These ships have storage rooms of 3 by 2, which saved ships keep and nobody builds any more. */
+const faults = (modules: readonly Placed[]) => inspect(modules).issues.filter((i) => !(i.code === 'oldRoom' && modules[i.at!].type === 'storage'));
 const lockOf = (hull: Hull, side: 'west' | 'east') => hull.parts.find((p) => p.type === 'airlock' && p.x < 0 === (side === 'west'))!;
 
 function scene(modules: readonly Placed[] = SHIP, goods: [room: number, good: Good, n: number][] = []) {
@@ -83,7 +85,7 @@ describe('a way inside, however long', () => {
     at('storage', -6, -16), at('storage', 4, -16), at('airlock', -2, -16), at('airlock', 2, -16, 2),
   ];
   it('is taken although the way outside is much shorter', () => {
-    expect(inspect(HORSESHOE).issues).toEqual([]);
+    expect(faults(HORSESHOE)).toEqual([]);
     const all = scene(HORSESHOE, [[0, 'copper', 60]]);
     const { state, hull } = all;
     const [from, to] = [nth(hull, 'storage', 0), nth(hull, 'storage', 1)];
@@ -171,7 +173,7 @@ describe('a ship in two pieces with an airlock in each', () => {
   });
   it('takes energy from a reactor down the corridor before a battery room across the gap', () => {
     const modules = [...SHIP, at('batteryRoom', 4, 1)];
-    expect(inspect(modules).issues).toEqual([]);
+    expect(faults(modules)).toEqual([]);
     const all = cut([], modules);
     const { s, state, hull } = all;
     const battery = nth(hull, 'batteryRoom'),
@@ -233,7 +235,7 @@ describe('no way across', () => {
   it('to the seat of the pilot while the ship drifts fast, but soon after, because it slows down by itself', () => {
     const { command, others } = { command: SHIP.find((m) => m.type === 'command')!, others: SHIP.filter((m) => m.type !== 'command') };
     const modules = [...others, { ...command, x: 5, y: 1 }];
-    expect(inspect(modules).issues).toEqual([]);
+    expect(faults(modules)).toEqual([]);
     const all = scene(modules);
     const { s, state, hull } = all;
     s.until(() => piloted(state, hull), 300);
@@ -359,10 +361,13 @@ describe('two ships', () => {
 });
 
 it('the builder says how bots get to a part without a corridor', () => {
-  const codes = (modules: Placed[]) => new Set(inspect(modules).issues.map((i) => i.code));
+  const codes = (modules: Placed[]) => new Set(faults(modules).map((i) => i.code));
   const gap = SHIP.filter((m) => !(m.type === 'corridor' && m.x === 0));
   expect(codes(gap)).toEqual(new Set(['byAirlock']));
-  expect(inspect(gap).buildable).toBe(true);
+  // With storage rooms of today it can be built like that.
+  const today = gap.map((m) => (m.type === 'storage' ? { ...m, type: 'smallStorage' as const } : m));
+  expect(codes(today)).toEqual(new Set(['byAirlock']));
+  expect(inspect(today).buildable).toBe(true);
   expect(hallwaysOf(gap).map((h) => [h.main, h.outside])).toEqual([[true, false], [false, true]]);
   expect(codes(gap.filter((m) => !(m.type === 'airlock' && m.x > 0)))).toEqual(new Set(['cutOff']));
 });

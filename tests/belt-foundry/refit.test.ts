@@ -3,7 +3,7 @@ import { inventory } from '../../src/games/belt-foundry/core/audit';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
 import { partCentre } from '../../src/games/belt-foundry/core/hull';
 import type { Hull } from '../../src/games/belt-foundry/core/state';
-import { CELL, } from '../../src/games/belt-foundry/shared';
+import { CELL, MODULES } from '../../src/games/belt-foundry/shared';
 import { renew } from '../../src/games/belt-foundry/ui/plan';
 import { Scene, at, g, UNARMED } from './scene';
 
@@ -55,7 +55,7 @@ describe('changing a ship', () => {
   it('moves a room for free and keeps everything in it', () => {
     const scene = new Scene();
     const hull = scene.hull();
-    const store = scene.part(hull, 'storage');
+    const store = scene.part(hull, 'smallStorage');
     scene.ok({ type: 'setStorage', ship: hull.id, module: store.id, allow: ['steel', 'wire', 'polymer', 'wafer'] });
     scene.ok({ type: 'setPriority', ship: hull.id, module: store.id, priority: 'high' });
     const [before, all] = [structuredClone(store), inventory(scene.state)];
@@ -72,14 +72,15 @@ describe('changing a ship', () => {
     const scene = new Scene();
     const hull = scene.hull();
     scene.strip(hull);
-    scene.give(hull, { iron: 220, steel: 4 });
-    // The full room goes. Nothing else can hold any of it.
-    const store = scene.part(hull, 'storage');
+    const [store, other] = [scene.part(hull, 'smallStorage'), scene.part(hull, 'smallStorage', 1)];
+    other.allow = [];
+    scene.give(hull, { iron: 140, steel: 4 });
+    // The full room goes. Nothing else can hold any of it, because the second room takes nothing.
     const { steel } = { steel: inventory(scene.state)[g('steel')] };
     expect(scene.refit(hull, (d) => d.filter((m) => m.id !== store.id))).toMatchObject({ ok: true });
-    expect(floating(scene, 'iron')).toBe(220);
-    // Its own twelve steel and the four inside.
-    expect(floating(scene, 'steel')).toBe(16);
+    expect(floating(scene, 'iron')).toBe(140);
+    // Its own eight steel and the four inside.
+    expect(floating(scene, 'steel')).toBe(12);
     expect(inventory(scene.state)[g('steel')]).toBe(steel);
     scene.check();
   });
@@ -88,7 +89,7 @@ describe('changing a ship', () => {
     const scene = new Scene();
     const hull = scene.hull();
     scene.strip(hull);
-    const store = hit(scene, hull, 'storage', 30);
+    const store = hit(scene, hull, 'smallStorage', 30);
     const shift = () => scene.refit(hull, (d) => d.map((m) => (m.id === store.id ? { ...m, x: -5, y: 3 } : m)));
     expect(shift()).toMatchObject({ ok: false, code: 'damagedMove', module: store.id });
     // Leaving it where it is while something else changes is fine.
@@ -96,7 +97,7 @@ describe('changing a ship', () => {
     expect(scene.add(hull, at('corridor', -5, 3))).toMatchObject({ ok: true });
     scene.ok({ type: 'setCollect', ship: hull.id, on: false });
     scene.give(hull, { steel: 10 });
-    scene.until(() => store.hp === 200, 900);
+    scene.until(() => store.hp === MODULES.smallStorage.integrity, 900);
     const back = scene.refit(hull, (d) => d.map((m) => (m.id === store.id ? { ...m, x: -5, y: 4 } : m)));
     expect(back).toMatchObject({ ok: true });
   });
@@ -149,7 +150,7 @@ describe('changing a ship', () => {
     const hull = scene.hull();
     scene.run(150);
     const quarters = scene.part(hull, 'quarters');
-    const store = scene.part(hull, 'storage');
+    const store = scene.part(hull, 'smallStorage');
     // Quarters and storage swap places while bots walk about.
     const answer = scene.refit(hull, (d) =>
       d.map((m) =>
