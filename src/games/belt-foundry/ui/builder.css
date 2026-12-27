@@ -375,6 +375,10 @@
   .bf .console .drydock :is(header, footer) button {
     padding-inline: 6px;
   }
+  .bf .drydock header [data-do='leaveGrid'] span,
+  .bf .drydock header [data-do='materials']:not([title]) svg {
+    display: none;
+  }
   .bf .console .partrow [data-part] img {
     width: 30px;
     height: 30px;

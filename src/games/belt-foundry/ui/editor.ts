@@ -712,14 +712,15 @@ export class Editor {
     const chosen = this.chosen.size;
     const rooms = this.mode === 'colony' && accommodation(this.pieces);
     const advice = rooms ? rooms.beds + ' berths · Air for ' + rooms.air : '';
+    const subtitle = pending ? 'Preview only' : home && !unsaved ? 'Saved on this phone' : plan.saved || advice || (home ? 'Not saved yet' : 'Drag parts to the grid');
     paint(
       this.el.querySelector('header')!,
       `${tool('fold', this.folded ? 'Show parts' : 'Hide parts', 'layers')}
       <button type="button" data-do="paths" aria-pressed="${pathsOn()}" aria-label="Bot paths" title="Bot paths">${icon('paths')}</button>
       ${tool('connect', 'Connect corridors', 'connect', pending ? 'active' : '')}
       <button type="button" data-do="coverage" aria-pressed="${coverageOn()}" aria-label="Ranges and sight" title="Ranges and sight">${icon('coverage')}</button>
-      <div class="grow cut"><b>${view && !this.ship ? 'Ship lost · ' + esc(plan.name) : this.kind === 'refit' ? 'Edit Ship · ' + esc(this.ship!.name) : home ? esc(plan.name) : this.kind === 'ship' ? 'New ship' : 'New station'}</b><small class="${rooms && rooms.air < rooms.beds ? 'gold' : ''}">${esc(home && !unsaved ? 'Saved on this phone' : plan.saved || advice || (home ? 'Not saved yet' : 'Drag parts to the grid'))}</small></div>
-      ${button('materials', missing ? missing + ' missing' : 'Parts', 'cargo', missing ? 'warn' : '', !!pending)}
+      <div class="grow cut"><b>${view && !this.ship ? 'Ship lost · ' + esc(plan.name) : this.kind === 'refit' ? 'Edit Ship · ' + esc(this.ship!.name) : home ? esc(plan.name) : this.kind === 'ship' ? 'New ship' : 'New station'}</b><small class="cut${!pending && rooms && rooms.air < rooms.beds ? ' gold' : ''}">${esc(subtitle)}</small></div>
+      ${pending ? tool('materials', 'Draft parts', 'cargo', '', true) : button('materials', missing ? missing + ' missing' : 'Parts', 'cargo', missing ? 'warn' : '')}
       ${this.practice ? '' : tool('designs', home ? 'Name and blueprints' : 'My blueprints', 'design', '', !!pending)}
       ${this.ship && !this.ship.still && this.kind === 'refit' ? button('stop', 'Stop', 'pause', 'danger') : ''}${button('leaveGrid', 'Back', 'back')}${
         home

@@ -1653,7 +1653,7 @@ export class Bridge {
       ${session.link.problem ? '<p class="coral">' + esc(session.link.problem) + '</p>' : ''}
       ${link === 'lost' || link === 'reconnecting' || link === 'unpaired' ? button('pair', 'Pair again', 'link') : ''}
       ${reliefTime(v) ? '<p>Replacement ship due in your starting zone in ' + reliefTime(v) + '.</p>' : ''}
-      ${v.colony ? button('race', 'Colony guide', 'clock') : button('race', 'How to win', 'project')}${button('alerts', 'Alerts', 'bell')}
+      ${v.colony ? button('race', 'Leaderboard & guide', 'clock') : button('race', 'How to win', 'project')}${button('alerts', 'Alerts', 'bell')}
       ${!result && !v.practice ? `${button('draw', me.offersDraw ? 'Withdraw draw' : 'Offer draw')}${button('concede', 'Concede', 'clear', 'danger')}` : ''}
       ${button('save', 'Save now', 'save')}<small>${displayTime(v.tick)} played · saved at ${displayTime(session.savedTick)}</small>
       ${session.pending.map((e) => '<small>#' + e.seq + ' · ' + words(e.command.type) + ' · Awaiting host</small>').join('')}`,

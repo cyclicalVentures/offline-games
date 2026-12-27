@@ -21,7 +21,7 @@ a clock nor opens a second game.
 | Where | Player actions and checks |
 | --- | --- |
 | New match | Choose `mode:colony` and `minutes:30`, `minutes:40` or `minutes:50`. A paired guest sees the host’s choice. |
-| Map | The clock opens `race`, the introductory guide. `passengers` appears only with a berth. Tap a person or choose `person:<id>` for details. |
+| Map | The clock and Leaderboard & guide open `race`. Public `colony.scores` gives cash in cents including reserved credits. Only the owner sees the hold. `passengers` appears only with a berth. Tap a person or choose `person:<id>` for details. |
 | Resources | `floor:transfer` and the ship’s `transfer` open the same page. Pick `transferShip`, `transferWith` and `transferGood` with the existing game picker. |
 | Orders | `floor:colony` opens the remote overview from Resources. `manifest:goods` and `manifest:passengers` choose the transfer tab. `sendTransfer` checks current range, stock, fares and selection. |
 | Storage | In either mode, open `category:Storage` for the rooms from `buildableIn(mode)`. On an installed room, `first` sends `setFirst`. An idle lift has no queue projection. The room definition still supplies all five levels. |

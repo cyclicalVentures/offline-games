@@ -149,6 +149,7 @@ async function board(p: Page) {
     };
   });
   assert.deepEqual(data.leaks, []);
+  for (const corp of Object.values(data.corps)) assert(!('cashHeld' in corp || 'stock' in corp || 'account' in corp));
   assert.equal(data.rows.length, 4);
   assert.deepEqual(Object.keys(data.scores), ['0','1','2','3']);
   assert.equal(data.scores[data.seat], data.cash);
@@ -211,7 +212,12 @@ async function live() {
   await tap(guest, 'build');
   assert.deepEqual(plain(await pieces(guest)), plain(expected), 'guest draft after reconnect');
   await tap(guest, 'leaveGrid');
-  await both(async p => { await tap(p, 'race'); await board(p); });
+  await both(async p => {
+    await tap(p, 'menu');
+    assert.match(await action(p, 'race', '.sheet').innerText(), /Leaderboard/);
+    await tap(p, 'race', '.sheet');
+    await board(p);
+  });
   console.log('Guest reconnect retained approved corridors and live scores');
   for (let i = 0; i < 10 && !await host.evaluate(() => window.beltTable.view.result); i++) {
     await host.evaluate(() => window.beltTable.skip(200));
@@ -259,6 +265,12 @@ async function offline(p: Page) {
   const expected = await verifyPending(p);
   assert.equal(expected.length, 7, 'four new tiles between the two hallway sections');
   await snap(p, 'bot-only');
+  if (engine(p) === 'webkit') {
+    await viewport(p, undefined, 568, 320, 0);
+    await buttons(p);
+    await snap(p, 'narrow');
+    await viewport(p, undefined, 844, 390, 47);
+  }
   await p.keyboard.press('Escape');
   assert.equal(await action(p, 'applyCorridors').count(), 0);
   assert(await action(p, 'apply').isDisabled());
