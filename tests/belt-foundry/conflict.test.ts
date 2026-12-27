@@ -171,7 +171,7 @@ describe('a rival that meets somebody', () => {
     scene.run(20);
     const since = mind().errand.since;
     // What `runQuasar` does to the module it meets.
-    hurt(state, a, a.parts.find((p) => p.type === 'storage')!, BOLT.damage, { x: a.x, y: a.y });
+    hurt(state, a, a.parts.find((p) => p.type === 'largeStorage')!, BOLT.damage, { x: a.x, y: a.y });
     scene.run(60);
     expect(mind().fled).toBeLessThanOrEqual(0);
     expect(mind().errand).toEqual({ kind: 'mine', target: rock.id, since });

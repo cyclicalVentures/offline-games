@@ -2,7 +2,6 @@ import {
   CELL,
   GOODS,
   MODULES,
-  STARTER,
   TURN,
   cosine,
   distance,
@@ -19,21 +18,22 @@ import {
 } from '../../../shared';
 import { far, homeward, isSafe, type Mind, type Survey } from './survey';
 import { unseen } from './travel';
+import { across, down, put } from './growth';
 import { AMMO, FEUD, healthOf, progress } from './war';
 
 /**
- * A rival's second ship: the one everybody starts with, plus a gun and a shield.
+ * A rival's second ship: the one everybody started with up to 0.21.0, plus a gun and a shield.
  * It keeps the drill, so that it can go on as the main ship if that is lost. Nothing is in the
  * way of what the main ship builds later.
  */
 export const GUARD: Blueprint = {
   name: 'Warden',
   modules: [
-    ...STARTER.modules,
-    { type: 'corridor', x: -5, y: 3, rot: 0 },
-    { type: 'corridor', x: -5, y: 4, rot: 0 },
-    { type: 'cannon', x: -7, y: 4, rot: 2 },
-    { type: 'shield', x: -6, y: 0, rot: 0 },
+    ...across(0, -5, 1), ...down(-5, -2, -1), ...down(-5, 1, 4), put('corridor', 1, -1),
+    put('thruster', -7, -2, 2), put('thruster', -7, 2, 2),
+    put('quarters', -4, -2), put('command', -1, -2), put('reactor', -4, 1), put('smallStorage', -2, 1),
+    put('airlock', 1, 1, 1), put('drill', 2, -1), put('beam', 1, -2), put('cannon', -7, 4, 2), put('shield', -6, 0),
+    put('wedge', 2, 1), put('wedge', -6, -1, 2), put('wedge', -6, 1, 2),
   ],
 };
 /** Strength of all its modules together when it is new. */

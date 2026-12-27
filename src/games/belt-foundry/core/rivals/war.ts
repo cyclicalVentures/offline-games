@@ -18,7 +18,7 @@ import {
 } from '../../shared';
 import { foresee, type Forecast, type Look } from './foresee';
 import { far, homeward, type Survey } from './survey';
-import { LOOT, RISKS, aboard, oreOfGood, raid } from './worth';
+import { LOOT, RISKS, aboard, holds, oreOfGood, raid } from './worth';
 
 /** The fight a rival picked. */
 export interface War {
@@ -146,7 +146,11 @@ function spoils({ why, rooms }: War, { modules }: RivalShipView, project: boolea
   const list = Object.entries(modules).map(([id, m]) => ({ id: Number(id), ...m }));
   const working = (test: (m: (typeof list)[0]) => unknown) => list.find((m) => m.health >= WORKS && test(m))?.id ?? null;
   if (why === 'ore') return working((m) => defOf(m.type).drill);
-  if (why === 'raid') return rooms - list.filter((m) => m.type === 'storage').length < LOOT ? working((m) => m.type === 'storage') : null;
+  if (why === 'raid') {
+    const left = list.filter(holds);
+    const most = Math.max(...left.filter((m) => m.health >= WORKS).map(holds));
+    return rooms - left.length < LOOT ? working((m) => holds(m) === most) : null;
+  }
   const parts = list.filter((m) => isProject(m.type)).sort((a, b) => a.health - b.health || a.id - b.id);
   if (why === 'lead' && project) return null;
   return (why === 'lead' ? parts[0]?.id : undefined) ?? working((m) => m.type === 'command');
@@ -217,7 +221,7 @@ export function war(s: Survey): Command[] {
 type Fighter = NonNullable<Survey['guard']>;
 /** After a raid: what there may be left in the rooms that still stand, by what fell out of the others. */
 function count({ view, mind }: Survey, { rooms, hold = 0 }: War, target: RivalShipView) {
-  const now = Object.values(target.modules).filter((m) => m.type === 'storage').length;
+  const now = Object.values(target.modules).filter(holds).length;
   if (now >= rooms) return;
   const out = Object.values(view.piles).reduce((n, p) => (far(p, target) < SPREAD ? n + p.n * oreOfGood(p.good) : n), 0);
   // Some of that may be aboard already, so it takes no less than half of what it thought at first.
@@ -301,7 +305,7 @@ function start(s: Survey, fighter: Fighter): Command[] {
       looks: 0,
       bad: 0,
       foes: 0,
-      rooms: Object.values(view.ships[target]?.modules ?? {}).filter((m) => m.type === 'storage').length,
+      rooms: Object.values(view.ships[target]?.modules ?? {}).filter(holds).length,
       hold: aim && !aim.own ? Math.round(aboard(s, target, aim)) : 0,
     };
     // The rock it was at is still good afterwards.
@@ -336,7 +340,7 @@ function start(s: Survey, fighter: Fighter): Command[] {
       const dug = digs(them);
       if (dug) reasons.push({ why: 'ore', least: dug === 'scarce' ? LEAST.scarce : LEAST.ore, worth: 1 });
     }
-    const robs = can && strong && Object.values(them.modules).some((m) => m.type === 'storage');
+    const robs = can && strong && Object.values(them.modules).some(holds);
     if (!reasons.length && !robs) continue;
     const guess = outlook(s, them, fighter.ship);
     const { score } = guess;
