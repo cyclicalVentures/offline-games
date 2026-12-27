@@ -200,7 +200,7 @@ describe('the ship that everybody starts with', () => {
     expect(push[2]).toBeGreaterThan(h.astern * 0.95);
     // A turn on the spot uses only the powered command module, without opposing jets.
     expect(h.turn).toBe(Math.round((def('command').gyro! * TURN) / (2 * Math.PI * h.inertia)));
-    expect(turnTime(TURN / 2, h.turn)).toBeLessThan(8);
+    expect(turnTime(TURN / 2, h.turn)).toBeLessThan(6);
   });
 });
 
