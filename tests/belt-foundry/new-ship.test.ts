@@ -7,6 +7,7 @@ import { perform } from '../../src/games/belt-foundry/core/orders';
 import { GROWTH } from '../../src/games/belt-foundry/core/rivals/first/growth';
 import type { State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
+import { renew } from '../../src/games/belt-foundry/ui/plan';
 import { Scene, UNARMED, at } from './scene';
 
 const halls = (cells: [number, number][]) => cells.map(([x, y]) => at('corridor', x, y));
@@ -19,7 +20,8 @@ const BOW: Placed[] = [
   at('thruster', 0, 6, 2),
   at('quarters', 3, 1),
   at('command', 6, 1),
-  at('storage', 3, 4),
+  at('smallStorage', 3, 4),
+  ...halls([[5, 4], [5, 5]]),
   at('reactor', 6, 4),
   at('airlock', 9, 4),
   at('cannon', 9, 1),
@@ -27,7 +29,7 @@ const BOW: Placed[] = [
   at('shield', 9, 3),
   at('drill', 9, 5),
 ];
-const BLUEPRINTS = { bow: BOW, 'first ship': UNARMED.modules } as const;
+const BLUEPRINTS = { bow: BOW, 'first ship': renew(UNARMED.modules) } as const;
 /** The first ship with one more storage room. Its ten bots bring the parts one after the other, so gaps stay open for long. */
 const yardOf = [...UNARMED.modules, ...GROWTH.find((s) => s.name === 'more storage')!.modules];
 function yard(cargo: Stock) {
@@ -70,7 +72,7 @@ describe('a new ship beside one that has everything for it', () => {
   it('goes on when its bots are shut in, as in matches saved before', () => {
     // What stood when bots of its own moved in: no way from the quarters to the airlock.
     const { state, fresh } = lay(BOW, 36);
-    const early = ['command', 'quarters', 'reactor', 'storage', 'airlock'];
+    const early = ['command', 'quarters', 'reactor', 'smallStorage', 'airlock'];
     expect(build(state, () => fresh.parts.some((p) => p.type === 'quarters'))).toBe(true);
     expect(fresh.parts.every((p) => early.includes(p.type) || p.type === 'corridor')).toBe(true);
     const saved = JSON.parse(JSON.stringify(state)) as State;

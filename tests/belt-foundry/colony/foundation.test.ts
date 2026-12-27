@@ -73,8 +73,8 @@ describe('two games', () => {
     expect(strangersIn('colony', [{ type: 'corridor' }, { type: 'storage' }, { type: 'storage' }])).toEqual(['storage']);
     const state = colonyMatch();
     const [hull] = state.hulls;
-    const modules = [...hull.parts.map(({ id, type, x, y, rot }) => ({ id, type, x, y, rot })), { id: null, type: 'storage' as const, x: 3, y: 3, rot: 0 as const }];
-    expect(perform(state, 0, { type: 'refit', ship: hull.id, modules })).toMatchObject({ ok: false, code: 'notInMode' });
+    const modules = [...hull.parts.map(({ id, type, x, y, rot }) => ({ id, type, x, y, rot })), { id: null, type: 'corridor' as const, x: -5, y: 3, rot: 0 as const }, { id: null, type: 'storage' as const, x: -4, y: 3, rot: 0 as const }];
+    expect(perform(state, 0, { type: 'refit', ship: hull.id, modules })).toMatchObject({ ok: false, code: 'badLayout', layout: 'oldRoom' });
   });
 });
 

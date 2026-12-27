@@ -3,7 +3,7 @@ import { problems } from '../../../src/games/belt-foundry/core/audit';
 import { bag, indexOf, pour } from '../../../src/games/belt-foundry/core/bag';
 import { claimsOf, freeAboard } from '../../../src/games/belt-foundry/core/claims';
 import { cargoOf } from '../../../src/games/belt-foundry/core/hull';
-import { lineAt } from '../../../src/games/belt-foundry/core/colony/storing';
+import { lineAt } from '../../../src/games/belt-foundry/core/storing';
 import { footing } from '../../../src/games/belt-foundry/core/moves';
 import { perform } from '../../../src/games/belt-foundry/core/orders';
 import { viewFor } from '../../../src/games/belt-foundry/core/seat';

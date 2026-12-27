@@ -16,7 +16,7 @@ const ship = (...more: Placed[]): Placed[] => [
   at('command', 0, -2),
   at('reactor', 2, -2),
   at('quarters', 0, 1),
-  at('storage', 3, 1),
+  at('smallStorage', 3, 1),
   at('radar', 13, -1),
   at('radar', 14, -1),
   at('radar', 15, -1),
