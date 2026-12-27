@@ -12,7 +12,7 @@ import type { State } from '../src/games/belt-foundry/core/state';
 import { action, choose, tap } from './belt-foundry-input';
 import { comeBack, phones } from './belt-foundry-party';
 import { shot, site } from './belt-foundry-play';
-import { PEOPLE, beginWith, engines, openTransfer, tripMatch } from './belt-foundry-trip';
+import { PEOPLE, beginWith, checkEstimate, checkPayment, engines, openTransfer, tripMatch } from './belt-foundry-trip';
 
 const pair = engines();
 const engine = pair.join('-');
@@ -114,16 +114,17 @@ try {
   await transfer(station);
   await tap(guest, 'selectAboard');
   await action(guest, 'sendTransfer').waitFor();
-  const offer = Number(/Estimated payout · ([\d,.]+)/.exec(await guest.locator('.transfer-floor').innerText())?.[1].replaceAll(',', ''));
+  const offer = await checkEstimate(guest, ship);
+  const ready = await count();
   await tap(guest, 'sendTransfer');
   const paid = await until('Everybody should get off', (s) => !s.people);
   const fares = (paid.cash - there.cash) / 100;
-  assert(Math.abs(fares - offer) <= offer * 0.1, `the screen said ${offer}, and ${fares} came`);
   await pictures('paid');
   const all = await count();
+  await checkPayment(host, ready, all, 1, paid.cash - there.cash);
   assert.equal((await private_(false)).cash, cash, 'the host earned nothing');
   assert.equal(all.colony!.people.tallies[1].delivered, PEOPLE);
-  good(`everybody got off, and the guest got ${fares.toFixed(0)} cr. The screen had said ${offer}`);
+  good(`everybody got off, and the guest got ${fares.toFixed(2)} cr. The screen had said ${offer}`);
   assert.deepEqual(errors, []);
   console.log('PASS', engine, 'the guest has the passengers');
 } catch (e) {

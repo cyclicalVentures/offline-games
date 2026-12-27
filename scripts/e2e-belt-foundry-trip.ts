@@ -14,7 +14,7 @@ import type { State } from '../src/games/belt-foundry/core/state';
 import { RULES } from '../src/games/belt-foundry/net/authority';
 import { action, choose, observe, tap } from './belt-foundry-input';
 import { launch, mode, shot, site } from './belt-foundry-play';
-import { PEOPLE, tripMatch } from './belt-foundry-trip';
+import { PEOPLE, checkEstimate, checkPayment, tripMatch } from './belt-foundry-trip';
 import { flaws, viewport } from './belt-foundry-viewport';
 
 assert.equal(mode, 'dev');
@@ -186,15 +186,14 @@ try {
   assert(there.fares.length, 'the colony offers fares');
   await transfer(p, colony, 'passengers');
   await tap(p, 'selectAboard');
-  const offer = Number(/Estimated payout · ([\d,.]+)/.exec(await words(p))?.[1].replaceAll(',', ''));
-  assert(offer > 0, await words(p));
+  const offer = await checkEstimate(p, ship);
   await look('deliver');
+  const ready = await count(p);
   await tap(p, 'sendTransfer');
   const paid = await until(p, 'Everybody should get off', (s) => !s.people);
   const fares = (paid.cash - there.cash) / 100;
-  assert(Math.abs(fares - offer) <= Math.max(PEOPLE, offer * 0.1), `the screen said ${offer}, and ${fares} came`);
-  await count(p);
-  good(`everybody got off, ${fares.toFixed(0)} cr came, the screen had said ${offer}`);
+  await checkPayment(p, ready, await count(p), 0, paid.cash - there.cash);
+  good(`everybody got off, ${fares.toFixed(2)} cr came, the screen had said ${offer}`);
 
   // Bots sell what the colony wants, and buy what only it has.
   await tap(p, 'manifest:goods');

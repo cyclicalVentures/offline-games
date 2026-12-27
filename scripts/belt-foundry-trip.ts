@@ -3,12 +3,13 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import type { Page } from 'playwright-core';
-import { CELL, MODULES, inspect, type ModuleType, type Placed } from '../src/games/belt-foundry/shared';
+import { CELL, CREDIT, MODULES, POINT, fareOf, inspect, type ModuleType, type Placed } from '../src/games/belt-foundry/shared';
 import { problems } from '../src/games/belt-foundry/core/audit';
 import { hurt } from '../src/games/belt-foundry/core/damage';
 import { hullOf, planOf } from '../src/games/belt-foundry/core/hull';
 import { perform } from '../src/games/belt-foundry/core/orders';
 import { peopleIn, peopleOn } from '../src/games/belt-foundry/core/colony/folk';
+import { fareAfter } from '../src/games/belt-foundry/core/colony/economy/offers';
 import type { State } from '../src/games/belt-foundry/core/state';
 import { step } from '../src/games/belt-foundry/core/step';
 import { endow } from '../tests/belt-foundry/colony/economy-hands';
@@ -18,6 +19,60 @@ import { choose, tap as press } from './belt-foundry-input';
 import { NAMES, home, joinLobby, openBelt, tap, watch } from './belt-foundry-party';
 
 export const PEOPLE = 4;
+
+/** Read the quote and the four selected passengers together, before any of them get off. */
+export async function checkEstimate(page: Page, ship: number) {
+  const { quoted, people, tiers, tick } = await page.locator('.transfer-floor').evaluate((el, id) => {
+    const { tick, colony } = window.beltTable.view;
+    const quoted = Number(/Estimated payout · ([\d,.]+)/.exec(el.textContent ?? '')?.[1].replaceAll(',', ''));
+    const people = Object.values(colony!.people).filter((p) => p.ship === id && p.state === 'aboard');
+    return { quoted, people, tiers: colony!.town.quotes.fares, tick };
+  }, ship);
+  assert.equal(people.length, PEOPLE);
+  const prices = tiers.flatMap(([price, count]) => Array(count).fill(price) as number[]).slice(0, PEOPLE);
+  assert.equal(prices.length, PEOPLE);
+  const base = Math.floor(prices.reduce((a, b) => a + b, 0) / PEOPLE);
+  assert(quoted > 0);
+  assert.equal(Math.round(quoted * CREDIT), people.reduce((n, p) => n + fareOf(base, p.health * POINT, p.happiness * POINT), 0),
+    'the displayed estimate uses the published tiers and the current health and happiness');
+  console.log('Quote at tick', tick, 'base', base, 'cents, total', quoted, 'cr');
+  return quoted;
+}
+
+/** Reproduce the order at its recorded tick. Only people arriving together share a base fare.
+ * The first settlers can change the next price even before the next planning interval. */
+export async function checkPayment(host: Page, before: State, after: State, seat: number, received: number) {
+  const orders = await host.evaluate((seat) => window.beltTable.applied.filter((a) => a.seat === seat && a.ok && a.type === 'disembark'), seat);
+  assert.equal(orders.length, 1, 'one disembark order, also after reconnection');
+  const [{ command, tick }] = orders;
+  assert(tick >= before.tick && tick <= after.tick);
+  while (before.tick < tick) step(before);
+  assert(perform(before, seat, command).ok);
+  const { station, town, people } = before.colony!;
+  const waiting = people.list.filter((p) => p.owner === seat && p.errand?.do === 'leave');
+  assert.equal(waiting.length, PEOPLE);
+  let paid = 0;
+  while (before.tick < after.tick && waiting.length && !before.result) {
+    // The host increments its tick before it settles arrivals and then updates the town.
+    const here = { state: { ...before, tick: before.tick + 1 }, town, station };
+    const prices = waiting.map((_, i) => fareAfter(here, i));
+    step(before);
+    const batch = waiting.filter((p) => p.at.on === 'colony');
+    if (!batch.length) continue;
+    const base = Math.floor(prices.slice(0, batch.length).reduce((a, b) => a + b, 0) / batch.length);
+    for (const p of batch) {
+      paid += fareOf(base, p.health, p.happiness);
+      waiting.splice(waiting.indexOf(p), 1);
+    }
+    console.log('Arrived at tick', before.tick, 'people', batch.length, 'base', base, 'cents, paid so far', paid);
+  }
+  assert.equal(waiting.length, 0);
+  assert(paid > 0);
+  assert.equal(received, paid, 'every cent reached the player who delivered the passengers');
+  assert.equal(after.colony!.town.fares[seat], paid);
+  assert.equal(after.colony!.people.tallies[seat].fares, paid);
+  assert.equal(after.colony!.people.tallies[seat].delivered, PEOPLE);
+}
 const put = (type: ModuleType, x: number, y: number, rot: Placed['rot'] = 0): Placed => ({ type, x, y, rot });
 const row = (types: readonly ModuleType[], below: boolean) => {
   let x = 0;
@@ -59,13 +114,14 @@ export function tripMatch({ file, seats = 1, seat = 0 }: { file?: string; seats?
   if (file) writeFileSync(file, JSON.stringify(state));
   return state;
 }
-/** The guest's passenger ship was shot to pieces far from everything, with everybody aboard. The host has one of the same kind some
- * way off. `wreck` is where the people wait. The file is the one of the guest's trip. */
-export function rescueMatch(file?: string): { state: State; wreck: number; ship: number } {
-  const state = tripMatch({ file, seats: 2, seat: 1 });
+/** One passenger ship was destroyed with everybody aboard. The other player has a ship some way off.
+ * The default uses the guest trip file. A guest rescuer needs a separate file with the passengers on the host's ship. */
+export function rescueMatch(file?: string, rescuer: 0 | 1 = 0): { state: State; wreck: number; ship: number } {
+  const state = tripMatch({ file, seats: 2, seat: 1 - rescuer });
   const lost = state.hulls.find((h) => h.name === 'Express')!;
-  assert(perform(state, 1, { type: 'board', ship: lost.id, count: PEOPLE }).ok);
-  const helper = shipAt(state, 0, EXPRESS, { water: 40, wafer: 40 }, 0);
+  assert.equal(lost.owner, 1 - rescuer, 'use a separate trip file for the other pilot');
+  assert(perform(state, lost.owner, { type: 'board', ship: lost.id, count: PEOPLE }).ok);
+  const helper = shipAt(state, 0, EXPRESS, { water: 40, wafer: 40 }, rescuer);
   helper.name = 'Lifeboat';
   helper.y += 2 * planOf(helper).radius + 20 * CELL;
   serve(state, helper);
