@@ -35,7 +35,8 @@ export function newAttack(previous: View, v: View) {
 /** What became of a bot that was sent to a wreck, and what a freighter brought. */
 export function arrived(previous: View, v: View) {
   if (v.result || v.feed === previous.feed) return;
-  return Object.entries(v.feed).find(([id, n]) => !previous.feed[+id] && ['claimed', 'claimFailed', 'freightIn'].includes(n.code))?.[1];
+  return Object.entries(v.feed).find(([id, n]) => !previous.feed[+id] && ['claimed', 'claimFailed', 'freightIn', 'minutesLeft', 'extended', 'supplyLow',
+    'personDied', 'delivered', 'turnedBack', 'dealDone', 'rescued', 'boarded', 'quarrel'].includes(n.code))?.[1];
 }
 function title(n: Notice, v?: View) {
   const { code } = n;
@@ -52,6 +53,26 @@ function title(n: Notice, v?: View) {
       const ship = n.ship !== undefined && v?.ships[n.ship];
       return (ship && ship.own ? ship.name : 'Your ship') + ' hit by a quasar bolt';
     }
+    case 'boarded':
+      return 'Passengers aboard';
+    case 'delivered':
+      return 'Passengers delivered';
+    case 'turnedBack':
+      return 'Fare declined · Passengers returning to ship';
+    case 'rescued':
+      return 'Passengers rescued';
+    case 'personDied':
+      return 'Passenger lost';
+    case 'dealDone':
+      return 'Colony trade settled';
+    case 'quarrel':
+      return 'Passenger hurt in a fight · Check recreation';
+    case 'supplyLow':
+      return n.good ? 'Supply low' : 'Air running low · Check oxygen generators';
+    case 'minutesLeft':
+      return n.n + (n.n === 1 ? ' minute' : ' minutes') + ' left · Most cash wins';
+    case 'extended':
+      return 'Match extended by ' + n.n + ' minutes';
     case 'relief':
       return 'Replacement ship arrived in your starting zone';
     case 'blocked':
@@ -83,7 +104,7 @@ function title(n: Notice, v?: View) {
 export const noticeText = (n: Notice, v?: View) =>
   [
     title(n, v),
-    n.code === 'brokeOff' && n.n ? n.n + ' modules' : n.n,
+    n.code === 'minutesLeft' || n.code === 'extended' ? '' : n.code === 'brokeOff' && n.n ? n.n + ' modules' : n.n,
     n.good && GOOD_INFO[n.good].name,
     n.price && fmt(n.price / CREDIT) + ' cr',
   ]

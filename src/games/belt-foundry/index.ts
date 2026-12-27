@@ -8,6 +8,7 @@ import './ui/builder.css';
 import './ui/exchange.css';
 import './ui/outcome.css';
 import './ui/paths.css';
+import './ui/expedition/expedition.css';
 import { home, help } from './ui/home';
 import { button } from './ui/icons';
 import { installed, noteScreen } from '../../library/screen';

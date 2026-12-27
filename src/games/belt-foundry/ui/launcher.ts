@@ -1,4 +1,4 @@
-import { MAX_HUMANS, MAX_RIVALS, type BeltSession, type LobbySeat, type SaveSlot } from '../shared';
+import { MATCH_MINUTES, MAX_HUMANS, MAX_RIVALS, isGameMode, isMatchMinutes, type BeltSession, type LobbySeat, type SaveSlot } from '../shared';
 import { keepScreenAwake } from '../../../transport/wifi/awake';
 import { Bridge } from './bridge';
 import { button, esc, tool } from './icons';
@@ -22,6 +22,8 @@ const place = (s: LobbySeat) =>
 
 // The simulation stays off the title screen.
 const sessions = () => import('../net/index.ts');
+const modes = { warp: 'Warp Race', colony: 'Colony Expedition' };
+const lengths = Object.fromEntries(MATCH_MINUTES.map((n) => [n, n + ' min']));
 
 export class Launcher {
   private scope?: AbortController;
@@ -33,6 +35,7 @@ export class Launcher {
   private error = '';
   private seed = '';
   private restoredGuest = false;
+  private resuming = false;
   constructor(
     private el: HTMLElement,
     private name: string,
@@ -84,6 +87,7 @@ export class Launcher {
     this.error = '';
     this.launched = false;
     this.restoredGuest = mode === 'guest' && !!match;
+    this.resuming = !!match;
     try {
       this.window('<p>Opening…</p>');
 
@@ -111,7 +115,7 @@ export class Launcher {
       this.seed = String(seat.lobby.options.seed ?? '');
       if (practice) {
         // A repeatable lesson with the starter facing a nearby mixed ore face.
-        seat.configure({ practice: true, rivals: 0, seed: 1 });
+        seat.configure({ practice: true, mode: 'warp', rivals: 0, seed: 1 });
         seat.setReady(true);
         await seat.start();
         if (scope.signal.aborted) return;
@@ -135,12 +139,12 @@ export class Launcher {
       this.unsubscribe?.();
       this.unsubscribe = undefined;
       this.el.onclick = this.el.oninput = null;
-      new Bridge(this.el, scope.signal, () => void this.act('back'), session);
+      new Bridge(this.el, scope.signal, () => void this.act('back'), session, !this.resuming);
       return;
     }
     const { lobby: l, mode, link } = session;
     const mine = l.seats.find((s) => s.you);
-    const { rivals } = l.options;
+    const { rivals, mode: game, minutes } = l.options;
     const host = mode !== 'guest',
       solo = mode === 'solo';
     const paired = solo || link.state === 'connected';
@@ -169,10 +173,13 @@ export class Launcher {
               ? `Connected to ${nearby[0].name}. Waiting for them to ${this.restoredGuest ? 'open this match' : 'host'}.`
               : 'Pair with the host’s phone. Both need the same Wi-Fi or hotspot.';
     const options = host
-      ? `<div class="row">Rivals ${tabs('rivals', Object.fromEntries(Array.from({ length: MAX_RIVALS + 1 }, (_, i) => [i, String(i)])), String(rivals))}</div>
-      <label class="row">Map seed <input name="seed" inputmode="numeric" maxlength="10" placeholder="Random" value="${esc(this.seed)}"></label>`
+      ? `<div class="match-options stack"><div class="row">Mode ${tabs('mode', modes, game)}</div>
+      ${game === 'colony' ? `<div class="row">Time ${tabs('minutes', lengths, String(minutes))}</div>
+        <small class="mode-note">Most cash wins when time runs out.</small>` : ''}
+      <div class="row">Rivals ${tabs('rivals', Object.fromEntries(Array.from({ length: MAX_RIVALS + 1 }, (_, i) => [i, String(i)])), String(rivals))}</div>
+      <label class="row">Map seed <input name="seed" inputmode="numeric" maxlength="10" placeholder="Random" value="${esc(this.seed)}"></label></div>`
       : paired
-        ? `<span>Rivals · ${rivals}</span>`
+        ? `<span>${modes[game]}${game === 'colony' ? ' · ' + minutes + ' min' : ''} · ${rivals} rivals</span>`
         : '';
     const adding = host && !solo && free > nearby.length;
     // Why it cannot start yet, and who everybody waits for.
@@ -279,7 +286,12 @@ export class Launcher {
     this.busy = true;
     this.error = '';
     try {
-      if (key === 'rivals') s.configure({ rivals: Number(arg) });
+      if (s.mode !== 'guest') {
+        if (key === 'rivals') s.configure({ rivals: Number(arg) });
+        if (key === 'mode' && isGameMode(arg)) s.configure({ mode: arg });
+        const minutes = Number(arg);
+        if (key === 'minutes' && isMatchMinutes(minutes)) s.configure({ minutes });
+      }
       if (s.mode !== 'guest' && ['pair', 'ready', 'start'].includes(key)) {
         if (this.seed && !/^\d{1,10}$/.test(this.seed)) throw Error('Use digits for the map seed.');
         const seed = this.seed === '' ? null : Number(this.seed);

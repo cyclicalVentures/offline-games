@@ -28,7 +28,8 @@ import {
   isGood,
   targetsOn,
 } from '../shared';
-import { button, esc, fmt, icon, tool } from './icons';
+import { button, clock, esc, fmt, icon, tool } from './icons';
+import { guide, timeLeft } from './expedition/guide';
 import { coverageOn, switchCoverage } from './coverage';
 import { pathsKey, pathsOn, switchPaths } from './paths';
 import { skinFor } from './hull-skin';
@@ -174,11 +175,13 @@ export class Bridge {
     private signal: AbortSignal,
     readonly exit: () => void,
     readonly session: BeltSession,
+    fresh = false,
   ) {
     this.view = session.view!;
     const first = owned(this.view)[0];
     this.state = { ship: first?.id ?? -1, queue: false, follow: true };
     if (this.view.practice && first) this.mission = new Lesson(this.view, first.s);
+    if (fresh && this.view.colony && !this.view.result) this.panel = 'race';
     el.innerHTML = `<main class="console">
       <div class="sky-field"><canvas data-surface="map" aria-label="Belt. Drag to pan, pinch to zoom, tap to inspect." tabindex="0"></canvas></div><div class="view-field"></div>
       <div class="flight-ui"><header class="hud"></header><div class="tools"></div><div class="paths-key"></div><div class="stores"></div><div class="orders"></div></div>
@@ -424,6 +427,10 @@ export class Bridge {
       this.floor = '';
       this.page = 'overall';
       this.ended = true;
+    } else if (!v.result && this.ended) {
+      // Only a new host view can reopen the map after an extension.
+      this.ended = false;
+      this.page = '';
     }
     if (this.session.pause && !this.shownPause) {
       this.peeking = false;
@@ -915,7 +922,9 @@ export class Bridge {
       this.opened = false;
       this.enter('inventory');
     } else if (key === 'exchange') this.enterMarket(isGood(arg) ? arg : undefined);
-    else if (key === 'result') {
+    else if (key === 'extend' && session.mode !== 'guest' && v.seat === 0 && v.result?.reason === 'cash') {
+      send({ type: 'extend' });
+    } else if (key === 'result') {
       this.panel = '';
       this.page = 'overall';
     } else if (key === 'page' && isPage(arg)) this.page = arg;
@@ -1275,7 +1284,7 @@ export class Bridge {
         foot: button('exit', 'Save & exit', 'back'),
       };
     }
-    if (this.panel === 'race') return { title: 'Race to a warp drive', body: project(v) };
+    if (this.panel === 'race') return v.colony ? guide(v) : { title: 'Race to a warp drive', body: project(v) };
     if (this.panel === 'alerts')
       return {
         title: 'Alerts',
@@ -1533,7 +1542,8 @@ export class Bridge {
       ${s && (!v.practice || this.mission?.made) ? '<button class="new-ship" aria-label="New Ship" data-do="newShip">' + icon('plus') + '<span>New Ship</span></button>' : ''}
       <span class="grow"></span>
       ${button('resources', 'Resources', 'cargo', 'plain')}
-      ${button('race', n + '/3', 'project', this.mission?.points === 'race' ? 'plain shown' : 'plain')}${tool('alerts', count ? count + ' alerts' : 'Alerts', 'bell', count ? 'warn' : 'plain')}
+      ${v.colony ? button('race', clock(timeLeft(v)), 'clock', timeLeft(v) <= 60 ? 'warn' : 'plain deadline')
+        : button('race', n + '/3', 'project', this.mission?.points === 'race' ? 'plain shown' : 'plain')}${tool('alerts', count ? count + ' alerts' : 'Alerts', 'bell', count ? 'warn' : 'plain')}
       ${this.busy ? '<span class="link-state" role="img" aria-label="Sending"><i></i></span>' : ''}`;
   }
   private actions(s?: OwnShipView) {
@@ -1588,7 +1598,7 @@ export class Bridge {
     floor.hidden = !open;
     const end = this.query('.outcome');
     end.hidden = !this.page || !v.result;
-    if (this.page && v.result) paint(end, outcome(v, this.page));
+    if (this.page && v.result) paint(end, outcome(v, this.page, this.session.mode !== 'guest', this.busy));
     const coach = this.query('.practice');
     paint(coach, this.mission && s ? this.mission.html(v, s, editing) : '');
     this.query('.console').classList.toggle('training', !!this.mission);

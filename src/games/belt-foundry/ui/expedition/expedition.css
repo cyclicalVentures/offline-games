@@ -1,0 +1,50 @@
+.bf .expedition-guide {
+  padding-inline-start: 1.2em;
+  margin: 0;
+  color: var(--sub);
+  line-height: 1.38;
+  font-weight: 500;
+}
+.bf .expedition-guide li + li {
+  margin-block-start: 0.6em;
+}
+.bf .expedition-guide li::marker {
+  color: var(--gold);
+}
+.bf .expedition-guide b {
+  color: white;
+}
+.bf .console .hud .deadline {
+  color: var(--gold);
+}
+.bf .setup .match-options > .row {
+  min-height: 44px;
+}
+.bf .setup .match-options .tabs {
+  flex-basis: 72%;
+}
+.bf .setup .match-options input {
+  width: 72%;
+}
+.bf .setup .match-options {
+  gap: 6px;
+}
+.bf .setup .mode-note {
+  align-self: end;
+  width: 72%;
+}
+.bf .outcome .finish-cash {
+  color: var(--gold);
+  font: 600 var(--size-section) / 1.4 var(--mono);
+}
+@media (max-width: 760px) {
+  .bf .outcome header:has([data-do=extend]) {
+    gap: 4px;
+  }
+  .bf .outcome header:has([data-do=extend]) .bf-icon {
+    display: none;
+  }
+  .bf .outcome header:has([data-do=extend]) button {
+    padding-inline: 7px;
+  }
+}
