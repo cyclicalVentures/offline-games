@@ -196,7 +196,10 @@ export function refit(state: State, hull: Hull, design: readonly DesignPart[]): 
   for (const ghost of hull.ghosts)
     if (!listed.has(ghost.id)) {
       change = true;
-      takenApart(state, state.corps[hull.owner], ghost);
+      const corp = state.corps[hull.owner];
+      takenApart(state, corp, ghost);
+      // What was brought to it had left the holds. A warp race still leaves this out, so that it stays what it was to the bit.
+      if (state.colony) ghost.made.forEach((n, g) => countIn(corp, 'returned', g, n));
       giveBack(state, hull, ghost.made, partCentre(hull, ghost));
     }
   const added: number[] = [];
