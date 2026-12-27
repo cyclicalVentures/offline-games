@@ -200,7 +200,7 @@ function body(c: Pen, person: ColonistArt, time: number, tick: number) {
 }
 
 // A narrow filmstrip per moving passenger. A single shared writable image
-// makes WebKit copy the entire crowd on every new pose. Keep <= 10 MiB.
+// makes WebKit copy the entire crowd on every new pose. Keep <= 12 MiB.
 const strips = new Map<string, { pen: Pen; ready: number }>();
 let frames = 0;
 const rates: Partial<Record<ColonistArt['doing'], number>> = {
@@ -215,7 +215,7 @@ function stamp(c: Pen, person: ColonistArt, time: number, rate: number) {
   const key = [person.looks, person.doing, person.suit != null, !!person.carrying, person.at?.spot].join('/');
   let strip = strips.get(key);
   if (!strip) {
-    while (frames + count > 640 || strips.size >= 192) {
+    while (frames + count > 768 || strips.size >= 192) {
       const [old, entry] = strips.entries().next().value!;
       strips.delete(old);
       frames -= entry.pen.canvas.width / 64;

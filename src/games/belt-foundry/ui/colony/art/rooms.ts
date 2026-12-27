@@ -4,6 +4,9 @@ import { bathroom, cabin, cafeteria, recHall } from './habitat';
 
 const enamel = '#e8f5f2';
 export const fans = { oxygen: [100], bigOxygen: [74, 226] };
+// Keep the instrument panel clear of all five LIFT_SPOTS and a carried load.
+export const floorMeters = [260, 277, 294, 311, 328];
+export const queueLamps = [[218, 34], [235, 34], [218, 52], [235, 52]];
 
 function oxygen(p: Shop, advanced: boolean) {
   const w = advanced ? 300 : 200;
@@ -120,10 +123,11 @@ function storage(p: Shop, n: number, lift = false) {
   }
   for (let i = 0; i < 5; i++) {
     const y = 32 + i * 25;
-    p.rect(257, y, 86, 9, '#35516b', 2);
+    if (i) p.rect(257, y, 86, 9, '#35516b', 2);
     p.rect(364, y - 4, 15, 16, shadow, 3, 2);
-    p.rect(214, y - 3, 20, 14, navy, 2);
   }
+  for (const x of floorMeters) p.rect(x, 30, 12, 24, '#35516b', 2);
+  for (const [x, y] of queueLamps) p.dot(x, y, 7, shadow, 2);
   p.stripe(260, 17, 80, 8);
   p.stripe(260, 146, 80, 8);
 }
