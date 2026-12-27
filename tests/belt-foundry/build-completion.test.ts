@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { CELL, STARTER, addStock, inspect, coreBill, ghostBill, payloadHash, units, type Command, type OwnShipView, type GameMode, type Stock } from '../../src/games/belt-foundry/shared';
+import { CELL, STARTER, addStock, inspect, coreBill, ghostBill, repairBill, payloadHash, units, type Command, type OwnShipView, type GameMode, type Stock } from '../../src/games/belt-foundry/shared';
 import { problems, tallyProblems } from '../../src/games/belt-foundry/core/audit';
 import { bag, pour } from '../../src/games/belt-foundry/core/bag';
 import { stationBy } from '../../src/games/belt-foundry/core/claims';
+import { hurt } from '../../src/games/belt-foundry/core/damage';
+import { partCentre } from '../../src/games/belt-foundry/core/hull';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import { Authority } from '../../src/games/belt-foundry/net/authority';
 import { MemoryStore } from '../../src/games/belt-foundry/net/store';
-import { siteBill, outstanding } from '../../src/games/belt-foundry/ui/parts';
+import { Plan, intended } from '../../src/games/belt-foundry/ui/plan';
+import { siteBill, outstanding, budget } from '../../src/games/belt-foundry/ui/parts';
 import { ghostInfo, plannedRoom, status } from '../../src/games/belt-foundry/ui/inspection';
 import { at } from './scene';
 import { perform } from '../../src/games/belt-foundry/core/orders';
@@ -110,6 +113,61 @@ describe.each(['warp', 'colony'] as const)('%s construction', (mode) => {
     check(state);
   });
 
+  it('uses one depot share across the construction panel and both edit previews', () => {
+    const { state, ship } = yard(mode);
+    const second = shipAt(state, 0, STARTER.modules);
+    Object.assign(second, { x: ship.x, y: ship.y + 18 * CELL, heading: 0 });
+    expect(stationBy(state, second)).toBe(0);
+    for (const h of [ship, second]) expect(perform(state, 0, extend(h)).ok).toBe(true);
+    deliver(state, { steel: 3 });
+    const v = viewFor(state, 0);
+    const shares = [ship, second].map(({ id }) => {
+      const s = v.ships[id] as OwnShipView;
+      const edit = new Plan(v, id, 'refit', intended(s));
+      const { funds } = budget(v, id, edit);
+      expect(funds.near.steel ?? 0).toBe(Object.values(s.ghosts).reduce((n, g) => n + (g.supply?.available.steel ?? 0), 0));
+      return funds.near.steel ?? 0;
+    });
+    expect(shares[0] + shares[1]).toBe(3);
+    check(state);
+  });
+
+  it('subtracts parts promised to repairs without putting them into machine bins', () => {
+    const { state, ship } = yard(mode);
+    ship.collect = false;
+    const drill = ship.parts.find(p => p.type === 'drill')!;
+    hurt(state, ship, drill, 160, partCentre(ship, drill));
+    const bill = own(state, ship).modules[drill.id].lacks!;
+    expect(units(bill)).toBeGreaterThan(0);
+    deliver(state, bill);
+    for (let i = 0; i < 120 && !state.corps[0].bots.some(b => b.job?.task === 'repair' && b.n); i++) step(state);
+    const pending = own(state, ship);
+    const m = pending.modules[drill.id];
+    expect(units(m.repairing!)).toBeGreaterThan(0);
+    expect(units(repairBill(m)) + units(m.repairing!)).toBe(units(m.lacks!));
+    expect(outstanding(pending)).toEqual(repairBill(m));
+    for (let i = 0; i < 1200 && drill.hp < 200; i++) step(state);
+    expect(drill.hp).toBe(200);
+    expect(outstanding(own(state, ship))).toEqual({});
+    check(state);
+  });
+
+  it('waits out of range and resumes from shared stock when the ship returns', () => {
+    const { state, ship } = yard(mode);
+    const home = ship.x;
+    ship.x += 150 * CELL;
+    expect(perform(state, 0, extend(ship)).ok).toBe(true);
+    deliver(state, { steel: 12 });
+    for (let i = 0; i < 230; i++) step(state);
+    expect(ship.ghosts).toHaveLength(3);
+    expect(outstanding(own(state, ship))).toEqual({ steel: 12 });
+    expect(siteBill(viewFor(state, 0), ship.id, own(state, ship))).toContain('Bring 12');
+    ship.x = home;
+    for (let i = 0; i < 900 && ship.ghosts.length; i++) step(state);
+    expect(ship.ghosts).toHaveLength(0);
+    check(state);
+  });
+
   it('keeps the original builder hauling from its depot when the new crew cannot reach it', () => {
     const { state, ship } = yard(mode);
     const order = { type: 'buildShip' as const, near: ship.id, x: ship.x + 32 * CELL, y: ship.y, heading: 0, blueprint: STARTER };
@@ -131,12 +189,12 @@ describe.each(['warp', 'colony'] as const)('%s construction', (mode) => {
 });
 
 it('separates the next batch from what is loaded or in transit to the machine', () => {
-  const machine = {
-    type: 'fab1',
+  const machine: OwnShipView['modules'][number] = {
+    type: 'fab1', x: 0, y: 0, rot: 0, health: 100, on: true, priority: 'medium',
     status: { state: 'blocked', blockers: [{ code: 'noMaterial', good: 'iron', have: 2, need: 6, supply: 'coming' }] },
     input: { stock: { iron: 2 }, incoming: { iron: 3 }, want: { iron: 12 } },
-  } as const;
-  const text = status(structuredClone(machine) as unknown as OwnShipView['modules'][number]);
+  };
+  const text = status(machine);
   expect(text).toContain('2 iron ore loaded of 6');
   expect(text).toContain('3 on the way');
   expect(text).toContain('1 still needed');

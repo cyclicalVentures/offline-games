@@ -1,4 +1,4 @@
-import { ghostBill, repairBill, type BuildSupply, type OwnShipView, type Stock, type View } from '../shared';
+import { addStock, ghostBill, repairBill, type BuildSupply, type OwnShipView, type Stock, type View } from '../shared';
 import { bag, pour, toStock, type Bag } from './bag';
 import { atStation, freeAtDepot, open, queueOf, type Place, type Reserved } from './building';
 import { freeAboard, neighbours, stationBy, type Claims } from './claims';
@@ -84,5 +84,18 @@ export function constructionView(state: State, corp: Corp, claims: Claims, saved
     const share = need.map((n, g) => Math.min(n, owned[g]));
     pour(owned, share, -1);
     supply.owned = toStock(pour(share, bag(supply.available)));
+  }
+  // An edit replaces its own queue. Give the preview that queue's share
+  // plus the remainder, leaving other ships and active repairs accounted for.
+  if (jobs.length) for (const hull of hulls) {
+    const ship = ships[hull.id] as OwnShipView;
+    const left = pool(places(hull));
+    const available = toStock(left.map((n, g) => Math.min(n, owned[g])));
+    const all = toStock(owned);
+    for (const ghost of Object.values(ship.ghosts)) {
+      addStock(available, ghost.supply!.available);
+      addStock(all, ghost.supply!.owned);
+    }
+    ship.planSupply = { available, owned: all };
   }
 }

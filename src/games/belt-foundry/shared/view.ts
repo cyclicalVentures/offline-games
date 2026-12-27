@@ -224,6 +224,8 @@ export interface OwnShipView extends ShipBase {
   life?: LifeView;
   /** Free inputs in direct reach of this ship, including unlocked production output. */
   buildStock?: Stock;
+  /** Refitting can reuse this plan's allocation, but not the share forecast for other work. */
+  planSupply?: BuildSupply;
   /** Materials its ghosts and damaged modules still need, beyond what is free on board. */
   shortfall: Stock;
 }

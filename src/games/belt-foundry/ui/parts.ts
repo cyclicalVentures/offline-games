@@ -50,9 +50,11 @@ export const spend = ({ near, all }: Funds, cost: Stock, back: Stock = {}): Fund
  */
 export function budget(view: View, id: number, plan: Plan): { funds: Funds; spare: Funds } {
   const s = view.ships[id];
+  const share = s?.own && s.planSupply;
+  const inputs = share ? { near: share.available, all: share.owned } : fundsOf(view, id);
   const funds = s?.own
-    ? spend(fundsOf(view, id), plan.kind === 'refit' ? {} : planned(s), recoverable(s, view.project, plan.change.remove))
-    : fundsOf(view, id);
+    ? spend(inputs, plan.kind === 'refit' ? {} : planned(s), recoverable(s, view.project, plan.change.remove))
+    : inputs;
   return { funds, spare: spend(funds, plan.cost(view)) };
 }
 /** Everything a bill still lacks, split into what has to be mined, made or bought and what only has to be brought. */
