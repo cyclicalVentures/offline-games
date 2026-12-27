@@ -41,6 +41,8 @@ export interface Spot {
  */
 export interface ModuleDef {
   name: string;
+  /** For places where the name does not fit. */
+  short?: string;
   about: string;
   group: ModuleGroup;
   /** Modules that come in several sizes stand together in the list of parts. */
@@ -661,7 +663,7 @@ const catalogue = {
     energy: { store: 375, use: 10 },
   },
 
-  // Only in a colony match, see `buildableIn`. New ones go to the end, because saved matches know a room by its place here.
+  // Mostly for colony matches, see `COLONY_MODULES`. New ones go to the end, because saved matches know a room by its place here.
   cabin: {
     name: 'Cabin',
     about: 'Two people live here. Each has a bed and a locker with an emergency suit that lasts 30 seconds. Nobody comes aboard without a free bed.',
@@ -748,6 +750,7 @@ const catalogue = {
   },
   bigOxygen: {
     name: 'Advanced oxygen generator',
+    short: 'Advanced oxygen',
     about: 'Air for 16 people, with less water and half the energy for each. Engineered cultures are built into it and never run out.',
     group: 'living',
     family: 'Oxygen',
@@ -779,7 +782,8 @@ const catalogue = {
   },
   smallStorage: {
     name: 'Small storage room',
-    about: 'Keeps goods in 8 stacks: 5 of food or water, 20 of anything else. You can limit it to certain goods.',
+    short: 'Small storage',
+    about: 'Keeps goods in 8 stacks of up to 20. You can limit it to certain goods.',
     group: 'storage',
     size: 'Small',
     w: 2,
@@ -792,7 +796,8 @@ const catalogue = {
   },
   largeStorage: {
     name: 'Large storage room',
-    about: 'Keeps goods in 16 stacks: 5 of food or water, 20 of anything else. You can limit it to certain goods.',
+    short: 'Large storage',
+    about: 'Keeps goods in 16 stacks of up to 20. You can limit it to certain goods.',
     group: 'storage',
     size: 'Large',
     w: 4,
@@ -805,6 +810,7 @@ const catalogue = {
   },
   denseStorage: {
     name: 'High-density storage',
+    short: 'Dense storage',
     about: 'Keeps 40 stacks on five levels. One lift serves them all, so bots wait for it. It needs energy.',
     group: 'storage',
     w: 4,
@@ -832,6 +838,7 @@ const catalogue = {
   },
   latticeBattery: {
     name: 'Advanced battery room',
+    short: 'Advanced battery',
     about: 'Keeps twice as much energy in the same space. A quantum energy lattice is built into it.',
     group: 'power',
     family: 'Batteries',
@@ -857,6 +864,8 @@ export const MODULE_TYPES = Object.keys(catalogue) as ModuleType[];
  */
 export const OLD_ROOMS: Readonly<Partial<Record<ModuleType, { now: ModuleType; until: number }>>> = {
   oldFab3: { now: 'fab3', until: 24 },
+  // Until 0.21 there was only this one. It never had another name, so no save has to be put right.
+  storage: { now: 'smallStorage', until: 0 },
 };
 export const isOld = (type: ModuleType) => !!OLD_ROOMS[type];
 /** The same room as it is built today. */
@@ -875,9 +884,6 @@ export const COLONY_MODULES: readonly ModuleType[] = [
   'oxygen',
   'bigOxygen',
   'greenhouse',
-  'smallStorage',
-  'largeStorage',
-  'denseStorage',
   'smallBattery',
   'latticeBattery',
 ];

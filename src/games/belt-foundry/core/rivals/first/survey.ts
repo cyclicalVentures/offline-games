@@ -13,6 +13,7 @@ import {
   type Good,
   type MadeGood,
   type OwnShipView,
+  type Placed,
   type Stock,
   type View,
 } from '../../../shared';
@@ -153,6 +154,8 @@ export function survey(view: View, mind: Mind): Survey | null {
     [...Object.values(ship.modules), ...Object.values(ship.ghosts)].map((m) => `${nowadays(m.type)} ${m.x} ${m.y}`),
   );
   for (const gone of mind.scrapped) there.add(gone);
+  // The storage room of today goes where it used to put a longer one. Where that stands, it is enough.
+  for (const place of [...there]) if (place.startsWith('storage ')) there.add(place.replace('storage', 'smallStorage'));
   // What still stands where it used to be put is not built a second time.
   for (const { type, from, to } of MOVED) if (there.has(`${type} ${from.join(' ')}`)) there.add(`${type} ${to[0]} ${to[1]}`);
   if (Object.entries(view.ships).some(([k, o]) => !o.own && !o.derelict && armed(o) && inTheOpen(view, Number(k)))) mind.met = view.tick;
@@ -168,7 +171,9 @@ export function survey(view: View, mind: Mind): Survey | null {
   };
   const plan = wary && affordable(bomOf('cannon', view.project)) ? [...GROWTH.slice(0, first), SECOND_GUN, ...GROWTH.slice(first)] : GROWTH;
   const steps = plan.flatMap((step) => {
-    const modules = step.modules.filter((m) => !there.has(`${m.type} ${m.x} ${m.y}`));
+    const modules = step.modules
+      .map((m): Placed => (m.type === 'storage' ? { ...m, type: 'smallStorage' } : m))
+      .filter((m) => !there.has(`${m.type} ${m.x} ${m.y}`));
     if (!modules.length) return [];
     const bill = modules.reduce((sum, m) => addStock(sum, bomOf(m.type, view.project)), {} as Stock);
     return [{ step: { ...step, modules }, bill }];

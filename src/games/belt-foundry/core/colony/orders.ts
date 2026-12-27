@@ -4,13 +4,12 @@ import type { State } from '../state';
 import { board, disembark, rescue } from './boarding';
 import { extend as goOn } from './clock';
 import { deal } from './deals';
-import { setFirst } from './storing';
 
 const no = (code: RejectCode): Answer => ({ ok: false, code });
 const done: Answer = { ok: true, made: null };
 
 /** Commands that only a colony match knows. */
-const KINDS = ['setFirst', 'board', 'disembark', 'deal', 'rescue', 'extend'] as const;
+const KINDS = ['board', 'disembark', 'deal', 'rescue', 'extend'] as const;
 export type ColonyOrder = Extract<Command, { type: (typeof KINDS)[number] }>;
 export const isColonyOrder = (command: Command): command is ColonyOrder => (KINDS as readonly string[]).includes(command.type);
 
@@ -25,8 +24,6 @@ export function extend(state: State, seat: number): Answer {
 /** Each kind has a file of its own, with an owner of its own. See `docs/belt-foundry/colony-contract.md`. */
 export function colonyOrder(state: State, seat: number, command: Exclude<ColonyOrder, { type: 'extend' }>): Answer {
   switch (command.type) {
-    case 'setFirst':
-      return setFirst(state, seat, command);
     case 'deal':
       return deal(state, seat, command);
     case 'board':

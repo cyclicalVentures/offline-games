@@ -1,4 +1,4 @@
-import { CELL, GOODS, MODULES, PROJECT, RECIPES, expand, flightTime, isProtected, units, type Good, type MadeGood, type ModuleDef, type OwnShipView, type RivalShipView } from '../../shared';
+import { CELL, GOODS, MODULES, PROJECT, RECIPES, expand, flightTime, isProtected, units, type Good, type MadeGood, type ModuleDef, type ModuleType, type OwnShipView, type RivalShipView } from '../../shared';
 import { oreIn, oreOf } from './design';
 import { frontOf } from './goals';
 import { FEUD, firepower, inFeud, progress, type Outlook } from './war';
@@ -33,8 +33,11 @@ const SPARE = 0.25;
 /** Units its bots fetch from outside in a second, and the share of what floats about that they get in the end. */
 const FETCH = 2.5;
 const GETS = 0.6;
-/** Units that go into a storage room. */
+/** Units in a stack, and the stacks of an ordinary storage room. */
 const { slots: STACKS, size: STACK } = (MODULES.storage as ModuleDef).storage!;
+/** Stacks that go into a room. None into most of them. */
+export const holds = ({ type }: { type: ModuleType }) => (MODULES[type] as ModuleDef).storage?.slots ?? 0;
+const stacksOf = (modules: readonly { type: ModuleType }[]) => modules.reduce((n, m) => n + holds(m), 0);
 /** Units a drill brings in a second, over all the time that a ship flies, digs and builds. */
 const DIGS = 0.4;
 
@@ -50,11 +53,10 @@ export function oreOfGood(good: Good): number {
   if (!ore.has(good)) ore.set(good, units(expand({ [good]: 12 }).raw) / 12);
   return ore.get(good)!;
 }
-/** Ore in one storage room of its own, taken over all of them. Nobody sees into the rooms of others, so it takes theirs to be like its own. */
+/** Ore in one stack of its own, taken over all of them. Nobody sees into the rooms of others, so it takes theirs to be like its own. */
 function usual({ ship, stock }: Survey): number {
-  const rooms = Object.values(ship.modules).filter((m) => m.type === 'storage').length;
   const all = GOODS.reduce((n, g) => n + stock[g] * oreOfGood(g), 0);
-  return Math.max(all / Math.max(1, rooms), STACKS * STACK * 0.25);
+  return Math.max(all / (stacksOf(Object.values(ship.modules)) || STACKS), STACK * 0.25);
 }
 
 /**
@@ -63,10 +65,9 @@ function usual({ ship, stock }: Survey): number {
  */
 export function aboard(s: Survey, id: number, them: RivalShipView): number {
   const modules = Object.values(them.modules);
-  const rooms = modules.filter((m) => m.type === 'storage').length;
   const missing = Math.max(0, (s.mind.sizes[id] ?? 0) - oreOf(modules));
   const holes = modules.reduce((n, m) => n + (oreIn(m.type) * (100 - m.health)) / 200, 0);
-  const full = Math.max(0, rooms * usual(s) - missing - holes);
+  const full = Math.max(0, stacksOf(modules) * usual(s) - missing - holes);
   const last = s.mind.hauls[them.owner];
   if (!last) return full;
   const drills = modules.filter((m) => (MODULES[m.type] as ModuleDef).drill).length;
@@ -151,9 +152,10 @@ export function threat(s: Survey, owner: number, ore: number): number {
 
 /** What a raid on a ship is worth. `guess` says how a fight with it would go, and `main` whether the ship that works has to do it. */
 export function raid(s: Survey, id: number, them: RivalShipView, fighter: OwnShipView, guess: Outlook, main: boolean): Worth {
-  const rooms = Object.values(them.modules).filter((m) => m.type === 'storage').length;
-  const take = Math.min(LOOT, rooms);
-  if (!take) return { loot: 0, gain: 0, loss: 0, time: 0, net: 0 };
+  // The largest rooms first.
+  const rooms = Object.values(them.modules).filter(holds).sort((a, b) => holds(b) - holds(a));
+  const take = rooms.slice(0, LOOT);
+  if (!take.length) return { loot: 0, gain: 0, loss: 0, time: 0, net: 0 };
   const guns = Object.values(fighter.modules).flatMap((m) => {
     const { weapon } = MODULES[m.type] as ModuleDef;
     return weapon?.damage && m.health >= 30 ? [weapon] : [];
@@ -161,15 +163,15 @@ export function raid(s: Survey, id: number, them: RivalShipView, fighter: OwnShi
   const force = guns.reduce((n, w) => n + w.damage / w.reload, 0);
   // With the odds even it brings home every second raid.
   const wins = Math.max(0, Math.min(1, (1 + guess.score) / 2));
-  const goods = (aboard(s, id, them) * take) / rooms;
+  const goods = (aboard(s, id, them) * stacksOf(take)) / stacksOf(rooms);
   // Half of what the rooms are made of floats away as well.
-  const made = take * oreIn('storage');
-  const each = Math.max(1, usual(s) / (STACKS * STACK));
+  const made = take.reduce((n, m) => n + oreIn(m.type), 0);
+  const each = Math.max(1, usual(s) / STACK);
   const gets = Math.min((goods + made / 2) * GETS, s.slots * STACK * each);
   const loot = wins * gets * useful(s);
 
   const trip = flightTime(fighter.handling, far(fighter, them)) ?? 1e4;
-  const fight = guess.seconds + (2 * take * MODULES.storage.integrity) / Math.max(1, force);
+  const fight = guess.seconds + (2 * take.reduce((n, m) => n + MODULES[m.type].integrity, 0)) / Math.max(1, force);
   const steel = fight * guns.reduce((n, w) => n + w.steel / w.reload, 0) * oreOfGood('steel');
   const mine = oreOf(Object.values(fighter.modules));
   const loss = steel * (s.soon.steel ? URGENT : 1) + (1 - wins + risks(s, them, wins)) * LOSES * mine * URGENT;

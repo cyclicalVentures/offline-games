@@ -2,7 +2,7 @@ import { GOODS, PACKET, isProject, type Blocker, type Status, type Supply } from
 import { BATCHES, BINS, KINDS, SHELF, STEEL } from './bag';
 import { bestStore, freeIn, sources, storeFrom, takeable, type Claims } from './claims';
 import { grows } from './colony/farms';
-import { lineAt } from './colony/storing';
+import { lineAt } from './storing';
 import { covered } from './combat';
 import { defOf, planOf, shotEnergy, sound, steerable, working } from './hull';
 import { hasInputs, hasSpace, haveOf, backlog } from './industry';

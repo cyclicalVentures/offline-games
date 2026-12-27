@@ -30,6 +30,7 @@ import { notify } from './notices';
 import { beside, buildShip, cancelRefit, refit } from './refit';
 import { locksOf } from './relics';
 import { rockOf, spill } from './rocks';
+import { setFirst } from './storing';
 import { knownRock } from './sight';
 import { EXPANSIONS, MAX_ROUTE, MAX_SHIPS, MAX_TRANSFERS, SLIDE } from './rules';
 import { crewOf } from './staff';
@@ -184,6 +185,8 @@ export function perform(state: State, seat: number, command: Command): Answer {
       place.allow = command.allow && command.allow.map((g) => indexOf[g]).sort((a, b) => a - b);
       return done;
     }
+    case 'setFirst':
+      return setFirst(state, seat, command);
     case 'setCollect': {
       const hull = own(command.ship);
       if (!hull) return no('noShip');

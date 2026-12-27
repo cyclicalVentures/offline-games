@@ -33,7 +33,7 @@ import { put } from '../../src/games/belt-foundry/core/store';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { Authority, RULES, goesBack } from '../../src/games/belt-foundry/net/authority';
 import { MemoryStore, type Checkpoint, type Entry, type Slot } from '../../src/games/belt-foundry/net/store';
-import { Plan, intended, layOver, placed, suggested, validate, type Piece } from '../../src/games/belt-foundry/ui/plan';
+import { Plan, intended, layOver, placed, renew, suggested, validate, type Piece } from '../../src/games/belt-foundry/ui/plan';
 import { readDesign, writeDesign } from '../../src/games/belt-foundry/ui/designs';
 import { Scene, UNARMED, at } from './scene';
 
@@ -59,7 +59,8 @@ const HOME: Placed[] = [
   at('storage', -4, 6),
   at('reactor', 2, 6),
 ];
-const OLD = Object.entries(OLD_ROOMS) as [ModuleType, { now: ModuleType; until: number }][];
+/** Those that had the name of today's room. The old storage room always had one of its own. */
+const OLD = (Object.entries(OLD_ROOMS) as [ModuleType, { now: ModuleType; until: number }][]).filter(([, { until }]) => until);
 /** The match as the last version that knew the old sizes would have saved it. */
 const asBefore = (state: State) => OLD.reduce((text, [old, { now }]) => text.replaceAll(`"type":"${old}"`, `"type":"${now}"`), JSON.stringify(state));
 const EARLIER = '10b.' + Math.min(...OLD.map(([, o]) => o.until));
@@ -114,8 +115,9 @@ it('opens the large room to every corridor cell beside it, on each of its sides'
     for (const { x, y, side } of doors) expect(inside.has(x + STEPS[side].x + ' ' + (y + STEPS[side].y))).toBe(true);
   }
   // Where the builder puts it first, it has a way in and nothing is in the way.
-  const spot = suggested('fab3', STARTER.modules.map(placed));
-  expect(inspect([...STARTER.modules, spot]).issues).toEqual([]);
+  const ship = renew(STARTER.modules);
+  const spot = suggested('fab3', ship);
+  expect(inspect([...ship, spot]).issues).toEqual([]);
 });
 
 it('opens a match from before with every room as large as it was, and goes on as if nothing had happened', async () => {
@@ -239,12 +241,13 @@ it('lets a room of the old size be moved, repaired, built again after a hit and 
 });
 
 it('offers only what can be built', () => {
-  expect(BUILDABLE).toHaveLength(MODULE_TYPES.length - OLD.length);
-  for (const [type, { now }] of OLD) {
+  const all = Object.entries(OLD_ROOMS) as [ModuleType, { now: ModuleType }][];
+  expect(BUILDABLE).toHaveLength(MODULE_TYPES.length - all.length);
+  for (const [type, { now }] of all) {
     expect(BUILDABLE).not.toContain(type);
     expect(BUILDABLE).toContain(now);
-    expect(MODULES[type].name).toBe(MODULES[now].name);
   }
+  for (const [type, { now }] of OLD) expect(MODULES[type].name).toBe(MODULES[now].name);
 });
 
 const see = (scene: Scene, ship: Hull) => JSON.parse(JSON.stringify(scene.own(ship))) as OwnShipView;
@@ -278,12 +281,14 @@ it('goes on with a draft from before without losing the room', () => {
 
 it('opens a blueprint from before with every room, and says what no longer fits', () => {
   const said = HOME.map((m): Piece => ({ ...m, type: m.type === 'oldFab3' ? 'fab3' : m.type }));
-  const { problem, marked, report } = validate(said, 'design');
+  // Its storage rooms are smaller now, which is never in the way.
+  const today = renew(said);
+  const { problem, marked, report } = validate(today, 'design');
   expect(problem).toBe('Rooms overlap. Drag one clear.');
   expect(marked.size).toBeGreaterThan(0);
   // The reactor beside it lies where the room is wider now.
-  expect(report.issues.filter((i) => i.code === 'overlap').map((i) => said[i.at!].type)).toEqual(['reactor']);
-  expect(validate(said.filter((m) => m.type !== 'reactor' || m.x !== 2), 'design').problem).toBe('');
+  expect(report.issues.filter((i) => i.code === 'overlap').map((i) => today[i.at!].type)).toEqual(['reactor']);
+  expect(validate(renew(said.filter((m) => m.type !== 'reactor' || m.x !== 2)), 'design').problem).toBe('');
   // One that was saved from a ship with the old room asks for the new one, in plain words.
   expect(validate(HOME.map(placed), 'design').problem).toMatch(/no longer built in this size/);
   // Laid over the ship it came from, the room that stands there stays, whatever the blueprint calls it.
