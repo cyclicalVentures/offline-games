@@ -33,13 +33,13 @@ export const GROWTH: readonly Step[] = [
   },
   { name: 'first fabricator', modules: [put('fab1', -3, 3)] },
   { name: 'second fabricator', modules: [...down(-4, 4, 5), put('fab1', -3, 5)] },
-  { name: 'more storage', modules: [put('storage', -7, -2)] },
+  { name: 'more storage', modules: [put('largeStorage', -8, -2)] },
   { name: 'fabricator II', modules: [put('fab2', -7, 0)] },
   { name: 'more thrust', modules: [put('corridor', -4, -4), put('thruster', -6, -4, 2), put('thruster', -6, 4, 2)] },
   { name: 'second reactor', modules: [...down(2, -3, -2), put('reactor', 0, -4)] },
   { name: 'more bunks', modules: [...across(-5, -4, 2), put('corridor', 2, -4), put('quarters', -3, -7)] },
   { name: 'second drill', modules: [put('drill', 3, -4)] },
-  { name: 'third storage', modules: [put('storage', -3, -4)] },
+  { name: 'third storage', modules: [put('smallStorage', -3, -4)] },
   { name: 'a radar', modules: [put('radar', -5, 2)] },
   { name: 'fabricator III', modules: [put('corridor', 2, 3), put('fab3', -1, 3, 1)] },
   { name: 'a gun', modules: [put('cannon', 3, -2)] },
@@ -85,6 +85,25 @@ export const designOf = (ship: OwnShipView): DesignPart[] =>
     return { id: Number(key), type, x, y, rot };
   });
 
+/**
+ * Where ships from before have storage rooms of a size that nobody can build any more, and what stands in the same place
+ * in the plan of today. They keep those rooms.
+ */
+const OLD_ROOMS: readonly { old: Placed; now: Placed }[] = [
+  { old: put('storage', -3, 1), now: put('storage', -3, 1) },
+  { old: put('storage', -7, -2), now: put('largeStorage', -8, -2) },
+  { old: put('storage', -3, -4), now: put('smallStorage', -3, -4) },
+];
+/** The plan for a ship that has some of the old rooms. */
+function withOld(ship: readonly DesignPart[], steps: readonly Step[]): readonly Step[] {
+  const rooms = ship.filter((m) => m.type === 'storage');
+  if (!rooms.length) return steps;
+  // The ones that stand in such a place first, then the others in the order of the plan.
+  const there = OLD_ROOMS.filter(({ old }) => rooms.some((m) => same(m, old)));
+  const kept = [...there, ...OLD_ROOMS.filter((r) => !there.includes(r))].slice(0, rooms.length);
+  return steps.map((step) => ({ ...step, modules: step.modules.map((m) => kept.find(({ now }) => same(now, m))?.old ?? m) }));
+}
+
 /** How far a ship has come with a plan. */
 export interface Fit {
   /** What it has, each thing where the plan wants it. */
@@ -98,7 +117,8 @@ export interface Fit {
  * Holds a ship against a plan, whichever ship it is: one that grew by this plan, the one everybody starts with, or a
  * second ship that has to go on as the main one. `without` names places as `type x y` that stay empty for good.
  */
-export function fit(ship: readonly DesignPart[], steps: readonly Step[], without: readonly string[] = []): Fit {
+export function fit(ship: readonly DesignPart[], plan: readonly Step[], without: readonly string[] = []): Fit {
+  const steps = withOld(ship, plan);
   const left = new Map<ModuleType, DesignPart[]>();
   for (const m of ship) left.set(m.type, [...(left.get(m.type) ?? []), m]);
   const count = new Map([...left].map(([type, list]) => [type, list.length]));

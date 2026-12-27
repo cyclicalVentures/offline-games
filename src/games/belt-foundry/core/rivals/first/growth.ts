@@ -1,9 +1,9 @@
 import type { ModuleType, Placed, Rot } from '../../../shared';
 
-const put = (type: ModuleType, x: number, y: number, rot: Rot = 0): Placed => ({ type, x, y, rot });
-const down = (x: number, from: number, to: number) =>
+export const put = (type: ModuleType, x: number, y: number, rot: Rot = 0): Placed => ({ type, x, y, rot });
+export const down = (x: number, from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => put('corridor', x, from + i));
-const across = (y: number, from: number, to: number) =>
+export const across = (y: number, from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => put('corridor', from + i, y));
 
 export interface Step {
