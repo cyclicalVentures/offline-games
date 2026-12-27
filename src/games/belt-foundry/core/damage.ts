@@ -1,6 +1,7 @@
 import { CELL, MAX_NAME, bomOf, cellsOf, cosine, headingTo, pieces, pivotOf, sine, toWorld, type Cell, type Placed } from '../shared';
 import { bag, pour, total } from './bag';
 import { settingOf } from './changeover';
+import { blast, goAlong, putOut, strand, takeAir } from './colony/survivors';
 import { letGo } from './crew';
 import { record } from './events';
 import {
@@ -68,6 +69,7 @@ function release(state: State, hull: Hull, part: Part, to: Cell, made = true) {
 function shatter(state: State, hull: Hull, part: Part, at: Cell, by?: number) {
   const ground = groundOf(hull);
   record(state, 'destroyed', hull, part);
+  blast(state, hull, part);
   release(state, hull, part, at);
   hull.parts = hull.parts.filter((p) => p !== part);
   if (!part.leaving) {
@@ -111,13 +113,14 @@ function breakUp(state: State, hull: Hull, by?: number) {
 /** A piece with a working command module is a ship of its own. Anything else becomes a wreck. */
 function partWith(state: State, hull: Hull, parts: Part[], by?: number) {
   const corp = state.corps[hull.owner];
+  const air = takeAir(hull, parts);
   hull.parts = hull.parts.filter((p) => !parts.includes(p));
   const modules = parts.filter((p) => defOf(p).group !== 'structure').length;
   if (modules) notify(state, hull.owner, { code: 'brokeOff', urgent: true, ship: hull.id, n: modules });
   const flies = parts.some((p) => isCommand(p) && sound(p)) && hullsOf(state, hull.owner).length < MAX_SHIPS;
   if (!flies) {
     for (let i = 0; i < modules; i++) countRoom(state, hull.owner, by);
-    toWreck(state, hull, parts);
+    toWreck(state, hull, parts, [], air);
     changed(hull);
     return;
   }
@@ -136,7 +139,9 @@ function partWith(state: State, hull: Hull, parts: Part[], by?: number) {
     stance: hull.stance,
     collect: hull.collect,
   });
+  if (air) piece.air = air;
   state.hulls.push(piece);
+  goAlong(state, hull, piece, parts);
   record(state, 'brokeOff', hull, parts[0], { n: parts.length });
   const cells = new Set(parts.flatMap(cellNumbers));
   const ids = new Set(parts.map((p) => p.id));
@@ -153,7 +158,7 @@ function partWith(state: State, hull: Hull, parts: Part[], by?: number) {
  * Dead parts drift on as one solid piece that drills can cut up. With a working airlock its rooms stay whole, so that
  * somebody can take it over. Otherwise what was in them floats free.
  */
-export function toWreck(state: State, hull: Hull, parts: Part[], plans: Placed[] = []) {
+export function toWreck(state: State, hull: Hull, parts: Part[], plans: Placed[] = [], air = 0) {
   const whole = parts.some((p) => p.type === 'airlock' && sound(p)) && parts.flatMap(cellNumbers).length >= 5;
   const kept: Part[] = [];
   const cells = parts.flatMap((part) => {
@@ -180,12 +185,14 @@ export function toWreck(state: State, hull: Hull, parts: Part[], plans: Placed[]
     record(state, 'brokeOff', hull, parts[0], more);
     for (const { x, y, stock } of cells)
       spill(state, toWorld(hull, hull.pivot, { x: (x + 0.5) * CELL, y: (y + 0.5) * CELL }), stock);
+    strand(state, hull, parts, null);
     return;
   }
-  const ship = kept.length ? { name: hull.name, owner: hull.owner, parts: kept, plans } : undefined;
+  const ship = kept.length ? { name: hull.name, owner: hull.owner, parts: kept, plans, ...(air && { air }) } : undefined;
   const wreck = makeWreck(state.nextBody++, cells, hull, hull.pivot, ship);
   settle(state, wreck);
   state.rocks.push(wreck);
+  strand(state, hull, parts, wreck);
   record(state, 'brokeOff', hull, parts[0], { ...more, rock: wreck.id });
 }
 
@@ -220,13 +227,14 @@ function dissolve(state: State, hull: Hull) {
   const plans = hull.ghosts.filter((g) => g.lost).map(asPlaced);
   for (const ghost of hull.ghosts) spill(state, partCentre(hull, ghost), ghost.made);
   hull.ghosts = [];
-  if (parts.length) toWreck(state, hull, parts, plans);
+  if (parts.length) toWreck(state, hull, parts, plans, takeAir(hull, parts));
   hull.parts = [];
   remove(state, hull);
 }
 /** Takes a hull with nothing in it off the map. */
 export function remove(state: State, hull: Hull) {
   state.hulls = state.hulls.filter((h) => h !== hull);
+  putOut(state, hull);
   const corp = state.corps[hull.owner];
   for (const bot of corp.bots)
     if (bot.at.on === 'hull' && bot.at.hull === hull.id) adrift(state, bot, hull);

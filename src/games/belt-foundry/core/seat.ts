@@ -57,7 +57,7 @@ import { carriedIn, cellUnder } from './moves';
 import { factoriesOf } from './firms';
 import { botClaims, depth, depthOf, ordersOf } from './market';
 import { atStation, reservedFor, type Reserved } from './building';
-import { colonyView } from './colony';
+import { colonyView, lifeOf, livingOf } from './colony';
 import { isStill } from './refit';
 import { inReach } from './claiming';
 import { locksOf } from './relics';
@@ -131,7 +131,13 @@ export function viewFor(state: State, seat: number): View {
     tick: state.tick,
     practice: state.practice,
     mode: state.mode,
-    ...(state.colony && { colony: colonyView(state, seat, state.colony) }),
+    ...(state.colony && {
+      colony: colonyView(state, seat, state.colony, {
+        sees,
+        ships: new Set(corp.contacts.filter((c) => c.live).map((c) => c.hull)),
+        rocks: new Set(corp.finds.filter((f) => f.live).map((f) => f.rock)),
+      }),
+    }),
     map: {
       radius: world.radius,
       ...(world.reach && { reach: world.reach }),
@@ -458,6 +464,7 @@ function ownShip(state: State, hull: Hull, claims: Claims, saved: Reserved): Own
   const pool = freeAboard(hull, claims).map((n, g) => (hull.foundation ? n : Math.max(0, n - (set?.[g] ?? 0))));
   const ghosts = ghostViews(state, hull, claims, pool, saved);
   const near = hull.parts.length ? neighbours(state, hull).map((h) => h.id) : [];
+  const life = lifeOf(state, hull);
   const wrecks = state.rocks.flatMap((r) => (r.ship && inReach(hull, r) ? [r.id] : []));
   return {
     own: true,
@@ -483,6 +490,7 @@ function ownShip(state: State, hull: Hull, claims: Claims, saved: Reserved): Own
     },
     crew: { bots: crew.length, resting: crew.filter((b) => !b.job).length, staffed: manned, posts },
     shortfall: shortfall(state, hull, pool),
+    ...(life && { life }),
   };
 }
 /** Rounded up to a twentieth, so that a store running down does not change the view every tick. */
@@ -627,6 +635,8 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims): OwnMod
       held: toStock(claims.out.get(part.id) ?? none),
       incoming: toStock(into),
     };
+  const living = state.colony && livingOf(state, hull, part);
+  if (living) view.living = living;
   if (def.drill) {
     const rock = part.dig && state.rocks.find((r) => r.id === part.dig!.rock);
     if (rock && part.dig) {

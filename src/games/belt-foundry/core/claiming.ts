@@ -1,5 +1,6 @@
 import { BOT_RANGE, CELL, TURN, cosine, distance, headingTo, pieces, pivotOf, sine, toWorld, wrapHeading, type Cell } from '../shared';
 import { bag, pour } from './bag';
+import { comeBack } from './colony/survivors';
 import { abandon, toWreck } from './damage';
 import { changed, hullsOf, cellNumbers, planOf } from './hull';
 import { insideOf } from './industry';
@@ -61,6 +62,7 @@ export function takeOver(state: State, corp: Corp, bot: Bot, rock: Rock): boolea
   hull.parts = parts;
   state.rocks = state.rocks.filter((r) => r !== rock);
   state.hulls.push(hull);
+  comeBack(state, rock, relic, hull);
   // What no longer hangs together stays behind, as wrecks of its own.
   const groups = pieces(parts).map((group) => group.map((i) => parts[i]));
   for (const group of groups) {

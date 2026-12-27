@@ -1,25 +1,108 @@
-import { wantedBy, type ColonyQuotes, type Side, type TownView } from '../../shared';
+import { FULL, GOODS, fareOf, wantedBy, type ColonyQuotes, type Good, type PriceTier, type Side, type Stock, type TownView } from '../../shared';
 import { bag, toStock } from '../bag';
 import type { Account, State } from '../state';
+import { cashOf, pay, stockOf, type Here } from './economy/accounts';
+import { farmsRun, grow, moveIn, workers } from './economy/growth';
+import { fareNow } from './economy/model';
+import { EXPORTS, FARM, HOME, IMPORTS, MINUTE, OPENING, PLAN, WHOLE, type Bill } from './economy/numbers';
+import { costNow, fareAfter, faresNow, purse, tiersNow, trade } from './economy/offers';
+import { planFrom } from './economy/plan';
+import { KEPT, learn, newLearned, newMinute } from './economy/response';
+import { settle } from './economy/settle';
 import type { Arrival, ColonyState, Dealings } from './state';
 import type { Town } from './town-state';
 
 /**
- * The colony as a buyer, a seller and a place that grows. This file belongs to the economy lane. What stands here now is
- * the smallest thing that keeps every promise of the contract, so that the other lanes have something to run against.
+ * The colony as a buyer, a seller and a place that grows. This file belongs to the economy lane, with everything in
+ * `economy/`. Money and goods only move through `economy/accounts.ts`.
  */
 
 /** Before the first tick. `account` is the colony's own account, empty but for its money. Whatever is put into it here counts as there from the start. */
 export function startTown(state: State, account: Account, index: number): Town {
-  void state;
-  void account;
-  return { account: index, homes: 0, farms: 0 };
+  bag(OPENING.stock).forEach((n, good) => (account.stock[account.stock.length - 1][good] += n));
+  return {
+    account: index,
+    homes: OPENING.homes,
+    farms: OPENING.farms,
+    people: 0,
+    strength: WHOLE,
+    owed: { food: 0, water: 0, grown: 0, farmWater: 0 },
+    felt: { food: [0, 0], water: [0, 0] },
+    sites: [],
+    work: EXPORTS.map(() => null),
+    made: EXPORTS.map(() => 0),
+    before: EXPORTS.map(() => 0),
+    lately: EXPORTS.map(() => 0),
+    plan: null,
+    learned: newLearned(),
+    minutes: [],
+    now: newMinute(),
+    dealings: state.corps.map(() => ({ sold: bag(), earned: 0, bought: bag(), paid: 0 })),
+    fares: state.corps.map(() => 0),
+  };
 }
+
+const hereOf = (state: State, { town, station }: ColonyState): Here => ({ state, town, station });
 
 /** Once a tick, after everybody and everything has moved, been paid for and handed over. */
 export function runTown(state: State, colony: ColonyState) {
-  void state;
-  void colony;
+  const { town } = colony;
+  const here = hereOf(state, colony);
+  grow(here);
+  if (state.tick % MINUTE === 0) turnMinute(here);
+  if (!town.plan || state.tick % PLAN.every === 0) replan(state, colony, here);
+}
+
+function turnMinute(here: Here) {
+  const { town } = here;
+  town.now.fare = fareAfter(here, 0);
+  for (const { good, side, base } of town.plan?.offers ?? []) {
+    const [first] = tiersNow(here, good, side);
+    if (first) town.now.parts[good] = Math.round((first[0] * 1000) / base);
+  }
+  town.minutes.push(town.now);
+  if (town.minutes.length > KEPT) town.minutes.shift();
+  town.now = newMinute();
+  town.lately = town.made.map((n, i) => n - town.before[i]);
+  town.before = [...town.made];
+  learn(town);
+}
+
+/** People who are aboard a ship or on their way to or from one. Everybody can count who has left the exchanges. */
+const comingIn = ({ people }: ColonyState) => {
+  let n = 0;
+  for (const { owner, at } of people.list) if (owner !== null && at.on !== 'colony' && at.on !== 'dead') n++;
+  return n;
+};
+function replan(state: State, colony: ColonyState, here: Here) {
+  const { town } = colony;
+  const account = state.accounts[town.account];
+  const coming = comingIn(colony);
+  const minute = state.tick / MINUTE;
+  const plan = planFrom(
+    {
+      minute,
+      cash: cashOf(here) / 100,
+      stock: account.stock[colony.station],
+      people: town.people,
+      strength: town.strength / WHOLE,
+      workers: workers(town),
+      homes: town.homes + town.sites.filter((s) => s.what === 'homes').length,
+      farms: town.farms + town.sites.filter((s) => s.what === 'farm').length,
+      coming,
+      learned: town.learned,
+      base: GOODS.map((_, g) => costNow(state.books[g], g)),
+      // Most people arrive in good health and a fair mood.
+      fare: fareNow({ minute: Math.max(minute, 10), people: town.people, homes: town.homes, coming, learned: town.learned, cash: purse(here) / 100, strength: town.strength / WHOLE }) * 1.35,
+    },
+    state.tick,
+  );
+  if (plan) town.plan = plan;
+  else if (town.plan) {
+    // The old one stays for a while. After that it buys and builds nothing until it knows better, and goes on eating.
+    town.plan.failed++;
+    if (state.tick - town.plan.tick > PLAN.stale) town.plan = { ...town.plan, offers: [], homes: 0, farms: 0, makes: EXPORTS.map(() => false) };
+  }
 }
 
 /**
@@ -28,9 +111,20 @@ export function runTown(state: State, colony: ColonyState) {
  * money has changed hands when this returns. It is called at most once a tick, and only with somebody in the list.
  */
 export function settleArrivals(state: State, colony: ColonyState, arrivals: readonly Arrival[]): (number | null)[] {
-  void state;
-  void colony;
-  return arrivals.map(() => null);
+  const { town } = colony;
+  const here = hereOf(state, colony);
+  const bases = settle(arrivals, (ahead) => fareAfter(here, ahead), purse(here));
+  arrivals.forEach(({ seat, health, happiness }, i) => {
+    const base = bases[i];
+    if (base === null) return;
+    const cents = fareOf(base, health, happiness);
+    if (!pay(here, town.account, seat, cents)) throw Error('The colony promised more than it has.');
+    town.fares[seat] += cents;
+    town.now.people++;
+    moveIn(town, Math.round((health * WHOLE) / FULL));
+    if (town.plan) town.plan.coming = Math.max(0, town.plan.coming - 1);
+  });
+  return bases;
 }
 
 /**
@@ -43,40 +137,61 @@ export function tradeAtColony(
   colony: ColonyState,
   deal: { seat: number; side: Side; good: number; n: number; limit: number | null },
 ): { n: number; cash: number } {
-  void state;
-  void colony;
-  void deal;
-  return { n: 0, cash: 0 };
+  return trade(hereOf(state, colony), deal);
 }
 
 /** For the results. */
-export function dealingsOf(state: State, colony: ColonyState, seat: number): Dealings {
-  void state;
-  void colony;
-  void seat;
-  return { sold: bag(), earned: 0, bought: bag(), paid: 0 };
-}
+export const dealingsOf = (_: State, { town }: ColonyState, seat: number): Dealings => town.dealings[seat];
 
 export function quotesOf(state: State, colony: ColonyState): ColonyQuotes {
-  void colony;
-  return { bids: {}, asks: {}, fares: [], made: state.tick, next: state.tick };
+  const here = hereOf(state, colony);
+  const list = (goods: readonly number[], side: 'buy' | 'sell') =>
+    Object.fromEntries(goods.flatMap((g) => {
+      const tiers = tiersNow(here, g, side);
+      return tiers.length ? [[GOODS[g], tiers] as [Good, PriceTier[]]] : [];
+    }));
+  const made = colony.town.plan?.tick ?? 0;
+  return {
+    bids: list(IMPORTS, 'buy'),
+    asks: list(EXPORTS.map((e) => e.good), 'sell'),
+    fares: faresNow(here),
+    made,
+    next: state.tick - (state.tick % PLAN.every) + PLAN.every,
+  };
 }
 /** What everybody sees of it. */
 export function townView(state: State, colony: ColonyState): TownView {
   const { town, station } = colony;
+  const here = hereOf(state, colony);
   const account = state.accounts[town.account];
+  const { plan } = town;
+  /** What the next one needs, and how much of that lies there. */
+  const works = (what: 'homes' | 'farm', bill: Bill) => {
+    const done: Stock = {},
+      missing: Stock = {};
+    for (const [g, n] of bill) {
+      const has = Math.min(n, stockOf(here, g));
+      if (has) done[GOODS[g]] = has;
+      if (has < n) missing[GOODS[g]] = n - has;
+    }
+    return { what, done, missing };
+  };
   return {
-    population: 0,
-    healthy: 0,
+    population: town.people,
+    healthy: workers(town),
     wanted: Math.floor(wantedBy(state.tick)),
     brought: Object.fromEntries(colony.people.tallies.map((t, seat) => [seat, t.delivered])),
     homes: town.homes,
     cash: account.cash,
     stock: toStock(account.stock[station]),
-    farms: { built: town.farms, working: 0 },
-    works: [],
-    makes: {},
-    short: [],
+    farms: { built: town.farms, working: farmsRun(here) ? town.farms : 0 },
+    works: [
+      ...town.sites.map(({ what }) => ({ what, done: Object.fromEntries((what === 'homes' ? HOME : FARM.bill).map(([g, n]) => [GOODS[g], n])) as Stock, missing: {} })),
+      ...(plan?.homes ? [works('homes', HOME)] : []),
+      ...(plan?.farms ? [works('farm', FARM.bill)] : []),
+    ],
+    makes: Object.fromEntries(EXPORTS.flatMap(({ good }, i) => (town.lately[i] ? [[GOODS[good], town.lately[i]]] : []))),
+    short: IMPORTS.filter((g) => !stockOf(here, g) && plan?.offers.some((o) => o.good === g && o.tiers.length)).map((g) => GOODS[g]),
     quotes: quotesOf(state, colony),
   };
 }
