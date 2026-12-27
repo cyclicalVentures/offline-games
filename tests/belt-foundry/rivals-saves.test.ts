@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { hashOf, problems } from '../../src/games/belt-foundry/core/audit';
+import { hashOf, problems, tallyProblems } from '../../src/games/belt-foundry/core/audit';
 import type { State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { begin, playedAlong } from './lab/saves';
@@ -31,8 +31,10 @@ describe('a match of rivals that is closed and opened again in the middle of thi
 
 describe('a match that began with the rivals of 0.15.0', () => {
   /**
-   * Recorded with the original hulls and rival minds under directional flight. Both ships
-   * must turn to brake. Count every memory in the match, leaving out the end-of-match
+   * Recorded with the original hulls and rival minds under rules 15.33. Both ships
+   * must turn to brake. The state includes the shared depot allowance and factory
+   * loads limited by the space left after earlier assignments. Count every memory
+   * in the match, leaving out the end-of-match
    * totals and the sign of what bots last went by.
    */
   const played = (state: State) =>
@@ -42,8 +44,8 @@ describe('a match that began with the rivals of 0.15.0', () => {
       hulls: state.hulls.map(({ seen: _, ...hull }) => hull),
     });
   it.each([
-    [42, 39068, '9947df79c777ee82', '6dd72313f4c421a6'],
-    [7, 37768, '32c52cc072d661bd', '3af93273e7d36695'],
+    [42, 37831, 'fb851d058be56bbd', '8255e75b82cd1e29'],
+    [7, 37768, '174c50fa99a6d334', '7be90af463ce1ff2'],
   ])('goes on with them as without the new ones, seed %i', (seed, end, half, last) => {
     const state = begin('rr', seed);
     for (const hull of state.hulls) {
@@ -53,10 +55,13 @@ describe('a match that began with the rivals of 0.15.0', () => {
     expect(problems(state)).toEqual([]);
     while (state.tick < 12_000) step(state);
     expect(played(state)).toBe(half);
+    expect(problems(state)).toEqual([]);
+    expect(tallyProblems(state)).toEqual([]);
     // They stay what they are. Nobody gets a new kind of memory on the way.
     expect(state.corps.every(({ mind }) => !('brain' in (mind as object)))).toBe(true);
     while (!state.result && state.tick < end + 1000) step(state);
-    expect([state.tick, state.result?.winners.length, played(state)]).toEqual([end, 1, last]);
+    expect([state.tick, state.result?.winners, played(state)]).toEqual([end, [0], last]);
     expect(problems(state)).toEqual([]);
+    expect(tallyProblems(state)).toEqual([]);
   });
 });

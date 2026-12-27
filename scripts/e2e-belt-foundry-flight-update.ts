@@ -1,6 +1,7 @@
 /**
  * An installed game gets an update in the middle of a match, while a ship is on its way over two stops.
  *   --from=<files of the installed version, 0.10.1 or later>   BELT_DIST=<files of the new version>   --webkit
+ * The final tap leaves the heading to the autopilot. Use --drag to request due north instead.
  * One phone, one origin, the real service worker. The saved match has to be the same byte for byte after
  * the update, go on from the same tick, and the ship has to pass its stops and come to rest at the last.
  * Works with a signed build and with an unsigned one that is only for testing.
@@ -10,12 +11,13 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 import { chromium, webkit, type Page } from 'playwright-core';
-import { CELL, distance, turnBetween } from '../src/games/belt-foundry/shared';
+import { CELL, TURN, distance, turnBetween } from '../src/games/belt-foundry/shared';
 import { REST } from '../src/games/belt-foundry/core/rules';
 import type { State } from '../src/games/belt-foundry/core/state';
 import { tap } from './belt-foundry-input';
-import { wait } from './belt-foundry-touch';
+import { fingers, wait } from './belt-foundry-touch';
 
+const drag = process.argv.includes('--drag');
 const from = process.argv.find((a) => a.startsWith('--from='))?.slice(7);
 assert(from, 'Supply --from=<installed version>');
 const roots = [resolve(from), resolve(process.env.BELT_DIST ?? 'dist')];
@@ -90,7 +92,8 @@ try {
   await tap(p, 'move');
   await tap(p, 'queue');
   for (const [x, y] of [[560, 130], [640, 230], [420, 300]]) {
-    await p.touchscreen.tap(x, y);
+    if (drag && x === 420) await (await fingers(p)).drag({ x, y }, { x, y: y - 80 });
+    else await p.touchscreen.tap(x, y);
     await wait(400);
   }
   await wait(7000);
@@ -104,6 +107,9 @@ try {
   assert(ship.route.length >= 2, `the ship is on its way: ${ship.route.length} stops left`);
   assert(distance(0, 0, ship.vx, ship.vy) > CELL / 4, 'and moving: ' + JSON.stringify([before.state.tick, ship.x, ship.y, ship.vx, ship.vy, ship.route]));
   assert.equal(before.newer, 0, 'leaving stores one full copy');
+  const last = ship.route.at(-1)!;
+  assert.equal(!!last.free, !drag, 'only a tap leaves the final heading open');
+  if (drag) assert.equal(last.heading, (3 * TURN) / 4, 'upward drag requests due north');
   console.log(`${old}: left at tick ${before.state.tick}, rules ${before.rules}, ${ship.route.length} stops ahead`);
 
   root = roots[1];
@@ -129,17 +135,34 @@ try {
   await tap(p, 'resume');
   await p.locator('canvas[data-surface=map]').waitFor();
   const stops = ship.route.map(({ x, y }) => ({ x, y }));
-  const last = ship.route.at(-1)!;
+  // A tap has a provisional heading until the last approach. Observe the decision
+  // in a saved waypoint before arrival, independently of the eventual ship pose.
+  let resolved = last.free ? null : last.heading;
   let now = await saved(p);
   for (const end = Date.now() + 100_000; ; await wait(1000)) {
     now = await saved(p);
     const h = now.state.hulls.find((x) => x.id === ship.id)!;
+    const target = h.route.at(-1);
+    if (target) {
+      assert.deepEqual([target.x, target.y], [last.x, last.y]);
+      if (resolved !== null) assert(!target.free, 'the chosen heading must remain fixed');
+      if (!target.free) {
+        assert(target.heading !== null, 'a fixed waypoint must have a heading');
+        resolved ??= target.heading;
+        assert.equal(target.heading, resolved, 'the chosen heading must remain stable');
+      }
+    }
     if (!h.route.length && !h.vx && !h.vy && !h.spin) break;
     assert(Date.now() < end, `the ship does not come to rest: ${h.route.length} of ${stops.length} stops left`);
   }
   const h = now.state.hulls.find((x) => x.id === ship.id)!;
   const off = distance(h.x, h.y, last.x, last.y) / CELL;
-  const turned = Math.abs(turnBetween(h.heading, last.heading ?? h.heading));
+  const arrival = now.state.corps[0].notices.find((n) => n.code === 'arrived' && n.ship === h.id && n.tick > before.state.tick);
+  assert(arrival, 'the host must report arrival after the saved checkpoint');
+  assert.deepEqual([h.route.length, h.vx, h.vy, h.spin], [0, 0, 0, 0]);
+  assert(resolved !== null, 'observe the chosen heading before arrival');
+  console.log(drag ? 'drag' : 'tap', 'target heading', resolved, 'arrival tick', arrival.tick, 'spin', h.spin);
+  const turned = Math.abs(turnBetween(h.heading, resolved));
   assert(now.state.tick > before.state.tick);
   assert(off < 0.5 && turned < REST.turned, `rests ${off.toFixed(2)} cells off, ${turned} turned`);
   assert.notEqual(now.rules, before.rules);
