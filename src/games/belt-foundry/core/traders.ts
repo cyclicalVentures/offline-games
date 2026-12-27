@@ -18,7 +18,7 @@ interface MakerMemory {
    * Only in colony matches.
    */
   steep?: Record<number, number>;
-  /** What it heard of the trades of others since it last looked. Only in colony matches, since 0.23.0. */
+  /** What it heard of the trades of others since it last looked. Only in colony matches. Without it, it believes every trade. */
   heard?: Heard[];
 }
 interface QuantMemory {
