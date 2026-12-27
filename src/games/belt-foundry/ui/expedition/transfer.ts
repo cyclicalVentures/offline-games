@@ -1,0 +1,264 @@
+import {
+  GOOD_INFO, goodsIn, isGood, personName,
+  type Command, type Good, type OwnShipView, type PriceTier, type View,
+} from '../../shared';
+import { badge } from '../atlas';
+import { Haul, owned, ready, spaceFor, transfers } from '../controls';
+import { button, esc, fmt, icon } from '../icons';
+import { pick } from '../picker';
+import { depotAt, stationName, stationNear } from '../station';
+import { stepper, tabs } from '../widgets';
+import { credits, estimate, levels, passengerEstimate, quoteTime, settlement } from './offers';
+import { passengers, quality } from './passengers';
+
+type Tab = 'goods' | 'passengers' | 'colony';
+const range = (near: boolean) => near ? '<small class="mint">In range</small>' : '<small>Out of range</small>';
+const valid = (n: number, cap: number) => Number.isInteger(n) && n > 0 && n <= cap;
+const peopleTabs = { goods: 'Goods', passengers: 'Passengers' };
+const townTabs = { ...peopleTabs, colony: 'Colony' };
+const amount = (n: number, max: number, people = false) => `<div class="line manifest-count">
+  ${stepper('transferQty', people ? 'Passengers' : 'Quantity', n, 1, Math.max(1, max))}
+  ${button('transferMax', 'Max', undefined, '', !max)}</div>`;
+const total = (tiers: PriceTier[]) => tiers.reduce((n, [, qty]) => n + qty, 0);
+
+/**
+ * Only the choices that belong to the player. Each draw and each press checks
+ * them against the latest view. Never retarget a transfer to a nearer depot.
+ */
+export class TransferPlan {
+  readonly cargo = new Haul();
+  tab: Tab = 'goods';
+  readonly selected = new Set<number>();
+  private limit: number | null = null;
+
+  constructor(v: View, readonly ship: number, station?: number, tab: Tab = 'goods', good?: Good) {
+    const s = v.ships[ship];
+    this.cargo.station = station ?? (s?.own ? s.near.station : null) ?? stationNear(v, ship);
+    this.cargo.good = good ?? 'steel';
+    this.tab = tab;
+  }
+
+  get station() {
+    return this.cargo.peer === 'depot' ? this.cargo.station : undefined;
+  }
+
+  near(s: OwnShipView) {
+    const { peer } = this.cargo;
+    return peer === 'depot' ? s.near.station === this.station : s.near.ships.includes(peer);
+  }
+
+  private clear() {
+    this.cargo.n = 1;
+    this.limit = null;
+    this.selected.clear();
+  }
+
+  choose(name: string, value: string) {
+    if (name === 'transferWith') {
+      const [place, id] = value.split(':');
+      this.cargo.peer = place === 'ship' ? Number(id) : 'depot';
+      this.cargo.station = place === 'station' ? Number(id) : undefined;
+      if (this.tab === 'colony' || place === 'ship') this.tab = 'goods';
+    } else if (name === 'transferGood' && isGood(value)) this.cargo.good = value;
+    else return;
+    this.clear();
+  }
+
+  private delivery(v: View) {
+    const aboard = passengers(v, this.ship).filter(({ person: p }) =>
+      p.ship === this.ship && p.state === 'aboard' && p.health > 0);
+    const selected = aboard.filter(({ id }) => this.selected.has(id));
+    const tiers = v.colony!.town.quotes.fares;
+    const fare = passengerEstimate(tiers, selected.map(({ person }) => person));
+    return { aboard, selected, tiers, fare };
+  }
+
+  private selection(v: View, s: OwnShipView) {
+    const { good, receive, n } = this.cargo;
+    const { bids, asks } = v.colony!.town.quotes;
+    const tiers = (receive ? asks : bids)[good] ?? [];
+    const free = Math.max(0, (s.cargo.stock[good] ?? 0) - (s.cargo.held[good] ?? 0));
+    const capacity = receive ? spaceFor(s, good) : free;
+    const budget = receive ? v.me.cash - v.me.cashHeld : Infinity;
+    const allowed = this.limit === null ? tiers : tiers.filter(([p]) => receive ? p <= this.limit! : p >= this.limit!);
+    const max = estimate(allowed, Math.min(100000, capacity), budget).units;
+    return { tiers, capacity, max, price: estimate(allowed, Math.min(n, max), budget) };
+  }
+
+  maximum(v: View, s: OwnShipView) {
+    const town = this.station === v.colony!.station;
+    if (this.tab === 'passengers') {
+      if (town) return Math.min(this.delivery(v).aboard.length, total(v.colony!.town.quotes.fares));
+      const waiting = v.colony!.waiting[this.station!]?.count ?? 0;
+      return Math.min(s.life?.free ?? 0, waiting);
+    }
+    return town ? this.selection(v, s).max : this.cargo.maximum(v, this.ship);
+  }
+
+  edit(key: string, arg: string, side: string | undefined, v: View, s: OwnShipView) {
+    const town = this.station === v.colony!.station;
+    if (key === 'manifest' && (arg === 'goods' || arg === 'passengers' || (town && arg === 'colony'))) {
+      this.tab = arg;
+      this.clear();
+    } else if (key === 'direction') {
+      this.cargo.receive = arg === 'receive';
+      this.clear();
+    } else if (key === 'offer' && isGood(arg) && town) {
+      this.cargo.good = arg;
+      this.cargo.receive = side === 'asks';
+      this.tab = 'goods';
+      this.clear();
+    } else if (key === 'transferMax') this.cargo.n = Math.max(1, this.maximum(v, s));
+    else if (key === 'traveller') {
+      const id = Number(arg);
+      if (!this.selected.delete(id)) this.selected.add(id);
+    } else if (key === 'selectAboard') {
+      const any = this.selected.size;
+      this.selected.clear();
+      if (!any) for (const { id } of this.delivery(v).aboard) this.selected.add(id);
+    } else if (key === 'protect') {
+      if (this.limit !== null) this.limit = null;
+      else {
+        const price = this.tab === 'passengers' ? this.delivery(v).fare?.base : this.selection(v, s).price.last;
+        if (price) this.limit = price;
+      }
+    }
+  }
+
+  command(v: View, s: OwnShipView): Command | undefined {
+    const ship = this.ship;
+    if (!v.colony || !this.near(s) || v.ships[ship] !== s || v.result || this.tab === 'colony') return;
+    const town = this.station === v.colony.station;
+    const { n, good, receive } = this.cargo;
+    if (this.tab === 'passengers') {
+      if (this.station === undefined) return;
+      if (!town) {
+        if (s.life?.berths && valid(n, this.maximum(v, s))) return { type: 'board', ship, count: n };
+        return;
+      }
+      const { fare, selected } = this.delivery(v);
+      if (!fare || !fare.total || selected.length !== this.selected.size || fare.base < (this.limit ?? 0)) return;
+      return { type: 'disembark', ship, people: selected.map(({ id }) => id), least: this.limit };
+    }
+    if (!valid(n, this.maximum(v, s))) return;
+    return town ? { type: 'deal', ship, side: receive ? 'buy' : 'sell', good, qty: n, limit: this.limit }
+      : this.cargo.command(ship);
+  }
+
+  private journey(v: View, s: OwnShipView) {
+    const near = this.near(s);
+    const withShip = this.station === undefined;
+    const others = owned(v);
+    const station = this.station;
+    const peer = withShip ? 'ship:' + this.cargo.peer : 'station:' + station;
+    const options = [
+      ...v.map.stations.map((_, i) => ({
+        label: stationName(v, i), value: 'station:' + i, note: range(s.near.station === i), icon: icon('depot'),
+      })),
+      ...others.filter(({ id }) => id !== this.ship).map(({ id, s: other }) => ({
+        label: other.name, value: 'ship:' + id, note: range(s.near.ships.includes(id)), icon: icon('ship'),
+      })),
+    ];
+    const here = station === v.colony!.station;
+    return `<div class="scroll stack journey">
+      <label>Ship${pick('transferShip', 'Ship', others.map(({ id, s }) => ({ value: String(id), label: s.name, icon: icon('ship') })), String(this.ship))}</label>
+      <label>With${pick('transferWith', 'Destination', options, peer)}</label>
+      ${near ? '<b class="mint">In transfer range</b>' : station !== undefined
+        ? button('approach', 'Fly to ' + stationName(v, station), 'move', 'go', !ready(s))
+        : '<p>Bring the ships within airlock range.</p>'}
+      ${withShip ? '' : here ? `<small>${quoteTime(v)} · Prices can change until arrival.</small>`
+        : `<small>${v.colony!.waiting[station!]?.count ?? 0} waiting · Depot cargo belongs to you. Buy or sell on the Market.</small>`}
+      ${transfers(v)}
+    </div>`;
+  }
+
+  private protection(price?: number) {
+    if (!price && !this.limit) return '';
+    const name = this.tab === 'passengers' ? 'Min. base' : this.cargo.receive ? 'Max. per unit' : 'Min. per unit';
+    return `<button class="row" aria-pressed="${!!this.limit}" data-do="protect"><span>${name} · ${credits(this.limit ?? price!)}</span><b>${this.limit ? 'On' : 'Off'}</b></button>`;
+  }
+
+  private goods(v: View, s: OwnShipView, town: boolean) {
+    const { receive, good, n, peer } = this.cargo;
+    const action = town ? (receive ? 'Buy' : 'Sell') : (receive ? 'Receive' : 'Send');
+    const peerShip = peer !== 'depot' && v.ships[peer];
+    const other = town ? undefined : peerShip && peerShip.own ? peerShip.cargo :
+      this.station === undefined ? undefined : depotAt(v, this.station);
+    const source = receive ? other : s.cargo;
+    const max = this.maximum(v, s);
+    const offers = v.colony!.town.quotes;
+    const options = goodsIn(v.mode).map((g) => {
+      const count = town ? total((receive ? offers.asks : offers.bids)[g] ?? []) :
+        Math.max(0, (source?.stock[g] ?? 0) - (source?.held[g] ?? 0));
+      return { value: g, label: GOOD_INFO[g].name, icon: badge(g), note: `<small>${fmt(count)} ${town ? 'quoted' : 'free'}</small>`, count };
+    }).sort((a, b) => b.count - a.count);
+    let note = '';
+    if (town) {
+      const { price, tiers, capacity } = this.selection(v, s);
+      note = `<small>${levels(tiers) || 'No current offer for this good.'}</small>
+        <b>${price.units ? `≈ ${credits(price.cash)} for ${fmt(price.units)} units` : receive ? 'No purchase available' : 'No sale available'}</b>
+        <small>${receive ? 'Room for' : 'Free aboard'} ${fmt(capacity)} · ${fmt(max)} available at current terms</small>
+        ${this.protection(price.last)}<small>Bots settle each load separately. Unfilled goods stay with their owner.</small>`;
+    } else {
+      const free = (store: typeof source) => (store?.stock[good] ?? 0) - (store?.held[good] ?? 0);
+      note = `<div class="row"><span>Free aboard · ${fmt(free(s.cargo))}</span><span>At ${peerShip && peerShip.own ? esc(peerShip.name) : 'depot'} · ${fmt(free(other))}</span></div>
+        <small>Up to ${fmt(max)} units fit. Your bots carry the goods.</small>`;
+    }
+    return {
+      body: `${tabs('direction', town ? { send: 'Sell', receive: 'Buy' } : { send: 'Send', receive: 'Receive' }, receive ? 'receive' : 'send')}
+        ${pick('transferGood', 'Goods', options, good)}${amount(n, max)}
+        ${!valid(n, max) && max ? `<span class="coral">Choose 1 to ${fmt(max)} units.</span>` : ''}${note}`,
+      action: `${action} ${fmt(n)}`,
+    };
+  }
+
+  private people(v: View, s: OwnShipView, town: boolean) {
+    const { life } = s;
+    const list = passengers(v, this.ship);
+    const { n } = this.cargo;
+    if (!town) {
+      const waiting = v.colony!.waiting[this.station!]?.count ?? 0;
+      const max = this.maximum(v, s);
+      const boarding = list.filter(({ person: p }) => p.state === 'boarding').length;
+      return {
+        body: `<div class="row"><b>${waiting} waiting</b><b>${life?.free ?? 0} reachable berths</b></div>
+          ${max ? amount(n, max, true) : ''}
+          ${!life?.berths ? '<p>Fit a cabin with an airlock path before boarding.</p>' :
+            `<p>${life.taken}/${life.berths} berths taken · ${life.people} aboard</p>`}
+          ${max && !valid(n, max) ? `<span class="coral">Choose 1 to ${max} passengers.</span>` : ''}
+          ${boarding ? button('cancelBoard', 'Call back waiting passengers', 'back') : ''}
+          <small>Stay close while passengers cross. They need air, food and water aboard.</small>`,
+        action: max ? 'Board ' + n : '',
+      };
+    }
+    const { aboard, tiers, fare, selected } = this.delivery(v);
+    const leaving = list.filter(({ person: p }) => p.state === 'leaving').length;
+    const stale = selected.length !== this.selected.size;
+    return {
+      body: `<div class="row"><b>${aboard.length} aboard</b>${aboard.length || stale ? button('selectAboard', this.selected.size ? 'Clear' : 'Select all') : ''}</div>
+        <small>${tiers.length ? 'Base fares · ' + levels(tiers) : 'No fares offered right now.'}</small>
+        ${stale ? '<p class="coral">The passenger list changed. Clear your selection and choose again.</p>' :
+          fare ? `<b>Estimated payout · ${credits(fare.total)}</b>` :
+          this.selected.size ? `<p class="coral">The colony has fares for ${total(tiers)} people. Select fewer passengers.</p>` : ''}
+        ${leaving ? button('recall', 'Recall passengers · ' + leaving, 'back') : ''}
+        ${aboard.map(({ id, person: p }) => `<button data-do="traveller:${id}" class="row person" aria-pressed="${this.selected.has(id)}">
+          <span>${esc(personName(p.looks))}</span>${this.selected.has(id) ? icon('check') : ''}
+          ${life?.berths ? quality(p.health, p.happiness, false) : ''}</button>`).join('')}
+        ${this.protection(fare?.base)}
+        <small>Payment depends on health, happiness and fares when each passenger steps off. Unpaid passengers return.</small>`,
+      action: aboard.length ? 'Deliver ' + this.selected.size : '',
+    };
+  }
+
+  html(v: View, s: OwnShipView, busy: boolean) {
+    const town = this.station === v.colony!.station;
+    const menu = this.station === undefined ? '' : tabs('manifest', town ? townTabs : peopleTabs, this.tab);
+    const { body, action } = town && this.tab === 'colony' ? { body: settlement(v), action: '' } :
+      this.tab === 'passengers' ? this.people(v, s, town) : this.goods(v, s, town);
+    return `<div class="transfer-floor">${this.journey(v, s)}
+      <section class="manifest-pane">${menu}
+        <div class="scroll stack" data-key="${this.tab}-${this.ship}-${this.station ?? 'ship'}">${body}</div>
+        ${action ? button('sendTransfer', this.near(s) ? action : 'Out of range', 'trade', 'go', busy || !this.command(v, s)) : ''}
+      </section></div>`;
+  }
+}

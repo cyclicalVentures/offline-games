@@ -29,6 +29,7 @@ import {
   targetsOn,
 } from '../shared';
 import { button, clock, esc, fmt, icon, tool } from './icons';
+import { TransferPlan } from './expedition/transfer';
 import { passengerHud, passengerSheet } from './expedition/passengers';
 import { guide, timeLeft } from './expedition/guide';
 import { coverageOn, switchCoverage } from './coverage';
@@ -89,7 +90,8 @@ export class Bridge {
   private positioning = false;
   private market = new Exchange();
   /** The Resources page over the map or the builder, and which half of it is open. */
-  private floor: '' | 'inventory' | 'market' = '';
+  private floor: '' | 'inventory' | 'transfer' | 'market' = '';
+  private transfer?: TransferPlan;
   /** The page about the end of the match that is open over everything else. */
   private page: Page | '' = '';
   /** The panel that was open before it, to come back to. */
@@ -155,12 +157,15 @@ export class Bridge {
   get station() {
     return this.place ?? stationNear(this.view, this.id);
   }
+  private get exchangeStation() {
+    return this.view.map.stations[this.station]?.colony ? stationNear(this.view, this.id) : this.station;
+  }
   /** The station with everything that more room costs, or else the nearest. */
   private get payer() {
     const { stations, expansion } = this.view.me.depot;
     const cost = expansion?.cost ?? {};
     const able = stations.findIndex(({ stock, held }) => stockKinds(cost).every((g) => (stock[g] ?? 0) - (held[g] ?? 0) >= cost[g]!));
-    return able < 0 ? this.station : able;
+    return able < 0 ? this.exchangeStation : able;
   }
   /** Where goods can be fetched. */
   private get stops() {
@@ -272,6 +277,7 @@ export class Bridge {
         if (t.name === 'craft') this.craft = Math.min(999, Math.max(1, Math.floor(t.valueAsNumber) || 1));
         if (t.name === 'limit') this.limit = t.valueAsNumber;
         if (t.name === 'discard') this.eject.amount = t.valueAsNumber;
+        if (t.name === 'transferQty' && this.transfer) this.transfer.cargo.n = Number(t.value);
         if (t.name === 'amount') this.haul.n = Number(t.value);
         if (t.name === 'qty' || t.name === 'price' || t.name === 'budget' || t.name === 'trigger')
           m[t.name] = Number(t.value);
@@ -380,6 +386,7 @@ export class Bridge {
     const taken = arrived(this.view, v);
     this.view = v;
     if (!this.ship) {
+      if (this.floor === 'transfer') this.leaveFloor(false);
       if (this.editor) this.leaveGrid();
       const first = owned(v)[0];
       if (first && !arrival && !this.floor && !this.session.pause && !v.result) this.choose(first.id);
@@ -457,6 +464,12 @@ export class Bridge {
     if (name === 'kind') this.market.kind = value as OrderKind;
     if (name === 'recipe') this.run('setRecipe:' + value);
     if (name === 'discardKind') this.eject = { good: value as Good, amount: 1 };
+    if (name === 'transferShip' && this.transfer && this.view.ships[+value]?.own) {
+      const { station, tab, cargo } = this.transfer;
+      this.choose(+value);
+      this.under = '';
+      this.transfer = new TransferPlan(this.view, this.id, station, tab, cargo.good);
+    } else if (this.floor === 'transfer') this.transfer?.choose(name, value);
     if (name === 'peer') this.haul.peer = value === 'depot' ? 'depot' : +value;
     this.render();
   }
@@ -758,7 +771,7 @@ export class Bridge {
     if (!this.panel) this.original?.focus({ preventScroll: true });
   }
   /** Opens Resources: the inventory, or the market that the depot runs. */
-  private enter(floor: 'inventory' | 'market') {
+  private enter(floor: 'inventory' | 'transfer' | 'market') {
     if (!this.floor) this.under = this.panel;
     this.panel = '';
     this.floor = floor;
@@ -785,7 +798,32 @@ export class Bridge {
     this.resource = g;
     this.market.open(instruments(this.view).find((i) => i.id === g)!, tab, true, n, this.cash);
   }
+  private openTransfer(tab: TransferPlan['tab'] = 'goods', station = this.place, good?: Good) {
+    if (!this.view.colony || !this.ship || this.editor) return;
+    this.transfer = new TransferPlan(this.view, this.id, station, tab, good);
+    this.enter('transfer');
+  }
+  private transferAction(key: string, arg: string, side?: string) {
+    const { view: v, transfer: t, ship: s, id: ship } = this;
+    if (!v.colony || !s || !t || t.ship !== ship) return;
+    if (key === 'approach' && t.station !== undefined) {
+      void this.send({ type: 'visitDepot', ship, station: t.station, queue: this.state.queue }, () => this.leaveFloor(false));
+    } else if (key === 'cancelTransfer') void this.send({ type: 'cancelTransfer', transfer: +arg });
+    else if (key === 'cancelBoard') void this.send({ type: 'board', ship, count: 0 });
+    else if (key === 'recall') void this.send({ type: 'disembark', ship, people: [], least: null });
+    else if (key === 'sendTransfer') {
+      const command = t.command(v, s);
+      if (command) void this.send(command, () => {
+        t.selected.clear();
+        if (command.type === 'board' || command.type === 'disembark') this.toast('Order received · Stay in range during the crossing.');
+      });
+    } else t.edit(key, arg, side, v, s);
+  }
   private trade(key: string, arg: string, at?: string) {
+    if (this.floor === 'transfer' && key !== 'floor' && key !== 'leaveMarket') {
+      this.transferAction(key, arg, at);
+      return;
+    }
     const m = this.market,
       { stops } = this,
       item = m.item(instruments(this.view));
@@ -795,7 +833,14 @@ export class Bridge {
         break;
       case 'floor':
         // The same resource stays in front on both sides, and an order that was begun stays too.
-        if (arg === 'inventory') {
+        if (arg === this.floor) break;
+        if (arg === 'transfer') {
+          this.openTransfer('goods', this.place, this.floor === 'market' ? m.selected as Good : this.resource);
+        } else if (this.floor === 'transfer' && this.transfer) {
+          const { good } = this.transfer.cargo;
+          if (arg === 'inventory') this.inspect(good);
+          else this.enterMarket(good);
+        } else if (arg === 'inventory') {
           const { focus } = m;
           this.inspect(m.selected as Good);
           this.opened = focus;
@@ -811,7 +856,7 @@ export class Bridge {
       case 'site': {
         // Both are places on the map.
         if (this.editor) break;
-        const to = key + ':' + (arg || this.station);
+        const to = key + ':' + (arg || this.exchangeStation);
         this.leaveFloor(false);
         this.run(to);
         break;
@@ -862,6 +907,13 @@ export class Bridge {
         break;
       case 'pickup': {
         if (!this.ship || this.editor) break;
+        if (this.view.colony) {
+          this.openTransfer('goods', Number(at), arg as Good);
+          const transfer = this.transfer!;
+          transfer.cargo.receive = true;
+          transfer.cargo.n = Math.max(1, transfer.maximum(this.view, this.ship));
+          break;
+        }
         this.leaveFloor(false);
         this.panel = 'transfer';
         this.haul = new Haul();
@@ -1117,7 +1169,15 @@ export class Bridge {
         case 'collect':
           send({ type: 'setCollect', ship, on: !s.collect });
           break;
+        case 'rescue':
+          if (v.colony && s.life?.free && state.focus?.kind === 'site' && s.near.wrecks?.includes(state.focus.id))
+            send({ type: 'rescue', ship, rock: state.focus.id });
+          break;
         case 'transfer':
+          if (v.colony) {
+            this.openTransfer(arg === 'passengers' ? 'passengers' : arg === 'colony' ? 'colony' : 'goods');
+            break;
+          }
           this.panel = 'transfer';
           this.haul.station = this.place;
           if (arg === 'depot') this.haul.peer = 'depot';
@@ -1271,7 +1331,7 @@ export class Bridge {
   private panels(): SheetData | undefined {
     const { view: v, ship: s, id, session, market: m } = this;
     const { station } = this,
-      here = depotAt(v, station),
+      here = depotAt(v, this.exchangeStation),
       d = v.me.depot,
       many = d.stations.length > 1,
       me = v.corps[v.seat];
@@ -1488,6 +1548,8 @@ export class Bridge {
           <b>${cells(distance(s, rock))} away</b>
           ${warned(rock)}
           ${rock.kind === 'wreck' ? wreckBody(v, focus.id, rock) : ores(rock)}
+          ${v.colony && rock.kind === 'wreck' && s.life?.berths && rock.live
+            ? button('rescue', 'Rescue survivors', 'people', 'go', !s.life.free || !s.near.wrecks?.includes(focus.id)) : ''}
           <p>Solid rock and wreckage stop shots. Drills open gaps, and bots carry loose pieces through an airlock.</p>`,
           foot:
             wreckButton(v, id, focus.id, rock, ready(s)) +
@@ -1508,12 +1570,14 @@ export class Bridge {
             title: stationName(v, station),
             body: `<b>${s.near.station === station ? 'Within bot range' : cells(distance(s, v.map.stations[station])) + ' away'}</b>
         <p>${population} people live there, ${healthy} of them fed and housed. Homes have ${homes} beds.</p>${short.length ? `<p>It has none left of: ${esc(short.map((g) => GOOD_INFO[g].name).join(', '))}.</p>` : ''}`,
-            foot: button('approach', 'Approach', 'move', s.near.station === station ? '' : 'go', !ready(s)),
+            foot: button('approach', 'Approach', 'move', s.near.station === station ? '' : 'go', !ready(s)) +
+              button('transfer:colony', 'Colony', 'trade', s.near.station === station ? 'go' : ''),
           };
         }
         return {
           title: stationName(v, station),
           body: `<div class="row"><b>${s.near.station === station ? 'Within bot range' : cells(distance(s, v.map.stations[station])) + ' away'}</b>${market}</div>
+        ${v.colony ? button('transfer:passengers', 'Passengers · ' + (v.colony.waiting[station]?.count ?? 0) + ' waiting', 'people') : ''}
         <p>${usedDepot(d) - d.incoming}/${d.capacity} units${many ? ' at both depots together' : ''} · ${d.incoming} incoming</p>${onTheWay(v, station)}${stocks(here.stock)}`,
           // Only what helps from here stands out.
           foot:
@@ -1628,10 +1692,12 @@ export class Bridge {
       // Lessons are about the ship. The market comes with a real match.
       paint(
         floor,
-        `<header>${button('leaveMarket', e ? 'Builder' : 'Map', 'back')}${v.practice ? '<b>Resources</b>' : tabs('floor', { inventory: 'Inventory', market: 'Market' }, open)}<span class="grow"></span>${v.practice ? '' : `<span class="funds">${fmt(this.cash)} cr free</span>`}</header>` +
-          (open === 'market'
+        `<header>${button('leaveMarket', e ? 'Builder' : 'Map', 'back')}${v.practice ? '<b>Resources</b>' : tabs('floor', v.colony && s && !e ? { inventory: 'Inventory', transfer: 'Transfer', market: 'Market' } : { inventory: 'Inventory', market: 'Market' }, open)}<span class="grow"></span>${v.practice ? '' : `<span class="funds">${fmt(this.cash)} cr free</span>`}</header>` +
+          (open === 'transfer' && s && this.transfer
+            ? this.transfer.html(v, s, this.busy)
+            : open === 'market'
             ? m.html(instruments(v), this.cash, this.free, onTheWay(v) + orders(v, !e && !!s), this.busy, this.stops)
-            : inventory(v, this.resource, { craft: this.craft, opened: this.opened, from: s, map: !e, station: this.station })),
+            : inventory(v, this.resource, { craft: this.craft, opened: this.opened, from: s, map: !e, station: this.exchangeStation })),
       );
     else {
       paint(this.query('.hud'), this.hud(s));

@@ -124,3 +124,77 @@
     display: none;
   }
 }
+
+/* Same Resources header and back action as the inventory and order book.
+   Each side can scroll without moving the destination or the final order. */
+.bf .transfer-floor {
+  width: min(100%, 1060px);
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(175px, 2fr) minmax(265px, 3fr);
+  padding: 0 var(--rightPad) var(--bottomPad) var(--leftPad);
+  min-height: 0;
+}
+.bf .transfer-floor .journey {
+  padding: 10px 12px 10px 6px;
+  background: #0b1930;
+}
+.bf .journey label {
+  display: grid;
+  gap: 4px;
+  color: var(--sub);
+  font-size: var(--size-meta);
+}
+.bf .journey .pick {
+  color: white;
+}
+.bf .manifest-pane {
+  display: flex;
+  flex-direction: column;
+  padding: 6px clamp(6px, 1.5vw, 18px) 3px;
+  min-height: 0;
+  gap: 5px;
+}
+.bf .manifest-pane > .scroll {
+  padding-block: 5px;
+  flex: 1;
+}
+.bf .manifest-count .step {
+  max-width: 220px;
+  flex: 1;
+}
+.bf .manifest-pane .row b {
+  text-align: right;
+}
+.bf .manifest-pane .row > span {
+  text-align: left;
+}
+.bf .manifest-pane > button {
+  flex: none;
+}
+.bf .manifest-pane .tabs {
+  background: #0a1a28;
+}
+@media (max-width: 740px) {
+  .bf .console .trading-floor:has([data-do='floor:transfer']) header button,
+  .bf .console .transfer-floor button {
+    padding-inline: 6px;
+  }
+  .bf .transfer-floor .journey {
+    padding: 6px;
+    gap: 6px;
+  }
+  .bf .manifest-pane > .scroll {
+    gap: 6px;
+  }
+}
+@media (max-width: 620px) {
+  .bf .trading-floor:has([data-do='floor:transfer']) [data-do='leaveMarket'] svg {
+    display: none;
+  }
+  .bf .trading-floor:has([data-do='floor:transfer']) .funds {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: right;
+  }
+}

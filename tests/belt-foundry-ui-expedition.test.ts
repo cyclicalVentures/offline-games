@@ -5,6 +5,8 @@ import { extend, runClock } from '../src/games/belt-foundry/core/colony/clock';
 import { EXTRA_MINUTES, MATCH_MINUTES, ticks, type LifeView, type MatchMinutes, type PersonView } from '../src/games/belt-foundry/shared';
 import { livingRoom, passengerHud, passengerSheet } from '../src/games/belt-foundry/ui/expedition/passengers';
 import { incompatible, supplyPlan } from '../src/games/belt-foundry/ui/expedition/planning';
+import { TransferPlan } from '../src/games/belt-foundry/ui/expedition/transfer';
+import { estimate, passengerEstimate } from '../src/games/belt-foundry/ui/expedition/offers';
 import { guide, timeLeft } from '../src/games/belt-foundry/ui/expedition/guide';
 import { headline, outcome } from '../src/games/belt-foundry/ui/outcome';
 
@@ -95,5 +97,79 @@ describe('Passenger controls', () => {
     expect(incompatible('colony', parts)).toBe('');
     expect(supplyPlan([])).toBe('');
     expect(supplyPlan(parts)).toContain('Short by 2');
+  });
+});
+
+describe('Resources and passenger orders', () => {
+  it('boards only the requested number within range, without switching depots silently', () => {
+    const { id, ship, v, life } = deck();
+    v.colony!.waiting[0].count = 6;
+    ship.near.station = 0;
+    const plan = new TransferPlan(v, id, 0, 'passengers');
+    expect(plan.command(v, ship)).toBeUndefined();
+    ship.life = life;
+    expect(plan.command(v, ship)).toEqual({ type: 'board', ship: id, count: 1 });
+    plan.cargo.n = 2;
+    expect(plan.command(v, ship)).toBeUndefined();
+    plan.edit('transferMax', '', undefined, v, ship);
+    expect(plan.cargo.n).toBe(1);
+    ship.near.station = 1;
+    expect(plan.command(v, ship)).toBeUndefined();
+    expect(plan.html(v, ship, false)).toContain('Fly to Depot 1');
+  });
+
+  it('distinguishes my stock from settlement deals and rechecks current offers and free cargo', () => {
+    const { id, ship, v } = deck();
+    const town = v.colony!.station;
+    const plan = new TransferPlan(v, id, 0);
+    ship.cargo.stock.steel = 5;
+    ship.cargo.held.steel = 2;
+    ship.near.station = 0;
+    expect(plan.command(v, ship)).toEqual({ type: 'transfer', from: id, to: 'depot', goods: { steel: 1 } });
+    plan.choose('transferWith', 'station:' + town);
+    v.colony!.town.quotes.bids.steel = [[700, 1], [500, 1]];
+    expect(plan.command(v, ship)).toBeUndefined();
+    ship.near.station = town;
+    expect(plan.maximum(v, ship)).toBe(2);
+    plan.cargo.n = 2;
+    expect(plan.html(v, ship, false)).toContain('12 cr for 2 units');
+    expect(plan.command(v, ship)).toEqual({ type: 'deal', ship: id, good: 'steel', side: 'sell', qty: 2, limit: null });
+    plan.edit('protect', '', undefined, v, ship);
+    v.colony!.town.quotes.bids.steel = [[499, 3]];
+    expect(plan.command(v, ship)).toBeUndefined();
+    plan.edit('direction', 'receive', undefined, v, ship);
+    v.colony!.town.quotes.asks.steel = [[1000, 5]];
+    v.me.cash = 1500;
+    v.me.cashHeld = 1000;
+    expect(plan.maximum(v, ship)).toBe(0);
+    v.me.cashHeld = 0;
+    expect(plan.command(v, ship)).toEqual({ type: 'deal', ship: id, good: 'steel', side: 'buy', qty: 1, limit: null });
+  });
+
+  it('uses living IDs only, honors partial availability and never assumes a payment', () => {
+    const { v, id, ship, person, life } = deck();
+    ship.life = life;
+    ship.near.station = v.colony!.station;
+    const plan = new TransferPlan(v, id, ship.near.station, 'passengers');
+    v.colony!.people[8] = { ...person, looks: 1, health: 0 };
+    v.colony!.people[9] = { ...person, looks: 2, health: 100, happiness: 100 };
+    v.colony!.town.quotes.fares = [[20000, 1]];
+    expect(plan.command(v, ship)).toBeUndefined();
+    plan.edit('selectAboard', '', undefined, v, ship);
+    expect([...plan.selected]).toEqual([7, 9]);
+    expect(plan.command(v, ship)).toBeUndefined();
+    plan.edit('traveller', '9', undefined, v, ship);
+    expect(plan.html(v, ship, false)).toContain('Estimated payout · 252 cr');
+    expect(plan.command(v, ship)).toEqual({ type: 'disembark', ship: id, people: [7], least: null });
+    person.state = 'leaving';
+    expect(plan.command(v, ship)).toBeUndefined();
+    expect(plan.html(v, ship, false)).toContain('Recall passengers');
+    expect(v.colony!.town.quotes.fares).toEqual([[20000, 1]]);
+  });
+
+  it('reads the whole ladder and shares one estimated base across a group', () => {
+    const { person } = deck();
+    expect(estimate([[80, 4], [95, 5]], 7, 415)).toEqual({ units: 5, cash: 415, last: 95 });
+    expect(passengerEstimate([[200, 1], [100, 1]], [person, person])).toEqual({ base: 150, total: 378 });
   });
 });

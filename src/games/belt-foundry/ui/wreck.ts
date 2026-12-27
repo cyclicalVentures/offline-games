@@ -28,7 +28,7 @@ export function wreckBody(v: View, id: RockId, rock: RockView) {
   const near = by && by.s.near.wrecks?.includes(id);
   return `<p>${
     !by
-      ? 'Nobody is aboard. Send a bot in through the airlock, and the ship is yours.'
+      ? (v.colony ? '' : 'Nobody is aboard. ') + 'Send a bot in through the airlock, and the ship is yours.'
       : near
         ? `<b>A bot from ${esc(by.s.name)} takes it over.</b>`
         : `<b>${esc(by.s.name)} flies there, and then a bot goes over.</b>`
