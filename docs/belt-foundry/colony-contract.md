@@ -12,15 +12,16 @@ The types are the contract. This page says who owns what, in which order things 
 | Foundation and people (integration) | `shared/**`, `net/**`, and all of `core/**` but the folders below. In `core/colony/`: `index`, `setup`, `state`, `orders`, `view`, `people` and what belongs to them |
 | Economy | `core/colony/town.ts`, `town-state.ts`, `clock.ts`, `market.ts`, `core/colony/economy/**` |
 | Rivals | `core/rivals/colony/**` |
-| Screens and drawings (`belt-foundry/colony-art`, Astra) | `ui/**`, its style sheets, and the `tests/belt-foundry-ui*` tests, from the hand-over on |
-| Screens until the hand-over (`belt-foundry/colony-frontend-mercury`) | The same files, up to the commit it hands over. After that only adapters, runs through the whole game, and joining things up |
+| Screens (`belt-foundry/colony-ui-astra`, Astra) | `ui/**` but `ui/colony/`, its style sheets, and the `tests/belt-foundry-ui*` tests |
+| Drawings (`belt-foundry/colony-art`, Astra) | `ui/colony/**` and the image files that belong to it |
+| Joining up (`belt-foundry/colony-frontend-mercury`) | Adapters and runs through the whole game. No screens or drawings of its own any more |
 
-Two lanes never write in `ui/` at the same time. The hand-over is one exact commit, with everything that works in it. Astra begins
-from that commit and keeps what it does: which orders the screens send, what they read from the view, and that nothing in them
-decides about money, people or goods. Drawings made before that are placeholders, and Astra's originals take their place under the
-same names. New artwork is drawn in one place only, `ui/colony/`, and image files go through the build, so that they are in
-the offline game. Everything is original. What a drawing shows is what the view says, see `doing`, `at`, `users`, `queue`,
-`opened`, `storage.lift` and `TownView`. If a drawing needs something that the view does not have, ask the integration lane.
+The hand-over of the screens was commit `3c8074087b4572a9bf586bfa7140dd45b67638ff`. The Astra branches begin from it and keep what it
+does: which orders the screens send, what they read from the view, and that nothing in them decides about money, people or
+goods. Drawings made before that are placeholders, and the originals take their place under the same names. Image files go
+through the build, so that they are in the offline game. Everything is original. What a drawing shows is what the view says, see
+`doing`, `at`, `users`, `queue`, `opened`, `storage.lift` and `TownView`. If a drawing needs something that the view does not
+have, ask the integration lane.
 
 Need something changed in a file of another lane? Ask for it, do not change it. Tests of a lane go to `tests/belt-foundry/colony/<lane>-*.test.ts`.
 Merge `belt-foundry/colony-integration` often. Nobody merges from another lane directly. Only the integration lane bumps
@@ -102,3 +103,24 @@ reserve, the fare `base * (health + happiness / 2)`, battery rooms of 1500 and 3
 and 1 lattice a minute for ten healthy settlers, 30, 40 or 50 minutes and 20 more, and a colony that wants 3 more people a minute
 from the tenth on. Everything else in `LIFE`, `RECRUITS`, `TREASURY`, `MARKET` and the prices of rooms is a first guess that
 can change after it was measured in the real game.
+
+## Flight, in both games
+
+- There is no speed limit. A ship gets as fast as its push, its weight and the energy that its bots bring allow. `handling.speed`
+  is that speed with full power.
+- Drag takes 1/20 of the speed each second, and 1/1100 more for every cell a second (`DRAG`, `dragAt`, `topSpeed` in
+  `shared/layout.ts`). A ship without power keeps half of its speed for 7 to 12 seconds and glides 100 to 370 cells meanwhile.
+- `shared/travel.ts` has the only sums for trips, and they work for ships that do not exist yet: `flightTime(handling, distance)`,
+  with the handling from `handlingOf(modules, cargo)`, `stopFrom(speed, handling)`, `turnTime(angle, turn)`. Never write a trip
+  time down as a number. In the real game a trip takes 5 to 20 % longer than the sum, because of rocks and other ships.
+- The autopilot compares braking backwards with turning round and braking with the strongest push, with the turn to the
+  heading that was asked for at the end, and takes what is over sooner. Points on the way are flown through.
+- The colony is 6,000 cells from the middle. Real ships, stocked, with rocks, out, back and out again, on two maps:
+
+| Ship | Weight | Parts worth | One way |
+|---|---|---|---|
+| 4 large thrusters, 4 power cores and 2 reactors, 40 bots, 4 berths | 632 | 17,500 | 107 to 116 s |
+| 3 large thrusters, 3 power cores and 2 reactors, 30 bots, 4 berths | 506 | 13,600 | 115 to 116 s |
+| 6 medium thrusters, 7 reactors, 30 bots, 4 berths | 430 | 8,200 | 112 to 146 s |
+| The ship of the start with some cargo | 136 | 2,100 | 4.4 to 4.8 min |
+| Liner, 20 berths, rec hall, stores, 4 small thrusters | 613 | 10,600 | 9.7 to 10.3 min |
