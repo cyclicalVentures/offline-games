@@ -103,3 +103,24 @@ reserve, the fare `base * (health + happiness / 2)`, battery rooms of 1500 and 3
 and 1 lattice a minute for ten healthy settlers, 30, 40 or 50 minutes and 20 more, and a colony that wants 3 more people a minute
 from the tenth on. Everything else in `LIFE`, `RECRUITS`, `TREASURY`, `MARKET` and the prices of rooms is a first guess that
 can change after it was measured in the real game.
+
+## Flight, in both games
+
+- There is no speed limit. A ship gets as fast as its push, its weight and the energy that its bots bring allow. `handling.speed`
+  is that speed with full power.
+- Drag takes 1/20 of the speed each second, and 1/1100 more for every cell a second (`DRAG`, `dragAt`, `topSpeed` in
+  `shared/layout.ts`). A ship without power keeps half of its speed for 7 to 12 seconds and glides 100 to 370 cells meanwhile.
+- `shared/travel.ts` has the only sums for trips, and they work for ships that do not exist yet: `flightTime(handling, distance)`,
+  with the handling from `handlingOf(modules, cargo)`, `stopFrom(speed, handling)`, `turnTime(angle, turn)`. Never write a trip
+  time down as a number. In the real game a trip takes 5 to 20 % longer than the sum, because of rocks and other ships.
+- The autopilot compares braking backwards with turning round and braking with the strongest push, with the turn to the
+  heading that was asked for at the end, and takes what is over sooner. Points on the way are flown through.
+- The colony is 6,000 cells from the middle. Real ships, stocked, with rocks, out, back and out again, on two maps:
+
+| Ship | Weight | Parts worth | One way |
+|---|---|---|---|
+| 4 large thrusters, 4 power cores and 2 reactors, 40 bots, 4 berths | 632 | 17,500 | 107 to 116 s |
+| 3 large thrusters, 3 power cores and 2 reactors, 30 bots, 4 berths | 506 | 13,600 | 115 to 116 s |
+| 6 medium thrusters, 7 reactors, 30 bots, 4 berths | 430 | 8,200 | 112 to 146 s |
+| The ship of the start with some cargo | 136 | 2,100 | 4.4 to 4.8 min |
+| Liner, 20 berths, rec hall, stores, 4 small thrusters | 613 | 10,600 | 9.7 to 10.3 min |

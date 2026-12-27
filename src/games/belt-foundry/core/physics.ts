@@ -1,7 +1,6 @@
 import {
   CARGO_MASS,
   CELL,
-  DRAG,
   GRID_MAX,
   GRID_MIN,
   SPIN_DRAG,
@@ -9,6 +8,7 @@ import {
   TURN,
   cellNumber,
   cosine,
+  dragAt,
   sine,
   toWorld,
   wrapHeading,
@@ -25,9 +25,10 @@ import type { Body, Hull, Rock, State, World } from './state';
  */
 
 const PI = 3.141592653589793;
-/** Parts of a tick that bodies move and touch in, so that fast ships do not jump through anything. */
-const PARTS = 3;
-const DT = 0.1 / PARTS;
+/** The least parts of a tick that bodies move and touch in, and the most, which no ship ever needs. */
+const PARTS = { least: 3, most: 80 };
+/** Two bodies come no farther towards each other than this in one part, so that nothing fast jumps through anything. */
+const STRIDE = CELL;
 /** Bodies may overlap by this much, so that two lying side by side stay at rest. */
 const SLACK = CELL / 12;
 /** Rubbing makes things turn a little. More of it would make them stick. */
@@ -138,15 +139,38 @@ interface Live {
   awake: boolean;
 }
 
+/** How finely this tick is cut. Only a fast ship that can reach something within it needs more than the least. */
+function partsFor(state: State, all: readonly Live[]): number {
+  let most = PARTS.least * STRIDE;
+  /** How far two of them come towards each other in this tick, if that is enough to touch and more than any so far. */
+  const meet = (vx: number, vy: number, dx: number, dy: number, reach: number) => {
+    const move = Math.sqrt(vx * vx + vy * vy) * 0.1;
+    if (move <= most) return;
+    const near = reach + move;
+    if (Math.abs(dx) <= near && Math.abs(dy) <= near && dx * dx + dy * dy <= near * near) most = move;
+  };
+  const walls = wallsOf(state.world);
+  all.forEach(({ body, shape, awake }, i) => {
+    if (!awake) return;
+    all.forEach((other, k) => {
+      // Two that both move are looked at once.
+      if (k !== i && (k > i || !other.awake))
+        meet(body.vx - other.body.vx, body.vy - other.body.vy, other.body.x - body.x, other.body.y - body.y, shape.radius + other.shape.radius);
+    });
+    for (const wall of walls) meet(body.vx, body.vy, wall.x - body.x, wall.y - body.y, shape.radius + wall.radius);
+  });
+  return Math.min(PARTS.most, Math.ceil(most / STRIDE));
+}
+
 /** Moves everything by one tick and keeps it from overlapping. */
 export function runPhysics(state: State) {
   const all: Live[] = [];
   for (const body of [...state.hulls, ...state.rocks]) {
     if (!isRock(body) && !(body as Hull).parts.length) continue;
     const shape = shapeOf(body);
-    const drag = isRock(body) ? ROCK_DRAG : DRAG;
-    body.vx *= 1 - 0.1 / drag;
-    body.vy *= 1 - 0.1 / drag;
+    const kept = 1 - 0.1 * (isRock(body) ? 1 / ROCK_DRAG : dragAt(Math.sqrt(body.vx * body.vx + body.vy * body.vy)));
+    body.vx *= kept;
+    body.vy *= kept;
     body.spin *= 1 - 0.1 / (isRock(body) ? ROCK_DRAG / 2 : SPIN_DRAG);
     // A weak ship starts slower than this, so whatever its thrusters push is left alone.
     if (Math.abs(body.vx) + Math.abs(body.vy) < REST && !pushed(body)) body.vx = body.vy = 0;
@@ -154,8 +178,9 @@ export function runPhysics(state: State) {
     const { x, y } = toWorld(body, shape.pivot, shape.centre);
     all.push({ body, shape, cx: x, cy: y, awake: !!(body.vx || body.vy || body.spin) });
   }
-  for (let i = 0; i < PARTS; i++) {
-    for (const live of all) if (live.awake) advance(state, live);
+  const parts = partsFor(state, all);
+  for (let i = 0; i < parts; i++) {
+    for (const live of all) if (live.awake) advance(state, live, 0.1 / parts);
     // Everything meets everything once, in the same order every time.
     for (let a = 0; a < all.length; a++) {
       const one = all[a];
@@ -216,16 +241,16 @@ function slide(at: Motion, x: number, y: number, radius: number, side: 1 | -1) {
   at.vy -= (across * dy) / radius;
 }
 
-function advance({ world }: State, live: Live) {
+function advance({ world }: State, live: Live, seconds: number) {
   const { body, shape } = live;
   body.spin = Math.max(-TOP_SPIN, Math.min(TOP_SPIN, body.spin));
-  const at = { x: live.cx + body.vx * DT, y: live.cy + body.vy * DT, vx: body.vx, vy: body.vy };
+  const at = { x: live.cx + body.vx * seconds, y: live.cy + body.vy * seconds, vx: body.vx, vy: body.vy };
   confine(world, at, roams(body) ? shape.radius : 0, 'owner' in body ? world.reach : undefined);
   live.cx = at.x;
   live.cy = at.y;
   body.vx = at.vx;
   body.vy = at.vy;
-  if (body.spin) body.heading = wrapHeading(body.heading + body.spin * DT);
+  if (body.spin) body.heading = wrapHeading(body.heading + body.spin * seconds);
   settle(live);
 }
 /** Puts the pivot where it belongs around the centre of mass. */

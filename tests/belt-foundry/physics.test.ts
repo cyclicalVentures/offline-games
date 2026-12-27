@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CELL, TURN, distance, toHull, toWorld } from '../../src/games/belt-foundry/shared';
+import { CELL, TURN, distance, dragAt, toHull, toWorld } from '../../src/games/belt-foundry/shared';
 import { below, streamSeed } from '../../src/games/belt-foundry/core/random';
 import { isRock, shapeOf } from '../../src/games/belt-foundry/core/physics';
 import { makeAsteroid } from '../../src/games/belt-foundry/core/rocks';
@@ -73,15 +73,14 @@ describe('solid bodies', () => {
     Object.assign(a, { x: 0, y: 300 * CELL, heading: 0, vx: 10 * CELL });
     Object.assign(b, { x: 24 * CELL, y: 300 * CELL, heading: TURN / 2 });
     const momentum = () => a.vx * shapeOf(a).mass + b.vx * shapeOf(b).mass;
-    let drag = 1,
-      start = momentum();
+    let should = momentum();
     for (let i = 0; i < 40; i++) {
+      // Drag takes its share of each of them, and nothing else may be lost.
+      for (const hull of [a, b]) should -= hull.vx * shapeOf(hull).mass * 0.1 * dragAt(Math.hypot(hull.vx, hull.vy));
       scene.run(1);
-      drag *= 1 - 0.1 / 9;
     }
-    start *= drag;
     expect(b.vx).toBeGreaterThan(CELL);
-    expect(Math.abs(momentum() / start - 1)).toBeLessThan(0.02);
+    expect(Math.abs(momentum() / should - 1)).toBeLessThan(0.02);
   });
 
   it('stay apart in a crowd that is pulled together', () => {
@@ -131,5 +130,52 @@ describe('solid bodies', () => {
     const scene = new Scene();
     expect(isRock(scene.hull() as Hull)).toBe(false);
     expect(isRock(rockAt(scene, 0, 300 * CELL, 4))).toBe(true);
+  });
+});
+
+describe('a ship as fast as its engines make it', () => {
+  /** Two ships, or a ship and a rock, and how often in a tick the fast one was deeper in the other than a cell. */
+  const crash = (speed: number, into: 'rock' | 'ship' | 'station') => {
+    const scene = new Scene({ players: 2 });
+    const { state } = scene;
+    const [a, b] = [scene.hull(0), scene.hull(1)];
+    for (const hull of [a, b]) for (const p of hull.parts) if (p.type === 'thruster') p.on = false;
+    const [at] = state.world.stations;
+    const x = into === 'station' ? at.x : 0,
+      y = into === 'station' ? at.y : 300 * CELL;
+    Object.assign(b, into === 'ship' ? { x, y, heading: TURN / 4 } : { x: -300 * CELL, y: -300 * CELL });
+    if (into === 'rock') rockAt(scene, x, y, 6);
+    Object.assign(a, { x: x - 60 * CELL, y, heading: 0, vx: speed * CELL });
+    let past = -Infinity;
+    for (let i = 0; i < 60; i++) {
+      scene.run(1);
+      const other = into === 'ship' ? b : into === 'rock' ? state.rocks.at(-1)! : { x, y };
+      past = Math.max(past, a.x - other.x);
+    }
+    return { past, a, b };
+  };
+  it.each(['rock', 'ship', 'station'] as const)('never jumps through a %s, at speeds that no ship reaches', (into) => {
+    for (const speed of [20, 60, 120, 300, 700]) expect(crash(speed, into).past, `${into} at ${speed}`).toBeLessThan(0);
+  });
+  it('pushes away what it hits, and both go on without gaining anything', () => {
+    const { a, b } = crash(120, 'ship');
+    expect(b.vx).toBeGreaterThan(CELL);
+    expect(a.vx * shapeOf(a).mass + b.vx * shapeOf(b).mass).toBeLessThan(120 * CELL * shapeOf(a).mass);
+  });
+  it('glides on for a long way without power, and loses the more speed the faster it is', () => {
+    const scene = new Scene({ players: 1 });
+    const hull = scene.hull(0);
+    for (const p of hull.parts) if (p.type === 'thruster') p.on = false;
+    scene.state.rocks = [];
+    const glide = (speed: number, ticks: number) => {
+      Object.assign(hull, { x: -600 * CELL, y: 300 * CELL, heading: 0, vx: speed * CELL, vy: 0 });
+      scene.run(ticks);
+      return hull.vx / (speed * CELL);
+    };
+    // Half of a usual speed is still there after ten seconds, and a slow ship keeps more of it.
+    expect(glide(26, 100)).toBeGreaterThan(0.45);
+    expect(glide(5, 100)).toBeGreaterThan(0.55);
+    expect(glide(80, 100)).toBeLessThan(0.45);
+    expect(glide(80, 100)).toBeGreaterThan(0.25);
   });
 });
