@@ -1,3 +1,4 @@
+import { visibleName } from './identity';
 import { depotAt, stationName, stationNear } from './station';
 import {
   BOT_RANGE,
@@ -77,7 +78,7 @@ export class Contact {
     const t = v.ships[this.target];
     if (!this.visible(v, this.source)) return 'Contact lost.';
     return (
-      `<b>${esc(t.name)} · ${esc(v.corps[t.owner]?.name ?? 'Pirates')}</b>` +
+      `<b>${esc(visibleName(v, this.target)!)}</b>` +
       (problem ? `<p class="gold">${esc(problem)}</p>` : '') +
       targetsOn(v, this.target)
         .map((id) => {

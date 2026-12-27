@@ -12,7 +12,7 @@ import { insideOf } from '../src/games/belt-foundry/core/industry';
 import type { State } from '../src/games/belt-foundry/core/state';
 import { RULES } from '../src/games/belt-foundry/net/authority';
 import type { Good } from '../src/games/belt-foundry/shared';
-import { action, choose, tap } from './belt-foundry-input';
+import { enterAmount, action, choose, tap } from './belt-foundry-input';
 import { launch, shot, site } from './belt-foundry-play';
 import { cargoMatch, openTransfer } from './belt-foundry-trip';
 
@@ -127,7 +127,7 @@ try {
   let stock = half;
   if (half.express !== 12) {
     await transfer(p, express, 'ship:' + barge, 'wafer', half.express < 12 ? 'receive' : 'send');
-    await p.locator('input[name=transferQty]').fill(String(Math.abs(12 - half.express)));
+    await enterAmount(p, 'transferQty', String(Math.abs(12 - half.express)));
     await tap(p, 'sendTransfer');
     stock = await watch(p, 'wafer', 'The Express should have the first sale aboard', same(start),
       (c) => !c.open.length && !c.hands && c.express === 12);

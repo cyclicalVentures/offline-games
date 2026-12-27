@@ -1,4 +1,5 @@
 import { effects, flashes, hitMetal } from './effects';
+import { company, visibleName } from './identity';
 import { depotArt } from './depot';
 import {
   CELL,
@@ -28,6 +29,7 @@ import {
   poly,
   print,
   lettering,
+  deckFont,
   packet,
   hue,
   ink,
@@ -442,9 +444,31 @@ export class Belt {
     const at = this.label(p, r, text);
     if (at) print(c, at.x, at.y, text, color, lettering.grid);
   }
+  private shipLabel(c: Pen, v: View, id: number, p: Point, r: number, color: string, target: boolean) {
+    const s = v.ships[id];
+    const owner = s.own ? 'You' : company(v, s.owner);
+    const name = visibleName(v, id)!;
+    // Keep an owner's short label when adjacent ships compete for room.
+    // A focused hull can extend beyond the screen at room zoom.
+    for (const text of owner && !target && r < 8 ? [owner] : owner ? [name, owner] : [name]) {
+      const size = target ? lettering.label : lettering.grid;
+      c.font = deckFont(size, false);
+      const w = Math.ceil(c.measureText(text).width / 2) + 6;
+      const x = clamp(p.x, w, this.cam.wide - w);
+      if (Math.abs(x - p.x) > Math.max(28, r)) continue;
+      const gap = Math.max(11, r) + 11;
+      const ys = [p.y + gap, p.y - gap];
+      if (target) ys.push(clamp(p.y + gap, 26, this.cam.high - 11));
+      for (const y of ys) {
+        if (y < 10) continue;
+        if (!this.label({ x, y: y - 11 }, 0, text, w)) continue;
+        if (target) box(c, x - w, y - 9, 2 * w, 18, '#05111eee', 5);
+        return print(c, x, y, text, color, size);
+      }
+    }
+  }
   /** Keeps the place for a name under something, unless another name is there or it is not on the screen. */
-  private label(p: Point, r: number, text: string): Point | undefined {
-    const w = textWidth(text);
+  private label(p: Point, r: number, text: string, w = textWidth(text)): Point | undefined {
     const x = p.x,
       y = p.y + r + 11;
     if (
@@ -775,7 +799,8 @@ export class Belt {
       }
       c.restore();
       if (active && px < 10) ring(c, p, Math.max(12, rad + 5), color);
-      if (px < 23) this.tag(c, p, Math.max(11, rad), ship.name, color);
+      const target = !ship.own && (state.aiming || state.mark?.ship === id || looked('ship', id));
+      if (px < 23 || target || !ship.own) this.shipLabel(c, v, id, p, rad, color, target);
     }
     // Above rocks and ships: it flies over everything and touches nothing.
     for (const trip of tripsOf(v)) {

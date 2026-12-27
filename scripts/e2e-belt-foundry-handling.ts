@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
-import { choose, observe, tap } from './belt-foundry-input';
+import { enterAmount, choose, observe, tap } from './belt-foundry-input';
 import { freeze, launch, mode, site, solo, unfreeze } from './belt-foundry-play';
 import { viewport } from './belt-foundry-viewport';
 import { film } from './belt-foundry-film';
@@ -42,7 +42,7 @@ try {
     await key('cargo');
     await key('jettison');
     await choose(p, 'discardKind', g);
-    await p.locator('[name=discard]').fill(String(i === 2 ? 2 : 5));
+    await enterAmount(p, 'discard', String(i === 2 ? 2 : 5));
     await key('releaseCargo');
     await key('yes');
     await key('collect');

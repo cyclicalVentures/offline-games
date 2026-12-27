@@ -2,7 +2,7 @@
 import { chromium, webkit } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { site, launch, mode, shot, solo } from './belt-foundry-play';
-import { action, choose, observe, reveal, tap } from './belt-foundry-input';
+import { enterAmount, action, choose, observe, reveal, tap } from './belt-foundry-input';
 import { CELL, MODULES, inspect, type Good, type Stock } from '../src/games/belt-foundry/shared';
 import { initial } from '../src/games/belt-foundry/ui/editor';
 
@@ -38,7 +38,7 @@ async function acquire(needed: Stock) {
     await key('resource:' + good);
     await key('exchange:' + good);
     await key('side:buy');
-    await p.locator('[name=qty]').fill(String(n));
+    await enterAmount(p, 'qty', String(n));
     await key('submit');
     await p
       .waitForFunction(({ good, n }) => window.watchBelt.view.me.depot.stations[0].stock[good] === n, { good, n }, { timeout: 90000 })
@@ -117,7 +117,7 @@ async function testHull() {
   await choose(p, 'peer', 1);
   await key('direction:receive');
   await key('cargoItem:wafer');
-  await p.locator('[name=amount]').fill('2');
+  await enterAmount(p, 'amount', '2');
   await key('sendTransfer');
   await p.waitForFunction(() => window.watchBelt.ship!.cargo.stock.wafer === 2, undefined, {
     timeout: 30000,
@@ -153,7 +153,7 @@ async function testCannon() {
   await key('cargo');
   await key('jettison');
   await choose(p, 'discardKind', 'steel');
-  await p.locator('[name=discard]').fill(String(spare));
+  await enterAmount(p, 'discard', String(spare));
   await snap('release');
   await key('releaseCargo');
   await key('yes');

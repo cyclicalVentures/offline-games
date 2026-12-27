@@ -21,6 +21,7 @@ import type {
 } from '../shared';
 import type { Bag } from './bag';
 import type { Air, ColonyState, Rooming } from './colony/state';
+import type { Talk } from './hearsay';
 import type { Streams } from './random';
 import type { Tally } from './tally';
 
@@ -568,6 +569,8 @@ export interface Book {
   volume: number;
   trades: [tick: Tick, price: number, qty: number, side: Side, station: number][];
   candles: [start: Tick, open: number, high: number, low: number, close: number, volume: number][];
+  /** For traders that weigh what they hear, see `hearsay.ts`. Not there in a race, nor in a match that began before they did. */
+  talk?: Talk;
 }
 /** A freighter from one station to the other, from when it begins to load. It belongs to nobody, and nothing can touch it. */
 export interface Trip {

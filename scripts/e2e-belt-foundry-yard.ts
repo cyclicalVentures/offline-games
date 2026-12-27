@@ -1,9 +1,9 @@
-/** Build a second ship offline using the part list's own shortage links.
+/** Build a second ship offline using one review of the draft's shortages.
  * No imported model, injected session or observation of private game state. */
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
 import { film } from './belt-foundry-film';
-import { action, choose, tap } from './belt-foundry-input';
+import { enterAmount, action, choose, tap } from './belt-foundry-input';
 import { site, launch, mode, shot, solo } from './belt-foundry-play';
 
 assert.notEqual(mode, 'contract', 'This run requires a real host.');
@@ -15,25 +15,31 @@ const errors: string[] = [];
 const key = (name: string) => tap(p, name);
 const snap = (name: string) => shot(p, 'installed-' + engine.name() + '-yard-' + name);
 const sheet = p.locator('.sheet');
-const shortage = sheet.locator('[data-do^="short:"]');
-/** Buys what the first button on the list of parts offers, at the depot. */
+const shortage = action(p, 'buyMissing', '.sheet');
 async function buy() {
-  const [, good, n] = (await shortage.first().getAttribute('data-do'))!.split(':');
-  await shortage.first().tap();
-  assert.equal(await p.locator('[name=qty]').inputValue(), n);
-  await p
-    .locator('.estimate')
-    .filter({ hasText: 'Estimated fill ' + n + '/' + n })
-    .waitFor({ timeout: 45000 });
-  await key('submit');
-  await p
-    .locator('.toast')
-    .filter({ hasText: 'Bought ' + n + ' ' })
-    .waitFor();
-  // It comes back to the panel it was opened from.
-  await key('leaveMarket');
-  await sheet.locator('h2').filter({ hasText: /parts|Construction/ }).waitFor();
-  return [good, +n] as const;
+  await shortage.tap();
+  for (const until = Date.now() + 45000; (await sheet.innerText()).includes(' short'); ) {
+    assert(Date.now() < until, await sheet.innerText());
+    if (await shortage.isVisible()) await shortage.tap();
+    else await p.waitForTimeout(200);
+  }
+  await snap('review');
+  const offered = await sheet.locator('[data-good]').evaluateAll(rows => rows.map(r => {
+    const [qty, need] = r.querySelector('span:last-child')!.textContent!.split(' · ')[0].split('/').map(Number);
+    return [r.getAttribute('data-good')!, qty, need] as const;
+  }));
+  assert(offered.some(([, qty]) => qty > 0));
+  await key('confirmParts');
+  await sheet.locator('h2').filter({ hasText: 'Purchase results' }).waitFor();
+  const fills = await sheet.locator('[data-good]').evaluateAll(rows => rows.map(r => [
+    r.getAttribute('data-good')!, Number(r.querySelector('span:last-child')!.textContent!.split('/')[0]),
+  ] as const));
+  for (const [good, qty, need] of offered) {
+    assert.equal(qty, need);
+    assert.equal(fills.find(([g]) => g === good)![1], qty);
+  }
+  await key('close');
+  return new Map(fills);
 }
 const core = sheet.locator('[data-part=core]');
 /** Needed, available, owned and missing of each part, for every table on the sheet. */
@@ -48,10 +54,6 @@ const tables = () =>
       ),
     ),
   );
-const units = (kind: string) =>
-  action(p, 'cargoItem:' + kind)
-    .locator('span')
-    .first();
 try {
   await launch(p, server.resolvedUrls!.local[0], errors);
   if (mode === 'production') await p.context().setOffline(true);
@@ -69,14 +71,10 @@ try {
   console.log('Core', needs[0], 'Whole ship', needs[1]);
   const cost = (t: number) => Object.fromEntries(Object.entries(needs[t]).map(([good, [n]]) => [good, n]));
   assert(cost(0).steel < cost(1).steel);
-  // Only what the core lacks. Everything else can wait.
-  const bought = new Map<string, number>();
-  for (const [good, [, , , missing]] of Object.entries(needs[0])) {
-    if (!missing) continue;
-    const [what, n] = await buy();
-    assert.deepEqual([what, n], [good, missing]);
-    bought.set(good, n);
-  }
+  // The core is included in the whole bill and must be purchased only once.
+  const bought = await buy();
+  for (const [good, [, , , missing]] of Object.entries(needs[1]))
+    if (missing) assert.equal(bought.get(good), missing);
   assert(bought.size > 0);
   console.log('Bought through the draft', Object.fromEntries(bought));
   await snap('owned');
@@ -127,8 +125,7 @@ try {
   await p.locator('.systems').filter({ hasNotText: 'Foundation' }).waitFor({ timeout: 150000 });
   await key('construction');
   assert.equal(await core.count(), 0);
-  const rest = new Map<string, number>();
-  while (await shortage.count()) rest.set(...(await buy()));
+  const rest = await shortage.count() ? await buy() : new Map<string, number>();
   assert.equal([...rest.values()].reduce((a, b) => a + b, 0), later);
   await snap('rest');
   await key('close');
@@ -149,11 +146,10 @@ try {
   await choose(p, 'peer', 1);
   await key('direction:receive');
   await key('cargoItem:wafer');
-  await p.locator('[name=amount]').fill('2');
+  await enterAmount(p, 'amount', '2');
   await key('sendTransfer');
-  await units('wafer')
-    .filter({ hasText: /^2 · 0$/ })
-    .waitFor({ timeout: 45000 });
+  await sheet.locator('.haul-count').filter({ hasText: 'Courier · 2 free · 0 reserved' }).waitFor({ timeout: 45000 });
+  assert.match(await sheet.locator('.haul-count').innerText(), /Prospector · 2 free · 0 reserved/);
   await snap('received');
   await key('close');
   await key('center');

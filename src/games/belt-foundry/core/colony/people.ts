@@ -3,7 +3,7 @@ import { stationBy } from '../claims';
 import { hullOf, partOf, planOf } from '../hull';
 import { BOT_RANGE } from '../../shared';
 import { calm, carriedIn, goTo, lockGap } from '../moves';
-import { notify } from '../notices';
+import { announceDelivery, notify } from '../notices';
 import { below, between, roll } from '../random';
 import { rockOf } from '../rocks';
 import { locksOf } from '../relics';
@@ -88,7 +88,6 @@ export function runPeople(state: State, colony: ColonyState): Arriving[] {
     if (p.at.on === 'space' && !endure(state, people, p, false)) continue;
     if (p.due <= state.tick) outside(state, colony, p, arrivals);
   }
-  if (state.tick % 5 === 0) tell(state, people);
   return arrivals;
 }
 function add<T>(map: Map<number, T[]>, key: number, item: T) {
@@ -322,11 +321,16 @@ function report(state: State, people: People, code: News['code'], seat: number, 
   line.cash += cash;
   line.last = state.tick;
 }
-function tell(state: State, people: People) {
+/** Run after settlement so even a last-tick passenger is included before the clock stops. */
+export function tellPassengers(state: State, { people, clock }: ColonyState) {
+  const deadline = !state.practice && state.tick === clock.ends;
+  if (state.tick % 5 && !deadline) return;
   for (const [key, { code, seat, hull, n, cash, last }] of Object.entries(people.news)) {
-    if (state.tick - last < ticks(3)) continue;
+    if (state.tick - last < ticks(3) && !(deadline && code === 'delivered')) continue;
     delete people.news[key];
-    notify(state, seat, { code, urgent: code === 'personDied', n, ...(hull !== null && hullOf(state, hull) ? { ship: hull } : {}), ...(code === 'delivered' ? { price: cash } : {}) });
+    const ship = hull !== null && hullOf(state, hull) ? hull : undefined;
+    if (code === 'delivered' && !state.practice) announceDelivery(state, seat, ship, n, cash, last);
+    else notify(state, seat, { code, urgent: code === 'personDied', n, ship, ...(code === 'delivered' ? { price: cash } : {}) });
   }
 }
 

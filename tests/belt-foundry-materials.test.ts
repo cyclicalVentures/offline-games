@@ -23,7 +23,9 @@ it('separates the distance to usable stock from what still has to be made', () =
   ]);
   const html = bill(view, 1, { steel: 8 });
   expect(html).toContain('Bring 3 · Buy or make 2');
-  expect(html).toContain('short:steel:2');
+  expect(html).not.toContain('short:');
+  view.me.freight = { 1: { good: 'steel', qty: 2, to: 0, due: 5 } };
+  expect(bill(view, 1, { steel: 8 })).toContain('Bring 3 · 2 on order or in transit');
   expect(materialsFor(view, 1, { steel: 5 })[0].missing).toBe(0);
   expect(bill(view, 1, { steel: 5 })).not.toContain('short:');
 });

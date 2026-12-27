@@ -7,7 +7,7 @@
 import { chromium, webkit, type Page } from 'playwright-core';
 import assert from 'node:assert/strict';
 import type { Command, ModuleType } from '../src/games/belt-foundry/shared';
-import { action, observe, reveal, tap } from './belt-foundry-input';
+import { enterAmount, action, observe, reveal, tap } from './belt-foundry-input';
 import { launch, shot, site } from './belt-foundry-play';
 
 const old = !!process.env.BEFORE;
@@ -182,7 +182,7 @@ async function play(p: Page, name: string, use: boolean, small: boolean) {
   await room('fab1')();
   assert.equal((await sent('setPriority', () => key('priority:high'))).priority, 'high');
   assert.equal((await sent('setActive', () => key('power'))).on, false);
-  await p.locator('[name=limit]').fill('35');
+  await enterAmount(p, 'limit', '35');
   assert.equal((await sent('setRecipe', () => key('limit'))).limit, 35);
   assert.equal((await sent('setRecipe', () => key('unlimited'))).limit, null);
   await key('close');
@@ -199,7 +199,7 @@ async function play(p: Page, name: string, use: boolean, small: boolean) {
   // The depot of this match is full, so it goes the other way.
   await key('direction:receive');
   await key('cargoItem:wire');
-  await p.locator('[name=amount]').fill('3');
+  await enterAmount(p, 'amount', '3');
   const pickup = await sent('pickup', () => key('sendTransfer'));
   assert.deepEqual([pickup.station, pickup.good, pickup.qty], [0, 'wire', 3]);
   if (await action(p, 'close').isVisible()) await key('close');

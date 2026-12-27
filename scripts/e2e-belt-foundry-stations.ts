@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
 import { flaws, viewport } from './belt-foundry-viewport';
 import { launch, shot, site, solo } from './belt-foundry-play';
-import { action, observe, tap } from './belt-foundry-input';
+import { enterAmount, action, observe, tap } from './belt-foundry-input';
 import { CREDIT } from '../src/games/belt-foundry/shared';
 import { fmt } from '../src/games/belt-foundry/ui/icons';
 
@@ -78,7 +78,7 @@ try {
     const chosen = (at: number) => action(p, 'fetch:' + at).getAttribute('aria-pressed');
     assert.deepEqual([await chosen(near), await chosen(other)], ['true', 'false']);
     assert.match(await text('.places'), /^Fetch at Depot 1 [\d,.]+ cells Depot 2 [\d,.]+ cells$/);
-    await p.locator('[name=qty]').fill('2');
+    await enterAmount(p, 'qty', '2');
     await action(p, 'fetch:' + other).scrollIntoViewIfNeeded();
     await key('fetch:' + other);
     await p.waitForFunction((at) => document.querySelector(`[data-do="fetch:${at}"]`)?.getAttribute('aria-pressed') === 'true', other);

@@ -4,7 +4,7 @@
  * --webkit runs it in WebKit, WIDTH=568, 844 or 956 on one phone. BELT_SHOTS keeps the pictures. */
 import { chromium, webkit, type Page } from 'playwright-core';
 import assert from 'node:assert/strict';
-import { action, choose, observe, tap } from './belt-foundry-input';
+import { enterAmount, action, choose, observe, tap } from './belt-foundry-input';
 import { freeze, launch, shot, site, solo, unfreeze } from './belt-foundry-play';
 import { looks } from '../src/games/belt-foundry/ui/workshops';
 
@@ -117,23 +117,24 @@ try {
     await shot(p, name('list'));
     await tap(p, 'close');
 
-    // A higher limit is typed while batches start and end. The field stays, and so does the keyboard of the phone.
+    // A higher limit is typed while batches start and end. The field stays, and so does the in-game keypad.
     await room(p, 0);
     const field = p.locator('[name=limit]');
     await field.scrollIntoViewIfNeeded();
-    await field.fill('46');
+    await enterAmount(p, 'limit', '46');
     await tap(p, 'limit');
     await p.waitForFunction(() => window.watchBelt.rooms.filter((r) => r.type === 'fab1')[0].signs.length === 0);
     await field.tap();
-    await field.fill('5');
+    await p.keyboard.press('5');
     await p.evaluate(() => {
-      const el = document.querySelector('[name=limit]')!;
+      const el = document.querySelector('.number-pad[open] :focus')!;
       Object.assign(window, { lost: 0 });
       el.addEventListener('blur', () => Object.assign(window, { lost: 1 }));
     });
     await p.waitForFunction(() => window.watchBelt.rooms.filter((r) => r.type === 'fab1')[0].signs.some((s) => s.note === '46/46'), undefined, { timeout: 40000 });
     assert.equal(await p.evaluate(() => (window as unknown as { lost: number }).lost), 0, 'the field lost the focus when the batch ended');
-    await p.keyboard.type('2');
+    await p.keyboard.press('2');
+    await p.keyboard.press('Enter');
     assert.equal(await field.inputValue(), '52');
     await tap(p, 'limit');
     await p.waitForFunction(() => window.watchBelt.rooms.filter((r) => r.type === 'fab1')[0].signs.some((s) => s.note === '52/52'), undefined, { timeout: 40000 });
@@ -144,7 +145,7 @@ try {
     assert.deepEqual((await signs(p))[0], []);
     assert(!(await p.locator('.sheet').innerText()).includes('limit reached'));
     await field.scrollIntoViewIfNeeded();
-    await field.fill('40');
+    await enterAmount(p, 'limit', '40');
     await tap(p, 'limit');
     await p.waitForFunction(() => window.watchBelt.rooms.filter((r) => r.type === 'fab1')[0].signs.some((s) => s.mark === 'limit'), undefined, { timeout: 40000 });
     await tap(p, 'close');
@@ -153,7 +154,7 @@ try {
     await tap(p, 'cargo');
     await tap(p, 'jettison');
     await choose(p, 'discardKind', 'steel');
-    await p.locator('[name=discard]').fill('30');
+    await enterAmount(p, 'discard', '30');
     await shot(p, name('throw-out'));
     await tap(p, 'releaseCargo');
     await tap(p, 'yes');

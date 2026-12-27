@@ -23,7 +23,7 @@ a clock nor opens a second game.
 | New match | Choose `mode:colony` and `minutes:30`, `minutes:40` or `minutes:50`. A paired guest sees the host’s choice. |
 | Map | The clock opens `race`, the introductory guide. `passengers` appears only with a berth. Tap a person or choose `person:<id>` for details. |
 | Resources | `floor:transfer` and the ship’s `transfer` open the same page. Pick `transferShip`, `transferWith` and `transferGood` with the existing game picker. |
-| Orders | `manifest:goods`, `manifest:passengers` and `manifest:colony` choose the station tab. `sendTransfer` checks current range, stock, fares and selection. |
+| Orders | `floor:colony` opens the remote overview from Resources. `manifest:goods` and `manifest:passengers` choose the transfer tab. `sendTransfer` checks current range, stock, fares and selection. |
 | Storage | In either mode, open `category:Storage` for the rooms from `buildableIn(mode)`. On an installed room, `first` sends `setFirst`. An idle lift has no queue projection. The room definition still supplies all five levels. |
 | Cash result | The host or solo player taps `extend`. Wait for a later tick with the same match ID and an extra twenty minutes on the clock. |
 

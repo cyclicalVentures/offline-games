@@ -8,25 +8,17 @@ import { button, esc, fmt, icon } from '../icons';
 import { pick } from '../picker';
 import { depotAt, stationName, stationNear } from '../station';
 import { stepper, tabs } from '../widgets';
-import { credits, estimate, levels, passengerEstimate, quoteTime, settlement } from './offers';
+import { credits, directTrip, estimate, fares, levels, passengerEstimate, quoteTime, settlement } from './offers';
 import { passengers, quality } from './passengers';
 
 type Tab = 'goods' | 'passengers' | 'colony';
 const range = (near: boolean) => near ? '<small class="mint">In range</small>' : '<small>Out of range</small>';
 const valid = (n: number, cap: number) => Number.isInteger(n) && n > 0 && n <= cap;
 const peopleTabs = { goods: 'Goods', passengers: 'Passengers' };
-const townTabs = { ...peopleTabs, colony: 'Colony' };
 const amount = (n: number, max: number, people = false) => `<div class="line manifest-count">
   ${stepper('transferQty', people ? 'Passengers' : 'Quantity', n, 1, Math.max(1, max))}
   ${button('transferMax', 'Max', undefined, '', !max)}</div>`;
 const total = (tiers: PriceTier[]) => tiers.reduce((n, [, qty]) => n + qty, 0);
-
-function fares(tiers: PriceTier[]) {
-  if (!tiers.length) return '<small>No fares offered right now.</small>';
-  if (tiers.length <= 2) return '<small>Base fares · ' + levels(tiers) + '</small>';
-  const [first, count] = tiers[0];
-  return `<details><summary>Next ${count} · ${credits(first)} base each</summary><small>${levels(tiers)}</small></details>`;
-}
 
 /**
  * Only the choices that belong to the player. Each draw and each press checks
@@ -190,6 +182,7 @@ export class TransferPlan {
       ${near ? '<b class="mint">In transfer range</b>' : station !== undefined
         ? button('approach', 'Fly to ' + stationName(v, station), 'move', 'go', !ready(s))
         : '<p>Bring the ships within airlock range.</p>'}
+      ${station === undefined ? '' : directTrip(v, s, station)}
       ${withShip || this.tab === 'colony' ? '' : here ? `<small>${quoteTime(v)} · Prices can change until arrival.</small>`
         : this.tab === 'passengers' ? '' : `<small>${v.colony!.waiting[station!]?.count ?? 0} waiting · Depot cargo belongs to you. Buy or sell on the Market.</small>`}
       ${transfers(v)}
@@ -284,7 +277,7 @@ export class TransferPlan {
 
   html(v: View, s: OwnShipView, busy: boolean) {
     const town = this.station === v.colony!.station;
-    const menu = this.station === undefined ? '' : tabs('manifest', town ? townTabs : peopleTabs, this.tab);
+    const menu = this.station === undefined || this.tab === 'colony' ? '' : tabs('manifest', peopleTabs, this.tab);
     const { body, action } = town && this.tab === 'colony' ? { body: settlement(v), action: '' } :
       this.tab === 'passengers' ? this.people(v, s, town) : this.goods(v, s, town);
     return `<div class="transfer-floor">${this.journey(v, s)}
