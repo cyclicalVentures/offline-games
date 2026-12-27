@@ -55,6 +55,8 @@ export const LIFE = {
   plays: 2,
   /** Seconds that somebody waits at an empty counter before they look for something else. */
   patience: 20,
+  /** Seconds that they must save to leave a line for another room of the same kind. */
+  switch: 8,
   /** Health that somebody loses in a room that is shot away. */
   blast: 35,
   /** Seconds of air in a suit. */

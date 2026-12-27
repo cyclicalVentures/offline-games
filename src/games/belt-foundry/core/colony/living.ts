@@ -5,7 +5,7 @@ import { ACROSS, goTo, halt, timeTo } from '../moves';
 import { take } from '../store';
 import type { Hull, Part, Spot, State } from '../state';
 import { FOOD, WATER, now, type Walker } from './folk';
-import { ACTS, GIVES, REMEDY, choose, comeIn, leave, serviceOf, stocked, useUp, type Visit } from './rooms';
+import { ACTS, GIVES, REMEDY, choose, comeIn, leave, serviceOf, stocked, useUp, waitAt, type Visit } from './rooms';
 import type { Errand, Person } from './state';
 
 /** What one tick of life takes and gives. Returns false when that was the end of it. */
@@ -54,7 +54,7 @@ export function act(state: State, hull: Hull, p: Walker, people: readonly Walker
   if (!errand) return decide(state, hull, p, people, air);
   switch (errand.do) {
     case 'visit':
-      return visit(state, hull, p, errand);
+      return visit(state, hull, p, errand, people);
     case 'snack':
       return snack(state, hull, p, errand);
     case 'suit':
@@ -122,7 +122,7 @@ function walkTo(state: State, hull: Hull, p: Walker, part: Part, spot: { x: numb
 }
 
 /** In or near a room: into the queue, to a place, and through with it. */
-function visit(state: State, hull: Hull, p: Walker, errand: Visit) {
+function visit(state: State, hull: Hull, p: Walker, errand: Visit, people: readonly Walker[]) {
   const part = partOf(hull, errand.part);
   if (!part?.room || !part.on || !sound(part)) return again(state, p);
   const service = serviceOf(part);
@@ -138,6 +138,12 @@ function visit(state: State, hull: Hull, p: Walker, errand: Visit) {
     if (!walkTo(state, hull, p, part, service.queue[errand.spot])) return;
     now(state, p, 'queue');
     p.due = state.tick + 10;
+    // Now and then they look around whether waiting here still makes sense.
+    if ((state.tick - errand.since) % 30 >= 10) return;
+    if (service.kind !== 'meal' && (wants(p, 'hunger') || wants(p, 'thirst')) && (choose(state, hull, p, 'meal', people) || larder(state, hull, p, FOOD) || larder(state, hull, p, WATER)))
+      return again(state, p);
+    const other = choose(state, hull, p, service.kind, people, part);
+    if (other && other.time + ticks(LIFE.switch) < waitAt(state, part, people, errand.spot)) go(state, hull, p, people, other.part);
     return;
   }
   const act = ACTS[service.kind];
