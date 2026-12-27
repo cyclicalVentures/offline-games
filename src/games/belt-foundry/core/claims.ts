@@ -1,5 +1,5 @@
 import { BOT_RANGE, PACKET, bomOf } from '../shared';
-import { BATCHES, KINDS, STEEL, bag, type Bag } from './bag';
+import { BATCHES, BINS, KINDS, STEEL, bag, type Bag } from './bag';
 import { defOf, hullsOf, planOf, sound } from './hull';
 import { depotGap, gets, hullsReach, walks } from './moves';
 import { accepts, roomFor, stored } from './store';
@@ -93,9 +93,11 @@ export function takeable(part: Part, good: number): number {
   if (part.input && !wantsInput(part, good)) n += part.input[good];
   return n;
 }
-/** True for steel in a gun and for the ingredients of the chosen recipe. */
+/** True for steel in a gun, for the ingredients of the chosen recipe, and for what a room for people uses. */
 export function wantsInput(part: Part, good: number): boolean {
   if (defOf(part).weapon) return good === STEEL;
+  const bins = BINS[part.type];
+  if (bins) return bins[good] > 0;
   if (part.fab?.gives) return false;
   const recipe = part.fab?.good;
   return recipe !== null && recipe !== undefined && BATCHES[recipe]!.inputs[good] > 0;
