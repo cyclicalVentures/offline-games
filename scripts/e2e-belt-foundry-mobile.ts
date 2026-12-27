@@ -5,6 +5,7 @@ import { chromium, webkit, type Page } from 'playwright-core';
 import { flaws, widths, viewport } from './belt-foundry-viewport';
 import { site, launch, mode, shot, solo } from './belt-foundry-play';
 import { tap, action, reveal } from './belt-foundry-input';
+import { MODULES } from '../src/games/belt-foundry/shared';
 
 const server = await site();
 const standalone = process.argv.includes('--standalone');
@@ -86,7 +87,7 @@ try {
           await key('systems');
           await check('systems', 'close');
           await p
-            .getByRole('button', { name: /Storage room/ })
+            .getByRole('button', { name: new RegExp(MODULES.smallStorage.name) })
             .first()
             .tap();
           await check('storage', 'close');

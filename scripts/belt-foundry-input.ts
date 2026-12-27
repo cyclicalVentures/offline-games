@@ -121,7 +121,7 @@ export async function exerciseEditor(p: Page, session: CDPSession) {
   await key('undo');
   assert.deepEqual(await pieces(p), baseline, 'one undo removes the stroke');
   await drag(session, await grid(p, -2, 1), await grid(p, -2, 2));
-  const index = baseline.findIndex((m) => m.type === 'storage');
+  const index = baseline.findIndex((m) => m.type === 'smallStorage');
   assert.deepEqual((await pieces(p))[index], { ...baseline[index], y: 2 }, 'moving keeps the same room id');
   await key('rotate');
   assert.equal((await pieces(p))[index].rot, 1);

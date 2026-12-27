@@ -212,10 +212,10 @@ async function hold(p: Page, name: string) {
   if (await action(p, 'clearTool').count()) await tap(p, 'clearTool');
   await tap(p, 'fitGrid');
   // Nothing in the hand: a room moves at once, without a rest, as before.
-  const room = base.find((m) => m.type === 'storage')!;
+  const room = base.find((m) => m.type === 'smallStorage')!;
   const from = await at(room.x, room.y);
   await f.drag(from, { x: from.x, y: from.y + 3 * (await cell(p)) });
-  await settle(base.map((m) => (m.type === 'storage' ? { ...m, y: m.y + 3 } : m)), 'a room is dragged at once');
+  await settle(base.map((m) => (m === room ? { ...m, y: m.y + 3 } : m)), 'a room is dragged at once');
   await tap(p, 'undo');
   await settle(base, 'and back');
   assert(size > 0);
@@ -435,7 +435,7 @@ async function select(p: Page, name: string) {
   await tap(p, 'outGrid');
   await tap(p, 'select');
   assert.equal(await chosen(p), '0 selected');
-  const some = [room('storage'), room('reactor')];
+  const some = [room('smallStorage'), room('reactor')];
   for (const i of some) await f.drag(await mid(base[i]));
   assert.equal(await chosen(p), '2 selected');
   await f.drag(await mid(base[some[0]]));
@@ -533,7 +533,7 @@ async function kept(p: Page) {
   await tap(p, 'clearTool');
   assert.equal((await pieces(p)).length, base.length + 5);
   await tap(p, 'select');
-  const i = base.findIndex((m) => m.type === 'storage');
+  const i = base.findIndex((m) => m.type === 'smallStorage');
   const from = await grid(p, base[i].x, base[i].y);
   await f.drag(from);
   await f.drag(from, { x: from.x, y: from.y + 4 * (await cell(p)) });
@@ -553,7 +553,7 @@ async function kept(p: Page) {
 async function damaged(p: Page, name: string) {
   const { f, base, settle } = await setUp(p);
   await tap(p, 'select');
-  for (const type of ['storage', 'reactor'] as const) {
+  for (const type of ['smallStorage', 'reactor'] as const) {
     const m = base.find((m) => m.type === type)!;
     await f.drag(await grid(p, m.x, m.y));
   }
@@ -602,7 +602,7 @@ try {
             await tap(p, 'exit');
             await action(p, 'slots').waitFor();
             await p.evaluate(
-              async (path) => ((await import(path)) as typeof import('../tests/belt-foundry-ui-damage')).saveDamage('storage', 40),
+              async (path) => ((await import(path)) as typeof import('../tests/belt-foundry-ui-damage')).saveDamage('smallStorage', 40),
               '/tests/belt-foundry-ui-damage.ts',
             );
             await p.close();

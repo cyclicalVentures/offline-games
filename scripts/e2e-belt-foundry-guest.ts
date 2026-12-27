@@ -2,18 +2,20 @@
  * way and opened again, they get off at the colony and pay the guest. The host sees them walk about, and nothing of what they
  * need, what is aboard or what the guest earns. The match starts from the lobby like any other, only with a ship that nobody has
  * the time to build in a test, see belt-foundry-trip.ts.
- *   --webkit     both phones with Safari's engine. BELT_SHOTS keeps the pictures.
+ *   --webkit     both phones with Safari's engine, or --engines=webkit,chromium for the host and the guest.
+ *                BELT_SHOTS keeps the pictures.
  *   --match=...  a file with the match to begin from. It is made and written there if it does not exist. */
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
 import { problems } from '../src/games/belt-foundry/core/audit';
 import type { State } from '../src/games/belt-foundry/core/state';
 import { action, choose, tap } from './belt-foundry-input';
-import { NAMES, comeBack, home, joinLobby, openBelt, phones, watch } from './belt-foundry-party';
+import { comeBack, phones } from './belt-foundry-party';
 import { shot, site } from './belt-foundry-play';
-import { PEOPLE, tripMatch } from './belt-foundry-trip';
+import { PEOPLE, beginWith, engines, openTransfer, tripMatch } from './belt-foundry-trip';
 
-const engine = process.argv.includes('--webkit') ? 'webkit' : 'chromium';
+const pair = engines();
+const engine = pair.join('-');
 const file = process.argv.find((a) => a.startsWith('--match='))?.slice(8);
 const began = Date.now();
 const good = (what: string) => console.log(`  ✓ ${((Date.now() - began) / 1000).toFixed(0)}s ${what}`);
@@ -25,7 +27,7 @@ good('the match to begin from');
 const errors: string[] = [];
 const server = await site('dev');
 const origin = server.resolvedUrls!.local[0];
-const table = await phones(2, errors, [engine, engine]);
+const table = await phones(2, errors, pair);
 const [host, guest] = table.map((s) => s.page);
 const both = <T>(work: (p: Page) => Promise<T>) => Promise.all([host, guest].map(work));
 const pictures = (n: string) => both((p) => shot(p, `guest-${engine}-${n}-${p === host ? 'host' : 'guest'}`));
@@ -77,45 +79,12 @@ async function private_(aboard: boolean) {
   return seen;
 }
 async function transfer(to: number) {
-  if (!(await guest.locator('.transfer-floor').isVisible())) {
-    await tap(guest, 'resources');
-    await tap(guest, 'floor:transfer');
-  }
-  await choose(guest, 'transferShip', String(ship));
-  await choose(guest, 'transferWith', 'station:' + to);
+  await openTransfer(guest, ship, 'station:' + to);
   await tap(guest, 'manifest:passengers');
 }
 
 try {
-  await Promise.all([host, guest].map((p, i) => home(p, origin, NAMES[i])));
-  await joinLobby(host, [guest]);
-  await openBelt(host, 'host');
-  await openBelt(guest, 'guest');
-  await both(watch);
-  await tap(host, 'mode:colony');
-  await tap(host, 'minutes:30');
-  await tap(host, 'rivals:0');
-  await both((p) => tap(p, 'ready'));
-  await host.locator('[data-do=start]:enabled').waitFor();
-  // The host starts the match in its usual way, and what is on the map comes from the file.
-  await host.evaluate(
-    async ([path, text]) => {
-      const { HostSession } = (await import(path)) as typeof import('../src/games/belt-foundry/net/host');
-      const { start } = HostSession.prototype;
-      HostSession.prototype.start = function () {
-        return start.call(this, (state) => {
-          const { match, corps } = state;
-          const saved = JSON.parse(text) as typeof state;
-          saved.corps.forEach((c, i) => corps[i].human && (c.name = corps[i].name));
-          Object.assign(state, saved, { match });
-        });
-      };
-    },
-    ['/src/games/belt-foundry/net/host.ts', JSON.stringify(begin)],
-  );
-  await tap(host, 'start');
-  await both((p) => p.locator('canvas[data-surface=map]').waitFor());
-  await both((p) => p.waitForFunction(() => window.beltTable.state));
+  await beginWith(host, guest, origin, begin);
   const before = await until('Both should play', (s) => !s.pause && s.tick > begin.tick + 10);
   assert.equal(before.near, 0);
   const { cash } = await private_(false);
