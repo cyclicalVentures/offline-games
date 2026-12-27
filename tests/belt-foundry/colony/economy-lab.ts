@@ -1,0 +1,432 @@
+/**
+ * tsx tests/belt-foundry/colony/economy-lab.ts roster=mixed minutes=40 seed=11
+ *
+ * What the colony's money and prices do over a whole match, and which line of business pays. The match is real: its
+ * clock, exchanges, makers, factories, freighters, the colony with its treasury, and every unit and cent. Only the
+ * companies are made up. Each has a few lines of business that go by the clock: buy or make something, be away for as
+ * long as a real ship took, hand over, come back. Nobody fights, and no bot walks anywhere.
+ *
+ * With json=file it adds one line with all numbers to that file.
+ */
+import { appendFileSync } from 'node:fs';
+import { FULL, GOODS, GOOD_INFO, isRaw, stackSize, wantedBy, type Good, type MatchMinutes, type Stock } from '../../../src/games/belt-foundry/shared';
+import { problems } from '../../../src/games/belt-foundry/core/audit';
+import { indexOf as g } from '../../../src/games/belt-foundry/core/bag';
+import { extend } from '../../../src/games/belt-foundry/core/colony/clock';
+import { MINUTE } from '../../../src/games/belt-foundry/core/colony/economy/numbers';
+import { quotesOf, settleArrivals, tradeAtColony } from '../../../src/games/belt-foundry/core/colony/town';
+import { cancelOrder, freeCash, freeGoods, freeSpace, ordersOf, placeOrder } from '../../../src/games/belt-foundry/core/market';
+import { below, roll, streamSeed, type Streams } from '../../../src/games/belt-foundry/core/random';
+import { step } from '../../../src/games/belt-foundry/core/step';
+import { colonyMatch } from './fixture';
+
+const args = Object.fromEntries(process.argv.slice(2).map((a) => a.split('=')));
+const { roster = 'mixed', seed = '11', json = '', every = '5' } = args;
+const minutes = Number(args.minutes ?? 40) as MatchMinutes;
+const longer = Number(args.longer ?? 0);
+
+// --- What companies do ---
+
+/**
+ * `stay` is minutes at each end, which is a guess. `needs` is for everybody aboard and one way: air, meals and washing for a
+ * day of two minutes. `parts` is what the parts of such a ship are worth, in credits.
+ */
+interface Ship {
+  way: number;
+  stay: number;
+  /** For freight, beside what its passengers need. */
+  slots: number;
+  seats: number;
+  needs: Stock;
+  health: number;
+  happiness: number;
+  parts: number;
+}
+/**
+ * Minutes for one way. Everything that depends on the length of a trip is here. The integration lane flew the first two there
+ * and back without a limit on speed. The other two are what they are to have.
+ */
+const WAY = { starter: 8.2, express: 2.5, liner: 9.5, freight: 6 };
+const SHIPS = {
+  // The first ship with two cabins, two small generators and a counter in place of its drill and its gun.
+  starter: { way: WAY.starter, stay: 1, slots: 2, seats: 4, needs: { food: 32, water: 24 }, health: 1, happiness: 0.75, parts: 720 },
+  express: { way: WAY.express, stay: 1, slots: 4, seats: 4, needs: { food: 12, water: 9 }, health: 1, happiness: 0.8, parts: 8200 },
+  // It keeps food for the way there and has the holds for freight on the way back, and beside its passengers a few of them.
+  liner: { way: WAY.liner, stay: 2.5, slots: 24, seats: 20, needs: { food: 200, water: 175 }, health: 1, happiness: 1, parts: 12400 },
+  freight: { way: WAY.freight, stay: 2, slots: 80, seats: 0, needs: {}, health: 1, happiness: 1, parts: 4700 },
+} satisfies Record<string, Ship>;
+type Name = keyof typeof SHIPS;
+
+/** Units a minute out of a ship that stays at home, to begin with and at its best, and when. */
+const WORKS: Record<string, { makes: Stock; from: number }> = {
+  mine: { makes: { iron: 14, copper: 8, silica: 8, carbon: 12, ice: 8 }, from: 1 },
+  smelter: { makes: { steel: 10, wire: 8, polymer: 3 }, from: 5 },
+  parts: { makes: { truss: 2, control: 2, wafer: 6, polymer: 3 }, from: 9 },
+  water: { makes: { water: 40 }, from: 7 },
+  farm: { makes: { food: 20, water: 10 }, from: 9 },
+  deep: { makes: { stellium: 6 }, from: 12 },
+};
+interface Plan {
+  /** Each ship is ready at a minute. */
+  ships: [Name, number][];
+  works: (keyof typeof WORKS)[];
+}
+const ROSTERS: Record<string, Plan[]> = {
+  mixed: [
+    { ships: [['express', 9], ['express', 16]], works: ['mine', 'smelter'] },
+    { ships: [['liner', 14]], works: ['mine', 'farm', 'parts'] },
+    { ships: [['freight', 9]], works: ['mine', 'water', 'smelter'] },
+    { ships: [['starter', 5], ['freight', 18]], works: ['mine', 'parts', 'deep'] },
+  ],
+  two: [
+    { ships: [['express', 9], ['express', 16]], works: ['mine', 'smelter', 'parts'] },
+    { ships: [['freight', 9], ['liner', 16]], works: ['mine', 'water', 'farm'] },
+  ],
+  people: [
+    { ships: [['express', 8], ['express', 12], ['express', 16]], works: ['mine', 'farm'] },
+    { ships: [['liner', 12], ['express', 16]], works: ['mine', 'farm', 'water'] },
+    { ships: [['liner', 14], ['liner', 20]], works: ['mine', 'water', 'farm'] },
+    { ships: [['express', 8], ['express', 12], ['freight', 16]], works: ['mine', 'smelter', 'water'] },
+  ],
+  nobody: [
+    { ships: [['freight', 9]], works: ['mine', 'smelter'] },
+    { ships: [['freight', 12]], works: ['mine', 'parts', 'water'] },
+  ],
+  late: [
+    { ships: [['express', 24], ['express', 26]], works: ['mine', 'smelter'] },
+    { ships: [['freight', 12], ['liner', 26]], works: ['mine', 'parts', 'farm', 'water'] },
+  ],
+  hungry: [
+    { ships: [['express', 8], ['express', 12]], works: ['mine', 'smelter'] },
+    { ships: [['liner', 14], ['freight', 12]], works: ['mine', 'parts', 'deep'] },
+  ],
+};
+
+interface Line {
+  id: number;
+  seat: number;
+  name: Name;
+  ship: Ship;
+  station: number;
+  at: 'home' | 'out' | 'there' | 'back';
+  due: number;
+  hold: Map<number, number>;
+  aboard: number[];
+  since: number;
+  trips: number;
+  people: number;
+  paid: number;
+  fares: number;
+  sales: number;
+  returns: number;
+}
+
+// --- The match ---
+
+const plans = ROSTERS[roster];
+const state = colonyMatch({ seats: plans.length, seed: Number(seed), minutes });
+const colony = state.colony!;
+const streams: Streams = { lab: streamSeed(Number(seed), 'lab') };
+const exchanges = colony.station;
+const lines: Line[] = plans.flatMap(({ ships }, seat) =>
+  ships.map(([name, from], i) => ({ id: seat * 10 + i, seat, name, ship: SHIPS[name], station: seat % exchanges, at: 'home' as const, due: from * MINUTE, hold: new Map(), aboard: [], since: 0, trips: 0, people: 0, paid: 0, fares: 0, sales: 0, returns: 0 })),
+);
+// Their goods lie aboard their ships and stations as well, and not only in the depot.
+for (const corp of state.corps) state.accounts[corp.seat].capacity = 4000;
+const waiting = Array.from({ length: exchanges }, () => 0);
+const fraction = plans.map(() => new Map<number, number>());
+let persons = 0;
+
+/** Goods that leave the match with a made-up ship, or come back from it. The ledger is told, so the audit still counts. */
+function move(seat: number, station: number, good: number, n: number) {
+  state.accounts[seat].stock[station][good] += n;
+  state.ledger.start[good] += n;
+  state.ledger.stations[station][n > 0 ? 'brought' : 'taken'][good] += Math.abs(n);
+}
+const has = (line: Line, good: number) => line.hold.get(good) ?? 0;
+const change = (line: Line, good: number, n: number) => line.hold.set(good, has(line, good) + n);
+/** Takes own goods first, and buys the rest up to a price. Returns what is aboard now of the units asked for. */
+function load(line: Line, good: number, n: number, most: number): number {
+  const { seat, station } = line;
+  const account = state.accounts[seat];
+  const take = () => {
+    const units = Math.min(n - got, freeGoods(state, seat, station, good));
+    if (units > 0) {
+      move(seat, station, good, -units);
+      change(line, good, units);
+      got += units;
+    }
+  };
+  let got = 0;
+  take();
+  const step = 10;
+  const limit = Math.max(step, Math.floor(most / step) * step);
+  const want = Math.min(n - got, Math.max(0, freeSpace(state, seat)), Math.floor(freeCash(account) / limit));
+  if (want > 0) {
+    const before = account.cash;
+    const placed = placeOrder(state, seat, { kind: 'limit', side: 'buy', good, station, qty: want, limit, stop: null, maxSpend: null });
+    if (placed.ok) cancelOrder(state, seat, placed.order.id);
+    line.paid += before - account.cash;
+    // What lies at the other station comes with a freighter and is there for the next trip.
+    take();
+  }
+  return got;
+}
+/** Sells what lies there to whoever pays `floor` of what it is usually worth, and puts the rest up for a little more than that. */
+function sellOff(seat: number, station: number, good: number, floor: number) {
+  const account = state.accounts[seat];
+  const mine = [...ordersOf(state, seat)].filter((o) => o.good === good && o.side === 'sell');
+  for (const order of mine) if (state.tick - order.placed > 2 * MINUTE) cancelOrder(state, seat, order.id);
+  const n = Math.min(60, freeGoods(state, seat, station, good));
+  if (n <= 0) return 0;
+  const before = account.cash;
+  const usual = GOOD_INFO[GOODS[good]].reference;
+  const sell = (qty: number, part: number, stays: boolean) => {
+    const placed = placeOrder(state, seat, { kind: 'limit', side: 'sell', good, station, qty, limit: Math.max(10, Math.round((usual * part) / 10) * 10), stop: null, maxSpend: null });
+    if (placed.ok && !stays) cancelOrder(state, seat, placed.order.id);
+  };
+  sell(n, floor, false);
+  const left = Math.min(60, freeGoods(state, seat, station, good));
+  if (left > 0 && !mine.length) sell(left, 1.1, true);
+  return account.cash - before;
+}
+/** Fills the hold with what brings most for the room, by what is asked here and offered there right now. Returns credits it hopes for. */
+function fill(line: Line) {
+  let slots = line.ship.slots;
+  const { bids } = quotesOf(state, colony);
+  const others = lines.filter((l) => l !== line && l.at === 'out');
+  const chances = (Object.entries(bids) as [Good, [number, number][]][])
+    .map(([good, tiers]) => {
+      const i = g[good];
+      const coming = others.reduce((n, l) => n + has(l, i), 0);
+      const all = tiers.reduce((n, [, qty]) => n + qty, 0);
+      const pays = tiers.reduce((sum, [price, qty]) => sum + price * qty, 0) / Math.max(1, all);
+      return { good, i, wants: all - coming, pays, gain: (pays - (state.books[i].asks[0]?.limit ?? GOOD_INFO[good].reference)) * stackSize(good) };
+    })
+    .filter((c) => c.wants > 0 && c.pays > 0)
+    .sort((a, b) => b.gain - a.gain);
+  let worth = 0;
+  for (const { good, i, wants, pays } of chances) {
+    if (slots <= 0) break;
+    const n = load(line, i, Math.min(wants, slots * stackSize(good)), pays * 0.8);
+    slots -= Math.ceil(n / stackSize(good));
+    worth += (n * pays) / 100;
+  }
+  return worth;
+}
+function atHome(line: Line) {
+  const { ship, seat, station } = line;
+  const { asks } = quotesOf(state, colony);
+  const unload = () => {
+    for (const [good, n] of line.hold)
+      if (n) {
+        move(seat, station, good, n);
+        line.hold.set(good, 0);
+      }
+  };
+  if (!ship.seats) {
+    unload();
+    const worth = fill(line);
+    // It goes for a hold that pays, or for something to fetch.
+    if (worth > 250 || (worth > 0 && (asks.lattice || asks.cultures) && state.tick - line.since > 3 * MINUTE)) return true;
+    unload();
+    return false;
+  }
+  // Nobody flies for less than the trip is worth: food and water, and something for the time.
+  const { fares } = quotesOf(state, colony);
+  const next = fares.reduce((sum, [price, n]) => sum + price * n, 0) / Math.max(1, fares.reduce((n, [, qty]) => n + qty, 0));
+  if (state.tick > 10 * MINUTE && next < 4000) return false;
+  const needs = Object.entries(ship.needs) as [Good, number][];
+  let ready = true;
+  for (const [good, n] of needs) if (has(line, g[good]) + load(line, g[good], n - has(line, g[good]), GOOD_INFO[good].reference * 3) < n) ready = false;
+  if (!ready || waiting[station] < ship.seats / 2) return false;
+  const n = Math.min(ship.seats, waiting[station]);
+  waiting[station] -= n;
+  for (let i = 0; i < n; i++) {
+    const id = ++persons;
+    line.aboard.push(id);
+    // The colony counts people who are under way. Nothing else of them matters here.
+    colony.people.list.push({ id, owner: seat, at: { on: 'hull' } } as unknown as (typeof colony.people.list)[number]);
+  }
+  // Used up on the way.
+  for (const [good, n] of needs) line.hold.set(g[good], has(line, g[good]) - n);
+  fill(line);
+  return true;
+}
+function there(line: Line) {
+  const { seat, ship } = line;
+  if (line.aboard.length) {
+    const list = line.aboard.map((person) => ({ person, seat, health: Math.round(ship.health * FULL), happiness: Math.round(ship.happiness * FULL), least: null }));
+    const cash = state.accounts[seat].cash;
+    const bases = settleArrivals(state, colony, list);
+    bases.forEach((base, i) => {
+      if (base === null) return;
+      const person = colony.people.list.find((p) => p.id === list[i].person)!;
+      Object.assign(person, { owner: null, at: { on: 'colony' } });
+      colony.people.tallies[seat].delivered++;
+      line.people++;
+    });
+    line.aboard = line.aboard.filter((_, i) => bases[i] === null);
+    line.fares += state.accounts[seat].cash - cash;
+    // Before the tenth minute nobody gets off, so it waits there.
+    if (line.aboard.length) return false;
+  }
+  for (const [good, n] of line.hold) {
+    if (!n) continue;
+    const deal = tradeAtColony(state, colony, { seat, side: 'sell', good, n, limit: null });
+    line.sales += deal.cash;
+    state.ledger.start[good] += deal.n;
+    change(line, good, -deal.n);
+  }
+  // Something for the way back, if it brings more at home.
+  for (const good of ['lattice', 'cultures'] as const) {
+    const bid = state.books[g[good]].bids[0]?.limit ?? 0;
+    const deal = tradeAtColony(state, colony, { seat, side: 'buy', good: g[good], n: 40, limit: Math.max(bid * 0.9, GOOD_INFO[good].reference * 0.95) });
+    line.paid += deal.cash;
+    state.ledger.start[g[good]] -= deal.n;
+    change(line, g[good], deal.n);
+  }
+  return true;
+}
+function run(line: Line) {
+  if (state.tick < line.due) return;
+  const next = (at: Line['at'], wait: number) => {
+    line.at = at;
+    line.due = state.tick + Math.round(wait * MINUTE);
+  };
+  if (line.at === 'home') {
+    if (!atHome(line)) return void (line.due = state.tick + 100);
+    next('out', line.ship.stay + line.ship.way);
+  } else if (line.at === 'out') next('there', 0);
+  else if (line.at === 'there') {
+    if (!there(line)) return void (line.due = state.tick + 100);
+    line.trips++;
+    next('back', line.ship.stay + line.ship.way);
+  } else {
+    line.since = state.tick;
+    for (const [good, n] of line.hold)
+      if (n) {
+        move(line.seat, line.station, good, n);
+        line.hold.set(good, 0);
+      }
+    next('home', 0);
+  }
+}
+/**
+ * What companies build in takes cultures and lattice: a greenhouse or a large oxygen generator, and one of the five rooms with
+ * lattice in them, every few minutes. They buy them where they get them, and pay up to twice the usual price.
+ */
+const BUILDS = { from: 12, every: 5, takes: { cultures: 4, lattice: 4 } };
+const built = { cultures: 0, lattice: 0 };
+function builds(seat: number) {
+  const age = state.tick / MINUTE;
+  if (age < BUILDS.from || (state.tick / 100 + seat * 7) % (BUILDS.every * 6) !== 0) return;
+  for (const [good, n] of Object.entries(BUILDS.takes) as ['cultures' | 'lattice', number][]) {
+    const i = g[good];
+    const station = seat % exchanges;
+    const lacks = n - freeGoods(state, seat, station, i);
+    const limit = Math.round((GOOD_INFO[good].reference * 2) / 100) * 100;
+    const qty = Math.min(lacks, Math.floor(freeCash(state.accounts[seat]) / 2 / limit));
+    if (qty > 0) {
+      const placed = placeOrder(state, seat, { kind: 'limit', side: 'buy', good: i, station, qty, limit, stop: null, maxSpend: null });
+      if (placed.ok) cancelOrder(state, seat, placed.order.id);
+    }
+    const has = Math.min(n, freeGoods(state, seat, station, i));
+    if (has > 0) move(seat, station, i, -has);
+    built[good] += has;
+  }
+}
+const income = plans.map(() => 0);
+function industry(seat: number) {
+  const age = state.tick / MINUTE;
+  const station = seat % exchanges;
+  for (const name of plans[seat].works) {
+    const { makes, from } = WORKS[name];
+    if (age < from) continue;
+    for (const [good, n] of Object.entries(makes) as [Good, number][]) {
+      const i = g[good];
+      const sum = (fraction[seat].get(i) ?? 0) + n / 6;
+      const whole = Math.floor(sum);
+      fraction[seat].set(i, sum - whole);
+      // It makes no more of what nobody takes.
+      if (whole && freeSpace(state, seat) >= whole && freeGoods(state, seat, station, i) < (isRaw(good) && good !== 'stellium' ? 15 : n * 8)) move(seat, station, i, whole);
+      // It keeps what its own ships will take out next.
+      const own = lines.some((l) => l.seat === seat && (l.ship.seats === 0 || good === 'food' || good === 'water'));
+      if (freeGoods(state, seat, station, i) > n * (own ? 5 : 0)) income[seat] += sellOff(seat, station, i, 0.7);
+    }
+  }
+  for (const good of ['lattice', 'cultures'] as const) {
+    const cash = sellOff(seat, station, g[good], 0.8);
+    const mine = lines.filter((l) => l.seat === seat);
+    if (cash) mine[0].returns += cash;
+  }
+}
+
+// --- Running it ---
+
+const { town } = colony;
+const all = state.accounts.reduce((sum, a) => sum + a.cash, 0);
+const rows: Record<string, unknown>[] = [];
+const prices = new Map<string, number[]>();
+let weakest = 10_000,
+  worst = 0;
+const end = (minutes + longer) * MINUTE;
+while (state.tick < end) {
+  if (state.result) extend(state, colony);
+  step(state);
+  if (state.tick % 100 === 0) plans.forEach((_, seat) => (industry(seat), builds(seat)));
+  for (let i = 0; i < exchanges; i++)
+    if (roll(streams, 'lab') < 1 / 700 && waiting[i] < 60) waiting[i] += 1 + below(streams, 'lab', 6);
+  if (state.tick % 10 === 0) for (const line of lines) run(line);
+  if (town.people) weakest = Math.min(weakest, town.strength);
+  if (state.tick % 300 === 5) {
+    const { bids, fares } = quotesOf(state, colony);
+    for (const [good, tiers] of [...Object.entries(bids), ['person', fares] as const]) prices.set(good, [...(prices.get(good) ?? []), tiers![0]?.[0] ?? 0]);
+  }
+  if (state.tick % (Number(every) * MINUTE) === 0) {
+    const wrong = problems(state);
+    worst += wrong.length;
+    if (wrong.length) console.log(wrong.slice(0, 3).join('; '));
+    const q = quotesOf(state, colony);
+    const stock = state.accounts[town.account].stock[colony.station];
+    rows.push({
+      minute: state.tick / MINUTE,
+      treasury: Math.round(state.accounts[town.account].cash / 100),
+      people: town.people,
+      wanted: Math.floor(wantedBy(state.tick)),
+      homes: town.homes,
+      farms: town.farms,
+      fare: (q.fares[0]?.[0] ?? 0) / 100,
+      food: stock[g.food],
+      water: stock[g.water],
+      'food cr': (q.bids.food?.[0]?.[0] ?? 0) / 100,
+      'steel cr': (q.bids.steel?.[0]?.[0] ?? 0) / 100,
+      'stellium cr': (q.bids.stellium?.[0]?.[0] ?? 0) / 100,
+      made: town.made.join('+'),
+      unsold: `${stock[g.cultures]}+${stock[g.lattice]}`,
+      strong: Math.round(town.strength / 100),
+      companies: state.corps.map((c) => Math.round(state.accounts[c.seat].cash / 100)).join(' '),
+    });
+  }
+}
+console.log(`\n${roster}, ${minutes}${longer ? '+' + longer : ''} minutes, seed ${seed}`);
+console.table(rows);
+const cr = (cents: number) => Math.round(cents / 100);
+const results = lines.map((l) => {
+  const active = Math.max(1, minutes + longer - plans[l.seat].ships[l.id % 10][1]);
+  const profit = l.fares + l.sales + l.returns - l.paid;
+  return { line: `${l.seat + 1} ${l.name}`, trips: l.trips, people: l.people, fares: cr(l.fares), 'a person': l.people ? cr(l.fares / l.people) : 0, sales: cr(l.sales), 'sold at home': cr(l.returns), spent: cr(l.paid), profit: cr(profit), 'a minute': +(profit / 100 / active).toFixed(1), 'minutes to earn the ship': Math.round((l.ship.parts * active * 100) / Math.max(1, profit)) };
+});
+console.table(results);
+console.log('sold at the exchanges:', income.map((n, i) => `${i + 1}: ${cr(n)}`).join(', '));
+const swing = [...prices].map(([good, list]) => {
+  const seen = list.filter((n) => n > 0);
+  const jumps = list.slice(1).map((n, i) => (n && list[i] ? Math.abs(n - list[i]) / list[i] : 0));
+  return { good, lowest: Math.min(...seen) / 100, highest: Math.max(...seen) / 100, 'mean change': +((100 * jumps.reduce((a, b) => a + b, 0)) / Math.max(1, jumps.length)).toFixed(1) + '%', 'largest change': Math.round(100 * Math.max(0, ...jumps)) + '%', 'without a price': Math.round((100 * (list.length - seen.length)) / list.length) + '%' };
+});
+console.table(swing);
+const cash = state.accounts.reduce((sum, a) => sum + a.cash, 0);
+const kept = plans.map((_, i) => state.accounts[i].stock.map((here) => here.reduce((a, b) => a + b, 0)).join('+'));
+console.log('units left at the exchanges:', kept.join(' '), '| people waiting there:', waiting.join(' '));
+console.log(`problems ${worst}, cents gained or lost ${cash - all}, weakest ${Math.round(weakest / 100)}%, companies built in ${built.cultures} cultures and ${built.lattice} lattice, and bought from the colony ${town.dealings.map((d) => `${d.bought[g.cultures]}+${d.bought[g.lattice]}`).join(' ')}`);
+if (json) appendFileSync(json, JSON.stringify({ roster, minutes, longer, seed: Number(seed), rows, lines: results, swing, worst, moved: cash - all }) + '\n');

@@ -1,6 +1,6 @@
 import type { Town } from '../town-state';
 import { add, stockOf, useAll, useUp, type Here } from './accounts';
-import { BUILDING, EXPORTS, FARM, FOOD, HOME, MINUTE, NEEDS, STRENGTH, WATER, WHOLE } from './numbers';
+import { BUILDING, EXPORTS, FARM, FOOD, HOME, KEEP, MINUTE, NEEDS, STRENGTH, WATER, WHOLE } from './numbers';
 
 /** Those who are strong enough to work and have a bed. Only they make what the colony sells. */
 export const workers = ({ people, strength, homes }: Pick<Town, 'people' | 'strength' | 'homes'>) =>
@@ -89,8 +89,9 @@ function build(here: Here) {
   }
 }
 
-/** What people keep back to drink before any water goes into something that is sold: two minutes. */
-export const kept = ({ people }: Town, good: number) => (good === WATER ? Math.ceil(people * 2 * NEEDS.water) : 0);
+/** Water that has to stay for people, also for those on their way, and for farms. Only what is above that goes into something for sale. */
+export const kept = ({ people, farms, plan }: Town, good: number) =>
+  good === WATER ? Math.max(KEEP.least, Math.ceil(KEEP.minutes * ((people + (plan?.coming ?? 0)) * NEEDS.water + farms * FARM.water))) : 0;
 function work(here: Here) {
   const { town } = here;
   const people = workers(town);

@@ -13,6 +13,8 @@ export interface Outlook {
   /** Units by good. */
   stock: readonly number[];
   people: number;
+  /** How strong they are, up to 1. */
+  strength: number;
   /** Those of them who can work. */
   workers: number;
   homes: number;
@@ -36,7 +38,9 @@ const SALES = [1.7, 1.15, 0.8] as const;
 /** Goods that are left at the end are worth this part of their price, as many as would be used in ten minutes. */
 const LEFT = 0.75;
 /** A farm that feeds people who live there is worth this many credits to it beyond what it saves by then, for this share of them. */
-const SAFE = { farm: 550, share: 0.7 };
+const SAFE = { farm: 700, share: 1 };
+/** What a bed is worth for somebody who lives there without one, or is on the way, in credits. */
+const BED = 300;
 /** The money it wants to have left counts for so much more than the rest: enough for ten minutes of food and water. */
 const THRIFT = 0.6;
 /** Part of what is expected in the first steps that can be here by then. */
@@ -124,8 +128,8 @@ export function modelOf(o: Outlook): Model {
   /** About what goes in ten minutes at full work, so that it keeps a store of it and no more. */
   const ahead = (g: number) => {
     let n = 0;
-    if (g === FOOD) n += o.people * NEEDS.food * 6;
-    if (g === WATER) n += o.people * NEEDS.water * 6 + o.farms * FARM.water * 6;
+    if (g === FOOD) n += (o.people + o.coming) * NEEDS.food * 8;
+    if (g === WATER) n += (o.people + o.coming) * NEEDS.water * 8 + o.farms * FARM.water * 8;
     for (const [h, k] of HOME) if (h === g) n += k * 12;
     for (const [h, k] of FARM.bill) if (h === g) n += k * 2;
     for (const { good, inputs, work } of EXPORTS) {
@@ -146,31 +150,38 @@ export function modelOf(o: Outlook): Model {
   }
 
   // --- People ---
+  /** Those who live there by a step, without anybody it still wants to come: whoever is under way needs food and a bed once they are here. */
+  const there = (k: number) => o.people + (k ? o.coming : 0);
   const person: Model['person'] = [];
   const rests = steps.map((_, k) => steps.slice(k).reduce((a, b) => a + b, 0));
+  // Beds for those who have none come first. What is built beyond that is for the ones it still wants to come.
+  const beds = variable(BED);
+  row([[beds, 1], ...upTo(homes, K - 1, -1)], 0);
+  row([[beds, 1]], Math.max(0, there(K - 1) - o.homes));
   each((k) => {
     const long = steps[k];
     EXPORTS.forEach(({ work }, r) => {
       const rate = (long * MINUTE) / work;
       person.push([row([[runs[r][k], 1], ...before(joins, k, -rate)], o.workers * rate), rate]);
     });
-    person.push([row([...upTo(joins, k), ...before(homes, k, -1)], Math.max(0, o.homes - o.people)), -1]);
+    // Whoever arrives without a bed is paid less, see `fareNow`, so a bed that is taken says nothing about the worth of a person.
+    row([...upTo(joins, k), ...before(homes, k, -1), ...(k ? [[beds, 1] as [number, number]] : [])], Math.max(0, o.homes - there(k)));
     row([[homes[k], 1]], (long * MINUTE * BUILDING.homes) / BUILDING.home);
     row([[farms[k], 1]], (long * MINUTE * BUILDING.farms) / BUILDING.farm);
-    person.push([row([[eats[k], 1], ...before(joins, k, -long * NEEDS.food)], o.people * long * NEEDS.food), long * NEEDS.food]);
-    person.push([row([[drinks[k], 1], ...before(joins, k, -long * NEEDS.water)], o.people * long * NEEDS.water), long * NEEDS.water]);
+    person.push([row([[eats[k], 1], ...before(joins, k, -long * NEEDS.food)], there(k) * long * NEEDS.food), long * NEEDS.food]);
+    person.push([row([[drinks[k], 1], ...before(joins, k, -long * NEEDS.water)], there(k) * long * NEEDS.water), long * NEEDS.water]);
     row([[grows[k], 1], ...before(farms, k, -long * FARM.food)], o.farms * long * FARM.food);
     // It wants so many by then, and no more than so many come.
     const end = o.minute + steps.slice(0, k + 1).reduce((a, b) => a + b, 0);
-    person.push([row(upTo(joins, k), Math.max(0, wanted(end) - o.people)), -1]);
+    person.push([row(upTo(joins, k), Math.max(0, wanted(end) - there(k))), -1]);
     const open = clamp((end - FARE.opens) / long, 0, 1);
-    row([[joins[k], 1]], FARE.most * long * open);
+    row([[joins[k], 1]], FARE.most * long * open * caring(o.people ? o.strength : 1));
   });
 
   // Farms for some of those who live there are worth having for their own sake.
   const safe = variable(SAFE.farm);
   row([[safe, 1], ...upTo(farms, K - 1, -1)], 0);
-  row([[safe, 1]], Math.max(0, (o.people * NEEDS.food * SAFE.share) / FARM.food - o.farms));
+  row([[safe, 1]], Math.max(0, ((o.people + o.coming) * NEEDS.food * SAFE.share) / FARM.food - o.farms));
 
   // --- Others come only so fast ---
   each((k) => {
@@ -202,8 +213,21 @@ export function modelOf(o: Outlook): Model {
   };
 }
 
-/** Credits for a person in full health: enough for as many as it wants to come, by what it has learned. */
-export function fareNow({ minute, people, coming, learned }: Pick<Outlook, 'minute' | 'people' | 'coming' | 'learned'>): number {
-  const short = wanted(minute) - people - coming * FARE.trust;
-  return fareFor(learned, 3 + short / FARE.catchUp) / 100;
+/**
+ * Credits for a person in full health who comes after `ahead` others: enough for as many as it wants to come, by what it has
+ * learned. But no more than it could pay all of them, less for somebody who has no bed yet, and little while its own people
+ * go hungry.
+ */
+export function fareNow(o: Pick<Outlook, 'minute' | 'people' | 'homes' | 'coming' | 'learned' | 'cash' | 'strength'>, ahead = 0): number {
+  const { minute, people, homes, coming, learned, cash, strength } = o;
+  const short = (more: number) => wanted(minute) - people - more - Math.max(0, coming - more) * FARE.trust;
+  const { share, minutes } = FARE.afford;
+  const most = (cash * share) / (Math.max(0, short(0)) + 3 * minutes);
+  const bed = people + ahead < homes ? 1 : FARE.noBed;
+  return Math.min(most, fareFor(learned, 3 + short(ahead) / FARE.catchUp) / 100) * bed * caring(people ? strength : 1);
+}
+/** Part of the fare that it offers when its own people have this much of their strength. */
+export function caring(strength: number): number {
+  const { from, whole, least } = FARE.care;
+  return clamp((strength - from) / (whole - from), least, 1);
 }

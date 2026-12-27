@@ -12,9 +12,10 @@ const SURE = 1.3;
  * Food and water for the next minutes come before everything else, also when the plan would rather put its last money into
  * something that brings more. So there is always a fair price for what is missing of them.
  */
-function atLeast({ stock, base, people, farms }: Outlook, good: number, tiers: PriceTier[]): PriceTier[] {
+function atLeast({ stock, base, people, coming, farms }: Outlook, good: number, tiers: PriceTier[]): PriceTier[] {
   if (good !== FOOD && good !== WATER) return tiers;
-  const each = good === FOOD ? people * NEEDS.food - farms * FARM.food : people * NEEDS.water + farms * FARM.water;
+  const all = people + coming;
+  const each = good === FOOD ? all * NEEDS.food - farms * FARM.food : all * NEEDS.water + farms * FARM.water;
   const missing = Math.ceil(PLAN.reserve * each) - stock[good];
   if (missing <= 0) return tiers;
   const step = priceStep(good);

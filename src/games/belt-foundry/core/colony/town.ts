@@ -54,8 +54,8 @@ export function runTown(state: State, colony: ColonyState) {
 }
 
 function turnMinute(here: Here) {
-  const { state, town } = here;
-  town.now.fare = fareAfter(state, town, 0);
+  const { town } = here;
+  town.now.fare = fareAfter(here, 0);
   for (const { good, side, base } of town.plan?.offers ?? []) {
     const [first] = tiersNow(here, good, side);
     if (first) town.now.parts[good] = Math.round((first[0] * 1000) / base);
@@ -85,6 +85,7 @@ function replan(state: State, colony: ColonyState, here: Here) {
       cash: cashOf(here) / 100,
       stock: account.stock[colony.station],
       people: town.people,
+      strength: town.strength / WHOLE,
       workers: workers(town),
       homes: town.homes + town.sites.filter((s) => s.what === 'homes').length,
       farms: town.farms + town.sites.filter((s) => s.what === 'farm').length,
@@ -93,7 +94,7 @@ function replan(state: State, colony: ColonyState, here: Here) {
       base: GOODS.map((_, g) => costNow(state.books[g], g)),
       usual: GOODS.map((_, g) => usual(g)),
       // Most people arrive in good health and a fair mood.
-      fare: fareNow({ minute: Math.max(minute, 10), people: town.people, coming, learned: town.learned }) * 1.35,
+      fare: fareNow({ minute: Math.max(minute, 10), people: town.people, homes: town.homes, coming, learned: town.learned, cash: purse(here) / 100, strength: town.strength / WHOLE }) * 1.35,
     },
     state.tick,
   );
@@ -113,7 +114,7 @@ function replan(state: State, colony: ColonyState, here: Here) {
 export function settleArrivals(state: State, colony: ColonyState, arrivals: readonly Arrival[]): (number | null)[] {
   const { town } = colony;
   const here = hereOf(state, colony);
-  const bases = settle(arrivals, (ahead) => fareAfter(state, town, ahead), purse(here));
+  const bases = settle(arrivals, (ahead) => fareAfter(here, ahead), purse(here));
   arrivals.forEach(({ seat, health, happiness }, i) => {
     const base = bases[i];
     if (base === null) return;

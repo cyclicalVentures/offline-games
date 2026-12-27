@@ -53,8 +53,8 @@ export const usual = (good: number) => REFERENCE[good];
 /** What the colony has on the first tick, besides its money. It gets no more than that but by trade and by its own work. */
 export const OPENING = {
   homes: 16,
-  farms: 0,
-  stock: { food: 80, water: 80, steel: 60, wire: 30, polymer: 24, truss: 12, control: 4, cultures: 6 } as Stock,
+  farms: 2,
+  stock: { food: 120, water: 200, steel: 60, wire: 30, polymer: 24, truss: 12, control: 4, cultures: 6 } as Stock,
 };
 
 export const FARE = {
@@ -66,14 +66,30 @@ export const FARE = {
   opens: 10,
   /** Cents for a person in full health at which three come in a minute, before it has learned anything, and how far that can go. */
   level: 120 * CREDIT,
-  range: [40 * CREDIT, 260 * CREDIT] as const,
+  range: [40 * CREDIT, 220 * CREDIT] as const,
   /** Share of that for each rate, in people a minute. In between it is a straight line. */
-  curve: [[0, 0.15], [1, 0.45], [3, 1], [5, 1.75], [8, 2.9]] as const,
+  curve: [[0, 0.15], [1, 0.45], [3, 1], [5, 1.6], [8, 2.3]] as const,
   /** What one more settler is worth to the colony for its own sake, in credits. */
   wish: 420,
   /** Of the people on their way to it, the share it counts on. */
   trust: 0.5,
+  /** It never offers more for one than would leave this share of its money for all who are still to come, those of the next minutes too. */
+  afford: { share: 0.7, minutes: 10 },
+  /** Part of the fare for somebody who has to wait for a bed. */
+  noBed: 0.4,
+  /**
+   * It takes whoever is alive, for this part of the learned fare at least, as long as it has the money. Whoever wants more
+   * says so and stays aboard.
+   */
+  least: 0.1,
+  /**
+   * While its own people go hungry it does not call for more: it pays the whole fare as long as they are at this part of their strength
+   * or above, and only `least` of it from the lower one down.
+   */
+  care: { from: 0.5, whole: 0.9, least: 0.1 },
 };
+/** Water that is left for people and farms before any of it goes into something for sale: for so many minutes, and never less than `least`. */
+export const KEEP = { minutes: 8, least: 40 };
 
 /** How it plans. All steps together are 15 minutes. */
 export const PLAN = {
@@ -85,7 +101,7 @@ export const PLAN = {
   /** How long a plan is good for when no newer one could be made. */
   stale: ticks(150),
   /** Minutes of food and water for which it always keeps the money back, whatever else it could buy. */
-  reserve: 5,
+  reserve: 8,
   /** Prices for each good, best first. */
   tiers: 5,
   /** Units of one good that it thinks about at once. */

@@ -19,7 +19,7 @@ vi.setConfig({ testTimeout: 120_000 });
 const outlook = (more: Partial<Outlook> & { goods?: Stock } = {}): Outlook => {
   const { goods = { food: 100, water: 150, steel: 200, wire: 200, wafer: 160, stellium: 60, control: 40, carbon: 200, polymer: 60, truss: 20 }, ...rest } = more;
   const base = GOODS.map((_, i) => usual(i));
-  return { minute: 25, cash: 50_000, stock: bag(goods), people: 40, workers: 40, homes: 44, farms: 5, coming: 0, learned: newLearned(), base, usual: base, fare: 160, ...rest };
+  return { minute: 25, cash: 50_000, stock: bag(goods), people: 40, strength: 1, workers: 40, homes: 44, farms: 5, coming: 0, learned: newLearned(), base, usual: base, fare: 160, ...rest };
 };
 
 describe('the solver', () => {
@@ -150,10 +150,22 @@ describe('a fare', () => {
   });
   it('rises when too few come and falls when enough do', () => {
     const learned = newLearned();
-    const at = (n: number, coming = 0) => fareNow({ minute: 30, people: n, coming, learned });
+    const at = (n: number, coming = 0) => fareNow({ minute: 30, people: n, homes: 99, coming, learned, cash: 40_000, strength: 1 });
     expect(at(40)).toBeGreaterThan(at(60));
     expect(at(60)).toBeGreaterThan(at(75));
     expect(at(40, 20)).toBeLessThan(at(40));
+  });
+  it('is never more than the colony could pay all who are still to come, and little while its own people go hungry', () => {
+    const learned = { ...newLearned(), fare: 20_000 };
+    const at = (cash: number, strength = 1, homes = 30) => fareNow({ minute: 40, people: 20, homes, coming: 0, learned, cash, strength });
+    // 70 are missing, and 30 more come in the next ten minutes.
+    expect(at(20_000)).toBeCloseTo((20_000 * 0.7) / 100);
+    expect(at(50_000)).toBeGreaterThan(at(20_000));
+    expect(at(50_000, 0.7)).toBeCloseTo(at(50_000) / 2);
+    expect(at(50_000, 0.2)).toBeCloseTo(at(50_000) / 10);
+    expect(at(0)).toBe(0);
+    // Somebody without a bed is still welcome, for less.
+    expect(at(50_000, 1, 20)).toBeCloseTo(at(50_000) * 0.4);
   });
 });
 

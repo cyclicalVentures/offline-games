@@ -1,9 +1,9 @@
 import { clamp, wantedBy, type PriceTier } from '../../../shared';
-import type { Book, State } from '../../state';
+import type { Book } from '../../state';
 import type { Town } from '../town-state';
 import { cashOf, giveOut, pay, stockOf, takeIn, type Here } from './accounts';
 import { fareNow } from './model';
-import { FARE, FOOD, MINUTE, NEEDS, PLAN, WATER, usual } from './numbers';
+import { FARE, FOOD, MINUTE, NEEDS, PLAN, WATER, WHOLE, usual } from './numbers';
 
 /**
  * What a good costs at the exchanges, in cents, as far as the colony believes it. Half of it is what the good usually
@@ -80,11 +80,13 @@ export function trade(here: Here, { seat, side, good, n, limit }: { seat: number
 /** Whether the colony takes people yet. */
 export const takesPeople = (tick: number) => tick >= FARE.opens * MINUTE;
 /** The base fare for somebody who comes after `ahead` others, in cents. */
-export function fareAfter({ tick }: Pick<State, 'tick'>, town: Town, ahead: number): number {
-  const { plan, learned } = town;
+export function fareAfter(here: Here, ahead: number): number {
+  const { tick } = here.state;
+  const { plan, learned, people, homes, strength } = here.town;
   if (!plan || !takesPeople(tick)) return 0;
-  const fare = fareNow({ minute: tick / MINUTE, people: town.people + ahead, coming: Math.max(0, plan.coming - ahead), learned });
-  return Math.min(plan.person, Math.round(fare * 100));
+  const fare = fareNow({ minute: tick / MINUTE, people, homes, coming: plan.coming, learned, strength: strength / WHOLE, cash: purse(here) / 100 }, ahead);
+  // Never less than a little, but also never more than would leave everybody else without food.
+  return Math.max(Math.round(Math.min(plan.person, fare * 100)), Math.min(Math.round(learned.fare * FARE.least), purse(here)));
 }
 /** The same for the next people, in groups of about the same price. */
 export function faresNow(here: Here, most = 40): PriceTier[] {
@@ -92,7 +94,7 @@ export function faresNow(here: Here, most = 40): PriceTier[] {
   let money = purse(here);
   for (let i = 0; i < most; i++) {
     // Whole credits are enough to read.
-    const base = Math.floor(fareAfter(here.state, here.town, i) / 100) * 100;
+    const base = Math.floor(fareAfter(here, i) / 100) * 100;
     if (base <= 0 || base > money) break;
     money -= base;
     const last = tiers.at(-1);
