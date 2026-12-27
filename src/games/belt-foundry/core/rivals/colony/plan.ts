@@ -68,6 +68,11 @@ const FOOD = index.food,
   WATER = index.water,
   ICE = index.ice;
 const SIZES = GOODS.map(stackSize);
+/** Recipes by the number of the good, with the numbers of what goes into it. Null for ore. */
+const MAKES = GOODS.map((g) => {
+  const recipe = RECIPES[g as keyof typeof RECIPES] as (typeof RECIPES)[keyof typeof RECIPES] | undefined;
+  return recipe ? { output: recipe.output, seconds: recipe.seconds, inputs: (Object.entries(recipe.inputs) as [Good, number][]).map(([h, k]) => [index[h], k] as const) } : null;
+});
 
 /** How far it has come in its head. */
 export interface Node {
@@ -158,9 +163,17 @@ export const root = ({ facts }: Model): Node => ({
   saved: [],
   acts: [],
 });
-const copy = (n: Node, act: Act): Node => ({ ...n, have: [...n.have], sold: [...n.sold], landed: [...n.landed], bought: [...n.bought], fetched: [...n.fetched], dug: { ...n.dug }, taken: [...n.taken], acts: [...n.acts, act] });
-const loadOf = (n: Node) => n.have.reduce((a, b) => a + b, 0);
-const slotsOf = (n: Node) => n.have.reduce((a, k, i) => a + Math.ceil(k / SIZES[i]), 0);
+const copy = (n: Node, act: Act): Node => ({ ...n, have: n.have.slice(), sold: n.sold.slice(), landed: n.landed.slice(), bought: n.bought.slice(), fetched: n.fetched.slice(), dug: { ...n.dug }, taken: [...n.taken], acts: [...n.acts, act] });
+function loadOf({ have }: Pick<Node, 'have'>): number {
+  let sum = 0;
+  for (let i = 0; i < N; i++) sum += have[i];
+  return sum;
+}
+function slotsOf({ have }: Pick<Node, 'have'>): number {
+  let sum = 0;
+  for (let i = 0; i < N; i++) sum += Math.ceil(have[i] / SIZES[i]);
+  return sum;
+}
 
 /** The same ship with another load. */
 export function loaded(h: Handling, change: number): Handling {
@@ -174,48 +187,44 @@ const HEAP = 60;
 const STEPS = 1.35;
 /** Seconds to a place, with what is aboard at that moment. */
 export function trip(m: Model, n: Pick<Node, 'x' | 'y' | 'have'>, to: Place): number {
-  const { ship } = m.facts;
   const far = Math.max(0, distance(n.x, n.y, to.x, to.y) - to.reach);
   if (far < 2000) return 0;
-  let load = 0;
-  for (let i = 0; i < N; i++) load += n.have[i];
-  const heap = Math.round(load / HEAP);
-  const time = (step: number) => {
-    const key = heap * 100 + step;
-    let seconds = m.trips.get(key);
-    if (seconds === undefined) {
-      seconds = (flightTime(loaded(ship.handling, heap * HEAP - ship.load), 2000 * STEPS ** step) ?? 1e6) * DETOURS;
-      m.trips.set(key, seconds);
-    }
-    return seconds;
-  };
+  const heap = Math.round(loadOf(n) / HEAP);
   const step = Math.floor(Math.log(far / 2000) / Math.log(STEPS));
   const low = 2000 * STEPS ** step;
   const share = (far - low) / (low * (STEPS - 1));
-  return time(step) * (1 - share) + time(step + 1) * share;
+  return timeFor(m, heap, step) * (1 - share) + timeFor(m, heap, step + 1) * share;
+}
+function timeFor({ facts: { ship }, trips }: Model, heap: number, step: number): number {
+  const key = heap * 100 + step;
+  let seconds = trips.get(key);
+  if (seconds === undefined) {
+    seconds = (flightTime(loaded(ship.handling, heap * HEAP - ship.load), 2000 * STEPS ** step) ?? 1e6) * DETOURS;
+    trips.set(key, seconds);
+  }
+  return seconds;
 }
 /** Its machines work while it does something else, as long as they have what they need. */
 function work({ facts, program: { makes } }: Model, n: Node, seconds: number) {
   let time = facts.ship.fabs.length * seconds * 0.6;
   for (const { good } of makes) {
     if (time <= 0) return;
-    time -= run(n, good, time, 0);
+    time -= run(n, index[good], time, 0);
   }
 }
 /** Makes as much of a good as time and ingredients allow, and says how long that took. */
-function run(n: Node, good: Good, time: number, deep: number): number {
-  const recipe = RECIPES[good as keyof typeof RECIPES];
+function run(n: Node, good: number, time: number, deep: number): number {
+  const { inputs, output, seconds } = MAKES[good]!;
+  const { have } = n;
   let used = 0;
   // What is missing is made first, where that is possible.
-  if (deep < 2)
-    for (const [g, k] of Object.entries(recipe.inputs) as [Good, number][])
-      if (n.have[index[g]] < k * 2 && RECIPES[g as keyof typeof RECIPES] && used < time) used += run(n, g, (time - used) / 2, deep + 1);
-  let batches = Math.floor((time - used) / recipe.seconds);
-  for (const [g, k] of Object.entries(recipe.inputs) as [Good, number][]) batches = Math.min(batches, Math.floor(n.have[index[g]] / k));
+  if (deep < 2) for (const [i, k] of inputs) if (have[i] < k * 2 && MAKES[i] && used < time) used += run(n, i, (time - used) / 2, deep + 1);
+  let batches = Math.floor((time - used) / seconds);
+  for (const [i, k] of inputs) batches = Math.min(batches, Math.floor(have[i] / k));
   if (batches <= 0) return used;
-  for (const [g, k] of Object.entries(recipe.inputs) as [Good, number][]) n.have[index[g]] -= k * batches;
-  n.have[index[good]] += recipe.output * batches;
-  return used + batches * recipe.seconds;
+  for (const [i, k] of inputs) have[i] -= k * batches;
+  have[good] += output * batches;
+  return used + batches * seconds;
 }
 /** Time goes by: the machines run, and people eat, drink and breathe. */
 function pass(m: Model, n: Node, seconds: number) {
@@ -543,7 +552,11 @@ export function surplus(m: Model, n: Pick<Node, 'have'>, slots: number): Stock {
   }
   return goods;
 }
-const unsold = (list: Ladder, before: number) => list.reduce((sum, [, qty]) => sum + qty, 0) - before;
+function unsold(list: Ladder, before: number): number {
+  let sum = 0;
+  for (const [, qty] of list) sum += qty;
+  return sum - before;
+}
 /** Beds for people of that station: free ones with air, and somebody to sleep in them by then. */
 function roomFor({ facts: { ship, stations } }: Model, n: Node, station: number): number {
   const { care } = ship;
