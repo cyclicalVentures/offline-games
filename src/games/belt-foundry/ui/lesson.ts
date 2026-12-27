@@ -37,7 +37,7 @@ const walk: [ModuleType, string][] = [
     'command',
     'A bot at the controls steers your ship. Move lets you set a destination and drag to aim the bow.',
   ],
-  ['thruster', 'The two rear thrusters push and turn the ship. Stop the ship before editing.'],
+  ['thruster', 'The rear thrusters push the ship forward. Stop before editing.'],
   ['plating', 'Plating protects rooms. Bots can’t walk through it.'],
   ['quarters', 'Your bots live here. They return between jobs. Build quarters to add more bots.'],
   ['corridor', 'Bots walk along corridors. Put one beside every room, and its door appears by itself.'],
@@ -194,6 +194,7 @@ export class Lesson {
   }
   html(v: View, s: OwnShipView, editing: boolean) {
     const title = walk[this.index];
+    const brake = title[0] === 'thruster' && Object.values(s.modules).some((m) => MODULES[m.type].thrust && m.rot === 0);
     const fab = Object.values(s.modules).find((m) => m.fab)?.fab;
     const drill = Object.values(s.modules).find((m) => MODULES[m.type].drill);
     const suggestion = firstRecipe(s.cargo.stock);
@@ -207,7 +208,7 @@ export class Lesson {
     const fights = s.route.some((w) => w.kind === 'attack');
     const instructions: Record<Phase, [string, string]> = {
       intro: goal[this.index] ?? goal[0],
-      tour: [MODULES[this.tourRoom].name, title[1]],
+      tour: [MODULES[this.tourRoom].name, brake ? 'The rear thrusters push you forward. The front thruster brakes. Stop before editing.' : title[1]],
       drill: [
         'Add a drill',
         editing ? 'Use Place at the bow, then Apply.' : 'Open Build. The drill fits at the bow.',

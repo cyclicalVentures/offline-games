@@ -209,7 +209,8 @@ it('stays at a rock as long as that gives ore, though its machines use up what c
   const state = race(13002);
   const left: number[] = [];
   let stops = 0;
-  while (state.tick < 6600) {
+  // How long that takes depends on how fast ships fly. Seven are enough to go by.
+  while (stops < 7 && state.tick < 12_000) {
     const was = state.corps.map(({ mind }) => ({ ...(mind as Mind | null)?.errand }));
     step(state);
     state.corps.forEach(({ mind, seat }, i) => {

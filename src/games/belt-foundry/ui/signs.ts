@@ -209,7 +209,8 @@ export function drawSigns(c: Pen, rooms: Iterable<OwnModuleView>, s: number, tur
     if (taken.some((t) => Math.hypot(t.x - x, t.y - y) < size * 0.95)) continue;
     taken.push({ x, y });
     // Beside the product and the places where the crew works, if the room says where that is.
-    const spot = lookOf(m.type)?.sign;
+    // The middle of the cafeteria is a seat. Put shortages on the supply counter.
+    const spot = m.type === 'cafeteria' ? { x: 1.5, y: 0.32 } : lookOf(m.type)?.sign;
     // Upright on the screen, but the row turns with a room that says where its signs go.
     let row = -turn;
     if (spot) {

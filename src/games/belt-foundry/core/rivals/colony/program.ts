@@ -29,6 +29,23 @@ export function demand(facts: Facts, good: Good): Ladder {
   return [...facts.bids[good], ...soon.map((p) => [p.price, p.qty] as const)].sort((a, b) => b[0] - a[0]);
 }
 
+interface Making {
+  /** Ore for some batches, and the seconds that those take. */
+  raw: [Good, number][];
+  seconds: number;
+  /** The fabricator that it takes, for this or for something that goes into it. */
+  tier: Tier;
+}
+const BATCHES = 4;
+/** What goes into each good never changes. */
+const MAKING = Object.fromEntries(
+  MADE.map((good): [MadeGood, Making] => {
+    const { raw, batches, machineSeconds } = expand({ [good]: RECIPES[good].output * BATCHES });
+    const tiers = [good, ...(Object.keys(batches) as MadeGood[])].map((g) => RECIPES[g].tier);
+    return [good, { raw: Object.entries(raw) as [Good, number][], seconds: machineSeconds / BATCHES, tier: Math.max(...tiers) as Tier }];
+  }),
+) as Record<MadeGood, Making>;
+
 export function program(facts: Facts): Program {
   const books = Object.fromEntries(GOODS.map((g) => [g, best(demand(facts, g), facts.colony?.bids[g])])) as Record<Good, Ladder>;
   const sold = Object.fromEntries(GOODS.map((g) => [g, 0])) as Record<Good, number>;
@@ -37,21 +54,23 @@ export function program(facts: Facts): Program {
   const top = Math.max(0, ...facts.ship.fabs) as Tier | 0;
   let time = facts.ship.fabs.length * Math.min(AHEAD, facts.left) * RUNS;
   /** Cents a batch brings beyond its ore, and the seconds it takes with everything that goes into it. */
-  const gain = (good: MadeGood) => {
-    const { output, tier } = RECIPES[good];
-    if (tier > top) return null;
-    const { raw, batches, machineSeconds } = expand({ [good]: output * 4 });
-    if ((Object.keys(batches) as MadeGood[]).some((g) => RECIPES[g].tier > top)) return null;
-    const inputs = (Object.entries(raw) as [Good, number][]).reduce((sum, [g, n]) => sum + (n / 4) * Math.max(price(g, 10), GOOD_INFO[g].reference * 0.3), 0);
-    const cash = proceeds(books[good], good, sold[good], output);
-    return cash > inputs * BETTER ? { each: (cash - inputs) / (machineSeconds / 4), seconds: machineSeconds / 4 } : null;
+  const gain = ({ good, inputs, seconds }: { good: MadeGood; inputs: number; seconds: number }) => {
+    const cash = proceeds(books[good], good, sold[good], RECIPES[good].output);
+    return cash > inputs * BETTER ? (cash - inputs) / seconds : -Infinity;
   };
+  // None of this sells ore, so what goes into something costs the same all the way. Only what it makes sells for less and less.
+  const ores = new Map<Good, number>();
+  const oreCosts = (g: Good) => ores.get(g) ?? (ores.set(g, Math.max(price(g, 10), GOOD_INFO[g].reference * 0.3)), ores.get(g)!);
+  const can = MADE.filter((good) => MAKING[good].tier <= top).map((good) => {
+    const { raw, seconds } = MAKING[good];
+    const inputs = raw.reduce((sum, [g, n]) => sum + (n / BATCHES) * oreCosts(g), 0);
+    return { good, seconds, inputs, each: gain({ good, inputs, seconds }) };
+  });
   while (time > 0 && top) {
-    let pick: { good: MadeGood; each: number; seconds: number } | null = null;
-    for (const good of MADE) {
-      if (makes.length >= KINDS && !makes.some((m) => m.good === good)) continue;
-      const g = gain(good);
-      if (g && (!pick || g.each > pick.each)) pick = { good, ...g };
+    let pick: (typeof can)[number] | null = null;
+    for (const c of can) {
+      if (c.each === -Infinity || (makes.length >= KINDS && !makes.some((m) => m.good === c.good))) continue;
+      if (!pick || c.each > pick.each) pick = c;
     }
     if (!pick) break;
     const { good, seconds } = pick;
@@ -60,6 +79,7 @@ export function program(facts: Facts): Program {
     if (same) same.n += output;
     else makes.push({ good, n: output });
     sold[good] += output;
+    pick.each = gain(pick);
     time -= Math.max(1, seconds);
   }
   // What something is worth: its own price, or its share of what is made of it.
