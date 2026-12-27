@@ -1,0 +1,152 @@
+/** The same match goes on for 20 minutes after its time was up, on every phone, also after any of them was closed. */
+import { describe, expect, it, vi } from 'vitest';
+import { EXTRA_MINUTES, ticks, type Command, type Receipt } from '../../../src/games/belt-foundry/shared';
+import { problems } from '../../../src/games/belt-foundry/core/audit';
+import type { State } from '../../../src/games/belt-foundry/core/state';
+import type { Authority } from '../../../src/games/belt-foundry/net/authority';
+import { openFixture, openParty, openTable } from '../../../src/games/belt-foundry/net/fixture';
+
+vi.setConfig({ testTimeout: 30_000 });
+
+const EXTEND: Command = { type: 'extend' };
+const options = { mode: 'colony', minutes: 30, rivals: 1 } as const;
+/** The time is up five seconds after the start. */
+const soon = (state: State) => void (state.colony!.clock.ends = state.tick + 50);
+const matchOf = (host: object) => (host as { authority: Authority }).authority.state;
+function answer(promise: Promise<Receipt>) {
+  const seen: { value: Receipt | null } = { value: null };
+  void promise.then((value) => (seen.value = value));
+  return seen;
+}
+
+describe('a colony match goes on after its time', () => {
+  it('for somebody who plays alone, from the very tick at which it ended', async () => {
+    const { session, advance } = await openFixture(options, soon);
+    await advance(80);
+    expect(session.phase).toBe('over');
+    const end = session.view!.result!.tick;
+    const before = structuredClone(matchOf(session));
+    expect(before.tick).toBe(end);
+
+    const sent = answer(session.send(EXTEND));
+    await advance(2);
+    expect(sent.value).toMatchObject({ ok: true });
+    expect(session.phase).toBe('playing');
+    expect(session.view!.result).toBeNull();
+    expect(session.view!.colony!.clock).toMatchObject({ ends: end + ticks(EXTRA_MINUTES * 60), extended: 1 });
+    expect(matchOf(session).accounts.map((a) => a.cash)).toEqual(before.accounts.map((a) => a.cash));
+
+    // No time was made up for while the results were looked at.
+    await advance(100);
+    expect(session.view!.tick - end).toBeGreaterThan(80);
+    expect(session.view!.tick - end).toBeLessThanOrEqual(102);
+    expect(problems(matchOf(session))).toEqual([]);
+  });
+  it('does not make up for a long look at the results', async () => {
+    const { session, advance } = await openFixture(options, soon);
+    await advance(80);
+    const end = session.view!.result!.tick;
+    await advance(3000);
+    expect(session.view!.tick).toBe(end);
+    void session.send(EXTEND);
+    await advance(20);
+    expect(session.view!.tick - end).toBeLessThanOrEqual(22);
+    expect(session.view!.tick).toBeGreaterThan(end);
+  });
+  it('more than once, and orders and the pause work as before', async () => {
+    const { session, advance } = await openFixture(options, soon);
+    for (const n of [1, 2]) {
+      await advance(80);
+      expect(session.phase, 'end ' + n).toBe('over');
+      void session.send(EXTEND);
+      await advance(5);
+      expect(session.view!.colony!.clock.extended).toBe(n);
+      matchOf(session).colony!.clock.ends = matchOf(session).tick + 40;
+    }
+    const ship = +Object.keys(session.view!.ships).find((id) => session.view!.ships[+id].own)!;
+    const named = answer(session.send({ type: 'rename', ship, name: 'Plover' }));
+    await advance(3);
+    expect(named.value).toMatchObject({ ok: true });
+    session.askPause();
+    await advance(3);
+    const { tick } = session.view!;
+    await advance(20);
+    expect(session.view!.tick).toBe(tick);
+    session.resume();
+    await advance(80);
+    expect(session.phase).toBe('over');
+  });
+
+  it('for guests as well, but only when the host says so', async () => {
+    const party = openParty({ guests: ['Ben', 'Cleo'] });
+    await party.start(options, soon);
+    await party.advance(100);
+    const all = () => [party.host, ...party.guests.map((g) => g.session)];
+    expect(all().map((s) => s.phase)).toEqual(['over', 'over', 'over']);
+    const refused = answer(party.guests[0].session.send(EXTEND));
+    await party.advance(10);
+    expect(refused.value).toMatchObject({ ok: false, code: 'notHost' });
+    expect(all().every((s) => s.view!.result)).toBe(true);
+
+    void party.host.send(EXTEND);
+    await party.advance(20);
+    expect(all().map((s) => s.phase)).toEqual(['playing', 'playing', 'playing']);
+    expect(all().map((s) => s.view!.result)).toEqual([null, null, null]);
+    const [tick] = all().map((s) => s.view!.tick);
+    await party.advance(30);
+    for (const s of all()) expect(s.view!.tick).toBeGreaterThan(tick + 15);
+
+    // And a guest can play again, and is missed again.
+    const { session } = party.guests[1];
+    const ship = +Object.keys(session.view!.ships).find((id) => session.view!.ships[+id].own)!;
+    const named = answer(session.send({ type: 'rename', ship, name: 'Plover' }));
+    await party.advance(10);
+    expect(named.value).toMatchObject({ ok: true });
+    party.guests[1].road.cut();
+    await party.advance(100);
+    expect(party.host.pause).not.toBeNull();
+  });
+
+  it('after the host was closed on the results, and after it was closed in the time that was added', async () => {
+    const table = openTable();
+    await table.start(options, soon);
+    await table.advance(100);
+    expect(table.host.phase).toBe('over');
+    const end = table.host.view!.result!.tick;
+    await table.host.close();
+    await table.reopenHost();
+    expect(table.host.phase).toBe('over');
+    const sent = answer(table.host.send(EXTEND));
+    await table.advance(5);
+    expect(sent.value).toMatchObject({ ok: true });
+    expect(table.host.phase).toBe('playing');
+
+    await table.host.save();
+    await table.host.close();
+    await table.reopenHost();
+    expect(table.host.phase).toBe('playing');
+    expect(table.host.view!.result).toBeNull();
+    expect(table.host.view!.colony!.clock).toMatchObject({ ends: end + ticks(EXTRA_MINUTES * 60), extended: 1 });
+  });
+  it('on a guest that was closed on the results and comes back later', async () => {
+    const table = openTable();
+    await table.start(options, soon);
+    await table.advance(100);
+    expect(table.guest.phase).toBe('over');
+    await table.guest.close();
+    await table.reopenGuest();
+    // Without the host it still shows how the match ended.
+    expect(table.guest.phase).toBe('over');
+    void table.host.send(EXTEND);
+    await table.advance(5);
+    await table.pair();
+    await table.advance(20);
+    expect(table.guest.phase).toBe('playing');
+    expect(table.guest.view!.result).toBeNull();
+
+    // Closed once more, it does not remember an end that is no end any more.
+    await table.guest.close();
+    await table.reopenGuest();
+    expect(table.guest.phase).not.toBe('over');
+  });
+});
