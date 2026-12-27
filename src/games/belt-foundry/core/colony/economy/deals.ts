@@ -1,4 +1,5 @@
 import type { State, Transfer } from '../../state';
+import { countDeal } from '../../tally';
 import type { ColonyState } from '../state';
 import { dealNow, trade } from './offers';
 
@@ -29,7 +30,13 @@ export function dealRoom(state: State, { town, station }: ColonyState, seat: num
 function settleDeal(state: State, { town, station }: ColonyState, seat: number, { deal }: Deal, good: number, n: number, side: 'buy' | 'sell'): number {
   // A plain transfer never trades, and a deal goes one way only.
   if (deal?.side !== side || n <= 0) return 0;
-  const done = trade({ state, town, station }, { seat, side, good, n, limit: deal.limit });
+  const here = { state, town, station };
+  const offer = { seat, side, good, n, limit: deal.limit };
+  const { parts } = dealNow(here, offer);
+  if (!parts.length) return 0;
+  // While the goods are still where they were.
+  countDeal(state, seat, side === 'buy', good, parts);
+  const done = trade(here, offer);
   deal.cash += done.cash;
   return done.n;
 }

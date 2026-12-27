@@ -1,6 +1,7 @@
 import { BOT_RANGE, CARRY, CELL, PACKET, type Task } from '../shared';
 import { BATCHES, KINDS, STEEL, bag, total, type Bag } from './bag';
 import { atStation, freeAtDepot, open, queueOf, reservedFor, type Place } from './building';
+import { colonyAt, dealLeft } from './colony/deals';
 import {
   bestStore,
   freeAboard,
@@ -437,21 +438,24 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims): N
     const target = to === 'depot' ? null : hullOf(state, to);
     const other = source === hull ? target : source;
     const there = transfer.station ?? null;
+    const colony = transfer.deal ? colonyAt(state, there) : null;
     if (other ? !near.includes(other) : station === null || station !== there) continue;
     const going = claims.fetching.get(id);
     for (let g = 0; g < KINDS; g++) {
       const want = left[g] - (going?.[g] ?? 0);
       if (want <= 0) continue;
+      const deal = colony ? dealLeft(state, colony, corp, claims, transfer, g) : null;
+      if (deal === 0) continue;
       const from: Spot[] = source
         ? sources(source)
             .filter((p) => freeIn(claims, p, g) > 0)
             .map((p) => at(source, p))
-        : there !== null && freeAtDepot(state, corp, claims, there, g) > 0
+        : there !== null && (deal ?? freeAtDepot(state, corp, claims, there, g)) > 0
           ? [{ station: there }]
           : [];
       if (!from.length) continue;
       const room = target ? bestStore(target, claims, g, carriedIn(target)) : null;
-      const space = target ? (room?.room ?? 0) : freeSpaceAt(state, corp, claims);
+      const space = Math.min(target ? (room?.room ?? 0) : (deal ?? freeSpaceAt(state, corp, claims)), deal ?? Infinity);
       if (space <= 0) continue;
       for (let i = 0; i < 6 && i * CARRY < Math.min(want, space); i++)
         list.push({

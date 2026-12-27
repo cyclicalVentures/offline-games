@@ -55,9 +55,10 @@ export interface Offer {
   /** The worst price in cents that it takes for any unit. */
   limit: number | null;
 }
-/** How many units would change hands right now and for how much. Nothing moves. */
-export function dealNow(here: Here, { seat, side, good, n, limit }: Offer): { n: number; cash: number } {
+/** How many units would change hands right now, for how much, and how many of them at which price. Nothing moves. */
+export function dealNow(here: Here, { seat, side, good, n, limit }: Offer): { n: number; cash: number; parts: PriceTier[] } {
   const { cash: has, cashHeld } = here.state.accounts[seat];
+  const parts: PriceTier[] = [];
   let done = 0,
     cash = 0;
   for (const [price, qty] of tiersNow(here, good, side === 'sell' ? 'buy' : 'sell')) {
@@ -67,8 +68,9 @@ export function dealNow(here: Here, { seat, side, good, n, limit }: Offer): { n:
     if (units <= 0) break;
     done += units;
     cash += units * price;
+    parts.push([price, units]);
   }
-  return { n: done, cash };
+  return { n: done, cash, parts };
 }
 /**
  * Somebody stands in the colony with goods, or with empty hands. Each unit has the price that counts at that moment, and
@@ -87,6 +89,8 @@ export function trade(here: Here, offer: Offer): { n: number; cash: number } {
     mine[side === 'sell' ? 'sold' : 'bought'][good] += n;
     mine[side === 'sell' ? 'earned' : 'paid'] += cash;
   }
+  const { deals } = here.state.accounts[town.account];
+  if (deals) deals[side === 'sell' ? 'bought' : 'sold'][good] += n;
   town.now.units[good] = (town.now.units[good] ?? 0) + n;
   return { n, cash };
 }
