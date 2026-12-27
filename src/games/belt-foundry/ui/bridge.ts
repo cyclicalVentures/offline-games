@@ -434,6 +434,12 @@ export class Bridge {
     }
     if (v.result && !this.ended) {
       // Whatever was open is about a match that goes on.
+      if (v.colony) {
+        // A catching-up phone may have just shown the last countdown alert.
+        clearTimeout(this.dismiss);
+        this.query('.toast').textContent = '';
+        this.picker.close();
+      }
       this.panel = '';
       this.floor = '';
       this.page = 'overall';
