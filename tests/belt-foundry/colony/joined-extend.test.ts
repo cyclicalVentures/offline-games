@@ -149,4 +149,67 @@ describe('a colony match goes on after its time', () => {
     await table.reopenGuest();
     expect(table.guest.phase).not.toBe('over');
   });
+  it('waits for a guest who is not there, and then for everybody to be ready', async () => {
+    const party = openParty({ guests: ['Ben', 'Cleo'] });
+    await party.start(options, soon);
+    await party.advance(100);
+    const end = party.host.view!.result!.tick;
+    const [ben, cleo] = party.guests;
+    cleo.road.cut();
+    await party.advance(100);
+    expect(party.host.phase).toBe('over');
+    const sent = answer(party.host.send(EXTEND));
+    await party.advance(100);
+    expect(sent.value).toMatchObject({ ok: true });
+    expect(party.host.phase).toBe('playing');
+    expect(party.host.pause).toMatchObject({ reason: 'disconnected', waitingFor: [2] });
+    cleo.road.mend();
+    await party.advance(100);
+    // The one who asked for more time is ready. The others say so themselves.
+    expect(party.host.pause).toMatchObject({ reason: 'restored', waitingFor: [1, 2] });
+    ben.session.resume();
+    await party.advance(100);
+    expect(party.host.pause).toMatchObject({ reason: 'restored', waitingFor: [2] });
+    expect(party.host.view!.tick).toBe(end);
+    cleo.session.resume();
+    await party.advance(100);
+    expect([party.host, ben.session, cleo.session].map((s) => s.pause)).toEqual([null, null, null]);
+    expect(cleo.session.view!.tick).toBeGreaterThan(end + 30);
+    expect(problems(matchOf(party.host))).toEqual([]);
+  });
+  it('says so in the list of saved matches on both phones, also when a phone was cut off right after it', async () => {
+    const table = openTable();
+    await table.start(options, soon);
+    await table.advance(100);
+    const { host, guest } = table.phones;
+    const said = async () => Promise.all([host, guest].map(async ({ store }) => (await store.list())[0].phase));
+    expect(await said()).toEqual(['over', 'over']);
+    void table.host.send(EXTEND);
+    await table.advance(5);
+    expect(await said()).toEqual(['playing', 'playing']);
+    expect((await guest.store.load('table'))!.guest!.ended).toBeUndefined();
+    // What is stored at this moment is all that is left after the phone was cut off.
+    const row = (await host.store.load('table'))!;
+    const saved = JSON.parse(row.checkpoint!.state) as State;
+    expect(saved.result).toBeNull();
+    expect(saved.colony!.clock.extended).toHaveLength(1);
+  });
+  it('is not lost when the phone could not save it at once', async () => {
+    const table = openTable();
+    await table.start(options, soon);
+    await table.advance(100);
+    const end = table.host.view!.result!.tick;
+    table.phones.host.store.before = () => Promise.reject(Error('Full'));
+    const sent = answer(table.host.send(EXTEND));
+    await table.advance(20);
+    // Nobody sees or hears of it before it is stored.
+    expect(sent.value).toBeNull();
+    expect([table.host.phase, table.guest.phase]).toEqual(['over', 'over']);
+    expect(table.guest.view!.result).not.toBeNull();
+    table.phones.host.store.before = null;
+    await table.advance(100);
+    expect(sent.value).toMatchObject({ ok: true });
+    expect([table.host.phase, table.guest.phase]).toEqual(['playing', 'playing']);
+    expect(table.guest.view!.tick).toBeGreaterThan(end);
+  });
 });
