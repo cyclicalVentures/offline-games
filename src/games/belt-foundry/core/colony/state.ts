@@ -37,6 +37,16 @@ export interface People {
   tallies: PeopleTally[];
   /** When somebody on a hull last quarrelled, by hull. */
   quarrels: Record<number, Tick>;
+  /** What is told in one line once the last of a group is through, by what it is and the hull. */
+  news: Record<string, News>;
+}
+export interface News {
+  code: 'boarded' | 'delivered' | 'turnedBack' | 'rescued' | 'personDied';
+  seat: number;
+  hull: number | null;
+  n: number;
+  cash: number;
+  last: Tick;
 }
 /** By seat. */
 export interface PeopleTally {
@@ -62,14 +72,18 @@ export type Whereabouts =
 
 /** What somebody has set out to do. Null while they have nothing in mind. */
 export type Errand =
-  /** To the own bed for the first time, from a station, a wreck or another ship. */
-  | { do: 'board'; from: 'exchange' | 'rescue' }
+  /** To the own bed from outside: for the first time, out of a wreck or from outside, or back from the colony. */
+  | { do: 'board'; from: 'exchange' | 'rescue' | 'colony'; station: number }
+  /** Back into the exchange, because the ship or the bed is gone. */
+  | { do: 'back'; station: number }
+  /** Into the colony, for at least this base fare. */
   | { do: 'leave'; least: number | null }
   /** To a room: on the way, in its queue, or at one of its places. */
   | { do: 'visit'; part: number; step: 'way' | 'queue' | 'place'; spot: number; since: Tick }
+  /** Takes a meal or a drink straight out of a storage room and has it there. `got` is what they took. */
+  | { do: 'snack'; part: number; good: number; got: { food: number; water: number } | null }
   | { do: 'rest' }
-  | { do: 'suit' }
-  | { do: 'chat'; part: number };
+  | { do: 'suit' };
 
 export interface Person {
   id: number;
@@ -90,6 +104,12 @@ export interface Person {
   happiness: number;
   /** A suit that is on, with ticks of air left. */
   suit: number | null;
+  /** Ticks of air in the suit in the own locker, while it hangs there. */
+  tank: number;
+  /** Health that the extra portions they had can still give back. */
+  mend: number;
+  /** A room whose counter stayed empty, and until when they do not go there again. */
+  shun?: { part: number; until: Tick };
   /** What they did in this day of theirs. */
   day: { number: number; meals: number; washes: number; plays: number };
 }
@@ -106,6 +126,8 @@ export interface Rooming {
   queue: number[];
   /** Of a farm: what it has grown of the next unit. */
   grown: number;
+  /** Of a room for air: for how many people it made some in this tick. */
+  making?: number;
 }
 /** Somebody who has set foot in the colony in this tick, alive, and is to be paid for. */
 export interface Arrival {

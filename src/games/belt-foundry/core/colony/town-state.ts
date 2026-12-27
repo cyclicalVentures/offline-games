@@ -1,3 +1,6 @@
+import type { PriceTier, Tick } from '../../shared';
+import type { Dealings } from './state';
+
 /**
  * What the colony remembers from one tick to the next. This file and `town.ts` belong to the economy lane, which can add
  * whatever it needs, as long as it is plain JSON.
@@ -8,4 +11,75 @@ export interface Town {
   /** Beds in finished homes. */
   homes: number;
   farms: number;
+  /** Everybody who settled. */
+  people: number;
+  /** How strong they are on average, up to `WHOLE`. It falls while food or water is short. */
+  strength: number;
+  /** What was used and grown but is no whole unit yet, in persons, or farms, times ticks. */
+  owed: { food: number; water: number; grown: number; farmWater: number };
+  /** Units that people asked for since they last felt better or worse, and those of them that were not there. */
+  felt: { food: [asked: number, missed: number]; water: [asked: number, missed: number] };
+  sites: Site[];
+  /** Work done on the unit in hand, by place in `EXPORTS`. Null while there is none. Its inputs are used up already. */
+  work: (number | null)[];
+  /** Units made so far, until the last whole minute, and in that minute, by place in `EXPORTS`. */
+  made: number[];
+  before: number[];
+  lately: number[];
+  plan: Plan | null;
+  learned: Learned;
+  minutes: Minute[];
+  now: Minute;
+  /** By seat, and what it paid each of them for people. */
+  dealings: Dealings[];
+  fares: number[];
+}
+
+/** Something the colony's own bots are building. The materials are in it. */
+export interface Site {
+  what: 'homes' | 'farm';
+  done: Tick;
+}
+/** What the colony would pay or ask for one good, worked out at some tick from the stock it had then. */
+export interface Offer {
+  good: number;
+  side: 'buy' | 'sell';
+  /** Units that lay in the colony at that moment. What came or went since moves it along the tiers. */
+  at: number;
+  /** What the good cost at the exchanges. */
+  base: number;
+  tiers: PriceTier[];
+}
+export interface Plan {
+  tick: Tick;
+  offers: Offer[];
+  /** What to build until the next plan, and what to make, by place in `EXPORTS`. */
+  homes: number;
+  farms: number;
+  makes: boolean[];
+  /** The most it would pay for one more person in full health, in cents. */
+  person: number;
+  /** People who were aboard ships, less those who arrived since. */
+  coming: number;
+  /** What one more cent is worth to it, in thousandths. More than a thousand when it has little. */
+  cash: number;
+  /** How often no newer plan could be made since. */
+  failed: number;
+}
+/** What it has learned from what others really did. */
+export interface Learned {
+  /** By good: how much more or less of it comes, or goes, than usual at the same price. In thousandths. */
+  goods: Record<number, number>;
+  /** Cents for a person at which three come in a minute. */
+  fare: number;
+}
+/** What happened in one minute. The last ones are kept to learn from. */
+export interface Minute {
+  /** Cents offered for a person at the end of it. */
+  fare: number;
+  people: number;
+  /** Units that were traded, by good. */
+  units: Record<number, number>;
+  /** The price at the end of it, in thousandths of what the good cost at the exchanges. */
+  parts: Record<number, number>;
 }

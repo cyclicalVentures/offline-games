@@ -378,6 +378,8 @@ export interface Relic {
   parts: Part[];
   /** Rooms it had and lost. Whoever takes it over finds them planned, and pays for them. */
   plans: Placed[];
+  /** What was left of the air for the people in it. */
+  air?: Air;
 }
 export interface Pile {
   id: number;
