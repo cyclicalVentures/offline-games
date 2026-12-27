@@ -1,0 +1,96 @@
+/** One host and one guest, through the lobby and saved match picker. Start beside a depot with limited storage. */
+import assert from 'node:assert/strict';
+import { problems, tallyProblems } from '../src/games/belt-foundry/core/audit';
+import { STEEL } from '../src/games/belt-foundry/core/bag';
+import { freeSpace, ordersOf } from '../src/games/belt-foundry/core/market';
+import { newMatch } from '../src/games/belt-foundry/core/match';
+import type { State } from '../src/games/belt-foundry/core/state';
+import { park } from '../tests/belt-foundry/colony/people-ships';
+import { endow } from '../tests/belt-foundry/settled';
+import { action, choose, tap } from './belt-foundry-input';
+import { comeBack, phones } from './belt-foundry-party';
+import { shot, site } from './belt-foundry-play';
+import { beginWith, engines } from './belt-foundry-trip';
+
+const server = await site('dev');
+const origin = server.resolvedUrls!.local[0];
+try {
+  for (const mode of ['warp', 'colony'] as const) {
+    const errors: string[] = [];
+    const table = await phones(2, errors, engines());
+    const [host, guest] = table.map((seat) => seat.page);
+    const state = newMatch({ match: 'guest-delivery', seed: 7, mode, players: table.map(({ name }) => ({ name, human: true })) });
+    const ship = state.hulls.find((h) => h.owner === 1)!;
+    park(state, ship, 0);
+    endow(state, 1, 'iron', 1935, 1);
+    const real = async () => {
+      const all = JSON.parse((await host.evaluate(() => window.beltTable.real())).state) as State;
+      assert.deepEqual(problems(all), []);
+      assert.deepEqual(tallyProblems(all), []);
+      return all;
+    };
+    try {
+      await beginWith(host, guest, origin, state);
+      await guest.waitForFunction(() => window.beltTable.view.tick > 5 && !window.beltTable.state!.pause);
+      for (const k of ['resources', 'floor:market', 'side:sell']) await tap(guest, k);
+      await choose(guest, 'kind', 'limit');
+      await guest.locator('[name=qty]').fill('60');
+      await guest.locator('[name=price]').fill('99');
+      await tap(guest, 'sellCargo');
+      await guest.waitForFunction(() => !!window.beltTable.view.me.transfers[1]?.carried.steel);
+      const away = await real();
+      assert.equal(away.accounts[1].nextOrder, 1);
+      assert.equal(away.corps[1].transfers.length, 1);
+      assert.equal(freeSpace(away, 1), 5);
+      assert.equal(await host.evaluate(() => Object.keys(window.beltTable.view.me.transfers).length), 0);
+      await comeBack(host, guest, origin);
+      await guest.waitForFunction(() => window.beltTable.view.me.orders[1]?.state === 'open', undefined, { timeout: 90000 });
+      const open = await real();
+      assert.equal(open.accounts[1].held[0][STEEL], 60);
+      assert.equal(open.accounts[1].stock[0][STEEL], 60);
+      assert.equal(open.corps[1].transfers.length, 0);
+      assert.deepEqual([...ordersOf(open, 1)].map((o) => [o.qty, o.limit]), [[60, 9900]]);
+      for (const k of ['resources', 'floor:market', 'market:orders', 'cancelOrder:1']) await tap(guest, k);
+      await guest.waitForFunction(() => window.beltTable.view.me.orders[1]?.state === 'cancelled');
+      const done = await real();
+      assert.equal(done.accounts[1].held[0][STEEL], 0);
+      assert.equal(done.accounts[1].stock[0][STEEL], 60);
+      assert.equal(done.accounts[1].cash, state.accounts[1].cash);
+      assert.equal(done.accounts[1].nextOrder, 2);
+      console.log(mode, 'guest rejoined during delivery, one limit order, cancelled and released 60 steel');
+      assert.equal(freeSpace(done, 1), 5);
+      for (const k of ['leaveMarket', 'transfer']) await tap(guest, k);
+      const quantity = guest.locator(mode === 'warp' ? '[name=amount]' : '[name=transferQty]');
+      assert.equal(await quantity.inputValue(), '5');
+      await tap(guest, 'bulk:0');
+      const row = (g: string) => guest.locator('[name="load-' + ship.id + '-' + g + '"]');
+      await tap(guest, 'load:' + ship.id + ':wire');
+      assert.equal(await row('wire').inputValue(), '5');
+      await tap(guest, 'dec:load-' + ship.id + '-wire');
+      await tap(guest, 'load:' + ship.id + ':polymer');
+      assert.equal(await row('wire').inputValue(), '4');
+      assert.equal(await row('polymer').inputValue(), '1');
+      assert.equal(await action(guest, 'load:' + ship.id + ':steel').count(), 0);
+      assert.equal((await real()).corps[1].transfers.length, 0);
+      await shot(guest, mode + '-guest-capacity');
+      await tap(guest, 'sendLoads');
+      await guest.waitForFunction(() => {
+        const { stock } = window.beltTable.view.me.depot.stations[0];
+        return stock.wire === 4 && stock.polymer === 1;
+      }, undefined, { timeout: 45000 });
+      const full = await real();
+      assert.equal(freeSpace(full, 1), 0);
+      assert.equal(freeSpace(full, 0), 2000);
+      assert.deepEqual(errors, []);
+      console.log(mode, 'guest chose 4 + 1 for the final five spaces, host account unaffected');
+    } catch (error) {
+      await shot(guest, mode + '-guest-failure');
+      console.log(errors);
+      throw error;
+    } finally {
+      await Promise.all(table.map((s) => s.browser.close()));
+    }
+  }
+} finally {
+  await server.close();
+}

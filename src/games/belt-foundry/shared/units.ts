@@ -7,7 +7,7 @@
  */
 
 /** Bump when a command, view or receipt changes shape. Both phones must match. */
-export const CONTRACT = 14;
+export const CONTRACT = 15;
 
 /** Host simulation steps per second of match time. */
 export const TICK_RATE = 10;

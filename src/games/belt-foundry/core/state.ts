@@ -415,6 +415,12 @@ export interface Transfer {
   to: number | 'depot';
   left: Bag;
   moved: number;
+  /** A checked unload holds storage and depot space even while it waits for a bot. */
+  unload?: true;
+  /** A pickup of existing depot stock holds the goods and compatible spaces aboard. */
+  pickup?: true;
+  /** This delivery and any stock already staged at the depot form one future sell order. */
+  sale?: { good: number; qty: number; ready: number; limit: number | null; stop: number | null };
   /** With the colony: its bots trade each load as they hand it over. `cash` is what that came to so far, in cents. */
   deal?: { side: Side; limit: number | null; cash: number };
 }

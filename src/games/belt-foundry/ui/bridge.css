@@ -368,16 +368,28 @@
 .bf .console .choices button {
   justify-content: flex-start;
 }
-.bf .console .stock-pair {
+.bf .haul-grid {
   display: grid;
-  grid-template-columns: 1fr 2.2fr 1fr;
-  padding-inline: 5px;
+  grid-template-columns: minmax(0, 1fr) minmax(212px, 1fr);
+  gap: 6px 10px;
+  align-items: start;
 }
-.bf .stock-pair span:first-child {
-  text-align: left;
+.bf .haul-grid .stack {
+  gap: 5px;
 }
-.bf .stock-pair span:last-child {
+.bf .haul-grid button.row {
+  padding-inline: 6px;
+}
+.bf .haul-grid button.row small {
   text-align: right;
+}
+.bf .haul-count {
+  position: sticky;
+  top: 0;
+}
+.bf .sheet .haul-count .step {
+  max-width: none;
+  width: 147px;
 }
 .bf .sheet .step {
   max-width: 64%;

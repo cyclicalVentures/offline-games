@@ -77,10 +77,17 @@ function instrument(id: Good, view: View, icon: number) {
     book,
     /** The same offers with the station where they lie. */
     offers: view.market[id],
+    capacity: view.me.depot.capacity,
     /** At both stations together, and what can still be sold at each. */
     stock: stations.reduce((n, { stock }) => n + (stock[id] ?? 0), 0),
     locked: stations.reduce((n, { held }) => n + (held[id] ?? 0), 0),
+    reserved: stations.map(({ held }) => held[id] ?? 0),
     free: stations.map(({ stock, held }) => (stock[id] ?? 0) - (held[id] ?? 0)),
+    cargo: Object.entries(view.ships).flatMap(([key, s]) => {
+      if (!s.own || !s.cargo.stock[id]) return [];
+      const held = s.cargo.held[id] ?? 0;
+      return [{ ship: +key, name: s.name, station: s.near.station, bots: s.crew.bots, held, free: s.cargo.stock[id]! - held }];
+    }),
     bids: levels(book.bids),
     asks: levels(book.asks),
     history: book.candles.map(([time, open, high, low, close, volume]) => ({

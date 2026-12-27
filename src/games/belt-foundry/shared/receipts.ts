@@ -30,6 +30,7 @@ export const REASONS = {
   wrongModule: 'That module cannot do this.',
   wrongFab: 'That needs a higher fabricator.',
   noCargo: 'There is not that much on board.',
+  noStorage: 'Not enough compatible storage aboard. Free space or choose fewer units.',
   tooManyTransfers: 'Finish or cancel a transfer first.',
   reserved: 'That is set aside for the core of a new ship. Cancel the new ship to use it for something else.',
   noLock: 'No bot gets in without a working airlock. Drills can still take it apart.',

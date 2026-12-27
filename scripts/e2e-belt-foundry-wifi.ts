@@ -793,11 +793,10 @@ async function production() {
   assert.equal(await guest.locator('[name=amount]').inputValue(), '7');
   await button(guest, 'sendTransfer').and(guest.locator(':enabled')).waitFor({ timeout: 150000 });
   await tap(guest, 'sendTransfer');
-  await button(guest, 'cargoItem:iron')
-    .locator('span')
-    .first()
-    .filter({ hasText: /7 · 0/ })
-    .waitFor({ timeout: 60000 });
+  // Reserved goods disappear from Receive. They appear under Send once they actually land.
+  await button(guest, 'cargoItem:iron').waitFor({ state: 'hidden' });
+  await tap(guest, 'direction:send');
+  await button(guest, 'cargoItem:iron').filter({ hasText: /7 available/ }).waitFor({ timeout: 60000 });
   await capture(guest, 'wifi-delivered');
   await tap(guest, 'close');
   await tap(guest, 'systems');

@@ -38,33 +38,37 @@ import {
 import { BATCHES, BINS, KINDS, bag, pour, toStock, total, type Bag } from './bag';
 import {
   bestStore,
-  claimsOf,
+  claimsFor,
+  forJob,
   freeAboard,
   freeIn,
   lacks,
   neighbours,
+  queued,
   sources,
   stationBy,
   wanting,
   wantsInput,
   type Claims,
 } from './claims';
+import { availableCargo } from './delivery';
 import { handlingNow, running } from './flight';
 import { freightersOf, loadsOf } from './freight';
 import { cellNumbers, defOf, energyRoom, hullOf, hullsOf, partCentre, partOf, planOf, sound, steerable } from './hull';
 import { digging, haveOf, insideOf } from './industry';
 import { carriedIn, cellUnder } from './moves';
 import { factoriesOf } from './firms';
-import { botClaims, depth, depthOf, ordersOf } from './market';
+import { depth, depthOf, ordersOf } from './market';
 import { atStation, reservedFor, type Reserved } from './building';
 import { colonyView, lifeOf, livingOf } from './colony';
 import { lineAt } from './storing';
+import { opens } from './store';
 import { colonyAt, dealLeft } from './colony/deals';
 import { isStill } from './refit';
 import { inReach } from './claiming';
 import { locksOf } from './relics';
 import { goodIn, oreIn } from './rocks';
-import { BATCHES_KEPT, EXPANSIONS, FOG_TILE } from './rules';
+import { BATCHES_KEPT, FOG_TILE } from './rules';
 import { eyesOf } from './sight';
 import { countPosts, crewOf, operating, piloted, staffScore, staffed } from './staff';
 import { health, looksBusy, statusOf } from './status';
@@ -81,7 +85,7 @@ export function viewFor(state: State, seat: number): View {
   countPosts(state);
   const corp = state.corps[seat];
   const { world } = state;
-  const claims = claimsOf(corp);
+  const claims = claimsFor(state, corp);
   const saved = reservedFor(state, corp, claims);
   const eyes = eyesOf(state, corp);
   const ships: Record<number, ShipView> = {};
@@ -229,7 +233,7 @@ export function ownedBy(state: State, corp: Corp, claims: Claims): Bag {
       if (good !== null) sum[good] += n;
       continue;
     }
-    if (!KEEPS.includes(job.task) || job.good === null) continue;
+    if (!KEEPS.includes(job.task) || job.good === null || (job.transfer !== undefined && claims.loads?.has(job.transfer))) continue;
     if (n) sum[job.good] += n;
     // Still where it was, but promised to this bot. Loose goods are nobody's until picked up.
     else if (job.step !== 'toTarget' && job.step !== 'working' && job.from && ('station' in job.from || 'part' in job.from))
@@ -240,8 +244,7 @@ export function ownedBy(state: State, corp: Corp, claims: Claims): Bag {
 
 function account(state: State, corp: Corp, claims: Claims, saved: Reserved): View['me'] {
   const mine = state.accounts[corp.seat];
-  const { out, space } = botClaims(state, corp.seat);
-  const next = EXPANSIONS[mine.level];
+  const { depotOut: out, depotIn: space } = claims;
   const orders: View['me']['orders'] = {};
   for (const order of [...mine.closed, ...ordersOf(state, corp.seat)]) orders[order.id] = orderView(order);
   const loads = loadsOf(state, corp.seat).map(({ id, good, n, to, due, landed }) => [id, { good: GOODS[good], qty: n, to, due, ...(landed && { ready: landed }) }]);
@@ -252,13 +255,14 @@ function account(state: State, corp: Corp, claims: Claims, saved: Reserved): Vie
     // What is set aside for the core of a new ship is spent already.
     owned: toStock([...saved.values()].reduce((sum, held) => sum.map((n, g) => Math.max(0, n - held[g])), ownedBy(state, corp, claims))),
     depot: {
-      stations: mine.stock.map((here, station) => ({
-        stock: toStock(here),
-        held: toStock(pour(pour([...mine.held[station]], out.get(station) ?? none), saved.get(atStation(station)) ?? none)),
-      })),
+      stations: mine.stock.map((here, station) => {
+        const held = pour(pour([...mine.held[station]], out.get(station) ?? none), saved.get(atStation(station)) ?? none);
+        if (corp.human && corp.transfers.length) pour(held, queued(corp, claims, 'depot', station));
+        return { stock: toStock(here), held: toStock(held.map((n, g) => Math.min(n, here[g]))) };
+      }),
       incoming: mine.incoming + space,
       capacity: mine.capacity,
-      expansion: next ? { cost: next.cost, adds: next.adds } : null,
+      expansion: null,
     },
     orders,
     ...(loads.length && { freight: Object.fromEntries(loads) }),
@@ -300,9 +304,10 @@ function transfers(state: State, corp: Corp, claims: Claims): View['me']['transf
       const goods = left.flatMap((n, g) => (n ? [g] : []));
       const has = (g: number) =>
         source
-          ? sources(source).some((p) => freeIn(claims, p, g) > 0)
+          ? sources(source).some((p) => forJob(claims, p, g, id) > 0)
           : !!colony || state.accounts[corp.seat].stock[station!][g] > state.accounts[corp.seat].held[station!][g];
-      const fits = (g: number) => (target ? !!bestStore(target, claims, g, carriedIn(target)) : true);
+      const fits = (g: number) => transfer.pickup ? !!claims.loads?.get(id)?.size :
+        (target ? !!bestStore(target, claims, g, carriedIn(target)) : true);
       if (![source, target].some((h) => h && planOf(h).airlocks.some(sound))) how = 'noAirlock';
       else if (!reach) how = 'outOfRange';
       else if (![source, target].some((h) => h && crewOf(state, h).length)) how = 'noBots';
@@ -317,6 +322,7 @@ function transfers(state: State, corp: Corp, claims: Claims): View['me']['transf
       left: toStock(left),
       carried: toStock(claims.carried.get(id) ?? none),
       moved,
+      ...(transfer.sale && { sale: { ...transfer.sale, good: GOODS[transfer.sale.good], fetching: claims.fetching.has(id) } }),
       ...(deal && { deal: { ...deal } }),
       state: how,
     };
@@ -467,6 +473,10 @@ function ownShip(state: State, hull: Hull, claims: Claims, saved: Reserved): Own
   for (const part of hull.parts) modules[part.id] = ownModule(state, hull, part, claims);
   const set = saved.get(hull.id);
   if (set) set.forEach((n, g) => (held[g] = Math.min(stock[g], held[g] + n)));
+  const corp = state.corps[hull.owner];
+  if (corp.human && (corp.transfers.length || plan.stores.some((p) => p.leaving || !sound(p) || modules[p.id].storage?.blocked))) {
+    availableCargo(corp, hull, claims, saved).forEach((n, g) => { held[g] = stock[g] - n; });
+  }
   const pool = freeAboard(hull, claims).map((n, g) => (hull.foundation ? n : Math.max(0, n - (set?.[g] ?? 0))));
   const ghosts = ghostViews(state, hull, claims, pool, saved);
   const near = hull.parts.length ? neighbours(state, hull).map((h) => h.id) : [];
@@ -636,6 +646,7 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims): OwnMod
   if (part.store) {
     const lift = lineAt(state, state.corps[hull.owner], part);
     view.storage = {
+      ...((!opens(part) || !carriedIn(hull)(part)) && { blocked: true }),
       stacks: part.store.map((s) => (s ? [GOODS[s[0]], s[1]] : null)),
       size: def.storage!.size,
       ...(part.first && { first: true }),

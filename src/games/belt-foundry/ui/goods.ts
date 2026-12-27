@@ -263,7 +263,7 @@ export function inventory(
   return `<section class="exchange inventory ${opened ? 'focused' : ''}" data-key="inventory">
     <section class="listing"><div class="scroll stack">${goodsList(v, g)}
       <small>${v.practice ? 'Everything free to use on your ship and with your bots.' : 'Everything free to use on your ships, in the depot and with your bots.'}</small></div>
-      ${v.practice || !map ? '' : `<div class="actions">${button('depot', `${stationName(v, station)} · ${usedDepot(depot) - depot.incoming}/${depot.capacity} stored${from ? ' · ' + cells(distance(from, v.map.stations[station])) + ' away' : ''}`, 'depot')}</div>`}</section>
+      ${v.practice || !map ? '' : `<div class="actions">${button('depot', `${stationName(v, station)} · ${fmt(usedDepot(depot) - depot.incoming)}/${fmt(depot.capacity)} stored${from ? ' · ' + cells(distance(from, v.map.stations[station])) + ' away' : ''}`, 'depot')}</div>`}</section>
     <section class="detail" data-key="${g}"><div class="row trade-head"><div class="line"><span class="list-back">${tool('list', 'All resources', 'back')}</span>${badge(g)}<h3>${esc(GOOD_INFO[g].name)}</h3></div><b class="${n ? '' : 'sub'}">${n ? 'You have ' + n : 'You have none'}</b></div>
       <div class="scroll stack">${goodPage(v, g, craft, from, map)}</div>
       ${v.practice ? '' : `<div class="actions">${button('exchange:' + g, 'Market' + price('buy', book.asks) + price('sell', book.bids), 'trade', 'go')}</div>`}</section></section>`;

@@ -1,0 +1,63 @@
+# Selling and transferring cargo in Warp and Colony
+
+## Release handoff
+
+Keep `belt-foundry/market-transfer-ux` separate until the Colony release has shipped. Its parent is `c22de8bda003b63cf6f91853593ffe46ebe6166d`, the tip of `fork/belt-foundry/colony-astra-integration` when this work started. No deployment or version change to the app is part of this work.
+
+After the release, merge into the follow-up integration branch. Check the combined host rules and command versions against any intervening changes, run the tests below, and review the browser flows before release. Match hosts and guests need the same build. Network retries must preserve the stored envelope ID, seat, sequence and command hash. The UI sends once and leaves pending commands to the existing session.
+
+## Measured taps
+
+Both trips start on the map with the starter ship stopped in reach of Depot 1. The phone opens Belt Foundry from the library, chooses Solo, the mode, zero rivals and seed 7. The player deliberately flies to the depot before counting. Counts include the final action. They exclude navigation to the starting point, scrolling, waiting for bots and closing a finished trip.
+
+| Trip | Warp before | Warp now | Colony before | Colony now |
+| --- | ---: | ---: | ---: | ---: |
+| Market sell two steel from the ship | 10 | 5 | 8 | 5 |
+| Unload all 20 wire, 8 wafers and 10 polymer, keep the steel | 10 | 6 | 13 | 6 |
+
+* Previously both games needed Transfer, plus, Send and a wait, followed by Market, Sell, plus, Review and Confirm. Warp also required Close and Resources. Now tap Resources, Market, Sell, plus and Transfer & sell.
+* Previously each resource needed selection, Max and Send after opening Transfer. In Colony each selection took two taps. Now open Transfer, tap Bulk, check three rows and tap Transfer. Scrolling may still be needed on short phones.
+* The baseline used mobile Chromium on the parent commit. The revised flows use Chromium and WebKit with touch input, including 844 × 390 with a 47 px inset and 568 × 320. These are browser emulations.
+
+## How cargo moves
+
+* Sell uses unreserved units already at the selected depot first. If more are needed, pick one in-range ship for the remainder. The preview shows the quantities and current book. An out-of-range plan stays local. Only an explicit flight control can order a ship to move.
+* Transfer & sell stages one host transfer. Existing depot units and each delivered load are held. Bots must deliver the full remainder before the exchange can accept the order. No bid, price or queue position is locked on the way. A market order uses bids available on arrival and releases unfilled stock. A limit keeps its floor. Stop conditions start after delivery. A full order book leaves a cancellable ready sale until a slot opens.
+* Cancel before activation to release the staged stock and stop further pickups. Bots finish carrying loads already in hand. After activation the usual order cancellation releases only what remains open. The host reconstructs outstanding stock and space reservations from transfers and bot jobs, including after a save.
+* Bulk starts with nothing checked. Each check takes up to the free units or the remaining space, whichever is smaller. Earlier choices keep their shares. Lower or uncheck one to make room for another. Life support supplies require their own check. Switching depots clears the draft. The host checks every selected ship and quantity together before accepting any. A stale draft cannot send a partial batch.
+* For paid goods, open My orders and tap Fetch, or open Transfer and choose Receive. Pick a resource, adjust its available quantity if needed, and tap Receive. Only stock at that depot counts. Reserved goods, goods still on a freighter and space promised to other bots are excluded. There is no purchase or movement command in a pickup.
+
+## Capacity and saves
+
+Each player has **2,000 spaces shared across exchange depots**. The goods stay at their own stations. The account counts stored units once, including units held for sales. Pending purchases, paid freight and inbound bot commitments take the remaining space. A bot claiming a staged load replaces that part of the commitment. A cancelled load already in hand keeps its space until it arrives.
+
+This is the full allowance from the start. The old 400, 600, 1,000 and 1,800 unit tiers rise to 2,000 without charging or refunding materials. Old expansion requests cannot add another tier. Neutral market makers, firms, institutions and the settlement keep their own capacities. The save upgrade preserves the stock, order holds, outstanding freight, credits and ledger of the saved checkpoint.
+
+This branch uses command contract 15 and save rules 15.32. Older hosts cannot safely handle the new transfer holds. Once saved by this build, a match requires a compatible build. The existing recovery rule for a changed rules version still applies. An interrupted old game with a journal after its last full checkpoint resumes from that checkpoint. Save and close normally before changing builds.
+
+## Buy & load proposal only
+
+1. Offer an optional **Buy & load** choice on an ordinary buy ticket. The player picks an exchange and a destination ship. Show the expected cost, current room and whether the ship is in reach. Ordinary buys keep their current behavior.
+2. Track paid fills by order and delivery. On arrival, assign each paid unit once to the chosen ship, taking account of earlier manual pickups and cancellations. Reserve only units that have landed and space the ship can actually use. Keep unfilled quantity under the existing buy and refund rules.
+3. With explicit opt-in, dispatch bots as room and range permit. Show **In transit**, **Ready for pickup**, **Waiting for space** and **Loading**. A separate Navigate tap may order a flight. Without it, stay put.
+4. Let the player review landed goods from multiple purchases in one pickup panel. Start unchecked, use available amounts in check order and show remaining ship space after each change. Stopping pickup leaves paid goods owned at the depot and lets carried loads finish. Save the remaining assignment under the original order and delivery IDs so reconnects cannot load or charge twice.
+
+No automatic pickup or new buy-order behavior is enabled here.
+
+## Reproduction
+
+Run one process at a time from the repository root, with the existing dependencies and Playwright browsers.
+
+```sh
+GOMAXPROCS=1 node_modules/.bin/tsc --noEmit --singleThreaded
+GOMAXPROCS=1 npm test -- --maxWorkers=1 --testTimeout=60000 \
+  tests/belt-foundry/{delivery,stations,market,capacity,crew,core,refit,tally,authority,wire,storage,storage-rooms,older-save,freight,airlocks}.test.ts \
+  tests/belt-foundry/colony/{storage,foundation,goods-lift,goods-bins,economy-crew,economy-deals,economy-saves,economy-makers,people-rooms}.test.ts \
+  tests/belt-foundry-ui-{stations,expedition,goods}.test.ts tests/belt-foundry-controls.test.ts
+GOMAXPROCS=1 node_modules/.bin/tsx scripts/e2e-belt-foundry-delivery.ts
+GOMAXPROCS=1 node_modules/.bin/tsx scripts/e2e-belt-foundry-delivery.ts --webkit
+GOMAXPROCS=1 node_modules/.bin/tsx scripts/e2e-belt-foundry-delivery-guest.ts
+GOMAXPROCS=1 PANEL=transfer node_modules/.bin/tsx scripts/e2e-belt-foundry-panels.ts
+```
+
+For a baseline, copy just the solo script to the parent checkout and run with `--before`. The guest test opens separate local browser sessions in the lobby. The guest starts beside the first depot with 1,935 units at the other. It leaves the guest page mid-delivery, uses the saved match picker, checks a single open order for 60 units against the host, and cancels it. The guest then allocates the last five spaces to four wire and one polymer while the host player retains all 2,000 spaces. The authority tests also restore a host checkpoint with cargo in flight and replay the same envelope before and after settlement.

@@ -23,7 +23,7 @@ import {
 import { KINDS, bag, pour, total, type Bag } from './bag';
 import { chain, coreLeft, inReach, queueOf, reservedFor } from './building';
 import { begin, takenApart } from './changeover';
-import { claimsOf, freeAboard, freeIn, sources, wanting } from './claims';
+import { claimsFor, freeAboard, freeIn, sources, wanting } from './claims';
 import { letGo, takeFrom } from './crew';
 import { record } from './events';
 import {
@@ -338,7 +338,7 @@ function apply(state: State, hull: Hull, going: Set<Part>, moving: Set<Part>): b
 /** Planned modules for the cells that become free, as far as there are materials for them. */
 function fillers(state: State, hull: Hull, going: Set<Part>, moving: Set<Part>, taken: Set<number>): Ghost[] {
   const empty = new Set([...going, ...moving].flatMap(cellNumbers).filter((c) => !taken.has(c)));
-  const claims = claimsOf(state.corps[hull.owner]);
+  const claims = claimsFor(state, state.corps[hull.owner]);
   const have = bag();
   for (const part of sources(hull))
     if (!going.has(part)) for (let g = 0; g < KINDS; g++) have[g] += freeIn(claims, part, g);
@@ -361,7 +361,7 @@ function pay(state: State, hull: Hull, ghost: Ghost, need: Bag, except?: Set<Par
     for (const part of sources(hull)) {
       if (!need[g]) break;
       if (except?.has(part)) continue;
-      const got = takeFrom(part, g, Math.min(need[g], freeIn(claimsOf(state.corps[hull.owner]), part, g)));
+      const got = takeFrom(part, g, Math.min(need[g], freeIn(claimsFor(state, state.corps[hull.owner]), part, g)));
       need[g] -= got;
       ghost.made[g] += got;
     }
@@ -377,7 +377,7 @@ export function takeApart(state: State, hull: Hull, part: Part): Bag {
 /** Into the storage rooms as far as they take it. The rest floats beside the ship. */
 export function giveBack(state: State, hull: Hull, stock: Bag, at: Cell) {
   const left = [...stock];
-  const claims = claimsOf(state.corps[hull.owner]);
+  const claims = claimsFor(state, state.corps[hull.owner]);
   for (const part of planOf(hull).stores) {
     if (!sound(part) || part.leaving) continue;
     for (let g = 0; g < KINDS; g++) {
@@ -423,7 +423,7 @@ function install(state: State, hull: Hull, steady: boolean): number | null {
 /** Free goods aboard for the plans of this hull, without what is held for the core of a new ship beside it. */
 function unheld(state: State, hull: Hull): Bag {
   const corp = state.corps[hull.owner];
-  const claims = claimsOf(corp);
+  const claims = claimsFor(state, corp);
   const free = freeAboard(hull, claims);
   const held = hull.foundation ? undefined : reservedFor(state, corp, claims).get(hull.id);
   return held ? free.map((n, g) => Math.max(0, n - held[g])) : free;
@@ -527,7 +527,7 @@ export function buildShip(
     if (!other.parts.length && distance(other.x, other.y, x, y) < planOf(probe).radius + 6 * CELL)
       return { ok: false, code: 'obstructed' };
   // The core has to be paid for by what bots can take right now. Nothing is bought for it. The rest may come later.
-  const free = inReach(state, corp, near, claimsOf(corp));
+  const free = inReach(state, corp, near, claimsFor(state, corp));
   if (bag(coreBill(modules, state.project, core)).some((n, g) => n > free[g])) return { ok: false, code: 'coreShort' };
   const hull = newHull(state, corp.seat, name.slice(0, MAX_NAME), pivot);
   Object.assign(hull, { x, y, heading, foundation: true });

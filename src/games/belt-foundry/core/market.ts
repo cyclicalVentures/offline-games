@@ -175,11 +175,16 @@ export function joinBooks(state: State) {
     for (const order of wanted) {
       const { filled } = order;
       settle(state, [order]);
-      if (order.filled > filled) report(state, order);
-      // Its own offer at the other station is as cheap as this.
-      if (order.state === 'cancelled') notify(state, order.owner, { code: 'orderCut', urgent: false, good: order.good, n: open(order) });
+      reportSettlement(state, order, filled);
     }
   }
+}
+
+/** A delayed placement has no submit receipt with the fill. Report it through the normal order alerts. */
+export function reportSettlement(state: State, order: Order, previous = 0) {
+  if (order.filled > previous) report(state, order);
+  if (order.state === 'cancelled')
+    notify(state, order.owner, { code: 'orderCut', urgent: false, good: order.good, n: open(order) });
 }
 
 /** Tells the owner about a trade that happened while the order was waiting: its first units, and its end. */
@@ -349,13 +354,16 @@ export function depthOf(orders: readonly Order[], stations: number): number[] {
   return sum;
 }
 
-/** Every held cent, unit and space must belong to an open order. For tests and diagnostics. */
+/** Every held cent, unit and space must belong to an order, delivery or freight. For tests and diagnostics. */
 export function marketProblems(state: State): string[] {
   const problems: string[] = [];
   state.accounts.forEach((account, owner) => {
     let cash = 0,
       incoming = 0;
     const held = account.stock.map(() => bag());
+    for (const t of state.corps[owner]?.transfers ?? []) {
+      if (t.sale) held[t.station!][t.sale.good] += t.sale.ready + t.moved;
+    }
     for (const order of ordersOf(state, owner)) {
       if (open(order) <= 0) problems.push(`account ${owner} order ${order.id} is open but full`);
       if (order.side === 'buy') {
@@ -378,7 +386,7 @@ export function marketProblems(state: State): string[] {
       }),
     );
     if (account.cashHeld < 0 || account.cashHeld > account.cash) problems.push(`account ${owner} cash`);
-    if (storedBy(account) + account.incoming > account.capacity)
+    if (freeSpace(state, owner) < 0)
       problems.push(`account ${owner} is over capacity`);
   });
   state.books.forEach((book, good) => {

@@ -310,6 +310,8 @@ export interface OwnModuleView {
     bestRate: number;
   };
   storage?: {
+    /** Bots outside cannot deliver into this room at present. */
+    blocked?: true;
     /** `slots` long. Place stack `i` at `spotIn(module, slotSpots(type)[i])`, on level `levelOf(type, i)` of a high-density one. */
     stacks: (Stack | null)[];
     /** Units in a full stack. Food and water have smaller ones, see `stackSize`. */
@@ -383,6 +385,8 @@ export interface TransferView {
   left: Stock;
   carried: Stock;
   moved: number;
+  /** Present only until the last delivery becomes a normal order. */
+  sale?: { good: Good; qty: number; ready: number; limit: number | null; stop: number | null; fetching: boolean };
   /** With the colony: the goods change hands for money. `cash` is what was paid so far, in cents. */
   deal?: { side: Side; limit: number | null; cash: number };
   state: 'moving' | 'outOfRange' | 'noStock' | 'noRoom' | 'noBots' | 'noAirlock' | 'noDeal';

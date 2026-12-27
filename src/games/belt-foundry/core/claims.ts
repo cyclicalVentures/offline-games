@@ -1,7 +1,7 @@
 import { BOT_RANGE, PACKET, bomOf } from '../shared';
 import { BATCHES, BINS, KINDS, STEEL, bag, type Bag } from './bag';
-import { defOf, hullsOf, planOf, sound } from './hull';
-import { depotGap, gets, hullsReach, walks } from './moves';
+import { defOf, hullOf, hullsOf, planOf, sound } from './hull';
+import { carriedIn, depotGap, gets, hullsReach, walks } from './moves';
 import { accepts, opens, roomFor, stored } from './store';
 import type { Bot, Corp, Ghost, Hull, Part, State } from './state';
 
@@ -27,6 +27,8 @@ export interface Claims {
   /** Units of a transfer that bots are on their way to pick up, and units in their hands. */
   fetching: Map<number, Bag>;
   carried: Map<number, Bag>;
+  /** Reserved before assignment, by transfer and storage room. Included in out or into. */
+  loads?: Map<number, Map<number, Bag>>;
 }
 const more = (map: Map<number, Bag>, key: number, good: number, n: number) => {
   let sum = map.get(key);
@@ -54,8 +56,85 @@ export function claimsOf(corp: Corp): Claims {
   const claims = noClaims();
   for (const { id, deal } of corp.transfers) if (deal) claims.deals.add(id);
   for (const bot of corp.bots) claim(claims, bot);
+  for (const t of corp.transfers) {
+    if (!t.unload && !t.pickup) continue;
+    const fetching = claims.fetching.get(t.id);
+    // Fetching and carried units already count through the jobs above.
+    t.left.forEach((n, g) => {
+      const waiting = n - (fetching?.[g] ?? 0);
+      if (t.unload) claims.depotIn += waiting;
+      else if (waiting) more(claims.depotOut, t.station!, g, waiting);
+    });
+  }
   return claims;
 }
+/** Rebuild promises from the actual stores after a save, refit or loss. Never create cargo to meet a shortfall. */
+export function claimsFor(state: State, corp: Corp): Claims {
+  const claims = claimsOf(corp);
+  for (const t of corp.transfers) {
+    if (t.pickup && t.to !== 'depot') {
+      const hull = hullOf(state, t.to);
+      if (hull) t.left.forEach((n, g) => {
+        if (n) reserveRoom(claims, hull, t.id, g, n - (claims.fetching.get(t.id)?.[g] ?? 0));
+      });
+      continue;
+    }
+    if (!t.unload || t.from === 'depot') continue;
+    const loads = new Map<number, Bag>();
+    (claims.loads ??= new Map()).set(t.id, loads);
+    const hull = hullOf(state, t.from);
+    if (!hull || hull.owner !== corp.seat) continue;
+    const stores = unloadStores(hull);
+    const fetching = claims.fetching.get(t.id);
+    t.left.forEach((n, g) => {
+      let left = n - (fetching?.[g] ?? 0);
+      if (left <= 0) return;
+      for (const part of stores) {
+        const qty = Math.min(left, freeIn(claims, part, g));
+        if (!qty) continue;
+        more(loads, part.id, g, qty);
+        more(claims.out, part.id, g, qty);
+        left -= qty;
+        if (!left) break;
+      }
+    });
+  }
+  return claims;
+}
+
+/** A depot bot needs an intact storage room with a usable path to an airlock. */
+export function unloadStores(hull: Hull) {
+  const reachable = carriedIn(hull);
+  return planOf(hull).stores.filter((p) => !p.leaving && sound(p) && reachable(p));
+}
+
+/** Give a manual pickup only slots an incoming bot can use, in normal storage priority order. */
+export function reserveRoom(claims: Claims, hull: Hull, id: number, g: number, n: number) {
+  const loads = new Map<number, Bag>();
+  (claims.loads ??= new Map()).set(id, loads);
+  const reachable = carriedIn(hull);
+  while (n > 0) {
+    const next = bestStore(hull, claims, g, (p) => !p.leaving && reachable(p));
+    if (!next) return false;
+    const amount = Math.min(n, next.room);
+    more(loads, next.part.id, g, amount);
+    more(claims.into, next.part.id, g, amount);
+    n -= amount;
+  }
+  return true;
+}
+
+/** Ordinary transfers have no claim until a bot is assigned. Count their outstanding requests once when queueing more. */
+export function queued(corp: Corp, claims: Claims, from: number | 'depot', station?: number): Bag {
+  const waiting = bag();
+  for (const t of corp.transfers) {
+    if (t.unload || t.pickup || t.from !== from || (from === 'depot' && t.station !== station)) continue;
+    const fetching = claims.fetching.get(t.id);
+    t.left.forEach((n, g) => { waiting[g] += n - (fetching?.[g] ?? 0); });
+  }
+  return waiting;
+}
+
 export function claim(claims: Claims, bot: Bot) {
   const { job } = bot;
   if (!job) return;
@@ -77,6 +156,14 @@ export function claim(claims: Claims, bot: Bot) {
   if (good === null) return;
   const n = fetching ? job.n : bot.n;
   if (!n) return;
+  // During assignment the job replaces an existing reservation. Both out and depotIn already include it.
+  const load = job.transfer === undefined ? undefined : claims.loads?.get(job.transfer);
+  if (load && fetching && from) {
+    const part = 'part' in from ? from.part : target!;
+    load.get(part)![good] -= n;
+    more(claims.fetching, job.transfer!, good, n);
+    return;
+  }
   if (fetching && from) {
     if ('station' in from) more(claims.depotOut, from.station, good, n);
     else if ('pile' in from) count(claims.piles, from.pile, n);
@@ -110,6 +197,12 @@ export function wantsInput(part: Part, good: number): boolean {
 /** What is left of that for the next bot. Nothing while the lift that leads to it stands still. */
 export const freeIn = (claims: Claims, part: Part, good: number) =>
   part.store && !opens(part) ? 0 : Math.max(0, takeable(part, good) - (claims.out.get(part.id)?.[good] ?? 0));
+
+/** A checked unload uses only its own share. Every other errand sees the remaining free stock. */
+export function forJob(claims: Claims, part: Part, good: number, transfer?: number) {
+  const load = transfer === undefined ? undefined : claims.loads?.get(transfer);
+  return load ? (load.get(part.id)?.[good] ?? 0) : freeIn(claims, part, good);
+}
 
 /** Parts goods can come from: storage rooms first, then fabricators, then greenhouses. */
 export const sources = (hull: Hull) => {

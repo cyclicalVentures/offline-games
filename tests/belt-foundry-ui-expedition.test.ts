@@ -189,13 +189,13 @@ describe('Resources and passenger orders', () => {
     ship.cargo.stock.steel = 5;
     ship.cargo.held.steel = 2;
     ship.near.station = 0;
-    expect(plan.command(v, ship)).toEqual({ type: 'transfer', from: id, to: 'depot', goods: { steel: 1 } });
+    expect(plan.html(v, ship, false)).toContain('Steel · 3 available');
+    expect(plan.command(v, ship)).toEqual({ type: 'unload', station: 0, loads: [{ ship: id, goods: { steel: 3 } }] });
     plan.choose('transferWith', 'station:' + town);
     v.colony!.town.quotes.bids.steel = [[700, 1], [500, 1]];
     expect(plan.command(v, ship)).toBeUndefined();
     ship.near.station = town;
     expect(plan.maximum(v, ship)).toBe(2);
-    plan.cargo.n = 2;
     expect(plan.html(v, ship, false)).toContain('12 cr for 2 units');
     expect(plan.command(v, ship)).toEqual({ type: 'deal', ship: id, good: 'steel', side: 'sell', qty: 2, limit: null });
     plan.edit('protect', '', undefined, v, ship);
@@ -203,12 +203,13 @@ describe('Resources and passenger orders', () => {
     expect(plan.command(v, ship)).toBeUndefined();
     expect(plan.html(v, ship, false)).toContain('Outside your price limit');
     plan.edit('direction', 'receive', undefined, v, ship);
-    v.colony!.town.quotes.asks.steel = [[1000, 5]];
+    v.colony!.town.quotes.asks = { steel: [[1000, 5]] };
     v.me.cash = 1500;
     v.me.cashHeld = 1000;
     expect(plan.maximum(v, ship)).toBe(0);
     expect(plan.html(v, ship, false)).toContain('Need 5 cr more');
     v.me.cashHeld = 0;
+    expect(plan.html(v, ship, false)).toContain('Steel · 1 available');
     expect(plan.command(v, ship)).toEqual({ type: 'deal', ship: id, good: 'steel', side: 'buy', qty: 1, limit: null });
   });
 

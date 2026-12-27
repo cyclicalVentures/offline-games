@@ -3,6 +3,7 @@ import {
   BOT_RANGE,
   GOOD_INFO,
   GOODS,
+  goodsIn,
   stackSize,
   MODULES,
   PROJECT,
@@ -17,6 +18,7 @@ import {
   type Command,
   type Good,
   type Stock,
+  type TransferView,
 } from '../shared';
 import { credits } from './expedition/offers';
 import { button, esc, icon, tool } from './icons';
@@ -161,14 +163,14 @@ export function spaceFor(ship: OwnShipView, good: Good) {
   let space = 0;
   for (const m of Object.values(ship.modules)) {
     const bins = m.storage;
-    if (!bins || m.leaving || m.health < 30 || (bins.allow && !bins.allow.includes(good))) continue;
+    if (!bins || bins.blocked || m.leaving || m.health < 30 || (bins.allow && !bins.allow.includes(good))) continue;
     const counts: Stock = { ...bins.incoming };
     for (const stack of bins.stacks) {
       if (stack) counts[stack[0]] = (counts[stack[0]] ?? 0) + stack[1];
     }
     let slots = bins.stacks.length;
-    for (const other of GOODS) if (other !== good) slots -= Math.ceil((counts[other] ?? 0) / stackSize(other));
-    space += Math.max(0, slots * stackSize(good) - (counts[good] ?? 0));
+    for (const other of GOODS) if (other !== good) slots -= Math.ceil((counts[other] ?? 0) / Math.min(bins.size, stackSize(other)));
+    space += Math.max(0, slots * Math.min(bins.size, stackSize(good)) - (counts[good] ?? 0));
   }
   return space;
 }
@@ -196,36 +198,71 @@ export class Haul {
   n = 1;
   /** The station that is meant while the ship is at none. */
   station?: number;
-  /** Bots carry to the station the ship is at, whatever was looked at before. */
+  private amounts = new Map<string, number>();
+  private selected = new Map<string, Good>();
+  private route = '';
+  private routeFor(id: number) {
+    return [id, this.peer, this.station, this.receive].join('/');
+  }
+  /** A new resource starts at Max. Revisiting a resource or direction restores the player's own edit. */
+  sync(id: number, options: { good: Good; max: number }[]) {
+    this.route = this.routeFor(id);
+    const previous = this.selected.get(this.route);
+    this.good = previous ?? options.find((o) => o.good === this.good)?.good ?? options[0]?.good ?? this.good;
+    if (options.length) this.selected.set(this.route, this.good);
+    const max = options.find((o) => o.good === this.good)?.max ?? 0;
+    this.n = Math.min(max, this.amounts.get(this.route + '/' + this.good) ?? max);
+  }
+  select(g: Good, id?: number) {
+    this.good = g;
+    this.selected.set(id === undefined ? this.route : this.routeFor(id), g);
+  }
+  edit(n: number) {
+    this.n = n;
+    this.amounts.set(this.route + '/' + this.good, n);
+  }
+  options(v: View, id: number) {
+    return goodsIn(v.mode).map((good) => ({ good, max: this.maximum(v, id, good) }))
+      .filter((o) => o.max).sort((a, b) => b.max - a.max);
+  }
+  /** Keep a pickup opened from My orders when the player explicitly flies there. */
+  pinned = false;
   private at(v: View, id: number) {
     const s = v.ships[id];
-    if (v.colony && this.station !== undefined) return this.station;
-    return (s?.own ? s.near.station : null) ?? this.station ?? stationNear(v, id);
+    return this.station ?? (s?.own ? s.near.station : null) ?? stationNear(v, id);
   }
-  maximum(v: View, id: number) {
+  maximum(v: View, id: number, good = this.good) {
     const at = this.at(v, id);
-    if (this.peer === 'depot' && v.map.stations[at]?.colony) return 0;
+    const ship = v.ships[id];
+    if (this.peer === 'depot' && (v.map.stations[at]?.colony || !ship?.own || !ship.crew.bots)) return 0;
     const [from, to] = this.receive
-      ? [store(v, this.peer, this.good, at), store(v, id, this.good, at)]
-      : [store(v, id, this.good, at), store(v, this.peer, this.good, at)];
-    return from && to ? Math.max(0, Math.min(100000, free(from, this.good), to.free)) : 0;
+      ? [store(v, this.peer, good, at), store(v, id, good, at)]
+      : [store(v, id, good, at), store(v, this.peer, good, at)];
+    return from && to ? Math.max(0, Math.min(100000, free(from, good), to.free)) : 0;
   }
-  command(id: number): Command {
+  command(id: number, v: View): Command {
+    if (this.peer === 'depot' && !v.practice) {
+      const station = this.at(v, id);
+      return this.receive ? { type: 'pickup', station, ship: id, good: this.good, qty: this.n } :
+        { type: 'unload', station, loads: [{ ship: id, goods: { [this.good]: this.n } }] };
+    }
     const [from, to] = this.receive ? [this.peer, id] : [id, this.peer];
     return { type: 'transfer', from, to, goods: { [this.good]: this.n } };
   }
   html(v: View, id: number, ship: OwnShipView) {
     const other = this.peer;
     const at = this.at(v, id);
+    const options = this.options(v, id);
+    this.sync(id, options);
     const a = store(v, id, this.good, at)!,
       b = store(v, other, this.good, at);
-    const near = other === 'depot' ? ship.near.station !== null : ship.near.ships.includes(other);
+    const near = other === 'depot' ? ship.near.station === at : ship.near.ships.includes(other);
     const range = (near: boolean) => `<small class="${near ? 'mint' : 'coral'}">${near ? 'In range' : 'Out of range'}</small>`;
-    const controls = `<div class="row field"><span>With</span>${pick(
+    const controls = pick(
       'peer',
       'Transfer with',
       [
-        { value: 'depot', label: stationName(v, at), icon: icon('depot'), note: range(ship.near.station !== null) },
+        { value: 'depot', label: stationName(v, at), icon: icon('depot'), note: range(ship.near.station === at) },
         ...owned(v)
           .filter((o) => o.id !== id)
           .map((o) => ({
@@ -236,43 +273,60 @@ export class Haul {
           })),
       ],
       String(other),
-    )}</div>`;
+    );
     if (!b) return controls + '<p>Pick a destination.</p>';
-    const [from, to] = this.receive ? [b, a] : [a, b];
-    const available = free(from, this.good);
+    const max = this.maximum(v, id);
+    const empty = other === 'depot' && !ship.crew.bots ? 'No bots aboard.' :
+      this.receive ? 'No free goods fit aboard.' : 'No free cargo fits at this destination.';
     return (
-      controls +
-      `<small class="${near ? 'mint' : 'coral'}">${near ? 'In range' : 'Out of range · move closer to transfer'} · ${cells(BOT_RANGE)} from airlock</small>
-      ${tabs('direction', { send: 'Send', receive: 'Receive' }, this.receive ? 'receive' : 'send')}
-      <div class="row">${label(this.good)}${stepper('amount', 'Quantity', this.n, 1, 100000)}</div>
-      <div class="row"><p>${available} free · ${to.free ? 'Room for ' + to.free : 'No compatible space'} at destination</p>${button('maximum', 'Max', undefined, '', !this.maximum(v, id))}</div>
-      <div class="row"><b>${title(v, id)}</b><b>${title(v, other, at)}</b></div>
-      <div class="row">${[a, b].map((d) => `<small>${units(d.stock)}/${d.size} · ${d.incoming} in</small>`).join('')}</div>
-      <small>Free units · reserved</small>
-      ${GOODS.filter((g) => g === this.good || a.stock[g] || b.stock[g])
-        .map(
-          (g) =>
-            `<button class="stock-pair ${this.good === g ? 'active' : ''}" data-do="cargoItem:${g}"><span>${free(a, g)} · ${a.held[g] ?? 0}</span><span>${label(g)}</span><span>${free(b, g)} · ${b.held[g] ?? 0}</span></button>`,
-        )
-        .join('')}
-      ${transfers(v)}`
+      `<div class="haul-grid">${controls}
+        <div class="line haul-way">${tabs('direction', { send: 'Send', receive: 'Receive' }, this.receive ? 'receive' : 'send')}
+          ${other === 'depot' && !v.practice && !this.receive ? button('bulk:' + at, 'Bulk') : ''}</div>
+        <div class="stack">${options.map(({ good: g, max }) =>
+          `<button class="row ${this.good === g ? 'active' : ''}" data-do="cargoItem:${g}" aria-pressed="${this.good === g}">
+            <span class="line">${label(g)}</span><small>${max} available</small></button>`
+        ).join('') || '<p>' + empty + '</p>'}</div>
+        <div class="stack haul-count">
+          ${max ? `<div class="row">${stepper('amount', 'Quantity', this.n, 1, max)}${button('maximum', 'Max')}</div>` : ''}
+          <small class="${near ? 'mint' : 'coral'}">${near ? 'In range' : this.receive && max ? 'Ready for pickup · Out of range' : 'Out of range'} · ${cells(BOT_RANGE)} from airlock</small>
+          ${max ? `<b>${GOOD_INFO[this.good].name} · ${max} available</b>
+            <small>${title(v, id)} · ${free(a, this.good)} free · ${a.held[this.good] ?? 0} reserved</small>
+            <small>${title(v, other, at)} · ${free(b, this.good)} free · ${b.held[this.good] ?? 0} reserved</small>`
+            : options.length ? '<small>Choose available cargo.</small>' : ''}
+        </div>
+      </div>${transfers(v)}`
     );
   }
   /** What to do next. It stays in sight, however long the list of goods is. */
   foot(v: View, id: number, ship: OwnShipView) {
-    const near = this.peer === 'depot' ? ship.near.station !== null : ship.near.ships.includes(this.peer);
+    const near = this.peer === 'depot' ? ship.near.station === this.at(v, id) : ship.near.ships.includes(this.peer);
     const most = Math.min(100000, this.maximum(v, id));
     const valid = near && Number.isInteger(this.n) && this.n > 0 && this.n <= most;
     return (
       (this.peer === 'depot' && !near ? button('approach', 'Fly to ' + (v.map.stations.length > 1 ? stationName(v, this.at(v, id)) : 'depot'), 'move', 'go', !ready(ship)) : '') +
-      button('sendTransfer', (this.receive ? 'Receive ' : 'Send ') + this.n + ' ' + GOOD_INFO[this.good].name, 'trade', near ? 'go' : '', !valid)
+      button('sendTransfer', most ? (this.receive ? 'Receive ' : 'Send ') + this.n + ' ' + GOOD_INFO[this.good].name : 'No cargo selected', 'trade', near ? 'go' : '', !valid)
     );
   }
+}
+export function pendingSale(v: View, id: string, t: TransferView) {
+  if (!t.sale) return '';
+  const { good, ready, qty, limit, stop, fetching } = t.sale;
+  const there = ready + t.moved;
+  const carried = units(t.carried);
+  const status = there === qty ? 'Ready · Blocked by order limit' :
+    t.state !== 'moving' ? 'Blocked · ' + words(t.state) :
+    carried || fetching || t.moved ? 'Transferring' : 'Staged';
+  return `<div class="rule sale-progress" data-key="sale-${id}">
+    <div class="row"><b>Sell ${qty} ${GOOD_INFO[good].name} · ${stationName(v, t.station!)}</b>${button('cancelTransfer:' + id, 'Cancel sale')}</div>
+    <strong class="${status.includes('Blocked') ? 'coral' : 'mint'}">${status}</strong> · ${there}/${qty} ready · ${carried} carried
+    <p>${title(v, t.from)} · ${limit === null ? 'Market' : 'Limit ' + credits(limit)}${stop ? ' · Trigger ' + credits(stop) : ''} on delivery</p>
+    <small>${there === qty ? 'Cancel an open order to continue.' : 'Cancel to stop pickups. Bots deliver what they carry.'}</small>
+  </div>`;
 }
 export function transfers(v: View) {
   return Object.entries(v.me.transfers)
     .map(
-      ([id, t]) =>
+      ([id, t]) => t.sale ? pendingSale(v, id, t) :
         `<div class="rule"><div class="row"><b>${title(v, t.from, t.station)} → ${title(v, t.to, t.station)}</b>${tool('cancelTransfer:' + id, 'Cancel transfer', 'close')}</div><p>${!units(t.carried) && !units(t.left) ? 'Complete' : words(t.state)} · ${t.moved} delivered${t.deal ? ' · ' + credits(t.deal.cash) + (t.deal.side === 'buy' ? ' paid' : ' received') : ''}<br>Carrying · ${contents(t.carried)}<br>Left · ${contents(t.left)}</p></div>`,
     )
     .join('');
