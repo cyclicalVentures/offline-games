@@ -4,7 +4,7 @@ import { cancelOrder, freeCash, freeGoods, freeSpace, newAccount, ordersOf, plac
 import { notify } from './notices';
 import { below, between } from './random';
 import { CONTRACTS, MAKERS, QUANTS } from './rules';
-import type { Account, Contract, State } from './state';
+import type { Account, Book, Contract, State } from './state';
 
 /** What a market maker believes a good is worth, and the last public trade it learned from. */
 interface MakerMemory {
@@ -192,13 +192,32 @@ function offer(state: State, owner: number, account: Account, good: number) {
   }
 }
 
+/**
+ * Nobody learns a price from what two companies sell each other in a colony match when this is on. They can agree on any price they like and give
+ * the money back. Trades of companies with anybody else count as before, and so does what every trader has in stock.
+ */
+export const DEAF = { on: false };
+/** Trades of a good since a tick, without those between two companies. */
+function heard(state: State, good: number, since: number): Book['trades'] {
+  const trades = state.books[good].trades.filter(([tick]) => tick > since);
+  if (!DEAF.on || !state.colony || !trades.length) return trades;
+  const fills = state.corps.flatMap(({ seat }) => state.accounts[seat].fills.filter((f) => f.good === good && f.tick > since).map((f) => ({ ...f, seat })));
+  return trades.filter(([tick, price, qty]) => {
+    const same = (side: 'buy' | 'sell', but = -1) => fills.findIndex((f) => f.side === side && f.tick === tick && f.price === price && f.qty === qty && f.seat !== but);
+    const buy = same('buy');
+    const sell = buy < 0 ? -1 : same('sell', fills[buy].seat);
+    if (sell < 0) return true;
+    for (const i of [buy, sell].sort((a, b) => b - a)) fills.splice(i, 1);
+    return false;
+  });
+}
+
 /** Follows prices that other people agreed on, never its own prints. */
 function learn(state: State, account: Account, memory: MakerMemory, good: number) {
   let qty = 0,
     cash = 0;
   const own = account.fills.filter((f) => f.good === good && f.tick > memory.seen[good]);
-  for (const [tick, price, n] of state.books[good].trades) {
-    if (tick <= memory.seen[good]) continue;
+  for (const [tick, price, n] of heard(state, good, memory.seen[good])) {
     const mine = own.find((f) => f.tick === tick && f.price === price && f.qty === n);
     if (mine) {
       own.splice(own.indexOf(mine), 1);
@@ -237,11 +256,8 @@ function worthTo(state: State, { fair, style }: QuantMemory, good: number, news:
 function speculate(state: State, owner: number, account: Account, good: number) {
   const memory = account.memory as QuantMemory;
   const book = state.books[good];
-  for (const [tick, price, qty] of book.trades)
-    if (tick > memory.seen[good])
-      memory.fair[good] = Math.round(
-        memory.fair[good] + (price - memory.fair[good]) * Math.min(0.25, qty * 0.02),
-      );
+  for (const [, price, qty] of heard(state, good, memory.seen[good]))
+    memory.fair[good] = Math.round(memory.fair[good] + (price - memory.fair[good]) * Math.min(0.25, qty * 0.02));
   memory.seen[good] = state.tick;
   const news = state.contracts.find(
     (c) => c.good === good && (c.state === 'announced' || c.state === 'open') && c.filled < c.qty,
