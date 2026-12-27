@@ -723,6 +723,12 @@ function drifting(far: number, speed: number): number {
   if (end < REST_SPEED) return Infinity;
   return (far / 12) * (1 / speed + 4 / speedAfter(far / 4, speed) + 2 / speedAfter(far / 2, speed) + 4 / speedAfter((far * 3) / 4, speed) + 1 / end);
 }
+/** The share of its speed that is left after so many seconds, and in how many seconds it would have got as far without drag. */
+function coast(speed: number, seconds: number): { kept: number; on: number } {
+  if (speed < 1 || seconds <= 0) return { kept: 1, on: Math.max(0, seconds) };
+  const { far, kept } = glide(speed, seconds);
+  return { kept: kept / speed, on: far / speed };
+}
 /** A change of direction by less than this needs no thought. It is the length of what lies between two arrows of length 1. */
 const BENDS = 0.15;
 /**
@@ -739,20 +745,25 @@ function setOut(hull: Hull, rate: number, aim: Aim, way: Way, back: Way, brakes:
     uy = aim.y / far;
   /** Everything that follows from one speed after the first push. Too fast, and it takes for ever. */
   const attempt = (v: number) => {
-    const x = ux * v - vx,
+    let x = ux * v - vx,
       y = uy * v - vy;
-    const change = Math.sqrt(x * x + y * y);
+    let change = Math.sqrt(x * x + y * y);
     const heading = change < 1 ? hull.heading : wrapHeading(headingTo(x, y) - way.off);
     const turn = lineUp(hull, heading, rate, linedFor(change / way.push));
+    // Drag takes a good part of what it has while a big ship turns.
+    const { kept, on } = coast(speed, turn);
+    x = ux * v - vx * kept;
+    y = uy * v - vy * kept;
+    change = Math.sqrt(x * x + y * y);
     // Drag takes a part of the push, or helps when it slows down.
-    const mean = (speed + v) / 2,
+    const mean = (speed * kept + v) / 2,
       drag = mean * dragAt(mean);
-    const push = change / Math.max(way.push * 0.15, way.push + (v > speed ? -drag : drag));
-    const rx = aim.x - vx * turn - ((vx + ux * v) / 2) * push,
-      ry = aim.y - vy * turn - ((vy + uy * v) / 2) * push;
+    const push = change / Math.max(way.push * 0.15, way.push + (v > speed * kept ? -drag : drag));
+    const rx = aim.x - vx * on - ((vx * kept + ux * v) / 2) * push,
+      ry = aim.y - vy * on - ((vy * kept + uy * v) / 2) * push;
     const seconds = turn + push + finish(aim, ux, uy, rx * ux + ry * uy, v, v > top * 0.9, heading, rate, back, brakes);
     // Where it would be by then without that push. Everything that the push adds goes along its way.
-    return { v, x, y, heading, seconds, sx: aim.x - vx * (turn + push / 2), sy: aim.y - vy * (turn + push / 2) };
+    return { v, x: ux * v - vx, y: uy * v - vy, heading, seconds, sx: aim.x - vx * (on + (kept * push) / 2), sy: aim.y - vy * (on + (kept * push) / 2) };
   };
   let best = attempt(0);
   // The way that it has to go changes with what it drifts aside until then, so it looks a few times.
@@ -845,16 +856,18 @@ function brakeLate(hull: Hull, rate: number, aim: Aim, back: Way, main: Way, fli
   const wait = drifting(along - stop.far, speed);
   // Braking harder than it planned to, and leaning a little to the side, makes up for some of what is not right.
   const braking = stop.seconds - about;
+  const drift = coast(speed, Math.min(999, wait + about)),
+    floats = drift.on + (drift.kept * braking) / 2;
   const late = Math.max(0, stop.far - (stop.far - speed * about) * (1 - CARE) * 0.8 - along),
     // Its nose has to swing over and back again for that.
     steers = braking > 2 * turnTime(LINED, rate),
-    wide = Math.max(0, Math.abs(beside - aside * (wait + about + braking / 2)) - (steers ? (back.push * braking * braking) / 16 : 0));
+    wide = Math.max(0, Math.abs(beside - aside * floats) - (steers ? (back.push * braking * braking) / 16 : 0));
   const miss = Math.sqrt(late * late + wide * wide);
-  const again = clamp(miss / (aim.near * 0.5) - 1, 0, 1) * (turnTime(TURN / 4, rate) + flip + 3 * Math.sqrt(miss / main.push));
+  const again = clamp((miss / aim.near - 0.7) * 2, 0, 1) * (turnTime(TURN / 4, rate) + flip + 3 * Math.sqrt(miss / main.push));
   const course = { seconds: wait + stop.seconds + turnAfter(end, aim.after, rate) + again, x: 0, y: 0, heading: end, push: false, wait, way: main, back };
   if (along > 0 && along - slowDown(speed, 0, push).far > speed * 0.1) {
     // On its way round, its nose passes a side. A short push there takes away what would lead it past its goal.
-    const more = beside / Math.max(1, wait + about + braking / 2) - aside;
+    const more = beside / Math.max(1, floats) - aside;
     const side = wrapHeading(headingTo(more > 0 ? -uy : uy, more > 0 ? ux : -ux) - main.off);
     const there = turnBetween(hull.heading, side),
       on = turnBetween(side, end);
@@ -1018,7 +1031,8 @@ function aimAgain(hull: Hull, rate: number, aim: Aim, course: NonNullable<Waypoi
     v = distance(course.vx, course.vy, 0, 0);
   if (change < v * 0.15) return;
   const heading = wrapHeading(headingTo(x, y) - way.off);
-  const seconds = lineUp(hull, heading, rate, linedFor(change / way.push)) + change / (2 * way.push);
+  const { kept, on } = coast(Math.sqrt(hull.vx * hull.vx + hull.vy * hull.vy), lineUp(hull, heading, rate, linedFor(change / way.push)));
+  const seconds = on + (kept * change) / (2 * way.push);
   const sx = aim.x - hull.vx * seconds,
     sy = aim.y - hull.vy * seconds;
   const far = Math.sqrt(sx * sx + sy * sy);
@@ -1035,7 +1049,12 @@ function pushOn(hull: Hull, course: NonNullable<Waypoint['course']>, way: Way) {
     sin = sine(course.to);
   const ahead = x * cos + y * sin;
   const side = clamp((y * cos - x * sin) * 2, -ahead * 0.6, ahead * 0.6);
-  return { x: ahead * cos - side * sin, y: ahead * sin + side * cos, done: ahead <= Math.min(way.push * 0.05, distance(course.vx, course.vy, 0, 0) * 0.1) };
+  const left = { x: ahead * cos - side * sin, y: ahead * sin + side * cos };
+  // A ship that glides for a minute while it turns ends a long way off when its speed is a little off, so that has to be right. It
+  // does not turn again for the last tenth of it.
+  const speed = distance(course.vx, course.vy, 0, 0);
+  const lined = Math.abs(turnBetween(hull.heading, headingTo(left.x, left.y) - way.off)) < linedFor(ahead / way.push);
+  return { ...left, done: ahead <= Math.max(10, speed * 0.01, way.push * 0.004) || (!lined && ahead <= Math.min(way.push * 0.05, speed * 0.1)) };
 }
 /**
  * Stays at its place. As long as it lies there well enough it pushes with nothing: drag takes what is left of its speed, and only
