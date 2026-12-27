@@ -1,4 +1,5 @@
 import { DAY, FULL, LIFE, NEEDS, POINT, RECRUITS, fareOf, ticks, type PersonNeed } from '../../shared';
+import { stationBy } from '../claims';
 import { hullOf, partOf, planOf } from '../hull';
 import { BOT_RANGE } from '../../shared';
 import { calm, carriedIn, goTo, lockGap } from '../moves';
@@ -159,7 +160,7 @@ function aboardOf(state: State, colony: ColonyState, hull: Hull, p: Walker, peop
   if (errand?.do === 'board') return goHome(state, colony, p);
   if (errand?.do === 'back') p.errand = null;
   if (errand?.do === 'leave') {
-    if (berthedAt(state, hull) !== colony.station) {
+    if (stationBy(state, hull) !== colony.station) {
       drop(state, p);
       return;
     }
@@ -168,6 +169,11 @@ function aboardOf(state: State, colony: ColonyState, hull: Hull, p: Walker, peop
       const { least } = errand;
       suitUp(state, hull, p);
       p.errand = { do: 'leave', least };
+      return;
+    }
+    // The ship still moves past the lock of the colony.
+    if (!calm(hull)) {
+      p.due = state.tick + 1;
       return;
     }
     return goOut(state, colony, p, arrivals);
@@ -211,6 +217,11 @@ function goHome(state: State, colony: ColonyState, p: Walker) {
   const hull = p.berth && hullOf(state, p.berth.hull);
   const cabin = hull && partOf(hull, p.berth!.part);
   const inside = p.at.on === 'hull';
+  if (hull && cabin && p.at.on === 'depot' && errand.from === 'exchange' && !calm(hull) && stationBy(state, hull) === errand.station) {
+    // It is still coming to rest there.
+    p.due = state.tick + 1;
+    return;
+  }
   // Nobody runs after a ship that is leaving.
   const went = hull && cabin && (inside || calm(hull)) ? goTo(state, p, { hull: hull.id, part: cabin.id }, spotIn(cabin, BED_SPOTS[p.berth!.bed])) : 'stuck';
   if (went === 'stuck') {

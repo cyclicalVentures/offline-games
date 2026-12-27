@@ -30,7 +30,7 @@ export function freeBeds(state: State, hull: Hull): { part: number; bed: number 
     sound(part) && !part.leaving && reach(part) ? BED_SPOTS.flatMap((_, bed) => (taken.has(`${part.id}.${bed}`) ? [] : [{ part: part.id, bed }])) : [],
   );
 }
-/** The station that people of a ship can cross to right now. */
+/** The station that people of a ship can cross to right now. Whoever is told to while it still moves waits at the door for that. */
 export const berthedAt = (state: State, hull: Hull) => (calm(hull) ? stationBy(state, hull) : null);
 
 /** Those who have been called aboard and stand in the station still. */
@@ -52,7 +52,7 @@ export function board(state: State, seat: number, { ship, count }: Extract<Comma
     for (const p of back) recall(state, p);
     return done;
   }
-  const station = berthedAt(state, hull);
+  const station = stationBy(state, hull);
   if (station === null || state.world.stations[station].colony) return no('outOfRange');
   for (const p of back) recall(state, p);
   const beds = freeBeds(state, hull);
@@ -89,7 +89,7 @@ export function disembark(state: State, seat: number, { ship, people, least }: E
     for (const p of going) drop(state, p);
     return done;
   }
-  if (berthedAt(state, hull) !== state.colony!.station) return no('notAtColony');
+  if (stationBy(state, hull) !== state.colony!.station) return no('notAtColony');
   const chosen = aboard.filter((p) => p.errand?.do !== 'board' && (!people || people.includes(p.id)));
   if (!chosen.length) return no('nobodyThere');
   // Those who are on their way already only hear of the new price.
