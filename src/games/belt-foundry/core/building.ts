@@ -158,7 +158,7 @@ export function reservedFor(state: State, corp: Corp, claims: Claims): Reserved 
       held!.set(key, mine);
     };
     for (const hull of hulls) {
-      if (!from.has(hull) || !hull.parts.length) continue;
+      if (!from.has(hull) || !hull.parts.length || (hull !== site && hull.privateStock)) continue;
       const free = freeAboard(hull, claims);
       take(hull.id, (g) => free[g]);
     }
@@ -180,6 +180,7 @@ export function inReach(state: State, corp: Corp, hull: Hull, claims: Claims): B
   const held = reservedFor(state, corp, claims);
   const sum = bag();
   for (const h of [hull, ...neighbours(state, hull)]) {
+    if (h.privateStock) continue;
     const mine = held.get(h.id);
     freeAboard(h, claims).forEach((n, g) => (sum[g] += Math.max(0, n - (mine?.[g] ?? 0))));
   }

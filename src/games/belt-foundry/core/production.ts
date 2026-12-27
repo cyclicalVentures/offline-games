@@ -1,11 +1,12 @@
-import { type Command, type OwnShipView, type RejectCode } from '../shared';
-import { BATCHES, KINDS, bag, pour, toStock, total } from './bag';
+import type { Command, OwnShipView, RejectCode } from '../shared';
+import { BATCHES, KINDS, bag, pour, toStock, total, type Bag } from './bag';
 import { choose } from './changeover';
-import { claimsFor, freeAboard, neighbours, queued, stationBy, wanting } from './claims';
+import { construction } from './construction';
+import { claimsFor, stationBy, wanting } from './claims';
 import { reroute } from './crew';
 import { underWay } from './freight';
 import { defOf, hullOf, hullsOf, planOf, working } from './hull';
-import { cancelBatch } from './industry';
+import { cancelBatch, haveOf } from './industry';
 import { atExchange, linkedShips, Materials } from './materials';
 import { halt } from './moves';
 import { reachable } from './status';
@@ -61,13 +62,10 @@ export function cancelProduction(state: State, site: Hull) {
 
 /** One pass in reverse recipe order. Rounding once per good shares the
  * remainder between every committed room and every downstream recipe. */
-function forecast(state: State, site: Hull, materials: Materials, machine?: Machine) {
-  const { claims, saved, corp } = materials;
-  const needed = bag(), incoming = bag(), nearby = bag(), depot = bag(), batches = bag();
-  const aboard = freeAboard(site, claims);
-  const held = saved.get(site.id);
-  const outgoing = queued(corp, claims, site.id);
-  aboard.forEach((n, g) => aboard[g] = Math.max(0, n - outgoing[g] - (held?.[g] ?? 0)));
+function bill(state: State, site: Hull, materials: Materials, machine?: Machine, freight?: Bag) {
+  const { claims, saved } = materials;
+  const needed = bag(), incoming = bag(), batches = bag();
+  const { aboard, depot, nearby } = construction(materials).funds(site);
   for (const ghost of site.ghosts) {
     if (ghost.lost) continue;
     const coming = claims.into.get(ghost.id);
@@ -82,18 +80,25 @@ function forecast(state: State, site: Hull, materials: Materials, machine?: Mach
     const coming = claims.into.get(p.id);
     if (coming) pour(incoming, coming);
   }
-  for (const p of plan.fabs) {
+  // Count a helper's running batch at the construction site it serves.
+  // Its earlier manual batch still belongs to the helper's own ship.
+  const remote = machine && machine.hull !== site && machine.part.fab!.queue?.site === site.id;
+  const fabs = remote ? [...plan.fabs, machine.part] : plan.fabs;
+  for (const p of fabs) {
     const fab = p.fab!;
-    if (fab.left) incoming[fab.good!] += fab.yields ?? BATCHES[fab.good!]!.output;
+    if (!fab.left) continue;
+    if (fab.queue && !fab.queue.waiting) {
+      if (fab.queue.site !== site.id) continue;
+    } else if (remote && p === machine.part) continue;
+    incoming[fab.good!] += fab.yields ?? BATCHES[fab.good!]!.output;
   }
-  const station = stationBy(state, site);
-  if (station !== null && atExchange(state, site, station)) {
-    depot.forEach((_, g) => depot[g] = materials.depot(station, g));
-    for (const load of underWay(state, site.owner)) if (load.to === station) incoming[load.good] += load.n;
-  }
-  for (const h of neighbours(state, site)) {
-    if (!linkedShips(h, site)) continue;
-    nearby.forEach((_, g) => nearby[g] += materials.spare(h, g));
+  if (remote) {
+    // The output is debited by claims as soon as a bot sets off to stow
+    // it. Do not start a duplicate while it is on the way to the shelf.
+    for (const { job, n } of materials.corp.bots) {
+      if (job?.task !== 'store' || job.good === null || !job.from || !('part' in job.from) || job.from.part !== machine.part.id) continue;
+      incoming[job.good] += n || job.n;
+    }
   }
   // An ingredient in the selected machine or already being fetched for it
   // cannot also be counted as free stock. A running batch has spent its inputs.
@@ -110,12 +115,44 @@ function forecast(state: State, site: Hull, materials: Materials, machine?: Mach
   const missing = bag();
   for (let g = KINDS - 1; g >= 0; g--) {
     missing[g] = Math.max(0, needed[g] - incoming[g] - aboard[g] - nearby[g] - depot[g]);
+    if (freight && missing[g] && freight[g]) {
+      const used = Math.min(missing[g], freight[g]);
+      freight[g] -= used;
+      incoming[g] += used;
+      missing[g] -= used;
+    }
     const batch = BATCHES[g];
     if (!batch || !missing[g]) continue;
     batches[g] = Math.ceil(missing[g] / batch.output);
     pour(needed, batch.inputs, batches[g]);
   }
   return { needed, aboard, nearby, depot, incoming, missing, batches };
+}
+
+/** One paid shipment can serve several plans, but each unit only once.
+ * Divide by site in hull order, including the inputs for intermediate goods.
+ * Re-evaluating a proposed machine may use only that site's portion. */
+const manifests = new WeakMap<Materials, Map<number, Bag>>();
+function forecast(state: State, site: Hull, materials: Materials, machine?: Machine) {
+  if (!state.accounts[site.owner].incoming) return bill(state, site, materials, machine);
+  let shares = manifests.get(materials);
+  if (!shares) {
+    shares = new Map();
+    const left = state.world.stations.map(() => bag());
+    for (const load of underWay(state, site.owner)) left[load.to][load.good] += load.n;
+    const helpers = machines(state, site).filter((m) => m.part.fab!.queue);
+    for (const hull of construction(materials).hulls) {
+      if (!committed(hull)) continue;
+      const station = stationBy(state, hull);
+      if (station === null || !total(left[station]) || !atExchange(state, hull, station)) continue;
+      const stock = left[station];
+      const before = [...stock];
+      bill(state, hull, materials, helpers.find((m) => m.part.fab!.queue!.site === hull.id), stock);
+      shares.set(hull.id, pour(before, stock, -1));
+    }
+    manifests.set(materials, shares);
+  }
+  return bill(state, site, materials, machine, shares.get(site.id)?.slice());
 }
 
 type Forecast = ReturnType<typeof forecast>;
@@ -160,7 +197,8 @@ function advance(state: State, machine: Machine, site: Hull, plan: Forecast) {
   if (!list.length) return restore(state, corp, part);
   // Complete one product before retooling. If a new upstream shortage
   // appears, make its ingredients first. Batches still use the normal buffers.
-  const ready = (g: number) => BATCHES[g]!.inputs.every((n, i) => !n ||
+  const ready = (g: number) => !(g === q.manual && q.limit !== null && haveOf(state, machine.hull, g) >= q.limit) &&
+    BATCHES[g]!.inputs.every((n, i) => !n ||
     n <= plan.aboard[i] + plan.nearby[i] + plan.depot[i] + plan.incoming[i]);
   const next = list.find((g) => g === fab.good && ready(g)) ?? list.find(ready) ?? list[0];
   setProduct(state, corp, part, next, q.manual === next ? q.limit : null);

@@ -1,4 +1,4 @@
-import { GOODS, GOOD_INFO, MODULES, units, type OwnShipView, type View } from '../shared';
+import { FABRICATED, GOODS, GOOD_INFO, MODULES, RECIPES, units, type OwnShipView, type View } from '../shared';
 import { button, esc } from './icons';
 
 /** Only a host-supplied bill for a committed plan can show the queue action.
@@ -14,11 +14,15 @@ export function productionControls(v: View, ship: OwnShipView) {
   const needs = GOODS.filter((g) => plan.needed[g]);
   const collecting = needs.some((g) => plan.incoming[g]);
   const state = queue?.paused ? 'Paused' : queue?.waiting ? 'Finishing current batch' :
+    queue && fab && fab.limit !== null && fab.have >= fab.limit ? 'Stock limit reached' :
+    queue && part && !part.on ? 'Fabricator off' :
     queue && fab && fab.changing ? 'Setting up' : queue && fab && fab.batch ? 'Making parts' :
     collecting ? 'Collecting' : queue ? 'Queued' : 'Parts and ingredients';
-  const status = queue ? `${queue.made} batches finished` : jobs ? `${jobs} batch${jobs === 1 ? '' : 'es'} needed` : '';
+  const status = queue ? `${queue.made} batch${queue.made === 1 ? '' : 'es'} finished` : jobs ? `${jobs} batch${jobs === 1 ? '' : 'es'} needed` : '';
   const recipe = fab && fab.good ? GOOD_INFO[fab.good].name : '';
   const info = machine && part && helper ? `${MODULES[part.type].name} · ${esc(helper.name)}${recipe ? ' · ' + recipe : ''}` : '';
+  const tier = Math.max(0, ...FABRICATED.filter((g) => plan.batches[g]).map((g) => RECIPES[g].tier));
+  const later = machine && tier > machine.tier ? `<small>This queue makes the lower-tier parts. A Fabricator ${tier === 3 ? 'III' : 'II'} is needed to finish.</small>` : '';
   const action = (key: string, title: string, style = '') => button('partsQueue:' + key + ':' + machine!.module, title, undefined, style);
   const options = queue
     ? `<small>${info}</small><div class="actions">${queue.paused ? action('resume', 'Resume queue', 'go') : action('pause', 'Pause queue')}${action('cancel', 'Cancel queue', 'danger')}</div>`
@@ -35,9 +39,9 @@ export function productionControls(v: View, ship: OwnShipView) {
       ${near ? '<small>' + near + ' available on nearby ships</small>' : ''}</div>`;
   }).join('');
   return `<div class="stack build-queue" data-key="build-queue">
-    <div class="row"><b>${state}</b><small>${status}</small></div>${options}
+    <div class="row"><b>${state}</b><small>${status}</small></div>${options}${later}
     <details data-key="parts-balance"><summary>Materials · ${needs.length} goods</summary>
-    <small>Includes ingredients for the remaining batches. Missing counts what bots cannot source yet.</small>${rows}</details></div>`;
+    <small>Includes ingredients for the remaining batches. Missing shows what still needs to be made or brought into range.</small>${rows}</details></div>`;
 }
 
 export function sharingControl(ship: OwnShipView) {

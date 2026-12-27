@@ -17,7 +17,7 @@ export function batchShort(part: Part, claims: Claims, g: number) {
 }
 
 /** Reserve the donor's own work before offering anything to a neighbour. */
-export function demand(state: State, hull: Hull, claims: Claims, except?: Part): Bag {
+function demand(state: State, hull: Hull, claims: Claims): Bag {
   const keep = queued(state.corps[hull.owner], claims, hull.id);
   for (const ghost of hull.ghosts) {
     const coming = claims.into.get(ghost.id);
@@ -25,7 +25,7 @@ export function demand(state: State, hull: Hull, claims: Claims, except?: Part):
   }
   const fight = inFight(state, hull);
   for (const part of hull.parts) {
-    if (part.leaving || part === except) continue;
+    if (part.leaving) continue;
     if (part.hp < defOf(part).integrity) {
       const bringing = claims.repairs.get(part.id);
       lacks(state, part).forEach((n, g) => keep[g] += Math.max(0, n - (bringing?.[g] ?? 0)));
@@ -81,7 +81,7 @@ export function connected(state: State, home: Hull, from: Spot, route: Route) {
   }
   const source = find(state, from);
   if (!source || !('hull' in source) || !source.part || source.hull.owner !== site.owner ||
-    source.hull.privateStock || !exportable(source.hull, source.part)) return false;
+    source.hull.privateStock || source.part.leaving || !sound(source.part)) return false;
   if (outside && doors(source.hull, source.part).some((d) => distance(d.x, d.y, site.x, site.y) <= BOT_RANGE)) return true;
   return linkedShips(source.hull, site, source.part, to.part);
 }
@@ -105,12 +105,15 @@ export class Materials {
     if (hull.privateStock || hull.owner !== this.corp.seat) return 0;
     let keep = this.protected.get(hull.id);
     if (!keep) this.protected.set(hull.id, keep = demand(this.state, hull, this.claims));
-    let n = -keep[g] - (core ? 0 : this.saved.get(hull.id)?.[g] ?? 0);
+    let n = 0;
     for (const p of sources(hull)) {
       const free = freeIn(this.claims, p, g);
       if (free && exportable(hull, p)) n += free;
     }
-    return Math.max(0, n);
+    // The player has already committed a launch core. Its own reservation
+    // precedes ordinary construction and must not be subtracted twice.
+    const held = this.saved.get(hull.id)?.[g] ?? 0;
+    return Math.max(0, n - keep[g] - held) + (core ? Math.min(n, held) : 0);
   }
   available(home: Hull, from: Spot, route: Route, g: number) {
     if (!connected(this.state, home, from, route)) return 0;
@@ -129,5 +132,6 @@ export function stillFree(state: State, corp: Corp, home: Hull, job: Job) {
   const held = 'station' in from ? claims.depotOut.get(from.station) : 'part' in from ? claims.out.get(from.part) : undefined;
   if (!held) return 0;
   held[g] -= job.n;
+  if ('ghost' in job.to) claims.into.get(job.to.ghost)![g] -= job.n;
   return new Materials(state, corp, claims).available(home, from, job, g);
 }

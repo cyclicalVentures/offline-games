@@ -58,7 +58,7 @@ import {
 import { availableCargo } from './delivery';
 import { handlingNow, running } from './flight';
 import { freightersOf, loadsOf } from './freight';
-import { cellNumbers, defOf, energyRoom, hullOf, hullsOf, partCentre, partOf, planOf, sound, steerable } from './hull';
+import { defOf, energyRoom, hullOf, hullsOf, partCentre, partOf, planOf, sound, steerable } from './hull';
 import { digging, haveOf, insideOf } from './industry';
 import { carriedIn, cellUnder } from './moves';
 import { factoriesOf } from './firms';
@@ -73,7 +73,7 @@ import { isStill } from './refit';
 import { Materials } from './materials';
 import { productionView } from './production';
 import { inReach } from './claiming';
-import { constructionView } from './construction';
+import { constructionView, waitsFor } from './construction';
 import { ENGAGED } from './rules';
 import { locksOf } from './relics';
 import { goodIn, oreIn } from './rocks';
@@ -106,7 +106,7 @@ export function viewFor(state: State, seat: number): View {
     ships[hull.id] = ship;
   }
   const me = account(state, corp, claims, saved);
-  if (corp.human) constructionView(state, corp, claims, saved, ships, me);
+  if (corp.human) constructionView(materials, ships, me);
   const contacts: View['contacts'] = {};
   for (const c of corp.contacts) {
     if (c.live) {
@@ -596,13 +596,9 @@ function shortfall(state: State, hull: Hull, pool: Bag): Stock {
 }
 function ghostViews(state: State, hull: Hull, claims: Claims, saved: Reserved): OwnShipView['ghosts'] {
   const list: Record<ModuleId, GhostView> = {};
-  const { solid } = planOf(hull);
   for (const ghost of hull.ghosts) {
     const { type, x, y, rot } = ghost;
     const need = wanting(state, ghost);
-    const cells = cellNumbers(ghost);
-    const taken = cells.some((c) => solid[c]);
-    const joined = !hull.parts.length || cells.some((c) => solid[c - 1] || solid[c + 1] || solid[c - 64] || solid[c + 64]);
     list[ghost.id] = {
       type,
       x,
@@ -612,7 +608,7 @@ function ghostViews(state: State, hull: Hull, claims: Claims, saved: Reserved): 
       wanting: toStock(need),
       incoming: toStock(claims.into.get(ghost.id) ?? none),
       ...(saved.rooms.has(ghost.id) ? { core: toStock(saved.rooms.get(ghost.id)!) } : {}),
-      waits: taken ? 'space' : !joined ? 'support' : !ghost.lost && !isStill(hull) ? 'stop' : 'materials',
+      waits: waitsFor(hull, ghost),
     };
   }
   return list;

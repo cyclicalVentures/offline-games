@@ -3,13 +3,15 @@ import { CARRY, CELL, TURN, parseCommand, type OwnShipView, type Placed, type St
 import { hashOf, problems, tallyProblems } from '../../src/games/belt-foundry/core/audit';
 import { claimsFor } from '../../src/games/belt-foundry/core/claims';
 import { hurt } from '../../src/games/belt-foundry/core/damage';
-import { upgrade } from '../../src/games/belt-foundry/core/match';
+import { newMatch, upgrade } from '../../src/games/belt-foundry/core/match';
 import { perform } from '../../src/games/belt-foundry/core/orders';
+import { MAP } from '../../src/games/belt-foundry/core/rules';
 import { step } from '../../src/games/belt-foundry/core/step';
 import type { State } from '../../src/games/belt-foundry/core/state';
 import { openTable } from '../../src/games/belt-foundry/net/fixture';
 import { shipAt } from './colony/people-ships';
 import { Scene, at, g } from './scene';
+import { endow, limit, quiet } from './settled';
 
 vi.setConfig({ testTimeout: 30_000 });
 const works: Placed[] = [
@@ -108,11 +110,37 @@ describe('collecting materials', () => {
     own.stock[0][g('copper')] += 6;
     state.ledger.start[g('copper')] += 6;
     state.ledger.stations[0].start[g('copper')] += 6;
+    scene.ok({ type: 'placeOrder', kind: 'limit', side: 'sell', station: 0, good: 'copper', qty: 2, limit: 50_000, stop: null, maxSpend: null });
     make('wire', 8);
     scene.until(() => shared().some((b) => b.at.on === 'depot'));
     scene.until(() => scene.stock(ship, 'wire') === 8);
     expect(own.stock[0][g('copper')]).toBe(2);
+    expect(own.held[0][g('copper')]).toBe(2);
     expect(own.cash).toBe(before);
+  });
+
+  it('rechecks the donor before taking the goods and releases the rest after departure', () => {
+    const { scene, donor, make, shared, state } = setup({ polymer: 2 }, { steel: 8 });
+    make('truss', 4);
+    scene.until(() => shared().length);
+    expect(scene.add(donor, at('radar', 1, 1))).toMatchObject({ ok: true });
+    scene.until(() => shared().some((b) => b.n));
+    expect(scene.stock(donor, 'steel')).toBe(6);
+    donor.y += 100 * CELL;
+    scene.run(1);
+    expect(shared()).toEqual([]);
+    expect(state.corps[0].bots.some((b) => b.n && b.job?.task === 'store')).toBe(true);
+    scene.run(100);
+    expect(scene.stock(donor, 'steel')).toBe(8);
+  });
+
+  it('does not take the same stock as a checked manual transfer', () => {
+    const { scene, donor, ship, make, shared } = setup({}, { copper: 4 });
+    scene.ok({ type: 'transfer', from: donor.id, to: ship.id, goods: { copper: 4 } });
+    make('wire', 8);
+    scene.until(() => scene.stock(ship, 'wire') === 8);
+    expect(shared()).toHaveLength(0);
+    expect(scene.stock(donor, 'copper')).toBe(0);
   });
 
   it('delivers real steel from a support ship to a firing cannon', () => {
@@ -132,6 +160,94 @@ describe('collecting materials', () => {
 });
 
 describe('committed fabrication', () => {
+  it('counts a paid shipment once across two sites, then follows the stock through landing and delivery', () => {
+    const scene = new Scene({ players: 2, plan: MAP });
+    const { state } = scene;
+    quiet(state);
+    scene.ok({ type: 'setSharing', ship: scene.hull().id, on: false });
+    const depot = state.world.stations[1];
+    const sites = [scene.ship(works), scene.ship(works)];
+    for (const [i, h] of sites.entries()) {
+      Object.assign(h, { x: depot.x - depot.radius - 25 * CELL, y: depot.y + i * 18 * CELL });
+      expect(scene.add(h, at('smallStorage', 1, 1))).toMatchObject({ ok: true });
+    }
+    endow(state, 1, 'steel', 8);
+    limit(scene, 1, 'sell', 'steel', 8, 10);
+    limit(scene, 0, 'buy', 'steel', 8, 10, 1);
+    expect(state.accounts[0].incoming).toBe(8);
+    const plans = sites.map((site) => scene.own(site).materials!);
+    expect(plans.map((p) => p.incoming.steel ?? 0)).toEqual([8, 0]);
+    expect(plans.map((p) => p.batches.steel ?? 0)).toEqual([0, 2]);
+    const cash = state.accounts[0].cash;
+    scene.run(750);
+    expect(sites.map((h) => h.ghosts.length).sort()).toEqual([0, 1]);
+    expect(state.accounts[0].cash).toBe(cash);
+    expect(state.accounts[0].incoming).toBe(0);
+  });
+
+  it('allocates a single depot balance only once across two previews and their actual jobs', () => {
+    const { scene, ship, donor, state } = setup();
+    const depot = state.world.stations[0];
+    for (const [i, h] of [ship, donor].entries()) {
+      Object.assign(h, { x: depot.x - depot.radius - 25 * CELL, y: depot.y + i * 18 * CELL });
+      expect(scene.add(h, at('smallStorage', 1, 1))).toMatchObject({ ok: true });
+    }
+    state.accounts[0].stock[0][g('steel')] += 8;
+    state.ledger.stations[0].start[g('steel')] += 8;
+    state.ledger.start[g('steel')] += 8;
+    const sites = [ship, donor].map((h) => scene.own(h));
+    expect(sites.map((s) => s.materials!.depot.steel ?? 0)).toEqual([8, 0]);
+    expect(sites.map((s) => s.materials!.batches.steel ?? 0)).toEqual([0, 2]);
+    expect(sites.map((s) => Object.values(s.ghosts)[0].supply?.available.steel ?? 0)).toEqual([8, 0]);
+    scene.run(350);
+    expect(ship.ghosts.length + donor.ghosts.length).toBe(1);
+    expect(state.accounts[0].stock[0][g('steel')]).toBe(0);
+  });
+
+  it('counts an ingredient on the way and whole batches on a helper without retooling a second fab', () => {
+    const { scene, donor, ship, part, state } = setup({ steel: 6, wire: 6 }, { copper: 4, carbon: 6, silica: 6 });
+    scene.ok({ type: 'setActive', ship: ship.id, module: part.id, on: false });
+    expect(scene.add(ship, at('radar', 1, 1))).toMatchObject({ ok: true });
+    const helper = scene.part(donor, 'fab2');
+    expect(scene.own(ship).materials?.machine).toMatchObject({ ship: donor.id, module: helper.id });
+    scene.ok({ type: 'queueParts', ship: ship.id, module: helper.id, action: 'start' });
+    scene.until(() => helper.fab!.good === g('wire') && helper.fab!.left);
+    expect(scene.own(ship).materials!.incoming.wire).toBe(8);
+    expect(scene.own(ship).materials!.batches.wire).toBeUndefined();
+    scene.until(() => !ship.ghosts.length && !helper.fab!.queue, 3000);
+    expect(part.fab!.good).toBeNull();
+    expect(state.ledger.produced[g('wire')]).toBe(8);
+    expect(state.ledger.produced[g('control')]).toBe(4);
+  });
+
+  it('does not interrupt a manual batch and restores a limit even after destruction', () => {
+    const { scene, state, ship, make, job, part } = setup({ ice: 4, copper: 8 });
+    make('coolant', 6);
+    scene.until(() => part.fab!.left);
+    expect(scene.add(ship, at('radar', 1, 1))).toMatchObject({ ok: true });
+    job();
+    expect(part.fab!.queue?.waiting).toBe(true);
+    scene.until(() => part.fab!.good === g('wire'));
+    expect(state.ledger.produced[g('coolant')]).toBe(6);
+    hurt(state, ship, part, 999, ship);
+    expect(ship.ghosts.find((m) => m.id === part.id)?.fab).toMatchObject({ good: g('coolant'), limit: 6 });
+    scene.run(20);
+    expect(scene.own(ship).materials?.queue).toBeUndefined();
+  });
+
+  it('honours the manual stock target and never restarts an old plan after a new refit', () => {
+    const { scene, ship, make, job, part, state } = setup({ steel: 6, wire: 4, copper: 8, control: 4 });
+    make('wire', 4);
+    expect(scene.add(ship, at('radar', 1, 1))).toMatchObject({ ok: true });
+    job();
+    scene.run(200);
+    expect(state.ledger.produced[g('wire')]).toBe(0);
+    expect(scene.stock(ship, 'copper')).toBe(8);
+    expect(scene.add(ship, at('radar', 2, 1))).toMatchObject({ ok: true });
+    expect(part.fab!.queue).toBeUndefined();
+    expect(part.fab).toMatchObject({ good: g('wire'), limit: 4 });
+  });
+
   it('expands a pooled two-tier bill, uses one fabricator, builds the room and restores the manual limit', () => {
     const { scene, ship, make, job, part, state } = setup({ steel: 6, copper: 8, carbon: 6, silica: 6 });
     make('coolant', 12);
@@ -181,6 +297,21 @@ describe('committed fabrication', () => {
 });
 
 describe.each(['warp', 'colony'] as const)('%s table', (mode) => {
+  it('uses the same bot work for human and rival seats with balanced inventories', () => {
+    for (const human of [true, false]) {
+      const state = newMatch({ mode, seed: 3, match: 'supply', players: [{ name: 'Test', human }] });
+      const receiver = shipAt(state, 0, works);
+      const donor = shipAt(state, 0, works, { copper: 4 });
+      donor.y += 25 * CELL;
+      const module = receiver.parts.find((p) => p.fab)!.id;
+      expect(perform(state, 0, { type: 'setRecipe', ship: receiver.id, module, good: 'wire', limit: 8 })).toMatchObject({ ok: true });
+      for (let i = 0; i < 10; i++) step(state);
+      const trips = state.corps[0].bots.filter((b) => b.job?.shared);
+      expect(trips.map((b) => b.job!.n)).toEqual([4]);
+      expect([...problems(state), ...tallyProblems(state)]).toEqual([]);
+    }
+  });
+
   it('executes a guest queue once through disconnect and restore and keeps it private', async () => {
     const table = openTable();
     let ship = 0, module = 0;

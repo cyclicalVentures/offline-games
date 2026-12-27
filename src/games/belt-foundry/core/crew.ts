@@ -43,12 +43,16 @@ export function runCrew(state: State) {
   for (const corp of state.corps) {
     for (const bot of corp.bots) {
       const job = bot.job;
-      if (job?.shared && !bot.n) {
+      if (job?.shared) {
         const home = hullOf(state, bot.home);
-        if (!home || !connected(state, home, job.from!, job) || !requested(state, job)) {
+        if (!home || !connected(state, home, job.from!, job) || (!bot.n && !requested(state, job))) {
           halt(state, bot);
+          const { due } = bot;
           delete bot.act;
-          bot.job = null;
+          // Give up the promise immediately. Finish any physical step already
+          // under way, then carry a collected load to a real storage slot.
+          reroute(state, corp, bot);
+          bot.due = due;
         }
       }
       if (bot.due <= state.tick) act(state, corp, bot);
@@ -83,7 +87,7 @@ function act(state: State, corp: Corp, bot: Bot) {
   if (job.step === 'toSource') {
     const from = job.from!;
     if (!sourceHas(state, corp, job)) return quit(state, bot);
-    const went = goTo(state, bot, from, fetchSpot(state, bot, job));
+    const went = goTo(state, bot, from, fetchSpot(state, bot, job), job.shared && job.task !== 'build');
     if (went === 'stuck') return quit(state, bot);
     const shelves = went === 'there' && liftAt(state, from);
     if (shelves) {
@@ -110,7 +114,7 @@ function act(state: State, corp: Corp, bot: Bot) {
   }
   if (job.step === 'toTarget') {
     if (!wanted(state, bot, job)) return reroute(state, corp, bot);
-    const went = goTo(state, bot, job.to, targetSpot(state, bot, job));
+    const went = goTo(state, bot, job.to, targetSpot(state, bot, job), job.shared && job.task !== 'build');
     if (went === 'stuck') {
       if (!mayOpen(state, bot, job)) return reroute(state, corp, bot);
       job.noWay ??= state.tick;
@@ -138,6 +142,7 @@ function act(state: State, corp: Corp, bot: Bot) {
       return;
     }
     if (went === 'there') {
+      delete job.shared;
       job.step = 'working';
       bot.due = state.tick + (job.task === 'operate' ? 20 : HANDLE);
       const act = (what: Act['do'], n: number) =>
@@ -415,7 +420,7 @@ export function reroute(state: State, corp: Corp, bot: Bot) {
   bot.due = state.tick;
   if (!bot.n && !bot.packet) return;
   const here = bot.at.on === 'hull' ? hullOf(state, bot.at.hull) : undefined;
-  const places = [here, hullOf(state, bot.home)].filter((h, i, all): h is Hull => !!h && all.indexOf(h) === i);
+  const places = [here, hullOf(state, bot.home)].filter((h, i, all): h is Hull => h?.owner === corp.seat && all.indexOf(h) === i);
   const claims = claimsFor(state, corp);
   // A manual pickup already left the depot. Reroute that load without requesting a second copy.
   const transfer = corp.transfers.find((t) => t.id === old?.transfer);

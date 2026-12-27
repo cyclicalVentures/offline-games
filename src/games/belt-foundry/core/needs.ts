@@ -18,12 +18,12 @@ import {
   type Claims,
 } from './claims';
 import { defOf, energyRoom, hullOf, planOf, sound, steerable, working } from './hull';
-import { hasInputs, underLimit } from './industry';
+import { hasInputs, hasSpace, underLimit } from './industry';
 import { storedBy } from './market';
 import { batchShort, Materials } from './materials';
 import { inPieces } from './floor';
 import { inReach, sent } from './claiming';
-import { calm, carriedIn, lockGap } from './moves';
+import { calm, carriedIn, gets, lockGap, serviceOf } from './moves';
 import { rockOf } from './rocks';
 import { BATCHES_KEPT, LOW, RANK, TOGETHER, TRIP } from './rules';
 import { braced, inFight } from './staff';
@@ -147,7 +147,14 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims, ma
   ];
   // Only the next batch or the next magazine load may borrow. Local jobs
   // already cover their share and keep the normal two-batch buffer.
-  const borrow = (part: Part, g: number, n: number, score: number) => {
+  const borrow = (part: Part, g: number, missing: number, local: number, score: number) => {
+    let n = missing - local;
+    if (missing > 0 && local > 0 && inPieces(plan)) {
+      const goals = serviceOf(hull, part);
+      const accessible = sources(hull).reduce((sum, p) =>
+        sum + (p !== part && gets(hull, p, goals) ? freeIn(claims, p, g) : 0), 0);
+      n = missing - Math.min(local, accessible);
+    }
     if (n <= 0 || !still || (!near.length && station === null) || part.leaving) return;
     const from = outside(g);
     if (!from.length) return;
@@ -253,11 +260,12 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims, ma
     if (!share || part.fab!.gives) continue;
     const batch = BATCHES[good!]!;
     const starved = !hasInputs(part);
+    const collect = (near.length || station !== null) && underLimit(state, hull, part) && hasSpace(part);
     for (let g = 0; g < KINDS; g++) {
       if (!batch.inputs[g]) continue;
       const loaded = part.input![g] + (claims.into.get(part.id)?.[g] ?? 0);
       const want = share[g];
-      borrow(part, g, batchShort(part, claims, g) - want, 590);
+      if (collect) borrow(part, g, batchShort(part, claims, g), want, 590);
       // Half a load is only worth the walk when the next batch needs it.
       if (want <= 0 || (loaded >= batch.inputs[g] && want < Math.min(CARRY, batch.inputs[g]))) continue;
       const from = aboard(g, part);
@@ -282,7 +290,7 @@ export function needsOf(state: State, corp: Corp, hull: Hull, claims: Claims, ma
     const loaded = part.input![STEEL] + (claims.into.get(part.id)?.[STEEL] ?? 0);
     const spare = pool[STEEL] - (fight ? 0 : reserve[STEEL]);
     const want = Math.min(bin - loaded, spare);
-    if (fight) borrow(part, STEEL, Math.min(bin, CARRY) - loaded - Math.max(0, want), 1230);
+    if (fight) borrow(part, STEEL, Math.min(bin, CARRY) - loaded, Math.max(0, want), 1230);
     if (want <= 0 || (bin - loaded < CARRY && loaded > 0)) continue;
     const from = aboard(STEEL, part);
     for (let i = 0; i * CARRY < want && from.length; i++)
