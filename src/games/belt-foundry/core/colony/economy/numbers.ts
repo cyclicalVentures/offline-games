@@ -52,6 +52,8 @@ export const usual = (good: number) => REFERENCE[good];
 
 /** What the colony has on the first tick, besides its money. It gets no more than that but by trade and by its own work. */
 export const OPENING = {
+  /** Settlers who live there from the start. */
+  people: 0,
   homes: 16,
   farms: 4,
   stock: { food: 120, water: 200, steel: 100, wire: 50, polymer: 40, truss: 12, control: 8, cultures: 12 } as Stock,

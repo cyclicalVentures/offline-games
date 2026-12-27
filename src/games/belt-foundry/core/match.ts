@@ -191,7 +191,7 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
       nextNotice: 1,
       mind: human || practice || colony ? null : newMind(),
     })),
-    accounts: [...sides.map((_, seat) => newAccount('corp', isRaider(seat) ? 0 : START_CASH, DEPOT_CAPACITY, stations.map(() => bag()))), ...(colony ? withColony(traderAccounts(markets, MARKET.stock, MARKET.outside, MARKET.steep)) : traderAccounts(markets))],
+    accounts: [...sides.map((_, seat) => newAccount('corp', isRaider(seat) ? 0 : START_CASH, DEPOT_CAPACITY, stations.map(() => bag()))), ...(colony ? withColony(traderAccounts(markets, MARKET)) : traderAccounts(markets))],
     hulls: [],
     rocks,
     piles: [],

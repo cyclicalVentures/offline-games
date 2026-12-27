@@ -17,6 +17,8 @@ interface MakerMemory {
    * Only in colony matches.
    */
   steep?: Record<number, number>;
+  /** How far its price for something made goes up with what the ingredients have come to cost, from 0 to 1. Only in colony matches. */
+  follows?: number;
 }
 interface QuantMemory {
   /** Slow average of public trade prices. */
@@ -40,22 +42,34 @@ export const shareOf = (n: number, good: number, station: number, stations: numb
 const split = (all: Bag, stations: number): Bag[] =>
   Array.from({ length: stations }, (_, station) => all.map((n, good) => shareOf(n, good, station, stations)));
 
-/**
- * `more` is what the makers have together besides what they always have, and `outside` the money of outside buyers. For `steep`
- * see `MakerMemory`.
- */
-export function traderAccounts(stations = 1, more: Stock = {}, outside = 0, steep?: Stock): Account[] {
+/** What is different at the exchanges of a colony match. */
+export interface MarketRules {
+  /** Besides what the makers always have, all of them together. */
+  stock: Stock;
+  /** Money of the outside buyers. */
+  outside: number;
+  /** See `MakerMemory`. */
+  steep: Stock;
+  follows: number;
+  /** Units that the makers would like to have on top of what they begin with, all of them together. They pay for them with their own money. */
+  wants: Stock;
+}
+export function traderAccounts(stations = 1, { stock: more = {}, outside = 0, steep, follows = 0, wants = {} }: Partial<MarketRules> = {}): Account[] {
   const makers = MAKERS.map(({ name, cash, capacity, stock, spread }, i) => {
     const extra = bag(more).map((n, good) => shareOf(n, good, i, MAKERS.length));
     const goods = pour(bag(stock), extra);
+    // Only a maker that deals in a good wants more of it.
+    const dealers = (good: number) => MAKERS.filter((m) => bag(m.stock)[good]);
+    const wanted = bag(wants).map((n, good) => (bag(stock)[good] ? shareOf(n, good, dealers(good).findIndex((m) => m.name === name), dealers(good).length) : 0));
     // As much room for these as it has for the others: twice what it wants to have.
-    const account = newAccount('maker', cash, capacity + 2 * total(extra), split(goods, stations));
+    const account = newAccount('maker', cash, capacity + 2 * total(extra) + 2 * total(wanted), split(goods, stations));
     const memory: MakerMemory = {
       anchor: [...reference],
-      target: [...goods],
+      target: pour([...goods], wanted),
       seen: GOODS.map(() => 0),
       spread,
     };
+    if (follows) memory.follows = follows;
     if (steep) memory.steep = Object.fromEntries(Object.entries(steep).map(([g, k]) => [indexOf[g as Good], k]));
     account.memory = memory;
     return { ...account, name };
@@ -93,6 +107,24 @@ export const marginal = (anchor: number, target: number, held: number, steep = 0
   anchor * clamp(exponential((steep * (target - held)) / Math.max(target, 2)), 0.5, Math.max(2, exponential(steep)));
 
 /**
+ * What a good is worth to a maker before it looks at its stock. Nobody trades much in parts, so without `follows` their price stays where
+ * it was when what goes into them costs twice as much, and whoever makes them loses money on each one.
+ */
+export function worth(memory: MakerMemory, good: number): number {
+  const anchor = memory.anchor[good];
+  const recipe = BATCHES[good];
+  if (!memory.follows || !recipe || memory.steep?.[good]) return anchor;
+  let now = 0,
+    usual = 0;
+  recipe.inputs.forEach((k, i) => {
+    if (!k) return;
+    now += k * worth(memory, i);
+    usual += k * reference[i];
+  });
+  return Math.max(anchor, Math.round(anchor + ((reference[good] * now) / usual - anchor) * memory.follows));
+}
+
+/**
  * One price per unit, so buying several units and selling them straight back
  * always costs money. Every quote is a real order with cash or stock behind it.
  */
@@ -105,9 +137,10 @@ export function ladder(
 ): [price: number, qty: number][] {
   const step = priceStep(good);
   const levels: [number, number][] = [];
+  const value = worth(memory, good);
   for (let i = 1; i <= most; i++) {
     const at = marginal(
-      memory.anchor[good],
+      value,
       memory.target[good],
       side === 'sell' ? held - i + 0.5 : held + i - 0.5,
       memory.steep?.[good],

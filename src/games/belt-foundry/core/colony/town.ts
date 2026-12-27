@@ -24,7 +24,7 @@ export function startTown(state: State, account: Account, index: number): Town {
     account: index,
     homes: OPENING.homes,
     farms: OPENING.farms,
-    people: 0,
+    people: OPENING.people,
     strength: WHOLE,
     owed: { food: 0, water: 0, grown: 0, farmWater: 0 },
     felt: { food: [0, 0], water: [0, 0] },
