@@ -17,7 +17,7 @@ import {
   type Stock,
   type View,
 } from '../../../shared';
-import { GROWTH, MOVED, SECOND_GUN, type Step } from './growth';
+import { GROWTH, MOVED, SECOND_GUN, put, type Step } from './growth';
 import { GUARD, STEEL, wantsGuard } from './guard';
 import { AMMO, armed, inTheOpen, type War } from './war';
 
@@ -170,8 +170,13 @@ export function survey(view: View, mind: Mind): Survey | null {
     return RAW.every((g) => !needs[g] || known(view, mind, g) >= raw[g]!);
   };
   const plan = wary && affordable(bomOf('cannon', view.project)) ? [...GROWTH.slice(0, first), SECOND_GUN, ...GROWTH.slice(first)] : GROWTH;
+  // A saved rival can receive today's relief ship. Its stern hold covers the old
+  // shield position and its airlock opens into the old second gun position.
+  const relief = there.has('smallStorage -7 -1') || there.has('airlock 0 2') || there.has('thruster 1 1') || there.has('corridor 0 1');
   const steps = plan.flatMap((step) => {
-    const modules = step.modules
+    const places = relief && step === SECOND_GUN ? [put('cannon', -7, 4, 2)]
+      : relief && step.name === 'a shield' ? [put('shield', -6, 5)] : step.modules;
+    const modules = places
       .map((m): Placed => (m.type === 'storage' ? { ...m, type: 'smallStorage' } : m))
       .filter((m) => !there.has(`${m.type} ${m.x} ${m.y}`));
     if (!modules.length) return [];
