@@ -25,6 +25,18 @@ function rockAhead(scene: Scene, radius: number, share: number, far = 30, seed =
 const cells = (rock: Rock) => rock.rows.reduce((n, row) => n + row.replace(/\./g, '').length, 0);
 
 describe('mining', () => {
+  it('brakes at drill range without pushing a stationary asteroid away', () => {
+    const scene = new Scene();
+    const { hull, rock } = rockAhead(scene, 8, 0.9, 65);
+    scene.strip(hull);
+    const before = cells(rock);
+    scene.ok({ type: 'mine', ship: hull.id, rock: rock.id, queue: false });
+    scene.until(() => cells(rock) < before - 3, 1200);
+    expect(hull.touched).toBeNull();
+    expect([rock.vx, rock.vy, rock.spin]).toEqual([0, 0, 0]);
+    expect(Math.hypot(hull.vx, hull.vy)).toBeLessThan(CELL / 10);
+  });
+
   it('cuts the nearest cells first, wastes plain rock and brings the ore in through an airlock', () => {
     const scene = new Scene();
     const { hull, rock } = rockAhead(scene, 5, 0.4);

@@ -60,6 +60,8 @@ const SPOTS = 24;
 const SPARE = { pick: 3 * CELL, stop: 1.5 * CELL, keep: 0.5 * CELL };
 /** Turning right round takes a ship about as long as flying this far. */
 const ABOUT = 40 * CELL;
+/** Fraction of a braking flip before the engines can first push across the track. */
+const BROADSIDE_AT = 0.4;
 
 export const running = (part: Part) => working(part) && part.energy > 0;
 
@@ -576,7 +578,7 @@ function follow(state: State, hull: Hull, point: Waypoint, handling: Handling): 
     const turn = turnTime(TURN / 2, handling.turn);
     if (
       ways.length === 1 && main.push && speed > topSpeed(main.push) / 2 &&
-      distance(bend.x, bend.y, now.x, now.y) < glide(speed, turn * 0.4).far &&
+      distance(bend.x, bend.y, now.x, now.y) < glide(speed, turn * BROADSIDE_AT).far &&
       (goal.x - now.x) * hull.vx + (goal.y - now.y) * hull.vy > 0.97 * far * speed
     ) {
       if (!point.course?.braking) point.course = { x: goal.x, y: goal.y, vx: Math.round(hull.vx), vy: Math.round(hull.vy), to: wrapHeading(hull.heading), go: main.off, end: main.off, braking: true };
@@ -1202,7 +1204,21 @@ function findWay(state: State, hull: Hull, point: Waypoint, now: Cell, goal: Cel
   const { quasar } = state.world;
   const round = quasar && { x: quasar.x, y: quasar.y, r: quasar.reach + planOf(hull).radius };
   const avoid = round && [now, goal].every((p) => distance(p.x, p.y, round.x, round.y) > round.r) ? [round] : [];
-  const find = (margin: number, before?: Cell[]) => wayAround(now, goal, [...solids(state, hull, margin), ...avoid], state.world.reach ?? state.world.radius, before, point.kind === 'depot' && distance(now.x, now.y, goal.x, goal.y) > 1000 * CELL);
+  const broad = point.kind === 'depot' && distance(now.x, now.y, goal.x, goal.y) > 1000 * CELL;
+  let approach = 0;
+  // On the long crossing the ship can reach the belt at cruising speed.
+  // A ship that must flip to brake coasts straight until its jets point
+  // across the track. Put the last bend where it can actually take it.
+  if (broad && state.colony) {
+    const h = handlingNow(hull);
+    const { ways } = cleanOf(hull, h);
+    if (ways.length === 1 && ways[0].push && h.turn) {
+      const top = topSpeed(ways[0].push);
+      const flip = turnTime(TURN / 2, h.turn);
+      approach = flipDown(top, 0, ways[0].push * CARE, flip).far - glide(top, flip * BROADSIDE_AT).far;
+    }
+  }
+  const find = (margin: number, before?: Cell[]) => wayAround(now, goal, [...solids(state, hull, margin), ...avoid], state.world.reach ?? state.world.radius, before, broad, approach);
   const long = (way: Cell[]) => lengthOf([now, ...way]);
   const wide = find(MARGINS[0], point.tight ? undefined : point.way);
   let way = wide;

@@ -30,6 +30,7 @@ import { planOf } from '../../src/games/belt-foundry/core/hull';
 import { newMatch, upgrade } from '../../src/games/belt-foundry/core/match';
 import { openOlder } from '../../src/games/belt-foundry/core/older';
 import { perform } from '../../src/games/belt-foundry/core/orders';
+import { countPosts } from '../../src/games/belt-foundry/core/staff';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { LOPSIDED, SHIPS, still } from './flight-lab';
@@ -164,6 +165,26 @@ describe('a thruster', () => {
     runFlight(state);
     expect([engine.push, engine.swing]).toEqual([0, 0]);
     expect([hull.vx, hull.vy, hull.spin]).toEqual([vx, vy, spin]);
+  });
+  it('uses only the paid fraction of a staffed wheel, with no jets for a turn on the spot', () => {
+    const { state, hull } = still('starter');
+    for (let i = 0; i < 100; i++) step(state);
+    const { commands: [command], thrusters } = planOf(hull);
+    const { inertia } = handlingNow(hull);
+    const wheel = def(command.type);
+    command.energy = 1;
+    command.drain = 1 - wheel.energy!.use / (2 * TICK_RATE);
+    hull.spin = TURN / 12;
+    const before = hull.spin;
+    runFlight(state);
+    const possible = (wheel.gyro! * TURN) / (2 * Math.PI * inertia * TICK_RATE);
+    expect(before - hull.spin).toBeCloseTo(possible / 2, 8);
+    expect(thrusters.every((p) => !p.push && !p.swing)).toBe(true);
+    for (const bot of state.corps[0].bots) bot.job = null;
+    countPosts(state);
+    const after = hull.spin;
+    runFlight(state);
+    expect(hull.spin).toBe(after);
   });
 });
 

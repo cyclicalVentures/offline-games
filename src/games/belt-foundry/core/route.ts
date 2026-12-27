@@ -62,6 +62,7 @@ export function wayAround(
   edge: number,
   before: readonly Cell[] = [],
   broad = false,
+  approach = 0,
 ): Cell[] | null {
   const solid = rounds.map(({ x, y, r }) => ({
     x,
@@ -96,10 +97,13 @@ export function wayAround(
     const far = Math.sqrt(dx * dx + dy * dy);
     const first = distance(start.x, start.y, way[1].x, way[1].y);
     const last = distance(goal.x, goal.y, way.at(-2)!.x, way.at(-2)!.y);
-    const along = Math.min(far / 2, far - Math.max(first, last) + 100 * CELL);
+    // On arrival, keep both the coast and the leg after the turn clear.
+    // A shorter final leg may need a steeper angle for the same clearance.
+    const arriving = first > last && approach > 0;
+    const along = Math.min(far / 2, arriving ? approach : far - Math.max(first, last) + 100 * CELL);
     const clear = solid.map((o) => ({ ...o, r: Math.min(o.r + 5 * CELL, distance(o.x, o.y, start.x, start.y) - 1, distance(o.x, o.y, goal.x, goal.y) - 1) }));
     const here = first < last ? along : far - along;
-    for (let i = 1; i <= 12; i++) {
+    for (let i = 1; i <= (arriving ? 24 : 12); i++) {
       for (const side of [1, -1]) {
         const cross = side * i * 0.02 * along;
         const bend = { x: start.x + (dx * here - dy * cross) / far, y: start.y + (dy * here + dx * cross) / far };
