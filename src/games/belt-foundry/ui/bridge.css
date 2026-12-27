@@ -511,8 +511,9 @@
 .bf .materials :is(td, th):first-child {
   text-align: left;
 }
-.bf .console .sheet .number-grid {
-  flex: none;
+.bf .stage[inert] dialog[open],
+.bf .stage[inert] dialog[open]::backdrop {
+  display: none;
 }
 @media (hover: hover) {
   .bf .console button:enabled:hover {

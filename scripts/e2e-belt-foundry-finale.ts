@@ -104,6 +104,11 @@ async function read(p: Page, who: string) {
     assert.match(await text('fights'), /Damage to rivals[^]*Ships lost/);
     assert.match(await text('ships'), /Farsight[^]*3 of 3 warp rooms/);
     assert.match(await page.locator('.scroll').innerText(), /Lantern[^]*Lost at/);
+    await page.locator('.gone button').filter({ hasText: 'Lantern' }).first().tap();
+    assert.match(await p.locator('.final-ship').innerText(), /Lantern[^]*Lost at/);
+    await tap(p, 'shipIn');
+    await picture(p, who + '-lost-ship');
+    await tap(p, 'shipBack');
     good('goods, trades, fights and ships are readable, with the ship that fell');
   }
   // Held upright there is the sign to turn it, and then it is where it was.
@@ -132,6 +137,10 @@ async function again(p: Page, who: string, before: Read) {
   await page.waitFor({ timeout: 20000 });
   assert.equal(await page.locator('h2').innerText(), before.title);
   assert.equal(await page.locator('.scroll').innerText(), before.overview);
+  await page.locator('button.hull').first().tap();
+  await tap(p, 'shipIn');
+  await picture(p, who + '-reopened');
+  await tap(p, 'shipBack');
   console.log(`  ✓ ${who}: opened again from the saved matches it shows the same`);
   await leave(p);
 }

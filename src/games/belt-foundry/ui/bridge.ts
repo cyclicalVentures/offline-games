@@ -1,3 +1,4 @@
+import { visibleName } from './identity';
 import { depotAt, stationName, stationNear, stops } from './station';
 import {
   CELL,
@@ -73,6 +74,7 @@ import { Lesson, firingSpot, nextBatch } from './lesson';
 import { ColonyLesson } from './expedition/lesson';
 import { displayTime, contents, words, instruments, shortName } from './presentation';
 import { attackWarning, keepBlueprint, recoverDrafts } from './attack';
+import { checkoutPanel, purchase, purchaseButton, review, type Checkout } from './procurement';
 import { siteBill } from './parts';
 import { nearbySite, type Kind } from './plan';
 import { Stores } from './stores';
@@ -98,6 +100,12 @@ export class Bridge {
   private editor?: Editor;
   private positioning = false;
   private market = new Exchange();
+  private cart?: Checkout;
+  private lastPurchase = -1;
+  // A guest receipt can precede the projection showing the purchased stock.
+  private get buying() {
+    return this.busy || this.view.tick <= this.lastPurchase;
+  }
   private valuation = new Liquidation();
   private refreshPad?: () => void;
   /** The selected Resources page above the map or builder. */
@@ -319,7 +327,7 @@ export class Bridge {
     window.addEventListener(
       'keydown',
       (e) => {
-        if (e.target instanceof HTMLInputElement && e.target.readOnly && e.target.dataset.do &&
+        if (!e.altKey && !e.ctrlKey && !e.metaKey && e.target instanceof HTMLInputElement && e.target.readOnly && e.target.dataset.do &&
           (e.key === ' ' || e.key === 'Enter' || /^[0-9]$/.test(e.key))) {
           e.preventDefault();
           this.run(e.target.dataset.do);
@@ -505,7 +513,10 @@ export class Bridge {
       this.page = 'overall';
       this.ended = true;
     } else if (!v.result && this.ended) {
-      this.query<HTMLDialogElement>('.final-ship')?.close();
+      const preview = this.query<HTMLDialogElement>('.final-ship');
+      preview?.close();
+      preview?.remove();
+      this.query('.outcome').replaceChildren();
       // Only a new host view can reopen the map after an extension.
       this.ended = false;
       this.page = '';
@@ -697,7 +708,7 @@ export class Bridge {
     if (!order) return this.toast(problem);
     if (module === undefined) {
       this.approach(target);
-      return this.toast('Now tap a room.');
+      return this.toast(visibleName(v, target) + ' · Now tap a room.');
     }
     const mark = { ship: target, module };
     const { type } = t.modules[module];
@@ -709,7 +720,7 @@ export class Bridge {
     const settle = (note: string) => {
       if (this.signal.aborted) return;
       if (this.marking === mark) this.marking = undefined;
-      this.toast(note === 'Order confirmed' ? [`Attacking ${t.name}`, MODULES[type].name, warning].filter(Boolean).join(' · ') : note);
+      this.toast(note === 'Order confirmed' ? [`Attacking ${contact.visible(this.view, this.id) ? visibleName(this.view, target) : 'target'}`, MODULES[type].name, warning].filter(Boolean).join(' · ') : note);
       this.refresh();
     };
     // Like a course, this does not wait for earlier orders. In a fight the newest one counts.
@@ -905,7 +916,33 @@ export class Bridge {
       else if (e.kind === 'refit' && (this.mission || this.state.follow)) this.choose(this.id);
     });
   }
+  private async buyParts(cart: Checkout) {
+    if (cart.results || this.buying || this.session.pause) return;
+    this.sending = true;
+    try {
+      const task = purchase(cart, () => {
+        const { view, pause } = this.session;
+        return !this.signal.aborted && !pause && this.panel === 'buyMissing' && this.cart === cart &&
+          this.id === cart.ship && this.editor?.plan === cart.draft && view?.ships[cart.ship]?.own && !view.result
+          ? view : undefined;
+      }, async command => {
+        const receipt = await this.session.send(command);
+        if (receipt.ok) this.lastPurchase = receipt.tick;
+        return receipt;
+      });
+      this.render();
+      await task;
+    } finally {
+      this.sending = false;
+      if (!this.signal.aborted) this.refresh();
+    }
+  }
   private closePanel() {
+    if (this.panel === 'buyMissing') {
+      this.cart = undefined;
+      this.panel = this.editor ? 'materials' : 'construction';
+      return;
+    }
     this.panel = this.panel === 'filter' ? 'module' : '';
     if (!this.panel) this.original?.focus({ preventScroll: true });
   }
@@ -1206,6 +1243,13 @@ export class Bridge {
       this.sure({ title: 'Concede this race?', yes: 'Concede' }, () => send({ type: 'concede' }));
     } else if (key === 'draw') send({ type: 'offerDraw', on: !v.corps[v.seat].offersDraw });
     else if (key === 'expandDepot') send({ type: 'expandDepot', station: this.payer });
+    else if (key === 'buyMissing' || key === 'pickupParts') {
+      if (s && !this.buying && !v.practice && !v.result && ['construction', 'materials', 'buyMissing'].includes(this.panel)) {
+        const station = key === 'pickupParts' ? +arg : this.panel === 'buyMissing' ? this.cart?.station : undefined;
+        this.cart = review(v, ship, e?.plan, station);
+        this.panel = 'buyMissing';
+      }
+    } else if (key === 'confirmParts' && this.panel === 'buyMissing' && this.cart) void this.buyParts(this.cart);
     else if (key === 'short') this.enterMarket(arg as Good, 'ticket', +n);
     else if (key === 'bulk' && s && !e && +arg < exchanges(v.map)) {
       this.bulk = new Unload(+arg);
@@ -1413,7 +1457,11 @@ export class Bridge {
           break;
         case 'attack': {
           const order = this.contact?.review(v, ship).order;
-          if (order) send(order, done);
+          const focus = this.contact;
+          if (order && focus) send(order, () => {
+            done();
+            if (focus.visible(this.view, this.id)) this.toast('Attacking ' + visibleName(this.view, focus.target));
+          });
           break;
         }
         case 'collect':
@@ -1642,6 +1690,9 @@ export class Bridge {
       };
     }
     switch (this.panel) {
+      case 'buyMissing':
+        if (this.cart) return checkoutPanel(v, this.cart, this.buying);
+        break;
       case 'partInfo':
       case 'materials':
         if (this.editor) {
@@ -1649,7 +1700,7 @@ export class Bridge {
           return {
             title: t ? MODULES[t].name : 'Construction parts',
             body: this.editor.panel(t, this.selectedInfo),
-            foot: t ? this.editor.chooseButton(t) : undefined,
+            foot: t ? this.editor.chooseButton(t) : purchaseButton(v, id, this.buying, this.editor.plan),
             wide: true,
           };
         }
@@ -1729,6 +1780,7 @@ export class Bridge {
           )
           .join('')}`,
           foot:
+            purchaseButton(v, id, this.buying) +
             button('build', Object.keys(s.ghosts).length ? 'Edit plan' : 'Build', 'build') +
             (Object.keys(s.ghosts).length || Object.values(s.modules).some((m) => m.leaving || m.moveTo)
               ? button('cancelRefit', 'Cancel pending changes', undefined, 'danger')
@@ -1787,7 +1839,7 @@ export class Bridge {
           title: 'Flight orders',
           body: `
         ${warned(...s.route)}
-        ${s.route.map((w, i) => `<div class="row">${i + 1}. ${words(w.kind)}<small>${cells(distance(s, w))} · ${displayTime(w.eta)}</small></div>`).join('') || '<p>No waypoints.</p>'}
+        ${s.route.map((w, i) => `<div class="row">${i + 1}. ${words(w.kind)}${w.kind === 'attack' && w.target !== null && v.ships[w.target] ? ' · ' + esc(visibleName(v, w.target)!) : ''}<small>${cells(distance(s, w))} · ${displayTime(w.eta)}</small></div>`).join('') || '<p>No waypoints.</p>'}
         ${s.route.length ? button('pop', 'Remove last', 'undo') : ''}
         ${stances(s)}`,
           foot: button('move', 'Move', 'move', 'go', !ready(s)) + stop + queue,

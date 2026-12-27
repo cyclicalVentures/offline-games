@@ -64,7 +64,7 @@ try {
   await key('collect');
   await key('systems');
   await p
-    .getByRole('button', { name: /Storage room/ })
+    .getByRole('button', { name: /storage room/i })
     .first()
     .tap();
   await snap('contract-storage');

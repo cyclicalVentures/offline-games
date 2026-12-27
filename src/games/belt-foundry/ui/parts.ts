@@ -115,9 +115,9 @@ const legend = (view: View, ship: number) =>
   `<p>Available is the share in bot range. Owned includes it and free goods elsewhere. Missing is what you still have to mine, make or buy.</p><small>Local sources · ${esc(reachText(view, ship))}</small>`;
 const outOfReach = (stock: Stock, { near, all }: Funds) => materials(stock, near, all).some((r) => r.available < r.needed);
 
-export function bill(view: View, ship: number, stock: Stock, funds = fundsOf(view, ship)) {
+export function bill(view: View, ship: number, stock: Stock, funds = fundsOf(view, ship), single = true) {
   if (!materials(stock, funds.near, funds.all).length) return '<p>No additional parts needed.</p>';
-  return `${shopping(view, stock, funds)}
+  return `${shopping(view, stock, funds, single && !view.practice)}
     ${outOfReach(stock, funds) ? '<p>Bring materials within bot range. Each room goes online as soon as all its parts arrive and its systems are ready.</p>' : ''}
     ${legend(view, ship)}`;
 }
@@ -145,14 +145,12 @@ const roomsOf = ({ rooms }: Launch) => {
 export function launchBill(view: View, ship: number, core: Launch | null, whole: Stock, funds: Funds) {
   const mine = fundsOf(view, ship);
   const ready = core && !outOfReach(core.cost, mine);
-  // One set of buttons at a time. The core comes first, and the whole ship includes it.
-  const buys = core && lacking(core.cost, mine).missing.length > 0;
   return `<h3 class="row" data-part="core"><span>To place it</span><span class="${ready ? 'mint' : 'gold'}">${ready ? 'Ready' : 'Not yet'}</span></h3>
     <p>${core ? `The core: ${roomsOf(core)}. Its parts must be in reach of bots. Placing the ship sets them aside.` : REASONS.coreApart}</p>
-    ${core ? shopping(view, core.cost, mine) : ''}
+    ${core ? shopping(view, core.cost, mine, false) : ''}
     <h3 data-part="whole">The whole ship</h3>
     <p>The core is included. The rest can come later, and bots build it room by room.</p>
-    ${shopping(view, whole, funds, !buys && !view.practice)}
+    ${shopping(view, whole, funds, false)}
     ${legend(view, ship)}`;
 }
 /** The same outside of a match. */
@@ -194,13 +192,13 @@ export function siteBill(view: View, ship: number, s: OwnShipView) {
   const later = billFor(rest);
   for (const m of repairs) addStock(later, repairBill(m));
   const progress = deliveries(rest, repairs.map((m) => m.repairing ?? {}));
-  const details = bill(view, ship, later, funds);
+  const details = bill(view, ship, later, funds, false);
   const note = rooms.length ? '<small>Bots finish connected rooms automatically. Needed excludes deliveries and parts set aside.</small>' : '';
   if (!core.length) return details + progress + note;
   const short = billFor(core);
   return `<h3 class="row" data-part="core"><span>Core</span><span class="gold">${core.length} room${core.length === 1 ? '' : 's'} to go</span></h3>
     <p>The ship works as soon as the core is done.${units(short) ? '' : ' All its parts are set aside.'}</p>
-    ${units(short) ? shopping(view, short, shares(core.map((g) => g.supply)) ?? fundsOf(view, ship)) : ''}
+    ${units(short) ? shopping(view, short, shares(core.map((g) => g.supply)) ?? fundsOf(view, ship), false) : ''}
     ${deliveries(core)}
     <h3 data-part="rest">The rest</h3>
     ${details}${progress}${note}`;

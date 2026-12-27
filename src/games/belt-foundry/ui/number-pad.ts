@@ -36,7 +36,7 @@ export function numberPad(input: HTMLInputElement, maximum?: number) {
     button('digit:' + digit, label, undefined, '', disabled);
   function draw() {
     const presets = entry.decimal ? '' : [10, 50, 100].map(n => key(String(n), String(n), n > entry.ceiling)).join('');
-    paint(modal, `<header><b>${esc(title)}</b><output aria-live="polite">${entry.digits || '—'}</output>${tool('dismissDigits', 'Cancel', 'close', 'plain')}</header>
+    paint(modal, `<header><b>${esc(title)}</b><output aria-live="polite" tabindex="-1">${entry.digits || '—'}</output>${tool('dismissDigits', 'Cancel', 'close', 'plain')}</header>
       <div class="number-grid">
         ${['7', '8', '9'].map(n => key(n)).join('')}${key('back', 'Backspace')}
         ${['4', '5', '6'].map(n => key(n)).join('')}${key('clear', 'Clear')}
@@ -70,8 +70,12 @@ export function numberPad(input: HTMLInputElement, maximum?: number) {
     e.stopPropagation();
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const digit = e.key === 'Backspace' ? 'back' : e.key === 'Delete' ? 'clear' : e.key;
+    if (e.key === 'Enter' && e.target instanceof HTMLButtonElement && e.target.matches(':focus-visible')) return;
     if (e.key === 'Enter' && !e.repeat) act('acceptDigits');
-    else if (/^(\d|\.|back|clear)$/.test(digit)) act('digit:' + digit);
+    else if (/^(\d|\.|back|clear)$/.test(digit)) {
+      act('digit:' + digit);
+      modal.querySelector('output')!.focus({ preventScroll: true });
+    }
     else return;
     e.preventDefault();
   };
@@ -79,6 +83,7 @@ export function numberPad(input: HTMLInputElement, maximum?: number) {
   input.closest('.console')!.append(modal);
   draw();
   modal.showModal();
+  modal.querySelector('output')!.focus({ preventScroll: true });
   return () => {
     if (!input.isConnected || !input.getClientRects().length) modal.close();
     else if (modal.open) draw();

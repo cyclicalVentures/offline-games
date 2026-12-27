@@ -24,7 +24,7 @@ export function guide(v: View): SheetData {
         <li><b>Carry passengers</b> from a depot. The colony pays for each live arrival.</li>
       </ul>
       <details><summary>Taking passengers</summary>
-        <p>Check fares from anywhere in Resources → Transfer. Choose Colony as the destination, then tap Colony. The target grows by 3 settlers per minute after minute 10.</p>
+        <p>Check fares from anywhere in Resources → Colony. The target grows by 3 settlers per minute after minute 10.</p>
         <p>Fit a cabin with a path to an airlock. At a depot, open Transfer and choose Passengers. Bring oxygen, water and food. A bathroom protects health and recreation helps happiness.</p>
         <p>Tap the colony, then Approach. Choose passengers to deliver. Health earns up to the current base fare and happiness adds up to half again.</p>
       </details>

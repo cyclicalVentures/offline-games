@@ -583,7 +583,7 @@ export class Editor {
     return (
       (t ? facts(t, true, this.mode) : about) +
       (view
-        ? bill(view, this.id, data, funds) +
+        ? bill(view, this.id, data, funds, !!t) +
           (!t && this.ship ? deliveries(plan.pieces.flatMap((p) => p.id !== undefined && this.ship!.ghosts[p.id] ? [this.ship!.ghosts[p.id]] : [])) : '') +
           (!t && plan.touched ? '<p>Apply once to commit this draft. Bots finish connected rooms as supplies arrive.</p>' : '') +
           (t && plan.change.add.length ? '<p>The rooms you already put on the grid are taken off first.</p>' : '')
