@@ -50,22 +50,18 @@ export interface MarketRules {
   outside: number;
   /** See `MakerMemory`. */
   steep: Stock;
+  /** See `MakerMemory`. */
   follows: number;
-  /** Units that the makers would like to have on top of what they begin with, all of them together. They pay for them with their own money. */
-  wants: Stock;
 }
-export function traderAccounts(stations = 1, { stock: more = {}, outside = 0, steep, follows = 0, wants = {} }: Partial<MarketRules> = {}): Account[] {
+export function traderAccounts(stations = 1, { stock: more = {}, outside = 0, steep, follows = 0 }: Partial<MarketRules> = {}): Account[] {
   const makers = MAKERS.map(({ name, cash, capacity, stock, spread }, i) => {
     const extra = bag(more).map((n, good) => shareOf(n, good, i, MAKERS.length));
     const goods = pour(bag(stock), extra);
-    // Only a maker that deals in a good wants more of it.
-    const dealers = (good: number) => MAKERS.filter((m) => bag(m.stock)[good]);
-    const wanted = bag(wants).map((n, good) => (bag(stock)[good] ? shareOf(n, good, dealers(good).findIndex((m) => m.name === name), dealers(good).length) : 0));
     // As much room for these as it has for the others: twice what it wants to have.
-    const account = newAccount('maker', cash, capacity + 2 * total(extra) + 2 * total(wanted), split(goods, stations));
+    const account = newAccount('maker', cash, capacity + 2 * total(extra), split(goods, stations));
     const memory: MakerMemory = {
       anchor: [...reference],
-      target: pour([...goods], wanted),
+      target: [...goods],
       seen: GOODS.map(() => 0),
       spread,
     };

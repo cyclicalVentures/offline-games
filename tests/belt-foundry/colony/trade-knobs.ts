@@ -11,8 +11,6 @@ const PARTS: readonly Good[] = ['control', 'truss', 'motor', 'exchanger', 'batte
 export const KNOBS: Record<string, (value: number) => void> = {
   /** How far makers follow the cost of ingredients, from 0 to 1. */
   follows: (n) => void (MARKET.follows = n),
-  /** Units of each part that the makers want on top of what they have. */
-  wants: (n) => void (MARKET.wants = Object.fromEntries(PARTS.map((good) => [good, n]))),
   /** Units of each part that the makers have on top of what they always have. */
   deep: (n) => Object.assign(MARKET.stock, Object.fromEntries(PARTS.map((good) => [good, n]))),
   /** Settlers who live in the colony from the start. */

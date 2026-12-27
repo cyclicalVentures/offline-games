@@ -1,5 +1,5 @@
 /**
- * node --import tsx tests/belt-foundry/colony/trade-roles.ts role=sitter|miner|refiner|smelter|works|freighter|express seed=1 minutes=50 rivals=3
+ * node --import tsx tests/belt-foundry/colony/trade-roles.ts role=sitter|miner|refiner|smelter|works|parts|plain|freighter|express seed=1 minutes=50 rivals=3
  *
  * How a company does that earns its money in one way only. It begins like everybody: the usual first ship, its cargo and 600 credits.
  * Nothing is given to it. It buys the parts of every room, its bots carry them and everything else, and the other companies are the
@@ -9,7 +9,9 @@
  * - `miner`     digs and sells ore.
  * - `refiner`   digs, makes parts out of the ore aboard, and sells those.
  * - `smelter`   lies at an exchange, buys ore and sells what a Fabricator I makes of it.
- * - `works`     the same, and goes on to Fabricators II.
+ * - `works`     the same, and goes on to Fabricators II when it can well afford one. Often it never can, and then it is a smelter.
+ * - `parts`     buys a Fabricator II as soon as it can at all, and `plain` is the same company with its first two machines and never more.
+ *               The two together show whether a Fabricator II pays for itself.
  * - `freighter` buys at the exchanges what the colony wants, and brings home what it sells.
  * - `express`   carries people, four at a time.
  *
@@ -439,6 +441,8 @@ function recipes(list: readonly FabGood[]) {
   }
   return busy;
 }
+/** Money it keeps when it buys a Fab II. The parts role buys one as soon as it can, so that it is really one that makes parts. */
+const EARLY = role === 'parts' ? 250_00 : 700_00;
 /** Lies at an exchange, buys what its fabricators need and sells what they make. */
 function make(list: readonly FabGood[], plan: ModuleType[][]) {
   visit(base);
@@ -524,7 +528,7 @@ function make(list: readonly FabGood[], plan: ModuleType[][]) {
     }
     const [grow] = plan;
     // A dear machine is no use without the money to work with it.
-    if (grow && buying && state.tick < ends - 12 * 600 && build(grow, longer, grow.includes('fab2') ? 700_00 : 200_00)) plan.shift();
+    if (grow && buying && state.tick < ends - 12 * 600 && build(grow, longer, grow.includes('fab2') ? EARLY : 200_00)) plan.shift();
     if (state.tick > LAST.all) {
       for (const good of GOODS) canceled(good);
       if (!carrying('out')) unload();
@@ -679,6 +683,8 @@ const ROLES: Record<string, () => void> = {
   refiner: () => dig(true),
   smelter: () => make(BASIC, [['fab1', 'fab1'], ['fab1'], ['smallStorage', 'fab1'], ['fab1']]),
   works: () => make(PARTS, [['fab1', 'fab1'], ['fab2'], ['smallStorage'], ['fab2'], ['fab1']]),
+  parts: () => make(PARTS, [['fab1', 'fab1'], ['fab2'], ['smallStorage']]),
+  plain: () => make(BASIC, [['fab1', 'fab1']]),
   freighter: () => haul(0, [['smallStorage'], ['smallStorage'], ['largeStorage'], ['largeStorage']], {}),
   express: () => haul(4, [['cabin', 'oxygen', 'cabin', 'oxygen'], ['smallStorage']], { water: 10, food: 5 }),
 };

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { GOODS, RECIPES, type FabGood, type Good } from '../../../src/games/belt-foundry/shared';
+import { RECIPES, type FabGood, type Good } from '../../../src/games/belt-foundry/shared';
 import { hashOf, problems, tallyProblems } from '../../../src/games/belt-foundry/core/audit';
 import { MARKET } from '../../../src/games/belt-foundry/core/colony/market';
 import { usual } from '../../../src/games/belt-foundry/core/colony/economy/numbers';
@@ -15,12 +15,12 @@ import { g } from './economy-hands';
 vi.setConfig({ testTimeout: 240_000 });
 
 /**
- * What the makers of a colony match do with parts: their price goes along with what the ingredients cost, and they want more of them
- * than they begin with. Everything is real orders with real money behind them.
+ * What the makers of a colony match do with parts: their price goes along with what the ingredients cost. Everything is real orders
+ * with real money behind them.
  */
 const PARTS = ['control', 'truss', 'motor', 'exchanger', 'battery', 'radar', 'powerAssembly'] as const satisfies readonly FabGood[];
-const NOW = { follows: MARKET.follows, wants: MARKET.wants };
-afterEach(() => void Object.assign(MARKET, NOW));
+const { follows: NOW } = MARKET;
+afterEach(() => void (MARKET.follows = NOW));
 
 type Memory = { anchor: number[]; target: number[]; follows?: number };
 const makersOf = (state: State) => state.accounts.filter((a) => a.kind === 'maker');
@@ -87,7 +87,7 @@ it('pays for parts what goes into them, also when that has become dear', () => {
     return Object.fromEntries((['truss', 'motor', 'exchanger'] as const).map((good) => [good, price(state, g[good], 'bids', RECIPES[good].output)!]));
   };
   const before = dear(0),
-    after = dear(NOW.follows);
+    after = dear(NOW);
   // Twice the price of steel is a third to a half more for what is mostly steel.
   for (const good of ['truss', 'motor', 'exchanger']) expect(after[good]).toBeGreaterThan(before[good] * 1.15);
 });
@@ -151,18 +151,12 @@ describe('in a whole match', () => {
     expect(hashOf(copy!)).toBe(hashOf(state));
   });
 
-  it('is what it was before with the two numbers at nothing, and a warp race has neither', () => {
-    Object.assign(MARKET, { follows: 0, wants: {} });
-    for (const maker of makersOf(colonyMatch())) {
-      expect(maker.memory).not.toHaveProperty('follows');
-      const { target } = memoryOf(maker);
-      expect(target).toEqual(GOODS.map((_, good) => maker.stock.reduce((n, here) => n + here[good], 0)));
-    }
-    Object.assign(MARKET, NOW);
+  it('is what it was before with that at 0, and a warp race does not have it', () => {
+    MARKET.follows = 0;
+    for (const maker of makersOf(colonyMatch())) expect(maker.memory).not.toHaveProperty('follows');
+    MARKET.follows = NOW;
+    for (const maker of makersOf(colonyMatch())) expect(memoryOf(maker).follows).toBe(NOW);
     const race = newMatch({ match: 'race', seed: 5, players: [{ name: 'A', human: true }, { name: 'B', human: true }] });
-    for (const maker of makersOf(race)) {
-      expect(maker.memory).not.toHaveProperty('follows');
-      expect(memoryOf(maker).target).toEqual(GOODS.map((_, good) => maker.stock.reduce((n, here) => n + here[good], 0)));
-    }
+    for (const maker of makersOf(race)) expect(maker.memory).not.toHaveProperty('follows');
   });
 });

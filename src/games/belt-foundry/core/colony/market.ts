@@ -20,9 +20,4 @@ export const MARKET: MarketRules = {
    * their usual price while steel and wire cost twice as much, and every part loses money. With 0 it is as it was.
    */
   follows: 1,
-  /**
-   * Makers would like to have more of each part than they begin with, about what one works makes in two minutes. They pay with money
-   * that otherwise lies idle all match. When they have them they want no more. With {} it is as it was.
-   */
-  wants: { control: 30, truss: 30, motor: 30, exchanger: 30, battery: 30, radar: 30, powerAssembly: 30 },
 };
