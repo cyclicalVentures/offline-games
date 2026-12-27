@@ -30,11 +30,12 @@ import {
   isGood,
   targetsOn,
 } from '../shared';
-import { button, clock, esc, fmt, icon, tool } from './icons';
+import { button, esc, fmt, icon, tool } from './icons';
 import { TransferPlan } from './expedition/transfer';
+import { directTrip } from './expedition/offers';
 import { Unload } from './unload';
 import { outside, passengerHud, passengerSheet } from './expedition/passengers';
-import { guide, timeLeft } from './expedition/guide';
+import { deadline, guide } from './expedition/guide';
 import { coverageOn, switchCoverage } from './coverage';
 import { pathsKey, pathsOn, switchPaths } from './paths';
 import { skinFor } from './hull-skin';
@@ -358,6 +359,9 @@ export class Bridge {
     );
     const save = () => this.scene.save(this.id, this.state.follow);
     window.addEventListener('pagehide', save, { signal });
+    if (this.view.colony) document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.alerts.update(this.view, false);
+    }, { signal });
     let frame = 0,
       painted = 0,
       refresh = 0;
@@ -410,7 +414,10 @@ export class Bridge {
     const arrival = replacement(this.view, v);
     const attack = newAttack(this.view, v);
     const taken = arrived(this.view, v);
-    const trade = this.alerts.update(v);
+    const { link, pause } = this.session;
+    const live = !v.colony || (!document.hidden && (link.state === 'connected' || link.state === 'none') &&
+      !['restored', 'disconnected', 'away'].includes(pause?.reason ?? ''));
+    const trade = this.alerts.update(v, live);
     this.view = v;
     // A guest can receive the cancellation receipt before its final order snapshot.
     if (this.replacing !== undefined) {
@@ -490,6 +497,7 @@ export class Bridge {
       this.ended = false;
       this.page = '';
     }
+    this.showDelivery();
     if (this.session.pause && !this.shownPause) {
       this.peeking = false;
       if (this.panel === 'menu') this.panel = '';
@@ -549,11 +557,19 @@ export class Bridge {
       this.render();
     });
   }
+  private showDelivery() {
+    if (!this.view.colony || this.session.pause || document.hidden || this.query('.toast').textContent) return;
+    const delivery = this.alerts.nextDelivery(this.view);
+    if (delivery) this.toast(delivery);
+  }
   private toast(text: string) {
     const t = this.query('.toast');
     clearTimeout(this.dismiss);
     t.textContent = text;
-    this.dismiss = window.setTimeout(() => (t.textContent = ''), 4100);
+    this.dismiss = window.setTimeout(() => {
+      t.textContent = '';
+      this.showDelivery();
+    }, 4100);
   }
   private async send(command: Command, accepted?: (made: Outcome | null) => void) {
     if (this.session.pause) {
@@ -1253,6 +1269,15 @@ export class Bridge {
     else if (key === 'notice') {
       const a = v.feed[+arg];
       if (!a) return;
+      if (a.code === 'delivered' && a.seat !== undefined && v.colony && s) {
+        this.openTransfer('colony', v.colony.station);
+        return;
+      }
+      if (v.colony && a.code === 'contractPosted' && a.good) {
+        this.enterMarket(a.good, 'book');
+        this.market.focus = true;
+        return;
+      }
       if (a.order && a.good) {
         this.enterMarket(a.good, 'orders');
         this.market.focus = true;
@@ -1779,6 +1804,7 @@ export class Bridge {
           return {
             title: stationName(v, station),
             body: `<b>${s.near.station === station ? 'Within bot range' : cells(distance(s, v.map.stations[station])) + ' away'}</b>
+        ${directTrip(v, s, station)}
         <p>${population} people live there, ${healthy} of them fed and housed. Homes have ${homes} beds.</p>${short.length ? `<p>Out of ${esc(short.map((g) => GOOD_INFO[g].name.toLowerCase()).join(', '))}.</p>` : ''}`,
             foot: button('approach', 'Approach', 'move', s.near.station === station ? '' : 'go', !ready(s)) +
               button('transfer:colony', 'Colony', 'trade', s.near.station === station ? 'go' : ''),
@@ -1787,7 +1813,7 @@ export class Bridge {
         return {
           title: stationName(v, station),
           body: `<div class="row"><b>${s.near.station === station ? 'Within bot range' : cells(distance(s, v.map.stations[station])) + ' away'}</b>${market}</div>
-        ${v.colony ? button('transfer:passengers', 'Passengers · ' + (v.colony.waiting[station]?.count ?? 0) + ' waiting', 'people') : ''}
+        ${directTrip(v, s, station)}${v.colony ? button('transfer:passengers', 'Passengers · ' + (v.colony.waiting[station]?.count ?? 0) + ' waiting', 'people') : ''}
         <p>${fmt(usedDepot(d) - d.incoming)}/${fmt(d.capacity)} units${many ? ' at both depots together' : ''} · ${fmt(d.incoming)} incoming</p>${onTheWay(v, station)}${stocks(here.stock)}`,
           // Only what helps from here stands out.
           foot:
@@ -1835,7 +1861,7 @@ export class Bridge {
       <span class="grow"></span>
       ${v.colony && s ? passengerHud(s) : ''}
       ${button('resources', 'Resources', 'cargo', 'plain')}
-      ${v.colony ? button('race', clock(timeLeft(v)), 'clock', timeLeft(v) <= 60 ? 'warn' : 'plain deadline')
+      ${v.colony ? deadline(v)
         : button('race', n + '/3', 'project', this.mission?.points === 'race' ? 'plain shown' : 'plain')}${tool('alerts', count ? count + ' alerts' : 'Alerts', 'bell', count ? 'warn' : 'plain')}
       ${this.busy ? '<span class="link-state" role="img" aria-label="Sending"><i></i></span>' : ''}`;
   }

@@ -7,7 +7,7 @@ import { livingRoom, passengerHud, passengerSheet } from '../src/games/belt-foun
 import { incompatible, supplyPlan } from '../src/games/belt-foundry/ui/expedition/planning';
 import { TransferPlan } from '../src/games/belt-foundry/ui/expedition/transfer';
 import { estimate, passengerEstimate } from '../src/games/belt-foundry/ui/expedition/offers';
-import { guide, timeLeft } from '../src/games/belt-foundry/ui/expedition/guide';
+import { deadline, guide, timeLeft } from '../src/games/belt-foundry/ui/expedition/guide';
 import { headline, outcome } from '../src/games/belt-foundry/ui/outcome';
 import { Stores } from '../src/games/belt-foundry/ui/stores';
 import { orders } from '../src/games/belt-foundry/ui/exchange';
@@ -40,6 +40,31 @@ describe('Colony cash deadline', () => {
     expect(guide(v).body).not.toMatch(/warp/i);
     state.tick = v.colony!.clock.ends - 1;
     expect(timeLeft(viewFor(state, 0))).toBe(1);
+  });
+
+  it.each(MATCH_MINUTES)('warns at 10 and 1 minute and resets after an extension in a %i minute race', (minutes) => {
+    const state = start(minutes);
+    const colony = state.colony!;
+    for (const [seconds, label, tone] of [
+      [601, '10:01', 'plain'], [600, '10:00', 'warn'], [61, '1:01', 'warn'], [60, '1:00', 'danger'],
+    ] as const) {
+      state.tick = colony.clock.ends - ticks(seconds);
+      for (const seat of [0, 1]) {
+        const html = deadline(viewFor(state, seat));
+        expect(html).toContain(`class="${tone} deadline"`);
+        expect(html).toContain(`aria-label="${label}"`);
+        expect(html).toContain(`<span>${label}</span>`);
+      }
+    }
+    state.tick = colony.clock.ends;
+    runClock(state, colony);
+    expect(deadline(viewFor(state, 0))).toContain('danger deadline');
+    extend(state, colony);
+    for (const seat of [0, 1]) {
+      const html = deadline(viewFor(state, seat));
+      expect(html).toContain('plain deadline');
+      expect(html).toContain('aria-label="20:00"');
+    }
   });
 
   it('keeps both winners, shows only cash for ranking and allows only the host to extend', () => {

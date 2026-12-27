@@ -5,6 +5,7 @@ import {
 import { button, esc, fmt, icon, tool } from '../icons';
 import { displayTime, words } from '../presentation';
 import { meter, type SheetData } from '../widgets';
+import { accommodation } from './planning';
 
 const activity = {
   idle: 'Idle', walk: 'Walking', queue: 'In line', eat: 'Eating', wash: 'Washing', play: 'Exercising',
@@ -97,12 +98,14 @@ export function passengerSheet(v: View, ship: number, s: OwnShipView, selected?:
   const { air, health, happiness, taken, berths, free, people, food, water } = life;
   const warning = low(s, life).join(', ');
   const eta = routeTime(s);
+  const enabled = accommodation(Object.values(s.modules).filter((m) => m.on && m.health >= 30));
   return {
     title: 'Passengers',
     body: `<div class="row"><b>${people} aboard</b><span>${taken}/${berths} berths taken</span></div>
       ${quality(health, happiness)}
       ${warning ? `<b class="coral">Low supply · ${warning}. Check generators, stocks and bot routes.</b>` : ''}
       <small>${free} free berths reachable from an airlock</small>
+      ${enabled ? `<small>Enabled · ${enabled.seats} dining seats · ${enabled.stalls} wash stalls · ${enabled.play} recreation places</small>` : ''}
       ${outside(v) ? button('rescue:outside', 'Rescue within airlock range', 'people', '', !free) : ''}
       <div class="row">Oxygen output<b>For ${air.people} people</b></div>
       ${people ? `<div class="row">Air reserve<b>${air.reserve}s</b></div>

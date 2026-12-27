@@ -7,9 +7,18 @@ import { preview, type Instrument, cents } from './presentation';
 
 import { badge, stockKinds } from './atlas';
 import { stationName, type Stop } from './station';
-import { exchanges, quote, UNFILLED_WORDS, CREDIT, GOOD_INFO, type Command, type OrderView, type View } from '../shared';
+import { exchanges, quote, UNFILLED_WORDS, CREDIT, GOOD_INFO, TICK_RATE, type Command, type OrderView, type View } from '../shared';
 import { words, displayTime } from './presentation';
 export const good = (item: Instrument) => badge(item.id);
+
+/** An announcement is public but cannot be filled until its order actually opens. */
+function outsideBids(item: Instrument) {
+  return item.outsideBids?.map(({ price, units, opensIn, closesIn }) => {
+    const left = (ticks: number) => clock(Math.ceil(ticks / TICK_RATE));
+    const when = opensIn === null ? 'In bids' : 'Planned · Opens in ' + left(opensIn);
+    return `<small class="outside-bid"><b>Outside buyer · ${fmt(units)} × ${fmt(price)} cr</b> · ${when} · Closes in ${left(closesIn)}</small>`;
+  }).join('') ?? '';
+}
 
 function askDepth(item: Instrument, station: number) {
   return item.forPickup?.[station] ?? item.forPickup?.[0];
@@ -223,7 +232,7 @@ export class Exchange {
               .join('')
           : '<p>No ' + (sell ? 'sellers' : 'buyers') + '</p>'
       }</div>`;
-    return `<div class="row book-title"><h3>Tap a price for a limit</h3><span>Spread &nbsp;${bestAsk && bestBid ? fmt(bestAsk - bestBid) : '—'}</span></div>
+    return `${outsideBids(item)}<div class="row book-title"><h3>Tap a price for a limit</h3><span>Spread &nbsp;${bestAsk && bestBid ? fmt(bestAsk - bestBid) : '—'}</span></div>
       <div class="depth">${side(item.bids, false)}${side(item.asks, true)}</div>
       <div class="more-depth">${button('resource:' + item.id, 'What it is and how to make it', 'info')}</div>`;
   }

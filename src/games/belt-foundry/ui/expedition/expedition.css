@@ -15,7 +15,7 @@
 .bf .expedition-guide b {
   color: white;
 }
-.bf .console .hud .deadline {
+.bf .console .hud .deadline.warn {
   color: var(--gold);
 }
 .bf .console.shuttle .hud b {
@@ -225,6 +225,22 @@
 }
 .bf .manifest-pane .tabs {
   background: #0a1a28;
+}
+.bf .town-stock {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.bf .town-stock small {
+  display: block;
+  margin-top: 3px;
+}
+.bf .deliveries .row {
+  padding: 4px 8px;
+  overflow-wrap: anywhere;
+}
+.bf .direct-trip b {
+  color: var(--sky);
 }
 @media (max-width: 740px) {
   .bf .console .trading-floor:has([data-do='floor:transfer']) header button,
