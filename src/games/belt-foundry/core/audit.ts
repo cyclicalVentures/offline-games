@@ -1,5 +1,5 @@
 import { GOODS, MODULES, canonical, hashText, type ModuleDef } from '../shared';
-import { KINDS, bag, pour, type Bag } from './bag';
+import { KINDS, bag, goBy, pour, type Bag } from './bag';
 import { personProblems } from './colony/people';
 import { underWay } from './freight';
 import { hullOf, mostEnergy, partOf, planOf } from './hull';
@@ -11,6 +11,7 @@ import type { State } from './state';
 
 /** Every unit of every good that physically exists in the match. */
 export function inventory(state: State): Bag {
+  goBy(state);
   const sum = bag();
   for (const { corp, hull, piles } of state.firms ?? []) {
     for (const part of hull.parts) {
@@ -47,6 +48,7 @@ function unsaved(value: unknown, path: string, list: string[]) {
 
 /** Checks what the companies did against what they have: no unit from nowhere, and every cent of a purchase in one place. */
 export function tallyProblems(state: State): string[] {
+  goBy(state);
   const list: string[] = [];
   for (const corp of state.corps) {
     if (!corp.tally) continue;

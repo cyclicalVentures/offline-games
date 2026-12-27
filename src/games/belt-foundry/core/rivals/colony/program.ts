@@ -1,4 +1,4 @@
-import { GOODS, GOOD_INFO, MADE, RECIPES, addStock, expand, type Good, type MadeGood, type Stock, type Tier } from '../../../shared';
+import { GOODS, GOOD_INFO, MADE, RECIPES, addStock, expand, perRecipes, type Good, type MadeGood, type Stock, type Tier } from '../../../shared';
 import type { Facts, Ladder } from './facts';
 import { proceeds } from './prices';
 
@@ -39,20 +39,21 @@ interface Making {
   tier: Tier;
 }
 const BATCHES = 4;
-/** What goes into each good never changes. */
-const MAKING = Object.fromEntries(
+/** What goes into each good never changes in a match. */
+const making = perRecipes(() => Object.fromEntries(
   MADE.map((good): [MadeGood, Making] => {
     const { raw, batches, machineSeconds } = expand({ [good]: RECIPES[good].output * BATCHES });
     const tiers = [good, ...(Object.keys(batches) as MadeGood[])].map((g) => RECIPES[g].tier);
     return [good, { raw: Object.entries(raw) as [Good, number][], seconds: machineSeconds / BATCHES, tier: Math.max(...tiers) as Tier }];
   }),
-) as Record<MadeGood, Making>;
+) as Record<MadeGood, Making>);
 
 export function program(facts: Facts): Program {
   const books = Object.fromEntries(GOODS.map((g) => [g, best(demand(facts, g), facts.colony?.bids[g])])) as Record<Good, Ladder>;
   const sold = Object.fromEntries(GOODS.map((g) => [g, 0])) as Record<Good, number>;
   const price = (g: Good, n: number) => proceeds(books[g], g, sold[g], n) / n;
   const makes: Program['makes'] = [];
+  const all = making();
   const top = Math.max(0, ...facts.ship.fabs) as Tier | 0;
   let time = facts.ship.fabs.length * Math.min(AHEAD, facts.left) * RUNS;
   /** Cents a batch brings beyond its ore, and the seconds it takes with everything that goes into it. */
@@ -63,8 +64,8 @@ export function program(facts: Facts): Program {
   // None of this sells ore, so what goes into something costs the same all the way. Only what it makes sells for less and less.
   const ores = new Map<Good, number>();
   const oreCosts = (g: Good) => ores.get(g) ?? (ores.set(g, Math.max(price(g, 10), GOOD_INFO[g].reference * 0.3)), ores.get(g)!);
-  const can = MADE.filter((good) => MAKING[good].tier <= top).map((good) => {
-    const { raw, seconds } = MAKING[good];
+  const can = MADE.filter((good) => all[good].tier <= top).map((good) => {
+    const { raw, seconds } = all[good];
     const inputs = raw.reduce((sum, [g, n]) => sum + (n / BATCHES) * oreCosts(g), 0);
     return { good, seconds, inputs, each: gain({ good, inputs, seconds }) };
   });
@@ -89,7 +90,7 @@ export function program(facts: Facts): Program {
   for (const { good } of [...makes].sort((a, b) => MADE.indexOf(b.good) - MADE.indexOf(a.good))) lift(good, worth, 0);
   // Parts that its next rooms wait for are worth more than what others pay for them, and so is the ore for them.
   for (const good of MADE)
-    if (facts.lacks[good] && MAKING[good].tier <= top) {
+    if (facts.lacks[good] && all[good].tier <= top) {
       worth[good] = Math.max(worth[good], GOOD_INFO[good].reference * WAITS);
       lift(good, worth, 0);
     }

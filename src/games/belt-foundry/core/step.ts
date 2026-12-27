@@ -1,4 +1,5 @@
 import { PROJECT } from '../shared';
+import { goBy } from './bag';
 import { runClaims } from './claiming';
 import { runColony, runClock } from './colony';
 import { runCombat } from './combat';
@@ -24,6 +25,7 @@ import { runWorld } from './world';
 /** Moves the whole match on by one tick. */
 export function step(state: State) {
   if (state.result) return;
+  goBy(state);
   state.tick++;
   countPosts(state);
   forget(state);

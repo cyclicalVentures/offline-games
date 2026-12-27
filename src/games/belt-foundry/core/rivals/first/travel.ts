@@ -12,6 +12,7 @@ import {
   type RockView,
   type Stock,
   type View,
+  perRecipes,
 } from '../../../shared';
 import { far, homeward, isSafe, type Mind, type Survey } from './survey';
 import { bestStation, trade } from './trade';
@@ -156,11 +157,12 @@ function litter(s: Survey): { x: number; y: number; worth: number } | null {
   }
   return best;
 }
-const ORE = new Map<Good, number>();
+const ores = perRecipes(() => new Map<Good, number>());
 /** Ore it takes to make one. */
 function oreIn(good: Good): number {
-  if (!ORE.has(good)) ORE.set(good, units(expand({ [good]: 12 }).raw) / 12);
-  return ORE.get(good)!;
+  const ore = ores();
+  if (!ore.has(good)) ore.set(good, units(expand({ [good]: 12 }).raw) / 12);
+  return ore.get(good)!;
 }
 
 function bestRock({ view, mind, ship, wants, soon }: Survey): { rock: number | null; worth: number } {

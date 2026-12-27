@@ -16,6 +16,7 @@ import {
   type RockView,
   type Stock,
   type View,
+  perRecipes,
 } from '../../shared';
 import { helm, type Branches } from './helm';
 import { frontOf } from './goals';
@@ -323,11 +324,12 @@ function litter(s: Survey): { x: number; y: number; worth: number } | null {
   }
   return best;
 }
-const ORE = new Map<Good, number>();
+const ores = perRecipes(() => new Map<Good, number>());
 /** Ore it takes to make one. */
 function oreIn(good: Good): number {
-  if (!ORE.has(good)) ORE.set(good, units(expand({ [good]: 12 }).raw) / 12);
-  return ORE.get(good)!;
+  const ore = ores();
+  if (!ore.has(good)) ore.set(good, units(expand({ [good]: 12 }).raw) / 12);
+  return ore.get(good)!;
 }
 
 /** Armed ships that beat its own, as far as it knows, where it saw them last. Whoever stays near one of them may lose rooms and cargo. */

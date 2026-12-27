@@ -1,4 +1,4 @@
-import { FREIGHT, GOODS, GOOD_INFO, RECIPES, TICK_RATE, addStock, comingTo, distance, expand, flightTime, freeAt, quote, units, usedDepot, type Command, type Good, type MadeGood, type Stock } from '../../shared';
+import { FREIGHT, GOODS, GOOD_INFO, RECIPES, TICK_RATE, addStock, comingTo, distance, expand, flightTime, freeAt, perRecipes, quote, units, usedDepot, type Command, type Good, type MadeGood, type Stock } from '../../shared';
 import { left } from './purse';
 import type { Survey } from './survey';
 
@@ -30,9 +30,10 @@ function lacks(bill: Stock, stock: Stock): { all: Stock; goods: Stock; raw: Stoc
   for (const g of GOODS) goods[g] = Math.max(0, (all[g] ?? 0) - (stock[g] ?? 0));
   return { all, goods, raw };
 }
-const ores = new Map<Good, Stock>();
+const known = perRecipes(() => new Map<Good, Stock>());
 /** Ore that goes into one unit. */
 function oresOf(good: Good): Stock {
+  const ores = known();
   let sum = ores.get(good);
   if (!sum) {
     sum = addStock({}, expand({ [good]: 12 }).raw, 1 / 12);

@@ -33,14 +33,14 @@ describe('ore in a made good', () => {
     expect(rawIn('wire')).toEqual({ copper: [1, 2] });
     // 4 wire, 4 wafer and 2 polymer make 4.
     expect(rawIn('control')).toEqual({ copper: [1, 2], silica: [5, 6], carbon: [2, 3] });
-    // 4 steel, 4 wire and 2 control make 4.
-    expect(rawIn('motor')).toEqual({ iron: [1, 1], copper: [3, 4], silica: [5, 12], carbon: [2, 3] });
+    // 2 steel, 8 wire and 2 wafer make 4.
+    expect(rawIn('motor')).toEqual({ iron: [1, 2], copper: [1, 1], silica: [1, 3], carbon: [1, 3] });
     // 4 wire, 6 wafer, 4 control and 2 motor make 4.
     const radar = rawIn('radar')!;
-    expect(times(radar.copper!, 4)).toBe(5.5);
-    expect(times(radar.silica!, 4)).toBeCloseTo(49 / 6, 12);
-    expect(times(radar.carbon!, 4)).toBe(6);
-    expect(times(radar.iron!, 4)).toBe(2);
+    expect(times(radar.copper!, 4)).toBe(6);
+    expect(times(radar.silica!, 4)).toBe(8);
+    expect(times(radar.carbon!, 4)).toBeCloseTo(16 / 3, 12);
+    expect(times(radar.iron!, 4)).toBe(1);
     expect(rawIn('nav')!.stellium).toEqual([2, 1]);
   });
   it('takes whole batches when nothing is there, and says what they leave', () => {
@@ -188,7 +188,8 @@ describe('the pages about resources', () => {
     for (const [g, by] of [
       ['motor', ['exchanger', 'radar']],
       ['coolant', ['exchanger', 'battery']],
-      ['wafer', ['control', 'battery', 'radar']],
+      ['control', ['radar', 'core', 'nav', 'powerAssembly']],
+      ['wafer', ['control', 'motor', 'battery', 'radar']],
       ['radar', ['nav']],
     ] as const)
       expect(recipesWith(g).map((r) => r.good)).toEqual(by);

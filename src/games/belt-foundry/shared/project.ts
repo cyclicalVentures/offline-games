@@ -8,6 +8,8 @@ export interface ProjectSpec {
   bom: Record<ProjectModule, Stock>;
   /** Which price list for rooms the match began with. Matches from before 0.16 have none and keep their old prices. */
   prices?: number;
+  /** Which list of recipes. Matches from before 0.23 have none and keep theirs, see `playBy`. */
+  recipes?: number;
 }
 /** The price list of a new warp race: the one in the catalogue. */
 export const PRICES = 2;
