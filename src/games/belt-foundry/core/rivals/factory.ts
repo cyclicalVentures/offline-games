@@ -1,5 +1,5 @@
 import {
-  GOODS,
+  goodsIn,
   MADE,
   MODULES,
   RAW,
@@ -15,6 +15,7 @@ import {
   type Command,
   type DesignPart,
   type Good,
+  type FabGood,
   type MadeGood,
   type ModuleDef,
   type ModuleType,
@@ -36,7 +37,7 @@ export function settings({ ship, id }: Survey): Command[] {
 export function filters(s: Survey): Command[] {
   const { ship, id, mind } = s;
   mind.refuse = RAW.filter((g) => turnedAway(s, g));
-  const allow = mind.refuse.length ? GOODS.filter((g) => !mind.refuse.includes(g)) : null;
+  const allow = mind.refuse.length ? goodsIn(s.view.mode).filter((g) => !mind.refuse.includes(g)) : null;
   const list: Command[] = [];
   for (const [module, m] of Object.entries(ship.modules))
     if (m.storage && String(m.storage.allow) !== String(allow)) list.push({ type: 'setStorage', ship: id, module: Number(module), allow });
@@ -65,7 +66,7 @@ export function recipes({ ship, id, stock, steps }: Pick<Survey, 'ship' | 'id' |
     .flatMap(([module, m]) => (m.fab ? [{ module: Number(module), fab: m.fab, tier: (MODULES[m.type] as ModuleDef).fab!.tier }] : []))
     .sort((a, b) => b.tier - a.tier || a.module - b.module);
   const free = { ...stock };
-  const working: Partial<Record<MadeGood, number>> = {};
+  const working: Partial<Record<FabGood, number>> = {};
   const idle = fabs.filter(({ fab }) => {
     // A running batch is never thrown away, nor is the time that went into setting it up.
     if (!fab.good || !(fab.batch || fab.changing)) return true;
@@ -75,10 +76,10 @@ export function recipes({ ship, id, stock, steps }: Pick<Survey, 'ship' | 'id' |
   });
   const plans = [...bills(steps)].map(({ all, before }) => ({ before, batches: expand(all, stock).batches }));
   for (const { module, fab, tier } of idle) {
-    let pick: { good: MadeGood; batches: number } | null = null;
-    const wait = (good: MadeGood) => changeTime(fab, good);
+    let pick: { good: FabGood; batches: number } | null = null;
+    const wait = (good: FabGood) => changeTime(fab, good);
     for (const { before, batches } of plans) {
-      const useful = MADE.filter((good) => {
+      const useful: FabGood[] = MADE.filter((good) => {
         const { tier: least, inputs, seconds } = RECIPES[good];
         const left = (batches[good] ?? 0) - (working[good] ?? 0);
         if (least > tier || left <= 0) return false;
@@ -91,7 +92,7 @@ export function recipes({ ship, id, stock, steps }: Pick<Survey, 'ship' | 'id' |
       const [first] = useful;
       const stay = fab.set && useful.includes(fab.set) && wait(first) && (RECIPES[first].tier < tier || RECIPES[fab.set].tier === tier);
       const good = stay ? fab.set! : first;
-      pick = { good, batches: batches[good]! };
+      pick = { good, batches: batches[good as MadeGood]! };
       break;
     }
     if (!pick) {

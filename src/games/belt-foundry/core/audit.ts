@@ -1,5 +1,6 @@
 import { GOODS, MODULES, canonical, hashText, type ModuleDef } from '../shared';
 import { KINDS, bag, pour, type Bag } from './bag';
+import { personProblems } from './colony/people';
 import { underWay } from './freight';
 import { hullOf, mostEnergy, partOf, planOf } from './hull';
 import { insideOf } from './industry';
@@ -155,6 +156,7 @@ export function problems(state: State): string[] {
       }
     }
   }
+  if (state.colony) list.push(...personProblems(state));
   return list;
 }
 

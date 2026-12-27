@@ -1,6 +1,9 @@
 import {
   BLUEPRINTS,
   CELL,
+  COLONY_PRICES,
+  COLONY_STARTER,
+  DEFAULT_OPTIONS,
   PRACTICE_STARTER,
   PRACTICE_TARGET,
   PRICES,
@@ -14,11 +17,15 @@ import {
   pivotOf,
   sine,
   wrapHeading,
+  type GameMode,
+  type MatchMinutes,
   type Placed,
   type Stock,
 } from '../shared';
 import { complete, goesOn } from './adrift';
 import { bag, pour, type Bag } from './bag';
+import { COLONY_STREAMS, REACH, colonyPlace, startColony, withColony } from './colony/setup';
+import { MARKET } from './colony/market';
 import { addFirms, belongings } from './firms';
 import { changed, defOf, steerable } from './hull';
 import { insideOf } from './industry';
@@ -42,19 +49,19 @@ import {
   START_CASH,
 } from './rules';
 import { discover, fogRows, runSight } from './sight';
-import type { Hull, Ledger, Spot, State } from './state';
+import type { Hull, Ledger, Spot, State, World } from './state';
 import { put } from './store';
 import { countGift, noLots, startTallies } from './tally';
 import { contractFor, traderAccounts } from './traders';
 import { makeWorld, nextArrival } from './world';
 
 /** Bump when a saved match from an older build can no longer continue. */
-export const SCHEMA = 13;
+export const SCHEMA = 14;
 /**
  * Saved matches of these shapes are brought into the shape of today by `upgrade`: with one depot, with a book for each
- * station, and without factories. The last kind goes on without any.
+ * station, without factories, and from when there was only the warp race. Those without factories go on without any.
  */
-export const OLDER: readonly number[] = [10, 11, 12];
+export const OLDER: readonly number[] = [10, 11, 12, 13];
 
 export interface Setup {
   match: string;
@@ -62,6 +69,10 @@ export interface Setup {
   /** By seat. */
   players: { name: string; human: boolean }[];
   practice?: boolean;
+  /** A warp race without this. The lesson always is one. */
+  mode?: GameMode;
+  /** Only for a colony match. */
+  minutes?: MatchMinutes;
 }
 
 /** Brings a match that was saved by an earlier version into the shape of today. Its places stay, and everything that lies there. */
@@ -73,6 +84,7 @@ export function upgrade(state: State) {
     for (const contract of state.contracts) delete (contract as { station?: number }).station;
     if (state.world.stations.length > 1) joinBooks(state);
   }
+  if (state.schema < 14) state.mode = 'warp';
   state.schema = SCHEMA;
 }
 /** It had one depot, which is its only station now. */
@@ -107,17 +119,21 @@ function nameStations(state: State) {
   }
 }
 
-export function newMatch({ match, seed, players, practice = false }: Setup, plan = practice ? FIRST_MAP : MAP): State {
+export function newMatch({ match, seed, players, practice = false, mode = 'warp', minutes = DEFAULT_OPTIONS.minutes }: Setup, plan = practice ? FIRST_MAP : MAP): State {
+  const colony = mode === 'colony' && !practice;
   const streams = Object.fromEntries(
-    ['map', 'arrivals', 'contracts', 'project', 'loose', ...(plan.quasar ? ['quasar'] : []), ...players.map((_, i) => 'rival' + i)].map((name) => [
+    ['map', 'arrivals', 'contracts', 'project', 'loose', ...(plan.quasar ? ['quasar'] : []), ...(colony ? COLONY_STREAMS : []), ...players.map((_, i) => 'rival' + i)].map((name) => [
       name,
       streamSeed(seed, name),
     ]),
   );
   const { homes, rocks, stations } = makeWorld(streams, players.length, players.filter((p) => p.human).length, plan);
   const zones = homes.map(({ x, y }) => ({ x, y, radius: practice ? PRACTICE_ZONE : plan.zone }));
-  const world = {
+  const markets = stations.length;
+  if (colony) stations.push(colonyPlace(stations, streams));
+  const world: World = {
     radius: plan.radius,
+    ...(colony && { reach: REACH }),
     stations,
     ...(plan.quasar && { quasar: { x: 0, y: 0, ...plan.quasar } }),
     ...(plan.shells && { shell: plan.shells.rare }),
@@ -147,8 +163,9 @@ export function newMatch({ match, seed, players, practice = false }: Setup, plan
     seed,
     tick: 0,
     practice,
+    mode: colony ? 'colony' : 'warp',
     streams,
-    project: { variant, bom: structuredClone(BLUEPRINTS[variant]), prices: PRICES },
+    project: { variant, bom: structuredClone(BLUEPRINTS[variant]), prices: colony ? COLONY_PRICES : PRICES },
     world,
     corps: sides.map(({ name, human }, seat) => ({
       seat,
@@ -169,9 +186,9 @@ export function newMatch({ match, seed, players, practice = false }: Setup, plan
       contacts: [],
       notices: [],
       nextNotice: 1,
-      mind: human || practice ? null : newMind(),
+      mind: human || practice || colony ? null : newMind(),
     })),
-    accounts: [...sides.map(() => newAccount('corp', START_CASH, DEPOT_CAPACITY, stations.map(() => bag()))), ...traderAccounts(stations.length)],
+    accounts: [...sides.map(() => newAccount('corp', START_CASH, DEPOT_CAPACITY, stations.map(() => bag()))), ...(colony ? withColony(traderAccounts(markets, MARKET.stock, MARKET.outside)) : traderAccounts(markets))],
     hulls: [],
     rocks,
     piles: [],
@@ -197,7 +214,7 @@ export function newMatch({ match, seed, players, practice = false }: Setup, plan
     );
   players.forEach((_, seat) => {
     const { x, y, angle } = homes[seat];
-    const { name, modules } = practice ? PRACTICE_STARTER : STARTER;
+    const { name, modules } = practice ? PRACTICE_STARTER : starterOf(state);
     const hull = assemble(state, seat, name, modules, practice ? PRACTICE_CARGO : START_CARGO);
     // It faces the first rock, with its back to the edge of the belt.
     Object.assign(hull, { x, y, heading: wrapHeading(angle + TURN / 2) });
@@ -205,6 +222,7 @@ export function newMatch({ match, seed, players, practice = false }: Setup, plan
   });
   if (practice) placeTarget(state, state.hulls[0], players.length);
   if (plan.firms) addFirms(state, plan.firms, players.length);
+  if (colony) startColony(state, minutes);
   pour(ledger.start, belongings(state));
   for (const hull of state.hulls)
     for (const part of hull.parts) {
@@ -229,6 +247,8 @@ export function newMatch({ match, seed, players, practice = false }: Setup, plan
   runSight(state, true);
   return state;
 }
+/** The ship everybody begins with. */
+const starterOf = ({ mode }: State) => (mode === 'colony' ? COLONY_STARTER : STARTER);
 /**
  * Nobody is out of the race for having lost every ship. The new one is the same
  * that everybody started with, and arrives in the middle of the safe zone. A ship that
@@ -248,7 +268,8 @@ export function runRelief(state: State) {
     corp.relief ??= state.tick + RELIEF * (corp.reliefs + 1);
     if (state.tick < corp.relief) continue;
     const home = state.world.zones[corp.seat];
-    const hull = assemble(state, corp.seat, STARTER.name, STARTER.modules, START_CARGO);
+    const { name, modules } = starterOf(state);
+    const hull = assemble(state, corp.seat, name, modules, START_CARGO);
     const heading = headingTo(-home.x, -home.y);
     const shape = shapeOf(hull);
     // Outwards from the middle until nothing is in the way.

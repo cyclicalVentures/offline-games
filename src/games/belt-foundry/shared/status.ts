@@ -36,7 +36,9 @@ export type Blocker =
   /** The ship has no working command module. */
   | { code: 'noCommand' }
   /** Something of the ship is right behind the nozzle of a thruster. */
-  | { code: 'choked'; clear: number };
+  | { code: 'choked'; clear: number }
+  /** So many bots wait for the lift of a storage room. No trouble, only slow. */
+  | { code: 'liftBusy'; waiting: number };
 export type BlockerCode = Blocker['code'];
 
 export interface Status {
@@ -50,7 +52,7 @@ export interface Status {
 }
 
 /** Reasons that are no trouble. The room could work, there is just nothing to do. */
-export const quiet = (b: Blocker) => b.code === 'stockTarget' || b.code === 'noTarget';
+export const quiet = (b: Blocker) => b.code === 'stockTarget' || b.code === 'noTarget' || b.code === 'liftBusy';
 
 /** A fabricator at its limit has no use for these before some of its goods are gone. */
 const later: Blocker['code'][] = ['noEnergy', 'noOperator', 'noMaterial'];
@@ -145,5 +147,7 @@ export function explain(b: Blocker): { label: string; detail: string } {
         label: 'Exhaust blocked',
         detail: `Part of the ship is right behind its nozzle, so it gives no push. It needs ${b.clear} empty cells there.`,
       };
+    case 'liftBusy':
+      return { label: 'Waiting for the lift', detail: b.waiting > 1 ? `${b.waiting} bots wait for the lift.` : 'A bot waits for the lift.' };
   }
 }

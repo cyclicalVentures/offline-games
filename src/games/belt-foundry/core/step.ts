@@ -1,5 +1,6 @@
 import { PROJECT } from '../shared';
 import { runClaims } from './claiming';
+import { runColony, runClock } from './colony';
 import { runCombat } from './combat';
 import { runCrew } from './crew';
 import { forsake } from './damage';
@@ -38,13 +39,16 @@ export function step(state: State) {
   runFirms(state);
   runRefits(state);
   runClaims(state);
+  // Whoever is alive and there at the end of this has arrived, and is paid for in this tick.
+  if (state.colony) runColony(state, state.colony);
   if (!state.practice) {
     runTraders(state);
     runRivals(state);
   }
   forsake(state);
   runRelief(state);
-  finishLine(state);
+  if (state.colony) runClock(state, state.colony);
+  else finishLine(state);
 }
 
 /** The first hull with all three project modules running at once wins. A shared tick is a shared win. */

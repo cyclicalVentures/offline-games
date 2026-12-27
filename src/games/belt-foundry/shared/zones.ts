@@ -11,6 +11,9 @@ export const isProtected = ({ stations, zones }: Pick<MapView, 'stations' | 'zon
   stations.some((s) => distance(x, y, s.x, s.y) <= s.safe) ||
   Object.values(zones).some((z) => distance(x, y, z.x, z.y) <= z.radius);
 
+/** How many of the stations are exchanges. They are the first ones. In a colony match the last station is the colony. */
+export const exchanges = ({ stations }: Pick<MapView, 'stations'>) => stations.filter((s) => !s.colony).length;
+
 /** The station closest to a place. */
 export const nearestStation = ({ stations }: Pick<MapView, 'stations'>, { x, y }: Cell) =>
   stations.reduce((a, b) => (distance(x, y, b.x, b.y) < distance(x, y, a.x, a.y) ? b : a));

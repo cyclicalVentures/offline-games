@@ -1,8 +1,10 @@
-import { GOODS, GOOD_INFO, MADE, RECIPES, type Good, type MadeGood, type Stock } from '../shared';
+import { FABRICATED, GOODS, GOOD_INFO, RECIPES, goodsIn, type FabGood, type GameMode, type Good, type Stock } from '../shared';
 
 /** Whole units by position in `GOODS`. The simulation's own form of a `Stock`. */
 export type Bag = number[];
 export const KINDS = GOODS.length;
+/** Goods that a match of this kind knows. They are the first ones of `GOODS`, so this is how far to count. */
+export const kindsIn = ({ mode }: { mode: GameMode }) => goodsIn(mode).length;
 export const indexOf = Object.fromEntries(GOODS.map((good, i) => [good, i])) as Record<Good, number>;
 export const STEEL = indexOf.steel;
 /** What each good is worth, in cents, before anyone has traded it. */
@@ -33,7 +35,7 @@ export interface Batch {
   tier: number;
 }
 export const BATCHES: readonly (Batch | null)[] = GOODS.map((good, i) => {
-  const recipe = (MADE as readonly Good[]).includes(good) ? RECIPES[good as MadeGood] : null;
+  const recipe = (FABRICATED as readonly Good[]).includes(good) ? RECIPES[good as FabGood] : null;
   return (
     recipe && {
       good: i,

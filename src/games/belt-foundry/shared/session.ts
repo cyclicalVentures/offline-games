@@ -1,4 +1,5 @@
 import type { Command, Envelope } from './commands';
+import type { GameMode, MatchMinutes } from './mode';
 import type { PoseBuffer } from './poses';
 import type { Receipt } from './receipts';
 import type { Seat, Tick } from './units';
@@ -18,8 +19,12 @@ export interface MatchOptions {
    * built and materials for it and a Fabricator I on board. Solo only.
    */
   practice: boolean;
+  /** Which game it is. The host chooses, and everybody who joins plays that one. */
+  mode: GameMode;
+  /** How long a colony match lasts. The warp race has no clock. */
+  minutes: MatchMinutes;
 }
-export const DEFAULT_OPTIONS: MatchOptions = { seed: null, rivals: 3, practice: false };
+export const DEFAULT_OPTIONS: MatchOptions = { seed: null, rivals: 3, practice: false, mode: 'warp', minutes: 40 };
 
 /** Where the phone of a seat is right now, as far as the host knows. */
 export type Presence =

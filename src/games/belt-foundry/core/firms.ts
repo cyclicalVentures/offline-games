@@ -1,4 +1,4 @@
-import { BOT_RANGE, CELL, CREDIT, GOODS, TURN, cosine, distance, headingTo, sine, wrapHeading, type FactoryView, type MadeGood, type Stock } from '../shared';
+import { BOT_RANGE, CELL, CREDIT, GOODS, TURN, cosine, distance, exchanges, headingTo, sine, wrapHeading, type FactoryView, type MadeGood, type Stock } from '../shared';
 import { BATCHES, KINDS, REFERENCE, bag, indexOf, pour, type Bag } from './bag';
 import { claimsOf } from './claims';
 import { runCrew } from './crew';
@@ -31,7 +31,7 @@ export function yardOf(state: State, firm: Firm): State {
   if (known?.of !== state) {
     const { world, project, streams, books, ledger } = state;
     const yard = {
-      ...{ schema: state.schema, match: state.match, seed: state.seed, practice: false, streams, project, world, books, ledger },
+      ...{ schema: state.schema, match: state.match, seed: state.seed, practice: false, mode: state.mode, streams, project, world, books, ledger },
       tick: state.tick,
       corps: [firm.corp],
       accounts: [state.accounts[firm.account]],
@@ -324,7 +324,7 @@ export function addFirm(state: State, { name, modules, recipes, makes, cargo, st
 }
 /** One after the other round the stations, as far apart as there are stations. */
 export function addFirms(state: State, { plans, count }: Firms, seats: number) {
-  const all = state.world.stations.length;
+  const all = exchanges(state.world);
   const list = plans.slice(0, count(seats));
   list.forEach((plan, i) => addFirm(state, plan, list.length < all ? Math.floor((i * all) / list.length) : i % all));
 }

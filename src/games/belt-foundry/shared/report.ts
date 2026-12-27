@@ -1,3 +1,4 @@
+import type { ColonyReport } from './colony';
 import type { Stock } from './goods';
 import type { Placed } from './layout';
 import type { Seat, Tick } from './units';
@@ -9,10 +10,12 @@ export interface MatchReport {
   companies: Record<Seat, CompanyReport>;
   /** Traders and factories that belong to nobody at the table. Missing in a match that began before 0.19.0. */
   neutral?: NeutralReport[];
+  /** Only of a colony match. */
+  colony?: ColonyReport;
 }
 export interface NeutralReport {
   name: string;
-  kind: 'maker' | 'quant' | 'firm';
+  kind: 'maker' | 'quant' | 'firm' | 'colony';
   /** Cents more or less than it began with, and what its goods are worth more or less at the last prices. */
   cash: number;
   goods: number;
