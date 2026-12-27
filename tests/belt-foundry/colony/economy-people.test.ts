@@ -55,7 +55,8 @@ describe('real passengers', () => {
       if (tally.fares > before) due.push((tally.fares - before) / (tally.delivered - got));
       got = tally.delivered;
     }
-    expect([tally.delivered, tally.dead, town.people]).toEqual([4, 0, 4]);
+    // One lived there before.
+    expect([tally.delivered, tally.dead, town.people]).toEqual([4, 0, 5]);
     for (const each of due) {
       expect(each).toBeLessThanOrEqual(fareOf(first, FULL, FULL));
       expect(each).toBeGreaterThan(0);
@@ -81,7 +82,7 @@ describe('real passengers', () => {
     pass(state, 400, 10);
     expect(people.map((p) => p.at.on)).toEqual(['hull', 'hull', 'hull', 'hull']);
     expect(state.accounts[0].cash).toBe(cash);
-    expect([town.people, town.fares[0], state.colony!.people.tallies[0].delivered]).toEqual([0, 0, 0]);
+    expect([town.people, town.fares[0], state.colony!.people.tallies[0].delivered]).toEqual([1, 0, 0]);
     // The colony still sees that they are near.
     expect(town.plan!.coming).toBe(4);
     clean(state);

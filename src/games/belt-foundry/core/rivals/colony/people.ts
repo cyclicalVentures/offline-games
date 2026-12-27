@@ -10,6 +10,8 @@ import type { Care, Party } from './facts';
 /** Seconds of a step, unless a trip is so long that this would be too many of them. */
 const STEP = 15;
 const STEPS = 40;
+/** Seconds for a meal out of the stores, for whoever finds no counter. There is a place for everybody. */
+const SNACK = 20;
 /** Seconds that somebody is on the way to a room and back. Nobody else has the place meanwhile. */
 const WALK = 6;
 /** Of what they use up, so much more comes along. */
@@ -62,7 +64,7 @@ export function after(party: Party, care: Care, seconds: number, there: Supplies
   const steps = Math.min(STEPS, Math.max(1, Math.ceil(seconds / STEP)));
   const dt = seconds / steps;
   const share = dt / 60;
-  const meals = turns(care.seats, MEAL.seconds, dt, n),
+  const meals = care.seats ? turns(care.seats, MEAL.seconds, dt, n) : Math.min(1, dt / (SNACK + WALK)),
     baths = turns(care.stalls, WASH.seconds, dt, n),
     games = turns(care.halls, PLAY.seconds, dt, n);
   /** Seconds without air for those that no generator has any for: first the reserve of the ship, then their suits. */

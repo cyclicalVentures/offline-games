@@ -8,7 +8,7 @@ import { dangers, healthOf } from '../war';
 import { WIND_DOWN, type Facts, type Ladder } from './facts';
 import { CARGO } from './mind';
 import { FRESH, joined, rations } from './people';
-import { ICE_EACH, canArrive, goodsFrom, greedy, model, plan, provisions, root, surplus, trip, type Act, type Plan } from './plan';
+import { ICE_EACH, apply, callsNow, canArrive, goodsFrom, greedy, model, options, plan, provisions, root, surplus, trip, type Act, type Plan } from './plan';
 import type { Program } from './program';
 import type { ColonySurvey } from './survey';
 import { inputs, isReady } from './yard';
@@ -25,6 +25,8 @@ const JUST = 300;
 /** Ticks that it stays while its rooms are built, while goods and people come aboard, and while they get off. */
 const FITTING = 1800;
 const LOADING = 900;
+/** Seconds that new rooms usually take, with the way there. */
+const FITS = 150;
 const LANDING = 1800;
 /** What it has ordered is there or on its way by then. */
 const SETTLES = 100;
@@ -73,7 +75,8 @@ function think(s: Trip): Command[] {
     for (const lode of near.slice(2)) m.lodes.delete(lode.id);
   }
   const best = colony.brain === 'ahead' ? plan(m, colony.pace, relaxed ? { depth: 2, width: 2 } : {}) : greedy(m);
-  return best ? begin(s, best) : [];
+  const next = (colony.brain === 'ahead' && callsNow(m, best, colony.earned ?? colony.pace)) || best;
+  return next ? begin(s, next) : [];
 }
 function begin(s: Trip, { acts: [act] }: Plan): Command[] {
   const { mind, view, id } = s;
@@ -164,7 +167,7 @@ const ordered = (orders: Command[]) => orders.filter((c) => c.type === 'placeOrd
 function neededFor(s: Trip, station: number, count: number, m = model(s.facts, s.program)): { stock: Stock; lacks: Stock } | null {
   const { facts, ship, view } = s;
   const { care, fabs } = facts.ship;
-  const way = trip(m, { ...root(m), ...facts.stations[station] }, facts.colony!) * LONGER + 30;
+  const way = trip(m, { ...root(m), ...facts.stations[station], party: { n: facts.party.n + count } }, facts.colony!) * LONGER + 30;
   const incoming = comingTo(view, station);
   const stored = facts.stations[station].lying;
   const need = provisions(m, root(m), joined(facts.party, { n: count, ...FRESH }), way, false, {
@@ -187,8 +190,10 @@ const free = ({ ship }: Trip, g: Good) => (ship.cargo.stock[g] ?? 0) - (ship.car
 
 const DUTIES: Branches<Trip> = {
   flee: (s) => {
-    const { mind, view } = s;
+    const { mind, view, facts } = s;
     if (!s.hit || s.safe || view.tick - mind.fled <= 600 || (mind.war && !s.danger.length)) return null;
+    // On the way to the colony it leaves everybody behind who stays in the belt. Turning round takes longer and costs the trip.
+    if (facts.party.n && mind.colony.job?.act.do === 'land' && underWay(s)) return null;
     mind.fled = view.tick;
     mind.colony.job = null;
     mind.errand = { kind: 'home', target: 0, since: view.tick };
@@ -242,11 +247,20 @@ const DUTIES: Branches<Trip> = {
     }
     return units(load) ? [{ type: 'transfer', from: 'depot', to: id, goods: load }] : null;
   },
-  /** Its bots take parts from the station, so it stays until the new rooms stand. */
+  /** Its bots take parts from the station, so it stays until the new rooms stand. But it does not wait for parts that nobody has. */
   'fit out': (s) => {
     const { view, ship, mind } = s;
-    if (!Object.keys(ship.ghosts).length || ship.near.station === null || ship.near.station === view.colony?.station) return null;
-    return view.tick - (mind.colony.fits ?? 0) < FITTING ? [] : null;
+    const { station } = ship.near;
+    if (!Object.keys(ship.ghosts).length || station === null || station === view.colony?.station) return null;
+    const since = mind.colony.fits ?? 0;
+    if (view.tick - since < SETTLES) return [];
+    const lying = freeAt(view, station);
+    if ((Object.entries(ship.shortfall) as [Good, number][]).some(([g, n]) => n > (lying[g] ?? 0))) {
+      // Once they are there it has all of the time for them again.
+      mind.colony.fits = view.tick - SETTLES;
+      return null;
+    }
+    return view.tick - since < FITTING ? [] : null;
   },
   dig: (s) => {
     const { mind, view, ship, slots, facts } = s;
@@ -279,7 +293,8 @@ const DUTIES: Branches<Trip> = {
     const moves = Object.entries(view.me.transfers).filter(([, t]) => t.station === station && t.from === id);
     if (job.stage === 'way' && !away) {
       const goods = unload(s);
-      if (!units(goods)) return (mind.colony.job = null);
+      // It comes for its next rooms, not to sell. They can only be built, or their ingredients fetched, once it lies still.
+      if (!units(goods)) return underWay(s) && isReady(s) ? [] : (mind.colony.job = null);
       job.stage = 'work';
       job.since = view.tick;
       return [{ type: 'transfer', from: id, to: 'depot', goods }];
@@ -409,7 +424,7 @@ const DUTIES: Branches<Trip> = {
   think: (s) => {
     const { mind, view, ship, id, facts } = s;
     // Everything for the next rooms is there: it has them built first, and sells what it has at the same place.
-    if (isReady(s) && !facts.party.n) return begin(s, { acts: [{ do: 'sell', station: mind.colony.site }], gain: 0, seconds: 0, score: 0 });
+    if (isReady(s) && !facts.party.n && !lastCall(s)) return begin(s, { acts: [{ do: 'sell', station: mind.colony.site }], gain: 0, seconds: 0, score: 0 });
     // Plan the next routine trip at the market check. People already aboard
     // and the last trip before closing cannot wait for that.
     if (s.difficulty === 'relaxed' && !facts.party.n && facts.left >= 120 && !marketCheck(view.tick, view.seat)) return [];
@@ -426,6 +441,20 @@ const DUTIES: Branches<Trip> = {
     return think(s);
   },
 };
+/** Whether people can still be brought there in time if it leaves now, but not any more once it has new rooms. */
+function lastCall({ facts, program }: Trip): boolean {
+  const { care } = facts.ship;
+  if (!care.beds || !facts.colony?.fares.length) return false;
+  const goes = (left: number) => {
+    const m = model({ ...facts, left }, program);
+    const from = root(m);
+    return options(m, from).some((act) => {
+      const on = act.do === 'board' ? apply(m, from, act) : null;
+      return !!on && !!apply(m, on, { do: 'land' });
+    });
+  };
+  return !goes(facts.left - FITS) && goes(facts.left);
+}
 /** In the middle of something it only changes its mind when that is clearly better. */
 function rethink(s: Trip): Command[] {
   if (s.difficulty === 'relaxed') return [];
@@ -435,6 +464,8 @@ function rethink(s: Trip): Command[] {
   if (colony.brain !== 'ahead') return [];
   const m = model(facts, program);
   const best = plan(m, colony.pace, { doing: colony.job!.act });
+  const call = colony.job!.act.do === 'dig' && callsNow(m, best, colony.earned ?? colony.pace);
+  if (call) return begin(s, call);
   if (!best || same(best.acts[0], colony.job!.act) || best.score < (best.held ?? -Infinity) + SWITCH) return [];
   return begin(s, best);
 }

@@ -40,6 +40,8 @@ export interface Craft {
   y: number;
   /** With what it carries now. */
   handling: Handling;
+  /** The same with somebody in every bed. Air for people takes energy that its engines lack then, and nobody aboard takes none. */
+  laden: Handling;
   /** Units it carries, and places for more stacks. */
   load: number;
   slots: number;

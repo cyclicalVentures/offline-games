@@ -52,6 +52,8 @@ export const usual = (good: number) => REFERENCE[good];
 
 /** What the colony has on the first tick, besides its money. It gets no more than that but by trade and by its own work. */
 export const OPENING = {
+  /** Somebody lives there from the beginning. Nobody was paid for them, and they count for no company. */
+  people: 1,
   homes: 16,
   farms: 4,
   /** Water for 20 people and the farms that feed them for as long as the colony wants to have some in store, about 18 minutes. */

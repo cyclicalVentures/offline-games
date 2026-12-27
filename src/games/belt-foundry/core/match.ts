@@ -28,7 +28,7 @@ import {
 import { COLONY_LESSON_SEED, GENERATOR, PROVISIONS, SHUTTLE } from '../shared/colony-practice';
 import { complete, goesOn } from './adrift';
 import { bag, pour, type Bag } from './bag';
-import { COLONY_STREAMS, REACH, colonyPlace, startColony, withColony } from './colony/setup';
+import { COLONY_STREAMS, OUT, colonyPlace, startColony, withColony } from './colony/setup';
 import { MARKET } from './colony/market';
 import { addFirms, belongings } from './firms';
 import { changed, defOf, steerable } from './hull';
@@ -157,7 +157,7 @@ export function newMatch({ match, seed, players, practice = false, mode = 'warp'
   else if (colony) stations.push(colonyPlace(stations, streams));
   const world: World = {
     radius: plan.radius,
-    ...(colony && !lesson && { reach: REACH }),
+    ...(colony && !lesson && { reach: OUT.reach }),
     stations,
     ...(plan.quasar && { quasar: { x: 0, y: 0, ...plan.quasar } }),
     ...(plan.shells && { shell: plan.shells.rare }),

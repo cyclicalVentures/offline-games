@@ -20,7 +20,7 @@ import { quotesOf, settleArrivals, tradeAtColony } from '../../../src/games/belt
 import { cancelOrder, freeCash, freeGoods, freeSpace, ordersOf, placeOrder } from '../../../src/games/belt-foundry/core/market';
 import { below, roll, streamSeed, type Streams } from '../../../src/games/belt-foundry/core/random';
 import { step } from '../../../src/games/belt-foundry/core/step';
-import { COLONY_FAR } from '../../../src/games/belt-foundry/core/colony/setup';
+import { OUT } from '../../../src/games/belt-foundry/core/colony/setup';
 import { colonyMatch } from './fixture';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.split('=')));
@@ -53,7 +53,7 @@ const LONGER = 1.12;
 const way = (type: 'thruster' | 'mediumThruster' | 'largeThruster', n: number, weight: number) => {
   const { main, side } = MODULES[type].thrust!;
   const each = (push: number) => Math.round((push / weight) * CELL);
-  return (flightTime({ ahead: each(main * n), astern: each(side * n), turn: TURN / 40 }, COLONY_FAR - 60 * CELL)! * LONGER) / 60;
+  return (flightTime({ ahead: each(main * n), astern: each(side * n), turn: TURN / 40 }, OUT.colony - 60 * CELL)! * LONGER) / 60;
 };
 const SHIPS = {
   // The first ship with two cabins, two small generators and a counter in place of its drill and its gun.

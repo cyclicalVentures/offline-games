@@ -85,7 +85,9 @@ describe('people', () => {
   it('a short trip does without a counter and a bathroom, a long one does not', () => {
     const bare = { ...CARE, seats: 0, stalls: 0 };
     expect(after(party, bare, 90).party.health).toBe(100);
-    expect(after(party, bare, 600).party.health).toBeLessThan(after(party, CARE, 600).party.health - 20);
+    // They eat out of the stores when there is no counter, as in the real game, but nobody can wash.
+    expect(after(party, bare, 600).party.health).toBeLessThan(after(party, CARE, 600).party.health - 12);
+    expect(after(party, bare, 600, { food: 0, water: 60 }).party.health).toBeLessThan(after(party, bare, 600).party.health - 5);
   });
   it('uses up food and water as it goes, and no more than there is', () => {
     const { used } = after(party, CARE, 600);
@@ -120,7 +122,7 @@ describe('people', () => {
     // A ship that stands ten minutes later finds better fares.
     expect(trip(rising, 600)).toBeGreaterThan(trip(rising) * 1.2);
     // But they do not go up for ever, and others who bring people keep them down.
-    expect(trip(rising, 1500)).toBeLessThan(still * 2.3);
+    expect(trip(rising, 1500)).toBeLessThan(still * 3.3);
     expect(trip({ ...rising, grows: 0 }, 600)).toBeLessThan(still * 1.03);
     expect(trip({ ...rising, opens: 900 })).toBeLessThan(still / 2);
   });

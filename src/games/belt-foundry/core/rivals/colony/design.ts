@@ -37,6 +37,12 @@ export const OPTIONS: readonly Option[] = [
   option('third crew', ['more bunks'], [...deck(-5, -2), put('quarters', -4, -9)]),
   option('second drill', ['more bunks'], [...LOW, ...down(0, 6, 7), put('drill', 1, 6)]),
   option('big hold', ['more storage'], [...LOW, ...down(0, 6, 9), put('largeStorage', 1, 8)]),
+  // Four beds and air for four. People eat out of the holds and cannot wash. After three minutes of that they are nearly as well as
+  // with the rooms below, which cost three times as much. Those take all of this as it is and go on from there.
+  option('berths', [], [...UP, put('beam', 2, -2), ...deck(2, 5), put('cabin', 2, -6), put('cabin', 4, -6), put('oxygen', 2, -9), put('oxygen', 4, -9)], [put('beam', 1, -2)]),
+  // With one crew or one reactor nobody would get there alive: air for eight and the engines need all of the energy.
+  option('more berths', ['an engine', 'more bunks', 'berths'], [...deck(6, 9), put('cabin', 6, -6), put('cabin', 8, -6), put('oxygen', 6, -9), put('oxygen', 8, -9)]),
+  option('a counter', ['berths'], [put('cafeteria', -2, -4), put('bathroom', -1, -5)]),
   // Four beds with air for four, one counter and one bathroom. With only one crew nobody has the time to bring the engines
   // their energy, and then a trip takes twice as long.
   option(
@@ -107,13 +113,16 @@ export function bundle(names: readonly string[], has: ReadonlySet<string>): stri
  */
 export const CHOICES: readonly (readonly string[])[] = [
   ...OPTIONS.map((o) => [o.name]),
+  // Engines first: nobody wants to dig for the rest with a ship that can hardly move.
+  ['an engine', 'berths'],
+  ['first fabricator', 'berths'],
+  ['first fabricator', 'an engine', 'berths'],
+  ['more berths', 'second engine'],
   ['cabins', 'second engine'],
   ['more cabins', 'second engine'],
   ['more cabins', 'second engine', 'third crew'],
   ['more storage', 'second engine'],
   ['first fabricator', 'more storage'],
-  ['first fabricator', 'cabins'],
-  ['first fabricator', 'more cabins'],
 ];
 const PRICES = { bom: { warpCore: {}, manifold: {}, warpGnc: {} }, prices: COLONY_PRICES };
 export const billOf = (modules: readonly { type: ModuleType }[]): Stock => modules.reduce((sum, m) => addStock(sum, bomOf(m.type, PRICES)), {} as Stock);
