@@ -251,10 +251,8 @@ describe('a rival', () => {
   for (const [g, n] of Object.entries(MODULES.quarters.bom)) parts[g as 'steel'] ??= n;
 
   it('takes over an armed wreck when it has the parts for it, and has a second ship', () => {
-    // It expands its own storage while it flies there. Keep the same repair budget after the 3×2 became a 4×2.
-    const cargo = Object.fromEntries(Object.entries(parts).map(([g, n]) => [g, 3 * n!]));
-    cargo.steel += MODULES.largeStorage.bom.steel! - MODULES.storage.bom.steel!;
-    const { scene, state, own, wreck } = near(cargo);
+    // It also goes on building its own ship meanwhile.
+    const { scene, state, own, wreck } = near(Object.fromEntries(Object.entries(parts).map(([g, n]) => [g, 3 * n!])));
     scene.until(() => own.claim === wreck.id, 200);
     scene.until(() => state.hulls.some((h) => h.owner === 1 && h.claimed !== undefined), 1500);
     const ship = state.hulls.find((h) => h.owner === 1 && h !== own)!;
