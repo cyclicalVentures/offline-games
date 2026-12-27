@@ -36,7 +36,7 @@ function helmet(p: Shop) {
 
 // Face points down in this stamp. Crown, ears and fringe show the direction
 // from above. A sleeping passenger lies face up instead of turning in place.
-function head(p: Shop, a: Look, asleep: boolean) {
+function head(p: Shop, a: Look, asleep: boolean, upset: boolean) {
   const { skin, locks: [base, light], cut } = a;
   if (cut === 1) {
     p.dot(7, -21, 9, base, 2.6);
@@ -69,23 +69,28 @@ function head(p: Shop, a: Look, asleep: boolean) {
       p.dot(x - 0.55, 5.5, 0.85, ivory);
     }
     p.rect(x * 1.4 - 2.6, 11, 5.2, 2.3, '#fb7654a0', 1);
+    if (upset) p.stroke(`M${x * 1.5} 1L${x * 0.5} 4`, navy, 2);
   }
-  p.stroke('M-2 12Q0 14 2 12', '#592e36', 1.5);
+  p.stroke(upset ? 'M-3 14Q0 10 3 14' : 'M-2 12Q0 14 2 12', '#592e36', 1.5);
 }
 
 const stamps = new Map<string, HTMLCanvasElement>();
-export function drawHead(c: Pen, look: Look, suited: boolean, asleep: boolean) {
-  const key = suited ? 'suit' : look.skin + look.locks[0] + look.cut + Number(asleep);
+export function drawHead(c: Pen, look: Look, suited: boolean, asleep: boolean, upset: boolean) {
+  const key = suited ? 'suit' : look.skin + look.locks[0] + look.cut + Number(asleep) + Number(upset);
   let image = stamps.get(key);
   if (!image) {
-    image = document.createElement('canvas');
+    if (stamps.size >= 128) {
+      const [old, reuse] = stamps.entries().next().value!;
+      stamps.delete(old);
+      image = reuse;
+    } else image = document.createElement('canvas');
     image.width = image.height = 112;
     const ctx = image.getContext('2d')!;
     ctx.translate(56, 56);
     ctx.scale(1.75, 1.75);
     const p = new Shop(ctx);
     if (suited) helmet(p);
-    else head(p, look, asleep);
+    else head(p, look, asleep, upset);
     stamps.set(key, image);
   }
   c.save();

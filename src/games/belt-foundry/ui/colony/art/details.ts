@@ -66,7 +66,9 @@ function stock(c: Pen, type: ColonyRoom, tick: number, room: RoomArt, turn: numb
   if (stacks) for (let i = 0; i < columns * 2; i++) {
     const stack = stacks[first + i];
     if (!stack || !stack[1]) continue;
-    const x = 25 + (i % columns) * 50, top = i < columns, y = top ? 36 : 164;
+    const col = i % columns;
+    const x = 25 + col * 50 + (col === 0 ? 6 : col === columns - 1 ? -6 : 0);
+    const top = i < columns, y = top ? 36 : 164;
     const [good, count] = stack;
     const fill = full(count / (good === 'water' || good === 'food' ? 5 : 20));
     if (s >= 18) {
@@ -74,9 +76,13 @@ function stock(c: Pen, type: ColonyRoom, tick: number, room: RoomArt, turn: numb
       box(c, x - 17, row, 34, 7, ink);
       box(c, x - 17, row, 34 * fill, 7, fill === 1 ? mint : brass);
     }
-    cargo(c, good, x, y, s < 18 ? 47 : 41, turn);
+    cargo(c, good, x, y, s < 18 ? 43 : 39, turn);
   }
-  if (!dense) return;
+  if (dense) drawLift(c, room, tick, level);
+}
+
+export function drawLift(c: Pen, room: RoomArt, tick: number, level = 0) {
+  const stacks = room.storage?.stacks;
   const lift = room.storage?.lift;
   const moving = !!lift && lift.until > tick;
   for (let i = 0; i < 5; i++) {
@@ -144,7 +150,7 @@ export function drawColonyDetails(c: Pen, type: ColonyRoom, s: number, tick: num
     case 'recHall':
       if (users?.[0] != null && users[1] != null) {
         const t = Math.cos(tick * 0.29);
-        const x = 230 - 88 * t, y = 140 + 27 * Math.sin(tick * 0.29);
+        const x = 230 - 66 * t, y = 140 + 27 * Math.sin(tick * 0.29);
         disc(c, x + 2, y + 6 + (1 - t * t) * 14, 8, '#13343b80');
         disc(c, x, y, 11, ink);
         disc(c, x, y, 8, '#e8ff56');

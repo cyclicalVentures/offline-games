@@ -26,3 +26,4 @@ export const colonyGoods = {
 } satisfies Record<string, Mark>;
 export type Supply = keyof typeof colonyGoods;
 export const isSupply = (id: string): id is Supply => Object.hasOwn(colonyGoods, id);
+export { colonyGoods as goods };

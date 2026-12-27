@@ -56,17 +56,19 @@ function sports(c: Pen, spot: number, tick: number) {
     for (const side of [-1, 1]) line(c, shadow, 2, -9, 9 * side, 0, 6 * side, 9, 9 * side);
     c.restore();
   } else {
-    const x = 24 + 10 * Math.sin(tick * 0.32);
+    const x = barAt(tick);
     box(c, x - 5, -49, 10, 98, ink, 3);
     box(c, x - 3, -48, 6, 96, pale, 2);
     for (const sign of [-1, 1]) {
       box(c, x - 17, sign * 36 - 7, 34, 14, ink, 4);
-      box(c, x - 14, sign * 36 - 4, 28, 8, '#7597ab', 2);
+      box(c, x - 14, sign * 36 - 4, 28, 8, '#d4ebf1', 2);
       box(c, x - 12, sign * 45 - 4, 24, 8, ink, 3);
       box(c, x - 10, sign * 45 - 2, 20, 4, gold, 2);
     }
   }
 }
+
+const barAt = (tick: number) => 36 + 8 * Math.sin(tick * 0.32);
 
 function tools(c: Pen, repair: boolean, tick: number, swing: number) {
   c.save();
@@ -101,19 +103,11 @@ function heading(person: ColonistArt) {
   }
 }
 
-/** The caller supplies the real path point. Movements are joint angles and
- * reach about that point. No interpolation of the person's route or needs. */
-export function drawColonist(
-  c: Pen, x: number, y: number, s: number, tick: number, person: ColonistArt,
-  face = heading(person), turn = 0,
-) {
-  if (s < 6) return;
+function body(c: Pen, person: ColonistArt, time: number, tick: number) {
   const look = appearance(person.looks);
   const doing = person.doing;
   const suited = person.suit != null;
   const coat = suited ? ivory : look.coat;
-  const time = tick + (person.looks >>> 0) % 173;
-  const detailed = s >= 23;
   const walking = doing === 'walk' || doing === 'cross';
   const stride = walking ? Math.sin(time * 1.14) : 0;
   const swing = Math.sin(time * 0.74);
@@ -123,20 +117,8 @@ export function drawColonist(
   const playing = doing === 'play' && !suited && spot !== undefined;
   const eating = doing === 'eat' && !suited;
   const wash = doing === 'wash' && !suited;
-  const size = Math.min(s, 168);
-  c.save();
-  c.translate(x, y);
-  c.save();
-  c.rotate(face);
-  c.scale(size / 100, size / 100);
   c.lineJoin = c.lineCap = 'round';
-  if (s < 15) {
-    // Distinct from the rectangular two-eyed crew bots even at 10 px/cell.
-    disc(c, 0, 0, 31, navy);
-    disc(c, 0, 0, 24, coat);
-    disc(c, 4, 0, 16, suited ? '#267889' : look.skin);
-    if (suited) box(c, 6, -13, 8, 26, gold);
-  } else if (wash) {
+  if (wash) {
     // Behind a closed frosted panel, only the silhouette and suds are visible.
     disc(c, 0, 0, 20, '#123c5188');
     for (let i = 0; i < 4; i++) {
@@ -144,10 +126,13 @@ export function drawColonist(
       disc(c, 17 * Math.cos(a), 17 * Math.sin(a), i % 2 ? 6 : 9, '#e2ffffdc');
     }
   } else {
+    if (doing === 'queue') {
+      c.translate(5, 2.6 * Math.sin(time * 0.16));
+      c.scale(0.88, 0.88);
+    }
     disc(c, -1, 3, suited ? 29 : 25, '#12233066');
     if (doing === 'argue') c.rotate(swing * 0.15);
     if (doing === 'hurt') c.rotate(0.3);
-    if (doing === 'queue') c.translate(0, 2.6 * Math.sin(time * 0.16));
     if (resting) {
       box(c, -6, -19, 41, 38, coat, 10);
       for (const side of [-1, 1]) disc(c, 15, side * 17, 5, look.skin);
@@ -166,7 +151,7 @@ export function drawColonist(
       }
       if (eating) plate(c, bite);
       if (playing) sports(c, spot, tick);
-      if (doing === 'work' || doing === 'repair') tools(c, doing === 'repair', tick, swing);
+      if (!person.carrying && (doing === 'work' || doing === 'repair')) tools(c, doing === 'repair', tick, swing);
       // Elbows follow shoulders. Hands have their own contact points.
       for (const side of [-1, 1]) {
         let reach = 6 - side * stride * 14, span = 21;
@@ -182,7 +167,7 @@ export function drawColonist(
         if (doing === 'work' || doing === 'repair') { reach = 20; span = 18; }
         if (eating) { reach = side === -1 ? 26 - bite * 9 : 27; span = 18; }
         if (playing) {
-          reach = spot === 3 ? 24 + 10 * Math.sin(tick * 0.32) : 17;
+          reach = spot === 3 ? barAt(tick) : 17;
           span = spot === 2 && side === 1 ? 29 : 18;
         }
         if (person.carrying) { reach = 30; span = 17; }
@@ -191,10 +176,9 @@ export function drawColonist(
         disc(c, reach, side * span, 6.5, navy);
         disc(c, reach, side * span, 4.5, suited ? brass : look.skin);
       }
-      if (person.carrying) cargo(c, person.carrying, 35, 0, 34, face + turn);
       if (doing === 'suitUp' && !suited) {
         const elapsed = person.since == null ? 0 : Math.max(0, tick - person.since);
-        const progress = elapsed / Math.max(1, (person.until ?? tick) - (person.since ?? tick));
+        const progress = person.part ?? elapsed / Math.max(1, (person.until ?? tick) - (person.since ?? tick));
         line(c, navy, 11, -20, -16, -20, 16);
         line(c, gold, 7, -20, -16, -20, -16 + 32 * Math.min(1, progress));
       }
@@ -202,10 +186,7 @@ export function drawColonist(
     c.save();
     c.translate(resting ? -3 : 3 + Math.abs(stride) * 2, 0);
     if (doing === 'chat' || doing === 'queue') c.rotate(0.24 * Math.sin(time * 0.24));
-    if (!detailed && !suited) {
-      disc(c, 0, 0, 20, look.locks[0]);
-      disc(c, 7, 0, 13, look.skin);
-    } else drawHead(c, look, suited, resting);
+    drawHead(c, look, suited, resting, doing === 'hurt' || doing === 'argue');
     c.restore();
     if (resting) {
       box(c, 14, -20, 13, 40, '#c7d1ff', 4);
@@ -216,7 +197,106 @@ export function drawColonist(
       line(c, coral, 4, -9, -13, -7, -11);
     }
   }
+}
+
+// A narrow filmstrip per moving passenger. A single shared writable image
+// makes WebKit copy the entire crowd on every new pose. Keep <= 10 MiB.
+const strips = new Map<string, { pen: Pen; ready: number }>();
+let frames = 0;
+const rates: Partial<Record<ColonistArt['doing'], number>> = {
+  idle: 0, hurt: 0, rest: 0, walk: 1.14, eat: 0.39, argue: 0.74, wash: 0.06, queue: 0.08,
+  work: 0.74, repair: 0.74, chat: 0.24, cross: 1.14,
+};
+
+function stamp(c: Pen, person: ColonistArt, time: number, rate: number) {
+  const walk = person.doing === 'walk';
+  const count = !rate ? 1 : walk ? 5 : 8;
+  const phase = walk ? 2 + Math.round(2 * Math.sin(time * rate)) : Math.round(time * rate * 4 / Math.PI) & 7;
+  const key = [person.looks, person.doing, person.suit != null, !!person.carrying, person.at?.spot].join('/');
+  let strip = strips.get(key);
+  if (!strip) {
+    while (frames + count > 640 || strips.size >= 192) {
+      const [old, entry] = strips.entries().next().value!;
+      strips.delete(old);
+      frames -= entry.pen.canvas.width / 64;
+      entry.pen.canvas.width = 0;
+    }
+    const image = document.createElement('canvas');
+    image.width = 64 * count;
+    image.height = 64;
+    strip = { pen: image.getContext('2d')!, ready: 0 };
+    strips.set(key, strip);
+    frames += count;
+  }
+  const { pen } = strip;
+  if (!(strip.ready & (1 << phase))) {
+    const angle = walk ? Math.asin((phase - 2) / 2) : phase * Math.PI / 4;
+    pen.save();
+    pen.translate(phase * 64 + 32, 32);
+    pen.scale(0.54, 0.54);
+    const moment = rate ? angle / rate : 0;
+    body(pen, person, moment, moment);
+    pen.restore();
+    strip.ready |= 1 << phase;
+  }
+  const span = 64 / 0.54;
+  c.drawImage(pen.canvas, phase * 64, 0, 64, 64, -span / 2, -span / 2, span, span);
+}
+
+/** Actual path point and local heading are supplied by the caller. Only
+ * the limb animation is quantized. Positions, heading and cues stay live. */
+export function drawColonist(
+  c: Pen, x: number, y: number, s: number, tick: number, person: ColonistArt,
+  face = heading(person), turn = 0,
+) {
+  if (s < 6) return;
+  const size = Math.min(s, 168);
+  const time = tick + (person.looks >>> 0) % 173;
+  c.save();
+  c.translate(x, y);
+  c.save();
+  c.rotate(face);
+  c.scale(size / 100, size / 100);
+  if (s < 15) {
+    const look = appearance(person.looks);
+    const suited = person.suit != null;
+    disc(c, 0, 0, 31, navy);
+    disc(c, 0, 0, 24, suited ? ivory : look.coat);
+    disc(c, 4, 0, 16, suited ? '#267889' : look.skin);
+    if (suited) box(c, 6, -13, 8, 26, gold);
+  } else {
+    const sport = person.doing === 'play';
+    const rate = sport ? [0.29, 0.29, 0.53, 0.32][person.at?.spot ?? -1]
+      : person.doing === 'work' && person.carrying ? 0 : rates[person.doing];
+    if (s < 48 && rate !== undefined) stamp(c, person, sport ? tick : time, rate);
+    else body(c, person, time, tick);
+    if (person.carrying) cargo(c, person.carrying, 35, 0, 34, face + turn);
+  }
   c.restore();
   aside(c, person, size, tick, turn);
   c.restore();
+}
+
+// Structural subset of Mercury's Figure so the art still builds on the
+// signed base. The heading includes room rotation. Only the bubble unturns.
+interface FigureArt {
+  id: number;
+  looks: number;
+  face: number;
+  doing: ColonistArt['doing'];
+  suit: boolean;
+  clock: number;
+  part: number;
+  spot?: number;
+  says?: ColonistArt['says'];
+  own: boolean;
+}
+export function drawPerson(c: Pen, f: FigureArt, x: number, y: number, px: number, turn = 0) {
+  // figures.ts offsets each person's clock by id * 13. Align both rackets
+  // with the room's single ball. No player-specific phase for that rally.
+  const tick = f.doing === 'play' ? f.clock - f.id * 13 : f.clock;
+  drawColonist(c, x, y, px, tick, {
+    looks: f.looks, doing: f.doing, part: f.part, suit: f.suit || undefined,
+    at: f.spot === undefined ? undefined : { spot: f.spot }, says: f.own ? f.says : undefined,
+  }, f.face, turn);
 }

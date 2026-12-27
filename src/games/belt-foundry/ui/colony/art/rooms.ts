@@ -1,5 +1,5 @@
 import { Shop, navy, shadow, slate, pale, ivory, gold, orange, ice, STORE, turquoise } from '../../metal';
-import type { ColonyRoom } from './manifest';
+import { colonyRooms, type ColonyRoom } from './manifest';
 import { bathroom, cabin, cafeteria, recHall } from './habitat';
 
 const enamel = '#e8f5f2';
@@ -158,3 +158,64 @@ export const colonyDrawings: Record<ColonyRoom, (p: Shop) => void> = {
   smallBattery: p => battery(p, false),
   latticeBattery: p => battery(p, true),
 };
+
+// Match the split registration in machinery.ts and workshops.ts. Keep this
+// module independent of atlas.ts, which is still loading during registration.
+const { oxygen: small, bigOxygen: large, greenhouse: farm, denseStorage: lift, ...drawings } = colonyDrawings;
+export { drawings };
+export const looks = {
+  oxygen: { still: small, sign: { x: 1, y: 0.78 }, lamps: { x: 1, y: 1.66 } },
+  bigOxygen: { still: large, sign: { x: 1.5, y: 0.78 }, lamps: { x: 1.5, y: 1.66 } },
+  greenhouse: { still: farm, sign: { x: 1.5, y: 0.74 }, lamps: { x: 1.72, y: 1.49 } },
+  denseStorage: { still: lift, sign: { x: 3, y: 0.46 }, gauge: { x: 3, y: 1.8 } },
+};
+
+/** At map scale a complete compartment may fit under a fingertip. Retain
+ * the large masses, using whole bands instead of minifying the bolt heads. */
+export function drawColonySilhouette(c: CanvasRenderingContext2D, type: ColonyRoom, s: number) {
+  const [w, h, color] = colonyRooms[type];
+  c.save();
+  c.scale(s, s);
+  c.fillStyle = color;
+  c.fillRect(0, 0, w, h);
+  if (s >= 3) {
+    c.fillStyle = '#233d57';
+    switch (type) {
+      case 'cabin':
+        c.fillRect(0, 0.85, 2, 0.3);
+        c.fillRect(1.35, 0, 0.3, 2);
+        break;
+      case 'cafeteria':
+        c.fillRect(0, 0.54, 3, 0.25);
+        for (let i = 0; i < 5; i++) c.fillRect(0.22 + i * 0.55, 1, 0.35, 0.5);
+        break;
+      case 'bathroom':
+        c.fillRect(1.16, 0.2, 0.62, 0.6);
+        break;
+      case 'recHall':
+        c.fillRect(6.4, 0, 1.6, 3);
+        c.fillRect(0, 3, 8, 1);
+        c.fillStyle = orange;
+        c.fillRect(4.4, 0, 2, 3);
+        c.fillStyle = ivory;
+        c.fillRect(2.2, 0, 0.28, 3);
+        break;
+      case 'oxygen':
+      case 'bigOxygen':
+        for (const x of fans[type]) {
+          c.beginPath();
+          c.arc(x / 100, 0.85, 0.46, 0, 2 * Math.PI);
+          c.fill();
+        }
+        break;
+      case 'greenhouse':
+        c.fillRect(0, 0.8, 3, 0.3);
+        c.fillRect(1.3, 0, 0.3, 2);
+        break;
+      default:
+        c.fillRect(0, 0.7, w, 0.6);
+        if (type === 'denseStorage') c.fillRect(2.5, 0.25, 1, 1.5);
+    }
+  }
+  c.restore();
+}

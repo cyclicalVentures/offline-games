@@ -53,6 +53,7 @@ export interface ColonistArt {
   readonly suit?: number | true;
   readonly since?: number;
   readonly until?: number | null;
+  readonly part?: number;
   readonly says?: 'choking' | 'starving' | 'parched' | 'filthy' | 'bored' | 'hungry' | 'thirsty' | 'dirty' | 'hurt';
   readonly carrying?: Cargo;
 }
