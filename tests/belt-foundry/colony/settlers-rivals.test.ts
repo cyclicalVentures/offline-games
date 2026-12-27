@@ -178,6 +178,31 @@ describe('a rival on the way to its next rooms', () => {
     expect(left).toBeLessThan(900);
   });
 });
+it('a rival takes a small room apart to mend its airlock when nothing can come aboard any more', () => {
+  const { state, ship, mind } = yard();
+  const lock = () => ship.parts.find((p) => p.type === 'airlock')!;
+  const rooms = ship.parts.length;
+  // Shot to pieces: below its working strength, and most of its steel is gone. There is none aboard, but plenty at the exchange.
+  const { made } = lock();
+  lock().hp = 10;
+  made.forEach((n, g) => {
+    state.ledger.consumed[g] += n;
+    made[g] = 0;
+  });
+  changed(ship);
+  state.accounts[0].stock[0][indexOf.steel] += 60;
+  state.ledger.arrived[indexOf.steel] += 60;
+  expect(viewFor(state, 0).ships[ship.id]).toMatchObject({ near: { station: null } });
+  for (let i = 0; i < 1500 && lock().hp < 100; i++) {
+    step(state);
+    if (state.tick % 20) continue;
+    for (const order of decideColony(viewFor(state, 0), mind, 24_000)) perform(state, 0, order);
+  }
+  expect(lock().hp).toBeGreaterThanOrEqual(100);
+  expect(ship.parts.length).toBeGreaterThanOrEqual(rooms - 2);
+  expect(ship.parts.some((p) => p.type === 'drill')).toBe(true);
+  expect(viewFor(state, 0).ships[ship.id]).toMatchObject({ near: { station: 0 } });
+});
 function empty(state: State, account: State['accounts'][number]) {
   account.stock.forEach((here, at) => {
     pour(state.ledger.consumed, here);

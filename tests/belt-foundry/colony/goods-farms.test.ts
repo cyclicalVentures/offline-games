@@ -69,6 +69,8 @@ describe('a greenhouse', () => {
 
   it('is watered and harvested by bots, minute after minute', () => {
     const state = colonyMatch();
+    // Nobody else drinks.
+    state.colony!.town.people = 0;
     const hull = shipAt(state, 0, FARM, { water: 20 });
     const farm = room(hull, 'greenhouse');
     pass(state, 300);

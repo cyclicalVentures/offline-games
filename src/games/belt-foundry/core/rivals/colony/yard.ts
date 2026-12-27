@@ -1,4 +1,4 @@
-import { GOODS, GOOD_INFO, RECIPES, addStock, comingTo, distance, expand, freeAt, freightDue, inspect, quote, stockInReach, units, usedDepot, type Command, type FabGood, type Good, type Stock } from '../../../shared';
+import { GOODS, GOOD_INFO, RECIPES, addStock, bomOf, comingTo, distance, expand, freeAt, freightDue, inspect, quote, stockInReach, units, usedDepot, type Command, type FabGood, type Good, type ModuleType, type Stock } from '../../../shared';
 import { build } from '../factory';
 import { designOf } from '../growth';
 import { CHOICES, billOf, bundle, optionBy, planOf, shipOf } from './design';
@@ -338,6 +338,32 @@ export function shop(s: ColonySurvey): Command[] {
   if (orders.length || first.step.name === 'supplies') return orders;
   // Do not spend the last of the budget on a later room while the first one lacks parts.
   return buys(inputs(s));
+}
+/** Below this share of its strength in percent a room does not work, what rivals give up for an airlock, least important first. */
+const SOUND = 30;
+const SPARES: readonly ModuleType[] = ['plating', 'wedge', 'bathroom', 'cannon', 'shield', 'cafeteria', 'beam', 'drill'];
+/**
+ * Its last airlock is shot to pieces, and what it takes to mend it is not aboard. It could lie beside an exchange for ever, for nothing comes
+ * in any other way. So it puts off what is still to be built and takes a room apart that holds what it lacks. Null as long as there is no
+ * call for that.
+ */
+export function unlock({ view, ship, id, stock }: ColonySurvey): Command[] | null {
+  const rooms = Object.values(ship.modules);
+  if (!ship.still || rooms.some((m) => m.type === 'airlock' && m.health >= SOUND)) return null;
+  const short = (Object.keys(bomOf('airlock', view.project)) as Good[]).filter((g) => ship.shortfall[g] && !stock[g]);
+  if (!short.length) return null;
+  if (rooms.some((m) => m.leaving)) return [];
+  const all = designOf(ship);
+  const needed = all.filter((m) => !ship.ghosts[m.id!] || m.type === 'airlock');
+  if (needed.length < all.length && inspect(needed, view.project).buildable) return [{ type: 'refit', ship: id, modules: needed }];
+  for (const type of SPARES) {
+    if (!short.some((g) => bomOf(type, view.project)[g])) continue;
+    for (const part of needed) {
+      const rest = all.filter((m) => m !== part);
+      if (part.type === type && !ship.ghosts[part.id!] && inspect(rest, view.project).buildable) return [{ type: 'refit', ship: id, modules: rest }];
+    }
+  }
+  return null;
 }
 /** Lays out the next rooms as soon as its bots can get to everything for them, and gives up on some for which it never gets the parts. */
 export function raise(s: ColonySurvey): Command[] {

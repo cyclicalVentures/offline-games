@@ -16,6 +16,8 @@ const BASE: ModuleType[] = ['command', 'quarters', 'reactor', 'reactor', 'bigOxy
 /** People aboard at the beginning of a day, all of them hungry to the same degree. */
 function crowd(rooms: readonly ModuleType[], n: number, cargo: Stock = {}, fill = true) {
   const state = colonyMatch();
+  // Whoever lives in the colony eats as well. This is only about who is aboard.
+  state.colony!.town.people = 0;
   const cabins = Array.from({ length: Math.ceil(n / 2) }, () => 'cabin' as const);
   const ship = shipAt(state, 0, rooms.length > 20 ? liner(n / 2) : decks([...BASE, ...cabins, ...rooms]), cargo);
   serve(state, ship);
