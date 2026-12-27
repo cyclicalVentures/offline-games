@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { problems, tallyProblems } from '../../../src/games/belt-foundry/core/audit';
 import { perform } from '../../../src/games/belt-foundry/core/orders';
 import { RAIDS, PIRATES, decidePirates, entries, newPirateMind, shipOfWave, waveAt } from '../../../src/games/belt-foundry/core/rivals/colony/pirates';
 import { viewFor } from '../../../src/games/belt-foundry/core/seat';
@@ -52,20 +53,33 @@ describe('pirates', () => {
     const seen: string[] = [];
     const health = () => prey.parts.reduce((n, p) => n + p.hp, 0);
     const before = health();
+    let lowest = before;
     let gone: number[] = [];
     for (let i = 0; i < 2900 && !gone.length; i++) {
       step(state);
+      lowest = Math.min(lowest, health());
       if (state.tick % 20) continue;
       const act = decidePirates(viewFor(state, 1), mind);
       gone = act.gone;
       for (const order of act.orders) {
+        if (order.type === 'attack') {
+          expect(isProtected(map, prey)).toBe(false);
+          expect(isProtected(map, pirate)).toBe(false);
+        }
         expect(perform(state, 1, order)).toMatchObject({ ok: true });
         seen.push(order.type);
       }
     }
     expect(seen).toContain('attack');
-    expect(health()).toBeLessThan(before);
+    // The crew finishes repairing this ship just before the pirate leaves.
+    expect(lowest).toBeLessThan(before);
+    expect(state.corps[0].tally?.taken).toBeGreaterThanOrEqual(before - lowest);
+    expect(state.corps[1].tally?.dealt).toBe(state.corps[0].tally?.taken);
+    expect(health()).toBe(before);
     expect(mind.raids[pirate.id].leaves).toBe(true);
+    expect(gone).toContain(pirate.id);
+    expect(problems(state)).toEqual([]);
+    expect(tallyProblems(state)).toEqual([]);
     // Giving orders all the time would be more than anybody could do.
     expect(seen.length).toBeLessThan(40);
   });
