@@ -38,7 +38,7 @@ The columns after 30 and 40 minutes are with the change. The range behind ± is 
 
 ## Passengers
 
-Twelve settlers, four at a time, cash after 50 minutes:
+Ten to twelve settlers, four at a time, cash after 50 minutes:
 
 | Seed | 0.22.2 | Colony buys parts |
 |---|---|---|
@@ -46,16 +46,16 @@ Twelve settlers, four at a time, cash after 50 minutes:
 | 2 | 3,493 | 3,919 |
 | 3 | 4,579 | 5,172 |
 
-So it still pays to carry people, and no fare was lost.
+So it still pays to carry people. Fares stayed as they were: 2,553 credits in a match today and 2,562 with the change, on average.
 
 ## What speaks against switching it on as it is
 
 1. **Rivals all but stop carrying people.** Where the played company brings no one, 8 settlers live in the colony at the end today (mean of 10
-   matches), and 2 with the change (18 matches, in 14 of them nobody). Goods seem to pay the rivals better then. A colony where nobody arrives is not the game we want.
+   matches), and 2 with the change (18 matches, in 14 of them nobody). Goods seem to pay the rivals better then. A colony where nobody
+   arrives is not the game we want.
 2. **Most of the money does not go to companies that make parts.** In a match of rivals only, neutral factories sold 7,500 to 7,800 credits of
    parts in 25 minutes instead of 2,100 to 3,200, and makers 7,900 to 8,300 instead of 3,700 to 4,300. Rivals make next to no parts themselves.
-   They are richer all the same, for ore and simple goods sell better too: 17,900 for the three
-   of them instead of 9,400.
+   They are richer all the same: 17,900 for the three of them instead of 9,400. Why is not fully known.
 3. **It costs a lot.** The colony spends 14,000 to 20,000 of its 50,000 credits in 50 minutes. It has that, but not for much longer matches.
 4. **Half as much is not enough.** With 200 credits a minute the Fabricator II ended 1,325 and 1,447 behind on seeds 1 and 3.
 5. Homes wear out in this trial even while nobody lives in them.
