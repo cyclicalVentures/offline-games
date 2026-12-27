@@ -99,8 +99,11 @@ export interface ModuleDef {
     rock: number;
     ore: number;
   };
-  /** Push away from the nozzle, and what it can angle to either side. In mass units times cells a second squared. */
-  thrust?: { main: number; side: number };
+  /**
+   * Push straight away from the nozzle, in mass units times cells a second squared. No thruster pushes any other way, so
+   * `side` is 0 for all of them. It is only here until the screens no longer ask for it.
+   */
+  thrust?: { main: number; side: 0 };
   /** Flywheels that turn the ship without pushing it anywhere. In mass units times cells squared a second squared. */
   gyro?: number;
   sight?: number;
@@ -297,11 +300,11 @@ const catalogue = {
   },
   /**
    * For the same push, a bigger thruster takes fewer cells and less of the hull's edge. It costs
-   * more, uses more energy, needs more free cells behind it and pushes less to the side.
+   * more, uses more energy and needs more free cells behind it.
    */
   thruster: {
     name: 'Small thruster',
-    about: 'Pushes the ship away from its nozzle and a little to the side. The cheapest push, and the best for fine moves. Nothing of the ship may be right behind the nozzle. Point some in every direction to handle better.',
+    about: 'Pushes the ship away from its nozzle and no other way. The cheapest push. One with its nozzle to the front brakes the ship. Without one, it turns round to brake. Far from the middle they also help it turn. Nothing of the ship may be right behind the nozzle.',
     group: 'propulsion',
     family: 'Thrusters',
     size: 'Small',
@@ -312,11 +315,11 @@ const catalogue = {
     integrity: 130,
     clear: 2,
     energy: { store: 225, use: 20 },
-    thrust: { main: 130, side: 50 },
+    thrust: { main: 130, side: 0 },
   },
   mediumThruster: {
     name: 'Medium thruster',
-    about: 'Pushes harder for its size than a small one, but less to the side. Bots have to bring it almost a packet of energy each second at full push.',
+    about: 'Pushes harder for its size than a small one. Bots have to bring it almost a packet of energy each second at full push.',
     group: 'propulsion',
     family: 'Thrusters',
     size: 'Medium',
@@ -327,11 +330,11 @@ const catalogue = {
     integrity: 360,
     clear: 3,
     energy: { store: 1125, use: 100 },
-    thrust: { main: 600, side: 140 },
+    thrust: { main: 600, side: 0 },
   },
   largeThruster: {
     name: 'Large thruster',
-    about: 'The most push for the room it takes, for big ships that go straight ahead. It hardly pushes to the side, and at full push it uses more energy than three reactors make.',
+    about: 'The most push for the room it takes, for big ships. At full push it uses more energy than three reactors make.',
     group: 'propulsion',
     family: 'Thrusters',
     size: 'Large',
@@ -342,7 +345,7 @@ const catalogue = {
     integrity: 700,
     clear: 4,
     energy: { store: 2700, use: 280 },
-    thrust: { main: 1560, side: 240 },
+    thrust: { main: 1560, side: 0 },
   },
   drill: {
     name: 'Drill I',

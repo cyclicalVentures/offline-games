@@ -131,12 +131,14 @@ function shortest(start: Cell, goal: Cell, rounds: readonly Solid[], edge: numbe
   return way;
 }
 
-/** How fast it may take each bend without swinging out more than `room`, given what it can do. */
+/**
+ * How fast it may take a bend without cutting more than `room` off it. It pushes evenly from before the bend until after it, so
+ * that it flies a parabola, with the bend outside.
+ */
 export function bendSpeed(before: Cell, bend: Cell, after: Cell, push: number, room: number): number {
   const a = distance(before.x, before.y, bend.x, bend.y),
     b = distance(bend.x, bend.y, after.x, after.y);
   if (a < CELL / 2 || b < CELL / 2) return Infinity;
   const same = ((bend.x - before.x) * (after.x - bend.x) + (bend.y - before.y) * (after.y - bend.y)) / (a * b);
-  const half = Math.sqrt(Math.max(0.0005, (1 + same) / 2));
-  return Math.sqrt((push * room) / Math.max(0.0005, 1 / half - 1));
+  return Math.sqrt((4 * push * room) / Math.max(0.0005, 1 - same));
 }
