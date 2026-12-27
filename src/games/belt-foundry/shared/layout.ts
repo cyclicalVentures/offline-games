@@ -415,11 +415,20 @@ export function objection(
   });
 }
 
-/** Speed is lost by itself this fast, in seconds, so ships have a top speed and come to rest. */
-export const DRAG = 9;
+/**
+ * The thin dust of the belt slows ships down. While they are slow it hardly matters, so a ship that pushes no more glides on for
+ * a long while and has to brake if it wants to stop. The faster it is, the more every bit of speed costs. So how fast it gets
+ * comes from its push, its weight and the energy that its bots bring. There is no other limit.
+ * The share of its speed that it loses in a second: a little always, and more for each world unit a second.
+ */
+export const DRAG = { still: 1 / 20, each: 1 / (1100 * CELL) };
+/** The share of its speed that a ship loses in a second at a speed. */
+export const dragAt = (speed: number) => DRAG.still + DRAG.each * speed;
+/** The speed at which drag takes all of a push. */
+export const topSpeed = (push: number) =>
+  push > 0 ? Math.round((Math.sqrt(DRAG.still * DRAG.still + 4 * DRAG.each * push) - DRAG.still) / (2 * DRAG.each)) : 0;
 export const SPIN_DRAG = 1.6;
-/** No ship is faster than this, in world units a second, or turns faster, in heading units a second. */
-export const TOP_SPEED = 26 * CELL;
+/** No ship turns faster than this, in heading units a second. */
 export const TOP_SPIN = TURN / 5;
 
 export interface Handling {
@@ -436,7 +445,7 @@ export interface Handling {
   right: number;
   /** Heading units a second squared. */
   turn: number;
-  /** Top speed straight ahead, in world units a second. */
+  /** Speed straight ahead at which drag takes all of its push, in world units a second. */
   speed: number;
 }
 
@@ -498,7 +507,7 @@ export function handlingOf(
     astern: each(push[2]),
     left: each(push[3]),
     turn: Math.round(((twist / inertia) * TURN) / (2 * 3.141592653589793)),
-    speed: Math.min(TOP_SPEED, each(push[0]) * DRAG),
+    speed: topSpeed(each(push[0])),
   };
 }
 
