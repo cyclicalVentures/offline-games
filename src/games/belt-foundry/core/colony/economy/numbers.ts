@@ -88,8 +88,11 @@ export const FARE = {
    */
   care: { from: 0.5, whole: 0.9, least: 0.1 },
 };
-/** Water that is left for people and farms before any of it goes into something for sale: for so many minutes, and never less than `least`. */
-export const KEEP = { minutes: 8, least: 40 };
+/**
+ * Water that is left for people and farms before any of it goes into cultures: for so many minutes, and never less than `least`. With
+ * eight minutes it never made any once 50 people lived there, and without cultures there are no more farms.
+ */
+export const KEEP = { minutes: 3, least: 40 };
 
 /** How it plans. All steps together are 15 minutes. */
 export const PLAN = {

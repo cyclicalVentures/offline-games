@@ -310,20 +310,19 @@ describe('the colony', () => {
   it('keeps water for its people and its farms before any of it goes into something for sale', () => {
     const state = match();
     const { town } = state.colony!;
-    Object.assign(town, { people: 10, homes: 100, farms: 2, plan: { tick: 0, offers: [], homes: 0, farms: 0, makes: [true, true], person: 0, coming: 4, cash: 1000, failed: 0 } });
+    Object.assign(town, { people: 40, homes: 100, farms: 2, plan: { tick: 0, offers: [], homes: 0, farms: 0, makes: [true, true], person: 0, coming: 4, cash: 1000, failed: 0 } });
     endow(state, { food: 1000, carbon: 500, polymer: 200 });
-    // 14 people and 2 farms for 8 minutes. Farms rest while there is plenty of food.
-    expect(kept(town, WATER)).toBe(8 * 7 + 8 * 4);
+    // 44 people and 2 farms for 3 minutes. Farms rest while there is plenty of food.
+    expect(kept(town, WATER)).toBe(3 * 22 + 3 * 4);
     const here = hereOf(state);
     const [cultures, water] = [stockOf(here, CULTURES), stockOf(here, WATER)];
-    for (let i = 0; i < 20 * MINUTE; i++) {
+    for (let i = 0; i < 3 * MINUTE; i++) {
       state.tick++;
       grow(here);
     }
+    // Nothing of the last 78 went into cultures. After that they only drank.
     expect(stockOf(here, CULTURES) - cultures).toBeGreaterThan(5);
-    expect(water).toBeGreaterThan(150);
-    // What they drank in 20 minutes is gone as well, but no culture took any of the last 88.
-    expect(stockOf(here, WATER)).toBeGreaterThanOrEqual(88 - 20 * 5);
+    expect(water - 6 * (stockOf(here, CULTURES) - cultures)).toBeGreaterThanOrEqual(78);
     expect(town.strength).toBe(WHOLE);
     expect(wrong(state)).toEqual([]);
   });

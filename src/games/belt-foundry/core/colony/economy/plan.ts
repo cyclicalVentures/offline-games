@@ -29,7 +29,13 @@ function atLeast({ stock, base, people, coming, farms }: Outlook, good: number, 
     skip -= gone;
     return n > gone ? [[p, n - gone]] : [];
   });
-  return [...better, ...(rest ? [[price, rest] as PriceTier] : []), ...later];
+  const merged: PriceTier[] = [];
+  for (const [p, n] of [...better, ...(rest ? [[price, rest] as PriceTier] : []), ...later]) {
+    const last = merged.at(-1);
+    if (last?.[0] === p) last[1] += n;
+    else merged.push([p, n]);
+  }
+  return merged;
 }
 
 /**

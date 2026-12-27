@@ -39,6 +39,8 @@ const DEALS = [1.25, 1.7] as const;
 const SALES = [1.05, 0.9, 0.7] as const;
 /** Goods that are left at the end are worth this part of their price, as many as would be used in ten minutes. */
 const LEFT = 0.75;
+/** Food and water in store are worth more than they cost, up to `STORE.minutes` for everybody it will soon have to feed. */
+const STORE = { worth: 1.6, minutes: 10 };
 /** A farm that feeds people who live there is worth this many credits to it beyond what it saves by then, for this share of them. */
 const SAFE = { farm: 700, share: 1 };
 /** What a bed is worth for somebody who lives there without one, or is on the way, in credits. */
@@ -128,10 +130,13 @@ export function modelOf(o: Outlook): Model {
   for (const [g, tranches] of buys) use(g, (k) => tranches.flatMap((t) => upTo(t, k, -1)));
 
   /** About what goes in ten minutes at full work, so that it keeps a store of it and no more. */
+  /** Those it will soon have to feed: as many as it wants by then, but no more than a few above twice those who are there or on their way. */
+  const fed = Math.max(o.people + o.coming, Math.min(wanted(o.minute + STORE.minutes), 2 * (o.people + o.coming) + 10));
   const ahead = (g: number) => {
     let n = 0;
-    if (g === FOOD) n += (o.people + o.coming) * NEEDS.food * 8;
-    if (g === WATER) n += (o.people + o.coming) * NEEDS.water * 8 + o.farms * FARM.water * 8;
+    if (g === FOOD) n += fed * NEEDS.food * STORE.minutes;
+    // Farms take as much again. What they grow is food that nobody has to bring.
+    if (g === WATER) n += (fed * NEEDS.water + Math.min(o.farms * FARM.food, fed) * (FARM.water / FARM.food)) * STORE.minutes;
     for (const [h, k] of HOME) if (h === g) n += k * 12;
     for (const [h, k] of FARM.bill) if (h === g) n += k * 2;
     for (const { good, inputs, work } of EXPORTS) {
@@ -144,7 +149,7 @@ export function modelOf(o: Outlook): Model {
   const good: Model['good'] = new Map();
   for (const g of GOODS_IN) {
     const mine: [number, number][] = each((k) => [row(used.get(g)!(k), o.stock[g]), 1] as [number, number]);
-    const last = variable(price(g) * LEFT);
+    const last = variable(price(g) * (g === FOOD || g === WATER ? STORE.worth : LEFT));
     const made = EXPORTS.findIndex((e) => e.good === g);
     mine.push([row([...used.get(g)!(K - 1), ...(made < 0 ? [] : [[runs[made][K - 1], -1] as [number, number]]), [last, 1]], o.stock[g]), 1]);
     row([[last, 1]], ahead(g));

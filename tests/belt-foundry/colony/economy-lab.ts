@@ -352,7 +352,7 @@ function industry(seat: number) {
       const whole = Math.floor(sum);
       fraction[seat].set(i, sum - whole);
       // It makes no more of what nobody takes.
-      if (whole && freeSpace(state, seat) >= whole && freeGoods(state, seat, station, i) < (isRaw(good) && good !== 'stellium' ? 15 : n * 8)) move(seat, station, i, whole);
+      if (whole && freeSpace(state, seat) >= whole && freeGoods(state, seat, station, i) < (isRaw(good) && good !== 'stellium' ? 60 : n * 8)) move(seat, station, i, whole);
       // It keeps what its own ships will take out next.
       const own = lines.some((l) => l.seat === seat && (l.ship.seats === 0 || good === 'food' || good === 'water'));
       if (freeGoods(state, seat, station, i) > n * (own ? 5 : 0)) income[seat] += sellOff(seat, station, i, 0.7);
