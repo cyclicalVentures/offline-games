@@ -46,7 +46,9 @@ For working poses, use act.do only during the active interval from act.start up 
 | exchanger | cyan fins | battery | lime cell marked + |
 | radar | scanner ring | core | pink hexagonal housing |
 | nav | violet pointer | energy | bright yellow cell with a bolt |
-| powerAssembly | two red drums with a cream band on one foot | | |
+| powerAssembly | two red drums with a cream band on one foot | water | blue drop with a light rim |
+| food | cream bowl with greens in it | cultures | teal flask with pink in it |
+| lattice | indigo diamond with bright nodes | | |
 
 ## Installed modules
 
@@ -84,6 +86,18 @@ Every type inherits the damage, disconnection and editing rows below wherever th
 | warpCore | Idle central chamber | Counter-rotating containment bands while running |
 | manifold | Idle distribution pipes | Directed pulses through pipe branches while running |
 | warpGnc | Parked guidance display | Tracking reticle and alignment marks while running |
+| cabin | Only in a colony match, as all of the following. Two beds with quilts, two lockers with a suit each | Somebody asleep in the own bed, and an empty hook while the suit is worn |
+| cafeteria | A counter with a stool at each of its five places, and marks where the next ones wait | Bowls and the water tank as full as they are, and those who eat |
+| bathroom | A basin and a cubicle with an open door | The door is shut while somebody is in there |
+| recHall | Tennis, a hoop and a bench with weights between heavy braces | Balls fly only between people who play |
+| oxygen | A tank and one fan | The fan turns while it makes air |
+| bigOxygen | Four glass columns between two fans | Fans turn and the columns glow while it makes air |
+| greenhouse | Three long beds | Lamps, a bridge that waters, and plants that grow with the real work |
+| smallStorage | Eight bays | As in the larger one of a warp race |
+| largeStorage | Sixteen bays | As in the larger one of a warp race |
+| denseStorage | Racks like steps on both walls, one step for each level, and the shaft of a lift | The platform moves while the host says that somebody rides it |
+| smallBattery | As the battery room of a warp race | One light for every packet |
+| latticeBattery | The same with a crystal between the cells | One light for every packet |
 
 ## Common state axes
 

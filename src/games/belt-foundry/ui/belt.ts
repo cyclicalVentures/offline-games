@@ -42,6 +42,9 @@ import { DeckLayer, skinFor, underbody, rim, doors } from './hull-skin';
 import { actuate, siteMark } from './motion';
 import { BayChanges, room, readout, surface, outline, tint, CanvasResolution } from './cutaway';
 import { Camera, distance, type Point } from './gestures';
+import { drawPerson } from './colony/placeholder/people';
+import { townArt } from './colony/placeholder/town';
+import { figures, suitsOut, waitingAt } from './colony/figures';
 import { crew, drawBot } from './crew-art';
 import { coverageOn, drawCoverage } from './coverage';
 import { drawPaths, pathsOn } from './paths';
@@ -86,6 +89,8 @@ export interface SceneState {
   /** The room under attack. */
   mark?: { ship: number; module: number };
 }
+/** Pixels to a cell from which people are drawn. Farther away nobody could see them. */
+const PEOPLE = 5;
 const TAU = Math.PI * 2;
 /** Half the width of a name on the map, about. */
 const textWidth = (text: string) => text.length * 3.9 + 5;
@@ -156,6 +161,7 @@ function ground(c: Pen, cam: Camera, v: View) {
     boundary(c, cam, cam.project(depot), depot.safe * s, mint + '80');
   }
   boundary(c, cam, cam.project({ x: 0, y: 0 }), radius * s, '#e3e5f2c4');
+  if (v.map.reach) boundary(c, cam, cam.project({ x: 0, y: 0 }), v.map.reach * s, '#e3e5f266');
   c.setLineDash([]);
 }
 function path(c: Pen, cam: Camera, p: Point, end: Point, color: string) {
@@ -257,7 +263,9 @@ export class Belt {
     const { right, bottom } = cam;
     const pair = this.pair?.center === cam.center ? this.pair.of : undefined;
     if (free) cam.cover(Math.max(0, cam.width - free.clientWidth), Math.max(0, cam.height - free.clientHeight));
-    cam.min = Math.min(cam.wide, cam.high) / (this.session.view!.map.radius * 2.25);
+    const { map } = this.session.view!;
+    // The colony lies far outside the belt, and all of the way there is on the largest map.
+    cam.min = Math.min(cam.wide, cam.high) / ((map.reach ?? map.radius) * 2.25);
     cam.max = 180 / CELL;
     if (this.centered && state?.follow) {
       this.fit(this.session.view!.ships[state.ship]);
@@ -514,7 +522,13 @@ export class Belt {
     const [overRocks, overAll] = this.quasar(c, v, tick);
     const depots: (() => void)[] = [];
     for (const { i, depot, r, name, p } of stations) {
-      depotArt(c, depot.x, depot.y, r);
+      if (v.map.stations[i].colony) townArt(c, depot.x, depot.y, r, v.colony!.town, tick);
+      else depotArt(c, depot.x, depot.y, r);
+      if (cam.scale * CELL >= PEOPLE)
+        for (const f of waitingAt(v, i, tick)) {
+          const at = cam.project(f);
+          drawPerson(c, f, at.x, at.y, cam.scale * CELL);
+        }
       if (state.focus?.kind === 'depot' && state.focus.station === i) ring(c, depot, r + 4, brass);
       const write = () => p && print(c, p.x, p.y, name, brass, lettering.grid);
       // The ring around the quasar can go through it.
@@ -659,6 +673,7 @@ export class Belt {
       c.restore();
     }
     const bots = crew(v, tick);
+    const people = px >= PEOPLE ? figures(v, tick, pose) : [];
     const { hit, hot } = flashes(v.shots, tick);
     for (const [key, ship] of Object.entries(v.ships)) {
       const id = +key,
@@ -705,8 +720,9 @@ export class Belt {
         if (active && ship.own && px >= 3 && pathsOn()) drawPaths(c, skin, px);
         if (ship.own) {
           const planned = [...pieces, ...Object.values(ship.ghosts)];
+          const suits = suitsOut(v, id);
           for (const [mid, m] of Object.entries(ship.modules)) {
-            readout(c, m, px, angle, tick, this.bays.get(+mid));
+            readout(c, m, px, angle, tick, this.bays.get(+mid), suits.get(+mid));
             if (m.moveTo) outline(c, { ...m, ...m.moveTo }, px, brass, true, planned);
           }
           for (const m of Object.values(ship.ghosts)) {
@@ -736,6 +752,8 @@ export class Belt {
             const { b } = actor;
             drawBot(c, actor, b.x * px, b.y * px, px);
           }
+        // Bots reach over them, and they are in front of the goods. Those who sleep are under everybody.
+        for (const f of people) if (f.ship === id) drawPerson(c, f, f.x * px, f.y * px, px, angle);
         if (ship.own) drawSigns(c, Object.values(ship.modules), px, angle, tick);
       }
       c.restore();
@@ -760,6 +778,11 @@ export class Belt {
         if (b?.ship !== null) continue;
         const p = cam.project(b);
         drawBot(c, actor, p.x, p.y, px);
+      }
+    for (const f of people)
+      if (f.ship === null) {
+        const p = cam.project(f);
+        if (onScreen(cam, p, 2 * px)) drawPerson(c, f, p.x, p.y, px);
       }
     effects(c, cam, v, tick, pose);
     this.bolts.draw(c, cam, v, tick, pose);

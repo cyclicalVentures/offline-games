@@ -78,6 +78,7 @@ function shatter(state: State, hull: Hull, part: Part, at: Cell, by?: number) {
     plan.priority = part.priority;
     if (part.fab) plan.fab = settingOf(part.fab);
     if (part.allow) plan.allow = [...part.allow];
+    if (part.first) plan.first = true;
     hull.ghosts.unshift(plan);
   }
   changed(hull);

@@ -35,7 +35,7 @@ import {
   type View,
   type WaypointView,
 } from '../shared';
-import { BATCHES, KINDS, bag, pour, toStock, total, type Bag } from './bag';
+import { BATCHES, BINS, KINDS, bag, pour, toStock, total, type Bag } from './bag';
 import {
   bestStore,
   claimsOf,
@@ -59,6 +59,7 @@ import { botClaims, depth, depthOf, ordersOf } from './market';
 import { atStation, reservedFor, type Reserved } from './building';
 import { colonyView, lifeOf, livingOf } from './colony';
 import { colonyAt, dealLeft } from './colony/deals';
+import { lineAt } from './colony/storing';
 import { isStill } from './refit';
 import { inReach } from './claiming';
 import { locksOf } from './relics';
@@ -606,7 +607,7 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims): OwnMod
       ? { steel: def.weapon.bin! }
       : batch
         ? toStock(batch.inputs.map((n) => n * BATCHES_KEPT))
-        : {};
+        : toStock(BINS[part.type] ?? none);
     view.input = { stock: toStock(part.input), want, incoming: toStock(into) };
   }
   if (part.output) {
@@ -632,14 +633,18 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims): OwnMod
       bestRate: batch ? (batch.output * 60 * TICK_RATE) / batch.ticks : 0,
     };
   }
-  if (part.store)
+  if (part.store) {
+    const lift = lineAt(state, state.corps[hull.owner], part);
     view.storage = {
       stacks: part.store.map((s) => (s ? [GOODS[s[0]], s[1]] : null)),
       size: def.storage!.size,
+      ...(part.first && { first: true }),
+      ...(lift && { lift }),
       allow: part.allow && part.allow.map((g) => GOODS[g]),
       held: toStock(claims.out.get(part.id) ?? none),
       incoming: toStock(into),
     };
+  }
   const living = state.colony && livingOf(state, hull, part);
   if (living) view.living = living;
   if (def.drill) {

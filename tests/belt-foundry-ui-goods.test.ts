@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  GOODS,
   GOOD_INFO,
   MADE,
   MODULES,
-  BUILDABLE,
+  buildableIn,
+  goodsIn,
   RAW,
   RECIPES,
   bomOf,
@@ -14,13 +14,14 @@ import {
   rawIn,
   times,
   type Good,
+  type FabGood,
   type MadeGood,
   type ModuleDef,
   type Stock,
 } from '../src/games/belt-foundry/shared';
 import { MAP, RARE } from '../src/games/belt-foundry/core/rules';
 import { discover } from '../src/games/belt-foundry/core/sight';
-import { ABOUT, GROUPS, goodPage, goodsList, inventory, recipesWith, roomsWith, shotWith, sources, whereabouts } from '../src/games/belt-foundry/ui/goods';
+import { ABOUT, GROUPS, goodPage, goodsList, groupsIn, inventory, recipesWith, roomsWith, shotWith, sources, whereabouts } from '../src/games/belt-foundry/ui/goods';
 import { Scene } from './belt-foundry/scene';
 
 describe('ore in a made good', () => {
@@ -73,6 +74,8 @@ describe('ore in a made good', () => {
   });
 });
 
+const GOODS = goodsIn('warp'),
+  BUILDABLE = buildableIn('warp');
 describe('the pages about resources', () => {
   const c = new Scene({ empty: false, players: 2 });
   const view = () => c.view(0);
@@ -92,6 +95,28 @@ describe('the pages about resources', () => {
     }
     expect(html).not.toContain('disabled');
   });
+  it('know water, food and what the colony makes only in a colony match', () => {
+    const more = goodsIn('colony').filter((g) => !GOODS.includes(g));
+    expect(more).toEqual(['water', 'food', 'cultures', 'lattice']);
+    const v = view();
+    for (const g of more) expect(goodsList(v)).not.toContain(`resource:${g}"`);
+    // Ice has one use more there, and none of it shows in a warp race.
+    expect(recipesWith('ice').map((r) => r.good)).toEqual(['coolant']);
+    expect(goodPage(v, 'ice', 1)).not.toContain('Water');
+    const there = { ...v, mode: 'colony' as const };
+    expect(groupsIn('colony').flatMap((x) => x.goods).sort()).toEqual([...goodsIn('colony')].sort());
+    expect(groupsIn('colony').find((x) => x.name === 'Fabricator I')!.goods).toContain('water');
+    for (const g of more) expect(goodsList({ ...there, me: { ...v.me, owned: {} } })).toContain(`resource:${g}"`);
+    expect(recipesWith('ice', 'colony').map((r) => r.good).sort()).toEqual(['coolant', 'water']);
+    const page = (g: Good) => text(goodPage({ ...there, market: { ...v.market, [g]: v.market.steel, water: v.market.ice } }, g, 1));
+    expect(page('water')).toContain('Used up in Cafeteria');
+    expect(page('food')).toContain('Greenhouse · in a minute');
+    for (const g of ['cultures', 'lattice'] as const) {
+      expect(page(g)).toContain('Made by the colony');
+      expect(page(g)).not.toContain('Recipe');
+    }
+    expect(page('lattice')).toContain('Advanced battery room 4');
+  });
   it('say how to get each good and everything it is for', () => {
     const v = view();
     for (const g of GOODS) {
@@ -102,7 +127,7 @@ describe('the pages about resources', () => {
       for (const r of recipesWith(g)) expect(page).toContain(`data-do="resource:${r.good}"`);
       // Every recipe names the simplest room that makes it, from the catalogue, and what needs it.
       const least = (tier: number) => Object.values(MODULES as Record<string, ModuleDef>).filter((m) => m.fab && m.fab.tier >= tier).sort((a, b) => a.fab!.tier - b.fab!.tier)[0].name;
-      if (!isRaw(g)) expect(text(page)).toMatch(new RegExp(`${least(RECIPES[g].tier)}( or higher)? · ${RECIPES[g].seconds} seconds`));
+      if (!isRaw(g)) expect(text(page)).toMatch(new RegExp(`${least(RECIPES[g as FabGood].tier)}( or higher)? · ${RECIPES[g as FabGood].seconds} seconds`));
       for (const r of recipesWith(g)) {
         const row = page.slice(page.indexOf(`data-do="resource:${r.good}" aria-label`));
         expect([g, r.good, row.slice(0, row.indexOf('</button>')).includes(`<small>${least(r.tier)}</small>`)]).toEqual([g, r.good, true]);

@@ -3,6 +3,7 @@ import {
   BOT_RANGE,
   GOOD_INFO,
   GOODS,
+  stackSize,
   MODULES,
   PROJECT,
   REASONS,
@@ -165,8 +166,8 @@ export function spaceFor(ship: OwnShipView, good: Good) {
       if (stack) counts[stack[0]] = (counts[stack[0]] ?? 0) + stack[1];
     }
     let slots = bins.stacks.length;
-    for (const other of GOODS) if (other !== good) slots -= Math.ceil((counts[other] ?? 0) / bins.size);
-    space += Math.max(0, slots * bins.size - (counts[good] ?? 0));
+    for (const other of GOODS) if (other !== good) slots -= Math.ceil((counts[other] ?? 0) / stackSize(other));
+    space += Math.max(0, slots * stackSize(good) - (counts[good] ?? 0));
   }
   return space;
 }

@@ -1,6 +1,8 @@
 import { GOODS, PACKET, isProject, type Blocker, type Status, type Supply } from '../shared';
-import { BATCHES, KINDS, STEEL } from './bag';
+import { BATCHES, BINS, KINDS, SHELF, STEEL } from './bag';
 import { bestStore, freeIn, sources, storeFrom, takeable, type Claims } from './claims';
+import { grows } from './colony/farms';
+import { lineAt } from './colony/storing';
 import { covered } from './combat';
 import { defOf, planOf, shotEnergy, sound, steerable, working } from './hull';
 import { hasInputs, hasSpace, haveOf, backlog } from './industry';
@@ -68,7 +70,7 @@ export function statusOf(state: State, hull: Hull, part: Part, claims: Claims): 
   const recipe = part.fab ? part.fab.good : null;
   if (def.energy && (!part.fab || recipe !== null)) {
     // What one shot takes, or soaking up one point of damage. A little less than that is of no use.
-    const need = Math.max(1, (def.weapon && shotEnergy(part.type)) ?? def.shield?.energyPerDamage ?? 1);
+    const need = Math.max(1, (def.weapon && shotEnergy(part.type)) ?? def.shield?.energyPerDamage ?? def.storage?.lift?.energy ?? 1);
     if (part.energy < need)
       blockers.push({ code: 'noEnergy', stored: part.energy, need, supply: energySupply(hull, part, claims) });
   }
@@ -80,6 +82,20 @@ export function statusOf(state: State, hull: Hull, part: Part, claims: Claims): 
       need: def.weapon.steel,
       supply: goodSupply(hull, part, STEEL, claims),
     });
+
+  const bins = BINS[part.type];
+  if (bins)
+    for (let g = 0; g < KINDS; g++) {
+      if (!bins[g]) continue;
+      // What one visit takes, or a barrel. One that is open already does for now.
+      const need = Math.ceil(def.service?.uses[GOODS[g]] ?? 1);
+      if (part.input![g] >= need || (GOODS[g] === 'water' && part.room?.opened)) continue;
+      blockers.push({ code: 'noMaterial', good: GOODS[g], have: part.input![g], need, supply: goodSupply(hull, part, g, claims) });
+    }
+  const shelf = SHELF[part.type];
+  if (shelf)
+    for (let g = 0; g < KINDS; g++)
+      if (shelf[g] && part.output![g] >= shelf[g]) blockers.push({ code: 'outputFull', good: GOODS[g], room: !!storeFrom(hull, claims, g, part) });
 
   // Reasons that are no trouble: there is simply nothing to do.
   const quiet: Blocker[] = [];
@@ -125,9 +141,11 @@ export function statusOf(state: State, hull: Hull, part: Part, claims: Claims): 
     else quiet.push({ code: 'noTarget' });
   } else if (def.shield) busy = braced(state, hull);
   else if (def.thrust) busy = part.push > 0 || part.swing !== 0;
-  else if (part.store && part.allow) {
+  else if (part.store && (part.allow || def.storage!.lift)) {
+    const line = lineAt(state, state.corps[hull.owner], part);
+    if (line?.waiting) quiet.push({ code: 'liftBusy', waiting: line.waiting });
     // Goods it should no longer hold, and nowhere to put them.
-    for (let g = 0; g < KINDS; g++)
+    for (let g = 0; part.allow && g < KINDS; g++)
       if (!part.allow.includes(g) && stored(part, g) && !storeFrom(hull, claims, g, part, part) && freeIn(claims, part, g))
         blockers.push({ code: 'outputFull', good: GOODS[g], room: false });
     busy = true;
@@ -146,6 +164,7 @@ export function looksBusy(state: State, hull: Hull, part: Part): boolean {
   if (!working(part)) return false;
   if (def.reactor) return staffed(state, part) > 0;
   if (def.thrust) return part.push > 0 || part.swing !== 0;
+  if (def.farm) return grows(part);
   if (!def.posts) return true;
   if (!operating(state, part)) return false;
   if (part.fab) return part.fab.left > 0;

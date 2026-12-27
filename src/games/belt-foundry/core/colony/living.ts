@@ -84,7 +84,11 @@ function decide(state: State, hull: Hull, p: Walker, people: readonly Walker[], 
       // With a cafeteria aboard they wait for a turn there, unless they are really hungry.
       const urgent = wants(p, 'hunger') || wants(p, 'thirst');
       const table = !urgent && planOf(hull).services.some((part) => serviceOf(part).kind === 'meal' && working(part) && timeTo(state, p.at, here(hull, part)) < ACROSS);
-      const from = table ? null : larder(state, hull, p, p.needs.hunger <= p.needs.thirst || mealtime ? FOOD : WATER);
+      const food = p.needs.hunger <= p.needs.thirst || mealtime;
+      // Water alone still helps who is thirsty, and food who is hungry.
+      const from = table
+        ? null
+        : larder(state, hull, p, food ? FOOD : WATER) ?? (wants(p, food ? 'thirst' : 'hunger') ? larder(state, hull, p, food ? WATER : FOOD) : null);
       if (from) return begin(state, hull, p, people, air, { do: 'snack', ...from, got: null });
     }
     if (wants(p, 'hygiene')) {

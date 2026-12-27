@@ -5,7 +5,7 @@ import { chromium, webkit } from 'playwright-core';
 import { flaws, viewport } from './belt-foundry-viewport';
 import { launch, shot, site, solo } from './belt-foundry-play';
 import { choose, action, observe, tap } from './belt-foundry-input';
-import { CELL, GOODS, GOOD_INFO, type Good } from '../src/games/belt-foundry/shared';
+import { CELL, GOOD_INFO, goodsIn, type Good } from '../src/games/belt-foundry/shared';
 
 const engine = process.argv.includes('--webkit') ? webkit : chromium;
 const server = await site('dev');
@@ -149,13 +149,13 @@ try {
     await key('resources');
     await look('inventory', 'leaveMarket');
     const owned = await p.evaluate(() => window.watchBelt.view.me.owned);
-    for (const g of GOODS) {
+    for (const g of goodsIn('warp')) {
       const b = action(p, 'resource:' + g);
       assert.equal(await b.getAttribute('aria-label'), `${GOOD_INFO[g].name}, ${owned[g] ? owned[g] + ' owned' : 'none'}`);
       assert.equal(await b.evaluate((e) => e.classList.contains('none')), !owned[g], g);
     }
     // Grey ones open too.
-    const none = GOODS.find((g) => !owned[g] && g === 'stellium')!;
+    const none = goodsIn('warp').find((g) => !owned[g] && g === 'stellium')!;
     await key('resource:' + none);
     assert.equal(await title(), GOOD_INFO[none].name);
     assert.match(await text('.inventory .trade-head'), /You have none/);

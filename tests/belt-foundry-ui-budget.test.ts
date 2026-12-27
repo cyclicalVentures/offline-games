@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { CELL, GOODS, MODULES, BUILDABLE, bomOf, type Good, type ModuleType, type Stock } from '../src/games/belt-foundry/shared';
+import { CELL, GOODS, MODULES, bomOf, buildableIn, type Good, type ModuleType, type Stock } from '../src/games/belt-foundry/shared';
 import { cargoOf } from '../src/games/belt-foundry/core/hull';
 import { put } from '../src/games/belt-foundry/core/store';
 import { budget, fundsOf, lacking } from '../src/games/belt-foundry/ui/parts';
@@ -10,6 +10,7 @@ import { Scene, g } from './belt-foundry/scene';
 beforeEach(() => vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} }));
 afterEach(() => vi.unstubAllGlobals());
 
+const BUILDABLE = buildableIn('warp');
 const everything = new Set(folders.flatMap((f) => [f.key, ...f.folders.map((k) => k.key)]));
 function bench() {
   const c = new Scene({ players: 2 });
