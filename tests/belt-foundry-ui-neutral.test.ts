@@ -76,12 +76,18 @@ describe('goods on the way', () => {
 
 it('a factory ship says who it is, where it trades and what it makes, and offers no attack', () => {
   const works: Works = { name: 'Halden Works', x: b.x + 50000, y: b.y, heading: 0, radius: 9000, makes: ['steel', 'truss'] };
-  const said = factoryInfo(v, works);
+  const seen = structuredClone(v);
+  Object.assign(seen.market.iron, { bids: [[725, 9], [700, 4]] });
+  for (const g of ['carbon', 'polymer'] as const) seen.market[g].bids = [];
+  const said = factoryInfo(seen, works);
   expect(text(said)).toContain('buys and sells at Depot 2');
   for (const g of works.makes) {
     expect(said).toContain(`data-do="resource:${g}"`);
     expect(text(said)).toContain(GOOD_INFO[g].name);
   }
+  // What it needs, without the steel that it makes itself, and what somebody pays for it.
+  expect(text(said)).toMatch(/Needs Iron ore 7\.25 cr Carbon Polymer The price is what buyers pay/);
+  expect(said.match(/resource:steel/g)).toHaveLength(1);
   expect(text(said)).toContain('Nobody can attack it.');
   expect(said).not.toMatch(/attack:|data-do="attack/);
 });

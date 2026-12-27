@@ -705,7 +705,7 @@ export interface PoseFrame {
   poses: [body: ShipId | RockId, sighting: number, x: number, y: number, heading: number][];
 }
 
-/** A neutral factory. Nothing of it changes during a match, but for which of its fabricators run. */
+/** A neutral factory. What its fabricators make and which of them run is all of it that changes during a match. */
 export interface FactoryView {
   name: string;
   x: number;

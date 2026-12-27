@@ -1,9 +1,9 @@
 /**
  * What freighters do, as the player sees it: where one is on the map, and what of the player's own goods is on the way.
  */
-import { CELL, GOOD_INFO, TICK_RATE, type Tick, type View } from '../shared';
+import { CELL, CREDIT, GOODS, GOOD_INFO, RECIPES, TICK_RATE, type Good, type MadeGood, type Tick, type View } from '../shared';
 import { badge } from './atlas';
-import { clock, icon } from './icons';
+import { clock, fmt, icon } from './icons';
 import type { Works } from './neutral';
 import { stationName } from './station';
 
@@ -62,9 +62,17 @@ export function freighterInfo(v: View, trip: Trip) {
     <p>It carries what somebody bought at one depot and wants to fetch at the other.</p>${NOBODY}`;
 }
 const away = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
-/** Who they are and what they make. Each good opens its page. */
+/** Who they are, what they make at the moment and what they need for it, with what buyers pay now. Each good opens its page. */
 export function factoryInfo(v: View, works: Works) {
   const at = v.map.stations.reduce((best, s, i, all) => (away(s, works) < away(all[best], works) ? i : best), 0);
-  return `<p>A factory ship that buys and sells at ${stationName(v, at)}.</p>
-    <h3>Makes</h3><div class="wrap">${works.makes.map((g) => `<button type="button" data-do="resource:${g}">${badge(g)}${GOOD_INFO[g].name}</button>`).join('')}</div>${NOBODY}`;
+  const list = (goods: readonly Good[], more: (g: Good) => string = () => '') =>
+    `<div class="wrap">${goods.map((g) => `<button type="button" data-do="resource:${g}">${badge(g)}${GOOD_INFO[g].name}${more(g)}</button>`).join('')}</div>`;
+  const needs = GOODS.filter((g) => !works.makes.includes(g) && works.makes.some((made) => RECIPES[made as MadeGood]?.inputs[g]));
+  const paid = (g: Good) => {
+    const best = v.market[g]?.bids[0]?.[0];
+    return best ? ` <small>${fmt(best / CREDIT)} cr</small>` : '';
+  };
+  return `<p>A factory ship that buys and sells at ${stationName(v, at)}. It changes to what pays best.</p>
+    <h3>Makes now</h3>${list(works.makes)}
+    <h3>Needs</h3>${list(needs, paid)}<p><small>The price is what buyers pay for one right now.</small></p>${NOBODY}`;
 }

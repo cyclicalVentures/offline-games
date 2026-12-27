@@ -4,10 +4,11 @@ import type { Survey } from './survey';
 
 /** Pays up to this many times the usual value for ore it knows no other way to get, and for everything else. */
 const PAY = { rare: 3.5, other: 1.4 };
-/** Sells for no less than this share of the usual value what it will never need, and what it has no use for yet. */
-const TAKE = { spare: 0.6, early: 1.1 };
-/** At this share of it, it sells whatever it can do without for now: the money buys more than that again. */
-const DEAR = 1.35;
+/**
+ * Sells for no less than this share of the usual value what it will never need, and what it only needs later. Finished goods
+ * cost over a quarter more than the ore in them, and somebody has to carry them. So below that it would dig for nothing.
+ */
+const TAKE = { spare: 0.6, early: 1.5 };
 /** Ticks before it thinks about another visit, and the longest it stays. */
 const AGAIN = 3000;
 const STAY = 1500;
@@ -88,7 +89,7 @@ const costOf = (list: readonly Buy[]) => list.reduce((sum, { cash }) => sum + ca
 interface Sale {
   /** What it will never need. */
   spare: Stock;
-  /** What it only needs later, as much of it as pays for what it lacks now. */
+  /** What it only needs later. */
   early: Stock;
   cash: number;
 }
@@ -106,20 +107,7 @@ function surplus(s: Survey, station: number, room = Infinity): Sale {
   };
   for (const good of GOODS) if (spare[good]) sell(good, spare[good]!, TAKE.spare, sale.spare);
   const need = lacks(now, stock).all;
-  // The best price first, next to what it usually is.
-  const price = (g: Good) => (view.market[g].bids[0]?.[0] ?? 0) / GOOD_INFO[g].reference;
-  const idle = (g: Good) => stock[g] - (need[g] ?? 0) - (sale.spare[g] ?? 0);
-  const early = GOODS.filter((g) => price(g) >= TAKE.early && idle(g) >= 5).sort((a, b) => price(b) - price(a));
-  if (!early.length) return sale;
-  /** What it would like to buy and cannot pay for. */
-  let short = costOf(shopping(s, station, Infinity)) - view.me.cash + view.me.cashHeld - sale.cash;
-  for (const good of early) {
-    const before = sale.cash;
-    const most = idle(good);
-    if (price(good) >= DEAR) sell(good, most, DEAR, sale.early);
-    else if (short > 0) sell(good, Math.min(most, Math.ceil(short / view.market[good].bids[0][0])), TAKE.early, sale.early);
-    short -= sale.cash - before;
-  }
+  for (const good of GOODS) if ((view.market[good].bids[0]?.[0] ?? 0) >= least(good, TAKE.early)) sell(good, stock[good] - (need[good] ?? 0) - (sale.spare[good] ?? 0), TAKE.early, sale.early);
   return sale;
 }
 

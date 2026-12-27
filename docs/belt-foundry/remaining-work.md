@@ -1,16 +1,16 @@
 # Belt Foundry: what is left
 
-Kept up to date with every candidate. Last changed on 2026-12-26 with the 0.18.0 candidate.
+Kept up to date with every candidate. Last changed on 2026-12-26 with the 0.19.0 candidate.
 
 No real phone was used for any number here. Numbers for rules that are not published come from matches between rivals and from test ships without a screen.
 
 ## Published
 
-0.17.0, claiming abandoned ships, is live, signed `94edc28`. Its notes are in [candidate-0.17.0.md](candidate-0.17.0.md), those of the versions before it in [candidate-0.16.1.md](candidate-0.16.1.md) and [candidate-0.16.0.md](candidate-0.16.0.md). Still open there: whether claims make a leader stronger still. No rival claimed a ship in any whole match so far.
+0.18.0, one market and freighters, is live, signed `282d38c`. Its notes are in [candidate-0.18.0.md](candidate-0.18.0.md), those of the versions before it in [candidate-0.17.0.md](candidate-0.17.0.md), [candidate-0.16.1.md](candidate-0.16.1.md) and [candidate-0.16.0.md](candidate-0.16.0.md). Still open from 0.17.0: whether claims make a leader stronger still. No rival claimed a ship in any whole match so far.
 
-## 0.18.0, one market and freighters
+## 0.19.0, neutral factories and traders
 
-Built on the signed 0.17.0, with `RULES_VERSION` 27, `SCHEMA` 12 and `CONTRACT` 12. See [candidate-0.18.0.md](candidate-0.18.0.md). Open: signature, signed build and update from 0.17.0, with whoever signs.
+Built on the signed 0.18.0, with `RULES_VERSION` 28, `SCHEMA` 13 and `CONTRACT` 13. See [candidate-0.19.0.md](candidate-0.19.0.md). Open: signature, signed build and update from 0.18.0, with whoever signs.
 
 ## Next, in this order
 
@@ -18,8 +18,7 @@ Kenneth, 2026-12-26: the map comes first, with a basic balance only. Deeper bala
 
 | Version | What | State |
 |---|---|---|
-| next | Neutral factories that really make things with the same rooms, bots and recipes, and traders with limited money and different ways to trade | On `belt-foundry/factories`. The factories run and earn, 13 tests pass. In a first look two of three stood still most of the time, because nobody sells ore |
-| then | Length of matches: back to about 30 to 45 minutes, and no long tail after a raid near the end. More use for a second and third Fabricator III. Rivals that trade with each other, use the middle and plan for a Drill II | Measured in 0.16.0 to 0.18.0 (47 to 71 minutes, a few over 75), nothing tried yet |
+| next | Length of matches: back to about 30 to 45 minutes, and no long tail after a raid near the end. More use for a second and third Fabricator III. Rivals that use the middle and plan for a Drill II | Measured in 0.16.0 to 0.18.0 (47 to 71 minutes, a few over 75), nothing tried yet |
 
 ## Small things for a later version
 

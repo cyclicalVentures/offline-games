@@ -31,7 +31,7 @@ describe('a match of rivals that is closed and opened again in the middle of thi
 
 describe('a match that began with the rivals of 0.15.0', () => {
   /**
-   * Played under the rules of 0.18.0 (27) in a tree where a new rival that thinks ends the run with an error, and written
+   * Played under the rules of 0.19.0 (28) in a tree where a new rival that thinks ends the run with an error, and written
    * down: the whole match, every memory in it, as one number. Every change of the rules or of the map makes other numbers.
    * Then they are played like this again. What is only counted for the end of the match is left out, and so is the sign of
    * what bots last went by.
@@ -43,8 +43,8 @@ describe('a match that began with the rivals of 0.15.0', () => {
       hulls: state.hulls.map(({ seen: _, ...hull }) => hull),
     });
   it.each([
-    [42, 34308, '3bf155f584ec3bae', '60b344ffb2e44657'],
-    [7, 36317, 'd71bad2cb0bed6a4', '33b4f31a1b1bc4cf'],
+    [42, 39099, 'fdb59ee5569581d3', '2d4e7ea94ce2d94c'],
+    [7, 35518, '31910e56ced58ae6', '995b2194382fbc4d'],
   ])('goes on with them as without the new ones, seed %i', (seed, end, half, last) => {
     const state = begin('rr', seed);
     while (state.tick < 12_000) step(state);

@@ -121,7 +121,7 @@ for (const [width, height] of [[844, 390], [568, 320]]) {
     good(`a tap on each of ${all.length} factory ships says who it is and what it makes`);
     // While choosing what to attack, it is no target either.
     const [works] = all;
-    await key('attack');
+    await key('takeAim');
     await p.evaluate(([x, y]) => window.watchBelt.lookAtPlace({ x, y }, 6), [works.x, works.y] as const);
     const at = await p.evaluate(([x, y]) => window.watchBelt.place({ x, y }), [works.x, works.y] as const);
     await p.touchscreen.tap(at.x, at.y);
