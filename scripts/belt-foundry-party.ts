@@ -105,3 +105,23 @@ export const seen = (p: Page) =>
     const page = document.querySelector<HTMLElement>('.bf .setup, .bf .hold, .bf .console, .bf, .game-library');
     return (dialogs.join(' ') || page?.innerText || '').replace(/\s+/g, ' ').slice(0, 300);
   });
+/** Watches the session of a page, see the file. */
+export const watch = (p: Page): Promise<unknown> => p.evaluate((path) => import(path), '/tests/belt-foundry-ui-table.ts');
+/** A guest opens the page again while the host's stays open, takes the first match on the list and pairs once more if it has to. */
+export async function comeBack(hub: Page, guest: Page, origin: string) {
+  await guest.goto(origin);
+  await guest.locator('.lib-lobby').waitFor();
+  await openBelt(guest);
+  await watch(guest);
+  await tap(guest, 'slots');
+  await guest.locator('.save .row').first().tap();
+  const code = '[data-mend=code]';
+  const there = () => guest.evaluate(() => !!window.beltTable.state);
+  for (const end = Date.now() + 40_000; !(await there()); await guest.waitForTimeout(500)) {
+    if (Date.now() > end) throw Error('The guest does not get back: ' + (await seen(guest)));
+    if (!(await guest.locator(code).isVisible()) || !(await hub.locator(code).isVisible())) continue;
+    for (const p of [hub, guest]) await p.locator(code).tap();
+    await exchangeCodes(hub, guest);
+  }
+  for (const p of [hub, guest]) if (await key(p, 'resume').isVisible()) await tap(p, 'resume');
+}
