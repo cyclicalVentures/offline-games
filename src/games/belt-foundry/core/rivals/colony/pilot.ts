@@ -1,6 +1,6 @@
 import { CELL, GOODS, GOOD_INFO, RECIPES, comingTo, freeAt, headingTo, quote, slotsFor, units, usedDepot, type Command, type Good, type RivalShipView, type Stock } from '../../../shared';
 import { helm, type Branches } from '../helm';
-import { PACE } from '../purse';
+import { marketCheck, PACE } from '../purse';
 import { recover } from '../recover';
 import { far, homeward, isSafe } from '../survey';
 import { unseen } from '../travel';
@@ -65,7 +65,14 @@ function think(s: Trip): Command[] {
   const { colony } = mind;
   colony.thought = view.tick;
   const m = model(facts, program);
-  const best = colony.brain === 'ahead' && s.difficulty !== 'relaxed' ? plan(m, colony.pace) : greedy(m);
+  // Pick among nearby viable deposits and plan a single round trip. The yard
+  // still compares the same upgrades, and passenger care uses the full forecast.
+  const relaxed = s.difficulty === 'relaxed';
+  if (relaxed) {
+    const near = [...m.lodes.values()].sort((a, b) => far(facts.ship, a) - far(facts.ship, b) || a.id - b.id);
+    for (const lode of near.slice(2)) m.lodes.delete(lode.id);
+  }
+  const best = colony.brain === 'ahead' ? plan(m, colony.pace, relaxed ? { depth: 2, width: 2 } : {}) : greedy(m);
   return best ? begin(s, best) : [];
 }
 function begin(s: Trip, { acts: [act] }: Plan): Command[] {
@@ -403,6 +410,9 @@ const DUTIES: Branches<Trip> = {
     const { mind, view, ship, id, facts } = s;
     // Everything for the next rooms is there: it has them built first, and sells what it has at the same place.
     if (isReady(s) && !facts.party.n) return begin(s, { acts: [{ do: 'sell', station: mind.colony.site }], gain: 0, seconds: 0, score: 0 });
+    // Plan the next routine trip at the market check. People already aboard
+    // and the last trip before closing cannot wait for that.
+    if (s.difficulty === 'relaxed' && !facts.party.n && facts.left >= 120 && !marketCheck(view.tick, view.seat)) return [];
     // It knows of too little ore: between two jobs it has a look at places nobody has seen.
     const known = facts.lodes.reduce((n, l) => n + (l.calm > 0.3 ? units(l.ores) : 0), 0);
     if (known < ENOUGH && facts.left > 300 && !facts.party.n && mind.errand.kind !== 'scout' && s.slots > 4) {
@@ -418,10 +428,11 @@ const DUTIES: Branches<Trip> = {
 };
 /** In the middle of something it only changes its mind when that is clearly better. */
 function rethink(s: Trip): Command[] {
+  if (s.difficulty === 'relaxed') return [];
   const { mind, view, facts, program } = s;
   const { colony } = mind;
   colony.thought = view.tick;
-  if (colony.brain !== 'ahead' || s.difficulty === 'relaxed') return [];
+  if (colony.brain !== 'ahead') return [];
   const m = model(facts, program);
   const best = plan(m, colony.pace, { doing: colony.job!.act });
   if (!best || same(best.acts[0], colony.job!.act) || best.score < (best.held ?? -Infinity) + SWITCH) return [];

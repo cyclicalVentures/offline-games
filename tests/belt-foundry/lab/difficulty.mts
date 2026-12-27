@@ -43,7 +43,7 @@ function play(mode: GameMode, seed: number, rotation: number) {
   };
   // A scheduled tick includes the entire host step, not just the AI. The two seats never coincide.
   while (!state.result && state.tick < 75 * 600) {
-    const i = players.findIndex(({ difficulty }, seat) => decisionDue(state.tick + 1, seat, difficulty));
+    const i = players.findIndex(({ difficulty }, seat) => decisionDue(state.tick + 1, seat, state.colony ? 'standard' : difficulty));
     const cpu = i >= 0 && process.threadCpuUsage?.();
     const before = performance.now();
     step(state);

@@ -19,7 +19,9 @@ export { newColonyMind, isColonyMind, type ColonyMind };
 /** Once a tick, after people, the town and the market. Every rival sees the view of its own seat and nothing else. */
 export function runColonyRivals(state: State) {
   for (const corp of state.corps) {
-    if (corp.human || corp.conceded || !decisionDue(state.tick, corp.seat, corp.difficulty)) continue;
+    // Keep yard comparisons and life support on the same schedule. A slower
+    // yard can accidentally win by skipping investments and banking the cash.
+    if (corp.human || corp.conceded || !decisionDue(state.tick, corp.seat)) continue;
     const mind = (corp.mind ??= newColonyMind()) as ColonyMind;
     const view = viewFor(state, corp.seat);
     for (const command of decideColony(view, mind, view.colony!.clock.ends, corp.difficulty)) {

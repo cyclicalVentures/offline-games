@@ -5,6 +5,9 @@ import { problems, tallyProblems } from '../../src/games/belt-foundry/core/audit
 import { step } from '../../src/games/belt-foundry/core/step';
 import { decisionDue } from '../../src/games/belt-foundry/core/rivals/purse';
 import { newMind, survey } from '../../src/games/belt-foundry/core/rivals/survey';
+import { newColonyMind } from '../../src/games/belt-foundry/core/rivals/colony';
+import { sales } from '../../src/games/belt-foundry/core/rivals/colony/desk';
+import { colonySurvey } from '../../src/games/belt-foundry/core/rivals/colony/survey';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import { openFixture, openTable } from '../../src/games/belt-foundry/net/fixture';
 import { readGuest, readHost } from '../../src/games/belt-foundry/net/wire';
@@ -94,9 +97,9 @@ it('accepts old lobby frames and rejects unbounded, invalid and guest-authored l
   expect(rivalLevels(['relaxed', null, 'fast'])).toEqual(['relaxed', 'standard', 'standard', 'standard']);
 });
 
-it('gives Relaxed ten looks a minute and keeps the normal thirty on Standard', () => {
+it('gives Relaxed six Warp reviews a minute and keeps the normal thirty on Standard', () => {
   const ticks = Array.from({ length: 600 }, (_, i) => i + 1);
-  expect(DIFFICULTIES.map((d) => ticks.filter((tick) => decisionDue(tick, 1, d)).length)).toEqual([10, 30]);
+  expect(DIFFICULTIES.map((d) => ticks.filter((tick) => decisionDue(tick, 1, d)).length)).toEqual([6, 30]);
 });
 
 it('shortens the Relaxed refit queue without dropping expensive rooms from its ship', () => {
@@ -107,4 +110,23 @@ it('shortens the Relaxed refit queue without dropping expensive rooms from its s
   expect(relaxed.plan).toEqual(standard.plan);
   expect(relaxed.steps).toHaveLength(2);
   expect(relaxed.whole).toEqual(standard.whole);
+});
+
+it('checks the market less often on Relaxed but makes room and cashes out promptly', () => {
+  const state = newMatch({ match: 'trade', seed: 3, mode: 'colony', players: DIFFICULTIES.map((name) => ({ name, human: false })) });
+  const s = colonySurvey(viewFor(state, 1), newColonyMind())!;
+  const { view } = s;
+  view.me.depot.stations[0].stock = { iron: 20, copper: 20 };
+  view.market.iron.bids = [[600, 20]];
+  view.market.copper.bids = [[900, 20]];
+  view.tick = 53;
+  expect(sales(s, 600)).toHaveLength(2);
+  s.difficulty = 'relaxed';
+  expect(sales(s, 600)).toEqual([]);
+  expect(sales(s, 90)).toHaveLength(2);
+  view.tick = 293;
+  expect(sales(s, 600)).toMatchObject([{ good: 'copper', qty: 20 }]);
+  view.tick = 353;
+  view.me.depot.capacity = 45;
+  expect(sales(s, 600)).toHaveLength(2);
 });
