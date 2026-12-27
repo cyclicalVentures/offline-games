@@ -1,27 +1,29 @@
 /**
- * tsx tests/belt-foundry/colony/economy-match.ts companies=4 minutes=50 seed=1 settlers=70 from=25 json=file
+ * tsx tests/belt-foundry/colony/economy-match.ts companies=4 minutes=50 seed=1 settlers=70 from=25 market=240 json=file
  *
  * A whole match between the game's own rivals, seen from the colony: who comes, what it pays, what it runs out of. The rivals, their
  * ships, bots, passengers, purchases and pirates are the real ones of the game. With `settlers` so many people more live in the
  * colony from minute `from` on. Those are made up: nobody brought them and nobody was paid for them. It shows how the colony and the rivals take a
- * crowd that has to eat.
+ * crowd that has to eat. `market` tries another amount of food and of water at the exchanges.
  */
 import { appendFileSync } from 'node:fs';
 import { problems, tallyProblems } from '../../../src/games/belt-foundry/core/audit';
 import { stationBy } from '../../../src/games/belt-foundry/core/claims';
 import { moveIn } from '../../../src/games/belt-foundry/core/colony/economy/growth';
 import { WHOLE } from '../../../src/games/belt-foundry/core/colony/economy/numbers';
+import { MARKET } from '../../../src/games/belt-foundry/core/colony/market';
 import { quotesOf } from '../../../src/games/belt-foundry/core/colony/town';
 import { GOODS, GOOD_INFO, wantedBy, type Good } from '../../../src/games/belt-foundry/shared';
 import { play } from './rivals-lab/play';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.split('=')));
-const { companies = '4', seed = '1', settlers = '0', from = '25', json = '', every = '5' } = args;
+const { companies = '4', seed = '1', settlers = '0', from = '25', json = '', every = '5', market = '' } = args;
 const minutes = Number(args.minutes ?? 50) as 30 | 40 | 50;
 const n = Number(companies);
 const at = (good: Good) => GOODS.indexOf(good);
 const cr = (cents: number) => Math.round(cents / 100);
 
+if (market) Object.assign(MARKET.stock, { food: Number(market), water: Number(market) });
 const rows: Record<string, unknown>[] = [];
 const visits = Array.from({ length: n }, () => 0),
   there = new Set<number>(),
@@ -91,4 +93,4 @@ report.seats.forEach((s, i) =>
 );
 console.log(JSON.stringify(end));
 console.log(`food or water at nothing for ${(hungry / 600).toFixed(1)} min, weakest ${Math.round(worst / 100)}%, faults in the books ${faults.length} ${faults.slice(0, 3).join('; ')}, ${Math.round(report.ms / 1000)} s. Usual prices: food ${GOOD_INFO.food.reference / 100}, water ${GOOD_INFO.water.reference / 100}`);
-if (json) appendFileSync(json, JSON.stringify({ companies: n, minutes, seed, settlers, from, rows, seats: report.seats, visits, end, hungry: hungry / 600, worst, faults }) + '\n');
+if (json) appendFileSync(json, JSON.stringify({ companies: n, minutes, seed, settlers, from, market, rows, seats: report.seats, visits, end, hungry: hungry / 600, worst, faults }) + '\n');
