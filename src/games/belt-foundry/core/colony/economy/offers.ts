@@ -1,4 +1,4 @@
-import { clamp, wantedBy, type PriceTier } from '../../../shared';
+import { clamp, wantedBy, type PriceTier, type Side } from '../../../shared';
 import type { Book } from '../../state';
 import type { Town } from '../town-state';
 import { cashOf, giveOut, pay, stockOf, takeIn, type Here } from './accounts';
@@ -46,35 +46,49 @@ export function tiersNow(here: Here, good: number, side: 'buy' | 'sell'): PriceT
   return tiers;
 }
 
-/**
- * Somebody stands in the colony with goods, or with empty hands. Each unit has the price that counts at that moment, and
- * money and goods change hands together or not at all.
- */
-export function trade(here: Here, { seat, side, good, n, limit }: { seat: number; side: 'buy' | 'sell'; good: number; n: number; limit: number | null }) {
-  const { town, state } = here;
+export interface Offer {
+  seat: number;
+  /** What the company does. */
+  side: Side;
+  good: number;
+  n: number;
+  /** The worst price in cents that it takes for any unit. */
+  limit: number | null;
+}
+/** How many units would change hands right now and for how much. Nothing moves. */
+export function dealNow(here: Here, { seat, side, good, n, limit }: Offer): { n: number; cash: number } {
+  const { cash: has, cashHeld } = here.state.accounts[seat];
   let done = 0,
     cash = 0;
   for (const [price, qty] of tiersNow(here, good, side === 'sell' ? 'buy' : 'sell')) {
     if (limit !== null && (side === 'sell' ? price < limit : price > limit)) break;
     let units = Math.min(n - done, qty);
-    if (side === 'buy') units = Math.min(units, Math.floor((state.accounts[seat].cash - state.accounts[seat].cashHeld - cash) / price));
+    if (side === 'buy') units = Math.min(units, Math.floor((has - cashHeld - cash) / price));
     if (units <= 0) break;
     done += units;
     cash += units * price;
-    if (done === n) break;
   }
-  if (!done) return { n: 0, cash: 0 };
+  return { n: done, cash };
+}
+/**
+ * Somebody stands in the colony with goods, or with empty hands. Each unit has the price that counts at that moment, and
+ * money and goods change hands together or not at all.
+ */
+export function trade(here: Here, offer: Offer): { n: number; cash: number } {
+  const { town } = here;
+  const { seat, side, good } = offer;
+  const { n, cash } = dealNow(here, offer);
   const [from, to] = side === 'sell' ? [town.account, seat] : [seat, town.account];
-  if (!pay(here, from, to, cash)) return { n: 0, cash: 0 };
-  if (side === 'sell') takeIn(here, good, done);
-  else giveOut(here, good, done);
+  if (!n || !pay(here, from, to, cash)) return { n: 0, cash: 0 };
+  if (side === 'sell') takeIn(here, good, n);
+  else giveOut(here, good, n);
   const mine = town.dealings[seat];
   if (mine) {
-    mine[side === 'sell' ? 'sold' : 'bought'][good] += done;
+    mine[side === 'sell' ? 'sold' : 'bought'][good] += n;
     mine[side === 'sell' ? 'earned' : 'paid'] += cash;
   }
-  town.now.units[good] = (town.now.units[good] ?? 0) + done;
-  return { n: done, cash };
+  town.now.units[good] = (town.now.units[good] ?? 0) + n;
+  return { n, cash };
 }
 
 /** Whether the colony takes people yet. */

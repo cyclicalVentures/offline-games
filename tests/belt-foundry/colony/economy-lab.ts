@@ -11,7 +11,7 @@
  * With json=file it adds one line with all numbers to that file.
  */
 import { appendFileSync } from 'node:fs';
-import { FULL, GOODS, GOOD_INFO, isRaw, stackSize, wantedBy, type Good, type MatchMinutes, type Stock } from '../../../src/games/belt-foundry/shared';
+import { CELL, FULL, GOODS, GOOD_INFO, MODULES, TURN, flightTime, isRaw, stackSize, wantedBy, type Good, type MatchMinutes, type Stock } from '../../../src/games/belt-foundry/shared';
 import { problems } from '../../../src/games/belt-foundry/core/audit';
 import { indexOf as g } from '../../../src/games/belt-foundry/core/bag';
 import { extend } from '../../../src/games/belt-foundry/core/colony/clock';
@@ -20,6 +20,7 @@ import { quotesOf, settleArrivals, tradeAtColony } from '../../../src/games/belt
 import { cancelOrder, freeCash, freeGoods, freeSpace, ordersOf, placeOrder } from '../../../src/games/belt-foundry/core/market';
 import { below, roll, streamSeed, type Streams } from '../../../src/games/belt-foundry/core/random';
 import { step } from '../../../src/games/belt-foundry/core/step';
+import { COLONY_FAR } from '../../../src/games/belt-foundry/core/colony/setup';
 import { colonyMatch } from './fixture';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.split('=')));
@@ -45,17 +46,23 @@ interface Ship {
   parts: number;
 }
 /**
- * Minutes for one way. Everything that depends on the length of a trip is here. The integration lane flew the first two there
- * and back without a limit on speed. The other two are what they are to have.
+ * Minutes for one way, by the game's own sum for what pushes a ship and what it weighs. The integration lane flew all of them but
+ * the freighter in the real game, out and back, and they took 5 to 20 % longer than the sum because of rocks and other ships.
  */
-const WAY = { starter: 8.2, express: 2.5, liner: 9.5, freight: 6 };
+const LONGER = 1.12;
+const way = (type: 'thruster' | 'mediumThruster' | 'largeThruster', n: number, weight: number) => {
+  const { main, side } = MODULES[type].thrust!;
+  const each = (push: number) => Math.round((push / weight) * CELL);
+  return (flightTime({ ahead: each(main * n), astern: each(side * n), turn: TURN / 40 }, COLONY_FAR - 60 * CELL)! * LONGER) / 60;
+};
 const SHIPS = {
   // The first ship with two cabins, two small generators and a counter in place of its drill and its gun.
-  starter: { way: WAY.starter, stay: 1, slots: 2, seats: 4, needs: { food: 32, water: 24 }, health: 1, happiness: 0.75, parts: 720 },
-  express: { way: WAY.express, stay: 1, slots: 4, seats: 4, needs: { food: 12, water: 9 }, health: 1, happiness: 0.8, parts: 8200 },
+  starter: { way: way('thruster', 2, 136), stay: 1, slots: 2, seats: 4, needs: { food: 20, water: 15 }, health: 1, happiness: 0.75, parts: 720 },
+  express: { way: way('mediumThruster', 6, 430), stay: 1, slots: 4, seats: 4, needs: { food: 12, water: 9 }, health: 1, happiness: 0.8, parts: 8200 },
   // It keeps food for the way there and has the holds for freight on the way back, and beside its passengers a few of them.
-  liner: { way: WAY.liner, stay: 2.5, slots: 24, seats: 20, needs: { food: 200, water: 175 }, health: 1, happiness: 1, parts: 12400 },
-  freight: { way: WAY.freight, stay: 2, slots: 80, seats: 0, needs: {}, health: 1, happiness: 1, parts: 4700 },
+  liner: { way: way('thruster', 4, 613), stay: 2.5, slots: 24, seats: 20, needs: { food: 200, water: 175 }, health: 1, happiness: 1, parts: 10600 },
+  // Five large storage rooms, three reactors and sixteen bots, with its goods. Nobody flew it yet.
+  freight: { way: way('mediumThruster', 2, 290), stay: 2, slots: 80, seats: 0, needs: {}, health: 1, happiness: 1, parts: 4700 },
 } satisfies Record<string, Ship>;
 type Name = keyof typeof SHIPS;
 
@@ -506,6 +513,7 @@ while (state.tick < end) {
   }
 }
 console.log(`\n${roster}, ${minutes}${longer ? '+' + longer : ''} minutes, seed ${seed}`);
+console.log('minutes one way:', Object.entries(SHIPS).map(([name, { way }]) => `${name} ${way.toFixed(1)}`).join(', '));
 console.table(rows);
 const cr = (cents: number) => Math.round(cents / 100);
 const results = lines.map((l) => {
