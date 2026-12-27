@@ -93,7 +93,7 @@ it('gives a match from before a good existed a place for it, with nothing in it,
   const { was, authority, store } = await open('0.15.3');
   const { state } = authority;
   const kinds = was.books.length;
-  expect(GOODS.slice(kinds)).toEqual(['powerAssembly']);
+  expect(GOODS.slice(kinds)).toEqual(['powerAssembly', 'water', 'food', 'cultures', 'lattice']);
   const copy = JSON.parse(JSON.stringify(state).replaceAll('"oldFab3"', '"fab3"')) as State;
   const cut = shorten(copy, kinds);
   // It has stations now in place of the depot, see older-save.test.ts.
@@ -108,16 +108,17 @@ it('gives a match from before a good existed a place for it, with nothing in it,
       }
   expect(hashOf(copy)).toBe(hashOf(was));
   // Traders have a price in mind, nobody has or owes a unit of it.
+  const none = Array(GOODS.length - kinds).fill(0);
   for (const [path, list] of Object.entries(cut))
-    if (path === '.books') expect(list).toEqual([{ bids: [], asks: [], stops: [], last: null, volume: 0, trades: [], candles: [] }]);
+    if (path === '.books') expect(list[0]).toEqual({ bids: [], asks: [], stops: [], last: null, volume: 0, trades: [], candles: [] });
     else if (/anchor|fair/.test(path)) expect(list[0]).toBeGreaterThan(0);
-    else expect(list, path).toEqual([0]);
+    else expect(list, path).toEqual(none);
   expect(problems(state)).toEqual([]);
   for (let i = 0; i < 1500; i++) authority.tick();
   expect(problems(state)).toEqual([]);
   // Nobody has made any, so there is still none and nobody offers it.
   const later = shorten(JSON.parse(JSON.stringify(state)), kinds);
-  for (const [path, list] of Object.entries(later)) if (!/books|anchor|fair|seen/.test(path)) expect(list, path).toEqual([0]);
+  for (const [path, list] of Object.entries(later)) if (!/books|anchor|fair|seen/.test(path)) expect(list, path).toEqual(none);
   expect(state.books[kinds]).toMatchObject({ bids: [], asks: [], trades: [] });
   await authority.flush(true);
   expect(hashOf((await Authority.restore(store, state.match)).state)).toBe(hashOf(authority.state));
