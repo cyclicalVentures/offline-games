@@ -149,7 +149,7 @@ try {
   // One room.
   await room('smallStorage');
   await called('Delete');
-  assert.match(await p.locator('.drydock footer .grow').innerText(), new RegExp(MODULES.smallStorage.name));
+  assert.match(await p.locator('.drydock footer .grow').innerText(), new RegExp(MODULES.smallStorage.short ?? MODULES.smallStorage.name));
   await everywhere('one', ['erase', 'undo', 'redo', 'rotate'], ROOMS);
   await twice('erase');
   await back(base, base.filter((m) => m !== bin), 1);
