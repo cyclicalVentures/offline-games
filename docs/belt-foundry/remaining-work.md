@@ -1,16 +1,16 @@
 # Belt Foundry: what is left
 
-Kept up to date with every candidate. Last changed on 2026-12-26 with the 0.17.0 candidate.
+Kept up to date with every candidate. Last changed on 2026-12-26 with the 0.18.0 candidate.
 
 No real phone was used for any number here. Numbers for rules that are not published come from matches between rivals and from test ships without a screen.
 
 ## Published
 
-0.16.1, the end of a match over the whole screen, is live, signed `7c45b8d`. Its notes are in [candidate-0.16.1.md](candidate-0.16.1.md), those of the map release before it in [candidate-0.16.0.md](candidate-0.16.0.md).
+0.17.0, claiming abandoned ships, is live, signed `94edc28`. Its notes are in [candidate-0.17.0.md](candidate-0.17.0.md), those of the versions before it in [candidate-0.16.1.md](candidate-0.16.1.md) and [candidate-0.16.0.md](candidate-0.16.0.md). Still open there: whether claims make a leader stronger still. No rival claimed a ship in any whole match so far.
 
-## 0.17.0, claiming abandoned ships
+## 0.18.0, one market and freighters
 
-Built on the signed 0.16.1, with `RULES_VERSION` 26, `SCHEMA` 11 and `CONTRACT` 11. See [candidate-0.17.0.md](candidate-0.17.0.md). Open: signature, signed build and update from 0.16.1, with whoever signs. Also open: whether claims make a leader stronger still. No rival claimed a ship in 8 whole matches.
+Built on the signed 0.17.0, with `RULES_VERSION` 27, `SCHEMA` 12 and `CONTRACT` 12. See [candidate-0.18.0.md](candidate-0.18.0.md). Open: signature, signed build and update from 0.17.0, with whoever signs.
 
 ## Next, in this order
 
@@ -18,9 +18,8 @@ Kenneth, 2026-12-26: the map comes first, with a basic balance only. Deeper bala
 
 | Version | What | State |
 |---|---|---|
-| next | One order book for both stations, neutral freighters bring bought goods to the one you choose | Written on `belt-foundry/one-book`, not tested. Matches that are saved now have a book for each station, which have to be joined |
-| then | Neutral factories, market makers | Begun on `belt-foundry/neutral-firms` |
-| then | Length of matches: back to about 30 to 45 minutes. More use for a second and third Fabricator III. Rivals that also use the middle and plan for a Drill II | Measured in 0.16.0 and 0.17.0 (47 to 57 minutes), nothing tried yet |
+| next | Neutral factories that really make things with the same rooms, bots and recipes, and traders with limited money and different ways to trade | On `belt-foundry/factories`. The factories run and earn, 13 tests pass. In a first look two of three stood still most of the time, because nobody sells ore |
+| then | Length of matches: back to about 30 to 45 minutes, and no long tail after a raid near the end. More use for a second and third Fabricator III. Rivals that trade with each other, use the middle and plan for a Drill II | Measured in 0.16.0 to 0.18.0 (47 to 71 minutes, a few over 75), nothing tried yet |
 
 ## Small things for a later version
 

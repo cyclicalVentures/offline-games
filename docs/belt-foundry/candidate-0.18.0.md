@@ -34,19 +34,38 @@ One thing is new: **there is one market for both depots, and neutral freighters 
 | What | Result |
 |---|---|
 | Type check | passes |
-| Unit tests | @@UNIT@@ |
+| Three matches of rivals, closed and opened again in the middle of fights, trades and flights, one with shots in the air | end exactly like the same matches without a break |
+| Two matches that began with the rivals of 0.15.0 | end exactly as recorded |
+| Unit tests, all games in this project | 1,251 pass, none fail, and the 5 with the saved matches of rivals above. 48 are skipped, as in 0.17.0 |
 | 80 steel bought at 10 at one depot and sent to the other, match saved and loaded on the way, collected, 30 sold at 14 | earned 420, profit 120, 500 still in goods, 380 less money. On the way they are counted once and cannot be used |
 | 1,500 random orders of four companies at both depots, among the traders | goods, money and kept room add up after every step |
-| Saved matches from 0.10.1 to 0.15.6: open, play 3 minutes, save, open again | @@OLD@@ |
+| Saved matches from 0.10.1 to 0.15.6: open, play 3 minutes, save, open again | 72 of 72 |
 | Saved matches of 0.16.0, 0.16.1 and 0.17.0, the same, one of them with orders waiting at both depots that now meet | 23 of 23 |
-| Whole matches between rivals | @@MATCHES@@ |
+| Whole matches between rivals | goods, money and kept room add up at the end of all 18 that were checked for it. 24 starts were played under both 0.17.0 and 0.18.0, see below |
 | Browser: buy more than one depot has, the ticket, the freighter on the map, its panel, the arrival. Chromium 844 wide, WebKit 568 wide | 2 of 2 |
-| Browser: @@BROWSERLIST@@ | @@BROWSER@@ |
-| 0.17.0 and 0.18.0 in one lobby, both ways round | @@MIXED@@ |
+| Browser: resources, first match, logistics, a practice match with orders, material shortage, contract, the list of what it takes to win, phone screens, trade and the end of a match over Wi-Fi, a fight between two phones, reloads around an order, both depots (Chromium and WebKit), closing and reopening every browser with one phone (both) and with four | all pass. Six of the scripts had to learn to wait for the freighter. The resume check bought at depot 1 while its ship flew to depot 2, and it fails on 0.17.0 in the same way. The game was right in all of them |
+| 0.17.0 and 0.18.0 in one lobby, both ways round | refused with a clear text both ways |
 
 ## How much rivals trade
 
-@@TRADE@@
+Little, as before. This version opens the market for people, it does not yet make rivals use it.
+
+| Whole matches | 0.18.0, 18 matches |
+|---|---|
+| Bought by a company in a match | 64 units on average with two companies, 39 with four, 151 at most. 13 of 52 companies bought nothing |
+| Bought by one company from another | 0 |
+| Carried by freighters in a match | 22 to 109 units, up to 4 freighters at once |
+
+## Length of a match
+
+| Same 24 starts, 75 minutes at most | 0.17.0 | 0.18.0 |
+|---|---|---|
+| No winner after 75 minutes | 1 | 4 |
+| The others | 47 to 68 minutes, half of them under 52.5 | 49 to 71 minutes, half of them under 53.2 |
+
+- 4 against 1 can be chance. Two of the four and the one of 0.17.0 were played on: each ends with a winner, after 77 to 80 minutes. The other two were not played on.
+- Such matches get long when a raid shortly before the end shoots away the storage rooms and fabricators of the leader. That also happens in the published version.
+- The wish is 30 to 45 minutes. **Neither version reaches it.** That belongs to the balance version.
 
 ## Not checked
 

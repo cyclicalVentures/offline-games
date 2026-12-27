@@ -244,14 +244,27 @@ try {
   const humans = pages.map((_, i) => i);
   let s = await by('Fabricators', 1500, (s) => humans.every((i) => fab(s, i)));
   const ids = await each(ship);
+  // The depot that the host's ship goes to for what it buys.
+  const near = await host.evaluate(() => {
+    const { map, ships } = window.beltTable.view;
+    const own = Object.values(ships).find((s) => s.own)!;
+    const gaps = map.stations.map((s) => Math.hypot(s.x - own.x, s.y - own.y) - s.radius);
+    return gaps.indexOf(Math.min(...gaps));
+  });
   await each(async (p, i) => {
     const to = { ship: ids[i], module: fab(s, i)!.id };
     if (!i) {
       await must(p, { type: 'visitDepot', ship: ids[0], station: null, queue: false });
       // Another map, another market. It takes what somebody sells enough of.
       for (const [good, wants] of Object.entries(DISHES)) {
-        for (const [ore, n] of Object.entries(wants)) await order(p, { type: 'placeOrder', kind: 'market', side: 'buy', good: ore as Good, station: 0, qty: n * 6, limit: null, stop: null, maxSpend: null });
-        const got = await p.evaluate(() => window.beltTable.view.me.depot.stations[0].stock);
+        for (const [ore, n] of Object.entries(wants)) await order(p, { type: 'placeOrder', kind: 'market', side: 'buy', good: ore as Good, station: near, qty: n * 6, limit: null, stop: null, maxSpend: null });
+        // With what a freighter brings.
+        const got = await p.evaluate((near) => {
+          const { depot, freight = {} } = window.beltTable.view.me;
+          const sum = { ...depot.stations[near].stock };
+          for (const { good, qty, ready } of Object.values(freight)) if (!ready) sum[good] = (sum[good] ?? 0) + qty;
+          return sum;
+        }, near);
         if (!Object.entries(wants).every(([ore, n]) => (got[ore as Good] ?? 0) >= n * 3)) continue;
         await must(p, { type: 'setRecipe', ...to, good: good as MadeGood, limit: null });
         break;
@@ -269,7 +282,8 @@ try {
     await must(p, { type: 'placeOrder', kind: 'limit', side: 'buy', good: 'core', station: 0, qty: 1, limit: 100 + i, stop: null, maxSpend: null });
   });
   await by('The way to the depot', 9000, (s) => !mine(s, 0).route.length, 150);
-  const bought = await host.evaluate(() => window.beltTable.view.me.depot.stations[0].stock);
+  await by('The freighter', 1500, (s) => s.freight.trips.every((t) => t.landed || t.loads.every((l) => l.owner)), 50);
+  const bought = await host.evaluate((near) => window.beltTable.view.me.depot.stations[near].stock, near);
   await must(host, { type: 'transfer', from: 'depot', to: ids[0], goods: bought });
   // Whatever each of the others dug up, their fabricator makes something of it.
   const cooks = new Set<number>();

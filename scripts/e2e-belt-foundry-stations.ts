@@ -82,14 +82,14 @@ try {
     await action(p, 'fetch:' + other).scrollIntoViewIfNeeded();
     await key('fetch:' + other);
     await p.waitForFunction((at) => document.querySelector(`[data-do="fetch:${at}"]`)?.getAttribute('aria-pressed') === 'true', other);
-    assert.match(await text('.estimate'), new RegExp(`Your bots fetch them at Depot ${other + 1}\\.`));
+    assert.match(await text('.estimate'), new RegExp(`(Your bots fetch them at|A freighter brings .* to) Depot ${other + 1}`));
     await look('ticket', 'review');
     const before = await me();
     await key('review');
     assert.match(await text('.trade-intent'), new RegExp(`Fetch at Depot ${other + 1} · [\\d,.]+ cells`));
     await look('review', 'submit');
     await key('submit');
-    await p.waitForFunction(([at, n]) => (window.watchBelt.view.me.depot.stations[at].stock.iron ?? 0) === n, [other, (before.depot.stations[other].stock.iron ?? 0) + 2] as const);
+    await p.waitForFunction(([at, n]) => (window.watchBelt.view.me.depot.stations[at].stock.iron ?? 0) === n, [other, (before.depot.stations[other].stock.iron ?? 0) + 2] as const, { timeout: 90000 });
     assert.deepEqual((await me()).depot.stations[near], before.depot.stations[near], 'nothing arrives anywhere else');
     assert.match(await text('.detail'), new RegExp(`Market · Depot ${other + 1}`), 'the order says where');
     if (narrow) await key('list');

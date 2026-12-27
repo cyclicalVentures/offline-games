@@ -74,7 +74,8 @@ const account = (page: Page) =>
     const { me } = window.belt.session!.view!;
     return {
       fills: Object.keys(me.fills).length,
-      steel: me.depot.stations[0].stock.steel ?? 0,
+      // What a freighter still brings is bought as well.
+      steel: Object.values(me.freight ?? {}).reduce((n, load) => n + (load.good === 'steel' && !load.ready ? load.qty : 0), me.depot.stations[0].stock.steel ?? 0),
       cash: me.cash,
       pending: window.belt.session!.pending.length,
     };

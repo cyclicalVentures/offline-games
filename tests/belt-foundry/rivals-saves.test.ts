@@ -16,7 +16,7 @@ describe('a match of rivals that is closed and opened again in the middle of thi
     expect(memory).toBeLessThan(6000);
   });
   it('ends exactly like one without a break, with one that began in 0.15.0 against a new one', async () => {
-    const { differs, winners, saves } = await playedAlong('nr', 10062);
+    const { differs, winners, saves } = await playedAlong('nr', 10063);
     expect(differs).toBeNull();
     expect(winners).toHaveLength(1);
     for (const moment of ['in a fight', 'shots in the air', 'on the way home', 'rooms planned', 'no order left', 'an order waits']) expect(saves[moment] ?? 0, moment).toBeGreaterThan(0);
