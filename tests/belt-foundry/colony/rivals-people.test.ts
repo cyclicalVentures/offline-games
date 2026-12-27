@@ -11,7 +11,7 @@ import { viewFor } from '../../../src/games/belt-foundry/core/seat';
 import { step } from '../../../src/games/belt-foundry/core/step';
 import type { Part, State } from '../../../src/games/belt-foundry/core/state';
 import { colonyMatch, pass } from './fixture';
-import { park, serve, shipAt, waiting } from './people-ships';
+import { WATER, park, serve, shipAt, waiting } from './people-ships';
 
 vi.setConfig({ testTimeout: 240_000 });
 
@@ -105,4 +105,14 @@ it('sells to the colony what that buys, and does not wait for ever', () => {
   expect(state.accounts[0].cash).toBeGreaterThan(cash);
   expect(mind.colony.job?.act.do).not.toBe('land');
   expect(problems(state)).toEqual([]);
+});
+it('takes nobody on a trip for which there is not enough water', () => {
+  const { state, ship, mind } = carrier();
+  waiting(state, 12);
+  // The generators are full, but there is no more water aboard and none for sale.
+  for (const part of ship.parts) if (part.store) part.store.forEach((stack, i) => stack && stack[0] === WATER && ((state.ledger.consumed[WATER] += stack[1]), (part.store![i] = null)));
+  for (const account of state.accounts) account.stock.forEach((here, at) => ((state.ledger.consumed[WATER] += here[WATER]), (state.ledger.stations[at].taken[WATER] += here[WATER]), (here[WATER] = 0)));
+  state.accounts[0].cash = 0;
+  carryOut(state, mind, { do: 'board', station: 0, people: 8 }, 1200);
+  expect(state.colony!.people.tallies[0].boarded).toBe(0);
 });
