@@ -97,9 +97,9 @@ it('accepts old lobby frames and rejects unbounded, invalid and guest-authored l
   expect(rivalLevels(['relaxed', null, 'fast'])).toEqual(['relaxed', 'standard', 'standard', 'standard']);
 });
 
-it('gives Relaxed six Warp reviews a minute and keeps the normal thirty on Standard', () => {
+it('gives Relaxed three Warp reviews a minute and keeps the normal thirty on Standard', () => {
   const ticks = Array.from({ length: 600 }, (_, i) => i + 1);
-  expect(DIFFICULTIES.map((d) => ticks.filter((tick) => decisionDue(tick, 1, d)).length)).toEqual([6, 30]);
+  expect(DIFFICULTIES.map((d) => ticks.filter((tick) => decisionDue(tick, 1, d)).length)).toEqual([3, 30]);
 });
 
 it('shortens the Relaxed refit queue without dropping expensive rooms from its ship', () => {
