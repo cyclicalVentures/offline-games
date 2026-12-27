@@ -127,8 +127,8 @@ function orderText(n: Notice, brief = false) {
   const partial = n.n < qty;
   const result = (buy ? 'Bought ' : 'Sold ') + n.n + (partial ? '/' + qty : '') + ' ' + name +
     ' · ' + (buy ? 'Paid ' : 'Received ') + credits(cash);
-  if (brief) return result;
   const rest = cut ? ' · ' + (qty - n.n) + ' unfilled. ' + UNFILLED_WORDS[cut] : '';
+  if (brief) return result + rest;
   return (partial ? 'Partial #' : 'Filled #') + id + ' · ' + result + ' · Avg ' + credits(cash / n.n) + rest;
 }
 

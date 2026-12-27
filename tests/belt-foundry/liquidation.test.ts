@@ -9,9 +9,9 @@ import { countPosts } from '../../src/games/belt-foundry/core/staff';
 import { holdings } from '../../src/games/belt-foundry/core/tally';
 import { toStock } from '../../src/games/belt-foundry/core/bag';
 import { sellBook, type Command, type GameMode, type Good, type Side } from '../../src/games/belt-foundry/shared';
-import { Exchange, sweep } from '../../src/games/belt-foundry/ui/exchange';
+import { Exchange, orders, sweep } from '../../src/games/belt-foundry/ui/exchange';
 import { inventory } from '../../src/games/belt-foundry/ui/goods';
-import { Liquidation } from '../../src/games/belt-foundry/ui/liquidation';
+import { Liquidation, neededForConstruction } from '../../src/games/belt-foundry/ui/liquidation';
 import { instruments } from '../../src/games/belt-foundry/ui/presentation';
 import { stops } from '../../src/games/belt-foundry/ui/station';
 import { park } from './colony/people-ships';
@@ -33,6 +33,94 @@ function setup(mode: GameMode) {
 }
 
 describe.each(['warp', 'colony'] as const)('%s liquidation', (mode) => {
+  it('prefills the common ticket with an executable maximum, respecting station priority and our own ask', () => {
+    const { state, ship, view, order, send, check } = setup(mode);
+    endow(state, 0, 'steel', 2, 1);
+    endow(state, 1, 'steel', 12, 0);
+    order(0, 'sell', 2, 202, 1);
+    order(1, 'sell', 4, 201);
+    order(1, 'sell', 8, 202);
+    const v = view(), stopsHere = stops(v, ship.id), m = new Exchange();
+    const steel = m.item(instruments(v));
+    expect(m.depth(steel)).toContain('level:buy:202');
+    expect(m.depth(steel)).toContain('10 units offered');
+    m.open(steel, 'ticket', true, 12, 600);
+    m.at = 0;
+    expect(m.maximum(steel, 600, 50, stopsHere)).toBe(12);
+    expect(m.maximum(steel, 600, 7, stopsHere)).toBe(7);
+    expect(m.maximum(steel, 10.05, 50, stopsHere)).toBe(4);
+    expect(m.ticket(steel, 600, 50, stopsHere)).toContain('24.2 cr · avg 2.02 cr');
+    m.at = 1;
+    expect(m.maximum(steel, 600, 50, stopsHere)).toBe(4);
+    expect(m.ticket(steel, 600, 50, stopsHere)).toContain('Your ask stops the purchase');
+    expect(Object.keys(v.me.orders)).toEqual(['1']);
+    send(0, m.command(steel, stopsHere));
+    expect(view().me.orders[2]).toMatchObject({ cash: 804, filled: 4, why: 'ownOrder' });
+    check();
+  });
+
+  it('sweeps past ten ask tiers and caps limit quantity by credit and ship sales by space', () => {
+    const { state, order, view, ship, check } = setup(mode);
+    park(state, ship, 0);
+    endow(state, 1, 'steel', 12);
+    for (let i = 1; i <= 12; i++) order(1, 'sell', 1, i * 100);
+    const v = view(), at = stops(v, ship.id), m = new Exchange(), steel = m.item(instruments(v));
+    expect(steel.asks).toHaveLength(10);
+    m.open(steel, 'ticket', true, 12, 600);
+    expect(m.maximum(steel, 600, 2000, at)).toBe(12);
+    expect(m.preview(steel, 600, 2000, at).p).toMatchObject({ size: 12, avg: 6.5, cost: 78 });
+    m.budget = 67;
+    expect(m.maximum(steel, 600, 2000, at)).toBe(11);
+    m.kind = 'limit';
+    m.price = 2.05;
+    expect(m.maximum(steel, 10.24, 2000, at)).toBe(4);
+    m.buy = false;
+    m.source(steel, at, ship.id, 0);
+    expect(m.maximum(steel, 600, 7, at)).toBe(7);
+    expect(m.ticket(steel, 600, 7, at)).toContain('quantity:7');
+    expect(m.maximum(steel, 600, 0, at)).toBe(0);
+    check();
+  });
+
+  it('uses outstanding rooms only and never subtracts supplies once per ship', () => {
+    const { view, ship } = setup(mode);
+    const v = view();
+    const s = v.ships[ship.id];
+    if (!s.own) throw Error('Missing own ship');
+    s.ghosts[777] = { type: 'corridor', x: 1, y: 1, rot: 0, wanting: { iron: 20, steel: 50 }, delivered: {}, incoming: { iron: 2 }, core: { iron: 1 }, waits: 'materials' };
+    v.ships[888] = structuredClone(s);
+    v.me.freight = { 1: { good: 'iron', qty: 6, to: 1, due: 100 }, 2: { good: 'iron', qty: 3, to: 1, due: 1, ready: true } };
+    v.me.owned.iron = 3;
+    expect(neededForConstruction(v)).toMatchObject({ steel: 20, iron: 25 });
+    const listing = inventory(v, 'steel', { craft: 1, opened: false, map: true }, new Liquidation(), 'needed').split('<section class="detail"')[0];
+    expect(listing).toContain('Need 25');
+    expect(listing).toContain('trade:buy:iron');
+    expect(listing).toContain('trade:sell:steel');
+    expect(listing).not.toContain('trade:buy:wire');
+    expect(listing).not.toContain('trade:sell:iron');
+  });
+
+  it('shows physical pickup progress alongside one open order and replaces only its final unfilled amount', () => {
+    const { state, ship, view, order, send, check } = setup(mode);
+    park(state, ship, 0);
+    endow(state, 0, 'steel', 16);
+    order(0, 'sell', 12, 123);
+    order(1, 'buy', 3, 123);
+    send(0, { type: 'pickup', station: 0, ship: ship.id, qty: 2, good: 'steel' });
+    const html = orders(view(), true);
+    expect(html).toContain('cancelTransfer:1');
+    expect(html).toContain('replaceOrder:1');
+    expect(html).toContain('Filled 3/12');
+    order(2, 'buy', 2, 123);
+    send(0, { type: 'cancelOrder', order: 1 });
+    const v = view(), at = stops(v, ship.id), m = new Exchange(), steel = m.item(instruments(v));
+    m.replaceOrder(steel, v.me.orders[1], 600);
+    expect(m.command(steel, at)).toMatchObject({ kind: 'limit', qty: 7, side: 'sell', station: 0, limit: 123 });
+    expect(state.accounts[0].nextOrder).toBe(2);
+    expect(state.accounts[0].held[0].every((n) => n === 0)).toBe(true);
+    check();
+  });
+
   it('uses one sweep for both depots and matches real multi-tier partial proceeds in cents', () => {
     const { state, view, order, estimate, check } = setup(mode);
     endow(state, 0, 'steel', 3);

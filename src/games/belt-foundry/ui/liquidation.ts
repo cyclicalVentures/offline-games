@@ -1,6 +1,8 @@
-import { CREDIT, GOOD_INFO, exchanges, goodsIn, quote, sellBook, usedDepot, type Good, type Quote, type View } from '../shared';
+import { CREDIT, GOOD_INFO, addStock, exchanges, goodsIn, quote, sellBook, usedDepot, type Good, type Quote, type Stock, type View } from '../shared';
 import { badge } from './atlas';
 import { esc, fmt } from './icons';
+import { planned } from './parts';
+import { tabs } from './widgets';
 
 interface Value {
   good: Good;
@@ -67,24 +69,60 @@ export class Liquidation {
 type Estimate = NonNullable<ReturnType<Liquidation['estimate']>>;
 const cr = (cents: number) => fmt(cents / CREDIT) + ' cr';
 
-export function valueList(estimate: Estimate, selected: Good) {
+export type ResourceFilter = 'all' | 'owned' | 'needed';
+
+/** Add up the outstanding construction bills before subtracting each free or paid unit once.
+ * The game's planned() already excludes parts set aside or on the way to a building site. */
+export function neededForConstruction(v: View) {
+  const missing: Stock = {};
+  for (const ship of Object.values(v.ships)) if (ship.own) addStock(missing, planned(ship));
+  for (const good of Object.keys(missing) as Good[]) {
+    let covered = v.me.owned[good] ?? 0;
+    for (const load of Object.values(v.me.freight ?? {})) if (load.good === good && !load.ready) covered += load.qty;
+    missing[good] = Math.max(0, missing[good]! - covered);
+  }
+  return missing;
+}
+
+export function valueList(v: View, estimate: Estimate, selected: Good, filter: ResourceFilter, station: number) {
   const { rows, proceeds, immediate, cash, cashHeld, orderLimit } = estimate;
+  const needed = neededForConstruction(v);
+  const goods = [...rows.keys(), ...goodsIn(v.mode).filter((g) => !rows.has(g))]
+    .filter((g) => filter === 'all' || (filter === 'owned' ? rows.has(g) : needed[g]));
+  const row = (good: Good) => {
+    const value = rows.get(good);
+    const name = GOOD_INFO[good].name;
+    const eligible = v.me.liquidation?.asks[good];
+    const asks = eligible ? (eligible[station] ?? eligible[0]).levels : v.market[good].asks;
+    const { owned = 0, free = 0, all } = value ?? {};
+    const need = needed[good] ?? 0;
+    const pending = need ? Object.values(v.me.orders).reduce((n, o) => n +
+      (o.good === good && o.side === 'buy' && (o.state === 'open' || o.state === 'waiting') ? o.qty - o.filled : 0), 0) : 0;
+    const action = (side: 'buy' | 'sell', price?: number) => {
+      const label = side === 'buy' ? 'Buy' : 'Sell';
+      return `<button class="row-trade" data-do="trade:${side}:${good}" aria-label="${label} ${esc(name)}">
+        ${label}<small>${price ? fmt(price / CREDIT) : '—'}</small></button>`;
+    };
+    const info = all ? `${owned} owned, ${free} free, bids for ${all.filled}, ${all.left} unfilled, estimated ${cr(all.cash)}` : 'none';
+    return `<div class="resource-line" data-key="${good}">
+      <button class="value-row ${good === selected ? 'active' : ''} ${owned ? '' : 'none'}" data-do="resource:${good}" aria-label="${esc(name)}, ${info}">
+        <span class="line">${badge(good)}<b class="cut">${esc(name)}</b>${owned ? '<span>' + owned + ' owned · ' + free + ' free</span>' : ''}</span>
+        ${all ? `<small>Bids ${all.filled} · ${all.left} left · <b class="mint">≈ ${cr(all.cash)}</b></small>` : ''}
+        ${need ? `<small class="gold">Need ${need}${pending ? ' · ' + pending + ' on order' : ''}</small>` : ''}
+      </button>
+      ${action('buy', asks[0]?.[0])}${owned ? action('sell', sellBook(v, good).bids[0]?.[0]) : ''}
+    </div>`;
+  };
   return `<section class="valuation" data-key="valuation">
     <div class="row"><b>Liquidation estimate</b><strong class="mint">${cr(proceeds)}</strong></div>
     <div class="row"><span>Cash ${cr(cash)} + sales</span><b class="gold">≈ ${cr(cash + proceeds)}</b></div>
     ${cashHeld ? `<small>Cash includes ${cr(cashHeld)} held for buys.</small>` : ''}
     <small>${orderLimit ? 'Order limit reached' : 'Sell now at depots · ' + cr(immediate)}</small>
     <small>Assumes delivery · Live bids can change.</small>
-    ${rows.size ? `<div class="value-row"><span>Resource</span><span>Owned</span><span>Free</span><span>Bids</span><span>Left</span><span>Est. cr</span></div>
-      ${[...rows.values()].map(({ good, owned, free, all }) => {
-        const name = GOOD_INFO[good].name;
-        return `<button class="value-row ${good === selected ? 'active' : ''}" data-do="resource:${good}" data-key="${good}"
-          aria-label="${esc(name)}, ${owned} owned, ${free} free, bids for ${all.filled}, ${all.left} unfilled, estimated ${cr(all.cash)}">
-          <span class="line">${badge(good)}<span class="cut">${esc(name)}</span></span>
-          <span>${owned}</span><span>${free}</span><span>${all.filled}</span><span class="${all.left ? 'gold' : ''}">${all.left}</span><b>${fmt(all.cash / CREDIT)}</b>
-        </button>`;
-      }).join('')}
-      <small>Owned includes held goods and freight. Bids cover free units once all ship cargo reaches a depot. Left counts free units without bids.</small>` : '<small>No goods owned.</small>'}
+    ${tabs('resourcesFilter', { all: 'All', owned: 'Owned', needed: 'Needed' }, filter)}
+    ${filter === 'needed' ? '<small>Construction shortfalls after free stock and paid freight.</small>' : ''}
+    ${goods.map(row).join('') || (filter === 'needed' ? '<small>No building parts missing.</small>' : '<small>No goods owned.</small>')}
+    <small>Owned includes held goods and freight. Left counts free units without bids after delivery.</small>
   </section>`;
 }
 

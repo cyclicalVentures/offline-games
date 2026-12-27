@@ -66,8 +66,6 @@ for (const [width, height] of [[844, 390], [568, 320]]) {
     assert.match(said, new RegExp(n === 2 ? `^A freighter brings all 2 to Depot ${to + 1} in about 0:\\d\\d\\.$` : `^${n - 2} (is|are) there\\. A freighter brings the other 2 to Depot ${to + 1} in about 0:\\d\\d\\.$`), said);
     await look('ticket');
     good(`the ticket says it before: ${said}`);
-    await key('review');
-    await look('review');
     await key('submit');
     await p.locator('.load').first().waitFor();
     const line = await text('.load');

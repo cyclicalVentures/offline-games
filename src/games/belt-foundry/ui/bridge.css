@@ -836,26 +836,45 @@
 .bf .valuation > .row:first-child {
   font-size: var(--size-section);
 }
-.bf .valuation .value-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(47px, 14%) repeat(3, minmax(35px, 11%)) 21%;
-  align-items: center;
-  gap: 1px;
-  width: 100%;
-  padding: 3px;
-  text-align: right;
-  font-size: var(--size-meta);
-  overflow-wrap: anywhere;
-}
-.bf .value-row > :first-child {
-  text-align: left;
-  min-width: 0;
+.bf .resource-line {
+  display: flex;
   gap: 4px;
 }
-.bf .valuation div.value-row {
+.bf .resource-line button {
+  flex: 0 0 auto;
+  padding: 3px 6px;
+  font-size: var(--size-meta);
+  flex-direction: column;
+  gap: 2px;
+}
+.bf .resource-line .value-row {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  align-items: stretch;
+}
+.bf .value-row .line {
+  flex-wrap: wrap;
+  gap: 2px 5px;
+}
+.bf .value-row .line > span:last-child {
+  margin-left: auto;
+}
+.bf .value-row .bf-badge {
+  width: 22px;
+  height: 20px;
+}
+.bf .resource-line .row-trade {
+  min-width: 52px;
+  max-width: 24%;
+  overflow-wrap: anywhere;
+}
+.bf .resource-line .none {
   color: var(--sub);
-  margin-top: 3px;
-  overflow-wrap: normal;
+  background: transparent;
+}
+.bf .valuation .tabs {
+  margin-block: 3px;
 }
 .bf .value-detail {
   padding-bottom: 6px;

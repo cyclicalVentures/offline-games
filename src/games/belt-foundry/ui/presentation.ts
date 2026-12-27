@@ -78,6 +78,7 @@ function instrument(id: Good, view: View, icon: number) {
     book,
     /** Keep public depth visible. Use the actual executable bids for this seat's estimates. */
     offers: sellBook(view, id),
+    forPickup: view.me.liquidation?.asks[id],
     ownBid: view.me.liquidation?.bids[id]?.ownBid,
     orderLimit: view.me.liquidation?.orderLimit,
     capacity: view.me.depot.capacity,

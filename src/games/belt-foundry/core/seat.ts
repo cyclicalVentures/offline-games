@@ -5,6 +5,7 @@ import {
   TICK_RATE,
   boltAt,
   distance,
+  exchanges,
   flightTime,
   isBeam,
   headingTo,
@@ -248,7 +249,23 @@ export function ownedBy(state: State, corp: Corp, claims: Claims): Bag {
 function liquidation(state: State, corp: Corp, orderLimit: boolean) {
   const total = holdings(state, corp);
   const bids: NonNullable<View['me']['liquidation']>['bids'] = {};
+  const asks: NonNullable<View['me']['liquidation']>['asks'] = {};
   for (let g = 0; g < total.length; g++) {
+    // Only extend public depth when a ticket could cross it, or our own ask stops a purchase.
+    const offers = state.books[g].asks;
+    const own = offers.some((o) => o.owner === corp.seat);
+    if (own || (offers.length > LEVELS && new Set(offers.map((o) => o.limit)).size > LEVELS)) {
+      const byStation = Array.from({ length: own ? exchanges(state.world) : 1 }, (_, station) => {
+        const ordered = own ? [...offers].sort((a, b) =>
+          a.limit! - b.limit! || +(b.station === station) - +(a.station === station)) : offers;
+        const index = own ? ordered.findIndex((o) => o.owner === corp.seat) : -1;
+        return {
+          levels: depth(index < 0 ? ordered : ordered.slice(0, index), ordered.length),
+          ownAsk: index < 0 ? null : ordered[index].limit,
+        };
+      });
+      asks[GOODS[g]] = byStation;
+    }
     let left = total[g];
     if (!left) continue;
     const orders = state.books[g].bids;
@@ -269,7 +286,7 @@ function liquidation(state: State, corp: Corp, orderLimit: boolean) {
     }
     if (ownBid !== null || levels.length > LEVELS) bids[GOODS[g]] = { levels, ownBid };
   }
-  return { total: toStock(total), bids, orderLimit };
+  return { total: toStock(total), bids, asks, orderLimit };
 }
 
 function account(state: State, corp: Corp, claims: Claims, saved: Reserved): View['me'] {

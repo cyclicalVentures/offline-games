@@ -4,7 +4,7 @@
 
 Keep `belt-foundry/market-transfer-ux` separate until the Colony release has shipped. Its parent is `c22de8bda003b63cf6f91853593ffe46ebe6166d`, the tip of `fork/belt-foundry/colony-astra-integration` when this work started. No deployment or version change to the app is part of this work.
 
-After the release, merge into the follow-up integration branch. Check the combined host rules and command versions against any intervening changes, run the tests below, and review the browser flows before release. Match hosts and guests need the same build. Network retries must preserve the stored envelope ID, seat, sequence and command hash. The UI sends once and leaves pending commands to the existing session.
+The draft targets `belt-foundry/post-0.22-integration`. Leave it for the release owner to merge after Colony. Check combined host rules and command versions against any intervening changes, run the tests below, and review the browser flows before release. Match hosts and guests need the same build. Network retries must preserve the stored envelope ID, seat, sequence and command hash. The UI sends once and leaves pending commands to the existing session.
 
 ## Measured taps
 
@@ -12,12 +12,23 @@ Both trips start on the map with the starter ship stopped in reach of Depot 1. T
 
 | Trip | Warp before | Warp now | Colony before | Colony now |
 | --- | ---: | ---: | ---: | ---: |
-| Market sell two steel from the ship | 10 | 5 | 8 | 5 |
+| Market sell two steel from the ship | 10 | 4 | 8 | 4 |
 | Unload all 20 wire, 8 wafers and 10 polymer, keep the steel | 10 | 6 | 13 | 6 |
+| Market sell one steel from the ship | — | 3 | — | 3 |
+| Market sell one wafer already at the depot | — | 3 | — | 3 |
+| Buy two wire at market | — | 4 | — | 4 |
 
-* Previously both games needed Transfer, plus, Send and a wait, followed by Market, Sell, plus, Review and Confirm. Warp also required Close and Resources. Now tap Resources, Market, Sell, plus and Transfer & sell.
+* Previously both games needed Transfer, plus, Send and a wait, followed by Market, Sell, plus, Review and Confirm. Warp also required Close and Resources. Checkpoint `0f8e74d` brought that down to five taps. Now tap Resources, Sell in the steel row, plus and Transfer & sell.
 * Previously each resource needed selection, Max and Send after opening Transfer. In Colony each selection took two taps. Now open Transfer, tap Bulk, check three rows and tap Transfer. Scrolling may still be needed on short phones.
 * The baseline used mobile Chromium on the parent commit. The revised flows use Chromium and WebKit with touch input, including 844 × 390 with a 47 px inset and 568 × 320. These are browser emulations.
+
+## One trading surface
+
+* All shows owned goods first. Owned filters out empty rows. Needed totals the outstanding construction bills on your ships and deducts free stock and paid freight once. A pending bid is shown separately because it may never fill.
+* Buy and Sell on each resource open the existing ticket. It starts at one unit and defaults to market. The ticket doubles as the market confirmation, with the final action labelled with the side, quantity and good. In-range cargo uses Transfer & sell. No row, size preset, price or estimate submits an order.
+* A tap on a bid prepares a sell limit. A tap on an ask prepares a buy limit. The depth row shows the total units at that price. Limit and stop types remain in the order picker with a separate review for depot orders. Buyers at equal prices get local stock first. The ticket prices the eligible levels before the player's own ask.
+* Max on a sale takes free depot stock plus as much of the chosen ship's unreserved cargo as fits. On a limit buy, it uses available credits at the limit and remaining depot capacity. On a market buy, it sweeps offers within the budget and capacity. A stop's eventual execution depends on the book when it triggers.
+* My orders groups active transfers, pickups, order progress and recent fills. Tap a fill summary for prices. **Cancel & replace** cancels the original first, losing its place in the queue. The ticket opens with the host's final unfilled quantity and original terms. A replacement requires a separate submission. Simply leaving the ticket creates no new order.
 
 ## Live liquidation estimates
 
@@ -47,7 +58,7 @@ Each player has **2,000 spaces shared across exchange depots**. The goods stay a
 
 This is the full allowance from the start. The old 400, 600, 1,000 and 1,800 unit tiers rise to 2,000 without charging or refunding materials. Old expansion requests cannot add another tier. Neutral market makers, firms, institutions and the settlement keep their own capacities. The save upgrade preserves the stock, order holds, outstanding freight, credits and ledger of the saved checkpoint.
 
-This branch uses command contract 17 and save rules 15.32. Older hosts cannot safely handle the new transfer holds. Once saved by this build, a match requires a compatible build. The existing recovery rule for a changed rules version still applies. An interrupted old game with a journal after its last full checkpoint resumes from that checkpoint. Save and close normally before changing builds.
+This branch uses command contract 18 and save rules 15.32. Older hosts cannot safely handle the new transfer holds. Once saved by this build, a match requires a compatible build. The existing recovery rule for a changed rules version still applies. An interrupted old game with a journal after its last full checkpoint resumes from that checkpoint. Save and close normally before changing builds.
 
 ## Buy & load proposal only
 
@@ -64,14 +75,14 @@ Run one process at a time from the repository root, with the existing dependenci
 
 ```sh
 GOMAXPROCS=1 node_modules/.bin/tsc --noEmit --singleThreaded
-GOMAXPROCS=1 npm test -- --maxWorkers=1 --testTimeout=60000 \
+GOMAXPROCS=1 npm test -- --maxWorkers=1 --testTimeout=90000 \
   tests/belt-foundry/{delivery,liquidation,alerts,stations,market,capacity,crew,core,refit,tally,authority,wire,storage,storage-rooms,older-save,freight,airlocks}.test.ts \
   tests/belt-foundry/colony/{storage,foundation,goods-lift,goods-bins,economy-crew,economy-deals,economy-saves,economy-makers,people-rooms}.test.ts \
-  tests/belt-foundry-ui-{stations,expedition,goods}.test.ts tests/belt-foundry-controls.test.ts
+  tests/belt-foundry-ui{,-stations,-expedition,-goods}.test.ts tests/belt-foundry-controls.test.ts
 GOMAXPROCS=1 node_modules/.bin/tsx scripts/e2e-belt-foundry-delivery.ts
 GOMAXPROCS=1 node_modules/.bin/tsx scripts/e2e-belt-foundry-delivery.ts --webkit
 GOMAXPROCS=1 node_modules/.bin/tsx scripts/e2e-belt-foundry-delivery-guest.ts
 GOMAXPROCS=1 PANEL=transfer node_modules/.bin/tsx scripts/e2e-belt-foundry-panels.ts
 ```
 
-For a baseline, copy just the solo script to the parent checkout and run with `--before`. The guest test opens separate local browser sessions in the lobby. The guest starts beside the first depot with 1,935 units at the other. It leaves the guest page mid-delivery, uses the saved match picker, checks a single open order for 60 units against the host, and cancels it. The guest then allocates the last five spaces to four wire and one polymer while the host player retains all 2,000 spaces. The authority tests also restore a host checkpoint with cargo in flight and replay the same envelope before and after settlement.
+For a baseline, copy just the solo script to the parent checkout and run with `--before`. The guest test opens separate local browser sessions in the lobby. The guest starts beside the first depot with 1,935 units at the other. It leaves the guest page mid-delivery, uses the saved match picker, checks a single open order for 60 units against the host, and cancels it. The guest leaves the replacement draft unsent and allocates the last five spaces to four wire and one polymer while the host player retains all 2,000 spaces. A new market sale produces one private alert. The guest opens it, rejoins again and checks the history and read state. The authority tests also restore a host checkpoint with cargo in flight and replay the same envelope before and after settlement.

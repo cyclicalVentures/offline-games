@@ -72,7 +72,7 @@ import { nearbySite, type Kind } from './plan';
 import { Stores } from './stores';
 import { Shelf } from './shelf';
 import { inventory, recipeOf } from './goods';
-import { Liquidation } from './liquidation';
+import { Liquidation, type ResourceFilter } from './liquidation';
 import { claimer, rescueButton, sender, wreckBody, wreckButton } from './wreck';
 
 const select = (id: number): Picked => ({ kind: 'ship', id });
@@ -110,6 +110,8 @@ export class Bridge {
   private mission?: Lesson;
   private contact?: Contact;
   private resource: Good = 'steel';
+  private resourceFilter: ResourceFilter = 'all';
+  private replacing?: number;
   private craft = 1;
   /** On a narrow phone: one resource instead of the list. */
   private opened = false;
@@ -399,6 +401,16 @@ export class Bridge {
     const taken = arrived(this.view, v);
     const trade = this.alerts.update(v);
     this.view = v;
+    // A guest can receive the cancellation receipt before its final order snapshot.
+    if (this.replacing !== undefined) {
+      const order = v.me.orders[this.replacing];
+      if (!order || this.floor !== 'market' || this.market.tab !== 'orders') this.replacing = undefined;
+      else if (order.state === 'cancelled') {
+        this.replacing = undefined;
+        this.market.replaceOrder(instruments(v).find((i) => i.id === order.good)!, order, this.cash);
+        this.resource = order.good;
+      }
+    }
     if (!this.ship) {
       if (this.floor === 'transfer') this.leaveFloor(false);
       if (this.editor) this.leaveGrid();
@@ -812,14 +824,14 @@ export class Bridge {
     this.enter('inventory');
   }
   /** The market list, the book of one resource, or an order for some of it. */
-  private enterMarket(g?: Good, tab = 'book', n = 1) {
+  private enterMarket(g?: Good, tab = 'book', n = 1, buy = true) {
     if (this.view.practice) return;
     const at = this.floor === 'market' ? this.market.at : this.place;
     this.enter('market');
     this.market.focus = false;
     if (g) {
       this.resource = g;
-      this.market.open(instruments(this.view).find((i) => i.id === g)!, tab, true, n, this.cash);
+      this.market.open(instruments(this.view).find((i) => i.id === g)!, tab, buy, n, this.cash);
     }
     this.market.at = at !== undefined && at < exchanges(this.view.map) ? at : undefined;
   }
@@ -866,6 +878,27 @@ export class Bridge {
       { stops } = this,
       item = m.item(instruments(this.view));
     switch (key) {
+      case 'resourcesFilter':
+        if (arg === 'all' || arg === 'owned' || arg === 'needed') this.resourceFilter = arg;
+        break;
+      case 'trade':
+        if (at && isGood(at)) {
+          this.enterMarket(at, 'ticket', 1, arg === 'buy');
+          if (!m.buy) m.source(m.item(instruments(this.view)), stops, this.id);
+        }
+        break;
+      case 'level': {
+        const station = m.at;
+        m.open(item, 'ticket', arg === 'buy', 1, this.cash);
+        m.at = station;
+        if (!m.buy) m.source(item, stops, this.id);
+        m.kind = 'limit';
+        m.price = Number(at) / CREDIT;
+        break;
+      }
+      case 'quantity':
+        m.qty = Math.max(1, Math.min(+arg, m.maximum(item, this.cash, this.free, stops)));
+        break;
       case 'good':
         this.enterMarket(arg as Good);
         break;
@@ -909,6 +942,8 @@ export class Bridge {
         m.review = false;
         break;
       case 'market':
+        this.panel = '';
+        m.focus = true;
         m.tab = arg;
         m.review = false;
         break;
@@ -937,7 +972,8 @@ export class Bridge {
         m.review = false;
         break;
       case 'submit':
-        if (m.review && !m.preview(item, this.cash, this.free, stops).problem)
+        if (m.tab === 'ticket' && (m.review || m.kind === 'market') &&
+            m.command(item, stops).type === 'placeOrder' && !m.preview(item, this.cash, this.free, stops).problem)
           void this.send(m.command(item, stops), () => {
             m.review = false;
             m.tab = 'orders';
@@ -958,6 +994,13 @@ export class Bridge {
         break;
       case 'cancelOrder':
         void this.send({ type: 'cancelOrder', order: +arg });
+        break;
+      case 'replaceOrder':
+        this.sure({
+          title: 'Cancel order #' + arg + ' and prepare a replacement?',
+          text: 'The old order loses its place. You can edit the unfilled amount before submitting a new order.',
+          yes: 'Cancel & replace', no: 'Keep order',
+        }, () => void this.send({ type: 'cancelOrder', order: +arg }, () => { this.replacing = +arg; }));
         break;
       case 'pickup': {
         if (!this.ship || this.editor) break;
@@ -1452,7 +1495,7 @@ export class Bridge {
       <p>${fmt(usedDepot(d) - d.incoming)}/${fmt(d.capacity)} stored${many ? ' at both depots together' : ''} · ${fmt(d.incoming)} incoming</p>${
         many ? depots.map((one, i) => `<h3>${stationName(v, i)}</h3>${units(one.stock) ? stocks(one.stock) : '<small>Nothing there.</small>'}`).join('') : stocks(here.stock)
       }
-      ${onTheWay(v)}${orders(v)}
+      ${button('market:orders', 'My orders', 'trade')}
       ${d.expansion ? button('expandDepot', 'Add ' + d.expansion.adds + ' capacity · ' + contents(d.expansion.cost) + (many ? ' from ' + stationName(v, this.payer) : '')) : ''}`,
       };
     }
@@ -1763,8 +1806,8 @@ export class Bridge {
           (open === 'transfer' && s && this.transfer
             ? this.transfer.html(v, s, this.busy)
             : open === 'market'
-            ? m.html(instruments(v), this.cash, this.free, onTheWay(v) + orders(v, !e && !!s), this.busy, this.stops)
-            : inventory(v, this.resource, { craft: this.craft, opened: this.opened, from: s, map: !e, station: this.exchangeStation }, this.valuation)),
+            ? m.html(instruments(v), this.cash, this.free, m.tab === 'orders' ? onTheWay(v) + orders(v, !e && !!s) : '', this.busy, this.stops)
+            : inventory(v, this.resource, { craft: this.craft, opened: this.opened, from: s, map: !e, station: this.exchangeStation }, this.valuation, this.resourceFilter)),
       );
     else {
       paint(this.query('.hud'), this.hud(s));

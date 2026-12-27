@@ -56,8 +56,11 @@ try {
       assert.equal(open.accounts[1].stock[0][STEEL], 60);
       assert.equal(open.corps[1].transfers.length, 0);
       assert.deepEqual([...ordersOf(open, 1)].map((o) => [o.qty, o.limit]), [[60, 9900]]);
-      for (const k of ['resources', 'floor:market', 'market:orders', 'cancelOrder:1']) await tap(guest, k);
+      for (const k of ['resources', 'floor:market', 'market:orders', 'replaceOrder:1', 'yes']) await tap(guest, k);
       await guest.waitForFunction(() => window.beltTable.view.me.orders[1]?.state === 'cancelled');
+      await guest.locator('[name=price]').waitFor();
+      assert.equal(await guest.locator('[name=qty]').inputValue(), '60');
+      assert.equal(await guest.locator('[name=price]').inputValue(), '99');
       const done = await real();
       assert.equal(done.accounts[1].held[0][STEEL], 0);
       assert.equal(done.accounts[1].stock[0][STEEL], 60);
@@ -92,7 +95,7 @@ try {
       assert.equal(freeSpace(full, 0), 2000);
       assert.deepEqual(errors, []);
       console.log(mode, 'guest chose 4 + 1 for the final five spaces, host account unaffected');
-      for (const k of ['leaveMarket', mode === 'warp' ? 'close' : 'leaveMarket', 'resources', 'floor:market', 'side:sell', 'review', 'submit'])
+      for (const k of ['leaveMarket', mode === 'warp' ? 'close' : 'leaveMarket', 'resources', 'trade:sell:steel', 'submit'])
         await tap(guest, k);
       await guest.waitForFunction(() => window.beltTable.view.me.orders[2]?.filled === 1);
       await guest.locator('.toast').filter({ hasText: 'Sold 1 Steel' }).waitFor();

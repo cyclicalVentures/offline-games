@@ -130,6 +130,8 @@ export interface OwnCorpView {
   liquidation?: {
     total: Stock;
     bids: Partial<Record<Good, { levels: Level[]; ownBid: number | null }>>;
+    /** Eligible asks by pickup station. Equal prices prefer that station before price/time continues. */
+    asks: Partial<Record<Good, { levels: Level[]; ownAsk: number | null }[]>>;
     orderLimit: boolean;
   };
   depot: {

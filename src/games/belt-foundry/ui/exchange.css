@@ -70,13 +70,33 @@
   grid-template-columns: 1fr 1fr;
   gap: 16px;
 }
-.bf .level {
-  height: clamp(26px, 5dvh, 38px);
+.bf .console .depth .level {
+  min-height: 44px;
+  width: 100%;
+  justify-content: space-between;
+  background: transparent;
+  border-color: transparent;
   position: relative;
-  padding-inline: 4px;
+  padding: 4px;
   margin-top: 3px;
 }
+.bf .console .quantities button {
+  flex: 1;
+  padding-inline: 4px;
+}
+.bf .quantities button:last-child {
+  flex: 1.7;
+}
+.bf .market-order details small {
+  display: block;
+}
+.bf .market-order summary {
+  cursor: pointer;
+  padding-block: 12px;
+  color: var(--mint);
+}
 .bf .level i {
+  pointer-events: none;
   background: currentColor;
   opacity: 0.14;
   position: absolute;
@@ -228,7 +248,6 @@
   }
   .bf .depth .level {
     margin-top: 1px;
-    height: clamp(21px, 6dvh, 27px);
     font-size: var(--size-body);
   }
   .bf .depth .row:first-child {
@@ -269,9 +288,6 @@
   }
   .bf .detail:not(.trading .detail) .trade-head small {
     display: none;
-  }
-  .bf .depth .level {
-    height: 22px;
   }
 }
 .bf .more-depth {

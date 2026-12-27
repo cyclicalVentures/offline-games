@@ -202,7 +202,6 @@ async function ticket(qty: number, good = 'iron', budget = 60) {
   await tap(guest, 'side:buy');
   await guest.locator('[name=qty]').fill(String(qty));
   await guest.locator('[name=budget]').fill(String(budget));
-  await tap(guest, 'review');
   await button(guest, 'submit').waitFor();
   if (qty === 7) await capture(guest, 'wifi-review');
 }
@@ -771,7 +770,7 @@ async function production() {
   await tap(guest, 'submit');
   await guest
     .locator('.toast')
-    .filter({ hasText: /Filled 7/ })
+    .filter({ hasText: /Bought 7 / })
     .waitFor();
   await guest.locator('[data-do^="pickup:iron:"]').first().tap();
   assert.equal(await guest.locator('[name=amount]').inputValue(), '7');
