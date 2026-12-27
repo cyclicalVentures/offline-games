@@ -121,8 +121,9 @@ describe('bots and power of a design', () => {
     const scene = new Scene();
     const hull = scene.hull();
     scene.ok({ type: 'move', ship: hull.id, x: hull.x - 500 * CELL, y: hull.y, heading: null, queue: false });
-    scene.run(100);
-    const real = watch(scene, hull, 200);
+    // While it speeds up. Later it turns round to brake, which takes less.
+    scene.until(() => Math.abs(hull.vx) > 5 * CELL, 300);
+    const real = watch(scene, hull, 100);
     expect(hull.route.length).toBe(1);
     expect(Math.abs(real.power - c.each.flying!.power)).toBeLessThan(3);
   });
