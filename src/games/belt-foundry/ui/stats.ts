@@ -38,7 +38,7 @@ export function effect(t: ModuleType): string {
   if (service) return `${service.places.length} people play at once`;
   if (air) return `Air for ${air.people} people`;
   if (farm) return `Grows ${farm.food} food a minute`;
-  if (thrust) return `${fmt(thrust.main)} push (${thrust.side} to the side)`;
+  if (thrust) return `${fmt(thrust.main)} push`;
   if (drill) return `Reaches ${drill.range / CELL} cells`;
   if (fab) return `Makes ${MADE.filter((g) => RECIPES[g].tier <= fab.tier).length} kinds of parts`;
   if (sight) return `Sees ${sight / CELL} cells${idleSight ? `, ${idleSight / CELL} without a bot or energy` : ''}`;
@@ -97,7 +97,6 @@ export function statRows(t: ModuleType): [name: string, value: string][] {
     ['Front edge', d.shield && `${wide(d.shield.arc)}, ${d.shield.radius / CELL} cells out. Open at the sides and behind`],
     ['Reload', d.weapon && !isBeam(t) && `${one(d.weapon.reload)} s`],
     ['Ammunition', d.weapon && (d.weapon.steel ? `${d.weapon.steel} steel a shot · holds ${d.weapon.bin}` : 'None, only energy')],
-    ['Sideways', d.thrust && `${d.thrust.side} push, ${Math.round((100 * d.thrust.side) / d.thrust.main)}% of its full push`],
     ['For its size', d.thrust && `${Math.round(d.thrust.main / (d.w * d.h))} push for each cell it takes`],
     ['Keep free', !!d.clear && `${plural(d.clear, 'cell')} ${d.thrust ? 'behind its nozzle' : 'in front of it'}, as wide as it is`],
     ['Stacks', d.storage && `${d.storage.slots} of up to ${d.storage.size}`],

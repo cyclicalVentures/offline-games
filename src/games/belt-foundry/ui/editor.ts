@@ -51,7 +51,7 @@ import { brush, dragGrid } from './manipulate';
 import { surface, room, outline, readout, tint } from './cutaway';
 import { brass, coral, box, line, mint, frost, lettering, deckFont } from './atlas';
 import { button, icon, tool, esc } from './icons';
-import { botText, contents } from './presentation';
+import { contents, moduleText } from './presentation';
 import { paint } from './dom';
 import { bill, budget, lacking, launchBill, launchNeeds, launchOf, needs, shortOf, type Funds, type Launch } from './parts';
 import { DRAFT, readDesign, sameRooms, type Design } from './designs';
@@ -72,7 +72,7 @@ export function facts(t: ModuleType, about = true) {
   const gun = 'weapon' in d && d.weapon!.damage > 0;
   const size = MODULES[nowadays(t)];
   return `<div class="line">${thumbnail(t)}<b class="does">${effect(t)}</b></div>
-    ${about ? `<p>${esc(botText(d.about))}</p>` : ''}
+    ${about ? `<p>${esc(moduleText(t))}</p>` : ''}
     ${isOld(t) ? `<small>This one still has its old size. New ones take ${size.w} by ${size.h} cells.</small>` : ''}
     <dl class="stats">${statRows(t)
       .map(([name, value]) => `<dt>${name}</dt><dd>${value}</dd>`)

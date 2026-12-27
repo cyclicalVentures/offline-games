@@ -30,7 +30,7 @@ import { button, esc, fmt, icon } from './icons';
 import { changeSeconds, changingUntil } from './changeover';
 import { countdown } from './freight';
 import { hopeOf, type Hope } from './signs';
-import { botText, contents, displayTime, words } from './presentation';
+import { contents, displayTime, moduleText, words } from './presentation';
 import { advanced, tabs, meter } from './widgets';
 import { pick, type Option } from './picker';
 import { facts } from './editor';
@@ -260,7 +260,7 @@ export function roomInfo(v: View, id: number, mid: number, m: OwnModuleView, lim
     ${m.drill ? `<small>${m.status.state === 'running' ? 'Cutting rock #' + m.drill.rock + ' · ' : 'Paused at '}${Math.round(progressAt(m.drill.cut, v.tick) * 100)}%</small>` : ''}
     ${slot(fab ? factory(m, own, v.mode) : '')}
     ${slot(fab?.batch ? meter(percent, 100, 'Batch') + '<small>Batch ' + percent + '%</small>' : '')}
-    <p>${esc(botText(d.about))}</p>
+    <p>${esc(moduleText(m.type))}</p>
     ${slot(
       input && bins
         ? '<h3>Loaded</h3>' +

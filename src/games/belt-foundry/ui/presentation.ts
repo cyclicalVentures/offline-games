@@ -3,10 +3,12 @@ import {
   TICK_RATE,
   GOODS,
   GOOD_INFO,
+  MODULES,
   exchanges,
   goodsIn,
   quote,
   type Good,
+  type ModuleType,
   type View,
   type Stock,
   type BookView,
@@ -14,6 +16,12 @@ import {
 import { clock } from './icons';
 import type { Print } from './chart';
 export const botText = (s: string) => s.replace(/robots?/gi, (word) => word.slice(2));
+/** Descriptions shared by the builder and the installed room. */
+export function moduleText(type: ModuleType) {
+  const d = MODULES[type];
+  if (d.thrust) return 'Pushes the ship away from the nozzle. Rotate the thruster to change the direction of its push.';
+  return botText(d.about);
+}
 export const words = (s: string) =>
   s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (x) => x.toUpperCase());
 export const cents = (price: number) => Math.round(price * CREDIT);
