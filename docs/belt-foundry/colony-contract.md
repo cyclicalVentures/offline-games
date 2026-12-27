@@ -1,0 +1,96 @@
+# Colony mode: what the four lanes share
+
+A second game beside the warp race, chosen before a match begins. The warp race stays exactly as it is in 0.21.0: the same
+commands lead to the same match, tick by tick. Everything below only exists in a match with `mode: 'colony'`.
+
+The types are the contract. This page says who owns what, in which order things happen, and what the types cannot say.
+
+## Who writes where
+
+| Lane | Files it owns |
+|---|---|
+| Foundation and people (integration) | `shared/**`, `net/**`, and all of `core/**` but the folders below. In `core/colony/`: `index`, `setup`, `state`, `orders`, `view`, `people` and what belongs to them |
+| Economy | `core/colony/town.ts`, `town-state.ts`, `clock.ts`, `market.ts`, `core/colony/economy/**` |
+| Rivals | `core/rivals/colony/**` |
+| Screens and drawings | `ui/**`, its style sheets, and the `tests/belt-foundry-ui*` tests |
+
+Need something changed in a file of another lane? Ask for it, do not change it. Tests of a lane go to `tests/belt-foundry/colony/<lane>-*.test.ts`.
+Merge `belt-foundry/colony-integration` often. Nobody merges from another lane directly. Only the integration lane bumps
+`CONTRACT`, `SCHEMA` and `RULES_VERSION`, and nobody touches the release lock.
+
+## Mode, goods and rooms
+
+- `State.mode` and `View.mode` are `warp` or `colony`, for good. An old save without one is a warp race.
+- `goodsIn(mode)` and `buildableIn(mode)` say what a match knows. **Never loop over `GOODS` or `BUILDABLE` to show, order or
+  allow something.** The host refuses a storage filter with goods that the match does not know, so "everything but ice" has to
+  be made from `goodsIn(view.mode)`.
+- New goods and rooms are at the end of their lists. Saves and tallies know them by place. Never insert one.
+- `stackSize(good)` is 5 for food and water and 20 for the rest. A slot holds one stack.
+- Prices of rooms come from `bomOf(type, project)`. In a colony match five rooms take lattice as well (`COLONY_PRICES`).
+- A design with a room that the match does not know is refused with `notInMode`. `strangersIn(mode, modules)` finds them first.
+- `practice` is always a warp race.
+
+## Units
+
+Whole numbers everywhere. Cents, ticks (10 a second), world units (1000 to a cell), whole goods. Needs, health and happiness
+count in `POINT` (60,000 to a point), so a change of `n` a minute is `n * PER_MINUTE` a tick. Water in an opened barrel counts
+in `BARREL` (60,000 to a barrel). Opening a barrel takes one unit out of the goods of the match, once, in `ledger.consumed`.
+Views give people whole points from 0 to 100.
+
+## Money and goods of the colony
+
+- The colony has an ordinary account, `accounts[town.account]`, of the kind `colony`. Its cash is the treasury. Its goods lie at
+  its own station, `stock[colony.station]`. The audit (`problems(state)`) finds every cent and every unit that is not accounted for.
+- All money is there from the first tick: companies, traders, factories, outside buyers (`MARKET.outside`) and `TREASURY`. In a
+  colony match `ledger.cashIn` and `cashOut` stay 0. Money only ever changes hands.
+- What the colony makes goes to `ledger.produced` and `ledger.stations[station].brought`. What it uses goes to `consumed` and `taken`.
+- The colony is the last of `world.stations`, with `colony: true`. `exchanges(world)` counts the others. It has no order book, no
+  freighters, and keeps nothing for companies.
+
+## Order of a tick
+
+1. Commands, in the order in which they came in.
+2. As in the warp race: rocks and freighters, flight, physics, sight, fights, machines, bots, factories, building, wrecks.
+   A bot that hands something over at the colony calls `tradeAtColony` at that moment.
+3. `runPeople`: recruits, ways, rooms, needs, air, harm and death. Whoever dies in this tick has not arrived.
+4. `settleArrivals`, once, with everybody who stands in the colony now. The order of the list must not matter.
+5. `runTown`: what settlers use, farms, homes, exports, and every 30 seconds a new plan.
+6. Traders, then rivals.
+7. `runClock`, last. Whoever arrived in the last tick is paid.
+
+## What the lanes call
+
+Economy provides, in `core/colony/town.ts` and `clock.ts` (the stubs there keep every promise, replace their insides):
+
+- `startTown(state, account, index)`: before the first count. Goods put into `account.stock[state.world.stations.length - 1]` are there from the start.
+- `runTown(state, colony)`
+- `settleArrivals(state, colony, arrivals)`: the base fare in cents for each, or null for somebody it does not take. Pays
+  `fareOf(base, health, happiness)`. Everybody of the same tick gets the same base. Null when `least` is not met or the money is not there.
+- `tradeAtColony(state, colony, { seat, side, good, n, limit })`: up to `n` units at the prices of this moment, never worse than
+  `limit` for any unit. Moves the money and the goods of the colony. Returns `{ n, cash }`. The caller moves the goods of the company.
+- `townView`, `quotesOf`, `dealingsOf` for the view and the results.
+- `newClock`, `runClock`, `extend`.
+
+After `settleArrivals` a settler is the business of the town. `colony.people` keeps the name and the place, and nothing else about them changes.
+
+Rivals provide `runColonyRivals(state)` in `core/rivals/colony/index.ts`, called once a tick. They read `viewFor` and act through
+`perform`, like a player. `corp.mind` is theirs, null at the start. Chance comes from the stream `rival<seat>`, or `raiders`.
+
+People provide `runPeople`, `colony.people` and the views `people`, `strangers`, `life` and `living`.
+
+## Commands
+
+`board`, `disembark`, `deal`, `rescue`, `setFirst` and `extend`, see `shared/commands.ts`. In a warp race they are refused with
+`notInMode`. The answer only says that the order was taken. Who really came aboard, what was really paid and which goods really changed
+hands shows in the view and in notices (`boarded`, `delivered`, `turnedBack`, `dealDone`).
+
+- A `deal` is a transfer with `deal` set. It shows in `me.transfers`, and `cancelTransfer` ends it.
+- `extend` is for seat 0, once `result.reason` is `cash`. `result` goes back to null and the same match goes on.
+
+## Which numbers are fixed
+
+Decided: 2 beds to a cabin, 5 seats and 5 meals in a cafeteria, rec hall 4 by 8 for 4 people at 120 t, 30 seconds in a suit and in the air
+reserve, the fare `base * (health + happiness / 2)`, battery rooms of 1500 and 3000, stacks of 5 for food and water, lattice in five rooms, 2 cultures
+and 1 lattice a minute for ten healthy settlers, 30, 40 or 50 minutes and 20 more, and a colony that wants 3 more people a minute
+from the tenth on. Everything else in `LIFE`, `RECRUITS`, `TREASURY`, `MARKET` and the prices of rooms is a first guess that
+can change after it was measured in the real game.

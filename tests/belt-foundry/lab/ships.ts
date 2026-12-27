@@ -48,6 +48,18 @@ export const LETTERS: Record<ModuleType, string> = {
   warpCore: 'W',
   manifold: 'M',
   warpGnc: 'N',
+  cabin: 'c',
+  cafeteria: 'f',
+  bathroom: 'w',
+  recHall: 'H',
+  oxygen: 'x',
+  bigOxygen: 'X',
+  greenhouse: 'h',
+  smallStorage: 's',
+  largeStorage: 'L',
+  denseStorage: 'Z',
+  smallBattery: 'e',
+  latticeBattery: 'l',
 };
 const typeOf = Object.fromEntries(Object.entries(LETTERS).map(([type, c]) => [c, type])) as Record<string, ModuleType>;
 export const def = (t: ModuleType) => MODULES[t] as ModuleDef;

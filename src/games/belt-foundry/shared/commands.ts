@@ -1,4 +1,4 @@
-import { GOODS, MADE, isGood, type Good, type MadeGood, type Stock } from './goods';
+import { FABRICATED, GOODS, isGood, type FabGood, type Good, type Stock } from './goods';
 import type { Blueprint, DesignPart, Placed } from './layout';
 import { isModuleType } from './modules';
 import { GRID_MAX, GRID_MIN, TURN, type ModuleId, type OrderId, type RockId, type ShipId } from './units';
@@ -44,9 +44,11 @@ export type Command =
    * for no limit. Another recipe cancels the running batch at once and gives its
    * ingredients back.
    */
-  | { type: 'setRecipe'; ship: ShipId; module: ModuleId; good: MadeGood | null; limit: number | null }
+  | { type: 'setRecipe'; ship: ShipId; module: ModuleId; good: FabGood | null; limit: number | null }
   /** Goods a storage room takes. Null for everything. Bots move out what no longer belongs. */
   | { type: 'setStorage'; ship: ShipId; module: ModuleId; allow: Good[] | null }
+  /** Bots bring what comes aboard to this storage room first. What lies elsewhere stays there. */
+  | { type: 'setFirst'; ship: ShipId; module: ModuleId; on: boolean }
   /** Whether bots bring in loose goods that float near this ship. */
   | { type: 'setCollect'; ship: ShipId; on: boolean }
   /** Bots carry these goods between two of your ships, or a ship and the station it is at, while both are in reach. */
@@ -105,6 +107,26 @@ export type Command =
       maxSpend: number | null;
     }
   | { type: 'cancelOrder'; order: OrderId }
+  // --- Only in a colony match ---
+  /**
+   * So many people come from the station that the ship is at, each to a free bed that they can reach. Nobody is aboard
+   * before they really are. 0 calls back those who have not left the station.
+   */
+  | { type: 'board'; ship: ShipId; count: number }
+  /**
+   * People get off at the colony, which pays each of them as they arrive. Null for everybody aboard. `least` is the
+   * lowest base fare in cents to take. Those it does not pay that much for go back to their beds. An empty list calls everybody back.
+   */
+  | { type: 'disembark'; ship: ShipId; people: number[] | null; least: number | null }
+  /**
+   * Bots carry goods between the ship and the colony it is at. Each load is paid for when it is handed over, at the
+   * price of that moment. They stop when that is worse than `limit`, in cents for a unit. Null takes any price.
+   */
+  | { type: 'deal'; ship: ShipId; side: Side; good: Good; qty: number; limit: number | null }
+  /** People who are left in a wreck or outside near the ship come over, as far as there are free beds. */
+  | { type: 'rescue'; ship: ShipId; rock: RockId | null }
+  /** Only the host, and only once the time is up: the same match goes on for 20 more minutes. */
+  | { type: 'extend' }
   /** Leaves the race. Your ships stay where they are. */
   | { type: 'concede' }
   /** The match ends as a draw once every player still racing offers one. */
@@ -125,6 +147,8 @@ export interface Envelope {
 }
 
 const MAX_QTY = 100_000;
+/** More than any ship has beds for. */
+const MAX_PEOPLE = 400;
 const MAX_PRICE = 100_000_000;
 const MAX_COORDINATE = 10_000_000;
 export const MAX_NAME = 24;
@@ -183,7 +207,7 @@ const checks: Checks = {
   setRecipe: {
     ship: id,
     module: id,
-    good: (v) => orNull(v, oneOf(MADE)),
+    good: (v) => orNull(v, oneOf(FABRICATED)),
     limit: (v) => orNull(v, (n) => whole(n, 1, MAX_QTY)),
   },
   setStorage: {
@@ -191,6 +215,7 @@ const checks: Checks = {
     module: id,
     allow: (v) => orNull(v, (goods) => list(goods, GOODS.length, isGood) && unique(goods)),
   },
+  setFirst: { ship: id, module: id, on: flag },
   setCollect: { ship: id, on: flag },
   transfer: { from: end, to: end, goods: stock },
   cancelTransfer: { transfer: id },
@@ -213,6 +238,15 @@ const checks: Checks = {
     maxSpend: (v) => orNull(v, (n) => whole(n, 1, Number.MAX_SAFE_INTEGER)),
   },
   cancelOrder: { order: id },
+  board: { ship: id, count: (v) => whole(v, 0, MAX_PEOPLE) },
+  disembark: {
+    ship: id,
+    people: (v) => orNull(v, (all) => Array.isArray(all) && all.length <= MAX_PEOPLE && all.every(id) && unique(all)),
+    least: price,
+  },
+  deal: { ship: id, side: oneOf(['buy', 'sell']), good: oneOf(GOODS), qty: (v) => whole(v, 1, MAX_QTY), limit: price },
+  rescue: { ship: id, rock: (v) => orNull(v, id) },
+  extend: {},
   concede: {},
   offerDraw: { on: flag },
 };

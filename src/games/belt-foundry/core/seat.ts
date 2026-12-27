@@ -17,7 +17,7 @@ import {
   type EventView,
   type Good,
   type GhostView,
-  type MadeGood,
+  type FabGood,
   type ModuleId,
   type OwnModuleView,
   type OwnShipView,
@@ -57,6 +57,7 @@ import { carriedIn, cellUnder } from './moves';
 import { factoriesOf } from './firms';
 import { botClaims, depth, depthOf, ordersOf } from './market';
 import { atStation, reservedFor, type Reserved } from './building';
+import { colonyView } from './colony';
 import { isStill } from './refit';
 import { inReach } from './claiming';
 import { locksOf } from './relics';
@@ -129,8 +130,11 @@ export function viewFor(state: State, seat: number): View {
     seat,
     tick: state.tick,
     practice: state.practice,
+    mode: state.mode,
+    ...(state.colony && { colony: colonyView(state, seat, state.colony) }),
     map: {
       radius: world.radius,
+      ...(world.reach && { reach: world.reach }),
       stations: world.stations.map((s) => ({ ...s })),
       ...(world.quasar && { quasar: { ...world.quasar } }),
       zones: Object.fromEntries(world.zones.map((z, i) => [i, { ...z }])),
@@ -603,8 +607,8 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims): OwnMod
     const { good, limit, left, recent, set, until } = part.fab;
     const batch = BATCHES[good ?? -1] ?? null;
     view.fab = {
-      good: good === null ? null : (GOODS[good] as MadeGood),
-      set: set === null ? null : (GOODS[set] as MadeGood),
+      good: good === null ? null : (GOODS[good] as FabGood),
+      set: set === null ? null : (GOODS[set] as FabGood),
       tier: def.fab!.tier,
       changing: until && until > state.tick ? { until } : null,
       limit,

@@ -2,6 +2,7 @@
 export * from './units';
 export * from './goods';
 export * from './modules';
+export * from './mode';
 export * from './project';
 export * from './layout';
 export * from './core';
@@ -12,6 +13,7 @@ export * from './receipts';
 export * from './status';
 export * from './report';
 export * from './view';
+export * from './colony';
 export * from './bots';
 export * from './supply';
 export * from './zones';

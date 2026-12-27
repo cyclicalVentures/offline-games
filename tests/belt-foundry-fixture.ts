@@ -139,6 +139,7 @@ export const sample: View = {
   match: 'ui-only',
   seat: 0,
   practice: false,
+  mode: 'warp',
   tick: 0,
   project: { bom: BLUEPRINTS[0], variant: 0 },
   corps: {

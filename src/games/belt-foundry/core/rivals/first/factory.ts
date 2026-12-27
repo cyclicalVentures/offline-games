@@ -1,5 +1,5 @@
 import {
-  GOODS,
+  goodsIn,
   RAW,
   addStock,
   bomOf,
@@ -22,7 +22,7 @@ export function settings(s: Survey): Command[] {
   const { ship, id, mind } = s;
   const list: Command[] = [];
   mind.refuse = RAW.filter((g) => turnedAway(s, g));
-  const allow = mind.refuse.length ? GOODS.filter((g) => !mind.refuse.includes(g)) : null;
+  const allow = mind.refuse.length ? goodsIn('warp').filter((g) => !mind.refuse.includes(g)) : null;
   for (const [module, m] of Object.entries(ship.modules)) {
     if (m.storage && String(m.storage.allow) !== String(allow))
       list.push({ type: 'setStorage', ship: id, module: Number(module), allow });

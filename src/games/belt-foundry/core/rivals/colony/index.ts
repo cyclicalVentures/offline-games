@@ -1,4 +1,7 @@
 import type { Command, View } from '../../../shared';
+import { perform } from '../../orders';
+import { viewFor } from '../../seat';
+import type { State } from '../../state';
 import { build, recipes, settings, strip } from '../factory';
 import { give, isLate, refill } from '../purse';
 import { healthOf, stations, war } from '../war';
@@ -11,6 +14,24 @@ import { colonySurvey } from './survey';
 import { AGAIN, invest } from './yard';
 
 export { newColonyMind, isColonyMind, type ColonyMind };
+
+/** Ticks between two looks at the view, the same as in the warp race. */
+const LOOK = 20;
+
+/** Once a tick, after people, the town and the market. Every rival sees the view of its own seat and nothing else. */
+export function runColonyRivals(state: State) {
+  for (const corp of state.corps) {
+    if (corp.human || corp.conceded || (state.tick + corp.seat * 7) % LOOK) continue;
+    const mind = (corp.mind ??= newColonyMind()) as ColonyMind;
+    const view = viewFor(state, corp.seat);
+    for (const command of decideColony(view, mind, view.colony!.clock.ends)) {
+      const answer = perform(state, corp.seat, command);
+      if (command.type !== 'refit') continue;
+      if (answer.ok) mind.blocked = 0;
+      else if (answer.code === 'obstructed') mind.blocked++;
+    }
+  }
+}
 
 /**
  * A rival in the race for the most cash. It gets the view of its own seat and answers with the commands of a player, as

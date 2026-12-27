@@ -1,6 +1,8 @@
 import type { OrderKind, Priority, Side, Stance } from './commands';
-import type { Good, MadeGood, Stock, Tier } from './goods';
+import type { ColonyView, LifeView, LivingView } from './colony';
+import type { FabGood, Good, Stock, Tier } from './goods';
 import type { Cell, Handling, Placed } from './layout';
+import type { GameMode } from './mode';
 import type { ModuleType, ProjectModule } from './modules';
 import type { ProjectSpec } from './project';
 import type { MatchReport } from './report';
@@ -23,6 +25,9 @@ export interface View {
   tick: Tick;
   /** The short solo lesson: no rivals, and the drill is still to be built. */
   practice: boolean;
+  mode: GameMode;
+  /** The clock, the colony and the people. Only in a colony match. */
+  colony?: ColonyView;
   map: MapView;
   /** The shared bills for the three megaproject modules. */
   project: ProjectSpec;
@@ -65,6 +70,8 @@ export interface View {
 export interface MapView {
   /** Distance from the middle to the edge of the belt. */
   radius: number;
+  /** How far out ships can fly. Missing where that is the edge of the belt. */
+  reach?: number;
   /** Fixed round stations with one market. Goods lie at one of them. */
   stations: {
     x: number;
@@ -72,6 +79,8 @@ export interface MapView {
     radius: number;
     /** No fighting inside this distance from its middle. */
     safe: number;
+    /** It is the colony, far outside the belt. It has no market, no storage for others and no freighters, see `ColonyView`. */
+    colony?: true;
   }[];
   /** The middle of the belt shoots bolts in random directions, as far as `reach`. Everybody knows that. Not in older matches. */
   quasar?: { x: number; y: number; radius: number; reach: number };
@@ -206,6 +215,8 @@ export interface OwnShipView extends ShipBase {
   energy: EnergyView;
   /** Bots that live here, how many of them rest, and how many posts are staffed out of those wanted. */
   crew: { bots: number; resting: number; staffed: number; posts: number };
+  /** Only on a ship with a berth. */
+  life?: LifeView;
   /** Materials its ghosts and damaged modules still need, beyond what is free on board. */
   shortfall: Stock;
 }
@@ -283,9 +294,9 @@ export interface OwnModuleView {
   /** Finished goods waiting for a bot. */
   output?: Stock;
   fab?: {
-    good: MadeGood | null;
+    good: FabGood | null;
     /** What it is set up for, or is being set up for. It keeps that without a recipe too. See `changeTime`. */
-    set: MadeGood | null;
+    set: FabGood | null;
     tier: Tier;
     /** It is being set up for another recipe, and makes nothing before then. */
     changing: { until: Tick } | null;
@@ -299,14 +310,21 @@ export interface OwnModuleView {
     bestRate: number;
   };
   storage?: {
-    /** `slots` long. Place stack `i` at `spotIn(module, SLOT_SPOTS[i])`. */
+    /** `slots` long. Place stack `i` at `spotIn(module, slotSpots(type)[i])`, on level `levelOf(type, i)` of a high-density one. */
     stacks: (Stack | null)[];
+    /** Units in a full stack. Food and water have smaller ones, see `stackSize`. */
     size: number;
+    /** What comes aboard goes here first. */
+    first?: true;
+    /** The lift is under way until that tick, and so many bots wait for it. */
+    lift?: { until: Tick; waiting: number };
     /** Goods it takes. Null for everything. */
     allow: Good[] | null;
     held: Stock;
     incoming: Stock;
   };
+  /** Rooms for people in a colony match. What bots bring them is in `input`, and food from a greenhouse in `output`. */
+  living?: LivingView;
   /** The cell of a rock it is cutting. */
   drill?: { rock: RockId; x: number; y: number; cut: Progress } | null;
   /**
@@ -365,7 +383,9 @@ export interface TransferView {
   left: Stock;
   carried: Stock;
   moved: number;
-  state: 'moving' | 'outOfRange' | 'noStock' | 'noRoom' | 'noBots' | 'noAirlock';
+  /** With the colony: the goods change hands for money. `cash` is what was paid so far, in cents. */
+  deal?: { side: Side; limit: number | null; cash: number };
+  state: 'moving' | 'outOfRange' | 'noStock' | 'noRoom' | 'noBots' | 'noAirlock' | 'noDeal';
 }
 
 export type Place = { ship: ShipId; module: ModuleId } | { pile: PileId } | { rock: RockId } | 'depot';
@@ -669,6 +689,21 @@ export type NoticeCode =
   | 'rockSighted'
   | 'rivalSighted'
   | 'projectPart'
+  // Only in a colony match. `n` counts people, `price` is money in cents.
+  | 'boarded'
+  | 'delivered'
+  /** The colony paid less than you asked for, so they came back aboard. */
+  | 'turnedBack'
+  | 'personDied'
+  | 'rescued'
+  /** The air, food or water of a ship runs out. `good` is missing for air. */
+  | 'supplyLow'
+  /** The colony bought or sold `n` units of `good`. */
+  | 'dealDone'
+  /** Two passengers had a fight, and one of them was hurt. */
+  | 'quarrel'
+  | 'minutesLeft'
+  | 'extended'
   | 'rivalProjectPart'
   | 'drawOffered'
   | 'conceded'
@@ -694,7 +729,8 @@ export interface ResultView {
   tick: Tick;
   /** More than one seat when projects came online in the same tick. Empty for a draw. */
   winners: Seat[];
-  reason: 'project' | 'draw' | 'conceded';
+  /** `cash`: the time was up, and they had the most money. */
+  reason: 'project' | 'draw' | 'conceded' | 'cash';
 }
 
 /** Latest position samples of ships and rocks that move. Safe to lose. See `PoseBuffer`. */

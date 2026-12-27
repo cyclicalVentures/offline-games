@@ -1,5 +1,5 @@
-import { GOODS, clamp, exponential, type Good } from '../shared';
-import { BATCHES, KINDS, REFERENCE as reference, bag, indexOf, type Bag } from './bag';
+import { GOODS, clamp, exponential, type Good, type Stock } from '../shared';
+import { BATCHES, REFERENCE as reference, bag, indexOf, kindsIn, pour, total, type Bag } from './bag';
 import { cancelOrder, freeCash, freeGoods, freeSpace, newAccount, ordersOf, placeOrder } from './market';
 import { notify } from './notices';
 import { below, between } from './random';
@@ -35,12 +35,16 @@ export const shareOf = (n: number, good: number, station: number, stations: numb
 const split = (all: Bag, stations: number): Bag[] =>
   Array.from({ length: stations }, (_, station) => all.map((n, good) => shareOf(n, good, station, stations)));
 
-export function traderAccounts(stations = 1): Account[] {
-  const makers = MAKERS.map(({ name, cash, capacity, stock, spread }) => {
-    const account = newAccount('maker', cash, capacity, split(bag(stock), stations));
+/** `more` is what the makers have together besides what they always have, and `outside` the money of outside buyers. */
+export function traderAccounts(stations = 1, more: Stock = {}, outside = 0): Account[] {
+  const makers = MAKERS.map(({ name, cash, capacity, stock, spread }, i) => {
+    const extra = bag(more).map((n, good) => shareOf(n, good, i, MAKERS.length));
+    const goods = pour(bag(stock), extra);
+    // As much room for these as it has for the others: twice what it wants to have.
+    const account = newAccount('maker', cash, capacity + 2 * total(extra), split(goods, stations));
     const memory: MakerMemory = {
       anchor: [...reference],
-      target: bag(stock),
+      target: [...goods],
       seen: GOODS.map(() => 0),
       spread,
     };
@@ -60,17 +64,18 @@ export function traderAccounts(stations = 1): Account[] {
     account.memory = memory;
     return { ...account, name };
   });
-  return [...makers, ...quants, newAccount('institution', 0, 0, split(bag(), stations))];
+  return [...makers, ...quants, newAccount('institution', outside, 0, split(bag(), stations))];
 }
 
 export function runTraders(state: State) {
   runContracts(state);
+  const kinds = kindsIn(state);
   state.accounts.forEach((account, owner) => {
     // Everyone looks at a few books each second, never at all of them at once.
     if (account.kind === 'maker' && state.tick % 2 === owner % 2)
-      offer(state, owner, account, Math.floor(state.tick / 2) % KINDS);
+      offer(state, owner, account, Math.floor(state.tick / 2) % kinds);
     if (account.kind === 'quant' && state.tick % 7 === owner % 7)
-      speculate(state, owner, account, Math.floor(state.tick / 7) % KINDS);
+      speculate(state, owner, account, Math.floor(state.tick / 7) % kinds);
   });
 }
 
@@ -283,9 +288,17 @@ function runContracts(state: State) {
     }
     if (contract.state === 'announced' && state.tick >= contract.opens) {
       const budget = contract.qty * contract.price;
-      account.cash += budget;
+      // In a colony match outside buyers have the money they came with, and no more comes from anywhere.
+      if (state.colony) {
+        if (freeCash(account) < budget) {
+          contract.state = 'closed';
+          continue;
+        }
+      } else {
+        account.cash += budget;
+        state.ledger.cashIn += budget;
+      }
       account.capacity += contract.qty;
-      state.ledger.cashIn += budget;
       const placed = placeOrder(state, owner, {
         kind: 'limit',
         side: 'buy',
@@ -326,8 +339,10 @@ function runContracts(state: State) {
     });
     account.capacity -= contract.qty;
     const back = contract.qty * contract.price - contract.spent;
-    account.cash -= back;
-    state.ledger.cashOut += back;
+    if (!state.colony) {
+      account.cash -= back;
+      state.ledger.cashOut += back;
+    }
     contract.order = null;
     contract.state = contract.filled >= contract.qty ? 'filled' : 'closed';
     if (contract.state === 'filled')

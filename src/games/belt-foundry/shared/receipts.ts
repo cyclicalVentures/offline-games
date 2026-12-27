@@ -52,6 +52,13 @@ export const REASONS = {
   depotFull: 'Your depot account has no free space.',
   noOrder: 'That order is already closed.',
   tooManyOrders: 'Cancel an open order first.',
+  // The colony
+  notInMode: 'That is not a part of this game.',
+  noBerth: 'There is no free bed that people can get to from an airlock.',
+  nobodyThere: 'Nobody is waiting there.',
+  notAtColony: 'The ship has to be at the colony for that.',
+  notHost: 'Only the host can do that.',
+  notOver: 'The time is not up yet.',
   // Fighting
   noWeapon: 'That ship has no weapon.',
   ownShip: 'That is your own ship.',

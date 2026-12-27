@@ -193,8 +193,8 @@ export function driftOf(world: World, from: Cell, vx: number, vy: number, size: 
 
 type Motion = Cell & { vx: number; vy: number };
 /** Nothing leaves the belt, and a rock that belongs to no start slides off the protected areas. */
-function confine({ radius, stations, quasar, zones }: World, at: Motion, size: number) {
-  slide(at, 0, 0, radius, 1);
+function confine({ radius, stations, quasar, zones }: World, at: Motion, size: number, edge = radius) {
+  slide(at, 0, 0, edge, 1);
   if (!size) return;
   if (quasar) slide(at, quasar.x, quasar.y, quasar.radius + size, -1);
   for (const station of stations) slide(at, station.x, station.y, station.safe + KEEP_OFF + size, -1);
@@ -220,7 +220,7 @@ function advance({ world }: State, live: Live) {
   const { body, shape } = live;
   body.spin = Math.max(-TOP_SPIN, Math.min(TOP_SPIN, body.spin));
   const at = { x: live.cx + body.vx * DT, y: live.cy + body.vy * DT, vx: body.vx, vy: body.vy };
-  confine(world, at, roams(body) ? shape.radius : 0);
+  confine(world, at, roams(body) ? shape.radius : 0, 'owner' in body ? world.reach : undefined);
   live.cx = at.x;
   live.cy = at.y;
   body.vx = at.vx;

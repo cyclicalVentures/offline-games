@@ -1,5 +1,7 @@
 import {
   DEFAULT_OPTIONS,
+  isGameMode,
+  isMatchMinutes,
   MAX_HUMANS,
   MAX_RIVALS,
   PoseBuffer,
@@ -302,8 +304,11 @@ export class HostSession implements BeltSession {
     if (this.phase !== 'lobby') return;
     const next = { ...this.options, ...options };
     // The lesson is for one player on their own.
-    const practice = next.practice && this.mode === 'solo';
-    this.options = { ...next, practice, rivals: Math.max(0, Math.min(MAX_RIVALS, Math.round(next.rivals))) };
+    const mode = isGameMode(next.mode) ? next.mode : 'warp';
+    // So far there is only a lesson for the warp race.
+    const practice = next.practice && this.mode === 'solo' && mode === 'warp';
+    const minutes = isMatchMinutes(next.minutes) ? next.minutes : DEFAULT_OPTIONS.minutes;
+    this.options = { ...next, mode, minutes, practice, rivals: Math.max(0, Math.min(MAX_RIVALS, Math.round(next.rivals))) };
     this.update();
   }
   setReady(on: boolean) {
@@ -427,7 +432,7 @@ export class HostSession implements BeltSession {
     if (this.phase !== 'lobby' || this.starting) return;
     if (!this.lobby.canStart) throw Error('Everyone has to be ready first.');
     this.starting = true;
-    const { seed, rivals, practice } = this.options;
+    const { seed, rivals, practice, mode, minutes } = this.options;
     const players = [
       { name: this.name, human: true },
       ...this.chairs.map(({ name }) => ({ name, human: true })),
@@ -437,6 +442,8 @@ export class HostSession implements BeltSession {
       match: this.match,
       seed: seed ?? crypto.getRandomValues(new Uint32Array(1))[0],
       practice,
+      mode,
+      minutes,
       players,
     });
     prepare?.(state);

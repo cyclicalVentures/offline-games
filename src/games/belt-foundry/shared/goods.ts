@@ -21,10 +21,16 @@ export const MADE = [
   'nav',
   'powerAssembly',
 ] as const;
-export const GOODS = [...RAW, ...MADE] as const;
+/** Only in a colony match, see `goodsIn`: what people live on, and what only the colony makes. */
+export const SUPPLIES = ['water', 'food', 'cultures', 'lattice'] as const;
+export const GOODS = [...RAW, ...MADE, ...SUPPLIES] as const;
 export type RawGood = (typeof RAW)[number];
 export type MadeGood = (typeof MADE)[number];
-export type Good = RawGood | MadeGood;
+export type SupplyGood = (typeof SUPPLIES)[number];
+export type Good = RawGood | MadeGood | SupplyGood;
+/** What a fabricator can make. Water only in a colony match. `MADE` alone is what the warp race knows. */
+export const FABRICATED = [...MADE, 'water'] as const;
+export type FabGood = (typeof FABRICATED)[number];
 /** Whole units of each good. A missing good is zero. */
 export type Stock = Partial<Record<Good, number>>;
 
@@ -41,7 +47,7 @@ export const changeTime = <G>({ tier, set }: { tier: Tier; set: G | null }, good
   set === null || good === null || good === set ? 0 : CHANGE[tier] * TICK_RATE;
 
 export interface Recipe {
-  good: MadeGood;
+  good: FabGood;
   inputs: Stock;
   /** Units finished by one batch. */
   output: number;
@@ -49,7 +55,7 @@ export interface Recipe {
   tier: Tier;
 }
 
-const recipe = (good: MadeGood, tier: Tier, output: number, seconds: number, inputs: Stock): Recipe => ({
+const recipe = (good: FabGood, tier: Tier, output: number, seconds: number, inputs: Stock): Recipe => ({
   good,
   inputs,
   output,
@@ -57,7 +63,7 @@ const recipe = (good: MadeGood, tier: Tier, output: number, seconds: number, inp
   tier,
 });
 
-export const RECIPES: Readonly<Record<MadeGood, Recipe>> = {
+export const RECIPES: Readonly<Record<FabGood, Recipe>> = {
   steel: recipe('steel', 1, 6, 6, { iron: 6, carbon: 2 }),
   wire: recipe('wire', 1, 8, 6, { copper: 4 }),
   coolant: recipe('coolant', 1, 6, 6, { ice: 4 }),
@@ -73,7 +79,23 @@ export const RECIPES: Readonly<Record<MadeGood, Recipe>> = {
   core: recipe('core', 3, 4, 60, { steel: 6, control: 4, exchanger: 4, battery: 2, stellium: 8 }),
   nav: recipe('nav', 3, 4, 60, { radar: 4, control: 4, battery: 4, stellium: 8 }),
   powerAssembly: recipe('powerAssembly', 3, 4, 20, { wire: 10, truss: 4, control: 4, stellium: 2 }),
+  water: recipe('water', 1, 4, 6, { ice: 1 }),
 };
+/**
+ * What only the colony makes, out of goods that it has. No fabricator can. `inputs` go into one unit.
+ * Both are built into rooms for good, and nothing ever uses them up.
+ */
+export const COLONY_RECIPES: Readonly<Record<'cultures' | 'lattice', Stock>> = {
+  cultures: { water: 6, carbon: 8, polymer: 2 },
+  lattice: { stellium: 6, wafer: 8, wire: 8, steel: 4, control: 2 },
+};
+
+/** Units of a good in one stack. A storage slot holds one stack. */
+export const STACK = 20;
+const SMALL_STACKS: Partial<Record<Good, number>> = { water: 5, food: 5 };
+export const stackSize = (good: Good): number => SMALL_STACKS[good] ?? STACK;
+/** Slots that so many units of each good take. */
+export const slotsFor = (stock: Stock) => GOODS.reduce((n, good) => n + Math.ceil((stock[good] ?? 0) / stackSize(good)), 0);
 
 export interface GoodInfo {
   name: string;
@@ -108,6 +130,10 @@ const names: Record<Good, [name: string, ticker: string]> = {
   core: ['Reactor core', 'COR'],
   nav: ['Navigation array', 'NAV'],
   powerAssembly: ['Power assembly', 'PWR'],
+  water: ['Water', 'H2O'],
+  food: ['Food', 'FOD'],
+  cultures: ['Engineered cultures', 'CUL'],
+  lattice: ['Quantum energy lattice', 'QEL'],
 };
 
 const rawReference: Record<RawGood, number> = {
@@ -119,16 +145,22 @@ const rawReference: Record<RawGood, number> = {
   stellium: 30,
 };
 
+/** In credits. Four units of food take two of water, energy and a room with cultures. */
+const FOOD_VALUE = 4;
 export const GOOD_INFO: Readonly<Record<Good, GoodInfo>> = (() => {
   const credits = { ...rawReference } as Record<Good, number>;
   const tier = Object.fromEntries(RAW.map((good) => [good, 0])) as Record<Good, number>;
-  for (const good of MADE) {
-    const { inputs, output } = RECIPES[good];
+  const made = (good: Good, inputs: Stock, output: number) => {
     const used = GOODS.filter((input) => inputs[input]);
     const value = used.reduce((sum, input) => sum + credits[input] * inputs[input]!, 0);
     credits[good] = Math.ceil((value * 128) / (output * 100));
     tier[good] = 1 + Math.max(...used.map((input) => tier[input]));
-  }
+  };
+  for (const good of FABRICATED) made(good, RECIPES[good].inputs, RECIPES[good].output);
+  // It grows from water, in a greenhouse or on the colony's farms.
+  credits.food = FOOD_VALUE;
+  tier.food = tier.water + 1;
+  for (const good of ['cultures', 'lattice'] as const) made(good, COLONY_RECIPES[good], 1);
   return Object.fromEntries(
     GOODS.map((good) => {
       const [name, ticker] = names[good];

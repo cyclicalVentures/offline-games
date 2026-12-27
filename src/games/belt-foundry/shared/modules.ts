@@ -12,9 +12,10 @@ export const GROUPS = [
   'storage',
   'combat',
   'project',
+  'living',
 ] as const;
 export type ModuleGroup = (typeof GROUPS)[number];
-export type Family = 'Cannons' | 'Beams' | 'Shields' | 'Thrusters' | 'Drills' | 'Reactors';
+export type Family = 'Cannons' | 'Beams' | 'Shields' | 'Thrusters' | 'Drills' | 'Reactors' | 'Oxygen' | 'Batteries';
 export const GROUP_NAMES: Readonly<Record<ModuleGroup, string>> = {
   structure: 'Structure',
   command: 'Command',
@@ -26,6 +27,7 @@ export const GROUP_NAMES: Readonly<Record<ModuleGroup, string>> = {
   storage: 'Storage',
   combat: 'Combat',
   project: 'Warp drive',
+  living: 'Passengers',
 };
 
 /** A place inside a module, in cells from its top left corner at rotation 0. See `spotIn`. */
@@ -72,8 +74,20 @@ export interface ModuleDef {
   battery?: { store: number };
   /** Bots that live here. */
   bots?: number;
-  /** Each slot holds one good. */
-  storage?: { slots: number; size: number };
+  /** Each slot holds one good. `size` is the most of any good, and food and water take more room, see `stackSize`. */
+  storage?: { slots: number; size: number; lift?: Lift };
+  /** People who can live here. Each has a bed and a locker with a suit of their own. */
+  berths?: number;
+  /** What people come here for. */
+  service?: Service;
+  /** Makes air out of water for this many people. `water` is barrels and `use` energy, for one person: a minute, and a second. */
+  air?: { people: number; water: number; use: number };
+  /** Grows food out of water. Units a minute at full work. */
+  farm?: { food: number; water: number };
+  /** Goods that bots keep here for the room to use, and the most of each. Not for fabricators and guns, which have their own. */
+  bins?: Stock;
+  /** The most of its product that lies here until a bot fetches it. */
+  shelf?: Stock;
   fab?: { tier: Tier };
   /** It works with one bot already, and quicker with each more. With half of its crew it is half as fast and takes half the energy. */
   drill?: {
@@ -96,6 +110,27 @@ export interface ModuleDef {
    * front faces, in heading units.
    */
   shield?: { radius: number; arc: number; energyPerDamage: number };
+}
+
+/** One lift for all the levels of a storage room. Whoever wants something waits for it, one after the other. */
+export interface Lift {
+  levels: number;
+  /** Seconds for the lowest level, and for each one above it. */
+  first: number;
+  each: number;
+  /** Energy for one ride. */
+  energy: number;
+}
+/** What people use a room for, and how many at a time. Everything here is for one visit of one person. */
+export interface Service {
+  kind: 'meal' | 'wash' | 'play';
+  seconds: number;
+  /** What it uses up. Halves are possible: two visits take one barrel. */
+  uses: Stock;
+  /** Where they stand or sit meanwhile, at rotation 0. As many as can use it at once. */
+  places: readonly Spot[];
+  /** Where the next ones wait. Nobody waits in a corridor. */
+  queue: readonly Spot[];
 }
 
 /** Game roles only. Projectiles use steel from the module's own bin, beams use its stored energy. */
@@ -625,6 +660,190 @@ const catalogue = {
     ],
     energy: { store: 375, use: 10 },
   },
+
+  // Only in a colony match, see `buildableIn`. New ones go to the end, because saved matches know a room by its place here.
+  cabin: {
+    name: 'Cabin',
+    about: 'Two people live here. Each has a bed and a locker with an emergency suit that lasts 30 seconds. Nobody comes aboard without a free bed.',
+    group: 'living',
+    w: 2,
+    h: 2,
+    bom: { steel: 12, polymer: 8, wire: 4 },
+    mass: 10,
+    integrity: 180,
+    floor: 'room',
+    berths: 2,
+  },
+  cafeteria: {
+    name: 'Cafeteria',
+    about: 'Five people eat at the counter at once. A meal takes 2 food and 1 water, which bots bring to the counter.',
+    group: 'living',
+    w: 3,
+    h: 2,
+    bom: { steel: 12, polymer: 6, wire: 4 },
+    mass: 12,
+    integrity: 220,
+    floor: 'room',
+    bins: { food: 10, water: 5 },
+    service: {
+      kind: 'meal',
+      seconds: 20,
+      uses: { food: 2, water: 1 },
+      places: grid([0.4, 0.95, 1.5, 2.05, 2.6], [1.02]),
+      queue: grid([0.4, 0.95, 1.5, 2.05, 2.6], [1.72]),
+    },
+  },
+  bathroom: {
+    name: 'Bathroom',
+    about: 'For one person at a time. Two visits take 1 water.',
+    group: 'living',
+    w: 2,
+    h: 1,
+    bom: { steel: 6, polymer: 4, wire: 2 },
+    mass: 5,
+    integrity: 100,
+    floor: 'room',
+    bins: { water: 1 },
+    service: { kind: 'wash', seconds: 10, uses: { water: 0.5 }, places: [{ x: 1.5, y: 0.5 }], queue: [{ x: 0.5, y: 0.5 }] },
+  },
+  recHall: {
+    name: 'Rec hall',
+    about: 'Tennis, basketball and weights for four people. It lifts the mood on a long trip, and it is very heavy.',
+    group: 'living',
+    w: 8,
+    h: 4,
+    bom: { steel: 64, truss: 16, polymer: 12, wire: 8, motor: 4 },
+    mass: 120,
+    integrity: 900,
+    floor: 'room',
+    service: {
+      kind: 'play',
+      seconds: 20,
+      uses: {},
+      // Two at the net, one at the hoop, one at the weights.
+      places: [
+        { x: 1, y: 1.4 },
+        { x: 3.6, y: 1.4 },
+        { x: 5.4, y: 1.5 },
+        { x: 7.1, y: 1.4 },
+      ],
+      queue: grid([1, 2.4, 4.6, 6.6], [3.5]),
+    },
+  },
+  oxygen: {
+    name: 'Oxygen generator',
+    about: 'Air for 2 people, out of water and energy. All air of a ship is one reserve that lasts half a minute.',
+    group: 'living',
+    family: 'Oxygen',
+    size: 'Small',
+    w: 2,
+    h: 2,
+    bom: { steel: 8, wire: 6, wafer: 2 },
+    mass: 8,
+    integrity: 180,
+    floor: 'room',
+    energy: { store: 225, use: 20 },
+    bins: { water: 1 },
+    air: { people: 2, water: 0.2, use: 10 },
+  },
+  bigOxygen: {
+    name: 'Advanced oxygen generator',
+    about: 'Air for 16 people, with less water and half the energy for each. Engineered cultures are built into it and never run out.',
+    group: 'living',
+    family: 'Oxygen',
+    size: 'Large',
+    w: 3,
+    h: 2,
+    bom: { steel: 16, wire: 8, control: 4, exchanger: 4, cultures: 6 },
+    mass: 18,
+    integrity: 280,
+    floor: 'room',
+    energy: { store: 600, use: 80 },
+    bins: { water: 2 },
+    air: { people: 16, water: 0.15, use: 5 },
+  },
+  greenhouse: {
+    name: 'Greenhouse',
+    about: 'Grows 4 food a minute out of 2 water. Bots bring the water and harvest.',
+    group: 'living',
+    w: 3,
+    h: 2,
+    bom: { steel: 12, wire: 6, polymer: 8, control: 2, cultures: 3 },
+    mass: 14,
+    integrity: 200,
+    floor: 'room',
+    energy: { store: 225, use: 16 },
+    bins: { water: 1 },
+    shelf: { food: 2 },
+    farm: { food: 4, water: 2 },
+  },
+  smallStorage: {
+    name: 'Small storage room',
+    about: 'Keeps goods in 8 stacks: 5 of food or water, 20 of anything else. You can limit it to certain goods.',
+    group: 'storage',
+    size: 'Small',
+    w: 2,
+    h: 2,
+    bom: { steel: 8 },
+    mass: 6,
+    integrity: 150,
+    floor: 'room',
+    storage: { slots: 8, size: 20 },
+  },
+  largeStorage: {
+    name: 'Large storage room',
+    about: 'Keeps goods in 16 stacks: 5 of food or water, 20 of anything else. You can limit it to certain goods.',
+    group: 'storage',
+    size: 'Large',
+    w: 4,
+    h: 2,
+    bom: { steel: 16 },
+    mass: 11,
+    integrity: 260,
+    floor: 'room',
+    storage: { slots: 16, size: 20 },
+  },
+  denseStorage: {
+    name: 'High-density storage',
+    about: 'Keeps 40 stacks on five levels. One lift serves them all, so bots wait for it. It needs energy.',
+    group: 'storage',
+    w: 4,
+    h: 2,
+    bom: { steel: 32, motor: 6, control: 4, wire: 6 },
+    mass: 26,
+    integrity: 320,
+    floor: 'room',
+    energy: { store: 225, use: 0 },
+    storage: { slots: 40, size: 20, lift: { levels: 5, first: 1, each: 0.25, energy: 6 } },
+  },
+  smallBattery: {
+    name: 'Battery room',
+    about: 'Keeps energy close to the modules that need it. Bots fill it from the reactors and take from it first. It makes none itself.',
+    group: 'power',
+    family: 'Batteries',
+    size: 'Small',
+    w: 2,
+    h: 2,
+    bom: { steel: 8, battery: 4 },
+    mass: 10,
+    integrity: 180,
+    floor: 'room',
+    battery: { store: 1500 },
+  },
+  latticeBattery: {
+    name: 'Advanced battery room',
+    about: 'Keeps twice as much energy in the same space. A quantum energy lattice is built into it.',
+    group: 'power',
+    family: 'Batteries',
+    size: 'Large',
+    w: 2,
+    h: 2,
+    bom: { steel: 8, battery: 8, lattice: 4 },
+    mass: 14,
+    integrity: 220,
+    floor: 'room',
+    battery: { store: 3000 },
+  },
 } satisfies Record<string, ModuleDef>;
 
 export type ModuleType = keyof typeof catalogue;
@@ -647,6 +866,22 @@ export const BUILDABLE: readonly ModuleType[] = MODULE_TYPES.filter((t) => !isOl
 export const isModuleType = (value: unknown): value is ModuleType =>
   typeof value === 'string' && Object.hasOwn(catalogue, value);
 
+/** Rooms that only a colony match knows. `buildableIn` says what can be ordered in a match. */
+export const COLONY_MODULES: readonly ModuleType[] = [
+  'cabin',
+  'cafeteria',
+  'bathroom',
+  'recHall',
+  'oxygen',
+  'bigOxygen',
+  'greenhouse',
+  'smallStorage',
+  'largeStorage',
+  'denseStorage',
+  'smallBattery',
+  'latticeBattery',
+];
+
 /** Builders paint these along a drag instead of placing them one by one. */
 export const PAINTED: readonly ModuleType[] = ['corridor', 'plating', 'wedge'];
 
@@ -660,6 +895,22 @@ export const isProject = (type: ModuleType): type is ProjectModule =>
  * Storage stacks line both long walls and leave the aisle free. Bunks do the same.
  */
 export const SLOT_SPOTS: readonly Spot[] = grid([0.25, 0.75, 1.25, 1.75, 2.25, 2.75], [0.35, 1.65]);
+const along = (n: number) => Array.from({ length: n }, (_, i) => 0.25 + i / 2);
+const SPOTS_OF: Partial<Record<ModuleType, readonly Spot[]>> = {
+  smallStorage: grid(along(4), [0.35, 1.65]),
+  largeStorage: grid(along(8), [0.35, 1.65]),
+  // The stacks of all levels stand above each other, eight to a level.
+  denseStorage: grid([0.25, 0.75, 1.25, 1.75], [0.35, 1.65]),
+};
+/** Where the stacks of a storage room stand. Those above the lowest level stand at the same places again. */
+export const slotSpots = (type: ModuleType): readonly Spot[] => SPOTS_OF[type] ?? SLOT_SPOTS;
+/** On which level of a room a stack lies, from 0. */
+export const levelOf = (type: ModuleType, slot: number) => Math.floor(slot / slotSpots(type).length);
+/** Where bots wait for the lift, first the one that rides. It goes up at the end of the room, beside the shelves. */
+export const LIFT_SPOTS: readonly Spot[] = [{ x: 3, y: 1 }, { x: 2.3, y: 1 }, { x: 1.7, y: 1 }, { x: 1.1, y: 1 }, { x: 0.5, y: 1 }];
+/** The beds in a cabin and the lockers with the suits, the same number for the same person. */
+export const BED_SPOTS: readonly Spot[] = [{ x: 0.5, y: 0.45 }, { x: 0.5, y: 1.55 }];
+export const LOCKER_SPOTS: readonly Spot[] = [{ x: 1.6, y: 0.4 }, { x: 1.6, y: 1.6 }];
 /** Middles of the cells in a battery room. They line two walls, and each shows an equal share of what it can keep. */
 export const CELL_SPOTS: readonly Spot[] = grid([0.28, 0.64, 1, 1.36, 1.72], [0.36, 1.64]);
 export const BUNK_SPOTS: readonly Spot[] = grid([0.3, 0.9, 1.5, 2.1, 2.7], [0.4, 1.6]);

@@ -2,6 +2,7 @@ import type {
   ActView,
   Cell,
   EventView,
+  GameMode,
   ModuleType,
   NoticeCode,
   OrderKind,
@@ -18,6 +19,7 @@ import type {
   Unfilled,
 } from '../shared';
 import type { Bag } from './bag';
+import type { Air, ColonyState, Rooming } from './colony/state';
 import type { Streams } from './random';
 import type { Tally } from './tally';
 
@@ -32,6 +34,10 @@ export interface State {
   seed: number;
   tick: Tick;
   practice: boolean;
+  /** Which game it is, for good. */
+  mode: GameMode;
+  /** Only in a colony match: the clock, everybody who is no bot, and what the colony remembers. */
+  colony?: ColonyState;
   streams: Streams;
   project: ProjectSpec;
   world: World;
@@ -72,6 +78,8 @@ export interface Station {
   radius: number;
   /** No fighting inside this distance from its middle. */
   safe: number;
+  /** The colony. It is the last one, and no exchange: no orders, no freighters and no goods of companies. See `exchanges`. */
+  colony?: true;
 }
 /** It stands still, is solid as far as `radius`, and its bolts go as far as `reach`. */
 export interface Quasar {
@@ -92,6 +100,8 @@ export interface Bolt {
 }
 export interface World {
   radius: number;
+  /** How far out ships can fly, where that is further than the edge of the belt. Rocks and fog stay inside it. */
+  reach?: number;
   /** Where goods are traded. Cash and storage space count for all of them together, goods lie at one of them. */
   stations: Station[];
   /** The middle of the belt shoots, in newer matches. */
@@ -235,6 +245,8 @@ export interface Hull extends Body {
   claimed?: Tick;
   /** Ten one-second buckets of energy used. */
   used: number[];
+  /** Air for people, all in one reserve for the whole ship. Not there without a generator. */
+  air?: Air;
 }
 
 export interface Waypoint {
@@ -285,6 +297,12 @@ export interface Part {
   store: Stacks | null;
   /** Goods a storage room takes. Null for everything. */
   allow: number[] | null;
+  /** What comes aboard goes here first. */
+  first?: true;
+  /** The lift of a high-density storage room is under way until then. */
+  lift?: Tick;
+  /** Of a room for people. */
+  room?: Rooming;
   fab: Fab | null;
   /** Weapon cooldown, in ticks. */
   timer: number;
@@ -385,6 +403,8 @@ export interface Transfer {
   to: number | 'depot';
   left: Bag;
   moved: number;
+  /** With the colony: its bots trade each load as they hand it over. `cash` is what that came to so far, in cents. */
+  deal?: { side: Side; limit: number | null; cash: number };
 }
 
 export type Spot = { hull: number; part: number } | { hull: number; ghost: number } | { pile: number } | { rock: number } | { station: number };
@@ -465,7 +485,8 @@ export interface Firm {
 }
 
 export interface Account {
-  kind: 'corp' | 'maker' | 'quant' | 'institution' | 'firm';
+  /** `colony`: its cash is the treasury, and its goods lie at its own station. It never places an order. */
+  kind: 'corp' | 'maker' | 'quant' | 'institution' | 'firm' | 'colony';
   cash: number;
   cashHeld: number;
   /** What lies at each station, in the order of `world.stations`. Only bots, trades, contracts and freighters change it. */

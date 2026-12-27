@@ -6,6 +6,7 @@ import { build, filters, recipes, scrap, settings, strip } from './factory';
 import * as first from './first';
 import { escort, layOut } from './guard';
 import { give, isLate, refill } from './purse';
+import { runColonyRivals } from './colony';
 import { newMind, survey, type Mind } from './survey';
 import { travel } from './travel';
 import { healthOf, stations, war } from './war';
@@ -25,6 +26,7 @@ const LOOK = 20;
 const isNew = (mind: Mind | first.Mind): mind is Mind => 'brain' in mind;
 
 export function runRivals(state: State) {
+  if (state.colony) return runColonyRivals(state);
   for (const corp of state.corps) {
     if (corp.human || corp.conceded || (state.tick + corp.seat * 7) % LOOK) continue;
     const mind = (corp.mind ??= newMind()) as Mind | first.Mind;

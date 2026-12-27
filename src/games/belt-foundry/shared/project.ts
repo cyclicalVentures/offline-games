@@ -9,8 +9,21 @@ export interface ProjectSpec {
   /** Which price list for rooms the match began with. Matches from before 0.16 have none and keep their old prices. */
   prices?: number;
 }
-/** The price list of new matches: the one in the catalogue. */
+/** The price list of a new warp race: the one in the catalogue. */
 export const PRICES = 2;
+/** The one of a colony match: some rooms have a quantum energy lattice built in as well. */
+export const COLONY_PRICES = 3;
+/** What rooms take in a colony match on top of what they take in the warp race. */
+const EXTRA: Partial<Record<ModuleType, Stock>> = {
+  bigReactor: { lattice: 6 },
+  fab3: { lattice: 8 },
+  largeThruster: { lattice: 6 },
+  heavyBeam: { lattice: 4 },
+  heavyShield: { lattice: 4 },
+};
+const COLONY_BOMS = Object.fromEntries(
+  (Object.entries(EXTRA) as [ModuleType, Stock][]).map(([type, more]) => [type, addStock({ ...MODULES[type].bom }, more)]),
+) as Partial<Record<ModuleType, Stock>>;
 /** What rooms cost until 0.15, as far as that has changed. */
 const FORMER: Partial<Record<ModuleType, Stock>> = {
   fab2: { steel: 20, wire: 10, polymer: 8, wafer: 8 },
@@ -55,6 +68,8 @@ export const projectTotal = (bom: ProjectSpec['bom']) =>
  * that stands or is half built suddenly lacks something. Without a match the catalogue counts.
  */
 export const bomOf = (type: ModuleType, project?: Pick<ProjectSpec, 'bom' | 'prices'>): Stock =>
-  isProject(type) ? project!.bom[type] : ((project && !project.prices && FORMER[type]) || MODULES[type].bom);
+  isProject(type)
+    ? project!.bom[type]
+    : ((project && !project.prices && FORMER[type]) || (project?.prices === COLONY_PRICES && COLONY_BOMS[type]) || MODULES[type].bom);
 
 export const projectWork = (bom: ProjectSpec['bom']) => expand(projectTotal(bom));

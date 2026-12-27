@@ -1,5 +1,6 @@
 import { MODULE_TYPES, isProject, type CompanyReport, type FleetShip, type MatchReport, type Placed } from '../shared';
 import { KINDS, REFERENCE, bag, pour, toStock, type Bag } from './bag';
+import { colonyReport } from './colony/view';
 import { underWay } from './freight';
 import { defOf, hullsOf } from './hull';
 import { goodsOf } from './firms';
@@ -306,6 +307,7 @@ export function reportOf(state: State): MatchReport | undefined {
     report = {
       prices: toStock(prices),
       ...(neutral && { neutral }),
+      ...(state.colony && { colony: colonyReport(state, state.colony) }),
       companies: Object.fromEntries(state.corps.filter((c) => !state.practice || c.human).map((c) => [c.seat, companyReport(state, c, prices)])),
     };
     reports.set(state.result, report);

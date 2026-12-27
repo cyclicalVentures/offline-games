@@ -1,17 +1,22 @@
 import {
   GOODS,
   distance,
+  exchanges,
   headingTo,
+  isBuildableIn,
+  isOld,
   isProtected,
   type Command,
   type LayoutCode,
   type Outcome,
+  type Placed,
   type RejectCode,
 } from '../shared';
 import { complete } from './adrift';
 import { choose } from './changeover';
-import { BATCHES, KINDS, bag, indexOf, pour, total, type Bag } from './bag';
+import { BATCHES, KINDS, bag, indexOf, kindsIn, pour, total, type Bag } from './bag';
 import { atStation, reservedFor } from './building';
+import { colonyOrder, extend, isColonyOrder } from './colony/orders';
 import { besideOf, inReach } from './claiming';
 import { claimsOf, freeAboard, neighbours, sources, stationBy } from './claims';
 import { reroute, takeFrom } from './crew';
@@ -38,6 +43,9 @@ const no = (code: RejectCode): Answer => ({ ok: false, code });
 /** Applies one command for one seat, completely or not at all. */
 export function perform(state: State, seat: number, command: Command): Answer {
   const corp = state.corps[seat];
+  if (isColonyOrder(command) && !state.colony) return no('notInMode');
+  // The host can let a colony match go on once its time is up. Nothing else happens after the end.
+  if (command.type === 'extend') return extend(state, seat);
   if (state.result) return no('over');
   if (corp.conceded) return no('conceded');
   const own = (id: number) => {
@@ -51,13 +59,14 @@ export function perform(state: State, seat: number, command: Command): Answer {
   };
   /** A module that is still planned takes its settings in advance. */
   const plan = (ship: number, id: number) => own(ship)?.ghosts.find((g) => g.id === id);
+  if (isColonyOrder(command)) return colonyOrder(state, seat, command);
   switch (command.type) {
     case 'move': {
       const { x, y, heading, queue } = command;
       const hull = own(command.ship);
       const problem = grounded(hull) ?? full(hull!, queue);
       if (problem) return no(problem);
-      if (distance(0, 0, x, y) > state.world.radius) return no('offMap');
+      if (distance(0, 0, x, y) > (state.world.reach ?? state.world.radius)) return no('offMap');
       const from = (queue ? hull!.route.at(-1) : undefined) ?? hull!;
       // For a short hop it is quicker to slide over than to turn first.
       const way =
@@ -130,6 +139,7 @@ export function perform(state: State, seat: number, command: Command): Answer {
       const { fab } = defOf(place);
       if (!fab) return no('wrongModule');
       const good = command.good === null ? null : indexOf[command.good];
+      if (good !== null && good >= kindsIn(state)) return no('notInMode');
       if (good !== null && BATCHES[good]!.tier > fab.tier) return no('wrongFab');
       if (ghost) {
         // Nothing is set up before it is built, but one that was shot away stays as it was.
@@ -168,6 +178,7 @@ export function perform(state: State, seat: number, command: Command): Answer {
       const place = module(command.ship, command.module)?.part ?? plan(command.ship, command.module);
       if (!place) return no('noModule');
       if (!defOf(place).storage) return no('wrongModule');
+      if (command.allow?.some((g) => indexOf[g] >= kindsIn(state))) return no('notInMode');
       place.allow = command.allow && command.allow.map((g) => indexOf[g]).sort((a, b) => a - b);
       return done;
     }
@@ -252,6 +263,7 @@ export function perform(state: State, seat: number, command: Command): Answer {
     case 'refit': {
       const hull = own(command.ship);
       if (!hull) return no('noShip');
+      if (foreign(state, command.modules)) return no('notInMode');
       const able = state.hulls.some((h) => h.owner === seat && steerable(h));
       const whole = state.hulls.some((h) => h.owner === seat && complete(h));
       const answer = refit(state, hull, command.modules);
@@ -268,6 +280,7 @@ export function perform(state: State, seat: number, command: Command): Answer {
     case 'buildShip': {
       const near = own(command.near);
       if (!near?.parts.length) return no('noShip');
+      if (foreign(state, command.blueprint.modules)) return no('notInMode');
       const built = buildShip(state, corp, near, command, command.blueprint);
       return built.ok ? { ok: true, made: { type: 'ship', ship: built.hull.id } } : built;
     }
@@ -275,7 +288,7 @@ export function perform(state: State, seat: number, command: Command): Answer {
       const account = state.accounts[seat];
       const { station } = command;
       const next = EXPANSIONS[account.level];
-      if (!state.world.stations[station]) return no('noTarget');
+      if (station >= exchanges(state.world)) return no('noTarget');
       if (!next) return no('depotMax');
       const cost = bag(next.cost);
       if (cost.some((n, g) => n > freeGoods(state, seat, station, g))) return no('noGoods');
@@ -289,8 +302,9 @@ export function perform(state: State, seat: number, command: Command): Answer {
     }
     case 'placeOrder': {
       const { kind, side, station, qty, limit, stop, maxSpend } = command;
-      if (!state.world.stations[station]) return no('noTarget');
+      if (station >= exchanges(state.world)) return no('noTarget');
       const good = indexOf[command.good];
+      if (good >= kindsIn(state)) return no('notInMode');
       const kept = side === 'sell' ? heldAtDepot(state, corp, station, good) : 0;
       const free = freeGoods(state, seat, station, good);
       if (kept && qty <= free && qty > free - kept) return no('reserved');
@@ -374,6 +388,9 @@ export function perform(state: State, seat: number, command: Command): Answer {
   }
 }
 
+/** Whether a design has a new room that nobody can build in this match. What stands already can stay. */
+const foreign = ({ mode }: State, modules: readonly (Placed & { id?: number | null })[]) =>
+  modules.some((m) => (m.id ?? null) === null && !isOld(m.type) && !isBuildableIn(mode, m.type));
 /** Why a ship cannot take flight orders, or null. */
 function grounded(hull: Hull | undefined): RejectCode | null {
   if (!hull) return 'noShip';
@@ -404,6 +421,8 @@ function transfer(
   // A ship carries to and from the station that it is at.
   const station = source && target ? null : stationBy(state, ship);
   if (source && target ? !neighbours(state, source).includes(target) : station === null) return no('outOfRange');
+  // The colony keeps nothing for others. It buys and sells, see `deal`.
+  if (station !== null && state.world.stations[station].colony) return no('noTarget');
   const want = bag(goods);
   const claims = claimsOf(corp);
   const free: Bag = source ? freeAboard(source, claims) : GOODS.map((_, g) => freeGoods(state, seat, station!, g));

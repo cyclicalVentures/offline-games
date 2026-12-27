@@ -32,6 +32,19 @@ export const STARTER: Blueprint = {
   ],
 };
 /**
+ * The same ship in a colony match, which has other storage rooms. The second one lies between the thrusters, so there is
+ * room for what a first trip needs.
+ */
+export const COLONY_STARTER: Blueprint = {
+  name: STARTER.name,
+  modules: [
+    ...STARTER.modules.filter((m) => m.type !== 'storage' && !(m.type === 'wedge' && m.x === -6 && m.y === -1)),
+    put('smallStorage', -2, 1),
+    put('corridor', 0, 1),
+    put('smallStorage', -7, -1),
+  ],
+};
+/**
  * Neutral factories. They work, but nobody thought about the ways. In this one ore comes in at one end, the machines stand
  * at the other, and the only reactor is beside the airlock.
  */
