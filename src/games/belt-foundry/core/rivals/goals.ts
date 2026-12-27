@@ -88,14 +88,15 @@ export function choose(view: View, mind: Mind, ship: OwnShipView): Step[] {
       project: works < WORKS ? 100 : 500 + Math.round(100 * mine),
       // Something it needs is in no rock it knows of.
       ore: works === WORKS && RAW.some((g) => !Object.values(view.rocks).some((r) => r.ores.includes(g))) ? 650 : 0,
-      defence: need > have ? 420 + 40 * (need - have) + (shot < JUST ? 300 : 0) : 0,
+      // Once it builds the project, whoever finishes that first has won, and two heavy guns take as long as the warp core.
+      defence: need > have && !building ? 420 + 40 * (need - have) + (shot < JUST ? 300 : 0) : 0,
       raid: prey !== null && have >= 0 ? 560 + Math.round(60 * progress(corps[prey])) : 0,
     };
     const best = (Object.keys(points) as GoalKind[]).reduce((a, b) => (points[b] > points[a] ? b : a));
     if (points[best] > points[goal.kind] + MARGIN || !points[goal.kind]) Object.assign(goal, { kind: best, since: tick });
     Object.assign(goal, { tick, prey });
-    // Once it builds the project, more guns have to have a reason. What it has already it never takes back.
-    goal.front = Math.max(need, have, building ? 0 : CALM);
+    // What it has already it never takes back, and what it loses its bots build again.
+    goal.front = building ? Math.max(have, 0) : Math.max(need, have, CALM);
     if (goal.kind === 'defence') {
       // As many steps as are not too much for a ship of this size.
       const { steps } = FRONTS[goal.front];

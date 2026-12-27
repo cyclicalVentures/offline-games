@@ -61,6 +61,9 @@ const JUST = 300;
 const MEND = { leave: 0.8, weak: 40, back: 0.95, most: 1200 };
 const VITAL = new Set<string>(['command', 'quarters', 'reactor', 'bigReactor']);
 
+/** Whoever runs from somebody goes on for this long after it last saw anybody with guns. */
+const FOLLOWS = 150;
+
 /** It waits this far outside of somebody's start, this long, and then thinks of something else for a while. */
 const OUTSIDE = 30 * CELL;
 const WAITS = 1200;
@@ -104,6 +107,8 @@ const calm = (view: View, at: { x: number; y: number }, radius: number) => {
   const { quasar } = view.map;
   return quasar && inReach(view, at, radius) ? BOLTS * Math.min(1, far(quasar, at) / (CLOSE * quasar.reach)) : 1;
 };
+/** One of the rooms that it cannot fly without is nearly gone. */
+const crippled = (ship: Survey['ship']) => Object.values(ship.modules).some((m) => VITAL.has(m.type) && m.health < MEND.weak);
 /** The strength of its rooms as a share of the most its ship ever had. A room that is gone counts like one that is broken. */
 function soundness({ mind, ship }: Survey): number {
   const whole = Object.values(ship.modules).map((m, i) => [i, { ...m, health: 100 }]);
@@ -114,7 +119,7 @@ function soundness({ mind, ship }: Survey): number {
 function mending(s: Survey): boolean {
   const { mind, view, ship } = s;
   const share = soundness(s);
-  const weak = Object.values(ship.modules).some((m) => VITAL.has(m.type) && m.health < MEND.weak);
+  const weak = crippled(ship);
   if (view.tick - (mind.mends ?? -1e9) < MEND.most && (weak || share < MEND.back)) return true;
   if (!inReach(view, ship, ship.radius) || !(weak || share < MEND.leave)) return false;
   mind.mends = view.tick;
@@ -130,7 +135,13 @@ const WORK: Branches<Trip> = {
     mind.fled = view.tick;
     return go(s, 'home', 0, homeward(s, s.id));
   },
-  'go home': (s) => (s.mind.errand.kind === 'home' && underWay(s) ? [] : null),
+  /** The way home can take four minutes. As soon as nobody follows it has better things to do, unless it is badly hurt. */
+  'go home': (s) => {
+    const { mind, view, ship } = s;
+    if (mind.errand.kind !== 'home' || !underWay(s)) return null;
+    const followed = view.tick - Math.max(mind.errand.since, mind.met) <= FOLLOWS;
+    return followed || crippled(ship) || !(units(s.wants) || s.scarce.length) ? [] : null;
+  },
   /** Too many bolts: it goes just outside of where they come, not home, and its bots mend it there. */
   'leave the bolts': (s) => {
     const { view, ship, id, mind } = s;
@@ -186,7 +197,9 @@ const WORK: Branches<Trip> = {
     return list.length || errand === s.mind.errand ? list : null;
   },
   'drop ore': (s) => {
-    const list = s.slots <= 1 && units(s.ship.cargo.stock) ? dump(s) : [];
+    // With hardly any room left for the ore it still has to find, what it has no use for goes first.
+    const crammed = !units(s.wants) && units(s.whole) > 0 && s.slots <= KEEPS;
+    const list = (s.slots <= 1 || crammed) && units(s.ship.cargo.stock) ? dump(s, s.slots > 1) : [];
     return list.length ? list : null;
   },
   mine: ({ mind, view, ship, slots, wants, danger }) => {
@@ -233,7 +246,7 @@ const WORK: Branches<Trip> = {
   },
   /** All that is left is work in the factories. With enemies about, home is the place for that. */
   wait: (s) => {
-    if (units(s.wants) || s.scarce.length) return null;
+    if (units(s.wants) || s.scarce.length || (units(s.whole) && s.slots > KEEPS)) return null;
     const hunted = Object.values(s.mind.feuds).some((t) => s.view.tick - t < 6000);
     return hunted && !s.safe && !underWay(s) ? go(s, 'home', 0, homeward(s, s.id)) : [];
   },
@@ -393,12 +406,12 @@ export function unseen(view: View, ship: { x: number; y: number }): { x: number;
   return best;
 }
 
-/** Everything is full: lets go of the ore it can miss most easily, and does not take it back in. */
-function dump({ ship, id, mind, soon, whole, spare }: Survey): Command[] {
+/** Everything is full: lets go of the ore it can miss most easily, or `only` of what it has no use for, and does not take it back in. */
+function dump({ ship, id, mind, soon, whole, spare }: Survey, only: boolean): Command[] {
   let worst: RawGood | null = null,
     most = 0;
   for (const g of RAW) {
-    if (soon[g]) continue;
+    if (soon[g] || (only && whole[g])) continue;
     const extra = (ship.cargo.stock[g] ?? 0) - (ship.cargo.held[g] ?? 0);
     const score = extra + (whole[g] ? 0 : 200) + (spare[g] ?? 0);
     if (extra >= 5 && score > most) {

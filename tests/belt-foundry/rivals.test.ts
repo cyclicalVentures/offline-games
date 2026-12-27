@@ -6,11 +6,12 @@ import { cancelOrder } from '../../src/games/belt-foundry/core/market';
 import { perform } from '../../src/games/belt-foundry/core/orders';
 import { decide, newMind, type Mind } from '../../src/games/belt-foundry/core/rivals';
 import * as first from '../../src/games/belt-foundry/core/rivals/first';
-import { FRONTS, oreIn } from '../../src/games/belt-foundry/core/rivals/design';
-import { fit, planFor, shipAfter, withStep } from '../../src/games/belt-foundry/core/rivals/growth';
+import { FRONTS, oreIn, shipWith } from '../../src/games/belt-foundry/core/rivals/design';
+import { choose } from '../../src/games/belt-foundry/core/rivals/goals';
+import { GROWTH, fit, planFor, shipAfter, withStep } from '../../src/games/belt-foundry/core/rivals/growth';
 import { GUARD } from '../../src/games/belt-foundry/core/rivals/guard';
 import { survey } from '../../src/games/belt-foundry/core/rivals/survey';
-import { bestRock } from '../../src/games/belt-foundry/core/rivals/travel';
+import { bestRock, travel } from '../../src/games/belt-foundry/core/rivals/travel';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
@@ -281,4 +282,77 @@ describe('near the quasar', () => {
     for (const key of rooms.slice(0, rooms.length / 2)) delete holes.ship.modules[Number(key)];
     expect(holes.pick()).toBeNull();
   });
+});
+
+it('arms against stronger guns before the project, and once it builds that finishes it first', () => {
+  const state = race(3);
+  while (state.tick < 40) step(state);
+  const view = viewFor(state, 0);
+  const grown = (...more: Placed[]) => {
+    const ship = Object.values(viewFor(state, 0).ships).find((s) => s.own) as OwnShipView;
+    const some = Object.values(ship.modules)[0];
+    ship.modules = Object.fromEntries([...shipWith(4), ...more].map((m, i) => [i + 1, { ...some, ...m, health: 100 }]));
+    return ship;
+  };
+  const threatened = () => {
+    const mind = newMind();
+    mind.feuds = { 1: view.tick };
+    mind.sights = { 99: { owner: 1, tick: view.tick, arms: 1, need: FRONTS.length - 1, next: FRONTS.length - 1 } };
+    return mind;
+  };
+  const names = (mind: Mind, ship: OwnShipView) => {
+    const now = Object.values(ship.modules).map((m, i) => ({ type: m.type, x: m.x, y: m.y, rot: m.rot, id: i }));
+    return fit(now, choose(view, mind, ship)).missing.map(({ step }) => step.name);
+  };
+  const before = threatened();
+  expect(names(before, grown())).toContain('a heavy gun');
+  expect(before.goal.kind).toBe('defence');
+  const after = threatened();
+  const nav = GROWTH.find((s) => s.name === 'warpGnc')!.modules;
+  expect(names(after, grown(...nav))).toEqual(['manifold', 'warpCore']);
+  expect(after.goal.kind).not.toBe('defence');
+});
+
+it('throws out ore it has no use for when that takes the room of ore it still has to find', () => {
+  const state = race(3);
+  while (state.tick < 40) step(state);
+  const view = viewFor(state, 0);
+  const mind = state.corps[0].mind as Mind;
+  const s = survey(view, mind)!;
+  const crammed = (slots: number, stock: Record<string, number>, whole: Record<string, number>) => {
+    Object.assign(mind, { errand: { kind: 'idle', target: 0, since: view.tick }, refuse: [], skip: {} });
+    s.ship.cargo = { ...s.ship.cargo, stock, held: {} };
+    return travel({ ...s, slots, wants: {}, soon: {}, whole, scarce: [] });
+  };
+  expect(crammed(3, { iron: 98, ice: 56, copper: 40 }, { copper: 30 })).toEqual([{ type: 'jettison', ship: s.id, goods: { iron: 20 } }]);
+  expect(mind.refuse).toEqual(['iron']);
+  // What it still needs stays, and with nothing else left to find it keeps everything.
+  expect(crammed(3, { copper: 98 }, { copper: 30 })).toEqual([]);
+  // Unless there is no room at all.
+  expect(crammed(1, { copper: 98 }, { copper: 30 })).toEqual([{ type: 'jettison', ship: s.id, goods: { copper: 20 } }]);
+  expect(crammed(3, { iron: 98 }, {})).toEqual([]);
+  // With room again it goes and gets the rest, from a rock or a station, and does not wait.
+  const ore = Object.values(view.rocks).find((r) => r.kind === 'asteroid')!.ores[0];
+  expect(crammed(12, {}, { [ore]: 30 }).map(({ type }) => ['mine', 'visitDepot'].includes(type))).toEqual([true]);
+});
+
+it('runs home from somebody with guns, and turns back to work as soon as nobody follows', () => {
+  const state = race(3);
+  while (state.tick < 40) step(state);
+  const view = viewFor(state, 0);
+  const mind = state.corps[0].mind as Mind;
+  const s = survey(view, mind)!;
+  const home = view.map.zones[0];
+  Object.assign(s.ship, { x: Math.round(home.x / 2), y: Math.round(home.y / 2), route: [{ kind: 'move', x: home.x, y: home.y }] });
+  const since = view.tick - 300;
+  const runs = (met: number) => {
+    Object.assign(mind, { errand: { kind: 'home', target: 0, since }, met, fled: since });
+    return travel(s);
+  };
+  expect(runs(view.tick - 20)).toEqual([]);
+  expect(runs(since)).toMatchObject([{ ship: s.id }]);
+  expect(mind.errand.kind).not.toBe('home');
+  // With its command room nearly gone it goes on.
+  for (const m of Object.values(s.ship.modules)) if (m.type === 'command') m.health = 20;
+  expect(runs(since)).toEqual([]);
 });
