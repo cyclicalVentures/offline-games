@@ -157,7 +157,8 @@ export class Editor {
     return this.view?.mode;
   }
   get ship() {
-    return this.view?.ships[this.id] as OwnShipView | undefined;
+    const ship = this.view?.ships[this.id];
+    return ship?.own ? ship : undefined;
   }
   constructor(
     private el: HTMLElement,
@@ -214,6 +215,7 @@ export class Editor {
   }
   get issue() {
     const { plan, ship: s } = this;
+    if (this.view && !s) return 'Ship lost. This plan can only be saved as a blueprint.';
     // Only while the hand is on something. It takes over the present rooms when it lets go.
     if (s && plan.stale(s)) return 'The ship just changed.';
     if (s && !s.still && this.kind === 'refit') return 'Stop this ship to apply changes.';
@@ -521,7 +523,8 @@ export class Editor {
       case 'resetPlan':
         this.plan.discard();
         this.plan.pieces =
-          (this.kind === 'design' ? readDesign(this.plan.design!)?.pieces.map(placed) : undefined) ?? initial(this.kind, this.ship, this.view?.mode);
+          (this.kind === 'design' ? readDesign(this.plan.design!)?.pieces.map(placed) : undefined) ??
+          (this.kind === 'refit' && !this.ship ? this.plan.original : initial(this.kind, this.ship, this.view?.mode));
         if (this.kind === 'design') this.plan.name = readDesign(this.plan.design!)?.name ?? this.plan.name;
         this.plan.original = this.kind === 'refit' ? this.pieces : [];
         this.plan.undo.length = this.plan.redo.length = 0;
@@ -657,7 +660,7 @@ export class Editor {
       `${tool('fold', this.folded ? 'Show parts' : 'Hide parts', 'layers')}
       <button type="button" data-do="paths" aria-pressed="${pathsOn()}" aria-label="Bot paths" title="Bot paths">${icon('paths')}</button>
       <button type="button" data-do="coverage" aria-pressed="${coverageOn()}" aria-label="Ranges and sight" title="Ranges and sight">${icon('coverage')}</button>
-      <div class="grow cut"><b>${this.kind === 'refit' ? 'Edit Ship · ' + esc(this.ship!.name) : home ? esc(plan.name) : this.kind === 'ship' ? 'New ship' : 'New station'}</b><small class="${rooms && rooms.air < rooms.beds ? 'gold' : ''}">${esc(home && !unsaved ? 'Saved on this phone' : plan.saved || advice || (home ? 'Not saved yet' : 'Drag parts to the grid'))}</small></div>
+      <div class="grow cut"><b>${view && !this.ship ? 'Ship lost · ' + esc(plan.name) : this.kind === 'refit' ? 'Edit Ship · ' + esc(this.ship!.name) : home ? esc(plan.name) : this.kind === 'ship' ? 'New ship' : 'New station'}</b><small class="${rooms && rooms.air < rooms.beds ? 'gold' : ''}">${esc(home && !unsaved ? 'Saved on this phone' : plan.saved || advice || (home ? 'Not saved yet' : 'Drag parts to the grid'))}</small></div>
       ${button('materials', missing ? missing + ' missing' : 'Parts', 'cargo', missing ? 'warn' : '')}
       ${this.practice ? '' : tool('designs', home ? 'Name and blueprints' : 'My blueprints', 'design')}
       ${this.ship && !this.ship.still && this.kind === 'refit' ? button('stop', 'Stop', 'pause', 'danger') : ''}${button('leaveGrid', 'Back', 'back')}${

@@ -199,6 +199,8 @@ export interface OwnShipView extends ShipBase {
   /** Finite, in order. Empty when holding position. */
   route: WaypointView[];
   activity: ShipActivity;
+  /** Last incoming hostile shot, only during the engagement. No attacker or position. */
+  attackedAt?: Tick;
   /** How it handles with its current cargo, working thrusters and damage. */
   handling: Handling;
   /** Stopped, so that a new design can be applied. */

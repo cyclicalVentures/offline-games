@@ -66,6 +66,7 @@ import {
 import { holdCard, holdOf, roster } from './hold';
 import { Lesson, firingSpot, nextBatch } from './lesson';
 import { displayTime, contents, words, instruments, shortName } from './presentation';
+import { attackWarning, keepBlueprint, recoverDrafts } from './attack';
 import { siteBill } from './parts';
 import { nearbySite, type Kind } from './plan';
 import { Stores } from './stores';
@@ -110,6 +111,9 @@ export class Bridge {
   /** On a narrow phone: one resource instead of the list. */
   private opened = false;
   private info?: ModuleType;
+  private shipNames = new Map<number, string>();
+  private recovered = new Set<number>();
+  private warning = '';
   private selectedInfo = false;
   private allowed: Good[] = [];
   private limit?: number | null;
@@ -196,7 +200,8 @@ export class Bridge {
       <div class="sky-field"><canvas data-surface="map" aria-label="Belt. Drag to pan, pinch to zoom, tap to inspect." tabindex="0"></canvas></div><div class="view-field"></div>
       <div class="flight-ui"><header class="hud"></header><div class="tools"></div><div class="paths-key"></div><div class="stores"></div><div class="orders"></div></div>
       <div class="workshop" hidden></div><div class="trading-floor" hidden></div><div class="outcome" hidden></div>
-      <div class="panels"></div><div class="holding"></div><div class="practice"></div><div class="chooser"></div><div class="toast" role="status"></div></main>`;
+      <div class="panels"></div><div class="holding"></div><div class="practice"></div><div class="chooser"></div><div class="toast" role="status"></div>
+      <div class="attack-warning" role="alert" aria-atomic="true"></div></main>`;
     this.picker = new Picker(this.query('.chooser'), (name, value) => this.picked(name, value), signal);
     const surface = this.query<HTMLCanvasElement>('canvas');
     const free = this.query('.view-field');
@@ -391,21 +396,27 @@ export class Bridge {
     this.view = v;
     if (!this.ship) {
       if (this.floor === 'transfer') this.leaveFloor(false);
-      if (this.editor) this.leaveGrid();
-      const first = owned(v)[0];
-      if (first && !arrival && !this.floor && !this.session.pause && !v.result) this.choose(first.id);
-      else {
-        this.state.ship = first?.id ?? -1;
-        this.state.focus = undefined;
+      if (this.editor) {
+        this.positioning = false;
+        this.state.blueprint = undefined;
         this.state.goal = undefined;
-        this.moving = false;
-        this.sheathe();
+      } else {
+        const first = owned(v)[0];
+        if (first && !arrival && !this.floor && !this.session.pause && !v.result) this.choose(first.id);
+        else {
+          this.state.ship = first?.id ?? -1;
+          this.state.focus = undefined;
+          this.state.goal = undefined;
+          this.moving = false;
+          this.sheathe();
+        }
       }
     }
+    this.watchAttack(v);
     if (arrival?.ship !== undefined) {
       if (!this.editor && !this.floor && !this.session.pause) this.choose(arrival.ship);
       this.toast(noticeText(arrival));
-    } else if (attack) this.toast(noticeText(attack, v));
+    } else if (attack && (attack.code !== 'attacked' || (!this.editor && !this.floor && !this.panel))) this.toast(noticeText(attack, v));
     else if (taken) {
       // Whoever still looks at the wreck goes on with the ship that it is now.
       const { focus } = this.state;
@@ -457,6 +468,25 @@ export class Bridge {
     }
     this.shownPause = !!this.session.pause;
     this.render();
+  }
+  private watchAttack(v: View) {
+    for (const { id, s } of owned(v)) this.shipNames.set(id, s.name);
+    const warning = attackWarning(v, this.shipNames);
+    if (warning !== this.warning) {
+      paint(this.query('.attack-warning'), warning);
+      this.warning = warning;
+    }
+    // Also recover device drafts if the ship was lost after the player
+    // jumped to the map, or while this phone was disconnected.
+    for (const { code, ship } of Object.values(v.feed)) {
+      if (code !== 'shipLost' || ship === undefined || v.ships[ship] || this.recovered.has(ship)) continue;
+      this.recovered.add(ship);
+      try {
+        recoverDrafts(v, ship, this.editor?.id === ship ? this.editor.plan : undefined);
+      } catch {
+        this.toast('Ship lost. No room to copy its draft to My blueprints.');
+      }
+    }
   }
   private draw(now = performance.now()) {
     if (!this.floor && !this.page && (!this.editor || this.positioning)) {
@@ -717,6 +747,25 @@ export class Bridge {
     if (done.open || done.note) this.toast(done.open ? `“${done.open.name}” is on the grid. Undo brings back what was there.` : done.note);
     return true;
   }
+  /** Leaving for a warning has exactly the same draft semantics as Back.
+   * It never confirms a dialog, places a hull or sends an edit to the host. */
+  private saveGrid() {
+    if (!this.editor) return true;
+    const { plan } = this.editor;
+    plan.save();
+    if (!this.ship) {
+      try {
+        keepBlueprint(plan);
+      } catch {
+        this.toast('No room for a blueprint. Your draft is still open.');
+        return false;
+      }
+    } else if (plan.saved === 'Draft only in memory') {
+      this.toast('No room to save this draft. It is still open.');
+      return false;
+    }
+    return true;
+  }
   private leaveGrid() {
     this.editor?.close();
     this.editor = undefined;
@@ -726,6 +775,15 @@ export class Bridge {
     this.state.goal = undefined;
     if (this.positioning) this.choose(this.id);
     this.positioning = false;
+    if (!this.ship) {
+      const first = owned(this.view)[0];
+      if (first) this.choose(first.id);
+      else {
+        this.state.ship = -1;
+        this.state.focus = undefined;
+        this.scene.fit();
+      }
+    }
   }
   private placeHull() {
     const e = this.editor,
@@ -962,7 +1020,20 @@ export class Bridge {
       this.picker.show(arg);
       return;
     }
-    if (key === 'close') this.closePanel();
+    if (key === 'dangerMap') {
+      if (!this.saveGrid()) return;
+      this.el.querySelector('.console > .ask')?.dispatchEvent(new Event('leave'));
+      this.picker.close();
+      this.pointers.cancel();
+      if (this.floor) this.leaveFloor(false);
+      if (e) this.leaveGrid();
+      this.panel = '';
+      this.peeking = !!session.pause;
+      state.watch = undefined;
+      if (v.ships[+arg]?.own) this.choose(+arg);
+      else if (this.ship) this.choose(this.id);
+      else this.scene.fit();
+    } else if (key === 'close') this.closePanel();
     else if (key === 'stores') this.stores.toggle();
     else if (key === 'hide' || key === 'hold') this.peeking = key === 'hide';
     else if (key === 'skip' || key === 'exit') {
@@ -1004,8 +1075,7 @@ export class Bridge {
     else if (key === 'coverage') switchCoverage();
     else if (key === 'apply') this.apply();
     else if (key === 'leaveGrid') {
-      e?.plan.save();
-      this.leaveGrid();
+      if (this.saveGrid()) this.leaveGrid();
     } else if (key === 'cancel') {
       if (this.positioning) {
         this.positioning = false;
@@ -1404,14 +1474,6 @@ export class Bridge {
       ${d.expansion ? button('expandDepot', 'Add ' + d.expansion.adds + ' capacity · ' + contents(d.expansion.cost) + (many ? ' from ' + stationName(v, this.payer) : '')) : ''}`,
       };
     }
-    if (!s) return;
-    const warned = (...places: (Point | undefined)[]) => {
-      const text = boltWarning(v, s, ...places.filter((p) => p !== undefined));
-      return text && `<b class="gold">${text}</b>`;
-    };
-    const mid = this.moduleId,
-      mod = mid !== undefined ? s.modules[mid] : undefined;
-    const g = mid !== undefined ? s.ghosts[mid] : undefined;
     switch (this.panel) {
       case 'partInfo':
       case 'materials':
@@ -1431,6 +1493,16 @@ export class Bridge {
       case 'designs':
         if (this.editor) return { title: 'My blueprints', body: this.shelf.html(this.editor, false), wide: true };
         break;
+    }
+    if (!s) return;
+    const warned = (...places: (Point | undefined)[]) => {
+      const text = boltWarning(v, s, ...places.filter((p) => p !== undefined));
+      return text && `<b class="gold">${text}</b>`;
+    };
+    const mid = this.moduleId,
+      mod = mid !== undefined ? s.modules[mid] : undefined;
+    const g = mid !== undefined ? s.ghosts[mid] : undefined;
+    switch (this.panel) {
       case 'ships':
         return {
           title: 'Your ships',

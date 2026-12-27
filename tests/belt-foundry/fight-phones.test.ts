@@ -7,6 +7,7 @@ import { viewFor } from '../../src/games/belt-foundry/core/seat';
 import type { Hull, State } from '../../src/games/belt-foundry/core/state';
 import type { Authority } from '../../src/games/belt-foundry/net/authority';
 import { openTable } from '../../src/games/belt-foundry/net/fixture';
+import { attackWarning } from '../../src/games/belt-foundry/ui/attack';
 import { at, UNARMED } from './scene';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -113,6 +114,10 @@ it('freezes on a break, and tells a phone that comes back exactly what it missed
   await table.advance(5);
   expect(parts(table.guest.view!)).toEqual(parts(real()));
   expect(Object.values(table.guest.view!.shots).some((s) => s.ship === ships.c && s.result === 'hit')).toBe(true);
+  // The shell hit the other hull, but was aimed at the guest. The latest shot
+  // reaches the rejoined phone even without the initial notification.
+  expect(attackWarning({ ...table.guest.view!, feed: {} }, new Map())).toContain('dangerMap:' + ships.b);
+  expect(attackWarning(table.host.view!, new Map())).toBe('');
 });
 
 it('stops shots at the front edge of a shield only, the same on both phones and after a break', async () => {

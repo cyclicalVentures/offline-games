@@ -52,7 +52,6 @@ import {
   wantsInput,
   type Claims,
 } from './claims';
-import { constructionView } from './construction';
 import { handlingNow, running } from './flight';
 import { freightersOf, loadsOf } from './freight';
 import { cellNumbers, defOf, energyRoom, hullOf, hullsOf, partCentre, partOf, planOf, sound, steerable } from './hull';
@@ -66,6 +65,8 @@ import { lineAt } from './storing';
 import { colonyAt, dealLeft } from './colony/deals';
 import { isStill } from './refit';
 import { inReach } from './claiming';
+import { constructionView } from './construction';
+import { ENGAGED } from './rules';
 import { locksOf } from './relics';
 import { goodIn, oreIn } from './rocks';
 import { BATCHES_KEPT, EXPANSIONS, FOG_TILE } from './rules';
@@ -493,6 +494,7 @@ function ownShip(state: State, hull: Hull, claims: Claims, saved: Reserved): Own
     ...base(hull, 1),
     route: route(hull),
     activity: activity(state, hull),
+    ...(hull.provoked && state.tick - hull.provoked.tick < ENGAGED && { attackedAt: hull.provoked.tick }),
     handling: handlingNow(hull),
     still: isStill(hull),
     stance: hull.stance,

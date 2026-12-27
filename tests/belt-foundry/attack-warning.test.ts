@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { TICK_RATE, type OwnShipView } from '../../src/games/belt-foundry/shared';
+import { viewFor } from '../../src/games/belt-foundry/core/seat';
+import { attackWarning } from '../../src/games/belt-foundry/ui/attack';
+import { newAttack } from '../../src/games/belt-foundry/ui/match';
+import { duel } from './alert-duel';
+
+describe.each(['warp', 'colony'] as const)('%s private warnings', (mode) => {
+  it.each([0, 1])('follows incoming fire for seat %i, including private notices on reconnect', (seat) => {
+    const { state, view, fire, sink, target, gunner } = duel(mode, seat);
+    const names = new Map([[target.id, target.name]]);
+    const before = view();
+    expect(attackWarning(before, names)).toBe('');
+    const hit = fire();
+    expect(newAttack(before, hit)?.code).toBe('attacked');
+    const first = attackWarning(hit, names);
+    expect(first).toContain('Under attack');
+    expect(first).toContain('Romik &amp; Co');
+    expect(first).toContain('Go to ship');
+    const other = viewFor(state, gunner.owner);
+    expect(attackWarning(other, names)).toBe('');
+    expect(other.ships[target.id]).not.toHaveProperty('attackedAt');
+    expect(attackWarning({ ...other, feed: hit.feed }, names)).toBe('');
+    const next = fire();
+    const me = next.ships[target.id] as OwnShipView;
+    expect(me.attackedAt).toBeGreaterThan(hit.tick);
+    expect(Object.values(next.feed).filter(n => n.code === 'attacked')).toHaveLength(1);
+    expect(attackWarning(next, names)).toBe(first);
+    expect(attackWarning({ ...next, feed: {}, tick: hit.tick + 20 * TICK_RATE }, names)).toBe(first);
+    expect(attackWarning({ ...next, tick: me.attackedAt! + 20 * TICK_RATE }, names)).toBe('');
+    const copy = structuredClone(hit);
+    delete (copy.ships[target.id] as OwnShipView).attackedAt;
+    expect(attackWarning(copy, names)).toBe(first);
+    const lost = sink();
+    expect(lost.ships[target.id]).toBeUndefined();
+    expect(attackWarning(lost, names)).toContain('Ship lost');
+    expect(attackWarning(lost, names)).toContain('Show map');
+    expect(attackWarning(lost, names)).not.toContain('Go to ship');
+  });
+});
