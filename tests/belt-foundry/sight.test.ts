@@ -56,7 +56,7 @@ describe('how far a ship sees', () => {
     const scene = new Scene();
     const hull = scene.hull();
     scene.give(hull, { control: 4 });
-    expect(scene.refit(hull, (design) => [...design, { id: null, type: 'radar', x: -6, y: 0, rot: 0 }])).toMatchObject({ ok: true });
+    expect(scene.refit(hull, (design) => [...design, { id: null, type: 'radar', x: -5, y: -3, rot: 0 }])).toMatchObject({ ok: true });
     scene.until(() => cells(scene.state, hull) === 260, 1200);
     expect(drawn(scene.view(), hull.id)).toBe(260);
     const radar = scene.part(hull, 'radar');

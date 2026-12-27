@@ -12,15 +12,15 @@ function factory() {
   const scene = new Scene();
   const hull = scene.hull();
   scene.give(hull, { wire: 20, polymer: 20, wafer: 20 });
-  const row = Array.from({ length: 9 }, (_, i) => at('corridor', -5 + i, 3));
-  expect(scene.add(hull, ...row, at('fab1', -5, 4))).toMatchObject({ ok: true });
+  const row = Array.from({ length: 9 }, (_, i) => at('corridor', -5 + i, -3));
+  expect(scene.add(hull, ...row, at('fab1', -5, -5))).toMatchObject({ ok: true });
   scene.strip(hull);
   const fab = scene.part(hull, 'fab1');
   const recipe = (good: MadeGood | null, limit: number | null) => scene.ok({ type: 'setRecipe', ship: hull.id, module: fab.id, good, limit });
   return { scene, hull, fab, recipe };
 }
 /** Ten pieces along the corridor, forty steel. */
-const PLATING = Array.from({ length: 10 }, (_, i) => at('plating', -1 + (i % 5), 4 + Math.floor(i / 5)));
+const PLATING = Array.from({ length: 10 }, (_, i) => at('plating', -1 + (i % 5), -4 - Math.floor(i / 5)));
 const aboard = (hull: Hull) => total(cargoOf(hull));
 const blockers = (scene: Scene, hull: Hull, id: number) => scene.own(hull).modules[id].status.blockers;
 
@@ -34,8 +34,8 @@ describe('a fabricator without a limit', () => {
 
   it('stops when storage is full, says so, loses nothing, and goes on when there is room', () => {
     const { scene, hull, fab, recipe } = factory();
-    const { size, stacks } = scene.module(hull, scene.part(hull, 'storage')).storage!;
-    const all = size * stacks.length;
+    const { size, slots } = scene.own(hull).cargo;
+    const all = size * slots;
     // Full of steel but for one stack, which holds the ore for the next batches.
     scene.give(hull, { steel: all - 3 * size, iron: 2 * size, carbon: size });
     recipe('steel', null);
@@ -66,14 +66,14 @@ describe('a fabricator without a limit', () => {
 
   it('leaves the way open for another recipe when storage is full of one good', () => {
     const { scene, hull, fab, recipe } = factory();
-    const { size, stacks } = scene.module(hull, scene.part(hull, 'storage')).storage!;
-    scene.give(hull, { steel: size * stacks.length });
+    const { size, slots } = scene.own(hull).cargo;
+    scene.give(hull, { steel: size * slots });
     recipe('steel', null);
     scene.run(300);
     // The player wants wire now. Ten pieces of plating make room for copper.
     recipe('wire', null);
     expect(scene.add(hull, ...PLATING)).toMatchObject({ ok: true });
-    scene.until(() => size * stacks.length - aboard(hull) >= 20, 1500);
+    scene.until(() => size * slots - aboard(hull) >= 20, 1500);
     scene.give(hull, { copper: 12 });
     scene.until(() => scene.stock(hull, 'wire') > 0, 1500);
     expect(fab.fab!.limit).toBeNull();

@@ -115,11 +115,12 @@ describe('the same numbers in a running match', () => {
     Object.assign(a, { x: 0, y: 300 * CELL, heading: 0, stance: 'hold' });
     const wall = Array.from({ length: 6 }, (_, y) => at('plating', 3, y - 3));
     const b = s.ship([...front, ...wall], { seat: 1 });
-    Object.assign(b, { x: 26 * CELL, y: 300 * CELL, heading: TURN / 2, stance: 'hold' });
-    s.run(80);
-    s.ok({ type: 'attack', ship: a.id, target: b.id, module: s.part(b, 'plating').id });
     const gun = s.part(a, type);
     const w = def(type).weapon!;
+    // Inside the pursuit distance band so the ship never turns its gun away to back off.
+    Object.assign(b, { x: Math.round(0.65 * w.range), y: 300 * CELL, heading: TURN / 2, stance: 'hold' });
+    s.run(80);
+    s.ok({ type: 'attack', ship: a.id, target: b.id, module: s.part(b, 'plating').id });
     s.until(() => manned(s.state, gun), 600);
     const fired: number[] = [];
     let last = 0;

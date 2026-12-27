@@ -4,17 +4,17 @@ import type { Hull } from '../../src/games/belt-foundry/core/state';
 import { MODULES, type MadeGood, type ModuleType } from '../../src/games/belt-foundry/shared';
 import { Scene, at, g } from './scene';
 
-/** The starter with fabricators below the storage room and a corridor along them. */
+/** The starter with fabricators above the bridge and a corridor along them. */
 function factory(types: ModuleType[]) {
   const scene = new Scene();
   const hull = scene.hull();
   scene.strip(hull);
   scene.give(hull, { steel: 60 });
-  expect(scene.add(hull, ...Array.from({ length: 9 }, (_, i) => at('corridor', -5 + i, 3)))).toMatchObject({ ok: true });
+  expect(scene.add(hull, ...Array.from({ length: 9 }, (_, i) => at('corridor', -5 + i, -3)))).toMatchObject({ ok: true });
   // One after the other, because the storage room could not hold what two of the bigger ones cost.
   types.forEach((type, i) => {
     scene.give(hull, MODULES[type].bom);
-    expect(scene.add(hull, at(type, -5 + i * 3, 4))).toMatchObject({ ok: true });
+    expect(scene.add(hull, at(type, -5 + i * 3, -3 - MODULES[type].h))).toMatchObject({ ok: true });
   });
   expect(hull.ghosts).toEqual([]);
   scene.strip(hull);
@@ -119,15 +119,15 @@ describe('fabricators', () => {
     const { scene, hull, fabs } = factory(['fab1']);
     recipe(scene, hull, fabs[0].id, 'wire', null);
     scene.give(hull, { copper: 40 });
-    const store = scene.part(hull, 'storage');
-    scene.ok({ type: 'setStorage', ship: hull.id, module: store.id, allow: ['copper'] });
+    const stores = hull.parts.filter((p) => p.store);
+    for (const store of stores) scene.ok({ type: 'setStorage', ship: hull.id, module: store.id, allow: ['copper'] });
     scene.until(() => reasons(scene, hull, fabs[0].id)[0] === 'outputFull', 1500);
     expect(scene.module(hull, fabs[0]).status.blockers[0]).toEqual({
       code: 'outputFull',
       good: 'wire',
       room: false,
     });
-    scene.ok({ type: 'setStorage', ship: hull.id, module: store.id, allow: null });
+    scene.ok({ type: 'setStorage', ship: hull.id, module: stores[0].id, allow: null });
     scene.until(() => scene.stock(hull, 'wire') >= 16, 400);
   });
 

@@ -124,7 +124,7 @@ describe('losing parts', () => {
     const cut = b.parts.filter((p) => p.type === 'corridor' && p.x === 1);
     const drill = scene.part(b, 'drill');
     // Everything that holds the drill.
-    for (const part of [...cut, scene.part(b, 'plating'), ...b.parts.filter((p) => p.type === 'wedge' && p.x === 2)]) hurt(state, b, part, 999, { x: b.x, y: b.y + 20 * CELL });
+    for (const part of [...cut, scene.part(b, 'plating'), ...b.parts.filter((p) => p.type === 'thruster' && p.x === 1)]) hurt(state, b, part, 999, { x: b.x, y: b.y + 20 * CELL });
     scene.check();
     expect(b.parts.includes(drill)).toBe(false);
     expect(inventory(state)).toEqual(before);
@@ -134,7 +134,7 @@ describe('losing parts', () => {
   it('keeps bots alive as long as their quarters stand', () => {
     const { scene, state, b } = duel(armed(at('beam', 3, 0)));
     const crew = () => state.corps[1].bots.filter((x) => x.home === b.id).length;
-    for (const type of ['storage', 'reactor', 'airlock'] as const) {
+    for (const type of ['smallStorage', 'reactor', 'airlock'] as const) {
       hurt(state, b, scene.part(b, type), 999, partCentre(b, b.parts[0]));
       scene.run(20);
       expect(crew()).toBe(10);

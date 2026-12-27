@@ -70,7 +70,7 @@ describe('what a bot does with its hands', () => {
     const scene = new Scene();
     const { state } = scene;
     const hull = scene.hull();
-    const part = scene.part(hull, 'storage');
+    const part = scene.part(hull, 'smallStorage');
     scene.give(hull, { steel: 20 });
     hurt(state, hull, part, 90, partCentre(hull, part));
     const acts: string[] = [];
@@ -96,7 +96,7 @@ describe('what a bot does with its hands', () => {
     }, 3000);
     expect(acts).toContain('pickUp steel');
     expect(acts).toContain('repair steel');
-    expect(events(scene.view(), 'repaired')[0]).toMatchObject({ ship: hull.id, module: part.id, type: 'storage', tick: state.tick });
+    expect(events(scene.view(), 'repaired')[0]).toMatchObject({ ship: hull.id, module: part.id, type: 'smallStorage', tick: state.tick });
     expect(scene.module(hull, part).health).toBe(100);
   });
 });

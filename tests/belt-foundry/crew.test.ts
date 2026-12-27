@@ -82,7 +82,7 @@ describe('bots', () => {
     const scene = new Scene();
     const hull = scene.hull();
     scene.give(hull, { wire: 20 });
-    const row = Array.from({ length: 6 }, (_, i) => at('corridor', -5 + i, 3));
+    const row = Array.from({ length: 5 }, (_, i) => at('corridor', -5 + i, 3));
     expect(scene.add(hull, ...row, at('fab1', -5, 4), at('fab1', -3, 4))).toMatchObject({ ok: true });
     const [slow, fast] = hull.parts.filter((p) => p.fab);
     scene.ok({ type: 'setPriority', ship: hull.id, module: fast.id, priority: 'high' });

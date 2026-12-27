@@ -91,11 +91,11 @@ it('puts unfinished work on the ship as it is now', () => {
   plan.discard();
   // Work on top of that plan: one new room, one moved, one gone.
   plan = open(state, hull);
-  const drill = hull.parts.find((p) => p.type === 'drill')!, storage = hull.parts.find((p) => p.type === 'storage')!;
+  const drill = hull.parts.find((p) => p.type === 'drill')!, storage = hull.parts.find((p) => p.type === 'smallStorage')!;
   without(plan, drill.id);
   add(plan, 'fab1');
-  const spot = suggested('storage', plan.pieces.filter((p) => p.id !== storage.id));
-  const far = { ...found(plan, storage.id)!, ...suggested('storage', plan.pieces), id: storage.id };
+  const spot = suggested('smallStorage', plan.pieces.filter((p) => p.id !== storage.id));
+  const far = { ...found(plan, storage.id)!, ...suggested('smallStorage', plan.pieces), id: storage.id };
   expect(spot).toBeDefined();
   plan.edit(plan.pieces.map((p) => (p.id === storage.id ? far : p)));
   const work = sameWork(plan);

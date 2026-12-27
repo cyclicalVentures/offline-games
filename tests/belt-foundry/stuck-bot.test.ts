@@ -10,12 +10,13 @@ import type { Bot, Hull, State } from '../../src/games/belt-foundry/core/state';
 import { step } from '../../src/games/belt-foundry/core/step';
 import { renew } from '../../src/games/belt-foundry/ui/plan';
 import { Scene, UNARMED, at } from './scene';
+import { FIRST_UNARMED } from './unarmed';
 
 vi.setConfig({ testTimeout: 30_000 });
 
 const project = { bom: {} as never };
-const YARD = [...UNARMED.modules, ...GROWTH.find((s) => s.name === 'more storage')!.modules];
-const NEW = renew(UNARMED.modules);
+const YARD = [...FIRST_UNARMED.modules, ...GROWTH.find((s) => s.name === 'more storage')!.modules];
+const NEW = renew(FIRST_UNARMED.modules);
 /** A new ship beside one that has exactly the goods for its core. `number` moves the numbers of both ships on. */
 function lay(modules: readonly Placed[], number: number, collect: boolean, cargo: Stock = coreBill(modules, project)) {
   const scene = new Scene();

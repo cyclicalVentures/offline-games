@@ -1,17 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { Scene, at, g } from './scene';
+import { Scene, at, g, UNARMED } from './scene';
+import { FIRST_UNARMED } from './unarmed';
 
-const rooms = () => {
-  const scene = new Scene();
-  const hull = scene.hull();
-  const row = Array.from({ length: 6 }, (_, i) => at('corridor', -5 + i, 3));
-  expect(scene.add(hull, ...row, at('largeStorage', -5, 4))).toMatchObject({ ok: true });
-  scene.strip(hull);
-  const [first, second] = hull.parts.filter((p) => p.store);
-  return { scene, hull, first, second };
-};
+// Start with a single room and refit a 4×2 beside it. An existing 3×2 stays in place and keeps all twelve stacks.
+describe.each([
+  ['legacy', FIRST_UNARMED.modules, 12],
+  ['current', UNARMED.modules.filter((p) => p.type !== 'smallStorage' || p.x === -2), 8],
+] as const)('%s storage rooms', (_, modules, slots) => {
+  const rooms = () => {
+    const scene = new Scene();
+    const hull = scene.ship(modules, { dy: 80, cargo: { steel: 50 } });
+    const row = Array.from({ length: 5 }, (_, i) => at('corridor', -5 + i, 3));
+    expect(scene.add(hull, ...row, at('largeStorage', -5, 4))).toMatchObject({ ok: true });
+    scene.strip(hull);
+    const [first, second] = hull.parts.filter((p) => p.store);
+    expect(first.store).toHaveLength(slots);
+    return { scene, hull, first, second };
+  };
 
-describe('storage rooms', () => {
   it('hold stacks of one good each and never more than fits', () => {
     const { scene, hull, first, second } = rooms();
     scene.give(hull, { iron: 45, copper: 5 });
@@ -61,7 +67,7 @@ describe('storage rooms', () => {
 
   it('reserve space, so that bots never arrive in numbers at a full room', () => {
     const { scene, hull, first, second } = rooms();
-    scene.give(hull, { iron: 238 });
+    scene.give(hull, { iron: slots * 20 - 2 });
     scene.ok({ type: 'setStorage', ship: hull.id, module: second.id, allow: ['copper'] });
     const lock = scene.part(hull, 'airlock');
     for (let i = 0; i < 6; i++) {
@@ -83,7 +89,7 @@ describe('storage rooms', () => {
     // Two more units fit, so one bot goes.
     expect(coming).toHaveLength(1);
     scene.run(400);
-    expect(first.store!.reduce((n, s) => n + (s?.[1] ?? 0), 0)).toBe(240);
+    expect(first.store!.reduce((n, s) => n + (s?.[1] ?? 0), 0)).toBe(slots * 20);
     expect(scene.state.piles.reduce((n, p) => n + p.n, 0)).toBe(28);
     expect(lock.type).toBe('airlock');
   });

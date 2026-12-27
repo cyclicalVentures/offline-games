@@ -102,7 +102,8 @@ it('sends physical transfers in both directions, never an automatic balancing ru
 });
 it('computes transferable units from permitted stacks including space already promised to bots', () => {
   const { v, s } = combat();
-  const storage = Object.values(s.modules).find((m) => m.storage)!.storage!;
+  const [storage, ...rest] = Object.values(s.modules).flatMap((m) => m.storage ? [m.storage] : []);
+  for (const other of rest) other.allow = [];
   storage.size = 20;
   storage.stacks = [['steel', 16], ['wire', 20], null];
   storage.incoming = { steel: 2, wire: 1 };
