@@ -1,4 +1,4 @@
-import { CELL, GOODS, MODULES, NEEDS, RECRUITS, distance, exchanges, freeAt, handlingOf, isProtected, wantedBy, type Good, type ModuleDef, type OwnShipView, type PersonView, type Placed, type Stock, type StrangerView, type Tier, type View } from '../../../shared';
+import { CELL, GOODS, MODULES, NEEDS, RECRUITS, distance, exchanges, freeAt, handlingOf, isProtected, wantedBy, type Good, type Handling, type ModuleDef, type OwnShipView, type PersonView, type Placed, type Stock, type StrangerView, type Tier, type View } from '../../../shared';
 import type { Care, ColonyFacts, Craft, Deal, Facts, Ladder, Lode, Party } from './facts';
 import type { ColonyMind } from './mind';
 import { FRESH, NOBODY, joined } from './people';
@@ -7,9 +7,8 @@ import { FRESH, NOBODY, joined } from './people';
 
 /** Units a second that one drill brings with bots at both its posts, and one that is three times as strong in bare rock. */
 const DRILL = 1.5;
-/** Units a second for each bot that has nothing else to do, and the most that get through the airlock. */
+/** Units a second for each bot that has nothing else to do. */
 const HANDS = 0.42;
-const MOST = 5;
 /** Cells of a rock it cannot see hold about this much altogether for each solid cell. */
 const GUESS = 1.8;
 /** Ships that lie at a station are this far from its middle. */
@@ -27,8 +26,8 @@ const SHAKEN = 30;
 const GUESS_FARES: Ladder = [[11_000, 4], [9_500, 6], [8_000, 10]];
 
 const defOf = (type: Placed['type']) => MODULES[type] as ModuleDef;
-/** What a list of rooms can do as a ship. For a ship as it stands, and for one that it thinks of building. */
-export function craftOf(modules: readonly Placed[], load: number, slots: number, at: { x: number; y: number }): Craft {
+/** What a list of rooms can do as a ship. For a ship as it stands, and for one that it thinks of building, which it has to work out how it flies. */
+export function craftOf(modules: readonly Placed[], load: number, slots: number, at: { x: number; y: number }, handling: Handling = flies(modules, load)): Craft {
   let bots = 0,
     posts = 0,
     drills = 0,
@@ -63,10 +62,10 @@ export function craftOf(modules: readonly Placed[], load: number, slots: number,
   const power = uses ? Math.min(1, makes / uses) : 1;
   // Energy has to be carried as well, a packet at a time.
   const hands = Math.max(1, bots - posts - uses / 40);
-  const carries = Math.max(0.5, Math.min(MOST, hands * HANDS));
+  const carries = Math.max(0.5, Math.min(MOST.hands, hands * HANDS));
   return {
     ...at,
-    handling: handlingOf(modules, load),
+    handling,
     load,
     slots,
     size,
@@ -76,12 +75,27 @@ export function craftOf(modules: readonly Placed[], load: number, slots: number,
     care,
   };
 }
+/** The most units a second that get through the airlock, and how many ships it remembers. */
+const MOST = { hands: 5, ships: 60 };
+/** How ships fly that it has thought about, by what they are made of. It thinks about the same few again and again. */
+const FLIES = new Map<string, Handling>();
+function flies(modules: readonly Placed[], load: number): Handling {
+  let key = `${load}`;
+  for (const { type, x, y, rot } of modules) key += `${type}${x},${y},${rot} `;
+  let handling = FLIES.get(key);
+  if (!handling) {
+    handling = handlingOf(modules, load);
+    if (FLIES.size >= MOST.ships) FLIES.clear();
+    FLIES.set(key, handling);
+  }
+  return handling;
+}
 const standing = (ship: OwnShipView): Placed[] => Object.values(ship.modules).filter((m) => m.health >= 30 && m.on);
 
 export function read(view: View, mind: ColonyMind, ship: OwnShipView, stock: Stock, keeps: Stock, left: number): Facts {
   const { me, map, market, tick } = view;
   const load = GOODS.reduce((n, g) => n + (ship.cargo.stock[g] ?? 0), 0);
-  const craft = craftOf(standing(ship), load, ship.cargo.slots - ship.cargo.used, ship);
+  const craft = craftOf(standing(ship), load, ship.cargo.slots - ship.cargo.used, ship, ship.handling.ahead ? ship.handling : undefined);
   const book = (side: 'bids' | 'asks') => Object.fromEntries(GOODS.map((g) => [g, market[g][side].map(([price, qty]) => [price, qty] as const)])) as unknown as Record<Good, Ladder>;
   const racing = Object.values(view.corps).filter((c) => !c.conceded).length || 1;
   const deals = Object.values(view.news).flatMap((n): Deal[] =>
@@ -91,7 +105,7 @@ export function read(view: View, mind: ColonyMind, ship: OwnShipView, stock: Sto
     left,
     cash: me.cash - me.cashHeld,
     // A bed that nobody gets to is none.
-    ship: { ...craft, care: ship.life ? { ...craft.care, beds: Math.min(craft.care.beds, ship.life.taken + ship.life.free) } : craft.care, handling: ship.handling.ahead ? ship.handling : craft.handling },
+    ship: { ...craft, care: ship.life ? { ...craft.care, beds: Math.min(craft.care.beds, ship.life.taken + ship.life.free) } : craft.care },
     aboard: stock,
     stations: map.stations.slice(0, exchanges(map)).map((s, i) => {
       // After nobody came aboard it does without them for a while.
@@ -148,6 +162,7 @@ function lostIn(view: View, mind: ColonyMind, ship: OwnShipView): Facts['lost'] 
     });
 }
 
+const EMPTY = '.'.charCodeAt(0);
 function lodes(view: View, mind: ColonyMind, ship: OwnShipView): Lode[] {
   const { quasar } = view.map;
   const threats = Object.entries(mind.sights).flatMap(([key, sight]) => {
@@ -158,7 +173,7 @@ function lodes(view: View, mind: ColonyMind, ship: OwnShipView): Lode[] {
     const id = Number(key);
     if ((mind.skip[id] ?? 0) > view.tick || !rock.ores.length) return [];
     let solid = 0;
-    for (const row of rock.cells) for (const c of row) if (c !== '.') solid++;
+    for (const row of rock.cells) for (let i = 0; i < row.length; i++) if (row.charCodeAt(i) !== EMPTY) solid++;
     const known = rock.stock ?? mind.left[id];
     const ores: Stock = {};
     let sum = 0;
