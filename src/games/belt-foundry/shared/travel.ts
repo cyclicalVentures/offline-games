@@ -9,7 +9,7 @@ import { TURN } from './units';
 /** Ships plan to stop with this share of their braking power, so they do not overshoot. */
 export const BRAKING = 0.75;
 /** A turn uses this much of its push to get going and to end, and never goes quite as fast as a ship can turn. */
-export const TURNING = { push: 0.55, top: 0.9 };
+export const TURNING = { push: 0.8, top: 0.9 };
 
 export interface Stretch {
   /** World units. */

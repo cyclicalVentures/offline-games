@@ -119,7 +119,9 @@ describe('a thruster', () => {
     const row = (n: number): Placed[] => [at('command', 0, 0), ...Array.from({ length: n }, (_, i) => at('corridor', 2 + i, 0))];
     expect(handlingOf(row(4), 0).turn).toBeGreaterThan(handlingOf(row(20), 0).turn * 5);
     expect(handlingOf(row(4), 200).turn).toBeLessThan(handlingOf(row(4), 0).turn);
-    expect(handlingOf([...row(4), at('command', 6, 0)], 0).turn).toBeGreaterThan(handlingOf([...row(4), at('smallStorage', 6, 0)], 0).turn * 1.5);
+    // Compare the same mass distribution with one wheel switched off.
+    const two = [...row(4), at('command', 6, 0)];
+    expect(handlingOf(two, 0).turn).toBeCloseTo(2 * handlingOf(two, 0, (i) => i !== two.length - 1).turn, -1);
     expect(handlingOf(row(4).slice(1), 0).turn).toBe(0);
   });
   it('that points back never brakes a ship: it only slows down once it has turned round', () => {

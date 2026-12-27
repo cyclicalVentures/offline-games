@@ -427,7 +427,9 @@ export const dragAt = (speed: number) => DRAG.still + DRAG.each * speed;
 /** The speed at which drag takes all of a push. */
 export const topSpeed = (push: number) =>
   push > 0 ? Math.round((Math.sqrt(DRAG.still * DRAG.still + 4 * DRAG.each * push) - DRAG.still) / (2 * DRAG.each)) : 0;
-export const SPIN_DRAG = 1.6;
+// Use the low-speed damping time for rotation too. The old 1.6 s decay bled off
+// the momentum of heavy hulls before a command wheel could build up a turn.
+export const SPIN_DRAG = 1 / DRAG.still;
 /** No ship turns faster than this, in heading units a second. */
 export const TOP_SPIN = TURN / 5;
 

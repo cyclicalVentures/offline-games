@@ -7,7 +7,7 @@ import {
   MODULE_TYPES,
   PRACTICE_STARTER,
   STARTER,
-    STEPS,
+  STEPS,
   cellsOf,
   doorsOf,
   inspect,
@@ -27,7 +27,7 @@ import { GAP, areasOf, doorway, partitions, type Wall } from '../../src/games/be
 import { hasCutOff, regionsOf } from '../../src/games/belt-foundry/ui/paths';
 import { ROOMY } from '../belt-foundry-ui-rooms';
 import { Scene, at, UNARMED } from './scene';
-import { FIRST_UNARMED } from './unarmed';
+import { FIRST_SHIP, FIRST_UNARMED } from './unarmed';
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -65,7 +65,8 @@ const KNOWN: [string, readonly Placed[]][] = [
   ['practice', PRACTICE_STARTER.modules],
   ['rival guard', GUARD.modules],
   ['test ship', ROOMY],
-  ...GROWTH.map((s, i): [string, Placed[]] => ['rival with ' + s.name, [...STARTER.modules, ...GROWTH.slice(0, i + 1).flatMap((g) => g.modules)]]),
+  // The first generation's shield sits where the current starter carries storage.
+  ...GROWTH.map((s, i): [string, Placed[]] => ['rival with ' + s.name, [...FIRST_SHIP.modules, ...GROWTH.slice(0, i + 1).flatMap((g) => g.modules)]]),
 ];
 const TRIES = Array.from({ length: 200 }, (_, i) => i + 1);
 

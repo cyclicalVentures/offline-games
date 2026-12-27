@@ -365,11 +365,11 @@ const settleDown = (hull: Hull, handling: Handling): Wish | null => (hull.vx || 
 /** Turning push that swings the nose round quickly and stops it there. */
 function turnFor(hull: Hull, heading: number, turn: number): number {
   const off = turnBetween(hull.heading, heading);
-  const push = turn * 0.55,
-    soft = push / 2;
-  const fastest = Math.min(TOP_SPIN * 0.9, Math.sqrt(2 * push * Math.abs(off) + soft * soft) - soft);
+  const push = turn * TURNING.push,
+    soft = push * 0.25;
+  const fastest = Math.min(TOP_SPIN * TURNING.top, Math.sqrt(2 * push * Math.abs(off) + soft * soft) - soft);
   const want = off < 0 ? -fastest : fastest;
-  return (want - hull.spin) / 0.3 + hull.spin / SPIN_DRAG;
+  return (want - hull.spin) / 0.15 + hull.spin / SPIN_DRAG;
 }
 
 /** How much turning counts next to pushing. A ship that points the wrong way pushes the wrong way. */
@@ -438,8 +438,11 @@ function drive(
     }
     fx += a.x * a.u;
     fy += a.y * a.u;
-    ft += a.t * a.u;
+    if (a.part) ft += a.t * a.u;
   }
+  // Finish with the wheels. Throttling or cutting a nozzle changes the torque
+  // that is left for them, even on a ship trying to hold a steady heading.
+  if (wheels && !wheels.part) ft += clamp(twist - ft, -wheels.t, wheels.t);
   for (const part of thrusters) {
     if (part.push) sip(state, hull, part, defOf(part).energy!.use * part.push);
   }
@@ -490,7 +493,10 @@ function follow(state: State, hull: Hull, point: Waypoint, handling: Handling): 
   if (!last) {
     // A point on the way is passed, not stopped at. It may also slip by at a small distance.
     const leaving = (goal.x - now.x) * hull.vx + (goal.y - now.y) * hull.vy < 0;
-    if (far < PASS.near || (far < PASS.missed && leaving && speed > CELL)) {
+    // A missed corner cannot count as passed before the ship has even
+    // cleared the previous corner of a tight zigzag.
+    const nextLeg = distance(point.x, point.y, hull.route[1].x, hull.route[1].y);
+    if (far < PASS.near || (far < Math.min(PASS.missed, nextLeg / 2) && leaving && speed > CELL)) {
       next(state, hull);
       return follow(state, hull, hull.route[0], handling);
     }
@@ -527,7 +533,7 @@ function follow(state: State, hull: Hull, point: Waypoint, handling: Handling): 
   if (stuck(state, hull, point, far)) return giveUp(state, hull);
 
   // At its place it first stops, whichever way that takes, and only then turns the way it should lie.
-  if (last && far < near && (speed < SLOW || far < near * 0.85)) {
+  if (last && far < near && (speed < SLOW || (far < near * 0.85 && !point.course?.braking))) {
     delete point.way;
     delete point.tight;
     delete point.course;
@@ -826,7 +832,9 @@ function brakeLate(hull: Hull, rate: number, aim: Aim, back: Way, main: Way, fli
   const speed = Math.max(1, vx * ux + vy * uy),
     aside = vy * ux - vx * uy;
   const push = back.push * CARE;
-  const end = wrapHeading(headingTo(-ux, -uy) - back.off);
+  // A sideways correction during the flip changed the velocity. Keep the
+  // original line for measuring the miss, but brake against the new velocity.
+  const end = wrapHeading(headingTo(-vx, -vy) - back.off);
   const off = Math.abs(turnBetween(hull.heading, end));
   const about = off < trueFor(speed, back.push) && Math.abs(hull.spin) < off * 2 + TURN / 180 ? 0 : turnTo(hull, end, rate) + 0.3;
   const stop = flipDown(speed, 0, push, about);
@@ -860,7 +868,7 @@ function brakeLate(hull: Hull, rate: number, aim: Aim, back: Way, main: Way, fli
   // It does not mind to end a little beside its goal.
   const reach = !steers ? 0 : beside < 0 ? Math.min(0, beside + aim.near * 0.5) : Math.max(0, beside - aim.near * 0.5);
   // At the very end its nose only has to point straight back.
-  const lean = seconds < 1.2 ? 0 : clamp(((reach ? 6 * reach : 0) / seconds - (reach ? 4 : 2) * aside) / seconds, -hard * 0.25, hard * 0.25);
+  const lean = !steers || seconds < 1.2 ? -hard * aside / speed : clamp(((reach ? 6 * reach : 0) / seconds - (reach ? 4 : 2) * aside) / seconds, -hard * 0.25, hard * 0.25);
   // Speed to lose within a moment, which comes to that push.
   course.x = (-ux * hard - uy * lean) * MOMENT;
   course.y = (-uy * hard + ux * lean) * MOMENT;
