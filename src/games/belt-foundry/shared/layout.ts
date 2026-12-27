@@ -427,7 +427,9 @@ export const dragAt = (speed: number) => DRAG.still + DRAG.each * speed;
 /** The speed at which drag takes all of a push. */
 export const topSpeed = (push: number) =>
   push > 0 ? Math.round((Math.sqrt(DRAG.still * DRAG.still + 4 * DRAG.each * push) - DRAG.still) / (2 * DRAG.each)) : 0;
-export const SPIN_DRAG = 1.6;
+// Use the low-speed damping time for rotation too. The old 1.6 s decay bled off
+// the momentum of heavy hulls before a command wheel could build up a turn.
+export const SPIN_DRAG = 1 / DRAG.still;
 /** No ship turns faster than this, in heading units a second. */
 export const TOP_SPIN = TURN / 5;
 
@@ -443,7 +445,7 @@ export interface Handling {
   astern: number;
   left: number;
   right: number;
-  /** Heading units a second squared, whichever way it turns, with everything that helps. Most thrusters also push it along meanwhile. */
+  /** Heading units a second squared, with its flywheels. A thruster beside the middle turns a ship as well, but it always pushes it along, so nobody steers by that. */
   turn: number;
   /** Speed straight ahead at which drag takes all of its push, in world units a second. */
   speed: number;
@@ -481,8 +483,6 @@ export function handlingOf(
   const inertia = Math.max(1, (spread * all) / mass);
   const push = [0, 0, 0, 0];
   let gyros = 0;
-  /** What turns it one way and the other. */
-  const twist = [0, 0];
   const shut = choked(modules);
   modules.forEach((m, i) => {
     const { thrust, gyro } = MODULES[m.type] as ModuleDef;
@@ -490,9 +490,6 @@ export function handlingOf(
     if (!thrust || shut.has(i) || !runs(i)) return;
     // It pushes the ship the way opposite to its nozzle.
     push[(m.rot + 2) % 4] += thrust.main;
-    const way = STEPS[(m.rot + 2) % 4];
-    const torque = ((boxes[i].x - cx) * way.y - (boxes[i].y - cy) * way.x) * thrust.main;
-    twist[torque > 0 ? 0 : 1] += Math.abs(torque);
   });
   const each = (n: number) => Math.round((n / all) * CELL);
   return {
@@ -503,7 +500,7 @@ export function handlingOf(
     right: each(push[1]),
     astern: each(push[2]),
     left: each(push[3]),
-    turn: Math.round((((gyros + Math.min(twist[0], twist[1])) / inertia) * TURN) / (2 * 3.141592653589793)),
+    turn: Math.round(((gyros / inertia) * TURN) / (2 * 3.141592653589793)),
     speed: topSpeed(each(push[0])),
   };
 }
