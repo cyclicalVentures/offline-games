@@ -58,6 +58,7 @@ import { factoriesOf } from './firms';
 import { botClaims, depth, depthOf, ordersOf } from './market';
 import { atStation, reservedFor, type Reserved } from './building';
 import { colonyView } from './colony';
+import { lineAt } from './colony/storing';
 import { isStill } from './refit';
 import { inReach } from './claiming';
 import { locksOf } from './relics';
@@ -618,14 +619,18 @@ function ownModule(state: State, hull: Hull, part: Part, claims: Claims): OwnMod
       bestRate: batch ? (batch.output * 60 * TICK_RATE) / batch.ticks : 0,
     };
   }
-  if (part.store)
+  if (part.store) {
+    const lift = lineAt(state, state.corps[hull.owner], part);
     view.storage = {
       stacks: part.store.map((s) => (s ? [GOODS[s[0]], s[1]] : null)),
       size: def.storage!.size,
+      ...(part.first && { first: true }),
+      ...(lift && { lift }),
       allow: part.allow && part.allow.map((g) => GOODS[g]),
       held: toStock(claims.out.get(part.id) ?? none),
       incoming: toStock(into),
     };
+  }
   if (def.drill) {
     const rock = part.dig && state.rocks.find((r) => r.id === part.dig!.rock);
     if (rock && part.dig) {
