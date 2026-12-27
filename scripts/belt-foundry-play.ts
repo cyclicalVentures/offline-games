@@ -63,6 +63,8 @@ export async function launch(p: Page, url: string, errors: string[], standalone 
       .locator('app-update[data-offline-ready=true]')
       .first()
       .waitFor({ state: 'attached', timeout: 30000 });
+  // The development server translates every file for the first page. On a busy computer that takes longer than anything in the game may.
+  await p.getByTestId('open-belt-foundry').waitFor({ timeout: 60000 });
   await p.getByTestId('open-belt-foundry').tap();
   await p.locator('.bf .menu-bg').waitFor();
 }

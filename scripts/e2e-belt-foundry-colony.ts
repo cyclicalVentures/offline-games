@@ -128,7 +128,7 @@ async function end() {
   await quick.close();
 }
 try {
-  await screens();
+  if (['844', '568', '956'].some(wants)) await screens();
   if (wants('end')) await end();
   assert.deepEqual(errors, []);
   assert.deepEqual(problems, []);
