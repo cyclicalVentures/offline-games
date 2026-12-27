@@ -1,7 +1,10 @@
 import type { Command, RejectCode } from '../../shared';
 import type { Answer } from '../orders';
 import type { State } from '../state';
+import { board, disembark, rescue } from './boarding';
 import { extend as goOn } from './clock';
+import { deal } from './deals';
+import { setFirst } from './storing';
 
 const no = (code: RejectCode): Answer => ({ ok: false, code });
 const done: Answer = { ok: true, made: null };
@@ -19,18 +22,18 @@ export function extend(state: State, seat: number): Answer {
   goOn(state, state.colony!);
   return done;
 }
+/** Each kind has a file of its own, with an owner of its own. See `docs/belt-foundry/colony-contract.md`. */
 export function colonyOrder(state: State, seat: number, command: Exclude<ColonyOrder, { type: 'extend' }>): Answer {
-  void state;
-  void seat;
   switch (command.type) {
     case 'setFirst':
-      return no('wrongModule');
-    case 'board':
-      return no('noBerth');
-    case 'disembark':
+      return setFirst(state, seat, command);
     case 'deal':
-      return no('notAtColony');
+      return deal(state, seat, command);
+    case 'board':
+      return board(state, seat, command);
+    case 'disembark':
+      return disembark(state, seat, command);
     case 'rescue':
-      return no('nobodyThere');
+      return rescue(state, seat, command);
   }
 }

@@ -1,4 +1,4 @@
-import { FABRICATED, GOODS, GOOD_INFO, RECIPES, goodsIn, type FabGood, type GameMode, type Good, type Stock } from '../shared';
+import { FABRICATED, GOODS, GOOD_INFO, MODULES, RECIPES, goodsIn, type FabGood, type GameMode, type Good, type ModuleDef, type ModuleType, type Stock } from '../shared';
 
 /** Whole units by position in `GOODS`. The simulation's own form of a `Stock`. */
 export type Bag = number[];
@@ -11,6 +11,11 @@ export const STEEL = indexOf.steel;
 export const REFERENCE = GOODS.map((good) => GOOD_INFO[good].reference);
 
 export const bag = (stock: Stock = {}): Bag => GOODS.map((good) => stock[good] ?? 0);
+const bagsOf = (key: 'bins' | 'shelf') =>
+  Object.fromEntries(Object.entries<ModuleDef>(MODULES).flatMap(([type, def]) => (def[key] ? [[type, bag(def[key])]] : []))) as Partial<Record<ModuleType, Bag>>;
+/** What fits in the bins of a room for people, and on the shelf of one that grows something. */
+export const BINS = bagsOf('bins');
+export const SHELF = bagsOf('shelf');
 export function total(b: Bag): number {
   let sum = 0;
   for (let i = 0; i < KINDS; i++) sum += b[i];
