@@ -38,7 +38,7 @@ const see = (p: Page) =>
     const s = v.ships[ship];
     const people = Object.values(v.colony!.people);
     return {
-      tick: v.tick, pause: !!window.beltTable.state!.pause, cash: v.me.cash + v.me.cashHeld, leaks: window.beltTable.leaks,
+      tick: v.tick, pause: !!window.beltTable.state!.pause, cash: v.me.cash, leaks: window.beltTable.leaks,
       people: people.map((q) => q.state), dead: people.filter((q) => q.health <= 0).length,
       ship: s?.own ? { near: s.near.station, wrecks: s.near.wrecks ?? [], route: s.route.length, rescue: s.life?.rescue, free: s.life?.free } : null,
     };

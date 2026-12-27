@@ -36,7 +36,7 @@ const see = (p: Page) =>
   p.evaluate(() => {
     const v = window.beltTable.view;
     const { pause, match } = window.beltTable.state!;
-    return { match, pause: !!pause, mode: v.mode, tick: v.tick, clock: v.colony!.clock, result: v.result, cash: v.me.cash + v.me.cashHeld, seat: v.seat, ship: window.beltTable.ship };
+    return { match, pause: !!pause, mode: v.mode, tick: v.tick, clock: v.colony!.clock, result: v.result, cash: v.me.cash, seat: v.seat, ship: window.beltTable.ship };
   });
 async function until(what: string, done: (a: Awaited<ReturnType<typeof see>>[]) => boolean, limit = 60_000) {
   let last = await both(see);

@@ -43,7 +43,7 @@ const own = (p: Page) =>
     if (!s?.own) throw Error('It is not the ship of this phone');
     const people = Object.values(v.colony!.people);
     return {
-      tick: v.tick, cash: v.me.cash + v.me.cashHeld, near: s.near.station, route: s.route.length, people: people.length, pause: !!window.beltTable.state!.pause,
+      tick: v.tick, cash: v.me.cash, near: s.near.station, route: s.route.length, people: people.length, pause: !!window.beltTable.state!.pause,
       aboard: people.filter((q) => q.ship === id && q.state === 'aboard').length, fares: v.colony!.town.quotes.fares.length,
     };
   }, ship);
@@ -64,7 +64,7 @@ const looksOn = () =>
       ship: v.ships[id] ?? null,
       people: Object.keys(v.colony!.people).length,
       strangers: Object.values(v.colony!.strangers),
-      cash: v.me.cash + v.me.cashHeld,
+      cash: v.me.cash,
       leaks: window.beltTable.leaks,
     };
   }, ship);

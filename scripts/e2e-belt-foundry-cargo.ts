@@ -122,6 +122,17 @@ try {
   const half = await watch(p, 'wafer', 'No bot should have any left', same(start), (c) => !c.hands);
   good(`called off with ${called.hands} in bots' hands: ${half.express} on one ship, ${half.barge} on the other, none lost`);
 
+  // A quick cancellation can leave the Express with only one load, worth
+  // less than the shortfall on the first lattice. Fetch the rest for the sale.
+  let stock = half;
+  if (half.express < 12) {
+    await transfer(p, express, 'ship:' + barge, 'wafer', 'receive');
+    await p.locator('input[name=transferQty]').fill(String(12 - half.express));
+    await tap(p, 'sendTransfer');
+    stock = await watch(p, 'wafer', 'The Express should have enough to sell', same(start),
+      (c) => !c.open.length && !c.hands && c.express === 12);
+  }
+
   // Sold to the colony. What it pays is what the company gets.
   const paid = (of: Count) => (c: Count) => {
     const all = [...c.deals.slice(of.deals.length).map((d) => d.price), ...c.open.map((t) => t.cash)].reduce((a, b) => a + b, 0);
@@ -130,19 +141,19 @@ try {
   await transfer(p, express, 'station:' + station, 'wafer', 'send');
   await tap(p, 'transferMax');
   await tap(p, 'sendTransfer');
-  const sale = paid(half);
+  const sale = paid(stock);
   const sold = await watch(
     p, 'wafer', 'The sale should end',
     (c) => {
       const { all, gone } = sale(c);
-      assert.equal(c.cash - half.cash, all, 'cash of the sale: ' + JSON.stringify(c));
+      assert.equal(c.cash - stock.cash, all, 'cash of the sale: ' + JSON.stringify(c));
       assert(gone >= 0 && (gone === 0) === (all === 0), `${gone} are gone for ${all}`);
     },
     (c) => !c.open.length && !c.hands,
   );
   assert.equal(sale(sold).gone, sold.deals.at(-1)!.n, 'the notice names the number');
   assert(sale(sold).gone > 0);
-  good(`${sale(sold).gone} wafers sold for ${((sold.cash - half.cash) / 100).toFixed(2)} cr`);
+  good(`${sale(sold).gone} wafers sold for ${((sold.cash - stock.cash) / 100).toFixed(2)} cr`);
 
   // Bought there, and the page is closed while a bot is out.
   const none = await count(p, 'lattice');

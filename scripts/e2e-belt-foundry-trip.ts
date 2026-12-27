@@ -91,7 +91,7 @@ const read = (p: Page) =>
     if (!s?.own) throw Error('The ship is gone');
     const people = Object.values(v.colony!.people);
     return {
-      tick: v.tick, cash: v.me.cash + v.me.cashHeld, near: s.near.station, route: s.route.length, x: s.x, y: s.y,
+      tick: v.tick, cash: v.me.cash, near: s.near.station, route: s.route.length, x: s.x, y: s.y,
       aboard: people.filter((q) => q.ship === id && q.state === 'aboard').length, people: people.length,
       stock: s.cargo.stock, waiting: v.colony!.waiting.map((w) => w.count), clock: v.colony!.clock.ends, over: !!v.result,
       fares: v.colony!.town.quotes.fares, life: s.life,
