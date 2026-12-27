@@ -180,7 +180,7 @@ const parts: Record<string, () => Promise<void>> = {
       await until(`Everybody should see that ${NAMES[i]} is away`, async () =>
         (await Promise.all(rest.map((p) => p.locator('.hold h2').first().innerText().catch(() => '')))).every((t) => t.includes(NAMES[i])),
       );
-      const tick = await still(rest, 2500);
+      const tick = await still(rest, 5200);
       await shot('away-' + NAMES[i], rest);
       const since = Date.now();
       await comeBack(i);
@@ -191,7 +191,7 @@ const parts: Record<string, () => Promise<void>> = {
       const most = ((Date.now() - since) / 1000) * 10;
       assert(all.every((s) => s.tick - tick <= most), `${all[0].tick - tick} ticks in ${most / 10} s`);
       same(before, all[i], NAMES[i]);
-      good(`${NAMES[i]}${i ? '' : ' (host)'} away 3 s+ with the browser stopped: all stood still at ${tick}, back after ${((Date.now() - since) / 1000).toFixed(1)} s, ${all[0].tick - tick} ticks since, same seat`);
+      good(`${NAMES[i]}${i ? '' : ' (host)'} away 5 s+ with the browser stopped: all stood still at ${tick}, back after ${((Date.now() - since) / 1000).toFixed(1)} s, ${all[0].tick - tick} ticks since, same seat`);
     }
     assert.deepEqual(await opened(), pages.map(() => 0), 'a link that comes back needs no microphone');
     good('no phone opened its microphone');

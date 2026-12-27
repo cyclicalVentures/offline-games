@@ -152,7 +152,9 @@ describe('one phone after the other drops out', () => {
       await party.advance(10);
       const order = follow(session.send(rename(session, 'Kept ' + i)));
       road.cut();
-      await party.advance(3);
+      await party.advance(43);
+      expect(party.host.pause).toBeNull();
+      await party.advance(10);
       const { tick } = matchOf(party);
       expect(party.host.pause).toMatchObject({ reason: 'disconnected', waitingFor: [i + 1] });
       expect(party.host.lobby.seats[i + 1]).toMatchObject({ connected: false, presence: 'joining' });
@@ -200,7 +202,7 @@ describe('one phone after the other drops out', () => {
     expect(party.host.pause).toMatchObject({ reason: 'away', waitingFor: [1], resumesIn: null });
     party.guests[0].road.mend();
     await party.advance(3);
-    expect(pauses(party).every((p) => p!.resumesIn === 3000)).toBe(true);
+    expect(pauses(party)).toEqual([null, null, null, null]);
     await party.advance(33);
     expect(pauses(party)).toEqual([null, null, null, null]);
     await settled(party);

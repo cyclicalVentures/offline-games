@@ -57,8 +57,11 @@ export function holdOf(session: BeltSession, view: View): Hold | null {
         text: 'The match waits and goes on by itself.',
       };
     case 'disconnected': {
+      if (mine && !others.length) return { ...hold, title: 'Catching up…' };
       const gone = lobby.seats.filter((s) => others.includes(s.seat) && s.presence === 'gone');
       const lost = mode === 'guest' ? link.state === 'lost' || link.state === 'unpaired' : gone.length > 0;
+      if (!lost && mode === 'guest' && others.includes(0))
+        return { ...hold, title: `Reconnecting to ${who}…`, text: 'Waiting for the latest match update.' };
       return {
         ...hold,
         title: lost ? `${who} ${others.length > 1 ? 'are' : 'is'} not connected` : `Reconnecting to ${who}…`,
