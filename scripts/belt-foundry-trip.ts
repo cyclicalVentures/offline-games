@@ -14,6 +14,7 @@ import { step } from '../src/games/belt-foundry/core/step';
 import { endow } from '../tests/belt-foundry/colony/economy-hands';
 import { colonyMatch } from '../tests/belt-foundry/colony/fixture';
 import { park, serve, shipAt, waiting } from '../tests/belt-foundry/colony/people-ships';
+import { choose, tap as press } from './belt-foundry-input';
 import { NAMES, home, joinLobby, openBelt, tap, watch } from './belt-foundry-party';
 
 export const PEOPLE = 4;
@@ -59,9 +60,9 @@ export function tripMatch({ file, seats = 1, seat = 0 }: { file?: string; seats?
   return state;
 }
 /** The guest's passenger ship was shot to pieces far from everything, with everybody aboard. The host has one of the same kind some
- * way off. `wreck` is where the people wait. */
-export function rescueMatch(): { state: State; wreck: number; ship: number } {
-  const state = tripMatch({ seats: 2, seat: 1 });
+ * way off. `wreck` is where the people wait. The file is the one of the guest's trip. */
+export function rescueMatch(file?: string): { state: State; wreck: number; ship: number } {
+  const state = tripMatch({ file, seats: 2, seat: 1 });
   const lost = state.hulls.find((h) => h.name === 'Express')!;
   assert(perform(state, 1, { type: 'board', ship: lost.id, count: PEOPLE }).ok);
   const helper = shipAt(state, 0, EXPRESS, { water: 40, wafer: 40 }, 0);
@@ -70,13 +71,14 @@ export function rescueMatch(): { state: State; wreck: number; ship: number } {
   serve(state, helper);
   for (let i = 0; i < 400; i++) step(state);
   assert.equal(peopleOn(state, lost).filter((p) => p.at.on === 'hull').length, PEOPLE);
-  // Where nothing else is, so that nobody bumps into a rock.
+  // Near the colony, where nothing else is, so that nobody bumps into a rock.
+  const town = state.world.stations[state.colony!.station];
   const solid = [...state.rocks, ...state.world.stations, ...state.hulls];
-  const free = Array.from({ length: 1800 }, (_, i) => {
-    const [x, y] = [Math.cos, Math.sin].map((f) => Math.round(f((i * Math.PI) / 180) * state.world.radius * (0.4 + 0.1 * Math.floor(i / 360))));
-    return { x, y, gap: Math.min(...solid.map((b) => Math.hypot(b.x - x, b.y - y))) };
-  }).sort((a, b) => b.gap - a.gap)[0];
-  assert(free.gap > 160 * CELL, `only ${free.gap / CELL} cells are free`);
+  const free = Array.from({ length: 360 }, (_, i) => {
+    const [x, y] = [Math.cos, Math.sin].map((f) => Math.round(f((i * Math.PI) / 180) * 400 * CELL));
+    return { x: town.x + x, y: town.y + y };
+  }).find(({ x, y }) => solid.every((b) => Math.hypot(b.x - x, b.y - y) > 160 * CELL));
+  assert(free, 'there is no free place for the wreck');
   const lie = { vx: 0, vy: 0, spin: 0, route: [], moved: state.tick };
   Object.assign(lost, lie, { x: free.x, y: free.y });
   Object.assign(helper, lie, { x: free.x, y: free.y + 110 * CELL });
@@ -88,6 +90,29 @@ export function rescueMatch(): { state: State; wreck: number; ship: number } {
   assert.equal(peopleIn(state, wreck.id).length, PEOPLE);
   assert.deepEqual(problems(state), []);
   return { state, wreck: wreck.id, ship: helper.id };
+}
+/** Two passenger ships of one company at the colony, and only the first one, the Express, is in reach of its door. */
+export function cargoMatch(file?: string): { state: State; express: number; barge: number } {
+  const state = tripMatch({ file });
+  const { station } = state.colony!;
+  const express = state.hulls.find((h) => h.name === 'Express')!;
+  const barge = shipAt(state, station, EXPRESS);
+  barge.name = 'Barge';
+  serve(state, barge);
+  park(state, express, station);
+  barge.x += 2 * planOf(barge).radius + 4 * CELL;
+  for (let i = 0; i < 300; i++) step(state);
+  assert.deepEqual(problems(state), []);
+  return { state, express: express.id, barge: barge.id };
+}
+/** The Transfer page of a ship, from the map or from wherever it is open already. `other` is `ship:7` or `station:2`. */
+export async function openTransfer(p: Page, ship: number, other: string) {
+  if (!(await p.locator('.transfer-floor').isVisible())) {
+    await press(p, 'resources');
+    await press(p, 'floor:transfer');
+  }
+  await choose(p, 'transferShip', String(ship));
+  await choose(p, 'transferWith', other);
 }
 /** Two phones from the game picker into a colony match without rivals. The host starts it in its usual way, and what is on the
  * map comes from `state`. */

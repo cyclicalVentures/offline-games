@@ -12,7 +12,7 @@ import type { State } from '../src/games/belt-foundry/core/state';
 import { action, choose, tap } from './belt-foundry-input';
 import { comeBack, phones } from './belt-foundry-party';
 import { shot, site } from './belt-foundry-play';
-import { PEOPLE, beginWith, engines, tripMatch } from './belt-foundry-trip';
+import { PEOPLE, beginWith, engines, openTransfer, tripMatch } from './belt-foundry-trip';
 
 const pair = engines();
 const engine = pair.join('-');
@@ -79,12 +79,7 @@ async function private_(aboard: boolean) {
   return seen;
 }
 async function transfer(to: number) {
-  if (!(await guest.locator('.transfer-floor').isVisible())) {
-    await tap(guest, 'resources');
-    await tap(guest, 'floor:transfer');
-  }
-  await choose(guest, 'transferShip', String(ship));
-  await choose(guest, 'transferWith', 'station:' + to);
+  await openTransfer(guest, ship, 'station:' + to);
   await tap(guest, 'manifest:passengers');
 }
 

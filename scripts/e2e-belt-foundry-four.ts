@@ -662,7 +662,7 @@ const parts: Record<string, () => Promise<void>> = {
     await shot('afford-less');
     good('steel left both ships while the list was open: every number followed, each phone its own');
     // Building something that lacks parts is allowed. It waits, and the host says so.
-    const dear = Object.entries(later[1]).find(([t, r]) => r.grey && t.startsWith('storage'))?.[0] ?? Object.entries(later[1]).find(([, r]) => r.grey)![0];
+    const dear = Object.entries(later[1]).find(([t, r]) => r.grey && /storage/i.test(t))?.[0] ?? Object.entries(later[1]).find(([, r]) => r.grey)![0];
     await key(guest, 'part:' + dear).scrollIntoViewIfNeeded();
     await tap(guest, 'part:' + dear);
     await tap(guest, 'place');

@@ -138,6 +138,8 @@ try {
   await tap(p, 'fold');
   await tap(p, 'fitGrid');
   const base = await pieces(p);
+  /** There are two of these, and `room` taps the first one. */
+  const bin = base.find((m) => m.type === 'smallStorage')!;
   const orders = (await sent()).length;
 
   // Nothing is chosen, so there is nothing to delete.
@@ -145,17 +147,17 @@ try {
   await everywhere('nothing', ['undo', 'redo', 'erase']);
 
   // One room.
-  await room('storage');
+  await room('smallStorage');
   await called('Delete');
-  assert.match(await p.locator('.drydock footer .grow').innerText(), new RegExp(MODULES.storage.name));
+  assert.match(await p.locator('.drydock footer .grow').innerText(), new RegExp(MODULES.smallStorage.name));
   await everywhere('one', ['erase', 'undo', 'redo', 'rotate'], ROOMS);
   await twice('erase');
-  await back(base, base.filter((m) => m.type !== 'storage'), 1);
+  await back(base, base.filter((m) => m !== bin), 1);
 
   // Several rooms, with the corridors that the others need.
   await tap(p, 'select');
   assert(await action(p, 'erase').isDisabled());
-  for (const type of ['storage', 'reactor'] as const) await room(type);
+  for (const type of ['smallStorage', 'reactor'] as const) await room(type);
   await called('Delete 2 rooms');
   const halls = base.filter((m) => m.type === 'corridor');
   for (const m of halls) {
@@ -208,7 +210,7 @@ try {
   await drawn(p);
 
   await twice('erase');
-  const rest = base.filter((m) => !['storage', 'reactor', 'corridor'].includes(m.type));
+  const rest = base.filter((m) => m !== bin && !['reactor', 'corridor'].includes(m.type));
   assert(await action(p, 'apply').isDisabled(), 'the rooms that are left do not hold together');
   assert(await action(p, 'erase').isDisabled(), 'nothing is chosen any more');
   await back(base, rest, 1);
@@ -236,7 +238,7 @@ try {
   await tap(p, 'fold');
   await everywhere('corridor', ['undo', 'redo', 'rotate', 'clearTool', 'place'], PAINTED);
   await twice('clearTool');
-  await room('storage');
+  await room('smallStorage');
   await tap(p, 'select');
   await room('reactor');
   await twice('select');
@@ -244,7 +246,7 @@ try {
   assert.equal((await sent()).length, orders, 'nothing is ordered before Apply');
 
   // Only Apply sends it, and it asks first.
-  await room('storage');
+  await room('smallStorage');
   await tap(p, 'erase');
   await tap(p, 'apply');
   await action(p, 'yes').waitFor();
@@ -253,7 +255,7 @@ try {
   await p.waitForFunction((n) => (window as unknown as { intentLog: unknown[] }).intentLog.length > n, orders);
   const order = (await sent())[orders] as unknown as { type: string; modules: { type: string }[] };
   assert.equal(order.type, 'refit');
-  assert.deepEqual(order.modules.map((m) => m.type), base.filter((m) => m.type !== 'storage').map((m) => m.type));
+  assert.deepEqual(order.modules.map((m) => m.type), base.filter((m) => m !== bin).map((m) => m.type));
   assert.deepEqual(wrong, []);
   assert.deepEqual(errors, []);
   console.log('PASS', engine.name());

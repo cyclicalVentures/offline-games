@@ -39,7 +39,7 @@ try {
   await snap('map');
   await key('center');
   assert(Math.abs((await size(p)) - start) < 1);
-  const bin = await p.evaluate(() => window.watchBelt.room('storage'));
+  const bin = await p.evaluate(() => window.watchBelt.room('smallStorage'));
   await p.touchscreen.tap(bin.x, bin.y);
   await action(p, 'filter').waitFor();
   await key('filter');

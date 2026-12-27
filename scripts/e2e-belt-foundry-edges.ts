@@ -24,7 +24,7 @@ async function stores(p: Page, name: string) {
   });
   await settle(p);
   await shot(p, name);
-  return p.evaluate((id) => window.watchBelt.picture(+id, ['storage', 'batteryRoom']), ids);
+  return p.evaluate((id) => window.watchBelt.picture(+id, ['smallStorage', 'batteryRoom']), ids);
 }
 try {
   for (const [width, height] of process.argv.includes('--small') ? [[667, 375]] : process.argv.includes('--large') ? [[956, 440]] : [[956, 440], [667, 375]]) {

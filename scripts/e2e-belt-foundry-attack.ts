@@ -91,7 +91,7 @@ async function attack(p: Page, name: (n: string) => string, width: number, heigh
   await tap(p, 'takeAim');
   await settle(p);
   const again = (await rival(p))!;
-  const other = again.rooms.find((r) => r.id !== goal.id && ['storage', 'command', 'quarters', 'reactor'].includes(r.type) && r.x > 80 && r.x < width - 80 && r.y > 80 && r.y < height - 90)!;
+  const other = again.rooms.find((r) => r.id !== goal.id && ['smallStorage', 'largeStorage', 'command', 'quarters', 'reactor'].includes(r.type) && r.x > 80 && r.x < width - 80 && r.y > 80 && r.y < height - 90)!;
   await p.touchscreen.tap(other.x, other.y);
   await p.waitForFunction((id) => window.watchBelt.ship!.route.some((w) => w.module === id), other.id, { timeout: 5000 });
   assert.deepEqual(await orders(p), [{ ship: again.id, module: other.id }]);

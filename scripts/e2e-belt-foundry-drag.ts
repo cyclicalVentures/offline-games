@@ -179,7 +179,7 @@ async function play(p: Page, name: string) {
   await same('the phone took the touch away');
 
   // A room that is already there: same id, no second bill, one step.
-  const at = slot(base, 'storage');
+  const at = slot(base, 'smallStorage');
   a = await grid(p, -2, 1);
   await f.down(a);
   await f.slide(await grid(p, -2, 3));
@@ -341,7 +341,7 @@ try {
           await action(p, 'slots').waitFor();
           await blueprint(p, name);
           await p.evaluate(
-            async (path) => ((await import(path)) as typeof import('../tests/belt-foundry-ui-damage')).saveDamage('storage', 40),
+            async (path) => ((await import(path)) as typeof import('../tests/belt-foundry-ui-damage')).saveDamage('smallStorage', 40),
             '/tests/belt-foundry-ui-damage.ts',
           );
           await p.close();
