@@ -1,10 +1,8 @@
 import { RECIPES, type Command, type OwnShipView } from '../../../shared';
 import { recipes } from '../factory';
 import { bills, type Program } from './program';
-import type { ColonySurvey } from './survey';
+import { PANTRY, type ColonySurvey } from './survey';
 
-/** Water aboard for every bed. A trip of some minutes takes that much, and it is cheap to make. */
-const WATER_EACH = 7;
 /** It does not begin again for a barrel or two. */
 const LOW = 0.6;
 
@@ -12,7 +10,7 @@ const LOW = 0.6;
 export function machines({ ship, id, stock, steps }: ColonySurvey, makes: Program): Command[] {
   const list = { steps: bills(steps, makes), stock, id };
   const beds = Object.values(ship.modules).filter((m) => m.type === 'cabin').length * 2;
-  const wants = beds * WATER_EACH;
+  const wants = beds * PANTRY.water;
   const fabs = Object.entries(ship.modules)
     .flatMap(([key, m]) => (m.fab ? [{ module: Number(key), fab: m.fab }] : []))
     .sort((a, b) => a.fab.tier - b.fab.tier || a.module - b.module);

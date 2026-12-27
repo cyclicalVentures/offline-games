@@ -43,7 +43,8 @@ export function decideColony(view: View, mind: ColonyMind, ends: number): Comman
   const s = colonySurvey(view, mind);
   if (!s) return [];
   const left = Math.max(0, (ends - view.tick) / 10);
-  const facts = read(view, mind, s.ship, s.stock, s.keeps, left);
+  if (!Object.keys(s.ship.ghosts).length) mind.colony.fits = view.tick;
+  const facts = read(view, mind, s.ship, s, left);
   const makes = program(facts);
 
   let off: Command[] | null = null;

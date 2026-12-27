@@ -79,6 +79,12 @@ export interface ColonyFacts extends Place {
   asks: Partial<Record<Good, Ladder>>;
   /** Cents for the next people who arrive, before health and happiness count. Falls with everybody who does. */
   fares: Ladder;
+  /**
+   * People that it wants more of every second and whom nobody else brings, and the cents by which it offers more for each of
+   * them. While nobody comes, fares go up.
+   */
+  grows: number;
+  climbs: number;
   /** Seconds until it takes people. Nobody is paid for before that. */
   opens: number;
   /** People who come aboard or go ashore in a second. */
@@ -104,9 +110,13 @@ export interface Facts {
   asks: Readonly<Record<Good, Ladder>>;
   promises: readonly Deal[];
   colony: ColonyFacts | null;
+  /** Whether it can get goods for the colony at the exchanges, as far as it knows. */
+  buys: boolean;
   party: Party;
   /** People who are left in a wreck, by its number. Whoever has a free bed can fetch them. */
   lost: readonly (Place & { id: number; party: Party })[];
-  /** What it is not to sell: parts for the next room, and steel for the guns. */
+  /** What it is not to sell: parts for the next room, what they are made of, and steel for the guns. */
   keeps: Stock;
+  /** Parts for the next rooms that it still has to make or buy. */
+  lacks: Stock;
 }

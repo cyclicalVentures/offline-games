@@ -1,6 +1,6 @@
-import { CELL, GOODS, MODULES, NEEDS, RECRUITS, distance, exchanges, freeAt, handlingOf, isProtected, wantedBy, type Good, type Handling, type ModuleDef, type OwnShipView, type PersonView, type Placed, type Stock, type StrangerView, type Tier, type View } from '../../../shared';
+import { CELL, GOODS, MODULES, NEEDS, RECRUITS, distance, exchanges, freeAt, handlingOf, isProtected, topSpeed, wantedBy, type Good, type Handling, type ModuleDef, type OwnShipView, type PersonView, type Placed, type Stock, type StrangerView, type Tier, type View } from '../../../shared';
 import type { Care, ColonyFacts, Craft, Deal, Facts, Ladder, Lode, Party } from './facts';
-import type { ColonyMind } from './mind';
+import { CARGO, type ColonyMind } from './mind';
 import { FRESH, NOBODY, joined } from './people';
 
 /** The only place where a colony rival reads the view of its seat for its plans. */
@@ -9,6 +9,8 @@ import { FRESH, NOBODY, joined } from './people';
 const DRILL = 1.5;
 /** Units a second for each bot that has nothing else to do. */
 const HANDS = 0.42;
+/** Energy a second that one bot brings from the reactors to whatever uses it. */
+const FETCH = 17;
 /** Cells of a rock it cannot see hold about this much altogether for each solid cell. */
 const GUESS = 1.8;
 /** Ships that lie at a station are this far from its middle. */
@@ -22,6 +24,12 @@ const WALKS = 0.4;
 /** How it thinks that people are who have been in a wreck, of whom it sees no more than that. */
 const HURT = 60;
 const SHAKEN = 30;
+/** It does not reckon with more than this for each person that the colony wants more of, as a share of its best fare. */
+const STEEP = 0.05;
+/** People that it looks at to see how much less the colony offers for each of them. */
+const FEW = 6;
+/** Seconds after which it can tell from those who have come how many others bring. */
+const TELLS = 300;
 /** What it expects to be paid for people as long as the colony has not said anything yet: cents, and for how many. */
 const GUESS_FARES: Ladder = [[11_000, 4], [9_500, 6], [8_000, 10]];
 
@@ -30,10 +38,13 @@ const defOf = (type: Placed['type']) => MODULES[type] as ModuleDef;
 export function craftOf(modules: readonly Placed[], load: number, slots: number, at: { x: number; y: number }, handling: Handling = flies(modules, load)): Craft {
   let bots = 0,
     posts = 0,
+    watch = 0,
     drills = 0,
     size = 0,
     makes = 0,
-    uses = 0;
+    base = 0,
+    thrust = 0,
+    digs = 0;
   const fabs: Tier[] = [];
   const care: Care = { beds: 0, air: 0, airWater: 0, seats: 0, stalls: 0, halls: 0 };
   let breath = 0;
@@ -50,22 +61,31 @@ export function craftOf(modules: readonly Placed[], load: number, slots: number,
     }
     bots += def.bots ?? 0;
     if (!def.weapon && !def.shield) posts += def.posts?.length ?? 0;
+    // Somebody is at the helm and at every reactor on the way. The others carry.
+    if (def.reactor || type === 'command') watch++;
     if (def.drill) drills += def.drill.rock < 6 ? 2 : 1;
     size += def.storage?.slots ?? 0;
     makes += def.reactor?.output ?? 0;
-    // Engines run on the way, and drills at the rock, never both.
-    if (def.energy) uses += def.thrust || def.drill ? def.energy.use / 2 : def.energy.use;
+    const use = def.energy?.use ?? 0;
+    if (def.thrust) thrust += use;
+    else if (def.drill) digs += use;
+    else base += use;
     if (def.fab) fabs.push(def.fab.tier);
   }
   // Generators only use energy for people who are there.
-  uses += care.air ? breath * Math.min(1, care.beds / care.air) : 0;
+  breath *= care.air ? Math.min(1, care.beds / care.air) : 0;
+  // Engines run on the way, and drills at the rock, never both.
+  const uses = base + breath + (thrust + digs) / 2;
   const power = uses ? Math.min(1, makes / uses) : 1;
+  // Engines get what is left after everything else.
+  const supply = Math.min(makes, Math.max(1, bots - watch) * FETCH);
+  const flight = thrust ? Math.max(WEAK, Math.min(1, (supply - base - breath) / thrust)) : 1;
   // Energy has to be carried as well, a packet at a time.
   const hands = Math.max(1, bots - posts - uses / 40);
   const carries = Math.max(0.5, Math.min(MOST.hands, hands * HANDS));
   return {
     ...at,
-    handling,
+    handling: flight < 1 ? throttled(handling, flight) : handling,
     load,
     slots,
     size,
@@ -75,6 +95,9 @@ export function craftOf(modules: readonly Placed[], load: number, slots: number,
     care,
   };
 }
+/** No ship is so short of energy that it does not get anywhere. */
+const WEAK = 0.1;
+const throttled = (h: Handling, share: number): Handling => ({ ...h, ahead: h.ahead * share, right: h.right * share, left: h.left * share, astern: h.astern * share, turn: h.turn * share, speed: topSpeed(h.ahead * share) });
 /** The most units a second that get through the airlock, and how many ships it remembers. */
 const MOST = { hands: 5, ships: 60 };
 /** How ships fly that it has thought about, by what they are made of. It thinks about the same few again and again. */
@@ -92,10 +115,11 @@ function flies(modules: readonly Placed[], load: number): Handling {
 }
 const standing = (ship: OwnShipView): Placed[] => Object.values(ship.modules).filter((m) => m.health >= 30 && m.on);
 
-export function read(view: View, mind: ColonyMind, ship: OwnShipView, stock: Stock, keeps: Stock, left: number): Facts {
+export function read(view: View, mind: ColonyMind, ship: OwnShipView, { stock, keeps, lacks }: Pick<Facts, 'keeps' | 'lacks'> & { stock: Stock }, left: number): Facts {
   const { me, map, market, tick } = view;
   const load = GOODS.reduce((n, g) => n + (ship.cargo.stock[g] ?? 0), 0);
-  const craft = craftOf(standing(ship), load, ship.cargo.slots - ship.cargo.used, ship, ship.handling.ahead ? ship.handling : undefined);
+  // Not how it flies at this moment, for its engines may just be waiting for energy.
+  const craft = craftOf(standing(ship), load, ship.cargo.slots - ship.cargo.used, ship);
   const book = (side: 'bids' | 'asks') => Object.fromEntries(GOODS.map((g) => [g, market[g][side].map(([price, qty]) => [price, qty] as const)])) as unknown as Record<Good, Ladder>;
   const racing = Object.values(view.corps).filter((c) => !c.conceded).length || 1;
   const deals = Object.values(view.news).flatMap((n): Deal[] =>
@@ -118,9 +142,11 @@ export function read(view: View, mind: ColonyMind, ship: OwnShipView, stock: Sto
     asks: book('asks'),
     promises: deals,
     colony: colonyOf(view),
+    buys: (mind.colony.later[CARGO] ?? 0) <= tick,
     party: partyOf(Object.values(view.colony?.people ?? {}).filter((p) => p.berth?.ship === mind.ship && (p.state === 'aboard' || p.state === 'boarding'))),
     lost: lostIn(view, mind, ship),
     keeps,
+    lacks,
   };
 }
 
@@ -129,13 +155,30 @@ const COMES = (RECRUITS.size[0] + RECRUITS.size[1]) / 2 / RECRUITS.every;
 /** The first minute at which the colony wants anybody. */
 const OPENS = Array.from({ length: 60 }, (_, minute) => minute).find((minute) => wantedBy((minute + 0.1) * 600) > 0)! * 600;
 
+/** People that the colony wants more of in a second, from that minute on. */
+const GROWS = (wantedBy(OPENS + 600) - wantedBy(OPENS)) / 60;
+
+/** What the colony offers less for each person who comes. By as much it goes up for each one that it wants more of. */
+function climb(fares: Ladder): number {
+  if (!fares.length) return 0;
+  const [[best]] = fares;
+  let before = 0;
+  for (const [price, qty] of fares) {
+    if (before >= FEW) return Math.min(best * STEEP, (best - price) / before);
+    before += qty;
+  }
+  return 0;
+}
 function colonyOf(view: View): ColonyFacts | null {
   if (!view.colony) return null;
   const { station, town } = view.colony;
   const { x, y } = view.map.stations[station];
   const { bids, asks, fares } = town.quotes;
   const opens = Math.max(0, (OPENS - view.tick) / 10);
-  return { x, y, reach: BESIDE, bids, asks, fares: fares.length || !opens ? fares : GUESS_FARES, opens, walks: WALKS };
+  const pays = fares.length || !opens ? fares : GUESS_FARES;
+  const others = Object.entries(town.brought).reduce((n, [seat, k]) => n + (Number(seat) === view.seat ? 0 : k), 0);
+  const grows = Math.max(0, GROWS - others / Math.max(TELLS, (view.tick - OPENS) / 10));
+  return { x, y, reach: BESIDE, bids, asks, fares: pays, climbs: climb(pays), grows, opens, walks: WALKS };
 }
 /** Some people as one group. */
 function partyOf(all: readonly PersonView[]): Party {

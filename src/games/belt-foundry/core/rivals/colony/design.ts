@@ -30,25 +30,22 @@ export const OPTIONS: readonly Option[] = [
   option('second fabricator', ['first fabricator'], [...LOW, put('fab1', -2, 3)]),
   option('fabricator II', [], [...LOW, ...down(0, 5, 6), put('fab2', -3, 5)]),
   option('an engine', [], [...BACK_UP.slice(2), put('mediumThruster', -8, -4, 2), put('reactor', -4, -4)]),
-  option('second engine', ['an engine'], [...BACK_DOWN, put('mediumThruster', -8, 3, 2), put('reactor', -7, 5)]),
+  option('second engine', ['an engine', 'more bunks'], [...BACK_DOWN, put('mediumThruster', -8, 3, 2), put('reactor', -7, 5)]),
   option('more bunks', [], [...BACK_UP, put('quarters', -4, -6)]),
+  option('third crew', ['more bunks'], [...deck(-5, -2), put('quarters', -4, -9)]),
   option('second drill', ['more bunks'], [...LOW, ...down(0, 5, 6), put('drill', 1, 5)]),
   option('big hold', ['more storage'], [...LOW, ...down(0, 5, 8), put('largeStorage', 1, 7)]),
-  // Four beds with air for four, one counter and one bathroom.
+  // Four beds with air for four, one counter and one bathroom. With only one crew nobody has the time to bring the engines
+  // their energy, and then a trip takes twice as long.
   option(
     'cabins',
-    ['an engine'],
+    ['an engine', 'more bunks'],
     [...UP, put('beam', 2, -2), put('cafeteria', -2, -4), put('bathroom', -1, -5), ...deck(2, 5), put('cabin', 2, -6), put('cabin', 4, -6), put('oxygen', 2, -9), put('oxygen', 4, -9)],
     [put('beam', 1, -2)],
   ),
-  option('more cabins', ['cabins'], [...deck(6, 9), put('cabin', 6, -6), put('cabin', 8, -6), put('oxygen', 6, -9), put('oxygen', 8, -9), put('bathroom', -1, -6)]),
-  option('a liner', ['more cabins', 'second engine'], [
-    ...down(1, -9, -8),
-    ...deck(10, 13),
-    ...[put('cabin', 10, -6), put('cabin', 12, -6), put('cabin', 10, -9), put('cabin', 12, -9)],
-    put('bigOxygen', -2, -9),
-    put('bathroom', -1, -7),
-  ]),
+  // The air of every four people takes the energy of half a reactor, and somebody has to bring that too.
+  option('more cabins', ['cabins'], [...deck(6, 9), put('cabin', 6, -6), put('cabin', 8, -6), put('oxygen', 6, -9), put('oxygen', 8, -9), put('bathroom', -1, -6), ...deck(-1, 0), put('reactor', -1, -9)]),
+  option('a liner', ['more cabins', 'second engine', 'third crew'], [...deck(10, 13), put('cabin', 10, -6), put('cabin', 12, -6), put('oxygen', 10, -9), put('oxygen', 12, -9)]),
   option('rec hall', ['more cabins'], [...LOW, ...down(0, 5, 9), put('recHall', 1, 9)]),
   option('a gun', [], [...UP.slice(4), put('beam', 2, -2), put('cannon', 2, -3)], [put('beam', 1, -2)]),
   option('a shield', ['a gun'], [...UP.slice(3), put('shield', 2, -4)]),
@@ -107,7 +104,7 @@ export const CHOICES: readonly (readonly string[])[] = [
   ...OPTIONS.map((o) => [o.name]),
   ['cabins', 'second engine'],
   ['more cabins', 'second engine'],
-  ['more cabins', 'second engine', 'more storage'],
+  ['more cabins', 'second engine', 'third crew'],
   ['more storage', 'second engine'],
   ['first fabricator', 'more storage'],
 ];
