@@ -91,13 +91,33 @@ export function needs(stock: Stock) {
  * parts. Open buys and unarrived freight are outside free stock. Never deduct
  * depot.incoming again from materials (it reserves capacity, including transfers). */
 export function onOrder(v: View) {
-  const orders: Stock = {};
+  const orders: Stock = {}, sales: Stock = {};
   for (const o of Object.values(v.me.orders))
-    if (o.side === 'buy' && (o.state === 'open' || o.state === 'waiting'))
-      addStock(orders, { [o.good]: o.qty - o.filled });
+    if (o.state === 'open' || o.state === 'waiting')
+      addStock(o.side === 'buy' ? orders : sales, { [o.good]: o.qty - o.filled });
+  const incoming: Stock = {};
   for (const f of Object.values(v.me.freight ?? {}))
-    if (!f.ready) addStock(orders, { [f.good]: f.qty });
-  return orders;
+    if (!f.ready) addStock(incoming, { [f.good]: f.qty });
+  // Manual depot transfers reserve existing parts. On the final pickup load
+  // the bot holds them as owned again. Ship-to-ship moves stay owned throughout.
+  const reserved: Stock = {};
+  for (const t of Object.values(v.me.transfers ?? {})) {
+    if (t.sale) {
+      addStock(sales, { [t.sale.good]: t.sale.qty });
+      continue;
+    }
+    if (t.deal || (t.to !== 'depot' && (t.from !== 'depot' || !units(t.left)))) continue;
+    addStock(reserved, t.left);
+    addStock(reserved, t.carried);
+  }
+  // Legacy transfers can already be in owned. Never count the same physical
+  // unit again, or count paid freight and staged sales as extra depot stock.
+  const total = v.me.liquidation?.total;
+  if (total) for (const g of stockKinds(reserved)) {
+    const held = (total[g] ?? 0) - (v.me.owned[g] ?? 0) - (sales[g] ?? 0) - (incoming[g] ?? 0);
+    if (held > 0) addStock(incoming, { [g]: Math.min(held, reserved[g]!) });
+  }
+  return addStock(orders, incoming);
 }
 
 export interface Selection {

@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { problems, tallyProblems } from '../../src/games/belt-foundry/core/audit';
+import { runCrew } from '../../src/games/belt-foundry/core/crew';
 import { newMatch } from '../../src/games/belt-foundry/core/match';
 import { perform } from '../../src/games/belt-foundry/core/orders';
 import { viewFor } from '../../src/games/belt-foundry/core/seat';
+import { countPosts } from '../../src/games/belt-foundry/core/staff';
 import type { Command, GameMode, Good, Receipt, View } from '../../src/games/belt-foundry/shared';
 import { Plan, intended } from '../../src/games/belt-foundry/ui/plan';
 import { onOrder } from '../../src/games/belt-foundry/ui/parts';
 import { checkoutPanel, orderFor, purchase, purchaseButton, review, shortages, type Checkout } from '../../src/games/belt-foundry/ui/procurement';
 import { endow } from './settled';
+import { park } from './colony/people-ships';
 
 function setup(mode: GameMode) {
   const state = newMatch({ match: 'parts', mode, seed: 7, players: ['A', 'B'].map(name => ({ name, human: true })) });
@@ -136,6 +139,52 @@ describe.each(['warp', 'colony'] as const)('%s builder purchases', mode => {
     expect(attempted).toBe(1);
     expect(basket.stopped).toBeTruthy();
     expect(basket.results).toEqual({});
+    audit();
+  });
+
+  it('does not rebuy a reserved depot pickup or unload, including cancellation and the last bot load', async () => {
+    const { state, ship, view, submit, market, cart, audit } = setup(mode);
+    park(state, state.hulls[0], 0);
+    endow(state, 0, 'motor', 4);
+    market('motor', 6, 100);
+    const check = (need = 2) => {
+      const line = cart().rows.find(r => r.good === 'motor');
+      expect(line).toMatchObject({ need, filled: need });
+    };
+    const until = (carrying: boolean) => {
+      for (let i = 0; i < 600; i++) {
+        state.tick++;
+        countPosts(state);
+        runCrew(state);
+        if (carrying ? state.corps[0].bots.some(b => b.n && b.job?.transfer) : !state.corps[0].transfers.length) return;
+      }
+      throw Error('Transfer did not progress');
+    };
+    check();
+    const pickup = { type: 'pickup', ship, station: 0, good: 'motor', qty: 4 } as const;
+    expect((await submit(pickup)).ok).toBe(true);
+    expect(view().me.owned.motor).toBeUndefined();
+    check();
+    expect((await submit({ type: 'cancelTransfer', transfer: 1 })).ok).toBe(true);
+    check();
+    expect((await submit(pickup)).ok).toBe(true);
+    check();
+    until(true);
+    check();
+    until(false);
+    check();
+    expect((await submit({ type: 'unload', station: 0, loads: [{ ship, goods: { motor: 4 } }] })).ok).toBe(true);
+    check();
+    until(true);
+    check();
+    until(false);
+    check();
+    // Earlier saves can carry an ordinary transfer already included in owned.
+    expect((await submit({ type: 'transfer', from: 'depot', to: ship, goods: { motor: 4 } })).ok).toBe(true);
+    check();
+    until(false);
+    expect((await submit({ type: 'sellCargo', ship, good: 'motor', station: 0, qty: 4, aboard: 4, limit: 500, stop: null })).ok).toBe(true);
+    check(6);
     audit();
   });
 
