@@ -2,7 +2,7 @@ import { box, disc, line, poly, mint, ink, frost, brass, coral, type Pen } from 
 import { ice, ivory, gold, pale, shadow, slate } from '../../metal';
 import { cargo } from './cargo';
 import { lockers } from './habitat';
-import { fans } from './rooms';
+import { fans, floorMeters, queueLamps } from './rooms';
 import type { ColonyRoom, RoomArt } from './manifest';
 
 const waterBlue = '#37beff';
@@ -87,10 +87,10 @@ export function drawLift(c: Pen, room: RoomArt, tick: number, level = 0) {
   const moving = !!lift && lift.until > tick;
   for (let i = 0; i < 5; i++) {
     const y = 131 - i * 25;
-    // A tiny side elevation shows which of the other floors hold goods.
+    // One gauge per floor, from ground to top. Each has eight slots.
     let used = 0;
     if (stacks) for (let j = 0; j < 8; j++) if (stacks[i * 8 + j]?.[1]) used++;
-    box(c, 216, y - 3, used * 2, 9, mint);
+    if (used) box(c, floorMeters[i], 54 - used * 3, 12, used * 3, mint, 1);
     box(c, 366, y - 4, 11, 10, i === level ? gold : '#465870', 2);
   }
   // Keep the deck under LIFT_SPOTS[0]. Movement is the travel of the
@@ -106,7 +106,10 @@ export function drawLift(c: Pen, room: RoomArt, tick: number, level = 0) {
     line(c, ice, 5, x - 10, 102, x, 91, x + 10, 102);
     line(c, ice, 5, x - 10, 112, x, 101, x + 10, 112);
   }
-  for (let i = 0; i < Math.min(4, lift?.waiting ?? 0); i++) disc(c, 230 - 60 * i, 100, 7, brass);
+  for (let i = 0; i < Math.min(queueLamps.length, lift?.waiting ?? 0); i++) {
+    const [x, y] = queueLamps[i];
+    disc(c, x, y, 6, brass);
+  }
 }
 
 export function drawColonyDetails(c: Pen, type: ColonyRoom, s: number, tick: number, room: RoomArt, turn = 0) {
