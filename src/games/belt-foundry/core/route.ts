@@ -61,6 +61,7 @@ export function wayAround(
   rounds: readonly Round[],
   edge: number,
   before: readonly Cell[] = [],
+  broad = false,
 ): Cell[] | null {
   const solid = rounds.map(({ x, y, r }) => ({
     x,
@@ -85,6 +86,25 @@ export function wayAround(
       if (firstHit(old, solid)) continue;
       if (lengthOf(old) < lengthOf(way) * 1.3) return old.slice(1);
       break;
+    }
+  }
+  if (broad && way.length > 2) {
+    // At cruising speed several close bends may be impossible even though
+    // each straight section clears the rocks. Look for a single shallow bend
+    // just outside the cluster. Keep the ordinary route in a narrow channel.
+    const dx = goal.x - start.x, dy = goal.y - start.y;
+    const far = Math.sqrt(dx * dx + dy * dy);
+    const first = distance(start.x, start.y, way[1].x, way[1].y);
+    const last = distance(goal.x, goal.y, way.at(-2)!.x, way.at(-2)!.y);
+    const along = Math.min(far / 2, far - Math.max(first, last) + 100 * CELL);
+    const clear = solid.map((o) => ({ ...o, r: Math.min(o.r + 5 * CELL, distance(o.x, o.y, start.x, start.y) - 1, distance(o.x, o.y, goal.x, goal.y) - 1) }));
+    const here = first < last ? along : far - along;
+    for (let i = 1; i <= 12; i++) {
+      for (const side of [1, -1]) {
+        const cross = side * i * 0.02 * along;
+        const bend = { x: start.x + (dx * here - dy * cross) / far, y: start.y + (dy * here + dx * cross) / far };
+        if (distance(bend.x, bend.y, 0, 0) <= edge && !firstHit([start, bend, goal], clear)) return [bend, goal];
+      }
     }
   }
   return way.slice(1);

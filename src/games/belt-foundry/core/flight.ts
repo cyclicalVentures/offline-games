@@ -1,5 +1,6 @@
 import {
   ALL_ROUND,
+  BOT_RANGE,
   CELL,
   DRAG,
   SPIN_DRAG,
@@ -89,6 +90,9 @@ interface Act {
 /** How far out the weight of a ship lies, in cells. Turning times this compares with pushing. */
 const armOf = ({ inertia, mass }: Handling) => Math.sqrt(inertia / mass);
 
+/** What fraction of a full tick can the module still pay for? */
+const powerLeft = (p: Part) => clamp(((p.energy - p.drain) * TICK_RATE) / defOf(p).energy!.use, 0, 1);
+
 function actsOf(hull: Hull, handling: Handling, state?: State): Act[] {
   const { mass, inertia, centre } = handling;
   const arm = armOf(handling);
@@ -97,7 +101,7 @@ function actsOf(hull: Hull, handling: Handling, state?: State): Act[] {
   // The flywheels come first, because they turn the ship without moving it.
   let gyro = 0;
   // The command's normal power draw (runIndustry) covers its wheels only while staffed.
-  for (const c of commands) if (state ? operating(state, c) : running(c)) gyro += defOf(c).gyro ?? 0;
+  for (const c of commands) if (state ? operating(state, c) : running(c)) gyro += (defOf(c).gyro ?? 0) * (state ? powerLeft(c) : 1);
   if (gyro) acts.push({ part: null, x: 0, y: 0, t: (gyro * arm) / inertia, low: -1 });
   for (const part of thrusters) {
     if (!running(part)) continue;
@@ -240,6 +244,7 @@ interface Wish {
   ax: number;
   ay: number;
   heading: number;
+  turn?: number;
 }
 
 function steer(state: State, hull: Hull, thrusters: Part[]) {
@@ -251,7 +256,7 @@ function steer(state: State, hull: Hull, thrusters: Part[]) {
     return;
   }
   const clean = cleanOf(hull, handling);
-  const { turn } = handling;
+  const turn = wish?.turn ?? handling.turn;
   const twist = clamp(turnFor(hull, wish?.heading ?? hull.heading, turn), -turn, turn);
   const { x, y } = within(hull, clean, wish?.ax ?? 0, wish?.ay ?? 0);
   drive(state, hull, thrusters, handling, x, y, twist);
@@ -396,7 +401,7 @@ function drive(
     .map((a) => {
       // One last unit in a large engine cannot pay for a full tick at 280 E/s.
       const p = a.part;
-      const high = p ? clamp(((p.energy - p.drain) * TICK_RATE) / defOf(p).energy!.use, 0, 1) : 1;
+      const high = p ? powerLeft(p) : 1;
       return { ...a, high, u: p ? clamp(p.push, 0, high) : 0 };
     });
   // Includes unpowered, opposing and previously saved sideways pushes.
@@ -553,6 +558,31 @@ function follow(state: State, hull: Hull, point: Waypoint, handling: Handling): 
   // The goal may have moved a little since.
   const way = [...point.way.slice(0, -1), goal];
   const most = dodging(state, hull, now, way[0], goal, handling);
+  const crossing = point.kind === 'depot' && !point.tight && far > 5 * ABOUT;
+  if (crossing && !point.course?.braking) {
+    const steady = cruise(hull, handling, now, way, far, speed);
+    if (steady) {
+      delete point.course;
+      return steady;
+    }
+  }
+  // A shallow last bend can fall inside the braking distance. When the
+  // ship will already coast past it before turning broadside, start the
+  // flip now. Correct the cross-track error as the engines swing through.
+  if (crossing && way.length > 1 && speed > NIMBLE) {
+    const { ways } = cleanOf(hull, handling);
+    const [main] = ways;
+    const bend = way[way.length - 2];
+    const turn = turnTime(TURN / 2, handling.turn);
+    if (
+      ways.length === 1 && main.push && speed > topSpeed(main.push) / 2 &&
+      distance(bend.x, bend.y, now.x, now.y) < glide(speed, turn * 0.4).far &&
+      (goal.x - now.x) * hull.vx + (goal.y - now.y) * hull.vy > 0.97 * far * speed
+    ) {
+      if (!point.course?.braking) point.course = { x: goal.x, y: goal.y, vx: Math.round(hull.vx), vy: Math.round(hull.vy), to: wrapHeading(hull.heading), go: main.off, end: main.off, braking: true };
+      return fly(state, hull, handling, point, goal, { x: goal.x - now.x, y: goal.y - now.y, after: heading, on: null, most: Infinity, near });
+    }
+  }
   // Points that lie on one line are flown as one way, so that it can turn for its brake before the last of them.
   const past = way.length > 1 || last ? 0 : inLine(state, hull, now);
   const to = hull.route[past];
@@ -562,6 +592,51 @@ function follow(state: State, hull: Hull, point: Waypoint, handling: Handling): 
   const leg = distance(here.x, here.y, after.x, after.y);
   const on = leg < CELL ? { x: 0, y: 0, far: 0, speed: CELL } : { x: (after.x - here.x) / leg, y: (after.y - here.y) / leg, far: leg, speed: Math.max(CELL / 2, bendsAhead(hull, now, past ? [here] : way, past, handling)) };
   return fly(state, hull, handling, to, here, { ...aim, on });
+}
+
+/**
+ * On a long straight leg drag balances the engines. Pointing at the difference
+ * between actual and top speed then amplifies even a tiny transverse drift.
+ * Keep thrust along the track and trim just the component across it. Leave
+ * tight passages, sharp bends and the entire stopping distance to the pilot.
+ */
+function cruise(hull: Hull, handling: Handling, now: Cell, way: Cell[], far: number, speed: number): Wish | null {
+  const [main] = cleanOf(hull, handling).ways;
+  if (main.push < 1 || !handling.turn) return null;
+  const top = topSpeed(main.push);
+  const about = turnTime(TURN / 2, handling.turn);
+  const stop = flipDown(top, 0, main.push * CARE, about);
+  if (speed > SLOW && far <= flipDown(speed, 0, main.push * CARE, about + 0.3).far + speed / TICK_RATE) return null;
+  if (far < stop.far + top * 2 && speed < top * 0.6) return null;
+  const dx = way[0].x - now.x, dy = way[0].y - now.y;
+  const leg = Math.sqrt(dx * dx + dy * dy);
+  if (!leg) return null;
+  const ux = dx / leg, uy = dy / leg;
+  for (let i = 1; i < way.length; i++) {
+    const x = way[i].x - now.x, y = way[i].y - now.y;
+    if (x * ux + y * uy < 0.94 * Math.sqrt(x * x + y * y)) return null;
+  }
+  const across = hull.vy * ux - hull.vx * uy;
+  const correction = clamp(-across / (about / 5), -main.push / 2, main.push / 2);
+  const ax = ux * main.push - uy * correction, ay = uy * main.push + ux * correction;
+  const heading = wrapHeading(headingTo(ax, ay) - main.off);
+  const angle = Math.abs(turnBetween(hull.heading, heading));
+  // Pairs of widely separated engines can finish the turn on the first
+  // burn. Only count torque available in BOTH directions. The allocator
+  // still has to deliver every bit of it by throttling a real engine.
+  let left = 0, right = 0, have = 0, use = 0;
+  for (const a of actsOf(hull, handling)) {
+    if (!a.part || a.x * cosine(main.off) + a.y * sine(main.off) <= 0) continue;
+    have += a.part.energy;
+    use += defOf(a.part).energy!.use;
+    if (a.t < 0) left -= a.t * powerLeft(a.part);
+    else right += a.t * powerLeft(a.part);
+  }
+  const turn = handling.turn + (0.6 * Math.min(left, right) * TURN) / (2 * PI * armOf(handling));
+  // Ease back when the bots are falling behind. With a few seconds in
+  // reserve both sides can keep steering between energy deliveries.
+  const throttle = clamp(0.55 + (have / Math.max(1, use)) * 0.12, 0.55, 1);
+  return angle > LINED ? { heading, turn, ax: 0, ay: 0 } : { heading, turn, ax: ax * throttle, ay: ay * throttle };
 }
 /** How many of the next points of its route it passes when it flies straight to the one after them, with nothing in between. */
 function inLine(state: State, hull: Hull, now: Cell): number {
@@ -821,7 +896,7 @@ function turnSpeed(far: number, seconds: number, half: number): number {
  * What it does when it leaves its speed as it is until it has to brake: it turns for that and waits. Then it brakes along the line
  * that it came by, `line`, and steers with that push: what goes beside the line has to be gone well before the rest.
  */
-function brakeLate(hull: Hull, rate: number, aim: Aim, back: Way, main: Way, flip: number, line: Cell = { x: hull.vx, y: hull.vy }): Course {
+function brakeLate(hull: Hull, rate: number, aim: Aim, back: Way, main: Way, flip: number, line: Cell = { x: hull.vx, y: hull.vy }, depot = false): Course {
   const { vx, vy } = hull;
   const long = Math.max(1, Math.sqrt(line.x * line.x + line.y * line.y)),
     ux = line.x / long,
@@ -852,13 +927,27 @@ function brakeLate(hull: Hull, rate: number, aim: Aim, back: Way, main: Way, fli
   const course = { seconds: wait + stop.seconds + turnAfter(end, aim.after, rate) + again, x: 0, y: 0, heading: end, push: false, wait, way: main, back };
   if (along > 0 && along - slowDown(speed, 0, push).far > speed * 0.1) {
     // On its way round, its nose passes a side. A short push there takes away what would lead it past its goal.
-    const more = beside / Math.max(1, floats) - aside;
+    const cross = beside - aside * along / speed;
+    const more = depot ? cross * speed / along : beside / Math.max(1, floats) - aside;
     const side = wrapHeading(headingTo(more > 0 ? -uy : uy, more > 0 ? ux : -ux) - main.off);
     const there = turnBetween(hull.heading, side),
       on = turnBetween(side, end);
-    if (wide > aim.near * 0.3 && Math.abs(there) < TURN * 0.3 && Math.abs(there + on) < TURN * 0.56) {
-      const push = Math.abs(there) < STRAIGHT * 2;
-      if (push || there > 0 === on > 0) Object.assign(course, { push, x: push ? -uy * more : 0, y: push ? ux * more : 0, heading: wrapHeading(side + on / 2) });
+    const correct = depot ? !steers && Math.abs(cross) > aim.near * 0.3 : wide > aim.near * 0.3;
+    if (correct && Math.abs(there) < TURN * 0.3 && Math.abs(there + on) < TURN * 0.56) {
+      const push = Math.abs(there) < STRAIGHT * (depot ? 4 : 2);
+      if (push || there > 0 === on > 0) {
+        course.heading = wrapHeading(side + on / 2);
+        if (!push) return course;
+        if (!depot) return { ...course, push, x: -uy * more, y: ux * more };
+        // Align the velocity with the remaining distance. The jets point a
+        // little ahead of or behind the beam while the hull is still turning.
+        const nose = hull.heading + main.off;
+        const x = cosine(nose), y = sine(nose);
+        const across = aim.x * y - aim.y * x;
+        if (Math.abs(across) < 1) return course;
+        const change = (aim.y * vx - aim.x * vy) / across;
+        if (change > 0) return { ...course, push, x: x * change * MOMENT * TICK_RATE, y: y * change * MOMENT * TICK_RATE };
+      }
     }
     return course;
   }
@@ -943,7 +1032,7 @@ function fly(state: State, hull: Hull, handling: Handling, point: Waypoint, goal
   const time = (c: Course) => c.seconds;
   // A ship that can brake the way it lies has no need to turn right round.
   const flip = ways.some((w) => Math.abs(turnBetween(main.off, w.off)) > TURN * 0.45) ? 0 : turnTime(TURN / 2, turn);
-  const ending = (back: Way, begun: boolean) => (on ? bendLate(hull, turn, aim, on, back, main, begun) : brakeLate(hull, turn, aim, back, main, flip, begun ? { x: point.course!.vx, y: point.course!.vy } : undefined));
+  const ending = (back: Way, begun: boolean) => (on ? bendLate(hull, turn, aim, on, back, main, begun) : brakeLate(hull, turn, aim, back, main, flip, begun ? { x: point.course!.vx, y: point.course!.vy } : undefined, point.kind === 'depot'));
   const setOuts = () => soonest(ways.flatMap((way) => brakes.map((back) => setOut(hull, turn, aim, way, back, brakes))), time);
   if (point.free && !on) {
     // Nobody asked how it should lie there. So it lies as it comes to rest, and does not turn back for nothing.
@@ -955,7 +1044,7 @@ function fly(state: State, hull: Hull, handling: Handling, point: Waypoint, goal
   }
 
   let { course } = point;
-  if (course && (distance(goal.x, goal.y, course.x, course.y) > CELL + far * 0.05 || distance(course.vx, course.vy, 0, 0) > aim.most * 1.2)) course = undefined;
+  if (course && (distance(goal.x, goal.y, course.x, course.y) > CELL + far * 0.05 || ((!course.braking || point.kind !== 'depot') && distance(course.vx, course.vy, 0, 0) > aim.most * 1.2))) course = undefined;
   const back = course && brakes.find((w) => w.off === course!.end);
   if (!back) course = undefined;
   let last: Course | null = null,
@@ -1113,7 +1202,7 @@ function findWay(state: State, hull: Hull, point: Waypoint, now: Cell, goal: Cel
   const { quasar } = state.world;
   const round = quasar && { x: quasar.x, y: quasar.y, r: quasar.reach + planOf(hull).radius };
   const avoid = round && [now, goal].every((p) => distance(p.x, p.y, round.x, round.y) > round.r) ? [round] : [];
-  const find = (margin: number, before?: Cell[]) => wayAround(now, goal, [...solids(state, hull, margin), ...avoid], state.world.reach ?? state.world.radius, before);
+  const find = (margin: number, before?: Cell[]) => wayAround(now, goal, [...solids(state, hull, margin), ...avoid], state.world.reach ?? state.world.radius, before, point.kind === 'depot' && distance(now.x, now.y, goal.x, goal.y) > 1000 * CELL);
   const long = (way: Cell[]) => lengthOf([now, ...way]);
   const wide = find(MARGINS[0], point.tight ? undefined : point.way);
   let way = wide;
@@ -1247,6 +1336,10 @@ export function depotSpot(state: State, hull: Hull, from: Cell, station: number 
   const far = depot.radius + r + 8 * CELL;
   const first = headingTo(from.x - depot.x, from.y - depot.y);
   const step = Math.round((TURN * (r + 4 * CELL)) / (PI * far));
+  const { ways } = cleanOf(hull, handlingNow(hull));
+  // A ship that flips for braking can finish the turn facing its way home.
+  // Only use that pose if even the far edge is within an airlock crossing.
+  const flip = distance(from.x, from.y, depot.x, depot.y) > 5 * ABOUT && ways.length === 1 && ways[0].push > 0 && far + r + CELL < depot.radius + BOT_RANGE;
   for (let i = 0; i < 40; i++) {
     const angle = wrapHeading(first + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * step);
     const x = Math.round(depot.x + cosine(angle) * far),
@@ -1259,8 +1352,7 @@ export function depotSpot(state: State, hull: Hull, from: Cell, station: number 
       const room = r + planOf(h).radius + 2 * CELL;
       return distance(h.x, h.y, x, y) < room || (plan && distance(plan.x, plan.y, x, y) < room);
     });
-    // It comes to rest broadside, ready to leave either way.
-    if (!taken) return { x, y, heading: wrapHeading(angle + TURN / 4) };
+    if (!taken) return { x, y, heading: wrapHeading(flip ? first - ways[0].off : angle + TURN / 4) };
   }
   return { x: Math.round(depot.x + cosine(first) * far * 1.6), y: Math.round(depot.y + sine(first) * far * 1.6), heading: first };
 }
