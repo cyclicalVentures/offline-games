@@ -77,7 +77,7 @@ const more = (supply: Supply, what: string) =>
         : `There is none on this ship.`;
 
 /** A short label for the icon, and one or two plain sentences for the panel. */
-export function explain(b: Blocker): { label: string; detail: string } {
+export function explain(b: Blocker, incoming = 0): { label: string; detail: string } {
   switch (b.code) {
     case 'damaged':
       return {
@@ -109,9 +109,14 @@ export function explain(b: Blocker): { label: string; detail: string } {
       };
     case 'noMaterial': {
       const name = GOOD_INFO[b.good].name.toLowerCase();
+      const due = Math.max(0, b.need - b.have);
+      const coming = Math.min(due, incoming);
+      const left = due - coming;
       return {
-        label: `No ${name}`,
-        detail: `${b.have} ${name} loaded, ${b.need} needed. ${more(b.supply, 'some')}`,
+        label: left ? (b.have ? `Low on ${name}` : `No ${name}`) : `Waiting for ${name}`,
+        detail: `${b.have} ${name} loaded of ${b.need}.` +
+          (coming ? ` ${coming} on the way.` : '') +
+          (left ? ` ${left} still needed.` + (coming ? '' : ' ' + more(b.supply, 'some')) : ''),
       };
     }
     case 'outputFull':

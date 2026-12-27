@@ -15,6 +15,8 @@ import {
   boxOf,
   REASONS,
   materials,
+  ghostBill,
+  repairBill,
   type GameMode,
   type Pose,
   type ModuleType,
@@ -54,7 +56,7 @@ import { brass, coral, box, line, mint, frost, lettering, deckFont } from './atl
 import { button, icon, tool, esc } from './icons';
 import { contents, moduleText, shortName } from './presentation';
 import { paint } from './dom';
-import { bill, budget, lacking, launchBill, launchNeeds, launchOf, needs, shortOf, type Funds, type Launch } from './parts';
+import { bill, budget, deliveries, shares, spend, lacking, launchBill, launchNeeds, launchOf, needs, shortOf, type Funds, type Launch } from './parts';
 import { DRAFT, readDesign, sameRooms, type Design } from './designs';
 import { coverageOn, drawCoverage } from './coverage';
 import { drawPaths, pathsKey, pathsOn } from './paths';
@@ -548,10 +550,20 @@ export class Editor {
     const t = nowadays(type);
     if (isBuildableIn(this.mode ?? 'warp', t)) return button('use:' + t, 'Choose ' + MODULES[t].name, 'plus', 'go');
   }
-  panel(t?: ModuleType) {
+  panel(t?: ModuleType, selected = false) {
     const { view, plan } = this;
     const { project } = view ?? HOME;
     const data = t ? bomOf(t, project) : plan.cost(view ?? HOME);
+    const selectedRoom = selected && this.kind === 'refit' ? this.current : undefined;
+    if (t && view && selectedRoom?.id !== undefined) {
+      const g = this.ship?.ghosts[selectedRoom.id];
+      const m = this.ship?.modules[selectedRoom.id];
+      if (g) return facts(t, true, this.mode) + deliveries([g]) + bill(view, this.id, ghostBill(g), shares([g.supply]));
+      if (m) return facts(t, true, this.mode) + (m.lacks ? deliveries([], [m.repairing ?? {}]) + bill(view, this.id, repairBill(m), shares([m.repairSupply])) : '<p>Already installed.</p>');
+    }
+    const purse = view && budget(view, this.id, plan);
+    const included = selected && this.current && this.pieces.includes(this.current);
+    const funds = purse && (t ? included ? spend(purse.spare, {}, data) : purse.spare : purse.funds);
     const d = validate(this.pieces, this.kind, this.plan.original).report;
     const has = capacityOf(this.pieces, this.making(this.pieces));
     const { move, remove } = plan.change;
@@ -568,7 +580,9 @@ export class Editor {
     return (
       (t ? facts(t, true, this.mode) : about) +
       (view
-        ? bill(view, this.id, data, budget(view, this.id, plan)[t ? 'spare' : 'funds']) +
+        ? bill(view, this.id, data, funds) +
+          (!t && this.ship ? deliveries(plan.pieces.flatMap((p) => p.id !== undefined && this.ship!.ghosts[p.id] ? [this.ship!.ghosts[p.id]] : [])) : '') +
+          (!t && plan.touched ? '<p>Apply once to commit this draft. Bots finish connected rooms as supplies arrive.</p>' : '') +
           (t && plan.change.add.length ? '<p>The rooms you already put on the grid are taken off first.</p>' : '')
         : needs(data)) +
       varies +

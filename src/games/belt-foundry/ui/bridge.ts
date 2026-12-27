@@ -110,6 +110,7 @@ export class Bridge {
   /** On a narrow phone: one resource instead of the list. */
   private opened = false;
   private info?: ModuleType;
+  private selectedInfo = false;
   private allowed: Good[] = [];
   private limit?: number | null;
   private sending = false;
@@ -265,6 +266,7 @@ export class Bridge {
           this.original = b;
           this.query('.toast').textContent = '';
         }
+        if (b.dataset.do!.startsWith('partInfo:')) this.selectedInfo = !!b.closest('.drydock footer');
         this.run(b.dataset.do!);
       },
       { signal },
@@ -1417,7 +1419,7 @@ export class Bridge {
           const t = this.panel === 'partInfo' ? this.info : undefined;
           return {
             title: t ? MODULES[t].name : 'Construction parts',
-            body: this.editor.panel(t),
+            body: this.editor.panel(t, this.selectedInfo),
             foot: t ? this.editor.chooseButton(t) : undefined,
             wide: true,
           };
@@ -1488,7 +1490,7 @@ export class Bridge {
           )
           .join('')}`,
           foot:
-            button('build', 'Build', 'build') +
+            button('build', Object.keys(s.ghosts).length ? 'Edit plan' : 'Build', 'build') +
             (Object.keys(s.ghosts).length || Object.values(s.modules).some((m) => m.leaving || m.moveTo)
               ? button('cancelRefit', 'Cancel pending changes', undefined, 'danger')
               : ''),
