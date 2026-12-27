@@ -1,6 +1,8 @@
 import { cellsIn, traceWedge } from './wedge';
 import { drawCells } from './cells';
-import { furnish } from './colony/placeholder/furnish';
+import { furnish } from './colony/art/furnish';
+import { isColonyRoom } from './colony/art/manifest';
+import { drawColonySilhouette } from './colony/art/rooms';
 import { damage, NEAR } from './motion';
 import { drawStacks } from './stacks';
 import {
@@ -118,6 +120,14 @@ export function room(
   c.save();
   c.translate(m.x * s, m.y * s);
   if (s < 6) {
+    if (isColonyRoom(m.type)) {
+      c.translate(w / 2, h / 2);
+      c.rotate((m.rot * Math.PI) / 2);
+      c.translate(-d.w * s / 2, -d.h * s / 2);
+      drawColonySilhouette(c, m.type, s);
+      c.restore();
+      return;
+    }
     box(
       c,
       0,

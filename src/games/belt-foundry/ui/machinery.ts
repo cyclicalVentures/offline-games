@@ -1,5 +1,5 @@
 import { BUNK_SPOTS, CELL_SPOTS, MODULES, type ModuleType } from '../shared';
-import { drawings as living } from './colony/placeholder/rooms';
+import { drawings as living } from './colony/art/rooms';
 import { BAYS } from './stacks';
 import { lookOf, type Drawn } from './workshops';
 import { Shop, FLOOR, HALL, STORE, navy, shadow, slate, pale, ivory, orange, gold, turquoise, ice } from './metal';

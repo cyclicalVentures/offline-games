@@ -1,5 +1,5 @@
 /** Local vector symbols. The same tools are used in map commands and inspection. */
-import { glyphs } from './colony/placeholder/glyphs';
+import { glyphs } from './colony/art/glyphs';
 
 const paths = {
   ...glyphs,

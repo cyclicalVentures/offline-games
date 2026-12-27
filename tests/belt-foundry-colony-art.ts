@@ -4,9 +4,9 @@ import { packet, print } from '../src/games/belt-foundry/ui/atlas';
 import { readout, room } from '../src/games/belt-foundry/ui/cutaway';
 import { actuate } from '../src/games/belt-foundry/ui/motion';
 import { skinFor, underbody, rim, doors } from '../src/games/belt-foundry/ui/hull-skin';
-import { drawPerson } from '../src/games/belt-foundry/ui/colony/placeholder/people';
+import { drawPerson } from '../src/games/belt-foundry/ui/colony/art/people';
 import type { Figure } from '../src/games/belt-foundry/ui/colony/figures';
-import { townArt } from '../src/games/belt-foundry/ui/colony/placeholder/town';
+import { townArt } from '../src/games/belt-foundry/ui/colony/art/town';
 
 const person = (over: Partial<Figure>): Figure => ({ id: 1, looks: 1, ship: 1, x: 0, y: 0, face: 0, doing: 'idle', moving: false, suit: false, clock: 20, part: 0.4, own: true, ...over });
 const live = (type: ModuleType, x: number, y: number, over: Partial<OwnModuleView> = {}): OwnModuleView =>

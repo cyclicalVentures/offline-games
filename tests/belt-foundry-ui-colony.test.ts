@@ -9,7 +9,7 @@ import { placed } from '../src/games/belt-foundry/ui/plan';
 import { instruments } from '../src/games/belt-foundry/ui/presentation';
 import { stationName, stationNear, stops } from '../src/games/belt-foundry/ui/station';
 import { figures, suitsOut, waitingAt } from '../src/games/belt-foundry/ui/colony/figures';
-import { planOf } from '../src/games/belt-foundry/ui/colony/placeholder/town';
+import { planOf } from '../src/games/belt-foundry/ui/colony/art/town';
 
 const match = (mode: 'warp' | 'colony') => viewFor(newMatch({ match: 'ui', seed: 3, mode, minutes: 30, players: [{ name: 'A', human: true }, { name: 'B', human: true }] }), 0);
 const colony = match('colony'),
